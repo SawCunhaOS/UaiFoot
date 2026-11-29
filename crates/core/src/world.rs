@@ -13,6 +13,8 @@
 //! | `data`                | fechamento do dia          |
 //! | `ids`                 | alocacao em `apply`        |
 //! | `comandos_do_usuario` | etapa `ComandosDoUsuario` (o `send` so enfileira) |
+//! | `opcoes`              | etapa `ComandosDoUsuario` |
+//! | `dias_desde_autosave` | fechamento do dia (o autosave do engine zera) |
 //! | `jogadores` (criacao) | etapa `Club`               |
 //! | `jogadores[].moral`   | etapa `Club` (so delta)    |
 //! | `estadios` (criacao)  | etapa `Club`               |
@@ -55,6 +57,11 @@ pub struct World {
     pub ids: IdCounters,
     /// Fila na ordem de envio, esvaziada na etapa `ComandosDoUsuario`.
     pub comandos_do_usuario: Vec<UserCommand>,
+    /// Opcoes ajustaveis do save. Ficam no mundo para que so
+    /// [`apply`](crate::apply()) as escreva.
+    pub opcoes: SaveOptions,
+    /// Dias fechados desde o ultimo autosave.
+    pub dias_desde_autosave: u32,
 }
 
 /// Quem emite as escritas de um campo.
@@ -73,6 +80,8 @@ pub enum Campo {
     Data,
     Ids,
     ComandosDoUsuario,
+    Opcoes,
+    DiasDesdeAutosave,
     Jogadores,
     JogadorMoral,
     Estadios,
@@ -80,10 +89,12 @@ pub enum Campo {
 }
 
 impl Campo {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 9] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
+        Self::Opcoes,
+        Self::DiasDesdeAutosave,
         Self::Jogadores,
         Self::JogadorMoral,
         Self::Estadios,
@@ -93,9 +104,9 @@ impl Campo {
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
     pub const fn dono(self) -> Dono {
         match self {
-            Self::Data => Dono::Fechamento,
+            Self::Data | Self::DiasDesdeAutosave => Dono::Fechamento,
             Self::Ids => Dono::Alocacao,
-            Self::ComandosDoUsuario => Dono::Etapa(Stage::ComandosDoUsuario),
+            Self::ComandosDoUsuario | Self::Opcoes => Dono::Etapa(Stage::ComandosDoUsuario),
             Self::Jogadores | Self::JogadorMoral | Self::Estadios | Self::EstadioCapacidade => {
                 Dono::Etapa(Stage::Club)
             }
@@ -124,6 +135,6 @@ pub struct IdCounters {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct SimState {
     pub world: World,
+    /// Fora do [`World`]: nenhum comando as alcanca.
     pub opcoes_fixas: FixedSaveOptions,
-    pub opcoes: SaveOptions,
 }

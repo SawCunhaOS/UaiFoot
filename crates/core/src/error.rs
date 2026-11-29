@@ -27,6 +27,12 @@ pub enum CoreError {
     TmpRefDuplicado { tmp: u32 },
     #[error("AdvanceDate nao pode vir de uma etapa: so o fechamento do dia avanca a data")]
     AvancoDeDataEmEtapa,
+    #[error("ZerarDiasDesdeAutosave nao pode vir de uma etapa: so o autosave zera o contador")]
+    ZeragemDeAutosaveEmEtapa,
+    #[error("opcao fixa do save nao muda depois da criacao")]
+    ImmutableOption,
+    #[error("valor de opcao invalido")]
+    InvalidOptionValue,
     #[error("contador de {kind} esgotado")]
     IdsEsgotados { kind: &'static str },
 }

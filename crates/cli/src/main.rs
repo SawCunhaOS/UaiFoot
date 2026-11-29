@@ -5,7 +5,7 @@
 use std::ffi::OsString;
 #[cfg(unix)]
 use std::fs::File;
-use std::fs::{self, OpenOptions};
+use std::fs::{self, OpenOptions, Permissions};
 use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
@@ -18,7 +18,8 @@ const USAGE: &str = "uso:
   uaifoot pack validate <arquivo.uaipack>
   uaifoot new --pack <arquivo.uaipack> [--seed <n>] --out <save>
   uaifoot sim --save <save> (--days <n> | --until <aaaa-mm-dd>) [--threads <k>]
-      (sim atualiza o proprio <save> com os dias simulados)";
+      (sim atualiza o proprio <save> com os dias simulados e, na frequencia do
+      save, grava <nome>.autosave-1.<ext> e guarda o anterior em autosave-2)";
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
@@ -54,8 +55,9 @@ fn main() -> ExitCode {
 /// Grava por temporario no mesmo diretorio + `sync_all` + `rename`: `path` tem
 /// sempre o conteudo antigo ou o novo, inteiro. Um processo morto no meio deixa
 /// so o temporario `.<nome>.<pid>.tmp`. Um destino somente leitura ou que nao
-/// seja um arquivo comum e recusado.
-fn gravar_atomico(path: &Path, bytes: &[u8]) -> io::Result<()> {
+/// seja um arquivo comum e recusado. Um destino novo recebe `modelo`, se houver;
+/// um que ja existe mantem as proprias permissoes.
+fn gravar_atomico(path: &Path, bytes: &[u8], modelo: Option<Permissions>) -> io::Result<()> {
     // um link continua apontando para o save, em vez de virar um arquivo comum
     let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let name = path
@@ -79,7 +81,7 @@ fn gravar_atomico(path: &Path, bytes: &[u8]) -> io::Result<()> {
             ));
         }
         Ok(m) => Some(m.permissions()),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => modelo,
         Err(e) => return Err(e),
     };
     // sobra de um processo morto com o mesmo pid; `create_new` nao segue nem
@@ -107,8 +109,13 @@ fn gravar_atomico(path: &Path, bytes: &[u8]) -> io::Result<()> {
         let _ = fs::remove_file(&temp);
         return written;
     }
-    // o rename so e duravel depois do sync do diretorio; o Windows nao oferece.
-    // O save ja foi trocado: falhar aqui faria o usuario repetir o comando
+    sincronizar_diretorio(dir, &path);
+    Ok(())
+}
+
+/// O rename so e duravel depois do sync do diretorio; o Windows nao oferece.
+/// `path` ja foi trocado: falhar aqui faria o usuario repetir o comando.
+fn sincronizar_diretorio(dir: &Path, path: &Path) {
     #[cfg(unix)]
     match File::open(dir).and_then(|d| d.sync_all()) {
         Err(e) if e.kind() != io::ErrorKind::InvalidInput => eprintln!(
@@ -117,7 +124,8 @@ fn gravar_atomico(path: &Path, bytes: &[u8]) -> io::Result<()> {
         ),
         _ => {}
     }
-    Ok(())
+    #[cfg(not(unix))]
+    let _ = (dir, path);
 }
 
 fn usage() -> ExitCode {

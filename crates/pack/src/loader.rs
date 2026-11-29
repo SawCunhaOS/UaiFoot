@@ -190,7 +190,6 @@ pub fn instantiate_sim_state(
             ..opcoes_fixas
         },
         world,
-        opcoes: SaveOptions::default(),
     })
 }
 
@@ -316,6 +315,8 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
         arbitros,
         ids,
         comandos_do_usuario: Vec::new(),
+        opcoes: SaveOptions::default(),
+        dias_desde_autosave: 0,
     })
 }
 

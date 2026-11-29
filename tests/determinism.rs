@@ -431,12 +431,12 @@ fn saving_and_loading_mid_run_keeps_the_hash() -> TestResult {
 
     let mut straight = game()?;
     advance(&mut straight, 20)?;
-    straight.send(queued)?;
+    straight.send(queued.clone())?;
     advance(&mut straight, 20)?;
 
     let mut first = game()?;
     advance(&mut first, 20)?;
-    first.send(queued)?;
+    first.send(queued.clone())?;
     let mut resumed = load(&first.save()?)?;
     assert_eq!(resumed.sim_state().world.comandos_do_usuario, [queued]);
     advance(&mut resumed, 20)?;
@@ -494,6 +494,24 @@ fn a_stage_cannot_advance_the_date() -> TestResult {
     assert_eq!(
         run_day(&mut world, &[&skip]),
         Err(CoreError::AvancoDeDataEmEtapa)
+    );
+    assert_eq!(world, before);
+    Ok(())
+}
+
+#[test]
+fn a_stage_cannot_zero_the_autosave_counter() -> TestResult {
+    let mut world = game()?.sim_state().world.clone();
+    world.dias_desde_autosave = 3;
+    let before = world.clone();
+    let reset = Fixed(
+        Stage::Club,
+        SystemTag::Clube,
+        vec![Command::ZerarDiasDesdeAutosave],
+    );
+    assert_eq!(
+        run_day(&mut world, &[&reset]),
+        Err(CoreError::ZeragemDeAutosaveEmEtapa)
     );
     assert_eq!(world, before);
     Ok(())
@@ -594,6 +612,8 @@ fn every_mutable_field_has_one_owner() -> TestResult {
         arbitros: _,
         ids: _,
         comandos_do_usuario: _,
+        opcoes: _,
+        dias_desde_autosave: _,
     } = world;
     let table: Vec<(Campo, Dono)> = Campo::ALL.iter().map(|&c| (c, c.dono())).collect();
     let club = Dono::Etapa(Stage::Club);
@@ -606,6 +626,8 @@ fn every_mutable_field_has_one_owner() -> TestResult {
                 Campo::ComandosDoUsuario,
                 Dono::Etapa(Stage::ComandosDoUsuario)
             ),
+            (Campo::Opcoes, Dono::Etapa(Stage::ComandosDoUsuario)),
+            (Campo::DiasDesdeAutosave, Dono::Fechamento),
             (Campo::Jogadores, club),
             (Campo::JogadorMoral, club),
             (Campo::Estadios, club),

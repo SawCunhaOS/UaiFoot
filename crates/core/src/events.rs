@@ -19,6 +19,28 @@ pub enum GameEventKind {
     ViradaDeTemporada,
 }
 
+/// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
+/// interrupcoes. Variante nova vai no fim (o save grava a posicao).
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub enum EventKind {
+    ComandoRecebido,
+    DiaEncerrado,
+    MesIniciado,
+    ViradaDeTemporada,
+}
+
+impl GameEventKind {
+    /// O tipo deste evento; o `match` exaustivo impede evento sem [`EventKind`].
+    pub const fn kind(self) -> EventKind {
+        match self {
+            Self::ComandoRecebido { .. } => EventKind::ComandoRecebido,
+            Self::DiaEncerrado => EventKind::DiaEncerrado,
+            Self::MesIniciado => EventKind::MesIniciado,
+            Self::ViradaDeTemporada => EventKind::ViradaDeTemporada,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct GameEvent {
     pub date: Date,

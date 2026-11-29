@@ -15,7 +15,7 @@ use crate::{SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 /// Teto do `SimState` descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 
@@ -124,10 +124,10 @@ mod tests {
         RuleSet,
     };
     use uaifoot_core::{
-        Arena, Club, ClubId, Coach, CoachId, Competition, CompetitionId, Cores, Date,
-        FixedSaveOptions, IdCounters, ModoJogo, NameId, NameTable, Nation, NationId, Player,
-        PlayerId, Referee, RefereeId, SaveOptions, Setor, Slug, Stadium, StadiumId, Uniforme,
-        UserCommand, World,
+        Arena, Club, ClubId, Coach, CoachId, Competition, CompetitionId, Cores, Date, EventKind,
+        FixedSaveOptions, IdCounters, ModoJogo, NameId, NameTable, Nation, NationId,
+        OpcaoAjustavel, OpcaoFixa, Player, PlayerId, Referee, RefereeId, SaveOptions, Setor, Slug,
+        Stadium, StadiumId, Uniforme, UserCommand, World,
     };
 
     use super::*;
@@ -257,7 +257,17 @@ mod tests {
                 player: 6,
                 ..Default::default()
             },
-            comandos_do_usuario: vec![UserCommand::Registrar { codigo: 7 }],
+            comandos_do_usuario: vec![
+                UserCommand::Registrar { codigo: 7 },
+                UserCommand::DefinirOpcao(OpcaoAjustavel::NivelCaos(2)),
+            ],
+            opcoes: SaveOptions {
+                var_por_competicao: [(CompetitionId(1), true)].into(),
+                caos: 3,
+                interrupcoes: [EventKind::MesIniciado].into(),
+                autosave_dias: 30,
+            },
+            dias_desde_autosave: 4,
         };
         Ok(SimState {
             world,
@@ -266,11 +276,6 @@ mod tests {
                 seed: u64::MAX,
                 modo: ModoJogo::Livre,
                 selecao_alvo: Some(pais),
-            },
-            opcoes: SaveOptions {
-                var_por_competicao: [(CompetitionId(1), true)].into(),
-                caos: 3,
-                autosave_dias: 30,
             },
         })
     }
@@ -354,7 +359,19 @@ mod tests {
             round_trip(modo)?;
         }
         round_trip(state.opcoes_fixas)?;
-        round_trip(state.opcoes)?;
+        round_trip(w.opcoes)?;
+        for opcao in [
+            OpcaoAjustavel::VarCompeticao {
+                comp: CompetitionId(1),
+                ativo: false,
+            },
+            OpcaoAjustavel::NivelCaos(u8::MAX),
+            OpcaoAjustavel::Interrupcoes(vec![EventKind::DiaEncerrado]),
+            OpcaoAjustavel::AutosaveDias(1),
+            OpcaoAjustavel::Fixa(OpcaoFixa::Seed),
+        ] {
+            round_trip(UserCommand::DefinirOpcao(opcao))?;
+        }
         round_trip(save_file()?.header)
     }
 
@@ -444,7 +461,7 @@ mod tests {
     fn rejects_a_changed_body_or_hash() -> TestResult {
         let save = save_file()?;
         let mut other = save.clone();
-        other.state.opcoes.caos += 1;
+        other.state.world.opcoes.caos += 1;
         // cabecalho de um, corpo de outro
         assert!(matches!(
             decode(&encode(&other)?),

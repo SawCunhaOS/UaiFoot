@@ -7,7 +7,9 @@ pub mod session;
 pub use error::EngineError;
 pub use pack_editor::{MAX_PACK_BYTES, PackFiles, PackSummary, build_pack, validate_pack};
 pub use session::{AdvanceOutcome, GameSession, ModoAvanco, Progresso, load, new_game, run_until};
-pub use uaifoot_core::{Date, FixedSaveOptions, GameEvent, ModoJogo, UserCommand};
+pub use uaifoot_core::{
+    Date, EventKind, FixedSaveOptions, GameEvent, ModoJogo, OpcaoAjustavel, OpcaoFixa, UserCommand,
+};
 pub use uaifoot_save::LIMITE_DESCOMPRIMIDO as MAX_SAVE_BYTES;
 pub use uaifoot_save::{
     FORMAT_VERSION, SaveError, SaveFile, SaveHeader, decode as decode_save, encode as encode_save,
@@ -237,18 +239,19 @@ mod tests {
                 selecao_alvo: Some(NationId(0)),
             }
         );
-        let options = &session.sim_state().opcoes;
+        let options = &session.sim_state().world.opcoes;
         assert!(options.var_por_competicao.is_empty());
         assert_eq!(options.caos, 0);
         assert_eq!(options.autosave_dias, 7);
 
         let mut state = session.sim_state().clone();
         state
+            .world
             .opcoes
             .var_por_competicao
             .insert(CompetitionId(3), true);
-        state.opcoes.caos = 9;
-        state.opcoes.autosave_dias = 30;
+        state.world.opcoes.caos = 9;
+        state.world.opcoes.autosave_dias = 30;
         let changed = GameSession::from_sim_state(state);
         let loaded = load(&changed.save()?)?;
         assert_eq!(loaded.sim_state(), changed.sim_state());

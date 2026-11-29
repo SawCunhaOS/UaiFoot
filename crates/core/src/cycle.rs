@@ -118,12 +118,13 @@ impl System for UserCommands {
         if queue.is_empty() {
             return Vec::new();
         }
-        let received = queue
-            .iter()
-            .map(|&UserCommand::Registrar { codigo }| Command::Emit {
+        let received = queue.iter().map(|command| match command {
+            UserCommand::Registrar { codigo } => Command::Emit {
                 priority: EventPriority::Silencioso,
-                kind: GameEventKind::ComandoRecebido { codigo },
-            });
+                kind: GameEventKind::ComandoRecebido { codigo: *codigo },
+            },
+            UserCommand::DefinirOpcao(opcao) => Command::DefinirOpcao(opcao.clone()),
+        });
         let dequeue = Command::Dequeue {
             quantidade: queue.len(),
         };

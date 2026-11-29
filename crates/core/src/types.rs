@@ -1,10 +1,10 @@
 //! Tipos de dominio inteiros: dinheiro, datas, slugs e opcoes do save.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{CompetitionId, CoreError, NationId};
+use crate::{CompetitionId, CoreError, EventKind, NationId};
 
 /// Dinheiro em centavos.
 ///
@@ -211,22 +211,53 @@ pub struct FixedSaveOptions {
     pub selecao_alvo: Option<NationId>,
 }
 
-/// Opcoes do save que o usuario pode ajustar durante o jogo.
+/// Opcoes do save que o usuario pode ajustar durante o jogo, so por
+/// [`UserCommand::DefinirOpcao`](crate::UserCommand::DefinirOpcao).
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct SaveOptions {
     pub var_por_competicao: BTreeMap<CompetitionId, bool>,
     pub caos: u8,
+    /// Tipos de evento que interrompem o avanco.
+    pub interrupcoes: BTreeSet<EventKind>,
     /// Frequencia do autosave, em dias de jogo.
     pub autosave_dias: u16,
 }
 
 impl Default for SaveOptions {
-    /// Opcoes de um save novo: VAR conforme o pack, sem caos, autosave semanal.
+    /// Opcoes de um save novo: VAR conforme o pack, sem caos, nenhuma
+    /// interrupcao, autosave semanal.
     fn default() -> Self {
         Self {
             var_por_competicao: BTreeMap::new(),
             caos: 0,
+            interrupcoes: BTreeSet::new(),
             autosave_dias: 7,
         }
     }
+}
+
+/// Um pedido de mudanca de opcao do save.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum OpcaoAjustavel {
+    VarCompeticao {
+        comp: CompetitionId,
+        ativo: bool,
+    },
+    NivelCaos(u8),
+    /// Substitui o conjunto inteiro; ordem e repeticoes nao contam.
+    Interrupcoes(Vec<EventKind>),
+    /// Maior que zero.
+    AutosaveDias(u16),
+    /// Mira uma opcao fixa: sempre recusado com
+    /// [`CoreError::ImmutableOption`].
+    Fixa(OpcaoFixa),
+}
+
+/// Os campos de [`FixedSaveOptions`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum OpcaoFixa {
+    PackId,
+    Seed,
+    Modo,
+    SelecaoAlvo,
 }

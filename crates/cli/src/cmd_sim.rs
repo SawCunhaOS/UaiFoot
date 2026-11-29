@@ -3,16 +3,17 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::io::ErrorKind;
 use std::ops::ControlFlow;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use uaifoot_engine::{
-    Date, FixedSaveOptions, MAX_PACK_BYTES, MAX_SAVE_BYTES, ModoAvanco, ModoJogo, load, new_game,
-    run_until,
+    AdvanceOutcome, Date, FixedSaveOptions, MAX_PACK_BYTES, MAX_SAVE_BYTES, ModoAvanco, ModoJogo,
+    load, new_game, run_until,
 };
 
 use crate::cmd_validate::{CmdResult, canonical_location, context, read_capped};
-use crate::gravar_atomico;
+use crate::{gravar_atomico, sincronizar_diretorio};
 
 pub struct NewArgs<'a> {
     pack: &'a Path,
@@ -76,7 +77,7 @@ pub fn new(args: NewArgs) -> CmdResult {
     if let Some(parent) = args.out.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent).map_err(|e| context(parent, e))?;
     }
-    gravar_atomico(args.out, &save).map_err(|e| context(args.out, e))?;
+    gravar_atomico(args.out, &save, None).map_err(|e| context(args.out, e))?;
     println!(
         "{}: ok, seed {seed}, content_hash {hash}",
         args.out.display()
@@ -122,8 +123,8 @@ pub fn parse_sim(args: &[OsString]) -> Option<SimArgs<'_>> {
     })
 }
 
-/// Simula, regrava o save de forma atomica (se algum dia rodou) e imprime o
-/// hash final.
+/// Simula, grava os autosaves pedidos pelo motor, regrava o save de forma
+/// atomica (se algum dia rodou) e imprime o hash final.
 pub fn sim(args: SimArgs) -> CmdResult {
     let threads = match args.threads {
         Some(text) => parsed::<usize>(text)
@@ -155,13 +156,30 @@ pub fn sim(args: SimArgs) -> CmdResult {
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(threads)
         .build()?;
-    let days = pool.install(|| {
-        run_until(&mut session, ModoAvanco::AteData(target), |_| {
-            ControlFlow::Continue(())
-        })
-    })?;
+    let mut days = 0;
+    loop {
+        let mut due = false;
+        // para no dia em que o motor pede autosave, grava e retoma
+        days += pool.install(|| {
+            run_until(&mut session, ModoAvanco::AteData(target), |p| {
+                let AdvanceOutcome::DiaFechado {
+                    autosave_devido, ..
+                } = p.resultado;
+                due = autosave_devido;
+                if due {
+                    ControlFlow::Break(())
+                } else {
+                    ControlFlow::Continue(())
+                }
+            })
+        })?;
+        if !due {
+            break;
+        }
+        session.autosave(|bytes| write_autosave(args.save, bytes))?;
+    }
     if days > 0 {
-        gravar_atomico(args.save, &session.save()?).map_err(|e| context(args.save, e))?;
+        gravar_atomico(args.save, &session.save()?, None).map_err(|e| context(args.save, e))?;
     }
     println!(
         "{}: ok, {days} dias, data {}, content_hash {}",
@@ -169,6 +187,63 @@ pub fn sim(args: SimArgs) -> CmdResult {
         format_date(session.sim_state().world.data),
         hex(&session.content_hash()?)
     );
+    Ok(())
+}
+
+/// `jogo.uaifoot` -> `jogo.autosave-<slot>.uaifoot`, na mesma pasta.
+fn autosave_path(save: &Path, slot: u8) -> PathBuf {
+    let mut name = save.file_stem().unwrap_or_default().to_os_string();
+    name.push(format!(".autosave-{slot}"));
+    if let Some(extension) = save.extension() {
+        name.push(".");
+        name.push(extension);
+    }
+    save.with_file_name(name)
+}
+
+/// Rotacao de 2: o autosave 1 vira o 2 (o 2 antigo some) e o novo e o 1, com
+/// as permissoes do save. Recusa, sem tocar em nada, um save ou slot somente
+/// leitura e um slot que nao seja arquivo comum (links inclusive). Os bytes vao
+/// antes para um arquivo de preparo: se a escrita falhar, os dois ficam.
+fn write_autosave(save: &Path, bytes: &[u8]) -> CmdResult {
+    let (newest, previous) = (autosave_path(save, 1), autosave_path(save, 2));
+    let refused = |path: &Path, why: &str| format!("{}: {why}", path.display());
+    let permissions = fs::metadata(save)
+        .map_err(|e| context(save, e))?
+        .permissions();
+    if permissions.readonly() {
+        return Err(refused(save, "o destino e somente leitura").into());
+    }
+    for slot in [&newest, &previous] {
+        match fs::symlink_metadata(slot) {
+            Ok(m) if !m.is_file() => {
+                return Err(refused(slot, "o destino nao e um arquivo comum").into());
+            }
+            Ok(m) if m.permissions().readonly() => {
+                return Err(refused(slot, "o destino e somente leitura").into());
+            }
+            Err(e) if e.kind() != ErrorKind::NotFound => return Err(context(slot, e).into()),
+            _ => {}
+        }
+    }
+    let mut name = OsString::from(".");
+    name.push(newest.file_name().unwrap_or_default());
+    name.push(".novo");
+    let staging = newest.with_file_name(name);
+    gravar_atomico(&staging, bytes, Some(permissions)).map_err(|e| context(&newest, e))?;
+    let rotated = (|| {
+        if newest.try_exists()? {
+            fs::rename(&newest, &previous)?;
+        }
+        fs::rename(&staging, &newest)
+    })();
+    if let Err(e) = rotated {
+        // o erro que interessa e o da rotacao
+        let _ = fs::remove_file(&staging);
+        return Err(context(&newest, e).into());
+    }
+    let dir = newest.parent().filter(|p| !p.as_os_str().is_empty());
+    sincronizar_diretorio(dir.unwrap_or(Path::new(".")), &newest);
     Ok(())
 }
 

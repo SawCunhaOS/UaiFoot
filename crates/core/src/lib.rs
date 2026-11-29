@@ -15,13 +15,13 @@ pub mod rng;
 pub mod types;
 pub mod world;
 
-pub use apply::{AllocatedId, Applied, apply, apply_stage_batch};
+pub use apply::{AllocatedId, Applied, apply, apply_stage_batch, check_options};
 pub use arena::Arena;
 pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand};
 pub use cycle::{default_systems, run_day};
 pub use entities::{Club, Coach, Cores, Nation, Player, Referee, Setor, Stadium, Uniforme};
 pub use error::CoreError;
-pub use events::{EventPriority, GameEvent, GameEventKind};
+pub use events::{EventKind, EventPriority, GameEvent, GameEventKind};
 pub use ids::{
     ClubId, CoachId, CompetitionId, ContractId, EntityId, InboxItemId, MatchId, NationId, PlayerId,
     RefereeId, StadiumId, TmpRef,
@@ -29,7 +29,9 @@ pub use ids::{
 pub use names::{NameId, NameTable};
 pub use parallel::par_map_sorted;
 pub use rng::{ChaCha8Rng, Rng, Sampling, SeedTree, SystemTag};
-pub use types::{Date, FixedSaveOptions, ModoJogo, Money, SaveOptions, Slug, Weekday};
+pub use types::{
+    Date, FixedSaveOptions, ModoJogo, Money, OpcaoAjustavel, OpcaoFixa, SaveOptions, Slug, Weekday,
+};
 /// As regras embutidas no [`World`], para quem so depende do core.
 pub use uaifoot_rules as rules;
 pub use world::{Campo, Competition, Dono, IdCounters, SimState, World};

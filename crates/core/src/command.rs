@@ -4,8 +4,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    EntityId, EventPriority, GameEventKind, Player, PlayerId, Stadium, StadiumId, SystemTag,
-    TmpRef, World,
+    EntityId, EventPriority, GameEventKind, OpcaoAjustavel, Player, PlayerId, Stadium, StadiumId,
+    SystemTag, TmpRef, World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -24,11 +24,12 @@ pub enum Stage {
 }
 
 /// Entrada do usuario, enfileirada pelo engine e consumida na primeira etapa.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum UserCommand {
-    /// Sem efeito alem do evento `ComandoRecebido`; os comandos de jogo
-    /// (a comecar por `DefinirOpcao`) entram depois desta variante.
+    /// Sem efeito alem do evento `ComandoRecebido`.
     Registrar { codigo: u32 },
+    /// Muda uma opcao ajustavel do save.
+    DefinirOpcao(OpcaoAjustavel),
 }
 
 /// Entidade existente ou criada antes no mesmo lote pelo mesmo [`SystemTag`].
@@ -61,7 +62,10 @@ pub enum Command {
     DeltaMoral { jogador: Ref<PlayerId>, delta: i64 },
     /// Soma a capacidade, presa em `0..=u32::MAX`.
     DeltaCapacidade { estadio: Ref<StadiumId>, delta: i64 },
-    /// Poe um comando do usuario no fim da fila.
+    /// Grava uma opcao ajustavel; opcao fixa ou valor invalido e erro.
+    DefinirOpcao(OpcaoAjustavel),
+    /// Poe um comando do usuario no fim da fila; um `DefinirOpcao` invalido e
+    /// recusado aqui, sem entrar nela.
     Enqueue(UserCommand),
     /// Retira os `quantidade` comandos mais antigos da fila.
     Dequeue { quantidade: usize },
@@ -69,8 +73,10 @@ pub enum Command {
         priority: EventPriority,
         kind: GameEventKind,
     },
-    /// Fecha o dia: avanca a data em 1.
+    /// Fecha o dia: avanca a data e o contador do autosave em 1.
     AdvanceDate,
+    /// O estado vai ser gravado como autosave.
+    ZerarDiasDesdeAutosave,
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -80,10 +86,12 @@ pub enum CommandKindTag {
     Create,
     DeltaMoral,
     DeltaCapacidade,
+    DefinirOpcao,
     Enqueue,
     Dequeue,
     Emit,
     AdvanceDate,
+    ZerarDiasDesdeAutosave,
 }
 
 impl Command {
@@ -92,10 +100,12 @@ impl Command {
             Self::Create { .. } => CommandKindTag::Create,
             Self::DeltaMoral { .. } => CommandKindTag::DeltaMoral,
             Self::DeltaCapacidade { .. } => CommandKindTag::DeltaCapacidade,
+            Self::DefinirOpcao(_) => CommandKindTag::DefinirOpcao,
             Self::Enqueue(_) => CommandKindTag::Enqueue,
             Self::Dequeue { .. } => CommandKindTag::Dequeue,
             Self::Emit { .. } => CommandKindTag::Emit,
             Self::AdvanceDate => CommandKindTag::AdvanceDate,
+            Self::ZerarDiasDesdeAutosave => CommandKindTag::ZerarDiasDesdeAutosave,
         }
     }
 
@@ -105,7 +115,12 @@ impl Command {
             Self::Create { tmp, .. } => tmp.0,
             Self::DeltaMoral { jogador, .. } => jogador.raw(),
             Self::DeltaCapacidade { estadio, .. } => estadio.raw(),
-            Self::Enqueue(_) | Self::Dequeue { .. } | Self::Emit { .. } | Self::AdvanceDate => 0,
+            Self::DefinirOpcao(_)
+            | Self::Enqueue(_)
+            | Self::Dequeue { .. }
+            | Self::Emit { .. }
+            | Self::AdvanceDate
+            | Self::ZerarDiasDesdeAutosave => 0,
         }
     }
 }

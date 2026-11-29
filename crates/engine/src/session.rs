@@ -3,8 +3,8 @@
 use std::ops::ControlFlow;
 
 use uaifoot_core::{
-    Command, Date, FixedSaveOptions, GameEvent, SimState, UserCommand, apply, default_systems,
-    run_day,
+    Command, Date, FixedSaveOptions, GameEvent, SimState, UserCommand, apply, check_options,
+    default_systems, run_day,
 };
 use uaifoot_save::SaveFile;
 
@@ -16,7 +16,7 @@ use crate::EngineError;
 pub enum AdvanceOutcome {
     DiaFechado {
         eventos: Vec<GameEvent>,
-        /// O host deve gravar o save.
+        /// O host deve chamar [`GameSession::autosave`].
         autosave_devido: bool,
     },
 }
@@ -63,12 +63,27 @@ impl GameSession {
         // por desfazer ou arenas copy-on-write se o benchmark do NFR-1 pedir
         let mut world = self.state.world.clone();
         let eventos = run_day(&mut world, &default_systems())?;
+        let autosave_devido = world.dias_desde_autosave >= u32::from(world.opcoes.autosave_dias);
         self.state.world = world;
         Ok(AdvanceOutcome::DiaFechado {
             eventos,
-            // a frequencia do autosave entra na Story 1.7
-            autosave_devido: false,
+            autosave_devido,
         })
+    }
+
+    /// Zera o contador do autosave e entrega os bytes a `gravar`. Se a
+    /// gravacao falhar, o estado nao muda e o autosave continua devido.
+    pub fn autosave<E: From<EngineError>>(
+        &mut self,
+        gravar: impl FnOnce(&[u8]) -> Result<(), E>,
+    ) -> Result<(), E> {
+        let anterior = self.state.world.dias_desde_autosave;
+        apply(&mut self.state.world, Command::ZerarDiasDesdeAutosave).map_err(EngineError::from)?;
+        let gravado = self.save().map_err(E::from).and_then(|b| gravar(&b));
+        if gravado.is_err() {
+            self.state.world.dias_desde_autosave = anterior;
+        }
+        gravado
     }
 
     /// `blake3(postcard(SimState))`.
@@ -121,8 +136,10 @@ pub fn run_until(
     Ok(dias_concluidos)
 }
 
-/// Retoma um jogo dos bytes de um save, sem o pack.
+/// Retoma um jogo dos bytes de um save, sem o pack. Opcao invalida, gravada ou
+/// na fila, e recusada.
 pub fn load(save_bytes: &[u8]) -> Result<GameSession, EngineError> {
     let save = uaifoot_save::decode(save_bytes)?;
+    check_options(&save.state.world)?;
     Ok(GameSession::from_sim_state(save.state))
 }

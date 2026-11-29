@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    Command, CoreError, EntityId, EventPriority, GameEventKind, NewEntity, OrderKey, PlayerId, Ref,
-    StadiumId, SystemTag, TmpRef, World,
+    Command, CoreError, EntityId, EventPriority, GameEventKind, NewEntity, OpcaoAjustavel,
+    OrderKey, PlayerId, Ref, StadiumId, SystemTag, TmpRef, UserCommand, World,
 };
 
 const MORAL_MIN: i64 = 1;
@@ -45,21 +45,74 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             // o clamp garante que cabe em u32
             stadium.capacidade = capacidade.clamp(0, i64::from(u32::MAX)) as u32;
         }
-        Command::Enqueue(comando) => world.comandos_do_usuario.push(comando),
+        Command::DefinirOpcao(opcao) => {
+            check_option(world, &opcao)?;
+            let opcoes = &mut world.opcoes;
+            match opcao {
+                OpcaoAjustavel::VarCompeticao { comp, ativo } => {
+                    opcoes.var_por_competicao.insert(comp, ativo);
+                }
+                OpcaoAjustavel::NivelCaos(caos) => opcoes.caos = caos,
+                OpcaoAjustavel::Interrupcoes(tipos) => {
+                    opcoes.interrupcoes = tipos.into_iter().collect();
+                }
+                OpcaoAjustavel::AutosaveDias(dias) => opcoes.autosave_dias = dias,
+                OpcaoAjustavel::Fixa(_) => return Err(CoreError::ImmutableOption),
+            }
+        }
+        Command::Enqueue(comando) => {
+            // recusar na entrada: um comando invalido na fila travaria o dia
+            if let UserCommand::DefinirOpcao(opcao) = &comando {
+                check_option(world, opcao)?;
+            }
+            world.comandos_do_usuario.push(comando);
+        }
         Command::Dequeue { quantidade } => {
             let n = quantidade.min(world.comandos_do_usuario.len());
             world.comandos_do_usuario.drain(..n);
         }
         Command::Emit { priority, kind } => return Ok(Applied::Event { priority, kind }),
-        Command::AdvanceDate => world.data = world.data.add_days(1)?,
+        Command::AdvanceDate => {
+            world.data = world.data.add_days(1)?;
+            world.dias_desde_autosave = world.dias_desde_autosave.saturating_add(1);
+        }
+        Command::ZerarDiasDesdeAutosave => world.dias_desde_autosave = 0,
     }
     Ok(Applied::Nothing)
 }
 
+/// A opcao pode ser gravada neste mundo?
+fn check_option(world: &World, opcao: &OpcaoAjustavel) -> Result<(), CoreError> {
+    match opcao {
+        OpcaoAjustavel::Fixa(_) => Err(CoreError::ImmutableOption),
+        OpcaoAjustavel::AutosaveDias(0) => Err(CoreError::InvalidOptionValue),
+        OpcaoAjustavel::VarCompeticao { comp, .. } if world.competicoes.get(*comp).is_err() => {
+            Err(CoreError::InvalidOptionValue)
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Confere as opcoes de um mundo vindo de fora: a frequencia do autosave e
+/// cada `DefinirOpcao` ainda na fila.
+pub fn check_options(world: &World) -> Result<(), CoreError> {
+    check_option(
+        world,
+        &OpcaoAjustavel::AutosaveDias(world.opcoes.autosave_dias),
+    )?;
+    for comando in &world.comandos_do_usuario {
+        if let UserCommand::DefinirOpcao(opcao) = comando {
+            check_option(world, opcao)?;
+        }
+    }
+    Ok(())
+}
+
 /// Aplica os comandos de uma etapa, ja ordenados por [`OrderKey`]. Cada
 /// [`TmpRef`] vale so neste lote e no [`SystemTag`] que o criou. Devolve os
-/// eventos na ordem de aplicacao. [`Command::AdvanceDate`] e recusado: so o
-/// fechamento do dia avanca a data.
+/// eventos na ordem de aplicacao. [`Command::AdvanceDate`] e recusado (so o
+/// fechamento do dia avanca a data), assim como
+/// [`Command::ZerarDiasDesdeAutosave`] (so o autosave zera o contador).
 ///
 /// Um erro no meio deixa os comandos anteriores aplicados: quem precisa de
 /// atomicidade aplica numa copia (como o `advance` do engine).
@@ -72,6 +125,9 @@ pub fn apply_stage_batch(
     for (key, command) in batch {
         let tmp = match command {
             Command::AdvanceDate => return Err(CoreError::AvancoDeDataEmEtapa),
+            Command::ZerarDiasDesdeAutosave => {
+                return Err(CoreError::ZeragemDeAutosaveEmEtapa);
+            }
             Command::Create { tmp, .. } => Some((key.emitter, tmp)),
             _ => None,
         };
