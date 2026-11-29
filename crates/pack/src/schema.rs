@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 use uaifoot_core::Date;
+pub use uaifoot_core::{Cores, Setor, Uniforme};
 
 /// Tecnico ou arbitro.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -16,18 +17,6 @@ pub struct Pessoa<N = String> {
     pub pais: N,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub enum Setor {
-    #[serde(rename = "GOL")]
-    Goleiro,
-    #[serde(rename = "DEF")]
-    Defesa,
-    #[serde(rename = "MEI")]
-    Meio,
-    #[serde(rename = "ATA")]
-    Ataque,
-}
-
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Jogador<N = String, D = String> {
@@ -37,22 +26,6 @@ pub struct Jogador<N = String, D = String> {
     /// `AAAA-MM-DD` no fonte.
     pub nascimento: D,
     pub posicao: Setor,
-}
-
-/// Cores no formato `#rrggbb`.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Cores {
-    pub primaria: String,
-    pub secundaria: String,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Uniforme {
-    pub camisa: String,
-    pub calcao: String,
-    pub meiao: String,
 }
 
 /// `clubes/<id>.json`, com o elenco e o tecnico.

@@ -2,11 +2,49 @@
 title: "Story 1.4: Novo jogo a partir de pack e seed"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+followup_review_recommended: true
+baseline_revision: 'e444a735e377d37c94a8dde6ca927d9422cdee09'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-1-context.md'
+deferred:
+  - summary: >-
+      O load do save não valida integridade referencial (IDs, NameId, contadores, moral, chaves repetidas).
+    evidence: |-
+      Um save adulterado carrega com referências penduradas; o AD-8 exige validar saves não confiáveis. A lista de checagens da Story 1.6 não cita referências: incluir lá.
+    location: >-
+      crates/save/src/format.rs
+    severity: medium
+  - summary: >-
+      A escrita do save não é atômica, sobrescreve arquivo existente e aloca até 256 MiB a partir do tamanho declarado.
+    evidence: |-
+      Cabeçalho, versão, hash e escrita atômica são da Story 1.6.
+    location: >-
+      crates/cli/src/cmd_sim.rs
+    severity: low
+  - summary: >-
+      O engine não reexporta SimState, World, NationId e SaveError para os hosts.
+    evidence: |-
+      Hosts só dependem do engine; será necessário na Story 6.1.
+    location: >-
+      crates/engine/src/lib.rs
+    severity: low
+  - summary: >-
+      `Competition` duplica o id textual e referencia clubes e regras por texto.
+    evidence: |-
+      Clubes gerados (origem None) não podem participar; decidir antes de congelar o formato.
+    location: >-
+      crates/core/src/world.rs
+    severity: low
+  - summary: >-
+      Não há hash dourado do save nem guarda contra atributos serde proibidos.
+    evidence: |-
+      A Story 1.6 prevê o teste de save dourado.
+    location: >-
+      crates/save
+    severity: low
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -45,13 +83,13 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `crates/core/src/entities/mod.rs` -- criar entidades iniciais (`player.rs`, `club.rs`, `coach.rs`, `referee.rs`, `nation.rs`, `stadium.rs`) contendo `origem: Option<Slug>`, cores/uniformes e dados inteiros serializáveis -- estruturar estado de domínio sem referências cruzadas
-- [ ] `crates/core/src/world.rs` -- definir `IdCounters`, `World` (regras, competições com todas as faixas de validade, calendário, arenas e `NameTable`) e `SimState` -- concentrar todo estado persistente do save
-- [ ] `crates/pack/src/loader.rs` -- implementar montagem de `SimState` a partir do pack validado e `seed`, sorteando variações iniciais com `SeedTree` (`SystemTag::GeracaoInicial`) e ajustando `IdCounters` -- tornar o mundo autossuficiente e sensível à seed
-- [ ] `crates/save/src/format.rs` -- implementar `compute_content_hash(&SimState)` com `postcard` + `blake3` e serialização/leitura comprimida com `lz4_flex` em `crates/save/src/{lib.rs, error.rs}` -- viabilizar persistência determinística e inspeção de hash
-- [ ] `crates/engine/src/session.rs` -- implementar `GameSession` e fachada `new_game(pack_bytes, seed, opcoes_fixas)`, `load` e `save` em `crates/engine/src/{lib.rs, error.rs}` -- expor API síncrona única aos hosts
-- [ ] `crates/cli/src/cmd_sim.rs` -- implementar `uaifoot new --pack <arquivo> [--seed <n>] --out <save>` usando `getrandom` quando `--seed` for omitida e imprimindo seed e `content_hash`, registrando em `crates/cli/src/main.rs` -- disponibilizar criação reproduzível na CLI
-- [ ] `crates/engine/src/lib.rs` -- adicionar testes cobrindo igualdade/diferença de `content_hash` por seed, carga após exclusão do `.uaipack` e tempo de execução -- comprovar autossuficiência e determinismo
+- [x] `crates/core/src/entities/mod.rs` -- criar entidades iniciais (`player.rs`, `club.rs`, `coach.rs`, `referee.rs`, `nation.rs`, `stadium.rs`) contendo `origem: Option<Slug>`, cores/uniformes e dados inteiros serializáveis -- estruturar estado de domínio sem referências cruzadas
+- [x] `crates/core/src/world.rs` -- definir `IdCounters`, `World` (regras, competições com todas as faixas de validade, calendário, arenas e `NameTable`) e `SimState` -- concentrar todo estado persistente do save
+- [x] `crates/pack/src/loader.rs` -- implementar montagem de `SimState` a partir do pack validado e `seed`, sorteando variações iniciais com `SeedTree` (`SystemTag::GeracaoInicial`) e ajustando `IdCounters` -- tornar o mundo autossuficiente e sensível à seed
+- [x] `crates/save/src/format.rs` -- implementar `compute_content_hash(&SimState)` com `postcard` + `blake3` e serialização/leitura comprimida com `lz4_flex` em `crates/save/src/{lib.rs, error.rs}` -- viabilizar persistência determinística e inspeção de hash
+- [x] `crates/engine/src/session.rs` -- implementar `GameSession` e fachada `new_game(pack_bytes, seed, opcoes_fixas)`, `load` e `save` em `crates/engine/src/{lib.rs, error.rs}` -- expor API síncrona única aos hosts
+- [x] `crates/cli/src/cmd_sim.rs` -- implementar `uaifoot new --pack <arquivo> [--seed <n>] --out <save>` usando `getrandom` quando `--seed` for omitida e imprimindo seed e `content_hash`, registrando em `crates/cli/src/main.rs` -- disponibilizar criação reproduzível na CLI
+- [x] `crates/engine/src/lib.rs` -- adicionar testes cobrindo igualdade/diferença de `content_hash` por seed, carga após exclusão do `.uaipack` e tempo de execução -- comprovar autossuficiência e determinismo
 
 **Acceptance Criteria:**
 - Given um `.uaipack` válido e uma seed `u64`, when `uaifoot new --pack <arquivo> --seed <n> --out <save>` (via `engine::new_game(pack_bytes, seed, opcoes_fixas)`) roda, then o `World` embute regras, competições com todas as faixas de validade, calendário, cores e `origem: Option<Slug>` de cada entidade, `SimState` guarda os contadores de ID por tipo, duas criações com mesmo pack e seed têm o mesmo `content_hash` e seeds diferentes têm hashes diferentes.
@@ -60,9 +98,63 @@ context:
 
 ## Implementation Notes
 
+- Variação inicial desta story: `Player::moral` em `50..=70` via `SeedTree` (`GeracaoInicial`, propósito 1, `PlayerId`).
+- `Date` inicial do mundo = `date` do manifesto do pack.
+- `new_game` sobrescreve `pack_id` e `seed` de `opcoes_fixas`; `selecao_alvo` inexistente é erro.
+- Padrões de `SaveOptions`: sem override de VAR, `caos = 0`, `autosave_dias = 7`.
+- Novo `StadiumId`; `Setor`, `Cores` e `Uniforme` passaram para o core (reexportados pelo schema do pack).
+- Save desta story: só `postcard(SimState)` + LZ4 com tamanho prefixado e limite de 256 MiB; cabeçalho, versão, conferência de hash e escrita atômica ficam na Story 1.6.
+- CLI usa `Box<dyn Error>` (padrão existente) em vez de `anyhow`.
+
 ## Spec Change Log
 
 ## Review Triage Log
+
+### 2026-11-29 — Review pass
+- verdicts: 42 findings — high 0, medium 17, low 22, false 3, maybe-false 0
+- findings:
+  - `[medium]` `[defer]` decode sem integridade referencial — Story 1.6.
+  - `[low]` `[defer]` Alocação de 256 MiB a partir de 4 bytes — Story 1.6.
+  - `[medium]` `[patch]` --out igual a --pack — Recusado.
+  - `[low]` `[reject]` Save existente sobrescrito sem aviso — Comportamento usual de --out; recusar exige nova flag.
+  - `[low]` `[reject]` Valor de flag começando com -- — Improvável; exige nova validação.
+  - `[low]` `[reject]` Seleção-alvo inválida reportada como erro de pack — A CLI nunca define seleção-alvo.
+  - `[low]` `[defer]` Reexportações do engine — Story 6.1.
+  - `[low]` `[patch]` Sobrescrita de seed e pack_id sem teste — Teste adicionado.
+  - `[medium]` `[patch]` Teste de exclusão do pack vazio — Substituído por teste de ponta a ponta na CLI.
+  - `[medium]` `[patch]` world_embeds_the_pack só conta — Valores literais comparados.
+  - `[medium]` `[patch]` Valores não padrão sem ida e volta — Teste de opções.
+  - `[low]` `[patch]` Faixa de moral frouxa — 50..=70 e valores distintos.
+  - `[low]` `[reject]` Teste de tempo em debug pode oscilar — Folga grande; mover exige passo de CI.
+  - `[low]` `[patch]` Erro de seleção sem correspondência específica — Teste exige NotFound 999.
+  - `[medium]` `[patch]` Ramos de decode sem teste — Casos adicionados.
+  - `[low]` `[patch]` Argumentos inválidos da CLI sem teste — Casos adicionados.
+  - `[low]` `[defer]` Competition duplica o id textual — Decisão de formato.
+  - `[low]` `[reject]` Numeração de estádios fora de index e ramo inalcançável — Sem efeito observável.
+  - `[medium]` `[patch]` --out igual a --pack — Recusado.
+  - `[low]` `[defer]` Save existente destruído — Story 1.6.
+  - `[low]` `[defer]` Escrita parcial — Story 1.6.
+  - `[low]` `[reject]` Flag como valor — Improvável.
+  - `[medium]` `[defer]` Referências penduradas no load — Story 1.6.
+  - `[low]` `[defer]` Chaves repetidas em mapas do save — Story 1.6.
+  - `[medium]` `[patch]` Arquivo escrito pela CLI nunca aberto — Teste carrega o save.
+  - `[medium]` `[patch]` Seed omitida não verificada como aleatória — Duas execuções diferem.
+  - `[medium]` `[patch]` Mapeamento pack para World sem valores — Valores literais comparados.
+  - `[medium]` `[patch]` modo, seleção e opções padrão sem teste — Teste adicionado.
+  - `[low]` `[patch]` Moral não fixada — Asserção apertada.
+  - `[medium]` `[patch]` Ramos de decode sem teste — Casos adicionados.
+  - `[low]` `[defer]` Sem content_hash dourado — Story 1.6.
+  - `[medium]` `[patch]` --out igual a --pack — Recusado.
+  - `[low]` `[patch]` Seeds distintas não testadas na CLI — Coberto pelo teste de duas execuções.
+  - `[medium]` `[patch]` Exclusão do pack não testada pela CLI — Teste adicionado.
+  - `[false]` `[reject]` CLI usa Box<dyn Error> em vez de anyhow — A matriz aceita EngineError ou erro claro; o comportamento é atendido.
+  - `[low]` `[reject]` Erro de seleção pelo tipo de pack — A CLI não o alcança.
+  - `[low]` `[reject]` Limite de 3 s só no engine em debug — Verificado em release nesta execução; exige passo de CI.
+  - `[medium]` `[patch]` Testes de incorporação fracos — Valores literais comparados.
+  - `[false]` `[reject]` getrandom transitivo não verificado — Nenhuma dependência transitiva hoje; a regra é sobre chamar getrandom.
+  - `[low]` `[defer]` Sem guarda para atributos serde proibidos — Story 1.6.
+  - `[false]` `[reject]` new_game sobrescreve seed e pack_id — A assinatura é fixada pela intenção e o comportamento está documentado e testado.
+  - `[medium]` `[patch]` --out igual a --pack sobrescreve — Recusado.
 
 ## Design Notes
 
@@ -84,3 +176,36 @@ pub fn new_game(
 **Commands:**
 - `cargo test --workspace` -- expected: testes de `new_game`, igualdade/divergência de `content_hash` e recarga sem `.uaipack` passam (exit 0)
 - `cargo build --release -p uaifoot-cli && ./target/release/uaifoot new --pack target/sample.uaipack --out target/test.uaifoot` -- expected: imprime a seed gerada, grava `target/test.uaifoot` e conclui em `<= 3 s` (exit 0)
+
+## Auto Run Result
+
+Status: done
+
+**Resumo:** entidades, `World` e `SimState` no core, criação determinística do mundo a partir de pack e seed, serialização com `content_hash` e o comando `uaifoot new`.
+
+**Arquivos:**
+- `crates/core/src/entities/*`, `world.rs` — estado de domínio
+- `crates/pack/src/loader.rs` — instanciação do `SimState`
+- `crates/save/src/*` — codificação e hash
+- `crates/engine/src/*` — `GameSession`, `new_game`, `load`, `save`
+- `crates/cli/src/cmd_sim.rs`, `main.rs`, testes — comando `new`
+- `Cargo.toml`, `Cargo.lock`, `tests/architecture_lints.rs` — getrandom só no host
+
+**Revisão:** 10 correções enviadas (nenhuma high); itens adiados na lista `deferred`. Rejeitados:
+  - Save existente sobrescrito sem aviso — Comportamento usual de --out; recusar exige nova flag.
+  - Valor de flag começando com -- — Improvável; exige nova validação.
+  - Seleção-alvo inválida reportada como erro de pack — A CLI nunca define seleção-alvo.
+  - Teste de tempo em debug pode oscilar — Folga grande; mover exige passo de CI.
+  - Numeração de estádios fora de index e ramo inalcançável — Sem efeito observável.
+  - Flag como valor — Improvável.
+  - CLI usa Box<dyn Error> em vez de anyhow — A matriz aceita EngineError ou erro claro; o comportamento é atendido.
+  - Erro de seleção pelo tipo de pack — A CLI não o alcança.
+  - Limite de 3 s só no engine em debug — Verificado em release nesta execução; exige passo de CI.
+  - getrandom transitivo não verificado — Nenhuma dependência transitiva hoje; a regra é sobre chamar getrandom.
+  - new_game sobrescreve seed e pack_id — A assinatura é fixada pela intenção e o comportamento está documentado e testado.
+
+**Revisão de acompanhamento recomendada: sim.** A recusa de `--out` igual a `--pack` não detecta hard link e não passou por revisão independente.
+
+**Verificação:** fmt, clippy, `cargo test --locked --workspace`, `cargo deny check`, build release e `uaifoot new` saíram com exit 0, no Linux.
+
+**Riscos residuais:** o load não valida referências até a Story 1.6; Windows e CI não executados.

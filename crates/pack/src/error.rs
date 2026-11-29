@@ -1,6 +1,7 @@
 //! Erro unico do crate: sempre aponta o arquivo ou registro com problema.
 
 use thiserror::Error;
+use uaifoot_core::CoreError;
 
 #[derive(Clone, Debug, Eq, PartialEq, Error)]
 pub enum PackError {
@@ -48,4 +49,6 @@ pub enum PackError {
     },
     #[error("clubes/{clube}.json: elenco invalido no clube {clube:?}: {motivo}")]
     InvalidSquadComposition { clube: String, motivo: String },
+    #[error(transparent)]
+    Core(#[from] CoreError),
 }

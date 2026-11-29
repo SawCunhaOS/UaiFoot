@@ -2,6 +2,284 @@
 
 pub mod error;
 pub mod pack_editor;
+pub mod session;
 
 pub use error::EngineError;
 pub use pack_editor::{MAX_PACK_BYTES, PackFiles, PackSummary, build_pack, validate_pack};
+pub use session::{GameSession, load, new_game};
+pub use uaifoot_core::{FixedSaveOptions, ModoJogo};
+
+#[cfg(test)]
+mod tests {
+    // o teste le os fontes do pack e mede o tempo, o que o motor nao faz
+    #![allow(clippy::disallowed_types, clippy::disallowed_methods)]
+
+    use std::collections::BTreeSet;
+    use std::error::Error;
+    use std::fs;
+    use std::path::Path;
+    use std::time::{Duration, Instant};
+
+    use uaifoot_core::{CompetitionId, CoreError, Cores, Date, NationId, Setor, Slug, Uniforme};
+    use uaifoot_pack::PackError;
+
+    use super::*;
+
+    type TestResult = Result<(), Box<dyn Error>>;
+
+    fn read_dir(dir: &Path, prefix: &str, files: &mut PackFiles) -> std::io::Result<()> {
+        for entry in fs::read_dir(dir)? {
+            let entry = entry?;
+            let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+            if entry.file_type()?.is_dir() {
+                read_dir(&entry.path(), &format!("{name}/"), files)?;
+            } else {
+                files.insert(name, fs::read(entry.path())?);
+            }
+        }
+        Ok(())
+    }
+
+    fn sample_files() -> std::io::Result<PackFiles> {
+        let mut files = PackFiles::new();
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+        read_dir(&dir, "", &mut files)?;
+        Ok(files)
+    }
+
+    fn options() -> FixedSaveOptions {
+        FixedSaveOptions {
+            pack_id: String::new(),
+            seed: 0,
+            modo: ModoJogo::Carreira,
+            selecao_alvo: None,
+        }
+    }
+
+    fn is(origem: &Option<Slug>, id: &str) -> bool {
+        origem.as_ref().is_some_and(|s| s.as_str() == id)
+    }
+
+    fn colors(primaria: &str, secundaria: &str) -> Cores {
+        Cores {
+            primaria: primaria.to_owned(),
+            secundaria: secundaria.to_owned(),
+        }
+    }
+
+    fn kit(camisa: &str, calcao: &str, meiao: &str) -> Uniforme {
+        Uniforme {
+            camisa: camisa.to_owned(),
+            calcao: calcao.to_owned(),
+            meiao: meiao.to_owned(),
+        }
+    }
+
+    #[test]
+    fn hash_depends_only_on_pack_and_seed() -> TestResult {
+        let (pack, _) = build_pack(&sample_files()?)?;
+        let a = new_game(&pack, 42, options())?;
+        let b = new_game(&pack, 42, options())?;
+        let c = new_game(&pack, 43, options())?;
+        assert_eq!(a.content_hash()?, b.content_hash()?);
+        assert_eq!(a.save()?, b.save()?);
+        assert_ne!(a.content_hash()?, c.content_hash()?);
+        // a seed muda o mundo, nao so o campo `opcoes_fixas.seed`
+        assert_ne!(a.sim_state().world, c.sim_state().world);
+        Ok(())
+    }
+
+    #[test]
+    fn world_embeds_the_pack() -> TestResult {
+        let mut files = sample_files()?;
+        // uma competicao ja encerrada tambem entra no mundo
+        files.insert(
+            "competicoes/copa.ron".to_owned(),
+            br#"(id: "copa", nome: "Copa", regras: "padrao",
+                participantes: ["jatoba-rubro"], valid_from: 2000, valid_until: Some(2001))"#
+                .to_vec(),
+        );
+        files.insert(
+            "calendario.ron".to_owned(),
+            br#"(competicoes: ["copa"])"#.to_vec(),
+        );
+        let (pack, summary) = build_pack(&files)?;
+        let session = new_game(&pack, 42, options())?;
+        let state = session.sim_state();
+        let world = &state.world;
+        let name = |id| world.nomes.get(id);
+
+        assert_eq!(world.data, Date::new(2026, 11, 29)?);
+        assert_eq!(world.clubes.len(), summary.clubes);
+        assert_eq!(world.jogadores.len(), summary.jogadores);
+        assert_eq!(state.ids.player as usize, world.jogadores.len());
+        assert_eq!(state.ids.club as usize, world.clubes.len());
+        assert_eq!(state.ids.coach as usize, world.tecnicos.len());
+        assert_eq!(state.ids.referee as usize, world.arbitros.len());
+        assert_eq!(state.ids.nation as usize, world.selecoes.len());
+        assert_eq!(state.ids.stadium as usize, world.estadios.len());
+        assert_eq!(state.ids.competition, 1);
+        assert_eq!(state.ids.match_, 0);
+
+        assert!(world.selecoes.iter().all(|(_, x)| x.origem.is_some()));
+        assert!(world.estadios.iter().all(|(_, x)| x.origem.is_some()));
+        assert!(world.clubes.iter().all(|(_, x)| x.origem.is_some()));
+        assert!(world.jogadores.iter().all(|(_, x)| x.origem.is_some()));
+        assert!(world.tecnicos.iter().all(|(_, x)| x.origem.is_some()));
+        assert!(world.arbitros.iter().all(|(_, x)| x.origem.is_some()));
+        assert!(world.competicoes.iter().all(|(_, x)| x.origem.is_some()));
+
+        let club = world
+            .clubes
+            .iter()
+            .map(|(_, c)| c)
+            .find(|c| is(&c.origem, "jatoba-rubro"))
+            .ok_or("sem clube")?;
+        assert_eq!(name(club.nome)?, "Jatobá Rubro Esporte Clube");
+        let nation = world.selecoes.get(club.pais)?;
+        assert!(is(&nation.origem, "valdoria"));
+        assert_eq!(name(nation.nome)?, "Valdória");
+        assert_eq!(nation.cores, colors("#1f6f54", "#f2c14e"));
+        let stadium = world.estadios.get(club.estadio)?;
+        assert!(is(&stadium.origem, "estadio-jatoba"));
+        assert_eq!(name(stadium.nome)?, "Estádio do Jatobá");
+        assert_eq!(stadium.capacidade, 30_000);
+        let coach = world.tecnicos.get(club.tecnico)?;
+        assert!(is(&coach.origem, "tec-sample-04"));
+        assert_eq!(name(coach.nome)?, "Guimar Mardeto");
+        assert_eq!(coach.pais, club.pais);
+        assert_eq!(club.cores, colors("#b3001b", "#ffffff"));
+        assert_eq!(
+            club.uniformes,
+            [
+                kit("#b3001b", "#ffffff", "#b3001b"),
+                kit("#ffffff", "#b3001b", "#ffffff"),
+            ]
+        );
+        assert_eq!(club.profissionais.len(), 23);
+        assert_eq!(club.juniores.len(), 7);
+        for (ids, origem, nome, nascimento) in [
+            (
+                &club.profissionais,
+                "jog-sample-0091",
+                "Famar Gravuz",
+                Date::new(2004, 10, 13)?,
+            ),
+            (
+                &club.juniores,
+                "jog-sample-0114",
+                "Adevane Cordado",
+                Date::new(2009, 2, 20)?,
+            ),
+        ] {
+            let player = world.jogadores.get(*ids.first().ok_or("elenco vazio")?)?;
+            assert!(is(&player.origem, origem));
+            assert_eq!(name(player.nome)?, nome);
+            assert_eq!(player.pais, club.pais);
+            assert_eq!(player.nascimento, nascimento);
+            assert_eq!(player.posicao, Setor::Goleiro);
+        }
+
+        let morals: BTreeSet<u8> = world.jogadores.iter().map(|(_, p)| p.moral).collect();
+        assert!(morals.iter().all(|m| (50..=70).contains(m)), "{morals:?}");
+        assert!(morals.len() > 1, "{morals:?}");
+
+        let referee = world
+            .arbitros
+            .iter()
+            .map(|(_, r)| r)
+            .find(|r| is(&r.origem, "arb-sample-01"))
+            .ok_or("sem arbitro")?;
+        assert_eq!(name(referee.nome)?, "Zerson Cordonte");
+
+        let rules = world.regras.get("padrao").ok_or("sem regras")?;
+        assert_eq!(rules.id, "padrao");
+        assert_eq!(rules.leis.jogadores_em_campo, 11);
+        assert_eq!(rules.leis.substituicoes, 5);
+        assert_eq!(rules.leis.janelas_de_substituicao, 3);
+        assert!(rules.leis.var_disponivel);
+        assert_eq!(rules.jogadores.idade_maxima_junior, 20);
+        assert_eq!(rules.carreira.confianca_inicial, 60);
+        assert_eq!(rules.clubes.estrangeiros_por_partida, 5);
+
+        let cup = world.competicoes.get(CompetitionId(0))?;
+        assert!(is(&cup.origem, "copa"));
+        assert_eq!(cup.def.id, "copa");
+        assert_eq!(cup.def.nome, "Copa");
+        assert_eq!(cup.def.regras, "padrao");
+        assert_eq!(cup.def.participantes, ["jatoba-rubro"]);
+        assert_eq!(cup.def.valid_from, 2000);
+        assert_eq!(cup.def.valid_until, Some(2001));
+        assert_eq!(world.calendario.competicoes, ["copa"]);
+        Ok(())
+    }
+
+    #[test]
+    fn options_survive_creation_and_round_trip() -> TestResult {
+        let (pack, summary) = build_pack(&sample_files()?)?;
+        let chosen = FixedSaveOptions {
+            pack_id: "outro".to_owned(),
+            seed: 999,
+            modo: ModoJogo::Livre,
+            selecao_alvo: Some(NationId(0)),
+        };
+        let session = new_game(&pack, 42, chosen)?;
+        assert_eq!(
+            session.sim_state().opcoes_fixas,
+            FixedSaveOptions {
+                pack_id: summary.pack_id,
+                seed: 42,
+                modo: ModoJogo::Livre,
+                selecao_alvo: Some(NationId(0)),
+            }
+        );
+        let options = &session.sim_state().opcoes;
+        assert!(options.var_por_competicao.is_empty());
+        assert_eq!(options.caos, 0);
+        assert_eq!(options.autosave_dias, 7);
+
+        let mut state = session.sim_state().clone();
+        state
+            .opcoes
+            .var_por_competicao
+            .insert(CompetitionId(3), true);
+        state.opcoes.caos = 9;
+        state.opcoes.autosave_dias = 30;
+        let changed = GameSession::from_sim_state(state);
+        let loaded = load(&changed.save()?)?;
+        assert_eq!(loaded.sim_state(), changed.sim_state());
+        assert_eq!(loaded.content_hash()?, changed.content_hash()?);
+        assert_ne!(loaded.content_hash()?, session.content_hash()?);
+        Ok(())
+    }
+
+    #[test]
+    fn unknown_target_nation_is_rejected() -> TestResult {
+        let (pack, _) = build_pack(&sample_files()?)?;
+        let options = FixedSaveOptions {
+            selecao_alvo: Some(NationId(999)),
+            ..options()
+        };
+        let error = new_game(&pack, 1, options).err().ok_or("aceitou")?;
+        assert!(
+            matches!(
+                error,
+                EngineError::Pack(PackError::Core(CoreError::NotFound {
+                    kind: "NationId",
+                    id: 999,
+                }))
+            ),
+            "{error:?}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn new_game_is_fast_enough() -> TestResult {
+        let (pack, _) = build_pack(&sample_files()?)?;
+        let start = Instant::now();
+        new_game(&pack, 42, options())?.save()?;
+        assert!(start.elapsed() <= Duration::from_secs(3));
+        Ok(())
+    }
+}

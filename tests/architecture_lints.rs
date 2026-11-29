@@ -155,7 +155,9 @@ fn crate_violations(dir: &str, toml: &Table, workspace_deps: &Table) -> Vec<Stri
                 "{path}: dependencia por `path` fora do AD-1 `{dep}`"
             ));
         }
-        if RESTRICTED.contains(&dir) && HASH_IDENTS.contains(&dep.as_str()) {
+        // `getrandom` e do host: o motor recebe a seed pronta (AD-16)
+        if RESTRICTED.contains(&dir) && (HASH_IDENTS.contains(&dep.as_str()) || dep == "getrandom")
+        {
             violations.push(format!("{path}: dependencia proibida `{dep}`"));
         }
     }
@@ -550,6 +552,7 @@ fn graph_gate_catches_violations() -> TestResult {
         ("[dev-dependencies]\nuaifoot-save = \"1\"", "uaifoot-save"),
         ("[build-dependencies]\nuaifoot-save = \"1\"", "uaifoot-save"),
         (r#"extra = { path = "../extra" }"#, "extra"),
+        (r#"getrandom = "0.4""#, "getrandom"),
         ("shared.workspace = true", "shared"),
         (
             "[target.'cfg(unix)'.dependencies]\nextra = { path = \"../extra\" }",

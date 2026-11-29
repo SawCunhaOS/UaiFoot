@@ -219,3 +219,14 @@ pub struct SaveOptions {
     /// Frequencia do autosave, em dias de jogo.
     pub autosave_dias: u16,
 }
+
+impl Default for SaveOptions {
+    /// Opcoes de um save novo: VAR conforme o pack, sem caos, autosave semanal.
+    fn default() -> Self {
+        Self {
+            var_por_competicao: BTreeMap::new(),
+            caos: 0,
+            autosave_dias: 7,
+        }
+    }
+}

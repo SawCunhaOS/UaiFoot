@@ -4,7 +4,12 @@
 
 use std::collections::BTreeMap;
 
-use uaifoot_core::{Arena, ClubId, CoachId, EntityId, NationId, PlayerId, RefereeId};
+use uaifoot_core::{
+    Arena, Club, ClubId, Coach, CoachId, Competition, CompetitionId, Date, EntityId,
+    FixedSaveOptions, IdCounters, NameTable, Nation, NationId, Player, PlayerId, Referee,
+    RefereeId, Sampling, SaveOptions, SeedTree, SimState, Slug, Stadium, StadiumId, SystemTag,
+    World,
+};
 use uaifoot_rules::{Calendario, CompetitionDef, RuleSet};
 
 use crate::archive::{self, MAX_UNPACKED_BYTES};
@@ -146,6 +151,165 @@ fn index(manifest: PackManifest, records: Records) -> Result<Pack, PackError> {
         calendario: records.calendario,
         estadios: records.estadios,
         selecoes,
+        clubes,
+        jogadores,
+        tecnicos,
+        arbitros,
+    })
+}
+
+/// `proposito` do stream de moral inicial; o `id` e sempre um [`PlayerId`].
+const PROPOSITO_MORAL: u32 = 1;
+const MORAL_MIN: i32 = 50;
+const MORAL_MAX: i32 = 70;
+
+/// Cria o estado inicial de um save a partir dos bytes de um `.uaipack`.
+///
+/// `seed` e o `pack_id` do pack lido substituem os campos homonimos de
+/// `opcoes_fixas`. O resultado nao depende mais do pack.
+pub fn instantiate_sim_state(
+    pack_bytes: &[u8],
+    seed: u64,
+    opcoes_fixas: FixedSaveOptions,
+) -> Result<SimState, PackError> {
+    let pack = load_bytes(pack_bytes)?;
+    let data = schema::parse_date(&pack.manifest.date).ok_or_else(|| PackError::InvalidRecord {
+        caminho: crate::manifest::MANIFEST_PATH.to_owned(),
+        registro: pack.manifest.name.clone(),
+        motivo: "date invalida".to_owned(),
+    })?;
+    let pack_id = pack.manifest.pack_id.clone();
+    let world = world(pack, seed, data)?;
+    if let Some(selecao) = opcoes_fixas.selecao_alvo {
+        world.selecoes.get(selecao)?;
+    }
+    // os IDs de cada tipo vao de 0 a len-1
+    let next = |len: usize| u32::try_from(len).map_err(|_| uaifoot_core::CoreError::InvalidRange);
+    let ids = IdCounters {
+        player: next(world.jogadores.len())?,
+        club: next(world.clubes.len())?,
+        coach: next(world.tecnicos.len())?,
+        competition: next(world.competicoes.len())?,
+        nation: next(world.selecoes.len())?,
+        referee: next(world.arbitros.len())?,
+        stadium: next(world.estadios.len())?,
+        ..IdCounters::default()
+    };
+    Ok(SimState {
+        opcoes_fixas: FixedSaveOptions {
+            pack_id,
+            seed,
+            ..opcoes_fixas
+        },
+        world,
+        opcoes: SaveOptions::default(),
+        ids,
+    })
+}
+
+/// Converte o pack em mundo. Nomes sao internados em ordem de tipo e de ID.
+fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
+    let slug = |id: String| Slug::try_from(id).map(Some);
+    let mut nomes = NameTable::default();
+
+    let mut selecoes = Arena::new();
+    for (id, s) in pack.selecoes.iter() {
+        let nation = Nation {
+            origem: slug(s.id.clone())?,
+            nome: nomes.intern(&s.nome)?,
+            cores: s.cores.clone(),
+        };
+        selecoes.insert(id, nation)?;
+    }
+
+    let mut estadios = Arena::new();
+    let stadium_ids = number(pack.estadios.keys(), StadiumId);
+    for (key, e) in pack.estadios {
+        let id = resolve(&stadium_ids, "estadio", &key, &key)?;
+        let stadium = Stadium {
+            origem: slug(e.id)?,
+            nome: nomes.intern(&e.nome)?,
+            capacidade: e.capacidade,
+        };
+        estadios.insert(id, stadium)?;
+    }
+
+    let mut arbitros = Arena::new();
+    for (id, a) in pack.arbitros.iter() {
+        let referee = Referee {
+            origem: slug(a.id.clone())?,
+            nome: nomes.intern(&a.nome)?,
+            pais: a.pais,
+        };
+        arbitros.insert(id, referee)?;
+    }
+
+    let mut tecnicos = Arena::new();
+    for (id, t) in pack.tecnicos.iter() {
+        let coach = Coach {
+            origem: slug(t.id.clone())?,
+            nome: nomes.intern(&t.nome)?,
+            pais: t.pais,
+        };
+        tecnicos.insert(id, coach)?;
+    }
+
+    let mut jogadores = Arena::new();
+    for (id, j) in pack.jogadores.iter() {
+        let moral = SeedTree::stream(
+            seed,
+            SystemTag::GeracaoInicial,
+            PROPOSITO_MORAL,
+            data,
+            id.0,
+            None,
+        )
+        .range_inclusive(MORAL_MIN, MORAL_MAX)?;
+        let player = Player {
+            origem: slug(j.id.clone())?,
+            nome: nomes.intern(&j.nome)?,
+            pais: j.pais,
+            nascimento: j.nascimento,
+            posicao: j.posicao,
+            moral: moral.unsigned_abs() as u8,
+        };
+        jogadores.insert(id, player)?;
+    }
+
+    let mut clubes = Arena::new();
+    for (id, c) in pack.clubes.iter() {
+        let club = Club {
+            origem: slug(c.id.clone())?,
+            nome: nomes.intern(&c.nome)?,
+            pais: c.pais,
+            estadio: resolve(&stadium_ids, "estadio", &c.id, &c.estadio)?,
+            cores: c.cores.clone(),
+            uniformes: c.uniformes.clone(),
+            tecnico: c.tecnico,
+            profissionais: c.profissionais.clone(),
+            juniores: c.juniores.clone(),
+        };
+        clubes.insert(id, club)?;
+    }
+
+    let mut competicoes = Arena::new();
+    // o mapa ja itera em ordem de `id` textual
+    for (n, (key, def)) in (0..).zip(pack.competicoes) {
+        let competition = Competition {
+            origem: slug(key)?,
+            def,
+        };
+        competicoes.insert(CompetitionId(n), competition)?;
+    }
+
+    Ok(World {
+        data,
+        nomes,
+        regras: pack.regras,
+        competicoes,
+        calendario: pack.calendario,
+        selecoes,
+        estadios,
         clubes,
         jogadores,
         tecnicos,

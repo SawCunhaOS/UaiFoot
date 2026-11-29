@@ -43,6 +43,7 @@ entity_ids!(
     RefereeId,
     ContractId,
     InboxItemId,
+    StadiumId,
 );
 
 newtype_id!(

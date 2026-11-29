@@ -8,6 +8,10 @@ publish.workspace = true
 
 [dependencies]
 uaifoot-core.workspace = true
+blake3.workspace = true
+lz4_flex.workspace = true
+postcard.workspace = true
+thiserror.workspace = true
 
 [lints]
 workspace = true

@@ -6,11 +6,13 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::process::ExitCode;
 
+mod cmd_sim;
 mod cmd_validate;
 
 const USAGE: &str = "uso:
   uaifoot pack build <dir> [-o <arquivo.uaipack>]
-  uaifoot pack validate <arquivo.uaipack>";
+  uaifoot pack validate <arquivo.uaipack>
+  uaifoot new --pack <arquivo.uaipack> [--seed <n>] --out <save>";
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
@@ -24,10 +26,11 @@ fn main() -> ExitCode {
         [pack, validate, file] if pack == "pack" && validate == "validate" => {
             cmd_validate::validate(Path::new(file))
         }
-        _ => {
-            eprintln!("{USAGE}");
-            return ExitCode::from(2);
-        }
+        [new, rest @ ..] if new == "new" => match cmd_sim::parse_new(rest) {
+            Some(args) => cmd_sim::new(args),
+            None => return usage(),
+        },
+        _ => return usage(),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -36,4 +39,9 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn usage() -> ExitCode {
+    eprintln!("{USAGE}");
+    ExitCode::from(2)
 }

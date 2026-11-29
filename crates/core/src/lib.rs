@@ -2,21 +2,25 @@
 #![deny(clippy::float_arithmetic, clippy::float_cmp)]
 
 pub mod arena;
+pub mod entities;
 pub mod error;
 pub mod ids;
 pub mod names;
 pub mod rng;
 pub mod types;
+pub mod world;
 
 pub use arena::Arena;
+pub use entities::{Club, Coach, Cores, Nation, Player, Referee, Setor, Stadium, Uniforme};
 pub use error::CoreError;
 pub use ids::{
     ClubId, CoachId, CompetitionId, ContractId, EntityId, InboxItemId, MatchId, NationId, PlayerId,
-    RefereeId, TmpRef,
+    RefereeId, StadiumId, TmpRef,
 };
 pub use names::{NameId, NameTable};
 pub use rng::{ChaCha8Rng, Rng, Sampling, SeedTree, SystemTag};
 pub use types::{Date, FixedSaveOptions, ModoJogo, Money, SaveOptions, Slug, Weekday};
+pub use world::{Competition, IdCounters, SimState, World};
 
 #[cfg(test)]
 mod tests {

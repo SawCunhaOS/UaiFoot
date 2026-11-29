@@ -7,7 +7,7 @@ use std::path::{Component, Path, PathBuf};
 
 use uaifoot_engine::{MAX_PACK_BYTES, PackFiles, PackSummary, build_pack, validate_pack};
 
-type CmdResult = Result<(), Box<dyn Error>>;
+pub(crate) type CmdResult = Result<(), Box<dyn Error>>;
 
 pub fn build(dir: &Path, out: Option<&Path>) -> CmdResult {
     let mut files = PackFiles::new();
@@ -61,7 +61,7 @@ fn report(file: &Path, summary: &PackSummary) {
 
 /// Onde `path` vai parar, resolvendo links e `..` mesmo que ele ainda nao
 /// exista. Um link pendente e erro: nao da para saber para onde a escrita vai.
-fn canonical_location(path: &Path) -> io::Result<PathBuf> {
+pub(crate) fn canonical_location(path: &Path) -> io::Result<PathBuf> {
     let mut resolved = std::env::current_dir()?.canonicalize()?;
     for part in path.components() {
         match part {
@@ -86,12 +86,12 @@ fn canonical_location(path: &Path) -> io::Result<PathBuf> {
     Ok(resolved)
 }
 
-fn context(path: &Path, error: std::io::Error) -> String {
+pub(crate) fn context(path: &Path, error: std::io::Error) -> String {
     format!("{}: {error}", path.display())
 }
 
 /// Le no maximo `limit + 1` bytes: o suficiente para o engine recusar o excesso.
-fn read_capped(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
+pub(crate) fn read_capped(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
     File::open(path)
         .and_then(|f| f.take(limit.saturating_add(1)).read_to_end(&mut bytes))

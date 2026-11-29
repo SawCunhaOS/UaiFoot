@@ -167,3 +167,109 @@ fn symlinks_are_rejected() -> TestResult {
         "links e arquivos especiais nao sao aceitos",
     )
 }
+
+fn new_save(pack: &Path, out: &Path, seed: Option<&str>) -> std::io::Result<Output> {
+    let mut command = uaifoot();
+    command
+        .args(["new", "--pack"])
+        .arg(pack)
+        .arg("--out")
+        .arg(out);
+    if let Some(seed) = seed {
+        command.args(["--seed", seed]);
+    }
+    command.output()
+}
+
+/// `(seed, content_hash)` impressos por `uaifoot new`.
+fn created(output: Output) -> Result<(String, String), Box<dyn Error>> {
+    assert!(output.status.success(), "{output:?}");
+    let text = String::from_utf8(output.stdout)?;
+    let (_, rest) = text.split_once("ok, seed ").ok_or("sem seed")?;
+    let (seed, hash) = rest
+        .trim_end()
+        .split_once(", content_hash ")
+        .ok_or("sem content_hash")?;
+    assert_eq!(hash.len(), 64, "{text}");
+    Ok((seed.to_owned(), hash.to_owned()))
+}
+
+#[test]
+fn new_prints_a_reproducible_seed() -> TestResult {
+    let dir = scratch("new")?;
+    let pack = dir.join("sample.uaipack");
+    assert!(build(&sample(), &pack)?.status.success());
+
+    let (seed, hash) = created(new_save(&pack, &dir.join("saves/a.uaifoot"), None)?)?;
+    let other = created(new_save(&pack, &dir.join("c.uaifoot"), None)?)?;
+    assert_ne!(seed, other.0);
+    assert_ne!(hash, other.1);
+    let again = created(new_save(&pack, &dir.join("b.uaifoot"), Some(&seed))?)?;
+    assert_eq!(again, (seed.clone(), hash.clone()));
+    assert_eq!(
+        fs::read(dir.join("saves/a.uaifoot"))?,
+        fs::read(dir.join("b.uaifoot"))?
+    );
+
+    fs::remove_file(&pack)?;
+    let session = uaifoot_engine::load(&fs::read(dir.join("saves/a.uaifoot"))?)?;
+    let loaded: String = session
+        .content_hash()?
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    assert_eq!(loaded, hash);
+    let options = &session.sim_state().opcoes_fixas;
+    assert_eq!(options.seed, seed.parse::<u64>()?);
+    assert_eq!(options.modo, uaifoot_engine::ModoJogo::Carreira);
+    Ok(())
+}
+
+#[test]
+fn new_rejects_bad_input_without_writing() -> TestResult {
+    let dir = scratch("new-bad")?;
+    let pack = dir.join("bad.uaipack");
+    let out = dir.join("jogo.uaifoot");
+    fs::write(&pack, b"lixo")?;
+    assert_rejected(new_save(&pack, &out, Some("1"))?, "bad.uaipack")?;
+    assert_rejected(new_save(&pack, &out, Some("-1"))?, "u64")?;
+    let usage = uaifoot().args(["new", "--pack"]).arg(&pack).output()?;
+    assert_eq!(usage.status.code(), Some(2), "{usage:?}");
+    assert!(!out.exists());
+    Ok(())
+}
+
+#[test]
+fn new_refuses_bad_arguments_and_keeps_the_pack() -> TestResult {
+    let dir = scratch("new-args")?;
+    let pack = dir.join("sample.uaipack");
+    assert!(build(&sample(), &pack)?.status.success());
+    let original = fs::read(&pack)?;
+
+    // o mesmo arquivo, escrito de outro jeito
+    fs::create_dir(dir.join("sub"))?;
+    for out in [pack.clone(), dir.join("sub/../sample.uaipack")] {
+        assert_rejected(new_save(&pack, &out, Some("1"))?, "sample.uaipack")?;
+        assert_eq!(fs::read(&pack)?, original);
+    }
+
+    let out = dir.join("jogo.uaifoot");
+    let (p, o) = (pack.as_os_str(), out.as_os_str());
+    let flag = std::ffi::OsStr::new;
+    let (fp, fo, fs_) = (flag("--pack"), flag("--out"), flag("--seed"));
+    for args in [
+        vec![fp, p, fo, o, fs_, flag("1"), fs_, flag("2")],
+        vec![fp, p, fo, o, flag("--modo"), flag("livre")],
+        vec![fo, o],
+        vec![fp, p],
+    ] {
+        let output = uaifoot().arg("new").args(&args).output()?;
+        assert_eq!(output.status.code(), Some(2), "{args:?}: {output:?}");
+        assert!(!out.exists(), "{args:?}");
+    }
+
+    let missing = dir.join("sumido.uaipack");
+    assert_rejected(new_save(&missing, &out, Some("1"))?, "sumido.uaipack")?;
+    assert!(!out.exists());
+    Ok(())
+}
