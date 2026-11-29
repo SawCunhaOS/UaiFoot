@@ -1,1 +1,18 @@
-//! Formato `.uaipack`.
+//! Formato `.uaipack`: so bytes entram e saem, quem toca o disco e o host.
+
+pub mod archive;
+pub mod error;
+pub mod loader;
+pub mod manifest;
+pub mod schema;
+pub mod validate;
+pub mod writer;
+
+pub use archive::MAX_UNPACKED_BYTES;
+pub use error::PackError;
+pub use loader::{Pack, load, load_bytes};
+pub use manifest::{PackManifest, SCHEMA_VERSION};
+pub use writer::build;
+
+/// Arquivos de um pack: caminho relativo com `/` -> conteudo.
+pub type Files = std::collections::BTreeMap<String, Vec<u8>>;

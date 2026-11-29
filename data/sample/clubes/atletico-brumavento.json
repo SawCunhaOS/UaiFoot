@@ -1,0 +1,241 @@
+{
+  "id": "atletico-brumavento",
+  "nome": "Atlético Brumavento",
+  "pais": "valdoria",
+  "estadio": "estadio-brumavento",
+  "cores": {
+    "primaria": "#1b2a49",
+    "secundaria": "#d9e2ec"
+  },
+  "uniformes": [
+    {
+      "camisa": "#1b2a49",
+      "calcao": "#d9e2ec",
+      "meiao": "#1b2a49"
+    },
+    {
+      "camisa": "#d9e2ec",
+      "calcao": "#1b2a49",
+      "meiao": "#d9e2ec"
+    }
+  ],
+  "tecnico": {
+    "id": "tec-sample-01",
+    "nome": "Jurson Urmelli",
+    "pais": "valdoria"
+  },
+  "profissionais": [
+    {
+      "id": "jog-sample-0001",
+      "nome": "Elodir Urmino",
+      "pais": "valdoria",
+      "nascimento": "1994-02-18",
+      "posicao": "GOL"
+    },
+    {
+      "id": "jog-sample-0002",
+      "nome": "Guinildo Alvaruz",
+      "pais": "valdoria",
+      "nascimento": "1994-11-20",
+      "posicao": "GOL"
+    },
+    {
+      "id": "jog-sample-0003",
+      "nome": "Adenildo Eskado",
+      "pais": "valdoria",
+      "nascimento": "2005-05-27",
+      "posicao": "GOL"
+    },
+    {
+      "id": "jog-sample-0004",
+      "nome": "Orrin Eskares",
+      "pais": "valdoria",
+      "nascimento": "1997-04-16",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0005",
+      "nome": "Selton Novonte",
+      "pais": "valdoria",
+      "nascimento": "2006-07-21",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0006",
+      "nome": "Kavane Lumeto",
+      "pais": "valdoria",
+      "nascimento": "2004-11-09",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0007",
+      "nome": "Orsio Torvino",
+      "pais": "valdoria",
+      "nascimento": "1999-11-24",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0008",
+      "nome": "Orsio Falqares",
+      "pais": "valdoria",
+      "nascimento": "1995-03-17",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0009",
+      "nome": "Lunildo Lumato",
+      "pais": "valdoria",
+      "nascimento": "1996-10-09",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0010",
+      "nome": "Mirson Selvato",
+      "pais": "valdoria",
+      "nascimento": "2000-04-19",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0011",
+      "nome": "Hodir Zinonte",
+      "pais": "valdoria",
+      "nascimento": "1994-02-14",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0012",
+      "nome": "Zemar Mardeira",
+      "pais": "valdoria",
+      "nascimento": "2003-07-28",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0013",
+      "nome": "Brodir Eskato",
+      "pais": "valdoria",
+      "nascimento": "2004-12-27",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0014",
+      "nome": "Ornildo Falquz",
+      "pais": "valdoria",
+      "nascimento": "2003-05-25",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0015",
+      "nome": "Ludir Zinonte",
+      "pais": "valdoria",
+      "nascimento": "2000-12-22",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0016",
+      "nome": "Elolton Hulmato",
+      "pais": "valdoria",
+      "nascimento": "1995-10-02",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0017",
+      "nome": "Tilton Brimonte",
+      "pais": "valdoria",
+      "nascimento": "2001-12-19",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0018",
+      "nome": "Karson Javelli",
+      "pais": "valdoria",
+      "nascimento": "1994-11-18",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0019",
+      "nome": "Drudir Falqado",
+      "pais": "valdoria",
+      "nascimento": "1998-11-20",
+      "posicao": "ATA"
+    },
+    {
+      "id": "jog-sample-0020",
+      "nome": "Sesio Zineira",
+      "pais": "valdoria",
+      "nascimento": "1999-06-21",
+      "posicao": "ATA"
+    },
+    {
+      "id": "jog-sample-0021",
+      "nome": "Caesio Alvarino",
+      "pais": "valdoria",
+      "nascimento": "1996-02-14",
+      "posicao": "ATA"
+    },
+    {
+      "id": "jog-sample-0022",
+      "nome": "Junildo Selveto",
+      "pais": "valdoria",
+      "nascimento": "2003-02-16",
+      "posicao": "ATA"
+    },
+    {
+      "id": "jog-sample-0023",
+      "nome": "Ravaldo Brimeira",
+      "pais": "valdoria",
+      "nascimento": "1997-06-05",
+      "posicao": "ATA"
+    }
+  ],
+  "juniores": [
+    {
+      "id": "jog-sample-0024",
+      "nome": "Pesio Ruskim",
+      "pais": "valdoria",
+      "nascimento": "2009-04-22",
+      "posicao": "GOL"
+    },
+    {
+      "id": "jog-sample-0025",
+      "nome": "Guinildo Brimuz",
+      "pais": "valdoria",
+      "nascimento": "2010-12-06",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0026",
+      "nome": "Elonildo Novelli",
+      "pais": "valdoria",
+      "nascimento": "2009-07-19",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0027",
+      "nome": "Hovaldo Hulmeto",
+      "pais": "valdoria",
+      "nascimento": "2009-07-07",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0028",
+      "nome": "Zevaldo Noveira",
+      "pais": "valdoria",
+      "nascimento": "2009-07-15",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0029",
+      "nome": "Caevane Brimeto",
+      "pais": "valdoria",
+      "nascimento": "2008-11-25",
+      "posicao": "ATA"
+    },
+    {
+      "id": "jog-sample-0030",
+      "nome": "Judir Ostato",
+      "pais": "valdoria",
+      "nascimento": "2010-07-11",
+      "posicao": "ATA"
+    }
+  ]
+}

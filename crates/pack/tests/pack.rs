@@ -1,0 +1,625 @@
+//! Carga deterministica de `data/sample` e todas as rejeicoes do validador.
+
+use std::error::Error;
+use std::fs;
+use std::path::Path;
+
+use serde_json::{Value, json};
+use uaifoot_core::{ClubId, CoachId, PlayerId};
+use uaifoot_pack::{
+    Files, MAX_UNPACKED_BYTES, PackError, archive, build, load, load_bytes, manifest::PackManifest,
+    schema::parse_date,
+};
+
+type TestResult = Result<(), Box<dyn Error>>;
+
+const CLUB: &str = "clubes/atletico-brumavento.json";
+
+fn sample() -> Result<Files, Box<dyn Error>> {
+    fn walk(dir: &Path, prefix: &str, files: &mut Files) -> TestResult {
+        for entry in fs::read_dir(dir)? {
+            let entry = entry?;
+            let file_name = entry.file_name().to_string_lossy().into_owned();
+            if file_name.starts_with('.') {
+                continue; // como a CLI
+            }
+            let name = format!("{prefix}{file_name}");
+            if entry.file_type()?.is_dir() {
+                walk(&entry.path(), &format!("{name}/"), files)?;
+            } else {
+                files.insert(name, fs::read(entry.path())?);
+            }
+        }
+        Ok(())
+    }
+    let mut files = Files::new();
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+    walk(&dir, "", &mut files)?;
+    Ok(files)
+}
+
+/// Erro do build de `data/sample` depois de editar um arquivo JSON.
+fn edited(path: &str, edit: impl FnOnce(&mut Value)) -> Result<PackError, Box<dyn Error>> {
+    let mut files = sample()?;
+    let mut value = serde_json::from_slice(files.get(path).ok_or("sem arquivo")?)?;
+    edit(&mut value);
+    files.insert(path.to_owned(), serde_json::to_vec(&value)?);
+    rejected(&files)
+}
+
+fn rejected(files: &Files) -> Result<PackError, Box<dyn Error>> {
+    Ok(build(files).err().ok_or("o pack deveria ser recusado")?)
+}
+
+fn array<'a>(value: &'a mut Value, key: &str) -> Result<&'a mut Vec<Value>, &'static str> {
+    value
+        .get_mut(key)
+        .and_then(Value::as_array_mut)
+        .ok_or("sem lista")
+}
+
+#[test]
+fn sample_builds_and_reloads_identically() -> TestResult {
+    let files = sample()?;
+    let (bytes, pack) = build(&files)?;
+    let (again, _) = build(&sample()?)?;
+    assert_eq!(bytes, again);
+    assert_eq!(load_bytes(&bytes)?, pack);
+    assert_eq!(load(&archive::read(&bytes, MAX_UNPACKED_BYTES)?)?, pack);
+
+    let id = &pack.manifest.pack_id;
+    assert!(id.starts_with("sample@2026-11-29+"), "{id}");
+    assert_eq!(id.rsplit('+').next().map(str::len), Some(64));
+
+    assert_eq!(pack.selecoes.len(), 1);
+    assert!(pack.clubes.len() >= 8);
+    assert_eq!(pack.tecnicos.len(), pack.clubes.len());
+    assert_eq!(pack.jogadores.len(), pack.clubes.len() * 30);
+    assert!(!pack.arbitros.is_empty() && !pack.regras.is_empty());
+    assert!(pack.calendario.competicoes.is_empty());
+    Ok(())
+}
+
+#[test]
+fn pack_id_is_frozen() -> TestResult {
+    let manifest = PackManifest {
+        schema_version: 1,
+        name: "ouro".to_owned(),
+        date: "2026-11-29".to_owned(),
+        pack_id: "ignorado".to_owned(),
+    };
+    let files: Files = [
+        ("calendario.ron".to_owned(), b"(competicoes: [])".to_vec()),
+        ("manifest.ron".to_owned(), b"ignorado".to_vec()),
+        ("selecoes/a.json".to_owned(), b"{}".to_vec()),
+    ]
+    .into();
+    // mudar este valor e mudar o formato (AD-18)
+    assert_eq!(
+        manifest.compute_pack_id(&files)?,
+        "ouro@2026-11-29+e4ccf8cfc34ba3461028c5b92771af6c871ee6621ec8e7d4a621306ca18faaf0"
+    );
+    Ok(())
+}
+
+#[test]
+fn indexed_references_match_the_source() -> TestResult {
+    let mut files = sample()?;
+    files.insert(
+        "selecoes/aurelia.json".to_owned(),
+        serde_json::to_vec(&json!({
+            "id": "aurelia",
+            "nome": "Aurelia",
+            "cores": {"primaria": "#000000", "secundaria": "#ffffff"},
+        }))?,
+    );
+    let mut club: Value = serde_json::from_slice(files.get(CLUB).ok_or("sem clube")?)?;
+    club["pais"] = json!("aurelia");
+    // o primeiro clube fica com o ultimo CoachId
+    club["tecnico"]["id"] = json!("zz-tecnico");
+    files.insert(CLUB.to_owned(), serde_json::to_vec(&club)?);
+    let referee_path = "arbitros/arb-sample-02.json";
+    let mut referee: Value = serde_json::from_slice(files.get(referee_path).ok_or("sem arbitro")?)?;
+    referee["pais"] = json!("aurelia");
+    files.insert(referee_path.to_owned(), serde_json::to_vec(&referee)?);
+
+    let (_, pack) = build(&files)?;
+    let (id, loaded) = pack.clubes.iter().next().ok_or("sem clubes")?;
+    assert_eq!((id, loaded.id.as_str()), (ClubId(0), "atletico-brumavento"));
+    assert_eq!(pack.selecoes.get(loaded.pais)?.id, "aurelia");
+    assert_eq!(loaded.tecnico, CoachId(7));
+    assert_eq!(pack.tecnicos.get(loaded.tecnico)?.id, "zz-tecnico");
+    for (key, squad) in [
+        ("profissionais", &loaded.profissionais),
+        ("juniores", &loaded.juniores),
+    ] {
+        let source: Vec<&str> = array(&mut club, key)?
+            .iter()
+            .filter_map(|j| j["id"].as_str())
+            .collect();
+        let resolved = squad
+            .iter()
+            .map(|&id| pack.jogadores.get(id).map(|j| j.id.as_str()))
+            .collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(resolved, source, "{key}");
+    }
+    let first = *loaded.profissionais.first().ok_or("sem elenco")?;
+    let born = club["profissionais"][0]["nascimento"].as_str();
+    assert_eq!(
+        Some(pack.jogadores.get(first)?.nascimento),
+        born.and_then(parse_date)
+    );
+    for (id, nation) in [("arb-sample-01", "valdoria"), ("arb-sample-02", "aurelia")] {
+        let (_, referee) = pack
+            .arbitros
+            .iter()
+            .find(|(_, a)| a.id == id)
+            .ok_or("sem arbitro")?;
+        assert_eq!(pack.selecoes.get(referee.pais)?.id, nation, "{id}");
+    }
+    Ok(())
+}
+
+#[test]
+fn numeric_ids_follow_the_textual_ids() -> TestResult {
+    let (_, pack) = build(&sample()?)?;
+    fn in_order<'a>(slugs: impl Iterator<Item = &'a String>) -> bool {
+        slugs.collect::<Vec<_>>().windows(2).all(|w| w[0] < w[1])
+    }
+    assert!(in_order(pack.clubes.iter().map(|(_, c)| &c.id)));
+    assert!(in_order(pack.jogadores.iter().map(|(_, j)| &j.id)));
+    assert!(in_order(pack.tecnicos.iter().map(|(_, t)| &t.id)));
+    assert!(in_order(pack.arbitros.iter().map(|(_, a)| &a.id)));
+    assert_eq!(pack.clubes.iter().next().map(|(id, _)| id), Some(ClubId(0)));
+    assert_eq!(
+        pack.jogadores.iter().next().map(|(id, _)| id),
+        Some(PlayerId(0))
+    );
+
+    // a ordem e a do id do jogador, nao a do clube ou a do arquivo
+    let mut files = sample()?;
+    let mut club: Value = serde_json::from_slice(files.get(CLUB).ok_or("sem clube")?)?;
+    let last = array(&mut club, "juniores")?.last_mut().ok_or("vazio")?;
+    last["id"] = json!("aaa");
+    files.insert(CLUB.to_owned(), serde_json::to_vec(&club)?);
+    let (_, pack) = build(&files)?;
+    assert_eq!(pack.jogadores.get(PlayerId(0))?.id, "aaa");
+    Ok(())
+}
+
+#[test]
+fn rejects_insufficient_squads() -> TestResult {
+    let short = edited(CLUB, |c| {
+        // tira um atacante sobrando: 22 profissionais
+        if let Ok(squad) = array(c, "profissionais") {
+            squad.truncate(22);
+        }
+    })?;
+    assert_eq!(
+        short,
+        PackError::InvalidSquadComposition {
+            clube: "atletico-brumavento".to_owned(),
+            motivo: "profissionais: 22 de 23, ATA: 4 de 5".to_owned(),
+        }
+    );
+    let keepers = edited(CLUB, |c| c["profissionais"][0]["posicao"] = json!("DEF"))?;
+    assert!(keepers.to_string().contains("GOL: 2 de 3"), "{keepers}");
+    // posicoes 3..11 sao DEF e 11..18 MEI
+    for (at, expected) in [(3, "DEF: 7 de 8"), (11, "MEI: 6 de 7")] {
+        let error = edited(CLUB, |c| {
+            c["profissionais"][at]["posicao"] = json!("ATA");
+        })?;
+        assert!(error.to_string().contains(expected), "{error}");
+    }
+    let juniors = edited(CLUB, |c| {
+        if let Ok(squad) = array(c, "juniores") {
+            squad.pop();
+        }
+    })?;
+    assert!(
+        juniors.to_string().contains("juniores: 6 de 7"),
+        "{juniors}"
+    );
+    Ok(())
+}
+
+#[test]
+fn rejects_unknown_references() -> TestResult {
+    for pointer in [
+        "/pais",
+        "/estadio",
+        "/tecnico/pais",
+        "/profissionais/3/pais",
+        "/juniores/0/pais",
+    ] {
+        let error = edited(CLUB, |c| {
+            if let Some(field) = c.pointer_mut(pointer) {
+                *field = json!("atlantida");
+            }
+        })?;
+        assert!(
+            matches!(&error, PackError::UnknownReference { id, caminho, .. }
+                if id == "atlantida" && caminho == CLUB),
+            "{pointer}: {error}"
+        );
+    }
+    let mut files = sample()?;
+    files.insert(
+        "calendario.ron".to_owned(),
+        b"(competicoes: [\"copa-fantasma\"])".to_vec(),
+    );
+    let error = rejected(&files)?;
+    assert!(
+        matches!(&error, PackError::UnknownReference { id, .. } if id == "copa-fantasma"),
+        "{error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn competitions_are_checked() -> TestResult {
+    let competition = |regras: &str, participantes: &str, until: &str, calendar: &str| {
+        let mut files = sample()?;
+        files.insert(
+            "competicoes/copa.ron".to_owned(),
+            format!(
+                "(id: \"copa\", nome: \"Copa\", regras: \"{regras}\", participantes: \
+                 [{participantes}], valid_from: 2027, valid_until: {until})"
+            )
+            .into_bytes(),
+        );
+        files.insert(
+            "calendario.ron".to_owned(),
+            format!("(competicoes: [{calendar}])").into_bytes(),
+        );
+        Ok::<_, Box<dyn Error>>(files)
+    };
+    let club = "\"atletico-brumavento\"";
+    let cup = "\"copa\"";
+    build(&competition("padrao", club, "None", cup)?)?;
+    build(&competition("padrao", club, "Some(2027)", cup)?)?;
+
+    let error = rejected(&competition("padrao", "\"fantasma\"", "None", cup)?)?;
+    assert!(
+        matches!(error, PackError::UnknownReference { tipo: "clube", .. }),
+        "{error}"
+    );
+    let error = rejected(&competition("fantasma", club, "None", cup)?)?;
+    assert!(
+        matches!(error, PackError::UnknownReference { tipo: "regras", .. }),
+        "{error}"
+    );
+    let twice = format!("{club}, {club}");
+    let error = rejected(&competition("padrao", &twice, "None", cup)?)?;
+    assert!(
+        matches!(
+            error,
+            PackError::DuplicateId {
+                tipo: "participante",
+                ..
+            }
+        ),
+        "{error}"
+    );
+    let twice = format!("{cup}, {cup}");
+    let error = rejected(&competition("padrao", club, "None", &twice)?)?;
+    assert!(
+        matches!(
+            error,
+            PackError::DuplicateId {
+                tipo: "competicao",
+                ..
+            }
+        ),
+        "{error}"
+    );
+    let error = rejected(&competition("padrao", club, "Some(2026)", cup)?)?;
+    assert!(error.to_string().contains("valid_until"), "{error}");
+    Ok(())
+}
+
+#[test]
+fn rejects_out_of_range_rules_and_bad_values_elsewhere() -> TestResult {
+    let rules = "regras/padrao.ron";
+    let with_confidence = |value: &str| {
+        let mut files = sample()?;
+        let text = String::from_utf8(files.get(rules).ok_or("sem regras")?.clone())?;
+        let text = text.replace(
+            "confianca_inicial: 60",
+            &format!("confianca_inicial: {value}"),
+        );
+        files.insert(rules.to_owned(), text.into_bytes());
+        Ok::<_, Box<dyn Error>>(files)
+    };
+    build(&with_confidence("100")?)?;
+    let error = rejected(&with_confidence("101")?)?;
+    assert!(error.to_string().contains("confianca_inicial"), "{error}");
+
+    let referee = "arbitros/arb-sample-01.json";
+    let error = edited(referee, |a| a["pais"] = json!("atlantida"))?;
+    assert!(
+        matches!(&error, PackError::UnknownReference { caminho, tipo: "selecao", .. }
+            if caminho == referee),
+        "{error}"
+    );
+
+    for (path, pointer, value) in [
+        ("selecoes/valdoria.json", "/cores/secundaria", "#12345"),
+        (CLUB, "/uniformes/1/meiao", "#gggggg"),
+        (CLUB, "/profissionais/0/id", "Jogador 1"),
+        (CLUB, "/tecnico/id", "tec_1"),
+    ] {
+        let error = edited(path, |v| {
+            if let Some(field) = v.pointer_mut(pointer) {
+                *field = json!(value);
+            }
+        })?;
+        assert!(
+            matches!(&error, PackError::InvalidRecord { caminho, .. } if caminho == path),
+            "{pointer}: {error}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn rejects_duplicate_ids_and_bad_records() -> TestResult {
+    let error = edited(CLUB, |c| {
+        c["juniores"][0]["id"] = c["profissionais"][0]["id"].clone();
+    })?;
+    assert!(
+        matches!(
+            error,
+            PackError::DuplicateId {
+                tipo: "jogador",
+                ..
+            }
+        ),
+        "{error}"
+    );
+    // o mesmo tecnico em dois clubes
+    let files = sample()?;
+    let other: Value = serde_json::from_slice(
+        files
+            .iter()
+            .find(|(path, _)| path.starts_with("clubes/") && *path != CLUB)
+            .ok_or("um clube so")?
+            .1,
+    )?;
+    let error = edited(CLUB, |c| {
+        c["tecnico"]["id"] = other["tecnico"]["id"].clone()
+    })?;
+    assert!(
+        matches!(
+            error,
+            PackError::DuplicateId {
+                tipo: "tecnico",
+                ..
+            }
+        ),
+        "{error}"
+    );
+
+    for (pointer, value) in [
+        ("/id", json!("outro-nome")),
+        ("/id", json!("Maiusculo")),
+        ("/cores/primaria", json!("azul")),
+        ("/profissionais/0/nascimento", json!("2001-02-30")),
+        ("/profissionais/0/posicao", json!("LIB")),
+        ("/tecnico", json!(null)),
+    ] {
+        let error = edited(CLUB, |c| {
+            if let Some(field) = c.pointer_mut(pointer) {
+                *field = value;
+            }
+        })?;
+        assert!(error.to_string().contains(CLUB), "{pointer}: {error}");
+    }
+    let error = edited(CLUB, |c| c["campo_novo"] = json!(1))?;
+    assert!(matches!(error, PackError::Parse { .. }), "{error}");
+    Ok(())
+}
+
+#[test]
+fn rejects_bad_files_and_manifest() -> TestResult {
+    for (path, content) in [
+        ("clube/x.json", "{}"),
+        ("clubes/x.ron", "()"),
+        ("leiame.txt", ""),
+        ("../fora.json", "{}"),
+        ("clubes/quebrado.json", "{"),
+    ] {
+        let mut files = sample()?;
+        files.insert(path.to_owned(), content.as_bytes().to_vec());
+        let error = rejected(&files)?;
+        assert!(error.to_string().contains(path), "{path}: {error}");
+    }
+    for missing in ["manifest.ron", "calendario.ron", "regras/padrao.ron"] {
+        let mut files = sample()?;
+        files.remove(missing);
+        let error = rejected(&files)?;
+        assert!(matches!(error, PackError::MissingFile { .. }), "{error}");
+    }
+    let mut files = sample()?;
+    // um schema futuro pode ter campos que esta versao nao conhece
+    files.insert(
+        "manifest.ron".to_owned(),
+        b"(schema_version: 99, novidade: true)".to_vec(),
+    );
+    assert_eq!(
+        rejected(&files)?,
+        PackError::UnknownSchemaVersion {
+            encontrada: 99,
+            suportada: 1
+        }
+    );
+    // campo desconhecido: a sonda de versao o percorre recursivamente
+    let deep = format!(
+        "(schema_version: 1, x: {}{})",
+        "[".repeat(100_000),
+        "]".repeat(100_000)
+    );
+    files.insert("manifest.ron".to_owned(), deep.into_bytes());
+    let error = rejected(&files)?;
+    assert!(
+        matches!(&error, PackError::Parse { caminho, motivo }
+            if caminho == "manifest.ron" && motivo.contains("recursion")),
+        "{error}"
+    );
+    // o nome da struct escrito por extenso tambem vale
+    let mut named = sample()?;
+    named.insert(
+        "manifest.ron".to_owned(),
+        b"PackManifest(schema_version: 1, name: \"sample\", date: \"2026-11-29\")".to_vec(),
+    );
+    build(&named)?;
+    for bad in [
+        "(schema_version: 1, name: \"a+b\", date: \"2026-11-29\")",
+        "(schema_version: 1, name: \"a\", date: \"ontem\")",
+    ] {
+        files.insert("manifest.ron".to_owned(), bad.as_bytes().to_vec());
+        let error = rejected(&files)?;
+        assert!(matches!(error, PackError::InvalidRecord { .. }), "{error}");
+    }
+    Ok(())
+}
+
+#[test]
+fn pack_id_covers_content_and_manifest() -> TestResult {
+    let (bytes, pack) = build(&sample()?)?;
+    let files = archive::read(&bytes, MAX_UNPACKED_BYTES)?;
+    let mut tampered = files.clone();
+    tampered.get_mut(CLUB).ok_or("sem clube")?.push(b'\n');
+    let error = load(&tampered).err().ok_or("aceitou conteudo alterado")?;
+    assert!(matches!(error, PackError::PackIdMismatch { .. }), "{error}");
+
+    let renamed = PackManifest {
+        name: "outro".to_owned(),
+        ..pack.manifest
+    };
+    let mut tampered = files;
+    tampered.insert("manifest.ron".to_owned(), renamed.to_bytes()?);
+    let error = load(&tampered).err().ok_or("aceitou manifesto alterado")?;
+    assert!(matches!(error, PackError::PackIdMismatch { .. }), "{error}");
+    Ok(())
+}
+
+#[test]
+fn archive_is_sorted_ustar_with_fixed_metadata() -> TestResult {
+    let files: Files = [("b".to_owned(), vec![7; 513]), ("a".to_owned(), vec![])].into();
+    let bytes = archive::write(&files)?;
+    // cabecalho a, cabecalho b, 2 blocos de b, 2 blocos de fim
+    assert_eq!(bytes.len(), 6 * 512);
+    assert_eq!(&bytes[..2], b"a\0");
+    assert_eq!(&bytes[512..514], b"b\0");
+    assert_eq!(&bytes[100..124], b"0000644\x000000000\x000000000\0");
+    assert_eq!(&bytes[136..148], b"00000000000\0");
+    assert_eq!(archive::read(&bytes, MAX_UNPACKED_BYTES)?, files);
+
+    // a mesma entrada duas vezes, e fora de ordem
+    let swapped = [&bytes[512..2048], &bytes[..512], &bytes[2048..]].concat();
+    let repeated = [&bytes[..512], &bytes[..]].concat();
+    for bad in [swapped, repeated] {
+        let error = archive::read(&bad, MAX_UNPACKED_BYTES);
+        assert!(matches!(error, Err(PackError::Archive { .. })), "{error:?}");
+    }
+    Ok(())
+}
+
+/// Recalcula o checksum do primeiro cabecalho.
+fn reseal(tar: &mut [u8]) {
+    tar[148..156].fill(b' ');
+    let sum: u32 = tar[..512].iter().map(|&b| u32::from(b)).sum();
+    tar[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+}
+
+#[test]
+fn archive_rejects_well_checksummed_bad_entries() -> TestResult {
+    let good = archive::write(&[("abcd".to_owned(), vec![1; 10])].into())?;
+    let patched = |at: usize, value: &[u8]| {
+        let mut tar = good.clone();
+        tar[at..at + value.len()].copy_from_slice(value);
+        reseal(&mut tar);
+        archive::read(&tar, MAX_UNPACKED_BYTES)
+    };
+    // o proprio remendo nao invalida o checksum
+    assert!(patched(0, b"abce").is_ok());
+    for (at, value) in [
+        (156, &b"5"[..]),  // diretorio
+        (156, &b"2"[..]),  // link simbolico
+        (345, &b"p"[..]),  // prefix
+        (0, &b"\xff"[..]), // nome nao UTF-8
+    ] {
+        let result = patched(at, value);
+        assert!(
+            matches!(result, Err(PackError::Archive { .. })),
+            "{at}: {result:?}"
+        );
+    }
+    for name in [&b"../x"[..], b"a\x1b[m", b"a\nbc"] {
+        let result = patched(0, name);
+        assert!(
+            matches!(result, Err(PackError::InvalidPath { .. })),
+            "{name:?}: {result:?}"
+        );
+    }
+    let mut trailing = good.clone();
+    *trailing.last_mut().ok_or("vazio")? = 1;
+    let mut appended = good.clone();
+    appended.extend_from_slice(&good);
+    for tar in [trailing, appended] {
+        let result = archive::read(&tar, MAX_UNPACKED_BYTES);
+        assert!(
+            matches!(result, Err(PackError::Archive { .. })),
+            "{result:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn paths_with_control_characters_are_rejected() {
+    for path in ["clubes/\u{1b}[31m.json", "a\tb", "a\u{7f}", "a\u{9b}"] {
+        let result = archive::check_path(path);
+        assert!(
+            matches!(result, Err(PackError::InvalidPath { .. })),
+            "{path:?}"
+        );
+        let message = result.err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(!message.contains(char::is_control), "{message:?}");
+    }
+}
+
+#[test]
+fn archive_rejects_corruption_and_excess_size() -> TestResult {
+    let (bytes, _) = build(&sample()?)?;
+    let limit = bytes.len() as u64;
+    archive::read(&bytes, limit)?;
+    assert_eq!(
+        archive::read(&bytes, limit - 1),
+        Err(PackError::TooLarge { limite: limit - 1 })
+    );
+    // cabecalho que declara 8 GiB, com checksum correto
+    let mut bomb = archive::write(&[("a".to_owned(), vec![])].into())?;
+    bomb[124..136].copy_from_slice(b"77777777777\0");
+    reseal(&mut bomb);
+    assert_eq!(
+        archive::read(&bomb, MAX_UNPACKED_BYTES),
+        Err(PackError::TooLarge {
+            limite: MAX_UNPACKED_BYTES
+        })
+    );
+    // todo truncamento e todo byte trocado no primeiro cabecalho: erro, nunca panico
+    let small = archive::write(&[("a".to_owned(), vec![1; 10])].into())?;
+    for end in 0..small.len() {
+        assert!(archive::read(&small[..end], limit).is_err(), "{end}");
+    }
+    // o byte 155 e o terminador do checksum, que o formato nao cobre
+    for at in (0..512).filter(|&at| at != 155) {
+        let mut bad = small.clone();
+        bad[at] ^= 0xff;
+        assert!(archive::read(&bad, limit).is_err(), "{at}");
+    }
+    assert!(load_bytes(b"nao e um tar").is_err());
+    Ok(())
+}

@@ -1,1 +1,28 @@
-//! Tipos serde das regras configuraveis.
+//! Tipos serde das regras configuraveis. Sem logica de simulacao.
+//!
+//! Referencias sao `id`s textuais de pack; quem valida e `uaifoot-pack`.
+
+use serde::{Deserialize, Serialize};
+
+pub mod career_rules;
+pub mod club_rules;
+pub mod competition;
+pub mod laws;
+pub mod player_rules;
+
+pub use career_rules::RegrasCarreira;
+pub use club_rules::RegrasClube;
+pub use competition::{Calendario, CompetitionDef};
+pub use laws::Leis;
+pub use player_rules::RegrasJogador;
+
+/// Conjunto de regras de um pack (`regras/<id>.ron`).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleSet {
+    pub id: String,
+    pub leis: Leis,
+    pub jogadores: RegrasJogador,
+    pub carreira: RegrasCarreira,
+    pub clubes: RegrasClube,
+}

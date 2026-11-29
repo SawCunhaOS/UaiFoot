@@ -1,0 +1,241 @@
+{
+  "id": "monte-farol",
+  "nome": "União Monte Farol",
+  "pais": "valdoria",
+  "estadio": "estadio-farol",
+  "cores": {
+    "primaria": "#0b3d91",
+    "secundaria": "#ffd100"
+  },
+  "uniformes": [
+    {
+      "camisa": "#0b3d91",
+      "calcao": "#ffd100",
+      "meiao": "#0b3d91"
+    },
+    {
+      "camisa": "#ffd100",
+      "calcao": "#0b3d91",
+      "meiao": "#ffd100"
+    }
+  ],
+  "tecnico": {
+    "id": "tec-sample-06",
+    "nome": "Adelmo Dornuz",
+    "pais": "valdoria"
+  },
+  "profissionais": [
+    {
+      "id": "jog-sample-0151",
+      "nome": "Horson Gravato",
+      "pais": "valdoria",
+      "nascimento": "2004-12-06",
+      "posicao": "GOL"
+    },
+    {
+      "id": "jog-sample-0152",
+      "nome": "Kavane Ruskuz",
+      "pais": "valdoria",
+      "nascimento": "2000-02-04",
+      "posicao": "GOL"
+    },
+    {
+      "id": "jog-sample-0153",
+      "nome": "Nelton Torvuz",
+      "pais": "valdoria",
+      "nascimento": "2005-01-15",
+      "posicao": "GOL"
+    },
+    {
+      "id": "jog-sample-0154",
+      "nome": "Juvane Urmeto",
+      "pais": "valdoria",
+      "nascimento": "1996-05-07",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0155",
+      "nome": "Drumar Torvado",
+      "pais": "valdoria",
+      "nascimento": "1999-01-28",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0156",
+      "nome": "Jumar Falqonte",
+      "pais": "valdoria",
+      "nascimento": "1999-04-20",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0157",
+      "nome": "Ivemar Quintuz",
+      "pais": "valdoria",
+      "nascimento": "2003-06-28",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0158",
+      "nome": "Iverin Eskonte",
+      "pais": "valdoria",
+      "nascimento": "2006-11-18",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0159",
+      "nome": "Brovane Pralelli",
+      "pais": "valdoria",
+      "nascimento": "2005-07-27",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0160",
+      "nome": "Senildo Lumuz",
+      "pais": "valdoria",
+      "nascimento": "2001-04-13",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0161",
+      "nome": "Tilmo Praluz",
+      "pais": "valdoria",
+      "nascimento": "2000-10-01",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0162",
+      "nome": "Kanildo Javado",
+      "pais": "valdoria",
+      "nascimento": "2001-07-03",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0163",
+      "nome": "Selmo Javelli",
+      "pais": "valdoria",
+      "nascimento": "2002-11-07",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0164",
+      "nome": "Caesio Osteira",
+      "pais": "valdoria",
+      "nascimento": "1994-08-16",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0165",
+      "nome": "Guilmo Alvarado",
+      "pais": "valdoria",
+      "nascimento": "2006-03-02",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0166",
+      "nome": "Rarson Javares",
+      "pais": "valdoria",
+      "nascimento": "1992-12-26",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0167",
+      "nome": "Timar Zinato",
+      "pais": "valdoria",
+      "nascimento": "1993-05-13",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0168",
+      "nome": "Holmo Alvarato",
+      "pais": "valdoria",
+      "nascimento": "1996-11-16",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0169",
+      "nome": "Rarson Eskino",
+      "pais": "valdoria",
+      "nascimento": "1993-01-22",
+      "posicao": "ATA"
+    },
+    {
+      "id": "jog-sample-0170",
+      "nome": "Kasio Quinteira",
+      "pais": "valdoria",
+      "nascimento": "1992-05-06",
+      "posicao": "ATA"
+    },
+    {
+      "id": "jog-sample-0171",
+      "nome": "Ivevaldo Urmeto",
+      "pais": "valdoria",
+      "nascimento": "1998-06-08",
+      "posicao": "ATA"
+    },
+    {
+      "id": "jog-sample-0172",
+      "nome": "Guinildo Ruskelli",
+      "pais": "valdoria",
+      "nascimento": "1997-06-03",
+      "posicao": "ATA"
+    },
+    {
+      "id": "jog-sample-0173",
+      "nome": "Mirson Brimino",
+      "pais": "valdoria",
+      "nascimento": "2006-09-07",
+      "posicao": "ATA"
+    }
+  ],
+  "juniores": [
+    {
+      "id": "jog-sample-0174",
+      "nome": "Vamar Pralares",
+      "pais": "valdoria",
+      "nascimento": "2008-02-02",
+      "posicao": "GOL"
+    },
+    {
+      "id": "jog-sample-0175",
+      "nome": "Vavane Vaskares",
+      "pais": "valdoria",
+      "nascimento": "2009-02-16",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0176",
+      "nome": "Zelton Lumares",
+      "pais": "valdoria",
+      "nascimento": "2009-10-01",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0177",
+      "nome": "Tirson Korvim",
+      "pais": "valdoria",
+      "nascimento": "2009-03-10",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0178",
+      "nome": "Minildo Lumuz",
+      "pais": "valdoria",
+      "nascimento": "2009-09-13",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0179",
+      "nome": "Fadir Cordino",
+      "pais": "valdoria",
+      "nascimento": "2009-04-17",
+      "posicao": "ATA"
+    },
+    {
+      "id": "jog-sample-0180",
+      "nome": "Nerson Urmeto",
+      "pais": "valdoria",
+      "nascimento": "2008-01-11",
+      "posicao": "ATA"
+    }
+  ]
+}

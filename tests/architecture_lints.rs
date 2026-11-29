@@ -56,7 +56,8 @@ const CORE_STD_MODULES: &[&str] = &[
 ];
 
 /// Requisitos que so mudam junto com o formato (AD-18).
-const EXACT_PINS: [(&str, &str); 5] = [
+const EXACT_PINS: [(&str, &str); 6] = [
+    ("blake3", "=1.8.8"),
     ("rand_chacha", "=0.10.0"),
     ("postcard", "=1.2.0"),
     ("lz4_flex", "=0.14.0"),

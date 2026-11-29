@@ -1,0 +1,4 @@
+# o pack_id e o blake3 dos bytes: fim de linha precisa ser igual no Linux e no
+# Windows. So os fontes de texto, para nao corromper assets binarios.
+data/sample/**/*.ron text eol=lf
+data/sample/**/*.json text eol=lf

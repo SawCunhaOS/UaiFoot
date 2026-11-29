@@ -1,0 +1,51 @@
+//! Erro unico do crate: sempre aponta o arquivo ou registro com problema.
+
+use thiserror::Error;
+
+#[derive(Clone, Debug, Eq, PartialEq, Error)]
+pub enum PackError {
+    #[error("pack excede o limite descomprimido de {limite} bytes")]
+    TooLarge { limite: u64 },
+    #[error("tar invalido no byte {posicao}: {motivo}")]
+    Archive {
+        posicao: usize,
+        motivo: &'static str,
+    },
+    #[error("caminho invalido {caminho:?}: {motivo}")]
+    InvalidPath {
+        caminho: String,
+        motivo: &'static str,
+    },
+    #[error("arquivo obrigatorio ausente: {caminho}")]
+    MissingFile { caminho: &'static str },
+    #[error("manifest.ron: schema_version {encontrada} desconhecida (suportada: {suportada})")]
+    UnknownSchemaVersion { encontrada: u32, suportada: u32 },
+    #[error("manifest.ron: pack_id {declarado:?} nao confere com o conteudo ({calculado:?})")]
+    PackIdMismatch {
+        declarado: String,
+        calculado: String,
+    },
+    #[error("{caminho}: conteudo invalido: {motivo}")]
+    Parse { caminho: String, motivo: String },
+    #[error("{caminho}: registro {registro:?} invalido: {motivo}")]
+    InvalidRecord {
+        caminho: String,
+        registro: String,
+        motivo: String,
+    },
+    #[error("{caminho}: id de {tipo} duplicado: {id:?}")]
+    DuplicateId {
+        caminho: String,
+        tipo: &'static str,
+        id: String,
+    },
+    #[error("{caminho}: registro {registro:?} referencia {tipo} inexistente: {id:?}")]
+    UnknownReference {
+        caminho: String,
+        registro: String,
+        tipo: &'static str,
+        id: String,
+    },
+    #[error("clubes/{clube}.json: elenco invalido no clube {clube:?}: {motivo}")]
+    InvalidSquadComposition { clube: String, motivo: String },
+}

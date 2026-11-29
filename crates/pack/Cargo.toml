@@ -9,6 +9,11 @@ publish.workspace = true
 [dependencies]
 uaifoot-core.workspace = true
 uaifoot-rules.workspace = true
+blake3.workspace = true
+ron.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
 
 [lints]
 workspace = true

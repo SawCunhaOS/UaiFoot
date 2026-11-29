@@ -1,0 +1,241 @@
+{
+  "id": "cacimba-dourada",
+  "nome": "Cacimba Dourada Futebol Clube",
+  "pais": "valdoria",
+  "estadio": "estadio-cacimba",
+  "cores": {
+    "primaria": "#c99700",
+    "secundaria": "#1a1a1a"
+  },
+  "uniformes": [
+    {
+      "camisa": "#c99700",
+      "calcao": "#1a1a1a",
+      "meiao": "#c99700"
+    },
+    {
+      "camisa": "#1a1a1a",
+      "calcao": "#c99700",
+      "meiao": "#1a1a1a"
+    }
+  ],
+  "tecnico": {
+    "id": "tec-sample-02",
+    "nome": "Jusio Novino",
+    "pais": "valdoria"
+  },
+  "profissionais": [
+    {
+      "id": "jog-sample-0031",
+      "nome": "Elolmo Dornonte",
+      "pais": "valdoria",
+      "nascimento": "2005-03-07",
+      "posicao": "GOL"
+    },
+    {
+      "id": "jog-sample-0032",
+      "nome": "Junildo Torvuz",
+      "pais": "valdoria",
+      "nascimento": "1996-01-12",
+      "posicao": "GOL"
+    },
+    {
+      "id": "jog-sample-0033",
+      "nome": "Elovane Lumato",
+      "pais": "valdoria",
+      "nascimento": "1999-10-19",
+      "posicao": "GOL"
+    },
+    {
+      "id": "jog-sample-0034",
+      "nome": "Nelmo Lumim",
+      "pais": "valdoria",
+      "nascimento": "1996-03-26",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0035",
+      "nome": "Brovaldo Falqim",
+      "pais": "valdoria",
+      "nascimento": "2003-03-01",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0036",
+      "nome": "Horson Cordato",
+      "pais": "valdoria",
+      "nascimento": "2006-06-03",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0037",
+      "nome": "Lunildo Graveira",
+      "pais": "valdoria",
+      "nascimento": "2003-04-22",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0038",
+      "nome": "Hosio Ostelli",
+      "pais": "valdoria",
+      "nascimento": "2001-07-20",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0039",
+      "nome": "Brosio Brimado",
+      "pais": "valdoria",
+      "nascimento": "2001-03-18",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0040",
+      "nome": "Lusio Mardares",
+      "pais": "valdoria",
+      "nascimento": "1994-09-10",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0041",
+      "nome": "Ivevane Lumeira",
+      "pais": "valdoria",
+      "nascimento": "2006-01-06",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0042",
+      "nome": "Adevane Quintares",
+      "pais": "valdoria",
+      "nascimento": "2005-02-11",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0043",
+      "nome": "Zerin Falqeto",
+      "pais": "valdoria",
+      "nascimento": "2005-11-23",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0044",
+      "nome": "Julmo Dornado",
+      "pais": "valdoria",
+      "nascimento": "1996-07-13",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0045",
+      "nome": "Perin Istino",
+      "pais": "valdoria",
+      "nascimento": "2004-03-15",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0046",
+      "nome": "Julmo Quinteira",
+      "pais": "valdoria",
+      "nascimento": "2000-05-09",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0047",
+      "nome": "Kadir Hulmonte",
+      "pais": "valdoria",
+      "nascimento": "1998-03-27",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0048",
+      "nome": "Orlton Ruskato",
+      "pais": "valdoria",
+      "nascimento": "1995-07-23",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0049",
+      "nome": "Pedir Alvareto",
+      "pais": "valdoria",
+      "nascimento": "2006-01-16",
+      "posicao": "ATA"
+    },
+    {
+      "id": "jog-sample-0050",
+      "nome": "Rarson Eskado",
+      "pais": "valdoria",
+      "nascimento": "1992-10-05",
+      "posicao": "ATA"
+    },
+    {
+      "id": "jog-sample-0051",
+      "nome": "Juvane Praleto",
+      "pais": "valdoria",
+      "nascimento": "2000-12-27",
+      "posicao": "ATA"
+    },
+    {
+      "id": "jog-sample-0052",
+      "nome": "Brodir Zinuz",
+      "pais": "valdoria",
+      "nascimento": "1992-09-01",
+      "posicao": "ATA"
+    },
+    {
+      "id": "jog-sample-0053",
+      "nome": "Elonildo Torvino",
+      "pais": "valdoria",
+      "nascimento": "2002-01-24",
+      "posicao": "ATA"
+    }
+  ],
+  "juniores": [
+    {
+      "id": "jog-sample-0054",
+      "nome": "Rarin Istelli",
+      "pais": "valdoria",
+      "nascimento": "2009-01-20",
+      "posicao": "GOL"
+    },
+    {
+      "id": "jog-sample-0055",
+      "nome": "Drudir Korvim",
+      "pais": "valdoria",
+      "nascimento": "2010-01-19",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0056",
+      "nome": "Orvaldo Urmelli",
+      "pais": "valdoria",
+      "nascimento": "2010-01-17",
+      "posicao": "DEF"
+    },
+    {
+      "id": "jog-sample-0057",
+      "nome": "Nedir Quinteira",
+      "pais": "valdoria",
+      "nascimento": "2008-06-05",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0058",
+      "nome": "Orvaldo Eskonte",
+      "pais": "valdoria",
+      "nascimento": "2010-04-22",
+      "posicao": "MEI"
+    },
+    {
+      "id": "jog-sample-0059",
+      "nome": "Julton Cordares",
+      "pais": "valdoria",
+      "nascimento": "2010-03-05",
+      "posicao": "ATA"
+    },
+    {
+      "id": "jog-sample-0060",
+      "nome": "Falton Dorneira",
+      "pais": "valdoria",
+      "nascimento": "2010-11-05",
+      "posicao": "ATA"
+    }
+  ]
+}
