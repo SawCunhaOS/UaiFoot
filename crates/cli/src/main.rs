@@ -12,7 +12,8 @@ mod cmd_validate;
 const USAGE: &str = "uso:
   uaifoot pack build <dir> [-o <arquivo.uaipack>]
   uaifoot pack validate <arquivo.uaipack>
-  uaifoot new --pack <arquivo.uaipack> [--seed <n>] --out <save>";
+  uaifoot new --pack <arquivo.uaipack> [--seed <n>] --out <save>
+  uaifoot sim --save <save> (--days <n> | --until <aaaa-mm-dd>) [--threads <k>]";
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
@@ -28,6 +29,10 @@ fn main() -> ExitCode {
         }
         [new, rest @ ..] if new == "new" => match cmd_sim::parse_new(rest) {
             Some(args) => cmd_sim::new(args),
+            None => return usage(),
+        },
+        [sim, rest @ ..] if sim == "sim" => match cmd_sim::parse_sim(rest) {
+            Some(args) => cmd_sim::sim(args),
             None => return usage(),
         },
         _ => return usage(),

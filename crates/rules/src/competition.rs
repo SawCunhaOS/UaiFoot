@@ -25,4 +25,15 @@ pub struct CompetitionDef {
 pub struct Calendario {
     /// `id`s de [`CompetitionDef`].
     pub competicoes: Vec<String>,
+    /// Dia em que a temporada vira; `None` = sem virada.
+    #[serde(default)]
+    pub virada: Option<DiaDoAno>,
+}
+
+/// Um dia que existe todo ano (29/02 e recusado por `pack validate`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiaDoAno {
+    pub mes: u8,
+    pub dia: u8,
 }

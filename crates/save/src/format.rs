@@ -66,6 +66,8 @@ mod tests {
                 jogadores: Default::default(),
                 tecnicos: Default::default(),
                 arbitros: Default::default(),
+                ids: Default::default(),
+                comandos_do_usuario: Default::default(),
             },
             opcoes_fixas: FixedSaveOptions {
                 pack_id: String::new(),
@@ -74,7 +76,6 @@ mod tests {
                 selecao_alvo: None,
             },
             opcoes: Default::default(),
-            ids: Default::default(),
         })
     }
 

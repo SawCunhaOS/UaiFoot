@@ -25,6 +25,9 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
+      # no workspace a feature `parallel` e unificada: aqui roda o ramo sequencial
+      - run: cargo clippy --locked -p uaifoot-core --all-targets -- -D warnings
+      - run: cargo test --locked -p uaifoot-core
       - run: cargo run --locked -p uaifoot-cli -- pack build data/sample -o target/sample.uaipack
       - run: cargo run --locked -p uaifoot-cli -- pack validate target/sample.uaipack
       - run: cargo deny check

@@ -6,6 +6,9 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+parallel = ["uaifoot-core/parallel"]
+
 [dependencies]
 uaifoot-core.workspace = true
 uaifoot-pack.workspace = true
@@ -14,3 +17,14 @@ thiserror.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# liga o paralelismo nos testes: sem ele 1 x 8 threads nao compara nada
+uaifoot-core = { workspace = true, features = ["parallel"] }
+proptest.workspace = true
+rayon.workspace = true
+
+# O workspace e virtual: o teste mora em tests/ na raiz e e compilado por este crate.
+[[test]]
+name = "determinism"
+path = "../../tests/determinism.rs"

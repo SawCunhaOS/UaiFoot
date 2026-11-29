@@ -12,7 +12,7 @@ pub mod player_rules;
 
 pub use career_rules::RegrasCarreira;
 pub use club_rules::RegrasClube;
-pub use competition::{Calendario, CompetitionDef};
+pub use competition::{Calendario, CompetitionDef, DiaDoAno};
 pub use laws::Leis;
 pub use player_rules::RegrasJogador;
 

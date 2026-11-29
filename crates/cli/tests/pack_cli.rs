@@ -273,3 +273,58 @@ fn new_refuses_bad_arguments_and_keeps_the_pack() -> TestResult {
     assert!(!out.exists());
     Ok(())
 }
+
+#[test]
+fn sim_gives_the_same_hash_with_any_thread_count_and_keeps_the_save() -> TestResult {
+    let tmp = scratch("sim")?;
+    let pack = tmp.join("sample.uaipack");
+    let save = tmp.join("jogo.uaifoot");
+    assert_ok(build(&sample(), &pack)?)?;
+    let created = uaifoot()
+        .args(["new", "--seed", "42", "--pack"])
+        .arg(&pack)
+        .arg("--out")
+        .arg(&save)
+        .output()?;
+    assert!(created.status.success(), "{created:?}");
+    let before = fs::read(&save)?;
+    let sim = |extra: &[&str]| {
+        uaifoot()
+            .args(["sim", "--save"])
+            .arg(&save)
+            .args(extra)
+            .output()
+    };
+    let line = |extra: &[&str]| -> Result<String, Box<dyn Error>> {
+        let output = sim(extra)?;
+        assert!(output.status.success(), "{output:?}");
+        Ok(String::from_utf8(output.stdout)?)
+    };
+
+    let one = line(&["--days", "60", "--threads", "1"])?;
+    assert!(one.contains("ok, 60 dias, data 2027-01-28"), "{one}");
+    assert_eq!(one, line(&["--days", "60", "--threads", "8"])?);
+    assert_eq!(one, line(&["--until", "2027-01-28"])?);
+    assert_eq!(fs::read(&save)?, before);
+
+    assert_rejected(sim(&["--days", "-1"])?, "--days")?;
+    assert_rejected(sim(&["--until", "2020-01-01"])?, "a partir de 2026-11-29")?;
+    assert_rejected(sim(&["--days", "1", "--threads", "0"])?, "--threads")?;
+    for shape in ["2027-1-1", "+2027-+1-+1", "2027-01-1", "2027/01/01"] {
+        assert_rejected(sim(&["--until", shape])?, "aaaa-mm-dd")?;
+    }
+    for usage in [
+        &[][..],
+        &["--days", "1", "--until", "2027-01-01"],
+        &["--days", "1", "--days", "2"],
+        &["--days", "1", "--save", "outro"],
+        &["--days", "1", "--dias", "2"],
+        &["--days"],
+        &["--days", "1", "--threads"],
+    ] {
+        assert_eq!(sim(usage)?.status.code(), Some(2), "{usage:?}");
+    }
+    let no_save = uaifoot().args(["sim", "--days", "1"]).output()?;
+    assert_eq!(no_save.status.code(), Some(2), "{no_save:?}");
+    Ok(())
+}

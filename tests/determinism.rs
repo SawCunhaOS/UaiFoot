@@ -1,0 +1,654 @@
+//! Escrita unica (AD-2) e determinismo entre 1 e N threads (AD-10).
+
+// o teste le os fontes do pack
+#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
+
+use std::error::Error;
+use std::fs;
+use std::ops::ControlFlow;
+use std::path::Path;
+
+use proptest::prelude::*;
+use uaifoot_core::{
+    Campo, Command, CoreError, Date, Dono, EventPriority, GameEventKind, NewEntity, PlayerId, Ref,
+    Stadium, StadiumId, Stage, System, SystemTag, TmpRef, World, apply, default_systems,
+    par_map_sorted, run_day,
+};
+use uaifoot_engine::{
+    AdvanceOutcome, FixedSaveOptions, GameSession, ModoAvanco, ModoJogo, PackFiles, UserCommand,
+    build_pack, load, new_game, run_until,
+};
+
+type TestResult = Result<(), Box<dyn Error>>;
+
+fn read_dir(dir: &Path, prefix: &str, files: &mut PackFiles) -> std::io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+        if entry.file_type()?.is_dir() {
+            read_dir(&entry.path(), &format!("{name}/"), files)?;
+        } else {
+            files.insert(name, fs::read(entry.path())?);
+        }
+    }
+    Ok(())
+}
+
+fn game() -> Result<GameSession, Box<dyn Error>> {
+    game_with(None)
+}
+
+/// Jogo do pack ficticio, opcionalmente com outro `calendario.ron`.
+fn game_with(calendar: Option<&str>) -> Result<GameSession, Box<dyn Error>> {
+    let mut files = PackFiles::new();
+    // crates/engine/ -> raiz do workspace
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+    read_dir(&sample, "", &mut files)?;
+    if let Some(text) = calendar {
+        files.insert("calendario.ron".to_owned(), text.as_bytes().to_vec());
+    }
+    let (pack, _) = build_pack(&files)?;
+    let options = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 0,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    Ok(new_game(&pack, 42, options)?)
+}
+
+fn pool(threads: usize) -> Result<rayon::ThreadPool, rayon::ThreadPoolBuildError> {
+    rayon::ThreadPoolBuilder::new().num_threads(threads).build()
+}
+
+fn go_on(_: uaifoot_engine::Progresso) -> ControlFlow<()> {
+    ControlFlow::Continue(())
+}
+
+/// Sistema de teste: devolve sempre os mesmos comandos.
+struct Fixed(Stage, SystemTag, Vec<Command>);
+
+impl System for Fixed {
+    fn stage(&self) -> Stage {
+        self.0
+    }
+
+    fn tag(&self) -> SystemTag {
+        self.1
+    }
+
+    fn run(&self, _: &World) -> Vec<Command> {
+        self.2.clone()
+    }
+}
+
+/// Mexe na moral de todos em paralelo, lendo o snapshot, e cria um estadio.
+struct Busy(SystemTag);
+
+impl System for Busy {
+    fn stage(&self) -> Stage {
+        Stage::Club
+    }
+
+    fn tag(&self) -> SystemTag {
+        self.0
+    }
+
+    fn run(&self, world: &World) -> Vec<Command> {
+        let players: Vec<(PlayerId, u8)> = world
+            .jogadores
+            .iter()
+            .map(|(id, p)| (id, p.moral))
+            .collect();
+        let day = i64::from(world.data.days());
+        let mut commands = par_map_sorted(&players, |&(id, moral)| Command::DeltaMoral {
+            jogador: Ref::Id(id),
+            delta: (i64::from(moral) * 7 + day + i64::from(id.0) + self.0 as i64) % 11 - 5,
+        });
+        if let Ok((_, stadium)) = world.estadios.get(StadiumId(0)).map(|s| ((), s.clone())) {
+            commands.push(Command::Create {
+                tmp: TmpRef(0),
+                entity: NewEntity::Stadium(stadium),
+            });
+            commands.push(Command::DeltaCapacidade {
+                estadio: Ref::Tmp(TmpRef(0)),
+                delta: i64::from(self.0 as u16),
+            });
+        }
+        commands
+    }
+}
+
+#[test]
+fn one_and_eight_threads_agree_over_60_days() -> TestResult {
+    let save = game()?.save()?;
+    let run = |threads| -> Result<_, Box<dyn Error>> {
+        let mut session = load(&save)?;
+        let target = session.sim_state().world.data.add_days(60)?;
+        let mut events = Vec::new();
+        let days = pool(threads)?.install(|| {
+            run_until(&mut session, ModoAvanco::AteData(target), |p| {
+                let AdvanceOutcome::DiaFechado { eventos, .. } = p.resultado;
+                events.extend(eventos);
+                ControlFlow::Continue(())
+            })
+        })?;
+        assert_eq!(days, 60);
+        assert_eq!(session.sim_state().world.data, target);
+        Ok((session.content_hash()?, events))
+    };
+    let (one, events) = run(1)?;
+    assert_eq!((one, events.clone()), run(8)?);
+
+    // 2026-11-29 .. 2027-01-27: dois dias 1 e uma virada em 31/12
+    let dates = |kind| -> Vec<Date> {
+        events
+            .iter()
+            .filter(|e| e.kind == kind)
+            .map(|e| e.date)
+            .collect()
+    };
+    assert_eq!(dates(GameEventKind::DiaEncerrado).len(), 60);
+    assert_eq!(
+        dates(GameEventKind::MesIniciado),
+        [Date::new(2026, 12, 1)?, Date::new(2027, 1, 1)?]
+    );
+    assert_eq!(
+        dates(GameEventKind::ViradaDeTemporada),
+        [Date::new(2026, 12, 31)?]
+    );
+    Ok(())
+}
+
+#[test]
+fn parallel_systems_agree_between_thread_counts() -> TestResult {
+    let start = game()?;
+    let run = |threads| -> Result<_, Box<dyn Error>> {
+        let mut state = start.sim_state().clone();
+        let (market, club) = (Busy(SystemTag::Mercado), Busy(SystemTag::Clube));
+        let [a, b, c, d] = default_systems();
+        let events = pool(threads)?.install(|| -> Result<_, CoreError> {
+            let mut events = Vec::new();
+            for _ in 0..60 {
+                events.extend(run_day(&mut state.world, &[&market, &club, a, b, c, d])?);
+            }
+            Ok(events)
+        })?;
+        let session = GameSession::from_sim_state(state);
+        let hash = session.content_hash()?;
+        Ok((session.sim_state().world.clone(), events, hash))
+    };
+    let (one, events, hash) = run(1)?;
+    assert!(!events.is_empty());
+    assert_eq!((one.clone(), events, hash), run(8)?);
+    let before = &start.sim_state().world;
+    assert_ne!(one.jogadores, before.jogadores);
+    assert_eq!(one.estadios.len(), before.estadios.len() + 120);
+    assert_eq!(one.ids.stadium as usize, one.estadios.len());
+    Ok(())
+}
+
+#[test]
+fn tmp_refs_are_scoped_by_system_and_ids_are_monotonic() -> TestResult {
+    let mut world = game()?.sim_state().world.clone();
+    let first = world.ids.stadium;
+    let template = world.estadios.get(StadiumId(0))?.clone();
+    let system = |tag, capacidade, delta| {
+        let create = Command::Create {
+            tmp: TmpRef(0),
+            entity: NewEntity::Stadium(Stadium {
+                capacidade,
+                ..template.clone()
+            }),
+        };
+        let change = Command::DeltaCapacidade {
+            estadio: Ref::Tmp(TmpRef(0)),
+            delta,
+        };
+        // a referencia e emitida antes: a ordem vem da `OrderKey`
+        Fixed(Stage::Club, tag, vec![change, create])
+    };
+    let market = system(SystemTag::Mercado, 100, 1);
+    let club = system(SystemTag::Clube, 200, 2);
+    // a ordem da lista de sistemas nao importa
+    run_day(&mut world, &[&club, &market])?;
+    assert_eq!(world.estadios.get(StadiumId(first))?.capacidade, 101);
+    assert_eq!(world.estadios.get(StadiumId(first + 1))?.capacidade, 202);
+    run_day(&mut world, &[&market])?;
+    assert_eq!(world.estadios.get(StadiumId(first + 2))?.capacidade, 101);
+    assert_eq!(world.ids.stadium, first + 3);
+    Ok(())
+}
+
+#[test]
+fn bad_tmp_refs_are_errors() -> TestResult {
+    let start = game()?.sim_state().world.clone();
+    let stadium = start.estadios.get(StadiumId(0))?.clone();
+    let create = Command::Create {
+        tmp: TmpRef(0),
+        entity: NewEntity::Stadium(stadium),
+    };
+    let reference = Command::DeltaCapacidade {
+        estadio: Ref::Tmp(TmpRef(0)),
+        delta: 1,
+    };
+    let unresolved = Err(CoreError::TmpRefNaoResolvido { tmp: 0 });
+    let run = |systems: &[&dyn System]| run_day(&mut start.clone(), systems).map(drop);
+    let creator = |stage, tag| Fixed(stage, tag, vec![create.clone()]);
+    let user = |stage, tag| Fixed(stage, tag, vec![reference.clone()]);
+
+    // nunca criado, criado por outro sistema e criado em outra etapa
+    assert_eq!(run(&[&user(Stage::Club, SystemTag::Clube)]), unresolved);
+    assert_eq!(
+        run(&[
+            &creator(Stage::Club, SystemTag::Mercado),
+            &user(Stage::Club, SystemTag::Clube),
+        ]),
+        unresolved
+    );
+    assert_eq!(
+        run(&[
+            &creator(Stage::Market, SystemTag::Clube),
+            &user(Stage::Club, SystemTag::Clube),
+        ]),
+        unresolved
+    );
+    // um estadio nao serve de jogador
+    let wrong = Command::DeltaMoral {
+        jogador: Ref::Tmp(TmpRef(0)),
+        delta: 1,
+    };
+    let mixed = Fixed(Stage::Club, SystemTag::Clube, vec![create.clone(), wrong]);
+    assert_eq!(run(&[&mixed]), unresolved);
+    let twice = Fixed(
+        Stage::Club,
+        SystemTag::Clube,
+        vec![create.clone(), create.clone()],
+    );
+    assert_eq!(run(&[&twice]), Err(CoreError::TmpRefDuplicado { tmp: 0 }));
+    assert_eq!(
+        apply(&mut start.clone(), reference.clone()).map(drop),
+        unresolved
+    );
+
+    let mut full = start.clone();
+    full.ids.stadium = u32::MAX;
+    assert_eq!(
+        apply(&mut full, create.clone()),
+        Err(CoreError::IdsEsgotados { kind: "StadiumId" })
+    );
+    assert_eq!(full.estadios, start.estadios);
+    Ok(())
+}
+
+#[test]
+fn systems_of_a_stage_read_its_starting_snapshot() -> TestResult {
+    /// Zera a capacidade conforme o que leu.
+    struct Zero(SystemTag);
+    impl System for Zero {
+        fn stage(&self) -> Stage {
+            Stage::Club
+        }
+        fn tag(&self) -> SystemTag {
+            self.0
+        }
+        fn run(&self, world: &World) -> Vec<Command> {
+            let seen = world.estadios.get(StadiumId(0)).map(|s| s.capacidade);
+            seen.map(|c| Command::DeltaCapacidade {
+                estadio: Ref::Id(StadiumId(0)),
+                delta: 10 - i64::from(c),
+            })
+            .into_iter()
+            .collect()
+        }
+    }
+    let mut world = game()?.sim_state().world.clone();
+    let capacity = world.estadios.get(StadiumId(0))?.capacidade;
+    assert!(capacity > 10);
+    run_day(
+        &mut world,
+        &[&Zero(SystemTag::Mercado), &Zero(SystemTag::Clube)],
+    )?;
+    // os dois viram `capacity`: o segundo delta satura em 0 em vez de parar em 10
+    assert_eq!(world.estadios.get(StadiumId(0))?.capacidade, 0);
+    Ok(())
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "OrderKey duplicada")]
+fn duplicate_order_key_panics_in_debug() {
+    let emit = Command::Emit {
+        priority: EventPriority::Feed,
+        kind: GameEventKind::DiaEncerrado,
+    };
+    // dois sistemas da mesma etapa com a mesma tag geram a mesma chave
+    let a = Fixed(Stage::Club, SystemTag::Clube, vec![emit.clone()]);
+    let b = Fixed(Stage::Club, SystemTag::Clube, vec![emit]);
+    if let Ok(session) = game() {
+        let mut world = session.sim_state().world.clone();
+        let _ = run_day(&mut world, &[&a, &b]);
+    }
+}
+
+#[test]
+fn events_are_numbered_in_application_order() -> TestResult {
+    let mut session = game()?;
+    session.send(UserCommand::Registrar { codigo: 7 })?;
+    session.send(UserCommand::Registrar { codigo: 3 })?;
+    assert_eq!(session.sim_state().world.comandos_do_usuario.len(), 2);
+    // a fila faz parte do save
+    assert_eq!(load(&session.save()?)?.sim_state(), session.sim_state());
+    let today = session.sim_state().world.data;
+
+    let AdvanceOutcome::DiaFechado {
+        eventos,
+        autosave_devido,
+    } = session.advance()?;
+    assert!(!autosave_devido);
+    assert!(session.sim_state().world.comandos_do_usuario.is_empty());
+    assert_eq!(session.sim_state().world.data, today.add_days(1)?);
+    let seen: Vec<_> = eventos
+        .iter()
+        .map(|e| (e.seq, e.kind, e.priority, e.date))
+        .collect();
+    let quiet = EventPriority::Silencioso;
+    assert_eq!(
+        seen,
+        [
+            (
+                0,
+                GameEventKind::ComandoRecebido { codigo: 7 },
+                quiet,
+                today
+            ),
+            (
+                1,
+                GameEventKind::ComandoRecebido { codigo: 3 },
+                quiet,
+                today
+            ),
+            (2, GameEventKind::DiaEncerrado, quiet, today),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn first_of_month_and_virada_on_the_same_day() -> TestResult {
+    let calendar = "(competicoes: [], virada: Some((mes: 12, dia: 1)))";
+    let mut session = game_with(Some(calendar))?;
+    let first = Date::new(2026, 12, 1)?;
+    run_until(&mut session, ModoAvanco::AteData(first), go_on)?;
+    session.send(UserCommand::Registrar { codigo: 9 })?;
+
+    let AdvanceOutcome::DiaFechado { eventos, .. } = session.advance()?;
+    let seen: Vec<_> = eventos
+        .iter()
+        .map(|e| (e.seq, e.kind, e.priority))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            (
+                0,
+                GameEventKind::ComandoRecebido { codigo: 9 },
+                EventPriority::Silencioso
+            ),
+            (1, GameEventKind::DiaEncerrado, EventPriority::Silencioso),
+            (2, GameEventKind::MesIniciado, EventPriority::Feed),
+            (3, GameEventKind::ViradaDeTemporada, EventPriority::Feed),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_calendar_without_virada_never_emits_it() -> TestResult {
+    let mut session = game_with(Some("(competicoes: [])"))?;
+    assert_eq!(session.sim_state().world.calendario.virada, None);
+    let target = session.sim_state().world.data.add_days(400)?;
+    let mut kinds = Vec::new();
+    run_until(&mut session, ModoAvanco::AteData(target), |p| {
+        let AdvanceOutcome::DiaFechado { eventos, .. } = p.resultado;
+        kinds.extend(eventos.into_iter().map(|e| e.kind));
+        ControlFlow::Continue(())
+    })?;
+    assert!(kinds.contains(&GameEventKind::MesIniciado));
+    assert!(!kinds.contains(&GameEventKind::ViradaDeTemporada));
+    Ok(())
+}
+
+#[test]
+fn saving_and_loading_mid_run_keeps_the_hash() -> TestResult {
+    let advance = |session: &mut GameSession, days| -> TestResult {
+        for _ in 0..days {
+            session.advance()?;
+        }
+        Ok(())
+    };
+    let queued = UserCommand::Registrar { codigo: 5 };
+
+    let mut straight = game()?;
+    advance(&mut straight, 20)?;
+    straight.send(queued)?;
+    advance(&mut straight, 20)?;
+
+    let mut first = game()?;
+    advance(&mut first, 20)?;
+    first.send(queued)?;
+    let mut resumed = load(&first.save()?)?;
+    assert_eq!(resumed.sim_state().world.comandos_do_usuario, [queued]);
+    advance(&mut resumed, 20)?;
+
+    assert_eq!(resumed.content_hash()?, straight.content_hash()?);
+    Ok(())
+}
+
+#[test]
+fn a_later_stage_reads_the_writes_of_an_earlier_one() -> TestResult {
+    /// Soma ao estadio 1 a capacidade que leu no estadio 0.
+    struct Copy;
+    impl System for Copy {
+        fn stage(&self) -> Stage {
+            Stage::Club
+        }
+        fn tag(&self) -> SystemTag {
+            SystemTag::Clube
+        }
+        fn run(&self, world: &World) -> Vec<Command> {
+            let seen = world.estadios.get(StadiumId(0)).map(|s| s.capacidade);
+            seen.map(|c| Command::DeltaCapacidade {
+                estadio: Ref::Id(StadiumId(1)),
+                delta: i64::from(c),
+            })
+            .into_iter()
+            .collect()
+        }
+    }
+    let mut world = game()?.sim_state().world.clone();
+    let first = world.estadios.get(StadiumId(0))?.capacidade;
+    let second = world.estadios.get(StadiumId(1))?.capacidade;
+    let market = Fixed(
+        Stage::Market,
+        SystemTag::Mercado,
+        vec![Command::DeltaCapacidade {
+            estadio: Ref::Id(StadiumId(0)),
+            delta: 1_000,
+        }],
+    );
+    // a ordem da lista nao muda a ordem das etapas
+    run_day(&mut world, &[&Copy, &market])?;
+    assert_eq!(
+        world.estadios.get(StadiumId(1))?.capacidade,
+        second + first + 1_000
+    );
+    Ok(())
+}
+
+#[test]
+fn a_stage_cannot_advance_the_date() -> TestResult {
+    let mut world = game()?.sim_state().world.clone();
+    let before = world.clone();
+    let skip = Fixed(Stage::Club, SystemTag::Clube, vec![Command::AdvanceDate]);
+    assert_eq!(
+        run_day(&mut world, &[&skip]),
+        Err(CoreError::AvancoDeDataEmEtapa)
+    );
+    assert_eq!(world, before);
+    Ok(())
+}
+
+#[test]
+fn created_players_resolve_by_tmp_ref_with_clamped_moral() -> TestResult {
+    let mut world = game()?.sim_state().world.clone();
+    let template = world.jogadores.get(PlayerId(0))?.clone();
+    let first = world.ids.player;
+    let create = |tmp, moral| Command::Create {
+        tmp: TmpRef(tmp),
+        entity: NewEntity::Player(uaifoot_core::Player {
+            moral,
+            ..template.clone()
+        }),
+    };
+    let delta = |tmp, delta| Command::DeltaMoral {
+        jogador: Ref::Tmp(TmpRef(tmp)),
+        delta,
+    };
+    let system = Fixed(
+        Stage::Club,
+        SystemTag::Clube,
+        vec![
+            delta(0, 5),
+            create(0, 40),
+            create(1, 0),
+            create(2, 200),
+            delta(2, -1),
+        ],
+    );
+    run_day(&mut world, &[&system])?;
+    for (offset, moral) in [(0, 45), (1, 1), (2, 98)] {
+        assert_eq!(world.jogadores.get(PlayerId(first + offset))?.moral, moral);
+    }
+    assert_eq!(world.ids.player, first + 3);
+    Ok(())
+}
+
+#[test]
+fn cancelling_stops_after_the_closed_day() -> TestResult {
+    let mut session = game()?;
+    let start = session.sim_state().world.data;
+    let target = start.add_days(30)?;
+    let days = run_until(&mut session, ModoAvanco::AteData(target), |p| {
+        if p.dias_concluidos == 5 {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    })?;
+    assert_eq!(days, 5);
+    assert_eq!(session.sim_state().world.data, start.add_days(5)?);
+
+    let mut straight = game()?;
+    for _ in 0..5 {
+        straight.advance()?;
+    }
+    assert_eq!(session.content_hash()?, straight.content_hash()?);
+    // alvo no presente ou no passado nao simula nada
+    for target in [start, session.sim_state().world.data] {
+        assert_eq!(
+            run_until(&mut session, ModoAvanco::AteData(target), go_on)?,
+            0
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_failed_day_leaves_the_state_untouched() -> TestResult {
+    let mut state = game()?.sim_state().clone();
+    state.world.data = Date::new(9999, 12, 31)?;
+    let mut session = GameSession::from_sim_state(state.clone());
+    session.send(UserCommand::Registrar { codigo: 1 })?;
+    let before = session.sim_state().clone();
+    assert!(session.advance().is_err());
+    assert_eq!(session.sim_state(), &before);
+    Ok(())
+}
+
+#[test]
+fn every_mutable_field_has_one_owner() -> TestResult {
+    let world = game()?.sim_state().world.clone();
+    // campo novo no `World` quebra a compilacao aqui: atualize a tabela de donos
+    let World {
+        data: _,
+        nomes: _,
+        regras: _,
+        competicoes: _,
+        calendario: _,
+        selecoes: _,
+        estadios: _,
+        clubes: _,
+        jogadores: _,
+        tecnicos: _,
+        arbitros: _,
+        ids: _,
+        comandos_do_usuario: _,
+    } = world;
+    let table: Vec<(Campo, Dono)> = Campo::ALL.iter().map(|&c| (c, c.dono())).collect();
+    let club = Dono::Etapa(Stage::Club);
+    assert_eq!(
+        table,
+        [
+            (Campo::Data, Dono::Fechamento),
+            (Campo::Ids, Dono::Alocacao),
+            (
+                Campo::ComandosDoUsuario,
+                Dono::Etapa(Stage::ComandosDoUsuario)
+            ),
+            (Campo::Jogadores, club),
+            (Campo::JogadorMoral, club),
+            (Campo::Estadios, club),
+            (Campo::EstadioCapacidade, club),
+        ]
+    );
+    Ok(())
+}
+
+fn delta() -> impl Strategy<Value = i64> {
+    prop_oneof![
+        any::<i64>(),
+        -200i64..200,
+        Just(i64::MIN),
+        Just(i64::MAX),
+        Just(i64::from(u32::MAX)),
+        Just(-i64::from(u32::MAX)),
+    ]
+}
+
+proptest! {
+    #[test]
+    fn deltas_saturate(
+        moral in 1u8..=99,
+        capacidade in prop_oneof![any::<u32>(), Just(u32::MAX)],
+        deltas in proptest::collection::vec(delta(), 1..8),
+    ) {
+        let session = game().map_err(|e| TestCaseError::fail(e.to_string()))?;
+        let mut world = session.sim_state().world.clone();
+        let fail = |e: CoreError| TestCaseError::fail(e.to_string());
+        world.jogadores.get_mut(PlayerId(0)).map_err(fail)?.moral = moral;
+        world.estadios.get_mut(StadiumId(0)).map_err(fail)?.capacidade = capacidade;
+        // modelo em i128, onde a soma nunca estoura
+        let mut expected = (i128::from(moral), i128::from(capacidade));
+        for d in deltas {
+            apply(&mut world, Command::DeltaMoral { jogador: Ref::Id(PlayerId(0)), delta: d })
+                .map_err(fail)?;
+            apply(&mut world, Command::DeltaCapacidade { estadio: Ref::Id(StadiumId(0)), delta: d })
+                .map_err(fail)?;
+            expected.0 = (expected.0 + i128::from(d)).clamp(1, 99);
+            expected.1 = (expected.1 + i128::from(d)).clamp(0, i128::from(u32::MAX));
+            prop_assert_eq!(i128::from(world.jogadores.get(PlayerId(0)).map_err(fail)?.moral), expected.0);
+            prop_assert_eq!(i128::from(world.estadios.get(StadiumId(0)).map_err(fail)?.capacidade), expected.1);
+        }
+    }
+}

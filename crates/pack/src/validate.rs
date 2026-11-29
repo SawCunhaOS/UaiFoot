@@ -263,6 +263,12 @@ fn check_references(r: &Records) -> Result<(), PackError> {
             unique(&mut seen, "participante", &path, clube)?;
         }
     }
+    // ano comum: o dia precisa existir em todo ano
+    if let Some(v) = r.calendario.virada
+        && uaifoot_core::Date::new(2001, v.mes, v.dia).is_err()
+    {
+        return Err(invalid(CALENDAR_PATH, "calendario", "virada invalida"));
+    }
     let mut seen = BTreeSet::new();
     for id in &r.calendario.competicoes {
         check_ref(

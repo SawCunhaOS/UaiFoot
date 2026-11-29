@@ -1,0 +1,129 @@
+//! Contrato de escrita unica (AD-2): sistemas leem `&World` e devolvem
+//! [`Command`]; so [`apply`](crate::apply()) escreve.
+
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    EntityId, EventPriority, GameEventKind, Player, PlayerId, Stadium, StadiumId, SystemTag,
+    TmpRef, World,
+};
+
+/// Etapas-barreira do dia, na ordem de execucao.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum Stage {
+    ComandosDoUsuario,
+    MatchDay,
+    PostMatch,
+    Market,
+    Club,
+    Career,
+    Aggregate,
+    DayReport,
+    MonthStart,
+    Virada,
+}
+
+/// Entrada do usuario, enfileirada pelo engine e consumida na primeira etapa.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum UserCommand {
+    /// Sem efeito alem do evento `ComandoRecebido`; os comandos de jogo
+    /// (a comecar por `DefinirOpcao`) entram depois desta variante.
+    Registrar { codigo: u32 },
+}
+
+/// Entidade existente ou criada antes no mesmo lote pelo mesmo [`SystemTag`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Ref<Id> {
+    Id(Id),
+    Tmp(TmpRef),
+}
+
+impl<Id: EntityId> Ref<Id> {
+    fn raw(self) -> u32 {
+        match self {
+            Self::Id(id) => id.raw(),
+            Self::Tmp(tmp) => tmp.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum NewEntity {
+    Player(Player),
+    Stadium(Stadium),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Command {
+    /// Cria uma entidade; o ID real so e alocado na aplicacao.
+    Create { tmp: TmpRef, entity: NewEntity },
+    /// Soma a moral, presa em `1..=99`.
+    DeltaMoral { jogador: Ref<PlayerId>, delta: i64 },
+    /// Soma a capacidade, presa em `0..=u32::MAX`.
+    DeltaCapacidade { estadio: Ref<StadiumId>, delta: i64 },
+    /// Poe um comando do usuario no fim da fila.
+    Enqueue(UserCommand),
+    /// Retira os `quantidade` comandos mais antigos da fila.
+    Dequeue { quantidade: usize },
+    Emit {
+        priority: EventPriority,
+        kind: GameEventKind,
+    },
+    /// Fecha o dia: avanca a data em 1.
+    AdvanceDate,
+}
+
+/// Tipo do comando na ordenacao. `Create` vem primeiro para que as
+/// referencias do mesmo lote ja encontrem a entidade.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum CommandKindTag {
+    Create,
+    DeltaMoral,
+    DeltaCapacidade,
+    Enqueue,
+    Dequeue,
+    Emit,
+    AdvanceDate,
+}
+
+impl Command {
+    pub fn kind(&self) -> CommandKindTag {
+        match self {
+            Self::Create { .. } => CommandKindTag::Create,
+            Self::DeltaMoral { .. } => CommandKindTag::DeltaMoral,
+            Self::DeltaCapacidade { .. } => CommandKindTag::DeltaCapacidade,
+            Self::Enqueue(_) => CommandKindTag::Enqueue,
+            Self::Dequeue { .. } => CommandKindTag::Dequeue,
+            Self::Emit { .. } => CommandKindTag::Emit,
+            Self::AdvanceDate => CommandKindTag::AdvanceDate,
+        }
+    }
+
+    /// ID (ou numero do [`TmpRef`]) do alvo; `0` para comandos sem entidade.
+    pub fn entity_raw_id(&self) -> u32 {
+        match self {
+            Self::Create { tmp, .. } => tmp.0,
+            Self::DeltaMoral { jogador, .. } => jogador.raw(),
+            Self::DeltaCapacidade { estadio, .. } => estadio.raw(),
+            Self::Enqueue(_) | Self::Dequeue { .. } | Self::Emit { .. } | Self::AdvanceDate => 0,
+        }
+    }
+}
+
+/// Chave de ordenacao dos comandos de uma etapa; unica dentro dela.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct OrderKey {
+    pub stage: Stage,
+    pub kind: CommandKindTag,
+    pub entity_raw_id: u32,
+    pub emitter: SystemTag,
+    pub local_idx: u32,
+}
+
+/// Um sistema da simulacao. Le o snapshot do inicio da etapa e so devolve
+/// comandos; dois sistemas da mesma etapa precisam de `tag`s diferentes.
+pub trait System: Sync {
+    fn stage(&self) -> Stage;
+    fn tag(&self) -> SystemTag;
+    fn run(&self, world: &World) -> Vec<Command>;
+}

@@ -6,7 +6,12 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Paralelismo nativo (AD-10); nunca ligado no build wasm.
+parallel = ["dep:rayon"]
+
 [dependencies]
+rayon = { workspace = true, optional = true }
 uaifoot-rules.workspace = true
 rand_chacha.workspace = true
 serde.workspace = true

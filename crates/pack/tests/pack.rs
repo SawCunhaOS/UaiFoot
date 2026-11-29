@@ -623,3 +623,23 @@ fn archive_rejects_corruption_and_excess_size() -> TestResult {
     assert!(load_bytes(b"nao e um tar").is_err());
     Ok(())
 }
+
+#[test]
+fn virada_must_be_a_day_that_exists_every_year() -> TestResult {
+    let with = |mes: u8, dia: u8| -> Result<_, Box<dyn Error>> {
+        let mut files = sample()?;
+        let calendar = format!("(competicoes: [], virada: Some((mes: {mes}, dia: {dia})))");
+        files.insert("calendario.ron".to_owned(), calendar.into_bytes());
+        Ok(files)
+    };
+    build(&with(2, 28)?)?;
+    for (mes, dia) in [(2, 29), (13, 1), (1, 32)] {
+        let error = rejected(&with(mes, dia)?)?;
+        assert!(
+            matches!(&error, PackError::InvalidRecord { caminho, motivo, .. }
+                if caminho == "calendario.ron" && motivo == "virada invalida"),
+            "{mes}/{dia}: {error}"
+        );
+    }
+    Ok(())
+}

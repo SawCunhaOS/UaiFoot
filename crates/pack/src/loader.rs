@@ -183,18 +183,6 @@ pub fn instantiate_sim_state(
     if let Some(selecao) = opcoes_fixas.selecao_alvo {
         world.selecoes.get(selecao)?;
     }
-    // os IDs de cada tipo vao de 0 a len-1
-    let next = |len: usize| u32::try_from(len).map_err(|_| uaifoot_core::CoreError::InvalidRange);
-    let ids = IdCounters {
-        player: next(world.jogadores.len())?,
-        club: next(world.clubes.len())?,
-        coach: next(world.tecnicos.len())?,
-        competition: next(world.competicoes.len())?,
-        nation: next(world.selecoes.len())?,
-        referee: next(world.arbitros.len())?,
-        stadium: next(world.estadios.len())?,
-        ..IdCounters::default()
-    };
     Ok(SimState {
         opcoes_fixas: FixedSaveOptions {
             pack_id,
@@ -203,7 +191,6 @@ pub fn instantiate_sim_state(
         },
         world,
         opcoes: SaveOptions::default(),
-        ids,
     })
 }
 
@@ -302,6 +289,19 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
         competicoes.insert(CompetitionId(n), competition)?;
     }
 
+    // os IDs de cada tipo vao de 0 a len-1
+    let next = |len: usize| u32::try_from(len).map_err(|_| uaifoot_core::CoreError::InvalidRange);
+    let ids = IdCounters {
+        player: next(jogadores.len())?,
+        club: next(clubes.len())?,
+        coach: next(tecnicos.len())?,
+        competition: next(competicoes.len())?,
+        nation: next(selecoes.len())?,
+        referee: next(arbitros.len())?,
+        stadium: next(estadios.len())?,
+        ..IdCounters::default()
+    };
+
     Ok(World {
         data,
         nomes,
@@ -314,6 +314,8 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
         jogadores,
         tecnicos,
         arbitros,
+        ids,
+        comandos_do_usuario: Vec::new(),
     })
 }
 

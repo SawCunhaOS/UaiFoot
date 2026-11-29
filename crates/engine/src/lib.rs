@@ -6,8 +6,9 @@ pub mod session;
 
 pub use error::EngineError;
 pub use pack_editor::{MAX_PACK_BYTES, PackFiles, PackSummary, build_pack, validate_pack};
-pub use session::{GameSession, load, new_game};
-pub use uaifoot_core::{FixedSaveOptions, ModoJogo};
+pub use session::{AdvanceOutcome, GameSession, ModoAvanco, Progresso, load, new_game, run_until};
+pub use uaifoot_core::{Date, FixedSaveOptions, GameEvent, ModoJogo, UserCommand};
+pub use uaifoot_save::MAX_UNPACKED_BYTES as MAX_SAVE_BYTES;
 
 #[cfg(test)]
 mod tests {
@@ -112,14 +113,14 @@ mod tests {
         assert_eq!(world.data, Date::new(2026, 11, 29)?);
         assert_eq!(world.clubes.len(), summary.clubes);
         assert_eq!(world.jogadores.len(), summary.jogadores);
-        assert_eq!(state.ids.player as usize, world.jogadores.len());
-        assert_eq!(state.ids.club as usize, world.clubes.len());
-        assert_eq!(state.ids.coach as usize, world.tecnicos.len());
-        assert_eq!(state.ids.referee as usize, world.arbitros.len());
-        assert_eq!(state.ids.nation as usize, world.selecoes.len());
-        assert_eq!(state.ids.stadium as usize, world.estadios.len());
-        assert_eq!(state.ids.competition, 1);
-        assert_eq!(state.ids.match_, 0);
+        assert_eq!(world.ids.player as usize, world.jogadores.len());
+        assert_eq!(world.ids.club as usize, world.clubes.len());
+        assert_eq!(world.ids.coach as usize, world.tecnicos.len());
+        assert_eq!(world.ids.referee as usize, world.arbitros.len());
+        assert_eq!(world.ids.nation as usize, world.selecoes.len());
+        assert_eq!(world.ids.stadium as usize, world.estadios.len());
+        assert_eq!(world.ids.competition, 1);
+        assert_eq!(world.ids.match_, 0);
 
         assert!(world.selecoes.iter().all(|(_, x)| x.origem.is_some()));
         assert!(world.estadios.iter().all(|(_, x)| x.origem.is_some()));

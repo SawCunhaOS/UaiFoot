@@ -1,26 +1,36 @@
 //! Nucleo funcional puro e deterministico: sem I/O, relogio, thread ou float.
 #![deny(clippy::float_arithmetic, clippy::float_cmp)]
 
+pub mod apply;
 pub mod arena;
+pub mod command;
+pub mod cycle;
 pub mod entities;
 pub mod error;
+pub mod events;
 pub mod ids;
 pub mod names;
+pub mod parallel;
 pub mod rng;
 pub mod types;
 pub mod world;
 
+pub use apply::{AllocatedId, Applied, apply, apply_stage_batch};
 pub use arena::Arena;
+pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand};
+pub use cycle::{default_systems, run_day};
 pub use entities::{Club, Coach, Cores, Nation, Player, Referee, Setor, Stadium, Uniforme};
 pub use error::CoreError;
+pub use events::{EventPriority, GameEvent, GameEventKind};
 pub use ids::{
     ClubId, CoachId, CompetitionId, ContractId, EntityId, InboxItemId, MatchId, NationId, PlayerId,
     RefereeId, StadiumId, TmpRef,
 };
 pub use names::{NameId, NameTable};
+pub use parallel::par_map_sorted;
 pub use rng::{ChaCha8Rng, Rng, Sampling, SeedTree, SystemTag};
 pub use types::{Date, FixedSaveOptions, ModoJogo, Money, SaveOptions, Slug, Weekday};
-pub use world::{Competition, IdCounters, SimState, World};
+pub use world::{Campo, Competition, Dono, IdCounters, SimState, World};
 
 #[cfg(test)]
 mod tests {

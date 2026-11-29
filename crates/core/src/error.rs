@@ -19,4 +19,14 @@ pub enum CoreError {
     DuplicateId { kind: &'static str, id: u32 },
     #[error("tabela de nomes cheia")]
     NameTableFull,
+    #[error(
+        "TmpRef {tmp} nao resolvido: o lote nao criou antes uma entidade do tipo esperado com esse numero"
+    )]
+    TmpRefNaoResolvido { tmp: u32 },
+    #[error("TmpRef {tmp} criado duas vezes no mesmo lote")]
+    TmpRefDuplicado { tmp: u32 },
+    #[error("AdvanceDate nao pode vir de uma etapa: so o fechamento do dia avanca a data")]
+    AvancoDeDataEmEtapa,
+    #[error("contador de {kind} esgotado")]
+    IdsEsgotados { kind: &'static str },
 }

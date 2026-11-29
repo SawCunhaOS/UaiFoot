@@ -1,6 +1,22 @@
 //! Estado persistente do save: o `World` autossuficiente e o [`SimState`].
 //!
 //! Nada aqui depende do pack depois da criacao.
+//!
+//! # Dono de cada campo mutavel (AD-2)
+//!
+//! So [`apply`](crate::apply()) escreve. Cada campo mutavel tem um unico
+//! [`Dono`]; os campos ausentes da tabela sao imutaveis depois da criacao. A
+//! versao inspecionavel e [`Campo::dono`].
+//!
+//! | Campo                 | Dono                       |
+//! |-----------------------|----------------------------|
+//! | `data`                | fechamento do dia          |
+//! | `ids`                 | alocacao em `apply`        |
+//! | `comandos_do_usuario` | etapa `ComandosDoUsuario` (o `send` so enfileira) |
+//! | `jogadores` (criacao) | etapa `Club`               |
+//! | `jogadores[].moral`   | etapa `Club` (so delta)    |
+//! | `estadios` (criacao)  | etapa `Club`               |
+//! | `estadios[].capacidade` | etapa `Club` (so delta)  |
 
 use std::collections::BTreeMap;
 
@@ -10,7 +26,7 @@ use uaifoot_rules::{Calendario, CompetitionDef, RuleSet};
 use crate::entities::{Club, Coach, Nation, Player, Referee, Stadium};
 use crate::{
     Arena, ClubId, CoachId, CompetitionId, Date, FixedSaveOptions, NameTable, NationId, PlayerId,
-    RefereeId, SaveOptions, Slug, StadiumId,
+    RefereeId, SaveOptions, Slug, StadiumId, Stage, UserCommand,
 };
 
 /// Uma competicao embutida no mundo. `def` referencia regras e clubes pelo
@@ -36,6 +52,55 @@ pub struct World {
     pub jogadores: Arena<PlayerId, Player>,
     pub tecnicos: Arena<CoachId, Coach>,
     pub arbitros: Arena<RefereeId, Referee>,
+    pub ids: IdCounters,
+    /// Fila na ordem de envio, esvaziada na etapa `ComandosDoUsuario`.
+    pub comandos_do_usuario: Vec<UserCommand>,
+}
+
+/// Quem emite as escritas de um campo.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Dono {
+    /// A propria alocacao de IDs dentro de `apply`.
+    Alocacao,
+    /// O ciclo, depois da ultima etapa do dia.
+    Fechamento,
+    Etapa(Stage),
+}
+
+/// Os campos mutaveis do [`World`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Campo {
+    Data,
+    Ids,
+    ComandosDoUsuario,
+    Jogadores,
+    JogadorMoral,
+    Estadios,
+    EstadioCapacidade,
+}
+
+impl Campo {
+    pub const ALL: [Self; 7] = [
+        Self::Data,
+        Self::Ids,
+        Self::ComandosDoUsuario,
+        Self::Jogadores,
+        Self::JogadorMoral,
+        Self::Estadios,
+        Self::EstadioCapacidade,
+    ];
+
+    /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
+    pub const fn dono(self) -> Dono {
+        match self {
+            Self::Data => Dono::Fechamento,
+            Self::Ids => Dono::Alocacao,
+            Self::ComandosDoUsuario => Dono::Etapa(Stage::ComandosDoUsuario),
+            Self::Jogadores | Self::JogadorMoral | Self::Estadios | Self::EstadioCapacidade => {
+                Dono::Etapa(Stage::Club)
+            }
+        }
+    }
 }
 
 /// Proximo ID livre de cada tipo. So cresce: IDs nunca sao reutilizados.
@@ -59,5 +124,4 @@ pub struct SimState {
     pub world: World,
     pub opcoes_fixas: FixedSaveOptions,
     pub opcoes: SaveOptions,
-    pub ids: IdCounters,
 }

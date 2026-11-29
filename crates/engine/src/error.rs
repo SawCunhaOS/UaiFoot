@@ -1,6 +1,7 @@
 //! Erro unico do crate.
 
 use thiserror::Error;
+use uaifoot_core::CoreError;
 use uaifoot_pack::PackError;
 use uaifoot_save::SaveError;
 
@@ -10,4 +11,6 @@ pub enum EngineError {
     Pack(#[from] PackError),
     #[error(transparent)]
     Save(#[from] SaveError),
+    #[error(transparent)]
+    Core(#[from] CoreError),
 }
