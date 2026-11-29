@@ -566,6 +566,7 @@ dependencies = [
  "blake3",
  "lz4_flex",
  "postcard",
+ "serde",
  "thiserror",
  "uaifoot-core",
 ]

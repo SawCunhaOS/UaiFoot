@@ -275,7 +275,7 @@ fn new_refuses_bad_arguments_and_keeps_the_pack() -> TestResult {
 }
 
 #[test]
-fn sim_gives_the_same_hash_with_any_thread_count_and_keeps_the_save() -> TestResult {
+fn sim_gives_the_same_hash_with_any_thread_count_and_rewrites_the_save() -> TestResult {
     let tmp = scratch("sim")?;
     let pack = tmp.join("sample.uaipack");
     let save = tmp.join("jogo.uaifoot");
@@ -295,7 +295,9 @@ fn sim_gives_the_same_hash_with_any_thread_count_and_keeps_the_save() -> TestRes
             .args(extra)
             .output()
     };
+    // cada execucao parte do mesmo save, porque `sim` o regrava
     let line = |extra: &[&str]| -> Result<String, Box<dyn Error>> {
+        fs::write(&save, &before)?;
         let output = sim(extra)?;
         assert!(output.status.success(), "{output:?}");
         Ok(String::from_utf8(output.stdout)?)
@@ -305,8 +307,13 @@ fn sim_gives_the_same_hash_with_any_thread_count_and_keeps_the_save() -> TestRes
     assert!(one.contains("ok, 60 dias, data 2027-01-28"), "{one}");
     assert_eq!(one, line(&["--days", "60", "--threads", "8"])?);
     assert_eq!(one, line(&["--until", "2027-01-28"])?);
-    assert_eq!(fs::read(&save)?, before);
+    let after = fs::read(&save)?;
+    assert_ne!(after, before);
+    let date = uaifoot_engine::load(&after)?.sim_state().world.data;
+    assert_eq!((date.year(), date.month(), date.day()), (2027, 1, 28));
+    fs::write(&save, &before)?;
 
+    // um uso recusado nao toca no save
     assert_rejected(sim(&["--days", "-1"])?, "--days")?;
     assert_rejected(sim(&["--until", "2020-01-01"])?, "a partir de 2026-11-29")?;
     assert_rejected(sim(&["--days", "1", "--threads", "0"])?, "--threads")?;
@@ -326,5 +333,6 @@ fn sim_gives_the_same_hash_with_any_thread_count_and_keeps_the_save() -> TestRes
     }
     let no_save = uaifoot().args(["sim", "--days", "1"]).output()?;
     assert_eq!(no_save.status.code(), Some(2), "{no_save:?}");
+    assert_eq!(fs::read(&save)?, before);
     Ok(())
 }

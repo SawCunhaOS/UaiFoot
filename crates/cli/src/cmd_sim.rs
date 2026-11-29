@@ -12,6 +12,7 @@ use uaifoot_engine::{
 };
 
 use crate::cmd_validate::{CmdResult, canonical_location, context, read_capped};
+use crate::gravar_atomico;
 
 pub struct NewArgs<'a> {
     pack: &'a Path,
@@ -75,8 +76,7 @@ pub fn new(args: NewArgs) -> CmdResult {
     if let Some(parent) = args.out.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent).map_err(|e| context(parent, e))?;
     }
-    // ponytail: escrita direta; a atomica (temporario + rename) entra na Story 1.6
-    fs::write(args.out, save).map_err(|e| context(args.out, e))?;
+    gravar_atomico(args.out, &save).map_err(|e| context(args.out, e))?;
     println!(
         "{}: ok, seed {seed}, content_hash {hash}",
         args.out.display()
@@ -122,7 +122,8 @@ pub fn parse_sim(args: &[OsString]) -> Option<SimArgs<'_>> {
     })
 }
 
-/// Simula em memoria e imprime o hash final; o save lido nao e alterado.
+/// Simula, regrava o save de forma atomica (se algum dia rodou) e imprime o
+/// hash final.
 pub fn sim(args: SimArgs) -> CmdResult {
     let threads = match args.threads {
         Some(text) => parsed::<usize>(text)
@@ -159,6 +160,9 @@ pub fn sim(args: SimArgs) -> CmdResult {
             ControlFlow::Continue(())
         })
     })?;
+    if days > 0 {
+        gravar_atomico(args.save, &session.save()?).map_err(|e| context(args.save, e))?;
+    }
     println!(
         "{}: ok, {days} dias, data {}, content_hash {}",
         args.save.display(),

@@ -353,6 +353,36 @@ fn crate_source_violations(dir: &str, source: &str) -> Vec<String> {
     source_violations(source, dir == "core")
 }
 
+/// Atributos serde que o `postcard` nao suporta ou que mudam o layout conforme
+/// o valor (AD-9).
+const SERDE_BANNED: [&str; 6] = [
+    "tag",
+    "untagged",
+    "flatten",
+    "skip_serializing_if",
+    "skip_serializing",
+    "skip_deserializing",
+];
+
+/// Os atributos proibidos dentro de qualquer `serde(..)`, como `linha: regra`.
+fn serde_violations(source: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut depth = 0;
+    let mut previous = String::new();
+    for (line, token) in tokens(source) {
+        match token.as_str() {
+            "(" if depth > 0 || previous == "serde" => depth += 1,
+            ")" if depth > 0 => depth -= 1,
+            t if depth > 0 && SERDE_BANNED.contains(&t) => {
+                found.push(format!("{line}: atributo serde proibido `{t}`"));
+            }
+            _ => {}
+        }
+        previous = token;
+    }
+    found
+}
+
 /// Violacoes do termo banido no nome (relativo a raiz) e no conteudo.
 fn banned_violations(relative: &str, content: &[u8]) -> Vec<String> {
     let mut found = Vec::new();
@@ -442,6 +472,43 @@ fn restricted_crates_use_only_deterministic_apis() -> TestResult {
     }
     assert!(violations.is_empty(), "\n{}", violations.join("\n"));
     Ok(())
+}
+
+/// Todo tipo do `SimState` vem destes crates.
+#[test]
+fn sim_state_types_keep_a_fixed_serde_layout() -> TestResult {
+    let root = root();
+    let mut violations = Vec::new();
+    for dir in ["rules", "core", "save"] {
+        let mut sources = Vec::new();
+        files(&root, &root.join("crates").join(dir), &mut sources)?;
+        sources.retain(|p| p.extension().is_some_and(|e| e == "rs"));
+        assert!(!sources.is_empty(), "crates/{dir}: nenhum fonte varrido");
+        for path in sources {
+            for v in serde_violations(&fs::read_to_string(&path)?) {
+                violations.push(format!("{}:{v}", path.display()));
+            }
+        }
+    }
+    assert!(violations.is_empty(), "\n{}", violations.join("\n"));
+    Ok(())
+}
+
+#[test]
+fn serde_gate_catches_violations() {
+    for bad in [
+        "#[serde(tag = \"t\")] enum A {}",
+        "#[serde(untagged)] enum A {}",
+        "struct A { #[serde(default, flatten)] b: B }",
+        "struct A { #[serde(skip_serializing_if = \"Option::is_none\")] b: B }",
+        "struct A { #[serde(skip_serializing)] b: B }",
+        "struct A { #[serde(default, skip_deserializing)] b: B }",
+        "#[cfg_attr(test, serde(rename(serialize = \"x\"), untagged))] enum A {}",
+    ] {
+        assert!(!serde_violations(bad).is_empty(), "escapou: {bad}");
+    }
+    let good = "#[serde(rename = \"tag\")] struct A; fn f(tag: u8) { g(tag, flatten) }";
+    assert_eq!(serde_violations(good), Vec::<String>::new());
 }
 
 #[test]

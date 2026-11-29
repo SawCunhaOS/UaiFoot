@@ -2,3 +2,6 @@
 # Windows. So os fontes de texto, para nao corromper assets binarios.
 data/sample/**/*.ron text eol=lf
 data/sample/**/*.json text eol=lf
+# o save dourado e comparado byte a byte; o hash e texto e aparece no diff
+tests/golden/*.uaifoot binary
+tests/golden/*.hash text eol=lf

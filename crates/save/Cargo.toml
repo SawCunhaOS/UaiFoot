@@ -11,6 +11,7 @@ uaifoot-core.workspace = true
 blake3.workspace = true
 lz4_flex.workspace = true
 postcard.workspace = true
+serde.workspace = true
 thiserror.workspace = true
 
 [lints]

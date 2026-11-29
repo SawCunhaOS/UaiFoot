@@ -3,6 +3,10 @@
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
 use std::ffi::OsString;
+#[cfg(unix)]
+use std::fs::File;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -13,7 +17,8 @@ const USAGE: &str = "uso:
   uaifoot pack build <dir> [-o <arquivo.uaipack>]
   uaifoot pack validate <arquivo.uaipack>
   uaifoot new --pack <arquivo.uaipack> [--seed <n>] --out <save>
-  uaifoot sim --save <save> (--days <n> | --until <aaaa-mm-dd>) [--threads <k>]";
+  uaifoot sim --save <save> (--days <n> | --until <aaaa-mm-dd>) [--threads <k>]
+      (sim atualiza o proprio <save> com os dias simulados)";
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
@@ -44,6 +49,75 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Grava por temporario no mesmo diretorio + `sync_all` + `rename`: `path` tem
+/// sempre o conteudo antigo ou o novo, inteiro. Um processo morto no meio deixa
+/// so o temporario `.<nome>.<pid>.tmp`. Um destino somente leitura ou que nao
+/// seja um arquivo comum e recusado.
+fn gravar_atomico(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    // um link continua apontando para o save, em vez de virar um arquivo comum
+    let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let name = path
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "falta o nome do arquivo"))?;
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut temp_name = OsString::from(".");
+    temp_name.push(name);
+    temp_name.push(format!(".{}.tmp", std::process::id()));
+    let temp = dir.join(temp_name);
+    // sem seguir links: um link pendente tambem nao e um arquivo comum
+    let previous = match fs::symlink_metadata(&path) {
+        Ok(m) if !m.is_file() => return Err(io::Error::other("o destino nao e um arquivo comum")),
+        Ok(m) if m.permissions().readonly() => {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "o destino e somente leitura",
+            ));
+        }
+        Ok(m) => Some(m.permissions()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e),
+    };
+    // sobra de um processo morto com o mesmo pid; `create_new` nao segue nem
+    // trunca o que restar no caminho
+    match fs::remove_file(&temp) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+
+    let written = (|| {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)?;
+        if let Some(permissions) = previous {
+            file.set_permissions(permissions)?;
+        }
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&temp, &path)
+    })();
+    if written.is_err() {
+        // o erro que interessa e o da gravacao
+        let _ = fs::remove_file(&temp);
+        return written;
+    }
+    // o rename so e duravel depois do sync do diretorio; o Windows nao oferece.
+    // O save ja foi trocado: falhar aqui faria o usuario repetir o comando
+    #[cfg(unix)]
+    match File::open(dir).and_then(|d| d.sync_all()) {
+        Err(e) if e.kind() != io::ErrorKind::InvalidInput => eprintln!(
+            "aviso: {}: gravado, mas o diretorio nao foi sincronizado: {e}",
+            path.display()
+        ),
+        _ => {}
+    }
+    Ok(())
 }
 
 fn usage() -> ExitCode {

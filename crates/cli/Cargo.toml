@@ -25,3 +25,7 @@ toml.workspace = true
 [[test]]
 name = "architecture_lints"
 path = "../../tests/architecture_lints.rs"
+
+[[test]]
+name = "golden_save"
+path = "../../tests/golden_save.rs"

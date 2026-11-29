@@ -118,7 +118,9 @@ pub struct IdCounters {
     pub inbox_item: u32,
 }
 
-/// Tudo que influencia a simulacao (AD-9).
+/// Tudo que influencia a simulacao (AD-9), e so isso: e o corpo do `.uaifoot`.
+/// Indices derivados (o da [`NameTable`]) nao sao serializados; a leitura os
+/// reconstroi em ordem de ID.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct SimState {
     pub world: World,

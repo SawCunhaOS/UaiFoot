@@ -30,6 +30,8 @@ pub use names::{NameId, NameTable};
 pub use parallel::par_map_sorted;
 pub use rng::{ChaCha8Rng, Rng, Sampling, SeedTree, SystemTag};
 pub use types::{Date, FixedSaveOptions, ModoJogo, Money, SaveOptions, Slug, Weekday};
+/// As regras embutidas no [`World`], para quem so depende do core.
+pub use uaifoot_rules as rules;
 pub use world::{Campo, Competition, Dono, IdCounters, SimState, World};
 
 #[cfg(test)]

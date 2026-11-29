@@ -6,6 +6,7 @@ use uaifoot_core::{
     Command, Date, FixedSaveOptions, GameEvent, SimState, UserCommand, apply, default_systems,
     run_day,
 };
+use uaifoot_save::SaveFile;
 
 use crate::EngineError;
 
@@ -75,9 +76,12 @@ impl GameSession {
         Ok(uaifoot_save::compute_content_hash(&self.state)?)
     }
 
-    /// Bytes do save; nao muda o estado.
+    /// Bytes do `.uaifoot`; nao muda o estado.
     pub fn save(&self) -> Result<Vec<u8>, EngineError> {
-        Ok(uaifoot_save::encode(&self.state)?)
+        // ponytail: copia o estado para montar o `SaveFile`; emprestar se o
+        // tempo de save pesar
+        let save = SaveFile::new(self.state.clone(), env!("CARGO_PKG_VERSION"))?;
+        Ok(uaifoot_save::encode(&save)?)
     }
 }
 
@@ -119,7 +123,6 @@ pub fn run_until(
 
 /// Retoma um jogo dos bytes de um save, sem o pack.
 pub fn load(save_bytes: &[u8]) -> Result<GameSession, EngineError> {
-    Ok(GameSession::from_sim_state(uaifoot_save::decode(
-        save_bytes,
-    )?))
+    let save = uaifoot_save::decode(save_bytes)?;
+    Ok(GameSession::from_sim_state(save.state))
 }
