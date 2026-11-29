@@ -1,0 +1,21 @@
+# Glossário
+
+- **Pack** — fotografia inicial do mundo (países, clubes, competições, elencos, contratos, finanças) de um ano-base, lida só na criação do save. Pack inicial: 2027.
+- **Pack real** — pack com dados reais, gerado pelo data-builder e distribuído com o jogo.
+- **Pack fictício** — pack de exemplo com nomes inventados, para testes e desenvolvimento.
+- **data-builder** — ferramenta offline que gera o pack real a partir de fontes públicas, executada no release.
+- **Save** — estado completo de uma carreira; autossuficiente (não depende do pack depois de criado).
+- **Seed** — semente mestre do save; toda aleatoriedade deriva dela (por partida: seed + ID da partida).
+- **Reputação** — pontuação do técnico (e dos clubes) que define propostas, convites de seleção e salário de mercado; alimentada pelo ranking de técnicos.
+- **Marco** — versão `0.x` com conteúdo e critério de pronto próprios; o último é o 1.0.0.
+- **Técnico** — personagem do usuário, com ficha, atributos, reputação e contrato. Técnicos da IA são do mesmo tipo.
+- **Dia** — unidade de avanço do tempo; em cada dia o motor simula todas as partidas e sistemas do mundo.
+- **Rodada** — partidas de uma competição na mesma data. **Rodada ao vivo** — reprodução na UI dos eventos da rodada do técnico.
+- **Caixa de entrada** — itens que pedem decisão, com prazo. **Feed** — notícias para ler.
+- **Evento interruptor** — evento que para o avanço do tempo (ex.: proposta por titular, ultimato, convite de seleção).
+- **Confiança** — barras 0–100 de diretoria e torcida que decidem alerta, ultimato e demissão.
+- **Nota (estrelas)** — avaliação de 0,5 a 10, em meias estrelas, por jogador e partida.
+- **Nota da temporada** — avaliação 0–10 do técnico na temporada (meta, resultados vs expectativa e, a partir do 0.2, finanças); usada na renovação e na confiança.
+- **Usuário** — a pessoa que joga; controla sempre um técnico. **Jogador** — atleta do mundo do jogo.
+- **Modo carreira** — começa sem clube e escolhe entre propostas. **Modo livre** — escolhe qualquer clube.
+- **Prancheta** — codinome anterior do produto; aparece nos nomes dos docs em `Docs/`.

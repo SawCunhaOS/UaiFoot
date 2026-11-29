@@ -1,0 +1,361 @@
+---
+name: 'UaiFoot'
+type: architecture-spine
+purpose: build-substrate
+altitude: initiative
+paradigm: 'functional core / imperative shell (ports & adapters) com escrita única por Command/apply'
+scope: 'UaiFoot inteiro do 0.1 ao 1.0.0: core Rust determinístico, engine, pack/save, UI web + desktop, CLI de ferramenta, data-builder, release e deploy'
+status: final
+created: '2026-11-29'
+updated: '2026-11-29'
+binds: [FR-1..FR-36, NFR-1..NFR-8]
+sources:
+  - _bmad-output/planning-artifacts/prds/prd-UaiFoot-2026-11-29/prd.md
+  - _bmad-output/planning-artifacts/prds/prd-UaiFoot-2026-11-29/addendum.md
+  - Docs/Prancheta — Arquitetura do código em Rust.md
+companions: []
+---
+
+# Architecture Spine — UaiFoot
+
+## Design Paradigm
+
+**Functional core / imperative shell** (ports & adapters). O **core** é uma função pura e determinística `(World, entradas, seed) → (World', eventos)`. Ele não sabe nada de arquivo, rede, relógio, thread nem UI. Tudo que tem efeito colateral fica na **casca**: host nativo (Tauri, CLI), host web (Web Worker) e a UI.
+
+| Camada | Crates / pastas | Pode fazer | Não pode fazer |
+| --- | --- | --- | --- |
+| Regras (tipos) | `crates/rules` | tipos serde das regras configuráveis | lógica de simulação |
+| Core | `crates/core` | mundo, sistemas, partida, competições, política padrão | I/O, relógio, thread, texto, float |
+| Formatos | `crates/pack`, `crates/save` | `.uaipack` → `World`, `SimState` ↔ bytes | tocar disco/IndexedDB (só bytes) |
+| Engine | `crates/engine` | passos do dia, partida ao vivo, Views, protocolo, laço `run_until` | criar thread, canal ou timer |
+| Hosts | `crates/cli`, `app/src-tauri`, `crates/web` | I/O, threads, armazenamento, configurações globais | regra de jogo, calcular View |
+| UI | `app/ui` | apresentação, i18n, montar texto | calcular regra, tocar `World`, IndexedDB/localStorage de dados |
+
+## Invariants & Rules
+
+```mermaid
+graph LR
+  rules[uaifoot-rules]
+  core[uaifoot-core] --> rules
+  pack[uaifoot-pack] --> core
+  pack --> rules
+  save[uaifoot-save] --> core
+  engine[uaifoot-engine] --> core
+  engine --> pack
+  engine --> save
+  cli[uaifoot-cli] --> engine
+  tauri[app/src-tauri] --> engine
+  web[uaifoot-web wasm] --> engine
+  db[data-builder] --> pack
+  ui[app/ui React] -. GameClient JSON .-> tauri
+  ui -. GameClient JSON .-> web
+```
+
+```mermaid
+sequenceDiagram
+  participant H as Host (laço run_until)
+  participant E as Engine
+  H->>E: advance()
+  alt urgentes pendentes
+    E-->>H: Bloqueado(itens)
+  else dia D tem partida do usuário
+    E-->>H: PreMatch(match_id)
+    loop ritmo 1x/2x/4x (relógio do host)
+      H->>E: send(intervenção) opcional
+      H->>E: match_step(until)
+      E-->>H: eventos
+    end
+    E-->>H: DiaFechado(eventos, autosave_devido)
+  else dia comum
+    Note over E: Comandos → MatchDay → PostMatch → Market → Club → Career → Aggregate → DayReport → [MonthStart] → [Virada]
+    E-->>H: DiaFechado(eventos, autosave_devido) ou Para(interruptor)
+  end
+```
+
+### AD-1 — Dependências numa direção só, core sem I/O [ADOPTED]
+
+- **Binds:** all
+- **Prevents:** a lógica de jogo vazar para hosts/UI, ou o core puxar I/O e deixar de compilar para `wasm32` ou de ser determinístico.
+- **Rule:** o grafo acima é fechado: nenhuma seta nova sem mudar este AD. `uaifoot-core` depende só de `rules` dentro do projeto. Os lints `disallowed_methods`/`disallowed_types` do `clippy.toml` do core banem `std::fs`, `std::net`, `std::time`, `std::thread` e crates de I/O. Onde um lint não cobrir um módulo inteiro, um teste de grep no CI cobre. Hosts e UI só falam com o `engine`.
+
+### AD-2 — Escrita única por `Command`/`apply`, em etapas-barreira [ADOPTED, endurecido]
+
+- **Binds:** core (todos os sistemas), FR-3..FR-35
+- **Prevents:** dois sistemas mutarem o mesmo campo por caminhos diferentes, a ordem de escrita depender do escalonamento, e efeitos de calendário (mês, temporada) espalhados.
+- **Rule:**
+  - Sistemas implementam `System: Sync`, leem `&World` e devolvem `Vec<Command>`. Só `apply(&mut World, Command)` tem `&mut World`.
+  - **Cada etapa é uma barreira.** Todos os sistemas da etapa leem o snapshot do início dela. Os comandos são juntados, ordenados com sort estável por `order_key = (etapa, tipo, id_entidade, SystemTag, idx_emissão_local)` e aplicados antes da próxima etapa. Chave duplicada é bug (`debug_assert`). Nenhum `seq` vem de contador compartilhado.
+  - O ciclo do dia é fixo: `ComandosDoUsuario → MatchDay → PostMatch → Market → Club → Career → Aggregate → DayReport → MonthStart (dia 1) → Virada (data de virada do calendário do pack)`. Processamento mensal (ranking de técnicos, relatório financeiro) só em `MonthStart`. Processamento de temporada só em `Virada`, nesta ordem: acesso/rebaixamento → Ranking CBF → relatórios e metas → aposentadoria/regens → novas `CompetitionDef` → compactação do histórico (por último). Sistema novo entra como etapa nomeada nesta lista.
+  - **O dia é atômico.** Um evento `Interrompe` emitido no dia D só para o avanço depois de `DayReport`/`Virada` de D.
+  - **Dono por campo.** Uma tabela em `core` (doc + teste) liga cada campo mutável de cada entidade à única etapa que emite escrita para ele. Outra etapa que precise influenciar o campo emite um comando-pedido (`PedidoDemissao`, `LesaoOcorrida`), que o dono consome. O emprego de técnico (clube e seleção) é de `Career`.
+  - **Acumuladores compartilhados** (caixa, reputação, confiança, moral, satisfação) mudam só por comando **delta**, com aritmética `checked_*`/saturação documentada. Um `Set` absoluto só vale para o dono do campo, na `Virada`.
+  - Mudanças de disponibilidade de jogador (convocação, suspensão, lesão, retorno) têm `desde: Date` e valem sempre a partir de D+1.
+
+### AD-3 — Determinismo bit a bit em todas as plataformas [ADOPTED, endurecido]
+
+- **Binds:** core, pack, save, engine; NFR-2, FR-1, FR-20
+- **Prevents:** hashes diferentes entre 1×N threads, Linux × Windows × navegador, salvar-carregar × simular direto e assistir × pular; streams de RNG correlacionados entre sistemas; resultados que mudam com `cargo update`.
+- **Rule:**
+  - **RNG sem estado, nunca salvo.** Cada sorteio usa `SeedTree::stream(seed_do_save, SystemTag, propósito, data, id_entidade[, minuto]) → ChaCha8` novo. `SystemTag` é um enum único em `core::rng`: uma variante por sistema/uso, nunca reutilizada nem renumerada. Um closure paralelo só usa streams da sua entidade. A semente vem de `from_seed` sobre uma derivação fixa (SplitMix64 encadeado), nunca de `seed_from_u64` de biblioteca. A amostragem de intervalo é própria do core, sobre `next_u32`/`next_u64`; `gen_range` e as distribuições do `rand` não são usados. Um teste de vetor dourado congela a saída.
+  - **Sem float no core.** `clippy::float_arithmetic` e `float_cmp` ficam em `deny` em `uaifoot-core`. Probabilidades vão em pontos-base inteiros (`rng.below(10_000) < p_bp`); curvas e transcendentais viram tabelas. Float só em `engine::view` (exibição) e na UI.
+  - `HashMap`/`HashSet`/`hashbrown`/`ahash` são banidos por `disallowed_types` em core/pack/save/engine. Use `BTreeMap`, `IndexMap` ou `Vec` ordenado. Reduções paralelas só com inteiros.
+  - `rand_chacha`, `postcard`, `lz4_flex`, `ron` e `blake3` ficam com versão exata (`=`). Upgrade de qualquer um é mudança de formato (AD-18).
+  - Lints de workspace: `unsafe_code = "forbid"`, clippy `unwrap_used`/`expect_used`/`panic`/`todo`/`dbg_macro`/`print_stdout` = deny.
+
+### AD-4 — Engine é um loop de passos puro; threads e ritmo são do host [endurecido]
+
+- **Binds:** engine, hosts; NFR-1, FR-8, FR-13, FR-17, FR-18, FR-20
+- **Prevents:** engine que só roda no desktop, duas implementações do avanço ou da partida, partidas assistidas com resultado diferente de partidas puladas, e intervenções que somem do replay.
+- **Rule:**
+  - `uaifoot-engine` só tem chamadas síncronas: `new_game(pack_bytes, seed, opcoes_fixas, ficha_tecnico)`, `load(bytes)`, `send(UserCommand)`, `advance() -> AdvanceOutcome`, `match_step(until: Minuto | Fim)`, `view(ViewRequest) -> View`, `save(&self) -> SaveBytes`. Não cria thread, canal nem timer.
+  - `advance` simula **no máximo um dia**. Devolve `Bloqueado(Vec<InboxItemId>)` sem simular nada se houver urgente pendente, `PreMatch(match_id)` antes do `MatchDay` de um dia com partida do usuário, ou `DiaFechado { eventos, autosave_devido }` / `Para(interruptor)`. "Até o próximo jogo" e "até a data X" são o helper `engine::run_until(modo, progresso)`, que é o único laço multi-dia e é usado por todos os hosts. Ele emite progresso e aceita cancelamento entre dias.
+  - **Partida ao vivo.** Depois de `PreMatch`, o `MatchDay` de D roda como `MatchState` (estado do `World`). `match_step(until)` avança **todas** as partidas do dia juntas; pular = `match_step(Fim)`. `PostMatch..` só roda quando todas terminam. Toda intervenção (troca, tática, postura, preleção, "seguir no sacrifício") é `UserCommand` via `send`, aplicada no minuto atual do engine. Sem intervenção, `match_step(1)`×N e `match_step(Fim)` dão o mesmo hash. No máximo uma partida ao vivo por dia (AD-16).
+  - `save(&self)` não muda o estado. `save` com partida aberta é recusado. O autosave é decidido pelo engine (`autosave_devido` depois do dia em que `dias_desde_autosave >= opção`); o host só grava. O host nativo roda o engine numa thread própria; o host web, num Web Worker. A UI nunca chama o engine na thread de renderização. Ritmo 1×/2×/4× é relógio do host e só decide **quando** chamar `match_step`.
+
+### AD-5 — Um protocolo, dois transportes, Views só no engine [endurecido]
+
+- **Binds:** engine, hosts, UI; FR-17..FR-20, FR-35, FR-36
+- **Prevents:** telas que funcionam numa plataforma e não na outra, DTOs com forma diferente por transporte, Views calculadas em dois lugares e cada tela inventando seu acesso a saves e configurações.
+- **Rule:**
+  - A fronteira UI↔jogo é uma interface TypeScript `GameClient` com dois adaptadores: `TauriClient` (`invoke`) e `WorkerClient` (`postMessage`). Ela tem quatro grupos: jogo (`send`, `advance`/`runUntil`, `matchStep`, `view`, `newGame`), `saves` (`list/save/load/delete/import/export`), `settings` (`get/set` das configurações globais) e, no 1.0.0, `pack` (`open/edit/view/export` do editor). Nenhuma tela importa `@tauri-apps/*`, o Worker, `localStorage` ou IndexedDB.
+  - **Os dois transportes carregam a mesma string JSON produzida por `serde_json` no engine.** O `GameClient` faz `JSON.parse` nos dois. Nos DTOs: `u64` (seed, hashes) vai como string; `Money` vai como `number` em centavos, com |valor| < 2^53 validado no engine; mapas vão como lista de pares ou objeto com chave string; `None` vai como `null`. Um teste de contrato passa a mesma View pelos dois adaptadores e compara.
+  - **Toda View é calculada só em `uaifoot-engine::view`,** como função pura de `(&World, ViewRequest)`. O host só transporta. Listas grandes (jogadores, busca Ctrl+K) são paginadas/filtradas no engine (`offset`, `limit`, `filtro`, `ordem`).
+  - Eventos de jogo voltam só no retorno de `advance`/`match_step` (pull). Push fica restrito a progresso. O feed é histórico do `World` (temporada atual + anterior), lido por `ViewRequest::Feed`.
+  - Tipos TS gerados por `specta` + `specta-typescript` em `app/ui/src/bindings.ts` (gerado, nunca editado). O CI falha se o arquivo estiver desatualizado.
+
+### AD-6 — Core emite eventos estruturados; texto e regra nunca na UI [ADOPTED]
+
+- **Binds:** core, UI; FR-13, FR-19, NFR-7
+- **Prevents:** narração/feed gerados em dois lugares, regra duplicada em TS, textos impossíveis de traduzir.
+- **Rule:** o core emite `GameEvent { date, minute, seq, priority, kind }`, em que `kind` só tem tipo + IDs + números. A UI monta a frase a partir do catálogo i18n e sorteia a variação de texto com um RNG local que só `i18n/` pode importar. A UI não deriva nenhum número de regra: zona, nota, confiança e elegibilidade vêm prontos na View. A prioridade `Interrompe | Feed | Silencioso` é decidida no core, a partir das opções do save.
+
+### AD-7 — Regras e competições são dados [ADOPTED]
+
+- **Binds:** rules, core, pack; FR-9, FR-10, FR-12, FR-33
+- **Prevents:** competições escritas à mão, e formatos que só mudam recompilando.
+- **Rule:** toda competição é uma `CompetitionDef` declarativa (`stages: League | Knockout | Playoff | Final`, `entrants: Fixed | FromOutcome | CbfRanking | StateQualifiers`, desempates, premiação, `valid_from`/`valid_until`), interpretada por **um único** motor genérico. As Leis e os limites ficam em `RuleSet`. Formato novo vira dado ou variante nova do enum em `rules`, nunca um módulo por competição. VAR efetivo = `opção_do_save.unwrap_or(pack)`, e a opção só liga o VAR onde o `RuleSet` o declara disponível. `pack validate` rejeita ciclos e vagas sem origem. Fixtures e `MatchId` de uma rodada/sorteio são criados juntos, na ordem `(competição, fase, chave)`.
+
+### AD-8 — Pack: identidade estável, arquivo único, lido só na criação [endurecido]
+
+- **Binds:** pack, data-builder, save, hosts; FR-21..FR-23, FR-35
+- **Prevents:** IDs que mudam entre releases (a exclusão atinge a pessoa errada), `World` diferente por ordem de leitura de arquivos, saves que dependem do pack instalado e escudo errado em save antigo.
+- **Rule:**
+  - Toda entidade do pack tem `id` textual estável e as referências são por esse `id`. Para pessoas, o slug é opaco e derivado do identificador da fonte (`jog-<fonte>-<id>`, ex.: QID do Wikidata); para clubes, pode ser legível (`cruzeiro`). Registros gerados recebem um slug derivado de seed + caminho, nunca da posição numa lista.
+  - O pack distribuído é **um arquivo** `<nome>.uaipack` (tar sem compressão, entradas em ordem lexicográfica de caminho). `uaifoot-pack` recebe `BTreeMap<Caminho, Vec<u8>>` e percorre tudo em ordem. IDs numéricos são alocados em ordem de `id` textual, e os nomes são internados depois, em ordem de ID. `manifest.ron` traz `schema_version` (versão desconhecida é recusada com mensagem clara) e `pack_id = <nome>@<data>+<blake3 do conteúdo>`.
+  - Em `new_game`, o `World` embute **tudo** o que a simulação vai usar: todo `RuleSet`, todas as `CompetitionDef` com todas as faixas de validade, calendário, cores/uniformes e `origem: Option<Slug>` de cada entidade. O core também gera ali jogadores e clubes estrangeiros (FR-7, FR-33), com `SystemTag::GeracaoInicial` e parâmetros de força do pack; o data-builder não gera estrangeiros. Depois de `new_game`, nenhum código lê bytes de pack. Teste: carregar um save sem o pack presente.
+  - Escudos ficam em `assets/escudos/<slug>.png` [ASSUMPTION: PNG] dentro do `.uaipack` e **nunca** vão para o save. A View entrega `Escudo::Pack { pack_id, slug } | Gerado { cores, padrao }`. O host resolve a imagem se tiver aquele `pack_id`; senão, usa o escudo gerado.
+  - Todo registro gerado pelo data-builder tem `source`. Pack e save importados são entrada não confiável: limite de tamanho descomprimido, IDs validados e erro em vez de pânico.
+
+### AD-9 — Save: `SimState` canônico, bytes iguais, gravação pelo host [endurecido]
+
+- **Binds:** save, engine, hosts; FR-20, FR-36, NFR-2, NFR-4, NFR-8
+- **Prevents:** saves que não abrem na outra plataforma, hash que muda por metadados, replay que não reproduz, corrupção ao fechar no meio, duas abas gravando o mesmo save.
+- **Rule:**
+  - `SimState` é o tipo exato com tudo que influencia a simulação: mundo, contadores de ID, histórico recente (2 temporadas), resumos antigos e opções ajustáveis do save. **Fora dele:** log, nome de slot, timestamps, versão do app, índices/caches (`#[serde(skip)]`, reconstruídos em ordem de ID no `load` e pelo `apply`). Cada relação tem uma representação canônica (o lado do ER); índices inversos não são serializados.
+  - O arquivo `.uaifoot` tem `SaveHeader { format_version, app_version, pack_id, seed, content_hash }`, mais `SimState` e o log de replay, serializados com `postcard` e comprimidos com `lz4_flex` (safe). `content_hash = blake3(postcard(SimState))`.
+  - O **log de replay** são todas as entradas mutantes do engine desde o último autosave: `Send(UserCommand) | Advance | MatchStep(until)`, carimbadas com `(data, etapa, minuto)`. `uaifoot replay` é `load` seguido de reaplicar o log.
+  - Opções ajustáveis do save (VAR, nível de caos, interrupções, frequência de autosave) só mudam por `UserCommand::DefinirOpcao`. O core nunca lê configurações globais.
+  - Tipos do `SimState` não usam atributos serde `tag`/`untagged`/`flatten`/`skip_serializing_if`. Um teste de ida e volta em `postcard` cobre todos.
+  - **Desktop:** grava num temporário, faz `sync_all` e depois `rename`, na pasta de `directories` (ou na pasta configurada), e mantém os 2 últimos autosaves. **Web:** o Worker é o único dono do IndexedDB e grava cada save numa única transação, com Web Locks por save (uma aba dona por vez) e `navigator.storage.persist()`. Compressão e escrita rodam fora da thread do engine.
+  - Nos 0.x, um `format_version` diferente é recusado com mensagem. A partir do 1.0.0 há migrações em cadeia `vN→vN+1`, cada uma com teste e backup do original.
+
+### AD-10 — Paralelismo só nativo; web single-thread [endurecido]
+
+- **Binds:** core, engine, hosts; NFR-1, NFR-2
+- **Prevents:** build web dependendo de nightly e cross-origin isolation, e código paralelo que só compila numa plataforma.
+- **Rule:** `rayon` fica atrás da feature `parallel` (opcional, ligada só nos hosts nativos), usado por um único helper do core (`par_map_sorted`) que cai em iteração sequencial sem a feature. Nenhum sistema chama `rayon` direto. O build `wasm32` compila só `-p uaifoot-web` (nunca `--workspace`, por causa da unificação de features), com o toolchain estável fixado, em uma thread só. O nº de threads é configuração global do host nativo.
+
+### AD-11 — Nome UaiFoot no código
+
+- **Binds:** all
+- **Prevents:** metade do código `prancheta-*` e metade `uaifoot-*`.
+- **Rule:** crates `uaifoot-{rules,core,pack,save,engine,cli,web}` + `data-builder`; binário `uaifoot`; save `.uaifoot`; pack `.uaipack`. "Prancheta" não aparece em código novo.
+
+### AD-12 — Pack real só em artefatos de release
+
+- **Binds:** data-builder, CI/release; FR-21..FR-23
+- **Prevents:** dado real no histórico do Git, packs diferentes entre desktop e web, e um pedido de remoção que não chega ao release seguinte.
+- **Rule:** o Git versiona só o pack fictício `data/sample/`, usado por todos os testes. `data/generated/` e o cache ficam no `.gitignore`. O data-builder tem duas fases: `fetch` (rede, com cache) e `build` (offline e determinística). O job de release roda `build`, aplica `exclusoes.ron` (chaveada pelo **identificador da fonte**, que troca nome, slug, cores e escudo de uma vez), roda `uaifoot pack validate` e produz **um** `.uaipack`, usado sem alteração no instalador e no site. Release sem `pack validate` verde não publica.
+
+### AD-13 — Segurança, offline e entrega web
+
+- **Binds:** hosts, UI, deploy; NFR-3, FR-17, FR-20
+- **Prevents:** conteúdo remoto em tempo de jogo, permissões excessivas no desktop, site que não abre offline e deploy web que inutiliza carreiras salvas.
+- **Rule:**
+  - Nenhum `fetch` para fora da origem em tempo de jogo; fontes, ícones, escudos e pack são locais. O core não tem rede e o data-builder não entra na distribuição.
+  - **Tauri 2:** capabilities mínimas (comandos do jogo + diálogo de arquivo para exportar/importar + pasta de saves/config). A CSP do Tauri é `script-src 'self' 'wasm-unsafe-eval'`, sem `unsafe-inline` para script.
+  - **Web:** a mesma CSP vai por `<meta>`, porque a hospedagem estática não define cabeçalhos (GitHub Pages). O Worker é servido da mesma origem e roda sem CSP própria (limitação aceita). Um Service Worker faz precache, por versão, de HTML/JS/WASM/`.uaipack`/fontes, e uma versão nova só ativa num reload confirmado pelo usuário. Cada release fica em `/vX.Y.Z/` na mesma origem, e a raiz redireciona para a última. Assim um save 0.x antigo continua jogável na versão dele. Vite com `base` relativo.
+
+### AD-14 — Erros e logs
+
+- **Binds:** all; NFR-8
+- **Prevents:** pânico derrubando o jogo e relatórios de erro que não reproduzem o bug.
+- **Rule:** `thiserror` em core/pack/save/engine e `anyhow` só nos hosts e no data-builder. Os hosts usam `tracing`: no desktop, arquivo rotativo; na web, buffer em memória. Pânico no Worker vira erro tratado no `WorkerClient`, que oferece o relatório. O relatório é um zip com último autosave + log de replay + log de `tracing`: no desktop vai para a pasta de saves; na web é um download gerado no cliente.
+
+### AD-15 — Portões de verificação no CI
+
+- **Binds:** all; NFR-1, NFR-2, NFR-4, SM-1, SM-2
+- **Prevents:** regressões de determinismo, calibragem ou desempenho descobertas só ao fim de um marco.
+- **Rule:**
+  - **Todo PR:** GitHub Actions em `ubuntu-latest` e `windows-latest` roda `fmt --check`, `clippy -D warnings`, `cargo test --workspace`, `cargo deny check`, `pack validate` em `data/sample`, build do app Tauri, `bindings.ts` atualizado e o teste de save dourado (AD-18).
+  - **Job wasm:** compila `-p uaifoot-web` e roda o teste de determinismo em Chrome e Firefox headless (`wasm-bindgen-test`, `wasm-bindgen-cli` na mesma versão exata). Uma sessão de referência (seed fixa, N dias, uma partida ao vivo com intervenção, salvar-carregar-continuar e replay do log) dá hash igual em Linux com 1 thread (pool forçado), Linux N, Windows N e WASM.
+  - `uaifoot calibrate` (10 mil partidas, faixas de FR-11) é obrigatório antes de merge em `main` quando o diff toca `core/match` ou `rules`.
+  - **Semanal e antes de release:** `criterion` + `uaifoot bench` contra NFR-1, tamanho de save de 30 temporadas (NFR-4) e memória (desktop ≤ 1 GB; Worker web ≤ 512 MB [ASSUMPTION]), além de 10 temporadas sem erro (critério do 0.1).
+  - Playwright e2e roda em Chromium, Firefox e WebKit; tauri-driver roda no WebView2 (Windows) e no WebKitGTK (Linux).
+
+### AD-16 — Decisões do usuário: entidades, controle e política padrão
+
+- **Binds:** core, engine, UI; FR-3, FR-4, FR-6, FR-8, FR-13, FR-19
+- **Prevents:** a IA decidir pelo usuário, dois modelos de "proposta pendente" (evento × entidade) e resultados diferentes conforme a decisão não tomada caiu em "pular", "pausa sem ação" ou "item vencido".
+- **Rule:**
+  - `Coach.controle: Usuario | Ia`. Os sistemas pulam a **decisão** de entidades controladas pelo usuário.
+  - Tudo que pede resposta (proposta, convite, ultimato, pedido) é entidade do `World` com ID tipado (`InboxItemId`), prazo e estado. O `GameEvent` só aponta para ela, e a resposta é `UserCommand` com esse ID.
+  - Existe **uma** `politica_padrao(&World, decisao) -> Command` em `core`, usada em toda decisão que não chegou: partida pulada, pausa sem ação, item vencido e clube delegado.
+  - O auxiliar não é entidade: é `Delegacao { clube, motivo }` no `World`. Em conflito de agenda, a seleção tem prioridade e o clube vai para delegação, definida na etapa `Career` do dia anterior, salvo `UserCommand::EscolherPartida`.
+  - `Contract.empregador: Clube(ClubId) | Selecao(NationId)`, no máximo um de cada tipo por técnico.
+  - A ficha do técnico e as opções fixas entram em `new_game`. A escolha do clube, inclusive no modo livre, é `UserCommand` do dia 0. A seed aleatória vem do host (`getrandom`/`crypto.getRandomValues`, u64).
+
+### AD-17 — Criação de entidades e IDs
+
+- **Binds:** core, pack, save; FR-7, FR-24, FR-27, FR-33
+- **Prevents:** dois sistemas gerando o mesmo ID, IDs que dependem da ordem de execução e comandos sem como se referir a uma entidade recém-criada.
+- **Rule:** só `apply` aloca IDs, a partir de contadores monotônicos por tipo que ficam no `SimState`, na ordem de `order_key`. Um sistema que cria entidade emite `Command::Create { tmp: TmpRef(n), .. }`, e os comandos do mesmo lote usam `TmpRef(n)`, que o `apply` resolve. IDs nunca são reutilizados: aposentado ou excluído fica com o seu.
+
+### AD-18 — Versões e release
+
+- **Binds:** all, CI/release, deploy; FR-20, FR-21, PRD §10
+- **Prevents:** um campo novo num tipo do `World` quebrar saves em silêncio, e desktop e web do mesmo release saírem diferentes.
+- **Rule:**
+  - Semver único no workspace e na UI. A tag `vX.Y.Z` dispara o job de release, e os 0.x saem como GitHub pre-release.
+  - `format_version` é incrementado em **toda** mudança de layout do `SimState` ou de versão de crate fixado no AD-3. Um teste de save dourado (sessão de `data/sample` → bytes e hash commitados) falha se o layout mudar sem incremento. `schema_version` do pack segue a mesma regra para o schema do pack.
+  - Desktop (`.msi`, `.AppImage`, `.deb`) e web de um release saem do mesmo commit e do mesmo `.uaipack`. A tela "Sobre" mostra a versão e o `pack_id`.
+
+## Consistency Conventions
+
+| Concern | Convention |
+| --- | --- |
+| Idioma do código | Termos de domínio em português sem acento (`rebaixamento`, `convocacao`, `Escalacao`); infraestrutura em inglês (`World`, `Command`, `Arena`); comentários em português. |
+| IDs | Newtypes `u32` por entidade (`PlayerId`, `ClubId`, `CoachId`, `CompetitionId`, `MatchId`, `NationId`, `RefereeId`, `ContractId`, `InboxItemId`); entidades em `Arena<Id, T>`; nunca `Rc`/`RefCell`/referência entre entidades. |
+| Números no estado | `Money(i64)` em centavos; atributos `u8` 1–99; percentuais em inteiros (0–100 ou pontos-base); `Date` próprio do jogo; zero float no core (AD-3). |
+| Strings | Nomes internados (`NameTable`/`NameId`) no `World`; DTOs de View levam strings resolvidas. |
+| DTOs do protocolo | `#[serde(rename_all = "camelCase")]`; enums com `#[serde(tag = "type", content = "data")]` (adjacente), escrito literalmente; regras numéricas do AD-5. Tipos do `World` nunca cruzam a fronteira. |
+| Eventos | Um `GameEventKind` por fato de domínio, no passado (`GolMarcado`, `TecnicoDemitido`); chave i18n `events.<kind>.<variante>`. |
+| Erros | Um `enum Error` por crate com `thiserror`; erros mostrados ao usuário viram chave i18n na UI. |
+| Pack em disco (fonte) | `.ron` para regras, competições e calendário; `.json` para clubes (com elenco), estádios e seleções; nome de arquivo = `id`; empacotado em `.uaipack` (AD-8). |
+| UI | Uma pasta por rota em `screens/`; tela nunca importa outra tela; dados via hooks `api/` (TanStack Query) sobre `GameClient`; Zustand só para estado efêmero de UI; atalhos num registro único `shortcuts.ts`; tokens em `theme/tokens.ts`; listas longas com TanStack Virtual; toda entidade tem rota/deep link. |
+| Navegadores | As 2 últimas versões de Chrome, Firefox e Safari; WebView2 (Windows 10+) e WebKitGTK 4.1 (Linux). |
+| Testes | Fixtures só de `data/sample`; `proptest` para invariantes (dinheiro conservado, elenco mínimo, 3/1/0); `insta` para Views; pack real só no job de release. |
+| Mudança de formato | Mudança em tipo público do core atualiza, na mesma mudança, os DTOs, `bindings.ts`, o schema do pack e o `format_version` (AD-18); a partir do 1.0.0, também a migração com teste. |
+
+## Stack
+
+| Name | Version |
+| --- | --- |
+| Rust (stable, `rust-toolchain.toml`) | 1.100.1, edition 2024 |
+| Alvos | `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`, `wasm32-unknown-unknown` |
+| rand_chacha (ChaCha8; `rand` com `default-features = false`) | =0.10.x (fixar exata no 0.1) |
+| rayon (feature `parallel`, só nativo) | 1.x |
+| serde / serde_json / ron | 1.x / 1.x / =0.12.3 |
+| postcard | =1.2.0 |
+| lz4_flex (features safe) | =0.14.0 |
+| blake3 | =1.x (fixar exata no 0.1) |
+| wasm-bindgen / wasm-bindgen-cli | =0.2.130 |
+| specta / specta-typescript | 2.0.0-rc (exata) / =0.0.15 |
+| thiserror / anyhow / tracing | 2.x / 1.x / 0.1.x |
+| Tauri (crate + `@tauri-apps/api` + `@tauri-apps/cli`, mesma minor) | 2.13.0 |
+| React | 19.3 |
+| TypeScript (`strict`) | 7.0 para `tsc`; alias `typescript@6` para ESLint até a 7.1 |
+| Vite | 8.x |
+| TanStack Router / Query / Table / Virtual | 1.x / 5.x / 9.x / 3.x |
+| Zustand, i18next | versão do lockfile no 0.1 |
+| Testes | cargo test, proptest, insta, criterion, wasm-bindgen-test, Vitest, Playwright, tauri-driver |
+| CI / hospedagem | GitHub Actions; GitHub Pages |
+
+## Structural Seed
+
+```mermaid
+graph TB
+  subgraph Desktop["Desktop (.msi / .AppImage / .deb)"]
+    UI1[UI React - webview] -->|invoke JSON| TH[Host Tauri]
+    TH --> EN1[thread do engine + rayon]
+    TH --> IO1[thread de I/O]
+    IO1 --> FS[(saves + config<br/>sync_all + rename)]
+  end
+  subgraph Browser["Navegador - /vX.Y.Z/ estático + Service Worker"]
+    UI2[UI React] -->|postMessage JSON| WW[Web Worker: uaifoot-web wasm]
+    WW --> IDB[(IndexedDB: saves + settings<br/>Web Locks + persist)]
+  end
+  CLI[uaifoot CLI: calibrate, pack validate, replay, bench] --> EN3[engine]
+  subgraph Release["Release (tag vX.Y.Z, GitHub Actions)"]
+    DB[data-builder build offline] --> EX[exclusoes.ron] --> PV[pack validate] --> PK[(brasil-2027.uaipack)]
+  end
+  PK --> Desktop
+  PK --> Browser
+```
+
+```mermaid
+erDiagram
+  NATION ||--o{ CLUB : sedia
+  CLUB ||--o{ CONTRACT : "emprega (Clube)"
+  NATION ||--o{ CONTRACT : "emprega (Selecao)"
+  PLAYER ||--o| CONTRACT : assina
+  COACH ||--o{ CONTRACT : assina
+  COMPETITION ||--o{ FIXTURE : agenda
+  FIXTURE ||--|| MATCH : gera
+  CLUB }o--o{ COMPETITION : disputa
+  INBOX_ITEM }o--|| COACH : "pede decisão de"
+  USER_CAREER ||--|| COACH : controla
+```
+
+```text
+uaifoot/
+  Cargo.toml  rust-toolchain.toml  clippy.toml  deny.toml  CLAUDE.md
+  crates/
+    rules/  core/  pack/  save/  engine/   # AD-1
+    cli/                                   # calibrate, validate, replay, bench
+    web/                                   # wasm-bindgen + entrada do Web Worker
+    data-builder/                          # fetch | build; curated/, exclusoes.ron
+  app/
+    src-tauri/                             # host desktop
+    ui/src/{bindings.ts, client/, api/, screens/, components/, layouts/, i18n/pt-BR/, theme/}
+  data/sample/                             # pack fictício (Git)
+  data/generated/                          # pack real (.gitignore)
+  tests/                                   # integração, determinismo, save dourado
+```
+
+## Capability → Architecture Map
+
+| Capability / Area | Lives in | Governed by |
+| --- | --- | --- |
+| FR-1, FR-2, FR-36 Novo jogo, ficha, configurações | engine `new_game`; globais no host via `GameClient.settings` | AD-4, AD-5, AD-9, AD-16 |
+| FR-3..FR-6 Carreira, propostas, confiança, ranking, seleção | core etapa `Career` / `MonthStart` | AD-2, AD-16 |
+| FR-7, FR-33 Convocação, estrangeiros, continentais | core (`new_game` gera estrangeiros) + `CompetitionDef` | AD-7, AD-8, AD-17 |
+| FR-8 Avanço, interruptores, urgentes | engine `advance` / `run_until` | AD-4, AD-16 |
+| FR-9, FR-10 Competições, Ranking CBF | core motor genérico; `Virada` | AD-2, AD-7 |
+| FR-11, FR-12, FR-14 Partida, Leis/VAR, notas | core `match` (máquina de estados, `Truth` × decisão do árbitro) | AD-3, AD-7, AD-15 |
+| FR-13 Rodada ao vivo | engine `match_step` + UI | AD-4, AD-6, AD-16 |
+| FR-15, FR-16 Jogadores, tática | core + UI `screens/tatica` | AD-2, AD-6 |
+| FR-17, FR-18 Mesma UI, telas, listas, deep links | `app/ui` + `GameClient` + `engine::view` | AD-5, AD-13 |
+| FR-19 Feed | core eventos + histórico + UI i18n | AD-5, AD-6 |
+| FR-20 Salvar/carregar/exportar | save + hosts | AD-9, AD-13, AD-18 |
+| FR-21..FR-23 Pack real, data-builder, remoção | data-builder + release | AD-8, AD-12 |
+| FR-24..FR-32 Mundo vivo, mercado, clube | core: etapas existentes + `Virada` | AD-2, AD-3, AD-17 |
+| FR-34 Cursos, prêmios, histórico | core `Career` + resumos no `SimState` | AD-2, AD-9 |
+| FR-35 Editor de packs | `GameClient.pack` → engine → `uaifoot-pack` | AD-5, AD-8 |
+| NFR-1 Desempenho e memória | hosts + CLI `bench` | AD-4, AD-10, AD-15 |
+| NFR-2 Determinismo | todo o core | AD-3, AD-9, AD-15 |
+| NFR-3 Offline/segurança | hosts, Service Worker | AD-13 |
+| NFR-4 Tamanho do save | `Virada` (compactação) + save | AD-2, AD-9, AD-15 |
+| NFR-5..NFR-7 Acessibilidade, tela, idioma | UI | AD-6, convenções de UI |
+| NFR-8 Reproduzir bugs | log de replay + CLI `replay` | AD-9, AD-14 |
+
+## Deferred
+
+- **Multithread no navegador** (`wasm-bindgen-rayon`, COOP/COEP): só quando a meta web de NFR-1 falhar ou os atomics do wasm estabilizarem. Exige outro host com cabeçalhos ou `coi-serviceworker`. O AD-10 não muda o resultado.
+- **Assinatura de código e auto-update do desktop:** fora até o 1.0.0 (SmartScreen aceito pelo PRD).
+- **Cadeia de migração de save:** começa no 1.0.0 (AD-9). Nos 0.x o formato muda livremente, com incremento obrigatório (AD-18).
+- **Esquema de cada `View`, `Command` e `UserCommand`:** é de cada épico. Os ADs 2, 4 e 5 fixam a forma.
+- **Modo Campo da rodada ao vivo e detalhes de layout:** ficam para o `bmad-ux`.
+- **Licença do código e fonte/formato final dos escudos:** questões abertas do PRD. O AD-8 fixa caminho e fallback.
+- **Definição do "nível de caos":** entra como inteiro em `RuleSet`/opções do save, alterado por `DefinirOpcao`, quando o PRD definir.
+- **Domínio próprio e CDN:** nenhum no 1.0.0. Analytics/telemetria: nunca (NFR-3).

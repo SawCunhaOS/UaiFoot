@@ -1,0 +1,234 @@
+# STATUS DEFINITIONS:
+# ==================
+# Epic Status:
+#   - backlog: Epic not yet started
+#   - in-progress: Epic actively being worked on
+#   - done: All stories in epic completed
+
+# Story Status:
+#   - backlog: Story only exists in epic file
+#   - ready-for-dev: Story file created, ready for development
+#   - in-progress: Developer actively working on implementation
+#   - review: Implementation complete, ready for review
+#   - done: Story completed
+
+# Retrospective Status:
+#   - optional: Can be completed but not required
+#   - done: Retrospective has been completed
+
+# Action Item Status:
+#   - open: Committed during a retrospective, not yet addressed
+#   - in-progress: Actively being worked on
+#   - done: Completed
+
+# WORKFLOW NOTES:
+# ===============
+# - Epic transitions to 'in-progress' automatically when its first story starts (via build's sprint sync)
+# - Stories can be worked in parallel if team capacity allows
+# - Developer typically creates the next story after the previous one is 'done' to incorporate learnings
+# - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
+# - Retrospective appends its action items to action_items; the status view surfaces open ones
+generated: 11-29-2026 12:33
+last_updated: 11-29-2026 18:14
+project: UaiFoot
+project_key: NOKEY
+tracking_system: file-system
+story_location: _bmad-output/implementation-artifacts
+development_status:
+  epic-1: backlog
+  1-1-workspace-uaifoot-com-portões-de-ci: ready-for-dev
+  1-2-tipos-base-e-rng-determinístico: ready-for-dev
+  1-3-pack-fictício-e-formato-uaipack: ready-for-dev
+  1-4-novo-jogo-a-partir-de-pack-e-seed: ready-for-dev
+  1-5-ciclo-do-dia-com-escrita-única: ready-for-dev
+  1-6-salvar-e-carregar-uaifoot: ready-for-dev
+  1-7-opções-ajustáveis-do-save-e-autosave: ready-for-dev
+  1-8-log-de-replay-e-reprodução-de-bugs: ready-for-dev
+  1-9-determinismo-também-no-navegador: ready-for-dev
+  epic-1-retrospective: optional
+
+  epic-2: backlog
+  2-1-jogadores-com-atributos-posições-e-estado: ready-for-dev
+  2-2-árbitros-e-leis-do-jogo-como-dados: ready-for-dev
+  2-3-motor-de-partida-minuto-a-minuto: ready-for-dev
+  2-4-cartões-lesões-substituições-e-w-o: ready-for-dev
+  2-5-árbitro-que-erra-e-protocolo-do-var: ready-for-dev
+  2-6-prorrogação-e-pênaltis: ready-for-dev
+  2-7-tática-aplicada-no-motor: ready-for-dev
+  2-8-notas-em-estrelas-e-efeitos-na-moral: ready-for-dev
+  2-9-recuperação-diária-moral-e-forma: ready-for-dev
+  2-10-calibragem-com-10-mil-partidas: ready-for-dev
+  epic-2-retrospective: optional
+
+  epic-3: backlog
+  3-1-liga-em-pontos-corridos-com-desempates-do-pack: ready-for-dev
+  3-2-mata-mata-playoffs-e-finais: ready-for-dev
+  3-3-grupos-fases-encadeadas-e-entradas-por-origem: ready-for-dev
+  3-4-calendário-integrado-e-datas: ready-for-dev
+  3-5-virada-de-temporada-acesso-e-rebaixamento: ready-for-dev
+  3-6-ranking-cbf: ready-for-dev
+  3-7-pack-fictício-com-o-calendário-nacional: ready-for-dev
+  3-8-histórico-compacto-e-tamanho-do-save: ready-for-dev
+  3-9-dez-temporadas-e-metas-de-desempenho: ready-for-dev
+  epic-3-retrospective: optional
+
+  epic-4: backlog
+  4-1-técnico-e-ficha: ready-for-dev
+  4-2-caixa-de-entrada-e-política-padrão: ready-for-dev
+  4-3-eventos-prioridade-e-feed: ready-for-dev
+  4-4-propostas-iniciais-de-clubes: ready-for-dev
+  4-5-confiança-alerta-ultimato-e-demissão: ready-for-dev
+  4-6-avaliação-e-relatório-de-fim-de-temporada: ready-for-dev
+  4-7-contrato-e-troca-de-clube-do-técnico: ready-for-dev
+  4-8-dança-das-cadeiras-da-ia: ready-for-dev
+  4-9-ranking-nacional-de-técnicos: ready-for-dev
+  4-10-jornadas-uj-1-e-uj-3-verificadas-no-core: ready-for-dev
+  epic-4-retrospective: optional
+
+  epic-5: backlog
+  5-1-seleções-e-jogadores-do-exterior-gerados: ready-for-dev
+  5-2-competições-de-seleções-e-datas-fifa: ready-for-dev
+  5-3-cargo-vago-e-convite-por-reputação: ready-for-dev
+  5-4-clube-e-seleção-ao-mesmo-tempo: ready-for-dev
+  5-5-convocação: ready-for-dev
+  5-6-progresso-rumo-à-seleção-alvo-e-jornada-uj-4: ready-for-dev
+  epic-5-retrospective: optional
+
+  epic-6: backlog
+  6-1-app-nas-duas-plataformas-com-gameclient: ready-for-dev
+  6-2-tokens-temas-e-tipografia: ready-for-dev
+  6-3-layout-de-gestão-navegação-e-atalhos: ready-for-dev
+  6-4-componentes-de-identidade-visual: ready-for-dev
+  6-5-componentes-de-interação-e-feedback: ready-for-dev
+  6-6-assistente-de-novo-jogo-e-ficha-do-técnico: ready-for-dev
+  6-7-início: ready-for-dev
+  6-8-propostas-e-escolha-do-clube: ready-for-dev
+  6-9-caixa-de-entrada: ready-for-dev
+  6-10-avançar-o-tempo-sem-travar-a-ui: ready-for-dev
+  6-11-calendário: ready-for-dev
+  6-12-salvar-e-carregar-no-desktop: ready-for-dev
+  6-13-salvar-e-carregar-no-navegador: ready-for-dev
+  6-14-configurações-e-sobre: ready-for-dev
+  6-15-fim-de-temporada-e-demissão: ready-for-dev
+  6-16-erros-tratados-e-relatório-de-bug: ready-for-dev
+  6-17-site-offline-seguro-e-versionado: ready-for-dev
+  6-18-jornadas-uj-1-uj-3-e-uj-5-de-ponta-a-ponta: ready-for-dev
+  epic-6-retrospective: optional
+
+  epic-7: backlog
+  7-1-elenco: ready-for-dev
+  7-2-ficha-do-jogador-em-gaveta: ready-for-dev
+  7-3-campo-tático-em-grade: ready-for-dev
+  7-4-painéis-de-tática: ready-for-dev
+  7-5-partida-ao-vivo-no-engine: ready-for-dev
+  7-6-pré-jogo: ready-for-dev
+  7-7-tela-da-rodada-ao-vivo: ready-for-dev
+  7-8-substituições-intervalo-e-preleção: ready-for-dev
+  7-9-pós-jogo-com-notas-e-cálculo: ready-for-dev
+  7-10-jornada-uj-2-de-ponta-a-ponta: ready-for-dev
+  epic-7-retrospective: optional
+
+  epic-8: backlog
+  8-1-tabela-de-dados-avançada: ready-for-dev
+  8-2-competições-tabelas-zonas-e-artilharia: ready-for-dev
+  8-3-competições-grupos-chaves-e-seleção-da-rodada: ready-for-dev
+  8-4-clubes-e-ficha-do-clube: ready-for-dev
+  8-5-técnicos-e-ranking: ready-for-dev
+  8-6-carreira: ready-for-dev
+  8-7-seleção-progresso-e-convocação: ready-for-dev
+  8-8-busca-global: ready-for-dev
+  8-9-feed-e-ticker: ready-for-dev
+  8-10-jornada-uj-4-e-regra-dos-2-cliques: ready-for-dev
+  epic-8-retrospective: optional
+
+  epic-9: backlog
+  9-1-levantamento-dos-dados-pendentes: ready-for-dev
+  9-2-data-builder-fetch: ready-for-dev
+  9-3-data-builder-build: ready-for-dev
+  9-4-escudos-reais-com-fallback: ready-for-dev
+  9-5-lista-de-exclusão-e-processo-de-remoção: ready-for-dev
+  9-6-pipeline-de-release: ready-for-dev
+  9-7-fechamento-do-marco-0-1: ready-for-dev
+  epic-9-retrospective: optional
+
+  epic-10: backlog
+  10-1-evolução-por-idade-e-potencial: ready-for-dev
+  10-2-aposentadoria-e-regens: ready-for-dev
+  10-3-lesões-por-condição-e-sequência: ready-for-dev
+  10-4-treinos: ready-for-dev
+  10-5-base-sub-21: ready-for-dev
+  10-6-amistosos-e-torneios-de-pré-temporada: ready-for-dev
+  10-7-finanças-do-clube: ready-for-dev
+  10-8-orçamento-da-diretoria-e-crise-financeira: ready-for-dev
+  10-9-finanças-na-confiança-e-na-nota: ready-for-dev
+  10-10-fechamento-do-marco-0-2: ready-for-dev
+  epic-10-retrospective: optional
+
+  epic-11: backlog
+  11-1-contratos-de-jogador-e-central-de-contratos: ready-for-dev
+  11-2-janelas-inscrição-e-limites: ready-for-dev
+  11-3-proposta-ao-clube: ready-for-dev
+  11-4-negociação-com-jogador-e-empresário: ready-for-dev
+  11-5-livres-pré-contrato-e-juniores-de-outros-clubes: ready-for-dev
+  11-6-tela-de-contratações-e-ações-no-elenco: ready-for-dev
+  11-7-ia-de-mercado: ready-for-dev
+  11-8-rumores: ready-for-dev
+  11-9-satisfação-e-pedidos-dos-jogadores: ready-for-dev
+  11-10-promessas-líderes-e-número-de-camisa: ready-for-dev
+  11-11-fechamento-do-marco-0-3: ready-for-dev
+  epic-11-retrospective: optional
+
+  epic-12: backlog
+  12-1-setores-preços-e-público: ready-for-dev
+  12-2-obras-e-estrutura: ready-for-dev
+  12-3-gramado-manutenção-exigências-e-aluguel: ready-for-dev
+  12-4-patrocínio: ready-for-dev
+  12-5-tela-meu-clube: ready-for-dev
+  12-6-fechamento-do-marco-0-4: ready-for-dev
+  epic-12-retrospective: optional
+
+  epic-13: backlog
+  13-1-clubes-estrangeiros-gerados: ready-for-dev
+  13-2-libertadores: ready-for-dev
+  13-3-sul-americana-e-recopa: ready-for-dev
+  13-4-calendário-sem-conflito: ready-for-dev
+  epic-13-retrospective: optional
+
+  epic-14: backlog
+  14-1-atributos-do-técnico-evoluem-com-a-experiência: ready-for-dev
+  14-2-cursos-de-licença: ready-for-dev
+  14-3-prêmios: ready-for-dev
+  14-4-histórico-de-carreira-por-décadas: ready-for-dev
+  epic-14-retrospective: optional
+
+  epic-15: backlog
+  15-1-abrir-um-pack-no-editor: ready-for-dev
+  15-2-editar-clubes-e-jogadores: ready-for-dev
+  15-3-editar-competições: ready-for-dev
+  15-4-exportar-pack-e-criar-save-a-partir-dele: ready-for-dev
+  15-5-migração-de-saves: ready-for-dev
+  15-6-fechamento-do-1-0-0: ready-for-dev
+  epic-15-retrospective: optional
+
+# Pendências do readiness gate (CONCERNS, 11-29-2026)
+action_items:
+  - epic: 2
+    action: "Definir o que o 'nível de caos' altera no motor antes da Story 2.3 (PRD §12 Q4)"
+    owner: "Sawcunha"
+    status: done
+  - epic: 9
+    action: "Decidir a fonte e o formato dos escudos reais (bloqueia a Story 9.4)"
+    owner: "Sawcunha"
+    status: done
+  - epic: 9
+    action: "Escolher a licença do código (bloqueia a Story 9.6)"
+    owner: "Sawcunha"
+    status: done
+  - epic: 3
+    action: "Trocar valores provisórios do RuleSet quando definidos: fórmula do Ranking CBF (3.6), lista de características (2.1), grade tática 5x6 (2.7)"
+    owner: "Sawcunha"
+    status: done
+  - epic: 2
+    action: "Fixar tolerâncias numéricas da calibragem (2.10) e faixas de estabilidade/plausibilidade dos fechamentos 10.10, 11.11 e 12.6"
+    owner: "Sawcunha"
+    status: done

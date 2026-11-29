@@ -1,0 +1,25 @@
+[package]
+name = "uaifoot-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+uaifoot-engine.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "uaifoot"
+path = "src/main.rs"
+
+[dev-dependencies]
+toml.workspace = true
+
+# O workspace e virtual: o teste mora em tests/ na raiz e e compilado por este crate.
+[[test]]
+name = "architecture_lints"
+path = "../../tests/architecture_lints.rs"

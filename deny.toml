@@ -1,0 +1,22 @@
+[graph]
+targets = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
+all-features = true
+
+[advisories]
+yanked = "deny"
+
+[licenses]
+# MIT e Apache-2.0 espelham [workspace.package].license do Cargo.toml.
+allow = ["MIT", "Apache-2.0"]
+# unicode-ident (via serde_derive/thiserror) e "(MIT OR Apache-2.0) AND Unicode-3.0"
+exceptions = [{ crate = "unicode-ident", allow = ["Unicode-3.0"] }]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# dependencias internas por `path` em crates com publish = false
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

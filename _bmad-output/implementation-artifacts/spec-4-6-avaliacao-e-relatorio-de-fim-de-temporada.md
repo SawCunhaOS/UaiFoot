@@ -1,0 +1,85 @@
+---
+title: "Story 4.6: Avaliação e relatório de fim de temporada"
+type: 'feature'
+created: '2026-11-29'
+status: 'ready-for-dev'
+route: 'dispatch'
+review_loop_iteration: 0
+context:
+  - '{project-root}/_bmad-output/implementation-artifacts/epic-4-context.md'
+---
+
+<frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
+
+## Intent
+
+**Problem:** Ao final de cada temporada, técnicos empregados precisam receber uma avaliação clara do desempenho frente às metas, comentários estruturados da diretoria e a definição objetiva da meta do novo ano.
+
+**Approach:** Implementar o avaliador anual em `crates/core/src/career/season_eval.rs` executado na etapa `Virada` (após acesso/rebaixamento e Ranking CBF), persistindo o relatório tipado no histórico e expondo-o via `ViewRequest::RelatorioTemporada`.
+
+## Boundaries & Constraints
+
+**Always:** Executar a avaliação na `Virada` exatamente após acesso/rebaixamento e Ranking CBF e antes de aposentadoria/regens e compactação. Usar inteiros escalados (ex.: 0–100 décimos para nota 0,0–10,0) e códigos estruturados para comentários sem strings traduzidas no core. Alimentar renovação contratual e confiança inicial da temporada seguinte a partir da nota.
+
+**Never:** Incluir saúde financeira na nota do marco 0.1 (previsto apenas para o 0.2). Usar `f32`/`f64` para calcular ou armazenar a nota 0–10. Emitir texto livre em português nos comentários da diretoria dentro do `core`.
+
+## I/O & Edge-Case Matrix
+
+| Scenario | Input / State | Expected Output / Behavior | Error Handling |
+|----------|--------------|---------------------------|----------------|
+| Fim de temporada empregado | Técnico com `Contract` ativo na `Virada` | Gera `SeasonReport` (nota 0–10, comentários, nova meta) e ajusta confiança inicial | N/A |
+| Superação expressiva da meta | Título ou acesso acima da expectativa de força | Nota próxima de 10, comentários positivos e bônus de confiança inicial | N/A |
+| Técnico desempregado na `Virada` | `Coach` sem contrato ativo ao virar o ano | Não gera relatório de clube; mantém carreira sem pânico | N/A |
+| Consulta sem relatório gerado | `ViewRequest::RelatorioTemporada` antes da primeira `Virada` | Retorna resposta vazia/nula explícita sem falhar | `EngineError` apenas se `coach_id` inválido |
+
+</frozen-after-approval>
+
+## Code Map
+
+- `crates/rules/src/career_rules.rs` -- pesos de cumprimento de meta vs expectativa na nota anual e tabela de confiança inicial pós-virada
+- `crates/core/src/career/season_eval.rs` -- geração de `SeasonReport`, seleção de comentários estruturados (`BoardCommentCode`), cálculo da nova meta e alimentação da confiança/renovação
+- `crates/core/src/cycle.rs` -- invocação na posição fixa da `Virada` após acesso/rebaixamento e Ranking CBF
+- `crates/core/src/apply.rs` -- armazenamento do último `SeasonReport` e `Set` exclusivo da confiança inicial na `Virada`
+- `crates/engine/src/views/career.rs` -- `ViewRequest::RelatorioTemporada` e DTO `SeasonReportView`
+
+## Tasks & Acceptance
+
+**Execution:**
+- [ ] `crates/rules/src/career_rules.rs` -- definir pesos de avaliação anual (meta, expectativa de força) e faixas de confiança inicial -- permitir balanceamento via pack
+- [ ] `crates/core/src/career/season_eval.rs` -- calcular nota 0–10 em décimos inteiros (`u8` 0..=100), gerar `Vec<BoardCommentCode>` e definir meta da temporada seguinte -- evitar floats e texto i18n
+- [ ] `crates/core/src/career/season_eval.rs` -- calcular ajuste de confiança inicial e sinalizador de predisposição à renovação contratual -- integrar com Stories 4.5 e 4.7
+- [ ] `crates/core/src/cycle.rs` -- posicionar `season_eval` na `Virada` após acesso/rebaixamento e Ranking CBF e antes de aposentadoria/regens -- respeitar ordem fixa do ciclo
+- [ ] `crates/engine/src/views/career.rs` -- implementar `ViewRequest::RelatorioTemporada` retornando relatório completo pronto para a UI -- cumprir contrato engine-UI
+- [ ] `crates/core/tests/` -- testar nota 0–10, comentários, nova meta, ordem da `Virada` e DTO da view -- validar critérios e determinismo
+
+**Acceptance Criteria:**
+- Given a `Virada`, when os relatórios rodam na ordem fixa, then cada técnico empregado recebe nota da temporada 0–10 (cumprimento da meta e resultados × expectativa; sem finanças no 0.1), comentários estruturados da diretoria e meta da temporada seguinte.
+- Given a geração do relatório, when a UI solicita `ViewRequest::RelatorioTemporada`, then recebe os dados estruturados prontos para exibição, e a nota alimenta a renovação contratual e a confiança inicial do novo ciclo.
+
+## Implementation Notes
+
+## Spec Change Log
+
+## Review Triage Log
+
+## Design Notes
+
+Para manter zero ponto flutuante no core, a nota da temporada é armazenada como `grade_tenths: u8` (`0..=100`, representando `0.0` a `10.0`). Apenas na `Virada` a `Career` tem permissão para emitir o comando `Set` redefinindo a confiança inicial da diretoria para o novo ciclo com base na nota e no perfil da diretoria.
+
+```rust
+pub struct SeasonReport {
+    pub season_year: u16,
+    pub club_id: ClubId,
+    pub grade_tenths: u8,
+    pub goal_achieved: bool,
+    pub comments: Vec<BoardCommentCode>,
+    pub next_season_goal: ClubGoal,
+    pub renewal_willingness: bool,
+}
+```
+
+## Verification
+
+**Commands:**
+- `cargo test -p uaifoot-core -p uaifoot-engine season_eval` -- expected: nota 0–10, comentários, nova meta e `RelatorioTemporada` validados
+- `cargo clippy --workspace --all-targets -- -D warnings` -- expected: zero warnings e nenhum uso de float

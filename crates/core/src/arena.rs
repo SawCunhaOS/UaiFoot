@@ -1,0 +1,109 @@
+//! Conteiner de entidades por valor, iterado sempre em ordem de ID.
+
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
+use std::fmt;
+use std::marker::PhantomData;
+
+use serde::de::{Error, MapAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
+
+use crate::{CoreError, EntityId};
+
+/// Dona das entidades de um tipo. Relacoes entre entidades sao IDs, nunca
+/// referencias. Nao ha remocao: IDs nao sao reutilizados.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(bound(deserialize = "Id: EntityId + Deserialize<'de>, T: Deserialize<'de>"))]
+pub struct Arena<Id: Ord, T> {
+    #[serde(deserialize_with = "unique_ids")]
+    items: BTreeMap<Id, T>,
+}
+
+impl<Id: EntityId, T> Default for Arena<Id, T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<Id: EntityId, T> Arena<Id, T> {
+    pub fn new() -> Self {
+        Self {
+            items: BTreeMap::new(),
+        }
+    }
+
+    /// Insere uma entidade nova; um ID ocupado e erro e preserva a anterior.
+    pub fn insert(&mut self, id: Id, value: T) -> Result<(), CoreError> {
+        match self.items.entry(id) {
+            Entry::Vacant(slot) => {
+                slot.insert(value);
+                Ok(())
+            }
+            Entry::Occupied(_) => Err(CoreError::DuplicateId {
+                kind: Id::KIND,
+                id: id.raw(),
+            }),
+        }
+    }
+
+    pub fn get(&self, id: Id) -> Result<&T, CoreError> {
+        self.items.get(&id).ok_or_else(|| not_found(id))
+    }
+
+    pub fn get_mut(&mut self, id: Id) -> Result<&mut T, CoreError> {
+        self.items.get_mut(&id).ok_or_else(|| not_found(id))
+    }
+
+    /// Pares em ordem crescente de ID.
+    pub fn iter(&self) -> impl Iterator<Item = (Id, &T)> {
+        self.items.iter().map(|(&id, value)| (id, value))
+    }
+
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+}
+
+/// Le o mapa por `insert`: um ID repetido (save ou pack adulterado) e erro, em
+/// vez de o ultimo valor vencer em silencio.
+fn unique_ids<'de, D, Id, T>(deserializer: D) -> Result<BTreeMap<Id, T>, D::Error>
+where
+    D: Deserializer<'de>,
+    Id: EntityId + Deserialize<'de>,
+    T: Deserialize<'de>,
+{
+    struct Unique<Id, T>(PhantomData<(Id, T)>);
+
+    impl<'de, Id, T> Visitor<'de> for Unique<Id, T>
+    where
+        Id: EntityId + Deserialize<'de>,
+        T: Deserialize<'de>,
+    {
+        type Value = BTreeMap<Id, T>;
+
+        fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+            f.write_str("um mapa de IDs sem repeticao")
+        }
+
+        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+            let mut arena = Arena::new();
+            while let Some((id, value)) = map.next_entry()? {
+                arena.insert(id, value).map_err(Error::custom)?;
+            }
+            Ok(arena.items)
+        }
+    }
+
+    deserializer.deserialize_map(Unique(PhantomData))
+}
+
+fn not_found<Id: EntityId>(id: Id) -> CoreError {
+    CoreError::NotFound {
+        kind: Id::KIND,
+        id: id.raw(),
+    }
+}

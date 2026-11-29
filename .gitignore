@@ -1,0 +1,6 @@
+target/
+node_modules/
+# pack real e cache do data-builder: gerados, nunca versionados
+data/generated/
+.cache/
+graphify-out/

@@ -1,0 +1,22 @@
+//! Erro unico do crate.
+
+use thiserror::Error;
+
+/// Falhas recuperaveis do core.
+#[derive(Clone, Debug, Eq, PartialEq, Error)]
+pub enum CoreError {
+    #[error("data invalida: {year:04}-{month:02}-{day:02}")]
+    InvalidDate { year: i32, month: u8, day: u8 },
+    #[error("data fora da faixa 0001-01-01..=9999-12-31")]
+    DateOutOfRange,
+    #[error("intervalo de sorteio invalido")]
+    InvalidRange,
+    #[error("slug invalido: {0:?}")]
+    InvalidSlug(String),
+    #[error("{kind} {id} nao encontrado")]
+    NotFound { kind: &'static str, id: u32 },
+    #[error("{kind} {id} ja existe")]
+    DuplicateId { kind: &'static str, id: u32 },
+    #[error("tabela de nomes cheia")]
+    NameTableFull,
+}

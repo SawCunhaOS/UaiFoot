@@ -1,0 +1,63 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/rules",
+    "crates/core",
+    "crates/pack",
+    "crates/save",
+    "crates/engine",
+    "crates/cli",
+    "crates/web",
+    "crates/data-builder",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.1"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+# Grafo interno fechado (AD-1); verificado por tests/architecture_lints.rs.
+uaifoot-rules = { path = "crates/rules" }
+uaifoot-core = { path = "crates/core" }
+uaifoot-pack = { path = "crates/pack" }
+uaifoot-save = { path = "crates/save" }
+uaifoot-engine = { path = "crates/engine" }
+
+# Pins exatos: atualizar qualquer um destes e mudanca de formato (AD-18).
+postcard = { version = "=1.2.0", default-features = false, features = ["alloc"] }
+lz4_flex = "=0.14.0"
+ron = "=0.12.3"
+wasm-bindgen = "=0.2.130"
+rand_chacha = { version = "=0.10.0", default-features = false }
+
+# Bibliotecas comuns: nao sao pins de formato.
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+# Somente testes.
+toml = "1.2.3"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+# ponytail: ainda sem uso a aresta core -> rules, as arestas internas dos demais
+# esqueletos e os pins lz4_flex, ron e wasm-bindgen (postcard so em teste do
+# core); remover este bloco quando as proximas stories os usarem.
+[workspace.lints.cargo]
+unused_dependencies = "allow"
+unused_workspace_dependencies = "allow"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+unimplemented = "deny"
+disallowed_types = "deny"
+disallowed_methods = "deny"

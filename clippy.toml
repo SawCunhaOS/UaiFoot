@@ -1,0 +1,29 @@
+# Vale para o workspace inteiro. Um host (cli, data-builder, web) que precise de
+# alguma destas APIs libera com `#![allow(...)]` na propria borda; core, pack,
+# save e engine tambem sao varridos por tests/architecture_lints.rs.
+# `allow-invalid`: o crate ainda nao esta no grafo de dependencias.
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "ordem nao deterministica; use BTreeMap, IndexMap ou Vec" },
+    { path = "std::collections::HashSet", reason = "ordem nao deterministica; use BTreeSet, IndexSet ou Vec" },
+    { path = "std::hash::RandomState", reason = "semente aleatoria por processo" },
+    { path = "hashbrown::HashMap", reason = "ordem nao deterministica", allow-invalid = true },
+    { path = "hashbrown::HashSet", reason = "ordem nao deterministica", allow-invalid = true },
+    { path = "ahash::AHashMap", reason = "ordem nao deterministica", allow-invalid = true },
+    { path = "ahash::AHashSet", reason = "ordem nao deterministica", allow-invalid = true },
+    { path = "ahash::AHasher", reason = "ordem nao deterministica", allow-invalid = true },
+    { path = "ahash::RandomState", reason = "semente aleatoria por processo", allow-invalid = true },
+    { path = "std::rc::Rc", reason = "estado compartilhado fora do World" },
+    { path = "std::cell::RefCell", reason = "mutabilidade interior fora de apply" },
+    { path = "std::sync::Mutex", reason = "mutabilidade interior fora de apply" },
+    { path = "std::sync::RwLock", reason = "mutabilidade interior fora de apply" },
+    { path = "std::time::Instant", reason = "relogio do sistema" },
+    { path = "std::time::SystemTime", reason = "relogio do sistema" },
+]
+disallowed-methods = [
+    { path = "std::time::Instant::now", reason = "relogio do sistema" },
+    { path = "std::time::SystemTime::now", reason = "relogio do sistema" },
+    { path = "std::thread::spawn", reason = "threads sao do host" },
+    { path = "rand::rng", reason = "RNG global; use SeedTree", allow-invalid = true },
+    { path = "rand::thread_rng", reason = "RNG global; use SeedTree", allow-invalid = true },
+    { path = "rand::random", reason = "RNG global; use SeedTree", allow-invalid = true },
+]

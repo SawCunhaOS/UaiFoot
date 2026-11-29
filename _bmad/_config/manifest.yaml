@@ -1,0 +1,23 @@
+installation:
+  version: 6.12.4
+  installDate: 2026-11-29T14:26:14.522Z
+  lastUpdated: 2026-11-29T14:26:14.522Z
+  installShims: true
+modules:
+  - name: core
+    version: 6.12.4
+    installDate: 2026-11-29T14:26:14.453Z
+    lastUpdated: 2026-11-29T14:26:14.522Z
+    source: built-in
+    npmPackage: null
+    repoUrl: null
+  - name: bmm
+    version: 6.12.4
+    installDate: 2026-11-29T14:26:14.499Z
+    lastUpdated: 2026-11-29T14:26:14.522Z
+    source: built-in
+    npmPackage: null
+    repoUrl: null
+ides:
+  - claude-code
+  - antigravity-cli

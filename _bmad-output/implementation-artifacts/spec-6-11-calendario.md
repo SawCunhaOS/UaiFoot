@@ -1,0 +1,88 @@
+---
+title: "Story 6.11: Calendário"
+type: 'feature'
+created: '2026-11-29'
+status: 'ready-for-dev'
+route: 'dispatch'
+review_loop_iteration: 0
+context:
+  - '{project-root}/_bmad-output/implementation-artifacts/epic-6-context.md'
+---
+
+<frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
+
+## Intent
+
+**Problem:** O técnico precisa visualizar jogos futuros, datas FIFA e prazos da temporada para planejar rodízio e preparação antes de avançar os dias.
+
+**Approach:** Expor projeção pura em `crates/engine/src/views/calendar.rs` via `GameClient` e renderizar a grade mensal Dom–Sáb com navegação por teclado em `app/ui/src/screens/calendario/`.
+
+## Boundaries & Constraints
+
+**Always:**
+- Todos os jogos, datas FIFA e prazos vêm exclusivamente do DTO de `uaifoot-engine` em `app/ui/src/bindings.ts` (`specta`).
+- Manter paridade visual e funcional entre desktop e navegador, zero cálculos de regra na UI e rótulos textuais na legenda (não só cor).
+- Navegação por teclado completa (setas/Tab/Enter entre dias e meses) em `1366×768` sem scroll horizontal, alvos ≥ 36 px e foco `#4ADE80`.
+- Todas as strings visíveis em `app/ui/src/i18n/pt-BR/*.json`.
+
+**Never:**
+- Importar outra tela, `@tauri-apps/*`, Worker ou `IndexedDB` dentro de `src/screens/calendario/`.
+- Exibir marcação de amistosos (fora do escopo do marco `0.1`).
+- Usar `float`, `HashMap` ou I/O na view Rust.
+
+## I/O & Edge-Case Matrix
+
+| Scenario | Input / State | Expected Output / Behavior | Error Handling |
+|----------|--------------|---------------------------|----------------|
+| Mês com jogos e marcos | `CalendarView` para mês corrente e filtro `MeuClube` | Grade Dom–Sáb destaca partidas, Data FIFA e prazos; lista exibe próximos compromissos | N/A |
+| Jogo condicional | Chave de mata-mata ainda indefinida no filtro | Exibe marcador "se classificar" na data prevista sem inventar adversário | N/A |
+| Seleção de dia e teclado | Clique ou `Enter`/setas em dia da grade; filtro `Todas` | Painel lateral detalha eventos do dia; troca de mês recalcula grade sem perder foco | N/A |
+| Mês sem eventos ou sem clube | Técnico desempregado ou mês de férias | Grade vazia válida com legenda textual e lista vazia com estado explicativo i18n | Fallback i18n sem erro |
+
+</frozen-after-approval>
+
+## Code Map
+
+- `crates/engine/src/views/calendar.rs` -- `CalendarView`, `CalendarDayEntry`, `UpcomingCommitment`, filtro `MeuClube` vs. `Todas`, projeção determinística de jogos, "se classificar", datas FIFA e prazos de meta
+- `crates/engine/src/dto.rs` -- inclusão dos parâmetros e DTO de `CalendarView` com `specta::Type`
+- `app/ui/src/bindings.ts` -- tipos TypeScript gerados pelo CI/CLI para `CalendarView`
+- `app/ui/src/api/useGameQuery.ts` -- hook de leitura de calendário por `(ano, mes, escopo)` invalidado após `run_until`/`send`
+- `app/ui/src/screens/calendario/CalendarioScreen.tsx` -- grade Dom–Sáb, seletor de filtro, legenda textual por tipo, detalhe do dia e painel "Próximos compromissos"
+- `app/ui/src/i18n/pt-BR/calendar.json` -- textos de meses, dias da semana, tipos de evento e estado vazio
+
+## Tasks & Acceptance
+
+**Execution:**
+- [ ] `crates/engine/src/views/calendar.rs` -- implementar projeção mensal `CalendarView` com suporte a escopo, jogos confirmados, condicionais ("se classificar"), datas FIFA e prazos de meta -- centralizar lógica de datas no motor
+- [ ] `crates/engine/src/dto.rs` & `app/ui/src/bindings.ts` -- expor `CalendarScope` e `CalendarView` via `specta` -- manter contrato tipado entre Rust e React
+- [ ] `app/ui/src/screens/calendario/CalendarioScreen.tsx` -- implementar grade Dom–Sáb, filtro "Meu clube / Todas as competições", legenda com texto, painel de detalhe do dia, "Próximos compromissos" e navegação por teclado entre meses e células -- cumprir UX-DR28 e acessibilidade AA
+- [ ] `app/ui/src/__tests__/calendario.test.tsx` -- testar filtro, detalhe do dia, "se classificar", navegação por teclado e zero violações axe -- cobrir matriz I/O
+
+**Acceptance Criteria:**
+- Given a tela Calendário, when abre, then mostra grade mensal Dom–Sáb com filtro "Meu clube / Todas as competições", legenda por tipo com texto (competições, Data FIFA, prazos), detalhe do dia ao clicar e a lista "Próximos compromissos" (jogos, "se classificar", data FIFA, prazos de meta).
+- Given o foco na grade ou controles de mês, when o usuário navega por teclado, then a troca de meses e seleção de dias funcionam integralmente sem ponteiro.
+
+## Implementation Notes
+
+## Spec Change Log
+
+## Review Triage Log
+
+## Design Notes
+
+A view recebe `(year, month, scope)` e devolve apenas IDs, datas `Date` e tipos enumerados para a UI formatar via `pt-BR/calendar.json`, preservando determinismo e paridade.
+
+```rust
+pub enum CalendarScope { MyClub, AllCompetitions }
+pub enum CommitmentKind { Match, ConditionalMatch, FifaDate, BoardDeadline }
+pub struct CalendarView {
+    pub year: i32, pub month: u8, pub scope: CalendarScope,
+    pub days: Vec<CalendarDayEntry>, pub upcoming: Vec<UpcomingCommitment>,
+}
+```
+
+## Verification
+
+**Commands:**
+- `cargo test -p uaifoot-engine calendar` -- expected: testes de `CalendarView`, filtro e entradas condicionais passam sem warnings
+- `pnpm --filter @uaifoot/ui test calendario` -- expected: testes Vitest de grade Dom–Sáb, teclado e acessibilidade axe passam
