@@ -199,9 +199,9 @@ fn vencedor_da_disputa(placar: [u8; 2], batidas: [usize; 2], serie: usize) -> Op
     })
 }
 
-/// Do melhor ao pior cobrador (empate, o menor ID), o goleiro por ultimo; so os
-/// `tamanho` primeiros, sem nunca excluir o goleiro.
-// ponytail: ordem automatica; a Story 2.7 traz os cobradores escolhidos
+/// Os cobradores designados na ordem escolhida, depois do melhor ao pior
+/// (empate, o menor ID) e o goleiro por ultimo; so `tamanho`, cortando do fim
+/// sem nunca excluir o goleiro.
 fn fila_de_cobradores(
     world: &World,
     time: &Team,
@@ -210,12 +210,18 @@ fn fila_de_cobradores(
     let mut fila = Vec::with_capacity(time.jogadores.len());
     for j in &time.jogadores {
         let nota = nota_cobrador(world, j)?;
-        fila.push((j.posicao == Position::Gol, Reverse(nota), j.id));
+        let ordem = time.tatica.penaltis.iter().position(|&id| id == j.id);
+        let goleiro = j.posicao == Position::Gol;
+        let chave = (ordem.unwrap_or(usize::MAX), goleiro, Reverse(nota), j.id);
+        fila.push(chave);
     }
     fila.sort_unstable();
-    let ultimo = fila.pop();
-    fila.truncate(tamanho.saturating_sub(1));
-    fila.extend(ultimo);
+    while fila.len() > tamanho {
+        let Some(corte) = fila.iter().rposition(|&(_, goleiro, ..)| !goleiro) else {
+            break;
+        };
+        fila.remove(corte);
+    }
     Ok(fila.into_iter().map(|(.., id)| id).collect())
 }
 

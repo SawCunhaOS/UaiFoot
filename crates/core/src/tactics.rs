@@ -1,0 +1,666 @@
+//! Tatica: a escalacao do tecnico, a posicao real de cada celula da grade, o
+//! encaixe das formacoes, a escalacao automatica, o rodizio e a numeracao.
+//! Os numeros do balanceamento moram em [`RegrasTatica`].
+
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+pub use uaifoot_rules::{
+    Celula, Formation, FormationId, Funcao, PesosSetores, PlayStyle, Posture, RegrasTatica,
+};
+use uaifoot_rules::{Position, RuleSet};
+
+use crate::match_sim::state::fator_condicao;
+use crate::{Club, ClubId, CoreError, Lineup, Player, PlayerId, Setor, World};
+use crate::{apto, forca_efetiva_posicao};
+
+/// Titulares de uma escalacao definida pelo usuario.
+const TITULARES: usize = 11;
+/// Reservas que o engine inscreve.
+const RESERVAS: usize = 12;
+const NEUTRO: u32 = 10_000;
+
+/// A tatica de um clube.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Escalacao {
+    pub formation: FormationId,
+    pub posture: Posture,
+    /// No maximo um de cada grupo: marcacao, saida de bola, corredor e
+    /// contra-ataque.
+    pub styles: Vec<PlayStyle>,
+    pub starters: Vec<GridSlotAssignment>,
+    pub captain: PlayerId,
+    pub takers: SetPieceTakers,
+}
+
+/// Um titular e o seu lugar.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct GridSlotAssignment {
+    pub jogador: PlayerId,
+    /// `None`: o goleiro.
+    pub celula: Option<Celula>,
+    pub funcao: Funcao,
+    pub instrucoes: Vec<Instrucao>,
+}
+
+impl GridSlotAssignment {
+    fn novo(jogador: PlayerId, celula: Option<Celula>) -> Self {
+        Self {
+            jogador,
+            celula,
+            funcao: Funcao::Padrao,
+            instrucoes: Vec::new(),
+        }
+    }
+}
+
+/// Instrucao individual. Entra no save pelo indice: so acrescente no fim.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub enum Instrucao {
+    SubirAoAtaque,
+    FicarNaDefesa,
+    /// Um adversario, no maximo um por titular. O custo ao marcador vale
+    /// sempre; o efeito no marcado, so com os dois em campo (e nunca no
+    /// goleiro).
+    Marcar(PlayerId),
+}
+
+/// Os cobradores. Vazio ou `None`: o motor escolhe o melhor em campo.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct SetPieceTakers {
+    /// Na ordem de preferencia, tambem a da disputa de penaltis.
+    pub penaltis: Vec<PlayerId>,
+    // ponytail: o motor ainda nao tem cobranca direta de falta; o campo fica
+    // gravado para quando o lance existir
+    pub falta: Option<PlayerId>,
+    pub escanteio: Option<PlayerId>,
+}
+
+/// Sugestao de poupar um titular cansado.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Rodizio {
+    pub sai: PlayerId,
+    pub posicao: Position,
+    /// `None`: nao ha reserva descansado.
+    pub entra: Option<PlayerId>,
+}
+
+/// A posicao real de quem esta em `celula`; `None` fora da grade.
+pub fn posicao_na_grade(regras: &RegrasTatica, celula: Option<Celula>) -> Option<Position> {
+    let Some(celula) = celula else {
+        return Some(Position::Gol);
+    };
+    regras
+        .grade
+        .get(usize::from(celula.row))?
+        .get(usize::from(celula.col))
+        .copied()
+}
+
+/// O fator de `formacao` contra `adversaria`, em pontos-base: o encaixe do
+/// conjunto de regras, com o bonus (nunca o onus) ampliado pela Tatica do
+/// tecnico.
+pub fn fator_encaixe(
+    regras: &RegrasTatica,
+    formacao: &FormationId,
+    adversaria: &FormationId,
+    tatica: u8,
+) -> u32 {
+    let encaixe = regras
+        .encaixes
+        .get(formacao)
+        .and_then(|contra| contra.get(adversaria))
+        .map_or(0, |&v| i64::from(v));
+    let amplia = if encaixe > 0 {
+        i64::from(NEUTRO) + i64::from(tatica) * i64::from(regras.tatica_bps_por_ponto)
+    } else {
+        i64::from(NEUTRO)
+    };
+    let fator = i64::from(NEUTRO) + encaixe * amplia / i64::from(NEUTRO);
+    u32::try_from(fator.max(0)).unwrap_or(NEUTRO)
+}
+
+/// Multiplicadores de setor ja combinados, em pontos-base.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Setores {
+    pub meio: u32,
+    pub ataque: u32,
+    pub defesa: u32,
+}
+
+impl Default for Setores {
+    fn default() -> Self {
+        Self {
+            meio: NEUTRO,
+            ataque: NEUTRO,
+            defesa: NEUTRO,
+        }
+    }
+}
+
+impl Setores {
+    fn com(self, pesos: PesosSetores) -> Self {
+        let vezes = |a: u32, b: u16| (u64::from(a) * u64::from(b) / u64::from(NEUTRO)) as u32;
+        Self {
+            meio: vezes(self.meio, pesos.meio),
+            ataque: vezes(self.ataque, pesos.ataque),
+            defesa: vezes(self.defesa, pesos.defesa),
+        }
+    }
+}
+
+/// A tatica de um time numa partida, resolvida no apito inicial. O padrao e
+/// neutro.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct TaticaEmJogo {
+    /// Encaixe, postura e estilos.
+    time: Setores,
+    /// Funcao e instrucoes de cada titular; quem entra depois joga no padrao.
+    individuais: BTreeMap<PlayerId, Setores>,
+    /// O capitao e o bonus enquanto ele esta em campo.
+    capitao: Option<(PlayerId, u32)>,
+    /// Corredor preferido (`true`: laterais) e o peso.
+    concentracao: Option<(bool, u32)>,
+    /// (marcador, marcado).
+    marcacoes: Vec<(PlayerId, PlayerId)>,
+    pub marcacao_bps: u16,
+    pub penaltis: Vec<PlayerId>,
+    pub escanteio: Option<PlayerId>,
+}
+
+impl TaticaEmJogo {
+    /// A tatica de `lineup` contra `adversario`. Sem tecnico no mundo, o
+    /// encaixe nao e ampliado.
+    pub fn new(world: &World, regras: &RegrasTatica, lineup: &Lineup, adversario: &Lineup) -> Self {
+        let Some(e) = &lineup.tatica else {
+            return Self::default();
+        };
+        let tatica_do_tecnico = world
+            .clubes
+            .get(lineup.clube)
+            .and_then(|c| world.tecnicos.get(c.tecnico))
+            .map_or(0, |t| t.tatica);
+        let encaixe = adversario.tatica.as_ref().map_or(NEUTRO, |outra| {
+            fator_encaixe(regras, &e.formation, &outra.formation, tatica_do_tecnico)
+        });
+        let mut time = Setores {
+            meio: encaixe,
+            ataque: encaixe,
+            defesa: encaixe,
+        };
+        if let Some(&pesos) = regras.posturas.get(&e.posture) {
+            time = time.com(pesos);
+        }
+        for estilo in &e.styles {
+            if let Some(&pesos) = regras.estilos.get(estilo) {
+                time = time.com(pesos);
+            }
+        }
+        let concentracao = e.styles.iter().find_map(|estilo| match estilo {
+            PlayStyle::AtacarPeloMeio => Some(false),
+            PlayStyle::AtacarPelasLaterais => Some(true),
+            _ => None,
+        });
+        let mut individuais = BTreeMap::new();
+        let mut marcacoes = Vec::new();
+        for slot in &e.starters {
+            let mut setores = Setores::default();
+            if let Some(&pesos) = regras.funcoes.get(&slot.funcao) {
+                setores = setores.com(pesos);
+            }
+            for &instrucao in &slot.instrucoes {
+                setores = setores.com(match instrucao {
+                    Instrucao::SubirAoAtaque => regras.subir_ao_ataque,
+                    Instrucao::FicarNaDefesa => regras.ficar_na_defesa,
+                    Instrucao::Marcar(alvo) => {
+                        marcacoes.push((slot.jogador, alvo));
+                        regras.marcador
+                    }
+                });
+            }
+            individuais.insert(slot.jogador, setores);
+        }
+        let capitao = world.jogadores.get(e.captain).ok().map(|p| {
+            let lideranca = u32::from(p.atributos.mentais.lideranca);
+            (e.captain, u32::from(regras.capitao_bps) * lideranca / 99)
+        });
+        Self {
+            time,
+            individuais,
+            capitao,
+            concentracao: concentracao.map(|c| (c, u32::from(regras.concentracao_bps))),
+            marcacoes,
+            marcacao_bps: regras.marcacao_bps,
+            penaltis: e.takers.penaltis.clone(),
+            escanteio: e.takers.escanteio,
+        }
+    }
+
+    /// Os fatores do time com `em_campo` jogando.
+    pub fn do_time(&self, mut em_campo: impl Iterator<Item = PlayerId>) -> Setores {
+        let bonus = self
+            .capitao
+            .filter(|&(capitao, _)| em_campo.any(|id| id == capitao))
+            .map_or(0, |(_, bonus)| bonus);
+        let com = |v: u32| (u64::from(v) * u64::from(NEUTRO + bonus) / u64::from(NEUTRO)) as u32;
+        Setores {
+            meio: com(self.time.meio),
+            ataque: com(self.time.ataque),
+            defesa: com(self.time.defesa),
+        }
+    }
+
+    /// Os fatores de um jogador na `posicao`.
+    pub fn do_jogador(&self, id: PlayerId, posicao: Position) -> Setores {
+        let mut setores = self.individuais.get(&id).copied().unwrap_or_default();
+        if let Some((laterais, bps)) = self.concentracao {
+            let lateral = matches!(
+                posicao,
+                Position::Ld | Position::Le | Position::Ala | Position::Pd | Position::Pe
+            );
+            let fator = if lateral == laterais {
+                NEUTRO + bps
+            } else {
+                NEUTRO.saturating_sub(bps)
+            };
+            setores.ataque =
+                (u64::from(setores.ataque) * u64::from(fator) / u64::from(NEUTRO)) as u32;
+        }
+        setores
+    }
+
+    /// Os adversarios que tem um marcador entre os `em_campo`.
+    pub fn marcados(&self, em_campo: impl Iterator<Item = PlayerId>) -> BTreeSet<PlayerId> {
+        if self.marcacoes.is_empty() {
+            return BTreeSet::new();
+        }
+        let em_campo: BTreeSet<PlayerId> = em_campo.collect();
+        self.marcacoes
+            .iter()
+            .filter(|(marcador, _)| em_campo.contains(marcador))
+            .map(|&(_, alvo)| alvo)
+            .collect()
+    }
+}
+
+fn do_clube(clube: &Club, id: PlayerId) -> bool {
+    clube.profissionais.contains(&id) || clube.juniores.contains(&id)
+}
+
+/// A escalacao pode ser gravada hoje? A estrutura de [`check_estrutura`], com
+/// todos os titulares aptos e do clube e so adversarios marcados.
+pub fn check_escalacao(world: &World, clube: ClubId, e: &Escalacao) -> Result<(), CoreError> {
+    let club = world.clubes.get(clube)?;
+    for slot in &e.starters {
+        let id = slot.jogador;
+        let elegivel = do_clube(club, id) && apto(world.jogadores.get(id)?, world.data);
+        if !elegivel {
+            return Err(CoreError::PlayerIneligible { jogador: id.0 });
+        }
+        for &instrucao in &slot.instrucoes {
+            if let Instrucao::Marcar(alvo) = instrucao {
+                world.jogadores.get(alvo)?;
+                if do_clube(club, alvo) {
+                    return Err(CoreError::InvalidLineup {
+                        clube: clube.0,
+                        motivo: "so se marca um adversario",
+                    });
+                }
+            }
+        }
+    }
+    check_estrutura(world, clube, e)
+}
+
+/// A escalacao e coerente em si, sem olhar quem esta apto ou no clube (isso
+/// muda depois de gravada). Basta caber na grade e nas formacoes de um dos
+/// conjuntos de regras do mundo.
+pub fn check_estrutura(world: &World, clube: ClubId, e: &Escalacao) -> Result<(), CoreError> {
+    let erro = |motivo| {
+        Err(CoreError::InvalidLineup {
+            clube: clube.0,
+            motivo,
+        })
+    };
+    if e.starters.len() != TITULARES {
+        return erro("sao 11 titulares");
+    }
+    let mut titulares = BTreeSet::new();
+    for slot in &e.starters {
+        if !titulares.insert(slot.jogador) {
+            return erro("jogador repetido");
+        }
+        let instrucoes: BTreeSet<_> = slot.instrucoes.iter().collect();
+        if instrucoes.len() != slot.instrucoes.len()
+            || (instrucoes.contains(&Instrucao::SubirAoAtaque)
+                && instrucoes.contains(&Instrucao::FicarNaDefesa))
+        {
+            return erro("instrucoes repetidas ou contraditorias");
+        }
+        let marcados = instrucoes
+            .iter()
+            .filter(|i| matches!(i, Instrucao::Marcar(_)));
+        if marcados.count() > 1 {
+            return erro("cada titular marca no maximo um adversario");
+        }
+    }
+    if e.starters.iter().filter(|s| s.celula.is_none()).count() != 1 {
+        return erro("e exatamente um goleiro");
+    }
+    let celulas: BTreeSet<Celula> = e.starters.iter().filter_map(|s| s.celula).collect();
+    if celulas.len() != TITULARES - 1 {
+        return erro("dois jogadores na mesma celula");
+    }
+    let cabe = world.regras.values().any(|r| {
+        r.tatica.formacoes.iter().any(|f| f.id == e.formation)
+            && celulas
+                .iter()
+                .all(|&c| posicao_na_grade(&r.tatica, Some(c)).is_some())
+    });
+    if !cabe {
+        return erro("formacao desconhecida ou celula fora da grade");
+    }
+    // os dois tipos de marcacao e de saida de bola, e os dois corredores
+    let grupos: BTreeSet<u8> = e
+        .styles
+        .iter()
+        .map(|estilo| match estilo {
+            PlayStyle::MarcacaoAlta | PlayStyle::MarcacaoMedia | PlayStyle::MarcacaoBaixa => 0,
+            PlayStyle::ToqueCurto | PlayStyle::BolaLonga => 1,
+            PlayStyle::ContraAtaque => 2,
+            PlayStyle::AtacarPeloMeio | PlayStyle::AtacarPelasLaterais => 3,
+        })
+        .collect();
+    if grupos.len() != e.styles.len() {
+        return erro("estilos repetidos ou contraditorios");
+    }
+    let penaltis: BTreeSet<&PlayerId> = e.takers.penaltis.iter().collect();
+    if penaltis.len() != e.takers.penaltis.len() {
+        return erro("cobrador de penalti repetido");
+    }
+    let funcoes = e
+        .takers
+        .penaltis
+        .iter()
+        .chain(&e.takers.falta)
+        .chain(&e.takers.escanteio)
+        .chain([&e.captain]);
+    if !funcoes.into_iter().all(|id| titulares.contains(id)) {
+        return erro("capitao e cobradores precisam ser titulares");
+    }
+    Ok(())
+}
+
+/// `jogador` pode vestir `numero`, dada a `numeracao` do clube?
+pub fn check_numeracao(
+    world: &World,
+    clube: ClubId,
+    numeracao: &BTreeMap<PlayerId, u8>,
+    jogador: PlayerId,
+    numero: u8,
+) -> Result<(), CoreError> {
+    if !do_clube(world.clubes.get(clube)?, jogador) {
+        return Err(CoreError::PlayerIneligible { jogador: jogador.0 });
+    }
+    if !(1..=99).contains(&numero) {
+        return Err(CoreError::InvalidShirtNumber { numero });
+    }
+    if numeracao
+        .iter()
+        .any(|(&dono, &n)| n == numero && dono != jogador)
+    {
+        return Err(CoreError::DuplicateShirtNumber {
+            clube: clube.0,
+            numero,
+        });
+    }
+    Ok(())
+}
+
+type Livres<'a> = Vec<(PlayerId, &'a Player)>;
+
+/// Os profissionais aptos hoje.
+fn aptos(world: &World, clube: ClubId) -> Result<Livres<'_>, CoreError> {
+    let mut livres = Vec::new();
+    for &id in &world.clubes.get(clube)?.profissionais {
+        let p = world.jogadores.get(id)?;
+        if apto(p, world.data) {
+            livres.push((id, p));
+        }
+    }
+    Ok(livres)
+}
+
+/// Tira de `livres` quem mais rende na posicao com a condicao de hoje; empate,
+/// o menor ID.
+fn tirar_melhor(world: &World, livres: &mut Livres, posicao: Position) -> Option<PlayerId> {
+    let (indice, _) = livres.iter().enumerate().max_by_key(|(_, (id, p))| {
+        let forca = u32::from(forca_efetiva_posicao(p, posicao, &world.regras_jogadores));
+        let nota = forca * fator_condicao(p.estado.condicao);
+        (nota, Reverse(*id))
+    })?;
+    Some(livres.remove(indice).0)
+}
+
+fn capitao(world: &World, titulares: &[GridSlotAssignment]) -> Option<PlayerId> {
+    titulares
+        .iter()
+        .filter_map(|s| {
+            let p = world.jogadores.get(s.jogador).ok()?;
+            Some((p.atributos.mentais.lideranca, Reverse(s.jogador)))
+        })
+        .max()
+        .map(|(_, Reverse(id))| id)
+}
+
+/// O melhor XI apto pela condicao atual na `formacao` pedida (sem ela, ou
+/// desconhecida, a primeira das regras), com a sugestao de rodizio. Juniores
+/// nunca entram; sem goleiro apto, um jogador de linha vai para o gol; faltando
+/// gente, a escalacao sai incompleta, e sem ninguem nao ha escalacao.
+// ponytail: guloso, posicao a posicao; atribuicao otima se o XI sair ruim
+pub fn autoescalar(
+    world: &World,
+    clube: ClubId,
+    regras: &RuleSet,
+    formacao: Option<&FormationId>,
+) -> Result<Option<(Escalacao, Vec<Rodizio>)>, CoreError> {
+    let formacoes = &regras.tatica.formacoes;
+    let Some(formacao) = formacoes
+        .iter()
+        .find(|f| Some(&f.id) == formacao)
+        .or(formacoes.first())
+    else {
+        return Err(CoreError::InvalidLineup {
+            clube: clube.0,
+            motivo: "o conjunto de regras nao tem formacoes",
+        });
+    };
+    let mut livres = aptos(world, clube)?;
+    let lugares = std::iter::once(None).chain(formacao.celulas.iter().copied().map(Some));
+    let mut starters = Vec::with_capacity(TITULARES);
+    for celula in lugares.take(regras.leis.jogadores_em_campo.into()) {
+        let Some(posicao) = posicao_na_grade(&regras.tatica, celula) else {
+            return Err(CoreError::InvalidLineup {
+                clube: clube.0,
+                motivo: "formacao fora da grade",
+            });
+        };
+        let Some(id) = tirar_melhor(world, &mut livres, posicao) else {
+            break;
+        };
+        starters.push(GridSlotAssignment::novo(id, celula));
+    }
+    let Some(captain) = capitao(world, &starters) else {
+        return Ok(None);
+    };
+    let escalacao = Escalacao {
+        formation: formacao.id.clone(),
+        posture: Posture::Equilibrada,
+        styles: Vec::new(),
+        starters,
+        captain,
+        takers: SetPieceTakers::default(),
+    };
+    let rodizio = sugestao_rodizio(world, clube, &escalacao, &regras.tatica)?;
+    Ok(Some((escalacao, rodizio)))
+}
+
+/// Para cada titular abaixo da condicao de rodizio, o reserva descansado que
+/// mais rende no lugar dele; ninguem e sugerido duas vezes.
+pub fn sugestao_rodizio(
+    world: &World,
+    clube: ClubId,
+    escalacao: &Escalacao,
+    regras: &RegrasTatica,
+) -> Result<Vec<Rodizio>, CoreError> {
+    let limite = regras.condicao_rodizio;
+    let mut descansados = aptos(world, clube)?;
+    descansados.retain(|&(id, p)| {
+        p.estado.condicao >= limite && escalacao.starters.iter().all(|s| s.jogador != id)
+    });
+    let mut sugestoes = Vec::new();
+    for slot in &escalacao.starters {
+        if world.jogadores.get(slot.jogador)?.estado.condicao >= limite {
+            continue;
+        }
+        let Some(posicao) = posicao_na_grade(regras, slot.celula) else {
+            continue;
+        };
+        sugestoes.push(Rodizio {
+            sai: slot.jogador,
+            posicao,
+            entra: tirar_melhor(world, &mut descansados, posicao),
+        });
+    }
+    Ok(sugestoes)
+}
+
+/// Os inscritos: os titulares nas posicoes da grade e, no banco, um goleiro e
+/// os melhores aptos que sobram. `None` se a escalacao nao cabe na grade.
+fn inscrever(
+    world: &World,
+    clube: ClubId,
+    regras: &RuleSet,
+    escalacao: Escalacao,
+) -> Result<Option<Lineup>, CoreError> {
+    let mut titulares = Vec::with_capacity(escalacao.starters.len());
+    for slot in &escalacao.starters {
+        let Some(posicao) = posicao_na_grade(&regras.tatica, slot.celula) else {
+            return Ok(None);
+        };
+        titulares.push((posicao, slot.jogador));
+    }
+    let mut livres = aptos(world, clube)?;
+    livres.retain(|&(id, _)| titulares.iter().all(|t| t.1 != id));
+    let forca = |p: &Player, posicao| forca_efetiva_posicao(p, posicao, &world.regras_jogadores);
+    livres.sort_by_key(|(id, p)| {
+        let melhor = Position::ALL.map(|pos| forca(p, pos)).into_iter().max();
+        (Reverse(melhor), *id)
+    });
+    // o melhor goleiro que sobrou tem lugar garantido
+    if let Some(i) = livres
+        .iter()
+        .position(|(_, p)| p.setor() == Some(Setor::Goleiro))
+    {
+        let goleiro = livres.remove(i);
+        livres.insert(0, goleiro);
+    }
+    let reservas = livres.iter().take(RESERVAS).map(|&(id, _)| id).collect();
+    Ok(Some(Lineup {
+        clube,
+        titulares,
+        reservas,
+        tatica: Some(escalacao),
+    }))
+}
+
+/// Os inscritos da escalacao automatica, na primeira formacao das regras.
+pub fn escalar_automatico(
+    world: &World,
+    clube: ClubId,
+    regras: &RuleSet,
+) -> Result<Lineup, CoreError> {
+    let vazia = Lineup {
+        clube,
+        titulares: Vec::new(),
+        reservas: Vec::new(),
+        tatica: None,
+    };
+    let Some((escalacao, _)) = autoescalar(world, clube, regras, None)? else {
+        return Ok(vazia);
+    };
+    Ok(inscrever(world, clube, regras, escalacao)?.unwrap_or(vazia))
+}
+
+/// Os inscritos do clube para um jogo hoje: a escalacao definida, com quem
+/// ficou inelegivel trocado pelo melhor apto (AD-16); sem definicao, ou se ela
+/// nao cabe na grade destas regras, a automatica.
+pub fn escalar(world: &World, clube: ClubId, regras: &RuleSet) -> Result<Lineup, CoreError> {
+    if let Some(definida) = &world.clubes.get(clube)?.escalacao {
+        let ajustada = ajustar(world, clube, regras, definida.clone())?;
+        if let Some(escalacao) = ajustada
+            && let Some(lineup) = inscrever(world, clube, regras, escalacao)?
+        {
+            return Ok(lineup);
+        }
+    }
+    escalar_automatico(world, clube, regras)
+}
+
+/// A escalacao definida como pode ir a campo hoje.
+fn ajustar(
+    world: &World,
+    clube: ClubId,
+    regras: &RuleSet,
+    mut e: Escalacao,
+) -> Result<Option<Escalacao>, CoreError> {
+    let club = world.clubes.get(clube)?;
+    // o goleiro primeiro: e o ultimo lugar que pode ficar vago
+    e.starters.sort_by_key(|s| s.celula.is_some());
+    e.starters.truncate(regras.leis.jogadores_em_campo.into());
+    let elegivel =
+        |id| do_clube(club, id) && world.jogadores.get(id).is_ok_and(|p| apto(p, world.data));
+    let mantidos: BTreeSet<PlayerId> = e
+        .starters
+        .iter()
+        .map(|s| s.jogador)
+        .filter(|&id| elegivel(id))
+        .collect();
+    let mut livres = aptos(world, clube)?;
+    livres.retain(|(id, _)| !mantidos.contains(id));
+    let mut starters = Vec::with_capacity(e.starters.len());
+    for slot in e.starters {
+        if mantidos.contains(&slot.jogador) {
+            starters.push(slot);
+            continue;
+        }
+        let Some(posicao) = posicao_na_grade(&regras.tatica, slot.celula) else {
+            return Ok(None);
+        };
+        if let Some(id) = tirar_melhor(world, &mut livres, posicao) {
+            starters.push(GridSlotAssignment::novo(id, slot.celula));
+        }
+    }
+    // sem ninguem para o gol, o ultimo da lista vai para la
+    if starters.iter().all(|s| s.celula.is_some())
+        && let Some(ultimo) = starters.last_mut()
+    {
+        ultimo.celula = None;
+    }
+    let em_campo = |id: &PlayerId| starters.iter().any(|s| s.jogador == *id);
+    if !em_campo(&e.captain) {
+        let Some(novo) = capitao(world, &starters) else {
+            return Ok(None);
+        };
+        e.captain = novo;
+    }
+    e.takers.penaltis.retain(em_campo);
+    e.takers.falta = e.takers.falta.filter(em_campo);
+    e.takers.escanteio = e.takers.escanteio.filter(em_campo);
+    e.starters = starters;
+    Ok(Some(e))
+}
+
+#[cfg(test)]
+mod tests;

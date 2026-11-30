@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::tactics::{check_escalacao, check_estrutura, check_numeracao};
 use crate::{
     Command, CoreError, EntityId, EventPriority, GameEventKind, NewEntity, OpcaoAjustavel,
     OrderKey, PlayerId, Ref, StadiumId, Sumula, SystemTag, TmpRef, UserCommand, World,
@@ -62,9 +63,7 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
         }
         Command::Enqueue(comando) => {
             // recusar na entrada: um comando invalido na fila travaria o dia
-            if let UserCommand::DefinirOpcao(opcao) = &comando {
-                check_option(world, opcao)?;
-            }
+            check_user_command(world, &comando, &world.comandos_do_usuario)?;
             world.comandos_do_usuario.push(comando);
         }
         Command::Dequeue { quantidade } => {
@@ -115,6 +114,20 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             estado.condicao = estado.condicao.saturating_sub(queda).clamp(1, 99);
         }
         Command::EncerrarPosJogo => world.pos_jogo.clear(),
+        Command::DefinirEscalacao { clube, escalacao } => {
+            check_escalacao(world, clube, &escalacao)?;
+            world.clubes.get_mut(clube)?.escalacao = Some(escalacao);
+        }
+        Command::DefinirNumeracao {
+            clube,
+            jogador,
+            numero,
+        } => {
+            let atual = &world.clubes.get(clube)?.numeracao;
+            check_numeracao(world, clube, atual, jogador, numero)?;
+            let numeracao = &mut world.clubes.get_mut(clube)?.numeracao;
+            numeracao.insert(jogador, numero);
+        }
     }
     Ok(Applied::Nothing)
 }
@@ -137,8 +150,44 @@ fn check_option(world: &World, opcao: &OpcaoAjustavel) -> Result<(), CoreError> 
     }
 }
 
-/// Confere as opcoes de um mundo vindo de fora: a frequencia do autosave, o
-/// nivel de caos, cada VAR gravado e cada `DefinirOpcao` ainda na fila.
+/// O comando pode entrar na fila depois dos `anteriores`?
+fn check_user_command(
+    world: &World,
+    comando: &UserCommand,
+    anteriores: &[UserCommand],
+) -> Result<(), CoreError> {
+    match comando {
+        UserCommand::Registrar { .. } => Ok(()),
+        UserCommand::DefinirOpcao(opcao) => check_option(world, opcao),
+        UserCommand::DefinirEscalacao { clube, escalacao } => {
+            check_escalacao(world, *clube, escalacao)
+        }
+        UserCommand::DefinirNumeracao {
+            clube,
+            jogador,
+            numero,
+        } => {
+            // a numeracao como estara quando a fila chegar neste comando
+            let mut prevista = world.clubes.get(*clube)?.numeracao.clone();
+            for anterior in anteriores {
+                if let UserCommand::DefinirNumeracao {
+                    clube: c,
+                    jogador,
+                    numero,
+                } = anterior
+                    && c == clube
+                {
+                    prevista.insert(*jogador, *numero);
+                }
+            }
+            check_numeracao(world, *clube, &prevista, *jogador, *numero)
+        }
+    }
+}
+
+/// Confere um mundo vindo de fora: a frequencia do autosave, o nivel de caos,
+/// cada VAR gravado, a estrutura de cada escalacao e numeracao gravadas e cada
+/// comando ainda na fila.
 pub fn check_options(world: &World) -> Result<(), CoreError> {
     check_option(
         world,
@@ -148,10 +197,17 @@ pub fn check_options(world: &World) -> Result<(), CoreError> {
     for (&comp, &ativo) in &world.opcoes.var_por_competicao {
         check_option(world, &OpcaoAjustavel::VarCompeticao { comp, ativo })?;
     }
-    for comando in &world.comandos_do_usuario {
-        if let UserCommand::DefinirOpcao(opcao) = comando {
-            check_option(world, opcao)?;
+    for (clube, club) in world.clubes.iter() {
+        if let Some(escalacao) = &club.escalacao {
+            check_estrutura(world, clube, escalacao)?;
         }
+        for (&jogador, &numero) in &club.numeracao {
+            check_numeracao(world, clube, &club.numeracao, jogador, numero)?;
+        }
+    }
+    let fila = &world.comandos_do_usuario;
+    for (i, comando) in fila.iter().enumerate() {
+        check_user_command(world, comando, fila.get(..i).unwrap_or_default())?;
     }
     Ok(())
 }

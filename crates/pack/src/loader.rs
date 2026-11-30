@@ -135,6 +135,7 @@ fn index(manifest: PackManifest, records: Records) -> Result<Pack, PackError> {
         let coach = resolve(&coach_ids, "tecnico", &key, &clube.tecnico.id)?;
         let tecnico = Pessoa {
             pais: nation(&key, &clube.tecnico.pais)?,
+            tatica: clube.tecnico.tatica,
             id: clube.tecnico.id,
             nome: clube.tecnico.nome,
         };
@@ -279,6 +280,7 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
             origem: slug(t.id.clone())?,
             nome: nomes.intern(&t.nome)?,
             pais: t.pais,
+            tatica: t.tatica,
         };
         tecnicos.insert(id, coach)?;
     }
@@ -333,6 +335,8 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
             tecnico: c.tecnico,
             profissionais: c.profissionais.clone(),
             juniores: c.juniores.clone(),
+            escalacao: None,
+            numeracao: BTreeMap::new(),
         };
         clubes.insert(id, club)?;
     }

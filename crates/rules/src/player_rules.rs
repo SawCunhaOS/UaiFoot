@@ -161,3 +161,111 @@ impl PlayerRulesDef {
         }
     }
 }
+
+/// Celula da grade tatica: `col` e a faixa lateral (`0` = esquerda) e `row` a
+/// profundidade (`0` = junto ao proprio gol).
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Celula {
+    pub col: u8,
+    pub row: u8,
+}
+
+/// Nome de uma formacao do pack (`4-4-2`).
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct FormationId(pub String);
+
+/// Uma formacao: as celulas dos jogadores de linha (o goleiro fica fora da
+/// grade).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Formation {
+    pub id: FormationId,
+    pub celulas: Vec<Celula>,
+}
+
+// As variantes dos enums abaixo entram no save pelo indice: so acrescente no
+// fim.
+
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub enum Posture {
+    Retranca,
+    Defensiva,
+    #[default]
+    Equilibrada,
+    Ofensiva,
+    TudoAoAtaque,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub enum PlayStyle {
+    MarcacaoAlta,
+    MarcacaoMedia,
+    MarcacaoBaixa,
+    ToqueCurto,
+    BolaLonga,
+    ContraAtaque,
+    AtacarPeloMeio,
+    AtacarPelasLaterais,
+}
+
+/// Funcao de um jogador no time.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub enum Funcao {
+    #[default]
+    Padrao,
+    Marcador,
+    Armador,
+    Finalizador,
+}
+
+/// Multiplicadores dos setores, em pontos-base (`10_000` = neutro).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PesosSetores {
+    pub meio: u16,
+    pub ataque: u16,
+    pub defesa: u16,
+}
+
+impl Default for PesosSetores {
+    fn default() -> Self {
+        Self {
+            meio: 10_000,
+            ataque: 10_000,
+            defesa: 10_000,
+        }
+    }
+}
+
+/// Balanceamento tatico de um [`RuleSet`](crate::RuleSet). Entrada ausente num
+/// mapa e neutra.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegrasTatica {
+    /// `grade[row][col]`: a posicao real de quem joga na celula.
+    pub grade: Vec<Vec<Position>>,
+    /// A primeira e a da escalacao automatica.
+    pub formacoes: Vec<Formation>,
+    /// Bonus (ou onus) da formacao de fora contra a de dentro, em pontos-base.
+    pub encaixes: BTreeMap<FormationId, BTreeMap<FormationId, i16>>,
+    /// Quanto cada ponto de Tatica do tecnico amplia um bonus de encaixe.
+    pub tatica_bps_por_ponto: u16,
+    pub posturas: BTreeMap<Posture, PesosSetores>,
+    pub estilos: BTreeMap<PlayStyle, PesosSetores>,
+    pub funcoes: BTreeMap<Funcao, PesosSetores>,
+    pub subir_ao_ataque: PesosSetores,
+    pub ficar_na_defesa: PesosSetores,
+    /// O custo para quem marca um adversario.
+    pub marcador: PesosSetores,
+    /// Quanto o adversario marcado perde.
+    pub marcacao_bps: u16,
+    /// Ao concentrar ataques: ganho no ataque de quem esta no corredor
+    /// escolhido e perda de quem esta no outro.
+    pub concentracao_bps: u16,
+    /// Bonus do time com um capitao de lideranca 99 em campo.
+    pub capitao_bps: u16,
+    /// Titular abaixo desta condicao entra na sugestao de rodizio.
+    pub condicao_rodizio: u8,
+}

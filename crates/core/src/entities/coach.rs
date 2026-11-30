@@ -9,4 +9,6 @@ pub struct Coach {
     pub nome: NameId,
     /// Nacionalidade.
     pub pais: NationId,
+    /// Atributo Tatica, `1..=20`: amplia o bonus de encaixe das formacoes.
+    pub tatica: u8,
 }

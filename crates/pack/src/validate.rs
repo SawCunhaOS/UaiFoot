@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::de::DeserializeOwned;
 use uaifoot_core::Slug;
 use uaifoot_rules::{
-    Attribute, Calendario, CompetitionDef, LawsDef, PlayerRulesDef, Position, ReviewablePlay,
-    RuleSet,
+    Attribute, Calendario, CompetitionDef, LawsDef, PlayerRulesDef, Position, RegrasTatica,
+    ReviewablePlay, RuleSet,
 };
 
 use crate::manifest::MANIFEST_PATH;
@@ -24,6 +24,9 @@ const PLAYER_RULES_PATH: &str = "regras/jogadores.ron";
 const REFEREES_PATH: &str = "arbitros.json";
 /// A regra do W.O. nao deixa uma partida seguir com menos.
 const MIN_EM_CAMPO: u8 = 7;
+/// Celulas de uma formacao: o time menos o goleiro.
+const JOGADORES_DE_LINHA: usize = 10;
+const MAX_ENCAIXE_BPS: u16 = 2_000;
 const TOTAL_CARACTERISTICAS: usize = 10;
 const MAX_CARACTERISTICAS: usize = 2;
 const PESO_TOTAL_BPS: u32 = 10_000;
@@ -56,7 +59,9 @@ pub fn validate(files: &Files) -> Result<Records, PackError> {
     let records = parse(files)?;
     check_player_rules(&records.regras_jogadores)?;
     for (id, regras) in &records.regras {
-        check_laws(&format!("regras/{id}.ron"), &regras.leis)?;
+        let path = format!("regras/{id}.ron");
+        check_laws(&path, &regras.leis)?;
+        check_tactics(&path, &regras.tatica)?;
     }
     check_references(&records)?;
     check_competition_var(&records)?;
@@ -432,6 +437,79 @@ fn check_laws(path: &str, leis: &LawsDef) -> Result<(), PackError> {
     Ok(())
 }
 
+/// Grade retangular sem goleiro, formacoes que cabem nela e pesos em faixas
+/// que a tatica pondera sem decidir.
+fn check_tactics(path: &str, t: &RegrasTatica) -> Result<(), PackError> {
+    let erro = |campo: &str, motivo: &str| Err(invalid_law(path, campo, motivo.to_owned()));
+    let largura = t.grade.first().map_or(0, Vec::len);
+    if largura == 0
+        || largura > usize::from(u8::MAX)
+        || t.grade.len() > usize::from(u8::MAX)
+        || t.grade.iter().any(|linha| linha.len() != largura)
+        || t.grade.iter().flatten().any(|&p| p == Position::Gol)
+    {
+        return erro("tatica.grade", "deve ser retangular, nao vazia e sem GOL");
+    }
+    let mut ids = BTreeSet::new();
+    for formacao in &t.formacoes {
+        let celulas: BTreeSet<_> = formacao.celulas.iter().collect();
+        let dentro = celulas
+            .iter()
+            .all(|c| usize::from(c.row) < t.grade.len() && usize::from(c.col) < largura);
+        if formacao.id.0.is_empty() || !ids.insert(&formacao.id) {
+            return erro("tatica.formacoes", "ids vazios ou repetidos");
+        }
+        if formacao.celulas.len() != JOGADORES_DE_LINHA
+            || celulas.len() != JOGADORES_DE_LINHA
+            || !dentro
+        {
+            return erro(
+                "tatica.formacoes",
+                "cada formacao tem 10 celulas distintas dentro da grade",
+            );
+        }
+    }
+    if ids.is_empty() {
+        return erro("tatica.formacoes", "precisa de ao menos uma formacao");
+    }
+    for (formacao, contra) in &t.encaixes {
+        let conhecidas = std::iter::once(formacao)
+            .chain(contra.keys())
+            .all(|f| ids.contains(f));
+        let na_faixa = contra.values().all(|v| v.unsigned_abs() <= MAX_ENCAIXE_BPS);
+        if !conhecidas || !na_faixa {
+            return erro(
+                "tatica.encaixes",
+                "so formacoes declaradas, com valores de -2000..=2000",
+            );
+        }
+    }
+    let pesos = t
+        .posturas
+        .values()
+        .chain(t.estilos.values())
+        .chain(t.funcoes.values())
+        .chain([&t.subir_ao_ataque, &t.ficar_na_defesa, &t.marcador]);
+    if pesos
+        .flat_map(|p| [p.meio, p.ataque, p.defesa])
+        .any(|v| !(5_000..=15_000).contains(&v))
+    {
+        return erro("tatica", "multiplicadores de setor devem ser 5000..=15000");
+    }
+    for (campo, valor, maximo) in [
+        ("tatica.tatica_bps_por_ponto", t.tatica_bps_por_ponto, 1_000),
+        ("tatica.marcacao_bps", t.marcacao_bps, 5_000),
+        ("tatica.concentracao_bps", t.concentracao_bps, 5_000),
+        ("tatica.capitao_bps", t.capitao_bps, 2_000),
+        ("tatica.condicao_rodizio", t.condicao_rodizio.into(), 100),
+    ] {
+        if valor > maximo {
+            return erro(campo, &format!("{valor} acima de {maximo}"));
+        }
+    }
+    Ok(())
+}
+
 /// As opcoes de VAR de cada competicao sao coerentes entre si e com as Leis.
 fn check_competition_var(r: &Records) -> Result<(), PackError> {
     for (id, c) in &r.competicoes {
@@ -588,6 +666,9 @@ fn check_references(r: &Records) -> Result<(), PackError> {
         check_colors(&path, id, pair(&clube.cores).into_iter().chain(kits))?;
 
         let tecnico = &clube.tecnico;
+        if !(1..=20).contains(&tecnico.tatica) {
+            return Err(invalid(&path, &tecnico.id, "tatica deve ser 1..=20"));
+        }
         check_person(
             r,
             &mut tecnicos,

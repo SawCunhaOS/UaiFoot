@@ -323,8 +323,10 @@ fn tired_players_are_replaced_at_the_interval() -> TestResult {
     let mut world = world()?;
     com_banco(&mut world, CASA, 2)?;
     let cansado = PlayerId(4);
+    // escalado antes de cansar: a automatica o pouparia
+    let input = input(&world)?;
     world.jogadores.get_mut(cansado)?.estado.condicao = 50;
-    let mut state = MatchState::new(&world, &input(&world)?, 1)?;
+    let mut state = MatchState::new(&world, &input, 1)?;
     state.fase = MatchPhase::Intervalo;
     let eventos = step_minute(&world, &mut state, 1)?;
     assert_eq!(tipos(&eventos), [EventKind::SubstituicaoFeita]);
@@ -515,8 +517,10 @@ fn some_injuries_happen_without_a_foul() -> TestResult {
 fn com_cansado(condicao: u8) -> Result<(World, MatchState), CoreError> {
     let mut world = world()?;
     com_banco(&mut world, CASA, 3)?;
+    // escalado antes de cansar: a automatica o pouparia
+    let input = input(&world)?;
     world.jogadores.get_mut(PlayerId(4))?.estado.condicao = condicao;
-    let state = MatchState::new(&world, &input(&world)?, 1)?;
+    let state = MatchState::new(&world, &input, 1)?;
     Ok((world, state))
 }
 

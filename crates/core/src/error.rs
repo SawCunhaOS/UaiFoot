@@ -37,6 +37,12 @@ pub enum CoreError {
     VarUnavailableForCompetition { competicao: u32 },
     #[error("nenhum arbitro elegivel para a competicao {competicao}")]
     NoEligibleReferee { competicao: u32 },
+    #[error("jogador {jogador} nao pode ser escalado: de outro clube, lesionado ou suspenso")]
+    PlayerIneligible { jogador: u32 },
+    #[error("camisa {numero} ja usada no clube {clube}")]
+    DuplicateShirtNumber { clube: u32, numero: u8 },
+    #[error("numero de camisa fora de 1..=99: {numero}")]
+    InvalidShirtNumber { numero: u8 },
     #[error("escalacao invalida do clube {clube}: {motivo}")]
     InvalidLineup { clube: u32, motivo: &'static str },
     #[error("configuracao de desempate invalida: agregado sem modo de desempate")]

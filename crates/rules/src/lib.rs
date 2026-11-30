@@ -18,8 +18,9 @@ pub use laws::{
     VarConfig,
 };
 pub use player_rules::{
-    Attribute, Familiarity, FamiliarityLoss, PlayerRulesDef, Position, PotentialBand,
-    PotentialThresholds, RegrasJogador, TraitId,
+    Attribute, Celula, Familiarity, FamiliarityLoss, Formation, FormationId, Funcao, PesosSetores,
+    PlayStyle, PlayerRulesDef, Position, Posture, PotentialBand, PotentialThresholds,
+    RegrasJogador, RegrasTatica, TraitId,
 };
 
 /// Conjunto de regras de um pack (`regras/<id>.ron`).
@@ -32,4 +33,6 @@ pub struct RuleSet {
     pub clubes: RegrasClube,
     /// Leis do Jogo e protocolo do VAR das competicoes que apontam o conjunto.
     pub leis: LawsDef,
+    /// Grade, formacoes e pesos da tatica.
+    pub tatica: RegrasTatica,
 }

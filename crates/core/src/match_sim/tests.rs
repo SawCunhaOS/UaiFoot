@@ -1,14 +1,16 @@
 use std::collections::BTreeSet;
 
 use uaifoot_rules::{
-    Attribute, FaixaSegundos, Familiarity, LawsDef, PlayerRulesDef, Position, RegrasCarreira,
-    RegrasClube, RegrasJogador, RuleSet, SubstitutionRules, TiebreakRules, TimeCountRules,
-    VarConfig,
+    Attribute, Celula, FaixaSegundos, Familiarity, Formation, FormationId, LawsDef, PlayerRulesDef,
+    Position, RegrasCarreira, RegrasClube, RegrasJogador, RegrasTatica, RuleSet, SubstitutionRules,
+    TiebreakRules, TimeCountRules, VarConfig,
 };
 
 use super::minute::disputa;
 use super::*;
+use crate::Instrucao;
 use crate::Sampling;
+use crate::escalar_automatico;
 use crate::{
     Attributes, Club, ClubId, CoachId, Cores, Date, Fixture, GoalkeeperAttrs, IdCounters, MatchId,
     MentalAttrs, NameTable, NationId, PhysicalAttrs, Player, PlayerId, PlayerState, StadiumId,
@@ -21,10 +23,44 @@ fn faixa(min: u16, max: u16) -> FaixaSegundos {
     FaixaSegundos { min, max }
 }
 
+/// A grade do pack ficticio e o 4-3-3, com todos os pesos neutros.
+fn tatica() -> RegrasTatica {
+    use Position::{Ala, Ca, Ld, Le, Mc, Mei, Pd, Pe, Vol, Zag};
+    let celulas = [
+        (1, 1),
+        (3, 1),
+        (4, 1),
+        (0, 1),
+        (2, 2),
+        (1, 3),
+        (2, 4),
+        (4, 5),
+        (0, 5),
+        (2, 5),
+    ];
+    RegrasTatica {
+        grade: vec![
+            vec![Le, Zag, Zag, Zag, Ld],
+            vec![Le, Zag, Zag, Zag, Ld],
+            vec![Ala, Vol, Vol, Vol, Ala],
+            vec![Ala, Mc, Mc, Mc, Ala],
+            vec![Pe, Mei, Mei, Mei, Pd],
+            vec![Pe, Ca, Ca, Ca, Pd],
+        ],
+        formacoes: vec![Formation {
+            id: FormationId("4-3-3".to_owned()),
+            celulas: celulas.map(|(col, row)| Celula { col, row }).to_vec(),
+        }],
+        condicao_rodizio: 70,
+        ..Default::default()
+    }
+}
+
 /// As Leis do pack ficticio.
 fn regras() -> RuleSet {
     RuleSet {
         id: "padrao".to_owned(),
+        tatica: tatica(),
         jogadores: RegrasJogador {
             idade_maxima_junior: 20,
         },
@@ -166,6 +202,8 @@ pub(crate) fn world() -> Result<World, CoreError> {
             tecnico: CoachId(0),
             profissionais: elenco,
             juniores: Vec::new(),
+            escalacao: None,
+            numeracao: Default::default(),
         };
         world.clubes.insert(ClubId(club), clube)?;
     }
@@ -184,7 +222,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
 }
 
 pub(crate) fn input(world: &World) -> Result<MatchInput, CoreError> {
-    let leis = world.leis_do_conjunto("padrao")?;
+    let leis = world.conjunto("padrao")?;
     Ok(MatchInput {
         partida: MatchId(0),
         data: world.data,
@@ -279,7 +317,7 @@ fn invalid_lineups_fail_before_kickoff() -> TestResult {
     assert!(refused(&world, &good));
     // sem outro apto, o time entra incompleto
     let mut dez = good.clone();
-    dez.mandante = escalar_automatico(&world, ClubId(0), world.leis_do_conjunto("padrao")?)?;
+    dez.mandante = escalar_automatico(&world, ClubId(0), world.conjunto("padrao")?)?;
     assert_eq!(dez.mandante.titulares.len(), 10);
     MatchState::new(&world, &dez, 1)?;
     // uma suspensao que so vale amanha nao barra hoje
@@ -487,7 +525,7 @@ fn automatic_lineup_picks_the_best_fit_players() -> TestResult {
     // o unico goleiro de oficio vence, no gol, jogadores mais fortes
     world.jogadores.get_mut(PlayerId(5))?.posicoes = [(Position::Gol, Familiarity::Natural)].into();
 
-    let lineup = escalar_automatico(&world, ClubId(0), world.leis_do_conjunto("padrao")?)?;
+    let lineup = escalar_automatico(&world, ClubId(0), world.conjunto("padrao")?)?;
     let ids: Vec<u32> = lineup.titulares.iter().map(|t| t.1.0).collect();
     // GOL e o 5; depois, em cada posicao, o mais forte que sobra
     assert_eq!(ids, [5, 101, 102, 10, 9, 8, 7, 6, 4, 3, 2]);
@@ -675,5 +713,27 @@ fn each_half_has_its_own_minute_ticks() -> TestResult {
         tique_atual(&state)
     });
     assert_eq!(tiques, [1, 101, 201, 301]);
+    Ok(())
+}
+
+#[test]
+fn the_goalkeeper_is_never_marked() -> TestResult {
+    let mut world = world()?;
+    let regras = world.regras.get_mut("padrao");
+    regras.ok_or(CoreError::InvalidRange)?.tatica.marcacao_bps = 5_000;
+    let mut input = input(&world)?;
+    let goleiro = input.visitante.titulares[0].1;
+    let linha = input.visitante.titulares[9].1;
+    let tatica = input.mandante.tatica.as_mut();
+    let tatica = tatica.ok_or(CoreError::InvalidRange)?;
+    tatica.starters[1].instrucoes = vec![Instrucao::Marcar(goleiro)];
+    tatica.starters[2].instrucoes = vec![Instrucao::Marcar(linha)];
+    let state = MatchState::new(&world, &input, 1)?;
+    let [casa, fora] = &state.times;
+    let marcado = super::minute::marcado(fora, casa, 11);
+    assert_eq!(marcado.goleiro, fora.goleiro);
+    for (antes, depois) in fora.jogadores.iter().zip(&marcado.jogadores) {
+        assert_eq!(depois.forca < antes.forca, antes.id == linha);
+    }
     Ok(())
 }

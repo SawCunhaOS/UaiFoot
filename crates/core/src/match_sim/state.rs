@@ -10,30 +10,14 @@ use super::shootout::{Shootout, TiebreakMode};
 use super::var::{Arbitro, VarAtivo};
 use super::{ACRESCIMOS, BANCO, PRE_JOGO, stream};
 use crate::{
-    ClubId, CoachId, CompetitionId, CoreError, Date, MatchId, Player, PlayerId, RefereeId,
-    Sampling, Setor, TipoPartida, VarEfetivo, World, forca_efetiva_posicao, var_efetivo,
+    ClubId, CoachId, CompetitionId, CoreError, Date, Escalacao, MatchId, Player, PlayerId,
+    RefereeId, Sampling, TaticaEmJogo, TipoPartida, VarEfetivo, World, forca_efetiva_posicao,
+    var_efetivo,
 };
 
 /// Teto de acrescimos de um tempo, VAR incluso: o tique do minuto fica abaixo
 /// de 100.
 const MAX_ACRESCIMOS: u8 = 54;
-/// Reservas que a escalacao automatica inscreve.
-const RESERVAS: usize = 12;
-/// A formacao da escalacao automatica.
-const FORMACAO: [Position; 11] = [
-    Position::Gol,
-    Position::Zag,
-    Position::Zag,
-    Position::Ld,
-    Position::Le,
-    Position::Vol,
-    Position::Mc,
-    Position::Mei,
-    Position::Pd,
-    Position::Pe,
-    Position::Ca,
-];
-
 /// Fator do mandante.
 const FATOR_CASA_BPS: u32 = 10_500;
 /// Chance de cada goleiro estar no seu dia, e o quanto isso o melhora.
@@ -48,6 +32,8 @@ pub struct Lineup {
     pub clube: ClubId,
     pub titulares: Vec<(Position, PlayerId)>,
     pub reservas: Vec<PlayerId>,
+    /// Formacao, postura, estilos, funcoes e cobradores; `None` = neutra.
+    pub tatica: Option<Escalacao>,
 }
 
 /// Tudo que define uma partida, alem do mundo e da seed.
@@ -215,6 +201,8 @@ pub struct Team {
     /// O tecnico foi expulso.
     pub auxiliar_no_comando: bool,
     pub(super) dia_do_goleiro: u32,
+    /// Os modificadores taticos, fixados no apito inicial.
+    pub tatica: TaticaEmJogo,
     pub meio: u32,
     pub ataque: u32,
     pub defesa: u32,
@@ -228,18 +216,25 @@ impl Team {
         self.jogadores.len() + self.fora.len()
     }
 
-    /// Refaz as notas dos setores; jogar com menos reduz as de linha na mesma
-    /// proporcao.
+    /// Refaz as notas dos setores com a tatica; jogar com menos reduz as de
+    /// linha na mesma proporcao.
     pub(super) fn recalcular(&mut self, em_campo_max: u8) {
         let presentes = self.jogadores.len() as u64;
         let linha = |nota: u32| {
             let reduzida = u64::from(nota) * presentes.min(u64::from(em_campo_max));
             (reduzida / u64::from(em_campo_max.max(1))) as u32
         };
-        self.meio = linha(setor(&self.jogadores, peso_meio));
-        self.ataque = linha(setor(&self.jogadores, peso_ataque));
-        self.defesa = linha(setor(&self.jogadores, peso_defesa));
-        self.goleiro = setor(&self.jogadores, |p| u32::from(p == Position::Gol));
+        let jogadores = &self.jogadores;
+        let time = self.tatica.do_time(jogadores.iter().map(|j| j.id));
+        let jogador = |j: &EmCampo| self.tatica.do_jogador(j.id, j.posicao);
+        let meio = setor(jogadores, peso_meio, |j| jogador(j).meio);
+        let ataque = setor(jogadores, peso_ataque, |j| jogador(j).ataque);
+        let defesa = setor(jogadores, peso_defesa, |j| jogador(j).defesa);
+        let gol = |p| u32::from(p == Position::Gol);
+        self.goleiro = setor(jogadores, gol, |_| 10_000);
+        self.meio = linha(aplicar(meio, time.meio));
+        self.ataque = linha(aplicar(ataque, time.ataque));
+        self.defesa = linha(aplicar(defesa, time.defesa));
     }
 }
 
@@ -282,7 +277,8 @@ impl MatchState {
         if input.tiebreak == TiebreakMode::None && input.prior_aggregate.is_some() {
             return Err(CoreError::InvalidTiebreakConfig);
         }
-        let leis = world.leis_do_conjunto(&input.regras)?.clone();
+        let regras = world.conjunto(&input.regras)?;
+        let leis = regras.leis.clone();
         let medias = [
             media_base(world, casa, &leis, input.data)?,
             media_base(world, fora, &leis, input.data)?,
@@ -304,6 +300,7 @@ impl MatchState {
                 amarelos_tecnico: 0,
                 auxiliar_no_comando: false,
                 dia_do_goleiro: 10_000,
+                tatica: TaticaEmJogo::default(),
                 meio: 0,
                 ataque: 0,
                 defesa: 0,
@@ -360,8 +357,7 @@ impl MatchState {
                 Ok([
                     // moral 1..=99: de -9,8% a +9,8%
                     9_000 + u32::from(p.estado.moral) * 20,
-                    // condicao 0..=100: de -30% a 0
-                    7_000 + u32::from(p.estado.condicao) * 30,
+                    fator_condicao(p.estado.condicao),
                     mando,
                     dia.unsigned_abs(),
                     jogo_da_vida,
@@ -385,6 +381,8 @@ impl MatchState {
             team.dia_do_goleiro = dia_do_goleiro;
             team.jogadores = jogadores;
             team.banco = banco;
+            let adversario = [casa, fora][1 - lado];
+            team.tatica = TaticaEmJogo::new(world, &regras.tatica, lineup, adversario);
             team.recalcular(em_campo_max);
         }
         Ok(state)
@@ -496,55 +494,6 @@ pub(super) fn em_campo(
     Ok(jogador)
 }
 
-/// Os profissionais aptos mais fortes em cada posicao de um 4-3-3, mais um
-/// banco com um goleiro e os melhores que sobram. Juniores nunca entram; sem
-/// goleiro apto, um jogador de linha vai para o gol; faltando gente, a
-/// escalacao sai incompleta.
-// ponytail: guloso, posicao a posicao; a autoescalacao da Story 2.7 substitui
-pub fn escalar_automatico(
-    world: &World,
-    clube: ClubId,
-    leis: &LawsDef,
-) -> Result<Lineup, CoreError> {
-    let mut livres: Vec<(PlayerId, &Player)> = Vec::new();
-    for &id in &world.clubes.get(clube)?.profissionais {
-        let p = world.jogadores.get(id)?;
-        if apto(p, world.data) {
-            livres.push((id, p));
-        }
-    }
-    let forca = |p: &Player, posicao| forca_efetiva_posicao(p, posicao, &world.regras_jogadores);
-    let mut titulares = Vec::with_capacity(FORMACAO.len());
-    for posicao in FORMACAO.into_iter().take(leis.jogadores_em_campo.into()) {
-        let melhor = livres.iter().enumerate().max_by_key(|(_, (id, p))| {
-            // empate: o menor ID
-            (forca(p, posicao), std::cmp::Reverse(*id))
-        });
-        let Some((indice, _)) = melhor else {
-            break;
-        };
-        titulares.push((posicao, livres.remove(indice).0));
-    }
-    livres.sort_by_key(|(id, p)| {
-        let melhor = Position::ALL.map(|pos| forca(p, pos)).into_iter().max();
-        (std::cmp::Reverse(melhor), *id)
-    });
-    // o melhor goleiro que sobrou tem lugar garantido
-    if let Some(i) = livres
-        .iter()
-        .position(|(_, p)| p.setor() == Some(Setor::Goleiro))
-    {
-        let goleiro = livres.remove(i);
-        livres.insert(0, goleiro);
-    }
-    let reservas = livres.iter().take(RESERVAS).map(|&(id, _)| id).collect();
-    Ok(Lineup {
-        clube,
-        titulares,
-        reservas,
-    })
-}
-
 /// Pode jogar em `data`? Lesao e suspensao valem a partir do seu `desde`.
 pub fn apto(p: &Player, data: Date) -> bool {
     let vale = |desde: Option<Date>| desde.is_none_or(|d| d <= data);
@@ -607,11 +556,26 @@ fn media_base(
     Ok(soma / titulares.max(1) as u32)
 }
 
-/// Media das forcas, ponderada pelo papel de cada posicao no setor.
-fn setor(jogadores: &[EmCampo], peso: impl Fn(Position) -> u32) -> u32 {
+/// O peso da condicao (`0..=100`) em pontos-base: de -30% a 0.
+pub(crate) fn fator_condicao(condicao: u8) -> u32 {
+    7_000 + u32::from(condicao) * 30
+}
+
+/// `nota` vezes `fator` em pontos-base.
+pub(crate) fn aplicar(nota: u32, fator: u32) -> u32 {
+    (u64::from(nota) * u64::from(fator) / 10_000) as u32
+}
+
+/// Media das forcas, cada uma com o seu `fator` tatico, ponderada pelo papel de
+/// cada posicao no setor.
+fn setor(
+    jogadores: &[EmCampo],
+    peso: impl Fn(Position) -> u32,
+    fator: impl Fn(&EmCampo) -> u32,
+) -> u32 {
     let (soma, total) = jogadores.iter().fold((0u64, 0u64), |(s, t), j| {
         let w = u64::from(peso(j.posicao));
-        (s + u64::from(j.forca) * w, t + w)
+        (s + u64::from(aplicar(j.forca, fator(j))) * w, t + w)
     });
     soma.checked_div(total).unwrap_or(0) as u32
 }

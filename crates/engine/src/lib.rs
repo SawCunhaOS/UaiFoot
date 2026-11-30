@@ -13,7 +13,10 @@ pub use session::{
     AdvanceOutcome, GameSession, MatchReport, ModoAvanco, Progresso, ReferenceSessionSpec,
     ReferenceStep, load, new_game, replay, run_reference_session, run_until,
 };
-pub use uaifoot_core::rules::{Familiarity, Position, PotentialBand, ReviewablePlay, TraitId};
+pub use uaifoot_core::rules::{
+    Celula, Familiarity, Formation, FormationId, Funcao, PlayStyle, Position, Posture,
+    PotentialBand, ReviewablePlay, TraitId,
+};
 pub use uaifoot_core::{
     Attributes, ClubId, CoreError, Date, EventKind, FixedSaveOptions, GameEvent, GameEventKind,
     GoalkeeperAttrs, Lance, LanceComissao, MatchId, MatchResult, MentalAttrs, ModoJogo, NationId,
@@ -21,15 +24,16 @@ pub use uaifoot_core::{
     ShootoutKickRecord, Slug, Stage, TechnicalAttrs, TiebreakMode, TipoPartida, UserCommand,
     VarReviewMode,
 };
+pub use uaifoot_core::{Escalacao, GridSlotAssignment, Instrucao, Rodizio, SetPieceTakers};
 pub use uaifoot_save::LIMITE_DESCOMPRIMIDO as MAX_SAVE_BYTES;
 pub use uaifoot_save::{
     FORMAT_VERSION, ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveError, SaveFile,
     SaveHeader, decode as decode_save, encode as encode_save,
 };
-pub use views::player_view;
+pub use views::{TacticsView, TitularView, player_view, tactics_view};
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     // o teste le os fontes do pack e mede o tempo, o que o motor nao faz
     #![allow(clippy::disallowed_types, clippy::disallowed_methods)]
 
@@ -74,6 +78,12 @@ mod tests {
             modo: ModoJogo::Carreira,
             selecao_alvo: None,
         }
+    }
+
+    /// Um jogo novo com o pack ficticio.
+    pub(crate) fn sample_game() -> Result<GameSession, Box<dyn Error>> {
+        let (pack, _) = build_pack(&sample_files()?)?;
+        Ok(new_game(&pack, 42, options())?)
     }
 
     fn is(origem: &Option<Slug>, id: &str) -> bool {

@@ -6,6 +6,7 @@ use std::cmp::Reverse;
 use uaifoot_rules::Position;
 
 use crate::match_sim::laws::pode_substituir;
+use crate::match_sim::state::fator_condicao;
 use crate::{
     EmCampo, MatchPhase, MatchState, PlayerId, Setor, World, forca_efetiva_posicao, queda_condicao,
 };
@@ -139,7 +140,7 @@ fn melhor_reserva(
             let p = world.jogadores.get(r.id).ok()?;
             let do_oficio = goleiro(world, r.id) == (posicao == Position::Gol);
             let forca = u32::from(forca_efetiva_posicao(p, posicao, &world.regras_jogadores));
-            let nota = forca * (7_000 + u32::from(p.estado.condicao) * 30);
+            let nota = forca * fator_condicao(p.estado.condicao);
             Some((do_oficio, nota, Reverse(r.id)))
         })
         .max()

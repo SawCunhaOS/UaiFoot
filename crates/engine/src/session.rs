@@ -5,8 +5,8 @@ use std::ops::ControlFlow;
 use uaifoot_core::{
     ClubId, Command, Date, EventPriority, FixedSaveOptions, GameEvent, LimiteTrocas, MatchDay,
     MatchId, MatchInput, MatchResult, ModoJogo, OpcaoAjustavel, SimState, Stage, TiebreakMode,
-    TipoPartida, UserCommand, apply, check_options, default_systems, escalar_arbitro,
-    escalar_automatico, run_day, simular,
+    TipoPartida, UserCommand, apply, check_options, default_systems, escalar, escalar_arbitro,
+    run_day, simular,
 };
 use uaifoot_save::{ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveFile};
 
@@ -106,7 +106,8 @@ impl GameSession {
     }
 
     /// Simula um amistoso entre dois clubes (pelo `id` do pack), na data atual,
-    /// com a seed do save, a escalacao automatica e as Leis do conjunto
+    /// com a seed do save, a escalacao de cada clube (a definida ou a
+    /// automatica) e as Leis do conjunto
     /// `regras`. `tiebreak` decide o que fazer com o empate. Nao muda o estado.
     pub fn simulate_match(
         &self,
@@ -125,14 +126,14 @@ impl GameSession {
                 .ok_or_else(|| EngineError::ClubNotFound(slug.to_owned()))
         };
         let (casa, fora) = (clube(mandante)?, clube(visitante)?);
-        let leis = world.leis_do_conjunto(regras)?;
+        let conjunto = world.conjunto(regras)?;
         let input = MatchInput {
             // o proximo ID livre: nao repete o stream de uma partida marcada
             partida: MatchId(world.ids.match_),
             data: world.data,
             tipo: TipoPartida::Amistoso,
-            mandante: escalar_automatico(world, casa, leis)?,
-            visitante: escalar_automatico(world, fora, leis)?,
+            mandante: escalar(world, casa, conjunto)?,
+            visitante: escalar(world, fora, conjunto)?,
             caos: world.opcoes.caos,
             regras: regras.to_owned(),
             limite_trocas: LimiteTrocas::Oficial,

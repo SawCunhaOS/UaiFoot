@@ -1,9 +1,12 @@
 //! Um minuto de jogo: posse pelo meio-campo, chance por ataque x defesa e
-//! conclusao por finalizacao x goleiro.
+//! conclusao por finalizacao x goleiro. Os setores ja trazem a tatica (ver
+//! [`Team::recalcular`]); aqui entram a marcacao individual e os cobradores.
+
+use std::borrow::Cow;
 
 use uaifoot_rules::{Position, ReviewablePlay, VarConfig};
 
-use super::state::{peso_ataque, peso_defesa, peso_meio};
+use super::state::{aplicar, peso_ataque, peso_defesa, peso_meio};
 use super::var::{Apito, Vies};
 use super::{
     CONCLUSAO, DISCIPLINA, EmCampo, LANCE, LESAO, MatchPhase, MatchState, POSSE, PlayCall,
@@ -178,7 +181,13 @@ fn jogar_lance(
     eventos: &mut Vec<GameEventKind>,
 ) -> Result<(), CoreError> {
     let tique = Some(tique_atual(state));
-    let meios = (state.times[0].meio, state.times[1].meio);
+    let em_campo_max = state.leis.jogadores_em_campo;
+    let [casa, fora] = &state.times;
+    let times = [
+        marcado(casa, fora, em_campo_max),
+        marcado(fora, casa, em_campo_max),
+    ];
+    let meios = (times[0].meio, times[1].meio);
     let casa_com_a_bola =
         stream(state, seed, POSSE, tique).chance_bps(disputa(meios.0, meios.1))?;
     let atacante = usize::from(!casa_com_a_bola);
@@ -195,7 +204,7 @@ fn jogar_lance(
     let mut rng = stream(state, seed, LANCE, tique);
     let mut conclusao = stream(state, seed, CONCLUSAO, tique);
     let mut disciplina = stream(state, seed, DISCIPLINA, tique);
-    let (ataque, defesa) = (&state.times[atacante], &state.times[defensor]);
+    let (ataque, defesa) = (&*times[atacante], &*times[defensor]);
 
     let chance = ponderar(CHANCE_BASE, ataque.ataque, defesa.defesa);
     let (gol, falta, vantagem) = if rng.chance_bps(chance)? {
@@ -217,6 +226,8 @@ fn jogar_lance(
         (gol, falta, None)
     };
     eventos.append(&mut lances.eventos);
+    // solta o emprestimo do estado antes de escrever nele
+    drop(times);
     if gol {
         let gols = &mut state.times[atacante].gols;
         *gols = gols.saturating_add(1);
@@ -239,6 +250,53 @@ fn jogar_lance(
         }
     }
     Ok(())
+}
+
+/// `time` como joga com os marcados por `marcador`: quem tem um marcador em
+/// campo perde forca. O goleiro nao se marca.
+pub(super) fn marcado<'a>(time: &'a Team, marcador: &Team, em_campo_max: u8) -> Cow<'a, Team> {
+    let alvos = marcador
+        .tatica
+        .marcados(marcador.jogadores.iter().map(|j| j.id));
+    let marcavel = |j: &EmCampo| j.posicao != Position::Gol && alvos.contains(&j.id);
+    if !time.jogadores.iter().any(marcavel) {
+        return Cow::Borrowed(time);
+    }
+    let fator = 10_000u32.saturating_sub(marcador.tatica.marcacao_bps.into());
+    let mut time = time.clone();
+    for j in time.jogadores.iter_mut().filter(|j| marcavel(j)) {
+        for nota in [&mut j.forca, &mut j.finalizacao, &mut j.cruzamento] {
+            *nota = aplicar(*nota, fator);
+        }
+    }
+    time.recalcular(em_campo_max);
+    Cow::Owned(time)
+}
+
+/// O primeiro cobrador de penalti designado que esta em campo; sem nenhum, o
+/// melhor finalizador.
+pub(super) fn batedor(time: &Team) -> Result<&EmCampo, CoreError> {
+    let designado = time
+        .tatica
+        .penaltis
+        .iter()
+        .find_map(|&id| time.jogadores.iter().find(|j| j.id == id));
+    match designado {
+        Some(j) => Ok(j),
+        None => melhor(time, |j| j.finalizacao),
+    }
+}
+
+/// O cobrador de escanteio designado, se em campo; senao o melhor cruzamento.
+fn cobrador_escanteio(time: &Team) -> Result<&EmCampo, CoreError> {
+    let designado = time
+        .jogadores
+        .iter()
+        .find(|j| Some(j.id) == time.tatica.escanteio);
+    match designado {
+        Some(j) => Ok(j),
+        None => melhor(time, |j| j.cruzamento),
+    }
 }
 
 /// Os lances da jogada corrente.
@@ -355,7 +413,7 @@ fn sem_chance(
     if sorteio < DESARME {
         let ladrao = sortear(rng, defesa, peso_defesa, None)?;
         if lances.apito.ativo() && lances.apito.campo.chance_bps(DESARME_NA_AREA)? {
-            let batedor = melhor(ataque, |j| j.finalizacao)?;
+            let batedor = batedor(ataque)?;
             let marcacao = (PlayCall::SemPenalti, PlayCall::Penalti);
             let decisao = lances.julgar(
                 ReviewablePlay::Penalti,
@@ -375,7 +433,7 @@ fn sem_chance(
     } else if sorteio < DESARME + FALTA {
         let faltoso = sortear(rng, defesa, peso_defesa, None)?;
         if rng.chance_bps(FALTA_NA_AREA)? {
-            let batedor = melhor(ataque, |j| j.finalizacao)?;
+            let batedor = batedor(ataque)?;
             let marcacao = (PlayCall::Penalti, PlayCall::SemPenalti);
             let decisao = lances.julgar(
                 ReviewablePlay::Penalti,
@@ -440,7 +498,7 @@ fn finalizar(
         } else {
             (PlayCall::TiroDeMeta, PlayCall::Escanteio)
         };
-        let cobrador = melhor(ataque, |j| j.cruzamento)?.id;
+        let cobrador = cobrador_escanteio(ataque)?.id;
         let tipo = ReviewablePlay::Escanteio;
         let decisao = lances.julgar(tipo, marcacao, Vies::Nenhum, ataque, cobrador)?;
         if decisao == PlayCall::Escanteio {

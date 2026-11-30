@@ -21,6 +21,8 @@
 //! | `estadios[].capacidade`    | etapa `Club` (so delta)                           |
 //! | `partidas[].resultado`     | etapa `MatchDay`                                  |
 //! | `pos_jogo`                 | etapa `MatchDay` (o `PostMatch` so a esvazia)     |
+//! | `clubes[].escalacao`       | etapa `ComandosDoUsuario`                         |
+//! | `clubes[].numeracao`       | etapa `ComandosDoUsuario`                         |
 //! | `jogadores[].estado.condicao` | etapa `PostMatch`                              |
 //! | `jogadores[].estado` disciplina (`amarelos`, `suspensao*`) | etapa `PostMatch` |
 //! | `jogadores[].estado` lesao (`lesao`, `lesao_desde`) | etapa `PostMatch`        |
@@ -92,9 +94,13 @@ impl World {
 
     /// Leis do [`RuleSet`] `id`, para partidas avulsas.
     pub fn leis_do_conjunto(&self, id: &str) -> Result<&LawsDef, CoreError> {
-        let regras = self.regras.get(id);
-        regras
-            .map(|r| &r.leis)
+        Ok(&self.conjunto(id)?.leis)
+    }
+
+    /// O [`RuleSet`] `id`.
+    pub fn conjunto(&self, id: &str) -> Result<&RuleSet, CoreError> {
+        self.regras
+            .get(id)
             .ok_or_else(|| CoreError::UnknownRuleSet(id.to_owned()))
     }
 }
@@ -126,10 +132,12 @@ pub enum Campo {
     JogadorCondicao,
     JogadorDisciplina,
     JogadorLesao,
+    ClubeEscalacao,
+    ClubeNumeracao,
 }
 
 impl Campo {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 16] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -144,6 +152,8 @@ impl Campo {
         Self::JogadorCondicao,
         Self::JogadorDisciplina,
         Self::JogadorLesao,
+        Self::ClubeEscalacao,
+        Self::ClubeNumeracao,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -155,7 +165,10 @@ impl Campo {
             Self::JogadorCondicao | Self::JogadorDisciplina | Self::JogadorLesao => {
                 Dono::Etapa(Stage::PostMatch)
             }
-            Self::ComandosDoUsuario | Self::Opcoes => Dono::Etapa(Stage::ComandosDoUsuario),
+            Self::ComandosDoUsuario
+            | Self::Opcoes
+            | Self::ClubeEscalacao
+            | Self::ClubeNumeracao => Dono::Etapa(Stage::ComandosDoUsuario),
             Self::Jogadores | Self::JogadorMoral | Self::Estadios | Self::EstadioCapacidade => {
                 Dono::Etapa(Stage::Club)
             }

@@ -16,6 +16,7 @@ pub mod match_sim;
 pub mod names;
 pub mod parallel;
 pub mod rng;
+pub mod tactics;
 pub mod types;
 pub mod world;
 
@@ -41,11 +42,15 @@ pub use match_sim::{
     AdjudicationResult, Arbitro, Atuacao, EmCampo, LimiteTrocas, Lineup, MatchInput, MatchPhase,
     MatchResult, MatchState, PlayCall, PlayTruth, Reserva, Shootout, ShootoutKickOutcome,
     ShootoutKickRecord, Sumula, Team, TiebreakMode, VarAtivo, VarReviewMode, adjudicate_play, apto,
-    escalar_automatico, simular, step_minute,
+    simular, step_minute,
 };
 pub use names::{NameId, NameTable};
 pub use parallel::par_map_sorted;
 pub use rng::{ChaCha8Rng, Rng, Sampling, SeedTree, SystemTag};
+pub use tactics::{
+    Escalacao, GridSlotAssignment, Instrucao, Rodizio, SetPieceTakers, TaticaEmJogo, autoescalar,
+    escalar, escalar_automatico, sugestao_rodizio,
+};
 pub use types::{
     Date, FixedSaveOptions, ModoJogo, Money, OpcaoAjustavel, OpcaoFixa, SaveOptions, Slug, Weekday,
 };

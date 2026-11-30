@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 10;
+pub const FORMAT_VERSION: u32 = 11;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 
@@ -140,6 +140,9 @@ mod tests {
         RegrasClube, RegrasJogador, ReviewablePlay, RuleSet, SubstitutionRules, TiebreakRules,
         TimeCountRules, TraitId, VarConfig,
     };
+    use uaifoot_core::rules::{
+        Celula, Formation, FormationId, Funcao, PesosSetores, PlayStyle, Posture, RegrasTatica,
+    };
     use uaifoot_core::{
         Arena, Attributes, Atuacao, Club, ClubId, Coach, CoachId, Competition, CompetitionId,
         Cores, Date, EventKind, FixedSaveOptions, Fixture, GoalkeeperAttrs, IdCounters, MatchId,
@@ -148,6 +151,7 @@ mod tests {
         Slug, Stadium, StadiumId, Stage, Sumula, TechnicalAttrs, TipoPartida, Uniforme,
         UserCommand, World,
     };
+    use uaifoot_core::{Escalacao, GridSlotAssignment, Instrucao, SetPieceTakers};
 
     use super::*;
     use crate::{ReplayAction, ReplayEntry, ReplayStamp};
@@ -218,6 +222,24 @@ mod tests {
                 escanteio_s: FaixaSegundos { min: 5, max: 15 },
             },
         };
+        let formacao = FormationId("4-4-2".to_owned());
+        let escalacao = Escalacao {
+            formation: formacao.clone(),
+            posture: Posture::Ofensiva,
+            styles: vec![PlayStyle::BolaLonga],
+            starters: vec![GridSlotAssignment {
+                jogador: PlayerId(4),
+                celula: Some(Celula { col: 0, row: 0 }),
+                funcao: Funcao::Armador,
+                instrucoes: vec![Instrucao::Marcar(PlayerId(5))],
+            }],
+            captain: PlayerId(4),
+            takers: SetPieceTakers {
+                penaltis: vec![PlayerId(4)],
+                falta: Some(PlayerId(4)),
+                escanteio: None,
+            },
+        };
         let regras = RuleSet {
             id: "padrao".to_owned(),
             jogadores: RegrasJogador {
@@ -230,6 +252,21 @@ mod tests {
                 estrangeiros_por_partida: 5,
             },
             leis,
+            tatica: RegrasTatica {
+                grade: vec![vec![Position::Mc]],
+                formacoes: vec![Formation {
+                    id: formacao.clone(),
+                    celulas: vec![Celula { col: 0, row: 0 }],
+                }],
+                encaixes: [(formacao.clone(), [(formacao.clone(), -300)].into())].into(),
+                tatica_bps_por_ponto: 500,
+                posturas: [(Posture::Ofensiva, PesosSetores::default())].into(),
+                estilos: [(PlayStyle::BolaLonga, PesosSetores::default())].into(),
+                funcoes: [(Funcao::Armador, PesosSetores::default())].into(),
+                marcacao_bps: 1_000,
+                condicao_rodizio: 70,
+                ..Default::default()
+            },
         };
         let competition = Competition {
             origem: origem.clone(),
@@ -260,6 +297,8 @@ mod tests {
             tecnico: CoachId(3),
             profissionais: vec![PlayerId(4)],
             juniores: vec![PlayerId(5)],
+            escalacao: Some(escalacao.clone()),
+            numeracao: [(PlayerId(4), 10)].into(),
         };
         let player = Player {
             origem: origem.clone(),
@@ -353,6 +392,7 @@ mod tests {
                     origem: origem.clone(),
                     nome,
                     pais,
+                    tatica: 15,
                 },
             )?,
             arbitros: one(
@@ -400,6 +440,15 @@ mod tests {
             comandos_do_usuario: vec![
                 UserCommand::Registrar { codigo: 7 },
                 UserCommand::DefinirOpcao(OpcaoAjustavel::NivelCaos(2)),
+                UserCommand::DefinirEscalacao {
+                    clube: ClubId(1),
+                    escalacao,
+                },
+                UserCommand::DefinirNumeracao {
+                    clube: ClubId(1),
+                    jogador: PlayerId(4),
+                    numero: 9,
+                },
             ],
             opcoes: SaveOptions {
                 var_por_competicao: [(CompetitionId(1), true)].into(),

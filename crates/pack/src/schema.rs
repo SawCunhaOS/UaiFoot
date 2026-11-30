@@ -31,6 +31,13 @@ pub struct Pessoa<N = String> {
     pub nome: String,
     /// Nacionalidade (selecao).
     pub pais: N,
+    /// Atributo Tatica, `1..=20`.
+    #[serde(default = "tatica_media")]
+    pub tatica: u8,
+}
+
+fn tatica_media() -> u8 {
+    10
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

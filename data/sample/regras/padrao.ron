@@ -42,4 +42,102 @@
             escanteio_s: (min: 5, max: 15),
         ),
     ),
+    // Tatica: pesos em pontos-base (10000 = neutro); a calibragem fina vem depois
+    tatica: (
+        // 5 faixas (esquerda -> direita) x 6 de profundidade (defesa -> ataque)
+        grade: [
+            [LE, ZAG, ZAG, ZAG, LD],
+            [LE, ZAG, ZAG, ZAG, LD],
+            [ALA, VOL, VOL, VOL, ALA],
+            [ALA, MC, MC, MC, ALA],
+            [PE, SA, MEI, SA, PD],
+            [PE, CA, CA, CA, PD],
+        ],
+        // so os 10 de linha; a primeira e a da escalacao automatica
+        formacoes: [
+            (id: "4-3-3", celulas: [
+                (col: 1, row: 1), (col: 3, row: 1), (col: 4, row: 1), (col: 0, row: 1),
+                (col: 2, row: 2), (col: 1, row: 3), (col: 2, row: 4),
+                (col: 4, row: 5), (col: 0, row: 5), (col: 2, row: 5),
+            ]),
+            (id: "4-4-2", celulas: [
+                (col: 1, row: 1), (col: 3, row: 1), (col: 4, row: 1), (col: 0, row: 1),
+                (col: 0, row: 3), (col: 1, row: 3), (col: 3, row: 3), (col: 4, row: 3),
+                (col: 1, row: 5), (col: 3, row: 5),
+            ]),
+            (id: "4-2-3-1", celulas: [
+                (col: 1, row: 1), (col: 3, row: 1), (col: 4, row: 1), (col: 0, row: 1),
+                (col: 1, row: 2), (col: 3, row: 2),
+                (col: 0, row: 4), (col: 2, row: 4), (col: 4, row: 4),
+                (col: 2, row: 5),
+            ]),
+            (id: "3-5-2", celulas: [
+                (col: 1, row: 1), (col: 2, row: 1), (col: 3, row: 1),
+                (col: 0, row: 2), (col: 4, row: 2), (col: 2, row: 2),
+                (col: 1, row: 3), (col: 3, row: 3),
+                (col: 1, row: 5), (col: 3, row: 5),
+            ]),
+            (id: "5-3-2", celulas: [
+                (col: 0, row: 1), (col: 1, row: 1), (col: 2, row: 1), (col: 3, row: 1),
+                (col: 4, row: 1),
+                (col: 1, row: 3), (col: 2, row: 3), (col: 3, row: 3),
+                (col: 1, row: 5), (col: 3, row: 5),
+            ]),
+            (id: "4-5-1", celulas: [
+                (col: 1, row: 1), (col: 3, row: 1), (col: 4, row: 1), (col: 0, row: 1),
+                (col: 2, row: 2),
+                (col: 0, row: 3), (col: 1, row: 3), (col: 3, row: 3), (col: 4, row: 3),
+                (col: 2, row: 5),
+            ]),
+            (id: "4-1-4-1", celulas: [
+                (col: 1, row: 1), (col: 3, row: 1), (col: 4, row: 1), (col: 0, row: 1),
+                (col: 2, row: 2),
+                (col: 0, row: 4), (col: 1, row: 3), (col: 3, row: 3), (col: 4, row: 4),
+                (col: 2, row: 5),
+            ]),
+            (id: "3-4-3", celulas: [
+                (col: 1, row: 1), (col: 2, row: 1), (col: 3, row: 1),
+                (col: 0, row: 3), (col: 1, row: 3), (col: 3, row: 3), (col: 4, row: 3),
+                (col: 0, row: 5), (col: 2, row: 5), (col: 4, row: 5),
+            ]),
+        ],
+        // da formacao de fora do mapa contra a de dentro; ausente = neutro
+        encaixes: {
+            "4-3-3": {"4-4-2": 300, "3-5-2": 200, "4-5-1": -200},
+            "4-4-2": {"4-2-3-1": 200, "4-3-3": -300, "3-4-3": 200},
+            "4-2-3-1": {"4-4-2": -200, "5-3-2": 200, "4-3-3": 100},
+            "3-5-2": {"4-4-2": 300, "4-3-3": -200, "4-5-1": 100},
+            "5-3-2": {"3-4-3": 300, "4-3-3": 200, "4-2-3-1": -200},
+            "4-5-1": {"4-3-3": 200, "3-5-2": -100},
+            "4-1-4-1": {"4-2-3-1": 200, "4-4-2": 100},
+            "3-4-3": {"4-5-1": 200, "5-3-2": -300, "4-4-2": -200},
+        },
+        // Tatica 20 dobra o bonus de encaixe
+        tatica_bps_por_ponto: 500,
+        posturas: {
+            Retranca: (meio: 9400, ataque: 8200, defesa: 11500),
+            Defensiva: (meio: 9700, ataque: 9100, defesa: 10700),
+            Ofensiva: (meio: 10000, ataque: 10700, defesa: 9200),
+            TudoAoAtaque: (meio: 9700, ataque: 11500, defesa: 8200),
+        },
+        estilos: {
+            MarcacaoAlta: (meio: 10400, ataque: 10000, defesa: 9600),
+            MarcacaoBaixa: (meio: 9600, ataque: 10000, defesa: 10400),
+            ToqueCurto: (meio: 10400, ataque: 9700, defesa: 10000),
+            BolaLonga: (meio: 9600, ataque: 10400, defesa: 10000),
+            ContraAtaque: (meio: 9500, ataque: 10500, defesa: 10100),
+        },
+        funcoes: {
+            Marcador: (meio: 10000, ataque: 9000, defesa: 11000),
+            Armador: (meio: 11000, ataque: 10000, defesa: 9000),
+            Finalizador: (meio: 9000, ataque: 11000, defesa: 10000),
+        },
+        subir_ao_ataque: (meio: 10000, ataque: 11200, defesa: 8800),
+        ficar_na_defesa: (meio: 10000, ataque: 8800, defesa: 11200),
+        marcador: (meio: 9200, ataque: 9000, defesa: 10000),
+        marcacao_bps: 1000,
+        concentracao_bps: 800,
+        capitao_bps: 300,
+        condicao_rodizio: 70,
+    ),
 )

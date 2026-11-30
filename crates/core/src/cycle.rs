@@ -3,7 +3,7 @@
 use crate::{
     Atuacao, Command, CoreError, EventPriority, Fixture, GameEvent, GameEventKind, LimiteTrocas,
     MatchId, MatchInput, OrderKey, Ref, Stage, System, SystemTag, TiebreakMode, UserCommand, World,
-    apply, apply_stage_batch, escalar_arbitro, escalar_automatico, par_map_sorted, partidas_do_dia,
+    apply, apply_stage_batch, escalar, escalar_arbitro, par_map_sorted, partidas_do_dia,
     queda_condicao, simular,
 };
 
@@ -126,6 +126,19 @@ impl System for UserCommands {
                 kind: GameEventKind::ComandoRecebido { codigo: *codigo },
             },
             UserCommand::DefinirOpcao(opcao) => Command::DefinirOpcao(opcao.clone()),
+            UserCommand::DefinirEscalacao { clube, escalacao } => Command::DefinirEscalacao {
+                clube: *clube,
+                escalacao: escalacao.clone(),
+            },
+            UserCommand::DefinirNumeracao {
+                clube,
+                jogador,
+                numero,
+            } => Command::DefinirNumeracao {
+                clube: *clube,
+                jogador: *jogador,
+                numero: *numero,
+            },
         });
         let dequeue = Command::Dequeue {
             quantidade: queue.len(),
@@ -186,13 +199,13 @@ fn jogar(world: &World, seed: u64, partida: MatchId, fixture: &Fixture) -> Vec<C
         priority: EventPriority::Silencioso,
         kind,
     };
-    let simulada = world.leis_do_conjunto(&fixture.regras).and_then(|leis| {
+    let simulada = world.conjunto(&fixture.regras).and_then(|regras| {
         let input = MatchInput {
             partida,
             data: fixture.data,
             tipo: fixture.tipo,
-            mandante: escalar_automatico(world, fixture.mandante, leis)?,
-            visitante: escalar_automatico(world, fixture.visitante, leis)?,
+            mandante: escalar(world, fixture.mandante, regras)?,
+            visitante: escalar(world, fixture.visitante, regras)?,
             caos: world.opcoes.caos,
             regras: fixture.regras.clone(),
             // ainda nao ha partidas de selecao no calendario

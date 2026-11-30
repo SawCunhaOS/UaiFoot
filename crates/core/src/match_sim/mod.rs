@@ -16,7 +16,7 @@ pub use minute::step_minute;
 pub use shootout::{Shootout, ShootoutKickOutcome, ShootoutKickRecord, TiebreakMode};
 pub use state::{
     Atuacao, EmCampo, LimiteTrocas, Lineup, MatchInput, MatchPhase, MatchResult, MatchState,
-    Reserva, Sumula, Team, amplitude_dia_bps, apto, bonus_jogo_da_vida_bps, escalar_automatico,
+    Reserva, Sumula, Team, amplitude_dia_bps, apto, bonus_jogo_da_vida_bps,
 };
 pub use var::{
     AdjudicationResult, Arbitro, PlayCall, PlayTruth, VarAtivo, VarReviewMode, adjudicate_play,

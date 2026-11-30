@@ -462,12 +462,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
         rejected(&files)?,
         PackError::UnknownSchemaVersion {
             encontrada: 99,
-            suportada: 8
+            suportada: 9
         }
     );
     // campo desconhecido: a sonda de versao o percorre recursivamente
     let deep = format!(
-        "(schema_version: 8, x: {}{})",
+        "(schema_version: 9, x: {}{})",
         "[".repeat(100_000),
         "]".repeat(100_000)
     );
@@ -482,12 +482,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
     let mut named = sample()?;
     named.insert(
         "manifest.ron".to_owned(),
-        b"PackManifest(schema_version: 8, name: \"sample\", date: \"2026-11-29\")".to_vec(),
+        b"PackManifest(schema_version: 9, name: \"sample\", date: \"2026-11-29\")".to_vec(),
     );
     build(&named)?;
     for bad in [
-        "(schema_version: 8, name: \"a+b\", date: \"2026-11-29\")",
-        "(schema_version: 8, name: \"a\", date: \"ontem\")",
+        "(schema_version: 9, name: \"a+b\", date: \"2026-11-29\")",
+        "(schema_version: 9, name: \"a\", date: \"ontem\")",
     ] {
         files.insert("manifest.ron".to_owned(), bad.as_bytes().to_vec());
         let error = rejected(&files)?;
@@ -790,6 +790,115 @@ fn referees_are_checked() -> TestResult {
     let mut files = sample()?;
     files.remove(REFEREES);
     assert!(build(&files)?.1.arbitros.is_empty());
+    Ok(())
+}
+
+#[test]
+fn rejects_incoherent_tactics() -> TestResult {
+    let padrao = "regras/padrao.ron";
+    let original = String::from_utf8(sample()?.get(padrao).ok_or("sem regras")?.clone())?;
+    let recusa = |text: String, esperado: &str| -> TestResult {
+        let mut files = sample()?;
+        files.insert(padrao.to_owned(), text.into_bytes());
+        let error = rejected(&files)?;
+        assert!(
+            matches!(&error, PackError::InvalidLaws { campo, .. } if campo == esperado),
+            "{esperado}: {error}"
+        );
+        Ok(())
+    };
+    // so a primeira ocorrencia de cada trecho
+    for (old, new, esperado) in [
+        (
+            "[LE, ZAG, ZAG, ZAG, LD],",
+            "[GOL, ZAG, ZAG, ZAG, LD],",
+            "tatica.grade",
+        ),
+        (
+            "[LE, ZAG, ZAG, ZAG, LD],",
+            "[LE, ZAG, ZAG, ZAG],",
+            "tatica.grade",
+        ),
+        // fora da grade, celula a menos, a mais e repetida
+        ("(col: 2, row: 5),", "(col: 2, row: 6),", "tatica.formacoes"),
+        ("(col: 2, row: 5),", "", "tatica.formacoes"),
+        (
+            "(col: 2, row: 5),",
+            "(col: 2, row: 5), (col: 3, row: 5),",
+            "tatica.formacoes",
+        ),
+        ("(col: 2, row: 5),", "(col: 4, row: 5),", "tatica.formacoes"),
+        ("id: \"4-4-2\"", "id: \"4-3-3\"", "tatica.formacoes"),
+        ("\"4-4-2\": 300", "\"9-9-9\": 300", "tatica.encaixes"),
+        ("\"4-4-2\": 300", "\"4-4-2\": 2001", "tatica.encaixes"),
+        ("\"4-4-2\": 300", "\"4-4-2\": -2001", "tatica.encaixes"),
+        ("ataque: 8200", "ataque: 4999", "tatica"),
+        ("defesa: 11500", "defesa: 15001", "tatica"),
+        (
+            "tatica_bps_por_ponto: 500",
+            "tatica_bps_por_ponto: 1001",
+            "tatica.tatica_bps_por_ponto",
+        ),
+        (
+            "marcacao_bps: 1000",
+            "marcacao_bps: 5001",
+            "tatica.marcacao_bps",
+        ),
+        (
+            "concentracao_bps: 800",
+            "concentracao_bps: 5001",
+            "tatica.concentracao_bps",
+        ),
+        (
+            "capitao_bps: 300",
+            "capitao_bps: 2001",
+            "tatica.capitao_bps",
+        ),
+        (
+            "condicao_rodizio: 70",
+            "condicao_rodizio: 101",
+            "tatica.condicao_rodizio",
+        ),
+    ] {
+        assert!(original.contains(old), "{old}");
+        recusa(original.replacen(old, new, 1), esperado)?;
+    }
+    let (antes, resto) = original.split_once("formacoes: [").ok_or("sem formacoes")?;
+    let (_, depois) = resto.split_once("encaixes:").ok_or("sem encaixes")?;
+    recusa(
+        format!("{antes}formacoes: [],\n        encaixes:{depois}"),
+        "tatica.formacoes",
+    )?;
+    for tatica in [0, 21] {
+        let error = edited(CLUB, |c| c["tecnico"]["tatica"] = json!(tatica))?;
+        assert!(
+            error.to_string().contains("tatica deve ser 1..=20"),
+            "{error}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn the_coach_tactic_reaches_the_world() -> TestResult {
+    let mut files = sample()?;
+    let mut club: Value = serde_json::from_slice(files.get(CLUB).ok_or("sem clube")?)?;
+    club["tecnico"]["tatica"] = json!(17);
+    files.insert(CLUB.to_owned(), serde_json::to_vec(&club)?);
+    let (bytes, _) = build(&files)?;
+    let options = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 0,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    let world = instantiate_sim_state(&bytes, 0, options)?.world;
+    // o primeiro clube em ordem de id textual
+    let clube = world.clubes.get(ClubId(0))?;
+    assert_eq!(world.tecnicos.get(clube.tecnico)?.tatica, 17);
+    // sem o campo no pack, o padrao
+    let outro = world.clubes.get(ClubId(1))?;
+    assert_eq!(world.tecnicos.get(outro.tecnico)?.tatica, 10);
     Ok(())
 }
 

@@ -23,6 +23,7 @@ use uaifoot_engine::{
     AdvanceOutcome, EngineError, Familiarity, FixedSaveOptions, GameSession, ModoAvanco, ModoJogo,
     OpcaoAjustavel, PackFiles, Position, PotentialBand, ReferenceSessionSpec, ReferenceStep,
     UserCommand, build_pack, load, new_game, player_view, run_reference_session, run_until,
+    tactics_view,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -744,6 +745,8 @@ fn every_mutable_field_has_one_owner() -> TestResult {
             (Campo::JogadorCondicao, Dono::Etapa(Stage::PostMatch)),
             (Campo::JogadorDisciplina, Dono::Etapa(Stage::PostMatch)),
             (Campo::JogadorLesao, Dono::Etapa(Stage::PostMatch)),
+            (Campo::ClubeEscalacao, Dono::Etapa(Stage::ComandosDoUsuario)),
+            (Campo::ClubeNumeracao, Dono::Etapa(Stage::ComandosDoUsuario)),
         ]
     );
     Ok(())
@@ -1264,6 +1267,70 @@ fn a_single_match_is_reproducible_and_checks_its_clubs() -> TestResult {
     Ok(())
 }
 
+/// Quem a tatica definida deixa no banco nao comeca a partida avulsa.
+#[test]
+fn single_matches_follow_the_saved_lineup() -> TestResult {
+    let mut automatica = game()?;
+    let mut definida = game()?;
+    let world = &definida.sim_state().world;
+    let (clube, club) = world
+        .clubes
+        .iter()
+        .find(|(_, c)| {
+            c.origem
+                .as_ref()
+                .is_some_and(|s| s.as_str() == "atletico-brumavento")
+        })
+        .ok_or("sem clube")?;
+    let mut escalacao = tactics_view(world, clube, "padrao", None)?
+        .automatica
+        .ok_or("sem XI")?;
+    // o ultimo da formacao e o centroavante
+    let poupado = escalacao.starters.last().ok_or("sem XI")?.jogador;
+    let reserva = club
+        .profissionais
+        .iter()
+        .copied()
+        .find(|&id| {
+            escalacao.starters.iter().all(|s| s.jogador != id)
+                && world
+                    .jogadores
+                    .get(id)
+                    .is_ok_and(|p| p.estado.lesao == 0 && p.estado.suspensao == 0)
+        })
+        .ok_or("sem reserva")?;
+    escalacao.starters.last_mut().ok_or("sem XI")?.jogador = reserva;
+    if escalacao.captain == poupado {
+        escalacao.captain = reserva;
+    }
+    definida.send(UserCommand::DefinirEscalacao { clube, escalacao })?;
+    automatica.advance()?;
+    definida.advance()?;
+    // `true` se ele faz algum lance sem antes ter entrado do banco
+    let comeca = |session: &GameSession| -> Result<bool, Box<dyn Error>> {
+        let report = session.simulate_match(
+            "atletico-brumavento",
+            "porto-zimbro",
+            "padrao",
+            TiebreakMode::None,
+        )?;
+        for evento in &report.eventos {
+            if let GameEventKind::SubstituicaoFeita { entrou, .. } = evento.kind
+                && entrou == poupado
+            {
+                return Ok(false);
+            }
+            if evento.kind.lance().is_some_and(|l| l.jogador == poupado) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    };
+    assert!(comeca(&automatica)?);
+    assert!(!comeca(&definida)?);
+    Ok(())
+}
+
 /// Sem quadro o apito e a verdade: se os lances mudam, ha arbitro em campo.
 #[test]
 fn calendar_and_single_matches_are_officiated() -> TestResult {
@@ -1388,13 +1455,13 @@ fn strength_weighs_but_never_decides() -> TestResult {
             *a = flat(value);
         }
     }
-    let leis = world.leis_do_conjunto("padrao")?;
+    let conjunto = world.conjunto("padrao")?;
     let input = MatchInput {
         partida: MatchId(0),
         data: world.data,
         tipo: TipoPartida::Copa,
-        mandante: escalar_automatico(&world, strong, leis)?,
-        visitante: escalar_automatico(&world, weak, leis)?,
+        mandante: escalar_automatico(&world, strong, conjunto)?,
+        visitante: escalar_automatico(&world, weak, conjunto)?,
         caos: 50,
         regras: "padrao".to_owned(),
         limite_trocas: LimiteTrocas::Oficial,

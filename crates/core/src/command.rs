@@ -4,8 +4,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Atuacao, Date, EntityId, EventPriority, GameEventKind, MatchId, MatchResult, OpcaoAjustavel,
-    Player, PlayerId, Stadium, StadiumId, SystemTag, TmpRef, World,
+    Atuacao, ClubId, Date, EntityId, Escalacao, EventPriority, GameEventKind, MatchId, MatchResult,
+    OpcaoAjustavel, Player, PlayerId, Stadium, StadiumId, SystemTag, TmpRef, World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -34,6 +34,14 @@ pub enum UserCommand {
     Registrar { codigo: u32 },
     /// Muda uma opcao ajustavel do save.
     DefinirOpcao(OpcaoAjustavel),
+    /// Grava a tatica do clube, usada a partir do proximo jogo.
+    DefinirEscalacao { clube: ClubId, escalacao: Escalacao },
+    /// Da a camisa `numero` a um jogador do clube.
+    DefinirNumeracao {
+        clube: ClubId,
+        jogador: PlayerId,
+        numero: u8,
+    },
 }
 
 /// Entidade existente ou criada antes no mesmo lote pelo mesmo [`SystemTag`].
@@ -109,6 +117,14 @@ pub enum Command {
     Desgastar { jogador: Ref<PlayerId>, queda: u8 },
     /// Descarta as sumulas ja processadas.
     EncerrarPosJogo,
+    /// Grava a tatica do clube; inelegivel ou escalacao invalida e erro.
+    DefinirEscalacao { clube: ClubId, escalacao: Escalacao },
+    /// Grava um numero de camisa; repetido no clube e erro.
+    DefinirNumeracao {
+        clube: ClubId,
+        jogador: PlayerId,
+        numero: u8,
+    },
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -130,6 +146,8 @@ pub enum CommandKindTag {
     Lesionar,
     Desgastar,
     EncerrarPosJogo,
+    DefinirEscalacao,
+    DefinirNumeracao,
 }
 
 impl Command {
@@ -150,6 +168,8 @@ impl Command {
             Self::Lesionar { .. } => CommandKindTag::Lesionar,
             Self::Desgastar { .. } => CommandKindTag::Desgastar,
             Self::EncerrarPosJogo => CommandKindTag::EncerrarPosJogo,
+            Self::DefinirEscalacao { .. } => CommandKindTag::DefinirEscalacao,
+            Self::DefinirNumeracao { .. } => CommandKindTag::DefinirNumeracao,
         }
     }
 
@@ -170,7 +190,10 @@ impl Command {
             | Self::Emit { .. }
             | Self::AdvanceDate
             | Self::ZerarDiasDesdeAutosave
-            | Self::EncerrarPosJogo => 0,
+            | Self::EncerrarPosJogo
+            // sem entidade na chave: a ordem da fila do usuario se mantem
+            | Self::DefinirEscalacao { .. }
+            | Self::DefinirNumeracao { .. } => 0,
         }
     }
 }

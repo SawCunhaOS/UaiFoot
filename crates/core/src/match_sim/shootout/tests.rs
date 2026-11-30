@@ -3,7 +3,9 @@
 use std::collections::BTreeSet;
 
 use super::*;
+use crate::PlayerId;
 use crate::match_sim::laws::pode_substituir;
+use crate::match_sim::minute::batedor;
 use crate::match_sim::tests::{com_banco, input, world};
 use crate::{ClubId, Decisao, MatchInput, Motivo, Resposta, politica_padrao, simular, step_minute};
 
@@ -542,5 +544,34 @@ fn better_takers_and_worse_keepers_convert_more() -> TestResult {
     // acima de 90% contra abaixo de 30%
     assert!(forte * 10 > de_forte * 9, "{forte}/{de_forte}");
     assert!(fraco * 10 < de_fraco * 3, "{fraco}/{de_fraco}");
+    Ok(())
+}
+
+#[test]
+fn designated_takers_kick_in_the_listed_order() -> TestResult {
+    let (mut world, mut input) = mata_mata(TiebreakMode::PenaltiesOnly)?;
+    let xi: Vec<PlayerId> = input.mandante.titulares.iter().map(|t| t.1).collect();
+    // do pior para o melhor, o maior ID primeiro: o contrario da automatica
+    let lista = vec![xi[9], xi[5], xi[2]];
+    for (&id, finalizacao) in lista.iter().zip([1, 20, 40]) {
+        world.jogadores.get_mut(id)?.atributos.tecnicos.finalizacao = finalizacao;
+    }
+    let tatica = input.mandante.tatica.as_mut();
+    let tatica = tatica.ok_or(CoreError::InvalidRange)?;
+    tatica.takers.penaltis = lista.clone();
+    let mut state = MatchState::new(&world, &input, 1)?;
+
+    // com a bola rolando: o segundo assume quando o primeiro sai
+    let time = &mut state.times[0];
+    for &esperado in &lista {
+        assert_eq!(batedor(time)?.id, esperado);
+        time.jogadores.retain(|j| j.id != esperado);
+    }
+
+    let mut state = MatchState::new(&world, &input, 1)?;
+    state.fase = MatchPhase::PenaltyShootout;
+    step_minute(&world, &mut state, 1)?;
+    let disputa = state.penaltis.ok_or(CoreError::InvalidRange)?;
+    assert_eq!(disputa.filas[0].get(..3), Some(lista.as_slice()));
     Ok(())
 }

@@ -1,6 +1,8 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
-use crate::{CoachId, NameId, NationId, PlayerId, Slug, StadiumId};
+use crate::{CoachId, Escalacao, NameId, NationId, PlayerId, Slug, StadiumId};
 
 /// Cores no formato `#rrggbb`.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -29,4 +31,8 @@ pub struct Club {
     pub tecnico: CoachId,
     pub profissionais: Vec<PlayerId>,
     pub juniores: Vec<PlayerId>,
+    /// A tatica definida pelo usuario; `None` = escalacao automatica.
+    pub escalacao: Option<Escalacao>,
+    /// Numero de camisa de quem tem um; sem repeticao no clube.
+    pub numeracao: BTreeMap<PlayerId, u8>,
 }
