@@ -218,6 +218,17 @@ fn print_match(
                 if let GameEventKind::SubstituicaoFeita { entrou, .. } = kind {
                     quem = format!("{quem}>{}", player(entrou)?);
                 }
+                if let GameEventKind::DecisaoRevisada {
+                    tipo,
+                    modo,
+                    segundos,
+                    campo,
+                    decisao,
+                    ..
+                } = kind
+                {
+                    quem = format!("{quem}:{tipo:?}:{modo:?}:{segundos}s:{campo:?}>{decisao:?}");
+                }
                 (clock(lance.minuto, lance.acrescimo), lance.clube, quem)
             }
         };

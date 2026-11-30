@@ -38,8 +38,9 @@ pub use ids::{
 pub use inbox::{Decisao, Motivo, Resposta, politica_padrao};
 pub use living_world::{Entrada, Lesao, queda_condicao, sortear_lesao};
 pub use match_sim::{
-    Atuacao, EmCampo, LimiteTrocas, Lineup, MatchInput, MatchPhase, MatchResult, MatchState,
-    Reserva, Sumula, Team, apto, escalar_automatico, simular, step_minute,
+    AdjudicationResult, Arbitro, Atuacao, EmCampo, LimiteTrocas, Lineup, MatchInput, MatchPhase,
+    MatchResult, MatchState, PlayCall, PlayTruth, Reserva, Sumula, Team, VarAtivo, VarReviewMode,
+    adjudicate_play, apto, escalar_automatico, simular, step_minute,
 };
 pub use names::{NameId, NameTable};
 pub use parallel::par_map_sorted;

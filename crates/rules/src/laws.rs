@@ -76,4 +76,25 @@ pub enum ReviewablePlay {
 pub struct VarConfig {
     /// Ao menos um. `Escanteio` so se aplica com o VAR efetivo ligado.
     pub lances_revisaveis: BTreeSet<ReviewablePlay>,
+    /// Chance de um erro subjetivo ser claro o bastante para o monitor, em
+    /// pontos-base: `0..=10_000`.
+    pub erro_claro_bps: u16,
+    /// Checagem que nao muda nada.
+    pub checagem_silenciosa_s: FaixaSegundos,
+    /// Correcao factual sem ida ao monitor.
+    pub correcao_factual_s: FaixaSegundos,
+    /// Correcao de impedimento com o semiautomatico.
+    pub semiautomatico_s: FaixaSegundos,
+    /// Revisao no monitor.
+    pub monitor_s: FaixaSegundos,
+    /// Correcao de escanteio.
+    pub escanteio_s: FaixaSegundos,
+}
+
+/// Duracao sorteada entre `min` e `max` segundos: `min <= max <= 600`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FaixaSegundos {
+    pub min: u16,
+    pub max: u16,
 }

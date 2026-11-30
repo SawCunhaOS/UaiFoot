@@ -2,7 +2,17 @@
 title: "Story 2.5: Árbitro que erra e protocolo do VAR"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+followup_review_recommended: true
+deferred:
+  - summary: >-
+      O VAR não é alcançável pelo calendário nem pela CLI porque a Fixture não tem competição.
+    evidence: |-
+      cycle.rs e engine/src/session.rs passam competicao: None; só testes informam competição. O motor de competições (Epic 3) precisa levar a competição na Fixture.
+    location: >-
+      crates/core/src/cycle.rs
+    severity: medium
+baseline_revision: '703af847e6a02d2540b117227f08ea7ee0598aea'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -46,12 +56,12 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `crates/rules/src/laws.rs` -- verificar e completar campos inteiros em pontos-base e segundos de checagem em `VarConfig` (silenciosa, factual/semiautomática, monitor e escanteio opcional) -- garantir parametrização 100% em dados antes da lógica no core
-- [ ] `crates/core/src/events.rs` -- adicionar variantes em `GameEventKind` para revisão do VAR contendo lance revisado, modo (`FactualOverride` ou `OnFieldMonitor`), tempo de checagem em segundos e veredito -- expor dados puros para CLI e Views futuras
-- [ ] `crates/core/src/match_sim/var.rs` -- implementar separação `Truth` vs `FieldCall` ponderada por precisão/rigor/condicionamento do árbitro e máquina de protocolo `VarConfig` 2026/27 (incluindo chave acoplada de impedimento semiautomático) -- isolar o julgamento arbitral em função pura e determinística
-- [ ] `crates/core/src/match_sim/minute.rs` -- conectar lances de gol, impedimento, pênalti e escanteio ao módulo `var.rs` e converter segundos acumulados de checagem em minutos extras de acréscimo -- refletir revisões no relógio e no placar real
-- [ ] `crates/core/src/match_sim/laws.rs` -- conectar vermelho direto, segundo amarelo errado e identidade errada ao protocolo de revisão, revertendo ou redirecionando cartões antes de consolidar expulsão ou W.O. -- manter integridade disciplinar da partida
-- [ ] `crates/core/src/match_sim/var.rs` -- escrever testes unitários e de determinismo cobrindo todos os lances revisáveis com VAR ligado/desligado, opção de escanteio e soma nos acréscimos -- assegurar cobertura integral da matriz I/O e zero regressão
+- [x] `crates/rules/src/laws.rs` -- verificar e completar campos inteiros em pontos-base e segundos de checagem em `VarConfig` (silenciosa, factual/semiautomática, monitor e escanteio opcional) -- garantir parametrização 100% em dados antes da lógica no core
+- [x] `crates/core/src/events.rs` -- adicionar variantes em `GameEventKind` para revisão do VAR contendo lance revisado, modo (`FactualOverride` ou `OnFieldMonitor`), tempo de checagem em segundos e veredito -- expor dados puros para CLI e Views futuras
+- [x] `crates/core/src/match_sim/var.rs` -- implementar separação `Truth` vs `FieldCall` ponderada por precisão/rigor/condicionamento do árbitro e máquina de protocolo `VarConfig` 2026/27 (incluindo chave acoplada de impedimento semiautomático) -- isolar o julgamento arbitral em função pura e determinística
+- [x] `crates/core/src/match_sim/minute.rs` -- conectar lances de gol, impedimento, pênalti e escanteio ao módulo `var.rs` e converter segundos acumulados de checagem em minutos extras de acréscimo -- refletir revisões no relógio e no placar real
+- [x] `crates/core/src/match_sim/laws.rs` -- conectar vermelho direto, segundo amarelo errado e identidade errada ao protocolo de revisão, revertendo ou redirecionando cartões antes de consolidar expulsão ou W.O. -- manter integridade disciplinar da partida
+- [x] `crates/core/src/match_sim/var.rs` -- escrever testes unitários e de determinismo cobrindo todos os lances revisáveis com VAR ligado/desligado, opção de escanteio e soma nos acréscimos -- assegurar cobertura integral da matriz I/O e zero regressão
 
 **Acceptance Criteria:**
 - Given um lance revisável (gol, impedimento, pênalti, vermelho direto, identidade errada, segundo amarelo errado ou escanteio quando habilitado na competição), when o árbitro decide em campo, then a decisão inicial (`FieldCall`) pode divergir da verdade do lance (`Truth`) com probabilidade inteira derivada da precisão e do condicionamento dele.
@@ -61,9 +71,73 @@ context:
 
 ## Implementation Notes
 
+- `MatchInput` ganhou `arbitro` e `competicao`; sem árbitro o apito é a verdade (nada é sorteado) e sem competição não há VAR.
+- `MatchDay` e `uaifoot match` escalam árbitro (`escalar_arbitro` passou a aceitar `Option<CompetitionId>`), mas passam `competicao: None`: a `Fixture` ainda não tem competição, então o VAR só roda por `MatchInput`.
+- Disponibilidade, semiautomático e escanteio continuam na `CompetitionDef`; `VarConfig` ganhou `erro_claro_bps` e cinco faixas de segundos. `SCHEMA_VERSION` 7, `FORMAT_VERSION` 9, dourado `save-v9`.
+- Checagens silenciosas somam tempo sem evento; cada minuto começado de checagem no tempo vira um minuto de acréscimo (teto 54).
+- Apito e revisão usam streams distintos (13 e 14).
+
 ## Spec Change Log
 
 ## Review Triage Log
+
+### 2026-11-30 — Review pass
+- verdicts: 32 findings — high 0, medium 7, low 19, false 6, maybe-false 0
+- findings:
+  - `[low]` `[reject]` Pênalti ignorado não sorteia lesão nem cartão — exige erro num lance já raro (1,5% das faltas); corrigir pede ramos novos.
+  - `[low]` `[reject]` Gol anulado por bola fora ou falta no ataque sem VAR não tem evento próprio — chute sem desfecho já ocorre em chutes para fora; corrigir cria variante pública nova.
+  - `[low]` `[reject]` Com árbitro, 6% das bolas na rede são irregulares e sem árbitro não — calendário e partida avulsa sempre escalam árbitro; a calibragem é da Story 2.10.
+  - `[low]` `[reject]` Escanteio fantasma em bola que não saiu — indistinguível para o usuário; corrigir pede um desfecho "bola em jogo" novo.
+  - `[medium]` `[patch]` Impedimento sem gol passava pelo VAR — agora só o apito de campo (`apitar`); teste rejeita revisão de `SemImpedimento`.
+  - `[low]` `[reject]` Qualquer checagem soma um minuto inteiro e o teto 54 descarta tempo — arredondamento para cima do total é escolha legítima; o teto só é atingido com pack extremo.
+  - `[low]` `[patch]` CLI escondia o que o VAR mudou — passa a imprimir `campo>decisao`.
+  - `[medium]` `[defer]` VAR inalcançável pelo calendário e pela CLI — a `Fixture` não tem competição (preexistente).
+  - `[false]` `[reject]` `.ok()` esconderia falhas de escalação — com `comp: None`, o único erro alcançável é `NoEligibleReferee` (quadro vazio).
+  - `[false]` `[reject]` Sentinela `u32::MAX` vazaria no erro — os chamadores com `None` descartam o erro com `.ok()`; ninguém o exibe.
+  - `[low]` `[reject]` Cobertura de determinismo não exercita o VAR em paralelo — o árbitro já passa pelo teste 1×N do `MatchDay`; o VAR é função pura e não é alcançável pelo calendário.
+  - `[low]` `[reject]` `PlayTruth` é só alias de `PlayCall` — o alias segue o Design Notes; newtype adiciona superfície.
+  - `[medium]` `[defer]` (intenção) VAR só existe via `MatchInput` — mesma causa do item adiado acima.
+  - `[medium]` `[patch]` (intenção) Impedimento revisado fora da origem do gol — mesmo patch do impedimento sem gol.
+  - `[low]` `[reject]` (intenção) A verdade altera frequências mesmo com árbitro perfeito — mesma causa dos 6% irregulares; calibragem na 2.10.
+  - `[false]` `[reject]` (intenção) Primeiro amarelo e segundo amarelo não dado ficam fora da revisão — é o protocolo ("segundo amarelo claramente errado").
+  - `[low]` `[reject]` (intenção) Sem tipo `FieldCall` — mesma razão do alias.
+  - `[low]` `[reject]` (intenção) Acréscimo por minuto começado com teto — mesma razão do arredondamento.
+  - `[low]` `[reject]` (intenção) "Monitor demora mais" não é invariante validada — os dados do sample respeitam (empate só em 60 s); validação cruzada adiciona regra.
+  - `[false]` `[reject]` (intenção) `VarUnavailableForCompetition` já existia — nenhum resultado ruim; o teste passou a cobri-lo.
+  - `[low]` `[reject]` (intenção) `regras` e `competicao` independentes no `MatchInput` — só testes informam competição hoje; guarda adiciona complexidade.
+  - `[false]` `[reject]` (intenção) Mudanças de schema/formato além da intenção — exigidas pelos campos novos (AD-18).
+  - `[false]` `[reject]` Pack sem `IdentidadeErrada` não revisa jogador trocado — respeita a configuração do pack.
+  - `[low]` `[patch]` Sem árbitro e com VAR, pênalti/impedimento/escanteio somavam tempo — `revisar` retorna cedo sem sortear nada.
+  - `[medium]` `[patch]` Escalação de árbitro no calendário e na partida avulsa sem teste — `calendar_and_single_matches_are_officiated`.
+  - `[medium]` `[patch]` Erros sem VAR só verificados no agregado — `without_var_each_wrong_call_takes_effect`.
+  - `[low]` `[patch]` Viés de rigor não observado nos chamadores — `a_strict_referee_books_more_and_invents_more_penalties`.
+  - `[low]` `[patch]` Minuto do 2º tempo e mapeamento do árbitro sem teste — `the_referee_and_the_second_half_minute_reach_the_whistle`.
+  - `[medium]` `[patch]` Chaves de semiautomático/escanteio só testadas iguais — competições com chaves diferentes no teste da opção do save.
+  - `[low]` `[patch]` Falta caso negativo de `cartao_revisavel` — `only_protocol_cards_are_reviewable`.
+  - `[low]` `[patch]` Teto de acréscimos e duração do tempo com VAR sem teste — `var_stoppage_is_capped_and_played_in_full`.
+  - `[low]` `[patch]` Três faixas de duração sem caso de rejeição — linhas novas em `laws_out_of_range_are_rejected`.
+
+## Auto Run Result
+
+Status: done
+
+**Resumo:** o motor separa a verdade do lance da marcação de campo (erro do árbitro por precisão, rigor e condicionamento) e aplica o protocolo do VAR (`match_sim/var.rs`), com eventos `DecisaoRevisada` e tempo de checagem nos acréscimos.
+
+**Arquivos alterados:**
+- `crates/core/src/match_sim/{var.rs,var/tests.rs}` — julgamento, protocolo e testes (novos).
+- `crates/core/src/match_sim/{minute.rs,laws.rs,state.rs,mod.rs}` — lances e cartões passam pelo apito/VAR; acréscimos.
+- `crates/core/src/{events.rs,lib.rs,cycle.rs,rng.rs,entities/referee.rs}` — evento novo, escalação de árbitro.
+- `crates/rules/src/{laws.rs,lib.rs}`, `crates/pack/src/{manifest.rs,validate.rs}`, `data/sample/` — `VarConfig` ampliado, schema 7.
+- `crates/save/src/format.rs`, `tests/golden/save-v9.*` — formato 9.
+- `crates/engine/src/{lib.rs,session.rs}`, `crates/cli/src/cmd_sim.rs` — árbitro na partida avulsa e saída da revisão.
+
+**Review:** 11 patches (medium 4, low 7), 1 item adiado (2 achados), rejeitados com motivo no log acima.
+
+**Revisão de acompanhamento recomendada:** sim (4 patches medium). Risco não verificado: o teste de calendário prova que há árbitro aplicado, mas não que é o escolhido por `escalar_arbitro`; os patches não passaram por nova revisão independente.
+
+**Verificação (após os patches):** `cargo fmt --check` ok; `cargo clippy --workspace --all-targets -- -D warnings` sem avisos; `cargo test -p uaifoot-core match_sim::var` 10 passaram; `cargo test --workspace` 193 passaram; `pack validate data/sample` ok; `cargo deny check` ok.
+
+**Riscos residuais:** VAR não roda em jogo real até a `Fixture` ter competição; todos os pesos de erro e durações são valores iniciais sem calibragem (Story 2.10); saves e packs antigos são recusados.
 
 ## Design Notes
 

@@ -21,6 +21,8 @@ pub struct Referee {
 /// primeiro e um [`CompetitionId`], o do segundo um [`MatchId`].
 const PROPOSITO_ESCALA_COMPETICAO: u32 = 1;
 const PROPOSITO_ESCALA_PARTIDA: u32 = 2;
+/// `id` do stream de uma partida sem competicao.
+const SEM_COMPETICAO: u32 = u32::MAX;
 
 /// Sorteia o arbitro de uma partida. Hoje todo o quadro e elegivel em toda
 /// competicao; o resultado so depende dos argumentos e do quadro.
@@ -30,13 +32,16 @@ const PROPOSITO_ESCALA_PARTIDA: u32 = 2;
 pub fn escalar_arbitro(
     world: &World,
     seed: u64,
-    comp: CompetitionId,
+    comp: Option<CompetitionId>,
     data: Date,
     partida: MatchId,
 ) -> Result<RefereeId, CoreError> {
-    world.competicoes.get(comp)?;
+    if let Some(comp) = comp {
+        world.competicoes.get(comp)?;
+    }
+    let comp = comp.map_or(SEM_COMPETICAO, |c| c.0);
     let quadro: Vec<RefereeId> = world.arbitros.iter().map(|(id, _)| id).collect();
-    let sem_arbitro = CoreError::NoEligibleReferee { competicao: comp.0 };
+    let sem_arbitro = CoreError::NoEligibleReferee { competicao: comp };
     let total = match u32::try_from(quadro.len()) {
         Ok(total) if total > 0 => total,
         _ => return Err(sem_arbitro),
@@ -47,7 +52,7 @@ pub fn escalar_arbitro(
         SystemTag::Partida,
         PROPOSITO_ESCALA_COMPETICAO,
         data,
-        comp.0,
+        comp,
         None,
     );
     let sorteado = SeedTree::stream(

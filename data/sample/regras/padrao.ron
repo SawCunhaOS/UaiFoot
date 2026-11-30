@@ -29,6 +29,13 @@
             lances_revisaveis: [
                 Gol, Penalti, VermelhoDireto, SegundoAmareloErrado, IdentidadeErrada, Escanteio,
             ],
+            erro_claro_bps: 8000,
+            // duracao de cada checagem, em segundos; o total vai aos acrescimos
+            checagem_silenciosa_s: (min: 0, max: 3),
+            correcao_factual_s: (min: 20, max: 60),
+            semiautomatico_s: (min: 10, max: 30),
+            monitor_s: (min: 60, max: 180),
+            escanteio_s: (min: 5, max: 15),
         ),
     ),
 )

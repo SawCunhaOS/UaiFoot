@@ -3,11 +3,13 @@
 //! e W.O. Os limites vem da [`LawsDef`] da partida; aqui so ha as chances de
 //! cada situacao acontecer.
 
-use uaifoot_rules::{LawsDef, Position};
+use uaifoot_rules::{LawsDef, Position, ReviewablePlay};
 
 use super::state::{LimiteTrocas, em_campo};
+use super::var::{Apito, Vies};
 use super::{
-    CONTAGEM, DISCIPLINA, LESAO, MatchPhase, MatchState, SAIDA_TROCA, Team, stream, tique_atual,
+    CONTAGEM, DISCIPLINA, LESAO, MatchPhase, MatchState, PlayCall, PlayTruth, SAIDA_TROCA, Team,
+    stream, tique_atual,
 };
 use crate::inbox::{Decisao, Motivo, Resposta, condicao_apos, politica_padrao};
 use crate::{
@@ -24,6 +26,8 @@ const VERMELHO_DIRETO: u16 = 50;
 const VANTAGEM: u16 = 600;
 /// Falta da vantagem que merece cartao se o gol nao sair.
 const VANTAGEM_COM_CARTAO: u16 = 4_000;
+/// Quando o arbitro erra num lance sem cartao: o erro e um vermelho.
+const ERRO_COM_VERMELHO: u16 = 1_000;
 /// Cartao para a comissao, por minuto.
 const CARTAO_COMISSAO: u16 = 60;
 const COMISSAO_VERMELHO_DIRETO: u16 = 1_000;
@@ -229,30 +233,121 @@ impl MatchState {
         Ok(())
     }
 
-    /// Cartao pela falta, se o arbitro der. `true` = deu cartao.
+    /// Cartao pela falta. `true` = a falta merecia cartao (a entrada foi dura),
+    /// qualquer que seja a decisao.
     pub(super) fn punir_falta(
         &mut self,
         world: &World,
         seed: u64,
         rng: &mut ChaCha8Rng,
-        lado: usize,
-        faltoso: PlayerId,
+        apito: &mut Apito,
+        (lado, faltoso): (usize, PlayerId),
         eventos: &mut Vec<GameEventKind>,
     ) -> Result<bool, CoreError> {
-        let amarelado = self.atuacoes.get(&faltoso).is_some_and(|a| a.amarelos > 0);
-        let amarelo = if amarelado {
+        let amarelo = if self.amarelado(faltoso) {
             SEGUNDO_AMARELO_NA_FALTA
         } else {
             AMARELO_NA_FALTA
         };
-        if rng.chance_bps(VERMELHO_DIRETO)? {
-            self.cartao(world, seed, lado, faltoso, true, eventos)?;
+        let truth = if rng.chance_bps(VERMELHO_DIRETO)? {
+            PlayCall::Vermelho(faltoso)
         } else if rng.chance_bps(amarelo)? {
-            self.cartao(world, seed, lado, faltoso, false, eventos)?;
+            PlayCall::Amarelo(faltoso)
         } else {
-            return Ok(false);
+            PlayCall::SemCartao
+        };
+        self.julgar_cartao(world, seed, apito, (lado, faltoso), truth, eventos)?;
+        Ok(truth != PlayCall::SemCartao)
+    }
+
+    fn amarelado(&self, id: PlayerId) -> bool {
+        self.atuacoes.get(&id).is_some_and(|a| a.amarelos > 0)
+    }
+
+    /// Apito e VAR sobre o cartao merecido; so a decisao final e aplicada.
+    fn julgar_cartao(
+        &mut self,
+        world: &World,
+        seed: u64,
+        apito: &mut Apito,
+        (lado, faltoso): (usize, PlayerId),
+        truth: PlayTruth,
+        eventos: &mut Vec<GameEventKind>,
+    ) -> Result<(), CoreError> {
+        let mut decisao = truth;
+        // quem ja saiu (lesao, expulsao) nao leva cartao
+        if apito.ativo() && self.times[lado].jogadores.iter().any(|j| j.id == faltoso) {
+            let (erro, vies) = self.erro_de_cartao(apito, lado, faltoso, truth)?;
+            decisao = apito.apitar(truth, erro, vies)?;
+            if let Some(tipo) = self.cartao_revisavel(truth, decisao) {
+                let alvo = truth.cartao_de().or(decisao.cartao_de());
+                let lance = self.lance(lado, alvo.unwrap_or(faltoso));
+                let marcacao = (truth, decisao);
+                decisao = apito.revisar(&self.leis.var, tipo, marcacao, lance, eventos)?;
+            }
         }
-        Ok(true)
+        match decisao {
+            PlayCall::Amarelo(id) => self.cartao(world, seed, lado, id, false, eventos),
+            PlayCall::Vermelho(id) => self.cartao(world, seed, lado, id, true, eventos),
+            _ => Ok(()),
+        }
+    }
+
+    /// O erro que o arbitro cometeria neste lance: cartao a mais, a menos ou no
+    /// jogador errado.
+    fn erro_de_cartao(
+        &self,
+        apito: &mut Apito,
+        lado: usize,
+        faltoso: PlayerId,
+        truth: PlayTruth,
+    ) -> Result<(PlayCall, Vies), CoreError> {
+        let outros: Vec<PlayerId> = self.times[lado]
+            .jogadores
+            .iter()
+            .map(|j| j.id)
+            .filter(|&id| id != faltoso)
+            .collect();
+        let n = apito.campo.below(outros.len() as u32)?;
+        let outro = outros
+            .get(n as usize)
+            .copied()
+            .ok_or(CoreError::InvalidRange)?;
+        Ok(match truth {
+            PlayCall::Amarelo(_) => match apito.campo.below(3)? {
+                0 => (PlayCall::Amarelo(outro), Vies::Nenhum),
+                1 => (PlayCall::SemCartao, Vies::Aliviar),
+                _ => (PlayCall::Vermelho(faltoso), Vies::Punir),
+            },
+            PlayCall::Vermelho(_) => match apito.campo.below(4)? {
+                0 => (PlayCall::Vermelho(outro), Vies::Nenhum),
+                1 => (PlayCall::SemCartao, Vies::Aliviar),
+                _ => (PlayCall::Amarelo(faltoso), Vies::Aliviar),
+            },
+            _ if apito.campo.chance_bps(ERRO_COM_VERMELHO)? => {
+                (PlayCall::Vermelho(faltoso), Vies::Punir)
+            }
+            _ => (PlayCall::Amarelo(faltoso), Vies::Punir),
+        })
+    }
+
+    /// O lance do protocolo, se o VAR pode checar este cartao. Primeiro amarelo
+    /// e segundo amarelo nao dado ficam de fora.
+    fn cartao_revisavel(&self, truth: PlayTruth, campo: PlayCall) -> Option<ReviewablePlay> {
+        let trocado =
+            matches!((truth.cartao_de(), campo.cartao_de()), (Some(a), Some(b)) if a != b);
+        if trocado {
+            return Some(ReviewablePlay::IdentidadeErrada);
+        }
+        match (truth, campo) {
+            (PlayCall::Vermelho(_), _) | (_, PlayCall::Vermelho(_)) => {
+                Some(ReviewablePlay::VermelhoDireto)
+            }
+            (_, PlayCall::Amarelo(id)) if self.amarelado(id) => {
+                Some(ReviewablePlay::SegundoAmareloErrado)
+            }
+            _ => None,
+        }
     }
 
     /// Houve falta numa chance de gol e o arbitro deixou seguir?
@@ -261,19 +356,26 @@ impl MatchState {
     }
 
     /// Depois da vantagem: se saiu o gol, nao ha cartao.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn encerrar_vantagem(
         &mut self,
         world: &World,
         seed: u64,
         rng: &mut ChaCha8Rng,
+        apito: &mut Apito,
         (lado, faltoso): (usize, PlayerId),
         gol: bool,
         eventos: &mut Vec<GameEventKind>,
     ) -> Result<(), CoreError> {
-        if !gol && rng.chance_bps(VANTAGEM_COM_CARTAO)? {
-            self.cartao(world, seed, lado, faltoso, false, eventos)?;
+        if gol {
+            return Ok(());
         }
-        Ok(())
+        let truth = if rng.chance_bps(VANTAGEM_COM_CARTAO)? {
+            PlayCall::Amarelo(faltoso)
+        } else {
+            PlayCall::SemCartao
+        };
+        self.julgar_cartao(world, seed, apito, (lado, faltoso), truth, eventos)
     }
 
     /// Cartao ao tecnico: no vermelho (direto ou 2 amarelos) o auxiliar assume.

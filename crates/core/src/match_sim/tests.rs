@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
 use uaifoot_rules::{
-    Attribute, Familiarity, LawsDef, PlayerRulesDef, Position, RegrasCarreira, RegrasClube,
-    RegrasJogador, RuleSet, SubstitutionRules, TimeCountRules, VarConfig,
+    Attribute, FaixaSegundos, Familiarity, LawsDef, PlayerRulesDef, Position, RegrasCarreira,
+    RegrasClube, RegrasJogador, RuleSet, SubstitutionRules, TimeCountRules, VarConfig,
 };
 
 use super::minute::disputa;
@@ -15,6 +15,10 @@ use crate::{
 };
 
 type TestResult = Result<(), CoreError>;
+
+fn faixa(min: u16, max: u16) -> FaixaSegundos {
+    FaixaSegundos { min, max }
+}
 
 /// As Leis do pack ficticio.
 fn regras() -> RuleSet {
@@ -50,6 +54,12 @@ fn regras() -> RuleSet {
             },
             var: VarConfig {
                 lances_revisaveis: Default::default(),
+                erro_claro_bps: 10_000,
+                checagem_silenciosa_s: faixa(1, 3),
+                correcao_factual_s: faixa(20, 60),
+                semiautomatico_s: faixa(10, 15),
+                monitor_s: faixa(61, 180),
+                escanteio_s: faixa(5, 9),
             },
         },
     }
@@ -179,6 +189,8 @@ pub(crate) fn input(world: &World) -> Result<MatchInput, CoreError> {
         caos: 50,
         regras: "padrao".to_owned(),
         limite_trocas: LimiteTrocas::Oficial,
+        arbitro: None,
+        competicao: None,
     })
 }
 

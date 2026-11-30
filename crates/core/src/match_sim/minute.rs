@@ -1,12 +1,13 @@
 //! Um minuto de jogo: posse pelo meio-campo, chance por ataque x defesa e
 //! conclusao por finalizacao x goleiro.
 
-use uaifoot_rules::Position;
+use uaifoot_rules::{Position, ReviewablePlay, VarConfig};
 
 use super::state::{peso_ataque, peso_defesa, peso_meio};
+use super::var::{Apito, Vies};
 use super::{
-    CONCLUSAO, DISCIPLINA, EmCampo, LANCE, LESAO, MatchPhase, MatchState, POSSE, Team, stream,
-    tique_atual,
+    CONCLUSAO, DISCIPLINA, EmCampo, LANCE, LESAO, MatchPhase, MatchState, POSSE, PlayCall,
+    PlayTruth, Team, stream, tique_atual,
 };
 use crate::inbox::ULTIMA_JANELA;
 use crate::{ChaCha8Rng, CoreError, Entrada, GameEventKind, Lance, PlayerId, Sampling, World};
@@ -24,6 +25,10 @@ const FALTA: u32 = 2_500;
 const IMPEDIMENTO: u32 = 400;
 /// Falta que e dentro da area.
 const FALTA_NA_AREA: u16 = 150;
+/// Desarme na area, que o arbitro pode confundir com penalti.
+const DESARME_NA_AREA: u16 = 150;
+/// Bola na rede com irregularidade na origem.
+const GOL_IRREGULAR: u16 = 600;
 /// Conversao de penalti com batedor e goleiro iguais.
 const PENALTI_BASE: u32 = 7_600;
 /// Penalti perdido que foi defesa do goleiro (o resto vai para fora).
@@ -80,7 +85,9 @@ pub fn step_minute(
         }
     }
 
-    jogar_lance(world, state, seed, &mut eventos)?;
+    let mut apito = Apito::new(state, seed);
+    jogar_lance(world, state, seed, &mut apito, &mut eventos)?;
+    state.somar_checagem(usize::from(tempo), apito.segundos);
     // cada etapa so roda se o W.O. nao encerrou a partida
     if state.fase != MatchPhase::Encerrada {
         state.disciplina_da_comissao(seed, &mut eventos)?;
@@ -93,7 +100,7 @@ pub fn step_minute(
         }
     }
     if state.fase != MatchPhase::Encerrada
-        && jogado >= MINUTOS_POR_TEMPO + state.acrescimos[usize::from(tempo)]
+        && jogado >= MINUTOS_POR_TEMPO.saturating_add(state.acrescimos[usize::from(tempo)])
     {
         state.minuto_do_tempo = 0;
         state.fase = if tempo == 0 {
@@ -130,6 +137,7 @@ fn jogar_lance(
     world: &World,
     state: &mut MatchState,
     seed: u64,
+    apito: &mut Apito,
     eventos: &mut Vec<GameEventKind>,
 ) -> Result<(), CoreError> {
     let tique = Some(tique_atual(state));
@@ -144,6 +152,8 @@ fn jogar_lance(
         minuto,
         acrescimo,
         eventos: Vec::new(),
+        apito,
+        var: &state.leis.var,
     };
     let mut rng = stream(state, seed, LANCE, tique);
     let mut conclusao = stream(state, seed, CONCLUSAO, tique);
@@ -176,10 +186,11 @@ fn jogar_lance(
     }
     if let Some(faltoso) = vantagem {
         let faltoso = (defensor, faltoso);
-        state.encerrar_vantagem(world, seed, &mut disciplina, faltoso, gol, eventos)?;
+        state.encerrar_vantagem(world, seed, &mut disciplina, apito, faltoso, gol, eventos)?;
     }
     if let Some((faltoso, vitima)) = falta {
-        let cartao = state.punir_falta(world, seed, &mut disciplina, defensor, faltoso, eventos)?;
+        let faltoso = (defensor, faltoso);
+        let cartao = state.punir_falta(world, seed, &mut disciplina, apito, faltoso, eventos)?;
         if state.fase != MatchPhase::Encerrada {
             let entrada = if cartao {
                 Entrada::FaltaDura
@@ -194,23 +205,104 @@ fn jogar_lance(
 }
 
 /// Os lances da jogada corrente.
-struct Lances {
+struct Lances<'a> {
     partida: crate::MatchId,
     minuto: u8,
     acrescimo: u8,
     eventos: Vec<GameEventKind>,
+    apito: &'a mut Apito,
+    var: &'a VarConfig,
 }
 
-impl Lances {
-    fn push(&mut self, tipo: fn(Lance) -> GameEventKind, time: &Team, jogador: PlayerId) {
-        self.eventos.push(tipo(Lance {
+impl Lances<'_> {
+    fn lance(&self, time: &Team, jogador: PlayerId) -> Lance {
+        Lance {
             partida: self.partida,
             clube: time.clube,
             jogador,
             minuto: self.minuto,
             acrescimo: self.acrescimo,
-        }));
+        }
     }
+
+    fn push(&mut self, tipo: fn(Lance) -> GameEventKind, time: &Team, jogador: PlayerId) {
+        let lance = self.lance(time, jogador);
+        self.eventos.push(tipo(lance));
+    }
+
+    /// Apito de campo e VAR sobre um lance de `jogador`.
+    fn julgar(
+        &mut self,
+        tipo: ReviewablePlay,
+        (truth, erro): (PlayTruth, PlayCall),
+        vies: Vies,
+        time: &Team,
+        jogador: PlayerId,
+    ) -> Result<PlayCall, CoreError> {
+        let lance = self.lance(time, jogador);
+        let campo = self.apito.apitar(truth, erro, vies)?;
+        let lances = (truth, campo);
+        self.apito
+            .revisar(self.var, tipo, lances, lance, &mut self.eventos)
+    }
+
+    /// A bola entrou: `true` se o gol vale. `atacante` e quem se julga na
+    /// origem (no gol contra, um atacante qualquer).
+    fn validar_gol(
+        &mut self,
+        ataque: &Team,
+        atacante: Option<PlayerId>,
+    ) -> Result<bool, CoreError> {
+        if !self.apito.ativo() {
+            return Ok(true);
+        }
+        let atacante = match atacante {
+            Some(id) => id,
+            None => sortear(&mut self.apito.campo, ataque, peso_ataque, None)?,
+        };
+        let motivo = match self.apito.campo.below(5)? {
+            0 => PlayCall::BolaFora,
+            1 => PlayCall::FaltaNoAtaque,
+            _ => PlayCall::Impedimento,
+        };
+        let irregular = self.apito.campo.chance_bps(GOL_IRREGULAR)?;
+        let lances = if irregular {
+            (motivo, PlayCall::Gol)
+        } else {
+            (PlayCall::Gol, motivo)
+        };
+        let vies = match (motivo, irregular) {
+            (PlayCall::FaltaNoAtaque, true) => Vies::Aliviar,
+            (PlayCall::FaltaNoAtaque, false) => Vies::Punir,
+            _ => Vies::Nenhum,
+        };
+        let decisao = self.julgar(ReviewablePlay::Gol, lances, vies, ataque, atacante)?;
+        if decisao == PlayCall::Impedimento {
+            self.push(GameEventKind::ImpedimentoMarcado, ataque, atacante);
+        }
+        Ok(decisao == PlayCall::Gol)
+    }
+}
+
+/// Cobra o penalti do `batedor`. `true` = gol.
+fn cobrar_penalti(
+    lances: &mut Lances,
+    ataque: &Team,
+    defesa: &Team,
+    batedor: &EmCampo,
+    conclusao: &mut ChaCha8Rng,
+) -> Result<bool, CoreError> {
+    lances.push(GameEventKind::PenaltiMarcado, ataque, batedor.id);
+    lances.push(GameEventKind::ChuteDado, ataque, batedor.id);
+    let chance = ponderar(PENALTI_BASE, batedor.finalizacao, defesa.goleiro);
+    if conclusao.chance_bps(chance.min(9_500))? {
+        lances.push(GameEventKind::GolMarcado, ataque, batedor.id);
+        return Ok(true);
+    }
+    if conclusao.chance_bps(PENALTI_DEFENDIDO)? {
+        lances.push(GameEventKind::DefesaDificilFeita, defesa, goleiro(defesa)?);
+    }
+    Ok(false)
 }
 
 /// Falta (que pode ser penalti), desarme, impedimento ou nada. Devolve se saiu
@@ -225,27 +317,54 @@ fn sem_chance(
     let sorteio = rng.below(10_000)?;
     if sorteio < DESARME {
         let ladrao = sortear(rng, defesa, peso_defesa, None)?;
+        if lances.apito.ativo() && lances.apito.campo.chance_bps(DESARME_NA_AREA)? {
+            let batedor = melhor(ataque, |j| j.finalizacao)?;
+            let marcacao = (PlayCall::SemPenalti, PlayCall::Penalti);
+            let decisao = lances.julgar(
+                ReviewablePlay::Penalti,
+                marcacao,
+                Vies::Punir,
+                ataque,
+                batedor.id,
+            )?;
+            if decisao == PlayCall::Penalti {
+                lances.push(GameEventKind::FaltaCometida, defesa, ladrao);
+                // a falta nao existiu: sem cartao nem lesao
+                let gol = cobrar_penalti(lances, ataque, defesa, batedor, conclusao)?;
+                return Ok((gol, None));
+            }
+        }
         lances.push(GameEventKind::DesarmeFeito, defesa, ladrao);
     } else if sorteio < DESARME + FALTA {
         let faltoso = sortear(rng, defesa, peso_defesa, None)?;
-        lances.push(GameEventKind::FaltaCometida, defesa, faltoso);
         if rng.chance_bps(FALTA_NA_AREA)? {
             let batedor = melhor(ataque, |j| j.finalizacao)?;
-            lances.push(GameEventKind::PenaltiMarcado, ataque, batedor.id);
-            lances.push(GameEventKind::ChuteDado, ataque, batedor.id);
-            let chance = ponderar(PENALTI_BASE, batedor.finalizacao, defesa.goleiro);
-            if conclusao.chance_bps(chance.min(9_500))? {
-                lances.push(GameEventKind::GolMarcado, ataque, batedor.id);
-                return Ok((true, Some(faltoso)));
+            let marcacao = (PlayCall::Penalti, PlayCall::SemPenalti);
+            let decisao = lances.julgar(
+                ReviewablePlay::Penalti,
+                marcacao,
+                Vies::Aliviar,
+                ataque,
+                batedor.id,
+            )?;
+            // penalti ignorado: para o jogo, nao houve falta
+            if decisao != PlayCall::Penalti {
+                return Ok((false, None));
             }
-            if conclusao.chance_bps(PENALTI_DEFENDIDO)? {
-                lances.push(GameEventKind::DefesaDificilFeita, defesa, goleiro(defesa)?);
-            }
+            lances.push(GameEventKind::FaltaCometida, defesa, faltoso);
+            let gol = cobrar_penalti(lances, ataque, defesa, batedor, conclusao)?;
+            return Ok((gol, Some(faltoso)));
         }
+        lances.push(GameEventKind::FaltaCometida, defesa, faltoso);
         return Ok((false, Some(faltoso)));
     } else if sorteio < DESARME + FALTA + IMPEDIMENTO {
         let adiantado = sortear(rng, ataque, peso_ataque, None)?;
-        lances.push(GameEventKind::ImpedimentoMarcado, ataque, adiantado);
+        let marcacao = (PlayCall::Impedimento, PlayCall::SemImpedimento);
+        // sem gol o VAR nao revisa impedimento: vale o apito de campo
+        let (truth, erro) = marcacao;
+        if lances.apito.apitar(truth, erro, Vies::Nenhum)? == PlayCall::Impedimento {
+            lances.push(GameEventKind::ImpedimentoMarcado, ataque, adiantado);
+        }
     }
     Ok((false, None))
 }
@@ -260,8 +379,11 @@ fn finalizar(
 ) -> Result<bool, CoreError> {
     if conclusao.chance_bps(GOL_CONTRA)? {
         let azarado = sortear(rng, defesa, peso_defesa, None)?;
-        lances.push(GameEventKind::GolContraMarcado, defesa, azarado);
-        return Ok(true);
+        let valeu = lances.validar_gol(ataque, None)?;
+        if valeu {
+            lances.push(GameEventKind::GolContraMarcado, defesa, azarado);
+        }
+        return Ok(valeu);
     }
     let autor = sortear(rng, ataque, peso_ataque, None)?;
     let finalizacao = ataque
@@ -276,8 +398,15 @@ fn finalizar(
     };
     lances.push(GameEventKind::ChuteDado, ataque, autor);
     let escanteio = |lances: &mut Lances, rng: &mut ChaCha8Rng, bps| -> Result<(), CoreError> {
-        if rng.chance_bps(bps)? {
-            let cobrador = melhor(ataque, |j| j.cruzamento)?.id;
+        let marcacao = if rng.chance_bps(bps)? {
+            (PlayCall::Escanteio, PlayCall::TiroDeMeta)
+        } else {
+            (PlayCall::TiroDeMeta, PlayCall::Escanteio)
+        };
+        let cobrador = melhor(ataque, |j| j.cruzamento)?.id;
+        let tipo = ReviewablePlay::Escanteio;
+        let decisao = lances.julgar(tipo, marcacao, Vies::Nenhum, ataque, cobrador)?;
+        if decisao == PlayCall::Escanteio {
             lances.push(GameEventKind::EscanteioConquistado, ataque, cobrador);
         }
         Ok(())
@@ -296,11 +425,14 @@ fn finalizar(
     } else if conclusao.chance_bps(TRAVE)? {
         escanteio(lances, conclusao, ESCANTEIO_DA_TRAVE)?;
     } else if conclusao.chance_bps(conversao)? {
-        lances.push(GameEventKind::GolMarcado, ataque, autor);
-        if let Some(garcom) = garcom {
-            lances.push(GameEventKind::AssistenciaFeita, ataque, garcom);
+        let valeu = lances.validar_gol(ataque, Some(autor))?;
+        if valeu {
+            lances.push(GameEventKind::GolMarcado, ataque, autor);
+            if let Some(garcom) = garcom {
+                lances.push(GameEventKind::AssistenciaFeita, ataque, garcom);
+            }
         }
-        return Ok(true);
+        return Ok(valeu);
     } else {
         if conclusao.chance_bps(DEFESA_DIFICIL)? {
             lances.push(GameEventKind::DefesaDificilFeita, defesa, goleiro(defesa)?);

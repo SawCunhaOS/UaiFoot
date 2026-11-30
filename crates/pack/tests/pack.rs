@@ -462,12 +462,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
         rejected(&files)?,
         PackError::UnknownSchemaVersion {
             encontrada: 99,
-            suportada: 6
+            suportada: 7
         }
     );
     // campo desconhecido: a sonda de versao o percorre recursivamente
     let deep = format!(
-        "(schema_version: 6, x: {}{})",
+        "(schema_version: 7, x: {}{})",
         "[".repeat(100_000),
         "]".repeat(100_000)
     );
@@ -482,12 +482,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
     let mut named = sample()?;
     named.insert(
         "manifest.ron".to_owned(),
-        b"PackManifest(schema_version: 6, name: \"sample\", date: \"2026-11-29\")".to_vec(),
+        b"PackManifest(schema_version: 7, name: \"sample\", date: \"2026-11-29\")".to_vec(),
     );
     build(&named)?;
     for bad in [
-        "(schema_version: 6, name: \"a+b\", date: \"2026-11-29\")",
-        "(schema_version: 6, name: \"a\", date: \"ontem\")",
+        "(schema_version: 7, name: \"a+b\", date: \"2026-11-29\")",
+        "(schema_version: 7, name: \"a\", date: \"ontem\")",
     ] {
         files.insert("manifest.ron".to_owned(), bad.as_bytes().to_vec());
         let error = rejected(&files)?;
@@ -892,6 +892,36 @@ fn laws_out_of_range_are_rejected() -> TestResult {
             " trocas_amistoso_selecao: 0",
         ),
         ("contagens.reposicao_s", "reposicao_s: 5", "reposicao_s: 0"),
+        (
+            "var.erro_claro_bps",
+            "erro_claro_bps: 8000",
+            "erro_claro_bps: 10001",
+        ),
+        (
+            "var.checagem_silenciosa_s",
+            "checagem_silenciosa_s: (min: 0, max: 3)",
+            "checagem_silenciosa_s: (min: 4, max: 3)",
+        ),
+        (
+            "var.correcao_factual_s",
+            "correcao_factual_s: (min: 20, max: 60)",
+            "correcao_factual_s: (min: 20, max: 601)",
+        ),
+        (
+            "var.semiautomatico_s",
+            "semiautomatico_s: (min: 10, max: 30)",
+            "semiautomatico_s: (min: 31, max: 30)",
+        ),
+        (
+            "var.monitor_s",
+            "monitor_s: (min: 60, max: 180)",
+            "monitor_s: (min: 181, max: 180)",
+        ),
+        (
+            "var.escanteio_s",
+            "escanteio_s: (min: 5, max: 15)",
+            "escanteio_s: (min: 5, max: 601)",
+        ),
         (
             "contagens.goleiro_maos_s",
             "goleiro_maos_s: 8",

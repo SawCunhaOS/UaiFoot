@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::match_sim::tests::{com_banco, input, world};
+use crate::match_sim::var::Apito;
 use crate::{ClubId, EventKind, MatchInput, SeedTree, SystemTag, step_minute};
 
 type TestResult = Result<(), CoreError>;
@@ -101,7 +102,9 @@ fn an_advantage_that_ends_in_a_goal_has_no_card() -> TestResult {
             let mut state = state.clone();
             let mut rng = SeedTree::stream(n, SystemTag::Partida, 0, world.data, 0, None);
             let mut eventos = Vec::new();
-            state.encerrar_vantagem(&world, 1, &mut rng, (0, faltoso), gol, &mut eventos)?;
+            let mut apito = Apito::new(&state, 1);
+            let faltoso = (0, faltoso);
+            state.encerrar_vantagem(&world, 1, &mut rng, &mut apito, faltoso, gol, &mut eventos)?;
             total += eventos.len();
         }
         Ok(total)
@@ -607,5 +610,40 @@ fn treated_players_return_at_the_interval() -> TestResult {
     step_minute(&world, &mut state, 1)?;
     assert!(state.times[0].fora.is_empty());
     assert!(state.times[0].jogadores.iter().any(|j| j.id == alvo));
+    Ok(())
+}
+
+#[test]
+fn only_protocol_cards_are_reviewable() -> TestResult {
+    use PlayCall::{Amarelo, SemCartao, Vermelho};
+    use ReviewablePlay as R;
+    let (world, mut state) = jogo(0)?;
+    let (amarelado, limpo, outro) = (titular(&state, 1), titular(&state, 2), titular(&state, 3));
+    state.cartao(&world, 1, 0, amarelado, false, &mut Vec::new())?;
+    let segundo = Some(R::SegundoAmareloErrado);
+    let vermelho = Some(R::VermelhoDireto);
+    let identidade = Some(R::IdentidadeErrada);
+    // (verdade, apito) -> lance do protocolo
+    for (truth, campo, esperado) in [
+        (SemCartao, SemCartao, None),
+        // primeiro amarelo: certo, errado ou nao dado
+        (Amarelo(limpo), Amarelo(limpo), None),
+        (SemCartao, Amarelo(limpo), None),
+        (Amarelo(limpo), SemCartao, None),
+        // segundo amarelo nao dado
+        (Amarelo(amarelado), SemCartao, None),
+        (SemCartao, Amarelo(amarelado), segundo),
+        (Amarelo(amarelado), Amarelo(amarelado), segundo),
+        (SemCartao, Vermelho(limpo), vermelho),
+        (Vermelho(limpo), SemCartao, vermelho),
+        (Vermelho(limpo), Amarelo(limpo), vermelho),
+        (Amarelo(limpo), Vermelho(limpo), vermelho),
+        (Vermelho(limpo), Vermelho(limpo), vermelho),
+        (Amarelo(limpo), Amarelo(outro), identidade),
+        (Vermelho(limpo), Vermelho(outro), identidade),
+    ] {
+        let tipo = state.cartao_revisavel(truth, campo);
+        assert_eq!(tipo, esperado, "{truth:?} {campo:?}");
+    }
     Ok(())
 }

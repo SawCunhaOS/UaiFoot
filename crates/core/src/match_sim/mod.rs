@@ -8,11 +8,15 @@
 pub mod laws;
 pub mod minute;
 pub mod state;
+pub mod var;
 
 pub use minute::step_minute;
 pub use state::{
     Atuacao, EmCampo, LimiteTrocas, Lineup, MatchInput, MatchPhase, MatchResult, MatchState,
     Reserva, Sumula, Team, amplitude_dia_bps, apto, bonus_jogo_da_vida_bps, escalar_automatico,
+};
+pub use var::{
+    AdjudicationResult, Arbitro, PlayCall, PlayTruth, VarAtivo, VarReviewMode, adjudicate_play,
 };
 
 use crate::{ChaCha8Rng, CoreError, GameEventKind, SeedTree, SystemTag, World};
@@ -31,6 +35,9 @@ const LESAO: u32 = 10;
 const CONTAGEM: u32 = 11;
 // o "tique" e o ID de quem entra
 const SAIDA_TROCA: u32 = 12;
+// tique do minuto: o apito de campo e a revisao do VAR
+const ARBITRAGEM: u32 = 13;
+const REVISAO_VAR: u32 = 14;
 
 /// O tique do minuto corrente; nao depende dos acrescimos do tempo anterior.
 fn tique_atual(state: &MatchState) -> u16 {

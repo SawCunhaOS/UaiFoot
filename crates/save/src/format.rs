@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 8;
+pub const FORMAT_VERSION: u32 = 9;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 
@@ -135,9 +135,10 @@ mod tests {
 
     use serde::de::DeserializeOwned;
     use uaifoot_core::rules::{
-        Attribute, Calendario, CompetitionDef, DiaDoAno, Familiarity, FamiliarityLoss, LawsDef,
-        PlayerRulesDef, Position, PotentialThresholds, RegrasCarreira, RegrasClube, RegrasJogador,
-        ReviewablePlay, RuleSet, SubstitutionRules, TimeCountRules, TraitId, VarConfig,
+        Attribute, Calendario, CompetitionDef, DiaDoAno, FaixaSegundos, Familiarity,
+        FamiliarityLoss, LawsDef, PlayerRulesDef, Position, PotentialThresholds, RegrasCarreira,
+        RegrasClube, RegrasJogador, ReviewablePlay, RuleSet, SubstitutionRules, TimeCountRules,
+        TraitId, VarConfig,
     };
     use uaifoot_core::{
         Arena, Attributes, Atuacao, Club, ClubId, Coach, CoachId, Competition, CompetitionId,
@@ -205,6 +206,12 @@ mod tests {
             },
             var: VarConfig {
                 lances_revisaveis: [ReviewablePlay::Escanteio].into(),
+                erro_claro_bps: 8_000,
+                checagem_silenciosa_s: FaixaSegundos { min: 1, max: 3 },
+                correcao_factual_s: FaixaSegundos { min: 20, max: 60 },
+                semiautomatico_s: FaixaSegundos { min: 10, max: 30 },
+                monitor_s: FaixaSegundos { min: 60, max: 180 },
+                escanteio_s: FaixaSegundos { min: 5, max: 15 },
             },
         };
         let regras = RuleSet {
@@ -550,10 +557,10 @@ mod tests {
             );
         }
         // so a versao basta: o resto de outro formato nao e interpretado
-        let bytes = [&MAGIC[..], &[9]].concat();
+        let bytes = [&MAGIC[..], &[8]].concat();
         assert!(matches!(
             decode(&bytes),
-            Err(SaveError::VersaoIncompativel { encontrada: 9, .. })
+            Err(SaveError::VersaoIncompativel { encontrada: 8, .. })
         ));
         Ok(())
     }

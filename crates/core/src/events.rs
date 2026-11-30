@@ -1,8 +1,9 @@
 //! Eventos estruturados do dia: so tipos, IDs e numeros; o texto e da UI (AD-6).
 
 use serde::{Deserialize, Serialize};
+use uaifoot_rules::ReviewablePlay;
 
-use crate::{ClubId, CoachId, Date, MatchId, PlayerId};
+use crate::{ClubId, CoachId, Date, MatchId, PlayCall, PlayerId, VarReviewMode};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum EventPriority {
@@ -88,6 +89,17 @@ pub enum GameEventKind {
         partida: MatchId,
         vencedor: ClubId,
     },
+    /// O VAR mudou o apito de campo.
+    DecisaoRevisada {
+        /// De quem se julgava; num cartao, quem o merecia.
+        lance: Lance,
+        tipo: ReviewablePlay,
+        /// Nunca [`VarReviewMode::SilentConfirm`].
+        modo: VarReviewMode,
+        segundos: u16,
+        campo: PlayCall,
+        decisao: PlayCall,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -121,6 +133,7 @@ pub enum EventKind {
     CartaoComissao,
     AuxiliarNoComando,
     VitoriaPorWo,
+    DecisaoRevisada,
 }
 
 impl GameEventKind {
@@ -144,6 +157,7 @@ impl GameEventKind {
             | Self::JogadorLesionado(l)
             | Self::SeguiuNoSacrificio(l)
             | Self::SubstituicaoFeita { lance: l, .. }
+            | Self::DecisaoRevisada { lance: l, .. }
             | Self::ContagemEstourada(l)
             | Self::LateralRevertido(l) => Some(l),
             Self::ComandoRecebido { .. }
@@ -196,6 +210,7 @@ impl GameEventKind {
             Self::CartaoComissao(_) => EventKind::CartaoComissao,
             Self::AuxiliarNoComando { .. } => EventKind::AuxiliarNoComando,
             Self::VitoriaPorWo { .. } => EventKind::VitoriaPorWo,
+            Self::DecisaoRevisada { .. } => EventKind::DecisaoRevisada,
         }
     }
 }

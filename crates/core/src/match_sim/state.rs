@@ -6,12 +6,16 @@ use serde::{Deserialize, Serialize};
 use uaifoot_rules::{Attribute, LawsDef, Position};
 
 use super::laws::FATOR_SACRIFICIO;
+use super::var::{Arbitro, VarAtivo};
 use super::{ACRESCIMOS, BANCO, PRE_JOGO, stream};
 use crate::{
-    ClubId, CoachId, CoreError, Date, MatchId, Player, PlayerId, Sampling, Setor, TipoPartida,
-    World, forca_efetiva_posicao,
+    ClubId, CoachId, CompetitionId, CoreError, Date, MatchId, Player, PlayerId, RefereeId,
+    Sampling, Setor, TipoPartida, VarEfetivo, World, forca_efetiva_posicao, var_efetivo,
 };
 
+/// Teto de acrescimos de um tempo, VAR incluso: o tique do minuto fica abaixo
+/// de 100.
+const MAX_ACRESCIMOS: u8 = 54;
 /// Reservas que a escalacao automatica inscreve.
 const RESERVAS: usize = 12;
 /// A formacao da escalacao automatica.
@@ -58,6 +62,10 @@ pub struct MatchInput {
     /// `id` do [`RuleSet`](uaifoot_rules::RuleSet) cujas Leis valem no jogo.
     pub regras: String,
     pub limite_trocas: LimiteTrocas,
+    /// `None`: o apito e sempre a verdade do lance.
+    pub arbitro: Option<RefereeId>,
+    /// Define o VAR efetivo; `None` (partida avulsa) = sem VAR.
+    pub competicao: Option<CompetitionId>,
 }
 
 /// Qual limite de substituicoes das Leis vale na partida.
@@ -210,6 +218,11 @@ pub struct MatchState {
     pub limite_trocas: LimiteTrocas,
     /// Quem atuou, por ID.
     pub atuacoes: BTreeMap<PlayerId, Atuacao>,
+    pub arbitro: Option<Arbitro>,
+    /// `None`: VAR efetivo desligado.
+    pub var: Option<VarAtivo>,
+    /// Segundos de checagem do VAR em cada tempo, ja somados aos acrescimos.
+    pub var_segundos: [u16; 2],
 }
 
 impl MatchState {
@@ -260,6 +273,12 @@ impl MatchState {
             leis,
             limite_trocas: input.limite_trocas,
             atuacoes: BTreeMap::new(),
+            arbitro: match input.arbitro {
+                Some(id) => Some(Arbitro::from(world.arbitros.get(id)?)),
+                None => None,
+            },
+            var: var_da_partida(world, input.competicao)?,
+            var_segundos: [0; 2],
         };
         let mut rng = stream(&state, seed, ACRESCIMOS, None);
         for acrescimo in &mut state.acrescimos {
@@ -319,6 +338,19 @@ impl MatchState {
         Ok(state)
     }
 
+    /// Soma o tempo de checagem aos acrescimos do `tempo`: cada minuto
+    /// comecado de VAR vira um minuto a mais.
+    pub(super) fn somar_checagem(&mut self, tempo: usize, segundos: u16) {
+        let antes = self.var_segundos[tempo];
+        let depois = antes.saturating_add(segundos);
+        self.var_segundos[tempo] = depois;
+        let extra = depois.div_ceil(60) - antes.div_ceil(60);
+        let extra = u8::try_from(extra).unwrap_or(u8::MAX);
+        self.acrescimos[tempo] = self.acrescimos[tempo]
+            .saturating_add(extra)
+            .min(MAX_ACRESCIMOS);
+    }
+
     /// O placar ate aqui.
     pub fn resultado(&self) -> MatchResult {
         MatchResult {
@@ -327,6 +359,24 @@ impl MatchState {
             acrescimos: self.acrescimos,
         }
     }
+}
+
+/// O VAR efetivo da competicao e as chaves que so valem com ele ligado.
+fn var_da_partida(
+    world: &World,
+    competicao: Option<CompetitionId>,
+) -> Result<Option<VarAtivo>, CoreError> {
+    let Some(comp) = competicao else {
+        return Ok(None);
+    };
+    if var_efetivo(world, comp)? == VarEfetivo::Desligado {
+        return Ok(None);
+    }
+    let def = &world.competicoes.get(comp)?.def;
+    Ok(Some(VarAtivo {
+        semiautomatico: def.impedimento_semiautomatico,
+        escanteio: def.var_revisa_escanteio,
+    }))
 }
 
 /// Amplitude do fator do dia por jogador: 5% no caos 0, 10% no 50 e 18% no 100.

@@ -5,7 +5,8 @@ use std::ops::ControlFlow;
 use uaifoot_core::{
     ClubId, Command, Date, EventPriority, FixedSaveOptions, GameEvent, LimiteTrocas, MatchDay,
     MatchId, MatchInput, MatchResult, ModoJogo, OpcaoAjustavel, SimState, Stage, TipoPartida,
-    UserCommand, apply, check_options, default_systems, escalar_automatico, run_day, simular,
+    UserCommand, apply, check_options, default_systems, escalar_arbitro, escalar_automatico,
+    run_day, simular,
 };
 use uaifoot_save::{ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveFile};
 
@@ -134,6 +135,16 @@ impl GameSession {
             caos: world.opcoes.caos,
             regras: regras.to_owned(),
             limite_trocas: LimiteTrocas::Oficial,
+            arbitro: escalar_arbitro(
+                world,
+                self.state.opcoes_fixas.seed,
+                None,
+                world.data,
+                MatchId(world.ids.match_),
+            )
+            .ok(),
+            // partida avulsa: sem competicao, sem VAR
+            competicao: None,
         };
         let (resultado, kinds, _) = simular(world, &input, self.state.opcoes_fixas.seed)?;
         let eventos = (0..)

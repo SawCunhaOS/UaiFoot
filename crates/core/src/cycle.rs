@@ -3,8 +3,8 @@
 use crate::{
     Atuacao, Command, CoreError, EventPriority, Fixture, GameEvent, GameEventKind, LimiteTrocas,
     MatchId, MatchInput, OrderKey, Ref, Stage, System, SystemTag, UserCommand, World, apply,
-    apply_stage_batch, escalar_automatico, par_map_sorted, partidas_do_dia, queda_condicao,
-    simular,
+    apply_stage_batch, escalar_arbitro, escalar_automatico, par_map_sorted, partidas_do_dia,
+    queda_condicao, simular,
 };
 
 impl Stage {
@@ -197,6 +197,11 @@ fn jogar(world: &World, seed: u64, partida: MatchId, fixture: &Fixture) -> Vec<C
             regras: fixture.regras.clone(),
             // ainda nao ha partidas de selecao no calendario
             limite_trocas: LimiteTrocas::Oficial,
+            // pack sem quadro: o apito e a verdade
+            arbitro: escalar_arbitro(world, seed, None, fixture.data, partida).ok(),
+            // ponytail: o calendario ainda so tem amistosos; a `Fixture` ganha a
+            // competicao (e com ela o VAR) com o motor de competicoes
+            competicao: None,
         };
         simular(world, &input, seed)
     });

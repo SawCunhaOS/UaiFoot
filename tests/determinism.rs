@@ -1255,6 +1255,32 @@ fn a_single_match_is_reproducible_and_checks_its_clubs() -> TestResult {
     Ok(())
 }
 
+/// Sem quadro o apito e a verdade: se os lances mudam, ha arbitro em campo.
+#[test]
+fn calendar_and_single_matches_are_officiated() -> TestResult {
+    let session = game()?;
+    let mut state = session.sim_state().clone();
+    state.world.arbitros = Arena::new();
+    let sem_quadro = GameSession::from_sim_state(state);
+
+    // MatchDay
+    let com = played(&session.save()?, 30)?.1;
+    let sem = played(&sem_quadro.save()?, 30)?.1;
+    assert_ne!(com, sem);
+
+    // partidas avulsas
+    let clubes = ["atletico-brumavento", "porto-zimbro", "vila-quartzo"];
+    let mut diferentes = 0;
+    for mandante in clubes {
+        for visitante in clubes.into_iter().filter(|&c| c != mandante) {
+            let jogar = |s: &GameSession| s.simulate_match(mandante, visitante, "padrao");
+            diferentes += u32::from(jogar(&session)?.eventos != jogar(&sem_quadro)?.eventos);
+        }
+    }
+    assert!(diferentes > 0);
+    Ok(())
+}
+
 /// MatchDay e `simulate_match` seguem o conjunto da partida, nao o `padrao`.
 #[test]
 fn each_friendly_is_governed_by_its_own_rules() -> TestResult {
@@ -1356,6 +1382,8 @@ fn strength_weighs_but_never_decides() -> TestResult {
         caos: 50,
         regras: "padrao".to_owned(),
         limite_trocas: LimiteTrocas::Oficial,
+        arbitro: None,
+        competicao: None,
     };
     let seeds: Vec<u64> = (0..2_000).collect();
     let results = par_map_sorted(&seeds, |&seed| simular(&world, &input, seed).map(|r| r.0));
@@ -1378,7 +1406,8 @@ fn referee_schedule(world: &World, seed: u64) -> Result<Vec<RefereeId>, CoreErro
     let games: Vec<u32> = (0..600).collect();
     par_map_sorted(&games, |&n| {
         let day = world.data.add_days(i32::try_from(n % 7).unwrap_or(0))?;
-        escalar_arbitro(world, seed, CompetitionId(n % 2), day, MatchId(n))
+        let comp = Some(CompetitionId(n % 2));
+        escalar_arbitro(world, seed, comp, day, MatchId(n))
     })
     .into_iter()
     .collect()
@@ -1403,13 +1432,21 @@ fn referee_assignment_is_deterministic() -> TestResult {
     // a competicao muda a escala da mesma partida e data
     let by_comp = |comp| -> Result<Vec<RefereeId>, CoreError> {
         (0..50)
-            .map(|n| escalar_arbitro(&world, 42, CompetitionId(comp), world.data, MatchId(n)))
+            .map(|n| {
+                escalar_arbitro(
+                    &world,
+                    42,
+                    Some(CompetitionId(comp)),
+                    world.data,
+                    MatchId(n),
+                )
+            })
             .collect()
     };
     assert_ne!(by_comp(0)?, by_comp(1)?);
 
     assert_eq!(
-        escalar_arbitro(&world, 42, CompetitionId(9), world.data, MatchId(0)),
+        escalar_arbitro(&world, 42, Some(CompetitionId(9)), world.data, MatchId(0)),
         Err(CoreError::NotFound {
             kind: "CompetitionId",
             id: 9
@@ -1418,7 +1455,7 @@ fn referee_assignment_is_deterministic() -> TestResult {
     let mut empty = world.clone();
     empty.arbitros = Arena::new();
     assert_eq!(
-        escalar_arbitro(&empty, 42, CompetitionId(0), empty.data, MatchId(0)),
+        escalar_arbitro(&empty, 42, Some(CompetitionId(0)), empty.data, MatchId(0)),
         Err(CoreError::NoEligibleReferee { competicao: 0 })
     );
     Ok(())

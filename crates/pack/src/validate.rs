@@ -15,6 +15,8 @@ use crate::schema::{
 };
 use crate::{Files, PackError};
 
+/// Duracao maxima de uma checagem do VAR, em segundos.
+const MAX_CHECAGEM_S: u16 = 600;
 const CALENDAR_PATH: &str = "calendario.ron";
 /// Em `regras/`, mas nao e um [`RuleSet`].
 const PLAYER_RULES_PATH: &str = "regras/jogadores.ron";
@@ -394,6 +396,26 @@ fn check_laws(path: &str, leis: &LawsDef) -> Result<(), PackError> {
             "var.lances_revisaveis",
             "precisa de ao menos um lance".to_owned(),
         ));
+    }
+    let var = &leis.var;
+    if var.erro_claro_bps > 10_000 {
+        let motivo = format!("{} fora da faixa 0..=10000", var.erro_claro_bps);
+        return Err(invalid_law(path, "var.erro_claro_bps", motivo));
+    }
+    for (campo, faixa) in [
+        ("var.checagem_silenciosa_s", var.checagem_silenciosa_s),
+        ("var.correcao_factual_s", var.correcao_factual_s),
+        ("var.semiautomatico_s", var.semiautomatico_s),
+        ("var.monitor_s", var.monitor_s),
+        ("var.escanteio_s", var.escanteio_s),
+    ] {
+        if faixa.min > faixa.max || faixa.max > MAX_CHECAGEM_S {
+            let motivo = format!(
+                "{}..={} fora da faixa: min <= max <= {MAX_CHECAGEM_S}",
+                faixa.min, faixa.max
+            );
+            return Err(invalid_law(path, campo, motivo));
+        }
     }
     Ok(())
 }
