@@ -15,8 +15,9 @@ use uaifoot_core::{
     par_map_sorted, run_day,
 };
 use uaifoot_engine::{
-    AdvanceOutcome, FixedSaveOptions, GameSession, ModoAvanco, ModoJogo, PackFiles, UserCommand,
-    build_pack, load, new_game, run_until,
+    AdvanceOutcome, FixedSaveOptions, GameSession, ModoAvanco, ModoJogo, OpcaoAjustavel, PackFiles,
+    ReferenceSessionSpec, ReferenceStep, UserCommand, build_pack, load, new_game,
+    run_reference_session, run_until,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -38,12 +39,17 @@ fn game() -> Result<GameSession, Box<dyn Error>> {
     game_with(None)
 }
 
-/// Jogo do pack ficticio, opcionalmente com outro `calendario.ron`.
-fn game_with(calendar: Option<&str>) -> Result<GameSession, Box<dyn Error>> {
+fn sample_files() -> std::io::Result<PackFiles> {
     let mut files = PackFiles::new();
     // crates/engine/ -> raiz do workspace
     let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
     read_dir(&sample, "", &mut files)?;
+    Ok(files)
+}
+
+/// Jogo do pack ficticio, opcionalmente com outro `calendario.ron`.
+fn game_with(calendar: Option<&str>) -> Result<GameSession, Box<dyn Error>> {
+    let mut files = sample_files()?;
     if let Some(text) = calendar {
         files.insert("calendario.ron".to_owned(), text.as_bytes().to_vec());
     }
@@ -117,6 +123,60 @@ impl System for Busy {
         }
         commands
     }
+}
+
+/// As linhas `reference-hash` sao comparadas entre plataformas pelo CI.
+///
+/// Hoje `default_systems()` tem um sistema por etapa, entao a comparacao nao
+/// exercita paralelismo de verdade; a juncao paralela e coberta por
+/// [`parallel_systems_agree_between_thread_counts`].
+#[test]
+#[allow(clippy::print_stdout)]
+fn reference_session_agrees_between_thread_counts() -> TestResult {
+    let (pack, _) = build_pack(&sample_files()?)?;
+    let spec = ReferenceSessionSpec::epic1_default();
+    let run = |threads| -> Result<String, Box<dyn Error>> {
+        let hash = pool(threads)?.install(|| run_reference_session(&pack, &spec))?;
+        Ok(hash.iter().map(|b| format!("{b:02x}")).collect())
+    };
+    let (one, eight) = (run(1)?, run(8)?);
+    println!("reference-hash threads-1 {one}");
+    println!("reference-hash threads-8 {eight}");
+    assert_eq!(one, eight);
+    Ok(())
+}
+
+/// Salvar, carregar e continuar da o mesmo hash que simular direto.
+#[test]
+fn reference_session_matches_a_run_without_save_load() -> TestResult {
+    let (pack, _) = build_pack(&sample_files()?)?;
+    let spec = ReferenceSessionSpec::epic1_default();
+    let mut direct = spec.clone();
+    for step in &mut direct.steps {
+        if let ReferenceStep::SaveLoadContinue { extra_days } = *step {
+            *step = ReferenceStep::AdvanceDays(extra_days);
+        }
+    }
+    assert_ne!(direct, spec);
+    let hash = run_reference_session(&pack, &spec)?;
+    assert_eq!(hash, run_reference_session(&pack, &direct)?);
+
+    // um passo anexado roda no mesmo runner e muda o resultado
+    for step in [
+        ReferenceStep::AdvanceDays(1),
+        ReferenceStep::SendCommand(UserCommand::DefinirOpcao(OpcaoAjustavel::NivelCaos(3))),
+    ] {
+        let mut longer = spec.clone();
+        longer.steps.push(step);
+        assert_ne!(hash, run_reference_session(&pack, &longer)?);
+    }
+    let other_seed = ReferenceSessionSpec {
+        seed: spec.seed + 1,
+        ..spec.clone()
+    };
+    assert_ne!(hash, run_reference_session(&pack, &other_seed)?);
+    assert!(run_reference_session(b"lixo", &spec).is_err());
+    Ok(())
 }
 
 #[test]

@@ -30,6 +30,7 @@ uaifoot-engine = { path = "crates/engine" }
 postcard = { version = "=1.2.0", default-features = false, features = ["alloc"] }
 lz4_flex = { version = "=0.14.0", default-features = false, features = ["std", "safe-encode", "safe-decode"] }
 ron = "=0.12.3"
+# o `wasm-bindgen-cli` do CI usa exatamente a mesma versao
 wasm-bindgen = "=0.2.130"
 rand_chacha = { version = "=0.10.0", default-features = false }
 blake3 = "=1.8.8"
@@ -48,14 +49,15 @@ tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
 
 # Somente testes.
+wasm-bindgen-test = "=0.3.80"
 proptest = { version = "1", default-features = false, features = ["std"] }
 toml = "1.2.3"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
-# ponytail: ainda sem uso as arestas internas dos esqueletos (web, data-builder)
-# e o pin wasm-bindgen; remover este bloco quando as proximas stories os usarem.
+# ponytail: ainda sem uso a aresta interna do esqueleto data-builder; remover
+# este bloco quando uma story a usar.
 [workspace.lints.cargo]
 unused_dependencies = "allow"
 unused_workspace_dependencies = "allow"

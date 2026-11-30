@@ -31,3 +31,74 @@ jobs:
       - run: cargo run --locked -p uaifoot-cli -- pack build data/sample -o target/sample.uaipack
       - run: cargo run --locked -p uaifoot-cli -- pack validate target/sample.uaipack
       - run: cargo deny check
+      # hashes da sessao de referencia neste sistema, com 1 e 8 threads
+      - shell: bash
+        run: |
+          cargo test --locked -p uaifoot-engine --test determinism reference_session_agrees -- --nocapture | tee determinism.log
+          mkdir hashes
+          for t in 1 8; do
+            sed -n "s/.*reference-hash threads-$t \([0-9a-f]\{64\}\).*/\1/p" determinism.log > "hashes/$RUNNER_OS-$t.hash"
+            test -s "hashes/$RUNNER_OS-$t.hash"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hash-${{ matrix.os }}
+          path: hashes/
+          if-no-files-found: error
+
+  wasm:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, firefox]
+    runs-on: ubuntu-latest
+    env:
+      UAIFOOT_SAMPLE_PACK: ${{ github.workspace }}/target/sample.uaipack
+      CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER: wasm-bindgen-test-runner
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      # tem de ser a mesma versao do crate `wasm-bindgen`
+      - run: cargo install wasm-bindgen-cli --version =0.2.130 --locked
+      - run: test "$(wasm-bindgen --version)" = "wasm-bindgen 0.2.130"
+      - name: rayon fora do grafo wasm
+        run: |
+          cargo tree --locked -p uaifoot-web --target wasm32-unknown-unknown --prefix none > tree.txt
+          if grep -E '^(rayon|rayon-core|wasm-bindgen-rayon) ' tree.txt; then exit 1; fi
+      # sempre `-p uaifoot-web`: `--workspace` unificaria a feature `parallel`
+      - run: cargo build --locked -p uaifoot-web --target wasm32-unknown-unknown --release
+      - run: cargo run --locked -p uaifoot-cli -- pack build data/sample -o target/sample.uaipack
+      - run: cargo clippy --locked -p uaifoot-web --target wasm32-unknown-unknown --all-targets -- -D warnings
+      # o runner usa o navegador cujo driver estiver na variavel de ambiente
+      - run: echo "CHROMEDRIVER=$CHROMEWEBDRIVER/chromedriver" >> "$GITHUB_ENV"
+        if: matrix.browser == 'chrome'
+      - run: echo "GECKODRIVER=$GECKOWEBDRIVER/geckodriver" >> "$GITHUB_ENV"
+        if: matrix.browser == 'firefox'
+      - shell: bash
+        run: |
+          cargo test --locked -p uaifoot-web --target wasm32-unknown-unknown --release -- --nocapture 2>&1 | tee wasm.log
+          grep -i "user-agent .*${{ matrix.browser }}/" wasm.log
+          mkdir hashes
+          grep -oP "reference-hash wasm \K[0-9a-f]{64}" wasm.log > "hashes/wasm-${{ matrix.browser }}.hash"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hash-wasm-${{ matrix.browser }}
+          path: hashes/
+          if-no-files-found: error
+
+  # Linux (1 e 8 threads), Windows (1 e 8) e wasm (Chrome e Firefox)
+  determinism:
+    needs: [check, wasm]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: hash-*
+          path: hashes
+          merge-multiple: true
+      - shell: bash
+        run: |
+          cd hashes
+          grep . *.hash
+          test "$(cat *.hash | grep -cE '^[0-9a-f]{64}$')" -eq 6
+          test "$(sort -u *.hash | wc -l)" -eq 1

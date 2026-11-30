@@ -3,8 +3,8 @@
 use std::ops::ControlFlow;
 
 use uaifoot_core::{
-    Command, Date, FixedSaveOptions, GameEvent, SimState, Stage, UserCommand, apply, check_options,
-    default_systems, run_day,
+    Command, Date, FixedSaveOptions, GameEvent, ModoJogo, OpcaoAjustavel, SimState, Stage,
+    UserCommand, apply, check_options, default_systems, run_day,
 };
 use uaifoot_save::{ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveFile};
 
@@ -214,4 +214,85 @@ pub fn replay(save: SaveFile) -> Result<GameSession, EngineError> {
         return Err(EngineError::ReplayDivergente);
     }
     Ok(session)
+}
+
+/// Um passo da sessao de referencia. Epicos futuros acrescentam variantes
+/// (partidas, `match_step`, competicoes) e passos em
+/// [`ReferenceSessionSpec::epic1_default`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ReferenceStep {
+    AdvanceDays(u16),
+    SendCommand(UserCommand),
+    /// Salva, troca a sessao pela carregada dos bytes e avanca `extra_days`.
+    SaveLoadContinue {
+        extra_days: u16,
+    },
+    /// Reproduz o log do save atual; falha se o hash divergir.
+    VerifyReplayMatchesCurrent,
+}
+
+/// A sessao que todas as plataformas executam e cujo hash final o CI compara.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ReferenceSessionSpec {
+    pub seed: u64,
+    pub steps: Vec<ReferenceStep>,
+}
+
+impl ReferenceSessionSpec {
+    /// Avanco de dias, mudanca de opcao ajustavel, salvar-carregar-continuar
+    /// com um comando ainda na fila e replay do log, sobre o pack de
+    /// `data/sample`. O autosave nao e exercitado.
+    pub fn epic1_default() -> Self {
+        use ReferenceStep::{
+            AdvanceDays, SaveLoadContinue, SendCommand, VerifyReplayMatchesCurrent,
+        };
+        Self {
+            seed: 42,
+            steps: vec![
+                AdvanceDays(30),
+                SendCommand(UserCommand::DefinirOpcao(OpcaoAjustavel::NivelCaos(7))),
+                AdvanceDays(5),
+                SendCommand(UserCommand::Registrar { codigo: 1 }),
+                SaveLoadContinue { extra_days: 30 },
+                VerifyReplayMatchesCurrent,
+            ],
+        }
+    }
+}
+
+/// Executa `spec` num jogo novo e devolve o `content_hash` final.
+pub fn run_reference_session(
+    pack_bytes: &[u8],
+    spec: &ReferenceSessionSpec,
+) -> Result<[u8; 32], EngineError> {
+    let opcoes_fixas = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: spec.seed,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    let mut session = new_game(pack_bytes, spec.seed, opcoes_fixas)?;
+    for step in &spec.steps {
+        match step {
+            ReferenceStep::AdvanceDays(days) => advance_days(&mut session, *days)?,
+            ReferenceStep::SendCommand(comando) => session.send(comando.clone())?,
+            ReferenceStep::SaveLoadContinue { extra_days } => {
+                session = load(&session.save()?)?;
+                advance_days(&mut session, *extra_days)?;
+            }
+            ReferenceStep::VerifyReplayMatchesCurrent => {
+                // o cabecalho leva o hash atual, e `replay` o confere
+                replay(uaifoot_save::decode(&session.save()?)?)?;
+            }
+        }
+    }
+    session.content_hash()
+}
+
+fn advance_days(session: &mut GameSession, days: u16) -> Result<(), EngineError> {
+    let alvo = session.state.world.data.add_days(i32::from(days))?;
+    run_until(session, ModoAvanco::AteData(alvo), |_| {
+        ControlFlow::Continue(())
+    })?;
+    Ok(())
 }

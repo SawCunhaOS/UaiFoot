@@ -6,8 +6,19 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# nunca ligar `parallel` aqui: o wasm e single-thread (AD-10)
 [dependencies]
 uaifoot-engine.workspace = true
+wasm-bindgen.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test.workspace = true
 
 [lints]
 workspace = true
