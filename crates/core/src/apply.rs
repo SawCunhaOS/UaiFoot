@@ -8,8 +8,10 @@ use crate::{
     OrderKey, PlayerId, Ref, StadiumId, Sumula, SystemTag, TmpRef, UserCommand, World,
 };
 
-const MORAL_MIN: i64 = 1;
-const MORAL_MAX: i64 = 99;
+const MORAL_MIN: i64 = 0;
+const MORAL_MAX: i64 = 100;
+const CONDICAO_MIN: i64 = 0;
+const CONDICAO_MAX: i64 = 100;
 
 /// ID alocado por um [`Command::Create`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -39,6 +41,12 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             let moral = i64::from(player.estado.moral).saturating_add(delta);
             // o clamp garante que cabe em u8
             player.estado.moral = moral.clamp(MORAL_MIN, MORAL_MAX) as u8;
+        }
+        Command::DeltaCondicao { jogador, delta } => {
+            let player = world.jogadores.get_mut(existing(jogador)?)?;
+            let condicao = i64::from(player.estado.condicao).saturating_add(delta);
+            // o clamp garante que cabe em u8
+            player.estado.condicao = condicao.clamp(CONDICAO_MIN, CONDICAO_MAX) as u8;
         }
         Command::DeltaCapacidade { estadio, delta } => {
             let stadium = world.estadios.get_mut(existing(estadio)?)?;
@@ -109,9 +117,29 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             estado.lesao = estado.lesao.max(dias);
             estado.lesao_desde = Some(desde);
         }
-        Command::Desgastar { jogador, queda } => {
+        Command::DecrementarLesao { jogador, dias } => {
             let estado = &mut world.jogadores.get_mut(existing(jogador)?)?.estado;
-            estado.condicao = estado.condicao.saturating_sub(queda).clamp(1, 99);
+            estado.lesao = estado.lesao.saturating_sub(dias);
+            if estado.lesao == 0 {
+                estado.lesao_desde = None;
+            }
+        }
+        Command::DecrementarSuspensao { jogador, jogos } => {
+            let estado = &mut world.jogadores.get_mut(existing(jogador)?)?.estado;
+            estado.suspensao = estado.suspensao.saturating_sub(jogos);
+            if estado.suspensao == 0 {
+                estado.suspensao_desde = None;
+            }
+        }
+        Command::AtualizarForma { jogador, forma } => {
+            world.jogadores.get_mut(existing(jogador)?)?.estado.forma = forma.min(100);
+        }
+        Command::RegistrarAtuacaoDia { jogador, data } => {
+            world
+                .jogadores
+                .get_mut(existing(jogador)?)?
+                .estado
+                .atuou_no_dia = Some(data);
         }
         Command::EncerrarPosJogo => world.pos_jogo.clear(),
         Command::DefinirEscalacao { clube, escalacao } => {
@@ -285,6 +313,56 @@ fn resolve(
             Some(AllocatedId::Player(id)) => Command::DeltaMoral {
                 jogador: Ref::Id(id),
                 delta,
+            },
+            _ => return Err(unresolved(tmp)),
+        },
+        Command::DeltaCondicao {
+            jogador: Ref::Tmp(tmp),
+            delta,
+        } => match find(tmp) {
+            Some(AllocatedId::Player(id)) => Command::DeltaCondicao {
+                jogador: Ref::Id(id),
+                delta,
+            },
+            _ => return Err(unresolved(tmp)),
+        },
+        Command::DecrementarLesao {
+            jogador: Ref::Tmp(tmp),
+            dias,
+        } => match find(tmp) {
+            Some(AllocatedId::Player(id)) => Command::DecrementarLesao {
+                jogador: Ref::Id(id),
+                dias,
+            },
+            _ => return Err(unresolved(tmp)),
+        },
+        Command::DecrementarSuspensao {
+            jogador: Ref::Tmp(tmp),
+            jogos,
+        } => match find(tmp) {
+            Some(AllocatedId::Player(id)) => Command::DecrementarSuspensao {
+                jogador: Ref::Id(id),
+                jogos,
+            },
+            _ => return Err(unresolved(tmp)),
+        },
+        Command::AtualizarForma {
+            jogador: Ref::Tmp(tmp),
+            forma,
+        } => match find(tmp) {
+            Some(AllocatedId::Player(id)) => Command::AtualizarForma {
+                jogador: Ref::Id(id),
+                forma,
+            },
+            _ => return Err(unresolved(tmp)),
+        },
+        Command::RegistrarAtuacaoDia {
+            jogador: Ref::Tmp(tmp),
+            data,
+        } => match find(tmp) {
+            Some(AllocatedId::Player(id)) => Command::RegistrarAtuacaoDia {
+                jogador: Ref::Id(id),
+                data,
             },
             _ => return Err(unresolved(tmp)),
         },

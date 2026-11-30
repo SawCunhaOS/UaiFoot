@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 12;
+pub const FORMAT_VERSION: u32 = 13;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 
@@ -345,11 +345,13 @@ mod tests {
                 lesao_desde: Some(data),
                 suspensao_desde: Some(data),
                 craque_bicho_dobrado: true,
+                atuou_no_dia: Some(data),
             },
             notas_temporada: uaifoot_core::SeasonRatingStats {
                 jogos_avaliados: 10,
                 soma_meias_estrelas: 160,
                 historico_recente: vec![Some(16), None],
+                ultimas_notas_validas: vec![16],
             },
         };
         let regras_jogadores = PlayerRulesDef {
@@ -364,6 +366,7 @@ mod tests {
             },
             caracteristicas: vec![TraitId("Veloz".to_owned())],
             pesos: [(Position::Mc, [(Attribute::Passe, 10_000)].into())].into(),
+            recuperacao: uaifoot_core::rules::RecoveryRules::default(),
         };
         let world = World {
             data,

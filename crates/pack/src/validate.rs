@@ -6,7 +6,7 @@ use serde::de::DeserializeOwned;
 use uaifoot_core::Slug;
 use uaifoot_rules::{
     Attribute, Calendario, CompetitionDef, LawsDef, PlayerRulesDef, Position, RatingTableDef,
-    RegrasTatica, ReviewablePlay, RuleSet,
+    RecoveryRules, RegrasTatica, ReviewablePlay, RuleSet,
 };
 
 use crate::manifest::MANIFEST_PATH;
@@ -317,6 +317,77 @@ fn check_player_rules(regras: &PlayerRulesDef) -> Result<(), PackError> {
                 // como no arquivo: `GOL`, `CA`
                 format!("{posicao:?}").to_uppercase()
             )));
+        }
+    }
+    check_recovery_rules(&regras.recuperacao)?;
+    Ok(())
+}
+
+fn check_recovery_rules(rec: &RecoveryRules) -> Result<(), PackError> {
+    let erro = |campo: &str, motivo: &str| {
+        Err(PackError::InvalidPlayerRules {
+            caminho: PLAYER_RULES_PATH.to_owned(),
+            campo: campo.to_owned(),
+            motivo: motivo.to_owned(),
+        })
+    };
+    check_contiguous_bands(
+        "recuperacao.faixas_resistencia",
+        &rec.faixas_resistencia,
+        1,
+        99,
+    )?;
+    check_contiguous_bands("recuperacao.faixas_idade", &rec.faixas_idade, 0, 99)?;
+    for linha in &rec.ganho_condicao {
+        for &ganho in linha {
+            if !(1..=100).contains(&ganho) {
+                return erro("recuperacao.ganho_condicao", "ganho diario deve ser 1..=100");
+            }
+        }
+    }
+    if !(1..=20).contains(&rec.janela_forma) {
+        return erro("recuperacao.janela_forma", "deve ser 1..=20");
+    }
+    if rec.delta_moral_vitoria <= 0 {
+        return erro("recuperacao.delta_moral_vitoria", "deve ser positivo");
+    }
+    if rec.delta_moral_derrota >= 0 {
+        return erro("recuperacao.delta_moral_derrota", "deve ser negativo");
+    }
+    if rec.delta_moral_titular <= 0 {
+        return erro("recuperacao.delta_moral_titular", "deve ser positivo");
+    }
+    if rec.delta_moral_banco >= 0 {
+        return erro("recuperacao.delta_moral_banco", "deve ser negativo");
+    }
+    Ok(())
+}
+
+fn check_contiguous_bands(
+    campo: &str,
+    faixas: &[(u8, u8); 4],
+    inicio: u8,
+    fim: u8,
+) -> Result<(), PackError> {
+    let erro = |motivo: &str| {
+        Err(PackError::InvalidPlayerRules {
+            caminho: PLAYER_RULES_PATH.to_owned(),
+            campo: campo.to_owned(),
+            motivo: motivo.to_owned(),
+        })
+    };
+    if faixas[0].0 > inicio || faixas[3].1 < fim {
+        return erro("faixas devem cobrir todo o dominio sem lacunas");
+    }
+    for (i, &(min, max)) in faixas.iter().enumerate() {
+        if min > max {
+            return erro("faixa com min > max");
+        }
+        if i > 0 {
+            let prev_max = faixas[i - 1].1;
+            if prev_max.checked_add(1) != Some(min) {
+                return erro("faixas com lacuna ou sobreposicao");
+            }
         }
     }
     Ok(())

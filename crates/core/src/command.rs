@@ -71,8 +71,10 @@ pub enum NewEntity {
 pub enum Command {
     /// Cria uma entidade; o ID real so e alocado na aplicacao.
     Create { tmp: TmpRef, entity: NewEntity },
-    /// Soma a moral, presa em `1..=99`.
+    /// Soma a moral, saturada em `0..=100`.
     DeltaMoral { jogador: Ref<PlayerId>, delta: i64 },
+    /// Soma a condicao fisica, saturada em `0..=100`.
+    DeltaCondicao { jogador: Ref<PlayerId>, delta: i64 },
     /// Soma a capacidade, presa em `0..=u32::MAX`.
     DeltaCapacidade { estadio: Ref<StadiumId>, delta: i64 },
     /// Grava uma opcao ajustavel; opcao fixa ou valor invalido e erro.
@@ -114,8 +116,14 @@ pub enum Command {
         dias: u16,
         desde: Date,
     },
-    /// Tira `queda` da condicao, presa em `1..=99`.
-    Desgastar { jogador: Ref<PlayerId>, queda: u8 },
+    /// Desconta `dias` de lesao ativa; ao zerar limpa `lesao_desde`.
+    DecrementarLesao { jogador: Ref<PlayerId>, dias: u16 },
+    /// Desconta `jogos` de suspensao ativa; ao zerar limpa `suspensao_desde`.
+    DecrementarSuspensao { jogador: Ref<PlayerId>, jogos: u8 },
+    /// Atualiza a forma recente do atleta (`0..=100`).
+    AtualizarForma { jogador: Ref<PlayerId>, forma: u8 },
+    /// Registra que o atleta atuou em partida na `data` informada.
+    RegistrarAtuacaoDia { jogador: Ref<PlayerId>, data: Date },
     /// Descarta as sumulas ja processadas.
     EncerrarPosJogo,
     /// Grava a tatica do clube; inelegivel ou escalacao invalida e erro.
@@ -145,6 +153,7 @@ pub enum Command {
 pub enum CommandKindTag {
     Create,
     DeltaMoral,
+    DeltaCondicao,
     DeltaCapacidade,
     DefinirOpcao,
     Enqueue,
@@ -156,7 +165,10 @@ pub enum CommandKindTag {
     Suspender,
     DefinirAmarelos,
     Lesionar,
-    Desgastar,
+    DecrementarLesao,
+    DecrementarSuspensao,
+    AtualizarForma,
+    RegistrarAtuacaoDia,
     EncerrarPosJogo,
     DefinirEscalacao,
     DefinirNumeracao,
@@ -169,6 +181,7 @@ impl Command {
         match self {
             Self::Create { .. } => CommandKindTag::Create,
             Self::DeltaMoral { .. } => CommandKindTag::DeltaMoral,
+            Self::DeltaCondicao { .. } => CommandKindTag::DeltaCondicao,
             Self::DeltaCapacidade { .. } => CommandKindTag::DeltaCapacidade,
             Self::DefinirOpcao(_) => CommandKindTag::DefinirOpcao,
             Self::Enqueue(_) => CommandKindTag::Enqueue,
@@ -180,7 +193,10 @@ impl Command {
             Self::Suspender { .. } => CommandKindTag::Suspender,
             Self::DefinirAmarelos { .. } => CommandKindTag::DefinirAmarelos,
             Self::Lesionar { .. } => CommandKindTag::Lesionar,
-            Self::Desgastar { .. } => CommandKindTag::Desgastar,
+            Self::DecrementarLesao { .. } => CommandKindTag::DecrementarLesao,
+            Self::DecrementarSuspensao { .. } => CommandKindTag::DecrementarSuspensao,
+            Self::AtualizarForma { .. } => CommandKindTag::AtualizarForma,
+            Self::RegistrarAtuacaoDia { .. } => CommandKindTag::RegistrarAtuacaoDia,
             Self::EncerrarPosJogo => CommandKindTag::EncerrarPosJogo,
             Self::DefinirEscalacao { .. } => CommandKindTag::DefinirEscalacao,
             Self::DefinirNumeracao { .. } => CommandKindTag::DefinirNumeracao,
@@ -194,10 +210,14 @@ impl Command {
         match self {
             Self::Create { tmp, .. } => tmp.0,
             Self::DeltaMoral { jogador, .. }
+            | Self::DeltaCondicao { jogador, .. }
             | Self::Suspender { jogador, .. }
             | Self::DefinirAmarelos { jogador, .. }
             | Self::Lesionar { jogador, .. }
-            | Self::Desgastar { jogador, .. }
+            | Self::DecrementarLesao { jogador, .. }
+            | Self::DecrementarSuspensao { jogador, .. }
+            | Self::AtualizarForma { jogador, .. }
+            | Self::RegistrarAtuacaoDia { jogador, .. }
             | Self::RegistrarNotaJogador { jogador, .. } => jogador.raw(),
             Self::DeltaCapacidade { estadio, .. } => estadio.raw(),
             Self::RegistrarResultado { partida, .. }

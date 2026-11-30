@@ -47,6 +47,12 @@ pub enum PackError {
         campo: String,
         motivo: String,
     },
+    #[error("{caminho}: regra de jogadores invalida no campo {campo}: {motivo}")]
+    InvalidPlayerRules {
+        caminho: String,
+        campo: String,
+        motivo: String,
+    },
     #[error("{caminho}: arbitro {arbitro:?} invalido no campo {campo}: {motivo}")]
     InvalidReferee {
         caminho: String,

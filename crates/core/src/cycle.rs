@@ -1,10 +1,10 @@
 //! O ciclo fixo do dia: etapas-barreira sobre [`World`].
 
 use crate::{
-    Atuacao, Command, CoreError, EventPriority, Fixture, GameEvent, GameEventKind, LimiteTrocas,
-    MatchId, MatchInput, OrderKey, Ref, Stage, System, SystemTag, TiebreakMode, UserCommand, World,
-    apply, apply_stage_batch, compute_match_ratings, escalar, escalar_arbitro, par_map_sorted,
-    partidas_do_dia, queda_condicao, simular,
+    Atuacao, Command, CoreError, DailyRecovery, EventPriority, Fixture, GameEvent, GameEventKind,
+    LimiteTrocas, MatchId, MatchInput, OrderKey, PostMatchRecovery, Ref, Stage, System, SystemTag,
+    TiebreakMode, UserCommand, World, apply, apply_stage_batch, compute_match_ratings, escalar,
+    escalar_arbitro, par_map_sorted, partidas_do_dia, queda_condicao, simular,
 };
 
 impl Stage {
@@ -359,19 +359,24 @@ fn pos_jogo(world: &World, a: &Atuacao, limite: u8, commands: &mut Vec<Command>)
             desde,
         });
     }
-    // sem queda nao ha comando: o clamp de `Desgastar` mexeria num 100
+    // sem queda nao ha comando
     let queda = queda_condicao(a.minutos, player.atributos.fisicos.resistencia);
     if queda > 0 {
-        commands.push(Command::Desgastar { jogador, queda });
+        commands.push(Command::DeltaCondicao {
+            jogador,
+            delta: -i64::from(queda),
+        });
     }
 }
 
 /// Os sistemas do jogo.
-pub fn default_systems(partidas: &MatchDay) -> [&dyn System; 6] {
+pub fn default_systems(partidas: &MatchDay) -> [&dyn System; 8] {
     [
         &UserCommands,
         partidas,
         &PostMatch,
+        &PostMatchRecovery,
+        &DailyRecovery,
         &Milestone(
             Stage::DayReport,
             EventPriority::Silencioso,

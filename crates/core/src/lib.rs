@@ -26,9 +26,10 @@ pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, Syst
 pub use competitions::{Fixture, TipoPartida, partidas_do_dia};
 pub use cycle::{MatchDay, PostMatch, default_systems, run_day};
 pub use entities::{
-    Attributes, Club, Coach, Cores, GoalkeeperAttrs, MAX_HISTORICO_NOTAS, MentalAttrs, Nation,
-    PhysicalAttrs, Player, PlayerState, Referee, SeasonRatingStats, Setor, Stadium, TechnicalAttrs,
-    Uniforme, VarEfetivo, escalar_arbitro, forca_efetiva_posicao, var_efetivo,
+    Attributes, Club, Coach, Cores, GoalkeeperAttrs, MAX_HISTORICO_NOTAS, MAX_JANELA_FORMA,
+    MentalAttrs, Nation, PhysicalAttrs, Player, PlayerState, Referee, SeasonRatingStats, Setor,
+    Stadium, TechnicalAttrs, Uniforme, VarEfetivo, escalar_arbitro, forca_efetiva_posicao,
+    var_efetivo,
 };
 pub use error::CoreError;
 pub use events::{EventKind, EventPriority, GameEvent, GameEventKind, Lance, LanceComissao};
@@ -37,7 +38,9 @@ pub use ids::{
     RefereeId, StadiumId, TmpRef,
 };
 pub use inbox::{Decisao, Motivo, Resposta, politica_padrao};
-pub use living_world::{Entrada, Lesao, queda_condicao, sortear_lesao};
+pub use living_world::{
+    DailyRecovery, Entrada, Lesao, PostMatchRecovery, queda_condicao, sortear_lesao,
+};
 pub use match_sim::{
     AdjudicationResult, Arbitro, Atuacao, EmCampo, LimiteTrocas, Lineup, MatchInput, MatchPhase,
     MatchResult, MatchState, PlayCall, PlayTruth, PlayerMatchRating, RatingBreakdownItem,

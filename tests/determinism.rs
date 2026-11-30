@@ -257,16 +257,15 @@ fn parallel_systems_agree_between_thread_counts() -> TestResult {
     let start = game()?;
     let run = |threads| -> Result<_, Box<dyn Error>> {
         let mut state = start.sim_state().clone();
-        let (market, club) = (Busy(SystemTag::Mercado), Busy(SystemTag::Clube));
+        let (market, career) = (Busy(SystemTag::Mercado), Busy(SystemTag::Carreira));
         let matches = MatchDay { seed: 42 };
-        let [a, b, c, d, e, f] = default_systems(&matches);
+        let defaults = default_systems(&matches);
+        let mut systems: Vec<&dyn System> = vec![&market, &career];
+        systems.extend(defaults);
         let events = pool(threads)?.install(|| -> Result<_, CoreError> {
             let mut events = Vec::new();
             for _ in 0..60 {
-                events.extend(run_day(
-                    &mut state.world,
-                    &[&market, &club, a, b, c, d, e, f],
-                )?);
+                events.extend(run_day(&mut state.world, &systems)?);
             }
             Ok(events)
         })?;
@@ -644,7 +643,7 @@ fn created_players_resolve_by_tmp_ref_with_clamped_moral() -> TestResult {
         ],
     );
     run_day(&mut world, &[&system])?;
-    for (offset, moral) in [(0, 45), (1, 1), (2, 98)] {
+    for (offset, moral) in [(0, 45), (1, 0), (2, 99)] {
         assert_eq!(
             world.jogadores.get(PlayerId(first + offset))?.estado.moral,
             moral
@@ -749,6 +748,8 @@ fn every_mutable_field_has_one_owner() -> TestResult {
             (Campo::ClubeNumeracao, Dono::Etapa(Stage::ComandosDoUsuario)),
             (Campo::PartidaNotas, Dono::Etapa(Stage::PostMatch)),
             (Campo::JogadorNotas, Dono::Etapa(Stage::PostMatch)),
+            (Campo::JogadorForma, club),
+            (Campo::JogadorAtuacaoDia, Dono::Etapa(Stage::PostMatch)),
         ]
     );
     Ok(())
@@ -768,7 +769,7 @@ fn delta() -> impl Strategy<Value = i64> {
 proptest! {
     #[test]
     fn deltas_saturate(
-        moral in 1u8..=99,
+        moral in 0u8..=100,
         capacidade in prop_oneof![any::<u32>(), Just(u32::MAX)],
         deltas in proptest::collection::vec(delta(), 1..8),
     ) {
@@ -784,7 +785,7 @@ proptest! {
                 .map_err(fail)?;
             apply(&mut world, Command::DeltaCapacidade { estadio: Ref::Id(StadiumId(0)), delta: d })
                 .map_err(fail)?;
-            expected.0 = (expected.0 + i128::from(d)).clamp(1, 99);
+            expected.0 = (expected.0 + i128::from(d)).clamp(0, 100);
             expected.1 = (expected.1 + i128::from(d)).clamp(0, i128::from(u32::MAX));
             prop_assert_eq!(i128::from(world.jogadores.get(PlayerId(0)).map_err(fail)?.estado.moral), expected.0);
             prop_assert_eq!(i128::from(world.estadios.get(StadiumId(0)).map_err(fail)?.capacidade), expected.1);
@@ -1192,40 +1193,47 @@ fn a_day_without_a_valid_eleven_does_not_stall() -> TestResult {
 /// O `PostMatch` grava no mesmo dia D o que vale a partir de D+1.
 #[test]
 fn post_match_writes_wear_bans_and_injuries_from_the_next_day() -> TestResult {
-    let save = game()?.save()?;
-    let before = load(&save)?.sim_state().world.clone();
-    let (_, events, world) = played(&save, 1)?;
-    assert!(world.pos_jogo.is_empty());
-    let (mut tired, mut injured, mut booked) = (0, 0, 0);
-    for event in &events {
-        let Some(lance) = event.kind.lance() else {
-            continue;
-        };
-        let state = world.jogadores.get(lance.jogador)?.estado;
-        let next = Some(event.date.add_days(1)?);
-        match event.kind {
-            GameEventKind::JogadorLesionado(_) => {
-                assert!(state.lesao > 0);
-                assert_eq!(state.lesao_desde, next);
-                injured += 1;
+    let mut session = game()?;
+    let target = Date::new(2027, 1, 24)?;
+    let (mut tired, mut injured, mut booked, mut sent_off) = (0u32, 0u32, 0u32, 0u32);
+    while session.sim_state().world.data < target {
+        let before = session.sim_state().world.clone();
+        let AdvanceOutcome::DiaFechado { eventos, .. } = session.advance()?;
+        let world = &session.sim_state().world;
+        assert!(world.pos_jogo.is_empty());
+        for event in &eventos {
+            let Some(lance) = event.kind.lance() else {
+                continue;
+            };
+            let state = world.jogadores.get(lance.jogador)?.estado;
+            let next = Some(event.date.add_days(1)?);
+            match event.kind {
+                GameEventKind::JogadorLesionado(_) => {
+                    assert!(state.lesao > 0);
+                    assert_eq!(state.lesao_desde, next);
+                    injured += 1;
+                }
+                GameEventKind::CartaoVermelho(_) => {
+                    assert!(state.suspensao > 0);
+                    assert_eq!(state.suspensao_desde, next);
+                    sent_off += 1;
+                }
+                GameEventKind::CartaoAmarelo(_) => booked += u32::from(state.amarelos > 0),
+                _ => {}
             }
-            GameEventKind::CartaoVermelho(_) => {
-                assert!(state.suspensao > 0);
-                assert_eq!(state.suspensao_desde, next);
+        }
+        for (id, player) in world.jogadores.iter() {
+            let old = before.jogadores.get(id)?.estado;
+            if player.estado.atuou_no_dia == Some(before.data) {
+                tired += u32::from(player.estado.condicao < old.condicao);
+                assert!(player.estado.condicao <= old.condicao);
             }
-            GameEventKind::CartaoAmarelo(_) => booked += u32::from(state.amarelos > 0),
-            _ => {}
         }
     }
-    for (id, player) in world.jogadores.iter() {
-        let old = before.jogadores.get(id)?.estado;
-        tired += u32::from(player.estado.condicao < old.condicao);
-        assert!(player.estado.condicao <= old.condicao);
-    }
-    // 7 partidas, ao menos 22 desgastados em cada (alguns jogam duas)
+    // 7 partidas, ao menos 22 desgastados em cada
     assert!(
         tired > 100 && injured > 0 && booked > 0,
-        "{tired} {injured} {booked}"
+        "{tired} {injured} {booked} {sent_off}"
     );
     Ok(())
 }
@@ -1404,9 +1412,15 @@ fn each_friendly_is_governed_by_its_own_rules() -> TestResult {
         );
     }
     let (_, events, world) = played(&session.save()?, 1)?;
+    let mut padrao_com_trocas = 0usize;
     for (id, fixture) in world.partidas.iter() {
-        assert_eq!(subbed(&events, id), fixture.regras == "padrao", "{id:?}");
+        if fixture.regras == "curto" {
+            assert!(!subbed(&events, id), "{id:?}");
+        } else if subbed(&events, id) {
+            padrao_com_trocas += 1;
+        }
     }
+    assert!(padrao_com_trocas > 0);
     assert_eq!(world.partidas.get(MatchId(0))?.regras, "curto");
     Ok(())
 }

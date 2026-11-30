@@ -129,6 +129,64 @@ pub struct PotentialThresholds {
     pub muito_alto: u8,
 }
 
+/// Tabela inteira de recuperacao diaria, janela de forma recente e deltas de
+/// moral por resultado e participacao.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RecoveryRules {
+    /// Quatro faixas inclusivas `(min, max)` de resistencia cobrindo `1..=99`.
+    pub faixas_resistencia: [(u8, u8); 4],
+    /// Quatro faixas inclusivas `(min, max)` de idade cobrindo `0..=99`.
+    pub faixas_idade: [(u8, u8); 4],
+    /// Ganho diario de condicao em dia sem jogo: `[faixa_resistencia][faixa_idade]`.
+    pub ganho_condicao: [[u8; 4]; 4],
+    /// Quantidade de ultimas notas validas usadas no calculo da forma (`1..=20`).
+    pub janela_forma: u8,
+    pub delta_moral_vitoria: i8,
+    pub delta_moral_derrota: i8,
+    pub delta_moral_titular: i8,
+    pub delta_moral_banco: i8,
+}
+
+impl Default for RecoveryRules {
+    fn default() -> Self {
+        Self {
+            faixas_resistencia: [(1, 49), (50, 69), (70, 84), (85, 99)],
+            faixas_idade: [(0, 23), (24, 28), (29, 32), (33, 99)],
+            ganho_condicao: [
+                [16, 14, 11, 8],
+                [19, 17, 14, 10],
+                [22, 20, 16, 12],
+                [26, 23, 19, 15],
+            ],
+            janela_forma: 5,
+            delta_moral_vitoria: 2,
+            delta_moral_derrota: -2,
+            delta_moral_titular: 1,
+            delta_moral_banco: -1,
+        }
+    }
+}
+
+impl RecoveryRules {
+    /// Ganho inteiro de condicao para `(resistencia, idade)` na tabela.
+    pub fn ganho_condicao_para(&self, resistencia: u8, idade: u8) -> u8 {
+        let r_idx = band_index(&self.faixas_resistencia, resistencia);
+        let i_idx = band_index(&self.faixas_idade, idade);
+        self.ganho_condicao[r_idx][i_idx]
+    }
+}
+
+fn band_index(faixas: &[(u8, u8); 4], valor: u8) -> usize {
+    if let Some(idx) = faixas
+        .iter()
+        .position(|&(min, max)| (min..=max).contains(&valor))
+    {
+        return idx;
+    }
+    if valor < faixas[0].0 { 0 } else { 3 }
+}
+
 /// `regras/jogadores.ron`.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -140,6 +198,8 @@ pub struct PlayerRulesDef {
     /// Peso de cada atributo na forca de cada posicao, em pontos-base; os
     /// pesos de uma posicao somam 10_000 e atributo ausente pesa zero.
     pub pesos: BTreeMap<Position, BTreeMap<Attribute, u16>>,
+    /// Tabela de recuperacao diaria, janela de forma e deltas de moral.
+    pub recuperacao: RecoveryRules,
 }
 
 impl PlayerRulesDef {

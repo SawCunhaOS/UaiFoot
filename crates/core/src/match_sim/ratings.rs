@@ -314,7 +314,7 @@ pub fn compute_match_ratings_for_result(
             Ok(player) => {
                 let queda = queda_condicao(atuacao.minutos, player.atributos.fisicos.resistencia);
                 if queda > 0 {
-                    player.estado.condicao.saturating_sub(queda).clamp(1, 99)
+                    player.estado.condicao.saturating_sub(queda).min(100)
                 } else {
                     player.estado.condicao
                 }

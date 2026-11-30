@@ -32,8 +32,8 @@ pub use uaifoot_save::{
     SaveHeader, decode as decode_save, encode as encode_save,
 };
 pub use views::{
-    MatchRatingsView, PlayerRatingView, RatingItemView, TacticsView, TitularView,
-    match_ratings_view, player_view, project_match_ratings, tactics_view,
+    MatchRatingsView, PlayerRatingView, RatingItemView, SquadPlayerView, SquadView, TacticsView,
+    TitularView, match_ratings_view, player_view, project_match_ratings, squad_view, tactics_view,
 };
 
 #[cfg(test)]

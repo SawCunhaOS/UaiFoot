@@ -23,9 +23,11 @@
 //! | `pos_jogo`                 | etapa `MatchDay` (o `PostMatch` so a esvazia)     |
 //! | `clubes[].escalacao`       | etapa `ComandosDoUsuario`                         |
 //! | `clubes[].numeracao`       | etapa `ComandosDoUsuario`                         |
-//! | `jogadores[].estado.condicao` | etapa `PostMatch`                              |
-//! | `jogadores[].estado` disciplina (`amarelos`, `suspensao*`) | etapa `PostMatch` |
-//! | `jogadores[].estado` lesao (`lesao`, `lesao_desde`) | etapa `PostMatch`        |
+//! | `jogadores[].estado.condicao` | etapa `PostMatch` (delta saturado em `PostMatch`/`Club`) |
+//! | `jogadores[].estado.forma` | etapa `Club`                                      |
+//! | `jogadores[].estado.atuou_no_dia` | etapa `PostMatch`                          |
+//! | `jogadores[].estado` disciplina (`amarelos`, `suspensao*`) | etapa `PostMatch` (desconto em `Club` quando `desde <= D`) |
+//! | `jogadores[].estado` lesao (`lesao`, `lesao_desde`) | etapa `PostMatch` (desconto em `Club` quando `desde <= D`) |
 //! | `partidas[].notas`         | etapa `PostMatch`                                 |
 //! | `jogadores[].notas_temporada` e `craque_bicho_dobrado` | etapa `PostMatch`     |
 
@@ -138,10 +140,12 @@ pub enum Campo {
     ClubeNumeracao,
     PartidaNotas,
     JogadorNotas,
+    JogadorForma,
+    JogadorAtuacaoDia,
 }
 
 impl Campo {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 20] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -160,6 +164,8 @@ impl Campo {
         Self::ClubeNumeracao,
         Self::PartidaNotas,
         Self::JogadorNotas,
+        Self::JogadorForma,
+        Self::JogadorAtuacaoDia,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -172,14 +178,17 @@ impl Campo {
             | Self::JogadorDisciplina
             | Self::JogadorLesao
             | Self::PartidaNotas
-            | Self::JogadorNotas => Dono::Etapa(Stage::PostMatch),
+            | Self::JogadorNotas
+            | Self::JogadorAtuacaoDia => Dono::Etapa(Stage::PostMatch),
             Self::ComandosDoUsuario
             | Self::Opcoes
             | Self::ClubeEscalacao
             | Self::ClubeNumeracao => Dono::Etapa(Stage::ComandosDoUsuario),
-            Self::Jogadores | Self::JogadorMoral | Self::Estadios | Self::EstadioCapacidade => {
-                Dono::Etapa(Stage::Club)
-            }
+            Self::Jogadores
+            | Self::JogadorMoral
+            | Self::JogadorForma
+            | Self::Estadios
+            | Self::EstadioCapacidade => Dono::Etapa(Stage::Club),
         }
     }
 }

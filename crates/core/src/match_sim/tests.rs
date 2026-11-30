@@ -187,6 +187,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
                     lesao_desde: None,
                     suspensao_desde: None,
                     craque_bicho_dobrado: false,
+                    atuou_no_dia: None,
                 },
                 notas_temporada: crate::SeasonRatingStats::default(),
             };

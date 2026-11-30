@@ -112,6 +112,8 @@ pub struct Atuacao {
     pub jogador: PlayerId,
     /// Clube pelo qual atuou na partida.
     pub clube: ClubId,
+    /// Comecou a partida como titular (vs entrou do banco).
+    pub titular: bool,
     /// Posicao em que atuou na partida.
     pub posicao: Position,
     /// Forca efetiva na posicao (`0..=100`), usada na base da nota.
@@ -148,6 +150,7 @@ impl Atuacao {
         Self {
             jogador,
             clube,
+            titular: false,
             posicao,
             forca,
             minutos: 0,
@@ -431,7 +434,7 @@ impl MatchState {
                 let forca_bps = forca_efetiva_posicao(p, posicao, &world.regras_jogadores);
                 let forca = ((u32::from(forca_bps) + 50) / 100).min(100) as u8;
                 jogadores.push(em_campo(world, id, posicao, do_dia, dia_do_goleiro, false)?);
-                state.atuar_em(id, lineup.clube, posicao, forca);
+                state.atuar_em(id, lineup.clube, posicao, forca, true);
             }
             let mut banco = Vec::with_capacity(lineup.reservas.len());
             for &id in &lineup.reservas {

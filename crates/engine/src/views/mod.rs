@@ -2,10 +2,12 @@
 
 pub mod match_live;
 pub mod player;
+pub mod squad;
 pub mod tactics;
 
 pub use match_live::{
     MatchRatingsView, PlayerRatingView, RatingItemView, match_ratings_view, project_match_ratings,
 };
 pub use player::player_view;
+pub use squad::{SquadPlayerView, SquadView, squad_view};
 pub use tactics::{TacticsView, TitularView, tactics_view};

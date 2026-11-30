@@ -227,7 +227,7 @@ impl MatchState {
             &world.regras_jogadores,
         );
         let forca = ((u32::from(forca_bps) + 50) / 100).min(100) as u8;
-        self.atuar_em(entra, clube, posicao, forca);
+        self.atuar_em(entra, clube, posicao, forca, false);
         let time = &mut self.times[lado];
         time.banco.remove(banco);
         time.jogadores.remove(saida);
@@ -252,10 +252,15 @@ impl MatchState {
         clube: crate::ClubId,
         posicao: Position,
         forca: u8,
+        titular: bool,
     ) {
-        self.atuacoes
+        let entry = self
+            .atuacoes
             .entry(jogador)
             .or_insert_with(|| super::Atuacao::em_partida(jogador, clube, posicao, forca));
+        if titular {
+            entry.titular = true;
+        }
     }
 
     /// Abre a ficha do atleta na partida.

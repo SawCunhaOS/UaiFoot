@@ -319,6 +319,7 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
                 lesao_desde: None,
                 suspensao_desde: None,
                 craque_bicho_dobrado: false,
+                atuou_no_dia: None,
             },
             notas_temporada: uaifoot_core::SeasonRatingStats::default(),
         };

@@ -24,4 +24,8 @@ pub struct PlayerView {
     pub media_temporada: Option<f32>,
     /// Historico recente de notas em estrelas (`None` = `"s/n"`).
     pub historico_notas: Vec<Option<f32>>,
+    /// Forma recente em estrelas (`0.5..=10.0`) sobre as ultimas notas validas, ignorando `"s/n"`.
+    pub forma_estrelas: Option<f32>,
+    /// Disponivel para jogar na data atual do mundo (sem lesao/suspensao vigente).
+    pub disponivel: bool,
 }

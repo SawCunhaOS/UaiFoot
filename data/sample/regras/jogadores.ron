@@ -21,4 +21,19 @@
         SA: {Finalizacao: 2400, Drible: 1900, Passe: 1500, Decisao: 1500, Velocidade: 1500, Posicionamento: 1200},
         CA: {Finalizacao: 3200, Cabeceio: 1800, Posicionamento: 1800, Forca: 1300, Velocidade: 1000, Decisao: 900},
     },
+    recuperacao: (
+        faixas_resistencia: ((1, 49), (50, 69), (70, 84), (85, 99)),
+        faixas_idade: ((0, 23), (24, 28), (29, 32), (33, 99)),
+        ganho_condicao: (
+            (16, 14, 11, 8),
+            (19, 17, 14, 10),
+            (22, 20, 16, 12),
+            (26, 23, 19, 15),
+        ),
+        janela_forma: 5,
+        delta_moral_vitoria: 2,
+        delta_moral_derrota: -2,
+        delta_moral_titular: 1,
+        delta_moral_banco: -1,
+    ),
 )

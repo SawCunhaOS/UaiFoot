@@ -100,11 +100,11 @@ impl Attributes {
 /// O estado dinamico do atleta.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct PlayerState {
-    /// 1..=99; sem valor no pack, o inicial vem da seed.
+    /// 0..=100; sem valor no pack, o inicial vem da seed (`50..=70`).
     pub moral: u8,
     /// 0..=100.
     pub condicao: u8,
-    /// 1..=99.
+    /// 0..=100 (multiplos de 5 quando derivada da forma em meias estrelas).
     pub forma: u8,
     /// Dias que faltam para a lesao sarar; 0 = apto.
     pub lesao: u16,
@@ -119,10 +119,15 @@ pub struct PlayerState {
     pub suspensao_desde: Option<Date>,
     /// Flag de craque do jogo para o dobro do bicho (sem movimentar caixa no `0.1`).
     pub craque_bicho_dobrado: bool,
+    /// Ultima data em que atuou em partida (impede recuperacao fisica no dia do jogo).
+    pub atuou_no_dia: Option<Date>,
 }
 
 /// Limite de entradas guardadas no historico recente de notas do atleta.
 pub const MAX_HISTORICO_NOTAS: usize = 10;
+
+/// Limite maximo da janela circular de notas validas usada na forma recente.
+pub const MAX_JANELA_FORMA: usize = 20;
 
 /// Acumulador de notas da temporada e historico recente (em meias estrelas:
 /// `1..=20` = `0,5..=10,0`; `None` = `"s/n"`).
@@ -134,22 +139,43 @@ pub struct SeasonRatingStats {
     pub soma_meias_estrelas: u32,
     /// Ultimas notas recebidas (mais recente no fim), limitadas a [`MAX_HISTORICO_NOTAS`].
     pub historico_recente: Vec<Option<u8>>,
+    /// Janela fixa das ultimas notas validas (ignora `"s/n"`), limitada a [`MAX_JANELA_FORMA`].
+    pub ultimas_notas_validas: Vec<u8>,
 }
 
 impl SeasonRatingStats {
-    /// Registra uma nota de partida (`None` = `"s/n"` nao altera a media).
+    /// Registra uma nota de partida (`None` = `"s/n"` nao altera a media nem a forma).
     pub fn registrar(&mut self, half_stars: Option<u8>) {
-        if let Some(hs) = half_stars
-            && self.jogos_avaliados < u16::MAX
-        {
-            self.jogos_avaliados += 1;
-            self.soma_meias_estrelas = self.soma_meias_estrelas.saturating_add(u32::from(hs));
+        if let Some(hs) = half_stars {
+            if self.jogos_avaliados < u16::MAX {
+                self.jogos_avaliados += 1;
+                self.soma_meias_estrelas = self.soma_meias_estrelas.saturating_add(u32::from(hs));
+            }
+            if self.ultimas_notas_validas.len() >= MAX_JANELA_FORMA {
+                let excedente = self.ultimas_notas_validas.len() + 1 - MAX_JANELA_FORMA;
+                self.ultimas_notas_validas.drain(..excedente);
+            }
+            self.ultimas_notas_validas.push(hs);
         }
         if self.historico_recente.len() >= MAX_HISTORICO_NOTAS {
             let excedente = self.historico_recente.len() + 1 - MAX_HISTORICO_NOTAS;
             self.historico_recente.drain(..excedente);
         }
         self.historico_recente.push(half_stars);
+    }
+
+    /// Media das ultimas `janela` notas validas em meias estrelas (`1..=20`),
+    /// arredondada ao inteiro mais proximo; `None` se nao houver notas validas.
+    pub fn forma_meias_estrelas(&self, janela: u8) -> Option<u8> {
+        let n = usize::from(janela).min(self.ultimas_notas_validas.len());
+        if n == 0 {
+            return None;
+        }
+        let inicio = self.ultimas_notas_validas.len() - n;
+        let slice = self.ultimas_notas_validas.get(inicio..)?;
+        let soma: u32 = slice.iter().map(|&v| u32::from(v)).sum();
+        let n_u32 = n as u32;
+        Some(((soma + n_u32 / 2) / n_u32).clamp(1, 20) as u8)
     }
 
     /// Media da temporada em centesimos de ponto (`800` = `8,00`), ou `None` se
@@ -193,6 +219,15 @@ impl Player {
 
     pub fn setor(&self) -> Option<Setor> {
         Setor::natural(&self.posicoes)
+    }
+
+    /// Idade em anos completos na `data` informada (sem alterar `nascimento`).
+    pub fn idade_em(&self, data: Date) -> u8 {
+        let anos = data.year().saturating_sub(self.nascimento.year());
+        let antes_aniversario =
+            (data.month(), data.day()) < (self.nascimento.month(), self.nascimento.day());
+        anos.saturating_sub(i32::from(antes_aniversario))
+            .clamp(0, i32::from(u8::MAX)) as u8
     }
 }
 

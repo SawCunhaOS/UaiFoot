@@ -462,12 +462,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
         rejected(&files)?,
         PackError::UnknownSchemaVersion {
             encontrada: 99,
-            suportada: 10
+            suportada: 11
         }
     );
     // campo desconhecido: a sonda de versao o percorre recursivamente
     let deep = format!(
-        "(schema_version: 10, x: {}{})",
+        "(schema_version: 11, x: {}{})",
         "[".repeat(100_000),
         "]".repeat(100_000)
     );
@@ -482,12 +482,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
     let mut named = sample()?;
     named.insert(
         "manifest.ron".to_owned(),
-        b"PackManifest(schema_version: 10, name: \"sample\", date: \"2026-11-29\")".to_vec(),
+        b"PackManifest(schema_version: 11, name: \"sample\", date: \"2026-11-29\")".to_vec(),
     );
     build(&named)?;
     for bad in [
-        "(schema_version: 10, name: \"a+b\", date: \"2026-11-29\")",
-        "(schema_version: 10, name: \"a\", date: \"ontem\")",
+        "(schema_version: 11, name: \"a+b\", date: \"2026-11-29\")",
+        "(schema_version: 11, name: \"a\", date: \"ontem\")",
     ] {
         files.insert("manifest.ron".to_owned(), bad.as_bytes().to_vec());
         let error = rejected(&files)?;
@@ -751,6 +751,71 @@ fn rejects_bad_player_rules() -> TestResult {
             caminho: "regras/jogadores.ron"
         }
     );
+    Ok(())
+}
+
+#[test]
+fn rejects_invalid_recovery_rules_with_invalid_player_rules() -> TestResult {
+    let path = "regras/jogadores.ron";
+    for (from, to, campo_esperado) in [
+        // faixa etaria lacunar (pula 24)
+        (
+            "(0, 23), (24, 28)",
+            "(0, 23), (25, 28)",
+            "recuperacao.faixas_idade",
+        ),
+        // faixa de resistencia com sobreposicao
+        (
+            "(1, 49), (50, 69)",
+            "(1, 50), (50, 69)",
+            "recuperacao.faixas_resistencia",
+        ),
+        // ganho diario zero
+        (
+            "(16, 14, 11, 8)",
+            "(16, 14, 11, 0)",
+            "recuperacao.ganho_condicao",
+        ),
+        // janela de forma fora de 1..=20
+        ("janela_forma: 5", "janela_forma: 0", "recuperacao.janela_forma"),
+        (
+            "janela_forma: 5",
+            "janela_forma: 21",
+            "recuperacao.janela_forma",
+        ),
+        // deltas de moral com sinal invertido
+        (
+            "delta_moral_vitoria: 2",
+            "delta_moral_vitoria: 0",
+            "recuperacao.delta_moral_vitoria",
+        ),
+        (
+            "delta_moral_derrota: -2",
+            "delta_moral_derrota: 0",
+            "recuperacao.delta_moral_derrota",
+        ),
+        (
+            "delta_moral_titular: 1",
+            "delta_moral_titular: 0",
+            "recuperacao.delta_moral_titular",
+        ),
+        (
+            "delta_moral_banco: -1",
+            "delta_moral_banco: 0",
+            "recuperacao.delta_moral_banco",
+        ),
+    ] {
+        let mut files = sample()?;
+        let text = String::from_utf8(files.get(path).ok_or("sem regras")?.clone())?;
+        assert!(text.contains(from), "{from}");
+        files.insert(path.to_owned(), text.replacen(from, to, 1).into_bytes());
+        let error = rejected(&files)?;
+        assert!(
+            matches!(&error, PackError::InvalidPlayerRules { caminho, campo, .. }
+                if caminho == path && campo == campo_esperado),
+            "{to}: {error}"
+        );
+    }
     Ok(())
 }
 

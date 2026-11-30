@@ -72,7 +72,7 @@ fn bans_injuries_and_wear_start_the_next_day() -> Result<(), CoreError> {
         |id| -> Result<u8, CoreError> { Ok(world.jogadores.get(PlayerId(id))?.estado.condicao) };
     assert_eq!(
         [condicao(10)?, condicao(11)?, condicao(12)?, condicao(13)?],
-        [72, 1, 100, 86]
+        [72, 0, 100, 86]
     );
     Ok(())
 }

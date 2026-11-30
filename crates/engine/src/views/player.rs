@@ -1,6 +1,6 @@
 //! Ficha do jogador.
 
-use uaifoot_core::{PlayerId, World};
+use uaifoot_core::{PlayerId, World, apto};
 
 use crate::{EngineError, PlayerView};
 
@@ -26,6 +26,11 @@ pub fn player_view(world: &World, id: PlayerId) -> Result<PlayerView, EngineErro
         .iter()
         .map(|h| h.map(|v| f32::from(v) * 0.5))
         .collect();
+    let janela = world.regras_jogadores.recuperacao.janela_forma;
+    let forma_estrelas = player
+        .notas_temporada
+        .forma_meias_estrelas(janela)
+        .map(|v| f32::from(v) * 0.5);
     Ok(PlayerView {
         id,
         nome: world.nomes.get(player.nome)?.to_owned(),
@@ -39,5 +44,7 @@ pub fn player_view(world: &World, id: PlayerId) -> Result<PlayerView, EngineErro
         jogos_avaliados: player.notas_temporada.jogos_avaliados,
         media_temporada,
         historico_notas,
+        forma_estrelas,
+        disponivel: apto(player, world.data),
     })
 }
