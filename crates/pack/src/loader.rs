@@ -10,10 +10,10 @@ use uaifoot_core::{
     Referee, RefereeId, Sampling, SaveOptions, SeedTree, SimState, Slug, Stadium, StadiumId,
     SystemTag, World,
 };
-use uaifoot_rules::{Calendario, CompetitionDef, PlayerRulesDef, RuleSet};
+use uaifoot_rules::{Calendario, CompetitionDef, LawsDef, PlayerRulesDef, RuleSet};
 
 use crate::archive::{self, MAX_UNPACKED_BYTES};
-use crate::schema::{self, Estadio, Jogador, Pessoa, Selecao};
+use crate::schema::{self, Arbitro, Estadio, Jogador, Pessoa, Selecao};
 use crate::validate::{Records, validate};
 use crate::{Files, PackError, PackManifest};
 
@@ -25,6 +25,7 @@ pub struct Pack {
     pub manifest: PackManifest,
     pub regras: BTreeMap<String, RuleSet>,
     pub regras_jogadores: PlayerRulesDef,
+    pub leis: LawsDef,
     pub competicoes: BTreeMap<String, CompetitionDef>,
     pub calendario: Calendario,
     pub estadios: BTreeMap<String, Estadio>,
@@ -32,7 +33,7 @@ pub struct Pack {
     pub clubes: Arena<ClubId, Clube>,
     pub jogadores: Arena<PlayerId, Jogador<NationId, uaifoot_core::Date>>,
     pub tecnicos: Arena<CoachId, Pessoa<NationId>>,
-    pub arbitros: Arena<RefereeId, Pessoa<NationId>>,
+    pub arbitros: Arena<RefereeId, Arbitro<NationId>>,
 }
 
 /// Le um `.uaipack`.
@@ -84,10 +85,13 @@ fn index(manifest: PackManifest, records: Records) -> Result<Pack, PackError> {
     let mut arbitros = Arena::new();
     for (n, (key, arbitro)) in (0..).zip(records.arbitros) {
         let pais = nation(&key, &arbitro.pais)?;
-        let arbitro = Pessoa {
+        let arbitro = Arbitro {
             id: arbitro.id,
             nome: arbitro.nome,
             pais,
+            precisao: arbitro.precisao,
+            rigor_cartoes: arbitro.rigor_cartoes,
+            condicionamento: arbitro.condicionamento,
         };
         insert(&mut arbitros, RefereeId(n), arbitro)?;
     }
@@ -153,6 +157,7 @@ fn index(manifest: PackManifest, records: Records) -> Result<Pack, PackError> {
         manifest,
         regras: records.regras,
         regras_jogadores: records.regras_jogadores,
+        leis: records.leis,
         competicoes: records.competicoes,
         calendario: records.calendario,
         estadios: records.estadios,
@@ -232,6 +237,9 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
             origem: slug(a.id.clone())?,
             nome: nomes.intern(&a.nome)?,
             pais: a.pais,
+            precisao: a.precisao,
+            rigor_cartoes: a.rigor_cartoes,
+            condicionamento: a.condicionamento,
         };
         arbitros.insert(id, referee)?;
     }
@@ -325,6 +333,7 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
         nomes,
         regras: pack.regras,
         regras_jogadores: pack.regras_jogadores,
+        leis: pack.leis,
         competicoes,
         calendario: pack.calendario,
         selecoes,

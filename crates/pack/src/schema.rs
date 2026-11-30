@@ -10,7 +10,20 @@ use uaifoot_core::Date;
 use uaifoot_core::rules::{Familiarity, Position, TraitId};
 pub use uaifoot_core::{Attributes, Cores, Setor, Uniforme};
 
-/// Tecnico ou arbitro.
+/// Um registro de `arbitros.json`, que e a lista deles.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Arbitro<N = String> {
+    pub id: String,
+    pub nome: String,
+    /// Nacionalidade (selecao).
+    pub pais: N,
+    pub precisao: u8,
+    pub rigor_cartoes: u8,
+    pub condicionamento: u8,
+}
+
+/// Tecnico.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pessoa<N = String> {

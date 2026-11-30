@@ -4,15 +4,24 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::de::DeserializeOwned;
 use uaifoot_core::Slug;
-use uaifoot_rules::{Attribute, Calendario, CompetitionDef, PlayerRulesDef, Position, RuleSet};
+use uaifoot_rules::{
+    Attribute, Calendario, CompetitionDef, LawsDef, PlayerRulesDef, Position, ReviewablePlay,
+    RuleSet,
+};
 
 use crate::manifest::MANIFEST_PATH;
-use crate::schema::{self, Clube, Cores, Estadio, Jogador, Pessoa, Selecao, Setor};
+use crate::schema::{self, Arbitro, Clube, Cores, Estadio, Jogador, Selecao, Setor};
 use crate::{Files, PackError};
 
 const CALENDAR_PATH: &str = "calendario.ron";
 /// Em `regras/`, mas nao e um [`RuleSet`].
 const PLAYER_RULES_PATH: &str = "regras/jogadores.ron";
+/// Em `regras/`, mas nao e um [`RuleSet`].
+const LAWS_PATH: &str = "regras/leis.ron";
+/// Opcional: sem ele o quadro fica vazio.
+const REFEREES_PATH: &str = "arbitros.json";
+/// A regra do W.O. nao deixa uma partida seguir com menos.
+const MIN_EM_CAMPO: u8 = 7;
 const TOTAL_CARACTERISTICAS: usize = 10;
 const MAX_CARACTERISTICAS: usize = 2;
 const PESO_TOTAL_BPS: u32 = 10_000;
@@ -30,11 +39,12 @@ const COTAS: [(Setor, &str, usize); 4] = [
 pub struct Records {
     pub regras: BTreeMap<String, RuleSet>,
     pub regras_jogadores: PlayerRulesDef,
+    pub leis: LawsDef,
     pub competicoes: BTreeMap<String, CompetitionDef>,
     pub calendario: Calendario,
     pub selecoes: BTreeMap<String, Selecao>,
     pub estadios: BTreeMap<String, Estadio>,
-    pub arbitros: BTreeMap<String, Pessoa>,
+    pub arbitros: BTreeMap<String, Arbitro>,
     pub clubes: BTreeMap<String, Clube>,
 }
 
@@ -42,7 +52,10 @@ pub struct Records {
 pub fn validate(files: &Files) -> Result<Records, PackError> {
     let records = parse(files)?;
     check_player_rules(&records.regras_jogadores)?;
+    check_laws(&records.leis)?;
     check_references(&records)?;
+    check_competition_var(&records)?;
+    check_referees(&records)?;
     for (id, clube) in &records.clubes {
         let path = format!("clubes/{id}.json");
         for jogador in squad(clube) {
@@ -57,6 +70,7 @@ fn parse(files: &Files) -> Result<Records, PackError> {
     let mut r = Records::default();
     let mut calendario = None;
     let mut regras_jogadores = None;
+    let mut leis = None;
     for (path, bytes) in files {
         if path == MANIFEST_PATH {
             continue;
@@ -67,6 +81,24 @@ fn parse(files: &Files) -> Result<Records, PackError> {
         }
         if path == PLAYER_RULES_PATH {
             regras_jogadores = Some(from_ron(path, bytes)?);
+            continue;
+        }
+        if path == LAWS_PATH {
+            leis = Some(from_ron(path, bytes)?);
+            continue;
+        }
+        if path == REFEREES_PATH {
+            for arbitro in from_json::<Vec<Arbitro>>(path, bytes)? {
+                check_id(path, &arbitro.id)?;
+                let id = arbitro.id.clone();
+                if r.arbitros.insert(id.clone(), arbitro).is_some() {
+                    return Err(PackError::DuplicateId {
+                        caminho: path.clone(),
+                        tipo: "arbitro",
+                        id,
+                    });
+                }
+            }
             continue;
         }
         let unknown = || PackError::InvalidPath {
@@ -94,11 +126,6 @@ fn parse(files: &Files) -> Result<Records, PackError> {
                     &x.id
                 })
             }
-            ("arbitros", "json") => {
-                add(&mut r.arbitros, path, stem, from_json(path, bytes)?, |x| {
-                    &x.id
-                })
-            }
             ("clubes", "json") => add(&mut r.clubes, path, stem, from_json(path, bytes)?, |x| {
                 &x.id
             }),
@@ -111,6 +138,7 @@ fn parse(files: &Files) -> Result<Records, PackError> {
     r.regras_jogadores = regras_jogadores.ok_or(PackError::MissingFile {
         caminho: PLAYER_RULES_PATH,
     })?;
+    r.leis = leis.ok_or(PackError::MissingFile { caminho: LAWS_PATH })?;
     if r.regras.is_empty() {
         return Err(PackError::MissingFile {
             caminho: "regras/<id>.ron",
@@ -248,6 +276,141 @@ fn check_player_rules(regras: &PlayerRulesDef) -> Result<(), PackError> {
     Ok(())
 }
 
+fn check_laws(leis: &LawsDef) -> Result<(), PackError> {
+    let trocas = &leis.substituicoes;
+    let contagens = &leis.contagens;
+    // (campo, valor, minimo, maximo); um limite que depende de outro campo vem
+    // depois dele, para que o erro aponte a causa
+    let faixas = [
+        (
+            "jogadores_em_campo",
+            leis.jogadores_em_campo,
+            MIN_EM_CAMPO,
+            11,
+        ),
+        (
+            "min_jogadores_em_campo",
+            leis.min_jogadores_em_campo,
+            MIN_EM_CAMPO,
+            leis.jogadores_em_campo,
+        ),
+        ("amarelos_suspensao", leis.amarelos_suspensao, 1, 10),
+        (
+            "substituicoes.trocas_oficiais",
+            trocas.trocas_oficiais,
+            1,
+            15,
+        ),
+        (
+            "substituicoes.paradas_oficiais",
+            trocas.paradas_oficiais,
+            1,
+            trocas.trocas_oficiais,
+        ),
+        (
+            "substituicoes.prorrogacao_trocas_extra",
+            trocas.prorrogacao_trocas_extra,
+            0,
+            5,
+        ),
+        (
+            "substituicoes.prorrogacao_paradas_extra",
+            trocas.prorrogacao_paradas_extra,
+            0,
+            trocas.prorrogacao_trocas_extra,
+        ),
+        (
+            "substituicoes.trocas_amistoso_selecao",
+            trocas.trocas_amistoso_selecao,
+            1,
+            15,
+        ),
+        (
+            "substituicoes.trocas_amistoso_selecao_com_acordo",
+            trocas.trocas_amistoso_selecao_com_acordo,
+            trocas.trocas_amistoso_selecao,
+            15,
+        ),
+        ("contagens.reposicao_s", contagens.reposicao_s, 1, 60),
+        ("contagens.goleiro_maos_s", contagens.goleiro_maos_s, 1, 60),
+        ("contagens.saida_troca_s", contagens.saida_troca_s, 1, 60),
+        (
+            "contagens.minutos_fora_atendimento",
+            contagens.minutos_fora_atendimento,
+            1,
+            10,
+        ),
+    ];
+    for (campo, valor, minimo, maximo) in faixas {
+        if !(minimo..=maximo).contains(&valor) {
+            return Err(invalid_law(
+                LAWS_PATH,
+                campo,
+                format!("{valor} fora da faixa {minimo}..={maximo}"),
+            ));
+        }
+    }
+    if leis.var.lances_revisaveis.is_empty() {
+        return Err(invalid_law(
+            LAWS_PATH,
+            "var.lances_revisaveis",
+            "precisa de ao menos um lance".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+/// As opcoes de VAR de cada competicao sao coerentes entre si e com as Leis.
+fn check_competition_var(r: &Records) -> Result<(), PackError> {
+    for (id, c) in &r.competicoes {
+        let path = format!("competicoes/{id}.ron");
+        for (campo, ligado) in [
+            ("var_padrao_ativo", c.var_padrao_ativo),
+            ("impedimento_semiautomatico", c.impedimento_semiautomatico),
+            ("var_revisa_escanteio", c.var_revisa_escanteio),
+        ] {
+            if ligado && !c.var_disponivel {
+                let motivo = "so pode ser true com var_disponivel: true".to_owned();
+                return Err(invalid_law(&path, campo, motivo));
+            }
+        }
+        let lances = &r.leis.var.lances_revisaveis;
+        if c.var_revisa_escanteio && !lances.contains(&ReviewablePlay::Escanteio) {
+            let motivo = format!("exige Escanteio em var.lances_revisaveis de {LAWS_PATH}");
+            return Err(invalid_law(&path, "var_revisa_escanteio", motivo));
+        }
+    }
+    Ok(())
+}
+
+fn invalid_law(path: &str, campo: &str, motivo: String) -> PackError {
+    PackError::InvalidLaws {
+        caminho: path.to_owned(),
+        campo: campo.to_owned(),
+        motivo,
+    }
+}
+
+fn check_referees(r: &Records) -> Result<(), PackError> {
+    for (id, a) in &r.arbitros {
+        for (campo, valor) in [
+            ("precisao", a.precisao),
+            ("rigor_cartoes", a.rigor_cartoes),
+            ("condicionamento", a.condicionamento),
+        ] {
+            if !(1..=99).contains(&valor) {
+                return Err(PackError::InvalidReferee {
+                    caminho: REFEREES_PATH.to_owned(),
+                    arbitro: id.clone(),
+                    campo,
+                    motivo: "deve ser 1..=99",
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Caminho do atributo no JSON do jogador.
 fn attribute_path(atributo: Attribute) -> &'static str {
     match atributo {
@@ -329,8 +492,7 @@ fn check_references(r: &Records) -> Result<(), PackError> {
         check_colors(&path, id, pair(&selecao.cores))?;
     }
     for (id, arbitro) in &r.arbitros {
-        let path = format!("arbitros/{id}.json");
-        check_ref(&r.selecoes, "selecao", &path, id, &arbitro.pais)?;
+        check_ref(&r.selecoes, "selecao", REFEREES_PATH, id, &arbitro.pais)?;
     }
 
     // jogadores e tecnicos vivem dentro dos clubes: unicidade no pack inteiro

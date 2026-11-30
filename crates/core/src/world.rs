@@ -23,7 +23,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use uaifoot_rules::{Calendario, CompetitionDef, PlayerRulesDef, RuleSet};
+use uaifoot_rules::{Calendario, CompetitionDef, LawsDef, PlayerRulesDef, RuleSet};
 
 use crate::entities::{Club, Coach, Nation, Player, Referee, Stadium};
 use crate::{
@@ -48,6 +48,8 @@ pub struct World {
     /// Familiaridade, pesos por posicao, faixas de potencial e catalogo de
     /// caracteristicas, validos para o mundo inteiro.
     pub regras_jogadores: PlayerRulesDef,
+    /// Leis do Jogo e protocolo do VAR.
+    pub leis: LawsDef,
     /// Todas as definicoes, de todas as faixas de temporada.
     pub competicoes: Arena<CompetitionId, Competition>,
     pub calendario: Calendario,

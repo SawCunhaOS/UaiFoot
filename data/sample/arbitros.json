@@ -1,0 +1,50 @@
+[
+  {
+    "id": "arb-sample-01",
+    "nome": "Zerson Cordonte",
+    "pais": "valdoria",
+    "precisao": 82,
+    "rigor_cartoes": 55,
+    "condicionamento": 74
+  },
+  {
+    "id": "arb-sample-02",
+    "nome": "Orrin Torvuz",
+    "pais": "valdoria",
+    "precisao": 68,
+    "rigor_cartoes": 81,
+    "condicionamento": 66
+  },
+  {
+    "id": "arb-sample-03",
+    "nome": "Ralton Eskelli",
+    "pais": "valdoria",
+    "precisao": 74,
+    "rigor_cartoes": 38,
+    "condicionamento": 88
+  },
+  {
+    "id": "arb-sample-04",
+    "nome": "Guirin Korvado",
+    "pais": "valdoria",
+    "precisao": 59,
+    "rigor_cartoes": 72,
+    "condicionamento": 51
+  },
+  {
+    "id": "arb-sample-05",
+    "nome": "Drunildo Brimelli",
+    "pais": "valdoria",
+    "precisao": 90,
+    "rigor_cartoes": 64,
+    "condicionamento": 70
+  },
+  {
+    "id": "arb-sample-06",
+    "nome": "Ralton Torveira",
+    "pais": "valdoria",
+    "precisao": 63,
+    "rigor_cartoes": 47,
+    "condicionamento": 79
+  }
+]

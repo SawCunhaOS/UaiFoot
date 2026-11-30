@@ -21,7 +21,8 @@ pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, Syst
 pub use cycle::{default_systems, run_day};
 pub use entities::{
     Attributes, Club, Coach, Cores, GoalkeeperAttrs, MentalAttrs, Nation, PhysicalAttrs, Player,
-    PlayerState, Referee, Setor, Stadium, TechnicalAttrs, Uniforme, forca_efetiva_posicao,
+    PlayerState, Referee, Setor, Stadium, TechnicalAttrs, Uniforme, VarEfetivo, escalar_arbitro,
+    forca_efetiva_posicao, var_efetivo,
 };
 pub use error::CoreError;
 pub use events::{EventKind, EventPriority, GameEvent, GameEventKind};

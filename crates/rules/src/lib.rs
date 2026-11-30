@@ -13,7 +13,7 @@ pub mod player_rules;
 pub use career_rules::RegrasCarreira;
 pub use club_rules::RegrasClube;
 pub use competition::{Calendario, CompetitionDef, DiaDoAno};
-pub use laws::Leis;
+pub use laws::{LawsDef, ReviewablePlay, SubstitutionRules, TimeCountRules, VarConfig};
 pub use player_rules::{
     Attribute, Familiarity, FamiliarityLoss, PlayerRulesDef, Position, PotentialBand,
     PotentialThresholds, RegrasJogador, TraitId,
@@ -24,7 +24,6 @@ pub use player_rules::{
 #[serde(deny_unknown_fields)]
 pub struct RuleSet {
     pub id: String,
-    pub leis: Leis,
     pub jogadores: RegrasJogador,
     pub carreira: RegrasCarreira,
     pub clubes: RegrasClube,

@@ -33,6 +33,10 @@ pub enum CoreError {
     ImmutableOption,
     #[error("valor de opcao invalido")]
     InvalidOptionValue,
+    #[error("VAR indisponivel na competicao {competicao}")]
+    VarUnavailableForCompetition { competicao: u32 },
+    #[error("nenhum arbitro elegivel para a competicao {competicao}")]
+    NoEligibleReferee { competicao: u32 },
     #[error("contador de {kind} esgotado")]
     IdsEsgotados { kind: &'static str },
 }

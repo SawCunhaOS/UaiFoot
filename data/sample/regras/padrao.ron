@@ -1,11 +1,5 @@
 (
     id: "padrao",
-    leis: (
-        jogadores_em_campo: 11,
-        substituicoes: 5,
-        janelas_de_substituicao: 3,
-        var_disponivel: true,
-    ),
     jogadores: (idade_maxima_junior: 20),
     carreira: (confianca_inicial: 60),
     clubes: (estrangeiros_por_partida: 5),

@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 4;
+pub const FORMAT_VERSION: u32 = 5;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 
@@ -135,9 +135,9 @@ mod tests {
 
     use serde::de::DeserializeOwned;
     use uaifoot_core::rules::{
-        Attribute, Calendario, CompetitionDef, DiaDoAno, Familiarity, FamiliarityLoss, Leis,
+        Attribute, Calendario, CompetitionDef, DiaDoAno, Familiarity, FamiliarityLoss, LawsDef,
         PlayerRulesDef, Position, PotentialThresholds, RegrasCarreira, RegrasClube, RegrasJogador,
-        RuleSet, TraitId,
+        ReviewablePlay, RuleSet, SubstitutionRules, TimeCountRules, TraitId, VarConfig,
     };
     use uaifoot_core::{
         Arena, Attributes, Club, ClubId, Coach, CoachId, Competition, CompetitionId, Cores, Date,
@@ -185,12 +185,6 @@ mod tests {
         };
         let regras = RuleSet {
             id: "padrao".to_owned(),
-            leis: Leis {
-                jogadores_em_campo: 11,
-                substituicoes: 5,
-                janelas_de_substituicao: 3,
-                var_disponivel: true,
-            },
             jogadores: RegrasJogador {
                 idade_maxima_junior: 20,
             },
@@ -210,6 +204,10 @@ mod tests {
                 participantes: vec!["a-1".to_owned()],
                 valid_from: 2000,
                 valid_until: Some(2001),
+                var_disponivel: true,
+                var_padrao_ativo: true,
+                impedimento_semiautomatico: true,
+                var_revisa_escanteio: true,
             },
         };
         let club = Club {
@@ -282,7 +280,31 @@ mod tests {
             caracteristicas: vec![TraitId("Veloz".to_owned())],
             pesos: [(Position::Mc, [(Attribute::Passe, 10_000)].into())].into(),
         };
+        let leis = LawsDef {
+            jogadores_em_campo: 11,
+            min_jogadores_em_campo: 7,
+            amarelos_suspensao: 3,
+            substituicoes: SubstitutionRules {
+                trocas_oficiais: 5,
+                paradas_oficiais: 3,
+                intervalo_conta_parada: true,
+                prorrogacao_trocas_extra: 1,
+                prorrogacao_paradas_extra: 1,
+                trocas_amistoso_selecao: 8,
+                trocas_amistoso_selecao_com_acordo: 11,
+            },
+            contagens: TimeCountRules {
+                reposicao_s: 5,
+                goleiro_maos_s: 8,
+                saida_troca_s: 10,
+                minutos_fora_atendimento: 1,
+            },
+            var: VarConfig {
+                lances_revisaveis: [ReviewablePlay::Escanteio].into(),
+            },
+        };
         let world = World {
+            leis,
             data,
             nomes,
             regras: [("padrao".to_owned(), regras)].into(),
@@ -318,7 +340,17 @@ mod tests {
                     pais,
                 },
             )?,
-            arbitros: one(RefereeId(1), Referee { origem, nome, pais })?,
+            arbitros: one(
+                RefereeId(1),
+                Referee {
+                    origem,
+                    nome,
+                    pais,
+                    precisao: 70,
+                    rigor_cartoes: 60,
+                    condicionamento: 80,
+                },
+            )?,
             ids: IdCounters {
                 player: 6,
                 ..Default::default()
@@ -387,12 +419,12 @@ mod tests {
         round_trip(w.nomes)?;
         round_trip(NameId(1))?;
         for r in w.regras.into_values() {
-            round_trip(r.leis.clone())?;
             round_trip(r.jogadores.clone())?;
             round_trip(r.carreira.clone())?;
             round_trip(r.clubes.clone())?;
             round_trip(r)?;
         }
+        round_trip(w.leis.clone())?;
         for (id, c) in w.competicoes.iter() {
             round_trip(id)?;
             round_trip(c.def.clone())?;

@@ -1,13 +1,78 @@
-//! Leis do jogo.
+//! Leis do Jogo (`regras/leis.ron`), validas para o mundo inteiro. As faixas
+//! aceitas sao conferidas por `pack validate`. O que varia por competicao
+//! (disponibilidade do VAR, escanteio) vive em
+//! [`CompetitionDef`](crate::CompetitionDef).
+
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Leis {
+pub struct LawsDef {
+    /// Por time, no inicio da partida: `7..=11`.
     pub jogadores_em_campo: u8,
-    pub substituicoes: u8,
-    pub janelas_de_substituicao: u8,
-    /// A opcao do save so liga o VAR onde ele esta disponivel.
-    pub var_disponivel: bool,
+    /// Com menos que isto em campo a partida acaba em W.O.:
+    /// `7..=jogadores_em_campo`.
+    pub min_jogadores_em_campo: u8,
+    /// Amarelos acumulados que suspendem por um jogo: `1..=10`.
+    pub amarelos_suspensao: u8,
+    pub substituicoes: SubstitutionRules,
+    pub contagens: TimeCountRules,
+    pub var: VarConfig,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SubstitutionRules {
+    /// `1..=15`.
+    pub trocas_oficiais: u8,
+    /// Paradas em que as trocas oficiais podem ser feitas:
+    /// `1..=trocas_oficiais`.
+    pub paradas_oficiais: u8,
+    /// `false`: trocar no intervalo nao consome parada.
+    pub intervalo_conta_parada: bool,
+    /// `0..=5`.
+    pub prorrogacao_trocas_extra: u8,
+    /// `0..=prorrogacao_trocas_extra`.
+    pub prorrogacao_paradas_extra: u8,
+    /// Limite em amistosos de selecao: `1..=15`.
+    pub trocas_amistoso_selecao: u8,
+    /// Limite em amistosos de selecao quando os dois times concordam:
+    /// `trocas_amistoso_selecao..=15`.
+    pub trocas_amistoso_selecao_com_acordo: u8,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimeCountRules {
+    /// Contagem visivel para repor a bola (lateral e tiro de meta): `1..=60`.
+    pub reposicao_s: u8,
+    /// Tempo maximo do goleiro com a bola nas maos: `1..=60`.
+    pub goleiro_maos_s: u8,
+    /// Prazo para o substituido sair de campo: `1..=60`.
+    pub saida_troca_s: u8,
+    /// Minutos fora de campo depois de atendimento medico: `1..=10`.
+    pub minutos_fora_atendimento: u8,
+}
+
+/// Lance que o protocolo permite ao VAR revisar.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub enum ReviewablePlay {
+    Gol,
+    Penalti,
+    VermelhoDireto,
+    SegundoAmareloErrado,
+    IdentidadeErrada,
+    /// So onde a competicao declara `var_revisa_escanteio` e o VAR efetivo
+    /// esta ligado.
+    Escanteio,
+}
+
+/// Protocolo do VAR.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VarConfig {
+    /// Ao menos um. `Escanteio` so se aplica com o VAR efetivo ligado.
+    pub lances_revisaveis: BTreeSet<ReviewablePlay>,
 }

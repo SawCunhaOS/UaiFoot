@@ -275,7 +275,8 @@ fn golden_session() -> Result<GameSession, Box<dyn Error>> {
     files.insert(
         "competicoes/copa.ron".to_owned(),
         br#"(id: "copa", nome: "Copa", regras: "padrao",
-            participantes: ["jatoba-rubro"], valid_from: 2000, valid_until: Some(2001))"#
+            participantes: ["jatoba-rubro"], valid_from: 2000, valid_until: Some(2001),
+            var_disponivel: true)"#
             .to_vec(),
     );
     files.insert(

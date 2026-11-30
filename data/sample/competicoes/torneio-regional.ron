@@ -1,0 +1,14 @@
+(
+    id: "torneio-regional",
+    nome: "Torneio Regional de Valdória",
+    regras: "padrao",
+    participantes: [
+        "atletico-brumavento",
+        "cacimba-dourada",
+        "ferrolandia",
+        "jatoba-rubro",
+    ],
+    valid_from: 2027,
+    valid_until: None,
+    var_disponivel: false,
+)

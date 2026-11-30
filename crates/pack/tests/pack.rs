@@ -13,6 +13,8 @@ use uaifoot_pack::{
 
 type TestResult = Result<(), Box<dyn Error>>;
 
+/// Quadro de arbitragem.
+const REFEREES: &str = "arbitros.json";
 const CLUB: &str = "clubes/atletico-brumavento.json";
 
 fn sample() -> Result<Files, Box<dyn Error>> {
@@ -45,6 +47,16 @@ fn edited(path: &str, edit: impl FnOnce(&mut Value)) -> Result<PackError, Box<dy
     edit(&mut value);
     files.insert(path.to_owned(), serde_json::to_vec(&value)?);
     rejected(&files)
+}
+
+/// Como [`edited`], quando o pack continua valido.
+fn build_edited(path: &str, edit: impl FnOnce(&mut Value)) -> Result<(), Box<dyn Error>> {
+    let mut files = sample()?;
+    let mut value = serde_json::from_slice(files.get(path).ok_or("sem arquivo")?)?;
+    edit(&mut value);
+    files.insert(path.to_owned(), serde_json::to_vec(&value)?);
+    build(&files)?;
+    Ok(())
 }
 
 fn rejected(files: &Files) -> Result<PackError, Box<dyn Error>> {
@@ -118,10 +130,9 @@ fn indexed_references_match_the_source() -> TestResult {
     // o primeiro clube fica com o ultimo CoachId
     club["tecnico"]["id"] = json!("zz-tecnico");
     files.insert(CLUB.to_owned(), serde_json::to_vec(&club)?);
-    let referee_path = "arbitros/arb-sample-02.json";
-    let mut referee: Value = serde_json::from_slice(files.get(referee_path).ok_or("sem arbitro")?)?;
-    referee["pais"] = json!("aurelia");
-    files.insert(referee_path.to_owned(), serde_json::to_vec(&referee)?);
+    let mut referees: Value = serde_json::from_slice(files.get(REFEREES).ok_or("sem arbitros")?)?;
+    referees[1]["pais"] = json!("aurelia");
+    files.insert(REFEREES.to_owned(), serde_json::to_vec(&referees)?);
 
     let (_, pack) = build(&files)?;
     let (id, loaded) = pack.clubes.iter().next().ok_or("sem clubes")?;
@@ -337,11 +348,10 @@ fn rejects_out_of_range_rules_and_bad_values_elsewhere() -> TestResult {
     let error = rejected(&with_confidence("101")?)?;
     assert!(error.to_string().contains("confianca_inicial"), "{error}");
 
-    let referee = "arbitros/arb-sample-01.json";
-    let error = edited(referee, |a| a["pais"] = json!("atlantida"))?;
+    let error = edited(REFEREES, |a| a[0]["pais"] = json!("atlantida"))?;
     assert!(
         matches!(&error, PackError::UnknownReference { caminho, tipo: "selecao", .. }
-            if caminho == referee),
+            if caminho == REFEREES),
         "{error}"
     );
 
@@ -452,12 +462,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
         rejected(&files)?,
         PackError::UnknownSchemaVersion {
             encontrada: 99,
-            suportada: 2
+            suportada: 3
         }
     );
     // campo desconhecido: a sonda de versao o percorre recursivamente
     let deep = format!(
-        "(schema_version: 2, x: {}{})",
+        "(schema_version: 3, x: {}{})",
         "[".repeat(100_000),
         "]".repeat(100_000)
     );
@@ -472,12 +482,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
     let mut named = sample()?;
     named.insert(
         "manifest.ron".to_owned(),
-        b"PackManifest(schema_version: 2, name: \"sample\", date: \"2026-11-29\")".to_vec(),
+        b"PackManifest(schema_version: 3, name: \"sample\", date: \"2026-11-29\")".to_vec(),
     );
     build(&named)?;
     for bad in [
-        "(schema_version: 2, name: \"a+b\", date: \"2026-11-29\")",
-        "(schema_version: 2, name: \"a\", date: \"ontem\")",
+        "(schema_version: 3, name: \"a+b\", date: \"2026-11-29\")",
+        "(schema_version: 3, name: \"a\", date: \"ontem\")",
     ] {
         files.insert("manifest.ron".to_owned(), bad.as_bytes().to_vec());
         let error = rejected(&files)?;
@@ -741,5 +751,189 @@ fn rejects_bad_player_rules() -> TestResult {
             caminho: "regras/jogadores.ron"
         }
     );
+    Ok(())
+}
+
+#[test]
+fn referees_are_checked() -> TestResult {
+    for campo in ["precisao", "rigor_cartoes", "condicionamento"] {
+        for valor in [0, 100] {
+            let error = edited(REFEREES, |a| a[0][campo] = json!(valor))?;
+            assert!(
+                matches!(&error, PackError::InvalidReferee { caminho, arbitro, campo: c, .. }
+                    if caminho == REFEREES && arbitro == "arb-sample-01" && *c == campo),
+                "{campo}={valor}: {error}"
+            );
+            assert!(error.to_string().contains("1..=99"), "{error}");
+        }
+        build_edited(REFEREES, |a| a[0][campo] = json!(1))?;
+        build_edited(REFEREES, |a| a[0][campo] = json!(99))?;
+    }
+    let error = edited(REFEREES, |a| a[0]["id"] = json!("Arb 01"))?;
+    assert!(
+        matches!(&error, PackError::InvalidRecord { caminho, registro, .. }
+            if caminho == REFEREES && registro == "Arb 01"),
+        "{error}"
+    );
+    let error = edited(REFEREES, |a| a[1]["id"] = json!("arb-sample-01"))?;
+    assert!(
+        matches!(
+            error,
+            PackError::DuplicateId {
+                tipo: "arbitro",
+                ..
+            }
+        ),
+        "{error}"
+    );
+    // o quadro e opcional
+    let mut files = sample()?;
+    files.remove(REFEREES);
+    assert!(build(&files)?.1.arbitros.is_empty());
+    Ok(())
+}
+
+#[test]
+fn laws_out_of_range_are_rejected() -> TestResult {
+    let laws = "regras/leis.ron";
+    let with = |old: &str, new: &str| {
+        let mut files = sample()?;
+        let text = String::from_utf8(files.get(laws).ok_or("sem leis")?.clone())?;
+        assert!(text.contains(old), "{old}");
+        files.insert(laws.to_owned(), text.replace(old, new).into_bytes());
+        Ok::<_, Box<dyn Error>>(files)
+    };
+    for (campo, old, new) in [
+        (
+            "jogadores_em_campo",
+            " jogadores_em_campo: 11",
+            " jogadores_em_campo: 12",
+        ),
+        (
+            "min_jogadores_em_campo",
+            "min_jogadores_em_campo: 7",
+            "min_jogadores_em_campo: 6",
+        ),
+        (
+            "min_jogadores_em_campo",
+            "min_jogadores_em_campo: 7",
+            "min_jogadores_em_campo: 12",
+        ),
+        (
+            "amarelos_suspensao",
+            "amarelos_suspensao: 3",
+            "amarelos_suspensao: 0",
+        ),
+        (
+            "substituicoes.trocas_oficiais",
+            "trocas_oficiais: 5",
+            "trocas_oficiais: 0",
+        ),
+        (
+            "substituicoes.paradas_oficiais",
+            "paradas_oficiais: 3",
+            "paradas_oficiais: 6",
+        ),
+        (
+            "substituicoes.prorrogacao_paradas_extra",
+            "prorrogacao_paradas_extra: 1",
+            "prorrogacao_paradas_extra: 2",
+        ),
+        (
+            "substituicoes.trocas_amistoso_selecao_com_acordo",
+            "com_acordo: 11",
+            "com_acordo: 7",
+        ),
+        (
+            "substituicoes.prorrogacao_trocas_extra",
+            "prorrogacao_trocas_extra: 1",
+            "prorrogacao_trocas_extra: 6",
+        ),
+        (
+            "substituicoes.trocas_amistoso_selecao",
+            " trocas_amistoso_selecao: 8",
+            " trocas_amistoso_selecao: 0",
+        ),
+        ("contagens.reposicao_s", "reposicao_s: 5", "reposicao_s: 0"),
+        (
+            "contagens.goleiro_maos_s",
+            "goleiro_maos_s: 8",
+            "goleiro_maos_s: 61",
+        ),
+        (
+            "contagens.saida_troca_s",
+            "saida_troca_s: 10",
+            "saida_troca_s: 0",
+        ),
+        (
+            "contagens.minutos_fora_atendimento",
+            "minutos_fora_atendimento: 1",
+            "minutos_fora_atendimento: 11",
+        ),
+    ] {
+        let error = rejected(&with(old, new)?)?;
+        assert!(
+            matches!(&error, PackError::InvalidLaws { caminho, campo: c, .. }
+                if caminho == laws && c == campo),
+            "{new}: {error}"
+        );
+        assert!(error.to_string().contains("fora da faixa"), "{error}");
+    }
+    let error = rejected(&with(
+        "Gol, Penalti, VermelhoDireto, SegundoAmareloErrado, IdentidadeErrada, Escanteio,",
+        "",
+    )?)?;
+    assert!(
+        matches!(&error, PackError::InvalidLaws { caminho, campo, .. }
+            if caminho == laws && campo == "var.lances_revisaveis"),
+        "{error}"
+    );
+    let mut files = sample()?;
+    files.remove(laws);
+    assert!(matches!(rejected(&files)?, PackError::MissingFile { .. }));
+    Ok(())
+}
+
+#[test]
+fn competition_var_flags_must_be_coherent() -> TestResult {
+    let path = "competicoes/torneio-regional.ron";
+    let with = |flags: &str| {
+        let mut files = sample()?;
+        let text = String::from_utf8(files.get(path).ok_or("sem torneio")?.clone())?;
+        let text = text.replace("var_disponivel: false", flags);
+        files.insert(path.to_owned(), text.into_bytes());
+        Ok::<_, Box<dyn Error>>(files)
+    };
+    for campo in [
+        "var_padrao_ativo",
+        "impedimento_semiautomatico",
+        "var_revisa_escanteio",
+    ] {
+        let error = rejected(&with(&format!("var_disponivel: false, {campo}: true"))?)?;
+        assert!(
+            matches!(&error, PackError::InvalidLaws { caminho, campo: c, .. }
+                if caminho == path && c == campo),
+            "{error}"
+        );
+        build(&with(&format!("var_disponivel: true, {campo}: true"))?)?;
+    }
+    // escanteio fora do protocolo so incomoda se uma competicao o revisa
+    let mut files = sample()?;
+    let laws = "regras/leis.ron";
+    let text = String::from_utf8(files.get(laws).ok_or("sem leis")?.clone())?;
+    assert!(text.contains("IdentidadeErrada, Escanteio,"));
+    let text = text.replace("IdentidadeErrada, Escanteio,", "IdentidadeErrada,");
+    files.insert(laws.to_owned(), text.into_bytes());
+    let league = "competicoes/liga-valdoria.ron";
+    let error = rejected(&files)?;
+    assert!(
+        matches!(&error, PackError::InvalidLaws { caminho, campo, .. }
+            if caminho == league && campo == "var_revisa_escanteio"),
+        "{error}"
+    );
+    let text = String::from_utf8(files.get(league).ok_or("sem liga")?.clone())?;
+    let text = text.replace("var_revisa_escanteio: true", "var_revisa_escanteio: false");
+    files.insert(league.to_owned(), text.into_bytes());
+    build(&files)?;
     Ok(())
 }

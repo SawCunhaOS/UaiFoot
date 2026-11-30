@@ -36,6 +36,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
     use std::time::{Duration, Instant};
+    use uaifoot_core::rules::ReviewablePlay;
 
     use uaifoot_core::{CompetitionId, CoreError, Cores, Setor, Slug, Uniforme};
     use uaifoot_pack::PackError;
@@ -135,7 +136,8 @@ mod tests {
         assert_eq!(world.ids.referee as usize, world.arbitros.len());
         assert_eq!(world.ids.nation as usize, world.selecoes.len());
         assert_eq!(world.ids.stadium as usize, world.estadios.len());
-        assert_eq!(world.ids.competition, 1);
+        // a copa e as duas competicoes do pack ficticio
+        assert_eq!(world.ids.competition, 3);
         assert_eq!(world.ids.match_, 0);
 
         assert!(world.selecoes.iter().all(|(_, x)| x.origem.is_some()));
@@ -212,16 +214,65 @@ mod tests {
             .find(|r| is(&r.origem, "arb-sample-01"))
             .ok_or("sem arbitro")?;
         assert_eq!(name(referee.nome)?, "Zerson Cordonte");
+        assert_eq!(
+            (
+                referee.precisao,
+                referee.rigor_cartoes,
+                referee.condicionamento
+            ),
+            (82, 55, 74)
+        );
 
         let rules = world.regras.get("padrao").ok_or("sem regras")?;
         assert_eq!(rules.id, "padrao");
-        assert_eq!(rules.leis.jogadores_em_campo, 11);
-        assert_eq!(rules.leis.substituicoes, 5);
-        assert_eq!(rules.leis.janelas_de_substituicao, 3);
-        assert!(rules.leis.var_disponivel);
         assert_eq!(rules.jogadores.idade_maxima_junior, 20);
         assert_eq!(rules.carreira.confianca_inicial, 60);
         assert_eq!(rules.clubes.estrangeiros_por_partida, 5);
+
+        let leis = &world.leis;
+        let trocas = &leis.substituicoes;
+        assert_eq!((trocas.trocas_oficiais, trocas.paradas_oficiais), (5, 3));
+        assert!(!trocas.intervalo_conta_parada);
+        assert_eq!(
+            (
+                trocas.prorrogacao_trocas_extra,
+                trocas.prorrogacao_paradas_extra
+            ),
+            (1, 1)
+        );
+        assert_eq!(
+            (
+                trocas.trocas_amistoso_selecao,
+                trocas.trocas_amistoso_selecao_com_acordo
+            ),
+            (8, 11)
+        );
+        assert_eq!(
+            (leis.jogadores_em_campo, leis.min_jogadores_em_campo),
+            (11, 7)
+        );
+        assert_eq!(leis.amarelos_suspensao, 3);
+        let contagens = &leis.contagens;
+        assert_eq!(
+            (
+                contagens.reposicao_s,
+                contagens.goleiro_maos_s,
+                contagens.saida_troca_s,
+                contagens.minutos_fora_atendimento
+            ),
+            (5, 8, 10, 1)
+        );
+        assert_eq!(
+            leis.var.lances_revisaveis,
+            BTreeSet::from([
+                ReviewablePlay::Gol,
+                ReviewablePlay::Penalti,
+                ReviewablePlay::VermelhoDireto,
+                ReviewablePlay::SegundoAmareloErrado,
+                ReviewablePlay::IdentidadeErrada,
+                ReviewablePlay::Escanteio,
+            ])
+        );
 
         let cup = world.competicoes.get(CompetitionId(0))?;
         assert!(is(&cup.origem, "copa"));
@@ -264,7 +315,7 @@ mod tests {
             .world
             .opcoes
             .var_por_competicao
-            .insert(CompetitionId(3), true);
+            .insert(CompetitionId(0), true);
         state.world.opcoes.caos = 9;
         state.world.opcoes.autosave_dias = 30;
         let changed = GameSession::from_sim_state(state);

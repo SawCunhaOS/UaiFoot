@@ -1,0 +1,21 @@
+(
+    id: "liga-valdoria",
+    nome: "Liga de Valdória",
+    regras: "padrao",
+    participantes: [
+        "atletico-brumavento",
+        "cacimba-dourada",
+        "ferrolandia",
+        "jatoba-rubro",
+        "lagoa-cinzenta",
+        "monte-farol",
+        "porto-zimbro",
+        "vila-quartzo",
+    ],
+    valid_from: 2027,
+    valid_until: None,
+    var_disponivel: true,
+    var_padrao_ativo: true,
+    impedimento_semiautomatico: true,
+    var_revisa_escanteio: true,
+)

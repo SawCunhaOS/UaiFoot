@@ -17,6 +17,18 @@ pub struct CompetitionDef {
     pub valid_from: u16,
     /// Ultima temporada; `None` = sem fim.
     pub valid_until: Option<u16>,
+    /// A competicao tem estrutura de VAR; sem isto a opcao do save nao o liga.
+    #[serde(default)]
+    pub var_disponivel: bool,
+    /// Estado do VAR quando o save nao diz nada.
+    #[serde(default)]
+    pub var_padrao_ativo: bool,
+    /// So se aplica com o VAR efetivo ligado.
+    #[serde(default)]
+    pub impedimento_semiautomatico: bool,
+    /// So se aplica com o VAR efetivo ligado.
+    #[serde(default)]
+    pub var_revisa_escanteio: bool,
 }
 
 /// Competicoes disputadas (`calendario.ron`).

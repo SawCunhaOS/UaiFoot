@@ -20,6 +20,8 @@ use crate::{CoreError, Date};
 pub enum SystemTag {
     GeracaoInicial = 1,
     CicloDiario = 2,
+    /// `proposito`s 1 e 2 reservados por
+    /// [`escalar_arbitro`](crate::entities::escalar_arbitro).
     Partida = 3,
     Mercado = 4,
     Clube = 5,

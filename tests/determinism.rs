@@ -3,6 +3,7 @@
 // o teste le os fontes do pack
 #![allow(clippy::disallowed_types, clippy::disallowed_methods)]
 
+use std::collections::BTreeSet;
 use std::error::Error;
 use std::fs;
 use std::ops::ControlFlow;
@@ -11,18 +12,22 @@ use std::path::Path;
 use proptest::prelude::*;
 use uaifoot_core::rules::Attribute;
 use uaifoot_core::{
-    Attributes, Campo, Command, CoreError, Date, Dono, EventPriority, GameEventKind,
-    GoalkeeperAttrs, MentalAttrs, NewEntity, PhysicalAttrs, PlayerId, PlayerState, Ref, Setor,
-    Stadium, StadiumId, Stage, System, SystemTag, TechnicalAttrs, TmpRef, World, apply,
-    default_systems, forca_efetiva_posicao, par_map_sorted, run_day,
+    Arena, Attributes, Campo, Command, CompetitionId, CoreError, Date, Dono, EventPriority,
+    GameEventKind, GoalkeeperAttrs, MatchId, MentalAttrs, NewEntity, PhysicalAttrs, PlayerId,
+    PlayerState, Ref, RefereeId, Setor, Stadium, StadiumId, Stage, System, SystemTag,
+    TechnicalAttrs, TmpRef, VarEfetivo, World, apply, check_options, default_systems,
+    escalar_arbitro, forca_efetiva_posicao, par_map_sorted, run_day, var_efetivo,
 };
 use uaifoot_engine::{
-    AdvanceOutcome, Familiarity, FixedSaveOptions, GameSession, ModoAvanco, ModoJogo,
+    AdvanceOutcome, EngineError, Familiarity, FixedSaveOptions, GameSession, ModoAvanco, ModoJogo,
     OpcaoAjustavel, PackFiles, Position, PotentialBand, ReferenceSessionSpec, ReferenceStep,
     UserCommand, build_pack, load, new_game, player_view, run_reference_session, run_until,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
+
+/// Primeiras escalas do pack ficticio com a seed 42. Mudar quebra replays.
+const FROZEN_REFEREES: [u32; 12] = [0, 5, 2, 1, 0, 3, 3, 0, 3, 3, 3, 4];
 
 fn read_dir(dir: &Path, prefix: &str, files: &mut PackFiles) -> std::io::Result<()> {
     for entry in fs::read_dir(dir)? {
@@ -676,6 +681,7 @@ fn every_mutable_field_has_one_owner() -> TestResult {
         competicoes: _,
         calendario: _,
         regras_jogadores: _,
+        leis: _,
         selecoes: _,
         estadios: _,
         clubes: _,
@@ -1011,5 +1017,113 @@ fn player_view_shows_only_the_potential_band_of_juniors() -> TestResult {
     assert_eq!(view.posicoes, player.posicoes);
     assert_eq!(view.estado, player.estado);
     assert!(player_view(&world, PlayerId(u32::MAX)).is_err());
+    Ok(())
+}
+
+/// Arbitro de cada partida: `(competicao, dia, partida)` para 600 partidas.
+fn referee_schedule(world: &World, seed: u64) -> Result<Vec<RefereeId>, CoreError> {
+    let games: Vec<u32> = (0..600).collect();
+    par_map_sorted(&games, |&n| {
+        let day = world.data.add_days(i32::try_from(n % 7).unwrap_or(0))?;
+        escalar_arbitro(world, seed, CompetitionId(n % 2), day, MatchId(n))
+    })
+    .into_iter()
+    .collect()
+}
+
+#[test]
+fn referee_assignment_is_deterministic() -> TestResult {
+    let world = game()?.sim_state().world.clone();
+    let one = pool(1)?.install(|| referee_schedule(&world, 42))?;
+    let many = pool(8)?.install(|| referee_schedule(&world, 42))?;
+    assert_eq!(one, many);
+    assert_ne!(one, referee_schedule(&world, 43)?);
+    // o quadro inteiro entra no sorteio
+    assert_eq!(
+        one.iter().collect::<BTreeSet<_>>().len(),
+        world.arbitros.len()
+    );
+    // vetor congelado: vale em qualquer plataforma
+    let first: Vec<u32> = one.iter().take(12).map(|id| id.0).collect();
+    assert_eq!(first, FROZEN_REFEREES);
+
+    // a competicao muda a escala da mesma partida e data
+    let by_comp = |comp| -> Result<Vec<RefereeId>, CoreError> {
+        (0..50)
+            .map(|n| escalar_arbitro(&world, 42, CompetitionId(comp), world.data, MatchId(n)))
+            .collect()
+    };
+    assert_ne!(by_comp(0)?, by_comp(1)?);
+
+    assert_eq!(
+        escalar_arbitro(&world, 42, CompetitionId(9), world.data, MatchId(0)),
+        Err(CoreError::NotFound {
+            kind: "CompetitionId",
+            id: 9
+        })
+    );
+    let mut empty = world.clone();
+    empty.arbitros = Arena::new();
+    assert_eq!(
+        escalar_arbitro(&empty, 42, CompetitionId(0), empty.data, MatchId(0)),
+        Err(CoreError::NoEligibleReferee { competicao: 0 })
+    );
+    Ok(())
+}
+
+#[test]
+fn effective_var_follows_the_save_only_where_available() -> TestResult {
+    // pack ficticio: 0 = liga (VAR ligado por padrao), 1 = regional (sem VAR)
+    let mut world = game()?.sim_state().world.clone();
+    let (league, regional) = (CompetitionId(0), CompetitionId(1));
+    let set = |comp, ativo| Command::DefinirOpcao(OpcaoAjustavel::VarCompeticao { comp, ativo });
+    assert_eq!(var_efetivo(&world, league)?, VarEfetivo::Ligado);
+    assert_eq!(var_efetivo(&world, regional)?, VarEfetivo::Desligado);
+
+    apply(&mut world, set(league, false))?;
+    assert_eq!(var_efetivo(&world, league)?, VarEfetivo::Desligado);
+    apply(&mut world, set(league, true))?;
+    assert_eq!(var_efetivo(&world, league)?, VarEfetivo::Ligado);
+
+    let before = world.clone();
+    let refused = Err(CoreError::VarUnavailableForCompetition { competicao: 1 });
+    assert_eq!(apply(&mut world, set(regional, true)), refused);
+    let queued = UserCommand::DefinirOpcao(OpcaoAjustavel::VarCompeticao {
+        comp: regional,
+        ativo: true,
+    });
+    assert_eq!(apply(&mut world, Command::Enqueue(queued)), refused);
+    assert_eq!(world, before);
+    // desligar onde nao ha VAR e inofensivo
+    apply(&mut world, set(regional, false))?;
+
+    // um save adulterado nao liga o VAR, e e recusado
+    world.opcoes.var_por_competicao.insert(regional, true);
+    assert_eq!(var_efetivo(&world, regional)?, VarEfetivo::Desligado);
+    assert_eq!(
+        check_options(&world),
+        Err(CoreError::VarUnavailableForCompetition { competicao: 1 })
+    );
+
+    let mut state = game()?.sim_state().clone();
+    state.world = world.clone();
+    let tampered = GameSession::from_sim_state(state).save()?;
+    assert!(matches!(
+        load(&tampered),
+        Err(EngineError::Core(CoreError::VarUnavailableForCompetition {
+            competicao: 1
+        }))
+    ));
+
+    // sem opcao no save, vale o padrao do pack
+    world.opcoes.var_por_competicao.clear();
+    let mut competitions = Arena::new();
+    for (id, competition) in world.competicoes.iter() {
+        let mut competition = competition.clone();
+        competition.def.var_padrao_ativo = false;
+        competitions.insert(id, competition)?;
+    }
+    world.competicoes = competitions;
+    assert_eq!(var_efetivo(&world, league)?, VarEfetivo::Desligado);
     Ok(())
 }

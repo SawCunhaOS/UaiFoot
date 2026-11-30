@@ -37,7 +37,8 @@ fn game() -> Result<GameSession, Box<dyn Error>> {
     files.insert(
         "competicoes/copa.ron".to_owned(),
         br#"(id: "copa", nome: "Copa", regras: "padrao",
-            participantes: ["jatoba-rubro"], valid_from: 2000, valid_until: None)"#
+            participantes: ["jatoba-rubro"], valid_from: 2000, valid_until: None,
+            var_disponivel: true)"#
             .to_vec(),
     );
     files.insert(
@@ -132,7 +133,7 @@ fn fixed_and_invalid_options_are_refused_without_changes() -> TestResult {
     for invalid in [
         OpcaoAjustavel::AutosaveDias(0),
         OpcaoAjustavel::VarCompeticao {
-            comp: CompetitionId(1),
+            comp: CompetitionId(99),
             ativo: true,
         },
     ] {
@@ -189,7 +190,7 @@ fn invalid_options() -> [OpcaoAjustavel; 2] {
     [
         OpcaoAjustavel::AutosaveDias(0),
         OpcaoAjustavel::VarCompeticao {
-            comp: CompetitionId(1),
+            comp: CompetitionId(99),
             ativo: true,
         },
     ]

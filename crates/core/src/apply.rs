@@ -86,20 +86,27 @@ fn check_option(world: &World, opcao: &OpcaoAjustavel) -> Result<(), CoreError> 
     match opcao {
         OpcaoAjustavel::Fixa(_) => Err(CoreError::ImmutableOption),
         OpcaoAjustavel::AutosaveDias(0) => Err(CoreError::InvalidOptionValue),
-        OpcaoAjustavel::VarCompeticao { comp, .. } if world.competicoes.get(*comp).is_err() => {
-            Err(CoreError::InvalidOptionValue)
-        }
+        OpcaoAjustavel::VarCompeticao { comp, ativo } => match world.competicoes.get(*comp) {
+            Err(_) => Err(CoreError::InvalidOptionValue),
+            Ok(c) if *ativo && !c.def.var_disponivel => {
+                Err(CoreError::VarUnavailableForCompetition { competicao: comp.0 })
+            }
+            Ok(_) => Ok(()),
+        },
         _ => Ok(()),
     }
 }
 
-/// Confere as opcoes de um mundo vindo de fora: a frequencia do autosave e
-/// cada `DefinirOpcao` ainda na fila.
+/// Confere as opcoes de um mundo vindo de fora: a frequencia do autosave, cada
+/// VAR gravado e cada `DefinirOpcao` ainda na fila.
 pub fn check_options(world: &World) -> Result<(), CoreError> {
     check_option(
         world,
         &OpcaoAjustavel::AutosaveDias(world.opcoes.autosave_dias),
     )?;
+    for (&comp, &ativo) in &world.opcoes.var_por_competicao {
+        check_option(world, &OpcaoAjustavel::VarCompeticao { comp, ativo })?;
+    }
     for comando in &world.comandos_do_usuario {
         if let UserCommand::DefinirOpcao(opcao) = comando {
             check_option(world, opcao)?;

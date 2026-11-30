@@ -1,4 +1,4 @@
-// nenhuma competicao ainda
+// competicoes definidas em competicoes/, ainda nao agendadas
 (
     competicoes: [],
     virada: Some((mes: 12, dia: 31)),

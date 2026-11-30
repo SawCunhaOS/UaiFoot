@@ -15,5 +15,5 @@ pub use player::{
     Attributes, GoalkeeperAttrs, MentalAttrs, PhysicalAttrs, Player, PlayerState, Setor,
     TechnicalAttrs, forca_efetiva_posicao,
 };
-pub use referee::Referee;
+pub use referee::{Referee, VarEfetivo, escalar_arbitro, var_efetivo};
 pub use stadium::Stadium;

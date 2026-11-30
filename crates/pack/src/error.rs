@@ -41,6 +41,19 @@ pub enum PackError {
         campo: String,
         motivo: String,
     },
+    #[error("{caminho}: campo {campo} invalido: {motivo}")]
+    InvalidLaws {
+        caminho: String,
+        campo: String,
+        motivo: String,
+    },
+    #[error("{caminho}: arbitro {arbitro:?} invalido no campo {campo}: {motivo}")]
+    InvalidReferee {
+        caminho: String,
+        arbitro: String,
+        campo: &'static str,
+        motivo: &'static str,
+    },
     #[error("{caminho}: id de {tipo} duplicado: {id:?}")]
     DuplicateId {
         caminho: String,
