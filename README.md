@@ -1,0 +1,112 @@
+# UaiFoot
+
+Um jogo de gerenciamento de futebol brasileiro, leve e rápido, em que o mundo vive sozinho. Você é o técnico: joga uma carreira em sessões curtas, no calendário nacional, com zebras de verdade. A meta é rodar no navegador e instalado no PC, sem conta, sem servidor e sem internet.
+
+É um projeto de hobby, feito em Rust, gratuito e de código aberto.
+
+> **Estado atual: em desenvolvimento inicial.** Ainda não há interface gráfica nem jogo completo. O que existe é o motor, testado pela linha de comando com um pack fictício.
+
+## Pilares
+
+| Pilar | O que significa |
+| --- | --- |
+| **Rápido** | Uma temporada em minutos; ação comum a no máximo 2 cliques. |
+| **Vivo** | O mundo segue acontecendo, com ou sem você. |
+| **Aleatório e justo** | A seed define tudo. A força define a probabilidade, nunca o resultado. Sem roteiro e sem compensação artificial. |
+| **Editável** | Clubes, jogadores e regras vêm de packs abertos. |
+| **Infinito** | Décadas de carreira, sustentadas por aposentadorias e novos talentos. |
+
+## O que já funciona
+
+- Criação de um mundo a partir de um pack e de uma seed, com avanço dia a dia.
+- Save e load (`.uaifoot`), autosave e log de replay para reproduzir erros.
+- Jogadores com atributos, posições, familiaridade, características e potencial oculto.
+- Árbitros, Leis do Jogo e VAR definidos como dados, com um conjunto de regras por competição ou amistoso.
+- Partidas minuto a minuto, com cartões, lesões, substituições e W.O.
+- A mesma sessão de referência com o mesmo hash no nativo (1 e várias threads) e em WebAssembly.
+
+Limitações conhecidas desta fase: suspensões e lesões ainda não são cumpridas com o passar dos dias, a escalação é automática, os pesos do motor não estão calibrados e as competições ainda não existem.
+
+## Como experimentar
+
+Requer o Rust `1.100.1` (instalado automaticamente pelo `rust-toolchain.toml` com `rustup`).
+
+```bash
+# partida avulsa entre dois clubes do pack de exemplo
+cargo run -p uaifoot-cli -- match --home atletico-brumavento --away porto-zimbro --seed 2027
+
+# montar o pack, criar um save, simular 30 dias e conferir o replay
+cargo run -p uaifoot-cli -- pack build data/sample -o target/sample.uaipack
+cargo run -p uaifoot-cli -- new --pack target/sample.uaipack --seed 42 --out target/jogo.uaifoot
+cargo run -p uaifoot-cli -- sim --save target/jogo.uaifoot --days 30
+cargo run -p uaifoot-cli -- replay target/jogo.uaifoot
+```
+
+A linha de comando é só uma ferramenta de desenvolvimento (simulação, calibragem e validação de packs), não a interface do jogo.
+
+## Como está sendo feito
+
+### Arquitetura
+
+Workspace Cargo com um grafo de dependências fechado:
+
+| Crate | Papel |
+| --- | --- |
+| `uaifoot-rules` | Tipos de regras: competições, Leis, jogadores. |
+| `uaifoot-core` | Simulação determinística do mundo e das partidas. |
+| `uaifoot-pack` | Leitura e validação de packs. |
+| `uaifoot-save` | Formato de save e replay. |
+| `uaifoot-engine` | Fachada usada pelos hosts. |
+| `uaifoot-cli` | Linha de comando (`uaifoot`). |
+| `uaifoot-web` | Ponte WebAssembly. |
+| `data-builder` | Gerador do pack de dados (ainda um esqueleto). |
+
+A interface planejada é React com TypeScript, no navegador e em um app desktop com Tauri.
+
+### Determinismo
+
+Mesma seed e mesmos comandos precisam gerar o mesmo hash de save com 1 ou várias threads, no Windows, no Linux e no navegador. Por isso o core não usa ponto flutuante, relógio, `HashMap` nem estado compartilhado, e o `clippy.toml` e testes de arquitetura cobram essas regras.
+
+### Processo
+
+O desenvolvimento segue o método [BMad](https://github.com/bmad-code-org/BMAD-METHOD), com assistência de IA (Claude Code): ideia, PRD, arquitetura e épicos viram specs por story, e cada story passa por implementação, testes e revisão antes do commit. Os documentos ficam no repositório:
+
+- Contrato do produto: [`_bmad-output/specs/spec-UaiFoot/`](_bmad-output/specs/spec-UaiFoot/)
+- Arquitetura: [`_bmad-output/planning-artifacts/architecture/`](_bmad-output/planning-artifacts/architecture/)
+- Specs das stories: [`_bmad-output/implementation-artifacts/`](_bmad-output/implementation-artifacts/)
+
+Andamento: o épico 1 (mundo reproduzível pela seed) está concluído, e o épico 2 (partidas) tem 4 de 10 stories prontas.
+
+### Verificação
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo deny check   # cargo install cargo-deny --version 0.22.2 --locked
+```
+
+O CI roda esses portões em Linux e Windows e compara o hash da sessão de referência entre Linux, Windows, Chrome e Firefox.
+
+## Resultado esperado
+
+O **1.0.0** é o jogo completo, construído em marcos, cada um jogável e com critério próprio de pronto:
+
+| Marco | Foco | Pronto quando |
+| --- | --- | --- |
+| **0.1** | Carreira, calendário nacional, seleções, interface | 10 temporadas sem erro; 2,8 a 3,3 gols por jogo; save idêntico entre threads e plataformas; jogável no navegador e no desktop |
+| **0.2** | Mundo vivo | 20 temporadas com ligas estáveis e finanças sem quebradeira |
+| **0.3** | Mercado | IA mantém elencos plausíveis; negociação completa |
+| **0.4** | Meu clube | Estádio e patrocínio afetam caixa e público |
+| **0.5** | Competições continentais | Libertadores, Sul-Americana e Recopa sem conflito de datas |
+| **1.0.0** | Carreira de décadas e editor | Pack editado gera save jogável; formato de save congelado |
+
+Ficam de fora: multiplayer, partida em 2D, conquistas, versão mobile, macOS nativo e monetização.
+
+## Dados
+
+O repositório contém apenas um pack **fictício** (`data/sample/`), usado em desenvolvimento e testes. Um pack com dados reais, quando existir, será distribuído só nos releases e nunca versionado aqui.
+
+## Licença
+
+`MIT OR Apache-2.0`, conforme o `Cargo.toml`.
