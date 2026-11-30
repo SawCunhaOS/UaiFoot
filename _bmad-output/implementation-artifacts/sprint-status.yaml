@@ -29,35 +29,35 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-29-2026 12:33
-last_updated: 11-29-2026 18:14
+last_updated: 11-30-2026 20:52
 project: UaiFoot
 project_key: NOKEY
 tracking_system: file-system
 story_location: _bmad-output/implementation-artifacts
 development_status:
-  epic-1: backlog
-  1-1-workspace-uaifoot-com-portões-de-ci: ready-for-dev
-  1-2-tipos-base-e-rng-determinístico: ready-for-dev
-  1-3-pack-fictício-e-formato-uaipack: ready-for-dev
-  1-4-novo-jogo-a-partir-de-pack-e-seed: ready-for-dev
-  1-5-ciclo-do-dia-com-escrita-única: ready-for-dev
-  1-6-salvar-e-carregar-uaifoot: ready-for-dev
-  1-7-opções-ajustáveis-do-save-e-autosave: ready-for-dev
-  1-8-log-de-replay-e-reprodução-de-bugs: ready-for-dev
-  1-9-determinismo-também-no-navegador: ready-for-dev
+  epic-1: done
+  1-1-workspace-uaifoot-com-portões-de-ci: done
+  1-2-tipos-base-e-rng-determinístico: done
+  1-3-pack-fictício-e-formato-uaipack: done
+  1-4-novo-jogo-a-partir-de-pack-e-seed: done
+  1-5-ciclo-do-dia-com-escrita-única: done
+  1-6-salvar-e-carregar-uaifoot: done
+  1-7-opções-ajustáveis-do-save-e-autosave: done
+  1-8-log-de-replay-e-reprodução-de-bugs: done
+  1-9-determinismo-também-no-navegador: done
   epic-1-retrospective: optional
 
-  epic-2: backlog
-  2-1-jogadores-com-atributos-posições-e-estado: ready-for-dev
-  2-2-árbitros-e-leis-do-jogo-como-dados: ready-for-dev
-  2-3-motor-de-partida-minuto-a-minuto: ready-for-dev
-  2-4-cartões-lesões-substituições-e-w-o: ready-for-dev
-  2-5-árbitro-que-erra-e-protocolo-do-var: ready-for-dev
-  2-6-prorrogação-e-pênaltis: ready-for-dev
-  2-7-tática-aplicada-no-motor: ready-for-dev
-  2-8-notas-em-estrelas-e-efeitos-na-moral: ready-for-dev
-  2-9-recuperação-diária-moral-e-forma: ready-for-dev
-  2-10-calibragem-com-10-mil-partidas: ready-for-dev
+  epic-2: done
+  2-1-jogadores-com-atributos-posições-e-estado: done
+  2-2-árbitros-e-leis-do-jogo-como-dados: done
+  2-3-motor-de-partida-minuto-a-minuto: done
+  2-4-cartões-lesões-substituições-e-w-o: done
+  2-5-árbitro-que-erra-e-protocolo-do-var: done
+  2-6-prorrogação-e-pênaltis: done
+  2-7-tática-aplicada-no-motor: done
+  2-8-notas-em-estrelas-e-efeitos-na-moral: done
+  2-9-recuperação-diária-moral-e-forma: done
+  2-10-calibragem-com-10-mil-partidas: done
   epic-2-retrospective: optional
 
   epic-3: backlog
