@@ -37,6 +37,10 @@ pub enum CoreError {
     VarUnavailableForCompetition { competicao: u32 },
     #[error("nenhum arbitro elegivel para a competicao {competicao}")]
     NoEligibleReferee { competicao: u32 },
+    #[error("escalacao invalida do clube {clube}: {motivo}")]
+    InvalidLineup { clube: u32, motivo: &'static str },
+    #[error("a partida {partida} ja tem resultado")]
+    PartidaJaRealizada { partida: u32 },
     #[error("contador de {kind} esgotado")]
     IdsEsgotados { kind: &'static str },
 }

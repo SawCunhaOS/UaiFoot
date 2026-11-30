@@ -77,6 +77,13 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             world.dias_desde_autosave = world.dias_desde_autosave.saturating_add(1);
         }
         Command::ZerarDiasDesdeAutosave => world.dias_desde_autosave = 0,
+        Command::RegistrarResultado { partida, resultado } => {
+            let fixture = world.partidas.get_mut(partida)?;
+            if fixture.resultado.is_some() {
+                return Err(CoreError::PartidaJaRealizada { partida: partida.0 });
+            }
+            fixture.resultado = Some(resultado);
+        }
     }
     Ok(Applied::Nothing)
 }
@@ -85,7 +92,9 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
 fn check_option(world: &World, opcao: &OpcaoAjustavel) -> Result<(), CoreError> {
     match opcao {
         OpcaoAjustavel::Fixa(_) => Err(CoreError::ImmutableOption),
-        OpcaoAjustavel::AutosaveDias(0) => Err(CoreError::InvalidOptionValue),
+        OpcaoAjustavel::AutosaveDias(0) | OpcaoAjustavel::NivelCaos(101..) => {
+            Err(CoreError::InvalidOptionValue)
+        }
         OpcaoAjustavel::VarCompeticao { comp, ativo } => match world.competicoes.get(*comp) {
             Err(_) => Err(CoreError::InvalidOptionValue),
             Ok(c) if *ativo && !c.def.var_disponivel => {
@@ -97,13 +106,14 @@ fn check_option(world: &World, opcao: &OpcaoAjustavel) -> Result<(), CoreError> 
     }
 }
 
-/// Confere as opcoes de um mundo vindo de fora: a frequencia do autosave, cada
-/// VAR gravado e cada `DefinirOpcao` ainda na fila.
+/// Confere as opcoes de um mundo vindo de fora: a frequencia do autosave, o
+/// nivel de caos, cada VAR gravado e cada `DefinirOpcao` ainda na fila.
 pub fn check_options(world: &World) -> Result<(), CoreError> {
     check_option(
         world,
         &OpcaoAjustavel::AutosaveDias(world.opcoes.autosave_dias),
     )?;
+    check_option(world, &OpcaoAjustavel::NivelCaos(world.opcoes.caos))?;
     for (&comp, &ativo) in &world.opcoes.var_por_competicao {
         check_option(world, &OpcaoAjustavel::VarCompeticao { comp, ativo })?;
     }

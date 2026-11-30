@@ -1,8 +1,9 @@
 //! O ciclo fixo do dia: etapas-barreira sobre [`World`].
 
 use crate::{
-    Command, CoreError, EventPriority, GameEvent, GameEventKind, OrderKey, Stage, System,
-    SystemTag, UserCommand, World, apply, apply_stage_batch, par_map_sorted,
+    Command, CoreError, EventPriority, Fixture, GameEvent, GameEventKind, MatchId, MatchInput,
+    OrderKey, Stage, System, SystemTag, UserCommand, World, apply, apply_stage_batch,
+    escalar_automatico, par_map_sorted, partidas_do_dia, simular,
 };
 
 impl Stage {
@@ -54,7 +55,7 @@ pub fn run_day(world: &mut World, systems: &[&dyn System]) -> Result<Vec<GameEve
                 .zip(seq.by_ref())
                 .map(|((priority, kind), seq)| GameEvent {
                     date,
-                    minute: None,
+                    minute: kind.minuto(),
                     seq,
                     priority,
                     kind,
@@ -152,10 +153,65 @@ impl System for Milestone {
     }
 }
 
+/// Joga as partidas do dia, em paralelo. A seed vem de fora do [`World`].
+pub struct MatchDay {
+    pub seed: u64,
+}
+
+impl System for MatchDay {
+    fn stage(&self) -> Stage {
+        Stage::MatchDay
+    }
+
+    fn tag(&self) -> SystemTag {
+        SystemTag::Partida
+    }
+
+    fn run(&self, world: &World) -> Vec<Command> {
+        par_map_sorted(&partidas_do_dia(world), |&(id, fixture)| {
+            jogar(world, self.seed, id, fixture)
+        })
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+}
+
+/// O resultado e os lances de uma partida do calendario.
+// ponytail: sem XI apto a partida fica sem resultado e vira um evento, para o
+// dia nao travar o save; o W.O. e da Story 2.4
+fn jogar(world: &World, seed: u64, partida: MatchId, fixture: Fixture) -> Vec<Command> {
+    let emitir = |kind| Command::Emit {
+        priority: EventPriority::Silencioso,
+        kind,
+    };
+    let simulada = escalar_automatico(world, fixture.mandante).and_then(|mandante| {
+        let input = MatchInput {
+            partida,
+            data: fixture.data,
+            tipo: fixture.tipo,
+            mandante,
+            visitante: escalar_automatico(world, fixture.visitante)?,
+            caos: world.opcoes.caos,
+        };
+        simular(world, &input, seed)
+    });
+    match simulada {
+        Ok((resultado, eventos)) => {
+            let registro = Command::RegistrarResultado { partida, resultado };
+            std::iter::once(registro)
+                .chain(eventos.into_iter().map(emitir))
+                .collect()
+        }
+        Err(_) => vec![emitir(GameEventKind::PartidaNaoRealizada { partida })],
+    }
+}
+
 /// Os sistemas do jogo.
-pub fn default_systems() -> [&'static dyn System; 4] {
+pub fn default_systems(partidas: &MatchDay) -> [&dyn System; 5] {
     [
         &UserCommands,
+        partidas,
         &Milestone(
             Stage::DayReport,
             EventPriority::Silencioso,

@@ -4,11 +4,13 @@
 pub mod apply;
 pub mod arena;
 pub mod command;
+pub mod competitions;
 pub mod cycle;
 pub mod entities;
 pub mod error;
 pub mod events;
 pub mod ids;
+pub mod match_sim;
 pub mod names;
 pub mod parallel;
 pub mod rng;
@@ -18,17 +20,22 @@ pub mod world;
 pub use apply::{AllocatedId, Applied, apply, apply_stage_batch, check_options};
 pub use arena::Arena;
 pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand};
-pub use cycle::{default_systems, run_day};
+pub use competitions::{Fixture, TipoPartida, partidas_do_dia};
+pub use cycle::{MatchDay, default_systems, run_day};
 pub use entities::{
     Attributes, Club, Coach, Cores, GoalkeeperAttrs, MentalAttrs, Nation, PhysicalAttrs, Player,
     PlayerState, Referee, Setor, Stadium, TechnicalAttrs, Uniforme, VarEfetivo, escalar_arbitro,
     forca_efetiva_posicao, var_efetivo,
 };
 pub use error::CoreError;
-pub use events::{EventKind, EventPriority, GameEvent, GameEventKind};
+pub use events::{EventKind, EventPriority, GameEvent, GameEventKind, Lance};
 pub use ids::{
     ClubId, CoachId, CompetitionId, ContractId, EntityId, InboxItemId, MatchId, NationId, PlayerId,
     RefereeId, StadiumId, TmpRef,
+};
+pub use match_sim::{
+    Lineup, MatchInput, MatchPhase, MatchResult, MatchState, escalar_automatico, simular,
+    step_minute,
 };
 pub use names::{NameId, NameTable};
 pub use parallel::par_map_sorted;

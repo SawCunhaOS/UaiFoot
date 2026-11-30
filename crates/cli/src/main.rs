@@ -24,6 +24,9 @@ const USAGE: &str = "uso:
   uaifoot sim --save <save> (--days <n> | --until <aaaa-mm-dd>) [--threads <k>]
       (sim atualiza o proprio <save> com os dias simulados e, na frequencia do
       save, grava <nome>.autosave-1.<ext> e guarda o anterior em autosave-2)
+  uaifoot match --home <clube> --away <clube> --seed <n> [--pack <arquivo.uaipack|diretorio>]
+      (partida avulsa, sem save; o pack padrao e data/sample, relativo ao
+      diretorio atual)
   uaifoot replay <save>
       (reaplica o log do save e confere o content_hash; o log da execucao fica
       em logs/, ao lado do save)";
@@ -46,6 +49,10 @@ fn main() -> ExitCode {
         },
         [sim, rest @ ..] if sim == "sim" => match cmd_sim::parse_sim(rest) {
             Some(args) => cmd_sim::sim(args),
+            None => return usage(),
+        },
+        [game, rest @ ..] if game == "match" => match cmd_sim::parse_match(rest) {
+            Some(args) => cmd_sim::play(args),
             None => return usage(),
         },
         [replay, save] if replay == "replay" => {

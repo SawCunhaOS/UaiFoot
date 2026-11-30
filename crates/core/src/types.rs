@@ -216,6 +216,7 @@ pub struct FixedSaveOptions {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct SaveOptions {
     pub var_por_competicao: BTreeMap<CompetitionId, bool>,
+    /// Nivel de caos, `0..=100`: amplia o fator do dia e o "jogo da vida".
     pub caos: u8,
     /// Tipos de evento que interrompem o avanco.
     pub interrupcoes: BTreeSet<EventKind>,
@@ -224,12 +225,12 @@ pub struct SaveOptions {
 }
 
 impl Default for SaveOptions {
-    /// Opcoes de um save novo: VAR conforme o pack, sem caos, nenhuma
+    /// Opcoes de um save novo: VAR conforme o pack, caos 50, nenhuma
     /// interrupcao, autosave semanal.
     fn default() -> Self {
         Self {
             var_por_competicao: BTreeMap::new(),
-            caos: 0,
+            caos: 50,
             interrupcoes: BTreeSet::new(),
             autosave_dias: 7,
         }
@@ -243,6 +244,7 @@ pub enum OpcaoAjustavel {
         comp: CompetitionId,
         ativo: bool,
     },
+    /// `0..=100`.
     NivelCaos(u8),
     /// Substitui o conjunto inteiro; ordem e repeticoes nao contam.
     Interrupcoes(Vec<EventKind>),

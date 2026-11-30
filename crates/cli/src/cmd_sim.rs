@@ -1,18 +1,19 @@
-//! `uaifoot new` cria o save; `uaifoot sim` avanca o calendario a partir dele.
-//! A seed aleatoria, o disco e as threads sao do host.
+//! `uaifoot new` cria o save; `uaifoot sim` avanca o calendario a partir dele;
+//! `uaifoot match` joga uma partida avulsa. A seed aleatoria, o disco e as
+//! threads sao do host.
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind, Write};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use uaifoot_engine::{
-    AdvanceOutcome, Date, FixedSaveOptions, MAX_PACK_BYTES, MAX_SAVE_BYTES, ModoAvanco, ModoJogo,
-    load, new_game, run_until,
+    AdvanceOutcome, Date, FixedSaveOptions, GameSession, MAX_PACK_BYTES, MAX_SAVE_BYTES,
+    MatchReport, ModoAvanco, ModoJogo, Slug, load, new_game, run_until,
 };
 
-use crate::cmd_validate::{CmdResult, canonical_location, context, read_capped};
+use crate::cmd_validate::{CmdResult, canonical_location, context, pack_bytes, read_capped};
 use crate::{gravar_atomico, sincronizar_diretorio};
 
 pub struct NewArgs<'a> {
@@ -63,15 +64,7 @@ pub fn new(args: NewArgs) -> CmdResult {
         )
         .into());
     }
-    // `new_game` preenche `pack_id` e `seed`
-    let options = FixedSaveOptions {
-        pack_id: String::new(),
-        seed,
-        modo: ModoJogo::Carreira,
-        selecao_alvo: None,
-    };
-    let session =
-        new_game(&bytes, seed, options).map_err(|e| format!("{}: {e}", args.pack.display()))?;
+    let session = game(&bytes, seed, args.pack)?;
     let save = session.save()?;
     let hash = hex(&session.content_hash()?);
     if let Some(parent) = args.out.parent().filter(|p| !p.as_os_str().is_empty()) {
@@ -82,6 +75,121 @@ pub fn new(args: NewArgs) -> CmdResult {
         "{}: ok, seed {seed}, content_hash {hash}",
         args.out.display()
     );
+    Ok(())
+}
+
+fn game(bytes: &[u8], seed: u64, pack: &Path) -> Result<GameSession, String> {
+    // `new_game` preenche `pack_id` e `seed`
+    let options = FixedSaveOptions {
+        pack_id: String::new(),
+        seed,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    new_game(bytes, seed, options).map_err(|e| format!("{}: {e}", pack.display()))
+}
+
+/// Pack de `uaifoot match` sem `--pack`.
+const PACK_PADRAO: &str = "data/sample";
+
+pub struct MatchArgs<'a> {
+    pack: &'a Path,
+    home: &'a OsString,
+    away: &'a OsString,
+    seed: &'a OsString,
+}
+
+/// `None` = uso incorreto: faltam `--home`, `--away` ou `--seed`.
+pub fn parse_match(args: &[OsString]) -> Option<MatchArgs<'_>> {
+    let (mut pack, mut home, mut away, mut seed) = (None, None, None, None);
+    let (pairs, rest) = args.as_chunks::<2>();
+    for [flag, value] in pairs {
+        let slot = match flag.to_str()? {
+            "--pack" => &mut pack,
+            "--home" => &mut home,
+            "--away" => &mut away,
+            "--seed" => &mut seed,
+            _ => return None,
+        };
+        if slot.replace(value).is_some() {
+            return None;
+        }
+    }
+    if !rest.is_empty() {
+        return None;
+    }
+    Some(MatchArgs {
+        pack: pack.map_or(Path::new(PACK_PADRAO), Path::new),
+        home: home?,
+        away: away?,
+        seed: seed?,
+    })
+}
+
+/// Joga uma partida entre dois clubes do pack, na data do pack, e imprime o
+/// placar e os lances. Nada e gravado.
+pub fn play(args: MatchArgs) -> CmdResult {
+    let seed = parsed::<u64>(args.seed)
+        .ok_or_else(|| format!("--seed {:?}: esperado um inteiro u64", args.seed))?;
+    let session = game(&pack_bytes(args.pack)?, seed, args.pack)?;
+    // um nome nao UTF-8 nao e `id` de clube nenhum
+    let (home, away) = (args.home.to_string_lossy(), args.away.to_string_lossy());
+    let report = session.simulate_match(&home, &away)?;
+    let mut out = io::stdout().lock();
+    match print_match(&mut out, &session, &report, &home, &away) {
+        // quem lia fechou o pipe (`| head`): nada mais a fazer
+        Err(e)
+            if e.downcast_ref::<io::Error>()
+                .is_some_and(|e| e.kind() == ErrorKind::BrokenPipe) =>
+        {
+            Ok(())
+        }
+        result => result,
+    }
+}
+
+/// So `id`s e numeros: o texto narrativo e da UI.
+fn print_match(
+    out: &mut impl Write,
+    session: &GameSession,
+    report: &MatchReport,
+    home: &str,
+    away: &str,
+) -> CmdResult {
+    let world = &session.sim_state().world;
+    let [first, second] = report.resultado.acrescimos;
+    writeln!(
+        out,
+        "{home} {} x {} {away} (partida {}, {}, acrescimos {first} e {second})",
+        report.resultado.gols_mandante,
+        report.resultado.gols_visitante,
+        report.partida.0,
+        format_date(session.sim_state().world.data),
+    )?;
+    for event in &report.eventos {
+        let Some(lance) = event.kind.lance() else {
+            continue;
+        };
+        let minute = match lance.acrescimo {
+            0 => format!("{}'", lance.minuto),
+            extra => format!("{}+{extra}'", lance.minuto),
+        };
+        let id = |origem: &Option<_>, raw: u32| {
+            origem
+                .as_ref()
+                .map_or_else(|| raw.to_string(), |s: &Slug| s.as_str().to_owned())
+        };
+        let club = &world.clubes.get(lance.clube)?.origem;
+        let player = &world.jogadores.get(lance.jogador)?.origem;
+        writeln!(
+            out,
+            "{minute:>6} {:<20} {} {}",
+            format!("{:?}", event.kind.kind()),
+            id(club, lance.clube.0),
+            id(player, lance.jogador.0),
+        )?;
+    }
+    out.flush()?;
     Ok(())
 }
 

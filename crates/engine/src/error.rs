@@ -7,6 +7,8 @@ use uaifoot_save::SaveError;
 
 #[derive(Debug, Error)]
 pub enum EngineError {
+    #[error("clube nao encontrado: {0:?}")]
+    ClubNotFound(String),
     #[error(transparent)]
     Pack(#[from] PackError),
     #[error(transparent)]

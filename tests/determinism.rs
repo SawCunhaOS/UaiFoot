@@ -13,10 +13,11 @@ use proptest::prelude::*;
 use uaifoot_core::rules::Attribute;
 use uaifoot_core::{
     Arena, Attributes, Campo, Command, CompetitionId, CoreError, Date, Dono, EventPriority,
-    GameEventKind, GoalkeeperAttrs, MatchId, MentalAttrs, NewEntity, PhysicalAttrs, PlayerId,
-    PlayerState, Ref, RefereeId, Setor, Stadium, StadiumId, Stage, System, SystemTag,
-    TechnicalAttrs, TmpRef, VarEfetivo, World, apply, check_options, default_systems,
-    escalar_arbitro, forca_efetiva_posicao, par_map_sorted, run_day, var_efetivo,
+    GameEvent, GameEventKind, GoalkeeperAttrs, MatchDay, MatchId, MatchInput, MatchResult,
+    MentalAttrs, NewEntity, PhysicalAttrs, PlayerId, PlayerState, Ref, RefereeId, Setor, Stadium,
+    StadiumId, Stage, System, SystemTag, TechnicalAttrs, TipoPartida, TmpRef, VarEfetivo, World,
+    apply, check_options, default_systems, escalar_arbitro, escalar_automatico,
+    forca_efetiva_posicao, par_map_sorted, run_day, simular, var_efetivo,
 };
 use uaifoot_engine::{
     AdvanceOutcome, EngineError, Familiarity, FixedSaveOptions, GameSession, ModoAvanco, ModoJogo,
@@ -150,6 +151,29 @@ fn reference_session_agrees_between_thread_counts() -> TestResult {
     println!("reference-hash threads-1 {one}");
     println!("reference-hash threads-8 {eight}");
     assert_eq!(one, eight);
+
+    // o hash comparado entre plataformas precisa cobrir partidas: os dias da
+    // sessao alcancam ao menos um jogo do calendario
+    let days: u16 = spec
+        .steps
+        .iter()
+        .map(|step| match step {
+            ReferenceStep::AdvanceDays(days) => *days,
+            ReferenceStep::SaveLoadContinue { extra_days } => *extra_days,
+            _ => 0,
+        })
+        .sum();
+    let options = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: spec.seed,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    let mut session = new_game(&pack, spec.seed, options)?;
+    let target = session.sim_state().world.data.add_days(i32::from(days))?;
+    run_until(&mut session, ModoAvanco::AteData(target), go_on)?;
+    let partidas = &session.sim_state().world.partidas;
+    assert!(partidas.iter().any(|(_, f)| f.resultado.is_some()));
     Ok(())
 }
 
@@ -233,11 +257,12 @@ fn parallel_systems_agree_between_thread_counts() -> TestResult {
     let run = |threads| -> Result<_, Box<dyn Error>> {
         let mut state = start.sim_state().clone();
         let (market, club) = (Busy(SystemTag::Mercado), Busy(SystemTag::Clube));
-        let [a, b, c, d] = default_systems();
+        let matches = MatchDay { seed: 42 };
+        let [a, b, c, d, e] = default_systems(&matches);
         let events = pool(threads)?.install(|| -> Result<_, CoreError> {
             let mut events = Vec::new();
             for _ in 0..60 {
-                events.extend(run_day(&mut state.world, &[&market, &club, a, b, c, d])?);
+                events.extend(run_day(&mut state.world, &[&market, &club, a, b, c, d, e])?);
             }
             Ok(events)
         })?;
@@ -687,6 +712,7 @@ fn every_mutable_field_has_one_owner() -> TestResult {
         jogadores: _,
         tecnicos: _,
         arbitros: _,
+        partidas: _,
         ids: _,
         comandos_do_usuario: _,
         opcoes: _,
@@ -709,6 +735,7 @@ fn every_mutable_field_has_one_owner() -> TestResult {
             (Campo::JogadorMoral, club),
             (Campo::Estadios, club),
             (Campo::EstadioCapacidade, club),
+            (Campo::PartidaResultado, Dono::Etapa(Stage::MatchDay)),
         ]
     );
     Ok(())
@@ -910,13 +937,9 @@ fn the_sector_follows_the_first_natural_position() {
     assert_eq!(Setor::natural(&positions.into()), Some(Setor::Defesa));
 }
 
-#[test]
-fn effective_strength_applies_familiarity_in_basis_points() -> TestResult {
-    let session = game()?;
-    let world = &session.sim_state().world;
-    let mut rules = world.regras_jogadores.clone();
-    let mut player = world.jogadores.get(PlayerId(0))?.clone();
-    let flat = |v: u8| Attributes {
+/// Todos os atributos iguais a `v`.
+fn flat(v: u8) -> Attributes {
+    Attributes {
         tecnicos: TechnicalAttrs {
             finalizacao: v,
             passe: v,
@@ -941,7 +964,15 @@ fn effective_strength_applies_familiarity_in_basis_points() -> TestResult {
             posicionamento: v,
             saida_do_gol: v,
         },
-    };
+    }
+}
+
+#[test]
+fn effective_strength_applies_familiarity_in_basis_points() -> TestResult {
+    let session = game()?;
+    let world = &session.sim_state().world;
+    let mut rules = world.regras_jogadores.clone();
+    let mut player = world.jogadores.get(PlayerId(0))?.clone();
     player.atributos = flat(80);
     for position in Position::ALL {
         for (familiarity, expected) in [
@@ -1016,6 +1047,173 @@ fn player_view_shows_only_the_potential_band_of_juniors() -> TestResult {
     assert_eq!(view.posicoes, player.posicoes);
     assert_eq!(view.estado, player.estado);
     assert!(player_view(&world, PlayerId(u32::MAX)).is_err());
+    Ok(())
+}
+
+type Played = ([u8; 32], Vec<GameEvent>, World);
+
+/// As partidas de 2027-01 jogadas com `threads` threads: hash e eventos.
+fn played(save: &[u8], threads: usize) -> Result<Played, Box<dyn Error>> {
+    let mut session = load(save)?;
+    let target = Date::new(2027, 1, 24)?;
+    let mut events = Vec::new();
+    pool(threads)?.install(|| {
+        run_until(&mut session, ModoAvanco::AteData(target), |p| {
+            let AdvanceOutcome::DiaFechado { eventos, .. } = p.resultado;
+            events.extend(eventos);
+            ControlFlow::Continue(())
+        })
+    })?;
+    let world = session.sim_state().world.clone();
+    Ok((session.content_hash()?, events, world))
+}
+
+#[test]
+fn match_day_agrees_between_thread_counts() -> TestResult {
+    let save = game()?.save()?;
+    let (hash, events, world) = played(&save, 1)?;
+    assert_eq!((hash, events.clone(), world.clone()), played(&save, 8)?);
+
+    assert_eq!(world.partidas.len(), 7);
+    for (id, fixture) in world.partidas.iter() {
+        let result = fixture.resultado.ok_or("partida sem resultado")?;
+        assert!(result.acrescimos.iter().all(|a| (1..=6).contains(a)));
+        // o placar e exatamente o que os eventos contam
+        let mut goals = [0u8; 2];
+        for event in &events {
+            let (own, lance) = match event.kind {
+                GameEventKind::GolMarcado(l) if l.partida == id => (false, l),
+                GameEventKind::GolContraMarcado(l) if l.partida == id => (true, l),
+                _ => continue,
+            };
+            assert_eq!(event.date, fixture.data);
+            assert_eq!(event.minute, Some(u16::from(lance.minuto)));
+            let side = usize::from((lance.clube == fixture.visitante) != own);
+            goals[side] += 1;
+        }
+        assert_eq!(goals, [result.gols_mandante, result.gols_visitante]);
+    }
+
+    // outra seed e outro nivel de caos mudam os jogos
+    let mut state = game()?.sim_state().clone();
+    state.opcoes_fixas.seed += 1;
+    let other = GameSession::from_sim_state(state).save()?;
+    assert_ne!(events, played(&other, 8)?.1);
+    let mut state = game()?.sim_state().clone();
+    state.world.opcoes.caos = 100;
+    let chaos = GameSession::from_sim_state(state).save()?;
+    assert_ne!(events, played(&chaos, 8)?.1);
+    Ok(())
+}
+
+#[test]
+fn a_result_is_recorded_only_once() -> TestResult {
+    let mut world = game()?.sim_state().world.clone();
+    let command = Command::RegistrarResultado {
+        partida: MatchId(0),
+        resultado: MatchResult {
+            gols_mandante: 2,
+            gols_visitante: 1,
+            acrescimos: [3, 4],
+        },
+    };
+    apply(&mut world, command.clone())?;
+    let before = world.clone();
+    assert_eq!(
+        apply(&mut world, command),
+        Err(CoreError::PartidaJaRealizada { partida: 0 })
+    );
+    assert_eq!(world, before);
+    Ok(())
+}
+
+#[test]
+fn a_day_without_a_valid_eleven_does_not_stall() -> TestResult {
+    let mut state = game()?.sim_state().clone();
+    state.world.data = Date::new(2027, 1, 9)?;
+    let (_, fixture) = state.world.partidas.iter().next().ok_or("sem partida")?;
+    let home = fixture.mandante;
+    for id in state.world.clubes.get(home)?.profissionais.clone() {
+        state.world.jogadores.get_mut(id)?.estado.lesao = 1;
+    }
+    let mut session = GameSession::from_sim_state(state);
+    let AdvanceOutcome::DiaFechado { eventos, .. } = session.advance()?;
+    let partida = MatchId(0);
+    assert!(
+        eventos
+            .iter()
+            .any(|e| e.kind == GameEventKind::PartidaNaoRealizada { partida })
+    );
+    assert_eq!(
+        session.sim_state().world.partidas.get(partida)?.resultado,
+        None
+    );
+    Ok(())
+}
+
+#[test]
+fn a_single_match_is_reproducible_and_checks_its_clubs() -> TestResult {
+    let session = game()?;
+    let before = session.sim_state().clone();
+    let run = || session.simulate_match("atletico-brumavento", "porto-zimbro");
+    let report = pool(1)?.install(run)?;
+    assert_eq!(report, pool(8)?.install(run)?);
+    assert_eq!(session.sim_state(), &before);
+    assert!(!report.eventos.is_empty());
+    assert_eq!(report.partida, MatchId(before.world.ids.match_));
+    let key = |e: &GameEvent| e.kind.lance().map(|l| (l.minuto, l.acrescimo));
+    assert!(report.eventos.windows(2).all(|w| key(&w[0]) <= key(&w[1])));
+
+    assert!(matches!(
+        session.simulate_match("atletico-brumavento", "nao-existe"),
+        Err(EngineError::ClubNotFound(slug)) if slug == "nao-existe"
+    ));
+    assert!(matches!(
+        session.simulate_match("porto-zimbro", "porto-zimbro"),
+        Err(EngineError::Core(CoreError::InvalidLineup { .. }))
+    ));
+    Ok(())
+}
+
+/// A forca pesa nas probabilidades sem decidir o placar: em muitos jogos o
+/// favorito vence mais, o azarao tambem vence, e os gols ficam numa faixa larga
+/// (a calibragem fina e da Story 2.10).
+#[test]
+fn strength_weighs_but_never_decides() -> TestResult {
+    let world = game()?.sim_state().world.clone();
+    let mut ids = world.clubes.iter().map(|(id, _)| id);
+    let (strong, weak) = (
+        ids.next().ok_or("sem clube")?,
+        ids.next().ok_or("sem clube")?,
+    );
+    let mut world = world.clone();
+    for (club, value) in [(strong, 75), (weak, 60)] {
+        for id in world.clubes.get(club)?.profissionais.clone() {
+            let a = &mut world.jogadores.get_mut(id)?.atributos;
+            *a = flat(value);
+        }
+    }
+    let input = MatchInput {
+        partida: MatchId(0),
+        data: world.data,
+        tipo: TipoPartida::Copa,
+        mandante: escalar_automatico(&world, strong)?,
+        visitante: escalar_automatico(&world, weak)?,
+        caos: 50,
+    };
+    let seeds: Vec<u64> = (0..2_000).collect();
+    let results = par_map_sorted(&seeds, |&seed| simular(&world, &input, seed).map(|r| r.0));
+    let (mut wins, mut losses, mut goals) = (0, 0, 0);
+    for result in results {
+        let r = result?;
+        wins += u32::from(r.gols_mandante > r.gols_visitante);
+        losses += u32::from(r.gols_mandante < r.gols_visitante);
+        goals += u32::from(r.gols_mandante) + u32::from(r.gols_visitante);
+    }
+    let seen = format!("vitorias {wins} derrotas {losses} gols {goals} em 2000");
+    assert!(wins > 2 * losses, "{seen}");
+    assert!(losses > 40, "{seen}");
+    assert!((4_000..=8_000).contains(&goals), "{seen}");
     Ok(())
 }
 

@@ -340,3 +340,88 @@ fn sim_gives_the_same_hash_with_any_thread_count_and_rewrites_the_save() -> Test
     assert_eq!(fs::read(&save)?, before);
     Ok(())
 }
+
+#[test]
+fn match_prints_the_same_events_for_the_same_seed() -> TestResult {
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+    let run = |home: &str, seed: &str| {
+        uaifoot()
+            .args([
+                "match",
+                "--home",
+                home,
+                "--away",
+                "porto-zimbro",
+                "--seed",
+                seed,
+            ])
+            .arg("--pack")
+            .arg(&sample)
+            .output()
+    };
+    let first = run("atletico-brumavento", "2027")?;
+    assert!(first.status.success(), "{first:?}");
+    let text = String::from_utf8(first.stdout.clone())?;
+    assert!(text.starts_with("atletico-brumavento "), "{text}");
+    assert!(
+        text.contains("acrescimos") && text.contains("Chute"),
+        "{text}"
+    );
+    assert_eq!(run("atletico-brumavento", "2027")?.stdout, first.stdout);
+    assert_ne!(run("atletico-brumavento", "2028")?.stdout, first.stdout);
+
+    let missing = run("nao-existe", "1")?;
+    assert_eq!(missing.status.code(), Some(1), "{missing:?}");
+    assert!(String::from_utf8(missing.stderr)?.contains("nao-existe"));
+
+    // um `.uaipack` montado e o padrao a partir da raiz dao a mesma partida
+    let pack = scratch("match")?.join("sample.uaipack");
+    assert!(build(&sample, &pack)?.status.success());
+    let args = [
+        "match",
+        "--home",
+        "atletico-brumavento",
+        "--away",
+        "porto-zimbro",
+        "--seed",
+        "2027",
+    ];
+    let packed = uaifoot().args(args).arg("--pack").arg(&pack).output()?;
+    assert_eq!(packed.stdout, first.stdout, "{packed:?}");
+    let root = sample.join("../..");
+    let default = uaifoot().args(args).current_dir(root).output()?;
+    assert_eq!(default.stdout, first.stdout, "{default:?}");
+
+    let mut lines = text.lines();
+    let header: Vec<&str> = lines.next().ok_or("vazio")?.split(' ').collect();
+    let score: [u32; 2] = [
+        header.get(1).ok_or("sem placar")?.parse()?,
+        header.get(3).ok_or("sem placar")?.parse()?,
+    ];
+    let mut goals = [0, 0];
+    for (n, line) in lines.enumerate() {
+        // `<minuto>' <evento> <clube> <jogador>`
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        let [minute, kind, club, player] = fields[..] else {
+            return Err(format!("linha inesperada: {line}").into());
+        };
+        if n == 0 {
+            let clock = minute.strip_suffix('\'').ok_or("sem minuto")?;
+            let regular = clock.split('+').next().ok_or("sem minuto")?;
+            assert!((1..=90).contains(&regular.parse::<u8>()?), "{line}");
+            assert!(player.starts_with("jog-sample-"), "{line}");
+        }
+        let home = club == "atletico-brumavento";
+        assert!(home || club == "porto-zimbro", "{line}");
+        match kind {
+            "GolMarcado" => goals[usize::from(!home)] += 1,
+            "GolContraMarcado" => goals[usize::from(home)] += 1,
+            _ => {}
+        }
+    }
+    assert_eq!(goals, score, "{text}");
+    assert!(score != [0, 0], "{text}");
+    let usage = uaifoot().args(["match", "--seed", "1"]).output()?;
+    assert_eq!(usage.status.code(), Some(2));
+    Ok(())
+}

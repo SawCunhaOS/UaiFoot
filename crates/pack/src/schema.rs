@@ -110,6 +110,23 @@ pub struct Selecao {
     pub cores: Cores,
 }
 
+/// `calendario-<ano>.ron`: as partidas avulsas de um ano.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CalendarioAno {
+    pub amistosos: Vec<Amistoso>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Amistoso<C = String, D = String> {
+    /// `AAAA-MM-DD` no fonte, dentro do ano do arquivo.
+    pub data: D,
+    /// `id` do clube.
+    pub mandante: C,
+    pub visitante: C,
+}
+
 /// So aceita exatamente `AAAA-MM-DD` com uma data existente.
 pub fn parse_date(text: &str) -> Option<Date> {
     let shape = text.len() == 10

@@ -10,7 +10,9 @@ use uaifoot_rules::{
 };
 
 use crate::manifest::MANIFEST_PATH;
-use crate::schema::{self, Arbitro, Clube, Cores, Estadio, Jogador, Selecao, Setor};
+use crate::schema::{
+    self, Amistoso, Arbitro, CalendarioAno, Clube, Cores, Estadio, Jogador, Selecao, Setor,
+};
 use crate::{Files, PackError};
 
 const CALENDAR_PATH: &str = "calendario.ron";
@@ -43,6 +45,8 @@ pub struct Records {
     pub estadios: BTreeMap<String, Estadio>,
     pub arbitros: BTreeMap<String, Arbitro>,
     pub clubes: BTreeMap<String, Clube>,
+    /// Por ano (o do nome `calendario-<ano>.ron`).
+    pub amistosos: BTreeMap<u16, Vec<Amistoso>>,
 }
 
 /// Le todos os arquivos (menos o manifesto) e valida o conjunto.
@@ -54,6 +58,7 @@ pub fn validate(files: &Files) -> Result<Records, PackError> {
     }
     check_references(&records)?;
     check_competition_var(&records)?;
+    check_friendlies(&records)?;
     check_referees(&records)?;
     for (id, clube) in &records.clubes {
         let path = format!("clubes/{id}.json");
@@ -99,6 +104,11 @@ fn parse(files: &Files) -> Result<Records, PackError> {
             caminho: path.clone(),
             motivo: "arquivo fora do formato do pack",
         };
+        if let Some(ano) = calendar_year(path) {
+            let calendario: CalendarioAno = from_ron(path, bytes)?;
+            r.amistosos.insert(ano, calendario.amistosos);
+            continue;
+        }
         let (dir, file) = path.split_once('/').ok_or_else(unknown)?;
         let (stem, ext) = file.rsplit_once('.').ok_or_else(unknown)?;
         match (dir, ext) {
@@ -138,6 +148,40 @@ fn parse(files: &Files) -> Result<Records, PackError> {
         });
     }
     Ok(r)
+}
+
+/// O ano de um caminho `calendario-<AAAA>.ron`.
+fn calendar_year(path: &str) -> Option<u16> {
+    let year = path.strip_prefix("calendario-")?.strip_suffix(".ron")?;
+    let shaped = year.len() == 4 && year.bytes().all(|b| b.is_ascii_digit());
+    year.parse().ok().filter(|_| shaped)
+}
+
+/// Data no ano do arquivo, clubes existentes e diferentes, e no maximo um jogo
+/// por clube por dia.
+fn check_friendlies(r: &Records) -> Result<(), PackError> {
+    let mut ocupados = BTreeSet::new();
+    for (&ano, amistosos) in &r.amistosos {
+        let path = format!("calendario-{ano:04}.ron");
+        for a in amistosos {
+            let registro = format!("{} {} x {}", a.data, a.mandante, a.visitante);
+            let no_ano = schema::parse_date(&a.data).is_some_and(|d| d.year() == i32::from(ano));
+            if !no_ano {
+                let motivo = "data deve ser AAAA-MM-DD no ano do arquivo";
+                return Err(invalid(&path, &registro, motivo));
+            }
+            if a.mandante == a.visitante {
+                return Err(invalid(&path, &registro, "o clube joga contra si mesmo"));
+            }
+            for clube in [&a.mandante, &a.visitante] {
+                check_ref(&r.clubes, "clube", &path, &registro, clube)?;
+                if !ocupados.insert((&a.data, clube)) {
+                    return Err(invalid(&path, &registro, "clube com dois jogos no dia"));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 fn from_ron<T: DeserializeOwned>(path: &str, bytes: &[u8]) -> Result<T, PackError> {

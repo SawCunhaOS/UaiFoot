@@ -6,14 +6,14 @@ use std::collections::BTreeMap;
 
 use uaifoot_core::{
     Arena, Club, ClubId, Coach, CoachId, Competition, CompetitionId, Date, EntityId,
-    FixedSaveOptions, IdCounters, NameTable, Nation, NationId, Player, PlayerId, PlayerState,
-    Referee, RefereeId, Sampling, SaveOptions, SeedTree, SimState, Slug, Stadium, StadiumId,
-    SystemTag, World,
+    FixedSaveOptions, Fixture, IdCounters, MatchId, NameTable, Nation, NationId, Player, PlayerId,
+    PlayerState, Referee, RefereeId, Sampling, SaveOptions, SeedTree, SimState, Slug, Stadium,
+    StadiumId, SystemTag, TipoPartida, World,
 };
 use uaifoot_rules::{Calendario, CompetitionDef, PlayerRulesDef, RuleSet};
 
 use crate::archive::{self, MAX_UNPACKED_BYTES};
-use crate::schema::{self, Arbitro, Estadio, Jogador, Pessoa, Selecao};
+use crate::schema::{self, Amistoso, Arbitro, Estadio, Jogador, Pessoa, Selecao};
 use crate::validate::{Records, validate};
 use crate::{Files, PackError, PackManifest};
 
@@ -33,6 +33,8 @@ pub struct Pack {
     pub jogadores: Arena<PlayerId, Jogador<NationId, uaifoot_core::Date>>,
     pub tecnicos: Arena<CoachId, Pessoa<NationId>>,
     pub arbitros: Arena<RefereeId, Arbitro<NationId>>,
+    /// Em ordem de `(data, mandante, visitante)`.
+    pub amistosos: Vec<Amistoso<ClubId, Date>>,
 }
 
 /// Le um `.uaipack`.
@@ -152,6 +154,33 @@ fn index(manifest: PackManifest, records: Records) -> Result<Pack, PackError> {
         insert(&mut clubes, ClubId(n), loaded)?;
     }
 
+    let club_ids = number(clubes.iter().map(|(_, c)| &c.id), ClubId);
+    let mut textuais: Vec<(u16, Amistoso)> = records
+        .amistosos
+        .into_iter()
+        .flat_map(|(ano, lista)| lista.into_iter().map(move |a| (ano, a)))
+        .collect();
+    // `AAAA-MM-DD` ordena como data
+    textuais.sort_by(|(_, a), (_, b)| {
+        (&a.data, &a.mandante, &a.visitante).cmp(&(&b.data, &b.mandante, &b.visitante))
+    });
+    let amistosos = textuais
+        .into_iter()
+        .map(|(ano, a)| {
+            let path = &format!("calendario-{ano:04}.ron");
+            let data = schema::parse_date(&a.data).ok_or_else(|| PackError::InvalidRecord {
+                caminho: path.clone(),
+                registro: a.data.clone(),
+                motivo: "data invalida".to_owned(),
+            })?;
+            Ok(Amistoso {
+                data,
+                mandante: resolve(&club_ids, "clube", path, &a.mandante)?,
+                visitante: resolve(&club_ids, "clube", path, &a.visitante)?,
+            })
+        })
+        .collect::<Result<_, PackError>>()?;
+
     Ok(Pack {
         manifest,
         regras: records.regras,
@@ -164,6 +193,7 @@ fn index(manifest: PackManifest, records: Records) -> Result<Pack, PackError> {
         jogadores,
         tecnicos,
         arbitros,
+        amistosos,
     })
 }
 
@@ -313,6 +343,18 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
         competicoes.insert(CompetitionId(n), competition)?;
     }
 
+    let mut partidas = Arena::new();
+    for (n, a) in (0..).zip(&pack.amistosos) {
+        let fixture = Fixture {
+            data: a.data,
+            mandante: a.mandante,
+            visitante: a.visitante,
+            tipo: TipoPartida::Amistoso,
+            resultado: None,
+        };
+        partidas.insert(MatchId(n), fixture)?;
+    }
+
     // os IDs de cada tipo vao de 0 a len-1
     let next = |len: usize| u32::try_from(len).map_err(|_| uaifoot_core::CoreError::InvalidRange);
     let ids = IdCounters {
@@ -323,6 +365,7 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
         nation: next(selecoes.len())?,
         referee: next(arbitros.len())?,
         stadium: next(estadios.len())?,
+        match_: next(partidas.len())?,
         ..IdCounters::default()
     };
 
@@ -339,6 +382,7 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
         jogadores,
         tecnicos,
         arbitros,
+        partidas,
         ids,
         comandos_do_usuario: Vec::new(),
         opcoes: SaveOptions::default(),

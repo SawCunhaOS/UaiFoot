@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use uaifoot_engine::{
-    EngineError, EventKind, FORMAT_VERSION, FixedSaveOptions, GameSession, ModoJogo,
-    OpcaoAjustavel, PackFiles, ReplayAction, SaveError, SaveFile, Stage, UserCommand, build_pack,
-    decode_save, encode_save, load, new_game, replay,
+    EngineError, EventKind, FORMAT_VERSION, FixedSaveOptions, GameSession, MatchResult, ModoJogo,
+    OpcaoAjustavel, PackFiles, ReplayAction, SaveError, SaveFile, Stage, TipoPartida, UserCommand,
+    build_pack, decode_save, encode_save, load, new_game, replay,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -299,6 +299,21 @@ fn golden_session() -> Result<GameSession, Box<dyn Error>> {
         .interrupcoes
         .insert(EventKind::ViradaDeTemporada);
     state.opcoes_fixas.selecao_alvo = Some(nation);
+    // uma partida jogada, com valores distintos entre si
+    let (id, mut fixture) = state
+        .world
+        .partidas
+        .iter()
+        .next()
+        .map(|(id, f)| (id, *f))
+        .ok_or("sem partida")?;
+    fixture.tipo = TipoPartida::Classico;
+    fixture.resultado = Some(MatchResult {
+        gols_mandante: 3,
+        gols_visitante: 2,
+        acrescimos: [4, 5],
+    });
+    *state.world.partidas.get_mut(id)? = fixture;
     let mut session = GameSession::from_sim_state(state);
     session.send(UserCommand::Registrar { codigo: 7 })?;
     session.advance()?;

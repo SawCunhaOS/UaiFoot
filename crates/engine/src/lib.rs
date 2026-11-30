@@ -10,14 +10,15 @@ pub use dto::PlayerView;
 pub use error::EngineError;
 pub use pack_editor::{MAX_PACK_BYTES, PackFiles, PackSummary, build_pack, validate_pack};
 pub use session::{
-    AdvanceOutcome, GameSession, ModoAvanco, Progresso, ReferenceSessionSpec, ReferenceStep, load,
-    new_game, replay, run_reference_session, run_until,
+    AdvanceOutcome, GameSession, MatchReport, ModoAvanco, Progresso, ReferenceSessionSpec,
+    ReferenceStep, load, new_game, replay, run_reference_session, run_until,
 };
 pub use uaifoot_core::rules::{Familiarity, Position, PotentialBand, TraitId};
 pub use uaifoot_core::{
-    Attributes, Date, EventKind, FixedSaveOptions, GameEvent, GoalkeeperAttrs, MentalAttrs,
-    ModoJogo, NationId, OpcaoAjustavel, OpcaoFixa, PhysicalAttrs, PlayerId, PlayerState, Stage,
-    TechnicalAttrs, UserCommand,
+    Attributes, ClubId, CoreError, Date, EventKind, FixedSaveOptions, GameEvent, GameEventKind,
+    GoalkeeperAttrs, Lance, MatchId, MatchResult, MentalAttrs, ModoJogo, NationId, OpcaoAjustavel,
+    OpcaoFixa, PhysicalAttrs, PlayerId, PlayerState, Slug, Stage, TechnicalAttrs, TipoPartida,
+    UserCommand,
 };
 pub use uaifoot_save::LIMITE_DESCOMPRIMIDO as MAX_SAVE_BYTES;
 pub use uaifoot_save::{
@@ -38,7 +39,7 @@ mod tests {
     use std::time::{Duration, Instant};
     use uaifoot_core::rules::ReviewablePlay;
 
-    use uaifoot_core::{CompetitionId, CoreError, Cores, Setor, Slug, Uniforme};
+    use uaifoot_core::{CompetitionId, Cores, Setor, Uniforme};
     use uaifoot_pack::PackError;
 
     use super::*;
@@ -138,7 +139,9 @@ mod tests {
         assert_eq!(world.ids.stadium as usize, world.estadios.len());
         // a copa e as duas competicoes do pack ficticio
         assert_eq!(world.ids.competition, 3);
-        assert_eq!(world.ids.match_, 0);
+        // os amistosos de `calendario-2027.ron`
+        assert_eq!(world.partidas.len(), 7);
+        assert_eq!(world.ids.match_, 7);
 
         assert!(world.selecoes.iter().all(|(_, x)| x.origem.is_some()));
         assert!(world.estadios.iter().all(|(_, x)| x.origem.is_some()));
@@ -307,7 +310,7 @@ mod tests {
         );
         let options = &session.sim_state().world.opcoes;
         assert!(options.var_por_competicao.is_empty());
-        assert_eq!(options.caos, 0);
+        assert_eq!(options.caos, 50);
         assert_eq!(options.autosave_dias, 7);
 
         let mut state = session.sim_state().clone();

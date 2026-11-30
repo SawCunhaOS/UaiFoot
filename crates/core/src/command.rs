@@ -4,8 +4,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    EntityId, EventPriority, GameEventKind, OpcaoAjustavel, Player, PlayerId, Stadium, StadiumId,
-    SystemTag, TmpRef, World,
+    EntityId, EventPriority, GameEventKind, MatchId, MatchResult, OpcaoAjustavel, Player, PlayerId,
+    Stadium, StadiumId, SystemTag, TmpRef, World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -81,6 +81,11 @@ pub enum Command {
     AdvanceDate,
     /// O estado vai ser gravado como autosave.
     ZerarDiasDesdeAutosave,
+    /// Grava o placar de uma partida ainda sem resultado.
+    RegistrarResultado {
+        partida: MatchId,
+        resultado: MatchResult,
+    },
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -96,6 +101,7 @@ pub enum CommandKindTag {
     Emit,
     AdvanceDate,
     ZerarDiasDesdeAutosave,
+    RegistrarResultado,
 }
 
 impl Command {
@@ -110,6 +116,7 @@ impl Command {
             Self::Emit { .. } => CommandKindTag::Emit,
             Self::AdvanceDate => CommandKindTag::AdvanceDate,
             Self::ZerarDiasDesdeAutosave => CommandKindTag::ZerarDiasDesdeAutosave,
+            Self::RegistrarResultado { .. } => CommandKindTag::RegistrarResultado,
         }
     }
 
@@ -119,6 +126,7 @@ impl Command {
             Self::Create { tmp, .. } => tmp.0,
             Self::DeltaMoral { jogador, .. } => jogador.raw(),
             Self::DeltaCapacidade { estadio, .. } => estadio.raw(),
+            Self::RegistrarResultado { partida, .. } => partida.0,
             Self::DefinirOpcao(_)
             | Self::Enqueue(_)
             | Self::Dequeue { .. }

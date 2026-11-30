@@ -78,7 +78,7 @@ fn adjustable_options_change_only_in_the_user_command_stage() -> TestResult {
     };
     set(&mut session, var(false))?;
     set(&mut session, var(true))?;
-    set(&mut session, OpcaoAjustavel::NivelCaos(200))?;
+    set(&mut session, OpcaoAjustavel::NivelCaos(100))?;
     set(
         &mut session,
         OpcaoAjustavel::Interrupcoes(vec![
@@ -102,7 +102,7 @@ fn adjustable_options_change_only_in_the_user_command_stage() -> TestResult {
         options.var_por_competicao.get(&CompetitionId(0)),
         Some(&true)
     );
-    assert_eq!(options.caos, 200);
+    assert_eq!(options.caos, 100);
     assert_eq!(
         options.interrupcoes.iter().copied().collect::<Vec<_>>(),
         [EventKind::MesIniciado, EventKind::ViradaDeTemporada]
@@ -186,9 +186,10 @@ fn autosave_is_due_from_n_days_until_it_is_written() -> TestResult {
     Ok(())
 }
 
-fn invalid_options() -> [OpcaoAjustavel; 2] {
+fn invalid_options() -> [OpcaoAjustavel; 3] {
     [
         OpcaoAjustavel::AutosaveDias(0),
+        OpcaoAjustavel::NivelCaos(101),
         OpcaoAjustavel::VarCompeticao {
             comp: CompetitionId(99),
             ativo: true,
@@ -226,6 +227,10 @@ fn load_refuses_invalid_options() -> TestResult {
     let mut zero = state.clone();
     zero.world.opcoes.autosave_dias = 0;
     refused(zero, CoreError::InvalidOptionValue)?;
+
+    let mut chaos = state.clone();
+    chaos.world.opcoes.caos = 101;
+    refused(chaos, CoreError::InvalidOptionValue)?;
 
     let fixed = OpcaoAjustavel::Fixa(OpcaoFixa::Seed);
     for (option, expected) in invalid_options()

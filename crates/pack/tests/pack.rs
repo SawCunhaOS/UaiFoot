@@ -462,12 +462,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
         rejected(&files)?,
         PackError::UnknownSchemaVersion {
             encontrada: 99,
-            suportada: 4
+            suportada: 5
         }
     );
     // campo desconhecido: a sonda de versao o percorre recursivamente
     let deep = format!(
-        "(schema_version: 4, x: {}{})",
+        "(schema_version: 5, x: {}{})",
         "[".repeat(100_000),
         "]".repeat(100_000)
     );
@@ -482,12 +482,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
     let mut named = sample()?;
     named.insert(
         "manifest.ron".to_owned(),
-        b"PackManifest(schema_version: 4, name: \"sample\", date: \"2026-11-29\")".to_vec(),
+        b"PackManifest(schema_version: 5, name: \"sample\", date: \"2026-11-29\")".to_vec(),
     );
     build(&named)?;
     for bad in [
-        "(schema_version: 4, name: \"a+b\", date: \"2026-11-29\")",
-        "(schema_version: 4, name: \"a\", date: \"ontem\")",
+        "(schema_version: 5, name: \"a+b\", date: \"2026-11-29\")",
+        "(schema_version: 5, name: \"a\", date: \"ontem\")",
     ] {
         files.insert("manifest.ron".to_owned(), bad.as_bytes().to_vec());
         let error = rejected(&files)?;
@@ -972,5 +972,39 @@ fn competition_var_flags_must_be_coherent() -> TestResult {
     let text = text.replace("var_revisa_escanteio: true", "var_revisa_escanteio: false");
     files.insert(league.to_owned(), text.into_bytes());
     build(&files)?;
+    Ok(())
+}
+
+#[test]
+fn friendlies_are_loaded_in_date_order_and_checked() -> TestResult {
+    let with = |entries: &str| -> Result<_, Box<dyn Error>> {
+        let mut files = sample()?;
+        let text = format!("(amistosos: [{entries}])");
+        files.insert("calendario-2027.ron".to_owned(), text.into_bytes());
+        Ok(files)
+    };
+    let game = |data: &str, home: &str, away: &str| {
+        format!("(data: \"{data}\", mandante: \"{home}\", visitante: \"{away}\"),")
+    };
+    let (a, b, c) = ("atletico-brumavento", "porto-zimbro", "vila-quartzo");
+    let two = game("2027-02-01", a, b) + &game("2027-01-01", c, a);
+    build(&with(&two)?)?;
+
+    for (entries, expected) in [
+        (game("2028-01-01", a, b), "no ano do arquivo"),
+        (game("2027-02-30", a, b), "no ano do arquivo"),
+        (game("2027-01-01", a, a), "contra si mesmo"),
+        (
+            game("2027-01-01", a, b) + &game("2027-01-01", c, b),
+            "dois jogos",
+        ),
+        (game("2027-01-01", a, "fantasma"), "fantasma"),
+    ] {
+        let error = rejected(&with(&entries)?)?.to_string();
+        assert!(error.contains(expected), "{expected}: {error}");
+    }
+    let mut files = sample()?;
+    files.insert("calendario-27.ron".to_owned(), b"(amistosos: [])".to_vec());
+    rejected(&files)?;
     Ok(())
 }

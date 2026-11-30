@@ -19,6 +19,7 @@
 //! | `jogadores[].estado.moral` | etapa `Club` (so delta)                           |
 //! | `estadios` (criacao)       | etapa `Club`                                      |
 //! | `estadios[].capacidade`    | etapa `Club` (so delta)                           |
+//! | `partidas[].resultado`     | etapa `MatchDay`                                  |
 
 use std::collections::BTreeMap;
 
@@ -27,8 +28,8 @@ use uaifoot_rules::{Calendario, CompetitionDef, LawsDef, PlayerRulesDef, RuleSet
 
 use crate::entities::{Club, Coach, Nation, Player, Referee, Stadium};
 use crate::{
-    Arena, ClubId, CoachId, CompetitionId, CoreError, Date, FixedSaveOptions, NameTable, NationId,
-    PlayerId, RefereeId, SaveOptions, Slug, StadiumId, Stage, UserCommand,
+    Arena, ClubId, CoachId, CompetitionId, CoreError, Date, FixedSaveOptions, Fixture, MatchId,
+    NameTable, NationId, PlayerId, RefereeId, SaveOptions, Slug, StadiumId, Stage, UserCommand,
 };
 
 /// Uma competicao embutida no mundo. `def` referencia regras e clubes pelo
@@ -57,6 +58,8 @@ pub struct World {
     pub jogadores: Arena<PlayerId, Player>,
     pub tecnicos: Arena<CoachId, Coach>,
     pub arbitros: Arena<RefereeId, Referee>,
+    /// Partidas marcadas, jogadas ou nao.
+    pub partidas: Arena<MatchId, Fixture>,
     pub ids: IdCounters,
     /// Fila na ordem de envio, esvaziada na etapa `ComandosDoUsuario`.
     pub comandos_do_usuario: Vec<UserCommand>,
@@ -103,10 +106,11 @@ pub enum Campo {
     JogadorMoral,
     Estadios,
     EstadioCapacidade,
+    PartidaResultado,
 }
 
 impl Campo {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -116,6 +120,7 @@ impl Campo {
         Self::JogadorMoral,
         Self::Estadios,
         Self::EstadioCapacidade,
+        Self::PartidaResultado,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -123,6 +128,7 @@ impl Campo {
         match self {
             Self::Data | Self::DiasDesdeAutosave => Dono::Fechamento,
             Self::Ids => Dono::Alocacao,
+            Self::PartidaResultado => Dono::Etapa(Stage::MatchDay),
             Self::ComandosDoUsuario | Self::Opcoes => Dono::Etapa(Stage::ComandosDoUsuario),
             Self::Jogadores | Self::JogadorMoral | Self::Estadios | Self::EstadioCapacidade => {
                 Dono::Etapa(Stage::Club)

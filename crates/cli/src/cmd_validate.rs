@@ -107,6 +107,17 @@ pub(crate) fn read_capped(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// Os bytes de um `.uaipack`, ou o pack montado de um diretorio de fontes.
+pub(crate) fn pack_bytes(path: &Path) -> Result<Vec<u8>, Box<dyn Error>> {
+    if !path.is_dir() {
+        return Ok(read_capped(path, MAX_PACK_BYTES)?);
+    }
+    let mut files = PackFiles::new();
+    read_dir(path, "", &mut files, &mut 0)?;
+    let (bytes, _) = build_pack(&files).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(bytes)
+}
+
 /// Junta os arquivos de `dir` com caminhos relativos usando `/`. A ordem do
 /// sistema de arquivos nao importa: o mapa ordena. Ocultos sao ignorados.
 fn read_dir(dir: &Path, prefix: &str, files: &mut PackFiles, total: &mut u64) -> CmdResult {

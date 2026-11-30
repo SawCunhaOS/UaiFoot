@@ -3,8 +3,9 @@
 use std::ops::ControlFlow;
 
 use uaifoot_core::{
-    Command, Date, FixedSaveOptions, GameEvent, ModoJogo, OpcaoAjustavel, SimState, Stage,
-    UserCommand, apply, check_options, default_systems, run_day,
+    ClubId, Command, Date, EventPriority, FixedSaveOptions, GameEvent, MatchDay, MatchId,
+    MatchInput, MatchResult, ModoJogo, OpcaoAjustavel, SimState, Stage, TipoPartida, UserCommand,
+    apply, check_options, default_systems, escalar_automatico, run_day, simular,
 };
 use uaifoot_save::{ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveFile};
 
@@ -19,6 +20,16 @@ pub enum AdvanceOutcome {
         /// O host deve chamar [`GameSession::autosave`].
         autosave_devido: bool,
     },
+}
+
+/// Uma partida avulsa simulada por [`GameSession::simulate_match`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MatchReport {
+    pub partida: MatchId,
+    pub mandante: ClubId,
+    pub visitante: ClubId,
+    pub resultado: MatchResult,
+    pub eventos: Vec<GameEvent>,
 }
 
 /// Ate onde [`run_until`] avanca.
@@ -93,12 +104,61 @@ impl GameSession {
         self.log.entries.push(ReplayEntry { stamp, action });
     }
 
+    /// Simula um amistoso entre dois clubes (pelo `id` do pack), na data atual,
+    /// com a seed do save e a escalacao automatica. Nao muda o estado.
+    pub fn simulate_match(
+        &self,
+        mandante: &str,
+        visitante: &str,
+    ) -> Result<MatchReport, EngineError> {
+        let world = &self.state.world;
+        let clube = |slug: &str| {
+            world
+                .clubes
+                .iter()
+                .find(|(_, c)| c.origem.as_ref().is_some_and(|s| s.as_str() == slug))
+                .map(|(id, _)| id)
+                .ok_or_else(|| EngineError::ClubNotFound(slug.to_owned()))
+        };
+        let (casa, fora) = (clube(mandante)?, clube(visitante)?);
+        let input = MatchInput {
+            // o proximo ID livre: nao repete o stream de uma partida marcada
+            partida: MatchId(world.ids.match_),
+            data: world.data,
+            tipo: TipoPartida::Amistoso,
+            mandante: escalar_automatico(world, casa)?,
+            visitante: escalar_automatico(world, fora)?,
+            caos: world.opcoes.caos,
+        };
+        let (resultado, kinds) = simular(world, &input, self.state.opcoes_fixas.seed)?;
+        let eventos = (0..)
+            .zip(kinds)
+            .map(|(seq, kind)| GameEvent {
+                date: input.data,
+                minute: kind.minuto(),
+                seq,
+                priority: EventPriority::Silencioso,
+                kind,
+            })
+            .collect();
+        Ok(MatchReport {
+            partida: input.partida,
+            mandante: casa,
+            visitante: fora,
+            resultado,
+            eventos,
+        })
+    }
+
     /// Simula um dia. Em caso de erro o estado nao muda.
     pub fn advance(&mut self) -> Result<AdvanceOutcome, EngineError> {
         // ponytail: copia o mundo inteiro por dia para o dia ser atomico; trocar
         // por desfazer ou arenas copy-on-write se o benchmark do NFR-1 pedir
         let mut world = self.state.world.clone();
-        let eventos = run_day(&mut world, &default_systems())?;
+        let partidas = MatchDay {
+            seed: self.state.opcoes_fixas.seed,
+        };
+        let eventos = run_day(&mut world, &default_systems(&partidas))?;
         let autosave_devido = world.dias_desde_autosave >= u32::from(world.opcoes.autosave_dias);
         let stamp = self.stamp();
         let base = self.new_base();
@@ -216,9 +276,9 @@ pub fn replay(save: SaveFile) -> Result<GameSession, EngineError> {
     Ok(session)
 }
 
-/// Um passo da sessao de referencia. Epicos futuros acrescentam variantes
-/// (partidas, `match_step`, competicoes) e passos em
-/// [`ReferenceSessionSpec::epic1_default`].
+/// Um passo da sessao de referencia. As partidas do calendario ja sao jogadas
+/// pelos dias avancados; epicos futuros acrescentam variantes (`match_step`,
+/// competicoes) e passos em [`ReferenceSessionSpec::epic1_default`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ReferenceStep {
     AdvanceDays(u16),

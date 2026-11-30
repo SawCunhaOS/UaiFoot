@@ -1,0 +1,512 @@
+use std::collections::BTreeSet;
+
+use uaifoot_rules::{Attribute, Familiarity, PlayerRulesDef, Position};
+
+use super::minute::disputa;
+use super::*;
+use crate::Sampling;
+use crate::{
+    Attributes, Club, ClubId, CoachId, Cores, Date, Fixture, GoalkeeperAttrs, IdCounters, MatchId,
+    MentalAttrs, NameTable, NationId, PhysicalAttrs, Player, PlayerId, PlayerState, StadiumId,
+    TechnicalAttrs, TipoPartida,
+};
+
+type TestResult = Result<(), CoreError>;
+
+/// Dois clubes de 11 jogadores identicos e quatro partidas hoje.
+fn world() -> Result<World, CoreError> {
+    let data = Date::new(2027, 1, 16)?;
+    let mut nomes = NameTable::default();
+    let nome = nomes.intern("x")?;
+    let atributos = Attributes {
+        tecnicos: TechnicalAttrs {
+            finalizacao: 60,
+            passe: 60,
+            drible: 60,
+            cruzamento: 60,
+            desarme: 60,
+            cabeceio: 60,
+        },
+        fisicos: PhysicalAttrs {
+            velocidade: 60,
+            resistencia: 60,
+            forca: 60,
+        },
+        mentais: MentalAttrs {
+            posicionamento: 60,
+            decisao: 60,
+            lideranca: 60,
+            temperamento: 60,
+        },
+        goleiro: GoalkeeperAttrs {
+            reflexo: 60,
+            posicionamento: 60,
+            saida_do_gol: 60,
+        },
+    };
+    let pesos = Position::ALL
+        .into_iter()
+        .map(|p| (p, [(Attribute::Passe, 10_000)].into()))
+        .collect();
+    let mut world = World {
+        data,
+        nomes,
+        regras: Default::default(),
+        regras_jogadores: PlayerRulesDef {
+            pesos,
+            ..Default::default()
+        },
+        competicoes: Default::default(),
+        calendario: Default::default(),
+        selecoes: Default::default(),
+        estadios: Default::default(),
+        clubes: Default::default(),
+        jogadores: Default::default(),
+        tecnicos: Default::default(),
+        arbitros: Default::default(),
+        partidas: Default::default(),
+        ids: IdCounters::default(),
+        comandos_do_usuario: Vec::new(),
+        opcoes: Default::default(),
+        dias_desde_autosave: 0,
+    };
+    for club in 0..8 {
+        let elenco: Vec<PlayerId> = (0..11).map(|n| PlayerId(club * 11 + n)).collect();
+        for &id in &elenco {
+            let player = Player {
+                origem: None,
+                nome,
+                pais: NationId(0),
+                nascimento: data,
+                atributos,
+                potencial: 60,
+                caracteristicas: Vec::new(),
+                posicoes: [(Position::Mc, Familiarity::Natural)].into(),
+                estado: PlayerState {
+                    moral: 50,
+                    condicao: 100,
+                    forma: 50,
+                    lesao: 0,
+                    suspensao: 0,
+                },
+            };
+            world.jogadores.insert(id, player)?;
+        }
+        let clube = Club {
+            origem: None,
+            nome,
+            pais: NationId(0),
+            estadio: StadiumId(0),
+            cores: Cores {
+                primaria: String::new(),
+                secundaria: String::new(),
+            },
+            uniformes: Vec::new(),
+            tecnico: CoachId(0),
+            profissionais: elenco,
+            juniores: Vec::new(),
+        };
+        world.clubes.insert(ClubId(club), clube)?;
+    }
+    for n in 0..4 {
+        let fixture = Fixture {
+            data,
+            mandante: ClubId(2 * n),
+            visitante: ClubId(2 * n + 1),
+            tipo: TipoPartida::Amistoso,
+            resultado: None,
+        };
+        world.partidas.insert(MatchId(n), fixture)?;
+    }
+    Ok(world)
+}
+
+fn input(world: &World) -> Result<MatchInput, CoreError> {
+    Ok(MatchInput {
+        partida: MatchId(0),
+        data: world.data,
+        tipo: TipoPartida::Amistoso,
+        mandante: escalar_automatico(world, ClubId(0))?,
+        visitante: escalar_automatico(world, ClubId(1))?,
+        caos: 50,
+    })
+}
+
+#[test]
+fn step_minute_walks_both_halves_with_stoppage_time() -> TestResult {
+    let world = world()?;
+    let input = input(&world)?;
+    for seed in 0..50 {
+        let mut state = MatchState::new(&world, &input, seed)?;
+        let [first, second] = state.acrescimos;
+        assert!((1..=6).contains(&first) && (1..=6).contains(&second));
+        let mut minutes = 0;
+        while state.fase != MatchPhase::Encerrada {
+            step_minute(&mut state, seed)?;
+            minutes += 1;
+        }
+        assert_eq!(minutes, 90 + u16::from(first) + u16::from(second));
+        assert!(step_minute(&mut state, seed)?.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn second_half_does_not_depend_on_first_half_stoppage() -> TestResult {
+    let world = world()?;
+    let input = input(&world)?;
+    let second_half = |stoppage| -> Result<Vec<GameEventKind>, CoreError> {
+        let mut state = MatchState::new(&world, &input, 7)?;
+        state.acrescimos[0] = stoppage;
+        while state.fase == MatchPhase::PrimeiroTempo {
+            step_minute(&mut state, 7)?;
+        }
+        let mut events = Vec::new();
+        while state.fase != MatchPhase::Encerrada {
+            events.extend(step_minute(&mut state, 7)?);
+        }
+        Ok(events)
+    };
+    assert_eq!(second_half(1)?, second_half(6)?);
+    Ok(())
+}
+
+#[test]
+fn invalid_lineups_fail_before_kickoff() -> TestResult {
+    let mut world = world()?;
+    let good = input(&world)?;
+    let refused = |world: &World, input: &MatchInput| {
+        matches!(
+            MatchState::new(world, input, 1),
+            Err(CoreError::InvalidLineup { .. })
+        )
+    };
+    let mut short = good.clone();
+    short.mandante.titulares.pop();
+    let mut repeated = good.clone();
+    repeated.mandante.titulares[1].1 = repeated.mandante.titulares[0].1;
+    let mut foreign = good.clone();
+    foreign.mandante.titulares[1] = good.visitante.titulares[1];
+    let mut keepers = good.clone();
+    keepers.mandante.titulares[1].0 = Position::Gol;
+    for bad in [short, repeated, foreign, keepers] {
+        assert!(refused(&world, &bad), "{bad:?}");
+    }
+    world.jogadores.get_mut(PlayerId(0))?.estado.suspensao = 1;
+    assert!(refused(&world, &good));
+    assert!(matches!(
+        escalar_automatico(&world, ClubId(0)),
+        Err(CoreError::InvalidLineup { clube: 0, .. })
+    ));
+    Ok(())
+}
+
+#[test]
+fn chaos_scales_the_day_factor_and_the_underdog_bonus() {
+    assert_eq!([0, 50, 100].map(amplitude_dia_bps), [500, 1_000, 1_800]);
+    assert_eq!(
+        [0, 50, 100].map(|c| bonus_jogo_da_vida_bps(c, TipoPartida::Amistoso)),
+        [200, 400, 600]
+    );
+    for big in [TipoPartida::Copa, TipoPartida::Classico] {
+        assert_eq!(bonus_jogo_da_vida_bps(50, big), 600);
+    }
+}
+
+/// `valor` depois de cada fator em pontos-base.
+fn com_fatores(valor: u32, fatores: &[u32]) -> u32 {
+    fatores.iter().fold(valor, |v, &f| v * f / 10_000)
+}
+
+/// Os sorteios do apito inicial, por lado: dia do goleiro e fator de cada um.
+fn sorteios(state: &MatchState, seed: u64) -> Result<[(bool, Vec<u32>); 2], CoreError> {
+    let mut rng = stream(state, seed, PRE_JOGO, None);
+    let mut lado = || -> Result<(bool, Vec<u32>), CoreError> {
+        let goleiro = rng.chance_bps(800)?;
+        let dias = (0..11)
+            // caos 0: 5% para cada lado
+            .map(|_| Ok((10_000 + rng.range_inclusive(-500, 500)?).unsigned_abs()))
+            .collect::<Result<_, CoreError>>()?;
+        Ok((goleiro, dias))
+    };
+    Ok([lado()?, lado()?])
+}
+
+/// Confere a forca dos 22 contra os fatores esperados de cada um. `base` e a
+/// forca sem fatores de cada lado e `bonus` o do jogo da vida.
+fn assert_forcas(
+    world: &World,
+    state: &MatchState,
+    seed: u64,
+    base: [u32; 2],
+    bonus: [u32; 2],
+) -> TestResult {
+    let sorteios = sorteios(state, seed)?;
+    for (lado, (time, (dia_do_goleiro, dias))) in state.times.iter().zip(sorteios).enumerate() {
+        let mando = [10_500, 10_000][lado];
+        for (jogador, dia) in time.jogadores.iter().zip(dias) {
+            let estado = world.jogadores.get(jogador.id)?.estado;
+            let goleiro = if dia_do_goleiro && jogador.posicao == Position::Gol {
+                12_000
+            } else {
+                10_000
+            };
+            let fatores = [
+                9_000 + u32::from(estado.moral) * 20,
+                7_000 + u32::from(estado.condicao) * 30,
+                mando,
+                dia,
+                bonus[lado],
+                goleiro,
+            ];
+            assert_eq!(jogador.forca, com_fatores(base[lado], &fatores), "{lado}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn pre_match_factors_apply_where_they_should() -> TestResult {
+    let world = world()?;
+    let mut input = input(&world)?;
+    input.caos = 0;
+    // uma seed em que so o goleiro mandante esta no seu dia, e uma sem nenhum
+    let probe = MatchState::new(&world, &input, 0)?;
+    let seed_com = |dias: [bool; 2]| -> Result<u64, CoreError> {
+        for seed in 0..10_000 {
+            if sorteios(&probe, seed)?.map(|s| s.0) == dias {
+                return Ok(seed);
+            }
+        }
+        Err(CoreError::InvalidRange)
+    };
+    let seed = seed_com([false, false])?;
+    let igual = [6_000; 2];
+    let sem_bonus = [10_000; 2];
+
+    // mando: so o lado 0 leva o fator
+    let state = MatchState::new(&world, &input, seed)?;
+    assert_forcas(&world, &state, seed, igual, sem_bonus)?;
+
+    // dia do goleiro: so o goleiro do lado sorteado
+    let com_dia = seed_com([true, false])?;
+    let state_dia = MatchState::new(&world, &input, com_dia)?;
+    assert_forcas(&world, &state_dia, com_dia, igual, sem_bonus)?;
+
+    // moral e condicao: um de cada vez, so o jogador mexido muda
+    let alvo = input.mandante.titulares[3].1;
+    let forca = |world: &World| -> Result<Vec<u32>, CoreError> {
+        let state = MatchState::new(world, &input, seed)?;
+        assert_forcas(world, &state, seed, igual, sem_bonus)?;
+        Ok(state.times[0].jogadores.iter().map(|j| j.forca).collect())
+    };
+    type Mexer = fn(&mut PlayerState, u8);
+    let mudancas: [(Mexer, u8, u8); 2] = [
+        (|e, v| e.moral = v, 1, 99),
+        (|e, v| e.condicao = v, 20, 100),
+    ];
+    for (mexer, baixo, alto) in mudancas {
+        let com = |valor| -> Result<Vec<u32>, CoreError> {
+            let mut world = world.clone();
+            mexer(&mut world.jogadores.get_mut(alvo)?.estado, valor);
+            forca(&world)
+        };
+        let (low, high) = (com(baixo)?, com(alto)?);
+        for (i, (l, h)) in low.iter().zip(&high).enumerate() {
+            assert_eq!(l < h, i == 3, "{i}: {l} {h}");
+            assert_eq!(l == h, i != 3, "{i}: {l} {h}");
+        }
+    }
+
+    // jogo da vida: o visitante passa a ser o pequeno
+    let mut menor = world.clone();
+    for &(_, id) in &input.visitante.titulares {
+        menor.jogadores.get_mut(id)?.atributos.tecnicos.passe = 50;
+    }
+    for (tipo, bonus) in [(TipoPartida::Amistoso, 10_200), (TipoPartida::Copa, 10_300)] {
+        input.tipo = tipo;
+        let state = MatchState::new(&menor, &input, seed)?;
+        assert_forcas(&menor, &state, seed, [6_000, 5_000], [10_000, bonus])?;
+    }
+    // o mesmo com os lados trocados: o bonus segue o menor, nao o visitante
+    std::mem::swap(&mut input.mandante, &mut input.visitante);
+    let state = MatchState::new(&menor, &input, seed)?;
+    assert_forcas(&menor, &state, seed, [5_000, 6_000], [10_300, 10_000])?;
+    Ok(())
+}
+
+#[test]
+fn finishing_and_crossing_pay_for_unfamiliar_positions() -> TestResult {
+    let mut world = world()?;
+    let input = input(&world)?;
+    let natural = MatchState::new(&world, &input, 3)?;
+    world.regras_jogadores.perdas_bps.improvisado = 2_500;
+    let state = MatchState::new(&world, &input, 3)?;
+    // todos sao MC: so quem joga de MC nao perde
+    for (j, antes) in state.times[0]
+        .jogadores
+        .iter()
+        .zip(&natural.times[0].jogadores)
+    {
+        let perde = j.posicao != Position::Mc;
+        assert_eq!(j.finalizacao < antes.finalizacao, perde, "{:?}", j.posicao);
+        assert_eq!(j.cruzamento < antes.cruzamento, perde, "{:?}", j.posicao);
+    }
+    Ok(())
+}
+
+#[test]
+fn automatic_lineup_picks_the_best_fit_players() -> TestResult {
+    let mut world = world()?;
+    world.regras_jogadores.perdas_bps.improvisado = 2_500;
+    let modelo = world.jogadores.get(PlayerId(0))?.clone();
+    // banco do clube 0: 100 a craque lesionado, 101 e 102 empatados
+    for (id, passe) in [(100, 99), (101, 80), (102, 80)] {
+        let mut player = modelo.clone();
+        player.atributos.tecnicos.passe = passe;
+        player.estado.lesao = u16::from(id == 100);
+        world.jogadores.insert(PlayerId(id), player)?;
+        // o maior ID vem antes no elenco: a ordem da lista nao desempata
+        world
+            .clubes
+            .get_mut(ClubId(0))?
+            .profissionais
+            .insert(0, PlayerId(id));
+    }
+    // os 11 originais, cada um com uma forca: 60 (ID 0) a 70 (ID 10)
+    for n in 0..11 {
+        world
+            .jogadores
+            .get_mut(PlayerId(n))?
+            .atributos
+            .tecnicos
+            .passe = 60 + n as u8;
+    }
+    // o unico goleiro de oficio vence, no gol, jogadores mais fortes
+    world.jogadores.get_mut(PlayerId(5))?.posicoes = [(Position::Gol, Familiarity::Natural)].into();
+
+    let lineup = escalar_automatico(&world, ClubId(0))?;
+    let ids: Vec<u32> = lineup.titulares.iter().map(|t| t.1.0).collect();
+    // GOL e o 5; depois, em cada posicao, o mais forte que sobra
+    assert_eq!(ids, [5, 101, 102, 10, 9, 8, 7, 6, 4, 3, 2]);
+    assert_eq!(lineup.titulares[0].0, Position::Gol);
+    Ok(())
+}
+
+#[test]
+fn every_event_kind_appears_on_the_right_side() -> TestResult {
+    let world = world()?;
+    let input = input(&world)?;
+    let mut seen = BTreeSet::new();
+    for seed in 0..300 {
+        let mut state = MatchState::new(&world, &input, seed)?;
+        let mut goals = [0u8; 2];
+        while state.fase != MatchPhase::Encerrada {
+            let tempo = u16::from(state.fase == MatchPhase::SegundoTempo);
+            let tique = tempo * 100 + u16::from(state.minuto_do_tempo) + 1;
+            let bps = disputa(state.times[0].meio, state.times[1].meio);
+            let casa = stream(&state, seed, POSSE, Some(tique)).chance_bps(bps)?;
+            let ataque = usize::from(!casa);
+            let clubes = [state.times[0].clube, state.times[1].clube];
+            let goleiros = [0, 1].map(|l: usize| {
+                let jogadores = &state.times[l].jogadores;
+                jogadores
+                    .iter()
+                    .find(|j| j.posicao == Position::Gol)
+                    .map(|j| j.id)
+            });
+
+            let events = step_minute(&mut state, seed)?;
+            for (i, &event) in events.iter().enumerate() {
+                let lance = event.lance().ok_or(CoreError::InvalidRange)?;
+                let defende = matches!(
+                    event,
+                    GameEventKind::FaltaCometida(_)
+                        | GameEventKind::DesarmeFeito(_)
+                        | GameEventKind::DefesaDificilFeita(_)
+                        | GameEventKind::GolContraMarcado(_)
+                );
+                let lado = if defende { 1 - ataque } else { ataque };
+                assert_eq!(lance.clube, clubes[lado], "{event:?}");
+                let elenco = &world.clubes.get(lance.clube)?.profissionais;
+                assert!(elenco.contains(&lance.jogador), "{event:?}");
+                match event {
+                    GameEventKind::GolMarcado(_) => goals[ataque] += 1,
+                    GameEventKind::GolContraMarcado(_) => goals[ataque] += 1,
+                    GameEventKind::DefesaDificilFeita(_) => {
+                        assert_eq!(Some(lance.jogador), goleiros[lado]);
+                    }
+                    GameEventKind::AssistenciaFeita(_) => {
+                        let Some(&GameEventKind::GolMarcado(gol)) =
+                            i.checked_sub(1).and_then(|i| events.get(i))
+                        else {
+                            return Err(CoreError::InvalidRange);
+                        };
+                        assert_eq!(gol.clube, lance.clube);
+                        assert_ne!(gol.jogador, lance.jogador);
+                    }
+                    _ => {}
+                }
+                seen.insert(event.kind());
+            }
+        }
+        let result = state.resultado();
+        assert_eq!(
+            goals,
+            [result.gols_mandante, result.gols_visitante],
+            "{seed}"
+        );
+    }
+    assert_eq!(seen.len(), 10, "{seen:?}");
+    Ok(())
+}
+
+#[test]
+fn match_id_and_date_key_the_streams() -> TestResult {
+    let world = world()?;
+    let base = input(&world)?;
+    let play = |input: &MatchInput| -> Result<Vec<_>, CoreError> {
+        // sem o `partida` do lance, que mudaria de qualquer jeito
+        Ok(simular(&world, input, 11)?
+            .1
+            .into_iter()
+            .filter_map(|e| {
+                let l = e.lance()?;
+                Some((e.kind(), l.clube, l.jogador, l.minuto, l.acrescimo))
+            })
+            .collect())
+    };
+    let first = play(&base)?;
+    let mut other_id = base.clone();
+    other_id.partida = MatchId(1);
+    assert_ne!(first, play(&other_id)?);
+    let mut other_date = base.clone();
+    other_date.data = base.data.add_days(1)?;
+    assert_ne!(first, play(&other_date)?);
+    Ok(())
+}
+
+#[cfg(feature = "parallel")]
+#[test]
+fn match_day_is_identical_with_one_or_many_threads() -> TestResult {
+    use crate::{MatchDay, default_systems, run_day};
+
+    let start = world()?;
+    let run = |threads| -> Result<_, Box<dyn std::error::Error>> {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()?;
+        let mut world = start.clone();
+        let events = pool.install(|| {
+            let matches = MatchDay { seed: 42 };
+            run_day(&mut world, &default_systems(&matches))
+        })?;
+        // o content_hash e o blake3 destes bytes
+        Ok((postcard::to_allocvec(&world)?, events))
+    };
+    let one = run(1).map_err(|_| CoreError::InvalidRange)?;
+    let many = run(8).map_err(|_| CoreError::InvalidRange)?;
+    assert_eq!(one, many);
+    assert!(one.1.len() > 4);
+    Ok(())
+}
