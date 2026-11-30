@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 7;
+pub const FORMAT_VERSION: u32 = 8;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 
@@ -140,11 +140,12 @@ mod tests {
         ReviewablePlay, RuleSet, SubstitutionRules, TimeCountRules, TraitId, VarConfig,
     };
     use uaifoot_core::{
-        Arena, Attributes, Club, ClubId, Coach, CoachId, Competition, CompetitionId, Cores, Date,
-        EventKind, FixedSaveOptions, Fixture, GoalkeeperAttrs, IdCounters, MatchId, MatchResult,
-        MentalAttrs, ModoJogo, NameId, NameTable, Nation, NationId, OpcaoAjustavel, OpcaoFixa,
-        PhysicalAttrs, Player, PlayerId, PlayerState, Referee, RefereeId, SaveOptions, Slug,
-        Stadium, StadiumId, Stage, TechnicalAttrs, TipoPartida, Uniforme, UserCommand, World,
+        Arena, Attributes, Atuacao, Club, ClubId, Coach, CoachId, Competition, CompetitionId,
+        Cores, Date, EventKind, FixedSaveOptions, Fixture, GoalkeeperAttrs, IdCounters, MatchId,
+        MatchResult, MentalAttrs, ModoJogo, NameId, NameTable, Nation, NationId, OpcaoAjustavel,
+        OpcaoFixa, PhysicalAttrs, Player, PlayerId, PlayerState, Referee, RefereeId, SaveOptions,
+        Slug, Stadium, StadiumId, Stage, Sumula, TechnicalAttrs, TipoPartida, Uniforme,
+        UserCommand, World,
     };
 
     use super::*;
@@ -289,6 +290,9 @@ mod tests {
                 forma: 50,
                 lesao: 3,
                 suspensao: 1,
+                amarelos: 2,
+                lesao_desde: Some(data),
+                suspensao_desde: Some(data),
             },
         };
         let regras_jogadores = PlayerRulesDef {
@@ -358,6 +362,7 @@ mod tests {
                     mandante: ClubId(1),
                     visitante: ClubId(2),
                     tipo: TipoPartida::Classico,
+                    regras: "padrao".to_owned(),
                     resultado: Some(MatchResult {
                         gols_mandante: 2,
                         gols_visitante: 1,
@@ -369,6 +374,16 @@ mod tests {
                 player: 6,
                 ..Default::default()
             },
+            pos_jogo: vec![Sumula {
+                partida: MatchId(6),
+                atuacoes: vec![Atuacao {
+                    jogador: PlayerId(4),
+                    minutos: 90,
+                    amarelos: 1,
+                    vermelho: true,
+                    lesao_dias: 300,
+                }],
+            }],
             comandos_do_usuario: vec![
                 UserCommand::Registrar { codigo: 7 },
                 UserCommand::DefinirOpcao(OpcaoAjustavel::NivelCaos(2)),

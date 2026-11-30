@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ClubId, Date, MatchId, PlayerId};
+use crate::{ClubId, CoachId, Date, MatchId, PlayerId};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum EventPriority {
@@ -22,6 +22,18 @@ pub struct Lance {
     pub minuto: u8,
     /// Minuto de acrescimo alem de 45 ou 90; `0` no tempo normal.
     pub acrescimo: u8,
+}
+
+/// Um cartao ao tecnico.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct LanceComissao {
+    pub partida: MatchId,
+    pub clube: ClubId,
+    pub tecnico: CoachId,
+    pub minuto: u8,
+    pub acrescimo: u8,
+    /// `false`: amarelo.
+    pub vermelho: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -48,6 +60,34 @@ pub enum GameEventKind {
     PartidaNaoRealizada {
         partida: MatchId,
     },
+    CartaoAmarelo(Lance),
+    CartaoVermelho(Lance),
+    /// Falta do jogador em que o jogo seguiu.
+    VantagemConcedida(Lance),
+    /// Atendido; o atleta de linha espera fora.
+    AtendimentoMedico(Lance),
+    /// Lesao incapacitante.
+    JogadorLesionado(Lance),
+    SeguiuNoSacrificio(Lance),
+    SubstituicaoFeita {
+        /// De quem saiu.
+        lance: Lance,
+        entrou: PlayerId,
+    },
+    /// O jogador estourou o prazo de uma reposicao ou da saida na troca.
+    ContagemEstourada(Lance),
+    /// O lateral passou ao clube do lance.
+    LateralRevertido(Lance),
+    CartaoComissao(LanceComissao),
+    AuxiliarNoComando {
+        partida: MatchId,
+        clube: ClubId,
+    },
+    /// Um time ficou abaixo do minimo em campo.
+    VitoriaPorWo {
+        partida: MatchId,
+        vencedor: ClubId,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -69,6 +109,18 @@ pub enum EventKind {
     PenaltiMarcado,
     ImpedimentoMarcado,
     PartidaNaoRealizada,
+    CartaoAmarelo,
+    CartaoVermelho,
+    VantagemConcedida,
+    AtendimentoMedico,
+    JogadorLesionado,
+    SeguiuNoSacrificio,
+    SubstituicaoFeita,
+    ContagemEstourada,
+    LateralRevertido,
+    CartaoComissao,
+    AuxiliarNoComando,
+    VitoriaPorWo,
 }
 
 impl GameEventKind {
@@ -84,18 +136,34 @@ impl GameEventKind {
             | Self::DefesaDificilFeita(l)
             | Self::GolContraMarcado(l)
             | Self::PenaltiMarcado(l)
-            | Self::ImpedimentoMarcado(l) => Some(l),
+            | Self::ImpedimentoMarcado(l)
+            | Self::CartaoAmarelo(l)
+            | Self::CartaoVermelho(l)
+            | Self::VantagemConcedida(l)
+            | Self::AtendimentoMedico(l)
+            | Self::JogadorLesionado(l)
+            | Self::SeguiuNoSacrificio(l)
+            | Self::SubstituicaoFeita { lance: l, .. }
+            | Self::ContagemEstourada(l)
+            | Self::LateralRevertido(l) => Some(l),
             Self::ComandoRecebido { .. }
             | Self::DiaEncerrado
             | Self::MesIniciado
             | Self::ViradaDeTemporada
-            | Self::PartidaNaoRealizada { .. } => None,
+            | Self::PartidaNaoRealizada { .. }
+            | Self::CartaoComissao(_)
+            | Self::AuxiliarNoComando { .. }
+            | Self::VitoriaPorWo { .. } => None,
         }
     }
 
     /// O [`GameEvent::minute`] deste evento.
     pub fn minuto(self) -> Option<u16> {
-        self.lance().map(|l| u16::from(l.minuto))
+        match self {
+            Self::CartaoComissao(c) => Some(c.minuto),
+            _ => self.lance().map(|l| l.minuto),
+        }
+        .map(u16::from)
     }
 
     /// O tipo deste evento; o `match` exaustivo impede evento sem [`EventKind`].
@@ -116,6 +184,18 @@ impl GameEventKind {
             Self::PenaltiMarcado(_) => EventKind::PenaltiMarcado,
             Self::ImpedimentoMarcado(_) => EventKind::ImpedimentoMarcado,
             Self::PartidaNaoRealizada { .. } => EventKind::PartidaNaoRealizada,
+            Self::CartaoAmarelo(_) => EventKind::CartaoAmarelo,
+            Self::CartaoVermelho(_) => EventKind::CartaoVermelho,
+            Self::VantagemConcedida(_) => EventKind::VantagemConcedida,
+            Self::AtendimentoMedico(_) => EventKind::AtendimentoMedico,
+            Self::JogadorLesionado(_) => EventKind::JogadorLesionado,
+            Self::SeguiuNoSacrificio(_) => EventKind::SeguiuNoSacrificio,
+            Self::SubstituicaoFeita { .. } => EventKind::SubstituicaoFeita,
+            Self::ContagemEstourada(_) => EventKind::ContagemEstourada,
+            Self::LateralRevertido(_) => EventKind::LateralRevertido,
+            Self::CartaoComissao(_) => EventKind::CartaoComissao,
+            Self::AuxiliarNoComando { .. } => EventKind::AuxiliarNoComando,
+            Self::VitoriaPorWo { .. } => EventKind::VitoriaPorWo,
         }
     }
 }

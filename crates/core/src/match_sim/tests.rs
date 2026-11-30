@@ -1,6 +1,9 @@
 use std::collections::BTreeSet;
 
-use uaifoot_rules::{Attribute, Familiarity, PlayerRulesDef, Position};
+use uaifoot_rules::{
+    Attribute, Familiarity, LawsDef, PlayerRulesDef, Position, RegrasCarreira, RegrasClube,
+    RegrasJogador, RuleSet, SubstitutionRules, TimeCountRules, VarConfig,
+};
 
 use super::minute::disputa;
 use super::*;
@@ -13,8 +16,47 @@ use crate::{
 
 type TestResult = Result<(), CoreError>;
 
+/// As Leis do pack ficticio.
+fn regras() -> RuleSet {
+    RuleSet {
+        id: "padrao".to_owned(),
+        jogadores: RegrasJogador {
+            idade_maxima_junior: 20,
+        },
+        carreira: RegrasCarreira {
+            confianca_inicial: 60,
+        },
+        clubes: RegrasClube {
+            estrangeiros_por_partida: 5,
+        },
+        leis: LawsDef {
+            jogadores_em_campo: 11,
+            min_jogadores_em_campo: 7,
+            amarelos_suspensao: 3,
+            substituicoes: SubstitutionRules {
+                trocas_oficiais: 5,
+                paradas_oficiais: 3,
+                intervalo_conta_parada: false,
+                prorrogacao_trocas_extra: 1,
+                prorrogacao_paradas_extra: 1,
+                trocas_amistoso_selecao: 8,
+                trocas_amistoso_selecao_com_acordo: 11,
+            },
+            contagens: TimeCountRules {
+                reposicao_s: 5,
+                goleiro_maos_s: 8,
+                saida_troca_s: 10,
+                minutos_fora_atendimento: 1,
+            },
+            var: VarConfig {
+                lances_revisaveis: Default::default(),
+            },
+        },
+    }
+}
+
 /// Dois clubes de 11 jogadores identicos e quatro partidas hoje.
-fn world() -> Result<World, CoreError> {
+pub(crate) fn world() -> Result<World, CoreError> {
     let data = Date::new(2027, 1, 16)?;
     let mut nomes = NameTable::default();
     let nome = nomes.intern("x")?;
@@ -51,7 +93,7 @@ fn world() -> Result<World, CoreError> {
     let mut world = World {
         data,
         nomes,
-        regras: Default::default(),
+        regras: [("padrao".to_owned(), regras())].into(),
         regras_jogadores: PlayerRulesDef {
             pesos,
             ..Default::default()
@@ -66,6 +108,7 @@ fn world() -> Result<World, CoreError> {
         arbitros: Default::default(),
         partidas: Default::default(),
         ids: IdCounters::default(),
+        pos_jogo: Vec::new(),
         comandos_do_usuario: Vec::new(),
         opcoes: Default::default(),
         dias_desde_autosave: 0,
@@ -88,6 +131,9 @@ fn world() -> Result<World, CoreError> {
                     forma: 50,
                     lesao: 0,
                     suspensao: 0,
+                    amarelos: 0,
+                    lesao_desde: None,
+                    suspensao_desde: None,
                 },
             };
             world.jogadores.insert(id, player)?;
@@ -114,6 +160,7 @@ fn world() -> Result<World, CoreError> {
             mandante: ClubId(2 * n),
             visitante: ClubId(2 * n + 1),
             tipo: TipoPartida::Amistoso,
+            regras: "padrao".to_owned(),
             resultado: None,
         };
         world.partidas.insert(MatchId(n), fixture)?;
@@ -121,14 +168,17 @@ fn world() -> Result<World, CoreError> {
     Ok(world)
 }
 
-fn input(world: &World) -> Result<MatchInput, CoreError> {
+pub(crate) fn input(world: &World) -> Result<MatchInput, CoreError> {
+    let leis = world.leis_do_conjunto("padrao")?;
     Ok(MatchInput {
         partida: MatchId(0),
         data: world.data,
         tipo: TipoPartida::Amistoso,
-        mandante: escalar_automatico(world, ClubId(0))?,
-        visitante: escalar_automatico(world, ClubId(1))?,
+        mandante: escalar_automatico(world, ClubId(0), leis)?,
+        visitante: escalar_automatico(world, ClubId(1), leis)?,
         caos: 50,
+        regras: "padrao".to_owned(),
+        limite_trocas: LimiteTrocas::Oficial,
     })
 }
 
@@ -142,11 +192,12 @@ fn step_minute_walks_both_halves_with_stoppage_time() -> TestResult {
         assert!((1..=6).contains(&first) && (1..=6).contains(&second));
         let mut minutes = 0;
         while state.fase != MatchPhase::Encerrada {
-            step_minute(&mut state, seed)?;
+            step_minute(&world, &mut state, seed)?;
             minutes += 1;
         }
-        assert_eq!(minutes, 90 + u16::from(first) + u16::from(second));
-        assert!(step_minute(&mut state, seed)?.is_empty());
+        // os minutos e o passo do intervalo
+        assert_eq!(minutes, 91 + u16::from(first) + u16::from(second));
+        assert!(step_minute(&world, &mut state, seed)?.is_empty());
     }
     Ok(())
 }
@@ -157,13 +208,17 @@ fn second_half_does_not_depend_on_first_half_stoppage() -> TestResult {
     let input = input(&world)?;
     let second_half = |stoppage| -> Result<Vec<GameEventKind>, CoreError> {
         let mut state = MatchState::new(&world, &input, 7)?;
+        let inicio = state.clone();
         state.acrescimos[0] = stoppage;
         while state.fase == MatchPhase::PrimeiroTempo {
-            step_minute(&mut state, 7)?;
+            step_minute(&world, &mut state, 7)?;
         }
+        // sem os cartoes, lesoes e minutos do primeiro tempo: so os streams
+        state.times = inicio.times;
+        state.atuacoes = inicio.atuacoes;
         let mut events = Vec::new();
         while state.fase != MatchPhase::Encerrada {
-            events.extend(step_minute(&mut state, 7)?);
+            events.extend(step_minute(&world, &mut state, 7)?);
         }
         Ok(events)
     };
@@ -192,12 +247,25 @@ fn invalid_lineups_fail_before_kickoff() -> TestResult {
     for bad in [short, repeated, foreign, keepers] {
         assert!(refused(&world, &bad), "{bad:?}");
     }
+    let mut banco = good.clone();
+    banco.mandante.reservas = vec![good.mandante.titulares[1].1];
+    assert!(refused(&world, &banco));
+    let mut regras = good.clone();
+    regras.regras = "nao-existe".to_owned();
+    assert_eq!(
+        MatchState::new(&world, &regras, 1),
+        Err(CoreError::UnknownRuleSet("nao-existe".to_owned()))
+    );
     world.jogadores.get_mut(PlayerId(0))?.estado.suspensao = 1;
     assert!(refused(&world, &good));
-    assert!(matches!(
-        escalar_automatico(&world, ClubId(0)),
-        Err(CoreError::InvalidLineup { clube: 0, .. })
-    ));
+    // sem outro apto, o time entra incompleto
+    let mut dez = good.clone();
+    dez.mandante = escalar_automatico(&world, ClubId(0), world.leis_do_conjunto("padrao")?)?;
+    assert_eq!(dez.mandante.titulares.len(), 10);
+    MatchState::new(&world, &dez, 1)?;
+    // uma suspensao que so vale amanha nao barra hoje
+    world.jogadores.get_mut(PlayerId(0))?.estado.suspensao_desde = Some(world.data.add_days(1)?);
+    MatchState::new(&world, &good, 1)?;
     Ok(())
 }
 
@@ -211,6 +279,21 @@ fn chaos_scales_the_day_factor_and_the_underdog_bonus() {
     for big in [TipoPartida::Copa, TipoPartida::Classico] {
         assert_eq!(bonus_jogo_da_vida_bps(50, big), 600);
     }
+}
+
+/// Inscreve `quantos` reservas identicos (o primeiro, goleiro) no clube.
+pub(crate) fn com_banco(world: &mut World, clube: ClubId, quantos: u32) -> TestResult {
+    let modelo = world.jogadores.get(PlayerId(0))?.clone();
+    for n in 0..quantos {
+        let id = PlayerId(1_000 + clube.0 * 100 + n);
+        let mut player = modelo.clone();
+        if n == 0 {
+            player.posicoes = [(Position::Gol, Familiarity::Natural)].into();
+        }
+        world.jogadores.insert(id, player)?;
+        world.clubes.get_mut(clube)?.profissionais.push(id);
+    }
+    Ok(())
 }
 
 /// `valor` depois de cada fator em pontos-base.
@@ -385,26 +468,42 @@ fn automatic_lineup_picks_the_best_fit_players() -> TestResult {
     // o unico goleiro de oficio vence, no gol, jogadores mais fortes
     world.jogadores.get_mut(PlayerId(5))?.posicoes = [(Position::Gol, Familiarity::Natural)].into();
 
-    let lineup = escalar_automatico(&world, ClubId(0))?;
+    let lineup = escalar_automatico(&world, ClubId(0), world.leis_do_conjunto("padrao")?)?;
     let ids: Vec<u32> = lineup.titulares.iter().map(|t| t.1.0).collect();
     // GOL e o 5; depois, em cada posicao, o mais forte que sobra
     assert_eq!(ids, [5, 101, 102, 10, 9, 8, 7, 6, 4, 3, 2]);
     assert_eq!(lineup.titulares[0].0, Position::Gol);
+    // o banco leva quem sobrou apto: o lesionado fica fora
+    let banco: Vec<u32> = lineup.reservas.iter().map(|id| id.0).collect();
+    assert_eq!(banco, [1, 0]);
     Ok(())
 }
 
 #[test]
 fn every_event_kind_appears_on_the_right_side() -> TestResult {
-    let world = world()?;
+    let mut world = world()?;
+    for clube in [ClubId(0), ClubId(1)] {
+        com_banco(&mut world, clube, 6)?;
+    }
     let input = input(&world)?;
     let mut seen = BTreeSet::new();
-    for seed in 0..300 {
+    for seed in 0..600 {
         let mut state = MatchState::new(&world, &input, seed)?;
         let mut goals = [0u8; 2];
         while state.fase != MatchPhase::Encerrada {
             let tempo = u16::from(state.fase == MatchPhase::SegundoTempo);
             let tique = tempo * 100 + u16::from(state.minuto_do_tempo) + 1;
-            let bps = disputa(state.times[0].meio, state.times[1].meio);
+            // quem cumpriu a espera volta antes da posse
+            let mut antes = state.clone();
+            for time in &mut antes.times {
+                for &(jogador, faltam) in &time.fora {
+                    if faltam == 0 {
+                        time.jogadores.push(jogador);
+                    }
+                }
+                time.recalcular(11);
+            }
+            let bps = disputa(antes.times[0].meio, antes.times[1].meio);
             let casa = stream(&state, seed, POSSE, Some(tique)).chance_bps(bps)?;
             let ataque = usize::from(!casa);
             let clubes = [state.times[0].clube, state.times[1].clube];
@@ -416,20 +515,50 @@ fn every_event_kind_appears_on_the_right_side() -> TestResult {
                     .map(|j| j.id)
             });
 
-            let events = step_minute(&mut state, seed)?;
+            let events = step_minute(&world, &mut state, seed)?;
             for (i, &event) in events.iter().enumerate() {
-                let lance = event.lance().ok_or(CoreError::InvalidRange)?;
+                seen.insert(event.kind());
+                let Some(lance) = event.lance() else {
+                    continue;
+                };
+                let elenco = &world.clubes.get(lance.clube)?.profissionais;
+                assert!(elenco.contains(&lance.jogador), "{event:?}");
+                // o lado so e fixo nos lances da jogada
+                let contagem = i.checked_sub(2).and_then(|i| events.get(i));
+                let revertido = matches!(contagem, Some(GameEventKind::ContagemEstourada(_)))
+                    || matches!(
+                        i.checked_sub(1).and_then(|i| events.get(i)),
+                        Some(GameEventKind::ContagemEstourada(_))
+                    );
+                let da_jogada = matches!(
+                    event,
+                    GameEventKind::GolMarcado(_)
+                        | GameEventKind::AssistenciaFeita(_)
+                        | GameEventKind::ChuteDado(_)
+                        | GameEventKind::DesarmeFeito(_)
+                        | GameEventKind::EscanteioConquistado(_)
+                        | GameEventKind::FaltaCometida(_)
+                        | GameEventKind::DefesaDificilFeita(_)
+                        | GameEventKind::GolContraMarcado(_)
+                        | GameEventKind::PenaltiMarcado(_)
+                        | GameEventKind::ImpedimentoMarcado(_)
+                        | GameEventKind::VantagemConcedida(_)
+                );
+                if !da_jogada
+                    || (revertido && matches!(event, GameEventKind::EscanteioConquistado(_)))
+                {
+                    continue;
+                }
                 let defende = matches!(
                     event,
                     GameEventKind::FaltaCometida(_)
                         | GameEventKind::DesarmeFeito(_)
                         | GameEventKind::DefesaDificilFeita(_)
                         | GameEventKind::GolContraMarcado(_)
+                        | GameEventKind::VantagemConcedida(_)
                 );
                 let lado = if defende { 1 - ataque } else { ataque };
                 assert_eq!(lance.clube, clubes[lado], "{event:?}");
-                let elenco = &world.clubes.get(lance.clube)?.profissionais;
-                assert!(elenco.contains(&lance.jogador), "{event:?}");
                 match event {
                     GameEventKind::GolMarcado(_) => goals[ataque] += 1,
                     GameEventKind::GolContraMarcado(_) => goals[ataque] += 1,
@@ -447,7 +576,6 @@ fn every_event_kind_appears_on_the_right_side() -> TestResult {
                     }
                     _ => {}
                 }
-                seen.insert(event.kind());
             }
         }
         let result = state.resultado();
@@ -457,7 +585,8 @@ fn every_event_kind_appears_on_the_right_side() -> TestResult {
             "{seed}"
         );
     }
-    assert_eq!(seen.len(), 10, "{seen:?}");
+    // os 10 da jogada e os 11 das Leis (W.O. e testado a parte)
+    assert_eq!(seen.len(), 21, "{seen:?}");
     Ok(())
 }
 

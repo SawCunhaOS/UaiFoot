@@ -110,6 +110,13 @@ pub struct PlayerState {
     pub lesao: u16,
     /// Jogos que faltam cumprir; 0 = liberado.
     pub suspensao: u8,
+    /// Amarelos acumulados desde a ultima suspensao por amarelos.
+    // ponytail: um acumulado so; separar por competicao quando elas existirem
+    pub amarelos: u8,
+    /// Primeiro dia em que a lesao vale; `None` = ja valia na criacao.
+    pub lesao_desde: Option<Date>,
+    /// Idem, para a suspensao.
+    pub suspensao_desde: Option<Date>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

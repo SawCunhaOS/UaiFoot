@@ -389,7 +389,7 @@ fn match_prints_the_same_events_for_the_same_seed() -> TestResult {
     let packed = uaifoot().args(args).arg("--pack").arg(&pack).output()?;
     assert_eq!(packed.stdout, first.stdout, "{packed:?}");
     let root = sample.join("../..");
-    let default = uaifoot().args(args).current_dir(root).output()?;
+    let default = uaifoot().args(args).current_dir(&root).output()?;
     assert_eq!(default.stdout, first.stdout, "{default:?}");
 
     let mut lines = text.lines();
@@ -421,6 +421,32 @@ fn match_prints_the_same_events_for_the_same_seed() -> TestResult {
     }
     assert_eq!(goals, score, "{text}");
     assert!(score != [0, 0], "{text}");
+    // seed fixa com substituicao e vermelho para a comissao
+    let text = String::from_utf8(run("atletico-brumavento", "12")?.stdout)?;
+    let line = |kind: &str| -> Result<Vec<&str>, Box<dyn Error>> {
+        let found = text.lines().find(|l| l.contains(kind));
+        Ok(found.ok_or("sem a linha")?.split_whitespace().collect())
+    };
+    let [_, _, _, who] = line("SubstituicaoFeita")?[..] else {
+        return Err("substituicao fora do formato".into());
+    };
+    let (out, inn) = who.split_once('>').ok_or("sem `sai>entra`")?;
+    assert!(out.starts_with("jog-sample-") && inn.starts_with("jog-sample-") && out != inn);
+    let [_, _, _, who] = line("CartaoComissao")?[..] else {
+        return Err("cartao fora do formato".into());
+    };
+    assert_eq!(who, "tec-sample-01:vermelho");
+    let laws = |id| {
+        uaifoot()
+            .args(args)
+            .args(["--regras", id])
+            .current_dir(&root)
+            .output()
+    };
+    assert_eq!(laws("padrao")?.stdout, first.stdout);
+    let unknown = laws("nao-existe")?;
+    assert_eq!(unknown.status.code(), Some(1), "{unknown:?}");
+    assert!(String::from_utf8(unknown.stderr)?.contains("nao-existe"));
     let usage = uaifoot().args(["match", "--seed", "1"]).output()?;
     assert_eq!(usage.status.code(), Some(2));
     Ok(())

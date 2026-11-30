@@ -125,6 +125,8 @@ pub struct Amistoso<C = String, D = String> {
     /// `id` do clube.
     pub mandante: C,
     pub visitante: C,
+    /// `id` do conjunto de regras cujas Leis a partida segue.
+    pub regras: String,
 }
 
 /// So aceita exatamente `AAAA-MM-DD` com uma data existente.

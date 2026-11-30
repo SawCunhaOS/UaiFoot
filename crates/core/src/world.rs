@@ -20,6 +20,10 @@
 //! | `estadios` (criacao)       | etapa `Club`                                      |
 //! | `estadios[].capacidade`    | etapa `Club` (so delta)                           |
 //! | `partidas[].resultado`     | etapa `MatchDay`                                  |
+//! | `pos_jogo`                 | etapa `MatchDay` (o `PostMatch` so a esvazia)     |
+//! | `jogadores[].estado.condicao` | etapa `PostMatch`                              |
+//! | `jogadores[].estado` disciplina (`amarelos`, `suspensao*`) | etapa `PostMatch` |
+//! | `jogadores[].estado` lesao (`lesao`, `lesao_desde`) | etapa `PostMatch`        |
 
 use std::collections::BTreeMap;
 
@@ -29,7 +33,8 @@ use uaifoot_rules::{Calendario, CompetitionDef, LawsDef, PlayerRulesDef, RuleSet
 use crate::entities::{Club, Coach, Nation, Player, Referee, Stadium};
 use crate::{
     Arena, ClubId, CoachId, CompetitionId, CoreError, Date, FixedSaveOptions, Fixture, MatchId,
-    NameTable, NationId, PlayerId, RefereeId, SaveOptions, Slug, StadiumId, Stage, UserCommand,
+    NameTable, NationId, PlayerId, RefereeId, SaveOptions, Slug, StadiumId, Stage, Sumula,
+    UserCommand,
 };
 
 /// Uma competicao embutida no mundo. `def` referencia regras e clubes pelo
@@ -61,6 +66,8 @@ pub struct World {
     /// Partidas marcadas, jogadas ou nao.
     pub partidas: Arena<MatchId, Fixture>,
     pub ids: IdCounters,
+    /// Sumulas do dia a espera do `PostMatch`; vazia entre dois dias.
+    pub pos_jogo: Vec<Sumula>,
     /// Fila na ordem de envio, esvaziada na etapa `ComandosDoUsuario`.
     pub comandos_do_usuario: Vec<UserCommand>,
     /// Opcoes ajustaveis do save. Ficam no mundo para que so
@@ -75,12 +82,20 @@ impl World {
     /// aponta. [`CoreError::NotFound`] se a competicao ou o conjunto faltar.
     pub fn leis(&self, comp: CompetitionId) -> Result<&LawsDef, CoreError> {
         let def = &self.competicoes.get(comp)?.def;
-        let regras = self.regras.get(&def.regras).ok_or(CoreError::NotFound {
-            kind: "RuleSet",
-            // o conjunto so tem `id` textual: vai o da competicao que o aponta
-            id: comp.0,
-        })?;
-        Ok(&regras.leis)
+        self.leis_do_conjunto(&def.regras)
+            .map_err(|_| CoreError::NotFound {
+                kind: "RuleSet",
+                // o conjunto so tem `id` textual: vai o da competicao que o aponta
+                id: comp.0,
+            })
+    }
+
+    /// Leis do [`RuleSet`] `id`, para partidas avulsas.
+    pub fn leis_do_conjunto(&self, id: &str) -> Result<&LawsDef, CoreError> {
+        let regras = self.regras.get(id);
+        regras
+            .map(|r| &r.leis)
+            .ok_or_else(|| CoreError::UnknownRuleSet(id.to_owned()))
     }
 }
 
@@ -107,10 +122,14 @@ pub enum Campo {
     Estadios,
     EstadioCapacidade,
     PartidaResultado,
+    PosJogo,
+    JogadorCondicao,
+    JogadorDisciplina,
+    JogadorLesao,
 }
 
 impl Campo {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 14] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -121,6 +140,10 @@ impl Campo {
         Self::Estadios,
         Self::EstadioCapacidade,
         Self::PartidaResultado,
+        Self::PosJogo,
+        Self::JogadorCondicao,
+        Self::JogadorDisciplina,
+        Self::JogadorLesao,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -128,7 +151,10 @@ impl Campo {
         match self {
             Self::Data | Self::DiasDesdeAutosave => Dono::Fechamento,
             Self::Ids => Dono::Alocacao,
-            Self::PartidaResultado => Dono::Etapa(Stage::MatchDay),
+            Self::PartidaResultado | Self::PosJogo => Dono::Etapa(Stage::MatchDay),
+            Self::JogadorCondicao | Self::JogadorDisciplina | Self::JogadorLesao => {
+                Dono::Etapa(Stage::PostMatch)
+            }
             Self::ComandosDoUsuario | Self::Opcoes => Dono::Etapa(Stage::ComandosDoUsuario),
             Self::Jogadores | Self::JogadorMoral | Self::Estadios | Self::EstadioCapacidade => {
                 Dono::Etapa(Stage::Club)

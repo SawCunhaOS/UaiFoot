@@ -177,6 +177,7 @@ fn index(manifest: PackManifest, records: Records) -> Result<Pack, PackError> {
                 data,
                 mandante: resolve(&club_ids, "clube", path, &a.mandante)?,
                 visitante: resolve(&club_ids, "clube", path, &a.visitante)?,
+                regras: a.regras,
             })
         })
         .collect::<Result<_, PackError>>()?;
@@ -312,6 +313,9 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
                 forma: j.estado.forma,
                 lesao: j.estado.lesao,
                 suspensao: j.estado.suspensao,
+                amarelos: 0,
+                lesao_desde: None,
+                suspensao_desde: None,
             },
         };
         jogadores.insert(id, player)?;
@@ -350,6 +354,7 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
             mandante: a.mandante,
             visitante: a.visitante,
             tipo: TipoPartida::Amistoso,
+            regras: a.regras.clone(),
             resultado: None,
         };
         partidas.insert(MatchId(n), fixture)?;
@@ -384,6 +389,7 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
         arbitros,
         partidas,
         ids,
+        pos_jogo: Vec::new(),
         comandos_do_usuario: Vec::new(),
         opcoes: SaveOptions::default(),
         dias_desde_autosave: 0,

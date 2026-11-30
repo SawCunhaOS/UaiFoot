@@ -157,8 +157,8 @@ fn calendar_year(path: &str) -> Option<u16> {
     year.parse().ok().filter(|_| shaped)
 }
 
-/// Data no ano do arquivo, clubes existentes e diferentes, e no maximo um jogo
-/// por clube por dia.
+/// Data no ano do arquivo, regras e clubes existentes, clubes diferentes, e no
+/// maximo um jogo por clube por dia.
 fn check_friendlies(r: &Records) -> Result<(), PackError> {
     let mut ocupados = BTreeSet::new();
     for (&ano, amistosos) in &r.amistosos {
@@ -170,6 +170,7 @@ fn check_friendlies(r: &Records) -> Result<(), PackError> {
                 let motivo = "data deve ser AAAA-MM-DD no ano do arquivo";
                 return Err(invalid(&path, &registro, motivo));
             }
+            check_ref(&r.regras, "regras", &path, &registro, &a.regras)?;
             if a.mandante == a.visitante {
                 return Err(invalid(&path, &registro, "o clube joga contra si mesmo"));
             }

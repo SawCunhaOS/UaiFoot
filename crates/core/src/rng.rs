@@ -21,7 +21,7 @@ pub enum SystemTag {
     GeracaoInicial = 1,
     CicloDiario = 2,
     /// `proposito`s 1 e 2 reservados por
-    /// [`escalar_arbitro`](crate::entities::escalar_arbitro) e 3 a 7 pelo
+    /// [`escalar_arbitro`](crate::entities::escalar_arbitro) e 3 a 12 pelo
     /// [`match_sim`](crate::match_sim).
     Partida = 3,
     Mercado = 4,

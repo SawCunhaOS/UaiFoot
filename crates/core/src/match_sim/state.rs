@@ -1,20 +1,21 @@
 //! Entrada, estado e resultado de uma partida, e os fatores do apito inicial.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
-use uaifoot_rules::{Attribute, Position};
+use uaifoot_rules::{Attribute, LawsDef, Position};
 
-use super::{ACRESCIMOS, PRE_JOGO, stream};
+use super::laws::FATOR_SACRIFICIO;
+use super::{ACRESCIMOS, BANCO, PRE_JOGO, stream};
 use crate::{
-    ClubId, CoreError, Date, MatchId, Player, PlayerId, Sampling, TipoPartida, World,
-    forca_efetiva_posicao,
+    ClubId, CoachId, CoreError, Date, MatchId, Player, PlayerId, Sampling, Setor, TipoPartida,
+    World, forca_efetiva_posicao,
 };
 
-/// Titulares por time.
-const TITULARES: usize = 11;
+/// Reservas que a escalacao automatica inscreve.
+const RESERVAS: usize = 12;
 /// A formacao da escalacao automatica.
-const FORMACAO: [Position; TITULARES] = [
+const FORMACAO: [Position; 11] = [
     Position::Gol,
     Position::Zag,
     Position::Zag,
@@ -36,11 +37,12 @@ const BONUS_DIA_DO_GOLEIRO_BPS: u32 = 2_000;
 /// Diferenca de forca media (pontos-base) que faz de um time o "pequeno".
 const DIFERENCA_JOGO_DA_VIDA_BPS: u32 = 600;
 
-/// Os onze escalados de um clube, cada um na sua posicao.
+/// Os inscritos de um clube: titulares, cada um na sua posicao, e o banco.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Lineup {
     pub clube: ClubId,
     pub titulares: Vec<(Position, PlayerId)>,
+    pub reservas: Vec<PlayerId>,
 }
 
 /// Tudo que define uma partida, alem do mundo e da seed.
@@ -53,11 +55,25 @@ pub struct MatchInput {
     pub visitante: Lineup,
     /// Nivel de caos, `0..=100`.
     pub caos: u8,
+    /// `id` do [`RuleSet`](uaifoot_rules::RuleSet) cujas Leis valem no jogo.
+    pub regras: String,
+    pub limite_trocas: LimiteTrocas,
+}
+
+/// Qual limite de substituicoes das Leis vale na partida.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum LimiteTrocas {
+    #[default]
+    Oficial,
+    AmistosoSelecao,
+    /// Amistoso de selecao em que os dois times concordaram.
+    AmistosoSelecaoComAcordo,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MatchPhase {
     PrimeiroTempo,
+    Intervalo,
     SegundoTempo,
     Encerrada,
 }
@@ -71,6 +87,47 @@ pub struct MatchResult {
     pub acrescimos: [u8; 2],
 }
 
+/// O que um atleta fez numa partida, para o pos-jogo.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Atuacao {
+    pub jogador: PlayerId,
+    pub minutos: u8,
+    pub amarelos: u8,
+    /// Expulso, direto ou pelo segundo amarelo.
+    pub vermelho: bool,
+    /// Dias de lesao sofrida no jogo; `0` = nenhuma.
+    pub lesao_dias: u16,
+}
+
+impl Atuacao {
+    pub fn nova(jogador: PlayerId) -> Self {
+        Self {
+            jogador,
+            minutos: 0,
+            amarelos: 0,
+            vermelho: false,
+            lesao_dias: 0,
+        }
+    }
+}
+
+/// As atuacoes de uma partida, a espera da etapa `PostMatch`.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Sumula {
+    pub partida: MatchId,
+    pub atuacoes: Vec<Atuacao>,
+}
+
+/// Um inscrito no banco, com os fatores do dia ja sorteados.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Reserva {
+    pub id: PlayerId,
+    pub(super) fatores: Fatores,
+}
+
+/// Moral, condicao, mando, dia e jogo da vida, em pontos-base.
+pub(super) type Fatores = [u32; 5];
+
 /// Um jogador em campo, com as notas ja ajustadas pelos fatores da partida.
 /// Todas em pontos-base de um atributo 100 (podem passar de 10_000).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -81,17 +138,62 @@ pub struct EmCampo {
     pub forca: u32,
     pub finalizacao: u32,
     pub cruzamento: u32,
+    pub no_sacrificio: bool,
+    pub(super) fatores: Fatores,
+}
+
+impl EmCampo {
+    pub(super) fn sacrificar(&mut self) {
+        self.no_sacrificio = true;
+        for nota in [&mut self.forca, &mut self.finalizacao, &mut self.cruzamento] {
+            *nota = (u64::from(*nota) * u64::from(FATOR_SACRIFICIO) / 10_000) as u32;
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Team {
     pub clube: ClubId,
+    pub tecnico: CoachId,
     pub jogadores: Vec<EmCampo>,
+    /// Quem ainda pode entrar.
+    pub banco: Vec<Reserva>,
+    /// Esperando fora para (re)entrar, com os minutos que faltam.
+    pub fora: Vec<(EmCampo, u8)>,
+    pub trocas_feitas: u8,
+    pub paradas_usadas: u8,
+    /// Ja houve troca neste minuto: outra nao gasta parada.
+    pub parada_aberta: bool,
+    pub amarelos_tecnico: u8,
+    /// O tecnico foi expulso.
+    pub auxiliar_no_comando: bool,
+    pub(super) dia_do_goleiro: u32,
     pub meio: u32,
     pub ataque: u32,
     pub defesa: u32,
     pub goleiro: u32,
     pub gols: u8,
+}
+
+impl Team {
+    /// Quantos o time tem na partida, contando quem espera fora.
+    pub fn total(&self) -> usize {
+        self.jogadores.len() + self.fora.len()
+    }
+
+    /// Refaz as notas dos setores; jogar com menos reduz as de linha na mesma
+    /// proporcao.
+    pub(super) fn recalcular(&mut self, em_campo_max: u8) {
+        let presentes = self.jogadores.len() as u64;
+        let linha = |nota: u32| {
+            let reduzida = u64::from(nota) * presentes.min(u64::from(em_campo_max));
+            (reduzida / u64::from(em_campo_max.max(1))) as u32
+        };
+        self.meio = linha(setor(&self.jogadores, peso_meio));
+        self.ataque = linha(setor(&self.jogadores, peso_ataque));
+        self.defesa = linha(setor(&self.jogadores, peso_defesa));
+        self.goleiro = setor(&self.jogadores, |p| u32::from(p == Position::Gol));
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -104,24 +206,49 @@ pub struct MatchState {
     pub acrescimos: [u8; 2],
     /// Mandante e visitante.
     pub times: [Team; 2],
+    pub leis: LawsDef,
+    pub limite_trocas: LimiteTrocas,
+    /// Quem atuou, por ID.
+    pub atuacoes: BTreeMap<PlayerId, Atuacao>,
 }
 
 impl MatchState {
-    /// Confere as escalacoes e sorteia os acrescimos e os fatores do dia.
+    /// Confere as escalacoes e sorteia os acrescimos e os fatores do dia. Um
+    /// time abaixo do minimo das Leis perde por W.O. no primeiro passo; os
+    /// dois abaixo, nao ha partida.
     pub fn new(world: &World, input: &MatchInput, seed: u64) -> Result<Self, CoreError> {
         let (casa, fora) = (&input.mandante, &input.visitante);
         if casa.clube == fora.clube {
             return Err(invalida(fora.clube, "o clube nao joga contra si mesmo"));
         }
-        let medias = [media_base(world, casa)?, media_base(world, fora)?];
-        let vazio = |clube| Team {
-            clube,
-            jogadores: Vec::new(),
-            meio: 0,
-            ataque: 0,
-            defesa: 0,
-            goleiro: 0,
-            gols: 0,
+        let leis = world.leis_do_conjunto(&input.regras)?.clone();
+        let medias = [
+            media_base(world, casa, &leis, input.data)?,
+            media_base(world, fora, &leis, input.data)?,
+        ];
+        let minimo = usize::from(leis.min_jogadores_em_campo);
+        if casa.titulares.len() < minimo && fora.titulares.len() < minimo {
+            return Err(invalida(casa.clube, "nenhum dos times tem o minimo"));
+        }
+        let vazio = |clube| -> Result<Team, CoreError> {
+            Ok(Team {
+                clube,
+                tecnico: world.clubes.get(clube)?.tecnico,
+                jogadores: Vec::new(),
+                banco: Vec::new(),
+                fora: Vec::new(),
+                trocas_feitas: 0,
+                paradas_usadas: 0,
+                parada_aberta: false,
+                amarelos_tecnico: 0,
+                auxiliar_no_comando: false,
+                dia_do_goleiro: 10_000,
+                meio: 0,
+                ataque: 0,
+                defesa: 0,
+                goleiro: 0,
+                gols: 0,
+            })
         };
         let mut state = Self {
             partida: input.partida,
@@ -129,7 +256,10 @@ impl MatchState {
             fase: MatchPhase::PrimeiroTempo,
             minuto_do_tempo: 0,
             acrescimos: [0; 2],
-            times: [vazio(casa.clube), vazio(fora.clube)],
+            times: [vazio(casa.clube)?, vazio(fora.clube)?],
+            leis,
+            limite_trocas: input.limite_trocas,
+            atuacoes: BTreeMap::new(),
         };
         let mut rng = stream(&state, seed, ACRESCIMOS, None);
         for acrescimo in &mut state.acrescimos {
@@ -137,6 +267,8 @@ impl MatchState {
         }
 
         let mut rng = stream(&state, seed, PRE_JOGO, None);
+        // o banco tem stream proprio: nao mexe nos sorteios dos titulares
+        let mut rng_banco = stream(&state, seed, BANCO, None);
         let amplitude = i32::from(amplitude_dia_bps(input.caos));
         for (lado, lineup) in [casa, fora].into_iter().enumerate() {
             let mando = if lado == 0 { FATOR_CASA_BPS } else { 10_000 };
@@ -151,16 +283,10 @@ impl MatchState {
             } else {
                 10_000
             };
-            let mut jogadores = Vec::with_capacity(TITULARES);
-            for &(posicao, id) in &lineup.titulares {
+            let fatores = |id, rng: &mut crate::ChaCha8Rng| -> Result<Fatores, CoreError> {
                 let p = world.jogadores.get(id)?;
                 let dia = 10_000 + rng.range_inclusive(-amplitude, amplitude)?;
-                let goleiro = if posicao == Position::Gol {
-                    dia_do_goleiro
-                } else {
-                    10_000
-                };
-                let fatores = [
+                Ok([
                     // moral 1..=99: de -9,8% a +9,8%
                     9_000 + u32::from(p.estado.moral) * 20,
                     // condicao 0..=100: de -30% a 0
@@ -168,37 +294,27 @@ impl MatchState {
                     mando,
                     dia.unsigned_abs(),
                     jogo_da_vida,
-                    goleiro,
-                ];
-                let ajustar = |valor: u32| {
-                    fatores
-                        .iter()
-                        .fold(valor, |v, &f| (u64::from(v) * u64::from(f) / 10_000) as u32)
-                };
-                // a mesma perda de familiaridade que a forca ja leva
-                let perda = world
-                    .regras_jogadores
-                    .perda_familiaridade_bps(p.familiaridade(posicao));
-                let encaixe = u32::from(10_000u16.saturating_sub(perda));
-                let atributo = |a| u32::from(p.atributos.get(a)) * encaixe / 100;
-                jogadores.push(EmCampo {
+                ])
+            };
+            let mut jogadores = Vec::with_capacity(lineup.titulares.len());
+            for &(posicao, id) in &lineup.titulares {
+                let do_dia = fatores(id, &mut rng)?;
+                jogadores.push(em_campo(world, id, posicao, do_dia, dia_do_goleiro, false)?);
+                state.atuar(id);
+            }
+            let mut banco = Vec::with_capacity(lineup.reservas.len());
+            for &id in &lineup.reservas {
+                banco.push(Reserva {
                     id,
-                    posicao,
-                    forca: ajustar(u32::from(forca_efetiva_posicao(
-                        p,
-                        posicao,
-                        &world.regras_jogadores,
-                    ))),
-                    finalizacao: ajustar(atributo(Attribute::Finalizacao)),
-                    cruzamento: ajustar(atributo(Attribute::Cruzamento)),
+                    fatores: fatores(id, &mut rng_banco)?,
                 });
             }
+            let em_campo_max = state.leis.jogadores_em_campo;
             let team = &mut state.times[lado];
-            team.meio = setor(&jogadores, peso_meio);
-            team.ataque = setor(&jogadores, peso_ataque);
-            team.defesa = setor(&jogadores, peso_defesa);
-            team.goleiro = setor(&jogadores, |p| u32::from(p == Position::Gol));
+            team.dia_do_goleiro = dia_do_goleiro;
             team.jogadores = jogadores;
+            team.banco = banco;
+            team.recalcular(em_campo_max);
         }
         Ok(state)
     }
@@ -233,34 +349,103 @@ pub fn bonus_jogo_da_vida_bps(caos: u8, tipo: TipoPartida) -> u16 {
     }
 }
 
-/// Os profissionais aptos mais fortes em cada posicao de um 4-3-3. Juniores
-/// nunca entram; sem goleiro apto, um jogador de linha vai para o gol.
+/// Um jogador na posicao, com a forca ajustada pelos fatores.
+pub(super) fn em_campo(
+    world: &World,
+    id: PlayerId,
+    posicao: Position,
+    fatores: Fatores,
+    dia_do_goleiro: u32,
+    no_sacrificio: bool,
+) -> Result<EmCampo, CoreError> {
+    let p = world.jogadores.get(id)?;
+    let goleiro = if posicao == Position::Gol {
+        dia_do_goleiro
+    } else {
+        10_000
+    };
+    let ajustar = |valor: u32| {
+        fatores
+            .iter()
+            .chain([&goleiro])
+            .fold(valor, |v, &f| (u64::from(v) * u64::from(f) / 10_000) as u32)
+    };
+    // a mesma perda de familiaridade que a forca ja leva
+    let perda = world
+        .regras_jogadores
+        .perda_familiaridade_bps(p.familiaridade(posicao));
+    let encaixe = u32::from(10_000u16.saturating_sub(perda));
+    let atributo = |a| u32::from(p.atributos.get(a)) * encaixe / 100;
+    let forca = forca_efetiva_posicao(p, posicao, &world.regras_jogadores);
+    let mut jogador = EmCampo {
+        id,
+        posicao,
+        forca: ajustar(u32::from(forca)),
+        finalizacao: ajustar(atributo(Attribute::Finalizacao)),
+        cruzamento: ajustar(atributo(Attribute::Cruzamento)),
+        no_sacrificio: false,
+        fatores,
+    };
+    if no_sacrificio {
+        jogador.sacrificar();
+    }
+    Ok(jogador)
+}
+
+/// Os profissionais aptos mais fortes em cada posicao de um 4-3-3, mais um
+/// banco com um goleiro e os melhores que sobram. Juniores nunca entram; sem
+/// goleiro apto, um jogador de linha vai para o gol; faltando gente, a
+/// escalacao sai incompleta.
 // ponytail: guloso, posicao a posicao; a autoescalacao da Story 2.7 substitui
-pub fn escalar_automatico(world: &World, clube: ClubId) -> Result<Lineup, CoreError> {
+pub fn escalar_automatico(
+    world: &World,
+    clube: ClubId,
+    leis: &LawsDef,
+) -> Result<Lineup, CoreError> {
     let mut livres: Vec<(PlayerId, &Player)> = Vec::new();
     for &id in &world.clubes.get(clube)?.profissionais {
         let p = world.jogadores.get(id)?;
-        if apto(p) {
+        if apto(p, world.data) {
             livres.push((id, p));
         }
     }
-    let mut titulares = Vec::with_capacity(TITULARES);
-    for posicao in FORMACAO {
+    let forca = |p: &Player, posicao| forca_efetiva_posicao(p, posicao, &world.regras_jogadores);
+    let mut titulares = Vec::with_capacity(FORMACAO.len());
+    for posicao in FORMACAO.into_iter().take(leis.jogadores_em_campo.into()) {
         let melhor = livres.iter().enumerate().max_by_key(|(_, (id, p))| {
-            let forca = forca_efetiva_posicao(p, posicao, &world.regras_jogadores);
             // empate: o menor ID
-            (forca, std::cmp::Reverse(*id))
+            (forca(p, posicao), std::cmp::Reverse(*id))
         });
         let Some((indice, _)) = melhor else {
-            return Err(invalida(clube, "menos de 11 jogadores aptos"));
+            break;
         };
         titulares.push((posicao, livres.remove(indice).0));
     }
-    Ok(Lineup { clube, titulares })
+    livres.sort_by_key(|(id, p)| {
+        let melhor = Position::ALL.map(|pos| forca(p, pos)).into_iter().max();
+        (std::cmp::Reverse(melhor), *id)
+    });
+    // o melhor goleiro que sobrou tem lugar garantido
+    if let Some(i) = livres
+        .iter()
+        .position(|(_, p)| p.setor() == Some(Setor::Goleiro))
+    {
+        let goleiro = livres.remove(i);
+        livres.insert(0, goleiro);
+    }
+    let reservas = livres.iter().take(RESERVAS).map(|&(id, _)| id).collect();
+    Ok(Lineup {
+        clube,
+        titulares,
+        reservas,
+    })
 }
 
-fn apto(p: &Player) -> bool {
-    p.estado.lesao == 0 && p.estado.suspensao == 0
+/// Pode jogar em `data`? Lesao e suspensao valem a partir do seu `desde`.
+pub fn apto(p: &Player, data: Date) -> bool {
+    let vale = |desde: Option<Date>| desde.is_none_or(|d| d <= data);
+    let e = &p.estado;
+    (e.lesao == 0 || !vale(e.lesao_desde)) && (e.suspensao == 0 || !vale(e.suspensao_desde))
 }
 
 fn invalida(clube: ClubId, motivo: &'static str) -> CoreError {
@@ -270,33 +455,52 @@ fn invalida(clube: ClubId, motivo: &'static str) -> CoreError {
     }
 }
 
-/// Valida a escalacao e devolve a forca media dela, sem os fatores do dia.
-fn media_base(world: &World, lineup: &Lineup) -> Result<u32, CoreError> {
+/// Valida a escalacao e devolve a forca media dos titulares, sem os fatores do
+/// dia. Menos titulares que o das Leis so quando nao ha outro profissional
+/// apto.
+fn media_base(
+    world: &World,
+    lineup: &Lineup,
+    leis: &LawsDef,
+    data: Date,
+) -> Result<u32, CoreError> {
     let clube = world.clubes.get(lineup.clube)?;
     let erro = |motivo| Err(invalida(lineup.clube, motivo));
-    if lineup.titulares.len() != TITULARES {
-        return erro("sao 11 titulares");
+    let titulares = lineup.titulares.len();
+    if titulares > usize::from(leis.jogadores_em_campo) {
+        return erro("titulares demais");
     }
     let goleiros = lineup.titulares.iter().filter(|t| t.0 == Position::Gol);
-    if goleiros.count() != 1 {
+    if goleiros.count() != usize::from(titulares > 0) {
         return erro("e exatamente um goleiro");
     }
     let mut vistos = BTreeSet::new();
-    let mut soma = 0;
-    for &(posicao, id) in &lineup.titulares {
+    let inscritos = lineup.titulares.iter().map(|t| t.1);
+    for id in inscritos.chain(lineup.reservas.iter().copied()) {
         if !vistos.insert(id) {
             return erro("jogador repetido");
         }
         if !clube.profissionais.contains(&id) && !clube.juniores.contains(&id) {
             return erro("jogador de outro clube");
         }
-        let p = world.jogadores.get(id)?;
-        if !apto(p) {
+        if !apto(world.jogadores.get(id)?, data) {
             return erro("jogador lesionado ou suspenso");
         }
+    }
+    if titulares < usize::from(leis.jogadores_em_campo) {
+        let escalados: BTreeSet<PlayerId> = lineup.titulares.iter().map(|t| t.1).collect();
+        for &id in &clube.profissionais {
+            if !escalados.contains(&id) && apto(world.jogadores.get(id)?, data) {
+                return erro("faltam titulares");
+            }
+        }
+    }
+    let mut soma = 0;
+    for &(posicao, id) in &lineup.titulares {
+        let p = world.jogadores.get(id)?;
         soma += u32::from(forca_efetiva_posicao(p, posicao, &world.regras_jogadores));
     }
-    Ok(soma / TITULARES as u32)
+    Ok(soma / titulares.max(1) as u32)
 }
 
 /// Media das forcas, ponderada pelo papel de cada posicao no setor.

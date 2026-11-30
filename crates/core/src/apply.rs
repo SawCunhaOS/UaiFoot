@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::{
     Command, CoreError, EntityId, EventPriority, GameEventKind, NewEntity, OpcaoAjustavel,
-    OrderKey, PlayerId, Ref, StadiumId, SystemTag, TmpRef, UserCommand, World,
+    OrderKey, PlayerId, Ref, StadiumId, Sumula, SystemTag, TmpRef, UserCommand, World,
 };
 
 const MORAL_MIN: i64 = 1;
@@ -77,13 +77,44 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             world.dias_desde_autosave = world.dias_desde_autosave.saturating_add(1);
         }
         Command::ZerarDiasDesdeAutosave => world.dias_desde_autosave = 0,
-        Command::RegistrarResultado { partida, resultado } => {
+        Command::RegistrarResultado {
+            partida,
+            resultado,
+            atuacoes,
+        } => {
             let fixture = world.partidas.get_mut(partida)?;
             if fixture.resultado.is_some() {
                 return Err(CoreError::PartidaJaRealizada { partida: partida.0 });
             }
             fixture.resultado = Some(resultado);
+            world.pos_jogo.push(Sumula { partida, atuacoes });
         }
+        Command::Suspender {
+            jogador,
+            jogos,
+            desde,
+        } => {
+            let estado = &mut world.jogadores.get_mut(existing(jogador)?)?.estado;
+            estado.suspensao = estado.suspensao.saturating_add(jogos);
+            estado.suspensao_desde = Some(desde);
+        }
+        Command::DefinirAmarelos { jogador, amarelos } => {
+            world.jogadores.get_mut(existing(jogador)?)?.estado.amarelos = amarelos;
+        }
+        Command::Lesionar {
+            jogador,
+            dias,
+            desde,
+        } => {
+            let estado = &mut world.jogadores.get_mut(existing(jogador)?)?.estado;
+            estado.lesao = estado.lesao.max(dias);
+            estado.lesao_desde = Some(desde);
+        }
+        Command::Desgastar { jogador, queda } => {
+            let estado = &mut world.jogadores.get_mut(existing(jogador)?)?.estado;
+            estado.condicao = estado.condicao.saturating_sub(queda).clamp(1, 99);
+        }
+        Command::EncerrarPosJogo => world.pos_jogo.clear(),
     }
     Ok(Applied::Nothing)
 }

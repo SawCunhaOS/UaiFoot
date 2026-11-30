@@ -1,9 +1,10 @@
 //! O ciclo fixo do dia: etapas-barreira sobre [`World`].
 
 use crate::{
-    Command, CoreError, EventPriority, Fixture, GameEvent, GameEventKind, MatchId, MatchInput,
-    OrderKey, Stage, System, SystemTag, UserCommand, World, apply, apply_stage_batch,
-    escalar_automatico, par_map_sorted, partidas_do_dia, simular,
+    Atuacao, Command, CoreError, EventPriority, Fixture, GameEvent, GameEventKind, LimiteTrocas,
+    MatchId, MatchInput, OrderKey, Ref, Stage, System, SystemTag, UserCommand, World, apply,
+    apply_stage_batch, escalar_automatico, par_map_sorted, partidas_do_dia, queda_condicao,
+    simular,
 };
 
 impl Stage {
@@ -168,8 +169,8 @@ impl System for MatchDay {
     }
 
     fn run(&self, world: &World) -> Vec<Command> {
-        par_map_sorted(&partidas_do_dia(world), |&(id, fixture)| {
-            jogar(world, self.seed, id, fixture)
+        par_map_sorted(&partidas_do_dia(world), |(id, fixture)| {
+            jogar(world, self.seed, *id, fixture)
         })
         .into_iter()
         .flatten()
@@ -178,27 +179,34 @@ impl System for MatchDay {
 }
 
 /// O resultado e os lances de uma partida do calendario.
-// ponytail: sem XI apto a partida fica sem resultado e vira um evento, para o
-// dia nao travar o save; o W.O. e da Story 2.4
-fn jogar(world: &World, seed: u64, partida: MatchId, fixture: Fixture) -> Vec<Command> {
+// ponytail: sem os dois times no minimo das Leis a partida fica sem resultado e
+// vira um evento, para o dia nao travar o save
+fn jogar(world: &World, seed: u64, partida: MatchId, fixture: &Fixture) -> Vec<Command> {
     let emitir = |kind| Command::Emit {
         priority: EventPriority::Silencioso,
         kind,
     };
-    let simulada = escalar_automatico(world, fixture.mandante).and_then(|mandante| {
+    let simulada = world.leis_do_conjunto(&fixture.regras).and_then(|leis| {
         let input = MatchInput {
             partida,
             data: fixture.data,
             tipo: fixture.tipo,
-            mandante,
-            visitante: escalar_automatico(world, fixture.visitante)?,
+            mandante: escalar_automatico(world, fixture.mandante, leis)?,
+            visitante: escalar_automatico(world, fixture.visitante, leis)?,
             caos: world.opcoes.caos,
+            regras: fixture.regras.clone(),
+            // ainda nao ha partidas de selecao no calendario
+            limite_trocas: LimiteTrocas::Oficial,
         };
         simular(world, &input, seed)
     });
     match simulada {
-        Ok((resultado, eventos)) => {
-            let registro = Command::RegistrarResultado { partida, resultado };
+        Ok((resultado, eventos, atuacoes)) => {
+            let registro = Command::RegistrarResultado {
+                partida,
+                resultado,
+                atuacoes,
+            };
             std::iter::once(registro)
                 .chain(eventos.into_iter().map(emitir))
                 .collect()
@@ -207,11 +215,92 @@ fn jogar(world: &World, seed: u64, partida: MatchId, fixture: Fixture) -> Vec<Co
     }
 }
 
+/// Suspensoes, lesoes (ambas a partir de D+1) e desgaste das partidas do dia.
+struct PostMatch;
+
+impl System for PostMatch {
+    fn stage(&self) -> Stage {
+        Stage::PostMatch
+    }
+
+    fn tag(&self) -> SystemTag {
+        SystemTag::Partida
+    }
+
+    fn run(&self, world: &World) -> Vec<Command> {
+        if world.pos_jogo.is_empty() {
+            return Vec::new();
+        }
+        let mut commands = vec![Command::EncerrarPosJogo];
+        for sumula in &world.pos_jogo {
+            let leis = world
+                .partidas
+                .get(sumula.partida)
+                .and_then(|f| world.leis_do_conjunto(&f.regras));
+            // `apply` e o `MatchDay` garantem partida, conjunto e jogadores
+            let Ok(leis) = leis else { continue };
+            for atuacao in &sumula.atuacoes {
+                pos_jogo(world, atuacao, leis.amarelos_suspensao, &mut commands);
+            }
+        }
+        commands
+    }
+}
+
+fn pos_jogo(world: &World, a: &Atuacao, limite: u8, commands: &mut Vec<Command>) {
+    let Ok(player) = world.jogadores.get(a.jogador) else {
+        return;
+    };
+    // depois do ultimo dia do calendario nao ha D+1
+    let Ok(desde) = world.data.add_days(1) else {
+        return;
+    };
+    let jogador = Ref::Id(a.jogador);
+    let acumulados = player.estado.amarelos;
+    // os dois amarelos da expulsao nao entram no acumulado
+    let novos = if a.vermelho && a.amarelos >= 2 {
+        0
+    } else {
+        a.amarelos
+    };
+    let total = acumulados.saturating_add(novos);
+    // um limite menor que o acumulado so vale com cartao novo
+    let completou = novos > 0 && total >= limite;
+    let restam = if completou { total - limite } else { total };
+    if restam != acumulados {
+        commands.push(Command::DefinirAmarelos {
+            jogador,
+            amarelos: restam,
+        });
+    }
+    let jogos = u8::from(a.vermelho) + u8::from(completou);
+    if jogos > 0 {
+        commands.push(Command::Suspender {
+            jogador,
+            jogos,
+            desde,
+        });
+    }
+    if a.lesao_dias > 0 {
+        commands.push(Command::Lesionar {
+            jogador,
+            dias: a.lesao_dias,
+            desde,
+        });
+    }
+    // sem queda nao ha comando: o clamp de `Desgastar` mexeria num 100
+    let queda = queda_condicao(a.minutos, player.atributos.fisicos.resistencia);
+    if queda > 0 {
+        commands.push(Command::Desgastar { jogador, queda });
+    }
+}
+
 /// Os sistemas do jogo.
-pub fn default_systems(partidas: &MatchDay) -> [&dyn System; 5] {
+pub fn default_systems(partidas: &MatchDay) -> [&dyn System; 6] {
     [
         &UserCommands,
         partidas,
+        &PostMatch,
         &Milestone(
             Stage::DayReport,
             EventPriority::Silencioso,
@@ -229,3 +318,7 @@ pub fn default_systems(partidas: &MatchDay) -> [&dyn System; 5] {
         ),
     ]
 }
+
+#[cfg(test)]
+#[path = "cycle_post_match_tests.rs"]
+mod post_match;

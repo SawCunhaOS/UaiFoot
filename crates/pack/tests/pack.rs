@@ -5,10 +5,10 @@ use std::fs;
 use std::path::Path;
 
 use serde_json::{Value, json};
-use uaifoot_core::{ClubId, CoachId, PlayerId};
+use uaifoot_core::{ClubId, CoachId, FixedSaveOptions, ModoJogo, PlayerId};
 use uaifoot_pack::{
-    Files, MAX_UNPACKED_BYTES, PackError, archive, build, load, load_bytes, manifest::PackManifest,
-    schema::parse_date,
+    Files, MAX_UNPACKED_BYTES, PackError, archive, build, instantiate_sim_state, load, load_bytes,
+    manifest::PackManifest, schema::parse_date,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -462,12 +462,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
         rejected(&files)?,
         PackError::UnknownSchemaVersion {
             encontrada: 99,
-            suportada: 5
+            suportada: 6
         }
     );
     // campo desconhecido: a sonda de versao o percorre recursivamente
     let deep = format!(
-        "(schema_version: 5, x: {}{})",
+        "(schema_version: 6, x: {}{})",
         "[".repeat(100_000),
         "]".repeat(100_000)
     );
@@ -482,12 +482,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
     let mut named = sample()?;
     named.insert(
         "manifest.ron".to_owned(),
-        b"PackManifest(schema_version: 5, name: \"sample\", date: \"2026-11-29\")".to_vec(),
+        b"PackManifest(schema_version: 6, name: \"sample\", date: \"2026-11-29\")".to_vec(),
     );
     build(&named)?;
     for bad in [
-        "(schema_version: 5, name: \"a+b\", date: \"2026-11-29\")",
-        "(schema_version: 5, name: \"a\", date: \"ontem\")",
+        "(schema_version: 6, name: \"a+b\", date: \"2026-11-29\")",
+        "(schema_version: 6, name: \"a\", date: \"ontem\")",
     ] {
         files.insert("manifest.ron".to_owned(), bad.as_bytes().to_vec());
         let error = rejected(&files)?;
@@ -805,6 +805,31 @@ fn sample_with_second_rules() -> Result<Files, Box<dyn Error>> {
 }
 
 #[test]
+fn a_friendly_keeps_its_rule_set_in_the_fixture() -> TestResult {
+    let mut files = sample_with_second_rules()?;
+    let path = "calendario-2027.ron";
+    let calendar = String::from_utf8(files.get(path).ok_or("sem calendario")?.clone())?;
+    let calendar = calendar.replacen("regras: \"padrao\"", "regras: \"curto\"", 1);
+    files.insert(path.to_owned(), calendar.into_bytes());
+    let (bytes, _) = build(&files)?;
+    let options = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 0,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    let world = instantiate_sim_state(&bytes, 0, options)?.world;
+    let regras: Vec<&str> = world
+        .partidas
+        .iter()
+        .map(|(_, f)| f.regras.as_str())
+        .collect();
+    assert_eq!(regras.first(), Some(&"curto"));
+    assert!(regras.iter().skip(1).all(|&r| r == "padrao"), "{regras:?}");
+    Ok(())
+}
+
+#[test]
 fn laws_out_of_range_are_rejected() -> TestResult {
     // um segundo conjunto: o erro aponta o arquivo que esta fora da faixa
     let laws = "regras/curto.ron";
@@ -984,7 +1009,10 @@ fn friendlies_are_loaded_in_date_order_and_checked() -> TestResult {
         Ok(files)
     };
     let game = |data: &str, home: &str, away: &str| {
-        format!("(data: \"{data}\", mandante: \"{home}\", visitante: \"{away}\"),")
+        format!(
+            "(data: \"{data}\", mandante: \"{home}\", visitante: \"{away}\", \
+             regras: \"padrao\"),"
+        )
     };
     let (a, b, c) = ("atletico-brumavento", "porto-zimbro", "vila-quartzo");
     let two = game("2027-02-01", a, b) + &game("2027-01-01", c, a);
@@ -1003,6 +1031,18 @@ fn friendlies_are_loaded_in_date_order_and_checked() -> TestResult {
         let error = rejected(&with(&entries)?)?.to_string();
         assert!(error.contains(expected), "{expected}: {error}");
     }
+    // as Leis do amistoso: obrigatorias e de um conjunto existente
+    let ok = game("2027-01-01", a, b);
+    let unknown = ok.replace("\"padrao\"", "\"fantasma\"");
+    let error = rejected(&with(&unknown)?)?;
+    assert!(
+        matches!(&error, PackError::UnknownReference { tipo: "regras", id, .. } if id == "fantasma"),
+        "{error}"
+    );
+    let missing = ok.replace(", regras: \"padrao\"", "");
+    let error = rejected(&with(&missing)?)?;
+    assert!(matches!(error, PackError::Parse { .. }), "{error}");
+
     let mut files = sample()?;
     files.insert("calendario-27.ron".to_owned(), b"(amistosos: [])".to_vec());
     rejected(&files)?;

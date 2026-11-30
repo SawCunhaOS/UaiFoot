@@ -25,8 +25,9 @@ const USAGE: &str = "uso:
       (sim atualiza o proprio <save> com os dias simulados e, na frequencia do
       save, grava <nome>.autosave-1.<ext> e guarda o anterior em autosave-2)
   uaifoot match --home <clube> --away <clube> --seed <n> [--pack <arquivo.uaipack|diretorio>]
+      [--regras <id>]
       (partida avulsa, sem save; o pack padrao e data/sample, relativo ao
-      diretorio atual)
+      diretorio atual, e as Leis padrao sao as do conjunto `padrao`)
   uaifoot replay <save>
       (reaplica o log do save e confere o content_hash; o log da execucao fica
       em logs/, ao lado do save)";

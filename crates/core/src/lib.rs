@@ -10,6 +10,8 @@ pub mod entities;
 pub mod error;
 pub mod events;
 pub mod ids;
+pub mod inbox;
+pub mod living_world;
 pub mod match_sim;
 pub mod names;
 pub mod parallel;
@@ -28,14 +30,16 @@ pub use entities::{
     forca_efetiva_posicao, var_efetivo,
 };
 pub use error::CoreError;
-pub use events::{EventKind, EventPriority, GameEvent, GameEventKind, Lance};
+pub use events::{EventKind, EventPriority, GameEvent, GameEventKind, Lance, LanceComissao};
 pub use ids::{
     ClubId, CoachId, CompetitionId, ContractId, EntityId, InboxItemId, MatchId, NationId, PlayerId,
     RefereeId, StadiumId, TmpRef,
 };
+pub use inbox::{Decisao, Motivo, Resposta, politica_padrao};
+pub use living_world::{Entrada, Lesao, queda_condicao, sortear_lesao};
 pub use match_sim::{
-    Lineup, MatchInput, MatchPhase, MatchResult, MatchState, escalar_automatico, simular,
-    step_minute,
+    Atuacao, EmCampo, LimiteTrocas, Lineup, MatchInput, MatchPhase, MatchResult, MatchState,
+    Reserva, Sumula, Team, apto, escalar_automatico, simular, step_minute,
 };
 pub use names::{NameId, NameTable};
 pub use parallel::par_map_sorted;

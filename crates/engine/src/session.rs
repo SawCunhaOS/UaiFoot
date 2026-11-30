@@ -3,9 +3,9 @@
 use std::ops::ControlFlow;
 
 use uaifoot_core::{
-    ClubId, Command, Date, EventPriority, FixedSaveOptions, GameEvent, MatchDay, MatchId,
-    MatchInput, MatchResult, ModoJogo, OpcaoAjustavel, SimState, Stage, TipoPartida, UserCommand,
-    apply, check_options, default_systems, escalar_automatico, run_day, simular,
+    ClubId, Command, Date, EventPriority, FixedSaveOptions, GameEvent, LimiteTrocas, MatchDay,
+    MatchId, MatchInput, MatchResult, ModoJogo, OpcaoAjustavel, SimState, Stage, TipoPartida,
+    UserCommand, apply, check_options, default_systems, escalar_automatico, run_day, simular,
 };
 use uaifoot_save::{ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveFile};
 
@@ -105,11 +105,13 @@ impl GameSession {
     }
 
     /// Simula um amistoso entre dois clubes (pelo `id` do pack), na data atual,
-    /// com a seed do save e a escalacao automatica. Nao muda o estado.
+    /// com a seed do save, a escalacao automatica e as Leis do conjunto
+    /// `regras`. Nao muda o estado.
     pub fn simulate_match(
         &self,
         mandante: &str,
         visitante: &str,
+        regras: &str,
     ) -> Result<MatchReport, EngineError> {
         let world = &self.state.world;
         let clube = |slug: &str| {
@@ -121,16 +123,19 @@ impl GameSession {
                 .ok_or_else(|| EngineError::ClubNotFound(slug.to_owned()))
         };
         let (casa, fora) = (clube(mandante)?, clube(visitante)?);
+        let leis = world.leis_do_conjunto(regras)?;
         let input = MatchInput {
             // o proximo ID livre: nao repete o stream de uma partida marcada
             partida: MatchId(world.ids.match_),
             data: world.data,
             tipo: TipoPartida::Amistoso,
-            mandante: escalar_automatico(world, casa)?,
-            visitante: escalar_automatico(world, fora)?,
+            mandante: escalar_automatico(world, casa, leis)?,
+            visitante: escalar_automatico(world, fora, leis)?,
             caos: world.opcoes.caos,
+            regras: regras.to_owned(),
+            limite_trocas: LimiteTrocas::Oficial,
         };
-        let (resultado, kinds) = simular(world, &input, self.state.opcoes_fixas.seed)?;
+        let (resultado, kinds, _) = simular(world, &input, self.state.opcoes_fixas.seed)?;
         let eventos = (0..)
             .zip(kinds)
             .map(|(seq, kind)| GameEvent {

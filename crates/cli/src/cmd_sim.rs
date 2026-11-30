@@ -9,8 +9,9 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use uaifoot_engine::{
-    AdvanceOutcome, Date, FixedSaveOptions, GameSession, MAX_PACK_BYTES, MAX_SAVE_BYTES,
-    MatchReport, ModoAvanco, ModoJogo, Slug, load, new_game, run_until,
+    AdvanceOutcome, ClubId, CoreError, Date, FixedSaveOptions, GameEventKind, GameSession,
+    MAX_PACK_BYTES, MAX_SAVE_BYTES, MatchReport, ModoAvanco, ModoJogo, PlayerId, Slug, load,
+    new_game, run_until,
 };
 
 use crate::cmd_validate::{CmdResult, canonical_location, context, pack_bytes, read_capped};
@@ -91,17 +92,21 @@ fn game(bytes: &[u8], seed: u64, pack: &Path) -> Result<GameSession, String> {
 
 /// Pack de `uaifoot match` sem `--pack`.
 const PACK_PADRAO: &str = "data/sample";
+/// Conjunto de regras de `uaifoot match` sem `--regras`.
+const REGRAS_PADRAO: &str = "padrao";
 
 pub struct MatchArgs<'a> {
     pack: &'a Path,
     home: &'a OsString,
     away: &'a OsString,
     seed: &'a OsString,
+    regras: Option<&'a OsString>,
 }
 
 /// `None` = uso incorreto: faltam `--home`, `--away` ou `--seed`.
 pub fn parse_match(args: &[OsString]) -> Option<MatchArgs<'_>> {
     let (mut pack, mut home, mut away, mut seed) = (None, None, None, None);
+    let mut regras = None;
     let (pairs, rest) = args.as_chunks::<2>();
     for [flag, value] in pairs {
         let slot = match flag.to_str()? {
@@ -109,6 +114,7 @@ pub fn parse_match(args: &[OsString]) -> Option<MatchArgs<'_>> {
             "--home" => &mut home,
             "--away" => &mut away,
             "--seed" => &mut seed,
+            "--regras" => &mut regras,
             _ => return None,
         };
         if slot.replace(value).is_some() {
@@ -123,6 +129,7 @@ pub fn parse_match(args: &[OsString]) -> Option<MatchArgs<'_>> {
         home: home?,
         away: away?,
         seed: seed?,
+        regras,
     })
 }
 
@@ -134,7 +141,11 @@ pub fn play(args: MatchArgs) -> CmdResult {
     let session = game(&pack_bytes(args.pack)?, seed, args.pack)?;
     // um nome nao UTF-8 nao e `id` de clube nenhum
     let (home, away) = (args.home.to_string_lossy(), args.away.to_string_lossy());
-    let report = session.simulate_match(&home, &away)?;
+    // idem para o conjunto de regras
+    let regras = args
+        .regras
+        .map_or(REGRAS_PADRAO.into(), |r| r.to_string_lossy());
+    let report = session.simulate_match(&home, &away, &regras)?;
     let mut out = io::stdout().lock();
     match print_match(&mut out, &session, &report, &home, &away) {
         // quem lia fechou o pipe (`| head`): nada mais a fazer
@@ -166,27 +177,55 @@ fn print_match(
         report.partida.0,
         format_date(session.sim_state().world.data),
     )?;
+    let id = |origem: &Option<Slug>, raw: u32| {
+        origem
+            .as_ref()
+            .map_or_else(|| raw.to_string(), |s| s.as_str().to_owned())
+    };
+    let club = |clube: ClubId| -> Result<String, CoreError> {
+        Ok(id(&world.clubes.get(clube)?.origem, clube.0))
+    };
+    let player = |jogador: PlayerId| -> Result<String, CoreError> {
+        Ok(id(&world.jogadores.get(jogador)?.origem, jogador.0))
+    };
+    let clock = |minuto: u8, acrescimo: u8| match acrescimo {
+        0 => format!("{minuto}'"),
+        extra => format!("{minuto}+{extra}'"),
+    };
     for event in &report.eventos {
-        let Some(lance) = event.kind.lance() else {
-            continue;
+        // sempre quatro colunas: minuto, evento, clube e quem
+        let (minute, clube, quem) = match event.kind {
+            GameEventKind::CartaoComissao(c) => {
+                let tecnico = id(&world.tecnicos.get(c.tecnico)?.origem, c.tecnico.0);
+                let cor = if c.vermelho { "vermelho" } else { "amarelo" };
+                (
+                    clock(c.minuto, c.acrescimo),
+                    c.clube,
+                    format!("{tecnico}:{cor}"),
+                )
+            }
+            GameEventKind::AuxiliarNoComando { clube, .. } => {
+                ("-".to_owned(), clube, "-".to_owned())
+            }
+            GameEventKind::VitoriaPorWo { vencedor, .. } => {
+                ("-".to_owned(), vencedor, "-".to_owned())
+            }
+            kind => {
+                let Some(lance) = kind.lance() else {
+                    continue;
+                };
+                let mut quem = player(lance.jogador)?;
+                if let GameEventKind::SubstituicaoFeita { entrou, .. } = kind {
+                    quem = format!("{quem}>{}", player(entrou)?);
+                }
+                (clock(lance.minuto, lance.acrescimo), lance.clube, quem)
+            }
         };
-        let minute = match lance.acrescimo {
-            0 => format!("{}'", lance.minuto),
-            extra => format!("{}+{extra}'", lance.minuto),
-        };
-        let id = |origem: &Option<_>, raw: u32| {
-            origem
-                .as_ref()
-                .map_or_else(|| raw.to_string(), |s: &Slug| s.as_str().to_owned())
-        };
-        let club = &world.clubes.get(lance.clube)?.origem;
-        let player = &world.jogadores.get(lance.jogador)?.origem;
         writeln!(
             out,
-            "{minute:>6} {:<20} {} {}",
+            "{minute:>6} {:<20} {} {quem}",
             format!("{:?}", event.kind.kind()),
-            id(club, lance.clube.0),
-            id(player, lance.jogador.0),
+            club(clube)?,
         )?;
     }
     out.flush()?;

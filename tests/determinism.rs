@@ -13,10 +13,10 @@ use proptest::prelude::*;
 use uaifoot_core::rules::Attribute;
 use uaifoot_core::{
     Arena, Attributes, Campo, Command, CompetitionId, CoreError, Date, Dono, EventPriority,
-    GameEvent, GameEventKind, GoalkeeperAttrs, MatchDay, MatchId, MatchInput, MatchResult,
-    MentalAttrs, NewEntity, PhysicalAttrs, PlayerId, PlayerState, Ref, RefereeId, Setor, Stadium,
-    StadiumId, Stage, System, SystemTag, TechnicalAttrs, TipoPartida, TmpRef, VarEfetivo, World,
-    apply, check_options, default_systems, escalar_arbitro, escalar_automatico,
+    GameEvent, GameEventKind, GoalkeeperAttrs, LimiteTrocas, MatchDay, MatchId, MatchInput,
+    MatchResult, MentalAttrs, NewEntity, PhysicalAttrs, PlayerId, PlayerState, Ref, RefereeId,
+    Setor, Stadium, StadiumId, Stage, System, SystemTag, TechnicalAttrs, TipoPartida, TmpRef,
+    VarEfetivo, World, apply, check_options, default_systems, escalar_arbitro, escalar_automatico,
     forca_efetiva_posicao, par_map_sorted, run_day, simular, var_efetivo,
 };
 use uaifoot_engine::{
@@ -258,11 +258,14 @@ fn parallel_systems_agree_between_thread_counts() -> TestResult {
         let mut state = start.sim_state().clone();
         let (market, club) = (Busy(SystemTag::Mercado), Busy(SystemTag::Clube));
         let matches = MatchDay { seed: 42 };
-        let [a, b, c, d, e] = default_systems(&matches);
+        let [a, b, c, d, e, f] = default_systems(&matches);
         let events = pool(threads)?.install(|| -> Result<_, CoreError> {
             let mut events = Vec::new();
             for _ in 0..60 {
-                events.extend(run_day(&mut state.world, &[&market, &club, a, b, c, d, e])?);
+                events.extend(run_day(
+                    &mut state.world,
+                    &[&market, &club, a, b, c, d, e, f],
+                )?);
             }
             Ok(events)
         })?;
@@ -714,6 +717,7 @@ fn every_mutable_field_has_one_owner() -> TestResult {
         arbitros: _,
         partidas: _,
         ids: _,
+        pos_jogo: _,
         comandos_do_usuario: _,
         opcoes: _,
         dias_desde_autosave: _,
@@ -736,6 +740,10 @@ fn every_mutable_field_has_one_owner() -> TestResult {
             (Campo::Estadios, club),
             (Campo::EstadioCapacidade, club),
             (Campo::PartidaResultado, Dono::Etapa(Stage::MatchDay)),
+            (Campo::PosJogo, Dono::Etapa(Stage::MatchDay)),
+            (Campo::JogadorCondicao, Dono::Etapa(Stage::PostMatch)),
+            (Campo::JogadorDisciplina, Dono::Etapa(Stage::PostMatch)),
+            (Campo::JogadorLesao, Dono::Etapa(Stage::PostMatch)),
         ]
     );
     Ok(())
@@ -1116,6 +1124,7 @@ fn a_result_is_recorded_only_once() -> TestResult {
             gols_visitante: 1,
             acrescimos: [3, 4],
         },
+        atuacoes: Vec::new(),
     };
     apply(&mut world, command.clone())?;
     let before = world.clone();
@@ -1127,18 +1136,40 @@ fn a_result_is_recorded_only_once() -> TestResult {
     Ok(())
 }
 
-#[test]
-fn a_day_without_a_valid_eleven_does_not_stall() -> TestResult {
+/// A sessao no dia da primeira partida, com os profissionais dos `lados`
+/// lesionados (`0` mandante, `1` visitante).
+fn first_match_without_squads(lados: &[usize]) -> Result<GameSession, Box<dyn Error>> {
     let mut state = game()?.sim_state().clone();
     state.world.data = Date::new(2027, 1, 9)?;
     let (_, fixture) = state.world.partidas.iter().next().ok_or("sem partida")?;
-    let home = fixture.mandante;
-    for id in state.world.clubes.get(home)?.profissionais.clone() {
-        state.world.jogadores.get_mut(id)?.estado.lesao = 1;
+    let clubes = [fixture.mandante, fixture.visitante];
+    for &lado in lados {
+        for id in state.world.clubes.get(clubes[lado])?.profissionais.clone() {
+            state.world.jogadores.get_mut(id)?.estado.lesao = 1;
+        }
     }
-    let mut session = GameSession::from_sim_state(state);
-    let AdvanceOutcome::DiaFechado { eventos, .. } = session.advance()?;
+    Ok(GameSession::from_sim_state(state))
+}
+
+#[test]
+fn a_day_without_a_valid_eleven_does_not_stall() -> TestResult {
     let partida = MatchId(0);
+    // so um time sem o minimo: W.O.
+    let mut session = first_match_without_squads(&[0])?;
+    let vencedor = session.sim_state().world.partidas.get(partida)?.visitante;
+    let AdvanceOutcome::DiaFechado { eventos, .. } = session.advance()?;
+    assert!(
+        eventos
+            .iter()
+            .any(|e| e.kind == GameEventKind::VitoriaPorWo { partida, vencedor })
+    );
+    let fixture = session.sim_state().world.partidas.get(partida)?;
+    let result = fixture.resultado.ok_or("sem resultado")?;
+    assert_eq!((result.gols_mandante, result.gols_visitante), (0, 3));
+
+    // os dois: nao ha partida
+    let mut session = first_match_without_squads(&[0, 1])?;
+    let AdvanceOutcome::DiaFechado { eventos, .. } = session.advance()?;
     assert!(
         eventos
             .iter()
@@ -1151,27 +1182,149 @@ fn a_day_without_a_valid_eleven_does_not_stall() -> TestResult {
     Ok(())
 }
 
+/// O `PostMatch` grava no mesmo dia D o que vale a partir de D+1.
+#[test]
+fn post_match_writes_wear_bans_and_injuries_from_the_next_day() -> TestResult {
+    let save = game()?.save()?;
+    let before = load(&save)?.sim_state().world.clone();
+    let (_, events, world) = played(&save, 1)?;
+    assert!(world.pos_jogo.is_empty());
+    let (mut tired, mut injured, mut booked) = (0, 0, 0);
+    for event in &events {
+        let Some(lance) = event.kind.lance() else {
+            continue;
+        };
+        let state = world.jogadores.get(lance.jogador)?.estado;
+        let next = Some(event.date.add_days(1)?);
+        match event.kind {
+            GameEventKind::JogadorLesionado(_) => {
+                assert!(state.lesao > 0);
+                assert_eq!(state.lesao_desde, next);
+                injured += 1;
+            }
+            GameEventKind::CartaoVermelho(_) => {
+                assert!(state.suspensao > 0);
+                assert_eq!(state.suspensao_desde, next);
+            }
+            GameEventKind::CartaoAmarelo(_) => booked += u32::from(state.amarelos > 0),
+            _ => {}
+        }
+    }
+    for (id, player) in world.jogadores.iter() {
+        let old = before.jogadores.get(id)?.estado;
+        tired += u32::from(player.estado.condicao < old.condicao);
+        assert!(player.estado.condicao <= old.condicao);
+    }
+    // 7 partidas, ao menos 22 desgastados em cada (alguns jogam duas)
+    assert!(
+        tired > 100 && injured > 0 && booked > 0,
+        "{tired} {injured} {booked}"
+    );
+    Ok(())
+}
+
 #[test]
 fn a_single_match_is_reproducible_and_checks_its_clubs() -> TestResult {
     let session = game()?;
     let before = session.sim_state().clone();
-    let run = || session.simulate_match("atletico-brumavento", "porto-zimbro");
+    let run = || session.simulate_match("atletico-brumavento", "porto-zimbro", "padrao");
     let report = pool(1)?.install(run)?;
     assert_eq!(report, pool(8)?.install(run)?);
     assert_eq!(session.sim_state(), &before);
     assert!(!report.eventos.is_empty());
     assert_eq!(report.partida, MatchId(before.world.ids.match_));
-    let key = |e: &GameEvent| e.kind.lance().map(|l| (l.minuto, l.acrescimo));
-    assert!(report.eventos.windows(2).all(|w| key(&w[0]) <= key(&w[1])));
+    let key = |e: &GameEvent| match e.kind {
+        GameEventKind::CartaoComissao(c) => Some((c.minuto, c.acrescimo)),
+        kind => kind.lance().map(|l| (l.minuto, l.acrescimo)),
+    };
+    let clock: Vec<_> = report.eventos.iter().filter_map(key).collect();
+    assert!(clock.windows(2).all(|w| w[0] <= w[1]));
 
     assert!(matches!(
-        session.simulate_match("atletico-brumavento", "nao-existe"),
+        session.simulate_match("atletico-brumavento", "nao-existe", "padrao"),
         Err(EngineError::ClubNotFound(slug)) if slug == "nao-existe"
     ));
     assert!(matches!(
-        session.simulate_match("porto-zimbro", "porto-zimbro"),
+        session.simulate_match("porto-zimbro", "porto-zimbro", "padrao"),
         Err(EngineError::Core(CoreError::InvalidLineup { .. }))
     ));
+    assert!(matches!(
+        session.simulate_match("porto-zimbro", "vila-quartzo", "nao-existe"),
+        Err(EngineError::Core(CoreError::UnknownRuleSet(id))) if id == "nao-existe"
+    ));
+    Ok(())
+}
+
+/// MatchDay e `simulate_match` seguem o conjunto da partida, nao o `padrao`.
+#[test]
+fn each_friendly_is_governed_by_its_own_rules() -> TestResult {
+    let mut files = sample_files()?;
+    let padrao = String::from_utf8(files.get("regras/padrao.ron").ok_or("sem regras")?.clone())?;
+    let curto = padrao.replace("id: \"padrao\"", "id: \"curto\"");
+    files.insert("regras/curto.ron".to_owned(), curto.into_bytes());
+    let path = "calendario-2027.ron";
+    let calendar = String::from_utf8(files.get(path).ok_or("sem calendario")?.clone())?;
+    // so o primeiro amistoso
+    let calendar = calendar.replacen("regras: \"padrao\"", "regras: \"curto\"", 1);
+    files.insert(path.to_owned(), calendar.into_bytes());
+    let (pack, _) = build_pack(&files)?;
+    let options = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 42,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    let mut state = new_game(&pack, 42, options)?.sim_state().clone();
+    let curto = state.world.regras.get_mut("curto").ok_or("sem regras")?;
+    curto.leis.substituicoes.trocas_oficiais = 0;
+    let session = GameSession::from_sim_state(state);
+    let subbed = |eventos: &[GameEvent], partida| {
+        eventos.iter().any(|e| {
+            matches!(e.kind, GameEventKind::SubstituicaoFeita { lance, .. }
+                if lance.partida == partida)
+        })
+    };
+    for (regras, expected) in [("curto", false), ("padrao", true)] {
+        let report = session.simulate_match("atletico-brumavento", "porto-zimbro", regras)?;
+        assert_eq!(
+            subbed(&report.eventos, report.partida),
+            expected,
+            "{regras}"
+        );
+    }
+    let (_, events, world) = played(&session.save()?, 1)?;
+    for (id, fixture) in world.partidas.iter() {
+        assert_eq!(subbed(&events, id), fixture.regras == "padrao", "{id:?}");
+    }
+    assert_eq!(world.partidas.get(MatchId(0))?.regras, "curto");
+    Ok(())
+}
+
+#[test]
+fn injuries_never_shorten_and_bans_accumulate() -> TestResult {
+    let mut world = game()?.sim_state().world.clone();
+    let jogador = Ref::Id(PlayerId(0));
+    let desde = world.data.add_days(1)?;
+    for (dias, jogos) in [(30, 1), (5, 2)] {
+        apply(
+            &mut world,
+            Command::Lesionar {
+                jogador,
+                dias,
+                desde,
+            },
+        )?;
+        apply(
+            &mut world,
+            Command::Suspender {
+                jogador,
+                jogos,
+                desde,
+            },
+        )?;
+    }
+    let estado = world.jogadores.get(PlayerId(0))?.estado;
+    assert_eq!((estado.lesao, estado.suspensao), (30, 3));
     Ok(())
 }
 
@@ -1193,13 +1346,16 @@ fn strength_weighs_but_never_decides() -> TestResult {
             *a = flat(value);
         }
     }
+    let leis = world.leis_do_conjunto("padrao")?;
     let input = MatchInput {
         partida: MatchId(0),
         data: world.data,
         tipo: TipoPartida::Copa,
-        mandante: escalar_automatico(&world, strong)?,
-        visitante: escalar_automatico(&world, weak)?,
+        mandante: escalar_automatico(&world, strong, leis)?,
+        visitante: escalar_automatico(&world, weak, leis)?,
         caos: 50,
+        regras: "padrao".to_owned(),
+        limite_trocas: LimiteTrocas::Oficial,
     };
     let seeds: Vec<u64> = (0..2_000).collect();
     let results = par_map_sorted(&seeds, |&seed| simular(&world, &input, seed).map(|r| r.0));

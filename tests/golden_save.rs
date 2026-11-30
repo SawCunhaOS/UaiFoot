@@ -305,7 +305,7 @@ fn golden_session() -> Result<GameSession, Box<dyn Error>> {
         .partidas
         .iter()
         .next()
-        .map(|(id, f)| (id, *f))
+        .map(|(id, f)| (id, f.clone()))
         .ok_or("sem partida")?;
     fixture.tipo = TipoPartida::Classico;
     fixture.resultado = Some(MatchResult {

@@ -39,6 +39,10 @@ pub enum CoreError {
     NoEligibleReferee { competicao: u32 },
     #[error("escalacao invalida do clube {clube}: {motivo}")]
     InvalidLineup { clube: u32, motivo: &'static str },
+    #[error("substituicao ilegal: {motivo}")]
+    IllegalSubstitution { motivo: &'static str },
+    #[error("conjunto de regras inexistente: {0:?}")]
+    UnknownRuleSet(String),
     #[error("a partida {partida} ja tem resultado")]
     PartidaJaRealizada { partida: u32 },
     #[error("contador de {kind} esgotado")]

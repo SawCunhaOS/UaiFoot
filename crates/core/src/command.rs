@@ -4,8 +4,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    EntityId, EventPriority, GameEventKind, MatchId, MatchResult, OpcaoAjustavel, Player, PlayerId,
-    Stadium, StadiumId, SystemTag, TmpRef, World,
+    Atuacao, Date, EntityId, EventPriority, GameEventKind, MatchId, MatchResult, OpcaoAjustavel,
+    Player, PlayerId, Stadium, StadiumId, SystemTag, TmpRef, World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -81,11 +81,34 @@ pub enum Command {
     AdvanceDate,
     /// O estado vai ser gravado como autosave.
     ZerarDiasDesdeAutosave,
-    /// Grava o placar de uma partida ainda sem resultado.
+    /// Grava o placar de uma partida ainda sem resultado e deixa a sumula para
+    /// o `PostMatch`.
     RegistrarResultado {
         partida: MatchId,
         resultado: MatchResult,
+        atuacoes: Vec<Atuacao>,
     },
+    /// Soma jogos de suspensao, que valem a partir de `desde`.
+    Suspender {
+        jogador: Ref<PlayerId>,
+        jogos: u8,
+        desde: Date,
+    },
+    /// Grava os amarelos acumulados.
+    DefinirAmarelos {
+        jogador: Ref<PlayerId>,
+        amarelos: u8,
+    },
+    /// Lesao de `dias` dias a partir de `desde`; nunca encurta uma maior.
+    Lesionar {
+        jogador: Ref<PlayerId>,
+        dias: u16,
+        desde: Date,
+    },
+    /// Tira `queda` da condicao, presa em `1..=99`.
+    Desgastar { jogador: Ref<PlayerId>, queda: u8 },
+    /// Descarta as sumulas ja processadas.
+    EncerrarPosJogo,
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -102,6 +125,11 @@ pub enum CommandKindTag {
     AdvanceDate,
     ZerarDiasDesdeAutosave,
     RegistrarResultado,
+    Suspender,
+    DefinirAmarelos,
+    Lesionar,
+    Desgastar,
+    EncerrarPosJogo,
 }
 
 impl Command {
@@ -117,6 +145,11 @@ impl Command {
             Self::AdvanceDate => CommandKindTag::AdvanceDate,
             Self::ZerarDiasDesdeAutosave => CommandKindTag::ZerarDiasDesdeAutosave,
             Self::RegistrarResultado { .. } => CommandKindTag::RegistrarResultado,
+            Self::Suspender { .. } => CommandKindTag::Suspender,
+            Self::DefinirAmarelos { .. } => CommandKindTag::DefinirAmarelos,
+            Self::Lesionar { .. } => CommandKindTag::Lesionar,
+            Self::Desgastar { .. } => CommandKindTag::Desgastar,
+            Self::EncerrarPosJogo => CommandKindTag::EncerrarPosJogo,
         }
     }
 
@@ -124,7 +157,11 @@ impl Command {
     pub fn entity_raw_id(&self) -> u32 {
         match self {
             Self::Create { tmp, .. } => tmp.0,
-            Self::DeltaMoral { jogador, .. } => jogador.raw(),
+            Self::DeltaMoral { jogador, .. }
+            | Self::Suspender { jogador, .. }
+            | Self::DefinirAmarelos { jogador, .. }
+            | Self::Lesionar { jogador, .. }
+            | Self::Desgastar { jogador, .. } => jogador.raw(),
             Self::DeltaCapacidade { estadio, .. } => estadio.raw(),
             Self::RegistrarResultado { partida, .. } => partida.0,
             Self::DefinirOpcao(_)
@@ -132,7 +169,8 @@ impl Command {
             | Self::Dequeue { .. }
             | Self::Emit { .. }
             | Self::AdvanceDate
-            | Self::ZerarDiasDesdeAutosave => 0,
+            | Self::ZerarDiasDesdeAutosave
+            | Self::EncerrarPosJogo => 0,
         }
     }
 }

@@ -15,12 +15,14 @@ pub enum TipoPartida {
 }
 
 /// Uma partida do calendario.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Fixture {
     pub data: Date,
     pub mandante: ClubId,
     pub visitante: ClubId,
     pub tipo: TipoPartida,
+    /// `id` do [`RuleSet`](uaifoot_rules::RuleSet) cujas Leis a partida segue.
+    pub regras: String,
     /// `None` ate a etapa `MatchDay` do dia.
     pub resultado: Option<MatchResult>,
 }
@@ -34,6 +36,6 @@ pub fn partidas_do_dia(world: &World) -> Vec<(MatchId, Fixture)> {
         .partidas
         .iter()
         .filter(|(_, f)| f.data == world.data && f.resultado.is_none())
-        .map(|(id, f)| (id, *f))
+        .map(|(id, f)| (id, f.clone()))
         .collect()
 }

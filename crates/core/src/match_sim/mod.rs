@@ -5,13 +5,14 @@
 //! proposito, data, MatchId[, tique])`: o resultado de um jogo nao depende de
 //! outros jogos, de threads nem de quantos acrescimos houve antes.
 
+pub mod laws;
 pub mod minute;
 pub mod state;
 
 pub use minute::step_minute;
 pub use state::{
-    EmCampo, Lineup, MatchInput, MatchPhase, MatchResult, MatchState, Team, amplitude_dia_bps,
-    bonus_jogo_da_vida_bps, escalar_automatico,
+    Atuacao, EmCampo, LimiteTrocas, Lineup, MatchInput, MatchPhase, MatchResult, MatchState,
+    Reserva, Sumula, Team, amplitude_dia_bps, apto, bonus_jogo_da_vida_bps, escalar_automatico,
 };
 
 use crate::{ChaCha8Rng, CoreError, GameEventKind, SeedTree, SystemTag, World};
@@ -23,6 +24,19 @@ const ACRESCIMOS: u32 = 4;
 const POSSE: u32 = 5;
 const LANCE: u32 = 6;
 const CONCLUSAO: u32 = 7;
+const BANCO: u32 = 8;
+// tique do minuto; `+ 1_000` no segundo uso do mesmo proposito
+const DISCIPLINA: u32 = 9;
+const LESAO: u32 = 10;
+const CONTAGEM: u32 = 11;
+// o "tique" e o ID de quem entra
+const SAIDA_TROCA: u32 = 12;
+
+/// O tique do minuto corrente; nao depende dos acrescimos do tempo anterior.
+fn tique_atual(state: &MatchState) -> u16 {
+    let tempo = u16::from(state.fase == MatchPhase::SegundoTempo);
+    tempo * 100 + u16::from(state.minuto_do_tempo)
+}
 
 fn stream(state: &MatchState, seed: u64, proposito: u32, tique: Option<u16>) -> ChaCha8Rng {
     SeedTree::stream(
@@ -35,19 +49,21 @@ fn stream(state: &MatchState, seed: u64, proposito: u32, tique: Option<u16>) -> 
     )
 }
 
-/// Joga a partida inteira. Os eventos saem em ordem cronologica.
+/// Joga a partida inteira. Os eventos saem em ordem cronologica; as atuacoes,
+/// em ordem de ID.
 pub fn simular(
     world: &World,
     input: &MatchInput,
     seed: u64,
-) -> Result<(MatchResult, Vec<GameEventKind>), CoreError> {
+) -> Result<(MatchResult, Vec<GameEventKind>, Vec<Atuacao>), CoreError> {
     let mut state = MatchState::new(world, input, seed)?;
     let mut eventos = Vec::new();
     while state.fase != MatchPhase::Encerrada {
-        eventos.extend(step_minute(&mut state, seed)?);
+        eventos.extend(step_minute(world, &mut state, seed)?);
     }
-    Ok((state.resultado(), eventos))
+    let resultado = state.resultado();
+    Ok((resultado, eventos, state.atuacoes.into_values().collect()))
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

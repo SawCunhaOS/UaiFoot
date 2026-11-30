@@ -4,10 +4,16 @@
 use uaifoot_rules::Position;
 
 use super::state::{peso_ataque, peso_defesa, peso_meio};
-use super::{CONCLUSAO, EmCampo, LANCE, MatchPhase, MatchState, POSSE, Team, stream};
-use crate::{ChaCha8Rng, CoreError, GameEventKind, Lance, PlayerId, Sampling};
+use super::{
+    CONCLUSAO, DISCIPLINA, EmCampo, LANCE, LESAO, MatchPhase, MatchState, POSSE, Team, stream,
+    tique_atual,
+};
+use crate::inbox::ULTIMA_JANELA;
+use crate::{ChaCha8Rng, CoreError, Entrada, GameEventKind, Lance, PlayerId, Sampling, World};
 
 const MINUTOS_POR_TEMPO: u8 = 45;
+/// Primeira janela de trocas por cansaco no segundo tempo.
+const PRIMEIRA_JANELA: u8 = 15;
 
 // Pesos do motor, em pontos-base; a calibragem fina e da Story 2.10.
 /// Chance de gol no minuto com ataque e defesa iguais.
@@ -37,49 +43,64 @@ const ESCANTEIO_DA_DEFESA: u16 = 4_000;
 const ESCANTEIO_DA_TRAVE: u16 = 5_000;
 const ESCANTEIO_PARA_FORA: u16 = 1_500;
 
-/// Joga o proximo minuto e devolve os lances dele. Depois do apito final nao
-/// faz nada.
-pub fn step_minute(state: &mut MatchState, seed: u64) -> Result<Vec<GameEventKind>, CoreError> {
+/// Joga o proximo passo (um minuto ou o intervalo) e devolve os lances dele.
+/// Depois do apito final nao faz nada.
+pub fn step_minute(
+    world: &World,
+    state: &mut MatchState,
+    seed: u64,
+) -> Result<Vec<GameEventKind>, CoreError> {
+    let mut eventos = Vec::new();
+    // um time que ja entra abaixo do minimo nem comeca
+    if state.fase == MatchPhase::Encerrada || state.verificar_wo(&mut eventos) {
+        return Ok(eventos);
+    }
     let tempo = match state.fase {
         MatchPhase::PrimeiroTempo => 0u8,
-        MatchPhase::SegundoTempo => 1,
-        MatchPhase::Encerrada => return Ok(Vec::new()),
+        MatchPhase::Intervalo => {
+            reentrar(state, true);
+            state.trocas_por_cansaco(world, seed, &mut eventos)?;
+            for time in &mut state.times {
+                time.parada_aberta = false;
+            }
+            state.fase = MatchPhase::SegundoTempo;
+            return Ok(eventos);
+        }
+        MatchPhase::SegundoTempo | MatchPhase::Encerrada => 1,
     };
     state.minuto_do_tempo += 1;
     let jogado = state.minuto_do_tempo;
-    // o tique nao depende dos acrescimos do tempo anterior
-    let tique = Some(u16::from(tempo) * 100 + u16::from(jogado));
-
-    let meios = (state.times[0].meio, state.times[1].meio);
-    let casa_com_a_bola =
-        stream(state, seed, POSSE, tique).chance_bps(disputa(meios.0, meios.1))?;
-    let atacante = usize::from(!casa_com_a_bola);
-    let mut lances = Lances {
-        partida: state.partida,
-        minuto: jogado.min(MINUTOS_POR_TEMPO) + tempo * MINUTOS_POR_TEMPO,
-        acrescimo: jogado.saturating_sub(MINUTOS_POR_TEMPO),
-        eventos: Vec::new(),
-    };
-    let mut rng = stream(state, seed, LANCE, tique);
-    let mut conclusao = stream(state, seed, CONCLUSAO, tique);
-    let (ataque, defesa) = (&state.times[atacante], &state.times[1 - atacante]);
-
-    let chance = ponderar(CHANCE_BASE, ataque.ataque, defesa.defesa);
-    let gol = if rng.chance_bps(chance)? {
-        finalizar(&mut lances, ataque, defesa, &mut rng, &mut conclusao)?
-    } else {
-        sem_chance(&mut lances, ataque, defesa, &mut rng, &mut conclusao)?
-    };
-    let eventos = lances.eventos;
-
-    if gol {
-        let gols = &mut state.times[atacante].gols;
-        *gols = gols.saturating_add(1);
+    reentrar(state, false);
+    for time in &mut state.times {
+        time.parada_aberta = false;
     }
-    if jogado >= MINUTOS_POR_TEMPO + state.acrescimos[usize::from(tempo)] {
+    for id in state.times.iter().flat_map(|t| &t.jogadores).map(|j| j.id) {
+        if let Some(atuacao) = state.atuacoes.get_mut(&id) {
+            atuacao.minutos = atuacao.minutos.saturating_add(1);
+        }
+    }
+
+    jogar_lance(world, state, seed, &mut eventos)?;
+    // cada etapa so roda se o W.O. nao encerrou a partida
+    if state.fase != MatchPhase::Encerrada {
+        state.disciplina_da_comissao(seed, &mut eventos)?;
+        state.lesao_sem_contato(world, seed, &mut eventos)?;
+    }
+    if state.fase != MatchPhase::Encerrada {
+        state.contagem_do_minuto(seed, &mut eventos)?;
+        if tempo == 1 && (jogado == PRIMEIRA_JANELA || jogado == ULTIMA_JANELA) {
+            state.trocas_por_cansaco(world, seed, &mut eventos)?;
+        }
+    }
+    if state.fase != MatchPhase::Encerrada
+        && jogado >= MINUTOS_POR_TEMPO + state.acrescimos[usize::from(tempo)]
+    {
         state.minuto_do_tempo = 0;
         state.fase = if tempo == 0 {
-            MatchPhase::SegundoTempo
+            for time in &mut state.times {
+                time.parada_aberta = false;
+            }
+            MatchPhase::Intervalo
         } else {
             MatchPhase::Encerrada
         };
@@ -87,7 +108,92 @@ pub fn step_minute(state: &mut MatchState, seed: u64) -> Result<Vec<GameEventKin
     Ok(eventos)
 }
 
-/// Os lances do minuto corrente.
+/// Devolve ao campo quem ja cumpriu a espera (`todos`: no intervalo).
+fn reentrar(state: &mut MatchState, todos: bool) {
+    let em_campo_max = state.leis.jogadores_em_campo;
+    for time in &mut state.times {
+        let mut esperando = Vec::new();
+        for (jogador, faltam) in std::mem::take(&mut time.fora) {
+            if todos || faltam == 0 {
+                time.jogadores.push(jogador);
+            } else {
+                esperando.push((jogador, faltam - 1));
+            }
+        }
+        time.fora = esperando;
+        time.recalcular(em_campo_max);
+    }
+}
+
+/// A jogada do minuto e o que a falta dela provoca.
+fn jogar_lance(
+    world: &World,
+    state: &mut MatchState,
+    seed: u64,
+    eventos: &mut Vec<GameEventKind>,
+) -> Result<(), CoreError> {
+    let tique = Some(tique_atual(state));
+    let meios = (state.times[0].meio, state.times[1].meio);
+    let casa_com_a_bola =
+        stream(state, seed, POSSE, tique).chance_bps(disputa(meios.0, meios.1))?;
+    let atacante = usize::from(!casa_com_a_bola);
+    let defensor = 1 - atacante;
+    let (minuto, acrescimo) = state.relogio();
+    let mut lances = Lances {
+        partida: state.partida,
+        minuto,
+        acrescimo,
+        eventos: Vec::new(),
+    };
+    let mut rng = stream(state, seed, LANCE, tique);
+    let mut conclusao = stream(state, seed, CONCLUSAO, tique);
+    let mut disciplina = stream(state, seed, DISCIPLINA, tique);
+    let (ataque, defesa) = (&state.times[atacante], &state.times[defensor]);
+
+    let chance = ponderar(CHANCE_BASE, ataque.ataque, defesa.defesa);
+    let (gol, falta, vantagem) = if rng.chance_bps(chance)? {
+        let vantagem = if MatchState::sortear_vantagem(&mut disciplina)? {
+            let faltoso = sortear(&mut disciplina, defesa, peso_defesa, None)?;
+            lances.push(GameEventKind::VantagemConcedida, defesa, faltoso);
+            Some(faltoso)
+        } else {
+            None
+        };
+        let gol = finalizar(&mut lances, ataque, defesa, &mut rng, &mut conclusao)?;
+        (gol, None, vantagem)
+    } else {
+        let (gol, faltoso) = sem_chance(&mut lances, ataque, defesa, &mut rng, &mut conclusao)?;
+        let falta = match faltoso {
+            Some(f) => Some((f, sortear(&mut disciplina, ataque, peso_ataque, None)?)),
+            None => None,
+        };
+        (gol, falta, None)
+    };
+    eventos.append(&mut lances.eventos);
+    if gol {
+        let gols = &mut state.times[atacante].gols;
+        *gols = gols.saturating_add(1);
+    }
+    if let Some(faltoso) = vantagem {
+        let faltoso = (defensor, faltoso);
+        state.encerrar_vantagem(world, seed, &mut disciplina, faltoso, gol, eventos)?;
+    }
+    if let Some((faltoso, vitima)) = falta {
+        let cartao = state.punir_falta(world, seed, &mut disciplina, defensor, faltoso, eventos)?;
+        if state.fase != MatchPhase::Encerrada {
+            let entrada = if cartao {
+                Entrada::FaltaDura
+            } else {
+                Entrada::Falta
+            };
+            let mut rng = stream(state, seed, LESAO, tique);
+            state.talvez_lesionar(world, seed, &mut rng, atacante, vitima, entrada, eventos)?;
+        }
+    }
+    Ok(())
+}
+
+/// Os lances da jogada corrente.
 struct Lances {
     partida: crate::MatchId,
     minuto: u8,
@@ -107,15 +213,15 @@ impl Lances {
     }
 }
 
-/// Falta (que pode ser penalti), desarme, impedimento ou nada. `true` = gol do
-/// atacante.
+/// Falta (que pode ser penalti), desarme, impedimento ou nada. Devolve se saiu
+/// gol do atacante e quem fez falta.
 fn sem_chance(
     lances: &mut Lances,
     ataque: &Team,
     defesa: &Team,
     rng: &mut ChaCha8Rng,
     conclusao: &mut ChaCha8Rng,
-) -> Result<bool, CoreError> {
+) -> Result<(bool, Option<PlayerId>), CoreError> {
     let sorteio = rng.below(10_000)?;
     if sorteio < DESARME {
         let ladrao = sortear(rng, defesa, peso_defesa, None)?;
@@ -130,17 +236,18 @@ fn sem_chance(
             let chance = ponderar(PENALTI_BASE, batedor.finalizacao, defesa.goleiro);
             if conclusao.chance_bps(chance.min(9_500))? {
                 lances.push(GameEventKind::GolMarcado, ataque, batedor.id);
-                return Ok(true);
+                return Ok((true, Some(faltoso)));
             }
             if conclusao.chance_bps(PENALTI_DEFENDIDO)? {
                 lances.push(GameEventKind::DefesaDificilFeita, defesa, goleiro(defesa)?);
             }
         }
+        return Ok((false, Some(faltoso)));
     } else if sorteio < DESARME + FALTA + IMPEDIMENTO {
         let adiantado = sortear(rng, ataque, peso_ataque, None)?;
         lances.push(GameEventKind::ImpedimentoMarcado, ataque, adiantado);
     }
-    Ok(false)
+    Ok((false, None))
 }
 
 /// Uma chance de gol. `true` = gol do atacante.
