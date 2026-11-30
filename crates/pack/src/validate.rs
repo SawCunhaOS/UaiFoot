@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::de::DeserializeOwned;
 use uaifoot_core::Slug;
 use uaifoot_rules::{
-    Attribute, Calendario, CompetitionDef, LawsDef, PlayerRulesDef, Position, RegrasTatica,
-    ReviewablePlay, RuleSet,
+    Attribute, Calendario, CompetitionDef, LawsDef, PlayerRulesDef, Position, RatingTableDef,
+    RegrasTatica, ReviewablePlay, RuleSet,
 };
 
 use crate::manifest::MANIFEST_PATH;
@@ -62,6 +62,7 @@ pub fn validate(files: &Files) -> Result<Records, PackError> {
         let path = format!("regras/{id}.ron");
         check_laws(&path, &regras.leis)?;
         check_tactics(&path, &regras.tatica)?;
+        check_ratings(&path, &regras.notas)?;
     }
     check_references(&records)?;
     check_competition_var(&records)?;
@@ -506,6 +507,44 @@ fn check_tactics(path: &str, t: &RegrasTatica) -> Result<(), PackError> {
         if valor > maximo {
             return erro(campo, &format!("{valor} acima de {maximo}"));
         }
+    }
+    Ok(())
+}
+
+/// Tabela de notas pos-jogo: limites validos em centesimos e meias estrelas.
+fn check_ratings(path: &str, r: &RatingTableDef) -> Result<(), PackError> {
+    let erro = |campo: &str, motivo: &str| Err(invalid_law(path, campo, motivo.to_owned()));
+    if r.passo_forca == 0 {
+        return erro("notas.passo_forca", "deve ser ao menos 1");
+    }
+    if !(1..=99).contains(&r.forca_referencia) {
+        return erro("notas.forca_referencia", "deve ser 1..=99");
+    }
+    if r.limiar_condicao_baixa > 100 {
+        return erro("notas.limiar_condicao_baixa", "deve ser 0..=100");
+    }
+    if r.nota_minima < 50
+        || r.nota_maxima > 1_000
+        || r.nota_minima > r.nota_maxima
+        || r.nota_minima % 50 != 0
+        || r.nota_maxima % 50 != 0
+    {
+        return erro(
+            "notas",
+            "nota_minima e nota_maxima devem ser multiplos de 50 em 50..=1000",
+        );
+    }
+    if !(1..=20).contains(&r.moral_nota_alta_limiar_meias)
+        || !(1..=20).contains(&r.moral_nota_baixa_limiar_meias)
+        || r.moral_nota_baixa_limiar_meias >= r.moral_nota_alta_limiar_meias
+    {
+        return erro(
+            "notas",
+            "limiares de moral devem ser 1..=20 com baixa < alta",
+        );
+    }
+    if r.min_jogos_media_temporada == 0 {
+        return erro("notas.min_jogos_media_temporada", "deve ser ao menos 1");
     }
     Ok(())
 }

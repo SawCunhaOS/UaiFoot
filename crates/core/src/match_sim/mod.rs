@@ -8,11 +8,17 @@
 
 pub mod laws;
 pub mod minute;
+pub mod ratings;
 pub mod shootout;
 pub mod state;
 pub mod var;
 
 pub use minute::step_minute;
+pub use ratings::{
+    PlayerMatchRating, RatingBreakdownItem, RatingItemKind, TeamOutcome, assign_man_of_the_match,
+    compute_match_ratings, compute_match_ratings_for_result, compute_match_ratings_from_state,
+    compute_player_rating, team_outcome,
+};
 pub use shootout::{Shootout, ShootoutKickOutcome, ShootoutKickRecord, TiebreakMode};
 pub use state::{
     Atuacao, EmCampo, LimiteTrocas, Lineup, MatchInput, MatchPhase, MatchResult, MatchState,

@@ -318,7 +318,9 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
                 amarelos: 0,
                 lesao_desde: None,
                 suspensao_desde: None,
+                craque_bicho_dobrado: false,
             },
+            notas_temporada: uaifoot_core::SeasonRatingStats::default(),
         };
         jogadores.insert(id, player)?;
     }
@@ -360,6 +362,7 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
             tipo: TipoPartida::Amistoso,
             regras: a.regras.clone(),
             resultado: None,
+            notas: Vec::new(),
         };
         partidas.insert(MatchId(n), fixture)?;
     }

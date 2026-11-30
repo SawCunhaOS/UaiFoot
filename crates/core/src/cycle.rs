@@ -3,8 +3,8 @@
 use crate::{
     Atuacao, Command, CoreError, EventPriority, Fixture, GameEvent, GameEventKind, LimiteTrocas,
     MatchId, MatchInput, OrderKey, Ref, Stage, System, SystemTag, TiebreakMode, UserCommand, World,
-    apply, apply_stage_batch, escalar, escalar_arbitro, par_map_sorted, partidas_do_dia,
-    queda_condicao, simular,
+    apply, apply_stage_batch, compute_match_ratings, escalar, escalar_arbitro, par_map_sorted,
+    partidas_do_dia, queda_condicao, simular,
 };
 
 impl Stage {
@@ -236,8 +236,9 @@ fn jogar(world: &World, seed: u64, partida: MatchId, fixture: &Fixture) -> Vec<C
     }
 }
 
-/// Suspensoes, lesoes (ambas a partir de D+1) e desgaste das partidas do dia.
-struct PostMatch;
+/// Suspensoes, lesoes (ambas a partir de D+1), desgaste, notas e moral das
+/// partidas do dia.
+pub struct PostMatch;
 
 impl System for PostMatch {
     fn stage(&self) -> Stage {
@@ -254,14 +255,63 @@ impl System for PostMatch {
         }
         let mut commands = vec![Command::EncerrarPosJogo];
         for sumula in &world.pos_jogo {
-            let leis = world
-                .partidas
-                .get(sumula.partida)
-                .and_then(|f| world.leis_do_conjunto(&f.regras));
-            // `apply` e o `MatchDay` garantem partida, conjunto e jogadores
-            let Ok(leis) = leis else { continue };
+            let Ok(fixture) = world.partidas.get(sumula.partida) else {
+                continue;
+            };
+            let Ok(conjunto) = world.conjunto(&fixture.regras) else {
+                continue;
+            };
+            let leis = &conjunto.leis;
+            let tabela = &conjunto.notas;
             for atuacao in &sumula.atuacoes {
                 pos_jogo(world, atuacao, leis.amarelos_suspensao, &mut commands);
+            }
+            if let Ok(notas) = compute_match_ratings(world, fixture, &sumula.atuacoes, tabela) {
+                for rating in &notas {
+                    commands.push(Command::RegistrarNotaJogador {
+                        jogador: Ref::Id(rating.player_id),
+                        half_stars: rating.half_stars,
+                        craque: rating.is_man_of_the_match,
+                    });
+                    if let Some(hs) = rating.half_stars {
+                        let mut delta: i64 = 0;
+                        if hs >= tabela.moral_nota_alta_limiar_meias {
+                            delta += i64::from(tabela.moral_nota_alta_delta);
+                            commands.push(Command::Emit {
+                                priority: EventPriority::Feed,
+                                kind: GameEventKind::SelecaoDaRodadaEleito {
+                                    partida: sumula.partida,
+                                    jogador: rating.player_id,
+                                    half_stars: hs,
+                                },
+                            });
+                        }
+                        if hs <= tabela.moral_nota_baixa_limiar_meias {
+                            delta += i64::from(tabela.moral_nota_baixa_delta);
+                        }
+                        if rating.is_man_of_the_match {
+                            delta += i64::from(tabela.moral_craque_delta);
+                            commands.push(Command::Emit {
+                                priority: EventPriority::Feed,
+                                kind: GameEventKind::CraqueDoJogoEleito {
+                                    partida: sumula.partida,
+                                    jogador: rating.player_id,
+                                    half_stars: hs,
+                                },
+                            });
+                        }
+                        if delta != 0 {
+                            commands.push(Command::DeltaMoral {
+                                jogador: Ref::Id(rating.player_id),
+                                delta,
+                            });
+                        }
+                    }
+                }
+                commands.push(Command::RegistrarNotasPartida {
+                    partida: sumula.partida,
+                    notas,
+                });
             }
         }
         commands

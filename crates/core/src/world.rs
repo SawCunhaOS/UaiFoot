@@ -26,6 +26,8 @@
 //! | `jogadores[].estado.condicao` | etapa `PostMatch`                              |
 //! | `jogadores[].estado` disciplina (`amarelos`, `suspensao*`) | etapa `PostMatch` |
 //! | `jogadores[].estado` lesao (`lesao`, `lesao_desde`) | etapa `PostMatch`        |
+//! | `partidas[].notas`         | etapa `PostMatch`                                 |
+//! | `jogadores[].notas_temporada` e `craque_bicho_dobrado` | etapa `PostMatch`     |
 
 use std::collections::BTreeMap;
 
@@ -134,10 +136,12 @@ pub enum Campo {
     JogadorLesao,
     ClubeEscalacao,
     ClubeNumeracao,
+    PartidaNotas,
+    JogadorNotas,
 }
 
 impl Campo {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 18] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -154,6 +158,8 @@ impl Campo {
         Self::JogadorLesao,
         Self::ClubeEscalacao,
         Self::ClubeNumeracao,
+        Self::PartidaNotas,
+        Self::JogadorNotas,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -162,9 +168,11 @@ impl Campo {
             Self::Data | Self::DiasDesdeAutosave => Dono::Fechamento,
             Self::Ids => Dono::Alocacao,
             Self::PartidaResultado | Self::PosJogo => Dono::Etapa(Stage::MatchDay),
-            Self::JogadorCondicao | Self::JogadorDisciplina | Self::JogadorLesao => {
-                Dono::Etapa(Stage::PostMatch)
-            }
+            Self::JogadorCondicao
+            | Self::JogadorDisciplina
+            | Self::JogadorLesao
+            | Self::PartidaNotas
+            | Self::JogadorNotas => Dono::Etapa(Stage::PostMatch),
             Self::ComandosDoUsuario
             | Self::Opcoes
             | Self::ClubeEscalacao

@@ -225,9 +225,11 @@ fn jogar_lance(
         };
         (gol, falta, None)
     };
-    eventos.append(&mut lances.eventos);
+    let lances_gerados = lances.eventos;
     // solta o emprestimo do estado antes de escrever nele
     drop(times);
+    registrar_estatisticas(state, &lances_gerados, defensor, gol, falta);
+    eventos.extend(lances_gerados);
     if gol {
         let gols = &mut state.times[atacante].gols;
         *gols = gols.saturating_add(1);
@@ -250,6 +252,94 @@ fn jogar_lance(
         }
     }
     Ok(())
+}
+
+/// Atualiza os contadores individuais de [`Atuacao`] a partir dos lances da jogada.
+fn registrar_estatisticas(
+    state: &mut MatchState,
+    lances: &[GameEventKind],
+    defensor: usize,
+    gol: bool,
+    falta: Option<(PlayerId, PlayerId)>,
+) {
+    let mut houve_penalti = None;
+    let mut houve_gol_marcado = false;
+    let mut chute_autor = None;
+    let mut houve_defesa = false;
+
+    for &ev in lances {
+        match ev {
+            GameEventKind::GolMarcado(l) => {
+                houve_gol_marcado = true;
+                if let Some(a) = state.atuacoes.get_mut(&l.jogador) {
+                    a.gols = a.gols.saturating_add(1);
+                }
+            }
+            GameEventKind::AssistenciaFeita(l) => {
+                if let Some(a) = state.atuacoes.get_mut(&l.jogador) {
+                    a.assistencias = a.assistencias.saturating_add(1);
+                }
+            }
+            GameEventKind::GolContraMarcado(l) => {
+                if let Some(a) = state.atuacoes.get_mut(&l.jogador) {
+                    a.gols_contra = a.gols_contra.saturating_add(1);
+                }
+            }
+            GameEventKind::DefesaDificilFeita(l) => {
+                houve_defesa = true;
+                if let Some(a) = state.atuacoes.get_mut(&l.jogador) {
+                    a.defesas_goleiro = a.defesas_goleiro.saturating_add(1);
+                }
+            }
+            GameEventKind::DesarmeFeito(l) => {
+                if let Some(a) = state.atuacoes.get_mut(&l.jogador) {
+                    a.desarmes = a.desarmes.saturating_add(1);
+                }
+            }
+            GameEventKind::FaltaCometida(l) => {
+                if let Some(a) = state.atuacoes.get_mut(&l.jogador) {
+                    a.faltas_cometidas = a.faltas_cometidas.saturating_add(1);
+                }
+            }
+            GameEventKind::PenaltiMarcado(l) => {
+                houve_penalti = Some(l.jogador);
+            }
+            GameEventKind::ChuteDado(l) => {
+                chute_autor = Some(l.jogador);
+            }
+            _ => {}
+        }
+    }
+
+    if let Some(batedor) = houve_penalti
+        && !houve_gol_marcado
+        && let Some(a) = state.atuacoes.get_mut(&batedor)
+    {
+        a.penaltis_perdidos = a.penaltis_perdidos.saturating_add(1);
+    }
+    if houve_defesa
+        && houve_penalti.is_none()
+        && let Some(autor) = chute_autor
+        && let Some(a) = state.atuacoes.get_mut(&autor)
+    {
+        a.finalizacoes_no_alvo = a.finalizacoes_no_alvo.saturating_add(1);
+    }
+    if let Some((_, vitima)) = falta
+        && let Some(a) = state.atuacoes.get_mut(&vitima)
+    {
+        if houve_penalti.is_some() {
+            a.penaltis_sofridos = a.penaltis_sofridos.saturating_add(1);
+        } else {
+            a.faltas_sofridas = a.faltas_sofridas.saturating_add(1);
+        }
+    }
+    if gol {
+        for id in state.times[defensor].jogadores.iter().map(|j| j.id) {
+            if let Some(a) = state.atuacoes.get_mut(&id) {
+                a.gols_sofridos = a.gols_sofridos.saturating_add(1);
+            }
+        }
+    }
 }
 
 /// `time` como joga com os marcados por `marcador`: quem tem um marcador em

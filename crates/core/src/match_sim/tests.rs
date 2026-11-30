@@ -103,6 +103,7 @@ fn regras() -> RuleSet {
                 escanteio_s: faixa(5, 9),
             },
         },
+        notas: uaifoot_rules::RatingTableDef::default(),
     }
 }
 
@@ -185,7 +186,9 @@ pub(crate) fn world() -> Result<World, CoreError> {
                     amarelos: 0,
                     lesao_desde: None,
                     suspensao_desde: None,
+                    craque_bicho_dobrado: false,
                 },
+                notas_temporada: crate::SeasonRatingStats::default(),
             };
             world.jogadores.insert(id, player)?;
         }
@@ -215,6 +218,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
             tipo: TipoPartida::Amistoso,
             regras: "padrao".to_owned(),
             resultado: None,
+            notas: Vec::new(),
         };
         world.partidas.insert(MatchId(n), fixture)?;
     }

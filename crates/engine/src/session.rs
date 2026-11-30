@@ -4,9 +4,9 @@ use std::ops::ControlFlow;
 
 use uaifoot_core::{
     ClubId, Command, Date, EventPriority, FixedSaveOptions, GameEvent, LimiteTrocas, MatchDay,
-    MatchId, MatchInput, MatchResult, ModoJogo, OpcaoAjustavel, SimState, Stage, TiebreakMode,
-    TipoPartida, UserCommand, apply, check_options, default_systems, escalar, escalar_arbitro,
-    run_day, simular,
+    MatchId, MatchInput, MatchResult, ModoJogo, OpcaoAjustavel, PlayerMatchRating, SimState, Stage,
+    TiebreakMode, TipoPartida, UserCommand, apply, check_options,
+    compute_match_ratings_for_result, default_systems, escalar, escalar_arbitro, run_day, simular,
 };
 use uaifoot_save::{ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveFile};
 
@@ -31,6 +31,7 @@ pub struct MatchReport {
     pub visitante: ClubId,
     pub resultado: MatchResult,
     pub eventos: Vec<GameEvent>,
+    pub notas: Vec<PlayerMatchRating>,
 }
 
 /// Ate onde [`run_until`] avanca.
@@ -150,7 +151,15 @@ impl GameSession {
             tiebreak,
             prior_aggregate: None,
         };
-        let (resultado, kinds, _) = simular(world, &input, self.state.opcoes_fixas.seed)?;
+        let (resultado, kinds, atuacoes) = simular(world, &input, self.state.opcoes_fixas.seed)?;
+        let notas = compute_match_ratings_for_result(
+            world,
+            casa,
+            fora,
+            resultado,
+            &atuacoes,
+            &conjunto.notas,
+        )?;
         let eventos = (0..)
             .zip(kinds)
             .map(|(seq, kind)| GameEvent {
@@ -167,6 +176,7 @@ impl GameSession {
             visitante: fora,
             resultado,
             eventos,
+            notas,
         })
     }
 

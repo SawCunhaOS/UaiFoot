@@ -20,7 +20,8 @@ pub use uaifoot_core::rules::{
 pub use uaifoot_core::{
     Attributes, ClubId, CoreError, Date, EventKind, FixedSaveOptions, GameEvent, GameEventKind,
     GoalkeeperAttrs, Lance, LanceComissao, MatchId, MatchResult, MentalAttrs, ModoJogo, NationId,
-    OpcaoAjustavel, OpcaoFixa, PhysicalAttrs, PlayCall, PlayerId, PlayerState, ShootoutKickOutcome,
+    OpcaoAjustavel, OpcaoFixa, PhysicalAttrs, PlayCall, PlayerId, PlayerMatchRating, PlayerState,
+    RatingBreakdownItem, RatingItemKind, SeasonRatingStats, ShootoutKickOutcome,
     ShootoutKickRecord, Slug, Stage, TechnicalAttrs, TiebreakMode, TipoPartida, UserCommand,
     VarReviewMode,
 };
@@ -30,7 +31,10 @@ pub use uaifoot_save::{
     FORMAT_VERSION, ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveError, SaveFile,
     SaveHeader, decode as decode_save, encode as encode_save,
 };
-pub use views::{TacticsView, TitularView, player_view, tactics_view};
+pub use views::{
+    MatchRatingsView, PlayerRatingView, RatingItemView, TacticsView, TitularView,
+    match_ratings_view, player_view, project_match_ratings, tactics_view,
+};
 
 #[cfg(test)]
 pub(crate) mod tests {

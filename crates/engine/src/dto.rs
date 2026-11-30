@@ -6,7 +6,7 @@ use uaifoot_core::rules::{Familiarity, Position, PotentialBand, TraitId};
 use uaifoot_core::{Attributes, Date, NationId, PlayerId, PlayerState};
 
 /// A ficha de um jogador. O potencial numerico nunca sai do motor.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PlayerView {
     pub id: PlayerId,
     pub nome: String,
@@ -18,4 +18,10 @@ pub struct PlayerView {
     pub estado: PlayerState,
     /// So para quem esta nos juniores de um clube.
     pub faixa_potencial: Option<PotentialBand>,
+    /// Jogos avaliados na temporada (exclui `"s/n"`).
+    pub jogos_avaliados: u16,
+    /// Media na temporada em estrelas (`0.5..=10.0`); `None` se `< 10` jogos avaliados.
+    pub media_temporada: Option<f32>,
+    /// Historico recente de notas em estrelas (`None` = `"s/n"`).
+    pub historico_notas: Vec<Option<f32>>,
 }

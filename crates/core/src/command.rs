@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Atuacao, ClubId, Date, EntityId, Escalacao, EventPriority, GameEventKind, MatchId, MatchResult,
-    OpcaoAjustavel, Player, PlayerId, Stadium, StadiumId, SystemTag, TmpRef, World,
+    OpcaoAjustavel, Player, PlayerId, PlayerMatchRating, Stadium, StadiumId, SystemTag, TmpRef,
+    World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -125,6 +126,17 @@ pub enum Command {
         jogador: PlayerId,
         numero: u8,
     },
+    /// Grava as notas e extratos pos-jogo de uma partida encerrada.
+    RegistrarNotasPartida {
+        partida: MatchId,
+        notas: Vec<PlayerMatchRating>,
+    },
+    /// Acumula a nota da partida na media sazonal e marca o flag de craque.
+    RegistrarNotaJogador {
+        jogador: Ref<PlayerId>,
+        half_stars: Option<u8>,
+        craque: bool,
+    },
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -148,6 +160,8 @@ pub enum CommandKindTag {
     EncerrarPosJogo,
     DefinirEscalacao,
     DefinirNumeracao,
+    RegistrarNotasPartida,
+    RegistrarNotaJogador,
 }
 
 impl Command {
@@ -170,6 +184,8 @@ impl Command {
             Self::EncerrarPosJogo => CommandKindTag::EncerrarPosJogo,
             Self::DefinirEscalacao { .. } => CommandKindTag::DefinirEscalacao,
             Self::DefinirNumeracao { .. } => CommandKindTag::DefinirNumeracao,
+            Self::RegistrarNotasPartida { .. } => CommandKindTag::RegistrarNotasPartida,
+            Self::RegistrarNotaJogador { .. } => CommandKindTag::RegistrarNotaJogador,
         }
     }
 
@@ -181,9 +197,11 @@ impl Command {
             | Self::Suspender { jogador, .. }
             | Self::DefinirAmarelos { jogador, .. }
             | Self::Lesionar { jogador, .. }
-            | Self::Desgastar { jogador, .. } => jogador.raw(),
+            | Self::Desgastar { jogador, .. }
+            | Self::RegistrarNotaJogador { jogador, .. } => jogador.raw(),
             Self::DeltaCapacidade { estadio, .. } => estadio.raw(),
-            Self::RegistrarResultado { partida, .. } => partida.0,
+            Self::RegistrarResultado { partida, .. }
+            | Self::RegistrarNotasPartida { partida, .. } => partida.0,
             Self::DefinirOpcao(_)
             | Self::Enqueue(_)
             | Self::Dequeue { .. }

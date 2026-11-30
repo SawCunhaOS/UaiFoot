@@ -269,3 +269,99 @@ pub struct RegrasTatica {
     /// Titular abaixo desta condicao entra na sugestao de rodizio.
     pub condicao_rodizio: u8,
 }
+
+/// Tabela inteira de pontuacao de notas pos-jogo (em centesimos de ponto:
+/// `550` = `5,5`, `150` = `+1,5`, `10` = `+0,1`) e efeitos de moral.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RatingTableDef {
+    /// Nota base antes dos ajustes por forca e lances (`550` = `5,5`).
+    pub base: i16,
+    /// Forca de referencia para a base (`72`).
+    pub forca_referencia: u8,
+    /// Passo de forca para cada ajuste da base (`5` pontos).
+    pub passo_forca: u8,
+    /// Ajuste na base por passo de forca (`50` = `0,5`).
+    pub ajuste_por_passo_forca: i16,
+    /// Minutos minimos para receber nota sem lance decisivo (`15`).
+    pub min_minutos_avaliacao: u8,
+    /// Condicao final abaixo da qual aplica penalidade (`40`).
+    pub limiar_condicao_baixa: u8,
+    pub gol: i16,
+    pub assistencia: i16,
+    pub penalti_sofrido: i16,
+    pub finalizacao_no_alvo: i16,
+    pub desarme: i16,
+    pub corte: i16,
+    pub passe_chave: i16,
+    pub cruzamento: i16,
+    pub falta_sofrida: i16,
+    pub defesa_goleiro: i16,
+    pub gol_sofrido_goleiro: i16,
+    pub gol_sofrido_defensor: i16,
+    pub penalti_perdido: i16,
+    pub falta_cometida: i16,
+    pub cartao_amarelo: i16,
+    pub expulsao: i16,
+    pub gol_contra: i16,
+    pub vitoria: i16,
+    pub derrota: i16,
+    pub condicao_baixa: i16,
+    /// Piso da nota em centesimos (`50` = `0,5`).
+    pub nota_minima: i16,
+    /// Teto da nota em centesimos (`1000` = `10,0`).
+    pub nota_maxima: i16,
+    /// Nota minima (em meias estrelas: `16` = `8,0`) para subir moral e entrar na selecao da rodada.
+    pub moral_nota_alta_limiar_meias: u8,
+    /// Delta de moral por nota alta (`+1`).
+    pub moral_nota_alta_delta: i8,
+    /// Delta de moral por ser eleito craque do jogo (`+1`).
+    pub moral_craque_delta: i8,
+    /// Nota maxima (em meias estrelas: `8` = `4,0`) para reduzir moral.
+    pub moral_nota_baixa_limiar_meias: u8,
+    /// Delta de moral por nota baixa (`-1`).
+    pub moral_nota_baixa_delta: i8,
+    /// Minimo de jogos avaliados para exibir a media da temporada (`10`).
+    pub min_jogos_media_temporada: u16,
+}
+
+impl Default for RatingTableDef {
+    fn default() -> Self {
+        Self {
+            base: 550,
+            forca_referencia: 72,
+            passo_forca: 5,
+            ajuste_por_passo_forca: 50,
+            min_minutos_avaliacao: 15,
+            limiar_condicao_baixa: 40,
+            gol: 150,
+            assistencia: 100,
+            penalti_sofrido: 50,
+            finalizacao_no_alvo: 25,
+            desarme: 25,
+            corte: 25,
+            passe_chave: 10,
+            cruzamento: 10,
+            falta_sofrida: 10,
+            defesa_goleiro: 50,
+            gol_sofrido_goleiro: -50,
+            gol_sofrido_defensor: -25,
+            penalti_perdido: -100,
+            falta_cometida: -10,
+            cartao_amarelo: -50,
+            expulsao: -200,
+            gol_contra: -150,
+            vitoria: 50,
+            derrota: -50,
+            condicao_baixa: -50,
+            nota_minima: 50,
+            nota_maxima: 1_000,
+            moral_nota_alta_limiar_meias: 16,
+            moral_nota_alta_delta: 1,
+            moral_craque_delta: 1,
+            moral_nota_baixa_limiar_meias: 8,
+            moral_nota_baixa_delta: -1,
+            min_jogos_media_temporada: 10,
+        }
+    }
+}

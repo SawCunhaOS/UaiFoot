@@ -117,6 +117,51 @@ pub struct PlayerState {
     pub lesao_desde: Option<Date>,
     /// Idem, para a suspensao.
     pub suspensao_desde: Option<Date>,
+    /// Flag de craque do jogo para o dobro do bicho (sem movimentar caixa no `0.1`).
+    pub craque_bicho_dobrado: bool,
+}
+
+/// Limite de entradas guardadas no historico recente de notas do atleta.
+pub const MAX_HISTORICO_NOTAS: usize = 10;
+
+/// Acumulador de notas da temporada e historico recente (em meias estrelas:
+/// `1..=20` = `0,5..=10,0`; `None` = `"s/n"`).
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct SeasonRatingStats {
+    /// Jogos avaliados na temporada (exclui `"s/n"`).
+    pub jogos_avaliados: u16,
+    /// Soma das meias estrelas dos jogos avaliados na temporada.
+    pub soma_meias_estrelas: u32,
+    /// Ultimas notas recebidas (mais recente no fim), limitadas a [`MAX_HISTORICO_NOTAS`].
+    pub historico_recente: Vec<Option<u8>>,
+}
+
+impl SeasonRatingStats {
+    /// Registra uma nota de partida (`None` = `"s/n"` nao altera a media).
+    pub fn registrar(&mut self, half_stars: Option<u8>) {
+        if let Some(hs) = half_stars
+            && self.jogos_avaliados < u16::MAX
+        {
+            self.jogos_avaliados += 1;
+            self.soma_meias_estrelas = self.soma_meias_estrelas.saturating_add(u32::from(hs));
+        }
+        if self.historico_recente.len() >= MAX_HISTORICO_NOTAS {
+            let excedente = self.historico_recente.len() + 1 - MAX_HISTORICO_NOTAS;
+            self.historico_recente.drain(..excedente);
+        }
+        self.historico_recente.push(half_stars);
+    }
+
+    /// Media da temporada em centesimos de ponto (`800` = `8,00`), ou `None` se
+    /// houver menos de `min_jogos` jogos avaliados.
+    pub fn media_centesimos(&self, min_jogos: u16) -> Option<u16> {
+        if self.jogos_avaliados == 0 || self.jogos_avaliados < min_jogos {
+            return None;
+        }
+        let jogos = u64::from(self.jogos_avaliados);
+        let numerador = u64::from(self.soma_meias_estrelas) * 50 + jogos / 2;
+        u16::try_from(numerador / jogos).ok()
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -134,6 +179,8 @@ pub struct Player {
     /// Posicao ausente vale [`Familiarity::Improvisado`].
     pub posicoes: BTreeMap<Position, Familiarity>,
     pub estado: PlayerState,
+    /// Acumulador de notas na temporada e historico recente.
+    pub notas_temporada: SeasonRatingStats,
 }
 
 impl Player {

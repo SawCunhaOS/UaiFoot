@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 11;
+pub const FORMAT_VERSION: u32 = 12;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 
@@ -267,6 +267,7 @@ mod tests {
                 condicao_rodizio: 70,
                 ..Default::default()
             },
+            notas: uaifoot_core::rules::RatingTableDef::default(),
         };
         let competition = Competition {
             origem: origem.clone(),
@@ -343,6 +344,12 @@ mod tests {
                 amarelos: 2,
                 lesao_desde: Some(data),
                 suspensao_desde: Some(data),
+                craque_bicho_dobrado: true,
+            },
+            notas_temporada: uaifoot_core::SeasonRatingStats {
+                jogos_avaliados: 10,
+                soma_meias_estrelas: 160,
+                historico_recente: vec![Some(16), None],
             },
         };
         let regras_jogadores = PlayerRulesDef {
@@ -421,6 +428,16 @@ mod tests {
                         penaltis: Some([5, 4]),
                         vencedor_desempate: Some(ClubId(1)),
                     }),
+                    notas: vec![uaifoot_core::PlayerMatchRating {
+                        player_id: PlayerId(4),
+                        half_stars: Some(16),
+                        items: vec![uaifoot_core::RatingBreakdownItem {
+                            kind: uaifoot_core::RatingItemKind::Base,
+                            count: 1,
+                            points: 600,
+                        }],
+                        is_man_of_the_match: true,
+                    }],
                 },
             )?,
             ids: IdCounters {
@@ -431,10 +448,15 @@ mod tests {
                 partida: MatchId(6),
                 atuacoes: vec![Atuacao {
                     jogador: PlayerId(4),
+                    clube: ClubId(1),
+                    posicao: Position::Mc,
+                    forca: 77,
                     minutos: 90,
+                    gols: 1,
                     amarelos: 1,
                     vermelho: true,
                     lesao_dias: 300,
+                    ..Atuacao::nova(PlayerId(4))
                 }],
             }],
             comandos_do_usuario: vec![

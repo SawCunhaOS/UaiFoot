@@ -220,7 +220,14 @@ impl MatchState {
         let isento = self.parada_livre();
         let fora = self.leis.contagens.minutos_fora_atendimento;
         let em_campo_max = self.leis.jogadores_em_campo;
-        self.atuar(entra);
+        let clube = self.times[lado].clube;
+        let forca_bps = crate::forca_efetiva_posicao(
+            world.jogadores.get(entra)?,
+            posicao,
+            &world.regras_jogadores,
+        );
+        let forca = ((u32::from(forca_bps) + 50) / 100).min(100) as u8;
+        self.atuar_em(entra, clube, posicao, forca);
         let time = &mut self.times[lado];
         time.banco.remove(banco);
         time.jogadores.remove(saida);
@@ -236,6 +243,19 @@ impl MatchState {
         }
         time.recalcular(em_campo_max);
         Ok(eventos)
+    }
+
+    /// Abre a ficha do atleta na partida com clube, posicao e forca efetiva.
+    pub(super) fn atuar_em(
+        &mut self,
+        jogador: PlayerId,
+        clube: crate::ClubId,
+        posicao: Position,
+        forca: u8,
+    ) {
+        self.atuacoes
+            .entry(jogador)
+            .or_insert_with(|| super::Atuacao::em_partida(jogador, clube, posicao, forca));
     }
 
     /// Abre a ficha do atleta na partida.

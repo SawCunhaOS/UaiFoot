@@ -128,6 +128,22 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             let numeracao = &mut world.clubes.get_mut(clube)?.numeracao;
             numeracao.insert(jogador, numero);
         }
+        Command::RegistrarNotasPartida { partida, notas } => {
+            let fixture = world.partidas.get_mut(partida)?;
+            if fixture.resultado.is_none() {
+                return Err(CoreError::MatchNotFinished);
+            }
+            fixture.notas = notas;
+        }
+        Command::RegistrarNotaJogador {
+            jogador,
+            half_stars,
+            craque,
+        } => {
+            let player = world.jogadores.get_mut(existing(jogador)?)?;
+            player.notas_temporada.registrar(half_stars);
+            player.estado.craque_bicho_dobrado = craque;
+        }
     }
     Ok(Applied::Nothing)
 }
@@ -279,6 +295,18 @@ fn resolve(
             Some(AllocatedId::Stadium(id)) => Command::DeltaCapacidade {
                 estadio: Ref::Id(id),
                 delta,
+            },
+            _ => return Err(unresolved(tmp)),
+        },
+        Command::RegistrarNotaJogador {
+            jogador: Ref::Tmp(tmp),
+            half_stars,
+            craque,
+        } => match find(tmp) {
+            Some(AllocatedId::Player(id)) => Command::RegistrarNotaJogador {
+                jogador: Ref::Id(id),
+                half_stars,
+                craque,
             },
             _ => return Err(unresolved(tmp)),
         },

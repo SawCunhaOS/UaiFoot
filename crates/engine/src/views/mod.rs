@@ -1,7 +1,11 @@
 //! Projecoes somente leitura do [`World`](uaifoot_core::World).
 
+pub mod match_live;
 pub mod player;
 pub mod tactics;
 
+pub use match_live::{
+    MatchRatingsView, PlayerRatingView, RatingItemView, match_ratings_view, project_match_ratings,
+};
 pub use player::player_view;
 pub use tactics::{TacticsView, TitularView, tactics_view};

@@ -53,6 +53,8 @@ pub enum CoreError {
     UnknownRuleSet(String),
     #[error("a partida {partida} ja tem resultado")]
     PartidaJaRealizada { partida: u32 },
+    #[error("a partida ainda nao foi encerrada")]
+    MatchNotFinished,
     #[error("contador de {kind} esgotado")]
     IdsEsgotados { kind: &'static str },
 }

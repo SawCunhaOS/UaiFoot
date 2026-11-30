@@ -462,12 +462,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
         rejected(&files)?,
         PackError::UnknownSchemaVersion {
             encontrada: 99,
-            suportada: 9
+            suportada: 10
         }
     );
     // campo desconhecido: a sonda de versao o percorre recursivamente
     let deep = format!(
-        "(schema_version: 9, x: {}{})",
+        "(schema_version: 10, x: {}{})",
         "[".repeat(100_000),
         "]".repeat(100_000)
     );
@@ -482,12 +482,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
     let mut named = sample()?;
     named.insert(
         "manifest.ron".to_owned(),
-        b"PackManifest(schema_version: 9, name: \"sample\", date: \"2026-11-29\")".to_vec(),
+        b"PackManifest(schema_version: 10, name: \"sample\", date: \"2026-11-29\")".to_vec(),
     );
     build(&named)?;
     for bad in [
-        "(schema_version: 9, name: \"a+b\", date: \"2026-11-29\")",
-        "(schema_version: 9, name: \"a\", date: \"ontem\")",
+        "(schema_version: 10, name: \"a+b\", date: \"2026-11-29\")",
+        "(schema_version: 10, name: \"a\", date: \"ontem\")",
     ] {
         files.insert("manifest.ron".to_owned(), bad.as_bytes().to_vec());
         let error = rejected(&files)?;
@@ -1195,5 +1195,47 @@ fn friendlies_are_loaded_in_date_order_and_checked() -> TestResult {
     let mut files = sample()?;
     files.insert("calendario-27.ron".to_owned(), b"(amistosos: [])".to_vec());
     rejected(&files)?;
+    Ok(())
+}
+
+#[test]
+fn rejects_incoherent_ratings() -> TestResult {
+    let base = String::from_utf8(sample()?["regras/padrao.ron"].clone())?;
+    for (de, para, campo) in [
+        ("passo_forca: 5,", "passo_forca: 0,", "notas.passo_forca"),
+        (
+            "forca_referencia: 72,",
+            "forca_referencia: 0,",
+            "notas.forca_referencia",
+        ),
+        (
+            "limiar_condicao_baixa: 40,",
+            "limiar_condicao_baixa: 101,",
+            "notas.limiar_condicao_baixa",
+        ),
+        ("nota_minima: 50,", "nota_minima: 25,", "notas"),
+        ("nota_maxima: 1000,", "nota_maxima: 1050,", "notas"),
+        (
+            "moral_nota_baixa_limiar_meias: 8,",
+            "moral_nota_baixa_limiar_meias: 16,",
+            "notas",
+        ),
+        (
+            "min_jogos_media_temporada: 10,",
+            "min_jogos_media_temporada: 0,",
+            "notas.min_jogos_media_temporada",
+        ),
+    ] {
+        let mut files = sample()?;
+        files.insert(
+            "regras/padrao.ron".to_owned(),
+            base.replace(de, para).into_bytes(),
+        );
+        let error = rejected(&files)?;
+        assert!(
+            matches!(&error, PackError::InvalidLaws { campo: c, .. } if c == campo),
+            "{campo}: {error}"
+        );
+    }
     Ok(())
 }

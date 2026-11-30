@@ -24,11 +24,11 @@ pub use apply::{AllocatedId, Applied, apply, apply_stage_batch, check_options};
 pub use arena::Arena;
 pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand};
 pub use competitions::{Fixture, TipoPartida, partidas_do_dia};
-pub use cycle::{MatchDay, default_systems, run_day};
+pub use cycle::{MatchDay, PostMatch, default_systems, run_day};
 pub use entities::{
-    Attributes, Club, Coach, Cores, GoalkeeperAttrs, MentalAttrs, Nation, PhysicalAttrs, Player,
-    PlayerState, Referee, Setor, Stadium, TechnicalAttrs, Uniforme, VarEfetivo, escalar_arbitro,
-    forca_efetiva_posicao, var_efetivo,
+    Attributes, Club, Coach, Cores, GoalkeeperAttrs, MAX_HISTORICO_NOTAS, MentalAttrs, Nation,
+    PhysicalAttrs, Player, PlayerState, Referee, SeasonRatingStats, Setor, Stadium, TechnicalAttrs,
+    Uniforme, VarEfetivo, escalar_arbitro, forca_efetiva_posicao, var_efetivo,
 };
 pub use error::CoreError;
 pub use events::{EventKind, EventPriority, GameEvent, GameEventKind, Lance, LanceComissao};
@@ -40,9 +40,11 @@ pub use inbox::{Decisao, Motivo, Resposta, politica_padrao};
 pub use living_world::{Entrada, Lesao, queda_condicao, sortear_lesao};
 pub use match_sim::{
     AdjudicationResult, Arbitro, Atuacao, EmCampo, LimiteTrocas, Lineup, MatchInput, MatchPhase,
-    MatchResult, MatchState, PlayCall, PlayTruth, Reserva, Shootout, ShootoutKickOutcome,
-    ShootoutKickRecord, Sumula, Team, TiebreakMode, VarAtivo, VarReviewMode, adjudicate_play, apto,
-    simular, step_minute,
+    MatchResult, MatchState, PlayCall, PlayTruth, PlayerMatchRating, RatingBreakdownItem,
+    RatingItemKind, Reserva, Shootout, ShootoutKickOutcome, ShootoutKickRecord, Sumula, Team,
+    TeamOutcome, TiebreakMode, VarAtivo, VarReviewMode, adjudicate_play, apto,
+    assign_man_of_the_match, compute_match_ratings, compute_match_ratings_for_result,
+    compute_match_ratings_from_state, compute_player_rating, simular, step_minute, team_outcome,
 };
 pub use names::{NameId, NameTable};
 pub use parallel::par_map_sorted;

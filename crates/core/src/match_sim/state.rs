@@ -110,23 +110,84 @@ pub struct MatchResult {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Atuacao {
     pub jogador: PlayerId,
+    /// Clube pelo qual atuou na partida.
+    pub clube: ClubId,
+    /// Posicao em que atuou na partida.
+    pub posicao: Position,
+    /// Forca efetiva na posicao (`0..=100`), usada na base da nota.
+    pub forca: u8,
     pub minutos: u8,
+    pub gols: u8,
+    pub assistencias: u8,
+    pub penaltis_sofridos: u8,
+    pub finalizacoes_no_alvo: u8,
+    pub desarmes: u8,
+    pub cortes: u8,
+    pub passes_chave: u8,
+    pub cruzamentos: u8,
+    pub faltas_sofridas: u8,
+    pub defesas_goleiro: u8,
+    /// Gols sofridos pelo time enquanto o atleta estava em campo.
+    pub gols_sofridos: u8,
+    pub penaltis_perdidos: u8,
+    pub faltas_cometidas: u8,
     pub amarelos: u8,
     /// Expulso, direto ou pelo segundo amarelo.
     pub vermelho: bool,
+    pub gols_contra: u8,
     /// Dias de lesao sofrida no jogo; `0` = nenhuma.
     pub lesao_dias: u16,
 }
 
 impl Atuacao {
     pub fn nova(jogador: PlayerId) -> Self {
+        Self::em_partida(jogador, ClubId(0), Position::Mc, 72)
+    }
+
+    pub fn em_partida(jogador: PlayerId, clube: ClubId, posicao: Position, forca: u8) -> Self {
         Self {
             jogador,
+            clube,
+            posicao,
+            forca,
             minutos: 0,
+            gols: 0,
+            assistencias: 0,
+            penaltis_sofridos: 0,
+            finalizacoes_no_alvo: 0,
+            desarmes: 0,
+            cortes: 0,
+            passes_chave: 0,
+            cruzamentos: 0,
+            faltas_sofridas: 0,
+            defesas_goleiro: 0,
+            gols_sofridos: 0,
+            penaltis_perdidos: 0,
+            faltas_cometidas: 0,
             amarelos: 0,
             vermelho: false,
+            gols_contra: 0,
             lesao_dias: 0,
         }
+    }
+
+    /// Houve algum lance individual registrado na partida (permite nota com `< 15` min)?
+    pub fn tem_lance(&self) -> bool {
+        self.gols > 0
+            || self.assistencias > 0
+            || self.penaltis_sofridos > 0
+            || self.finalizacoes_no_alvo > 0
+            || self.desarmes > 0
+            || self.cortes > 0
+            || self.passes_chave > 0
+            || self.cruzamentos > 0
+            || self.faltas_sofridas > 0
+            || self.defesas_goleiro > 0
+            || self.penaltis_perdidos > 0
+            || self.faltas_cometidas > 0
+            || self.amarelos > 0
+            || self.vermelho
+            || self.gols_contra > 0
     }
 }
 
@@ -366,8 +427,11 @@ impl MatchState {
             let mut jogadores = Vec::with_capacity(lineup.titulares.len());
             for &(posicao, id) in &lineup.titulares {
                 let do_dia = fatores(id, &mut rng)?;
+                let p = world.jogadores.get(id)?;
+                let forca_bps = forca_efetiva_posicao(p, posicao, &world.regras_jogadores);
+                let forca = ((u32::from(forca_bps) + 50) / 100).min(100) as u8;
                 jogadores.push(em_campo(world, id, posicao, do_dia, dia_do_goleiro, false)?);
-                state.atuar(id);
+                state.atuar_em(id, lineup.clube, posicao, forca);
             }
             let mut banco = Vec::with_capacity(lineup.reservas.len());
             for &id in &lineup.reservas {

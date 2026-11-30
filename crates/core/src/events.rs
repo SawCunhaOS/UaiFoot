@@ -117,6 +117,20 @@ pub enum GameEventKind {
         vencedor: ClubId,
         placar: [u8; 2],
     },
+    /// Craque do jogo eleito no pos-jogo.
+    CraqueDoJogoEleito {
+        partida: MatchId,
+        jogador: PlayerId,
+        /// Nota em meias estrelas (`1..=20` = `0,5..=10,0`).
+        half_stars: u8,
+    },
+    /// Atleta com nota >= 8,0 indicado para a selecao da rodada.
+    SelecaoDaRodadaEleito {
+        partida: MatchId,
+        jogador: PlayerId,
+        /// Nota em meias estrelas (`1..=20` = `0,5..=10,0`).
+        half_stars: u8,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -154,6 +168,8 @@ pub enum EventKind {
     ExtraTimeStarted,
     PenaltyShootoutKick,
     PenaltyShootoutEnded,
+    CraqueDoJogoEleito,
+    SelecaoDaRodadaEleito,
 }
 
 impl GameEventKind {
@@ -190,7 +206,9 @@ impl GameEventKind {
             | Self::VitoriaPorWo { .. }
             | Self::ExtraTimeStarted { .. }
             | Self::PenaltyShootoutKick { .. }
-            | Self::PenaltyShootoutEnded { .. } => None,
+            | Self::PenaltyShootoutEnded { .. }
+            | Self::CraqueDoJogoEleito { .. }
+            | Self::SelecaoDaRodadaEleito { .. } => None,
         }
     }
 
@@ -237,6 +255,8 @@ impl GameEventKind {
             Self::ExtraTimeStarted { .. } => EventKind::ExtraTimeStarted,
             Self::PenaltyShootoutKick { .. } => EventKind::PenaltyShootoutKick,
             Self::PenaltyShootoutEnded { .. } => EventKind::PenaltyShootoutEnded,
+            Self::CraqueDoJogoEleito { .. } => EventKind::CraqueDoJogoEleito,
+            Self::SelecaoDaRodadaEleito { .. } => EventKind::SelecaoDaRodadaEleito,
         }
     }
 }

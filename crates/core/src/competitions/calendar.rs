@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ClubId, Date, MatchId, MatchResult, World};
+use crate::{ClubId, Date, MatchId, MatchResult, PlayerMatchRating, World};
 
 /// O peso do jogo, que define o bonus de "jogo da vida" do time menor.
 // O serde grava a posicao da declaracao: variante nova vai no fim.
@@ -25,6 +25,8 @@ pub struct Fixture {
     pub regras: String,
     /// `None` ate a etapa `MatchDay` do dia.
     pub resultado: Option<MatchResult>,
+    /// Notas em meias estrelas e extrato item a item, preenchidas em `PostMatch`.
+    pub notas: Vec<PlayerMatchRating>,
 }
 
 /// As partidas ainda sem resultado na data atual do mundo, em ordem de

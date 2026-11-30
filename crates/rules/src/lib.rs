@@ -20,7 +20,7 @@ pub use laws::{
 pub use player_rules::{
     Attribute, Celula, Familiarity, FamiliarityLoss, Formation, FormationId, Funcao, PesosSetores,
     PlayStyle, PlayerRulesDef, Position, Posture, PotentialBand, PotentialThresholds,
-    RegrasJogador, RegrasTatica, TraitId,
+    RatingTableDef, RegrasJogador, RegrasTatica, TraitId,
 };
 
 /// Conjunto de regras de um pack (`regras/<id>.ron`).
@@ -35,4 +35,6 @@ pub struct RuleSet {
     pub leis: LawsDef,
     /// Grade, formacoes e pesos da tatica.
     pub tatica: RegrasTatica,
+    /// Tabela inteira de notas pos-jogo em meias estrelas e efeitos na moral.
+    pub notas: RatingTableDef,
 }
