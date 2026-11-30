@@ -669,6 +669,7 @@ fn a_save_without_extension_names_its_autosave_after_it() -> TestResult {
 }
 
 /// Save com os dois autosaves ja gravados.
+#[cfg(unix)]
 fn with_autosaves(name: &str) -> Result<PathBuf, Box<dyn Error>> {
     let (dir, _) = new_save(name)?;
     let output = sim(&dir, "jogo.uaifoot", "14")?;
