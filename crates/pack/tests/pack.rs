@@ -777,7 +777,11 @@ fn rejects_invalid_recovery_rules_with_invalid_player_rules() -> TestResult {
             "recuperacao.ganho_condicao",
         ),
         // janela de forma fora de 1..=20
-        ("janela_forma: 5", "janela_forma: 0", "recuperacao.janela_forma"),
+        (
+            "janela_forma: 5",
+            "janela_forma: 0",
+            "recuperacao.janela_forma",
+        ),
         (
             "janela_forma: 5",
             "janela_forma: 21",

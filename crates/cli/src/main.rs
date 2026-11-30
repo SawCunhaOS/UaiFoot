@@ -13,6 +13,7 @@ use std::process::ExitCode;
 use anyhow::Context;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
 
+mod cmd_calibrate;
 mod cmd_replay;
 mod cmd_sim;
 mod cmd_validate;
@@ -28,6 +29,10 @@ const USAGE: &str = "uso:
       [--regras <id>] [--tiebreak none|extra-penalties|penalties]
       (partida avulsa, sem save; o pack padrao e data/sample, relativo ao
       diretorio atual, e as Leis padrao sao as do conjunto `padrao`)
+  uaifoot calibrate --n <n> [--seed <n>] [--pack <arquivo.uaipack|diretorio>]
+      [--regras <id>] [--threads <k>]
+      (bateria estatistica deterministica; use `uaifoot calibrate --help` para
+      ver as bandas e tolerancias ativas)
   uaifoot replay <save>
       (reaplica o log do save e confere o content_hash; o log da execucao fica
       em logs/, ao lado do save)";
@@ -55,6 +60,19 @@ fn main() -> ExitCode {
         [game, rest @ ..] if game == "match" => match cmd_sim::parse_match(rest) {
             Some(args) => cmd_sim::play(args),
             None => return usage(),
+        },
+        [cal, rest @ ..] if cal == "calibrate" => match cmd_calibrate::parse_calibrate(rest) {
+            cmd_calibrate::ParseOutcome::Help => {
+                println!("{}", cmd_calibrate::CALIBRATE_HELP);
+                return ExitCode::SUCCESS;
+            }
+            cmd_calibrate::ParseOutcome::Args(args) => {
+                cmd_calibrate::calibrate(args).map_err(|e| format!("{e:#}").into())
+            }
+            cmd_calibrate::ParseOutcome::Invalid => {
+                eprintln!("{}", cmd_calibrate::CALIBRATE_HELP);
+                return ExitCode::from(2);
+            }
         },
         [replay, save] if replay == "replay" => {
             let save = Path::new(save);

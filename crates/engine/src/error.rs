@@ -24,4 +24,6 @@ pub enum EngineError {
     },
     #[error("replay: o content_hash reproduzido diverge do gravado no save")]
     ReplayDivergente,
+    #[error("calibragem invalida: {0}")]
+    CalibrationInvalid(String),
 }

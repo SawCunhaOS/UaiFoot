@@ -143,7 +143,7 @@ impl System for Busy {
 #[allow(clippy::print_stdout)]
 fn reference_session_agrees_between_thread_counts() -> TestResult {
     let (pack, _) = build_pack(&sample_files()?)?;
-    let spec = ReferenceSessionSpec::epic1_default();
+    let spec = ReferenceSessionSpec::epic2_default();
     let run = |threads| -> Result<String, Box<dyn Error>> {
         let hash = pool(threads)?.install(|| run_reference_session(&pack, &spec))?;
         Ok(hash.iter().map(|b| format!("{b:02x}")).collect())
@@ -153,8 +153,8 @@ fn reference_session_agrees_between_thread_counts() -> TestResult {
     println!("reference-hash threads-8 {eight}");
     assert_eq!(one, eight);
 
-    // o hash comparado entre plataformas precisa cobrir partidas: os dias da
-    // sessao alcancam ao menos um jogo do calendario
+    // o hash comparado entre plataformas precisa cobrir partidas, PostMatch e
+    // recuperacao diaria: os dias da sessao alcancam jogos do calendario
     let days: u16 = spec
         .steps
         .iter()
@@ -173,8 +173,9 @@ fn reference_session_agrees_between_thread_counts() -> TestResult {
     let mut session = new_game(&pack, spec.seed, options)?;
     let target = session.sim_state().world.data.add_days(i32::from(days))?;
     run_until(&mut session, ModoAvanco::AteData(target), go_on)?;
-    let partidas = &session.sim_state().world.partidas;
-    assert!(partidas.iter().any(|(_, f)| f.resultado.is_some()));
+    let world = &session.sim_state().world;
+    assert!(world.partidas.iter().any(|(_, f)| f.resultado.is_some()));
+    assert!(world.partidas.iter().any(|(_, f)| !f.notas.is_empty()));
     Ok(())
 }
 
@@ -182,7 +183,7 @@ fn reference_session_agrees_between_thread_counts() -> TestResult {
 #[test]
 fn reference_session_matches_a_run_without_save_load() -> TestResult {
     let (pack, _) = build_pack(&sample_files()?)?;
-    let spec = ReferenceSessionSpec::epic1_default();
+    let spec = ReferenceSessionSpec::epic2_default();
     let mut direct = spec.clone();
     for step in &mut direct.steps {
         if let ReferenceStep::SaveLoadContinue { extra_days } = *step {
@@ -192,6 +193,14 @@ fn reference_session_matches_a_run_without_save_load() -> TestResult {
     assert_ne!(direct, spec);
     let hash = run_reference_session(&pack, &spec)?;
     assert_eq!(hash, run_reference_session(&pack, &direct)?);
+
+    // remover a intervencao tatica muda o hash da sessao de referencia
+    let mut without_tactic = spec.clone();
+    without_tactic
+        .steps
+        .retain(|step| !matches!(step, ReferenceStep::ApplyTactic { .. }));
+    assert_ne!(without_tactic.steps.len(), spec.steps.len());
+    assert_ne!(hash, run_reference_session(&pack, &without_tactic)?);
 
     // um passo anexado roda no mesmo runner e muda o resultado
     for step in [
@@ -208,6 +217,27 @@ fn reference_session_matches_a_run_without_save_load() -> TestResult {
     };
     assert_ne!(hash, run_reference_session(&pack, &other_seed)?);
     assert!(run_reference_session(b"lixo", &spec).is_err());
+    Ok(())
+}
+
+#[test]
+fn calibrate_batch_is_identical_between_1_and_8_threads() -> TestResult {
+    let session = game()?;
+    assert!(matches!(
+        session.calibrate(0, "padrao"),
+        Err(EngineError::CalibrationInvalid(_))
+    ));
+    assert!(matches!(
+        session.calibrate(u32::MAX / 2 + 1, "padrao"),
+        Err(EngineError::CalibrationInvalid(_))
+    ));
+    let one = pool(1)?.install(|| session.calibrate(200, "padrao"))?;
+    let eight = pool(8)?.install(|| session.calibrate(200, "padrao"))?;
+    assert_eq!(one, eight);
+    assert!(one.favorite_pairs > 0);
+    assert!(one.home_pairs > 0);
+    assert_eq!(one.fav_wins + one.draws + one.underdog_wins, 200);
+    assert_eq!(one.home_wins + one.home_draws + one.away_wins, 200);
     Ok(())
 }
 
@@ -1485,6 +1515,7 @@ fn strength_weighs_but_never_decides() -> TestResult {
         competicao: None,
         tiebreak: TiebreakMode::None,
         prior_aggregate: None,
+        campo_neutro: false,
     };
     let seeds: Vec<u64> = (0..2_000).collect();
     let results = par_map_sorted(&seeds, |&seed| simular(&world, &input, seed).map(|r| r.0));

@@ -44,7 +44,7 @@ const BONUS_DESVIO: u32 = 13_000;
 const NO_ALVO: u16 = 5_500;
 const TRAVE: u16 = 600;
 /// Gol de chute no alvo com finalizador e goleiro iguais.
-const CONVERSAO_BASE: u32 = 2_300;
+const CONVERSAO_BASE: u32 = 2_450;
 const DEFESA_DIFICIL: u16 = 4_000;
 const ESCANTEIO_DA_DEFESA: u16 = 4_000;
 const ESCANTEIO_DA_TRAVE: u16 = 5_000;
@@ -206,7 +206,7 @@ fn jogar_lance(
     let mut disciplina = stream(state, seed, DISCIPLINA, tique);
     let (ataque, defesa) = (&*times[atacante], &*times[defensor]);
 
-    let chance = ponderar(CHANCE_BASE, ataque.ataque, defesa.defesa);
+    let chance = ponderar_linear(CHANCE_BASE, ataque.ataque, defesa.defesa);
     let (gol, falta, vantagem) = if rng.chance_bps(chance)? {
         let vantagem = if MatchState::sortear_vantagem(&mut disciplina)? {
             let faltoso = sortear(&mut disciplina, defesa, peso_defesa, None)?;
@@ -597,7 +597,7 @@ fn finalizar(
         Ok(())
     };
 
-    let mut conversao = ponderar(CONVERSAO_BASE, finalizacao, defesa.goleiro);
+    let mut conversao = ponderar_linear(CONVERSAO_BASE, finalizacao, defesa.goleiro);
     if conclusao.chance_bps(DESVIO)? {
         if conclusao.chance_bps(5_000)? {
             escanteio(lances, conclusao, 10_000)?;
@@ -638,6 +638,14 @@ pub(super) fn disputa(a: u32, b: u32) -> u16 {
 /// `base` quando `a == b`; ate o dobro quando `a` domina.
 pub(super) fn ponderar(base: u32, a: u32, b: u32) -> u16 {
     (base * u32::from(disputa(a, b)) / 5_000).min(10_000) as u16
+}
+
+/// `base` quando `a == b`; proporcao linear para criacao e conclusao em bola
+/// rolando, evitando que tres disputas quadraticas em serie eliminem zebras.
+fn ponderar_linear(base: u32, a: u32, b: u32) -> u16 {
+    let (a, b) = (u64::from(a), u64::from(b));
+    let parte = (a * 10_000).checked_div(a + b).unwrap_or(5_000);
+    ((u64::from(base) * parte) / 5_000).min(10_000) as u16
 }
 
 /// Sorteia um jogador com peso `papel na jogada x forca`.

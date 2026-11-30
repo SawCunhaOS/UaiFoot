@@ -58,6 +58,8 @@ pub struct MatchInput {
     /// Gols do mandante e do visitante desta partida nos jogos anteriores do
     /// confronto. So com algum desempate.
     pub prior_aggregate: Option<(u8, u8)>,
+    /// Campo neutro: anula o fator casa do mandante.
+    pub campo_neutro: bool,
 }
 
 /// Qual limite de substituicoes das Leis vale na partida.
@@ -403,7 +405,11 @@ impl MatchState {
         let mut rng_banco = stream(&state, seed, BANCO, None);
         let amplitude = i32::from(amplitude_dia_bps(input.caos));
         for (lado, lineup) in [casa, fora].into_iter().enumerate() {
-            let mando = if lado == 0 { FATOR_CASA_BPS } else { 10_000 };
+            let mando = if lado == 0 && !input.campo_neutro {
+                FATOR_CASA_BPS
+            } else {
+                10_000
+            };
             let pequeno = medias[1 - lado].saturating_sub(medias[lado]);
             let jogo_da_vida = if pequeno >= DIFERENCA_JOGO_DA_VIDA_BPS {
                 10_000 + u32::from(bonus_jogo_da_vida_bps(input.caos, input.tipo))

@@ -78,7 +78,8 @@ mod tests {
     use crate::tests::sample_game;
 
     #[test]
-    fn squad_and_player_views_project_form_and_availability() -> Result<(), Box<dyn std::error::Error>> {
+    fn squad_and_player_views_project_form_and_availability()
+    -> Result<(), Box<dyn std::error::Error>> {
         let mut world = sample_game()?.sim_state().world.clone();
         let clube = ClubId(0);
         let p0 = world.clubes.get(clube)?.profissionais[0];

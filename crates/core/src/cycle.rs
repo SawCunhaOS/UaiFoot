@@ -218,6 +218,7 @@ fn jogar(world: &World, seed: u64, partida: MatchId, fixture: &Fixture) -> Vec<C
             // sem motor de competicoes, nenhuma partida e eliminatoria
             tiebreak: TiebreakMode::None,
             prior_aggregate: None,
+            campo_neutro: false,
         };
         simular(world, &input, seed)
     });

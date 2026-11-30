@@ -455,11 +455,11 @@ fn match_prints_the_same_events_for_the_same_seed() -> TestResult {
 #[test]
 fn match_tiebreak_prints_the_extra_time_and_the_shootout() -> TestResult {
     const CLUBES: [&str; 2] = ["atletico-brumavento", "porto-zimbro"];
-    // a seed 3 empata nos 90 minutos e na prorrogacao
+    // a seed 8 empata nos 90 minutos e na prorrogacao
     let run = |tiebreak: Option<&str>| {
         let mut command = uaifoot();
         command.args(["match", "--home", CLUBES[0], "--away", CLUBES[1]]);
-        command.args(["--seed", "3", "--pack"]).arg(sample());
+        command.args(["--seed", "8", "--pack"]).arg(sample());
         if let Some(modo) = tiebreak {
             command.args(["--tiebreak", modo]);
         }
@@ -531,5 +531,96 @@ fn match_tiebreak_prints_the_extra_time_and_the_shootout() -> TestResult {
 
     let invalid = run(Some("gol-de-ouro"))?;
     assert_eq!(invalid.status.code(), Some(2), "{invalid:?}");
+    Ok(())
+}
+
+#[test]
+fn calibrate_cli_validates_inputs_documents_bands_and_is_deterministic() -> TestResult {
+    let help = uaifoot().args(["calibrate", "--help"]).output()?;
+    assert!(help.status.success(), "{help:?}");
+    let help_text = String::from_utf8(help.stdout)?;
+    assert!(help_text.contains("55.00%..=60.00%"), "{help_text}");
+    assert!(help_text.contains("17.00%..=23.00%"), "{help_text}");
+    assert!(help_text.contains("20.00%..=25.00%"), "{help_text}");
+    assert!(help_text.contains("2.80..=3.30"), "{help_text}");
+    assert!(help_text.contains("42.00%..=48.00%"), "{help_text}");
+
+    let zero = uaifoot().args(["calibrate", "--n", "0"]).output()?;
+    assert_eq!(zero.status.code(), Some(1), "{zero:?}");
+    let zero_err = String::from_utf8(zero.stderr)?;
+    assert!(zero_err.contains("maior que 0"), "{zero_err}");
+
+    let missing_n = uaifoot().args(["calibrate"]).output()?;
+    assert_eq!(missing_n.status.code(), Some(2), "{missing_n:?}");
+
+    // 1T e 4T produzem relatorio identico
+    let root = sample().join("../..");
+    let run = |threads: &str| {
+        uaifoot()
+            .args([
+                "calibrate",
+                "--n",
+                "100",
+                "--seed",
+                "42",
+                "--threads",
+                threads,
+            ])
+            .current_dir(&root)
+            .output()
+    };
+    let one = run("1")?;
+    let four = run("4")?;
+    assert_eq!(one.stdout, four.stdout);
+    assert_eq!(one.status.code(), four.status.code());
+    let report = String::from_utf8(one.stdout)?;
+    assert!(report.contains("vitoria favorito (neutro):"), "{report}");
+    assert!(report.contains("empate           (neutro):"), "{report}");
+    assert!(report.contains("vitoria azarao   (neutro):"), "{report}");
+    assert!(report.contains("gols por jogo    (neutro):"), "{report}");
+    assert!(report.contains("vitoria mandante (mando):"), "{report}");
+
+    // amostra n=1 quase certamente viola bandas e devolve codigo != 0 com relatorio
+    let small = uaifoot()
+        .args(["calibrate", "--n", "1", "--seed", "42"])
+        .current_dir(&root)
+        .output()?;
+    assert_eq!(small.status.code(), Some(1), "{small:?}");
+    let small_out = String::from_utf8(small.stdout)?;
+    assert!(small_out.contains("[FORA]"), "{small_out}");
+    let small_err = String::from_utf8(small.stderr)?;
+    assert!(small_err.contains("calibragem reprovada"), "{small_err}");
+
+    // pack sem pares com diferenca de XI >= 10 pontos e recusado antes do lote
+    let dir = scratch("calibrate-no-pairs")?;
+    copy(&sample(), &dir)?;
+    // remove os clubes extremos para deixar so clubes proximos em forca
+    for entry in fs::read_dir(dir.join("clubes"))? {
+        let path = entry?.path();
+        if let Some(name) = path.file_name().and_then(|n| n.to_str())
+            && !matches!(name, "jatoba-rubro.json" | "ferrolandia.json")
+        {
+            fs::remove_file(&path)?;
+        }
+    }
+    fs::write(dir.join("calendario-2027.ron"), "(amistosos: [])\n")?;
+    fs::write(
+        dir.join("competicoes/liga-valdoria.ron"),
+        "(id: \"liga-valdoria\", nome: \"Liga\", regras: \"padrao\", participantes: [\"jatoba-rubro\", \"ferrolandia\"], valid_from: 2027, valid_until: None)\n",
+    )?;
+    fs::write(
+        dir.join("competicoes/torneio-regional.ron"),
+        "(id: \"torneio-regional\", nome: \"Regional\", regras: \"padrao\", participantes: [\"jatoba-rubro\", \"ferrolandia\"], valid_from: 2027, valid_until: None)\n",
+    )?;
+    let no_pairs = uaifoot()
+        .args(["calibrate", "--n", "10", "--pack"])
+        .arg(&dir)
+        .output()?;
+    assert_eq!(no_pairs.status.code(), Some(1), "{no_pairs:?}");
+    let no_pairs_err = String::from_utf8(no_pairs.stderr)?;
+    assert!(
+        no_pairs_err.contains("diferenca de XI >= 10"),
+        "{no_pairs_err}"
+    );
     Ok(())
 }

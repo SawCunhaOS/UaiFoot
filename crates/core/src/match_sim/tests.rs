@@ -241,6 +241,7 @@ pub(crate) fn input(world: &World) -> Result<MatchInput, CoreError> {
         competicao: None,
         tiebreak: TiebreakMode::None,
         prior_aggregate: None,
+        campo_neutro: false,
     })
 }
 
@@ -432,6 +433,28 @@ fn pre_match_factors_apply_where_they_should() -> TestResult {
     // mando: so o lado 0 leva o fator
     let state = MatchState::new(&world, &input, seed)?;
     assert_forcas(&world, &state, seed, igual, sem_bonus)?;
+
+    // campo neutro: lado 0 nao leva o fator casa (mando = 10_000 nos dois lados)
+    let mut neutral = input.clone();
+    neutral.campo_neutro = true;
+    let state_neutral = MatchState::new(&world, &neutral, seed)?;
+    let dias_neutral = sorteios(&state_neutral, seed)?;
+    for (lado, (time, (_, dias))) in state_neutral.times.iter().zip(dias_neutral).enumerate() {
+        for (jogador, dia) in time.jogadores.iter().zip(dias) {
+            let estado = world.jogadores.get(jogador.id)?.estado;
+            let fatores = [
+                9_000 + u32::from(estado.moral) * 20,
+                7_000 + u32::from(estado.condicao) * 30,
+                10_000,
+                dia,
+                10_000,
+                10_000,
+            ];
+            assert_eq!(jogador.forca, com_fatores(igual[lado], &fatores), "{lado}");
+        }
+    }
+    assert!(state_neutral.times[0].meio < state.times[0].meio);
+    assert_eq!(state_neutral.times[1].meio, state.times[1].meio);
 
     // dia do goleiro: so o goleiro do lado sorteado
     let com_dia = seed_com([true, false])?;

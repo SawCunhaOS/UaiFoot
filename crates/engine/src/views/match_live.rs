@@ -44,7 +44,10 @@ pub struct MatchRatingsView {
 
 /// Projeta as notas gravadas em uma partida encerrada do [`World`].
 /// Recusa com [`CoreError::MatchNotFinished`] se a partida ainda nao terminou.
-pub fn match_ratings_view(world: &World, partida: MatchId) -> Result<MatchRatingsView, EngineError> {
+pub fn match_ratings_view(
+    world: &World,
+    partida: MatchId,
+) -> Result<MatchRatingsView, EngineError> {
     let fixture = world.partidas.get(partida)?;
     if fixture.resultado.is_none() {
         return Err(CoreError::MatchNotFinished.into());

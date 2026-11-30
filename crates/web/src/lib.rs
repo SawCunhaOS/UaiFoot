@@ -21,7 +21,7 @@ pub fn init_web() {
 pub fn run_reference_session_hex(pack_bytes: &[u8]) -> Result<String, JsValue> {
     panic_guard::guard(|| {
         tracing::info!(bytes = pack_bytes.len(), "sessao de referencia");
-        let hash = run_reference_session(pack_bytes, &ReferenceSessionSpec::epic1_default())?;
+        let hash = run_reference_session(pack_bytes, &ReferenceSessionSpec::epic2_default())?;
         Ok(hash.iter().map(|b| format!("{b:02x}")).collect())
     })
 }

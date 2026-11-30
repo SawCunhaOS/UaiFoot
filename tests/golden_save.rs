@@ -742,6 +742,54 @@ fn a_failed_autosave_write_keeps_both_autosaves() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn epic2_session_with_matches_post_match_and_recovery_round_trips_and_replays() -> TestResult {
+    let files = sample_files()?;
+    let mut direct = game(&files)?;
+    advance(&mut direct, 40)?;
+    let clube = uaifoot_engine::ClubId(0);
+    let mut escalacao =
+        uaifoot_engine::tactics_view(&direct.sim_state().world, clube, "padrao", None)?
+            .automatica
+            .ok_or("sem escalacao automatica")?;
+    escalacao.posture = uaifoot_engine::Posture::Ofensiva;
+    direct.send(UserCommand::DefinirEscalacao {
+        clube,
+        escalacao: escalacao.clone(),
+    })?;
+    advance(&mut direct, 25)?;
+
+    let mut resumed = game(&files)?;
+    advance(&mut resumed, 40)?;
+    resumed.send(UserCommand::DefinirEscalacao { clube, escalacao })?;
+    advance(&mut resumed, 10)?;
+    let mut resumed = load(&resumed.save()?)?;
+    advance(&mut resumed, 15)?;
+
+    assert!(
+        resumed
+            .sim_state()
+            .world
+            .partidas
+            .iter()
+            .any(|(_, f)| f.resultado.is_some())
+    );
+    assert!(
+        resumed
+            .sim_state()
+            .world
+            .partidas
+            .iter()
+            .any(|(_, f)| !f.notas.is_empty())
+    );
+    assert_eq!(resumed.content_hash()?, direct.content_hash()?);
+    assert_eq!(resumed.save()?, direct.save()?);
+
+    let replayed = replay(decode_save(&resumed.save()?)?)?;
+    assert_eq!(replayed.content_hash()?, direct.content_hash()?);
+    Ok(())
+}
+
 fn assert_rejected(output: Output, expected: &str) -> TestResult {
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     let message = String::from_utf8(output.stderr)?;

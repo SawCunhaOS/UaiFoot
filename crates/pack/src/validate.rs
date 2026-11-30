@@ -341,7 +341,10 @@ fn check_recovery_rules(rec: &RecoveryRules) -> Result<(), PackError> {
     for linha in &rec.ganho_condicao {
         for &ganho in linha {
             if !(1..=100).contains(&ganho) {
-                return erro("recuperacao.ganho_condicao", "ganho diario deve ser 1..=100");
+                return erro(
+                    "recuperacao.ganho_condicao",
+                    "ganho diario deve ser 1..=100",
+                );
             }
         }
     }

@@ -2,15 +2,18 @@
 
 use std::ops::ControlFlow;
 
+use uaifoot_core::rules::Posture;
 use uaifoot_core::{
-    ClubId, Command, Date, EventPriority, FixedSaveOptions, GameEvent, LimiteTrocas, MatchDay,
-    MatchId, MatchInput, MatchResult, ModoJogo, OpcaoAjustavel, PlayerMatchRating, SimState, Stage,
-    TiebreakMode, TipoPartida, UserCommand, apply, check_options,
-    compute_match_ratings_for_result, default_systems, escalar, escalar_arbitro, run_day, simular,
+    ClubId, Command, Date, EventPriority, FixedSaveOptions, GameEvent, LimiteTrocas, Lineup,
+    MatchDay, MatchId, MatchInput, MatchResult, ModoJogo, OpcaoAjustavel, PlayerMatchRating,
+    SimState, Stage, TiebreakMode, TipoPartida, UserCommand, World, apply, check_options,
+    compute_match_ratings_for_result, default_systems, escalar, escalar_arbitro,
+    forca_efetiva_posicao, par_map_sorted, run_day, simular,
 };
 use uaifoot_save::{ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveFile};
 
 use crate::EngineError;
+use crate::views::tactics_view;
 
 /// Como um [`GameSession::advance`] terminou. Bloqueios, pre-jogo e
 /// interruptores entram como novas variantes.
@@ -150,6 +153,7 @@ impl GameSession {
             competicao: None,
             tiebreak,
             prior_aggregate: None,
+            campo_neutro: false,
         };
         let (resultado, kinds, atuacoes) = simular(world, &input, self.state.opcoes_fixas.seed)?;
         let notas = compute_match_ratings_for_result(
@@ -229,6 +233,293 @@ impl GameSession {
         let mut save = SaveFile::new(self.state.clone(), env!("CARGO_PKG_VERSION"))?;
         save.log = self.log.clone();
         Ok(uaifoot_save::encode(&save)?)
+    }
+}
+
+/// Diferenca minima de forca media do XI titular entre favorito e azarao, em
+/// pontos-base (`1_000` bps = `10` pontos inteiros).
+pub const CALIBRATION_MIN_XI_DIFF_BPS: u32 = 1_000;
+
+/// Diferenca maxima de forca media do XI titular para considerar um confronto
+/// equilibrado na bateria com mando (`300` bps = `3` pontos inteiros).
+const CALIBRATION_BALANCED_MAX_DIFF_BPS: u32 = 300;
+
+/// Faixas de calibragem do motor em pontos-base inteiros (`10_000` = `100%`)
+/// e centesimos de gol (`300` = `3,00` gols/jogo).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CalibrationBands {
+    pub fav_win_bp: (u16, u16),
+    pub draw_bp: (u16, u16),
+    pub underdog_win_bp: (u16, u16),
+    pub goals_per_match_centi: (u16, u16),
+    pub home_win_bp: (u16, u16),
+}
+
+impl Default for CalibrationBands {
+    fn default() -> Self {
+        Self {
+            fav_win_bp: (5_500, 6_000),
+            draw_bp: (1_700, 2_300),
+            underdog_win_bp: (2_000, 2_500),
+            goals_per_match_centi: (280, 330),
+            home_win_bp: (4_200, 4_800),
+        }
+    }
+}
+
+/// Metrica avaliada na calibragem estatistica.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CalibrationMetric {
+    FavWinBp,
+    DrawBp,
+    UnderdogWinBp,
+    GoalsPerMatchCenti,
+    HomeWinBp,
+}
+
+/// Uma metrica fora da banda configurada.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CalibrationViolation {
+    pub metric: CalibrationMetric,
+    pub actual: u16,
+    pub expected: (u16, u16),
+}
+
+/// Resultado agregado de uma bateria de calibragem, em inteiros (pontos-base e
+/// centesimos de gol).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CalibrationReport {
+    pub total_matches: u32,
+    pub favorite_pairs: usize,
+    pub home_pairs: usize,
+    pub fav_wins: u32,
+    pub draws: u32,
+    pub underdog_wins: u32,
+    pub total_goals: u64,
+    pub home_wins: u32,
+    pub home_draws: u32,
+    pub away_wins: u32,
+    pub home_total_goals: u64,
+    pub fav_win_bp: u16,
+    pub draw_bp: u16,
+    pub underdog_win_bp: u16,
+    pub goals_per_match_centi: u16,
+    pub home_win_bp: u16,
+    pub home_goals_per_match_centi: u16,
+}
+
+impl CalibrationReport {
+    /// Lista todas as metricas fora das bandas configuradas.
+    pub fn violations(&self, bands: &CalibrationBands) -> Vec<CalibrationViolation> {
+        let checks = [
+            (
+                CalibrationMetric::FavWinBp,
+                self.fav_win_bp,
+                bands.fav_win_bp,
+            ),
+            (CalibrationMetric::DrawBp, self.draw_bp, bands.draw_bp),
+            (
+                CalibrationMetric::UnderdogWinBp,
+                self.underdog_win_bp,
+                bands.underdog_win_bp,
+            ),
+            (
+                CalibrationMetric::GoalsPerMatchCenti,
+                self.goals_per_match_centi,
+                bands.goals_per_match_centi,
+            ),
+            (
+                CalibrationMetric::HomeWinBp,
+                self.home_win_bp,
+                bands.home_win_bp,
+            ),
+        ];
+        checks
+            .into_iter()
+            .filter(|&(_, actual, (min, max))| actual < min || actual > max)
+            .map(|(metric, actual, expected)| CalibrationViolation {
+                metric,
+                actual,
+                expected,
+            })
+            .collect()
+    }
+}
+
+/// Executa um lote sincrono e deterministico de partidas usando
+/// `par_map_sorted`. Cada partida usa sua propria stream `SeedTree` indexada
+/// por `MatchInput::partida`.
+pub fn simulate_match_batch(
+    world: &World,
+    inputs: &[MatchInput],
+    seed: u64,
+) -> Result<Vec<MatchResult>, EngineError> {
+    let results = par_map_sorted(inputs, |input| simular(world, input, seed).map(|r| r.0));
+    results
+        .into_iter()
+        .map(|r| r.map_err(EngineError::from))
+        .collect()
+}
+
+fn xi_strength_bps(world: &World, lineup: &Lineup) -> Result<u32, EngineError> {
+    let mut soma = 0u32;
+    for &(posicao, id) in &lineup.titulares {
+        let p = world.jogadores.get(id)?;
+        soma += u32::from(forca_efetiva_posicao(p, posicao, &world.regras_jogadores));
+    }
+    Ok(soma / lineup.titulares.len().max(1) as u32)
+}
+
+fn rate_bp(count: u32, total: u32) -> u16 {
+    let total = u64::from(total.max(1));
+    let rounded = (u64::from(count) * 10_000 + total / 2) / total;
+    rounded.min(10_000) as u16
+}
+
+fn goals_centi(goals: u64, total: u32) -> u16 {
+    let total = u64::from(total.max(1));
+    let rounded = (goals.saturating_mul(100) + total / 2) / total;
+    rounded.min(u64::from(u16::MAX)) as u16
+}
+
+impl GameSession {
+    /// Roda uma bateria estatistica deterministica com `n` jogos em campo
+    /// neutro (`favorito x azarao` com diferenca de XI titular `>= 10` pontos
+    /// inteiros) e `n` jogos equilibrados com mando de campo.
+    pub fn calibrate(&self, n: u32, regras: &str) -> Result<CalibrationReport, EngineError> {
+        if n == 0 {
+            return Err(EngineError::CalibrationInvalid(
+                "amostra (--n) deve ser maior que 0".to_owned(),
+            ));
+        }
+        if n > u32::MAX / 2 {
+            return Err(EngineError::CalibrationInvalid(format!(
+                "amostra (--n) deve ser no maximo {}",
+                u32::MAX / 2
+            )));
+        }
+        let world = &self.state.world;
+        let seed = self.state.opcoes_fixas.seed;
+        let conjunto = world.conjunto(regras)?;
+
+        let mut clubs: Vec<(ClubId, Lineup, u32)> = Vec::new();
+        for (club_id, _) in world.clubes.iter() {
+            let lineup = escalar(world, club_id, conjunto)?;
+            let strength = xi_strength_bps(world, &lineup)?;
+            clubs.push((club_id, lineup, strength));
+        }
+
+        let mut favorite_pairs: Vec<(usize, usize)> = Vec::new();
+        for fav in 0..clubs.len() {
+            for aza in 0..clubs.len() {
+                if fav != aza && clubs[fav].2 >= clubs[aza].2 + CALIBRATION_MIN_XI_DIFF_BPS {
+                    favorite_pairs.push((fav, aza));
+                }
+            }
+        }
+        if favorite_pairs.is_empty() {
+            return Err(EngineError::CalibrationInvalid(
+                "o pack nao possui pares favorito x azarao com diferenca de XI >= 10 pontos"
+                    .to_owned(),
+            ));
+        }
+
+        let mut home_pairs: Vec<(usize, usize)> = Vec::new();
+        for home in 0..clubs.len() {
+            for away in 0..clubs.len() {
+                if home != away
+                    && clubs[home].2.abs_diff(clubs[away].2) <= CALIBRATION_BALANCED_MAX_DIFF_BPS
+                {
+                    home_pairs.push((home, away));
+                }
+            }
+        }
+        if home_pairs.is_empty() {
+            for home in 0..clubs.len() {
+                for away in 0..clubs.len() {
+                    if home != away {
+                        home_pairs.push((home, away));
+                    }
+                }
+            }
+        }
+        if home_pairs.is_empty() {
+            return Err(EngineError::CalibrationInvalid(
+                "o pack precisa de ao menos 2 clubes para a bateria com mando".to_owned(),
+            ));
+        }
+
+        let build_inputs = |pairs: &[(usize, usize)], id_offset: u32, campo_neutro: bool| {
+            (0..n)
+                .map(|i| {
+                    let (a, b) = pairs[i as usize % pairs.len()];
+                    let partida = MatchId(id_offset.saturating_add(i));
+                    MatchInput {
+                        partida,
+                        data: world.data,
+                        tipo: TipoPartida::Liga,
+                        mandante: clubs[a].1.clone(),
+                        visitante: clubs[b].1.clone(),
+                        caos: world.opcoes.caos,
+                        regras: regras.to_owned(),
+                        limite_trocas: LimiteTrocas::Oficial,
+                        arbitro: escalar_arbitro(world, seed, None, world.data, partida).ok(),
+                        competicao: None,
+                        tiebreak: TiebreakMode::None,
+                        prior_aggregate: None,
+                        campo_neutro,
+                    }
+                })
+                .collect::<Vec<_>>()
+        };
+
+        let neutral_inputs = build_inputs(&favorite_pairs, 0, true);
+        let neutral_results = simulate_match_batch(world, &neutral_inputs, seed)?;
+
+        let home_inputs = build_inputs(&home_pairs, n, false);
+        let home_results = simulate_match_batch(world, &home_inputs, seed)?;
+
+        let (mut fav_wins, mut draws, mut underdog_wins, mut total_goals) =
+            (0u32, 0u32, 0u32, 0u64);
+        for r in neutral_results {
+            match r.gols_mandante.cmp(&r.gols_visitante) {
+                std::cmp::Ordering::Greater => fav_wins += 1,
+                std::cmp::Ordering::Equal => draws += 1,
+                std::cmp::Ordering::Less => underdog_wins += 1,
+            }
+            total_goals += u64::from(r.gols_mandante) + u64::from(r.gols_visitante);
+        }
+
+        let (mut home_wins, mut home_draws, mut away_wins, mut home_total_goals) =
+            (0u32, 0u32, 0u32, 0u64);
+        for r in home_results {
+            match r.gols_mandante.cmp(&r.gols_visitante) {
+                std::cmp::Ordering::Greater => home_wins += 1,
+                std::cmp::Ordering::Equal => home_draws += 1,
+                std::cmp::Ordering::Less => away_wins += 1,
+            }
+            home_total_goals += u64::from(r.gols_mandante) + u64::from(r.gols_visitante);
+        }
+
+        Ok(CalibrationReport {
+            total_matches: n,
+            favorite_pairs: favorite_pairs.len(),
+            home_pairs: home_pairs.len(),
+            fav_wins,
+            draws,
+            underdog_wins,
+            total_goals,
+            home_wins,
+            home_draws,
+            away_wins,
+            home_total_goals,
+            fav_win_bp: rate_bp(fav_wins, n),
+            draw_bp: rate_bp(draws, n),
+            underdog_win_bp: rate_bp(underdog_wins, n),
+            goals_per_match_centi: goals_centi(total_goals, n),
+            home_win_bp: rate_bp(home_wins, n),
+            home_goals_per_match_centi: goals_centi(home_total_goals, n),
+        })
     }
 }
 
@@ -313,6 +604,12 @@ pub fn replay(save: SaveFile) -> Result<GameSession, EngineError> {
 pub enum ReferenceStep {
     AdvanceDays(u16),
     SendCommand(UserCommand),
+    /// Aplica uma intervencao tatica no clube usando a escalacao automatica
+    /// atual com a postura escolhida, via `UserCommand::DefinirEscalacao`.
+    ApplyTactic {
+        clube: ClubId,
+        posture: Posture,
+    },
     /// Salva, troca a sessao pela carregada dos bytes e avanca `extra_days`.
     SaveLoadContinue {
         extra_days: u16,
@@ -348,6 +645,30 @@ impl ReferenceSessionSpec {
             ],
         }
     }
+
+    /// Sessao de referencia do Epico 2: avanco de dias, intervencao tatica,
+    /// rodada de partidas completas com `PostMatch` e recuperacao diaria,
+    /// salvar-carregar-continuar e replay do log, sobre `data/sample`.
+    pub fn epic2_default() -> Self {
+        use ReferenceStep::{
+            AdvanceDays, ApplyTactic, SaveLoadContinue, SendCommand, VerifyReplayMatchesCurrent,
+        };
+        Self {
+            seed: 42,
+            steps: vec![
+                AdvanceDays(40),
+                ApplyTactic {
+                    clube: ClubId(0),
+                    posture: Posture::Ofensiva,
+                },
+                SendCommand(UserCommand::DefinirOpcao(OpcaoAjustavel::NivelCaos(50))),
+                AdvanceDays(10),
+                SendCommand(UserCommand::Registrar { codigo: 1 }),
+                SaveLoadContinue { extra_days: 15 },
+                VerifyReplayMatchesCurrent,
+            ],
+        }
+    }
 }
 
 /// Executa `spec` num jogo novo e devolve o `content_hash` final.
@@ -366,6 +687,21 @@ pub fn run_reference_session(
         match step {
             ReferenceStep::AdvanceDays(days) => advance_days(&mut session, *days)?,
             ReferenceStep::SendCommand(comando) => session.send(comando.clone())?,
+            ReferenceStep::ApplyTactic { clube, posture } => {
+                let mut escalacao = tactics_view(&session.state.world, *clube, "padrao", None)?
+                    .automatica
+                    .ok_or_else(|| {
+                        EngineError::CalibrationInvalid(format!(
+                            "clube {} sem escalacao automatica",
+                            clube.0
+                        ))
+                    })?;
+                escalacao.posture = *posture;
+                session.send(UserCommand::DefinirEscalacao {
+                    clube: *clube,
+                    escalacao,
+                })?;
+            }
             ReferenceStep::SaveLoadContinue { extra_days } => {
                 session = load(&session.save()?)?;
                 advance_days(&mut session, *extra_days)?;
@@ -385,4 +721,107 @@ fn advance_days(session: &mut GameSession, days: u16) -> Result<(), EngineError>
         ControlFlow::Continue(())
     })?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn nominal_report(bands: &CalibrationBands) -> CalibrationReport {
+        CalibrationReport {
+            total_matches: 10_000,
+            favorite_pairs: 3,
+            home_pairs: 16,
+            fav_wins: 5_700,
+            draws: 2_000,
+            underdog_wins: 2_300,
+            total_goals: 30_500,
+            home_wins: 4_500,
+            home_draws: 2_300,
+            away_wins: 3_200,
+            home_total_goals: 30_000,
+            fav_win_bp: bands.fav_win_bp.0,
+            draw_bp: bands.draw_bp.0,
+            underdog_win_bp: bands.underdog_win_bp.0,
+            goals_per_match_centi: bands.goals_per_match_centi.0,
+            home_win_bp: bands.home_win_bp.0,
+            home_goals_per_match_centi: 300,
+        }
+    }
+
+    #[test]
+    fn calibration_violations_respects_inclusive_bounds_and_isolates_each_metric() {
+        let bands = CalibrationBands::default();
+        assert_eq!(bands.fav_win_bp, (5_500, 6_000));
+        assert_eq!(bands.draw_bp, (1_700, 2_300));
+        assert_eq!(bands.underdog_win_bp, (2_000, 2_500));
+        assert_eq!(bands.goals_per_match_centi, (280, 330));
+        assert_eq!(bands.home_win_bp, (4_200, 4_800));
+
+        // limites minimos inclusivos: zero violacoes
+        let at_min = nominal_report(&bands);
+        assert!(at_min.violations(&bands).is_empty());
+
+        // limites maximos inclusivos: zero violacoes
+        let at_max = CalibrationReport {
+            fav_win_bp: bands.fav_win_bp.1,
+            draw_bp: bands.draw_bp.1,
+            underdog_win_bp: bands.underdog_win_bp.1,
+            goals_per_match_centi: bands.goals_per_match_centi.1,
+            home_win_bp: bands.home_win_bp.1,
+            ..at_min.clone()
+        };
+        assert!(at_max.violations(&bands).is_empty());
+
+        type MetricCase = (
+            CalibrationMetric,
+            (u16, u16),
+            fn(&mut CalibrationReport, u16),
+        );
+        let cases: [MetricCase; 5] = [
+            (CalibrationMetric::FavWinBp, bands.fav_win_bp, |r, v| {
+                r.fav_win_bp = v
+            }),
+            (CalibrationMetric::DrawBp, bands.draw_bp, |r, v| {
+                r.draw_bp = v
+            }),
+            (
+                CalibrationMetric::UnderdogWinBp,
+                bands.underdog_win_bp,
+                |r, v| r.underdog_win_bp = v,
+            ),
+            (
+                CalibrationMetric::GoalsPerMatchCenti,
+                bands.goals_per_match_centi,
+                |r, v| r.goals_per_match_centi = v,
+            ),
+            (CalibrationMetric::HomeWinBp, bands.home_win_bp, |r, v| {
+                r.home_win_bp = v
+            }),
+        ];
+
+        for (metric, expected, set) in cases {
+            let mut low = at_min.clone();
+            set(&mut low, expected.0 - 1);
+            assert_eq!(
+                low.violations(&bands),
+                vec![CalibrationViolation {
+                    metric,
+                    actual: expected.0 - 1,
+                    expected,
+                }]
+            );
+
+            let mut high = at_min.clone();
+            set(&mut high, expected.1 + 1);
+            assert_eq!(
+                high.violations(&bands),
+                vec![CalibrationViolation {
+                    metric,
+                    actual: expected.1 + 1,
+                    expected,
+                }]
+            );
+        }
+    }
 }

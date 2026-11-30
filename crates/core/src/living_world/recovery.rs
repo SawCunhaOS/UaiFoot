@@ -66,7 +66,8 @@ impl System for PostMatchRecovery {
                 };
                 let outcome =
                     team_outcome(clube_id, fixture.mandante, fixture.visitante, resultado);
-                let delta = outcome_moral_delta(outcome, rules) + i64::from(rules.delta_moral_banco);
+                let delta =
+                    outcome_moral_delta(outcome, rules) + i64::from(rules.delta_moral_banco);
                 if delta == 0 {
                     continue;
                 }
@@ -139,8 +140,7 @@ impl System for DailyRecovery {
                 }
             }
 
-            if player.estado.lesao > 0
-                && player.estado.lesao_desde.is_none_or(|d| d <= world.data)
+            if player.estado.lesao > 0 && player.estado.lesao_desde.is_none_or(|d| d <= world.data)
             {
                 commands.push(Command::DecrementarLesao { jogador, dias: 1 });
             }
@@ -219,14 +219,14 @@ mod tests {
             p.estado.atuou_no_dia = Some(w.data);
         }
 
-        let ganho_esperado = w
-            .regras_jogadores
-            .recuperacao
-            .ganho_condicao_para(82, 23);
+        let ganho_esperado = w.regras_jogadores.recuperacao.ganho_condicao_para(82, 23);
         assert!(ganho_esperado > 0);
 
         run_day(&mut w, &[&DailyRecovery])?;
-        assert_eq!(w.jogadores.get(id)?.estado.condicao, (68 + ganho_esperado).min(100));
+        assert_eq!(
+            w.jogadores.get(id)?.estado.condicao,
+            (68 + ganho_esperado).min(100)
+        );
         // Quem atuou em D nao recupera condicao no proprio dia D.
         assert_eq!(w.jogadores.get(jogou)?.estado.condicao, 68);
 
@@ -313,11 +313,17 @@ mod tests {
         assert!(apto(w.jogadores.get(lesao_ativa)?, amanha));
 
         assert_eq!(w.jogadores.get(lesao_nova)?.estado.lesao, 1);
-        assert_eq!(w.jogadores.get(lesao_nova)?.estado.lesao_desde, Some(amanha));
+        assert_eq!(
+            w.jogadores.get(lesao_nova)?.estado.lesao_desde,
+            Some(amanha)
+        );
         assert!(!apto(w.jogadores.get(lesao_nova)?, amanha));
 
         assert_eq!(w.jogadores.get(susp_clube_jogou)?.estado.suspensao, 0);
-        assert_eq!(w.jogadores.get(susp_clube_jogou)?.estado.suspensao_desde, None);
+        assert_eq!(
+            w.jogadores.get(susp_clube_jogou)?.estado.suspensao_desde,
+            None
+        );
         assert!(apto(w.jogadores.get(susp_clube_jogou)?, amanha));
 
         assert_eq!(w.jogadores.get(susp_clube_folgou)?.estado.suspensao, 1);
@@ -439,7 +445,8 @@ mod tests {
     }
 
     #[test]
-    fn post_match_moral_deltas_cover_roles_unavailable_draw_and_match_state_titular() -> TestResult {
+    fn post_match_moral_deltas_cover_roles_unavailable_draw_and_match_state_titular() -> TestResult
+    {
         // (1) Vitoria/derrota: titular, reserva utilizado (inclusive minutos == 0), banco apto e !apto.
         let mut w = world()?;
         w.partidas.get_mut(MatchId(0))?.resultado = Some(MatchResult {
@@ -570,7 +577,10 @@ mod tests {
         while state.fase != crate::MatchPhase::Encerrada {
             crate::step_minute(&sim_w, &mut state, 7)?;
         }
-        let sub_atuacao = state.atuacoes.get(&bench_id).ok_or(CoreError::InvalidRange)?;
+        let sub_atuacao = state
+            .atuacoes
+            .get(&bench_id)
+            .ok_or(CoreError::InvalidRange)?;
         assert!(!sub_atuacao.titular);
         Ok(())
     }

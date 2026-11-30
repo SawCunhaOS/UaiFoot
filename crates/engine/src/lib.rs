@@ -10,8 +10,10 @@ pub use dto::PlayerView;
 pub use error::EngineError;
 pub use pack_editor::{MAX_PACK_BYTES, PackFiles, PackSummary, build_pack, validate_pack};
 pub use session::{
-    AdvanceOutcome, GameSession, MatchReport, ModoAvanco, Progresso, ReferenceSessionSpec,
-    ReferenceStep, load, new_game, replay, run_reference_session, run_until,
+    AdvanceOutcome, CALIBRATION_MIN_XI_DIFF_BPS, CalibrationBands, CalibrationMetric,
+    CalibrationReport, CalibrationViolation, GameSession, MatchReport, ModoAvanco, Progresso,
+    ReferenceSessionSpec, ReferenceStep, load, new_game, replay, run_reference_session, run_until,
+    simulate_match_batch,
 };
 pub use uaifoot_core::rules::{
     Celula, Familiarity, Formation, FormationId, Funcao, PlayStyle, Position, Posture,

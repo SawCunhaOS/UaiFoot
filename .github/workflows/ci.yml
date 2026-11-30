@@ -102,3 +102,39 @@ jobs:
           grep . *.hash
           test "$(cat *.hash | grep -cE '^[0-9a-f]{64}$')" -eq 6
           test "$(sort -u *.hash | wc -l)" -eq 1
+
+  # Portao SM-1: calibragem com 10 mil partidas quando o diff toca o motor ou regras
+  calibrate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Detectar mudancas no motor ou regras
+        id: changes
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+            FILES="$(git diff --name-only "$BASE"...HEAD)"
+          else
+            BEFORE="${{ github.event.before }}"
+            if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+              FILES="$(git diff --name-only "$BEFORE".."${{ github.sha }}" 2>/dev/null || git diff --name-only HEAD~1..HEAD 2>/dev/null || true)"
+            else
+              FILES="$(git diff --name-only HEAD~1..HEAD 2>/dev/null || true)"
+            fi
+          fi
+          echo "Arquivos alterados:"
+          echo "$FILES"
+          if echo "$FILES" | grep -Eq '^(crates/core/src/(match_sim|tactics)|crates/core/src/entities/player\.rs|crates/rules/|crates/engine/src/session\.rs|data/sample/(regras|clubes)/|crates/cli/src/cmd_calibrate\.rs)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Instalar toolchain
+        if: steps.changes.outputs.run == 'true'
+        run: rustup toolchain install
+      - name: Calibragem com 10 mil partidas (SM-1)
+        if: steps.changes.outputs.run == 'true'
+        run: cargo run --locked --release -p uaifoot-cli -- calibrate --n 10000
