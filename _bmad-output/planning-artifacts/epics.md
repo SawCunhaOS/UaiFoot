@@ -2159,17 +2159,17 @@ So that eu invista no futuro do clube (FR-31).
 **Then** o custo sai do caixa, a capacidade pode cair durante a execução e o efeito entra ao fim
 **And** CT melhora o treino e base melhora quantidade e qualidade dos regens
 
-### Story 12.3: Gramado, manutenção, exigências e aluguel
+### Story 12.3: Gramado, clima, altitude, manutenção, exigências e aluguel
 
 As a usuário,
-I want cuidar do gramado e cumprir as exigências das competições,
-So that eu não perca renda nem rendimento (FR-31).
+I want cuidar do gramado, cumprir as exigências das competições e sentir o peso do clima e da altitude no jogo,
+So that as condições do campo alterem de forma realista o rendimento, o desgaste, as lesões e a renda (FR-31).
 
 **Acceptance Criteria:**
 
-**Given** o gramado e a manutenção mensal proporcional ao tamanho
-**When** há jogos seguidos, chuva ou falta de manutenção
-**Then** a qualidade cai, aumentando lesões e reduzindo o rendimento técnico, e o estádio perde público
+**Given** o gramado (`0..=100`), a altitude do estádio (`altitude_m`), o clima determinístico da partida (`Normal`, `Chuva`, `ChuvaForte`, `CalorIntenso`) e a manutenção mensal proporcional ao tamanho
+**When** há jogos seguidos, chuva, calor intenso, altitude elevada ou falta de manutenção
+**Then** a qualidade do gramado cai (agravada por chuva e sequência), elevando lesões e reduzindo o rendimento técnico/aumentando variância em `match_sim` e reduzindo público; chuva forte aumenta faltas/escorregões e reduz precisão de passe/finalização; calor intenso e altitude elevada (acima do limiar do `RuleSet`, com aclimatação do mandante) aumentam o desgaste físico (`queda_condicao`) e reduzem vigor do visitante na partida
 **And** sem capacidade mínima ou iluminação exigidas, o clube joga em estádio emprestado e perde parte da renda, e o estádio pode ser alugado fora das datas de jogo
 
 ### Story 12.4: Patrocínio
