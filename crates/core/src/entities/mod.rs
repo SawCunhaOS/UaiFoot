@@ -11,6 +11,9 @@ pub mod stadium;
 pub use club::{Club, Cores, Uniforme};
 pub use coach::Coach;
 pub use nation::Nation;
-pub use player::{Player, Setor};
+pub use player::{
+    Attributes, GoalkeeperAttrs, MentalAttrs, PhysicalAttrs, Player, PlayerState, Setor,
+    TechnicalAttrs, forca_efetiva_posicao,
+};
 pub use referee::Referee;
 pub use stadium::Stadium;

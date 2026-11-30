@@ -4,13 +4,18 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::de::DeserializeOwned;
 use uaifoot_core::Slug;
-use uaifoot_rules::{Calendario, CompetitionDef, RuleSet};
+use uaifoot_rules::{Attribute, Calendario, CompetitionDef, PlayerRulesDef, Position, RuleSet};
 
 use crate::manifest::MANIFEST_PATH;
 use crate::schema::{self, Clube, Cores, Estadio, Jogador, Pessoa, Selecao, Setor};
 use crate::{Files, PackError};
 
 const CALENDAR_PATH: &str = "calendario.ron";
+/// Em `regras/`, mas nao e um [`RuleSet`].
+const PLAYER_RULES_PATH: &str = "regras/jogadores.ron";
+const TOTAL_CARACTERISTICAS: usize = 10;
+const MAX_CARACTERISTICAS: usize = 2;
+const PESO_TOTAL_BPS: u32 = 10_000;
 const MIN_PROFISSIONAIS: usize = 23;
 const MIN_JUNIORES: usize = 7;
 const COTAS: [(Setor, &str, usize); 4] = [
@@ -24,6 +29,7 @@ const COTAS: [(Setor, &str, usize); 4] = [
 #[derive(Debug, Default)]
 pub struct Records {
     pub regras: BTreeMap<String, RuleSet>,
+    pub regras_jogadores: PlayerRulesDef,
     pub competicoes: BTreeMap<String, CompetitionDef>,
     pub calendario: Calendario,
     pub selecoes: BTreeMap<String, Selecao>,
@@ -35,8 +41,13 @@ pub struct Records {
 /// Le todos os arquivos (menos o manifesto) e valida o conjunto.
 pub fn validate(files: &Files) -> Result<Records, PackError> {
     let records = parse(files)?;
+    check_player_rules(&records.regras_jogadores)?;
     check_references(&records)?;
-    for clube in records.clubes.values() {
+    for (id, clube) in &records.clubes {
+        let path = format!("clubes/{id}.json");
+        for jogador in squad(clube) {
+            check_player(&path, jogador, &records.regras_jogadores)?;
+        }
         check_squad(clube)?;
     }
     Ok(records)
@@ -45,12 +56,17 @@ pub fn validate(files: &Files) -> Result<Records, PackError> {
 fn parse(files: &Files) -> Result<Records, PackError> {
     let mut r = Records::default();
     let mut calendario = None;
+    let mut regras_jogadores = None;
     for (path, bytes) in files {
         if path == MANIFEST_PATH {
             continue;
         }
         if path == CALENDAR_PATH {
             calendario = Some(from_ron(path, bytes)?);
+            continue;
+        }
+        if path == PLAYER_RULES_PATH {
+            regras_jogadores = Some(from_ron(path, bytes)?);
             continue;
         }
         let unknown = || PackError::InvalidPath {
@@ -91,6 +107,9 @@ fn parse(files: &Files) -> Result<Records, PackError> {
     }
     r.calendario = calendario.ok_or(PackError::MissingFile {
         caminho: CALENDAR_PATH,
+    })?;
+    r.regras_jogadores = regras_jogadores.ok_or(PackError::MissingFile {
+        caminho: PLAYER_RULES_PATH,
     })?;
     if r.regras.is_empty() {
         return Err(PackError::MissingFile {
@@ -189,6 +208,113 @@ fn check_colors<'a>(
 
 fn pair(cores: &Cores) -> [&String; 2] {
     [&cores.primaria, &cores.secundaria]
+}
+
+fn check_player_rules(regras: &PlayerRulesDef) -> Result<(), PackError> {
+    let error = |motivo: String| invalid(PLAYER_RULES_PATH, "jogadores", &motivo);
+    let perdas = regras.perdas_bps;
+    if [perdas.natural, perdas.adaptado, perdas.improvisado]
+        .iter()
+        .any(|&p| u32::from(p) > PESO_TOTAL_BPS)
+    {
+        return Err(error("perdas_bps deve ser 0..=10000".to_owned()));
+    }
+    let faixas = regras.faixas_potencial;
+    if !(1 <= faixas.alto && faixas.alto < faixas.muito_alto && faixas.muito_alto <= 99) {
+        return Err(error(
+            "faixas_potencial deve ter 1 <= alto < muito_alto <= 99".to_owned(),
+        ));
+    }
+    let catalogo = &regras.caracteristicas;
+    let distintas: BTreeSet<_> = catalogo.iter().filter(|t| !t.0.is_empty()).collect();
+    if catalogo.len() != TOTAL_CARACTERISTICAS || distintas.len() != TOTAL_CARACTERISTICAS {
+        return Err(error(format!(
+            "caracteristicas deve ter {TOTAL_CARACTERISTICAS} nomes distintos"
+        )));
+    }
+    for posicao in Position::ALL {
+        let soma: Option<u32> = regras
+            .pesos
+            .get(&posicao)
+            .map(|pesos| pesos.values().map(|&p| u32::from(p)).sum());
+        if soma != Some(PESO_TOTAL_BPS) {
+            return Err(error(format!(
+                "pesos de {} devem existir e somar {PESO_TOTAL_BPS}",
+                // como no arquivo: `GOL`, `CA`
+                format!("{posicao:?}").to_uppercase()
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Caminho do atributo no JSON do jogador.
+fn attribute_path(atributo: Attribute) -> &'static str {
+    match atributo {
+        Attribute::Finalizacao => "atributos.tecnicos.finalizacao",
+        Attribute::Passe => "atributos.tecnicos.passe",
+        Attribute::Drible => "atributos.tecnicos.drible",
+        Attribute::Cruzamento => "atributos.tecnicos.cruzamento",
+        Attribute::Desarme => "atributos.tecnicos.desarme",
+        Attribute::Cabeceio => "atributos.tecnicos.cabeceio",
+        Attribute::Velocidade => "atributos.fisicos.velocidade",
+        Attribute::Resistencia => "atributos.fisicos.resistencia",
+        Attribute::Forca => "atributos.fisicos.forca",
+        Attribute::Posicionamento => "atributos.mentais.posicionamento",
+        Attribute::Decisao => "atributos.mentais.decisao",
+        Attribute::Lideranca => "atributos.mentais.lideranca",
+        Attribute::Temperamento => "atributos.mentais.temperamento",
+        Attribute::Reflexo => "atributos.goleiro.reflexo",
+        Attribute::PosicionamentoGoleiro => "atributos.goleiro.posicionamento",
+        Attribute::SaidaDoGol => "atributos.goleiro.saida_do_gol",
+    }
+}
+
+fn check_player(path: &str, jogador: &Jogador, regras: &PlayerRulesDef) -> Result<(), PackError> {
+    let error = |campo: String, motivo: &str| {
+        Err(PackError::InvalidPlayer {
+            caminho: path.to_owned(),
+            jogador: jogador.id.clone(),
+            campo,
+            motivo: motivo.to_owned(),
+        })
+    };
+    let estado = jogador.estado;
+    let atributos =
+        Attribute::ALL.map(|a| (attribute_path(a).to_owned(), jogador.atributos.get(a)));
+    let outros = [
+        ("potencial", Some(jogador.potencial)),
+        ("estado.moral", estado.moral),
+        ("estado.forma", Some(estado.forma)),
+    ]
+    .into_iter()
+    .filter_map(|(campo, valor)| Some((campo.to_owned(), valor?)));
+    for (campo, valor) in atributos.into_iter().chain(outros) {
+        if !(1..=99).contains(&valor) {
+            return error(campo, "deve ser 1..=99");
+        }
+    }
+    if estado.condicao > 100 {
+        return error("estado.condicao".to_owned(), "deve ser 0..=100");
+    }
+    let campo = || "caracteristicas".to_owned();
+    if jogador.caracteristicas.len() > MAX_CARACTERISTICAS {
+        return error(campo(), "no maximo 2");
+    }
+    let mut vistas = BTreeSet::new();
+    for caracteristica in &jogador.caracteristicas {
+        if !regras.caracteristicas.contains(caracteristica) {
+            let motivo = format!("{:?} fora do catalogo das regras", caracteristica.0);
+            return error(campo(), &motivo);
+        }
+        if !vistas.insert(caracteristica) {
+            return error(campo(), "caracteristica repetida");
+        }
+    }
+    if Setor::natural(&jogador.posicoes).is_none() {
+        return error("posicoes".to_owned(), "falta uma posicao Natural");
+    }
+    Ok(())
 }
 
 fn check_references(r: &Records) -> Result<(), PackError> {
@@ -329,7 +455,10 @@ fn check_squad(clube: &Clube) -> Result<(), PackError> {
         MIN_PROFISSIONAIS,
     );
     for (setor, rotulo, minimo) in COTAS {
-        let tem = clube.profissionais.iter().filter(|j| j.posicao == setor);
+        let tem = clube
+            .profissionais
+            .iter()
+            .filter(|j| Setor::natural(&j.posicoes) == Some(setor));
         require(rotulo, tem.count(), minimo);
     }
     require("juniores", clube.juniores.len(), MIN_JUNIORES);

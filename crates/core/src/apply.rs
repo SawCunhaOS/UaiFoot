@@ -35,9 +35,9 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
         Command::Create { entity, .. } => return create(world, entity).map(Applied::Created),
         Command::DeltaMoral { jogador, delta } => {
             let player = world.jogadores.get_mut(existing(jogador)?)?;
-            let moral = i64::from(player.moral).saturating_add(delta);
+            let moral = i64::from(player.estado.moral).saturating_add(delta);
             // o clamp garante que cabe em u8
-            player.moral = moral.clamp(MORAL_MIN, MORAL_MAX) as u8;
+            player.estado.moral = moral.clamp(MORAL_MIN, MORAL_MAX) as u8;
         }
         Command::DeltaCapacidade { estadio, delta } => {
             let stadium = world.estadios.get_mut(existing(estadio)?)?;
@@ -192,7 +192,7 @@ fn existing<Id>(reference: Ref<Id>) -> Result<Id, CoreError> {
 fn create(world: &mut World, entity: NewEntity) -> Result<AllocatedId, CoreError> {
     match entity {
         NewEntity::Player(mut player) => {
-            player.moral = i64::from(player.moral).clamp(MORAL_MIN, MORAL_MAX) as u8;
+            player.estado.moral = i64::from(player.estado.moral).clamp(MORAL_MIN, MORAL_MAX) as u8;
             let id = PlayerId(world.ids.player);
             let next = following(id)?;
             world.jogadores.insert(id, player)?;

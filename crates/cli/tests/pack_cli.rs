@@ -109,7 +109,11 @@ fn hidden_files_are_ignored_and_bad_squads_rejected() -> TestResult {
     assert_ok(build(&source, &out)?)?;
 
     let club = fs::read_to_string(source.join(CLUB))?;
-    fs::write(source.join(CLUB), club.replacen("\"GOL\"", "\"DEF\"", 1))?;
+    // o diretorio dos fontes tambem pode ser validado
+    let validate = || uaifoot().args(["pack", "validate"]).arg(&source).output();
+    assert_ok(validate()?)?;
+    fs::write(source.join(CLUB), club.replacen("\"GOL\"", "\"ZAG\"", 1))?;
+    assert_rejected(validate()?, "GOL: 2 de 3")?;
     assert_rejected(
         build(&source, &out)?,
         "elenco invalido no clube \"atletico-brumavento\": GOL: 2 de 3",

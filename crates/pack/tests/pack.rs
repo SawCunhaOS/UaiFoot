@@ -202,12 +202,14 @@ fn rejects_insufficient_squads() -> TestResult {
             motivo: "profissionais: 22 de 23, ATA: 4 de 5".to_owned(),
         }
     );
-    let keepers = edited(CLUB, |c| c["profissionais"][0]["posicao"] = json!("DEF"))?;
+    let keepers = edited(CLUB, |c| {
+        c["profissionais"][0]["posicoes"] = json!({"ZAG": "Natural"});
+    })?;
     assert!(keepers.to_string().contains("GOL: 2 de 3"), "{keepers}");
     // posicoes 3..11 sao DEF e 11..18 MEI
     for (at, expected) in [(3, "DEF: 7 de 8"), (11, "MEI: 6 de 7")] {
         let error = edited(CLUB, |c| {
-            c["profissionais"][at]["posicao"] = json!("ATA");
+            c["profissionais"][at]["posicoes"] = json!({"CA": "Natural"});
         })?;
         assert!(error.to_string().contains(expected), "{error}");
     }
@@ -405,7 +407,7 @@ fn rejects_duplicate_ids_and_bad_records() -> TestResult {
         ("/id", json!("Maiusculo")),
         ("/cores/primaria", json!("azul")),
         ("/profissionais/0/nascimento", json!("2001-02-30")),
-        ("/profissionais/0/posicao", json!("LIB")),
+        ("/profissionais/0/posicoes", json!({"LIB": "Natural"})),
         ("/tecnico", json!(null)),
     ] {
         let error = edited(CLUB, |c| {
@@ -450,12 +452,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
         rejected(&files)?,
         PackError::UnknownSchemaVersion {
             encontrada: 99,
-            suportada: 1
+            suportada: 2
         }
     );
     // campo desconhecido: a sonda de versao o percorre recursivamente
     let deep = format!(
-        "(schema_version: 1, x: {}{})",
+        "(schema_version: 2, x: {}{})",
         "[".repeat(100_000),
         "]".repeat(100_000)
     );
@@ -470,12 +472,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
     let mut named = sample()?;
     named.insert(
         "manifest.ron".to_owned(),
-        b"PackManifest(schema_version: 1, name: \"sample\", date: \"2026-11-29\")".to_vec(),
+        b"PackManifest(schema_version: 2, name: \"sample\", date: \"2026-11-29\")".to_vec(),
     );
     build(&named)?;
     for bad in [
-        "(schema_version: 1, name: \"a+b\", date: \"2026-11-29\")",
-        "(schema_version: 1, name: \"a\", date: \"ontem\")",
+        "(schema_version: 2, name: \"a+b\", date: \"2026-11-29\")",
+        "(schema_version: 2, name: \"a\", date: \"ontem\")",
     ] {
         files.insert("manifest.ron".to_owned(), bad.as_bytes().to_vec());
         let error = rejected(&files)?;
@@ -641,5 +643,103 @@ fn virada_must_be_a_day_that_exists_every_year() -> TestResult {
             "{mes}/{dia}: {error}"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn rejects_invalid_players_naming_player_and_field() -> TestResult {
+    let id = serde_json::from_slice::<Value>(sample()?.get(CLUB).ok_or("sem clube")?)?["juniores"]
+        [0]["id"]
+        .clone();
+    for (field, value, expected) in [
+        (
+            "/atributos/tecnicos/passe",
+            json!(0),
+            "atributos.tecnicos.passe",
+        ),
+        (
+            "/atributos/goleiro/posicionamento",
+            json!(100),
+            "atributos.goleiro.posicionamento",
+        ),
+        ("/potencial", json!(0), "potencial"),
+        ("/potencial", json!(100), "potencial"),
+        ("/estado", json!({"moral": 100}), "estado.moral"),
+        ("/estado", json!({"forma": 0}), "estado.forma"),
+        ("/estado", json!({"condicao": 101}), "estado.condicao"),
+        (
+            "/caracteristicas",
+            json!(["Veloz", "Lider", "Muralha"]),
+            "caracteristicas",
+        ),
+        ("/caracteristicas", json!(["Goleador"]), "caracteristicas"),
+        (
+            "/caracteristicas",
+            json!(["Veloz", "Veloz"]),
+            "caracteristicas",
+        ),
+        ("/posicoes", json!({"CA": "Adaptado"}), "posicoes"),
+        ("/posicoes", json!({}), "posicoes"),
+    ] {
+        let error = edited(CLUB, |c| {
+            if let Some(slot) = c["juniores"][0].pointer_mut(field) {
+                *slot = value.clone();
+            }
+        })?;
+        assert!(
+            matches!(&error, PackError::InvalidPlayer { caminho, jogador, campo, .. }
+                if caminho == CLUB && id == jogador.as_str() && campo == expected),
+            "{field} {value}: {error}"
+        );
+    }
+
+    // os limites validos passam, e o estado e opcional
+    let mut files = sample()?;
+    let mut club: Value = serde_json::from_slice(files.get(CLUB).ok_or("sem clube")?)?;
+    let player = &mut club["juniores"][0];
+    player["atributos"]["tecnicos"]["passe"] = json!(1);
+    player["potencial"] = json!(99);
+    player["caracteristicas"] = json!(["Veloz", "Lider"]);
+    player.as_object_mut().ok_or("sem objeto")?.remove("estado");
+    files.insert(CLUB.to_owned(), serde_json::to_vec(&club)?);
+    build(&files)?;
+    Ok(())
+}
+
+#[test]
+fn rejects_bad_player_rules() -> TestResult {
+    let path = "regras/jogadores.ron";
+    for (from, to, expected) in [
+        ("\"PegadorDePenalti\",", "", "caracteristicas"),
+        ("\"PegadorDePenalti\"", "\"Veloz\"", "caracteristicas"),
+        ("\"PegadorDePenalti\"", "\"\"", "caracteristicas"),
+        ("natural: 0", "natural: 10001", "perdas_bps"),
+        ("adaptado: 1000", "adaptado: 10001", "perdas_bps"),
+        ("improvisado: 2500", "improvisado: 10001", "perdas_bps"),
+        ("muito_alto: 82", "muito_alto: 70", "faixas_potencial"),
+        ("(alto: 70", "(alto: 0", "faixas_potencial"),
+        ("muito_alto: 82", "muito_alto: 100", "faixas_potencial"),
+        ("Reflexo: 3500", "Reflexo: 3499", "pesos de GOL"),
+        ("        CA: {", "        // CA: {", "pesos de CA"),
+    ] {
+        let mut files = sample()?;
+        let text = String::from_utf8(files.get(path).ok_or("sem regras")?.clone())?;
+        assert!(text.contains(from), "{from}");
+        files.insert(path.to_owned(), text.replacen(from, to, 1).into_bytes());
+        let error = rejected(&files)?;
+        assert!(
+            matches!(&error, PackError::InvalidRecord { caminho, motivo, .. }
+                if caminho == path && motivo.contains(expected)),
+            "{to}: {error}"
+        );
+    }
+    let mut files = sample()?;
+    files.remove(path);
+    assert_eq!(
+        rejected(&files)?,
+        PackError::MissingFile {
+            caminho: "regras/jogadores.ron"
+        }
+    );
     Ok(())
 }

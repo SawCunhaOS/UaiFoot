@@ -42,7 +42,15 @@ pub fn build(dir: &Path, out: Option<&Path>) -> CmdResult {
     Ok(())
 }
 
+/// Aceita um `.uaipack` ou o diretorio dos fontes (que nada grava).
 pub fn validate(file: &Path) -> CmdResult {
+    if file.is_dir() {
+        let mut files = PackFiles::new();
+        read_dir(file, "", &mut files, &mut 0)?;
+        let (_, summary) = build_pack(&files).map_err(|e| format!("{}: {e}", file.display()))?;
+        report(file, &summary);
+        return Ok(());
+    }
     let bytes = read_capped(file, MAX_PACK_BYTES)?;
     let summary = validate_pack(&bytes).map_err(|e| format!("{}: {e}", file.display()))?;
     report(file, &summary);

@@ -3,9 +3,12 @@
 //! Os parametros de tipo permitem reusar o mesmo registro no fonte (referencias
 //! e datas em texto, valores padrao) e depois da carga (IDs numericos).
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use uaifoot_core::Date;
-pub use uaifoot_core::{Cores, Setor, Uniforme};
+use uaifoot_core::rules::{Familiarity, Position, TraitId};
+pub use uaifoot_core::{Attributes, Cores, Setor, Uniforme};
 
 /// Tecnico ou arbitro.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -25,7 +28,39 @@ pub struct Jogador<N = String, D = String> {
     pub pais: N,
     /// `AAAA-MM-DD` no fonte.
     pub nascimento: D,
-    pub posicao: Setor,
+    pub atributos: Attributes,
+    pub potencial: u8,
+    #[serde(default)]
+    pub caracteristicas: Vec<TraitId>,
+    pub posicoes: BTreeMap<Position, Familiarity>,
+    #[serde(default)]
+    pub estado: Estado,
+}
+
+/// Estado inicial de um jogador; o que faltar fica no padrao.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Estado {
+    /// Ausente: sorteada pela seed na criacao do save.
+    pub moral: Option<u8>,
+    pub condicao: u8,
+    pub forma: u8,
+    /// Dias de lesao; 0 = apto.
+    pub lesao: u16,
+    /// Jogos de suspensao; 0 = liberado.
+    pub suspensao: u8,
+}
+
+impl Default for Estado {
+    fn default() -> Self {
+        Self {
+            moral: None,
+            condicao: 100,
+            forma: 50,
+            lesao: 0,
+            suspensao: 0,
+        }
+    }
 }
 
 /// `clubes/<id>.json`, com o elenco e o tecnico.

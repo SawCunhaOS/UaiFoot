@@ -1,0 +1,24 @@
+// regras de jogador, validas para o mundo inteiro; pesos e perdas em pontos-base
+(
+    perdas_bps: (natural: 0, adaptado: 1000, improvisado: 2500),
+    faixas_potencial: (alto: 70, muito_alto: 82),
+    caracteristicas: [
+        "Finalizador", "Cabeceador", "Driblador", "Armador", "Marcador",
+        "Veloz", "CobradorDeFalta", "Lider", "Muralha", "PegadorDePenalti",
+    ],
+    // cada posicao soma 10000
+    pesos: {
+        GOL: {Reflexo: 3500, PosicionamentoGoleiro: 2800, SaidaDoGol: 2200, Decisao: 800, Lideranca: 300, Passe: 400},
+        ZAG: {Desarme: 2500, Cabeceio: 1800, Posicionamento: 2000, Forca: 1500, Velocidade: 900, Decisao: 800, Passe: 500},
+        LD: {Velocidade: 2000, Cruzamento: 1800, Desarme: 1800, Resistencia: 1600, Posicionamento: 1200, Passe: 1000, Drible: 600},
+        LE: {Velocidade: 2000, Cruzamento: 1800, Desarme: 1800, Resistencia: 1600, Posicionamento: 1200, Passe: 1000, Drible: 600},
+        ALA: {Cruzamento: 2100, Velocidade: 2000, Resistencia: 1900, Drible: 1400, Passe: 1200, Desarme: 900, Posicionamento: 500},
+        VOL: {Desarme: 2500, Posicionamento: 2000, Passe: 1700, Resistencia: 1400, Forca: 1200, Decisao: 1200},
+        MC: {Passe: 2600, Decisao: 2000, Resistencia: 1500, Posicionamento: 1300, Drible: 1000, Desarme: 1000, Finalizacao: 600},
+        MEI: {Passe: 2500, Drible: 2200, Decisao: 2000, Finalizacao: 1500, Cruzamento: 800, Velocidade: 600, Posicionamento: 400},
+        PD: {Velocidade: 2400, Drible: 2400, Cruzamento: 1800, Finalizacao: 1500, Passe: 1000, Resistencia: 900},
+        PE: {Velocidade: 2400, Drible: 2400, Cruzamento: 1800, Finalizacao: 1500, Passe: 1000, Resistencia: 900},
+        SA: {Finalizacao: 2400, Drible: 1900, Passe: 1500, Decisao: 1500, Velocidade: 1500, Posicionamento: 1200},
+        CA: {Finalizacao: 3200, Cabeceio: 1800, Posicionamento: 1800, Forca: 1300, Velocidade: 1000, Decisao: 900},
+    },
+)

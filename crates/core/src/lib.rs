@@ -19,7 +19,10 @@ pub use apply::{AllocatedId, Applied, apply, apply_stage_batch, check_options};
 pub use arena::Arena;
 pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand};
 pub use cycle::{default_systems, run_day};
-pub use entities::{Club, Coach, Cores, Nation, Player, Referee, Setor, Stadium, Uniforme};
+pub use entities::{
+    Attributes, Club, Coach, Cores, GoalkeeperAttrs, MentalAttrs, Nation, PhysicalAttrs, Player,
+    PlayerState, Referee, Setor, Stadium, TechnicalAttrs, Uniforme, forca_efetiva_posicao,
+};
 pub use error::CoreError;
 pub use events::{EventKind, EventPriority, GameEvent, GameEventKind};
 pub use ids::{

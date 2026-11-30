@@ -30,161 +30,1036 @@
       "nome": "Tisio Ostonte",
       "pais": "valdoria",
       "nascimento": "2000-10-12",
-      "posicao": "GOL"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 25,
+          "passe": 24,
+          "drible": 26,
+          "cruzamento": 29,
+          "desarme": 35,
+          "cabeceio": 28
+        },
+        "fisicos": {
+          "velocidade": 54,
+          "resistencia": 60,
+          "forca": 57
+        },
+        "mentais": {
+          "posicionamento": 54,
+          "decisao": 52,
+          "lideranca": 63,
+          "temperamento": 60
+        },
+        "goleiro": {
+          "reflexo": 69,
+          "posicionamento": 71,
+          "saida_do_gol": 79
+        }
+      },
+      "potencial": 69,
+      "caracteristicas": [
+        "Muralha",
+        "PegadorDePenalti"
+      ],
+      "posicoes": {
+        "GOL": "Natural"
+      },
+      "estado": {
+        "condicao": 92,
+        "forma": 61,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0182",
       "nome": "Adedir Alvareto",
       "pais": "valdoria",
       "nascimento": "2000-12-14",
-      "posicao": "GOL"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 36,
+          "passe": 21,
+          "drible": 30,
+          "cruzamento": 36,
+          "desarme": 31,
+          "cabeceio": 32
+        },
+        "fisicos": {
+          "velocidade": 59,
+          "resistencia": 61,
+          "forca": 52
+        },
+        "mentais": {
+          "posicionamento": 55,
+          "decisao": 57,
+          "lideranca": 61,
+          "temperamento": 59
+        },
+        "goleiro": {
+          "reflexo": 65,
+          "posicionamento": 72,
+          "saida_do_gol": 63
+        }
+      },
+      "potencial": 69,
+      "caracteristicas": [],
+      "posicoes": {
+        "GOL": "Natural"
+      },
+      "estado": {
+        "condicao": 94,
+        "forma": 45,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0183",
       "nome": "Ranildo Mardino",
       "pais": "valdoria",
       "nascimento": "1996-09-28",
-      "posicao": "GOL"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 42,
+          "passe": 43,
+          "drible": 42,
+          "cruzamento": 43,
+          "desarme": 33,
+          "cabeceio": 35
+        },
+        "fisicos": {
+          "velocidade": 68,
+          "resistencia": 68,
+          "forca": 70
+        },
+        "mentais": {
+          "posicionamento": 69,
+          "decisao": 55,
+          "lideranca": 67,
+          "temperamento": 60
+        },
+        "goleiro": {
+          "reflexo": 81,
+          "posicionamento": 72,
+          "saida_do_gol": 76
+        }
+      },
+      "potencial": 74,
+      "caracteristicas": [],
+      "posicoes": {
+        "GOL": "Natural"
+      },
+      "estado": {
+        "condicao": 90,
+        "forma": 42,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0184",
       "nome": "Brolmo Selvuz",
       "pais": "valdoria",
       "nascimento": "2003-04-11",
-      "posicao": "DEF"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 60,
+          "passe": 63,
+          "drible": 47,
+          "cruzamento": 59,
+          "desarme": 77,
+          "cabeceio": 66
+        },
+        "fisicos": {
+          "velocidade": 50,
+          "resistencia": 50,
+          "forca": 66
+        },
+        "mentais": {
+          "posicionamento": 73,
+          "decisao": 57,
+          "lideranca": 54,
+          "temperamento": 59
+        },
+        "goleiro": {
+          "reflexo": 15,
+          "posicionamento": 18,
+          "saida_do_gol": 17
+        }
+      },
+      "potencial": 72,
+      "caracteristicas": [
+        "Lider",
+        "Cabeceador"
+      ],
+      "posicoes": {
+        "ZAG": "Natural"
+      },
+      "estado": {
+        "condicao": 90,
+        "forma": 59,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0185",
       "nome": "Favane Brimado",
       "pais": "valdoria",
       "nascimento": "2001-12-16",
-      "posicao": "DEF"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 62,
+          "passe": 53,
+          "drible": 68,
+          "cruzamento": 67,
+          "desarme": 76,
+          "cabeceio": 68
+        },
+        "fisicos": {
+          "velocidade": 65,
+          "resistencia": 61,
+          "forca": 75
+        },
+        "mentais": {
+          "posicionamento": 75,
+          "decisao": 65,
+          "lideranca": 52,
+          "temperamento": 55
+        },
+        "goleiro": {
+          "reflexo": 20,
+          "posicionamento": 10,
+          "saida_do_gol": 18
+        }
+      },
+      "potencial": 71,
+      "caracteristicas": [],
+      "posicoes": {
+        "ZAG": "Natural",
+        "VOL": "Adaptado"
+      },
+      "estado": {
+        "condicao": 91,
+        "forma": 41,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0186",
       "nome": "Farson Novino",
       "pais": "valdoria",
       "nascimento": "1998-10-09",
-      "posicao": "DEF"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 51,
+          "passe": 49,
+          "drible": 56,
+          "cruzamento": 51,
+          "desarme": 69,
+          "cabeceio": 67
+        },
+        "fisicos": {
+          "velocidade": 63,
+          "resistencia": 63,
+          "forca": 72
+        },
+        "mentais": {
+          "posicionamento": 69,
+          "decisao": 59,
+          "lideranca": 50,
+          "temperamento": 49
+        },
+        "goleiro": {
+          "reflexo": 20,
+          "posicionamento": 14,
+          "saida_do_gol": 19
+        }
+      },
+      "potencial": 72,
+      "caracteristicas": [],
+      "posicoes": {
+        "LD": "Natural",
+        "ALA": "Adaptado"
+      },
+      "estado": {
+        "condicao": 96,
+        "forma": 52,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0187",
       "nome": "Guisio Quinteira",
       "pais": "valdoria",
       "nascimento": "1992-07-08",
-      "posicao": "DEF"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 59,
+          "passe": 61,
+          "drible": 50,
+          "cruzamento": 54,
+          "desarme": 76,
+          "cabeceio": 64
+        },
+        "fisicos": {
+          "velocidade": 53,
+          "resistencia": 51,
+          "forca": 63
+        },
+        "mentais": {
+          "posicionamento": 74,
+          "decisao": 56,
+          "lideranca": 64,
+          "temperamento": 57
+        },
+        "goleiro": {
+          "reflexo": 5,
+          "posicionamento": 19,
+          "saida_do_gol": 9
+        }
+      },
+      "potencial": 78,
+      "caracteristicas": [],
+      "posicoes": {
+        "LE": "Natural",
+        "ALA": "Adaptado"
+      },
+      "estado": {
+        "condicao": 93,
+        "forma": 63,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0188",
       "nome": "Ordir Ostares",
       "pais": "valdoria",
       "nascimento": "2002-09-10",
-      "posicao": "DEF"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 56,
+          "passe": 68,
+          "drible": 61,
+          "cruzamento": 59,
+          "desarme": 70,
+          "cabeceio": 76
+        },
+        "fisicos": {
+          "velocidade": 59,
+          "resistencia": 62,
+          "forca": 77
+        },
+        "mentais": {
+          "posicionamento": 77,
+          "decisao": 58,
+          "lideranca": 68,
+          "temperamento": 58
+        },
+        "goleiro": {
+          "reflexo": 11,
+          "posicionamento": 6,
+          "saida_do_gol": 9
+        }
+      },
+      "potencial": 82,
+      "caracteristicas": [
+        "Veloz"
+      ],
+      "posicoes": {
+        "ZAG": "Natural",
+        "LD": "Adaptado"
+      },
+      "estado": {
+        "condicao": 100,
+        "forma": 44,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0189",
       "nome": "Guimar Brimuz",
       "pais": "valdoria",
       "nascimento": "2002-12-28",
-      "posicao": "DEF"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 60,
+          "passe": 65,
+          "drible": 51,
+          "cruzamento": 53,
+          "desarme": 71,
+          "cabeceio": 69
+        },
+        "fisicos": {
+          "velocidade": 66,
+          "resistencia": 57,
+          "forca": 79
+        },
+        "mentais": {
+          "posicionamento": 81,
+          "decisao": 53,
+          "lideranca": 55,
+          "temperamento": 53
+        },
+        "goleiro": {
+          "reflexo": 10,
+          "posicionamento": 16,
+          "saida_do_gol": 19
+        }
+      },
+      "potencial": 79,
+      "caracteristicas": [],
+      "posicoes": {
+        "ALA": "Natural",
+        "LE": "Adaptado"
+      },
+      "estado": {
+        "condicao": 85,
+        "forma": 64,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0190",
       "nome": "Ivesio Dornonte",
       "pais": "valdoria",
       "nascimento": "2002-06-21",
-      "posicao": "DEF"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 63,
+          "passe": 60,
+          "drible": 50,
+          "cruzamento": 53,
+          "desarme": 63,
+          "cabeceio": 64
+        },
+        "fisicos": {
+          "velocidade": 58,
+          "resistencia": 64,
+          "forca": 64
+        },
+        "mentais": {
+          "posicionamento": 62,
+          "decisao": 48,
+          "lideranca": 48,
+          "temperamento": 60
+        },
+        "goleiro": {
+          "reflexo": 11,
+          "posicionamento": 4,
+          "saida_do_gol": 18
+        }
+      },
+      "potencial": 67,
+      "caracteristicas": [],
+      "posicoes": {
+        "ZAG": "Natural"
+      },
+      "estado": {
+        "condicao": 93,
+        "forma": 62,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0191",
       "nome": "Ormar Hulmonte",
       "pais": "valdoria",
       "nascimento": "2005-03-11",
-      "posicao": "DEF"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 58,
+          "passe": 73,
+          "drible": 73,
+          "cruzamento": 61,
+          "desarme": 76,
+          "cabeceio": 82
+        },
+        "fisicos": {
+          "velocidade": 57,
+          "resistencia": 71,
+          "forca": 86
+        },
+        "mentais": {
+          "posicionamento": 86,
+          "decisao": 64,
+          "lideranca": 71,
+          "temperamento": 64
+        },
+        "goleiro": {
+          "reflexo": 19,
+          "posicionamento": 17,
+          "saida_do_gol": 16
+        }
+      },
+      "potencial": 75,
+      "caracteristicas": [],
+      "posicoes": {
+        "ZAG": "Natural",
+        "VOL": "Adaptado"
+      },
+      "estado": {
+        "condicao": 87,
+        "forma": 50,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0192",
       "nome": "Honildo Gravonte",
       "pais": "valdoria",
       "nascimento": "1998-03-11",
-      "posicao": "MEI"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 54,
+          "passe": 64,
+          "drible": 66,
+          "cruzamento": 61,
+          "desarme": 53,
+          "cabeceio": 56
+        },
+        "fisicos": {
+          "velocidade": 55,
+          "resistencia": 72,
+          "forca": 54
+        },
+        "mentais": {
+          "posicionamento": 50,
+          "decisao": 68,
+          "lideranca": 47,
+          "temperamento": 59
+        },
+        "goleiro": {
+          "reflexo": 18,
+          "posicionamento": 15,
+          "saida_do_gol": 11
+        }
+      },
+      "potencial": 70,
+      "caracteristicas": [
+        "Driblador",
+        "Armador"
+      ],
+      "posicoes": {
+        "VOL": "Natural",
+        "ZAG": "Adaptado"
+      },
+      "estado": {
+        "condicao": 93,
+        "forma": 47,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0193",
       "nome": "Sevaldo Osteira",
       "pais": "valdoria",
       "nascimento": "2005-08-13",
-      "posicao": "MEI"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 60,
+          "passe": 70,
+          "drible": 71,
+          "cruzamento": 50,
+          "desarme": 62,
+          "cabeceio": 58
+        },
+        "fisicos": {
+          "velocidade": 59,
+          "resistencia": 67,
+          "forca": 63
+        },
+        "mentais": {
+          "posicionamento": 57,
+          "decisao": 73,
+          "lideranca": 62,
+          "temperamento": 53
+        },
+        "goleiro": {
+          "reflexo": 8,
+          "posicionamento": 19,
+          "saida_do_gol": 11
+        }
+      },
+      "potencial": 76,
+      "caracteristicas": [
+        "Marcador"
+      ],
+      "posicoes": {
+        "MC": "Natural",
+        "VOL": "Adaptado"
+      },
+      "estado": {
+        "condicao": 89,
+        "forma": 53,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0194",
       "nome": "Lurin Selvado",
       "pais": "valdoria",
       "nascimento": "2001-08-02",
-      "posicao": "MEI"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 63,
+          "passe": 70,
+          "drible": 80,
+          "cruzamento": 70,
+          "desarme": 62,
+          "cabeceio": 64
+        },
+        "fisicos": {
+          "velocidade": 58,
+          "resistencia": 77,
+          "forca": 68
+        },
+        "mentais": {
+          "posicionamento": 64,
+          "decisao": 69,
+          "lideranca": 61,
+          "temperamento": 55
+        },
+        "goleiro": {
+          "reflexo": 18,
+          "posicionamento": 20,
+          "saida_do_gol": 18
+        }
+      },
+      "potencial": 74,
+      "caracteristicas": [
+        "Driblador",
+        "Marcador"
+      ],
+      "posicoes": {
+        "MEI": "Natural",
+        "MC": "Adaptado"
+      },
+      "estado": {
+        "condicao": 93,
+        "forma": 43,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0195",
       "nome": "Druvane Quintim",
       "pais": "valdoria",
       "nascimento": "2003-08-28",
-      "posicao": "MEI"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 58,
+          "passe": 70,
+          "drible": 75,
+          "cruzamento": 49,
+          "desarme": 51,
+          "cabeceio": 57
+        },
+        "fisicos": {
+          "velocidade": 54,
+          "resistencia": 69,
+          "forca": 56
+        },
+        "mentais": {
+          "posicionamento": 55,
+          "decisao": 63,
+          "lideranca": 60,
+          "temperamento": 60
+        },
+        "goleiro": {
+          "reflexo": 5,
+          "posicionamento": 20,
+          "saida_do_gol": 14
+        }
+      },
+      "potencial": 73,
+      "caracteristicas": [
+        "Armador"
+      ],
+      "posicoes": {
+        "MC": "Natural",
+        "MEI": "Adaptado"
+      },
+      "estado": {
+        "condicao": 96,
+        "forma": 52,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0196",
       "nome": "Drudir Brimado",
       "pais": "valdoria",
       "nascimento": "2002-08-03",
-      "posicao": "MEI"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 70,
+          "passe": 72,
+          "drible": 80,
+          "cruzamento": 63,
+          "desarme": 58,
+          "cabeceio": 62
+        },
+        "fisicos": {
+          "velocidade": 71,
+          "resistencia": 86,
+          "forca": 56
+        },
+        "mentais": {
+          "posicionamento": 59,
+          "decisao": 71,
+          "lideranca": 56,
+          "temperamento": 61
+        },
+        "goleiro": {
+          "reflexo": 17,
+          "posicionamento": 17,
+          "saida_do_gol": 9
+        }
+      },
+      "potencial": 79,
+      "caracteristicas": [
+        "Marcador"
+      ],
+      "posicoes": {
+        "VOL": "Natural"
+      },
+      "estado": {
+        "condicao": 95,
+        "forma": 47,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0197",
       "nome": "Orrin Ruskares",
       "pais": "valdoria",
       "nascimento": "1993-01-28",
-      "posicao": "MEI"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 57,
+          "passe": 70,
+          "drible": 68,
+          "cruzamento": 64,
+          "desarme": 57,
+          "cabeceio": 64
+        },
+        "fisicos": {
+          "velocidade": 59,
+          "resistencia": 69,
+          "forca": 59
+        },
+        "mentais": {
+          "posicionamento": 63,
+          "decisao": 72,
+          "lideranca": 63,
+          "temperamento": 51
+        },
+        "goleiro": {
+          "reflexo": 8,
+          "posicionamento": 5,
+          "saida_do_gol": 16
+        }
+      },
+      "potencial": 76,
+      "caracteristicas": [
+        "Marcador"
+      ],
+      "posicoes": {
+        "VOL": "Natural",
+        "ZAG": "Adaptado"
+      },
+      "estado": {
+        "condicao": 85,
+        "forma": 40,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0198",
       "nome": "Sedir Korvato",
       "pais": "valdoria",
       "nascimento": "2002-01-18",
-      "posicao": "MEI"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 53,
+          "passe": 77,
+          "drible": 74,
+          "cruzamento": 60,
+          "desarme": 56,
+          "cabeceio": 53
+        },
+        "fisicos": {
+          "velocidade": 66,
+          "resistencia": 77,
+          "forca": 62
+        },
+        "mentais": {
+          "posicionamento": 57,
+          "decisao": 69,
+          "lideranca": 54,
+          "temperamento": 68
+        },
+        "goleiro": {
+          "reflexo": 10,
+          "posicionamento": 8,
+          "saida_do_gol": 8
+        }
+      },
+      "potencial": 80,
+      "caracteristicas": [],
+      "posicoes": {
+        "MC": "Natural",
+        "VOL": "Adaptado"
+      },
+      "estado": {
+        "condicao": 92,
+        "forma": 47,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0199",
       "nome": "Juvaldo Dorneto",
       "pais": "valdoria",
       "nascimento": "1996-03-19",
-      "posicao": "ATA"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 66,
+          "passe": 50,
+          "drible": 78,
+          "cruzamento": 65,
+          "desarme": 56,
+          "cabeceio": 52
+        },
+        "fisicos": {
+          "velocidade": 63,
+          "resistencia": 63,
+          "forca": 65
+        },
+        "mentais": {
+          "posicionamento": 65,
+          "decisao": 55,
+          "lideranca": 52,
+          "temperamento": 64
+        },
+        "goleiro": {
+          "reflexo": 10,
+          "posicionamento": 10,
+          "saida_do_gol": 14
+        }
+      },
+      "potencial": 72,
+      "caracteristicas": [
+        "Finalizador"
+      ],
+      "posicoes": {
+        "CA": "Natural",
+        "SA": "Adaptado"
+      },
+      "estado": {
+        "condicao": 92,
+        "forma": 50,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0200",
       "nome": "Elosio Ruskuz",
       "pais": "valdoria",
       "nascimento": "1995-03-06",
-      "posicao": "ATA"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 76,
+          "passe": 61,
+          "drible": 80,
+          "cruzamento": 59,
+          "desarme": 65,
+          "cabeceio": 56
+        },
+        "fisicos": {
+          "velocidade": 75,
+          "resistencia": 65,
+          "forca": 64
+        },
+        "mentais": {
+          "posicionamento": 86,
+          "decisao": 62,
+          "lideranca": 58,
+          "temperamento": 69
+        },
+        "goleiro": {
+          "reflexo": 17,
+          "posicionamento": 6,
+          "saida_do_gol": 14
+        }
+      },
+      "potencial": 77,
+      "caracteristicas": [],
+      "posicoes": {
+        "PD": "Natural",
+        "PE": "Adaptado"
+      },
+      "estado": {
+        "condicao": 95,
+        "forma": 50,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0201",
       "nome": "Tirson Istim",
       "pais": "valdoria",
       "nascimento": "2001-09-17",
-      "posicao": "ATA"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 68,
+          "passe": 55,
+          "drible": 68,
+          "cruzamento": 65,
+          "desarme": 63,
+          "cabeceio": 57
+        },
+        "fisicos": {
+          "velocidade": 81,
+          "resistencia": 65,
+          "forca": 59
+        },
+        "mentais": {
+          "posicionamento": 75,
+          "decisao": 53,
+          "lideranca": 54,
+          "temperamento": 68
+        },
+        "goleiro": {
+          "reflexo": 11,
+          "posicionamento": 6,
+          "saida_do_gol": 15
+        }
+      },
+      "potencial": 71,
+      "caracteristicas": [
+        "Finalizador",
+        "CobradorDeFalta"
+      ],
+      "posicoes": {
+        "PE": "Natural",
+        "PD": "Adaptado"
+      },
+      "estado": {
+        "condicao": 92,
+        "forma": 42,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0202",
       "nome": "Pedir Korvares",
       "pais": "valdoria",
       "nascimento": "1999-10-04",
-      "posicao": "ATA"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 80,
+          "passe": 72,
+          "drible": 82,
+          "cruzamento": 69,
+          "desarme": 59,
+          "cabeceio": 72
+        },
+        "fisicos": {
+          "velocidade": 74,
+          "resistencia": 73,
+          "forca": 63
+        },
+        "mentais": {
+          "posicionamento": 82,
+          "decisao": 60,
+          "lideranca": 69,
+          "temperamento": 66
+        },
+        "goleiro": {
+          "reflexo": 17,
+          "posicionamento": 18,
+          "saida_do_gol": 19
+        }
+      },
+      "potencial": 86,
+      "caracteristicas": [
+        "Finalizador"
+      ],
+      "posicoes": {
+        "SA": "Natural",
+        "MEI": "Adaptado"
+      },
+      "estado": {
+        "condicao": 89,
+        "forma": 65,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0203",
       "nome": "Luvane Lumeira",
       "pais": "valdoria",
       "nascimento": "1995-06-08",
-      "posicao": "ATA"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 74,
+          "passe": 66,
+          "drible": 71,
+          "cruzamento": 54,
+          "desarme": 60,
+          "cabeceio": 55
+        },
+        "fisicos": {
+          "velocidade": 80,
+          "resistencia": 64,
+          "forca": 58
+        },
+        "mentais": {
+          "posicionamento": 74,
+          "decisao": 50,
+          "lideranca": 62,
+          "temperamento": 63
+        },
+        "goleiro": {
+          "reflexo": 6,
+          "posicionamento": 6,
+          "saida_do_gol": 7
+        }
+      },
+      "potencial": 75,
+      "caracteristicas": [
+        "Driblador"
+      ],
+      "posicoes": {
+        "CA": "Natural"
+      },
+      "estado": {
+        "condicao": 93,
+        "forma": 50,
+        "lesao": 0,
+        "suspensao": 0
+      }
     }
   ],
   "juniores": [
@@ -193,49 +1068,316 @@
       "nome": "Adelton Dornonte",
       "pais": "valdoria",
       "nascimento": "2008-01-17",
-      "posicao": "GOL"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 22,
+          "passe": 17,
+          "drible": 25,
+          "cruzamento": 16,
+          "desarme": 11,
+          "cabeceio": 22
+        },
+        "fisicos": {
+          "velocidade": 41,
+          "resistencia": 35,
+          "forca": 48
+        },
+        "mentais": {
+          "posicionamento": 41,
+          "decisao": 51,
+          "lideranca": 50,
+          "temperamento": 43
+        },
+        "goleiro": {
+          "reflexo": 49,
+          "posicionamento": 60,
+          "saida_do_gol": 56
+        }
+      },
+      "potencial": 64,
+      "caracteristicas": [],
+      "posicoes": {
+        "GOL": "Natural"
+      },
+      "estado": {
+        "condicao": 95,
+        "forma": 48,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0205",
       "nome": "Selmo Javeira",
       "pais": "valdoria",
       "nascimento": "2008-04-06",
-      "posicao": "DEF"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 43,
+          "passe": 45,
+          "drible": 50,
+          "cruzamento": 50,
+          "desarme": 60,
+          "cabeceio": 68
+        },
+        "fisicos": {
+          "velocidade": 57,
+          "resistencia": 56,
+          "forca": 70
+        },
+        "mentais": {
+          "posicionamento": 68,
+          "decisao": 42,
+          "lideranca": 41,
+          "temperamento": 51
+        },
+        "goleiro": {
+          "reflexo": 8,
+          "posicionamento": 17,
+          "saida_do_gol": 13
+        }
+      },
+      "potencial": 83,
+      "caracteristicas": [],
+      "posicoes": {
+        "ZAG": "Natural"
+      },
+      "estado": {
+        "condicao": 92,
+        "forma": 46,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0206",
       "nome": "Bromar Eskonte",
       "pais": "valdoria",
       "nascimento": "2010-02-18",
-      "posicao": "DEF"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 46,
+          "passe": 56,
+          "drible": 47,
+          "cruzamento": 52,
+          "desarme": 60,
+          "cabeceio": 64
+        },
+        "fisicos": {
+          "velocidade": 57,
+          "resistencia": 58,
+          "forca": 68
+        },
+        "mentais": {
+          "posicionamento": 64,
+          "decisao": 55,
+          "lideranca": 54,
+          "temperamento": 49
+        },
+        "goleiro": {
+          "reflexo": 18,
+          "posicionamento": 20,
+          "saida_do_gol": 10
+        }
+      },
+      "potencial": 85,
+      "caracteristicas": [
+        "Cabeceador"
+      ],
+      "posicoes": {
+        "ZAG": "Natural",
+        "VOL": "Adaptado"
+      },
+      "estado": {
+        "condicao": 85,
+        "forma": 55,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0207",
       "nome": "Caerin Korveto",
       "pais": "valdoria",
       "nascimento": "2008-09-11",
-      "posicao": "MEI"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 56,
+          "passe": 69,
+          "drible": 59,
+          "cruzamento": 40,
+          "desarme": 44,
+          "cabeceio": 54
+        },
+        "fisicos": {
+          "velocidade": 41,
+          "resistencia": 61,
+          "forca": 42
+        },
+        "mentais": {
+          "posicionamento": 51,
+          "decisao": 57,
+          "lideranca": 55,
+          "temperamento": 45
+        },
+        "goleiro": {
+          "reflexo": 14,
+          "posicionamento": 5,
+          "saida_do_gol": 12
+        }
+      },
+      "potencial": 83,
+      "caracteristicas": [
+        "Armador"
+      ],
+      "posicoes": {
+        "VOL": "Natural",
+        "ZAG": "Adaptado"
+      },
+      "estado": {
+        "condicao": 100,
+        "forma": 56,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0208",
       "nome": "Nerson Ruskeira",
       "pais": "valdoria",
       "nascimento": "2009-06-28",
-      "posicao": "MEI"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 53,
+          "passe": 70,
+          "drible": 64,
+          "cruzamento": 45,
+          "desarme": 58,
+          "cabeceio": 58
+        },
+        "fisicos": {
+          "velocidade": 53,
+          "resistencia": 61,
+          "forca": 42
+        },
+        "mentais": {
+          "posicionamento": 47,
+          "decisao": 69,
+          "lideranca": 56,
+          "temperamento": 53
+        },
+        "goleiro": {
+          "reflexo": 14,
+          "posicionamento": 7,
+          "saida_do_gol": 11
+        }
+      },
+      "potencial": 73,
+      "caracteristicas": [
+        "CobradorDeFalta"
+      ],
+      "posicoes": {
+        "MC": "Natural",
+        "VOL": "Adaptado"
+      },
+      "estado": {
+        "condicao": 93,
+        "forma": 40,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0209",
       "nome": "Homar Alvareto",
       "pais": "valdoria",
       "nascimento": "2008-03-15",
-      "posicao": "ATA"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 59,
+          "passe": 43,
+          "drible": 53,
+          "cruzamento": 50,
+          "desarme": 44,
+          "cabeceio": 45
+        },
+        "fisicos": {
+          "velocidade": 59,
+          "resistencia": 38,
+          "forca": 44
+        },
+        "mentais": {
+          "posicionamento": 49,
+          "decisao": 49,
+          "lideranca": 36,
+          "temperamento": 37
+        },
+        "goleiro": {
+          "reflexo": 14,
+          "posicionamento": 20,
+          "saida_do_gol": 14
+        }
+      },
+      "potencial": 72,
+      "caracteristicas": [
+        "Finalizador"
+      ],
+      "posicoes": {
+        "CA": "Natural",
+        "SA": "Adaptado"
+      },
+      "estado": {
+        "condicao": 94,
+        "forma": 40,
+        "lesao": 0,
+        "suspensao": 0
+      }
     },
     {
       "id": "jog-sample-0210",
       "nome": "Druvane Cordares",
       "pais": "valdoria",
       "nascimento": "2008-06-22",
-      "posicao": "ATA"
+      "atributos": {
+        "tecnicos": {
+          "finalizacao": 59,
+          "passe": 45,
+          "drible": 71,
+          "cruzamento": 59,
+          "desarme": 51,
+          "cabeceio": 58
+        },
+        "fisicos": {
+          "velocidade": 58,
+          "resistencia": 55,
+          "forca": 47
+        },
+        "mentais": {
+          "posicionamento": 64,
+          "decisao": 58,
+          "lideranca": 51,
+          "temperamento": 54
+        },
+        "goleiro": {
+          "reflexo": 9,
+          "posicionamento": 11,
+          "saida_do_gol": 15
+        }
+      },
+      "potencial": 78,
+      "caracteristicas": [
+        "Driblador"
+      ],
+      "posicoes": {
+        "PD": "Natural",
+        "PE": "Adaptado"
+      },
+      "estado": {
+        "condicao": 90,
+        "forma": 46,
+        "lesao": 0,
+        "suspensao": 0
+      }
     }
   ]
 }

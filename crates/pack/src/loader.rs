@@ -6,11 +6,11 @@ use std::collections::BTreeMap;
 
 use uaifoot_core::{
     Arena, Club, ClubId, Coach, CoachId, Competition, CompetitionId, Date, EntityId,
-    FixedSaveOptions, IdCounters, NameTable, Nation, NationId, Player, PlayerId, Referee,
-    RefereeId, Sampling, SaveOptions, SeedTree, SimState, Slug, Stadium, StadiumId, SystemTag,
-    World,
+    FixedSaveOptions, IdCounters, NameTable, Nation, NationId, Player, PlayerId, PlayerState,
+    Referee, RefereeId, Sampling, SaveOptions, SeedTree, SimState, Slug, Stadium, StadiumId,
+    SystemTag, World,
 };
-use uaifoot_rules::{Calendario, CompetitionDef, RuleSet};
+use uaifoot_rules::{Calendario, CompetitionDef, PlayerRulesDef, RuleSet};
 
 use crate::archive::{self, MAX_UNPACKED_BYTES};
 use crate::schema::{self, Estadio, Jogador, Pessoa, Selecao};
@@ -24,6 +24,7 @@ pub type Clube = schema::Clube<NationId, CoachId, PlayerId>;
 pub struct Pack {
     pub manifest: PackManifest,
     pub regras: BTreeMap<String, RuleSet>,
+    pub regras_jogadores: PlayerRulesDef,
     pub competicoes: BTreeMap<String, CompetitionDef>,
     pub calendario: Calendario,
     pub estadios: BTreeMap<String, Estadio>,
@@ -112,7 +113,11 @@ fn index(manifest: PackManifest, records: Records) -> Result<Pack, PackError> {
                         id: j.id,
                         nome: j.nome,
                         nascimento,
-                        posicao: j.posicao,
+                        atributos: j.atributos,
+                        potencial: j.potencial,
+                        caracteristicas: j.caracteristicas,
+                        posicoes: j.posicoes,
+                        estado: j.estado,
                     };
                     insert(&mut jogadores, id, jogador)?;
                     Ok(id)
@@ -147,6 +152,7 @@ fn index(manifest: PackManifest, records: Records) -> Result<Pack, PackError> {
     Ok(Pack {
         manifest,
         regras: records.regras,
+        regras_jogadores: records.regras_jogadores,
         competicoes: records.competicoes,
         calendario: records.calendario,
         estadios: records.estadios,
@@ -242,22 +248,35 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
 
     let mut jogadores = Arena::new();
     for (id, j) in pack.jogadores.iter() {
-        let moral = SeedTree::stream(
-            seed,
-            SystemTag::GeracaoInicial,
-            PROPOSITO_MORAL,
-            data,
-            id.0,
-            None,
-        )
-        .range_inclusive(MORAL_MIN, MORAL_MAX)?;
+        let moral = match j.estado.moral {
+            Some(moral) => moral,
+            None => SeedTree::stream(
+                seed,
+                SystemTag::GeracaoInicial,
+                PROPOSITO_MORAL,
+                data,
+                id.0,
+                None,
+            )
+            .range_inclusive(MORAL_MIN, MORAL_MAX)?
+            .unsigned_abs() as u8,
+        };
         let player = Player {
             origem: slug(j.id.clone())?,
             nome: nomes.intern(&j.nome)?,
             pais: j.pais,
             nascimento: j.nascimento,
-            posicao: j.posicao,
-            moral: moral.unsigned_abs() as u8,
+            atributos: j.atributos,
+            potencial: j.potencial,
+            caracteristicas: j.caracteristicas.clone(),
+            posicoes: j.posicoes.clone(),
+            estado: PlayerState {
+                moral,
+                condicao: j.estado.condicao,
+                forma: j.estado.forma,
+                lesao: j.estado.lesao,
+                suspensao: j.estado.suspensao,
+            },
         };
         jogadores.insert(id, player)?;
     }
@@ -305,6 +324,7 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
         data,
         nomes,
         regras: pack.regras,
+        regras_jogadores: pack.regras_jogadores,
         competicoes,
         calendario: pack.calendario,
         selecoes,

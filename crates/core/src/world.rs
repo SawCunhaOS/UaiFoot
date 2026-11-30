@@ -8,22 +8,22 @@
 //! [`Dono`]; os campos ausentes da tabela sao imutaveis depois da criacao. A
 //! versao inspecionavel e [`Campo::dono`].
 //!
-//! | Campo                 | Dono                       |
-//! |-----------------------|----------------------------|
-//! | `data`                | fechamento do dia          |
-//! | `ids`                 | alocacao em `apply`        |
-//! | `comandos_do_usuario` | etapa `ComandosDoUsuario` (o `send` so enfileira) |
-//! | `opcoes`              | etapa `ComandosDoUsuario` |
-//! | `dias_desde_autosave` | fechamento do dia (o autosave do engine zera) |
-//! | `jogadores` (criacao) | etapa `Club`               |
-//! | `jogadores[].moral`   | etapa `Club` (so delta)    |
-//! | `estadios` (criacao)  | etapa `Club`               |
-//! | `estadios[].capacidade` | etapa `Club` (so delta)  |
+//! | Campo                      | Dono                                              |
+//! |----------------------------|---------------------------------------------------|
+//! | `data`                     | fechamento do dia                                 |
+//! | `ids`                      | alocacao em `apply`                               |
+//! | `comandos_do_usuario`      | etapa `ComandosDoUsuario` (o `send` so enfileira) |
+//! | `opcoes`                   | etapa `ComandosDoUsuario`                         |
+//! | `dias_desde_autosave`      | fechamento do dia (o autosave do engine zera)     |
+//! | `jogadores` (criacao)      | etapa `Club`                                      |
+//! | `jogadores[].estado.moral` | etapa `Club` (so delta)                           |
+//! | `estadios` (criacao)       | etapa `Club`                                      |
+//! | `estadios[].capacidade`    | etapa `Club` (so delta)                           |
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use uaifoot_rules::{Calendario, CompetitionDef, RuleSet};
+use uaifoot_rules::{Calendario, CompetitionDef, PlayerRulesDef, RuleSet};
 
 use crate::entities::{Club, Coach, Nation, Player, Referee, Stadium};
 use crate::{
@@ -45,6 +45,9 @@ pub struct World {
     pub nomes: NameTable,
     /// Por `id` textual de [`RuleSet`].
     pub regras: BTreeMap<String, RuleSet>,
+    /// Familiaridade, pesos por posicao, faixas de potencial e catalogo de
+    /// caracteristicas, validos para o mundo inteiro.
+    pub regras_jogadores: PlayerRulesDef,
     /// Todas as definicoes, de todas as faixas de temporada.
     pub competicoes: Arena<CompetitionId, Competition>,
     pub calendario: Calendario,

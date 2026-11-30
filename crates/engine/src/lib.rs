@@ -1,24 +1,30 @@
 //! Passos do dia, Views e protocolo.
 
+pub mod dto;
 pub mod error;
 pub mod pack_editor;
 pub mod session;
+pub mod views;
 
+pub use dto::PlayerView;
 pub use error::EngineError;
 pub use pack_editor::{MAX_PACK_BYTES, PackFiles, PackSummary, build_pack, validate_pack};
 pub use session::{
     AdvanceOutcome, GameSession, ModoAvanco, Progresso, ReferenceSessionSpec, ReferenceStep, load,
     new_game, replay, run_reference_session, run_until,
 };
+pub use uaifoot_core::rules::{Familiarity, Position, PotentialBand, TraitId};
 pub use uaifoot_core::{
-    Date, EventKind, FixedSaveOptions, GameEvent, ModoJogo, OpcaoAjustavel, OpcaoFixa, Stage,
-    UserCommand,
+    Attributes, Date, EventKind, FixedSaveOptions, GameEvent, GoalkeeperAttrs, MentalAttrs,
+    ModoJogo, NationId, OpcaoAjustavel, OpcaoFixa, PhysicalAttrs, PlayerId, PlayerState, Stage,
+    TechnicalAttrs, UserCommand,
 };
 pub use uaifoot_save::LIMITE_DESCOMPRIMIDO as MAX_SAVE_BYTES;
 pub use uaifoot_save::{
     FORMAT_VERSION, ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveError, SaveFile,
     SaveHeader, decode as decode_save, encode as encode_save,
 };
+pub use views::player_view;
 
 #[cfg(test)]
 mod tests {
@@ -31,7 +37,7 @@ mod tests {
     use std::path::Path;
     use std::time::{Duration, Instant};
 
-    use uaifoot_core::{CompetitionId, CoreError, Cores, Date, NationId, Setor, Slug, Uniforme};
+    use uaifoot_core::{CompetitionId, CoreError, Cores, Setor, Slug, Uniforme};
     use uaifoot_pack::PackError;
 
     use super::*;
@@ -188,10 +194,14 @@ mod tests {
             assert_eq!(name(player.nome)?, nome);
             assert_eq!(player.pais, club.pais);
             assert_eq!(player.nascimento, nascimento);
-            assert_eq!(player.posicao, Setor::Goleiro);
+            assert_eq!(player.setor(), Some(Setor::Goleiro));
         }
 
-        let morals: BTreeSet<u8> = world.jogadores.iter().map(|(_, p)| p.moral).collect();
+        let morals: BTreeSet<u8> = world
+            .jogadores
+            .iter()
+            .map(|(_, p)| p.estado.moral)
+            .collect();
         assert!(morals.iter().all(|m| (50..=70).contains(m)), "{morals:?}");
         assert!(morals.len() > 1, "{morals:?}");
 

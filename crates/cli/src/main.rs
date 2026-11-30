@@ -19,7 +19,7 @@ mod cmd_validate;
 
 const USAGE: &str = "uso:
   uaifoot pack build <dir> [-o <arquivo.uaipack>]
-  uaifoot pack validate <arquivo.uaipack>
+  uaifoot pack validate <arquivo.uaipack|diretorio>
   uaifoot new --pack <arquivo.uaipack> [--seed <n>] --out <save>
   uaifoot sim --save <save> (--days <n> | --until <aaaa-mm-dd>) [--threads <k>]
       (sim atualiza o proprio <save> com os dias simulados e, na frequencia do

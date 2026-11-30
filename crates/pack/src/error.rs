@@ -34,6 +34,13 @@ pub enum PackError {
         registro: String,
         motivo: String,
     },
+    #[error("{caminho}: jogador {jogador:?} invalido no campo {campo}: {motivo}")]
+    InvalidPlayer {
+        caminho: String,
+        jogador: String,
+        campo: String,
+        motivo: String,
+    },
     #[error("{caminho}: id de {tipo} duplicado: {id:?}")]
     DuplicateId {
         caminho: String,

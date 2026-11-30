@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 3;
+pub const FORMAT_VERSION: u32 = 4;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 
@@ -135,14 +135,16 @@ mod tests {
 
     use serde::de::DeserializeOwned;
     use uaifoot_core::rules::{
-        Calendario, CompetitionDef, DiaDoAno, Leis, RegrasCarreira, RegrasClube, RegrasJogador,
-        RuleSet,
+        Attribute, Calendario, CompetitionDef, DiaDoAno, Familiarity, FamiliarityLoss, Leis,
+        PlayerRulesDef, Position, PotentialThresholds, RegrasCarreira, RegrasClube, RegrasJogador,
+        RuleSet, TraitId,
     };
     use uaifoot_core::{
-        Arena, Club, ClubId, Coach, CoachId, Competition, CompetitionId, Cores, Date, EventKind,
-        FixedSaveOptions, IdCounters, ModoJogo, NameId, NameTable, Nation, NationId,
-        OpcaoAjustavel, OpcaoFixa, Player, PlayerId, Referee, RefereeId, SaveOptions, Setor, Slug,
-        Stadium, StadiumId, Stage, Uniforme, UserCommand, World,
+        Arena, Attributes, Club, ClubId, Coach, CoachId, Competition, CompetitionId, Cores, Date,
+        EventKind, FixedSaveOptions, GoalkeeperAttrs, IdCounters, MentalAttrs, ModoJogo, NameId,
+        NameTable, Nation, NationId, OpcaoAjustavel, OpcaoFixa, PhysicalAttrs, Player, PlayerId,
+        PlayerState, Referee, RefereeId, SaveOptions, Slug, Stadium, StadiumId, Stage,
+        TechnicalAttrs, Uniforme, UserCommand, World,
     };
 
     use super::*;
@@ -230,13 +232,61 @@ mod tests {
             nome,
             pais,
             nascimento: data,
-            posicao: Setor::Meio,
-            moral: 60,
+            atributos: Attributes {
+                tecnicos: TechnicalAttrs {
+                    finalizacao: 1,
+                    passe: 2,
+                    drible: 3,
+                    cruzamento: 4,
+                    desarme: 5,
+                    cabeceio: 6,
+                },
+                fisicos: PhysicalAttrs {
+                    velocidade: 7,
+                    resistencia: 8,
+                    forca: 9,
+                },
+                mentais: MentalAttrs {
+                    posicionamento: 10,
+                    decisao: 11,
+                    lideranca: 12,
+                    temperamento: 13,
+                },
+                goleiro: GoalkeeperAttrs {
+                    reflexo: 14,
+                    posicionamento: 15,
+                    saida_do_gol: 99,
+                },
+            },
+            potencial: 80,
+            caracteristicas: vec![TraitId("Veloz".to_owned())],
+            posicoes: [(Position::Mc, Familiarity::Natural)].into(),
+            estado: PlayerState {
+                moral: 60,
+                condicao: 100,
+                forma: 50,
+                lesao: 3,
+                suspensao: 1,
+            },
+        };
+        let regras_jogadores = PlayerRulesDef {
+            perdas_bps: FamiliarityLoss {
+                natural: 0,
+                adaptado: 1_000,
+                improvisado: 2_500,
+            },
+            faixas_potencial: PotentialThresholds {
+                alto: 70,
+                muito_alto: 82,
+            },
+            caracteristicas: vec![TraitId("Veloz".to_owned())],
+            pesos: [(Position::Mc, [(Attribute::Passe, 10_000)].into())].into(),
         };
         let world = World {
             data,
             nomes,
             regras: [("padrao".to_owned(), regras)].into(),
+            regras_jogadores,
             competicoes: one(CompetitionId(1), competition)?,
             calendario: Calendario {
                 competicoes: vec!["copa".to_owned()],
@@ -369,9 +419,7 @@ mod tests {
             round_trip(p.origem.clone())?;
             round_trip(p.clone())?;
         }
-        for setor in [Setor::Goleiro, Setor::Defesa, Setor::Meio, Setor::Ataque] {
-            round_trip(setor)?;
-        }
+        round_trip(w.regras_jogadores)?;
         for (id, c) in w.tecnicos.iter() {
             round_trip(id)?;
             round_trip(c.clone())?;

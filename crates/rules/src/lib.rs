@@ -14,7 +14,10 @@ pub use career_rules::RegrasCarreira;
 pub use club_rules::RegrasClube;
 pub use competition::{Calendario, CompetitionDef, DiaDoAno};
 pub use laws::Leis;
-pub use player_rules::RegrasJogador;
+pub use player_rules::{
+    Attribute, Familiarity, FamiliarityLoss, PlayerRulesDef, Position, PotentialBand,
+    PotentialThresholds, RegrasJogador, TraitId,
+};
 
 /// Conjunto de regras de um pack (`regras/<id>.ron`).
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

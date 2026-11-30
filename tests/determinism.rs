@@ -9,15 +9,17 @@ use std::ops::ControlFlow;
 use std::path::Path;
 
 use proptest::prelude::*;
+use uaifoot_core::rules::Attribute;
 use uaifoot_core::{
-    Campo, Command, CoreError, Date, Dono, EventPriority, GameEventKind, NewEntity, PlayerId, Ref,
-    Stadium, StadiumId, Stage, System, SystemTag, TmpRef, World, apply, default_systems,
-    par_map_sorted, run_day,
+    Attributes, Campo, Command, CoreError, Date, Dono, EventPriority, GameEventKind,
+    GoalkeeperAttrs, MentalAttrs, NewEntity, PhysicalAttrs, PlayerId, PlayerState, Ref, Setor,
+    Stadium, StadiumId, Stage, System, SystemTag, TechnicalAttrs, TmpRef, World, apply,
+    default_systems, forca_efetiva_posicao, par_map_sorted, run_day,
 };
 use uaifoot_engine::{
-    AdvanceOutcome, FixedSaveOptions, GameSession, ModoAvanco, ModoJogo, OpcaoAjustavel, PackFiles,
-    ReferenceSessionSpec, ReferenceStep, UserCommand, build_pack, load, new_game,
-    run_reference_session, run_until,
+    AdvanceOutcome, Familiarity, FixedSaveOptions, GameSession, ModoAvanco, ModoJogo,
+    OpcaoAjustavel, PackFiles, Position, PotentialBand, ReferenceSessionSpec, ReferenceStep,
+    UserCommand, build_pack, load, new_game, player_view, run_reference_session, run_until,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -104,7 +106,7 @@ impl System for Busy {
         let players: Vec<(PlayerId, u8)> = world
             .jogadores
             .iter()
-            .map(|(id, p)| (id, p.moral))
+            .map(|(id, p)| (id, p.estado.moral))
             .collect();
         let day = i64::from(world.data.days());
         let mut commands = par_map_sorted(&players, |&(id, moral)| Command::DeltaMoral {
@@ -585,7 +587,10 @@ fn created_players_resolve_by_tmp_ref_with_clamped_moral() -> TestResult {
     let create = |tmp, moral| Command::Create {
         tmp: TmpRef(tmp),
         entity: NewEntity::Player(uaifoot_core::Player {
-            moral,
+            estado: PlayerState {
+                moral,
+                ..template.estado
+            },
             ..template.clone()
         }),
     };
@@ -606,7 +611,10 @@ fn created_players_resolve_by_tmp_ref_with_clamped_moral() -> TestResult {
     );
     run_day(&mut world, &[&system])?;
     for (offset, moral) in [(0, 45), (1, 1), (2, 98)] {
-        assert_eq!(world.jogadores.get(PlayerId(first + offset))?.moral, moral);
+        assert_eq!(
+            world.jogadores.get(PlayerId(first + offset))?.estado.moral,
+            moral
+        );
     }
     assert_eq!(world.ids.player, first + 3);
     Ok(())
@@ -667,6 +675,7 @@ fn every_mutable_field_has_one_owner() -> TestResult {
         regras: _,
         competicoes: _,
         calendario: _,
+        regras_jogadores: _,
         selecoes: _,
         estadios: _,
         clubes: _,
@@ -721,7 +730,7 @@ proptest! {
         let session = game().map_err(|e| TestCaseError::fail(e.to_string()))?;
         let mut world = session.sim_state().world.clone();
         let fail = |e: CoreError| TestCaseError::fail(e.to_string());
-        world.jogadores.get_mut(PlayerId(0)).map_err(fail)?.moral = moral;
+        world.jogadores.get_mut(PlayerId(0)).map_err(fail)?.estado.moral = moral;
         world.estadios.get_mut(StadiumId(0)).map_err(fail)?.capacidade = capacidade;
         // modelo em i128, onde a soma nunca estoura
         let mut expected = (i128::from(moral), i128::from(capacidade));
@@ -732,8 +741,275 @@ proptest! {
                 .map_err(fail)?;
             expected.0 = (expected.0 + i128::from(d)).clamp(1, 99);
             expected.1 = (expected.1 + i128::from(d)).clamp(0, i128::from(u32::MAX));
-            prop_assert_eq!(i128::from(world.jogadores.get(PlayerId(0)).map_err(fail)?.moral), expected.0);
+            prop_assert_eq!(i128::from(world.jogadores.get(PlayerId(0)).map_err(fail)?.estado.moral), expected.0);
             prop_assert_eq!(i128::from(world.estadios.get(StadiumId(0)).map_err(fail)?.capacidade), expected.1);
         }
     }
+}
+
+#[test]
+fn sample_players_have_attributes_positions_and_state() -> TestResult {
+    let session = game()?;
+    let world = &session.sim_state().world;
+    let catalog = &world.regras_jogadores.caracteristicas;
+    assert_eq!(
+        catalog.iter().map(|t| t.0.as_str()).collect::<Vec<_>>(),
+        [
+            "Finalizador",
+            "Cabeceador",
+            "Driblador",
+            "Armador",
+            "Marcador",
+            "Veloz",
+            "CobradorDeFalta",
+            "Lider",
+            "Muralha",
+            "PegadorDePenalti",
+        ]
+    );
+    for (id, p) in world.jogadores.iter() {
+        for atributo in Attribute::ALL {
+            assert!((1..=99).contains(&p.atributos.get(atributo)), "{id:?}");
+        }
+        assert!((1..=99).contains(&p.potencial), "{id:?}");
+        assert!(p.caracteristicas.len() <= 2, "{id:?}");
+        assert!(p.caracteristicas.iter().all(|t| catalog.contains(t)));
+        assert!(p.setor().is_some(), "{id:?}");
+        assert!((1..=99).contains(&p.estado.moral) && p.estado.condicao <= 100);
+        assert!((1..=99).contains(&p.estado.forma), "{id:?}");
+    }
+
+    // moral escrita no pack vence o sorteio; jogador sem posicao natural e erro
+    let club = "clubes/atletico-brumavento.json";
+    let edit = |from: &str, to: &str| -> Result<PackFiles, Box<dyn Error>> {
+        let mut files = sample_files()?;
+        let text = String::from_utf8(files.get(club).ok_or("sem clube")?.clone())?;
+        assert!(text.contains(from), "{from}");
+        files.insert(club.to_owned(), text.replacen(from, to, 1).into_bytes());
+        Ok(files)
+    };
+    let (pack, _) = build_pack(&edit("\"estado\": {", "\"estado\": { \"moral\": 99,")?)?;
+    let options = session.sim_state().opcoes_fixas.clone();
+    let changed = new_game(&pack, 42, options)?;
+    let players = &changed.sim_state().world.jogadores;
+    assert_eq!(
+        players.iter().filter(|(_, p)| p.estado.moral == 99).count(),
+        1
+    );
+    // sem `estado` no primeiro jogador; o segundo chega lesionado e suspenso
+    let mut files = sample_files()?;
+    let mut text = String::from_utf8(files.get(club).ok_or("sem clube")?.clone())?;
+    let key = text.find("\"estado\"").ok_or("sem estado")?;
+    let start = text[..key].rfind(',').ok_or("sem virgula")?;
+    let end = key + text[key..].find('}').ok_or("sem fim")? + 1;
+    text.replace_range(start..end, "");
+    for (from, to) in [
+        ("\"lesao\": 0", "\"lesao\": 12"),
+        ("\"suspensao\": 0", "\"suspensao\": 2"),
+    ] {
+        assert!(text.contains(from), "{from}");
+        text = text.replacen(from, to, 1);
+    }
+    files.insert(club.to_owned(), text.into_bytes());
+    let (pack, _) = build_pack(&files)?;
+    let changed = new_game(&pack, 42, session.sim_state().opcoes_fixas.clone())?;
+    let changed = &changed.sim_state().world;
+    let (_, loaded) = changed
+        .clubes
+        .iter()
+        .find(|(_, c)| {
+            c.origem
+                .as_ref()
+                .is_some_and(|s| s.as_str() == "atletico-brumavento")
+        })
+        .ok_or("sem clube")?;
+    let state = |i: usize| -> Result<PlayerState, Box<dyn Error>> {
+        let id = *loaded.profissionais.get(i).ok_or("elenco curto")?;
+        Ok(changed.jogadores.get(id)?.estado)
+    };
+    let omitted = state(0)?;
+    assert_eq!(
+        (
+            omitted.condicao,
+            omitted.forma,
+            omitted.lesao,
+            omitted.suspensao
+        ),
+        (100, 50, 0, 0)
+    );
+    assert!((50..=70).contains(&omitted.moral), "{omitted:?}");
+    let injured = state(1)?;
+    assert_eq!((injured.lesao, injured.suspensao), (12, 2));
+
+    let error = build_pack(&edit("\"Natural\"", "\"Adaptado\"")?)
+        .err()
+        .ok_or("aceitou jogador sem posicao natural")?;
+    assert!(error.to_string().contains("posicoes"), "{error}");
+    Ok(())
+}
+
+#[test]
+fn every_attribute_reads_its_own_field() {
+    let attributes = Attributes {
+        tecnicos: TechnicalAttrs {
+            finalizacao: 1,
+            passe: 2,
+            drible: 3,
+            cruzamento: 4,
+            desarme: 5,
+            cabeceio: 6,
+        },
+        fisicos: PhysicalAttrs {
+            velocidade: 7,
+            resistencia: 8,
+            forca: 9,
+        },
+        mentais: MentalAttrs {
+            posicionamento: 10,
+            decisao: 11,
+            lideranca: 12,
+            temperamento: 13,
+        },
+        goleiro: GoalkeeperAttrs {
+            reflexo: 14,
+            posicionamento: 15,
+            saida_do_gol: 16,
+        },
+    };
+    assert_eq!(
+        Attribute::ALL.map(|a| (a, attributes.get(a))),
+        [
+            (Attribute::Finalizacao, 1),
+            (Attribute::Passe, 2),
+            (Attribute::Drible, 3),
+            (Attribute::Cruzamento, 4),
+            (Attribute::Desarme, 5),
+            (Attribute::Cabeceio, 6),
+            (Attribute::Velocidade, 7),
+            (Attribute::Resistencia, 8),
+            (Attribute::Forca, 9),
+            (Attribute::Posicionamento, 10),
+            (Attribute::Decisao, 11),
+            (Attribute::Lideranca, 12),
+            (Attribute::Temperamento, 13),
+            (Attribute::Reflexo, 14),
+            (Attribute::PosicionamentoGoleiro, 15),
+            (Attribute::SaidaDoGol, 16),
+        ]
+    );
+}
+
+#[test]
+fn the_sector_follows_the_first_natural_position() {
+    let positions = [Position::Ca, Position::Zag].map(|p| (p, Familiarity::Natural));
+    assert_eq!(Setor::natural(&positions.into()), Some(Setor::Defesa));
+}
+
+#[test]
+fn effective_strength_applies_familiarity_in_basis_points() -> TestResult {
+    let session = game()?;
+    let world = &session.sim_state().world;
+    let mut rules = world.regras_jogadores.clone();
+    let mut player = world.jogadores.get(PlayerId(0))?.clone();
+    let flat = |v: u8| Attributes {
+        tecnicos: TechnicalAttrs {
+            finalizacao: v,
+            passe: v,
+            drible: v,
+            cruzamento: v,
+            desarme: v,
+            cabeceio: v,
+        },
+        fisicos: PhysicalAttrs {
+            velocidade: v,
+            resistencia: v,
+            forca: v,
+        },
+        mentais: MentalAttrs {
+            posicionamento: v,
+            decisao: v,
+            lideranca: v,
+            temperamento: v,
+        },
+        goleiro: GoalkeeperAttrs {
+            reflexo: v,
+            posicionamento: v,
+            saida_do_gol: v,
+        },
+    };
+    player.atributos = flat(80);
+    for position in Position::ALL {
+        for (familiarity, expected) in [
+            (Some(Familiarity::Natural), 8_000),
+            (Some(Familiarity::Adaptado), 7_200),
+            (Some(Familiarity::Improvisado), 6_000),
+            // posicao fora do mapa
+            (None, 6_000),
+        ] {
+            player.posicoes = familiarity.map(|f| (position, f)).into_iter().collect();
+            let force = forca_efetiva_posicao(&player, position, &rules);
+            assert_eq!(force, expected, "{position:?} {familiarity:?}");
+        }
+    }
+    let natural = Familiarity::Natural;
+    player.posicoes = [(Position::Ca, natural)].into();
+    for (value, expected) in [(1, 100), (99, 9_900)] {
+        player.atributos = flat(value);
+        assert_eq!(
+            forca_efetiva_posicao(&player, Position::Ca, &rules),
+            expected
+        );
+    }
+    // os pesos contam: so a finalizacao muda, com 32% do peso do CA
+    player.atributos = flat(50);
+    player.atributos.tecnicos.finalizacao = 60;
+    assert_eq!(forca_efetiva_posicao(&player, Position::Ca, &rules), 5_320);
+    // a perda vem das regras, com arredondamento: 5320 * 0,6667 = 3546,8
+    rules.perdas_bps.improvisado = 3_333;
+    player.posicoes.clear();
+    assert_eq!(forca_efetiva_posicao(&player, Position::Ca, &rules), 3_547);
+    Ok(())
+}
+
+#[test]
+fn player_view_shows_only_the_potential_band_of_juniors() -> TestResult {
+    let mut world = game()?.sim_state().world.clone();
+    let club = world.clubes.iter().next().ok_or("sem clube")?.1.clone();
+    let junior = *club.juniores.first().ok_or("sem juniores")?;
+    let professional = *club.profissionais.first().ok_or("sem elenco")?;
+
+    for (potencial, band) in [
+        (1, PotentialBand::Medio),
+        (69, PotentialBand::Medio),
+        (70, PotentialBand::Alto),
+        (81, PotentialBand::Alto),
+        (82, PotentialBand::MuitoAlto),
+        (99, PotentialBand::MuitoAlto),
+    ] {
+        world.jogadores.get_mut(junior)?.potencial = potencial;
+        world.jogadores.get_mut(professional)?.potencial = potencial;
+        assert_eq!(
+            player_view(&world, junior)?.faixa_potencial,
+            Some(band),
+            "{potencial}"
+        );
+        assert_eq!(player_view(&world, professional)?.faixa_potencial, None);
+    }
+    // o numero nao vaza: potenciais diferentes da mesma faixa dao a mesma ficha
+    for (id, a, b) in [(junior, 70, 81), (professional, 1, 99)] {
+        world.jogadores.get_mut(id)?.potencial = a;
+        let first = player_view(&world, id)?;
+        world.jogadores.get_mut(id)?.potencial = b;
+        assert_eq!(player_view(&world, id)?, first);
+    }
+
+    let player = world.jogadores.get(junior)?;
+    let view = player_view(&world, junior)?;
+    assert_eq!(view.id, junior);
+    assert_eq!(view.nome, world.nomes.get(player.nome)?);
+    assert_eq!(view.atributos, player.atributos);
+    assert_eq!(view.posicoes, player.posicoes);
+    assert_eq!(view.estado, player.estado);
+    assert!(player_view(&world, PlayerId(u32::MAX)).is_err());
+    Ok(())
 }
