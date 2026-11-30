@@ -1,5 +1,5 @@
 (
-    schema_version: 3,
+    schema_version: 4,
     name: "sample",
     date: "2026-11-29",
 )

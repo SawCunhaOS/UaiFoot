@@ -27,8 +27,8 @@ use uaifoot_rules::{Calendario, CompetitionDef, LawsDef, PlayerRulesDef, RuleSet
 
 use crate::entities::{Club, Coach, Nation, Player, Referee, Stadium};
 use crate::{
-    Arena, ClubId, CoachId, CompetitionId, Date, FixedSaveOptions, NameTable, NationId, PlayerId,
-    RefereeId, SaveOptions, Slug, StadiumId, Stage, UserCommand,
+    Arena, ClubId, CoachId, CompetitionId, CoreError, Date, FixedSaveOptions, NameTable, NationId,
+    PlayerId, RefereeId, SaveOptions, Slug, StadiumId, Stage, UserCommand,
 };
 
 /// Uma competicao embutida no mundo. `def` referencia regras e clubes pelo
@@ -48,8 +48,6 @@ pub struct World {
     /// Familiaridade, pesos por posicao, faixas de potencial e catalogo de
     /// caracteristicas, validos para o mundo inteiro.
     pub regras_jogadores: PlayerRulesDef,
-    /// Leis do Jogo e protocolo do VAR.
-    pub leis: LawsDef,
     /// Todas as definicoes, de todas as faixas de temporada.
     pub competicoes: Arena<CompetitionId, Competition>,
     pub calendario: Calendario,
@@ -67,6 +65,20 @@ pub struct World {
     pub opcoes: SaveOptions,
     /// Dias fechados desde o ultimo autosave.
     pub dias_desde_autosave: u32,
+}
+
+impl World {
+    /// Leis do Jogo da competicao: as do [`RuleSet`] que a sua definicao
+    /// aponta. [`CoreError::NotFound`] se a competicao ou o conjunto faltar.
+    pub fn leis(&self, comp: CompetitionId) -> Result<&LawsDef, CoreError> {
+        let def = &self.competicoes.get(comp)?.def;
+        let regras = self.regras.get(&def.regras).ok_or(CoreError::NotFound {
+            kind: "RuleSet",
+            // o conjunto so tem `id` textual: vai o da competicao que o aponta
+            id: comp.0,
+        })?;
+        Ok(&regras.leis)
+    }
 }
 
 /// Quem emite as escritas de um campo.

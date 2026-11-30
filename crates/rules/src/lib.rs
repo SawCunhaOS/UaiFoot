@@ -27,4 +27,6 @@ pub struct RuleSet {
     pub jogadores: RegrasJogador,
     pub carreira: RegrasCarreira,
     pub clubes: RegrasClube,
+    /// Leis do Jogo e protocolo do VAR das competicoes que apontam o conjunto.
+    pub leis: LawsDef,
 }

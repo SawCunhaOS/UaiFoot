@@ -3,4 +3,32 @@
     jogadores: (idade_maxima_junior: 20),
     carreira: (confianca_inicial: 60),
     clubes: (estrangeiros_por_partida: 5),
+    // Leis do Jogo IFAB 2026/27, das competicoes deste conjunto
+    leis: (
+        jogadores_em_campo: 11,
+        // com menos que isto em campo: W.O.
+        min_jogadores_em_campo: 7,
+        amarelos_suspensao: 3,
+        substituicoes: (
+            trocas_oficiais: 5,
+            paradas_oficiais: 3,
+            intervalo_conta_parada: false,
+            prorrogacao_trocas_extra: 1,
+            prorrogacao_paradas_extra: 1,
+            trocas_amistoso_selecao: 8,
+            trocas_amistoso_selecao_com_acordo: 11,
+        ),
+        contagens: (
+            reposicao_s: 5,
+            goleiro_maos_s: 8,
+            saida_troca_s: 10,
+            minutos_fora_atendimento: 1,
+        ),
+        var: (
+            // Escanteio so vale onde a competicao declara var_revisa_escanteio
+            lances_revisaveis: [
+                Gol, Penalti, VermelhoDireto, SegundoAmareloErrado, IdentidadeErrada, Escanteio,
+            ],
+        ),
+    ),
 )

@@ -41,7 +41,7 @@ context:
 
 ## Code Map
 
-- `crates/core/src/match_sim/minute.rs` e `data/sample/regras/leis.ron` -- ajuste fino dos pesos inteiros em pontos-base de criação/conversão de chances, fator casa e fatores do dia para convergir nas faixas sem roteiro
+- `crates/core/src/match_sim/minute.rs` -- ajuste fino dos pesos inteiros em pontos-base de criação/conversão de chances, fator casa e fatores do dia para convergir nas faixas sem roteiro
 - `crates/engine/src/session.rs` -- expor helper síncrono de execução em lote de `MatchInput` determinísticos (campo neutro e com mando) reutilizando `par_map_sorted`
 - `crates/cli/src/cmd_calibrate.rs` e `crates/cli/src/main.rs` -- subcomando `uaifoot calibrate --n <N> [--seed <S>] [--pack <PATH>]`, seleção de pares `XI_fav - XI_aza >= 10`, struct `CalibrationBands` parametrizada, documentação `--help` e código de saída
 - `.github/workflows/ci.yml` -- job condicional obrigatório para PRs em `main` cujo diff toque o motor de partida (`crates/core/src/match_sim/**`) ou `crates/rules/**`

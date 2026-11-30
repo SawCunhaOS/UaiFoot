@@ -16,8 +16,6 @@ use crate::{Files, PackError};
 const CALENDAR_PATH: &str = "calendario.ron";
 /// Em `regras/`, mas nao e um [`RuleSet`].
 const PLAYER_RULES_PATH: &str = "regras/jogadores.ron";
-/// Em `regras/`, mas nao e um [`RuleSet`].
-const LAWS_PATH: &str = "regras/leis.ron";
 /// Opcional: sem ele o quadro fica vazio.
 const REFEREES_PATH: &str = "arbitros.json";
 /// A regra do W.O. nao deixa uma partida seguir com menos.
@@ -39,7 +37,6 @@ const COTAS: [(Setor, &str, usize); 4] = [
 pub struct Records {
     pub regras: BTreeMap<String, RuleSet>,
     pub regras_jogadores: PlayerRulesDef,
-    pub leis: LawsDef,
     pub competicoes: BTreeMap<String, CompetitionDef>,
     pub calendario: Calendario,
     pub selecoes: BTreeMap<String, Selecao>,
@@ -52,7 +49,9 @@ pub struct Records {
 pub fn validate(files: &Files) -> Result<Records, PackError> {
     let records = parse(files)?;
     check_player_rules(&records.regras_jogadores)?;
-    check_laws(&records.leis)?;
+    for (id, regras) in &records.regras {
+        check_laws(&format!("regras/{id}.ron"), &regras.leis)?;
+    }
     check_references(&records)?;
     check_competition_var(&records)?;
     check_referees(&records)?;
@@ -70,7 +69,6 @@ fn parse(files: &Files) -> Result<Records, PackError> {
     let mut r = Records::default();
     let mut calendario = None;
     let mut regras_jogadores = None;
-    let mut leis = None;
     for (path, bytes) in files {
         if path == MANIFEST_PATH {
             continue;
@@ -81,10 +79,6 @@ fn parse(files: &Files) -> Result<Records, PackError> {
         }
         if path == PLAYER_RULES_PATH {
             regras_jogadores = Some(from_ron(path, bytes)?);
-            continue;
-        }
-        if path == LAWS_PATH {
-            leis = Some(from_ron(path, bytes)?);
             continue;
         }
         if path == REFEREES_PATH {
@@ -138,7 +132,6 @@ fn parse(files: &Files) -> Result<Records, PackError> {
     r.regras_jogadores = regras_jogadores.ok_or(PackError::MissingFile {
         caminho: PLAYER_RULES_PATH,
     })?;
-    r.leis = leis.ok_or(PackError::MissingFile { caminho: LAWS_PATH })?;
     if r.regras.is_empty() {
         return Err(PackError::MissingFile {
             caminho: "regras/<id>.ron",
@@ -276,7 +269,7 @@ fn check_player_rules(regras: &PlayerRulesDef) -> Result<(), PackError> {
     Ok(())
 }
 
-fn check_laws(leis: &LawsDef) -> Result<(), PackError> {
+fn check_laws(path: &str, leis: &LawsDef) -> Result<(), PackError> {
     let trocas = &leis.substituicoes;
     let contagens = &leis.contagens;
     // (campo, valor, minimo, maximo); um limite que depende de outro campo vem
@@ -344,7 +337,7 @@ fn check_laws(leis: &LawsDef) -> Result<(), PackError> {
     for (campo, valor, minimo, maximo) in faixas {
         if !(minimo..=maximo).contains(&valor) {
             return Err(invalid_law(
-                LAWS_PATH,
+                path,
                 campo,
                 format!("{valor} fora da faixa {minimo}..={maximo}"),
             ));
@@ -352,7 +345,7 @@ fn check_laws(leis: &LawsDef) -> Result<(), PackError> {
     }
     if leis.var.lances_revisaveis.is_empty() {
         return Err(invalid_law(
-            LAWS_PATH,
+            path,
             "var.lances_revisaveis",
             "precisa de ao menos um lance".to_owned(),
         ));
@@ -374,9 +367,16 @@ fn check_competition_var(r: &Records) -> Result<(), PackError> {
                 return Err(invalid_law(&path, campo, motivo));
             }
         }
-        let lances = &r.leis.var.lances_revisaveis;
-        if c.var_revisa_escanteio && !lances.contains(&ReviewablePlay::Escanteio) {
-            let motivo = format!("exige Escanteio em var.lances_revisaveis de {LAWS_PATH}");
+        // a referencia ja passou por `check_references`
+        let com_escanteio = r.regras.get(&c.regras).is_some_and(|conjunto| {
+            let lances = &conjunto.leis.var.lances_revisaveis;
+            lances.contains(&ReviewablePlay::Escanteio)
+        });
+        if c.var_revisa_escanteio && !com_escanteio {
+            let motivo = format!(
+                "exige Escanteio em leis.var.lances_revisaveis de regras/{}.ron",
+                c.regras
+            );
             return Err(invalid_law(&path, "var_revisa_escanteio", motivo));
         }
     }

@@ -70,6 +70,8 @@ context:
 
 ## Implementation Notes
 
+> **Superado:** as Leis globais (`regras/leis.ron`, `World.leis`) descritas aqui foram movidas para o `RuleSet`; ver `spec-2-2-leis-por-ruleset.md`.
+
 - `Leis` (dentro de `RuleSet`) foi substituida por `LawsDef` em `regras/leis.ron` -> `World.leis`, globais como `regras/jogadores.ron`; `var_disponivel` passou para `CompetitionDef`.
 - `arbitros/<id>.json` virou a lista `arbitros.json` (opcional; quadro vazio falha so na escalacao).
 - Formatos: `SCHEMA_VERSION` 3, `FORMAT_VERSION` 5, novo save dourado.

@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 5;
+pub const FORMAT_VERSION: u32 = 6;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 
@@ -183,6 +183,29 @@ mod tests {
             primaria: "#000000".to_owned(),
             secundaria: "#ffffff".to_owned(),
         };
+        let leis = LawsDef {
+            jogadores_em_campo: 11,
+            min_jogadores_em_campo: 7,
+            amarelos_suspensao: 3,
+            substituicoes: SubstitutionRules {
+                trocas_oficiais: 5,
+                paradas_oficiais: 3,
+                intervalo_conta_parada: true,
+                prorrogacao_trocas_extra: 1,
+                prorrogacao_paradas_extra: 1,
+                trocas_amistoso_selecao: 8,
+                trocas_amistoso_selecao_com_acordo: 11,
+            },
+            contagens: TimeCountRules {
+                reposicao_s: 5,
+                goleiro_maos_s: 8,
+                saida_troca_s: 10,
+                minutos_fora_atendimento: 1,
+            },
+            var: VarConfig {
+                lances_revisaveis: [ReviewablePlay::Escanteio].into(),
+            },
+        };
         let regras = RuleSet {
             id: "padrao".to_owned(),
             jogadores: RegrasJogador {
@@ -194,6 +217,7 @@ mod tests {
             clubes: RegrasClube {
                 estrangeiros_por_partida: 5,
             },
+            leis,
         };
         let competition = Competition {
             origem: origem.clone(),
@@ -280,31 +304,7 @@ mod tests {
             caracteristicas: vec![TraitId("Veloz".to_owned())],
             pesos: [(Position::Mc, [(Attribute::Passe, 10_000)].into())].into(),
         };
-        let leis = LawsDef {
-            jogadores_em_campo: 11,
-            min_jogadores_em_campo: 7,
-            amarelos_suspensao: 3,
-            substituicoes: SubstitutionRules {
-                trocas_oficiais: 5,
-                paradas_oficiais: 3,
-                intervalo_conta_parada: true,
-                prorrogacao_trocas_extra: 1,
-                prorrogacao_paradas_extra: 1,
-                trocas_amistoso_selecao: 8,
-                trocas_amistoso_selecao_com_acordo: 11,
-            },
-            contagens: TimeCountRules {
-                reposicao_s: 5,
-                goleiro_maos_s: 8,
-                saida_troca_s: 10,
-                minutos_fora_atendimento: 1,
-            },
-            var: VarConfig {
-                lances_revisaveis: [ReviewablePlay::Escanteio].into(),
-            },
-        };
         let world = World {
-            leis,
             data,
             nomes,
             regras: [("padrao".to_owned(), regras)].into(),
@@ -422,9 +422,9 @@ mod tests {
             round_trip(r.jogadores.clone())?;
             round_trip(r.carreira.clone())?;
             round_trip(r.clubes.clone())?;
+            round_trip(r.leis.clone())?;
             round_trip(r)?;
         }
-        round_trip(w.leis.clone())?;
         for (id, c) in w.competicoes.iter() {
             round_trip(id)?;
             round_trip(c.def.clone())?;

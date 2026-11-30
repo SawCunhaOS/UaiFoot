@@ -229,7 +229,7 @@ mod tests {
         assert_eq!(rules.carreira.confianca_inicial, 60);
         assert_eq!(rules.clubes.estrangeiros_por_partida, 5);
 
-        let leis = &world.leis;
+        let leis = world.leis(CompetitionId(0))?;
         let trocas = &leis.substituicoes;
         assert_eq!((trocas.trocas_oficiais, trocas.paradas_oficiais), (5, 3));
         assert!(!trocas.intervalo_conta_parada);

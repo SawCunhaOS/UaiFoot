@@ -1,13 +1,14 @@
-//! Leis do Jogo (`regras/leis.ron`), validas para o mundo inteiro. As faixas
-//! aceitas sao conferidas por `pack validate`. O que varia por competicao
-//! (disponibilidade do VAR, escanteio) vive em
+//! Leis do Jogo, no campo `leis` de cada [`RuleSet`](crate::RuleSet)
+//! (`regras/<id>.ron`): cada competicao segue as do conjunto que aponta. As
+//! faixas aceitas sao conferidas por `pack validate`. As flags de VAR da
+//! competicao (disponibilidade, escanteio) vivem em
 //! [`CompetitionDef`](crate::CompetitionDef).
 
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LawsDef {
     /// Por time, no inicio da partida: `7..=11`.
@@ -22,7 +23,7 @@ pub struct LawsDef {
     pub var: VarConfig,
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SubstitutionRules {
     /// `1..=15`.
@@ -43,7 +44,7 @@ pub struct SubstitutionRules {
     pub trocas_amistoso_selecao_com_acordo: u8,
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TimeCountRules {
     /// Contagem visivel para repor a bola (lateral e tiro de meta): `1..=60`.
@@ -70,7 +71,7 @@ pub enum ReviewablePlay {
 }
 
 /// Protocolo do VAR.
-#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VarConfig {
     /// Ao menos um. `Escanteio` so se aplica com o VAR efetivo ligado.

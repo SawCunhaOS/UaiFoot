@@ -462,12 +462,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
         rejected(&files)?,
         PackError::UnknownSchemaVersion {
             encontrada: 99,
-            suportada: 3
+            suportada: 4
         }
     );
     // campo desconhecido: a sonda de versao o percorre recursivamente
     let deep = format!(
-        "(schema_version: 3, x: {}{})",
+        "(schema_version: 4, x: {}{})",
         "[".repeat(100_000),
         "]".repeat(100_000)
     );
@@ -482,12 +482,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
     let mut named = sample()?;
     named.insert(
         "manifest.ron".to_owned(),
-        b"PackManifest(schema_version: 3, name: \"sample\", date: \"2026-11-29\")".to_vec(),
+        b"PackManifest(schema_version: 4, name: \"sample\", date: \"2026-11-29\")".to_vec(),
     );
     build(&named)?;
     for bad in [
-        "(schema_version: 3, name: \"a+b\", date: \"2026-11-29\")",
-        "(schema_version: 3, name: \"a\", date: \"ontem\")",
+        "(schema_version: 4, name: \"a+b\", date: \"2026-11-29\")",
+        "(schema_version: 4, name: \"a\", date: \"ontem\")",
     ] {
         files.insert("manifest.ron".to_owned(), bad.as_bytes().to_vec());
         let error = rejected(&files)?;
@@ -793,11 +793,23 @@ fn referees_are_checked() -> TestResult {
     Ok(())
 }
 
+/// `data/sample` mais `regras/curto.ron`, copia de `padrao` que nenhuma
+/// competicao aponta.
+fn sample_with_second_rules() -> Result<Files, Box<dyn Error>> {
+    let mut files = sample()?;
+    let padrao = files.get("regras/padrao.ron").ok_or("sem regras")?;
+    let text = String::from_utf8(padrao.clone())?;
+    let text = text.replace("id: \"padrao\"", "id: \"curto\"");
+    files.insert("regras/curto.ron".to_owned(), text.into_bytes());
+    Ok(files)
+}
+
 #[test]
 fn laws_out_of_range_are_rejected() -> TestResult {
-    let laws = "regras/leis.ron";
+    // um segundo conjunto: o erro aponta o arquivo que esta fora da faixa
+    let laws = "regras/curto.ron";
     let with = |old: &str, new: &str| {
-        let mut files = sample()?;
+        let mut files = sample_with_second_rules()?;
         let text = String::from_utf8(files.get(laws).ok_or("sem leis")?.clone())?;
         assert!(text.contains(old), "{old}");
         files.insert(laws.to_owned(), text.replace(old, new).into_bytes());
@@ -888,9 +900,33 @@ fn laws_out_of_range_are_rejected() -> TestResult {
             if caminho == laws && campo == "var.lances_revisaveis"),
         "{error}"
     );
-    let mut files = sample()?;
-    files.remove(laws);
-    assert!(matches!(rejected(&files)?, PackError::MissingFile { .. }));
+    // todos os conjuntos sao conferidos, nao so o primeiro (`curto`)
+    let padrao = "regras/padrao.ron";
+    let mut files = sample_with_second_rules()?;
+    let text = String::from_utf8(files.get(padrao).ok_or("sem leis")?.clone())?;
+    assert!(text.contains("min_jogadores_em_campo: 7"));
+    let text = text.replace("min_jogadores_em_campo: 7", "min_jogadores_em_campo: 6");
+    files.insert(padrao.to_owned(), text.into_bytes());
+    let error = rejected(&files)?;
+    assert!(
+        matches!(&error, PackError::InvalidLaws { caminho, campo, .. }
+            if caminho == padrao && campo == "min_jogadores_em_campo"),
+        "{error}"
+    );
+    // um conjunto sem o campo `leis`
+    let mut files = sample_with_second_rules()?;
+    files.insert(
+        laws.to_owned(),
+        br#"(id: "curto", jogadores: (idade_maxima_junior: 20),
+            carreira: (confianca_inicial: 60), clubes: (estrangeiros_por_partida: 5))"#
+            .to_vec(),
+    );
+    let error = rejected(&files)?;
+    assert!(
+        matches!(&error, PackError::Parse { caminho, motivo }
+            if caminho == laws && motivo.contains("leis")),
+        "{error}"
+    );
     Ok(())
 }
 
@@ -917,9 +953,10 @@ fn competition_var_flags_must_be_coherent() -> TestResult {
         );
         build(&with(&format!("var_disponivel: true, {campo}: true"))?)?;
     }
-    // escanteio fora do protocolo so incomoda se uma competicao o revisa
-    let mut files = sample()?;
-    let laws = "regras/leis.ron";
+    // escanteio fora do protocolo so incomoda a competicao do conjunto que o
+    // revisa, mesmo que outro conjunto o liste
+    let mut files = sample_with_second_rules()?;
+    let laws = "regras/padrao.ron";
     let text = String::from_utf8(files.get(laws).ok_or("sem leis")?.clone())?;
     assert!(text.contains("IdentidadeErrada, Escanteio,"));
     let text = text.replace("IdentidadeErrada, Escanteio,", "IdentidadeErrada,");

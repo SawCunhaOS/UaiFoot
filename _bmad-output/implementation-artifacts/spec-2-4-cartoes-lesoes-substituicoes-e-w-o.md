@@ -65,6 +65,8 @@ context:
 
 ## Design Notes
 
+As Leis vêm do `RuleSet` da competição da partida (`World::leis(comp)`, `regras/<id>.ron`); não existe mais `LawsDef` global no `World` (ver `spec-2-2-leis-por-ruleset.md`).
+
 Manter contadores de paradas separadamente de substituições em `SideMatchState` permite múltiplas trocas no mesmo minuto consumindo uma única janela e preserva a isenção do intervalo (`MatchPhase::Intervalo`). Na ausência de trocas, o modificador `no_sacrificio` aplica redutor multiplicativo de `6_000 / 10_000` (`-40%`) na força efetiva daquele atleta até o apito final:
 
 ```rust

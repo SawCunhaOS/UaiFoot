@@ -681,7 +681,6 @@ fn every_mutable_field_has_one_owner() -> TestResult {
         competicoes: _,
         calendario: _,
         regras_jogadores: _,
-        leis: _,
         selecoes: _,
         estadios: _,
         clubes: _,
@@ -1067,6 +1066,64 @@ fn referee_assignment_is_deterministic() -> TestResult {
     assert_eq!(
         escalar_arbitro(&empty, 42, CompetitionId(0), empty.data, MatchId(0)),
         Err(CoreError::NoEligibleReferee { competicao: 0 })
+    );
+    Ok(())
+}
+
+#[test]
+fn laws_come_from_the_rule_set_of_each_competition() -> TestResult {
+    let mut files = PackFiles::new();
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+    read_dir(&dir, "", &mut files)?;
+    let mut edit = |from: &str, to: &str, changes: &[(&str, &str)]| -> TestResult {
+        let mut text = String::from_utf8(files.get(from).ok_or("sem arquivo")?.clone())?;
+        for (old, new) in changes {
+            assert!(text.contains(old), "{old}");
+            text = text.replace(old, new);
+        }
+        files.insert(to.to_owned(), text.into_bytes());
+        Ok(())
+    };
+    edit(
+        "regras/padrao.ron",
+        "regras/curto.ron",
+        &[
+            ("id: \"padrao\"", "id: \"curto\""),
+            ("trocas_oficiais: 5", "trocas_oficiais: 3"),
+        ],
+    )?;
+    let regional_path = "competicoes/torneio-regional.ron";
+    edit(
+        regional_path,
+        regional_path,
+        &[("regras: \"padrao\"", "regras: \"curto\"")],
+    )?;
+    let (pack, _) = build_pack(&files)?;
+    let options = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 0,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    let mut world = new_game(&pack, 42, options)?.sim_state().world.clone();
+    let (league, regional) = (CompetitionId(0), CompetitionId(1));
+    assert_eq!(world.leis(league)?.substituicoes.trocas_oficiais, 5);
+    assert_eq!(world.leis(regional)?.substituicoes.trocas_oficiais, 3);
+
+    assert_eq!(
+        world.leis(CompetitionId(9)),
+        Err(CoreError::NotFound {
+            kind: "CompetitionId",
+            id: 9
+        })
+    );
+    world.regras.remove("curto");
+    assert_eq!(
+        world.leis(regional),
+        Err(CoreError::NotFound {
+            kind: "RuleSet",
+            id: 1
+        })
     );
     Ok(())
 }

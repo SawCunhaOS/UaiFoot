@@ -10,7 +10,7 @@ use uaifoot_core::{
     Referee, RefereeId, Sampling, SaveOptions, SeedTree, SimState, Slug, Stadium, StadiumId,
     SystemTag, World,
 };
-use uaifoot_rules::{Calendario, CompetitionDef, LawsDef, PlayerRulesDef, RuleSet};
+use uaifoot_rules::{Calendario, CompetitionDef, PlayerRulesDef, RuleSet};
 
 use crate::archive::{self, MAX_UNPACKED_BYTES};
 use crate::schema::{self, Arbitro, Estadio, Jogador, Pessoa, Selecao};
@@ -25,7 +25,6 @@ pub struct Pack {
     pub manifest: PackManifest,
     pub regras: BTreeMap<String, RuleSet>,
     pub regras_jogadores: PlayerRulesDef,
-    pub leis: LawsDef,
     pub competicoes: BTreeMap<String, CompetitionDef>,
     pub calendario: Calendario,
     pub estadios: BTreeMap<String, Estadio>,
@@ -157,7 +156,6 @@ fn index(manifest: PackManifest, records: Records) -> Result<Pack, PackError> {
         manifest,
         regras: records.regras,
         regras_jogadores: records.regras_jogadores,
-        leis: records.leis,
         competicoes: records.competicoes,
         calendario: records.calendario,
         estadios: records.estadios,
@@ -333,7 +331,6 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
         nomes,
         regras: pack.regras,
         regras_jogadores: pack.regras_jogadores,
-        leis: pack.leis,
         competicoes,
         calendario: pack.calendario,
         selecoes,
