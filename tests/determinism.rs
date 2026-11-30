@@ -15,9 +15,9 @@ use uaifoot_core::{
     Arena, Attributes, Campo, Command, CompetitionId, CoreError, Date, Dono, EventPriority,
     GameEvent, GameEventKind, GoalkeeperAttrs, LimiteTrocas, MatchDay, MatchId, MatchInput,
     MatchResult, MentalAttrs, NewEntity, PhysicalAttrs, PlayerId, PlayerState, Ref, RefereeId,
-    Setor, Stadium, StadiumId, Stage, System, SystemTag, TechnicalAttrs, TipoPartida, TmpRef,
-    VarEfetivo, World, apply, check_options, default_systems, escalar_arbitro, escalar_automatico,
-    forca_efetiva_posicao, par_map_sorted, run_day, simular, var_efetivo,
+    Setor, Stadium, StadiumId, Stage, System, SystemTag, TechnicalAttrs, TiebreakMode, TipoPartida,
+    TmpRef, VarEfetivo, World, apply, check_options, default_systems, escalar_arbitro,
+    escalar_automatico, forca_efetiva_posicao, par_map_sorted, run_day, simular, var_efetivo,
 };
 use uaifoot_engine::{
     AdvanceOutcome, EngineError, Familiarity, FixedSaveOptions, GameSession, ModoAvanco, ModoJogo,
@@ -1123,6 +1123,8 @@ fn a_result_is_recorded_only_once() -> TestResult {
             gols_mandante: 2,
             gols_visitante: 1,
             acrescimos: [3, 4],
+            penaltis: None,
+            vencedor_desempate: None,
         },
         atuacoes: Vec::new(),
     };
@@ -1227,7 +1229,14 @@ fn post_match_writes_wear_bans_and_injuries_from_the_next_day() -> TestResult {
 fn a_single_match_is_reproducible_and_checks_its_clubs() -> TestResult {
     let session = game()?;
     let before = session.sim_state().clone();
-    let run = || session.simulate_match("atletico-brumavento", "porto-zimbro", "padrao");
+    let run = || {
+        session.simulate_match(
+            "atletico-brumavento",
+            "porto-zimbro",
+            "padrao",
+            TiebreakMode::None,
+        )
+    };
     let report = pool(1)?.install(run)?;
     assert_eq!(report, pool(8)?.install(run)?);
     assert_eq!(session.sim_state(), &before);
@@ -1241,15 +1250,15 @@ fn a_single_match_is_reproducible_and_checks_its_clubs() -> TestResult {
     assert!(clock.windows(2).all(|w| w[0] <= w[1]));
 
     assert!(matches!(
-        session.simulate_match("atletico-brumavento", "nao-existe", "padrao"),
+        session.simulate_match("atletico-brumavento", "nao-existe", "padrao", TiebreakMode::None),
         Err(EngineError::ClubNotFound(slug)) if slug == "nao-existe"
     ));
     assert!(matches!(
-        session.simulate_match("porto-zimbro", "porto-zimbro", "padrao"),
+        session.simulate_match("porto-zimbro", "porto-zimbro", "padrao", TiebreakMode::None),
         Err(EngineError::Core(CoreError::InvalidLineup { .. }))
     ));
     assert!(matches!(
-        session.simulate_match("porto-zimbro", "vila-quartzo", "nao-existe"),
+        session.simulate_match("porto-zimbro", "vila-quartzo", "nao-existe", TiebreakMode::None),
         Err(EngineError::Core(CoreError::UnknownRuleSet(id))) if id == "nao-existe"
     ));
     Ok(())
@@ -1273,7 +1282,9 @@ fn calendar_and_single_matches_are_officiated() -> TestResult {
     let mut diferentes = 0;
     for mandante in clubes {
         for visitante in clubes.into_iter().filter(|&c| c != mandante) {
-            let jogar = |s: &GameSession| s.simulate_match(mandante, visitante, "padrao");
+            let jogar = |s: &GameSession| {
+                s.simulate_match(mandante, visitante, "padrao", TiebreakMode::None)
+            };
             diferentes += u32::from(jogar(&session)?.eventos != jogar(&sem_quadro)?.eventos);
         }
     }
@@ -1311,7 +1322,12 @@ fn each_friendly_is_governed_by_its_own_rules() -> TestResult {
         })
     };
     for (regras, expected) in [("curto", false), ("padrao", true)] {
-        let report = session.simulate_match("atletico-brumavento", "porto-zimbro", regras)?;
+        let report = session.simulate_match(
+            "atletico-brumavento",
+            "porto-zimbro",
+            regras,
+            TiebreakMode::None,
+        )?;
         assert_eq!(
             subbed(&report.eventos, report.partida),
             expected,
@@ -1384,6 +1400,8 @@ fn strength_weighs_but_never_decides() -> TestResult {
         limite_trocas: LimiteTrocas::Oficial,
         arbitro: None,
         competicao: None,
+        tiebreak: TiebreakMode::None,
+        prior_aggregate: None,
     };
     let seeds: Vec<u64> = (0..2_000).collect();
     let results = par_map_sorted(&seeds, |&seed| simular(&world, &input, seed).map(|r| r.0));
@@ -1573,5 +1591,29 @@ fn effective_var_follows_the_save_only_where_available() -> TestResult {
     }
     world.competicoes = competitions;
     assert_eq!(var_efetivo(&world, league)?, VarEfetivo::Desligado);
+    Ok(())
+}
+
+#[test]
+fn single_match_tiebreaks_do_not_depend_on_threads() -> TestResult {
+    let mut state = game()?.sim_state().clone();
+    let (um_fio, oito) = (pool(1)?, pool(8)?);
+    let mut disputas = 0;
+    // todo amistoso avulso do dia usa o mesmo stream: quem varia e a seed
+    for seed in 0..40 {
+        state.opcoes_fixas.seed = seed;
+        let session = GameSession::from_sim_state(state.clone());
+        for modo in [
+            TiebreakMode::ExtraTimeThenPenalties,
+            TiebreakMode::PenaltiesOnly,
+        ] {
+            let run =
+                || session.simulate_match("atletico-brumavento", "porto-zimbro", "padrao", modo);
+            let report = um_fio.install(run)?;
+            assert_eq!(oito.install(run)?, report, "{modo:?} {seed}");
+            disputas += u32::from(report.resultado.penaltis.is_some());
+        }
+    }
+    assert!(disputas > 0);
     Ok(())
 }

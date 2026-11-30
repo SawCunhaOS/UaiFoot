@@ -12,7 +12,6 @@ use super::{
 use crate::inbox::ULTIMA_JANELA;
 use crate::{ChaCha8Rng, CoreError, Entrada, GameEventKind, Lance, PlayerId, Sampling, World};
 
-const MINUTOS_POR_TEMPO: u8 = 45;
 /// Primeira janela de trocas por cansaco no segundo tempo.
 const PRIMEIRA_JANELA: u8 = 15;
 
@@ -30,9 +29,9 @@ const DESARME_NA_AREA: u16 = 150;
 /// Bola na rede com irregularidade na origem.
 const GOL_IRREGULAR: u16 = 600;
 /// Conversao de penalti com batedor e goleiro iguais.
-const PENALTI_BASE: u32 = 7_600;
+pub(super) const PENALTI_BASE: u32 = 7_600;
 /// Penalti perdido que foi defesa do goleiro (o resto vai para fora).
-const PENALTI_DEFENDIDO: u16 = 7_000;
+pub(super) const PENALTI_DEFENDIDO: u16 = 7_000;
 /// Chance de gol que um defensor manda contra.
 const GOL_CONTRA: u16 = 150;
 const COM_ASSISTENCIA: u16 = 7_000;
@@ -48,7 +47,8 @@ const ESCANTEIO_DA_DEFESA: u16 = 4_000;
 const ESCANTEIO_DA_TRAVE: u16 = 5_000;
 const ESCANTEIO_PARA_FORA: u16 = 1_500;
 
-/// Joga o proximo passo (um minuto ou o intervalo) e devolve os lances dele.
+/// Joga o proximo passo (um minuto, um intervalo ou uma cobranca da disputa de
+/// penaltis) e devolve os lances dele.
 /// Depois do apito final nao faz nada.
 pub fn step_minute(
     world: &World,
@@ -63,15 +63,28 @@ pub fn step_minute(
     let tempo = match state.fase {
         MatchPhase::PrimeiroTempo => 0u8,
         MatchPhase::Intervalo => {
-            reentrar(state, true);
-            state.trocas_por_cansaco(world, seed, &mut eventos)?;
-            for time in &mut state.times {
-                time.parada_aberta = false;
-            }
+            pausa(world, state, seed, &mut eventos)?;
             state.fase = MatchPhase::SegundoTempo;
             return Ok(eventos);
         }
         MatchPhase::SegundoTempo | MatchPhase::Encerrada => 1,
+        MatchPhase::ExtraFirstHalf => {
+            // a pausa antes da prorrogacao vem junto do primeiro minuto
+            if state.minuto_do_tempo == 0 {
+                pausa(world, state, seed, &mut eventos)?;
+            }
+            2
+        }
+        MatchPhase::ExtraHalfTime => {
+            pausa(world, state, seed, &mut eventos)?;
+            state.fase = MatchPhase::ExtraSecondHalf;
+            return Ok(eventos);
+        }
+        MatchPhase::ExtraSecondHalf => 3,
+        MatchPhase::PenaltyShootout => {
+            state.cobrar_penalti_da_disputa(world, seed, &mut eventos)?;
+            return Ok(eventos);
+        }
     };
     state.minuto_do_tempo += 1;
     let jogado = state.minuto_do_tempo;
@@ -95,28 +108,52 @@ pub fn step_minute(
     }
     if state.fase != MatchPhase::Encerrada {
         state.contagem_do_minuto(seed, &mut eventos)?;
-        if tempo == 1 && (jogado == PRIMEIRA_JANELA || jogado == ULTIMA_JANELA) {
+        let janela = match tempo {
+            1 => jogado == PRIMEIRA_JANELA || jogado == ULTIMA_JANELA,
+            // no meio do segundo tempo extra
+            3 => jogado == state.duracao_do_tempo().div_ceil(2),
+            _ => false,
+        };
+        if janela {
             state.trocas_por_cansaco(world, seed, &mut eventos)?;
         }
     }
     if state.fase != MatchPhase::Encerrada
-        && jogado >= MINUTOS_POR_TEMPO.saturating_add(state.acrescimos[usize::from(tempo)])
+        && jogado
+            >= state
+                .duracao_do_tempo()
+                .saturating_add(state.acrescimos[usize::from(tempo)])
     {
         state.minuto_do_tempo = 0;
-        state.fase = if tempo == 0 {
-            for time in &mut state.times {
-                time.parada_aberta = false;
-            }
-            MatchPhase::Intervalo
-        } else {
-            MatchPhase::Encerrada
-        };
+        for time in &mut state.times {
+            time.parada_aberta = false;
+        }
+        match tempo {
+            0 => state.fase = MatchPhase::Intervalo,
+            2 => state.fase = MatchPhase::ExtraHalfTime,
+            _ => state.decidir_confronto(&mut eventos),
+        }
     }
     Ok(eventos)
 }
 
+/// Um intervalo: todos voltam a campo e abre-se uma janela de trocas.
+fn pausa(
+    world: &World,
+    state: &mut MatchState,
+    seed: u64,
+    eventos: &mut Vec<GameEventKind>,
+) -> Result<(), CoreError> {
+    reentrar(state, true);
+    state.trocas_por_cansaco(world, seed, eventos)?;
+    for time in &mut state.times {
+        time.parada_aberta = false;
+    }
+    Ok(())
+}
+
 /// Devolve ao campo quem ja cumpriu a espera (`todos`: no intervalo).
-fn reentrar(state: &mut MatchState, todos: bool) {
+pub(super) fn reentrar(state: &mut MatchState, todos: bool) {
     let em_campo_max = state.leis.jogadores_em_campo;
     for time in &mut state.times {
         let mut esperando = Vec::new();
@@ -451,7 +488,7 @@ pub(super) fn disputa(a: u32, b: u32) -> u16 {
 }
 
 /// `base` quando `a == b`; ate o dobro quando `a` domina.
-fn ponderar(base: u32, a: u32, b: u32) -> u16 {
+pub(super) fn ponderar(base: u32, a: u32, b: u32) -> u16 {
     (base * u32::from(disputa(a, b)) / 5_000).min(10_000) as u16
 }
 
@@ -493,7 +530,7 @@ fn melhor(time: &Team, nota: fn(&EmCampo) -> u32) -> Result<&EmCampo, CoreError>
         .ok_or(CoreError::InvalidRange)
 }
 
-fn goleiro(time: &Team) -> Result<PlayerId, CoreError> {
+pub(super) fn goleiro(time: &Team) -> Result<PlayerId, CoreError> {
     time.jogadores
         .iter()
         .find(|j| j.posicao == Position::Gol)

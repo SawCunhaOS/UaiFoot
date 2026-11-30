@@ -39,6 +39,8 @@ pub enum CoreError {
     NoEligibleReferee { competicao: u32 },
     #[error("escalacao invalida do clube {clube}: {motivo}")]
     InvalidLineup { clube: u32, motivo: &'static str },
+    #[error("configuracao de desempate invalida: agregado sem modo de desempate")]
+    InvalidTiebreakConfig,
     #[error("substituicao ilegal: {motivo}")]
     IllegalSubstitution { motivo: &'static str },
     #[error("conjunto de regras inexistente: {0:?}")]

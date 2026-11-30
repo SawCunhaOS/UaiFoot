@@ -451,3 +451,85 @@ fn match_prints_the_same_events_for_the_same_seed() -> TestResult {
     assert_eq!(usage.status.code(), Some(2));
     Ok(())
 }
+
+#[test]
+fn match_tiebreak_prints_the_extra_time_and_the_shootout() -> TestResult {
+    const CLUBES: [&str; 2] = ["atletico-brumavento", "porto-zimbro"];
+    // a seed 3 empata nos 90 minutos e na prorrogacao
+    let run = |tiebreak: Option<&str>| {
+        let mut command = uaifoot();
+        command.args(["match", "--home", CLUBES[0], "--away", CLUBES[1]]);
+        command.args(["--seed", "3", "--pack"]).arg(sample());
+        if let Some(modo) = tiebreak {
+            command.args(["--tiebreak", modo]);
+        }
+        command.output()
+    };
+    let text = |modo| -> Result<String, Box<dyn Error>> {
+        let output = run(modo)?;
+        assert!(output.status.success(), "{output:?}");
+        Ok(String::from_utf8(output.stdout)?)
+    };
+    assert_eq!(text(Some("none"))?, text(None)?);
+    assert!(!text(None)?.contains("penaltis"));
+
+    let penalties = text(Some("penalties"))?;
+    assert!(!penalties.contains("ExtraTimeStarted"), "{penalties}");
+    let mut lines = penalties.lines().skip(1);
+    let placar = lines
+        .next()
+        .and_then(|l| l.strip_prefix("penaltis: "))
+        .ok_or("sem o placar dos penaltis")?;
+    let (casa, fora) = placar.split_once(" x ").ok_or("placar fora do formato")?;
+    let vencedor = CLUBES[usize::from(fora.parse::<u8>()? > casa.parse::<u8>()?)];
+    assert_eq!(
+        lines.next(),
+        Some(format!("vencedor no desempate: {vencedor}").as_str())
+    );
+    let rows = |kind: &str| -> Vec<Vec<&str>> {
+        penalties
+            .lines()
+            .filter(|l| l.contains(kind))
+            .map(|l| l.split_whitespace().collect())
+            .collect()
+    };
+    let kicks = rows("PenaltyShootoutKick");
+    assert!(kicks.len() >= 6, "{penalties}");
+    for (n, row) in kicks.iter().enumerate() {
+        // `- PenaltyShootoutKick <clube> <cobrador>><goleiro>:<n>:<desfecho>:<placar>`
+        let [minute, _, club, who] = row[..] else {
+            return Err(format!("linha inesperada: {row:?}").into());
+        };
+        assert!(minute == "-" && CLUBES.contains(&club), "{row:?}");
+        let parts: Vec<&str> = who.split(':').collect();
+        let [duelo, ordem, desfecho, _] = parts[..] else {
+            return Err(format!("cobranca fora do formato: {who}").into());
+        };
+        assert!(duelo.split_once('>').is_some(), "{who}");
+        assert_eq!(ordem.parse::<usize>()?, n + 1);
+        assert!(["Scored", "Saved", "Missed"].contains(&desfecho), "{who}");
+    }
+    let end = rows("PenaltyShootoutEnded");
+    assert_eq!(
+        end,
+        [vec![
+            "-",
+            "PenaltyShootoutEnded",
+            vencedor,
+            &format!("{casa}x{fora}")
+        ]]
+    );
+
+    let extra = text(Some("extra-penalties"))?;
+    let started: Vec<&str> = extra
+        .lines()
+        .find(|l| l.contains("ExtraTimeStarted"))
+        .ok_or("sem prorrogacao")?
+        .split_whitespace()
+        .collect();
+    assert_eq!(started, ["-", "ExtraTimeStarted", "-", "-"]);
+
+    let invalid = run(Some("gol-de-ouro"))?;
+    assert_eq!(invalid.status.code(), Some(2), "{invalid:?}");
+    Ok(())
+}

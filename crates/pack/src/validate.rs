@@ -380,6 +380,18 @@ fn check_laws(path: &str, leis: &LawsDef) -> Result<(), PackError> {
             1,
             10,
         ),
+        (
+            "desempate.prorrogacao_minutos",
+            leis.desempate.prorrogacao_minutos,
+            1,
+            30,
+        ),
+        (
+            "desempate.penaltis_cobrancas",
+            leis.desempate.penaltis_cobrancas,
+            1,
+            11,
+        ),
     ];
     for (campo, valor, minimo, maximo) in faixas {
         if !(minimo..=maximo).contains(&valor) {

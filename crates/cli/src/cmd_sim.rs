@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 
 use uaifoot_engine::{
     AdvanceOutcome, ClubId, CoreError, Date, FixedSaveOptions, GameEventKind, GameSession,
-    MAX_PACK_BYTES, MAX_SAVE_BYTES, MatchReport, ModoAvanco, ModoJogo, PlayerId, Slug, load,
-    new_game, run_until,
+    MAX_PACK_BYTES, MAX_SAVE_BYTES, MatchReport, ModoAvanco, ModoJogo, PlayerId, Slug,
+    TiebreakMode, load, new_game, run_until,
 };
 
 use crate::cmd_validate::{CmdResult, canonical_location, context, pack_bytes, read_capped};
@@ -101,12 +101,14 @@ pub struct MatchArgs<'a> {
     away: &'a OsString,
     seed: &'a OsString,
     regras: Option<&'a OsString>,
+    tiebreak: TiebreakMode,
 }
 
-/// `None` = uso incorreto: faltam `--home`, `--away` ou `--seed`.
+/// `None` = uso incorreto: faltam `--home`, `--away` ou `--seed`, ou o
+/// `--tiebreak` nao e `none`, `extra-penalties` nem `penalties`.
 pub fn parse_match(args: &[OsString]) -> Option<MatchArgs<'_>> {
     let (mut pack, mut home, mut away, mut seed) = (None, None, None, None);
-    let mut regras = None;
+    let (mut regras, mut tiebreak) = (None, None);
     let (pairs, rest) = args.as_chunks::<2>();
     for [flag, value] in pairs {
         let slot = match flag.to_str()? {
@@ -115,6 +117,7 @@ pub fn parse_match(args: &[OsString]) -> Option<MatchArgs<'_>> {
             "--away" => &mut away,
             "--seed" => &mut seed,
             "--regras" => &mut regras,
+            "--tiebreak" => &mut tiebreak,
             _ => return None,
         };
         if slot.replace(value).is_some() {
@@ -124,12 +127,22 @@ pub fn parse_match(args: &[OsString]) -> Option<MatchArgs<'_>> {
     if !rest.is_empty() {
         return None;
     }
+    let tiebreak = match tiebreak {
+        None => TiebreakMode::None,
+        Some(modo) => match modo.to_str()? {
+            "none" => TiebreakMode::None,
+            "extra-penalties" => TiebreakMode::ExtraTimeThenPenalties,
+            "penalties" => TiebreakMode::PenaltiesOnly,
+            _ => return None,
+        },
+    };
     Some(MatchArgs {
         pack: pack.map_or(Path::new(PACK_PADRAO), Path::new),
         home: home?,
         away: away?,
         seed: seed?,
         regras,
+        tiebreak,
     })
 }
 
@@ -145,7 +158,7 @@ pub fn play(args: MatchArgs) -> CmdResult {
     let regras = args
         .regras
         .map_or(REGRAS_PADRAO.into(), |r| r.to_string_lossy());
-    let report = session.simulate_match(&home, &away, &regras)?;
+    let report = session.simulate_match(&home, &away, &regras, args.tiebreak)?;
     let mut out = io::stdout().lock();
     match print_match(&mut out, &session, &report, &home, &away) {
         // quem lia fechou o pipe (`| head`): nada mais a fazer
@@ -185,6 +198,12 @@ fn print_match(
     let club = |clube: ClubId| -> Result<String, CoreError> {
         Ok(id(&world.clubes.get(clube)?.origem, clube.0))
     };
+    if let Some([casa, fora]) = report.resultado.penaltis {
+        writeln!(out, "penaltis: {casa} x {fora}")?;
+    }
+    if let Some(vencedor) = report.resultado.vencedor_desempate {
+        writeln!(out, "vencedor no desempate: {}", club(vencedor)?)?;
+    }
     let player = |jogador: PlayerId| -> Result<String, CoreError> {
         Ok(id(&world.jogadores.get(jogador)?.origem, jogador.0))
     };
@@ -195,20 +214,41 @@ fn print_match(
     for event in &report.eventos {
         // sempre quatro colunas: minuto, evento, clube e quem
         let (minute, clube, quem) = match event.kind {
+            GameEventKind::ExtraTimeStarted { .. } => ("-".to_owned(), None, "-".to_owned()),
+            GameEventKind::PenaltyShootoutKick {
+                cobranca: c,
+                placar: [casa, fora],
+                ..
+            } => (
+                "-".to_owned(),
+                Some(c.club),
+                format!(
+                    "{}>{}:{}:{:?}:{casa}x{fora}",
+                    player(c.taker)?,
+                    player(c.keeper)?,
+                    c.order,
+                    c.outcome
+                ),
+            ),
+            GameEventKind::PenaltyShootoutEnded {
+                vencedor,
+                placar: [casa, fora],
+                ..
+            } => ("-".to_owned(), Some(vencedor), format!("{casa}x{fora}")),
             GameEventKind::CartaoComissao(c) => {
                 let tecnico = id(&world.tecnicos.get(c.tecnico)?.origem, c.tecnico.0);
                 let cor = if c.vermelho { "vermelho" } else { "amarelo" };
                 (
                     clock(c.minuto, c.acrescimo),
-                    c.clube,
+                    Some(c.clube),
                     format!("{tecnico}:{cor}"),
                 )
             }
             GameEventKind::AuxiliarNoComando { clube, .. } => {
-                ("-".to_owned(), clube, "-".to_owned())
+                ("-".to_owned(), Some(clube), "-".to_owned())
             }
             GameEventKind::VitoriaPorWo { vencedor, .. } => {
-                ("-".to_owned(), vencedor, "-".to_owned())
+                ("-".to_owned(), Some(vencedor), "-".to_owned())
             }
             kind => {
                 let Some(lance) = kind.lance() else {
@@ -229,14 +269,18 @@ fn print_match(
                 {
                     quem = format!("{quem}:{tipo:?}:{modo:?}:{segundos}s:{campo:?}>{decisao:?}");
                 }
-                (clock(lance.minuto, lance.acrescimo), lance.clube, quem)
+                (
+                    clock(lance.minuto, lance.acrescimo),
+                    Some(lance.clube),
+                    quem,
+                )
             }
         };
         writeln!(
             out,
             "{minute:>6} {:<20} {} {quem}",
             format!("{:?}", event.kind.kind()),
-            club(clube)?,
+            clube.map_or_else(|| Ok("-".to_owned()), club)?,
         )?;
     }
     out.flush()?;

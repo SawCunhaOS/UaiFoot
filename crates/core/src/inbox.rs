@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 
 use uaifoot_rules::Position;
 
-use crate::match_sim::laws::{max_trocas, pode_substituir};
+use crate::match_sim::laws::pode_substituir;
 use crate::{
     EmCampo, MatchPhase, MatchState, PlayerId, Setor, World, forca_efetiva_posicao, queda_condicao,
 };
@@ -14,7 +14,7 @@ use crate::{
 const CONDICAO_DE_CANSACO: u8 = 70;
 /// Lesao mais longa que isto nao segue no sacrificio.
 const DIAS_PARA_SAIR: u16 = 21;
-/// Minuto do segundo tempo da ultima janela de trocas por cansaco.
+/// Minuto do segundo tempo da ultima janela de trocas por cansaco regulamentar.
 pub(crate) const ULTIMA_JANELA: u8 = 30;
 
 /// Uma decisao de partida em aberto.
@@ -53,7 +53,7 @@ pub fn politica_padrao(world: &World, decisao: Decisao) -> Resposta {
     let Some(time) = partida.times.get(lado) else {
         return Resposta::Manter;
     };
-    let pode = pode_substituir(time, partida.fase, &partida.leis, partida.limite_trocas);
+    let pode = pode_substituir(partida, time);
     match motivo {
         Motivo::Lesao { jogador, dias } => {
             let troca = time
@@ -82,16 +82,18 @@ pub fn politica_padrao(world: &World, decisao: Decisao) -> Resposta {
             }
         }
         Motivo::Cansaco => {
-            let ultima = partida.fase == MatchPhase::SegundoTempo
-                && partida.minuto_do_tempo >= ULTIMA_JANELA;
+            let ultima = match partida.fase {
+                MatchPhase::SegundoTempo => partida.minuto_do_tempo >= ULTIMA_JANELA,
+                // a janela com a bola rolando no segundo tempo extra
+                MatchPhase::ExtraSecondHalf => true,
+                _ => false,
+            };
             // guarda uma troca para lesao e, antes da ultima janela, uma parada
-            let sobra_troca =
-                time.trocas_feitas + 1 < max_trocas(&partida.leis, partida.limite_trocas);
+            let sobra_troca = time.trocas_feitas + 1 < partida.max_trocas();
             let sobra_parada = ultima
-                || (partida.fase == MatchPhase::Intervalo
-                    && !partida.leis.substituicoes.intervalo_conta_parada)
+                || partida.parada_livre()
                 || time.parada_aberta
-                || time.paradas_usadas + 1 < partida.leis.substituicoes.paradas_oficiais;
+                || time.paradas_usadas + 1 < partida.max_paradas();
             if !(pode && sobra_troca && sobra_parada) {
                 return Resposta::Manter;
             }

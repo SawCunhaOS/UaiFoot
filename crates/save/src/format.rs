@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 9;
+pub const FORMAT_VERSION: u32 = 10;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 
@@ -137,8 +137,8 @@ mod tests {
     use uaifoot_core::rules::{
         Attribute, Calendario, CompetitionDef, DiaDoAno, FaixaSegundos, Familiarity,
         FamiliarityLoss, LawsDef, PlayerRulesDef, Position, PotentialThresholds, RegrasCarreira,
-        RegrasClube, RegrasJogador, ReviewablePlay, RuleSet, SubstitutionRules, TimeCountRules,
-        TraitId, VarConfig,
+        RegrasClube, RegrasJogador, ReviewablePlay, RuleSet, SubstitutionRules, TiebreakRules,
+        TimeCountRules, TraitId, VarConfig,
     };
     use uaifoot_core::{
         Arena, Attributes, Atuacao, Club, ClubId, Coach, CoachId, Competition, CompetitionId,
@@ -203,6 +203,10 @@ mod tests {
                 goleiro_maos_s: 8,
                 saida_troca_s: 10,
                 minutos_fora_atendimento: 1,
+            },
+            desempate: TiebreakRules {
+                prorrogacao_minutos: 15,
+                penaltis_cobrancas: 5,
             },
             var: VarConfig {
                 lances_revisaveis: [ReviewablePlay::Escanteio].into(),
@@ -374,6 +378,8 @@ mod tests {
                         gols_mandante: 2,
                         gols_visitante: 1,
                         acrescimos: [3, 6],
+                        penaltis: Some([5, 4]),
+                        vencedor_desempate: Some(ClubId(1)),
                     }),
                 },
             )?,

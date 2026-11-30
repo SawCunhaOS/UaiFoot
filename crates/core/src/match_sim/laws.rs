@@ -9,7 +9,7 @@ use super::state::{LimiteTrocas, em_campo};
 use super::var::{Apito, Vies};
 use super::{
     CONTAGEM, DISCIPLINA, LESAO, MatchPhase, MatchState, PlayCall, PlayTruth, SAIDA_TROCA, Team,
-    stream, tique_atual,
+    TiebreakMode, stream, tique_atual,
 };
 use crate::inbox::{Decisao, Motivo, Resposta, condicao_apos, politica_padrao};
 use crate::{
@@ -50,22 +50,16 @@ pub fn max_trocas(leis: &LawsDef, limite: LimiteTrocas) -> u8 {
     }
 }
 
-/// Ha troca e janela? Varias trocas no mesmo minuto usam uma parada so.
-pub fn pode_substituir(
-    time: &Team,
-    fase: MatchPhase,
-    leis: &LawsDef,
-    limite: LimiteTrocas,
-) -> bool {
-    fase != MatchPhase::Encerrada
-        && time.trocas_feitas < max_trocas(leis, limite)
-        && (intervalo_isento(fase, leis)
+/// Ha troca e janela? Varias trocas no mesmo minuto usam uma parada so. Nos
+/// penaltis nao se troca.
+pub fn pode_substituir(partida: &MatchState, time: &Team) -> bool {
+    !matches!(
+        partida.fase,
+        MatchPhase::PenaltyShootout | MatchPhase::Encerrada
+    ) && time.trocas_feitas < partida.max_trocas()
+        && (partida.parada_livre()
             || time.parada_aberta
-            || time.paradas_usadas < leis.substituicoes.paradas_oficiais)
-}
-
-fn intervalo_isento(fase: MatchPhase, leis: &LawsDef) -> bool {
-    fase == MatchPhase::Intervalo && !leis.substituicoes.intervalo_conta_parada
+            || time.paradas_usadas < partida.max_paradas())
 }
 
 /// Segundos gastos numa reposicao: ate 5, ou ate 20 quando ha cera.
@@ -83,15 +77,64 @@ pub(super) enum Reposicao {
 }
 
 impl MatchState {
-    /// O relogio `(minuto, acrescimo)`; no intervalo, `46`.
-    pub(super) fn relogio(&self) -> (u8, u8) {
-        let base = match self.fase {
-            MatchPhase::Intervalo => return (46, 0),
+    /// O limite de trocas agora: o da partida, mais o extra na prorrogacao.
+    pub(crate) fn max_trocas(&self) -> u8 {
+        let extra = self.leis.substituicoes.prorrogacao_trocas_extra;
+        let base = max_trocas(&self.leis, self.limite_trocas);
+        base + if self.fase.na_prorrogacao() { extra } else { 0 }
+    }
+
+    /// Idem, para as paradas.
+    pub(crate) fn max_paradas(&self) -> u8 {
+        let trocas = &self.leis.substituicoes;
+        let extra = trocas.prorrogacao_paradas_extra;
+        trocas.paradas_oficiais + if self.fase.na_prorrogacao() { extra } else { 0 }
+    }
+
+    /// Trocar agora nao gasta parada: intervalo (se as Leis isentam) e as duas
+    /// pausas da prorrogacao.
+    pub(crate) fn parada_livre(&self) -> bool {
+        match self.fase {
+            MatchPhase::Intervalo => !self.leis.substituicoes.intervalo_conta_parada,
+            MatchPhase::ExtraFirstHalf => self.minuto_do_tempo == 0,
+            MatchPhase::ExtraHalfTime => true,
+            _ => false,
+        }
+    }
+
+    /// Minutos regulamentares do tempo atual.
+    pub(super) fn duracao_do_tempo(&self) -> u8 {
+        if self.fase.na_prorrogacao() {
+            self.leis.desempate.prorrogacao_minutos
+        } else {
+            45
+        }
+    }
+
+    /// Minutos regulamentares jogados antes do tempo atual.
+    pub(super) fn minutos_antes(&self) -> u8 {
+        let extra = self.leis.desempate.prorrogacao_minutos;
+        match self.fase {
             MatchPhase::PrimeiroTempo => 0,
-            MatchPhase::SegundoTempo | MatchPhase::Encerrada => 45,
-        };
-        let jogado = self.minuto_do_tempo;
-        (jogado.clamp(1, 45) + base, jogado.saturating_sub(45))
+            MatchPhase::Intervalo | MatchPhase::SegundoTempo | MatchPhase::Encerrada => 45,
+            MatchPhase::ExtraFirstHalf => 90,
+            MatchPhase::ExtraHalfTime | MatchPhase::ExtraSecondHalf => 90 + extra,
+            MatchPhase::PenaltyShootout => 90,
+        }
+    }
+
+    /// O relogio `(minuto, acrescimo)`; nos intervalos, o minuto seguinte ao
+    /// tempo encerrado.
+    pub(super) fn relogio(&self) -> (u8, u8) {
+        match self.fase {
+            MatchPhase::Intervalo => (46, 0),
+            MatchPhase::ExtraHalfTime => (self.minutos_antes() + 1, 0),
+            _ => {
+                let (jogado, duracao) = (self.minuto_do_tempo, self.duracao_do_tempo());
+                let minuto = jogado.clamp(1, duracao) + self.minutos_antes();
+                (minuto, jogado.saturating_sub(duracao))
+            }
+        }
     }
 
     pub(super) fn lance(&self, lado: usize, jogador: PlayerId) -> Lance {
@@ -140,7 +183,7 @@ impl MatchState {
             .iter()
             .position(|r| r.id == entra)
             .ok_or(erro("quem entra nao esta disponivel no banco"))?;
-        if !pode_substituir(time, self.fase, &self.leis, self.limite_trocas) {
+        if !pode_substituir(self, time) {
             return Err(erro("sem substituicoes ou paradas disponiveis"));
         }
         let antiga = time.jogadores[saida].posicao;
@@ -160,7 +203,7 @@ impl MatchState {
             false,
         )?;
         let lesionado = self.atuacoes.get(&sai).is_some_and(|a| a.lesao_dias > 0);
-        let com_prazo = !lesionado && !intervalo_isento(self.fase, &self.leis);
+        let com_prazo = !lesionado && !self.parada_livre();
         let atraso = posicao != Position::Gol && com_prazo && {
             // o stream e do substituto, que so entra uma vez
             let tique = Some(entra.0 as u16);
@@ -174,7 +217,7 @@ impl MatchState {
         if atraso {
             eventos.insert(0, GameEventKind::ContagemEstourada(self.lance(lado, sai)));
         }
-        let isento = intervalo_isento(self.fase, &self.leis);
+        let isento = self.parada_livre();
         let fora = self.leis.contagens.minutos_fora_atendimento;
         let em_campo_max = self.leis.jogadores_em_campo;
         self.atuar(entra);
@@ -594,6 +637,14 @@ impl MatchState {
         if (margem, pro) <= (i16::from(GOLS_WO), GOLS_WO) {
             self.times[vencedor].gols = GOLS_WO;
             self.times[perdedor].gols = 0;
+        }
+        // o W.O. tambem decide o confronto na prorrogacao, nos penaltis ou se o
+        // placar dele deixa o mata-mata empatado
+        if self.fase.na_prorrogacao()
+            || self.fase == MatchPhase::PenaltyShootout
+            || (self.tiebreak != TiebreakMode::None && self.lider_do_confronto().is_none())
+        {
+            self.vencedor_desempate = Some(self.times[vencedor].clube);
         }
         self.fase = MatchPhase::Encerrada;
         eventos.push(GameEventKind::VitoriaPorWo {

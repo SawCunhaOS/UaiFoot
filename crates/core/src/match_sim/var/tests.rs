@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use uaifoot_rules::{CompetitionDef, FaixaSegundos, ReviewablePlay, VarConfig};
 
 use super::*;
+use crate::MatchPhase;
 use crate::match_sim::tests::{input, world};
 use crate::{
     Competition, CompetitionId, Date, EventKind, MatchInput, NameId, NationId, OpcaoAjustavel,
@@ -342,7 +343,7 @@ fn without_var_the_field_call_stands() -> TestResult {
         while state.fase != MatchPhase::Encerrada {
             eventos.extend(step_minute(&world, &mut state, seed)?);
         }
-        assert_eq!((state.acrescimos, state.var_segundos), (base, [0; 2]));
+        assert_eq!((state.acrescimos, state.var_segundos), (base, [0; 4]));
         assert!(
             eventos
                 .iter()
@@ -396,7 +397,7 @@ fn without_a_referee_nothing_is_drawn_even_with_var() -> TestResult {
         let (state, eventos, _) = jogar(&world, &com, seed)?;
         let (outro, esperados, _) = jogar(&world, &sem, seed)?;
         assert!(state.var.is_some());
-        assert_eq!(state.var_segundos, [0; 2], "{seed}");
+        assert_eq!(state.var_segundos, [0; 4], "{seed}");
         assert_eq!(state.acrescimos, outro.acrescimos);
         assert_eq!(eventos, esperados);
     }
@@ -581,7 +582,7 @@ fn var_stoppage_is_capped_and_played_in_full() -> TestResult {
     for seed in 0..50 {
         let (state, eventos, passos) = jogar(&world, &input, seed)?;
         assert!(eventos.iter().all(|e| e.kind() != EventKind::VitoriaPorWo));
-        let [primeiro, segundo] = state.acrescimos;
+        let [primeiro, segundo, ..] = state.acrescimos;
         assert!(primeiro <= 54 && segundo <= 54, "{seed}");
         no_teto |= primeiro == 54 || segundo == 54;
         // os minutos e o passo do intervalo

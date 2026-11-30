@@ -17,8 +17,9 @@ pub use uaifoot_core::rules::{Familiarity, Position, PotentialBand, ReviewablePl
 pub use uaifoot_core::{
     Attributes, ClubId, CoreError, Date, EventKind, FixedSaveOptions, GameEvent, GameEventKind,
     GoalkeeperAttrs, Lance, LanceComissao, MatchId, MatchResult, MentalAttrs, ModoJogo, NationId,
-    OpcaoAjustavel, OpcaoFixa, PhysicalAttrs, PlayCall, PlayerId, PlayerState, Slug, Stage,
-    TechnicalAttrs, TipoPartida, UserCommand, VarReviewMode,
+    OpcaoAjustavel, OpcaoFixa, PhysicalAttrs, PlayCall, PlayerId, PlayerState, ShootoutKickOutcome,
+    ShootoutKickRecord, Slug, Stage, TechnicalAttrs, TiebreakMode, TipoPartida, UserCommand,
+    VarReviewMode,
 };
 pub use uaifoot_save::LIMITE_DESCOMPRIMIDO as MAX_SAVE_BYTES;
 pub use uaifoot_save::{

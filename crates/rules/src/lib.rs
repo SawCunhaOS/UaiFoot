@@ -14,7 +14,8 @@ pub use career_rules::RegrasCarreira;
 pub use club_rules::RegrasClube;
 pub use competition::{Calendario, CompetitionDef, DiaDoAno};
 pub use laws::{
-    FaixaSegundos, LawsDef, ReviewablePlay, SubstitutionRules, TimeCountRules, VarConfig,
+    FaixaSegundos, LawsDef, ReviewablePlay, SubstitutionRules, TiebreakRules, TimeCountRules,
+    VarConfig,
 };
 pub use player_rules::{
     Attribute, Familiarity, FamiliarityLoss, PlayerRulesDef, Position, PotentialBand,

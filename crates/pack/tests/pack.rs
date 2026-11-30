@@ -462,12 +462,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
         rejected(&files)?,
         PackError::UnknownSchemaVersion {
             encontrada: 99,
-            suportada: 7
+            suportada: 8
         }
     );
     // campo desconhecido: a sonda de versao o percorre recursivamente
     let deep = format!(
-        "(schema_version: 7, x: {}{})",
+        "(schema_version: 8, x: {}{})",
         "[".repeat(100_000),
         "]".repeat(100_000)
     );
@@ -482,12 +482,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
     let mut named = sample()?;
     named.insert(
         "manifest.ron".to_owned(),
-        b"PackManifest(schema_version: 7, name: \"sample\", date: \"2026-11-29\")".to_vec(),
+        b"PackManifest(schema_version: 8, name: \"sample\", date: \"2026-11-29\")".to_vec(),
     );
     build(&named)?;
     for bad in [
-        "(schema_version: 7, name: \"a+b\", date: \"2026-11-29\")",
-        "(schema_version: 7, name: \"a\", date: \"ontem\")",
+        "(schema_version: 8, name: \"a+b\", date: \"2026-11-29\")",
+        "(schema_version: 8, name: \"a\", date: \"ontem\")",
     ] {
         files.insert("manifest.ron".to_owned(), bad.as_bytes().to_vec());
         let error = rejected(&files)?;
@@ -892,6 +892,16 @@ fn laws_out_of_range_are_rejected() -> TestResult {
             " trocas_amistoso_selecao: 0",
         ),
         ("contagens.reposicao_s", "reposicao_s: 5", "reposicao_s: 0"),
+        (
+            "desempate.prorrogacao_minutos",
+            "prorrogacao_minutos: 15",
+            "prorrogacao_minutos: 31",
+        ),
+        (
+            "desempate.penaltis_cobrancas",
+            "penaltis_cobrancas: 5",
+            "penaltis_cobrancas: 0",
+        ),
         (
             "var.erro_claro_bps",
             "erro_claro_bps: 8000",

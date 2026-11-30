@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use uaifoot_rules::{Attribute, LawsDef, Position};
 
 use super::laws::FATOR_SACRIFICIO;
+use super::shootout::{Shootout, TiebreakMode};
 use super::var::{Arbitro, VarAtivo};
 use super::{ACRESCIMOS, BANCO, PRE_JOGO, stream};
 use crate::{
@@ -66,6 +67,11 @@ pub struct MatchInput {
     pub arbitro: Option<RefereeId>,
     /// Define o VAR efetivo; `None` (partida avulsa) = sem VAR.
     pub competicao: Option<CompetitionId>,
+    /// Como o empate se resolve; [`TiebreakMode::None`] aceita o empate.
+    pub tiebreak: TiebreakMode,
+    /// Gols do mandante e do visitante desta partida nos jogos anteriores do
+    /// confronto. So com algum desempate.
+    pub prior_aggregate: Option<(u8, u8)>,
 }
 
 /// Qual limite de substituicoes das Leis vale na partida.
@@ -83,16 +89,35 @@ pub enum MatchPhase {
     PrimeiroTempo,
     Intervalo,
     SegundoTempo,
+    /// No minuto 0, a pausa antes da prorrogacao.
+    ExtraFirstHalf,
+    ExtraHalfTime,
+    ExtraSecondHalf,
+    PenaltyShootout,
     Encerrada,
 }
 
-/// O placar final.
+impl MatchPhase {
+    /// Dentro da prorrogacao, pausas inclusas.
+    pub fn na_prorrogacao(self) -> bool {
+        matches!(
+            self,
+            Self::ExtraFirstHalf | Self::ExtraHalfTime | Self::ExtraSecondHalf
+        )
+    }
+}
+
+/// O placar final. Os penaltis da disputa nao entram nos gols.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct MatchResult {
     pub gols_mandante: u8,
     pub gols_visitante: u8,
-    /// Minutos de acrescimo de cada tempo.
+    /// Minutos de acrescimo de cada tempo regulamentar.
     pub acrescimos: [u8; 2],
+    /// Placar da disputa de penaltis, se houve.
+    pub penaltis: Option<[u8; 2]>,
+    /// Quem venceu o confronto na prorrogacao ou nos penaltis.
+    pub vencedor_desempate: Option<ClubId>,
 }
 
 /// O que um atleta fez numa partida, para o pos-jogo.
@@ -151,6 +176,20 @@ pub struct EmCampo {
 }
 
 impl EmCampo {
+    /// Uma nota fora das calculadas na entrada, com os mesmos fatores da
+    /// partida e o sacrificio.
+    pub(super) fn ajustar(&self, nota: u32) -> u32 {
+        let sacrificio = if self.no_sacrificio {
+            FATOR_SACRIFICIO
+        } else {
+            10_000
+        };
+        self.fatores
+            .iter()
+            .chain([&sacrificio])
+            .fold(nota, |v, &f| (u64::from(v) * u64::from(f) / 10_000) as u32)
+    }
+
     pub(super) fn sacrificar(&mut self) {
         self.no_sacrificio = true;
         for nota in [&mut self.forca, &mut self.finalizacao, &mut self.cruzamento] {
@@ -211,7 +250,8 @@ pub struct MatchState {
     pub fase: MatchPhase,
     /// Minutos ja jogados no tempo atual, acrescimos inclusos.
     pub minuto_do_tempo: u8,
-    pub acrescimos: [u8; 2],
+    /// Os dois tempos regulamentares e os dois da prorrogacao.
+    pub acrescimos: [u8; 4],
     /// Mandante e visitante.
     pub times: [Team; 2],
     pub leis: LawsDef,
@@ -222,7 +262,12 @@ pub struct MatchState {
     /// `None`: VAR efetivo desligado.
     pub var: Option<VarAtivo>,
     /// Segundos de checagem do VAR em cada tempo, ja somados aos acrescimos.
-    pub var_segundos: [u16; 2],
+    pub var_segundos: [u16; 4],
+    pub tiebreak: TiebreakMode,
+    pub prior_aggregate: Option<(u8, u8)>,
+    /// A disputa, a partir da primeira cobranca.
+    pub penaltis: Option<Shootout>,
+    pub vencedor_desempate: Option<ClubId>,
 }
 
 impl MatchState {
@@ -233,6 +278,9 @@ impl MatchState {
         let (casa, fora) = (&input.mandante, &input.visitante);
         if casa.clube == fora.clube {
             return Err(invalida(fora.clube, "o clube nao joga contra si mesmo"));
+        }
+        if input.tiebreak == TiebreakMode::None && input.prior_aggregate.is_some() {
+            return Err(CoreError::InvalidTiebreakConfig);
         }
         let leis = world.leis_do_conjunto(&input.regras)?.clone();
         let medias = [
@@ -268,7 +316,7 @@ impl MatchState {
             data: input.data,
             fase: MatchPhase::PrimeiroTempo,
             minuto_do_tempo: 0,
-            acrescimos: [0; 2],
+            acrescimos: [0; 4],
             times: [vazio(casa.clube)?, vazio(fora.clube)?],
             leis,
             limite_trocas: input.limite_trocas,
@@ -278,7 +326,11 @@ impl MatchState {
                 None => None,
             },
             var: var_da_partida(world, input.competicao)?,
-            var_segundos: [0; 2],
+            var_segundos: [0; 4],
+            tiebreak: input.tiebreak,
+            prior_aggregate: input.prior_aggregate,
+            penaltis: None,
+            vencedor_desempate: None,
         };
         let mut rng = stream(&state, seed, ACRESCIMOS, None);
         for acrescimo in &mut state.acrescimos {
@@ -356,7 +408,9 @@ impl MatchState {
         MatchResult {
             gols_mandante: self.times[0].gols,
             gols_visitante: self.times[1].gols,
-            acrescimos: self.acrescimos,
+            acrescimos: [self.acrescimos[0], self.acrescimos[1]],
+            penaltis: self.penaltis.as_ref().map(|p| p.placar),
+            vencedor_desempate: self.vencedor_desempate,
         }
     }
 }

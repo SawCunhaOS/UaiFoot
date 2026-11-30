@@ -4,9 +4,9 @@ use std::ops::ControlFlow;
 
 use uaifoot_core::{
     ClubId, Command, Date, EventPriority, FixedSaveOptions, GameEvent, LimiteTrocas, MatchDay,
-    MatchId, MatchInput, MatchResult, ModoJogo, OpcaoAjustavel, SimState, Stage, TipoPartida,
-    UserCommand, apply, check_options, default_systems, escalar_arbitro, escalar_automatico,
-    run_day, simular,
+    MatchId, MatchInput, MatchResult, ModoJogo, OpcaoAjustavel, SimState, Stage, TiebreakMode,
+    TipoPartida, UserCommand, apply, check_options, default_systems, escalar_arbitro,
+    escalar_automatico, run_day, simular,
 };
 use uaifoot_save::{ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveFile};
 
@@ -107,12 +107,13 @@ impl GameSession {
 
     /// Simula um amistoso entre dois clubes (pelo `id` do pack), na data atual,
     /// com a seed do save, a escalacao automatica e as Leis do conjunto
-    /// `regras`. Nao muda o estado.
+    /// `regras`. `tiebreak` decide o que fazer com o empate. Nao muda o estado.
     pub fn simulate_match(
         &self,
         mandante: &str,
         visitante: &str,
         regras: &str,
+        tiebreak: TiebreakMode,
     ) -> Result<MatchReport, EngineError> {
         let world = &self.state.world;
         let clube = |slug: &str| {
@@ -145,6 +146,8 @@ impl GameSession {
             .ok(),
             // partida avulsa: sem competicao, sem VAR
             competicao: None,
+            tiebreak,
+            prior_aggregate: None,
         };
         let (resultado, kinds, _) = simular(world, &input, self.state.opcoes_fixas.seed)?;
         let eventos = (0..)

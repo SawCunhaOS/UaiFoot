@@ -20,7 +20,18 @@ pub struct LawsDef {
     pub amarelos_suspensao: u8,
     pub substituicoes: SubstitutionRules,
     pub contagens: TimeCountRules,
+    pub desempate: TiebreakRules,
     pub var: VarConfig,
+}
+
+/// Prorrogacao e disputa de penaltis do mata-mata.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TiebreakRules {
+    /// Duracao de cada um dos dois tempos extras: `1..=30`.
+    pub prorrogacao_minutos: u8,
+    /// Cobrancas de cada time antes das alternadas sucessivas: `1..=11`.
+    pub penaltis_cobrancas: u8,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

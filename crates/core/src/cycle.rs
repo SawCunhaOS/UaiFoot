@@ -2,8 +2,8 @@
 
 use crate::{
     Atuacao, Command, CoreError, EventPriority, Fixture, GameEvent, GameEventKind, LimiteTrocas,
-    MatchId, MatchInput, OrderKey, Ref, Stage, System, SystemTag, UserCommand, World, apply,
-    apply_stage_batch, escalar_arbitro, escalar_automatico, par_map_sorted, partidas_do_dia,
+    MatchId, MatchInput, OrderKey, Ref, Stage, System, SystemTag, TiebreakMode, UserCommand, World,
+    apply, apply_stage_batch, escalar_arbitro, escalar_automatico, par_map_sorted, partidas_do_dia,
     queda_condicao, simular,
 };
 
@@ -202,6 +202,9 @@ fn jogar(world: &World, seed: u64, partida: MatchId, fixture: &Fixture) -> Vec<C
             // ponytail: o calendario ainda so tem amistosos; a `Fixture` ganha a
             // competicao (e com ela o VAR) com o motor de competicoes
             competicao: None,
+            // sem motor de competicoes, nenhuma partida e eliminatoria
+            tiebreak: TiebreakMode::None,
+            prior_aggregate: None,
         };
         simular(world, &input, seed)
     });

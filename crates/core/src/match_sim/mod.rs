@@ -1,5 +1,6 @@
-//! Motor de partida: maquina de estados de 90 minutos mais acrescimos. A forca
-//! so pondera probabilidades; nada aqui conhece ou corrige o placar desejado.
+//! Motor de partida: maquina de estados de 90 minutos mais acrescimos e, no
+//! mata-mata, prorrogacao e penaltis. A forca so pondera probabilidades; nada
+//! aqui conhece ou corrige o placar desejado.
 //!
 //! Todo sorteio vem de um stream proprio de `(seed, SystemTag::Partida,
 //! proposito, data, MatchId[, tique])`: o resultado de um jogo nao depende de
@@ -7,10 +8,12 @@
 
 pub mod laws;
 pub mod minute;
+pub mod shootout;
 pub mod state;
 pub mod var;
 
 pub use minute::step_minute;
+pub use shootout::{Shootout, ShootoutKickOutcome, ShootoutKickRecord, TiebreakMode};
 pub use state::{
     Atuacao, EmCampo, LimiteTrocas, Lineup, MatchInput, MatchPhase, MatchResult, MatchState,
     Reserva, Sumula, Team, amplitude_dia_bps, apto, bonus_jogo_da_vida_bps, escalar_automatico,
@@ -38,10 +41,17 @@ const SAIDA_TROCA: u32 = 12;
 // tique do minuto: o apito de campo e a revisao do VAR
 const ARBITRAGEM: u32 = 13;
 const REVISAO_VAR: u32 = 14;
+// tique 0: quem comeca a disputa; depois, o numero da cobranca
+const PENALTIS: u32 = 15;
 
 /// O tique do minuto corrente; nao depende dos acrescimos do tempo anterior.
 fn tique_atual(state: &MatchState) -> u16 {
-    let tempo = u16::from(state.fase == MatchPhase::SegundoTempo);
+    let tempo = match state.fase {
+        MatchPhase::SegundoTempo => 1,
+        MatchPhase::ExtraFirstHalf => 2,
+        MatchPhase::ExtraSecondHalf => 3,
+        _ => 0,
+    };
     tempo * 100 + u16::from(state.minuto_do_tempo)
 }
 

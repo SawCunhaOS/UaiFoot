@@ -3,7 +3,9 @@
 use serde::{Deserialize, Serialize};
 use uaifoot_rules::ReviewablePlay;
 
-use crate::{ClubId, CoachId, Date, MatchId, PlayCall, PlayerId, VarReviewMode};
+use crate::{
+    ClubId, CoachId, Date, MatchId, PlayCall, PlayerId, ShootoutKickRecord, VarReviewMode,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum EventPriority {
@@ -19,9 +21,9 @@ pub struct Lance {
     /// O clube do `jogador`.
     pub clube: ClubId,
     pub jogador: PlayerId,
-    /// Minuto do relogio, `1..=90`.
+    /// Minuto do relogio, `1..=90`; com a prorrogacao, alem disso.
     pub minuto: u8,
-    /// Minuto de acrescimo alem de 45 ou 90; `0` no tempo normal.
+    /// Minuto de acrescimo alem do fim do tempo; `0` no tempo normal.
     pub acrescimo: u8,
 }
 
@@ -100,6 +102,21 @@ pub enum GameEventKind {
         campo: PlayCall,
         decisao: PlayCall,
     },
+    /// O confronto empatou e vai para a prorrogacao.
+    ExtraTimeStarted {
+        partida: MatchId,
+    },
+    PenaltyShootoutKick {
+        partida: MatchId,
+        cobranca: ShootoutKickRecord,
+        /// Da disputa, ja com esta cobranca: mandante e visitante.
+        placar: [u8; 2],
+    },
+    PenaltyShootoutEnded {
+        partida: MatchId,
+        vencedor: ClubId,
+        placar: [u8; 2],
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -134,6 +151,9 @@ pub enum EventKind {
     AuxiliarNoComando,
     VitoriaPorWo,
     DecisaoRevisada,
+    ExtraTimeStarted,
+    PenaltyShootoutKick,
+    PenaltyShootoutEnded,
 }
 
 impl GameEventKind {
@@ -167,7 +187,10 @@ impl GameEventKind {
             | Self::PartidaNaoRealizada { .. }
             | Self::CartaoComissao(_)
             | Self::AuxiliarNoComando { .. }
-            | Self::VitoriaPorWo { .. } => None,
+            | Self::VitoriaPorWo { .. }
+            | Self::ExtraTimeStarted { .. }
+            | Self::PenaltyShootoutKick { .. }
+            | Self::PenaltyShootoutEnded { .. } => None,
         }
     }
 
@@ -211,6 +234,9 @@ impl GameEventKind {
             Self::AuxiliarNoComando { .. } => EventKind::AuxiliarNoComando,
             Self::VitoriaPorWo { .. } => EventKind::VitoriaPorWo,
             Self::DecisaoRevisada { .. } => EventKind::DecisaoRevisada,
+            Self::ExtraTimeStarted { .. } => EventKind::ExtraTimeStarted,
+            Self::PenaltyShootoutKick { .. } => EventKind::PenaltyShootoutKick,
+            Self::PenaltyShootoutEnded { .. } => EventKind::PenaltyShootoutEnded,
         }
     }
 }

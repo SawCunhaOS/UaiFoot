@@ -24,6 +24,10 @@
             saida_troca_s: 10,
             minutos_fora_atendimento: 1,
         ),
+        desempate: (
+            prorrogacao_minutos: 15,
+            penaltis_cobrancas: 5,
+        ),
         var: (
             // Escanteio so vale onde a competicao declara var_revisa_escanteio
             lances_revisaveis: [

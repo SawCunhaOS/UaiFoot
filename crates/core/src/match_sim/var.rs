@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use uaifoot_rules::{FaixaSegundos, ReviewablePlay, VarConfig};
 
-use super::{ARBITRAGEM, MatchPhase, MatchState, REVISAO_VAR, stream, tique_atual};
+use super::{ARBITRAGEM, MatchState, REVISAO_VAR, stream, tique_atual};
 use crate::{ChaCha8Rng, CoreError, GameEventKind, Lance, PlayerId, Referee, Sampling};
 
 // Pesos em pontos-base; a calibragem fina e da Story 2.10.
@@ -197,15 +197,10 @@ pub(super) struct Apito {
 impl Apito {
     pub(super) fn new(state: &MatchState, seed: u64) -> Self {
         let tique = Some(tique_atual(state));
-        let antes = if state.fase == MatchPhase::SegundoTempo {
-            45
-        } else {
-            0
-        };
         Self {
             arbitro: state.arbitro,
             var: state.var,
-            minuto: state.minuto_do_tempo.saturating_add(antes),
+            minuto: state.minuto_do_tempo.saturating_add(state.minutos_antes()),
             campo: stream(state, seed, ARBITRAGEM, tique),
             revisao: stream(state, seed, REVISAO_VAR, tique),
             segundos: 0,

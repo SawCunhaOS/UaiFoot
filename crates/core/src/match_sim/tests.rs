@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 
 use uaifoot_rules::{
     Attribute, FaixaSegundos, Familiarity, LawsDef, PlayerRulesDef, Position, RegrasCarreira,
-    RegrasClube, RegrasJogador, RuleSet, SubstitutionRules, TimeCountRules, VarConfig,
+    RegrasClube, RegrasJogador, RuleSet, SubstitutionRules, TiebreakRules, TimeCountRules,
+    VarConfig,
 };
 
 use super::minute::disputa;
@@ -51,6 +52,10 @@ fn regras() -> RuleSet {
                 goleiro_maos_s: 8,
                 saida_troca_s: 10,
                 minutos_fora_atendimento: 1,
+            },
+            desempate: TiebreakRules {
+                prorrogacao_minutos: 15,
+                penaltis_cobrancas: 5,
             },
             var: VarConfig {
                 lances_revisaveis: Default::default(),
@@ -191,6 +196,8 @@ pub(crate) fn input(world: &World) -> Result<MatchInput, CoreError> {
         limite_trocas: LimiteTrocas::Oficial,
         arbitro: None,
         competicao: None,
+        tiebreak: TiebreakMode::None,
+        prior_aggregate: None,
     })
 }
 
@@ -200,7 +207,7 @@ fn step_minute_walks_both_halves_with_stoppage_time() -> TestResult {
     let input = input(&world)?;
     for seed in 0..50 {
         let mut state = MatchState::new(&world, &input, seed)?;
-        let [first, second] = state.acrescimos;
+        let [first, second, ..] = state.acrescimos;
         assert!((1..=6).contains(&first) && (1..=6).contains(&second));
         let mut minutes = 0;
         while state.fase != MatchPhase::Encerrada {
@@ -649,5 +656,24 @@ fn match_day_is_identical_with_one_or_many_threads() -> TestResult {
     let many = run(8).map_err(|_| CoreError::InvalidRange)?;
     assert_eq!(one, many);
     assert!(one.1.len() > 4);
+    Ok(())
+}
+
+#[test]
+fn each_half_has_its_own_minute_ticks() -> TestResult {
+    let world = world()?;
+    let mut state = MatchState::new(&world, &input(&world)?, 1)?;
+    state.minuto_do_tempo = 1;
+    let tiques = [
+        MatchPhase::PrimeiroTempo,
+        MatchPhase::SegundoTempo,
+        MatchPhase::ExtraFirstHalf,
+        MatchPhase::ExtraSecondHalf,
+    ]
+    .map(|fase| {
+        state.fase = fase;
+        tique_atual(&state)
+    });
+    assert_eq!(tiques, [1, 101, 201, 301]);
     Ok(())
 }

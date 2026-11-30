@@ -312,6 +312,8 @@ fn golden_session() -> Result<GameSession, Box<dyn Error>> {
         gols_mandante: 3,
         gols_visitante: 2,
         acrescimos: [4, 5],
+        penaltis: Some([6, 7]),
+        vencedor_desempate: Some(fixture.visitante),
     });
     *state.world.partidas.get_mut(id)? = fixture;
     let mut session = GameSession::from_sim_state(state);
