@@ -2170,7 +2170,7 @@ So that as condições do campo alterem de forma realista o rendimento, o desgas
 **Given** o gramado (`0..=100`), a altitude do estádio (`altitude_m`), o clima determinístico da partida (`Normal`, `Chuva`, `ChuvaForte`, `CalorIntenso`) e a manutenção mensal proporcional ao tamanho
 **When** há jogos seguidos, chuva, calor intenso, altitude elevada ou falta de manutenção
 **Then** a qualidade do gramado cai (agravada por chuva e sequência), elevando lesões e reduzindo o rendimento técnico/aumentando variância em `match_sim` e reduzindo público; chuva forte aumenta faltas/escorregões e reduz precisão de passe/finalização; calor intenso e altitude elevada (acima do limiar do `RuleSet`, com aclimatação do mandante) aumentam o desgaste físico (`queda_condicao`) e reduzem vigor do visitante na partida
-**And** sem capacidade mínima ou iluminação exigidas, o clube joga em estádio emprestado e perde parte da renda, e o estádio pode ser alugado fora das datas de jogo
+**And** sem capacidade mínima ou iluminação exigidas, o clube joga em estádio emprestado e perde parte da renda; o estádio pode ser alugado fora das datas de jogo e, de forma probabilística determinística (`SeedTree`), a diretoria também pode alugar o estádio para shows em datas livres — gerando receita extra no caixa, desgaste acentuado no gramado e aviso na Caixa de Entrada
 
 ### Story 12.4: Patrocínio
 
