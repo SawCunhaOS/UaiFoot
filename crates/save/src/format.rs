@@ -2,21 +2,23 @@
 //!
 //! 1. [`MAGIC`];
 //! 2. [`SaveHeader`] em `postcard`, sem compressao, para ser lido sem o corpo;
-//! 3. `postcard(SimState)` comprimido com LZ4, com o tamanho descomprimido
-//!    prefixado (`u32` little-endian).
+//! 3. `postcard(SimState)` seguido de `postcard(ReplayLog)`, os dois em um
+//!    bloco LZ4 com o tamanho descomprimido prefixado (`u32` little-endian).
 //!
-//! Mudou o layout do cabecalho ou do `SimState`: incremente [`FORMAT_VERSION`]
-//! e gere um novo save dourado (`tests/golden_save.rs`).
+//! O `content_hash` cobre so o `SimState`; o log e conferido pelo replay.
+//!
+//! Mudou o layout do cabecalho, do `SimState` ou do log: incremente
+//! [`FORMAT_VERSION`] e gere um novo save dourado (`tests/golden_save.rs`).
 
 use serde::{Deserialize, Serialize};
 use uaifoot_core::SimState;
 
-use crate::{SaveError, checar_versao};
+use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 2;
-/// Teto do `SimState` descomprimido; conferido antes de alocar.
+pub const FORMAT_VERSION: u32 = 3;
+/// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -32,10 +34,11 @@ pub struct SaveHeader {
 pub struct SaveFile {
     pub header: SaveHeader,
     pub state: SimState,
+    pub log: ReplayLog,
 }
 
 impl SaveFile {
-    /// Monta o cabecalho da versao atual a partir do estado.
+    /// Monta o cabecalho da versao atual a partir do estado, com o log vazio.
     pub fn new(state: SimState, app_version: &str) -> Result<Self, SaveError> {
         let header = SaveHeader {
             format_version: FORMAT_VERSION,
@@ -44,7 +47,8 @@ impl SaveFile {
             seed: state.opcoes_fixas.seed,
             content_hash: compute_content_hash(&state)?,
         };
-        Ok(Self { header, state })
+        let log = ReplayLog::default();
+        Ok(Self { header, state, log })
     }
 }
 
@@ -55,7 +59,8 @@ pub fn compute_content_hash(state: &SimState) -> Result<[u8; 32], SaveError> {
 
 /// Grava o cabecalho como recebido; [`SaveFile::new`] o deixa coerente.
 pub fn encode(save: &SaveFile) -> Result<Vec<u8>, SaveError> {
-    let raw = postcard::to_allocvec(&save.state)?;
+    let mut raw = postcard::to_allocvec(&save.state)?;
+    raw.extend(postcard::to_allocvec(&save.log)?);
     check_size(raw.len() as u64)?;
     let mut bytes = MAGIC.to_vec();
     bytes.extend(postcard::to_allocvec(&save.header)?);
@@ -86,21 +91,31 @@ pub fn decode(bytes: &[u8]) -> Result<SaveFile, SaveError> {
     if raw.len() != size {
         return Err(SaveError::Truncado);
     }
-    if <[u8; 32]>::from(blake3::hash(&raw)) != header.content_hash {
+    let (state, after_state): (SimState, _) = postcard::take_from_bytes(&raw)?;
+    let state_bytes = raw.strip_suffix(after_state).ok_or(SaveError::Truncado)?;
+    if <[u8; 32]>::from(blake3::hash(state_bytes)) != header.content_hash {
         return Err(SaveError::HashDivergente);
     }
-    let (state, rest) = postcard::take_from_bytes(&raw)?;
+    let (log, rest): (ReplayLog, _) = postcard::take_from_bytes(after_state)?;
     if !rest.is_empty() {
         let extra = format!("sobram {} bytes", rest.len());
         return Err(SaveError::Decodificacao(extra));
     }
     // o cabecalho fica fora do hash: precisa concordar com o estado
-    let state: SimState = state;
     if header.pack_id != state.opcoes_fixas.pack_id || header.seed != state.opcoes_fixas.seed {
         let mismatch = "cabecalho diverge do estado em pack_id ou seed".to_owned();
         return Err(SaveError::Decodificacao(mismatch));
     }
-    Ok(SaveFile { header, state })
+    // base se e somente se ha entradas, e do mesmo jogo
+    let coherent = match &log.base {
+        Some(base) => !log.entries.is_empty() && base.opcoes_fixas == state.opcoes_fixas,
+        None => log.entries.is_empty(),
+    };
+    if !coherent {
+        let mismatch = "log de replay incoerente com o estado".to_owned();
+        return Err(SaveError::Decodificacao(mismatch));
+    }
+    Ok(SaveFile { header, state, log })
 }
 
 fn check_size(declarado: u64) -> Result<(), SaveError> {
@@ -127,10 +142,11 @@ mod tests {
         Arena, Club, ClubId, Coach, CoachId, Competition, CompetitionId, Cores, Date, EventKind,
         FixedSaveOptions, IdCounters, ModoJogo, NameId, NameTable, Nation, NationId,
         OpcaoAjustavel, OpcaoFixa, Player, PlayerId, Referee, RefereeId, SaveOptions, Setor, Slug,
-        Stadium, StadiumId, Uniforme, UserCommand, World,
+        Stadium, StadiumId, Stage, Uniforme, UserCommand, World,
     };
 
     use super::*;
+    use crate::{ReplayAction, ReplayEntry, ReplayStamp};
 
     type TestResult = Result<(), Box<dyn Error>>;
 
@@ -280,16 +296,28 @@ mod tests {
         })
     }
 
+    /// Save com log cheio: base e uma entrada de cada variante.
     fn save_file() -> Result<SaveFile, Box<dyn Error>> {
-        Ok(SaveFile::new(full_state()?, "0.0.0")?)
+        let mut save = SaveFile::new(full_state()?, "0.0.0")?;
+        let stamp = ReplayStamp {
+            data: save.state.world.data,
+            etapa: Stage::ComandosDoUsuario,
+            minuto: 0,
+        };
+        let command = UserCommand::Registrar { codigo: 7 };
+        save.log = ReplayLog {
+            base: Some(save.state.clone()),
+            entries: [ReplayAction::Send(command), ReplayAction::Advance]
+                .map(|action| ReplayEntry { stamp, action })
+                .into(),
+        };
+        Ok(save)
     }
 
-    /// Bytes de um save com este corpo, cabecalho coerente com ele.
-    fn with_body(raw: &[u8]) -> Result<Vec<u8>, Box<dyn Error>> {
-        let mut header = save_file()?.header;
-        header.content_hash = blake3::hash(raw).into();
+    /// Bytes de um save com este cabecalho e este corpo.
+    fn with_header(header: &SaveHeader, raw: &[u8]) -> Result<Vec<u8>, Box<dyn Error>> {
         let mut bytes = MAGIC.to_vec();
-        bytes.extend(postcard::to_allocvec(&header)?);
+        bytes.extend(postcard::to_allocvec(header)?);
         bytes.extend(lz4_flex::block::compress_prepend_size(raw));
         Ok(bytes)
     }
@@ -372,6 +400,7 @@ mod tests {
         ] {
             round_trip(UserCommand::DefinirOpcao(opcao))?;
         }
+        round_trip(save_file()?.log)?;
         round_trip(save_file()?.header)
     }
 
@@ -499,24 +528,51 @@ mod tests {
         for i in body_start(&save)?..good.len() {
             let mut bytes = good.clone();
             *bytes.get_mut(i).ok_or("fora")? ^= 0xff;
-            // um byte do LZ4 pode ter duas codificacoes do mesmo corpo
+            // o log fica fora do hash: so o estado tem de sair intacto
             if let Ok(loaded) = decode(&bytes) {
-                assert_eq!(loaded, save, "{i}");
+                assert_eq!(loaded.state, save.state, "{i}");
+                assert_eq!(loaded.header, save.header, "{i}");
             }
         }
         Ok(())
     }
 
     #[test]
+    fn rejects_an_incoherent_log() -> TestResult {
+        let mut no_base = save_file()?;
+        no_base.log.base = None;
+        let mut no_entries = save_file()?;
+        no_entries.log.entries.clear();
+        let mut other_game = save_file()?;
+        if let Some(base) = &mut other_game.log.base {
+            base.opcoes_fixas.seed -= 1;
+        }
+        for save in [no_base, no_entries, other_game] {
+            let error = decode(&encode(&save)?);
+            assert!(
+                matches!(error, Err(SaveError::Decodificacao(_))),
+                "{error:?}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn rejects_bad_body_sizes_and_contents() -> TestResult {
+        // estado, log vazio e um byte a mais
         let mut raw = postcard::to_allocvec(&full_state()?)?;
+        let state_len = raw.len();
+        raw.extend(postcard::to_allocvec(&ReplayLog::default())?);
+        let mut header = save_file()?.header;
+        header.content_hash = blake3::hash(raw.get(..state_len).ok_or("curto")?).into();
+        assert!(decode(&with_header(&header, &raw)?).is_ok());
         raw.push(0);
         assert!(matches!(
-            decode(&with_body(&raw)?),
+            decode(&with_header(&header, &raw)?),
             Err(SaveError::Decodificacao(_))
         ));
         assert!(matches!(
-            decode(&with_body(&[0xff; 64])?),
+            decode(&with_header(&save_file()?.header, &[0xff; 64])?),
             Err(SaveError::Decodificacao(_))
         ));
 

@@ -10,6 +10,10 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
+use anyhow::Context;
+use tracing_appender::rolling::{RollingFileAppender, Rotation};
+
+mod cmd_replay;
 mod cmd_sim;
 mod cmd_validate;
 
@@ -19,7 +23,10 @@ const USAGE: &str = "uso:
   uaifoot new --pack <arquivo.uaipack> [--seed <n>] --out <save>
   uaifoot sim --save <save> (--days <n> | --until <aaaa-mm-dd>) [--threads <k>]
       (sim atualiza o proprio <save> com os dias simulados e, na frequencia do
-      save, grava <nome>.autosave-1.<ext> e guarda o anterior em autosave-2)";
+      save, grava <nome>.autosave-1.<ext> e guarda o anterior em autosave-2)
+  uaifoot replay <save>
+      (reaplica o log do save e confere o content_hash; o log da execucao fica
+      em logs/, ao lado do save)";
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
@@ -41,6 +48,17 @@ fn main() -> ExitCode {
             Some(args) => cmd_sim::sim(args),
             None => return usage(),
         },
+        [replay, save] if replay == "replay" => {
+            let save = Path::new(save);
+            // um caminho errado nao cria `logs/`; sem log, o replay roda igual
+            if save.is_file()
+                && let Err(e) = init_tracing(save)
+            {
+                eprintln!("aviso: {e:#}");
+            }
+            // `{:#}` mantem a cadeia de contexto do anyhow
+            cmd_replay::replay(save).map_err(|e| format!("{e:#}").into())
+        }
         _ => return usage(),
     };
     match result {
@@ -50,6 +68,35 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Arquivos de log mantidos; a rotacao e diaria.
+const LOGS_MANTIDOS: usize = 7;
+
+/// `tracing` em arquivo rotativo, na pasta `logs/` ao lado do save.
+fn init_tracing(save: &Path) -> anyhow::Result<()> {
+    let dir = save.parent().unwrap_or(Path::new("")).join("logs");
+    let unavailable = || format!("{}: log indisponivel", dir.display());
+    // criada antes: o appender reclama no stderr de uma pasta que nao existe
+    match fs::create_dir(&dir) {
+        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => {
+            return Err(e).with_context(unavailable);
+        }
+        _ => {}
+    }
+    let file = RollingFileAppender::builder()
+        .rotation(Rotation::DAILY)
+        .filename_prefix("uaifoot")
+        .filename_suffix("log")
+        .max_log_files(LOGS_MANTIDOS)
+        .build(&dir)
+        .with_context(unavailable)?;
+    tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer(file)
+        .try_init()
+        .map_err(|e| anyhow::anyhow!("tracing: {e}"))
+        .with_context(unavailable)
 }
 
 /// Grava por temporario no mesmo diretorio + `sync_all` + `rename`: `path` tem

@@ -589,8 +589,11 @@ fn a_failed_day_leaves_the_state_untouched() -> TestResult {
     let mut session = GameSession::from_sim_state(state.clone());
     session.send(UserCommand::Registrar { codigo: 1 })?;
     let before = session.sim_state().clone();
+    let log = session.replay_entries().to_vec();
+    assert_eq!(log.len(), 1);
     assert!(session.advance().is_err());
     assert_eq!(session.sim_state(), &before);
+    assert_eq!(session.replay_entries(), log);
     Ok(())
 }
 

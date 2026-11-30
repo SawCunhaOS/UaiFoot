@@ -9,7 +9,11 @@ use crate::{
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+///
+/// O `postcard` grava o indice da variante (carimbo do log de replay): so
+/// acrescente no fim; qualquer outra mudanca exige incrementar o
+/// `FORMAT_VERSION` do save.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 pub enum Stage {
     ComandosDoUsuario,
     MatchDay,

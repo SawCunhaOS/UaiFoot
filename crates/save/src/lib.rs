@@ -3,6 +3,7 @@
 pub mod error;
 pub mod format;
 pub mod migration;
+pub mod replay;
 
 pub use error::SaveError;
 pub use format::{
@@ -10,3 +11,4 @@ pub use format::{
     decode, encode,
 };
 pub use migration::checar_versao;
+pub use replay::{ReplayAction, ReplayEntry, ReplayLog, ReplayStamp};

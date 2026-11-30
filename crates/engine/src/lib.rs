@@ -6,13 +6,17 @@ pub mod session;
 
 pub use error::EngineError;
 pub use pack_editor::{MAX_PACK_BYTES, PackFiles, PackSummary, build_pack, validate_pack};
-pub use session::{AdvanceOutcome, GameSession, ModoAvanco, Progresso, load, new_game, run_until};
+pub use session::{
+    AdvanceOutcome, GameSession, ModoAvanco, Progresso, load, new_game, replay, run_until,
+};
 pub use uaifoot_core::{
-    Date, EventKind, FixedSaveOptions, GameEvent, ModoJogo, OpcaoAjustavel, OpcaoFixa, UserCommand,
+    Date, EventKind, FixedSaveOptions, GameEvent, ModoJogo, OpcaoAjustavel, OpcaoFixa, Stage,
+    UserCommand,
 };
 pub use uaifoot_save::LIMITE_DESCOMPRIMIDO as MAX_SAVE_BYTES;
 pub use uaifoot_save::{
-    FORMAT_VERSION, SaveError, SaveFile, SaveHeader, decode as decode_save, encode as encode_save,
+    FORMAT_VERSION, ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveError, SaveFile,
+    SaveHeader, decode as decode_save, encode as encode_save,
 };
 
 #[cfg(test)]

@@ -10,8 +10,8 @@ use std::process::{Command, Output};
 
 use uaifoot_engine::{
     EngineError, EventKind, FORMAT_VERSION, FixedSaveOptions, GameSession, ModoJogo,
-    OpcaoAjustavel, PackFiles, SaveError, SaveFile, UserCommand, build_pack, decode_save,
-    encode_save, load, new_game,
+    OpcaoAjustavel, PackFiles, ReplayAction, SaveError, SaveFile, Stage, UserCommand, build_pack,
+    decode_save, encode_save, load, new_game, replay,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -74,6 +74,189 @@ fn thirty_days_save_load_thirty_equals_sixty() -> TestResult {
     Ok(())
 }
 
+/// Autosave, entradas de todo tipo e um save no meio, carregado e continuado.
+fn session_after_autosave() -> Result<(Vec<u8>, GameSession), Box<dyn Error>> {
+    let mut session = game(&sample_files()?)?;
+    advance(&mut session, 5)?;
+    let mut autosave = Vec::new();
+    session.autosave(|bytes| {
+        autosave = bytes.to_vec();
+        Ok::<(), Box<dyn Error>>(())
+    })?;
+    session.send(UserCommand::Registrar { codigo: 1 })?;
+    session.send(UserCommand::DefinirOpcao(OpcaoAjustavel::NivelCaos(9)))?;
+    advance(&mut session, 2)?;
+    let mut session = load(&session.save()?)?;
+    session.send(UserCommand::Registrar { codigo: 2 })?;
+    advance(&mut session, 1)?;
+    // fica na fila
+    session.send(UserCommand::Registrar { codigo: 3 })?;
+    Ok((autosave, session))
+}
+
+#[test]
+fn autosave_plus_the_log_reproduces_the_direct_run() -> TestResult {
+    let (autosave, direct) = session_after_autosave()?;
+    let saved = decode_save(&direct.save()?)?;
+    assert_eq!(saved.log.entries, direct.replay_entries());
+    assert_eq!(saved.log.entries.len(), 7);
+    // o log fica fora do hash
+    let bare = GameSession::from_sim_state(direct.sim_state().clone());
+    assert_eq!(saved.header.content_hash, bare.content_hash()?);
+
+    // cada entrada leva a data em que chegou
+    let start = load(&autosave)?.sim_state().world.data;
+    for (entry, day) in saved.log.entries.iter().zip([0, 0, 0, 1, 2, 2, 3]) {
+        assert_eq!(entry.stamp.data, start.add_days(day)?, "{entry:?}");
+        assert_eq!(entry.stamp.etapa, Stage::ComandosDoUsuario);
+        assert_eq!(entry.stamp.minuto, 0);
+    }
+
+    // o autosave carregado, com o log anexado a mao
+    let mut resumed = load(&autosave)?;
+    assert!(resumed.replay_entries().is_empty());
+    assert_eq!(saved.log.base.as_ref(), Some(resumed.sim_state()));
+    for entry in &saved.log.entries {
+        match &entry.action {
+            ReplayAction::Send(command) => resumed.send(command.clone())?,
+            ReplayAction::Advance => drop(resumed.advance()?),
+        }
+    }
+    assert_eq!(resumed.content_hash()?, direct.content_hash()?);
+
+    let replayed = replay(saved)?;
+    assert_eq!(replayed.content_hash()?, direct.content_hash()?);
+    assert_eq!(replayed.save()?, direct.save()?);
+    // um autosave tem log vazio e reproduz a si mesmo
+    let still = replay(decode_save(&autosave)?)?;
+    assert_eq!(still.save()?, autosave);
+    Ok(())
+}
+
+#[test]
+fn only_accepted_inputs_are_logged_and_a_failed_autosave_keeps_them() -> TestResult {
+    let (_, mut session) = session_after_autosave()?;
+    let before = session.save()?;
+    let refused = OpcaoAjustavel::AutosaveDias(0);
+    assert!(session.send(UserCommand::DefinirOpcao(refused)).is_err());
+    let failed = session.autosave(|_| Err::<(), Box<dyn Error>>("disco cheio".into()));
+    assert!(failed.is_err());
+    assert_eq!(session.save()?, before);
+    session.autosave(|_| Ok::<(), Box<dyn Error>>(()))?;
+    assert!(session.replay_entries().is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_tampered_log_fails_the_replay() -> TestResult {
+    let (_, session) = session_after_autosave()?;
+    let good = decode_save(&session.save()?)?;
+    let refused = |save: SaveFile| replay(save).err().ok_or("aceitou");
+
+    let mut missing = good.clone();
+    missing.log.entries.pop();
+    assert!(matches!(refused(missing)?, EngineError::ReplayDivergente));
+
+    let mut stamp = good.clone();
+    stamp.log.entries.get_mut(3).ok_or("curto")?.stamp.minuto = 1;
+    assert!(matches!(
+        refused(stamp)?,
+        EngineError::ReplayForaDeOrdem { indice: 3 }
+    ));
+
+    let mut base = good.clone();
+    base.log
+        .base
+        .as_mut()
+        .ok_or("sem base")?
+        .world
+        .opcoes
+        .autosave_dias = 0;
+    let error = refused(base)?;
+    assert!(
+        matches!(&error, EngineError::Core(e) if e.to_string() == "valor de opcao invalido"),
+        "{error:?}"
+    );
+
+    let mut invalid = good;
+    let entry = invalid.log.entries.get_mut(0).ok_or("curto")?;
+    let option = OpcaoAjustavel::AutosaveDias(0);
+    entry.action = ReplayAction::Send(UserCommand::DefinirOpcao(option));
+    assert!(matches!(
+        refused(invalid)?,
+        EngineError::ReplayEntrada { indice: 0, .. }
+    ));
+    Ok(())
+}
+
+#[test]
+fn cli_replay_prints_the_saved_hash_and_logs() -> TestResult {
+    let (dir, save) = new_save("replay")?;
+    // 10 dias: autosave no 7o e 3 entradas depois dele
+    let simulated = sim(&dir, "jogo.uaifoot", "10")?;
+    assert!(simulated.status.success(), "{simulated:?}");
+    let before = fs::read(&save)?;
+    assert_eq!(decode_save(&before)?.log.entries.len(), 3);
+    let expected = hex(&load(&before)?.content_hash()?);
+
+    let run = |file: &str| uaifoot().args(["replay", file]).current_dir(&dir).output();
+    let output = run("jogo.uaifoot")?;
+    assert!(output.status.success(), "{output:?}");
+    let message = String::from_utf8(output.stdout)?;
+    assert!(
+        message.contains(&format!("3 entradas, content_hash {expected}")),
+        "{message}"
+    );
+    assert!(String::from_utf8(simulated.stdout)?.contains(&expected));
+    assert_eq!(fs::read(&save)?, before);
+    let logged = || -> std::io::Result<String> {
+        let files = contents(&dir.join("logs"))?;
+        let bytes: Vec<u8> = files.into_iter().flat_map(|(_, b)| b).collect();
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    };
+    let text = logged()?;
+    assert!(text.contains(&expected), "{text}");
+    assert!(text.contains("indice="), "{text}");
+    assert!(!text.contains("diverge"), "{text}");
+
+    let mut other_version = before.clone();
+    // o primeiro byte depois do magic e a versao
+    *other_version.get_mut(8).ok_or("curto")? += 1;
+    let truncated = before.get(..before.len() / 2).ok_or("curto")?;
+    for (bytes, expected) in [
+        (truncated, "save"),
+        (&other_version[..], "versao de formato incompativel"),
+    ] {
+        fs::write(dir.join("ruim.uaifoot"), bytes)?;
+        assert_rejected(run("ruim.uaifoot")?, expected)?;
+    }
+    let mut tampered = decode_save(&before)?;
+    tampered.log.entries.pop();
+    fs::write(dir.join("ruim.uaifoot"), encode_save(&tampered)?)?;
+    assert_rejected(run("ruim.uaifoot")?, "diverge")?;
+    let text = logged()?;
+    assert!(text.contains("diverge"), "{text}");
+    assert_rejected(run("nao-existe.uaifoot")?, "nao-existe.uaifoot")?;
+    Ok(())
+}
+
+#[test]
+fn cli_replay_runs_without_a_log() -> TestResult {
+    let (dir, _) = new_save("replay-sem-log")?;
+    let run = |file: &str| uaifoot().args(["replay", file]).current_dir(&dir).output();
+    // um caminho errado nao cria `logs/`
+    assert_rejected(run("nao-existe.uaifoot")?, "nao-existe.uaifoot")?;
+    assert!(!dir.join("logs").exists());
+
+    fs::write(dir.join("logs"), "ocupado")?;
+    let output = run("jogo.uaifoot")?;
+    assert!(output.status.success(), "{output:?}");
+    let warning = String::from_utf8(output.stderr)?;
+    assert!(warning.contains("log indisponivel"), "{warning}");
+    assert!(String::from_utf8(output.stdout)?.contains("content_hash"));
+    Ok(())
+}
+
 #[test]
 fn saving_twice_has_no_side_effect() -> TestResult {
     let session = game(&sample_files()?)?;
@@ -117,6 +300,9 @@ fn golden_session() -> Result<GameSession, Box<dyn Error>> {
     state.opcoes_fixas.selecao_alvo = Some(nation);
     let mut session = GameSession::from_sim_state(state);
     session.send(UserCommand::Registrar { codigo: 7 })?;
+    session.advance()?;
+    // o log fica com `Send` e `Advance`, e a fila nao fica vazia
+    session.send(UserCommand::Registrar { codigo: 8 })?;
     session.send(UserCommand::DefinirOpcao(OpcaoAjustavel::AutosaveDias(14)))?;
     Ok(session)
 }
@@ -156,19 +342,21 @@ fn golden_save_is_frozen() -> TestResult {
 }
 
 #[test]
-fn the_v1_golden_save_is_refused() -> TestResult {
-    let bytes = fs::read(root().join("tests/golden/save-v1.uaifoot"))?;
-    let result = load(&bytes);
-    assert!(
-        matches!(
-            result,
-            Err(EngineError::Save(SaveError::VersaoIncompativel {
-                encontrada: 1,
-                esperada: FORMAT_VERSION,
-            }))
-        ),
-        "{result:?}"
-    );
+fn old_golden_saves_are_refused() -> TestResult {
+    for version in 1..FORMAT_VERSION {
+        let bytes = fs::read(root().join(format!("tests/golden/save-v{version}.uaifoot")))?;
+        let result = load(&bytes);
+        assert!(
+            matches!(
+                result,
+                Err(EngineError::Save(SaveError::VersaoIncompativel {
+                    encontrada,
+                    esperada: FORMAT_VERSION,
+                })) if encontrada == version
+            ),
+            "{result:?}"
+        );
+    }
     Ok(())
 }
 

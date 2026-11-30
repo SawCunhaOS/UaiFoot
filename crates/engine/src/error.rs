@@ -13,4 +13,13 @@ pub enum EngineError {
     Save(#[from] SaveError),
     #[error(transparent)]
     Core(#[from] CoreError),
+    #[error("replay: a entrada {indice} tem carimbo diferente do estado reproduzido")]
+    ReplayForaDeOrdem { indice: usize },
+    #[error("replay: a entrada {indice} foi recusada: {causa}")]
+    ReplayEntrada {
+        indice: usize,
+        causa: Box<EngineError>,
+    },
+    #[error("replay: o content_hash reproduzido diverge do gravado no save")]
+    ReplayDivergente,
 }

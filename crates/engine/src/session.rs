@@ -3,10 +3,10 @@
 use std::ops::ControlFlow;
 
 use uaifoot_core::{
-    Command, Date, FixedSaveOptions, GameEvent, SimState, UserCommand, apply, check_options,
+    Command, Date, FixedSaveOptions, GameEvent, SimState, Stage, UserCommand, apply, check_options,
     default_systems, run_day,
 };
-use uaifoot_save::SaveFile;
+use uaifoot_save::{ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveFile};
 
 use crate::EngineError;
 
@@ -40,21 +40,57 @@ pub struct Progresso {
 #[derive(Debug)]
 pub struct GameSession {
     state: SimState,
+    /// Entradas desde o ultimo autosave; fora do `SimState`.
+    log: ReplayLog,
 }
 
 impl GameSession {
+    /// Sessao com o log vazio.
     pub fn from_sim_state(state: SimState) -> Self {
-        Self { state }
+        let log = ReplayLog::default();
+        Self { state, log }
     }
 
     pub fn sim_state(&self) -> &SimState {
         &self.state
     }
 
+    /// As entradas mutantes aceitas desde o ultimo autosave.
+    pub fn replay_entries(&self) -> &[ReplayEntry] {
+        &self.log.entries
+    }
+
     /// Enfileira um comando do usuario, consumido no proximo [`Self::advance`].
     pub fn send(&mut self, comando: UserCommand) -> Result<(), EngineError> {
-        apply(&mut self.state.world, Command::Enqueue(comando))?;
+        let stamp = self.stamp();
+        let base = self.new_base();
+        apply(&mut self.state.world, Command::Enqueue(comando.clone()))?;
+        self.record(base, stamp, ReplayAction::Send(comando));
         Ok(())
+    }
+
+    /// Carimbo de uma entrada recebida agora.
+    fn stamp(&self) -> ReplayStamp {
+        // entre dois `advance` a entrada vale a partir da primeira etapa; o
+        // minuto so muda com a partida ao vivo (Story 7.5)
+        ReplayStamp {
+            data: self.state.world.data,
+            etapa: Stage::ComandosDoUsuario,
+            minuto: 0,
+        }
+    }
+
+    /// Copia do estado, se a proxima entrada abrir o log.
+    fn new_base(&self) -> Option<SimState> {
+        self.log.entries.is_empty().then(|| self.state.clone())
+    }
+
+    /// So entradas aceitas entram no log.
+    fn record(&mut self, base: Option<SimState>, stamp: ReplayStamp, action: ReplayAction) {
+        if base.is_some() {
+            self.log.base = base;
+        }
+        self.log.entries.push(ReplayEntry { stamp, action });
     }
 
     /// Simula um dia. Em caso de erro o estado nao muda.
@@ -64,24 +100,29 @@ impl GameSession {
         let mut world = self.state.world.clone();
         let eventos = run_day(&mut world, &default_systems())?;
         let autosave_devido = world.dias_desde_autosave >= u32::from(world.opcoes.autosave_dias);
+        let stamp = self.stamp();
+        let base = self.new_base();
         self.state.world = world;
+        self.record(base, stamp, ReplayAction::Advance);
         Ok(AdvanceOutcome::DiaFechado {
             eventos,
             autosave_devido,
         })
     }
 
-    /// Zera o contador do autosave e entrega os bytes a `gravar`. Se a
-    /// gravacao falhar, o estado nao muda e o autosave continua devido.
+    /// Zera o contador do autosave e o log de replay e entrega os bytes a
+    /// `gravar`. Se a gravacao falhar, nada muda e o autosave continua devido.
     pub fn autosave<E: From<EngineError>>(
         &mut self,
         gravar: impl FnOnce(&[u8]) -> Result<(), E>,
     ) -> Result<(), E> {
         let anterior = self.state.world.dias_desde_autosave;
         apply(&mut self.state.world, Command::ZerarDiasDesdeAutosave).map_err(EngineError::from)?;
+        let log = std::mem::take(&mut self.log);
         let gravado = self.save().map_err(E::from).and_then(|b| gravar(&b));
         if gravado.is_err() {
             self.state.world.dias_desde_autosave = anterior;
+            self.log = log;
         }
         gravado
     }
@@ -91,11 +132,12 @@ impl GameSession {
         Ok(uaifoot_save::compute_content_hash(&self.state)?)
     }
 
-    /// Bytes do `.uaifoot`; nao muda o estado.
+    /// Bytes do `.uaifoot`, com o log de replay; nao muda o estado.
     pub fn save(&self) -> Result<Vec<u8>, EngineError> {
-        // ponytail: copia o estado para montar o `SaveFile`; emprestar se o
+        // ponytail: copia estado e log para montar o `SaveFile`; emprestar se o
         // tempo de save pesar
-        let save = SaveFile::new(self.state.clone(), env!("CARGO_PKG_VERSION"))?;
+        let mut save = SaveFile::new(self.state.clone(), env!("CARGO_PKG_VERSION"))?;
+        save.log = self.log.clone();
         Ok(uaifoot_save::encode(&save)?)
     }
 }
@@ -136,10 +178,40 @@ pub fn run_until(
     Ok(dias_concluidos)
 }
 
-/// Retoma um jogo dos bytes de um save, sem o pack. Opcao invalida, gravada ou
-/// na fila, e recusada.
+/// Retoma um jogo dos bytes de um save, sem o pack. O log continua de onde
+/// parou. Opcao invalida, gravada ou na fila, e recusada.
 pub fn load(save_bytes: &[u8]) -> Result<GameSession, EngineError> {
     let save = uaifoot_save::decode(save_bytes)?;
     check_options(&save.state.world)?;
-    Ok(GameSession::from_sim_state(save.state))
+    Ok(GameSession {
+        state: save.state,
+        log: save.log,
+    })
+}
+
+/// Reproduz um save: parte da base do log (ou do proprio estado, se o log esta
+/// vazio) e reaplica as entradas em ordem. Falha se uma entrada nao couber ou se
+/// o `content_hash` final nao for o do cabecalho.
+pub fn replay(save: SaveFile) -> Result<GameSession, EngineError> {
+    let ReplayLog { base, entries } = save.log;
+    let base = base.unwrap_or(save.state);
+    check_options(&base.world)?;
+    let mut session = GameSession::from_sim_state(base);
+    for (indice, entry) in entries.into_iter().enumerate() {
+        if entry.stamp != session.stamp() {
+            return Err(EngineError::ReplayForaDeOrdem { indice });
+        }
+        let applied = match entry.action {
+            ReplayAction::Send(comando) => session.send(comando),
+            ReplayAction::Advance => session.advance().map(drop),
+        };
+        applied.map_err(|e| EngineError::ReplayEntrada {
+            indice,
+            causa: Box::new(e),
+        })?;
+    }
+    if session.content_hash()? != save.header.content_hash {
+        return Err(EngineError::ReplayDivergente);
+    }
+    Ok(session)
 }
