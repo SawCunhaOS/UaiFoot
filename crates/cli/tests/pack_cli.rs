@@ -691,10 +691,9 @@ fn sim_seasons_refuses_bad_arguments() -> TestResult {
         "jogo.uaifoot",
     ];
     let mut usages: Vec<Vec<&str>> = vec![
-        // falta um dos tres
+        // falta --pack ou --seasons (--save-out passou a ser opcional)
         seasons[2..].to_vec(),
         [&seasons[..2], &seasons[4..]].concat(),
-        seasons[..4].to_vec(),
         vec!["--save", "s", "--days", "1", "--seed", "1"],
         vec!["--save", "s", "--days", "1", "--pack", "p"],
     ];
@@ -766,5 +765,43 @@ fn sim_seasons_plays_one_season_and_saves_it() -> TestResult {
     let log = uaifoot_engine::decode_save(&bytes)?.log;
     assert!(log.base.is_some());
     assert!(log.entries.len() <= usize::from(world.opcoes.autosave_dias));
+    Ok(())
+}
+
+#[test]
+fn sim_seasons_without_save_out_writes_nothing() -> TestResult {
+    let dir = scratch("seasons-no-out")?;
+    let output = uaifoot()
+        .args(["sim", "--seasons", "1", "--pack"])
+        .arg(sample())
+        .current_dir(&dir)
+        .output()?;
+    assert!(output.status.success(), "{output:?}");
+    assert!(String::from_utf8(output.stdout)?.contains("encerrada"));
+    assert_eq!(fs::read_dir(&dir)?.count(), 0);
+    Ok(())
+}
+
+#[test]
+fn bench_refuses_bad_arguments() -> TestResult {
+    let pack = sample();
+    let run = |args: &[&str]| uaifoot().arg("bench").args(args).output();
+    let pack = pack.to_string_lossy();
+    // uso incorreto: flag desconhecida, falta --pack, --wasm com mais de 1 thread
+    for args in [
+        vec!["--pack", &pack, "--bogus"],
+        vec!["--threads", "1"],
+        vec!["--pack", &pack, "--wasm", "--threads", "8"],
+    ] {
+        assert_eq!(run(&args)?.status.code(), Some(2), "{args:?}");
+    }
+    assert_rejected(
+        run(&["--pack", &pack, "--threads", "0"])?,
+        "esperado um inteiro >= 1",
+    )?;
+    assert_rejected(
+        run(&["--pack", &pack, "--threads", "x"])?,
+        "esperado um inteiro >= 1",
+    )?;
     Ok(())
 }

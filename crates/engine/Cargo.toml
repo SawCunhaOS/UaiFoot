@@ -23,8 +23,13 @@ workspace = true
 uaifoot-core = { workspace = true, features = ["parallel"] }
 proptest.workspace = true
 rayon.workspace = true
+criterion = { version = "0.5", default-features = false }
 
 # O workspace e virtual: o teste mora em tests/ na raiz e e compilado por este crate.
 [[test]]
 name = "determinism"
 path = "../../tests/determinism.rs"
+
+[[bench]]
+name = "engine"
+harness = false

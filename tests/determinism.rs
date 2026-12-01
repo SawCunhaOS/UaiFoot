@@ -2049,3 +2049,65 @@ fn a_game_started_after_the_virada_rolls_over_the_next_year() -> TestResult {
     assert_eq!((world.data, world.season), (dia_seguinte, 2028));
     Ok(())
 }
+
+/// Sessao de referencia do pack nacional atravessando a `Virada` (31/12): os
+/// hashes intermediarios e o final batem entre 1 e 8 threads, e um
+/// salvar/carregar no meio nao os altera.
+#[test]
+fn national_session_across_a_virada_agrees_between_thread_counts() -> TestResult {
+    let mut files = PackFiles::new();
+    read_dir(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample"),
+        "",
+        &mut files,
+    )?;
+    let (pack, _) = build_pack(&files)?;
+    let run = |threads, reloads: &[i32]| -> Result<Vec<[u8; 32]>, Box<dyn Error>> {
+        let options = FixedSaveOptions {
+            pack_id: String::new(),
+            seed: 42,
+            modo: ModoJogo::Carreira,
+            selecao_alvo: None,
+        };
+        let mut session = new_game(&pack, 42, options)?;
+        let start = session.sim_state().world.data;
+        let mut hashes = Vec::new();
+        pool(threads)?
+            .install(|| -> Result<(), Box<dyn Error + Send + Sync>> {
+                // 2026-11-29 .. 2027-01-13: 45 dias, a virada no dia 33
+                for step in 1..=9 {
+                    let target = start.add_days(step * 5)?;
+                    run_until(&mut session, ModoAvanco::AteData(target), go_on)?;
+                    if reloads.contains(&step) {
+                        session = load(&session.save()?)?;
+                    }
+                    hashes.push(session.content_hash()?);
+                }
+                Ok(())
+            })
+            .map_err(|e| e.to_string())?;
+        assert_eq!(
+            session.sim_state().world.season,
+            2027,
+            "a sessao nao cruzou a virada"
+        );
+        Ok(hashes)
+    };
+    // dia 20 (antes da virada, no dia 33) e dia 40 (depois dela)
+    let one = run(1, &[])?;
+    assert_eq!(one, run(8, &[])?);
+    assert_eq!(one, run(8, &[4, 8])?);
+    assert_eq!(one, run(1, &[8])?);
+
+    // o hash final fica versionado: o CI o compara em Linux e Windows. Gera com
+    // `UAIFOOT_GERAR_DOURADO=1 cargo test --test determinism` com o arquivo
+    // ausente; nada e sobrescrito.
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden/virada-session.hash");
+    let last = one.last().ok_or("sem hashes")?;
+    let hash: String = last.iter().map(|b| format!("{b:02x}")).collect();
+    if std::env::var_os("UAIFOOT_GERAR_DOURADO").is_some() && !path.exists() {
+        fs::write(&path, format!("{hash}\n"))?;
+    }
+    assert_eq!(hash, fs::read_to_string(&path)?.trim_end());
+    Ok(())
+}

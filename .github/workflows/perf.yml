@@ -1,0 +1,38 @@
+# NFR-1: metas de desempenho. Semanal e antes de cada release. So `uaifoot bench
+# --check-budgets` falha em regressao (desktop com 8 threads, WASM com 1); o
+# criterion nao tem limite e so registra as medidas.
+name: perf
+
+on:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - run: cargo run --locked --release -p uaifoot-cli -- sim --pack data/sample --seasons 10
+      - run: cargo test --locked --release -p uaifoot-cli --test ten_seasons -- --ignored
+      - run: cargo run --locked --release -p uaifoot-cli -- bench --pack data/sample --threads 8 --check-budgets
+      - run: cargo bench --locked -p uaifoot-engine --bench engine
+
+  # Medido no codigo nativo com 1 thread contra os tetos do WASM: o runner do
+  # navegador nao expoe RSS nem relogio estavel.
+  wasm-budgets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo build --locked -p uaifoot-web --target wasm32-unknown-unknown --release
+      - run: cargo run --locked --release -p uaifoot-cli -- bench --pack data/sample --threads 1 --wasm --check-budgets

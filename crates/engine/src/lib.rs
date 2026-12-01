@@ -25,7 +25,7 @@ pub use uaifoot_core::{
     MatchId, MatchResult, MentalAttrs, ModoJogo, NationId, OpcaoAjustavel, OpcaoFixa,
     PhysicalAttrs, PlayCall, PlayerId, PlayerMatchRating, PlayerState, RatingBreakdownItem,
     RatingItemKind, SeasonRatingStats, ShootoutKickOutcome, ShootoutKickRecord, Slug, Stage,
-    TechnicalAttrs, TiebreakMode, TipoPartida, UserCommand, VarReviewMode,
+    TechnicalAttrs, TiebreakMode, TipoPartida, UserCommand, VarReviewMode, World,
 };
 pub use uaifoot_core::{Escalacao, GridSlotAssignment, Instrucao, Rodizio, SetPieceTakers};
 pub use uaifoot_save::LIMITE_DESCOMPRIMIDO as MAX_SAVE_BYTES;

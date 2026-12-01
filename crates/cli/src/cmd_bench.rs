@@ -1,0 +1,279 @@
+//! `uaifoot bench`: mede novo jogo, carregar, dia cheio, temporada e pico de
+//! RAM contra os tetos fixos do NFR-1.
+
+// host: o relogio de parede so mede; a simulacao nao o le
+#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
+
+use std::ffi::OsString;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use uaifoot_engine::{AdvanceOutcome, World};
+
+use crate::cmd_sim::{game, parsed};
+use crate::cmd_validate::{CmdResult, pack_bytes};
+
+/// Tetos do NFR-1.
+pub struct BenchBudgets {
+    pub full_day_ms: u64,
+    pub season_ms: u64,
+    pub new_game_ms: u64,
+    pub load_ms: u64,
+    pub max_rss_mib: u64,
+}
+
+const DESKTOP: BenchBudgets = BenchBudgets {
+    full_day_ms: 100,
+    season_ms: 30_000,
+    new_game_ms: 3_000,
+    load_ms: 2_000,
+    max_rss_mib: 1024,
+};
+const WASM: BenchBudgets = BenchBudgets {
+    full_day_ms: 500,
+    season_ms: 120_000,
+    new_game_ms: 3_000,
+    load_ms: 2_000,
+    max_rss_mib: 512,
+};
+
+/// Um dia so conta como "cheio" com partidas perto das ~200 do calendario
+/// nacional: medir so dias triviais nao prova nada.
+const FULL_DAY_MATCHES: usize = 100;
+const SEED: u64 = 42;
+
+pub struct BenchArgs<'a> {
+    pack: &'a Path,
+    threads: Option<&'a OsString>,
+    wasm: bool,
+    check: bool,
+}
+
+/// `None` = uso incorreto.
+pub fn parse(args: &[OsString]) -> Option<BenchArgs<'_>> {
+    let (mut pack, mut threads, mut wasm, mut check) = (None, None, false, false);
+    let mut it = args.iter();
+    while let Some(flag) = it.next() {
+        match flag.to_str()? {
+            "--pack" if pack.is_none() => pack = Some(it.next()?),
+            "--threads" if threads.is_none() => threads = Some(it.next()?),
+            "--wasm" => wasm = true,
+            "--check-budgets" => check = true,
+            _ => return None,
+        }
+    }
+    // o WASM roda numa thread so: medir com mais seria afrouxar o teto
+    if wasm && threads.is_some_and(|t| t != "1") {
+        return None;
+    }
+    Some(BenchArgs {
+        pack: Path::new(pack?),
+        threads,
+        wasm,
+        check,
+    })
+}
+
+fn ms(d: Duration) -> u64 {
+    u64::try_from(d.as_millis()).unwrap_or(u64::MAX)
+}
+
+fn matches_on(world: &World) -> usize {
+    world
+        .partidas
+        .iter()
+        .filter(|(_, f)| f.data == world.data && f.resultado.is_none())
+        .count()
+}
+
+/// Pico de RSS em MiB; so o Linux o informa.
+fn peak_rss_mib() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let kib: u64 = status
+        .lines()
+        .find_map(|l| l.strip_prefix("VmHWM:"))?
+        .trim()
+        .trim_end_matches("kB")
+        .trim()
+        .parse()
+        .ok()?;
+    Some(kib.div_ceil(1024))
+}
+
+/// O que `bench` mediu.
+struct Measured {
+    new_game_ms: u64,
+    load_ms: u64,
+    full_day_ms: u64,
+    full_day_matches: usize,
+    season_ms: u64,
+    /// `None` fora do Linux.
+    rss_mib: Option<u64>,
+}
+
+/// Cada teto violado, em texto; vazio = dentro do orcamento. Um teto que nao
+/// pode ser medido (RSS) conta como violado: o portao nao passa calado.
+fn violations(m: &Measured, b: &BenchBudgets) -> Vec<String> {
+    let mut broken = Vec::new();
+    let mut limit = |name: &str, got: u64, max: u64| {
+        if got > max {
+            broken.push(format!("{name} {got} > {max}"));
+        }
+    };
+    limit("new_game_ms", m.new_game_ms, b.new_game_ms);
+    limit("load_ms", m.load_ms, b.load_ms);
+    limit("full_day_ms", m.full_day_ms, b.full_day_ms);
+    limit("season_ms", m.season_ms, b.season_ms);
+    match m.rss_mib {
+        Some(rss) => limit("max_rss_mib", rss, b.max_rss_mib),
+        None => broken.push("max_rss_mib: RSS nao medido nesta plataforma".to_owned()),
+    }
+    if m.full_day_matches < FULL_DAY_MATCHES {
+        broken.push(format!(
+            "nenhum dia com {FULL_DAY_MATCHES}+ partidas medido ({})",
+            m.full_day_matches
+        ));
+    }
+    broken
+}
+
+pub fn bench(args: BenchArgs) -> CmdResult {
+    let threads = match args.threads {
+        Some(t) => parsed::<usize>(t)
+            .filter(|k| *k >= 1)
+            .ok_or_else(|| format!("--threads {t:?}: esperado um inteiro >= 1"))?,
+        None if args.wasm => 1,
+        None => 8,
+    };
+    let budgets = if args.wasm { &WASM } else { &DESKTOP };
+    let bytes = pack_bytes(args.pack)?;
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .build()?;
+
+    // tudo dentro do pool pedido: `--threads` vale para novo jogo e carga tambem
+    let m = pool.install(|| -> Result<Measured, String> {
+        let t = Instant::now();
+        let mut session = game(&bytes, SEED, args.pack)?;
+        let new_game_ms = ms(t.elapsed());
+
+        let saved = session.save().map_err(|e| e.to_string())?;
+        let t = Instant::now();
+        uaifoot_engine::load(&saved).map_err(|e| e.to_string())?;
+        let load_ms = ms(t.elapsed());
+
+        // a primeira virada fecha o ano de abertura (curto); mede-se a seguinte
+        let (mut full_day_ms, mut full_day_matches, mut season_ms) = (0, 0, 0);
+        let mut viradas = 0;
+        let mut started = Instant::now();
+        let mut limit = 800;
+        while viradas < 2 {
+            limit -= 1;
+            if limit == 0 {
+                return Err("o calendario do pack nao vira a temporada".to_owned());
+            }
+            let antes = session.sim_state().world.season;
+            let jogos = matches_on(&session.sim_state().world);
+            let t = Instant::now();
+            let AdvanceOutcome::DiaFechado { .. } = session.advance().map_err(|e| e.to_string())?;
+            let dia = ms(t.elapsed());
+            if viradas == 1 && jogos >= FULL_DAY_MATCHES && dia >= full_day_ms {
+                (full_day_ms, full_day_matches) = (dia, jogos);
+            }
+            if session.sim_state().world.season != antes {
+                viradas += 1;
+                if viradas == 1 {
+                    started = Instant::now();
+                } else {
+                    season_ms = ms(started.elapsed());
+                }
+            }
+        }
+        Ok(Measured {
+            new_game_ms,
+            load_ms,
+            full_day_ms,
+            full_day_matches,
+            season_ms,
+            rss_mib: peak_rss_mib(),
+        })
+    })?;
+
+    println!(
+        "bench ({}, {threads} threads): new_game {} ms, load {} ms, \
+         dia cheio {} ms ({} jogos), temporada {} ms, rss {}",
+        if args.wasm {
+            "tetos wasm"
+        } else {
+            "tetos desktop"
+        },
+        m.new_game_ms,
+        m.load_ms,
+        m.full_day_ms,
+        m.full_day_matches,
+        m.season_ms,
+        m.rss_mib.map_or("n/d".to_owned(), |r| format!("{r} MiB"))
+    );
+    if !args.check {
+        return Ok(());
+    }
+    let broken = violations(&m, budgets);
+    if broken.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("BenchRegression: {}", broken.join("; ")).into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ok() -> Measured {
+        Measured {
+            new_game_ms: 10,
+            load_ms: 10,
+            full_day_ms: 50,
+            full_day_matches: 108,
+            season_ms: 5_000,
+            rss_mib: Some(100),
+        }
+    }
+
+    #[test]
+    fn within_the_ceilings_passes_and_over_fails() {
+        assert!(violations(&ok(), &DESKTOP).is_empty());
+        let m = Measured {
+            full_day_ms: 101,
+            ..ok()
+        };
+        assert_eq!(violations(&m, &DESKTOP), ["full_day_ms 101 > 100"]);
+        let m = Measured {
+            rss_mib: Some(1025),
+            ..ok()
+        };
+        assert_eq!(violations(&m, &DESKTOP), ["max_rss_mib 1025 > 1024"]);
+    }
+
+    #[test]
+    fn wasm_ceilings_differ_from_desktop() {
+        let m = Measured {
+            full_day_ms: 300,
+            season_ms: 100_000,
+            rss_mib: Some(600),
+            ..ok()
+        };
+        assert_eq!(violations(&m, &DESKTOP).len(), 2); // dia cheio e temporada
+        assert_eq!(violations(&m, &WASM), ["max_rss_mib 600 > 512"]);
+    }
+
+    #[test]
+    fn unmeasured_rss_and_trivial_days_fail() {
+        let m = Measured {
+            rss_mib: None,
+            full_day_matches: 3,
+            ..ok()
+        };
+        assert_eq!(violations(&m, &DESKTOP).len(), 2);
+    }
+}

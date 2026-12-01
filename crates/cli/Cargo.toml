@@ -37,3 +37,7 @@ path = "../../tests/golden_save.rs"
 [[test]]
 name = "twenty_seasons"
 path = "../../tests/twenty_seasons.rs"
+
+[[test]]
+name = "ten_seasons"
+path = "../../tests/ten_seasons.rs"

@@ -13,6 +13,7 @@ use std::process::ExitCode;
 use anyhow::Context;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
 
+mod cmd_bench;
 mod cmd_calibrate;
 mod cmd_replay;
 mod cmd_sim;
@@ -25,10 +26,16 @@ const USAGE: &str = "uso:
   uaifoot sim --save <save> (--days <n> | --until <aaaa-mm-dd>) [--threads <k>]
       (sim atualiza o proprio <save> com os dias simulados e, na frequencia do
       save, grava <nome>.autosave-1.<ext> e guarda o anterior em autosave-2)
-  uaifoot sim --pack <arquivo.uaipack|diretorio> --seasons <n> --save-out <save>
+  uaifoot sim --pack <arquivo.uaipack|diretorio> --seasons <n> [--save-out <save>]
       [--seed <n>] [--threads <k>]
-      (joga <n> temporadas de um jogo novo, grava o save e falha se ele passa
+      (joga <n> temporadas de um jogo novo, confere ao fim de cada uma que nao
+      sobra partida sem resultado, grava o save se pedido e falha se ele passa
       de 50 MB; seed padrao 42)
+  uaifoot bench --pack <arquivo.uaipack|diretorio> [--threads <k>] [--wasm]
+      [--check-budgets]
+      (mede novo jogo, carregar, dia cheio, temporada e pico de RAM; com
+      --check-budgets sai != 0 acima dos tetos do NFR-1; --wasm usa os tetos
+      do WASM)
   uaifoot match --home <clube> --away <clube> --seed <n> [--pack <arquivo.uaipack|diretorio>]
       [--regras <id>] [--tiebreak none|extra-penalties|penalties]
       (partida avulsa, sem save; o pack padrao e data/sample, relativo ao
@@ -59,6 +66,10 @@ fn main() -> ExitCode {
         },
         [sim, rest @ ..] if sim == "sim" => match cmd_sim::parse_sim(rest) {
             Some(args) => cmd_sim::sim(args),
+            None => return usage(),
+        },
+        [bench, rest @ ..] if bench == "bench" => match cmd_bench::parse(rest) {
+            Some(args) => cmd_bench::bench(args),
             None => return usage(),
         },
         [game, rest @ ..] if game == "match" => match cmd_sim::parse_match(rest) {

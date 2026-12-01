@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use uaifoot_engine::{
     AdvanceOutcome, ClubId, CoreError, Date, EngineError, FixedSaveOptions, GameEventKind,
     GameSession, MAX_PACK_BYTES, MAX_SAVE_BYTES, MatchReport, ModoAvanco, ModoJogo, PlayerId, Slug,
-    TiebreakMode, check_size_budget, load, new_game, run_until,
+    TiebreakMode, World, check_size_budget, load, new_game, run_until,
 };
 
 use crate::cmd_validate::{CmdResult, canonical_location, context, pack_bytes, read_capped};
@@ -80,7 +80,7 @@ pub fn new(args: NewArgs) -> CmdResult {
     Ok(())
 }
 
-fn game(bytes: &[u8], seed: u64, pack: &Path) -> Result<GameSession, String> {
+pub(crate) fn game(bytes: &[u8], seed: u64, pack: &Path) -> Result<GameSession, String> {
     // `new_game` preenche `pack_id` e `seed`
     let options = FixedSaveOptions {
         pack_id: String::new(),
@@ -307,13 +307,13 @@ enum SimModo<'a> {
     Seasons {
         pack: &'a Path,
         seasons: &'a OsString,
-        out: &'a Path,
+        out: Option<&'a Path>,
         seed: Option<&'a OsString>,
     },
 }
 
 /// `None` = uso incorreto. Com `--save`, exatamente um entre `--days` e
-/// `--until`; sem ele, `--pack`, `--seasons` e `--save-out` (e `--seed`).
+/// `--until`; sem ele, `--pack` e `--seasons` (e `--save-out`, `--seed`).
 pub fn parse_sim(args: &[OsString]) -> Option<SimArgs<'_>> {
     let (mut save, mut days, mut until, mut threads) = (None, None, None, None);
     let (mut pack, mut seasons, mut out, mut seed) = (None, None, None, None);
@@ -351,7 +351,7 @@ pub fn parse_sim(args: &[OsString]) -> Option<SimArgs<'_>> {
         None if days.is_none() && until.is_none() => SimModo::Seasons {
             pack: Path::new(pack?),
             seasons: seasons?,
-            out: Path::new(out?),
+            out: out.map(Path::new),
             seed,
         },
         _ => return None,
@@ -391,7 +391,7 @@ fn sim_seasons(
     pool: &rayon::ThreadPool,
     pack: &Path,
     seasons: &OsString,
-    out: &Path,
+    out: Option<&Path>,
     seed: Option<&OsString>,
 ) -> CmdResult {
     let seasons = parsed::<u16>(seasons)
@@ -403,7 +403,9 @@ fn sim_seasons(
         None => SEED_PADRAO,
     };
     let location = |path| canonical_location(path).map_err(|e| context(path, e));
-    if location(out)?.starts_with(location(pack)?) {
+    if let Some(out) = out
+        && location(out)?.starts_with(location(pack)?)
+    {
         return Err(format!(
             "{}: a saida nao pode ser o pack nem ficar dentro dele",
             out.display()
@@ -435,27 +437,56 @@ fn sim_seasons(
             if autosave_pendente {
                 session.autosave(|_| Ok::<(), EngineError>(()))?;
             }
+            let antes = session.sim_state().world.season;
             let AdvanceOutcome::DiaFechado {
                 autosave_devido, ..
             } = session.advance()?;
             autosave_pendente = autosave_devido;
+            let world = &session.sim_state().world;
+            if world.season != antes {
+                check_season_closed(world)?;
+                println!("temporada {antes}: encerrada, todas as partidas jogadas");
+            }
         }
         Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
     })
     .map_err(|e| e.to_string())?;
     let save = session.save()?;
-    if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
-        fs::create_dir_all(parent).map_err(|e| context(parent, e))?;
-    }
-    gravar_atomico(out, &save, None).map_err(|e| context(out, e))?;
+    let nome = match out {
+        Some(out) => {
+            if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
+                fs::create_dir_all(parent).map_err(|e| context(parent, e))?;
+            }
+            gravar_atomico(out, &save, None).map_err(|e| context(out, e))?;
+            out.display().to_string()
+        }
+        None => "sim".to_owned(),
+    };
     println!(
-        "{}: {seasons} temporadas, {} bytes, content_hash {}",
-        out.display(),
+        "{nome}: {seasons} temporadas, {} bytes, content_hash {}",
         save.len(),
         hex(&session.content_hash()?)
     );
     check_size_budget(save.len() as u64)?;
     Ok(())
+}
+
+/// Apos uma virada nenhuma partida de temporada anterior fica sem resultado
+/// (a `Virada` ja recusa, o runner confere por conta propria).
+fn check_season_closed(world: &World) -> Result<(), String> {
+    let season = i32::from(world.season);
+    match world
+        .partidas
+        .iter()
+        .find(|(_, f)| f.fase.is_some() && f.resultado.is_none() && f.data.year() < season)
+    {
+        None => Ok(()),
+        Some((id, f)) => Err(format!(
+            "SimError: partida orfa {id:?} de {} sem resultado na virada de {}",
+            format_date(f.data),
+            season - 1
+        )),
+    }
 }
 
 /// Simula, grava os autosaves pedidos pelo motor, regrava o save de forma
@@ -578,7 +609,7 @@ fn write_autosave(save: &Path, bytes: &[u8]) -> CmdResult {
     Ok(())
 }
 
-fn parsed<T: std::str::FromStr>(text: &OsStr) -> Option<T> {
+pub(crate) fn parsed<T: std::str::FromStr>(text: &OsStr) -> Option<T> {
     text.to_str()?.parse().ok()
 }
 
@@ -605,4 +636,26 @@ fn format_date(date: Date) -> String {
 
 pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unplayed_match_of_a_closed_season_is_an_orphan() -> CmdResult {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+        let mut session = game(&pack_bytes(&pack)?, 42, &pack)?;
+        // as ligas abrem e marcam os jogos nas primeiras semanas
+        for _ in 0..40 {
+            session.advance()?;
+        }
+        let mut world = session.sim_state().world.clone();
+        // ainda ha jogos por jogar, mas nenhum de uma temporada anterior
+        check_season_closed(&world)?;
+        world.season = 2100;
+        let erro = check_season_closed(&world).err().unwrap_or_default();
+        assert!(erro.starts_with("SimError: partida orfa"), "{erro}");
+        Ok(())
+    }
 }

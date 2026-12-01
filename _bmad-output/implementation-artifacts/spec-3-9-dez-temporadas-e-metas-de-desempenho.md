@@ -2,7 +2,31 @@
 title: "Story 3.9: Dez temporadas e metas de desempenho"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+followup_review_recommended: true
+deferred:
+  - summary: >-
+      O dia cheio é medido com pelo menos 100 jogos, não com cerca de 200.
+    evidence: |-
+      O pack nacional (216 clubes) tem no máximo 108 jogos num dia; o limite em ms não foi abrandado, mas o cenário de ~200 jogos do spec não existe nos dados. Medido: 15 ms com 108 jogos (teto 100 ms).
+    location: >-
+      crates/cli/src/cmd_bench.rs
+    severity: high
+  - summary: >-
+      Os orçamentos WASM são aplicados a uma execução nativa de 1 thread.
+    evidence: |-
+      O job wasm-budgets só compila o alvo wasm32; tempo e memória do Worker não são medidos num runtime WASM real.
+    location: >-
+      .github/workflows/perf.yml
+    severity: high
+  - summary: >-
+      O criterion não falha em regressão e o runner do CI não garante 8 núcleos.
+    evidence: |-
+      Só uaifoot bench --check-budgets reprova; cargo bench não tem limite nem baseline. ubuntu-latest tem cerca de 4 vCPU.
+    location: >-
+      .github/workflows/perf.yml
+    severity: medium
+baseline_revision: '2c5b4b4288cd2680875c929d8a1564ca928bd29b'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -68,6 +92,66 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-01 — Review pass
+- verdicts: 56 findings — high 0, medium 19, low 37, false 0, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` Blind: recarga não cruza a virada — recargas antes e depois, e hash fixado.
+  - `[medium]` `[patch]` Blind: criterion passa sem medir nada — falha de preparo agora dá panic.
+  - `[low]` `[patch]` Blind: perf.yml promete mais do que cumpre — cabeçalho corrigido e alvo wasm instalado.
+  - `[low]` `[patch]` Blind: RSS ignorado fora do Linux — não medido vira violação.
+  - `[low]` `[reject]` Blind: medições únicas podem oscilar — o teto tem folga de 30 vezes.
+  - `[low]` `[reject]` Blind: checagem de encerramento rasa — a Virada recusa competição pendente.
+  - `[medium]` `[patch]` Blind: --save-out opcional sem teste — teste adicionado.
+  - `[low]` `[reject]` Blind: criterion inline e read_dir copiado — convenção; cargo deny passa.
+  - `[low]` `[reject]` Edge: dia cheio 0 ms sem --check — só relatório.
+  - `[low]` `[reject]` Edge: matches_on conta pela data — o dia só vale com 100 jogos reais.
+  - `[low]` `[reject]` Edge: temporizador inclui varreduras — folga grande.
+  - `[low]` `[reject]` Edge: limite de 800 dias — duas viradas levam cerca de 365.
+  - `[low]` `[patch]` Edge: RSS não medido passa — corrigido.
+  - `[low]` `[patch]` Edge: MiB truncado — div_ceil.
+  - `[low]` `[patch]` Edge: --wasm com várias threads — recusado.
+  - `[medium]` `[patch]` Edge: new_game e load fora do pool — corrigido.
+  - `[low]` `[reject]` Edge: amostra única — folga grande.
+  - `[low]` `[reject]` Edge: mensagens de argumento — cosmético.
+  - `[low]` `[reject]` Edge: última temporada parcial não checada — a Virada confere ao virar.
+  - `[low]` `[reject]` Edge: jogos sem fase — amistosos não são competição.
+  - `[low]` `[reject]` Edge: temporada igual ao ano civil.
+  - `[low]` `[reject]` Edge: salto de temporada — a Virada avança uma.
+  - `[low]` `[reject]` Edge: --save-out opcional imprime 'sim' — cosmético.
+  - `[low]` `[reject]` Edge: teste conta marcadores — a Virada recusa antes.
+  - `[low]` `[reject]` Edge: ten_seasons ignorado — roda no perf.yml.
+  - `[medium]` `[patch]` Edge: criterion sai sem medir — corrigido.
+  - `[low]` `[reject]` Edge: add_days cai no próprio dia — o bench do CLI confere os jogos.
+  - `[low]` `[reject]` Edge: resultado do advance descartado no criterion — o bench do CLI mede e confere.
+  - `[low]` `[reject]` Edge: read_dir engole erros — falha aparece em build_pack.
+  - `[low]` `[reject]` Edge: criterion fora do workspace — convenção.
+  - `[medium]` `[defer]` Edge: runner com 4 vCPU em vez de 8.
+  - `[medium]` `[defer]` Edge: cargo bench sem limite.
+  - `[low]` `[patch]` Edge: alvo wasm32 não instalado — adicionado.
+  - `[low]` `[reject]` Edge: pré-release por tag — aproximação aceita.
+  - `[low]` `[reject]` Edge: bench em crates/engine e perf.yml — core não pode montar pack.
+  - `[medium]` `[defer]` Edge: limite de dia cheio em 100 jogos.
+  - `[medium]` `[defer]` Edge: WASM só compilado.
+  - `[low]` `[reject]` Edge: encerramento sem objeto de competição — a Virada recusa.
+  - `[medium]` `[patch]` Edge: hash entre plataformas — hash fixado em arquivo versionado.
+  - `[medium]` `[patch]` Gap: porta de orçamento sem teste — função pura testada.
+  - `[medium]` `[patch]` Gap: checagem de órfãs sem teste — teste adicionado.
+  - `[medium]` `[patch]` Gap: --save-out opcional sem teste — adicionado.
+  - `[medium]` `[patch]` Gap: criterion silencioso — corrigido.
+  - `[low]` `[reject]` Gap: dia cheio medido pode diferir — o CLI exige 100 jogos.
+  - `[low]` `[reject]` Gap: limite de 800 dias.
+  - `[low]` `[patch]` Gap: alvo wasm — adicionado.
+  - `[medium]` `[defer]` Intent: WASM não executado.
+  - `[medium]` `[patch]` Intent: hash entre plataformas — fixado.
+  - `[medium]` `[defer]` Intent: criterion sem limite.
+  - `[medium]` `[patch]` Intent: threads só em parte — new_game e load dentro do pool.
+  - `[medium]` `[defer]` Intent: dia cheio de 100 jogos.
+  - `[low]` `[reject]` Intent: orçamento de temporada mede a segunda — representa o ano completo.
+  - `[low]` `[patch]` Intent: RAM não medida fora do Linux — violação.
+  - `[low]` `[reject]` Intent: encerramento só por partidas órfãs — a Virada recusa competição pendente.
+  - `[low]` `[reject]` Intent: SimError e BenchRegression como texto — prefixos de erro.
+  - `[low]` `[reject]` Intent: ten_seasons ignorado — roda no perf.yml.
+
 ## Design Notes
 
 O comando `uaifoot bench` executa o mesmo perfil em modo nativo (8 threads) e exporta métricas estruturadas para comparação direta contra os tetos fixos do NFR-1 antes de retornar exit code.
@@ -88,3 +172,23 @@ pub struct BenchBudgets {
 - `cargo run -p uaifoot-cli --release -- sim --pack data/sample --seasons 10` -- expected: 10 temporadas concluídas sem erro/pânico e todas as competições finalizadas
 - `cargo run -p uaifoot-cli --release -- bench --pack data/sample --check-budgets` -- expected: todas as metas desktop ≤ orçamento
 - `cargo test --test ten_seasons --test determinism` -- expected: 100% dos testes passando
+
+## Auto Run Result
+
+Status: done
+
+**Resumo:** `uaifoot sim --seasons N` com verificação anual, `uaifoot bench` com tetos do NFR-1 e `--check-budgets`, suíte criterion, teste de dez temporadas, sessão de determinismo que cruza a virada e workflow `perf.yml` semanal, por tag e manual.
+
+**Arquivos principais:**
+- `crates/cli/src/{cmd_bench,cmd_sim,main}.rs` — bench e runner.
+- `crates/engine/benches/engine.rs` — criterion.
+- `tests/{ten_seasons,determinism}.rs`, `tests/golden/virada-session.hash`.
+- `.github/workflows/perf.yml`.
+
+**Revisão:** patches medium (pool de threads, criterion sem silêncio, recarga após a virada, hash fixado, testes) e low (RSS, `--wasm`, alvo wasm32). Adiados: 3 itens, dois deles high (ver `deferred`). Rejeitados: ver Review Triage Log.
+
+**Revisão de acompanhamento recomendada:** sim. Risco não verificado: o hash fixado da sessão com virada foi gerado no Linux; o primeiro cruzamento com Windows será no CI.
+
+**Verificação:** `cargo fmt --check` ok; clippy `-D warnings` sem avisos; `cargo test --workspace` 397 passaram (2 ignorados: dez e trinta temporadas); `sim --seasons 10` concluiu 10 temporadas (5,4 MB); `bench --check-budgets` desktop: new_game 75 ms, load 3 ms, dia cheio 15 ms (108 jogos), temporada 2,7 s, RSS 73 MiB; modo wasm de 1 thread dentro dos tetos; `cargo deny check` ok.
+
+**Riscos residuais:** o dia de ~200 jogos não existe no pack nacional (máximo 108); WASM não executado em runtime real; perf.yml ainda não rodou no GitHub; Windows não executado localmente.
