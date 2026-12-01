@@ -3,6 +3,7 @@
 pub mod calendar;
 pub mod coaches;
 pub mod competitions;
+pub mod inbox;
 pub mod match_live;
 pub mod player;
 pub mod squad;
@@ -18,6 +19,7 @@ pub use competitions::{
     SeasonHistoryView, StandingView, TieView, bracket_view, cbf_ranking_view, group_tables_view,
     history_seasons, league_table_view, season_history_view,
 };
+pub use inbox::{InboxItemView, InboxView, inbox_view};
 pub use match_live::{
     MatchRatingsView, PlayerRatingView, RatingItemView, match_ratings_view, project_match_ratings,
 };

@@ -9,9 +9,9 @@ use crate::competitions::{
 use crate::tactics::{check_escalacao, check_estrutura, check_numeracao};
 use crate::{
     Chave, ClubId, Coach, CoachId, Command, CompetitionId, Confronto, CoreError, EntityId,
-    EventPriority, FaseId, FullSeasonHistory, GameEventKind, Liga, MatchId, NewEntity,
-    OpcaoAjustavel, OrderKey, PlayerId, Ref, StadiumId, Sumula, SystemTag, TmpRef, UserCommand,
-    VagasContinentais, World,
+    EventPriority, FaseId, FullSeasonHistory, GameEventKind, InboxItemId, InboxOptionId,
+    InboxStatus, Liga, MatchId, NewEntity, OpcaoAjustavel, OrderKey, PlayerId, Ref, StadiumId,
+    Sumula, SystemTag, TmpRef, UserCommand, VagasContinentais, World,
 };
 use crate::{Controle, Ficha, FichaError, reputacao_inicial, validar_ficha};
 
@@ -27,6 +27,7 @@ pub enum AllocatedId {
     Stadium(StadiumId),
     Match(MatchId),
     Coach(CoachId),
+    Inbox(InboxItemId),
 }
 
 /// O que um comando produziu alem da escrita.
@@ -283,6 +284,20 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
         }
         Command::ArquivarTemporada(arquivo) => arquivar(world, *arquivo)?,
         Command::CompactarTemporada { temporada } => compactar(world, temporada)?,
+        Command::ResponderInbox { id, opcao } => {
+            resolver_inbox(world, id, opcao, InboxStatus::Respondido(opcao))?;
+            return Ok(Applied::Event {
+                priority: EventPriority::Feed,
+                kind: GameEventKind::InboxRespondido { item: id, opcao },
+            });
+        }
+        Command::ExpirarInbox { id, opcao } => {
+            resolver_inbox(world, id, opcao, InboxStatus::Expirado(opcao))?;
+            return Ok(Applied::Event {
+                priority: EventPriority::Feed,
+                kind: GameEventKind::InboxExpirado { item: id, opcao },
+            });
+        }
     }
     Ok(Applied::Nothing)
 }
@@ -314,6 +329,16 @@ fn check_user_command(
     match comando {
         UserCommand::Registrar { .. } => Ok(()),
         UserCommand::DefinirOpcao(opcao) => check_option(world, opcao),
+        UserCommand::Responder { id, opcao } => {
+            // duas respostas ao mesmo item: a segunda falharia no dia
+            let repetida = anteriores
+                .iter()
+                .any(|c| matches!(c, UserCommand::Responder { id: r, .. } if r == id));
+            if repetida {
+                return Err(CoreError::InboxRespostaInvalida { item: id.0 });
+            }
+            check_resposta(world, *id, *opcao).map(drop)
+        }
         UserCommand::DefinirEscalacao { clube, escalacao } => {
             check_escalacao(world, *clube, escalacao)
         }
@@ -770,6 +795,29 @@ fn compactar(world: &mut World, temporada: u16) -> Result<(), CoreError> {
     Ok(())
 }
 
+/// O item existe, esta pendente e tem a `opcao`.
+fn check_resposta(world: &World, id: InboxItemId, opcao: InboxOptionId) -> Result<(), CoreError> {
+    let invalida = CoreError::InboxRespostaInvalida { item: id.0 };
+    let item = world.inbox.get(id).map_err(|_| invalida.clone())?;
+    if item.estado == InboxStatus::Pendente && item.tem_opcao(opcao) {
+        Ok(())
+    } else {
+        Err(invalida)
+    }
+}
+
+/// Valida e grava o novo estado do item; em erro nada muda.
+fn resolver_inbox(
+    world: &mut World,
+    id: InboxItemId,
+    opcao: InboxOptionId,
+    estado: InboxStatus,
+) -> Result<(), CoreError> {
+    check_resposta(world, id, opcao)?;
+    world.inbox.get_mut(id)?.estado = estado;
+    Ok(())
+}
+
 fn existing<Id>(reference: Ref<Id>) -> Result<Id, CoreError> {
     match reference {
         Ref::Id(id) => Ok(id),
@@ -793,6 +841,33 @@ fn create(world: &mut World, entity: NewEntity) -> Result<AllocatedId, CoreError
             world.estadios.insert(id, stadium)?;
             world.ids.stadium = next;
             Ok(AllocatedId::Stadium(id))
+        }
+        NewEntity::Inbox(mut item) => {
+            let motivo = if item.opcoes.is_empty() {
+                Some("sem opcoes")
+            } else if item
+                .opcoes
+                .iter()
+                .enumerate()
+                .any(|(i, o)| item.opcoes[..i].iter().any(|p| p.id == o.id))
+            {
+                Some("opcoes repetidas")
+            } else if item.prazo < world.data {
+                Some("prazo no passado")
+            } else {
+                None
+            };
+            if let Some(motivo) = motivo {
+                return Err(CoreError::InboxItemInvalido { motivo });
+            }
+            let id = InboxItemId(world.ids.inbox_item);
+            let next = following(id)?;
+            item.id = id;
+            item.criado_em = world.data;
+            item.estado = InboxStatus::Pendente;
+            world.inbox.insert(id, item)?;
+            world.ids.inbox_item = next;
+            Ok(AllocatedId::Inbox(id))
         }
         NewEntity::Fixture(fixture) => {
             if fixture.mandante == fixture.visitante {

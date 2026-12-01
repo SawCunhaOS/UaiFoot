@@ -1,7 +1,7 @@
 //! Erro unico do crate.
 
 use thiserror::Error;
-use uaifoot_core::CoreError;
+use uaifoot_core::{CoreError, InboxItemId};
 use uaifoot_pack::PackError;
 use uaifoot_save::SaveError;
 
@@ -24,6 +24,8 @@ pub enum EngineError {
     },
     #[error("replay: o content_hash reproduzido diverge do gravado no save")]
     ReplayDivergente,
+    #[error("avanco bloqueado por itens urgentes da caixa de entrada: {0:?}")]
+    Bloqueado(Vec<InboxItemId>),
     #[error("calibragem invalida: {0}")]
     CalibrationInvalid(String),
 }

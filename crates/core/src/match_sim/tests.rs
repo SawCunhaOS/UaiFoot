@@ -188,6 +188,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
         ligas: Default::default(),
         chaves: Default::default(),
         ids: IdCounters::default(),
+        inbox: Default::default(),
         pos_jogo: Vec::new(),
         comandos_do_usuario: Vec::new(),
         opcoes: Default::default(),

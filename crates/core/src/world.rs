@@ -35,6 +35,8 @@
 //! | `jogadores[].estado` lesao (`lesao`, `lesao_desde`) | etapa `PostMatch` (desconto em `Club` quando `desde <= D`) |
 //! | `partidas[].notas`         | etapa `PostMatch`                                 |
 //! | `jogadores[].notas_temporada` e `craque_bicho_dobrado` | etapa `PostMatch`     |
+//! | `inbox` (criacao e resposta do usuario) | etapa `ComandosDoUsuario`           |
+//! | `inbox` (expiracao pela politica padrao) | etapa `DayReport`                |
 //! | `season`                   | etapa `Virada`                                    |
 //! | `competicoes[].def` (participantes e vigencia) | etapa `Virada`                |
 //! | `calendario.conmebol`      | etapa `Virada`                                    |
@@ -53,8 +55,9 @@ use uaifoot_rules::{
 use crate::entities::{Club, Coach, Nation, Player, Referee, Stadium};
 use crate::{
     Arena, Chave, ClubId, CoachId, CompetitionId, CoreError, Date, FaseId, FixedSaveOptions,
-    Fixture, Liga, MatchId, NameTable, NationId, PlayerId, RefereeId, SaveOptions, SeasonArchive,
-    Slug, StadiumId, Stage, Sumula, UserCommand, VagasContinentais,
+    Fixture, InboxItem, InboxItemId, InboxStatus, Liga, MatchId, NameTable, NationId, PlayerId,
+    RefereeId, SaveOptions, SeasonArchive, Slug, StadiumId, Stage, Sumula, UserCommand,
+    VagasContinentais,
 };
 
 /// Uma competicao embutida no mundo. `def` referencia regras e clubes pelo
@@ -90,6 +93,8 @@ pub struct World {
     /// Chave da temporada corrente de cada fase eliminatoria.
     pub chaves: BTreeMap<FaseId, Chave>,
     pub ids: IdCounters,
+    /// Decisoes pendentes e resolvidas do usuario.
+    pub inbox: Arena<InboxItemId, InboxItem>,
     /// Sumulas do dia a espera do `PostMatch`; vazia entre dois dias.
     pub pos_jogo: Vec<Sumula>,
     /// Fila na ordem de envio, esvaziada na etapa `ComandosDoUsuario`.
@@ -111,6 +116,24 @@ pub struct World {
 }
 
 impl World {
+    /// Itens urgentes pendentes, dentro do prazo, que ainda barram o avanco: os que nenhuma
+    /// resposta da fila do usuario ja cobre. Em ordem de ID.
+    pub fn inbox_bloqueante(&self) -> Vec<InboxItemId> {
+        self.inbox
+            .iter()
+            .filter(|(id, item)| {
+                item.urgente
+                    && item.prazo > self.data
+                    && item.estado == InboxStatus::Pendente
+                    && !self
+                        .comandos_do_usuario
+                        .iter()
+                        .any(|c| matches!(c, UserCommand::Responder { id: r, .. } if r == id))
+            })
+            .map(|(id, _)| id)
+            .collect()
+    }
+
     /// Leis do Jogo da competicao: as do [`RuleSet`] que a sua definicao
     /// aponta. [`CoreError::NotFound`] se a competicao ou o conjunto faltar.
     pub fn leis(&self, comp: CompetitionId) -> Result<&LawsDef, CoreError> {
@@ -210,10 +233,14 @@ pub enum Campo {
     RankingCbf,
     /// O historico, incluindo a poda de partidas, ligas e chaves antigas.
     Historico,
+    /// Criacao de itens e resposta do usuario.
+    Inbox,
+    /// Resolucao dos itens vencidos pela politica padrao.
+    InboxExpiracao,
 }
 
 impl Campo {
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 34] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -246,6 +273,8 @@ impl Campo {
         Self::Reputacao,
         Self::RankingCbf,
         Self::Historico,
+        Self::Inbox,
+        Self::InboxExpiracao,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -266,6 +295,7 @@ impl Campo {
             | Self::Opcoes
             | Self::ClubeEscalacao
             | Self::ClubeNumeracao
+            | Self::Inbox
             | Self::Partidas
             | Self::Ligas
             | Self::Chaves => Dono::Etapa(Stage::ComandosDoUsuario),
@@ -274,6 +304,7 @@ impl Campo {
             | Self::JogadorForma
             | Self::Estadios
             | Self::EstadioCapacidade => Dono::Etapa(Stage::Club),
+            Self::InboxExpiracao => Dono::Etapa(Stage::DayReport),
             Self::Temporada
             | Self::CompeticaoVirada
             | Self::Conmebol

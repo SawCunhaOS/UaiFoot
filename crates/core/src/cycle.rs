@@ -2,10 +2,10 @@
 
 use crate::{
     AberturaDeLigas, Atuacao, Command, CoreError, DailyRecovery, EventPriority, Fixture, GameEvent,
-    GameEventKind, LimiteTrocas, MatchId, MatchInput, OrderKey, PostMatchRecovery, Ref,
-    RegistroDeLigas, Stage, System, SystemTag, UserCommand, Virada, World, apply,
+    GameEventKind, InboxStatus, LimiteTrocas, MatchId, MatchInput, OrderKey, PostMatchRecovery,
+    Ref, RegistroDeLigas, Stage, System, SystemTag, UserCommand, Virada, World, apply,
     apply_stage_batch, compute_match_ratings, desempate_da_partida, escalar, escalar_arbitro,
-    par_map_sorted, partidas_do_dia, queda_condicao, simular,
+    par_map_sorted, partidas_do_dia, politica_padrao_item, queda_condicao, simular,
 };
 
 impl Stage {
@@ -147,11 +147,41 @@ impl System for UserCommands {
                 jogador: *jogador,
                 numero: *numero,
             },
+            UserCommand::Responder { id, opcao } => Command::ResponderInbox {
+                id: *id,
+                opcao: *opcao,
+            },
         });
         let dequeue = Command::Dequeue {
             quantidade: queue.len(),
         };
         received.chain([dequeue]).collect()
+    }
+}
+
+/// Fecha o dia da caixa de entrada: todo item pendente com `prazo <= hoje` e
+/// respondido pela `politica_padrao`.
+pub struct ExpiracaoInbox;
+
+impl System for ExpiracaoInbox {
+    fn stage(&self) -> Stage {
+        Stage::DayReport
+    }
+
+    fn tag(&self) -> SystemTag {
+        SystemTag::Inbox
+    }
+
+    fn run(&self, world: &World) -> Vec<Command> {
+        world
+            .inbox
+            .iter()
+            .filter(|(_, i)| i.estado == InboxStatus::Pendente && i.prazo <= world.data)
+            .map(|(id, item)| Command::ExpirarInbox {
+                id,
+                opcao: politica_padrao_item(world, item),
+            })
+            .collect()
     }
 }
 
@@ -382,7 +412,7 @@ pub fn default_systems<'a>(
     partidas: &'a MatchDay,
     abertura: &'a AberturaDeLigas,
     virada: &'a Virada,
-) -> [&'a dyn System; 10] {
+) -> [&'a dyn System; 11] {
     [
         &UserCommands,
         abertura,
@@ -391,6 +421,7 @@ pub fn default_systems<'a>(
         &RegistroDeLigas,
         &PostMatchRecovery,
         &DailyRecovery,
+        &ExpiracaoInbox,
         &Milestone(
             Stage::DayReport,
             EventPriority::Silencioso,

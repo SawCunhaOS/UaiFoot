@@ -3,12 +3,14 @@
 
 use std::cmp::Reverse;
 
+use serde::{Deserialize, Serialize};
 use uaifoot_rules::Position;
 
 use crate::match_sim::laws::pode_substituir;
 use crate::match_sim::state::fator_condicao;
 use crate::{
-    EmCampo, MatchPhase, MatchState, PlayerId, Setor, World, forca_efetiva_posicao, queda_condicao,
+    Date, EmCampo, InboxItemId, MatchPhase, MatchState, PlayerId, Setor, World,
+    forca_efetiva_posicao, queda_condicao,
 };
 
 /// Abaixo desta condicao em campo o atleta e candidato a troca.
@@ -150,4 +152,63 @@ fn melhor_reserva(
 /// Quanto o atleta ainda tem de condicao depois de `minutos` em campo.
 pub(crate) fn condicao_apos(condicao: u8, resistencia: u8, minutos: u8) -> u8 {
     condicao.saturating_sub(queda_condicao(minutos, resistencia))
+}
+
+/// Numero de uma opcao dentro do [`InboxItem`]; nao e chave de arena.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub struct InboxOptionId(pub u8);
+
+/// Uma resposta possivel; `padrao` marca a que a [`politica_padrao_item`]
+/// escolhe.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct InboxOption {
+    pub id: InboxOptionId,
+    pub padrao: bool,
+}
+
+/// Que decisao o item pede. Variante nova vai no fim (o save grava a posicao).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum InboxKind {
+    Proposta,
+    Contrato,
+    Diretoria,
+    Delegacao,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum InboxStatus {
+    Pendente,
+    Respondido(InboxOptionId),
+    /// Resolvido pela [`politica_padrao_item`] com a opcao indicada.
+    Expirado(InboxOptionId),
+}
+
+/// Decisao pendente do usuario. So `apply` a cria e a muda.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct InboxItem {
+    pub id: InboxItemId,
+    pub tipo: InboxKind,
+    pub criado_em: Date,
+    pub prazo: Date,
+    pub urgente: bool,
+    pub estado: InboxStatus,
+    pub opcoes: Vec<InboxOption>,
+}
+
+impl InboxItem {
+    pub fn tem_opcao(&self, opcao: InboxOptionId) -> bool {
+        self.opcoes.iter().any(|o| o.id == opcao)
+    }
+}
+
+/// A regra unica de fallback dos itens da caixa: a opcao marcada como padrao;
+/// sem marca, a de menor ID. Pura, sem RNG.
+// ponytail: fixa, nao olha o mundo; desempates configurados entram com o
+// `SystemTag::Inbox` quando um tipo de item precisar
+pub fn politica_padrao_item(_world: &World, item: &InboxItem) -> InboxOptionId {
+    item.opcoes
+        .iter()
+        .find(|o| o.padrao)
+        .or_else(|| item.opcoes.iter().min_by_key(|o| o.id))
+        .map_or(InboxOptionId(0), |o| o.id)
 }

@@ -253,7 +253,9 @@ fn one_and_eight_threads_agree_over_60_days() -> TestResult {
         let mut events = Vec::new();
         let days = pool(threads)?.install(|| {
             run_until(&mut session, ModoAvanco::AteData(target), |p| {
-                let AdvanceOutcome::DiaFechado { eventos, .. } = p.resultado;
+                let AdvanceOutcome::DiaFechado { eventos, .. } = p.resultado else {
+                    return ControlFlow::Break(());
+                };
                 events.extend(eventos);
                 ControlFlow::Continue(())
             })
@@ -471,10 +473,7 @@ fn events_are_numbered_in_application_order() -> TestResult {
     assert_eq!(load(&session.save()?)?.sim_state(), session.sim_state());
     let today = session.sim_state().world.data;
 
-    let AdvanceOutcome::DiaFechado {
-        eventos,
-        autosave_devido,
-    } = session.advance()?;
+    let (eventos, autosave_devido) = session.advance()?.fechado()?;
     assert!(!autosave_devido);
     assert!(session.sim_state().world.comandos_do_usuario.is_empty());
     assert_eq!(session.sim_state().world.data, today.add_days(1)?);
@@ -512,7 +511,7 @@ fn first_of_month_and_virada_on_the_same_day() -> TestResult {
     run_until(&mut session, ModoAvanco::AteData(first), go_on)?;
     session.send(UserCommand::Registrar { codigo: 9 })?;
 
-    let AdvanceOutcome::DiaFechado { eventos, .. } = session.advance()?;
+    let (eventos, _) = session.advance()?.fechado()?;
     let seen: Vec<_> = eventos
         .iter()
         .map(|e| (e.seq, e.kind, e.priority))
@@ -540,7 +539,9 @@ fn a_calendar_without_virada_never_emits_it() -> TestResult {
     let target = session.sim_state().world.data.add_days(400)?;
     let mut kinds = Vec::new();
     run_until(&mut session, ModoAvanco::AteData(target), |p| {
-        let AdvanceOutcome::DiaFechado { eventos, .. } = p.resultado;
+        let AdvanceOutcome::DiaFechado { eventos, .. } = p.resultado else {
+            return ControlFlow::Break(());
+        };
         kinds.extend(eventos.into_iter().map(|e| e.kind));
         ControlFlow::Continue(())
     })?;
@@ -754,6 +755,7 @@ fn every_mutable_field_has_one_owner() -> TestResult {
         ligas: _,
         chaves: _,
         ids: _,
+        inbox: _,
         pos_jogo: _,
         comandos_do_usuario: _,
         opcoes: _,
@@ -803,6 +805,8 @@ fn every_mutable_field_has_one_owner() -> TestResult {
             (Campo::Reputacao, Dono::Etapa(Stage::Virada)),
             (Campo::RankingCbf, Dono::Etapa(Stage::Virada)),
             (Campo::Historico, Dono::Etapa(Stage::Virada)),
+            (Campo::Inbox, Dono::Etapa(Stage::ComandosDoUsuario)),
+            (Campo::InboxExpiracao, Dono::Etapa(Stage::DayReport)),
         ]
     );
     Ok(())
@@ -1126,7 +1130,9 @@ fn played(save: &[u8], threads: usize) -> Result<Played, Box<dyn Error>> {
     let mut events = Vec::new();
     pool(threads)?.install(|| {
         run_until(&mut session, ModoAvanco::AteData(target), |p| {
-            let AdvanceOutcome::DiaFechado { eventos, .. } = p.resultado;
+            let AdvanceOutcome::DiaFechado { eventos, .. } = p.resultado else {
+                return ControlFlow::Break(());
+            };
             events.extend(eventos);
             ControlFlow::Continue(())
         })
@@ -1218,7 +1224,7 @@ fn a_day_without_a_valid_eleven_does_not_stall() -> TestResult {
     // so um time sem o minimo: W.O.
     let mut session = first_match_without_squads(&[0])?;
     let vencedor = session.sim_state().world.partidas.get(partida)?.visitante;
-    let AdvanceOutcome::DiaFechado { eventos, .. } = session.advance()?;
+    let (eventos, _) = session.advance()?.fechado()?;
     assert!(
         eventos
             .iter()
@@ -1230,7 +1236,7 @@ fn a_day_without_a_valid_eleven_does_not_stall() -> TestResult {
 
     // os dois: nao ha partida
     let mut session = first_match_without_squads(&[0, 1])?;
-    let AdvanceOutcome::DiaFechado { eventos, .. } = session.advance()?;
+    let (eventos, _) = session.advance()?.fechado()?;
     assert!(
         eventos
             .iter()
@@ -1251,7 +1257,7 @@ fn post_match_writes_wear_bans_and_injuries_from_the_next_day() -> TestResult {
     let (mut tired, mut injured, mut booked, mut sent_off) = (0u32, 0u32, 0u32, 0u32);
     while session.sim_state().world.data < target {
         let before = session.sim_state().world.clone();
-        let AdvanceOutcome::DiaFechado { eventos, .. } = session.advance()?;
+        let (eventos, _) = session.advance()?.fechado()?;
         let world = &session.sim_state().world;
         assert!(world.pos_jogo.is_empty());
         for event in &eventos {

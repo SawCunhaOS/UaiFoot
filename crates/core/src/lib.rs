@@ -48,7 +48,10 @@ pub use ids::{
     ClubId, CoachId, CompetitionId, ContractId, EntityId, InboxItemId, MatchId, NationId, PlayerId,
     RefereeId, StadiumId, TmpRef,
 };
-pub use inbox::{Decisao, Motivo, Resposta, politica_padrao};
+pub use inbox::{
+    Decisao, InboxItem, InboxKind, InboxOption, InboxOptionId, InboxStatus, Motivo, Resposta,
+    politica_padrao, politica_padrao_item,
+};
 pub use living_world::{
     DailyRecovery, Entrada, Lesao, PostMatchRecovery, queda_condicao, sortear_lesao,
 };

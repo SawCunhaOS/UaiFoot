@@ -443,6 +443,7 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
         ligas: BTreeMap::new(),
         chaves: Default::default(),
         ids,
+        inbox: Default::default(),
         pos_jogo: Vec::new(),
         comandos_do_usuario: Vec::new(),
         opcoes: SaveOptions::default(),

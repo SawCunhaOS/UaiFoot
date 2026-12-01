@@ -158,3 +158,226 @@ fn ficha_invalida_nao_cria_jogo() -> TestResult {
     );
     Ok(())
 }
+
+// ---- Story 4.2: caixa de entrada e politica padrao ----
+
+use uaifoot_engine::{
+    AdvanceOutcome, Command, EventKind, InboxItem, InboxItemId, InboxKind, InboxOption,
+    InboxOptionId, InboxStatus, NewEntity, TmpRef, UserCommand, apply, inbox_view,
+};
+
+fn opcoes_inbox() -> Vec<InboxOption> {
+    vec![
+        InboxOption {
+            id: InboxOptionId(1),
+            padrao: false,
+        },
+        InboxOption {
+            id: InboxOptionId(2),
+            padrao: true,
+        },
+    ]
+}
+
+/// Sessao com um item pendente criado via `apply`; prazo em `dias` a partir de hoje.
+fn com_item(urgente: bool, dias: i32) -> Result<(GameSession, InboxItemId), Box<dyn Error>> {
+    let mut estado = criar(ficha())?.sim_state().clone();
+    let prazo = estado.world.data.add_days(dias)?;
+    let item = InboxItem {
+        id: InboxItemId(0),
+        tipo: InboxKind::Proposta,
+        criado_em: estado.world.data,
+        prazo,
+        urgente,
+        estado: InboxStatus::Pendente,
+        opcoes: opcoes_inbox(),
+    };
+    apply(
+        &mut estado.world,
+        Command::Create {
+            tmp: TmpRef(0),
+            entity: NewEntity::Inbox(item),
+        },
+    )?;
+    let id = estado.world.inbox.iter().map(|(i, _)| i).last();
+    Ok((GameSession::from_sim_state(estado), id.ok_or("sem item")?))
+}
+
+#[test]
+fn urgente_pendente_bloqueia_sem_simular() -> TestResult {
+    let (mut s, id) = com_item(true, 5)?;
+    let data = s.sim_state().world.data;
+    let antes = s.content_hash()?;
+    assert!(matches!(s.advance()?, AdvanceOutcome::Bloqueado(ids) if ids == [id]));
+    assert_eq!(s.sim_state().world.data, data);
+    assert_eq!(s.content_hash()?, antes);
+    assert_eq!(inbox_view(&s.sim_state().world).bloqueantes, [id]);
+    Ok(())
+}
+
+#[test]
+fn resposta_valida_libera_e_invalida_nao_muda_nada() -> TestResult {
+    let (mut s, id) = com_item(true, 5)?;
+    let antes = s.content_hash()?;
+    for ruim in [
+        UserCommand::Responder {
+            id,
+            opcao: InboxOptionId(9),
+        },
+        UserCommand::Responder {
+            id: InboxItemId(77),
+            opcao: InboxOptionId(1),
+        },
+    ] {
+        let erro = s.send(ruim).err().ok_or("deveria recusar")?;
+        assert!(
+            erro.to_string().contains("inbox.resposta_invalida"),
+            "{erro}"
+        );
+    }
+    assert_eq!(s.content_hash()?, antes);
+    s.send(UserCommand::Responder {
+        id,
+        opcao: InboxOptionId(1),
+    })?;
+    let (eventos, _) = s.advance()?.fechado()?;
+    assert_eq!(
+        s.sim_state().world.inbox.get(id)?.estado,
+        InboxStatus::Respondido(InboxOptionId(1))
+    );
+    assert!(
+        eventos
+            .iter()
+            .any(|e| e.kind.kind() == EventKind::InboxRespondido)
+    );
+    // ja resolvido: nova resposta e recusada
+    let erro = s.send(UserCommand::Responder {
+        id,
+        opcao: InboxOptionId(1),
+    });
+    assert!(erro.is_err());
+    Ok(())
+}
+
+#[test]
+fn prazo_vencido_usa_a_politica_padrao_no_fim_do_dia() -> TestResult {
+    let (mut s, id) = com_item(false, 0)?;
+    let (eventos, _) = s.advance()?.fechado()?;
+    assert_eq!(
+        s.sim_state().world.inbox.get(id)?.estado,
+        InboxStatus::Expirado(InboxOptionId(2))
+    );
+    assert!(
+        eventos
+            .iter()
+            .any(|e| e.kind.kind() == EventKind::InboxExpirado)
+    );
+    Ok(())
+}
+
+#[test]
+fn caixa_e_deterministica_e_sobrevive_ao_save() -> TestResult {
+    let rodar = || -> Result<[u8; 32], Box<dyn Error>> {
+        let (mut s, _) = com_item(false, 1)?;
+        for _ in 0..3 {
+            s.advance()?.fechado()?;
+        }
+        Ok(s.content_hash()?)
+    };
+    assert_eq!(rodar()?, rodar()?);
+    let (s, _) = com_item(true, 3)?;
+    let carregada = uaifoot_engine::load(&s.save()?)?;
+    assert_eq!(s.sim_state().world.inbox, carregada.sim_state().world.inbox);
+    Ok(())
+}
+
+#[test]
+fn urgente_vencido_nao_trava_e_expira() -> TestResult {
+    let (mut s, id) = com_item(true, 0)?;
+    assert!(inbox_view(&s.sim_state().world).bloqueantes.is_empty());
+    s.advance()?.fechado()?;
+    assert_eq!(
+        s.sim_state().world.inbox.get(id)?.estado,
+        InboxStatus::Expirado(InboxOptionId(2))
+    );
+    Ok(())
+}
+
+#[test]
+fn criacao_invalida_e_recusada_sem_mutar() -> TestResult {
+    let mut estado = criar(ficha())?.sim_state().clone();
+    let hoje = estado.world.data;
+    let ontem = hoje.add_days(-1)?;
+    let dup = vec![opcoes_inbox()[0], opcoes_inbox()[0]];
+    let casos = [(vec![], hoje), (dup, hoje), (opcoes_inbox(), ontem)];
+    for (opcoes, prazo) in casos {
+        let item = InboxItem {
+            id: InboxItemId(0),
+            tipo: InboxKind::Proposta,
+            criado_em: hoje,
+            prazo,
+            urgente: true,
+            estado: InboxStatus::Pendente,
+            opcoes,
+        };
+        let antes = estado.world.clone();
+        let erro = apply(
+            &mut estado.world,
+            Command::Create {
+                tmp: TmpRef(0),
+                entity: NewEntity::Inbox(item),
+            },
+        )
+        .err()
+        .ok_or("deveria recusar")?;
+        assert!(erro.to_string().contains("inbox.item_invalido"), "{erro}");
+        assert_eq!(estado.world.inbox, antes.inbox);
+        assert_eq!(estado.world.ids.inbox_item, antes.ids.inbox_item);
+    }
+    Ok(())
+}
+
+#[test]
+fn segunda_resposta_ao_mesmo_item_e_recusada_no_envio() -> TestResult {
+    let (mut s, id) = com_item(true, 5)?;
+    let resp = |o| UserCommand::Responder {
+        id,
+        opcao: InboxOptionId(o),
+    };
+    s.send(resp(1))?;
+    let erro = s.send(resp(2)).err().ok_or("deveria recusar")?;
+    assert!(
+        erro.to_string().contains("inbox.resposta_invalida"),
+        "{erro}"
+    );
+    Ok(())
+}
+
+#[test]
+fn run_until_com_urgente_pendente_nao_avanca() -> TestResult {
+    let (mut s, _) = com_item(true, 5)?;
+    let data = s.sim_state().world.data;
+    let alvo = data.add_days(3000)?;
+    let dias =
+        uaifoot_engine::run_until(&mut s, uaifoot_engine::ModoAvanco::AteData(alvo), |_| {
+            std::ops::ControlFlow::Continue(())
+        })?;
+    assert_eq!(dias, 0);
+    assert_eq!(s.sim_state().world.data, data);
+    Ok(())
+}
+
+#[test]
+fn respondido_no_dia_do_prazo_nao_expira() -> TestResult {
+    let (mut s, id) = com_item(true, 0)?;
+    s.send(UserCommand::Responder {
+        id,
+        opcao: InboxOptionId(1),
+    })?;
+    s.advance()?.fechado()?;
+    assert_eq!(
+        s.sim_state().world.inbox.get(id)?.estado,
+        InboxStatus::Respondido(InboxOptionId(1))
+    );
+    Ok(())
+}

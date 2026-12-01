@@ -5,10 +5,10 @@ use std::ops::ControlFlow;
 use uaifoot_core::rules::Posture;
 use uaifoot_core::{
     AberturaDeLigas, ClubId, Command, Date, EventPriority, FixedSaveOptions, GameEvent,
-    LimiteTrocas, Lineup, MatchDay, MatchId, MatchInput, MatchResult, ModoJogo, OpcaoAjustavel,
-    PlayerMatchRating, SimState, Stage, TiebreakMode, TipoPartida, UserCommand, Virada, World,
-    apply, check_options, compute_match_ratings_for_result, default_systems, escalar,
-    escalar_arbitro, forca_efetiva_posicao, par_map_sorted, run_day, simular,
+    InboxItemId, LimiteTrocas, Lineup, MatchDay, MatchId, MatchInput, MatchResult, ModoJogo,
+    OpcaoAjustavel, PlayerMatchRating, SimState, Stage, TiebreakMode, TipoPartida, UserCommand,
+    Virada, World, apply, check_options, compute_match_ratings_for_result, default_systems,
+    escalar, escalar_arbitro, forca_efetiva_posicao, par_map_sorted, run_day, simular,
 };
 use uaifoot_save::{ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveFile};
 
@@ -24,6 +24,22 @@ pub enum AdvanceOutcome {
         /// O host deve chamar [`GameSession::autosave`].
         autosave_devido: bool,
     },
+    /// Ha item urgente pendente na caixa de entrada: nada foi simulado.
+    Bloqueado(Vec<InboxItemId>),
+}
+
+impl AdvanceOutcome {
+    /// Os eventos e o `autosave_devido` de um dia fechado;
+    /// [`EngineError::Bloqueado`] se o avanco foi barrado.
+    pub fn fechado(self) -> Result<(Vec<GameEvent>, bool), EngineError> {
+        match self {
+            Self::DiaFechado {
+                eventos,
+                autosave_devido,
+            } => Ok((eventos, autosave_devido)),
+            Self::Bloqueado(ids) => Err(EngineError::Bloqueado(ids)),
+        }
+    }
 }
 
 /// Uma partida avulsa simulada por [`GameSession::simulate_match`].
@@ -186,6 +202,11 @@ impl GameSession {
 
     /// Simula um dia. Em caso de erro o estado nao muda.
     pub fn advance(&mut self) -> Result<AdvanceOutcome, EngineError> {
+        // antes de qualquer etapa: pendencia urgente nao deixa simular nada
+        let bloqueio = self.state.world.inbox_bloqueante();
+        if !bloqueio.is_empty() {
+            return Ok(AdvanceOutcome::Bloqueado(bloqueio));
+        }
         // ponytail: copia o mundo inteiro por dia para o dia ser atomico; trocar
         // por desfazer ou arenas copy-on-write se o benchmark do NFR-1 pedir
         let mut world = self.state.world.clone();
@@ -562,7 +583,8 @@ pub fn new_game_com_ficha(
     Ok(GameSession::from_sim_state(state))
 }
 
-/// O unico laco multi-dia. Chama `progresso` depois de cada dia; um
+/// O unico laco multi-dia; para num [`AdvanceOutcome::Bloqueado`] (depois de
+/// avisar `progresso`). Chama `progresso` depois de cada dia; um
 /// `ControlFlow::Break` cancela ali, com o dia ja fechado. Devolve quantos dias
 /// foram simulados (zero se o alvo nao esta no futuro).
 pub fn run_until(
@@ -574,13 +596,14 @@ pub fn run_until(
     let mut dias_concluidos = 0;
     while session.state.world.data < alvo {
         let resultado = session.advance()?;
-        dias_concluidos += 1;
+        let bloqueado = matches!(resultado, AdvanceOutcome::Bloqueado(_));
+        dias_concluidos += u32::from(!bloqueado);
         let passo = Progresso {
             data: session.state.world.data,
             dias_concluidos,
             resultado,
         };
-        if progresso(passo).is_break() {
+        if progresso(passo).is_break() || bloqueado {
             break;
         }
     }

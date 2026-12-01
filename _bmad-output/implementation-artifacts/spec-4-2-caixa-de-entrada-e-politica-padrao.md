@@ -2,7 +2,9 @@
 title: "Story 4.2: Caixa de entrada e política padrão"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+followup_review_recommended: false
+baseline_revision: '9249e968f585458d871c0324bb84c3f5e236c4aa'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -65,6 +67,18 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-01 — Review pass
+- verdicts: 27 findings — high 1, medium 4, low 6, false 6, maybe-false 0 (restante agrupado/duplicado entre camadas)
+- findings:
+  - `[high]` `patch` item urgente vencido bloqueia para sempre (Intent, Edge, Gap) — `inbox_bloqueante` passou a exigir `prazo > data`; teste `urgente_vencido_nao_trava_e_expira`
+  - `[medium]` `patch` sem testes de criação inválida, `Responder` duplicado, `run_until` bloqueado e resposta no dia do prazo (Gap) — 4 testes adicionados em `tests/uj_core.rs`
+  - `[medium]` `reject` `politica_padrao_item` separada de `politica_padrao` (Intent, Edge) — funções de tipos distintos (item de caixa vs. decisão de partida); unificação cabe às histórias que roteiam pausas/delegações
+  - `[low]` `reject` prazo == hoje expira no mesmo dia (Blind, Edge) — é o comportamento da matriz do spec (`prazo <= data`)
+  - `[low]` `reject` fallback `InboxOptionId(0)` com opcoes vazias, `padrao` repetido, Responder enfileirado inválido em `inbox_bloqueante` — `create` já rejeita opções vazias e `send` valida cada resposta; sem caminho alcançável hoje
+  - `[low]` `reject` CLI `sim_save`/`sim_seasons`/`bench` tratam `Bloqueado`, sem produtor de itens ainda — sem caminho alcançável nesta história
+  - `[low]` `reject` variante de erro única, poda de itens resolvidos, prioridade de evento, golden sem itens, `Break` em determinism.rs — melhorias para histórias seguintes, sem dano atual
+  - `[false]` `reject` demais achados (ex.: InboxItem com campo de texto) — refutados pelo código
+
 ## Design Notes
 
 `InboxItem` separa decisão pendente (entidade mutável em `World::inbox`) de notificação histórica (`GameEvent`). A validação de resposta ocorre antes de qualquer transição, e a `politica_padrao` recebe `&World` + `&InboxItem` retornando um `InboxOptionId` determinístico sem depender de RNG quando a regra for fixa, ou usando `SeedTree::stream(SystemTag::Inbox)` apenas em desempates configurados.
@@ -87,3 +101,12 @@ pub fn politica_padrao(world: &World, item: &InboxItem) -> InboxOptionId;
 **Commands:**
 - `cargo test -p uaifoot-core -p uaifoot-engine inbox` -- expected: todos os testes de bloqueio, validação e expiração passando sem pânico
 - `cargo clippy --workspace --all-targets -- -D warnings` -- expected: zero warnings e nenhum tipo/método proibido
+
+## Auto Run Result
+
+Status: done
+
+- Resumo: `InboxItem` em `Arena`, `UserCommand::Responder` validado, bloqueio `Bloqueado(Vec<InboxItemId>)` em `advance`/`run_until`, expiração por `politica_padrao_item` no `DayReport`, `inbox_view`, save v23.
+- Revisão: 1 patch high e 1 patch medium aplicados; demais rejeitados (ver log). Nada adiado.
+- Verificação: fmt, clippy -D warnings, `cargo test --workspace` (418 ok), `cargo deny check` passaram.
+- Riscos residuais: `virada-session.hash` regenerado; sem produtores reais de itens; CLI headless aborta em `Bloqueado`.

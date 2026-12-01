@@ -378,6 +378,9 @@ fn hex(bytes: &[u8]) -> String {
 /// Versao 19 (Story 3.6): `Calendario::cbf` e a formula do ranking nas regras
 /// de carreira.
 ///
+/// Versao 23 (Story 4.2): `World::inbox`, `UserCommand::Responder` e os eventos
+/// da caixa de entrada.
+///
 /// Versao 22 (Story 4.1): `Coach` ganha controle, ficha, reputacao e objetivo e
 /// `RegrasCarreira` ganha `reputacao_inicial`.
 ///

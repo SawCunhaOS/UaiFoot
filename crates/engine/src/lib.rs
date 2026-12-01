@@ -31,6 +31,10 @@ pub use uaifoot_core::{
     RatingItemKind, SeasonRatingStats, ShootoutKickOutcome, ShootoutKickRecord, Slug, Stage,
     TechnicalAttrs, TiebreakMode, TipoPartida, UserCommand, VarReviewMode, World,
 };
+pub use uaifoot_core::{
+    Command, InboxItem, InboxItemId, InboxKind, InboxOption, InboxOptionId, InboxStatus, NewEntity,
+    TmpRef, apply,
+};
 pub use uaifoot_core::{Escalacao, GridSlotAssignment, Instrucao, Rodizio, SetPieceTakers};
 pub use uaifoot_save::LIMITE_DESCOMPRIMIDO as MAX_SAVE_BYTES;
 pub use uaifoot_save::{
@@ -40,11 +44,12 @@ pub use uaifoot_save::{
 pub use views::{
     BracketView, CalendarEntryKind, CalendarEntryView, CalendarFilter, CalendarView,
     CbfRankingRowView, CbfRankingView, ClubCampaignView, CompetitionHistoryView, GroupTablesView,
-    HistorySeasonView, LeagueTableView, LegView, MatchRatingsView, PhaseTablesView,
-    PlayerRatingView, RatingItemView, ScorerView, SeasonHistoryView, SquadPlayerView, SquadView,
-    StandingView, TacticsView, TieView, TitularView, bracket_view, calendar_view, cbf_ranking_view,
-    group_tables_view, history_seasons, league_table_view, match_ratings_view, player_view,
-    previsao_reputacao, project_match_ratings, season_history_view, squad_view, tactics_view,
+    HistorySeasonView, InboxItemView, InboxView, LeagueTableView, LegView, MatchRatingsView,
+    PhaseTablesView, PlayerRatingView, RatingItemView, ScorerView, SeasonHistoryView,
+    SquadPlayerView, SquadView, StandingView, TacticsView, TieView, TitularView, bracket_view,
+    calendar_view, cbf_ranking_view, group_tables_view, history_seasons, inbox_view,
+    league_table_view, match_ratings_view, player_view, previsao_reputacao, project_match_ratings,
+    season_history_view, squad_view, tactics_view,
 };
 
 #[cfg(test)]

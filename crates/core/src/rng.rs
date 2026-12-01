@@ -29,6 +29,8 @@ pub enum SystemTag {
     Carreira = 6,
     /// Sistemas e sorteios de competicao (mandos, desempate final).
     Sorteio = 7,
+    /// Caixa de entrada: expiracao diaria e desempates configurados.
+    Inbox = 8,
 }
 
 /// Incremento do SplitMix64.

@@ -4,7 +4,8 @@ use serde::{Deserialize, Serialize};
 use uaifoot_rules::ReviewablePlay;
 
 use crate::{
-    ClubId, CoachId, Date, MatchId, PlayCall, PlayerId, ShootoutKickRecord, VarReviewMode,
+    ClubId, CoachId, Date, InboxItemId, InboxOptionId, MatchId, PlayCall, PlayerId,
+    ShootoutKickRecord, VarReviewMode,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -131,6 +132,16 @@ pub enum GameEventKind {
         /// Nota em meias estrelas (`1..=20` = `0,5..=10,0`).
         half_stars: u8,
     },
+    /// O usuario respondeu o item da caixa de entrada.
+    InboxRespondido {
+        item: InboxItemId,
+        opcao: InboxOptionId,
+    },
+    /// O prazo venceu e a `politica_padrao` respondeu o item.
+    InboxExpirado {
+        item: InboxItemId,
+        opcao: InboxOptionId,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -170,6 +181,8 @@ pub enum EventKind {
     PenaltyShootoutEnded,
     CraqueDoJogoEleito,
     SelecaoDaRodadaEleito,
+    InboxRespondido,
+    InboxExpirado,
 }
 
 impl GameEventKind {
@@ -208,7 +221,9 @@ impl GameEventKind {
             | Self::PenaltyShootoutKick { .. }
             | Self::PenaltyShootoutEnded { .. }
             | Self::CraqueDoJogoEleito { .. }
-            | Self::SelecaoDaRodadaEleito { .. } => None,
+            | Self::SelecaoDaRodadaEleito { .. }
+            | Self::InboxRespondido { .. }
+            | Self::InboxExpirado { .. } => None,
         }
     }
 
@@ -257,6 +272,8 @@ impl GameEventKind {
             Self::PenaltyShootoutEnded { .. } => EventKind::PenaltyShootoutEnded,
             Self::CraqueDoJogoEleito { .. } => EventKind::CraqueDoJogoEleito,
             Self::SelecaoDaRodadaEleito { .. } => EventKind::SelecaoDaRodadaEleito,
+            Self::InboxRespondido { .. } => EventKind::InboxRespondido,
+            Self::InboxExpirado { .. } => EventKind::InboxExpirado,
         }
     }
 }

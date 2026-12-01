@@ -5,9 +5,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Atuacao, ClubId, CompetitionId, CoreError, Date, EntityId, Escalacao, EventPriority, FaseId,
-    Ficha, Fixture, FullSeasonHistory, GameEventKind, LeagueRecord, MatchId, MatchResult,
-    OpcaoAjustavel, Player, PlayerId, PlayerMatchRating, Stadium, StadiumId, SystemTag, TmpRef,
-    VagasContinentais, World,
+    Ficha, Fixture, FullSeasonHistory, GameEventKind, InboxItem, InboxItemId, InboxOptionId,
+    LeagueRecord, MatchId, MatchResult, OpcaoAjustavel, Player, PlayerId, PlayerMatchRating,
+    Stadium, StadiumId, SystemTag, TmpRef, VagasContinentais, World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -44,6 +44,11 @@ pub enum UserCommand {
         jogador: PlayerId,
         numero: u8,
     },
+    /// Responde um item pendente da caixa de entrada com uma das suas opcoes.
+    Responder {
+        id: InboxItemId,
+        opcao: InboxOptionId,
+    },
 }
 
 /// Entidade existente ou criada antes no mesmo lote pelo mesmo [`SystemTag`].
@@ -68,6 +73,8 @@ pub enum NewEntity {
     Stadium(Stadium),
     /// Partida marcada; nasce com o `MatchId` no mesmo comando.
     Fixture(Fixture),
+    /// Item da caixa de entrada; `id`, `criado_em` e `estado` nascem em `apply`.
+    Inbox(InboxItem),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -207,6 +214,17 @@ pub enum Command {
     /// Reduz uma temporada arquivada ao resumo e poda as partidas, ligas e
     /// chaves ate ela.
     CompactarTemporada { temporada: u16 },
+    /// O usuario respondeu o item; opcao fora das do item ou item ja resolvido
+    /// e erro.
+    ResponderInbox {
+        id: InboxItemId,
+        opcao: InboxOptionId,
+    },
+    /// O prazo venceu: o item passa a expirado com a opcao da politica padrao.
+    ExpirarInbox {
+        id: InboxItemId,
+        opcao: InboxOptionId,
+    },
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -248,6 +266,8 @@ pub enum CommandKindTag {
     AdvanceSeason,
     ArquivarTemporada,
     CompactarTemporada,
+    ResponderInbox,
+    ExpirarInbox,
 }
 
 impl Command {
@@ -288,6 +308,8 @@ impl Command {
             Self::AdvanceSeason { .. } => CommandKindTag::AdvanceSeason,
             Self::ArquivarTemporada(_) => CommandKindTag::ArquivarTemporada,
             Self::CompactarTemporada { .. } => CommandKindTag::CompactarTemporada,
+            Self::ResponderInbox { .. } => CommandKindTag::ResponderInbox,
+            Self::ExpirarInbox { .. } => CommandKindTag::ExpirarInbox,
         }
     }
 
@@ -314,6 +336,7 @@ impl Command {
             Self::SetSeasonParticipants { competicao, .. }
             | Self::ActivateCompetitionDef { competicao, .. } => competicao.0,
             Self::CompactarTemporada { temporada } => u32::from(*temporada),
+            Self::ResponderInbox { id, .. } | Self::ExpirarInbox { id, .. } => id.0,
             Self::DefinirOpcao(_)
             | Self::Enqueue(_)
             | Self::Dequeue { .. }

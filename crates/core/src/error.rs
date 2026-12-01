@@ -65,6 +65,10 @@ pub enum CoreError {
     PartidaJaRealizada { partida: u32 },
     #[error("a partida ainda nao foi encerrada")]
     MatchNotFinished,
+    #[error("inbox.resposta_invalida: item {item}")]
+    InboxRespostaInvalida { item: u32 },
+    #[error("inbox.item_invalido: {motivo}")]
+    InboxItemInvalido { motivo: &'static str },
     #[error("contador de {kind} esgotado")]
     IdsEsgotados { kind: &'static str },
 }

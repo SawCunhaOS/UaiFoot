@@ -15,8 +15,8 @@ use uaifoot_core::{
     partidas_do_dia, simular,
 };
 use uaifoot_engine::{
-    AdvanceOutcome, ClubId, CompetitionId, FaseId, FixedSaveOptions, GameSession, ModoJogo,
-    PackFiles, TiebreakMode, build_pack, league_table_view, load, new_game,
+    ClubId, CompetitionId, FaseId, FixedSaveOptions, GameSession, ModoJogo, PackFiles,
+    TiebreakMode, build_pack, league_table_view, load, new_game,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -415,7 +415,7 @@ fn league_matches_carry_their_competition_to_referee_and_var() -> TestResult {
             esperados.push((partida, simular(world, &input, seed)?));
         }
         assert_eq!(esperados.len(), 4);
-        let AdvanceOutcome::DiaFechado { eventos, .. } = session.advance()?;
+        let (eventos, _) = session.advance()?.fechado()?;
         for (partida, (resultado, lances, _)) in esperados {
             let jogada = session.sim_state().world.partidas.get(partida)?;
             assert_eq!(jogada.resultado.as_ref(), Some(&resultado));

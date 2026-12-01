@@ -175,7 +175,10 @@ pub fn bench(args: BenchArgs) -> CmdResult {
             let antes = session.sim_state().world.season;
             let jogos = matches_on(&session.sim_state().world);
             let t = Instant::now();
-            let AdvanceOutcome::DiaFechado { .. } = session.advance().map_err(|e| e.to_string())?;
+            session
+                .advance()
+                .and_then(AdvanceOutcome::fechado)
+                .map_err(|e| e.to_string())?;
             let dia = ms(t.elapsed());
             if viradas == 1 && jogos >= FULL_DAY_MATCHES && dia >= full_day_ms {
                 (full_day_ms, full_day_matches) = (dia, jogos);

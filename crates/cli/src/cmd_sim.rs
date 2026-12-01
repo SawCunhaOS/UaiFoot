@@ -438,9 +438,7 @@ fn sim_seasons(
                 session.autosave(|_| Ok::<(), EngineError>(()))?;
             }
             let antes = session.sim_state().world.season;
-            let AdvanceOutcome::DiaFechado {
-                autosave_devido, ..
-            } = session.advance()?;
+            let (_, autosave_devido) = session.advance()?.fechado()?;
             autosave_pendente = autosave_devido;
             let world = &session.sim_state().world;
             if world.season != antes {
@@ -524,10 +522,13 @@ fn sim_save(
         // para no dia em que o motor pede autosave, grava e retoma
         days += pool.install(|| {
             run_until(&mut session, ModoAvanco::AteData(target), |p| {
-                let AdvanceOutcome::DiaFechado {
-                    autosave_devido, ..
-                } = p.resultado;
-                due = autosave_devido;
+                due = matches!(
+                    p.resultado,
+                    AdvanceOutcome::DiaFechado {
+                        autosave_devido: true,
+                        ..
+                    } | AdvanceOutcome::Bloqueado(_)
+                );
                 if due {
                     ControlFlow::Break(())
                 } else {

@@ -10,8 +10,8 @@ use std::path::Path;
 
 use uaifoot_core::{Command, CompetitionId, CoreError, apply};
 use uaifoot_engine::{
-    AdvanceOutcome, EngineError, EventKind, FixedSaveOptions, GameSession, ModoJogo,
-    OpcaoAjustavel, OpcaoFixa, PackFiles, UserCommand, build_pack, load, new_game,
+    EngineError, EventKind, FixedSaveOptions, GameSession, ModoJogo, OpcaoAjustavel, OpcaoFixa,
+    PackFiles, UserCommand, build_pack, load, new_game,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -60,9 +60,7 @@ fn set(session: &mut GameSession, option: OpcaoAjustavel) -> Result<(), EngineEr
 }
 
 fn due(session: &mut GameSession) -> Result<bool, EngineError> {
-    let AdvanceOutcome::DiaFechado {
-        autosave_devido, ..
-    } = session.advance()?;
+    let (_, autosave_devido) = session.advance()?.fechado()?;
     Ok(autosave_devido)
 }
 
