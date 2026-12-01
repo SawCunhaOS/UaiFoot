@@ -2,7 +2,17 @@
 title: "Story 4.10: Jornadas UJ-1 e UJ-3 verificadas no core"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+followup_review_recommended: false
+deferred:
+  - summary: >-
+      O desfecho da UJ-3 depende do calendário do pack `data/sample` e da seed 42 (clube de Série D escolhido para chegar à demissão); mudanças nos dados ou regras podem quebrar o caminho.
+    evidence: |-
+      O teste é determinístico hoje; as duas jornadas levam cerca de 17–20 s em debug. O gatilho exato da demissão (<15 ou ultimato falho) é observado só pelo evento `TecnicoDemitido`.
+    location: >-
+      tests/uj_core.rs
+    severity: low
+baseline_revision: '63f8b2f082fb526c184910aaf651392c110ebaa6'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -61,6 +71,17 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-01 — Review pass
+- verdicts: 24 findings agrupados por causa — high 0, medium 0, low 7, false 2, maybe-false 0
+- findings:
+  - `[low]` `patch` dia bloqueado descartado em `ate_propostas`/`recusa_e_aceita` gerava erro enganoso (Blind, Edge) — `dia_livre` falha na hora com os ids bloqueantes
+  - `[low]` `patch` sequência de pressão deduplicada por discriminante e comparada como fatia exata (Blind, Edge) — registra todas as mudanças e confere a ordem das primeiras ocorrências
+  - `[low]` `patch` busca de contrato podia pegar um contrato antigo (Blind, Edge) — pega o de maior `start_date`
+  - `[low]` `patch` limiares numéricos de confiança duplicados no teste (Blind) — removidos
+  - `[low]` `reject` sem `ci.yml`, `uj_core` já é `[[test]]` do workspace e roda no passo existente (Edge, Intent)
+  - `[low]` `reject` determinismo só na mesma execução, UJ-1 só confere que há eventos, fase de proteção não isolada, escalação rotacionada "artificial", leitura via `sim_state().world` (A2), `AdvanceOutcome::Bloqueado` no lugar de `AdvanceStop::PendingInbox`, `new_game_com_ficha` — decisões do spec/API real ou sem dano atual
+  - `[false]` `reject` imports faltando (Blind) — o arquivo compila e `cargo test --workspace` passa; "nenhuma lacuna" (Gap)
+
 ## Design Notes
 
 Os testes em `tests/uj_core.rs` tratam `uaifoot-engine` como caixa-preta, consumindo apenas `Session::new_game`, `Session::send`, `Session::advance` e `Session::view`. Para forçar a sequência ruim em UJ-3 sem violar invariantes, o roteiro escala formação/jogadores inadequados via `UserCommand` legítimo até acumular derrotas consecutivas pós-6ª rodada.
@@ -79,3 +100,12 @@ fn uj1_and_uj3_deterministic_core_journeys() {
 **Commands:**
 - `cargo test --test uj_core` -- expected: UJ-1 e UJ-3 passam integralmente sobre `data/sample/` com hashes determinísticos iguais
 - `cargo test --workspace` -- expected: toda a suíte unitária e de integração do Épico 4 passa sem falhas
+
+## Auto Run Result
+
+Status: done
+
+- Resumo: jornadas UJ-1 (técnico sem passado até o primeiro jogo) e UJ-3 (alerta, ultimato, demissão e novas propostas) executadas de ponta a ponta sobre `data/sample` só por `UserCommand`, `advance()` e views, com replay dobrado (hash e eventos idênticos); reexports de `BoardPressureState`, `EventPriority` e `OPCAO_CIENTE` no engine.
+- Revisão: 4 patches low (robustez dos testes); nada grave; 1 item adiado; demais rejeitados (ver log).
+- Verificação: fmt, clippy -D warnings, `cargo test --workspace` (508 ok), `cargo deny check` passaram.
+- Riscos residuais: dependência do calendário/seed do pack de amostra; arquivos de web/app/scripts, specs 6-2/6-3, sprint-status e deferred-work.md são de outra frente e ficaram fora do commit.

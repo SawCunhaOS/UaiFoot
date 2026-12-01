@@ -7,11 +7,14 @@ use std::error::Error;
 use std::fs;
 use std::path::Path;
 
+use uaifoot_engine::GameEventKind;
 use uaifoot_engine::{
-    AtributosTecnico, BoardCommentCode, ClubGoal, ClubId, CoachId, Controle, CoreError, FichaDto,
-    FichaError, FixedSaveOptions, FormationId, GameSession, Licenca, Money, NationId, NivelPassado,
-    PackFiles, PassadoAtleta, PlayStyle, Position, Pretensoes, SeasonReport, build_pack, new_game,
-    new_game_com_ficha, previsao_reputacao, relatorio_temporada_view,
+    AtributosTecnico, BoardCommentCode, BoardPressureState, ClubGoal, ClubId, CoachId, Controle,
+    CoreError, EventPriority, FichaDto, FichaError, FixedSaveOptions, FormationId, GameEvent,
+    GameSession, Licenca, Money, NationId, NivelPassado, OPCAO_ACEITAR, OPCAO_CIENTE,
+    OPCAO_RECUSAR, PackFiles, PassadoAtleta, PlayStyle, Position, Pretensoes, PropostaView,
+    SeasonReport, build_pack, carreira_view, new_game, new_game_com_ficha, previsao_reputacao,
+    relatorio_temporada_view, tactics_view,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -496,5 +499,269 @@ fn relatorio_de_temporada_chega_pronto_para_a_ui() -> TestResult {
     assert_eq!(v.comments, [BoardCommentCode::MetaCumprida]);
     assert_eq!(v.next_season_goal.posicao, 3);
     assert!(v.renewal_willingness);
+    Ok(())
+}
+
+// ---- Story 4.10: jornadas UJ-1 e UJ-3 sobre data/sample ----
+
+fn pack_sample() -> Result<Vec<u8>, Box<dyn Error>> {
+    let mut files = PackFiles::new();
+    read_dir(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample"),
+        "",
+        &mut files,
+    )?;
+    Ok(build_pack(&files)?.0)
+}
+
+const SEMENTE: u64 = 42;
+
+/// Jogo novo sobre `data/sample` com uma ficha sem passado como atleta.
+fn novo_jogo(seed: u64) -> Result<GameSession, Box<dyn Error>> {
+    let mut f = ficha();
+    f.passado = None;
+    f.licenca = Licenca::C;
+    Ok(new_game_com_ficha(
+        &pack_sample()?,
+        seed,
+        opcoes(),
+        "padrao",
+        f,
+    )?)
+}
+
+fn propostas(s: &GameSession) -> Vec<PropostaView> {
+    carreira_view(&s.sim_state().world).propostas
+}
+
+/// Avanca um dia guardando os eventos; `Some(ids)` se a caixa bloqueou.
+fn dia(
+    s: &mut GameSession,
+    log: &mut Vec<GameEvent>,
+) -> Result<Option<Vec<InboxItemId>>, Box<dyn Error>> {
+    match s.advance()? {
+        AdvanceOutcome::Bloqueado(ids) => Ok(Some(ids)),
+        AdvanceOutcome::DiaFechado { eventos, .. } | AdvanceOutcome::Para { eventos, .. } => {
+            log.extend(eventos);
+            Ok(None)
+        }
+    }
+}
+
+/// Como [`dia`], mas um bloqueio da caixa e falha imediata.
+fn dia_livre(s: &mut GameSession, log: &mut Vec<GameEvent>) -> TestResult {
+    match dia(s, log)? {
+        None => Ok(()),
+        Some(ids) => Err(format!("avanco bloqueado pelos itens {ids:?}").into()),
+    }
+}
+
+/// Avanca ate o tecnico ter propostas pendentes (no maximo `limite` dias).
+fn ate_propostas(
+    s: &mut GameSession,
+    log: &mut Vec<GameEvent>,
+    limite: u32,
+) -> Result<Vec<PropostaView>, Box<dyn Error>> {
+    for _ in 0..limite {
+        dia_livre(s, log)?;
+        let p = propostas(s);
+        if !p.is_empty() {
+            return Ok(p);
+        }
+    }
+    Err("sem propostas no prazo".into())
+}
+
+/// So Serie D e estaduais (divisao 4 e 5) para quem nao teve passado.
+fn confere_levas(p: &[PropostaView]) {
+    assert!((3..=5).contains(&p.len()), "{} propostas", p.len());
+    assert!(p.iter().all(|x| x.divisao >= 4), "{p:?}");
+}
+
+/// Recusa a leva, espera a seguinte e aceita a primeira; devolve o clube
+/// assumido. A posse acontece no dia seguinte ao aceite.
+fn recusa_e_aceita(
+    s: &mut GameSession,
+    log: &mut Vec<GameEvent>,
+) -> Result<ClubId, Box<dyn Error>> {
+    let primeira = ate_propostas(s, log, 3)?;
+    confere_levas(&primeira);
+    for p in &primeira {
+        s.send(UserCommand::Responder {
+            id: p.item,
+            opcao: OPCAO_RECUSAR,
+            negociacao: None,
+        })?;
+    }
+    dia_livre(s, log)?;
+    assert!(propostas(s).is_empty(), "recusadas saem da caixa");
+    let segunda = ate_propostas(s, log, 30)?;
+    confere_levas(&segunda);
+    assert!(
+        segunda
+            .iter()
+            .all(|n| primeira.iter().all(|a| a.item != n.item))
+    );
+    // a Serie D joga o ano todo; um estadual pode acabar antes da demissao
+    let escolhida = segunda
+        .iter()
+        .find(|p| p.divisao == 4)
+        .or(segunda.first())
+        .ok_or("sem proposta")?;
+    s.send(UserCommand::Responder {
+        id: escolhida.item,
+        opcao: OPCAO_ACEITAR,
+        negociacao: None,
+    })?;
+    dia_livre(s, log)?;
+    assert!(carreira_view(&s.sim_state().world).contrato.is_some());
+    dia_livre(s, log)?;
+    let coach = s
+        .sim_state()
+        .world
+        .tecnico_do_usuario()
+        .ok_or("sem tecnico")?;
+    assert_eq!(
+        s.sim_state().world.clubes.get(escolhida.clube)?.tecnico,
+        coach
+    );
+    Ok(escolhida.clube)
+}
+
+/// UJ-1: devolve o hash final e os eventos gerados.
+fn run_uj1(seed: u64) -> Result<([u8; 32], Vec<GameEvent>), Box<dyn Error>> {
+    let mut s = novo_jogo(seed)?;
+    let mut log = Vec::new();
+    let clube = recusa_e_aceita(&mut s, &mut log)?;
+    // o primeiro jogo do clube ainda nao foi jogado
+    let w = &s.sim_state().world;
+    let (jogo, data) = w
+        .partidas
+        .iter()
+        .filter(|(_, f)| (f.mandante == clube || f.visitante == clube) && f.resultado.is_none())
+        .map(|(id, f)| (id, f.data))
+        .min_by_key(|&(id, d)| (d, id))
+        .ok_or("sem jogo marcado")?;
+    while s.sim_state().world.data <= data {
+        let w = &s.sim_state().world;
+        // escalavel: a escalacao automatica existe e o comando e aceito
+        if w.data == data {
+            let e = tactics_view(w, clube, "padrao", None)?
+                .automatica
+                .ok_or("sem escalacao")?;
+            s.send(UserCommand::DefinirEscalacao {
+                clube,
+                escalacao: e,
+            })?;
+        }
+        dia_livre(&mut s, &mut log)?;
+    }
+    assert!(s.sim_state().world.partidas.get(jogo)?.resultado.is_some());
+    Ok((s.content_hash()?, log))
+}
+
+#[test]
+fn uj1_carreira_sem_passado_ate_primeiro_jogo() -> TestResult {
+    let (hash, eventos) = run_uj1(SEMENTE)?;
+    assert!(!eventos.is_empty());
+    let (hash_b, eventos_b) = run_uj1(SEMENTE)?;
+    assert_eq!(hash, hash_b);
+    assert_eq!(eventos, eventos_b);
+    Ok(())
+}
+
+type Uj3 = ([u8; 32], Vec<GameEvent>, Vec<BoardPressureState>);
+
+/// UJ-3: devolve o hash final, os eventos e as pressoes vistas em ordem.
+fn run_uj3(seed: u64) -> Result<Uj3, Box<dyn Error>> {
+    let mut s = novo_jogo(seed)?;
+    let mut log = Vec::new();
+    let clube = recusa_e_aceita(&mut s, &mut log)?;
+    let mut pressoes = vec![BoardPressureState::Normal];
+    let mut bloqueou = false;
+    let mut demitido = false;
+    for _ in 0..200 {
+        let w = &s.sim_state().world;
+        // sequencia ruim legitima: todos os titulares fora do seu lugar
+        let mut e = tactics_view(w, clube, "padrao", None)?
+            .automatica
+            .ok_or("sem escalacao")?;
+        let ids: Vec<_> = e.starters.iter().map(|x| x.jogador).collect();
+        for (i, slot) in e.starters.iter_mut().enumerate() {
+            slot.jogador = ids[(i + 1) % ids.len()];
+        }
+        s.send(UserCommand::DefinirEscalacao {
+            clube,
+            escalacao: e,
+        })?;
+        let data = s.sim_state().world.data;
+        let antes = s.content_hash()?;
+        if let Some(ids) = dia(&mut s, &mut log)? {
+            // item urgente da diretoria: nada simulado ate responder
+            assert_eq!(s.sim_state().world.data, data);
+            assert_eq!(s.content_hash()?, antes);
+            bloqueou = true;
+            for id in ids {
+                s.send(UserCommand::Responder {
+                    id,
+                    opcao: OPCAO_CIENTE,
+                    negociacao: None,
+                })?;
+            }
+            continue;
+        }
+        let w = &s.sim_state().world;
+        let coach = w.tecnico_do_usuario().ok_or("sem tecnico")?;
+        let (_, c) = w
+            .contratos
+            .iter()
+            .filter(|(_, c)| c.coach_id == coach)
+            .max_by_key(|(_, c)| c.start_date)
+            .ok_or("sem contrato")?;
+        let novo = pressoes.last().map(std::mem::discriminant)
+            != Some(std::mem::discriminant(&c.pressure));
+        if novo {
+            pressoes.push(c.pressure);
+        }
+        if log.iter().any(
+            |e| matches!(e.kind, GameEventKind::TecnicoDemitido { clube: c, .. } if c == clube),
+        ) {
+            demitido = true;
+            assert!(!c.ativo(w.data), "demitido nao fica com contrato vigente");
+            break;
+        }
+    }
+    assert!(bloqueou, "bloqueou {pressoes:?}");
+    assert!(demitido, "demitido {pressoes:?}");
+    assert!(propostas(&s).is_empty());
+    let nova = ate_propostas(&mut s, &mut log, 60)?;
+    assert!((3..=5).contains(&nova.len()));
+    Ok((s.content_hash()?, log, pressoes))
+}
+
+#[test]
+fn uj3_alerta_ultimato_demissao_e_novas_propostas() -> TestResult {
+    let (hash, eventos, pressoes) = run_uj3(SEMENTE)?;
+    // ordem das primeiras ocorrencias; recuperacoes entre elas sao toleradas
+    let primeira = |f: fn(&BoardPressureState) -> bool| pressoes.iter().position(f);
+    let alerta = primeira(|p| matches!(p, BoardPressureState::Alert { .. }));
+    let ultimato = primeira(|p| matches!(p, BoardPressureState::Ultimatum { .. }));
+    assert_eq!(pressoes.first(), Some(&BoardPressureState::Normal));
+    assert!(
+        alerta.is_some() && alerta < ultimato,
+        "alerta antes do ultimato: {pressoes:?}"
+    );
+    let tem = |k, p| {
+        eventos
+            .iter()
+            .any(|e| e.kind.kind() == k && e.priority == p)
+    };
+    assert!(tem(EventKind::ReuniaoDeAlerta, EventPriority::Interrompe));
+    assert!(tem(EventKind::UltimatoDado, EventPriority::Interrompe));
+    assert!(tem(EventKind::SondagensNoUltimato, EventPriority::Feed));
+    assert!(tem(EventKind::TecnicoDemitido, EventPriority::Interrompe));
+    let (hash_b, eventos_b, _) = run_uj3(SEMENTE)?;
+    assert_eq!(hash, hash_b);
+    assert_eq!(eventos, eventos_b);
     Ok(())
 }

@@ -32,6 +32,7 @@ pub use uaifoot_core::{
     RatingItemKind, SeasonRatingStats, ShootoutKickOutcome, ShootoutKickRecord, Slug, Stage,
     TechnicalAttrs, TiebreakMode, TipoPartida, UserCommand, VarReviewMode, World,
 };
+pub use uaifoot_core::{BoardPressureState, EventPriority, OPCAO_CIENTE};
 pub use uaifoot_core::{
     Command, InboxItem, InboxItemId, InboxKind, InboxOption, InboxOptionId, InboxStatus, NewEntity,
     TmpRef, apply,
