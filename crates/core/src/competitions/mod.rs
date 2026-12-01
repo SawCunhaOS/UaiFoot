@@ -4,6 +4,7 @@
 pub mod calendar;
 pub mod cbf_ranking;
 pub mod groups;
+pub mod history;
 pub mod knockout;
 pub mod league;
 pub mod season_rollover;
@@ -18,6 +19,10 @@ pub(crate) use calendar::{barrados, datas_da_fase, fatia};
 pub use cbf_ranking::pontos_ponderados;
 pub use groups::{Candidato, formar_grupos, gerar_rodadas_de_grupos};
 pub(crate) use groups::{conferir_grupos, herdar_campanha, resolver_entrada};
+pub use history::{
+    ClubStats, CompetitionSummary, FullSeasonHistory, SeasonArchive, SeasonSummary,
+    TEMPORADAS_COMPLETAS, plan_compaction,
+};
 pub use knockout::{
     Chave, Confronto, Desempate, agregado, comandos_da_rodada, desempate_da_partida, resolve_tie,
     sortear_chave,

@@ -1289,6 +1289,7 @@ fn rejects_incoherent_ratings() -> TestResult {
             "limiar_condicao_baixa: 101,",
             "notas.limiar_condicao_baixa",
         ),
+        ("gol: 150,", "gol: 0,", "notas.gol"),
         ("nota_minima: 50,", "nota_minima: 25,", "notas"),
         ("nota_maxima: 1000,", "nota_maxima: 1050,", "notas"),
         (

@@ -11,7 +11,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::{CoreError, EntityId};
 
 /// Dona das entidades de um tipo. Relacoes entre entidades sao IDs, nunca
-/// referencias. Nao ha remocao: IDs nao sao reutilizados.
+/// referencias. So a poda do historico remove; IDs nao sao reutilizados.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(bound(deserialize = "Id: EntityId + Deserialize<'de>, T: Deserialize<'de>"))]
 pub struct Arena<Id: Ord, T> {
@@ -57,6 +57,12 @@ impl<Id: EntityId, T> Arena<Id, T> {
     /// Pares em ordem crescente de ID.
     pub fn iter(&self) -> impl Iterator<Item = (Id, &T)> {
         self.items.iter().map(|(&id, value)| (id, value))
+    }
+
+    /// So para a poda do historico: quem chama garante que nada aponta para o
+    /// que sai.
+    pub(crate) fn retain(&mut self, mut fica: impl FnMut(&T) -> bool) {
+        self.items.retain(|_, v| fica(v));
     }
 
     pub fn len(&self) -> usize {

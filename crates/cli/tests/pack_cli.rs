@@ -668,3 +668,103 @@ fn validate_names_the_competition_and_the_orphan_slot() -> TestResult {
          vaga #0 FromOutcome { comp_id: \"fantasma\"",
     )
 }
+
+fn sim_seasons(pack: &Path, seasons: &str, out: &Path) -> std::io::Result<Output> {
+    uaifoot()
+        .args(["sim", "--seasons", seasons, "--pack"])
+        .arg(pack)
+        .arg("--save-out")
+        .arg(out)
+        .output()
+}
+
+#[test]
+fn sim_seasons_refuses_bad_arguments() -> TestResult {
+    let dir = scratch("seasons-args")?;
+    let out = dir.join("jogo.uaifoot");
+    let seasons = [
+        "--pack",
+        "p",
+        "--seasons",
+        "1",
+        "--save-out",
+        "jogo.uaifoot",
+    ];
+    let mut usages: Vec<Vec<&str>> = vec![
+        // falta um dos tres
+        seasons[2..].to_vec(),
+        [&seasons[..2], &seasons[4..]].concat(),
+        seasons[..4].to_vec(),
+        vec!["--save", "s", "--days", "1", "--seed", "1"],
+        vec!["--save", "s", "--days", "1", "--pack", "p"],
+    ];
+    // os dois modos misturados
+    for extra in [["--save", "s"], ["--days", "1"], ["--until", "2027-02-01"]] {
+        usages.push([&seasons[..], &extra].concat());
+    }
+    for args in usages {
+        let output = uaifoot()
+            .arg("sim")
+            .args(&args)
+            .current_dir(&dir)
+            .output()?;
+        assert_eq!(output.status.code(), Some(2), "{args:?}: {output:?}");
+    }
+    for n in ["0", "101"] {
+        assert_rejected(sim_seasons(&sample(), n, &out)?, "esperado de 1 a 100")?;
+    }
+    let seed = uaifoot()
+        .args(["sim", "--seasons", "1", "--seed", "-1", "--pack"])
+        .arg(sample())
+        .arg("--save-out")
+        .arg(&out)
+        .output()?;
+    assert_rejected(seed, "u64")?;
+    assert!(!out.exists());
+    Ok(())
+}
+
+#[test]
+fn sim_seasons_never_writes_over_the_pack() -> TestResult {
+    let dir = scratch("seasons-inside")?;
+    let source = dir.join("source");
+    copy(&sample(), &source)?;
+    let pack = dir.join("sample.uaipack");
+    assert!(build(&source, &pack)?.status.success());
+    let (calendar, packed) = (fs::read(source.join("calendario.ron"))?, fs::read(&pack)?);
+    for (pack, out) in [
+        (&pack, pack.clone()),
+        (&source, source.clone()),
+        (&source, source.join("calendario.ron")),
+        (&source, source.join("novo/jogo.uaifoot")),
+        (&source, dir.join("nada/../source/jogo.uaifoot")),
+    ] {
+        let refused = sim_seasons(pack, "1", &out)?;
+        assert_rejected(refused, "a saida nao pode ser o pack nem ficar dentro dele")?;
+    }
+    assert_eq!(fs::read(source.join("calendario.ron"))?, calendar);
+    assert_eq!(fs::read(&pack)?, packed);
+    assert!(!source.join("novo").exists() && !source.join("jogo.uaifoot").exists());
+    Ok(())
+}
+
+#[test]
+fn sim_seasons_plays_one_season_and_saves_it() -> TestResult {
+    let dir = scratch("seasons-ok")?;
+    let out = dir.join("saves/jogo.uaifoot");
+    let output = sim_seasons(&sample(), "1", &out)?;
+    assert!(output.status.success(), "{output:?}");
+    let text = String::from_utf8(output.stdout)?;
+    assert!(text.contains("1 temporadas, "), "{text}");
+
+    let bytes = fs::read(&out)?;
+    let session = uaifoot_engine::load(&bytes)?;
+    let world = &session.sim_state().world;
+    assert_eq!(world.season, 2027);
+    assert!(world.historico.recent_seasons.contains_key(&2026));
+    // houve autosaves: o log so cobre os dias desde o ultimo, com a base dele
+    let log = uaifoot_engine::decode_save(&bytes)?.log;
+    assert!(log.base.is_some());
+    assert!(log.entries.len() <= usize::from(world.opcoes.autosave_dias));
+    Ok(())
+}

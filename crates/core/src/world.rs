@@ -40,6 +40,7 @@
 //! | `calendario.conmebol`      | etapa `Virada`                                    |
 //! | `calendario.ranking_cbf` e `calendario.cbf.pontos` | etapa `Virada`           |
 //! | `vagas_continentais` e `reputacao` | etapa `Virada`                            |
+//! | `historico` e a poda de `partidas`, `ligas` e `chaves` | etapa `Virada`        |
 
 use std::collections::BTreeMap;
 
@@ -52,8 +53,8 @@ use uaifoot_rules::{
 use crate::entities::{Club, Coach, Nation, Player, Referee, Stadium};
 use crate::{
     Arena, Chave, ClubId, CoachId, CompetitionId, CoreError, Date, FaseId, FixedSaveOptions,
-    Fixture, Liga, MatchId, NameTable, NationId, PlayerId, RefereeId, SaveOptions, Slug, StadiumId,
-    Stage, Sumula, UserCommand, VagasContinentais,
+    Fixture, Liga, MatchId, NameTable, NationId, PlayerId, RefereeId, SaveOptions, SeasonArchive,
+    Slug, StadiumId, Stage, Sumula, UserCommand, VagasContinentais,
 };
 
 /// Uma competicao embutida no mundo. `def` referencia regras e clubes pelo
@@ -105,6 +106,8 @@ pub struct World {
     /// Reputacao acumulada de cada clube que ja teve vaga continental.
     // ponytail: nada a le ainda; vira atributo do clube quando alguem precisar
     pub reputacao: BTreeMap<ClubId, u32>,
+    /// As temporadas encerradas: completas as ultimas, resumidas as demais.
+    pub historico: SeasonArchive,
 }
 
 impl World {
@@ -205,10 +208,12 @@ pub enum Campo {
     VagasContinentais,
     Reputacao,
     RankingCbf,
+    /// O historico, incluindo a poda de partidas, ligas e chaves antigas.
+    Historico,
 }
 
 impl Campo {
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 32] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -240,6 +245,7 @@ impl Campo {
         Self::VagasContinentais,
         Self::Reputacao,
         Self::RankingCbf,
+        Self::Historico,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -273,7 +279,8 @@ impl Campo {
             | Self::Conmebol
             | Self::VagasContinentais
             | Self::Reputacao
-            | Self::RankingCbf => Dono::Etapa(Stage::Virada),
+            | Self::RankingCbf
+            | Self::Historico => Dono::Etapa(Stage::Virada),
         }
     }
 }

@@ -372,6 +372,9 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 21 (Story 3.8): `World::historico`; o dourado foi regenerado de
+/// proposito.
+///
 /// Versao 19 (Story 3.6): `Calendario::cbf` e a formula do ranking nas regras
 /// de carreira.
 ///

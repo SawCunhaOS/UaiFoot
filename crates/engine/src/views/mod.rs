@@ -11,9 +11,10 @@ pub use calendar::{
     CalendarEntryKind, CalendarEntryView, CalendarFilter, CalendarView, calendar_view,
 };
 pub use competitions::{
-    BracketView, CbfRankingRowView, CbfRankingView, GroupTablesView, LeagueTableView, LegView,
-    ScorerView, StandingView, TieView, bracket_view, cbf_ranking_view, group_tables_view,
-    league_table_view,
+    BracketView, CbfRankingRowView, CbfRankingView, ClubCampaignView, CompetitionHistoryView,
+    GroupTablesView, HistorySeasonView, LeagueTableView, LegView, PhaseTablesView, ScorerView,
+    SeasonHistoryView, StandingView, TieView, bracket_view, cbf_ranking_view, group_tables_view,
+    history_seasons, league_table_view, season_history_view,
 };
 pub use match_live::{
     MatchRatingsView, PlayerRatingView, RatingItemView, match_ratings_view, project_match_ratings,

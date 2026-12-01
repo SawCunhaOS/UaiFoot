@@ -5,8 +5,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Atuacao, ClubId, CompetitionId, CoreError, Date, EntityId, Escalacao, EventPriority, FaseId,
-    Fixture, GameEventKind, LeagueRecord, MatchId, MatchResult, OpcaoAjustavel, Player, PlayerId,
-    PlayerMatchRating, Stadium, StadiumId, SystemTag, TmpRef, VagasContinentais, World,
+    Fixture, FullSeasonHistory, GameEventKind, LeagueRecord, MatchId, MatchResult, OpcaoAjustavel,
+    Player, PlayerId, PlayerMatchRating, Stadium, StadiumId, SystemTag, TmpRef, VagasContinentais,
+    World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -198,6 +199,11 @@ pub enum Command {
     },
     /// Passa o mundo a temporada seguinte.
     AdvanceSeason { temporada: u16 },
+    /// Guarda a temporada encerrada (a de `summary.year`) no historico.
+    ArquivarTemporada(Box<FullSeasonHistory>),
+    /// Reduz uma temporada arquivada ao resumo e poda as partidas, ligas e
+    /// chaves ate ela.
+    CompactarTemporada { temporada: u16 },
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -236,6 +242,8 @@ pub enum CommandKindTag {
     SetSeasonParticipants,
     ActivateCompetitionDef,
     AdvanceSeason,
+    ArquivarTemporada,
+    CompactarTemporada,
 }
 
 impl Command {
@@ -273,6 +281,8 @@ impl Command {
             Self::SetCbfRanking(_) => CommandKindTag::SetCbfRanking,
             Self::ActivateCompetitionDef { .. } => CommandKindTag::ActivateCompetitionDef,
             Self::AdvanceSeason { .. } => CommandKindTag::AdvanceSeason,
+            Self::ArquivarTemporada(_) => CommandKindTag::ArquivarTemporada,
+            Self::CompactarTemporada { .. } => CommandKindTag::CompactarTemporada,
         }
     }
 
@@ -298,6 +308,7 @@ impl Command {
             Self::AbrirFase { fase, .. } | Self::AbrirRodada { fase, .. } => fase.competicao.0,
             Self::SetSeasonParticipants { competicao, .. }
             | Self::ActivateCompetitionDef { competicao, .. } => competicao.0,
+            Self::CompactarTemporada { temporada } => u32::from(*temporada),
             Self::DefinirOpcao(_)
             | Self::Enqueue(_)
             | Self::Dequeue { .. }
@@ -310,7 +321,8 @@ impl Command {
             | Self::DefinirNumeracao { .. }
             | Self::SetContinentalSlots(_)
             | Self::SetCbfRanking(_)
-            | Self::AdvanceSeason { .. } => 0,
+            | Self::AdvanceSeason { .. }
+            | Self::ArquivarTemporada(_) => 0,
         }
     }
 }

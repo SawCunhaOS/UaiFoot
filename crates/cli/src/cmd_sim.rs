@@ -1,4 +1,5 @@
-//! `uaifoot new` cria o save; `uaifoot sim` avanca o calendario a partir dele;
+//! `uaifoot new` cria o save; `uaifoot sim` avanca o calendario a partir dele
+//! (ou joga temporadas inteiras de um jogo novo do pack, medindo o save);
 //! `uaifoot match` joga uma partida avulsa. A seed aleatoria, o disco e as
 //! threads sao do host.
 
@@ -9,9 +10,9 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use uaifoot_engine::{
-    AdvanceOutcome, ClubId, CoreError, Date, FixedSaveOptions, GameEventKind, GameSession,
-    MAX_PACK_BYTES, MAX_SAVE_BYTES, MatchReport, ModoAvanco, ModoJogo, PlayerId, Slug,
-    TiebreakMode, load, new_game, run_until,
+    AdvanceOutcome, ClubId, CoreError, Date, EngineError, FixedSaveOptions, GameEventKind,
+    GameSession, MAX_PACK_BYTES, MAX_SAVE_BYTES, MatchReport, ModoAvanco, ModoJogo, PlayerId, Slug,
+    TiebreakMode, check_size_budget, load, new_game, run_until,
 };
 
 use crate::cmd_validate::{CmdResult, canonical_location, context, pack_bytes, read_capped};
@@ -291,19 +292,38 @@ fn print_match(
 const MAX_THREADS: usize = 1024;
 
 pub struct SimArgs<'a> {
-    save: &'a Path,
-    days: Option<&'a OsString>,
-    until: Option<&'a OsString>,
+    modo: SimModo<'a>,
     threads: Option<&'a OsString>,
 }
 
-/// `None` = uso incorreto: falta `--save`, ou nao ha exatamente um entre
-/// `--days` e `--until`.
+enum SimModo<'a> {
+    /// Avanca um save existente.
+    Save {
+        save: &'a Path,
+        days: Option<&'a OsString>,
+        until: Option<&'a OsString>,
+    },
+    /// Joga temporadas inteiras de um jogo novo e mede o save.
+    Seasons {
+        pack: &'a Path,
+        seasons: &'a OsString,
+        out: &'a Path,
+        seed: Option<&'a OsString>,
+    },
+}
+
+/// `None` = uso incorreto. Com `--save`, exatamente um entre `--days` e
+/// `--until`; sem ele, `--pack`, `--seasons` e `--save-out` (e `--seed`).
 pub fn parse_sim(args: &[OsString]) -> Option<SimArgs<'_>> {
     let (mut save, mut days, mut until, mut threads) = (None, None, None, None);
+    let (mut pack, mut seasons, mut out, mut seed) = (None, None, None, None);
     let (pairs, rest) = args.as_chunks::<2>();
     for [flag, value] in pairs {
         let slot = match flag.to_str()? {
+            "--pack" => &mut pack,
+            "--seasons" => &mut seasons,
+            "--save-out" => &mut out,
+            "--seed" => &mut seed,
             "--save" => &mut save,
             "--days" => &mut days,
             "--until" => &mut until,
@@ -314,19 +334,31 @@ pub fn parse_sim(args: &[OsString]) -> Option<SimArgs<'_>> {
             return None;
         }
     }
-    if !rest.is_empty() || days.is_some() == until.is_some() {
+    if !rest.is_empty() {
         return None;
     }
-    Some(SimArgs {
-        save: Path::new(save?),
-        days,
-        until,
-        threads,
-    })
+    let modo = match save {
+        Some(save) if [pack, seasons, out, seed].iter().all(Option::is_none) => {
+            if days.is_some() == until.is_some() {
+                return None;
+            }
+            SimModo::Save {
+                save: Path::new(save),
+                days,
+                until,
+            }
+        }
+        None if days.is_none() && until.is_none() => SimModo::Seasons {
+            pack: Path::new(pack?),
+            seasons: seasons?,
+            out: Path::new(out?),
+            seed,
+        },
+        _ => return None,
+    };
+    Some(SimArgs { modo, threads })
 }
 
-/// Simula, grava os autosaves pedidos pelo motor, regrava o save de forma
-/// atomica (se algum dia rodou) e imprime o hash final.
 pub fn sim(args: SimArgs) -> CmdResult {
     let threads = match args.threads {
         Some(text) => parsed::<usize>(text)
@@ -334,10 +366,110 @@ pub fn sim(args: SimArgs) -> CmdResult {
             .ok_or_else(|| format!("--threads {text:?}: esperado de 1 a {MAX_THREADS}"))?,
         None => 0, // o rayon escolhe
     };
-    let bytes = read_capped(args.save, MAX_SAVE_BYTES)?;
-    let mut session = load(&bytes).map_err(|e| format!("{}: {e}", args.save.display()))?;
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .build()?;
+    match args.modo {
+        SimModo::Save { save, days, until } => sim_save(&pool, save, days, until),
+        SimModo::Seasons {
+            pack,
+            seasons,
+            out,
+            seed,
+        } => sim_seasons(&pool, pack, seasons, out, seed),
+    }
+}
+
+/// Seed de `sim --seasons` sem `--seed`: fixa, para a medida se repetir.
+const SEED_PADRAO: u64 = 42;
+/// Teto de `--seasons`.
+const MAX_SEASONS: u16 = 100;
+
+/// Joga `seasons` temporadas ate a virada da ultima, grava o save e falha, com
+/// o arquivo ja gravado, se ele passa do orcamento de tamanho.
+fn sim_seasons(
+    pool: &rayon::ThreadPool,
+    pack: &Path,
+    seasons: &OsString,
+    out: &Path,
+    seed: Option<&OsString>,
+) -> CmdResult {
+    let seasons = parsed::<u16>(seasons)
+        .filter(|n| (1..=MAX_SEASONS).contains(n))
+        .ok_or_else(|| format!("--seasons {seasons:?}: esperado de 1 a {MAX_SEASONS}"))?;
+    let seed = match seed {
+        Some(text) => parsed::<u64>(text)
+            .ok_or_else(|| format!("--seed {text:?}: esperado um inteiro u64"))?,
+        None => SEED_PADRAO,
+    };
+    let location = |path| canonical_location(path).map_err(|e| context(path, e));
+    if location(out)?.starts_with(location(pack)?) {
+        return Err(format!(
+            "{}: a saida nao pode ser o pack nem ficar dentro dele",
+            out.display()
+        )
+        .into());
+    }
+    let mut session = game(&pack_bytes(pack)?, seed, pack)?;
+    let alvo = session
+        .sim_state()
+        .world
+        .season
+        .checked_add(seasons)
+        .ok_or("temporada fora da faixa")?;
+    // um calendario sem data de virada nao pode girar sem fim
+    let limite = session
+        .sim_state()
+        .world
+        .data
+        .add_days((i32::from(seasons) + 1) * 366)?;
+    let mut autosave_pendente = false;
+    pool.install(|| {
+        while session.sim_state().world.season < alvo {
+            if session.sim_state().world.data >= limite {
+                return Err("o calendario do pack nao vira a temporada".into());
+            }
+            // como num jogo real, para o save medido levar o log e a base dele;
+            // os bytes do autosave nao vao ao disco. Antes do dia seguinte: o
+            // ultimo dia nunca deixa o log vazio
+            if autosave_pendente {
+                session.autosave(|_| Ok::<(), EngineError>(()))?;
+            }
+            let AdvanceOutcome::DiaFechado {
+                autosave_devido, ..
+            } = session.advance()?;
+            autosave_pendente = autosave_devido;
+        }
+        Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
+    })
+    .map_err(|e| e.to_string())?;
+    let save = session.save()?;
+    if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(parent).map_err(|e| context(parent, e))?;
+    }
+    gravar_atomico(out, &save, None).map_err(|e| context(out, e))?;
+    println!(
+        "{}: {seasons} temporadas, {} bytes, content_hash {}",
+        out.display(),
+        save.len(),
+        hex(&session.content_hash()?)
+    );
+    check_size_budget(save.len() as u64)?;
+    Ok(())
+}
+
+/// Simula, grava os autosaves pedidos pelo motor, regrava o save de forma
+/// atomica (se algum dia rodou) e imprime o hash final.
+fn sim_save(
+    pool: &rayon::ThreadPool,
+    save: &Path,
+    days: Option<&OsString>,
+    until: Option<&OsString>,
+) -> CmdResult {
+    let bytes = read_capped(save, MAX_SAVE_BYTES)?;
+    let mut session = load(&bytes).map_err(|e| format!("{}: {e}", save.display()))?;
     let today = session.sim_state().world.data;
-    let target = match (args.days, args.until) {
+    let target = match (days, until) {
         (Some(text), _) => parsed::<i32>(text)
             .filter(|n| *n >= 0)
             .and_then(|n| today.add_days(n).ok())
@@ -355,9 +487,6 @@ pub fn sim(args: SimArgs) -> CmdResult {
         // `parse_sim` garante um dos dois
         (None, None) => today,
     };
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(threads)
-        .build()?;
     let mut days = 0;
     loop {
         let mut due = false;
@@ -378,14 +507,14 @@ pub fn sim(args: SimArgs) -> CmdResult {
         if !due {
             break;
         }
-        session.autosave(|bytes| write_autosave(args.save, bytes))?;
+        session.autosave(|bytes| write_autosave(save, bytes))?;
     }
     if days > 0 {
-        gravar_atomico(args.save, &session.save()?, None).map_err(|e| context(args.save, e))?;
+        gravar_atomico(save, &session.save()?, None).map_err(|e| context(save, e))?;
     }
     println!(
         "{}: ok, {days} dias, data {}, content_hash {}",
-        args.save.display(),
+        save.display(),
         format_date(session.sim_state().world.data),
         hex(&session.content_hash()?)
     );

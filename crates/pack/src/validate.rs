@@ -676,6 +676,10 @@ fn check_ratings(path: &str, r: &RatingTableDef) -> Result<(), PackError> {
             "limiares de moral devem ser 1..=20 com baixa < alta",
         );
     }
+    // o historico tira os gols do mata-mata do extrato, que omite peso zero
+    if r.gol == 0 {
+        return erro("notas.gol", "nao pode ser 0");
+    }
     if r.min_jogos_media_temporada == 0 {
         return erro("notas.min_jogos_media_temporada", "deve ser ao menos 1");
     }

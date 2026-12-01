@@ -1,0 +1,19 @@
+# NFR-4: o save de 30 temporadas do pack ficticio fica em ate 50 MB
+name: save-size
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  save-size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - run: cargo test --locked --release -p uaifoot-cli --test twenty_seasons -- --ignored --nocapture

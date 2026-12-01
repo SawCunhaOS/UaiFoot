@@ -14,6 +14,8 @@ pub enum SaveError {
     Truncado,
     #[error("save excede o limite descomprimido: {declarado} de {limite} bytes")]
     LimiteExcedido { declarado: u64, limite: u64 },
+    #[error("SaveSizeBudgetExceeded: o save tem {medido} bytes, o orcamento e {limite}")]
+    SaveSizeBudgetExceeded { medido: u64, limite: u64 },
     #[error("save corrompido: {0}")]
     Decodificacao(String),
     #[error("save corrompido: o content_hash nao confere")]

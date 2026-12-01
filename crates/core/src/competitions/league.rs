@@ -534,7 +534,7 @@ fn apurar<'a>(
 }
 
 /// Goleador da competicao.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Artilheiro {
     pub jogador: PlayerId,
     pub clube: ClubId,

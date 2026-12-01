@@ -25,6 +25,10 @@ const USAGE: &str = "uso:
   uaifoot sim --save <save> (--days <n> | --until <aaaa-mm-dd>) [--threads <k>]
       (sim atualiza o proprio <save> com os dias simulados e, na frequencia do
       save, grava <nome>.autosave-1.<ext> e guarda o anterior em autosave-2)
+  uaifoot sim --pack <arquivo.uaipack|diretorio> --seasons <n> --save-out <save>
+      [--seed <n>] [--threads <k>]
+      (joga <n> temporadas de um jogo novo, grava o save e falha se ele passa
+      de 50 MB; seed padrao 42)
   uaifoot match --home <clube> --away <clube> --seed <n> [--pack <arquivo.uaipack|diretorio>]
       [--regras <id>] [--tiebreak none|extra-penalties|penalties]
       (partida avulsa, sem save; o pack padrao e data/sample, relativo ao

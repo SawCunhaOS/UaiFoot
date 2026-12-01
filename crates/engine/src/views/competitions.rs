@@ -1,13 +1,15 @@
 //! Tabelas de pontos corridos (liga ou grupos) com zonas textuais e artilharia,
-//! arvore de chaves do mata-mata e o Ranking CBF, sem logica na UI. Cada View de
-//! fase traz a `entrada`: de onde vem os clubes que a encadeiam.
+//! arvore de chaves do mata-mata, o Ranking CBF e o historico de temporadas, sem
+//! logica na UI. Cada View de fase traz a `entrada`: de onde vem os clubes que a
+//! encadeiam.
 
 use std::collections::BTreeMap;
 
 use uaifoot_core::rules::{EntrySource, HomeRule, LeagueDef, StageDef, ZoneKind};
 use uaifoot_core::{
-    ClubId, Confronto, CoreError, Date, FaseId, Liga, Linha, MatchId, NameId, PlayerId, SimState,
-    World, agregado, artilharia, classificar_fase, pontos_ponderados,
+    Artilheiro, ClubId, ClubStats, CompetitionId, CompetitionSummary, Confronto, CoreError, Date,
+    FaseId, Liga, Linha, MatchId, NameId, PlayerId, SeasonSummary, SimState, World, agregado,
+    artilharia, classificar_fase, pontos_ponderados,
 };
 
 use crate::EngineError;
@@ -290,6 +292,11 @@ fn tabelas(
     liga: &Liga,
     fase: FaseId,
 ) -> Result<Vec<Vec<StandingView>>, EngineError> {
+    let tabelas = classificar_fase(def, liga, state.opcoes_fixas.seed, fase)?;
+    Ok(projetar(&state.world, def, &tabelas))
+}
+
+fn projetar(world: &World, def: &LeagueDef, tabelas: &[Vec<Linha>]) -> Vec<Vec<StandingView>> {
     let linha = |l: &Linha| {
         let zona = def
             .zonas
@@ -298,7 +305,7 @@ fn tabelas(
         StandingView {
             posicao: l.posicao,
             clube: l.clube,
-            nome: nome_clube(&state.world, l.clube),
+            nome: nome_clube(world, l.clube),
             pontos: l.pontos,
             jogos: l.jogos,
             vitorias: l.vitorias,
@@ -311,15 +318,19 @@ fn tabelas(
             zona_tipo: zona.map(|z| z.kind),
         }
     };
-    Ok(classificar_fase(def, liga, state.opcoes_fixas.seed, fase)?
+    tabelas
         .iter()
         .map(|tabela| tabela.iter().map(linha).collect())
-        .collect())
+        .collect()
 }
 
 fn goleadores(world: &World, liga: &Liga) -> Vec<ScorerView> {
-    artilharia(&liga.registro)
-        .into_iter()
+    nomear(world, &artilharia(&liga.registro))
+}
+
+fn nomear(world: &World, goleadores: &[Artilheiro]) -> Vec<ScorerView> {
+    goleadores
+        .iter()
         .map(|a| ScorerView {
             jogador: a.jogador,
             nome: nome(
@@ -332,4 +343,137 @@ fn goleadores(world: &World, liga: &Liga) -> Vec<ScorerView> {
             gols: a.gols,
         })
         .collect()
+}
+
+/// Uma temporada encerrada do historico.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HistorySeasonView {
+    pub temporada: u16,
+    /// Ainda nao compactada: os registros brutos seguem no save. A
+    /// [`SeasonHistoryView`] mostra o resumo nos dois casos.
+    pub completa: bool,
+}
+
+/// As tabelas finais de uma fase de pontos.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PhaseTablesView {
+    pub fase: FaseId,
+    /// Uma tabela por grupo (uma so numa liga).
+    pub grupos: Vec<Vec<StandingView>>,
+}
+
+/// A campanha de um clube numa competicao encerrada.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ClubCampaignView {
+    pub clube: ClubId,
+    pub nome: String,
+    pub campanha: ClubStats,
+}
+
+/// Uma competicao de uma temporada encerrada.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CompetitionHistoryView {
+    pub competicao: CompetitionId,
+    pub nome: String,
+    pub campeao: Option<(ClubId, String)>,
+    /// A classificacao final, do melhor para o pior.
+    pub classificacao: Vec<(ClubId, String)>,
+    pub fases: Vec<PhaseTablesView>,
+    pub artilharia: Vec<ScorerView>,
+    /// Em ordem de [`ClubId`].
+    pub clubes: Vec<ClubCampaignView>,
+}
+
+/// O que o historico guarda de uma temporada, completa ou resumida.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SeasonHistoryView {
+    pub temporada: HistorySeasonView,
+    pub competicoes: Vec<CompetitionHistoryView>,
+}
+
+/// As temporadas encerradas, da mais antiga para a mais recente.
+pub fn history_seasons(state: &SimState) -> Vec<HistorySeasonView> {
+    let historico = &state.world.historico;
+    // as resumidas sao sempre anteriores as completas
+    let resumidas = historico.archived_seasons.keys().map(|&t| (t, false));
+    let completas = historico.recent_seasons.keys().map(|&t| (t, true));
+    resumidas
+        .chain(completas)
+        .map(|(temporada, completa)| HistorySeasonView {
+            temporada,
+            completa,
+        })
+        .collect()
+}
+
+/// Projeta uma temporada encerrada; a mesma View para a completa e a resumida.
+pub fn season_history_view(
+    state: &SimState,
+    temporada: u16,
+) -> Result<SeasonHistoryView, EngineError> {
+    let world = &state.world;
+    let historico = &world.historico;
+    let (resumo, completa): (&SeasonSummary, bool) = match historico.recent_seasons.get(&temporada)
+    {
+        Some(h) => (&h.summary, true),
+        None => {
+            let resumo = historico.archived_seasons.get(&temporada);
+            let nao_ha = CoreError::NotFound {
+                kind: "Temporada",
+                id: u32::from(temporada),
+            };
+            (resumo.ok_or(nao_ha)?, false)
+        }
+    };
+    let competicoes = resumo
+        .competitions
+        .iter()
+        .map(|(&id, c)| competicao_encerrada(world, id, c))
+        .collect::<Result<_, _>>()?;
+    Ok(SeasonHistoryView {
+        temporada: HistorySeasonView {
+            temporada,
+            completa,
+        },
+        competicoes,
+    })
+}
+
+fn competicao_encerrada(
+    world: &World,
+    id: CompetitionId,
+    c: &CompetitionSummary,
+) -> Result<CompetitionHistoryView, EngineError> {
+    let com_nome = |clube| (clube, nome_clube(world, clube));
+    let fases = c
+        .tabelas
+        .iter()
+        .map(|(&fase, tabelas)| {
+            let fase = FaseId {
+                competicao: id,
+                fase,
+            };
+            Ok(PhaseTablesView {
+                fase,
+                grupos: projetar(world, world.liga_def(fase)?, tabelas),
+            })
+        })
+        .collect::<Result<_, EngineError>>()?;
+    Ok(CompetitionHistoryView {
+        competicao: id,
+        nome: world.competicoes.get(id)?.def.nome.clone(),
+        campeao: c.campeao.map(com_nome),
+        classificacao: c.classificacao.iter().copied().map(com_nome).collect(),
+        fases,
+        artilharia: nomear(world, &c.artilharia),
+        clubes: c
+            .clubes
+            .iter()
+            .map(|(&clube, &campanha)| ClubCampaignView {
+                clube,
+                nome: nome_clube(world, clube),
+                campanha,
+            })
+            .collect(),
+    })
 }

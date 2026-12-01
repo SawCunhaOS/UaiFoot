@@ -9,8 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use uaifoot_rules::{Calendario, CompetitionDef, ContinentalSlotRule, EntrySource, ZoneKind};
 
-use super::cbf_ranking;
 use super::groups::{classificacao_da_competicao, classificacao_da_fase, resolver_com_calendario};
+use super::{cbf_ranking, history};
 use crate::{
     ClubId, Command, CompetitionId, CoreError, EventPriority, FaseId, GameEventKind, RolloverError,
     Stage, System, SystemTag, World,
@@ -371,6 +371,16 @@ fn novas_competition_def(
     Ok(commands)
 }
 
+/// Arquiva a temporada que termina e compacta as que passaram da retencao.
+fn compactacao_historico(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
+    let arquivo = history::encerrar_temporada(ctx.world, ctx.seed, ctx.atual)
+        .map_err(|e| sem_origem("historico", e))?;
+    let mut commands = vec![Command::ArquivarTemporada(Box::new(arquivo))];
+    // a que acaba de ser arquivada nunca esta entre as vencidas
+    commands.extend(history::plan_compaction(&ctx.world.historico, ctx.atual));
+    Ok(commands)
+}
+
 /// Os comandos da virada da temporada [`World::season`], na ordem de
 /// [`ROLLOVER_ORDER`]. `seed` e a dos sorteios de desempate.
 pub fn run_virada(world: &World, seed: u64) -> Result<Vec<Command>, RolloverError> {
@@ -383,10 +393,9 @@ pub fn run_virada(world: &World, seed: u64) -> Result<Vec<Command>, RolloverErro
             RolloverStep::AcessoRebaixamento => acesso_rebaixamento(&ctx, &mut calendario)?,
             RolloverStep::RankingCbf => ranking_cbf(&ctx, &mut calendario)?,
             RolloverStep::NovasCompetitionDef => novas_competition_def(&ctx, &calendario)?,
-            // slots vazios, preenchidos pelas Stories 4.6, 10.2 e 3.8
-            RolloverStep::RelatoriosMetas
-            | RolloverStep::AposentadoriaRegens
-            | RolloverStep::CompactacaoHistorico => Vec::new(),
+            RolloverStep::CompactacaoHistorico => compactacao_historico(&ctx)?,
+            // slots vazios, preenchidos pelas Stories 4.6 e 10.2
+            RolloverStep::RelatoriosMetas | RolloverStep::AposentadoriaRegens => Vec::new(),
         });
     }
     Ok(commands)

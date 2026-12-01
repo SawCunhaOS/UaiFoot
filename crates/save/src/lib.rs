@@ -7,8 +7,8 @@ pub mod replay;
 
 pub use error::SaveError;
 pub use format::{
-    FORMAT_VERSION, LIMITE_DESCOMPRIMIDO, MAGIC, SaveFile, SaveHeader, compute_content_hash,
-    decode, encode,
+    FORMAT_VERSION, LIMITE_DESCOMPRIMIDO, MAGIC, ORCAMENTO_SAVE_BYTES, SaveFile, SaveHeader,
+    check_size_budget, compute_content_hash, decode, encode,
 };
 pub use migration::checar_versao;
 pub use replay::{ReplayAction, ReplayEntry, ReplayLog, ReplayStamp};

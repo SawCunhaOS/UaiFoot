@@ -1,0 +1,245 @@
+//! Historico de temporadas: as 2 ultimas encerradas ficam completas (partidas,
+//! ligas e chaves); as anteriores viram [`SeasonSummary`] e os registros brutos
+//! sao podados, para o save nao crescer com os anos (NFR-4).
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use uaifoot_rules::StageDef;
+
+use super::groups::{classificacao_da_competicao, classificacao_da_fase};
+use crate::{
+    Artilheiro, Chave, ClubId, Command, CompetitionId, CoreError, FaseId, Liga, Linha, PlayerId,
+    RatingItemKind, World, artilharia, classificar_fase,
+};
+
+/// Temporadas encerradas que seguem com os registros brutos.
+pub const TEMPORADAS_COMPLETAS: u16 = 2;
+
+/// O arquivo historico do mundo. Uma temporada esta em um so dos dois mapas.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct SeasonArchive {
+    /// No maximo [`TEMPORADAS_COMPLETAS`] temporadas encerradas.
+    pub recent_seasons: BTreeMap<u16, FullSeasonHistory>,
+    pub archived_seasons: BTreeMap<u16, SeasonSummary>,
+}
+
+/// Uma temporada completa: o resumo ja apurado no encerramento, mais as ligas e
+/// chaves dela (o mundo as sobrescreve no ano seguinte). As partidas seguem em
+/// [`World::partidas`] ate a compactacao.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct FullSeasonHistory {
+    pub summary: SeasonSummary,
+    pub ligas: BTreeMap<FaseId, Liga>,
+    pub chaves: BTreeMap<FaseId, Chave>,
+}
+
+/// O que sobra de uma temporada depois da compactacao.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct SeasonSummary {
+    pub year: u16,
+    /// As competicoes disputadas no ano.
+    pub competitions: BTreeMap<CompetitionId, CompetitionSummary>,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct CompetitionSummary {
+    /// `None` se a competicao nao terminou ou nao aponta um unico vencedor.
+    pub campeao: Option<ClubId>,
+    /// A classificacao final, do melhor para o pior, o campeao (se ha um) a
+    /// frente; vazia se alguma fase nao terminou.
+    pub classificacao: Vec<ClubId>,
+    /// As tabelas finais de cada fase de pontos (uma por grupo), pela posicao da
+    /// fase na definicao.
+    pub tabelas: BTreeMap<u16, Vec<Vec<Linha>>>,
+    /// Todos os goleadores, somadas as fases.
+    pub artilharia: Vec<Artilheiro>,
+    /// A campanha de cada clube, somadas as fases.
+    pub clubes: BTreeMap<ClubId, ClubStats>,
+}
+
+/// Jogos de um clube numa competicao; decisao por penaltis conta como empate.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct ClubStats {
+    pub jogos: u16,
+    pub vitorias: u16,
+    pub empates: u16,
+    pub derrotas: u16,
+    pub gols_pro: u32,
+    pub gols_contra: u32,
+}
+
+impl ClubStats {
+    fn somar(&mut self, pro: u8, contra: u8) {
+        self.jogos = self.jogos.saturating_add(1);
+        self.gols_pro = self.gols_pro.saturating_add(u32::from(pro));
+        self.gols_contra = self.gols_contra.saturating_add(u32::from(contra));
+        let contador = match pro.cmp(&contra) {
+            std::cmp::Ordering::Greater => &mut self.vitorias,
+            std::cmp::Ordering::Equal => &mut self.empates,
+            std::cmp::Ordering::Less => &mut self.derrotas,
+        };
+        *contador = contador.saturating_add(1);
+    }
+}
+
+/// As compactacoes devidas ao fim da temporada `completed_year`: ficam completas
+/// ela e a anterior.
+pub fn plan_compaction(history: &SeasonArchive, completed_year: u16) -> Vec<Command> {
+    history
+        .recent_seasons
+        .keys()
+        .filter(|&&t| t.saturating_add(TEMPORADAS_COMPLETAS) <= completed_year)
+        .map(|&temporada| Command::CompactarTemporada { temporada })
+        .collect()
+}
+
+/// A temporada que termina, como entra no arquivo. `seed` e a dos sorteios de
+/// desempate.
+pub(super) fn encerrar_temporada(
+    world: &World,
+    seed: u64,
+    temporada: u16,
+) -> Result<FullSeasonHistory, CoreError> {
+    let ligas: BTreeMap<FaseId, Liga> = world
+        .ligas
+        .iter()
+        .filter(|(_, l)| l.temporada == temporada)
+        .map(|(&f, l)| (f, l.clone()))
+        .collect();
+    let chaves: BTreeMap<FaseId, Chave> = world
+        .chaves
+        .iter()
+        .filter(|(_, c)| c.temporada == temporada)
+        .map(|(&f, c)| (f, c.clone()))
+        .collect();
+
+    let mut competitions: BTreeMap<CompetitionId, CompetitionSummary> = BTreeMap::new();
+    for fase in ligas.keys().chain(chaves.keys()) {
+        competitions.entry(fase.competicao).or_default();
+    }
+    // gols por (competicao, jogador)
+    let mut gols: BTreeMap<(CompetitionId, PlayerId), (ClubId, u32)> = BTreeMap::new();
+    let mut somar_gols = |competicao, jogador, clube, n: u32| {
+        let total = &mut gols.entry((competicao, jogador)).or_insert((clube, 0)).1;
+        *total = total.saturating_add(n);
+    };
+
+    for (&fase, liga) in &ligas {
+        let tabelas = classificar_fase(world.liga_def(fase)?, liga, seed, fase)?;
+        if let Some(c) = competitions.get_mut(&fase.competicao) {
+            c.tabelas.insert(fase.fase, tabelas);
+        }
+        for a in artilharia(&liga.registro) {
+            somar_gols(fase.competicao, a.jogador, a.clube, a.gols);
+        }
+    }
+
+    // o mata-mata nao tem registro de gols: saem do extrato das notas
+    // ponytail: o clube e o do elenco atual, certo enquanto os elencos sao
+    // estaticos (0.1); com transferencias, gravar o clube na nota
+    let elencos: BTreeMap<PlayerId, ClubId> = world
+        .clubes
+        .iter()
+        .flat_map(|(id, c)| {
+            c.profissionais
+                .iter()
+                .chain(&c.juniores)
+                .map(move |&j| (j, id))
+        })
+        .collect();
+    for (_, f) in world.partidas.iter() {
+        let (Some(fase), Some(r)) = (f.fase, &f.resultado) else {
+            continue;
+        };
+        if f.data.year() != i32::from(temporada) {
+            continue;
+        }
+        let Some(c) = competitions.get_mut(&fase.competicao) else {
+            continue;
+        };
+        for (clube, pro, contra) in [
+            (f.mandante, r.gols_mandante, r.gols_visitante),
+            (f.visitante, r.gols_visitante, r.gols_mandante),
+        ] {
+            c.clubes.entry(clube).or_default().somar(pro, contra);
+        }
+        if !chaves.contains_key(&fase) {
+            continue;
+        }
+        for nota in &f.notas {
+            let marcados = nota.items.iter().filter(|i| i.kind == RatingItemKind::Gol);
+            let n: u32 = marcados.map(|i| u32::from(i.count)).sum();
+            if let Some(&clube) = elencos.get(&nota.player_id).filter(|_| n > 0) {
+                somar_gols(fase.competicao, nota.player_id, clube, n);
+            }
+        }
+    }
+
+    for ((competicao, jogador), (clube, gols)) in gols {
+        if let Some(c) = competitions.get_mut(&competicao) {
+            c.artilharia.push(Artilheiro {
+                jogador,
+                clube,
+                gols,
+            });
+        }
+    }
+    for (&id, c) in &mut competitions {
+        c.artilharia
+            .sort_by(|a, b| b.gols.cmp(&a.gols).then(a.jogador.cmp(&b.jogador)));
+        if let Some(ordem) = classificacao_da_competicao(world, seed, id, temporada)? {
+            c.classificacao = ordem;
+            c.campeao = campeao(world, seed, id, temporada)?;
+            // um playoff depois da liga decisiva nao passa a frente do campeao
+            // (a ordenacao e estavel)
+            c.classificacao.sort_by_key(|&x| Some(x) != c.campeao);
+        }
+    }
+
+    Ok(FullSeasonHistory {
+        summary: SeasonSummary {
+            year: temporada,
+            competitions,
+        },
+        ligas,
+        chaves,
+    })
+}
+
+/// O vencedor da fase mais adiante que aponta um so: a liga, o grupo unico ou a
+/// final. Um playoff de acesso (varios vencedores) cede a fase anterior.
+// ponytail: um mata-mata de um confronto que nao valha o titulo (descenso) daria
+// o campeao errado; o pack precisaria marcar a fase decisiva
+fn campeao(
+    world: &World,
+    seed: u64,
+    id: CompetitionId,
+    temporada: u16,
+) -> Result<Option<ClubId>, CoreError> {
+    let fases = &world.competicoes.get(id)?.def.fases;
+    let indexadas: Vec<_> = (0u16..).zip(fases).collect();
+    for (indice, stage) in indexadas.into_iter().rev() {
+        let fase = FaseId {
+            competicao: id,
+            fase: indice,
+        };
+        let unico = match stage {
+            StageDef::League(_) => true,
+            StageDef::Groups(g) => g.grupos == 1,
+            StageDef::Knockout(_) | StageDef::Playoff(_) | StageDef::Final(_) => world
+                .chaves
+                .get(&fase)
+                .and_then(|c| c.rodadas.last())
+                .is_some_and(|r| r.len() == 1),
+        };
+        if unico {
+            let ordem = classificacao_da_fase(world, seed, fase, temporada)?;
+            return Ok(ordem.and_then(|o| o.first().copied()));
+        }
+    }
+    Ok(None)
+}
+
+#[cfg(test)]
+mod tests;

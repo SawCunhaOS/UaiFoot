@@ -17,9 +17,11 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 20;
+pub const FORMAT_VERSION: u32 = 21;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
+/// Teto do arquivo com 30 temporadas jogadas (NFR-4).
+pub const ORCAMENTO_SAVE_BYTES: u64 = 50 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct SaveHeader {
@@ -118,6 +120,18 @@ pub fn decode(bytes: &[u8]) -> Result<SaveFile, SaveError> {
     Ok(SaveFile { header, state, log })
 }
 
+/// Confere o tamanho do `.uaifoot` contra o [`ORCAMENTO_SAVE_BYTES`]. E um
+/// portao de teste: gravar nunca e recusado por ele.
+pub fn check_size_budget(medido: u64) -> Result<(), SaveError> {
+    if medido > ORCAMENTO_SAVE_BYTES {
+        return Err(SaveError::SaveSizeBudgetExceeded {
+            medido,
+            limite: ORCAMENTO_SAVE_BYTES,
+        });
+    }
+    Ok(())
+}
+
 fn check_size(declarado: u64) -> Result<(), SaveError> {
     if declarado > LIMITE_DESCOMPRIMIDO {
         return Err(SaveError::LimiteExcedido {
@@ -158,6 +172,9 @@ mod tests {
         PlayerState, Referee, RefereeId, SaveOptions, Slug, Stadium, StadiumId, Stage, Sumula,
         TechnicalAttrs, TipoPartida, Uniforme, UserCommand, World,
     };
+    use uaifoot_core::{
+        Artilheiro, ClubStats, CompetitionSummary, FullSeasonHistory, SeasonArchive, SeasonSummary,
+    };
     use uaifoot_core::{Escalacao, GridSlotAssignment, Instrucao, SetPieceTakers};
     use uaifoot_core::{FaseId, LeagueRecord, Liga, Linha, PartidaLiga};
 
@@ -184,6 +201,84 @@ mod tests {
         let mut arena = Arena::new();
         arena.insert(id, value)?;
         Ok(arena)
+    }
+
+    /// Uma temporada completa e uma resumida.
+    fn historico() -> SeasonArchive {
+        let clube = ClubId(1);
+        let linha = Linha {
+            clube,
+            posicao: 1,
+            jogos: 2,
+            vitorias: 1,
+            empates: 1,
+            derrotas: 0,
+            gols_pro: 3,
+            gols_contra: 1,
+            pontos: 4,
+            vermelhos: 1,
+            amarelos: 2,
+        };
+        let resumo = |year| SeasonSummary {
+            year,
+            competitions: [(
+                CompetitionId(1),
+                CompetitionSummary {
+                    campeao: Some(clube),
+                    classificacao: vec![clube],
+                    tabelas: [(0, vec![vec![linha]])].into(),
+                    artilharia: vec![Artilheiro {
+                        jogador: PlayerId(4),
+                        clube,
+                        gols: 2,
+                    }],
+                    clubes: [(
+                        clube,
+                        ClubStats {
+                            jogos: 2,
+                            vitorias: 1,
+                            empates: 1,
+                            derrotas: 0,
+                            gols_pro: 3,
+                            gols_contra: 1,
+                        },
+                    )]
+                    .into(),
+                },
+            )]
+            .into(),
+        };
+        let fase = FaseId {
+            competicao: CompetitionId(1),
+            fase: 0,
+        };
+        let completa = FullSeasonHistory {
+            summary: resumo(2026),
+            ligas: [(
+                fase,
+                Liga {
+                    temporada: 2026,
+                    clubes: vec![clube],
+                    registro: LeagueRecord::default(),
+                    grupos: Vec::new(),
+                    herdado: vec![linha],
+                },
+            )]
+            .into(),
+            chaves: [(
+                fase,
+                Chave {
+                    temporada: 2026,
+                    clubes: vec![clube],
+                    rodadas: Vec::new(),
+                },
+            )]
+            .into(),
+        };
+        SeasonArchive {
+            recent_seasons: [(2026, completa)].into(),
+            archived_seasons: [(2025, resumo(2025))].into(),
+        }
     }
 
     /// Um valor de cada tipo, sem colecao vazia nem `Option` ausente.
@@ -665,6 +760,7 @@ mod tests {
                 sul_americana: vec![ClubId(3)],
             },
             reputacao: [(ClubId(1), 5)].into(),
+            historico: historico(),
             dias_desde_autosave: 4,
         };
         Ok(SimState {
@@ -763,6 +859,7 @@ mod tests {
         round_trip(w.partidas)?;
         round_trip(w.ligas)?;
         round_trip(w.chaves)?;
+        round_trip(w.historico)?;
         round_trip(w.jogadores)?;
         round_trip(w.ids)?;
         round_trip(w.comandos_do_usuario)?;
@@ -785,6 +882,21 @@ mod tests {
         }
         round_trip(save_file()?.log)?;
         round_trip(save_file()?.header)
+    }
+
+    #[test]
+    fn the_size_budget_is_inclusive_and_reports_the_size() {
+        let teto = ORCAMENTO_SAVE_BYTES;
+        assert!(check_size_budget(teto).is_ok());
+        let recusa = check_size_budget(teto + 1);
+        assert!(
+            matches!(
+                recusa,
+                Err(SaveError::SaveSizeBudgetExceeded { medido, limite })
+                    if medido == teto + 1 && limite == teto
+            ),
+            "{recusa:?}"
+        );
     }
 
     #[test]

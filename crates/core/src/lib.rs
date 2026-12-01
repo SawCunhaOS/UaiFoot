@@ -24,13 +24,14 @@ pub use apply::{AllocatedId, Applied, apply, apply_stage_batch, check_options};
 pub use arena::Arena;
 pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand};
 pub use competitions::{
-    AberturaDeLigas, Agenda, Artilheiro, CalendarError, Candidato, Chave, Confronto, Desempate,
-    FaseAgendada, FaseId, Fixture, LeagueRecord, Liga, Linha, PartidaLiga, ROLLOVER_ORDER,
-    RegistroDeLigas, Rodada, RolloverStep, TipoPartida, VagasContinentais, Virada, agenda_do_mundo,
-    agendar, agregado, artilharia, classificar, classificar_fase, comandos_da_rodada,
-    comandos_de_calendario, desempate_da_partida, formar_grupos, gerar_rodadas,
-    gerar_rodadas_de_grupos, partidas_do_dia, pontos_ponderados, resolve_tie, run_virada,
-    select_def, sortear_chave,
+    AberturaDeLigas, Agenda, Artilheiro, CalendarError, Candidato, Chave, ClubStats,
+    CompetitionSummary, Confronto, Desempate, FaseAgendada, FaseId, Fixture, FullSeasonHistory,
+    LeagueRecord, Liga, Linha, PartidaLiga, ROLLOVER_ORDER, RegistroDeLigas, Rodada, RolloverStep,
+    SeasonArchive, SeasonSummary, TEMPORADAS_COMPLETAS, TipoPartida, VagasContinentais, Virada,
+    agenda_do_mundo, agendar, agregado, artilharia, classificar, classificar_fase,
+    comandos_da_rodada, comandos_de_calendario, desempate_da_partida, formar_grupos, gerar_rodadas,
+    gerar_rodadas_de_grupos, partidas_do_dia, plan_compaction, pontos_ponderados, resolve_tie,
+    run_virada, select_def, sortear_chave,
 };
 pub use cycle::{MatchDay, PostMatch, default_systems, run_day};
 pub use entities::{

@@ -3,13 +3,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::competitions::{
-    apurar_confronto, cabem, check_chave, check_clubes, conferir_grupos, herdar_campanha,
+    TEMPORADAS_COMPLETAS, apurar_confronto, cabem, check_chave, check_clubes, conferir_grupos,
+    herdar_campanha,
 };
 use crate::tactics::{check_escalacao, check_estrutura, check_numeracao};
 use crate::{
     Chave, ClubId, Command, CompetitionId, Confronto, CoreError, EntityId, EventPriority, FaseId,
-    GameEventKind, Liga, MatchId, NewEntity, OpcaoAjustavel, OrderKey, PlayerId, Ref, StadiumId,
-    Sumula, SystemTag, TmpRef, UserCommand, VagasContinentais, World,
+    FullSeasonHistory, GameEventKind, Liga, MatchId, NewEntity, OpcaoAjustavel, OrderKey, PlayerId,
+    Ref, StadiumId, Sumula, SystemTag, TmpRef, UserCommand, VagasContinentais, World,
 };
 
 const MORAL_MIN: i64 = 0;
@@ -274,6 +275,8 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             }
             world.season = temporada;
         }
+        Command::ArquivarTemporada(arquivo) => arquivar(world, *arquivo)?,
+        Command::CompactarTemporada { temporada } => compactar(world, temporada)?,
     }
     Ok(Applied::Nothing)
 }
@@ -711,6 +714,53 @@ fn definir_vagas(world: &mut World, vagas: VagasContinentais) -> Result<(), Core
     }
     world.calendario.conmebol = conmebol;
     world.vagas_continentais = vagas;
+    Ok(())
+}
+
+/// So entra uma temporada ja encerrada e ainda fora do arquivo.
+fn arquivar(world: &mut World, arquivo: FullSeasonHistory) -> Result<(), CoreError> {
+    let temporada = arquivo.summary.year;
+    let historico = &mut world.historico;
+    if temporada >= world.season
+        || historico.recent_seasons.contains_key(&temporada)
+        || historico.archived_seasons.contains_key(&temporada)
+    {
+        return Err(CoreError::InvalidCompetition {
+            motivo: "temporada em curso ou ja arquivada",
+        });
+    }
+    historico.recent_seasons.insert(temporada, arquivo);
+    Ok(())
+}
+
+/// Troca a temporada completa pelo resumo e poda o que e dela ou anterior:
+/// partidas, e as ligas e chaves de formatos que nao reabriram (as chaves
+/// apontariam para partidas podadas).
+fn compactar(world: &mut World, temporada: u16) -> Result<(), CoreError> {
+    // `season` ja e a nova: ficam completas as `TEMPORADAS_COMPLETAS` anteriores
+    if temporada.saturating_add(TEMPORADAS_COMPLETAS) >= world.season {
+        return Err(CoreError::InvalidCompetition {
+            motivo: "temporada ainda dentro da retencao",
+        });
+    }
+    let completa =
+        world
+            .historico
+            .recent_seasons
+            .remove(&temporada)
+            .ok_or(CoreError::NotFound {
+                kind: "Temporada",
+                id: u32::from(temporada),
+            })?;
+    world
+        .historico
+        .archived_seasons
+        .insert(temporada, completa.summary);
+    world
+        .partidas
+        .retain(|f| f.data.year() > i32::from(temporada));
+    world.ligas.retain(|_, l| l.temporada > temporada);
+    world.chaves.retain(|_, c| c.temporada > temporada);
     Ok(())
 }
 

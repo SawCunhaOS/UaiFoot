@@ -9,9 +9,10 @@ use std::error::Error;
 use std::fs;
 use std::path::Path;
 
-use uaifoot_core::{World, classificar_fase};
+use uaifoot_core::{SimState, World, classificar_fase};
 use uaifoot_engine::{
-    ClubId, CompetitionId, FaseId, FixedSaveOptions, ModoJogo, PackFiles, build_pack, new_game,
+    ClubId, CompetitionId, FaseId, FixedSaveOptions, ModoJogo, PackFiles, StandingView, build_pack,
+    group_tables_view, history_seasons, league_table_view, new_game, season_history_view,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -194,6 +195,25 @@ fn sem_choques(world: &World, temporada: u16) {
     assert!(!vistos.is_empty(), "{temporada} sem jogos");
 }
 
+/// As tabelas de cada fase de pontos, uma por grupo.
+type Tabelas = BTreeMap<FaseId, Vec<Vec<StandingView>>>;
+
+/// As tabelas das fases de pontos da `temporada`, pelas Views correntes.
+fn tabelas(state: &SimState, temporada: u16) -> Result<Tabelas, Box<dyn Error>> {
+    let mut tabelas = Tabelas::new();
+    for (&fase, liga) in &state.world.ligas {
+        if liga.temporada != temporada {
+            continue;
+        }
+        let grupos = match state.world.fase_def(fase)? {
+            uaifoot_core::rules::StageDef::Groups(_) => group_tables_view(state, fase)?.grupos,
+            _ => vec![league_table_view(state, fase)?.tabela],
+        };
+        tabelas.insert(fase, grupos);
+    }
+    Ok(tabelas)
+}
+
 /// Tres temporadas cobrem a transicao da Serie C e da Copa do Brasil (2028) e o
 /// formato definitivo da Serie D (2029).
 #[test]
@@ -211,6 +231,8 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
     };
     let mut session = new_game(&pack, SEED, options)?;
     let mut anterior: Option<Destino> = None;
+    // as tabelas como estavam ao fim de cada temporada
+    let mut capturadas = BTreeMap::new();
     for temporada in 2027..=2029 {
         for _ in 0..366 {
             if session.sim_state().world.season != temporada {
@@ -220,6 +242,7 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
         }
         let world = &session.sim_state().world;
         assert_eq!(world.season, temporada + 1, "sem virada");
+        capturadas.insert(temporada, tabelas(session.sim_state(), temporada)?);
         let clubes = disputadas(world, temporada)?;
         let de = |serie: &str, fase| {
             clubes
@@ -264,5 +287,35 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
         let na_copa = de("copa-do-brasil", 4)?;
         assert!(de("serie-a", 0)?.iter().all(|c| na_copa.contains(c)));
     }
+    // a terceira virada resume 2027; a View le a resumida como as completas
+    let state = session.sim_state();
+    let temporadas: Vec<_> = history_seasons(state)
+        .into_iter()
+        .map(|t| (t.temporada, t.completa))
+        .collect();
+    assert_eq!(temporadas, [(2027, false), (2028, true), (2029, true)]);
+    let mut partidas = state.world.partidas.iter();
+    assert!(partidas.all(|(_, f)| f.data.year() > 2027));
+    for (temporada, completa) in temporadas {
+        let view = season_history_view(state, temporada)?;
+        assert_eq!(view.temporada.completa, completa);
+        assert_eq!(view.competicoes.len(), 36, "{temporada}");
+        // uma decisao de jogo unico pode acabar 0 x 0: a artilharia e do ano
+        assert!(view.competicoes.iter().any(|c| !c.artilharia.is_empty()));
+        let fases: Tabelas = view
+            .competicoes
+            .iter()
+            .flat_map(|c| c.fases.iter().map(|f| (f.fase, f.grupos.clone())))
+            .collect();
+        assert!(!fases.is_empty(), "{temporada}");
+        assert_eq!(Some(&fases), capturadas.get(&temporada), "{temporada}");
+        for c in view.competicoes {
+            let nome = format!("{temporada} {}", c.nome);
+            assert!(c.campeao.is_some(), "{nome}");
+            assert!(!c.classificacao.is_empty(), "{nome}");
+            assert!(!c.clubes.is_empty(), "{nome}");
+        }
+    }
+    assert!(season_history_view(state, 2030).is_err());
     Ok(())
 }

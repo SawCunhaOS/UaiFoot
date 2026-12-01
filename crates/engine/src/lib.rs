@@ -20,26 +20,27 @@ pub use uaifoot_core::rules::{
     PotentialBand, ReviewablePlay, TraitId,
 };
 pub use uaifoot_core::{
-    Attributes, CalendarError, ClubId, CompetitionId, CoreError, Date, EventKind, FaseId,
-    FixedSaveOptions, GameEvent, GameEventKind, GoalkeeperAttrs, Lance, LanceComissao, MatchId,
-    MatchResult, MentalAttrs, ModoJogo, NationId, OpcaoAjustavel, OpcaoFixa, PhysicalAttrs,
-    PlayCall, PlayerId, PlayerMatchRating, PlayerState, RatingBreakdownItem, RatingItemKind,
-    SeasonRatingStats, ShootoutKickOutcome, ShootoutKickRecord, Slug, Stage, TechnicalAttrs,
-    TiebreakMode, TipoPartida, UserCommand, VarReviewMode,
+    Attributes, CalendarError, ClubId, ClubStats, CompetitionId, CoreError, Date, EventKind,
+    FaseId, FixedSaveOptions, GameEvent, GameEventKind, GoalkeeperAttrs, Lance, LanceComissao,
+    MatchId, MatchResult, MentalAttrs, ModoJogo, NationId, OpcaoAjustavel, OpcaoFixa,
+    PhysicalAttrs, PlayCall, PlayerId, PlayerMatchRating, PlayerState, RatingBreakdownItem,
+    RatingItemKind, SeasonRatingStats, ShootoutKickOutcome, ShootoutKickRecord, Slug, Stage,
+    TechnicalAttrs, TiebreakMode, TipoPartida, UserCommand, VarReviewMode,
 };
 pub use uaifoot_core::{Escalacao, GridSlotAssignment, Instrucao, Rodizio, SetPieceTakers};
 pub use uaifoot_save::LIMITE_DESCOMPRIMIDO as MAX_SAVE_BYTES;
 pub use uaifoot_save::{
     FORMAT_VERSION, ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveError, SaveFile,
-    SaveHeader, decode as decode_save, encode as encode_save,
+    SaveHeader, check_size_budget, decode as decode_save, encode as encode_save,
 };
 pub use views::{
     BracketView, CalendarEntryKind, CalendarEntryView, CalendarFilter, CalendarView,
-    CbfRankingRowView, CbfRankingView, GroupTablesView, LeagueTableView, LegView, MatchRatingsView,
-    PlayerRatingView, RatingItemView, ScorerView, SquadPlayerView, SquadView, StandingView,
-    TacticsView, TieView, TitularView, bracket_view, calendar_view, cbf_ranking_view,
-    group_tables_view, league_table_view, match_ratings_view, player_view, project_match_ratings,
-    squad_view, tactics_view,
+    CbfRankingRowView, CbfRankingView, ClubCampaignView, CompetitionHistoryView, GroupTablesView,
+    HistorySeasonView, LeagueTableView, LegView, MatchRatingsView, PhaseTablesView,
+    PlayerRatingView, RatingItemView, ScorerView, SeasonHistoryView, SquadPlayerView, SquadView,
+    StandingView, TacticsView, TieView, TitularView, bracket_view, calendar_view, cbf_ranking_view,
+    group_tables_view, history_seasons, league_table_view, match_ratings_view, player_view,
+    project_match_ratings, season_history_view, squad_view, tactics_view,
 };
 
 #[cfg(test)]

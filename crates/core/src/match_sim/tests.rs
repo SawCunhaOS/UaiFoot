@@ -170,6 +170,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
         season: 2027,
         vagas_continentais: Default::default(),
         reputacao: Default::default(),
+        historico: Default::default(),
     };
     for club in 0..8 {
         let elenco: Vec<PlayerId> = (0..11).map(|n| PlayerId(club * 11 + n)).collect();
