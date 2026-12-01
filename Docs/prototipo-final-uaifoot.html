@@ -1649,6 +1649,25 @@ function renderStars(rating) {
   return `<span class="mono ${cls}" title="Nota média ${r}/10">★ ${r}</span>`;
 }
 
+function renderTrophySvg(kind = 'gold', size = 44) {
+  const palettes = {
+    gold:   { main: '#facc15', hi: '#fef08a', base: '#854d0e' },
+    silver: { main: '#cbd5e1', hi: '#f8fafc', base: '#475569' },
+    lib:    { main: '#e2e8f0', hi: '#ffffff', base: '#78350f' },
+    world:  { main: '#38bdf8', hi: '#bae6fd', base: '#1e3a8a' }
+  };
+  const pal = palettes[kind] || palettes.gold;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true" style="flex-shrink:0;">
+    <path d="M14,8 H34 V19 C34,26 29,30 24,30 C19,30 14,26 14,19 Z" fill="${pal.main}" stroke="${pal.hi}" stroke-width="1.5"/>
+    <path d="M14,11 H8 C8,18 11,22 15,22" fill="none" stroke="${pal.main}" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M34,11 H40 C40,18 37,22 33,22" fill="none" stroke="${pal.main}" stroke-width="2.6" stroke-linecap="round"/>
+    <rect x="21" y="30" width="6" height="7" fill="${pal.main}"/>
+    <rect x="15" y="37" width="18" height="4" rx="2" fill="${pal.base}" stroke="${pal.main}" stroke-width="1"/>
+    <rect x="12" y="41" width="24" height="4" rx="1.5" fill="${pal.base}"/>
+    <circle cx="24" cy="17" r="3.5" fill="${pal.hi}" opacity="0.75"/>
+  </svg>`;
+}
+
 function renderMeter(val, max = 100, label = '') {
   const pct = clamp(Math.round((val / max) * 100), 0, 100);
   const color = pct >= 70 ? 'var(--accent)' : pct >= 45 ? 'var(--amber)' : 'var(--red)';
@@ -1787,7 +1806,7 @@ const APP = {
   font: 'md',
   currentScreen: 'title',
   currentView: 'home',
-  selectedClubFilter: 'Série A',
+  selectedClubFilter: 'Ranking CBF',
   selectedCompTab: 'serie_a',
   selectedTransferTab: 'search',
   selectedSquadTab: 'pro',
@@ -1893,6 +1912,8 @@ function createWorld(opts = {}) {
         pitchQuality: randInt(rng, 76, 96),
         trainingLevel: randInt(rng, 2, 5),
         youthLevel: randInt(rng, 2, 5),
+        cbfPoints: countryDefault === 'BRA' ? Math.round(c.rep * 195 + randInt(rng, -400, 900)) : 0,
+        worldPoints: Math.round(c.rep * 22 + randInt(rng, -40, 120)),
         table: { p:0, j:0, v:0, e:0, d:0, gp:0, gc:0 }
       };
       clubs.push(club);
@@ -2097,6 +2118,21 @@ function createWorld(opts = {}) {
     ],
     nationalCallup: [],
     trophies: ['Campeonato Brasileiro 2021', 'Copa do Brasil 2021', 'Supercopa 2022'],
+    championsHistory: [
+      { year: 2025, comp: 'Série A', clubId: 'bot', runnerUpId: 'pal', coach: 'Artur Jorge', topScorer: 'Igor Jesus (19 gols)', summary: '79 pts · 23V 10E 5D · Campanha histórica', trophyKind: 'gold' },
+      { year: 2025, comp: 'Copa do Brasil', clubId: 'fla', runnerUpId: 'cam', coach: 'Filipe Luís', topScorer: 'Pedro (8 gols)', summary: 'Final: 4 × 1 no agregado', trophyKind: 'silver' },
+      { year: 2025, comp: 'Libertadores', clubId: 'bot', runnerUpId: 'cam', coach: 'Artur Jorge', topScorer: 'Luiz Henrique (7 gols)', summary: 'Final única em Buenos Aires: 3 × 1', trophyKind: 'lib' },
+      { year: 2025, comp: 'Sul-Americana', clubId: 'cru', runnerUpId: 'for', coach: 'Leonardo Jardim', topScorer: 'Kaio Jorge (9 gols)', summary: 'Final em Assunção: 2 × 1', trophyKind: 'silver' },
+      { year: 2025, comp: 'Mundial de Clubes', clubId: 'rma', runnerUpId: 'mci', coach: 'Carlo Ancelotti', topScorer: 'Vinícius Jr (5 gols)', summary: 'Final FIFA: 2 × 0', trophyKind: 'world' },
+      { year: 2024, comp: 'Série A', clubId: 'pal', runnerUpId: 'cam', coach: 'Abel Ferreira', topScorer: 'Paulinho (20 gols)', summary: '70 pts · Título na última rodada', trophyKind: 'gold' },
+      { year: 2024, comp: 'Copa do Brasil', clubId: 'spf', runnerUpId: 'fla', coach: 'Luis Zubeldía', topScorer: 'Calleri (6 gols)', summary: 'Final: 2 × 1 no agregado', trophyKind: 'silver' },
+      { year: 2024, comp: 'Libertadores', clubId: 'flu', runnerUpId: 'boc', coach: 'Mano Menezes', topScorer: 'Germán Cano (13 gols)', summary: 'Final no Maracanã: 2 × 1 (prorrogação)', trophyKind: 'lib' },
+      { year: 2021, comp: 'Série A', clubId: 'cam', runnerUpId: 'fla', coach: 'Cuca', topScorer: 'Hulk (19 gols)', summary: '84 pts · Bicampeão Brasileiro após 50 anos', trophyKind: 'gold' },
+      { year: 2021, comp: 'Copa do Brasil', clubId: 'cam', runnerUpId: 'cap', coach: 'Cuca', topScorer: 'Hulk (8 gols)', summary: 'Final: 6 × 1 no agregado · Tríplice Coroa', trophyKind: 'silver' }
+    ],
+    awardsHistory: [
+      { year: 2025, bestPlayer: 'Estêvão (PAL)', topScorer: 'Igor Jesus (BOT · 19 gols)', bestGk: 'Éverson (CAM)', bestYoung: 'Estêvão (PAL)', bestCoach: 'Artur Jorge (BOT)' }
+    ],
     lastMatchReport: null
   };
 }
@@ -2178,12 +2214,30 @@ function saveToSlot(slotName) {
   }
   updateTitleMeta();
 }
+function migrateSave(s) {
+  if (!s) return s;
+  const fresh = createWorld({ clubId: s.userClubId || 'cam', seed: s.seed || 'UAIFOOT-2026-MG' });
+  if (!Array.isArray(s.championsHistory)) s.championsHistory = fresh.championsHistory;
+  if (!Array.isArray(s.awardsHistory)) s.awardsHistory = fresh.awardsHistory;
+  if (!Array.isArray(s.trophies)) s.trophies = fresh.trophies;
+  if (!Array.isArray(s.records)) s.records = fresh.records;
+  if (!Array.isArray(s.auctions)) s.auctions = fresh.auctions;
+  if (Array.isArray(s.clubs)) {
+    s.clubs.forEach(c => {
+      if (typeof c.cbfPoints !== 'number') c.cbfPoints = c.country === 'BRA' ? Math.round((c.rep || 75) * 195) : 0;
+      if (typeof c.worldPoints !== 'number') c.worldPoints = Math.round((c.rep || 75) * 22);
+    });
+  }
+  s.version = '1.0.0';
+  return s;
+}
+
 function loadFromSlot(saveId) {
   const saves = loadSavesIndex();
   const found = saves.find(s => s.id === saveId);
   if (!found) return;
-  STATE = found.data;
-  toast(`📂 Carregado: ${found.name} (migração v${found.version} ✓)`);
+  STATE = migrateSave(found.data);
+  toast(`📂 Carregado: ${found.name} (migração v${STATE.version} ✓)`);
   showScreen('app');
   navigate('home');
 }
@@ -2210,7 +2264,7 @@ function importSaveFile(ev) {
     try {
       const parsed = JSON.parse(reader.result);
       if (!parsed.clubs || !parsed.players) throw new Error('Formato inválido');
-      STATE = parsed;
+      STATE = migrateSave(parsed);
       toast('⬆️ Save importado e migrado para v1.0.0!');
       showScreen('app');
       navigate('home');
@@ -3703,7 +3757,8 @@ function renderCompetitions() {
   const tabs = [
     ['serie_a','🇧🇷 Série A'], ['serie_b','🇧🇷 Série B'], ['copa','🏆 Copa do Brasil'],
     ['lib','🌎 Libertadores'], ['sula','🌎 Sul-Americana'], ['mundial','🌐 Mundial de Clubes'],
-    ['estaduais','📍 Estaduais'], ['foreign','🌍 Ligas Estrangeiras'], ['records','📜 Recordes Históricos']
+    ['estaduais','📍 Estaduais'], ['foreign','🌍 Ligas Estrangeiras'],
+    ['totw','⭐ Seleção da Rodada'], ['champions','🏅 Campeões & Troféus'], ['records','📜 Recordes Históricos']
   ];
 
   let body = '';
@@ -3781,6 +3836,55 @@ function renderCompetitions() {
           <td>${escHtml(c.league)}</td><td>${c.country}</td><td class="mono">${c.baseOvr}</td><td class="mono">${c.rep}</td>
         </tr>`).join('')}</tbody>
       </table></div></div>`;
+  } else if (tab === 'totw') {
+    const aw = computeSeasonAwards();
+    const coords = PITCH_FORMATIONS_2D['4-3-3'];
+    body = `<div class="card">
+      <div class="card-title"><span>⭐ Seleção da Rodada / Campeonato (4-3-3 · UX-DR32)</span><span class="badge badge-green">Média ★</span></div>
+      <div class="sub-pitch-map" style="min-height:460px;">
+        ${aw.xi.map((p, idx) => {
+          const [bx, by] = coords[idx] || [0.25, 0.5];
+          const leftPct = clamp(by * 88 + 6, 11, 89);
+          const topPct = clamp((1 - bx * 1.72) * 86 + 6, 10, 91);
+          const cl = getClub(p.clubId);
+          return `<div class="sub-node" style="left:${leftPct}%;top:${topPct}%;width:118px;text-align:center;" onclick="openPlayerDrawer('${p.id}')">
+            <div style="display:flex;align-items:center;justify-content:center;gap:4px;">
+              ${renderKit(cl, p.num, 24)}
+              <span class="badge badge-green mono" style="font-size:10px;">★ ${aw.avgR(p).toFixed(1)}</span>
+            </div>
+            <div class="sub-node-name" style="margin-top:3px;">${escHtml(p.name.split(' ')[0])}</div>
+            <div class="muted" style="font-size:9.5px;">${p.pos} · ${escHtml(cl?.abbr || '—')}</div>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>`;
+  } else if (tab === 'champions') {
+    const chList = STATE.championsHistory || [];
+    body = `
+      <div class="card">
+        <div class="card-title"><span>Galeria de Campeões & Troféus (${chList.length} edições)</span><span class="muted">Clique em qualquer conquista para ver detalhes</span></div>
+        <div class="grid-2">
+          ${chList.map((ch, idx) => {
+            const winC = getClub(ch.clubId);
+            const viceC = getClub(ch.runnerUpId);
+            return `<div class="card card-interactive" style="background:var(--surface-2);cursor:pointer;display:flex;align-items:center;gap:14px;" onclick="openChampionDetailModal(${idx})">
+              ${renderTrophySvg(ch.trophyKind, 46)}
+              <div style="flex:1;min-width:0;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
+                  <span class="badge badge-amber mono">${ch.year}</span>
+                  <strong style="font-size:13.5px;">${escHtml(ch.comp)}</strong>
+                </div>
+                <div style="display:flex;align-items:center;gap:7px;margin:4px 0;">
+                  ${winC ? renderCrest(winC, 22) : ''}
+                  <strong class="text-accent">${escHtml(winC ? winC.name : ch.clubId)}</strong>
+                </div>
+                <div class="muted" style="font-size:11.5px;">Vice: ${escHtml(viceC ? viceC.name : '—')} · Téc: ${escHtml(ch.coach)}</div>
+              </div>
+              <span class="badge">Detalhes →</span>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>`;
   } else {
     body = `<div class="card"><div class="card-title">Recordes Históricos (Epic 21)</div>
       <div class="table-wrap"><table>
@@ -3797,50 +3901,107 @@ function renderCompetitions() {
     ${body}`;
 }
 
-/* ==================== 9. CLUBS & COACHES (EPIC 8) ==================== */
+/* ==================== 9. CLUBS, CBF/WORLD RANKING & COACHES (EPIC 3, 4, 8) ==================== */
 function renderClubs() {
-  const f = APP.selectedClubFilter;
-  const list = STATE.clubs.filter(c => f === 'Todas' || c.division === f);
+  const f = APP.selectedClubFilter || 'Ranking CBF';
+  const tabs = ['Ranking CBF','Ranking Mundial','Série A','Série B','Internacional','Todas'];
+  let list = [];
+  if (f === 'Ranking CBF') {
+    list = STATE.clubs.filter(c => c.country === 'BRA').sort((a,b) => (b.cbfPoints||0) - (a.cbfPoints||0));
+  } else if (f === 'Ranking Mundial') {
+    list = [...STATE.clubs].sort((a,b) => (b.worldPoints||0) - (a.worldPoints||0));
+  } else {
+    list = STATE.clubs.filter(c => f === 'Todas' || c.division === f);
+  }
+  const isRanking = f === 'Ranking CBF' || f === 'Ranking Mundial';
   return `
-    <div class="page-header"><h2 class="page-title">Clubes do Mundo</h2></div>
+    <div class="page-header">
+      <div>
+        <h2 class="page-title">${isRanking ? '🏅 ' + f + ' de Clubes' : 'Clubes do Mundo'}</h2>
+        <div class="muted" style="font-size:13px;">Clique em qualquer clube para abrir a ficha completa e sua galeria de troféus.</div>
+      </div>
+    </div>
     <div class="tabs">
-      ${['Série A','Série B','Internacional','Todas'].map(d => `<button class="tab-btn ${f===d?'active':''}" onclick="APP.selectedClubFilter='${d}';renderView()">${d}</button>`).join('')}
+      ${tabs.map(d => `<button class="tab-btn ${f===d?'active':''}" onclick="APP.selectedClubFilter='${d}';renderView()">${d==='Ranking CBF'?'🏅 Ranking CBF':d==='Ranking Mundial'?'🌐 Ranking Mundial':d}</button>`).join('')}
     </div>
     <div class="table-wrap"><table>
-      <thead><tr><th>Clube</th><th>Divisão</th><th>País/UF</th><th>Técnico</th><th>Estádio</th><th>Força</th><th>Reputação</th></tr></thead>
-      <tbody>${list.map(c => `<tr>
-        <td><span style="display:inline-flex;align-items:center;gap:7px;">${renderCrest(c,22)} <a class="link-entity" onclick="openClubDrawer('${c.id}')">${escHtml(c.name)}</a></span></td>
-        <td>${escHtml(c.division)}</td>
-        <td>${escHtml(c.uf || c.country)}</td>
-        <td>${escHtml(c.coachName)}</td>
-        <td class="muted">${escHtml(c.stadium)}</td>
-        <td class="mono"><strong>${getClubAvgOvr(c.id)}</strong></td>
-        <td class="mono">${c.rep}</td>
-      </tr>`).join('')}</tbody>
+      <thead><tr>
+        ${isRanking ? '<th>#</th>' : ''}
+        <th>Clube</th><th>Divisão</th><th>País/UF</th><th>Técnico</th>
+        ${isRanking ? '<th class="mono">Pontos</th><th class="mono">Títulos</th>' : '<th>Estádio</th>'}
+        <th>Força</th><th>Reputação</th>
+      </tr></thead>
+      <tbody>${list.map((c, idx) => {
+        const titlesCnt = (STATE.championsHistory || []).filter(ch => ch.clubId === c.id).length;
+        const pts = f === 'Ranking CBF' ? (c.cbfPoints || 0).toLocaleString('pt-BR') : (c.worldPoints || 0).toLocaleString('pt-BR');
+        return `<tr class="${c.id===STATE.userClubId?'row-highlight':''}">
+          ${isRanking ? `<td class="mono"><strong>${idx+1}º</strong></td>` : ''}
+          <td><span style="display:inline-flex;align-items:center;gap:7px;">${renderCrest(c,22)} <a class="link-entity" onclick="openClubDrawer('${c.id}')">${escHtml(c.name)}</a></span></td>
+          <td>${escHtml(c.division)}</td>
+          <td>${escHtml(c.uf || c.country)}</td>
+          <td>${escHtml(c.coachName)}</td>
+          ${isRanking ? `<td class="mono text-accent"><strong>${pts}</strong></td><td class="mono">${titlesCnt ? '🏆 ' + titlesCnt : '—'}</td>` : `<td class="muted">${escHtml(c.stadium)}</td>`}
+          <td>${renderOvrPill(getClubAvgOvr(c.id))}</td>
+          <td class="mono">${c.rep}</td>
+        </tr>`;
+      }).join('')}</tbody>
     </table></div>`;
 }
 
 function renderCoaches() {
   const sorted = [...STATE.coaches].sort((a,b) => b.points - a.points);
   return `
-    <div class="page-header"><h2 class="page-title">Ranking Nacional de Técnicos</h2></div>
+    <div class="page-header">
+      <div>
+        <h2 class="page-title">Ranking Nacional de Técnicos</h2>
+        <div class="muted" style="font-size:13px;">Clique no nome do técnico para ver sua ficha, títulos e estilo de jogo.</div>
+      </div>
+    </div>
     <div class="table-wrap"><table>
       <thead><tr><th>#</th><th>Técnico</th><th>Clube</th><th>Idade</th><th>Estilo</th><th>Nota</th><th>Títulos</th><th>Pontos</th></tr></thead>
       <tbody>${sorted.map((co, i) => {
         const cl = getClub(co.clubId);
         const isMe = co.clubId === STATE.userClubId;
         return `<tr class="${isMe?'row-highlight':''}">
-          <td class="mono">${i+1}</td>
-          <td><strong>${escHtml(co.name)}</strong> ${isMe?'<span class="badge badge-green">Você</span>':''}</td>
+          <td class="mono"><strong>${i+1}º</strong></td>
+          <td><a class="link-entity" onclick="openCoachDrawer('${co.id}')">${escHtml(co.name)}</a> ${isMe?'<span class="badge badge-green">Você</span>':''}</td>
           <td>${cl ? `<a class="link-entity" onclick="openClubDrawer('${cl.id}')">${escHtml(cl.name)}</a>` : 'Livre'}</td>
           <td class="mono">${co.age}</td>
           <td><span class="badge">${escHtml(co.style)}</span></td>
           <td>${renderStars(co.rating)}</td>
-          <td class="mono">${co.titles}</td>
+          <td class="mono">${co.titles ? '🏆 ' + co.titles : '0'}</td>
           <td class="mono"><strong>${co.points}</strong></td>
         </tr>`;
       }).join('')}</tbody>
     </table></div>`;
+}
+
+function openCoachDrawer(coachId) {
+  const co = STATE.coaches.find(x => x.id === coachId);
+  if (!co) return;
+  const cl = getClub(co.clubId);
+  const wonTitles = (STATE.championsHistory || []).filter(ch => ch.coach === co.name);
+  openDrawer(`Ficha do Técnico`, `
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
+      ${cl ? renderCrest(cl, 46) : '<div class="badge" style="padding:12px;">👔</div>'}
+      <div>
+        <h3>${escHtml(co.name)}</h3>
+        <div class="muted" style="font-size:12.5px;">${co.age} anos · ${cl ? escHtml(cl.name) : 'Sem clube'} · Estilo: <strong>${escHtml(co.style)}</strong></div>
+      </div>
+    </div>
+    <div class="grid-3" style="margin-bottom:14px;">
+      <div class="card" style="padding:10px;text-align:center;"><div class="muted" style="font-size:11px;">Pontos</div><div class="mono text-accent" style="font-size:20px;font-weight:800;">${co.points}</div></div>
+      <div class="card" style="padding:10px;text-align:center;"><div class="muted" style="font-size:11px;">Nota Média</div><div style="font-size:16px;font-weight:800;">${renderStars(co.rating)}</div></div>
+      <div class="card" style="padding:10px;text-align:center;"><div class="muted" style="font-size:11px;">Títulos</div><div class="mono" style="font-size:20px;font-weight:800;">🏆 ${co.titles}</div></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Conquistas Registradas</div>
+      ${wonTitles.length ? wonTitles.map(ch => `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--border-soft);font-size:13px;">
+          <span>🏆 <strong>${escHtml(ch.comp)} ${ch.year}</strong></span>
+          <span class="muted">${escHtml(getClub(ch.clubId)?.name || '')}</span>
+        </div>`).join('') : '<div class="muted" style="font-size:12.5px;">Nenhuma conquista recente registrada no histórico desta base.</div>'}
+    </div>`);
 }
 
 /* ==================== 10. TRANSFERS, CONTRACTS & AUCTION (EPICS 11 & 19) ==================== */
@@ -4008,11 +4169,28 @@ function renderMyClub() {
 
   let body = '';
   if (tab === 'finance') {
+    const months = ['Jan','Fev','Mar','Abr','Mai','Jun'];
+    const base = Math.max(5000000, club.cash);
+    const series = [base*0.86, base*0.91, base, base*1.04, base*1.09, base*1.15];
+    const maxV = Math.max(...series, 1);
+    const barsSvg = `<svg viewBox="0 0 540 120" style="width:100%;height:120px;display:block;">
+      ${series.map((val, i) => {
+        const h = Math.round((val / maxV) * 82);
+        const x = 24 + i * 86;
+        return `<rect x="${x}" y="${96-h}" width="46" height="${h}" rx="5" fill="${i===2?'#4ade80':'rgba(74,222,128,0.42)'}"/>
+          <text x="${x+23}" y="${90-h}" text-anchor="middle" fill="#e8efea" font-size="10" font-family="Space Grotesk,monospace">${fmtMoney(val)}</text>
+          <text x="${x+23}" y="112" text-anchor="middle" fill="#9fb0a5" font-size="11">${months[i]}</text>`;
+      }).join('')}
+    </svg>`;
     body = `
       <div class="grid-3" style="margin-bottom:14px;">
         <div class="card"><div class="card-title">Saldo em Caixa</div><div class="mono" style="font-size:24px;font-weight:800;color:var(--accent);">${fmtMoney(club.cash)}</div></div>
         <div class="card"><div class="card-title">Receita Patrocínios/mês</div><div class="mono" style="font-size:24px;font-weight:800;color:var(--blue);">${fmtMoney(spInc)}</div></div>
         <div class="card"><div class="card-title">Folha Salarial/mês</div><div class="mono" style="font-size:24px;font-weight:800;color:var(--amber);">${fmtMoney(wages)}</div></div>
+      </div>
+      <div class="card" style="margin-bottom:14px;">
+        <div class="card-title"><span>📈 Evolução & Projeção de Caixa (Story 10.7)</span><span class="badge badge-green">Mês atual em destaque</span></div>
+        ${barsSvg}
       </div>
       <div class="card"><div class="card-title">Extrato Financeiro</div>
         <div class="table-wrap"><table>
@@ -4064,8 +4242,23 @@ function renderMyClub() {
         <div class="muted" style="font-size:12.5px;">Meta: ${escHtml(sp.goal)} · Bônus: ${fmtMoney(sp.bonus)}</div>
       </div>`).join('')}</div>`;
   } else {
-    body = `<div class="card"><div class="card-title">Galeria de Troféus — ${escHtml(club.name)}</div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;">${STATE.trophies.map(tr => `<div class="badge badge-amber" style="padding:8px 12px;font-size:13px;">🏆 ${escHtml(tr)}</div>`).join('')}</div></div>`;
+    const myTitles = (STATE.championsHistory || []).map((ch, idx) => ({ ch, idx })).filter(x => x.ch.clubId === club.id);
+    body = `<div class="card">
+      <div class="card-title"><span>Sala de Troféus — ${escHtml(club.name)}</span><span class="badge badge-amber">${myTitles.length + STATE.trophies.length} conquistas</span></div>
+      ${myTitles.length ? `<div class="grid-2" style="margin-bottom:14px;">
+        ${myTitles.map(({ch, idx}) => `
+          <div class="card card-interactive" style="background:var(--surface-2);cursor:pointer;display:flex;align-items:center;gap:12px;" onclick="openChampionDetailModal(${idx})">
+            ${renderTrophySvg(ch.trophyKind, 48)}
+            <div>
+              <span class="badge badge-amber mono">${ch.year}</span>
+              <div style="font-weight:800;font-size:14px;margin-top:3px;">${escHtml(ch.comp)}</div>
+              <div class="muted" style="font-size:12px;">${escHtml(ch.summary)}</div>
+            </div>
+          </div>`).join('')}
+      </div>` : ''}
+      <div class="card-title">Outros Troféus Históricos</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">${STATE.trophies.map(tr => `<div class="badge badge-amber" style="padding:8px 12px;font-size:13px;">🏆 ${escHtml(tr)}</div>`).join('')}</div>
+    </div>`;
   }
 
   return `
@@ -4156,7 +4349,10 @@ function renderCareer() {
         <h2 class="page-title">Carreira — ${escHtml(c.name)}</h2>
         <div class="muted" style="font-size:13px;">${c.age} anos · Reputação ${c.rep}/99 · Licença ${c.license}</div>
       </div>
-      <button class="btn-primary btn-sm" onclick="openEndSeasonModal()">🏁 Simular Relatório de Fim de Temporada</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn-red btn-sm" onclick="openDismissalModal()">⚡ Simular Demissão (E4/E6)</button>
+        <button class="btn-primary btn-sm" onclick="openEndSeasonModal()">🏁 Simular Relatório de Fim de Temporada</button>
+      </div>
     </div>
     <div class="grid-2" style="margin-bottom:14px;">
       <div class="card">
@@ -4308,6 +4504,7 @@ function renderSettings() {
         <p style="font-size:13px;margin-bottom:8px;"><strong>UaiFoot 1.0.0</strong> (Protótipo Funcional Completo — Epics 1 a 21)</p>
         <p class="muted" style="font-size:12.5px;">Pack ativo: <code>${escHtml(STATE.packId)}</code> · Seed: <code>${escHtml(STATE.seed)}</code></p>
         <p class="muted" style="font-size:12.5px;margin-top:6px;">Licença aberta · 100% offline no navegador · Sem chamadas ao motor Rust neste protótipo.</p>
+        <div style="margin-top:12px;"><button class="btn-sm" onclick="downloadBugReport()">🐞 Gerar Relatório de Bug / Replay (Story 6.16)</button></div>
       </div>
     </div>`;
 }
@@ -4378,6 +4575,7 @@ function openClubDrawer(cid) {
   const c = getClub(cid);
   if (!c) return;
   const squad = getClubPlayers(c.id, false).sort((a,b) => b.ovr - a.ovr);
+  const clubTitles = (STATE.championsHistory || []).map((ch, idx) => ({ ch, idx })).filter(x => x.ch.clubId === c.id);
   openDrawer(`Ficha do Clube`, `
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
       ${renderCrest(c, 48)}
@@ -4385,13 +4583,61 @@ function openClubDrawer(cid) {
     </div>
     <div class="grid-2" style="margin-bottom:14px;font-size:12.5px;">
       <div class="card" style="padding:10px;">Técnico: <strong>${escHtml(c.coachName)}</strong></div>
-      <div class="card" style="padding:10px;">Força Média: <strong class="mono text-accent">${getClubAvgOvr(c.id)}</strong></div>
+      <div class="card" style="padding:10px;">Força Média: <strong class="mono text-accent">${getClubAvgOvr(c.id)}</strong> · Rep ${c.rep}</div>
     </div>
+    ${clubTitles.length ? `
+      <div class="card-title">🏆 Troféus Conquistados (${clubTitles.length})</div>
+      <div style="display:flex;flex-direction:column;gap:7px;margin-bottom:14px;">
+        ${clubTitles.map(({ch, idx}) => `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;background:var(--surface-2);border-radius:8px;cursor:pointer;" onclick="closeDrawer();openChampionDetailModal(${idx})">
+            <div style="display:flex;align-items:center;gap:8px;">
+              ${renderTrophySvg(ch.trophyKind, 28)}
+              <div><strong style="font-size:12.5px;">${escHtml(ch.comp)} ${ch.year}</strong><div class="muted" style="font-size:11px;">Téc: ${escHtml(ch.coach)}</div></div>
+            </div>
+            <span class="badge">Ver →</span>
+          </div>`).join('')}
+      </div>` : ''}
     <div class="card-title">Principais Jogadores</div>
     ${squad.slice(0, 12).map(p => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-soft);font-size:13px;">
       <span><span class="badge">${p.pos}</span> <a class="link-entity" onclick="openPlayerDrawer('${p.id}')">${escHtml(p.name)}</a></span>
       <strong class="mono">${p.ovr}</strong>
     </div>`).join('')}`);
+}
+
+function openChampionDetailModal(idx) {
+  const ch = (STATE.championsHistory || [])[idx];
+  if (!ch) return;
+  const winC = getClub(ch.clubId);
+  const viceC = getClub(ch.runnerUpId);
+  openModal(`🏆 Detalhes da Conquista — ${ch.comp} ${ch.year}`, `
+    <div style="display:flex;align-items:center;gap:18px;padding:14px;background:var(--surface-2);border:1px solid var(--accent-border);border-radius:12px;margin-bottom:14px;">
+      ${renderTrophySvg(ch.trophyKind, 72)}
+      <div style="flex:1;">
+        <span class="badge badge-amber mono">${ch.year} · ${escHtml(ch.comp)}</span>
+        <div style="display:flex;align-items:center;gap:10px;margin:8px 0 4px;">
+          ${winC ? renderCrest(winC, 34) : ''}
+          <h2 class="text-accent" style="margin:0;">${escHtml(winC ? winC.name : ch.clubId)}</h2>
+        </div>
+        <div class="muted" style="font-size:13px;">${escHtml(ch.summary)}</div>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="card" style="background:var(--surface-2);">
+        <div class="card-title">🥈 Vice-Campeão</div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          ${viceC ? renderCrest(viceC, 24) : ''}
+          <strong>${escHtml(viceC ? viceC.name : '—')}</strong>
+        </div>
+      </div>
+      <div class="card" style="background:var(--surface-2);">
+        <div class="card-title">👔 Técnico Campeão</div>
+        <strong>${escHtml(ch.coach)}</strong>
+      </div>
+      <div class="card" style="background:var(--surface-2);grid-column:1 / -1;">
+        <div class="card-title">⚽ Artilheiro da Edição</div>
+        <strong class="text-accent">${escHtml(ch.topScorer)}</strong>
+      </div>
+    </div>`, `<button class="btn-primary" onclick="closeModal()">Fechar</button>`);
 }
 
 function openModal(title, bodyHtml, footerHtml = '', wide = false) {
@@ -4440,21 +4686,86 @@ function closeModal() { document.getElementById('modal-root').innerHTML = ''; }
 function openCompareModal() {
   const ps = APP.compareIds.map(getPlayer).filter(Boolean);
   if (ps.length < 2) return;
+  const det = (p, base, off) => clamp(Math.round(base + off), 30, 99);
   const rows = [
-    ['Força', p => p.ovr], ['Potencial', p => p.pot], ['Idade', p => p.age],
-    ['Ataque', p => p.attrs.atk], ['Defesa', p => p.attrs.def], ['Físico', p => p.attrs.phy],
-    ['Técnica', p => p.attrs.tec], ['Mental', p => p.attrs.men], ['Salário', p => fmtMoney(p.wage)]
+    ['Força Geral', p => p.ovr], ['Potencial', p => p.pot], ['Idade', p => p.age],
+    ['1. Finalização', p => det(p, p.attrs.atk, 2)], ['2. Passe Curto', p => det(p, p.attrs.tec, 1)],
+    ['3. Drible', p => det(p, p.attrs.tec, -1)], ['4. Cruzamento', p => det(p, (p.attrs.tec+p.attrs.atk)/2, -2)],
+    ['5. Cabeceio', p => det(p, (p.attrs.atk+p.attrs.phy)/2, 0)], ['6. Desarme', p => det(p, p.attrs.def, 2)],
+    ['7. Marcação', p => det(p, p.attrs.def, -1)], ['8. Posicionamento', p => det(p, p.attrs.men, 1)],
+    ['9. Velocidade', p => det(p, p.attrs.phy, 2)], ['10. Resistência', p => det(p, p.attrs.phy, 0)],
+    ['11. Força Física', p => det(p, p.attrs.phy, -2)], ['12. Agilidade', p => det(p, (p.attrs.phy+p.attrs.tec)/2, 1)],
+    ['13. Visão de Jogo', p => det(p, p.attrs.men, 2)], ['14. Decisão', p => det(p, p.attrs.men, 0)],
+    ['15. Compostura', p => det(p, p.attrs.men, -1)], ['16. Liderança', p => det(p, p.attrs.men, p.trait==='Líder'?8:-3)],
+    ['Salário Mensal', p => fmtMoney(p.wage)]
   ];
-  openModal('📊 Comparador de Jogadores (Epic 21)', `
-    <div class="table-wrap"><table>
+  openModal('📊 Comparador de Jogadores — 16 Atributos (Story 21.1)', `
+    <div class="table-wrap" style="max-height:460px;overflow-y:auto;"><table>
       <thead><tr><th>Atributo</th>${ps.map(p => `<th>${escHtml(p.name)} (${p.pos})</th>`).join('')}</tr></thead>
       <tbody>${rows.map(([lbl, fn]) => {
         const vals = ps.map(fn);
         const numVals = vals.map(v => typeof v === 'number' ? v : -1);
         const maxV = Math.max(...numVals);
-        return `<tr><td><strong>${lbl}</strong></td>${vals.map((v,i) => `<td class="mono ${typeof v==='number'&&v===maxV&&lbl!=='Idade'?'text-accent':''}">${v===maxV&&typeof v==='number'&&lbl!=='Idade'?'<strong>'+v+'</strong>':v}</td>`).join('')}</tr>`;
+        const baseV = typeof vals[0] === 'number' ? vals[0] : null;
+        return `<tr><td><strong>${lbl}</strong></td>${vals.map((v,i) => {
+          const isNum = typeof v === 'number' && lbl !== 'Idade';
+          const delta = (isNum && i > 0 && baseV !== null) ? v - baseV : null;
+          const dHtml = delta !== null && delta !== 0 ? ` <span class="mono" style="font-size:10.5px;color:${delta>0?'var(--accent)':'var(--red)'};">(${delta>0?'+':''}${delta})</span>` : '';
+          return `<td class="mono ${isNum && v===maxV?'text-accent':''}">${isNum && v===maxV?'<strong>'+v+'</strong>':v}${dHtml}</td>`;
+        }).join('')}</tr>`;
       }).join('')}</tbody>
-    </table></div>`, `<button onclick="APP.compareIds=[];closeModal();renderView()">Limpar Seleção</button><button class="btn-primary" onclick="closeModal()">Fechar</button>`, true);
+    </table></div>`, `<button onclick="APP.compareIds=[];closeModal();renderView()">Limpar Seleção</button><button class="btn-primary" onclick="closeModal()">Fechar</button>`, 'xl');
+}
+
+function openDismissalModal() {
+  const club = getUserClub();
+  const fine = STATE.coach.fine || 4500000;
+  const offers = STATE.clubs.filter(c => c.id !== club.id && c.division === 'Série A').slice(0, 3);
+  openModal(`🚨 Comunicado da Diretoria — Demissão (${club.name})`, `
+    <div class="card" style="background:var(--red-dim);border-color:rgba(248,113,113,0.45);margin-bottom:14px;">
+      <h4 class="text-red" style="margin-bottom:4px;">Você foi desligado do comando do ${escHtml(club.name)}</h4>
+      <div style="font-size:13px;">A diretoria optou pela troca no comando técnico. Multa rescisória creditada: <strong class="mono text-accent">${fmtMoney(fine)}</strong> · Reputação: <strong>${Math.max(20, STATE.coach.rep - 4)}</strong> (−4).</div>
+    </div>
+    <div class="card-title">Novas Propostas Disponíveis (Dança das Cadeiras · Story 4.8 / 6.15)</div>
+    <div class="grid-3">
+      ${offers.map(o => `<div class="card" style="background:var(--surface-2);display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;align-items:center;gap:8px;">${renderCrest(o, 28)}<strong>${escHtml(o.name)}</strong></div>
+        <div class="muted" style="font-size:12px;">Força ${getClubAvgOvr(o.id)} · Caixa ${fmtMoney(o.cash)}</div>
+        <button class="btn-primary btn-sm" onclick="acceptNewClubAfterDismissal('${o.id}')">Assumir Clube</button>
+      </div>`).join('')}
+    </div>`, `<button onclick="closeModal()">Cancelar Simulação</button>`, true);
+}
+
+function acceptNewClubAfterDismissal(newClubId) {
+  STATE.coach.rep = Math.max(20, STATE.coach.rep - 4);
+  STATE.userClubId = newClubId;
+  STATE.coach.boardTrust = 72;
+  STATE.coach.fanTrust = 75;
+  STATE.tactics.lineup = autoPickLineup(getClubPlayers(newClubId, false), STATE.tactics.formation);
+  const nc = getUserClub();
+  nc.coachName = STATE.coach.name;
+  STATE.feed.unshift({ date: STATE.date, tag: 'Mercado', text: `👔 ${STATE.coach.name} assume o comando do ${nc.name}!` });
+  closeModal();
+  toast(`👔 Novo desafio! Você agora comanda o ${nc.name}!`);
+  navigate('home');
+}
+
+function downloadBugReport() {
+  const report = {
+    app: 'UaiFoot 1.0.0 Prototype',
+    exportedAt: new Date().toISOString(),
+    seed: STATE.seed,
+    season: STATE.season,
+    date: STATE.date,
+    userClubId: STATE.userClubId,
+    feedTail: STATE.feed.slice(0, 10)
+  };
+  const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `uaifoot-bug-report-${STATE.seed}.json`;
+  a.click();
+  toast('🐞 Relatório de diagnóstico/replay baixado!');
 }
 
 function openSearchModal() {
@@ -4491,44 +4802,130 @@ function openShortcutsModal() {
     </div>`);
 }
 
-function openEndSeasonModal() {
+function computeSeasonAwards() {
+  const serieAClubIds = new Set(STATE.clubs.filter(c => c.division === 'Série A').map(c => c.id));
+  const pool = STATE.players.filter(p => serieAClubIds.has(p.clubId) && !p.isYouth);
+  const avgR = p => p.ratings.length ? (p.ratings.reduce((a,b)=>a+b,0)/p.ratings.length) : (6.0 + (p.ovr - 70) * 0.08);
+  const bestPlayer = [...pool].sort((a,b) => (avgR(b) + b.goals * 0.12) - (avgR(a) + a.goals * 0.12))[0];
+  const topScorer = [...pool].sort((a,b) => (b.goals - a.goals) || (b.ovr - a.ovr))[0];
+  const bestGk = [...pool].filter(p => p.pos === 'GOL').sort((a,b) => avgR(b) - avgR(a))[0];
+  const bestYoung = [...pool].filter(p => p.age <= 22).sort((a,b) => avgR(b) - avgR(a))[0] || bestPlayer;
   const tbl = getSortedTable('Série A');
   const champ = tbl[0];
+  const bestCoach = STATE.coaches.find(c => c.clubId === champ.id) || STATE.coaches[0];
+
+  // Seleção do Campeonato (4-3-3)
+  const pickPos = (pos, n) => pool.filter(p => p.pos === pos).sort((a,b) => avgR(b) - avgR(a)).slice(0, n);
+  const xi = [...pickPos('GOL',1), ...pickPos('LAT',2), ...pickPos('ZAG',2), ...pickPos('VOL',1), ...pickPos('MEI',2), ...pickPos('ATA',3)];
+  return { bestPlayer, topScorer, bestGk, bestYoung, bestCoach, champ, vice: tbl[1], xi, avgR };
+}
+
+function openEndSeasonModal() {
+  const tbl = getSortedTable('Série A');
+  const aw = computeSeasonAwards();
+  const champ = aw.champ;
   const club = getUserClub();
   const myPos = tbl.findIndex(c => c.id === club.id) + 1;
   const seasonRating = myPos <= 4 ? 8.6 : myPos <= 8 ? 7.2 : myPos <= 15 ? 6.1 : 4.5;
-  openModal(`🏁 Relatório de Fim de Temporada ${STATE.season}`, `
-    <div class="grid-3" style="margin-bottom:14px;">
-      <div class="card" style="text-align:center;"><div class="muted" style="font-size:11px;">Campeão Série A</div><strong class="text-accent">${escHtml(champ.name)}</strong></div>
-      <div class="card" style="text-align:center;"><div class="muted" style="font-size:11px;">Sua Posição</div><strong class="mono">${myPos}º lugar</strong></div>
-      <div class="card" style="text-align:center;"><div class="muted" style="font-size:11px;">Nota da Temporada</div><strong>${renderStars(seasonRating)}</strong></div>
+  const clubOf = p => (p && getClub(p.clubId)) ? getClub(p.clubId).abbr : '—';
+
+  openModal(`🏁 Fim de Temporada ${STATE.season} — Prêmios & Melhores do Ano`, `
+    <div style="display:flex;align-items:center;gap:14px;padding:12px 14px;background:var(--surface-2);border:1px solid var(--accent-border);border-radius:10px;margin-bottom:14px;flex-wrap:wrap;">
+      ${renderTrophySvg('gold', 52)}
+      <div style="flex:1;min-width:200px;">
+        <div class="muted" style="font-size:11.5px;text-transform:uppercase;font-weight:700;">Campeão Brasileiro ${STATE.season}</div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:3px;">
+          ${renderCrest(champ, 26)}
+          <strong class="text-accent" style="font-size:18px;">${escHtml(champ.name)}</strong>
+          <span class="badge mono">${champ.table.p} pts</span>
+        </div>
+      </div>
+      <div style="text-align:right;">
+        <div class="muted" style="font-size:11.5px;">Sua Campanha (${escHtml(club.abbr)})</div>
+        <div class="mono" style="font-size:15px;font-weight:800;">${myPos}º lugar · ${renderStars(seasonRating)}</div>
+      </div>
     </div>
-    <p class="muted" style="font-size:13px;margin-bottom:10px;">
-      ${myPos <= 4 ? 'A diretoria está entusiasmada com a campanha! Seu contrato foi valorizado e a reputação subiu +4.' : 'Campanha encerrada. A diretoria espera evolução na próxima temporada.'}
-    </p>
+
+    <div class="card-title">🌟 Melhores do Ano — Prêmios Individuais ${STATE.season}</div>
+    <div class="grid-3" style="margin-bottom:14px;">
+      <div class="card" style="background:var(--surface-2);padding:10px;">
+        <div class="muted" style="font-size:11px;">🥇 Bola de Ouro (Craque)</div>
+        <strong class="text-accent">${escHtml(aw.bestPlayer?.name || '—')}</strong>
+        <div class="muted" style="font-size:11.5px;">${clubOf(aw.bestPlayer)} · ${renderStars(aw.avgR(aw.bestPlayer))}</div>
+      </div>
+      <div class="card" style="background:var(--surface-2);padding:10px;">
+        <div class="muted" style="font-size:11px;">⚽ Artilheiro</div>
+        <strong>${escHtml(aw.topScorer?.name || '—')}</strong>
+        <div class="muted" style="font-size:11.5px;">${clubOf(aw.topScorer)} · ${aw.topScorer?.goals || 0} gols</div>
+      </div>
+      <div class="card" style="background:var(--surface-2);padding:10px;">
+        <div class="muted" style="font-size:11px;">🧤 Melhor Goleiro</div>
+        <strong>${escHtml(aw.bestGk?.name || '—')}</strong>
+        <div class="muted" style="font-size:11.5px;">${clubOf(aw.bestGk)} · ${renderStars(aw.avgR(aw.bestGk))}</div>
+      </div>
+      <div class="card" style="background:var(--surface-2);padding:10px;">
+        <div class="muted" style="font-size:11px;">🌱 Revelação Sub-22</div>
+        <strong>${escHtml(aw.bestYoung?.name || '—')}</strong>
+        <div class="muted" style="font-size:11.5px;">${clubOf(aw.bestYoung)} · ${aw.bestYoung?.age || 20} anos</div>
+      </div>
+      <div class="card" style="background:var(--surface-2);padding:10px;grid-column:span 2;">
+        <div class="muted" style="font-size:11px;">👔 Melhor Técnico</div>
+        <strong>${escHtml(aw.bestCoach?.name || champ.coachName)}</strong>
+        <div class="muted" style="font-size:11.5px;">${escHtml(champ.name)} · Campeão Série A ${STATE.season}</div>
+      </div>
+    </div>
+
+    <div class="card" style="background:var(--surface-2);margin-bottom:12px;">
+      <div class="card-title">⭐ Seleção do Campeonato ${STATE.season} (11 Titulares)</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        ${aw.xi.map(p => `<span class="badge" style="padding:5px 8px;"><strong>${p.pos}</strong> ${escHtml(p.name.split(' ')[0])} (${clubOf(p)}) · ${aw.avgR(p).toFixed(1)}★</span>`).join('')}
+      </div>
+    </div>
+
     <div class="badge badge-amber">⬇️ Rebaixados: ${tbl.slice(-4).map(c=>c.abbr).join(', ')} · ⬆️ Promovidos: SPT, CEA, AME, CFC</div>
   `, `<button onclick="closeModal()">Fechar</button>
-      <button class="btn-primary" onclick="startNextSeason(${myPos},${seasonRating})">Avançar para Temporada ${STATE.season+1} →</button>`);
+      <button class="btn-primary" onclick="startNextSeason(${myPos},${seasonRating})">Avançar para Temporada ${STATE.season+1} →</button>`, 'xl');
 }
 
 function startNextSeason(myPos, rating) {
+  STATE = migrateSave(STATE);
   const club = getUserClub();
+  const aw = computeSeasonAwards();
+  const champ = aw.champ || club;
   STATE.coach.history.unshift({ season: STATE.season, club: club.name, leaguePos: `${myPos}º (Série A)`, titles: myPos===1?'Série A':'—', rating });
   if (myPos === 1) STATE.trophies.unshift(`Campeonato Brasileiro ${STATE.season}`);
+  STATE.championsHistory.unshift({
+    year: STATE.season, comp: 'Série A', clubId: champ.id, runnerUpId: aw.vice?.id || 'pal',
+    coach: champ.coachName, topScorer: `${aw.topScorer?.name || '—'} (${aw.topScorer?.goals || 0} gols)`,
+    summary: `${champ.table.p} pts · ${champ.table.v}V ${champ.table.e}E ${champ.table.d}D`, trophyKind: 'gold'
+  });
+  STATE.awardsHistory.unshift({
+    year: STATE.season,
+    bestPlayer: `${aw.bestPlayer?.name || '—'} (${getClub(aw.bestPlayer?.clubId)?.abbr || ''})`,
+    topScorer: `${aw.topScorer?.name || '—'} (${aw.topScorer?.goals || 0} gols)`,
+    bestGk: `${aw.bestGk?.name || '—'}`, bestYoung: `${aw.bestYoung?.name || '—'}`, bestCoach: champ.coachName
+  });
   STATE.season++;
   STATE.coach.age++;
   STATE.coach.rep = clamp(STATE.coach.rep + (myPos <= 4 ? 4 : 1), 1, 99);
   STATE.date = `${STATE.season}-03-01`;
+  APP.calYear = STATE.season;
+  APP.calMonth = 2;
+  APP.calSelectedDate = STATE.date;
   STATE.clubs.forEach(c => c.table = { p:0, j:0, v:0, e:0, d:0, gp:0, gc:0 });
   STATE.players.forEach(p => { p.age++; p.goals = 0; p.ratings = []; if (p.age <= 23 && p.ovr < p.pot) p.ovr++; });
+  STATE.schedule = STATE.schedule.filter(rd => !rd.isFriendly);
   STATE.schedule.forEach(rd => {
     rd.date = rd.date.replace(/^\d{4}/, String(STATE.season));
     rd.matches.forEach(m => { m.played = false; m.hg = null; m.ag = null; });
   });
   STATE.training.peneiraDone = false;
+  saveToSlot(`${club.name} · ${STATE.season}`);
   closeModal();
-  toast(`🎉 Bem-vindo à Temporada ${STATE.season}!`);
+  toast(`🎉 Bem-vindo à Temporada ${STATE.season}! Campeões e prêmios registrados.`);
+  updateShellChrome();
   navigate('home');
+  renderView();
 }
 </script>
 
@@ -4669,6 +5066,140 @@ function openLiveMatch(roundObj, matchObj) {
   renderLiveMatchShell();
   syncLiveUI();
   startLiveLoops();
+  openPreMatchModal();
+}
+
+function openPreMatchModal() {
+  const L = LIVE;
+  if (!L) return;
+  const formDots = (id) => {
+    const r = makeRng(STATE.seed + '-form-' + id);
+    return Array.from({length:5}, () => {
+      const v = r();
+      return v < 0.5 ? '<span class="form-dot v">V</span>' : v < 0.78 ? '<span class="form-dot e">E</span>' : '<span class="form-dot d">D</span>';
+    }).join('');
+  };
+  const renderXiCol = (club, squad, formLabel) => `
+    <div class="card" style="background:var(--surface-2);">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          ${renderCrest(club, 32)}
+          <div><strong>${escHtml(club.name)}</strong><div class="muted" style="font-size:11px;">${formLabel} · Força ${getClubAvgOvr(club.id)}</div></div>
+        </div>
+        <div class="form-dots">${formDots(club.id)}</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:4px;">
+        ${squad.map(p => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 6px;background:var(--surface);border-radius:5px;">
+          <span><span class="sub-pos-tag ${p.pos}">${p.pos}</span> #${p.num} ${escHtml(p.fullName)}</span>
+          <strong class="mono">F${p.ovr}</strong>
+        </div>`).join('')}
+      </div>
+    </div>`;
+
+  openModal(`📋 Pré-Jogo — ${L.home.name} × ${L.away.name} (${L.roundObj.comp})`, `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
+      <span class="muted" style="font-size:12.5px;">🏟️ ${escHtml(L.home.stadium)} · ${L.weather} · Árbitro: <strong>${escHtml(L.referee)}</strong></span>
+      ${L.derby ? `<span class="badge badge-amber">🔥 Clássico: ${escHtml(L.derby)}</span>` : '<span class="badge badge-green">VAR ' + (STATE.options.varEnabled?'Ativo':'Off') + '</span>'}
+    </div>
+    <div class="grid-2">
+      ${renderXiCol(L.home, L.homePlayers, L.homeForm)}
+      ${renderXiCol(L.away, L.awayPlayers, L.awayForm)}
+    </div>`, `
+    <button onclick="closeModal();exitLiveMatch(false);navigate('tactics')">📋 Ajustar Tática</button>
+    <button onclick="closeModal()">Ver Campo 2D</button>
+    <button class="btn-primary" onclick="closeModal();if(!LIVE.running)toggleLivePlay()">▶ Rolar a Bola!</button>`, 'xl');
+}
+
+function triggerLiveInjuryDecision() {
+  const L = LIVE;
+  if (!L) return;
+  L.running = false;
+  const squad = L.userIsHome ? L.homePlayers : L.awayPlayers;
+  const injured = squad.find((p, i) => i > 0 && !p.red) || squad[1];
+  if (!injured) return;
+  const canSub = L.subsUsed < 5;
+  openModal(`🏥 Lesão em Campo — ${injured.fullName} (${L.minute}')`, `
+    <div class="card" style="background:var(--red-dim);border-color:rgba(248,113,113,0.45);margin-bottom:14px;">
+      <strong>${escHtml(injured.fullName)}</strong> <span class="badge">${injured.pos}</span> sentiu uma lesão muscular e pede atendimento!
+      <div class="muted" style="font-size:12.5px;margin-top:6px;">Trocas usadas: <strong>${L.subsUsed}/5</strong> · Força atual: ${injured.ovr} · Energia: ${Math.round(injured.cond)}%</div>
+    </div>
+    <p class="muted" style="font-size:13px;">Como deseja proceder? (Story 7.8)</p>
+  `, `
+    ${canSub ? `<button class="btn-primary" onclick="closeModal();LIVE.subSelectedStarterIdx=${squad.indexOf(injured)};openLiveSubModal()">🔄 Substituir no Mapa</button>` : ''}
+    <button class="btn-amber" onclick="applyInjuryChoice('sacrifice','${injured.id}')">🩹 Seguir no sacrifício (−40%)</button>
+    <button class="btn-red" onclick="applyInjuryChoice('ten','${injured.id}')">🔟 Tirar e ficar com 10</button>`);
+}
+
+function applyInjuryChoice(mode, pid) {
+  const L = LIVE;
+  if (!L) return;
+  const squad = L.userIsHome ? L.homePlayers : L.awayPlayers;
+  const p = squad.find(x => x.id === pid);
+  if (p) {
+    if (mode === 'sacrifice') {
+      p.ovr = Math.max(40, Math.round(p.ovr * 0.6));
+      p.cond = Math.min(p.cond, 35);
+      addLiveFeed(L.minute, `🩹 <strong>${escHtml(p.fullName)}</strong> continua em campo no sacrifício (−40% de desempenho)!`, 'card');
+      toast(`🩹 ${p.name} segue no sacrifício!`);
+    } else {
+      p.red = true;
+      addLiveFeed(L.minute, `🏥 <strong>${escHtml(p.fullName)}</strong> não aguenta e deixa o campo — time segue com 10!`, 'card');
+      toast(`🔟 Time segue com 10 jogadores.`);
+    }
+  }
+  closeModal();
+  syncLiveUI();
+}
+
+let PEN = null;
+function openPenaltyShootoutModal() {
+  const L = LIVE;
+  if (!L) return;
+  L.running = false;
+  PEN = { hKicks: [], aKicks: [], turn: 'H', done: false, winner: null };
+  renderPenaltyModal();
+}
+
+function renderPenaltyModal() {
+  const L = LIVE, P = PEN;
+  if (!L || !P) return;
+  const hScore = P.hKicks.filter(Boolean).length;
+  const aScore = P.aKicks.filter(Boolean).length;
+  const dots = arr => arr.map(ok => ok ? '🟢' : '🔴').join(' ') || '<span class="muted">—</span>';
+  openModal(`🎯 Disputa de Pênaltis — ${L.home.abbr} × ${L.away.abbr}`, `
+    <div style="text-align:center;margin-bottom:14px;">
+      <div class="badge badge-amber" style="margin-bottom:8px;">Prorrogação encerrada · Cobranças alternadas (Story 2.6)</div>
+      <div style="display:flex;justify-content:center;align-items:center;gap:20px;">
+        <div>${renderCrest(L.home, 38)}<div style="font-weight:800;margin-top:4px;">${escHtml(L.home.name)}</div></div>
+        <div class="mono text-accent" style="font-size:34px;font-weight:900;">${hScore} – ${aScore}</div>
+        <div>${renderCrest(L.away, 38)}<div style="font-weight:800;margin-top:4px;">${escHtml(L.away.name)}</div></div>
+      </div>
+    </div>
+    <div class="grid-2" style="margin-bottom:14px;">
+      <div class="card" style="background:var(--surface-2);text-align:center;"><div class="muted" style="font-size:11px;margin-bottom:4px;">${L.home.abbr}</div><div style="font-size:18px;">${dots(P.hKicks)}</div></div>
+      <div class="card" style="background:var(--surface-2);text-align:center;"><div class="muted" style="font-size:11px;margin-bottom:4px;">${L.away.abbr}</div><div style="font-size:18px;">${dots(P.aKicks)}</div></div>
+    </div>
+    ${P.done ? `<div class="card" style="background:var(--accent-dim);border-color:var(--accent);text-align:center;"><strong class="text-accent" style="font-size:16px;">🏆 ${escHtml(P.winner)} vence nos pênaltis (${hScore} × ${aScore})!</strong></div>`
+      : `<div style="text-align:center;" class="muted">Próxima cobrança: <strong>${P.turn==='H'?L.home.name:L.away.name}</strong></div>`}
+  `, P.done
+    ? `<button class="btn-primary" onclick="closeModal()">Fechar</button>`
+    : `<button onclick="closeModal()">Cancelar</button><button class="btn-primary" onclick="takeNextPenalty()">⚽ Cobrar Pênalti</button>`);
+}
+
+function takeNextPenalty() {
+  const L = LIVE, P = PEN;
+  if (!L || !P || P.done) return;
+  const scored = L.rng() < 0.76;
+  if (P.turn === 'H') { P.hKicks.push(scored); P.turn = 'A'; }
+  else { P.aKicks.push(scored); P.turn = 'H'; }
+  const hS = P.hKicks.filter(Boolean).length, aS = P.aKicks.filter(Boolean).length;
+  const hRem = Math.max(0, 5 - P.hKicks.length), aRem = Math.max(0, 5 - P.aKicks.length);
+  if ((hS > aS + aRem) || (aS > hS + hRem) || (P.hKicks.length >= 5 && P.hKicks.length === P.aKicks.length && hS !== aS)) {
+    P.done = true;
+    P.winner = hS > aS ? L.home.name : L.away.name;
+    addLiveFeed(120, `🎯 <strong>Pênaltis:</strong> ${escHtml(P.winner)} vence por ${hS} × ${aS}!`, 'goal');
+  }
+  renderPenaltyModal();
 }
 
 function renderLiveMatchShell() {
@@ -4717,6 +5248,7 @@ function renderLiveMatchShell() {
       </div>
       <div class="match-demo-bar">
         <span>Testar lance 2D:</span>
+        <button onclick="openPreMatchModal()">📋 Pré-Jogo</button>
         <button onclick="triggerLiveEvent('goal')">⚽ Gol</button>
         <button onclick="triggerLiveEvent('cross')">🚩 Escanteio</button>
         <button onclick="triggerLiveEvent('foul')">⚠️ Falta</button>
@@ -4724,6 +5256,8 @@ function renderLiveMatchShell() {
         <button onclick="triggerLiveEvent('var')">📺 VAR</button>
         <button onclick="triggerLiveEvent('card')">🟨 Amarelo</button>
         <button onclick="triggerLiveEvent('red')">🟥 Expulsão</button>
+        <button onclick="triggerLiveInjuryDecision()">🏥 Lesão</button>
+        <button onclick="openPenaltyShootoutModal()">🎯 Pênaltis</button>
       </div>
     </div>
 
