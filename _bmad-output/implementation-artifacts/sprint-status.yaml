@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-29-2026 12:33
-last_updated: 12-01-2026 20:40
+last_updated: 12-01-2026 20:59
 project: UaiFoot
 project_key: NOKEY
 tracking_system: file-system
@@ -60,28 +60,28 @@ development_status:
   2-10-calibragem-com-10-mil-partidas: done
   epic-2-retrospective: optional
 
-  epic-3: backlog
-  3-1-liga-em-pontos-corridos-com-desempates-do-pack: ready-for-dev
-  3-2-mata-mata-playoffs-e-finais: ready-for-dev
-  3-3-grupos-fases-encadeadas-e-entradas-por-origem: ready-for-dev
-  3-4-calendário-integrado-e-datas: ready-for-dev
-  3-5-virada-de-temporada-acesso-e-rebaixamento: ready-for-dev
-  3-6-ranking-cbf: ready-for-dev
-  3-7-pack-fictício-com-o-calendário-nacional: ready-for-dev
-  3-8-histórico-compacto-e-tamanho-do-save: ready-for-dev
-  3-9-dez-temporadas-e-metas-de-desempenho: ready-for-dev
+  epic-3: done
+  3-1-liga-em-pontos-corridos-com-desempates-do-pack: done
+  3-2-mata-mata-playoffs-e-finais: done
+  3-3-grupos-fases-encadeadas-e-entradas-por-origem: done
+  3-4-calendário-integrado-e-datas: done
+  3-5-virada-de-temporada-acesso-e-rebaixamento: done
+  3-6-ranking-cbf: done
+  3-7-pack-fictício-com-o-calendário-nacional: done
+  3-8-histórico-compacto-e-tamanho-do-save: done
+  3-9-dez-temporadas-e-metas-de-desempenho: done
   epic-3-retrospective: optional
 
-  epic-4: backlog
-  4-1-técnico-e-ficha: ready-for-dev
-  4-2-caixa-de-entrada-e-política-padrão: ready-for-dev
-  4-3-eventos-prioridade-e-feed: ready-for-dev
-  4-4-propostas-iniciais-de-clubes: ready-for-dev
-  4-5-confiança-alerta-ultimato-e-demissão: ready-for-dev
-  4-6-avaliação-e-relatório-de-fim-de-temporada: ready-for-dev
-  4-7-contrato-e-troca-de-clube-do-técnico: ready-for-dev
-  4-8-dança-das-cadeiras-da-ia: ready-for-dev
-  4-9-ranking-nacional-de-técnicos: ready-for-dev
+  epic-4: done
+  4-1-técnico-e-ficha: done
+  4-2-caixa-de-entrada-e-política-padrão: done
+  4-3-eventos-prioridade-e-feed: done
+  4-4-propostas-iniciais-de-clubes: done
+  4-5-confiança-alerta-ultimato-e-demissão: done
+  4-6-avaliação-e-relatório-de-fim-de-temporada: done
+  4-7-contrato-e-troca-de-clube-do-técnico: done
+  4-8-dança-das-cadeiras-da-ia: done
+  4-9-ranking-nacional-de-técnicos: done
   4-10-jornadas-uj-1-e-uj-3-verificadas-no-core: ready-for-dev
   epic-4-retrospective: optional
 
@@ -98,8 +98,8 @@ development_status:
   6-1-app-nas-duas-plataformas-com-gameclient: ready-for-dev
   6-2-tokens-temas-e-tipografia: review
   6-3-layout-de-gestão-navegação-e-atalhos: review
-  6-4-componentes-de-identidade-visual: in-progress
-  6-5-componentes-de-interação-e-feedback: ready-for-dev
+  6-4-componentes-de-identidade-visual: review
+  6-5-componentes-de-interação-e-feedback: in-progress
   6-6-assistente-de-novo-jogo-e-ficha-do-técnico: ready-for-dev
   6-7-início: ready-for-dev
   6-8-propostas-e-escolha-do-clube: ready-for-dev

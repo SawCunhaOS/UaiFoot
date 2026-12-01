@@ -2,7 +2,8 @@
 title: "Story 6.4: Componentes de identidade visual"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+baseline_commit: 'a7981bafc484531ab79207f464caf19f3f462442'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -51,10 +52,10 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `app/ui/src/components/KitSvg.tsx` -- implementar SVG responsivo com `<defs>` únicos por instância para os 5 padrões e número em `Space Grotesk` -- evitar colisão de IDs em listas
-- [ ] `app/ui/src/components/ClubCrest.tsx` -- implementar resolução `Pack` vs `Gerado` com iniciais e fallback em erro de carga -- garantir exibição em qualquer host/pack
-- [ ] `app/ui/src/components/CountryFlag.tsx` -- mapear bandeiras locais em SVG sem chamadas externas -- preservar funcionamento 100% offline
-- [ ] `app/ui/src/__tests__/identity-components.test.tsx` -- testar todos os 5 padrões de camisa, fallback de `pack_id`, iniciais e nomes acessíveis -- comprovar ACs
+- [x] `app/ui/src/components/KitSvg.tsx` -- implementar SVG responsivo com `<defs>` únicos por instância para os 5 padrões e número em `Space Grotesk` -- evitar colisão de IDs em listas
+- [x] `app/ui/src/components/ClubCrest.tsx` -- implementar resolução `Pack` vs `Gerado` com iniciais e fallback em erro de carga -- garantir exibição em qualquer host/pack
+- [x] `app/ui/src/components/CountryFlag.tsx` -- mapear bandeiras locais em SVG sem chamadas externas -- preservar funcionamento 100% offline
+- [x] `app/ui/src/__tests__/identity-components.test.tsx` -- testar todos os 5 padrões de camisa, fallback de `pack_id`, iniciais e nomes acessíveis -- comprovar ACs
 
 **Acceptance Criteria:**
 - Given cores, padrão (`lisa`, `listras`, `faixa`, `diagonal`, `meio`) e número vindos da View, when `KitSvg` renderiza, then exibe a camisa em SVG com o número em `Space Grotesk` e nome acessível.
@@ -66,6 +67,22 @@ context:
 ## Spec Change Log
 
 ## Review Triage Log
+
+| Origem | Local | Veredito | Rota | Evidência |
+| :--- | :--- | :---: | :---: | :--- |
+| blind-hunter / verification-gap | `app/ui/src/components/CountryFlag.tsx:188-191` (`<rect>` morto em `case 'VEN'`) | low | patch | `<rect y="0" fill="#CF142B" />` é sobrescrito imediatamente pela faixa amarela; remover elemento morto. |
+| blind-hunter | `app/ui/src/components/CountryFlag.tsx` (fallbacks hex deslocados na bandeira neutra e aliases PT faltantes) | low | patch | Corrigir fallbacks para `#1E2A23` / `#25342B` e adicionar `PAISES BAIXOS`, `ESTADOS UNIDOS`, `COREIA DO SUL` / `COREIA`. |
+| blind-hunter / edge-case | `app/ui/src/components/CountryFlag.tsx:363-367` (`countryName=""` gera `"Bandeira de "`) | medium | patch | Usar `countryName?.trim() || ...` para cair no nome resolvido. |
+| blind-hunter / edge-case | `app/ui/src/components/KitSvg.tsx:27-31` (`hexLuminance` falha em hex 3 dígitos `#FFF` e `NEUTRAL_CORES` usa `var(...)`) | medium | patch | Suportar hex 3 e 6 dígitos em `hexLuminance` e usar `var(--text-primary)`/`var(--bg-base)` quando `ClubCrest` usar `NEUTRAL_CORES`. |
+| blind-hunter / edge-case | `app/ui/src/components/ClubCrest.tsx:66-79` (`isLocalAssetUrl` só bloqueia `http`/`https`/`//`; `defaultPackAssetUrl` aceita `..`/vazio) | medium | patch | Usar allowlist estrita (`./`, `/`, `asset://`, `tauri://`, `blob:`, `data:image/`, rejeitando `//`) e rejeitar `packId`/`slug` vazios ou `.`/`..`. |
+| blind-hunter / edge-case | `app/ui/src/components/ClubCrest.tsx:105-114` (`failedAssetKey` por `packId:slug` não recupera se `resolvePackAssetUrl` mudar) | medium | patch | Indexar falha por `candidateUrl` em vez de `${packId}:${slug}`. |
+| blind-hunter / edge-case | `app/ui/src/components/ClubCrest.tsx:58-63` (`deriveClubInitials` mantém pontuação em nomes multi-palavra/override) | medium | patch | Remover pontuação de cada token antes de extrair iniciais (usando `[^\p{L}\p{N}]` com `/u`). |
+| blind-hunter | `app/ui/src/components/KitSvg.tsx` & `ClubCrest.tsx` (`diagonal` usa cor errada no contraste; número em `faixa` desalinhado; números negativos/decimais/3+ dígitos) | medium | patch | Usar `secondary` no contraste de `faixa` e `diagonal`, centralizar número na `faixa` e restringir `KitSvg` a inteiros `>= 0` com ajuste de `fontSize` para 3+ dígitos. |
+| blind-hunter | `app/ui/src/components/KitSvg.tsx` (gola dupla em `lisa`) | low | reject | Cosmético e dentro do desenho visual intencional do padrão `lisa`. |
+| verification-gap | `app/ui/src/__tests__/identity-components.test.tsx` (`pickContrastText` e ramo `faixa` não testados) | medium | patch | Adicionar asserções de `fill`/`stroke` em fundos claros (`#FFFFFF`/`#FFF`), escuros e `faixa`/`diagonal`. |
+| verification-gap | `app/ui/src/__tests__/identity-components.test.tsx` (camadas `faixa`, `diagonal`, `meio` não verificadas em `ClubCrest`) | medium | patch | Adicionar `it.each` cobrindo todos os 5 padrões em `ClubCrest` verificando geometria e cor secundária. |
+| verification-gap | `app/ui/src/__tests__/identity-components.test.tsx` (recuperação após `onError` em `ClubCrest` ao trocar `slug`/`url`) | medium | patch | Estender teste de `onError` fazendo `rerender` com novo `slug` e verificando restauração da `<img>`. |
+| verification-gap | `app/ui/src/__tests__/identity-components.test.tsx` (`ClubCrest` em modo `decorative`) | medium | patch | Testar `decorative={true}` em ambos os caminhos (`pack` `<img>` e `gerado` `<svg>`). |
 
 ## Design Notes
 

@@ -29,6 +29,33 @@ export interface EntitySummary {
   subtitle?: string;
 }
 
+export type PadraoVisual = 'lisa' | 'listras' | 'faixa' | 'diagonal' | 'meio';
+
+export interface EscudoCores {
+  primaria: string;
+  secundaria: string;
+}
+
+/**
+ * Representacao do escudo de clube/selecao (alinhada ao enum `Escudo` via specta:
+ * `#[serde(tag = "type", content = "data", rename_all = "camelCase")]`).
+ */
+export type Escudo =
+  | {
+      type: 'pack';
+      data: {
+        packId: string;
+        slug: string;
+      };
+    }
+  | {
+      type: 'gerado';
+      data: {
+        cores: EscudoCores;
+        padrao: PadraoVisual;
+      };
+    };
+
 export type GameClientErrorCode = 'transport' | 'engine' | 'serialization' | 'panic' | 'invalid_response';
 
 export class GameClientError extends Error {

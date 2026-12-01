@@ -34,5 +34,40 @@
       "good": "Bom",
       "mid": "Médio"
     }
+  },
+  "identity": {
+    "kitAlt": "Uniforme de {{club}}",
+    "kitWithNumberAlt": "Uniforme número {{number}} de {{club}}",
+    "crestAlt": "Escudo de {{club}}",
+    "flagAlt": "Bandeira de {{country}}",
+    "flagUnknownCountry": "País desconhecido ({{code}})",
+    "countries": {
+      "BRA": "Brasil",
+      "ARG": "Argentina",
+      "URU": "Uruguai",
+      "COL": "Colômbia",
+      "CHI": "Chile",
+      "PAR": "Paraguai",
+      "PER": "Peru",
+      "ECU": "Equador",
+      "BOL": "Bolívia",
+      "VEN": "Venezuela",
+      "POR": "Portugal",
+      "ESP": "Espanha",
+      "ITA": "Itália",
+      "FRA": "França",
+      "GER": "Alemanha",
+      "ENG": "Inglaterra",
+      "NED": "Países Baixos",
+      "BEL": "Bélgica",
+      "MEX": "México",
+      "USA": "Estados Unidos",
+      "JPN": "Japão",
+      "KOR": "Coreia do Sul",
+      "NGA": "Nigéria",
+      "SEN": "Senegal",
+      "MAR": "Marrocos",
+      "CRO": "Croácia"
+    }
   }
 }
