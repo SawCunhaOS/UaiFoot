@@ -12,6 +12,7 @@ pub use archive::MAX_UNPACKED_BYTES;
 pub use error::PackError;
 pub use loader::{Pack, instantiate_sim_state, load, load_bytes};
 pub use manifest::{PackManifest, SCHEMA_VERSION};
+pub use validate::validate_stage;
 pub use writer::build;
 
 /// Arquivos de um pack: caminho relativo com `/` -> conteudo.

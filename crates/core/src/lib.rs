@@ -23,7 +23,11 @@ pub mod world;
 pub use apply::{AllocatedId, Applied, apply, apply_stage_batch, check_options};
 pub use arena::Arena;
 pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand};
-pub use competitions::{Fixture, TipoPartida, partidas_do_dia};
+pub use competitions::{
+    AberturaDeLigas, Artilheiro, FaseId, Fixture, LeagueRecord, Liga, Linha, PartidaLiga,
+    RegistroDeLigas, Rodada, TipoPartida, artilharia, classificar, comandos_de_calendario,
+    gerar_rodadas, partidas_do_dia,
+};
 pub use cycle::{MatchDay, PostMatch, default_systems, run_day};
 pub use entities::{
     Attributes, Club, Coach, Cores, GoalkeeperAttrs, MAX_HISTORICO_NOTAS, MAX_JANELA_FORMA,

@@ -4,9 +4,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Atuacao, ClubId, Date, EntityId, Escalacao, EventPriority, GameEventKind, MatchId, MatchResult,
-    OpcaoAjustavel, Player, PlayerId, PlayerMatchRating, Stadium, StadiumId, SystemTag, TmpRef,
-    World,
+    Atuacao, ClubId, Date, EntityId, Escalacao, EventPriority, FaseId, Fixture, GameEventKind,
+    LeagueRecord, MatchId, MatchResult, OpcaoAjustavel, Player, PlayerId, PlayerMatchRating,
+    Stadium, StadiumId, SystemTag, TmpRef, World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -65,6 +65,8 @@ impl<Id: EntityId> Ref<Id> {
 pub enum NewEntity {
     Player(Player),
     Stadium(Stadium),
+    /// Partida marcada; nasce com o `MatchId` no mesmo comando.
+    Fixture(Fixture),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -145,6 +147,18 @@ pub enum Command {
         half_stars: Option<u8>,
         craque: bool,
     },
+    /// Abre (ou reabre, numa nova temporada) a classificacao de uma fase de liga.
+    AbrirFase {
+        fase: FaseId,
+        temporada: u16,
+        clubes: Vec<ClubId>,
+    },
+    /// Soma a classificacao e a artilharia de um jogo encerrado da fase.
+    RegistrarJogoLiga {
+        fase: FaseId,
+        partida: MatchId,
+        jogo: LeagueRecord,
+    },
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -174,6 +188,8 @@ pub enum CommandKindTag {
     DefinirNumeracao,
     RegistrarNotasPartida,
     RegistrarNotaJogador,
+    AbrirFase,
+    RegistrarJogoLiga,
 }
 
 impl Command {
@@ -202,6 +218,8 @@ impl Command {
             Self::DefinirNumeracao { .. } => CommandKindTag::DefinirNumeracao,
             Self::RegistrarNotasPartida { .. } => CommandKindTag::RegistrarNotasPartida,
             Self::RegistrarNotaJogador { .. } => CommandKindTag::RegistrarNotaJogador,
+            Self::AbrirFase { .. } => CommandKindTag::AbrirFase,
+            Self::RegistrarJogoLiga { .. } => CommandKindTag::RegistrarJogoLiga,
         }
     }
 
@@ -221,7 +239,9 @@ impl Command {
             | Self::RegistrarNotaJogador { jogador, .. } => jogador.raw(),
             Self::DeltaCapacidade { estadio, .. } => estadio.raw(),
             Self::RegistrarResultado { partida, .. }
-            | Self::RegistrarNotasPartida { partida, .. } => partida.0,
+            | Self::RegistrarNotasPartida { partida, .. }
+            | Self::RegistrarJogoLiga { partida, .. } => partida.0,
+            Self::AbrirFase { fase, .. } => fase.competicao.0,
             Self::DefinirOpcao(_)
             | Self::Enqueue(_)
             | Self::Dequeue { .. }

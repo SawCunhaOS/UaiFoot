@@ -3,8 +3,9 @@ use uaifoot_rules::{Celula, Familiarity, FormationId, PesosSetores, PlayStyle, P
 use super::*;
 use crate::match_sim::tests::{com_banco, input, world};
 use crate::{
-    Coach, CoachId, Command, GameEventKind, MatchDay, MatchId, MatchState, NameId, NationId, Stage,
-    TiebreakMode, UserCommand, apply, check_options, default_systems, run_day, simular,
+    AberturaDeLigas, Coach, CoachId, Command, GameEventKind, MatchDay, MatchId, MatchState, NameId,
+    NationId, Stage, TiebreakMode, UserCommand, apply, check_options, default_systems, run_day,
+    simular,
 };
 
 type TestResult = Result<(), CoreError>;
@@ -369,7 +370,10 @@ fn shirt_numbers_never_repeat_even_across_the_queue() -> TestResult {
     }
     check_options(&world)?;
     let matches = MatchDay { seed: 1 };
-    run_day(&mut world, &default_systems(&matches))?;
+    run_day(
+        &mut world,
+        &default_systems(&matches, &AberturaDeLigas { seed: 1 }),
+    )?;
     assert_eq!(
         world.clubes.get(CASA)?.numeracao,
         [(PlayerId(2), 10), (PlayerId(5), 11)].into()
@@ -469,9 +473,15 @@ fn the_match_day_uses_the_saved_tactic_deterministically() -> TestResult {
         let mut placares = Vec::new();
         for seed in 0..20 {
             let mut depois = world.clone();
-            run_day(&mut depois, &default_systems(&MatchDay { seed }))?;
+            run_day(
+                &mut depois,
+                &default_systems(&MatchDay { seed }, &AberturaDeLigas { seed }),
+            )?;
             let mut repetido = world.clone();
-            run_day(&mut repetido, &default_systems(&MatchDay { seed }))?;
+            run_day(
+                &mut repetido,
+                &default_systems(&MatchDay { seed }, &AberturaDeLigas { seed }),
+            )?;
             assert_eq!(depois, repetido);
             placares.push(depois.partidas.get(MatchId(0))?.resultado);
         }

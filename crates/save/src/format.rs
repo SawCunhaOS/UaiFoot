@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 13;
+pub const FORMAT_VERSION: u32 = 14;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 
@@ -143,6 +143,10 @@ mod tests {
     use uaifoot_core::rules::{
         Celula, Formation, FormationId, Funcao, PesosSetores, PlayStyle, Posture, RegrasTatica,
     };
+    use uaifoot_core::rules::{
+        EntrySource, LeagueDef, PointsDef, PrizeRule, StageDef, Tiebreaker, Turnos, ZoneDef,
+        ZoneKind,
+    };
     use uaifoot_core::{
         Arena, Attributes, Atuacao, Club, ClubId, Coach, CoachId, Competition, CompetitionId,
         Cores, Date, EventKind, FixedSaveOptions, Fixture, GoalkeeperAttrs, IdCounters, MatchId,
@@ -152,6 +156,7 @@ mod tests {
         UserCommand, World,
     };
     use uaifoot_core::{Escalacao, GridSlotAssignment, Instrucao, SetPieceTakers};
+    use uaifoot_core::{FaseId, LeagueRecord, Liga, PartidaLiga};
 
     use super::*;
     use crate::{ReplayAction, ReplayEntry, ReplayStamp};
@@ -269,6 +274,10 @@ mod tests {
             },
             notas: uaifoot_core::rules::RatingTableDef::default(),
         };
+        let fase = FaseId {
+            competicao: CompetitionId(1),
+            fase: 0,
+        };
         let competition = Competition {
             origem: origem.clone(),
             def: CompetitionDef {
@@ -282,6 +291,24 @@ mod tests {
                 var_padrao_ativo: true,
                 impedimento_semiautomatico: true,
                 var_revisa_escanteio: true,
+                fases: vec![StageDef::League(LeagueDef {
+                    entrada: EntrySource::Fixed(2),
+                    turnos: Turnos::TurnoEReturno,
+                    datas: vec![DiaDoAno { mes: 1, dia: 2 }],
+                    pontos: PointsDef::default(),
+                    desempates: vec![Tiebreaker::Points, Tiebreaker::DrawLot],
+                    zonas: vec![ZoneDef {
+                        from_pos: 1,
+                        to_pos: 1,
+                        label: "Campeao".to_owned(),
+                        kind: ZoneKind::Qualification,
+                    }],
+                    premios: vec![PrizeRule {
+                        posicao: 1,
+                        valor: 100,
+                    }],
+                    folga_prevista: true,
+                })],
             },
         };
         let club = Club {
@@ -424,6 +451,7 @@ mod tests {
                     visitante: ClubId(2),
                     tipo: TipoPartida::Classico,
                     regras: "padrao".to_owned(),
+                    fase: Some(fase),
                     resultado: Some(MatchResult {
                         gols_mandante: 2,
                         gols_visitante: 1,
@@ -443,6 +471,25 @@ mod tests {
                     }],
                 },
             )?,
+            ligas: [(
+                fase,
+                Liga {
+                    temporada: 2027,
+                    clubes: vec![ClubId(1), ClubId(2)],
+                    registro: LeagueRecord {
+                        partidas: vec![PartidaLiga {
+                            mandante: ClubId(1),
+                            visitante: ClubId(2),
+                            gols_mandante: 2,
+                            gols_visitante: 1,
+                            vermelhos: [1, 0],
+                            amarelos: [2, 3],
+                        }],
+                        gols: [(PlayerId(4), (ClubId(1), 2))].into(),
+                    },
+                },
+            )]
+            .into(),
             ids: IdCounters {
                 player: 6,
                 ..Default::default()
@@ -577,6 +624,7 @@ mod tests {
             round_trip(r.clone())?;
         }
         round_trip(w.partidas)?;
+        round_trip(w.ligas)?;
         round_trip(w.jogadores)?;
         round_trip(w.ids)?;
         round_trip(w.comandos_do_usuario)?;

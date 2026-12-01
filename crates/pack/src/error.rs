@@ -75,6 +75,11 @@ pub enum PackError {
     },
     #[error("clubes/{clube}.json: elenco invalido no clube {clube:?}: {motivo}")]
     InvalidSquadComposition { clube: String, motivo: String },
+    #[error("{caminho}: competitions.invalid_def: {motivo}")]
+    InvalidCompetition {
+        caminho: String,
+        motivo: &'static str,
+    },
     #[error(transparent)]
     Core(#[from] CoreError),
 }

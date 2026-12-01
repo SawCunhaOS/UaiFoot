@@ -1308,3 +1308,87 @@ fn rejects_incoherent_ratings() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn invalid_league_stages_are_refused_before_any_world_exists() -> TestResult {
+    let path = "competicoes/torneio-regional.ron";
+    let with = |entrada: u16, datas: &str, desempates: &str| -> Result<Files, Box<dyn Error>> {
+        let mut files = sample()?;
+        let text = String::from_utf8(files.get(path).ok_or("sem torneio")?.clone())?;
+        let fases = format!(
+            "var_disponivel: false, fases: [League((entrada: Fixed({entrada}), turnos: Unico, \
+             datas: [{datas}], desempates: [{desempates}]))],"
+        );
+        let text = text.replace("var_disponivel: false,", &fases);
+        files.insert(path.to_owned(), text.into_bytes());
+        Ok(files)
+    };
+    // o torneio ficticio tem 4 participantes: 3 rodadas
+    let datas = "(mes: 1, dia: 10), (mes: 1, dia: 17), (mes: 1, dia: 24)";
+    let ok = "Points, DrawLot";
+    build(&with(4, datas, ok)?)?;
+    for (files, expected) in [
+        (with(4, datas, "")?, "desempates vazia"),
+        (with(4, datas, "Points")?, "sorteio"),
+        (with(3, datas, ok)?, "sem folga"),
+        (
+            with(
+                6,
+                &format!("{datas}, (mes: 2, dia: 1), (mes: 2, dia: 8)"),
+                ok,
+            )?,
+            "participantes",
+        ),
+        (with(4, "(mes: 1, dia: 10)", ok)?, "uma data por rodada"),
+        (
+            with(
+                4,
+                "(mes: 2, dia: 1), (mes: 2, dia: 29), (mes: 3, dia: 1)",
+                ok,
+            )?,
+            "data de rodada invalida",
+        ),
+    ] {
+        let error = rejected(&files)?;
+        assert!(
+            matches!(&error, PackError::InvalidCompetition { caminho, motivo }
+                if caminho == path && motivo.contains(expected)),
+            "{expected}: {error}"
+        );
+        assert!(error.to_string().contains("competitions.invalid_def"));
+    }
+    Ok(())
+}
+
+#[test]
+fn league_limits_of_phases_and_clubs_are_enforced() -> TestResult {
+    let path = "competicoes/torneio-regional.ron";
+    let with = |entrada: u16, fases: usize| -> Result<Files, Box<dyn Error>> {
+        let mut files = sample()?;
+        let text = String::from_utf8(files.get(path).ok_or("sem torneio")?.clone())?;
+        let fase = format!(
+            "League((entrada: Fixed({entrada}), turnos: Unico, \
+             datas: [(mes: 1, dia: 10), (mes: 1, dia: 17), (mes: 1, dia: 24)], \
+             desempates: [Points, DrawLot])),"
+        );
+        let text = text.replace(
+            "var_disponivel: false,",
+            &format!("var_disponivel: false, fases: [{}],", fase.repeat(fases)),
+        );
+        files.insert(path.to_owned(), text.into_bytes());
+        Ok(files)
+    };
+    build(&with(4, 16)?)?;
+    for (files, expected) in [
+        (with(4, 17)?, "no maximo 16 fases"),
+        (with(257, 1)?, "2 a 256 clubes"),
+    ] {
+        let error = rejected(&files)?;
+        assert!(
+            matches!(&error, PackError::InvalidCompetition { caminho, motivo }
+                if caminho == path && motivo.contains(expected)),
+            "{expected}: {error}"
+        );
+    }
+    Ok(())
+}

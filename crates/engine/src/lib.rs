@@ -20,12 +20,12 @@ pub use uaifoot_core::rules::{
     PotentialBand, ReviewablePlay, TraitId,
 };
 pub use uaifoot_core::{
-    Attributes, ClubId, CoreError, Date, EventKind, FixedSaveOptions, GameEvent, GameEventKind,
-    GoalkeeperAttrs, Lance, LanceComissao, MatchId, MatchResult, MentalAttrs, ModoJogo, NationId,
-    OpcaoAjustavel, OpcaoFixa, PhysicalAttrs, PlayCall, PlayerId, PlayerMatchRating, PlayerState,
-    RatingBreakdownItem, RatingItemKind, SeasonRatingStats, ShootoutKickOutcome,
-    ShootoutKickRecord, Slug, Stage, TechnicalAttrs, TiebreakMode, TipoPartida, UserCommand,
-    VarReviewMode,
+    Attributes, ClubId, CompetitionId, CoreError, Date, EventKind, FaseId, FixedSaveOptions,
+    GameEvent, GameEventKind, GoalkeeperAttrs, Lance, LanceComissao, MatchId, MatchResult,
+    MentalAttrs, ModoJogo, NationId, OpcaoAjustavel, OpcaoFixa, PhysicalAttrs, PlayCall, PlayerId,
+    PlayerMatchRating, PlayerState, RatingBreakdownItem, RatingItemKind, SeasonRatingStats,
+    ShootoutKickOutcome, ShootoutKickRecord, Slug, Stage, TechnicalAttrs, TiebreakMode,
+    TipoPartida, UserCommand, VarReviewMode,
 };
 pub use uaifoot_core::{Escalacao, GridSlotAssignment, Instrucao, Rodizio, SetPieceTakers};
 pub use uaifoot_save::LIMITE_DESCOMPRIMIDO as MAX_SAVE_BYTES;
@@ -34,8 +34,9 @@ pub use uaifoot_save::{
     SaveHeader, decode as decode_save, encode as encode_save,
 };
 pub use views::{
-    MatchRatingsView, PlayerRatingView, RatingItemView, SquadPlayerView, SquadView, TacticsView,
-    TitularView, match_ratings_view, player_view, project_match_ratings, squad_view, tactics_view,
+    LeagueTableView, MatchRatingsView, PlayerRatingView, RatingItemView, ScorerView,
+    SquadPlayerView, SquadView, StandingView, TacticsView, TitularView, league_table_view,
+    match_ratings_view, player_view, project_match_ratings, squad_view, tactics_view,
 };
 
 #[cfg(test)]
@@ -50,7 +51,7 @@ pub(crate) mod tests {
     use std::time::{Duration, Instant};
     use uaifoot_core::rules::ReviewablePlay;
 
-    use uaifoot_core::{CompetitionId, Cores, Setor, Uniforme};
+    use uaifoot_core::{Cores, Setor, Uniforme};
     use uaifoot_pack::PackError;
 
     use super::*;

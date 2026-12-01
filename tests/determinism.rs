@@ -12,11 +12,11 @@ use std::path::Path;
 use proptest::prelude::*;
 use uaifoot_core::rules::Attribute;
 use uaifoot_core::{
-    Arena, Attributes, Campo, Command, CompetitionId, CoreError, Date, Dono, EventPriority,
-    GameEvent, GameEventKind, GoalkeeperAttrs, LimiteTrocas, MatchDay, MatchId, MatchInput,
-    MatchResult, MentalAttrs, NewEntity, PhysicalAttrs, PlayerId, PlayerState, Ref, RefereeId,
-    Setor, Stadium, StadiumId, Stage, System, SystemTag, TechnicalAttrs, TiebreakMode, TipoPartida,
-    TmpRef, VarEfetivo, World, apply, check_options, default_systems, escalar_arbitro,
+    AberturaDeLigas, Arena, Attributes, Campo, Command, CompetitionId, CoreError, Date, Dono,
+    EventPriority, GameEvent, GameEventKind, GoalkeeperAttrs, LimiteTrocas, MatchDay, MatchId,
+    MatchInput, MatchResult, MentalAttrs, NewEntity, PhysicalAttrs, PlayerId, PlayerState, Ref,
+    RefereeId, Setor, Stadium, StadiumId, Stage, System, SystemTag, TechnicalAttrs, TiebreakMode,
+    TipoPartida, TmpRef, VarEfetivo, World, apply, check_options, default_systems, escalar_arbitro,
     escalar_automatico, forca_efetiva_posicao, par_map_sorted, run_day, simular, var_efetivo,
 };
 use uaifoot_engine::{
@@ -289,7 +289,8 @@ fn parallel_systems_agree_between_thread_counts() -> TestResult {
         let mut state = start.sim_state().clone();
         let (market, career) = (Busy(SystemTag::Mercado), Busy(SystemTag::Carreira));
         let matches = MatchDay { seed: 42 };
-        let defaults = default_systems(&matches);
+        let opening = AberturaDeLigas { seed: 42 };
+        let defaults = default_systems(&matches, &opening);
         let mut systems: Vec<&dyn System> = vec![&market, &career];
         systems.extend(defaults);
         let events = pool(threads)?.install(|| -> Result<_, CoreError> {
@@ -746,6 +747,7 @@ fn every_mutable_field_has_one_owner() -> TestResult {
         tecnicos: _,
         arbitros: _,
         partidas: _,
+        ligas: _,
         ids: _,
         pos_jogo: _,
         comandos_do_usuario: _,
@@ -780,6 +782,9 @@ fn every_mutable_field_has_one_owner() -> TestResult {
             (Campo::JogadorNotas, Dono::Etapa(Stage::PostMatch)),
             (Campo::JogadorForma, club),
             (Campo::JogadorAtuacaoDia, Dono::Etapa(Stage::PostMatch)),
+            (Campo::Partidas, Dono::Etapa(Stage::ComandosDoUsuario)),
+            (Campo::Ligas, Dono::Etapa(Stage::ComandosDoUsuario)),
+            (Campo::LigaRegistro, Dono::Etapa(Stage::PostMatch)),
         ]
     );
     Ok(())

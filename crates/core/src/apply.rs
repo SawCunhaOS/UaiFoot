@@ -2,10 +2,12 @@
 
 use std::collections::BTreeMap;
 
+use crate::competitions::check_clubes;
 use crate::tactics::{check_escalacao, check_estrutura, check_numeracao};
 use crate::{
-    Command, CoreError, EntityId, EventPriority, GameEventKind, NewEntity, OpcaoAjustavel,
-    OrderKey, PlayerId, Ref, StadiumId, Sumula, SystemTag, TmpRef, UserCommand, World,
+    Command, CoreError, EntityId, EventPriority, GameEventKind, Liga, MatchId, NewEntity,
+    OpcaoAjustavel, OrderKey, PlayerId, Ref, StadiumId, Sumula, SystemTag, TmpRef, UserCommand,
+    World,
 };
 
 const MORAL_MIN: i64 = 0;
@@ -18,6 +20,7 @@ const CONDICAO_MAX: i64 = 100;
 pub enum AllocatedId {
     Player(PlayerId),
     Stadium(StadiumId),
+    Match(MatchId),
 }
 
 /// O que um comando produziu alem da escrita.
@@ -171,6 +174,55 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             let player = world.jogadores.get_mut(existing(jogador)?)?;
             player.notas_temporada.registrar(half_stars);
             player.estado.craque_bicho_dobrado = craque;
+        }
+        Command::AbrirFase {
+            fase,
+            temporada,
+            clubes,
+        } => {
+            check_clubes(world.liga_def(fase)?, &clubes)?;
+            for &clube in &clubes {
+                world.clubes.get(clube)?;
+            }
+            if world
+                .ligas
+                .get(&fase)
+                .is_some_and(|l| l.temporada >= temporada)
+            {
+                return Err(CoreError::InvalidCompetition {
+                    motivo: "fase ja aberta nesta temporada",
+                });
+            }
+            let liga = Liga {
+                temporada,
+                clubes,
+                registro: Default::default(),
+            };
+            world.ligas.insert(fase, liga);
+        }
+        Command::RegistrarJogoLiga {
+            fase,
+            partida,
+            jogo,
+        } => {
+            let fixture = world.partidas.get(partida)?;
+            if fixture.resultado.is_none() {
+                return Err(CoreError::MatchNotFinished);
+            }
+            let confere = matches!(
+                jogo.partidas.as_slice(),
+                [p] if (p.mandante, p.visitante) == (fixture.mandante, fixture.visitante)
+            );
+            if fixture.fase != Some(fase) || !confere {
+                return Err(CoreError::InvalidCompetition {
+                    motivo: "registro nao corresponde a partida da fase",
+                });
+            }
+            let liga = world.ligas.get_mut(&fase).ok_or(CoreError::NotFound {
+                kind: "Liga",
+                id: fase.competicao.0,
+            })?;
+            liga.registro.somar(jogo)?;
         }
     }
     Ok(Applied::Nothing)
@@ -415,6 +467,23 @@ fn create(world: &mut World, entity: NewEntity) -> Result<AllocatedId, CoreError
             world.estadios.insert(id, stadium)?;
             world.ids.stadium = next;
             Ok(AllocatedId::Stadium(id))
+        }
+        NewEntity::Fixture(fixture) => {
+            if fixture.mandante == fixture.visitante {
+                return Err(CoreError::InvalidCompetition {
+                    motivo: "o clube nao joga contra si mesmo",
+                });
+            }
+            world.clubes.get(fixture.mandante)?;
+            world.clubes.get(fixture.visitante)?;
+            if let Some(fase) = fixture.fase {
+                world.liga_def(fase)?;
+            }
+            let id = MatchId(world.ids.match_);
+            let next = following(id)?;
+            world.partidas.insert(id, fixture)?;
+            world.ids.match_ = next;
+            Ok(AllocatedId::Match(id))
         }
     }
 }

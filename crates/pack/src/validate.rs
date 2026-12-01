@@ -6,7 +6,7 @@ use serde::de::DeserializeOwned;
 use uaifoot_core::Slug;
 use uaifoot_rules::{
     Attribute, Calendario, CompetitionDef, LawsDef, PlayerRulesDef, Position, RatingTableDef,
-    RecoveryRules, RegrasTatica, ReviewablePlay, RuleSet,
+    RecoveryRules, RegrasTatica, ReviewablePlay, RuleSet, StageDef,
 };
 
 use crate::manifest::MANIFEST_PATH;
@@ -66,6 +66,7 @@ pub fn validate(files: &Files) -> Result<Records, PackError> {
     }
     check_references(&records)?;
     check_competition_var(&records)?;
+    check_stages(&records)?;
     check_friendlies(&records)?;
     check_referees(&records)?;
     for (id, clube) in &records.clubes {
@@ -649,6 +650,52 @@ fn check_competition_var(r: &Records) -> Result<(), PackError> {
             );
             return Err(invalid_law(&path, "var_revisa_escanteio", motivo));
         }
+    }
+    Ok(())
+}
+
+/// No maximo as fases que cabem nos 4 bits do `TmpRef`.
+const MAX_FASES: usize = 16;
+
+fn check_stages(r: &Records) -> Result<(), PackError> {
+    for (id, c) in &r.competicoes {
+        let path = format!("competicoes/{id}.ron");
+        if c.fases.len() > MAX_FASES {
+            return Err(PackError::InvalidCompetition {
+                caminho: path,
+                motivo: "no maximo 16 fases",
+            });
+        }
+        for fase in &c.fases {
+            validate_stage(&path, fase, c.participantes.len())?;
+        }
+    }
+    Ok(())
+}
+
+/// Recusa uma fase que o motor de competicoes nao sabe executar, antes de
+/// qualquer mutacao do `World`.
+pub fn validate_stage(
+    caminho: &str,
+    fase: &StageDef,
+    participantes: usize,
+) -> Result<(), PackError> {
+    let recusa = |motivo| PackError::InvalidCompetition {
+        caminho: caminho.to_owned(),
+        motivo,
+    };
+    fase.validate().map_err(recusa)?;
+    let StageDef::League(liga) = fase;
+    if usize::from(liga.clubes()) != participantes {
+        return Err(recusa("entrada Fixed difere do numero de participantes"));
+    }
+    // ano comum: o dia precisa existir em todo ano
+    if liga
+        .datas
+        .iter()
+        .any(|d| uaifoot_core::Date::new(2001, d.mes, d.dia).is_err())
+    {
+        return Err(recusa("data de rodada invalida"));
     }
     Ok(())
 }

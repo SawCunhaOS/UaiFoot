@@ -1,10 +1,11 @@
 //! O ciclo fixo do dia: etapas-barreira sobre [`World`].
 
 use crate::{
-    Atuacao, Command, CoreError, DailyRecovery, EventPriority, Fixture, GameEvent, GameEventKind,
-    LimiteTrocas, MatchId, MatchInput, OrderKey, PostMatchRecovery, Ref, Stage, System, SystemTag,
-    TiebreakMode, UserCommand, World, apply, apply_stage_batch, compute_match_ratings, escalar,
-    escalar_arbitro, par_map_sorted, partidas_do_dia, queda_condicao, simular,
+    AberturaDeLigas, Atuacao, Command, CoreError, DailyRecovery, EventPriority, Fixture, GameEvent,
+    GameEventKind, LimiteTrocas, MatchId, MatchInput, OrderKey, PostMatchRecovery, Ref,
+    RegistroDeLigas, Stage, System, SystemTag, TiebreakMode, UserCommand, World, apply,
+    apply_stage_batch, compute_match_ratings, escalar, escalar_arbitro, par_map_sorted,
+    partidas_do_dia, queda_condicao, simular,
 };
 
 impl Stage {
@@ -199,6 +200,7 @@ fn jogar(world: &World, seed: u64, partida: MatchId, fixture: &Fixture) -> Vec<C
         priority: EventPriority::Silencioso,
         kind,
     };
+    let competicao = fixture.fase.map(|f| f.competicao);
     let simulada = world.conjunto(&fixture.regras).and_then(|regras| {
         let input = MatchInput {
             partida,
@@ -211,11 +213,9 @@ fn jogar(world: &World, seed: u64, partida: MatchId, fixture: &Fixture) -> Vec<C
             // ainda nao ha partidas de selecao no calendario
             limite_trocas: LimiteTrocas::Oficial,
             // pack sem quadro: o apito e a verdade
-            arbitro: escalar_arbitro(world, seed, None, fixture.data, partida).ok(),
-            // ponytail: o calendario ainda so tem amistosos; a `Fixture` ganha a
-            // competicao (e com ela o VAR) com o motor de competicoes
-            competicao: None,
-            // sem motor de competicoes, nenhuma partida e eliminatoria
+            arbitro: escalar_arbitro(world, seed, competicao, fixture.data, partida).ok(),
+            competicao,
+            // ainda nao ha fase eliminatoria
             tiebreak: TiebreakMode::None,
             prior_aggregate: None,
             campo_neutro: false,
@@ -371,11 +371,16 @@ fn pos_jogo(world: &World, a: &Atuacao, limite: u8, commands: &mut Vec<Command>)
 }
 
 /// Os sistemas do jogo.
-pub fn default_systems(partidas: &MatchDay) -> [&dyn System; 8] {
+pub fn default_systems<'a>(
+    partidas: &'a MatchDay,
+    abertura: &'a AberturaDeLigas,
+) -> [&'a dyn System; 10] {
     [
         &UserCommands,
+        abertura,
         partidas,
         &PostMatch,
+        &RegistroDeLigas,
         &PostMatchRecovery,
         &DailyRecovery,
         &Milestone(

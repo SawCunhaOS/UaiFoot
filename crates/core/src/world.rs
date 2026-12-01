@@ -19,7 +19,10 @@
 //! | `jogadores[].estado.moral` | etapa `Club` (so delta)                           |
 //! | `estadios` (criacao)       | etapa `Club`                                      |
 //! | `estadios[].capacidade`    | etapa `Club` (so delta)                           |
+//! | `partidas` (criacao)       | etapa `ComandosDoUsuario` (abertura das ligas)    |
 //! | `partidas[].resultado`     | etapa `MatchDay`                                  |
+//! | `ligas` (abertura)         | etapa `ComandosDoUsuario`                         |
+//! | `ligas[].registro`         | etapa `PostMatch`                                 |
 //! | `pos_jogo`                 | etapa `MatchDay` (o `PostMatch` so a esvazia)     |
 //! | `clubes[].escalacao`       | etapa `ComandosDoUsuario`                         |
 //! | `clubes[].numeracao`       | etapa `ComandosDoUsuario`                         |
@@ -34,13 +37,15 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use uaifoot_rules::{Calendario, CompetitionDef, LawsDef, PlayerRulesDef, RuleSet};
+use uaifoot_rules::{
+    Calendario, CompetitionDef, LawsDef, LeagueDef, PlayerRulesDef, RuleSet, StageDef,
+};
 
 use crate::entities::{Club, Coach, Nation, Player, Referee, Stadium};
 use crate::{
-    Arena, ClubId, CoachId, CompetitionId, CoreError, Date, FixedSaveOptions, Fixture, MatchId,
-    NameTable, NationId, PlayerId, RefereeId, SaveOptions, Slug, StadiumId, Stage, Sumula,
-    UserCommand,
+    Arena, ClubId, CoachId, CompetitionId, CoreError, Date, FaseId, FixedSaveOptions, Fixture,
+    Liga, MatchId, NameTable, NationId, PlayerId, RefereeId, SaveOptions, Slug, StadiumId, Stage,
+    Sumula, UserCommand,
 };
 
 /// Uma competicao embutida no mundo. `def` referencia regras e clubes pelo
@@ -71,6 +76,8 @@ pub struct World {
     pub arbitros: Arena<RefereeId, Referee>,
     /// Partidas marcadas, jogadas ou nao.
     pub partidas: Arena<MatchId, Fixture>,
+    /// Classificacao e artilharia da temporada corrente de cada fase de liga.
+    pub ligas: BTreeMap<FaseId, Liga>,
     pub ids: IdCounters,
     /// Sumulas do dia a espera do `PostMatch`; vazia entre dois dias.
     pub pos_jogo: Vec<Sumula>,
@@ -94,6 +101,18 @@ impl World {
                 // o conjunto so tem `id` textual: vai o da competicao que o aponta
                 id: comp.0,
             })
+    }
+
+    /// A definicao de liga da `fase`.
+    pub fn liga_def(&self, fase: FaseId) -> Result<&LeagueDef, CoreError> {
+        let def = &self.competicoes.get(fase.competicao)?.def;
+        match def.fases.get(usize::from(fase.fase)) {
+            Some(StageDef::League(liga)) => Ok(liga),
+            None => Err(CoreError::NotFound {
+                kind: "Fase",
+                id: u32::from(fase.fase),
+            }),
+        }
     }
 
     /// Leis do [`RuleSet`] `id`, para partidas avulsas.
@@ -142,10 +161,13 @@ pub enum Campo {
     JogadorNotas,
     JogadorForma,
     JogadorAtuacaoDia,
+    Partidas,
+    Ligas,
+    LigaRegistro,
 }
 
 impl Campo {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 23] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -166,6 +188,9 @@ impl Campo {
         Self::JogadorNotas,
         Self::JogadorForma,
         Self::JogadorAtuacaoDia,
+        Self::Partidas,
+        Self::Ligas,
+        Self::LigaRegistro,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -179,11 +204,14 @@ impl Campo {
             | Self::JogadorLesao
             | Self::PartidaNotas
             | Self::JogadorNotas
-            | Self::JogadorAtuacaoDia => Dono::Etapa(Stage::PostMatch),
+            | Self::JogadorAtuacaoDia
+            | Self::LigaRegistro => Dono::Etapa(Stage::PostMatch),
             Self::ComandosDoUsuario
             | Self::Opcoes
             | Self::ClubeEscalacao
-            | Self::ClubeNumeracao => Dono::Etapa(Stage::ComandosDoUsuario),
+            | Self::ClubeNumeracao
+            | Self::Partidas
+            | Self::Ligas => Dono::Etapa(Stage::ComandosDoUsuario),
             Self::Jogadores
             | Self::JogadorMoral
             | Self::JogadorForma

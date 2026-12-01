@@ -27,6 +27,8 @@ pub enum SystemTag {
     Mercado = 4,
     Clube = 5,
     Carreira = 6,
+    /// Sistemas e sorteios de competicao (mandos, desempate final).
+    Sorteio = 7,
 }
 
 /// Incremento do SplitMix64.

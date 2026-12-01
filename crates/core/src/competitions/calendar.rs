@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ClubId, Date, MatchId, MatchResult, PlayerMatchRating, World};
+use crate::{ClubId, Date, FaseId, MatchId, MatchResult, PlayerMatchRating, World};
 
 /// O peso do jogo, que define o bonus de "jogo da vida" do time menor.
 // O serde grava a posicao da declaracao: variante nova vai no fim.
@@ -23,6 +23,8 @@ pub struct Fixture {
     pub tipo: TipoPartida,
     /// `id` do [`RuleSet`](uaifoot_rules::RuleSet) cujas Leis a partida segue.
     pub regras: String,
+    /// A fase de competicao do jogo; `None` em amistosos.
+    pub fase: Option<FaseId>,
     /// `None` ate a etapa `MatchDay` do dia.
     pub resultado: Option<MatchResult>,
     /// Notas em meias estrelas e extrato item a item, preenchidas em `PostMatch`.

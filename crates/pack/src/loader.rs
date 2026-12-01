@@ -362,6 +362,7 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
             visitante: a.visitante,
             tipo: TipoPartida::Amistoso,
             regras: a.regras.clone(),
+            fase: None,
             resultado: None,
             notas: Vec::new(),
         };
@@ -396,6 +397,7 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
         tecnicos,
         arbitros,
         partidas,
+        ligas: BTreeMap::new(),
         ids,
         pos_jogo: Vec::new(),
         comandos_do_usuario: Vec::new(),

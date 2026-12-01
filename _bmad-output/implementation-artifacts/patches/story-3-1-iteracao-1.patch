@@ -1,0 +1,1117 @@
+diff --git a/crates/core/src/apply.rs b/crates/core/src/apply.rs
+index 3c7a0d0..b9119e7 100644
+--- a/crates/core/src/apply.rs
++++ b/crates/core/src/apply.rs
+@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
+ 
+ use crate::tactics::{check_escalacao, check_estrutura, check_numeracao};
+ use crate::{
+-    Command, CoreError, EntityId, EventPriority, GameEventKind, NewEntity, OpcaoAjustavel,
++    Command, CoreError, EntityId, EventPriority, GameEventKind, MatchId, NewEntity, OpcaoAjustavel,
+     OrderKey, PlayerId, Ref, StadiumId, Sumula, SystemTag, TmpRef, UserCommand, World,
+ };
+ 
+@@ -18,6 +18,7 @@ const CONDICAO_MAX: i64 = 100;
+ pub enum AllocatedId {
+     Player(PlayerId),
+     Stadium(StadiumId),
++    Match(MatchId),
+ }
+ 
+ /// O que um comando produziu alem da escrita.
+@@ -416,6 +417,13 @@ fn create(world: &mut World, entity: NewEntity) -> Result<AllocatedId, CoreError
+             world.ids.stadium = next;
+             Ok(AllocatedId::Stadium(id))
+         }
++        NewEntity::Fixture(fixture) => {
++            let id = MatchId(world.ids.match_);
++            let next = following(id)?;
++            world.partidas.insert(id, fixture)?;
++            world.ids.match_ = next;
++            Ok(AllocatedId::Match(id))
++        }
+     }
+ }
+ 
+diff --git a/crates/core/src/command.rs b/crates/core/src/command.rs
+index fd1376f..6c64218 100644
+--- a/crates/core/src/command.rs
++++ b/crates/core/src/command.rs
+@@ -65,6 +65,8 @@ impl<Id: EntityId> Ref<Id> {
+ pub enum NewEntity {
+     Player(Player),
+     Stadium(Stadium),
++    /// Partida marcada; nasce com o `MatchId` no mesmo comando.
++    Fixture(crate::Fixture),
+ }
+ 
+ #[derive(Clone, Debug, Eq, PartialEq)]
+diff --git a/crates/core/src/competitions/league.rs b/crates/core/src/competitions/league.rs
+new file mode 100644
+index 0000000..e6b3ed0
+--- /dev/null
++++ b/crates/core/src/competitions/league.rs
+@@ -0,0 +1,419 @@
++//! Motor puro de pontos corridos: pareamento, pontuacao, desempates e
++//! artilharia. Tudo dirigido por [`LeagueDef`]; nada nominal de campeonato.
++
++use std::collections::{BTreeMap, BTreeSet};
++
++use uaifoot_rules::{LeagueDef, Tiebreaker, Turnos};
++
++use crate::rng::Rng;
++use crate::{
++    Atuacao, ClubId, Command, CompetitionId, CoreError, Date, Fixture, MatchResult, NewEntity,
++    PlayerId, Sampling, SeedTree, SystemTag, TipoPartida, TmpRef,
++};
++
++/// `proposito` do sorteio de mandos.
++const PROP_MANDOS: u32 = 1;
++/// `proposito` do sorteio de desempate.
++const PROP_DESEMPATE: u32 = 2;
++
++/// Uma rodada: todos os jogos na mesma data. `(mandante, visitante)`.
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub struct Rodada {
++    pub data: Date,
++    pub jogos: Vec<(ClubId, ClubId)>,
++}
++
++/// Gera as rodadas (rotacao fixa, metodo do circulo) sobre os clubes em ordem
++/// de [`ClubId`]; os mandos do turno saem de um stream `SeedTree` e o returno
++/// inverte. `datas` precisa ter ao menos uma data por rodada, estritamente
++/// crescente.
++pub fn gerar_rodadas(
++    def: &LeagueDef,
++    clubes: &[ClubId],
++    datas: &[Date],
++    seed: u64,
++    comp: CompetitionId,
++    fase: u16,
++) -> Result<Vec<Rodada>, CoreError> {
++    def.validate()
++        .map_err(|motivo| CoreError::InvalidCompetition { motivo })?;
++    let ordenados: BTreeSet<ClubId> = clubes.iter().copied().collect();
++    if ordenados.len() != clubes.len() || ordenados.len() != usize::from(def.clubes()) {
++        return Err(CoreError::InvalidCompetition {
++            motivo: "clubes diferem de entrada.Fixed ou repetidos",
++        });
++    }
++    let mut ring: Vec<Option<ClubId>> = ordenados.into_iter().map(Some).collect();
++    if ring.len() % 2 == 1 {
++        ring.push(None); // folga
++    }
++    let m = ring.len();
++    let turn_rounds = m.saturating_sub(1);
++    let total = match def.turnos {
++        Turnos::Unico => turn_rounds,
++        Turnos::TurnoEReturno => turn_rounds.saturating_mul(2),
++    };
++    if datas.len() < total || datas.windows(2).any(|w| w[0] >= w[1]) {
++        return Err(CoreError::InvalidCompetition {
++            motivo: "datas insuficientes ou fora de ordem",
++        });
++    }
++    let first = datas
++        .first()
++        .copied()
++        .ok_or(CoreError::InvalidCompetition {
++            motivo: "sem datas",
++        })?;
++    let mut rng = SeedTree::stream(
++        seed,
++        SystemTag::Sorteio,
++        PROP_MANDOS,
++        first,
++        comp.0,
++        Some(fase),
++    );
++    let mut turno: Vec<Vec<(ClubId, ClubId)>> = Vec::with_capacity(turn_rounds);
++    for _ in 0..turn_rounds {
++        let mut jogos = Vec::with_capacity(m / 2);
++        for i in 0..m / 2 {
++            // um bit por posicao, sempre sorteado: o consumo nao depende de folgas
++            let flip = rng.below(2)? == 1;
++            let (Some(Some(a)), Some(Some(b))) = (ring.get(i), ring.get(m - 1 - i)) else {
++                continue;
++            };
++            jogos.push(if flip { (*b, *a) } else { (*a, *b) });
++        }
++        turno.push(jogos);
++        // rotacao: o primeiro fica, o ultimo vai para a posicao 1
++        if let Some(last) = ring.pop() {
++            ring.insert(1, last);
++        }
++    }
++    let mut rodadas = Vec::with_capacity(total);
++    let mut idx = 0usize;
++    let returno = matches!(def.turnos, Turnos::TurnoEReturno);
++    for jogos in &turno {
++        let data = *datas.get(idx).ok_or(CoreError::InvalidRange)?;
++        rodadas.push(Rodada {
++            data,
++            jogos: jogos.clone(),
++        });
++        idx += 1;
++    }
++    if returno {
++        for jogos in &turno {
++            let data = *datas.get(idx).ok_or(CoreError::InvalidRange)?;
++            rodadas.push(Rodada {
++                data,
++                jogos: jogos.iter().map(|&(h, a)| (a, h)).collect(),
++            });
++            idx += 1;
++        }
++    }
++    Ok(rodadas)
++}
++
++/// `Create` de cada `Fixture`, em ordem `(rodada, jogo)`. O `TmpRef` e a chave
++/// do jogo na fase (sequencial a partir de `base`), e o `MatchId` nasce no
++/// mesmo comando.
++pub fn comandos_de_calendario(rodadas: &[Rodada], regras: &str, base: u32) -> Vec<Command> {
++    let mut out = Vec::new();
++    let mut tmp = base;
++    for r in rodadas {
++        for &(mandante, visitante) in &r.jogos {
++            out.push(Command::Create {
++                tmp: TmpRef(tmp),
++                entity: NewEntity::Fixture(Fixture {
++                    data: r.data,
++                    mandante,
++                    visitante,
++                    tipo: TipoPartida::Liga,
++                    regras: regras.to_owned(),
++                    resultado: None,
++                    notas: Vec::new(),
++                }),
++            });
++            tmp = tmp.saturating_add(1);
++        }
++    }
++    out
++}
++
++/// Um jogo apurado da fase, com disciplina.
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub struct PartidaLiga {
++    pub mandante: ClubId,
++    pub visitante: ClubId,
++    pub gols_mandante: u8,
++    pub gols_visitante: u8,
++    /// `[mandante, visitante]`.
++    pub vermelhos: [u16; 2],
++    pub amarelos: [u16; 2],
++}
++
++/// Jogos apurados e gols por jogador de uma fase, acumulados a cada rodada.
++#[derive(Clone, Debug, Default, Eq, PartialEq)]
++pub struct LeagueRecord {
++    pub partidas: Vec<PartidaLiga>,
++    /// Jogador -> (clube, gols).
++    pub gols: BTreeMap<PlayerId, (ClubId, u32)>,
++}
++
++impl LeagueRecord {
++    /// Registra um jogo finalizado a partir do resultado e da sumula.
++    pub fn registrar(
++        &mut self,
++        mandante: ClubId,
++        visitante: ClubId,
++        resultado: &MatchResult,
++        atuacoes: &[Atuacao],
++    ) {
++        let mut vermelhos = [0u16; 2];
++        let mut amarelos = [0u16; 2];
++        for a in atuacoes {
++            let lado = usize::from(a.clube != mandante);
++            if let Some(v) = vermelhos.get_mut(lado) {
++                *v = v.saturating_add(u16::from(a.vermelho));
++            }
++            if let Some(y) = amarelos.get_mut(lado) {
++                *y = y.saturating_add(u16::from(a.amarelos));
++            }
++            if a.gols > 0 {
++                let e = self.gols.entry(a.jogador).or_insert((a.clube, 0));
++                e.1 = e.1.saturating_add(u32::from(a.gols));
++            }
++        }
++        self.partidas.push(PartidaLiga {
++            mandante,
++            visitante,
++            gols_mandante: resultado.gols_mandante,
++            gols_visitante: resultado.gols_visitante,
++            vermelhos,
++            amarelos,
++        });
++    }
++}
++
++/// Linha da tabela.
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub struct Linha {
++    pub clube: ClubId,
++    pub posicao: u16,
++    pub jogos: u16,
++    pub vitorias: u16,
++    pub empates: u16,
++    pub derrotas: u16,
++    pub gols_pro: u32,
++    pub gols_contra: u32,
++    pub pontos: u32,
++    pub vermelhos: u32,
++    pub amarelos: u32,
++}
++
++impl Linha {
++    fn nova(clube: ClubId) -> Self {
++        Self {
++            clube,
++            posicao: 0,
++            jogos: 0,
++            vitorias: 0,
++            empates: 0,
++            derrotas: 0,
++            gols_pro: 0,
++            gols_contra: 0,
++            pontos: 0,
++            vermelhos: 0,
++            amarelos: 0,
++        }
++    }
++
++    pub fn saldo(&self) -> i64 {
++        i64::from(self.gols_pro).saturating_sub(i64::from(self.gols_contra))
++    }
++}
++
++fn pontuar(def: &LeagueDef, l: &mut Linha, pro: u8, contra: u8, vermelhos: u16, amarelos: u16) {
++    l.jogos = l.jogos.saturating_add(1);
++    l.gols_pro = l.gols_pro.saturating_add(u32::from(pro));
++    l.gols_contra = l.gols_contra.saturating_add(u32::from(contra));
++    l.vermelhos = l.vermelhos.saturating_add(u32::from(vermelhos));
++    l.amarelos = l.amarelos.saturating_add(u32::from(amarelos));
++    let p = match pro.cmp(&contra) {
++        std::cmp::Ordering::Greater => {
++            l.vitorias = l.vitorias.saturating_add(1);
++            def.pontos.vitoria
++        }
++        std::cmp::Ordering::Equal => {
++            l.empates = l.empates.saturating_add(1);
++            def.pontos.empate
++        }
++        std::cmp::Ordering::Less => {
++            l.derrotas = l.derrotas.saturating_add(1);
++            def.pontos.derrota
++        }
++    };
++    l.pontos = l.pontos.saturating_add(u32::from(p));
++}
++
++fn linhas(def: &LeagueDef, clubes: &[ClubId], partidas: &[PartidaLiga]) -> BTreeMap<ClubId, Linha> {
++    let mut t: BTreeMap<ClubId, Linha> = clubes.iter().map(|&c| (c, Linha::nova(c))).collect();
++    for p in partidas {
++        if let Some(l) = t.get_mut(&p.mandante) {
++            pontuar(
++                def,
++                l,
++                p.gols_mandante,
++                p.gols_visitante,
++                p.vermelhos[0],
++                p.amarelos[0],
++            );
++        }
++        if let Some(l) = t.get_mut(&p.visitante) {
++            pontuar(
++                def,
++                l,
++                p.gols_visitante,
++                p.gols_mandante,
++                p.vermelhos[1],
++                p.amarelos[1],
++            );
++        }
++    }
++    t
++}
++
++/// Chave de ordenacao decrescente (maior = melhor) de um criterio.
++fn chave(
++    crit: Tiebreaker,
++    def: &LeagueDef,
++    c: ClubId,
++    grupo: &[ClubId],
++    tabela: &BTreeMap<ClubId, Linha>,
++    partidas: &[PartidaLiga],
++    sorteio: &BTreeMap<ClubId, u32>,
++) -> i64 {
++    let l = tabela.get(&c);
++    let get = |f: fn(&Linha) -> i64| l.map_or(0, f);
++    match crit {
++        Tiebreaker::Points => get(|l| i64::from(l.pontos)),
++        Tiebreaker::Wins => get(|l| i64::from(l.vitorias)),
++        Tiebreaker::GoalDiff => get(Linha::saldo),
++        Tiebreaker::GoalsFor => get(|l| i64::from(l.gols_pro)),
++        Tiebreaker::FewestRedCards => get(|l| i64::from(l.vermelhos).saturating_neg()),
++        Tiebreaker::FewestYellowCards => get(|l| i64::from(l.amarelos).saturating_neg()),
++        Tiebreaker::DrawLot => sorteio.get(&c).map_or(0, |&k| i64::from(k)),
++        Tiebreaker::HeadToHead => {
++            // so os jogos entre os empatados
++            let mini: Vec<PartidaLiga> = partidas
++                .iter()
++                .filter(|p| grupo.contains(&p.mandante) && grupo.contains(&p.visitante))
++                .copied()
++                .collect();
++            let t = linhas(def, grupo, &mini);
++            t.get(&c).map_or(0, |l| i64::from(l.pontos))
++        }
++    }
++}
++
++fn ordenar(
++    def: &LeagueDef,
++    grupo: Vec<ClubId>,
++    crit: &[Tiebreaker],
++    tabela: &BTreeMap<ClubId, Linha>,
++    partidas: &[PartidaLiga],
++    sorteio: &BTreeMap<ClubId, u32>,
++) -> Vec<ClubId> {
++    let Some((&atual, resto)) = crit.split_first() else {
++        let mut g = grupo;
++        g.sort();
++        return g;
++    };
++    if grupo.len() <= 1 {
++        return grupo;
++    }
++    let mut chaves: Vec<(i64, ClubId)> = grupo
++        .iter()
++        .map(|&c| (chave(atual, def, c, &grupo, tabela, partidas, sorteio), c))
++        .collect();
++    chaves.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
++    let mut out = Vec::with_capacity(grupo.len());
++    let mut i = 0;
++    while i < chaves.len() {
++        let k = chaves[i].0;
++        let mut j = i;
++        let mut run = Vec::new();
++        while let Some(&(kj, c)) = chaves.get(j) {
++            if kj != k {
++                break;
++            }
++            run.push(c);
++            j += 1;
++        }
++        out.extend(ordenar(def, run, resto, tabela, partidas, sorteio));
++        i = j;
++    }
++    out
++}
++
++/// Tabela ordenada pelos desempates do pack, com `posicao` 1-based.
++pub fn classificar(
++    def: &LeagueDef,
++    clubes: &[ClubId],
++    rec: &LeagueRecord,
++    seed: u64,
++    comp: CompetitionId,
++    fase: u16,
++    data: Date,
++) -> Result<Vec<Linha>, CoreError> {
++    def.validate()
++        .map_err(|motivo| CoreError::InvalidCompetition { motivo })?;
++    let mut ids = clubes.to_vec();
++    ids.sort();
++    ids.dedup();
++    let tabela = linhas(def, &ids, &rec.partidas);
++    // permutacao global do sorteio: independe do subgrupo empatado
++    let mut rng = SeedTree::stream(
++        seed,
++        SystemTag::Sorteio,
++        PROP_DESEMPATE,
++        data,
++        comp.0,
++        Some(fase),
++    );
++    let sorteio: BTreeMap<ClubId, u32> = ids.iter().map(|&c| (c, rng.next_u32())).collect();
++    let ordem = ordenar(def, ids, &def.desempates, &tabela, &rec.partidas, &sorteio);
++    let mut out = Vec::with_capacity(ordem.len());
++    for (i, c) in ordem.into_iter().enumerate() {
++        if let Some(mut l) = tabela.get(&c).copied() {
++            l.posicao = u16::try_from(i.saturating_add(1)).unwrap_or(u16::MAX);
++            out.push(l);
++        }
++    }
++    Ok(out)
++}
++
++/// Goleador da competicao.
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub struct Artilheiro {
++    pub jogador: PlayerId,
++    pub clube: ClubId,
++    pub gols: u32,
++}
++
++/// Artilharia: mais gols primeiro, empate por `PlayerId`.
++pub fn artilharia(rec: &LeagueRecord) -> Vec<Artilheiro> {
++    let mut v: Vec<Artilheiro> = rec
++        .gols
++        .iter()
++        .map(|(&jogador, &(clube, gols))| Artilheiro {
++            jogador,
++            clube,
++            gols,
++        })
++        .collect();
++    v.sort_by(|a, b| b.gols.cmp(&a.gols).then(a.jogador.cmp(&b.jogador)));
++    v
++}
++
++#[cfg(test)]
++mod tests;
+diff --git a/crates/core/src/competitions/league/tests.rs b/crates/core/src/competitions/league/tests.rs
+new file mode 100644
+index 0000000..4884ab9
+--- /dev/null
++++ b/crates/core/src/competitions/league/tests.rs
+@@ -0,0 +1,242 @@
++use proptest::prelude::*;
++use uaifoot_rules::{EntrySource, LeagueDef, PointsDef, Tiebreaker, Turnos, ZoneDef, ZoneKind};
++
++use super::*;
++
++type R = Result<(), Box<dyn std::error::Error>>;
++
++fn def(n: u16, turnos: Turnos, folga: bool) -> LeagueDef {
++    LeagueDef {
++        entrada: EntrySource::Fixed(n),
++        turnos,
++        pontos: PointsDef::default(),
++        desempates: vec![
++            Tiebreaker::Points,
++            Tiebreaker::Wins,
++            Tiebreaker::GoalDiff,
++            Tiebreaker::GoalsFor,
++            Tiebreaker::HeadToHead,
++            Tiebreaker::FewestRedCards,
++            Tiebreaker::FewestYellowCards,
++            Tiebreaker::DrawLot,
++        ],
++        zonas: vec![ZoneDef {
++            from_pos: 1,
++            to_pos: 2,
++            label: "G2".to_owned(),
++            kind: ZoneKind::Promotion,
++        }],
++        premios: Vec::new(),
++        folga_prevista: folga,
++    }
++}
++
++fn clubs(n: u32) -> Vec<ClubId> {
++    (1..=n).map(ClubId).collect()
++}
++
++fn dates(n: usize) -> Result<Vec<Date>, CoreError> {
++    let base = Date::new(2027, 1, 28)?;
++    (0..n)
++        .map(|i| base.add_days(i32::try_from(i).unwrap_or(0).saturating_mul(7)))
++        .collect()
++}
++
++fn jogo(m: u32, v: u32, gm: u8, gv: u8) -> PartidaLiga {
++    PartidaLiga {
++        mandante: ClubId(m),
++        visitante: ClubId(v),
++        gols_mandante: gm,
++        gols_visitante: gv,
++        vermelhos: [0; 2],
++        amarelos: [0; 2],
++    }
++}
++
++#[test]
++fn turno_e_returno_de_20_clubes_tem_38_rodadas() -> R {
++    let d = def(20, Turnos::TurnoEReturno, false);
++    let r = gerar_rodadas(&d, &clubs(20), &dates(38)?, 7, CompetitionId(1), 0)?;
++    assert_eq!(r.len(), 38);
++    let mut pares = BTreeSet::new();
++    for rodada in &r {
++        assert_eq!(rodada.jogos.len(), 10);
++        let mut vistos = BTreeSet::new();
++        for &(h, a) in &rodada.jogos {
++            assert!(
++                vistos.insert(h) && vistos.insert(a),
++                "clube repete na rodada"
++            );
++            assert!(pares.insert((h, a)), "mando repetido");
++        }
++    }
++    assert_eq!(pares.len(), 380);
++    let cmds = comandos_de_calendario(&r, "padrao", 0);
++    assert_eq!(cmds.len(), 380);
++    Ok(())
++}
++
++#[test]
++fn calendario_e_deterministico_e_depende_da_seed() -> R {
++    let d = def(6, Turnos::Unico, false);
++    let a = gerar_rodadas(&d, &clubs(6), &dates(5)?, 1, CompetitionId(1), 0)?;
++    let b = gerar_rodadas(&d, &clubs(6), &dates(5)?, 1, CompetitionId(1), 0)?;
++    let c = gerar_rodadas(&d, &clubs(6), &dates(5)?, 2, CompetitionId(1), 0)?;
++    assert_eq!(a, b);
++    assert_ne!(a, c);
++    Ok(())
++}
++
++#[test]
++fn definicoes_invalidas_sao_recusadas() -> R {
++    let mut d = def(20, Turnos::Unico, false);
++    d.desempates.clear();
++    assert!(d.validate().is_err());
++    assert!(def(5, Turnos::Unico, false).validate().is_err());
++    assert!(def(5, Turnos::Unico, true).validate().is_ok());
++    let mut z = def(20, Turnos::Unico, false);
++    z.zonas[0].to_pos = 21;
++    assert!(z.validate().is_err());
++    let mut s = def(20, Turnos::Unico, false);
++    s.desempates.pop();
++    assert!(s.validate().is_err());
++    assert!(gerar_rodadas(&d, &clubs(20), &dates(19)?, 1, CompetitionId(1), 0).is_err());
++    Ok(())
++}
++
++#[test]
++fn folga_com_numero_impar() -> R {
++    let d = def(5, Turnos::Unico, true);
++    let r = gerar_rodadas(&d, &clubs(5), &dates(5)?, 1, CompetitionId(1), 0)?;
++    assert_eq!(r.len(), 5);
++    assert!(r.iter().all(|x| x.jogos.len() == 2));
++    Ok(())
++}
++
++#[test]
++fn desempate_por_saldo_e_confronto_direto() -> R {
++    let d = def(3, Turnos::Unico, true);
++    let mut rec = LeagueRecord::default();
++    // 1 e 2 empatados em pontos, vitorias, saldo e gols; 2 venceu o confronto
++    rec.partidas.push(jogo(1, 2, 0, 1));
++    rec.partidas.push(jogo(1, 3, 2, 0));
++    rec.partidas.push(jogo(2, 3, 0, 1));
++    let t = classificar(
++        &d,
++        &clubs(3),
++        &rec,
++        1,
++        CompetitionId(1),
++        0,
++        Date::new(2027, 6, 1)?,
++    )?;
++    let ordem: Vec<u32> = t.iter().map(|l| l.clube.0).collect();
++    // 1: 3pts saldo +1 gp 2 | 2: 3pts saldo 0 | 3: 3pts saldo -1 -> saldo decide
++    assert_eq!(ordem, [1, 2, 3]);
++    let mut d2 = d.clone();
++    d2.desempates = vec![
++        Tiebreaker::Points,
++        Tiebreaker::HeadToHead,
++        Tiebreaker::DrawLot,
++    ];
++    // empate triplo em pontos; mini-liga: 1:3, 2:3, 3:3 -> ainda empatado; sorteio decide
++    let t = classificar(
++        &d2,
++        &clubs(3),
++        &rec,
++        1,
++        CompetitionId(1),
++        0,
++        Date::new(2027, 6, 1)?,
++    )?;
++    assert_eq!(t.len(), 3);
++    Ok(())
++}
++
++#[test]
++fn cartoes_desempatam_antes_do_sorteio() -> R {
++    let d = def(2, Turnos::Unico, false);
++    let mut rec = LeagueRecord::default();
++    let mut j = jogo(1, 2, 1, 1);
++    j.vermelhos = [1, 0];
++    rec.partidas.push(j);
++    let t = classificar(
++        &d,
++        &clubs(2),
++        &rec,
++        9,
++        CompetitionId(1),
++        0,
++        Date::new(2027, 6, 1)?,
++    )?;
++    assert_eq!(t[0].clube, ClubId(2));
++    Ok(())
++}
++
++#[test]
++fn sorteio_final_e_estavel() -> R {
++    let d = def(4, Turnos::Unico, false);
++    let rec = LeagueRecord::default();
++    let data = Date::new(2027, 6, 1)?;
++    let a = classificar(&d, &clubs(4), &rec, 5, CompetitionId(1), 0, data)?;
++    let b = classificar(&d, &clubs(4), &rec, 5, CompetitionId(1), 0, data)?;
++    assert_eq!(a, b);
++    // a ordem de entrada dos clubes nao muda o resultado
++    let mut rev = clubs(4);
++    rev.reverse();
++    assert_eq!(
++        a,
++        classificar(&d, &rev, &rec, 5, CompetitionId(1), 0, data)?
++    );
++    Ok(())
++}
++
++#[test]
++fn artilharia_ordena_por_gols() {
++    let mut rec = LeagueRecord::default();
++    rec.gols.insert(PlayerId(1), (ClubId(1), 3));
++    rec.gols.insert(PlayerId(2), (ClubId(2), 5));
++    rec.gols.insert(PlayerId(3), (ClubId(1), 3));
++    let a = artilharia(&rec);
++    assert_eq!(a.iter().map(|x| x.jogador.0).collect::<Vec<_>>(), [2, 1, 3]);
++}
++
++proptest! {
++    #[test]
++    fn invariantes_da_tabela(
++        n in 2u32..8,
++        gols in proptest::collection::vec((0u8..6, 0u8..6, 0u16..3, 0u16..3), 0..40),
++        seed in any::<u64>(),
++    ) {
++        let d = def(u16::try_from(n).unwrap_or(2), Turnos::Unico, true);
++        let ids = clubs(n);
++        let mut rec = LeagueRecord::default();
++        for (i, (gm, gv, vm, vv)) in gols.iter().enumerate() {
++            let m = u32::try_from(i).unwrap_or(0) % n + 1;
++            let v = (m % n) + 1;
++            if m == v { continue; }
++            let mut p = jogo(m, v, *gm, *gv);
++            p.vermelhos = [*vm, *vv];
++            rec.partidas.push(p);
++        }
++        let data = Date::new(2027, 6, 1).map_err(|e| TestCaseError::fail(e.to_string()))?;
++        let t = classificar(&d, &ids, &rec, seed, CompetitionId(1), 0, data)
++            .map_err(|e| TestCaseError::fail(e.to_string()))?;
++        let again = classificar(&d, &ids, &rec, seed, CompetitionId(1), 0, data)
++            .map_err(|e| TestCaseError::fail(e.to_string()))?;
++        prop_assert_eq!(&t, &again);
++        prop_assert_eq!(t.len(), ids.len());
++        let decisivos = rec.partidas.iter().filter(|p| p.gols_mandante != p.gols_visitante).count() as u32;
++        let empates = rec.partidas.len() as u32 - decisivos;
++        prop_assert_eq!(t.iter().map(|l| l.pontos).sum::<u32>(), 3 * decisivos + 2 * empates);
++        prop_assert_eq!(
++            t.iter().map(|l| u32::from(l.vitorias)).sum::<u32>(),
++            t.iter().map(|l| u32::from(l.derrotas)).sum::<u32>()
++        );
++        prop_assert_eq!(t.iter().map(Linha::saldo).sum::<i64>(), 0);
++        for (i, l) in t.iter().enumerate() {
++            prop_assert_eq!(usize::from(l.posicao), i + 1);
++        }
++        prop_assert!(t.windows(2).all(|w| w[0].pontos >= w[1].pontos));
++    }
++}
+diff --git a/crates/core/src/competitions/mod.rs b/crates/core/src/competitions/mod.rs
+index a01796b..3552039 100644
+--- a/crates/core/src/competitions/mod.rs
++++ b/crates/core/src/competitions/mod.rs
+@@ -1,5 +1,10 @@
+-//! Competicoes: por ora so o calendario de partidas.
++//! Competicoes: calendario de partidas e motor de pontos corridos.
+ 
+ pub mod calendar;
++pub mod league;
+ 
+ pub use calendar::{Fixture, TipoPartida, partidas_do_dia};
++pub use league::{
++    Artilheiro, LeagueRecord, Linha, PartidaLiga, Rodada, artilharia, classificar,
++    comandos_de_calendario, gerar_rodadas,
++};
+diff --git a/crates/core/src/error.rs b/crates/core/src/error.rs
+index 5973d29..8cd60e8 100644
+--- a/crates/core/src/error.rs
++++ b/crates/core/src/error.rs
+@@ -5,6 +5,8 @@ use thiserror::Error;
+ /// Falhas recuperaveis do core.
+ #[derive(Clone, Debug, Eq, PartialEq, Error)]
+ pub enum CoreError {
++    #[error("competicao invalida: {motivo}")]
++    InvalidCompetition { motivo: &'static str },
+     #[error("data invalida: {year:04}-{month:02}-{day:02}")]
+     InvalidDate { year: i32, month: u8, day: u8 },
+     #[error("data fora da faixa 0001-01-01..=9999-12-31")]
+diff --git a/crates/core/src/lib.rs b/crates/core/src/lib.rs
+index f166611..49a2c00 100644
+--- a/crates/core/src/lib.rs
++++ b/crates/core/src/lib.rs
+@@ -23,7 +23,10 @@ pub mod world;
+ pub use apply::{AllocatedId, Applied, apply, apply_stage_batch, check_options};
+ pub use arena::Arena;
+ pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand};
+-pub use competitions::{Fixture, TipoPartida, partidas_do_dia};
++pub use competitions::{
++    Artilheiro, Fixture, LeagueRecord, Linha, PartidaLiga, Rodada, TipoPartida, artilharia,
++    classificar, comandos_de_calendario, gerar_rodadas, partidas_do_dia,
++};
+ pub use cycle::{MatchDay, PostMatch, default_systems, run_day};
+ pub use entities::{
+     Attributes, Club, Coach, Cores, GoalkeeperAttrs, MAX_HISTORICO_NOTAS, MAX_JANELA_FORMA,
+diff --git a/crates/core/src/rng.rs b/crates/core/src/rng.rs
+index 84e9f17..e88c65a 100644
+--- a/crates/core/src/rng.rs
++++ b/crates/core/src/rng.rs
+@@ -27,6 +27,8 @@ pub enum SystemTag {
+     Mercado = 4,
+     Clube = 5,
+     Carreira = 6,
++    /// Sorteios de competicao (mandos, desempate final).
++    Sorteio = 7,
+ }
+ 
+ /// Incremento do SplitMix64.
+diff --git a/crates/engine/src/views/competitions.rs b/crates/engine/src/views/competitions.rs
+new file mode 100644
+index 0000000..5f7e7c2
+--- /dev/null
++++ b/crates/engine/src/views/competitions.rs
+@@ -0,0 +1,100 @@
++//! Tabela de pontos corridos com zonas textuais e artilharia, sem logica na UI.
++
++use uaifoot_core::rules::{LeagueDef, ZoneKind};
++use uaifoot_core::{ClubId, CompetitionId, LeagueRecord, PlayerId, World, artilharia, classificar};
++
++use crate::EngineError;
++
++/// Uma linha da tabela.
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub struct StandingView {
++    pub posicao: u16,
++    pub clube: ClubId,
++    pub nome: String,
++    pub pontos: u32,
++    pub jogos: u16,
++    pub vitorias: u16,
++    pub empates: u16,
++    pub derrotas: u16,
++    pub gols_pro: u32,
++    pub gols_contra: u32,
++    pub saldo: i64,
++    /// Rotulo textual da zona do pack, se a posicao cai em alguma.
++    pub zona: Option<String>,
++    pub zona_tipo: Option<ZoneKind>,
++}
++
++/// Um goleador.
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub struct ScorerView {
++    pub jogador: PlayerId,
++    pub nome: String,
++    pub clube: ClubId,
++    pub nome_clube: String,
++    pub gols: u32,
++}
++
++/// Tabela e artilharia de uma fase de liga.
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub struct LeagueTableView {
++    pub competicao: CompetitionId,
++    pub tabela: Vec<StandingView>,
++    pub artilharia: Vec<ScorerView>,
++}
++
++/// Projeta a tabela (desempates do pack) e a artilharia da fase.
++pub fn league_table_view(
++    world: &World,
++    competicao: CompetitionId,
++    def: &LeagueDef,
++    clubes: &[ClubId],
++    rec: &LeagueRecord,
++    seed: u64,
++    fase: u16,
++) -> Result<LeagueTableView, EngineError> {
++    let linhas = classificar(def, clubes, rec, seed, competicao, fase, world.data)?;
++    let nome_clube = |c: ClubId| -> Result<String, EngineError> {
++        Ok(world.nomes.get(world.clubes.get(c)?.nome)?.to_owned())
++    };
++    let mut tabela = Vec::with_capacity(linhas.len());
++    for l in &linhas {
++        let zona = def
++            .zonas
++            .iter()
++            .find(|z| z.from_pos <= l.posicao && l.posicao <= z.to_pos);
++        tabela.push(StandingView {
++            posicao: l.posicao,
++            clube: l.clube,
++            nome: nome_clube(l.clube)?,
++            pontos: l.pontos,
++            jogos: l.jogos,
++            vitorias: l.vitorias,
++            empates: l.empates,
++            derrotas: l.derrotas,
++            gols_pro: l.gols_pro,
++            gols_contra: l.gols_contra,
++            saldo: l.saldo(),
++            zona: zona.map(|z| z.label.clone()),
++            zona_tipo: zona.map(|z| z.kind),
++        });
++    }
++    let mut goleadores = Vec::new();
++    for a in artilharia(rec) {
++        let nome = world
++            .nomes
++            .get(world.jogadores.get(a.jogador)?.nome)?
++            .to_owned();
++        goleadores.push(ScorerView {
++            jogador: a.jogador,
++            nome,
++            clube: a.clube,
++            nome_clube: nome_clube(a.clube)?,
++            gols: a.gols,
++        });
++    }
++    Ok(LeagueTableView {
++        competicao,
++        tabela,
++        artilharia: goleadores,
++    })
++}
+diff --git a/crates/engine/src/views/mod.rs b/crates/engine/src/views/mod.rs
+index 493dcd8..97c8878 100644
+--- a/crates/engine/src/views/mod.rs
++++ b/crates/engine/src/views/mod.rs
+@@ -1,10 +1,12 @@
+ //! Projecoes somente leitura do [`World`](uaifoot_core::World).
+ 
++pub mod competitions;
+ pub mod match_live;
+ pub mod player;
+ pub mod squad;
+ pub mod tactics;
+ 
++pub use competitions::{LeagueTableView, ScorerView, StandingView, league_table_view};
+ pub use match_live::{
+     MatchRatingsView, PlayerRatingView, RatingItemView, match_ratings_view, project_match_ratings,
+ };
+diff --git a/crates/pack/src/error.rs b/crates/pack/src/error.rs
+index 9b9ad95..bea1e70 100644
+--- a/crates/pack/src/error.rs
++++ b/crates/pack/src/error.rs
+@@ -75,6 +75,11 @@ pub enum PackError {
+     },
+     #[error("clubes/{clube}.json: elenco invalido no clube {clube:?}: {motivo}")]
+     InvalidSquadComposition { clube: String, motivo: String },
++    #[error("{caminho}: competitions.invalid_def: {motivo}")]
++    InvalidCompetition {
++        caminho: String,
++        motivo: &'static str,
++    },
+     #[error(transparent)]
+     Core(#[from] CoreError),
+ }
+diff --git a/crates/pack/src/lib.rs b/crates/pack/src/lib.rs
+index 25fecbf..1504b1b 100644
+--- a/crates/pack/src/lib.rs
++++ b/crates/pack/src/lib.rs
+@@ -12,6 +12,7 @@ pub use archive::MAX_UNPACKED_BYTES;
+ pub use error::PackError;
+ pub use loader::{Pack, instantiate_sim_state, load, load_bytes};
+ pub use manifest::{PackManifest, SCHEMA_VERSION};
++pub use validate::validate_stage;
+ pub use writer::build;
+ 
+ /// Arquivos de um pack: caminho relativo com `/` -> conteudo.
+diff --git a/crates/pack/src/validate.rs b/crates/pack/src/validate.rs
+index e6b5388..cc2b9a0 100644
+--- a/crates/pack/src/validate.rs
++++ b/crates/pack/src/validate.rs
+@@ -906,3 +906,14 @@ fn check_squad(clube: &Clube) -> Result<(), PackError> {
+         })
+     }
+ }
++
++/// Recusa uma fase que o motor de competicoes nao sabe executar, antes de
++/// qualquer mutacao do `World`.
++pub fn validate_stage(caminho: &str, stage: &uaifoot_rules::StageDef) -> Result<(), PackError> {
++    stage
++        .validate()
++        .map_err(|motivo| PackError::InvalidCompetition {
++            caminho: caminho.to_owned(),
++            motivo,
++        })
++}
+diff --git a/crates/rules/src/competition.rs b/crates/rules/src/competition.rs
+index 1758ad2..1587388 100644
+--- a/crates/rules/src/competition.rs
++++ b/crates/rules/src/competition.rs
+@@ -49,3 +49,147 @@ pub struct DiaDoAno {
+     pub mes: u8,
+     pub dia: u8,
+ }
++
++/// Criterio de desempate da tabela, na ordem em que o pack os lista.
++// O serde grava a posicao da declaracao: variante nova vai no fim.
++#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
++pub enum Tiebreaker {
++    Points,
++    Wins,
++    GoalDiff,
++    GoalsFor,
++    HeadToHead,
++    FewestRedCards,
++    FewestYellowCards,
++    DrawLot,
++}
++
++/// Natureza de uma zona da tabela.
++#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
++pub enum ZoneKind {
++    Promotion,
++    Qualification,
++    Neutral,
++    Relegation,
++}
++
++/// Faixa de posicoes (1-based, inclusiva) com rotulo textual vindo do pack.
++#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
++#[serde(deny_unknown_fields)]
++pub struct ZoneDef {
++    pub from_pos: u16,
++    pub to_pos: u16,
++    pub label: String,
++    pub kind: ZoneKind,
++}
++
++/// De onde vem os participantes de uma fase.
++#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
++pub enum EntrySource {
++    /// Numero fixo de clubes, os da lista da competicao.
++    Fixed(u16),
++}
++
++/// Premio por posicao final, em centavos.
++#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
++#[serde(deny_unknown_fields)]
++pub struct PrizeRule {
++    pub posicao: u16,
++    pub valor: u64,
++}
++
++/// Turno unico ou turno e returno.
++#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
++pub enum Turnos {
++    Unico,
++    TurnoEReturno,
++}
++
++/// Pontos por resultado (zeraveis por fase).
++#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
++#[serde(deny_unknown_fields)]
++pub struct PointsDef {
++    pub vitoria: u8,
++    pub empate: u8,
++    pub derrota: u8,
++}
++
++impl Default for PointsDef {
++    fn default() -> Self {
++        Self {
++            vitoria: 3,
++            empate: 1,
++            derrota: 0,
++        }
++    }
++}
++
++/// Fase de pontos corridos.
++#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
++#[serde(deny_unknown_fields)]
++pub struct LeagueDef {
++    pub entrada: EntrySource,
++    pub turnos: Turnos,
++    #[serde(default)]
++    pub pontos: PointsDef,
++    pub desempates: Vec<Tiebreaker>,
++    #[serde(default)]
++    pub zonas: Vec<ZoneDef>,
++    #[serde(default)]
++    pub premios: Vec<PrizeRule>,
++    /// Numero impar de clubes e aceito: cada rodada um clube folga.
++    #[serde(default)]
++    pub folga_prevista: bool,
++}
++
++/// Fase de uma competicao.
++#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
++pub enum StageDef {
++    League(LeagueDef),
++}
++
++impl LeagueDef {
++    /// Numero de clubes da fase.
++    pub fn clubes(&self) -> u16 {
++        match self.entrada {
++            EntrySource::Fixed(n) => n,
++        }
++    }
++
++    /// Recusa definicoes que o motor nao sabe executar; o motivo e fixo para
++    /// o `PackError::InvalidCompetition`.
++    pub fn validate(&self) -> Result<(), &'static str> {
++        let n = self.clubes();
++        if n < 2 {
++            return Err("menos de 2 clubes");
++        }
++        if n % 2 == 1 && !self.folga_prevista {
++            return Err("numero impar de clubes sem folga prevista");
++        }
++        if self.desempates.is_empty() {
++            return Err("lista de desempates vazia");
++        }
++        for (i, t) in self.desempates.iter().enumerate() {
++            if self.desempates.iter().take(i).any(|o| o == t) {
++                return Err("desempate repetido");
++            }
++        }
++        if self.desempates.last() != Some(&Tiebreaker::DrawLot) {
++            return Err("o ultimo desempate deve ser o sorteio");
++        }
++        for z in &self.zonas {
++            if z.from_pos == 0 || z.from_pos > z.to_pos || z.to_pos > n {
++                return Err("zona fora da tabela");
++            }
++        }
++        Ok(())
++    }
++}
++
++impl StageDef {
++    pub fn validate(&self) -> Result<(), &'static str> {
++        match self {
++            Self::League(l) => l.validate(),
++        }
++    }
++}
+diff --git a/crates/rules/src/lib.rs b/crates/rules/src/lib.rs
+index 905df0b..c9bb9d4 100644
+--- a/crates/rules/src/lib.rs
++++ b/crates/rules/src/lib.rs
+@@ -12,7 +12,10 @@ pub mod player_rules;
+ 
+ pub use career_rules::RegrasCarreira;
+ pub use club_rules::RegrasClube;
+-pub use competition::{Calendario, CompetitionDef, DiaDoAno};
++pub use competition::{
++    Calendario, CompetitionDef, DiaDoAno, EntrySource, LeagueDef, PointsDef, PrizeRule, StageDef,
++    Tiebreaker, Turnos, ZoneDef, ZoneKind,
++};
+ pub use laws::{
+     FaixaSegundos, LawsDef, ReviewablePlay, SubstitutionRules, TiebreakRules, TimeCountRules,
+     VarConfig,

@@ -275,8 +275,15 @@ fn golden_session() -> Result<GameSession, Box<dyn Error>> {
     files.insert(
         "competicoes/copa.ron".to_owned(),
         br#"(id: "copa", nome: "Copa", regras: "padrao",
-            participantes: ["jatoba-rubro"], valid_from: 2000, valid_until: Some(2001),
-            var_disponivel: true)"#
+            participantes: ["jatoba-rubro", "monte-farol"], valid_from: 2000,
+            valid_until: Some(2026), var_disponivel: true,
+            fases: [League((
+                entrada: Fixed(2), turnos: TurnoEReturno,
+                datas: [(mes: 11, dia: 30), (mes: 12, dia: 1)],
+                desempates: [Points, DrawLot],
+                zonas: [(from_pos: 1, to_pos: 1, label: "Campeao", kind: Qualification)],
+                premios: [(posicao: 1, valor: 100)],
+            ))])"#
             .to_vec(),
     );
     files.insert(
@@ -329,6 +336,10 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 14 (Story 3.1): `World::ligas`, `Fixture::fase` e
+/// `CompetitionDef::fases` mudaram o layout; o dourado foi regenerado de
+/// proposito e os de 1 a 13 seguem versionados para a recusa.
+///
 /// Falhou? O layout mudou: incremente `FORMAT_VERSION` e gere os arquivos da
 /// nova versao com `UAIFOOT_GERAR_DOURADO=1 cargo test --test golden_save`.
 /// So gera com os dois arquivos ausentes: nada e sobrescrito.
@@ -351,6 +362,9 @@ fn golden_save_is_frozen() -> TestResult {
 
     let loaded = load(&golden)?;
     assert_eq!(loaded.sim_state(), session.sim_state());
+    // a liga da copa abriu e ja apurou jogos: nada de classificacao vazia
+    let liga = loaded.sim_state().world.ligas.values().next();
+    assert!(liga.is_some_and(|l| !l.registro.partidas.is_empty()));
 
     // a versao do app muda a cada release sem mudar o formato
     let mut current: SaveFile = decode_save(&fresh)?;

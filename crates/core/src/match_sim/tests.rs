@@ -159,6 +159,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
         tecnicos: Default::default(),
         arbitros: Default::default(),
         partidas: Default::default(),
+        ligas: Default::default(),
         ids: IdCounters::default(),
         pos_jogo: Vec::new(),
         comandos_do_usuario: Vec::new(),
@@ -218,6 +219,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
             visitante: ClubId(2 * n + 1),
             tipo: TipoPartida::Amistoso,
             regras: "padrao".to_owned(),
+            fase: None,
             resultado: None,
             notas: Vec::new(),
         };
@@ -713,7 +715,10 @@ fn match_day_is_identical_with_one_or_many_threads() -> TestResult {
         let mut world = start.clone();
         let events = pool.install(|| {
             let matches = MatchDay { seed: 42 };
-            run_day(&mut world, &default_systems(&matches))
+            run_day(
+                &mut world,
+                &default_systems(&matches, &crate::AberturaDeLigas { seed: 42 }),
+            )
         })?;
         // o content_hash e o blake3 destes bytes
         Ok((postcard::to_allocvec(&world)?, events))
