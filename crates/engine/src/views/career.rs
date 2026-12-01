@@ -1,6 +1,11 @@
 //! Propostas ativas e contrato do tecnico do usuario.
 
-use uaifoot_core::{ClubId, Contract, Date, InboxItemId, InboxStatus, Termos, World};
+use uaifoot_core::{
+    BoardCommentCode, ClubGoal, ClubId, CoachId, Contract, Date, InboxItemId, InboxStatus, Termos,
+    World,
+};
+
+use crate::EngineError;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PropostaView {
@@ -57,4 +62,43 @@ pub fn carreira_view(world: &World) -> CarreiraView {
         propostas,
         contrato,
     }
+}
+
+/// `ViewRequest::RelatorioTemporada`: o ultimo relatorio de fim de temporada,
+/// pronto para a UI (a nota sai em inteiro e decimo, sem ponto flutuante).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SeasonReportView {
+    pub season_year: u16,
+    pub club_id: ClubId,
+    pub grade_tenths: u8,
+    /// `grade_tenths / 10`.
+    pub grade_whole: u8,
+    /// `grade_tenths % 10`.
+    pub grade_decimal: u8,
+    pub goal_achieved: bool,
+    pub comments: Vec<BoardCommentCode>,
+    pub next_season_goal: ClubGoal,
+    pub renewal_willingness: bool,
+}
+
+/// `None` antes da primeira `Virada` do tecnico; `coach` inexistente e erro.
+pub fn relatorio_temporada_view(
+    world: &World,
+    coach: CoachId,
+) -> Result<Option<SeasonReportView>, EngineError> {
+    world.tecnicos.get(coach)?;
+    Ok(world
+        .relatorios_temporada
+        .get(&coach)
+        .map(|r| SeasonReportView {
+            season_year: r.season_year,
+            club_id: r.club_id,
+            grade_tenths: r.grade_tenths,
+            grade_whole: r.grade_tenths / 10,
+            grade_decimal: r.grade_tenths % 10,
+            goal_achieved: r.goal_achieved,
+            comments: r.comments.clone(),
+            next_season_goal: r.next_season_goal,
+            renewal_willingness: r.renewal_willingness,
+        }))
 }

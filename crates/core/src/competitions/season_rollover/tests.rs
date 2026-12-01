@@ -6,8 +6,8 @@ use uaifoot_rules::{
 use super::*;
 use crate::match_sim::tests::world;
 use crate::{
-    Chave, Competition, Confronto, Date, Fixture, Liga, MatchId, PartidaLiga, Slug, TipoPartida,
-    apply, run_day,
+    BoardCommentCode, BoardPressureState, Chave, CoachId, Competition, Confronto, ContractId, Date,
+    EmployerKind, Fixture, Liga, MatchId, PartidaLiga, Slug, TipoPartida, apply, run_day,
 };
 
 pub(in crate::competitions) type R = Result<(), Box<dyn std::error::Error>>;
@@ -503,6 +503,178 @@ fn vaga_sem_origem_recusa_a_virada() -> R {
         run_virada(&w, 7),
         Err(RolloverError::UnresolvedEntry { competicao, .. }) if competicao == "supercopa"
     ));
+    Ok(())
+}
+
+/// O contrato ativo do `coach` com o clube `0`, de confianca `20`.
+fn contratar(w: &mut World) -> Result<ContractId, Box<dyn std::error::Error>> {
+    contratar_em(w, 0, |_| {})
+}
+
+fn contratar_em(
+    w: &mut World,
+    clube: u32,
+    ajustar: impl FnOnce(&mut crate::Contract),
+) -> Result<ContractId, Box<dyn std::error::Error>> {
+    use crate::{BoardPressureState, CoachId, Contract, Money};
+    let id = ContractId(0);
+    let mut contrato = Contract {
+        id,
+        coach_id: CoachId(0),
+        employer: EmployerKind::Clube(ClubId(clube)),
+        start_date: w.data,
+        end_date: w.data.add_days(730)?,
+        salary: Money(1),
+        club_buyout: Money(1),
+        coach_buyout: Money(1),
+        goal_bonus: Money(0),
+        transfer_budget: Money(0),
+        autonomy: 50,
+        exclusive_to_club: false,
+        board_confidence: 20,
+        fan_confidence: 20,
+        pressure: BoardPressureState::Alert {
+            min_points: 4,
+            games_remaining: 3,
+        },
+        severance_due: Money(0),
+    };
+    ajustar(&mut contrato);
+    w.contratos.insert(id, contrato)?;
+    Ok(id)
+}
+
+#[test]
+fn a_virada_avalia_o_tecnico_empregado_e_reinicia_a_confianca() -> R {
+    let mut w = continental(0, 8)?;
+    let contrato = contratar(&mut w)?;
+    let temporada = w.season;
+    virar(&mut w)?;
+    let r = w
+        .relatorios_temporada
+        .get(&CoachId(0))
+        .ok_or("sem relatorio")?;
+    assert_eq!((r.season_year, r.club_id), (temporada, ClubId(0)));
+    assert!(r.grade_tenths >= 90 && r.goal_achieved && r.renewal_willingness);
+    assert!(r.comments.contains(&BoardCommentCode::Campeao));
+    let c = w.contratos.get(contrato)?;
+    assert!(c.board_confidence > 20);
+    assert_eq!(c.pressure, BoardPressureState::Normal);
+    // a avaliacao e deterministica
+    let mut outro = continental(0, 8)?;
+    contratar(&mut outro)?;
+    virar(&mut outro)?;
+    assert_eq!(outro.relatorios_temporada, w.relatorios_temporada);
+    Ok(())
+}
+
+#[test]
+fn tecnico_desempregado_nao_gera_relatorio() -> R {
+    let mut w = continental(0, 8)?;
+    virar(&mut w)?;
+    assert!(w.relatorios_temporada.is_empty());
+    Ok(())
+}
+
+#[test]
+fn o_relatorio_sai_depois_do_ranking_e_antes_da_aposentadoria() -> R {
+    let mut w = continental(0, 8)?;
+    contratar(&mut w)?;
+    let cmds = run_virada(&w, 7)?;
+    let pos = |f: fn(&Command) -> bool| cmds.iter().position(f);
+    let ranking = pos(|c| matches!(c, Command::SetContinentalSlots(_)));
+    let relatorio = pos(|c| matches!(c, Command::RegistrarRelatorioTemporada { .. }));
+    let arquivo = pos(|c| matches!(c, Command::ArquivarTemporada(_)));
+    assert!(ranking.is_some() && relatorio.is_some() && arquivo.is_some());
+    assert!(
+        ranking < relatorio && relatorio < arquivo,
+        "{ranking:?} {relatorio:?} {arquivo:?}"
+    );
+    Ok(())
+}
+
+fn emitidos(cmds: &[Command]) -> usize {
+    cmds.iter()
+        .filter(|c| {
+            matches!(
+                c,
+                Command::RegistrarRelatorioTemporada { .. }
+                    | Command::DefinirConfiancaDiretoria { .. }
+            )
+        })
+        .count()
+}
+
+#[test]
+fn contrato_vencido_futuro_ou_de_selecao_nao_e_avaliado() -> R {
+    let ajustes: [fn(&mut crate::Contract, Date); 3] = [
+        |c, hoje| c.end_date = hoje,
+        |c, hoje| c.start_date = hoje.add_days(1).unwrap_or(hoje),
+        |c, _| c.employer = EmployerKind::Selecao(crate::NationId(0)),
+    ];
+    for ajuste in ajustes {
+        let mut w = continental(0, 8)?;
+        let hoje = w.data;
+        contratar_em(&mut w, 0, |c| ajuste(c, hoje))?;
+        assert_eq!(emitidos(&run_virada(&w, 7)?), 0);
+        virar(&mut w)?;
+        assert!(w.relatorios_temporada.is_empty());
+        assert_eq!(w.contratos.get(ContractId(0))?.board_confidence, 20);
+    }
+    Ok(())
+}
+
+#[test]
+fn meio_de_tabela_nao_cumpre_a_meta_e_afrouxa_a_proxima() -> R {
+    let mut w = continental(0, 8)?;
+    // o clube 12 termina em 13o; a meta da elite e o 8o
+    contratar_em(&mut w, 12, |_| {})?;
+    virar(&mut w)?;
+    let r = &w.relatorios_temporada[&CoachId(0)];
+    assert!(!r.goal_achieved && !r.renewal_willingness);
+    assert!(r.comments.contains(&BoardCommentCode::MetaNaoCumprida));
+    assert!(!r.comments.contains(&BoardCommentCode::Campeao));
+    assert!(r.grade_tenths < 60, "{}", r.grade_tenths);
+    assert!(r.next_season_goal.posicao >= 8);
+    Ok(())
+}
+
+#[test]
+fn a_meta_do_relatorio_anterior_vale_na_virada_seguinte() -> R {
+    use crate::{ClubGoal, SeasonReport};
+    let anterior = |club_id| SeasonReport {
+        season_year: 2026,
+        club_id,
+        grade_tenths: 50,
+        goal_achieved: true,
+        comments: Vec::new(),
+        next_season_goal: ClubGoal { posicao: 3 },
+        renewal_willingness: true,
+    };
+    // o clube 4 termina em 5o: cumpre a meta da faixa (8o), nao a herdada (3o)
+    let mut w = continental(0, 8)?;
+    contratar_em(&mut w, 4, |_| {})?;
+    w.relatorios_temporada
+        .insert(CoachId(0), anterior(ClubId(4)));
+    virar(&mut w)?;
+    assert!(!w.relatorios_temporada[&CoachId(0)].goal_achieved);
+    // relatorio de outro clube nao vale
+    let mut w = continental(0, 8)?;
+    contratar_em(&mut w, 4, |_| {})?;
+    w.relatorios_temporada
+        .insert(CoachId(0), anterior(ClubId(9)));
+    virar(&mut w)?;
+    assert!(w.relatorios_temporada[&CoachId(0)].goal_achieved);
+    Ok(())
+}
+
+#[test]
+fn divisao_sem_classificacao_final_nao_gera_relatorio() -> R {
+    let mut w = continental(0, 8)?;
+    contratar(&mut w)?;
+    w.ligas.clear();
+    let ctx = Contexto::new(&w, 7)?;
+    assert!(relatorios_metas(&ctx)?.is_empty());
     Ok(())
 }
 

@@ -354,6 +354,12 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             world.contratos.get_mut(contrato)?.pressure = estado;
         }
         Command::SackCoach { contrato } => demitir(world, contrato)?,
+        Command::DefinirConfiancaDiretoria { contrato, valor } => {
+            world.contratos.get_mut(contrato)?.board_confidence = valor.min(100);
+        }
+        Command::RegistrarRelatorioTemporada { coach, relatorio } => {
+            world.relatorios_temporada.insert(coach, relatorio);
+        }
         Command::DeltaPublico { clube, delta } => {
             let club = world.clubes.get_mut(clube)?;
             let fator = i64::from(club.fator_publico_bps).saturating_add(delta);

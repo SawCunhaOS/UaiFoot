@@ -24,9 +24,11 @@ pub mod world;
 pub use apply::{AllocatedId, Applied, apply, apply_stage_batch, check_options};
 pub use arena::Arena;
 pub use career::{
-    Career, Contraoferta, Negociacao, OPCAO_ACEITAR, OPCAO_CIENTE, OPCAO_NEGOCIAR, OPCAO_RECUSAR,
-    Proposta, comandos_carreira, comandos_confianca, contraproposta, data_fim, divisao_do_clube,
-    faixa, opcoes_da_proposta, reputacao_inicial, salario_de, termos_de, validar_ficha,
+    BoardCommentCode, Career, ClubGoal, Contraoferta, Desempenho, Negociacao, OPCAO_ACEITAR,
+    OPCAO_CIENTE, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Proposta, SeasonReport, avaliar,
+    comandos_carreira, comandos_confianca, comandos_do_contrato, confianca_inicial, contraproposta,
+    data_fim, divisao_do_clube, faixa, opcoes_da_proposta, reputacao_inicial, salario_de,
+    termos_de, validar_ficha,
 };
 pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand};
 pub use competitions::{

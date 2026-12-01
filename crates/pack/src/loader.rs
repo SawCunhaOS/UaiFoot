@@ -458,6 +458,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
         contratos: Default::default(),
         modo,
         data_inicial: data,
+        relatorios_temporada: Default::default(),
     })
 }
 

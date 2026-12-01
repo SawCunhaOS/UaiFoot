@@ -204,6 +204,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
         contratos: Default::default(),
         modo: crate::ModoJogo::Carreira,
         data_inicial: data,
+        relatorios_temporada: Default::default(),
     };
     for club in 0..8 {
         let elenco: Vec<PlayerId> = (0..11).map(|n| PlayerId(club * 11 + n)).collect();

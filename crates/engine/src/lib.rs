@@ -20,9 +20,9 @@ pub use uaifoot_core::rules::{
     PotentialBand, ReviewablePlay, TraitId,
 };
 pub use uaifoot_core::{
-    AtributosTecnico, Coach, Contract, Controle, EmployerKind, FichaError, Licenca, Money,
-    Negociacao, NivelPassado, OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR, PassadoAtleta,
-    Pretensoes, Proposta, Termos,
+    AtributosTecnico, BoardCommentCode, ClubGoal, Coach, CoachId, Contract, Controle, EmployerKind,
+    FichaError, Licenca, Money, Negociacao, NivelPassado, OPCAO_ACEITAR, OPCAO_NEGOCIAR,
+    OPCAO_RECUSAR, PassadoAtleta, Pretensoes, Proposta, SeasonReport, Termos,
 };
 pub use uaifoot_core::{
     Attributes, CalendarError, ClubId, ClubStats, CompetitionId, CoreError, Date, EventKind,
@@ -47,11 +47,11 @@ pub use views::{
     CbfRankingRowView, CbfRankingView, ClubCampaignView, CompetitionHistoryView, FeedRequest,
     FeedView, GroupTablesView, HistorySeasonView, InboxItemView, InboxView, LeagueTableView,
     LegView, MatchRatingsView, PhaseTablesView, PlayerRatingView, PropostaView, RatingItemView,
-    ScorerView, SeasonHistoryView, SquadPlayerView, SquadView, StandingView, TacticsView, TieView,
-    TitularView, bracket_view, calendar_view, carreira_view, cbf_ranking_view, feed_view,
-    group_tables_view, history_seasons, inbox_view, league_table_view, match_ratings_view,
-    player_view, previsao_reputacao, project_match_ratings, season_history_view, squad_view,
-    tactics_view,
+    ScorerView, SeasonHistoryView, SeasonReportView, SquadPlayerView, SquadView, StandingView,
+    TacticsView, TieView, TitularView, bracket_view, calendar_view, carreira_view,
+    cbf_ranking_view, feed_view, group_tables_view, history_seasons, inbox_view, league_table_view,
+    match_ratings_view, player_view, previsao_reputacao, project_match_ratings,
+    relatorio_temporada_view, season_history_view, squad_view, tactics_view,
 };
 
 #[cfg(test)]

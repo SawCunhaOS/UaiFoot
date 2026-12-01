@@ -4,11 +4,11 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Atuacao, BoardPressureState, ClubId, CompetitionId, ContractId, CoreError, Date, EntityId,
-    Escalacao, EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent, GameEventKind,
-    InboxItem, InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult, Negociacao,
-    OpcaoAjustavel, Player, PlayerId, PlayerMatchRating, Stadium, StadiumId, SystemTag, TmpRef,
-    VagasContinentais, World,
+    Atuacao, BoardPressureState, ClubId, CoachId, CompetitionId, ContractId, CoreError, Date,
+    EntityId, Escalacao, EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent,
+    GameEventKind, InboxItem, InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult,
+    Negociacao, OpcaoAjustavel, Player, PlayerId, PlayerMatchRating, SeasonReport, Stadium,
+    StadiumId, SystemTag, TmpRef, VagasContinentais, World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -261,6 +261,14 @@ pub enum Command {
     SackCoach { contrato: ContractId },
     /// Soma ao fator de publico do clube, preso em `-10_000..=0`.
     DeltaPublico { clube: ClubId, delta: i64 },
+    /// Redefine a confianca da diretoria para o novo ciclo; so a `Virada`
+    /// emite (a nota anual a calcula).
+    DefinirConfiancaDiretoria { contrato: ContractId, valor: u8 },
+    /// Guarda o relatorio da temporada que acabou, o ultimo de cada tecnico.
+    RegistrarRelatorioTemporada {
+        coach: CoachId,
+        relatorio: SeasonReport,
+    },
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -315,6 +323,8 @@ pub enum CommandKindTag {
     TriggerBoardUltimatum,
     SackCoach,
     DeltaPublico,
+    DefinirConfiancaDiretoria,
+    RegistrarRelatorioTemporada,
 }
 
 impl Command {
@@ -368,6 +378,8 @@ impl Command {
             Self::TriggerBoardUltimatum { .. } => CommandKindTag::TriggerBoardUltimatum,
             Self::SackCoach { .. } => CommandKindTag::SackCoach,
             Self::DeltaPublico { .. } => CommandKindTag::DeltaPublico,
+            Self::DefinirConfiancaDiretoria { .. } => CommandKindTag::DefinirConfiancaDiretoria,
+            Self::RegistrarRelatorioTemporada { .. } => CommandKindTag::RegistrarRelatorioTemporada,
         }
     }
 
@@ -403,6 +415,8 @@ impl Command {
             | Self::TriggerBoardUltimatum { contrato }
             | Self::SackCoach { contrato } => contrato.0,
             Self::DeltaPublico { clube, .. } => clube.0,
+            Self::RegistrarRelatorioTemporada { coach, .. } => coach.0,
+            Self::DefinirConfiancaDiretoria { contrato, .. } => contrato.0,
             Self::EscolherClube { clube } => clube.0,
             Self::DefinirOpcao(_)
             | Self::Enqueue(_)

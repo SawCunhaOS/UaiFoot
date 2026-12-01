@@ -45,6 +45,8 @@
 //! | `calendario.conmebol`      | etapa `Virada`                                    |
 //! | `calendario.ranking_cbf` e `calendario.cbf.pontos` | etapa `Virada`           |
 //! | `vagas_continentais` e `reputacao` | etapa `Virada`                            |
+//! | `relatorios_temporada`     | etapa `Virada`                                    |
+//! | `contratos[].board_confidence` (so `Set`) | etapa `Virada` (alem dos deltas da `Career`) |
 //! | `historico` e a poda de `partidas`, `ligas` e `chaves` | etapa `Virada`        |
 
 use std::collections::BTreeMap;
@@ -59,8 +61,8 @@ use crate::entities::{Club, Coach, Contract, Nation, Player, Referee, Stadium};
 use crate::{
     Arena, Chave, ClubId, CoachId, CompetitionId, ContractId, Controle, CoreError, Date, FaseId,
     FixedSaveOptions, Fixture, GameEvent, InboxItem, InboxItemId, InboxStatus, Liga, MatchId,
-    ModoJogo, NameTable, NationId, PlayerId, RefereeId, SaveOptions, SeasonArchive, Slug,
-    StadiumId, Stage, Sumula, UserCommand, VagasContinentais,
+    ModoJogo, NameTable, NationId, PlayerId, RefereeId, SaveOptions, SeasonArchive, SeasonReport,
+    Slug, StadiumId, Stage, Sumula, UserCommand, VagasContinentais,
 };
 
 /// Uma competicao embutida no mundo. `def` referencia regras e clubes pelo
@@ -127,6 +129,8 @@ pub struct World {
     pub modo: ModoJogo,
     /// A data do dia 0.
     pub data_inicial: Date,
+    /// O ultimo relatorio de fim de temporada de cada tecnico empregado.
+    pub relatorios_temporada: BTreeMap<CoachId, SeasonReport>,
 }
 
 impl World {
@@ -278,10 +282,12 @@ pub enum Campo {
     ClubeTecnico,
     /// Criacao, processamento e expiracao das propostas.
     InboxProposta,
+    /// O ultimo relatorio de fim de temporada de cada tecnico.
+    RelatorioTemporada,
 }
 
 impl Campo {
-    pub const ALL: [Self; 38] = [
+    pub const ALL: [Self; 39] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -320,6 +326,7 @@ impl Campo {
         Self::Contratos,
         Self::ClubeTecnico,
         Self::InboxProposta,
+        Self::RelatorioTemporada,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -359,6 +366,7 @@ impl Campo {
             | Self::VagasContinentais
             | Self::Reputacao
             | Self::RankingCbf
+            | Self::RelatorioTemporada
             | Self::Historico => Dono::Etapa(Stage::Virada),
         }
     }

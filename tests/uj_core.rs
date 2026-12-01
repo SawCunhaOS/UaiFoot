@@ -8,9 +8,10 @@ use std::fs;
 use std::path::Path;
 
 use uaifoot_engine::{
-    AtributosTecnico, Controle, CoreError, FichaDto, FichaError, FixedSaveOptions, FormationId,
-    GameSession, Licenca, Money, NationId, NivelPassado, PackFiles, PassadoAtleta, PlayStyle,
-    Position, Pretensoes, build_pack, new_game, new_game_com_ficha, previsao_reputacao,
+    AtributosTecnico, BoardCommentCode, ClubGoal, ClubId, CoachId, Controle, CoreError, FichaDto,
+    FichaError, FixedSaveOptions, FormationId, GameSession, Licenca, Money, NationId, NivelPassado,
+    PackFiles, PassadoAtleta, PlayStyle, Position, Pretensoes, SeasonReport, build_pack, new_game,
+    new_game_com_ficha, previsao_reputacao, relatorio_temporada_view,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -461,5 +462,39 @@ fn modo_livre_assume_qualquer_clube_no_dia_zero() -> TestResult {
         c.send(UserCommand::EscolherClube { clube: ClubId(2) })
             .is_err()
     );
+    Ok(())
+}
+
+#[test]
+fn relatorio_de_temporada_vazio_antes_da_virada_e_erro_so_para_tecnico_invalido() -> TestResult {
+    let sessao = criar(ficha())?;
+    let world = &sessao.sim_state().world;
+    let coach = world.tecnico_do_usuario().ok_or("sem tecnico")?;
+    assert_eq!(relatorio_temporada_view(world, coach)?, None);
+    assert!(relatorio_temporada_view(world, CoachId(9_999)).is_err());
+    Ok(())
+}
+
+#[test]
+fn relatorio_de_temporada_chega_pronto_para_a_ui() -> TestResult {
+    let sessao = criar(ficha())?;
+    let mut state = sessao.sim_state().clone();
+    let coach = state.world.tecnico_do_usuario().ok_or("sem tecnico")?;
+    let relatorio = SeasonReport {
+        season_year: 2026,
+        club_id: ClubId(1),
+        grade_tenths: 87,
+        goal_achieved: true,
+        comments: vec![BoardCommentCode::MetaCumprida],
+        next_season_goal: ClubGoal { posicao: 3 },
+        renewal_willingness: true,
+    };
+    state.world.relatorios_temporada.insert(coach, relatorio);
+    let sessao = GameSession::from_sim_state(state);
+    let v = relatorio_temporada_view(&sessao.sim_state().world, coach)?.ok_or("sem relatorio")?;
+    assert_eq!((v.grade_whole, v.grade_decimal), (8, 7));
+    assert_eq!(v.comments, [BoardCommentCode::MetaCumprida]);
+    assert_eq!(v.next_season_goal.posicao, 3);
+    assert!(v.renewal_willingness);
     Ok(())
 }

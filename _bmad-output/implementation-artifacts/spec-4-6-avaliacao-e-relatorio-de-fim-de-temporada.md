@@ -2,7 +2,31 @@
 title: "Story 4.6: Avaliação e relatório de fim de temporada"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+followup_review_recommended: true
+deferred:
+  - summary: >-
+      Contrato que vence no dia da Virada (end_date <= data) não gera relatório, perdendo o sinal de renovação para a 4.7.
+    evidence: |-
+      `relatorios_metas` ignora contratos com `end_date <= world.data`; contratos demitidos também têm end_date no passado, então a distinção precisa de um marcador explícito.
+    location: >-
+      crates/core/src/competitions/season_rollover.rs
+    severity: medium (unverified)
+  - summary: >-
+      `AvaliacaoRules` sem validação no pack e `relatorios_temporada` nunca é limpo após demissão/saída.
+    evidence: |-
+      Pesos zerados ou limiares invertidos geram nota 0/comentários contraditórios; relatório antigo permanece com o `club_id` anterior.
+    location: >-
+      crates/rules/src/career_rules.rs; crates/core/src/apply.rs
+    severity: low
+  - summary: >-
+      Relatório não emite `GameEvent`/item de caixa e a view não é um `ViewRequest`; meta seguinte ignora promoção/rebaixamento até a 4.7.
+    evidence: |-
+      Só `relatorio_temporada_view` expõe o dado; divisão e meta vêm de antes de acesso/rebaixamento (comentário `ponytail`).
+    location: >-
+      crates/engine/src/views/career.rs
+    severity: low
+baseline_revision: 'd5471d4d8dd4c2c842729c8e8cfa3f6856431e27'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -62,6 +86,17 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-01 — Review pass
+- verdicts: 36 findings agrupados por causa — high 0, medium 4, low 8, false 0, maybe-false 0
+- findings:
+  - `[medium]` `patch` divisão sem classificação final avaliava contra divisão inferior (Edge, Blind) — escolhe a melhor divisão primeiro e pula o clube se não houver classificação
+  - `[medium]` `patch` `next_season_goal` nunca era lido de volta (Blind) — `Desempenho.meta` usa a meta do relatório anterior do mesmo clube
+  - `[medium]` `patch` filtros de contrato (vencido/futuro/seleção), caso de meio de tabela e meta carregada sem teste (Gap) — 4 testes de Virada
+  - `[low]` `patch` meta seguinte podia ser 0 (Edge) — clamp em `[1, clubes]` com teste
+  - `[medium]` `defer` contrato vencendo no dia da Virada sem relatório (Edge) — 4.7
+  - `[low]` `defer` validação de `AvaliacaoRules`, relatório obsoleto não limpo, sem evento/`ViewRequest`, meta ignora promoção (todas as camadas)
+  - `[low]` `reject` dono de campo `Contratos` documentado, nota exata de confiança, custo O(n²) de força, limpezas de código — sem dano atual
+
 ## Design Notes
 
 Para manter zero ponto flutuante no core, a nota da temporada é armazenada como `grade_tenths: u8` (`0..=100`, representando `0.0` a `10.0`). Apenas na `Virada` a `Career` tem permissão para emitir o comando `Set` redefinindo a confiança inicial da diretoria para o novo ciclo com base na nota e no perfil da diretoria.
@@ -83,3 +118,13 @@ pub struct SeasonReport {
 **Commands:**
 - `cargo test -p uaifoot-core -p uaifoot-engine season_eval` -- expected: nota 0–10, comentários, nova meta e `RelatorioTemporada` validados
 - `cargo clippy --workspace --all-targets -- -D warnings` -- expected: zero warnings e nenhum uso de float
+
+## Auto Run Result
+
+Status: done
+
+- Resumo: `season_eval` (nota inteira 0–100 décimos, comentários por código, nova meta, predisposição à renovação), integrado ao slot `RelatoriosMetas` da Virada, `World.relatorios_temporada`, confiança inicial por nota e perfil, `relatorio_temporada_view`, save v27.
+- Revisão: 3 patches medium e 1 low aplicados; 3 itens adiados; demais rejeitados (ver log).
+- Verificação: fmt, clippy -D warnings, `cargo test --workspace` (467 ok), `cargo deny check` passaram.
+- Follow-up recomendado: sim — dois patches medium mexeram na seleção de divisão e na meta carregada depois do primeiro review; risco a conferir: relatório de clubes com várias competições e meta herdada entre temporadas.
+- Riscos residuais: todos os clubes empregados recebem relatório (não só o do usuário); avaliação usa a divisão de antes do acesso/rebaixamento.

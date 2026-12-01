@@ -63,7 +63,7 @@ fn jogos_do_clube(world: &World, clube: ClubId, desde: Date) -> Vec<Jogo> {
 
 /// Forca do elenco: media dos 11 melhores, cada um na sua melhor posicao
 /// (pontos-base).
-fn forca_do_clube(world: &World, clube: ClubId) -> i64 {
+pub(crate) fn forca_do_clube(world: &World, clube: ClubId) -> i64 {
     let Ok(club) = world.clubes.get(clube) else {
         return 0;
     };

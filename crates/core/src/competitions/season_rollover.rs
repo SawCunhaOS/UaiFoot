@@ -11,9 +11,11 @@ use uaifoot_rules::{Calendario, CompetitionDef, ContinentalSlotRule, EntrySource
 
 use super::groups::{classificacao_da_competicao, classificacao_da_fase, resolver_com_calendario};
 use super::{cbf_ranking, history};
+use crate::career::confidence::forca_do_clube;
 use crate::{
-    ClubId, Command, CompetitionId, CoreError, EventPriority, FaseId, GameEventKind, RolloverError,
-    Stage, System, SystemTag, World,
+    ClubId, Command, CompetitionId, CoreError, Desempenho, EmployerKind, EventPriority, FaseId,
+    GameEventKind, RolloverError, Stage, System, SystemTag, World, avaliar, comandos_do_contrato,
+    faixa,
 };
 
 /// Uma sub-etapa da virada.
@@ -339,6 +341,72 @@ fn ranking_cbf(ctx: &Contexto, calendario: &mut Calendario) -> Result<Vec<Comman
     Ok(vec![Command::SetCbfRanking(ranking)])
 }
 
+/// A avaliacao anual de cada tecnico empregado em clube: a colocacao na melhor
+/// divisao do clube (a do `divisao_do_clube`) frente a meta e a forca. Sem
+/// classificacao final apurada ou sem `origem`, o clube fica sem relatorio.
+// ponytail: a divisao e a de antes do acesso/rebaixamento; a meta seguinte nao a
+// reflete ate a 4.7 trocar a faixa
+fn relatorios_metas(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
+    let world = ctx.world;
+    let falha = |e: CoreError| sem_origem("relatorios", e);
+    let r = &world.regras_carreira().map_err(falha)?.clone();
+    let mut commands = Vec::new();
+    for (id, c) in world.contratos.iter() {
+        let EmployerKind::Clube(clube) = c.employer else {
+            continue;
+        };
+        if c.start_date > world.data || c.end_date <= world.data {
+            continue;
+        }
+        let Some(origem) = world.clubes.get(clube).ok().and_then(|k| k.origem.as_ref()) else {
+            continue;
+        };
+        // a melhor divisao decide; sem classificacao dela ainda, sem relatorio
+        let melhor = agendadas(world)
+            .filter(|(_, d)| {
+                d.vigente(ctx.atual) && d.participantes.iter().any(|p| p == origem.as_str())
+            })
+            .filter_map(|(comp, def)| {
+                let divisao = r
+                    .ofertas
+                    .divisao_por_serie
+                    .get(def.serie_id())
+                    .copied()
+                    .or_else(|| def.estado.as_ref().map(|_| r.ofertas.divisao_estadual))?;
+                Some((divisao, comp))
+            })
+            .min_by_key(|&(d, comp)| (d, comp));
+        let Some((divisao, comp)) = melhor else {
+            continue;
+        };
+        let Some(ordem) =
+            classificacao_da_competicao(world, ctx.seed, comp, ctx.atual).map_err(falha)?
+        else {
+            continue;
+        };
+        let Some(posicao) = ordem.iter().position(|&k| k == clube) else {
+            continue;
+        };
+        let forca = |k| forca_do_clube(world, k);
+        let propria = forca(clube);
+        let esperada = 1 + ordem.iter().filter(|&&k| forca(k) > propria).count();
+        // a meta que o relatorio anterior deste clube deixou vale; senao, a da faixa
+        let meta = match world.relatorios_temporada.get(&c.coach_id) {
+            Some(anterior) if anterior.club_id == clube => anterior.next_season_goal.posicao,
+            _ => faixa(&r.ofertas, divisao).map_or(1, |f| f.meta_posicao),
+        };
+        let desempenho = Desempenho {
+            posicao: u16::try_from(posicao + 1).unwrap_or(u16::MAX),
+            clubes: u16::try_from(ordem.len()).unwrap_or(u16::MAX),
+            esperada: u16::try_from(esperada).unwrap_or(u16::MAX),
+            meta,
+        };
+        let relatorio = avaliar(&r.confianca.avaliacao, ctx.atual, clube, &desempenho);
+        commands.extend(comandos_do_contrato(&r.confianca, id, c, relatorio));
+    }
+    Ok(commands)
+}
+
 /// Define quem disputa (com o ranking e os barrados do `calendario` novo), poe
 /// em vigor o formato de cada serie e passa a temporada.
 fn novas_competition_def(
@@ -394,8 +462,9 @@ pub fn run_virada(world: &World, seed: u64) -> Result<Vec<Command>, RolloverErro
             RolloverStep::RankingCbf => ranking_cbf(&ctx, &mut calendario)?,
             RolloverStep::NovasCompetitionDef => novas_competition_def(&ctx, &calendario)?,
             RolloverStep::CompactacaoHistorico => compactacao_historico(&ctx)?,
-            // slots vazios, preenchidos pelas Stories 4.6 e 10.2
-            RolloverStep::RelatoriosMetas | RolloverStep::AposentadoriaRegens => Vec::new(),
+            RolloverStep::RelatoriosMetas => relatorios_metas(&ctx)?,
+            // slot vazio, preenchido pela Story 10.2
+            RolloverStep::AposentadoriaRegens => Vec::new(),
         });
     }
     Ok(commands)

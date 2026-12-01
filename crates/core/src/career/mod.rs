@@ -3,6 +3,7 @@
 pub mod confidence;
 pub mod offers;
 pub mod profile;
+pub mod season_eval;
 
 pub use confidence::{OPCAO_CIENTE, comandos_confianca};
 pub use offers::{
@@ -11,3 +12,7 @@ pub use offers::{
     salario_de, termos_de,
 };
 pub use profile::{reputacao_inicial, validar_ficha};
+pub use season_eval::{
+    BoardCommentCode, ClubGoal, Desempenho, SeasonReport, avaliar, comandos_do_contrato,
+    confianca_inicial,
+};

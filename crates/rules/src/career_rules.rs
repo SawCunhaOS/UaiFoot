@@ -90,6 +90,8 @@ pub struct ConfiancaRules {
     /// Queda do publico por protesto, em pontos-base.
     pub protesto_publico_bps: i32,
     pub protesto_diretoria: i32,
+    /// Avaliacao anual da virada.
+    pub avaliacao: AvaliacaoRules,
 }
 
 impl Default for ConfiancaRules {
@@ -125,6 +127,7 @@ impl Default for ConfiancaRules {
             protesto_limiar: 30,
             protesto_publico_bps: 500,
             protesto_diretoria: 3,
+            avaliacao: AvaliacaoRules::default(),
         }
     }
 }
@@ -135,6 +138,52 @@ impl ConfiancaRules {
             BoardProfile::Paciente => self.paciente_pct,
             BoardProfile::Exigente => self.exigente_pct,
             BoardProfile::Politica => self.politica_pct,
+        }
+    }
+}
+
+/// Avaliacao anual do tecnico (marco 0.1: sem financas). A nota e inteira, em
+/// decimos (`0..=100` = `0,0..=10,0`).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct AvaliacaoRules {
+    /// Pesos relativos do cumprimento da meta e do resultado frente a forca.
+    pub peso_meta: u8,
+    pub peso_expectativa: u8,
+    /// Pontos (de `100`) perdidos por colocacao abaixo da meta.
+    pub passo_meta: u8,
+    /// Pontos ganhos ou perdidos por colocacao acima ou abaixo da esperada
+    /// pela forca do elenco, a partir de `50`.
+    pub passo_expectativa: u8,
+    /// Nota minima de quem foi campeao.
+    pub nota_titulo_min: u8,
+    /// Nota a partir da qual a diretoria elogia e endurece a meta.
+    pub nota_alta: u8,
+    /// Nota abaixo da qual a diretoria reclama e afrouxa a meta.
+    pub nota_baixa: u8,
+    /// Nota minima para a diretoria querer renovar.
+    pub nota_renovacao: u8,
+    /// Confianca inicial do novo ciclo para nota `0` e para nota `100`.
+    pub confianca_nota_zero: u8,
+    pub confianca_nota_maxima: u8,
+    /// Bonus de confianca inicial do campeao.
+    pub confianca_bonus_titulo: u8,
+}
+
+impl Default for AvaliacaoRules {
+    fn default() -> Self {
+        Self {
+            peso_meta: 60,
+            peso_expectativa: 40,
+            passo_meta: 15,
+            passo_expectativa: 10,
+            nota_titulo_min: 90,
+            nota_alta: 80,
+            nota_baixa: 40,
+            nota_renovacao: 60,
+            confianca_nota_zero: 30,
+            confianca_nota_maxima: 80,
+            confianca_bonus_titulo: 5,
         }
     }
 }

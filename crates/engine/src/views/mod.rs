@@ -14,7 +14,9 @@ pub mod tactics;
 pub use calendar::{
     CalendarEntryKind, CalendarEntryView, CalendarFilter, CalendarView, calendar_view,
 };
-pub use career::{CarreiraView, PropostaView, carreira_view};
+pub use career::{
+    CarreiraView, PropostaView, SeasonReportView, carreira_view, relatorio_temporada_view,
+};
 pub use coaches::previsao_reputacao;
 pub use competitions::{
     BracketView, CbfRankingRowView, CbfRankingView, ClubCampaignView, CompetitionHistoryView,
