@@ -1015,6 +1015,24 @@ fn a_friendly_keeps_its_rule_set_in_the_fixture() -> TestResult {
 }
 
 #[test]
+fn reputation_rules_out_of_range_are_rejected() -> TestResult {
+    for (old, new) in [
+        ("idade_minima: 18", "idade_minima: 81"),
+        ("soma_atributos: 30", "soma_atributos: 5"),
+        ("soma_atributos: 30", "soma_atributos: 121"),
+    ] {
+        let mut files = sample()?;
+        let path = "regras/padrao.ron";
+        let text = String::from_utf8(files.get(path).ok_or("sem regras")?.clone())?;
+        assert!(text.contains(old), "{old}");
+        files.insert(path.to_owned(), text.replace(old, new).into_bytes());
+        let error = rejected(&files)?;
+        assert!(error.to_string().contains(path), "{new}: {error}");
+    }
+    Ok(())
+}
+
+#[test]
 fn laws_out_of_range_are_rejected() -> TestResult {
     // um segundo conjunto: o erro aponta o arquivo que esta fora da faixa
     let laws = "regras/curto.ron";
@@ -1168,7 +1186,7 @@ fn laws_out_of_range_are_rejected() -> TestResult {
     files.insert(
         laws.to_owned(),
         br#"(id: "curto", jogadores: (idade_maxima_junior: 20),
-            carreira: (confianca_inicial: 60), clubes: (estrangeiros_por_partida: 5))"#
+            carreira: (confianca_inicial: 60, reputacao_inicial: (idade_minima: 18, idade_maxima: 80, soma_atributos: 30, base: 500, passado: (amador: 200, profissional: 600, internacional: 1200), licenca: (c: 0, b: 300, a: 700, pro: 1200), atributos: (tatica: 60, leitura_de_jogo: 50, motivacao: 40, gestao_de_elenco: 40, desenvolvimento: 30, negociacao: 30))), clubes: (estrangeiros_por_partida: 5))"#
             .to_vec(),
     );
     let error = rejected(&files)?;

@@ -2,7 +2,24 @@
 title: "Story 4.1: Técnico e ficha"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+followup_review_recommended: false
+deferred:
+  - summary: >-
+      PrevisaoReputacao não checa existência de nacionalidade/seleção-alvo (exige World), podendo divergir de new_game_com_ficha nesse caso.
+    evidence: |-
+      Preview é função pura sobre regras; SelecaoInexistente só é detectado em apply. Resolver quando a UI (Épico 6) tiver sessão/lista de seleções.
+    location: >-
+      crates/engine/src/views/coaches.rs
+    severity: medium (unverified)
+  - summary: >-
+      validar_ficha não valida estado_natal, formacao_preferida, divisao_minima, salario nem tamanho de textos.
+    evidence: |-
+      Fora da matriz da spec; relevante quando a Story 4.4 filtrar propostas por pretensões.
+    location: >-
+      crates/core/src/career/profile.rs
+    severity: low
+baseline_revision: '47122010c46c8b471c528908563688ee32820bde'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -72,6 +89,20 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-01 — Review pass
+- verdicts: 36 findings — high 0, medium 3, low 12, false 4, maybe-false 0 (restante agrupado em rejeições/deferidos abaixo)
+- findings:
+  - `[low]` `patch` nome internado sem trim — corrigido (`intern(nome.trim())`).
+  - `[medium]` `patch` gaps de verificação: nacionalidade inexistente, rejeição de pack, pesos/idades/saturação, round-trip de save com ficha — testes adicionados.
+  - `[medium]` `defer` preview sem existência de seleção; validação de campos extras — ver `deferred`.
+  - `[low]` `reject` segundo técnico de usuário via CriarTecnico — só alcançável por mau uso programático; guarda exige nova variante de erro.
+  - `[low]` `reject` intern antes de insert — insert com id novo não falha; ordem inofensiva.
+  - `[low]` `reject` SelecaoInexistente para nacionalidade — erro menos preciso, fix exigiria nova variante.
+  - `[false]` `reject` migração de saves v21 — política do projeto recusa formatos antigos (goldens antigos recusados).
+  - `[false]` `reject` limites inconsistentes do RuleSet — `pack validate` já os rejeita.
+  - `[low]` `reject` `new_game_com_ficha`/sem ViewRequest/bindings — ViewRequest, bindings.ts e specta não existem no repo; desvio documentado, new_game tem 31 chamadores.
+  - `[low]` `reject` FichaDto como alias; docs/CLAUDE.md não atualizados (arquivos de contexto fora de escopo).
+
 ## Design Notes
 
 A reputação é calculada por uma única função pura sobre `&Ficha` e `&ReputacaoInicialRules`; assim a previsão não pode divergir do jogo real e não depende de RNG. A apresentação é guardada só como texto do usuário.
@@ -92,3 +123,12 @@ pub struct Coach { pub id: CoachId, pub controle: Controle, pub ficha: Ficha,
 - `cargo test --test uj_core` -- expected: previsão igual à reputação do `new_game` e hash estável.
 - `cargo run -p uaifoot-cli -- validate data/sample` -- expected: pack válido com pesos de reputação.
 - `cargo clippy --workspace -- -D warnings` -- expected: zero avisos, sem float nem `HashMap` no core.
+
+## Auto Run Result
+
+Status: done
+
+- Implementado: `Coach` unificado (controle Usuario|Ia), `Ficha` e tipos, `validar_ficha`/`reputacao_inicial` puras, `FichaError`, `Command::CriarTecnico`, `new_game_com_ficha`, `previsao_reputacao`, pesos em `ReputacaoInicialRules` (pack sample/mini), save v22 + golden.
+- Revisão: patches aplicados 2 entradas (1 low, 1 medium); 2 itens deferidos; demais rejeitados (ver triagem). Follow-up recomendado: false.
+- Verificação: fmt, clippy -D warnings, `cargo test --workspace` (409 ok, 2 ignored), `cargo deny check`, `pack validate data/sample` — todos OK.
+- Riscos residuais: `virada-session.hash` regenerado (conferir no CI Linux/Windows); `new_game` mantém assinatura sem ficha.

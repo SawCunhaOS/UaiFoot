@@ -5,6 +5,9 @@ use std::collections::BTreeMap;
 use uaifoot_core::rules::{Familiarity, Position, PotentialBand, TraitId};
 use uaifoot_core::{Attributes, Date, NationId, PlayerId, PlayerState};
 
+/// Ficha do tecnico enviada pela UI no `new_game` e na previsao de reputacao.
+pub use uaifoot_core::Ficha as FichaDto;
+
 /// A ficha de um jogador. O potencial numerico nunca sai do motor.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlayerView {

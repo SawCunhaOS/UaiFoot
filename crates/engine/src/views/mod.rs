@@ -1,6 +1,7 @@
 //! Projecoes somente leitura do [`World`](uaifoot_core::World).
 
 pub mod calendar;
+pub mod coaches;
 pub mod competitions;
 pub mod match_live;
 pub mod player;
@@ -10,6 +11,7 @@ pub mod tactics;
 pub use calendar::{
     CalendarEntryKind, CalendarEntryView, CalendarFilter, CalendarView, calendar_view,
 };
+pub use coaches::previsao_reputacao;
 pub use competitions::{
     BracketView, CbfRankingRowView, CbfRankingView, ClubCampaignView, CompetitionHistoryView,
     GroupTablesView, HistorySeasonView, LeagueTableView, LegView, PhaseTablesView, ScorerView,

@@ -66,6 +66,31 @@ fn regras() -> RuleSet {
         },
         carreira: RegrasCarreira {
             confianca_inicial: 60,
+            reputacao_inicial: uaifoot_rules::ReputacaoInicialRules {
+                idade_minima: 18,
+                idade_maxima: 80,
+                soma_atributos: 30,
+                base: 500,
+                passado: uaifoot_rules::PesosPassado {
+                    amador: 200,
+                    profissional: 600,
+                    internacional: 1200,
+                },
+                licenca: uaifoot_rules::PesosLicenca {
+                    c: 0,
+                    b: 300,
+                    a: 700,
+                    pro: 1200,
+                },
+                atributos: uaifoot_rules::PesosAtributos {
+                    tatica: 60,
+                    leitura_de_jogo: 50,
+                    motivacao: 40,
+                    gestao_de_elenco: 40,
+                    desenvolvimento: 30,
+                    negociacao: 30,
+                },
+            },
             ranking_cbf: None,
         },
         clubes: RegrasClube {

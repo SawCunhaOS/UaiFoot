@@ -10,7 +10,10 @@ pub mod competition;
 pub mod laws;
 pub mod player_rules;
 
-pub use career_rules::{CbfRankingRules, RegrasCarreira};
+pub use career_rules::{
+    CbfRankingRules, PesosAtributos, PesosLicenca, PesosPassado, RegrasCarreira,
+    ReputacaoInicialRules,
+};
 pub use club_rules::RegrasClube;
 pub use competition::{
     Calendario, CbfRankingSetup, CompetitionDef, ContinentalCup, ContinentalSlotRule, DiaDoAno,

@@ -3,6 +3,7 @@
 
 pub mod apply;
 pub mod arena;
+pub mod career;
 pub mod command;
 pub mod competitions;
 pub mod cycle;
@@ -22,6 +23,7 @@ pub mod world;
 
 pub use apply::{AllocatedId, Applied, apply, apply_stage_batch, check_options};
 pub use arena::Arena;
+pub use career::{reputacao_inicial, validar_ficha};
 pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand};
 pub use competitions::{
     AberturaDeLigas, Agenda, Artilheiro, CalendarError, Candidato, Chave, ClubStats,
@@ -35,12 +37,12 @@ pub use competitions::{
 };
 pub use cycle::{MatchDay, PostMatch, default_systems, run_day};
 pub use entities::{
-    Attributes, Club, Coach, Cores, GoalkeeperAttrs, MAX_HISTORICO_NOTAS, MAX_JANELA_FORMA,
-    MentalAttrs, Nation, PhysicalAttrs, Player, PlayerState, Referee, SeasonRatingStats, Setor,
-    Stadium, TechnicalAttrs, Uniforme, VarEfetivo, escalar_arbitro, forca_efetiva_posicao,
-    var_efetivo,
+    AtributosTecnico, Attributes, Club, Coach, Controle, Cores, Ficha, GoalkeeperAttrs, Licenca,
+    MAX_HISTORICO_NOTAS, MAX_JANELA_FORMA, MentalAttrs, Nation, NivelPassado, PassadoAtleta,
+    PhysicalAttrs, Player, PlayerState, Pretensoes, Referee, SeasonRatingStats, Setor, Stadium,
+    TechnicalAttrs, Uniforme, VarEfetivo, escalar_arbitro, forca_efetiva_posicao, var_efetivo,
 };
-pub use error::{CoreError, RolloverError};
+pub use error::{CoreError, FichaError, RolloverError};
 pub use events::{EventKind, EventPriority, GameEvent, GameEventKind, Lance, LanceComissao};
 pub use ids::{
     ClubId, CoachId, CompetitionId, ContractId, EntityId, InboxItemId, MatchId, NationId, PlayerId,

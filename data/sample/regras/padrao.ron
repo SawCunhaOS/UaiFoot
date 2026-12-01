@@ -3,6 +3,16 @@
     jogadores: (idade_maxima_junior: 20),
     carreira: (
         confianca_inicial: 60,
+        // Reputacao inicial do tecnico (pontos-base, 0..=10000): ficticia.
+        reputacao_inicial: (
+            idade_minima: 18,
+            idade_maxima: 80,
+            soma_atributos: 30,
+            base: 500,
+            passado: (amador: 200, profissional: 600, internacional: 1200),
+            licenca: (c: 0, b: 300, a: 700, pro: 1200),
+            atributos: (tatica: 60, leitura_de_jogo: 50, motivacao: 40, gestao_de_elenco: 40, desenvolvimento: 30, negociacao: 30),
+        ),
         // Ranking CBF: formula PROVISORIA e ficticia (a metodologia oficial e
         // questao em aberto). So vale quando o calendario declara `cbf`.
         ranking_cbf: Some((

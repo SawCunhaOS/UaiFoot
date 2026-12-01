@@ -310,6 +310,10 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
             nome: nomes.intern(&t.nome)?,
             pais: t.pais,
             tatica: t.tatica,
+            controle: uaifoot_core::Controle::Ia,
+            ficha: None,
+            reputacao: 0,
+            objetivo_selecao: None,
         };
         tecnicos.insert(id, coach)?;
     }

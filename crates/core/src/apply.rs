@@ -8,10 +8,12 @@ use crate::competitions::{
 };
 use crate::tactics::{check_escalacao, check_estrutura, check_numeracao};
 use crate::{
-    Chave, ClubId, Command, CompetitionId, Confronto, CoreError, EntityId, EventPriority, FaseId,
-    FullSeasonHistory, GameEventKind, Liga, MatchId, NewEntity, OpcaoAjustavel, OrderKey, PlayerId,
-    Ref, StadiumId, Sumula, SystemTag, TmpRef, UserCommand, VagasContinentais, World,
+    Chave, ClubId, Coach, CoachId, Command, CompetitionId, Confronto, CoreError, EntityId,
+    EventPriority, FaseId, FullSeasonHistory, GameEventKind, Liga, MatchId, NewEntity,
+    OpcaoAjustavel, OrderKey, PlayerId, Ref, StadiumId, Sumula, SystemTag, TmpRef, UserCommand,
+    VagasContinentais, World,
 };
+use crate::{Controle, Ficha, FichaError, reputacao_inicial, validar_ficha};
 
 const MORAL_MIN: i64 = 0;
 const MORAL_MAX: i64 = 100;
@@ -24,6 +26,7 @@ pub enum AllocatedId {
     Player(PlayerId),
     Stadium(StadiumId),
     Match(MatchId),
+    Coach(CoachId),
 }
 
 /// O que um comando produziu alem da escrita.
@@ -42,6 +45,9 @@ pub enum Applied {
 pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> {
     match command {
         Command::Create { entity, .. } => return create(world, entity).map(Applied::Created),
+        Command::CriarTecnico { regras, ficha } => {
+            return criar_tecnico(world, &regras, *ficha).map(Applied::Created);
+        }
         Command::DeltaMoral { jogador, delta } => {
             let player = world.jogadores.get_mut(existing(jogador)?)?;
             let moral = i64::from(player.estado.moral).saturating_add(delta);
@@ -813,4 +819,35 @@ fn following<Id: EntityId>(id: Id) -> Result<u32, CoreError> {
     id.raw()
         .checked_add(1)
         .ok_or(CoreError::IdsEsgotados { kind: Id::KIND })
+}
+
+/// Valida a ficha contra o `RuleSet` e o mundo e cria o tecnico do usuario; o
+/// `CoachId` nasce aqui. Em erro o mundo nao muda.
+fn criar_tecnico(world: &mut World, regras: &str, ficha: Ficha) -> Result<AllocatedId, CoreError> {
+    let rep = &world.conjunto(regras)?.carreira.reputacao_inicial;
+    validar_ficha(&ficha, rep)?;
+    let reputacao = reputacao_inicial(&ficha, rep);
+    for selecao in [Some(ficha.nacionalidade), ficha.selecao_alvo]
+        .into_iter()
+        .flatten()
+    {
+        if world.selecoes.get(selecao).is_err() {
+            return Err(FichaError::SelecaoInexistente { selecao: selecao.0 }.into());
+        }
+    }
+    let id = CoachId(world.ids.coach);
+    let next = following(id)?;
+    let coach = Coach {
+        origem: None,
+        nome: world.nomes.intern(ficha.nome.trim())?,
+        pais: ficha.nacionalidade,
+        tatica: ficha.atributos.tatica,
+        controle: Controle::Usuario,
+        reputacao,
+        objetivo_selecao: ficha.selecao_alvo,
+        ficha: Some(ficha),
+    };
+    world.tecnicos.insert(id, coach)?;
+    world.ids.coach = next;
+    Ok(AllocatedId::Coach(id))
 }

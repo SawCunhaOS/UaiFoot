@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 21;
+pub const FORMAT_VERSION: u32 = 22;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 /// Teto do arquivo com 30 temporadas jogadas (NFR-4).
@@ -350,6 +350,31 @@ mod tests {
             },
             carreira: RegrasCarreira {
                 confianca_inicial: 60,
+                reputacao_inicial: uaifoot_core::rules::ReputacaoInicialRules {
+                    idade_minima: 18,
+                    idade_maxima: 80,
+                    soma_atributos: 30,
+                    base: 500,
+                    passado: uaifoot_core::rules::PesosPassado {
+                        amador: 200,
+                        profissional: 600,
+                        internacional: 1200,
+                    },
+                    licenca: uaifoot_core::rules::PesosLicenca {
+                        c: 0,
+                        b: 300,
+                        a: 700,
+                        pro: 1200,
+                    },
+                    atributos: uaifoot_core::rules::PesosAtributos {
+                        tatica: 60,
+                        leitura_de_jogo: 50,
+                        motivacao: 40,
+                        gestao_de_elenco: 40,
+                        desenvolvimento: 30,
+                        negociacao: 30,
+                    },
+                },
                 ranking_cbf: Some(CbfRankingRules {
                     window_weights: vec![2, 1],
                     division_points: BTreeMap::from([(1, vec![10])]),
@@ -627,6 +652,10 @@ mod tests {
                     nome,
                     pais,
                     tatica: 15,
+                    controle: uaifoot_core::Controle::Ia,
+                    ficha: None,
+                    reputacao: 0,
+                    objetivo_selecao: None,
                 },
             )?,
             arbitros: one(

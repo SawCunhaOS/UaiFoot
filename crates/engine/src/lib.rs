@@ -6,18 +6,22 @@ pub mod pack_editor;
 pub mod session;
 pub mod views;
 
-pub use dto::PlayerView;
+pub use dto::{FichaDto, PlayerView};
 pub use error::EngineError;
 pub use pack_editor::{MAX_PACK_BYTES, PackFiles, PackSummary, build_pack, validate_pack};
 pub use session::{
     AdvanceOutcome, CALIBRATION_MIN_XI_DIFF_BPS, CalibrationBands, CalibrationMetric,
     CalibrationReport, CalibrationViolation, GameSession, MatchReport, ModoAvanco, Progresso,
-    ReferenceSessionSpec, ReferenceStep, load, new_game, replay, run_reference_session, run_until,
-    simulate_match_batch,
+    ReferenceSessionSpec, ReferenceStep, load, new_game, new_game_com_ficha, replay,
+    run_reference_session, run_until, simulate_match_batch,
 };
 pub use uaifoot_core::rules::{
     Celula, Familiarity, Formation, FormationId, Funcao, PlayStyle, Position, Posture,
     PotentialBand, ReviewablePlay, TraitId,
+};
+pub use uaifoot_core::{
+    AtributosTecnico, Coach, Controle, FichaError, Licenca, Money, NivelPassado, PassadoAtleta,
+    Pretensoes,
 };
 pub use uaifoot_core::{
     Attributes, CalendarError, ClubId, ClubStats, CompetitionId, CoreError, Date, EventKind,
@@ -40,7 +44,7 @@ pub use views::{
     PlayerRatingView, RatingItemView, ScorerView, SeasonHistoryView, SquadPlayerView, SquadView,
     StandingView, TacticsView, TieView, TitularView, bracket_view, calendar_view, cbf_ranking_view,
     group_tables_view, history_seasons, league_table_view, match_ratings_view, player_view,
-    project_match_ratings, season_history_view, squad_view, tactics_view,
+    previsao_reputacao, project_match_ratings, season_history_view, squad_view, tactics_view,
 };
 
 #[cfg(test)]

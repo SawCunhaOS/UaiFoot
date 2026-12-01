@@ -35,6 +35,10 @@ name = "golden_save"
 path = "../../tests/golden_save.rs"
 
 [[test]]
+name = "uj_core"
+path = "../../tests/uj_core.rs"
+
+[[test]]
 name = "twenty_seasons"
 path = "../../tests/twenty_seasons.rs"
 

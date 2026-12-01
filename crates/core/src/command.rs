@@ -5,9 +5,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Atuacao, ClubId, CompetitionId, CoreError, Date, EntityId, Escalacao, EventPriority, FaseId,
-    Fixture, FullSeasonHistory, GameEventKind, LeagueRecord, MatchId, MatchResult, OpcaoAjustavel,
-    Player, PlayerId, PlayerMatchRating, Stadium, StadiumId, SystemTag, TmpRef, VagasContinentais,
-    World,
+    Ficha, Fixture, FullSeasonHistory, GameEventKind, LeagueRecord, MatchId, MatchResult,
+    OpcaoAjustavel, Player, PlayerId, PlayerMatchRating, Stadium, StadiumId, SystemTag, TmpRef,
+    VagasContinentais, World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -91,6 +91,9 @@ pub enum Command {
         priority: EventPriority,
         kind: GameEventKind,
     },
+    /// Cria o tecnico do usuario a partir da ficha, com a reputacao do
+    /// `RuleSet` `regras`; ficha invalida e erro e nada muda.
+    CriarTecnico { regras: String, ficha: Box<Ficha> },
     /// Fecha o dia: avanca a data e o contador do autosave em 1.
     AdvanceDate,
     /// O estado vai ser gravado como autosave.
@@ -211,6 +214,7 @@ pub enum Command {
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum CommandKindTag {
     Create,
+    CriarTecnico,
     DeltaMoral,
     DeltaCondicao,
     DeltaCapacidade,
@@ -250,6 +254,7 @@ impl Command {
     pub fn kind(&self) -> CommandKindTag {
         match self {
             Self::Create { .. } => CommandKindTag::Create,
+            Self::CriarTecnico { .. } => CommandKindTag::CriarTecnico,
             Self::DeltaMoral { .. } => CommandKindTag::DeltaMoral,
             Self::DeltaCondicao { .. } => CommandKindTag::DeltaCondicao,
             Self::DeltaCapacidade { .. } => CommandKindTag::DeltaCapacidade,
@@ -313,6 +318,7 @@ impl Command {
             | Self::Enqueue(_)
             | Self::Dequeue { .. }
             | Self::Emit { .. }
+            | Self::CriarTecnico { .. }
             | Self::AdvanceDate
             | Self::ZerarDiasDesdeAutosave
             | Self::EncerrarPosJogo

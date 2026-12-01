@@ -122,6 +122,10 @@ fn fit_is_amplified_by_the_coach_and_penalties_are_not() -> TestResult {
             nome: NameId(0),
             pais: NationId(0),
             tatica: 20,
+            controle: crate::Controle::Ia,
+            ficha: None,
+            reputacao: 0,
+            objetivo_selecao: None,
         },
     )?;
     let com_tecnico = estado(&world)?;

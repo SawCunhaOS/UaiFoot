@@ -9,6 +9,8 @@ pub enum CoreError {
     Calendar(#[from] crate::CalendarError),
     #[error(transparent)]
     Rollover(#[from] RolloverError),
+    #[error(transparent)]
+    Ficha(#[from] FichaError),
     #[error("competicao invalida: {motivo}")]
     InvalidCompetition { motivo: &'static str },
     #[error("competitions.invalid_bracket: {motivo}")]
@@ -75,4 +77,19 @@ pub enum RolloverError {
     /// Uma vaga da temporada seguinte nao tem de onde sair.
     #[error("rollover.unresolved_entry: {competicao:?}: {motivo}")]
     UnresolvedEntry { competicao: String, motivo: String },
+}
+
+/// Por que a ficha do tecnico foi recusada; nenhum estado muda.
+#[derive(Clone, Debug, Eq, PartialEq, Error)]
+pub enum FichaError {
+    #[error("ficha.nome_vazio")]
+    NomeVazio,
+    #[error("ficha.idade_invalida: {idade}")]
+    IdadeInvalida { idade: u8 },
+    #[error("ficha.selecao_inexistente: {selecao}")]
+    SelecaoInexistente { selecao: u32 },
+    #[error("ficha.pontos_invalidos: soma {soma}")]
+    PontosInvalidos { soma: u32 },
+    #[error("ficha.atributo_fora_da_escala: {atributo} = {valor}")]
+    AtributoForaDaEscala { atributo: &'static str, valor: u8 },
 }

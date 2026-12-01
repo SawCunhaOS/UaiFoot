@@ -12,8 +12,8 @@ use uaifoot_core::{
 };
 use uaifoot_save::{ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveFile};
 
-use crate::EngineError;
 use crate::views::tactics_view;
+use crate::{EngineError, FichaDto};
 
 /// Como um [`GameSession::advance`] terminou. Bloqueios, pre-jogo e
 /// interruptores entram como novas variantes.
@@ -538,6 +538,27 @@ pub fn new_game(
     opcoes_fixas: FixedSaveOptions,
 ) -> Result<GameSession, EngineError> {
     let state = uaifoot_pack::instantiate_sim_state(pack_bytes, seed, opcoes_fixas)?;
+    Ok(GameSession::from_sim_state(state))
+}
+
+/// Como [`new_game`], mais o tecnico do usuario criado da `ficha` com as
+/// regras do conjunto `regras`. Ficha invalida (`CoreError::Ficha`) recusa tudo:
+/// nenhum jogo e devolvido.
+pub fn new_game_com_ficha(
+    pack_bytes: &[u8],
+    seed: u64,
+    opcoes_fixas: FixedSaveOptions,
+    regras: &str,
+    ficha: FichaDto,
+) -> Result<GameSession, EngineError> {
+    let mut state = uaifoot_pack::instantiate_sim_state(pack_bytes, seed, opcoes_fixas)?;
+    apply(
+        &mut state.world,
+        Command::CriarTecnico {
+            regras: regras.to_owned(),
+            ficha: Box::new(ficha),
+        },
+    )?;
     Ok(GameSession::from_sim_state(state))
 }
 

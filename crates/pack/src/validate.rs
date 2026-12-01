@@ -891,6 +891,15 @@ fn check_references(r: &Records) -> Result<(), PackError> {
             let path = format!("regras/{id}.ron");
             return Err(invalid(&path, id, "confianca_inicial deve ser 0..=100"));
         }
+        let rep = &regras.carreira.reputacao_inicial;
+        if rep.idade_minima > rep.idade_maxima || !(6..=120).contains(&rep.soma_atributos) {
+            let path = format!("regras/{id}.ron");
+            return Err(invalid(
+                &path,
+                id,
+                "reputacao_inicial: idade_minima <= idade_maxima e soma_atributos em 6..=120",
+            ));
+        }
     }
     for (id, selecao) in &r.selecoes {
         let path = format!("selecoes/{id}.json");
