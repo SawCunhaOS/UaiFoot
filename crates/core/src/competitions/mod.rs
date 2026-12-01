@@ -5,6 +5,7 @@ pub mod calendar;
 pub mod groups;
 pub mod knockout;
 pub mod league;
+pub mod season_rollover;
 
 use uaifoot_rules::StageDef;
 
@@ -24,6 +25,11 @@ pub(crate) use league::check_clubes;
 pub use league::{
     Artilheiro, FaseId, LeagueRecord, Liga, Linha, PartidaLiga, Rodada, artilharia, classificar,
     classificar_fase, comandos_de_calendario, gerar_rodadas,
+};
+
+pub(crate) use season_rollover::cabem;
+pub use season_rollover::{
+    ROLLOVER_ORDER, RolloverStep, VagasContinentais, Virada, run_virada, select_def,
 };
 
 use crate::{Command, CoreError, Stage, Sumula, System, SystemTag, World};

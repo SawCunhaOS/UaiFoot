@@ -3,9 +3,9 @@
 use crate::{
     AberturaDeLigas, Atuacao, Command, CoreError, DailyRecovery, EventPriority, Fixture, GameEvent,
     GameEventKind, LimiteTrocas, MatchId, MatchInput, OrderKey, PostMatchRecovery, Ref,
-    RegistroDeLigas, Stage, System, SystemTag, UserCommand, World, apply, apply_stage_batch,
-    compute_match_ratings, desempate_da_partida, escalar, escalar_arbitro, par_map_sorted,
-    partidas_do_dia, queda_condicao, simular,
+    RegistroDeLigas, Stage, System, SystemTag, UserCommand, Virada, World, apply,
+    apply_stage_batch, compute_match_ratings, desempate_da_partida, escalar, escalar_arbitro,
+    par_map_sorted, partidas_do_dia, queda_condicao, simular,
 };
 
 impl Stage {
@@ -49,7 +49,7 @@ pub fn run_day(world: &mut World, systems: &[&dyn System]) -> Result<Vec<GameEve
         if !stage.applies(world) {
             continue;
         }
-        let batch = collect(world, stage, systems);
+        let batch = collect(world, stage, systems)?;
         let emitted = apply_stage_batch(world, batch)?;
         events.extend(
             emitted
@@ -70,7 +70,11 @@ pub fn run_day(world: &mut World, systems: &[&dyn System]) -> Result<Vec<GameEve
 
 /// A leitura da barreira: todos os sistemas da etapa veem o mesmo `&World` e os
 /// comandos saem ordenados por [`OrderKey`].
-fn collect(world: &World, stage: Stage, systems: &[&dyn System]) -> Vec<(OrderKey, Command)> {
+fn collect(
+    world: &World,
+    stage: Stage,
+    systems: &[&dyn System],
+) -> Result<Vec<(OrderKey, Command)>, CoreError> {
     let of_stage: Vec<&dyn System> = systems
         .iter()
         .copied()
@@ -79,8 +83,9 @@ fn collect(world: &World, stage: Stage, systems: &[&dyn System]) -> Vec<(OrderKe
     let mut batch: Vec<(OrderKey, Command)> = par_map_sorted(&of_stage, |system| {
         let emitter = system.tag();
         // o indice e local ao sistema: nenhum contador compartilhado
-        (0..=u32::MAX)
-            .zip(system.run(world))
+        let commands = system.try_run(world)?;
+        Ok((0..=u32::MAX)
+            .zip(commands)
             .map(|(local_idx, command)| {
                 let key = OrderKey {
                     stage,
@@ -91,8 +96,10 @@ fn collect(world: &World, stage: Stage, systems: &[&dyn System]) -> Vec<(OrderKe
                 };
                 (key, command)
             })
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>())
     })
+    .into_iter()
+    .collect::<Result<Vec<_>, CoreError>>()?
     .into_iter()
     .flatten()
     .collect();
@@ -101,7 +108,7 @@ fn collect(world: &World, stage: Stage, systems: &[&dyn System]) -> Vec<(OrderKe
         batch.windows(2).all(|w| w[0].0 < w[1].0),
         "OrderKey duplicada na etapa {stage:?}"
     );
-    batch
+    Ok(batch)
 }
 
 /// Consome a fila do usuario.
@@ -374,6 +381,7 @@ fn pos_jogo(world: &World, a: &Atuacao, limite: u8, commands: &mut Vec<Command>)
 pub fn default_systems<'a>(
     partidas: &'a MatchDay,
     abertura: &'a AberturaDeLigas,
+    virada: &'a Virada,
 ) -> [&'a dyn System; 10] {
     [
         &UserCommands,
@@ -393,11 +401,7 @@ pub fn default_systems<'a>(
             EventPriority::Feed,
             GameEventKind::MesIniciado,
         ),
-        &Milestone(
-            Stage::Virada,
-            EventPriority::Feed,
-            GameEventKind::ViradaDeTemporada,
-        ),
+        virada,
     ]
 }
 

@@ -3,13 +3,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::competitions::{
-    apurar_confronto, check_chave, check_clubes, conferir_grupos, herdar_campanha,
+    apurar_confronto, cabem, check_chave, check_clubes, conferir_grupos, herdar_campanha,
 };
 use crate::tactics::{check_escalacao, check_estrutura, check_numeracao};
 use crate::{
-    Chave, ClubId, Command, Confronto, CoreError, EntityId, EventPriority, FaseId, GameEventKind,
-    Liga, MatchId, NewEntity, OpcaoAjustavel, OrderKey, PlayerId, Ref, StadiumId, Sumula,
-    SystemTag, TmpRef, UserCommand, World,
+    Chave, ClubId, Command, CompetitionId, Confronto, CoreError, EntityId, EventPriority, FaseId,
+    GameEventKind, Liga, MatchId, NewEntity, OpcaoAjustavel, OrderKey, PlayerId, Ref, StadiumId,
+    Sumula, SystemTag, TmpRef, UserCommand, VagasContinentais, World,
 };
 
 const MORAL_MIN: i64 = 0;
@@ -246,6 +246,33 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             partida,
             vencedor,
         } => avancar_vencedor(world, fase, partida, vencedor)?,
+        Command::SetSeasonParticipants {
+            competicao,
+            participantes,
+        } => definir_participantes(world, competicao, &participantes)?,
+        Command::SetContinentalSlots(vagas) => definir_vagas(world, vagas)?,
+        Command::ActivateCompetitionDef {
+            competicao,
+            temporada,
+        } => {
+            let def = &mut world.competicoes.get_mut(competicao)?.def;
+            if temporada < def.valid_from {
+                return Err(CoreError::InvalidCompetition {
+                    motivo: "a definicao ainda nao vale na temporada",
+                });
+            }
+            if let Some(ate) = &mut def.valid_until {
+                *ate = temporada.max(*ate);
+            }
+        }
+        Command::AdvanceSeason { temporada } => {
+            if world.season.checked_add(1) != Some(temporada) {
+                return Err(CoreError::InvalidCompetition {
+                    motivo: "a temporada so avanca de uma em uma",
+                });
+            }
+            world.season = temporada;
+        }
     }
     Ok(Applied::Nothing)
 }
@@ -607,6 +634,63 @@ fn avancar_vencedor(
             id: partida.0,
         })?
         .vencedor = Some(vencedor);
+    Ok(())
+}
+
+/// Os `id`s de pack dos `clubes`, distintos.
+fn origens(world: &World, clubes: &[ClubId]) -> Result<Vec<String>, CoreError> {
+    let mut vistos = BTreeSet::new();
+    clubes
+        .iter()
+        .map(|&id| {
+            world
+                .clubes
+                .get(id)?
+                .origem
+                .as_ref()
+                .filter(|_| vistos.insert(id))
+                .map(|o| o.as_str().to_owned())
+                .ok_or(CoreError::InvalidCompetition {
+                    motivo: "clube repetido ou sem id de pack",
+                })
+        })
+        .collect()
+}
+
+fn definir_participantes(
+    world: &mut World,
+    competicao: CompetitionId,
+    participantes: &[ClubId],
+) -> Result<(), CoreError> {
+    let participantes = origens(world, participantes)?;
+    let def = &mut world.competicoes.get_mut(competicao)?.def;
+    if !cabem(def, participantes.len()) {
+        return Err(CoreError::InvalidCompetition {
+            motivo: "numero de participantes difere da entrada Fixed",
+        });
+    }
+    def.participantes = participantes;
+    Ok(())
+}
+
+fn definir_vagas(world: &mut World, vagas: VagasContinentais) -> Result<(), CoreError> {
+    let todos: Vec<ClubId> = vagas.todos().collect();
+    let conmebol = origens(world, &todos)?;
+    let (libertadores, sul_americana) = world.calendario.continental.as_ref().map_or((0, 0), |r| {
+        (r.reputacao_libertadores, r.reputacao_sul_americana)
+    });
+    let na_libertadores = vagas.libertadores_grupos.len() + vagas.libertadores_previa.len();
+    for (i, &clube) in todos.iter().enumerate() {
+        let ganho = if i < na_libertadores {
+            libertadores
+        } else {
+            sul_americana
+        };
+        let total = world.reputacao.entry(clube).or_default();
+        *total = total.saturating_add(u32::from(ganho));
+    }
+    world.calendario.conmebol = conmebol;
+    world.vagas_continentais = vagas;
     Ok(())
 }
 

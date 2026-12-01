@@ -219,6 +219,8 @@ fn mundo() -> Result<World, Box<dyn std::error::Error>> {
         regras: "padrao".to_owned(),
         participantes: (0..4).map(|n| format!("c{n}")).collect(),
         estado: Some("MG".to_owned()),
+        serie: None,
+        renovacao: None,
         valid_from: 2027,
         valid_until: None,
         var_disponivel: false,

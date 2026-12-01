@@ -4,9 +4,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Atuacao, ClubId, Date, EntityId, Escalacao, EventPriority, FaseId, Fixture, GameEventKind,
-    LeagueRecord, MatchId, MatchResult, OpcaoAjustavel, Player, PlayerId, PlayerMatchRating,
-    Stadium, StadiumId, SystemTag, TmpRef, World,
+    Atuacao, ClubId, CompetitionId, CoreError, Date, EntityId, Escalacao, EventPriority, FaseId,
+    Fixture, GameEventKind, LeagueRecord, MatchId, MatchResult, OpcaoAjustavel, Player, PlayerId,
+    PlayerMatchRating, Stadium, StadiumId, SystemTag, TmpRef, VagasContinentais, World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -177,6 +177,24 @@ pub enum Command {
         partida: MatchId,
         vencedor: ClubId,
     },
+    // os comandos da virada: a ordem das variantes (a da chave de ordenacao) e
+    // a das sub-etapas
+    /// Os participantes da competicao na temporada que comeca.
+    SetSeasonParticipants {
+        competicao: CompetitionId,
+        participantes: Vec<ClubId>,
+    },
+    /// Os classificados continentais: passam a ser os barrados do calendario e
+    /// ganham a reputacao da regra.
+    SetContinentalSlots(VagasContinentais),
+    /// Poe a definicao em vigor na `temporada`, estendendo a vigencia se o
+    /// formato se repete.
+    ActivateCompetitionDef {
+        competicao: CompetitionId,
+        temporada: u16,
+    },
+    /// Passa o mundo a temporada seguinte.
+    AdvanceSeason { temporada: u16 },
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -210,6 +228,10 @@ pub enum CommandKindTag {
     RegistrarJogoLiga,
     AbrirRodada,
     AvancarVencedor,
+    SetSeasonParticipants,
+    SetContinentalSlots,
+    ActivateCompetitionDef,
+    AdvanceSeason,
 }
 
 impl Command {
@@ -242,6 +264,10 @@ impl Command {
             Self::RegistrarJogoLiga { .. } => CommandKindTag::RegistrarJogoLiga,
             Self::AbrirRodada { .. } => CommandKindTag::AbrirRodada,
             Self::AvancarVencedor { .. } => CommandKindTag::AvancarVencedor,
+            Self::SetSeasonParticipants { .. } => CommandKindTag::SetSeasonParticipants,
+            Self::SetContinentalSlots(_) => CommandKindTag::SetContinentalSlots,
+            Self::ActivateCompetitionDef { .. } => CommandKindTag::ActivateCompetitionDef,
+            Self::AdvanceSeason { .. } => CommandKindTag::AdvanceSeason,
         }
     }
 
@@ -265,6 +291,8 @@ impl Command {
             | Self::RegistrarJogoLiga { partida, .. }
             | Self::AvancarVencedor { partida, .. } => partida.0,
             Self::AbrirFase { fase, .. } | Self::AbrirRodada { fase, .. } => fase.competicao.0,
+            Self::SetSeasonParticipants { competicao, .. }
+            | Self::ActivateCompetitionDef { competicao, .. } => competicao.0,
             Self::DefinirOpcao(_)
             | Self::Enqueue(_)
             | Self::Dequeue { .. }
@@ -274,7 +302,9 @@ impl Command {
             | Self::EncerrarPosJogo
             // sem entidade na chave: a ordem da fila do usuario se mantem
             | Self::DefinirEscalacao { .. }
-            | Self::DefinirNumeracao { .. } => 0,
+            | Self::DefinirNumeracao { .. }
+            | Self::SetContinentalSlots(_)
+            | Self::AdvanceSeason { .. } => 0,
         }
     }
 }
@@ -295,4 +325,9 @@ pub trait System: Sync {
     fn stage(&self) -> Stage;
     fn tag(&self) -> SystemTag;
     fn run(&self, world: &World) -> Vec<Command>;
+    /// [`Self::run`] de um sistema que pode recusar o dia; o erro interrompe o
+    /// ciclo.
+    fn try_run(&self, world: &World) -> Result<Vec<Command>, CoreError> {
+        Ok(self.run(world))
+    }
 }

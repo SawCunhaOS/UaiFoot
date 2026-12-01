@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use uaifoot_rules::{CompetitionDef, EntrySource, StageDef};
+use uaifoot_rules::{CompetitionDef, EntrySource, StageDef, ZoneKind};
 
 use super::Records;
 use crate::PackError;
@@ -31,6 +31,9 @@ pub(super) fn check_entries(r: &Records) -> Result<(), PackError> {
             check_teto(r, def, fase)?;
         }
     }
+    check_series(r)?;
+    check_renovacoes(r)?;
+    check_continental(r)?;
     check_ciclos(&grafo)?;
     check_datas(r, &grafo)?;
     check_exclusoes(r, &grafo)
@@ -304,24 +307,209 @@ fn check_datas(r: &Records, grafo: &Grafo) -> Result<(), PackError> {
     Ok(())
 }
 
+/// Alguma fase de `def` exclui outra competicao do ranking.
+fn exclui(def: &CompetitionDef) -> bool {
+    def.fases
+        .iter()
+        .flat_map(|f| f.entrada().fontes())
+        .any(|f| {
+            matches!(
+                f,
+                EntrySource::CbfRanking {
+                    exclude_comp: Some(_),
+                    ..
+                }
+            )
+        })
+}
+
 /// A competicao excluida do ranking nao pode, ela mesma, excluir outra.
 fn check_exclusoes(r: &Records, grafo: &Grafo) -> Result<(), PackError> {
-    let exclui = |id: &str| {
-        r.competicoes.get(id).is_some_and(|c| {
-            c.fases.iter().flat_map(|f| f.entrada().fontes()).any(|f| {
-                matches!(
-                    f,
-                    EntrySource::CbfRanking {
-                        exclude_comp: Some(_),
-                        ..
+    let encadeia = |id: &str| r.competicoes.get(id).is_some_and(exclui);
+    for (&no, arestas) in grafo {
+        if let Some(a) = arestas.iter().find(|a| !a.resultado && encadeia(a.alvo.0)) {
+            return Err(erro(no.0, no.1, &a.vaga, "exclusao encadeada no ranking"));
+        }
+    }
+    Ok(())
+}
+
+/// Os formatos de uma serie nao dividem temporada, e um `id` logico nao e o
+/// `id` de uma definicao de outra serie.
+fn check_series(r: &Records) -> Result<(), PackError> {
+    let mut series: BTreeMap<&str, Vec<&CompetitionDef>> = BTreeMap::new();
+    for (id, def) in &r.competicoes {
+        let serie = def.serie_id();
+        if r.competicoes
+            .get(serie)
+            .is_some_and(|outra| outra.serie_id() != serie)
+        {
+            return Err(PackError::InvalidCompetition {
+                caminho: caminho(id),
+                motivo: "serie com o id de uma competicao de outra serie",
+            });
+        }
+        series.entry(serie).or_default().push(def);
+    }
+    for mut defs in series.into_values() {
+        defs.sort_by_key(|d| d.valid_from);
+        for par in defs.windows(2) {
+            if let [antes, depois] = par
+                && antes.valid_until.is_none_or(|ate| ate >= depois.valid_from)
+            {
+                return Err(PackError::InvalidCompetition {
+                    caminho: caminho(&depois.id),
+                    motivo: "vigencias sobrepostas na mesma serie",
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Os formatos da serie que `id` (de definicao ou logico) aponta; so os do
+/// calendario se `agendada`.
+fn formatos<'a>(r: &'a Records, id: &'a str, agendada: bool) -> Vec<&'a CompetitionDef> {
+    let serie = r.competicoes.get(id).map_or(id, CompetitionDef::serie_id);
+    r.competicoes
+        .values()
+        .filter(|d| d.serie_id() == serie)
+        .filter(|d| !agendada || r.calendario.competicoes.contains(&d.id))
+        .collect()
+}
+
+/// Cada vaga da `renovacao` aponta uma origem que existe e a soma fecha com as
+/// entradas `Fixed`. Se a origem termina so se sabe na virada.
+fn check_renovacoes(r: &Records) -> Result<(), PackError> {
+    for (id, def) in &r.competicoes {
+        let agendada = r.calendario.competicoes.contains(id);
+        let dinamica = r.calendario.continental.is_some() && def.exclude_continental;
+        let fixa = def
+            .fases
+            .iter()
+            .flat_map(|f| f.entrada().fontes())
+            .any(|f| matches!(f, EntrySource::Fixed(_)));
+        let Some(renovacao) = &def.renovacao else {
+            if dinamica && fixa {
+                return Err(PackError::InvalidCompetition {
+                    caminho: caminho(id),
+                    motivo: "com vagas continentais apuradas, exclude_continental com entrada Fixed exige renovacao",
+                });
+            }
+            continue;
+        };
+        if renovacao.fontes().is_empty() {
+            return Err(erro(id, 0, "renovacao", "entrada sem fontes"));
+        }
+        for (i, fonte) in renovacao.fontes().iter().enumerate() {
+            let vaga = format!("renovacao #{i} {fonte:?}");
+            let recusa = |motivo| erro(id, 0, &vaga, motivo);
+            match fonte {
+                EntrySource::FromOutcome {
+                    comp_id,
+                    stage_idx,
+                    from_rank,
+                    to_rank,
+                } => {
+                    let existe = formatos(r, comp_id, agendada).iter().any(|d| {
+                        d.fases
+                            .get(usize::from(*stage_idx))
+                            .is_some_and(|f| *to_rank <= f.clubes())
+                    });
+                    if *from_rank == 0 || from_rank > to_rank || !existe {
+                        return Err(recusa("fase ou posicoes de origem inexistentes"));
                     }
-                )
-            })
+                }
+                EntrySource::StateQualifiers { state, slots } => {
+                    let existe = r.competicoes.values().any(|d| {
+                        d.estado.as_ref() == Some(state)
+                            && (!agendada || r.calendario.competicoes.contains(&d.id))
+                    });
+                    if *slots == 0 || !existe {
+                        return Err(recusa("nenhum campeonato estadual da UF"));
+                    }
+                }
+                EntrySource::CbfRanking {
+                    from_rank,
+                    count,
+                    exclude_comp,
+                } => {
+                    let ultima = (usize::from(*from_rank) + usize::from(*count)).saturating_sub(1);
+                    if *from_rank == 0 || *count == 0 || ultima > r.calendario.ranking_cbf.len() {
+                        return Err(recusa("o ranking_cbf nao cobre as vagas"));
+                    }
+                    if let Some(excluida) = exclude_comp {
+                        let outras = formatos(r, excluida, agendada);
+                        if outras.is_empty() {
+                            return Err(recusa("competicao de origem inexistente"));
+                        }
+                        if outras.into_iter().any(exclui) {
+                            return Err(recusa("exclusao encadeada no ranking"));
+                        }
+                    }
+                }
+                EntrySource::Fixed(_) => return Err(recusa("a renovacao nao aceita Fixed")),
+                EntrySource::Combined(_) => return Err(recusa("Combined nao se aninha")),
+            }
+        }
+        let vagas = renovacao.vagas();
+        if def
+            .fases
+            .iter()
+            .flat_map(|f| f.entrada().fontes())
+            .any(|f| matches!(f, EntrySource::Fixed(n) if *n != vagas))
+        {
+            return Err(erro(
+                id,
+                0,
+                "renovacao",
+                "as vagas diferem da entrada Fixed",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// A regra continental aponta uma liga e copas do calendario com clubes para as
+/// vagas.
+fn check_continental(r: &Records) -> Result<(), PackError> {
+    let Some(regra) = &r.calendario.continental else {
+        return Ok(());
+    };
+    let recusa = |motivo| super::invalid(super::CALENDAR_PATH, "continental", motivo);
+    let da_liga = u32::from(regra.libertadores_grupos)
+        + u32::from(regra.libertadores_previa)
+        + u32::from(regra.sul_americana);
+    let das_copas: u32 = regra
+        .copas
+        .iter()
+        .map(|c| u32::from(c.grupos) + u32::from(c.previa))
+        .sum();
+    let ligas = formatos(r, &regra.liga, true);
+    // os rebaixados nunca ocupam vaga
+    let cabe = |d: &&CompetitionDef| {
+        matches!(d.fases.get(usize::from(regra.fase)), Some(StageDef::League(l)) if {
+            let rebaixados: u32 = l
+                .zonas
+                .iter()
+                .filter(|z| z.kind == ZoneKind::Relegation)
+                .map(|z| u32::from(z.to_pos.saturating_sub(z.from_pos)) + 1)
+                .sum();
+            u32::from(l.clubes()).saturating_sub(rebaixados) >= da_liga + das_copas
         })
     };
-    for (&no, arestas) in grafo {
-        if let Some(a) = arestas.iter().find(|a| !a.resultado && exclui(a.alvo.0)) {
-            return Err(erro(no.0, no.1, &a.vaga, "exclusao encadeada no ranking"));
+    if ligas.is_empty() || !ligas.iter().all(cabe) {
+        return Err(recusa(
+            "a liga precisa de uma fase de pontos corridos com clubes para as vagas",
+        ));
+    }
+    for copa in &regra.copas {
+        let n = u32::from(copa.grupos) + u32::from(copa.previa);
+        let tem = formatos(r, &copa.comp_id, true)
+            .iter()
+            .any(|d| d.fases.iter().any(|f| u32::from(f.clubes()) >= n));
+        if n == 0 || !tem {
+            return Err(recusa("copa inexistente no calendario ou sem vagas"));
         }
     }
     Ok(())

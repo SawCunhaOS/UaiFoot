@@ -414,6 +414,14 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
         ..IdCounters::default()
     };
 
+    // comecando depois da virada do ano, a temporada ja e a seguinte
+    let virou = pack
+        .calendario
+        .virada
+        .is_some_and(|v| (data.month(), data.day()) > (v.mes, v.dia));
+    let season = u16::try_from(data.year() + i32::from(virou))
+        .map_err(|_| uaifoot_core::CoreError::DateOutOfRange)?;
+
     Ok(World {
         data,
         nomes,
@@ -435,6 +443,9 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
         comandos_do_usuario: Vec::new(),
         opcoes: SaveOptions::default(),
         dias_desde_autosave: 0,
+        season,
+        vagas_continentais: Default::default(),
+        reputacao: BTreeMap::new(),
     })
 }
 

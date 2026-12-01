@@ -39,6 +39,8 @@ fn cenario() -> Result<(World, MatchInput), CoreError> {
             nome: "c".to_owned(),
             regras: "padrao".to_owned(),
             participantes: Vec::new(),
+            serie: None,
+            renovacao: None,
             valid_from: 2027,
             valid_until: None,
             var_disponivel: disponivel,

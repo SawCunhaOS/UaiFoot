@@ -35,6 +35,10 @@
 //! | `jogadores[].estado` lesao (`lesao`, `lesao_desde`) | etapa `PostMatch` (desconto em `Club` quando `desde <= D`) |
 //! | `partidas[].notas`         | etapa `PostMatch`                                 |
 //! | `jogadores[].notas_temporada` e `craque_bicho_dobrado` | etapa `PostMatch`     |
+//! | `season`                   | etapa `Virada`                                    |
+//! | `competicoes[].def` (participantes e vigencia) | etapa `Virada`                |
+//! | `calendario.conmebol`      | etapa `Virada`                                    |
+//! | `vagas_continentais` e `reputacao` | etapa `Virada`                            |
 
 use std::collections::BTreeMap;
 
@@ -48,7 +52,7 @@ use crate::entities::{Club, Coach, Nation, Player, Referee, Stadium};
 use crate::{
     Arena, Chave, ClubId, CoachId, CompetitionId, CoreError, Date, FaseId, FixedSaveOptions,
     Fixture, Liga, MatchId, NameTable, NationId, PlayerId, RefereeId, SaveOptions, Slug, StadiumId,
-    Stage, Sumula, UserCommand,
+    Stage, Sumula, UserCommand, VagasContinentais,
 };
 
 /// Uma competicao embutida no mundo. `def` referencia regras e clubes pelo
@@ -93,6 +97,13 @@ pub struct World {
     pub opcoes: SaveOptions,
     /// Dias fechados desde o ultimo autosave.
     pub dias_desde_autosave: u32,
+    /// A temporada em curso; a [`Stage::Virada`] a encerra.
+    pub season: u16,
+    /// Os classificados continentais apurados na ultima virada.
+    pub vagas_continentais: VagasContinentais,
+    /// Reputacao acumulada de cada clube que ja teve vaga continental.
+    // ponytail: nada a le ainda; vira atributo do clube quando alguem precisar
+    pub reputacao: BTreeMap<ClubId, u32>,
 }
 
 impl World {
@@ -187,10 +198,15 @@ pub enum Campo {
     LigaRegistro,
     Chaves,
     ChaveVencedor,
+    Temporada,
+    CompeticaoVirada,
+    Conmebol,
+    VagasContinentais,
+    Reputacao,
 }
 
 impl Campo {
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 30] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -216,6 +232,11 @@ impl Campo {
         Self::LigaRegistro,
         Self::Chaves,
         Self::ChaveVencedor,
+        Self::Temporada,
+        Self::CompeticaoVirada,
+        Self::Conmebol,
+        Self::VagasContinentais,
+        Self::Reputacao,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -244,6 +265,11 @@ impl Campo {
             | Self::JogadorForma
             | Self::Estadios
             | Self::EstadioCapacidade => Dono::Etapa(Stage::Club),
+            Self::Temporada
+            | Self::CompeticaoVirada
+            | Self::Conmebol
+            | Self::VagasContinentais
+            | Self::Reputacao => Dono::Etapa(Stage::Virada),
         }
     }
 }

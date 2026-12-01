@@ -646,8 +646,13 @@ fn virada_must_be_a_day_that_exists_every_year() -> TestResult {
         files.insert("calendario.ron".to_owned(), calendar.into_bytes());
         Ok(files)
     };
-    build(&with(2, 28)?)?;
-    for (mes, dia) in [(2, 29), (13, 1), (1, 32)] {
+    build(&with(12, 28)?)?;
+    let error = rejected(&with(11, 30)?)?;
+    assert!(
+        error.to_string().contains("precisa ser em dezembro"),
+        "{error}"
+    );
+    for (mes, dia) in [(2, 29), (13, 1), (12, 32)] {
         let error = rejected(&with(mes, dia)?)?;
         assert!(
             matches!(&error, PackError::InvalidRecord { caminho, motivo, .. }
@@ -1986,6 +1991,163 @@ fn validate_rejects_bad_calendar_fields() -> TestResult {
     let error = rejected(&with(boa, r#"conmebol: ["ferrolandia", "ferrolandia"]"#)?)?;
     assert!(
         matches!(&error, PackError::DuplicateId { id, .. } if id == "ferrolandia"),
+        "{error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn validate_refuses_bad_rollover_data() -> TestResult {
+    // `x` e `y` com os campos extras; `continental` completa o calendario
+    let with = |x: &str, y: &str, continental: &str| -> Result<Files, Box<dyn Error>> {
+        let mut files = sample()?;
+        for (id, extra) in [("x", x), ("y", y)] {
+            let texto = format!(
+                r#"(id: "{id}", nome: "{id}", regras: "padrao", participantes: [
+                "atletico-brumavento", "cacimba-dourada"], {extra}
+                fases: [League((entrada: Fixed(2), turnos: Unico,
+                    datas: [(mes: 3, dia: {})], desempates: [Points, DrawLot]))])"#,
+                if id == "x" { 1 } else { 2 }
+            );
+            files.insert(format!("competicoes/{id}.ron"), texto.into_bytes());
+        }
+        files.insert(
+            "calendario.ron".to_owned(),
+            format!(r#"(competicoes: ["x", "y"], {continental})"#).into_bytes(),
+        );
+        Ok(files)
+    };
+    let livre = "valid_from: 2027, valid_until: None,";
+    let renova = |fonte: &str| format!("{livre} renovacao: Some({fonte}),");
+    let de = |ate: u16| {
+        format!(r#"FromOutcome(comp_id: "y", stage_idx: 0, from_rank: 1, to_rank: {ate})"#)
+    };
+    let continental = r#"continental: Some((liga: "x", libertadores_grupos: 1))"#;
+    build(&with(&renova(&de(2)), livre, continental)?)?;
+    let ranking =
+        |exclui: &str| format!(r#"CbfRanking(from_rank: 1, count: 2, exclude_comp: {exclui})"#);
+    let coberto = r#"ranking_cbf: ["ferrolandia", "monte-farol"]"#;
+    build(&with(&renova(&ranking(r#"Some("y")"#)), livre, coberto)?)?;
+    let mg = format!(r#"{livre} estado: Some("MG"),"#);
+    let estadual = |slots: u16| format!(r#"StateQualifiers(state: "MG", slots: {slots})"#);
+    build(&with(&renova(&estadual(2)), &mg, "")?)?;
+    // a liga de 2 com um rebaixado so tem um clube para as vagas
+    let rebaixa = |vagas: u16| -> Result<Files, Box<dyn Error>> {
+        let regra = format!(r#"continental: Some((liga: "x", libertadores_grupos: {vagas}))"#);
+        let mut files = with(livre, livre, &regra)?;
+        let caminho = "competicoes/x.ron";
+        let texto = String::from_utf8(files.get(caminho).ok_or("sem x")?.clone())?.replace(
+            "desempates:",
+            r#"zonas: [(from_pos: 2, to_pos: 2, label: "Z", kind: Relegation)], desempates:"#,
+        );
+        files.insert(caminho.to_owned(), texto.into_bytes());
+        Ok(files)
+    };
+    build(&rebaixa(1)?)?;
+    let error = rejected(&rebaixa(2)?)?;
+    assert!(
+        error.to_string().contains("clubes para as vagas"),
+        "{error}"
+    );
+    // `y` (de 02/03) agendada: a virada cobre as datas e o fim da janela
+    let virada = "virada: Some((mes: 12, dia: 15))";
+    build(&with(livre, livre, virada)?)?;
+    let janela = |dia: u8| {
+        format!("{livre} window: Some((start: (mes: 1, dia: 1), end: (mes: 12, dia: {dia}))),")
+    };
+    build(&with(&janela(15), livre, virada)?)?;
+    let error = rejected(&with(&janela(16), livre, virada)?)?;
+    assert!(error.to_string().contains("depois da virada"), "{error}");
+    let mut tarde = with(livre, livre, virada)?;
+    let caminho = "competicoes/y.ron";
+    let texto = String::from_utf8(tarde.get(caminho).ok_or("sem y")?.clone())?
+        .replace("(mes: 3, dia: 2)", "(mes: 12, dia: 16)");
+    tarde.insert(caminho.to_owned(), texto.into_bytes());
+    let error = rejected(&tarde)?;
+    assert!(error.to_string().contains("depois da virada"), "{error}");
+
+    let ate_2027 = r#"serie: Some("s"), valid_from: 2027, valid_until: Some(2027),"#;
+    let de_2027 = r#"serie: Some("s"), valid_from: 2027, valid_until: None,"#;
+    for (x, y, extra, esperado) in [
+        (ate_2027.to_owned(), de_2027, "", "vigencias sobrepostas"),
+        (renova(&de(3)), livre, "", "posicoes de origem"),
+        (renova(&de(1)), livre, "", "diferem da entrada Fixed"),
+        (renova("Fixed(2)"), livre, "", "nao aceita Fixed"),
+        (
+            format!("{livre} exclude_continental: true,"),
+            livre,
+            continental,
+            "exige renovacao",
+        ),
+        (
+            livre.to_owned(),
+            livre,
+            r#"continental: Some((liga: "x", libertadores_grupos: 3))"#,
+            "clubes para as vagas",
+        ),
+        (
+            livre.to_owned(),
+            livre,
+            r#"continental: Some((liga: "x", libertadores_grupos: 1,
+                copas: [(comp_id: "z", grupos: 1)]))"#,
+            "copa inexistente",
+        ),
+        (
+            format!(r#"{livre} serie: Some("y"),"#),
+            r#"serie: Some("t"), valid_from: 2027, valid_until: None,"#,
+            "",
+            "de outra serie",
+        ),
+        (renova("Combined([])"), livre, "", "entrada sem fontes"),
+        (renova(&estadual(2)), livre, "", "campeonato estadual"),
+        (renova(&estadual(0)), &mg, "", "campeonato estadual"),
+        (renova(&ranking("None")), livre, "", "nao cobre as vagas"),
+        (
+            renova(&ranking(r#"Some("z")"#)),
+            livre,
+            coberto,
+            "origem inexistente",
+        ),
+        (
+            renova(&format!("Combined([Combined([{}])])", de(2))),
+            livre,
+            "",
+            "Combined nao se aninha",
+        ),
+        (
+            renova(r#"FromOutcome(comp_id: "y", stage_idx: 0, from_rank: 0, to_rank: 1)"#),
+            livre,
+            "",
+            "posicoes de origem",
+        ),
+        (
+            renova(r#"FromOutcome(comp_id: "y", stage_idx: 0, from_rank: 2, to_rank: 1)"#),
+            livre,
+            "",
+            "posicoes de origem",
+        ),
+        (
+            livre.to_owned(),
+            livre,
+            r#"continental: Some((liga: "x", libertadores_grupos: 1,
+                copas: [(comp_id: "y", grupos: 0)]))"#,
+            "sem vagas",
+        ),
+    ] {
+        let error = rejected(&with(&x, y, extra)?)?;
+        assert!(error.to_string().contains(esperado), "{esperado}: {error}");
+    }
+    let mut files = with(&renova(&ranking(r#"Some("y")"#)), livre, coberto)?;
+    let caminho = "competicoes/y.ron";
+    let texto = String::from_utf8(files.get(caminho).ok_or("sem y")?.clone())?.replace(
+        "entrada: Fixed(2)",
+        &format!("entrada: {}", ranking(r#"Some("x")"#)),
+    );
+    files.insert(caminho.to_owned(), texto.into_bytes());
+    let error = rejected(&files)?;
+    assert!(
+        matches!(&error, PackError::UnresolvedSlot { vaga, motivo, .. }
+            if vaga.starts_with("renovacao") && motivo.contains("encadeada")),
         "{error}"
     );
     Ok(())

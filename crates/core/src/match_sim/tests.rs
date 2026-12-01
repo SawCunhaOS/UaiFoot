@@ -166,6 +166,9 @@ pub(crate) fn world() -> Result<World, CoreError> {
         comandos_do_usuario: Vec::new(),
         opcoes: Default::default(),
         dias_desde_autosave: 0,
+        season: 2027,
+        vagas_continentais: Default::default(),
+        reputacao: Default::default(),
     };
     for club in 0..8 {
         let elenco: Vec<PlayerId> = (0..11).map(|n| PlayerId(club * 11 + n)).collect();
@@ -720,7 +723,11 @@ fn match_day_is_identical_with_one_or_many_threads() -> TestResult {
             let matches = MatchDay { seed: 42 };
             run_day(
                 &mut world,
-                &default_systems(&matches, &crate::AberturaDeLigas { seed: 42 }),
+                &default_systems(
+                    &matches,
+                    &crate::AberturaDeLigas { seed: 42 },
+                    &crate::Virada { seed: 42 },
+                ),
             )
         })?;
         // o content_hash e o blake3 destes bytes

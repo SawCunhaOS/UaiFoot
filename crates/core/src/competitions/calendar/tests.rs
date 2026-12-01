@@ -56,6 +56,8 @@ fn competicao(
         regras: "padrao".to_owned(),
         participantes,
         estado: None,
+        serie: None,
+        renovacao: None,
         valid_from: 2027,
         valid_until: None,
         var_disponivel: false,

@@ -16,6 +16,15 @@ pub struct CompetitionDef {
     /// [`EntrySource::StateQualifiers`] saem da classificacao dele.
     #[serde(default)]
     pub estado: Option<String>,
+    /// `id` logico comum as definicoes que sao formatos sucessivos da mesma
+    /// competicao; `None` = o proprio `id`. As vigencias nao se sobrepoem.
+    #[serde(default)]
+    pub serie: Option<String>,
+    /// Quem disputa a temporada, resolvido na virada sobre os resultados da
+    /// que termina; `None` = os `participantes` nao mudam. Aqui os `comp_id`
+    /// podem ser `id`s logicos.
+    #[serde(default)]
+    pub renovacao: Option<EntrySource>,
     /// Primeira temporada em que a definicao vale.
     pub valid_from: u16,
     /// Ultima temporada; `None` = sem fim.
@@ -52,6 +61,11 @@ impl CompetitionDef {
     pub fn vigente(&self, ano: u16) -> bool {
         self.valid_from <= ano && self.valid_until.is_none_or(|ate| ano <= ate)
     }
+
+    /// O `id` logico: o da [`serie`](Self::serie) ou o proprio.
+    pub fn serie_id(&self) -> &str {
+        self.serie.as_deref().unwrap_or(&self.id)
+    }
 }
 
 /// Competicoes disputadas (`calendario.ron`).
@@ -61,7 +75,8 @@ pub struct Calendario {
     /// `id`s de [`CompetitionDef`], em ordem de prioridade na alocacao das
     /// janelas.
     pub competicoes: Vec<String>,
-    /// Dia em que a temporada vira; `None` = sem virada.
+    /// Dia em que a temporada vira, em dezembro e nunca antes de uma data ou
+    /// fim de janela das competicoes agendadas; `None` = sem virada.
     #[serde(default)]
     pub virada: Option<DiaDoAno>,
     /// `id`s de clubes, do melhor para o pior: a origem das vagas
@@ -70,7 +85,7 @@ pub struct Calendario {
     #[serde(default)]
     pub ranking_cbf: Vec<String>,
     /// `id`s dos clubes com vaga continental.
-    // ponytail: lista fixa do pack; a Story 3.5 passa a apurar as vagas
+    /// A lista do pack vale ate a primeira virada com [`Self::continental`].
     #[serde(default)]
     pub conmebol: Vec<String>,
     /// Datas dos torneios continentais: ficam vazias para os `conmebol`.
@@ -79,6 +94,46 @@ pub struct Calendario {
     /// Paradas de Copa do Mundo, uma por ano de Copa.
     #[serde(default)]
     pub world_cup_windows: Vec<WorldCupWindow>,
+    /// Como a virada distribui as vagas continentais; `None` = nao apura.
+    #[serde(default)]
+    pub continental: Option<ContinentalSlotRule>,
+}
+
+/// As vagas Conmebol: as das copas primeiro, depois as faixas da liga, na ordem
+/// Libertadores (grupos, previa) e Sul-Americana. Quem ja tem vaga ou caiu
+/// ([`ZoneKind::Relegation`] da liga) nao a ocupa: ela passa pela tabela.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContinentalSlotRule {
+    /// `id` logico da liga cuja tabela distribui as vagas.
+    pub liga: String,
+    /// Indice da fase de pontos corridos da `liga`.
+    #[serde(default)]
+    pub fase: u8,
+    pub libertadores_grupos: u16,
+    #[serde(default)]
+    pub libertadores_previa: u16,
+    #[serde(default)]
+    pub sul_americana: u16,
+    #[serde(default)]
+    pub copas: Vec<ContinentalCup>,
+    /// Reputacao somada a cada classificado, por torneio.
+    #[serde(default)]
+    pub reputacao_libertadores: u16,
+    #[serde(default)]
+    pub reputacao_sul_americana: u16,
+}
+
+/// Vagas na Libertadores pela classificacao final de uma copa: os `grupos`
+/// primeiros vao a fase de grupos e os `previa` seguintes a previa.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContinentalCup {
+    /// `id` logico da copa.
+    pub comp_id: String,
+    pub grupos: u16,
+    #[serde(default)]
+    pub previa: u16,
 }
 
 /// A parada de um ano de Copa do Mundo, inclusiva nas duas pontas.

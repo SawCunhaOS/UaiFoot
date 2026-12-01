@@ -1,0 +1,393 @@
+//! A virada de temporada: uma sequencia fixa de sub-etapas, cada uma lendo o
+//! mesmo `&World` e devolvendo comandos. Quem sobe, quem cai, as Supercopas e os
+//! formatos de cada ano vem do pack ([`CompetitionDef::renovacao`],
+//! [`ContinentalSlotRule`] e as vigencias); nada nominal de campeonato.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+use uaifoot_rules::{CompetitionDef, ContinentalSlotRule, EntrySource, ZoneKind};
+
+use super::groups::{classificacao_da_competicao, classificacao_da_fase, resolver_com_calendario};
+use crate::{
+    ClubId, Command, CompetitionId, CoreError, EventPriority, FaseId, GameEventKind, RolloverError,
+    Stage, System, SystemTag, World,
+};
+
+/// Uma sub-etapa da virada.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RolloverStep {
+    AcessoRebaixamento,
+    /// Story 3.6.
+    RankingCbf,
+    /// Story 4.6.
+    RelatoriosMetas,
+    /// Story 10.2.
+    AposentadoriaRegens,
+    NovasCompetitionDef,
+    /// Story 3.8.
+    CompactacaoHistorico,
+}
+
+/// A ordem de execucao; uma sub-etapa se preenche sem reordenar.
+pub const ROLLOVER_ORDER: [RolloverStep; 6] = [
+    RolloverStep::AcessoRebaixamento,
+    RolloverStep::RankingCbf,
+    RolloverStep::RelatoriosMetas,
+    RolloverStep::AposentadoriaRegens,
+    RolloverStep::NovasCompetitionDef,
+    RolloverStep::CompactacaoHistorico,
+];
+
+/// Os classificados continentais, em ordem de vaga.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct VagasContinentais {
+    pub libertadores_grupos: Vec<ClubId>,
+    pub libertadores_previa: Vec<ClubId>,
+    pub sul_americana: Vec<ClubId>,
+}
+
+impl VagasContinentais {
+    /// Todos os classificados, a Libertadores antes.
+    pub fn todos(&self) -> impl Iterator<Item = ClubId> {
+        [
+            &self.libertadores_grupos,
+            &self.libertadores_previa,
+            &self.sul_americana,
+        ]
+        .into_iter()
+        .flatten()
+        .copied()
+    }
+}
+
+/// `n` participantes servem a toda fase de entrada [`EntrySource::Fixed`]?
+pub(crate) fn cabem(def: &CompetitionDef, n: usize) -> bool {
+    def.fases
+        .iter()
+        .flat_map(|f| f.entrada().fontes())
+        .all(|f| !matches!(f, EntrySource::Fixed(v) if usize::from(*v) != n))
+}
+
+/// O formato de uma competicao no `ano`, entre as definicoes de uma mesma serie:
+/// a de inicio mais recente que ja comecou. Depois do ultimo formato conhecido
+/// ele se repete.
+pub fn select_def<'a>(
+    defs: impl IntoIterator<Item = &'a CompetitionDef>,
+    ano: u16,
+) -> Option<&'a CompetitionDef> {
+    defs.into_iter()
+        .filter(|d| d.valid_from <= ano)
+        .max_by_key(|d| d.valid_from)
+}
+
+/// O que as sub-etapas compartilham.
+struct Contexto<'a> {
+    world: &'a World,
+    seed: u64,
+    /// A temporada que termina e a que comeca.
+    atual: u16,
+    nova: u16,
+    /// O formato de cada serie do calendario na temporada nova.
+    novos: Vec<(CompetitionId, &'a CompetitionDef)>,
+}
+
+fn agendadas(world: &World) -> impl Iterator<Item = (CompetitionId, &CompetitionDef)> {
+    world
+        .competicoes
+        .iter()
+        .map(|(id, c)| (id, &c.def))
+        .filter(|(_, d)| world.calendario.competicoes.contains(&d.id))
+}
+
+fn sem_origem(competicao: &str, motivo: impl ToString) -> RolloverError {
+    RolloverError::UnresolvedEntry {
+        competicao: competicao.to_owned(),
+        motivo: motivo.to_string(),
+    }
+}
+
+/// Recusa a virada com jogo marcado sem resultado ou chave sem campeao.
+fn conferir_encerradas(world: &World, atual: u16) -> Result<(), RolloverError> {
+    let jogo = world.partidas.iter().find_map(|(_, f)| {
+        let fase = f.fase?;
+        (f.resultado.is_none() && f.data.year() >= i32::from(atual)).then_some(fase)
+    });
+    let chave = world.chaves.iter().find_map(|(&fase, c)| {
+        let completa = world
+            .chave_def(fase)
+            .is_ok_and(|(_, n)| c.rodadas.len() == n)
+            && c.rodadas
+                .last()
+                .is_some_and(|r| r.iter().all(|c| c.vencedor.is_some()));
+        (c.temporada == atual && !completa).then_some(fase)
+    });
+    match jogo.or(chave) {
+        None => Ok(()),
+        Some(fase) => Err(RolloverError::CompetitionNotFinished {
+            competicao: world
+                .competicoes
+                .get(fase.competicao)
+                .map_or_else(|_| String::new(), |c| c.def.id.clone()),
+        }),
+    }
+}
+
+impl<'a> Contexto<'a> {
+    fn new(world: &'a World, seed: u64) -> Result<Self, RolloverError> {
+        let atual = world.season;
+        let nova = atual
+            .checked_add(1)
+            .ok_or_else(|| sem_origem("", "temporada fora da faixa"))?;
+        let mut series: BTreeMap<&str, Vec<&CompetitionDef>> = BTreeMap::new();
+        for (_, def) in agendadas(world) {
+            series.entry(def.serie_id()).or_default().push(def);
+        }
+        let escolhidas: BTreeSet<&str> = series
+            .into_values()
+            .filter_map(|defs| select_def(defs, nova).map(|d| d.id.as_str()))
+            .collect();
+        let novos = agendadas(world)
+            .filter(|(_, d)| escolhidas.contains(d.id.as_str()))
+            .collect();
+        Ok(Self {
+            world,
+            seed,
+            atual,
+            nova,
+            novos,
+        })
+    }
+
+    /// A competicao da serie de `id` disputada na temporada que termina.
+    fn disputada(&self, id: &str) -> Option<(CompetitionId, &'a CompetitionDef)> {
+        let serie = agendadas(self.world)
+            .find(|(_, d)| d.id == id)
+            .map_or(id, |(_, d)| d.serie_id());
+        agendadas(self.world).find(|(_, d)| d.serie_id() == serie && d.vigente(self.atual))
+    }
+
+    /// `fonte` com os `id`s logicos trocados pelos da temporada que termina.
+    fn traduzir(&self, fonte: &EntrySource) -> Result<EntrySource, CoreError> {
+        let id = |id: &str| {
+            self.disputada(id)
+                .map(|(_, d)| d.id.clone())
+                .ok_or(CoreError::InvalidCompetition {
+                    motivo: "origem nao disputada na temporada que termina",
+                })
+        };
+        Ok(match fonte {
+            EntrySource::FromOutcome {
+                comp_id,
+                stage_idx,
+                from_rank,
+                to_rank,
+            } => EntrySource::FromOutcome {
+                comp_id: id(comp_id)?,
+                stage_idx: *stage_idx,
+                from_rank: *from_rank,
+                to_rank: *to_rank,
+            },
+            EntrySource::CbfRanking {
+                from_rank,
+                count,
+                exclude_comp,
+            } => EntrySource::CbfRanking {
+                from_rank: *from_rank,
+                count: *count,
+                exclude_comp: exclude_comp.as_deref().map(id).transpose()?,
+            },
+            EntrySource::Combined(fontes) => EntrySource::Combined(
+                fontes
+                    .iter()
+                    .map(|f| self.traduzir(f))
+                    .collect::<Result<_, _>>()?,
+            ),
+            EntrySource::Fixed(_) | EntrySource::StateQualifiers { .. } => fonte.clone(),
+        })
+    }
+
+    /// Quem disputa `def` na temporada nova.
+    fn participantes(
+        &self,
+        calendario: &uaifoot_rules::Calendario,
+        def: &CompetitionDef,
+        renovacao: &EntrySource,
+    ) -> Result<Vec<ClubId>, CoreError> {
+        let entrada = self.traduzir(renovacao)?;
+        let clubes =
+            resolver_com_calendario(self.world, calendario, self.seed, def, &entrada, self.atual)?
+                .ok_or(CoreError::InvalidCompetition {
+                    motivo: "a origem nao terminou na temporada",
+                })?;
+        if !cabem(def, clubes.len()) {
+            return Err(CoreError::InvalidCompetition {
+                motivo: "a renovacao difere da entrada Fixed",
+            });
+        }
+        Ok(clubes)
+    }
+
+    /// As vagas Conmebol pela `regra`, com repasse pela tabela.
+    fn vagas(&self, regra: &ContinentalSlotRule) -> Result<VagasContinentais, CoreError> {
+        let falta = |motivo| CoreError::InvalidCompetition { motivo };
+        let (liga, _) = self
+            .disputada(&regra.liga)
+            .ok_or(falta("liga continental nao disputada"))?;
+        let fase = FaseId {
+            competicao: liga,
+            fase: u16::from(regra.fase),
+        };
+        let zonas = &self.world.liga_def(fase)?.zonas;
+        let tabela = classificacao_da_fase(self.world, self.seed, fase, self.atual)?
+            .ok_or(falta("a liga continental nao terminou"))?;
+        let rebaixados: BTreeSet<ClubId> = (1u16..)
+            .zip(&tabela)
+            .filter(|(p, _)| {
+                zonas
+                    .iter()
+                    .any(|z| z.kind == ZoneKind::Relegation && (z.from_pos..=z.to_pos).contains(p))
+            })
+            .map(|(_, &c)| c)
+            .collect();
+        let mut vagas = VagasContinentais::default();
+        let mut com_vaga = BTreeSet::new();
+        // o que sobra para a tabela
+        let mut grupos = usize::from(regra.libertadores_grupos);
+        let mut previa = usize::from(regra.libertadores_previa);
+        for copa in &regra.copas {
+            let (id, _) = self
+                .disputada(&copa.comp_id)
+                .ok_or(falta("copa continental nao disputada"))?;
+            let ordem = classificacao_da_competicao(self.world, self.seed, id, self.atual)?
+                .ok_or(falta("a copa continental nao terminou"))?;
+            let n = usize::from(copa.grupos) + usize::from(copa.previa);
+            if ordem.len() < n {
+                return Err(falta("a copa nao tem clubes para as vagas"));
+            }
+            for (i, &clube) in ordem.iter().take(n).enumerate() {
+                let (lista, resto) = if i < usize::from(copa.grupos) {
+                    (&mut vagas.libertadores_grupos, &mut grupos)
+                } else {
+                    (&mut vagas.libertadores_previa, &mut previa)
+                };
+                if !rebaixados.contains(&clube) && com_vaga.insert(clube) {
+                    lista.push(clube);
+                } else {
+                    *resto += 1;
+                }
+            }
+        }
+        let mut livres = tabela
+            .into_iter()
+            .filter(|c| !rebaixados.contains(c) && !com_vaga.contains(c));
+        for (lista, n) in [
+            (&mut vagas.libertadores_grupos, grupos),
+            (&mut vagas.libertadores_previa, previa),
+            (&mut vagas.sul_americana, usize::from(regra.sul_americana)),
+        ] {
+            let antes = lista.len();
+            lista.extend(livres.by_ref().take(n));
+            if lista.len() - antes != n {
+                return Err(falta("a tabela nao tem clubes para as vagas"));
+            }
+        }
+        Ok(vagas)
+    }
+}
+
+/// Acessos, rebaixamentos, Supercopas e vagas continentais: tudo o que sai das
+/// classificacoes finais.
+fn acesso_rebaixamento(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
+    let mut calendario = ctx.world.calendario.clone();
+    let mut vagas = None;
+    if let Some(regra) = &ctx.world.calendario.continental {
+        let apuradas = ctx.vagas(regra).map_err(|e| sem_origem(&regra.liga, e))?;
+        calendario.conmebol = apuradas
+            .todos()
+            .filter_map(|c| Some(ctx.world.clubes.get(c).ok()?.origem.as_ref()?.as_str()))
+            .map(str::to_owned)
+            .collect();
+        vagas = Some(apuradas);
+    }
+    let mut commands = Vec::new();
+    for &(competicao, def) in &ctx.novos {
+        let Some(renovacao) = &def.renovacao else {
+            continue;
+        };
+        let participantes = ctx
+            .participantes(&calendario, def, renovacao)
+            .map_err(|e| sem_origem(&def.id, e))?;
+        commands.push(Command::SetSeasonParticipants {
+            competicao,
+            participantes,
+        });
+    }
+    commands.extend(vagas.map(Command::SetContinentalSlots));
+    Ok(commands)
+}
+
+/// Poe em vigor o formato de cada serie e passa a temporada.
+fn novas_competition_def(ctx: &Contexto) -> Vec<Command> {
+    let temporada = ctx.nova;
+    ctx.novos
+        .iter()
+        .map(|&(competicao, _)| Command::ActivateCompetitionDef {
+            competicao,
+            temporada,
+        })
+        .chain([Command::AdvanceSeason { temporada }])
+        .collect()
+}
+
+/// Os comandos da virada da temporada [`World::season`], na ordem de
+/// [`ROLLOVER_ORDER`]. `seed` e a dos sorteios de desempate.
+pub fn run_virada(world: &World, seed: u64) -> Result<Vec<Command>, RolloverError> {
+    conferir_encerradas(world, world.season)?;
+    let ctx = Contexto::new(world, seed)?;
+    let mut commands = Vec::new();
+    for step in ROLLOVER_ORDER {
+        commands.extend(match step {
+            RolloverStep::AcessoRebaixamento => acesso_rebaixamento(&ctx)?,
+            RolloverStep::NovasCompetitionDef => novas_competition_def(&ctx),
+            // slots vazios, preenchidos pelas Stories 3.6, 4.6, 10.2 e 3.8
+            RolloverStep::RankingCbf
+            | RolloverStep::RelatoriosMetas
+            | RolloverStep::AposentadoriaRegens
+            | RolloverStep::CompactacaoHistorico => Vec::new(),
+        });
+    }
+    Ok(commands)
+}
+
+/// O sistema da [`Stage::Virada`]: anuncia a virada e roda [`run_virada`]. Uma
+/// recusa interrompe o dia.
+pub struct Virada {
+    pub seed: u64,
+}
+
+impl System for Virada {
+    fn stage(&self) -> Stage {
+        Stage::Virada
+    }
+
+    fn tag(&self) -> SystemTag {
+        SystemTag::CicloDiario
+    }
+
+    fn run(&self, world: &World) -> Vec<Command> {
+        self.try_run(world).unwrap_or_default()
+    }
+
+    fn try_run(&self, world: &World) -> Result<Vec<Command>, CoreError> {
+        let mut commands = vec![Command::Emit {
+            priority: EventPriority::Feed,
+            kind: GameEventKind::ViradaDeTemporada,
+        }];
+        commands.extend(run_virada(world, self.seed)?);
+        Ok(commands)
+    }
+}
+
+#[cfg(test)]
+mod tests;

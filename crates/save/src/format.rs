@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 17;
+pub const FORMAT_VERSION: u32 = 18;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 
@@ -135,10 +135,11 @@ mod tests {
 
     use serde::de::DeserializeOwned;
     use uaifoot_core::rules::{
-        Attribute, Calendario, CompetitionDef, DiaDoAno, FaixaSegundos, Familiarity,
-        FamiliarityLoss, LawsDef, PlayerRulesDef, Position, PotentialThresholds, PreferredWeekday,
-        RegrasCarreira, RegrasClube, RegrasJogador, ReviewablePlay, RuleSet, ScheduleWindow,
-        SubstitutionRules, TiebreakRules, TimeCountRules, TraitId, VarConfig, WorldCupWindow,
+        Attribute, Calendario, CompetitionDef, ContinentalCup, ContinentalSlotRule, DiaDoAno,
+        FaixaSegundos, Familiarity, FamiliarityLoss, LawsDef, PlayerRulesDef, Position,
+        PotentialThresholds, PreferredWeekday, RegrasCarreira, RegrasClube, RegrasJogador,
+        ReviewablePlay, RuleSet, ScheduleWindow, SubstitutionRules, TiebreakRules, TimeCountRules,
+        TraitId, VarConfig, WorldCupWindow,
     };
     use uaifoot_core::rules::{
         Celula, Formation, FormationId, Funcao, PesosSetores, PlayStyle, Posture, RegrasTatica,
@@ -287,6 +288,8 @@ mod tests {
                 regras: "padrao".to_owned(),
                 participantes: vec!["a-1".to_owned()],
                 estado: Some("MG".to_owned()),
+                serie: Some("copa".to_owned()),
+                renovacao: Some(EntrySource::Fixed(2)),
                 valid_from: 2000,
                 valid_until: Some(2001),
                 var_disponivel: true,
@@ -471,6 +474,20 @@ mod tests {
                     start: DiaDoAno { mes: 6, dia: 1 },
                     end: DiaDoAno { mes: 7, dia: 15 },
                 }],
+                continental: Some(ContinentalSlotRule {
+                    liga: "copa".to_owned(),
+                    fase: 0,
+                    libertadores_grupos: 1,
+                    libertadores_previa: 2,
+                    sul_americana: 3,
+                    copas: vec![ContinentalCup {
+                        comp_id: "copa".to_owned(),
+                        grupos: 1,
+                        previa: 1,
+                    }],
+                    reputacao_libertadores: 4,
+                    reputacao_sul_americana: 5,
+                }),
             },
             selecoes: one(
                 pais,
@@ -623,6 +640,13 @@ mod tests {
                 interrupcoes: [EventKind::MesIniciado].into(),
                 autosave_dias: 30,
             },
+            season: 2027,
+            vagas_continentais: uaifoot_core::VagasContinentais {
+                libertadores_grupos: vec![ClubId(1)],
+                libertadores_previa: vec![ClubId(2)],
+                sul_americana: vec![ClubId(3)],
+            },
+            reputacao: [(ClubId(1), 5)].into(),
             dias_desde_autosave: 4,
         };
         Ok(SimState {

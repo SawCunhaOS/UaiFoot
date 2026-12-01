@@ -10,15 +10,17 @@ use std::ops::ControlFlow;
 use std::path::Path;
 
 use proptest::prelude::*;
+use uaifoot_core::RolloverError;
 use uaifoot_core::rules::Attribute;
+use uaifoot_core::rules::DiaDoAno;
 use uaifoot_core::{
     AberturaDeLigas, Arena, Attributes, Campo, Command, CompetitionId, CoreError, Date, Dono,
     EventPriority, GameEvent, GameEventKind, GoalkeeperAttrs, LimiteTrocas, MatchDay, MatchId,
     MatchInput, MatchResult, MentalAttrs, NewEntity, PhysicalAttrs, PlayerId, PlayerState, Ref,
     RefereeId, Setor, Stadium, StadiumId, Stage, System, SystemTag, TechnicalAttrs, TiebreakMode,
-    TipoPartida, TmpRef, VarEfetivo, World, agregado, apply, check_options, default_systems,
-    escalar_arbitro, escalar_automatico, forca_efetiva_posicao, par_map_sorted, resolve_tie,
-    run_day, simular, var_efetivo,
+    TipoPartida, TmpRef, VarEfetivo, Virada, World, agregado, apply, check_options,
+    default_systems, escalar_arbitro, escalar_automatico, forca_efetiva_posicao, par_map_sorted,
+    resolve_tie, run_day, simular, var_efetivo,
 };
 use uaifoot_engine::{
     AdvanceOutcome, EngineError, Familiarity, FixedSaveOptions, GameSession, ModoAvanco, ModoJogo,
@@ -291,7 +293,8 @@ fn parallel_systems_agree_between_thread_counts() -> TestResult {
         let (market, career) = (Busy(SystemTag::Mercado), Busy(SystemTag::Carreira));
         let matches = MatchDay { seed: 42 };
         let opening = AberturaDeLigas { seed: 42 };
-        let defaults = default_systems(&matches, &opening);
+        let virada = Virada { seed: 42 };
+        let defaults = default_systems(&matches, &opening, &virada);
         let mut systems: Vec<&dyn System> = vec![&market, &career];
         systems.extend(defaults);
         let events = pool(threads)?.install(|| -> Result<_, CoreError> {
@@ -755,6 +758,9 @@ fn every_mutable_field_has_one_owner() -> TestResult {
         comandos_do_usuario: _,
         opcoes: _,
         dias_desde_autosave: _,
+        season: _,
+        vagas_continentais: _,
+        reputacao: _,
     } = world;
     let table: Vec<(Campo, Dono)> = Campo::ALL.iter().map(|&c| (c, c.dono())).collect();
     let club = Dono::Etapa(Stage::Club);
@@ -789,6 +795,11 @@ fn every_mutable_field_has_one_owner() -> TestResult {
             (Campo::LigaRegistro, Dono::Etapa(Stage::PostMatch)),
             (Campo::Chaves, Dono::Etapa(Stage::ComandosDoUsuario)),
             (Campo::ChaveVencedor, Dono::Etapa(Stage::PostMatch)),
+            (Campo::Temporada, Dono::Etapa(Stage::Virada)),
+            (Campo::CompeticaoVirada, Dono::Etapa(Stage::Virada)),
+            (Campo::Conmebol, Dono::Etapa(Stage::Virada)),
+            (Campo::VagasContinentais, Dono::Etapa(Stage::Virada)),
+            (Campo::Reputacao, Dono::Etapa(Stage::Virada)),
         ]
     );
     Ok(())
@@ -1805,7 +1816,8 @@ fn brackets_and_shootouts_are_deterministic_across_thread_counts() -> TestResult
         let mut state = bracket_game(seed)?.sim_state().clone();
         let matches = MatchDay { seed };
         let opening = AberturaDeLigas { seed };
-        let systems = default_systems(&matches, &opening);
+        let virada = Virada { seed };
+        let systems = default_systems(&matches, &opening, &virada);
         pool(threads)?.install(|| -> Result<_, CoreError> {
             for _ in 0..11 {
                 run_day(&mut state.world, &systems)?;
@@ -1864,4 +1876,173 @@ fn brackets_and_shootouts_are_deterministic_across_thread_counts() -> TestResult
         }
     }
     Err(format!("fases nos penaltis: {nos_penaltis:?}").into())
+}
+
+/// Duas divisoes que trocam um clube, uma copa, a Supercopa e as vagas
+/// continentais, com virada em 31/12; o pack comeca em 29/11/2026.
+fn rollover_game(seed: u64, inicio: &str, virada: u8) -> Result<GameSession, Box<dyn Error>> {
+    let mut files = sample_files()?;
+    let manifest = String::from_utf8(files.get("manifest.ron").ok_or("sem manifest")?.clone())?;
+    files.insert(
+        "manifest.ron".to_owned(),
+        manifest.replace("2026-11-29", inicio).into_bytes(),
+    );
+    let datas = |dias: &[u8]| {
+        let d: Vec<_> = dias
+            .iter()
+            .map(|d| format!("(mes: 12, dia: {d})"))
+            .collect();
+        format!("datas: [{}]", d.join(", "))
+    };
+    let origem = |comp: &str, de: u16, ate: u16| {
+        format!(r#"FromOutcome(comp_id: "{comp}", stage_idx: 0, from_rank: {de}, to_rank: {ate})"#)
+    };
+    let liga = |dias: &[u8]| {
+        format!(
+            r#"League((entrada: Fixed(4), turnos: Unico, {},
+                desempates: [Points, GoalDiff, DrawLot],
+                zonas: [(from_pos: 4, to_pos: 4, label: "Z1", kind: Relegation)]))"#,
+            datas(dias)
+        )
+    };
+    let final_ = |dia| {
+        format!(
+            "Final((entrada: Fixed(2), jogos: Single, mando: Draw, sorteio: Open, {}))",
+            datas(&[dia])
+        )
+    };
+    let competicoes = [
+        (
+            "a-liga",
+            0..4,
+            Some(format!(
+                "Combined([{}, {}])",
+                origem("a-liga", 1, 3),
+                origem("b-liga", 1, 1)
+            )),
+            liga(&[2, 4, 6]),
+        ),
+        (
+            "b-liga",
+            4..8,
+            Some(format!(
+                "Combined([{}, {}])",
+                origem("a-liga", 4, 4),
+                origem("b-liga", 2, 4)
+            )),
+            liga(&[2, 4, 6]),
+        ),
+        ("c-copa", 0..2, None, final_(8)),
+        (
+            "d-super",
+            0..2,
+            Some(format!(
+                "Combined([{}, {}])",
+                origem("c-copa", 1, 1),
+                origem("a-liga", 1, 1)
+            )),
+            final_(10),
+        ),
+    ];
+    let clubes = [
+        "atletico-brumavento",
+        "cacimba-dourada",
+        "ferrolandia",
+        "jatoba-rubro",
+        "lagoa-cinzenta",
+        "monte-farol",
+        "porto-zimbro",
+        "vila-quartzo",
+    ];
+    for (id, faixa, renovacao, fase) in competicoes {
+        let participantes: Vec<_> = clubes[faixa].iter().map(|c| format!("{c:?}")).collect();
+        let renovacao = renovacao.map_or_else(String::new, |r| format!("renovacao: Some({r}),"));
+        let texto = format!(
+            r#"(id: "{id}", nome: "{id}", regras: "padrao", participantes: [{}], {renovacao}
+            valid_from: 2026, valid_until: None, fases: [{fase}])"#,
+            participantes.join(", ")
+        );
+        files.insert(format!("competicoes/{id}.ron"), texto.into_bytes());
+    }
+    files.insert(
+        "calendario.ron".to_owned(),
+        format!(
+            r#"(competicoes: ["a-liga", "b-liga", "c-copa", "d-super"],
+            virada: Some((mes: 12, dia: {virada})),
+            continental: Some((liga: "a-liga", libertadores_grupos: 1, sul_americana: 1,
+                copas: [(comp_id: "c-copa", grupos: 1)], reputacao_libertadores: 2)))"#
+        )
+        .into_bytes(),
+    );
+    let (pack, _) = build_pack(&files)?;
+    let options = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 0,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    Ok(new_game(&pack, seed, options)?)
+}
+
+#[test]
+fn season_rollover_is_deterministic_across_thread_counts() -> TestResult {
+    // 2026-11-29 .. 2028-12: tres temporadas e tres viradas
+    let run = |threads| -> Result<_, Box<dyn Error>> {
+        let mut state = rollover_game(42, "2026-11-29", 31)?.sim_state().clone();
+        let matches = MatchDay { seed: 42 };
+        let opening = AberturaDeLigas { seed: 42 };
+        let virada = Virada { seed: 42 };
+        let systems = default_systems(&matches, &opening, &virada);
+        pool(threads)?.install(|| -> Result<_, CoreError> {
+            for _ in 0..764 {
+                run_day(&mut state.world, &systems)?;
+            }
+            Ok(())
+        })?;
+        let session = GameSession::from_sim_state(state);
+        let hash = session.content_hash()?;
+        Ok((session.sim_state().world.clone(), hash))
+    };
+    let (world, hash) = run(1)?;
+    assert_eq!((world.clone(), hash), run(8)?);
+    assert_eq!(world.season, 2029);
+    assert!(world.ligas.values().all(|l| l.temporada == 2028));
+    assert_eq!(world.calendario.conmebol.len(), 3);
+    assert!(!world.reputacao.is_empty());
+    for (_, c) in world.competicoes.iter() {
+        let unicos: BTreeSet<_> = c.def.participantes.iter().collect();
+        assert_eq!(unicos.len(), c.def.participantes.len(), "{}", c.def.id);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_refused_rollover_leaves_the_session_intact() -> TestResult {
+    // o pack nao aceita virada antes do ultimo jogo: antecipa no estado, para o
+    // meio das ligas
+    let mut state = rollover_game(42, "2026-11-29", 31)?.sim_state().clone();
+    state.world.calendario.virada = Some(DiaDoAno { mes: 12, dia: 3 });
+    let mut session = GameSession::from_sim_state(state);
+    let eve = Date::new(2026, 12, 3)?;
+    run_until(&mut session, ModoAvanco::AteData(eve), go_on)?;
+    let before = session.sim_state().clone();
+    assert!(matches!(
+        session.advance(),
+        Err(EngineError::Core(CoreError::Rollover(
+            RolloverError::CompetitionNotFinished { .. }
+        )))
+    ));
+    assert_eq!(session.sim_state(), &before);
+    Ok(())
+}
+
+#[test]
+fn a_game_started_after_the_virada_rolls_over_the_next_year() -> TestResult {
+    let mut session = rollover_game(42, "2026-12-20", 15)?;
+    assert_eq!(session.sim_state().world.season, 2027);
+    let dia_seguinte = Date::new(2027, 12, 16)?;
+    run_until(&mut session, ModoAvanco::AteData(dia_seguinte), go_on)?;
+    let world = &session.sim_state().world;
+    assert_eq!((world.data, world.season), (dia_seguinte, 2028));
+    Ok(())
 }

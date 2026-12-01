@@ -5,7 +5,9 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
-use uaifoot_rules::{CompetitionDef, EntrySource, GroupsDef, LeagueDef, Pairing, StageDef};
+use uaifoot_rules::{
+    Calendario, CompetitionDef, EntrySource, GroupsDef, LeagueDef, Pairing, StageDef,
+};
 
 use super::knockout::embaralhar;
 use super::league::{PROP_MANDOS, campanha, invalida, rodadas_com};
@@ -302,7 +304,7 @@ fn competicao(
 
 /// A classificacao de uma fase encerrada na `temporada`, do melhor para o pior;
 /// `None` enquanto ela nao termina.
-fn classificacao_da_fase(
+pub(super) fn classificacao_da_fase(
     world: &World,
     seed: u64,
     fase: FaseId,
@@ -374,7 +376,7 @@ fn classificacao_da_chave(
 
 /// A classificacao final de uma competicao: a da ultima fase e, depois, quem
 /// caiu nas anteriores. `None` enquanto alguma fase nao termina.
-fn classificacao_da_competicao(
+pub(super) fn classificacao_da_competicao(
     world: &World,
     seed: u64,
     id: CompetitionId,
@@ -406,13 +408,35 @@ pub(crate) fn resolver_entrada(
     entrada: &EntrySource,
     temporada: u16,
 ) -> Result<Option<Vec<ClubId>>, CoreError> {
-    resolver(world, seed, def, entrada, temporada, true)
+    resolver(
+        world,
+        &world.calendario,
+        seed,
+        def,
+        entrada,
+        temporada,
+        true,
+    )
+}
+
+/// [`resolver_entrada`] barrando os continentais de `calendario`: na virada as
+/// vagas novas ainda nao estao no mundo.
+pub(super) fn resolver_com_calendario(
+    world: &World,
+    calendario: &Calendario,
+    seed: u64,
+    def: &CompetitionDef,
+    entrada: &EntrySource,
+    temporada: u16,
+) -> Result<Option<Vec<ClubId>>, CoreError> {
+    resolver(world, calendario, seed, def, entrada, temporada, true)
 }
 
 /// `exclui`: ainda se pode olhar os clubes de outra competicao. O `pack
 /// validate` recusa exclusoes encadeadas, o que limita a recursao a um nivel.
 fn resolver(
     world: &World,
+    calendario: &Calendario,
     seed: u64,
     def: &CompetitionDef,
     entrada: &EntrySource,
@@ -428,7 +452,7 @@ fn resolver(
             })
     };
     // classificados continentais cedem a vaga ao seguinte
-    let barrados: BTreeSet<ClubId> = barrados(&world.calendario, def)
+    let barrados: BTreeSet<ClubId> = barrados(calendario, def)
         .into_iter()
         .filter_map(|id| ids.get(id).copied())
         .collect();
@@ -500,7 +524,8 @@ fn resolver(
                             .cloned()
                             .collect();
                         let de_fora = EntrySource::Combined(de_fora);
-                        let Some(v) = resolver(world, seed, outra, &de_fora, temporada, false)?
+                        let Some(v) =
+                            resolver(world, calendario, seed, outra, &de_fora, temporada, false)?
                         else {
                             return Ok(None);
                         };

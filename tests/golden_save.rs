@@ -278,6 +278,11 @@ fn golden_session() -> Result<GameSession, Box<dyn Error>> {
         br#"(id: "copa", nome: "Copa", regras: "padrao",
             participantes: ["jatoba-rubro", "monte-farol"], valid_from: 2000,
             valid_until: Some(2026), var_disponivel: true,
+            serie: Some("copa-nacional"),
+            renovacao: Some(Combined([
+                FromOutcome(comp_id: "copa-nacional", stage_idx: 0, from_rank: 1, to_rank: 1),
+                CbfRanking(from_rank: 1, count: 1, exclude_comp: None),
+            ])),
             fases: [League((
                 entrada: Fixed(2), turnos: TurnoEReturno,
                 datas: [(mes: 11, dia: 30), (mes: 12, dia: 1)],
@@ -299,7 +304,12 @@ fn golden_session() -> Result<GameSession, Box<dyn Error>> {
     );
     files.insert(
         "calendario.ron".to_owned(),
-        br#"(competicoes: ["copa"], virada: Some((mes: 12, dia: 31)))"#.to_vec(),
+        br#"(competicoes: ["copa"], virada: Some((mes: 12, dia: 31)),
+            ranking_cbf: ["ferrolandia"],
+            continental: Some((liga: "copa-nacional", libertadores_grupos: 1,
+                copas: [(comp_id: "copa-nacional", grupos: 1, previa: 0)],
+                reputacao_libertadores: 2, reputacao_sul_americana: 1)))"#
+            .to_vec(),
     );
     let mut session = game(&files)?;
     advance(&mut session, 3)?;
@@ -317,6 +327,9 @@ fn golden_session() -> Result<GameSession, Box<dyn Error>> {
         .interrupcoes
         .insert(EventKind::ViradaDeTemporada);
     state.opcoes_fixas.selecao_alvo = Some(nation);
+    let (clube, _) = state.world.clubes.iter().next().ok_or("sem clube")?;
+    state.world.vagas_continentais.sul_americana = vec![clube];
+    state.world.reputacao.insert(clube, 3);
     // uma partida jogada, com valores distintos entre si
     let (id, mut fixture) = state
         .world
@@ -347,6 +360,9 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 18 (Story 3.5): temporada, vagas continentais e reputacao no `World`,
+/// serie e renovacao nas competicoes e a regra continental no calendario.
+///
 /// Versao 16 (Story 3.3): grupos e campanha herdada em `World::ligas`, UF e
 /// regiao dos clubes, entradas por origem e ranking; o dourado foi regenerado
 /// de proposito e os de 1 a 15 seguem versionados para a recusa.

@@ -29,6 +29,11 @@ pub(super) fn check_calendar(r: &Records) -> Result<(), PackError> {
         let motivo = "world_cup_windows com data invalida ou fim antes do inicio";
         return Err(invalid(CALENDAR_PATH, "calendario", motivo));
     }
+    // a temporada e o ano civil: a virada o fecha, depois do ultimo jogo
+    if calendario.virada.is_some_and(|v| v.mes != 12) {
+        let motivo = "a virada precisa ser em dezembro";
+        return Err(invalid(CALENDAR_PATH, "calendario", motivo));
+    }
     for (id, def) in &r.competicoes {
         let path = format!("competicoes/{id}.ron");
         let recusa = |motivo| PackError::InvalidCompetition {
@@ -42,6 +47,17 @@ pub(super) fn check_calendar(r: &Records) -> Result<(), PackError> {
             return Err(recusa(
                 "window precisa de datas validas em ordem e min_gap_days >= 1",
             ));
+        }
+        let mut dias = def
+            .fases
+            .iter()
+            .flat_map(|f| f.datas())
+            .copied()
+            .chain(def.window.map(|j| j.end));
+        if calendario.competicoes.contains(id)
+            && calendario.virada.is_some_and(|v| dias.any(|d| d > v))
+        {
+            return Err(recusa("data de fase ou fim de window depois da virada"));
         }
         if def.window.is_none() && def.fases.iter().any(|f| f.datas().is_empty()) {
             return Err(recusa("fase sem datas numa competicao sem window"));

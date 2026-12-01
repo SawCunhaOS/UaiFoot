@@ -6,9 +6,9 @@ use uaifoot_core::rules::Posture;
 use uaifoot_core::{
     AberturaDeLigas, ClubId, Command, Date, EventPriority, FixedSaveOptions, GameEvent,
     LimiteTrocas, Lineup, MatchDay, MatchId, MatchInput, MatchResult, ModoJogo, OpcaoAjustavel,
-    PlayerMatchRating, SimState, Stage, TiebreakMode, TipoPartida, UserCommand, World, apply,
-    check_options, compute_match_ratings_for_result, default_systems, escalar, escalar_arbitro,
-    forca_efetiva_posicao, par_map_sorted, run_day, simular,
+    PlayerMatchRating, SimState, Stage, TiebreakMode, TipoPartida, UserCommand, Virada, World,
+    apply, check_options, compute_match_ratings_for_result, default_systems, escalar,
+    escalar_arbitro, forca_efetiva_posicao, par_map_sorted, run_day, simular,
 };
 use uaifoot_save::{ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveFile};
 
@@ -195,7 +195,11 @@ impl GameSession {
         let abertura = AberturaDeLigas {
             seed: partidas.seed,
         };
-        let eventos = run_day(&mut world, &default_systems(&partidas, &abertura))?;
+        let virada = Virada {
+            seed: abertura.seed,
+        };
+        let systems = default_systems(&partidas, &abertura, &virada);
+        let eventos = run_day(&mut world, &systems)?;
         let autosave_devido = world.dias_desde_autosave >= u32::from(world.opcoes.autosave_dias);
         let stamp = self.stamp();
         let base = self.new_base();

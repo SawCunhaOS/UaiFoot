@@ -7,6 +7,8 @@ use thiserror::Error;
 pub enum CoreError {
     #[error(transparent)]
     Calendar(#[from] crate::CalendarError),
+    #[error(transparent)]
+    Rollover(#[from] RolloverError),
     #[error("competicao invalida: {motivo}")]
     InvalidCompetition { motivo: &'static str },
     #[error("competitions.invalid_bracket: {motivo}")]
@@ -63,4 +65,14 @@ pub enum CoreError {
     MatchNotFinished,
     #[error("contador de {kind} esgotado")]
     IdsEsgotados { kind: &'static str },
+}
+
+/// Por que a virada de temporada foi recusada; o mundo nao muda.
+#[derive(Clone, Debug, Eq, PartialEq, Error)]
+pub enum RolloverError {
+    #[error("rollover.competition_not_finished: {competicao:?}")]
+    CompetitionNotFinished { competicao: String },
+    /// Uma vaga da temporada seguinte nao tem de onde sair.
+    #[error("rollover.unresolved_entry: {competicao:?}: {motivo}")]
+    UnresolvedEntry { competicao: String, motivo: String },
 }

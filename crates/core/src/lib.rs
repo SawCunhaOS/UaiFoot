@@ -25,10 +25,11 @@ pub use arena::Arena;
 pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand};
 pub use competitions::{
     AberturaDeLigas, Agenda, Artilheiro, CalendarError, Candidato, Chave, Confronto, Desempate,
-    FaseAgendada, FaseId, Fixture, LeagueRecord, Liga, Linha, PartidaLiga, RegistroDeLigas, Rodada,
-    TipoPartida, agenda_do_mundo, agendar, agregado, artilharia, classificar, classificar_fase,
-    comandos_da_rodada, comandos_de_calendario, desempate_da_partida, formar_grupos, gerar_rodadas,
-    gerar_rodadas_de_grupos, partidas_do_dia, resolve_tie, sortear_chave,
+    FaseAgendada, FaseId, Fixture, LeagueRecord, Liga, Linha, PartidaLiga, ROLLOVER_ORDER,
+    RegistroDeLigas, Rodada, RolloverStep, TipoPartida, VagasContinentais, Virada, agenda_do_mundo,
+    agendar, agregado, artilharia, classificar, classificar_fase, comandos_da_rodada,
+    comandos_de_calendario, desempate_da_partida, formar_grupos, gerar_rodadas,
+    gerar_rodadas_de_grupos, partidas_do_dia, resolve_tie, run_virada, select_def, sortear_chave,
 };
 pub use cycle::{MatchDay, PostMatch, default_systems, run_day};
 pub use entities::{
@@ -37,7 +38,7 @@ pub use entities::{
     Stadium, TechnicalAttrs, Uniforme, VarEfetivo, escalar_arbitro, forca_efetiva_posicao,
     var_efetivo,
 };
-pub use error::CoreError;
+pub use error::{CoreError, RolloverError};
 pub use events::{EventKind, EventPriority, GameEvent, GameEventKind, Lance, LanceComissao};
 pub use ids::{
     ClubId, CoachId, CompetitionId, ContractId, EntityId, InboxItemId, MatchId, NationId, PlayerId,
