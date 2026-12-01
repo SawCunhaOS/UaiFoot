@@ -34,10 +34,10 @@ pub use uaifoot_save::{
     SaveHeader, decode as decode_save, encode as encode_save,
 };
 pub use views::{
-    BracketView, LeagueTableView, LegView, MatchRatingsView, PlayerRatingView, RatingItemView,
-    ScorerView, SquadPlayerView, SquadView, StandingView, TacticsView, TieView, TitularView,
-    bracket_view, league_table_view, match_ratings_view, player_view, project_match_ratings,
-    squad_view, tactics_view,
+    BracketView, GroupTablesView, LeagueTableView, LegView, MatchRatingsView, PlayerRatingView,
+    RatingItemView, ScorerView, SquadPlayerView, SquadView, StandingView, TacticsView, TieView,
+    TitularView, bracket_view, group_tables_view, league_table_view, match_ratings_view,
+    player_view, project_match_ratings, squad_view, tactics_view,
 };
 
 #[cfg(test)]

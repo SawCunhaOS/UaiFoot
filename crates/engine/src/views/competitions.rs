@@ -1,10 +1,11 @@
-//! Tabela de pontos corridos com zonas textuais e artilharia, e arvore de
-//! chaves do mata-mata, sem logica na UI.
+//! Tabelas de pontos corridos (liga ou grupos) com zonas textuais e artilharia,
+//! e arvore de chaves do mata-mata, sem logica na UI. Cada View traz a
+//! `entrada` da fase: de onde vem os clubes que a encadeiam.
 
-use uaifoot_core::rules::{HomeRule, ZoneKind};
+use uaifoot_core::rules::{EntrySource, HomeRule, LeagueDef, StageDef, ZoneKind};
 use uaifoot_core::{
-    ClubId, Confronto, Date, FaseId, MatchId, NameId, PlayerId, SimState, World, agregado,
-    artilharia, classificar,
+    ClubId, Confronto, CoreError, Date, FaseId, Liga, Linha, MatchId, NameId, PlayerId, SimState,
+    World, agregado, artilharia, classificar_fase,
 };
 
 use crate::EngineError;
@@ -43,7 +44,19 @@ pub struct ScorerView {
 pub struct LeagueTableView {
     pub fase: FaseId,
     pub temporada: u16,
+    pub entrada: EntrySource,
     pub tabela: Vec<StandingView>,
+    pub artilharia: Vec<ScorerView>,
+}
+
+/// Tabelas por grupo e artilharia de uma fase de grupos.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GroupTablesView {
+    pub fase: FaseId,
+    pub temporada: u16,
+    pub entrada: EntrySource,
+    /// Uma tabela por grupo, na ordem dos grupos.
+    pub grupos: Vec<Vec<StandingView>>,
     pub artilharia: Vec<ScorerView>,
 }
 
@@ -78,6 +91,7 @@ pub struct TieView {
 pub struct BracketView {
     pub fase: FaseId,
     pub temporada: u16,
+    pub entrada: EntrySource,
     /// Nome do estadio quando a fase e em campo neutro.
     pub sede: Option<String>,
     /// As rodadas ja abertas, cada uma em ordem de chave: o vencedor dos
@@ -159,56 +173,97 @@ pub fn bracket_view(state: &SimState, fase: FaseId) -> Result<BracketView, Engin
     Ok(BracketView {
         fase,
         temporada: chave.temporada,
+        entrada: def.entrada.clone(),
         sede,
         rodadas,
     })
 }
 
-/// Projeta a tabela (desempates do pack) e a artilharia de uma fase aberta. Um
-/// nome que nao resolve vira `#<id>`, sem derrubar a View.
+/// Projeta a tabela (desempates do pack) e a artilharia de uma fase de liga
+/// aberta. Um nome que nao resolve vira `#<id>`, sem derrubar a View.
 pub fn league_table_view(state: &SimState, fase: FaseId) -> Result<LeagueTableView, EngineError> {
-    let world = &state.world;
-    let def = world.liga_def(fase)?;
-    let liga = world
-        .ligas
-        .get(&fase)
-        .ok_or(uaifoot_core::CoreError::NotFound {
-            kind: "Liga",
-            id: fase.competicao.0,
-        })?;
-    let linhas = classificar(
-        def,
-        &liga.clubes,
-        &liga.registro,
-        state.opcoes_fixas.seed,
-        fase,
-        liga.temporada,
-    )?;
-    let tabela = linhas
-        .iter()
-        .map(|l| {
-            let zona = def
-                .zonas
-                .iter()
-                .find(|z| (z.from_pos..=z.to_pos).contains(&l.posicao));
-            StandingView {
-                posicao: l.posicao,
-                clube: l.clube,
-                nome: nome_clube(world, l.clube),
-                pontos: l.pontos,
-                jogos: l.jogos,
-                vitorias: l.vitorias,
-                empates: l.empates,
-                derrotas: l.derrotas,
-                gols_pro: l.gols_pro,
-                gols_contra: l.gols_contra,
-                saldo: l.saldo(),
-                zona: zona.map(|z| z.label.clone()),
-                zona_tipo: zona.map(|z| z.kind),
-            }
-        })
+    let (def, liga) = fase_de_pontos(state, fase, false)?;
+    let tabela = tabelas(state, def, liga, fase)?
+        .into_iter()
+        .flatten()
         .collect();
-    let goleadores = artilharia(&liga.registro)
+    Ok(LeagueTableView {
+        fase,
+        temporada: liga.temporada,
+        entrada: def.entrada.clone(),
+        tabela,
+        artilharia: goleadores(&state.world, liga),
+    })
+}
+
+/// [`league_table_view`] de uma fase de grupos: uma tabela por grupo, com as
+/// zonas do pack valendo dentro de cada um.
+pub fn group_tables_view(state: &SimState, fase: FaseId) -> Result<GroupTablesView, EngineError> {
+    let (def, liga) = fase_de_pontos(state, fase, true)?;
+    Ok(GroupTablesView {
+        fase,
+        temporada: liga.temporada,
+        entrada: def.entrada.clone(),
+        grupos: tabelas(state, def, liga, fase)?,
+        artilharia: goleadores(&state.world, liga),
+    })
+}
+
+/// A definicao e a fase aberta, do tipo pedido: grupos ou liga.
+fn fase_de_pontos(
+    state: &SimState,
+    fase: FaseId,
+    grupos: bool,
+) -> Result<(&LeagueDef, &Liga), EngineError> {
+    let world = &state.world;
+    let nao_ha = |kind| CoreError::NotFound {
+        kind,
+        id: fase.competicao.0,
+    };
+    let kind = if grupos { "Grupos" } else { "Liga" };
+    if matches!(world.fase_def(fase)?, StageDef::Groups(_)) != grupos {
+        return Err(nao_ha(kind).into());
+    }
+    let def = world.liga_def(fase)?;
+    let liga = world.ligas.get(&fase).ok_or_else(|| nao_ha(kind))?;
+    Ok((def, liga))
+}
+
+fn tabelas(
+    state: &SimState,
+    def: &LeagueDef,
+    liga: &Liga,
+    fase: FaseId,
+) -> Result<Vec<Vec<StandingView>>, EngineError> {
+    let linha = |l: &Linha| {
+        let zona = def
+            .zonas
+            .iter()
+            .find(|z| (z.from_pos..=z.to_pos).contains(&l.posicao));
+        StandingView {
+            posicao: l.posicao,
+            clube: l.clube,
+            nome: nome_clube(&state.world, l.clube),
+            pontos: l.pontos,
+            jogos: l.jogos,
+            vitorias: l.vitorias,
+            empates: l.empates,
+            derrotas: l.derrotas,
+            gols_pro: l.gols_pro,
+            gols_contra: l.gols_contra,
+            saldo: l.saldo(),
+            zona: zona.map(|z| z.label.clone()),
+            zona_tipo: zona.map(|z| z.kind),
+        }
+    };
+    Ok(classificar_fase(def, liga, state.opcoes_fixas.seed, fase)?
+        .iter()
+        .map(|tabela| tabela.iter().map(linha).collect())
+        .collect())
+}
+
+fn goleadores(world: &World, liga: &Liga) -> Vec<ScorerView> {
+    artilharia(&liga.registro)
         .into_iter()
         .map(|a| ScorerView {
             jogador: a.jogador,
@@ -221,11 +276,5 @@ pub fn league_table_view(state: &SimState, fase: FaseId) -> Result<LeagueTableVi
             nome_clube: nome_clube(world, a.clube),
             gols: a.gols,
         })
-        .collect();
-    Ok(LeagueTableView {
-        fase,
-        temporada: liga.temporada,
-        tabela,
-        artilharia: goleadores,
-    })
+        .collect()
 }

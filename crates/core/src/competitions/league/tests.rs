@@ -33,6 +33,7 @@ fn def(n: u16, turnos: Turnos) -> LeagueDef {
         zonas: Vec::new(),
         premios: Vec::new(),
         folga_prevista: n % 2 == 1,
+        zera_pontos: true,
     };
     def.datas = (0u16..)
         .map(|i| DiaDoAno {

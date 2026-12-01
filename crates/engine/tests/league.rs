@@ -226,12 +226,14 @@ fn apply_refuses_incoherent_league_commands() -> TestResult {
             fase: FASE,
             temporada: 2026,
             clubes: world.ligas[&FASE].clubes.clone(),
+            grupos: Vec::new(),
         },
         // clubes de menos
         Command::AbrirFase {
             fase: FASE,
             temporada: 2027,
             clubes: vec![a, b],
+            grupos: Vec::new(),
         },
         // registro sem jogo
         Command::RegistrarJogoLiga {
@@ -283,6 +285,7 @@ fn apply_refuses_incoherent_league_commands() -> TestResult {
                 fase: FASE,
                 temporada: 2027,
                 clubes,
+                grupos: Vec::new(),
             }
         ),
         Err(CoreError::NotFound {

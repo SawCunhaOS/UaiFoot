@@ -85,6 +85,28 @@ pub enum PackError {
         caminho: String,
         motivo: &'static str,
     },
+    #[error(
+        "{caminho}: competitions.cycle_detected: competicao {competicao:?}, fase {fase}, vaga {vaga}: ciclo {ciclo}"
+    )]
+    CycleDetected {
+        caminho: String,
+        competicao: String,
+        /// Indice da fase, como em `stage_idx`.
+        fase: usize,
+        vaga: String,
+        ciclo: String,
+    },
+    #[error(
+        "{caminho}: competitions.unresolved_slot: competicao {competicao:?}, fase {fase}, vaga {vaga}: {motivo}"
+    )]
+    UnresolvedSlot {
+        caminho: String,
+        competicao: String,
+        /// Indice da fase, como em `stage_idx`.
+        fase: usize,
+        vaga: String,
+        motivo: &'static str,
+    },
     #[error(transparent)]
     Core(#[from] CoreError),
 }

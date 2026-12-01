@@ -1,3 +1,204 @@
-//! Ferramenta que gera o pack real.
+//! Ferramenta que gera packs `.uaipack` (incluindo importacao da base do Brasfoot).
 
-fn main() {}
+mod brasfoot;
+mod convert;
+mod java_ser;
+
+use std::collections::BTreeSet;
+use std::env;
+use std::fs;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use anyhow::{Context, Result, bail};
+
+use crate::brasfoot::BrasfootDataset;
+use crate::convert::{ConvertOptions, convert_to_pack, write_files_dir};
+
+#[allow(clippy::print_stderr)]
+fn main() -> ExitCode {
+    if let Err(err) = run() {
+        eprintln!("erro: {err:#}");
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
+
+#[allow(clippy::print_stdout)]
+fn run() -> Result<()> {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let Some(cmd) = args.first().map(String::as_str) else {
+        print_usage();
+        return Ok(());
+    };
+
+    match cmd {
+        "inspect" => run_inspect(&args[1..]),
+        "brasfoot" => run_brasfoot(&args[1..]),
+        "-h" | "--help" | "help" => {
+            print_usage();
+            Ok(())
+        }
+        other => bail!("subcomando desconhecido: {other} (use `brasfoot` ou `inspect`)"),
+    }
+}
+
+#[allow(clippy::print_stdout)]
+fn print_usage() {
+    println!(
+        "Uso:\n  \
+         data-builder inspect --input <DIR_BRASFOOT>\n  \
+         data-builder brasfoot --input <DIR_BRASFOOT> --output <SAIDA.uaipack> [opcoes]\n\n\
+         Opcoes de `brasfoot`:\n  \
+           --countries <SIGLAS>   Ex.: BRA ou BRA,ARG,POR (padrao: todos os paises)\n  \
+           --name <SLUG>          Nome do pack no manifest (padrao: brasfoot)\n  \
+           --date <AAAA-MM-DD>    Data base do pack (padrao: 2026-01-01)\n  \
+           --no-assets            Nao inclui PNGs de escudos/camisas no .uaipack\n  \
+           --no-mini-escudos      Omite assets/escudos-mini/*.png\n  \
+           --dump-dir <DIR>       Tambem grava os arquivos desempacotados em <DIR>"
+    );
+}
+
+#[allow(clippy::print_stdout)]
+fn run_inspect(args: &[String]) -> Result<()> {
+    let mut input: Option<PathBuf> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--input" | "-i" => {
+                i += 1;
+                input = Some(PathBuf::from(
+                    args.get(i).context("falta valor de --input")?,
+                ));
+            }
+            other => bail!("argumento desconhecido: {other}"),
+        }
+        i += 1;
+    }
+    let input = input.context("informe --input <DIR_BRASFOOT>")?;
+    let dataset = BrasfootDataset::load(&input)?;
+    let total_players: usize = dataset.teams.iter().map(|t| t.jogadores.len()).sum();
+    let total_juniores: usize = dataset.teams.iter().map(|t| t.juniores.len()).sum();
+    println!("Base Brasfoot: {}", input.display());
+    println!("  Paises (.cfg):      {}", dataset.countries.len());
+    println!("  Estados (.ces):     {}", dataset.states.len());
+    println!("  Clubes (.ban):      {}", dataset.teams.len());
+    println!("  .ban ignorados:     {}", dataset.skipped_ban_files.len());
+    println!("  Profissionais:      {total_players}");
+    println!("  Juniores:           {total_juniores}");
+    println!(
+        "  PNG escudos:        {}",
+        dataset.assets.team_escudos.len()
+    );
+    println!(
+        "  PNG escudosMini:    {}",
+        dataset.assets.team_escudos_mini.len()
+    );
+    println!(
+        "  PNG camisas 1/2/3:  {}/{}/{}",
+        dataset.assets.team_camisas1.len(),
+        dataset.assets.team_camisas2.len(),
+        dataset.assets.team_camisas3.len()
+    );
+    Ok(())
+}
+
+#[allow(clippy::print_stdout)]
+fn run_brasfoot(args: &[String]) -> Result<()> {
+    let mut input: Option<PathBuf> = None;
+    let mut output: Option<PathBuf> = None;
+    let mut dump_dir: Option<PathBuf> = None;
+    let mut countries = BTreeSet::new();
+    let mut pack_name = "brasfoot".to_owned();
+    let mut pack_date = "2026-01-01".to_owned();
+    let mut with_assets = true;
+    let mut with_mini_escudos = true;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--input" | "-i" => {
+                i += 1;
+                input = Some(PathBuf::from(
+                    args.get(i).context("falta valor de --input")?,
+                ));
+            }
+            "--output" | "-o" => {
+                i += 1;
+                output = Some(PathBuf::from(
+                    args.get(i).context("falta valor de --output")?,
+                ));
+            }
+            "--countries" | "-c" => {
+                i += 1;
+                let raw = args.get(i).context("falta valor de --countries")?;
+                for code in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                    countries.insert(code.to_uppercase());
+                }
+            }
+            "--name" => {
+                i += 1;
+                pack_name = args.get(i).context("falta valor de --name")?.clone();
+            }
+            "--date" => {
+                i += 1;
+                pack_date = args.get(i).context("falta valor de --date")?.clone();
+            }
+            "--no-assets" => with_assets = false,
+            "--no-mini-escudos" => with_mini_escudos = false,
+            "--dump-dir" => {
+                i += 1;
+                dump_dir = Some(PathBuf::from(
+                    args.get(i).context("falta valor de --dump-dir")?,
+                ));
+            }
+            other => bail!("argumento desconhecido: {other}"),
+        }
+        i += 1;
+    }
+
+    let input = input.context("informe --input <DIR_BRASFOOT>")?;
+    let output = output.context("informe --output <SAIDA.uaipack>")?;
+
+    let dataset = BrasfootDataset::load(&input)?;
+    let options = ConvertOptions {
+        pack_name,
+        pack_date,
+        countries,
+        with_assets,
+        with_mini_escudos,
+    };
+    let (files, pack_bytes, _pack, stats) = convert_to_pack(&dataset, &options)?;
+
+    if let Some(parent) = output.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("criando diretorio {}", parent.display()))?;
+    }
+    fs::write(&output, &pack_bytes).with_context(|| format!("gravando {}", output.display()))?;
+
+    if let Some(dir) = dump_dir {
+        write_files_dir(&dir, &files)?;
+    }
+
+    println!("Pack gerado com sucesso: {}", output.display());
+    println!("  pack_id:            {}", stats.pack_id);
+    println!("  Tamanho (.uaipack): {} bytes", stats.pack_bytes);
+    println!("  Paises/selecoes:    {}", stats.countries);
+    println!("  Clubes:             {}", stats.clubs);
+    println!("  Estadios:           {}", stats.stadiums);
+    println!("  Competicoes:        {}", stats.competitions);
+    println!(
+        "  Jogadores (P/J):    {}/{} (sintetizados p/ cota: {})",
+        stats.players_prof, stats.players_jun, stats.players_generated
+    );
+    println!(
+        "  Assets PNG:         {} escudos, {} mini, {} camisas",
+        stats.assets_escudos, stats.assets_escudos_mini, stats.assets_camisas
+    );
+    if stats.skipped_ban_files > 0 {
+        println!("  .ban ignorados:     {}", stats.skipped_ban_files);
+    }
+    Ok(())
+}

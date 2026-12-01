@@ -108,15 +108,12 @@ impl World {
             })
     }
 
-    /// A definicao de liga da `fase`.
+    /// A definicao de pontos corridos da `fase`: de liga ou de grupos.
     pub fn liga_def(&self, fase: FaseId) -> Result<&LeagueDef, CoreError> {
-        match self.fase_def(fase)? {
-            StageDef::League(liga) => Ok(liga),
-            _ => Err(CoreError::NotFound {
-                kind: "Liga",
-                id: u32::from(fase.fase),
-            }),
-        }
+        self.fase_def(fase)?.liga().ok_or(CoreError::NotFound {
+            kind: "Liga",
+            id: u32::from(fase.fase),
+        })
     }
 
     /// A definicao da `fase`, de qualquer tipo.

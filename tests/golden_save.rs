@@ -347,9 +347,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 16 (Story 3.3): grupos e campanha herdada em `World::ligas`, UF e
+/// regiao dos clubes, entradas por origem e ranking; o dourado foi regenerado
+/// de proposito e os de 1 a 15 seguem versionados para a recusa.
+///
 /// Versao 15 (Story 3.2): `World::chaves` e as fases eliminatorias mudaram o
-/// layout; o dourado foi regenerado de proposito e os de 1 a 14 seguem
-/// versionados para a recusa.
+/// layout; o dourado foi regenerado de proposito.
 ///
 /// Falhou? O layout mudou: incremente `FORMAT_VERSION` e gere os arquivos da
 /// nova versao com `UAIFOOT_GERAR_DOURADO=1 cargo test --test golden_save`.

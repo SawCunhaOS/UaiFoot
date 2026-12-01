@@ -1,15 +1,16 @@
-//! Competicoes: calendario de partidas, motores de pontos corridos e de
+//! Competicoes: calendario de partidas, motores de pontos corridos, grupos e
 //! mata-mata e os sistemas do ciclo diario que os ligam ao [`World`].
 
 pub mod calendar;
+pub mod groups;
 pub mod knockout;
 pub mod league;
 
-use std::collections::BTreeMap;
-
-use uaifoot_rules::{CompetitionDef, StageDef};
+use uaifoot_rules::StageDef;
 
 pub use calendar::{Fixture, TipoPartida, partidas_do_dia};
+pub use groups::{Candidato, formar_grupos, gerar_rodadas_de_grupos};
+pub(crate) use groups::{conferir_grupos, herdar_campanha, resolver_entrada};
 pub use knockout::{
     Chave, Confronto, Desempate, agregado, comandos_da_rodada, desempate_da_partida, resolve_tie,
     sortear_chave,
@@ -18,13 +19,13 @@ pub(crate) use knockout::{apurar_confronto, check_chave};
 pub(crate) use league::check_clubes;
 pub use league::{
     Artilheiro, FaseId, LeagueRecord, Liga, Linha, PartidaLiga, Rodada, artilharia, classificar,
-    comandos_de_calendario, gerar_rodadas,
+    classificar_fase, comandos_de_calendario, gerar_rodadas,
 };
 
-use crate::{ClubId, Command, CoreError, Date, Stage, Sumula, System, SystemTag, World};
+use crate::{Command, CoreError, Date, Stage, Sumula, System, SystemTag, World};
 
-/// Na primeira etapa do dia, abre cada fase vigente do calendario: a liga que
-/// ainda nao foi aberta no ano (partidas e classificacao zerada) e a proxima
+/// Na primeira etapa do dia, abre cada fase vigente do calendario cuja origem
+/// ja terminou: a liga ou os grupos ainda nao abertos no ano e a proxima
 /// rodada de cada chave eliminatoria cuja anterior ja tem os vencedores. Roda
 /// antes do `MatchDay` para que um jogo no proprio dia seja disputado.
 pub struct AberturaDeLigas {
@@ -55,7 +56,7 @@ impl System for AberturaDeLigas {
                     competicao: id,
                     fase: indice,
                 };
-                if !matches!(stage, StageDef::League(_)) {
+                if stage.eliminatoria().is_some() {
                     // mesma tolerancia da liga: a fase incoerente fica sem abrir
                     if let Ok(rodada) = comandos_da_rodada(world, self.seed, fase, temporada) {
                         commands.extend(rodada);
@@ -80,8 +81,9 @@ impl System for AberturaDeLigas {
     }
 }
 
-/// Os comandos que abrem `fase` em `temporada`; vazio se a primeira rodada ja
-/// passou (a liga fica para o ano seguinte).
+/// Os comandos que abrem `fase` em `temporada`; vazio se a origem ainda nao
+/// terminou ou se a primeira rodada ja passou (a fase fica para o ano
+/// seguinte).
 fn abrir(
     world: &World,
     seed: u64,
@@ -98,35 +100,29 @@ fn abrir(
     if datas.first().is_none_or(|&primeira| world.data > primeira) {
         return Ok(Vec::new());
     }
-    let clubes = participantes(world, competicao)?;
-    let rodadas = gerar_rodadas(def, &clubes, &datas, seed, fase)?;
+    let Some(clubes) = resolver_entrada(world, seed, competicao, &def.entrada, temporada)? else {
+        return Ok(Vec::new());
+    };
+    let (grupos, rodadas) = match world.fase_def(fase)? {
+        StageDef::Groups(g) => {
+            // `datas` nao e vazia: a primeira foi conferida acima
+            let grupos = match datas.first() {
+                Some(&data) => groups::sortear_grupos(world, g, &clubes, data, seed, fase)?,
+                None => return Ok(Vec::new()),
+            };
+            let rodadas = gerar_rodadas_de_grupos(g, &grupos, &datas, seed, fase)?;
+            (grupos, rodadas)
+        }
+        _ => (Vec::new(), gerar_rodadas(def, &clubes, &datas, seed, fase)?),
+    };
     let mut commands = comandos_de_calendario(&rodadas, &competicao.regras, fase)?;
     commands.push(Command::AbrirFase {
         fase,
         temporada,
         clubes,
+        grupos,
     });
     Ok(commands)
-}
-
-/// Os clubes dos `participantes`, na ordem do pack.
-fn participantes(world: &World, def: &CompetitionDef) -> Result<Vec<ClubId>, CoreError> {
-    let por_origem: BTreeMap<&str, ClubId> = world
-        .clubes
-        .iter()
-        .filter_map(|(id, c)| Some((c.origem.as_ref()?.as_str(), id)))
-        .collect();
-    def.participantes
-        .iter()
-        .map(|p| {
-            por_origem
-                .get(p.as_str())
-                .copied()
-                .ok_or(CoreError::InvalidCompetition {
-                    motivo: "participante sem clube no mundo",
-                })
-        })
-        .collect()
 }
 
 /// No `PostMatch`, leva cada jogo de liga encerrado no dia para a classificacao

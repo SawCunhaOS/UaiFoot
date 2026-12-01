@@ -1,0 +1,584 @@
+//! Fase de grupos (formacao com teto por UF, pareamento intragrupo ou cruzado)
+//! e as entradas por origem que encadeiam fases e competicoes. Tudo dirigido
+//! pelo pack; nada nominal de campeonato.
+
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet};
+
+use uaifoot_rules::{CompetitionDef, EntrySource, GroupsDef, LeagueDef, Pairing, StageDef};
+
+use super::knockout::embaralhar;
+use super::league::{PROP_MANDOS, campanha, invalida, rodadas_com};
+use crate::{
+    ClubId, CompetitionId, CoreError, Date, FaseId, Linha, Rodada, Sampling, SeedTree, SystemTag,
+    World, classificar_fase,
+};
+
+/// `proposito` do sorteio dos grupos (1 a 4 sao da liga e do mata-mata).
+const PROP_GRUPOS: u32 = 5;
+/// Mandos do cruzamento; os de cada grupo usam `PROP_MANDOS | grupo << 8`.
+const PROP_CRUZAMENTO: u32 = 6;
+
+/// Um clube a distribuir.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Candidato<'a> {
+    pub clube: ClubId,
+    pub regiao: Option<&'a str>,
+    pub estado: Option<&'a str>,
+    /// Posicao no ranking, menor e melhor; `u32::MAX` fora dele.
+    pub rank: u32,
+}
+
+/// Distribui os clubes nos grupos. Com `regional`, na ordem `(regiao, estado,
+/// rank, ClubId)`; sem, por sorteio. Cada grupo recebe primeiro os clubes que
+/// os grupos seguintes nao comportariam sob o teto da UF e completa na ordem:
+/// havendo solucao (nenhuma UF com mais de `grupos * max_per_state` clubes),
+/// ela e encontrada sem retrocesso.
+pub fn formar_grupos(
+    def: &GroupsDef,
+    candidatos: &[Candidato],
+    seed: u64,
+    fase: FaseId,
+    data: Date,
+) -> Result<Vec<Vec<ClubId>>, CoreError> {
+    def.validate()
+        .map_err(|motivo| CoreError::InvalidCompetition { motivo })?;
+    let por_id: BTreeMap<ClubId, Candidato> = candidatos.iter().map(|&c| (c.clube, c)).collect();
+    if por_id.len() != candidatos.len() || por_id.len() != usize::from(def.liga.clubes()) {
+        return invalida("clubes repetidos ou em numero diferente das vagas");
+    }
+    let mut livres: Vec<Candidato> = por_id.values().copied().collect();
+    if def.restricao.regional {
+        livres.sort_by_key(|c| (c.regiao, c.estado, c.rank, c.clube));
+    } else {
+        let mut ids: Vec<ClubId> = por_id.keys().copied().collect();
+        let mut rng = SeedTree::stream(
+            seed,
+            SystemTag::Sorteio,
+            PROP_GRUPOS,
+            data,
+            fase.competicao.0,
+            Some(fase.fase),
+        );
+        embaralhar(&mut ids, &mut rng)?;
+        livres = ids
+            .iter()
+            .filter_map(|id| por_id.get(id).copied())
+            .collect();
+    }
+    let teto = def.restricao.max_per_state.map(usize::from);
+    let (grupos, tamanho) = (usize::from(def.grupos), usize::from(def.tamanho()));
+    if let Some(teto) = teto {
+        let mut por_uf: BTreeMap<&str, usize> = BTreeMap::new();
+        for c in &livres {
+            let Some(uf) = c.estado else {
+                return invalida("clube sem UF numa fase com teto por estado");
+            };
+            *por_uf.entry(uf).or_default() += 1;
+        }
+        if por_uf.values().any(|&n| n > grupos * teto) {
+            return invalida("clubes demais de uma UF para o teto por grupo");
+        }
+    }
+    let mut formados = Vec::with_capacity(grupos);
+    for depois in (0..grupos).rev() {
+        let mut escolhidos = vec![false; livres.len()];
+        let mut no_grupo: BTreeMap<Option<&str>, usize> = BTreeMap::new();
+        if let Some(teto) = teto {
+            // o excedente que os `depois` grupos seguintes nao comportam
+            let mut restantes: BTreeMap<Option<&str>, usize> = BTreeMap::new();
+            for c in &livres {
+                *restantes.entry(c.estado).or_default() += 1;
+            }
+            for (c, escolhido) in livres.iter().zip(&mut escolhidos) {
+                let forcados = restantes
+                    .get(&c.estado)
+                    .map_or(0, |n| n.saturating_sub(depois * teto));
+                let n = no_grupo.entry(c.estado).or_default();
+                if *n < forcados {
+                    *n += 1;
+                    *escolhido = true;
+                }
+            }
+        }
+        let mut total = escolhidos.iter().filter(|&&e| e).count();
+        for (c, escolhido) in livres.iter().zip(&mut escolhidos) {
+            let n = no_grupo.entry(c.estado).or_default();
+            if total < tamanho && !*escolhido && teto.is_none_or(|t| *n < t) {
+                *n += 1;
+                *escolhido = true;
+                total += 1;
+            }
+        }
+        let mut grupo = Vec::with_capacity(tamanho);
+        let mut marcas = escolhidos.into_iter();
+        livres.retain(|c| {
+            let escolhido = marcas.next() == Some(true);
+            if escolhido {
+                grupo.push(c.clube);
+            }
+            !escolhido
+        });
+        if grupo.len() != tamanho {
+            return invalida("nao foi possivel completar um grupo sob o teto por estado");
+        }
+        formados.push(grupo);
+    }
+    Ok(formados)
+}
+
+/// Os `ClubId`s do mundo pelo `id` textual do pack.
+fn por_origem(world: &World) -> BTreeMap<&str, ClubId> {
+    world
+        .clubes
+        .iter()
+        .filter_map(|(id, c)| Some((c.origem.as_ref()?.as_str(), id)))
+        .collect()
+}
+
+/// [`formar_grupos`] com os dados dos clubes do mundo; `data` (a da primeira
+/// rodada) ancora o sorteio.
+pub(super) fn sortear_grupos(
+    world: &World,
+    def: &GroupsDef,
+    clubes: &[ClubId],
+    data: Date,
+    seed: u64,
+    fase: FaseId,
+) -> Result<Vec<Vec<ClubId>>, CoreError> {
+    let ids = por_origem(world);
+    let ranking: BTreeMap<ClubId, u32> = (1..)
+        .zip(&world.calendario.ranking_cbf)
+        .filter_map(|(rank, id)| Some((*ids.get(id.as_str())?, rank)))
+        .collect();
+    let candidatos = clubes
+        .iter()
+        .map(|&clube| {
+            let c = world.clubes.get(clube)?;
+            Ok(Candidato {
+                clube,
+                regiao: c.regiao.as_deref(),
+                estado: c.estado.as_deref(),
+                rank: ranking.get(&clube).copied().unwrap_or(u32::MAX),
+            })
+        })
+        .collect::<Result<Vec<_>, CoreError>>()?;
+    formar_grupos(def, &candidatos, seed, fase, data)
+}
+
+/// Recusa, antes de abrir a fase, grupos que nao particionam os clubes ou que
+/// estouram o teto por UF; uma liga nao tem grupos.
+pub(crate) fn conferir_grupos(
+    world: &World,
+    stage: &StageDef,
+    clubes: &[ClubId],
+    grupos: &[Vec<ClubId>],
+) -> Result<(), CoreError> {
+    let StageDef::Groups(def) = stage else {
+        if grupos.is_empty() {
+            return Ok(());
+        }
+        return invalida("uma liga nao tem grupos");
+    };
+    let juntos: BTreeSet<ClubId> = grupos.iter().flatten().copied().collect();
+    if grupos.len() != usize::from(def.grupos)
+        || grupos.iter().any(|g| g.len() != usize::from(def.tamanho()))
+        || juntos.len() != clubes.len()
+        || !clubes.iter().all(|c| juntos.contains(c))
+    {
+        return invalida("os grupos nao dividem os clubes da fase");
+    }
+    let Some(teto) = def.restricao.max_per_state else {
+        return Ok(());
+    };
+    for grupo in grupos {
+        let mut por_uf: BTreeMap<&str, u16> = BTreeMap::new();
+        for &clube in grupo {
+            let Some(uf) = world.clubes.get(clube)?.estado.as_deref() else {
+                return invalida("clube sem UF numa fase com teto por estado");
+            };
+            let n = por_uf.entry(uf).or_default();
+            *n = n.saturating_add(1);
+            if *n > teto {
+                return invalida("grupo acima do teto por estado");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// As rodadas de uma fase de grupos, cada uma com os jogos de todos os grupos
+/// na mesma data.
+pub fn gerar_rodadas_de_grupos(
+    def: &GroupsDef,
+    grupos: &[Vec<ClubId>],
+    datas: &[Date],
+    seed: u64,
+    fase: FaseId,
+) -> Result<Vec<Rodada>, CoreError> {
+    def.validate()
+        .map_err(|motivo| CoreError::InvalidCompetition { motivo })?;
+    let tamanho = usize::from(def.tamanho());
+    if grupos.len() != usize::from(def.grupos) || grupos.iter().any(|g| g.len() != tamanho) {
+        return invalida("os grupos nao dividem os clubes da fase");
+    }
+    let Some(&primeira) = datas.first() else {
+        return invalida("sem datas");
+    };
+    if datas.len() != def.rodadas() || !datas.is_sorted_by(|a, b| a < b) {
+        return invalida("datas insuficientes ou fora de ordem");
+    }
+    let mut rodadas: Vec<Rodada> = datas
+        .iter()
+        .map(|&data| Rodada {
+            data,
+            jogos: Vec::new(),
+        })
+        .collect();
+    match def.pareamento {
+        Pairing::IntraGroup => {
+            let do_grupo = LeagueDef {
+                entrada: EntrySource::Fixed(def.tamanho()),
+                ..def.liga.clone()
+            };
+            for (indice, grupo) in (0u32..).zip(grupos) {
+                let proposito = PROP_MANDOS | indice << 8;
+                let proprias = rodadas_com(&do_grupo, grupo, datas, seed, fase, proposito)?;
+                for (rodada, propria) in rodadas.iter_mut().zip(proprias) {
+                    rodada.jogos.extend(propria.jogos);
+                }
+            }
+        }
+        Pairing::CrossGroup => {
+            let inverte = SeedTree::stream(
+                seed,
+                SystemTag::Sorteio,
+                PROP_CRUZAMENTO,
+                primeira,
+                fase.competicao.0,
+                Some(fase.fase),
+            )
+            .below(2)?
+                == 1;
+            for (r, rodada) in rodadas.iter_mut().enumerate() {
+                // o lado que manda troca a cada rodada; o returno repete o turno
+                // com os mandos invertidos
+                let (returno, r) = (r >= tamanho, r % tamanho);
+                let primeiro_manda = r.is_multiple_of(2) != (inverte != returno);
+                for [a, b] in grupos.as_chunks().0 {
+                    for (i, &x) in a.iter().enumerate() {
+                        let Some(&y) = b.get((i + r) % tamanho) else {
+                            return invalida("grupos de tamanhos diferentes");
+                        };
+                        rodada
+                            .jogos
+                            .push(if primeiro_manda { (x, y) } else { (y, x) });
+                    }
+                }
+            }
+        }
+    }
+    Ok(rodadas)
+}
+
+/// A primeira competicao do calendario, vigente na `temporada`, que `aceita`.
+fn competicao(
+    world: &World,
+    temporada: u16,
+    aceita: impl Fn(&CompetitionDef) -> bool,
+) -> Result<(CompetitionId, &CompetitionDef), CoreError> {
+    world
+        .competicoes
+        .iter()
+        .map(|(id, c)| (id, &c.def))
+        .find(|(_, d)| {
+            d.vigente(temporada) && world.calendario.competicoes.contains(&d.id) && aceita(d)
+        })
+        .ok_or(CoreError::InvalidCompetition {
+            motivo: "entrada sem competicao de origem no calendario",
+        })
+}
+
+/// A classificacao de uma fase encerrada na `temporada`, do melhor para o pior;
+/// `None` enquanto ela nao termina.
+fn classificacao_da_fase(
+    world: &World,
+    seed: u64,
+    fase: FaseId,
+    temporada: u16,
+) -> Result<Option<Vec<ClubId>>, CoreError> {
+    let stage = world.fase_def(fase)?;
+    let jogos = match stage {
+        StageDef::League(l) => l.jogos(),
+        StageDef::Groups(g) => g.jogos(),
+        StageDef::Knockout(_) | StageDef::Playoff(_) | StageDef::Final(_) => {
+            return classificacao_da_chave(world, fase, temporada);
+        }
+    };
+    let Some(liga) = world
+        .ligas
+        .get(&fase)
+        .filter(|l| l.temporada == temporada && l.registro.partidas.len() >= jogos)
+    else {
+        return Ok(None);
+    };
+    let tabelas = classificar_fase(world.liga_def(fase)?, liga, seed, fase)?;
+    let posicoes = tabelas.iter().map(Vec::len).max().unwrap_or(0);
+    let mut ordem = Vec::with_capacity(liga.clubes.len());
+    for p in 0..posicoes {
+        // mesma posicao em grupos diferentes: decide a campanha e, por fim, a
+        // ordem dos grupos (a ordenacao e estavel)
+        let mut leva: Vec<&Linha> = tabelas.iter().filter_map(|t| t.get(p)).collect();
+        leva.sort_by_key(|l| Reverse((l.pontos, l.vitorias, l.saldo(), l.gols_pro)));
+        ordem.extend(leva.iter().map(|l| l.clube));
+    }
+    Ok(Some(ordem))
+}
+
+/// Campeao (ou vencedores) e depois os eliminados, da ultima rodada para a
+/// primeira, cada leva na ordem de campanha.
+fn classificacao_da_chave(
+    world: &World,
+    fase: FaseId,
+    temporada: u16,
+) -> Result<Option<Vec<ClubId>>, CoreError> {
+    let (_, rodadas) = world.chave_def(fase)?;
+    let Some(chave) = world
+        .chaves
+        .get(&fase)
+        .filter(|c| c.temporada == temporada && c.rodadas.len() == rodadas)
+    else {
+        return Ok(None);
+    };
+    let Some(ultima) = chave
+        .rodadas
+        .last()
+        .filter(|r| r.iter().all(|c| c.vencedor.is_some()))
+    else {
+        return Ok(None);
+    };
+    let vencedores: Vec<ClubId> = ultima.iter().filter_map(|c| c.vencedor).collect();
+    let eliminados = chave.rodadas.iter().rev().map(|r| {
+        r.iter()
+            .flat_map(|c| c.clubes.into_iter().filter(|&x| c.vencedor != Some(x)))
+            .collect()
+    });
+    let mut ordem = Vec::with_capacity(chave.clubes.len());
+    for mut leva in std::iter::once(vencedores).chain(eliminados) {
+        leva.sort_by_key(|c| chave.clubes.iter().position(|x| x == c));
+        ordem.extend(leva);
+    }
+    Ok(Some(ordem))
+}
+
+/// A classificacao final de uma competicao: a da ultima fase e, depois, quem
+/// caiu nas anteriores. `None` enquanto alguma fase nao termina.
+fn classificacao_da_competicao(
+    world: &World,
+    seed: u64,
+    id: CompetitionId,
+    temporada: u16,
+) -> Result<Option<Vec<ClubId>>, CoreError> {
+    // o pack limita a 16 fases
+    let fases = world.competicoes.get(id)?.def.fases.len().min(16) as u16;
+    let mut vistos = BTreeSet::new();
+    let mut ordem = Vec::new();
+    for fase in (0..fases).rev() {
+        let fase = FaseId {
+            competicao: id,
+            fase,
+        };
+        let Some(parcial) = classificacao_da_fase(world, seed, fase, temporada)? else {
+            return Ok(None);
+        };
+        ordem.extend(parcial.into_iter().filter(|&c| vistos.insert(c)));
+    }
+    Ok(Some(ordem))
+}
+
+/// Os clubes de uma entrada, em ordem de campanha; `None` enquanto alguma
+/// origem nao termina na `temporada`.
+pub(crate) fn resolver_entrada(
+    world: &World,
+    seed: u64,
+    def: &CompetitionDef,
+    entrada: &EntrySource,
+    temporada: u16,
+) -> Result<Option<Vec<ClubId>>, CoreError> {
+    resolver(world, seed, def, entrada, temporada, true)
+}
+
+/// `exclui`: ainda se pode olhar os clubes de outra competicao. O `pack
+/// validate` recusa exclusoes encadeadas, o que limita a recursao a um nivel.
+fn resolver(
+    world: &World,
+    seed: u64,
+    def: &CompetitionDef,
+    entrada: &EntrySource,
+    temporada: u16,
+    exclui: bool,
+) -> Result<Option<Vec<ClubId>>, CoreError> {
+    let ids = por_origem(world);
+    let clube = |id: &String| {
+        ids.get(id.as_str())
+            .copied()
+            .ok_or(CoreError::InvalidCompetition {
+                motivo: "participante sem clube no mundo",
+            })
+    };
+    let mut clubes: Vec<ClubId> = Vec::new();
+    for fonte in entrada.fontes() {
+        let vagas = usize::from(fonte.vagas());
+        let novos: Vec<ClubId> = match fonte {
+            EntrySource::Fixed(_) => def
+                .participantes
+                .iter()
+                .map(clube)
+                .collect::<Result<_, _>>()?,
+            EntrySource::FromOutcome {
+                comp_id,
+                stage_idx,
+                from_rank,
+                ..
+            } => {
+                let (competicao, _) = competicao(world, temporada, |d| &d.id == comp_id)?;
+                let fase = FaseId {
+                    competicao,
+                    fase: u16::from(*stage_idx),
+                };
+                let Some(ordem) = classificacao_da_fase(world, seed, fase, temporada)? else {
+                    return Ok(None);
+                };
+                ordem
+                    .into_iter()
+                    .skip(usize::from(*from_rank).saturating_sub(1))
+                    // quem ja entrou cede a vaga ao seguinte
+                    .filter(|c| !clubes.contains(c))
+                    .take(vagas)
+                    .collect()
+            }
+            EntrySource::StateQualifiers { state, .. } => {
+                let (id, _) = competicao(world, temporada, |d| d.estado.as_ref() == Some(state))?;
+                let Some(ordem) = classificacao_da_competicao(world, seed, id, temporada)? else {
+                    return Ok(None);
+                };
+                ordem
+                    .into_iter()
+                    .filter(|c| !clubes.contains(c))
+                    .take(vagas)
+                    .collect()
+            }
+            EntrySource::CbfRanking {
+                from_rank,
+                exclude_comp,
+                ..
+            } => {
+                let mut fora = BTreeSet::new();
+                if let Some(excluida) = exclude_comp {
+                    if !exclui {
+                        return invalida("exclusao encadeada no ranking");
+                    }
+                    let (_, outra) = competicao(world, temporada, |d| &d.id == excluida)?;
+                    for stage in &outra.fases {
+                        // so quem entra de fora (as fases internas repetem
+                        // clubes), na mesma lista para o ranking saltar quem a
+                        // fase ja tomou
+                        let de_fora = stage
+                            .entrada()
+                            .fontes()
+                            .iter()
+                            .filter(|f| {
+                                !matches!(f, EntrySource::FromOutcome { comp_id, .. }
+                                    if comp_id == excluida)
+                            })
+                            .cloned()
+                            .collect();
+                        let de_fora = EntrySource::Combined(de_fora);
+                        let Some(v) = resolver(world, seed, outra, &de_fora, temporada, false)?
+                        else {
+                            return Ok(None);
+                        };
+                        fora.extend(v);
+                    }
+                }
+                world
+                    .calendario
+                    .ranking_cbf
+                    .iter()
+                    .skip(usize::from(*from_rank).saturating_sub(1))
+                    .map(clube)
+                    .filter(|c| {
+                        c.as_ref()
+                            .map_or(true, |c| !fora.contains(c) && !clubes.contains(c))
+                    })
+                    .take(vagas)
+                    .collect::<Result<_, _>>()?
+            }
+            EntrySource::Combined(_) => return invalida("entrada combinada aninhada"),
+        };
+        if novos.len() != vagas {
+            return invalida("a origem nao tem clubes para todas as vagas");
+        }
+        clubes.extend(novos);
+    }
+    Ok(Some(clubes))
+}
+
+/// A campanha que `clubes` trazem das fases de origem; vazia se a fase zera os
+/// pontos.
+pub(crate) fn herdar_campanha(
+    world: &World,
+    fase: FaseId,
+    temporada: u16,
+    clubes: &[ClubId],
+) -> Result<Vec<Linha>, CoreError> {
+    let def = world.liga_def(fase)?;
+    if def.zera_pontos {
+        return Ok(Vec::new());
+    }
+    let propria = &world.competicoes.get(fase.competicao)?.def.id;
+    let mut fases = BTreeSet::new();
+    for fonte in def.entrada.fontes() {
+        let EntrySource::FromOutcome {
+            comp_id, stage_idx, ..
+        } = fonte
+        else {
+            return invalida("so se herdam pontos de uma fase anterior");
+        };
+        if comp_id != propria {
+            return invalida("so se herdam pontos da mesma competicao");
+        }
+        fases.insert(u16::from(*stage_idx));
+    }
+    // em ordem de fase: quem jogou mais de uma leva a campanha da mais adiante,
+    // qualquer que seja a ordem das fontes
+    let mut herdado = BTreeMap::new();
+    for origem in fases {
+        let origem = FaseId {
+            fase: origem,
+            ..fase
+        };
+        let liga = world
+            .ligas
+            .get(&origem)
+            .filter(|l| l.temporada == temporada)
+            .ok_or(CoreError::InvalidCompetition {
+                motivo: "fase de origem sem classificacao na temporada",
+            })?;
+        let todos: BTreeSet<ClubId> = liga.clubes.iter().copied().collect();
+        let linhas = campanha(
+            world.liga_def(origem)?,
+            &todos,
+            &liga.registro.partidas,
+            &liga.herdado,
+        );
+        herdado.extend(linhas.into_iter().filter(|(c, _)| clubes.contains(c)));
+    }
+    if herdado.len() != clubes.len() {
+        return invalida("clube sem campanha na fase de origem");
+    }
+    Ok(herdado.into_values().collect())
+}
+
+#[cfg(test)]
+mod tests;

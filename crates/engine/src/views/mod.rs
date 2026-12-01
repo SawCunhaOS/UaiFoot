@@ -7,8 +7,8 @@ pub mod squad;
 pub mod tactics;
 
 pub use competitions::{
-    BracketView, LeagueTableView, LegView, ScorerView, StandingView, TieView, bracket_view,
-    league_table_view,
+    BracketView, GroupTablesView, LeagueTableView, LegView, ScorerView, StandingView, TieView,
+    bracket_view, group_tables_view, league_table_view,
 };
 pub use match_live::{
     MatchRatingsView, PlayerRatingView, RatingItemView, match_ratings_view, project_match_ratings,

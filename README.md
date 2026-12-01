@@ -59,7 +59,7 @@ Workspace Cargo com um grafo de dependências fechado:
 | `uaifoot-engine` | Fachada usada pelos hosts. |
 | `uaifoot-cli` | Linha de comando (`uaifoot`). |
 | `uaifoot-web` | Ponte WebAssembly. |
-| `data-builder` | Gerador do pack de dados (ainda um esqueleto). |
+| `data-builder` | Gerador de packs `.uaipack` (inclui importador da base do Brasfoot). |
 
 A interface planejada é React com TypeScript, no navegador e em um app desktop com Tauri.
 
@@ -105,7 +105,35 @@ Ficam de fora: multiplayer, partida em 2D, conquistas, versão mobile, macOS nat
 
 ## Dados
 
-O repositório contém apenas um pack **fictício** (`data/sample/`), usado em desenvolvimento e testes. Um pack com dados reais, quando existir, será distribuído só nos releases e nunca versionado aqui.
+O repositório contém apenas um pack **fictício** (`data/sample/`), usado em desenvolvimento e testes. Packs com dados reais ou importados ficam em `data/generated/` (ignorado pelo Git) e nunca são versionados aqui.
+
+### Importando dados do Brasfoot
+
+O `data-builder` lê diretamente a pasta de dados do Brasfoot (`teams/*.ban`, `conf_ligas_nacionais/*.cfg`, `conf_estadual/*.ces` e os PNGs em `teams/escudos`, `teams/escudosMini`, `teams/camisas*` e `selecoes/`) em Rust puro, sem precisar de JVM, e gera um `.uaipack` validado:
+
+- Converte clubes, cores, uniformes, estádios (deduplicados), técnicos, seleções, competições nacionais e elencos (profissionais e juniores), sintetizando de forma determinística os 16 atributos, 12 posições, potencial, características e cotas mínimas de elenco do UaiFoot.
+- Inclui opcionalmente os PNGs de escudos e camisas em `assets/escudos/<id>.png`, `assets/escudos-mini/<id>.png` e `assets/camisas/<id>-<1|2|3>.png` (validados pelo `uaifoot-pack`, com fallback procedural pelas cores quando ausentes).
+
+```bash
+# inspecionar uma pasta de dados do Brasfoot
+cargo run --release -p data-builder -- inspect --input /caminho/para/brasfoot
+
+# importar apenas o Brasil (com escudos, mini-escudos e camisas)
+cargo run --release -p data-builder -- brasfoot \
+  --input /caminho/para/brasfoot \
+  --countries BRA \
+  --name brasfoot-bra \
+  --output data/generated/brasfoot-bra.uaipack
+
+# importar todos os paises (omitindo mini-escudos para caber no teto de 256 MiB)
+cargo run --release -p data-builder -- brasfoot \
+  --input /caminho/para/brasfoot \
+  --name brasfoot-full \
+  --output data/generated/brasfoot-full.uaipack \
+  --no-mini-escudos
+```
+
+Opções úteis de `data-builder brasfoot`: `--countries BRA,ARG,POR` (filtra por sigla), `--date AAAA-MM-DD`, `--no-assets` (apenas dados e cores em hex), `--no-mini-escudos` e `--dump-dir <DIR>` (grava também os arquivos desempacotados para inspeção).
 
 ## Licença
 

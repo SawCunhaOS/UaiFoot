@@ -35,4 +35,8 @@ pub struct Club {
     pub escalacao: Option<Escalacao>,
     /// Numero de camisa de quem tem um; sem repeticao no clube.
     pub numeracao: BTreeMap<PlayerId, u8>,
+    /// UF, para o teto por estado nos grupos.
+    pub estado: Option<String>,
+    /// Regiao, para a formacao de grupos regionalizados.
+    pub regiao: Option<String>,
 }

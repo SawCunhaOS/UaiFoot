@@ -6,8 +6,8 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 use uaifoot_rules::{DrawConstraint, EliminationDef, HomeRule, LegMode};
 
+use super::groups::resolver_entrada;
 use super::league::tmp_ref;
-use super::participantes;
 use crate::{
     ChaCha8Rng, ClubId, Command, CoreError, Date, FaseId, Fixture, MatchId, MatchResult, NewEntity,
     Ref, Rng, Sampling, SeedTree, SystemTag, TiebreakMode, TipoPartida, World,
@@ -104,7 +104,7 @@ fn stream(seed: u64, proposito: u32, data: Date, fase: FaseId) -> ChaCha8Rng {
 }
 
 /// Fisher-Yates.
-fn embaralhar(v: &mut [ClubId], rng: &mut impl Rng) -> Result<(), CoreError> {
+pub(super) fn embaralhar(v: &mut [ClubId], rng: &mut impl Rng) -> Result<(), CoreError> {
     for i in (1..v.len()).rev() {
         let n = u32::try_from(i + 1).map_err(|_| CoreError::InvalidRange)?;
         v.swap(i, rng.below(n)? as usize);
@@ -226,13 +226,17 @@ pub fn comandos_da_rodada(
     }
     let (clubes, pares) = match atual {
         None => {
-            let clubes = participantes(world, competicao)?;
+            // a origem ainda nao terminou: a fase espera
+            let Some(clubes) = resolver_entrada(world, seed, competicao, &def.entrada, temporada)?
+            else {
+                return Ok(Vec::new());
+            };
             check_chave(world, def, &clubes)?;
             let pares = sortear_chave(def, &clubes, seed, fase, primeira)?;
             (clubes, pares)
         }
-        // ponytail: sem novo sorteio entre rodadas; quem precisar usa uma fase
-        // por rodada quando as entradas por origem chegarem (Story 3.3)
+        // sem novo sorteio entre rodadas; quem precisar usa uma fase por rodada,
+        // ligadas por `EntrySource::FromOutcome`
         Some(c) => {
             let ultima = c.rodadas.last().map_or(&[][..], Vec::as_slice);
             let vencedores: Vec<ClubId> = ultima.iter().filter_map(|c| c.vencedor).collect();

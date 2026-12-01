@@ -12,7 +12,7 @@ use crate::{
 };
 
 /// `proposito` do sorteio de mandos.
-const PROP_MANDOS: u32 = 1;
+pub(super) const PROP_MANDOS: u32 = 1;
 /// `proposito` do sorteio de desempate.
 const PROP_DESEMPATE: u32 = 2;
 
@@ -31,6 +31,10 @@ pub struct Liga {
     pub temporada: u16,
     pub clubes: Vec<ClubId>,
     pub registro: LeagueRecord,
+    /// Os grupos de uma fase de grupos; vazio numa liga.
+    pub grupos: Vec<Vec<ClubId>>,
+    /// A campanha trazida das fases de origem, quando a fase nao zera pontos.
+    pub herdado: Vec<Linha>,
 }
 
 /// Uma rodada: todos os jogos na mesma data. `(mandante, visitante)`.
@@ -40,7 +44,7 @@ pub struct Rodada {
     pub jogos: Vec<(ClubId, ClubId)>,
 }
 
-fn invalida<T>(motivo: &'static str) -> Result<T, CoreError> {
+pub(super) fn invalida<T>(motivo: &'static str) -> Result<T, CoreError> {
     Err(CoreError::InvalidCompetition { motivo })
 }
 
@@ -50,18 +54,17 @@ fn check_def(def: &LeagueDef) -> Result<(), CoreError> {
 }
 
 /// Os clubes em ordem de [`ClubId`], exigindo exatamente os `def.clubes()`
-/// distintos.
+/// distintos. A coerencia da definicao e de quem abre a fase.
 pub(crate) fn check_clubes(
     def: &LeagueDef,
     clubes: &[ClubId],
 ) -> Result<BTreeSet<ClubId>, CoreError> {
-    check_def(def)?;
     let ordenados: BTreeSet<ClubId> = clubes.iter().copied().collect();
     if ordenados.len() != clubes.len() {
         return invalida("clube repetido");
     }
     if ordenados.len() != usize::from(def.clubes()) {
-        return invalida("numero de clubes difere de entrada.Fixed");
+        return invalida("numero de clubes difere das vagas da entrada");
     }
     Ok(ordenados)
 }
@@ -78,6 +81,19 @@ pub fn gerar_rodadas(
     seed: u64,
     fase: FaseId,
 ) -> Result<Vec<Rodada>, CoreError> {
+    rodadas_com(def, clubes, datas, seed, fase, PROP_MANDOS)
+}
+
+/// [`gerar_rodadas`] com o `proposito` do sorteio: cada grupo tem o seu.
+pub(super) fn rodadas_com(
+    def: &LeagueDef,
+    clubes: &[ClubId],
+    datas: &[Date],
+    seed: u64,
+    fase: FaseId,
+    proposito: u32,
+) -> Result<Vec<Rodada>, CoreError> {
+    check_def(def)?;
     let ordenados: Vec<ClubId> = check_clubes(def, clubes)?.into_iter().collect();
     if datas.len() != def.rodadas() || !datas.is_sorted_by(|a, b| a < b) {
         return invalida("datas insuficientes ou fora de ordem");
@@ -89,7 +105,7 @@ pub fn gerar_rodadas(
     let mut rng = SeedTree::stream(
         seed,
         SystemTag::Sorteio,
-        PROP_MANDOS,
+        proposito,
         primeira,
         fase.competicao.0,
         Some(fase.fase),
@@ -262,7 +278,7 @@ impl LeagueRecord {
 }
 
 /// Linha da tabela.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Linha {
     pub clube: ClubId,
     /// 1-based.
@@ -293,6 +309,18 @@ impl Linha {
             vermelhos: 0,
             amarelos: 0,
         }
+    }
+
+    fn somar(&mut self, o: &Self) {
+        self.jogos = self.jogos.saturating_add(o.jogos);
+        self.vitorias = self.vitorias.saturating_add(o.vitorias);
+        self.empates = self.empates.saturating_add(o.empates);
+        self.derrotas = self.derrotas.saturating_add(o.derrotas);
+        self.gols_pro = self.gols_pro.saturating_add(o.gols_pro);
+        self.gols_contra = self.gols_contra.saturating_add(o.gols_contra);
+        self.pontos = self.pontos.saturating_add(o.pontos);
+        self.vermelhos = self.vermelhos.saturating_add(o.vermelhos);
+        self.amarelos = self.amarelos.saturating_add(o.amarelos);
     }
 
     pub fn saldo(&self) -> i64 {
@@ -338,6 +366,22 @@ fn linhas<'a>(
     t
 }
 
+/// A campanha de `clubes` na fase: a herdada mais a dos jogos registrados.
+pub(super) fn campanha(
+    def: &LeagueDef,
+    clubes: &BTreeSet<ClubId>,
+    partidas: &[PartidaLiga],
+    herdado: &[Linha],
+) -> BTreeMap<ClubId, Linha> {
+    let mut t = linhas(def, clubes, partidas);
+    for h in herdado {
+        if let Some(l) = t.get_mut(&h.clube) {
+            l.somar(h);
+        }
+    }
+    t
+}
+
 /// O que nao muda durante uma ordenacao.
 struct Apuracao<'a> {
     def: &'a LeagueDef,
@@ -347,6 +391,19 @@ struct Apuracao<'a> {
 }
 
 impl Apuracao<'_> {
+    /// As linhas de `clubes` em ordem, com a posicao dentro deles.
+    fn tabela_de(&self, mut clubes: Vec<ClubId>) -> Vec<Linha> {
+        // a ordem de entrada nao pode decidir nada
+        clubes.sort_unstable();
+        (1..)
+            .zip(self.ordenar(clubes, &self.def.desempates))
+            .filter_map(|(posicao, c)| {
+                let linha = self.tabela.get(&c)?;
+                Some(Linha { posicao, ..*linha })
+            })
+            .collect()
+    }
+
     /// Ordena um grupo empatado pelo primeiro criterio e desce nos que seguirem
     /// empatados com os criterios restantes.
     fn ordenar(&self, grupo: Vec<ClubId>, criterios: &[Tiebreaker]) -> Vec<ClubId> {
@@ -407,6 +464,47 @@ pub fn classificar(
     fase: FaseId,
     temporada: u16,
 ) -> Result<Vec<Linha>, CoreError> {
+    check_def(def)?;
+    let apuracao = apurar(def, clubes, rec, &[], seed, fase, temporada)?;
+    Ok(apuracao.tabela_de(apuracao.tabela.keys().copied().collect()))
+}
+
+/// As tabelas de uma fase aberta, uma por grupo (uma so numa liga), com a
+/// campanha herdada.
+pub fn classificar_fase(
+    def: &LeagueDef,
+    liga: &Liga,
+    seed: u64,
+    fase: FaseId,
+) -> Result<Vec<Vec<Linha>>, CoreError> {
+    let apuracao = apurar(
+        def,
+        &liga.clubes,
+        &liga.registro,
+        &liga.herdado,
+        seed,
+        fase,
+        liga.temporada,
+    )?;
+    Ok(if liga.grupos.is_empty() {
+        vec![apuracao.tabela_de(apuracao.tabela.keys().copied().collect())]
+    } else {
+        liga.grupos
+            .iter()
+            .map(|g| apuracao.tabela_de(g.clone()))
+            .collect()
+    })
+}
+
+fn apurar<'a>(
+    def: &'a LeagueDef,
+    clubes: &[ClubId],
+    rec: &'a LeagueRecord,
+    herdado: &[Linha],
+    seed: u64,
+    fase: FaseId,
+    temporada: u16,
+) -> Result<Apuracao<'a>, CoreError> {
     let ids = check_clubes(def, clubes)?;
     let mut mandos = BTreeSet::new();
     for p in &rec.partidas {
@@ -426,21 +524,13 @@ pub fn classificar(
         fase.competicao.0,
         Some(fase.fase),
     );
-    let apuracao = Apuracao {
+    Ok(Apuracao {
         def,
-        tabela: linhas(def, &ids, &rec.partidas),
+        tabela: campanha(def, &ids, &rec.partidas, herdado),
         partidas: &rec.partidas,
         // um numero por clube da fase: nao depende do subgrupo empatado
         sorteio: ids.iter().map(|&c| (c, rng.next_u32())).collect(),
-    };
-    let ordem = apuracao.ordenar(ids.into_iter().collect(), &def.desempates);
-    Ok((1..)
-        .zip(ordem)
-        .filter_map(|(posicao, c)| {
-            let linha = apuracao.tabela.get(&c)?;
-            Some(Linha { posicao, ..*linha })
-        })
-        .collect())
+    })
 }
 
 /// Goleador da competicao.

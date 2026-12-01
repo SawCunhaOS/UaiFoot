@@ -1,0 +1,958 @@
+//! Conversao deterministica de `BrasfootDataset` para `uaifoot_pack::Files`
+//! e `.uaipack` validado.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
+
+use anyhow::{Context, Result, bail};
+use uaifoot_pack::rules::{Calendario, CompetitionDef, DiaDoAno, MAX_CLUBES_LIGA};
+use uaifoot_pack::schema::{
+    Attributes, Clube, Cores, Estadio, Estado, Familiarity, GoalkeeperAttrs, Jogador, MentalAttrs,
+    Pessoa, PhysicalAttrs, Position, Selecao, Setor, TechnicalAttrs, TraitId, Uniforme,
+};
+use uaifoot_pack::{Files, Pack, PackManifest, SCHEMA_VERSION, build};
+
+use crate::brasfoot::{BfAssetIndex, BfPlayer, BfTeam, BrasfootDataset};
+
+const DEFAULT_RULES_PADRAO: &[u8] = include_bytes!("../../../data/sample/regras/padrao.ron");
+const DEFAULT_RULES_JOGADORES: &[u8] = include_bytes!("../../../data/sample/regras/jogadores.ron");
+const PNG_MAGIC: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
+
+#[derive(Clone, Debug)]
+pub struct ConvertOptions {
+    pub pack_name: String,
+    pub pack_date: String,
+    /// Siglas de paises (ex.: `["BRA"]`). Vazio = todos os paises.
+    pub countries: BTreeSet<String>,
+    pub with_assets: bool,
+    pub with_mini_escudos: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ConvertStats {
+    pub countries: usize,
+    pub clubs: usize,
+    pub stadiums: usize,
+    pub players_prof: usize,
+    pub players_jun: usize,
+    pub players_generated: usize,
+    pub competitions: usize,
+    pub assets_escudos: usize,
+    pub assets_escudos_mini: usize,
+    pub assets_camisas: usize,
+    pub skipped_ban_files: usize,
+    pub pack_bytes: usize,
+    pub pack_id: String,
+}
+
+pub fn convert_to_pack(
+    dataset: &BrasfootDataset,
+    options: &ConvertOptions,
+) -> Result<(Files, Vec<u8>, Pack, ConvertStats)> {
+    let base_year = parse_year(&options.pack_date)?;
+    let selected_country_ids = resolve_country_filter(dataset, &options.countries)?;
+
+    let mut selected_teams: Vec<&BfTeam> = dataset
+        .teams
+        .iter()
+        .filter(|t| selected_country_ids.is_empty() || selected_country_ids.contains(&t.pais))
+        .collect();
+    if selected_teams.is_empty() {
+        bail!("nenhum clube encontrado para o filtro selecionado");
+    }
+    // Ordem deterministica: mais fortes primeiro, depois por file_ref.
+    selected_teams.sort_by(|a, b| {
+        b.nivel
+            .cmp(&a.nivel)
+            .then_with(|| b.reputacao.cmp(&a.reputacao))
+            .then_with(|| a.file_ref.cmp(&b.file_ref))
+    });
+
+    // Coleta todos os IDs de paises referenciados (clubes, tecnicos, jogadores).
+    let mut needed_country_ids = BTreeSet::new();
+    for team in &selected_teams {
+        needed_country_ids.insert(team.pais);
+        needed_country_ids.insert(team.tec_nac);
+        for p in team.jogadores.iter().chain(&team.juniores) {
+            needed_country_ids.insert(p.pais);
+        }
+    }
+
+    let mut files = Files::new();
+    let mut stats = ConvertStats {
+        skipped_ban_files: dataset.skipped_ban_files.len(),
+        ..ConvertStats::default()
+    };
+
+    // 1. Manifesto e regras padrao
+    let manifest = PackManifest {
+        schema_version: SCHEMA_VERSION,
+        name: slugify(&options.pack_name, "brasfoot", 48),
+        date: options.pack_date.clone(),
+        pack_id: String::new(),
+    };
+    files.insert("manifest.ron".to_owned(), manifest.to_bytes()?);
+    files.insert(
+        "regras/padrao.ron".to_owned(),
+        DEFAULT_RULES_PADRAO.to_vec(),
+    );
+    files.insert(
+        "regras/jogadores.ron".to_owned(),
+        DEFAULT_RULES_JOGADORES.to_vec(),
+    );
+    files.insert("arbitros.json".to_owned(), b"[]".to_vec());
+
+    // 2. Selecoes (paises)
+    let mut country_slugs: BTreeMap<i32, String> = BTreeMap::new();
+    let mut used_country_slugs = BTreeSet::new();
+    for &pais_id in &needed_country_ids {
+        let (code, nome) = match dataset.countries.get(&pais_id) {
+            Some(c) => (c.code.clone(), c.nome.clone()),
+            None => (format!("p{pais_id}"), format!("Pais {pais_id}")),
+        };
+        let base_slug = slugify(&code, &format!("p{pais_id}"), 24);
+        let slug = unique_slug(&base_slug, &mut used_country_slugs);
+        let selecao = Selecao {
+            id: slug.clone(),
+            nome,
+            cores: country_colors(&code),
+        };
+        files.insert(
+            format!("selecoes/{slug}.json"),
+            serde_json::to_vec(&selecao)?,
+        );
+        if options.with_assets {
+            add_selecao_assets(&mut files, &mut stats, &dataset.assets, &code, &slug)?;
+        }
+        country_slugs.insert(pais_id, slug);
+        stats.countries += 1;
+    }
+
+    // 3. Clubes, estadios, jogadores e assets
+    let mut used_club_slugs = BTreeSet::new();
+    let mut used_stadium_slugs = BTreeSet::new();
+    let mut stadiums_by_key: BTreeMap<(String, String), Estadio> = BTreeMap::new();
+    let mut clubs_by_country: BTreeMap<i32, Vec<String>> = BTreeMap::new();
+    let mut player_seq: u32 = 0;
+
+    for team in &selected_teams {
+        let pais_slug = country_slugs
+            .get(&team.pais)
+            .cloned()
+            .unwrap_or_else(|| format!("p{}", team.pais));
+        let tec_pais_slug = country_slugs
+            .get(&team.tec_nac)
+            .cloned()
+            .unwrap_or_else(|| pais_slug.clone());
+
+        let base_club = slugify(&team.file_ref, &slugify(&team.nome, "clube", 40), 48);
+        let club_id = unique_slug(&base_club, &mut used_club_slugs);
+
+        // Estadio deduplicado por (pais, nome normalizado)
+        let est_base = slugify(&team.estadio, &format!("estadio-{club_id}"), 48);
+        let est_key = (pais_slug.clone(), est_base.clone());
+        let estadio_id = if let Some(existing) = stadiums_by_key.get_mut(&est_key) {
+            let cap = u32::try_from(team.capacidade).unwrap_or(10_000);
+            if cap > existing.capacidade {
+                existing.capacidade = cap;
+            }
+            existing.id.clone()
+        } else {
+            let eid = unique_slug(&est_base, &mut used_stadium_slugs);
+            let estadio = Estadio {
+                id: eid.clone(),
+                nome: team.estadio.clone(),
+                capacidade: u32::try_from(team.capacidade).unwrap_or(10_000),
+            };
+            stadiums_by_key.insert(est_key, estadio);
+            eid
+        };
+
+        let mut profissionais = Vec::with_capacity(team.jogadores.len().max(23));
+        for p in &team.jogadores {
+            player_seq += 1;
+            let p_pais = country_slugs
+                .get(&p.pais)
+                .cloned()
+                .unwrap_or_else(|| pais_slug.clone());
+            profissionais.push(convert_player(
+                p,
+                team,
+                &format!("j{player_seq}"),
+                p_pais,
+                base_year,
+                false,
+            ));
+        }
+
+        let mut juniores = Vec::with_capacity(team.juniores.len().max(7));
+        for p in &team.juniores {
+            player_seq += 1;
+            let p_pais = country_slugs
+                .get(&p.pais)
+                .cloned()
+                .unwrap_or_else(|| pais_slug.clone());
+            juniores.push(convert_player(
+                p,
+                team,
+                &format!("j{player_seq}"),
+                p_pais,
+                base_year,
+                true,
+            ));
+        }
+
+        // Garante cotas minimas do validador do UaiFoot (>= 23 prof com 3/8/7/5 e >= 7 jun)
+        let generated = ensure_squad_quotas(
+            &mut profissionais,
+            &mut juniores,
+            team,
+            &pais_slug,
+            base_year,
+            &mut player_seq,
+        );
+        stats.players_generated += generated;
+        stats.players_prof += profissionais.len();
+        stats.players_jun += juniores.len();
+
+        let has_third_kit = dataset
+            .assets
+            .team_camisas3
+            .contains_key(&team.file_ref.to_lowercase());
+        let uniformes = build_uniforms(&team.cor1, &team.cor2, team.cor_base, has_third_kit);
+
+        let tecnico = Pessoa {
+            id: format!("t-{club_id}"),
+            nome: team.tecnico.clone(),
+            pais: tec_pais_slug,
+            tatica: ((team.nivel.clamp(1, 25) * 18) / 25).clamp(4, 20) as u8,
+        };
+
+        let clube = Clube {
+            id: club_id.clone(),
+            nome: team.nome.clone(),
+            pais: pais_slug,
+            estadio: estadio_id,
+            cores: Cores {
+                primaria: team.cor1.clone(),
+                secundaria: team.cor2.clone(),
+            },
+            uniformes,
+            tecnico,
+            profissionais,
+            juniores,
+            estado: None,
+            regiao: None,
+        };
+        files.insert(
+            format!("clubes/{club_id}.json"),
+            serde_json::to_vec(&clube)?,
+        );
+
+        if options.with_assets {
+            add_club_assets(
+                &mut files,
+                &mut stats,
+                &dataset.assets,
+                &team.file_ref,
+                &club_id,
+                options.with_mini_escudos,
+            )?;
+        }
+
+        clubs_by_country.entry(team.pais).or_default().push(club_id);
+        stats.clubs += 1;
+    }
+
+    // Grava estadios deduplicados
+    for estadio in stadiums_by_key.values() {
+        files.insert(
+            format!("estadios/{}.json", estadio.id),
+            serde_json::to_vec(estadio)?,
+        );
+        stats.stadiums += 1;
+    }
+
+    // 4. Competicoes nacionais a partir dos `.cfg`
+    let mut comp_ids = Vec::new();
+    let mut used_comp_slugs = BTreeSet::new();
+    for (&pais_id, club_ids) in &clubs_by_country {
+        let Some(country) = dataset.countries.get(&pais_id) else {
+            continue;
+        };
+        let pais_slug = country_slugs
+            .get(&pais_id)
+            .cloned()
+            .unwrap_or_else(|| format!("p{pais_id}"));
+        let mut cursor = 0usize;
+        for liga in &country.ligas {
+            if liga.n_times < 2 || cursor >= club_ids.len() {
+                continue;
+            }
+            let wanted = usize::try_from(liga.n_times)
+                .unwrap_or(0)
+                .min(usize::from(MAX_CLUBES_LIGA));
+            let available = club_ids.len() - cursor;
+            if available < 2 {
+                break;
+            }
+            let take = wanted.min(available);
+            let participantes = club_ids[cursor..cursor + take].to_vec();
+            cursor += take;
+
+            let base_id = format!("{pais_slug}-div-{}", liga.divisao.max(1));
+            let comp_id = unique_slug(&base_id, &mut used_comp_slugs);
+            let nome = if liga.nome_divisao.is_empty() {
+                format!("{} - Divisao {}", liga.nome, liga.divisao)
+            } else {
+                format!("{} - {}", liga.nome, liga.nome_divisao)
+            };
+            let comp = CompetitionDef {
+                id: comp_id.clone(),
+                nome,
+                regras: "padrao".to_owned(),
+                participantes,
+                estado: None,
+                valid_from: base_year,
+                valid_until: None,
+                var_disponivel: liga.divisao == 1,
+                var_padrao_ativo: liga.divisao == 1,
+                impedimento_semiautomatico: false,
+                var_revisa_escanteio: false,
+                fases: Vec::new(),
+            };
+            let ron_str = ron::ser::to_string_pretty(&comp, ron::ser::PrettyConfig::default())
+                .context("serializando competicao em RON")?;
+            files.insert(format!("competicoes/{comp_id}.ron"), ron_str.into_bytes());
+            comp_ids.push(comp_id);
+            stats.competitions += 1;
+        }
+    }
+
+    // 5. Calendario
+    let calendario = Calendario {
+        competicoes: comp_ids,
+        virada: Some(DiaDoAno { mes: 12, dia: 31 }),
+        ranking_cbf: Vec::new(),
+    };
+    let cal_ron = ron::ser::to_string_pretty(&calendario, ron::ser::PrettyConfig::default())
+        .context("serializando calendario em RON")?;
+    files.insert("calendario.ron".to_owned(), cal_ron.into_bytes());
+
+    // 6. Valida e empacota em `.uaipack`
+    let (pack_bytes, pack) = build(&files).context("validando e empacotando .uaipack")?;
+    stats.pack_bytes = pack_bytes.len();
+    stats.pack_id = pack.manifest.pack_id.clone();
+
+    Ok((files, pack_bytes, pack, stats))
+}
+
+fn resolve_country_filter(
+    dataset: &BrasfootDataset,
+    codes: &BTreeSet<String>,
+) -> Result<BTreeSet<i32>> {
+    if codes.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let mut ids = BTreeSet::new();
+    for code in codes {
+        let upper = code.to_uppercase();
+        if let Some((&id, _)) = dataset.countries.iter().find(|(_, c)| c.code == upper) {
+            ids.insert(id);
+        } else {
+            bail!("pais nao encontrado nos .cfg do Brasfoot: {upper}");
+        }
+    }
+    Ok(ids)
+}
+
+fn parse_year(date: &str) -> Result<u16> {
+    let year_str = date.get(0..4).context("data deve ser AAAA-MM-DD")?;
+    year_str
+        .parse::<u16>()
+        .with_context(|| format!("ano invalido em {date:?}"))
+}
+
+fn convert_player(
+    p: &BfPlayer,
+    team: &BfTeam,
+    id: &str,
+    pais: String,
+    base_year: u16,
+    is_junior: bool,
+) -> Jogador {
+    let posicoes = map_positions(p.posicao, p.lado, p.cr1, p.cr2);
+    let caracteristicas = map_traits(p.posicao, p.cr1, p.cr2);
+    let base_ovr = compute_base_overall(team.nivel, p, is_junior);
+    let atributos = synthesize_attributes(base_ovr, p.posicao, p.cr1, p.cr2, p.hash);
+    let potencial = compute_potential(base_ovr, p.idade, p.estrela, p.top_mundial, p.hash);
+    let nascimento = synthesize_birthdate(base_year, p.idade, p.hash, id);
+
+    Jogador {
+        id: id.to_owned(),
+        nome: p.nome.clone(),
+        pais,
+        nascimento,
+        atributos,
+        potencial,
+        caracteristicas,
+        posicoes,
+        estado: Estado {
+            moral: None,
+            condicao: 95,
+            forma: 55,
+            lesao: 0,
+            suspensao: 0,
+        },
+    }
+}
+
+fn compute_base_overall(team_nivel: i32, p: &BfPlayer, is_junior: bool) -> i32 {
+    // Nivel do Brasfoot vai ~1..25 -> mapeia para base ~38..80
+    let mut ovr = 36 + (team_nivel.clamp(1, 25) * 44) / 25;
+    if p.status > 0 {
+        ovr += 4;
+    }
+    if p.estrela {
+        ovr += 6;
+    }
+    if p.top_mundial {
+        ovr += 8;
+    }
+    if is_junior {
+        ovr -= 10;
+    }
+    // Variacao deterministica pequena via hash (1..=10 -> -2..=+2)
+    ovr += (p.hash % 5) - 2;
+    ovr.clamp(25, 94)
+}
+
+fn compute_potential(base_ovr: i32, idade: i32, estrela: bool, top_mundial: bool, hash: i32) -> u8 {
+    let age_bonus = if idade <= 19 {
+        14
+    } else if idade <= 22 {
+        9
+    } else if idade <= 25 {
+        4
+    } else {
+        0
+    };
+    let star_bonus = if top_mundial {
+        6
+    } else if estrela {
+        4
+    } else {
+        0
+    };
+    (base_ovr + age_bonus + star_bonus + (hash % 4)).clamp(30, 99) as u8
+}
+
+fn synthesize_birthdate(base_year: u16, idade: i32, hash: i32, id: &str) -> String {
+    let age = u16::try_from(idade.clamp(15, 45)).unwrap_or(20);
+    let year = base_year.saturating_sub(age).max(1960);
+    let seed: u32 = id
+        .bytes()
+        .fold(u32::try_from(hash.max(0)).unwrap_or(0), |acc, b| {
+            acc.wrapping_mul(31).wrapping_add(u32::from(b))
+        });
+    let month = (seed % 12) + 1;
+    let day = ((seed / 12) % 28) + 1;
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+fn map_positions(posicao: i32, lado: i32, cr1: i32, cr2: i32) -> BTreeMap<Position, Familiarity> {
+    let has = |tr: i32| cr1 == tr || cr2 == tr;
+    let mut map = BTreeMap::new();
+    match posicao {
+        0 => {
+            map.insert(Position::Gol, Familiarity::Natural);
+        }
+        1 => {
+            if lado == 1 {
+                map.insert(Position::Le, Familiarity::Natural);
+            } else {
+                map.insert(Position::Ld, Familiarity::Natural);
+            }
+            map.insert(Position::Ala, Familiarity::Adaptado);
+        }
+        2 => {
+            map.insert(Position::Zag, Familiarity::Natural);
+            if has(7) || has(10) {
+                map.insert(Position::Vol, Familiarity::Adaptado);
+            }
+        }
+        3 => {
+            if has(4) || (has(9) && !has(7) && !has(10)) {
+                map.insert(Position::Mei, Familiarity::Natural);
+                map.insert(Position::Mc, Familiarity::Adaptado);
+            } else if has(7) || has(10) {
+                map.insert(Position::Vol, Familiarity::Natural);
+                map.insert(Position::Mc, Familiarity::Adaptado);
+            } else {
+                map.insert(Position::Mc, Familiarity::Natural);
+                map.insert(Position::Mei, Familiarity::Adaptado);
+            }
+        }
+        _ => {
+            if (has(13) || has(8)) && !has(5) {
+                if lado == 1 {
+                    map.insert(Position::Pe, Familiarity::Natural);
+                } else {
+                    map.insert(Position::Pd, Familiarity::Natural);
+                }
+                map.insert(Position::Sa, Familiarity::Adaptado);
+            } else if has(5) || has(9) {
+                map.insert(Position::Ca, Familiarity::Natural);
+                map.insert(Position::Sa, Familiarity::Adaptado);
+            } else {
+                map.insert(Position::Sa, Familiarity::Natural);
+                map.insert(Position::Ca, Familiarity::Adaptado);
+            }
+        }
+    }
+    map
+}
+
+fn map_traits(posicao: i32, cr1: i32, cr2: i32) -> Vec<TraitId> {
+    let mut out = Vec::new();
+    for cr in [cr1, cr2] {
+        let mapped = match (posicao, cr) {
+            (0, 0 | 2 | 3) => Some("Muralha"),
+            (0, 1) => Some("PegadorDePenalti"),
+            (_, 4) => Some("Armador"),
+            (_, 5) => Some("Cabeceador"),
+            (_, 7 | 10) => Some("Marcador"),
+            (_, 8) => Some("Driblador"),
+            (_, 9) => Some("Finalizador"),
+            (_, 11) => Some("Armador"),
+            (_, 13) => Some("Veloz"),
+            _ => None,
+        };
+        if let Some(name) = mapped {
+            let tid = TraitId(name.to_owned());
+            if !out.contains(&tid) && out.len() < 2 {
+                out.push(tid);
+            }
+        }
+    }
+    out
+}
+
+fn synthesize_attributes(ovr: i32, posicao: i32, cr1: i32, cr2: i32, hash: i32) -> Attributes {
+    let c = |val: i32| val.clamp(1, 99) as u8;
+    let boost = |tr: i32| if cr1 == tr || cr2 == tr { 9 } else { 0 };
+    let jitter = |k: i32| ((hash.wrapping_mul(k + 3) + k) % 7) - 3;
+
+    if posicao == 0 {
+        let low = (ovr / 3).clamp(8, 35);
+        return Attributes {
+            tecnicos: TechnicalAttrs {
+                finalizacao: c(low - 4 + jitter(1)),
+                passe: c(ovr - 18 + jitter(2)),
+                drible: c(low - 3 + jitter(3)),
+                cruzamento: c(low - 5 + jitter(4)),
+                desarme: c(low + jitter(5)),
+                cabeceio: c(low + jitter(6)),
+            },
+            fisicos: PhysicalAttrs {
+                velocidade: c(ovr - 15 + jitter(7)),
+                resistencia: c(ovr - 12 + jitter(8)),
+                forca: c(ovr - 8 + jitter(9)),
+            },
+            mentais: MentalAttrs {
+                posicionamento: c(ovr - 4 + boost(0) + jitter(10)),
+                decisao: c(ovr - 6 + jitter(11)),
+                lideranca: c(ovr - 8 + jitter(12)),
+                temperamento: c(ovr - 6 + jitter(13)),
+            },
+            goleiro: GoalkeeperAttrs {
+                reflexo: c(ovr + 3 + boost(2) + jitter(14)),
+                posicionamento: c(ovr + 2 + boost(0) + jitter(15)),
+                saida_do_gol: c(ovr + 1 + boost(3) + jitter(16)),
+            },
+        };
+    }
+
+    let (fin, pas, dri, cru, des, cab, vel, res, frc, pos, dec) = match posicao {
+        // Lateral
+        1 => (
+            ovr - 12,
+            ovr - 2,
+            ovr - 4,
+            ovr + 4,
+            ovr + 1,
+            ovr - 8,
+            ovr + 4,
+            ovr + 3,
+            ovr - 4,
+            ovr - 2,
+            ovr - 3,
+        ),
+        // Zagueiro
+        2 => (
+            ovr - 18,
+            ovr - 6,
+            ovr - 12,
+            ovr - 14,
+            ovr + 6,
+            ovr + 5,
+            ovr - 4,
+            ovr - 2,
+            ovr + 6,
+            ovr + 4,
+            ovr - 2,
+        ),
+        // Meio-campo
+        3 => (
+            ovr - 4,
+            ovr + 5,
+            ovr + 2,
+            ovr - 2,
+            ovr - 2,
+            ovr - 6,
+            ovr - 2,
+            ovr + 3,
+            ovr - 3,
+            ovr + 2,
+            ovr + 4,
+        ),
+        // Atacante
+        _ => (
+            ovr + 6,
+            ovr - 2,
+            ovr + 3,
+            ovr - 4,
+            ovr - 16,
+            ovr + 2,
+            ovr + 3,
+            ovr - 2,
+            ovr,
+            ovr + 3,
+            ovr + 2,
+        ),
+    };
+
+    Attributes {
+        tecnicos: TechnicalAttrs {
+            finalizacao: c(fin + boost(9) + jitter(1)),
+            passe: c(pas + boost(11) + boost(4) / 2 + jitter(2)),
+            drible: c(dri + boost(8) + jitter(3)),
+            cruzamento: c(cru + boost(6) + jitter(4)),
+            desarme: c(des + boost(7) + boost(10) / 2 + jitter(5)),
+            cabeceio: c(cab + boost(5) + jitter(6)),
+        },
+        fisicos: PhysicalAttrs {
+            velocidade: c(vel + boost(13) + jitter(7)),
+            resistencia: c(res + boost(12) + jitter(8)),
+            forca: c(frc + boost(10) / 2 + jitter(9)),
+        },
+        mentais: MentalAttrs {
+            posicionamento: c(pos + boost(4) / 2 + jitter(10)),
+            decisao: c(dec + boost(4) / 2 + jitter(11)),
+            lideranca: c(ovr - 6 + jitter(12)),
+            temperamento: c(ovr - 5 + jitter(13)),
+        },
+        goleiro: GoalkeeperAttrs {
+            reflexo: c(8 + jitter(14)),
+            posicionamento: c(8 + jitter(15)),
+            saida_do_gol: c(8 + jitter(16)),
+        },
+    }
+}
+
+fn ensure_squad_quotas(
+    profissionais: &mut Vec<Jogador>,
+    juniores: &mut Vec<Jogador>,
+    team: &BfTeam,
+    pais_slug: &str,
+    base_year: u16,
+    player_seq: &mut u32,
+) -> usize {
+    let mut added = 0usize;
+    let quotas = [
+        (Setor::Goleiro, 0, 3usize),
+        (Setor::Defesa, 2, 8usize),
+        (Setor::Meio, 3, 7usize),
+        (Setor::Ataque, 4, 5usize),
+    ];
+
+    for (setor, bf_pos, min_count) in quotas {
+        let count = profissionais
+            .iter()
+            .filter(|j| Setor::natural(&j.posicoes) == Some(setor))
+            .count();
+        for k in count..min_count {
+            *player_seq += 1;
+            let synth = BfPlayer {
+                nome: format!("Base {} {}", team.nome, *player_seq),
+                pais: team.pais,
+                idade: 21 + i32::try_from(k % 6).unwrap_or(0),
+                posicao: bf_pos,
+                lado: i32::try_from(k % 2).unwrap_or(0),
+                status: 0,
+                estrela: false,
+                top_mundial: false,
+                cr1: if bf_pos == 0 { 2 } else { 11 },
+                cr2: if bf_pos == 0 { 0 } else { 12 },
+                hash: i32::try_from((*player_seq % 10) + 1).unwrap_or(5),
+            };
+            profissionais.push(convert_player(
+                &synth,
+                team,
+                &format!("j{}", *player_seq),
+                pais_slug.to_owned(),
+                base_year,
+                false,
+            ));
+            added += 1;
+        }
+    }
+
+    while profissionais.len() < 23 {
+        *player_seq += 1;
+        let synth = BfPlayer {
+            nome: format!("Reserva {} {}", team.nome, *player_seq),
+            pais: team.pais,
+            idade: 22,
+            posicao: 3,
+            lado: 0,
+            status: 0,
+            estrela: false,
+            top_mundial: false,
+            cr1: 11,
+            cr2: 12,
+            hash: i32::try_from((*player_seq % 10) + 1).unwrap_or(5),
+        };
+        profissionais.push(convert_player(
+            &synth,
+            team,
+            &format!("j{}", *player_seq),
+            pais_slug.to_owned(),
+            base_year,
+            false,
+        ));
+        added += 1;
+    }
+
+    let jun_positions = [0, 1, 2, 2, 3, 3, 4];
+    while juniores.len() < 7 {
+        let pos = jun_positions[juniores.len() % jun_positions.len()];
+        *player_seq += 1;
+        let synth = BfPlayer {
+            nome: format!("Junior {} {}", team.nome, *player_seq),
+            pais: team.pais,
+            idade: 17 + i32::try_from(juniores.len() % 3).unwrap_or(0),
+            posicao: pos,
+            lado: i32::try_from(juniores.len() % 2).unwrap_or(0),
+            status: 0,
+            estrela: false,
+            top_mundial: false,
+            cr1: if pos == 0 { 2 } else { 13 },
+            cr2: if pos == 0 { 0 } else { 11 },
+            hash: i32::try_from((*player_seq % 10) + 1).unwrap_or(5),
+        };
+        juniores.push(convert_player(
+            &synth,
+            team,
+            &format!("j{}", *player_seq),
+            pais_slug.to_owned(),
+            base_year,
+            true,
+        ));
+        added += 1;
+    }
+
+    added
+}
+
+fn build_uniforms(cor1: &str, cor2: &str, cor_base: i32, has_third: bool) -> Vec<Uniforme> {
+    let mut kits = vec![
+        Uniforme {
+            camisa: cor1.to_owned(),
+            calcao: cor2.to_owned(),
+            meiao: cor1.to_owned(),
+        },
+        Uniforme {
+            camisa: cor2.to_owned(),
+            calcao: cor1.to_owned(),
+            meiao: cor2.to_owned(),
+        },
+    ];
+    if has_third {
+        let third_color = match cor_base {
+            0 => "#1f2937",
+            1 => "#f8fafc",
+            2 => "#b91c1c",
+            3 => "#15803d",
+            4 => "#1d4ed8",
+            5 => "#eab308",
+            _ => "#334155",
+        };
+        kits.push(Uniforme {
+            camisa: third_color.to_owned(),
+            calcao: cor1.to_owned(),
+            meiao: third_color.to_owned(),
+        });
+    }
+    kits
+}
+
+fn country_colors(code: &str) -> Cores {
+    let (p, s) = match code {
+        "BRA" => ("#ffdf00", "#009c3b"),
+        "ARG" => ("#74acdf", "#ffffff"),
+        "POR" => ("#ff0000", "#006600"),
+        "ESP" => ("#aa151b", "#f1bf00"),
+        "FRA" => ("#002395", "#ffffff"),
+        "ALE" => ("#ffffff", "#000000"),
+        "ITA" => ("#0066cc", "#ffffff"),
+        "ING" => ("#ffffff", "#cf081f"),
+        "URU" => ("#5eb3e4", "#000000"),
+        "COL" => ("#fcd116", "#003893"),
+        _ => ("#1b2a49", "#d9e2ec"),
+    };
+    Cores {
+        primaria: p.to_owned(),
+        secundaria: s.to_owned(),
+    }
+}
+
+fn add_club_assets(
+    files: &mut Files,
+    stats: &mut ConvertStats,
+    assets: &BfAssetIndex,
+    file_ref: &str,
+    club_id: &str,
+    with_mini: bool,
+) -> Result<()> {
+    let key = file_ref.to_lowercase();
+    if let Some(bytes) = read_valid_png(assets.team_escudos.get(&key))? {
+        files.insert(format!("assets/escudos/{club_id}.png"), bytes);
+        stats.assets_escudos += 1;
+    }
+    if with_mini && let Some(bytes) = read_valid_png(assets.team_escudos_mini.get(&key))? {
+        files.insert(format!("assets/escudos-mini/{club_id}.png"), bytes);
+        stats.assets_escudos_mini += 1;
+    }
+    for (num, map) in [
+        (1u8, &assets.team_camisas1),
+        (2u8, &assets.team_camisas2),
+        (3u8, &assets.team_camisas3),
+    ] {
+        if let Some(bytes) = read_valid_png(map.get(&key))? {
+            files.insert(format!("assets/camisas/{club_id}-{num}.png"), bytes);
+            stats.assets_camisas += 1;
+        }
+    }
+    Ok(())
+}
+
+fn add_selecao_assets(
+    files: &mut Files,
+    stats: &mut ConvertStats,
+    assets: &BfAssetIndex,
+    code: &str,
+    slug: &str,
+) -> Result<()> {
+    let key = code.to_lowercase();
+    if let Some(bytes) = read_valid_png(assets.selecao_escudos.get(&key))? {
+        files.insert(format!("assets/escudos/{slug}.png"), bytes);
+        stats.assets_escudos += 1;
+    }
+    for (num, map) in [
+        (1u8, &assets.selecao_camisas1),
+        (2u8, &assets.selecao_camisas2),
+    ] {
+        if let Some(bytes) = read_valid_png(map.get(&key))? {
+            files.insert(format!("assets/camisas/{slug}-{num}.png"), bytes);
+            stats.assets_camisas += 1;
+        }
+    }
+    Ok(())
+}
+
+fn read_valid_png(path: Option<&std::path::PathBuf>) -> Result<Option<Vec<u8>>> {
+    let Some(path) = path else {
+        return Ok(None);
+    };
+    let bytes = fs::read(path).with_context(|| format!("lendo asset {}", path.display()))?;
+    if bytes.len() >= PNG_MAGIC.len() && &bytes[..PNG_MAGIC.len()] == PNG_MAGIC {
+        Ok(Some(bytes))
+    } else {
+        Ok(None)
+    }
+}
+
+/// Grava os arquivos desempacotados em um diretorio (opcional, para inspecao).
+pub fn write_files_dir(dir: &Path, files: &Files) -> Result<()> {
+    for (rel, bytes) in files {
+        let full = dir.join(rel);
+        if let Some(parent) = full.parent() {
+            fs::create_dir_all(parent)
+                .with_context(|| format!("criando diretorio {}", parent.display()))?;
+        }
+        fs::write(&full, bytes).with_context(|| format!("gravando {}", full.display()))?;
+    }
+    Ok(())
+}
+
+fn unique_slug(base: &str, used: &mut BTreeSet<String>) -> String {
+    if used.insert(base.to_owned()) {
+        return base.to_owned();
+    }
+    for n in 2u32.. {
+        let candidate = format!("{base}-{n}");
+        if used.insert(candidate.clone()) {
+            return candidate;
+        }
+    }
+    base.to_owned()
+}
+
+pub fn slugify(raw: &str, fallback: &str, max_len: usize) -> String {
+    let mut out = String::with_capacity(raw.len().min(max_len));
+    let mut prev_dash = true;
+    for ch in raw.chars() {
+        let mapped = match ch {
+            'a'..='z' | '0'..='9' => Some(ch),
+            'A'..='Z' => Some(ch.to_ascii_lowercase()),
+            'á' | 'à' | 'â' | 'ã' | 'ä' | 'å' | 'Á' | 'À' | 'Â' | 'Ã' | 'Ä' | 'Å' => {
+                Some('a')
+            }
+            'é' | 'è' | 'ê' | 'ë' | 'É' | 'È' | 'Ê' | 'Ë' => Some('e'),
+            'í' | 'ì' | 'î' | 'ï' | 'Í' | 'Ì' | 'Î' | 'Ï' => Some('i'),
+            'ó' | 'ò' | 'ô' | 'õ' | 'ö' | 'ø' | 'Ó' | 'Ò' | 'Ô' | 'Õ' | 'Ö' | 'Ø' | 'º' => {
+                Some('o')
+            }
+            'ú' | 'ù' | 'û' | 'ü' | 'Ú' | 'Ù' | 'Û' | 'Ü' => Some('u'),
+            'ç' | 'Ç' | 'ć' | 'č' => Some('c'),
+            'ñ' | 'Ñ' | 'ń' => Some('n'),
+            'ý' | 'ÿ' | 'Ý' => Some('y'),
+            'ş' | 'š' | 'Ş' | 'Š' => Some('s'),
+            'ž' | 'ź' | 'ż' => Some('z'),
+            'ğ' | 'Ğ' => Some('g'),
+            'ł' | 'Ł' => Some('l'),
+            '_' | '-' | ' ' | '.' | '/' => None,
+            _ => None,
+        };
+        if let Some(c) = mapped {
+            if out.len() >= max_len {
+                break;
+            }
+            out.push(c);
+            prev_dash = false;
+        } else if !prev_dash && !out.is_empty() && out.len() + 1 < max_len {
+            out.push('-');
+            prev_dash = true;
+        }
+    }
+    while out.ends_with('-') {
+        out.pop();
+    }
+    if out.is_empty() {
+        fallback.to_owned()
+    } else {
+        out
+    }
+}

@@ -45,6 +45,7 @@ fn cenario() -> Result<(World, MatchInput), CoreError> {
             var_padrao_ativo: disponivel,
             impedimento_semiautomatico: semiautomatico,
             fases: Vec::new(),
+            estado: None,
             var_revisa_escanteio: escanteio,
         };
         let competicao = Competition { origem: None, def };

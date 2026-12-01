@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::de::DeserializeOwned;
 use uaifoot_core::Slug;
 use uaifoot_rules::{
-    Attribute, Calendario, CompetitionDef, HomeRule, LawsDef, PlayerRulesDef, Position,
-    RatingTableDef, RecoveryRules, RegrasTatica, ReviewablePlay, RuleSet, StageDef,
+    Attribute, Calendario, CompetitionDef, EntrySource, HomeRule, LawsDef, PlayerRulesDef,
+    Position, RatingTableDef, RecoveryRules, RegrasTatica, ReviewablePlay, RuleSet, StageDef,
 };
 
 use crate::manifest::MANIFEST_PATH;
@@ -14,6 +14,8 @@ use crate::schema::{
     self, Amistoso, Arbitro, CalendarioAno, Clube, Cores, Estadio, Jogador, Selecao, Setor,
 };
 use crate::{Files, PackError};
+
+mod entries;
 
 /// Duracao maxima de uma checagem do VAR, em segundos.
 const MAX_CHECAGEM_S: u16 = 600;
@@ -52,6 +54,9 @@ pub struct Records {
     pub clubes: BTreeMap<String, Clube>,
     /// Por ano (o do nome `calendario-<ano>.ron`).
     pub amistosos: BTreeMap<u16, Vec<Amistoso>>,
+    /// Assets opcionais em PNG (`assets/escudos/<id>.png`, `assets/escudos-mini/<id>.png`,
+    /// `assets/camisas/<id>-<1|2|3>.png`).
+    pub assets: BTreeMap<String, Vec<u8>>,
 }
 
 /// Le todos os arquivos (menos o manifesto) e valida o conjunto.
@@ -66,6 +71,8 @@ pub fn validate(files: &Files) -> Result<Records, PackError> {
     }
     check_references(&records)?;
     check_competition_var(&records)?;
+    // antes das fases: um erro de vaga aponta a fonte, nao so a contagem
+    entries::check_entries(&records)?;
     check_stages(&records)?;
     check_friendlies(&records)?;
     check_referees(&records)?;
@@ -118,6 +125,10 @@ fn parse(files: &Files) -> Result<Records, PackError> {
             r.amistosos.insert(ano, calendario.amistosos);
             continue;
         }
+        if let Some(subpath) = path.strip_prefix("assets/") {
+            parse_asset(&mut r.assets, path, subpath, bytes)?;
+            continue;
+        }
         let (dir, file) = path.split_once('/').ok_or_else(unknown)?;
         let (stem, ext) = file.rsplit_once('.').ok_or_else(unknown)?;
         match (dir, ext) {
@@ -157,6 +168,47 @@ fn parse(files: &Files) -> Result<Records, PackError> {
         });
     }
     Ok(r)
+}
+
+/// Assinatura de arquivo PNG.
+const PNG_MAGIC: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
+
+/// Valida o caminho e o cabecalho PNG de um asset opcional em `assets/`.
+fn parse_asset(
+    assets: &mut BTreeMap<String, Vec<u8>>,
+    path: &str,
+    subpath: &str,
+    bytes: &[u8],
+) -> Result<(), PackError> {
+    let unknown = || PackError::InvalidPath {
+        caminho: path.to_owned(),
+        motivo: "asset fora do formato do pack",
+    };
+    let (kind, file) = subpath.split_once('/').ok_or_else(unknown)?;
+    let stem = file.strip_suffix(".png").ok_or_else(unknown)?;
+    let entity_id = asset_entity_id(kind, stem).ok_or_else(unknown)?;
+    check_id(path, entity_id)?;
+    if bytes.len() < PNG_MAGIC.len() || &bytes[..PNG_MAGIC.len()] != PNG_MAGIC {
+        return Err(invalid(
+            path,
+            entity_id,
+            "asset deve ser um arquivo PNG valido",
+        ));
+    }
+    assets.insert(path.to_owned(), bytes.to_vec());
+    Ok(())
+}
+
+/// Extrai o `id` da entidade (clube ou selecao) a partir de `(pasta, stem)` em `assets/`.
+fn asset_entity_id<'a>(kind: &str, stem: &'a str) -> Option<&'a str> {
+    match kind {
+        "escudos" | "escudos-mini" => Some(stem),
+        "camisas" => {
+            let (id, kit) = stem.rsplit_once('-')?;
+            matches!(kit, "1" | "2" | "3").then_some(id)
+        }
+        _ => None,
+    }
 }
 
 /// O ano de um caminho `calendario-<AAAA>.ron`.
@@ -693,12 +745,19 @@ pub fn validate_stage(
     let recusa = |motivo| {
         let caminho = caminho.to_owned();
         match fase {
-            StageDef::League(_) => PackError::InvalidCompetition { caminho, motivo },
+            StageDef::League(_) | StageDef::Groups(_) => {
+                PackError::InvalidCompetition { caminho, motivo }
+            }
             _ => PackError::InvalidBracket { caminho, motivo },
         }
     };
     fase.validate().map_err(recusa)?;
-    if usize::from(fase.clubes()) != participantes {
+    let fixa_errada = fase
+        .entrada()
+        .fontes()
+        .iter()
+        .any(|f| matches!(f, EntrySource::Fixed(n) if usize::from(*n) != participantes));
+    if fixa_errada {
         return Err(recusa("entrada Fixed difere do numero de participantes"));
     }
     // ano comum: o dia precisa existir em todo ano
@@ -890,6 +949,11 @@ fn check_references(r: &Records) -> Result<(), PackError> {
         return Err(invalid(CALENDAR_PATH, "calendario", "virada invalida"));
     }
     let mut seen = BTreeSet::new();
+    for id in &r.calendario.ranking_cbf {
+        check_ref(&r.clubes, "clube", CALENDAR_PATH, "ranking_cbf", id)?;
+        unique(&mut seen, "clube no ranking", CALENDAR_PATH, id)?;
+    }
+    seen.clear();
     for id in &r.calendario.competicoes {
         check_ref(
             &r.competicoes,
@@ -899,6 +963,22 @@ fn check_references(r: &Records) -> Result<(), PackError> {
             id,
         )?;
         unique(&mut seen, "competicao", CALENDAR_PATH, id)?;
+    }
+    for path in r.assets.keys() {
+        if let Some(subpath) = path.strip_prefix("assets/")
+            && let Some((kind, file)) = subpath.split_once('/')
+            && let Some(stem) = file.strip_suffix(".png")
+            && let Some(entity_id) = asset_entity_id(kind, stem)
+            && !r.clubes.contains_key(entity_id)
+            && !r.selecoes.contains_key(entity_id)
+        {
+            return Err(PackError::UnknownReference {
+                caminho: path.clone(),
+                registro: entity_id.to_owned(),
+                tipo: "clube ou selecao",
+                id: entity_id.to_owned(),
+            });
+        }
     }
     Ok(())
 }

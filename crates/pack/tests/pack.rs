@@ -1392,3 +1392,437 @@ fn league_limits_of_phases_and_clubs_are_enforced() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn optional_png_assets_are_validated_and_exposed() -> TestResult {
+    let png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR".to_vec();
+    let mut files = sample()?;
+    files.insert(
+        "assets/escudos/atletico-brumavento.png".to_owned(),
+        png.clone(),
+    );
+    files.insert(
+        "assets/escudos-mini/atletico-brumavento.png".to_owned(),
+        png.clone(),
+    );
+    files.insert(
+        "assets/camisas/atletico-brumavento-1.png".to_owned(),
+        png.clone(),
+    );
+    files.insert("assets/escudos/valdoria.png".to_owned(), png.clone());
+
+    let (bytes, pack) = build(&files)?;
+    let reloaded = load_bytes(&bytes)?;
+    assert_eq!(pack, reloaded);
+    assert_eq!(reloaded.escudo("atletico-brumavento"), Some(png.as_slice()));
+    assert_eq!(
+        reloaded.escudo_mini("atletico-brumavento"),
+        Some(png.as_slice())
+    );
+    assert_eq!(
+        reloaded.camisa("atletico-brumavento", 1),
+        Some(png.as_slice())
+    );
+    assert_eq!(reloaded.camisa("atletico-brumavento", 2), None);
+    assert_eq!(reloaded.escudo("valdoria"), Some(png.as_slice()));
+
+    // PNG invalido e rejeitado
+    let mut bad_png = sample()?;
+    bad_png.insert(
+        "assets/escudos/atletico-brumavento.png".to_owned(),
+        b"not a png".to_vec(),
+    );
+    assert!(matches!(
+        rejected(&bad_png)?,
+        PackError::InvalidRecord { .. }
+    ));
+
+    // Referencia a clube/selecao inexistente e rejeitada
+    let mut unknown_ref = sample()?;
+    unknown_ref.insert(
+        "assets/escudos/clube-inexistente.png".to_owned(),
+        png.clone(),
+    );
+    assert!(matches!(
+        rejected(&unknown_ref)?,
+        PackError::UnknownReference { .. }
+    ));
+
+    // Camisa com numero fora de 1..=3 e rejeitada
+    let mut bad_kit = sample()?;
+    bad_kit.insert("assets/camisas/atletico-brumavento-4.png".to_owned(), png);
+    assert!(matches!(rejected(&bad_kit)?, PackError::InvalidPath { .. }));
+    Ok(())
+}
+
+#[test]
+fn validate_refuses_dependency_cycles_and_orphan_slots() -> TestResult {
+    let datas = "(mes: 5, dia: 1), (mes: 5, dia: 2), (mes: 5, dia: 3)";
+    let depois = "(mes: 6, dia: 1)";
+    let primeira = format!(
+        "League((entrada: Fixed(4), turnos: Unico, datas: [{datas}], \
+         desempates: [Points, DrawLot])),"
+    );
+    // o torneio de 4 clubes seguido de uma final alimentada por `entrada`
+    let with =
+        |entrada: &str, datas_final: &str, calendario: &str| -> Result<Files, Box<dyn Error>> {
+            let path = "competicoes/torneio-regional.ron";
+            let mut files = sample()?;
+            let text = String::from_utf8(files.get(path).ok_or("sem torneio")?.clone())?;
+            let fases = format!(
+                "var_disponivel: false, fases: [{primeira} Final((entrada: {entrada}, \
+             jogos: Single, mando: BetterSeed, sorteio: Seeded, datas: [{datas_final}]))],"
+            );
+            files.insert(
+                path.to_owned(),
+                text.replace("var_disponivel: false,", &fases).into_bytes(),
+            );
+            files.insert(
+                "calendario.ron".to_owned(),
+                format!(
+                    r#"(competicoes: [{calendario}], ranking_cbf: ["ferrolandia", "monte-farol"])"#
+                )
+                .into_bytes(),
+            );
+            Ok(files)
+        };
+    let origem = |comp: &str, fase: u8, de: u16, ate: u16| {
+        format!(
+            r#"FromOutcome(comp_id: "{comp}", stage_idx: {fase}, from_rank: {de}, to_rank: {ate})"#
+        )
+    };
+    let torneio = r#""torneio-regional""#;
+    let boa = origem("torneio-regional", 0, 1, 2);
+    build(&with(&boa, depois, torneio)?)?;
+    build(&with(
+        "CbfRanking(from_rank: 1, count: 2, exclude_comp: None)",
+        depois,
+        torneio,
+    )?)?;
+
+    // a final alimentada por ela mesma
+    let error = rejected(&with(
+        &origem("torneio-regional", 1, 1, 2),
+        depois,
+        torneio,
+    )?)?;
+    assert!(
+        matches!(&error, PackError::CycleDetected { competicao, fase: 1, vaga, ciclo, .. }
+            if competicao == "torneio-regional" && vaga.contains("stage_idx: 1")
+                && ciclo == "torneio-regional:1 -> torneio-regional:1"),
+        "{error}"
+    );
+    assert!(error.to_string().contains("competitions.cycle_detected"));
+    // excluir a propria competicao do ranking tambem e ciclo
+    let error = rejected(&with(
+        r#"CbfRanking(from_rank: 1, count: 2, exclude_comp: Some("torneio-regional"))"#,
+        depois,
+        torneio,
+    )?)?;
+    assert!(matches!(error, PackError::CycleDetected { .. }), "{error}");
+
+    for (entrada, datas_final, esperado) in [
+        (origem("fantasma", 0, 1, 2), depois, "inexistente"),
+        (
+            origem("torneio-regional", 7, 1, 2),
+            depois,
+            "fase de origem",
+        ),
+        (origem("torneio-regional", 0, 4, 5), depois, "posicoes fora"),
+        (origem("torneio-regional", 0, 0, 1), depois, "posicoes fora"),
+        (
+            format!("Combined([{boa}, {boa}])"),
+            depois,
+            "posicoes repetidas",
+        ),
+        (
+            format!("Combined([Combined([{boa}])])"),
+            depois,
+            "nao se aninha",
+        ),
+        ("Combined([])".to_owned(), depois, "sem fontes"),
+        (
+            r#"StateQualifiers(state: "ZZ", slots: 2)"#.to_owned(),
+            depois,
+            "nenhum campeonato estadual",
+        ),
+        (
+            "CbfRanking(from_rank: 2, count: 2, exclude_comp: None)".to_owned(),
+            depois,
+            "ranking_cbf",
+        ),
+        (
+            r#"CbfRanking(from_rank: 1, count: 2, exclude_comp: Some("fantasma"))"#.to_owned(),
+            depois,
+            "inexistente",
+        ),
+        // a final no dia da ultima rodada da origem nunca abriria
+        (boa.clone(), "(mes: 5, dia: 3)", "termina depois"),
+    ] {
+        let error = rejected(&with(&entrada, datas_final, torneio)?)?;
+        assert!(
+            matches!(&error, PackError::UnresolvedSlot { competicao, fase: 1, motivo, .. }
+                if competicao == "torneio-regional" && motivo.contains(esperado)),
+            "{esperado}: {error}"
+        );
+        assert!(error.to_string().contains("competitions.unresolved_slot"));
+    }
+
+    // a soma das vagas e exata
+    let error = rejected(&with(
+        &origem("torneio-regional", 0, 1, 3),
+        depois,
+        torneio,
+    )?)?;
+    assert!(matches!(error, PackError::InvalidBracket { .. }), "{error}");
+    // origem fora do calendario de quem e disputada
+    let mut files = with(&origem("liga-valdoria", 0, 1, 2), depois, torneio)?;
+    let path = "competicoes/liga-valdoria.ron";
+    let text = String::from_utf8(files.get(path).ok_or("sem liga")?.clone())?;
+    let fase = format!(
+        "var_revisa_escanteio: true, fases: [{}],",
+        primeira.replace("Fixed(4)", "Fixed(8)").replace(
+            datas,
+            &(1..=7)
+                .map(|d| format!("(mes: 4, dia: {d})"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    );
+    files.insert(
+        path.to_owned(),
+        text.replace("var_revisa_escanteio: true,", &fase)
+            .into_bytes(),
+    );
+    let error = rejected(&files)?;
+    assert!(error.to_string().contains("fora do calendario"), "{error}");
+    // ciclo entre duas competicoes
+    files.insert(
+        "calendario.ron".to_owned(),
+        br#"(competicoes: ["liga-valdoria", "torneio-regional"])"#.to_vec(),
+    );
+    let text = String::from_utf8(files.get(path).ok_or("sem liga")?.clone())?;
+    files.insert(
+        path.to_owned(),
+        text.replace("Fixed(8)", &origem("torneio-regional", 1, 1, 2))
+            .into_bytes(),
+    );
+    let torneio_path = "competicoes/torneio-regional.ron";
+    let text = String::from_utf8(files.get(torneio_path).ok_or("sem torneio")?.clone())?;
+    files.insert(
+        torneio_path.to_owned(),
+        text.replace("Fixed(4)", &origem("liga-valdoria", 0, 1, 2))
+            .into_bytes(),
+    );
+    let error = rejected(&files)?;
+    assert!(
+        matches!(&error, PackError::CycleDetected { ciclo, .. }
+            if ciclo.contains("liga-valdoria:0") && ciclo.contains("torneio-regional:")),
+        "{error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn validate_checks_group_stages() -> TestResult {
+    let path = "competicoes/torneio-regional.ron";
+    let with =
+        |grupos: u16, extra: &str, liga: &str, estados: &[&str]| -> Result<Files, Box<dyn Error>> {
+            let mut files = sample()?;
+            let text = String::from_utf8(files.get(path).ok_or("sem torneio")?.clone())?;
+            let fases = format!(
+                "var_disponivel: false, fases: [Groups((grupos: {grupos}, {extra} \
+             liga: (entrada: Fixed(4), turnos: Unico, datas: [(mes: 1, dia: 10)], \
+             desempates: [Points, DrawLot], {liga})))],"
+            );
+            files.insert(
+                path.to_owned(),
+                text.replace("var_disponivel: false,", &fases).into_bytes(),
+            );
+            for (clube, uf) in [
+                "atletico-brumavento",
+                "cacimba-dourada",
+                "ferrolandia",
+                "jatoba-rubro",
+            ]
+            .iter()
+            .zip(estados)
+            {
+                let path = format!("clubes/{clube}.json");
+                let json = String::from_utf8(files.get(&path).ok_or("sem clube")?.clone())?;
+                let json = json.replacen('{', &format!(r#"{{"estado":"{uf}","#), 1);
+                files.insert(path, json.into_bytes());
+            }
+            Ok(files)
+        };
+    let teto = "restricao: (max_per_state: Some(1), regional: true),";
+    let metade = ["MG", "MG", "SP", "SP"];
+    build(&with(2, teto, "", &metade)?)?;
+    for (files, esperado) in [
+        (with(3, "", "", &[])?, "grupos iguais"),
+        (with(2, teto, "", &[])?, "sem estado"),
+        (
+            with(2, teto, "", &["MG", "MG", "MG", "SP"])?,
+            "demais de uma UF",
+        ),
+        (
+            with(1, "pareamento: CrossGroup,", "", &[])?,
+            "numero par de grupos",
+        ),
+        (
+            with(
+                2,
+                "",
+                "zonas: [(from_pos: 1, to_pos: 3, label: \"Z\", kind: Neutral)],",
+                &[],
+            )?,
+            "zona fora",
+        ),
+    ] {
+        let error = rejected(&files)?;
+        assert!(
+            matches!(&error, PackError::InvalidCompetition { caminho, motivo }
+                if caminho == path && motivo.contains(esperado)),
+            "{esperado}: {error}"
+        );
+    }
+    let error = rejected(&with(2, "", "zera_pontos: false,", &[])?)?;
+    assert!(
+        matches!(&error, PackError::UnresolvedSlot { motivo, .. }
+            if motivo.contains("so se herdam")),
+        "{error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn validate_refuses_each_bad_origin() -> TestResult {
+    // tres competicoes de 4 clubes: `fases` de cada uma e o resto da definicao
+    let with = |defs: [(&str, String); 3], ranking: &str| -> Result<Files, Box<dyn Error>> {
+        let mut files = sample()?;
+        for (id, (extra, fases)) in ["x", "y", "z"].iter().zip(defs) {
+            let texto = format!(
+                r#"(id: "{id}", nome: "{id}", regras: "padrao", participantes: [
+                "atletico-brumavento", "cacimba-dourada", "ferrolandia", "jatoba-rubro"],
+                {extra} fases: [{fases}])"#
+            );
+            let texto = if texto.contains("valid_from") {
+                texto
+            } else {
+                texto.replace("fases:", "valid_from: 2027, valid_until: None, fases:")
+            };
+            files.insert(format!("competicoes/{id}.ron"), texto.into_bytes());
+        }
+        files.insert(
+            "calendario.ron".to_owned(),
+            format!(r#"(competicoes: ["x", "y", "z"], ranking_cbf: [{ranking}])"#).into_bytes(),
+        );
+        Ok(files)
+    };
+    let liga = |entrada: &str, mes: u8, extra: &str| {
+        format!(
+            "League((entrada: {entrada}, turnos: Unico, datas: [(mes: {mes}, dia: 1), \
+             (mes: {mes}, dia: 2), (mes: {mes}, dia: 3)], desempates: [Points, DrawLot], {extra})),"
+        )
+    };
+    let fixa = |mes| ("", liga("Fixed(4)", mes, ""));
+    let de = |comp: &str| {
+        format!(r#"FromOutcome(comp_id: "{comp}", stage_idx: 0, from_rank: 1, to_rank: 4)"#)
+    };
+    let ranking = r#""ferrolandia", "monte-farol", "porto-zimbro", "vila-quartzo""#;
+    let excluindo =
+        |comp: &str| format!(r#"CbfRanking(from_rank: 1, count: 4, exclude_comp: Some("{comp}"))"#);
+    let estadual = |slots: u16| format!(r#"StateQualifiers(state: "MG", slots: {slots})"#);
+    let mg = |mes| (r#"estado: Some("MG"),"#, liga("Fixed(4)", mes, ""));
+    // o controle
+    build(&with(
+        [("", liga(&de("y"), 6, "")), fixa(2), fixa(3)],
+        ranking,
+    )?)?;
+
+    let knockout = "Knockout((entrada: Fixed(4), jogos: Single, mando: Draw, sorteio: Open, \
+                    datas: [(mes: 1, dia: 1), (mes: 1, dia: 2)])),";
+    let herda = "zera_pontos: false,";
+    for (defs, esperado) in [
+        (
+            [
+                ("", liga(&de("y"), 6, "")),
+                (
+                    "valid_from: 2027, valid_until: Some(2027),",
+                    liga("Fixed(4)", 2, ""),
+                ),
+                fixa(3),
+            ],
+            "nao vale em todas",
+        ),
+        (
+            [("", liga("Fixed(0)", 6, "")), fixa(2), fixa(3)],
+            "no maximo uma fonte Fixed",
+        ),
+        (
+            [
+                ("", liga("Combined([Fixed(4), Fixed(4)])", 6, "")),
+                fixa(2),
+                fixa(3),
+            ],
+            "no maximo uma fonte Fixed",
+        ),
+        (
+            [("", liga(&estadual(4), 6, "")), mg(2), mg(3)],
+            "mais de um campeonato estadual",
+        ),
+        (
+            [("", liga(&estadual(5), 6, "")), mg(2), fixa(3)],
+            "nao tem clubes para as vagas",
+        ),
+        (
+            [("", liga(&de("y"), 6, herda)), fixa(2), fixa(3)],
+            "so se herdam",
+        ),
+        (
+            [
+                ("", format!("{knockout}{}", liga(&de("x"), 6, herda))),
+                fixa(2),
+                fixa(3),
+            ],
+            "so se herdam",
+        ),
+        // `y` excluida recebe clubes de `z`, que termina depois de `x` abrir
+        (
+            [
+                ("", liga(&excluindo("y"), 6, "")),
+                ("", liga(&de("z"), 9, "")),
+                fixa(7),
+            ],
+            "termina depois",
+        ),
+        (
+            [
+                ("", liga(&excluindo("y"), 6, "")),
+                ("", liga(&excluindo("z"), 5, "")),
+                fixa(2),
+            ],
+            "exclusao encadeada",
+        ),
+    ] {
+        let error = rejected(&with(defs, ranking)?)?;
+        assert!(
+            matches!(&error, PackError::UnresolvedSlot { competicao, motivo, .. }
+                if competicao == "x" && motivo.contains(esperado)),
+            "{esperado}: {error}"
+        );
+    }
+
+    let error = rejected(&with([fixa(1), fixa(2), fixa(3)], r#""fantasma""#)?)?;
+    assert!(
+        matches!(&error, PackError::UnknownReference { id, .. } if id == "fantasma"),
+        "{error}"
+    );
+    let repetido = r#""ferrolandia", "ferrolandia""#;
+    let error = rejected(&with([fixa(1), fixa(2), fixa(3)], repetido)?)?;
+    assert!(
+        matches!(&error, PackError::DuplicateId { id, .. } if id == "ferrolandia"),
+        "{error}"
+    );
+    Ok(())
+}

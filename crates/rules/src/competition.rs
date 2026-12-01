@@ -12,6 +12,10 @@ pub struct CompetitionDef {
     pub regras: String,
     /// `id`s dos clubes participantes.
     pub participantes: Vec<String>,
+    /// UF de quem e o campeonato estadual; as vagas
+    /// [`EntrySource::StateQualifiers`] saem da classificacao dele.
+    #[serde(default)]
+    pub estado: Option<String>,
     /// Primeira temporada em que a definicao vale.
     pub valid_from: u16,
     /// Ultima temporada; `None` = sem fim.
@@ -49,6 +53,11 @@ pub struct Calendario {
     /// Dia em que a temporada vira; `None` = sem virada.
     #[serde(default)]
     pub virada: Option<DiaDoAno>,
+    /// `id`s de clubes, do melhor para o pior: a origem das vagas
+    /// [`EntrySource::CbfRanking`].
+    // ponytail: lista fixa do pack; a Story 3.6 passa a calcular o ranking
+    #[serde(default)]
+    pub ranking_cbf: Vec<String>,
 }
 
 /// Um dia que existe todo ano (29/02 e recusado por `pack validate`).
@@ -96,11 +105,63 @@ pub struct ZoneDef {
     pub kind: ZoneKind,
 }
 
-/// De onde vem os participantes de uma fase.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+/// De onde vem os participantes de uma fase. A soma das vagas e o numero exato
+/// de clubes da fase.
+// O serde grava a posicao da declaracao: variante nova vai no fim.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum EntrySource {
     /// Numero fixo de clubes: os `participantes` da competicao.
     Fixed(u16),
+    /// As posicoes `from_rank..=to_rank` (1-based) da fase `stage_idx` de
+    /// `comp_id`, na mesma temporada. Em fase de grupos vem os primeiros de
+    /// cada grupo, depois os segundos, e assim por diante, cada leva por
+    /// campanha; em eliminatoria, o campeao (ou os vencedores) e depois os
+    /// eliminados, da ultima rodada para a primeira.
+    FromOutcome {
+        comp_id: String,
+        stage_idx: u8,
+        from_rank: u16,
+        to_rank: u16,
+    },
+    /// Os `slots` melhores do campeonato estadual de `state`, saltando quem ja
+    /// entrou por uma fonte anterior da mesma lista.
+    StateQualifiers { state: String, slots: u16 },
+    /// `count` clubes do ranking a partir de `from_rank`, saltando os de
+    /// `exclude_comp` e quem ja entrou por uma fonte anterior da mesma lista.
+    CbfRanking {
+        from_rank: u16,
+        count: u16,
+        exclude_comp: Option<String>,
+    },
+    /// Varias fontes, na ordem de campanha. Nao se aninha.
+    Combined(Vec<EntrySource>),
+}
+
+impl EntrySource {
+    /// As fontes simples, na ordem do pack.
+    pub fn fontes(&self) -> &[Self] {
+        match self {
+            Self::Combined(fontes) => fontes,
+            simples => std::slice::from_ref(simples),
+        }
+    }
+
+    /// Quantos clubes a entrada traz.
+    pub fn vagas(&self) -> u16 {
+        match self {
+            Self::Fixed(n) => *n,
+            Self::FromOutcome {
+                from_rank, to_rank, ..
+            } => to_rank
+                .checked_sub(*from_rank)
+                .map_or(0, |d| d.saturating_add(1)),
+            Self::StateQualifiers { slots, .. } => *slots,
+            Self::CbfRanking { count, .. } => *count,
+            Self::Combined(fontes) => fontes
+                .iter()
+                .fold(0, |soma, f| soma.saturating_add(f.vagas())),
+        }
+    }
 }
 
 /// Premio por posicao final, em centavos.
@@ -155,6 +216,121 @@ pub struct LeagueDef {
     /// Numero impar de clubes e aceito: cada rodada um clube folga.
     #[serde(default)]
     pub folga_prevista: bool,
+    /// `false` leva para esta fase a campanha das fases de origem (so com
+    /// entradas [`EntrySource::FromOutcome`] de ligas da mesma competicao).
+    #[serde(default = "sim")]
+    pub zera_pontos: bool,
+}
+
+fn sim() -> bool {
+    true
+}
+
+/// Restricoes da distribuicao dos clubes nos grupos.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GroupConstraint {
+    /// Teto de clubes da mesma UF por grupo.
+    #[serde(default)]
+    pub max_per_state: Option<u16>,
+    /// Grupos por proximidade (regiao, UF, ranking) em vez de sorteio.
+    #[serde(default)]
+    pub regional: bool,
+}
+
+/// Quem joga com quem numa fase de grupos.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub enum Pairing {
+    /// Todos contra todos dentro do grupo.
+    #[default]
+    IntraGroup,
+    /// Cada clube enfrenta todos os do grupo (ou conferencia) vizinho: 1o x 2o,
+    /// 3o x 4o... A classificacao segue por grupo.
+    CrossGroup,
+}
+
+/// Fase de grupos de mesmo tamanho. `liga.entrada` traz os clubes da fase
+/// inteira; zonas e premios valem por posicao dentro do grupo.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GroupsDef {
+    pub liga: LeagueDef,
+    pub grupos: u16,
+    #[serde(default)]
+    pub restricao: GroupConstraint,
+    #[serde(default)]
+    pub pareamento: Pairing,
+}
+
+impl GroupsDef {
+    /// Clubes por grupo.
+    pub fn tamanho(&self) -> u16 {
+        self.liga.clubes().checked_div(self.grupos).unwrap_or(0)
+    }
+
+    /// Numero de rodadas: as de uma liga do tamanho do grupo ou, no cruzamento,
+    /// uma por adversario (em dobro com returno).
+    pub fn rodadas(&self) -> usize {
+        let n = usize::from(self.tamanho());
+        match self.pareamento {
+            Pairing::IntraGroup => rodadas_de(n, self.liga.turnos),
+            Pairing::CrossGroup => n.saturating_mul(self.liga.turnos.vezes()),
+        }
+    }
+
+    /// Numero de partidas da fase.
+    pub fn jogos(&self) -> usize {
+        let (g, n) = (usize::from(self.grupos), usize::from(self.tamanho()));
+        let turno = match self.pareamento {
+            Pairing::IntraGroup => g * (n * n.saturating_sub(1) / 2),
+            Pairing::CrossGroup => g / 2 * n * n,
+        };
+        turno.saturating_mul(self.liga.turnos.vezes())
+    }
+
+    pub fn validate(&self) -> Result<(), &'static str> {
+        let n = self.liga.clubes();
+        if !(2..=MAX_CLUBES_LIGA).contains(&n) {
+            return Err("a fase de grupos precisa de 2 a 256 clubes");
+        }
+        if self.grupos == 0 || !n.is_multiple_of(self.grupos) || self.tamanho() < 2 {
+            return Err("os clubes precisam formar grupos iguais de ao menos 2");
+        }
+        match self.pareamento {
+            Pairing::CrossGroup if !self.grupos.is_multiple_of(2) => {
+                return Err("o cruzamento precisa de um numero par de grupos");
+            }
+            Pairing::IntraGroup
+                if !self.tamanho().is_multiple_of(2) && !self.liga.folga_prevista =>
+            {
+                return Err("numero impar de clubes sem folga prevista");
+            }
+            _ => {}
+        }
+        if self.restricao.max_per_state == Some(0) {
+            return Err("max_per_state deve ser ao menos 1");
+        }
+        self.liga.validar(self.tamanho(), self.rodadas())
+    }
+}
+
+impl Turnos {
+    fn vezes(self) -> usize {
+        match self {
+            Self::Unico => 1,
+            Self::TurnoEReturno => 2,
+        }
+    }
+}
+
+/// `n - 1` rodadas por turno com `n` par, `n` com folga.
+fn rodadas_de(n: usize, turnos: Turnos) -> usize {
+    let turno = if n.is_multiple_of(2) {
+        n.saturating_sub(1)
+    } else {
+        n
+    };
+    turno.saturating_mul(turnos.vezes())
 }
 
 /// Maximo de clubes de uma chave eliminatoria.
@@ -217,9 +393,7 @@ pub struct EliminationDef {
 impl EliminationDef {
     /// Numero de clubes da fase.
     pub fn clubes(&self) -> u16 {
-        match self.entrada {
-            EntrySource::Fixed(n) => n,
-        }
+        self.entrada.vagas()
     }
 
     /// As regras comuns as tres fases eliminatorias, para `rodadas` rodadas.
@@ -255,28 +429,24 @@ pub enum StageDef {
     Playoff(EliminationDef),
     /// Um unico confronto entre dois clubes.
     Final(EliminationDef),
+    Groups(GroupsDef),
 }
 
 impl LeagueDef {
     /// Numero de clubes da fase.
     pub fn clubes(&self) -> u16 {
-        match self.entrada {
-            EntrySource::Fixed(n) => n,
-        }
+        self.entrada.vagas()
     }
 
     /// Numero de rodadas: `n - 1` por turno com `n` par, `n` com folga.
     pub fn rodadas(&self) -> usize {
+        rodadas_de(usize::from(self.clubes()), self.turnos)
+    }
+
+    /// Numero de partidas da liga.
+    pub fn jogos(&self) -> usize {
         let n = usize::from(self.clubes());
-        let turno = if n.is_multiple_of(2) {
-            n.saturating_sub(1)
-        } else {
-            n
-        };
-        match self.turnos {
-            Turnos::Unico => turno,
-            Turnos::TurnoEReturno => turno.saturating_mul(2),
-        }
+        (n * n.saturating_sub(1) / 2).saturating_mul(self.turnos.vezes())
     }
 
     /// Recusa definicoes que o motor nao sabe executar; o motivo e fixo para
@@ -290,7 +460,12 @@ impl LeagueDef {
         if !n.is_multiple_of(2) && !self.folga_prevista {
             return Err("numero impar de clubes sem folga prevista");
         }
-        if self.datas.len() != self.rodadas() {
+        self.validar(n, self.rodadas())
+    }
+
+    /// As regras comuns a liga e aos grupos: `linhas` e o tamanho da tabela.
+    fn validar(&self, linhas: u16, rodadas: usize) -> Result<(), &'static str> {
+        if self.datas.len() != rodadas {
             return Err("a liga precisa de exatamente uma data por rodada");
         }
         if !self
@@ -317,7 +492,7 @@ impl LeagueDef {
             return Err("o ultimo desempate deve ser o sorteio");
         }
         for (i, z) in self.zonas.iter().enumerate() {
-            if z.from_pos == 0 || z.from_pos > z.to_pos || z.to_pos > n {
+            if z.from_pos == 0 || z.from_pos > z.to_pos || z.to_pos > linhas {
                 return Err("zona fora da tabela");
             }
             let sobrepoe = |o: &ZoneDef| o.from_pos <= z.to_pos && z.from_pos <= o.to_pos;
@@ -325,7 +500,11 @@ impl LeagueDef {
                 return Err("zonas sobrepostas");
             }
         }
-        if self.premios.iter().any(|p| p.posicao == 0 || p.posicao > n) {
+        if self
+            .premios
+            .iter()
+            .any(|p| p.posicao == 0 || p.posicao > linhas)
+        {
             return Err("premio para posicao fora da tabela");
         }
         Ok(())
@@ -333,11 +512,26 @@ impl LeagueDef {
 }
 
 impl StageDef {
+    /// De onde vem os clubes da fase.
+    pub fn entrada(&self) -> &EntrySource {
+        match self {
+            Self::League(l) => &l.entrada,
+            Self::Groups(g) => &g.liga.entrada,
+            Self::Knockout(e) | Self::Playoff(e) | Self::Final(e) => &e.entrada,
+        }
+    }
+
     /// Numero de clubes da fase.
     pub fn clubes(&self) -> u16 {
+        self.entrada().vagas()
+    }
+
+    /// Pontuacao e desempates das fases de pontos (liga ou grupos).
+    pub fn liga(&self) -> Option<&LeagueDef> {
         match self {
-            Self::League(l) => l.clubes(),
-            Self::Knockout(e) | Self::Playoff(e) | Self::Final(e) => e.clubes(),
+            Self::League(l) => Some(l),
+            Self::Groups(g) => Some(&g.liga),
+            Self::Knockout(_) | Self::Playoff(_) | Self::Final(_) => None,
         }
     }
 
@@ -345,6 +539,7 @@ impl StageDef {
     pub fn datas(&self) -> &[DiaDoAno] {
         match self {
             Self::League(l) => &l.datas,
+            Self::Groups(g) => &g.liga.datas,
             Self::Knockout(e) | Self::Playoff(e) | Self::Final(e) => &e.datas,
         }
     }
@@ -352,7 +547,7 @@ impl StageDef {
     /// A definicao e o numero de rodadas de uma fase eliminatoria.
     pub fn eliminatoria(&self) -> Option<(&EliminationDef, usize)> {
         match self {
-            Self::League(_) => None,
+            Self::League(_) | Self::Groups(_) => None,
             // log2 do numero de clubes
             Self::Knockout(e) => Some((e, e.clubes().checked_ilog2().unwrap_or(0) as usize)),
             Self::Playoff(e) | Self::Final(e) => Some((e, 1)),
@@ -362,6 +557,7 @@ impl StageDef {
     pub fn validate(&self) -> Result<(), &'static str> {
         match self {
             Self::League(l) => l.validate(),
+            Self::Groups(g) => g.validate(),
             Self::Final(e) if e.clubes() != 2 => Err("a final precisa de exatamente 2 clubes"),
             Self::Knockout(e) | Self::Playoff(e) | Self::Final(e) => {
                 e.validate(self.eliminatoria().map_or(0, |(_, rodadas)| rodadas))

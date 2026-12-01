@@ -2,7 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::competitions::{apurar_confronto, check_chave, check_clubes};
+use crate::competitions::{
+    apurar_confronto, check_chave, check_clubes, conferir_grupos, herdar_campanha,
+};
 use crate::tactics::{check_escalacao, check_estrutura, check_numeracao};
 use crate::{
     Chave, ClubId, Command, Confronto, CoreError, EntityId, EventPriority, FaseId, GameEventKind,
@@ -179,11 +181,17 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             fase,
             temporada,
             clubes,
+            grupos,
         } => {
+            let stage = world.fase_def(fase)?;
+            stage
+                .validate()
+                .map_err(|motivo| CoreError::InvalidCompetition { motivo })?;
             check_clubes(world.liga_def(fase)?, &clubes)?;
             for &clube in &clubes {
                 world.clubes.get(clube)?;
             }
+            conferir_grupos(world, stage, &clubes, &grupos)?;
             if world
                 .ligas
                 .get(&fase)
@@ -193,10 +201,13 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
                     motivo: "fase ja aberta nesta temporada",
                 });
             }
+            let herdado = herdar_campanha(world, fase, temporada, &clubes)?;
             let liga = Liga {
                 temporada,
                 clubes,
                 registro: Default::default(),
+                grupos,
+                herdado,
             };
             world.ligas.insert(fase, liga);
         }

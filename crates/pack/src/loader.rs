@@ -35,6 +35,32 @@ pub struct Pack {
     pub arbitros: Arena<RefereeId, Arbitro<NationId>>,
     /// Em ordem de `(data, mandante, visitante)`.
     pub amistosos: Vec<Amistoso<ClubId, Date>>,
+    /// Assets opcionais em PNG (`assets/escudos/<id>.png`, `assets/escudos-mini/<id>.png`,
+    /// `assets/camisas/<id>-<1|2|3>.png`).
+    pub assets: BTreeMap<String, Vec<u8>>,
+}
+
+impl Pack {
+    /// Escudo PNG opcional de um clube ou selecao (`assets/escudos/<id>.png`).
+    pub fn escudo(&self, id: &str) -> Option<&[u8]> {
+        self.assets
+            .get(&format!("assets/escudos/{id}.png"))
+            .map(Vec::as_slice)
+    }
+
+    /// Mini-escudo PNG opcional de um clube ou selecao (`assets/escudos-mini/<id>.png`).
+    pub fn escudo_mini(&self, id: &str) -> Option<&[u8]> {
+        self.assets
+            .get(&format!("assets/escudos-mini/{id}.png"))
+            .map(Vec::as_slice)
+    }
+
+    /// Camisa PNG opcional (`numero` em `1..=3`: `assets/camisas/<id>-<numero>.png`).
+    pub fn camisa(&self, id: &str, numero: u8) -> Option<&[u8]> {
+        self.assets
+            .get(&format!("assets/camisas/{id}-{numero}.png"))
+            .map(Vec::as_slice)
+    }
 }
 
 /// Le um `.uaipack`.
@@ -151,6 +177,8 @@ fn index(manifest: PackManifest, records: Records) -> Result<Pack, PackError> {
             tecnico: coach,
             profissionais,
             juniores,
+            estado: clube.estado,
+            regiao: clube.regiao,
         };
         insert(&mut clubes, ClubId(n), loaded)?;
     }
@@ -196,6 +224,7 @@ fn index(manifest: PackManifest, records: Records) -> Result<Pack, PackError> {
         tecnicos,
         arbitros,
         amistosos,
+        assets: records.assets,
     })
 }
 
@@ -338,6 +367,8 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
             tecnico: c.tecnico,
             profissionais: c.profissionais.clone(),
             juniores: c.juniores.clone(),
+            estado: c.estado.clone(),
+            regiao: c.regiao.clone(),
             escalacao: None,
             numeracao: BTreeMap::new(),
         };

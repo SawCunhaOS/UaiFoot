@@ -210,6 +210,8 @@ pub(crate) fn world() -> Result<World, CoreError> {
             juniores: Vec::new(),
             escalacao: None,
             numeracao: Default::default(),
+            estado: None,
+            regiao: None,
         };
         world.clubes.insert(ClubId(club), clube)?;
     }

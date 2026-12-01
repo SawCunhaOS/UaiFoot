@@ -7,8 +7,10 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use uaifoot_core::Date;
-use uaifoot_core::rules::{Familiarity, Position, TraitId};
-pub use uaifoot_core::{Attributes, Cores, Setor, Uniforme};
+pub use uaifoot_core::rules::{Familiarity, Position, TraitId};
+pub use uaifoot_core::{
+    Attributes, Cores, GoalkeeperAttrs, MentalAttrs, PhysicalAttrs, Setor, TechnicalAttrs, Uniforme,
+};
 
 /// Um registro de `arbitros.json`, que e a lista deles.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -97,6 +99,11 @@ pub struct Clube<N = String, T = Pessoa, J = Jogador> {
     pub tecnico: T,
     pub profissionais: Vec<J>,
     pub juniores: Vec<J>,
+    /// UF do clube.
+    #[serde(default)]
+    pub estado: Option<String>,
+    #[serde(default)]
+    pub regiao: Option<String>,
 }
 
 /// `estadios/<id>.json`.

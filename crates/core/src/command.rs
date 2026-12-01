@@ -152,6 +152,8 @@ pub enum Command {
         fase: FaseId,
         temporada: u16,
         clubes: Vec<ClubId>,
+        /// Os grupos de uma fase de grupos; vazio numa liga.
+        grupos: Vec<Vec<ClubId>>,
     },
     /// Soma a classificacao e a artilharia de um jogo encerrado da fase.
     RegistrarJogoLiga {

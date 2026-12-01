@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 15;
+pub const FORMAT_VERSION: u32 = 16;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 
@@ -144,8 +144,9 @@ mod tests {
         Celula, Formation, FormationId, Funcao, PesosSetores, PlayStyle, Posture, RegrasTatica,
     };
     use uaifoot_core::rules::{
-        DrawConstraint, EliminationDef, EntrySource, HomeRule, LeagueDef, LegMode, PointsDef,
-        PrizeRule, StageDef, Tiebreaker, Turnos, ZoneDef, ZoneKind,
+        DrawConstraint, EliminationDef, EntrySource, GroupConstraint, GroupsDef, HomeRule,
+        LeagueDef, LegMode, Pairing, PointsDef, PrizeRule, StageDef, Tiebreaker, Turnos, ZoneDef,
+        ZoneKind,
     };
     use uaifoot_core::{
         Arena, Attributes, Atuacao, Chave, Club, ClubId, Coach, CoachId, Competition,
@@ -156,7 +157,7 @@ mod tests {
         TechnicalAttrs, TipoPartida, Uniforme, UserCommand, World,
     };
     use uaifoot_core::{Escalacao, GridSlotAssignment, Instrucao, SetPieceTakers};
-    use uaifoot_core::{FaseId, LeagueRecord, Liga, PartidaLiga};
+    use uaifoot_core::{FaseId, LeagueRecord, Liga, Linha, PartidaLiga};
 
     use super::*;
     use crate::{ReplayAction, ReplayEntry, ReplayStamp};
@@ -285,6 +286,7 @@ mod tests {
                 nome: "Copa".to_owned(),
                 regras: "padrao".to_owned(),
                 participantes: vec!["a-1".to_owned()],
+                estado: Some("MG".to_owned()),
                 valid_from: 2000,
                 valid_until: Some(2001),
                 var_disponivel: true,
@@ -309,6 +311,42 @@ mod tests {
                             valor: 100,
                         }],
                         folga_prevista: true,
+                        zera_pontos: false,
+                    }),
+                    StageDef::Groups(GroupsDef {
+                        liga: LeagueDef {
+                            entrada: EntrySource::Combined(vec![
+                                EntrySource::FromOutcome {
+                                    comp_id: "copa".to_owned(),
+                                    stage_idx: 0,
+                                    from_rank: 1,
+                                    to_rank: 2,
+                                },
+                                EntrySource::StateQualifiers {
+                                    state: "MG".to_owned(),
+                                    slots: 1,
+                                },
+                                EntrySource::CbfRanking {
+                                    from_rank: 1,
+                                    count: 1,
+                                    exclude_comp: Some("copa".to_owned()),
+                                },
+                            ]),
+                            turnos: Turnos::Unico,
+                            datas: vec![DiaDoAno { mes: 1, dia: 9 }],
+                            pontos: PointsDef::default(),
+                            desempates: vec![Tiebreaker::DrawLot],
+                            zonas: Vec::new(),
+                            premios: Vec::new(),
+                            folga_prevista: false,
+                            zera_pontos: true,
+                        },
+                        grupos: 2,
+                        restricao: GroupConstraint {
+                            max_per_state: Some(3),
+                            regional: true,
+                        },
+                        pareamento: Pairing::CrossGroup,
                     }),
                     StageDef::Final(EliminationDef {
                         entrada: EntrySource::Fixed(2),
@@ -338,6 +376,8 @@ mod tests {
             juniores: vec![PlayerId(5)],
             escalacao: Some(escalacao.clone()),
             numeracao: [(PlayerId(4), 10)].into(),
+            estado: Some("MG".to_owned()),
+            regiao: Some("sudeste".to_owned()),
         };
         let player = Player {
             origem: origem.clone(),
@@ -415,6 +455,7 @@ mod tests {
             calendario: Calendario {
                 competicoes: vec!["copa".to_owned()],
                 virada: Some(DiaDoAno { mes: 12, dia: 31 }),
+                ranking_cbf: vec!["a-1".to_owned()],
             },
             selecoes: one(
                 pais,
@@ -498,6 +539,20 @@ mod tests {
                         }],
                         gols: [(PlayerId(4), (ClubId(1), 2))].into(),
                     },
+                    grupos: vec![vec![ClubId(1)], vec![ClubId(2)]],
+                    herdado: vec![Linha {
+                        clube: ClubId(1),
+                        posicao: 1,
+                        jogos: 2,
+                        vitorias: 1,
+                        empates: 1,
+                        derrotas: 0,
+                        gols_pro: 3,
+                        gols_contra: 1,
+                        pontos: 4,
+                        vermelhos: 0,
+                        amarelos: 2,
+                    }],
                 },
             )]
             .into(),

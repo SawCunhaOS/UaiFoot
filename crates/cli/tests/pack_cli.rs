@@ -624,3 +624,23 @@ fn calibrate_cli_validates_inputs_documents_bands_and_is_deterministic() -> Test
     );
     Ok(())
 }
+
+#[test]
+fn validate_names_the_competition_and_the_orphan_slot() -> TestResult {
+    let source = scratch("orphan-slot")?.join("source");
+    copy(&sample(), &source)?;
+    let path = source.join("competicoes/torneio-regional.ron");
+    let text = fs::read_to_string(&path)?.replace(
+        "var_disponivel: false,",
+        r#"var_disponivel: false, fases: [Final((
+            entrada: FromOutcome(comp_id: "fantasma", stage_idx: 0, from_rank: 1, to_rank: 2),
+            jogos: Single, mando: Draw, sorteio: Open, datas: [(mes: 5, dia: 1)]))],"#,
+    );
+    fs::write(&path, text)?;
+    let validate = uaifoot().args(["pack", "validate"]).arg(&source).output()?;
+    assert_rejected(
+        validate,
+        "competitions.unresolved_slot: competicao \"torneio-regional\", fase 0, \
+         vaga #0 FromOutcome { comp_id: \"fantasma\"",
+    )
+}
