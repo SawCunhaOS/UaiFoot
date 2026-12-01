@@ -225,6 +225,9 @@ fn mundo() -> Result<World, Box<dyn std::error::Error>> {
         var_padrao_ativo: false,
         impedimento_semiautomatico: false,
         var_revisa_escanteio: false,
+        window: None,
+        world_cup_pause: false,
+        exclude_continental: false,
         fases: vec![StageDef::League(base)],
     };
     w.competicoes
@@ -402,6 +405,22 @@ fn a_vaga_de_quem_ja_entrou_passa_ao_seguinte() -> R {
     // sem clubes para repassar, e erro
     let entrada = EntrySource::Combined(vec![estadual(3), de("base", 0, 1, 2)]);
     assert!(resolve(&w, &entrada).is_err());
+    Ok(())
+}
+
+#[test]
+fn o_classificado_continental_cede_a_vaga_por_origem_e_por_estadual() -> R {
+    let mut w = mundo()?;
+    w.ligas.insert(FASE, encerrada());
+    w.calendario.conmebol = vec!["c0".to_owned()];
+    // sem a flag a lista nao pesa
+    assert_eq!(resolve(&w, &estadual(2))?, Some(ids(&[0, 1])));
+    w.competicoes
+        .get_mut(CompetitionId(0))?
+        .def
+        .exclude_continental = true;
+    assert_eq!(resolve(&w, &de("base", 0, 1, 2))?, Some(ids(&[1, 2])));
+    assert_eq!(resolve(&w, &estadual(2))?, Some(ids(&[1, 2])));
     Ok(())
 }
 

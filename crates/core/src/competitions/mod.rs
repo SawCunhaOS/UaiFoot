@@ -8,7 +8,11 @@ pub mod league;
 
 use uaifoot_rules::StageDef;
 
-pub use calendar::{Fixture, TipoPartida, partidas_do_dia};
+pub use calendar::{
+    Agenda, CalendarError, FaseAgendada, Fixture, TipoPartida, agenda_do_mundo, agendar,
+    partidas_do_dia,
+};
+pub(crate) use calendar::{barrados, datas_da_fase};
 pub use groups::{Candidato, formar_grupos, gerar_rodadas_de_grupos};
 pub(crate) use groups::{conferir_grupos, herdar_campanha, resolver_entrada};
 pub use knockout::{
@@ -22,7 +26,7 @@ pub use league::{
     classificar_fase, comandos_de_calendario, gerar_rodadas,
 };
 
-use crate::{Command, CoreError, Date, Stage, Sumula, System, SystemTag, World};
+use crate::{Command, CoreError, Stage, Sumula, System, SystemTag, World};
 
 /// Na primeira etapa do dia, abre cada fase vigente do calendario cuja origem
 /// ja terminou: a liga ou os grupos ainda nao abertos no ano e a proxima
@@ -45,10 +49,26 @@ impl System for AberturaDeLigas {
         let Ok(temporada) = u16::try_from(world.data.year()) else {
             return Vec::new();
         };
+        let vale = |def: &uaifoot_rules::CompetitionDef| {
+            def.vigente(temporada) && world.calendario.competicoes.contains(&def.id)
+        };
+        // ponytail: recalculada a cada dia, e so se alguma fase nao traz datas;
+        // guardar no World se o perfil da Story 3.9 apontar
+        let aloca = world
+            .competicoes
+            .iter()
+            .any(|(_, c)| vale(&c.def) && c.def.fases.iter().any(|f| f.datas().is_empty()));
+        // o pack validate ja garantiu as datas: um mundo incoerente so deixa as
+        // fases sem datas por abrir
+        let agenda = if aloca {
+            agenda_do_mundo(world, temporada).unwrap_or_default()
+        } else {
+            Agenda::new()
+        };
         let mut commands = Vec::new();
         for (id, competicao) in world.competicoes.iter() {
             let def = &competicao.def;
-            if !def.vigente(temporada) || !world.calendario.competicoes.contains(&def.id) {
+            if !vale(def) {
                 continue;
             }
             for (indice, stage) in (0..).zip(&def.fases) {
@@ -58,7 +78,9 @@ impl System for AberturaDeLigas {
                 };
                 if stage.eliminatoria().is_some() {
                     // mesma tolerancia da liga: a fase incoerente fica sem abrir
-                    if let Ok(rodada) = comandos_da_rodada(world, self.seed, fase, temporada) {
+                    if let Ok(rodada) =
+                        comandos_da_rodada(world, self.seed, fase, temporada, &agenda)
+                    {
                         commands.extend(rodada);
                     }
                     continue;
@@ -72,7 +94,7 @@ impl System for AberturaDeLigas {
                 }
                 // ponytail: o pack ja foi validado; um mundo incoerente so deixa a
                 // fase sem abrir. Vira evento quando houver relatorio de erros.
-                if let Ok(abertura) = abrir(world, self.seed, fase, temporada) {
+                if let Ok(abertura) = abrir(world, self.seed, fase, temporada, &agenda) {
                     commands.extend(abertura);
                 }
             }
@@ -89,14 +111,11 @@ fn abrir(
     seed: u64,
     fase: FaseId,
     temporada: u16,
+    agenda: &Agenda,
 ) -> Result<Vec<Command>, CoreError> {
     let def = world.liga_def(fase)?;
     let competicao = &world.competicoes.get(fase.competicao)?.def;
-    let datas = def
-        .datas
-        .iter()
-        .map(|d| Date::new(i32::from(temporada), d.mes, d.dia))
-        .collect::<Result<Vec<_>, _>>()?;
+    let datas = datas_da_fase(world, fase, temporada, agenda)?;
     if datas.first().is_none_or(|&primeira| world.data > primeira) {
         return Ok(Vec::new());
     }

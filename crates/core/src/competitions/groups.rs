@@ -9,6 +9,7 @@ use uaifoot_rules::{CompetitionDef, EntrySource, GroupsDef, LeagueDef, Pairing, 
 
 use super::knockout::embaralhar;
 use super::league::{PROP_MANDOS, campanha, invalida, rodadas_com};
+use crate::competitions::barrados;
 use crate::{
     ClubId, CompetitionId, CoreError, Date, FaseId, Linha, Rodada, Sampling, SeedTree, SystemTag,
     World, classificar_fase,
@@ -426,6 +427,11 @@ fn resolver(
                 motivo: "participante sem clube no mundo",
             })
     };
+    // classificados continentais cedem a vaga ao seguinte
+    let barrados: BTreeSet<ClubId> = barrados(&world.calendario, def)
+        .into_iter()
+        .filter_map(|id| ids.get(id).copied())
+        .collect();
     let mut clubes: Vec<ClubId> = Vec::new();
     for fonte in entrada.fontes() {
         let vagas = usize::from(fonte.vagas());
@@ -453,7 +459,7 @@ fn resolver(
                     .into_iter()
                     .skip(usize::from(*from_rank).saturating_sub(1))
                     // quem ja entrou cede a vaga ao seguinte
-                    .filter(|c| !clubes.contains(c))
+                    .filter(|c| !clubes.contains(c) && !barrados.contains(c))
                     .take(vagas)
                     .collect()
             }
@@ -464,7 +470,7 @@ fn resolver(
                 };
                 ordem
                     .into_iter()
-                    .filter(|c| !clubes.contains(c))
+                    .filter(|c| !clubes.contains(c) && !barrados.contains(c))
                     .take(vagas)
                     .collect()
             }
@@ -473,7 +479,7 @@ fn resolver(
                 exclude_comp,
                 ..
             } => {
-                let mut fora = BTreeSet::new();
+                let mut fora = barrados.clone();
                 if let Some(excluida) = exclude_comp {
                     if !exclui {
                         return invalida("exclusao encadeada no ranking");

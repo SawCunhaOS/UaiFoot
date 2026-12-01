@@ -8,9 +8,10 @@ use uaifoot_rules::{DrawConstraint, EliminationDef, HomeRule, LegMode};
 
 use super::groups::resolver_entrada;
 use super::league::tmp_ref;
+use crate::competitions::datas_da_fase;
 use crate::{
-    ChaCha8Rng, ClubId, Command, CoreError, Date, FaseId, Fixture, MatchId, MatchResult, NewEntity,
-    Ref, Rng, Sampling, SeedTree, SystemTag, TiebreakMode, TipoPartida, World,
+    Agenda, ChaCha8Rng, ClubId, Command, CoreError, Date, FaseId, Fixture, MatchId, MatchResult,
+    NewEntity, Ref, Rng, Sampling, SeedTree, SystemTag, TiebreakMode, TipoPartida, World,
 };
 
 // `proposito`s de `SystemTag::Sorteio` com `id` = competicao (1 e 2 sao da liga)
@@ -199,6 +200,7 @@ pub fn comandos_da_rodada(
     seed: u64,
     fase: FaseId,
     temporada: u16,
+    agenda: &Agenda,
 ) -> Result<Vec<Command>, CoreError> {
     let (def, rodadas) = world.chave_def(fase)?;
     let competicao = &world.competicoes.get(fase.competicao)?.def;
@@ -211,13 +213,11 @@ pub fn comandos_da_rodada(
         return Ok(Vec::new());
     }
     let jogos = def.jogos.jogos();
-    let datas = def
-        .datas
-        .iter()
+    let datas: Vec<_> = datas_da_fase(world, fase, temporada, agenda)?
+        .into_iter()
         .skip(rodada * jogos)
         .take(jogos)
-        .map(|d| Date::new(i32::from(temporada), d.mes, d.dia))
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect();
     let Some(&primeira) = datas.first().filter(|_| datas.len() == jogos) else {
         return invalida("rodada sem data");
     };

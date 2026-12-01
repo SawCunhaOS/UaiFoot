@@ -1,11 +1,15 @@
 //! Projecoes somente leitura do [`World`](uaifoot_core::World).
 
+pub mod calendar;
 pub mod competitions;
 pub mod match_live;
 pub mod player;
 pub mod squad;
 pub mod tactics;
 
+pub use calendar::{
+    CalendarEntryKind, CalendarEntryView, CalendarFilter, CalendarView, calendar_view,
+};
 pub use competitions::{
     BracketView, GroupTablesView, LeagueTableView, LegView, ScorerView, StandingView, TieView,
     bracket_view, group_tables_view, league_table_view,

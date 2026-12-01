@@ -20,12 +20,12 @@ pub use uaifoot_core::rules::{
     PotentialBand, ReviewablePlay, TraitId,
 };
 pub use uaifoot_core::{
-    Attributes, ClubId, CompetitionId, CoreError, Date, EventKind, FaseId, FixedSaveOptions,
-    GameEvent, GameEventKind, GoalkeeperAttrs, Lance, LanceComissao, MatchId, MatchResult,
-    MentalAttrs, ModoJogo, NationId, OpcaoAjustavel, OpcaoFixa, PhysicalAttrs, PlayCall, PlayerId,
-    PlayerMatchRating, PlayerState, RatingBreakdownItem, RatingItemKind, SeasonRatingStats,
-    ShootoutKickOutcome, ShootoutKickRecord, Slug, Stage, TechnicalAttrs, TiebreakMode,
-    TipoPartida, UserCommand, VarReviewMode,
+    Attributes, CalendarError, ClubId, CompetitionId, CoreError, Date, EventKind, FaseId,
+    FixedSaveOptions, GameEvent, GameEventKind, GoalkeeperAttrs, Lance, LanceComissao, MatchId,
+    MatchResult, MentalAttrs, ModoJogo, NationId, OpcaoAjustavel, OpcaoFixa, PhysicalAttrs,
+    PlayCall, PlayerId, PlayerMatchRating, PlayerState, RatingBreakdownItem, RatingItemKind,
+    SeasonRatingStats, ShootoutKickOutcome, ShootoutKickRecord, Slug, Stage, TechnicalAttrs,
+    TiebreakMode, TipoPartida, UserCommand, VarReviewMode,
 };
 pub use uaifoot_core::{Escalacao, GridSlotAssignment, Instrucao, Rodizio, SetPieceTakers};
 pub use uaifoot_save::LIMITE_DESCOMPRIMIDO as MAX_SAVE_BYTES;
@@ -34,9 +34,10 @@ pub use uaifoot_save::{
     SaveHeader, decode as decode_save, encode as encode_save,
 };
 pub use views::{
-    BracketView, GroupTablesView, LeagueTableView, LegView, MatchRatingsView, PlayerRatingView,
-    RatingItemView, ScorerView, SquadPlayerView, SquadView, StandingView, TacticsView, TieView,
-    TitularView, bracket_view, group_tables_view, league_table_view, match_ratings_view,
+    BracketView, CalendarEntryKind, CalendarEntryView, CalendarFilter, CalendarView,
+    GroupTablesView, LeagueTableView, LegView, MatchRatingsView, PlayerRatingView, RatingItemView,
+    ScorerView, SquadPlayerView, SquadView, StandingView, TacticsView, TieView, TitularView,
+    bracket_view, calendar_view, group_tables_view, league_table_view, match_ratings_view,
     player_view, project_match_ratings, squad_view, tactics_view,
 };
 

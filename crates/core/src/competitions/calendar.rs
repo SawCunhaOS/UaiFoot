@@ -1,8 +1,404 @@
-//! Partidas marcadas, indexadas por [`MatchId`] e consultadas por [`Date`].
+//! Partidas marcadas, indexadas por [`MatchId`] e consultadas por [`Date`], e o
+//! alocador que da uma data a cada rodada da temporada sem que um clube jogue
+//! duas vezes no mesmo dia.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
+use uaifoot_rules::{
+    Calendario, CompetitionDef, DiaDoAno, EntrySource, PreferredWeekday, ScheduleWindow, StageDef,
+};
 
-use crate::{ClubId, Date, FaseId, MatchId, MatchResult, PlayerMatchRating, World};
+use crate::{
+    ClubId, CoreError, Date, FaseId, MatchId, MatchResult, PlayerMatchRating, Weekday, World,
+};
+
+/// Falhas da montagem do calendario.
+#[derive(Clone, Debug, Eq, PartialEq, Error)]
+pub enum CalendarError {
+    /// A rodada (1-based) nao tem data: janela curta, conflito de clube,
+    /// parada de Copa ou origem que termina tarde demais.
+    #[error(
+        "calendar.no_available_slot: temporada {season}, competicao {competition:?}, fase {stage}, rodada {round} sem data"
+    )]
+    NoAvailableSlot {
+        season: u16,
+        competition: String,
+        /// Indice da fase, como em `stage_idx`.
+        stage: usize,
+        round: usize,
+    },
+}
+
+/// As datas de uma fase e os clubes que podem disputa-la (`id`s de pack).
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct FaseAgendada {
+    /// Uma por rodada (em eliminatoria, por jogo de cada rodada), em ordem.
+    pub datas: Vec<Date>,
+    pub clubes: BTreeSet<String>,
+}
+
+/// Por `(id da competicao, indice da fase)`.
+pub type Agenda = BTreeMap<(String, usize), FaseAgendada>;
+
+/// `(id da competicao, indice da fase)`.
+type No<'a> = (&'a str, usize);
+/// Quem ja tem compromisso em cada dia.
+type Ocupacao<'a> = BTreeMap<Date, BTreeSet<&'a str>>;
+
+/// Os clubes que `def` nao aceita: ate o marco 0.5 a vaga continental so tira o
+/// clube das competicoes com `exclude_continental`.
+pub(crate) fn barrados<'a>(calendario: &'a Calendario, def: &CompetitionDef) -> BTreeSet<&'a str> {
+    if !def.exclude_continental {
+        return BTreeSet::new();
+    }
+    calendario.conmebol.iter().map(String::as_str).collect()
+}
+
+/// Da data a cada rodada das competicoes do calendario vigentes na `temporada`.
+///
+/// Primeiro entram os compromissos fixos (datas continentais, amistosos e fases
+/// com `datas` no pack); depois as fases sem `datas`, na ordem de
+/// [`Calendario::competicoes`] (uma origem sempre antes de quem depende dela),
+/// cada rodada no primeiro dia livre da janela. Duas fases so dividem um dia se
+/// nenhum clube puder estar nas duas.
+// ponytail: os clubes de uma fase encadeada sao todos os que a origem permite, e
+// a alocacao e gulosa (sem retrocesso): a prioridade do pack resolve o aperto
+pub fn agendar<'a>(
+    calendario: &'a Calendario,
+    competicoes: impl IntoIterator<Item = &'a CompetitionDef>,
+    amistosos: impl IntoIterator<Item = (Date, [&'a str; 2])>,
+    temporada: u16,
+) -> Result<Agenda, CalendarError> {
+    let vigentes: BTreeMap<&str, &CompetitionDef> = competicoes
+        .into_iter()
+        .filter(|d| d.vigente(temporada) && calendario.competicoes.contains(&d.id))
+        .map(|d| (d.id.as_str(), d))
+        .collect();
+    let falta = |(competicao, fase): No, round| CalendarError::NoAvailableSlot {
+        season: temporada,
+        competition: competicao.to_owned(),
+        stage: fase,
+        round,
+    };
+    let dia = |d: DiaDoAno| Date::new(i32::from(temporada), d.mes, d.dia).ok();
+
+    let mut ocupacao = Ocupacao::new();
+    for &reservada in &calendario.continental_reserve {
+        if let Some(data) = dia(reservada) {
+            let conmebol = calendario.conmebol.iter().map(String::as_str);
+            ocupacao.entry(data).or_default().extend(conmebol);
+        }
+    }
+    for (data, clubes) in amistosos {
+        if data.year() == i32::from(temporada)
+            && !ocupar(&mut ocupacao, data, &clubes.into_iter().collect())
+        {
+            return Err(falta(("amistoso", 0), 1));
+        }
+    }
+
+    let ordem = ordenar(calendario, &vigentes).map_err(|no| falta(no, 1))?;
+
+    // os clubes possiveis de cada fase; a ordem garante a origem antes
+    let mut clubes: BTreeMap<No, BTreeSet<&str>> = BTreeMap::new();
+    for &(no, def, stage) in &ordem {
+        let mut possiveis = BTreeSet::new();
+        for fonte in stage.entrada().fontes() {
+            match fonte {
+                EntrySource::Fixed(_) => {
+                    possiveis.extend(def.participantes.iter().map(String::as_str));
+                }
+                EntrySource::CbfRanking {
+                    from_rank,
+                    exclude_comp,
+                    ..
+                } => {
+                    // de certeza fora do ranking, so os fixos da excluida
+                    let fora = exclude_comp
+                        .as_ref()
+                        .and_then(|id| vigentes.get(id.as_str()))
+                        .filter(|d| {
+                            d.fases.iter().any(|f| {
+                                let fontes = f.entrada().fontes();
+                                fontes.iter().any(|f| matches!(f, EntrySource::Fixed(_)))
+                            })
+                        });
+                    possiveis.extend(
+                        calendario
+                            .ranking_cbf
+                            .iter()
+                            .skip(usize::from(*from_rank).saturating_sub(1))
+                            .filter(|c| fora.is_none_or(|d| !d.participantes.contains(c)))
+                            .map(String::as_str),
+                    );
+                }
+                _ => {
+                    for origem in origens(&vigentes, fonte) {
+                        possiveis.extend(clubes.get(&origem).into_iter().flatten());
+                    }
+                }
+            }
+        }
+        for barrado in barrados(calendario, def) {
+            possiveis.remove(barrado);
+        }
+        clubes.insert(no, possiveis);
+    }
+
+    let pausada = |def: &CompetitionDef, data: Date| {
+        def.world_cup_pause
+            && calendario.world_cup_windows.iter().any(|j| {
+                j.year == temporada
+                    && dia(j.start).is_some_and(|d| d <= data)
+                    && dia(j.end).is_some_and(|d| data <= d)
+            })
+    };
+    let mut datas: BTreeMap<No, Vec<Date>> = BTreeMap::new();
+    for &(no, def, stage) in &ordem {
+        if stage.datas().is_empty() {
+            continue;
+        }
+        let mut fixas = Vec::with_capacity(stage.datas().len());
+        for (i, &d) in stage.datas().iter().enumerate() {
+            let data = dia(d)
+                .filter(|&data| !pausada(def, data))
+                .filter(|&data| {
+                    clubes
+                        .get(&no)
+                        .is_some_and(|c| ocupar(&mut ocupacao, data, c))
+                })
+                .ok_or_else(|| falta(no, i + 1))?;
+            fixas.push(data);
+        }
+        datas.insert(no, fixas);
+    }
+    for &(no, def, stage) in &ordem {
+        if !stage.datas().is_empty() {
+            continue;
+        }
+        let (Some(janela), Some(possiveis)) = (def.window, clubes.get(&no)) else {
+            return Err(falta(no, 1));
+        };
+        // depois do ultimo jogo de cada origem
+        let piso = dependencias(&vigentes, stage)
+            .filter_map(|origem| datas.get(&origem)?.last().copied())
+            .max()
+            .and_then(|ultima| ultima.add_days(1).ok());
+        let tentar = |preferred| {
+            alocar(
+                ScheduleWindow {
+                    preferred,
+                    ..janela
+                },
+                (dia(janela.start), dia(janela.end)),
+                piso,
+                stage.total_datas(),
+                |data| {
+                    !pausada(def, data)
+                        && ocupacao.get(&data).is_none_or(|c| c.is_disjoint(possiveis))
+                },
+            )
+        };
+        let alocadas = tentar(janela.preferred)
+            .or_else(|_| tentar(PreferredWeekday::Any))
+            .map_err(|rodada| falta(no, rodada))?;
+        for &data in &alocadas {
+            ocupacao.entry(data).or_default().extend(possiveis);
+        }
+        datas.insert(no, alocadas);
+    }
+    // uma fase de data fixa tambem so abre depois das origens alocadas
+    for &(no, _, stage) in &ordem {
+        let Some(&abertura) = datas.get(&no).and_then(|d| d.first()) else {
+            continue;
+        };
+        let tarde = dependencias(&vigentes, stage)
+            .any(|o| datas.get(&o).and_then(|d| d.last()) >= Some(&abertura));
+        if tarde {
+            return Err(falta(no, 1));
+        }
+    }
+
+    Ok(ordem
+        .iter()
+        .map(|&(no, ..)| {
+            let fase = FaseAgendada {
+                datas: datas.remove(&no).unwrap_or_default(),
+                clubes: clubes
+                    .remove(&no)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect(),
+            };
+            ((no.0.to_owned(), no.1), fase)
+        })
+        .collect())
+}
+
+/// Marca `clubes` no dia; `false` (sem marcar) se algum ja tem compromisso.
+fn ocupar<'a>(ocupacao: &mut Ocupacao<'a>, data: Date, clubes: &BTreeSet<&'a str>) -> bool {
+    let dia = ocupacao.entry(data).or_default();
+    let livre = dia.is_disjoint(clubes);
+    if livre {
+        dia.extend(clubes);
+    }
+    livre
+}
+
+/// As `n` primeiras datas aceitas da janela, espacadas pelo intervalo minimo; no
+/// erro, a rodada (1-based) que ficou sem data.
+fn alocar(
+    janela: ScheduleWindow,
+    (inicio, fim): (Option<Date>, Option<Date>),
+    piso: Option<Date>,
+    n: usize,
+    livre: impl Fn(Date) -> bool,
+) -> Result<Vec<Date>, usize> {
+    let mut datas = Vec::new();
+    let mut candidata = inicio.map(|i| piso.map_or(i, |p| p.max(i)));
+    while let (Some(data), Some(fim)) = (candidata, fim)
+        && data <= fim
+        && datas.len() < n
+    {
+        let preferida = match janela.preferred {
+            PreferredWeekday::Any => true,
+            PreferredWeekday::Weekend => {
+                matches!(data.weekday(), Weekday::Sabado | Weekday::Domingo)
+            }
+            PreferredWeekday::Midweek => matches!(
+                data.weekday(),
+                Weekday::Terca | Weekday::Quarta | Weekday::Quinta
+            ),
+        };
+        let salto = if preferida && livre(data) {
+            datas.push(data);
+            janela.min_gap_days.max(1)
+        } else {
+            1
+        };
+        candidata = data.add_days(i32::from(salto)).ok();
+    }
+    if datas.len() == n {
+        Ok(datas)
+    } else {
+        Err(datas.len() + 1)
+    }
+}
+
+/// As fases cujo resultado traz clubes por `fonte`.
+fn origens<'a>(
+    vigentes: &BTreeMap<&'a str, &'a CompetitionDef>,
+    fonte: &'a EntrySource,
+) -> Vec<No<'a>> {
+    match fonte {
+        EntrySource::FromOutcome {
+            comp_id, stage_idx, ..
+        } => vec![(comp_id.as_str(), usize::from(*stage_idx))],
+        EntrySource::StateQualifiers { state, .. } => vigentes
+            .iter()
+            .filter(|(_, d)| d.estado.as_ref() == Some(state))
+            .flat_map(|(&id, d)| (0..d.fases.len()).map(move |f| (id, f)))
+            .collect(),
+        EntrySource::Fixed(_) | EntrySource::CbfRanking { .. } | EntrySource::Combined(_) => {
+            Vec::new()
+        }
+    }
+}
+
+/// As fases que precisam terminar antes de `stage` abrir. Na exclusao do
+/// ranking, as que trazem clubes de fora para a competicao excluida.
+fn dependencias<'a>(
+    vigentes: &BTreeMap<&'a str, &'a CompetitionDef>,
+    stage: &'a StageDef,
+) -> impl Iterator<Item = No<'a>> {
+    stage
+        .entrada()
+        .fontes()
+        .iter()
+        .flat_map(|fonte| match fonte {
+            EntrySource::CbfRanking {
+                exclude_comp: Some(id),
+                ..
+            } => vigentes
+                .get(id.as_str())
+                .into_iter()
+                .flat_map(|d| &d.fases)
+                .flat_map(|f| f.entrada().fontes())
+                .flat_map(|f| origens(vigentes, f))
+                .filter(|o| o.0 != id)
+                .collect(),
+            _ => origens(vigentes, fonte),
+        })
+}
+
+/// As fases em ordem de prioridade, cada uma depois das suas origens; no erro, a
+/// primeira presa num ciclo.
+#[allow(clippy::type_complexity)]
+fn ordenar<'a>(
+    calendario: &'a Calendario,
+    vigentes: &BTreeMap<&'a str, &'a CompetitionDef>,
+) -> Result<Vec<(No<'a>, &'a CompetitionDef, &'a StageDef)>, No<'a>> {
+    let mut pendentes: Vec<_> = calendario
+        .competicoes
+        .iter()
+        .filter_map(|id| vigentes.get(id.as_str()).copied())
+        .flat_map(|d| {
+            let fases = d.fases.iter().enumerate();
+            fases.map(move |(i, s)| ((d.id.as_str(), i), d, s))
+        })
+        .collect();
+    let mut faltam: BTreeSet<No> = pendentes.iter().map(|p| p.0).collect();
+    let mut ordem = Vec::with_capacity(pendentes.len());
+    while let Some(&(primeiro, ..)) = pendentes.first() {
+        let pronta = pendentes
+            .iter()
+            .position(|p| !dependencias(vigentes, p.2).any(|o| faltam.contains(&o)))
+            .ok_or(primeiro)?;
+        let fase = pendentes.remove(pronta);
+        faltam.remove(&fase.0);
+        ordem.push(fase);
+    }
+    Ok(ordem)
+}
+
+/// [`agendar`] sobre o que o save embutiu do pack.
+pub fn agenda_do_mundo(world: &World, temporada: u16) -> Result<Agenda, CalendarError> {
+    let origem = |c: ClubId| Some(world.clubes.get(c).ok()?.origem.as_ref()?.as_str());
+    let amistosos = world
+        .partidas
+        .iter()
+        .filter(|(_, f)| f.fase.is_none())
+        .filter_map(|(_, f)| Some((f.data, [origem(f.mandante)?, origem(f.visitante)?])));
+    agendar(
+        &world.calendario,
+        world.competicoes.iter().map(|(_, c)| &c.def),
+        amistosos,
+        temporada,
+    )
+}
+
+/// As datas da `fase` na `temporada`: as do pack ou, sem elas, as da `agenda`.
+pub(crate) fn datas_da_fase(
+    world: &World,
+    fase: FaseId,
+    temporada: u16,
+    agenda: &Agenda,
+) -> Result<Vec<Date>, CoreError> {
+    let stage = world.fase_def(fase)?;
+    if stage.datas().is_empty() {
+        let id = world.competicoes.get(fase.competicao)?.def.id.clone();
+        let fase = agenda.get(&(id, usize::from(fase.fase)));
+        return Ok(fase.map_or_else(Vec::new, |f| f.datas.clone()));
+    }
+    stage
+        .datas()
+        .iter()
+        .map(|d| Date::new(i32::from(temporada), d.mes, d.dia))
+        .collect()
+}
 
 /// O peso do jogo, que define o bonus de "jogo da vida" do time menor.
 // O serde grava a posicao da declaracao: variante nova vai no fim.
@@ -43,3 +439,7 @@ pub fn partidas_do_dia(world: &World) -> Vec<(MatchId, Fixture)> {
         .map(|(id, f)| (id, f.clone()))
         .collect()
 }
+
+#[cfg(test)]
+#[path = "calendar/tests.rs"]
+mod tests;

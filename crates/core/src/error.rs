@@ -5,6 +5,8 @@ use thiserror::Error;
 /// Falhas recuperaveis do core.
 #[derive(Clone, Debug, Eq, PartialEq, Error)]
 pub enum CoreError {
+    #[error(transparent)]
+    Calendar(#[from] crate::CalendarError),
     #[error("competicao invalida: {motivo}")]
     InvalidCompetition { motivo: &'static str },
     #[error("competitions.invalid_bracket: {motivo}")]

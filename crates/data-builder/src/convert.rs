@@ -320,6 +320,9 @@ pub fn convert_to_pack(
                 var_padrao_ativo: liga.divisao == 1,
                 impedimento_semiautomatico: false,
                 var_revisa_escanteio: false,
+                window: None,
+                world_cup_pause: false,
+                exclude_continental: false,
                 fases: Vec::new(),
             };
             let ron_str = ron::ser::to_string_pretty(&comp, ron::ser::PrettyConfig::default())
@@ -335,6 +338,7 @@ pub fn convert_to_pack(
         competicoes: comp_ids,
         virada: Some(DiaDoAno { mes: 12, dia: 31 }),
         ranking_cbf: Vec::new(),
+        ..Calendario::default()
     };
     let cal_ron = ron::ser::to_string_pretty(&calendario, ron::ser::PrettyConfig::default())
         .context("serializando calendario em RON")?;

@@ -192,7 +192,7 @@ fn a_neutral_final_names_the_venue_and_never_ends_tied() -> TestResult {
         state.world.estadios.get_mut(id)?.origem = None;
     }
     assert!(matches!(
-        comandos_da_rodada(&state.world, 42, FASE, 2026),
+        comandos_da_rodada(&state.world, 42, FASE, 2026, &Default::default()),
         Err(CoreError::InvalidBracket { .. })
     ));
     Ok(())
@@ -219,8 +219,14 @@ fn pack_validation_refuses_a_bad_bracket() -> TestResult {
 
 #[test]
 fn apply_refuses_incoherent_bracket_commands() -> TestResult {
-    // uma segunda fase, para haver partida de outra fase
-    let mut session = game(8, &format!("{COPA}, {COPA}"))?;
+    // uma segunda fase, para haver partida de outra fase; em outras datas, que
+    // um clube nao joga duas vezes no dia
+    let mut depois = COPA.to_owned();
+    for (de, para) in [(9, 21), (7, 19), (5, 17), (3, 15), (1, 13)] {
+        depois = depois.replace(&format!("dia: {de})"), &format!("dia: {para})"));
+    }
+    depois = depois.replace("(mes: 11, dia: 29)", "(mes: 12, dia: 11)");
+    let mut session = game(8, &format!("{COPA}, {depois}"))?;
     advance(&mut session, 3)?;
     // a primeira rodada terminou e a segunda ainda nao abriu
     let before = session.sim_state().world.clone();

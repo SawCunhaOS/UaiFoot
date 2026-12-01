@@ -435,11 +435,12 @@ fn league_fixtures(session: &GameSession) -> Vec<&Fixture> {
         .collect()
 }
 
-/// 14 rodadas em janeiro: no dia inicial do pack a primeira ja passou em 2026.
-const JANEIRO: &str = "(mes: 1, dia: 10), (mes: 1, dia: 11), (mes: 1, dia: 12), \
-    (mes: 1, dia: 13), (mes: 1, dia: 14), (mes: 1, dia: 15), (mes: 1, dia: 16), \
-    (mes: 1, dia: 17), (mes: 1, dia: 18), (mes: 1, dia: 19), (mes: 1, dia: 20), \
-    (mes: 1, dia: 21), (mes: 1, dia: 22), (mes: 1, dia: 23)";
+/// 14 rodadas em janeiro, fora dos dias de amistoso de 2027: no dia inicial do
+/// pack a primeira ja passou em 2026.
+const JANEIRO: &str = "(mes: 1, dia: 2), (mes: 1, dia: 3), (mes: 1, dia: 4), \
+    (mes: 1, dia: 5), (mes: 1, dia: 6), (mes: 1, dia: 7), (mes: 1, dia: 8), \
+    (mes: 1, dia: 10), (mes: 1, dia: 11), (mes: 1, dia: 12), (mes: 1, dia: 13), \
+    (mes: 1, dia: 14), (mes: 1, dia: 15), (mes: 1, dia: 17)";
 
 #[test]
 fn a_league_whose_first_round_passed_opens_only_next_year() -> TestResult {

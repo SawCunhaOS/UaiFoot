@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 16;
+pub const FORMAT_VERSION: u32 = 17;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 
@@ -136,9 +136,9 @@ mod tests {
     use serde::de::DeserializeOwned;
     use uaifoot_core::rules::{
         Attribute, Calendario, CompetitionDef, DiaDoAno, FaixaSegundos, Familiarity,
-        FamiliarityLoss, LawsDef, PlayerRulesDef, Position, PotentialThresholds, RegrasCarreira,
-        RegrasClube, RegrasJogador, ReviewablePlay, RuleSet, SubstitutionRules, TiebreakRules,
-        TimeCountRules, TraitId, VarConfig,
+        FamiliarityLoss, LawsDef, PlayerRulesDef, Position, PotentialThresholds, PreferredWeekday,
+        RegrasCarreira, RegrasClube, RegrasJogador, ReviewablePlay, RuleSet, ScheduleWindow,
+        SubstitutionRules, TiebreakRules, TimeCountRules, TraitId, VarConfig, WorldCupWindow,
     };
     use uaifoot_core::rules::{
         Celula, Formation, FormationId, Funcao, PesosSetores, PlayStyle, Posture, RegrasTatica,
@@ -293,6 +293,14 @@ mod tests {
                 var_padrao_ativo: true,
                 impedimento_semiautomatico: true,
                 var_revisa_escanteio: true,
+                window: Some(ScheduleWindow {
+                    start: DiaDoAno { mes: 1, dia: 10 },
+                    end: DiaDoAno { mes: 3, dia: 31 },
+                    preferred: PreferredWeekday::Midweek,
+                    min_gap_days: 3,
+                }),
+                world_cup_pause: true,
+                exclude_continental: true,
                 fases: vec![
                     StageDef::League(LeagueDef {
                         entrada: EntrySource::Fixed(2),
@@ -456,6 +464,13 @@ mod tests {
                 competicoes: vec!["copa".to_owned()],
                 virada: Some(DiaDoAno { mes: 12, dia: 31 }),
                 ranking_cbf: vec!["a-1".to_owned()],
+                conmebol: vec!["a-1".to_owned()],
+                continental_reserve: vec![DiaDoAno { mes: 3, dia: 4 }],
+                world_cup_windows: vec![WorldCupWindow {
+                    year: 2030,
+                    start: DiaDoAno { mes: 6, dia: 1 },
+                    end: DiaDoAno { mes: 7, dia: 15 },
+                }],
             },
             selecoes: one(
                 pais,

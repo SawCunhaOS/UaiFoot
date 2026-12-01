@@ -5,7 +5,9 @@ use std::fs;
 use std::path::Path;
 
 use serde_json::{Value, json};
-use uaifoot_core::{ClubId, CoachId, FixedSaveOptions, ModoJogo, PlayerId};
+use uaifoot_core::{
+    CalendarError, ClubId, CoachId, CoreError, FixedSaveOptions, ModoJogo, PlayerId,
+};
 use uaifoot_pack::{
     Files, MAX_UNPACKED_BYTES, PackError, archive, build, instantiate_sim_state, load, load_bytes,
     manifest::PackManifest, schema::parse_date,
@@ -1820,6 +1822,168 @@ fn validate_refuses_each_bad_origin() -> TestResult {
     );
     let repetido = r#""ferrolandia", "ferrolandia""#;
     let error = rejected(&with([fixa(1), fixa(2), fixa(3)], repetido)?)?;
+    assert!(
+        matches!(&error, PackError::DuplicateId { id, .. } if id == "ferrolandia"),
+        "{error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn validate_rejects_a_calendar_without_enough_dates() -> TestResult {
+    let path = "competicoes/torneio-regional.ron";
+    // uma liga de 4 clubes (3 rodadas) sem datas, na janela que termina em `fim`
+    let with = |extra: &str, fim: u8, calendario: &str| -> Result<Files, Box<dyn Error>> {
+        let mut files = sample()?;
+        let text = String::from_utf8(files.get(path).ok_or("sem torneio")?.clone())?;
+        let campos = format!(
+            "var_disponivel: false, {extra} window: Some((start: (mes: 3, dia: 1),
+             end: (mes: 3, dia: {fim}))), fases: [League((entrada: Fixed(4), turnos: Unico,
+             desempates: [Points, DrawLot]))],"
+        );
+        files.insert(
+            path.to_owned(),
+            text.replace("var_disponivel: false,", &campos).into_bytes(),
+        );
+        files.insert(
+            "calendario.ron".to_owned(),
+            format!(r#"(competicoes: ["torneio-regional"], {calendario})"#).into_bytes(),
+        );
+        Ok(files)
+    };
+    build(&with("", 7, "")?)?;
+
+    // 1 e 4/3 cabem; a terceira rodada nao
+    let error = rejected(&with("", 6, "")?)?;
+    assert!(
+        matches!(
+            &error,
+            PackError::Core(CoreError::Calendar(CalendarError::NoAvailableSlot {
+                competition, stage: 0, round: 3, ..
+            })) if competition == "torneio-regional"
+        ),
+        "{error}"
+    );
+    assert!(error.to_string().contains("calendar.no_available_slot"));
+
+    // a parada de Copa so pesa em quem tem a flag
+    let copa = "world_cup_windows: [(year: 2030, start: (mes: 3, dia: 1),
+        end: (mes: 3, dia: 31))]";
+    build(&with("", 7, copa)?)?;
+    let error = rejected(&with("world_cup_pause: true,", 7, copa)?)?;
+    assert!(error.to_string().contains("temporada 2030"), "{error}");
+
+    let conmebol = r#"conmebol: ["ferrolandia"]"#;
+    let error = rejected(&with("exclude_continental: true,", 7, conmebol)?)?;
+    assert!(
+        matches!(&error, PackError::InvalidCompetition { motivo, .. } if motivo.contains("conmebol")),
+        "{error}"
+    );
+    let error = rejected(&with("", 7, r#"conmebol: ["nenhum"]"#)?)?;
+    assert!(
+        matches!(error, PackError::UnknownReference { .. }),
+        "{error}"
+    );
+
+    // sem datas e sem janela
+    let mut files = with("", 7, "")?;
+    let text = String::from_utf8(files.get(path).ok_or("sem torneio")?.clone())?;
+    let inicio = text.find("window:").ok_or("sem window")?;
+    let fim = text.find("fases:").ok_or("sem fases")?;
+    let sem = format!("{}{}", &text[..inicio], &text[fim..]);
+    files.insert(path.to_owned(), sem.into_bytes());
+    let error = rejected(&files)?;
+    assert!(error.to_string().contains("sem window"), "{error}");
+    Ok(())
+}
+
+#[test]
+fn validate_rejects_a_stage_date_on_a_friendly_day() -> TestResult {
+    let path = "competicoes/torneio-regional.ron";
+    // 16/01/2027 e dia de amistoso dos quatro clubes
+    let with = |dia: u8| -> Result<Files, Box<dyn Error>> {
+        let mut files = sample()?;
+        let text = String::from_utf8(files.get(path).ok_or("sem torneio")?.clone())?;
+        let campos = format!(
+            "var_disponivel: false, fases: [Knockout((entrada: Fixed(4), jogos: Single,
+             mando: Draw, sorteio: Open, datas: [(mes: 1, dia: {dia}), (mes: 2, dia: 1)]))],"
+        );
+        files.insert(
+            path.to_owned(),
+            text.replace("var_disponivel: false,", &campos).into_bytes(),
+        );
+        files.insert(
+            "calendario.ron".to_owned(),
+            br#"(competicoes: ["torneio-regional"])"#.to_vec(),
+        );
+        Ok(files)
+    };
+    build(&with(17)?)?;
+    let error = rejected(&with(16)?)?;
+    assert!(
+        matches!(
+            &error,
+            PackError::Core(CoreError::Calendar(CalendarError::NoAvailableSlot {
+                season: 2027, competition, stage: 0, round: 1,
+            })) if competition == "torneio-regional"
+        ),
+        "{error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn validate_rejects_bad_calendar_fields() -> TestResult {
+    let path = "competicoes/torneio-regional.ron";
+    let with = |window: &str, calendario: &str| -> Result<Files, Box<dyn Error>> {
+        let mut files = sample()?;
+        let text = String::from_utf8(files.get(path).ok_or("sem torneio")?.clone())?;
+        let campos = format!("var_disponivel: false, window: Some(({window})),");
+        files.insert(
+            path.to_owned(),
+            text.replace("var_disponivel: false,", &campos).into_bytes(),
+        );
+        files.insert(
+            "calendario.ron".to_owned(),
+            format!("(competicoes: [], {calendario})").into_bytes(),
+        );
+        Ok(files)
+    };
+    let boa = "start: (mes: 3, dia: 1), end: (mes: 3, dia: 31)";
+    build(&with(boa, "")?)?;
+    for ruim in [
+        "start: (mes: 2, dia: 30), end: (mes: 3, dia: 31)",
+        "start: (mes: 3, dia: 1), end: (mes: 4, dia: 31)",
+        "start: (mes: 3, dia: 31), end: (mes: 3, dia: 1)",
+        "start: (mes: 3, dia: 1), end: (mes: 3, dia: 31), min_gap_days: 0",
+    ] {
+        let error = rejected(&with(ruim, "")?)?;
+        assert!(
+            matches!(&error, PackError::InvalidCompetition { motivo, .. }
+                if motivo.contains("window")),
+            "{ruim}: {error}"
+        );
+    }
+    let copa = |inicio: &str, fim: &str| {
+        format!("world_cup_windows: [(year: 2030, start: {inicio}, end: {fim})]")
+    };
+    let (junho, julho) = ("(mes: 6, dia: 8)", "(mes: 7, dia: 21)");
+    for (campo, calendario) in [
+        (
+            "continental_reserve",
+            "continental_reserve: [(mes: 2, dia: 30)]".to_owned(),
+        ),
+        ("world_cup_windows", copa("(mes: 6, dia: 31)", julho)),
+        ("world_cup_windows", copa(junho, "(mes: 13, dia: 1)")),
+        ("world_cup_windows", copa(julho, junho)),
+    ] {
+        let error = rejected(&with(boa, &calendario)?)?;
+        assert!(
+            matches!(&error, PackError::InvalidRecord { motivo, .. } if motivo.contains(campo)),
+            "{calendario}: {error}"
+        );
+    }
+    let error = rejected(&with(boa, r#"conmebol: ["ferrolandia", "ferrolandia"]"#)?)?;
     assert!(
         matches!(&error, PackError::DuplicateId { id, .. } if id == "ferrolandia"),
         "{error}"

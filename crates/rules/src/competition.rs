@@ -32,6 +32,16 @@ pub struct CompetitionDef {
     /// So se aplica com o VAR efetivo ligado.
     #[serde(default)]
     pub var_revisa_escanteio: bool,
+    /// Janela onde o calendario aloca as rodadas das fases sem `datas`.
+    #[serde(default)]
+    pub window: Option<ScheduleWindow>,
+    /// Nao joga dentro das [`Calendario::world_cup_windows`].
+    #[serde(default)]
+    pub world_cup_pause: bool,
+    /// Os classificados em [`Calendario::conmebol`] nao entram (copas
+    /// regionais).
+    #[serde(default)]
+    pub exclude_continental: bool,
     /// Fases na ordem de disputa; sem fases a competicao nao gera jogos.
     #[serde(default)]
     pub fases: Vec<StageDef>,
@@ -48,7 +58,8 @@ impl CompetitionDef {
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Calendario {
-    /// `id`s de [`CompetitionDef`].
+    /// `id`s de [`CompetitionDef`], em ordem de prioridade na alocacao das
+    /// janelas.
     pub competicoes: Vec<String>,
     /// Dia em que a temporada vira; `None` = sem virada.
     #[serde(default)]
@@ -58,10 +69,60 @@ pub struct Calendario {
     // ponytail: lista fixa do pack; a Story 3.6 passa a calcular o ranking
     #[serde(default)]
     pub ranking_cbf: Vec<String>,
+    /// `id`s dos clubes com vaga continental.
+    // ponytail: lista fixa do pack; a Story 3.5 passa a apurar as vagas
+    #[serde(default)]
+    pub conmebol: Vec<String>,
+    /// Datas dos torneios continentais: ficam vazias para os `conmebol`.
+    #[serde(default)]
+    pub continental_reserve: Vec<DiaDoAno>,
+    /// Paradas de Copa do Mundo, uma por ano de Copa.
+    #[serde(default)]
+    pub world_cup_windows: Vec<WorldCupWindow>,
+}
+
+/// A parada de um ano de Copa do Mundo, inclusiva nas duas pontas.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorldCupWindow {
+    pub year: u16,
+    pub start: DiaDoAno,
+    pub end: DiaDoAno,
+}
+
+/// Dias da semana que a janela prefere. Se as rodadas nao cabem neles, vale
+/// qualquer dia.
+// O serde grava a posicao da declaracao: variante nova vai no fim.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub enum PreferredWeekday {
+    #[default]
+    Any,
+    /// Sabado e domingo.
+    Weekend,
+    /// Terca a quinta.
+    Midweek,
+}
+
+/// Intervalo do ano, inclusivo nas duas pontas, onde cabem as rodadas.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScheduleWindow {
+    pub start: DiaDoAno,
+    pub end: DiaDoAno,
+    #[serde(default)]
+    pub preferred: PreferredWeekday,
+    /// Distancia minima, em dias, entre duas rodadas da mesma fase.
+    #[serde(default = "intervalo_padrao")]
+    pub min_gap_days: u8,
+}
+
+/// Uma rodada por fim de semana (ou por meio de semana).
+fn intervalo_padrao() -> u8 {
+    3
 }
 
 /// Um dia que existe todo ano (29/02 e recusado por `pack validate`).
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DiaDoAno {
     pub mes: u8,
@@ -204,7 +265,9 @@ impl Default for PointsDef {
 pub struct LeagueDef {
     pub entrada: EntrySource,
     pub turnos: Turnos,
-    /// Uma data por rodada, em ordem, dentro do ano da temporada.
+    /// Uma data por rodada, em ordem, dentro do ano da temporada; vazia = o
+    /// calendario aloca na [`CompetitionDef::window`].
+    #[serde(default)]
     pub datas: Vec<DiaDoAno>,
     #[serde(default)]
     pub pontos: PointsDef,
@@ -386,7 +449,9 @@ pub struct EliminationDef {
     pub jogos: LegMode,
     pub mando: HomeRule,
     pub sorteio: DrawConstraint,
-    /// Uma data por jogo de cada rodada, em ordem, dentro do ano da temporada.
+    /// Uma data por jogo de cada rodada, em ordem, dentro do ano da temporada;
+    /// vazia = o calendario aloca na [`CompetitionDef::window`].
+    #[serde(default)]
     pub datas: Vec<DiaDoAno>,
 }
 
@@ -402,7 +467,7 @@ impl EliminationDef {
         if !(2..=MAX_CLUBES_CHAVE).contains(&n) || !n.is_power_of_two() {
             return Err("a chave precisa de 2, 4, 8 ... 256 clubes");
         }
-        if self.datas.len() != rodadas * self.jogos.jogos() {
+        if !self.datas.is_empty() && self.datas.len() != rodadas * self.jogos.jogos() {
             return Err("a chave precisa de exatamente uma data por jogo de cada rodada");
         }
         if !self
@@ -465,7 +530,7 @@ impl LeagueDef {
 
     /// As regras comuns a liga e aos grupos: `linhas` e o tamanho da tabela.
     fn validar(&self, linhas: u16, rodadas: usize) -> Result<(), &'static str> {
-        if self.datas.len() != rodadas {
+        if !self.datas.is_empty() && self.datas.len() != rodadas {
             return Err("a liga precisa de exatamente uma data por rodada");
         }
         if !self
@@ -541,6 +606,18 @@ impl StageDef {
             Self::League(l) => &l.datas,
             Self::Groups(g) => &g.liga.datas,
             Self::Knockout(e) | Self::Playoff(e) | Self::Final(e) => &e.datas,
+        }
+    }
+
+    /// Quantas datas a fase ocupa: uma por rodada e, em eliminatoria, uma por
+    /// jogo de cada rodada.
+    pub fn total_datas(&self) -> usize {
+        match self {
+            Self::League(l) => l.rodadas(),
+            Self::Groups(g) => g.rodadas(),
+            Self::Knockout(e) | Self::Playoff(e) | Self::Final(e) => self
+                .eliminatoria()
+                .map_or(0, |(_, rodadas)| rodadas * e.jogos.jogos()),
         }
     }
 

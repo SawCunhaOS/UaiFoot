@@ -15,7 +15,8 @@ pub use club_rules::RegrasClube;
 pub use competition::{
     Calendario, CompetitionDef, DiaDoAno, DrawConstraint, EliminationDef, EntrySource,
     GroupConstraint, GroupsDef, HomeRule, LeagueDef, LegMode, MAX_CLUBES_CHAVE, MAX_CLUBES_LIGA,
-    Pairing, PointsDef, PrizeRule, StageDef, Tiebreaker, Turnos, ZoneDef, ZoneKind,
+    Pairing, PointsDef, PreferredWeekday, PrizeRule, ScheduleWindow, StageDef, Tiebreaker, Turnos,
+    WorldCupWindow, ZoneDef, ZoneKind,
 };
 pub use laws::{
     FaixaSegundos, LawsDef, ReviewablePlay, SubstitutionRules, TiebreakRules, TimeCountRules,

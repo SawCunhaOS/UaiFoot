@@ -1,0 +1,436 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::error::Error;
+
+use uaifoot_rules::{
+    Calendario, CompetitionDef, DiaDoAno, DrawConstraint, EliminationDef, EntrySource, HomeRule,
+    LeagueDef, LegMode, PointsDef, PreferredWeekday, ScheduleWindow, StageDef, Tiebreaker, Turnos,
+    WorldCupWindow,
+};
+
+use super::{Agenda, CalendarError, agendar};
+use crate::{Date, Weekday};
+
+type TestResult = Result<(), Box<dyn Error>>;
+
+fn dia(mes: u8, dia: u8) -> DiaDoAno {
+    DiaDoAno { mes, dia }
+}
+
+fn janela(start: DiaDoAno, end: DiaDoAno, preferred: PreferredWeekday) -> ScheduleWindow {
+    ScheduleWindow {
+        start,
+        end,
+        preferred,
+        min_gap_days: 3,
+    }
+}
+
+fn clubes(de: u16, ate: u16) -> Vec<String> {
+    (de..ate).map(|n| format!("c{n:03}")).collect()
+}
+
+fn liga(entrada: EntrySource, turnos: Turnos, datas: Vec<DiaDoAno>) -> StageDef {
+    StageDef::League(LeagueDef {
+        entrada,
+        turnos,
+        datas,
+        pontos: PointsDef::default(),
+        desempates: vec![Tiebreaker::Points, Tiebreaker::DrawLot],
+        zonas: Vec::new(),
+        premios: Vec::new(),
+        folga_prevista: false,
+        zera_pontos: true,
+    })
+}
+
+fn competicao(
+    id: &str,
+    participantes: Vec<String>,
+    turnos: Turnos,
+    window: ScheduleWindow,
+) -> CompetitionDef {
+    let n = u16::try_from(participantes.len()).unwrap_or(0);
+    CompetitionDef {
+        id: id.to_owned(),
+        nome: id.to_owned(),
+        regras: "padrao".to_owned(),
+        participantes,
+        estado: None,
+        valid_from: 2027,
+        valid_until: None,
+        var_disponivel: false,
+        var_padrao_ativo: false,
+        impedimento_semiautomatico: false,
+        var_revisa_escanteio: false,
+        window: Some(window),
+        world_cup_pause: false,
+        exclude_continental: false,
+        fases: vec![liga(EntrySource::Fixed(n), turnos, Vec::new())],
+    }
+}
+
+/// O calendario nacional em miniatura: dois estaduais (11 e 12 datas), Series
+/// A-D, uma regional e uma copa de meio de semana ate dezembro, na ordem de
+/// prioridade.
+fn temporada() -> (Calendario, Vec<CompetitionDef>) {
+    use PreferredWeekday::{Midweek, Weekend};
+    use Turnos::{TurnoEReturno, Unico};
+    let estadual = || janela(dia(1, 10), dia(3, 31), Weekend);
+    let ate_dezembro = |inicio| janela(inicio, dia(12, 20), Weekend);
+    let mut mineiro = competicao("mineiro", clubes(0, 12), Unico, estadual());
+    mineiro.estado = Some("MG".to_owned());
+    // 11 datas de liga mais a final: as 12 do Paulista
+    let mut paulista = competicao("paulista", clubes(12, 24), Unico, estadual());
+    paulista.estado = Some("SP".to_owned());
+    paulista.fases.push(StageDef::Final(EliminationDef {
+        entrada: EntrySource::FromOutcome {
+            comp_id: "paulista".to_owned(),
+            stage_idx: 0,
+            from_rank: 1,
+            to_rank: 2,
+        },
+        jogos: LegMode::Single,
+        mando: HomeRule::Draw,
+        sorteio: DrawConstraint::Open,
+        datas: Vec::new(),
+    }));
+    let mut a = competicao(
+        "serie-a",
+        clubes(0, 20),
+        TurnoEReturno,
+        ate_dezembro(dia(1, 28)),
+    );
+    a.world_cup_pause = true;
+    let b = competicao(
+        "serie-b",
+        clubes(20, 40),
+        TurnoEReturno,
+        ate_dezembro(dia(3, 21)),
+    );
+    let c = competicao("serie-c", clubes(40, 60), Unico, ate_dezembro(dia(4, 5)));
+    let d = competicao(
+        "serie-d",
+        clubes(60, 66),
+        TurnoEReturno,
+        ate_dezembro(dia(4, 5)),
+    );
+    let mut regional = competicao(
+        "nordeste",
+        clubes(20, 28),
+        TurnoEReturno,
+        janela(dia(3, 25), dia(6, 7), Midweek),
+    );
+    regional.exclude_continental = true;
+    let mut copa = competicao(
+        "copa",
+        Vec::new(),
+        Unico,
+        janela(dia(2, 1), dia(12, 20), Midweek),
+    );
+    copa.fases = vec![liga(
+        EntrySource::CbfRanking {
+            from_rank: 1,
+            count: 8,
+            exclude_comp: None,
+        },
+        Unico,
+        Vec::new(),
+    )];
+    let defs = vec![mineiro, paulista, a, b, c, d, regional, copa];
+    let calendario = Calendario {
+        competicoes: defs.iter().map(|d| d.id.clone()).collect(),
+        ranking_cbf: clubes(0, 8),
+        conmebol: clubes(0, 4),
+        continental_reserve: vec![dia(4, 7), dia(4, 21), dia(5, 5), dia(5, 19)],
+        world_cup_windows: vec![WorldCupWindow {
+            year: 2030,
+            start: dia(6, 8),
+            end: dia(7, 21),
+        }],
+        ..Calendario::default()
+    };
+    (calendario, defs)
+}
+
+fn montar(
+    calendario: &Calendario,
+    defs: &[CompetitionDef],
+    ano: u16,
+) -> Result<Agenda, CalendarError> {
+    agendar(calendario, defs, [], ano)
+}
+
+/// Cada rodada tem uma data, em ordem, e nenhum `(clube, data)` se repete.
+fn conferir(defs: &[CompetitionDef], agenda: &Agenda) -> TestResult {
+    let mut vistos = BTreeSet::new();
+    for def in defs {
+        for (i, stage) in def.fases.iter().enumerate() {
+            let fase = agenda.get(&(def.id.clone(), i)).ok_or("fase sem agenda")?;
+            assert_eq!(fase.datas.len(), stage.total_datas(), "{}", def.id);
+            assert!(fase.datas.is_sorted_by(|a, b| a < b), "{}", def.id);
+            for &data in &fase.datas {
+                for clube in &fase.clubes {
+                    assert!(vistos.insert((clube.clone(), data)), "{clube} {data:?}");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn datas<'a>(agenda: &'a Agenda, id: &str) -> Result<&'a [Date], Box<dyn Error>> {
+    Ok(&agenda.get(&(id.to_owned(), 0)).ok_or("sem fase")?.datas)
+}
+
+#[test]
+fn standard_season_has_no_club_twice_a_day() -> TestResult {
+    let (calendario, defs) = temporada();
+    let agenda = montar(&calendario, &defs, 2027)?;
+    conferir(&defs, &agenda)?;
+    assert_eq!(datas(&agenda, "mineiro")?.len(), 11);
+    let paulista_final = agenda.get(&("paulista".to_owned(), 1)).ok_or("sem final")?;
+    assert_eq!(
+        datas(&agenda, "paulista")?.len() + paulista_final.datas.len(),
+        12
+    );
+    assert!(paulista_final.datas.first() > datas(&agenda, "paulista")?.last());
+    for (id, inicio, fim) in [
+        ("mineiro", (1, 10), (3, 31)),
+        ("serie-a", (1, 28), (12, 20)),
+        ("serie-b", (3, 21), (12, 20)),
+        ("serie-c", (4, 5), (12, 20)),
+        ("nordeste", (3, 25), (6, 7)),
+    ] {
+        let d = datas(&agenda, id)?;
+        assert!(
+            d.first() >= Some(&Date::new(2027, inicio.0, inicio.1)?),
+            "{id}"
+        );
+        assert!(d.last() <= Some(&Date::new(2027, fim.0, fim.1)?), "{id}");
+    }
+    assert!(datas(&agenda, "copa")?.iter().all(|d| matches!(
+        d.weekday(),
+        Weekday::Terca | Weekday::Quarta | Weekday::Quinta
+    )));
+    // com folga, o estadual fica no fim de semana
+    for id in ["mineiro", "paulista"] {
+        assert!(
+            datas(&agenda, id)?
+                .iter()
+                .all(|d| matches!(d.weekday(), Weekday::Sabado | Weekday::Domingo)),
+            "{id}"
+        );
+    }
+    // determinismo
+    assert_eq!(agenda, montar(&calendario, &defs, 2027)?);
+    Ok(())
+}
+
+#[test]
+fn world_cup_pauses_only_flagged_and_conmebol_dates_stay_empty() -> TestResult {
+    let (calendario, defs) = temporada();
+    let agenda = montar(&calendario, &defs, 2030)?;
+    conferir(&defs, &agenda)?;
+    let copa = Date::new(2030, 6, 8)?..=Date::new(2030, 7, 21)?;
+    assert!(!datas(&agenda, "serie-a")?.iter().any(|d| copa.contains(d)));
+    assert!(datas(&agenda, "serie-b")?.iter().any(|d| copa.contains(d)));
+    let regional = agenda.get(&("nordeste".to_owned(), 0)).ok_or("sem fase")?;
+    let mut ocupadas = BTreeMap::new();
+    for fase in agenda.values() {
+        for &data in &fase.datas {
+            ocupadas
+                .entry(data)
+                .or_insert_with(BTreeSet::new)
+                .extend(&fase.clubes);
+        }
+    }
+    for conmebol in &calendario.conmebol {
+        assert!(!regional.clubes.contains(conmebol));
+        for d in &calendario.continental_reserve {
+            let data = Date::new(2030, d.mes, d.dia)?;
+            assert!(!ocupadas.get(&data).is_some_and(|c| c.contains(conmebol)));
+        }
+    }
+    // quem saiu da regional nao a trava nas datas continentais
+    let mut so_conmebol = calendario.clone();
+    so_conmebol.conmebol = clubes(20, 22);
+    let agenda = montar(&so_conmebol, &defs, 2030)?;
+    let regional = agenda.get(&("nordeste".to_owned(), 0)).ok_or("sem fase")?;
+    assert!(!regional.clubes.contains("c020"));
+    Ok(())
+}
+
+#[test]
+fn short_window_names_competition_and_round() {
+    let mut def = competicao(
+        "curta",
+        clubes(0, 4),
+        Turnos::Unico,
+        // dois fins de semana nao bastam, nem usando qualquer dia
+        janela(dia(1, 2), dia(1, 6), PreferredWeekday::Weekend),
+    );
+    let calendario = Calendario {
+        competicoes: vec!["curta".to_owned()],
+        ..Calendario::default()
+    };
+    let erro = CalendarError::NoAvailableSlot {
+        season: 2027,
+        competition: "curta".to_owned(),
+        stage: 0,
+        round: 3,
+    };
+    assert_eq!(
+        montar(&calendario, std::slice::from_ref(&def), 2027),
+        Err(erro)
+    );
+    // os dias preferidos cedem quando so eles nao bastam
+    def.window = Some(janela(dia(1, 2), dia(1, 8), PreferredWeekday::Weekend));
+    assert!(montar(&calendario, &[def], 2027).is_ok());
+}
+
+#[test]
+fn fixed_dates_conflict_and_chained_stages_wait_for_their_origin() -> TestResult {
+    let semana = janela(dia(1, 1), dia(2, 28), PreferredWeekday::Any);
+    let mut a = competicao("a", clubes(0, 2), Turnos::Unico, semana);
+    a.fases = vec![liga(EntrySource::Fixed(2), Turnos::Unico, vec![dia(1, 5)])];
+    let mut b = competicao("b", Vec::new(), Turnos::Unico, semana);
+    b.fases = vec![liga(
+        EntrySource::FromOutcome {
+            comp_id: "a".to_owned(),
+            stage_idx: 0,
+            from_rank: 1,
+            to_rank: 2,
+        },
+        Turnos::Unico,
+        Vec::new(),
+    )];
+    let calendario = Calendario {
+        // a origem vem antes mesmo com prioridade menor
+        competicoes: vec!["b".to_owned(), "a".to_owned()],
+        ..Calendario::default()
+    };
+    let agenda = montar(&calendario, &[a.clone(), b.clone()], 2027)?;
+    assert_eq!(datas(&agenda, "b")?, [Date::new(2027, 1, 6)?]);
+
+    // amistoso no mesmo dia do jogo marcado
+    let amistoso = (Date::new(2027, 1, 5)?, ["c000", "c009"]);
+    assert!(agendar(&calendario, [&a, &b], [amistoso], 2027).is_err());
+
+    // duas datas fixas no mesmo dia para os mesmos clubes
+    let mut c = a.clone();
+    c.id = "c".to_owned();
+    let calendario = Calendario {
+        competicoes: vec!["a".to_owned(), "c".to_owned()],
+        ..Calendario::default()
+    };
+    assert_eq!(
+        montar(&calendario, &[a, c], 2027),
+        Err(CalendarError::NoAvailableSlot {
+            season: 2027,
+            competition: "c".to_owned(),
+            stage: 0,
+            round: 1,
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn fixed_stage_before_its_windowed_origin_ends_is_named() {
+    let janela = janela(dia(1, 10), dia(2, 28), PreferredWeekday::Any);
+    let a = competicao("a", clubes(0, 2), Turnos::Unico, janela);
+    let calendario = Calendario {
+        competicoes: vec!["a".to_owned(), "b".to_owned()],
+        ..Calendario::default()
+    };
+    // antes da origem e no primeiro dia da janela dela, que entao escorrega
+    for fixa in [dia(1, 5), dia(1, 10)] {
+        let mut b = competicao("b", Vec::new(), Turnos::Unico, janela);
+        b.fases = vec![liga(
+            EntrySource::FromOutcome {
+                comp_id: "a".to_owned(),
+                stage_idx: 0,
+                from_rank: 1,
+                to_rank: 2,
+            },
+            Turnos::Unico,
+            vec![fixa],
+        )];
+        assert_eq!(
+            montar(&calendario, &[a.clone(), b], 2027),
+            Err(CalendarError::NoAvailableSlot {
+                season: 2027,
+                competition: "b".to_owned(),
+                stage: 0,
+                round: 1,
+            })
+        );
+    }
+}
+
+#[test]
+fn cup_waits_for_the_state_and_avoids_only_possible_clubs() -> TestResult {
+    let desde = |preferred| janela(dia(1, 1), dia(3, 31), preferred);
+    let mut estadual = competicao(
+        "estadual",
+        clubes(0, 4),
+        Turnos::Unico,
+        desde(PreferredWeekday::Weekend),
+    );
+    estadual.estado = Some("MG".to_owned());
+    let fixa = |id: &str, participantes, data| {
+        let mut def = competicao(
+            id,
+            participantes,
+            Turnos::Unico,
+            desde(PreferredWeekday::Any),
+        );
+        def.fases = vec![liga(EntrySource::Fixed(2), Turnos::Unico, vec![data])];
+        def
+    };
+    // um clube do estadual no dia seguinte ao fim dele; a excluida, no outro
+    let outra = fixa(
+        "outra",
+        vec!["c000".to_owned(), "c020".to_owned()],
+        dia(1, 17),
+    );
+    let serie = fixa("serie", clubes(10, 12), dia(1, 18));
+    let mut copa = competicao(
+        "copa",
+        Vec::new(),
+        Turnos::Unico,
+        desde(PreferredWeekday::Any),
+    );
+    copa.fases = vec![liga(
+        EntrySource::Combined(vec![
+            EntrySource::StateQualifiers {
+                state: "MG".to_owned(),
+                slots: 2,
+            },
+            EntrySource::CbfRanking {
+                from_rank: 1,
+                count: 2,
+                exclude_comp: Some("serie".to_owned()),
+            },
+        ]),
+        Turnos::Unico,
+        Vec::new(),
+    )];
+    let defs = [estadual, outra, serie, copa];
+    let calendario = Calendario {
+        competicoes: defs.iter().map(|d| d.id.clone()).collect(),
+        ranking_cbf: [clubes(10, 12), clubes(4, 6)].concat(),
+        ..Calendario::default()
+    };
+    let agenda = montar(&calendario, &defs, 2027)?;
+    conferir(&defs, &agenda)?;
+    assert_eq!(
+        datas(&agenda, "estadual")?.last(),
+        Some(&Date::new(2027, 1, 16)?)
+    );
+    assert_eq!(
+        datas(&agenda, "copa")?.first(),
+        Some(&Date::new(2027, 1, 18)?)
+    );
+    Ok(())
+}

@@ -15,6 +15,7 @@ use crate::schema::{
 };
 use crate::{Files, PackError};
 
+mod calendar;
 mod entries;
 
 /// Duracao maxima de uma checagem do VAR, em segundos.
@@ -75,6 +76,8 @@ pub fn validate(files: &Files) -> Result<Records, PackError> {
     entries::check_entries(&records)?;
     check_stages(&records)?;
     check_friendlies(&records)?;
+    // depois das fases e dos amistosos: o alocador conta com ambos validos
+    calendar::check_calendar(&records)?;
     check_referees(&records)?;
     for (id, clube) in &records.clubes {
         let path = format!("clubes/{id}.json");
@@ -952,6 +955,11 @@ fn check_references(r: &Records) -> Result<(), PackError> {
     for id in &r.calendario.ranking_cbf {
         check_ref(&r.clubes, "clube", CALENDAR_PATH, "ranking_cbf", id)?;
         unique(&mut seen, "clube no ranking", CALENDAR_PATH, id)?;
+    }
+    seen.clear();
+    for id in &r.calendario.conmebol {
+        check_ref(&r.clubes, "clube", CALENDAR_PATH, "conmebol", id)?;
+        unique(&mut seen, "clube na conmebol", CALENDAR_PATH, id)?;
     }
     seen.clear();
     for id in &r.calendario.competicoes {
