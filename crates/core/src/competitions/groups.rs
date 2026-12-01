@@ -419,8 +419,8 @@ pub(crate) fn resolver_entrada(
     )
 }
 
-/// [`resolver_entrada`] barrando os continentais de `calendario`: na virada as
-/// vagas novas ainda nao estao no mundo.
+/// [`resolver_entrada`] com o ranking e os barrados de `calendario`: na virada
+/// o ranking e as vagas novas ainda nao estao no mundo.
 pub(super) fn resolver_com_calendario(
     world: &World,
     calendario: &Calendario,
@@ -532,8 +532,7 @@ fn resolver(
                         fora.extend(v);
                     }
                 }
-                world
-                    .calendario
+                calendario
                     .ranking_cbf
                     .iter()
                     .skip(usize::from(*from_rank).saturating_sub(1))

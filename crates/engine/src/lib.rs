@@ -35,10 +35,11 @@ pub use uaifoot_save::{
 };
 pub use views::{
     BracketView, CalendarEntryKind, CalendarEntryView, CalendarFilter, CalendarView,
-    GroupTablesView, LeagueTableView, LegView, MatchRatingsView, PlayerRatingView, RatingItemView,
-    ScorerView, SquadPlayerView, SquadView, StandingView, TacticsView, TieView, TitularView,
-    bracket_view, calendar_view, group_tables_view, league_table_view, match_ratings_view,
-    player_view, project_match_ratings, squad_view, tactics_view,
+    CbfRankingRowView, CbfRankingView, GroupTablesView, LeagueTableView, LegView, MatchRatingsView,
+    PlayerRatingView, RatingItemView, ScorerView, SquadPlayerView, SquadView, StandingView,
+    TacticsView, TieView, TitularView, bracket_view, calendar_view, cbf_ranking_view,
+    group_tables_view, league_table_view, match_ratings_view, player_view, project_match_ratings,
+    squad_view, tactics_view,
 };
 
 #[cfg(test)]

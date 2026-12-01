@@ -29,7 +29,8 @@ pub use competitions::{
     RegistroDeLigas, Rodada, RolloverStep, TipoPartida, VagasContinentais, Virada, agenda_do_mundo,
     agendar, agregado, artilharia, classificar, classificar_fase, comandos_da_rodada,
     comandos_de_calendario, desempate_da_partida, formar_grupos, gerar_rodadas,
-    gerar_rodadas_de_grupos, partidas_do_dia, resolve_tie, run_virada, select_def, sortear_chave,
+    gerar_rodadas_de_grupos, partidas_do_dia, pontos_ponderados, resolve_tie, run_virada,
+    select_def, sortear_chave,
 };
 pub use cycle::{MatchDay, PostMatch, default_systems, run_day};
 pub use entities::{

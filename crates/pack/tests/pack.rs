@@ -464,12 +464,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
         rejected(&files)?,
         PackError::UnknownSchemaVersion {
             encontrada: 99,
-            suportada: 11
+            suportada: 12
         }
     );
     // campo desconhecido: a sonda de versao o percorre recursivamente
     let deep = format!(
-        "(schema_version: 11, x: {}{})",
+        "(schema_version: 12, x: {}{})",
         "[".repeat(100_000),
         "]".repeat(100_000)
     );
@@ -484,12 +484,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
     let mut named = sample()?;
     named.insert(
         "manifest.ron".to_owned(),
-        b"PackManifest(schema_version: 11, name: \"sample\", date: \"2026-11-29\")".to_vec(),
+        b"PackManifest(schema_version: 12, name: \"sample\", date: \"2026-11-29\")".to_vec(),
     );
     build(&named)?;
     for bad in [
-        "(schema_version: 11, name: \"a+b\", date: \"2026-11-29\")",
-        "(schema_version: 11, name: \"a\", date: \"ontem\")",
+        "(schema_version: 12, name: \"a+b\", date: \"2026-11-29\")",
+        "(schema_version: 12, name: \"a\", date: \"ontem\")",
     ] {
         files.insert("manifest.ron".to_owned(), bad.as_bytes().to_vec());
         let error = rejected(&files)?;
@@ -2148,6 +2148,174 @@ fn validate_refuses_bad_rollover_data() -> TestResult {
     assert!(
         matches!(&error, PackError::UnresolvedSlot { vaga, motivo, .. }
             if vaga.starts_with("renovacao") && motivo.contains("encadeada")),
+        "{error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn ranking_rules_are_validated() -> TestResult {
+    let rules = "regras/padrao.ron";
+    let setup = r#"cbf: Some((regras: "padrao", copa: "torneio-regional",
+        ligas: {1: (comp_id: "liga-valdoria")}, pontos: {"ferrolandia": [10, 5]}))"#;
+    // o calendario com o `cbf` e o primeiro `de` trocado por `para` nas regras
+    let with = |cbf: &str, de: &str, para: &str| -> Result<Files, Box<dyn Error>> {
+        let mut files = sample()?;
+        for (comp, extra, clubes, dias) in [
+            ("liga-valdoria", "", 8, 1..=7),
+            (
+                "torneio-regional",
+                r#"serie: Some("regional"),"#,
+                4,
+                11..=13,
+            ),
+        ] {
+            let datas: String = dias.map(|d| format!("(mes: 5, dia: {d}),")).collect();
+            let fases = format!(
+                "{extra} fases: [League((entrada: Fixed({clubes}), turnos: Unico, \
+                 datas: [{datas}], desempates: [Points, DrawLot]))],"
+            );
+            let path = format!("competicoes/{comp}.ron");
+            let text = String::from_utf8(files.get(&path).ok_or("sem comp")?.clone())?;
+            let text = text.replacen("valid_from", &format!("{fases} valid_from"), 1);
+            files.insert(path, text.into_bytes());
+        }
+        let text = String::from_utf8(files.get(rules).ok_or("sem regras")?.clone())?;
+        assert!(text.contains(de), "{de}");
+        files.insert(rules.to_owned(), text.replacen(de, para, 1).into_bytes());
+        files.insert(
+            "calendario.ron".to_owned(),
+            format!(
+                r#"(competicoes: ["liga-valdoria", "torneio-regional"],
+                    virada: Some((mes: 12, dia: 31)),
+                    ranking_cbf: ["ferrolandia"], {cbf})"#
+            )
+            .into_bytes(),
+        );
+        Ok(files)
+    };
+    let pesos = "window_weights: [5, 4, 3, 2, 1]";
+    build(&with(setup, pesos, pesos)?)?;
+
+    let recusa = |files: Files, esperado: &str| -> TestResult {
+        let error = rejected(&files)?;
+        assert!(
+            matches!(&error, PackError::InvalidRankingRules { motivo, .. }
+                if motivo.contains(esperado)),
+            "{esperado}: {error}"
+        );
+        assert!(error.to_string().contains("pack.invalid_ranking_rules"));
+        Ok(())
+    };
+    for (de, para, esperado) in [
+        (pesos, "window_weights: []", "pesos"),
+        (pesos, "window_weights: [5, 0]", "pesos"),
+        (pesos, "window_weights: [5]", "fora da janela"),
+        ("1: [800,", "1: [], 9: [800,", "por divisao"),
+        ("1: [800,", "9: [800,", "divisao sem tabela"),
+    ] {
+        recusa(with(setup, de, para)?, esperado)?;
+    }
+    let mut files = with(setup, pesos, pesos)?;
+    let text = String::from_utf8(files[rules].clone())?;
+    let (antes, resto) = text.split_once("cup_stage_points: {").ok_or("sem copa")?;
+    let (_, depois) = resto.split_once('}').ok_or("sem fim")?;
+    let text = format!("{antes}cup_stage_points: {{}}{depois}");
+    files.insert(rules.to_owned(), text.into_bytes());
+    recusa(files, "da copa")?;
+    for (de, para, esperado) in [
+        (r#"regras: "padrao""#, r#"regras: "fantasma""#, "formula"),
+        ("liga-valdoria", "fantasma", "liga inexistente"),
+        ("liga-valdoria", "torneio-regional", "duas vezes"),
+        (
+            r#"copa: "torneio-regional""#,
+            r#"copa: "fantasma""#,
+            "copa inexistente",
+        ),
+        (
+            r#"liga-valdoria")"#,
+            r#"liga-valdoria", fase: Some(1))"#,
+            "fase",
+        ),
+        (r#"{"ferrolandia": [10, 5]}"#, "{}", "ano-base"),
+        ("[10, 5]", "[]", "fora da janela"),
+        // o `id` da definicao e o da serie sao a mesma competicao
+        (
+            r#"comp_id: "liga-valdoria""#,
+            r#"comp_id: "regional""#,
+            "duas vezes",
+        ),
+        (
+            r#"{1: (comp_id: "liga-valdoria")}"#,
+            r#"{1: (comp_id: "liga-valdoria"), 2: (comp_id: "liga-valdoria")}"#,
+            "duas vezes",
+        ),
+        (r#"{1: (comp_id: "liga-valdoria")}"#, "{}", "nenhuma liga"),
+    ] {
+        assert!(setup.contains(de), "{de}");
+        recusa(with(&setup.replace(de, para), pesos, pesos)?, esperado)?;
+    }
+    for (comp, esperado) in [
+        ("liga-valdoria", "liga inexistente ou fora"),
+        ("torneio-regional", "copa inexistente ou fora"),
+    ] {
+        let mut files = with(setup, pesos, pesos)?;
+        let calendario = String::from_utf8(files["calendario.ron"].clone())?;
+        let agenda = r#"["liga-valdoria", "torneio-regional"]"#;
+        let outra = agenda.replace(&format!("\"{comp}\""), "");
+        let outra = outra.replace("[, ", "[").replace(", ]", "]");
+        let calendario = calendario.replace(agenda, &outra);
+        files.insert("calendario.ron".to_owned(), calendario.into_bytes());
+        recusa(files, esperado)?;
+
+        let mut files = with(setup, pesos, pesos)?;
+        let path = format!("competicoes/{comp}.ron");
+        let original = sample()?.remove(&path).ok_or("sem comp")?;
+        files.insert(path, original);
+        recusa(files, "sem fases")?;
+    }
+    Ok(())
+}
+
+#[test]
+fn ranking_entries_across_seasons_need_the_ranking_rules() -> TestResult {
+    let path = "competicoes/torneio-regional.ron";
+    let mut files = sample()?;
+    let text = String::from_utf8(files.get(path).ok_or("sem torneio")?.clone())?;
+    let renovacao = "var_disponivel: false, \
+        renovacao: Some(CbfRanking(from_rank: 1, count: 4, exclude_comp: None)),";
+    files.insert(
+        path.to_owned(),
+        text.replace("var_disponivel: false,", renovacao)
+            .into_bytes(),
+    );
+    files.insert(
+        "calendario.ron".to_owned(),
+        br#"(competicoes: ["torneio-regional"], virada: Some((mes: 12, dia: 31)),
+            ranking_cbf: ["ferrolandia", "monte-farol", "porto-zimbro", "vila-quartzo"])"#
+            .to_vec(),
+    );
+    let error = rejected(&files)?;
+    assert!(
+        matches!(&error, PackError::InvalidRankingRules { motivo, .. }
+            if motivo.contains("sem `cbf`")),
+        "{error}"
+    );
+    // a mesma dependencia numa fase agendada, sem renovacao
+    let datas = "(mes: 5, dia: 1), (mes: 5, dia: 2), (mes: 5, dia: 3)";
+    let fases = format!(
+        "var_disponivel: false, fases: [League((entrada: \
+         CbfRanking(from_rank: 1, count: 4, exclude_comp: None), turnos: Unico, \
+         datas: [{datas}], desempates: [Points, DrawLot]))],"
+    );
+    files.insert(
+        path.to_owned(),
+        text.replace("var_disponivel: false,", &fases).into_bytes(),
+    );
+    let error = rejected(&files)?;
+    assert!(
+        matches!(&error, PackError::InvalidRankingRules { motivo, .. }
+            if motivo.contains("sem `cbf`")),
         "{error}"
     );
     Ok(())

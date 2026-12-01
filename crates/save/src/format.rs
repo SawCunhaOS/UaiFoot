@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 18;
+pub const FORMAT_VERSION: u32 = 19;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 
@@ -130,16 +130,17 @@ fn check_size(declarado: u64) -> Result<(), SaveError> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::error::Error;
     use std::fmt::Debug;
 
     use serde::de::DeserializeOwned;
     use uaifoot_core::rules::{
-        Attribute, Calendario, CompetitionDef, ContinentalCup, ContinentalSlotRule, DiaDoAno,
-        FaixaSegundos, Familiarity, FamiliarityLoss, LawsDef, PlayerRulesDef, Position,
-        PotentialThresholds, PreferredWeekday, RegrasCarreira, RegrasClube, RegrasJogador,
-        ReviewablePlay, RuleSet, ScheduleWindow, SubstitutionRules, TiebreakRules, TimeCountRules,
-        TraitId, VarConfig, WorldCupWindow,
+        Attribute, Calendario, CbfRankingRules, CbfRankingSetup, CompetitionDef, ContinentalCup,
+        ContinentalSlotRule, DiaDoAno, FaixaSegundos, Familiarity, FamiliarityLoss, LawsDef,
+        PlayerRulesDef, Position, PotentialThresholds, PreferredWeekday, RankedLeague,
+        RegrasCarreira, RegrasClube, RegrasJogador, ReviewablePlay, RuleSet, ScheduleWindow,
+        SubstitutionRules, TiebreakRules, TimeCountRules, TraitId, VarConfig, WorldCupWindow,
     };
     use uaifoot_core::rules::{
         Celula, Formation, FormationId, Funcao, PesosSetores, PlayStyle, Posture, RegrasTatica,
@@ -254,6 +255,11 @@ mod tests {
             },
             carreira: RegrasCarreira {
                 confianca_inicial: 60,
+                ranking_cbf: Some(CbfRankingRules {
+                    window_weights: vec![2, 1],
+                    division_points: BTreeMap::from([(1, vec![10])]),
+                    cup_stage_points: BTreeMap::from([(0, 5)]),
+                }),
             },
             clubes: RegrasClube {
                 estrangeiros_por_partida: 5,
@@ -467,6 +473,18 @@ mod tests {
                 competicoes: vec!["copa".to_owned()],
                 virada: Some(DiaDoAno { mes: 12, dia: 31 }),
                 ranking_cbf: vec!["a-1".to_owned()],
+                cbf: Some(CbfRankingSetup {
+                    regras: "padrao".to_owned(),
+                    ligas: BTreeMap::from([(
+                        1,
+                        RankedLeague {
+                            comp_id: "liga".to_owned(),
+                            fase: Some(0),
+                        },
+                    )]),
+                    copa: "copa".to_owned(),
+                    pontos: BTreeMap::from([("a-1".to_owned(), vec![7, 3])]),
+                }),
                 conmebol: vec!["a-1".to_owned()],
                 continental_reserve: vec![DiaDoAno { mes: 3, dia: 4 }],
                 world_cup_windows: vec![WorldCupWindow {

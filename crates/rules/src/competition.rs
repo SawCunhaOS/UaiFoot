@@ -1,5 +1,7 @@
 //! Definicoes declarativas de competicoes e calendario.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// Uma competicao (`competicoes/<id>.ron`).
@@ -81,7 +83,7 @@ pub struct Calendario {
     pub virada: Option<DiaDoAno>,
     /// `id`s de clubes, do melhor para o pior: a origem das vagas
     /// [`EntrySource::CbfRanking`].
-    // ponytail: lista fixa do pack; a Story 3.6 passa a calcular o ranking
+    /// A lista do pack vale ate a primeira virada com [`Self::cbf`].
     #[serde(default)]
     pub ranking_cbf: Vec<String>,
     /// `id`s dos clubes com vaga continental.
@@ -97,6 +99,37 @@ pub struct Calendario {
     /// Como a virada distribui as vagas continentais; `None` = nao apura.
     #[serde(default)]
     pub continental: Option<ContinentalSlotRule>,
+    /// Como a virada recalcula o [`Self::ranking_cbf`]; `None` = nao recalcula.
+    #[serde(default)]
+    pub cbf: Option<CbfRankingSetup>,
+}
+
+/// As origens dos pontos do Ranking CBF e a janela de cada clube.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CbfRankingSetup {
+    /// `id` do [`RuleSet`](crate::RuleSet) com a formula.
+    pub regras: String,
+    /// Por divisao, a liga que a pontua.
+    pub ligas: BTreeMap<u8, RankedLeague>,
+    /// `id` logico da copa que pontua pela fase alcancada.
+    pub copa: String,
+    /// Por `id` de clube, os pontos brutos de cada temporada da janela, da mais
+    /// recente para a mais antiga. No pack, os do ano-base; cada virada acresce
+    /// a temporada encerrada.
+    pub pontos: BTreeMap<String, Vec<u32>>,
+}
+
+/// A liga de uma divisao.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RankedLeague {
+    /// `id` logico da competicao.
+    pub comp_id: String,
+    /// Fase de pontos cuja tabela da as colocacoes (a de um playoff que nao
+    /// decide o campeao fica de fora); `None` = a classificacao final.
+    #[serde(default)]
+    pub fase: Option<u8>,
 }
 
 /// As vagas Conmebol: as das copas primeiro, depois as faixas da liga, na ordem

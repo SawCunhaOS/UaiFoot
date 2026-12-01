@@ -1,11 +1,13 @@
 //! Tabelas de pontos corridos (liga ou grupos) com zonas textuais e artilharia,
-//! e arvore de chaves do mata-mata, sem logica na UI. Cada View traz a
-//! `entrada` da fase: de onde vem os clubes que a encadeiam.
+//! arvore de chaves do mata-mata e o Ranking CBF, sem logica na UI. Cada View de
+//! fase traz a `entrada`: de onde vem os clubes que a encadeiam.
+
+use std::collections::BTreeMap;
 
 use uaifoot_core::rules::{EntrySource, HomeRule, LeagueDef, StageDef, ZoneKind};
 use uaifoot_core::{
     ClubId, Confronto, CoreError, Date, FaseId, Liga, Linha, MatchId, NameId, PlayerId, SimState,
-    World, agregado, artilharia, classificar_fase,
+    World, agregado, artilharia, classificar_fase, pontos_ponderados,
 };
 
 use crate::EngineError;
@@ -97,6 +99,59 @@ pub struct BracketView {
     /// As rodadas ja abertas, cada uma em ordem de chave: o vencedor dos
     /// confrontos `2i` e `2i + 1` se enfrentam no confronto `i` da seguinte.
     pub rodadas: Vec<Vec<TieView>>,
+}
+
+/// Um clube no Ranking CBF.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CbfRankingRowView {
+    pub posicao: u32,
+    pub clube: ClubId,
+    pub nome: String,
+    /// Soma ponderada da janela; 0 se o calendario nao calcula o ranking.
+    pub pontos: u64,
+}
+
+/// O Ranking CBF nacional em vigor.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CbfRankingView {
+    /// A temporada cujas vagas o ranking preenche.
+    pub temporada: u16,
+    /// Do melhor para o pior.
+    pub linhas: Vec<CbfRankingRowView>,
+}
+
+/// Projeta o ranking gravado no mundo; vazio num pack sem ranking.
+pub fn cbf_ranking_view(state: &SimState) -> Result<CbfRankingView, EngineError> {
+    let world = &state.world;
+    let ids: BTreeMap<&str, ClubId> = world
+        .clubes
+        .iter()
+        .filter_map(|(id, c)| Some((c.origem.as_ref()?.as_str(), id)))
+        .collect();
+    let setup = world.calendario.cbf.as_ref();
+    let pesos = match setup {
+        Some(s) => world.conjunto(&s.regras)?.carreira.ranking_cbf.as_ref(),
+        None => None,
+    };
+    let linhas = (1..)
+        .zip(&world.calendario.ranking_cbf)
+        .filter_map(|(posicao, origem)| {
+            let &clube = ids.get(origem.as_str())?;
+            let janela = setup.and_then(|s| s.pontos.get(origem));
+            Some(CbfRankingRowView {
+                posicao,
+                clube,
+                nome: nome_clube(world, clube),
+                pontos: pesos
+                    .zip(janela)
+                    .map_or(0, |(f, j)| pontos_ponderados(&f.window_weights, j)),
+            })
+        })
+        .collect();
+    Ok(CbfRankingView {
+        temporada: world.season,
+        linhas,
+    })
 }
 
 /// Um nome que nao resolve vira `#<id>`, sem derrubar a View.

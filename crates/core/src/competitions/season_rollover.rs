@@ -1,13 +1,15 @@
 //! A virada de temporada: uma sequencia fixa de sub-etapas, cada uma lendo o
-//! mesmo `&World` e devolvendo comandos. Quem sobe, quem cai, as Supercopas e os
-//! formatos de cada ano vem do pack ([`CompetitionDef::renovacao`],
+//! mesmo `&World` e devolvendo comandos (o calendario novo passa de uma a
+//! outra). Quem sobe, quem cai, as Supercopas, o ranking e os formatos de cada
+//! ano vem do pack ([`CompetitionDef::renovacao`],
 //! [`ContinentalSlotRule`] e as vigencias); nada nominal de campeonato.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
-use uaifoot_rules::{CompetitionDef, ContinentalSlotRule, EntrySource, ZoneKind};
+use uaifoot_rules::{Calendario, CompetitionDef, ContinentalSlotRule, EntrySource, ZoneKind};
 
+use super::cbf_ranking;
 use super::groups::{classificacao_da_competicao, classificacao_da_fase, resolver_com_calendario};
 use crate::{
     ClubId, Command, CompetitionId, CoreError, EventPriority, FaseId, GameEventKind, RolloverError,
@@ -18,7 +20,6 @@ use crate::{
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RolloverStep {
     AcessoRebaixamento,
-    /// Story 3.6.
     RankingCbf,
     /// Story 4.6.
     RelatoriosMetas,
@@ -210,7 +211,7 @@ impl<'a> Contexto<'a> {
     /// Quem disputa `def` na temporada nova.
     fn participantes(
         &self,
-        calendario: &uaifoot_rules::Calendario,
+        calendario: &Calendario,
         def: &CompetitionDef,
         renovacao: &EntrySource,
     ) -> Result<Vec<ClubId>, CoreError> {
@@ -296,48 +297,71 @@ impl<'a> Contexto<'a> {
     }
 }
 
-/// Acessos, rebaixamentos, Supercopas e vagas continentais: tudo o que sai das
-/// classificacoes finais.
-fn acesso_rebaixamento(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
-    let mut calendario = ctx.world.calendario.clone();
-    let mut vagas = None;
-    if let Some(regra) = &ctx.world.calendario.continental {
-        let apuradas = ctx.vagas(regra).map_err(|e| sem_origem(&regra.liga, e))?;
-        calendario.conmebol = apuradas
-            .todos()
-            .filter_map(|c| Some(ctx.world.clubes.get(c).ok()?.origem.as_ref()?.as_str()))
-            .map(str::to_owned)
-            .collect();
-        vagas = Some(apuradas);
-    }
+/// Os rebaixamentos pesam nas vagas continentais, que passam a barrar no
+/// `calendario` novo.
+fn acesso_rebaixamento(
+    ctx: &Contexto,
+    calendario: &mut Calendario,
+) -> Result<Vec<Command>, RolloverError> {
+    let Some(regra) = &ctx.world.calendario.continental else {
+        return Ok(Vec::new());
+    };
+    let vagas = ctx.vagas(regra).map_err(|e| sem_origem(&regra.liga, e))?;
+    calendario.conmebol = vagas
+        .todos()
+        .filter_map(|c| Some(ctx.world.clubes.get(c).ok()?.origem.as_ref()?.as_str()))
+        .map(str::to_owned)
+        .collect();
+    Ok(vec![Command::SetContinentalSlots(vagas)])
+}
+
+/// Recalcula o Ranking CBF, que passa a valer no `calendario` novo.
+fn ranking_cbf(ctx: &Contexto, calendario: &mut Calendario) -> Result<Vec<Command>, RolloverError> {
+    let falha = |e: CoreError| sem_origem("ranking_cbf", e);
+    let disputada = |id: &str| ctx.disputada(id);
+    let Some(ranking) =
+        cbf_ranking::recalcular(ctx.world, ctx.seed, ctx.atual, disputada).map_err(falha)?
+    else {
+        return Ok(Vec::new());
+    };
+    calendario.ranking_cbf = ranking
+        .iter()
+        .filter_map(|&(c, _)| Some(ctx.world.clubes.get(c).ok()?.origem.as_ref()?.as_str()))
+        .map(str::to_owned)
+        .collect();
+    Ok(vec![Command::SetCbfRanking(ranking)])
+}
+
+/// Define quem disputa (com o ranking e os barrados do `calendario` novo), poe
+/// em vigor o formato de cada serie e passa a temporada.
+fn novas_competition_def(
+    ctx: &Contexto,
+    calendario: &Calendario,
+) -> Result<Vec<Command>, RolloverError> {
+    let temporada = ctx.nova;
     let mut commands = Vec::new();
     for &(competicao, def) in &ctx.novos {
         let Some(renovacao) = &def.renovacao else {
             continue;
         };
         let participantes = ctx
-            .participantes(&calendario, def, renovacao)
+            .participantes(calendario, def, renovacao)
             .map_err(|e| sem_origem(&def.id, e))?;
         commands.push(Command::SetSeasonParticipants {
             competicao,
             participantes,
         });
     }
-    commands.extend(vagas.map(Command::SetContinentalSlots));
+    commands.extend(
+        ctx.novos
+            .iter()
+            .map(|&(competicao, _)| Command::ActivateCompetitionDef {
+                competicao,
+                temporada,
+            }),
+    );
+    commands.push(Command::AdvanceSeason { temporada });
     Ok(commands)
-}
-
-/// Poe em vigor o formato de cada serie e passa a temporada.
-fn novas_competition_def(ctx: &Contexto) -> Vec<Command> {
-    let temporada = ctx.nova;
-    ctx.novos
-        .iter()
-        .map(|&(competicao, _)| Command::ActivateCompetitionDef {
-            competicao,
-            temporada,
-        })
-        .chain([Command::AdvanceSeason { temporada }])
-        .collect()
 }
 
 /// Os comandos da virada da temporada [`World::season`], na ordem de
@@ -345,14 +369,15 @@ fn novas_competition_def(ctx: &Contexto) -> Vec<Command> {
 pub fn run_virada(world: &World, seed: u64) -> Result<Vec<Command>, RolloverError> {
     conferir_encerradas(world, world.season)?;
     let ctx = Contexto::new(world, seed)?;
+    let mut calendario = world.calendario.clone();
     let mut commands = Vec::new();
     for step in ROLLOVER_ORDER {
         commands.extend(match step {
-            RolloverStep::AcessoRebaixamento => acesso_rebaixamento(&ctx)?,
-            RolloverStep::NovasCompetitionDef => novas_competition_def(&ctx),
-            // slots vazios, preenchidos pelas Stories 3.6, 4.6, 10.2 e 3.8
-            RolloverStep::RankingCbf
-            | RolloverStep::RelatoriosMetas
+            RolloverStep::AcessoRebaixamento => acesso_rebaixamento(&ctx, &mut calendario)?,
+            RolloverStep::RankingCbf => ranking_cbf(&ctx, &mut calendario)?,
+            RolloverStep::NovasCompetitionDef => novas_competition_def(&ctx, &calendario)?,
+            // slots vazios, preenchidos pelas Stories 4.6, 10.2 e 3.8
+            RolloverStep::RelatoriosMetas
             | RolloverStep::AposentadoriaRegens
             | RolloverStep::CompactacaoHistorico => Vec::new(),
         });
@@ -390,4 +415,4 @@ impl System for Virada {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

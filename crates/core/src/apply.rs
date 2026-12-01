@@ -251,6 +251,7 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             participantes,
         } => definir_participantes(world, competicao, &participantes)?,
         Command::SetContinentalSlots(vagas) => definir_vagas(world, vagas)?,
+        Command::SetCbfRanking(ranking) => definir_ranking(world, ranking)?,
         Command::ActivateCompetitionDef {
             competicao,
             temporada,
@@ -670,6 +671,25 @@ fn definir_participantes(
         });
     }
     def.participantes = participantes;
+    Ok(())
+}
+
+fn definir_ranking(world: &mut World, ranking: Vec<(ClubId, Vec<u32>)>) -> Result<(), CoreError> {
+    let clubes: Vec<ClubId> = ranking.iter().map(|&(c, _)| c).collect();
+    let ordem = origens(world, &clubes)?;
+    let setup = world
+        .calendario
+        .cbf
+        .as_mut()
+        .ok_or(CoreError::InvalidCompetition {
+            motivo: "o calendario nao calcula o ranking",
+        })?;
+    setup.pontos = ordem
+        .iter()
+        .cloned()
+        .zip(ranking.into_iter().map(|(_, pontos)| pontos))
+        .collect();
+    world.calendario.ranking_cbf = ordem;
     Ok(())
 }
 

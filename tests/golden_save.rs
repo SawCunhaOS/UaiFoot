@@ -11,7 +11,7 @@ use std::process::{Command, Output};
 use uaifoot_engine::{
     EngineError, EventKind, FORMAT_VERSION, FixedSaveOptions, GameSession, MatchResult, ModoJogo,
     OpcaoAjustavel, PackFiles, ReplayAction, SaveError, SaveFile, Stage, TipoPartida, UserCommand,
-    build_pack, decode_save, encode_save, load, new_game, replay,
+    build_pack, cbf_ranking_view, decode_save, encode_save, load, new_game, replay,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -302,10 +302,22 @@ fn golden_session() -> Result<GameSession, Box<dyn Error>> {
             ))])"#
             .to_vec(),
     );
+    // a copa do ranking: agendada, depois das datas da `copa`
+    files.insert(
+        "competicoes/torneio-regional.ron".to_owned(),
+        br#"(id: "torneio-regional", nome: "Torneio", regras: "padrao",
+            participantes: ["atletico-brumavento", "cacimba-dourada"], valid_from: 2000,
+            valid_until: None, fases: [League((entrada: Fixed(2), turnos: Unico,
+                datas: [(mes: 12, dia: 20)], desempates: [Points, DrawLot]))])"#
+            .to_vec(),
+    );
     files.insert(
         "calendario.ron".to_owned(),
-        br#"(competicoes: ["copa"], virada: Some((mes: 12, dia: 31)),
+        br#"(competicoes: ["copa", "torneio-regional"], virada: Some((mes: 12, dia: 31)),
             ranking_cbf: ["ferrolandia"],
+            cbf: Some((regras: "padrao", copa: "torneio-regional",
+                ligas: {1: (comp_id: "copa-nacional", fase: Some(0))},
+                pontos: {"ferrolandia": [10, 5]})),
             continental: Some((liga: "copa-nacional", libertadores_grupos: 1,
                 copas: [(comp_id: "copa-nacional", grupos: 1, previa: 0)],
                 reputacao_libertadores: 2, reputacao_sul_americana: 1)))"#
@@ -360,6 +372,9 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 19 (Story 3.6): `Calendario::cbf` e a formula do ranking nas regras
+/// de carreira.
+///
 /// Versao 18 (Story 3.5): temporada, vagas continentais e reputacao no `World`,
 /// serie e renovacao nas competicoes e a regra continental no calendario.
 ///
@@ -392,6 +407,9 @@ fn golden_save_is_frozen() -> TestResult {
 
     let loaded = load(&golden)?;
     assert_eq!(loaded.sim_state(), session.sim_state());
+    // 10 * 5 + 5 * 4
+    let ranking = cbf_ranking_view(loaded.sim_state())?;
+    assert_eq!(ranking.linhas.first().map(|l| l.pontos), Some(70));
     // a liga da copa abriu e ja apurou jogos: nada de classificacao vazia
     let liga = loaded.sim_state().world.ligas.values().next();
     assert!(liga.is_some_and(|l| !l.registro.partidas.is_empty()));

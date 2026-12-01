@@ -179,14 +179,17 @@ pub enum Command {
     },
     // os comandos da virada: a ordem das variantes (a da chave de ordenacao) e
     // a das sub-etapas
+    /// Os classificados continentais: passam a ser os barrados do calendario e
+    /// ganham a reputacao da regra.
+    SetContinentalSlots(VagasContinentais),
+    /// O Ranking CBF recalculado, do melhor para o pior, cada clube com os
+    /// pontos brutos da janela (a temporada mais recente primeiro).
+    SetCbfRanking(Vec<(ClubId, Vec<u32>)>),
     /// Os participantes da competicao na temporada que comeca.
     SetSeasonParticipants {
         competicao: CompetitionId,
         participantes: Vec<ClubId>,
     },
-    /// Os classificados continentais: passam a ser os barrados do calendario e
-    /// ganham a reputacao da regra.
-    SetContinentalSlots(VagasContinentais),
     /// Poe a definicao em vigor na `temporada`, estendendo a vigencia se o
     /// formato se repete.
     ActivateCompetitionDef {
@@ -228,8 +231,9 @@ pub enum CommandKindTag {
     RegistrarJogoLiga,
     AbrirRodada,
     AvancarVencedor,
-    SetSeasonParticipants,
     SetContinentalSlots,
+    SetCbfRanking,
+    SetSeasonParticipants,
     ActivateCompetitionDef,
     AdvanceSeason,
 }
@@ -266,6 +270,7 @@ impl Command {
             Self::AvancarVencedor { .. } => CommandKindTag::AvancarVencedor,
             Self::SetSeasonParticipants { .. } => CommandKindTag::SetSeasonParticipants,
             Self::SetContinentalSlots(_) => CommandKindTag::SetContinentalSlots,
+            Self::SetCbfRanking(_) => CommandKindTag::SetCbfRanking,
             Self::ActivateCompetitionDef { .. } => CommandKindTag::ActivateCompetitionDef,
             Self::AdvanceSeason { .. } => CommandKindTag::AdvanceSeason,
         }
@@ -304,6 +309,7 @@ impl Command {
             | Self::DefinirEscalacao { .. }
             | Self::DefinirNumeracao { .. }
             | Self::SetContinentalSlots(_)
+            | Self::SetCbfRanking(_)
             | Self::AdvanceSeason { .. } => 0,
         }
     }

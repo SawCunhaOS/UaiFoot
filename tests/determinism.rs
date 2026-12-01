@@ -800,6 +800,7 @@ fn every_mutable_field_has_one_owner() -> TestResult {
             (Campo::Conmebol, Dono::Etapa(Stage::Virada)),
             (Campo::VagasContinentais, Dono::Etapa(Stage::Virada)),
             (Campo::Reputacao, Dono::Etapa(Stage::Virada)),
+            (Campo::RankingCbf, Dono::Etapa(Stage::Virada)),
         ]
     );
     Ok(())

@@ -38,6 +38,7 @@
 //! | `season`                   | etapa `Virada`                                    |
 //! | `competicoes[].def` (participantes e vigencia) | etapa `Virada`                |
 //! | `calendario.conmebol`      | etapa `Virada`                                    |
+//! | `calendario.ranking_cbf` e `calendario.cbf.pontos` | etapa `Virada`           |
 //! | `vagas_continentais` e `reputacao` | etapa `Virada`                            |
 
 use std::collections::BTreeMap;
@@ -203,10 +204,11 @@ pub enum Campo {
     Conmebol,
     VagasContinentais,
     Reputacao,
+    RankingCbf,
 }
 
 impl Campo {
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -237,6 +239,7 @@ impl Campo {
         Self::Conmebol,
         Self::VagasContinentais,
         Self::Reputacao,
+        Self::RankingCbf,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -269,7 +272,8 @@ impl Campo {
             | Self::CompeticaoVirada
             | Self::Conmebol
             | Self::VagasContinentais
-            | Self::Reputacao => Dono::Etapa(Stage::Virada),
+            | Self::Reputacao
+            | Self::RankingCbf => Dono::Etapa(Stage::Virada),
         }
     }
 }

@@ -2,7 +2,24 @@
 title: "Story 3.6: Ranking CBF"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+followup_review_recommended: true
+deferred:
+  - summary: >-
+      Tabelas de pontos curtas deixam posições e degraus sem pontuação, inclusive o campeão.
+    evidence: |-
+      A tabela de exemplo tem 20 posições (Série C terá 24 a 28) e degraus até 9; faltante vale 0 sem aviso. Tratar ao declarar cbf na Story 3.7.
+    location: >-
+      data/sample/regras/padrao.ron
+    severity: medium
+  - summary: >-
+      A ordem nova do ranking pode tornar a alocação de datas impossível em temporadas futuras.
+    evidence: |-
+      O validate aloca só com o ranking do ano-base; falha em jogo deixa fases sem abrir em silêncio (Stories 3.7/3.9).
+    location: >-
+      crates/core/src/competitions/calendar.rs
+    severity: medium
+baseline_revision: '199b0cd94b13e7b2f37531e9a9828f3bb84baf4c'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -48,10 +65,10 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `crates/rules/src/career_rules.rs` -- definir `CbfRankingRules` (`window_weights`, `division_points`, `cup_stage_points`) em `serde` -- manter fórmula inteiramente em dados
-- [ ] `crates/core/src/competitions/cbf_ranking.rs` -- implementar histórico deslizante de pontos por clube e emissão de `Command` para gravar o ranking no `World` -- garantir escrita única e zero float
-- [ ] `crates/core/src/competitions/season_rollover.rs` -- encadear recálculo na `Virada` antes da instanciação das novas `CompetitionDef` -- alimentar `CbfRanking` da Copa do Brasil e Série D
-- [ ] `crates/core/src/competitions/cbf_ranking.rs` -- adicionar testes unitários cobrindo ano-base, avanço de 5 temporadas e ordenação de vagas -- validar matriz I/O
+- [x] `crates/rules/src/career_rules.rs` -- definir `CbfRankingRules` (`window_weights`, `division_points`, `cup_stage_points`) em `serde` -- manter fórmula inteiramente em dados
+- [x] `crates/core/src/competitions/cbf_ranking.rs` -- implementar histórico deslizante de pontos por clube e emissão de `Command` para gravar o ranking no `World` -- garantir escrita única e zero float
+- [x] `crates/core/src/competitions/season_rollover.rs` -- encadear recálculo na `Virada` antes da instanciação das novas `CompetitionDef` -- alimentar `CbfRanking` da Copa do Brasil e Série D
+- [x] `crates/core/src/competitions/cbf_ranking.rs` -- adicionar testes unitários cobrindo ano-base, avanço de 5 temporadas e ordenação de vagas -- validar matriz I/O
 
 **Acceptance Criteria:**
 - Given a pontuação do ano-base no pack e a fórmula do ranking definida em dados, when a `Virada` é executada ao fim da temporada, then o Ranking CBF é recalculado deterministicamente e gravado no `World`.
@@ -59,9 +76,55 @@ context:
 
 ## Implementation Notes
 
+- Fórmula em `RegrasCarreira.ranking_cbf` (`CbfRankingRules { window_weights, division_points, cup_stage_points }`); origens e janela por clube em `Calendario.cbf` (`CbfRankingSetup { regras, ligas, copa, pontos }`), pois o `RuleSet` não referencia competições.
+- Empate: `(pontos desc, ClubId asc)`, conforme a matriz congelada. O desempate por colocação de divisão citado em Design Notes não foi implementado.
+- `cup_stage_points` é indexado pelo degrau alcançado (cada fase de pontos ou rodada eliminatória conta um; campeão um acima). Colocação além da tabela da divisão não pontua.
+- `SetSeasonParticipants` passou a ser emitido em `NovasCompetitionDef`, depois do ranking, para as vagas lerem o ranking novo.
+- Pack com `virada` e entradas `CbfRanking` agendadas sem `Calendario.cbf` é recusado.
+- `SCHEMA_VERSION` 12, `FORMAT_VERSION` 19 (dourado `save-v19`). `data/sample` ganhou só a fórmula provisória; o `cbf` do calendário fica para a Story 3.7.
+
 ## Spec Change Log
 
 ## Review Triage Log
+
+### 2026-12-01 — Review pass
+- verdicts: 35 findings — high 0, medium 19, low 14, false 2, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` Blind: competição fora do calendário valida e nunca pontua — exigido formato agendado.
+  - `[low]` `[patch]` Blind: apelido de série burla 'pontuada duas vezes' — comparação por serie_id.
+  - `[medium]` `[patch]` Blind: liga ou copa sem fases valida — exigida ao menos uma fase.
+  - `[medium]` `[defer]` Blind: degraus da copa sem cobertura, campeão pode pontuar 0.
+  - `[medium]` `[defer]` Blind: tabelas de divisão com 20 posições.
+  - `[low]` `[reject]` Blind: ordem do ano-base não conferida com os pontos — dado do autor.
+  - `[low]` `[reject]` Blind: desempate das Design Notes — seguida a matriz congelada; corrigir seria editar o spec.
+  - `[low]` `[reject]` Blind: apply aceita ranking arbitrário — emissor único e interno.
+  - `[medium]` `[defer]` Blind: alocação de datas com ranking novo não coberta.
+  - `[medium]` `[patch]` Blind: matriz pouco testada — casos adicionados.
+  - `[medium]` `[patch]` Blind: View quase sem teste — teste de engine novo.
+  - `[low]` `[patch]` Edge: série referida por dois ids — corrigido.
+  - `[low]` `[reject]` Edge: fase conferida só em parte dos formatos — o patch passou a olhar todos os formatos agendados.
+  - `[medium]` `[patch]` Edge: competição fora do calendário — corrigido.
+  - `[medium]` `[defer]` Edge: degraus sem tabela.
+  - `[low]` `[reject]` Edge: clube com 0 pontos entra no ranking — inofensivo.
+  - `[medium]` `[patch]` Gap: fase Some e duas divisões sem teste.
+  - `[medium]` `[patch]` Gap: degraus em copa multifase sem teste.
+  - `[medium]` `[patch]` Gap: clubes sem pontos e novos pontuadores sem teste.
+  - `[medium]` `[patch]` Gap: cbf_ranking_view sem teste.
+  - `[low]` `[patch]` Gap: recusas do pack sem teste.
+  - `[medium]` `[patch]` Gap: competição não agendada nunca pontua — corrigido.
+  - `[medium]` `[defer]` Gap: ranking maior alarga conjuntos do alocador.
+  - `[low]` `[reject]` Gap: Design Notes desatualizadas — correção seria editar o spec.
+  - `[low]` `[reject]` Intent: data/sample sem cbf — Story 3.7.
+  - `[medium]` `[patch]` Intent: entrada em fase da temporada não testada — adicionada.
+  - `[low]` `[reject]` Intent: exclude_comp exclui o campo da temporada que termina — regra da 3.5.
+  - `[medium]` `[patch]` Intent: só uma divisão exercitada — coberto.
+  - `[medium]` `[patch]` Intent: validação permissiva para fontes não agendadas — corrigido.
+  - `[low]` `[patch]` Intent: duplicata por string crua — corrigido.
+  - `[false]` `[reject]` Intent: nada amarra os pontos a 2027 — o ano-base é dado do pack.
+  - `[low]` `[reject]` Intent: passo AcessoRebaixamento emite menos — ordem pedida mantida.
+  - `[medium]` `[defer]` Intent: alocação de datas após mudança de ordem.
+  - `[false]` `[reject]` Intent: View além do intent — consta no Code Map e é só leitura.
+  - `[low]` `[reject]` Intent: desempate das Design Notes não implementado — a matriz congelada prevalece.
 
 ## Design Notes
 
@@ -80,3 +143,25 @@ pub struct CbfRankingRules {
 **Commands:**
 - `cargo test -p uaifoot-core competitions::cbf_ranking` -- expected: recálculo por pesos e preenchimento de vagas `CbfRanking` passam
 - `cargo test -p uaifoot-core competitions::season_rollover` -- expected: ordem fixa da `Virada` atualiza ranking antes das novas entradas
+
+## Auto Run Result
+
+Status: done
+
+**Resumo:** Ranking CBF calculado na virada a partir de dados do pack (janela ponderada, pontos por divisão e por fase da copa), usado pelas entradas `CbfRanking` da temporada seguinte.
+
+**Arquivos principais:**
+- `crates/rules/src/{career_rules,competition}.rs` — fórmula e configuração.
+- `crates/core/src/competitions/cbf_ranking.rs` (+ testes) — cálculo.
+- `crates/core/src/competitions/season_rollover.rs`, `apply.rs`, `command.rs`, `world.rs` — passo da virada.
+- `crates/pack/src/validate/ranking.rs` — `pack.invalid_ranking_rules`.
+- `crates/engine/src/views/competitions.rs`, `tests/cbf_ranking.rs` — `cbf_ranking_view`.
+- `data/sample`, `crates/save`, `tests/golden*` — `SCHEMA_VERSION` 12 e `FORMAT_VERSION` 19.
+
+**Revisão:** patches medium (validação de fontes agendadas e com fases, testes) e low (apelido de série, recusas). Adiados: 2 itens (ver `deferred`). Rejeitados: ver Review Triage Log.
+
+**Revisão de acompanhamento recomendada:** sim. Risco não verificado: as validações novas do pack entraram como patch.
+
+**Verificação:** `cargo fmt --check` ok; clippy `-D warnings` sem avisos; `cargo test --workspace` 372 passaram; `cbf_ranking` 8 e `season_rollover` 13 passaram; `cargo deny check` ok.
+
+**Riscos residuais:** Windows e WASM não executados localmente; `data/sample` não declara `cbf` (Story 3.7); packs de schema 11 e saves antigos são recusados; desempate segue a matriz (pontos, `ClubId`), diferente das Design Notes.

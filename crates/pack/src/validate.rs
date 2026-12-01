@@ -17,6 +17,7 @@ use crate::{Files, PackError};
 
 mod calendar;
 mod entries;
+mod ranking;
 
 /// Duracao maxima de uma checagem do VAR, em segundos.
 const MAX_CHECAGEM_S: u16 = 600;
@@ -75,6 +76,8 @@ pub fn validate(files: &Files) -> Result<Records, PackError> {
     // antes das fases: um erro de vaga aponta a fonte, nao so a contagem
     entries::check_entries(&records)?;
     check_stages(&records)?;
+    // depois das vagas e fases: as origens dos pontos ja sao validas
+    ranking::check_ranking(&records)?;
     check_friendlies(&records)?;
     // depois das fases e dos amistosos: o alocador conta com ambos validos
     calendar::check_calendar(&records)?;

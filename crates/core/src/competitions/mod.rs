@@ -2,6 +2,7 @@
 //! mata-mata e os sistemas do ciclo diario que os ligam ao [`World`].
 
 pub mod calendar;
+pub mod cbf_ranking;
 pub mod groups;
 pub mod knockout;
 pub mod league;
@@ -14,6 +15,7 @@ pub use calendar::{
     partidas_do_dia,
 };
 pub(crate) use calendar::{barrados, datas_da_fase};
+pub use cbf_ranking::pontos_ponderados;
 pub use groups::{Candidato, formar_grupos, gerar_rodadas_de_grupos};
 pub(crate) use groups::{conferir_grupos, herdar_campanha, resolver_entrada};
 pub use knockout::{

@@ -1,7 +1,27 @@
 (
     id: "padrao",
     jogadores: (idade_maxima_junior: 20),
-    carreira: (confianca_inicial: 60),
+    carreira: (
+        confianca_inicial: 60,
+        // Ranking CBF: formula PROVISORIA e ficticia (a metodologia oficial e
+        // questao em aberto). So vale quando o calendario declara `cbf`.
+        ranking_cbf: Some((
+            // da temporada mais recente para a mais antiga
+            window_weights: [5, 4, 3, 2, 1],
+            // por divisao, os pontos do 1o lugar em diante
+            division_points: {
+                1: [800, 640, 560, 480, 450, 420, 400, 380, 360, 340, 320, 300, 280, 260, 240, 220, 200, 180, 160, 140],
+                2: [400, 320, 280, 240, 225, 210, 200, 190, 180, 170, 160, 150, 140, 130, 120, 110, 100, 90, 80, 70],
+                3: [200, 160, 140, 120, 112, 105, 100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 45, 40, 35],
+                4: [100, 80, 70, 60, 56, 52, 50, 48, 45, 42, 40, 37, 35, 32, 30, 27, 25, 22, 20, 17],
+            },
+            // por degrau da copa (0 = primeira rodada; o campeao fica um acima
+            // da final)
+            cup_stage_points: {
+                0: 25, 1: 50, 2: 100, 3: 150, 4: 200, 5: 250, 6: 300, 7: 350, 8: 450, 9: 600,
+            },
+        )),
+    ),
     clubes: (estrangeiros_por_partida: 5),
     // Leis do Jogo IFAB 2026/27, das competicoes deste conjunto
     leis: (

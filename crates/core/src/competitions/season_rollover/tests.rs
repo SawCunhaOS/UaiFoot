@@ -10,11 +10,16 @@ use crate::{
     apply, run_day,
 };
 
-type R = Result<(), Box<dyn std::error::Error>>;
+pub(in crate::competitions) type R = Result<(), Box<dyn std::error::Error>>;
 
 const CLUBES: u32 = 140;
 
-fn origem(comp: &str, stage_idx: u8, from_rank: u16, to_rank: u16) -> EntrySource {
+pub(in crate::competitions) fn origem(
+    comp: &str,
+    stage_idx: u8,
+    from_rank: u16,
+    to_rank: u16,
+) -> EntrySource {
     EntrySource::FromOutcome {
         comp_id: comp.to_owned(),
         stage_idx,
@@ -23,7 +28,7 @@ fn origem(comp: &str, stage_idx: u8, from_rank: u16, to_rank: u16) -> EntrySourc
     }
 }
 
-fn liga(n: u16) -> LeagueDef {
+pub(in crate::competitions) fn liga(n: u16) -> LeagueDef {
     LeagueDef {
         entrada: EntrySource::Fixed(n),
         turnos: Turnos::Unico,
@@ -37,7 +42,7 @@ fn liga(n: u16) -> LeagueDef {
     }
 }
 
-fn chave(entrada: EntrySource) -> EliminationDef {
+pub(in crate::competitions) fn chave(entrada: EntrySource) -> EliminationDef {
     EliminationDef {
         entrada,
         jogos: LegMode::Single,
@@ -48,7 +53,12 @@ fn chave(entrada: EntrySource) -> EliminationDef {
 }
 
 /// Uma definicao valida a partir de 2027 com os clubes `primeiro..`.
-fn def(id: &str, primeiro: u32, n: u32, fases: Vec<StageDef>) -> CompetitionDef {
+pub(in crate::competitions) fn def(
+    id: &str,
+    primeiro: u32,
+    n: u32,
+    fases: Vec<StageDef>,
+) -> CompetitionDef {
     CompetitionDef {
         id: id.to_owned(),
         nome: id.to_owned(),
@@ -71,7 +81,9 @@ fn def(id: &str, primeiro: u32, n: u32, fases: Vec<StageDef>) -> CompetitionDef 
 }
 
 /// [`world`] com [`CLUBES`] clubes `c0..` e as `defs` no calendario.
-fn mundo(defs: Vec<CompetitionDef>) -> Result<World, Box<dyn std::error::Error>> {
+pub(in crate::competitions) fn mundo(
+    defs: Vec<CompetitionDef>,
+) -> Result<World, Box<dyn std::error::Error>> {
     let mut w = world()?;
     w.partidas = Default::default();
     let modelo = w.clubes.get(ClubId(0))?.clone();
@@ -96,7 +108,10 @@ fn mundo(defs: Vec<CompetitionDef>) -> Result<World, Box<dyn std::error::Error>>
     Ok(w)
 }
 
-fn id(w: &World, competicao: &str) -> Result<CompetitionId, &'static str> {
+pub(in crate::competitions) fn id(
+    w: &World,
+    competicao: &str,
+) -> Result<CompetitionId, &'static str> {
     w.competicoes
         .iter()
         .find(|(_, c)| c.def.id == competicao)
@@ -104,7 +119,10 @@ fn id(w: &World, competicao: &str) -> Result<CompetitionId, &'static str> {
         .ok_or("sem competicao")
 }
 
-fn participantes(w: &World, competicao: &str) -> Result<Vec<u32>, Box<dyn std::error::Error>> {
+pub(in crate::competitions) fn participantes(
+    w: &World,
+    competicao: &str,
+) -> Result<Vec<u32>, Box<dyn std::error::Error>> {
     let def = &w.competicoes.get(id(w, competicao)?)?.def;
     def.participantes
         .iter()
@@ -114,7 +132,7 @@ fn participantes(w: &World, competicao: &str) -> Result<Vec<u32>, Box<dyn std::e
 
 /// Encerra a fase de pontos com a classificacao `ordem` (em grupos, `ordem`
 /// intercalada entre eles).
-fn encerrar_liga(w: &mut World, competicao: &str, ordem: &[u32]) -> R {
+pub(in crate::competitions) fn encerrar_liga(w: &mut World, competicao: &str, ordem: &[u32]) -> R {
     let fase = FaseId {
         competicao: id(w, competicao)?,
         fase: 0,
@@ -159,7 +177,12 @@ fn encerrar_liga(w: &mut World, competicao: &str, ordem: &[u32]) -> R {
 }
 
 /// Uma rodada decidida em que `confrontos[i].0` vence `confrontos[i].1`.
-fn encerrar_chave(w: &mut World, competicao: &str, fase: u16, confrontos: &[(u32, u32)]) -> R {
+pub(in crate::competitions) fn encerrar_chave(
+    w: &mut World,
+    competicao: &str,
+    fase: u16,
+    confrontos: &[(u32, u32)],
+) -> R {
     let fase = FaseId {
         competicao: id(w, competicao)?,
         fase,
@@ -186,7 +209,7 @@ fn encerrar_chave(w: &mut World, competicao: &str, fase: u16, confrontos: &[(u32
     Ok(())
 }
 
-fn virar(w: &mut World) -> R {
+pub(in crate::competitions) fn virar(w: &mut World) -> R {
     for comando in run_virada(w, 7)? {
         apply(w, comando)?;
     }

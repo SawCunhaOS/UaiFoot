@@ -66,6 +66,7 @@ fn regras() -> RuleSet {
         },
         carreira: RegrasCarreira {
             confianca_inicial: 60,
+            ranking_cbf: None,
         },
         clubes: RegrasClube {
             estrangeiros_por_partida: 5,

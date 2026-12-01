@@ -107,6 +107,11 @@ pub enum PackError {
         vaga: String,
         motivo: &'static str,
     },
+    #[error("{caminho}: pack.invalid_ranking_rules: {motivo}")]
+    InvalidRankingRules {
+        caminho: String,
+        motivo: &'static str,
+    },
     #[error(transparent)]
     Core(#[from] CoreError),
 }
