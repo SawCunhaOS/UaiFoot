@@ -102,7 +102,7 @@ O **1.0.0** é o jogo completo, construído em marcos, cada um jogável e com cr
 | **0.6** | Tela inicial e saves | Fluxo completo de Continuar, Carregar save e Novo jogo (com seleção de pack) no app |
 | **0.7** | Editor e Importador Brasfoot (PC) | Editor de packs integrado ao app (criar/editar times, jogadores, escudos/camisas e competições); versão PC lê pasta do Brasfoot para importar base e saves (`sav/`) |
 | **1.0.0** | Carreira de décadas e formato estável | Carreira longa estável; formato de save e pack congelados |
-| **1.1.0** | Ligas estrangeiras, leilão e peneiras | Seleção de países ativos (calendários sul-americano e europeu juntos), carreira internacional, leilão opcional e peneiras anuais com migração `1.0.0 → 1.1.0` |
+| **1.1.0** | Ligas estrangeiras, Campo 2D leve, leilão e peneiras | Seleção de países ativos + continentais globais, Campo 2D leve + Live Table, Modo Overhaul, rivalidades, leilão, peneiras, comparador, recordes, táticas portáveis, multi-idioma e migração `1.0.0 → 1.1.0` |
 
 Ficam de fora: multiplayer, partida em 2D, conquistas, versão mobile, macOS nativo e monetização.
 

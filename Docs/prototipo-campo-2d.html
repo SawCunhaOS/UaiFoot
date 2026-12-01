@@ -1,0 +1,1648 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>UaiFoot — Protótipo Campo 2D Leve + Rodada Simultânea</title>
+<style>
+  :root {
+    --bg: #0f1512;
+    --surface: #17201b;
+    --surface-2: #1e2a23;
+    --border: #2a3830;
+    --border-soft: #22302a;
+    --text: #e8efea;
+    --muted: #9fb0a5;
+    --accent: #4ade80;
+    --amber: #f5b841;
+    --red: #f87171;
+    --blue: #93c5fd;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  .mono { font-family: "Space Grotesk", ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+  /* Header / Placar */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand-badge {
+    background: rgba(74, 222, 128, 0.14);
+    color: var(--accent);
+    border: 1px solid rgba(74, 222, 128, 0.35);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 999px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .derby-badge {
+    background: rgba(245, 184, 65, 0.16);
+    color: var(--amber);
+    border: 1px solid rgba(245, 184, 65, 0.4);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 999px;
+  }
+  .scoreboard {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    padding: 8px 18px;
+    border-radius: 12px;
+  }
+  .team-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 15px;
+  }
+  .crest {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 800;
+    border: 1px solid rgba(255,255,255,0.22);
+  }
+  .score-num {
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    min-width: 68px;
+    text-align: center;
+  }
+  .clock-pill {
+    background: rgba(74, 222, 128, 0.15);
+    color: var(--accent);
+    border: 1px solid rgba(74, 222, 128, 0.35);
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-weight: 700;
+    font-size: 14px;
+    min-width: 58px;
+    text-align: center;
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  button {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    min-height: 36px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  button:hover { border-color: var(--accent); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary {
+    background: var(--accent);
+    color: #08120c;
+    border-color: var(--accent);
+    min-height: 40px;
+    padding: 8px 16px;
+  }
+  button.primary:hover { filter: brightness(1.06); }
+  button.active {
+    background: rgba(74, 222, 128, 0.16);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  /* Progress bar */
+  .progress-wrap {
+    height: 4px;
+    background: var(--surface-2);
+    width: 100%;
+  }
+  .progress-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #22c55e, #4ade80);
+    transition: width 0.25s linear;
+  }
+
+  /* Tabs bar */
+  .mode-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--border-soft);
+    background: rgba(23, 32, 27, 0.7);
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .tabs { display: flex; gap: 8px; }
+  .demo-bar { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .demo-bar button { padding: 5px 10px; min-height: 30px; font-size: 12px; }
+
+  /* Main layout */
+  main {
+    flex: 1;
+    padding: 16px 20px;
+    display: grid;
+    grid-template-columns: 1fr 370px;
+    gap: 16px;
+    max-width: 1520px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  @media (max-width: 1080px) {
+    main { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .card-header {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border-soft);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  /* 2D Pitch Canvas */
+  .pitch-stage {
+    position: relative;
+    padding: 14px;
+    background: #0c130f;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  canvas#pitch {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 105 / 68;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    display: block;
+    background: #14532d;
+  }
+  .overlay-banner {
+    position: absolute;
+    top: 26px;
+    left: 50%;
+    transform: translateX(-50%) scale(0.95);
+    padding: 8px 18px;
+    border-radius: 999px;
+    font-weight: 800;
+    font-size: 15px;
+    letter-spacing: 0.04em;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  }
+  .overlay-banner.show {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+  }
+  .overlay-banner.goal { background: var(--accent); color: #052e16; }
+  .overlay-banner.var { background: var(--amber); color: #2b1900; }
+  .overlay-banner.card { background: var(--red); color: #2b0606; }
+  .overlay-banner.corner { background: var(--blue); color: #0b223f; }
+  .overlay-banner.foul { background: #fbbf24; color: #291800; }
+  .overlay-banner.save { background: #34d399; color: #052e16; }
+  .overlay-banner.sub { background: #a7f3d0; color: #064e3b; }
+
+  /* Jogos paralelos na lateral (estilo tabela) */
+  .parallel-wrap { overflow-y: auto; max-height: 220px; }
+  .parallel-table td { padding: 5px 7px; font-size: 12px; }
+  .parallel-table tr.flash-goal { background: rgba(74, 222, 128, 0.22); }
+  .parallel-score { font-weight: 800; text-align: center; white-space: nowrap; }
+  .parallel-team-r { text-align: right; }
+
+  .goal-modal {
+    position: absolute;
+    inset: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    opacity: 0;
+    transform: scale(0.92);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    z-index: 5;
+  }
+  .goal-modal.show {
+    opacity: 1;
+    transform: scale(1);
+  }
+  .goal-card {
+    background: rgba(15, 21, 18, 0.92);
+    border: 2px solid var(--accent);
+    border-radius: 16px;
+    padding: 20px 34px;
+    text-align: center;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(4px);
+    min-width: 280px;
+  }
+  .goal-card .goal-tag {
+    font-size: 32px;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    line-height: 1.1;
+  }
+  .goal-card .goal-player {
+    margin-top: 8px;
+    font-size: 20px;
+    font-weight: 800;
+    color: var(--text);
+  }
+  .goal-card .goal-team {
+    margin-top: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .halftime-modal {
+    position: absolute;
+    inset: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(10, 16, 13, 0.72);
+    border-radius: 10px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+    z-index: 6;
+  }
+  .halftime-modal.show {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .halftime-card {
+    background: var(--surface);
+    border: 2px solid var(--amber);
+    border-radius: 16px;
+    padding: 22px 30px;
+    text-align: center;
+    max-width: 360px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+  }
+  .halftime-card h3 {
+    font-size: 20px;
+    color: var(--amber);
+    margin-bottom: 6px;
+  }
+  .halftime-card p {
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 16px;
+    line-height: 1.45;
+  }
+
+  /* Modal Pós-jogo (Fim de jogo) */
+  .postmatch-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(8, 13, 10, 0.82);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 30;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+  .postmatch-backdrop.show {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .postmatch-dialog {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    max-width: 720px;
+    width: 100%;
+    overflow: hidden;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
+  }
+  .pm-head {
+    padding: 18px 22px;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .pm-score {
+    font-size: 26px;
+    font-weight: 900;
+    color: var(--accent);
+  }
+  .pm-body {
+    padding: 18px 22px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  @media (max-width: 680px) {
+    .pm-body { grid-template-columns: 1fr; }
+  }
+  .pm-box {
+    background: var(--surface-2);
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .pm-box h4 {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .pm-big { font-size: 18px; font-weight: 800; }
+  .pm-sub { font-size: 12px; color: var(--muted); line-height: 1.4; }
+  .pm-foot {
+    padding: 12px 22px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  /* Tactical strip */
+  .tactic-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--surface-2);
+    border-top: 1px solid var(--border-soft);
+    font-size: 13px;
+  }
+  .tactic-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .tactic-label {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    font-weight: 700;
+    margin-right: 4px;
+  }
+  .tactic-strip button { padding: 5px 10px; min-height: 32px; font-size: 12px; }
+
+  /* Stats row */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--border-soft);
+    background: var(--surface);
+  }
+  .stat-item {
+    background: var(--surface-2);
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    padding: 8px;
+    text-align: center;
+  }
+  .stat-item .label { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .stat-item .vals { font-size: 14px; font-weight: 700; display: flex; justify-content: space-between; padding: 0 6px; }
+
+  /* Narration + Sidebar */
+  .side-col {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .feed-list {
+    max-height: 340px;
+    overflow-y: auto;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .feed-item {
+    background: var(--surface-2);
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 13px;
+    line-height: 1.35;
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+  }
+  .feed-item.goal { border-color: rgba(74, 222, 128, 0.55); background: rgba(74, 222, 128, 0.08); }
+  .feed-item.var { border-color: rgba(245, 184, 65, 0.55); background: rgba(245, 184, 65, 0.08); }
+  .feed-item.card { border-color: rgba(248, 113, 113, 0.5); }
+  .feed-min {
+    font-weight: 800;
+    color: var(--accent);
+    min-width: 30px;
+    font-size: 12px;
+  }
+
+  /* Live table */
+  .table-wrap { overflow-y: auto; max-height: 310px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--border-soft); }
+  th { color: var(--muted); font-weight: 700; font-size: 11px; text-transform: uppercase; background: var(--surface-2); position: sticky; top: 0; }
+  tr.mine { background: rgba(74, 222, 128, 0.12); font-weight: 700; }
+  .zone-g4 { border-left: 3px solid var(--accent); }
+  .zone-z4 { border-left: 3px solid var(--red); }
+  .delta-up { color: var(--accent); font-weight: 700; }
+  .delta-dn { color: var(--red); font-weight: 700; }
+  .delta-eq { color: var(--muted); }
+
+  /* Simultaneous matches view */
+  .simul-grid {
+    padding: 14px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 10px;
+  }
+  .match-tile {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .match-tile.mine {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px rgba(74, 222, 128, 0.25);
+  }
+  .match-tile-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .match-tile-meta {
+    font-size: 11px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .readonly-pill {
+    font-size: 10px;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    padding: 1px 6px;
+    border-radius: 999px;
+  }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <strong class="mono" style="font-size:17px;color:var(--accent)">UaiFoot</strong>
+    <span class="brand-badge">Protótipo Campo 2D</span>
+    <span class="derby-badge">Clássico Mineiro · Rodada 28</span>
+  </div>
+
+  <div class="scoreboard">
+    <div class="team-box">
+      <span class="crest" style="background:#111;color:#fff">CAM</span>
+      <span>Atlético-MG</span>
+      <span id="redHome" class="mono" style="font-size:12px;color:var(--red)"></span>
+    </div>
+    <div class="score-num mono" id="scoreMain">0 - 0</div>
+    <div class="team-box">
+      <span id="redAway" class="mono" style="font-size:12px;color:var(--red)"></span>
+      <span>Cruzeiro</span>
+      <span class="crest" style="background:#053e83;color:#fff">CRU</span>
+    </div>
+    <div class="clock-pill mono" id="clockPill">00'</div>
+  </div>
+
+  <div class="controls">
+    <button id="btnPlay" class="primary">▶ Iniciar</button>
+    <button class="speed-btn active" data-speed="1">1×</button>
+    <button class="speed-btn" data-speed="2">2×</button>
+    <button class="speed-btn" data-speed="4">4×</button>
+    <button id="btnSkip">⏭ Pular</button>
+    <button id="btnReset">↺ Reiniciar</button>
+  </div>
+</header>
+<div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+
+<div class="mode-bar">
+  <div class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="pitch2d" role="tab" aria-selected="true">⚽ Campo 2D (Minha partida)</button>
+    <button class="tab-btn" data-tab="simul" role="tab" aria-selected="false">📺 Todas as partidas simultâneas (10 jogos)</button>
+  </div>
+  <div class="demo-bar">
+    <span>Testar lance 2D:</span>
+    <button id="demoGoal">⚽ Gol</button>
+    <button id="demoCross">🚩 Escanteio</button>
+    <button id="demoFoul">⚠️ Falta</button>
+    <button id="demoShot">🧤 Defesa</button>
+    <button id="demoVar">📺 VAR</button>
+    <button id="demoCard">🟨 Amarelo</button>
+    <button id="demoRed">🟥 Expulsão</button>
+  </div>
+</div>
+
+<main>
+  <!-- Coluna Principal -->
+  <section class="card">
+    <!-- Aba 1: Campo 2D -->
+    <div id="viewPitch2d">
+      <div class="card-header">
+        <span>Visualizador 2D leve (guiado por GameEvent · 60 fps)</span>
+        <span id="phaseLabel" class="mono" style="color:var(--accent)">Pré-jogo · Arena MRV</span>
+      </div>
+      <div class="pitch-stage">
+        <div id="overlayBanner" class="overlay-banner">GOL!</div>
+        <div id="goalModal" class="goal-modal" aria-live="polite">
+          <div class="goal-card" id="goalCard">
+            <div class="goal-tag mono">⚽ GOOOOL!</div>
+            <div class="goal-player" id="goalPlayerName">Cassierra #9</div>
+            <div class="goal-team" id="goalTeamInfo">Atlético-MG · 23'</div>
+          </div>
+        </div>
+        <div id="halftimeModal" class="halftime-modal" role="dialog" aria-label="Intervalo">
+          <div class="halftime-card">
+            <h3 class="mono">⏱ INTERVALO · 45'</h3>
+            <p id="halftimeText">Aproveite para ajustar a postura, formação ou fazer substituições no Atlético-MG abaixo antes de retomar.</p>
+            <button id="btnStartSecondHalf" class="primary">▶ Confirmar e iniciar 2º tempo</button>
+          </div>
+        </div>
+        <canvas id="pitch" width="840" height="544"></canvas>
+      </div>
+      <div class="tactic-strip">
+        <div class="tactic-group">
+          <span class="tactic-label">Seu time (CAM) · Postura:</span>
+          <button class="posture-btn" data-posture="-0.10">Retranca</button>
+          <button class="posture-btn active" data-posture="0">Equilibrado</button>
+          <button class="posture-btn" data-posture="0.11">Ataque Total</button>
+        </div>
+        <div class="tactic-group">
+          <span class="tactic-label">Formação:</span>
+          <button class="form-btn active" data-form="4-3-3">4-3-3</button>
+          <button class="form-btn" data-form="4-4-2">4-4-2</button>
+          <button class="form-btn" data-form="3-5-2">3-5-2</button>
+          <button class="form-btn" data-form="5-4-1">5-4-1</button>
+        </div>
+        <div class="tactic-group">
+          <button id="btnSub">🔄 Substituição (<span id="subCount">0</span>/5)</button>
+        </div>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-item"><div class="label">Posse %</div><div class="vals mono"><span id="stPossH">50</span><span id="stPossA">50</span></div></div>
+        <div class="stat-item"><div class="label">Finalizações</div><div class="vals mono"><span id="stShotH">0</span><span id="stShotA">0</span></div></div>
+        <div class="stat-item"><div class="label">No alvo</div><div class="vals mono"><span id="stOnH">0</span><span id="stOnA">0</span></div></div>
+        <div class="stat-item"><div class="label">Escanteios</div><div class="vals mono"><span id="stCorH">0</span><span id="stCorA">0</span></div></div>
+      </div>
+    </div>
+
+    <!-- Aba 2: Todas as partidas simultâneas -->
+    <div id="viewSimul" class="hidden">
+      <div class="card-header">
+        <span>Brasileirão Série A — Rodada 28 simultânea</span>
+        <span style="color:var(--accent)">Intervenção permitida apenas na sua partida (CAM)</span>
+      </div>
+      <div class="simul-grid" id="simulGrid"></div>
+    </div>
+  </section>
+
+  <!-- Coluna Lateral: Narração + Live Table -->
+  <aside class="side-col">
+    <section class="card">
+      <div class="card-header">
+        <span>Narração (GameEvents)</span>
+        <span id="subStatus" style="font-size:11px;color:var(--text)">Completa</span>
+      </div>
+      <div class="feed-list" id="feedList">
+        <div class="feed-item"><span class="feed-min mono">00'</span><span>Tudo pronto na Arena MRV para o Clássico Mineiro! Clique em <strong>Iniciar</strong> ou teste um lance acima.</span></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <span>Jogos em paralelo (Rodada 28)</span>
+        <span style="font-size:11px;color:var(--accent)">Ao vivo</span>
+      </div>
+      <div class="parallel-wrap">
+        <table class="parallel-table">
+          <thead>
+            <tr><th style="text-align:right">Mandante</th><th style="text-align:center">Placar</th><th>Visitante</th></tr>
+          </thead>
+          <tbody id="parallelSideBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <span>Classificação ao vivo (Live Table)</span>
+        <span style="font-size:11px;color:var(--accent)">Em tempo real</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>#</th><th>Δ</th><th>Clube</th><th>P</th><th>SG</th></tr>
+          </thead>
+          <tbody id="liveTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </aside>
+</main>
+
+<!-- Modal Pós-Jogo (Fim da partida) -->
+<div id="postMatchModal" class="postmatch-backdrop" role="dialog" aria-label="Resumo Pós-Jogo">
+  <div class="postmatch-dialog">
+    <div class="pm-head">
+      <div>
+        <div style="font-size:11px;color:var(--muted);text-transform:uppercase;font-weight:700">Fim de jogo · Brasileirão Série A · Rodada 28</div>
+        <div id="pmTitle" style="font-size:18px;font-weight:800;margin-top:2px">Atlético-MG × Cruzeiro</div>
+      </div>
+      <div id="pmScore" class="pm-score mono">0 - 0</div>
+    </div>
+    <div class="pm-body">
+      <div class="pm-box">
+        <h4>📊 Campeonato & Posição</h4>
+        <div id="pmPoints" class="pm-big mono">+0 pontos</div>
+        <div id="pmRank" class="pm-sub">Posição na tabela: —</div>
+      </div>
+      <div class="pm-box">
+        <h4>⭐ Destaques da Partida</h4>
+        <div id="pmMotm" class="pm-big">Craque: —</div>
+        <div id="pmStats" class="pm-sub">Posse / Finalizações / Gols</div>
+      </div>
+      <div class="pm-box">
+        <h4>📣 Torcida & Diretoria</h4>
+        <div id="pmFans" class="pm-sub">Torcida: —</div>
+        <div id="pmBoard" class="pm-sub">Diretoria: —</div>
+      </div>
+      <div class="pm-box">
+        <h4>🏟️ Estádio (Arena MRV)</h4>
+        <div id="pmCrowd" class="pm-big mono">0 / 62.170</div>
+        <div id="pmProfit" class="pm-sub">Lucro líquido: —</div>
+      </div>
+    </div>
+    <div class="pm-foot">
+      <button id="btnPmClose">Ver campo e tabela</button>
+      <button id="btnPmRestart" class="primary">↺ Jogar novamente</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ===== 1. Formações (coordenadas compactas no próprio campo 0..0.48 no pontapé inicial) =====
+  // Ordem fixa: [0]=GOL, [1..4]=DEF, [5..7]=MEI, [8..10]=ATA
+  const FORMATIONS = {
+    "4-3-3": [
+      [0.055, 0.50],
+      [0.19, 0.14], [0.16, 0.37], [0.16, 0.63], [0.19, 0.86],
+      [0.31, 0.50], [0.35, 0.28], [0.35, 0.72],
+      [0.45, 0.16], [0.47, 0.50], [0.45, 0.84],
+    ],
+    "4-4-2": [
+      [0.055, 0.50],
+      [0.19, 0.14], [0.16, 0.37], [0.16, 0.63], [0.19, 0.86],
+      [0.34, 0.15], [0.32, 0.39], [0.32, 0.61], [0.34, 0.85],
+      [0.46, 0.38], [0.46, 0.62],
+    ],
+    "3-5-2": [
+      [0.055, 0.50],
+      [0.17, 0.24], [0.15, 0.50], [0.17, 0.76],
+      [0.33, 0.13], [0.29, 0.37], [0.29, 0.63], [0.33, 0.87], [0.39, 0.50],
+      [0.47, 0.38], [0.47, 0.62],
+    ],
+    "5-4-1": [
+      [0.055, 0.50],
+      [0.20, 0.12], [0.16, 0.31], [0.15, 0.50], [0.16, 0.69], [0.20, 0.88],
+      [0.33, 0.18], [0.31, 0.40], [0.31, 0.60], [0.33, 0.82],
+      [0.46, 0.50],
+    ],
+  };
+
+  const HOME_NAMES = ["Everson", "Natanael", "Lyanco", "Alonso", "Lodi", "Alan Franco", "Scarpa", "Maycon", "Bernard", "Cassierra", "Cuello"];
+  const HOME_NUMS  = [22, 2, 4, 6, 13, 23, 10, 8, 11, 9, 28];
+  const AWAY_NAMES = ["Cássio", "William", "Fabrício", "Villalba", "Kaiki", "Romero", "Lucas Silva", "Matheus P.", "Wanderson", "Kaio Jorge", "Gabriel"];
+  const AWAY_NUMS  = [1, 12, 15, 25, 6, 29, 16, 10, 94, 19, 9];
+  const BENCH_SUBS = ["Igor Gomes (17)", "Palacios (30)", "Ruan (14)", "Alan Minda (20)", "Patrick (45)"];
+
+  // ===== 2. Rodada simultânea + tabela base =====
+  const BASE_TABLE = [
+    { id: "FLA", name: "Flamengo",     pts: 55, sg: 22 },
+    { id: "PAL", name: "Palmeiras",    pts: 54, sg: 20 },
+    { id: "CAM", name: "Atlético-MG",  pts: 51, sg: 14 },
+    { id: "BOT", name: "Botafogo",     pts: 50, sg: 13 },
+    { id: "CRU", name: "Cruzeiro",     pts: 49, sg: 11 },
+    { id: "SAO", name: "São Paulo",    pts: 46, sg: 8 },
+    { id: "INT", name: "Internacional",pts: 44, sg: 6 },
+    { id: "BAH", name: "Bahia",        pts: 43, sg: 5 },
+    { id: "COR", name: "Corinthians",  pts: 38, sg: -1 },
+    { id: "GRE", name: "Grêmio",       pts: 36, sg: -3 },
+    { id: "FLU", name: "Fluminense",   pts: 34, sg: -5 },
+    { id: "VAS", name: "Vasco",        pts: 31, sg: -7 },
+    { id: "SAN", name: "Santos",       pts: 30, sg: -8 },
+    { id: "FOR", name: "Fortaleza",    pts: 29, sg: -9 },
+    { id: "CEA", name: "Ceará",        pts: 28, sg: -11 },
+    { id: "VIT", name: "Vitória",      pts: 27, sg: -12 },
+    { id: "ATH", name: "Athletico-PR", pts: 26, sg: -13 },
+    { id: "RBB", name: "Bragantino",   pts: 25, sg: -14 },
+    { id: "COR2",name: "Coritiba",     pts: 22, sg: -18 },
+    { id: "REM", name: "Remo",         pts: 19, sg: -21 },
+  ];
+
+  const INITIAL_MATCHES = [
+    { h: "CAM", a: "CRU", hName: "Atlético-MG", aName: "Cruzeiro", mine: true },
+    { h: "FLA", a: "PAL", hName: "Flamengo",    aName: "Palmeiras" },
+    { h: "BOT", a: "SAO", hName: "Botafogo",    aName: "São Paulo" },
+    { h: "INT", a: "BAH", hName: "Internacional", aName: "Bahia" },
+    { h: "COR", a: "GRE", hName: "Corinthians", aName: "Grêmio" },
+    { h: "FLU", a: "VAS", hName: "Fluminense",  aName: "Vasco" },
+    { h: "SAN", a: "FOR", hName: "Santos",      aName: "Fortaleza" },
+    { h: "CEA", a: "VIT", hName: "Ceará",       aName: "Vitória" },
+    { h: "ATH", a: "RBB", hName: "Athletico-PR", aName: "Bragantino" },
+    { h: "COR2",a: "REM", hName: "Coritiba",    aName: "Remo" },
+  ];
+
+  // ===== 3. Estado =====
+  let state;
+  function createState() {
+    const matches = INITIAL_MATCHES.map(m => ({ ...m, hg: 0, ag: 0, scorers: [], reds: 0, lastGoalMin: -1 }));
+    const homePlayers = FORMATIONS["4-3-3"].map(([x, y], i) => ({
+      x, y, tx: x, ty: y, num: HOME_NUMS[i], name: HOME_NAMES[i], team: "H", red: false, yellow: 0
+    }));
+    const awayPlayers = FORMATIONS["4-4-2"].map(([x, y], i) => ({
+      x: 1 - x, y: 1 - y, tx: 1 - x, ty: 1 - y, num: AWAY_NUMS[i], name: AWAY_NAMES[i], team: "A", red: false, yellow: 0
+    }));
+    return {
+      minute: 0,
+      running: false,
+      speed: 1,
+      posture: 0,
+      formation: "4-3-3",
+      subs: 0,
+      possession: "H",
+      stats: { possH: 50, shotH: 0, shotA: 0, onH: 0, onA: 0, corH: 0, corA: 0 },
+      matches,
+      homePlayers,
+      awayPlayers,
+      ball: { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5, trail: [] },
+      ballHolder: homePlayers[9],
+      highlightPlayer: null,
+      passLine: null,
+      goalPauseUntil: 0,
+      halftimeWaiting: false,
+      confetti: [],
+      seed: 20261201,
+    };
+  }
+
+  function spawnConfetti(atk) {
+    const W = canvas.width, H = canvas.height;
+    const palette = atk === "H"
+      ? ["#ffffff", "#111111", "#4ade80", "#f5b841", "#e8efea"]
+      : ["#053e83", "#ffffff", "#93c5fd", "#f5b841", "#38bdf8"];
+    state.confetti = [];
+    for (let i = 0; i < 110; i++) {
+      state.confetti.push({
+        x: W * (0.15 + rand() * 0.70),
+        y: -10 - rand() * 140,
+        vx: (rand() - 0.5) * 4.5,
+        vy: 2.2 + rand() * 3.8,
+        w: 6 + rand() * 6,
+        h: 4 + rand() * 5,
+        rot: rand() * Math.PI * 2,
+        vrot: (rand() - 0.5) * 0.25,
+        color: palette[Math.floor(rand() * palette.length)],
+        life: 1.0,
+      });
+    }
+  }
+
+  function showGoalCelebration(actor, clubLabel, atk, minute) {
+    const modal = document.getElementById("goalModal");
+    const card = document.getElementById("goalCard");
+    const accent = atk === "H" ? "#4ade80" : "#60a5fa";
+    const crestBg = atk === "H" ? "#111111" : "#053e83";
+    const sigla = atk === "H" ? "CAM" : "CRU";
+    card.style.borderColor = accent;
+    card.querySelector(".goal-tag").style.color = accent;
+    document.getElementById("goalPlayerName").textContent = `${actor.name} #${actor.num}`;
+    document.getElementById("goalTeamInfo").innerHTML =
+      `<span class="crest" style="background:${crestBg};color:#fff;width:22px;height:22px;font-size:9px">${sigla}</span>` +
+      `<span>${clubLabel} · ${String(minute).padStart(2, "0")}'</span>`;
+    modal.classList.add("show");
+    spawnConfetti(atk);
+    state.goalPauseUntil = performance.now() + 3000;
+    clearTimeout(modal._t);
+    modal._t = setTimeout(() => {
+      modal.classList.remove("show");
+    }, 3000);
+  }
+
+  function rand() {
+    // PRNG determinístico simples (Mulberry32)
+    state.seed |= 0; state.seed = (state.seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(state.seed ^ (state.seed >>> 15), 1 | state.seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  // ===== 4. Atualização realista das linhas táticas (blocos compactos sem embaralhar) =====
+  function updateFormationTargets(ballX, ballY) {
+    const baseH = FORMATIONS[state.formation];
+    const baseA = FORMATIONS["4-4-2"];
+    const homeHasBall = state.possession === "H";
+
+    // Bloco do mandante (ataca -> direita): avança com a posse, recua sem a posse
+    const pushH = (ballX - 0.32) * 0.62 + (homeHasBall ? 0.08 : -0.05) + state.posture;
+    const stretchH = homeHasBall ? 1.18 : 0.92;
+
+    state.homePlayers.forEach((p, i) => {
+      if (p.red) return;
+      const [bx, by] = baseH[i];
+      if (i === 0) {
+        p.tx = 0.055 + Math.max(0, ballX - 0.5) * 0.06;
+        p.ty = 0.50 + (ballY - 0.50) * 0.16;
+        return;
+      }
+      const scaledX = 0.06 + (bx - 0.06) * stretchH + pushH;
+      // Balanço lateral suave mantendo ordem vertical das linhas
+      const latShift = (ballY - 0.50) * (homeHasBall ? 0.12 : 0.22);
+      p.tx = Math.max(0.11, Math.min(0.89, scaledX));
+      p.ty = Math.max(0.08, Math.min(0.92, by + latShift));
+    });
+
+    // Bloco do visitante (ataca -> esquerda)
+    const pushA = (ballX - 0.68) * 0.62 + (homeHasBall ? 0.05 : -0.08);
+    const stretchA = homeHasBall ? 0.92 : 1.18;
+
+    state.awayPlayers.forEach((p, i) => {
+      if (p.red) return;
+      const [bx, by] = baseA[i];
+      const rx = 1 - bx, ry = 1 - by;
+      if (i === 0) {
+        p.tx = 0.945 - Math.max(0, 0.5 - ballX) * 0.06;
+        p.ty = 0.50 + (ballY - 0.50) * 0.16;
+        return;
+      }
+      const scaledX = 0.94 - (0.94 - rx) * stretchA + pushA;
+      const latShift = (ballY - 0.50) * (homeHasBall ? 0.22 : 0.12);
+      p.tx = Math.max(0.11, Math.min(0.89, scaledX));
+      p.ty = Math.max(0.08, Math.min(0.92, ry + latShift));
+    });
+  }
+
+  function showBanner(text, cls) {
+    const el = document.getElementById("overlayBanner");
+    el.textContent = text;
+    el.className = `overlay-banner show ${cls}`;
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove("show"), 1800);
+  }
+
+  function addFeed(min, html, cls = "") {
+    const list = document.getElementById("feedList");
+    const item = document.createElement("div");
+    item.className = `feed-item ${cls}`;
+    item.innerHTML = `<span class="feed-min mono">${String(min).padStart(2, "0")}'</span><span>${html}</span>`;
+    list.prepend(item);
+  }
+
+  function triggerEvent(kind, team = null) {
+    const atk = team || (rand() < (0.52 + state.posture * 0.8) ? "H" : "A");
+    const squad = atk === "H" ? state.homePlayers : state.awayPlayers;
+    const defGK = atk === "H" ? state.awayPlayers[0] : state.homePlayers[0];
+    const dir = atk === "H" ? 1 : -1;
+    const clubLabel = atk === "H" ? "Atlético-MG" : "Cruzeiro";
+    const activeField = squad.slice(1).filter(p => !p.red);
+    if (activeField.length === 0) return;
+    const pool = activeField.slice(Math.max(0, activeField.length - 6));
+    const actor = pool[Math.floor(rand() * pool.length)];
+    state.possession = atk;
+    state.highlightPlayer = actor;
+
+    if (kind === "goal") {
+      const gx = atk === "H" ? 0.975 : 0.025;
+      const gy = 0.44 + rand() * 0.12;
+      actor.tx = atk === "H" ? 0.85 : 0.15;
+      actor.ty = gy;
+      state.ball.tx = gx; state.ball.ty = gy;
+      updateFormationTargets(atk === "H" ? 0.84 : 0.16, gy);
+      const m = state.matches[0];
+      if (atk === "H") { m.hg++; state.stats.shotH++; state.stats.onH++; }
+      else { m.ag++; state.stats.shotA++; state.stats.onA++; }
+      m.scorers.push(`${actor.name} ${state.minute}'`);
+      if (!state.skipping) {
+        showGoalCelebration(actor, clubLabel, atk, state.minute);
+      }
+      addFeed(state.minute, `<strong>GOOOOL! ${actor.name}</strong> finaliza no canto e marca para o <strong>${clubLabel}</strong>!`, "goal");
+    } else if (kind === "cross") {
+      const wingY = rand() < 0.5 ? 0.04 : 0.96;
+      const cornerX = atk === "H" ? 0.96 : 0.04;
+      const boxX = atk === "H" ? 0.87 : 0.13;
+      actor.tx = cornerX; actor.ty = wingY;
+      state.ball.tx = boxX; state.ball.ty = 0.50;
+      updateFormationTargets(boxX, 0.50);
+      if (atk === "H") { state.stats.shotH++; state.stats.corH++; } else { state.stats.shotA++; state.stats.corA++; }
+      if (!state.skipping) showBanner(`🚩 ESCANTEIO · ${clubLabel} · ${actor.name} #${actor.num}`, "corner");
+      addFeed(state.minute, `🚩 <strong>Escanteio</strong> para o <strong>${clubLabel}</strong>! Cobrança de <strong>${actor.name}</strong> fechada na área.`);
+    } else if (kind === "foul") {
+      const fx = 0.30 + rand() * 0.40;
+      const fy = 0.20 + rand() * 0.60;
+      state.ball.tx = fx; state.ball.ty = fy;
+      actor.tx = fx; actor.ty = fy;
+      updateFormationTargets(fx, fy);
+      if (!state.skipping) showBanner(`⚠️ FALTA · ${actor.name} #${actor.num} (${clubLabel})`, "foul");
+      addFeed(state.minute, `⚠️ <strong>Falta</strong> marcada sobre/por <strong>${actor.name}</strong> (${clubLabel}) no meio-campo.`);
+    } else if (kind === "var") {
+      const bx = atk === "H" ? 0.86 : 0.14;
+      state.ball.tx = bx; state.ball.ty = 0.50;
+      updateFormationTargets(bx, 0.50);
+      if (!state.skipping) showBanner(`📺 VAR EM ANÁLISE · 38s · ${actor.name}`, "var");
+      addFeed(state.minute, `<strong>VAR em análise (38s):</strong> checagem de impedimento semiautomático em lance de ${actor.name}. Decisão mantida!`, "var");
+    } else if (kind === "card" || kind === "red") {
+      const fx = 0.35 + rand() * 0.30;
+      const fy = 0.25 + rand() * 0.50;
+      state.ball.tx = fx; state.ball.ty = fy;
+      actor.tx = fx; actor.ty = fy;
+      updateFormationTargets(fx, fy);
+      const isSecondYellow = kind === "card" && actor.yellow >= 1;
+      const isRed = kind === "red" || isSecondYellow || (kind === "card" && rand() < 0.12);
+      if (isRed) {
+        actor.red = true;
+        if (state.highlightPlayer === actor) state.highlightPlayer = null;
+      } else {
+        actor.yellow += 1;
+      }
+      if (!state.skipping) {
+        showBanner(
+          isRed
+            ? `🟥 EXPULSÃO · ${actor.name} #${actor.num} (${clubLabel})`
+            : `🟨 CARTÃO AMARELO · ${actor.name} #${actor.num} (${clubLabel})`,
+          "card"
+        );
+      }
+      addFeed(
+        state.minute,
+        isRed
+          ? `🟥 <strong>${isSecondYellow ? "Segundo amarelo e expulsão!" : "Cartão vermelho!"}</strong> <strong>${actor.name}</strong> (${clubLabel}) deixa o campo — time com um a menos!`
+          : `🟨 <strong>Cartão amarelo</strong> para <strong>${actor.name}</strong> (${clubLabel}) por falta dura.`,
+        "card"
+      );
+    } else if (kind === "shot") {
+      const sx = atk === "H" ? 0.92 : 0.08;
+      const sy = 0.42 + rand() * 0.16;
+      state.ball.tx = sx; state.ball.ty = sy;
+      defGK.ty = sy;
+      updateFormationTargets(atk === "H" ? 0.78 : 0.22, sy);
+      if (atk === "H") { state.stats.shotH++; state.stats.onH++; } else { state.stats.shotA++; state.stats.onA++; }
+      if (!state.skipping) showBanner(`🧤 GRANDE DEFESA! ${defGK.name} #${defGK.num}`, "save");
+      addFeed(state.minute, `🧤 Chute forte de <strong>${actor.name}</strong> (${clubLabel})! Grande defesa de <strong>${defGK.name}</strong>.`);
+    } else {
+      // Telemetria detalhada realista: portador atual passa para um companheiro próximo ou à frente
+      const activeTeam = squad.filter(p => !p.red);
+      const fromP = (state.ballHolder && state.ballHolder.team === atk && !state.ballHolder.red)
+        ? state.ballHolder
+        : activeTeam[Math.min(5, activeTeam.length - 1)];
+      const candidates = activeTeam
+        .filter(p => p !== fromP && p !== squad[0])
+        .map(p => {
+          const dist = Math.hypot(p.x - fromP.x, p.y - fromP.y);
+          const forward = (p.x - fromP.x) * dir;
+          // Prefere passes curtos/médios e progressivos
+          const score = (dist > 0.08 && dist < 0.36 ? 2 : 0.4) + (forward > 0 ? 1.5 : 0.3) + rand();
+          return { p, score };
+        })
+        .sort((a, b) => b.score - a.score);
+      const toP = candidates.length ? candidates[0].p : actor;
+
+      updateFormationTargets(toP.x, toP.y);
+      state.ballHolder = toP;
+      state.highlightPlayer = toP;
+      state.ball.tx = toP.tx; state.ball.ty = toP.ty;
+      state.passLine = { from: fromP, to: toP, ttl: 38 };
+
+      const sector = toP.ty < 0.35 ? "pela esquerda" : toP.ty > 0.65 ? "pela direita" : "pelo meio";
+      if (rand() < 0.35) {
+        addFeed(state.minute, `🎯 <strong>${fromP.name}</strong> toca para <strong>${toP.name}</strong> ${sector} (${clubLabel}).`);
+      }
+    }
+    syncUI();
+  }
+
+  function stepMinute() {
+    if (state.minute >= 90) {
+      state.running = false;
+      document.getElementById("btnPlay").textContent = "✓ Encerrado";
+      document.getElementById("phaseLabel").textContent = "Fim de jogo · Arena MRV";
+      return;
+    }
+    state.minute++;
+    document.getElementById("phaseLabel").textContent =
+      state.minute <= 45 ? "1º Tempo · Arena MRV" : "2º Tempo · Arena MRV";
+
+    // Posse dinâmica
+    const delta = state.possession === "H" ? 1 : -1;
+    state.stats.possH = Math.max(32, Math.min(68, state.stats.possH + (rand() < 0.35 ? delta : 0)));
+
+    // Evento da nossa partida
+    const r = rand();
+    if (r < 0.036) triggerEvent("goal");
+    else if (r < 0.055) triggerEvent("var");
+    else if (r < 0.105) triggerEvent("shot");
+    else if (r < 0.155) triggerEvent("cross");
+    else if (r < 0.215) triggerEvent("foul");
+    else if (r < 0.255) triggerEvent("card");
+    else triggerEvent("pass");
+
+    // Simula os outros 9 jogos simultâneos da rodada
+    for (let i = 1; i < state.matches.length; i++) {
+      const m = state.matches[i];
+      const rm = rand();
+      if (rm < 0.017) { m.hg++; m.lastGoalMin = state.minute; m.scorers.push(`${m.h} ${state.minute}'`); }
+      else if (rm < 0.031) { m.ag++; m.lastGoalMin = state.minute; m.scorers.push(`${m.a} ${state.minute}'`); }
+    }
+
+    if (state.minute === 45 && !state.skipping) {
+      state.running = false;
+      state.halftimeWaiting = true;
+      const m0 = state.matches[0];
+      document.getElementById("phaseLabel").textContent = "Intervalo · Arena MRV";
+      document.getElementById("btnPlay").textContent = "▶ Iniciar 2º tempo";
+      document.getElementById("halftimeText").textContent =
+        `Placar parcial: Atlético-MG ${m0.hg} × ${m0.ag} Cruzeiro. Ajuste a postura, formação ou faça substituições abaixo e confirme para iniciar o 2º tempo.`;
+      document.getElementById("halftimeModal").classList.add("show");
+      addFeed(45, "<strong>⏱ Fim do 1º tempo!</strong> Aguardando sua confirmação para iniciar o 2º tempo.");
+    }
+    if (state.minute === 90) {
+      const m = state.matches[0];
+      addFeed(90, `<strong>Fim de jogo!</strong> Atlético-MG ${m.hg} × ${m.ag} Cruzeiro.`, "goal");
+      state.running = false;
+      document.getElementById("btnPlay").textContent = "✓ Fim de jogo";
+      syncUI();
+      showPostMatchSummary();
+      return;
+    }
+    syncUI();
+  }
+
+  function showPostMatchSummary() {
+    const m0 = state.matches[0];
+    const ptsEarned = m0.hg > m0.ag ? 3 : m0.hg === m0.ag ? 1 : 0;
+
+    // Calcula posição final na Live Table
+    const live = BASE_TABLE.map((row, idx) => ({ ...row, baseRank: idx + 1 }));
+    const byId = Object.fromEntries(live.map(r => [r.id, r]));
+    for (const m of state.matches) {
+      const th = byId[m.h], ta = byId[m.a];
+      if (!th || !ta) continue;
+      th.sg += m.hg - m.ag; ta.sg += m.ag - m.hg;
+      if (m.hg > m.ag) th.pts += 3;
+      else if (m.ag > m.hg) ta.pts += 3;
+      else { th.pts += 1; ta.pts += 1; }
+    }
+    live.sort((a, b) => b.pts - a.pts || b.sg - a.sg || a.name.localeCompare(b.name));
+    const camIdx = live.findIndex(r => r.id === "CAM");
+    const camRow = live[camIdx];
+    const newPos = camIdx + 1;
+    const oldPos = camRow.baseRank;
+    const posDiff = oldPos - newPos;
+    const posMsg = posDiff > 0
+      ? `Subiu ${posDiff} posição(ões): ${oldPos}º → ${newPos}º (${camRow.pts} pts)`
+      : posDiff < 0
+        ? `Caiu ${-posDiff} posição(ões): ${oldPos}º → ${newPos}º (${camRow.pts} pts)`
+        : `Manteve a ${newPos}ª posição (${camRow.pts} pts)`;
+    const zoneTag = newPos <= 4 ? " · Zona da Libertadores (G4)" : newPos >= 17 ? " · Zona de Rebaixamento (Z4)" : "";
+
+    // Reação da torcida e diretoria (clássico tem peso dobrado)
+    const fanDelta = ptsEarned === 3 ? "+6" : ptsEarned === 1 ? "+1" : "-7";
+    const boardDelta = ptsEarned === 3 ? "+5" : ptsEarned === 1 ? "0" : "-5";
+    const fanMsg = ptsEarned === 3
+      ? `Torcida: 84 (${fanDelta}) — "Vitória gigante no clássico! A massa aprovou."`
+      : ptsEarned === 1
+        ? `Torcida: 79 (${fanDelta}) — "Jogo disputado, apoio mantido."`
+        : `Torcida: 71 (${fanDelta}) — "Derrota no clássico gera forte cobrança."`;
+    const boardMsg = ptsEarned === 3
+      ? `Diretoria: 87 (${boardDelta}) — "Excelente resultado dentro da meta do G4."`
+      : ptsEarned === 1
+        ? `Diretoria: 82 (${boardDelta}) — "Empate aceitável, mas exige atenção."`
+        : `Diretoria: 77 (${boardDelta}) — "Diretoria insatisfeita com o revés em casa."`;
+
+    // Lotação e lucro da Arena MRV (clássico lota ~90-96%)
+    const cap = 62170;
+    const occPct = 91 + Math.floor(rand() * 6);
+    const crowd = Math.round((cap * occPct) / 100);
+    const gross = crowd * 68; // ticket médio R$ 68
+    const costs = 1150000;
+    const profit = gross - costs;
+    const fmtBRL = v => "R$ " + (v / 1_000_000).toFixed(2).replace(".", ",") + " mi";
+
+    const motm = state.highlightPlayer || state.homePlayers[9];
+    const motmStars = ptsEarned === 3 ? "8,5 ★" : ptsEarned === 1 ? "7,5 ★" : "7,0 ★";
+
+    document.getElementById("pmScore").textContent = `${m0.hg} - ${m0.ag}`;
+    document.getElementById("pmPoints").textContent =
+      ptsEarned === 3 ? "+3 pontos (Vitória)" : ptsEarned === 1 ? "+1 ponto (Empate)" : "+0 pontos (Derrota)";
+    document.getElementById("pmRank").textContent = posMsg + zoneTag;
+    document.getElementById("pmMotm").textContent = `Craque: ${motm.name} #${motm.num} (${motmStars})`;
+    document.getElementById("pmStats").textContent =
+      `Posse: ${state.stats.possH}% × ${100 - state.stats.possH}% · Chutes: ${state.stats.shotH} × ${state.stats.shotA}` +
+      (m0.scorers.length ? ` · Gols: ${m0.scorers.join(", ")}` : " · Sem gols");
+    document.getElementById("pmFans").textContent = fanMsg;
+    document.getElementById("pmBoard").textContent = boardMsg;
+    document.getElementById("pmCrowd").textContent = `${crowd.toLocaleString("pt-BR")} / ${cap.toLocaleString("pt-BR")} (${occPct}%)`;
+    document.getElementById("pmProfit").textContent =
+      `Renda bruta: ${fmtBRL(gross)} · Despesas: ${fmtBRL(costs)} · Lucro líquido: ${fmtBRL(profit)}`;
+
+    document.getElementById("postMatchModal").classList.add("show");
+  }
+
+  // ===== 5. Renderização da UI (Placar, Live Table, Rodada Simultânea) =====
+  function syncUI() {
+    const m0 = state.matches[0];
+    document.getElementById("scoreMain").textContent = `${m0.hg} - ${m0.ag}`;
+    const rH = state.homePlayers.filter(p => p.red).length;
+    const rA = state.awayPlayers.filter(p => p.red).length;
+    document.getElementById("redHome").textContent = rH ? "🟥".repeat(rH) : "";
+    document.getElementById("redAway").textContent = rA ? "🟥".repeat(rA) : "";
+    document.getElementById("clockPill").textContent = `${String(state.minute).padStart(2, "0")}'`;
+    document.getElementById("progressBar").style.width = `${(state.minute / 90) * 100}%`;
+
+    document.getElementById("stPossH").textContent = state.stats.possH;
+    document.getElementById("stPossA").textContent = 100 - state.stats.possH;
+    document.getElementById("stShotH").textContent = state.stats.shotH;
+    document.getElementById("stShotA").textContent = state.stats.shotA;
+    document.getElementById("stOnH").textContent = state.stats.onH;
+    document.getElementById("stOnA").textContent = state.stats.onA;
+    document.getElementById("stCorH").textContent = state.stats.corH;
+    document.getElementById("stCorA").textContent = state.stats.corA;
+    document.getElementById("subCount").textContent = state.subs;
+
+    // Live Table projetada
+    const live = BASE_TABLE.map((row, idx) => ({ ...row, baseRank: idx + 1 }));
+    const byId = Object.fromEntries(live.map(r => [r.id, r]));
+    if (state.minute > 0) {
+      for (const m of state.matches) {
+        const th = byId[m.h], ta = byId[m.a];
+        if (!th || !ta) continue;
+        th.sg += m.hg - m.ag;
+        ta.sg += m.ag - m.hg;
+        if (m.hg > m.ag) th.pts += 3;
+        else if (m.ag > m.hg) ta.pts += 3;
+        else { th.pts += 1; ta.pts += 1; }
+      }
+    }
+    live.sort((a, b) => b.pts - a.pts || b.sg - a.sg || a.name.localeCompare(b.name));
+    const tbody = document.getElementById("liveTableBody");
+    tbody.innerHTML = live.map((r, i) => {
+      const pos = i + 1;
+      const diff = r.baseRank - pos;
+      const deltaHtml = diff > 0 ? `<span class="delta-up">▲${diff}</span>` :
+                        diff < 0 ? `<span class="delta-dn">▼${-diff}</span>` :
+                        `<span class="delta-eq">—</span>`;
+      const zone = pos <= 4 ? "zone-g4" : pos >= 17 ? "zone-z4" : "";
+      const mine = r.id === "CAM" ? "mine" : "";
+      return `<tr class="${mine}"><td class="mono ${zone}">${pos}</td><td class="mono">${deltaHtml}</td><td>${r.name}</td><td class="mono">${r.pts}</td><td class="mono">${r.sg >= 0 ? "+" + r.sg : r.sg}</td></tr>`;
+    }).join("");
+
+    // Jogos paralelos na lateral (estilo tabela, visível o tempo todo)
+    const pBody = document.getElementById("parallelSideBody");
+    pBody.innerHTML = state.matches.map(m => {
+      const isFlash = state.minute > 0 && m.lastGoalMin === state.minute;
+      const cls = m.mine ? "mine" : isFlash ? "flash-goal" : "";
+      return `<tr class="${cls}">
+        <td class="parallel-team-r">${m.hName}</td>
+        <td class="mono parallel-score">${m.hg} - ${m.ag}</td>
+        <td>${m.aName}</td>
+      </tr>`;
+    }).join("");
+
+    // Grade de partidas simultâneas
+    const grid = document.getElementById("simulGrid");
+    grid.innerHTML = state.matches.map(m => `
+      <div class="match-tile ${m.mine ? "mine" : ""}">
+        <div class="match-tile-meta">
+          <span class="mono" style="color:var(--accent)">${String(state.minute).padStart(2, "0")}'</span>
+          ${m.mine
+            ? `<span style="color:var(--accent);font-weight:700">★ Sua partida (editável)</span>`
+            : `<span class="readonly-pill">Somente leitura</span>`}
+        </div>
+        <div class="match-tile-row">
+          <span>${m.hName}</span>
+          <span class="mono" style="font-size:17px">${m.hg} - ${m.ag}</span>
+          <span>${m.aName}</span>
+        </div>
+        <div style="font-size:11px;color:var(--muted);min-height:15px">
+          ${m.scorers.length ? "⚽ " + m.scorers.slice(-3).join(" · ") : "Sem gols até o momento"}
+        </div>
+      </div>
+    `).join("");
+  }
+
+  // ===== 6. Canvas 2D 60fps =====
+  const canvas = document.getElementById("pitch");
+  const ctx = canvas.getContext("2d");
+
+  function drawPitch() {
+    const W = canvas.width, H = canvas.height;
+    const pad = 26;
+    const pw = W - pad * 2, ph = H - pad * 2;
+
+    // Listras de gramado
+    const stripes = 10;
+    for (let i = 0; i < stripes; i++) {
+      ctx.fillStyle = i % 2 === 0 ? "#166534" : "#14532d";
+      ctx.fillRect(pad + (pw / stripes) * i, pad, pw / stripes + 1, ph);
+    }
+    ctx.fillStyle = "#0e3b20";
+    ctx.fillRect(0, 0, W, pad);
+    ctx.fillRect(0, H - pad, W, pad);
+    ctx.fillRect(0, 0, pad, H);
+    ctx.fillRect(W - pad, 0, pad, H);
+
+    // Linhas do campo
+    ctx.strokeStyle = "rgba(255,255,255,0.75)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(pad, pad, pw, ph);
+    ctx.beginPath();
+    ctx.moveTo(W / 2, pad); ctx.lineTo(W / 2, H - pad);
+    ctx.stroke();
+
+    // Círculo central
+    ctx.beginPath(); ctx.arc(W / 2, H / 2, 54, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(W / 2, H / 2, 3, 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill();
+
+    // Áreas e gols
+    const boxW = 112, boxH = 236, smW = 40, smH = 110;
+    ctx.strokeRect(pad, (H - boxH) / 2, boxW, boxH);
+    ctx.strokeRect(W - pad - boxW, (H - boxH) / 2, boxW, boxH);
+    ctx.strokeRect(pad, (H - smH) / 2, smW, smH);
+    ctx.strokeRect(W - pad - smW, (H - smH) / 2, smW, smH);
+    // Traves
+    ctx.fillStyle = "rgba(255,255,255,0.22)";
+    ctx.fillRect(pad - 8, (H - 72) / 2, 8, 72);
+    ctx.fillRect(W - pad, (H - 72) / 2, 8, 72);
+
+    // Linha de passe detalhado (segue a posição real de origem -> destino com ponta de seta)
+    if (state.passLine && state.passLine.ttl > 0 && !state.passLine.from.red && !state.passLine.to.red) {
+      const x1 = pad + state.passLine.from.x * pw;
+      const y1 = pad + state.passLine.from.y * ph;
+      const x2 = pad + state.passLine.to.x * pw;
+      const y2 = pad + state.passLine.to.y * ph;
+      const alpha = Math.min(0.85, state.passLine.ttl / 26);
+      ctx.save();
+      ctx.setLineDash([6, 5]);
+      ctx.strokeStyle = `rgba(147, 197, 253, ${alpha})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      // Ponta de seta no destino
+      const ang = Math.atan2(y2 - y1, x2 - x1);
+      ctx.setLineDash([]);
+      ctx.fillStyle = `rgba(147, 197, 253, ${alpha})`;
+      ctx.beginPath();
+      ctx.moveTo(x2 - Math.cos(ang) * 14, y2 - Math.sin(ang) * 14);
+      ctx.lineTo(x2 - Math.cos(ang - 0.45) * 23, y2 - Math.sin(ang - 0.45) * 23);
+      ctx.lineTo(x2 - Math.cos(ang + 0.45) * 23, y2 - Math.sin(ang + 0.45) * 23);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      state.passLine.ttl--;
+    }
+
+    // Separação mínima suave entre bolinhas para não empilhar jogadores
+    const allActive = [...state.homePlayers, ...state.awayPlayers].filter(p => !p.red);
+    for (let i = 0; i < allActive.length; i++) {
+      for (let j = i + 1; j < allActive.length; j++) {
+        const a = allActive[i], b = allActive[j];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 0.0001 && d < 0.042) {
+          const push = (0.042 - d) * 0.25;
+          const nx = dx / d, ny = dy / d;
+          a.x -= nx * push; a.y -= ny * push;
+          b.x += nx * push; b.y += ny * push;
+        }
+      }
+    }
+
+    // Rastro da bola
+    if (state.ball.trail.length > 1) {
+      ctx.beginPath();
+      state.ball.trail.forEach((pt, idx) => {
+        const bx = pad + pt.x * pw, by = pad + pt.y * ph;
+        if (idx === 0) ctx.moveTo(bx, by); else ctx.lineTo(bx, by);
+      });
+      ctx.strokeStyle = "rgba(74, 222, 128, 0.38)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+
+    // Jogadores (interpolação suave; pula expulsos)
+    const drawTeam = (players, bg, border, txt) => {
+      for (const p of players) {
+        if (p.red) continue;
+        p.x += (p.tx - p.x) * 0.08;
+        p.y += (p.ty - p.y) * 0.08;
+        const px = pad + p.x * pw;
+        const py = pad + p.y * ph;
+
+        // Sombra
+        ctx.beginPath();
+        ctx.arc(px, py + 2, 13, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(0,0,0,0.35)";
+        ctx.fill();
+
+        // Disco da camisa
+        ctx.beginPath();
+        ctx.arc(px, py, 13, 0, Math.PI * 2);
+        ctx.fillStyle = bg;
+        ctx.fill();
+        ctx.lineWidth = state.highlightPlayer === p ? 3 : 2;
+        ctx.strokeStyle = state.highlightPlayer === p ? "#4ade80" : border;
+        ctx.stroke();
+
+        // Indicador de cartão amarelo no disco
+        if (p.yellow > 0) {
+          ctx.fillStyle = "#facc15";
+          ctx.fillRect(px + 8, py - 14, 6, 8);
+          ctx.strokeStyle = "#0f1512";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(px + 8, py - 14, 6, 8);
+        }
+
+        // Número
+        ctx.fillStyle = txt;
+        ctx.font = "700 11px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(p.num), px, py + 0.5);
+
+        if (state.highlightPlayer === p) {
+          ctx.fillStyle = "rgba(15,21,18,0.85)";
+          ctx.fillRect(px - 34, py - 28, 68, 14);
+          ctx.fillStyle = "#e8efea";
+          ctx.font = "600 10px Inter, sans-serif";
+          ctx.fillText(p.name, px, py - 21);
+        }
+      }
+    };
+
+    drawTeam(state.homePlayers, "#111111", "#ffffff", "#ffffff");
+    drawTeam(state.awayPlayers, "#053e83", "#ffffff", "#ffffff");
+
+    // Bola
+    state.ball.x += (state.ball.tx - state.ball.x) * 0.14;
+    state.ball.y += (state.ball.ty - state.ball.y) * 0.14;
+    state.ball.trail.push({ x: state.ball.x, y: state.ball.y });
+    if (state.ball.trail.length > 14) state.ball.trail.shift();
+
+    const bx = pad + state.ball.x * pw;
+    const by = pad + state.ball.y * ph;
+    ctx.beginPath();
+    ctx.arc(bx, by, 6, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = "#0f1512";
+    ctx.stroke();
+
+    // Confetes de gol
+    if (state.confetti.length > 0) {
+      for (const c of state.confetti) {
+        c.x += c.vx;
+        c.y += c.vy;
+        c.vy += 0.04;
+        c.rot += c.vrot;
+        c.life -= 0.0055;
+        if (c.life <= 0) continue;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, c.life));
+        ctx.translate(c.x, c.y);
+        ctx.rotate(c.rot);
+        ctx.fillStyle = c.color;
+        ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+        ctx.restore();
+      }
+      state.confetti = state.confetti.filter(c => c.life > 0 && c.y < H + 30);
+    }
+
+    requestAnimationFrame(drawPitch);
+  }
+
+  // ===== 7. Loop do relógio =====
+  let lastTick = 0;
+  function clockLoop(ts) {
+    if (state.running && state.minute < 90) {
+      if (ts < state.goalPauseUntil) {
+        requestAnimationFrame(clockLoop);
+        return;
+      }
+      const interval = state.speed === 1 ? 650 : state.speed === 2 ? 320 : 140;
+      if (ts - lastTick >= interval) {
+        lastTick = ts;
+        stepMinute();
+      }
+    }
+    requestAnimationFrame(clockLoop);
+  }
+
+  // ===== 8. Eventos de UI =====
+  function startSecondHalf() {
+    if (!state.halftimeWaiting) return;
+    state.halftimeWaiting = false;
+    state.running = true;
+    document.getElementById("halftimeModal").classList.remove("show");
+    document.getElementById("btnPlay").textContent = "⏸ Pausar";
+    document.getElementById("phaseLabel").textContent = "2º Tempo · Arena MRV";
+    addFeed(46, "<strong>▶ Começa o 2º tempo</strong> na Arena MRV!");
+  }
+
+  function bindUI() {
+    document.getElementById("btnStartSecondHalf").addEventListener("click", startSecondHalf);
+    document.getElementById("btnPmClose").addEventListener("click", () => {
+      document.getElementById("postMatchModal").classList.remove("show");
+    });
+    document.getElementById("btnPmRestart").addEventListener("click", () => {
+      document.getElementById("postMatchModal").classList.remove("show");
+      document.getElementById("btnReset").click();
+    });
+    document.getElementById("btnPlay").addEventListener("click", () => {
+      if (state.minute >= 90) return;
+      if (state.halftimeWaiting) {
+        startSecondHalf();
+        return;
+      }
+      state.running = !state.running;
+      document.getElementById("btnPlay").textContent = state.running ? "⏸ Pausar" : "▶ Continuar";
+    });
+    document.getElementById("btnSkip").addEventListener("click", () => {
+      state.running = false;
+      state.halftimeWaiting = false;
+      state.skipping = true;
+      state.goalPauseUntil = 0;
+      document.getElementById("goalModal").classList.remove("show");
+      document.getElementById("halftimeModal").classList.remove("show");
+      while (state.minute < 90) stepMinute();
+      state.skipping = false;
+    });
+    document.getElementById("btnReset").addEventListener("click", () => {
+      state = createState();
+      document.getElementById("goalModal").classList.remove("show");
+      document.getElementById("halftimeModal").classList.remove("show");
+      document.getElementById("btnPlay").textContent = "▶ Iniciar";
+      document.getElementById("phaseLabel").textContent = "Pré-jogo · Arena MRV";
+      document.getElementById("feedList").innerHTML =
+        `<div class="feed-item"><span class="feed-min mono">00'</span><span>Partida reiniciada. Clique em <strong>Iniciar</strong> ou teste um lance 2D.</span></div>`;
+      syncUI();
+    });
+    document.querySelectorAll(".speed-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.speed = Number(btn.dataset.speed);
+        document.querySelectorAll(".speed-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+      });
+    });
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const tab = btn.dataset.tab;
+        document.querySelectorAll(".tab-btn").forEach(b => {
+          b.classList.toggle("active", b === btn);
+          b.setAttribute("aria-selected", String(b === btn));
+        });
+        document.getElementById("viewPitch2d").classList.toggle("hidden", tab !== "pitch2d");
+        document.getElementById("viewSimul").classList.toggle("hidden", tab !== "simul");
+      });
+    });
+    document.querySelectorAll(".posture-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.posture = Number(btn.dataset.posture);
+        document.querySelectorAll(".posture-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        updateFormationTargets(state.ball.x, state.ball.y);
+        addFeed(state.minute, `Postura do Atlético-MG alterada para <strong>${btn.textContent}</strong>.`);
+      });
+    });
+    document.querySelectorAll(".form-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.formation = btn.dataset.form;
+        document.querySelectorAll(".form-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        updateFormationTargets(state.ball.x, state.ball.y);
+        addFeed(state.minute, `Formação do Atlético-MG alterada para <strong>${state.formation}</strong>.`);
+      });
+    });
+    document.getElementById("btnSub").addEventListener("click", () => {
+      if (state.subs >= 5) return;
+      const incoming = BENCH_SUBS[state.subs];
+      const eligible = state.homePlayers.slice(1).filter(p => !p.red);
+      if (eligible.length === 0) return;
+      const target = eligible[state.subs % eligible.length];
+      const outName = target.name;
+      const [inName, numRaw] = incoming.split(" (");
+      target.name = inName;
+      target.num = parseInt(numRaw, 10);
+      target.yellow = 0;
+      state.highlightPlayer = target;
+      state.subs++;
+      if (!state.skipping) showBanner(`🔄 SUBSTITUIÇÃO · Sai ${outName}, entra ${inName}`, "sub");
+      addFeed(state.minute, `🔄 Substituição no Atlético-MG: sai <strong>${outName}</strong>, entra <strong>${inName}</strong>.`);
+      syncUI();
+    });
+    document.getElementById("demoGoal").addEventListener("click", () => triggerEvent("goal", "H"));
+    document.getElementById("demoCross").addEventListener("click", () => triggerEvent("cross", "H"));
+    document.getElementById("demoFoul").addEventListener("click", () => triggerEvent("foul", "A"));
+    document.getElementById("demoShot").addEventListener("click", () => triggerEvent("shot", "H"));
+    document.getElementById("demoVar").addEventListener("click", () => triggerEvent("var", "H"));
+    document.getElementById("demoCard").addEventListener("click", () => triggerEvent("card", "A"));
+    document.getElementById("demoRed").addEventListener("click", () => triggerEvent("red", "A"));
+
+    window.addEventListener("keydown", e => {
+      if (e.code === "Space" && e.target.tagName !== "BUTTON") {
+        e.preventDefault();
+        document.getElementById("btnPlay").click();
+      }
+    });
+  }
+
+  state = createState();
+  bindUI();
+  syncUI();
+  requestAnimationFrame(drawPitch);
+  requestAnimationFrame(clockLoop);
+})();
+</script>
+</body>
+</html>

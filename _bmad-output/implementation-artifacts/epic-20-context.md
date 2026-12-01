@@ -12,6 +12,7 @@ O Épico 20 eleva a imersão da **v1.1.0** em quatro frentes de alto impacto dir
 - Story 20.2: Classificação ao vivo (Live Table) na rodada simultânea
 - Story 20.3: Presets de dificuldade / Modo Overhaul no Novo Jogo
 - Story 20.4: Rivalidades e clássicos no pack e nas partidas
+- Story 20.5: Campo 2D leve na tela ao vivo (guiado por GameEvent)
 
 ## Requirements & Constraints
 

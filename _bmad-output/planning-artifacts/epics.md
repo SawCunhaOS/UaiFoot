@@ -1579,6 +1579,7 @@ So that eu entenda o desempenho de cada jogador (FR-14, UX-DR16).
 **When** a tela pós-jogo abre
 **Then** cada jogador tem estrelas de 0,5 a 10 (ou "s/n") com valor numérico acessível, e um painel expansível mostra item a item o cálculo vindo da View
 **And** o craque do jogo é destacado, os jogadores da seleção da rodada são marcados, e a classificação resumida da competição (o mesmo componente do Início) aparece atualizada
+**And** exibe o resumo de impacto da partida: pontos ganhos e variação de posição (ou classificação/eliminação em mata-mata), reação da torcida e da diretoria (variação de confiança e avaliação) e lotação do estádio com renda/lucro líquido (quando finanças estiverem ativas a partir do 0.2/0.4)
 
 ### Story 7.10: Jornada UJ-2 de ponta a ponta
 
@@ -2679,6 +2680,19 @@ So that clássicos sejam especiais no calendário (FR-44, AD-24).
 **Given** `rivais` opcionais declarados em `Clube` no pack
 **When** dois rivais se enfrentam
 **Then** a partida recebe selo **Clássico** na UI/feed e aplica os modificadores de público, moral e confiança do `RuleSet`
+
+### Story 20.5: Campo 2D leve na tela ao vivo (guiado por `GameEvent`)
+
+As a usuário,
+I want assistir à minha partida num Campo 2D leve (bolinhas numeradas) com comemoração de gol (3s + confetes), avisos claros de cada lance, expulsão removendo o jogador do campo, confirmação no intervalo e jogos paralelos ao lado,
+So that a rodada ao vivo seja visualmente empolgante sem perder leveza nem determinismo (FR-49, AD-27).
+
+**Acceptance Criteria:**
+
+**Given** o modo **Campo 2D** na tela ao vivo (protótipo aprovado em `Docs/prototipo-campo-2d.html`)
+**When** a partida roda
+**Then** desenha os 22 jogadores numerados nas cores dos uniformes movendo-se pela formação/postura, pausa 3s no gol com card (jogador + clube) e confetes, exibe banners claros para escanteio/falta/defesa/VAR/cartões/substituição, remove imediatamente o disco do jogador expulso, exige confirmação aos 45' para iniciar o 2º tempo e mantém jogos paralelos + Live Table visíveis
+**And** o resultado e o hash do save são 100% idênticos ao modo texto e ao "Pular para o resultado"
 
 ## Epic 21: Comparador, Recordes históricos, Táticas portáveis e Multi-idioma (1.1.0)
 

@@ -42,6 +42,11 @@
 - `TacticPreset` (JSON validado como entrada não confiável) mapeia apenas formação, estilo, postura, marcação, foco e funções por slot de grade (sem IDs de jogador), aplicando-se de forma segura a qualquer elenco.
 - `app/ui/src/i18n/{pt-BR,en,es}/` compartilha exatamente o mesmo conjunto de chaves validado por teste automatizado no CI.
 
+### AD-27 — Campo 2D visual leve em HTML5 `<canvas>` (`LivePitch2D.tsx`) + Telemetria detalhada só na partida acompanhada
+- **Modo ultrarrápido para as demais partidas (IA × IA):** todas as partidas paralelas da rodada rodam sem alocar telemetria visual, mantendo o orçamento de desempenho multi-país (≤ 100–150 ms/dia).
+- **Telemetria detalhada efêmera na partida acompanhada:** apenas para a partida assistida ao vivo pelo usuário, `step_minute` pode emitir opcionalmente um trace visual efêmero (nunca persistido no `SimState`/`.uaifoot`, derivado de sub-stream isolado para não alterar o RNG da simulação) contendo `setor_ataque` (Esquerda/Meio/Direita), `origem_passe`/`destino_passe` (`PlayerId`), `tipo_finalizacao` (Cabeceio/ChuteLonge/CaraACara) e zona de posse. Assim, **assistir detalhado** e **Pular para o resultado** produzem **exatamente o mesmo placar e o mesmo hash de save**.
+- **Camada visual (`app/ui/src/screens/partida/LivePitch2D.tsx`):** `<canvas>` 60 fps baseado no protótipo aprovado em `Docs/prototipo-campo-2d.html` — 22 discos numerados nas cores dos uniformes, remoção imediata do disco em expulsão, indicador de amarelo no disco, pausa visual de 3s com confetes no gol (pulável em "Pular"), pausa obrigatória no intervalo (45') e banners para todos os eventos relevantes.
+
 ## 3. Impacto em Crates
 
 | Crate | Mudança na v1.1.0 |

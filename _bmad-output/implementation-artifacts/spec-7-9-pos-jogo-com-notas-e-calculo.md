@@ -31,6 +31,7 @@ context:
 | Reserva entra tarde sem lance | `< 15 min` jogados e nenhum lance decisivo | Exibe `"s/n"` no lugar das estrelas e explica motivo no detalhe expansível | N/A |
 | Destaque de craque e seleção | Maior nota da partida e notas `≥ 8,0` | Craque do jogo recebe badge destacado; atletas `≥ 8,0` recebem selo de seleção da rodada | N/A |
 | Classificação após rodada | `PostMatch..DayReport` concluídos | Mini-tabela de classificação da competição aparece já atualizada com o resultado recém-encerrado | N/A |
+| Resumo de impacto, reação e estádio | Liga, grupos ou mata-mata encerrado | Exibe pontos ganhos (`+3`/`+1`/`+0`) + variação de posição (`antes → depois`) ou status de classificação/eliminação no mata-mata; reação da torcida e da diretoria (variação de confiança + comentário); lotação do estádio (`público / capacidade` e `%`) e renda/lucro líquido quando finanças estiverem ativas (`0.2`/`0.4`) | Em jogo fora de casa sem divisão de renda, mostra apenas público/lotação sem lucro de bilheteria |
 
 </frozen-after-approval>
 
@@ -56,6 +57,7 @@ context:
 **Acceptance Criteria:**
 - Given o fim da partida, when a tela pós-jogo abre, then cada jogador tem estrelas de 0,5 a 10 (ou "s/n") com valor numérico acessível, e um painel expansível mostra item a item o cálculo vindo da View.
 - Given as notas calculadas, when renderizadas, then o craque do jogo é destacado, os jogadores da seleção da rodada são marcados e a classificação resumida da competição (o mesmo componente do Início) aparece atualizada.
+- Given o fim da partida, when o resumo pós-jogo é exibido, then mostra os detalhes da partida (placar, estatísticas, autores de gols), o impacto no campeonato (pontos ganhos e mudança de posição em liga/grupos, ou avanço/eliminação em mata-mata), a reação da torcida e da diretoria (variação de confiança e avaliação) e a lotação do estádio com renda/lucro líquido (quando finanças estiverem ativas a partir do `0.2`/`0.4`).
 
 ## Implementation Notes
 

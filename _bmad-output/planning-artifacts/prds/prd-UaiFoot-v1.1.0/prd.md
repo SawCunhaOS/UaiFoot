@@ -74,8 +74,12 @@ A **v1.1.0** desbloqueia o potencial completo dessas bases multi-país e incorpo
 ### FR-48 — Suporte multi-idioma (`pt-BR`, `en`, `es`)
 - O catálogo `app/ui/src/i18n/` passa a incluir traduções completas em **Inglês (`en`)** e **Espanhol (`es`)** além de **Português (`pt-BR`)**, alternáveis em Configurações globais sem reiniciar o save.
 
+### FR-49 — Campo 2D leve na tela ao vivo (guiado por `GameEvent`)
+- Alternador na tela ao vivo permitindo acompanhar a partida em **Campo 2D leve** (HTML5 `<canvas>` a 60 fps, 22 discos numerados nas cores dos uniformes movendo-se pela formação e postura, rastro da bola, zero impacto no determinismo do `core`), além de **Narração** e **Todas as partidas simultâneas**.
+- Comemoração de gol com pausa de 3 segundos, card destacando nome/número do jogador e clube, e animação de confetes nas cores do time; avisos visuais para escanteio, falta, defesa, VAR, substituição, cartão amarelo (mini-cartão no disco) e expulsão (remove o disco do campo e exibe 🟥 no placar); pausa obrigatória no intervalo (45') exigindo confirmação para iniciar o 2º tempo; tabela de jogos em paralelo e Classificação ao vivo visíveis simultaneamente.
+
 ## 4. Fora de Escopo da v1.1.0
 - Multiplayer online ou servidor remoto.
-- Partida em 2D/3D.
+- Simulação física 2D/3D no motor (o Campo 2D da FR-49 é puramente visual na camada UI, guiado pelos `GameEvent` do motor minuto a minuto).
 - Monetização ou telemetria.
 - Mecânicas não realistas de morte de atleta com perda de pontos (mantém-se apenas aposentadoria e lesões).

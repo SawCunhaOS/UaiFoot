@@ -12,7 +12,7 @@ O 1.0.0 é o jogo completo (CAP-1 a CAP-36), construído em marcos `0.x`, cada u
 | **0.6** | CAP-18, CAP-20 (tela inicial e saves) | Tela inicial dedicada com Continuar (1 clique), Carregar save (lista/importar/exportar) e Novo jogo com seleção de pack funcionando no desktop e na web |
 | **0.7** | CAP-35 (editor, patches e importador Brasfoot PC) | Editor de packs integrado à tela inicial (criar/editar times, jogadores, escudos/camisas, competições); patches/CSV; versão PC lê pasta do Brasfoot para importar base e saves (`sav/`) |
 | **1.0.0** | CAP-34, CAP-20 (carreira avançada e formato estável) | Todos os critérios anteriores seguem verdes; migração automática de saves ativa; formato de save e pack congelados |
-| **1.1.0** | FR-37 a FR-48 (expansão internacional e recursos avançados) | Ligas estrangeiras jogáveis + continentais globais, Live Table, Modo Overhaul, rivalidades, leilão opcional, peneiras anuais, comparador, recordes históricos, táticas portáveis, multi-idioma (`pt-BR`/`en`/`es`) e migração `1.0.0 → 1.1.0` verdes |
+| **1.1.0** | FR-37 a FR-49 (expansão internacional, campo 2D leve e recursos avançados) | Ligas estrangeiras jogáveis + continentais globais, Campo 2D leve ao vivo, Live Table, Modo Overhaul, rivalidades, leilão opcional, peneiras anuais, comparador, recordes históricos, táticas portáveis, multi-idioma (`pt-BR`/`en`/`es`) e migração `1.0.0 → 1.1.0` verdes |
 
 ## Limites do 0.1
 
