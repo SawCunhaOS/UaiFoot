@@ -21,15 +21,15 @@ context:
 
 **Always:** Manter exatamente as 2 últimas temporadas completas e compactar as anteriores na última etapa da `Virada`; suportar `postcard = "=1.2.0"` + `lz4_flex = "=0.14.0"` sem `tag`/`untagged`/`flatten`/`skip_serializing_if` (`#[serde(skip)]` apenas em índices); atualizar `format_version`, `tests/golden_save.rs` e `crates/save/src/migration.rs`; usar inteiros sem float para aproveitamento e nota média; garantir save de 30 temporadas `<= 50 MB`, dia cheio `<= 100 ms` e temporada `<= 30 s` no desktop.
 
-**Never:** Descartar títulos, passagens por clubes/seleções (incluindo dupla função e trocas), histórico de ranking ou recordes durante a compactação; quebrar compatibilidade determinística `1×N` threads ou Linux/Windows/WASM.
+**Never:** Descartar títulos, histórico permanente de premiações (`World.historico_premios` com ano, prêmio e vencedor), passagens por clubes/seleções (incluindo dupla função e trocas), histórico de ranking ou recordes durante a compactação; quebrar compatibilidade determinística `1×N` threads ou Linux/Windows/WASM.
 
 ## I/O & Edge-Case Matrix
 
 | Scenario | Input / State | Expected Output / Behavior | Error Handling |
 |----------|--------------|---------------------------|----------------|
-| Compactação na `Virada` | Save entra na 3ª temporada completa | Temporada mais antiga vira `SeasonCareerSummary`; 2 recentes seguem completas | N/A |
+| Compactação na `Virada` | Save entra na 3ª temporada completa | Temporada mais antiga vira `SeasonCareerSummary`; 2 recentes seguem completas; `World.historico_premios` permanece intacto | N/A |
 | Dupla função e seleções | Técnico dirige clube e seleção e troca de seleção na carreira | Histórico lista cada passagem separada com período, jogos, aproveitamento e nota média | N/A |
-| Consulta por décadas | Usuário abre aba Histórico na tela Carreira | Exibe décadas, títulos, ranking ao longo do tempo e recordes via `DataTable.tsx` | N/A |
+| Consulta por décadas | Usuário abre aba Histórico na tela Carreira | Exibe décadas, títulos, histórico de premiações por ano e por entidade (técnico, clube, país, jogador), ranking ao longo do tempo e recordes via `DataTable.tsx` | N/A |
 | Carreira de 30 temporadas | Simulação CLI de 30 temporadas salva em `.uaifoot` | Arquivo final `<= 50 MB`, determinístico bit a bit entre execuções | N/A |
 | Save versão anterior | Carregamento de `.uaifoot` pré-migração | `crates/save/src/migration.rs` converte com fallback seguro | `SaveError::UnsupportedVersion` |
 
@@ -62,6 +62,8 @@ context:
 ## Implementation Notes
 
 ## Spec Change Log
+
+- **2026-12-01 (renegociação aprovada pelo usuário):** Explicitada a preservação integral de `World.historico_premios` (com ano, prêmio e vencedor) durante a compactação de temporadas > 2 anos e sua exposição na consulta histórica por décadas (por ano e por entidade).
 
 ## Review Triage Log
 

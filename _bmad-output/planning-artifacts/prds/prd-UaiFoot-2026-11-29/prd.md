@@ -271,7 +271,7 @@ Clubes classificados disputam as competições continentais com o mesmo motor. `
 ### 4.12 Carreira avançada e editor (marco 1.0.0)
 
 #### FR-34: Cursos, prêmios e histórico
-Cursos de licença (meses, com custo) elevam licença e atributos; prêmios de técnico do mês/ano/revelação, Bola de Ouro, prêmio ao clube pelo artilheiro de cada competição, galeria de troféus; histórico de carreira ao longo das décadas.
+Cursos de licença (meses, com custo) elevam licença e atributos; prêmios mensais (técnico do mês) e anuais na virada de temporada (Melhor Técnico / técnico do ano, técnico revelação, Melhor Clube, Melhor País, Melhor Jogador de cada uma das 12 posições, Bola de Ouro, seleção/craque do campeonato e prêmio ao clube pelo artilheiro de cada competição), todos salvos permanentemente com o ano da conquista em um histórico de premiações e galeria de troféus; histórico de carreira ao longo das décadas.
 
 #### FR-35: Editor de packs
 O usuário edita times, jogadores e competições dentro do app e salva no formato de pack aberto, gerando novos saves a partir dele.

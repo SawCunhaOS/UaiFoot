@@ -97,7 +97,7 @@ Este documento traz a quebra completa do UaiFoot em épicos e histórias. Ele de
 
 **Carreira avançada e editor [1.0.0]**
 
-- FR-34 [1.0.0]: Cursos de licença (meses, com custo) elevam licença e atributos. Atributos do técnico também sobem com experiência. Prêmios: técnico do mês, do ano e revelação, Bola de Ouro, prêmio ao clube pelo artilheiro de cada competição e galeria de troféus. Histórico de carreira por décadas (títulos, clubes, aproveitamento, nota média, ranking, recordes), com troca de seleção ao longo da carreira.
+- FR-34 [1.0.0]: Cursos de licença (meses, com custo) elevam licença e atributos. Atributos do técnico também sobem com experiência. Prêmios: técnico do mês, Melhor Técnico (do ano) e revelação, Melhor Clube, Melhor País, Melhor Jogador de cada uma das 12 posições, Bola de Ouro, prêmio ao clube pelo artilheiro de cada competição, histórico permanente de premiações por ano e galeria de troféus. Histórico de carreira por décadas (títulos, prêmios, clubes, aproveitamento, nota média, ranking, recordes), com troca de seleção ao longo da carreira.
 - FR-35 [1.0.0]: O usuário edita times, jogadores e competições dentro do app e salva no formato de pack aberto. Um pack editado gera um save jogável.
 
 ### NonFunctional Requirements
@@ -2299,27 +2299,27 @@ So that clubes e seleções maiores se interessem por mim (FR-34).
 ### Story 14.3: Prêmios
 
 As a usuário,
-I want prêmios mensais e anuais para técnicos e jogadores,
-So that grandes temporadas sejam reconhecidas (FR-34).
+I want prêmios mensais e anuais para técnicos, clubes, países e jogadores (incluindo o melhor de cada posição), com histórico permanente por ano,
+So that grandes temporadas sejam reconhecidas e consultáveis ao longo do tempo (FR-34).
 
 **Acceptance Criteria:**
 
 **Given** o `MonthStart` e a `Virada`
 **When** rodam
-**Then** saem técnico do mês, técnico do ano, técnico revelação, Bola de Ouro e prêmio ao clube pelo artilheiro de cada competição, com eventos no feed
-**And** prêmios do usuário entram no histórico e na galeria de troféus
+**Then** saem técnico do mês (em `MonthStart`) e, na `Virada`, Melhor Técnico (técnico do ano), técnico revelação, Melhor Clube, Melhor País, Melhor Jogador de cada uma das 12 posições (`Position::ALL`, pela posição natural), Bola de Ouro e prêmio ao clube pelo artilheiro de cada competição, com eventos estruturados no feed
+**And** cada prêmio anual é salvo permanentemente no histórico de premiações com o ano da conquista, vencedor, vínculo e métricas, consultável por ano e por entidade (técnico, clube, país e jogador), e prêmios do usuário entram na galeria de troféus
 
 ### Story 14.4: Histórico de carreira por décadas
 
 As a usuário,
-I want um histórico completo da minha carreira,
+I want um histórico completo da minha carreira e das premiações,
 So that eu reveja décadas de trabalho (FR-34, UX-DR49).
 
 **Acceptance Criteria:**
 
 **Given** resumos compactados no `SimState`
 **When** o usuário abre o histórico na Carreira
-**Then** vê títulos, clubes e seleções (incluindo trocas de seleção ao longo da carreira), aproveitamento, nota média, posição no ranking ao longo do tempo e recordes
+**Then** vê títulos, histórico permanente de premiações por ano e por entidade (preservado sem poda na compactação), clubes e seleções (incluindo trocas de seleção ao longo da carreira), aproveitamento, nota média, posição no ranking ao longo do tempo e recordes
 **And** o save de 30 temporadas segue ≤ 50 MB
 
 ## Epic 15: Editor de packs e formato 1.0.0

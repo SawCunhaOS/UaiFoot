@@ -27,7 +27,7 @@ context:
 
 **Never:**
 - Usar `#[serde(tag)]`, `#[serde(untagged)]`, `#[serde(flatten)]` ou `#[serde(skip_serializing_if)]` nos tipos persistidos.
-- Descartar títulos, classificações finais ou artilharia histórica ao compactar temporadas antigas.
+- Descartar títulos, classificações finais, artilharia histórica ou o histórico permanente de premiações (`World.historico_premios` com ano e vencedores da Story 14.3) ao compactar temporadas antigas.
 - Alterar a ordem fixa da `Virada` ou executar compactação fora do ciclo determinístico.
 
 ## I/O & Edge-Case Matrix
@@ -65,6 +65,8 @@ context:
 ## Implementation Notes
 
 ## Spec Change Log
+
+- **2026-12-01 (renegociação aprovada pelo usuário):** Garantida na restrição `Never` a preservação permanente do histórico de premiações por ano (`World.historico_premios`, Story 14.3) durante a compactação de temporadas com mais de 2 anos.
 
 ## Review Triage Log
 
