@@ -29,7 +29,7 @@ context:
 |----------|--------------|---------------------------|----------------|
 | Veterano na virada | Idade `>= 33` ou `>= 30` com queda acentuada de rendimento | Probabilidade crescente dispara aposentadoria, libera vaga no elenco e emite evento no histórico/inbox | N/A |
 | Transição para técnico | Atleta aposentado elegível segundo `RetirementRules` | Cria novo `CoachId` via `Command::Create` mantendo vínculo de histórico e integrando pool de `ai_coaches` | N/A |
-| Geração de regens | Clube com nível de base `1..=20` e nacionalidade definida | Gera lote proporcional de sub-19/sub-21 com potencial e atributos escalados pela base e nomes da `NationId` | Fallback determinístico se lista de nomes curta |
+| Geração de regens | Clube com nível de base `1..=20` e nacionalidade definida | Gera lote proporcional de sub-19/sub-21 com potencial e atributos escalados pela base e nomes da `NationId`; regens raros com potencial `Generational` têm chance determinística (escalada pelo nível da base via `RuleSet`) de já nascerem com o título de **Craque** (`craque = true`, `craque_desde_ano = Some(ano)`) | Fallback determinístico se lista de nomes curta |
 | Contagem de IDs | Múltiplas viradas consecutivas | `next_player_id` e `next_coach_id` avançam monotonicamente sem colisão ou reuso | Rejeição/erro tipado se `TmpRef` inválido |
 
 </frozen-after-approval>
@@ -58,6 +58,8 @@ context:
 ## Implementation Notes
 
 ## Spec Change Log
+
+- **2026-12-01 (renegociação aprovada pelo usuário):** Adicionada na geração de regens a chance rara e determinística (escalada pelo nível da base `1..=20` para regens de potencial `Generational`) de o júnior já nascer com o título permanente de **Craque** (`craque = true`, `craque_desde_ano = Some(ano)`).
 
 ## Review Triage Log
 

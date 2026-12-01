@@ -27,7 +27,7 @@ context:
 
 | Scenario | Input / State | Expected Output / Behavior | Error Handling |
 |----------|--------------|---------------------------|----------------|
-| Abertura da tela Base | Clube com elenco sub-21 populado na criação ou por regens | `BaseView` lista juniores com posição, características (`TraitId`), idade, força e faixa de potencial qualitativa | Estado vazio amigável se sem juniores |
+| Abertura da tela Base | Clube com elenco sub-21 populado na criação ou por regens | `BaseView` lista juniores com posição, características (`TraitId`), idade, força, faixa de potencial qualitativa e selo **Craque** (`is_craque`) quando o júnior já nasceu com o título | Estado vazio amigável se sem juniores |
 | Promover júnior | `UserCommand::PromoteYouthPlayer(PlayerId)` para atleta sub-21 do clube | Move jogador imediatamente para o elenco profissional, atualiza `SquadView` e `BaseView` e dispara evento | N/A |
 | Amistoso com sub-21 | Escalação tática para partida de tipo amistoso incluindo atleta sub-21 | Validador tático aceita júnior na relação do amistoso mantendo status sub-21 | Bloqueado em jogos oficiais com erro tipado |
 | Promoção inválida | `PlayerId` já profissional, de outro clube ou elenco cheio acima de limite | Comando rejeitado sem mutação no `World` | `CommandError::InvalidYouthPromotion` + i18n |
@@ -59,6 +59,8 @@ context:
 
 ## Spec Change Log
 
+- **2026-12-01 (renegociação aprovada pelo usuário):** Incluído o selo visual **Craque** (`is_craque: bool`) no `YouthPlayerDto` e na `BaseView` para destacar juniores/regens que já nasceram com o título permanente de Craque.
+
 ## Review Triage Log
 
 ## Design Notes
@@ -70,7 +72,8 @@ pub enum SquadTier { Senior, YouthU21 }
 pub enum PotentialTier { Modest, Useful, Promising, High, Generational }
 pub struct YouthPlayerDto {
     pub id: PlayerId, pub name: String, pub position: Position,
-    pub traits: Vec<TraitId>, pub age: u8, pub overall: u8, pub potential_tier: PotentialTier,
+    pub traits: Vec<TraitId>, pub age: u8, pub overall: u8,
+    pub potential_tier: PotentialTier, pub is_craque: bool,
 }
 ```
 

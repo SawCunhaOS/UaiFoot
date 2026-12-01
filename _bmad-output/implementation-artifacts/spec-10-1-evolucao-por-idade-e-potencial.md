@@ -28,6 +28,7 @@ context:
 | Scenario | Input / State | Expected Output / Behavior | Error Handling |
 |----------|--------------|---------------------------|----------------|
 | Jovem titular em forma | Idade ≤ 23, `nota_media >= 70` (7,0), minutos altos, técnico com Desenvolvimento alto | Bônus combinado em pontos-base aproxima atributos do potencial sem ultrapassar `99` | N/A |
+| Jovem com título `Craque` | Atleta com `craque == true` (nascido na base ou conquistado) em evolução/jogos decisivos | Recebe bônus inteiro adicional de evolução jovem (`craque_youth_bonus_bps`), valorização de mercado/salário e leve bônus inteiro em jogos decisivos definidos no `RuleSet` | N/A |
 | Platô e declínio | Idade entre `28..=30` vs idade `>= 31` | Curva inteira mantém platô em `28..=30` e aplica declínio físico gradual após `30`, preservando piso `1` | N/A |
 | Estrangeiro gerado | Jogador em clube continental gerado, fora das ligas jogáveis | Evolui pela mesma curva etária e minutos simulados com variação própria por `PlayerId` | N/A |
 | Potencial já atingido ou inválido | Atributo igual ao potencial ou `potencial` fora de `1..=99` | Delta positivo bloqueado acima do potencial; valores saturam em `1..=99` sem overflow | Saturação determinística em `apply.rs` |
@@ -58,6 +59,8 @@ context:
 ## Implementation Notes
 
 ## Spec Change Log
+
+- **2026-12-01 (renegociação aprovada pelo usuário):** Incluído o suporte ao título permanente de **Craque** (`craque: bool`, `craque_desde_ano: Option<i32>` em `Player` e parâmetros inteiros em `player_rules.rs`) com bônus de evolução para jovens craques, valorização de mercado/salário e leve bônus inteiro em jogos decisivos via `RuleSet`.
 
 ## Review Triage Log
 

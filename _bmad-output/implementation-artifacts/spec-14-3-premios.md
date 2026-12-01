@@ -34,6 +34,7 @@ context:
 | Posição com < 10 jogos ou vazia | Nenhum atleta natural da posição atingiu `min_jogos_posicao = 10` | Fallback determinístico para atletas naturais da posição com `>= 1` jogo avaliado; se ninguém atuou na posição, ela fica ausente do mapa do ano | N/A |
 | Histórico multi-temporada | Múltiplas viradas de temporada consecutivas | `World.historico_premios` mantém todos os anos intactos (`BTreeMap<i32, SeasonAwards>`), consultáveis por ano e por entidade (técnico, clube, país, jogador) | N/A |
 | Usuário premiado | Usuário vence prêmio mensal ou anual | Entra no histórico da Carreira, em `historico_premios` e na galeria de troféus em Carreira e Meu Clube | N/A |
+| Conquista do título `Craque` | Atleta com `craque == false` atinge força efetiva `>= 85`, média `>= 8,0` em `>= 15` jogos na temporada, ou vence Bola de Ouro / Melhor Jogador da Posição na `Virada` | Recebe título permanente `craque = true` com `craque_desde_ano = Some(ano)` e emite `GameEventKind::TituloCraqueConquistado` no feed | N/A |
 | Empate em critério | Dois candidatos empatam em pontuação de prêmio | Desempate determinístico por critérios secundários e menor `Id` | N/A |
 
 </frozen-after-approval>
@@ -69,6 +70,7 @@ context:
 ## Spec Change Log
 
 - **2026-12-01 (renegociação aprovada pelo usuário):** Ampliado o escopo da Story 14.3 para incluir os prêmios anuais de **Melhor Clube**, **Melhor País** (60% desempenho dos clubes do país + 40% média de notas dos jogadores da nacionalidade) e **Melhor Jogador de cada uma das 12 posições** (`Position::ALL` pela posição natural `Familiarity::Natural`, mín. 10 jogos com fallback `>= 1`), além do **histórico permanente de premiações indexado por ano** (`World.historico_premios: BTreeMap<i32, SeasonAwards>`) consultável por ano e por entidade e do reset de `notas_temporada` na `Virada`.
+- **2026-12-01 (renegociação aprovada pelo usuário):** Adicionada na `Virada` a concessão do título permanente de **Craque** (`craque = true`, `craque_desde_ano = Some(ano)`, evento `TituloCraqueConquistado`) para atletas que atingirem força efetiva `>= 85`, média `>= 8,0` em `>= 15` jogos ou vencerem Bola de Ouro / Melhor Jogador da Posição (integrado às Stories `10.1`, `10.2` e `10.5`).
 
 ## Review Triage Log
 

@@ -1866,7 +1866,7 @@ So that o mundo não envelheça (FR-24).
 
 **Given** a `Virada`
 **When** o passo aposentadoria/regens roda
-**Then** jogadores se aposentam com probabilidade crescente a partir de ~33 (antes com queda de rendimento), e cada clube recebe regens em quantidade e qualidade proporcionais à base, com nomes das listas por nacionalidade, criados via `Command::Create`
+**Then** jogadores se aposentam com probabilidade crescente a partir de ~33 (antes com queda de rendimento), e cada clube recebe regens em quantidade e qualidade proporcionais à base, com nomes das listas por nacionalidade, criados via `Command::Create`, podendo regens raros de potencial `Generational` já nascerem com o título permanente de **Craque** (escalado pelo nível da base)
 **And** aposentados podem virar técnicos da IA, e IDs de aposentados nunca são reutilizados
 
 ### Story 10.3: Lesões por condição e sequência
@@ -1905,7 +1905,7 @@ So that eu revele talentos (FR-25, UX-DR45).
 
 **Given** a tela Base
 **When** abre
-**Then** lista os juniores com posição, características, idade, força e faixa de potencial, com o botão Promover (efeito imediato no elenco profissional)
+**Then** lista os juniores com posição, características, idade, força, faixa de potencial e selo **Craque** (quando o júnior já nasceu com o título), com o botão Promover (efeito imediato no elenco profissional)
 **And** juniores podem ser escalados em amistosos
 
 ### Story 10.6: Amistosos e torneios de pré-temporada
@@ -2308,6 +2308,7 @@ So that grandes temporadas sejam reconhecidas e consultáveis ao longo do tempo 
 **When** rodam
 **Then** saem técnico do mês (em `MonthStart`) e, na `Virada`, Melhor Técnico (técnico do ano), técnico revelação, Melhor Clube, Melhor País, Melhor Jogador de cada uma das 12 posições (`Position::ALL`, pela posição natural), Bola de Ouro e prêmio ao clube pelo artilheiro de cada competição, com eventos estruturados no feed
 **And** cada prêmio anual é salvo permanentemente no histórico de premiações com o ano da conquista, vencedor, vínculo e métricas, consultável por ano e por entidade (técnico, clube, país e jogador), e prêmios do usuário entram na galeria de troféus
+**And** atletas que ainda não possuem o título permanente de **Craque** conquistam-no na `Virada` ao atingir força efetiva ≥ 85, média ≥ 8,0 em ≥ 15 jogos ou vencer Bola de Ouro / Melhor Jogador da Posição (com evento no feed)
 
 ### Story 14.4: Histórico de carreira por décadas
 
