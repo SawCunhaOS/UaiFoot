@@ -452,6 +452,8 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
         vagas_continentais: Default::default(),
         reputacao: BTreeMap::new(),
         historico: Default::default(),
+        eventos: Default::default(),
+        eventos_anterior: Default::default(),
     })
 }
 

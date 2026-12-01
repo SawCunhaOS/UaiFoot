@@ -78,6 +78,9 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
                 OpcaoAjustavel::Interrupcoes(tipos) => {
                     opcoes.interrupcoes = tipos.into_iter().collect();
                 }
+                OpcaoAjustavel::Prioridade { tipo, prioridade } => {
+                    opcoes.prioridades.insert(tipo, prioridade);
+                }
                 OpcaoAjustavel::AutosaveDias(dias) => opcoes.autosave_dias = dias,
                 OpcaoAjustavel::Fixa(_) => return Err(CoreError::ImmutableOption),
             }
@@ -92,6 +95,17 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             world.comandos_do_usuario.drain(..n);
         }
         Command::Emit { priority, kind } => return Ok(Applied::Event { priority, kind }),
+        Command::GravarEventos(eventos) => {
+            for e in eventos {
+                if e.kind == GameEventKind::ViradaDeTemporada {
+                    world.eventos_anterior = std::mem::take(&mut world.eventos);
+                }
+                // Silencioso e ruido (todo lance de partida): nao entra no save
+                if e.priority != EventPriority::Silencioso {
+                    world.eventos.push(e);
+                }
+            }
+        }
         Command::AdvanceDate => {
             world.data = world.data.add_days(1)?;
             world.dias_desde_autosave = world.dias_desde_autosave.saturating_add(1);
@@ -427,7 +441,9 @@ pub fn apply_stage_batch(
                     created.insert(slot, id);
                 }
             }
-            Applied::Event { priority, kind } => events.push((priority, kind)),
+            Applied::Event { priority, kind } => {
+                events.push((world.opcoes.prioridade(kind.kind(), priority), kind));
+            }
         }
     }
     Ok(events)

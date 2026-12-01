@@ -519,7 +519,9 @@ fn sim_save(
     let mut days = 0;
     loop {
         let mut due = false;
-        // para no dia em que o motor pede autosave, grava e retoma
+        let mut retomar = false;
+        // para no dia em que o motor pede autosave, grava e retoma; um `Para`
+        // (evento `Interrompe`) e so uma pausa: o comando nao interativo segue
         days += pool.install(|| {
             run_until(&mut session, ModoAvanco::AteData(target), |p| {
                 due = matches!(
@@ -527,19 +529,25 @@ fn sim_save(
                     AdvanceOutcome::DiaFechado {
                         autosave_devido: true,
                         ..
+                    } | AdvanceOutcome::Para {
+                        autosave_devido: true,
+                        ..
                     } | AdvanceOutcome::Bloqueado(_)
                 );
-                if due {
+                retomar = due || matches!(p.resultado, AdvanceOutcome::Para { .. });
+                if retomar {
                     ControlFlow::Break(())
                 } else {
                     ControlFlow::Continue(())
                 }
             })
         })?;
-        if !due {
+        if !retomar {
             break;
         }
-        session.autosave(|bytes| write_autosave(save, bytes))?;
+        if due {
+            session.autosave(|bytes| write_autosave(save, bytes))?;
+        }
     }
     if days > 0 {
         gravar_atomico(save, &session.save()?, None).map_err(|e| context(save, e))?;

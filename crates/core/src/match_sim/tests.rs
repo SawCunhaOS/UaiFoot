@@ -197,6 +197,8 @@ pub(crate) fn world() -> Result<World, CoreError> {
         vagas_continentais: Default::default(),
         reputacao: Default::default(),
         historico: Default::default(),
+        eventos: Default::default(),
+        eventos_anterior: Default::default(),
     };
     for club in 0..8 {
         let elenco: Vec<PlayerId> = (0..11).map(|n| PlayerId(club * 11 + n)).collect();

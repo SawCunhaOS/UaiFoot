@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{CompetitionId, CoreError, EventKind, NationId};
+use crate::{CompetitionId, CoreError, EventKind, EventPriority, NationId};
 
 /// Dinheiro em centavos.
 ///
@@ -220,6 +220,8 @@ pub struct SaveOptions {
     pub caos: u8,
     /// Tipos de evento que interrompem o avanco.
     pub interrupcoes: BTreeSet<EventKind>,
+    /// Prioridade por tipo de evento; o que falta usa o padrao de quem emite.
+    pub prioridades: BTreeMap<EventKind, EventPriority>,
     /// Frequencia do autosave, em dias de jogo.
     pub autosave_dias: u16,
 }
@@ -232,7 +234,20 @@ impl Default for SaveOptions {
             var_por_competicao: BTreeMap::new(),
             caos: 50,
             interrupcoes: BTreeSet::new(),
+            prioridades: BTreeMap::new(),
             autosave_dias: 7,
+        }
+    }
+}
+
+impl SaveOptions {
+    /// A prioridade de um evento: a configurada para o tipo; senao `Interrompe`
+    /// se o tipo esta em `interrupcoes`; senao o `padrao` de quem emitiu.
+    pub fn prioridade(&self, kind: EventKind, padrao: EventPriority) -> EventPriority {
+        match self.prioridades.get(&kind) {
+            Some(&p) => p,
+            None if self.interrupcoes.contains(&kind) => EventPriority::Interrompe,
+            None => padrao,
         }
     }
 }
@@ -248,6 +263,11 @@ pub enum OpcaoAjustavel {
     NivelCaos(u8),
     /// Substitui o conjunto inteiro; ordem e repeticoes nao contam.
     Interrupcoes(Vec<EventKind>),
+    /// Sobrescreve a prioridade de um tipo de evento.
+    Prioridade {
+        tipo: EventKind,
+        prioridade: EventPriority,
+    },
     /// Maior que zero.
     AutosaveDias(u16),
     /// Mira uma opcao fixa: sempre recusado com

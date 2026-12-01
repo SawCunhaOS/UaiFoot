@@ -227,6 +227,25 @@ impl GameEventKind {
         }
     }
 
+    /// A partida do evento, se for de partida.
+    pub const fn partida(self) -> Option<MatchId> {
+        match self {
+            Self::PartidaNaoRealizada { partida }
+            | Self::AuxiliarNoComando { partida, .. }
+            | Self::VitoriaPorWo { partida, .. }
+            | Self::ExtraTimeStarted { partida }
+            | Self::PenaltyShootoutKick { partida, .. }
+            | Self::PenaltyShootoutEnded { partida, .. }
+            | Self::CraqueDoJogoEleito { partida, .. }
+            | Self::SelecaoDaRodadaEleito { partida, .. } => Some(partida),
+            Self::CartaoComissao(c) => Some(c.partida),
+            _ => match self.lance() {
+                Some(l) => Some(l.partida),
+                None => None,
+            },
+        }
+    }
+
     /// O [`GameEvent::minute`] deste evento.
     pub fn minuto(self) -> Option<u16> {
         match self {

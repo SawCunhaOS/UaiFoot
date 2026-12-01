@@ -64,6 +64,7 @@ pub fn run_day(world: &mut World, systems: &[&dyn System]) -> Result<Vec<GameEve
                 }),
         );
     }
+    apply(world, Command::GravarEventos(events.clone()))?;
     apply(world, Command::AdvanceDate)?;
     Ok(events)
 }

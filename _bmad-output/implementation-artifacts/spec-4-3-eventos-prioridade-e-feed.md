@@ -2,7 +2,9 @@
 title: "Story 4.3: Eventos, prioridade e feed"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+followup_review_recommended: false
+baseline_revision: '6cb786b44763ece9bddffb9a7fbd2a0caf875038'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -64,6 +66,16 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-01 — Review pass
+- verdicts: 35 findings agrupados por causa — high 0, medium 2, low 8, false 0, maybe-false 0
+- findings:
+  - `[medium]` `patch` CLI `sim --until` para em silêncio em `Para` e perde autosave devido (Gap) — `cmd_sim.rs` trata `Para` com `autosave_devido` como `due` e retoma o loop
+  - `[medium]` `patch` sem teste de `interrupcoes`/precedência, filtros positivos de clube/competição e `Para`+`autosave_devido` (Gap, Edge, Blind) — 3 testes em `events_feed.rs`
+  - `[low]` `reject` ausência de `ViewRequest::Feed` (Intent, Edge) — não existe enum `ViewRequest` no repositório; views são funções puras
+  - `[low]` `reject` padrões de prioridade não vêm do pack (Edge, Intent) — o pack não fornece essa fonte; padrão fica no emissor
+  - `[low]` `reject` `Silencioso` não armazenado (Intent, Edge) — decisão para respeitar o orçamento do save; documentada
+  - `[low]` `reject` crescimento do histórico com overrides para `Feed`, dupla rotação por dois `ViradaDeTemporada` no lote, filtros ignoram eventos sem partida, `fechado()` oculta `Para`, `partida()` sem teste dedicado, comentários/doc longos — sem caminho alcançável ou sem dano atual
+
 ## Design Notes
 
 Cada `Command::EmitEvent` carrega `date`, `minute` opcional e `kind`; em `apply.rs`, `seq` é incrementado monotonicamente e `priority` é resolvida via `world.save_options.event_priorities.get(&kind.tag()).copied().unwrap_or_else(|| kind.default_priority())`. No fechamento de cada dia dentro de `run_until`, o motor inspeciona os eventos do dia D recém-concluído e interrompe o loop imediatamente se existir `EventPriority::Interrompe`.
@@ -84,3 +96,12 @@ pub struct GameEvent {
 **Commands:**
 - `cargo test -p uaifoot-core -p uaifoot-engine feed events` -- expected: interrupção pós-fechamento, filtros, paginação e ticker sem `Silencioso` validados
 - `cargo clippy --workspace --all-targets -- -D warnings` -- expected: compilação limpa conforme lints do workspace
+
+## Auto Run Result
+
+Status: done
+
+- Resumo: prioridade de eventos por tipo via opções do save (`prioridades` + `interrupcoes`), `AdvanceOutcome::Para`, histórico de duas temporadas em `World`, `feed_view` com filtros e paginação, save v24.
+- Revisão: 2 patches medium aplicados; demais rejeitados (ver log). Nada adiado.
+- Verificação: fmt, clippy -D warnings, `cargo test --workspace` (426 ok), `cargo deny check` passaram.
+- Riscos residuais: `virada-session.hash` regenerado; nenhum tipo é `Interrompe` por padrão; `Silencioso` não é guardado no histórico.

@@ -5,9 +5,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Atuacao, ClubId, CompetitionId, CoreError, Date, EntityId, Escalacao, EventPriority, FaseId,
-    Ficha, Fixture, FullSeasonHistory, GameEventKind, InboxItem, InboxItemId, InboxOptionId,
-    LeagueRecord, MatchId, MatchResult, OpcaoAjustavel, Player, PlayerId, PlayerMatchRating,
-    Stadium, StadiumId, SystemTag, TmpRef, VagasContinentais, World,
+    Ficha, Fixture, FullSeasonHistory, GameEvent, GameEventKind, InboxItem, InboxItemId,
+    InboxOptionId, LeagueRecord, MatchId, MatchResult, OpcaoAjustavel, Player, PlayerId,
+    PlayerMatchRating, Stadium, StadiumId, SystemTag, TmpRef, VagasContinentais, World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -98,6 +98,10 @@ pub enum Command {
         priority: EventPriority,
         kind: GameEventKind,
     },
+    /// Fecha o dia no historico de eventos: guarda os de prioridade `Interrompe`
+    /// ou `Feed` e, na `ViradaDeTemporada`, passa a temporada corrente a anterior
+    /// (descartando a mais antiga).
+    GravarEventos(Vec<GameEvent>),
     /// Cria o tecnico do usuario a partir da ficha, com a reputacao do
     /// `RuleSet` `regras`; ficha invalida e erro e nada muda.
     CriarTecnico { regras: String, ficha: Box<Ficha> },
@@ -240,6 +244,7 @@ pub enum CommandKindTag {
     Enqueue,
     Dequeue,
     Emit,
+    GravarEventos,
     AdvanceDate,
     ZerarDiasDesdeAutosave,
     RegistrarResultado,
@@ -282,6 +287,7 @@ impl Command {
             Self::Enqueue(_) => CommandKindTag::Enqueue,
             Self::Dequeue { .. } => CommandKindTag::Dequeue,
             Self::Emit { .. } => CommandKindTag::Emit,
+            Self::GravarEventos(_) => CommandKindTag::GravarEventos,
             Self::AdvanceDate => CommandKindTag::AdvanceDate,
             Self::ZerarDiasDesdeAutosave => CommandKindTag::ZerarDiasDesdeAutosave,
             Self::RegistrarResultado { .. } => CommandKindTag::RegistrarResultado,
@@ -341,6 +347,7 @@ impl Command {
             | Self::Enqueue(_)
             | Self::Dequeue { .. }
             | Self::Emit { .. }
+            | Self::GravarEventos(_)
             | Self::CriarTecnico { .. }
             | Self::AdvanceDate
             | Self::ZerarDiasDesdeAutosave

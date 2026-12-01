@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 23;
+pub const FORMAT_VERSION: u32 = 24;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 /// Teto do arquivo com 30 temporadas jogadas (NFR-4).
@@ -149,6 +149,7 @@ mod tests {
     use std::fmt::Debug;
 
     use serde::de::DeserializeOwned;
+    use uaifoot_core::EventPriority;
     use uaifoot_core::rules::{
         Attribute, Calendario, CbfRankingRules, CbfRankingSetup, CompetitionDef, ContinentalCup,
         ContinentalSlotRule, DiaDoAno, FaixaSegundos, Familiarity, FamiliarityLoss, LawsDef,
@@ -781,6 +782,7 @@ mod tests {
                 var_por_competicao: [(CompetitionId(1), true)].into(),
                 caos: 3,
                 interrupcoes: [EventKind::MesIniciado].into(),
+                prioridades: [(EventKind::MesIniciado, EventPriority::Silencioso)].into(),
                 autosave_dias: 30,
             },
             season: 2027,
@@ -791,6 +793,8 @@ mod tests {
             },
             reputacao: [(ClubId(1), 5)].into(),
             historico: historico(),
+            eventos: Vec::new(),
+            eventos_anterior: Vec::new(),
             dias_desde_autosave: 4,
         };
         Ok(SimState {

@@ -55,8 +55,8 @@ use uaifoot_rules::{
 use crate::entities::{Club, Coach, Nation, Player, Referee, Stadium};
 use crate::{
     Arena, Chave, ClubId, CoachId, CompetitionId, CoreError, Date, FaseId, FixedSaveOptions,
-    Fixture, InboxItem, InboxItemId, InboxStatus, Liga, MatchId, NameTable, NationId, PlayerId,
-    RefereeId, SaveOptions, SeasonArchive, Slug, StadiumId, Stage, Sumula, UserCommand,
+    Fixture, GameEvent, InboxItem, InboxItemId, InboxStatus, Liga, MatchId, NameTable, NationId,
+    PlayerId, RefereeId, SaveOptions, SeasonArchive, Slug, StadiumId, Stage, Sumula, UserCommand,
     VagasContinentais,
 };
 
@@ -113,6 +113,11 @@ pub struct World {
     pub reputacao: BTreeMap<ClubId, u32>,
     /// As temporadas encerradas: completas as ultimas, resumidas as demais.
     pub historico: SeasonArchive,
+    /// Eventos `Interrompe` e `Feed` da temporada em curso, em ordem de
+    /// `(date, seq)`.
+    pub eventos: Vec<GameEvent>,
+    /// Os da temporada anterior; mais antigos saem na `ViradaDeTemporada`.
+    pub eventos_anterior: Vec<GameEvent>,
 }
 
 impl World {
@@ -237,10 +242,12 @@ pub enum Campo {
     Inbox,
     /// Resolucao dos itens vencidos pela politica padrao.
     InboxExpiracao,
+    /// O historico de eventos, gravado ao fechar o dia.
+    Eventos,
 }
 
 impl Campo {
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 35] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -275,12 +282,13 @@ impl Campo {
         Self::Historico,
         Self::Inbox,
         Self::InboxExpiracao,
+        Self::Eventos,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
     pub const fn dono(self) -> Dono {
         match self {
-            Self::Data | Self::DiasDesdeAutosave => Dono::Fechamento,
+            Self::Data | Self::DiasDesdeAutosave | Self::Eventos => Dono::Fechamento,
             Self::Ids => Dono::Alocacao,
             Self::PartidaResultado | Self::PosJogo => Dono::Etapa(Stage::MatchDay),
             Self::JogadorCondicao

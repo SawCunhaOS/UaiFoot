@@ -26,6 +26,13 @@ pub enum AdvanceOutcome {
     },
     /// Ha item urgente pendente na caixa de entrada: nada foi simulado.
     Bloqueado(Vec<InboxItemId>),
+    /// O dia fechou inteiro, mas um evento `Interrompe` pede que o avanco pare:
+    /// `interruptor` e o primeiro deles, na ordem do dia.
+    Para {
+        interruptor: GameEvent,
+        eventos: Vec<GameEvent>,
+        autosave_devido: bool,
+    },
 }
 
 impl AdvanceOutcome {
@@ -36,6 +43,11 @@ impl AdvanceOutcome {
             Self::DiaFechado {
                 eventos,
                 autosave_devido,
+            } => Ok((eventos, autosave_devido)),
+            Self::Para {
+                eventos,
+                autosave_devido,
+                ..
             } => Ok((eventos, autosave_devido)),
             Self::Bloqueado(ids) => Err(EngineError::Bloqueado(ids)),
         }
@@ -226,9 +238,21 @@ impl GameSession {
         let base = self.new_base();
         self.state.world = world;
         self.record(base, stamp, ReplayAction::Advance);
-        Ok(AdvanceOutcome::DiaFechado {
-            eventos,
-            autosave_devido,
+        // o dia ja esta fechado por inteiro: so agora o interruptor para o avanco
+        let interruptor = eventos
+            .iter()
+            .find(|e| e.priority == EventPriority::Interrompe)
+            .copied();
+        Ok(match interruptor {
+            Some(interruptor) => AdvanceOutcome::Para {
+                interruptor,
+                eventos,
+                autosave_devido,
+            },
+            None => AdvanceOutcome::DiaFechado {
+                eventos,
+                autosave_devido,
+            },
         })
     }
 
@@ -583,8 +607,8 @@ pub fn new_game_com_ficha(
     Ok(GameSession::from_sim_state(state))
 }
 
-/// O unico laco multi-dia; para num [`AdvanceOutcome::Bloqueado`] (depois de
-/// avisar `progresso`). Chama `progresso` depois de cada dia; um
+/// O unico laco multi-dia; para num [`AdvanceOutcome::Bloqueado`] ou, com o dia
+/// fechado, num [`AdvanceOutcome::Para`] (depois de avisar `progresso`). Chama `progresso` depois de cada dia; um
 /// `ControlFlow::Break` cancela ali, com o dia ja fechado. Devolve quantos dias
 /// foram simulados (zero se o alvo nao esta no futuro).
 pub fn run_until(
@@ -603,7 +627,8 @@ pub fn run_until(
             dias_concluidos,
             resultado,
         };
-        if progresso(passo).is_break() || bloqueado {
+        let para = matches!(passo.resultado, AdvanceOutcome::Para { .. });
+        if progresso(passo).is_break() || bloqueado || para {
             break;
         }
     }

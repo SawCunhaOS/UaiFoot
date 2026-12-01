@@ -378,6 +378,9 @@ fn hex(bytes: &[u8]) -> String {
 /// Versao 19 (Story 3.6): `Calendario::cbf` e a formula do ranking nas regras
 /// de carreira.
 ///
+/// Versao 24 (Story 4.3): `World::eventos`, `World::eventos_anterior` e
+/// `SaveOptions::prioridades`.
+///
 /// Versao 23 (Story 4.2): `World::inbox`, `UserCommand::Responder` e os eventos
 /// da caixa de entrada.
 ///
