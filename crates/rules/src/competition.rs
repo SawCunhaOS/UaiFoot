@@ -157,11 +157,104 @@ pub struct LeagueDef {
     pub folga_prevista: bool,
 }
 
+/// Maximo de clubes de uma chave eliminatoria.
+pub const MAX_CLUBES_CHAVE: u16 = 256;
+
+/// Jogos de um confronto eliminatorio. Empate (no jogo ou no agregado) vai
+/// direto aos penaltis: nao ha gol qualificado fora de casa.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum LegMode {
+    Single,
+    TwoLegs,
+}
+
+impl LegMode {
+    pub fn jogos(self) -> usize {
+        match self {
+            Self::Single => 1,
+            Self::TwoLegs => 2,
+        }
+    }
+}
+
+/// Quem manda os jogos do confronto.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum HomeRule {
+    /// Sorteio.
+    Draw,
+    /// O melhor colocado manda o jogo unico ou o de volta.
+    BetterSeed,
+    /// Campo neutro no estadio de `id` dado; o mandante nominal e sorteado.
+    NeutralVenue { stadium: String },
+}
+
+/// Restricao do sorteio da primeira rodada. A campanha e a ordem dos
+/// `participantes` da competicao, do melhor para o pior; as rodadas seguintes
+/// seguem a chave (vencedor do confronto 1 x do 2, e assim por diante).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum DrawConstraint {
+    /// Pote unico.
+    Open,
+    /// A metade de melhor campanha so enfrenta a outra metade.
+    TwoPots,
+    /// Cruzamento fixo por campanha (1 x ultimo), sem sorteio: o 1o e o 2o so
+    /// se encontram na decisao.
+    Seeded,
+}
+
+/// Fase eliminatoria.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EliminationDef {
+    pub entrada: EntrySource,
+    pub jogos: LegMode,
+    pub mando: HomeRule,
+    pub sorteio: DrawConstraint,
+    /// Uma data por jogo de cada rodada, em ordem, dentro do ano da temporada.
+    pub datas: Vec<DiaDoAno>,
+}
+
+impl EliminationDef {
+    /// Numero de clubes da fase.
+    pub fn clubes(&self) -> u16 {
+        match self.entrada {
+            EntrySource::Fixed(n) => n,
+        }
+    }
+
+    /// As regras comuns as tres fases eliminatorias, para `rodadas` rodadas.
+    fn validate(&self, rodadas: usize) -> Result<(), &'static str> {
+        let n = self.clubes();
+        if !(2..=MAX_CLUBES_CHAVE).contains(&n) || !n.is_power_of_two() {
+            return Err("a chave precisa de 2, 4, 8 ... 256 clubes");
+        }
+        if self.datas.len() != rodadas * self.jogos.jogos() {
+            return Err("a chave precisa de exatamente uma data por jogo de cada rodada");
+        }
+        if !self
+            .datas
+            .is_sorted_by(|a, b| (a.mes, a.dia) < (b.mes, b.dia))
+        {
+            return Err("datas dos jogos fora de ordem ou repetidas");
+        }
+        if matches!(&self.mando, HomeRule::NeutralVenue { stadium } if stadium.is_empty()) {
+            return Err("sede neutra sem estadio");
+        }
+        Ok(())
+    }
+}
+
 /// Fase de uma competicao.
 // O serde grava a posicao da declaracao: variante nova vai no fim.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum StageDef {
     League(LeagueDef),
+    /// Rodadas eliminatorias ate sobrar o campeao.
+    Knockout(EliminationDef),
+    /// Uma unica rodada de confrontos: metade dos clubes vence (ex.: acesso).
+    Playoff(EliminationDef),
+    /// Um unico confronto entre dois clubes.
+    Final(EliminationDef),
 }
 
 impl LeagueDef {
@@ -240,9 +333,39 @@ impl LeagueDef {
 }
 
 impl StageDef {
+    /// Numero de clubes da fase.
+    pub fn clubes(&self) -> u16 {
+        match self {
+            Self::League(l) => l.clubes(),
+            Self::Knockout(e) | Self::Playoff(e) | Self::Final(e) => e.clubes(),
+        }
+    }
+
+    /// Os dias do ano dos jogos da fase.
+    pub fn datas(&self) -> &[DiaDoAno] {
+        match self {
+            Self::League(l) => &l.datas,
+            Self::Knockout(e) | Self::Playoff(e) | Self::Final(e) => &e.datas,
+        }
+    }
+
+    /// A definicao e o numero de rodadas de uma fase eliminatoria.
+    pub fn eliminatoria(&self) -> Option<(&EliminationDef, usize)> {
+        match self {
+            Self::League(_) => None,
+            // log2 do numero de clubes
+            Self::Knockout(e) => Some((e, e.clubes().checked_ilog2().unwrap_or(0) as usize)),
+            Self::Playoff(e) | Self::Final(e) => Some((e, 1)),
+        }
+    }
+
     pub fn validate(&self) -> Result<(), &'static str> {
         match self {
             Self::League(l) => l.validate(),
+            Self::Final(e) if e.clubes() != 2 => Err("a final precisa de exatamente 2 clubes"),
+            Self::Knockout(e) | Self::Playoff(e) | Self::Final(e) => {
+                e.validate(self.eliminatoria().map_or(0, |(_, rodadas)| rodadas))
+            }
         }
     }
 }

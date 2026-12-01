@@ -663,12 +663,9 @@ impl MatchState {
             self.times[vencedor].gols = GOLS_WO;
             self.times[perdedor].gols = 0;
         }
-        // o W.O. tambem decide o confronto na prorrogacao, nos penaltis ou se o
-        // placar dele deixa o mata-mata empatado
-        if self.fase.na_prorrogacao()
-            || self.fase == MatchPhase::PenaltyShootout
-            || (self.tiebreak != TiebreakMode::None && self.lider_do_confronto().is_none())
-        {
+        // no jogo que decide o confronto, quem vence por W.O. avanca mesmo que o
+        // outro lidere o agregado
+        if self.tiebreak != TiebreakMode::None {
             self.vencedor_desempate = Some(self.times[vencedor].clube);
         }
         self.fase = MatchPhase::Encerrada;

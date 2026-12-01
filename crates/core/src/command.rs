@@ -159,6 +159,22 @@ pub enum Command {
         partida: MatchId,
         jogo: LeagueRecord,
     },
+    /// Grava a proxima rodada de uma fase eliminatoria (a primeira abre a chave
+    /// da temporada). `confrontos` traz, em ordem de chave, as partidas (ida e,
+    /// se houver, volta) ja criadas.
+    AbrirRodada {
+        fase: FaseId,
+        temporada: u16,
+        /// Os clubes da fase em ordem de campanha, o melhor primeiro.
+        clubes: Vec<ClubId>,
+        confrontos: Vec<Vec<Ref<MatchId>>>,
+    },
+    /// Grava o vencedor do confronto decidido por `partida`.
+    AvancarVencedor {
+        fase: FaseId,
+        partida: MatchId,
+        vencedor: ClubId,
+    },
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -190,6 +206,8 @@ pub enum CommandKindTag {
     RegistrarNotaJogador,
     AbrirFase,
     RegistrarJogoLiga,
+    AbrirRodada,
+    AvancarVencedor,
 }
 
 impl Command {
@@ -220,6 +238,8 @@ impl Command {
             Self::RegistrarNotaJogador { .. } => CommandKindTag::RegistrarNotaJogador,
             Self::AbrirFase { .. } => CommandKindTag::AbrirFase,
             Self::RegistrarJogoLiga { .. } => CommandKindTag::RegistrarJogoLiga,
+            Self::AbrirRodada { .. } => CommandKindTag::AbrirRodada,
+            Self::AvancarVencedor { .. } => CommandKindTag::AvancarVencedor,
         }
     }
 
@@ -240,8 +260,9 @@ impl Command {
             Self::DeltaCapacidade { estadio, .. } => estadio.raw(),
             Self::RegistrarResultado { partida, .. }
             | Self::RegistrarNotasPartida { partida, .. }
-            | Self::RegistrarJogoLiga { partida, .. } => partida.0,
-            Self::AbrirFase { fase, .. } => fase.competicao.0,
+            | Self::RegistrarJogoLiga { partida, .. }
+            | Self::AvancarVencedor { partida, .. } => partida.0,
+            Self::AbrirFase { fase, .. } | Self::AbrirRodada { fase, .. } => fase.competicao.0,
             Self::DefinirOpcao(_)
             | Self::Enqueue(_)
             | Self::Dequeue { .. }

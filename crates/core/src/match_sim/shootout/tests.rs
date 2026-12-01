@@ -357,11 +357,11 @@ fn keeper_and_taker_traits_move_the_ratings() -> TestResult {
 }
 
 #[test]
-fn a_regulation_walkover_that_levels_the_aggregate_names_a_winner() -> TestResult {
+fn a_regulation_walkover_always_names_the_winner() -> TestResult {
     for modo in MODOS {
-        // o 3 x 0 do W.O. empata o 0 x 3 anterior; com 0 x 1, o confronto ja
-        // tem lider
-        for (agregado, vencedor) in [((0, 3), Some(ClubId(0))), ((0, 1), None)] {
+        // o 3 x 0 do W.O. empata o 0 x 3 anterior, vira o 0 x 1 e nao alcanca o
+        // 0 x 5: mesmo o desistente lider do agregado nao avanca
+        for agregado in [(0, 3), (0, 1), (0, 5)] {
             let (world, mut input) = mata_mata(modo)?;
             input.prior_aggregate = Some(agregado);
             let mut state = MatchState::new(&world, &input, 1)?;
@@ -370,7 +370,11 @@ fn a_regulation_walkover_that_levels_the_aggregate_names_a_winner() -> TestResul
             assert_eq!(state.fase, MatchPhase::Encerrada);
             let r = state.resultado();
             assert_eq!((r.gols_mandante, r.gols_visitante), (3, 0));
-            assert_eq!(r.vencedor_desempate, vencedor, "{modo:?} {agregado:?}");
+            assert_eq!(
+                r.vencedor_desempate,
+                Some(ClubId(0)),
+                "{modo:?} {agregado:?}"
+            );
         }
     }
     Ok(())

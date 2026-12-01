@@ -1,7 +1,11 @@
-//! Tabela de pontos corridos com zonas textuais e artilharia, sem logica na UI.
+//! Tabela de pontos corridos com zonas textuais e artilharia, e arvore de
+//! chaves do mata-mata, sem logica na UI.
 
-use uaifoot_core::rules::ZoneKind;
-use uaifoot_core::{ClubId, FaseId, NameId, PlayerId, SimState, artilharia, classificar};
+use uaifoot_core::rules::{HomeRule, ZoneKind};
+use uaifoot_core::{
+    ClubId, Confronto, Date, FaseId, MatchId, NameId, PlayerId, SimState, World, agregado,
+    artilharia, classificar,
+};
 
 use crate::EngineError;
 
@@ -43,6 +47,123 @@ pub struct LeagueTableView {
     pub artilharia: Vec<ScorerView>,
 }
 
+/// Um jogo de um confronto.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LegView {
+    pub partida: MatchId,
+    pub data: Date,
+    pub mandante: ClubId,
+    pub visitante: ClubId,
+    /// `[mandante, visitante]`; `None` = ainda nao disputado.
+    pub placar: Option<[u8; 2]>,
+}
+
+/// Um confronto. Os pares seguem a ordem de `clubes`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TieView {
+    /// Mandante e visitante da ida.
+    pub clubes: [ClubId; 2],
+    pub nomes: [String; 2],
+    pub ida: LegView,
+    pub volta: Option<LegView>,
+    /// Soma dos jogos ja disputados.
+    pub agregado: Option<[u16; 2]>,
+    /// Placar da disputa de penaltis, se houve.
+    pub penaltis: Option<[u8; 2]>,
+    pub vencedor: Option<ClubId>,
+}
+
+/// Arvore de chaves de uma fase eliminatoria.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BracketView {
+    pub fase: FaseId,
+    pub temporada: u16,
+    /// Nome do estadio quando a fase e em campo neutro.
+    pub sede: Option<String>,
+    /// As rodadas ja abertas, cada uma em ordem de chave: o vencedor dos
+    /// confrontos `2i` e `2i + 1` se enfrentam no confronto `i` da seguinte.
+    pub rodadas: Vec<Vec<TieView>>,
+}
+
+/// Um nome que nao resolve vira `#<id>`, sem derrubar a View.
+fn nome(world: &World, id: Option<NameId>, bruto: u32) -> String {
+    id.and_then(|id| world.nomes.get(id).ok())
+        .map_or_else(|| format!("#{bruto}"), str::to_owned)
+}
+
+fn nome_clube(world: &World, c: ClubId) -> String {
+    nome(world, world.clubes.get(c).ok().map(|x| x.nome), c.0)
+}
+
+fn confronto(world: &World, c: &Confronto) -> Result<TieView, EngineError> {
+    let leg = |partida| -> Result<_, EngineError> {
+        let f = world.partidas.get(partida)?;
+        let view = LegView {
+            partida,
+            data: f.data,
+            mandante: f.mandante,
+            visitante: f.visitante,
+            placar: f.resultado.map(|r| [r.gols_mandante, r.gols_visitante]),
+        };
+        Ok((view, f.resultado))
+    };
+    let (ida, primeiro) = leg(c.ida)?;
+    let (volta, segundo) = match c.volta {
+        Some(id) => {
+            let (view, resultado) = leg(id)?;
+            (Some(view), resultado)
+        }
+        None => (None, None),
+    };
+    // na volta o mandante e o segundo clube: o placar dos penaltis inverte
+    let penaltis = if volta.is_some() {
+        segundo.and_then(|r| r.penaltis).map(|[a, b]| [b, a])
+    } else {
+        primeiro.and_then(|r| r.penaltis)
+    };
+    Ok(TieView {
+        clubes: c.clubes,
+        nomes: c.clubes.map(|id| nome_clube(world, id)),
+        ida,
+        volta,
+        agregado: primeiro.map(|r| agregado(&r, segundo.as_ref())),
+        penaltis,
+        vencedor: c.vencedor,
+    })
+}
+
+/// Projeta a chave de uma fase eliminatoria aberta.
+pub fn bracket_view(state: &SimState, fase: FaseId) -> Result<BracketView, EngineError> {
+    let world = &state.world;
+    let (def, _) = world.chave_def(fase)?;
+    let chave = world
+        .chaves
+        .get(&fase)
+        .ok_or(uaifoot_core::CoreError::NotFound {
+            kind: "Chave",
+            id: fase.competicao.0,
+        })?;
+    let sede = match &def.mando {
+        HomeRule::NeutralVenue { stadium } => world
+            .estadios
+            .iter()
+            .find(|(_, e)| e.origem.as_ref().is_some_and(|o| o.as_str() == stadium))
+            .map(|(id, e)| nome(world, Some(e.nome), id.0)),
+        _ => None,
+    };
+    let rodadas = chave
+        .rodadas
+        .iter()
+        .map(|r| r.iter().map(|c| confronto(world, c)).collect())
+        .collect::<Result<_, _>>()?;
+    Ok(BracketView {
+        fase,
+        temporada: chave.temporada,
+        sede,
+        rodadas,
+    })
+}
+
 /// Projeta a tabela (desempates do pack) e a artilharia de uma fase aberta. Um
 /// nome que nao resolve vira `#<id>`, sem derrubar a View.
 pub fn league_table_view(state: &SimState, fase: FaseId) -> Result<LeagueTableView, EngineError> {
@@ -55,11 +176,6 @@ pub fn league_table_view(state: &SimState, fase: FaseId) -> Result<LeagueTableVi
             kind: "Liga",
             id: fase.competicao.0,
         })?;
-    let nome = |id: Option<NameId>, bruto: u32| {
-        id.and_then(|id| world.nomes.get(id).ok())
-            .map_or_else(|| format!("#{bruto}"), str::to_owned)
-    };
-    let nome_clube = |c: ClubId| nome(world.clubes.get(c).ok().map(|x| x.nome), c.0);
     let linhas = classificar(
         def,
         &liga.clubes,
@@ -78,7 +194,7 @@ pub fn league_table_view(state: &SimState, fase: FaseId) -> Result<LeagueTableVi
             StandingView {
                 posicao: l.posicao,
                 clube: l.clube,
-                nome: nome_clube(l.clube),
+                nome: nome_clube(world, l.clube),
                 pontos: l.pontos,
                 jogos: l.jogos,
                 vitorias: l.vitorias,
@@ -97,11 +213,12 @@ pub fn league_table_view(state: &SimState, fase: FaseId) -> Result<LeagueTableVi
         .map(|a| ScorerView {
             jogador: a.jogador,
             nome: nome(
+                world,
                 world.jogadores.get(a.jogador).ok().map(|x| x.nome),
                 a.jogador.0,
             ),
             clube: a.clube,
-            nome_clube: nome_clube(a.clube),
+            nome_clube: nome_clube(world, a.clube),
             gols: a.gols,
         })
         .collect();

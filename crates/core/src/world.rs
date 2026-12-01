@@ -19,10 +19,12 @@
 //! | `jogadores[].estado.moral` | etapa `Club` (so delta)                           |
 //! | `estadios` (criacao)       | etapa `Club`                                      |
 //! | `estadios[].capacidade`    | etapa `Club` (so delta)                           |
-//! | `partidas` (criacao)       | etapa `ComandosDoUsuario` (abertura das ligas)    |
+//! | `partidas` (criacao)       | etapa `ComandosDoUsuario` (abertura das fases)    |
 //! | `partidas[].resultado`     | etapa `MatchDay`                                  |
 //! | `ligas` (abertura)         | etapa `ComandosDoUsuario`                         |
 //! | `ligas[].registro`         | etapa `PostMatch`                                 |
+//! | `chaves` (rodadas)         | etapa `ComandosDoUsuario`                         |
+//! | `chaves[]` (vencedores)    | etapa `PostMatch`                                 |
 //! | `pos_jogo`                 | etapa `MatchDay` (o `PostMatch` so a esvazia)     |
 //! | `clubes[].escalacao`       | etapa `ComandosDoUsuario`                         |
 //! | `clubes[].numeracao`       | etapa `ComandosDoUsuario`                         |
@@ -38,14 +40,15 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use uaifoot_rules::{
-    Calendario, CompetitionDef, LawsDef, LeagueDef, PlayerRulesDef, RuleSet, StageDef,
+    Calendario, CompetitionDef, EliminationDef, LawsDef, LeagueDef, PlayerRulesDef, RuleSet,
+    StageDef,
 };
 
 use crate::entities::{Club, Coach, Nation, Player, Referee, Stadium};
 use crate::{
-    Arena, ClubId, CoachId, CompetitionId, CoreError, Date, FaseId, FixedSaveOptions, Fixture,
-    Liga, MatchId, NameTable, NationId, PlayerId, RefereeId, SaveOptions, Slug, StadiumId, Stage,
-    Sumula, UserCommand,
+    Arena, Chave, ClubId, CoachId, CompetitionId, CoreError, Date, FaseId, FixedSaveOptions,
+    Fixture, Liga, MatchId, NameTable, NationId, PlayerId, RefereeId, SaveOptions, Slug, StadiumId,
+    Stage, Sumula, UserCommand,
 };
 
 /// Uma competicao embutida no mundo. `def` referencia regras e clubes pelo
@@ -78,6 +81,8 @@ pub struct World {
     pub partidas: Arena<MatchId, Fixture>,
     /// Classificacao e artilharia da temporada corrente de cada fase de liga.
     pub ligas: BTreeMap<FaseId, Liga>,
+    /// Chave da temporada corrente de cada fase eliminatoria.
+    pub chaves: BTreeMap<FaseId, Chave>,
     pub ids: IdCounters,
     /// Sumulas do dia a espera do `PostMatch`; vazia entre dois dias.
     pub pos_jogo: Vec<Sumula>,
@@ -105,14 +110,33 @@ impl World {
 
     /// A definicao de liga da `fase`.
     pub fn liga_def(&self, fase: FaseId) -> Result<&LeagueDef, CoreError> {
-        let def = &self.competicoes.get(fase.competicao)?.def;
-        match def.fases.get(usize::from(fase.fase)) {
-            Some(StageDef::League(liga)) => Ok(liga),
-            None => Err(CoreError::NotFound {
-                kind: "Fase",
+        match self.fase_def(fase)? {
+            StageDef::League(liga) => Ok(liga),
+            _ => Err(CoreError::NotFound {
+                kind: "Liga",
                 id: u32::from(fase.fase),
             }),
         }
+    }
+
+    /// A definicao da `fase`, de qualquer tipo.
+    pub fn fase_def(&self, fase: FaseId) -> Result<&StageDef, CoreError> {
+        let def = &self.competicoes.get(fase.competicao)?.def;
+        def.fases
+            .get(usize::from(fase.fase))
+            .ok_or(CoreError::NotFound {
+                kind: "Fase",
+                id: u32::from(fase.fase),
+            })
+    }
+
+    /// A definicao e o numero de rodadas da `fase` eliminatoria.
+    pub fn chave_def(&self, fase: FaseId) -> Result<(&EliminationDef, usize), CoreError> {
+        self.fase_def(fase)?
+            .eliminatoria()
+            .ok_or(CoreError::InvalidBracket {
+                motivo: "a fase nao e eliminatoria",
+            })
     }
 
     /// Leis do [`RuleSet`] `id`, para partidas avulsas.
@@ -164,10 +188,12 @@ pub enum Campo {
     Partidas,
     Ligas,
     LigaRegistro,
+    Chaves,
+    ChaveVencedor,
 }
 
 impl Campo {
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 25] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -191,6 +217,8 @@ impl Campo {
         Self::Partidas,
         Self::Ligas,
         Self::LigaRegistro,
+        Self::Chaves,
+        Self::ChaveVencedor,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -205,13 +233,15 @@ impl Campo {
             | Self::PartidaNotas
             | Self::JogadorNotas
             | Self::JogadorAtuacaoDia
-            | Self::LigaRegistro => Dono::Etapa(Stage::PostMatch),
+            | Self::LigaRegistro
+            | Self::ChaveVencedor => Dono::Etapa(Stage::PostMatch),
             Self::ComandosDoUsuario
             | Self::Opcoes
             | Self::ClubeEscalacao
             | Self::ClubeNumeracao
             | Self::Partidas
-            | Self::Ligas => Dono::Etapa(Stage::ComandosDoUsuario),
+            | Self::Ligas
+            | Self::Chaves => Dono::Etapa(Stage::ComandosDoUsuario),
             Self::Jogadores
             | Self::JogadorMoral
             | Self::JogadorForma

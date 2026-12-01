@@ -24,9 +24,10 @@ pub use apply::{AllocatedId, Applied, apply, apply_stage_batch, check_options};
 pub use arena::Arena;
 pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand};
 pub use competitions::{
-    AberturaDeLigas, Artilheiro, FaseId, Fixture, LeagueRecord, Liga, Linha, PartidaLiga,
-    RegistroDeLigas, Rodada, TipoPartida, artilharia, classificar, comandos_de_calendario,
-    gerar_rodadas, partidas_do_dia,
+    AberturaDeLigas, Artilheiro, Chave, Confronto, Desempate, FaseId, Fixture, LeagueRecord, Liga,
+    Linha, PartidaLiga, RegistroDeLigas, Rodada, TipoPartida, agregado, artilharia, classificar,
+    comandos_da_rodada, comandos_de_calendario, desempate_da_partida, gerar_rodadas,
+    partidas_do_dia, resolve_tie, sortear_chave,
 };
 pub use cycle::{MatchDay, PostMatch, default_systems, run_day};
 pub use entities::{

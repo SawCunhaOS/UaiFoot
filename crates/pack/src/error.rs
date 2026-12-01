@@ -80,6 +80,11 @@ pub enum PackError {
         caminho: String,
         motivo: &'static str,
     },
+    #[error("{caminho}: competitions.invalid_bracket: {motivo}")]
+    InvalidBracket {
+        caminho: String,
+        motivo: &'static str,
+    },
     #[error(transparent)]
     Core(#[from] CoreError),
 }

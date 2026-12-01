@@ -268,8 +268,9 @@ fn saving_twice_has_no_side_effect() -> TestResult {
     Ok(())
 }
 
-/// A sessao do save dourado: o pack ficticio mais uma competicao, uma virada,
-/// opcoes preenchidas e um comando na fila, para nada ficar vazio no layout.
+/// A sessao do save dourado: o pack ficticio mais uma competicao com todos os
+/// tipos de fase, uma virada, opcoes preenchidas e um comando na fila, para
+/// nada ficar vazio no layout.
 fn golden_session() -> Result<GameSession, Box<dyn Error>> {
     let mut files = sample_files()?;
     files.insert(
@@ -283,6 +284,16 @@ fn golden_session() -> Result<GameSession, Box<dyn Error>> {
                 desempates: [Points, DrawLot],
                 zonas: [(from_pos: 1, to_pos: 1, label: "Campeao", kind: Qualification)],
                 premios: [(posicao: 1, valor: 100)],
+            )), Knockout((
+                entrada: Fixed(2), jogos: Single, mando: Draw, sorteio: Open,
+                datas: [(mes: 11, dia: 29)],
+            )), Playoff((
+                entrada: Fixed(2), jogos: TwoLegs, mando: BetterSeed, sorteio: TwoPots,
+                datas: [(mes: 12, dia: 2), (mes: 12, dia: 3)],
+            )), Final((
+                entrada: Fixed(2), jogos: Single,
+                mando: NeutralVenue(stadium: "estadio-farol"), sorteio: Seeded,
+                datas: [(mes: 12, dia: 4)],
             ))])"#
             .to_vec(),
     );
@@ -336,9 +347,9 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Versao 14 (Story 3.1): `World::ligas`, `Fixture::fase` e
-/// `CompetitionDef::fases` mudaram o layout; o dourado foi regenerado de
-/// proposito e os de 1 a 13 seguem versionados para a recusa.
+/// Versao 15 (Story 3.2): `World::chaves` e as fases eliminatorias mudaram o
+/// layout; o dourado foi regenerado de proposito e os de 1 a 14 seguem
+/// versionados para a recusa.
 ///
 /// Falhou? O layout mudou: incremente `FORMAT_VERSION` e gere os arquivos da
 /// nova versao com `UAIFOOT_GERAR_DOURADO=1 cargo test --test golden_save`.
@@ -365,6 +376,15 @@ fn golden_save_is_frozen() -> TestResult {
     // a liga da copa abriu e ja apurou jogos: nada de classificacao vazia
     let liga = loaded.sim_state().world.ligas.values().next();
     assert!(liga.is_some_and(|l| !l.registro.partidas.is_empty()));
+    // e as tres chaves abriram, com ao menos um confronto decidido
+    let chaves = &loaded.sim_state().world.chaves;
+    assert_eq!(chaves.len(), 3);
+    assert!(
+        chaves
+            .values()
+            .flat_map(|c| c.rodadas.iter().flatten())
+            .any(|c| c.vencedor.is_some())
+    );
 
     // a versao do app muda a cada release sem mudar o formato
     let mut current: SaveFile = decode_save(&fresh)?;

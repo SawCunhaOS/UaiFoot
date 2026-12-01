@@ -1,14 +1,20 @@
-//! Competicoes: calendario de partidas, motor de pontos corridos e os sistemas
-//! do ciclo diario que o ligam ao [`World`].
+//! Competicoes: calendario de partidas, motores de pontos corridos e de
+//! mata-mata e os sistemas do ciclo diario que os ligam ao [`World`].
 
 pub mod calendar;
+pub mod knockout;
 pub mod league;
 
 use std::collections::BTreeMap;
 
-use uaifoot_rules::StageDef;
+use uaifoot_rules::{CompetitionDef, StageDef};
 
 pub use calendar::{Fixture, TipoPartida, partidas_do_dia};
+pub use knockout::{
+    Chave, Confronto, Desempate, agregado, comandos_da_rodada, desempate_da_partida, resolve_tie,
+    sortear_chave,
+};
+pub(crate) use knockout::{apurar_confronto, check_chave};
 pub(crate) use league::check_clubes;
 pub use league::{
     Artilheiro, FaseId, LeagueRecord, Liga, Linha, PartidaLiga, Rodada, artilharia, classificar,
@@ -17,9 +23,10 @@ pub use league::{
 
 use crate::{ClubId, Command, CoreError, Date, Stage, Sumula, System, SystemTag, World};
 
-/// Na primeira etapa do dia, abre cada fase de liga vigente do calendario que
-/// ainda nao foi aberta no ano: cria as partidas e a classificacao zerada. Roda
-/// antes do `MatchDay` para que uma rodada no proprio dia seja jogada.
+/// Na primeira etapa do dia, abre cada fase vigente do calendario: a liga que
+/// ainda nao foi aberta no ano (partidas e classificacao zerada) e a proxima
+/// rodada de cada chave eliminatoria cuja anterior ja tem os vencedores. Roda
+/// antes do `MatchDay` para que um jogo no proprio dia seja disputado.
 pub struct AberturaDeLigas {
     pub seed: u64,
 }
@@ -43,11 +50,18 @@ impl System for AberturaDeLigas {
             if !def.vigente(temporada) || !world.calendario.competicoes.contains(&def.id) {
                 continue;
             }
-            for (indice, StageDef::League(_)) in (0..).zip(&def.fases) {
+            for (indice, stage) in (0..).zip(&def.fases) {
                 let fase = FaseId {
                     competicao: id,
                     fase: indice,
                 };
+                if !matches!(stage, StageDef::League(_)) {
+                    // mesma tolerancia da liga: a fase incoerente fica sem abrir
+                    if let Ok(rodada) = comandos_da_rodada(world, self.seed, fase, temporada) {
+                        commands.extend(rodada);
+                    }
+                    continue;
+                }
                 if world
                     .ligas
                     .get(&fase)
@@ -84,23 +98,7 @@ fn abrir(
     if datas.first().is_none_or(|&primeira| world.data > primeira) {
         return Ok(Vec::new());
     }
-    let por_origem: BTreeMap<&str, ClubId> = world
-        .clubes
-        .iter()
-        .filter_map(|(id, c)| Some((c.origem.as_ref()?.as_str(), id)))
-        .collect();
-    let clubes = competicao
-        .participantes
-        .iter()
-        .map(|p| {
-            por_origem
-                .get(p.as_str())
-                .copied()
-                .ok_or(CoreError::InvalidCompetition {
-                    motivo: "participante sem clube no mundo",
-                })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let clubes = participantes(world, competicao)?;
     let rodadas = gerar_rodadas(def, &clubes, &datas, seed, fase)?;
     let mut commands = comandos_de_calendario(&rodadas, &competicao.regras, fase)?;
     commands.push(Command::AbrirFase {
@@ -111,8 +109,28 @@ fn abrir(
     Ok(commands)
 }
 
+/// Os clubes dos `participantes`, na ordem do pack.
+fn participantes(world: &World, def: &CompetitionDef) -> Result<Vec<ClubId>, CoreError> {
+    let por_origem: BTreeMap<&str, ClubId> = world
+        .clubes
+        .iter()
+        .filter_map(|(id, c)| Some((c.origem.as_ref()?.as_str(), id)))
+        .collect();
+    def.participantes
+        .iter()
+        .map(|p| {
+            por_origem
+                .get(p.as_str())
+                .copied()
+                .ok_or(CoreError::InvalidCompetition {
+                    motivo: "participante sem clube no mundo",
+                })
+        })
+        .collect()
+}
+
 /// No `PostMatch`, leva cada jogo de liga encerrado no dia para a classificacao
-/// e a artilharia.
+/// e a artilharia, e avanca o vencedor de cada confronto eliminatorio decidido.
 pub struct RegistroDeLigas;
 
 impl System for RegistroDeLigas {
@@ -137,6 +155,15 @@ fn registro(world: &World, sumula: &Sumula) -> Option<Command> {
     let fixture = world.partidas.get(sumula.partida).ok()?;
     let fase = fixture.fase?;
     let resultado = fixture.resultado.as_ref()?;
+    if world.chave_def(fase).is_ok() {
+        // a ida nao decide: `apurar_confronto` so aceita o jogo decisivo
+        let vencedor = apurar_confronto(world, fase, sumula.partida).ok()?;
+        return Some(Command::AvancarVencedor {
+            fase,
+            partida: sumula.partida,
+            vencedor,
+        });
+    }
     let mut jogo = LeagueRecord::default();
     // em erro o registro vai vazio e o `apply` o recusa: nada some em silencio
     let _ = world.liga_def(fase).and_then(|def| {

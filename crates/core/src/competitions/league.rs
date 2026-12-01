@@ -140,7 +140,7 @@ pub fn gerar_rodadas(
 
 /// O `TmpRef` do jogo `chave` da fase: 12 bits de competicao, 4 de fase e 16 de
 /// chave.
-fn tmp_ref(fase: FaseId, chave: usize) -> Result<TmpRef, CoreError> {
+pub(super) fn tmp_ref(fase: FaseId, chave: usize) -> Result<TmpRef, CoreError> {
     let competicao = fase.competicao.0;
     match u16::try_from(chave) {
         Ok(chave) if competicao < 1 << 12 && fase.fase < 1 << 4 => Ok(TmpRef(

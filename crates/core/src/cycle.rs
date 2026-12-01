@@ -3,8 +3,8 @@
 use crate::{
     AberturaDeLigas, Atuacao, Command, CoreError, DailyRecovery, EventPriority, Fixture, GameEvent,
     GameEventKind, LimiteTrocas, MatchId, MatchInput, OrderKey, PostMatchRecovery, Ref,
-    RegistroDeLigas, Stage, System, SystemTag, TiebreakMode, UserCommand, World, apply,
-    apply_stage_batch, compute_match_ratings, escalar, escalar_arbitro, par_map_sorted,
+    RegistroDeLigas, Stage, System, SystemTag, UserCommand, World, apply, apply_stage_batch,
+    compute_match_ratings, desempate_da_partida, escalar, escalar_arbitro, par_map_sorted,
     partidas_do_dia, queda_condicao, simular,
 };
 
@@ -202,6 +202,7 @@ fn jogar(world: &World, seed: u64, partida: MatchId, fixture: &Fixture) -> Vec<C
     };
     let competicao = fixture.fase.map(|f| f.competicao);
     let simulada = world.conjunto(&fixture.regras).and_then(|regras| {
+        let desempate = desempate_da_partida(world, partida, fixture)?;
         let input = MatchInput {
             partida,
             data: fixture.data,
@@ -215,10 +216,9 @@ fn jogar(world: &World, seed: u64, partida: MatchId, fixture: &Fixture) -> Vec<C
             // pack sem quadro: o apito e a verdade
             arbitro: escalar_arbitro(world, seed, competicao, fixture.data, partida).ok(),
             competicao,
-            // ainda nao ha fase eliminatoria
-            tiebreak: TiebreakMode::None,
-            prior_aggregate: None,
-            campo_neutro: false,
+            tiebreak: desempate.tiebreak,
+            prior_aggregate: desempate.prior_aggregate,
+            campo_neutro: desempate.campo_neutro,
         };
         simular(world, &input, seed)
     });

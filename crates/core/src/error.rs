@@ -7,6 +7,8 @@ use thiserror::Error;
 pub enum CoreError {
     #[error("competicao invalida: {motivo}")]
     InvalidCompetition { motivo: &'static str },
+    #[error("competitions.invalid_bracket: {motivo}")]
+    InvalidBracket { motivo: &'static str },
     #[error("data invalida: {year:04}-{month:02}-{day:02}")]
     InvalidDate { year: i32, month: u8, day: u8 },
     #[error("data fora da faixa 0001-01-01..=9999-12-31")]

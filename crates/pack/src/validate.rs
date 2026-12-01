@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::de::DeserializeOwned;
 use uaifoot_core::Slug;
 use uaifoot_rules::{
-    Attribute, Calendario, CompetitionDef, LawsDef, PlayerRulesDef, Position, RatingTableDef,
-    RecoveryRules, RegrasTatica, ReviewablePlay, RuleSet, StageDef,
+    Attribute, Calendario, CompetitionDef, HomeRule, LawsDef, PlayerRulesDef, Position,
+    RatingTableDef, RecoveryRules, RegrasTatica, ReviewablePlay, RuleSet, StageDef,
 };
 
 use crate::manifest::MANIFEST_PATH;
@@ -668,6 +668,16 @@ fn check_stages(r: &Records) -> Result<(), PackError> {
         }
         for fase in &c.fases {
             validate_stage(&path, fase, c.participantes.len())?;
+            let sede = fase.eliminatoria().and_then(|(e, _)| match &e.mando {
+                HomeRule::NeutralVenue { stadium } => Some(stadium),
+                _ => None,
+            });
+            if sede.is_some_and(|id| !r.estadios.contains_key(id)) {
+                return Err(PackError::InvalidBracket {
+                    caminho: path,
+                    motivo: "sede neutra aponta um estadio inexistente",
+                });
+            }
         }
     }
     Ok(())
@@ -680,18 +690,20 @@ pub fn validate_stage(
     fase: &StageDef,
     participantes: usize,
 ) -> Result<(), PackError> {
-    let recusa = |motivo| PackError::InvalidCompetition {
-        caminho: caminho.to_owned(),
-        motivo,
+    let recusa = |motivo| {
+        let caminho = caminho.to_owned();
+        match fase {
+            StageDef::League(_) => PackError::InvalidCompetition { caminho, motivo },
+            _ => PackError::InvalidBracket { caminho, motivo },
+        }
     };
     fase.validate().map_err(recusa)?;
-    let StageDef::League(liga) = fase;
-    if usize::from(liga.clubes()) != participantes {
+    if usize::from(fase.clubes()) != participantes {
         return Err(recusa("entrada Fixed difere do numero de participantes"));
     }
     // ano comum: o dia precisa existir em todo ano
-    if liga
-        .datas
+    if fase
+        .datas()
         .iter()
         .any(|d| uaifoot_core::Date::new(2001, d.mes, d.dia).is_err())
     {

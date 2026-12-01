@@ -13,8 +13,9 @@ pub mod player_rules;
 pub use career_rules::RegrasCarreira;
 pub use club_rules::RegrasClube;
 pub use competition::{
-    Calendario, CompetitionDef, DiaDoAno, EntrySource, LeagueDef, MAX_CLUBES_LIGA, PointsDef,
-    PrizeRule, StageDef, Tiebreaker, Turnos, ZoneDef, ZoneKind,
+    Calendario, CompetitionDef, DiaDoAno, DrawConstraint, EliminationDef, EntrySource, HomeRule,
+    LeagueDef, LegMode, MAX_CLUBES_CHAVE, MAX_CLUBES_LIGA, PointsDef, PrizeRule, StageDef,
+    Tiebreaker, Turnos, ZoneDef, ZoneKind,
 };
 pub use laws::{
     FaixaSegundos, LawsDef, ReviewablePlay, SubstitutionRules, TiebreakRules, TimeCountRules,

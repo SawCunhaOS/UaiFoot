@@ -104,7 +104,8 @@ pub struct MatchResult {
     pub acrescimos: [u8; 2],
     /// Placar da disputa de penaltis, se houve.
     pub penaltis: Option<[u8; 2]>,
-    /// Quem venceu o confronto na prorrogacao ou nos penaltis.
+    /// Quem venceu o confronto na prorrogacao, nos penaltis ou por W.O. no jogo
+    /// decisivo; prevalece sobre o agregado.
     pub vencedor_desempate: Option<ClubId>,
 }
 

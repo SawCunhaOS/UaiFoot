@@ -16,8 +16,9 @@ use uaifoot_core::{
     EventPriority, GameEvent, GameEventKind, GoalkeeperAttrs, LimiteTrocas, MatchDay, MatchId,
     MatchInput, MatchResult, MentalAttrs, NewEntity, PhysicalAttrs, PlayerId, PlayerState, Ref,
     RefereeId, Setor, Stadium, StadiumId, Stage, System, SystemTag, TechnicalAttrs, TiebreakMode,
-    TipoPartida, TmpRef, VarEfetivo, World, apply, check_options, default_systems, escalar_arbitro,
-    escalar_automatico, forca_efetiva_posicao, par_map_sorted, run_day, simular, var_efetivo,
+    TipoPartida, TmpRef, VarEfetivo, World, agregado, apply, check_options, default_systems,
+    escalar_arbitro, escalar_automatico, forca_efetiva_posicao, par_map_sorted, resolve_tie,
+    run_day, simular, var_efetivo,
 };
 use uaifoot_engine::{
     AdvanceOutcome, EngineError, Familiarity, FixedSaveOptions, GameSession, ModoAvanco, ModoJogo,
@@ -748,6 +749,7 @@ fn every_mutable_field_has_one_owner() -> TestResult {
         arbitros: _,
         partidas: _,
         ligas: _,
+        chaves: _,
         ids: _,
         pos_jogo: _,
         comandos_do_usuario: _,
@@ -785,6 +787,8 @@ fn every_mutable_field_has_one_owner() -> TestResult {
             (Campo::Partidas, Dono::Etapa(Stage::ComandosDoUsuario)),
             (Campo::Ligas, Dono::Etapa(Stage::ComandosDoUsuario)),
             (Campo::LigaRegistro, Dono::Etapa(Stage::PostMatch)),
+            (Campo::Chaves, Dono::Etapa(Stage::ComandosDoUsuario)),
+            (Campo::ChaveVencedor, Dono::Etapa(Stage::PostMatch)),
         ]
     );
     Ok(())
@@ -1735,4 +1739,129 @@ fn single_match_tiebreaks_do_not_depend_on_threads() -> TestResult {
     }
     assert!(disputas > 0);
     Ok(())
+}
+
+/// O pack ficticio com um mata-mata, um playoff e uma final, jogados a partir do
+/// proprio dia inicial.
+fn bracket_game(seed: u64) -> Result<GameSession, Box<dyn Error>> {
+    let mut files = sample_files()?;
+    let competicoes = [
+        (
+            "a-mata",
+            "Knockout((entrada: Fixed(8), jogos: Single, mando: Draw, sorteio: TwoPots,
+                datas: [(mes: 11, dia: 29), (mes: 12, dia: 1), (mes: 12, dia: 3)]))",
+            8,
+        ),
+        (
+            "b-playoff",
+            "Playoff((entrada: Fixed(4), jogos: TwoLegs, mando: BetterSeed, sorteio: Open,
+                datas: [(mes: 12, dia: 5), (mes: 12, dia: 7)]))",
+            4,
+        ),
+        (
+            "c-final",
+            r#"Final((entrada: Fixed(2), jogos: Single,
+                mando: NeutralVenue(stadium: "estadio-farol"), sorteio: Open,
+                datas: [(mes: 12, dia: 9)]))"#,
+            2,
+        ),
+    ];
+    let clubes = [
+        "atletico-brumavento",
+        "cacimba-dourada",
+        "ferrolandia",
+        "jatoba-rubro",
+        "lagoa-cinzenta",
+        "monte-farol",
+        "porto-zimbro",
+        "vila-quartzo",
+    ];
+    for (id, fase, n) in competicoes {
+        let participantes: Vec<_> = clubes.iter().take(n).map(|c| format!("{c:?}")).collect();
+        let texto = format!(
+            r#"(id: "{id}", nome: "{id}", regras: "padrao", participantes: [{}],
+            valid_from: 2026, valid_until: None, fases: [{fase}])"#,
+            participantes.join(", ")
+        );
+        files.insert(format!("competicoes/{id}.ron"), texto.into_bytes());
+    }
+    files.insert(
+        "calendario.ron".to_owned(),
+        br#"(competicoes: ["a-mata", "b-playoff", "c-final"])"#.to_vec(),
+    );
+    let (pack, _) = build_pack(&files)?;
+    let options = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 0,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    Ok(new_game(&pack, seed, options)?)
+}
+
+#[test]
+fn brackets_and_shootouts_are_deterministic_across_thread_counts() -> TestResult {
+    let run = |seed, threads| -> Result<_, Box<dyn Error>> {
+        let mut state = bracket_game(seed)?.sim_state().clone();
+        let matches = MatchDay { seed };
+        let opening = AberturaDeLigas { seed };
+        let systems = default_systems(&matches, &opening);
+        pool(threads)?.install(|| -> Result<_, CoreError> {
+            for _ in 0..11 {
+                run_day(&mut state.world, &systems)?;
+            }
+            Ok(())
+        })?;
+        let session = GameSession::from_sim_state(state);
+        let hash = session.content_hash()?;
+        Ok((session.sim_state().world.clone(), hash))
+    };
+    // fases que ja foram aos penaltis e sorteios distintos vistos
+    let mut nos_penaltis = BTreeSet::new();
+    let mut sorteios = BTreeSet::new();
+    for seed in 0..40 {
+        let (world, hash) = run(seed, 1)?;
+        assert_eq!((world.clone(), hash), run(seed, 8)?, "seed {seed}");
+        assert_eq!(world.chaves.len(), 3);
+        for (fase, chave) in &world.chaves {
+            for c in chave.rodadas.iter().flatten() {
+                let ida = world.partidas.get(c.ida)?.resultado.ok_or("sem ida")?;
+                let volta = match c.volta {
+                    Some(id) => Some(world.partidas.get(id)?.resultado.ok_or("sem volta")?),
+                    None => None,
+                };
+                let [a, b] = agregado(&ida, volta.as_ref());
+                let decisivo = volta.unwrap_or(ida);
+                // penaltis so e sempre no empate, e o vencedor avanca
+                assert!(a != b || decisivo.vencedor_desempate == c.vencedor);
+                assert_eq!(
+                    c.vencedor,
+                    Some(resolve_tie(c.clubes, &ida, volta.as_ref())?)
+                );
+                if decisivo.penaltis.is_some() {
+                    assert_eq!(a, b, "seed {seed}");
+                    nos_penaltis.insert(*fase);
+                }
+            }
+        }
+        assert_eq!(
+            world
+                .chaves
+                .values()
+                .map(|c| c.rodadas.len())
+                .sum::<usize>(),
+            5
+        );
+        sorteios.insert(
+            world
+                .chaves
+                .values()
+                .flat_map(|c| c.rodadas[0].iter().map(|c| c.clubes))
+                .collect::<Vec<_>>(),
+        );
+        if nos_penaltis.len() == 3 && sorteios.len() > 1 {
+            return Ok(());
+        }
+    }
+    Err(format!("fases nos penaltis: {nos_penaltis:?}").into())
 }

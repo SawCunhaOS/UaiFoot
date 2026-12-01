@@ -398,6 +398,7 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
         arbitros,
         partidas,
         ligas: BTreeMap::new(),
+        chaves: Default::default(),
         ids,
         pos_jogo: Vec::new(),
         comandos_do_usuario: Vec::new(),

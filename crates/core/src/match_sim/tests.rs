@@ -160,6 +160,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
         arbitros: Default::default(),
         partidas: Default::default(),
         ligas: Default::default(),
+        chaves: Default::default(),
         ids: IdCounters::default(),
         pos_jogo: Vec::new(),
         comandos_do_usuario: Vec::new(),

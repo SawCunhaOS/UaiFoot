@@ -1,13 +1,13 @@
 //! O unico ponto que muta o [`World`] e aloca IDs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use crate::competitions::check_clubes;
+use crate::competitions::{apurar_confronto, check_chave, check_clubes};
 use crate::tactics::{check_escalacao, check_estrutura, check_numeracao};
 use crate::{
-    Command, CoreError, EntityId, EventPriority, GameEventKind, Liga, MatchId, NewEntity,
-    OpcaoAjustavel, OrderKey, PlayerId, Ref, StadiumId, Sumula, SystemTag, TmpRef, UserCommand,
-    World,
+    Chave, ClubId, Command, Confronto, CoreError, EntityId, EventPriority, FaseId, GameEventKind,
+    Liga, MatchId, NewEntity, OpcaoAjustavel, OrderKey, PlayerId, Ref, StadiumId, Sumula,
+    SystemTag, TmpRef, UserCommand, World,
 };
 
 const MORAL_MIN: i64 = 0;
@@ -224,6 +224,17 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             })?;
             liga.registro.somar(jogo)?;
         }
+        Command::AbrirRodada {
+            fase,
+            temporada,
+            clubes,
+            confrontos,
+        } => abrir_rodada(world, fase, temporada, clubes, &confrontos)?,
+        Command::AvancarVencedor {
+            fase,
+            partida,
+            vencedor,
+        } => avancar_vencedor(world, fase, partida, vencedor)?,
     }
     Ok(Applied::Nothing)
 }
@@ -440,8 +451,152 @@ fn resolve(
             },
             _ => return Err(unresolved(tmp)),
         },
+        Command::AbrirRodada {
+            fase,
+            temporada,
+            clubes,
+            confrontos,
+        } => {
+            let partida = |jogo| match jogo {
+                Ref::Id(id) => Ok(Ref::Id(id)),
+                Ref::Tmp(tmp) => match find(tmp) {
+                    Some(AllocatedId::Match(id)) => Ok(Ref::Id(id)),
+                    _ => Err(unresolved(tmp)),
+                },
+            };
+            Command::AbrirRodada {
+                fase,
+                temporada,
+                clubes,
+                confrontos: confrontos
+                    .into_iter()
+                    .map(|jogos| jogos.into_iter().map(partida).collect())
+                    .collect::<Result<_, _>>()?,
+            }
+        }
         other => other,
     })
+}
+
+/// Confere a rodada inteira antes de gravar: ela continua a chave (so
+/// vencedores, na ordem da chave) e aponta partidas desta fase ainda sem
+/// resultado.
+fn abrir_rodada(
+    world: &mut World,
+    fase: FaseId,
+    temporada: u16,
+    clubes: Vec<ClubId>,
+    confrontos: &[Vec<Ref<MatchId>>],
+) -> Result<(), CoreError> {
+    let recusa = |motivo| CoreError::InvalidBracket { motivo };
+    let (def, rodadas) = world.chave_def(fase)?;
+    check_chave(world, def, &clubes)?;
+    let anterior = match world.chaves.get(&fase) {
+        Some(c) if c.temporada > temporada => return Err(recusa("temporada ja encerrada")),
+        atual => atual.filter(|c| c.temporada == temporada),
+    };
+    // os grupos de onde saem os confrontos: na primeira rodada, todos os clubes
+    // num so; depois, os vencedores de cada par de confrontos, em ordem de chave
+    let grupos: Vec<Vec<ClubId>> = match anterior {
+        None => vec![clubes.clone()],
+        Some(c) => {
+            if c.clubes != clubes || c.rodadas.len() >= rodadas {
+                return Err(recusa("a chave nao tem outra rodada com estes clubes"));
+            }
+            let ultima = c.rodadas.last().ok_or(recusa("chave sem rodada"))?;
+            let grupos: Vec<Vec<ClubId>> = ultima
+                .chunks(2)
+                .map(|par| par.iter().filter_map(|x| x.vencedor).collect())
+                .collect();
+            if grupos.iter().any(|g| g.len() != 2) {
+                return Err(recusa("a rodada anterior nao tem todos os vencedores"));
+            }
+            grupos
+        }
+    };
+    let disputam: usize = grupos.iter().map(Vec::len).sum();
+    if confrontos.len() != disputam / 2 {
+        return Err(recusa("numero de confrontos errado"));
+    }
+    let mut vistos = BTreeSet::new();
+    let mut rodada = Vec::with_capacity(confrontos.len());
+    for (i, jogos) in confrontos.iter().enumerate() {
+        if jogos.len() != def.jogos.jogos() {
+            return Err(recusa("numero de jogos do confronto difere da fase"));
+        }
+        let jogo = |reference| {
+            let id = existing(reference)?;
+            let f = world.partidas.get(id)?;
+            if f.fase != Some(fase) || f.resultado.is_some() {
+                return Err(recusa("partida de outra fase ou ja disputada"));
+            }
+            Ok((id, [f.mandante, f.visitante]))
+        };
+        let &[primeiro, ..] = jogos.as_slice() else {
+            return Err(recusa("confronto sem partida"));
+        };
+        let (ida, [a, b]) = jogo(primeiro)?;
+        let volta = match jogos.get(1) {
+            Some(&segundo) => {
+                let (id, mando) = jogo(segundo)?;
+                if mando != [b, a] {
+                    return Err(recusa("a volta nao inverte o mando da ida"));
+                }
+                Some(id)
+            }
+            None => None,
+        };
+        let grupo = grupos.get(if anterior.is_some() { i } else { 0 });
+        for clube in [a, b] {
+            if !grupo.is_some_and(|g| g.contains(&clube)) || !vistos.insert(clube) {
+                return Err(recusa("clube fora do confronto da chave"));
+            }
+        }
+        rodada.push(Confronto {
+            clubes: [a, b],
+            ida,
+            volta,
+            vencedor: None,
+        });
+    }
+    let continua = anterior.is_some();
+    match world.chaves.get_mut(&fase) {
+        Some(chave) if continua => chave.rodadas.push(rodada),
+        _ => {
+            let chave = Chave {
+                temporada,
+                clubes,
+                rodadas: vec![rodada],
+            };
+            world.chaves.insert(fase, chave);
+        }
+    }
+    Ok(())
+}
+
+/// So o vencedor que as proprias partidas apontam e aceito.
+fn avancar_vencedor(
+    world: &mut World,
+    fase: FaseId,
+    partida: MatchId,
+    vencedor: ClubId,
+) -> Result<(), CoreError> {
+    if apurar_confronto(world, fase, partida)? != vencedor {
+        return Err(CoreError::InvalidBracket {
+            motivo: "o vencedor difere do apurado nas partidas",
+        });
+    }
+    world
+        .chaves
+        .get_mut(&fase)
+        .and_then(|c| c.rodadas.last_mut())
+        .and_then(|r| r.iter_mut().find(|c| c.decisivo() == partida))
+        .ok_or(CoreError::NotFound {
+            kind: "Confronto",
+            id: partida.0,
+        })?
+        .vencedor = Some(vencedor);
+    Ok(())
 }
 
 fn existing<Id>(reference: Ref<Id>) -> Result<Id, CoreError> {
@@ -477,7 +632,7 @@ fn create(world: &mut World, entity: NewEntity) -> Result<AllocatedId, CoreError
             world.clubes.get(fixture.mandante)?;
             world.clubes.get(fixture.visitante)?;
             if let Some(fase) = fixture.fase {
-                world.liga_def(fase)?;
+                world.fase_def(fase)?;
             }
             let id = MatchId(world.ids.match_);
             let next = following(id)?;
