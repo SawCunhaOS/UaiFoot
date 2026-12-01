@@ -54,3 +54,6 @@ context:
 
 **Commands:**
 - `cargo test -p uaifoot-core -- market::auction` -- expected: todos os cenários de leilão passam
+
+## Referência Visual do Protótipo (`Docs/prototipo-final-uaifoot.html`)
+- Exibir cards de leilão com botão de incremento rápido de lance, líder atual, contagem regressiva em dias e notificação na Caixa de Entrada ao vencer o leilão.

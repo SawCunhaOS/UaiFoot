@@ -72,3 +72,7 @@ Protótipo interativo validado e aprovado em `Docs/prototipo-campo-2d.html`. A o
 **Commands:**
 - `pnpm --filter @uaifoot/ui test LivePitch2D` -- expected: renderização, expulsão removendo disco, pausa de 3s no gol e confirmação do 2º tempo passam
 - `cargo test -p uaifoot-core -- determinism` -- expected: zero alteração no determinismo do core
+
+## Referência Visual do Protótipo (`Docs/prototipo-final-uaifoot.html` e `Docs/prototipo-campo-2d.html`)
+- Usar `Docs/prototipo-final-uaifoot.html` (integrado à carreira) e `Docs/prototipo-campo-2d.html` como referência canônica do Campo 2D 60 fps.
+- Incluir telemetria de passe (linha tracejada azul + ponta de seta), rastro da bola, física anti-sobreposição entre discos, ícone de cartão amarelo no disco, `🟥` no placar ao expulsar, comemoração de gol (3s + confetes) e abertura do Vestiário de intervalo aos `45'`.

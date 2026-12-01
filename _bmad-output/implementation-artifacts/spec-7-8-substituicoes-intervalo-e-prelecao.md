@@ -86,3 +86,8 @@ pub enum InjuryNoSubsChoice {
 **Commands:**
 - `cargo test -p uaifoot-core match_sim::laws` -- expected: limites 5/3, intervalo livre, `+1`/`+1` e sacrifício `-40%` passam
 - `pnpm --filter uaifoot-ui test HalftimeAndSubs` -- expected: fluxo drag/teclado, preleção e diálogo de lesão passam
+
+## Referência Visual do Protótipo (`Docs/prototipo-final-uaifoot.html`)
+- **Prancheta de substituições estilo Brasfoot:** exibir mapa visual do campo com os 11 titulares posicionados na formação atual, cada card com tag colorida de posição (`GOL/ZAG/LAT/VOL/MEI/ATA`), camisa, força, gols/cartões e barra de cansaço ao vivo (`⚡%`). Ao selecionar um titular (`SAINDO`), o banco de reservas ordenado por posição destaca automaticamente a compatibilidade (`Natural`, `Adaptado`, `Improvisado −25%`).
+- **Vestiário unificado no Intervalo (`45'`):** reunir Preleção, Postura, Formação, Mapa de Cansaço e Banco no mesmo modal.
+- **Preleção desacoplada do 2º tempo:** clicar em *Motivar / Cobrar / Calma* apenas aplica e destaca a preleção mantendo o jogo pausado no intervalo. Permitir minimizar o vestiário para consultar a Live Table; o 2º tempo só inicia ao clicar explicitamente em **Confirmar e Iniciar 2º Tempo**.

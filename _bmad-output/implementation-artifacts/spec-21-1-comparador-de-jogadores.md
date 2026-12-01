@@ -51,3 +51,6 @@ context:
 **Commands:**
 - `cargo test -p uaifoot-engine -- compare_players` -- expected: projeção e deltas inteiros validados
 - `pnpm --filter @uaifoot/ui test PlayerCompare` -- expected: renderização e navegação por teclado passam
+
+## Referência Visual do Protótipo (`Docs/prototipo-final-uaifoot.html`)
+- Permitir selecionar **2 a 3 jogadores** diretamente por checkbox nas tabelas (Elenco, Busca, Leilão) para abrir o Comparador lado a lado com destaque do melhor valor em cada linha.

@@ -90,3 +90,7 @@ export interface MeterBarProps {
 **Commands:**
 - `pnpm --dir app/ui test src/__tests__/feedback-components.test.tsx` -- expected: todos os testes unitários de ARIA, foco, tooltips e estados verdes
 - `pnpm --dir app/ui exec tsc --noEmit` -- expected: compilação estrita sem erros
+
+## Referência de Feedback Visual (`Docs/prototipo-final-uaifoot.html`)
+- **Modais e gavetas sem piscamento:** ao atualizar o conteúdo de um modal ou gaveta já aberto, reutilizar o container existente preservando o scroll interno (nunca destruir e re-animar o backdrop).
+- **Retorno visual rico:** toasts com barra de progresso regressiva, pulso na data da barra superior ao avançar o calendário e pílulas flutuantes de variação financeira (`+R$` / `-R$`) em transações, obras e bilheteria.

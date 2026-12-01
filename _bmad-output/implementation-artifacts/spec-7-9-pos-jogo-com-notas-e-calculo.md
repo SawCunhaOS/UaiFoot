@@ -86,3 +86,6 @@ pub struct PlayerMatchRatingDto {
 **Commands:**
 - `cargo test -p uaifoot-core match_sim::ratings` -- expected: notas `0,5`–`10`, `s/n` e craque validados
 - `pnpm --filter uaifoot-ui test PostMatchScreen` -- expected: estrelas, expansão acessível e classificação atualizada passam
+
+## Referência Visual do Protótipo (`Docs/prototipo-final-uaifoot.html`)
+- Exibir o resumo de impacto pós-jogo em **4 blocos estruturados**: (1) Campeonato & Posição (pontos + variação de posição), (2) Destaques da Partida (craque + posse/chutes/gols), (3) Torcida & Diretoria (deltas de confiança e avaliação), e (4) Estádio (lotação %, renda bruta, despesas e lucro líquido a partir do 0.2/0.4).

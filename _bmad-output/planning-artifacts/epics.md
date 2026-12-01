@@ -144,7 +144,7 @@ Este documento traz a quebra completa do UaiFoot em épicos e histórias. Ele de
 
 ### UX Design Requirements
 
-Fonte: protótipo navegável (referência visual adotada) + FR-18 e NFR-5/6/7. O protótipo não tem telas de novo jogo, carreira inicial, save, configurações, fim de temporada nem demissão. Ele também mostra dados de sistemas que só entram em marcos posteriores (caixa, folha, salário, satisfação, mercado, treinos, estádio) e que **não** aparecem no 0.1.
+Fonte: **protótipo final funcional de referência em `Docs/prototipo-final-uaifoot.html`** (e `Docs/prototipo-campo-2d.html` para o Campo 2D) + FR-18 e NFR-5/6/7. Todo o frontend real (Web/Tauri) deve seguir `Docs/prototipo-final-uaifoot.html` como referência visual, de fluxo, de transições e de retorno visual. No marco `0.1`, itens de marcos futuros (caixa, folha, salário, satisfação, mercado, treinos, estádio) continuam ocultos pela feature flag de marco.
 
 **Tokens e base visual**
 
@@ -1166,7 +1166,7 @@ So that o jogo seja bonito e legível para mim (UX-DR1–4, NFR-5).
 **Given** Inter (texto) e Space Grotesk (números, títulos, camisas) servidas localmente
 **When** o usuário ajusta a escala de fonte
 **Then** o layout continua funcional em 1366×768 sem scroll horizontal no shell
-**And** há escala de espaçamento e raios, alvos ≥ 36 px e ≥ 44 px nos controles principais, e foco visível com o acento verde
+**And** há escala de espaçamento e raios, alvos ≥ 36 px e ≥ 44 px nos controles principais, foco visível com o acento verde, micro-interações alinhadas ao protótipo `Docs/prototipo-final-uaifoot.html` (barra superior translúcida, cards com luz superior sutil, pílulas de força por faixa, card Hero do próximo jogo com gradiente das cores dos clubes, indicador pulsante `● AO VIVO`) e suporte a `prefers-reduced-motion: reduce`
 
 ### Story 6.3: Layout de gestão, navegação e atalhos
 
@@ -1189,7 +1189,7 @@ So that eu chegue a qualquer ação comum em até 2 cliques (FR-18, UX-DR5–8, 
 **Given** o roteador
 **When** qualquer entidade é aberta
 **Then** ela tem rota com deep link, e voltar e histórico funcionam
-**And** todos os textos vêm do catálogo i18next pt-BR (NFR-7), e um layout de partida separado existe para a rodada ao vivo
+**And** todos os textos vêm do catálogo i18next pt-BR (NFR-7), um layout de partida separado existe para a rodada ao vivo, e transições animadas de entrada disparam **apenas na troca de tela/seção** (atualizações de estado dentro da mesma tela ocorrem in-place preservando `scrollTop`, sem piscamento)
 
 ### Story 6.4: Componentes de identidade visual
 
@@ -1219,7 +1219,7 @@ So that a interface seja consistente e nunca dependa só de cor (UX-DR12, 15, 20
 **Given** os componentes Pílulas/Abas, Medidor, Diálogo de confirmação, Toast/Banner, Carregamento com progresso, Estado vazio e Dica/Tutorial
 **When** são usados
 **Then** abas seguem o padrão ARIA tabs com teclado, o medidor sempre mostra valor e rótulo textual (ex.: "48 · alerta"), o diálogo prende e devolve o foco e mostra o resumo do efeito, o carregamento mostra progresso e cancelamento quando suportado, e o estado vazio explica o porquê
-**And** o tutorial é opcional e desligável, e as dicas de atributo aparecem ao passar o mouse e ao focar
+**And** modais e gavetas reutilizam o container já aberto ao atualizar seu conteúdo interno (sem piscar nem perder o scroll), toasts exibem barra regressiva de fechamento, avanços de data destacam visualmente a nova data, variações financeiras exibem feedback flutuante (`+R$`/`-R$`), o tutorial é opcional/desligável e as dicas de atributo aparecem ao passar o mouse e ao focar
 
 ### Story 6.6: Assistente de novo jogo e ficha do técnico
 
@@ -1312,9 +1312,9 @@ So that eu planeje a sequência de jogos (UX-DR28).
 
 **Acceptance Criteria:**
 
-**Given** a tela Calendário
+**Given** a tela Calendário (referência `Docs/prototipo-final-uaifoot.html`)
 **When** abre
-**Then** mostra grade mensal Dom–Sáb com filtro "Meu clube / Todas as competições", legenda por tipo com texto (competições, Data FIFA, prazos), detalhe do dia ao clicar e a lista "Próximos compromissos" (jogos, "se classificar", data FIFA, prazos de meta)
+**Then** mostra layout em duas colunas: grade mensal Dom–Sáb com indicação visual de dias livres, filtros ("Todos / Competições / Só Amistosos"), navegação entre meses + botão "Hoje", legenda por tipo com texto (competições, Data FIFA, amistosos, prazos) e, na coluna lateral, o **Detalhe do Dia selecionado** (com escudos, estádio, placar ou ação direta de marcar amistoso no 0.2+) e a lista "Próximos compromissos" sincronizada ao clique com a grade
 **And** navegação entre meses funciona por teclado
 
 ### Story 6.12: Salvar e carregar no desktop
@@ -1558,10 +1558,11 @@ So that eu mude o rumo do jogo (FR-13).
 
 **Acceptance Criteria:**
 
-**Given** uma pausa ou o intervalo
+**Given** uma pausa ou o intervalo (referência `Docs/prototipo-final-uaifoot.html`)
 **When** o usuário abre "Substituições e tática"
-**Then** pode arrastar um reserva sobre um titular (ou usar clique/teclado), com banco mostrando condição e força, o contador de trocas e paradas e as regras de substituição visíveis
-**And** no intervalo há resumo, mudança de formação e postura e preleção (Elogiar, Cobrar mais intensidade, Pedir calma) com o efeito e a reação de jogador vindos do engine
+**Then** vê uma **prancheta visual estilo Brasfoot** com o **mapa do campo dos 11 titulares** posicionados na formação atual (cada card exibindo tag colorida de posição `GOL/ZAG/LAT/VOL/MEI/ATA`, camisa, força, gols/cartões e barra de cansaço/energia em tempo real `⚡%`) ao lado do **banco de reservas ordenado por posição**
+**And** ao selecionar um titular no mapa (clique, arrastar ou teclado), ele é marcado como "SAINDO" e o banco destaca automaticamente a compatibilidade de cada reserva (`Natural`, `Adaptado`, `Improvisado −25%`), exibindo o contador de trocas (`0/5`), paradas e regras de substituição visíveis
+**And** no intervalo (`45'`) abre o **Vestiário unificado** já contendo o mapa de substituições + banco, ajuste de formação/postura e a **preleção** (*Motivar / Cobrar / Calma*) com efeito/reação vindos do engine; escolher uma preleção **apenas aplica e destaca a escolha sem iniciar o 2º tempo automaticamente**, e o usuário pode minimizar o vestiário para ver a Live Table antes de clicar explicitamente em **"Confirmar e Iniciar 2º Tempo"**
 
 **Given** lesão sem trocas disponíveis
 **When** o jogo pausa
@@ -1579,7 +1580,7 @@ So that eu entenda o desempenho de cada jogador (FR-14, UX-DR16).
 **When** a tela pós-jogo abre
 **Then** cada jogador tem estrelas de 0,5 a 10 (ou "s/n") com valor numérico acessível, e um painel expansível mostra item a item o cálculo vindo da View
 **And** o craque do jogo é destacado, os jogadores da seleção da rodada são marcados, e a classificação resumida da competição (o mesmo componente do Início) aparece atualizada
-**And** exibe o resumo de impacto da partida: pontos ganhos e variação de posição (ou classificação/eliminação em mata-mata), reação da torcida e da diretoria (variação de confiança e avaliação) e lotação do estádio com renda/lucro líquido (quando finanças estiverem ativas a partir do 0.2/0.4)
+**And** exibe o resumo de impacto da partida em **4 blocos estruturados** (referência `Docs/prototipo-final-uaifoot.html`): (1) Campeonato & Posição com pontos ganhos e variação de posição (ou classificação/eliminação em mata-mata), (2) Destaques da Partida (craque + posse/finalizações/gols), (3) Torcida & Diretoria com deltas de confiança e avaliação, e (4) Estádio com lotação %, renda bruta, despesas e lucro líquido (quando finanças estiverem ativas a partir do 0.2/0.4)
 
 ### Story 7.10: Jornada UJ-2 de ponta a ponta
 
@@ -1921,10 +1922,10 @@ So that eu ganhe ritmo e renda (FR-25, UX-DR45).
 
 **Acceptance Criteria:**
 
-**Given** o Calendário
-**When** o usuário clica num dia livre e marca amistoso
-**Then** escolhe adversário (Séries C/D e estrangeiros), mando, e vê estimativa de público/renda ou cota, com bloqueio para data passada/hoje e mínimo de 2 dias de outro jogo
-**And** pode cancelar o amistoso, e torneios de pré-temporada e de verão aparecem como convites opcionais com renda e ritmo
+**Given** o Calendário (referência `Docs/prototipo-final-uaifoot.html`)
+**When** o usuário clica num dia livre ou no botão "Marcar Amistoso"
+**Then** abre um modal completo permitindo escolher **a data exata** (com validação em tempo real bloqueando datas passadas ou já ocupadas por outro jogo), o **mando de campo** (Casa com estimativa de público/renda ou Fora) e **qualquer clube adversário do mundo** (Séries A–D e estrangeiros) com filtro por divisão e busca por nome/sigla
+**And** o amistoso entra na agenda jogável (inclusive no Campo 2D ao vivo), pode ser cancelado antes de ocorrer, gera bilheteria/desgaste/notas, mas **não altera pontos nem saldo na tabela oficial ou Live Table**; torneios de pré-temporada e de verão aparecem como convites opcionais com renda e ritmo
 
 ### Story 10.7: Finanças do clube
 
@@ -2601,9 +2602,9 @@ So that o mercado tenha uma opção dinâmica clássica do gênero (FR-39, AD-21
 
 **Acceptance Criteria:**
 
-**Given** leilões habilitados no `RuleSet`/save
+**Given** leilões habilitados no `RuleSet`/save (referência `Docs/prototipo-final-uaifoot.html`)
 **When** um leilão abre na janela
-**Then** usuário e IA enviam lances determinísticos dentro do orçamento e o maior lance no prazo vence a contratação
+**Then** usuário e IA enviam lances determinísticos dentro do orçamento com botões de incremento rápido, exibição do líder atual e contagem regressiva em dias; o maior lance no prazo vence a contratação e gera notificação na Caixa de Entrada
 
 ### Story 19.2: Peneiras anuais da base com jovens estrangeiros
 
@@ -2653,9 +2654,9 @@ So that eu sinta a emoção de quem entra no G4 ou cai pro Z4 em tempo real (FR-
 
 **Acceptance Criteria:**
 
-**Given** uma rodada de liga em andamento na tela ao vivo
+**Given** uma rodada de liga em andamento na tela ao vivo (referência `Docs/prototipo-final-uaifoot.html`)
 **When** sai um gol em qualquer jogo da rodada
-**Then** a Classificação ao vivo projeta pontos, saldo, posições e deltas (`▲`/`▼`) sem mutar o `World` antes de `PostMatch`
+**Then** a Classificação ao vivo projeta pontos, saldo, posições e deltas (`▲`/`▼`) sem mutar o `World` antes de `PostMatch`, e a tabela de **jogos em paralelo** destaca instantaneamente (`flash-goal`) a linha do jogo em que acabou de sair gol
 
 ### Story 20.3: Presets de dificuldade / Modo Overhaul no Novo Jogo
 
@@ -2689,9 +2690,9 @@ So that a rodada ao vivo seja visualmente empolgante sem perder leveza nem deter
 
 **Acceptance Criteria:**
 
-**Given** o modo **Campo 2D** na tela ao vivo (protótipo aprovado em `Docs/prototipo-campo-2d.html`)
+**Given** o modo **Campo 2D** na tela ao vivo (protótipos aprovados em `Docs/prototipo-final-uaifoot.html` e `Docs/prototipo-campo-2d.html`)
 **When** a partida roda
-**Then** desenha os 22 jogadores numerados nas cores dos uniformes movendo-se pela formação/postura, pausa 3s no gol com card (jogador + clube) e confetes, exibe banners claros para escanteio/falta/defesa/VAR/cartões/substituição, remove imediatamente o disco do jogador expulso, exige confirmação aos 45' para iniciar o 2º tempo e mantém jogos paralelos + Live Table visíveis
+**Then** desenha os 22 jogadores numerados nas cores dos uniformes movendo-se em blocos compactos pela formação/postura (com física anti-sobreposição), telemetria de passe (linha tracejada azul + ponta de seta) e rastro da bola, ícone de cartão amarelo no disco, pausa de 3s no gol com card (jogador + clube) e confetes, banners claros para escanteio/falta/defesa/VAR/cartões/substituição, remoção imediata do disco do jogador expulso (com `🟥` no placar), abertura do Vestiário de intervalo aos 45' exigindo confirmação explícita para o 2º tempo, e jogos paralelos + Live Table sempre visíveis
 **And** o resultado e o hash do save são 100% idênticos ao modo texto e ao "Pular para o resultado"
 
 ## Epic 21: Comparador, Recordes históricos, Táticas portáveis e Multi-idioma (1.1.0)
@@ -2706,9 +2707,9 @@ So that eu avalie rapidamente os 16 atributos no elenco, busca ou leilão (FR-45
 
 **Acceptance Criteria:**
 
-**Given** dois jogadores do `World`
+**Given** dois ou três jogadores do `World` (selecionáveis por checkbox no Elenco, Busca ou Leilão — referência `Docs/prototipo-final-uaifoot.html`)
 **When** o usuário abre o Comparador
-**Then** vê os 16 atributos com deltas numéricos, posições, características e força efetiva na posição escolhida, com acessibilidade AA
+**Then** vê os 16 atributos lado a lado com destaque do melhor valor e deltas numéricos, posições, características e força efetiva na posição escolhida, com acessibilidade AA
 
 ### Story 21.2: Recordes históricos do clube e da liga
 

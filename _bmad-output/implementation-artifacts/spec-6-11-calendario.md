@@ -86,3 +86,6 @@ pub struct CalendarView {
 **Commands:**
 - `cargo test -p uaifoot-engine calendar` -- expected: testes de `CalendarView`, filtro e entradas condicionais passam sem warnings
 - `pnpm --filter @uaifoot/ui test calendario` -- expected: testes Vitest de grade Dom–Sáb, teclado e acessibilidade axe passam
+
+## Referência Visual do Protótipo (`Docs/prototipo-final-uaifoot.html`)
+- Layout em duas colunas: grade mensal Dom–Sáb com indicação visual de dias livres, filtros (`Todos / Competições / Só Amistosos`), navegação entre meses + botão `Hoje` e legenda por tipo; coluna lateral com **Detalhe do Dia selecionado** (escudos, estádio, placar, ação direta para marcar amistoso no 0.2+) e lista **Próximos compromissos** sincronizada ao clique com a grade.

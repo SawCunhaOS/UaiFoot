@@ -90,3 +90,7 @@ export interface NavSectionDef {
 **Commands:**
 - `pnpm --dir app/ui test src/__tests__/shell-shortcuts.test.tsx` -- expected: registro de seções, atalhos, guarda de input e `MatchShell` passando
 - `pnpm --dir app/ui build` -- expected: bundle Vite gerado sem erros de rota ou tipo
+
+## Referência Visual e Transições (`Docs/prototipo-final-uaifoot.html`)
+- Seguir `Docs/prototipo-final-uaifoot.html` como referência de navegação e fluxo.
+- **Política anti-piscamento:** transições animadas de entrada (`screenFadeIn` / `viewSlideUp`) devem disparar **apenas na troca de tela ou seção**. Atualizações de estado dentro da mesma tela devem ocorrer in-place, preservando `scrollTop` e sem re-animar o conteúdo.

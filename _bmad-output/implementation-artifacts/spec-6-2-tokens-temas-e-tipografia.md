@@ -87,3 +87,7 @@ export interface ThemeTokens {
 **Commands:**
 - `pnpm --dir app/ui test` -- expected: validação unitária de tokens e `ThemeProvider` verde
 - `pnpm --dir app/ui exec playwright test e2e/theme-a11y.spec.ts` -- expected: 0 violações de contraste AA no axe em `dark` e `light` e `scrollWidth <= clientWidth` em `1366×768`
+
+## Referência Visual do Protótipo (`Docs/prototipo-final-uaifoot.html`)
+- Seguir `Docs/prototipo-final-uaifoot.html` como referência visual oficial do frontend.
+- Incluir micro-interações e profundidade visual: barra superior translúcida (*glassmorphism*), cards com luz superior sutil, pílulas de força coloridas por faixa (`elite`/`good`/`mid`), card Hero do próximo jogo com gradiente ambiente das cores dos clubes, ponto pulsante `● AO VIVO` no ticker e suporte obrigatório a `prefers-reduced-motion: reduce`.

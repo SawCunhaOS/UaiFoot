@@ -50,3 +50,6 @@ context:
 
 **Commands:**
 - `cargo test -p uaifoot-engine -- live_table` -- expected: tabela ao vivo no minuto 90 bate 100% com a tabela oficial pós-jogo
+
+## Referência Visual do Protótipo (`Docs/prototipo-final-uaifoot.html`)
+- Além da Live Table com setas `▲`/`▼` em tempo real, manter a tabela de **jogos em paralelo** visível na coluna lateral com destaque visual imediato (`flash-goal`) na linha do jogo em que acabou de sair gol.

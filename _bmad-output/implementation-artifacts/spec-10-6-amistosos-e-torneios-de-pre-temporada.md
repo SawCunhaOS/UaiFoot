@@ -88,3 +88,7 @@ pub struct FriendlyPreview {
 - `cargo test -p uaifoot-core living_world::youth competitions::calendar` -- expected: todos os testes de agendamento, bloqueio < 2 dias, cancelamento e torneios passam
 - `cargo test -p uaifoot-engine views::calendar` -- expected: geração de DTOs e `bindings.ts` sincronizada sem diffs
 - `pnpm --dir app/ui test` -- expected: suíte Vitest da tela `calendario/` passa sem erros
+
+## Referência Visual do Protótipo (`Docs/prototipo-final-uaifoot.html`)
+- Modal de **Marcar Amistoso** acessível tanto clicando em dia livre quanto pelo botão do topo do Calendário, permitindo escolher: **data exata** (com validação em tempo real bloqueando datas passadas ou já ocupadas), **mando de campo** (Casa com estimativa de bilheteria ou Fora) e **qualquer clube adversário do mundo** (Séries A–D e estrangeiros) com filtro por divisão e busca por nome/sigla.
+- O amistoso entra na agenda jogável (inclusive no Campo 2D ao vivo), pode ser cancelado antes de ocorrer, gera bilheteria/desgaste/notas, mas **não altera pontos nem saldo na tabela oficial ou Live Table**.
