@@ -1,0 +1,433 @@
+//! Propostas iniciais de clubes: leva, contraproposta e posse. Tudo puro e
+//! inteiro; so `apply` grava o que estes comandos pedem.
+
+use std::cmp::Reverse;
+
+use serde::{Deserialize, Serialize};
+use uaifoot_rules::{FaixaDivisao, OfertasRules, PlayStyle};
+
+use crate::SeedTree;
+use crate::rng::{Rng, Sampling};
+use crate::{
+    Club, ClubId, CoachId, Command, Controle, CoreError, Date, Ficha, InboxItem, InboxItemId,
+    InboxKind, InboxOption, InboxOptionId, InboxStatus, ModoJogo, Money, NewEntity, Stage, System,
+    SystemTag, Termos, TmpRef, World,
+};
+
+pub const OPCAO_ACEITAR: InboxOptionId = InboxOptionId(0);
+pub const OPCAO_NEGOCIAR: InboxOptionId = InboxOptionId(1);
+/// A opcao da politica padrao: prazo vencido e recusa.
+pub const OPCAO_RECUSAR: InboxOptionId = InboxOptionId(2);
+
+const PROPOSITO_PERFIL: u32 = 1;
+const PROPOSITO_DESEMPATE: u32 = 2;
+const PROPOSITO_QUANTIDADE: u32 = 3;
+const PROPOSITO_DURACAO: u32 = 4;
+
+const ESTILOS: [PlayStyle; 8] = [
+    PlayStyle::MarcacaoAlta,
+    PlayStyle::MarcacaoMedia,
+    PlayStyle::MarcacaoBaixa,
+    PlayStyle::ToqueCurto,
+    PlayStyle::BolaLonga,
+    PlayStyle::ContraAtaque,
+    PlayStyle::AtacarPeloMeio,
+    PlayStyle::AtacarPelasLaterais,
+];
+
+/// Pedido de ajuste do usuario a uma proposta.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Negociacao {
+    pub salario: Money,
+    pub duracao_anos: u8,
+    pub orcamento: Money,
+}
+
+/// Oferta de um clube, guardada no [`InboxItem`] que a carrega.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Proposta {
+    pub clube: ClubId,
+    pub divisao: u8,
+    /// Colocacao final que a diretoria espera.
+    pub meta_posicao: u8,
+    pub termos: Termos,
+    /// `0` na oferta original; cada contraproposta soma um.
+    pub rodada: u8,
+    /// O ajuste pedido quando o usuario respondeu `Negociar`.
+    pub pedido: Option<Negociacao>,
+    /// A `Career` ja agiu sobre a resposta.
+    pub processada: bool,
+}
+
+/// O sistema `Carreira`: propostas, contrapropostas e posse. A seed vem de
+/// fora do [`World`].
+pub struct Career {
+    pub seed: u64,
+}
+
+impl System for Career {
+    fn stage(&self) -> Stage {
+        Stage::Career
+    }
+
+    fn tag(&self) -> SystemTag {
+        SystemTag::Carreira
+    }
+
+    fn run(&self, world: &World) -> Vec<Command> {
+        // ponytail: os sorteios usam faixas nao vazias, entao so um pack sem
+        // regras de oferta cai aqui, e ai nao ha proposta a fazer
+        self.try_run(world).unwrap_or_default()
+    }
+
+    fn try_run(&self, world: &World) -> Result<Vec<Command>, CoreError> {
+        comandos_carreira(world, self.seed)
+    }
+}
+
+/// As opcoes de uma proposta; `negociavel` inclui `Negociar`.
+pub fn opcoes_da_proposta(negociavel: bool) -> Vec<InboxOption> {
+    let opcao = |id, padrao| InboxOption { id, padrao };
+    let mut opcoes = vec![opcao(OPCAO_ACEITAR, false)];
+    if negociavel {
+        opcoes.push(opcao(OPCAO_NEGOCIAR, false));
+    }
+    opcoes.push(opcao(OPCAO_RECUSAR, true));
+    opcoes
+}
+
+fn bps(valor: i64, bps: u16) -> i64 {
+    valor.saturating_mul(i64::from(bps)) / 10_000
+}
+
+/// Pior divisao do clube nas competicoes que valem na temporada; `1` = elite.
+pub fn divisao_do_clube(world: &World, clube: &Club, r: &OfertasRules) -> u8 {
+    let Some(origem) = clube.origem.as_ref() else {
+        return r.divisao_padrao;
+    };
+    world
+        .competicoes
+        .iter()
+        .filter_map(|(_, c)| {
+            let d = &c.def;
+            let vale =
+                d.valid_from <= world.season && d.valid_until.is_none_or(|u| world.season <= u);
+            if !vale || !d.participantes.iter().any(|p| p == origem.as_str()) {
+                return None;
+            }
+            r.divisao_por_serie
+                .get(d.serie.as_deref().unwrap_or(&d.id))
+                .copied()
+                .or_else(|| d.estado.as_ref().map(|_| r.divisao_estadual))
+        })
+        .min()
+        .unwrap_or(r.divisao_padrao)
+}
+
+/// A faixa da divisao; divisao sem faixa usa a mais baixa.
+pub fn faixa(r: &OfertasRules, divisao: u8) -> Option<&FaixaDivisao> {
+    r.faixas
+        .get(&divisao)
+        .or_else(|| r.faixas.values().next_back())
+}
+
+/// Salario inicial de um tecnico de reputacao `rep` na faixa.
+pub fn salario_de(r: &OfertasRules, f: &FaixaDivisao, rep: u16) -> Money {
+    let base = f.orcamento_salarial;
+    Money(bps(base, r.salario_base_bps) + bps(bps(base, r.salario_reputacao_bps), rep))
+}
+
+/// Completa as clausulas derivadas do salario.
+pub fn termos_de(
+    r: &OfertasRules,
+    divisao: u8,
+    salario: Money,
+    duracao_anos: u8,
+    orcamento: Money,
+) -> Termos {
+    Termos {
+        salario,
+        duracao_anos,
+        multa_clube: Money(bps(salario.0, r.multa_clube_bps)),
+        multa_tecnico: Money(bps(salario.0, r.multa_tecnico_bps)),
+        bonus_meta: Money(bps(salario.0, r.bonus_meta_bps)),
+        orcamento,
+        autonomia: r.autonomia.min(100),
+        exclusividade: divisao <= r.exclusividade_ate_divisao,
+    }
+}
+
+/// Quanto o estilo do tecnico combina com o do clube.
+fn afinidade(r: &OfertasRules, a: PlayStyle, b: PlayStyle) -> i64 {
+    let familia = |s| match s {
+        PlayStyle::MarcacaoAlta | PlayStyle::MarcacaoMedia | PlayStyle::MarcacaoBaixa => 0,
+        PlayStyle::ToqueCurto | PlayStyle::BolaLonga => 1,
+        PlayStyle::ContraAtaque => 2,
+        PlayStyle::AtacarPeloMeio | PlayStyle::AtacarPelasLaterais => 3,
+    };
+    if a == b {
+        i64::from(r.afinidade_igual)
+    } else if familia(a) == familia(b) {
+        i64::from(r.afinidade_familia)
+    } else {
+        0
+    }
+}
+
+/// Escore inteiro do clube para o tecnico: reputacao, estilo, salario pedido
+/// contra o orcamento e estado natal.
+fn escore(
+    r: &OfertasRules,
+    rep: u16,
+    ficha: &Ficha,
+    clube: &Club,
+    perfil: PlayStyle,
+    divisao: u8,
+    f: &FaixaDivisao,
+) -> i64 {
+    let dist = i64::from(rep.abs_diff(f.reputacao)).min(10_000);
+    let p_rep = i64::from(r.peso_reputacao) * (10_000 - dist) / 10_000;
+    let razao = ficha.pretensoes.salario.0.saturating_mul(10_000) / f.orcamento_salarial.max(1);
+    let p_sal = i64::from(r.peso_salario) * (20_000 - razao).clamp(0, 10_000) / 10_000;
+    let estado = if clube.estado.as_deref() == Some(ficha.estado_natal.as_str()) {
+        i64::from(r.bonus_estado_natal)
+    } else {
+        0
+    };
+    let penal = if divisao > ficha.pretensoes.divisao_minima {
+        i64::from(r.penalidade_divisao)
+    } else {
+        0
+    };
+    p_rep + afinidade(r, ficha.estilo, perfil) + p_sal + estado - penal
+}
+
+/// A diretoria cede ate a tolerancia; alem da ruptura, retira a proposta.
+pub enum Contraoferta {
+    Retirada,
+    Contra(Termos),
+}
+
+pub fn contraproposta(r: &OfertasRules, p: &Proposta, pedido: &Negociacao) -> Contraoferta {
+    let o = &p.termos;
+    let teto = |valor: Money, tol: u16| Money(valor.0.saturating_add(bps(valor.0, tol)));
+    if pedido.salario > teto(o.salario, r.ruptura_bps)
+        || pedido.orcamento > teto(o.orcamento, r.ruptura_bps)
+    {
+        return Contraoferta::Retirada;
+    }
+    let salario = pedido
+        .salario
+        .min(teto(o.salario, r.tolerancia_salario_bps));
+    let orcamento = pedido
+        .orcamento
+        .min(teto(o.orcamento, r.tolerancia_orcamento_bps));
+    Contraoferta::Contra(termos_de(
+        r,
+        p.divisao,
+        salario,
+        pedido.duracao_anos,
+        orcamento,
+    ))
+}
+
+fn item_de(world: &World, r: &OfertasRules, proposta: Proposta) -> Result<InboxItem, CoreError> {
+    Ok(InboxItem {
+        id: InboxItemId(0),
+        tipo: InboxKind::Proposta,
+        criado_em: world.data,
+        prazo: world.data.add_days(i32::from(r.prazo_dias))?,
+        urgente: false,
+        estado: InboxStatus::Pendente,
+        opcoes: opcoes_da_proposta(proposta.rodada < r.rodadas_negociacao),
+        proposta: Some(proposta),
+    })
+}
+
+fn criar(tmp: u32, item: InboxItem) -> Command {
+    Command::Create {
+        tmp: TmpRef(tmp),
+        entity: NewEntity::Inbox(item),
+    }
+}
+
+/// O que a `Career` pede hoje: posse de contrato vencido, resposta do usuario
+/// a propostas e, sem emprego nem proposta aberta, a nova leva.
+pub fn comandos_carreira(world: &World, seed: u64) -> Result<Vec<Command>, CoreError> {
+    let Some(coach_id) = world.tecnico_do_usuario() else {
+        return Ok(Vec::new());
+    };
+    let mut comandos: Vec<Command> = world
+        .contratos
+        .iter()
+        .filter(|(_, c)| {
+            c.coach_id == coach_id && c.start_date <= world.data && c.end_date > world.data
+        })
+        .filter(|(_, c)| match c.employer {
+            crate::EmployerKind::Clube(clube) => world
+                .clubes
+                .get(clube)
+                .is_ok_and(|club| club.tecnico != coach_id),
+            crate::EmployerKind::Selecao(_) => false,
+        })
+        .map(|(id, _)| Command::EfetivarContrato { contrato: id })
+        .collect();
+    let r = &world.regras_carreira()?.ofertas;
+    let abertas = |i: &InboxItem| i.proposta.is_some_and(|p| !p.processada);
+    let respondidas: Vec<(InboxItemId, &InboxItem)> = world
+        .inbox
+        .iter()
+        .filter(|(_, i)| abertas(i) && matches!(i.estado, InboxStatus::Respondido(_)))
+        .collect();
+    if let Some((id, _)) = respondidas
+        .iter()
+        .find(|(_, i)| i.estado == InboxStatus::Respondido(OPCAO_ACEITAR))
+    {
+        comandos.push(Command::AceitarProposta { item: *id });
+        return Ok(comandos);
+    }
+    for (n, (id, item)) in (0..).zip(&respondidas) {
+        let Some(proposta) = item.proposta else {
+            continue;
+        };
+        if let (InboxStatus::Respondido(OPCAO_NEGOCIAR), Some(pedido)) =
+            (item.estado, proposta.pedido)
+            && let Contraoferta::Contra(termos) = contraproposta(r, &proposta, &pedido)
+        {
+            let contra = Proposta {
+                termos,
+                rodada: proposta.rodada.saturating_add(1),
+                pedido: None,
+                processada: false,
+                ..proposta
+            };
+            comandos.push(criar(n, item_de(world, r, contra)?));
+        }
+        comandos.push(Command::EncerrarProposta { item: *id });
+    }
+    let sem_contrato = !world.contratos.iter().any(|(_, c)| c.coach_id == coach_id);
+    let ainda_aberta = world.inbox.iter().any(|(_, i)| {
+        abertas(i) && matches!(i.estado, InboxStatus::Pendente | InboxStatus::Respondido(_))
+    });
+    let ultima = world
+        .inbox
+        .iter()
+        .filter(|(_, i)| i.proposta.is_some())
+        .map(|(_, i)| i.criado_em)
+        .max();
+    let devida = match ultima {
+        None => true,
+        Some(d) => d.add_days(i32::from(r.nova_leva_dias))? <= world.data,
+    };
+    if world.modo == ModoJogo::Carreira && sem_contrato && !ainda_aberta && devida {
+        comandos.extend(nova_leva(world, seed, coach_id, r)?);
+    }
+    Ok(comandos)
+}
+
+fn nova_leva(
+    world: &World,
+    seed: u64,
+    coach_id: CoachId,
+    r: &OfertasRules,
+) -> Result<Vec<Command>, CoreError> {
+    let coach = world.tecnicos.get(coach_id)?;
+    let Some(ficha) = coach.ficha.as_ref() else {
+        return Ok(Vec::new());
+    };
+    let mut candidatos = Vec::new();
+    for (id, clube) in world.clubes.iter() {
+        let ocupado_pelo_usuario = world
+            .tecnicos
+            .get(clube.tecnico)
+            .is_ok_and(|c| c.controle == Controle::Usuario);
+        let divisao = divisao_do_clube(world, clube, r);
+        let sem_vaga = ficha.passado.is_none() && divisao < r.divisao_minima_sem_passado;
+        let Some(f) = faixa(r, divisao) else {
+            continue;
+        };
+        if ocupado_pelo_usuario || sem_vaga {
+            continue;
+        }
+        // o perfil do clube nao muda: a data do sorteio e a do inicio do jogo
+        let perfil = SeedTree::stream(
+            seed,
+            SystemTag::Carreira,
+            PROPOSITO_PERFIL,
+            world.data_inicial,
+            id.0,
+            None,
+        )
+        .below(ESTILOS.len() as u32)?;
+        let perfil = ESTILOS
+            .get(perfil as usize)
+            .copied()
+            .unwrap_or(ficha.estilo);
+        let pontos = escore(r, coach.reputacao, ficha, clube, perfil, divisao, f);
+        let mut desempate = SeedTree::stream(
+            seed,
+            SystemTag::Carreira,
+            PROPOSITO_DESEMPATE,
+            world.data,
+            id.0,
+            None,
+        );
+        candidatos.push((Reverse(pontos), desempate.next_u32(), id, divisao, f));
+    }
+    candidatos.sort_by_key(|&(p, d, id, ..)| (p, d, id));
+    let faixa_n = u32::from(r.propostas_max.saturating_sub(r.propostas_min)) + 1;
+    let n = u32::from(r.propostas_min)
+        + SeedTree::stream(
+            seed,
+            SystemTag::Carreira,
+            PROPOSITO_QUANTIDADE,
+            world.data,
+            coach_id.0,
+            None,
+        )
+        .below(faixa_n)?;
+    let mut comandos = Vec::new();
+    for (tmp, (_, _, clube, divisao, f)) in (0..).zip(candidatos.into_iter().take(n as usize)) {
+        let faixa_d = u32::from(r.duracao_max.saturating_sub(r.duracao_min)) + 1;
+        let duracao = r.duracao_min
+            + u8::try_from(
+                SeedTree::stream(
+                    seed,
+                    SystemTag::Carreira,
+                    PROPOSITO_DURACAO,
+                    world.data,
+                    clube.0,
+                    None,
+                )
+                .below(faixa_d)?,
+            )
+            .unwrap_or(0);
+        let termos = termos_de(
+            r,
+            divisao,
+            salario_de(r, f, coach.reputacao),
+            duracao,
+            Money(f.orcamento_transferencias),
+        );
+        let proposta = Proposta {
+            clube,
+            divisao,
+            meta_posicao: f.meta_posicao,
+            termos,
+            rodada: 0,
+            pedido: None,
+            processada: false,
+        };
+        comandos.push(criar(tmp, item_de(world, r, proposta)?));
+    }
+    Ok(comandos)
+}
+
+/// O contrato do `coach` com o clube, a partir de hoje (`inicio`).
+pub fn data_fim(inicio: Date, termos: &Termos) -> Result<Date, CoreError> {
+    inicio.add_days(365 * i32::from(termos.duracao_anos))
+}
+
+#[cfg(test)]
+#[path = "offers_tests.rs"]
+mod tests;

@@ -378,6 +378,10 @@ fn hex(bytes: &[u8]) -> String {
 /// Versao 19 (Story 3.6): `Calendario::cbf` e a formula do ranking nas regras
 /// de carreira.
 ///
+/// Versao 25 (Story 4.4): `World::contratos`, `World::modo`,
+/// `World::data_inicial`, `InboxItem::proposta`, `OfertasRules` e os comandos de
+/// proposta e escolha de clube.
+///
 /// Versao 24 (Story 4.3): `World::eventos`, `World::eventos_anterior` e
 /// `SaveOptions::prioridades`.
 ///

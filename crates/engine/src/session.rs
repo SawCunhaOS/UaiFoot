@@ -4,7 +4,7 @@ use std::ops::ControlFlow;
 
 use uaifoot_core::rules::Posture;
 use uaifoot_core::{
-    AberturaDeLigas, ClubId, Command, Date, EventPriority, FixedSaveOptions, GameEvent,
+    AberturaDeLigas, Career, ClubId, Command, Date, EventPriority, FixedSaveOptions, GameEvent,
     InboxItemId, LimiteTrocas, Lineup, MatchDay, MatchId, MatchInput, MatchResult, ModoJogo,
     OpcaoAjustavel, PlayerMatchRating, SimState, Stage, TiebreakMode, TipoPartida, UserCommand,
     Virada, World, apply, check_options, compute_match_ratings_for_result, default_systems,
@@ -231,7 +231,10 @@ impl GameSession {
         let virada = Virada {
             seed: abertura.seed,
         };
-        let systems = default_systems(&partidas, &abertura, &virada);
+        let carreira = Career {
+            seed: partidas.seed,
+        };
+        let systems = default_systems(&partidas, &abertura, &virada, &carreira);
         let eventos = run_day(&mut world, &systems)?;
         let autosave_devido = world.dias_desde_autosave >= u32::from(world.opcoes.autosave_dias);
         let stamp = self.stamp();

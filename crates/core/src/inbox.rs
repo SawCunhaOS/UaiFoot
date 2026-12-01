@@ -9,7 +9,7 @@ use uaifoot_rules::Position;
 use crate::match_sim::laws::pode_substituir;
 use crate::match_sim::state::fator_condicao;
 use crate::{
-    Date, EmCampo, InboxItemId, MatchPhase, MatchState, PlayerId, Setor, World,
+    Date, EmCampo, InboxItemId, MatchPhase, MatchState, PlayerId, Proposta, Setor, World,
     forca_efetiva_posicao, queda_condicao,
 };
 
@@ -193,6 +193,8 @@ pub struct InboxItem {
     pub urgente: bool,
     pub estado: InboxStatus,
     pub opcoes: Vec<InboxOption>,
+    /// A oferta, nos itens `Proposta`.
+    pub proposta: Option<Proposta>,
 }
 
 impl InboxItem {

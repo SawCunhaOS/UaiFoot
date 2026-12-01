@@ -92,6 +92,7 @@ fn regras() -> RuleSet {
                 },
             },
             ranking_cbf: None,
+            ofertas: Default::default(),
         },
         clubes: RegrasClube {
             estrangeiros_por_partida: 5,
@@ -199,6 +200,9 @@ pub(crate) fn world() -> Result<World, CoreError> {
         historico: Default::default(),
         eventos: Default::default(),
         eventos_anterior: Default::default(),
+        contratos: Default::default(),
+        modo: crate::ModoJogo::Carreira,
+        data_inicial: data,
     };
     for club in 0..8 {
         let elenco: Vec<PlayerId> = (0..11).map(|n| PlayerId(club * 11 + n)).collect();
@@ -757,6 +761,7 @@ fn match_day_is_identical_with_one_or_many_threads() -> TestResult {
                     &matches,
                     &crate::AberturaDeLigas { seed: 42 },
                     &crate::Virada { seed: 42 },
+                    &crate::Career { seed: 42 },
                 ),
             )
         })?;

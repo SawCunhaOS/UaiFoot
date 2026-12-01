@@ -191,6 +191,7 @@ fn com_item(urgente: bool, dias: i32) -> Result<(GameSession, InboxItemId), Box<
         urgente,
         estado: InboxStatus::Pendente,
         opcoes: opcoes_inbox(),
+        proposta: None,
     };
     apply(
         &mut estado.world,
@@ -223,10 +224,12 @@ fn resposta_valida_libera_e_invalida_nao_muda_nada() -> TestResult {
         UserCommand::Responder {
             id,
             opcao: InboxOptionId(9),
+            negociacao: None,
         },
         UserCommand::Responder {
             id: InboxItemId(77),
             opcao: InboxOptionId(1),
+            negociacao: None,
         },
     ] {
         let erro = s.send(ruim).err().ok_or("deveria recusar")?;
@@ -239,6 +242,7 @@ fn resposta_valida_libera_e_invalida_nao_muda_nada() -> TestResult {
     s.send(UserCommand::Responder {
         id,
         opcao: InboxOptionId(1),
+        negociacao: None,
     })?;
     let (eventos, _) = s.advance()?.fechado()?;
     assert_eq!(
@@ -254,6 +258,7 @@ fn resposta_valida_libera_e_invalida_nao_muda_nada() -> TestResult {
     let erro = s.send(UserCommand::Responder {
         id,
         opcao: InboxOptionId(1),
+        negociacao: None,
     });
     assert!(erro.is_err());
     Ok(())
@@ -319,6 +324,7 @@ fn criacao_invalida_e_recusada_sem_mutar() -> TestResult {
             urgente: true,
             estado: InboxStatus::Pendente,
             opcoes,
+            proposta: None,
         };
         let antes = estado.world.clone();
         let erro = apply(
@@ -343,6 +349,7 @@ fn segunda_resposta_ao_mesmo_item_e_recusada_no_envio() -> TestResult {
     let resp = |o| UserCommand::Responder {
         id,
         opcao: InboxOptionId(o),
+        negociacao: None,
     };
     s.send(resp(1))?;
     let erro = s.send(resp(2)).err().ok_or("deveria recusar")?;
@@ -373,11 +380,86 @@ fn respondido_no_dia_do_prazo_nao_expira() -> TestResult {
     s.send(UserCommand::Responder {
         id,
         opcao: InboxOptionId(1),
+        negociacao: None,
     })?;
     s.advance()?.fechado()?;
     assert_eq!(
         s.sim_state().world.inbox.get(id)?.estado,
         InboxStatus::Respondido(InboxOptionId(1))
+    );
+    Ok(())
+}
+
+// Story 4.4: propostas iniciais e escolha de clube
+
+#[test]
+fn carreira_gera_propostas_aceita_e_assume_no_dia_seguinte() -> TestResult {
+    use uaifoot_engine::{EmployerKind, OPCAO_ACEITAR, UserCommand, carreira_view, load};
+    let mut s = criar(ficha())?;
+    s.advance()?;
+    let view = carreira_view(&s.sim_state().world);
+    assert!((3..=5).contains(&view.propostas.len()));
+    assert!(view.contrato.is_none());
+    let escolhida = view.propostas.first().ok_or("sem proposta")?;
+    s.send(UserCommand::Responder {
+        id: escolhida.item,
+        opcao: OPCAO_ACEITAR,
+        negociacao: None,
+    })?;
+    s.advance()?;
+    let contrato = carreira_view(&s.sim_state().world)
+        .contrato
+        .ok_or("sem contrato")?;
+    assert_eq!(contrato.employer, EmployerKind::Clube(escolhida.clube));
+    let coach = s
+        .sim_state()
+        .world
+        .tecnico_do_usuario()
+        .ok_or("sem tecnico")?;
+    assert_ne!(
+        s.sim_state().world.clubes.get(escolhida.clube)?.tecnico,
+        coach
+    );
+    s.advance()?;
+    assert_eq!(
+        s.sim_state().world.clubes.get(escolhida.clube)?.tecnico,
+        coach
+    );
+    // o save leva o contrato e a posse
+    let carregada = load(&s.save()?)?;
+    assert_eq!(carregada.content_hash()?, s.content_hash()?);
+    Ok(())
+}
+
+#[test]
+fn modo_livre_assume_qualquer_clube_no_dia_zero() -> TestResult {
+    use uaifoot_engine::{ClubId, ModoJogo, UserCommand};
+    let livre = FixedSaveOptions {
+        modo: ModoJogo::Livre,
+        ..opcoes()
+    };
+    let mut s = new_game_com_ficha(&pack()?, 42, livre, "padrao", ficha())?;
+    s.send(UserCommand::EscolherClube { clube: ClubId(2) })?;
+    s.advance()?;
+    let coach = s
+        .sim_state()
+        .world
+        .tecnico_do_usuario()
+        .ok_or("sem tecnico")?;
+    assert_eq!(s.sim_state().world.clubes.get(ClubId(2))?.tecnico, coach);
+    let erro = s
+        .send(UserCommand::EscolherClube { clube: ClubId(3) })
+        .err()
+        .ok_or("fora do dia 0")?;
+    assert!(
+        erro.to_string().contains("escolha_clube_invalida"),
+        "{erro}"
+    );
+    // no modo carreira o comando nunca entra
+    let mut c = criar(ficha())?;
+    assert!(
+        c.send(UserCommand::EscolherClube { clube: ClubId(2) })
+            .is_err()
     );
     Ok(())
 }

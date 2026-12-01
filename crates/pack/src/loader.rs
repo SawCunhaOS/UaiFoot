@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 
 use uaifoot_core::{
     Arena, Club, ClubId, Coach, CoachId, Competition, CompetitionId, Date, EntityId,
-    FixedSaveOptions, Fixture, IdCounters, MatchId, NameTable, Nation, NationId, Player, PlayerId,
-    PlayerState, Referee, RefereeId, Sampling, SaveOptions, SeedTree, SimState, Slug, Stadium,
-    StadiumId, SystemTag, TipoPartida, World,
+    FixedSaveOptions, Fixture, IdCounters, MatchId, ModoJogo, NameTable, Nation, NationId, Player,
+    PlayerId, PlayerState, Referee, RefereeId, Sampling, SaveOptions, SeedTree, SimState, Slug,
+    Stadium, StadiumId, SystemTag, TipoPartida, World,
 };
 use uaifoot_rules::{Calendario, CompetitionDef, PlayerRulesDef, RuleSet};
 
@@ -249,7 +249,7 @@ pub fn instantiate_sim_state(
         motivo: "date invalida".to_owned(),
     })?;
     let pack_id = pack.manifest.pack_id.clone();
-    let world = world(pack, seed, data)?;
+    let world = world(pack, seed, data, opcoes_fixas.modo)?;
     if let Some(selecao) = opcoes_fixas.selecao_alvo {
         world.selecoes.get(selecao)?;
     }
@@ -264,7 +264,7 @@ pub fn instantiate_sim_state(
 }
 
 /// Converte o pack em mundo. Nomes sao internados em ordem de tipo e de ID.
-fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
+fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, PackError> {
     let slug = |id: String| Slug::try_from(id).map(Some);
     let mut nomes = NameTable::default();
 
@@ -454,6 +454,9 @@ fn world(pack: Pack, seed: u64, data: Date) -> Result<World, PackError> {
         historico: Default::default(),
         eventos: Default::default(),
         eventos_anterior: Default::default(),
+        contratos: Default::default(),
+        modo,
+        data_inicial: data,
     })
 }
 

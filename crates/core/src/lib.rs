@@ -23,7 +23,11 @@ pub mod world;
 
 pub use apply::{AllocatedId, Applied, apply, apply_stage_batch, check_options};
 pub use arena::Arena;
-pub use career::{reputacao_inicial, validar_ficha};
+pub use career::{
+    Career, Contraoferta, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Proposta,
+    comandos_carreira, contraproposta, data_fim, divisao_do_clube, faixa, opcoes_da_proposta,
+    reputacao_inicial, salario_de, termos_de, validar_ficha,
+};
 pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand};
 pub use competitions::{
     AberturaDeLigas, Agenda, Artilheiro, CalendarError, Candidato, Chave, ClubStats,
@@ -37,10 +41,11 @@ pub use competitions::{
 };
 pub use cycle::{MatchDay, PostMatch, default_systems, run_day};
 pub use entities::{
-    AtributosTecnico, Attributes, Club, Coach, Controle, Cores, Ficha, GoalkeeperAttrs, Licenca,
-    MAX_HISTORICO_NOTAS, MAX_JANELA_FORMA, MentalAttrs, Nation, NivelPassado, PassadoAtleta,
-    PhysicalAttrs, Player, PlayerState, Pretensoes, Referee, SeasonRatingStats, Setor, Stadium,
-    TechnicalAttrs, Uniforme, VarEfetivo, escalar_arbitro, forca_efetiva_posicao, var_efetivo,
+    AtributosTecnico, Attributes, Club, Coach, Contract, Controle, Cores, EmployerKind, Ficha,
+    GoalkeeperAttrs, Licenca, MAX_HISTORICO_NOTAS, MAX_JANELA_FORMA, MentalAttrs, Nation,
+    NivelPassado, PassadoAtleta, PhysicalAttrs, Player, PlayerState, Pretensoes, Referee,
+    SeasonRatingStats, Setor, Stadium, TechnicalAttrs, Termos, Uniforme, VarEfetivo,
+    escalar_arbitro, forca_efetiva_posicao, var_efetivo,
 };
 pub use error::{CoreError, FichaError, RolloverError};
 pub use events::{EventKind, EventPriority, GameEvent, GameEventKind, Lance, LanceComissao};

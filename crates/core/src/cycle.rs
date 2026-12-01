@@ -1,11 +1,12 @@
 //! O ciclo fixo do dia: etapas-barreira sobre [`World`].
 
 use crate::{
-    AberturaDeLigas, Atuacao, Command, CoreError, DailyRecovery, EventPriority, Fixture, GameEvent,
-    GameEventKind, InboxStatus, LimiteTrocas, MatchId, MatchInput, OrderKey, PostMatchRecovery,
-    Ref, RegistroDeLigas, Stage, System, SystemTag, UserCommand, Virada, World, apply,
-    apply_stage_batch, compute_match_ratings, desempate_da_partida, escalar, escalar_arbitro,
-    par_map_sorted, partidas_do_dia, politica_padrao_item, queda_condicao, simular,
+    AberturaDeLigas, Atuacao, Career, Command, CoreError, DailyRecovery, EventPriority, Fixture,
+    GameEvent, GameEventKind, InboxStatus, LimiteTrocas, MatchId, MatchInput, OrderKey,
+    PostMatchRecovery, Ref, RegistroDeLigas, Stage, System, SystemTag, UserCommand, Virada, World,
+    apply, apply_stage_batch, compute_match_ratings, desempate_da_partida, escalar,
+    escalar_arbitro, par_map_sorted, partidas_do_dia, politica_padrao_item, queda_condicao,
+    simular,
 };
 
 impl Stage {
@@ -148,10 +149,16 @@ impl System for UserCommands {
                 jogador: *jogador,
                 numero: *numero,
             },
-            UserCommand::Responder { id, opcao } => Command::ResponderInbox {
+            UserCommand::Responder {
+                id,
+                opcao,
+                negociacao,
+            } => Command::ResponderInbox {
                 id: *id,
                 opcao: *opcao,
+                negociacao: *negociacao,
             },
+            UserCommand::EscolherClube { clube } => Command::EscolherClube { clube: *clube },
         });
         let dequeue = Command::Dequeue {
             quantidade: queue.len(),
@@ -413,7 +420,8 @@ pub fn default_systems<'a>(
     partidas: &'a MatchDay,
     abertura: &'a AberturaDeLigas,
     virada: &'a Virada,
-) -> [&'a dyn System; 11] {
+    carreira: &'a Career,
+) -> [&'a dyn System; 12] {
     [
         &UserCommands,
         abertura,
@@ -422,6 +430,7 @@ pub fn default_systems<'a>(
         &RegistroDeLigas,
         &PostMatchRecovery,
         &DailyRecovery,
+        carreira,
         &ExpiracaoInbox,
         &Milestone(
             Stage::DayReport,

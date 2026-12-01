@@ -9,11 +9,15 @@ use crate::competitions::{
 use crate::tactics::{check_escalacao, check_estrutura, check_numeracao};
 use crate::{
     Chave, ClubId, Coach, CoachId, Command, CompetitionId, Confronto, CoreError, EntityId,
-    EventPriority, FaseId, FullSeasonHistory, GameEventKind, InboxItemId, InboxOptionId,
+    EventPriority, FaseId, FullSeasonHistory, GameEventKind, InboxItemId, InboxKind, InboxOptionId,
     InboxStatus, Liga, MatchId, NewEntity, OpcaoAjustavel, OrderKey, PlayerId, Ref, StadiumId,
     Sumula, SystemTag, TmpRef, UserCommand, VagasContinentais, World,
 };
-use crate::{Controle, Ficha, FichaError, reputacao_inicial, validar_ficha};
+use crate::{
+    Contract, ContractId, Controle, EmployerKind, Ficha, FichaError, ModoJogo, Money, Negociacao,
+    OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Termos, data_fim, divisao_do_clube, faixa,
+    reputacao_inicial, salario_de, termos_de, validar_ficha,
+};
 
 const MORAL_MIN: i64 = 0;
 const MORAL_MAX: i64 = 100;
@@ -298,8 +302,15 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
         }
         Command::ArquivarTemporada(arquivo) => arquivar(world, *arquivo)?,
         Command::CompactarTemporada { temporada } => compactar(world, temporada)?,
-        Command::ResponderInbox { id, opcao } => {
+        Command::ResponderInbox {
+            id,
+            opcao,
+            negociacao,
+        } => {
             resolver_inbox(world, id, opcao, InboxStatus::Respondido(opcao))?;
+            if let Some(proposta) = world.inbox.get_mut(id)?.proposta.as_mut() {
+                proposta.pedido = negociacao;
+            }
             return Ok(Applied::Event {
                 priority: EventPriority::Feed,
                 kind: GameEventKind::InboxRespondido { item: id, opcao },
@@ -312,6 +323,17 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
                 kind: GameEventKind::InboxExpirado { item: id, opcao },
             });
         }
+        Command::EscolherClube { clube } => escolher_clube(world, clube)?,
+        Command::AceitarProposta { item } => aceitar_proposta(world, item)?,
+        Command::EncerrarProposta { item } => {
+            let proposta = world.inbox.get_mut(item)?.proposta.as_mut();
+            proposta
+                .ok_or(CoreError::PropostaInvalida {
+                    motivo: "item sem proposta",
+                })?
+                .processada = true;
+        }
+        Command::EfetivarContrato { contrato } => efetivar_contrato(world, contrato)?,
     }
     Ok(Applied::Nothing)
 }
@@ -343,7 +365,11 @@ fn check_user_command(
     match comando {
         UserCommand::Registrar { .. } => Ok(()),
         UserCommand::DefinirOpcao(opcao) => check_option(world, opcao),
-        UserCommand::Responder { id, opcao } => {
+        UserCommand::Responder {
+            id,
+            opcao,
+            negociacao,
+        } => {
             // duas respostas ao mesmo item: a segunda falharia no dia
             let repetida = anteriores
                 .iter()
@@ -351,7 +377,19 @@ fn check_user_command(
             if repetida {
                 return Err(CoreError::InboxRespostaInvalida { item: id.0 });
             }
-            check_resposta(world, *id, *opcao).map(drop)
+            check_resposta(world, *id, *opcao)?;
+            check_negociacao(world, *id, *opcao, negociacao.as_ref())
+        }
+        UserCommand::EscolherClube { clube } => {
+            if anteriores
+                .iter()
+                .any(|c| matches!(c, UserCommand::EscolherClube { .. }))
+            {
+                return Err(CoreError::EscolhaClubeInvalida {
+                    motivo: "clube ja escolhido na fila",
+                });
+            }
+            check_escolha(world, *clube)
         }
         UserCommand::DefinirEscalacao { clube, escalacao } => {
             check_escalacao(world, *clube, escalacao)
@@ -822,6 +860,166 @@ fn check_resposta(world: &World, id: InboxItemId, opcao: InboxOptionId) -> Resul
     }
 }
 
+/// O pedido de ajuste so existe em `Negociar` de uma proposta, e cabe nas
+/// faixas do pack.
+fn check_negociacao(
+    world: &World,
+    id: InboxItemId,
+    opcao: InboxOptionId,
+    pedido: Option<&Negociacao>,
+) -> Result<(), CoreError> {
+    let proposta = world.inbox.get(id)?.proposta;
+    let invalida = |motivo| CoreError::NegociacaoInvalida { motivo };
+    match (proposta.is_some() && opcao == OPCAO_NEGOCIAR, pedido) {
+        (false, None) => Ok(()),
+        (false, Some(_)) => Err(invalida("so Negociar leva pedido")),
+        (true, None) => Err(invalida("Negociar exige o pedido")),
+        (true, Some(n)) => {
+            let r = &world.regras_carreira()?.ofertas;
+            if n.salario <= Money::ZERO || n.orcamento < Money::ZERO {
+                Err(invalida("valores fora da faixa"))
+            } else if !(r.duracao_min..=r.duracao_max).contains(&n.duracao_anos) {
+                Err(invalida("duracao fora da faixa"))
+            } else {
+                Ok(())
+            }
+        }
+    }
+}
+
+/// So no modo livre, no dia 0, para o tecnico do usuario ainda sem contrato.
+fn check_escolha(world: &World, clube: ClubId) -> Result<(), CoreError> {
+    let recusa = |motivo| CoreError::EscolhaClubeInvalida { motivo };
+    if world.modo != ModoJogo::Livre {
+        return Err(recusa("so no modo livre"));
+    }
+    if world.data != world.data_inicial {
+        return Err(recusa("so no dia 0"));
+    }
+    let coach = world
+        .tecnico_do_usuario()
+        .ok_or(recusa("sem tecnico do usuario"))?;
+    if world.contratos.iter().any(|(_, c)| c.coach_id == coach) {
+        return Err(recusa("tecnico ja tem contrato"));
+    }
+    world.clubes.get(clube)?;
+    Ok(())
+}
+
+/// Grava o contrato de clube de `coach` e devolve o seu ID.
+fn firmar(
+    world: &mut World,
+    coach: CoachId,
+    clube: ClubId,
+    termos: Termos,
+    inicio: crate::Date,
+) -> Result<(), CoreError> {
+    let fim = data_fim(inicio, &termos)?;
+    let id = ContractId(world.ids.contract);
+    let next = following(id)?;
+    let contrato = Contract {
+        id,
+        coach_id: coach,
+        employer: EmployerKind::Clube(clube),
+        start_date: inicio,
+        end_date: fim,
+        salary: termos.salario,
+        club_buyout: termos.multa_clube,
+        coach_buyout: termos.multa_tecnico,
+        goal_bonus: termos.bonus_meta,
+        transfer_budget: termos.orcamento,
+        autonomy: termos.autonomia,
+        exclusive_to_club: termos.exclusividade,
+    };
+    world.contratos.insert(id, contrato)?;
+    world.ids.contract = next;
+    Ok(())
+}
+
+/// Modo livre, dia 0: contrato padrao do pack e posse imediata.
+fn escolher_clube(world: &mut World, clube: ClubId) -> Result<(), CoreError> {
+    check_escolha(world, clube)?;
+    let coach = world
+        .tecnico_do_usuario()
+        .ok_or(CoreError::EscolhaClubeInvalida {
+            motivo: "sem tecnico do usuario",
+        })?;
+    let r = &world.regras_carreira()?.ofertas;
+    let divisao = divisao_do_clube(world, world.clubes.get(clube)?, r);
+    let f = faixa(r, divisao).ok_or(CoreError::PropostaInvalida {
+        motivo: "pack sem faixas de divisao",
+    })?;
+    let reputacao = world.tecnicos.get(coach)?.reputacao;
+    let termos = termos_de(
+        r,
+        divisao,
+        salario_de(r, f, reputacao),
+        r.duracao_padrao,
+        Money(f.orcamento_transferencias),
+    );
+    let inicio = world.data;
+    firmar(world, coach, clube, termos, inicio)?;
+    world.clubes.get_mut(clube)?.tecnico = coach;
+    Ok(())
+}
+
+/// Firma o contrato da proposta aceita, com posse em D+1, e expira as demais.
+fn aceitar_proposta(world: &mut World, item: InboxItemId) -> Result<(), CoreError> {
+    let invalida = |motivo| CoreError::PropostaInvalida { motivo };
+    let it = world.inbox.get(item)?;
+    let proposta = it.proposta.ok_or(invalida("item sem proposta"))?;
+    if it.estado != InboxStatus::Respondido(OPCAO_ACEITAR) || proposta.processada {
+        return Err(CoreError::InboxRespostaInvalida { item: item.0 });
+    }
+    let coach = world
+        .tecnico_do_usuario()
+        .ok_or(invalida("sem tecnico do usuario"))?;
+    if world.contratos.iter().any(|(_, c)| c.coach_id == coach) {
+        return Err(invalida("tecnico ja tem contrato"));
+    }
+    world.clubes.get(proposta.clube)?;
+    let inicio = world.data.add_days(1)?;
+    firmar(world, coach, proposta.clube, proposta.termos, inicio)?;
+    let demais: Vec<InboxItemId> = world
+        .inbox
+        .iter()
+        .filter(|(id, i)| {
+            *id != item
+                && i.proposta.is_some_and(|p| !p.processada)
+                && matches!(i.estado, InboxStatus::Pendente | InboxStatus::Respondido(_))
+        })
+        .map(|(id, _)| id)
+        .collect();
+    for id in demais {
+        let outra = world.inbox.get_mut(id)?;
+        outra.estado = InboxStatus::Expirado(OPCAO_RECUSAR);
+        if let Some(p) = outra.proposta.as_mut() {
+            p.processada = true;
+        }
+    }
+    if let Some(p) = world.inbox.get_mut(item)?.proposta.as_mut() {
+        p.processada = true;
+    }
+    Ok(())
+}
+
+/// A posse chegou: o clube do contrato passa a ter o tecnico.
+fn efetivar_contrato(world: &mut World, contrato: ContractId) -> Result<(), CoreError> {
+    let c = *world.contratos.get(contrato)?;
+    let EmployerKind::Clube(clube) = c.employer else {
+        return Err(CoreError::PropostaInvalida {
+            motivo: "contrato de selecao nao assume clube",
+        });
+    };
+    if c.start_date > world.data {
+        return Err(CoreError::PropostaInvalida {
+            motivo: "a posse ainda nao chegou",
+        });
+    }
+    world.clubes.get_mut(clube)?.tecnico = c.coach_id;
+    Ok(())
+}
+
 /// Valida e grava o novo estado do item; em erro nada muda.
 fn resolver_inbox(
     world: &mut World,
@@ -859,6 +1057,14 @@ fn create(world: &mut World, entity: NewEntity) -> Result<AllocatedId, CoreError
             Ok(AllocatedId::Stadium(id))
         }
         NewEntity::Inbox(mut item) => {
+            if let Some(proposta) = &item.proposta {
+                world.clubes.get(proposta.clube)?;
+                if item.tipo != InboxKind::Proposta {
+                    return Err(CoreError::InboxItemInvalido {
+                        motivo: "proposta em item que nao e Proposta",
+                    });
+                }
+            }
             let motivo = if item.opcoes.is_empty() {
                 Some("sem opcoes")
             } else if item

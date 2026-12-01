@@ -14,11 +14,11 @@ use uaifoot_core::RolloverError;
 use uaifoot_core::rules::Attribute;
 use uaifoot_core::rules::DiaDoAno;
 use uaifoot_core::{
-    AberturaDeLigas, Arena, Attributes, Campo, Command, CompetitionId, CoreError, Date, Dono,
-    EventPriority, GameEvent, GameEventKind, GoalkeeperAttrs, LimiteTrocas, MatchDay, MatchId,
-    MatchInput, MatchResult, MentalAttrs, NewEntity, PhysicalAttrs, PlayerId, PlayerState, Ref,
-    RefereeId, Setor, Stadium, StadiumId, Stage, System, SystemTag, TechnicalAttrs, TiebreakMode,
-    TipoPartida, TmpRef, VarEfetivo, Virada, World, agregado, apply, check_options,
+    AberturaDeLigas, Arena, Attributes, Campo, Career, Command, CompetitionId, CoreError, Date,
+    Dono, EventPriority, GameEvent, GameEventKind, GoalkeeperAttrs, LimiteTrocas, MatchDay,
+    MatchId, MatchInput, MatchResult, MentalAttrs, NewEntity, PhysicalAttrs, PlayerId, PlayerState,
+    Ref, RefereeId, Setor, Stadium, StadiumId, Stage, System, SystemTag, TechnicalAttrs,
+    TiebreakMode, TipoPartida, TmpRef, VarEfetivo, Virada, World, agregado, apply, check_options,
     default_systems, escalar_arbitro, escalar_automatico, forca_efetiva_posicao, par_map_sorted,
     resolve_tie, run_day, simular, var_efetivo,
 };
@@ -296,7 +296,7 @@ fn parallel_systems_agree_between_thread_counts() -> TestResult {
         let matches = MatchDay { seed: 42 };
         let opening = AberturaDeLigas { seed: 42 };
         let virada = Virada { seed: 42 };
-        let defaults = default_systems(&matches, &opening, &virada);
+        let defaults = default_systems(&matches, &opening, &virada, &Career { seed: 42 });
         let mut systems: Vec<&dyn System> = vec![&market, &career];
         systems.extend(defaults);
         let events = pool(threads)?.install(|| -> Result<_, CoreError> {
@@ -766,6 +766,9 @@ fn every_mutable_field_has_one_owner() -> TestResult {
         historico: _,
         eventos: _,
         eventos_anterior: _,
+        contratos: _,
+        modo: _,
+        data_inicial: _,
     } = world;
     let table: Vec<(Campo, Dono)> = Campo::ALL.iter().map(|&c| (c, c.dono())).collect();
     let club = Dono::Etapa(Stage::Club);
@@ -810,6 +813,9 @@ fn every_mutable_field_has_one_owner() -> TestResult {
             (Campo::Inbox, Dono::Etapa(Stage::ComandosDoUsuario)),
             (Campo::InboxExpiracao, Dono::Etapa(Stage::DayReport)),
             (Campo::Eventos, Dono::Fechamento),
+            (Campo::Contratos, Dono::Etapa(Stage::Career)),
+            (Campo::ClubeTecnico, Dono::Etapa(Stage::Career)),
+            (Campo::InboxProposta, Dono::Etapa(Stage::Career)),
         ]
     );
     Ok(())
@@ -1829,7 +1835,7 @@ fn brackets_and_shootouts_are_deterministic_across_thread_counts() -> TestResult
         let matches = MatchDay { seed };
         let opening = AberturaDeLigas { seed };
         let virada = Virada { seed };
-        let systems = default_systems(&matches, &opening, &virada);
+        let systems = default_systems(&matches, &opening, &virada, &Career { seed: 42 });
         pool(threads)?.install(|| -> Result<_, CoreError> {
             for _ in 0..11 {
                 run_day(&mut state.world, &systems)?;
@@ -2004,7 +2010,7 @@ fn season_rollover_is_deterministic_across_thread_counts() -> TestResult {
         let matches = MatchDay { seed: 42 };
         let opening = AberturaDeLigas { seed: 42 };
         let virada = Virada { seed: 42 };
-        let systems = default_systems(&matches, &opening, &virada);
+        let systems = default_systems(&matches, &opening, &virada, &Career { seed: 42 });
         pool(threads)?.install(|| -> Result<_, CoreError> {
             for _ in 0..764 {
                 run_day(&mut state.world, &systems)?;

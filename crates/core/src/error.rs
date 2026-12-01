@@ -69,6 +69,12 @@ pub enum CoreError {
     InboxRespostaInvalida { item: u32 },
     #[error("inbox.item_invalido: {motivo}")]
     InboxItemInvalido { motivo: &'static str },
+    #[error("carreira.escolha_clube_invalida: {motivo}")]
+    EscolhaClubeInvalida { motivo: &'static str },
+    #[error("carreira.negociacao_invalida: {motivo}")]
+    NegociacaoInvalida { motivo: &'static str },
+    #[error("carreira.proposta_invalida: {motivo}")]
+    PropostaInvalida { motivo: &'static str },
     #[error("contador de {kind} esgotado")]
     IdsEsgotados { kind: &'static str },
 }

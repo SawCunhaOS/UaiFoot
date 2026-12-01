@@ -2,7 +2,17 @@
 title: "Story 4.4: Propostas iniciais de clubes"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+followup_review_recommended: false
+deferred:
+  - summary: >-
+      Contrato expirado (end_date) nunca encerra o vínculo: sem novas ofertas e sem limpar Club::tecnico.
+    evidence: |-
+      `sem_contrato` e `aceitar_proposta` consideram qualquer contrato existente, sem olhar `end_date`; tratado pela história 4.7 (contrato e troca de clube).
+    location: >-
+      crates/core/src/career/offers.rs
+    severity: medium
+baseline_revision: '96c03fe7de6a381e40c0ab5ddb9730d0e94f6fef'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -64,6 +74,16 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-01 — Review pass
+- verdicts: 36 findings agrupados por causa — high 0, medium 2, low 9, false 1, maybe-false 0
+- findings:
+  - `[medium]` `patch` cláusulas do `Contract`, `divisao_do_clube` com competições reais, expiração de proposta e teto/ruptura de orçamento sem teste (Gap, Blind) — 4 testes em `offers_tests.rs`; mapeamento do código já correto
+  - `[low]` `patch` `proposta.rodada + 1` sem saturação (Blind) — `saturating_add(1)`
+  - `[medium]` `defer` contrato expirado não encerra vínculo nem gera novas ofertas (Blind, Edge, Gap) — pertence à história 4.7; registrado em `deferred`
+  - `[low]` `reject` tabela de donos de campo vs. escritores (Blind, Edge) — o teste de determinismo de donos passa; ordem dos estágios mantém escritor único por dia
+  - `[low]` `reject` validação de `OfertasRules`/`create` de proposta, `AceitarProposta` falhando em lote, `regras_carreira` pega o menor id, `data_fim` de 365 dias, ausência de eventos de feed, não-exposição no CLI/web, clubes "sem técnico" interpretados como "não ocupados pelo usuário", `peso_estilo` sem uso, docs imprecisas — sem caminho alcançável com pack válido ou fora do escopo da história
+  - `[false]` `reject` `try_run` engolindo erro — caminho só ocorre com pack sem regras de oferta, comentário coerente
+
 ## Design Notes
 
 A elegibilidade calcula um escore inteiro por clube vago somando aderência de reputação, afinidade `estilo × perfil`, razão `salario_pedido × orcamento_salarial` e bônus se `club.state == coach.home_state`, ordenando com desempate determinístico por `SeedTree` e `ClubId`. Negociações ajustam salário, duração e orçamento dentro de limites de tolerância da diretoria em até uma ou duas rodadas antes de encerrar ou contrapor.
@@ -90,3 +110,12 @@ pub struct Contract {
 **Commands:**
 - `cargo test -p uaifoot-core career::offers` -- expected: geração 3–5, restrição sem passado, contraproposta, posse D+1 e modo livre passando
 - `cargo test -p uaifoot-core determinism` -- expected: mesma seed produz exatamente as mesmas propostas e contrapropostas
+
+## Auto Run Result
+
+Status: done
+
+- Resumo: `OfertasRules`, `Contract`, sistema `Career` gerando 3–5 propostas na caixa, negociação com contraproposta/ruptura, aceite com posse em D+1, `EscolherClube` no modo livre, `carreira_view`, save v25.
+- Revisão: 1 patch medium (testes) e 1 low aplicados; 1 item adiado (expiração de contrato → 4.7); demais rejeitados (ver log).
+- Verificação: fmt, clippy -D warnings, `cargo test --workspace` (440 ok), `cargo deny check` passaram.
+- Riscos residuais: propostas não são urgentes (não bloqueiam `advance`); perfil de clube sorteado por seed (pack sem dados); `regras_carreira` usa o menor id de rule set.

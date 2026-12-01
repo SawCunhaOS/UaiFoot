@@ -4,10 +4,11 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Atuacao, ClubId, CompetitionId, CoreError, Date, EntityId, Escalacao, EventPriority, FaseId,
-    Ficha, Fixture, FullSeasonHistory, GameEvent, GameEventKind, InboxItem, InboxItemId,
-    InboxOptionId, LeagueRecord, MatchId, MatchResult, OpcaoAjustavel, Player, PlayerId,
-    PlayerMatchRating, Stadium, StadiumId, SystemTag, TmpRef, VagasContinentais, World,
+    Atuacao, ClubId, CompetitionId, ContractId, CoreError, Date, EntityId, Escalacao,
+    EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent, GameEventKind, InboxItem,
+    InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult, Negociacao, OpcaoAjustavel,
+    Player, PlayerId, PlayerMatchRating, Stadium, StadiumId, SystemTag, TmpRef, VagasContinentais,
+    World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -45,10 +46,16 @@ pub enum UserCommand {
         numero: u8,
     },
     /// Responde um item pendente da caixa de entrada com uma das suas opcoes.
+    ///
+    /// Em uma proposta, `Negociar` exige `negociacao` e as demais opcoes a
+    /// recusam.
     Responder {
         id: InboxItemId,
         opcao: InboxOptionId,
+        negociacao: Option<Negociacao>,
     },
+    /// Modo livre, no dia 0: assume o clube com o contrato padrao do pack.
+    EscolherClube { clube: ClubId },
 }
 
 /// Entidade existente ou criada antes no mesmo lote pelo mesmo [`SystemTag`].
@@ -223,12 +230,22 @@ pub enum Command {
     ResponderInbox {
         id: InboxItemId,
         opcao: InboxOptionId,
+        negociacao: Option<Negociacao>,
     },
     /// O prazo venceu: o item passa a expirado com a opcao da politica padrao.
     ExpirarInbox {
         id: InboxItemId,
         opcao: InboxOptionId,
     },
+    /// Modo livre no dia 0: o usuario assume o clube de imediato, com o
+    /// contrato padrao do pack.
+    EscolherClube { clube: ClubId },
+    /// Firma o contrato da proposta aceita (posse em D+1) e expira as demais.
+    AceitarProposta { item: InboxItemId },
+    /// Marca a proposta como tratada pela `Career`.
+    EncerrarProposta { item: InboxItemId },
+    /// A posse chegou: o tecnico passa a ser o do clube do contrato.
+    EfetivarContrato { contrato: ContractId },
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -273,6 +290,10 @@ pub enum CommandKindTag {
     CompactarTemporada,
     ResponderInbox,
     ExpirarInbox,
+    EscolherClube,
+    AceitarProposta,
+    EncerrarProposta,
+    EfetivarContrato,
 }
 
 impl Command {
@@ -316,6 +337,10 @@ impl Command {
             Self::CompactarTemporada { .. } => CommandKindTag::CompactarTemporada,
             Self::ResponderInbox { .. } => CommandKindTag::ResponderInbox,
             Self::ExpirarInbox { .. } => CommandKindTag::ExpirarInbox,
+            Self::EscolherClube { .. } => CommandKindTag::EscolherClube,
+            Self::AceitarProposta { .. } => CommandKindTag::AceitarProposta,
+            Self::EncerrarProposta { .. } => CommandKindTag::EncerrarProposta,
+            Self::EfetivarContrato { .. } => CommandKindTag::EfetivarContrato,
         }
     }
 
@@ -343,6 +368,9 @@ impl Command {
             | Self::ActivateCompetitionDef { competicao, .. } => competicao.0,
             Self::CompactarTemporada { temporada } => u32::from(*temporada),
             Self::ResponderInbox { id, .. } | Self::ExpirarInbox { id, .. } => id.0,
+            Self::AceitarProposta { item } | Self::EncerrarProposta { item } => item.0,
+            Self::EfetivarContrato { contrato } => contrato.0,
+            Self::EscolherClube { clube } => clube.0,
             Self::DefinirOpcao(_)
             | Self::Enqueue(_)
             | Self::Dequeue { .. }

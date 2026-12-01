@@ -11,8 +11,8 @@ pub mod laws;
 pub mod player_rules;
 
 pub use career_rules::{
-    CbfRankingRules, PesosAtributos, PesosLicenca, PesosPassado, RegrasCarreira,
-    ReputacaoInicialRules,
+    CbfRankingRules, FaixaDivisao, OfertasRules, PesosAtributos, PesosLicenca, PesosPassado,
+    RegrasCarreira, ReputacaoInicialRules,
 };
 pub use club_rules::RegrasClube;
 pub use competition::{

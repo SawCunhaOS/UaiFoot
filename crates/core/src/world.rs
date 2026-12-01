@@ -37,6 +37,9 @@
 //! | `jogadores[].notas_temporada` e `craque_bicho_dobrado` | etapa `PostMatch`     |
 //! | `inbox` (criacao e resposta do usuario) | etapa `ComandosDoUsuario`           |
 //! | `inbox` (expiracao pela politica padrao) | etapa `DayReport`                |
+//! | `contratos`                | etapa `Career`                                    |
+//! | `clubes[].tecnico`         | etapa `Career`                                    |
+//! | `inbox` (propostas)        | etapa `Career`                                    |
 //! | `season`                   | etapa `Virada`                                    |
 //! | `competicoes[].def` (participantes e vigencia) | etapa `Virada`                |
 //! | `calendario.conmebol`      | etapa `Virada`                                    |
@@ -52,12 +55,12 @@ use uaifoot_rules::{
     StageDef,
 };
 
-use crate::entities::{Club, Coach, Nation, Player, Referee, Stadium};
+use crate::entities::{Club, Coach, Contract, Nation, Player, Referee, Stadium};
 use crate::{
-    Arena, Chave, ClubId, CoachId, CompetitionId, CoreError, Date, FaseId, FixedSaveOptions,
-    Fixture, GameEvent, InboxItem, InboxItemId, InboxStatus, Liga, MatchId, NameTable, NationId,
-    PlayerId, RefereeId, SaveOptions, SeasonArchive, Slug, StadiumId, Stage, Sumula, UserCommand,
-    VagasContinentais,
+    Arena, Chave, ClubId, CoachId, CompetitionId, ContractId, Controle, CoreError, Date, FaseId,
+    FixedSaveOptions, Fixture, GameEvent, InboxItem, InboxItemId, InboxStatus, Liga, MatchId,
+    ModoJogo, NameTable, NationId, PlayerId, RefereeId, SaveOptions, SeasonArchive, Slug,
+    StadiumId, Stage, Sumula, UserCommand, VagasContinentais,
 };
 
 /// Uma competicao embutida no mundo. `def` referencia regras e clubes pelo
@@ -118,6 +121,12 @@ pub struct World {
     pub eventos: Vec<GameEvent>,
     /// Os da temporada anterior; mais antigos saem na `ViradaDeTemporada`.
     pub eventos_anterior: Vec<GameEvent>,
+    /// Contratos dos tecnicos; so `apply` os cria.
+    pub contratos: Arena<ContractId, Contract>,
+    /// Modo do save, copiado de `FixedSaveOptions` na criacao.
+    pub modo: ModoJogo,
+    /// A data do dia 0.
+    pub data_inicial: Date,
 }
 
 impl World {
@@ -137,6 +146,25 @@ impl World {
             })
             .map(|(id, _)| id)
             .collect()
+    }
+
+    /// O tecnico do usuario, se ja foi criado.
+    pub fn tecnico_do_usuario(&self) -> Option<CoachId> {
+        self.tecnicos
+            .iter()
+            .find(|(_, c)| c.controle == Controle::Usuario)
+            .map(|(id, _)| id)
+    }
+
+    /// As regras de carreira do pack: as do [`RuleSet`] de menor `id`.
+    // ponytail: o mundo nao guarda qual conjunto o tecnico usou; vira campo se
+    // um pack tiver dois conjuntos com carreira diferente
+    pub fn regras_carreira(&self) -> Result<&uaifoot_rules::RegrasCarreira, CoreError> {
+        self.regras
+            .values()
+            .next()
+            .map(|r| &r.carreira)
+            .ok_or_else(|| CoreError::UnknownRuleSet(String::new()))
     }
 
     /// Leis do Jogo da competicao: as do [`RuleSet`] que a sua definicao
@@ -244,10 +272,16 @@ pub enum Campo {
     InboxExpiracao,
     /// O historico de eventos, gravado ao fechar o dia.
     Eventos,
+    /// Contratos dos tecnicos.
+    Contratos,
+    /// O tecnico do clube.
+    ClubeTecnico,
+    /// Criacao, processamento e expiracao das propostas.
+    InboxProposta,
 }
 
 impl Campo {
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 38] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -283,6 +317,9 @@ impl Campo {
         Self::Inbox,
         Self::InboxExpiracao,
         Self::Eventos,
+        Self::Contratos,
+        Self::ClubeTecnico,
+        Self::InboxProposta,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -313,6 +350,9 @@ impl Campo {
             | Self::Estadios
             | Self::EstadioCapacidade => Dono::Etapa(Stage::Club),
             Self::InboxExpiracao => Dono::Etapa(Stage::DayReport),
+            Self::Contratos | Self::ClubeTecnico | Self::InboxProposta => {
+                Dono::Etapa(Stage::Career)
+            }
             Self::Temporada
             | Self::CompeticaoVirada
             | Self::Conmebol
