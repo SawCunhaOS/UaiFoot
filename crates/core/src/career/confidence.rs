@@ -228,13 +228,38 @@ pub fn comandos_confianca(world: &World) -> Result<Vec<Command>, CoreError> {
     let Some((contrato, c, clube)) = contrato_ativo(world) else {
         return Ok(Vec::new());
     };
+    confianca_do_contrato(world, contrato, &c, clube, false)
+}
+
+/// As mesmas regras para um contrato de clube qualquer. Com `ia`, o tecnico
+/// e da IA: sem item na caixa de entrada do usuario e com eventos de `Feed`;
+/// a demissao e a mesma. Quem chama detecta a demissao por `Command::SackCoach`
+/// na lista devolvida.
+pub(crate) fn confianca_do_contrato(
+    world: &World,
+    contrato: ContractId,
+    c: &Contract,
+    clube: ClubId,
+    ia: bool,
+) -> Result<Vec<Command>, CoreError> {
     let r = &world.regras_carreira()?.confianca;
     let perfil = BoardProfile::do_clube(clube.0);
     let titulo = campeao_recente(world, clube);
     let jogos = jogos_do_clube(world, clube, c.start_date);
-    let emitir = |kind| Command::Emit {
-        priority: EventPriority::Interrompe,
-        kind,
+    let prioridade = if ia {
+        EventPriority::Feed
+    } else {
+        EventPriority::Interrompe
+    };
+    let emitir = |kind| {
+        // a IA so noticia a demissao; protesto, alerta e ultimato sao do usuario
+        if ia && !matches!(kind, GameEventKind::TecnicoDemitido { .. }) {
+            return None;
+        }
+        Some(Command::Emit {
+            priority: prioridade,
+            kind,
+        })
     };
     let mut comandos = Vec::new();
     let mut diretoria = i32::from(c.board_confidence);
@@ -318,7 +343,7 @@ pub fn comandos_confianca(world: &World) -> Result<Vec<Command>, CoreError> {
             clube,
             delta: -i64::from(r.protesto_publico_bps),
         });
-        comandos.push(emitir(GameEventKind::ProtestoDaTorcida { clube }));
+        comandos.extend(emitir(GameEventKind::ProtestoDaTorcida { clube }));
     }
     diretoria = (diretoria + delta_diretoria).clamp(0, 100);
     if delta_diretoria != 0 {
@@ -339,7 +364,7 @@ pub fn comandos_confianca(world: &World) -> Result<Vec<Command>, CoreError> {
     let mudou = estado != c.pressure;
     if !protegido && (ultimato_falhou || diretoria < i32::from(r.limiar_demissao)) {
         comandos.push(Command::SackCoach { contrato });
-        comandos.push(emitir(GameEventKind::TecnicoDemitido {
+        comandos.extend(emitir(GameEventKind::TecnicoDemitido {
             clube,
             tecnico: c.coach_id,
             multa: c.club_buyout,
@@ -352,15 +377,17 @@ pub fn comandos_confianca(world: &World) -> Result<Vec<Command>, CoreError> {
         && !matches!(estado, BoardPressureState::Ultimatum { .. })
     {
         comandos.push(Command::TriggerBoardUltimatum { contrato });
-        comandos.push(item_da_diretoria(world, r)?);
-        comandos.push(emitir(GameEventKind::UltimatoDado {
-            clube,
-            jogos: r.ultimato_jogos,
-        }));
-        comandos.push(Command::Emit {
-            priority: EventPriority::Feed,
-            kind: GameEventKind::SondagensNoUltimato { clube },
-        });
+        if !ia {
+            comandos.push(item_da_diretoria(world, r)?);
+            comandos.extend(emitir(GameEventKind::UltimatoDado {
+                clube,
+                jogos: r.ultimato_jogos,
+            }));
+            comandos.push(Command::Emit {
+                priority: EventPriority::Feed,
+                kind: GameEventKind::SondagensNoUltimato { clube },
+            });
+        }
     } else if !protegido
         && !mudou
         && diretoria < i32::from(r.limiar_alerta)
@@ -373,12 +400,14 @@ pub fn comandos_confianca(world: &World) -> Result<Vec<Command>, CoreError> {
                 games_remaining: r.alerta_jogos,
             },
         });
-        comandos.push(item_da_diretoria(world, r)?);
-        comandos.push(emitir(GameEventKind::ReuniaoDeAlerta {
-            clube,
-            meta_pontos: r.alerta_pontos,
-            jogos: r.alerta_jogos,
-        }));
+        if !ia {
+            comandos.push(item_da_diretoria(world, r)?);
+            comandos.extend(emitir(GameEventKind::ReuniaoDeAlerta {
+                clube,
+                meta_pontos: r.alerta_pontos,
+                jogos: r.alerta_jogos,
+            }));
+        }
     } else if mudou {
         comandos.push(Command::SetBoardPressure { contrato, estado });
     }

@@ -356,6 +356,19 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
         }
         Command::SackCoach { contrato } => demitir(world, contrato)?,
         Command::RescindirContrato { contrato } => rescindir(world, contrato)?,
+        Command::ContratarTecnicoIa {
+            tecnico,
+            clube,
+            termos,
+        } => {
+            // o `CoachId` de um gerado so nasce aqui: o evento tambem
+            if let Some(kind) = contratar_ia(world, existing(tecnico)?, clube, termos)? {
+                return Ok(Applied::Event {
+                    priority: EventPriority::Feed,
+                    kind,
+                });
+            }
+        }
         Command::DefinirConfiancaDiretoria { contrato, valor } => {
             world.contratos.get_mut(contrato)?.board_confidence = valor.min(100);
         }
@@ -637,6 +650,18 @@ fn resolve(
                 jogador: Ref::Id(id),
                 half_stars,
                 craque,
+            },
+            _ => return Err(unresolved(tmp)),
+        },
+        Command::ContratarTecnicoIa {
+            tecnico: Ref::Tmp(tmp),
+            clube,
+            termos,
+        } => match find(tmp) {
+            Some(AllocatedId::Coach(id)) => Command::ContratarTecnicoIa {
+                tecnico: Ref::Id(id),
+                clube,
+                termos,
             },
             _ => return Err(unresolved(tmp)),
         },
@@ -1143,6 +1168,37 @@ fn rescindir(world: &mut World, contrato: ContractId) -> Result<(), CoreError> {
     Ok(())
 }
 
+/// Contratacao da IA: contrato com posse hoje; o tecnico assume o clube. Devolve
+/// o evento da troca de comando.
+fn contratar_ia(
+    world: &mut World,
+    coach: CoachId,
+    clube: ClubId,
+    termos: Termos,
+) -> Result<Option<GameEventKind>, CoreError> {
+    let invalida = |motivo| CoreError::PropostaInvalida { motivo };
+    if world.tecnicos.get(coach)?.controle != Controle::Ia {
+        return Err(invalida("tecnico nao e da IA"));
+    }
+    world.clubes.get(clube)?;
+    let hoje = world.data;
+    let ocupado = world.contratos.iter().any(|(_, c)| {
+        c.end_date > hoje && (c.coach_id == coach || c.employer == EmployerKind::Clube(clube))
+    });
+    if ocupado {
+        return Err(invalida("tecnico ou clube ja tem contrato"));
+    }
+    firmar(world, coach, clube, termos, hoje)?;
+    let club = world.clubes.get_mut(clube)?;
+    let trocou = club.tecnico != coach;
+    club.tecnico = coach;
+    // so a troca de comando e noticia; o contrato do tecnico do pack nao
+    Ok(trocou.then_some(GameEventKind::TecnicoContratado {
+        clube,
+        tecnico: coach,
+    }))
+}
+
 /// A posse chegou: o clube do contrato passa a ter o tecnico.
 fn efetivar_contrato(world: &mut World, contrato: ContractId) -> Result<(), CoreError> {
     let c = *world.contratos.get(contrato)?;
@@ -1230,6 +1286,14 @@ fn create(world: &mut World, entity: NewEntity) -> Result<AllocatedId, CoreError
             world.inbox.insert(id, item)?;
             world.ids.inbox_item = next;
             Ok(AllocatedId::Inbox(id))
+        }
+        NewEntity::Coach(coach) => {
+            world.nomes.get(coach.nome)?;
+            let id = CoachId(world.ids.coach);
+            let next = following(id)?;
+            world.tecnicos.insert(id, coach)?;
+            world.ids.coach = next;
+            Ok(AllocatedId::Coach(id))
         }
         NewEntity::Fixture(fixture) => {
             if fixture.mandante == fixture.visitante {

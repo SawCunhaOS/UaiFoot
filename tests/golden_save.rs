@@ -378,6 +378,9 @@ fn hex(bytes: &[u8]) -> String {
 /// Versao 19 (Story 3.6): `Calendario::cbf` e a formula do ranking nas regras
 /// de carreira.
 ///
+/// Versao 29 (Story 4.8): `IaRules` em `RegrasCarreira`, `SystemTag::CarreiraIa`,
+/// `NewEntity::Coach`, `ContratarTecnicoIa` e `TecnicoContratado`.
+///
 /// Versao 27 (Story 4.6): `World::relatorios_temporada`, `AvaliacaoRules` em
 /// `ConfiancaRules` e os comandos de confianca inicial e de relatorio.
 ///

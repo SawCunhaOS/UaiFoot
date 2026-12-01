@@ -86,7 +86,10 @@ impl System for Career {
     }
 
     fn try_run(&self, world: &World) -> Result<Vec<Command>, CoreError> {
-        comandos_carreira(world, self.seed)
+        let mut comandos = comandos_carreira(world, self.seed)?;
+        // a danca das cadeiras vem depois da confianca do usuario
+        comandos.extend(super::ai_coaches::run_ai_coach_carousel(world, self.seed)?);
+        Ok(comandos)
     }
 }
 
@@ -237,7 +240,11 @@ pub fn contraproposta(r: &OfertasRules, p: &Proposta, pedido: &Negociacao) -> Co
     ))
 }
 
-fn item_de(world: &World, r: &OfertasRules, proposta: Proposta) -> Result<InboxItem, CoreError> {
+pub(super) fn item_de(
+    world: &World,
+    r: &OfertasRules,
+    proposta: Proposta,
+) -> Result<InboxItem, CoreError> {
     Ok(InboxItem {
         id: InboxItemId(0),
         tipo: InboxKind::Proposta,
@@ -350,7 +357,10 @@ pub fn comandos_carreira(world: &World, seed: u64) -> Result<Vec<Command>, CoreE
 }
 
 /// O contrato de clube vigente do tecnico.
-fn contrato_clube(world: &World, coach: CoachId) -> Option<(ContractId, Contract, ClubId)> {
+pub(super) fn contrato_clube(
+    world: &World,
+    coach: CoachId,
+) -> Option<(ContractId, Contract, ClubId)> {
     world.contratos.iter().find_map(|(id, c)| match c.employer {
         EmployerKind::Clube(clube) if c.coach_id == coach && c.ativo(world.data) => {
             Some((id, *c, clube))
@@ -359,7 +369,7 @@ fn contrato_clube(world: &World, coach: CoachId) -> Option<(ContractId, Contract
     })
 }
 
-fn proposta_aberta(world: &World, clube: ClubId) -> bool {
+pub(super) fn proposta_aberta(world: &World, clube: ClubId) -> bool {
     world.inbox.iter().any(|(_, i)| {
         i.proposta
             .is_some_and(|p| !p.processada && p.clube == clube)

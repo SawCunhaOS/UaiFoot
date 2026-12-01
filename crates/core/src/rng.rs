@@ -31,6 +31,8 @@ pub enum SystemTag {
     Sorteio = 7,
     /// Caixa de entrada: expiracao diaria e desempates configurados.
     Inbox = 8,
+    /// Danca das cadeiras: tecnicos gerados para repor o mercado.
+    CarreiraIa = 9,
 }
 
 /// Incremento do SplitMix64.

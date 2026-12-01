@@ -165,6 +165,11 @@ pub enum GameEventKind {
         tecnico: CoachId,
         multa: Money,
     },
+    /// Danca das cadeiras: o clube contratou o tecnico.
+    TecnicoContratado {
+        clube: ClubId,
+        tecnico: CoachId,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -211,6 +216,7 @@ pub enum EventKind {
     SondagensNoUltimato,
     ProtestoDaTorcida,
     TecnicoDemitido,
+    TecnicoContratado,
 }
 
 impl GameEventKind {
@@ -256,7 +262,8 @@ impl GameEventKind {
             | Self::UltimatoDado { .. }
             | Self::SondagensNoUltimato { .. }
             | Self::ProtestoDaTorcida { .. }
-            | Self::TecnicoDemitido { .. } => None,
+            | Self::TecnicoDemitido { .. }
+            | Self::TecnicoContratado { .. } => None,
         }
     }
 
@@ -331,6 +338,7 @@ impl GameEventKind {
             Self::SondagensNoUltimato { .. } => EventKind::SondagensNoUltimato,
             Self::ProtestoDaTorcida { .. } => EventKind::ProtestoDaTorcida,
             Self::TecnicoDemitido { .. } => EventKind::TecnicoDemitido,
+            Self::TecnicoContratado { .. } => EventKind::TecnicoContratado,
         }
     }
 }

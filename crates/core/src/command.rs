@@ -4,11 +4,11 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Atuacao, BoardPressureState, ClubId, CoachId, CompetitionId, ContractId, CoreError, Date,
-    EntityId, Escalacao, EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent,
+    Atuacao, BoardPressureState, ClubId, Coach, CoachId, CompetitionId, ContractId, CoreError,
+    Date, EntityId, Escalacao, EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent,
     GameEventKind, InboxItem, InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult,
     Money, Negociacao, OpcaoAjustavel, Player, PlayerId, PlayerMatchRating, SeasonReport, Stadium,
-    StadiumId, SystemTag, TmpRef, VagasContinentais, World,
+    StadiumId, SystemTag, Termos, TmpRef, VagasContinentais, World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -88,6 +88,8 @@ pub enum NewEntity {
     Fixture(Fixture),
     /// Item da caixa de entrada; `id`, `criado_em` e `estado` nascem em `apply`.
     Inbox(InboxItem),
+    /// Tecnico da IA gerado; o `CoachId` nasce em `apply`.
+    Coach(Coach),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -278,6 +280,13 @@ pub enum Command {
     /// Pedido de demissao confirmado: encerra o contrato hoje e registra a
     /// multa do tecnico (zero com clausula de saida).
     RescindirContrato { contrato: ContractId },
+    /// A IA firma o contrato de clube do tecnico, com posse hoje, e o poe no
+    /// comando do clube. Tecnico empregado ou clube com contrato e erro.
+    ContratarTecnicoIa {
+        tecnico: Ref<CoachId>,
+        clube: ClubId,
+        termos: Termos,
+    },
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -335,6 +344,7 @@ pub enum CommandKindTag {
     DefinirConfiancaDiretoria,
     RegistrarRelatorioTemporada,
     RescindirContrato,
+    ContratarTecnicoIa,
 }
 
 impl Command {
@@ -391,6 +401,7 @@ impl Command {
             Self::DefinirConfiancaDiretoria { .. } => CommandKindTag::DefinirConfiancaDiretoria,
             Self::RegistrarRelatorioTemporada { .. } => CommandKindTag::RegistrarRelatorioTemporada,
             Self::RescindirContrato { .. } => CommandKindTag::RescindirContrato,
+            Self::ContratarTecnicoIa { .. } => CommandKindTag::ContratarTecnicoIa,
         }
     }
 
@@ -426,7 +437,7 @@ impl Command {
             | Self::TriggerBoardUltimatum { contrato }
             | Self::SackCoach { contrato }
             | Self::RescindirContrato { contrato } => contrato.0,
-            Self::DeltaPublico { clube, .. } => clube.0,
+            Self::DeltaPublico { clube, .. } | Self::ContratarTecnicoIa { clube, .. } => clube.0,
             Self::RegistrarRelatorioTemporada { coach, .. } => coach.0,
             Self::DefinirConfiancaDiretoria { contrato, .. } => contrato.0,
             Self::EscolherClube { clube } => clube.0,

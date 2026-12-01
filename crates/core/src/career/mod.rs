@@ -1,10 +1,12 @@
 //! Carreira do tecnico.
 
+pub mod ai_coaches;
 pub mod confidence;
 pub mod offers;
 pub mod profile;
 pub mod season_eval;
 
+pub use ai_coaches::{generate_replacement_coach, run_ai_coach_carousel};
 pub use confidence::{OPCAO_CIENTE, comandos_confianca};
 pub use offers::{
     Career, Contraoferta, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Proposta,

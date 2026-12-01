@@ -29,6 +29,8 @@ pub enum CoreError {
     DuplicateId { kind: &'static str, id: u32 },
     #[error("tabela de nomes cheia")]
     NameTableFull,
+    #[error("sem nomes na tabela para gerar tecnico")]
+    NameTableVazia,
     #[error(
         "TmpRef {tmp} nao resolvido: o lote nao criou antes uma entidade do tipo esperado com esse numero"
     )]

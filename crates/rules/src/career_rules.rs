@@ -22,6 +22,42 @@ pub struct RegrasCarreira {
     /// Confianca da diretoria e da torcida: limiares, perfis e pesos.
     #[serde(default)]
     pub confianca: ConfiancaRules,
+    /// Danca das cadeiras: mercado de tecnicos da IA.
+    #[serde(default)]
+    pub ia: IaRules,
+}
+
+/// Mercado de tecnicos da IA: piso de livres, espera pela proposta ao usuario,
+/// compatibilidade e geracao de reposicao. Tudo inteiro.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct IaRules {
+    /// Tecnicos livres da IA que o mercado deve manter.
+    pub minimo_livres: u16,
+    /// Dias que a vaga espera a resposta do usuario antes de a IA contratar.
+    pub espera_proposta_dias: u8,
+    /// Proximidade minima (pontos-base) entre a reputacao do tecnico e a da
+    /// faixa do clube para a IA o considerar compativel.
+    pub compat_min_bps: u16,
+    /// Reputacao (pontos-base) e atributo Tatica dos tecnicos gerados.
+    pub reputacao_gerada_min: u16,
+    pub reputacao_gerada_max: u16,
+    pub tatica_gerada_min: u8,
+    pub tatica_gerada_max: u8,
+}
+
+impl Default for IaRules {
+    fn default() -> Self {
+        Self {
+            minimo_livres: 3,
+            espera_proposta_dias: 3,
+            compat_min_bps: 5_000,
+            reputacao_gerada_min: 1_000,
+            reputacao_gerada_max: 6_000,
+            tatica_gerada_min: 3,
+            tatica_gerada_max: 15,
+        }
+    }
 }
 
 /// Perfil da diretoria: a velocidade com que a confianca reage.
