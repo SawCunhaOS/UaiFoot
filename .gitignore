@@ -4,3 +4,10 @@ node_modules/
 data/generated/
 .cache/
 graphify-out/
+# artefatos gerados pela UI web e host Tauri
+app/ui/dist/
+app/ui/src/wasm/
+app/ui/test-results/
+app/ui/playwright-report/
+app/src-tauri/target/
+app/src-tauri/gen/

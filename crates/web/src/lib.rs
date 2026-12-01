@@ -3,16 +3,40 @@
 pub mod log_buffer;
 pub mod panic_guard;
 
+use serde::Serialize;
 use uaifoot_engine::{ReferenceSessionSpec, run_reference_session};
 use wasm_bindgen::prelude::*;
 
 pub use panic_guard::{Falha, WebError};
+
+/// Metadados minimos do app devolvidos na rota Sobre (paridade web/desktop).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppInfoDto {
+    pub app_version: String,
+    pub pack_id: Option<String>,
+    pub platform: &'static str,
+}
 
 /// Liga o log em memoria e o hook de panico. Opcional: as funcoes exportadas
 /// ja o fazem.
 #[wasm_bindgen]
 pub fn init_web() {
     panic_guard::install();
+}
+
+/// Devolve os metadados basicos do app serializados em JSON (`camelCase`),
+/// no mesmo contrato usado pelo host desktop.
+#[wasm_bindgen]
+pub fn app_info_json() -> Result<String, JsValue> {
+    panic_guard::guard(|| {
+        let dto = AppInfoDto {
+            app_version: env!("CARGO_PKG_VERSION").to_owned(),
+            pack_id: None,
+            platform: "web",
+        };
+        serde_json::to_string(&dto).map_err(|e| WebError::Serializacao(e.to_string()))
+    })
 }
 
 /// Executa a sessao de referencia sobre um `.uaipack` e devolve o

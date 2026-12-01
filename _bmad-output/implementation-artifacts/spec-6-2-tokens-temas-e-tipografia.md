@@ -2,7 +2,8 @@
 title: "Story 6.2: Tokens, temas e tipografia"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+baseline_commit: 'd147dca2b2a821d22a1540943c3bf8fc91c1920d'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -52,10 +53,10 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `app/ui/public/fonts/` & `app/ui/src/theme/global.css` -- incluir arquivos `.woff2` de `Inter` e `Space Grotesk` e declarar `@font-face` locais + anel de foco `#4ADE80` -- eliminar dependência externa e garantir legibilidade
-- [ ] `app/ui/src/theme/tokens.ts` -- definir paletas `dark` e `light` por papéis semânticos, escala de espaçamento, raios e alvos (`36px`/`44px`) -- padronizar design system
-- [ ] `app/ui/src/theme/ThemeProvider.tsx` -- sincronizar tema e escala de fonte no DOM com atualização reativa sem reload -- permitir ajuste imediato pelo usuário
-- [ ] `app/ui/e2e/theme-a11y.spec.ts` -- rodar axe nos temas escuro e claro em `1366×768` verificando contraste AA e ausência de scroll horizontal em escala aumentada -- assegurar acessibilidade contínua
+- [x] `app/ui/public/fonts/` & `app/ui/src/theme/global.css` -- incluir arquivos `.woff2` de `Inter` e `Space Grotesk` e declarar `@font-face` locais + anel de foco `#4ADE80` -- eliminar dependência externa e garantir legibilidade
+- [x] `app/ui/src/theme/tokens.ts` -- definir paletas `dark` e `light` por papéis semânticos, escala de espaçamento, raios e alvos (`36px`/`44px`) -- padronizar design system
+- [x] `app/ui/src/theme/ThemeProvider.tsx` -- sincronizar tema e escala de fonte no DOM com atualização reativa sem reload -- permitir ajuste imediato pelo usuário
+- [x] `app/ui/e2e/theme-a11y.spec.ts` -- rodar axe nos temas escuro e claro em `1366×768` verificando contraste AA e ausência de scroll horizontal em escala aumentada -- assegurar acessibilidade contínua
 
 **Acceptance Criteria:**
 - Given `theme/tokens.ts`, when o tema escuro ou claro é aplicado, then os papéis semânticos usam as cores especificadas e a auditoria automatizada (axe no Playwright) confirma contraste AA nos dois temas.
@@ -66,6 +67,24 @@ context:
 ## Spec Change Log
 
 ## Review Triage Log
+
+| Origem | Local | Veredito | Rota | Evidência |
+| :--- | :--- | :---: | :---: | :--- |
+| blind-hunter | `app/ui/src/theme/global.css` (`/fonts/...` com `base: './'`) | medium | defer | Em deploy sob subpath `/vX.Y.Z/` (Story 6.17), URLs root-absolute precisam de reescrita; em dev/root atual funciona conforme Code Map (`public/fonts/`). |
+| blind-hunter | `app/ui/src/theme/tokens.ts` (foco `#4ADE80` no tema claro) | false | reject | Requisito explícito da spec congelada (`foco visível em #4ADE80` nos dois temas). |
+| blind-hunter / edge-case / verification-gap | `app/ui/src/theme/global.css` & `app/ui/e2e/theme-a11y.spec.ts` (`overflow-x: hidden` mascara overflow e quebra `sticky`) | medium | patch | `overflow-x: hidden` em `#root`/`body` bloqueia `position: sticky` e oculta overflow interno em `documentElement.scrollWidth`; trocar para `overflow-x: clip` e verificar `#root.scrollWidth <= #root.clientWidth`. |
+| blind-hunter | `app/ui/src/screens/sobre/SobreScreen.tsx` (`filterQuery` sem uso e botão `"Confirmar preferência"` chamando `toggleTheme`) | low | patch | Estado morto e rótulo desalinhado com a ação; ajustar rótulo para `"Alternar tema"` e filtrar badges semânticos por `filterQuery`. |
+| blind-hunter / edge-case | `app/ui/src/theme/ThemeProvider.tsx:71-91` (race condition em `settings.get()` vs clique prévio do usuário) | medium | patch | Se o usuário mudar tema/escala antes do `settings.get()` resolver, a resposta tardia sobrescreve a escolha; adicionar refs `userModifiedThemeRef`/`userModifiedScaleRef`. |
+| blind-hunter | `app/ui/src/theme/ThemeProvider.tsx` (persistência via `settings.set`) | false | reject | Fora do escopo da 6.2 (`GameClient.settings.set` entra na Story 6.14). |
+| blind-hunter | `app/ui/src/theme/ThemeProvider.tsx` (`root.style.fontSize` duplicado com CSS `calc()`) | low | patch | `html { font-size: calc(...) }` já aplica a escala; manter `--font-scale` como fonte única sem sobrepor `style.fontSize` inline. |
+| blind-hunter | `app/ui/src/theme/global.css` (seletor `input` amplo estica checkbox/radio/hidden) | medium | patch | Restringir `min-height: var(--target-min)` a `input:not([type='checkbox']):not([type='radio']):not([type='hidden'])`. |
+| blind-hunter / edge-case | `app/ui/src/__tests__/theme.test.tsx:91` (contraste omite `bg.subtle`) | low | patch | Adicionar `palette.bg.subtle` ao loop de verificação WCAG AA. |
+| blind-hunter / verification-gap | `app/ui/src/__tests__/theme.test.tsx:179-205` (falta teste de rejeição e valores inválidos de `settings.get()`) | medium | patch | Adicionar casos de rejeição e payload inválido/fora de faixa no `ThemeProvider` e limpar atributos do `documentElement` no `afterEach`. |
+| blind-hunter / verification-gap | `app/ui/package.json` (sem script `test:e2e`) | medium | patch | Adicionar `"test:e2e": "playwright test"` em `app/ui/package.json` (job CI entra na 6.1/6.18). |
+| blind-hunter | `app/ui/src/theme/tokens.ts` (`--font-mono` usa `Space Grotesk`) | low | reject | Cosmético e intencional conforme referência visual (`Space Grotesk` + `tabular-nums`). |
+| blind-hunter | `app/ui/eslint.config.js` & `global.css` (`src/theme/**` fora da regra de fronteira e `--hero-glow-default` sem uso) | low | patch | Incluir `src/theme/**` na regra ESLint de fronteira e usar `var(--hero-glow-default)` no fallback de `.uaifoot-hero-match-glow`. |
+| edge-case | `app/ui/playwright.config.ts:4-33` (`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` em `use` em vez de `use.launchOptions`) | medium | patch | Aninhar `executablePath` dentro de `launchOptions`. |
+| edge-case | `app/ui/e2e/theme-a11y.spec.ts:13-18` (URLs `data:`/`blob:` falham `externalRequests`) | low | patch | Filtrar apenas protocolos `http:` e `https:`. |
 
 ## Design Notes
 

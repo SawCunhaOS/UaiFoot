@@ -19,6 +19,8 @@ use crate::log_buffer;
 pub enum WebError {
     #[error(transparent)]
     Engine(#[from] EngineError),
+    #[error("erro de serializacao JSON: {0}")]
+    Serializacao(String),
     #[error("panico: {0}")]
     Panico(String),
     #[error("instancia inutilizada por um panico anterior")]
@@ -53,6 +55,7 @@ thread_local! {
 fn falha(erro: &WebError) -> JsValue {
     let tipo = match erro {
         WebError::Engine(_) => "engine",
+        WebError::Serializacao(_) => "serializacao",
         WebError::Panico(_) => "panico",
         WebError::Inutilizada => "inutilizada",
     };

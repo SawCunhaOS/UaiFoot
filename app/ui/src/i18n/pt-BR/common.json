@@ -1,0 +1,38 @@
+{
+  "appTitle": "UaiFoot",
+  "sobre": {
+    "heading": "Sobre o UaiFoot",
+    "versionLabel": "Versão",
+    "packLabel": "Pack ativo",
+    "platformLabel": "Plataforma",
+    "noPackFallback": "sem-pack",
+    "loading": "Carregando informações do motor...",
+    "errorPrefix": "Não foi possível consultar o motor:"
+  },
+  "theme": {
+    "liveLabel": "AO VIVO",
+    "appearanceHeading": "Aparência e leitura",
+    "themeLabel": "Tema",
+    "dark": "Escuro",
+    "light": "Claro",
+    "fontScaleLabel": "Escala da fonte",
+    "primaryAction": "Alternar tema",
+    "filterLabel": "Filtrar referência",
+    "filterPlaceholder": "Buscar token ou papel...",
+    "semanticHeading": "Papéis semânticos",
+    "tones": {
+      "success": "Sucesso",
+      "warning": "Alerta",
+      "danger": "Perigo",
+      "info": "Informação",
+      "zonePromotion": "Zona de acesso",
+      "zoneRelegation": "Zona de rebaixamento"
+    },
+    "strengthHeading": "Faixas de força",
+    "ovr": {
+      "elite": "Elite",
+      "good": "Bom",
+      "mid": "Médio"
+    }
+  }
+}
