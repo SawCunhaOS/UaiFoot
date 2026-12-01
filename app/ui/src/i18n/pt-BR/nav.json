@@ -1,0 +1,79 @@
+{
+  "appName": "UaiFoot",
+  "sidebar": {
+    "ariaLabel": "Navegação principal",
+    "seasonLabel": "Temporada {{season}}"
+  },
+  "groups": {
+    "principal": "Principal",
+    "time": "Time",
+    "mundo": "Mundo",
+    "gestao": "Gestão"
+  },
+  "sections": {
+    "inicio": "Início",
+    "caixaEntrada": "Caixa de entrada",
+    "calendario": "Calendário",
+    "elenco": "Elenco",
+    "tatica": "Tática",
+    "partidas": "Partidas",
+    "treinos": "Treinos",
+    "competicoes": "Competições",
+    "clubes": "Clubes",
+    "contratacoes": "Contratações",
+    "meuClube": "Meu clube",
+    "carreira": "Carreira",
+    "configuracoes": "Configurações"
+  },
+  "topbar": {
+    "seasonLabel": "Temporada {{season}}",
+    "nextCommitmentLabel": "Próximo:",
+    "noNextCommitment": "Sem compromissos agendados",
+    "noClub": "Sem clube",
+    "shortcutsButton": "?",
+    "shortcutsButtonAria": "Atalhos de teclado",
+    "advanceButton": "Avançar",
+    "advanceButtonAria": "Avançar o calendário"
+  },
+  "shortcuts": {
+    "modalTitle": "Atalhos de teclado",
+    "modalSubtitle": "Disponíveis quando o foco não está em campos de texto.",
+    "close": "Fechar",
+    "generalGroupTitle": "Ações gerais",
+    "sectionsGroupTitle": "Navegação rápida",
+    "keySpace": "Espaço",
+    "keyEsc": "Esc",
+    "keyHelp": "?",
+    "actionAdvance": "Avançar o calendário",
+    "actionEsc": "Fechar janela aberta ou voltar à tela anterior",
+    "actionHelp": "Abrir ou fechar esta lista de atalhos",
+    "actionGoToSection": "Ir para {{section}}"
+  },
+  "matchShell": {
+    "liveBadge": "AO VIVO",
+    "title": "Partida ao vivo",
+    "matchLabel": "Partida {{id}}",
+    "backToManagement": "Voltar à gestão",
+    "emptyState": "Nenhuma partida em andamento."
+  },
+  "routes": {
+    "back": "Voltar",
+    "goHome": "Ir para o Início",
+    "loading": "Carregando informações...",
+    "notFoundTitle": "Página não encontrada",
+    "notFoundBody": "A rota acessada não existe nesta versão do UaiFoot.",
+    "clubTitle": "Clube",
+    "clubNotFoundTitle": "Clube não encontrado",
+    "clubNotFoundBody": "Não foi possível localizar o clube {{id}}.",
+    "competitionTitle": "Competição",
+    "competitionNotFoundTitle": "Competição não encontrada",
+    "competitionNotFoundBody": "Não foi possível localizar a competição {{id}}.",
+    "entityErrorTitle": "Erro ao carregar dados",
+    "entityErrorBody": "Não foi possível consultar o motor para exibir {{id}}.",
+    "sectionReady": "Seção {{section}} pronta para o motor da carreira.",
+    "newGameTitle": "Novo jogo",
+    "newGameBody": "Inicie uma carreira para abrir o painel de gestão do clube.",
+    "proposalsTitle": "Propostas de clube",
+    "proposalsBody": "Escolha um clube para assumir o comando da equipe."
+  }
+}

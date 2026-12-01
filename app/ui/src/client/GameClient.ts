@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { AppInfo, AppSettings, SaveSlotMeta } from './types';
+import type { AppInfo, AppSettings, EntitySummary, SaveSlotMeta } from './types';
 import { TauriClient } from './TauriClient';
 import { WorkerClient } from './WorkerClient';
 
@@ -7,6 +7,8 @@ export interface GameClient {
   readonly jogo: {
     appInfo(): Promise<AppInfo>;
     appInfoRaw(): Promise<string>;
+    resolveClub?(id: string): Promise<EntitySummary | null>;
+    resolveCompetition?(id: string): Promise<EntitySummary | null>;
   };
   readonly saves: {
     list(): Promise<SaveSlotMeta[]>;

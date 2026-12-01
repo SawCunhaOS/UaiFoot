@@ -5,6 +5,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { GameClientContext, createGameClient } from '@/client/GameClient';
 import { ThemeProvider, applyThemeToDocument } from '@/theme/ThemeProvider';
 import { router } from '@/router';
+import '@/i18n';
 import '@/theme/global.css';
 
 applyThemeToDocument('dark', 1);

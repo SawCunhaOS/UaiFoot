@@ -1,21 +1,228 @@
 import {
+  Link,
   Outlet,
   createRootRoute,
   createRoute,
   createRouter,
   redirect,
+  useRouter,
+  type RouterHistory,
 } from '@tanstack/react-router';
+import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import '@/i18n';
+import { useGameClient } from '@/client/GameClient';
+import { AppShell } from '@/layouts/AppShell';
+import { MatchShell } from '@/layouts/MatchShell';
 import { SobreScreen } from '@/screens/sobre/SobreScreen';
+import { useSessionStore } from '@/state/sessionStore';
+import {
+  CURRENT_MILESTONE,
+  NAV_GROUPS,
+  NAV_SECTIONS,
+  getNavSectionsByGroup,
+  getVisibleNavSections,
+  isMilestoneEnabled,
+  type Milestone,
+  type NavGroupEntry,
+  type NavGroupId,
+  type NavSectionDef,
+  type ShortcutDigit,
+} from '@/nav/sections';
+
+export {
+  CURRENT_MILESTONE,
+  NAV_GROUPS,
+  NAV_SECTIONS,
+  getNavSectionsByGroup,
+  getVisibleNavSections,
+  isMilestoneEnabled,
+  type Milestone,
+  type NavGroupEntry,
+  type NavGroupId,
+  type NavSectionDef,
+  type ShortcutDigit,
+};
+
+function requireActiveCareerSession() {
+  const { hasSave, activeClub } = useSessionStore.getState();
+  if (!hasSave) {
+    throw redirect({ to: '/novo-jogo' });
+  }
+  if (!activeClub) {
+    throw redirect({ to: '/propostas' });
+  }
+}
+
+function NotFoundView() {
+  const { t } = useTranslation('nav');
+  const router = useRouter();
+
+  const handleBack = () => {
+    if (router.history.canGoBack()) {
+      router.history.back();
+    } else {
+      void router.navigate({ to: '/inicio' });
+    }
+  };
+
+  return (
+    <main className="uaifoot-shell-container" data-testid="not-found-view">
+      <section className="uaifoot-card" style={{ display: 'grid', gap: 'var(--space-md)' }}>
+        <h1>{t('routes.notFoundTitle')}</h1>
+        <p className="uaifoot-muted">{t('routes.notFoundBody')}</p>
+        <div className="uaifoot-row-wrap">
+          <button
+            type="button"
+            onClick={handleBack}
+            data-testid="not-found-back-btn"
+          >
+            {t('routes.back')}
+          </button>
+          <Link to="/inicio" className="uaifoot-btn uaifoot-btn-primary">
+            {t('routes.goHome')}
+          </Link>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function SectionScreen({ sectionKey }: { sectionKey: NavSectionDef['i18nKey'] }) {
+  const { t } = useTranslation('nav');
+  const title = t(`sections.${sectionKey}`);
+
+  return (
+    <section
+      className="uaifoot-card"
+      data-testid={`section-screen-${sectionKey}`}
+      style={{ display: 'grid', gap: 'var(--space-sm)' }}
+    >
+      <h1>{title}</h1>
+      <p className="uaifoot-muted">{t('routes.sectionReady', { section: title })}</p>
+    </section>
+  );
+}
+
+function StandaloneFlowScreen({
+  titleKey,
+  bodyKey,
+  testId,
+}: {
+  titleKey: 'newGameTitle' | 'proposalsTitle';
+  bodyKey: 'newGameBody' | 'proposalsBody';
+  testId: string;
+}) {
+  const { t } = useTranslation('nav');
+
+  return (
+    <main className="uaifoot-shell-container" data-testid={testId}>
+      <section className="uaifoot-card" style={{ display: 'grid', gap: 'var(--space-sm)' }}>
+        <h1>{t(`routes.${titleKey}`)}</h1>
+        <p className="uaifoot-muted">{t(`routes.${bodyKey}`)}</p>
+      </section>
+    </main>
+  );
+}
+
+function EntityDetailScreen({ kind, id }: { kind: 'club' | 'competition'; id: string }) {
+  const { t } = useTranslation('nav');
+  const router = useRouter();
+  const client = useGameClient();
+
+  const { data, isPending, isError } = useQuery({
+    queryKey: ['entity', kind, id],
+    queryFn: async () => {
+      if (kind === 'club') {
+        return client.jogo.resolveClub ? client.jogo.resolveClub(id) : null;
+      }
+      return client.jogo.resolveCompetition ? client.jogo.resolveCompetition(id) : null;
+    },
+  });
+
+  const titleKey = kind === 'club' ? 'clubTitle' : 'competitionTitle';
+  const notFoundTitleKey = kind === 'club' ? 'clubNotFoundTitle' : 'competitionNotFoundTitle';
+  const notFoundBodyKey = kind === 'club' ? 'clubNotFoundBody' : 'competitionNotFoundBody';
+  const fallbackRoute = kind === 'club' ? '/clubes' : '/competicoes';
+
+  const handleBack = () => {
+    if (router.history.canGoBack()) {
+      router.history.back();
+    } else {
+      void router.navigate({ to: fallbackRoute });
+    }
+  };
+
+  return (
+    <section
+      className="uaifoot-card"
+      data-testid={`entity-detail-${kind}`}
+      style={{ display: 'grid', gap: 'var(--space-md)' }}
+    >
+      <div className="uaifoot-row-wrap" style={{ justifyContent: 'space-between' }}>
+        <span className="uaifoot-badge">{t(`routes.${titleKey}`)}</span>
+        <button
+          type="button"
+          onClick={handleBack}
+          data-testid="entity-back-btn"
+        >
+          {t('routes.back')}
+        </button>
+      </div>
+
+      {isPending ? (
+        <p className="uaifoot-muted">{t('routes.loading')}</p>
+      ) : isError ? (
+        <div
+          role="alert"
+          data-testid={`entity-error-${kind}`}
+          style={{ display: 'grid', gap: 'var(--space-xs)' }}
+        >
+          <h1>{t('routes.entityErrorTitle')}</h1>
+          <p className="uaifoot-muted">{t('routes.entityErrorBody', { id })}</p>
+        </div>
+      ) : !data ? (
+        <div data-testid={`entity-empty-${kind}`} style={{ display: 'grid', gap: 'var(--space-xs)' }}>
+          <h1>{t(`routes.${notFoundTitleKey}`)}</h1>
+          <p className="uaifoot-muted">{t(`routes.${notFoundBodyKey}`, { id })}</p>
+        </div>
+      ) : (
+        <div data-testid={`entity-resolved-${kind}`} style={{ display: 'grid', gap: 'var(--space-xs)' }}>
+          <h1>{data.name}</h1>
+          {data.subtitle && <p className="uaifoot-muted">{data.subtitle}</p>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+const REGISTERED_MANAGEMENT_PATHS = new Set<string>([
+  '/inicio',
+  '/caixa-entrada',
+  '/calendario',
+  '/elenco',
+  '/tatica',
+  '/partidas',
+  '/competicoes',
+  '/clubes',
+  '/carreira',
+  '/configuracoes',
+]);
+
+function AppShellLayout() {
+  return <AppShell availableRoutes={REGISTERED_MANAGEMENT_PATHS} />;
+}
 
 const rootRoute = createRootRoute({
   component: () => <Outlet />,
+  notFoundComponent: NotFoundView,
 });
 
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   beforeLoad: () => {
-    throw redirect({ to: '/sobre' });
+    throw redirect({ to: '/inicio' });
   },
 });
 
@@ -25,9 +232,162 @@ const sobreRoute = createRoute({
   component: SobreScreen,
 });
 
-const routeTree = rootRoute.addChildren([indexRoute, sobreRoute]);
+const novoJogoRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/novo-jogo',
+  component: () => (
+    <StandaloneFlowScreen
+      titleKey="newGameTitle"
+      bodyKey="newGameBody"
+      testId="novo-jogo-screen"
+    />
+  ),
+});
 
-export const router = createRouter({ routeTree });
+const propostasRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/propostas',
+  component: () => (
+    <StandaloneFlowScreen
+      titleKey="proposalsTitle"
+      bodyKey="proposalsBody"
+      testId="propostas-screen"
+    />
+  ),
+});
+
+const partidaRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/partida/$matchId',
+  beforeLoad: requireActiveCareerSession,
+  component: function MatchRouteComponent() {
+    const { matchId } = partidaRoute.useParams();
+    const { t } = useTranslation('nav');
+    return (
+      <MatchShell matchId={matchId}>
+        <section className="uaifoot-card" data-testid="live-match-view">
+          <p className="uaifoot-muted">{t('matchShell.emptyState')}</p>
+        </section>
+      </MatchShell>
+    );
+  },
+});
+
+const appShellRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  id: 'app-shell',
+  beforeLoad: requireActiveCareerSession,
+  component: AppShellLayout,
+});
+
+const inicioRoute = createRoute({
+  getParentRoute: () => appShellRoute,
+  path: '/inicio',
+  component: () => <SectionScreen sectionKey="inicio" />,
+});
+
+const caixaEntradaRoute = createRoute({
+  getParentRoute: () => appShellRoute,
+  path: '/caixa-entrada',
+  component: () => <SectionScreen sectionKey="caixaEntrada" />,
+});
+
+const calendarioRoute = createRoute({
+  getParentRoute: () => appShellRoute,
+  path: '/calendario',
+  component: () => <SectionScreen sectionKey="calendario" />,
+});
+
+const elencoRoute = createRoute({
+  getParentRoute: () => appShellRoute,
+  path: '/elenco',
+  component: () => <SectionScreen sectionKey="elenco" />,
+});
+
+const taticaRoute = createRoute({
+  getParentRoute: () => appShellRoute,
+  path: '/tatica',
+  component: () => <SectionScreen sectionKey="tatica" />,
+});
+
+const partidasRoute = createRoute({
+  getParentRoute: () => appShellRoute,
+  path: '/partidas',
+  component: () => <SectionScreen sectionKey="partidas" />,
+});
+
+const competicoesRoute = createRoute({
+  getParentRoute: () => appShellRoute,
+  path: '/competicoes',
+  component: () => <SectionScreen sectionKey="competicoes" />,
+});
+
+const competicaoDetailRoute = createRoute({
+  getParentRoute: () => appShellRoute,
+  path: '/competicoes/$id',
+  component: function CompetitionDetailRouteComponent() {
+    const { id } = competicaoDetailRoute.useParams();
+    return <EntityDetailScreen kind="competition" id={id} />;
+  },
+});
+
+const clubesRoute = createRoute({
+  getParentRoute: () => appShellRoute,
+  path: '/clubes',
+  component: () => <SectionScreen sectionKey="clubes" />,
+});
+
+const clubeDetailRoute = createRoute({
+  getParentRoute: () => appShellRoute,
+  path: '/clubes/$id',
+  component: function ClubDetailRouteComponent() {
+    const { id } = clubeDetailRoute.useParams();
+    return <EntityDetailScreen kind="club" id={id} />;
+  },
+});
+
+const carreiraRoute = createRoute({
+  getParentRoute: () => appShellRoute,
+  path: '/carreira',
+  component: () => <SectionScreen sectionKey="carreira" />,
+});
+
+const configuracoesRoute = createRoute({
+  getParentRoute: () => appShellRoute,
+  path: '/configuracoes',
+  component: () => <SectionScreen sectionKey="configuracoes" />,
+});
+
+const routeTree = rootRoute.addChildren([
+  indexRoute,
+  sobreRoute,
+  novoJogoRoute,
+  propostasRoute,
+  partidaRoute,
+  appShellRoute.addChildren([
+    inicioRoute,
+    caixaEntradaRoute,
+    calendarioRoute,
+    elencoRoute,
+    taticaRoute,
+    partidasRoute,
+    competicoesRoute,
+    competicaoDetailRoute,
+    clubesRoute,
+    clubeDetailRoute,
+    carreiraRoute,
+    configuracoesRoute,
+  ]),
+]);
+
+export function createAppRouter(options?: { history?: RouterHistory }) {
+  return createRouter({
+    routeTree,
+    ...(options?.history ? { history: options.history } : {}),
+  });
+}
+
+export const router = createAppRouter();
 
 declare module '@tanstack/react-router' {
   interface Register {

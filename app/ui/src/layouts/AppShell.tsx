@@ -1,0 +1,203 @@
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { Link, Outlet, useRouter, useRouterState } from '@tanstack/react-router';
+import { useTranslation } from 'react-i18next';
+import '@/i18n';
+import {
+  CURRENT_MILESTONE,
+  getNavSectionsByGroup,
+  getVisibleNavSections,
+  type Milestone,
+} from '@/nav/sections';
+import { useGlobalShortcuts } from '@/shortcuts';
+import { ShortcutsHelpModal } from '@/components/ShortcutsHelpModal';
+import { useSessionStore } from '@/state/sessionStore';
+
+export interface AppShellProps {
+  children?: ReactNode;
+  milestone?: Milestone;
+  availableRoutes?: ReadonlySet<string>;
+  onAdvance?: () => void;
+}
+
+export function AppShell({
+  children,
+  milestone: milestoneProp,
+  availableRoutes,
+  onAdvance: onAdvanceProp,
+}: AppShellProps) {
+  const { t } = useTranslation('nav');
+  const router = useRouter();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
+
+  const activeClub = useSessionStore((s) => s.activeClub);
+  const season = useSessionStore((s) => s.season);
+  const currentDate = useSessionStore((s) => s.currentDate);
+  const nextCommitment = useSessionStore((s) => s.nextCommitment);
+  const unreadInboxCount = useSessionStore((s) => s.unreadInboxCount);
+  const sessionMilestone = useSessionStore((s) => s.milestone);
+  const sessionOnAdvance = useSessionStore((s) => s.onAdvance);
+
+  const effectiveMilestone = milestoneProp ?? sessionMilestone ?? CURRENT_MILESTONE;
+
+  const navGroups = useMemo(
+    () => getNavSectionsByGroup(effectiveMilestone, availableRoutes),
+    [effectiveMilestone, availableRoutes],
+  );
+
+  const visibleSections = useMemo(
+    () => getVisibleNavSections(effectiveMilestone, availableRoutes),
+    [effectiveMilestone, availableRoutes],
+  );
+
+  const handleAdvance = useCallback(() => {
+    if (onAdvanceProp) {
+      onAdvanceProp();
+      return;
+    }
+    sessionOnAdvance?.();
+  }, [onAdvanceProp, sessionOnAdvance]);
+
+  const handleBack = useCallback(() => {
+    if (router.history.canGoBack()) {
+      router.history.back();
+    } else {
+      void router.navigate({ to: '/inicio' });
+    }
+  }, [router]);
+
+  const handleNavigate = useCallback(
+    (to: string) => {
+      void router.navigate({ to });
+    },
+    [router],
+  );
+
+  const handleToggleHelp = useCallback(() => {
+    setIsHelpOpen((prev) => !prev);
+  }, []);
+
+  const handleCloseHelp = useCallback(() => {
+    setIsHelpOpen(false);
+  }, []);
+
+  useGlobalShortcuts({
+    visibleSections,
+    isHelpOpen,
+    onAdvance: handleAdvance,
+    onBack: handleBack,
+    onNavigate: handleNavigate,
+    onToggleHelp: handleToggleHelp,
+    onCloseHelp: handleCloseHelp,
+  });
+
+  return (
+    <div className="uaifoot-app-shell uaifoot-screen-animate" data-testid="app-shell">
+      <aside className="uaifoot-sidebar">
+        <div className="uaifoot-sidebar-brand">
+          <div className="uaifoot-display uaifoot-sidebar-title">{t('appName')}</div>
+          <div className="uaifoot-muted uaifoot-sidebar-season" data-testid="sidebar-season">
+            {t('sidebar.seasonLabel', { season })}
+          </div>
+        </div>
+
+        <nav className="uaifoot-sidebar-nav" aria-label={t('sidebar.ariaLabel')}>
+          {navGroups.map(({ group, sections }) => (
+            <div key={group} className="uaifoot-nav-group" data-testid={`nav-group-${group}`}>
+              <div className="uaifoot-nav-group-label">{t(`groups.${group}`)}</div>
+              {sections.map((section) => {
+                const isActive =
+                  pathname === section.to || pathname.startsWith(`${section.to}/`);
+                return (
+                  <Link
+                    key={section.id}
+                    to={section.to}
+                    className={
+                      isActive
+                        ? 'uaifoot-nav-item uaifoot-nav-item-active'
+                        : 'uaifoot-nav-item'
+                    }
+                    aria-current={isActive ? 'page' : undefined}
+                    data-testid={`nav-item-${section.id}`}
+                  >
+                    <span className="uaifoot-nav-item-label">
+                      {t(`sections.${section.i18nKey}`)}
+                    </span>
+                    {section.id === 'caixa-entrada' && unreadInboxCount > 0 && (
+                      <span className="uaifoot-nav-badge" data-testid="nav-inbox-badge">
+                        {unreadInboxCount}
+                      </span>
+                    )}
+                    {section.digit && (
+                      <kbd className="uaifoot-kbd uaifoot-nav-kbd" aria-hidden="true">
+                        {section.digit}
+                      </kbd>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+      </aside>
+
+      <header className="uaifoot-topbar uaifoot-topbar-glass" data-testid="app-topbar">
+        <div className="uaifoot-topbar-left">
+          <div className="uaifoot-topbar-club">
+            <span className="uaifoot-topbar-club-name" data-testid="topbar-club-name">
+              {activeClub ? activeClub.name : t('topbar.noClub')}
+            </span>
+            <span className="uaifoot-muted uaifoot-topbar-season" data-testid="topbar-season">
+              {t('topbar.seasonLabel', { season })}
+            </span>
+          </div>
+
+          <span className="uaifoot-mono uaifoot-topbar-date" data-testid="topbar-date">
+            {currentDate}
+          </span>
+
+          <div className="uaifoot-topbar-next" data-testid="topbar-next-commitment">
+            <span className="uaifoot-muted">{t('topbar.nextCommitmentLabel')}</span>
+            <strong>{nextCommitment ?? t('topbar.noNextCommitment')}</strong>
+          </div>
+        </div>
+
+        <div className="uaifoot-topbar-right">
+          <button
+            type="button"
+            className="uaifoot-topbar-help-btn"
+            aria-label={t('topbar.shortcutsButtonAria')}
+            aria-haspopup="dialog"
+            aria-expanded={isHelpOpen}
+            onClick={handleToggleHelp}
+            data-testid="topbar-shortcuts-btn"
+          >
+            {t('topbar.shortcutsButton')}
+          </button>
+
+          <button
+            type="button"
+            className="uaifoot-btn-primary"
+            aria-label={t('topbar.advanceButtonAria')}
+            onClick={handleAdvance}
+            data-testid="topbar-advance-btn"
+          >
+            {t('topbar.advanceButton')}
+          </button>
+        </div>
+      </header>
+
+      <main id="main-content" className="uaifoot-main" tabIndex={-1}>
+        <div key={pathname} className="uaifoot-view-animate">
+          {children ?? <Outlet />}
+        </div>
+      </main>
+
+      <ShortcutsHelpModal
+        open={isHelpOpen}
+        visibleSections={visibleSections}
+        onClose={handleCloseHelp}
+      />
+    </div>
+  );
+}

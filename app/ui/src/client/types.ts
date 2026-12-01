@@ -23,6 +23,12 @@ export interface AppSettings {
   fontScale: number;
 }
 
+export interface EntitySummary {
+  id: string;
+  name: string;
+  subtitle?: string;
+}
+
 export type GameClientErrorCode = 'transport' | 'engine' | 'serialization' | 'panic' | 'invalid_response';
 
 export class GameClientError extends Error {
