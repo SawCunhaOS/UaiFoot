@@ -30,7 +30,7 @@ context:
 | Editar clube existente | Nome, UF, cores hex, padrão de kit ou estádio válido | Atualiza dados preservando `slug` original e atualiza prévia `KitSvg.tsx` | Erro inline se UF/cor/estádio inválido |
 | Editar jogador | Nome, idade, posições, atributos `1–99`, até 2 características, clube | Valida faixas e recalcula contagem posicional do clube origem/destino | `ValidationIssue` por campo + bloqueio de exportação |
 | Violar elenco mínimo | Remover ou mover `GOL` deixando clube com `< 3` `GOL` ou `< 23` pros | Edição aplicada ou bloqueada conforme regra com alerta explícito no clube | Erro inline com ícone/texto (`minimo_goleiros`, etc.) |
-| Criar nova entidade | Novo clube/jogador com nome (inclusive duplicado) | Gera `slug` determinístico estável com sufixo determinístico se colidir | Rejeita nome vazio com erro tipado |
+| Criar nova entidade | Novo clube/jogador com nome (inclusive duplicado), com assistente opcional de elenco inicial mínimo e PNG padrão de escudo/camisa | Gera `slug` determinístico estável com sufixo determinístico se colidir; permite criar clubes e jogadores do zero igual ao Brasfoot (com cores, estádio, técnico, divisão e elenco base opcional) | Rejeita nome vazio com erro tipado |
 
 </frozen-after-approval>
 

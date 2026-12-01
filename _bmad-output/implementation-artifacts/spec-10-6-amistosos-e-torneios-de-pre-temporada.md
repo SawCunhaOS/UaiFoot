@@ -27,7 +27,7 @@ context:
 
 | Scenario | Input / State | Expected Output / Behavior | Error Handling |
 |----------|--------------|---------------------------|----------------|
-| Agendar amistoso | Dia livre futuro, distância >= 2 dias, adversário Série C/D ou estrangeiro, mando definido | Cria `Fixture` amistoso no calendário, reserva adversário e registra prévia de público/renda ou cota | N/A |
+| Agendar amistoso | Dia livre futuro (pré-temporada ou durante a temporada, atalho rápido no Calendário/barra), distância >= 2 dias, adversário Série C/D ou estrangeiro, mando definido | Cria `Fixture` amistoso no calendário, reserva adversário e registra prévia de público/renda ou cota | N/A |
 | Cancelar amistoso | `UserCommand::CancelFriendly` para amistoso futuro agendado | Remove o `Fixture` do calendário, libera os clubes e atualiza a visão de calendário | N/A |
 | Convite de torneio | Pré-temporada ou janela de verão com torneio elegível | Emite `InboxItem` opcional; aceite agenda jogos com renda e ritmo, recusa arquiva convite | N/A |
 | Data inválida | Data passada, hoje ou a menos de 2 dias de outro jogo | Operação rejeitada sem alterar `World`, preservando agenda vigente | `EngineError::InvalidScheduleDate` / `calendario.erro.intervalo` |

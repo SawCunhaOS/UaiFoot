@@ -14,6 +14,7 @@ use uaifoot_pack::schema::{
 use uaifoot_pack::{Files, Pack, PackManifest, SCHEMA_VERSION, build};
 
 use crate::brasfoot::{BfAssetIndex, BfPlayer, BfTeam, BrasfootDataset};
+use crate::fallback_png::{generate_jersey_png, generate_shield_png};
 
 const DEFAULT_RULES_PADRAO: &[u8] = include_bytes!("../../../data/sample/regras/padrao.ron");
 const DEFAULT_RULES_JOGADORES: &[u8] = include_bytes!("../../../data/sample/regras/jogadores.ron");
@@ -27,6 +28,9 @@ pub struct ConvertOptions {
     pub countries: BTreeSet<String>,
     pub with_assets: bool,
     pub with_mini_escudos: bool,
+    /// Quando true, gera PNGs padrao de escudo e camisas 1/2 nas cores do clube
+    /// sempre que a base do Brasfoot nao tiver a imagem correspondente.
+    pub generate_missing_assets: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -41,6 +45,7 @@ pub struct ConvertStats {
     pub assets_escudos: usize,
     pub assets_escudos_mini: usize,
     pub assets_camisas: usize,
+    pub assets_generated: usize,
     pub skipped_ban_files: usize,
     pub pack_bytes: usize,
     pub pack_id: String,
@@ -255,9 +260,10 @@ pub fn convert_to_pack(
                 &mut files,
                 &mut stats,
                 &dataset.assets,
-                &team.file_ref,
+                team,
                 &club_id,
                 options.with_mini_escudos,
+                options.generate_missing_assets,
             )?;
         }
 
@@ -314,6 +320,8 @@ pub fn convert_to_pack(
                 regras: "padrao".to_owned(),
                 participantes,
                 estado: None,
+                serie: None,
+                renovacao: None,
                 valid_from: base_year,
                 valid_until: None,
                 var_disponivel: liga.divisao == 1,
@@ -826,14 +834,20 @@ fn add_club_assets(
     files: &mut Files,
     stats: &mut ConvertStats,
     assets: &BfAssetIndex,
-    file_ref: &str,
+    team: &BfTeam,
     club_id: &str,
     with_mini: bool,
+    generate_missing: bool,
 ) -> Result<()> {
-    let key = file_ref.to_lowercase();
+    let key = team.file_ref.to_lowercase();
     if let Some(bytes) = read_valid_png(assets.team_escudos.get(&key))? {
         files.insert(format!("assets/escudos/{club_id}.png"), bytes);
         stats.assets_escudos += 1;
+    } else if generate_missing {
+        let bytes = generate_shield_png(&team.cor1, &team.cor2);
+        files.insert(format!("assets/escudos/{club_id}.png"), bytes);
+        stats.assets_escudos += 1;
+        stats.assets_generated += 1;
     }
     if with_mini && let Some(bytes) = read_valid_png(assets.team_escudos_mini.get(&key))? {
         files.insert(format!("assets/escudos-mini/{club_id}.png"), bytes);
@@ -847,6 +861,16 @@ fn add_club_assets(
         if let Some(bytes) = read_valid_png(map.get(&key))? {
             files.insert(format!("assets/camisas/{club_id}-{num}.png"), bytes);
             stats.assets_camisas += 1;
+        } else if generate_missing && num <= 2 {
+            let (p, s) = if num == 1 {
+                (team.cor1.as_str(), team.cor2.as_str())
+            } else {
+                (team.cor2.as_str(), team.cor1.as_str())
+            };
+            let bytes = generate_jersey_png(p, s, num);
+            files.insert(format!("assets/camisas/{club_id}-{num}.png"), bytes);
+            stats.assets_camisas += 1;
+            stats.assets_generated += 1;
         }
     }
     Ok(())

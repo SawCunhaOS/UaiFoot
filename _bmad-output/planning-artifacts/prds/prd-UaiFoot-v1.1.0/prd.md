@@ -1,0 +1,81 @@
+---
+title: "PRD — UaiFoot v1.1.0 (Expansão Internacional, Leilão e Peneiras)"
+version: "1.1.0"
+created: "2026-12-01"
+status: "draft"
+base_spec: "../../../specs/spec-UaiFoot/SPEC.md"
+---
+
+# PRD — UaiFoot v1.1.0
+
+## 1. Visão e Motivação
+
+A versão **1.0.0** entrega a experiência brasileira completa, estável e congelada, incluindo o **Editor integrado** e o **Importador Brasfoot** (marco `0.7`), que já traz até **224 países e 8.396 clubes** para dentro de `.uaipack`.
+
+A **v1.1.0** desbloqueia o potencial completo dessas bases multi-país e incorpora os recursos clássicos do gênero que ficaram propositalmente fora da `1.0.0` para proteger o escopo inicial:
+
+1. **Ligas estrangeiras jogáveis**: escolher quais países ativar no Novo Jogo (ex.: Brasil + Argentina + Inglaterra + Espanha + Portugal), jogar e trocar de clube entre países com calendários reais (ano-calendário na América do Sul e temporada europeia ago–mai), além de transferências internacionais reais entre clubes das ligas ativas.
+2. **Leilão de jogadores**: evento de mercado opcional (configurável em `RuleSet`) onde clubes disputam jogadores listados em leilão aberto por rodadas determinísticas.
+3. **Peneiras internacionais da base**: evento anual que traz jovens talentos (16–20 anos), incluindo promessas estrangeiras (priorizando países vizinhos/sul-americanos conforme reputação do clube), com CPE (faixa de potencial estimada) e integração imediata à base sub-21.
+4. **Migração transparente `1.0.0 → 1.1.0`**: saves da `1.0.0` continuam abrindo sem perda via cadeia de migração automática (`crates/save/src/migration.rs`).
+
+## 2. Objetivos e Métricas de Sucesso
+
+| Métrica | Meta v1.1.0 |
+|---|---|
+| Ligas ativas simultâneas (desktop 8 threads) | Até 8 países ativos com dia cheio ≤ 150 ms e temporada ≤ 45 s |
+| Ligas ativas simultâneas (web single-thread) | Até 4 países ativos com dia cheio ≤ 600 ms e Worker ≤ 512 MB |
+| Tamanho do save (30 temporadas, 4 países) | ≤ 65 MB após compactação anual |
+| Determinismo | Hash bit a bit idêntico em 1×N threads, Linux, Windows e WebAssembly |
+| Retrocompatibilidade de save | 100% dos saves dourados `1.0.0` migram sem erro com backup automático |
+
+## 3. Requisitos Funcionais (FR-37 a FR-40)
+
+### FR-37 — Seleção de ligas/países ativos e calendários multi-país
+- No assistente de **Novo jogo** (após escolher um `.uaipack` com múltiplos países), o usuário seleciona quais países terão ligas simuladas (padrão: Brasil; aviso de desempenho acima de 8 países no PC ou 4 na web).
+- Países não selecionados continuam existindo como seleções e adversários continentais/mundiais sem simular ligas completas.
+- Cada país respeita sua própria janela de virada de temporada (ex.: dezembro na América do Sul, junho na Europa) via `CompetitionDef` declarativa.
+
+### FR-38 — Carreira internacional de técnico e mercado entre países ativos
+- O técnico pode receber propostas de clubes de qualquer país ativo compatível com sua reputação, licença e histórico.
+- A IA de mercado negocia transferências entre clubes de todos os países ativos, respeitando janelas de inscrição e limites de estrangeiros de cada liga.
+- Competições continentais (Libertadores, Champions, etc., quando declaradas no pack) consomem os classificados reais das ligas ativas daquele continente.
+
+### FR-39 — Leilão de jogadores (opcional por `RuleSet`)
+- Em janelas configuradas pelo `RuleSet`, jogadores livres de destaque ou colocados em leilão por clubes entram numa sala de leilão com lance mínimo, incremento fixo e prazo em dias.
+- Usuário e clubes da IA enviam lances pela Caixa de entrada / tela de Contratações; empates seguem ordem determinística de chegada/seed.
+- Pode ser ligado/desligado nas opções do pack e do save.
+
+### FR-40 — Peneiras anuais da base (incluindo jovens estrangeiros)
+- Uma vez por temporada (início ou virada), o clube realiza peneira trazendo de 3 a 5 jovens (16–20 anos) para avaliação, incluindo percentual configurável de estrangeiros (ex.: sul-americanos) proporcional à estrutura da base/CT e reputação.
+- O usuário escolhe quais integrar à base sub-21 (respeitando teto da academia) com faixa qualitativa de potencial (CPE) visível.
+
+### FR-41 — Continentais de outros continentes (Champions, Europa League, etc.)
+- Competições continentais europeias e de outras confederações são declaradas como `CompetitionDef` (`.ron`), consumindo os classificados reais das ligas ativas daquele continente e completando vagas restantes com clubes gerados/importados do pack.
+
+### FR-42 — Classificação ao vivo (Live Table) na rodada simultânea
+- Durante a tela ao vivo (tanto em "Minha partida" quanto em "Todas as partidas simultâneas"), um painel/gaveta exibe a tabela da competição recalculada em tempo real a cada gol da rodada, destacando mudanças de posição, G4/acesso e Z4/rebaixamento.
+
+### FR-43 — Presets de dificuldade / "Modo Overhaul"
+- No assistente de **Novo jogo**, o usuário escolhe entre presets de dificuldade (**Clássico**, **Desafiador / Overhaul**, **Personalizado**) que ajustam multiplicadores do `RuleSet` (fadiga, duração de lesões, agressividade da IA no mercado e exigência de reputação/diretoria).
+
+### FR-44 — Rivalidades e clássicos no pack
+- Clubes podem declarar lista opcional de `rivais: Vec<ClubId>` no pack. Jogos contra rivais ganham peso extra de público, moral, impacto na confiança de diretoria/torcida e destaque visual na narração e no feed.
+
+### FR-45 — Comparador de jogadores lado a lado
+- Em qualquer lista de elenco, busca global ou leilão, o usuário pode selecionar 2 jogadores e abrir a visualização lado a lado comparando os 16 atributos, posições, características, forma, idade e valor/salário em 1 clique.
+
+### FR-46 — Recordes históricos do clube e da liga
+- O `World` mantém resumos leves de recordes históricos (maior artilheiro do clube, maior goleada, maior sequência invicta, maior compra/venda e mais títulos) preservados sem poda na compactação anual e exibidos nas fichas de clube e competição.
+
+### FR-47 — Exportar e importar táticas
+- Na tela de Tática, o usuário pode exportar sua formação + funções + instruções individuais + postura em um arquivo JSON curto e importá-lo em outro save ou compartilhá-lo com outros jogadores.
+
+### FR-48 — Suporte multi-idioma (`pt-BR`, `en`, `es`)
+- O catálogo `app/ui/src/i18n/` passa a incluir traduções completas em **Inglês (`en`)** e **Espanhol (`es`)** além de **Português (`pt-BR`)**, alternáveis em Configurações globais sem reiniciar o save.
+
+## 4. Fora de Escopo da v1.1.0
+- Multiplayer online ou servidor remoto.
+- Partida em 2D/3D.
+- Monetização ou telemetria.
+- Mecânicas não realistas de morte de atleta com perda de pontos (mantém-se apenas aposentadoria e lesões).

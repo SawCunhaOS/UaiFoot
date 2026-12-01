@@ -2,6 +2,7 @@
 
 mod brasfoot;
 mod convert;
+mod fallback_png;
 mod java_ser;
 
 use std::collections::BTreeSet;
@@ -55,6 +56,7 @@ fn print_usage() {
            --date <AAAA-MM-DD>    Data base do pack (padrao: 2026-01-01)\n  \
            --no-assets            Nao inclui PNGs de escudos/camisas no .uaipack\n  \
            --no-mini-escudos      Omite assets/escudos-mini/*.png\n  \
+           --no-fallback-assets   Nao gera PNG padrao quando faltar escudo/camisa\n  \
            --dump-dir <DIR>       Tambem grava os arquivos desempacotados em <DIR>"
     );
 }
@@ -113,6 +115,7 @@ fn run_brasfoot(args: &[String]) -> Result<()> {
     let mut pack_date = "2026-01-01".to_owned();
     let mut with_assets = true;
     let mut with_mini_escudos = true;
+    let mut generate_missing_assets = true;
 
     let mut i = 0;
     while i < args.len() {
@@ -146,6 +149,7 @@ fn run_brasfoot(args: &[String]) -> Result<()> {
             }
             "--no-assets" => with_assets = false,
             "--no-mini-escudos" => with_mini_escudos = false,
+            "--no-fallback-assets" => generate_missing_assets = false,
             "--dump-dir" => {
                 i += 1;
                 dump_dir = Some(PathBuf::from(
@@ -167,6 +171,7 @@ fn run_brasfoot(args: &[String]) -> Result<()> {
         countries,
         with_assets,
         with_mini_escudos,
+        generate_missing_assets,
     };
     let (files, pack_bytes, _pack, stats) = convert_to_pack(&dataset, &options)?;
 
@@ -194,8 +199,11 @@ fn run_brasfoot(args: &[String]) -> Result<()> {
         stats.players_prof, stats.players_jun, stats.players_generated
     );
     println!(
-        "  Assets PNG:         {} escudos, {} mini, {} camisas",
-        stats.assets_escudos, stats.assets_escudos_mini, stats.assets_camisas
+        "  Assets PNG:         {} escudos, {} mini, {} camisas (padrao gerados: {})",
+        stats.assets_escudos,
+        stats.assets_escudos_mini,
+        stats.assets_camisas,
+        stats.assets_generated
     );
     if stats.skipped_ban_files > 0 {
         println!("  .ban ignorados:     {}", stats.skipped_ban_files);

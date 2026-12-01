@@ -1546,6 +1546,10 @@ So that eu viva a partida (FR-13, UX-DR31).
 **When** o jogo roda
 **Then** mostram estatísticas (posse, finalizações, no alvo, escanteios, faltas, cartões) e os placares dos outros jogos da rodada mudando juntos
 
+**Given** o alternador "Minha partida / Todas as partidas" na tela ao vivo
+**When** o usuário ativa "Todas as partidas"
+**Then** vê todos os jogos da rodada rodando simultaneamente em grade (escudos, placares, autores de gols, expulsões e minuto), com destaque na própria partida e controles de intervenção habilitados **somente na partida do usuário** (demais jogos são somente leitura)
+
 ### Story 7.8: Substituições, intervalo e preleção
 
 As a usuário,
@@ -2267,6 +2271,18 @@ So that o 0.5 feche (FR-9, NFR-11).
 **Then** as datas continentais são preenchidas, ninguém joga duas vezes no mesmo dia, e esses clubes continuam fora das copas regionais
 **And** 10 temporadas rodam sem conflito de datas, e os critérios anteriores seguem verdes
 
+### Story 13.5: Mundial e Super Mundial de Clubes
+
+As a usuário,
+I want disputar o Mundial de Clubes (anual) e o Super Mundial (quadrienal) após vencer a Libertadores,
+So that a campanha continental tenha o clímax internacional contra campeões de outros continentes (FR-33).
+
+**Acceptance Criteria:**
+
+**Given** o campeão da Libertadores definido na temporada
+**When** a janela do Mundial (ou ano de ciclo do Super Mundial) chega
+**Then** a competição roda no motor declarativo contra clubes estrangeiros gerados das demais confederações, sem conflito de datas, creditando premiação, troféu e pontos no ranking de técnicos
+
 ## Epic 14: Carreira de décadas (1.0.0)
 
 O técnico evolui com experiência e cursos de licença, ganha prêmios e acumula um histórico de carreira por décadas.
@@ -2400,5 +2416,318 @@ So that o 1.0.0 seja lançado com confiança (NFR-11).
 
 **Given** o candidato 1.0.0
 **When** o checklist roda
-**Then** todos os critérios de pronto dos marcos 0.1 a 0.5 seguem verdes, um pack editado gera save jogável, o teste de save dourado congela o formato 1.0.0 e a cadeia de migração começa dele
+**Then** todos os critérios de pronto dos marcos 0.1 a 0.7 seguem verdes, um pack editado gera save jogável, o teste de save dourado congela o formato 1.0.0 e a cadeia de migração começa dele
 **And** o release sai como versão estável (não pre-release), com a tela Sobre mostrando a versão e o `pack_id`
+
+## Epic 16: Tela inicial e gestão de saves (0.6)
+
+O usuário encontra uma tela inicial clara e direta para continuar o último save em 1 clique, gerenciar e carregar saves existentes (`.uaifoot`) ou iniciar um novo jogo escolhendo qualquer `.uaipack` disponível, com paridade entre desktop e navegador.
+
+### Story 16.1: Tela inicial unificada (Continuar, Carregar e Novo jogo)
+
+As a usuário,
+I want abrir o jogo numa tela inicial com Continuar, Carregar jogo e Novo jogo,
+So that eu volte para minha carreira em 1 clique ou comece outra sem fricção (FR-17, FR-20, UX-DR40).
+
+**Acceptance Criteria:**
+
+**Given** o app aberto sem save carregado (desktop ou navegador)
+**When** a tela inicial renderiza
+**Then** exibe o card destacado **Continuar** apontando para o save/autosave mais recente válido (mostrando clube com escudo, técnico, temporada, data do jogo e `pack_id`), além das ações **Carregar jogo**, **Novo jogo** e o ponto de entrada reservado para **Editor** (liberado no marco 0.7)
+**And** clicar em **Continuar** carrega o último save em 1 clique e abre direto o Início
+**And** quando não há saves locais, **Continuar** fica desabilitado com texto explicativo e **Novo jogo** assume o foco primário
+
+### Story 16.2: Gerenciador de saves dedicado (Carregar, importar e exportar)
+
+As a usuário,
+I want listar, filtrar, carregar, importar, exportar e excluir saves numa tela própria,
+So that eu gerencie várias carreiras com segurança no PC e no navegador (FR-20, UX-DR40).
+
+**Acceptance Criteria:**
+
+**Given** múltiplos saves e autosaves no armazenamento local (pasta de saves no Tauri; IndexedDB no Worker web)
+**When** o usuário abre **Carregar jogo**
+**Then** vê a lista ordenada por data de modificação com busca/filtro por nome do save, clube, técnico ou pack, exibindo escudo, temporada, data do jogo, versão do formato e badge de autosave
+**And** importar `.uaifoot` valida o arquivo como entrada não confiável (teto de tamanho, checksum `blake3`, `format_version`) antes de copiar para o repositório local
+**And** excluir exige `ConfirmDialog` com resumo do save, e todas as ações funcionam por teclado em `1366×768` sem scroll horizontal
+
+### Story 16.3: Seletor de packs no Novo jogo e fechamento do marco 0.6
+
+As a usuário,
+I want escolher qual `.uaipack` usar ao iniciar um novo jogo e validar todo o fluxo da tela inicial,
+So that eu alterne facilmente entre o pack padrão, packs comunitários e packs importados (FR-1, FR-20).
+
+**Acceptance Criteria:**
+
+**Given** um ou mais `.uaipack` instalados/importados no host
+**When** o usuário inicia **Novo jogo** a partir da tela inicial
+**Then** a etapa de seleção de pack lista todos os packs disponíveis com nome, data-base, quantidade de clubes/competições, `pack_id` e botão para importar novo `.uaipack` do disco
+**And** testes e2e (Playwright + `tauri-driver`) cobrem o ciclo completo **Novo jogo → salvar → voltar à tela inicial → Continuar → Carregar outro slot**, fechando o marco 0.6
+
+## Epic 17: Editor avançado, patches e importador Brasfoot no PC (0.7)
+
+Último marco antes do 1.0.0: entrega o editor de packs integrado à tela inicial (combinado com as Stories 15.1–15.4), suporte a assets PNG de escudos e camisas, sistema de patches/planilhas para atualizações de mercado/temporada/regras, e a importação direta da pasta do Brasfoot na versão PC (dados e saves).
+
+### Story 17.1: Assets PNG opcionais (escudos e camisas) no pack e no editor
+
+As a criador de pack,
+I want incluir e editar escudos e camisas 1, 2 e 3 em PNG dentro do `.uaipack` com fallback automático pelas cores,
+So that packs comunitários e importados tenham identidade visual fiel sem quebrar packs procedurais (FR-35).
+
+**Acceptance Criteria:**
+
+**Given** um `.uaipack` com arquivos opcionais em `assets/escudos/<id>.png`, `assets/escudos-mini/<id>.png` e `assets/camisas/<id>-<1|2|3>.png`
+**When** `uaifoot-pack` valida e carrega o pack
+**Then** valida assinatura PNG, slug e referência a clube/seleção existente, expondo os bytes via `Pack::escudo`, `Pack::escudo_mini` e `Pack::camisa`
+**And** quando um PNG está ausente, a UI usa o fallback procedural pelas cores/uniformes do clube sem erro
+**And** no editor (`screens/editor-pack/`), o usuário pode enviar/substituir/remover PNGs de escudo e camisas 1–3 com pré-visualização imediata
+
+### Story 17.2: Patches/overlays de atualização e edição por planilha (CSV)
+
+As a criador de pack,
+I want distribuir atualizações leves de mercado, virada de temporada e novas regras sem reenviar o pack inteiro, e editar elencos em planilha,
+So that a comunidade mantenha os dados sempre atualizados com baixo esforço (FR-35).
+
+**Acceptance Criteria:**
+
+**Given** um `.uaipack` base e um patch (pasta/arquivo contendo delta de transferências, sobe/desce em `competicoes/*.ron`, overrides em `regras/*.ron` ou novos `assets/`)
+**When** o usuário aplica o patch pelo `data-builder patch` ou pelo editor (`GameClient.pack.applyPatch`)
+**Then** o sistema gera um novo `.uaipack` determinístico e validado com novo `pack_id`, sem modificar o pack base
+**And** `uaifoot pack unpack <arquivo> <dir>` desempacota qualquer `.uaipack`, e `data-builder export-csv` / `import-csv` permite editar clubes, jogadores e transferências em planilha (Excel/Google Sheets) e reempacotar com validação e preenchimento opcional de cotas
+
+### Story 17.3: Importador da base do Brasfoot integrado no PC (Tauri)
+
+As a usuário de PC,
+I want apontar minha pasta do Brasfoot dentro do UaiFoot para importar clubes, jogadores, competições, escudos e camisas,
+So that eu aproveite minha base existente do Brasfoot diretamente no UaiFoot e no Editor (FR-35).
+
+**Acceptance Criteria:**
+
+**Given** a versão desktop (Tauri) no PC e uma pasta válida do Brasfoot (`teams/*.ban`, `conf_ligas_nacionais/*.cfg`, `conf_estadual/*.ces` e PNGs)
+**When** o usuário escolhe "Importar do Brasfoot → Base de dados" na tela do Editor ou em Novo jogo
+**Then** o app lê os arquivos em Rust puro (sem JVM), permite escolher países (ex.: só Brasil ou todos) e se inclui PNGs de escudos/camisas, exibe progresso em `ProgressModal` sem travar a UI e gera um `.uaipack` validado no repositório local de packs
+**And** arquivos `.ban` corrompidos isolados são reportados no resumo sem abortar a importação dos demais clubes
+**And** na versão navegador, a ação de leitura direta de pasta local fica oculta ou orienta importar `.uaipack` já convertido
+
+### Story 17.4: Importador de saves do Brasfoot no PC (Tauri)
+
+As a usuário de PC,
+I want importar um save do Brasfoot (`sav/*.info` e `sav/*.sb19`) pela versão desktop,
+So that eu continue no UaiFoot uma carreira já avançada com elencos pós-mercado e divisões atualizadas (FR-20, FR-35).
+
+**Acceptance Criteria:**
+
+**Given** uma pasta do Brasfoot contendo saves em `sav/` (`<nome>.info` + `<nome>.sb19`)
+**When** o usuário escolhe "Importar do Brasfoot → Save" no app PC
+**Then** o app lista os saves encontrados lendo `InfoArquivoSalvoType` (nome, técnico, ano), lê o estado `best.f` via leitor Java Serialization em Rust puro e converte o retrato da carreira (ano atual, divisões após acessos/rebaixamentos, elencos atualizados pós-transferências, clube do técnico humano e assets PNG da pasta) em um `.uaipack` de snapshot + um `.uaifoot` inicial no comando do clube
+**And** o save resultante passa em `uaifoot-save` e abre normalmente em **Carregar jogo**, preservando os arquivos originais do Brasfoot intactos (somente leitura)
+
+### Story 17.5: Fechamento do marco 0.7 (Editor e Importador prontos para 1.0.0)
+
+As a autor,
+I want validar ponta a ponta o Editor integrado na tela inicial, os patches de mercado/regras e a importação de base e save do Brasfoot no PC,
+So that o último marco antes da 1.0.0 feche com qualidade e sem regressões (NFR-11).
+
+**Acceptance Criteria:**
+
+**Given** o app desktop e web com o Editor integrado na tela inicial (Stories 15.1–15.4 + 17.1–17.4)
+**When** a suíte de fechamento do marco 0.7 roda
+**Then** todos os critérios dos marcos 0.1 a 0.6 seguem verdes
+**And** testes automatizados validam: (1) editar clube/escudo/camisa/regra no editor e simular 1 temporada; (2) aplicar patch de transferências sobre pack base e verificar elencos; (3) importar pasta Brasfoot (base e save de fixture) no PC e abrir o jogo resultante sem erros
+**And** o projeto fica pronto para o congelamento de formato e migrações do marco 1.0.0 (Stories 15.5–15.6)
+
+## Epic 18: Ligas estrangeiras jogáveis e carreira internacional (1.1.0)
+
+Aproveitando os packs multi-país (incluindo os 224 países importáveis do Brasfoot), o usuário seleciona quais países ativar no Novo Jogo, simula calendários sul-americanos e europeus juntos e pode conduzir carreira e transferências entre países ativos.
+
+### Story 18.1: Seleção de países ativos no Novo Jogo e `active_nations` no `World`
+
+As a usuário,
+I want escolher quais países terão ligas simuladas ao criar um novo jogo com um pack multi-país,
+So that eu jogue no exterior mantendo desempenho rápido (FR-37, AD-19).
+
+**Acceptance Criteria:**
+
+**Given** um `.uaipack` com múltiplos países
+**When** o usuário escolhe quais países ativar no Novo Jogo
+**Then** apenas as ligas desses países são simuladas no `World` (`active_nations`), com alerta de desempenho acima de 8 países no PC ou 4 na web
+
+### Story 18.2: Virada de temporada por competição (calendário sul-americano e europeu)
+
+As a usuário,
+I want que ligas sul-americanas (jan–dez) e europeias (ago–mai) convivam no mesmo save,
+So that cada país faça sua virada de temporada na data certa (FR-37, AD-19).
+
+**Acceptance Criteria:**
+
+**Given** `CompetitionDef.virada: Option<DiaDoAno>`
+**When** Brasil (virada dez) e uma liga europeia (virada jun) rodam juntos por 5 temporadas
+**Then** cada liga aplica acessos, rebaixamentos e nova temporada na própria data sem conflito de agenda nem quebra de packs `1.0.0`
+
+### Story 18.3: Carreira internacional de técnico e mercado entre países ativos
+
+As a usuário,
+I want receber propostas de clubes de outros países ativos e negociar jogadores entre fronteiras,
+So that eu viva uma carreira internacional completa (FR-38, AD-20).
+
+**Acceptance Criteria:**
+
+**Given** múltiplos países ativos no `World`
+**When** clubes demitem técnicos ou vão ao mercado
+**Then** propostas e transferências internacionais ocorrem respeitando reputação, janela do comprador e limites de estrangeiros, com filtro por país nas telas
+
+### Story 18.4: Desempenho multi-país e migração automática `1.0.0 → 1.1.0`
+
+As a autor,
+I want migrar saves `1.0.0` automaticamente e validar o desempenho multi-país,
+So that ninguém perca carreiras ao atualizar para `1.1.0` (AD-9, AD-19).
+
+**Acceptance Criteria:**
+
+**Given** o save dourado `1.0.0`
+**When** aberto na `1.1.0`
+**Then** faz backup, migra preenchendo `active_nations` com o país principal e segue determinístico; benchmark de 8 países (PC) ≤ 150 ms/dia e save 30 temporadas (4 países) ≤ 65 MB
+
+## Epic 19: Mercado estendido — Leilão de jogadores e Peneiras internacionais (1.1.0)
+
+Adiciona leilão opcional de jogadores na janela de mercado e peneiras anuais na base com captação de jovens locais e estrangeiros, fechando a `v1.1.0`.
+
+### Story 19.1: Leilão de jogadores (core + IA + aba em Contratações)
+
+As a usuário,
+I want disputar reforços em leilões abertos com clubes da IA quando habilitado nas regras,
+So that o mercado tenha uma opção dinâmica clássica do gênero (FR-39, AD-21).
+
+**Acceptance Criteria:**
+
+**Given** leilões habilitados no `RuleSet`/save
+**When** um leilão abre na janela
+**Then** usuário e IA enviam lances determinísticos dentro do orçamento e o maior lance no prazo vence a contratação
+
+### Story 19.2: Peneiras anuais da base com jovens estrangeiros
+
+As a usuário,
+I want avaliar jovens numa peneira anual (incluindo estrangeiros conforme minha estrutura de base) e decidir quem entra nos juniores,
+So that a academia tenha renovação estratégica com CPE (FR-40, AD-22).
+
+**Acceptance Criteria:**
+
+**Given** a data anual da peneira
+**When** o evento roda
+**Then** gera 3–5 candidatos (16–20 anos, com chance de estrangeiros) exibindo apenas a faixa qualitativa de potencial (CPE), respeitando o teto da academia e política padrão no vencimento
+
+### Story 19.3: Fechamento da v1.1.0
+
+As a autor,
+I want validar todos os portões `0.1` a `1.1.0` juntos,
+So that a `v1.1.0` saia estável e retrocompatível.
+
+**Acceptance Criteria:**
+
+**Given** o candidato `v1.1.0`
+**When** os portões rodam em Linux, Windows e WebAssembly
+**Then** todos os critérios da `1.0.0` + multi-país + leilões + peneiras + continentais globais + Live Table + Modo Overhaul + rivalidades + comparador + recordes + táticas portáveis + multi-idioma + migração `1.0.0 → 1.1.0` passam 100%
+
+## Epic 20: Continentais globais, Live Table, Modo Overhaul e Rivalidades (1.1.0)
+
+Expande o ecossistema multi-país da `v1.1.0` com Champions/Europa League declarativas, classificação ao vivo durante a rodada simultânea, presets de dificuldade (Modo Overhaul) e rivalidades/clássicos.
+
+### Story 20.1: Competições continentais da Europa e demais confederações
+
+As a usuário,
+I want disputar Champions League, Europa League e torneios de outras confederações ao treinar ligas estrangeiras ativas,
+So that a temporada fora do Brasil tenha o mesmo peso continental (FR-41).
+
+**Acceptance Criteria:**
+
+**Given** países europeus ou de outras confederações ativos no `World`
+**When** a temporada roda
+**Then** as `CompetitionDef` continentais consomem os classificados reais das ligas ativas e rodam sem conflito de datas
+
+### Story 20.2: Classificação ao vivo (Live Table) na rodada simultânea
+
+As a usuário,
+I want ver a tabela de classificação se atualizando a cada gol durante a rodada ao vivo,
+So that eu sinta a emoção de quem entra no G4 ou cai pro Z4 em tempo real (FR-42, AD-23).
+
+**Acceptance Criteria:**
+
+**Given** uma rodada de liga em andamento na tela ao vivo
+**When** sai um gol em qualquer jogo da rodada
+**Then** a Classificação ao vivo projeta pontos, saldo, posições e deltas (`▲`/`▼`) sem mutar o `World` antes de `PostMatch`
+
+### Story 20.3: Presets de dificuldade / Modo Overhaul no Novo Jogo
+
+As a usuário,
+I want escolher entre Clássico, Desafiador (Overhaul) e Personalizado ao criar um save,
+So that eu ajuste fadiga, lesões, agressividade da IA e rigor da diretoria sem editar `.ron` na mão (FR-43, AD-24).
+
+**Acceptance Criteria:**
+
+**Given** o assistente de Novo Jogo
+**When** o usuário escolhe **Desafiador (Overhaul)** ou **Personalizado**
+**Then** multiplicadores inteiros em pontos-base são aplicados de forma determinística no save, mantendo o preset **Clássico** idêntico à `1.0.0`
+
+### Story 20.4: Rivalidades e clássicos no pack e nas partidas
+
+As a usuário,
+I want que jogos contra rivais históricos tenham peso extra de público, moral, confiança e destaque visual,
+So that clássicos sejam especiais no calendário (FR-44, AD-24).
+
+**Acceptance Criteria:**
+
+**Given** `rivais` opcionais declarados em `Clube` no pack
+**When** dois rivais se enfrentam
+**Then** a partida recebe selo **Clássico** na UI/feed e aplica os modificadores de público, moral e confiança do `RuleSet`
+
+## Epic 21: Comparador, Recordes históricos, Táticas portáveis e Multi-idioma (1.1.0)
+
+Entrega ferramentas leves de análise, longevidade e alcance global para a `v1.1.0`: comparador lado a lado, recordes históricos, exportação/importação de táticas e suporte a `pt-BR`, `en` e `es`.
+
+### Story 21.1: Comparador de jogadores lado a lado
+
+As a usuário,
+I want comparar dois jogadores lado a lado em 1 clique,
+So that eu avalie rapidamente os 16 atributos no elenco, busca ou leilão (FR-45).
+
+**Acceptance Criteria:**
+
+**Given** dois jogadores do `World`
+**When** o usuário abre o Comparador
+**Then** vê os 16 atributos com deltas numéricos, posições, características e força efetiva na posição escolhida, com acessibilidade AA
+
+### Story 21.2: Recordes históricos do clube e da liga
+
+As a usuário,
+I want consultar recordes históricos do meu clube e das ligas ao longo de décadas,
+So that grandes marcas fiquem registradas sem inflar o save (FR-46, AD-25).
+
+**Acceptance Criteria:**
+
+**Given** `World.recordes` (`RecordsBook`)
+**When** maior goleada, artilheiro histórico, sequência invicta ou maior transferência são superados
+**Then** o recorde é atualizado, gera evento no feed e sobrevive sem poda à compactação anual
+
+### Story 21.3: Exportar e importar táticas
+
+As a usuário,
+I want exportar minha tática e importá-la em outros saves ou compartilhar com amigos,
+So that eu não precise recriar formações e instruções do zero (FR-47, AD-26).
+
+**Acceptance Criteria:**
+
+**Given** uma tática montada na tela de Tática
+**When** o usuário exporta `.uaitactic.json` e importa em outro clube/save
+**Then** formação, estilo, postura, marcação, foco e funções por célula são validados e aplicados via `UserCommand` registrado no replay
+
+### Story 21.4: Suporte multi-idioma (`pt-BR`, `en`, `es`)
+
+As a usuário,
+I want alternar o idioma do UaiFoot entre Português, Inglês e Espanhol sem reiniciar o save,
+So that o jogo seja acessível à comunidade internacional (FR-48, AD-26).
+
+**Acceptance Criteria:**
+
+**Given** catálogos `pt-BR`, `en` e `es` em `app/ui/src/i18n/`
+**When** o usuário troca o idioma em Configurações
+**Then** toda a UI e narração mudam imediatamente sem alterar o hash do save, com 100% de paridade de chaves validada no CI

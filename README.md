@@ -98,8 +98,11 @@ O **1.0.0** é o jogo completo, construído em marcos, cada um jogável e com cr
 | **0.2** | Mundo vivo | 20 temporadas com ligas estáveis e finanças sem quebradeira |
 | **0.3** | Mercado | IA mantém elencos plausíveis; negociação completa |
 | **0.4** | Meu clube | Estádio e patrocínio afetam caixa e público |
-| **0.5** | Competições continentais | Libertadores, Sul-Americana e Recopa sem conflito de datas |
-| **1.0.0** | Carreira de décadas e editor | Pack editado gera save jogável; formato de save congelado |
+| **0.5** | Competições continentais | Libertadores, Sul-Americana, Recopa e Mundial de Clubes sem conflito de datas |
+| **0.6** | Tela inicial e saves | Fluxo completo de Continuar, Carregar save e Novo jogo (com seleção de pack) no app |
+| **0.7** | Editor e Importador Brasfoot (PC) | Editor de packs integrado ao app (criar/editar times, jogadores, escudos/camisas e competições); versão PC lê pasta do Brasfoot para importar base e saves (`sav/`) |
+| **1.0.0** | Carreira de décadas e formato estável | Carreira longa estável; formato de save e pack congelados |
+| **1.1.0** | Ligas estrangeiras, leilão e peneiras | Seleção de países ativos (calendários sul-americano e europeu juntos), carreira internacional, leilão opcional e peneiras anuais com migração `1.0.0 → 1.1.0` |
 
 Ficam de fora: multiplayer, partida em 2D, conquistas, versão mobile, macOS nativo e monetização.
 
@@ -112,7 +115,7 @@ O repositório contém apenas um pack **fictício** (`data/sample/`), usado em d
 O `data-builder` lê diretamente a pasta de dados do Brasfoot (`teams/*.ban`, `conf_ligas_nacionais/*.cfg`, `conf_estadual/*.ces` e os PNGs em `teams/escudos`, `teams/escudosMini`, `teams/camisas*` e `selecoes/`) em Rust puro, sem precisar de JVM, e gera um `.uaipack` validado:
 
 - Converte clubes, cores, uniformes, estádios (deduplicados), técnicos, seleções, competições nacionais e elencos (profissionais e juniores), sintetizando de forma determinística os 16 atributos, 12 posições, potencial, características e cotas mínimas de elenco do UaiFoot.
-- Inclui opcionalmente os PNGs de escudos e camisas em `assets/escudos/<id>.png`, `assets/escudos-mini/<id>.png` e `assets/camisas/<id>-<1|2|3>.png` (validados pelo `uaifoot-pack`, com fallback procedural pelas cores quando ausentes).
+- Inclui opcionalmente os PNGs de escudos e camisas em `assets/escudos/<id>.png`, `assets/escudos-mini/<id>.png` e `assets/camisas/<id>-<1|2|3>.png` (validados pelo `uaifoot-pack`). Quando faltar escudo ou camisa 1/2 na pasta de origem, o `data-builder` gera automaticamente PNGs padrão determinísticos nas cores do clube (pode ser desativado com `--no-fallback-assets`).
 
 ```bash
 # inspecionar uma pasta de dados do Brasfoot

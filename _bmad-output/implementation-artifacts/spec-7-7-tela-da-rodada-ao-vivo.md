@@ -28,6 +28,7 @@ context:
 | Scenario | Input / State | Expected Output / Behavior | Error Handling |
 |----------|--------------|---------------------------|----------------|
 | Avanço contínuo 1×/2×/4× | Relógio ativo com partida em andamento | Dispara `match_step(Minuto)` no ritmo escolhido, atualiza placar, minuto, fase, barra, estatísticas e jogos paralelos | N/A |
+| Modo "Todas as partidas" (grade simultânea) | Usuário alterna visualização entre "Minha partida" e "Rodada simultânea" | Exibe todos os jogos da rodada em grade ao vivo (escudos, placar, autores de gols, cartões vermelhos e minuto), destacando o jogo do usuário; **somente a partida do usuário permite intervenções** (outros jogos são somente leitura) | Tentativa de comando em outra partida é recusada pelo engine |
 | Revisão do VAR | `GameEvent` com variante de checagem/decisão VAR | Bloco destacado exibe selo "VAR em análise", segundos gastos na checagem e decisão final confirmada/anulada | N/A |
 | Pular para o resultado | Clique em "Pular para o resultado" | Chama `match_step(Fim)` uma vez, conclui todas as partidas da data e abre tela pós-jogo | N/A |
 | Tentativa de saída / salvamento | Clique em Sair com jogo aberto | Exibe aviso de saída para gestão mantendo partida pendente sem permitir `save()` até concluir | `ConfirmDialog.tsx` |
@@ -58,6 +59,7 @@ context:
 - Given Avançar recebendo `PreMatch`, when chega o dia do jogo, then a UI leva ao pré-jogo e o card Próximo jogo do Início exibe "Rodada ao vivo".
 - Given um lance revisado pelo VAR, when aparece na narração, then destaca "VAR em análise", tempo de checagem e decisão.
 - Given os painéis laterais, when o jogo roda, then exibem posse, finalizações, no alvo, escanteios, faltas, cartões e placares dos outros jogos da rodada atualizando juntos.
+- Given o alternador de visualização na tela ao vivo ("Minha partida" / "Todas as partidas"), when o usuário escolhe "Todas as partidas", then vê todos os jogos da rodada rodando simultaneamente em grade (escudos, placares, autores de gols, expulsões e minuto, com seu jogo destacado) podendo intervir **somente na própria partida** (os demais jogos ficam em modo somente leitura).
 
 ## Implementation Notes
 

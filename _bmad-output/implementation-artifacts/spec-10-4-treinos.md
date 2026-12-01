@@ -29,6 +29,7 @@ context:
 |----------|--------------|---------------------------|----------------|
 | Plano customizado | Intensidade (`Leve`/`Normal`/`Forte`), dias (`Fisico`/`Tatico`/`Tecnico`/`BolasParadas`/`Recuperacao`/`Folga`) e focos individuais | `Club` aplica deltas em condição, familiaridade tática, grupos de atributos e risco de lesão | N/A |
 | Sem plano manual | Clube sem customização ou sob política padrão | Política padrão aplica agenda semanal equilibrada adaptada a jogos próximos | N/A |
+| Delegar ao auxiliar técnico | Toggle "Auxiliar decide o treino semanal" ativado (`UserCommand::SetTrainingAutoByAssistant(true)`) | Auxiliar escolhe automaticamente o foco semanal (recuperação, tático, técnico ou físico) conforme desgaste e próximo jogo, sem exigir ajuste manual toda semana | N/A |
 | Alertas de preparação | `Fisico` na véspera do jogo, formação nova sem `Tatico` ou `Forte` com elenco desgastado | `TrainingView` retorna flags de aviso tipados exibidos em âmbar `#F5B841` na UI | N/A |
 | Alterar dia de jogo | `UserCommand::SetTrainingDay` tentando sobrescrever data com partida marcada | Comando recusado preservando o slot fixo de jogo | `CommandError::MatchDaySlotLocked` + chave i18n |
 

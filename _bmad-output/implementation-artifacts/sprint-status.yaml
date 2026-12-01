@@ -192,6 +192,7 @@ development_status:
   13-2-libertadores: ready-for-dev
   13-3-sul-americana-e-recopa: ready-for-dev
   13-4-calendário-sem-conflito: ready-for-dev
+  13-5-mundial-de-clubes: ready-for-dev
   epic-13-retrospective: optional
 
   epic-14: backlog
@@ -209,6 +210,47 @@ development_status:
   15-5-migração-de-saves: ready-for-dev
   15-6-fechamento-do-1-0-0: ready-for-dev
   epic-15-retrospective: optional
+
+  epic-16: backlog
+  16-1-tela-inicial-unificada: ready-for-dev
+  16-2-gerenciador-de-saves-dedicado: ready-for-dev
+  16-3-seletor-de-packs-e-fechamento-do-marco-0-6: ready-for-dev
+  epic-16-retrospective: optional
+
+  epic-17: backlog
+  17-1-assets-png-opcionais-no-pack-e-no-editor: in-progress
+  17-2-patches-de-atualizacao-e-edicao-por-planilha: ready-for-dev
+  17-3-importador-base-brasfoot-no-pc: in-progress
+  17-4-importador-saves-brasfoot-no-pc: ready-for-dev
+  17-5-fechamento-do-marco-0-7: ready-for-dev
+  epic-17-retrospective: optional
+
+  epic-18: backlog
+  18-1-selecao-de-paises-ativos: ready-for-dev
+  18-2-virada-por-competicao: ready-for-dev
+  18-3-carreira-e-mercado-internacional: ready-for-dev
+  18-4-desempenho-e-migracao-1-1-0: ready-for-dev
+  epic-18-retrospective: optional
+
+  epic-19: backlog
+  19-1-leilao-de-jogadores: ready-for-dev
+  19-2-peneiras-anuais-da-base: ready-for-dev
+  19-3-fechamento-da-v1-1-0: ready-for-dev
+  epic-19-retrospective: optional
+
+  epic-20: backlog
+  20-1-continentais-europa-e-demais-confederacoes: ready-for-dev
+  20-2-classificacao-ao-vivo-live-table: ready-for-dev
+  20-3-presets-dificuldade-modo-overhaul: ready-for-dev
+  20-4-rivalidades-e-classicos: ready-for-dev
+  epic-20-retrospective: optional
+
+  epic-21: backlog
+  21-1-comparador-de-jogadores: ready-for-dev
+  21-2-recordes-historicos: ready-for-dev
+  21-3-exportar-e-importar-taticas: ready-for-dev
+  21-4-suporte-multi-idioma: ready-for-dev
+  epic-21-retrospective: optional
 
 # Pendências do readiness gate (CONCERNS, 11-29-2026)
 action_items:

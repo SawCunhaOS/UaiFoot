@@ -12,6 +12,7 @@ O Épico 13 entrega o marco 0.5 ativando o calendário sul-americano completo �
 - Story 13.2: Libertadores
 - Story 13.3: Sul-Americana e Recopa
 - Story 13.4: Calendário sem conflito
+- Story 13.5: Mundial e Super Mundial de Clubes
 
 ## Requirements & Constraints
 
