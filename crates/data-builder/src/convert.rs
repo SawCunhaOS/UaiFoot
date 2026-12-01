@@ -16,8 +16,8 @@ use uaifoot_pack::{Files, Pack, PackManifest, SCHEMA_VERSION, build};
 use crate::brasfoot::{BfAssetIndex, BfPlayer, BfTeam, BrasfootDataset};
 use crate::fallback_png::{generate_jersey_png, generate_shield_png};
 
-const DEFAULT_RULES_PADRAO: &[u8] = include_bytes!("../../../data/sample/regras/padrao.ron");
-const DEFAULT_RULES_JOGADORES: &[u8] = include_bytes!("../../../data/sample/regras/jogadores.ron");
+const DEFAULT_RULES_PADRAO: &[u8] = include_bytes!("../../../data/mini/regras/padrao.ron");
+const DEFAULT_RULES_JOGADORES: &[u8] = include_bytes!("../../../data/mini/regras/jogadores.ron");
 const PNG_MAGIC: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 
 #[derive(Clone, Debug)]

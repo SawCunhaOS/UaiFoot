@@ -9,7 +9,9 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 ron.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
 uaifoot-pack.workspace = true
 
 [lints]

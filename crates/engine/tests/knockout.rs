@@ -47,7 +47,7 @@ fn read_dir(dir: &Path, prefix: &str, files: &mut PackFiles) -> std::io::Result<
 /// comeca em 29/11/2026.
 fn pack(n: usize, fase: &str) -> Result<PackFiles, Box<dyn Error>> {
     let mut files = PackFiles::new();
-    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/mini");
     read_dir(&sample, "", &mut files)?;
     let participantes = CLUBES.iter().take(n).map(|c| format!("{c:?}"));
     let copa = format!(

@@ -1,0 +1,50 @@
+(
+    id: "supercopa-rei",
+    nome: "Supercopa Rei",
+    regras: "padrao",
+    participantes: [
+        "mirim-sp",
+        "zimtires-rj",
+    ],
+    estado: None,
+    serie: None,
+    renovacao: Some(Combined([
+        FromOutcome(
+            comp_id: "copa-do-brasil",
+            stage_idx: 8,
+            from_rank: 1,
+            to_rank: 1,
+        ),
+        FromOutcome(
+            comp_id: "serie-a",
+            stage_idx: 0,
+            from_rank: 1,
+            to_rank: 1,
+        ),
+    ])),
+    valid_from: 2027,
+    valid_until: None,
+    var_disponivel: false,
+    var_padrao_ativo: false,
+    impedimento_semiautomatico: false,
+    var_revisa_escanteio: false,
+    window: None,
+    world_cup_pause: false,
+    exclude_continental: false,
+    fases: [
+        Final((
+            entrada: Fixed(2),
+            jogos: Single,
+            mando: NeutralVenue(
+                stadium: "estadio-neutro",
+            ),
+            sorteio: Open,
+            datas: [
+                (
+                    mes: 1,
+                    dia: 9,
+                ),
+            ],
+        )),
+    ],
+)

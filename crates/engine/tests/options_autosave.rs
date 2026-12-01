@@ -32,7 +32,7 @@ fn read_dir(dir: &Path, prefix: &str, files: &mut PackFiles) -> std::io::Result<
 /// Jogo do pack ficticio com uma competicao (`CompetitionId(0)`).
 fn game() -> Result<GameSession, Box<dyn Error>> {
     let mut files = PackFiles::new();
-    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/mini");
     read_dir(&sample, "", &mut files)?;
     files.insert(
         "competicoes/copa.ron".to_owned(),

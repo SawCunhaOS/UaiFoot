@@ -59,11 +59,14 @@ fn invalida<T>(motivo: &'static str) -> Result<T, CoreError> {
     Err(CoreError::InvalidBracket { motivo })
 }
 
-/// Exatamente os clubes que a fase pede, em potencia de 2 e sem repetir.
+/// Exatamente os clubes que a fase pede, em numero par e sem repetir (a potencia
+/// de 2 das chaves de varias rodadas e do `pack validate`).
 fn check_clubes(def: &EliminationDef, clubes: &[ClubId]) -> Result<(), CoreError> {
     let n = clubes.len();
-    if n != usize::from(def.clubes()) || n < 2 || !n.is_power_of_two() {
-        return invalida("a chave precisa de uma potencia de 2 de clubes, como a fase pede");
+    // o cruzamento fixo dobra a chave: so fecha numa potencia de 2
+    let torto = def.sorteio == DrawConstraint::Seeded && !n.is_power_of_two();
+    if n != usize::from(def.clubes()) || n < 2 || !n.is_multiple_of(2) || torto {
+        return invalida("a chave precisa de um numero par de clubes, como a fase pede");
     }
     if clubes.iter().collect::<BTreeSet<_>>().len() != n {
         return invalida("clube repetido");

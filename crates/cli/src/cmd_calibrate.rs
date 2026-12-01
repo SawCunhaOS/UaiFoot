@@ -1,5 +1,5 @@
 //! `uaifoot calibrate`: bateria estatistica deterministica de calibragem do
-//! motor de partida sobre `data/sample` (ou outro pack).
+//! motor de partida sobre `data/mini` (ou outro pack).
 
 use std::ffi::{OsStr, OsString};
 use std::io::{self, Write};
@@ -12,7 +12,7 @@ use uaifoot_engine::{
 
 use crate::cmd_validate::pack_bytes;
 
-const PACK_PADRAO: &str = "data/sample";
+const PACK_PADRAO: &str = "data/mini";
 const REGRAS_PADRAO: &str = "padrao";
 const SEED_PADRAO: u64 = 42;
 const MAX_THREADS: usize = 1024;
@@ -25,7 +25,7 @@ Simula N partidas em campo neutro (pares favorito x azarao com diferenca de XI
 titular >= 10 pontos inteiros) e N partidas equilibradas com mando de campo.
 
 Padroes:
-  --pack    data/sample
+  --pack    data/mini
   --seed    42
   --regras  padrao
 

@@ -69,6 +69,8 @@ fn arestas<'a>(
     let agendada = r.calendario.competicoes.contains(&def.id);
     let mut arestas = Vec::new();
     let mut fixas = 0;
+    // posicoes dos participantes ja tomadas
+    let mut fatiadas: BTreeSet<u16> = BTreeSet::new();
     // posicoes ja tomadas de cada fase de origem
     let mut tomadas: BTreeSet<(&str, u8, u16)> = BTreeSet::new();
     for (i, fonte) in fontes.iter().enumerate() {
@@ -104,6 +106,17 @@ fn arestas<'a>(
                 fixas += 1;
                 if *n == 0 || fixas > 1 {
                     return Err(recusa("no maximo uma fonte Fixed, com ao menos 1 clube"));
+                }
+            }
+            EntrySource::Participants { from_pos, to_pos } => {
+                if *from_pos == 0
+                    || from_pos > to_pos
+                    || usize::from(*to_pos) > def.participantes.len()
+                {
+                    return Err(recusa("posicoes fora dos participantes"));
+                }
+                if !(*from_pos..=*to_pos).all(|p| fatiadas.insert(p)) {
+                    return Err(recusa("posicoes repetidas na mesma entrada"));
                 }
             }
             EntrySource::FromOutcome {
@@ -175,6 +188,15 @@ fn arestas<'a>(
             EntrySource::Combined(_) => return Err(recusa("Combined nao se aninha")),
         }
     }
+    // `Fixed` ja traz todos os participantes: uma fatia os repetiria
+    if fixas > 0 && !fatiadas.is_empty() {
+        return Err(erro(
+            &def.id,
+            indice,
+            "Combined",
+            "Fixed e Participants repetem clubes",
+        ));
+    }
     Ok(arestas)
 }
 
@@ -191,17 +213,28 @@ fn se_cruzam(a: &CompetitionDef, b: &CompetitionDef) -> bool {
         && a.valid_until.is_none_or(|fim| b.valid_from <= fim)
 }
 
-/// O teto por UF so da para conferir nos `participantes` fixos; o resto depende
-/// dos resultados.
+/// O teto por UF so da para conferir nos `participantes` que a fase recebe
+/// direto (todos ou uma fatia); o resto depende dos resultados.
 fn check_teto(r: &Records, def: &CompetitionDef, fase: &StageDef) -> Result<(), PackError> {
     let StageDef::Groups(g) = fase else {
         return Ok(());
     };
-    let fixa = g.liga.entrada.fontes();
-    let (Some(teto), true) = (
-        g.restricao.max_per_state,
-        fixa.iter().any(|f| matches!(f, EntrySource::Fixed(_))),
-    ) else {
+    // as posicoes ja passaram por `arestas`
+    let diretos: Vec<&String> = g
+        .liga
+        .entrada
+        .fontes()
+        .iter()
+        .flat_map(|f| match f {
+            EntrySource::Fixed(_) => &def.participantes[..],
+            EntrySource::Participants { from_pos, to_pos } => def
+                .participantes
+                .get(usize::from(from_pos.saturating_sub(1))..usize::from(*to_pos))
+                .unwrap_or_default(),
+            _ => &[],
+        })
+        .collect();
+    let Some(teto) = g.restricao.max_per_state else {
         return Ok(());
     };
     let recusa = |motivo| PackError::InvalidCompetition {
@@ -209,7 +242,7 @@ fn check_teto(r: &Records, def: &CompetitionDef, fase: &StageDef) -> Result<(), 
         motivo,
     };
     let mut por_uf: BTreeMap<&str, u32> = BTreeMap::new();
-    for id in &def.participantes {
+    for id in diretos {
         let uf = r
             .clubes
             .get(id)
@@ -388,12 +421,12 @@ fn check_renovacoes(r: &Records) -> Result<(), PackError> {
             .fases
             .iter()
             .flat_map(|f| f.entrada().fontes())
-            .any(|f| matches!(f, EntrySource::Fixed(_)));
+            .any(|f| matches!(f, EntrySource::Fixed(_) | EntrySource::Participants { .. }));
         let Some(renovacao) = &def.renovacao else {
             if dinamica && fixa {
                 return Err(PackError::InvalidCompetition {
                     caminho: caminho(id),
-                    motivo: "com vagas continentais apuradas, exclude_continental com entrada Fixed exige renovacao",
+                    motivo: "com vagas continentais apuradas, exclude_continental com entrada Fixed ou Participants exige renovacao",
                 });
             }
             continue;
@@ -449,6 +482,9 @@ fn check_renovacoes(r: &Records) -> Result<(), PackError> {
                     }
                 }
                 EntrySource::Fixed(_) => return Err(recusa("a renovacao nao aceita Fixed")),
+                EntrySource::Participants { .. } => {
+                    return Err(recusa("a renovacao nao aceita Participants"));
+                }
                 EntrySource::Combined(_) => return Err(recusa("Combined nao se aninha")),
             }
         }
@@ -457,13 +493,17 @@ fn check_renovacoes(r: &Records) -> Result<(), PackError> {
             .fases
             .iter()
             .flat_map(|f| f.entrada().fontes())
-            .any(|f| matches!(f, EntrySource::Fixed(n) if *n != vagas))
+            .any(|f| match f {
+                EntrySource::Fixed(n) => *n != vagas,
+                EntrySource::Participants { to_pos, .. } => *to_pos > vagas,
+                _ => false,
+            })
         {
             return Err(erro(
                 id,
                 0,
                 "renovacao",
-                "as vagas diferem da entrada Fixed",
+                "as vagas diferem da entrada Fixed ou Participants",
             ));
         }
     }

@@ -1,0 +1,12 @@
+// amistosos ficticios de pre-temporada
+(
+    amistosos: [
+        (data: "2027-01-09", mandante: "atletico-brumavento", visitante: "porto-zimbro", regras: "padrao"),
+        (data: "2027-01-16", mandante: "atletico-brumavento", visitante: "cacimba-dourada", regras: "padrao"),
+        (data: "2027-01-16", mandante: "ferrolandia", visitante: "jatoba-rubro", regras: "padrao"),
+        (data: "2027-01-16", mandante: "lagoa-cinzenta", visitante: "monte-farol", regras: "padrao"),
+        (data: "2027-01-16", mandante: "porto-zimbro", visitante: "vila-quartzo", regras: "padrao"),
+        (data: "2027-01-23", mandante: "vila-quartzo", visitante: "ferrolandia", regras: "padrao"),
+        (data: "2027-01-23", mandante: "monte-farol", visitante: "atletico-brumavento", regras: "padrao"),
+    ],
+)

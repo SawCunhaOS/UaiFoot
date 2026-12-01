@@ -62,12 +62,17 @@ impl VagasContinentais {
     }
 }
 
-/// `n` participantes servem a toda fase de entrada [`EntrySource::Fixed`]?
+/// `n` participantes servem a toda fase de entrada [`EntrySource::Fixed`] ou
+/// [`EntrySource::Participants`]?
 pub(crate) fn cabem(def: &CompetitionDef, n: usize) -> bool {
     def.fases
         .iter()
         .flat_map(|f| f.entrada().fontes())
-        .all(|f| !matches!(f, EntrySource::Fixed(v) if usize::from(*v) != n))
+        .all(|f| match f {
+            EntrySource::Fixed(v) => usize::from(*v) == n,
+            EntrySource::Participants { to_pos, .. } => usize::from(*to_pos) <= n,
+            _ => true,
+        })
 }
 
 /// O formato de uma competicao no `ano`, entre as definicoes de uma mesma serie:
@@ -204,7 +209,9 @@ impl<'a> Contexto<'a> {
                     .map(|f| self.traduzir(f))
                     .collect::<Result<_, _>>()?,
             ),
-            EntrySource::Fixed(_) | EntrySource::StateQualifiers { .. } => fonte.clone(),
+            EntrySource::Fixed(_)
+            | EntrySource::Participants { .. }
+            | EntrySource::StateQualifiers { .. } => fonte.clone(),
         })
     }
 

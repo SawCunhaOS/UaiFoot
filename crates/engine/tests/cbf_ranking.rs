@@ -1,4 +1,4 @@
-//! [`cbf_ranking_view`] sobre jogos novos de `data/sample`.
+//! [`cbf_ranking_view`] sobre jogos novos de `data/mini`.
 
 // o teste le os fontes do pack, o que o motor nao faz
 #![allow(clippy::disallowed_types, clippy::disallowed_methods)]
@@ -29,7 +29,7 @@ fn read_dir(dir: &Path, prefix: &str, files: &mut PackFiles) -> std::io::Result<
 
 fn sample() -> Result<PackFiles, Box<dyn Error>> {
     let mut files = PackFiles::new();
-    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/mini");
     read_dir(&sample, "", &mut files)?;
     Ok(files)
 }

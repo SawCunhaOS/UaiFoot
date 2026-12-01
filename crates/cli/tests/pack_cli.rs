@@ -11,7 +11,7 @@ const CLUB: &str = "clubes/atletico-brumavento.json";
 const COUNTS: &str = "(8 clubes, 240 jogadores)";
 
 fn sample() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/mini")
 }
 
 fn uaifoot() -> Command {
@@ -92,7 +92,7 @@ fn default_output_is_named_after_the_pack() -> TestResult {
         .current_dir(&tmp)
         .output()?;
     assert_ok(built)?;
-    assert!(tmp.join("sample.uaipack").is_file());
+    assert!(tmp.join("mini.uaipack").is_file());
     Ok(())
 }
 
@@ -343,7 +343,7 @@ fn sim_gives_the_same_hash_with_any_thread_count_and_rewrites_the_save() -> Test
 
 #[test]
 fn match_prints_the_same_events_for_the_same_seed() -> TestResult {
-    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/mini");
     let run = |home: &str, seed: &str| {
         uaifoot()
             .args([
@@ -374,7 +374,7 @@ fn match_prints_the_same_events_for_the_same_seed() -> TestResult {
     assert_eq!(missing.status.code(), Some(1), "{missing:?}");
     assert!(String::from_utf8(missing.stderr)?.contains("nao-existe"));
 
-    // um `.uaipack` montado e o padrao a partir da raiz dao a mesma partida
+    // um `.uaipack` montado da a mesma partida
     let pack = scratch("match")?.join("sample.uaipack");
     assert!(build(&sample, &pack)?.status.success());
     let args = [
@@ -388,9 +388,25 @@ fn match_prints_the_same_events_for_the_same_seed() -> TestResult {
     ];
     let packed = uaifoot().args(args).arg("--pack").arg(&pack).output()?;
     assert_eq!(packed.stdout, first.stdout, "{packed:?}");
+    // sem `--pack`, a partir da raiz, vale o pack ficticio nacional
     let root = sample.join("../..");
-    let default = uaifoot().args(args).current_dir(&root).output()?;
-    assert_eq!(default.stdout, first.stdout, "{default:?}");
+    let nacional = [
+        "match",
+        "--home",
+        "mirim-sp",
+        "--away",
+        "zimtires-rj",
+        "--seed",
+        "2027",
+    ];
+    let default = uaifoot().args(nacional).current_dir(&root).output()?;
+    assert!(default.status.success(), "{default:?}");
+    let explicit = uaifoot()
+        .args(nacional)
+        .args(["--pack", "data/sample"])
+        .current_dir(&root)
+        .output()?;
+    assert_eq!(default.stdout, explicit.stdout, "{default:?}");
 
     let mut lines = text.lines();
     let header: Vec<&str> = lines.next().ok_or("vazio")?.split(' ').collect();
@@ -440,7 +456,8 @@ fn match_prints_the_same_events_for_the_same_seed() -> TestResult {
         uaifoot()
             .args(args)
             .args(["--regras", id])
-            .current_dir(&root)
+            .arg("--pack")
+            .arg(&sample)
             .output()
     };
     assert_eq!(laws("padrao")?.stdout, first.stdout);
@@ -573,6 +590,13 @@ fn calibrate_cli_validates_inputs_documents_bands_and_is_deterministic() -> Test
     let four = run("4")?;
     assert_eq!(one.stdout, four.stdout);
     assert_eq!(one.status.code(), four.status.code());
+    // sem `--pack` vale o pack pequeno, e nao o nacional
+    let mini = uaifoot()
+        .args(["calibrate", "--n", "100", "--seed", "42"])
+        .args(["--pack", "data/mini"])
+        .current_dir(&root)
+        .output()?;
+    assert_eq!(one.stdout, mini.stdout, "{mini:?}");
     let report = String::from_utf8(one.stdout)?;
     assert!(report.contains("vitoria favorito (neutro):"), "{report}");
     assert!(report.contains("empate           (neutro):"), "{report}");

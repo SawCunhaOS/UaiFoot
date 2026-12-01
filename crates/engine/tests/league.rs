@@ -49,7 +49,7 @@ fn game() -> Result<GameSession, Box<dyn Error>> {
 /// A mesma liga com a vigencia, as 14 datas e o calendario dados.
 fn game_with(vigencia: &str, datas: &str, calendario: &str) -> Result<GameSession, Box<dyn Error>> {
     let mut files = PackFiles::new();
-    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/mini");
     read_dir(&sample, "", &mut files)?;
     let fases = format!(
         r#"{vigencia}

@@ -124,15 +124,21 @@ fn agregado_sem_gol_fora_e_empate_nos_penaltis() -> R {
 }
 
 #[test]
-fn recusa_chave_sem_potencia_de_2() -> R {
+fn recusa_chave_sem_pares() -> R {
     let data = Date::new(2027, 1, 1)?;
-    for (n, clubes) in [(6, clubs(6)), (3, clubs(3)), (4, clubs(3))] {
+    for (n, clubes) in [(5, clubs(5)), (3, clubs(3)), (4, clubs(3))] {
         let d = def(n, DrawConstraint::Open, LegMode::Single, HomeRule::Draw);
         assert!(matches!(
             sortear_chave(&d, &clubes, 1, FASE, data),
             Err(CoreError::InvalidBracket { .. })
         ));
     }
+    // o cruzamento fixo so existe numa potencia de 2
+    let d = def(6, DrawConstraint::Seeded, LegMode::Single, HomeRule::Draw);
+    assert!(sortear_chave(&d, &clubs(6), 1, FASE, data).is_err());
+    // um playoff de uma rodada aceita qualquer numero par
+    let d = def(6, DrawConstraint::Open, LegMode::Single, HomeRule::Draw);
+    assert_eq!(sortear_chave(&d, &clubs(6), 1, FASE, data)?.len(), 3);
     let d = def(2, DrawConstraint::Open, LegMode::Single, HomeRule::Draw);
     let repetido = [ClubId(1), ClubId(1)];
     assert!(sortear_chave(&d, &repetido, 1, FASE, data).is_err());
@@ -154,6 +160,10 @@ fn a_definicao_da_fase_exige_chave_e_datas_certas() {
     assert!(!ok(StageDef::Knockout(com_datas(8, LegMode::Single, 2))));
     assert!(!ok(StageDef::Knockout(com_datas(6, LegMode::Single, 2))));
     assert!(!ok(StageDef::Playoff(com_datas(3, LegMode::Single, 1))));
+    assert!(ok(StageDef::Playoff(com_datas(28, LegMode::Single, 1))));
+    let mut cruzado = com_datas(28, LegMode::Single, 1);
+    cruzado.sorteio = DrawConstraint::Seeded;
+    assert!(!ok(StageDef::Playoff(cruzado)));
     assert!(!ok(StageDef::Final(com_datas(4, LegMode::Single, 1))));
     let mut sem_sede = com_datas(2, LegMode::Single, 1);
     sem_sede.mando = HomeRule::NeutralVenue {
@@ -178,6 +188,6 @@ fn a_definicao_recusa_datas_fora_de_ordem_e_chave_grande_demais() {
     assert!(fase(MAX_CLUBES_CHAVE, &dias[..8]).is_ok());
     assert_eq!(
         fase(MAX_CLUBES_CHAVE * 2, &dias),
-        Err("a chave precisa de 2, 4, 8 ... 256 clubes")
+        Err("a chave precisa de 2 a 256 clubes")
     );
 }

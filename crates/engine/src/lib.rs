@@ -76,7 +76,7 @@ pub(crate) mod tests {
 
     fn sample_files() -> std::io::Result<PackFiles> {
         let mut files = PackFiles::new();
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/mini");
         read_dir(&dir, "", &mut files)?;
         Ok(files)
     }

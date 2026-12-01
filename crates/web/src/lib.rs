@@ -35,7 +35,7 @@ mod tests {
     // o mesmo ambiente de producao: um Web Worker
     wasm_bindgen_test_configure!(run_in_dedicated_worker);
 
-    /// Gerado por `uaifoot pack build data/sample`.
+    /// Gerado por `uaifoot pack build data/mini`.
     const PACK: &[u8] = include_bytes!(env!("UAIFOOT_SAMPLE_PACK"));
 
     #[wasm_bindgen(inline_js = "

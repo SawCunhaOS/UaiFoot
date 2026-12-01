@@ -110,6 +110,13 @@ pub fn agendar<'a>(
                 EntrySource::Fixed(_) => {
                     possiveis.extend(def.participantes.iter().map(String::as_str));
                 }
+                EntrySource::Participants { from_pos, to_pos } => {
+                    possiveis.extend(
+                        fatia(&def.participantes, *from_pos, *to_pos)
+                            .iter()
+                            .map(String::as_str),
+                    );
+                }
                 EntrySource::CbfRanking {
                     from_rank,
                     exclude_comp,
@@ -238,6 +245,14 @@ pub fn agendar<'a>(
         .collect())
 }
 
+/// As posicoes `de..=ate` (1-based) de `lista`; vazia se nao as tem.
+pub(crate) fn fatia(lista: &[String], de: u16, ate: u16) -> &[String] {
+    usize::from(de)
+        .checked_sub(1)
+        .and_then(|inicio| lista.get(inicio..usize::from(ate)))
+        .unwrap_or_default()
+}
+
 /// Marca `clubes` no dia; `false` (sem marcar) se algum ja tem compromisso.
 fn ocupar<'a>(ocupacao: &mut Ocupacao<'a>, data: Date, clubes: &BTreeSet<&'a str>) -> bool {
     let dia = ocupacao.entry(data).or_default();
@@ -302,9 +317,10 @@ fn origens<'a>(
             .filter(|(_, d)| d.estado.as_ref() == Some(state))
             .flat_map(|(&id, d)| (0..d.fases.len()).map(move |f| (id, f)))
             .collect(),
-        EntrySource::Fixed(_) | EntrySource::CbfRanking { .. } | EntrySource::Combined(_) => {
-            Vec::new()
-        }
+        EntrySource::Fixed(_)
+        | EntrySource::Participants { .. }
+        | EntrySource::CbfRanking { .. }
+        | EntrySource::Combined(_) => Vec::new(),
     }
 }
 

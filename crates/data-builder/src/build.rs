@@ -1,0 +1,924 @@
+//! `data-builder sample`: o calendario nacional ficticio. Os regulamentos sao
+//! so dados ([`CompetitionDef`]); o motor nao conhece nenhum campeonato.
+//!
+//! Aproximacoes ate o levantamento real: estaduais num formato unico, datas
+//! ilustrativas, distribuicao da Copa do Brasil de 128 clubes (34 na 1a fase),
+//! Ranking CBF provisorio (`regras/padrao.ron`) e sem premiacoes.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde_json::to_vec_pretty;
+use thiserror::Error;
+use uaifoot_pack::rules::{
+    Calendario, CbfRankingSetup, CompetitionDef, ContinentalCup, ContinentalSlotRule, DiaDoAno,
+    DrawConstraint, EliminationDef, EntrySource, GroupConstraint, GroupsDef, HomeRule, LeagueDef,
+    LegMode, Pairing, PlayerRulesDef, PointsDef, PreferredWeekday, RankedLeague, ScheduleWindow,
+    StageDef, Tiebreaker, Turnos, WorldCupWindow, ZoneDef, ZoneKind,
+};
+use uaifoot_pack::schema::{Amistoso, Cores, Selecao};
+use uaifoot_pack::{Files, PackError, PackManifest, SCHEMA_VERSION};
+
+use crate::generate::{self, Mundo, PAIS, SEDE_NEUTRA, UFS};
+
+const REGRAS_PADRAO: &[u8] = include_bytes!("../../../data/mini/regras/padrao.ron");
+const REGRAS_JOGADORES: &[u8] = include_bytes!("../../../data/mini/regras/jogadores.ron");
+const NOME: &str = "sample";
+pub const SEED_PADRAO: u64 = 2027;
+pub const ANO_PADRAO: u16 = 2027;
+/// Classificados continentais do ano-base: os primeiros do ranking.
+const CONMEBOL: usize = 14;
+/// As pastas que o gerador possui na saida.
+const PASTAS: [&str; 5] = ["clubes", "competicoes", "estadios", "regras", "selecoes"];
+
+#[derive(Clone, Debug)]
+pub struct SampleConfig {
+    pub seed: u64,
+    /// A primeira temporada do pack.
+    pub base_year: u16,
+    pub output_dir: PathBuf,
+}
+
+#[derive(Clone, Debug)]
+pub struct SampleReport {
+    pub pack_id: String,
+    pub clubes: usize,
+    pub jogadores: usize,
+    pub competicoes: usize,
+}
+
+#[derive(Debug, Error)]
+pub enum BuilderError {
+    #[error(transparent)]
+    Pack(#[from] PackError),
+    #[error(transparent)]
+    Core(#[from] uaifoot_pack::CoreError),
+    #[error("serializando: {0}")]
+    Serializacao(String),
+    #[error("{caminho}: {origem}")]
+    Io {
+        caminho: PathBuf,
+        origem: std::io::Error,
+    },
+    #[error("{0} nao esta vazio nem e um pack `sample`: nada foi apagado")]
+    SaidaOcupada(PathBuf),
+    #[error("erro interno: {0}")]
+    Interno(&'static str),
+}
+
+/// Gera o pack, valida o conjunto em memoria (como `pack validate`) e so entao
+/// o grava em [`SampleConfig::output_dir`].
+pub fn generate_sample_pack(cfg: &SampleConfig) -> Result<SampleReport, BuilderError> {
+    let files = sample_files(cfg.seed, cfg.base_year)?;
+    let (_, pack) = uaifoot_pack::build(&files)?;
+    gravar(&cfg.output_dir, &files)?;
+    Ok(SampleReport {
+        pack_id: pack.manifest.pack_id.clone(),
+        clubes: pack.clubes.len(),
+        jogadores: pack.jogadores.len(),
+        competicoes: pack.competicoes.len(),
+    })
+}
+
+/// Os arquivos do pack: o mesmo `(seed, ano)` da os mesmos bytes.
+pub fn sample_files(seed: u64, ano: u16) -> Result<Files, BuilderError> {
+    let jogadores: PlayerRulesDef = ron::de::from_bytes(REGRAS_JOGADORES)
+        .map_err(|e| BuilderError::Serializacao(e.to_string()))?;
+    let mundo = generate::gerar(seed, ano, &jogadores.caracteristicas)?;
+    let ids: Vec<String> = mundo.clubes.iter().map(|c| c.id.clone()).collect();
+    let competicoes = competicoes(&mundo, &ids, ano)?;
+
+    let mut files = Files::new();
+    let manifest = PackManifest {
+        schema_version: SCHEMA_VERSION,
+        name: NOME.to_owned(),
+        date: format!("{ano:04}-01-01"),
+        pack_id: String::new(),
+    };
+    files.insert("manifest.ron".to_owned(), manifest.to_bytes()?);
+    // `eol=lf` no `.gitattributes`: o conteudo precisa ser LF tambem no Windows
+    for (caminho, bytes) in [
+        ("regras/padrao.ron", REGRAS_PADRAO),
+        ("regras/jogadores.ron", REGRAS_JOGADORES),
+    ] {
+        let lf = bytes.iter().copied().filter(|&b| b != b'\r').collect();
+        files.insert(caminho.to_owned(), lf);
+    }
+    let selecao = Selecao {
+        id: PAIS.to_owned(),
+        nome: "Brasil".to_owned(),
+        cores: Cores {
+            primaria: "#ffdf00".to_owned(),
+            secundaria: "#009c3b".to_owned(),
+        },
+    };
+    files.insert(format!("selecoes/{PAIS}.json"), json(&selecao)?);
+    files.insert("arbitros.json".to_owned(), json(&mundo.arbitros)?);
+    for estadio in &mundo.estadios {
+        files.insert(format!("estadios/{}.json", estadio.id), json(estadio)?);
+    }
+    for clube in &mundo.clubes {
+        // um jogador por linha: diffs legiveis sem inflar o repositorio
+        let texto = serde_json::to_string(clube)
+            .map_err(|e| BuilderError::Serializacao(e.to_string()))?
+            .replace("{\"id\":\"jog-", "\n{\"id\":\"jog-");
+        files.insert(format!("clubes/{}.json", clube.id), texto.into_bytes());
+    }
+    let calendario = calendario(&competicoes, &ids, ano);
+    files.insert("calendario.ron".to_owned(), ron(&calendario)?);
+    for def in &competicoes {
+        files.insert(format!("competicoes/{}.ron", def.id), ron(def)?);
+    }
+    files.insert(format!("calendario-{ano:04}.ron"), amistosos(&ids, ano)?);
+    Ok(files)
+}
+
+fn json<T: serde::Serialize>(valor: &T) -> Result<Vec<u8>, BuilderError> {
+    to_vec_pretty(valor).map_err(|e| BuilderError::Serializacao(e.to_string()))
+}
+
+fn ron<T: serde::Serialize>(valor: &T) -> Result<Vec<u8>, BuilderError> {
+    // o padrao do `ron` no Windows seria CRLF
+    let formato = ron::ser::PrettyConfig::new().new_line("\n");
+    ron::ser::to_string_pretty(valor, formato)
+        .map(|mut texto| {
+            texto.push('\n');
+            texto.into_bytes()
+        })
+        .map_err(|e| BuilderError::Serializacao(e.to_string()))
+}
+
+fn amistosos(ids: &[String], ano: u16) -> Result<Vec<u8>, BuilderError> {
+    #[derive(serde::Serialize)]
+    struct CalendarioAno {
+        amistosos: Vec<Amistoso>,
+    }
+    let amistosos = ids
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .take(4)
+        .map(|[mandante, visitante]| Amistoso {
+            data: format!("{ano:04}-01-03"),
+            mandante: mandante.clone(),
+            visitante: visitante.clone(),
+            regras: "padrao".to_owned(),
+        })
+        .collect();
+    ron(&CalendarioAno { amistosos })
+}
+
+/// Apaga o que o gerador possui numa saida anterior e grava os arquivos.
+fn gravar(dir: &Path, files: &Files) -> Result<(), BuilderError> {
+    let io = |caminho: &Path| {
+        let caminho = caminho.to_owned();
+        move |origem| BuilderError::Io { caminho, origem }
+    };
+    if dir.exists() && fs::read_dir(dir).map_err(io(dir))?.next().is_some() {
+        // so um pack `sample` anterior pode ser sobrescrito, de qualquer schema
+        #[derive(serde::Deserialize)]
+        #[serde(rename = "PackManifest")]
+        struct Nome {
+            name: String,
+        }
+        let manifesto = fs::read(dir.join("manifest.ron")).unwrap_or_default();
+        if !ron::de::from_bytes::<Nome>(&manifesto).is_ok_and(|m| m.name == NOME) {
+            return Err(BuilderError::SaidaOcupada(dir.to_owned()));
+        }
+        for entrada in fs::read_dir(dir).map_err(io(dir))? {
+            let entrada = entrada.map_err(io(dir))?;
+            let caminho = entrada.path();
+            let nome = entrada.file_name().to_string_lossy().into_owned();
+            if PASTAS.contains(&nome.as_str()) {
+                fs::remove_dir_all(&caminho).map_err(io(&caminho))?;
+            } else if nome.starts_with("calendario") && nome.ends_with(".ron") {
+                fs::remove_file(&caminho).map_err(io(&caminho))?;
+            }
+        }
+    }
+    // o manifesto primeiro: uma gravacao interrompida ainda se reconhece como
+    // `sample` e pode ser refeita
+    let manifesto = files.get_key_value("manifest.ron").into_iter();
+    let demais = files.iter().filter(|(c, _)| *c != "manifest.ron");
+    for (relativo, bytes) in manifesto.chain(demais) {
+        let caminho = dir.join(relativo);
+        if let Some(pasta) = caminho.parent() {
+            fs::create_dir_all(pasta).map_err(io(pasta))?;
+        }
+        fs::write(&caminho, bytes).map_err(io(&caminho))?;
+    }
+    Ok(())
+}
+
+// --- calendario ---------------------------------------------------------
+
+const fn dia(mes: u8, dia: u8) -> DiaDoAno {
+    DiaDoAno { mes, dia }
+}
+
+fn calendario(competicoes: &[CompetitionDef], ids: &[String], ano: u16) -> Calendario {
+    let pontos: BTreeMap<String, Vec<u32>> = (0u32..)
+        .zip(ids)
+        .map(|(i, id)| {
+            let base = 10 * u32::try_from(ids.len()).unwrap_or(0).saturating_sub(i);
+            (id.clone(), vec![base; 5])
+        })
+        .collect();
+    let ligas = (1u8..)
+        .zip([
+            ("serie-a", Some(0)),
+            ("serie-b", Some(0)),
+            ("serie-c", None),
+            ("serie-d", None),
+        ])
+        .map(|(divisao, (id, fase))| {
+            let liga = RankedLeague {
+                comp_id: id.to_owned(),
+                fase,
+            };
+            (divisao, liga)
+        })
+        .collect();
+    // a primeira Copa do Mundo apos o ano-base e as seguintes
+    let copas = (2030u16..2080).step_by(4).filter(|&c| c >= ano);
+    Calendario {
+        // a ordem das definicoes e a prioridade na alocacao das janelas
+        competicoes: competicoes.iter().map(|d| d.id.clone()).collect(),
+        virada: Some(dia(12, 31)),
+        ranking_cbf: ids.to_vec(),
+        conmebol: ids.iter().take(CONMEBOL).cloned().collect(),
+        continental_reserve: [
+            (4, 7),
+            (4, 28),
+            (5, 6),
+            (5, 20),
+            (8, 12),
+            (8, 19),
+            (9, 16),
+            (10, 21),
+        ]
+        .map(|(m, d)| dia(m, d))
+        .to_vec(),
+        world_cup_windows: copas
+            .map(|year| WorldCupWindow {
+                year,
+                start: dia(6, 8),
+                end: dia(7, 8),
+            })
+            .collect(),
+        continental: Some(ContinentalSlotRule {
+            liga: "serie-a".to_owned(),
+            fase: 0,
+            libertadores_grupos: 4,
+            libertadores_previa: 1,
+            sul_americana: 8,
+            copas: vec![ContinentalCup {
+                comp_id: "copa-do-brasil".to_owned(),
+                grupos: 1,
+                previa: 1,
+            }],
+            reputacao_libertadores: 200,
+            reputacao_sul_americana: 100,
+        }),
+        cbf: Some(CbfRankingSetup {
+            regras: "padrao".to_owned(),
+            ligas,
+            copa: "copa-do-brasil".to_owned(),
+            pontos,
+        }),
+    }
+}
+
+// --- blocos das definicoes ----------------------------------------------
+
+fn de(comp_id: &str, stage_idx: u8, from_rank: u16, to_rank: u16) -> EntrySource {
+    EntrySource::FromOutcome {
+        comp_id: comp_id.to_owned(),
+        stage_idx,
+        from_rank,
+        to_rank,
+    }
+}
+
+fn estadual_de(state: &str, slots: u16) -> EntrySource {
+    EntrySource::StateQualifiers {
+        state: state.to_owned(),
+        slots,
+    }
+}
+
+fn fatia(from_pos: u16, to_pos: u16) -> EntrySource {
+    EntrySource::Participants { from_pos, to_pos }
+}
+
+fn ranking(count: u16) -> EntrySource {
+    EntrySource::CbfRanking {
+        from_rank: 1,
+        count,
+        exclude_comp: None,
+    }
+}
+
+fn liga(entrada: EntrySource, turnos: Turnos, zonas: &[(u16, u16, &str, ZoneKind)]) -> LeagueDef {
+    use Tiebreaker::{
+        DrawLot, FewestRedCards, FewestYellowCards, GoalDiff, GoalsFor, HeadToHead, Points, Wins,
+    };
+    LeagueDef {
+        entrada,
+        turnos,
+        datas: Vec::new(),
+        pontos: PointsDef::default(),
+        desempates: vec![
+            Points,
+            Wins,
+            GoalDiff,
+            GoalsFor,
+            HeadToHead,
+            FewestRedCards,
+            FewestYellowCards,
+            DrawLot,
+        ],
+        zonas: zonas
+            .iter()
+            .map(|&(from_pos, to_pos, label, kind)| ZoneDef {
+                from_pos,
+                to_pos,
+                label: label.to_owned(),
+                kind,
+            })
+            .collect(),
+        premios: Vec::new(),
+        folga_prevista: false,
+        zera_pontos: true,
+    }
+}
+
+fn grupos(grupos: u16, liga: LeagueDef, pareamento: Pairing) -> StageDef {
+    StageDef::Groups(GroupsDef {
+        liga,
+        grupos,
+        restricao: GroupConstraint::default(),
+        pareamento,
+    })
+}
+
+/// Chave com o melhor de campanha decidindo em casa.
+fn chave(entrada: EntrySource, jogos: LegMode) -> EliminationDef {
+    EliminationDef {
+        entrada,
+        jogos,
+        mando: HomeRule::BetterSeed,
+        sorteio: DrawConstraint::Seeded,
+        datas: Vec::new(),
+    }
+}
+
+/// Final em sede neutra.
+fn final_neutra(entrada: EntrySource, data: DiaDoAno) -> StageDef {
+    StageDef::Final(EliminationDef {
+        entrada,
+        jogos: LegMode::Single,
+        mando: HomeRule::NeutralVenue {
+            stadium: SEDE_NEUTRA.to_owned(),
+        },
+        sorteio: DrawConstraint::Open,
+        datas: vec![data],
+    })
+}
+
+fn janela(inicio: (u8, u8), fim: (u8, u8), preferred: PreferredWeekday) -> Option<ScheduleWindow> {
+    Some(ScheduleWindow {
+        start: dia(inicio.0, inicio.1),
+        end: dia(fim.0, fim.1),
+        preferred,
+        min_gap_days: 3,
+    })
+}
+
+/// Uma definicao sem fim de vigencia, sem VAR nem renovacao.
+fn definicao(
+    id: &str,
+    nome: &str,
+    ano: u16,
+    participantes: &[String],
+    fases: Vec<StageDef>,
+) -> CompetitionDef {
+    CompetitionDef {
+        id: id.to_owned(),
+        nome: nome.to_owned(),
+        regras: "padrao".to_owned(),
+        participantes: participantes.to_vec(),
+        estado: None,
+        serie: None,
+        renovacao: None,
+        valid_from: ano,
+        valid_until: None,
+        var_disponivel: false,
+        var_padrao_ativo: false,
+        impedimento_semiautomatico: false,
+        var_revisa_escanteio: false,
+        window: None,
+        world_cup_pause: false,
+        exclude_continental: false,
+        fases,
+    }
+}
+
+fn com_var(mut def: CompetitionDef) -> CompetitionDef {
+    def.var_disponivel = true;
+    def.var_padrao_ativo = true;
+    def
+}
+
+/// O formato de `serie` que vale de `de_ano` a `ate`.
+fn formato(mut def: CompetitionDef, serie: &str, de_ano: u16, ate: Option<u16>) -> CompetitionDef {
+    def.serie = (def.id != serie).then(|| serie.to_owned());
+    def.valid_from = de_ano;
+    def.valid_until = ate;
+    def
+}
+
+fn faixa(ids: &[String], de: usize, ate: usize) -> Result<&[String], BuilderError> {
+    ids.get(de..ate)
+        .ok_or(BuilderError::Interno("clubes insuficientes"))
+}
+
+// --- competicoes --------------------------------------------------------
+
+/// Todas as competicoes, na ordem de prioridade do calendario. Os
+/// `participantes` dos formatos futuros so reservam o numero de vagas: a virada
+/// os troca pela `renovacao`.
+fn competicoes(
+    mundo: &Mundo,
+    ids: &[String],
+    ano: u16,
+) -> Result<Vec<CompetitionDef>, BuilderError> {
+    let mut defs = vec![supercopa(ids, ano)?];
+    for (uf, _) in UFS {
+        defs.push(estadual(mundo, uf, ano));
+    }
+    defs.extend(copas_do_brasil(ids, ano)?);
+    defs.extend(regionais(mundo, ano)?);
+    defs.extend([serie_a(ids, ano)?, serie_b(ids, ano)?]);
+    defs.extend(series_c(ids, ano)?);
+    defs.extend(series_d(ids, ano)?);
+    Ok(defs)
+}
+
+fn supercopa(ids: &[String], ano: u16) -> Result<CompetitionDef, BuilderError> {
+    let mut def = definicao(
+        "supercopa-rei",
+        "Supercopa Rei",
+        ano,
+        faixa(ids, 0, 2)?,
+        vec![final_neutra(EntrySource::Fixed(2), dia(1, 9))],
+    );
+    // o campeao da copa antes: na dobradinha a segunda vaga vai ao vice da liga
+    def.renovacao = Some(EntrySource::Combined(vec![
+        de("copa-do-brasil", 8, 1, 1),
+        de("serie-a", 0, 1, 1),
+    ]));
+    Ok(def)
+}
+
+/// Formato generico: turno unico com 8 e mata-mata dos 4 (11 datas).
+fn estadual(mundo: &Mundo, uf: &str, ano: u16) -> CompetitionDef {
+    let participantes: Vec<String> = mundo
+        .clubes
+        .iter()
+        .filter(|c| c.estado.as_deref() == Some(uf))
+        .map(|c| c.id.clone())
+        .collect();
+    let vagas = u16::try_from(participantes.len()).unwrap_or(0);
+    let id = format!("estadual-{}", uf.to_ascii_lowercase());
+    let classificados = (1, 4, "Semifinal", ZoneKind::Qualification);
+    let mut def = definicao(
+        &id,
+        &format!("Campeonato Estadual {uf}"),
+        ano,
+        &participantes,
+        vec![
+            StageDef::League(liga(
+                EntrySource::Fixed(vagas),
+                Turnos::Unico,
+                &[classificados],
+            )),
+            StageDef::Knockout(chave(de(&id, 0, 1, 4), LegMode::TwoLegs)),
+        ],
+    );
+    def.estado = Some(uf.to_owned());
+    def.window = janela((1, 11), (3, 8), PreferredWeekday::Any);
+    def
+}
+
+/// Os 20 da Serie A da temporada que comeca.
+fn nova_serie_a() -> Vec<EntrySource> {
+    vec![
+        de("serie-a", 0, 1, 16),
+        de("serie-b", 0, 1, 2),
+        de("serie-b", 1, 1, 2),
+    ]
+}
+
+/// Os 20 da Serie B: rebaixados da A, quem ficou (perdedores do playoff e o
+/// meio da tabela) e os promovidos da C.
+fn nova_serie_b() -> Vec<EntrySource> {
+    vec![
+        de("serie-a", 0, 17, 20),
+        de("serie-b", 1, 3, 4),
+        de("serie-b", 0, 7, 16),
+        de("serie-c", 1, 1, 4),
+    ]
+}
+
+/// Os 28 da Serie C de 2028 em diante.
+fn nova_serie_c() -> Vec<EntrySource> {
+    vec![
+        de("serie-b", 0, 17, 20),
+        de("serie-c", 1, 5, 8),
+        de("serie-c", 0, 9, 22),
+        de("serie-d", 1, 1, 4),
+        de("serie-d", 2, 1, 2),
+    ]
+}
+
+fn serie_a(ids: &[String], ano: u16) -> Result<CompetitionDef, BuilderError> {
+    use ZoneKind::{Qualification, Relegation};
+    let zonas = [
+        (1, 4, "Libertadores", Qualification),
+        (5, 5, "Pre-Libertadores", Qualification),
+        (6, 13, "Sul-Americana", Qualification),
+        (17, 20, "Rebaixamento", Relegation),
+    ];
+    let fase = liga(EntrySource::Fixed(20), Turnos::TurnoEReturno, &zonas);
+    let mut def = com_var(definicao(
+        "serie-a",
+        "Serie A",
+        ano,
+        faixa(ids, 0, 20)?,
+        vec![StageDef::League(fase)],
+    ));
+    def.renovacao = Some(EntrySource::Combined(nova_serie_a()));
+    def.window = janela((1, 28), (12, 20), PreferredWeekday::Weekend);
+    def.world_cup_pause = true;
+    Ok(def)
+}
+
+fn serie_b(ids: &[String], ano: u16) -> Result<CompetitionDef, BuilderError> {
+    use ZoneKind::{Promotion, Qualification, Relegation};
+    let zonas = [
+        (1, 2, "Acesso", Promotion),
+        (3, 6, "Playoff de acesso", Qualification),
+        (17, 20, "Rebaixamento", Relegation),
+    ];
+    let fase = liga(EntrySource::Fixed(20), Turnos::TurnoEReturno, &zonas);
+    // 3o x 6o e 4o x 5o
+    let playoff = chave(de("serie-b", 0, 3, 6), LegMode::TwoLegs);
+    let mut def = com_var(definicao(
+        "serie-b",
+        "Serie B",
+        ano,
+        faixa(ids, 20, 40)?,
+        vec![StageDef::League(fase), StageDef::Playoff(playoff)],
+    ));
+    def.renovacao = Some(EntrySource::Combined(nova_serie_b()));
+    def.window = janela((3, 21), (12, 27), PreferredWeekday::Weekend);
+    Ok(def)
+}
+
+/// 2027 com 24 em turno unico; de 2028 em diante, 28 em 2 grupos de 14 e 6
+/// rebaixados. Depois, quadrangulares e final.
+fn series_c(ids: &[String], ano: u16) -> Result<[CompetitionDef; 2], BuilderError> {
+    use ZoneKind::{Promotion, Qualification, Relegation};
+    let nova = ano.saturating_add(1);
+    let montar = |id: &str, primeira: StageDef, participantes: &[String]| {
+        let quadrangular = liga(
+            de(id, 0, 1, 8),
+            Turnos::TurnoEReturno,
+            &[(1, 2, "Acesso", Promotion)],
+        );
+        let mut def = definicao(
+            id,
+            "Serie C",
+            ano,
+            participantes,
+            vec![
+                primeira,
+                grupos(2, quadrangular, Pairing::IntraGroup),
+                StageDef::Final(chave(de(id, 1, 1, 2), LegMode::TwoLegs)),
+            ],
+        );
+        def.window = janela((4, 5), (12, 13), PreferredWeekday::Weekend);
+        def
+    };
+    let classificados = (1, 8, "Quadrangular", Qualification);
+    let id = format!("serie-c-{ano}");
+    let turno = liga(
+        EntrySource::Fixed(24),
+        Turnos::Unico,
+        &[classificados, (23, 24, "Rebaixamento", Relegation)],
+    );
+    let antiga = montar(&id, StageDef::League(turno), faixa(ids, 40, 64)?);
+    let dois_grupos = liga(
+        EntrySource::Fixed(28),
+        Turnos::Unico,
+        &[
+            (1, 4, "Quadrangular", Qualification),
+            (12, 14, "Rebaixamento", Relegation),
+        ],
+    );
+    let primeira = grupos(2, dois_grupos, Pairing::IntraGroup);
+    let mut atual = montar("serie-c", primeira, faixa(ids, 40, 68)?);
+    atual.renovacao = Some(EntrySource::Combined(nova_serie_c()));
+    Ok([
+        formato(antiga, "serie-c", ano, Some(ano)),
+        formato(atual, "serie-c", nova, None),
+    ])
+}
+
+/// 96 clubes em 16 grupos regionais, mata-mata de 64 e playoff dos eliminados
+/// nas quartas. De 2028 em diante os `participantes` guardam antes os 68 das
+/// Series A, B e C da temporada, so para a `renovacao` nao os repetir.
+fn series_d(ids: &[String], ano: u16) -> Result<[CompetitionDef; 3], BuilderError> {
+    use ZoneKind::Qualification;
+    /// Clubes das Series A, B e C a partir de 2028.
+    const ACIMA: u16 = 68;
+    const VAGAS: u16 = 96;
+    let montar = |id: &str, entrada: EntrySource, participantes: &[String]| {
+        let zonas = [(1, 4, "Mata-mata", Qualification)];
+        let fase = GroupsDef {
+            liga: liga(entrada, Turnos::TurnoEReturno, &zonas),
+            grupos: 16,
+            restricao: GroupConstraint {
+                max_per_state: Some(3),
+                regional: true,
+            },
+            pareamento: Pairing::IntraGroup,
+        };
+        let mut def = definicao(
+            id,
+            "Serie D",
+            ano,
+            participantes,
+            vec![
+                StageDef::Groups(fase),
+                StageDef::Knockout(chave(de(id, 0, 1, 64), LegMode::TwoLegs)),
+                // os 4 eliminados nas quartas disputam mais 2 acessos
+                StageDef::Playoff(chave(de(id, 1, 5, 8), LegMode::TwoLegs)),
+            ],
+        );
+        def.window = janela((4, 5), (12, 13), PreferredWeekday::Weekend);
+        def
+    };
+    // `rebaixados`: as posicoes dos que caem da C na temporada que termina
+    let renovacao = |primeiro: u16, ultimo: u16| {
+        let rebaixados = ultimo - primeiro + 1;
+        let playoff = 2;
+        let estaduais = u16::try_from(UFS.len()).unwrap_or(0);
+        let ficam = 24;
+        let mut fontes = nova_serie_a();
+        fontes.extend(nova_serie_b());
+        fontes.extend(nova_serie_c());
+        fontes.push(de("serie-c", 0, primeiro, ultimo));
+        fontes.push(de("serie-d", 2, 3, 4));
+        // antes dos remanescentes, que tem de onde repor quem ja entrou
+        fontes.extend(UFS.iter().map(|(uf, _)| estadual_de(uf, 1)));
+        fontes.push(de("serie-d", 1, 9, 32));
+        fontes.push(ranking(VAGAS - rebaixados - playoff - estaduais - ficam));
+        EntrySource::Combined(fontes)
+    };
+    let primeiro_ano = format!("serie-d-{ano}");
+    let (segundo, terceiro) = (ano.saturating_add(1), ano.saturating_add(2));
+    let inicial = montar(
+        &primeiro_ano,
+        EntrySource::Fixed(VAGAS),
+        faixa(ids, 64, 160)?,
+    );
+    let reserva = faixa(ids, 0, usize::from(ACIMA + VAGAS))?;
+    let entrada = || fatia(ACIMA + 1, ACIMA + VAGAS);
+    let id_transicao = format!("serie-d-{segundo}");
+    let mut transicao = montar(&id_transicao, entrada(), reserva);
+    transicao.renovacao = Some(renovacao(23, 24));
+    let mut atual = montar("serie-d", entrada(), reserva);
+    atual.renovacao = Some(renovacao(23, 28));
+    Ok([
+        formato(inicial, "serie-d", ano, Some(ano)),
+        formato(transicao, "serie-d", segundo, Some(segundo)),
+        formato(atual, "serie-d", terceiro, None),
+    ])
+}
+
+/// As 9 fases. Os `participantes` vem em blocos: os 20 da Serie A, os campeoes
+/// e os demais do melhor para o pior.
+fn copa_do_brasil(
+    id: &str,
+    ano: u16,
+    participantes: &[String],
+    campeoes: u16,
+    primeira: u16,
+) -> CompetitionDef {
+    let total = u16::try_from(participantes.len()).unwrap_or(0);
+    // a 2a fase junta os diretos aos vencedores da 1a
+    let vencedores = primeira / 2;
+    let primeiro_direto = 20 + campeoes + 1;
+    let ultimo_direto = total.saturating_sub(primeira);
+    let da_segunda = (ultimo_direto + 1 - primeiro_direto + vencedores) / 2;
+    let fase = |entrada, jogos, datas: &[(u8, u8)]| {
+        StageDef::Playoff(EliminationDef {
+            entrada,
+            jogos,
+            mando: HomeRule::Draw,
+            sorteio: DrawConstraint::Open,
+            datas: datas.iter().map(|&(m, d)| dia(m, d)).collect(),
+        })
+    };
+    use LegMode::{Single, TwoLegs};
+    let fases = vec![
+        fase(fatia(ultimo_direto + 1, total), Single, &[(2, 18)]),
+        fase(
+            EntrySource::Combined(vec![
+                fatia(primeiro_direto, ultimo_direto),
+                de(id, 0, 1, vencedores),
+            ]),
+            Single,
+            &[(3, 4)],
+        ),
+        fase(
+            EntrySource::Combined(vec![de(id, 1, 1, da_segunda), fatia(21, 20 + campeoes)]),
+            Single,
+            &[(3, 18)],
+        ),
+        fase(de(id, 2, 1, 24), Single, &[(4, 1)]),
+        fase(
+            EntrySource::Combined(vec![de(id, 3, 1, 12), fatia(1, 20)]),
+            TwoLegs,
+            &[(4, 22), (5, 13)],
+        ),
+        fase(de(id, 4, 1, 16), TwoLegs, &[(7, 15), (8, 5)]),
+        fase(de(id, 5, 1, 8), TwoLegs, &[(8, 26), (9, 9)]),
+        fase(de(id, 6, 1, 4), TwoLegs, &[(10, 14), (11, 4)]),
+        final_neutra(de(id, 7, 1, 2), dia(12, 6)),
+    ];
+    com_var(definicao(id, "Copa do Brasil", ano, participantes, fases))
+}
+
+/// 126 clubes em 2027; 128, com o campeao da Sul-Sudeste, de 2028 em diante.
+fn copas_do_brasil(ids: &[String], ano: u16) -> Result<[CompetitionDef; 2], BuilderError> {
+    let nova = ano.saturating_add(1);
+    let antiga = copa_do_brasil(
+        &format!("copa-do-brasil-{ano}"),
+        ano,
+        faixa(ids, 0, 126)?,
+        4,
+        28,
+    );
+    let mut atual = copa_do_brasil("copa-do-brasil", nova, faixa(ids, 0, 128)?, 5, 34);
+    let mut fontes = nova_serie_a();
+    // campeoes das Series C e D e das copas regionais; nas regionais, quem ja
+    // esta na lista cede a vaga ao seguinte
+    fontes.extend([de("serie-c", 2, 1, 1), de("serie-d", 1, 1, 1)]);
+    fontes.extend(["VERDE", "NORDESTE", "SUL-SUDESTE"].map(|c| estadual_de(c, 1)));
+    fontes.extend(UFS.iter().map(|(uf, _)| estadual_de(uf, 1)));
+    let usadas: u16 = fontes.iter().map(EntrySource::vagas).sum();
+    fontes.push(ranking(128 - usadas));
+    atual.renovacao = Some(EntrySource::Combined(fontes));
+    Ok([
+        formato(antiga, "copa-do-brasil", ano, Some(ano)),
+        formato(atual, "copa-do-brasil", nova, None),
+    ])
+}
+
+/// Uma copa regional: os melhores de cada estadual fora da Conmebol.
+fn regional(
+    mundo: &Mundo,
+    id: &str,
+    nome: &str,
+    codigo: &str,
+    ano: u16,
+    cotas: &[(&str, u16)],
+    fases: Vec<StageDef>,
+) -> Result<CompetitionDef, BuilderError> {
+    let mut participantes = Vec::new();
+    for &(uf, vagas) in cotas {
+        let da_uf = mundo
+            .clubes
+            .iter()
+            .skip(CONMEBOL)
+            .filter(|c| c.estado.as_deref() == Some(uf))
+            .map(|c| c.id.clone())
+            .take(usize::from(vagas));
+        let antes = participantes.len();
+        participantes.extend(da_uf);
+        if participantes.len() - antes != usize::from(vagas) {
+            return Err(BuilderError::Interno("UF sem clubes para a copa regional"));
+        }
+    }
+    let mut def = definicao(id, nome, ano, &participantes, fases);
+    // o codigo deixa a Copa do Brasil buscar o campeao pela classificacao
+    def.estado = Some(codigo.to_owned());
+    def.renovacao = Some(EntrySource::Combined(
+        cotas.iter().map(|&(uf, n)| estadual_de(uf, n)).collect(),
+    ));
+    def.window = janela((3, 25), (6, 7), PreferredWeekday::Midweek);
+    def.exclude_continental = true;
+    Ok(def)
+}
+
+fn regionais(mundo: &Mundo, ano: u16) -> Result<[CompetitionDef; 3], BuilderError> {
+    let classifica = |ultimo| [(1, ultimo, "Classificacao", ZoneKind::Qualification)];
+
+    // 4 grupos de 5 cruzados, quartas em jogo unico, semi e final em dois
+    let id = "copa-do-nordeste";
+    let cruzados = liga(EntrySource::Fixed(20), Turnos::Unico, &classifica(2));
+    let nordeste = regional(
+        mundo,
+        id,
+        "Copa do Nordeste",
+        "NORDESTE",
+        ano,
+        &[
+            ("BA", 3),
+            ("PE", 2),
+            ("CE", 3),
+            ("AL", 2),
+            ("MA", 2),
+            ("RN", 2),
+            ("PB", 2),
+            ("SE", 2),
+            ("PI", 2),
+        ],
+        vec![
+            grupos(4, cruzados, Pairing::CrossGroup),
+            StageDef::Playoff(chave(de(id, 0, 1, 8), LegMode::Single)),
+            StageDef::Knockout(chave(de(id, 1, 1, 4), LegMode::TwoLegs)),
+        ],
+    )?;
+
+    // duas conferencias de 12 (Norte; Centro-Oeste com o ES) e a decisao
+    let id = "copa-verde";
+    let conferencia = |de_pos, ate| {
+        let fase = liga(fatia(de_pos, ate), Turnos::Unico, &classifica(2));
+        grupos(2, fase, Pairing::IntraGroup)
+    };
+    let semifinais = |origem| StageDef::Knockout(chave(de(id, origem, 1, 4), LegMode::Single));
+    let verde = regional(
+        mundo,
+        id,
+        "Copa Verde",
+        "VERDE",
+        ano,
+        &[
+            ("PA", 2),
+            ("AM", 2),
+            ("TO", 2),
+            ("AC", 2),
+            ("AP", 2),
+            ("RO", 1),
+            ("RR", 1),
+            ("GO", 3),
+            ("DF", 3),
+            ("MT", 2),
+            ("MS", 2),
+            ("ES", 2),
+        ],
+        vec![
+            conferencia(1, 12),
+            conferencia(13, 24),
+            semifinais(0),
+            semifinais(1),
+            StageDef::Final(chave(
+                EntrySource::Combined(vec![de(id, 2, 1, 1), de(id, 3, 1, 1)]),
+                LegMode::TwoLegs,
+            )),
+        ],
+    )?;
+
+    // 2 grupos de 6 cruzados, semi e final em dois
+    let id = "copa-sul-sudeste";
+    let cruzados = liga(EntrySource::Fixed(12), Turnos::Unico, &classifica(2));
+    let sul = regional(
+        mundo,
+        id,
+        "Copa Sul-Sudeste",
+        "SUL-SUDESTE",
+        ano,
+        &[
+            ("SP", 2),
+            ("RJ", 2),
+            ("MG", 2),
+            ("RS", 2),
+            ("PR", 2),
+            ("SC", 2),
+        ],
+        vec![
+            grupos(2, cruzados, Pairing::CrossGroup),
+            StageDef::Knockout(chave(de(id, 0, 1, 4), LegMode::TwoLegs)),
+        ],
+    )?;
+    Ok([nordeste, verde, sul])
+}
+
+#[cfg(test)]
+#[path = "build/tests.rs"]
+mod tests;

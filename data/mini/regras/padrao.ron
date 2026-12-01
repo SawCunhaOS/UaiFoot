@@ -1,0 +1,200 @@
+(
+    id: "padrao",
+    jogadores: (idade_maxima_junior: 20),
+    carreira: (
+        confianca_inicial: 60,
+        // Ranking CBF: formula PROVISORIA e ficticia (a metodologia oficial e
+        // questao em aberto). So vale quando o calendario declara `cbf`.
+        ranking_cbf: Some((
+            // da temporada mais recente para a mais antiga
+            window_weights: [5, 4, 3, 2, 1],
+            // por divisao, os pontos do 1o lugar em diante
+            division_points: {
+                1: [800, 640, 560, 480, 450, 420, 400, 380, 360, 340, 320, 300, 280, 260, 240, 220, 200, 180, 160, 140],
+                2: [400, 320, 280, 240, 225, 210, 200, 190, 180, 170, 160, 150, 140, 130, 120, 110, 100, 90, 80, 70],
+                3: [200, 160, 140, 120, 112, 105, 100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 45, 40, 35],
+                4: [100, 80, 70, 60, 56, 52, 50, 48, 45, 42, 40, 37, 35, 32, 30, 27, 25, 22, 20, 17],
+            },
+            // por degrau da copa (0 = primeira rodada; o campeao fica um acima
+            // da final)
+            cup_stage_points: {
+                0: 25, 1: 50, 2: 100, 3: 150, 4: 200, 5: 250, 6: 300, 7: 350, 8: 450, 9: 600,
+            },
+        )),
+    ),
+    clubes: (estrangeiros_por_partida: 5),
+    // Leis do Jogo IFAB 2026/27, das competicoes deste conjunto
+    leis: (
+        jogadores_em_campo: 11,
+        // com menos que isto em campo: W.O.
+        min_jogadores_em_campo: 7,
+        amarelos_suspensao: 3,
+        substituicoes: (
+            trocas_oficiais: 5,
+            paradas_oficiais: 3,
+            intervalo_conta_parada: false,
+            prorrogacao_trocas_extra: 1,
+            prorrogacao_paradas_extra: 1,
+            trocas_amistoso_selecao: 8,
+            trocas_amistoso_selecao_com_acordo: 11,
+        ),
+        contagens: (
+            reposicao_s: 5,
+            goleiro_maos_s: 8,
+            saida_troca_s: 10,
+            minutos_fora_atendimento: 1,
+        ),
+        desempate: (
+            prorrogacao_minutos: 15,
+            penaltis_cobrancas: 5,
+        ),
+        var: (
+            // Escanteio so vale onde a competicao declara var_revisa_escanteio
+            lances_revisaveis: [
+                Gol, Penalti, VermelhoDireto, SegundoAmareloErrado, IdentidadeErrada, Escanteio,
+            ],
+            erro_claro_bps: 8000,
+            // duracao de cada checagem, em segundos; o total vai aos acrescimos
+            checagem_silenciosa_s: (min: 0, max: 3),
+            correcao_factual_s: (min: 20, max: 60),
+            semiautomatico_s: (min: 10, max: 30),
+            monitor_s: (min: 60, max: 180),
+            escanteio_s: (min: 5, max: 15),
+        ),
+    ),
+    // Tatica: pesos em pontos-base (10000 = neutro); a calibragem fina vem depois
+    tatica: (
+        // 5 faixas (esquerda -> direita) x 6 de profundidade (defesa -> ataque)
+        grade: [
+            [LE, ZAG, ZAG, ZAG, LD],
+            [LE, ZAG, ZAG, ZAG, LD],
+            [ALA, VOL, VOL, VOL, ALA],
+            [ALA, MC, MC, MC, ALA],
+            [PE, SA, MEI, SA, PD],
+            [PE, CA, CA, CA, PD],
+        ],
+        // so os 10 de linha; a primeira e a da escalacao automatica
+        formacoes: [
+            (id: "4-3-3", celulas: [
+                (col: 1, row: 1), (col: 3, row: 1), (col: 4, row: 1), (col: 0, row: 1),
+                (col: 2, row: 2), (col: 1, row: 3), (col: 2, row: 4),
+                (col: 4, row: 5), (col: 0, row: 5), (col: 2, row: 5),
+            ]),
+            (id: "4-4-2", celulas: [
+                (col: 1, row: 1), (col: 3, row: 1), (col: 4, row: 1), (col: 0, row: 1),
+                (col: 0, row: 3), (col: 1, row: 3), (col: 3, row: 3), (col: 4, row: 3),
+                (col: 1, row: 5), (col: 3, row: 5),
+            ]),
+            (id: "4-2-3-1", celulas: [
+                (col: 1, row: 1), (col: 3, row: 1), (col: 4, row: 1), (col: 0, row: 1),
+                (col: 1, row: 2), (col: 3, row: 2),
+                (col: 0, row: 4), (col: 2, row: 4), (col: 4, row: 4),
+                (col: 2, row: 5),
+            ]),
+            (id: "3-5-2", celulas: [
+                (col: 1, row: 1), (col: 2, row: 1), (col: 3, row: 1),
+                (col: 0, row: 2), (col: 4, row: 2), (col: 2, row: 2),
+                (col: 1, row: 3), (col: 3, row: 3),
+                (col: 1, row: 5), (col: 3, row: 5),
+            ]),
+            (id: "5-3-2", celulas: [
+                (col: 0, row: 1), (col: 1, row: 1), (col: 2, row: 1), (col: 3, row: 1),
+                (col: 4, row: 1),
+                (col: 1, row: 3), (col: 2, row: 3), (col: 3, row: 3),
+                (col: 1, row: 5), (col: 3, row: 5),
+            ]),
+            (id: "4-5-1", celulas: [
+                (col: 1, row: 1), (col: 3, row: 1), (col: 4, row: 1), (col: 0, row: 1),
+                (col: 2, row: 2),
+                (col: 0, row: 3), (col: 1, row: 3), (col: 3, row: 3), (col: 4, row: 3),
+                (col: 2, row: 5),
+            ]),
+            (id: "4-1-4-1", celulas: [
+                (col: 1, row: 1), (col: 3, row: 1), (col: 4, row: 1), (col: 0, row: 1),
+                (col: 2, row: 2),
+                (col: 0, row: 4), (col: 1, row: 3), (col: 3, row: 3), (col: 4, row: 4),
+                (col: 2, row: 5),
+            ]),
+            (id: "3-4-3", celulas: [
+                (col: 1, row: 1), (col: 2, row: 1), (col: 3, row: 1),
+                (col: 0, row: 3), (col: 1, row: 3), (col: 3, row: 3), (col: 4, row: 3),
+                (col: 0, row: 5), (col: 2, row: 5), (col: 4, row: 5),
+            ]),
+        ],
+        // da formacao de fora do mapa contra a de dentro; ausente = neutro
+        encaixes: {
+            "4-3-3": {"4-4-2": 300, "3-5-2": 200, "4-5-1": -200},
+            "4-4-2": {"4-2-3-1": 200, "4-3-3": -300, "3-4-3": 200},
+            "4-2-3-1": {"4-4-2": -200, "5-3-2": 200, "4-3-3": 100},
+            "3-5-2": {"4-4-2": 300, "4-3-3": -200, "4-5-1": 100},
+            "5-3-2": {"3-4-3": 300, "4-3-3": 200, "4-2-3-1": -200},
+            "4-5-1": {"4-3-3": 200, "3-5-2": -100},
+            "4-1-4-1": {"4-2-3-1": 200, "4-4-2": 100},
+            "3-4-3": {"4-5-1": 200, "5-3-2": -300, "4-4-2": -200},
+        },
+        // Tatica 20 dobra o bonus de encaixe
+        tatica_bps_por_ponto: 500,
+        posturas: {
+            Retranca: (meio: 9400, ataque: 8200, defesa: 11500),
+            Defensiva: (meio: 9700, ataque: 9100, defesa: 10700),
+            Ofensiva: (meio: 10000, ataque: 10700, defesa: 9200),
+            TudoAoAtaque: (meio: 9700, ataque: 11500, defesa: 8200),
+        },
+        estilos: {
+            MarcacaoAlta: (meio: 10400, ataque: 10000, defesa: 9600),
+            MarcacaoBaixa: (meio: 9600, ataque: 10000, defesa: 10400),
+            ToqueCurto: (meio: 10400, ataque: 9700, defesa: 10000),
+            BolaLonga: (meio: 9600, ataque: 10400, defesa: 10000),
+            ContraAtaque: (meio: 9500, ataque: 10500, defesa: 10100),
+        },
+        funcoes: {
+            Marcador: (meio: 10000, ataque: 9000, defesa: 11000),
+            Armador: (meio: 11000, ataque: 10000, defesa: 9000),
+            Finalizador: (meio: 9000, ataque: 11000, defesa: 10000),
+        },
+        subir_ao_ataque: (meio: 10000, ataque: 11200, defesa: 8800),
+        ficar_na_defesa: (meio: 10000, ataque: 8800, defesa: 11200),
+        marcador: (meio: 9200, ataque: 9000, defesa: 10000),
+        marcacao_bps: 1000,
+        concentracao_bps: 800,
+        capitao_bps: 300,
+        condicao_rodizio: 70,
+    ),
+    // Notas pos-jogo em centesimos inteiros (550 = 5,5; 150 = +1,5; 10 = +0,1)
+    notas: (
+        base: 550,
+        forca_referencia: 72,
+        passo_forca: 5,
+        ajuste_por_passo_forca: 50,
+        min_minutos_avaliacao: 15,
+        limiar_condicao_baixa: 40,
+        gol: 150,
+        assistencia: 100,
+        penalti_sofrido: 50,
+        finalizacao_no_alvo: 25,
+        desarme: 25,
+        corte: 25,
+        passe_chave: 10,
+        cruzamento: 10,
+        falta_sofrida: 10,
+        defesa_goleiro: 50,
+        gol_sofrido_goleiro: -50,
+        gol_sofrido_defensor: -25,
+        penalti_perdido: -100,
+        falta_cometida: -10,
+        cartao_amarelo: -50,
+        expulsao: -200,
+        gol_contra: -150,
+        vitoria: 50,
+        derrota: -50,
+        condicao_baixa: -50,
+        nota_minima: 50,
+        nota_maxima: 1000,
+        moral_nota_alta_limiar_meias: 16,
+        moral_nota_alta_delta: 1,
+        moral_craque_delta: 1,
+        moral_nota_baixa_limiar_meias: 8,
+        moral_nota_baixa_delta: -1,
+        min_jogos_media_temporada: 10,
+    ),
+)

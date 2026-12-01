@@ -50,7 +50,7 @@ fn start(
     arquivos: &[(&str, &str)],
 ) -> Result<GameSession, Box<dyn Error>> {
     let mut files = PackFiles::new();
-    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/mini");
     read_dir(&sample, "", &mut files)?;
     for (id, clubes, campos) in competicoes {
         let texto = format!(

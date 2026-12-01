@@ -36,7 +36,7 @@ fn read_dir(dir: &Path, prefix: &str, files: &mut PackFiles) -> std::io::Result<
 
 fn sample_files() -> std::io::Result<PackFiles> {
     let mut files = PackFiles::new();
-    read_dir(&root().join("data/sample"), "", &mut files)?;
+    read_dir(&root().join("data/mini"), "", &mut files)?;
     Ok(files)
 }
 

@@ -766,6 +766,13 @@ pub fn validate_stage(
     if fixa_errada {
         return Err(recusa("entrada Fixed difere do numero de participantes"));
     }
+    let fora = fase.entrada().fontes().iter().any(|f| {
+        matches!(f, EntrySource::Participants { from_pos, to_pos }
+            if *from_pos == 0 || from_pos > to_pos || usize::from(*to_pos) > participantes)
+    });
+    if fora {
+        return Err(recusa("entrada Participants fora dos participantes"));
+    }
     // ano comum: o dia precisa existir em todo ano
     if fase
         .datas()

@@ -54,7 +54,7 @@ fn game() -> Result<GameSession, Box<dyn Error>> {
 fn sample_files() -> std::io::Result<PackFiles> {
     let mut files = PackFiles::new();
     // crates/engine/ -> raiz do workspace
-    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/mini");
     read_dir(&sample, "", &mut files)?;
     Ok(files)
 }
@@ -1617,7 +1617,7 @@ fn referee_assignment_is_deterministic() -> TestResult {
 #[test]
 fn laws_come_from_the_rule_set_of_each_competition() -> TestResult {
     let mut files = PackFiles::new();
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/mini");
     read_dir(&dir, "", &mut files)?;
     let mut edit = |from: &str, to: &str, changes: &[(&str, &str)]| -> TestResult {
         let mut text = String::from_utf8(files.get(from).ok_or("sem arquivo")?.clone())?;

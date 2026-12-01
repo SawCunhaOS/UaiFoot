@@ -6,7 +6,7 @@ use uaifoot_core::Slug;
 use crate::{Files, PackError, schema};
 
 /// Versao do schema do pack; muda a cada mudanca de layout (AD-18).
-pub const SCHEMA_VERSION: u32 = 12;
+pub const SCHEMA_VERSION: u32 = 13;
 pub const MANIFEST_PATH: &str = "manifest.ron";
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

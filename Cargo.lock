@@ -154,7 +154,9 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "ron",
+ "serde",
  "serde_json",
+ "thiserror",
  "uaifoot-pack",
 ]
 

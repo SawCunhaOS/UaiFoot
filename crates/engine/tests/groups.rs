@@ -118,7 +118,7 @@ fn game(seed: u64) -> Result<GameSession, Box<dyn Error>> {
 
 fn sample() -> Result<PackFiles, Box<dyn Error>> {
     let mut files = PackFiles::new();
-    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/mini");
     read_dir(&sample, "", &mut files)?;
     Ok(files)
 }

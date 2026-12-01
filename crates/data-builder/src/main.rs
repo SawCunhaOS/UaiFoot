@@ -1,8 +1,11 @@
-//! Ferramenta que gera packs `.uaipack` (incluindo importacao da base do Brasfoot).
+//! Ferramenta que gera packs `.uaipack` (incluindo importacao da base do Brasfoot)
+//! e o pack ficticio versionado (`sample`).
 
 mod brasfoot;
+mod build;
 mod convert;
 mod fallback_png;
+mod generate;
 mod java_ser;
 
 use std::collections::BTreeSet;
@@ -14,6 +17,7 @@ use std::process::ExitCode;
 use anyhow::{Context, Result, bail};
 
 use crate::brasfoot::BrasfootDataset;
+use crate::build::{ANO_PADRAO, SEED_PADRAO, SampleConfig, generate_sample_pack};
 use crate::convert::{ConvertOptions, convert_to_pack, write_files_dir};
 
 #[allow(clippy::print_stderr)]
@@ -36,11 +40,12 @@ fn run() -> Result<()> {
     match cmd {
         "inspect" => run_inspect(&args[1..]),
         "brasfoot" => run_brasfoot(&args[1..]),
+        "sample" => run_sample(&args[1..]),
         "-h" | "--help" | "help" => {
             print_usage();
             Ok(())
         }
-        other => bail!("subcomando desconhecido: {other} (use `brasfoot` ou `inspect`)"),
+        other => bail!("subcomando desconhecido: {other} (use `sample`, `brasfoot` ou `inspect`)"),
     }
 }
 
@@ -48,6 +53,7 @@ fn run() -> Result<()> {
 fn print_usage() {
     println!(
         "Uso:\n  \
+         data-builder sample [--seed <N>] [--out <DIR>]   (padrao: 2027, data/sample)\n  \
          data-builder inspect --input <DIR_BRASFOOT>\n  \
          data-builder brasfoot --input <DIR_BRASFOOT> --output <SAIDA.uaipack> [opcoes]\n\n\
          Opcoes de `brasfoot`:\n  \
@@ -59,6 +65,40 @@ fn print_usage() {
            --no-fallback-assets   Nao gera PNG padrao quando faltar escudo/camisa\n  \
            --dump-dir <DIR>       Tambem grava os arquivos desempacotados em <DIR>"
     );
+}
+
+#[allow(clippy::print_stdout)]
+fn run_sample(args: &[String]) -> Result<()> {
+    let mut cfg = SampleConfig {
+        seed: SEED_PADRAO,
+        base_year: ANO_PADRAO,
+        output_dir: PathBuf::from("data/sample"),
+    };
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--seed" => {
+                i += 1;
+                let raw = args.get(i).context("falta valor de --seed")?;
+                cfg.seed = raw
+                    .parse()
+                    .with_context(|| format!("--seed {raw:?}: esperado um inteiro u64"))?;
+            }
+            "--out" | "-o" => {
+                i += 1;
+                cfg.output_dir = PathBuf::from(args.get(i).context("falta valor de --out")?);
+            }
+            other => bail!("argumento desconhecido: {other}"),
+        }
+        i += 1;
+    }
+    let report = generate_sample_pack(&cfg)?;
+    println!("Pack ficticio gerado em {}", cfg.output_dir.display());
+    println!("  pack_id:      {}", report.pack_id);
+    println!("  Clubes:       {}", report.clubes);
+    println!("  Jogadores:    {}", report.jogadores);
+    println!("  Competicoes:  {}", report.competicoes);
+    Ok(())
 }
 
 #[allow(clippy::print_stdout)]

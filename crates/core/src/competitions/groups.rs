@@ -11,7 +11,7 @@ use uaifoot_rules::{
 
 use super::knockout::embaralhar;
 use super::league::{PROP_MANDOS, campanha, invalida, rodadas_com};
-use crate::competitions::barrados;
+use crate::competitions::{barrados, fatia};
 use crate::{
     ClubId, CompetitionId, CoreError, Date, FaseId, Linha, Rodada, Sampling, SeedTree, SystemTag,
     World, classificar_fase,
@@ -465,6 +465,12 @@ fn resolver(
                 .iter()
                 .map(clube)
                 .collect::<Result<_, _>>()?,
+            EntrySource::Participants { from_pos, to_pos } => {
+                fatia(&def.participantes, *from_pos, *to_pos)
+                    .iter()
+                    .map(clube)
+                    .collect::<Result<_, _>>()?
+            }
             EntrySource::FromOutcome {
                 comp_id,
                 stage_idx,

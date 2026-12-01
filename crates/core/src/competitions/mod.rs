@@ -14,7 +14,7 @@ pub use calendar::{
     Agenda, CalendarError, FaseAgendada, Fixture, TipoPartida, agenda_do_mundo, agendar,
     partidas_do_dia,
 };
-pub(crate) use calendar::{barrados, datas_da_fase};
+pub(crate) use calendar::{barrados, datas_da_fase, fatia};
 pub use cbf_ranking::pontos_ponderados;
 pub use groups::{Candidato, formar_grupos, gerar_rodadas_de_grupos};
 pub(crate) use groups::{conferir_grupos, herdar_campanha, resolver_entrada};

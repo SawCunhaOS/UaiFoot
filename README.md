@@ -32,8 +32,8 @@ Limitações conhecidas desta fase: suspensões e lesões ainda não são cumpri
 Requer o Rust `1.100.1` (instalado automaticamente pelo `rust-toolchain.toml` com `rustup`).
 
 ```bash
-# partida avulsa entre dois clubes do pack de exemplo
-cargo run -p uaifoot-cli -- match --home atletico-brumavento --away porto-zimbro --seed 2027
+# partida avulsa entre dois clubes do pack ficticio nacional (data/sample)
+cargo run -p uaifoot-cli -- match --home mirim-sp --away zimtires-rj --seed 2027
 
 # montar o pack, criar um save, simular 30 dias e conferir o replay
 cargo run -p uaifoot-cli -- pack build data/sample -o target/sample.uaipack
@@ -108,7 +108,12 @@ Ficam de fora: multiplayer, partida em 2D, conquistas, versão mobile, macOS nat
 
 ## Dados
 
-O repositório contém apenas um pack **fictício** (`data/sample/`), usado em desenvolvimento e testes. Packs com dados reais ou importados ficam em `data/generated/` (ignorado pelo Git) e nunca são versionados aqui.
+O repositório contém apenas packs **fictícios**, usados em desenvolvimento e testes:
+
+- `data/sample/`: o calendário nacional completo (216 clubes, 2027 em diante). É gerado, não se edita à mão: `cargo run -p data-builder -- sample`.
+- `data/mini/`: um pack pequeno, escrito à mão (8 clubes), base dos testes e da calibragem.
+
+Packs com dados reais ou importados ficam em `data/generated/` (ignorado pelo Git) e nunca são versionados aqui.
 
 ### Importando dados do Brasfoot
 

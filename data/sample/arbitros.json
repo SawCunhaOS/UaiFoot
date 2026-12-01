@@ -1,50 +1,1602 @@
 [
   {
-    "id": "arb-sample-01",
-    "nome": "Zerson Cordonte",
-    "pais": "valdoria",
-    "precisao": 82,
+    "id": "arb-000",
+    "nome": "Tordovel Tarodal",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 61,
+    "condicionamento": 70
+  },
+  {
+    "id": "arb-001",
+    "nome": "Zimlia Vira",
+    "pais": "brasil",
+    "precisao": 70,
+    "rigor_cartoes": 55,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-002",
+    "nome": "Dranmorim Sezeres",
+    "pais": "brasil",
+    "precisao": 67,
+    "rigor_cartoes": 55,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-003",
+    "nome": "Zaxi Ruxi",
+    "pais": "brasil",
+    "precisao": 67,
+    "rigor_cartoes": 58,
+    "condicionamento": 70
+  },
+  {
+    "id": "arb-004",
+    "nome": "Danares Dranres",
+    "pais": "brasil",
+    "precisao": 75,
+    "rigor_cartoes": 57,
+    "condicionamento": 73
+  },
+  {
+    "id": "arb-005",
+    "nome": "Mizimlia Cirivel",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 58,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-006",
+    "nome": "Mires Roxi",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 58,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-007",
+    "nome": "Virorim Quassu",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 56,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-008",
+    "nome": "Micine Dranres",
+    "pais": "brasil",
+    "precisao": 70,
+    "rigor_cartoes": 62,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-009",
+    "nome": "Gorxi Fires",
+    "pais": "brasil",
+    "precisao": 72,
+    "rigor_cartoes": 56,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-010",
+    "nome": "Zazimssu Lacires",
+    "pais": "brasil",
+    "precisao": 75,
+    "rigor_cartoes": 56,
+    "condicionamento": 74
+  },
+  {
+    "id": "arb-011",
+    "nome": "Manto Bane",
+    "pais": "brasil",
+    "precisao": 67,
+    "rigor_cartoes": 55,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-012",
+    "nome": "Dossu Sezane",
+    "pais": "brasil",
+    "precisao": 70,
+    "rigor_cartoes": 64,
+    "condicionamento": 77
+  },
+  {
+    "id": "arb-013",
+    "nome": "Vane Zarim",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 55,
+    "condicionamento": 70
+  },
+  {
+    "id": "arb-014",
+    "nome": "Viganto Tivel",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 61,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-015",
+    "nome": "Padossu Rasento",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 60,
+    "condicionamento": 67
+  },
+  {
+    "id": "arb-016",
+    "nome": "Line Talia",
+    "pais": "brasil",
+    "precisao": 71,
+    "rigor_cartoes": 65,
+    "condicionamento": 69
+  },
+  {
+    "id": "arb-017",
+    "nome": "Zimrares Ratilia",
+    "pais": "brasil",
+    "precisao": 74,
+    "rigor_cartoes": 58,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-018",
+    "nome": "Penares Babrimvel",
+    "pais": "brasil",
+    "precisao": 74,
+    "rigor_cartoes": 64,
+    "condicionamento": 67
+  },
+  {
+    "id": "arb-019",
+    "nome": "Vazera Citinto",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 60,
+    "condicionamento": 67
+  },
+  {
+    "id": "arb-020",
+    "nome": "Sane Zabrussu",
+    "pais": "brasil",
+    "precisao": 72,
+    "rigor_cartoes": 62,
+    "condicionamento": 67
+  },
+  {
+    "id": "arb-021",
+    "nome": "Risento Narim",
+    "pais": "brasil",
+    "precisao": 71,
+    "rigor_cartoes": 56,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-022",
+    "nome": "Nalalia Gaferlia",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 65,
+    "condicionamento": 74
+  },
+  {
+    "id": "arb-023",
+    "nome": "Zebrimres Mazimnto",
+    "pais": "brasil",
+    "precisao": 71,
+    "rigor_cartoes": 59,
+    "condicionamento": 77
+  },
+  {
+    "id": "arb-024",
+    "nome": "Rinares Cassu",
+    "pais": "brasil",
+    "precisao": 77,
+    "rigor_cartoes": 62,
+    "condicionamento": 73
+  },
+  {
+    "id": "arb-025",
+    "nome": "Vassu Rizares",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 57,
+    "condicionamento": 67
+  },
+  {
+    "id": "arb-026",
+    "nome": "Mane Litixi",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 60,
+    "condicionamento": 68
+  },
+  {
+    "id": "arb-027",
+    "nome": "Patanto Fidal",
+    "pais": "brasil",
+    "precisao": 72,
+    "rigor_cartoes": 59,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-028",
+    "nome": "Sevel Brimrim",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 61,
+    "condicionamento": 67
+  },
+  {
+    "id": "arb-029",
+    "nome": "Fertorra Sabrimssu",
+    "pais": "brasil",
+    "precisao": 71,
+    "rigor_cartoes": 56,
+    "condicionamento": 74
+  },
+  {
+    "id": "arb-030",
+    "nome": "Sene Doneldal",
+    "pais": "brasil",
+    "precisao": 69,
+    "rigor_cartoes": 64,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-031",
+    "nome": "Nelia Balia",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 64,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-032",
+    "nome": "Tara Cisares",
+    "pais": "brasil",
+    "precisao": 67,
+    "rigor_cartoes": 59,
+    "condicionamento": 67
+  },
+  {
+    "id": "arb-033",
+    "nome": "Nellaxi Cacirim",
+    "pais": "brasil",
+    "precisao": 70,
+    "rigor_cartoes": 59,
+    "condicionamento": 67
+  },
+  {
+    "id": "arb-034",
+    "nome": "Pezimlia Rogornto",
+    "pais": "brasil",
+    "precisao": 70,
+    "rigor_cartoes": 61,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-035",
+    "nome": "Momissu Sadonto",
+    "pais": "brasil",
+    "precisao": 71,
+    "rigor_cartoes": 59,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-036",
+    "nome": "Minelvel Domonto",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 58,
+    "condicionamento": 69
+  },
+  {
+    "id": "arb-037",
+    "nome": "Rodal Mara",
+    "pais": "brasil",
+    "precisao": 72,
+    "rigor_cartoes": 59,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-038",
+    "nome": "Fizimrim Sexi",
+    "pais": "brasil",
+    "precisao": 72,
+    "rigor_cartoes": 58,
+    "condicionamento": 70
+  },
+  {
+    "id": "arb-039",
+    "nome": "Padodal Necassu",
+    "pais": "brasil",
+    "precisao": 72,
+    "rigor_cartoes": 61,
+    "condicionamento": 74
+  },
+  {
+    "id": "arb-040",
+    "nome": "Ralia Nelquadal",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 58,
+    "condicionamento": 69
+  },
+  {
+    "id": "arb-041",
+    "nome": "Sera Russu",
+    "pais": "brasil",
+    "precisao": 74,
+    "rigor_cartoes": 63,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-042",
+    "nome": "Luxi Marures",
+    "pais": "brasil",
+    "precisao": 70,
+    "rigor_cartoes": 63,
+    "condicionamento": 74
+  },
+  {
+    "id": "arb-043",
+    "nome": "Liferlia Lurassu",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 64,
+    "condicionamento": 77
+  },
+  {
+    "id": "arb-044",
+    "nome": "Vivira Brutornto",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 56,
+    "condicionamento": 73
+  },
+  {
+    "id": "arb-045",
+    "nome": "Velne Rudal",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 64,
+    "condicionamento": 72
+  },
+  {
+    "id": "arb-046",
+    "nome": "Canto Sessu",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 58,
+    "condicionamento": 67
+  },
+  {
+    "id": "arb-047",
+    "nome": "Nelvel Sexi",
+    "pais": "brasil",
+    "precisao": 75,
+    "rigor_cartoes": 59,
+    "condicionamento": 74
+  },
+  {
+    "id": "arb-048",
+    "nome": "Russu Mirim",
+    "pais": "brasil",
+    "precisao": 77,
+    "rigor_cartoes": 61,
+    "condicionamento": 70
+  },
+  {
+    "id": "arb-049",
+    "nome": "Zimssu Jorim",
+    "pais": "brasil",
+    "precisao": 77,
+    "rigor_cartoes": 65,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-050",
+    "nome": "Tamone Dazimvel",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 55,
+    "condicionamento": 70
+  },
+  {
+    "id": "arb-051",
+    "nome": "Gorrures Momalia",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 63,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-052",
+    "nome": "Dalixi Zedadal",
+    "pais": "brasil",
+    "precisao": 72,
+    "rigor_cartoes": 58,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-053",
+    "nome": "Nadodal Rojodal",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 56,
+    "condicionamento": 70
+  },
+  {
+    "id": "arb-054",
+    "nome": "Firuvel Rudalia",
+    "pais": "brasil",
+    "precisao": 69,
+    "rigor_cartoes": 65,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-055",
+    "nome": "Ferrim Pene",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 60,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-056",
+    "nome": "Jomares Rorira",
+    "pais": "brasil",
+    "precisao": 69,
+    "rigor_cartoes": 57,
+    "condicionamento": 69
+  },
+  {
+    "id": "arb-057",
+    "nome": "Cixi Tivellia",
+    "pais": "brasil",
+    "precisao": 74,
+    "rigor_cartoes": 61,
+    "condicionamento": 69
+  },
+  {
+    "id": "arb-058",
+    "nome": "Tapares Limora",
+    "pais": "brasil",
+    "precisao": 74,
+    "rigor_cartoes": 56,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-059",
+    "nome": "Vivassu Ferferra",
+    "pais": "brasil",
+    "precisao": 72,
+    "rigor_cartoes": 55,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-060",
+    "nome": "Madal Savissu",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 64,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-061",
+    "nome": "Zadal Ravavel",
+    "pais": "brasil",
+    "precisao": 67,
+    "rigor_cartoes": 62,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-062",
+    "nome": "Zera Rovel",
+    "pais": "brasil",
+    "precisao": 69,
+    "rigor_cartoes": 65,
+    "condicionamento": 70
+  },
+  {
+    "id": "arb-063",
+    "nome": "Naline Zevirim",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 55,
+    "condicionamento": 77
+  },
+  {
+    "id": "arb-064",
+    "nome": "Jolia Radal",
+    "pais": "brasil",
+    "precisao": 74,
+    "rigor_cartoes": 60,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-065",
+    "nome": "Velvel Motarim",
+    "pais": "brasil",
+    "precisao": 77,
+    "rigor_cartoes": 55,
+    "condicionamento": 68
+  },
+  {
+    "id": "arb-066",
+    "nome": "Passu Nelra",
+    "pais": "brasil",
+    "precisao": 69,
+    "rigor_cartoes": 57,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-067",
+    "nome": "Mizimra Ririm",
+    "pais": "brasil",
+    "precisao": 70,
+    "rigor_cartoes": 59,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-068",
+    "nome": "Vivaxi Zacares",
+    "pais": "brasil",
+    "precisao": 77,
+    "rigor_cartoes": 55,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-069",
+    "nome": "Ralia Cazexi",
+    "pais": "brasil",
+    "precisao": 71,
+    "rigor_cartoes": 58,
+    "condicionamento": 73
+  },
+  {
+    "id": "arb-070",
+    "nome": "Rulia Lassu",
+    "pais": "brasil",
+    "precisao": 72,
+    "rigor_cartoes": 57,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-071",
+    "nome": "Gavel Torxi",
+    "pais": "brasil",
+    "precisao": 74,
+    "rigor_cartoes": 59,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-072",
+    "nome": "Torcine Dares",
+    "pais": "brasil",
+    "precisao": 69,
+    "rigor_cartoes": 57,
+    "condicionamento": 72
+  },
+  {
+    "id": "arb-073",
+    "nome": "Nexi Torfivel",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 64,
+    "condicionamento": 77
+  },
+  {
+    "id": "arb-074",
+    "nome": "Zebadal Rurim",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 57,
+    "condicionamento": 74
+  },
+  {
+    "id": "arb-075",
+    "nome": "Ludal Cazento",
+    "pais": "brasil",
+    "precisao": 71,
+    "rigor_cartoes": 59,
+    "condicionamento": 72
+  },
+  {
+    "id": "arb-076",
+    "nome": "Nalia Brubavel",
+    "pais": "brasil",
+    "precisao": 75,
+    "rigor_cartoes": 57,
+    "condicionamento": 70
+  },
+  {
+    "id": "arb-077",
+    "nome": "Taxi Milares",
+    "pais": "brasil",
+    "precisao": 70,
+    "rigor_cartoes": 61,
+    "condicionamento": 72
+  },
+  {
+    "id": "arb-078",
+    "nome": "Zelarim Ralia",
+    "pais": "brasil",
+    "precisao": 70,
+    "rigor_cartoes": 63,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-079",
+    "nome": "Luvixi Santo",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 63,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-080",
+    "nome": "Zerures Cijovel",
+    "pais": "brasil",
+    "precisao": 77,
+    "rigor_cartoes": 65,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-081",
+    "nome": "Ferne Roquane",
+    "pais": "brasil",
+    "precisao": 71,
+    "rigor_cartoes": 59,
+    "condicionamento": 74
+  },
+  {
+    "id": "arb-082",
+    "nome": "Lifilia Quarim",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 57,
+    "condicionamento": 72
+  },
+  {
+    "id": "arb-083",
+    "nome": "Fine Zimbrimra",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 61,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-084",
+    "nome": "Rinto Galia",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 63,
+    "condicionamento": 72
+  },
+  {
+    "id": "arb-085",
+    "nome": "Lanto Marim",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 63,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-086",
+    "nome": "Saxi Rocine",
+    "pais": "brasil",
+    "precisao": 75,
+    "rigor_cartoes": 64,
+    "condicionamento": 74
+  },
+  {
+    "id": "arb-087",
+    "nome": "Nadal Velres",
+    "pais": "brasil",
+    "precisao": 70,
+    "rigor_cartoes": 59,
+    "condicionamento": 67
+  },
+  {
+    "id": "arb-088",
+    "nome": "Jores Canto",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 64,
+    "condicionamento": 77
+  },
+  {
+    "id": "arb-089",
+    "nome": "Lura Tara",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 65,
+    "condicionamento": 77
+  },
+  {
+    "id": "arb-090",
+    "nome": "Badal Dovel",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 63,
+    "condicionamento": 69
+  },
+  {
+    "id": "arb-091",
+    "nome": "Gordal Dolia",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 65,
+    "condicionamento": 67
+  },
+  {
+    "id": "arb-092",
+    "nome": "Dane Tordaxi",
+    "pais": "brasil",
+    "precisao": 74,
+    "rigor_cartoes": 56,
+    "condicionamento": 69
+  },
+  {
+    "id": "arb-093",
+    "nome": "Runares Fitadal",
+    "pais": "brasil",
+    "precisao": 69,
+    "rigor_cartoes": 56,
+    "condicionamento": 69
+  },
+  {
+    "id": "arb-094",
+    "nome": "Nacane Cilalia",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 61,
+    "condicionamento": 68
+  },
+  {
+    "id": "arb-095",
+    "nome": "Bavel Raneres",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 59,
+    "condicionamento": 77
+  },
+  {
+    "id": "arb-096",
+    "nome": "Sefirim Ligordal",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 55,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-097",
+    "nome": "Nanelrim Gorvel",
+    "pais": "brasil",
+    "precisao": 72,
+    "rigor_cartoes": 60,
+    "condicionamento": 68
+  },
+  {
+    "id": "arb-098",
+    "nome": "Nelbalia Zadal",
+    "pais": "brasil",
+    "precisao": 70,
+    "rigor_cartoes": 64,
+    "condicionamento": 67
+  },
+  {
+    "id": "arb-099",
+    "nome": "Banto Tamares",
+    "pais": "brasil",
+    "precisao": 72,
+    "rigor_cartoes": 59,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-100",
+    "nome": "Lane Roquane",
+    "pais": "brasil",
+    "precisao": 71,
+    "rigor_cartoes": 55,
+    "condicionamento": 77
+  },
+  {
+    "id": "arb-101",
+    "nome": "Brimfinto Donto",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 60,
+    "condicionamento": 68
+  },
+  {
+    "id": "arb-102",
+    "nome": "Brudranra Lussu",
+    "pais": "brasil",
+    "precisao": 75,
+    "rigor_cartoes": 60,
+    "condicionamento": 68
+  },
+  {
+    "id": "arb-103",
+    "nome": "Linerim Sassu",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 60,
+    "condicionamento": 77
+  },
+  {
+    "id": "arb-104",
+    "nome": "Serares Casexi",
+    "pais": "brasil",
+    "precisao": 75,
+    "rigor_cartoes": 57,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-105",
+    "nome": "Lussu Cabrimvel",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 62,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-106",
+    "nome": "Velssu Jolia",
+    "pais": "brasil",
+    "precisao": 69,
+    "rigor_cartoes": 65,
+    "condicionamento": 69
+  },
+  {
+    "id": "arb-107",
+    "nome": "Tazevel Rivel",
+    "pais": "brasil",
+    "precisao": 67,
+    "rigor_cartoes": 56,
+    "condicionamento": 70
+  },
+  {
+    "id": "arb-108",
+    "nome": "Nesedal Virurim",
+    "pais": "brasil",
+    "precisao": 70,
+    "rigor_cartoes": 58,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-109",
+    "nome": "Rotissu Ladaxi",
+    "pais": "brasil",
+    "precisao": 69,
+    "rigor_cartoes": 64,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-110",
+    "nome": "Velres Netorvel",
+    "pais": "brasil",
+    "precisao": 70,
+    "rigor_cartoes": 63,
+    "condicionamento": 67
+  },
+  {
+    "id": "arb-111",
+    "nome": "Lapevel Samalia",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 58,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-112",
+    "nome": "Nesavel Lulia",
+    "pais": "brasil",
+    "precisao": 74,
+    "rigor_cartoes": 65,
+    "condicionamento": 70
+  },
+  {
+    "id": "arb-113",
+    "nome": "Tibrune Zelia",
+    "pais": "brasil",
+    "precisao": 69,
+    "rigor_cartoes": 58,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-114",
+    "nome": "Vanto Donto",
+    "pais": "brasil",
+    "precisao": 67,
+    "rigor_cartoes": 62,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-115",
+    "nome": "Zalia Jossu",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 56,
+    "condicionamento": 68
+  },
+  {
+    "id": "arb-116",
+    "nome": "Tarura Zedal",
+    "pais": "brasil",
+    "precisao": 69,
+    "rigor_cartoes": 58,
+    "condicionamento": 67
+  },
+  {
+    "id": "arb-117",
+    "nome": "Jores Tavara",
+    "pais": "brasil",
+    "precisao": 69,
+    "rigor_cartoes": 57,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-118",
+    "nome": "Dotadal Brimlia",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 58,
+    "condicionamento": 68
+  },
+  {
+    "id": "arb-119",
+    "nome": "Ladassu Pelidal",
+    "pais": "brasil",
+    "precisao": 67,
+    "rigor_cartoes": 58,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-120",
+    "nome": "Torrim Ravel",
+    "pais": "brasil",
+    "precisao": 75,
+    "rigor_cartoes": 55,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-121",
+    "nome": "Lura Setorne",
+    "pais": "brasil",
+    "precisao": 71,
+    "rigor_cartoes": 62,
+    "condicionamento": 67
+  },
+  {
+    "id": "arb-122",
+    "nome": "Vissu Timadal",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 59,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-123",
+    "nome": "Gorpadal Gortires",
+    "pais": "brasil",
+    "precisao": 77,
+    "rigor_cartoes": 55,
+    "condicionamento": 72
+  },
+  {
+    "id": "arb-124",
+    "nome": "Mores Rifervel",
+    "pais": "brasil",
+    "precisao": 77,
+    "rigor_cartoes": 62,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-125",
+    "nome": "Cadassu Runto",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 59,
+    "condicionamento": 67
+  },
+  {
+    "id": "arb-126",
+    "nome": "Gavares Zamavel",
+    "pais": "brasil",
+    "precisao": 75,
+    "rigor_cartoes": 55,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-127",
+    "nome": "Sento Zimbrulia",
+    "pais": "brasil",
+    "precisao": 75,
+    "rigor_cartoes": 60,
+    "condicionamento": 77
+  },
+  {
+    "id": "arb-128",
+    "nome": "Vimixi Moxi",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 57,
+    "condicionamento": 69
+  },
+  {
+    "id": "arb-129",
+    "nome": "Rira Neres",
+    "pais": "brasil",
+    "precisao": 67,
+    "rigor_cartoes": 59,
+    "condicionamento": 70
+  },
+  {
+    "id": "arb-130",
+    "nome": "Zadassu Pavel",
+    "pais": "brasil",
+    "precisao": 77,
+    "rigor_cartoes": 59,
+    "condicionamento": 73
+  },
+  {
+    "id": "arb-131",
+    "nome": "Rudoxi Lazexi",
+    "pais": "brasil",
+    "precisao": 72,
+    "rigor_cartoes": 55,
+    "condicionamento": 70
+  },
+  {
+    "id": "arb-132",
+    "nome": "Gorssu Robanto",
+    "pais": "brasil",
+    "precisao": 74,
+    "rigor_cartoes": 57,
+    "condicionamento": 69
+  },
+  {
+    "id": "arb-133",
+    "nome": "Fimone Dapento",
+    "pais": "brasil",
+    "precisao": 69,
+    "rigor_cartoes": 56,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-134",
+    "nome": "Nexi Vitidal",
+    "pais": "brasil",
+    "precisao": 75,
+    "rigor_cartoes": 55,
+    "condicionamento": 77
+  },
+  {
+    "id": "arb-135",
+    "nome": "Cirora Pera",
+    "pais": "brasil",
+    "precisao": 70,
+    "rigor_cartoes": 58,
+    "condicionamento": 68
+  },
+  {
+    "id": "arb-136",
+    "nome": "Rarim Lanedal",
+    "pais": "brasil",
+    "precisao": 69,
+    "rigor_cartoes": 64,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-137",
+    "nome": "Galia Tatavel",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 65,
+    "condicionamento": 73
+  },
+  {
+    "id": "arb-138",
+    "nome": "Nelxi Robrudal",
+    "pais": "brasil",
+    "precisao": 74,
+    "rigor_cartoes": 59,
+    "condicionamento": 69
+  },
+  {
+    "id": "arb-139",
+    "nome": "Pedovel Rocavel",
+    "pais": "brasil",
+    "precisao": 75,
+    "rigor_cartoes": 59,
+    "condicionamento": 74
+  },
+  {
+    "id": "arb-140",
+    "nome": "Cirudal Pento",
+    "pais": "brasil",
+    "precisao": 75,
+    "rigor_cartoes": 62,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-141",
+    "nome": "Nares Pedorim",
+    "pais": "brasil",
+    "precisao": 69,
+    "rigor_cartoes": 57,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-142",
+    "nome": "Gamine Cilia",
+    "pais": "brasil",
+    "precisao": 71,
+    "rigor_cartoes": 58,
+    "condicionamento": 73
+  },
+  {
+    "id": "arb-143",
+    "nome": "Sara Dranra",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 55,
+    "condicionamento": 73
+  },
+  {
+    "id": "arb-144",
+    "nome": "Cidovel Zares",
+    "pais": "brasil",
+    "precisao": 71,
+    "rigor_cartoes": 60,
+    "condicionamento": 73
+  },
+  {
+    "id": "arb-145",
+    "nome": "Ficassu Gassu",
+    "pais": "brasil",
+    "precisao": 71,
+    "rigor_cartoes": 58,
+    "condicionamento": 68
+  },
+  {
+    "id": "arb-146",
+    "nome": "Dranbavel Jossu",
+    "pais": "brasil",
+    "precisao": 71,
+    "rigor_cartoes": 61,
+    "condicionamento": 74
+  },
+  {
+    "id": "arb-147",
+    "nome": "Zimpera Rira",
+    "pais": "brasil",
+    "precisao": 72,
+    "rigor_cartoes": 60,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-148",
+    "nome": "Zapene Zimne",
+    "pais": "brasil",
+    "precisao": 72,
+    "rigor_cartoes": 58,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-149",
+    "nome": "Tares Cixi",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 56,
+    "condicionamento": 74
+  },
+  {
+    "id": "arb-150",
+    "nome": "Dagane Torvel",
+    "pais": "brasil",
+    "precisao": 69,
+    "rigor_cartoes": 55,
+    "condicionamento": 72
+  },
+  {
+    "id": "arb-151",
+    "nome": "Gorne Zemaxi",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 61,
+    "condicionamento": 74
+  },
+  {
+    "id": "arb-152",
+    "nome": "Rorarim Gaferra",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 64,
+    "condicionamento": 73
+  },
+  {
+    "id": "arb-153",
+    "nome": "Dransane Ravidal",
+    "pais": "brasil",
+    "precisao": 75,
+    "rigor_cartoes": 58,
+    "condicionamento": 73
+  },
+  {
+    "id": "arb-154",
+    "nome": "Danellia Ruvel",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 61,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-155",
+    "nome": "Dranzanto Luferra",
+    "pais": "brasil",
+    "precisao": 75,
+    "rigor_cartoes": 59,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-156",
+    "nome": "Tadonto Milia",
+    "pais": "brasil",
+    "precisao": 71,
+    "rigor_cartoes": 58,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-157",
+    "nome": "Cirussu Perim",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 64,
+    "condicionamento": 69
+  },
+  {
+    "id": "arb-158",
+    "nome": "Luganto Zimjores",
+    "pais": "brasil",
+    "precisao": 74,
+    "rigor_cartoes": 62,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-159",
+    "nome": "Quassu Gaxi",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 59,
+    "condicionamento": 74
+  },
+  {
+    "id": "arb-160",
+    "nome": "Cirim Seveldal",
+    "pais": "brasil",
+    "precisao": 72,
+    "rigor_cartoes": 64,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-161",
+    "nome": "Ferxi Nelssu",
+    "pais": "brasil",
+    "precisao": 69,
+    "rigor_cartoes": 57,
+    "condicionamento": 72
+  },
+  {
+    "id": "arb-162",
+    "nome": "Nerilia Zenelvel",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 64,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-163",
+    "nome": "Padares Ruzimres",
+    "pais": "brasil",
+    "precisao": 71,
+    "rigor_cartoes": 57,
+    "condicionamento": 72
+  },
+  {
+    "id": "arb-164",
+    "nome": "Gorvel Tibrudal",
+    "pais": "brasil",
+    "precisao": 74,
+    "rigor_cartoes": 60,
+    "condicionamento": 70
+  },
+  {
+    "id": "arb-165",
+    "nome": "Velzarim Lizento",
+    "pais": "brasil",
+    "precisao": 71,
+    "rigor_cartoes": 65,
+    "condicionamento": 73
+  },
+  {
+    "id": "arb-166",
+    "nome": "Bane Dranruvel",
+    "pais": "brasil",
+    "precisao": 74,
+    "rigor_cartoes": 56,
+    "condicionamento": 70
+  },
+  {
+    "id": "arb-167",
+    "nome": "Cissu Latires",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 65,
+    "condicionamento": 77
+  },
+  {
+    "id": "arb-168",
+    "nome": "Velbrurim Gares",
+    "pais": "brasil",
+    "precisao": 72,
+    "rigor_cartoes": 60,
+    "condicionamento": 72
+  },
+  {
+    "id": "arb-169",
+    "nome": "Tormodal Vidal",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 62,
+    "condicionamento": 73
+  },
+  {
+    "id": "arb-170",
+    "nome": "Velririm Cares",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 57,
+    "condicionamento": 72
+  },
+  {
+    "id": "arb-171",
+    "nome": "Mira Gordal",
+    "pais": "brasil",
+    "precisao": 72,
     "rigor_cartoes": 55,
     "condicionamento": 74
   },
   {
-    "id": "arb-sample-02",
-    "nome": "Orrin Torvuz",
-    "pais": "valdoria",
-    "precisao": 68,
-    "rigor_cartoes": 81,
-    "condicionamento": 66
+    "id": "arb-172",
+    "nome": "Qualia Cassu",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 56,
+    "condicionamento": 76
   },
   {
-    "id": "arb-sample-03",
-    "nome": "Ralton Eskelli",
-    "pais": "valdoria",
-    "precisao": 74,
-    "rigor_cartoes": 38,
-    "condicionamento": 88
-  },
-  {
-    "id": "arb-sample-04",
-    "nome": "Guirin Korvado",
-    "pais": "valdoria",
-    "precisao": 59,
-    "rigor_cartoes": 72,
-    "condicionamento": 51
-  },
-  {
-    "id": "arb-sample-05",
-    "nome": "Drunildo Brimelli",
-    "pais": "valdoria",
-    "precisao": 90,
-    "rigor_cartoes": 64,
+    "id": "arb-173",
+    "nome": "Lilavel Gorra",
+    "pais": "brasil",
+    "precisao": 69,
+    "rigor_cartoes": 59,
     "condicionamento": 70
   },
   {
-    "id": "arb-sample-06",
-    "nome": "Ralton Torveira",
-    "pais": "valdoria",
-    "precisao": 63,
-    "rigor_cartoes": 47,
-    "condicionamento": 79
+    "id": "arb-174",
+    "nome": "Tinara Natordal",
+    "pais": "brasil",
+    "precisao": 70,
+    "rigor_cartoes": 56,
+    "condicionamento": 72
+  },
+  {
+    "id": "arb-175",
+    "nome": "Zeres Papares",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 64,
+    "condicionamento": 72
+  },
+  {
+    "id": "arb-176",
+    "nome": "Velne Zarim",
+    "pais": "brasil",
+    "precisao": 67,
+    "rigor_cartoes": 56,
+    "condicionamento": 71
+  },
+  {
+    "id": "arb-177",
+    "nome": "Lilia Jores",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 57,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-178",
+    "nome": "Lira Viluxi",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 58,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-179",
+    "nome": "Moluxi Sabrulia",
+    "pais": "brasil",
+    "precisao": 72,
+    "rigor_cartoes": 58,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-180",
+    "nome": "Quane Gavelra",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 58,
+    "condicionamento": 68
+  },
+  {
+    "id": "arb-181",
+    "nome": "Fertares Tires",
+    "pais": "brasil",
+    "precisao": 76,
+    "rigor_cartoes": 59,
+    "condicionamento": 74
+  },
+  {
+    "id": "arb-182",
+    "nome": "Dapavel Quajonto",
+    "pais": "brasil",
+    "precisao": 72,
+    "rigor_cartoes": 63,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-183",
+    "nome": "Drandrandal Zavilia",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 62,
+    "condicionamento": 77
+  },
+  {
+    "id": "arb-184",
+    "nome": "Dranneldal Nelrim",
+    "pais": "brasil",
+    "precisao": 75,
+    "rigor_cartoes": 65,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-185",
+    "nome": "Danto Panto",
+    "pais": "brasil",
+    "precisao": 74,
+    "rigor_cartoes": 63,
+    "condicionamento": 70
+  },
+  {
+    "id": "arb-186",
+    "nome": "Naxi Donelres",
+    "pais": "brasil",
+    "precisao": 71,
+    "rigor_cartoes": 56,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-187",
+    "nome": "Davires Vilia",
+    "pais": "brasil",
+    "precisao": 69,
+    "rigor_cartoes": 62,
+    "condicionamento": 75
+  },
+  {
+    "id": "arb-188",
+    "nome": "Gafivel Banelvel",
+    "pais": "brasil",
+    "precisao": 73,
+    "rigor_cartoes": 60,
+    "condicionamento": 74
+  },
+  {
+    "id": "arb-189",
+    "nome": "Tixi Passu",
+    "pais": "brasil",
+    "precisao": 77,
+    "rigor_cartoes": 58,
+    "condicionamento": 72
+  },
+  {
+    "id": "arb-190",
+    "nome": "Tazelia Nelxi",
+    "pais": "brasil",
+    "precisao": 72,
+    "rigor_cartoes": 64,
+    "condicionamento": 68
+  },
+  {
+    "id": "arb-191",
+    "nome": "Jolia Savara",
+    "pais": "brasil",
+    "precisao": 74,
+    "rigor_cartoes": 62,
+    "condicionamento": 74
+  },
+  {
+    "id": "arb-192",
+    "nome": "Sevel Morura",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 58,
+    "condicionamento": 70
+  },
+  {
+    "id": "arb-193",
+    "nome": "Nadal Viquassu",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 63,
+    "condicionamento": 77
+  },
+  {
+    "id": "arb-194",
+    "nome": "Vavalia Selia",
+    "pais": "brasil",
+    "precisao": 71,
+    "rigor_cartoes": 56,
+    "condicionamento": 67
+  },
+  {
+    "id": "arb-195",
+    "nome": "Quadal Neres",
+    "pais": "brasil",
+    "precisao": 67,
+    "rigor_cartoes": 59,
+    "condicionamento": 68
+  },
+  {
+    "id": "arb-196",
+    "nome": "Taraxi Dranrixi",
+    "pais": "brasil",
+    "precisao": 72,
+    "rigor_cartoes": 62,
+    "condicionamento": 74
+  },
+  {
+    "id": "arb-197",
+    "nome": "Drannessu Sexi",
+    "pais": "brasil",
+    "precisao": 77,
+    "rigor_cartoes": 61,
+    "condicionamento": 77
+  },
+  {
+    "id": "arb-198",
+    "nome": "Pevel Licirim",
+    "pais": "brasil",
+    "precisao": 77,
+    "rigor_cartoes": 58,
+    "condicionamento": 76
+  },
+  {
+    "id": "arb-199",
+    "nome": "Livel Dolira",
+    "pais": "brasil",
+    "precisao": 68,
+    "rigor_cartoes": 61,
+    "condicionamento": 71
   }
 ]

@@ -28,8 +28,10 @@ jobs:
       # no workspace a feature `parallel` e unificada: aqui roda o ramo sequencial
       - run: cargo clippy --locked -p uaifoot-core --all-targets -- -D warnings
       - run: cargo test --locked -p uaifoot-core
-      - run: cargo run --locked -p uaifoot-cli -- pack build data/sample -o target/sample.uaipack
+      - run: cargo run --locked -p uaifoot-cli -- pack build data/mini -o target/sample.uaipack
       - run: cargo run --locked -p uaifoot-cli -- pack validate target/sample.uaipack
+      # o pack ficticio nacional (a deriva contra o gerador e um teste do data-builder)
+      - run: cargo run --locked -p uaifoot-cli -- pack validate data/sample
       - run: cargo deny check
       # hashes da sessao de referencia neste sistema, com 1 e 8 threads
       - shell: bash
@@ -67,7 +69,7 @@ jobs:
           if grep -E '^(rayon|rayon-core|wasm-bindgen-rayon) ' tree.txt; then exit 1; fi
       # sempre `-p uaifoot-web`: `--workspace` unificaria a feature `parallel`
       - run: cargo build --locked -p uaifoot-web --target wasm32-unknown-unknown --release
-      - run: cargo run --locked -p uaifoot-cli -- pack build data/sample -o target/sample.uaipack
+      - run: cargo run --locked -p uaifoot-cli -- pack build data/mini -o target/sample.uaipack
       - run: cargo clippy --locked -p uaifoot-web --target wasm32-unknown-unknown --all-targets -- -D warnings
       # o runner usa o navegador cujo driver estiver na variavel de ambiente
       - run: echo "CHROMEDRIVER=$CHROMEWEBDRIVER/chromedriver" >> "$GITHUB_ENV"
@@ -127,7 +129,7 @@ jobs:
           fi
           echo "Arquivos alterados:"
           echo "$FILES"
-          if echo "$FILES" | grep -Eq '^(crates/core/src/(match_sim|tactics)|crates/core/src/entities/player\.rs|crates/rules/|crates/engine/src/session\.rs|data/sample/(regras|clubes)/|crates/cli/src/cmd_calibrate\.rs)'; then
+          if echo "$FILES" | grep -Eq '^(crates/core/src/(match_sim|tactics)|crates/core/src/entities/player\.rs|crates/rules/|crates/engine/src/session\.rs|data/mini/(regras|clubes)/|crates/cli/src/cmd_calibrate\.rs)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"

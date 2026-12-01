@@ -284,6 +284,9 @@ pub enum EntrySource {
     },
     /// Varias fontes, na ordem de campanha. Nao se aninha.
     Combined(Vec<EntrySource>),
+    /// As posicoes `from_pos..=to_pos` (1-based) dos `participantes`: para
+    /// competicoes em que cada fase recebe uma parte deles.
+    Participants { from_pos: u16, to_pos: u16 },
 }
 
 impl EntrySource {
@@ -309,6 +312,9 @@ impl EntrySource {
             Self::Combined(fontes) => fontes
                 .iter()
                 .fold(0, |soma, f| soma.saturating_add(f.vagas())),
+            Self::Participants { from_pos, to_pos } => to_pos
+                .checked_sub(*from_pos)
+                .map_or(0, |d| d.saturating_add(1)),
         }
     }
 }
@@ -551,9 +557,8 @@ impl EliminationDef {
 
     /// As regras comuns as tres fases eliminatorias, para `rodadas` rodadas.
     fn validate(&self, rodadas: usize) -> Result<(), &'static str> {
-        let n = self.clubes();
-        if !(2..=MAX_CLUBES_CHAVE).contains(&n) || !n.is_power_of_two() {
-            return Err("a chave precisa de 2, 4, 8 ... 256 clubes");
+        if !(2..=MAX_CLUBES_CHAVE).contains(&self.clubes()) {
+            return Err("a chave precisa de 2 a 256 clubes");
         }
         if !self.datas.is_empty() && self.datas.len() != rodadas * self.jogos.jogos() {
             return Err("a chave precisa de exatamente uma data por jogo de cada rodada");
@@ -724,6 +729,18 @@ impl StageDef {
             Self::League(l) => l.validate(),
             Self::Groups(g) => g.validate(),
             Self::Final(e) if e.clubes() != 2 => Err("a final precisa de exatamente 2 clubes"),
+            Self::Knockout(e) if !e.clubes().is_power_of_two() => {
+                Err("a chave precisa de 2, 4, 8 ... 256 clubes")
+            }
+            // uma rodada so: basta formar pares
+            Self::Playoff(e) if !e.clubes().is_multiple_of(2) => {
+                Err("o playoff precisa de um numero par de clubes")
+            }
+            Self::Playoff(e)
+                if e.sorteio == DrawConstraint::Seeded && !e.clubes().is_power_of_two() =>
+            {
+                Err("o cruzamento fixo precisa de 2, 4, 8 ... 256 clubes")
+            }
             Self::Knockout(e) | Self::Playoff(e) | Self::Final(e) => {
                 e.validate(self.eliminatoria().map_or(0, |(_, rodadas)| rodadas))
             }

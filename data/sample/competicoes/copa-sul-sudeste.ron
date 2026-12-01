@@ -1,0 +1,120 @@
+(
+    id: "copa-sul-sudeste",
+    nome: "Copa Sul-Sudeste",
+    regras: "padrao",
+    participantes: [
+        "bassu-sp",
+        "nabrimdal-sp",
+        "brimlia-rj",
+        "dranlarim-rj",
+        "camissu-mg",
+        "dovel-mg",
+        "mavidal-rs",
+        "rizessu-rs",
+        "rozelia-pr",
+        "dranssu-pr",
+        "setane-sc",
+        "pares-sc",
+    ],
+    estado: Some("SUL-SUDESTE"),
+    serie: None,
+    renovacao: Some(Combined([
+        StateQualifiers(
+            state: "SP",
+            slots: 2,
+        ),
+        StateQualifiers(
+            state: "RJ",
+            slots: 2,
+        ),
+        StateQualifiers(
+            state: "MG",
+            slots: 2,
+        ),
+        StateQualifiers(
+            state: "RS",
+            slots: 2,
+        ),
+        StateQualifiers(
+            state: "PR",
+            slots: 2,
+        ),
+        StateQualifiers(
+            state: "SC",
+            slots: 2,
+        ),
+    ])),
+    valid_from: 2027,
+    valid_until: None,
+    var_disponivel: false,
+    var_padrao_ativo: false,
+    impedimento_semiautomatico: false,
+    var_revisa_escanteio: false,
+    window: Some((
+        start: (
+            mes: 3,
+            dia: 25,
+        ),
+        end: (
+            mes: 6,
+            dia: 7,
+        ),
+        preferred: Midweek,
+        min_gap_days: 3,
+    )),
+    world_cup_pause: false,
+    exclude_continental: true,
+    fases: [
+        Groups((
+            liga: (
+                entrada: Fixed(12),
+                turnos: Unico,
+                datas: [],
+                pontos: (
+                    vitoria: 3,
+                    empate: 1,
+                    derrota: 0,
+                ),
+                desempates: [
+                    Points,
+                    Wins,
+                    GoalDiff,
+                    GoalsFor,
+                    HeadToHead,
+                    FewestRedCards,
+                    FewestYellowCards,
+                    DrawLot,
+                ],
+                zonas: [
+                    (
+                        from_pos: 1,
+                        to_pos: 2,
+                        label: "Classificacao",
+                        kind: Qualification,
+                    ),
+                ],
+                premios: [],
+                folga_prevista: false,
+                zera_pontos: true,
+            ),
+            grupos: 2,
+            restricao: (
+                max_per_state: None,
+                regional: false,
+            ),
+            pareamento: CrossGroup,
+        )),
+        Knockout((
+            entrada: FromOutcome(
+                comp_id: "copa-sul-sudeste",
+                stage_idx: 0,
+                from_rank: 1,
+                to_rank: 4,
+            ),
+            jogos: TwoLegs,
+            mando: BetterSeed,
+            sorteio: Seeded,
+            datas: [],
+        )),
+    ],
+)

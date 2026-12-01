@@ -606,3 +606,26 @@ fn apply_recusa_comandos_invalidos_da_virada() -> R {
     }
     Ok(())
 }
+
+#[test]
+fn a_renewal_shorter_than_a_participant_slice_is_refused() -> R {
+    let mut fase = liga(4);
+    fase.entrada = EntrySource::Participants {
+        from_pos: 1,
+        to_pos: 4,
+    };
+    let mut w = mundo(vec![def("copa", 0, 4, vec![StageDef::League(fase)])])?;
+    let competicao = id(&w, "copa")?;
+    let definir = |n: u32| Command::SetSeasonParticipants {
+        competicao,
+        participantes: (10..10 + n).map(ClubId).collect(),
+    };
+    assert!(matches!(
+        apply(&mut w, definir(3)),
+        Err(CoreError::InvalidCompetition { .. })
+    ));
+    assert_eq!(participantes(&w, "copa")?, [0, 1, 2, 3]);
+    apply(&mut w, definir(4))?;
+    assert_eq!(participantes(&w, "copa")?, [10, 11, 12, 13]);
+    Ok(())
+}

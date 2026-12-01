@@ -1,4 +1,4 @@
-//! Carga deterministica de `data/sample` e todas as rejeicoes do validador.
+//! Carga deterministica de `data/mini` e todas as rejeicoes do validador.
 
 use std::error::Error;
 use std::fs;
@@ -37,12 +37,12 @@ fn sample() -> Result<Files, Box<dyn Error>> {
         Ok(())
     }
     let mut files = Files::new();
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/mini");
     walk(&dir, "", &mut files)?;
     Ok(files)
 }
 
-/// Erro do build de `data/sample` depois de editar um arquivo JSON.
+/// Erro do build de `data/mini` depois de editar um arquivo JSON.
 fn edited(path: &str, edit: impl FnOnce(&mut Value)) -> Result<PackError, Box<dyn Error>> {
     let mut files = sample()?;
     let mut value = serde_json::from_slice(files.get(path).ok_or("sem arquivo")?)?;
@@ -82,7 +82,7 @@ fn sample_builds_and_reloads_identically() -> TestResult {
     assert_eq!(load(&archive::read(&bytes, MAX_UNPACKED_BYTES)?)?, pack);
 
     let id = &pack.manifest.pack_id;
-    assert!(id.starts_with("sample@2026-11-29+"), "{id}");
+    assert!(id.starts_with("mini@2026-11-29+"), "{id}");
     assert_eq!(id.rsplit('+').next().map(str::len), Some(64));
 
     assert_eq!(pack.selecoes.len(), 1);
@@ -464,12 +464,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
         rejected(&files)?,
         PackError::UnknownSchemaVersion {
             encontrada: 99,
-            suportada: 12
+            suportada: 13
         }
     );
     // campo desconhecido: a sonda de versao o percorre recursivamente
     let deep = format!(
-        "(schema_version: 12, x: {}{})",
+        "(schema_version: 13, x: {}{})",
         "[".repeat(100_000),
         "]".repeat(100_000)
     );
@@ -484,12 +484,12 @@ fn rejects_bad_files_and_manifest() -> TestResult {
     let mut named = sample()?;
     named.insert(
         "manifest.ron".to_owned(),
-        b"PackManifest(schema_version: 12, name: \"sample\", date: \"2026-11-29\")".to_vec(),
+        b"PackManifest(schema_version: 13, name: \"sample\", date: \"2026-11-29\")".to_vec(),
     );
     build(&named)?;
     for bad in [
-        "(schema_version: 12, name: \"a+b\", date: \"2026-11-29\")",
-        "(schema_version: 12, name: \"a\", date: \"ontem\")",
+        "(schema_version: 13, name: \"a+b\", date: \"2026-11-29\")",
+        "(schema_version: 13, name: \"a\", date: \"ontem\")",
     ] {
         files.insert("manifest.ron".to_owned(), bad.as_bytes().to_vec());
         let error = rejected(&files)?;
@@ -978,7 +978,7 @@ fn the_coach_tactic_reaches_the_world() -> TestResult {
     Ok(())
 }
 
-/// `data/sample` mais `regras/curto.ron`, copia de `padrao` que nenhuma
+/// `data/mini` mais `regras/curto.ron`, copia de `padrao` que nenhuma
 /// competicao aponta.
 fn sample_with_second_rules() -> Result<Files, Box<dyn Error>> {
     let mut files = sample()?;
@@ -2137,6 +2137,28 @@ fn validate_refuses_bad_rollover_data() -> TestResult {
         let error = rejected(&with(&x, y, extra)?)?;
         assert!(error.to_string().contains(esperado), "{esperado}: {error}");
     }
+    // `x` recebendo os participantes por fatia
+    let fatiada = |extra: &str, calendario: &str| -> Result<PackError, Box<dyn Error>> {
+        let mut files = with(extra, livre, calendario)?;
+        let caminho = "competicoes/x.ron";
+        let texto = String::from_utf8(files.get(caminho).ok_or("sem x")?.clone())?.replace(
+            "entrada: Fixed(2)",
+            "entrada: Participants(from_pos: 1, to_pos: 2)",
+        );
+        files.insert(caminho.to_owned(), texto.into_bytes());
+        rejected(&files)
+    };
+    // a renovacao traz menos clubes do que a fatia pede
+    let error = fatiada(&renova(&de(1)), "")?;
+    assert!(
+        error
+            .to_string()
+            .contains("diferem da entrada Fixed ou Participants"),
+        "{error}"
+    );
+    let error = fatiada(&format!("{livre} exclude_continental: true,"), continental)?;
+    assert!(error.to_string().contains("exige renovacao"), "{error}");
+
     let mut files = with(&renova(&ranking(r#"Some("y")"#)), livre, coberto)?;
     let caminho = "competicoes/y.ron";
     let texto = String::from_utf8(files.get(caminho).ok_or("sem y")?.clone())?.replace(
@@ -2316,6 +2338,93 @@ fn ranking_entries_across_seasons_need_the_ranking_rules() -> TestResult {
     assert!(
         matches!(&error, PackError::InvalidRankingRules { motivo, .. }
             if motivo.contains("sem `cbf`")),
+        "{error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn participant_slices_stay_inside_the_participants() -> TestResult {
+    let path = "competicoes/torneio-regional.ron";
+    let build_with = |campos: &str| -> Result<Result<(), PackError>, Box<dyn Error>> {
+        let mut files = sample()?;
+        let text = String::from_utf8(files.get(path).ok_or("sem torneio")?.clone())?;
+        let campos = format!("var_disponivel: false, {campos},");
+        let text = text.replace("var_disponivel: false,", &campos);
+        files.insert(path.to_owned(), text.into_bytes());
+        Ok(build(&files).map(drop))
+    };
+    let liga = |entrada: &str| {
+        let datas = "(mes: 5, dia: 1)";
+        format!(
+            "fases: [League((entrada: {entrada}, turnos: Unico, datas: [{datas}], \
+             desempates: [Points, DrawLot]))]"
+        )
+    };
+    // o torneio tem 4 participantes
+    build_with(&liga("Participants(from_pos: 3, to_pos: 4)"))??;
+    for (entrada, esperado) in [
+        (
+            "Participants(from_pos: 4, to_pos: 5)",
+            "fora dos participantes",
+        ),
+        (
+            "Participants(from_pos: 0, to_pos: 1)",
+            "fora dos participantes",
+        ),
+        (
+            "Combined([Participants(from_pos: 1, to_pos: 1), \
+             Participants(from_pos: 1, to_pos: 1)])",
+            "posicoes repetidas",
+        ),
+        (
+            "Combined([Fixed(4), Participants(from_pos: 1, to_pos: 1)])",
+            "Fixed e Participants repetem clubes",
+        ),
+    ] {
+        let error = build_with(&liga(entrada))?.err().ok_or(entrada)?;
+        assert!(error.to_string().contains(esperado), "{entrada}: {error}");
+    }
+    let renovacao = "renovacao: Some(Participants(from_pos: 1, to_pos: 2))";
+    let error = build_with(renovacao)?.err().ok_or("renovacao")?;
+    assert!(
+        error.to_string().contains("nao aceita Participants"),
+        "{error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_state_cap_counts_sliced_participants() -> TestResult {
+    let path = "competicoes/torneio-regional.ron";
+    let build_with = |teto: u8| -> Result<Result<(), PackError>, Box<dyn Error>> {
+        let mut files = sample()?;
+        for clube in [
+            "atletico-brumavento",
+            "cacimba-dourada",
+            "ferrolandia",
+            "jatoba-rubro",
+        ] {
+            let caminho = format!("clubes/{clube}.json");
+            let mut valor: Value = serde_json::from_slice(files.get(&caminho).ok_or("sem clube")?)?;
+            valor["estado"] = json!("MG");
+            files.insert(caminho, serde_json::to_vec(&valor)?);
+        }
+        let campos = format!(
+            "var_disponivel: false, fases: [Groups((grupos: 2, \
+             restricao: (max_per_state: Some({teto})), liga: (\
+             entrada: Participants(from_pos: 1, to_pos: 4), turnos: Unico, \
+             datas: [(mes: 5, dia: 1)], desempates: [Points, DrawLot])))],"
+        );
+        let text = String::from_utf8(files.get(path).ok_or("sem torneio")?.clone())?;
+        let text = text.replace("var_disponivel: false,", &campos);
+        files.insert(path.to_owned(), text.into_bytes());
+        Ok(build(&files).map(drop))
+    };
+    build_with(2)??;
+    let error = build_with(1)?.err().ok_or("aceitou acima do teto")?;
+    assert!(
+        error.to_string().contains("participantes demais de uma UF"),
         "{error}"
     );
     Ok(())

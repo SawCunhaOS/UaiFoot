@@ -436,3 +436,34 @@ fn cup_waits_for_the_state_and_avoids_only_possible_clubs() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn clubs_received_by_participant_slices_reserve_their_dates() -> TestResult {
+    // duas ligas de 4 na mesma janela, cada uma recebendo uma fatia
+    let montar_fatias = |primeiro_de_b: u16| -> Result<[Vec<Date>; 2], Box<dyn Error>> {
+        let fatia = |id: &str, de: u16| {
+            let janela = janela(dia(3, 1), dia(3, 31), PreferredWeekday::Any);
+            let mut def = competicao(id, clubes(de, de + 5), Turnos::Unico, janela);
+            let entrada = EntrySource::Participants {
+                from_pos: 2,
+                to_pos: 5,
+            };
+            def.fases = vec![liga(entrada, Turnos::Unico, Vec::new())];
+            def
+        };
+        let defs = [fatia("a", 0), fatia("b", primeiro_de_b)];
+        let calendario = Calendario {
+            competicoes: defs.iter().map(|d| d.id.clone()).collect(),
+            ..Calendario::default()
+        };
+        let agenda = montar(&calendario, &defs, 2027)?;
+        Ok([datas(&agenda, "a")?.to_vec(), datas(&agenda, "b")?.to_vec()])
+    };
+    // fatias c001..c004 e c004..c007: um clube em comum
+    let [a, b] = montar_fatias(3)?;
+    assert!(a.iter().all(|d| !b.contains(d)), "{a:?} {b:?}");
+    // c000 e c004 dos participantes ficam fora das fatias: nada em comum
+    let [a, b] = montar_fatias(4)?;
+    assert_eq!(a, b);
+    Ok(())
+}

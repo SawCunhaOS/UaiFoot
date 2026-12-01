@@ -635,7 +635,7 @@ pub struct ReferenceSessionSpec {
 impl ReferenceSessionSpec {
     /// Avanco de dias, mudanca de opcao ajustavel, salvar-carregar-continuar
     /// com um comando ainda na fila e replay do log, sobre o pack de
-    /// `data/sample`. O autosave nao e exercitado.
+    /// `data/mini`. O autosave nao e exercitado.
     pub fn epic1_default() -> Self {
         use ReferenceStep::{
             AdvanceDays, SaveLoadContinue, SendCommand, VerifyReplayMatchesCurrent,
@@ -655,7 +655,7 @@ impl ReferenceSessionSpec {
 
     /// Sessao de referencia do Epico 2: avanco de dias, intervencao tatica,
     /// rodada de partidas completas com `PostMatch` e recuperacao diaria,
-    /// salvar-carregar-continuar e replay do log, sobre `data/sample`.
+    /// salvar-carregar-continuar e replay do log, sobre `data/mini`.
     pub fn epic2_default() -> Self {
         use ReferenceStep::{
             AdvanceDays, ApplyTactic, SaveLoadContinue, SendCommand, VerifyReplayMatchesCurrent,
