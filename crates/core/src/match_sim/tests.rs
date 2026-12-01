@@ -93,6 +93,7 @@ fn regras() -> RuleSet {
             },
             ranking_cbf: None,
             ofertas: Default::default(),
+            confianca: Default::default(),
         },
         clubes: RegrasClube {
             estrangeiros_por_partida: 5,
@@ -249,6 +250,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
             numeracao: Default::default(),
             estado: None,
             regiao: None,
+            fator_publico_bps: 0,
         };
         world.clubes.insert(ClubId(club), clube)?;
     }

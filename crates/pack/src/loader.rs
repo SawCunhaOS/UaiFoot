@@ -375,6 +375,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
             regiao: c.regiao.clone(),
             escalacao: None,
             numeracao: BTreeMap::new(),
+            fator_publico_bps: 0,
         };
         clubes.insert(id, club)?;
     }

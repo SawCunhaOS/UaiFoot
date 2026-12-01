@@ -13,7 +13,7 @@ pub use club::{Club, Cores, Uniforme};
 pub use coach::{
     AtributosTecnico, Coach, Controle, Ficha, Licenca, NivelPassado, PassadoAtleta, Pretensoes,
 };
-pub use contract::{Contract, EmployerKind, Termos};
+pub use contract::{BoardPressureState, Contract, EmployerKind, Termos};
 pub use nation::Nation;
 pub use player::{
     Attributes, GoalkeeperAttrs, MAX_HISTORICO_NOTAS, MAX_JANELA_FORMA, MentalAttrs, PhysicalAttrs,

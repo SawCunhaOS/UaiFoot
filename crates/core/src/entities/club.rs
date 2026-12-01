@@ -39,4 +39,7 @@ pub struct Club {
     pub estado: Option<String>,
     /// Regiao, para a formacao de grupos regionalizados.
     pub regiao: Option<String>,
+    /// Ajuste do publico em pontos-base (`-10_000..=0`); so a torcida em
+    /// protesto o reduz.
+    pub fator_publico_bps: i32,
 }

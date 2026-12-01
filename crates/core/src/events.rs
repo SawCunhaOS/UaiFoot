@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use uaifoot_rules::ReviewablePlay;
 
 use crate::{
-    ClubId, CoachId, Date, InboxItemId, InboxOptionId, MatchId, PlayCall, PlayerId,
+    ClubId, CoachId, Date, InboxItemId, InboxOptionId, MatchId, Money, PlayCall, PlayerId,
     ShootoutKickRecord, VarReviewMode,
 };
 
@@ -142,6 +142,29 @@ pub enum GameEventKind {
         item: InboxItemId,
         opcao: InboxOptionId,
     },
+    /// Reuniao de alerta: a diretoria cobra `meta_pontos` em `jogos` jogos.
+    ReuniaoDeAlerta {
+        clube: ClubId,
+        meta_pontos: u8,
+        jogos: u8,
+    },
+    /// Ultimato: os proximos `jogos` decidem o cargo.
+    UltimatoDado {
+        clube: ClubId,
+        jogos: u8,
+    },
+    /// O feed noticia sondagens a outros tecnicos.
+    SondagensNoUltimato {
+        clube: ClubId,
+    },
+    ProtestoDaTorcida {
+        clube: ClubId,
+    },
+    TecnicoDemitido {
+        clube: ClubId,
+        tecnico: CoachId,
+        multa: Money,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -183,6 +206,11 @@ pub enum EventKind {
     SelecaoDaRodadaEleito,
     InboxRespondido,
     InboxExpirado,
+    ReuniaoDeAlerta,
+    UltimatoDado,
+    SondagensNoUltimato,
+    ProtestoDaTorcida,
+    TecnicoDemitido,
 }
 
 impl GameEventKind {
@@ -223,7 +251,12 @@ impl GameEventKind {
             | Self::CraqueDoJogoEleito { .. }
             | Self::SelecaoDaRodadaEleito { .. }
             | Self::InboxRespondido { .. }
-            | Self::InboxExpirado { .. } => None,
+            | Self::InboxExpirado { .. }
+            | Self::ReuniaoDeAlerta { .. }
+            | Self::UltimatoDado { .. }
+            | Self::SondagensNoUltimato { .. }
+            | Self::ProtestoDaTorcida { .. }
+            | Self::TecnicoDemitido { .. } => None,
         }
     }
 
@@ -293,6 +326,11 @@ impl GameEventKind {
             Self::SelecaoDaRodadaEleito { .. } => EventKind::SelecaoDaRodadaEleito,
             Self::InboxRespondido { .. } => EventKind::InboxRespondido,
             Self::InboxExpirado { .. } => EventKind::InboxExpirado,
+            Self::ReuniaoDeAlerta { .. } => EventKind::ReuniaoDeAlerta,
+            Self::UltimatoDado { .. } => EventKind::UltimatoDado,
+            Self::SondagensNoUltimato { .. } => EventKind::SondagensNoUltimato,
+            Self::ProtestoDaTorcida { .. } => EventKind::ProtestoDaTorcida,
+            Self::TecnicoDemitido { .. } => EventKind::TecnicoDemitido,
         }
     }
 }

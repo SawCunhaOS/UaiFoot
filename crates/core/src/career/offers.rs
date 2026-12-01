@@ -305,7 +305,17 @@ pub fn comandos_carreira(world: &World, seed: u64) -> Result<Vec<Command>, CoreE
         }
         comandos.push(Command::EncerrarProposta { item: *id });
     }
-    let sem_contrato = !world.contratos.iter().any(|(_, c)| c.coach_id == coach_id);
+    let sem_contrato = !world
+        .contratos
+        .iter()
+        .any(|(_, c)| c.coach_id == coach_id && c.end_date > world.data);
+    // demitido depois da ultima leva: o mercado reabre sem esperar
+    let demitido_em = world
+        .contratos
+        .iter()
+        .filter(|(_, c)| c.coach_id == coach_id && c.end_date <= world.data)
+        .map(|(_, c)| c.end_date)
+        .max();
     let ainda_aberta = world.inbox.iter().any(|(_, i)| {
         abertas(i) && matches!(i.estado, InboxStatus::Pendente | InboxStatus::Respondido(_))
     });
@@ -317,11 +327,15 @@ pub fn comandos_carreira(world: &World, seed: u64) -> Result<Vec<Command>, CoreE
         .max();
     let devida = match ultima {
         None => true,
-        Some(d) => d.add_days(i32::from(r.nova_leva_dias))? <= world.data,
+        Some(d) => {
+            d.add_days(i32::from(r.nova_leva_dias))? <= world.data
+                || demitido_em.is_some_and(|f| d < f)
+        }
     };
     if world.modo == ModoJogo::Carreira && sem_contrato && !ainda_aberta && devida {
         comandos.extend(nova_leva(world, seed, coach_id, r)?);
     }
+    comandos.extend(super::confidence::comandos_confianca(world)?);
     Ok(comandos)
 }
 

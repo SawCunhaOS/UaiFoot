@@ -19,6 +19,124 @@ pub struct RegrasCarreira {
     /// usa [`OfertasRules::default`].
     #[serde(default)]
     pub ofertas: OfertasRules,
+    /// Confianca da diretoria e da torcida: limiares, perfis e pesos.
+    #[serde(default)]
+    pub confianca: ConfiancaRules,
+}
+
+/// Perfil da diretoria: a velocidade com que a confianca reage.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum BoardProfile {
+    Paciente,
+    Exigente,
+    Politica,
+}
+
+impl BoardProfile {
+    /// O perfil do clube, fixo pelo `id` dele.
+    // ponytail: derivado do ID; vira dado do pack quando o autor quiser escolher
+    pub const fn do_clube(clube: u32) -> Self {
+        match clube % 3 {
+            0 => Self::Paciente,
+            1 => Self::Exigente,
+            _ => Self::Politica,
+        }
+    }
+}
+
+/// Calibracao inteira da confianca (marco 0.1: sem financas). Os `*_pct` sao
+/// percentuais (`100` = sem ajuste).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ConfiancaRules {
+    pub limiar_alerta: u8,
+    pub limiar_ultimato: u8,
+    pub limiar_demissao: u8,
+    /// Jogos do contrato protegidos de ultimato e demissao.
+    pub rodadas_protegidas: u8,
+    /// Derrota por esta diferenca de gols (ou mais) e goleada.
+    pub goleada_margem: u8,
+    /// Goleadas sofridas em sequencia que quebram a protecao.
+    pub goleadas_para_quebrar: u8,
+    /// Meta curta do alerta: pontos em quantos jogos.
+    pub alerta_pontos: u8,
+    pub alerta_jogos: u8,
+    /// Meta do ultimato: pontos nos proximos jogos.
+    pub ultimato_pontos: u8,
+    pub ultimato_jogos: u8,
+    /// Dias que o item da diretoria fica aberto.
+    pub prazo_dias: u16,
+    pub meta_cumprida_diretoria: i32,
+    pub ultimato_cumprido_diretoria: i32,
+    pub vitoria_diretoria: i32,
+    pub derrota_diretoria: i32,
+    pub vitoria_torcida: i32,
+    pub derrota_torcida: i32,
+    /// Cada ponto-base de diferenca de forca vale `1 / divisor` por cento.
+    pub expectativa_divisor_bps: u32,
+    pub expectativa_max_pct: i32,
+    /// Sequencia (vitorias ou derrotas) a partir da qual pesa mais.
+    pub sequencia_min: u8,
+    pub sequencia_passo: i32,
+    pub sequencia_max: u8,
+    pub classico_pct: i32,
+    pub paciente_pct: i32,
+    pub exigente_pct: i32,
+    pub politica_pct: i32,
+    /// Alivio das perdas da diretoria apos titulo na temporada anterior.
+    pub margem_titulo_pct: i32,
+    /// Torcida abaixo disto, no fim da semana, protesta.
+    pub protesto_limiar: u8,
+    /// Queda do publico por protesto, em pontos-base.
+    pub protesto_publico_bps: i32,
+    pub protesto_diretoria: i32,
+}
+
+impl Default for ConfiancaRules {
+    fn default() -> Self {
+        Self {
+            limiar_alerta: 50,
+            limiar_ultimato: 30,
+            limiar_demissao: 15,
+            rodadas_protegidas: 6,
+            goleada_margem: 3,
+            goleadas_para_quebrar: 2,
+            alerta_pontos: 4,
+            alerta_jogos: 3,
+            ultimato_pontos: 3,
+            ultimato_jogos: 2,
+            prazo_dias: 3,
+            meta_cumprida_diretoria: 8,
+            ultimato_cumprido_diretoria: 15,
+            vitoria_diretoria: 4,
+            derrota_diretoria: -4,
+            vitoria_torcida: 5,
+            derrota_torcida: -5,
+            expectativa_divisor_bps: 40,
+            expectativa_max_pct: 50,
+            sequencia_min: 3,
+            sequencia_passo: 1,
+            sequencia_max: 3,
+            classico_pct: 200,
+            paciente_pct: 60,
+            exigente_pct: 140,
+            politica_pct: 100,
+            margem_titulo_pct: 30,
+            protesto_limiar: 30,
+            protesto_publico_bps: 500,
+            protesto_diretoria: 3,
+        }
+    }
+}
+
+impl ConfiancaRules {
+    pub const fn pct_do_perfil(&self, perfil: BoardProfile) -> i32 {
+        match perfil {
+            BoardProfile::Paciente => self.paciente_pct,
+            BoardProfile::Exigente => self.exigente_pct,
+            BoardProfile::Politica => self.politica_pct,
+        }
+    }
 }
 
 /// Faixa de uma divisao: reputacao esperada do clube (pontos-base) e verbas

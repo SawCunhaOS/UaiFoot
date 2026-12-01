@@ -30,6 +30,15 @@ pub struct Termos {
     pub exclusividade: bool,
 }
 
+/// A pressao da diretoria sobre o tecnico; a meta e em pontos nos proximos
+/// `games_remaining` jogos.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum BoardPressureState {
+    Normal,
+    Alert { min_points: u8, games_remaining: u8 },
+    Ultimatum { min_points: u8, games_remaining: u8 },
+}
+
 /// So `apply` cria; o `id` nasce la.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Contract {
@@ -45,4 +54,11 @@ pub struct Contract {
     pub transfer_budget: Money,
     pub autonomy: u8,
     pub exclusive_to_club: bool,
+    /// Confianca da diretoria, `0..=100`; so deltas a mudam.
+    pub board_confidence: u8,
+    /// Confianca da torcida, `0..=100`; so deltas a mudam.
+    pub fan_confidence: u8,
+    pub pressure: BoardPressureState,
+    /// Multa que o clube deve ao tecnico demitido (registro; sem caixa no 0.1).
+    pub severance_due: Money,
 }

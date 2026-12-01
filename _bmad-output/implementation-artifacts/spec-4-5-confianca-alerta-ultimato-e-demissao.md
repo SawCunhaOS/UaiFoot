@@ -2,7 +2,31 @@
 title: "Story 4.5: Confiança, alerta, ultimato e demissão"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+followup_review_recommended: false
+deferred:
+  - summary: >-
+      Após a demissão, `Club::tecnico` continua apontando para o técnico do usuário (só o contrato termina).
+    evidence: |-
+      `demitir` apenas encerra o contrato; o vínculo de técnico é trocado em 4.7 (contrato e troca de clube). Não verificado se algum fluxo ainda entrega partidas do clube ao usuário demitido.
+    location: >-
+      crates/core/src/apply.rs (demitir)
+    severity: medium (unverified)
+  - summary: >-
+      `fator_publico_bps` é gravado pelo protesto da torcida mas nada o lê nem o recupera.
+    evidence: |-
+      Não há modelo de público na simulação; deve ser consumido quando existir (histórias de estádio/finanças).
+    location: >-
+      crates/core/src/entities/club.rs
+    severity: low
+  - summary: >-
+      `ConfiancaRules` não é validada no carregamento do pack (limiares, percentuais, perfil por `id % 3`).
+    evidence: |-
+      Valores do pack fora de faixa podem inverter deltas; só os casos de overflow/zero foram blindados.
+    location: >-
+      crates/rules/src/career_rules.rs
+    severity: low
+baseline_revision: 'f9ad22cd9439a191bb8e6286fa4bb87f9d37c47d'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -63,6 +87,16 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-01 — Review pass
+- verdicts: 41 findings agrupados por causa — high 0, medium 3, low 9, false 1, maybe-false 1
+- findings:
+  - `[medium]` `patch` confiança inicial do contrato novo, aceite após demissão, deltas de alerta/ultimato e pesos sem asserção (Gap, Blind) — 5 testes novos/estendidos em `confidence_tests.rs`; código já estava correto
+  - `[low]` `patch` overflow de `u8` na sequência e regras com zero (Edge, Blind) — `saturating_*` e `.max(1)`
+  - `[medium]` `defer` `Club::tecnico` não é trocado na demissão (Edge, Blind) — 4.7; não verificado se há fluxo afetado
+  - `[low]` `defer` `fator_publico_bps` sem leitor/recuperação; `ConfiancaRules` sem validação no pack (Gap, Blind, Edge, Intent)
+  - `[low]` `reject` truncamento de deltas pequenos, sem idempotência explícita, custo por dia crescente, alerta não cumprido sem evento, protesto semanal `Interrompe`, `check_escolha` vs `aceitar_proposta`, ofertas antigas abertas após demissão, sem migração v25→v26, margem de título só campeão, perfil por `id % 3`, "notícia" do alerta — decisões simplificadoras documentadas (`ponytail`), ordem do ciclo garante uma chamada por dia, sem dano atual
+  - `[false]` `reject` `confianca_inicial` inexistente — compila e o teste novo a lê
+
 ## Design Notes
 
 O estado de pressão do cargo é guardado no contrato ativo do clube (`BoardPressureState`: `Normal`, `Alert { target_points, games_left }`, `Ultimatum { games_left }`), evitando reemitir o mesmo `InboxItem` interruptor a cada jogo enquanto a meta curta está em curso. A queda de público pela torcida < 30 é gravada como modificador inteiro em pontos-base no clube e lida pela simulação de partida/estádio.
@@ -81,3 +115,12 @@ pub enum BoardPressureState {
 **Commands:**
 - `cargo test -p uaifoot-core career::confidence` -- expected: proteção de 6 rodadas, exceção por goleadas, alerta/ultimato/demissão e protestos semanais aprovados
 - `cargo clippy --workspace --all-targets -- -D warnings` -- expected: zero warnings e conformidade com `float_arithmetic = deny`
+
+## Auto Run Result
+
+Status: done
+
+- Resumo: confiança da diretoria/torcida no contrato, estados Normal/Alerta/Ultimato, demissão com multa registrada e reabertura do mercado, protesto da torcida, `BoardProfile`/`ConfiancaRules`, save v26.
+- Revisão: 1 patch medium (testes) e 1 low aplicados; 3 itens adiados; demais rejeitados (ver log).
+- Verificação: fmt, clippy -D warnings, `cargo test --workspace` (453 ok), `cargo deny check` passaram.
+- Riscos residuais: "resultado × meta" e acesso não considerados; perfil da diretoria por `id % 3`; só o técnico do usuário é avaliado (IA na 4.8).

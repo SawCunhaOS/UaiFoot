@@ -378,6 +378,10 @@ fn hex(bytes: &[u8]) -> String {
 /// Versao 19 (Story 3.6): `Calendario::cbf` e a formula do ranking nas regras
 /// de carreira.
 ///
+/// Versao 26 (Story 4.5): `Contract` ganha confianca, pressao e multa devida;
+/// `Club::fator_publico_bps`; `ConfiancaRules` e os comandos e eventos de
+/// diretoria e torcida.
+///
 /// Versao 25 (Story 4.4): `World::contratos`, `World::modo`,
 /// `World::data_inicial`, `InboxItem::proposta`, `OfertasRules` e os comandos de
 /// proposta e escolha de clube.

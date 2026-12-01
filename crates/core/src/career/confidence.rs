@@ -1,0 +1,390 @@
+//! Confianca da diretoria e da torcida: deltas pos-jogo, alerta, ultimato e
+//! demissao (marco 0.1: sem financas). Puro e inteiro; so `apply` grava.
+
+use uaifoot_rules::{BoardProfile, ConfiancaRules};
+
+use crate::{
+    BoardPressureState, ClubId, Command, Contract, ContractId, CoreError, Date, EmployerKind,
+    EventPriority, GameEventKind, InboxItem, InboxItemId, InboxKind, InboxOption, InboxOptionId,
+    InboxStatus, MatchId, NewEntity, TipoPartida, TmpRef, Weekday, World, forca_efetiva_posicao,
+};
+
+/// A unica opcao dos itens da diretoria: tomar ciencia.
+pub const OPCAO_CIENTE: InboxOptionId = InboxOptionId(0);
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Resultado {
+    Vitoria,
+    Empate,
+    Derrota,
+}
+
+struct Jogo {
+    data: Date,
+    resultado: Resultado,
+    /// Gols do clube menos os do adversario.
+    saldo: i32,
+    classico: bool,
+    adversario: ClubId,
+}
+
+/// Os jogos encerrados do clube desde `desde`, em ordem de data e `MatchId`.
+fn jogos_do_clube(world: &World, clube: ClubId, desde: Date) -> Vec<Jogo> {
+    let mut jogos: Vec<(Date, MatchId, Jogo)> = world
+        .partidas
+        .iter()
+        .filter(|(_, f)| f.data >= desde && f.data <= world.data)
+        .filter(|(_, f)| f.mandante == clube || f.visitante == clube)
+        .filter_map(|(id, f)| {
+            let r = f.resultado.as_ref()?;
+            let (pro, contra, adversario) = if f.mandante == clube {
+                (r.gols_mandante, r.gols_visitante, f.visitante)
+            } else {
+                (r.gols_visitante, r.gols_mandante, f.mandante)
+            };
+            let resultado = match pro.cmp(&contra) {
+                std::cmp::Ordering::Greater => Resultado::Vitoria,
+                std::cmp::Ordering::Equal => Resultado::Empate,
+                std::cmp::Ordering::Less => Resultado::Derrota,
+            };
+            let jogo = Jogo {
+                data: f.data,
+                resultado,
+                saldo: i32::from(pro) - i32::from(contra),
+                classico: f.tipo == TipoPartida::Classico,
+                adversario,
+            };
+            Some((f.data, id, jogo))
+        })
+        .collect();
+    jogos.sort_by_key(|(d, id, _)| (*d, *id));
+    jogos.into_iter().map(|(_, _, j)| j).collect()
+}
+
+/// Forca do elenco: media dos 11 melhores, cada um na sua melhor posicao
+/// (pontos-base).
+fn forca_do_clube(world: &World, clube: ClubId) -> i64 {
+    let Ok(club) = world.clubes.get(clube) else {
+        return 0;
+    };
+    let mut forcas: Vec<i64> = club
+        .profissionais
+        .iter()
+        .filter_map(|&id| world.jogadores.get(id).ok())
+        .map(|p| {
+            p.posicoes
+                .keys()
+                .map(|&pos| i64::from(forca_efetiva_posicao(p, pos, &world.regras_jogadores)))
+                .max()
+                .unwrap_or(0)
+        })
+        .collect();
+    forcas.sort_unstable_by(|a, b| b.cmp(a));
+    forcas.truncate(11);
+    forcas.iter().sum::<i64>() / i64::try_from(forcas.len().max(1)).unwrap_or(1)
+}
+
+/// Quanto o clube era favorito, em percentual (`-max..=max`).
+fn favoritismo(world: &World, clube: ClubId, adversario: ClubId, r: &ConfiancaRules) -> i32 {
+    let diff = forca_do_clube(world, clube) - forca_do_clube(world, adversario);
+    let pct = diff / i64::from(r.expectativa_divisor_bps.max(1));
+    let max = i64::from(r.expectativa_max_pct);
+    // o clamp garante que cabe em i32
+    pct.clamp(-max, max) as i32
+}
+
+/// O clube foi campeao de alguma competicao na temporada arquivada mais
+/// recente.
+fn campeao_recente(world: &World, clube: ClubId) -> bool {
+    let recente = world
+        .historico
+        .recent_seasons
+        .values()
+        .next_back()
+        .map(|h| &h.summary)
+        .or_else(|| world.historico.archived_seasons.values().next_back());
+    recente.is_some_and(|s| s.competitions.values().any(|c| c.campeao == Some(clube)))
+}
+
+/// Delta da diretoria e da torcida por um jogo.
+#[allow(clippy::too_many_arguments)]
+fn delta_do_jogo(
+    r: &ConfiancaRules,
+    perfil: BoardProfile,
+    jogo: &Jogo,
+    favorito: i32,
+    sequencia: u8,
+    titulo: bool,
+) -> (i32, i32) {
+    let escala = |base: i32, pct: i32| base * pct / 100;
+    let (mut diretoria, mut torcida) = match jogo.resultado {
+        Resultado::Vitoria => (
+            escala(r.vitoria_diretoria, 100 - favorito),
+            escala(r.vitoria_torcida, 100 - favorito),
+        ),
+        Resultado::Derrota => (
+            escala(r.derrota_diretoria, 100 + favorito),
+            escala(r.derrota_torcida, 100 + favorito),
+        ),
+        // empate: o favorito perde um pouco e o azarao ganha
+        Resultado::Empate => (
+            -escala(r.vitoria_diretoria, favorito) / 2,
+            -escala(r.vitoria_torcida, favorito) / 2,
+        ),
+    };
+    if sequencia >= r.sequencia_min && jogo.resultado != Resultado::Empate {
+        let degraus = i32::from(
+            sequencia
+                .saturating_sub(r.sequencia_min)
+                .saturating_add(1)
+                .min(r.sequencia_max),
+        );
+        let extra = degraus * r.sequencia_passo;
+        let sinal = if jogo.resultado == Resultado::Vitoria {
+            1
+        } else {
+            -1
+        };
+        diretoria += sinal * extra;
+        torcida += sinal * extra;
+    }
+    if jogo.classico {
+        diretoria = escala(diretoria, r.classico_pct);
+        torcida = escala(torcida, r.classico_pct);
+    }
+    diretoria = escala(diretoria, r.pct_do_perfil(perfil));
+    if diretoria < 0 && titulo {
+        diretoria = escala(diretoria, 100 - r.margem_titulo_pct);
+    }
+    (diretoria, torcida)
+}
+
+fn pontos(resultado: Resultado) -> u8 {
+    match resultado {
+        Resultado::Vitoria => 3,
+        Resultado::Empate => 1,
+        Resultado::Derrota => 0,
+    }
+}
+
+fn goleada(r: &ConfiancaRules, jogo: &Jogo) -> bool {
+    jogo.resultado == Resultado::Derrota && jogo.saldo <= -i32::from(r.goleada_margem.max(1))
+}
+
+/// A protecao dos primeiros jogos do contrato: vale ate `rodadas_protegidas`
+/// jogos, salvo goleadas sofridas em sequencia.
+fn protegido(r: &ConfiancaRules, jogos: &[Jogo]) -> bool {
+    if jogos.len() > usize::from(r.rodadas_protegidas) {
+        return false;
+    }
+    let mut seguidas = 0u8;
+    for j in jogos {
+        seguidas = if goleada(r, j) {
+            seguidas.saturating_add(1)
+        } else {
+            0
+        };
+        if seguidas >= r.goleadas_para_quebrar.max(1) {
+            return false;
+        }
+    }
+    true
+}
+
+fn item_da_diretoria(world: &World, r: &ConfiancaRules) -> Result<Command, CoreError> {
+    let item = InboxItem {
+        id: InboxItemId(0),
+        tipo: InboxKind::Diretoria,
+        criado_em: world.data,
+        prazo: world.data.add_days(i32::from(r.prazo_dias))?,
+        urgente: true,
+        estado: InboxStatus::Pendente,
+        opcoes: vec![InboxOption {
+            id: OPCAO_CIENTE,
+            padrao: true,
+        }],
+        proposta: None,
+    };
+    Ok(Command::Create {
+        tmp: TmpRef(0),
+        entity: NewEntity::Inbox(item),
+    })
+}
+
+fn contrato_ativo(world: &World) -> Option<(ContractId, Contract, ClubId)> {
+    let coach = world.tecnico_do_usuario()?;
+    world.contratos.iter().find_map(|(id, c)| match c.employer {
+        EmployerKind::Clube(clube)
+            if c.coach_id == coach && c.start_date <= world.data && c.end_date > world.data =>
+        {
+            Some((id, *c, clube))
+        }
+        _ => None,
+    })
+}
+
+/// O que a diretoria e a torcida fazem hoje com o tecnico do usuario.
+pub fn comandos_confianca(world: &World) -> Result<Vec<Command>, CoreError> {
+    let Some((contrato, c, clube)) = contrato_ativo(world) else {
+        return Ok(Vec::new());
+    };
+    let r = &world.regras_carreira()?.confianca;
+    let perfil = BoardProfile::do_clube(clube.0);
+    let titulo = campeao_recente(world, clube);
+    let jogos = jogos_do_clube(world, clube, c.start_date);
+    let emitir = |kind| Command::Emit {
+        priority: EventPriority::Interrompe,
+        kind,
+    };
+    let mut comandos = Vec::new();
+    let mut diretoria = i32::from(c.board_confidence);
+    let torcida = i32::from(c.fan_confidence);
+    let mut delta_diretoria = 0i32;
+    let mut delta_torcida = 0i32;
+    let mut estado = c.pressure;
+    let mut ultimato_falhou = false;
+
+    for (i, jogo) in jogos
+        .iter()
+        .enumerate()
+        .filter(|(_, j)| j.data == world.data)
+    {
+        let sequencia = jogos
+            .get(..=i)
+            .unwrap_or_default()
+            .iter()
+            .rev()
+            .take_while(|j| j.resultado == jogo.resultado)
+            .count();
+        let favorito = favoritismo(world, clube, jogo.adversario, r);
+        let (d, t) = delta_do_jogo(
+            r,
+            perfil,
+            jogo,
+            favorito,
+            u8::try_from(sequencia).unwrap_or(u8::MAX),
+            titulo,
+        );
+        delta_diretoria += d;
+        delta_torcida += t;
+        let pts = pontos(jogo.resultado);
+        estado = match estado {
+            BoardPressureState::Normal => estado,
+            BoardPressureState::Alert {
+                min_points,
+                games_remaining,
+            } => {
+                let falta = min_points.saturating_sub(pts);
+                let resta = games_remaining.saturating_sub(1);
+                if falta == 0 {
+                    delta_diretoria += r.meta_cumprida_diretoria;
+                    BoardPressureState::Normal
+                } else if resta == 0 {
+                    BoardPressureState::Normal
+                } else {
+                    BoardPressureState::Alert {
+                        min_points: falta,
+                        games_remaining: resta,
+                    }
+                }
+            }
+            BoardPressureState::Ultimatum {
+                min_points,
+                games_remaining,
+            } => {
+                let falta = min_points.saturating_sub(pts);
+                let resta = games_remaining.saturating_sub(1);
+                if falta == 0 {
+                    delta_diretoria += r.ultimato_cumprido_diretoria;
+                    BoardPressureState::Normal
+                } else if resta == 0 {
+                    ultimato_falhou = true;
+                    BoardPressureState::Normal
+                } else {
+                    BoardPressureState::Ultimatum {
+                        min_points: falta,
+                        games_remaining: resta,
+                    }
+                }
+            }
+        };
+    }
+
+    // fechamento da semana: torcida abaixo do limiar protesta
+    let torcida_hoje = (torcida + delta_torcida).clamp(0, 100);
+    if world.data.weekday() == Weekday::Domingo && torcida_hoje < i32::from(r.protesto_limiar) {
+        delta_diretoria -= r.protesto_diretoria;
+        comandos.push(Command::DeltaPublico {
+            clube,
+            delta: -i64::from(r.protesto_publico_bps),
+        });
+        comandos.push(emitir(GameEventKind::ProtestoDaTorcida { clube }));
+    }
+    diretoria = (diretoria + delta_diretoria).clamp(0, 100);
+    if delta_diretoria != 0 {
+        comandos.push(Command::DeltaBoardConfidence {
+            contrato,
+            delta: i64::from(delta_diretoria),
+        });
+    }
+    if delta_torcida != 0 {
+        comandos.push(Command::DeltaFanConfidence {
+            contrato,
+            delta: i64::from(delta_torcida),
+        });
+    }
+
+    let protegido = protegido(r, &jogos);
+    // sem disparo novo no dia em que a meta acabou: evita item repetido
+    let mudou = estado != c.pressure;
+    if !protegido && (ultimato_falhou || diretoria < i32::from(r.limiar_demissao)) {
+        comandos.push(Command::SackCoach { contrato });
+        comandos.push(emitir(GameEventKind::TecnicoDemitido {
+            clube,
+            tecnico: c.coach_id,
+            multa: c.club_buyout,
+        }));
+        return Ok(comandos);
+    }
+    if !protegido
+        && !mudou
+        && diretoria < i32::from(r.limiar_ultimato)
+        && !matches!(estado, BoardPressureState::Ultimatum { .. })
+    {
+        comandos.push(Command::TriggerBoardUltimatum { contrato });
+        comandos.push(item_da_diretoria(world, r)?);
+        comandos.push(emitir(GameEventKind::UltimatoDado {
+            clube,
+            jogos: r.ultimato_jogos,
+        }));
+        comandos.push(Command::Emit {
+            priority: EventPriority::Feed,
+            kind: GameEventKind::SondagensNoUltimato { clube },
+        });
+    } else if !protegido
+        && !mudou
+        && diretoria < i32::from(r.limiar_alerta)
+        && estado == BoardPressureState::Normal
+    {
+        comandos.push(Command::SetBoardPressure {
+            contrato,
+            estado: BoardPressureState::Alert {
+                min_points: r.alerta_pontos,
+                games_remaining: r.alerta_jogos,
+            },
+        });
+        comandos.push(item_da_diretoria(world, r)?);
+        comandos.push(emitir(GameEventKind::ReuniaoDeAlerta {
+            clube,
+            meta_pontos: r.alerta_pontos,
+            jogos: r.alerta_jogos,
+        }));
+    } else if mudou {
+        comandos.push(Command::SetBoardPressure { contrato, estado });
+    }
+    Ok(comandos)
+}
+
+#[cfg(test)]
+#[path = "confidence_tests.rs"]
+mod tests;

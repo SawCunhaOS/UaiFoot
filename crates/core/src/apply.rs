@@ -8,15 +8,15 @@ use crate::competitions::{
 };
 use crate::tactics::{check_escalacao, check_estrutura, check_numeracao};
 use crate::{
+    BoardPressureState, Contract, ContractId, Controle, EmployerKind, Ficha, FichaError, ModoJogo,
+    Money, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Termos, data_fim,
+    divisao_do_clube, faixa, reputacao_inicial, salario_de, termos_de, validar_ficha,
+};
+use crate::{
     Chave, ClubId, Coach, CoachId, Command, CompetitionId, Confronto, CoreError, EntityId,
     EventPriority, FaseId, FullSeasonHistory, GameEventKind, InboxItemId, InboxKind, InboxOptionId,
     InboxStatus, Liga, MatchId, NewEntity, OpcaoAjustavel, OrderKey, PlayerId, Ref, StadiumId,
     Sumula, SystemTag, TmpRef, UserCommand, VagasContinentais, World,
-};
-use crate::{
-    Contract, ContractId, Controle, EmployerKind, Ficha, FichaError, ModoJogo, Money, Negociacao,
-    OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Termos, data_fim, divisao_do_clube, faixa,
-    reputacao_inicial, salario_de, termos_de, validar_ficha,
 };
 
 const MORAL_MIN: i64 = 0;
@@ -334,6 +334,32 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
                 .processada = true;
         }
         Command::EfetivarContrato { contrato } => efetivar_contrato(world, contrato)?,
+        Command::DeltaBoardConfidence { contrato, delta } => {
+            let c = world.contratos.get_mut(contrato)?;
+            c.board_confidence = saturar_confianca(c.board_confidence, delta);
+        }
+        Command::DeltaFanConfidence { contrato, delta } => {
+            let c = world.contratos.get_mut(contrato)?;
+            c.fan_confidence = saturar_confianca(c.fan_confidence, delta);
+        }
+        Command::SetBoardPressure { contrato, estado } => {
+            world.contratos.get_mut(contrato)?.pressure = estado;
+        }
+        Command::TriggerBoardUltimatum { contrato } => {
+            let r = &world.regras_carreira()?.confianca;
+            let estado = BoardPressureState::Ultimatum {
+                min_points: r.ultimato_pontos,
+                games_remaining: r.ultimato_jogos,
+            };
+            world.contratos.get_mut(contrato)?.pressure = estado;
+        }
+        Command::SackCoach { contrato } => demitir(world, contrato)?,
+        Command::DeltaPublico { clube, delta } => {
+            let club = world.clubes.get_mut(clube)?;
+            let fator = i64::from(club.fator_publico_bps).saturating_add(delta);
+            // o clamp garante que cabe em i32
+            club.fator_publico_bps = fator.clamp(-10_000, 0) as i32;
+        }
     }
     Ok(Applied::Nothing)
 }
@@ -917,6 +943,7 @@ fn firmar(
     let fim = data_fim(inicio, &termos)?;
     let id = ContractId(world.ids.contract);
     let next = following(id)?;
+    let confianca = world.regras_carreira()?.confianca_inicial.min(100);
     let contrato = Contract {
         id,
         coach_id: coach,
@@ -930,6 +957,10 @@ fn firmar(
         transfer_budget: termos.orcamento,
         autonomy: termos.autonomia,
         exclusive_to_club: termos.exclusividade,
+        board_confidence: confianca,
+        fan_confidence: confianca,
+        pressure: BoardPressureState::Normal,
+        severance_due: Money(0),
     };
     world.contratos.insert(id, contrato)?;
     world.ids.contract = next;
@@ -974,7 +1005,11 @@ fn aceitar_proposta(world: &mut World, item: InboxItemId) -> Result<(), CoreErro
     let coach = world
         .tecnico_do_usuario()
         .ok_or(invalida("sem tecnico do usuario"))?;
-    if world.contratos.iter().any(|(_, c)| c.coach_id == coach) {
+    if world
+        .contratos
+        .iter()
+        .any(|(_, c)| c.coach_id == coach && c.end_date > world.data)
+    {
         return Err(invalida("tecnico ja tem contrato"));
     }
     world.clubes.get(proposta.clube)?;
@@ -1000,6 +1035,26 @@ fn aceitar_proposta(world: &mut World, item: InboxItemId) -> Result<(), CoreErro
     if let Some(p) = world.inbox.get_mut(item)?.proposta.as_mut() {
         p.processada = true;
     }
+    Ok(())
+}
+
+fn saturar_confianca(atual: u8, delta: i64) -> u8 {
+    // o clamp garante que cabe em u8
+    i64::from(atual).saturating_add(delta).clamp(0, 100) as u8
+}
+
+/// Demissao: o contrato acaba hoje e o clube passa a dever a multa.
+fn demitir(world: &mut World, contrato: ContractId) -> Result<(), CoreError> {
+    let hoje = world.data;
+    let c = world.contratos.get_mut(contrato)?;
+    if c.end_date <= hoje {
+        return Err(CoreError::PropostaInvalida {
+            motivo: "contrato ja encerrado",
+        });
+    }
+    c.end_date = hoje;
+    c.severance_due = c.club_buyout;
+    c.pressure = BoardPressureState::Normal;
     Ok(())
 }
 

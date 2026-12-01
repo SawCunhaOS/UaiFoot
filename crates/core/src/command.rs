@@ -4,11 +4,11 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Atuacao, ClubId, CompetitionId, ContractId, CoreError, Date, EntityId, Escalacao,
-    EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent, GameEventKind, InboxItem,
-    InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult, Negociacao, OpcaoAjustavel,
-    Player, PlayerId, PlayerMatchRating, Stadium, StadiumId, SystemTag, TmpRef, VagasContinentais,
-    World,
+    Atuacao, BoardPressureState, ClubId, CompetitionId, ContractId, CoreError, Date, EntityId,
+    Escalacao, EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent, GameEventKind,
+    InboxItem, InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult, Negociacao,
+    OpcaoAjustavel, Player, PlayerId, PlayerMatchRating, Stadium, StadiumId, SystemTag, TmpRef,
+    VagasContinentais, World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -246,6 +246,21 @@ pub enum Command {
     EncerrarProposta { item: InboxItemId },
     /// A posse chegou: o tecnico passa a ser o do clube do contrato.
     EfetivarContrato { contrato: ContractId },
+    /// Soma a confianca da diretoria, saturada em `0..=100`.
+    DeltaBoardConfidence { contrato: ContractId, delta: i64 },
+    /// Soma a confianca da torcida, saturada em `0..=100`.
+    DeltaFanConfidence { contrato: ContractId, delta: i64 },
+    /// Grava o estado de pressao (alerta ou volta ao normal).
+    SetBoardPressure {
+        contrato: ContractId,
+        estado: BoardPressureState,
+    },
+    /// Poe a diretoria em ultimato, com a meta das regras.
+    TriggerBoardUltimatum { contrato: ContractId },
+    /// Demite o tecnico: encerra o contrato hoje e registra a multa devida.
+    SackCoach { contrato: ContractId },
+    /// Soma ao fator de publico do clube, preso em `-10_000..=0`.
+    DeltaPublico { clube: ClubId, delta: i64 },
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -294,6 +309,12 @@ pub enum CommandKindTag {
     AceitarProposta,
     EncerrarProposta,
     EfetivarContrato,
+    DeltaBoardConfidence,
+    DeltaFanConfidence,
+    SetBoardPressure,
+    TriggerBoardUltimatum,
+    SackCoach,
+    DeltaPublico,
 }
 
 impl Command {
@@ -341,6 +362,12 @@ impl Command {
             Self::AceitarProposta { .. } => CommandKindTag::AceitarProposta,
             Self::EncerrarProposta { .. } => CommandKindTag::EncerrarProposta,
             Self::EfetivarContrato { .. } => CommandKindTag::EfetivarContrato,
+            Self::DeltaBoardConfidence { .. } => CommandKindTag::DeltaBoardConfidence,
+            Self::DeltaFanConfidence { .. } => CommandKindTag::DeltaFanConfidence,
+            Self::SetBoardPressure { .. } => CommandKindTag::SetBoardPressure,
+            Self::TriggerBoardUltimatum { .. } => CommandKindTag::TriggerBoardUltimatum,
+            Self::SackCoach { .. } => CommandKindTag::SackCoach,
+            Self::DeltaPublico { .. } => CommandKindTag::DeltaPublico,
         }
     }
 
@@ -369,7 +396,13 @@ impl Command {
             Self::CompactarTemporada { temporada } => u32::from(*temporada),
             Self::ResponderInbox { id, .. } | Self::ExpirarInbox { id, .. } => id.0,
             Self::AceitarProposta { item } | Self::EncerrarProposta { item } => item.0,
-            Self::EfetivarContrato { contrato } => contrato.0,
+            Self::EfetivarContrato { contrato }
+            | Self::DeltaBoardConfidence { contrato, .. }
+            | Self::DeltaFanConfidence { contrato, .. }
+            | Self::SetBoardPressure { contrato, .. }
+            | Self::TriggerBoardUltimatum { contrato }
+            | Self::SackCoach { contrato } => contrato.0,
+            Self::DeltaPublico { clube, .. } => clube.0,
             Self::EscolherClube { clube } => clube.0,
             Self::DefinirOpcao(_)
             | Self::Enqueue(_)
