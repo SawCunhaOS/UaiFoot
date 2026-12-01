@@ -52,6 +52,8 @@ fn mundo(passado: bool, modo: ModoJogo) -> Result<World, CoreError> {
         reputacao: 3_000,
         objetivo_selecao: None,
         fidelidade: 10_000,
+        salario_mercado: Default::default(),
+        ranking: Default::default(),
     };
     w.tecnicos.insert(USUARIO, coach)?;
     w.ids.coach = 101;

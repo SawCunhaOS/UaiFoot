@@ -127,6 +127,8 @@ fn fit_is_amplified_by_the_coach_and_penalties_are_not() -> TestResult {
             reputacao: 0,
             objetivo_selecao: None,
             fidelidade: 10_000,
+            salario_mercado: Default::default(),
+            ranking: Default::default(),
         },
     )?;
     let com_tecnico = estado(&world)?;

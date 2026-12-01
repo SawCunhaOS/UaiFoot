@@ -105,4 +105,57 @@ pub struct Coach {
     /// Reputacao de fidelidade, pontos-base `0..=10_000`; cai ao trocar de
     /// clube empregado.
     pub fidelidade: u16,
+    /// Salario anual de mercado, em centavos; so deltas do ranking o movem.
+    pub salario_mercado: Money,
+    pub ranking: RankingTecnico,
+}
+
+/// O que o tecnico fez numa temporada, insumo do ranking mensal.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct DesempenhoTemporada {
+    pub temporada: u16,
+    /// Vitorias ponderadas por forca do adversario e competicao, em milesimos.
+    pub vitorias_ponderadas: i64,
+    pub titulos: u16,
+    pub acessos: u16,
+    pub superacoes: u16,
+}
+
+/// Posicao no ranking nacional de tecnicos e historico por temporada.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct RankingTecnico {
+    /// Pontuacao do ultimo calculo, em milesimos.
+    pub pontos: i64,
+    /// `1`-based; `0` ate o primeiro calculo.
+    pub posicao: u32,
+    pub posicao_anterior: u32,
+    /// Em ordem crescente de temporada.
+    pub historico: Vec<DesempenhoTemporada>,
+}
+
+impl RankingTecnico {
+    /// A linha da temporada, criada se faltar.
+    pub fn temporada_mut(&mut self, temporada: u16) -> &mut DesempenhoTemporada {
+        let i = match self.historico.iter().position(|d| d.temporada >= temporada) {
+            Some(i) if self.historico[i].temporada == temporada => i,
+            Some(i) => {
+                self.historico.insert(
+                    i,
+                    DesempenhoTemporada {
+                        temporada,
+                        ..Default::default()
+                    },
+                );
+                i
+            }
+            None => {
+                self.historico.push(DesempenhoTemporada {
+                    temporada,
+                    ..Default::default()
+                });
+                self.historico.len() - 1
+            }
+        };
+        &mut self.historico[i]
+    }
 }

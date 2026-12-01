@@ -4,6 +4,7 @@ pub mod ai_coaches;
 pub mod confidence;
 pub mod offers;
 pub mod profile;
+pub mod ranking;
 pub mod season_eval;
 
 pub use ai_coaches::{generate_replacement_coach, run_ai_coach_carousel};
@@ -15,6 +16,9 @@ pub use offers::{
     request_resignation, resignation, salario_de, termos_de, validar_vinculo,
 };
 pub use profile::{reputacao_inicial, validar_ficha};
+pub use ranking::{
+    CoachRanking, CoachRankingEntry, ranking_tecnicos, recompute_monthly_coach_ranking,
+};
 pub use season_eval::{
     BoardCommentCode, ClubGoal, Desempenho, SeasonReport, avaliar, comandos_do_contrato,
     confianca_inicial,

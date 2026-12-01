@@ -332,6 +332,8 @@ fn gerar(world: &World, seed: u64, n: usize, ia: &IaRules) -> Result<(TmpRef, Co
         reputacao: stream(PROPOSITO_REPUTACAO).range_inclusive(*rep.start(), *rep.end())? as u16,
         objetivo_selecao: None,
         fidelidade: 10_000,
+        salario_mercado: Default::default(),
+        ranking: Default::default(),
     };
     Ok((TmpRef(TMP_TECNICO + n), coach))
 }

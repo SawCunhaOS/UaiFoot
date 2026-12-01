@@ -24,10 +24,11 @@ pub mod world;
 pub use apply::{AllocatedId, Applied, apply, apply_stage_batch, check_options};
 pub use arena::Arena;
 pub use career::{
-    BoardCommentCode, Career, ClubGoal, Contraoferta, Desempenho, Negociacao, OPCAO_ACEITAR,
-    OPCAO_CIENTE, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Proposta, ResignResult, SeasonReport, avaliar,
-    comandos_carreira, comandos_confianca, comandos_do_contrato, confianca_inicial, contraproposta,
-    data_fim, divisao_do_clube, faixa, multa_de_demissao, opcoes_da_proposta, renovacao_aberta,
+    BoardCommentCode, Career, ClubGoal, CoachRanking, CoachRankingEntry, Contraoferta, Desempenho,
+    Negociacao, OPCAO_ACEITAR, OPCAO_CIENTE, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Proposta, ResignResult,
+    SeasonReport, avaliar, comandos_carreira, comandos_confianca, comandos_do_contrato,
+    confianca_inicial, contraproposta, data_fim, divisao_do_clube, faixa, multa_de_demissao,
+    opcoes_da_proposta, ranking_tecnicos, recompute_monthly_coach_ranking, renovacao_aberta,
     reputacao_inicial, request_contract_renewal, request_resignation, resignation, salario_de,
     termos_de, validar_ficha, validar_vinculo,
 };
@@ -45,10 +46,11 @@ pub use competitions::{
 pub use cycle::{MatchDay, PostMatch, default_systems, run_day};
 pub use entities::{
     AtributosTecnico, Attributes, BoardPressureState, Club, Coach, Contract, Controle, Cores,
-    EmployerKind, Ficha, GoalkeeperAttrs, Licenca, MAX_HISTORICO_NOTAS, MAX_JANELA_FORMA,
-    MentalAttrs, Nation, NivelPassado, PassadoAtleta, PhysicalAttrs, Player, PlayerState,
-    Pretensoes, Referee, SeasonRatingStats, Setor, Stadium, TechnicalAttrs, Termos, Uniforme,
-    VarEfetivo, escalar_arbitro, forca_efetiva_posicao, var_efetivo,
+    DesempenhoTemporada, EmployerKind, Ficha, GoalkeeperAttrs, Licenca, MAX_HISTORICO_NOTAS,
+    MAX_JANELA_FORMA, MentalAttrs, Nation, NivelPassado, PassadoAtleta, PhysicalAttrs, Player,
+    PlayerState, Pretensoes, RankingTecnico, Referee, SeasonRatingStats, Setor, Stadium,
+    TechnicalAttrs, Termos, Uniforme, VarEfetivo, escalar_arbitro, forca_efetiva_posicao,
+    var_efetivo,
 };
 pub use error::{CoreError, FichaError, RolloverError};
 pub use events::{EventKind, EventPriority, GameEvent, GameEventKind, Lance, LanceComissao};

@@ -25,6 +25,62 @@ pub struct RegrasCarreira {
     /// Danca das cadeiras: mercado de tecnicos da IA.
     #[serde(default)]
     pub ia: IaRules,
+    /// Ranking mensal de tecnicos: pesos da pontuacao, reputacao e salario.
+    #[serde(default)]
+    pub ranking_tecnicos: CoachRankingWeights,
+}
+
+/// Ranking nacional de tecnicos (todo dia 1o). Pontuacao em milesimos inteiros;
+/// os `*_pct` sao percentuais (`100` = sem ajuste) e os `*_bp` pontos-base.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct CoachRankingWeights {
+    /// Pontos de uma vitoria contra adversario de forca igual, em liga.
+    pub vitoria_pontos: i64,
+    /// Cada ponto-base de forca do adversario acima (ou abaixo) do clube vale
+    /// `1 / divisor` por cento sobre a vitoria.
+    pub forca_adversario_divisor_bps: u32,
+    pub forca_adversario_max_pct: i32,
+    /// Peso da competicao sobre a vitoria.
+    pub peso_liga_pct: i32,
+    pub peso_copa_pct: i32,
+    pub peso_classico_pct: i32,
+    pub peso_amistoso_pct: i32,
+    pub titulo_pontos: i64,
+    pub acesso_pontos: i64,
+    pub superacao_pontos: i64,
+    /// Peso das duas ultimas temporadas e das anteriores (pontos-base).
+    pub peso_ultimas_duas_temporadas_bp: u32,
+    pub peso_anteriores_bp: u32,
+    /// Pontos que valem `10_000` de reputacao-alvo: a reputacao caminha ate
+    /// `pontuacao * 10_000 / pontos_para_reputacao_maxima`.
+    pub pontos_para_reputacao_maxima: i64,
+    /// Maximo que a reputacao se move por mes (pontos-base).
+    pub passo_reputacao_max: u16,
+    /// Salario de mercado anual, em centavos, por ponto-base de reputacao.
+    pub salario_por_reputacao: i64,
+}
+
+impl Default for CoachRankingWeights {
+    fn default() -> Self {
+        Self {
+            vitoria_pontos: 3_000,
+            forca_adversario_divisor_bps: 100,
+            forca_adversario_max_pct: 50,
+            peso_liga_pct: 100,
+            peso_copa_pct: 130,
+            peso_classico_pct: 120,
+            peso_amistoso_pct: 10,
+            titulo_pontos: 30_000,
+            acesso_pontos: 15_000,
+            superacao_pontos: 10_000,
+            peso_ultimas_duas_temporadas_bp: 15_000,
+            peso_anteriores_bp: 5_000,
+            pontos_para_reputacao_maxima: 400_000,
+            passo_reputacao_max: 100,
+            salario_por_reputacao: 20_000,
+        }
+    }
 }
 
 /// Mercado de tecnicos da IA: piso de livres, espera pela proposta ao usuario,

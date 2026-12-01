@@ -17,7 +17,10 @@ pub use calendar::{
 pub use career::{
     CarreiraView, PropostaView, SeasonReportView, carreira_view, relatorio_temporada_view,
 };
-pub use coaches::previsao_reputacao;
+pub use coaches::{
+    CoachRankingRowView, RankingTecnicosRequest, RankingTecnicosView, previsao_reputacao,
+    ranking_tecnicos_view,
+};
 pub use competitions::{
     BracketView, CbfRankingRowView, CbfRankingView, ClubCampaignView, CompetitionHistoryView,
     GroupTablesView, HistorySeasonView, LeagueTableView, LegView, PhaseTablesView, ScorerView,

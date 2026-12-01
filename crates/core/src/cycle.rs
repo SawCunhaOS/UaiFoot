@@ -1,12 +1,12 @@
 //! O ciclo fixo do dia: etapas-barreira sobre [`World`].
 
 use crate::{
-    AberturaDeLigas, Atuacao, Career, Command, CoreError, DailyRecovery, EventPriority, Fixture,
-    GameEvent, GameEventKind, InboxStatus, LimiteTrocas, MatchId, MatchInput, OrderKey,
-    PostMatchRecovery, Ref, RegistroDeLigas, Stage, System, SystemTag, UserCommand, Virada, World,
-    apply, apply_stage_batch, compute_match_ratings, desempate_da_partida, escalar,
-    escalar_arbitro, par_map_sorted, partidas_do_dia, politica_padrao_item, queda_condicao,
-    request_contract_renewal, request_resignation, simular,
+    AberturaDeLigas, Atuacao, Career, CoachRanking, Command, CoreError, DailyRecovery,
+    EventPriority, Fixture, GameEvent, GameEventKind, InboxStatus, LimiteTrocas, MatchId,
+    MatchInput, OrderKey, PostMatchRecovery, Ref, RegistroDeLigas, Stage, System, SystemTag,
+    UserCommand, Virada, World, apply, apply_stage_batch, compute_match_ratings,
+    desempate_da_partida, escalar, escalar_arbitro, par_map_sorted, partidas_do_dia,
+    politica_padrao_item, queda_condicao, request_contract_renewal, request_resignation, simular,
 };
 
 impl Stage {
@@ -432,7 +432,7 @@ pub fn default_systems<'a>(
     abertura: &'a AberturaDeLigas,
     virada: &'a Virada,
     carreira: &'a Career,
-) -> [&'a dyn System; 12] {
+) -> [&'a dyn System; 13] {
     [
         &UserCommands,
         abertura,
@@ -453,6 +453,7 @@ pub fn default_systems<'a>(
             EventPriority::Feed,
             GameEventKind::MesIniciado,
         ),
+        &CoachRanking,
         virada,
     ]
 }

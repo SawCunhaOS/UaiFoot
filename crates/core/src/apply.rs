@@ -8,9 +8,9 @@ use crate::competitions::{
 };
 use crate::tactics::{check_escalacao, check_estrutura, check_numeracao};
 use crate::{
-    BoardPressureState, Contract, ContractId, Controle, EmployerKind, Ficha, FichaError, ModoJogo,
-    Money, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Termos, data_fim,
-    divisao_do_clube, faixa, multa_de_demissao, renovacao_aberta, reputacao_inicial,
+    BoardCommentCode, BoardPressureState, Contract, ContractId, Controle, EmployerKind, Ficha,
+    FichaError, ModoJogo, Money, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Termos,
+    data_fim, divisao_do_clube, faixa, multa_de_demissao, renovacao_aberta, reputacao_inicial,
     request_resignation, resignation, salario_de, termos_de, validar_ficha, validar_vinculo,
 };
 use crate::{
@@ -373,7 +373,46 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             world.contratos.get_mut(contrato)?.board_confidence = valor.min(100);
         }
         Command::RegistrarRelatorioTemporada { coach, relatorio } => {
+            // tecnico fora do mundo (pack minimo): so o relatorio fica
+            if let Ok(c) = world.tecnicos.get_mut(coach) {
+                let linha = c.ranking.temporada_mut(relatorio.season_year);
+                if relatorio.comments.contains(&BoardCommentCode::Campeao) {
+                    linha.titulos = linha.titulos.saturating_add(1);
+                }
+                if relatorio
+                    .comments
+                    .contains(&BoardCommentCode::SuperouExpectativa)
+                {
+                    linha.superacoes = linha.superacoes.saturating_add(1);
+                }
+            }
             world.relatorios_temporada.insert(coach, relatorio);
+        }
+        Command::RegistrarRankingTecnico {
+            coach,
+            temporada,
+            vitorias_ponderadas,
+            pontos,
+            posicao,
+        } => {
+            let r = &mut world.tecnicos.get_mut(coach)?.ranking;
+            if let Some(v) = vitorias_ponderadas {
+                let linha = r.temporada_mut(temporada);
+                linha.vitorias_ponderadas = linha.vitorias_ponderadas.max(v);
+            }
+            r.pontos = pontos;
+            r.posicao_anterior = r.posicao;
+            r.posicao = posicao;
+        }
+        Command::DeltaReputacaoTecnico { coach, delta } => {
+            let c = world.tecnicos.get_mut(coach)?;
+            let rep = i64::from(c.reputacao).saturating_add(i64::from(delta));
+            // o clamp garante que cabe em u16
+            c.reputacao = rep.clamp(0, 10_000) as u16;
+        }
+        Command::DeltaSalarioMercado { coach, delta } => {
+            let c = world.tecnicos.get_mut(coach)?;
+            c.salario_mercado = Money(c.salario_mercado.0.saturating_add(delta).max(0));
         }
         Command::DeltaPublico { clube, delta } => {
             let club = world.clubes.get_mut(clube)?;
@@ -1347,6 +1386,8 @@ fn criar_tecnico(world: &mut World, regras: &str, ficha: Ficha) -> Result<Alloca
         reputacao,
         objetivo_selecao: ficha.selecao_alvo,
         fidelidade: 10_000,
+        salario_mercado: Default::default(),
+        ranking: Default::default(),
         ficha: Some(ficha),
     };
     world.tecnicos.insert(id, coach)?;

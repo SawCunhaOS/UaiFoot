@@ -55,6 +55,8 @@ fn mundo() -> Result<(World, ContractId), CoreError> {
             reputacao: 3_000,
             objetivo_selecao: None,
             fidelidade: 10_000,
+            salario_mercado: Default::default(),
+            ranking: Default::default(),
         },
     )?;
     let id = ContractId(0);

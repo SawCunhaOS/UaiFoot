@@ -287,6 +287,19 @@ pub enum Command {
         clube: ClubId,
         termos: Termos,
     },
+    /// Ranking mensal: guarda pontuacao e posicao do tecnico (a anterior vira
+    /// `posicao_anterior`) e as vitorias ponderadas da temporada, se houver.
+    RegistrarRankingTecnico {
+        coach: CoachId,
+        temporada: u16,
+        vitorias_ponderadas: Option<i64>,
+        pontos: i64,
+        posicao: u32,
+    },
+    /// Soma a reputacao do tecnico, presa em `0..=10_000`.
+    DeltaReputacaoTecnico { coach: CoachId, delta: i32 },
+    /// Soma ao salario de mercado do tecnico, saturado em `0..=i64::MAX`.
+    DeltaSalarioMercado { coach: CoachId, delta: i64 },
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -345,6 +358,9 @@ pub enum CommandKindTag {
     RegistrarRelatorioTemporada,
     RescindirContrato,
     ContratarTecnicoIa,
+    RegistrarRankingTecnico,
+    DeltaReputacaoTecnico,
+    DeltaSalarioMercado,
 }
 
 impl Command {
@@ -402,6 +418,9 @@ impl Command {
             Self::RegistrarRelatorioTemporada { .. } => CommandKindTag::RegistrarRelatorioTemporada,
             Self::RescindirContrato { .. } => CommandKindTag::RescindirContrato,
             Self::ContratarTecnicoIa { .. } => CommandKindTag::ContratarTecnicoIa,
+            Self::RegistrarRankingTecnico { .. } => CommandKindTag::RegistrarRankingTecnico,
+            Self::DeltaReputacaoTecnico { .. } => CommandKindTag::DeltaReputacaoTecnico,
+            Self::DeltaSalarioMercado { .. } => CommandKindTag::DeltaSalarioMercado,
         }
     }
 
@@ -438,7 +457,10 @@ impl Command {
             | Self::SackCoach { contrato }
             | Self::RescindirContrato { contrato } => contrato.0,
             Self::DeltaPublico { clube, .. } | Self::ContratarTecnicoIa { clube, .. } => clube.0,
-            Self::RegistrarRelatorioTemporada { coach, .. } => coach.0,
+            Self::RegistrarRelatorioTemporada { coach, .. }
+            | Self::RegistrarRankingTecnico { coach, .. }
+            | Self::DeltaReputacaoTecnico { coach, .. }
+            | Self::DeltaSalarioMercado { coach, .. } => coach.0,
             Self::DefinirConfiancaDiretoria { contrato, .. } => contrato.0,
             Self::EscolherClube { clube } => clube.0,
             Self::DefinirOpcao(_)

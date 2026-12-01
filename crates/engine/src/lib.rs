@@ -44,14 +44,15 @@ pub use uaifoot_save::{
 };
 pub use views::{
     BracketView, CalendarEntryKind, CalendarEntryView, CalendarFilter, CalendarView, CarreiraView,
-    CbfRankingRowView, CbfRankingView, ClubCampaignView, CompetitionHistoryView, FeedRequest,
-    FeedView, GroupTablesView, HistorySeasonView, InboxItemView, InboxView, LeagueTableView,
-    LegView, MatchRatingsView, PhaseTablesView, PlayerRatingView, PropostaView, RatingItemView,
+    CbfRankingRowView, CbfRankingView, ClubCampaignView, CoachRankingRowView,
+    CompetitionHistoryView, FeedRequest, FeedView, GroupTablesView, HistorySeasonView,
+    InboxItemView, InboxView, LeagueTableView, LegView, MatchRatingsView, PhaseTablesView,
+    PlayerRatingView, PropostaView, RankingTecnicosRequest, RankingTecnicosView, RatingItemView,
     ScorerView, SeasonHistoryView, SeasonReportView, SquadPlayerView, SquadView, StandingView,
     TacticsView, TieView, TitularView, bracket_view, calendar_view, carreira_view,
     cbf_ranking_view, feed_view, group_tables_view, history_seasons, inbox_view, league_table_view,
     match_ratings_view, player_view, previsao_reputacao, project_match_ratings,
-    relatorio_temporada_view, season_history_view, squad_view, tactics_view,
+    ranking_tecnicos_view, relatorio_temporada_view, season_history_view, squad_view, tactics_view,
 };
 
 #[cfg(test)]

@@ -22,6 +22,8 @@ fn coach_ia(reputacao: u16) -> Coach {
         reputacao,
         objetivo_selecao: None,
         fidelidade: 10_000,
+        salario_mercado: Default::default(),
+        ranking: Default::default(),
     }
 }
 
