@@ -2501,6 +2501,17 @@ function advanceToNextMatch() {
 }
 
 /* ==================== UI UTILITIES ==================== */
+function refocusInput(id) {
+  const el = document.getElementById(id);
+  if (el && typeof el.focus === 'function') {
+    el.focus();
+    if (typeof el.setSelectionRange === 'function') {
+      const len = (el.value || '').length;
+      el.setSelectionRange(len, len);
+    }
+  }
+}
+
 function toast(msg) {
   const el = document.createElement('div');
   el.className = 'toast';
@@ -2740,6 +2751,7 @@ function renderWizard() {
         <div>
           <label class="muted" style="font-size:12px;display:block;margin-bottom:4px;">Pack de Dados (.uaipack)</label>
           <select style="width:100%" onchange="APP.wizard.pack=this.value">
+            ${CUSTOM_PACK ? `<option value="custom-${escHtml(CUSTOM_PACK.name)}" ${w.pack==='custom-'+CUSTOM_PACK.name?'selected':''}>🛠️ ${escHtml(CUSTOM_PACK.name)} (Pack Editado · ${CUSTOM_PACK.clubs.length} clubes)</option>` : ''}
             <option value="brasfoot-br-2026" ${w.pack==='brasfoot-br-2026'?'selected':''}>Brasil Completo 2026 + Continentais (Oficial)</option>
             <option value="uaifoot-world-110" ${w.pack==='uaifoot-world-110'?'selected':''}>Mundo Expandido v1.1.0 (Brasil + Europa + América)</option>
             <option value="retro-2006" ${w.pack==='retro-2006'?'selected':''}>Clássico Retrô 2006 (Pack Comunidade)</option>
@@ -2954,7 +2966,8 @@ function renderView() {
 /* ==================== 1. HOME (INÍCIO — UX-DR26, UX-DR46) ==================== */
 function renderHome() {
   const club = getUserClub();
-  const table = getSortedTable('Série A');
+  const userDiv = club.division || 'Série A';
+  const table = getSortedTable(userDiv);
   const pos = table.findIndex(c => c.id === club.id) + 1;
   const nextFix = getNextUserFixture();
   const wages = getClubPlayers(club.id, false).reduce((s,p) => s + p.wage, 0) + STATE.coach.salary;
@@ -3042,7 +3055,7 @@ function renderHome() {
 
           <div class="card">
             <div class="card-title">Sua Posição</div>
-            <div class="mono" style="font-size:28px;font-weight:800;color:var(--accent);">${pos > 0 ? pos + 'º' : '—'} <span style="font-size:13px;color:var(--muted);">Série A</span></div>
+            <div class="mono" style="font-size:28px;font-weight:800;color:var(--accent);">${pos > 0 ? pos + 'º' : '—'} <span style="font-size:13px;color:var(--muted);">${escHtml(userDiv)}</span></div>
             <div class="muted" style="font-size:12px;margin-top:4px;">${club.table.p} pts · ${club.table.v}V ${club.table.e}E ${club.table.d}D · SG ${club.table.gp - club.table.gc}</div>
           </div>
 
@@ -3095,7 +3108,10 @@ function renderHome() {
 
 /* ==================== 2. INBOX (CAIXA DE ENTRADA — UX-DR27) ==================== */
 function renderInbox() {
+  const f = APP.inboxFilter || 'all';
   const pending = STATE.inbox.filter(i => !i.resolved).length;
+  const urgentCnt = STATE.inbox.filter(i => i.urgent && !i.resolved).length;
+  const items = STATE.inbox.filter(i => f === 'all' ? true : f === 'urgent' ? (i.urgent && !i.resolved) : !i.resolved);
   return `
     <div class="page-header">
       <div>
@@ -3107,7 +3123,12 @@ function renderInbox() {
         <button class="btn-sm" onclick="STATE.inbox.forEach(i=>{if(!i.urgent)i.resolved=true;});renderView()">✓ Marcar não-urgentes como lidas</button>
       </div>
     </div>
-    ${STATE.inbox.map(item => `
+    <div class="tabs">
+      <button class="tab-btn ${f==='all'?'active':''}" onclick="APP.inboxFilter='all';renderView()">Todas (${STATE.inbox.length})</button>
+      <button class="tab-btn ${f==='pending'?'active':''}" onclick="APP.inboxFilter='pending';renderView()">Pendentes (${pending})</button>
+      <button class="tab-btn ${f==='urgent'?'active':''}" onclick="APP.inboxFilter='urgent';renderView()">🚨 Urgentes (${urgentCnt})</button>
+    </div>
+    ${items.length ? items.map(item => `
       <div class="inbox-card ${item.resolved?'resolved':item.urgent?'urgent':''}">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
           <div style="display:flex;align-items:center;gap:8px;">
@@ -3123,7 +3144,7 @@ function renderInbox() {
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             ${(item.actions || []).map(a => `<button class="${a.style||''} btn-sm" onclick="handleInboxAction('${item.id}','${a.id}')">${escHtml(a.label)}</button>`).join('')}
           </div>`}
-      </div>`).join('')}`;
+      </div>`).join('') : '<div class="card muted">Nenhuma mensagem neste filtro.</div>'}`;
 }
 
 function handleInboxAction(itemId, actionId) {
@@ -3606,7 +3627,7 @@ function renderSquad() {
           `<button class="btn-sm ${APP.squadPosFilter===pos?'btn-primary':''}" onclick="APP.squadPosFilter='${pos}';renderView()">${pos}</button>`
         ).join('')}
       </div>
-      <input type="search" style="min-width:200px;" placeholder="Filtrar jogador..." value="${escHtml(APP.squadSearch)}" oninput="APP.squadSearch=this.value;renderView()" />
+      <input id="squad-search-inp" type="search" style="min-width:200px;" placeholder="Filtrar jogador..." value="${escHtml(APP.squadSearch)}" oninput="APP.squadSearch=this.value;renderView();refocusInput('squad-search-inp')" />
     </div>
     <div class="table-wrap">
       <table>
@@ -3726,7 +3747,7 @@ function renderTactics() {
   return `
     <div class="page-header">
       <div>
-        <h2 class="page-title">Prancheta Tática — ${tac.formation}</h2>
+        <h2 class="page-title">Tática — ${tac.formation}</h2>
         <div class="muted" style="font-size:13px;">Clique em um titular e depois em outro jogador (ou reserva) para trocar. Força efetiva: <strong class="text-accent mono">${teamOvr}</strong></div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -3774,11 +3795,31 @@ function renderTactics() {
                 </select>
               </div>
             </div>
-            <div>
-              <label class="muted" style="font-size:12px;">Capitão</label>
-              <select style="width:100%;margin-top:3px;" onchange="STATE.tactics.captainId=this.value">
-                ${pro.map(p => `<option value="${p.id}" ${tac.captainId===p.id?'selected':''}>${p.num} · ${escHtml(p.name)} (${p.pos})</option>`).join('')}
-              </select>
+            <div class="grid-2">
+              <div>
+                <label class="muted" style="font-size:12px;">Capitão</label>
+                <select style="width:100%;margin-top:3px;" onchange="STATE.tactics.captainId=this.value">
+                  ${pro.map(p => `<option value="${p.id}" ${tac.captainId===p.id?'selected':''}>${p.num} · ${escHtml(p.name)} (${p.pos})</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="muted" style="font-size:12px;">Cobrador de Faltas</label>
+                <select style="width:100%;margin-top:3px;" onchange="STATE.tactics.freeKickId=this.value">
+                  ${pro.map(p => `<option value="${p.id}" ${tac.freeKickId===p.id?'selected':''}>${p.num} · ${escHtml(p.name)} (${p.pos})</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="muted" style="font-size:12px;">Cobrador de Escanteios</label>
+                <select style="width:100%;margin-top:3px;" onchange="STATE.tactics.cornerId=this.value">
+                  ${pro.map(p => `<option value="${p.id}" ${tac.cornerId===p.id?'selected':''}>${p.num} · ${escHtml(p.name)} (${p.pos})</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="muted" style="font-size:12px;">1º Cobrador de Pênalti</label>
+                <select style="width:100%;margin-top:3px;" onchange="STATE.tactics.penalties[0]=this.value">
+                  ${pro.map(p => `<option value="${p.id}" ${(tac.penalties&&tac.penalties[0]===p.id)?'selected':''}>${p.num} · ${escHtml(p.name)} (${p.pos})</option>`).join('')}
+                </select>
+              </div>
             </div>
           </div>
         </div>
@@ -4284,7 +4325,7 @@ function renderTransfers() {
           <label style="font-size:12px;display:inline-flex;gap:5px;align-items:center;margin-left:6px;cursor:pointer;"><input type="checkbox" ${APP.transferOnlyFree?'checked':''} onchange="APP.transferOnlyFree=this.checked;renderView()"/> Só Livres</label>
           <label style="font-size:12px;display:inline-flex;gap:5px;align-items:center;cursor:pointer;"><input type="checkbox" ${APP.transferOnlyAffordable?'checked':''} onchange="APP.transferOnlyAffordable=this.checked;renderView()"/> Dentro do Caixa</label>
         </div>
-        <input type="search" style="min-width:190px;" placeholder="Buscar jogador..." value="${escHtml(APP.transferSearch)}" oninput="APP.transferSearch=this.value;renderView()" />
+        <input id="transfer-search-inp" type="search" style="min-width:190px;" placeholder="Buscar jogador..." value="${escHtml(APP.transferSearch)}" oninput="APP.transferSearch=this.value;renderView();refocusInput('transfer-search-inp')" />
       </div>
       <div class="table-wrap"><table>
       <thead><tr><th>Jogador</th><th>Pos</th><th>Idade</th><th>Clube</th><th>Força</th><th>Valor</th><th>Salário</th><th>Ações</th></tr></thead>
@@ -4650,14 +4691,39 @@ function renderCareer() {
           </div>`}
       </div>
     </div>
-    <div class="card">
-      <div class="card-title">Histórico de Carreira por Décadas</div>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Temporada</th><th>Clube</th><th>Campanha</th><th>Títulos</th><th>Nota</th></tr></thead>
-        <tbody>${c.history.map(h => `<tr>
-          <td class="mono">${h.season}</td><td><strong>${escHtml(h.club)}</strong></td><td>${escHtml(h.leaguePos)}</td><td>${escHtml(h.titles)}</td><td>${renderStars(h.rating)}</td>
-        </tr>`).join('')}</tbody>
-      </table></div>
+    <div class="card" style="margin-bottom:14px;">
+      <div class="card-title"><span>📄 Contrato do Técnico (UX-DR36)</span><span class="badge badge-green">Válido até ${c.contractEnd}</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px;">
+          <span>Clube: <strong>${escHtml(getUserClub().name)}</strong></span>
+          <span>Salário: <strong class="mono text-accent">${fmtMoney(c.salary)}/mês</strong></span>
+          <span>Multa rescisória: <strong class="mono">${fmtMoney(c.fine)}</strong></span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn-sm btn-primary" onclick="STATE.coach.contractEnd++;STATE.coach.salary=Math.round(STATE.coach.salary*1.1);toast('✍️ Diretoria aceitou renovar seu contrato (+1 ano e +10% salário)!');renderView()">✍️ Pedir Renovação</button>
+          <button class="btn-sm btn-red" onclick="openDismissalModal()">🚪 Pedir Demissão</button>
+        </div>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">Histórico de Carreira por Décadas</div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Temporada</th><th>Clube</th><th>Campanha</th><th>Títulos</th><th>Nota</th></tr></thead>
+          <tbody>${c.history.map(h => `<tr>
+            <td class="mono">${h.season}</td><td><strong>${escHtml(h.club)}</strong></td><td>${escHtml(h.leaguePos)}</td><td>${escHtml(h.titles)}</td><td>${renderStars(h.rating)}</td>
+          </tr>`).join('')}</tbody>
+        </table></div>
+      </div>
+      <div class="card">
+        <div class="card-title">🌟 Histórico de Prêmios Anuais</div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Ano</th><th>Bola de Ouro</th><th>Artilheiro</th><th>Melhor Técnico</th></tr></thead>
+          <tbody>${(STATE.awardsHistory || []).map(a => `<tr>
+            <td class="mono">${a.year}</td><td class="text-accent"><strong>${escHtml(a.bestPlayer)}</strong></td><td>${escHtml(a.topScorer)}</td><td>${escHtml(a.bestCoach)}</td>
+          </tr>`).join('')}</tbody>
+        </table></div>
+      </div>
     </div>`;
 }
 function startCourse(name, days, cost = 0) {
@@ -4693,7 +4759,7 @@ function renderSaves() {
           <td><span class="badge badge-green">v${s.version}</span></td><td class="muted">${escHtml(s.savedAt)}</td>
           <td style="display:flex;gap:6px;">
             <button class="btn-primary btn-sm" onclick="loadFromSlot('${s.id}')">Carregar</button>
-            <button class="btn-red btn-sm" onclick="deleteSaveSlot('${s.id}')">Excluir</button>
+            <button class="btn-red btn-sm" onclick="confirmDeleteSaveSlot('${s.id}','${escHtml(s.name)}')">Excluir</button>
           </td>
         </tr>`).join('')}</tbody>
       </table></div>` : '<div class="muted">Nenhum save salvo ainda. Clique em "Novo Slot Agora"!</div>'}
@@ -4821,7 +4887,7 @@ function renderEditorScreen() {
           <select onchange="PACK_EDITOR.playerPosFilter=this.value;renderEditorScreen()">
             ${['Todas','GOL','ZAG','LAT','VOL','MEI','ATA'].map(pos => `<option ${E.playerPosFilter===pos?'selected':''}>${pos}</option>`).join('')}
           </select>
-          <input type="search" placeholder="Buscar jogador..." value="${escHtml(E.playerSearch)}" oninput="PACK_EDITOR.playerSearch=this.value;renderEditorScreen()" />
+          <input id="ed-player-search-inp" type="search" placeholder="Buscar jogador..." value="${escHtml(E.playerSearch)}" oninput="PACK_EDITOR.playerSearch=this.value;renderEditorScreen();refocusInput('ed-player-search-inp')" />
         </div>
         <button class="btn-primary btn-sm" onclick="editorAddPlayer()">+ Novo Jogador</button>
       </div>
@@ -5160,13 +5226,50 @@ function exportPlayersCsv() {
   toast('⬇️ CSV de jogadores exportado!');
 }
 
-/* ==================== 16. SETTINGS & ABOUT (EPIC 6 & 21) ==================== */
+function confirmDeleteSaveSlot(saveId, name) {
+  openModal('🗑️ Confirmar Exclusão de Save', `
+    <p style="font-size:13.5px;">Tem certeza que deseja excluir permanentemente o slot <strong>${escHtml(name)}</strong>?</p>
+    <p class="muted" style="font-size:12px;margin-top:6px;">Esta ação não pode ser desfeita (UX-DR20).</p>`,
+    `<button onclick="closeModal()">Cancelar</button><button class="btn-red" onclick="closeModal();deleteSaveSlot('${saveId}')">Confirmar Exclusão</button>`);
+}
+
+/* ==================== 16. SETTINGS & ABOUT (EPIC 6 & 21 — UX-DR41) ==================== */
 function renderSettings() {
   return `
     <div class="page-header"><h2 class="page-title">Configurações & Sobre</h2></div>
+    <div class="grid-2" style="margin-bottom:14px;">
+      <div class="card">
+        <div class="card-title">1. Opções Fixas do Save (Somente Leitura)</div>
+        <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;">
+          <div style="display:flex;justify-content:space-between;"><span class="muted">Pack Base</span><code class="mono">${escHtml(STATE.packId)}</code></div>
+          <div style="display:flex;justify-content:space-between;"><span class="muted">Seed Determinística</span><code class="mono">${escHtml(STATE.seed)}</code></div>
+          <div style="display:flex;justify-content:space-between;"><span class="muted">Dificuldade / Preset</span><span class="badge badge-green">${escHtml(STATE.difficulty.toUpperCase())}</span></div>
+          <div style="display:flex;justify-content:space-between;"><span class="muted">Países Ativos</span><span>${(STATE.activeNations || ['BRA']).join(', ')}</span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">2. Opções Ajustáveis do Save</div>
+        <div style="display:flex;flex-direction:column;gap:10px;font-size:13px;">
+          <label style="display:flex;justify-content:space-between;align-items:center;cursor:pointer;">
+            <span>Protocolo VAR nas partidas</span>
+            <input type="checkbox" ${STATE.options.varEnabled?'checked':''} onchange="STATE.options.varEnabled=this.checked;toast('⚙️ VAR '+(this.checked?'ativado':'desativado'))" />
+          </label>
+          <label style="display:flex;justify-content:space-between;align-items:center;cursor:pointer;">
+            <span>Autosave antes das rodadas</span>
+            <input type="checkbox" ${STATE.options.autosave?'checked':''} onchange="STATE.options.autosave=this.checked;toast('⚙️ Autosave '+(this.checked?'ativado':'desativado'))" />
+          </label>
+          <label style="display:flex;justify-content:space-between;align-items:center;cursor:pointer;">
+            <span>Demissão da diretoria ativa</span>
+            <input type="checkbox" ${STATE.options.allowFiring?'checked':''} onchange="STATE.options.allowFiring=this.checked;toast('⚙️ Demissão '+(this.checked?'ativa':'desativada'))" />
+          </label>
+        </div>
+      </div>
+    </div>
+
     <div class="grid-2">
       <div class="card">
-        <div class="card-title">Preferências Globais</div>
+        <div class="card-title">3. Preferências Globais</div>
         <div style="display:flex;flex-direction:column;gap:12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span>Tema Visual (WCAG AA)</span>
@@ -5515,10 +5618,11 @@ function computeSeasonAwards() {
 }
 
 function openEndSeasonModal() {
-  const tbl = getSortedTable('Série A');
-  const aw = computeSeasonAwards();
-  const champ = aw.champ;
   const club = getUserClub();
+  const userDiv = club.division || 'Série A';
+  const tbl = getSortedTable(userDiv);
+  const aw = computeSeasonAwards();
+  const champ = tbl[0] || aw.champ;
   const myPos = tbl.findIndex(c => c.id === club.id) + 1;
   const seasonRating = myPos <= 4 ? 8.6 : myPos <= 8 ? 7.2 : myPos <= 15 ? 6.1 : 4.5;
   const clubOf = p => (p && getClub(p.clubId)) ? getClub(p.clubId).abbr : '—';
@@ -5711,7 +5815,8 @@ function openLiveMatch(roundObj, matchObj) {
   const awayPlayers = buildPitchSquad(away.id, awayForm, true);
 
   // Snapshot base table ranks before this round for live Δ arrows!
-  const baseSorted = getSortedTable('Série A');
+  const userDiv = getUserClub().division || 'Série A';
+  const baseSorted = getSortedTable(userDiv);
   const baseRanks = Object.fromEntries(baseSorted.map((c, idx) => [c.id, idx + 1]));
 
   const allMatches = [
@@ -6075,8 +6180,10 @@ function switchLiveMainTab(tab) {
 function setLivePosture(val, label, btn) {
   if (!LIVE) return;
   LIVE.posture = val;
-  document.querySelectorAll('.live-posture-btn').forEach(b => b.classList.remove('btn-primary'));
-  if (btn) btn.classList.add('btn-primary');
+  document.querySelectorAll('.live-posture-btn').forEach(b => {
+    const match = btn ? (b === btn) : (b.textContent.trim() === label);
+    b.classList.toggle('btn-primary', match);
+  });
   updateFormationTargets2D(LIVE.ball.x, LIVE.ball.y);
   addLiveFeed(LIVE.minute, `📋 Postura do <strong>${escHtml(getUserClub().name)}</strong> alterada para <strong>${label}</strong>.`);
 }
@@ -6085,8 +6192,10 @@ function setLiveFormation(form, btn) {
   if (!LIVE) return;
   LIVE.formation = form;
   if (LIVE.userIsHome) LIVE.homeForm = form; else LIVE.awayForm = form;
-  document.querySelectorAll('.live-form-btn').forEach(b => b.classList.remove('btn-primary'));
-  if (btn) btn.classList.add('btn-primary');
+  document.querySelectorAll('.live-form-btn').forEach(b => {
+    const match = btn ? (b === btn) : (b.textContent.trim() === form);
+    b.classList.toggle('btn-primary', match);
+  });
   updateFormationTargets2D(LIVE.ball.x, LIVE.ball.y);
   addLiveFeed(LIVE.minute, `📋 Formação alterada para <strong>${form}</strong>.`);
 }
@@ -6094,7 +6203,11 @@ function setLiveFormation(form, btn) {
 function setLiveSpeed(sp) {
   if (!LIVE) return;
   LIVE.speed = sp;
-  document.querySelectorAll('.live-speed-btn').forEach(b => b.classList.toggle('btn-primary', Number(b.dataset.sp) === sp));
+  document.querySelectorAll('.live-speed-btn').forEach(b => {
+    const on = Number(b.dataset.sp) === sp;
+    b.classList.toggle('active', on);
+    b.classList.toggle('btn-primary', on);
+  });
 }
 
 function showLiveBanner(text, cls) {
@@ -6558,7 +6671,7 @@ function openLiveSubModal() {
   if (LIVE.halftimeWaiting) { openHalftimeBoardModal(); return; }
   if (LIVE.wasRunningBeforeSub === undefined) LIVE.wasRunningBeforeSub = LIVE.running;
   if (LIVE.running) { LIVE.running = false; }
-  openModal(`🔄 Prancheta de Substituições — ${getUserClub().name} (${LIVE.minute}')`,
+  openModal(`🔄 Substituições — ${getUserClub().name} (${LIVE.minute}')`,
     renderBrasfootSubBoard(false),
     `<button class="btn-primary" onclick="closeLiveSubModal()">Fechar e voltar ao jogo</button>`,
     'xl'
@@ -6605,7 +6718,8 @@ function syncLiveUI() {
   setTxt('liveSubCount', L.subsUsed);
 
   // Live Table with Δ arrows!
-  const rows = STATE.clubs.filter(c => c.division === 'Série A').map(c => ({
+  const userDiv = getUserClub().division || 'Série A';
+  const rows = STATE.clubs.filter(c => c.division === userDiv).map(c => ({
     id: c.id, name: c.name, pts: c.table.p, sg: c.table.gp - c.table.gc, baseRank: L.baseRanks[c.id] || 10
   }));
   const byId = Object.fromEntries(rows.map(r => [r.id, r]));
@@ -6710,14 +6824,26 @@ function finishLiveMatch() {
     STATE.financeLog.unshift({ date: STATE.date, desc: `Bilheteria ${L.home.abbr}×${L.away.abbr} (${crowd.toLocaleString('pt-BR')} pag.)`, amount: profit });
   }
 
-  // Player ratings & fatigue
-  const starters = STATE.tactics.lineup.map(getPlayer).filter(Boolean);
-  starters.forEach(p => {
-    p.cond = clamp(p.cond - randInt(L.rng, 10, 18), 45, 100);
-    p.ratings.push(Number(clamp((ptsEarned===3?7.1:ptsEarned===1?6.5:5.8) + (L.rng()-0.35)*2.0, 4.5, 9.8).toFixed(1)));
-  });
+  // Player ratings & fatigue (with breakdown for expandable post-match ratings table — Story 7.9 / UX-DR16)
+  const myPitchSquad = L.userIsHome ? L.homePlayers : L.awayPlayers;
+  const ratingRows = myPitchSquad.map(sp => {
+    const p = getPlayer(sp.id);
+    const base = ptsEarned === 3 ? 6.8 : ptsEarned === 1 ? 6.2 : 5.6;
+    const goalBonus = (sp.goals || 0) * 1.1;
+    const cardPen = (sp.yellow || 0) * -0.4 + (sp.red ? -1.5 : 0);
+    const perfDelta = Number(((L.rng() - 0.35) * 1.4).toFixed(1));
+    const finalR = Number(clamp(base + goalBonus + cardPen + perfDelta, 4.0, 9.9).toFixed(1));
+    if (p) {
+      p.cond = clamp(Math.round(sp.cond), 40, 100);
+      p.ratings.push(finalR);
+    }
+    return {
+      name: sp.fullName, pos: sp.pos, num: sp.num, rating: finalR, cond: Math.round(sp.cond),
+      calc: `Base ${base.toFixed(1)}${goalBonus ? ` + Gols +${goalBonus.toFixed(1)}` : ''}${cardPen ? ` + Cartões ${cardPen.toFixed(1)}` : ''} + Lances ${perfDelta>=0?'+':''}${perfDelta}`
+    };
+  }).sort((a,b) => b.rating - a.rating);
 
-  const sortedAfter = getSortedTable('Série A');
+  const sortedAfter = getSortedTable(getUserClub().division || 'Série A');
   const newPos = sortedAfter.findIndex(c => c.id === STATE.userClubId) + 1;
   const oldPos = L.baseRanks[STATE.userClubId] || newPos;
   const diff = oldPos - newPos;
@@ -6754,7 +6880,17 @@ function finishLiveMatch() {
         <div class="pm-big mono">${crowd.toLocaleString('pt-BR')} / ${cap.toLocaleString('pt-BR')} (${occPct}%)</div>
         <div class="pm-sub">Renda bruta: ${fmtMoney(gross)} · Lucro líquido: <strong class="text-accent">${fmtMoney(profit)}</strong></div>
       </div>
-    </div>`, `<button onclick="closeModal()">Ver campo e tabela</button><button class="btn-primary" onclick="closeModal();exitLiveMatch(true)">Voltar à Gestão →</button>`, true);
+    </div>
+    <details style="margin-top:14px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;" open>
+      <summary style="cursor:pointer;font-weight:700;font-size:13px;">⭐ Notas dos Jogadores & Cálculo Item a Item (${escHtml(getUserClub().name)} · Story 7.9)</summary>
+      <div class="table-wrap" style="margin-top:8px;max-height:210px;overflow-y:auto;"><table>
+        <thead><tr><th>Nº</th><th>Pos</th><th>Jogador</th><th>Nota ★</th><th>Energia</th><th>Cálculo da Nota</th></tr></thead>
+        <tbody>${ratingRows.map(r => `<tr>
+          <td class="mono">${r.num}</td><td><span class="badge">${r.pos}</span></td><td><strong>${escHtml(r.name)}</strong></td>
+          <td>${renderStars(r.rating)}</td><td class="mono">${r.cond}%</td><td class="muted" style="font-size:11.5px;">${escHtml(r.calc)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>
+    </details>`, `<button onclick="closeModal()">Ver campo e tabela</button><button class="btn-primary" onclick="closeModal();exitLiveMatch(true)">Voltar à Gestão →</button>`, 'xl');
 }
 
 function exitLiveMatch(completed) {
