@@ -13,6 +13,7 @@ use crate::{
     InboxKind, InboxOption, InboxOptionId, InboxStatus, ModoJogo, Money, NewEntity, Stage, System,
     SystemTag, Termos, TmpRef, World,
 };
+use crate::{Contract, ContractId, EmployerKind};
 
 pub const OPCAO_ACEITAR: InboxOptionId = InboxOptionId(0);
 pub const OPCAO_NEGOCIAR: InboxOptionId = InboxOptionId(1);
@@ -57,6 +58,10 @@ pub struct Proposta {
     pub pedido: Option<Negociacao>,
     /// A `Career` ja agiu sobre a resposta.
     pub processada: bool,
+    /// Proposta a tecnico empregado: o que o clube interessado paga ao atual
+    /// para o liberar (negociavel). `None` na proposta a desempregado e na
+    /// renovacao.
+    pub multa_troca: Option<Money>,
 }
 
 /// O sistema `Carreira`: propostas, contrapropostas e posse. A seed vem de
@@ -154,6 +159,7 @@ pub fn termos_de(
         orcamento,
         autonomia: r.autonomia.min(100),
         exclusividade: divisao <= r.exclusividade_ate_divisao,
+        clausula_saida: divisao >= r.clausula_saida_a_partir_divisao,
     }
 }
 
@@ -299,6 +305,9 @@ pub fn comandos_carreira(world: &World, seed: u64) -> Result<Vec<Command>, CoreE
                 rodada: proposta.rodada.saturating_add(1),
                 pedido: None,
                 processada: false,
+                multa_troca: proposta
+                    .multa_troca
+                    .map(|m| Money(m.0 - bps(m.0, r.desconto_multa_bps))),
                 ..proposta
             };
             comandos.push(criar(n, item_de(world, r, contra)?));
@@ -335,8 +344,284 @@ pub fn comandos_carreira(world: &World, seed: u64) -> Result<Vec<Command>, CoreE
     if world.modo == ModoJogo::Carreira && sem_contrato && !ainda_aberta && devida {
         comandos.extend(nova_leva(world, seed, coach_id, r)?);
     }
+    comandos.extend(propostas_a_empregado(world, seed, coach_id, r)?);
     comandos.extend(super::confidence::comandos_confianca(world)?);
     Ok(comandos)
+}
+
+/// O contrato de clube vigente do tecnico.
+fn contrato_clube(world: &World, coach: CoachId) -> Option<(ContractId, Contract, ClubId)> {
+    world.contratos.iter().find_map(|(id, c)| match c.employer {
+        EmployerKind::Clube(clube) if c.coach_id == coach && c.ativo(world.data) => {
+            Some((id, *c, clube))
+        }
+        _ => None,
+    })
+}
+
+fn proposta_aberta(world: &World, clube: ClubId) -> bool {
+    world.inbox.iter().any(|(_, i)| {
+        i.proposta
+            .is_some_and(|p| !p.processada && p.clube == clube)
+            && matches!(i.estado, InboxStatus::Pendente | InboxStatus::Respondido(_))
+    })
+}
+
+/// Clubes que acabaram de demitir o tecnico procuram um substituto: o usuario
+/// empregado e compativel recebe a proposta, com a multa a pagar ao clube atual.
+fn propostas_a_empregado(
+    world: &World,
+    seed: u64,
+    coach_id: CoachId,
+    r: &OfertasRules,
+) -> Result<Vec<Command>, CoreError> {
+    if world.modo != ModoJogo::Carreira {
+        return Ok(Vec::new());
+    }
+    let Some((_, atual, clube_atual)) = contrato_clube(world, coach_id) else {
+        return Ok(Vec::new());
+    };
+    let coach = world.tecnicos.get(coach_id)?;
+    let Some(ficha) = coach.ficha.as_ref() else {
+        return Ok(Vec::new());
+    };
+    let selecao = world.contratos.iter().any(|(_, c)| {
+        c.coach_id == coach_id
+            && c.ativo(world.data)
+            && matches!(c.employer, EmployerKind::Selecao(_))
+    });
+    let multa = atual.multa_proporcional(atual.club_buyout, world.data, r.multa_teto_bps);
+    let mut vagas: Vec<(ClubId, Date)> = world
+        .contratos
+        .iter()
+        .filter(|(_, c)| {
+            // demitido hoje ou ontem (a `Career` le o mundo antes do dia fechar)
+            c.coach_id != coach_id
+                && c.severance_due.0 > 0
+                && c.end_date <= world.data
+                && c.end_date.days() >= world.data.days().saturating_sub(1)
+        })
+        .filter_map(|(_, c)| match c.employer {
+            EmployerKind::Clube(clube) if clube != clube_atual => Some((clube, c.end_date)),
+            _ => None,
+        })
+        .collect();
+    vagas.sort();
+    vagas.dedup();
+    let mut comandos = Vec::new();
+    for (clube, vaga_desde) in vagas {
+        let divisao = divisao_do_clube(world, world.clubes.get(clube)?, r);
+        let Some(f) = faixa(r, divisao) else {
+            continue;
+        };
+        let compativel = divisao <= ficha.pretensoes.divisao_minima
+            && coach.reputacao.saturating_add(r.empregado_folga_reputacao) >= f.reputacao;
+        // uma proposta desta vaga (aberta, recusada ou expirada) nao se repete
+        let ja_ofertada = world.inbox.iter().any(|(_, i)| {
+            i.proposta.is_some_and(|p| p.clube == clube) && i.criado_em >= vaga_desde
+        });
+        if !compativel || ja_ofertada || proposta_aberta(world, clube) {
+            continue;
+        }
+        let faixa_d = u32::from(r.duracao_max.saturating_sub(r.duracao_min)) + 1;
+        let duracao = r.duracao_min
+            + u8::try_from(
+                SeedTree::stream(
+                    seed,
+                    SystemTag::Carreira,
+                    PROPOSITO_DURACAO,
+                    world.data,
+                    clube.0,
+                    None,
+                )
+                .below(faixa_d)?,
+            )
+            .unwrap_or(0);
+        let termos = termos_de(
+            r,
+            divisao,
+            salario_de(r, f, coach.reputacao),
+            duracao,
+            Money(f.orcamento_transferencias),
+        );
+        // exclusividade com selecao ativa: sem tratativa
+        if selecao && termos.exclusividade {
+            continue;
+        }
+        let proposta = Proposta {
+            clube,
+            divisao,
+            meta_posicao: f.meta_posicao,
+            termos,
+            rodada: 0,
+            pedido: None,
+            processada: false,
+            multa_troca: Some(multa),
+        };
+        comandos.push(criar(
+            u32::try_from(comandos.len()).unwrap_or(u32::MAX),
+            item_de(world, r, proposta)?,
+        ));
+    }
+    Ok(comandos)
+}
+
+/// O contrato do tecnico acumula com `employer`? Um clube e uma selecao no
+/// maximo; contrato de clube exclusivo veda a selecao. `ignorar` e o contrato
+/// que a troca ou renovacao vai substituir.
+pub fn validar_vinculo(
+    world: &World,
+    coach: CoachId,
+    employer: EmployerKind,
+    exclusivo: bool,
+    ignorar: Option<ContractId>,
+) -> Result<(), CoreError> {
+    for (id, c) in world.contratos.iter() {
+        if c.coach_id != coach || c.end_date <= world.data || Some(id) == ignorar {
+            continue;
+        }
+        match (c.employer, employer) {
+            (EmployerKind::Clube(_), EmployerKind::Clube(_))
+            | (EmployerKind::Selecao(_), EmployerKind::Selecao(_)) => {
+                return Err(CoreError::VinculoDuplicado);
+            }
+            (EmployerKind::Clube(_), EmployerKind::Selecao(_)) if c.exclusive_to_club => {
+                return Err(CoreError::ExclusividadeAtiva);
+            }
+            (EmployerKind::Selecao(_), EmployerKind::Clube(_)) if exclusivo => {
+                return Err(CoreError::ExclusividadeAtiva);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Multa que o tecnico paga ao pedir demissao: zero com clausula de saida.
+pub fn multa_de_demissao(c: &Contract, hoje: Date, r: &OfertasRules) -> Money {
+    if c.exit_clause {
+        Money(0)
+    } else {
+        c.multa_proporcional(c.coach_buyout, hoje, r.multa_teto_bps)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ResignResult {
+    NeedsConfirmation {
+        penalty: Money,
+        waived_by_exit_clause: bool,
+    },
+    Resigned {
+        penalty_charged: Money,
+    },
+}
+
+/// O que o pedido de demissao faz hoje: sem confirmacao so informa a multa.
+pub fn resignation(
+    world: &World,
+    coach: CoachId,
+    confirmed: bool,
+) -> Result<ResignResult, CoreError> {
+    let (_, c, _) = contrato_clube(world, coach).ok_or(CoreError::AcaoInvalida {
+        motivo: "sem contrato de clube",
+    })?;
+    let penalty = multa_de_demissao(&c, world.data, &world.regras_carreira()?.ofertas);
+    Ok(if confirmed {
+        ResignResult::Resigned {
+            penalty_charged: penalty,
+        }
+    } else {
+        ResignResult::NeedsConfirmation {
+            penalty,
+            waived_by_exit_clause: c.exit_clause,
+        }
+    })
+}
+
+/// Pedido de demissao: exige confirmacao (o erro traz o valor da multa); ao
+/// confirmar, pede a rescisao, que `apply` grava junto com a multa.
+pub fn request_resignation(
+    world: &World,
+    coach: CoachId,
+    confirmed: bool,
+) -> Result<Vec<Command>, CoreError> {
+    match resignation(world, coach, confirmed)? {
+        ResignResult::NeedsConfirmation { penalty, .. } => {
+            Err(CoreError::ConfirmacaoNecessaria { multa: penalty })
+        }
+        ResignResult::Resigned { .. } => {
+            let (contrato, ..) = contrato_clube(world, coach).ok_or(CoreError::AcaoInvalida {
+                motivo: "sem contrato de clube",
+            })?;
+            Ok(vec![Command::RescindirContrato { contrato }])
+        }
+    }
+}
+
+/// A diretoria responde ao pedido de renovacao ou aumento na caixa de entrada:
+/// proposta com o salario pedido (aceite), com o teto que ela cede
+/// (contraproposta) ou aviso de recusa. Sem contrato de clube, nada.
+pub fn request_contract_renewal(world: &World, coach: CoachId, ask_salary: Money) -> Vec<Command> {
+    // ponytail: sem regras de carreira nao ha como avaliar; fica sem resposta
+    renovacao(world, coach, ask_salary).unwrap_or_default()
+}
+
+fn renovacao(world: &World, coach: CoachId, ask: Money) -> Result<Vec<Command>, CoreError> {
+    let Some((_, atual, clube)) = contrato_clube(world, coach) else {
+        return Ok(Vec::new());
+    };
+    let r = &world.regras_carreira()?.ofertas;
+    let divisao = divisao_do_clube(world, world.clubes.get(clube)?, r);
+    let f = faixa(r, divisao);
+    let teto = |tol: u16| Money(atual.salary.0.saturating_add(bps(atual.salary.0, tol)));
+    let quer = world
+        .relatorios_temporada
+        .get(&coach)
+        .is_some_and(|x| x.renewal_willingness)
+        && atual.board_confidence >= r.renovacao_confianca_min;
+    let item = match f {
+        Some(f)
+            if quer && ask.0 > 0 && ask.0 <= f.orcamento_salarial && ask <= teto(r.ruptura_bps) =>
+        {
+            let proposta = Proposta {
+                clube,
+                divisao,
+                meta_posicao: f.meta_posicao,
+                termos: termos_de(
+                    r,
+                    divisao,
+                    ask.min(teto(r.tolerancia_salario_bps)),
+                    r.duracao_padrao,
+                    atual.transfer_budget,
+                ),
+                rodada: 0,
+                pedido: None,
+                processada: false,
+                multa_troca: None,
+            };
+            item_de(world, r, proposta)?
+        }
+        _ => InboxItem {
+            id: InboxItemId(0),
+            tipo: InboxKind::Contrato,
+            criado_em: world.data,
+            prazo: world.data.add_days(i32::from(r.prazo_dias))?,
+            urgente: false,
+            estado: InboxStatus::Pendente,
+            opcoes: vec![InboxOption {
+                id: super::confidence::OPCAO_CIENTE,
+                padrao: true,
+            }],
+            proposta: None,
+        },
+    };
+    Ok(vec![criar(0, item)])
+}
+
+/// Ja ha proposta de renovacao ou aumento aberta com o clube atual?
+pub fn renovacao_aberta(world: &World, coach: CoachId) -> bool {
+    contrato_clube(world, coach).is_some_and(|(_, _, clube)| proposta_aberta(world, clube))
 }
 
 fn nova_leva(
@@ -431,6 +716,7 @@ fn nova_leva(
             rodada: 0,
             pedido: None,
             processada: false,
+            multa_troca: None,
         };
         comandos.push(criar(tmp, item_de(world, r, proposta)?));
     }

@@ -75,6 +75,14 @@ pub enum CoreError {
     NegociacaoInvalida { motivo: &'static str },
     #[error("carreira.proposta_invalida: {motivo}")]
     PropostaInvalida { motivo: &'static str },
+    #[error("carreira.acao_invalida: {motivo}")]
+    AcaoInvalida { motivo: &'static str },
+    #[error("carreira.exclusividade_ativa: contrato exclusivo veda acumular selecao")]
+    ExclusividadeAtiva,
+    #[error("carreira.vinculo_duplicado: ja ha contrato ativo desse tipo")]
+    VinculoDuplicado,
+    #[error("carreira.confirmacao_necessaria: multa de {multa:?}")]
+    ConfirmacaoNecessaria { multa: crate::Money },
     #[error("contador de {kind} esgotado")]
     IdsEsgotados { kind: &'static str },
 }

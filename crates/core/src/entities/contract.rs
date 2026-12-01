@@ -28,6 +28,8 @@ pub struct Termos {
     pub autonomia: u8,
     /// Veda a selecao.
     pub exclusividade: bool,
+    /// Permite pedir demissao sem multa.
+    pub clausula_saida: bool,
 }
 
 /// A pressao da diretoria sobre o tecnico; a meta e em pontos nos proximos
@@ -61,4 +63,25 @@ pub struct Contract {
     pub pressure: BoardPressureState,
     /// Multa que o clube deve ao tecnico demitido (registro; sem caixa no 0.1).
     pub severance_due: Money,
+    /// Clausula de saida: o tecnico pede demissao sem multa.
+    pub exit_clause: bool,
+    /// Multa liquidada na rescisao ou troca (registro; sem caixa no 0.1).
+    pub buyout_charged: Money,
+}
+
+impl Contract {
+    /// Esta vigente em `hoje`?
+    pub fn ativo(&self, hoje: Date) -> bool {
+        self.start_date <= hoje && self.end_date > hoje
+    }
+
+    /// `base` proporcional aos meses (de 30 dias) que faltam, preso em
+    /// `teto_bps` do salario anual. Contrato encerrado nao tem multa.
+    pub fn multa_proporcional(&self, base: Money, hoje: Date, teto_bps: u16) -> Money {
+        let restante = i64::from(self.end_date.days().saturating_sub(hoje.days()).max(0));
+        let total = i64::from(self.end_date.days().saturating_sub(self.start_date.days())).max(1);
+        let proporcional = base.0.saturating_mul(restante.min(total)) / total;
+        let teto = self.salary.0.saturating_mul(i64::from(teto_bps)) / 10_000;
+        Money(proporcional.min(teto).max(0))
+    }
 }

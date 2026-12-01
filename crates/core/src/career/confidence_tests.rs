@@ -54,6 +54,7 @@ fn mundo() -> Result<(World, ContractId), CoreError> {
             ficha: Some(ficha),
             reputacao: 3_000,
             objetivo_selecao: None,
+            fidelidade: 10_000,
         },
     )?;
     let id = ContractId(0);
@@ -76,6 +77,8 @@ fn mundo() -> Result<(World, ContractId), CoreError> {
             fan_confidence: 60,
             pressure: BoardPressureState::Normal,
             severance_due: Money(0),
+            exit_clause: false,
+            buyout_charged: Money(0),
         },
     )?;
     w.ids.contract = 1;

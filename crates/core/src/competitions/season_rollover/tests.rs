@@ -538,6 +538,8 @@ fn contratar_em(
             games_remaining: 3,
         },
         severance_due: Money(0),
+        exit_clause: false,
+        buyout_charged: Money(0),
     };
     ajustar(&mut contrato);
     w.contratos.insert(id, contrato)?;

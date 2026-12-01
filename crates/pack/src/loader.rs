@@ -314,6 +314,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
             ficha: None,
             reputacao: 0,
             objetivo_selecao: None,
+            fidelidade: 10_000,
         };
         tecnicos.insert(id, coach)?;
     }

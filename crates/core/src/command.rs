@@ -7,7 +7,7 @@ use crate::{
     Atuacao, BoardPressureState, ClubId, CoachId, CompetitionId, ContractId, CoreError, Date,
     EntityId, Escalacao, EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent,
     GameEventKind, InboxItem, InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult,
-    Negociacao, OpcaoAjustavel, Player, PlayerId, PlayerMatchRating, SeasonReport, Stadium,
+    Money, Negociacao, OpcaoAjustavel, Player, PlayerId, PlayerMatchRating, SeasonReport, Stadium,
     StadiumId, SystemTag, TmpRef, VagasContinentais, World,
 };
 
@@ -56,6 +56,12 @@ pub enum UserCommand {
     },
     /// Modo livre, no dia 0: assume o clube com o contrato padrao do pack.
     EscolherClube { clube: ClubId },
+    /// Pede renovacao ou aumento ao clube atual; a diretoria responde na caixa
+    /// de entrada.
+    PedirRenovacaoOuAumento { salario: Money },
+    /// Pede demissao. Sem `confirmado` o pedido e recusado com o valor da
+    /// multa (`ConfirmacaoNecessaria`).
+    PedirDemissao { confirmado: bool },
 }
 
 /// Entidade existente ou criada antes no mesmo lote pelo mesmo [`SystemTag`].
@@ -269,6 +275,9 @@ pub enum Command {
         coach: CoachId,
         relatorio: SeasonReport,
     },
+    /// Pedido de demissao confirmado: encerra o contrato hoje e registra a
+    /// multa do tecnico (zero com clausula de saida).
+    RescindirContrato { contrato: ContractId },
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -325,6 +334,7 @@ pub enum CommandKindTag {
     DeltaPublico,
     DefinirConfiancaDiretoria,
     RegistrarRelatorioTemporada,
+    RescindirContrato,
 }
 
 impl Command {
@@ -380,6 +390,7 @@ impl Command {
             Self::DeltaPublico { .. } => CommandKindTag::DeltaPublico,
             Self::DefinirConfiancaDiretoria { .. } => CommandKindTag::DefinirConfiancaDiretoria,
             Self::RegistrarRelatorioTemporada { .. } => CommandKindTag::RegistrarRelatorioTemporada,
+            Self::RescindirContrato { .. } => CommandKindTag::RescindirContrato,
         }
     }
 
@@ -413,7 +424,8 @@ impl Command {
             | Self::DeltaFanConfidence { contrato, .. }
             | Self::SetBoardPressure { contrato, .. }
             | Self::TriggerBoardUltimatum { contrato }
-            | Self::SackCoach { contrato } => contrato.0,
+            | Self::SackCoach { contrato }
+            | Self::RescindirContrato { contrato } => contrato.0,
             Self::DeltaPublico { clube, .. } => clube.0,
             Self::RegistrarRelatorioTemporada { coach, .. } => coach.0,
             Self::DefinirConfiancaDiretoria { contrato, .. } => contrato.0,

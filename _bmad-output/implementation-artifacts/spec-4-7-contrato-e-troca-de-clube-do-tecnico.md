@@ -2,7 +2,31 @@
 title: "Story 4.7: Contrato e troca de clube do técnico"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+followup_review_recommended: true
+deferred:
+  - summary: >-
+      `rescindir` e a troca de clube não limpam `Club::tecnico` do clube anterior; o clube segue apontando para o técnico do usuário.
+    evidence: |-
+      `efetivar_contrato` só define o técnico na posse; preencher a vaga é papel da história 4.8 (dança das cadeiras da IA). Não verificado se algum fluxo ainda entrega partidas ao usuário que saiu.
+    location: >-
+      crates/core/src/apply.rs (rescindir, aceitar_proposta)
+    severity: medium (unverified)
+  - summary: >-
+      Pedidos do usuário descartados em silêncio (`.ok()`/`unwrap_or_default()` em `cycle.rs`), renovação lê relatório possivelmente de temporada antiga e pode ser repetida sem espera.
+    evidence: |-
+      Erros de regras/data somem sem item na caixa; `renovacao` não compara o ano do relatório; recusa (item sem proposta) não conta em `renovacao_aberta`.
+    location: >-
+      crates/core/src/cycle.rs; crates/core/src/career/offers.rs
+    severity: low
+  - summary: >-
+      `AceitarProposta` que falha no lote do `Career` (ex.: exclusividade com contrato de seleção) deixaria o item preso; sem caminho de criação de contrato `Selecao` até o Epic 5.
+    evidence: |-
+      Hoje inalcançável (nada cria `Selecao`); revisar quando o Epic 5 existir. Erros usam `CoreError` (sem `EngineError` dedicado, sem `specta` no repositório).
+    location: >-
+      crates/core/src/apply.rs (aceitar_proposta)
+    severity: medium (unverified)
+baseline_revision: '9ebf96ce01ad36fccec4046cec3d3c0b3423521c'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -64,6 +88,18 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-01 — Review pass
+- verdicts: 48 findings agrupados por causa — high 0, medium 5, low 9, false 0, maybe-false 2
+- findings:
+  - `[medium]` `patch` `carreira_view` escolhia o primeiro contrato (já encerrado após troca) (Blind, Edge) — seleciona o contrato ativo, senão o futuro mais próximo; teste de view
+  - `[medium]` `patch` proposta recusada era regenerada no dia seguinte e aparecia no modo livre (Blind, Edge) — pula clubes com proposta criada desde a vaga e só roda em modo carreira; testes
+  - `[medium]` `patch` caminhos de `UserCommand` no ciclo, recusas pré-fila, guardas de `aceitar_proposta`, campos novos da view sem teste (Gap) — testes adicionados
+  - `[low]` `patch` `rescindir` aceitava contrato não ativo (Edge) — rejeita com `AcaoInvalida`; fidelidade saturando em 0 testada
+  - `[medium]` `defer` `Club::tecnico` não limpo após rescisão/troca (Blind, Edge, Gap) — 4.8
+  - `[maybe-false]` `defer` `AceitarProposta` falhando no lote deixa item preso (Edge) — inalcançável hoje, sem contrato `Selecao`
+  - `[low]` `defer` falhas silenciosas, relatório antigo na renovação, spam de renovação
+  - `[low]` `reject` `buyout_charged` com dois pagadores, `multa_proporcional` doc, debug de `Money` na mensagem, nomes mistos, migração v27→v28, `EngineError`/`specta` ausentes — decisões documentadas ou sem dano atual
+
 ## Design Notes
 
 Toda transição contratual passa por comandos emitidos no estágio `Career` ou `ComandosDoUsuario` e efetivados em `apply.rs`, evitando estados intermediários com dois clubes ativos. O cálculo de multa de saída usa aritmética inteira em `Money(i64)` proporcional aos meses restantes de contrato e teto configurado em `career_rules.rs`.
@@ -82,3 +118,13 @@ pub fn request_resignation(world: &World, coach: CoachId, confirmed: bool) -> Re
 **Commands:**
 - `cargo test -p uaifoot-core career::offers` -- expected: todos os testes de troca de clube, exclusividade, renovação e demissão passam com mesmo hash em 1×N threads
 - `cargo clippy --workspace --all-targets -- -D warnings` -- expected: zero warnings ou violações de lints determinísticos
+
+## Auto Run Result
+
+Status: done
+
+- Resumo: cláusula de saída e multa proporcional no `Contract`, propostas a técnico empregado com multa de troca negociável e queda de fidelidade, `PedirDemissao` com confirmação, `PedirRenovacaoOuAumento`, exclusividade com `Selecao`, campos novos em `CarreiraView`, save v28.
+- Revisão: 3 patches medium e 1 low aplicados; 3 itens adiados; demais rejeitados (ver log).
+- Verificação: fmt, clippy -D warnings, `cargo test --workspace` (481 ok), `cargo deny check` passaram.
+- Follow-up recomendado: sim — dois patches medium mudaram a seleção do contrato na view e a geração de propostas a empregados após o primeiro review; risco a conferir: troca/renovação com vários contratos no histórico.
+- Riscos residuais: clube anterior ainda aponta o usuário como técnico até a 4.8; sem caminho de contrato `Selecao` (Epic 5).

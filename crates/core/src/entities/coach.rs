@@ -102,4 +102,7 @@ pub struct Coach {
     pub reputacao: u16,
     /// Selecao-alvo da ficha, registrada como objetivo.
     pub objetivo_selecao: Option<NationId>,
+    /// Reputacao de fidelidade, pontos-base `0..=10_000`; cai ao trocar de
+    /// clube empregado.
+    pub fidelidade: u16,
 }

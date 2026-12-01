@@ -51,6 +51,7 @@ fn mundo(passado: bool, modo: ModoJogo) -> Result<World, CoreError> {
         ficha: Some(ficha(passado)),
         reputacao: 3_000,
         objetivo_selecao: None,
+        fidelidade: 10_000,
     };
     w.tecnicos.insert(USUARIO, coach)?;
     w.ids.coach = 101;
@@ -573,5 +574,614 @@ fn divisao_do_clube_usa_as_competicoes_vigentes() -> TestResult {
     assert_eq!(div(&w, 2)?, 2, "a serie A encerrada nao conta");
     assert_eq!(div(&w, 3)?, r.divisao_padrao);
     assert_eq!(div(&w, 4)?, r.divisao_padrao, "sem competicao");
+    Ok(())
+}
+
+// ---- contrato e troca de clube (4.7) ----
+
+const IA: CoachId = CoachId(200);
+
+/// Contrato de `coach` que vale hoje e acaba em `dias`.
+fn contrato_de(
+    w: &mut World,
+    coach: CoachId,
+    employer: EmployerKind,
+    dias: i32,
+    salario: i64,
+) -> Result<ContractId, CoreError> {
+    let id = ContractId(w.ids.contract);
+    w.contratos.insert(
+        id,
+        Contract {
+            id,
+            coach_id: coach,
+            employer,
+            start_date: w.data,
+            end_date: w.data.add_days(dias)?,
+            salary: Money(salario),
+            club_buyout: Money(salario / 2),
+            coach_buyout: Money(salario / 4),
+            goal_bonus: Money(0),
+            transfer_budget: Money(0),
+            autonomy: 50,
+            exclusive_to_club: false,
+            board_confidence: 60,
+            fan_confidence: 60,
+            pressure: crate::BoardPressureState::Normal,
+            severance_due: Money(0),
+            exit_clause: false,
+            buyout_charged: Money(0),
+        },
+    )?;
+    w.ids.contract += 1;
+    Ok(id)
+}
+
+/// Usuario empregado no clube 0; o clube 1 acabou de demitir o tecnico da IA.
+fn empregado() -> Result<(World, ContractId), CoreError> {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    w.clubes.get_mut(ClubId(0))?.tecnico = USUARIO;
+    let meu = contrato_de(
+        &mut w,
+        USUARIO,
+        EmployerKind::Clube(ClubId(0)),
+        730,
+        36_000_000,
+    )?;
+    let demitido = contrato_de(&mut w, IA, EmployerKind::Clube(ClubId(1)), 0, 36_000_000)?;
+    w.contratos.get_mut(demitido)?.severance_due = Money(1);
+    Ok((w, meu))
+}
+
+fn proposta_do_clube(w: &World, clube: ClubId) -> Option<(InboxItemId, Proposta)> {
+    propostas(w)
+        .into_iter()
+        .filter_map(|(id, i)| i.proposta.map(|p| (id, p)))
+        .find(|(_, p)| p.clube == clube && !p.processada)
+}
+
+#[test]
+fn troca_de_empregado_negocia_multa_reduz_fidelidade_e_assume_em_d_mais_1() -> TestResult {
+    let (mut w, meu) = empregado()?;
+    dia(&mut w, 7)?;
+    let (item, p) = proposta_do_clube(&w, ClubId(1)).ok_or(CoreError::InvalidRange)?;
+    let multa = w.contratos.get(meu)?.club_buyout;
+    assert_eq!(p.multa_troca, Some(multa));
+    dia(&mut w, 7)?;
+    assert_eq!(propostas(&w).len(), 1, "uma proposta por clube");
+
+    // negociar: a diretoria cede desconto na multa
+    let pedido = Negociacao {
+        salario: p.termos.salario,
+        duracao_anos: p.termos.duracao_anos,
+        orcamento: p.termos.orcamento,
+    };
+    responder(&mut w, item, OPCAO_NEGOCIAR, Some(pedido))?;
+    dia(&mut w, 7)?;
+    let (item, contra) = proposta_do_clube(&w, ClubId(1)).ok_or(CoreError::InvalidRange)?;
+    assert_eq!(contra.rodada, 1);
+    let esperada = multa.0 - multa.0 * 2_000 / 10_000;
+    assert_eq!(contra.multa_troca, Some(Money(esperada)));
+    assert_eq!(w.tecnicos.get(USUARIO)?.fidelidade, 10_000);
+
+    responder(&mut w, item, OPCAO_ACEITAR, None)?;
+    let aceite = w.data;
+    dia(&mut w, 7)?;
+    let velho = *w.contratos.get(meu)?;
+    assert_eq!(
+        velho.end_date,
+        aceite.add_days(1)?,
+        "acaba onde o novo comeca"
+    );
+    assert_eq!(velho.buyout_charged, Money(esperada));
+    assert_eq!(w.tecnicos.get(USUARIO)?.fidelidade, 8_500);
+    let (_, novo) = w
+        .contratos
+        .iter()
+        .find(|(_, c)| c.employer == EmployerKind::Clube(ClubId(1)) && c.coach_id == USUARIO)
+        .ok_or(CoreError::InvalidRange)?;
+    assert_eq!(novo.start_date, aceite.add_days(1)?);
+    assert_ne!(
+        w.clubes.get(ClubId(1))?.tecnico,
+        USUARIO,
+        "so no dia seguinte"
+    );
+    dia(&mut w, 7)?;
+    assert_eq!(w.clubes.get(ClubId(1))?.tecnico, USUARIO);
+    assert!(
+        w.contratos
+            .iter()
+            .filter(|(_, c)| c.coach_id == USUARIO && c.ativo(w.data))
+            .count()
+            == 1
+    );
+    Ok(())
+}
+
+#[test]
+fn proposta_a_empregado_e_deterministica() -> TestResult {
+    let run = || -> Result<Vec<Proposta>, CoreError> {
+        let (mut w, _) = empregado()?;
+        dia(&mut w, 7)?;
+        Ok(propostas(&w)
+            .into_iter()
+            .filter_map(|(_, i)| i.proposta)
+            .collect())
+    };
+    assert_eq!(run()?, run()?);
+    Ok(())
+}
+
+#[test]
+fn exclusividade_veda_selecao_e_um_vinculo_de_cada_tipo() -> TestResult {
+    let (mut w, meu) = empregado()?;
+    let selecao = EmployerKind::Selecao(NationId(0));
+    assert_eq!(validar_vinculo(&w, USUARIO, selecao, false, None), Ok(()));
+    w.contratos.get_mut(meu)?.exclusive_to_club = true;
+    assert_eq!(
+        validar_vinculo(&w, USUARIO, selecao, false, None),
+        Err(CoreError::ExclusividadeAtiva)
+    );
+    assert_eq!(
+        validar_vinculo(&w, USUARIO, EmployerKind::Clube(ClubId(2)), false, None),
+        Err(CoreError::VinculoDuplicado)
+    );
+    assert_eq!(
+        validar_vinculo(
+            &w,
+            USUARIO,
+            EmployerKind::Clube(ClubId(2)),
+            false,
+            Some(meu)
+        ),
+        Ok(())
+    );
+    // com selecao ativa, contrato de clube exclusivo e vetado
+    let (mut w, meu) = empregado()?;
+    contrato_de(&mut w, USUARIO, selecao, 365, 1_000)?;
+    assert_eq!(
+        validar_vinculo(&w, USUARIO, EmployerKind::Clube(ClubId(2)), true, Some(meu)),
+        Err(CoreError::ExclusividadeAtiva)
+    );
+    Ok(())
+}
+
+#[test]
+fn sem_tratativa_com_selecao_nao_ha_proposta_exclusiva() -> TestResult {
+    let preparar = |com_selecao: bool| -> Result<World, CoreError> {
+        let (mut w, _) = empregado()?;
+        let r = &mut w
+            .regras
+            .get_mut("padrao")
+            .ok_or(CoreError::InvalidRange)?
+            .carreira
+            .ofertas;
+        r.divisao_padrao = 1;
+        w.tecnicos.get_mut(USUARIO)?.reputacao = 9_000;
+        if com_selecao {
+            contrato_de(
+                &mut w,
+                USUARIO,
+                EmployerKind::Selecao(NationId(0)),
+                365,
+                1_000,
+            )?;
+        }
+        dia(&mut w, 7)?;
+        Ok(w)
+    };
+    assert!(proposta_do_clube(&preparar(false)?, ClubId(1)).is_some());
+    assert!(proposta_do_clube(&preparar(true)?, ClubId(1)).is_none());
+    Ok(())
+}
+
+fn relatorio(querer: bool) -> crate::SeasonReport {
+    crate::SeasonReport {
+        season_year: 2026,
+        club_id: ClubId(0),
+        grade_tenths: 80,
+        goal_achieved: true,
+        comments: Vec::new(),
+        next_season_goal: crate::ClubGoal { posicao: 4 },
+        renewal_willingness: querer,
+    }
+}
+
+fn pedir_renovacao(w: &mut World, salario: i64) -> TestResult {
+    for c in request_contract_renewal(w, USUARIO, Money(salario)) {
+        apply(w, c)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn renovacao_aceita_contrapoe_ou_recusa_pela_caixa_de_entrada() -> TestResult {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    w.clubes.get_mut(ClubId(0))?.tecnico = USUARIO;
+    let meu = contrato_de(
+        &mut w,
+        USUARIO,
+        EmployerKind::Clube(ClubId(0)),
+        100,
+        20_000_000,
+    )?;
+    w.relatorios_temporada.insert(USUARIO, relatorio(true));
+
+    // dentro da tolerancia: aceite com o salario pedido
+    pedir_renovacao(&mut w, 22_000_000)?;
+    let (item, p) = proposta_do_clube(&w, ClubId(0)).ok_or(CoreError::InvalidRange)?;
+    assert_eq!(p.termos.salario, Money(22_000_000));
+    assert_eq!(p.multa_troca, None);
+
+    // aceitar renova: o novo contrato nasce em D+1 e herda a confianca
+    w.contratos.get_mut(meu)?.board_confidence = 77;
+    responder(&mut w, item, OPCAO_ACEITAR, None)?;
+    dia(&mut w, 7)?;
+    let velho = *w.contratos.get(meu)?;
+    assert_eq!(velho.buyout_charged, Money(0));
+    let (_, novo) = w
+        .contratos
+        .iter()
+        .find(|(id, c)| *id != meu && c.coach_id == USUARIO)
+        .ok_or(CoreError::InvalidRange)?;
+    assert_eq!(
+        (novo.salary, novo.board_confidence),
+        (Money(22_000_000), 77)
+    );
+    assert_eq!(velho.end_date, novo.start_date);
+    assert_eq!(w.tecnicos.get(USUARIO)?.fidelidade, 10_000);
+
+    // alem da tolerancia: contraproposta no teto; alem da ruptura: recusa
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    contrato_de(
+        &mut w,
+        USUARIO,
+        EmployerKind::Clube(ClubId(0)),
+        100,
+        20_000_000,
+    )?;
+    w.relatorios_temporada.insert(USUARIO, relatorio(true));
+    pedir_renovacao(&mut w, 25_000_000)?;
+    let (_, contra) = proposta_do_clube(&w, ClubId(0)).ok_or(CoreError::InvalidRange)?;
+    assert_eq!(contra.termos.salario, Money(23_000_000));
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    contrato_de(
+        &mut w,
+        USUARIO,
+        EmployerKind::Clube(ClubId(0)),
+        100,
+        20_000_000,
+    )?;
+    w.relatorios_temporada.insert(USUARIO, relatorio(true));
+    pedir_renovacao(&mut w, 31_000_000)?;
+    assert!(proposta_do_clube(&w, ClubId(0)).is_none());
+    assert_eq!(
+        w.inbox
+            .iter()
+            .filter(|(_, i)| i.tipo == InboxKind::Contrato)
+            .count(),
+        1
+    );
+
+    // nota ruim: recusa mesmo com pedido modesto
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    contrato_de(
+        &mut w,
+        USUARIO,
+        EmployerKind::Clube(ClubId(0)),
+        100,
+        20_000_000,
+    )?;
+    w.relatorios_temporada.insert(USUARIO, relatorio(false));
+    pedir_renovacao(&mut w, 20_000_000)?;
+    assert!(proposta_do_clube(&w, ClubId(0)).is_none());
+
+    // sem vinculo: o pedido e invalido
+    let w = mundo(true, ModoJogo::Carreira)?;
+    let mut w = w;
+    assert_eq!(
+        apply(
+            &mut w,
+            Command::Enqueue(UserCommand::PedirRenovacaoOuAumento { salario: Money(1) })
+        ),
+        Err(CoreError::AcaoInvalida {
+            motivo: "sem contrato de clube"
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn demissao_exige_confirmacao_com_a_multa_e_a_cobra_salvo_clausula() -> TestResult {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    let id = contrato_de(
+        &mut w,
+        USUARIO,
+        EmployerKind::Clube(ClubId(0)),
+        730,
+        1_000_000,
+    )?;
+    // base 250_000, teto 50% do salario = 500_000
+    assert_eq!(
+        request_resignation(&w, USUARIO, false),
+        Err(CoreError::ConfirmacaoNecessaria {
+            multa: Money(250_000)
+        })
+    );
+    assert_eq!(
+        apply(
+            &mut w,
+            Command::Enqueue(UserCommand::PedirDemissao { confirmado: false })
+        ),
+        Err(CoreError::ConfirmacaoNecessaria {
+            multa: Money(250_000)
+        })
+    );
+    assert_eq!(
+        resignation(&w, USUARIO, true),
+        Ok(ResignResult::Resigned {
+            penalty_charged: Money(250_000)
+        })
+    );
+    for c in request_resignation(&w, USUARIO, true)? {
+        apply(&mut w, c)?;
+    }
+    let c = *w.contratos.get(id)?;
+    assert_eq!((c.end_date, c.buyout_charged), (w.data, Money(250_000)));
+
+    // multa proporcional ao que falta
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    let id = contrato_de(
+        &mut w,
+        USUARIO,
+        EmployerKind::Clube(ClubId(0)),
+        730,
+        1_000_000,
+    )?;
+    w.data = w.data.add_days(365)?;
+    let multa = w
+        .contratos
+        .get(id)?
+        .multa_proporcional(Money(250_000), w.data, 5_000);
+    assert_eq!(multa, Money(125_000));
+
+    // clausula de saida: sem multa
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    let id = contrato_de(
+        &mut w,
+        USUARIO,
+        EmployerKind::Clube(ClubId(0)),
+        730,
+        1_000_000,
+    )?;
+    w.contratos.get_mut(id)?.exit_clause = true;
+    assert_eq!(
+        resignation(&w, USUARIO, false),
+        Ok(ResignResult::NeedsConfirmation {
+            penalty: Money(0),
+            waived_by_exit_clause: true
+        })
+    );
+    for c in request_resignation(&w, USUARIO, true)? {
+        apply(&mut w, c)?;
+    }
+    assert_eq!(w.contratos.get(id)?.buyout_charged, Money(0));
+
+    // sem contrato: acao invalida
+    let w = mundo(true, ModoJogo::Carreira)?;
+    assert!(matches!(
+        request_resignation(&w, USUARIO, true),
+        Err(CoreError::AcaoInvalida { .. })
+    ));
+    Ok(())
+}
+
+// ---- revisao da 4.7 ----
+
+fn proposta_manual(clube: u32, exclusiva: bool, multa: Option<Money>) -> Proposta {
+    let r = uaifoot_rules::OfertasRules::default();
+    let mut termos = termos_de(&r, 4, Money(1_000), 2, Money(0));
+    termos.exclusividade = exclusiva;
+    Proposta {
+        clube: ClubId(clube),
+        divisao: 4,
+        meta_posicao: 4,
+        termos,
+        rodada: 0,
+        pedido: None,
+        processada: false,
+        multa_troca: multa,
+    }
+}
+
+/// Cria o item da proposta, ja respondido com `Aceitar`.
+fn aceitar_manual(w: &mut World, p: Proposta) -> Result<InboxItemId, CoreError> {
+    let id = InboxItemId(w.ids.inbox_item);
+    let item = InboxItem {
+        id,
+        tipo: InboxKind::Proposta,
+        criado_em: w.data,
+        prazo: w.data.add_days(7)?,
+        urgente: false,
+        estado: InboxStatus::Pendente,
+        opcoes: opcoes_da_proposta(false),
+        proposta: Some(p),
+    };
+    apply(w, criar(0, item))?;
+    responder(w, id, OPCAO_ACEITAR, None)?;
+    Ok(id)
+}
+
+fn contratos_do(w: &World, coach: CoachId) -> usize {
+    w.contratos
+        .iter()
+        .filter(|(_, c)| c.coach_id == coach)
+        .count()
+}
+
+#[test]
+fn proposta_recusada_nao_volta_no_dia_seguinte() -> TestResult {
+    let (mut w, _) = empregado()?;
+    dia(&mut w, 7)?;
+    let (item, _) = proposta_do_clube(&w, ClubId(1)).ok_or(CoreError::InvalidRange)?;
+    responder(&mut w, item, OPCAO_RECUSAR, None)?;
+    dia(&mut w, 7)?;
+    dia(&mut w, 7)?;
+    assert_eq!(propostas(&w).len(), 1);
+    assert!(proposta_do_clube(&w, ClubId(1)).is_none());
+    Ok(())
+}
+
+#[test]
+fn modo_livre_nao_recebe_proposta_de_empregado() -> TestResult {
+    let (mut w, _) = empregado()?;
+    w.modo = ModoJogo::Livre;
+    dia(&mut w, 7)?;
+    assert!(propostas(&w).is_empty());
+    Ok(())
+}
+
+#[test]
+fn rescindir_recusa_contrato_que_nao_comecou_ou_acabou() -> TestResult {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    let futuro = contrato_de(&mut w, USUARIO, EmployerKind::Clube(ClubId(0)), 100, 1_000)?;
+    w.contratos.get_mut(futuro)?.start_date = w.data.add_days(5)?;
+    let antes = *w.contratos.get(futuro)?;
+    let erro = apply(&mut w, Command::RescindirContrato { contrato: futuro });
+    assert!(matches!(erro, Err(CoreError::AcaoInvalida { .. })));
+    assert_eq!(*w.contratos.get(futuro)?, antes);
+    let acabado = contrato_de(&mut w, USUARIO, EmployerKind::Clube(ClubId(1)), 0, 1_000)?;
+    let erro = apply(&mut w, Command::RescindirContrato { contrato: acabado });
+    assert!(matches!(erro, Err(CoreError::AcaoInvalida { .. })));
+    Ok(())
+}
+
+#[test]
+fn fila_do_usuario_executa_demissao_e_renovacao_no_dia() -> TestResult {
+    use crate::cycle::UserCommands;
+    // demissao confirmada
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    let id = contrato_de(
+        &mut w,
+        USUARIO,
+        EmployerKind::Clube(ClubId(0)),
+        730,
+        1_000_000,
+    )?;
+    let hoje = w.data;
+    apply(
+        &mut w,
+        Command::Enqueue(UserCommand::PedirDemissao { confirmado: true }),
+    )?;
+    run_day(&mut w, &[&UserCommands, &Career { seed: 7 }])?;
+    let c = *w.contratos.get(id)?;
+    assert_eq!((c.end_date, c.buyout_charged), (hoje, Money(250_000)));
+    assert!(w.comandos_do_usuario.is_empty());
+
+    // renovacao: a resposta da diretoria cai na caixa de entrada
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    contrato_de(
+        &mut w,
+        USUARIO,
+        EmployerKind::Clube(ClubId(0)),
+        100,
+        20_000_000,
+    )?;
+    w.relatorios_temporada.insert(USUARIO, relatorio(true));
+    apply(
+        &mut w,
+        Command::Enqueue(UserCommand::PedirRenovacaoOuAumento {
+            salario: Money(22_000_000),
+        }),
+    )?;
+    run_day(&mut w, &[&UserCommands, &Career { seed: 7 }])?;
+    let (_, p) = proposta_do_clube(&w, ClubId(0)).ok_or(CoreError::InvalidRange)?;
+    assert_eq!(p.termos.salario, Money(22_000_000));
+    Ok(())
+}
+
+#[test]
+fn pedidos_invalidos_sao_recusados_ao_entrar_na_fila() -> TestResult {
+    let enfileira = |w: &mut World, c| apply(w, Command::Enqueue(c));
+    let renovar = |s| UserCommand::PedirRenovacaoOuAumento { salario: Money(s) };
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    contrato_de(
+        &mut w,
+        USUARIO,
+        EmployerKind::Clube(ClubId(0)),
+        100,
+        20_000_000,
+    )?;
+    w.relatorios_temporada.insert(USUARIO, relatorio(true));
+    for s in [0, -5] {
+        assert!(matches!(
+            enfileira(&mut w, renovar(s)),
+            Err(CoreError::AcaoInvalida { .. })
+        ));
+    }
+    assert!(enfileira(&mut w, renovar(21_000_000)).is_ok());
+    assert!(matches!(
+        enfileira(&mut w, renovar(21_000_000)),
+        Err(CoreError::AcaoInvalida { .. })
+    ));
+    // com proposta aberta
+    w.comandos_do_usuario.clear();
+    pedir_renovacao(&mut w, 21_000_000)?;
+    assert!(matches!(
+        enfileira(&mut w, renovar(21_000_000)),
+        Err(CoreError::AcaoInvalida { .. })
+    ));
+    // demissao em duplicidade
+    let pedir = UserCommand::PedirDemissao { confirmado: true };
+    assert!(enfileira(&mut w, pedir.clone()).is_ok());
+    assert!(matches!(
+        enfileira(&mut w, pedir),
+        Err(CoreError::AcaoInvalida { .. })
+    ));
+    Ok(())
+}
+
+#[test]
+fn aceitar_empregado_sem_multa_ou_com_exclusividade_nao_firma() -> TestResult {
+    let (mut w, _) = empregado()?;
+    let n = contratos_do(&w, USUARIO);
+    let item = aceitar_manual(&mut w, proposta_manual(2, false, None))?;
+    assert_eq!(
+        apply(&mut w, Command::AceitarProposta { item }),
+        Err(CoreError::PropostaInvalida {
+            motivo: "tecnico ja tem contrato"
+        })
+    );
+    assert_eq!(contratos_do(&w, USUARIO), n);
+
+    contrato_de(
+        &mut w,
+        USUARIO,
+        EmployerKind::Selecao(NationId(0)),
+        365,
+        1_000,
+    )?;
+    let n = contratos_do(&w, USUARIO);
+    let item = aceitar_manual(&mut w, proposta_manual(3, true, Some(Money(10))))?;
+    assert_eq!(
+        apply(&mut w, Command::AceitarProposta { item }),
+        Err(CoreError::ExclusividadeAtiva)
+    );
+    assert_eq!(contratos_do(&w, USUARIO), n);
+    Ok(())
+}
+
+#[test]
+fn fidelidade_para_em_zero_apos_trocas_repetidas() -> TestResult {
+    let (mut w, _) = empregado()?;
+    w.tecnicos.get_mut(USUARIO)?.fidelidade = 2_000;
+    for (n, clube) in [(1, 2), (2, 3)] {
+        let item = aceitar_manual(&mut w, proposta_manual(clube, false, Some(Money(10))))?;
+        apply(&mut w, Command::AceitarProposta { item })?;
+        let esperada = if n == 1 { 500 } else { 0 };
+        assert_eq!(w.tecnicos.get(USUARIO)?.fidelidade, esperada);
+        // o novo contrato passa a valer
+        w.data = w.data.add_days(1)?;
+    }
     Ok(())
 }

@@ -25,10 +25,11 @@ pub use apply::{AllocatedId, Applied, apply, apply_stage_batch, check_options};
 pub use arena::Arena;
 pub use career::{
     BoardCommentCode, Career, ClubGoal, Contraoferta, Desempenho, Negociacao, OPCAO_ACEITAR,
-    OPCAO_CIENTE, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Proposta, SeasonReport, avaliar,
+    OPCAO_CIENTE, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Proposta, ResignResult, SeasonReport, avaliar,
     comandos_carreira, comandos_confianca, comandos_do_contrato, confianca_inicial, contraproposta,
-    data_fim, divisao_do_clube, faixa, opcoes_da_proposta, reputacao_inicial, salario_de,
-    termos_de, validar_ficha,
+    data_fim, divisao_do_clube, faixa, multa_de_demissao, opcoes_da_proposta, renovacao_aberta,
+    reputacao_inicial, request_contract_renewal, request_resignation, resignation, salario_de,
+    termos_de, validar_ficha, validar_vinculo,
 };
 pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand};
 pub use competitions::{

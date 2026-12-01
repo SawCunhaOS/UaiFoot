@@ -10,7 +10,8 @@ use crate::tactics::{check_escalacao, check_estrutura, check_numeracao};
 use crate::{
     BoardPressureState, Contract, ContractId, Controle, EmployerKind, Ficha, FichaError, ModoJogo,
     Money, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Termos, data_fim,
-    divisao_do_clube, faixa, reputacao_inicial, salario_de, termos_de, validar_ficha,
+    divisao_do_clube, faixa, multa_de_demissao, renovacao_aberta, reputacao_inicial,
+    request_resignation, resignation, salario_de, termos_de, validar_ficha, validar_vinculo,
 };
 use crate::{
     Chave, ClubId, Coach, CoachId, Command, CompetitionId, Confronto, CoreError, EntityId,
@@ -354,6 +355,7 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             world.contratos.get_mut(contrato)?.pressure = estado;
         }
         Command::SackCoach { contrato } => demitir(world, contrato)?,
+        Command::RescindirContrato { contrato } => rescindir(world, contrato)?,
         Command::DefinirConfiancaDiretoria { contrato, valor } => {
             world.contratos.get_mut(contrato)?.board_confidence = valor.min(100);
         }
@@ -411,6 +413,34 @@ fn check_user_command(
             }
             check_resposta(world, *id, *opcao)?;
             check_negociacao(world, *id, *opcao, negociacao.as_ref())
+        }
+        UserCommand::PedirDemissao { confirmado } => {
+            if anteriores
+                .iter()
+                .any(|c| matches!(c, UserCommand::PedirDemissao { .. }))
+            {
+                return Err(CoreError::AcaoInvalida {
+                    motivo: "demissao ja pedida na fila",
+                });
+            }
+            let coach = world.tecnico_do_usuario().ok_or(CoreError::AcaoInvalida {
+                motivo: "sem tecnico do usuario",
+            })?;
+            request_resignation(world, coach, *confirmado).map(|_| ())
+        }
+        UserCommand::PedirRenovacaoOuAumento { salario } => {
+            let coach = world.tecnico_do_usuario().ok_or(CoreError::AcaoInvalida {
+                motivo: "sem tecnico do usuario",
+            })?;
+            let repetido = anteriores
+                .iter()
+                .any(|c| matches!(c, UserCommand::PedirRenovacaoOuAumento { .. }));
+            if salario.0 <= 0 || repetido || renovacao_aberta(world, coach) {
+                return Err(CoreError::AcaoInvalida {
+                    motivo: "salario invalido ou renovacao ja em curso",
+                });
+            }
+            resignation(world, coach, false).map(|_| ())
         }
         UserCommand::EscolherClube { clube } => {
             if anteriores
@@ -945,7 +975,7 @@ fn firmar(
     clube: ClubId,
     termos: Termos,
     inicio: crate::Date,
-) -> Result<(), CoreError> {
+) -> Result<ContractId, CoreError> {
     let fim = data_fim(inicio, &termos)?;
     let id = ContractId(world.ids.contract);
     let next = following(id)?;
@@ -967,10 +997,12 @@ fn firmar(
         fan_confidence: confianca,
         pressure: BoardPressureState::Normal,
         severance_due: Money(0),
+        exit_clause: termos.clausula_saida,
+        buyout_charged: Money(0),
     };
     world.contratos.insert(id, contrato)?;
     world.ids.contract = next;
-    Ok(())
+    Ok(id)
 }
 
 /// Modo livre, dia 0: contrato padrao do pack e posse imediata.
@@ -1011,16 +1043,45 @@ fn aceitar_proposta(world: &mut World, item: InboxItemId) -> Result<(), CoreErro
     let coach = world
         .tecnico_do_usuario()
         .ok_or(invalida("sem tecnico do usuario"))?;
-    if world
-        .contratos
-        .iter()
-        .any(|(_, c)| c.coach_id == coach && c.end_date > world.data)
-    {
+    let atual = world.contratos.iter().find_map(|(id, c)| {
+        (c.coach_id == coach
+            && c.end_date > world.data
+            && matches!(c.employer, EmployerKind::Clube(_)))
+        .then_some((id, *c))
+    });
+    // empregado: so troca (com multa) ou renovacao no mesmo clube
+    let renovacao = atual.is_some_and(|(_, c)| c.employer == EmployerKind::Clube(proposta.clube));
+    let troca = atual.is_some() && !renovacao && proposta.multa_troca.is_some();
+    if atual.is_some() && !renovacao && !troca {
         return Err(invalida("tecnico ja tem contrato"));
     }
     world.clubes.get(proposta.clube)?;
+    validar_vinculo(
+        world,
+        coach,
+        EmployerKind::Clube(proposta.clube),
+        proposta.termos.exclusividade,
+        atual.map(|(id, _)| id),
+    )?;
     let inicio = world.data.add_days(1)?;
-    firmar(world, coach, proposta.clube, proposta.termos, inicio)?;
+    let novo = firmar(world, coach, proposta.clube, proposta.termos, inicio)?;
+    if let Some((antigo, velho)) = atual {
+        // o vinculo antigo acaba onde o novo comeca: nunca dois clubes ativos
+        let r = &world.regras_carreira()?.ofertas;
+        let reducao = i64::from(r.fidelidade_reducao_bps);
+        let c = world.contratos.get_mut(antigo)?;
+        c.end_date = inicio;
+        if renovacao {
+            let n = world.contratos.get_mut(novo)?;
+            n.board_confidence = velho.board_confidence;
+            n.fan_confidence = velho.fan_confidence;
+        } else {
+            c.buyout_charged = proposta.multa_troca.unwrap_or(Money(0));
+            let coach = world.tecnicos.get_mut(coach)?;
+            // `clamp` garante que cabe em u16
+            coach.fidelidade = (i64::from(coach.fidelidade) - reducao).clamp(0, 10_000) as u16;
+        }
+    }
     let demais: Vec<InboxItemId> = world
         .inbox
         .iter()
@@ -1060,6 +1121,24 @@ fn demitir(world: &mut World, contrato: ContractId) -> Result<(), CoreError> {
     }
     c.end_date = hoje;
     c.severance_due = c.club_buyout;
+    c.pressure = BoardPressureState::Normal;
+    Ok(())
+}
+
+/// Pedido de demissao confirmado: o contrato acaba hoje e a multa do tecnico
+/// fica registrada (zero com clausula de saida).
+fn rescindir(world: &mut World, contrato: ContractId) -> Result<(), CoreError> {
+    let hoje = world.data;
+    let c = *world.contratos.get(contrato)?;
+    if !c.ativo(hoje) || !matches!(c.employer, EmployerKind::Clube(_)) {
+        return Err(CoreError::AcaoInvalida {
+            motivo: "sem contrato de clube vigente",
+        });
+    }
+    let multa = multa_de_demissao(&c, hoje, &world.regras_carreira()?.ofertas);
+    let c = world.contratos.get_mut(contrato)?;
+    c.end_date = hoje;
+    c.buyout_charged = multa;
     c.pressure = BoardPressureState::Normal;
     Ok(())
 }
@@ -1203,6 +1282,7 @@ fn criar_tecnico(world: &mut World, regras: &str, ficha: Ficha) -> Result<Alloca
         controle: Controle::Usuario,
         reputacao,
         objetivo_selecao: ficha.selecao_alvo,
+        fidelidade: 10_000,
         ficha: Some(ficha),
     };
     world.tecnicos.insert(id, coach)?;

@@ -246,6 +246,21 @@ pub struct OfertasRules {
     pub tolerancia_orcamento_bps: u16,
     /// Pedido alem disto acima da oferta: a diretoria retira a proposta.
     pub ruptura_bps: u16,
+    /// Divisoes a partir desta (inclusive) trazem clausula de saida: sem multa
+    /// ao pedir demissao.
+    pub clausula_saida_a_partir_divisao: u8,
+    /// Teto de qualquer multa rescisoria, em pontos-base do salario anual.
+    pub multa_teto_bps: u16,
+    /// Reputacao de fidelidade (pontos-base) perdida ao trocar de clube
+    /// empregado.
+    pub fidelidade_reducao_bps: u16,
+    /// Desconto da multa de troca a cada contraproposta.
+    pub desconto_multa_bps: u16,
+    /// Quanto a reputacao do tecnico pode ficar abaixo da do clube que o
+    /// procura, empregado, sem perder a proposta.
+    pub empregado_folga_reputacao: u16,
+    /// Confianca minima da diretoria para sequer ouvir um pedido de renovacao.
+    pub renovacao_confianca_min: u8,
 }
 
 impl Default for OfertasRules {
@@ -302,6 +317,12 @@ impl Default for OfertasRules {
             tolerancia_salario_bps: 1_500,
             tolerancia_orcamento_bps: 2_500,
             ruptura_bps: 5_000,
+            clausula_saida_a_partir_divisao: 5,
+            multa_teto_bps: 5_000,
+            fidelidade_reducao_bps: 1_500,
+            desconto_multa_bps: 2_000,
+            empregado_folga_reputacao: 1_500,
+            renovacao_confianca_min: 50,
         }
     }
 }

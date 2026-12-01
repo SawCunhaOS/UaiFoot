@@ -6,7 +6,7 @@ use crate::{
     PostMatchRecovery, Ref, RegistroDeLigas, Stage, System, SystemTag, UserCommand, Virada, World,
     apply, apply_stage_batch, compute_match_ratings, desempate_da_partida, escalar,
     escalar_arbitro, par_map_sorted, partidas_do_dia, politica_padrao_item, queda_condicao,
-    simular,
+    request_contract_renewal, request_resignation, simular,
 };
 
 impl Stage {
@@ -114,7 +114,7 @@ fn collect(
 }
 
 /// Consome a fila do usuario.
-struct UserCommands;
+pub(crate) struct UserCommands;
 
 impl System for UserCommands {
     fn stage(&self) -> Stage {
@@ -130,35 +130,46 @@ impl System for UserCommands {
         if queue.is_empty() {
             return Vec::new();
         }
-        let received = queue.iter().map(|command| match command {
-            UserCommand::Registrar { codigo } => Command::Emit {
+        let coach = world.tecnico_do_usuario();
+        let received = queue.iter().flat_map(|command| match command {
+            UserCommand::Registrar { codigo } => vec![Command::Emit {
                 priority: EventPriority::Silencioso,
                 kind: GameEventKind::ComandoRecebido { codigo: *codigo },
-            },
-            UserCommand::DefinirOpcao(opcao) => Command::DefinirOpcao(opcao.clone()),
-            UserCommand::DefinirEscalacao { clube, escalacao } => Command::DefinirEscalacao {
-                clube: *clube,
-                escalacao: escalacao.clone(),
-            },
+            }],
+            UserCommand::DefinirOpcao(opcao) => vec![Command::DefinirOpcao(opcao.clone())],
+            UserCommand::DefinirEscalacao { clube, escalacao } => {
+                vec![Command::DefinirEscalacao {
+                    clube: *clube,
+                    escalacao: escalacao.clone(),
+                }]
+            }
             UserCommand::DefinirNumeracao {
                 clube,
                 jogador,
                 numero,
-            } => Command::DefinirNumeracao {
+            } => vec![Command::DefinirNumeracao {
                 clube: *clube,
                 jogador: *jogador,
                 numero: *numero,
-            },
+            }],
             UserCommand::Responder {
                 id,
                 opcao,
                 negociacao,
-            } => Command::ResponderInbox {
+            } => vec![Command::ResponderInbox {
                 id: *id,
                 opcao: *opcao,
                 negociacao: *negociacao,
-            },
-            UserCommand::EscolherClube { clube } => Command::EscolherClube { clube: *clube },
+            }],
+            UserCommand::EscolherClube { clube } => vec![Command::EscolherClube { clube: *clube }],
+            // o pedido ja foi conferido ao entrar na fila; o que a regra
+            // recusar agora some sem efeito
+            UserCommand::PedirRenovacaoOuAumento { salario } => coach
+                .map(|c| request_contract_renewal(world, c, *salario))
+                .unwrap_or_default(),
+            UserCommand::PedirDemissao { confirmado } => coach
+                .and_then(|c| request_resignation(world, c, *confirmado).ok())
+                .unwrap_or_default(),
         });
         let dequeue = Command::Dequeue {
             quantidade: queue.len(),
