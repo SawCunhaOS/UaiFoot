@@ -372,6 +372,11 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 33 (Story 5.3): `Nation::vaga`/`resfriamento`, `SelecaoRules` em
+/// `RegrasCarreira`, `InboxKind::ConviteSelecao`, `ConviteDeSelecao` e os
+/// comandos de vaga, contratacao e resfriamento de selecao; o dourado foi
+/// regenerado de proposito.
+///
 /// Versao 32 (Story 5.2): `Club::selecao`, `TipoPartida` de amistoso de selecao
 /// e `Calendario::fifa_windows`; o dourado foi regenerado de proposito.
 ///

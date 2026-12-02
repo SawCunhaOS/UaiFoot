@@ -48,10 +48,10 @@ pub use cycle::{MatchDay, PostMatch, default_systems, run_day};
 pub use entities::{
     AtributosTecnico, Attributes, BoardPressureState, Club, Coach, Confederation, Contract,
     Controle, Cores, DesempenhoTemporada, EmployerKind, Ficha, GoalkeeperAttrs, Licenca,
-    MAX_HISTORICO_NOTAS, MAX_JANELA_FORMA, MentalAttrs, Nation, NationDef, NivelPassado,
-    PassadoAtleta, PhysicalAttrs, Player, PlayerState, Pretensoes, RankingTecnico, Referee,
-    SeasonRatingStats, Setor, Stadium, TechnicalAttrs, Termos, Uniforme, VarEfetivo,
-    escalar_arbitro, forca_efetiva_posicao, var_efetivo,
+    MAX_HISTORICO_NOTAS, MAX_JANELA_FORMA, MentalAttrs, Nation, NationDef, NationalCooldown,
+    NationalVacancy, NivelPassado, PassadoAtleta, PhysicalAttrs, Player, PlayerState, Pretensoes,
+    RankingTecnico, Referee, SeasonRatingStats, Setor, Stadium, TechnicalAttrs, Termos, Uniforme,
+    VacancyReason, VarEfetivo, escalar_arbitro, forca_efetiva_posicao, var_efetivo,
 };
 pub use error::{CoreError, FichaError, RolloverError};
 pub use events::{EventKind, EventPriority, GameEvent, GameEventKind, Lance, LanceComissao};
@@ -77,7 +77,7 @@ pub use match_sim::{
 pub use names::{NameId, NameTable};
 pub use national::{
     generate_foreign_based_players, limite_de_trocas, register_national_teams,
-    schedule_fifa_window_fixtures,
+    run_national_appointments, schedule_fifa_window_fixtures,
 };
 pub use parallel::par_map_sorted;
 pub use rng::{ChaCha8Rng, Rng, Sampling, SeedTree, SystemTag};

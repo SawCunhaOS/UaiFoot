@@ -7,8 +7,8 @@ use crate::{
     Atuacao, BoardPressureState, ClubId, Coach, CoachId, CompetitionId, ContractId, CoreError,
     Date, EntityId, Escalacao, EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent,
     GameEventKind, InboxItem, InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult,
-    Money, Negociacao, OpcaoAjustavel, Player, PlayerId, PlayerMatchRating, SeasonReport, Stadium,
-    StadiumId, SystemTag, Termos, TmpRef, VagasContinentais, World,
+    Money, NationId, Negociacao, OpcaoAjustavel, Player, PlayerId, PlayerMatchRating, SeasonReport,
+    Stadium, StadiumId, SystemTag, Termos, TmpRef, VacancyReason, VagasContinentais, World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -300,6 +300,25 @@ pub enum Command {
     DeltaReputacaoTecnico { coach: CoachId, delta: i32 },
     /// Soma ao salario de mercado do tecnico, saturado em `0..=i64::MAX`.
     DeltaSalarioMercado { coach: CoachId, delta: i64 },
+    /// O cargo da selecao vagou; ja vago ou nacao sem selecao e erro.
+    AbrirVagaSelecao {
+        nacao: NationId,
+        motivo: VacancyReason,
+    },
+    /// A IA firma o contrato de selecao do tecnico, com posse hoje, poe-no no
+    /// comando e fecha a vaga. Tecnico empregado em selecao ou cargo ocupado e
+    /// erro.
+    ContratarTecnicoSelecao {
+        tecnico: Ref<CoachId>,
+        nacao: NationId,
+        termos: Termos,
+    },
+    /// O usuario recusou o convite: a selecao fica em resfriamento ate `ate`.
+    RegistrarResfriamento {
+        nacao: NationId,
+        ate: Date,
+        penalty_bps: u16,
+    },
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -361,6 +380,9 @@ pub enum CommandKindTag {
     RegistrarRankingTecnico,
     DeltaReputacaoTecnico,
     DeltaSalarioMercado,
+    AbrirVagaSelecao,
+    ContratarTecnicoSelecao,
+    RegistrarResfriamento,
 }
 
 impl Command {
@@ -421,6 +443,9 @@ impl Command {
             Self::RegistrarRankingTecnico { .. } => CommandKindTag::RegistrarRankingTecnico,
             Self::DeltaReputacaoTecnico { .. } => CommandKindTag::DeltaReputacaoTecnico,
             Self::DeltaSalarioMercado { .. } => CommandKindTag::DeltaSalarioMercado,
+            Self::AbrirVagaSelecao { .. } => CommandKindTag::AbrirVagaSelecao,
+            Self::ContratarTecnicoSelecao { .. } => CommandKindTag::ContratarTecnicoSelecao,
+            Self::RegistrarResfriamento { .. } => CommandKindTag::RegistrarResfriamento,
         }
     }
 
@@ -462,6 +487,9 @@ impl Command {
             | Self::DeltaReputacaoTecnico { coach, .. }
             | Self::DeltaSalarioMercado { coach, .. } => coach.0,
             Self::DefinirConfiancaDiretoria { contrato, .. } => contrato.0,
+            Self::AbrirVagaSelecao { nacao, .. }
+            | Self::ContratarTecnicoSelecao { nacao, .. }
+            | Self::RegistrarResfriamento { nacao, .. } => nacao.0,
             Self::EscolherClube { clube } => clube.0,
             Self::DefinirOpcao(_)
             | Self::Enqueue(_)

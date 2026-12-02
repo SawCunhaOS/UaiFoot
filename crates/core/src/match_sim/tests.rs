@@ -96,6 +96,7 @@ fn regras() -> RuleSet {
             confianca: Default::default(),
             ia: Default::default(),
             ranking_tecnicos: Default::default(),
+            selecao: Default::default(),
         },
         clubes: RegrasClube {
             estrangeiros_por_partida: 5,

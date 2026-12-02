@@ -170,6 +170,10 @@ pub enum GameEventKind {
         clube: ClubId,
         tecnico: CoachId,
     },
+    /// Uma selecao vaga convida o tecnico do usuario.
+    ConviteDeSelecao {
+        selecao: ClubId,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -217,6 +221,7 @@ pub enum EventKind {
     ProtestoDaTorcida,
     TecnicoDemitido,
     TecnicoContratado,
+    ConviteDeSelecao,
 }
 
 impl GameEventKind {
@@ -263,7 +268,8 @@ impl GameEventKind {
             | Self::SondagensNoUltimato { .. }
             | Self::ProtestoDaTorcida { .. }
             | Self::TecnicoDemitido { .. }
-            | Self::TecnicoContratado { .. } => None,
+            | Self::TecnicoContratado { .. }
+            | Self::ConviteDeSelecao { .. } => None,
         }
     }
 
@@ -339,6 +345,7 @@ impl GameEventKind {
             Self::ProtestoDaTorcida { .. } => EventKind::ProtestoDaTorcida,
             Self::TecnicoDemitido { .. } => EventKind::TecnicoDemitido,
             Self::TecnicoContratado { .. } => EventKind::TecnicoContratado,
+            Self::ConviteDeSelecao { .. } => EventKind::ConviteDeSelecao,
         }
     }
 }

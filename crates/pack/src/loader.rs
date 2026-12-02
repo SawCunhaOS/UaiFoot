@@ -277,6 +277,8 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
             cores: s.cores.clone(),
             forca: s.geracao.as_ref().map_or(0, |g| g.forca),
             confederacao: s.geracao.as_ref().map(|g| g.confederacao),
+            vaga: None,
+            resfriamento: None,
         };
         selecoes.insert(id, nation)?;
         if let Some(g) = &s.geracao {

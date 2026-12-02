@@ -13,7 +13,7 @@ pub mod player_rules;
 pub use career_rules::{
     AvaliacaoRules, BoardProfile, CbfRankingRules, CoachRankingWeights, ConfiancaRules,
     FaixaDivisao, IaRules, OfertasRules, PesosAtributos, PesosLicenca, PesosPassado,
-    RegrasCarreira, ReputacaoInicialRules,
+    RegrasCarreira, ReputacaoInicialRules, SelecaoRules,
 };
 pub use club_rules::RegrasClube;
 pub use competition::{

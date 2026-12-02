@@ -89,6 +89,9 @@ impl System for Career {
         let mut comandos = comandos_carreira(world, self.seed)?;
         // a danca das cadeiras vem depois da confianca do usuario
         comandos.extend(super::ai_coaches::run_ai_coach_carousel(world, self.seed)?);
+        comandos.extend(crate::national::run_national_appointments(
+            world, self.seed,
+        )?);
         Ok(comandos)
     }
 }
@@ -281,12 +284,16 @@ pub fn comandos_carreira(world: &World, seed: u64) -> Result<Vec<Command>, CoreE
                 .clubes
                 .get(clube)
                 .is_ok_and(|club| club.tecnico != coach_id),
-            crate::EmployerKind::Selecao(_) => false,
+            crate::EmployerKind::Selecao(nacao) => world
+                .clubes
+                .iter()
+                .any(|(_, k)| k.selecao == Some(nacao) && k.tecnico != coach_id),
         })
         .map(|(id, _)| Command::EfetivarContrato { contrato: id })
         .collect();
     let r = &world.regras_carreira()?.ofertas;
-    let abertas = |i: &InboxItem| i.proposta.is_some_and(|p| !p.processada);
+    let abertas =
+        |i: &InboxItem| i.tipo == InboxKind::Proposta && i.proposta.is_some_and(|p| !p.processada);
     let respondidas: Vec<(InboxItemId, &InboxItem)> = world
         .inbox
         .iter()
@@ -338,7 +345,7 @@ pub fn comandos_carreira(world: &World, seed: u64) -> Result<Vec<Command>, CoreE
     let ultima = world
         .inbox
         .iter()
-        .filter(|(_, i)| i.proposta.is_some())
+        .filter(|(_, i)| i.tipo == InboxKind::Proposta)
         .map(|(_, i)| i.criado_em)
         .max();
     let devida = match ultima {

@@ -173,6 +173,8 @@ pub enum InboxKind {
     Contrato,
     Diretoria,
     Delegacao,
+    /// Convite de uma selecao vaga; leva a `Proposta` com `clube` = a selecao.
+    ConviteSelecao,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]

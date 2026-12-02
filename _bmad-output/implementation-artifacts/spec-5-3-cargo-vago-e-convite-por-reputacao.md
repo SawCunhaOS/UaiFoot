@@ -2,7 +2,9 @@
 title: "Story 5.3: Cargo vago e convite por reputação"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+followup_review_recommended: false
+baseline_revision: 'a3aa7320fc10525e95d37e20a6da8ac94dc404f3'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -61,6 +63,17 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-02 — Review pass
+- verdicts: 4 camadas; achados de truncamento do diff pelo Blind Hunter tratados lendo a árvore.
+- findings:
+  - `[medium]` `patch` duas nações vagas escolhem o mesmo técnico da IA no mesmo dia (`VinculoDuplicado`) — corrigido: `run_national_appointments` mantém o conjunto de nomeados do dia e `nomear_ia` o exclui.
+  - `[medium]` `defer` convite aceito cujo `AceitarProposta` falha (usuário assinou em outro lugar) repete o erro todo dia e bloqueia a IA; vaga pode ficar aberta.
+  - `[medium]` `defer` `Career::run` -> `run_national_appointments` e filtros `abertas`/`ultima` sem teste via `Career`; erros dos comandos novos sem teste direto.
+  - `[medium]` `defer` nada abre vaga de seleção ainda (demissão/saída); motivo inferido por multa/rescisão — Story 5.6/5.4.
+  - `[low]` `defer` `regras_carreira()` com qualquer erro desliga as nomeações; `RegistrarResfriamento` sem validação; roteamento por clube em `aceitar_proposta`; varreduras diárias O(n); `TmpRef` por convenção.
+  - `[low]` `reject` `CommandError::InvalidOfferResponse`/`NationalOffer` ausentes no código — o spec usa nomes inexistentes; `InboxKind::ConviteSelecao` e `CoreError::InboxRespostaInvalida` cumprem o comportamento (sem pânico).
+  - `[low]` `reject` migração v32→v33 — padrão do projeto é bump + golden novo; nomes PT/EN misturados.
+
 ## Design Notes
 
 Na barreira `Career`, cada nação sem técnico avalia os técnicos ordenados pelo ranking mensal aplicando `required_reputation(nation.strength)` e `nation_affinity_bonus` (em pontos inteiros). Se o usuário for elegível e passar pelo fator de resfriamento (`cooldown_until > date`), emite-se `InboxItem` interruptor; em recusa ou expiração, a vaga passa imediatamente ao próximo técnico da IA elegível.
@@ -78,3 +91,12 @@ pub struct NationalCooldown {
 **Commands:**
 - `cargo test -p uaifoot-core national::appointment` -- expected: testes de vacância, reputação mínima, nacionalidade e cooldown passam
 - `cargo clippy --workspace --all-targets -- -D warnings` -- expected: zero warnings de clippy ou `disallowed_types`
+
+## Auto Run Result
+
+Status: done
+
+- Resumo: `SelecaoRules`, vaga/resfriamento em `Nation`, comandos e convite `ConviteSelecao`, `run_national_appointments` no `Career` (convite ao usuário qualificado, IA nomeia, resfriamento por recusa/prazo); `FORMAT_VERSION` 33.
+- Revisão: 1 patch aplicado, demais deferidos/rejeitados (ver log). Follow-up recomendado: false.
+- Verificação: worktree isolado só com os arquivos da 5.3: fmt, clippy -D warnings e 534 testes em release passaram antes do patch; após o patch, clippy e 14 testes de `national::appointment` passaram; `cargo deny` limpo segundo o subagente.
+- Riscos: vaga pode travar se o aceite falhar; nenhum produtor de vaga ainda; pool de candidatos da IA estreito (cai em técnico gerado); bindings.ts da UI precisa do variante `ConviteSelecao`.

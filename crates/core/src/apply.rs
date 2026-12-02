@@ -19,6 +19,7 @@ use crate::{
     InboxStatus, Liga, MatchId, NewEntity, OpcaoAjustavel, OrderKey, PlayerId, Ref, StadiumId,
     Sumula, SystemTag, TmpRef, UserCommand, VagasContinentais, World,
 };
+use crate::{NationId, NationalCooldown, NationalVacancy};
 
 const MORAL_MIN: i64 = 0;
 const MORAL_MAX: i64 = 100;
@@ -414,6 +415,29 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             let c = world.tecnicos.get_mut(coach)?;
             c.salario_mercado = Money(c.salario_mercado.0.saturating_add(delta).max(0));
         }
+        Command::AbrirVagaSelecao { nacao, motivo } => abrir_vaga(world, nacao, motivo)?,
+        Command::ContratarTecnicoSelecao {
+            tecnico,
+            nacao,
+            termos,
+        } => {
+            let kind = contratar_selecao(world, existing(tecnico)?, nacao, termos)?;
+            return Ok(Applied::Event {
+                priority: EventPriority::Feed,
+                kind,
+            });
+        }
+        Command::RegistrarResfriamento {
+            nacao,
+            ate,
+            penalty_bps,
+        } => {
+            world.selecoes.get_mut(nacao)?.resfriamento = Some(NationalCooldown {
+                nation: nacao,
+                until: ate,
+                penalty_bps,
+            });
+        }
         Command::DeltaPublico { clube, delta } => {
             let club = world.clubes.get_mut(clube)?;
             let fator = i64::from(club.fator_publico_bps).saturating_add(delta);
@@ -700,6 +724,18 @@ fn resolve(
             Some(AllocatedId::Coach(id)) => Command::ContratarTecnicoIa {
                 tecnico: Ref::Id(id),
                 clube,
+                termos,
+            },
+            _ => return Err(unresolved(tmp)),
+        },
+        Command::ContratarTecnicoSelecao {
+            tecnico: Ref::Tmp(tmp),
+            nacao,
+            termos,
+        } => match find(tmp) {
+            Some(AllocatedId::Coach(id)) => Command::ContratarTecnicoSelecao {
+                tecnico: Ref::Id(id),
+                nacao,
                 termos,
             },
             _ => return Err(unresolved(tmp)),
@@ -1036,7 +1072,7 @@ fn check_escolha(world: &World, clube: ClubId) -> Result<(), CoreError> {
 fn firmar(
     world: &mut World,
     coach: CoachId,
-    clube: ClubId,
+    employer: EmployerKind,
     termos: Termos,
     inicio: crate::Date,
 ) -> Result<ContractId, CoreError> {
@@ -1047,7 +1083,7 @@ fn firmar(
     let contrato = Contract {
         id,
         coach_id: coach,
-        employer: EmployerKind::Clube(clube),
+        employer,
         start_date: inicio,
         end_date: fim,
         salary: termos.salario,
@@ -1091,7 +1127,7 @@ fn escolher_clube(world: &mut World, clube: ClubId) -> Result<(), CoreError> {
         Money(f.orcamento_transferencias),
     );
     let inicio = world.data;
-    firmar(world, coach, clube, termos, inicio)?;
+    firmar(world, coach, EmployerKind::Clube(clube), termos, inicio)?;
     world.clubes.get_mut(clube)?.tecnico = coach;
     Ok(())
 }
@@ -1107,6 +1143,9 @@ fn aceitar_proposta(world: &mut World, item: InboxItemId) -> Result<(), CoreErro
     let coach = world
         .tecnico_do_usuario()
         .ok_or(invalida("sem tecnico do usuario"))?;
+    if let Some(nacao) = world.clubes.get(proposta.clube)?.selecao {
+        return aceitar_convite(world, item, coach, nacao, proposta.termos);
+    }
     let atual = world.contratos.iter().find_map(|(id, c)| {
         (c.coach_id == coach
             && c.end_date > world.data
@@ -1128,7 +1167,13 @@ fn aceitar_proposta(world: &mut World, item: InboxItemId) -> Result<(), CoreErro
         atual.map(|(id, _)| id),
     )?;
     let inicio = world.data.add_days(1)?;
-    let novo = firmar(world, coach, proposta.clube, proposta.termos, inicio)?;
+    let novo = firmar(
+        world,
+        coach,
+        EmployerKind::Clube(proposta.clube),
+        proposta.termos,
+        inicio,
+    )?;
     if let Some((antigo, velho)) = atual {
         // o vinculo antigo acaba onde o novo comeca: nunca dois clubes ativos
         let r = &world.regras_carreira()?.ofertas;
@@ -1151,6 +1196,7 @@ fn aceitar_proposta(world: &mut World, item: InboxItemId) -> Result<(), CoreErro
         .iter()
         .filter(|(id, i)| {
             *id != item
+                && i.tipo == InboxKind::Proposta
                 && i.proposta.is_some_and(|p| !p.processada)
                 && matches!(i.estado, InboxStatus::Pendente | InboxStatus::Respondido(_))
         })
@@ -1227,7 +1273,7 @@ fn contratar_ia(
     if ocupado {
         return Err(invalida("tecnico ou clube ja tem contrato"));
     }
-    firmar(world, coach, clube, termos, hoje)?;
+    firmar(world, coach, EmployerKind::Clube(clube), termos, hoje)?;
     let club = world.clubes.get_mut(clube)?;
     let trocou = club.tecnico != coach;
     club.tecnico = coach;
@@ -1241,10 +1287,9 @@ fn contratar_ia(
 /// A posse chegou: o clube do contrato passa a ter o tecnico.
 fn efetivar_contrato(world: &mut World, contrato: ContractId) -> Result<(), CoreError> {
     let c = *world.contratos.get(contrato)?;
-    let EmployerKind::Clube(clube) = c.employer else {
-        return Err(CoreError::PropostaInvalida {
-            motivo: "contrato de selecao nao assume clube",
-        });
+    let clube = match c.employer {
+        EmployerKind::Clube(clube) => clube,
+        EmployerKind::Selecao(nacao) => clube_da_selecao(world, nacao)?,
     };
     if c.start_date > world.data {
         return Err(CoreError::PropostaInvalida {
@@ -1252,6 +1297,91 @@ fn efetivar_contrato(world: &mut World, contrato: ContractId) -> Result<(), Core
         });
     }
     world.clubes.get_mut(clube)?.tecnico = c.coach_id;
+    Ok(())
+}
+
+/// O clube que representa a selecao da `nacao`.
+fn clube_da_selecao(world: &World, nacao: NationId) -> Result<ClubId, CoreError> {
+    world
+        .clubes
+        .iter()
+        .find_map(|(id, c)| (c.selecao == Some(nacao)).then_some(id))
+        .ok_or(CoreError::NotFound {
+            kind: "Selecao",
+            id: nacao.0,
+        })
+}
+
+fn abrir_vaga(
+    world: &mut World,
+    nacao: NationId,
+    motivo: crate::VacancyReason,
+) -> Result<(), CoreError> {
+    clube_da_selecao(world, nacao)?;
+    let hoje = world.data;
+    let n = world.selecoes.get_mut(nacao)?;
+    if n.vaga.is_some() {
+        return Err(CoreError::AcaoInvalida {
+            motivo: "o cargo ja esta vago",
+        });
+    }
+    n.vaga = Some(NationalVacancy {
+        desde: hoje,
+        motivo,
+    });
+    Ok(())
+}
+
+/// A IA firma o contrato de selecao (posse hoje) e a vaga fecha. Devolve o
+/// evento da troca de comando.
+fn contratar_selecao(
+    world: &mut World,
+    coach: CoachId,
+    nacao: NationId,
+    termos: Termos,
+) -> Result<GameEventKind, CoreError> {
+    let invalida = |motivo| CoreError::PropostaInvalida { motivo };
+    if world.tecnicos.get(coach)?.controle != Controle::Ia {
+        return Err(invalida("tecnico nao e da IA"));
+    }
+    let clube = clube_da_selecao(world, nacao)?;
+    let hoje = world.data;
+    if world.selecoes.get(nacao)?.vaga.is_none() {
+        return Err(invalida("o cargo nao esta vago"));
+    }
+    let employer = EmployerKind::Selecao(nacao);
+    validar_vinculo(world, coach, employer, false, None)?;
+    firmar(world, coach, employer, termos, hoje)?;
+    world.selecoes.get_mut(nacao)?.vaga = None;
+    world.clubes.get_mut(clube)?.tecnico = coach;
+    Ok(GameEventKind::TecnicoContratado {
+        clube,
+        tecnico: coach,
+    })
+}
+
+/// O usuario aceitou o convite: contrato de selecao com posse em D+1; a vaga
+/// fecha ja, e o item vira tratado.
+fn aceitar_convite(
+    world: &mut World,
+    item: InboxItemId,
+    coach: CoachId,
+    nacao: NationId,
+    termos: Termos,
+) -> Result<(), CoreError> {
+    if world.selecoes.get(nacao)?.vaga.is_none() {
+        return Err(CoreError::PropostaInvalida {
+            motivo: "o cargo nao esta vago",
+        });
+    }
+    let employer = EmployerKind::Selecao(nacao);
+    validar_vinculo(world, coach, employer, false, None)?;
+    let inicio = world.data.add_days(1)?;
+    firmar(world, coach, employer, termos, inicio)?;
+    world.selecoes.get_mut(nacao)?.vaga = None;
+    if let Some(p) = world.inbox.get_mut(item)?.proposta.as_mut() {
+        p.processada = true;
+    }
     Ok(())
 }
 
@@ -1294,7 +1424,7 @@ fn create(world: &mut World, entity: NewEntity) -> Result<AllocatedId, CoreError
         NewEntity::Inbox(mut item) => {
             if let Some(proposta) = &item.proposta {
                 world.clubes.get(proposta.clube)?;
-                if item.tipo != InboxKind::Proposta {
+                if !matches!(item.tipo, InboxKind::Proposta | InboxKind::ConviteSelecao) {
                     return Err(CoreError::InboxItemInvalido {
                         motivo: "proposta em item que nao e Proposta",
                     });

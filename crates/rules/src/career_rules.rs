@@ -28,6 +28,65 @@ pub struct RegrasCarreira {
     /// Ranking mensal de tecnicos: pesos da pontuacao, reputacao e salario.
     #[serde(default)]
     pub ranking_tecnicos: CoachRankingWeights,
+    /// Cargo vago de selecao: reputacao exigida, nacionalidade e resfriamento.
+    #[serde(default)]
+    pub selecao: SelecaoRules,
+}
+
+/// Convite de selecao por reputacao. Tudo inteiro; `*_bps` sao pontos-base.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct SelecaoRules {
+    /// Reputacao exigida de uma selecao de forca `0`.
+    pub reputacao_base: u16,
+    /// Reputacao exigida a mais por ponto de forca (`1..=100`).
+    pub reputacao_por_forca: u16,
+    /// Pontos de reputacao somados ao candidato do proprio pais da selecao.
+    pub bonus_nacionalidade: u16,
+    /// Dias, a partir da recusa, em que a selecao desconfia do usuario.
+    pub resfriamento_dias: u16,
+    /// Dentro do resfriamento, a chance de novo convite cai este tanto.
+    pub penalidade_bps: u16,
+    /// Dias que o convite fica aberto antes de a politica padrao recusar.
+    pub prazo_dias: u16,
+    /// Duracao do contrato: o ciclo de Copa.
+    pub duracao_anos: u8,
+    /// Salario anual, em centavos, por ponto de forca da selecao.
+    pub salario_por_forca: i64,
+}
+
+impl Default for SelecaoRules {
+    fn default() -> Self {
+        Self {
+            reputacao_base: 1_000,
+            reputacao_por_forca: 60,
+            bonus_nacionalidade: 1_500,
+            resfriamento_dias: 365,
+            penalidade_bps: 7_500,
+            prazo_dias: 7,
+            duracao_anos: 4,
+            salario_por_forca: 6_000_000,
+        }
+    }
+}
+
+impl SelecaoRules {
+    /// Reputacao minima (pontos-base, presa em `10_000`) para a selecao de
+    /// `forca` considerar um tecnico.
+    pub fn required_reputation(&self, forca: u8) -> u16 {
+        let total =
+            u32::from(self.reputacao_base) + u32::from(self.reputacao_por_forca) * u32::from(forca);
+        total.min(10_000) as u16
+    }
+
+    /// Bonus de reputacao do tecnico de `pais_do_tecnico` para a selecao.
+    pub fn nation_affinity_bonus(&self, mesmo_pais: bool) -> u16 {
+        if mesmo_pais {
+            self.bonus_nacionalidade
+        } else {
+            0
+        }
+    }
 }
 
 /// Ranking nacional de tecnicos (todo dia 1o). Pontuacao em milesimos inteiros;

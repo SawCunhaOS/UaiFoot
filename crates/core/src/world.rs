@@ -38,6 +38,7 @@
 //! | `inbox` (criacao e resposta do usuario) | etapa `ComandosDoUsuario`           |
 //! | `inbox` (expiracao pela politica padrao) | etapa `DayReport`                |
 //! | `contratos`                | etapa `Career`                                    |
+//! | `selecoes[].vaga` e `.resfriamento` | etapa `Career`                           |
 //! | `clubes[].tecnico`         | etapa `Career`                                    |
 //! | `inbox` (propostas)        | etapa `Career`                                    |
 //! | `season`                   | etapa `Virada`                                    |
@@ -284,10 +285,12 @@ pub enum Campo {
     InboxProposta,
     /// O ultimo relatorio de fim de temporada de cada tecnico.
     RelatorioTemporada,
+    /// Vaga e resfriamento do cargo de cada selecao.
+    SelecaoCargo,
 }
 
 impl Campo {
-    pub const ALL: [Self; 39] = [
+    pub const ALL: [Self; 40] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -327,6 +330,7 @@ impl Campo {
         Self::ClubeTecnico,
         Self::InboxProposta,
         Self::RelatorioTemporada,
+        Self::SelecaoCargo,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -357,7 +361,7 @@ impl Campo {
             | Self::Estadios
             | Self::EstadioCapacidade => Dono::Etapa(Stage::Club),
             Self::InboxExpiracao => Dono::Etapa(Stage::DayReport),
-            Self::Contratos | Self::ClubeTecnico | Self::InboxProposta => {
+            Self::Contratos | Self::ClubeTecnico | Self::InboxProposta | Self::SelecaoCargo => {
                 Dono::Etapa(Stage::Career)
             }
             Self::Temporada

@@ -818,6 +818,7 @@ fn every_mutable_field_has_one_owner() -> TestResult {
             (Campo::ClubeTecnico, Dono::Etapa(Stage::Career)),
             (Campo::InboxProposta, Dono::Etapa(Stage::Career)),
             (Campo::RelatorioTemporada, Dono::Etapa(Stage::Virada)),
+            (Campo::SelecaoCargo, Dono::Etapa(Stage::Career)),
         ]
     );
     Ok(())

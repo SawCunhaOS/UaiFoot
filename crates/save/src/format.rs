@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 32;
+pub const FORMAT_VERSION: u32 = 33;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 /// Teto do arquivo com 30 temporadas jogadas (NFR-4).
@@ -70,8 +70,14 @@ pub fn encode(save: &SaveFile) -> Result<Vec<u8>, SaveError> {
     Ok(bytes)
 }
 
-/// Le bytes nao confiaveis: erro, nunca panico.
-pub fn decode(bytes: &[u8]) -> Result<SaveFile, SaveError> {
+/// Le apenas [`MAGIC`], `format_version` e [`SaveHeader`] sem descomprimir o
+/// corpo LZ4. Util para listar slots rapidamente mantendo validacao de versao.
+pub fn decode_header(bytes: &[u8]) -> Result<SaveHeader, SaveError> {
+    let (header, _) = decode_header_and_body(bytes)?;
+    Ok(header)
+}
+
+fn decode_header_and_body(bytes: &[u8]) -> Result<(SaveHeader, &[u8]), SaveError> {
     let Some(rest) = bytes.strip_prefix(&MAGIC) else {
         return Err(if MAGIC.starts_with(bytes) {
             SaveError::Truncado
@@ -83,6 +89,12 @@ pub fn decode(bytes: &[u8]) -> Result<SaveFile, SaveError> {
     let (version, _) = postcard::take_from_bytes(rest)?;
     checar_versao(version)?;
     let (header, body): (SaveHeader, _) = postcard::take_from_bytes(rest)?;
+    Ok((header, body))
+}
+
+/// Le bytes nao confiaveis: erro, nunca panico.
+pub fn decode(bytes: &[u8]) -> Result<SaveFile, SaveError> {
+    let (header, body) = decode_header_and_body(bytes)?;
 
     let (size, compressed) = body.split_first_chunk().ok_or(SaveError::Truncado)?;
     let size = u32::from_le_bytes(*size);
@@ -385,6 +397,7 @@ mod tests {
                 confianca: Default::default(),
                 ia: Default::default(),
                 ranking_tecnicos: Default::default(),
+                selecao: Default::default(),
             },
             clubes: RegrasClube {
                 estrangeiros_por_partida: 5,
@@ -644,6 +657,8 @@ mod tests {
                     cores,
                     forca: 80,
                     confederacao: Some(uaifoot_core::Confederation::Conmebol),
+                    vaga: None,
+                    resfriamento: None,
                 },
             )?,
             estadios: one(
