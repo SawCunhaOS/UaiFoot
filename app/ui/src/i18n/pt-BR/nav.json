@@ -34,7 +34,11 @@
     "shortcutsButtonAria": "Atalhos de teclado",
     "savesButton": "Saves",
     "advanceButton": "Avançar",
-    "advanceButtonAria": "Avançar o calendário"
+    "advanceButtonAria": "Avançar o calendário",
+    "themeButtonAria": "Alternar tema claro e escuro",
+    "nextHome": "Casa vs {{club}} ({{date}})",
+    "nextAway": "Fora vs {{club}} ({{date}})",
+    "pending": "Decisões pendentes"
   },
   "advance": {
     "menuAria": "Opções de avanço",
@@ -90,5 +94,12 @@
     "newGameBody": "Inicie uma carreira para abrir o painel de gestão do clube.",
     "proposalsTitle": "Propostas de clube",
     "proposalsBody": "Escolha um clube para assumir o comando da equipe."
+  },
+  "home": {
+    "tagline": "Gestão de futebol: carreira de décadas, mundo vivo, tudo offline no seu computador.",
+    "menu": "Menu inicial",
+    "newGame": "Novo jogo",
+    "load": "Carregar jogo",
+    "about": "Sobre"
   }
 }

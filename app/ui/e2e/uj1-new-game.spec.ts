@@ -16,6 +16,7 @@ test.describe('UJ-1: Novo jogo -> ficha -> proposta escolhida -> Inicio (1366x76
     const consoleGuard = attachConsoleGuard(page);
 
     await page.goto('/');
+    await page.getByRole('link', { name: /Novo jogo/i }).click();
     await expect(page).toHaveURL(/\/novo-jogo$/);
     await expect(page.getByTestId('novo-jogo-screen')).toBeVisible();
     await expect(page.getByTestId('pack-step')).toBeVisible();

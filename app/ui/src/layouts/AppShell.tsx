@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, Outlet, useRouter, useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import '@/i18n';
@@ -12,6 +12,11 @@ import { useGlobalShortcuts } from '@/shortcuts';
 import { ShortcutsHelpModal } from '@/components/ShortcutsHelpModal';
 import { ProgressModal } from '@/components/ProgressModal';
 import type { AdvanceController } from '@/api/useAdvance';
+import { GameClientContext } from '@/client/GameClient';
+import { ClubCrest } from '@/components/ClubCrest';
+import { weekday } from '@/format/date';
+import { useOptionalTheme } from '@/theme/ThemeProvider';
+import { NewsBar } from './NewsBar';
 import { useSessionStore } from '@/state/sessionStore';
 
 // Trilha pathname por indice do historico (sobrevive a remontagens do shell).
@@ -51,6 +56,26 @@ export function AppShell({
   const unreadInboxCount = useSessionStore((s) => s.unreadInboxCount);
   const sessionMilestone = useSessionStore((s) => s.milestone);
   const sessionOnAdvance = useSessionStore((s) => s.onAdvance);
+
+  const client = useContext(GameClientContext);
+  const theme = useOptionalTheme();
+  const toggleTheme = () => {
+    if (!theme) {
+      return;
+    }
+    theme.toggleTheme();
+    void client?.settings.update?.({ theme: theme.theme === 'dark' ? 'light' : 'dark' });
+  };
+  const crest = (size: number) =>
+    activeClub?.escudo && (
+      <ClubCrest
+        escudo={activeClub.escudo}
+        clubName={activeClub.name}
+        hostPackId={activeClub.escudo.type === 'pack' ? activeClub.escudo.data.packId : null}
+        size={size}
+        decorative
+      />
+    );
 
   const effectiveMilestone = milestoneProp ?? sessionMilestone ?? CURRENT_MILESTONE;
 
@@ -169,9 +194,12 @@ export function AppShell({
     <div className="uaifoot-app-shell uaifoot-screen-animate" data-testid="app-shell">
       <aside className="uaifoot-sidebar">
         <div className="uaifoot-sidebar-brand">
-          <div className="uaifoot-display uaifoot-sidebar-title">{t('appName')}</div>
-          <div className="uaifoot-muted uaifoot-sidebar-season" data-testid="sidebar-season">
-            {t('sidebar.seasonLabel', { season })}
+          {crest(36)}
+          <div>
+            <div className="uaifoot-display uaifoot-sidebar-title">{t('appName')}</div>
+            <div className="uaifoot-muted uaifoot-sidebar-season" data-testid="sidebar-season">
+              {t('sidebar.seasonLabel', { season })}
+            </div>
           </div>
         </div>
 
@@ -194,6 +222,7 @@ export function AppShell({
                     aria-current={isActive ? 'page' : undefined}
                     data-testid={`nav-item-${section.id}`}
                   >
+                    <span aria-hidden="true">{section.icon}</span>
                     <span className="uaifoot-nav-item-label">
                       {t(`sections.${section.i18nKey}`)}
                     </span>
@@ -201,11 +230,6 @@ export function AppShell({
                       <span className="uaifoot-nav-badge" data-testid="nav-inbox-badge">
                         {unreadInboxCount}
                       </span>
-                    )}
-                    {section.digit && (
-                      <kbd className="uaifoot-kbd uaifoot-nav-kbd" aria-hidden="true">
-                        {section.digit}
-                      </kbd>
                     )}
                   </Link>
                 );
@@ -217,6 +241,7 @@ export function AppShell({
 
       <header className="uaifoot-topbar uaifoot-topbar-glass" data-testid="app-topbar">
         <div className="uaifoot-topbar-left">
+          {crest(30)}
           <div className="uaifoot-topbar-club">
             <span className="uaifoot-topbar-club-name" data-testid="topbar-club-name">
               {activeClub ? activeClub.name : t('topbar.noClub')}
@@ -226,8 +251,8 @@ export function AppShell({
             </span>
           </div>
 
-          <span className="uaifoot-mono uaifoot-topbar-date" data-testid="topbar-date">
-            {currentDate}
+          <span className="uaifoot-mono uaifoot-topbar-date">
+            {weekday(currentDate)} <span data-testid="topbar-date">{currentDate}</span>
           </span>
 
           <div className="uaifoot-topbar-next" data-testid="topbar-next-commitment">
@@ -240,6 +265,18 @@ export function AppShell({
           <Link to="/saves" className="uaifoot-btn" data-testid="topbar-saves-link">
             {t('topbar.savesButton')}
           </Link>
+
+          {theme && (
+            <button
+              type="button"
+              className="uaifoot-topbar-help-btn"
+              aria-label={t('topbar.themeButtonAria')}
+              onClick={toggleTheme}
+              data-testid="topbar-theme-btn"
+            >
+              <span aria-hidden="true">🌓</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -254,9 +291,16 @@ export function AppShell({
           </button>
 
           {advance?.blockedReason && (
-            <span className="uaifoot-muted" role="status" data-testid="topbar-advance-blocked">
-              {advance.blockedReason}
-            </span>
+            <Link
+              to="/caixa-entrada"
+              className="uaifoot-btn uaifoot-btn-warning"
+              role="status"
+              title={advance.blockedReason}
+              data-testid="topbar-advance-blocked"
+            >
+              <span aria-hidden="true">⏸</span> {t('topbar.pending')}
+              <span className="uaifoot-sr-only">: {advance.blockedReason}</span>
+            </Link>
           )}
 
           <button
@@ -317,6 +361,8 @@ export function AppShell({
           {children ?? <Outlet />}
         </div>
       </main>
+
+      <NewsBar />
 
       {advance && (
         <ProgressModal

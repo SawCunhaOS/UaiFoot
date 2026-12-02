@@ -124,11 +124,11 @@ describe('Caixa de entrada', () => {
     // com urgentes o filtro abre em Urgentes
     expect(screen.getAllByTestId('inbox-card')).toHaveLength(2);
     expect(screen.getAllByTestId('inbox-urgent-mark')).toHaveLength(2);
-    fireEvent.click(screen.getByRole('tab', { name: /Todos/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /Todas/ }));
     expect(screen.getAllByTestId('inbox-card')).toHaveLength(3);
     const first = within(screen.getAllByTestId('inbox-card')[0]!);
     expect(first.getByText('Diretoria')).toBeInTheDocument();
-    expect(first.getByTestId('inbox-deadline')).toHaveTextContent('2026-03-06');
+    expect(first.getByTestId('inbox-deadline')).toHaveTextContent('06/03/2026');
     expect(first.getByRole('button', { name: 'Ciente' })).toBeInTheDocument();
   });
 
@@ -136,7 +136,7 @@ describe('Caixa de entrada', () => {
     view = viewOf([item(1, { urgent: true })], 1);
     renderScreen();
     fireEvent.click(await screen.findByRole('button', { name: 'Ciente' }));
-    fireEvent.click(await screen.findByRole('tab', { name: /Todos/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Todas/ }));
     await waitFor(() =>
       expect(screen.getByTestId('inbox-result')).toHaveTextContent('Resposta registrada: Ciente'),
     );
@@ -176,7 +176,7 @@ describe('Caixa de entrada', () => {
     expect(await screen.findByTestId('inbox-card')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /Urgentes/ }));
     expect(await screen.findByText('Sem urgentes')).toBeInTheDocument();
-    expect(screen.getByTestId('inbox-count')).toHaveTextContent('0 decisão pendente');
+    expect(screen.getByTestId('inbox-count')).toHaveTextContent('Nenhuma decisão pendente');
     cleanup();
     view = viewOf([], 0);
     renderScreen();
@@ -200,7 +200,7 @@ describe('Caixa de entrada', () => {
       });
     view = viewOf([indireta('conviteSelecao', 1), indireta('convocacao', 2), trocaItem(3)], 0);
     renderScreen();
-    fireEvent.click(await screen.findByRole('tab', { name: /Todos/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Todas/ }));
     const [convite, convocacao, proposta] = screen.getAllByTestId('inbox-card');
     expect(within(convite!).queryByRole('link')).toBeNull();
     expect(within(convite!).getAllByText(/fora da caixa/)).toHaveLength(1);
@@ -234,7 +234,7 @@ describe('Caixa de entrada', () => {
     await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).toBeNull());
     expect(await screen.findAllByText(/Esse item pode ter vencido/)).toHaveLength(1);
     // trocar o filtro limpa o aviso
-    fireEvent.click(screen.getByRole('tab', { name: /Todos/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /Todas/ }));
     expect(screen.queryByText(/Esse item pode ter vencido/)).toBeNull();
   });
 
@@ -256,7 +256,7 @@ describe('Caixa de entrada', () => {
       0,
     );
     renderScreen();
-    fireEvent.click(await screen.findByRole('tab', { name: /Todos/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Todas/ }));
     const [a, b, c] = screen.getAllByTestId('inbox-card');
     expect(within(a!).getByTestId('inbox-result').textContent).not.toMatch(/: \./);
     expect(within(b!).getByRole('heading', { name: 'Proposta recebida' })).toBeInTheDocument();

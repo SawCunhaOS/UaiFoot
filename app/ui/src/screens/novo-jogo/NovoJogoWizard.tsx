@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
 import '@/i18n';
+import { PageHeader } from '@/components/PageHeader';
 import { useNewGame, useNewGamePreview } from '@/api/useNewGame';
 import { ProgressModal } from '@/components/ProgressModal';
 import {
@@ -47,9 +48,11 @@ export interface NovoJogoWizardProps {
   /** Etapa da ficha, injetada pela rota (telas nao importam outras telas). */
   FichaStep: ComponentType<FichaTecnicoStepProps>;
   onCreated?: () => void;
+  /** Volta a tela inicial; sem rota, o botao nao aparece. */
+  onBack?: () => void;
 }
 
-export function NovoJogoWizard({ FichaStep, onCreated }: NovoJogoWizardProps) {
+export function NovoJogoWizard({ FichaStep, onCreated, onBack }: NovoJogoWizardProps) {
   const { t } = useTranslation('novoJogo');
   const draft = useUiStore((s) => s.draft);
   const patchDraft = useUiStore((s) => s.patchDraft);
@@ -139,11 +142,20 @@ export function NovoJogoWizard({ FichaStep, onCreated }: NovoJogoWizardProps) {
   return (
     <main className="uaifoot-shell-container" data-testid="novo-jogo-screen">
       <section className="uaifoot-card" style={{ display: 'grid', gap: 'var(--space-md)' }}>
-        <h1>{t('titulo')}</h1>
-        <p className="uaifoot-muted">{t('subtitulo')}</p>
+        <PageHeader
+          title={t('titulo')}
+          subtitle={t('subtitulo')}
+          actions={
+            onBack && (
+              <button type="button" onClick={onBack}>
+                {t('voltarInicio')}
+              </button>
+            )
+          }
+        />
         <ol aria-label={t('etapasLabel')} className="uaifoot-row-wrap" style={{ listStyle: 'none', padding: 0 }}>
           {etapas.map((e, i) => (
-            <li key={e} aria-current={e === etapa ? 'step' : undefined} className="uaifoot-badge">
+            <li key={e} aria-current={e === etapa ? 'step' : undefined} className={e === etapa ? 'uaifoot-badge uaifoot-badge-success' : 'uaifoot-badge'}>
               {i + 1}. {t(`etapa.${e}`)}
             </li>
           ))}
@@ -151,6 +163,7 @@ export function NovoJogoWizard({ FichaStep, onCreated }: NovoJogoWizardProps) {
 
         {etapa === 'pack' && (
           <section style={{ display: 'grid', gap: 'var(--space-md)' }} data-testid="pack-step">
+            <div className="uaifoot-two-cols">
             <label htmlFor={packId} style={{ display: 'grid', gap: 'var(--space-xs)' }}>
               <span>{t('pack.packLabel')}</span>
               <input
@@ -182,6 +195,7 @@ export function NovoJogoWizard({ FichaStep, onCreated }: NovoJogoWizardProps) {
                 }}
               />
             </label>
+            </div>
             <p className="uaifoot-muted">{t('pack.seedAjuda')}</p>
             {seedErro && (
               <p id={seedErrId} role="alert" data-testid="erro-seed">

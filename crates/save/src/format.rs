@@ -800,7 +800,7 @@ mod tests {
                     clube: ClubId(1),
                     escalacao,
                 },
-                UserCommand::DefinirNumeracao {
+                UserCommand::DefinirNumero {
                     clube: ClubId(1),
                     jogador: PlayerId(4),
                     numero: 9,

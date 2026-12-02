@@ -37,7 +37,7 @@ fn definir(clube: ClubId, escalacao: Escalacao) -> Command {
 }
 
 fn numerar(jogador: u32, numero: u8) -> Command {
-    Command::Enqueue(UserCommand::DefinirNumeracao {
+    Command::Enqueue(UserCommand::DefinirNumero {
         clube: CASA,
         jogador: PlayerId(jogador),
         numero,
@@ -353,18 +353,19 @@ fn ineligible_players_are_rejected_without_changing_the_world() -> TestResult {
 }
 
 #[test]
-fn shirt_numbers_never_repeat_even_across_the_queue() -> TestResult {
+fn shirt_numbers_swap_and_never_repeat_across_the_queue() -> TestResult {
     let mut world = mundo()?;
     apply(&mut world, numerar(5, 10))?;
-    let repetida = Err(CoreError::DuplicateShirtNumber {
-        clube: 0,
-        numero: 10,
-    });
-    // a camisa ainda esta so na fila
-    assert_eq!(apply(&mut world, numerar(2, 10)), repetida);
-    // liberada antes na fila, pode; a ordem de envio vale na aplicacao
-    apply(&mut world, numerar(5, 11))?;
+    apply(&mut world, numerar(2, 7))?;
+    // a 10 esta so na fila: os dois permutam, na ordem de envio
     apply(&mut world, numerar(2, 10))?;
+    assert_eq!(
+        numeracao_prevista(&world, CASA)?,
+        [(PlayerId(2), 10), (PlayerId(5), 7)].into()
+    );
+    // quem nao tinha camisa toma a do dono, que fica sem
+    apply(&mut world, numerar(3, 7))?;
+    let antes = world.clone();
     for (comando, erro) in [
         (numerar(3, 0), CoreError::InvalidShirtNumber { numero: 0 }),
         (
@@ -375,7 +376,9 @@ fn shirt_numbers_never_repeat_even_across_the_queue() -> TestResult {
     ] {
         assert_eq!(apply(&mut world, comando), Err(erro));
     }
+    assert_eq!(world, antes);
     check_options(&world)?;
+    let prevista = numeracao_prevista(&world, CASA)?;
     let matches = MatchDay { seed: 1 };
     run_day(
         &mut world,
@@ -386,11 +389,8 @@ fn shirt_numbers_never_repeat_even_across_the_queue() -> TestResult {
             &Career { seed: 1 },
         ),
     )?;
-    assert_eq!(
-        world.clubes.get(CASA)?.numeracao,
-        [(PlayerId(2), 10), (PlayerId(5), 11)].into()
-    );
-    assert_eq!(apply(&mut world, numerar(3, 10)), repetida);
+    assert_eq!(world.clubes.get(CASA)?.numeracao, prevista);
+    assert_eq!(prevista, [(PlayerId(2), 10), (PlayerId(3), 7)].into());
     assert!(Stage::ALL.starts_with(&[Stage::ComandosDoUsuario, Stage::MatchDay]));
     Ok(())
 }
@@ -609,22 +609,15 @@ fn load_checks_the_queued_tactic_commands() -> TestResult {
         check_options(&ruim),
         Err(CoreError::PlayerIneligible { jogador: 11 })
     );
-    // a camisa so se repete entre os dois comandos da fila
     let mut ruim = world;
-    for jogador in [PlayerId(1), titular] {
-        ruim.comandos_do_usuario
-            .push(UserCommand::DefinirNumeracao {
-                clube: CASA,
-                jogador,
-                numero: 8,
-            });
-    }
+    ruim.comandos_do_usuario.push(UserCommand::DefinirNumero {
+        clube: CASA,
+        jogador: titular,
+        numero: 100,
+    });
     assert_eq!(
         check_options(&ruim),
-        Err(CoreError::DuplicateShirtNumber {
-            clube: 0,
-            numero: 8,
-        })
+        Err(CoreError::InvalidShirtNumber { numero: 100 })
     );
     Ok(())
 }

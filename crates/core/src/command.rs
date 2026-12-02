@@ -40,8 +40,8 @@ pub enum UserCommand {
     DefinirOpcao(OpcaoAjustavel),
     /// Grava a tatica do clube, usada a partir do proximo jogo.
     DefinirEscalacao { clube: ClubId, escalacao: Escalacao },
-    /// Da a camisa `numero` a um jogador do clube.
-    DefinirNumeracao {
+    /// Da a camisa `numero` a um jogador do clube, permutando com o dono dela.
+    DefinirNumero {
         clube: ClubId,
         jogador: PlayerId,
         numero: u8,
@@ -167,8 +167,8 @@ pub enum Command {
     EncerrarPosJogo,
     /// Grava a tatica do clube; inelegivel ou escalacao invalida e erro.
     DefinirEscalacao { clube: ClubId, escalacao: Escalacao },
-    /// Grava um numero de camisa; repetido no clube e erro.
-    DefinirNumeracao {
+    /// Grava um numero de camisa; se ja tem dono, os dois permutam.
+    DefinirNumero {
         clube: ClubId,
         jogador: PlayerId,
         numero: u8,
@@ -359,7 +359,7 @@ pub enum CommandKindTag {
     RegistrarAtuacaoDia,
     EncerrarPosJogo,
     DefinirEscalacao,
-    DefinirNumeracao,
+    DefinirNumero,
     RegistrarNotasPartida,
     RegistrarNotaJogador,
     AbrirFase,
@@ -424,7 +424,7 @@ impl Command {
             Self::RegistrarAtuacaoDia { .. } => CommandKindTag::RegistrarAtuacaoDia,
             Self::EncerrarPosJogo => CommandKindTag::EncerrarPosJogo,
             Self::DefinirEscalacao { .. } => CommandKindTag::DefinirEscalacao,
-            Self::DefinirNumeracao { .. } => CommandKindTag::DefinirNumeracao,
+            Self::DefinirNumero { .. } => CommandKindTag::DefinirNumero,
             Self::RegistrarNotasPartida { .. } => CommandKindTag::RegistrarNotasPartida,
             Self::RegistrarNotaJogador { .. } => CommandKindTag::RegistrarNotaJogador,
             Self::AbrirFase { .. } => CommandKindTag::AbrirFase,
@@ -520,7 +520,7 @@ impl Command {
             | Self::EncerrarPosJogo
             // sem entidade na chave: a ordem da fila do usuario se mantem
             | Self::DefinirEscalacao { .. }
-            | Self::DefinirNumeracao { .. }
+            | Self::DefinirNumero { .. }
             | Self::SetContinentalSlots(_)
             | Self::SetCbfRanking(_)
             | Self::AdvanceSeason { .. }

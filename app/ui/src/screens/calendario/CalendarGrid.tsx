@@ -2,6 +2,7 @@ import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import '@/i18n';
 import type { CalendarDayEntry, CommitmentKind } from '@/client/types';
+import { useSessionStore } from '@/state/sessionStore';
 import { KIND_BADGE } from './EventItem';
 
 const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const;
@@ -26,6 +27,15 @@ export function CalendarGrid(props: CalendarGridProps) {
   const { days, today, selected, cursor, stale, label, onCursor, onSelect, onMonth } = props;
   const { t } = useTranslation('calendar');
   const ref = useRef<HTMLTableElement>(null);
+  const myClub = useSessionStore((s) => s.activeClub?.id);
+  /** `C Adversario` (em casa) ou `F Adversario`, quando o jogo e do meu clube. */
+  const opponent = (entry: CalendarDayEntry, kind: CommitmentKind) => {
+    const matchup = entry.events.find((e) => e.kind === kind)?.matchup;
+    if (!matchup) return null;
+    if (String(matchup.home.id) === myClub) return t('cell.home', { club: matchup.away.name });
+    if (String(matchup.away.id) === myClub) return t('cell.away', { club: matchup.home.name });
+    return null;
+  };
   /** Mover o foco para o `cursor` assim que a grade dele estiver na tela. */
   const focusRequest = useRef(false);
 
@@ -128,10 +138,17 @@ export function CalendarGrid(props: CalendarGridProps) {
                     onClick={() => onSelect(entry)}
                     onKeyDown={(e) => onKeyDown(e, entry.day)}
                   >
-                    <span className="uaifoot-mono">{entry.day}</span>
+                    <span className="uaifoot-calendar-day-top">
+                      <span className="uaifoot-mono">{entry.day}</span>
+                      {(isToday || kinds.length === 0) && (
+                        <span className="uaifoot-calendar-mark" aria-hidden="true">
+                          {t(isToday ? 'todayMark' : 'dayFree')}
+                        </span>
+                      )}
+                    </span>
                     {kinds.map(([kind, n]) => (
-                      <span key={kind} className={KIND_BADGE[kind]}>
-                        {t(`kinds.${kind}.short`)}
+                      <span key={kind} className={`${KIND_BADGE[kind]} uaifoot-calendar-chip`}>
+                        {(n === 1 && opponent(entry, kind)) || t(`kinds.${kind}.short`)}
                         {n > 1 && ` ×${n}`}
                       </span>
                     ))}

@@ -190,10 +190,10 @@ describe('Story 6.3: AppShell, MatchShell, rotas e atalhos', () => {
   });
 
   it('redireciona / e rotas protegidas (incluindo partida) conforme o estado da sessao', async () => {
-    // Sem save: / -> /novo-jogo
+    // Sem save: / mostra a tela inicial
     const first = renderWithRouter(['/']);
-    expect(await screen.findByTestId('novo-jogo-screen')).toBeInTheDocument();
-    expect(first.router.state.location.pathname).toBe('/novo-jogo');
+    expect(await screen.findByTestId('tela-inicial')).toBeInTheDocument();
+    expect(first.router.state.location.pathname).toBe('/');
     expect(screen.queryByTestId('app-shell')).not.toBeInTheDocument();
 
     cleanup();

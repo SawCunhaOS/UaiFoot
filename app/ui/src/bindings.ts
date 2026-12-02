@@ -426,6 +426,9 @@ export type PadraoVisual = "lisa" | "listras" | "faixa" | "diagonal" | "meio";
 /**  Setor de campo de um atleta nos premios de fim de temporada. */
 export type PlayerSectorDto = "goleiro" | "defesa" | "meio" | "ataque";
 
+/**  A faixa qualitativa de potencial de um junior. */
+export type PotentialBandDto = "medio" | "alto" | "muitoAlto";
+
 /**  A meta curta da diretoria, quando ha alerta ou ultimato. */
 export type PressureKindDto = "alert" | "ultimatum";
 
@@ -555,6 +558,52 @@ export type ShortGoalDto = {
 	gamesRemaining: number,
 };
 
+/**  Uma linha da tela Elenco. */
+export type SquadPlayerDto = {
+	id: number,
+	/**  A camisa como estara com os comandos ainda na fila. */
+	shirtNumber: number | null,
+	/**  Codigo da primeira posicao natural (`GOL`, `ZAG`, ...). */
+	pos: string,
+	sector: PlayerSectorDto,
+	name: string,
+	isCaptain: boolean,
+	/**  Ids do catalogo de caracteristicas (ate 2). */
+	traits: string[],
+	age: number,
+	/**  Forca na posicao `pos`, `0..=100`. */
+	overall: number,
+	/**  Media da temporada em decimos de estrela; `None` = `s/n`. */
+	avgRatingTenths: number | null,
+	condition: number,
+	/**  Abaixo da condicao de rodizio das regras. */
+	tired: boolean,
+	morale: number,
+	statusTag: SquadStatusDto,
+	/**  So para juniores. */
+	potentialBand: PotentialBandDto | null,
+};
+
+/**  A situacao de um atleta; a mais grave vence. A frase e montada na UI. */
+export type SquadStatusDto = { type: "apto" } | 
+/**  A um amarelo da suspensao. */
+{ type: "pendurado" } | 
+/**  Apto, mas abaixo da condicao de rodizio das regras. */
+{ type: "duvida" } | { type: "suspenso"; data: {
+	jogos: number,
+} } | { type: "lesionado"; data: {
+	dias: number,
+} };
+
+/**  A tela Elenco: o clube do usuario, vazia sem sessao ou sem clube. */
+export type SquadView = {
+	clubId: number | null,
+	clubName: string | null,
+	/**  Por setor, forca (maior primeiro) e id. */
+	professionals: SquadPlayerDto[],
+	youth: SquadPlayerDto[],
+};
+
 /**  Preferencia de tema visual. */
 export type ThemePreference = "dark" | "light";
 
@@ -596,7 +645,12 @@ export type UserCommandDto = { type: "responderInbox"; data: {
 /**  Modo livre, no dia 0. */
 { type: "escolherClube"; data: {
 	clubId: number,
-} } | { type: "avancarDia" };
+} } | { type: "avancarDia" } | 
+/**  Troca a camisa de um atleta do clube do usuario; em uso, os dois permutam. */
+{ type: "definirNumero"; data: {
+	playerId: number,
+	numero: number,
+} };
 
 /**  VAR ligado/desligado numa competicao, pelo `id` textual do pack. */
 export type VarChoiceDto = {
@@ -613,7 +667,7 @@ export type VarCompetitionOptionDto = {
 };
 
 /**  Chaves de `View` suportadas por `GameClient.jogo.view(key)`. */
-export type ViewKey = "about" | "home" | "inbox" | "calendar" | "career" | "offers" | "settings" | "seasonEnd" | "dismissal";
+export type ViewKey = "about" | "home" | "inbox" | "calendar" | "career" | "offers" | "settings" | "seasonEnd" | "dismissal" | "squad";
 
 /**  Mapa de chaves `ViewKey` para os respectivos DTOs retornados por `GameClient.jogo.view`. */
 export type ViewMap = {
@@ -627,6 +681,7 @@ export type ViewMap = {
 	settings: SettingsView,
 	seasonEnd: SeasonEndView,
 	dismissal: DismissalView,
+	squad: SquadView,
 };
 
 export type ZoneToneDto = "promotion" | "qualification" | "neutral" | "relegation";

@@ -12,7 +12,7 @@ pub use uaifoot_rules::{
 use uaifoot_rules::{Position, RuleSet};
 
 use crate::match_sim::state::fator_condicao;
-use crate::{Club, ClubId, CoreError, Lineup, Player, PlayerId, Setor, World};
+use crate::{Club, ClubId, CoreError, Lineup, Player, PlayerId, Setor, UserCommand, World};
 use crate::{apto, forca_efetiva_posicao};
 
 /// Titulares de uma escalacao definida pelo usuario.
@@ -397,11 +397,10 @@ pub fn check_estrutura(world: &World, clube: ClubId, e: &Escalacao) -> Result<()
     Ok(())
 }
 
-/// `jogador` pode vestir `numero`, dada a `numeracao` do clube?
-pub fn check_numeracao(
+/// `jogador` e do clube e `numero` esta em `1..=99`?
+pub fn check_camisa(
     world: &World,
     clube: ClubId,
-    numeracao: &BTreeMap<PlayerId, u8>,
     jogador: PlayerId,
     numero: u8,
 ) -> Result<(), CoreError> {
@@ -411,6 +410,18 @@ pub fn check_numeracao(
     if !(1..=99).contains(&numero) {
         return Err(CoreError::InvalidShirtNumber { numero });
     }
+    Ok(())
+}
+
+/// A camisa gravada de `jogador` e valida e so dele na `numeracao` do clube?
+pub fn check_numeracao(
+    world: &World,
+    clube: ClubId,
+    numeracao: &BTreeMap<PlayerId, u8>,
+    jogador: PlayerId,
+    numero: u8,
+) -> Result<(), CoreError> {
+    check_camisa(world, clube, jogador, numero)?;
     if numeracao
         .iter()
         .any(|(&dono, &n)| n == numero && dono != jogador)
@@ -421,6 +432,43 @@ pub fn check_numeracao(
         });
     }
     Ok(())
+}
+
+/// Da a camisa `numero` a `jogador`. Se ela tem dono, os dois permutam: o dono
+/// fica com a antiga de `jogador`, ou sem camisa se ele nao tinha nenhuma.
+pub fn permutar_numero(numeracao: &mut BTreeMap<PlayerId, u8>, jogador: PlayerId, numero: u8) {
+    let antigo = numeracao.remove(&jogador);
+    let dono = numeracao
+        .iter()
+        .find(|&(_, &n)| n == numero)
+        .map(|(&id, _)| id);
+    if let Some(dono) = dono {
+        match antigo {
+            Some(antigo) => numeracao.insert(dono, antigo),
+            None => numeracao.remove(&dono),
+        };
+    }
+    numeracao.insert(jogador, numero);
+}
+
+/// A numeracao do clube como estara depois dos comandos ainda na fila.
+pub fn numeracao_prevista(
+    world: &World,
+    clube: ClubId,
+) -> Result<BTreeMap<PlayerId, u8>, CoreError> {
+    let mut numeracao = world.clubes.get(clube)?.numeracao.clone();
+    for comando in &world.comandos_do_usuario {
+        if let &UserCommand::DefinirNumero {
+            clube: c,
+            jogador,
+            numero,
+        } = comando
+            && c == clube
+        {
+            permutar_numero(&mut numeracao, jogador, numero);
+        }
+    }
+    Ok(numeracao)
 }
 
 type Livres<'a> = Vec<(PlayerId, &'a Player)>;

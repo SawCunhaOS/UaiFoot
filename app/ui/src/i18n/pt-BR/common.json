@@ -1,4 +1,9 @@
 {
+  "stars": {
+    "none": "s/n",
+    "noneLabel": "Sem média",
+    "label": "Média {{value}} estrelas"
+  },
   "appTitle": "UaiFoot",
   "sobre": {
     "heading": "Sobre o UaiFoot",

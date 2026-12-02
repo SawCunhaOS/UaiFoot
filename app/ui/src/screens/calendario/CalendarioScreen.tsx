@@ -142,7 +142,7 @@ export function CalendarioScreen() {
               {t('nav.today')}
             </button>
           </div>
-          <p className="uaifoot-muted">{t('gridHint')}</p>
+          <p className="uaifoot-sr-only">{t('gridHint')}</p>
           {(unemployed || emptyMonth) && (
             <p data-testid="calendar-empty">{t(unemployed ? 'empty.unemployed' : 'empty.month')}</p>
           )}
@@ -164,13 +164,14 @@ export function CalendarioScreen() {
             }}
             onMonth={shift}
           />
-          <h3>{t('legend.title')}</h3>
-          <ul className="uaifoot-calendar-list" data-testid="calendar-legend">
+          <h3 className="uaifoot-sr-only">{t('legend.title')}</h3>
+          <ul className="uaifoot-calendar-legend" data-testid="calendar-legend">
             {KINDS.map((kind) => (
               <li key={kind} className="uaifoot-row-wrap">
                 <span className={KIND_BADGE[kind]}>{t(`kinds.${kind}.short`)}</span>
-                <span>
-                  {t(`kinds.${kind}.label`)}: {t(`legend.${kind}`)}
+                <span title={t(`legend.${kind}`)}>
+                  {t(`kinds.${kind}.label`)}
+                  <span className="uaifoot-sr-only">: {t(`legend.${kind}`)}</span>
                 </span>
               </li>
             ))}
@@ -196,7 +197,7 @@ export function CalendarioScreen() {
                 {t('upcoming.empty')}
               </p>
             ) : (
-              <ul className="uaifoot-calendar-list">
+              <ul className="uaifoot-calendar-list uaifoot-calendar-scroll" tabIndex={0}>
                 {data.upcoming.map((event, i) => (
                   <li key={i}>
                     <button

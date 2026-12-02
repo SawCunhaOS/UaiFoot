@@ -45,6 +45,7 @@ describe('worker.ts (dispatch, fallback views e mapeamento de erros)', () => {
       'settings',
       'seasonEnd',
       'dismissal',
+      'squad',
     ] as const) {
       const raw = fallbackViewJson(JSON.stringify(key));
       expect(() => JSON.parse(raw)).not.toThrow();

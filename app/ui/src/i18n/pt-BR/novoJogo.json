@@ -91,5 +91,6 @@
   "erroSomaMaior": "Você passou de {{total}} pontos. Tire {{excesso}} para continuar.",
   "erroPontosInvalidos": "Distribua exatamente {{total}} pontos entre os atributos.",
   "erroEngine": "Não deu pra concluir: {{mensagem}}",
-  "erroPackAusente": "Não achei o pack escolhido ou ele está corrompido. Seus dados continuam aqui, é só escolher outro pack."
+  "erroPackAusente": "Não achei o pack escolhido ou ele está corrompido. Seus dados continuam aqui, é só escolher outro pack.",
+  "voltarInicio": "Voltar à tela inicial"
 }

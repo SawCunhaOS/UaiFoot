@@ -8,7 +8,8 @@
   "filters": {
     "label": "Filtrar decisões",
     "urgent": "Urgentes",
-    "all": "Todos"
+    "all": "Todas",
+    "pending": "Pendentes"
   },
   "empty": {
     "noUrgentTitle": "Sem urgentes",
@@ -84,5 +85,6 @@
     "buyout": "Multa rescisória: {{buyout}}",
     "confirm": "Confirmar e enviar"
   },
-  "daysLeftToday": "hoje ou vencido"
+  "daysLeftToday": "hoje ou vencido",
+  "count_zero": "Nenhuma decisão pendente"
 }

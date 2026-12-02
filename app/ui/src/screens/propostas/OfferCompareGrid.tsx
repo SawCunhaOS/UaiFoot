@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import '@/i18n';
+import { isoToBr } from '@/format/date';
 import type { NegotiationTerms } from '@/api/useOffers';
 import type { ClubOfferDto } from '@/client/types';
 import { ClubCrest } from '@/components/ClubCrest';
@@ -76,7 +77,7 @@ export function OfferCompareGrid({
                   {offer.exclusive ? t('compare.exclusiveYes') : t('compare.exclusiveNo')}
                 </dd>
               </dl>
-              <p className="uaifoot-muted">{t('compare.deadline', { date: offer.deadline })}</p>
+              <p className="uaifoot-muted">{t('compare.deadline', { date: isoToBr(offer.deadline) })}</p>
               <div className="uaifoot-row-wrap">
                 <button
                   type="button"

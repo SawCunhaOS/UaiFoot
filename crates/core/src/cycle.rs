@@ -146,11 +146,11 @@ impl System for UserCommands {
                     escalacao: escalacao.clone(),
                 }]
             }
-            UserCommand::DefinirNumeracao {
+            UserCommand::DefinirNumero {
                 clube,
                 jogador,
                 numero,
-            } => vec![Command::DefinirNumeracao {
+            } => vec![Command::DefinirNumero {
                 clube: *clube,
                 jogador: *jogador,
                 numero: *numero,

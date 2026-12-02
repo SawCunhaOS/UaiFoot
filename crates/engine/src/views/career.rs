@@ -546,7 +546,7 @@ fn latest_closed_season(world: &World) -> Option<(u16, &SeasonSummary)> {
     }
 }
 
-fn sector_dto(setor: Option<Setor>) -> PlayerSectorDto {
+pub(crate) fn sector_dto(setor: Option<Setor>) -> PlayerSectorDto {
     match setor {
         Some(Setor::Goleiro) => PlayerSectorDto::Goleiro,
         Some(Setor::Defesa) => PlayerSectorDto::Defesa,

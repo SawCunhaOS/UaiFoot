@@ -6,7 +6,9 @@ use crate::competitions::{
     TEMPORADAS_COMPLETAS, apurar_confronto, cabem, check_chave, check_clubes, conferir_grupos,
     herdar_campanha,
 };
-use crate::tactics::{check_escalacao, check_estrutura, check_numeracao};
+use crate::tactics::{
+    check_camisa, check_escalacao, check_estrutura, check_numeracao, permutar_numero,
+};
 use crate::{
     BoardCommentCode, BoardPressureState, Contract, ContractId, Controle, EmployerKind, Ficha,
     FichaError, ModoJogo, Money, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Termos,
@@ -180,15 +182,14 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             check_escalacao(world, clube, &escalacao)?;
             world.clubes.get_mut(clube)?.escalacao = Some(escalacao);
         }
-        Command::DefinirNumeracao {
+        Command::DefinirNumero {
             clube,
             jogador,
             numero,
         } => {
-            let atual = &world.clubes.get(clube)?.numeracao;
-            check_numeracao(world, clube, atual, jogador, numero)?;
+            check_camisa(world, clube, jogador, numero)?;
             let numeracao = &mut world.clubes.get_mut(clube)?.numeracao;
-            numeracao.insert(jogador, numero);
+            permutar_numero(numeracao, jogador, numero);
         }
         Command::RegistrarNotasPartida { partida, notas } => {
             let fixture = world.partidas.get_mut(partida)?;
@@ -598,26 +599,11 @@ fn check_user_command(
         UserCommand::DefinirEscalacao { clube, escalacao } => {
             check_escalacao(world, *clube, escalacao)
         }
-        UserCommand::DefinirNumeracao {
+        UserCommand::DefinirNumero {
             clube,
             jogador,
             numero,
-        } => {
-            // a numeracao como estara quando a fila chegar neste comando
-            let mut prevista = world.clubes.get(*clube)?.numeracao.clone();
-            for anterior in anteriores {
-                if let UserCommand::DefinirNumeracao {
-                    clube: c,
-                    jogador,
-                    numero,
-                } = anterior
-                    && c == clube
-                {
-                    prevista.insert(*jogador, *numero);
-                }
-            }
-            check_numeracao(world, *clube, &prevista, *jogador, *numero)
-        }
+        } => check_camisa(world, *clube, *jogador, *numero),
     }
 }
 

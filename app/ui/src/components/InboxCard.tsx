@@ -25,7 +25,7 @@ export function InboxCard({
 }: InboxCardProps) {
   return (
     <article
-      className="uaifoot-card"
+      className="uaifoot-card uaifoot-inbox-card"
       data-testid="inbox-card"
       data-item-id={itemId}
       data-urgent={urgentLabel ? 'true' : 'false'}
@@ -34,15 +34,15 @@ export function InboxCard({
       <header className="uaifoot-row-wrap">
         <span className="uaifoot-badge">{tag}</span>
         {urgentLabel && (
-          <span className="uaifoot-badge" data-testid="inbox-urgent-mark">
+          <span className="uaifoot-badge uaifoot-badge-danger" data-testid="inbox-urgent-mark">
             {urgentLabel}
           </span>
         )}
-        <h2 style={{ margin: 0 }}>{title}</h2>
-        <span className="uaifoot-muted" data-testid="inbox-deadline">
+        <span className="uaifoot-muted uaifoot-mono uaifoot-push-right" data-testid="inbox-deadline">
           {deadline}
         </span>
       </header>
+      <h2 className="uaifoot-card-heading">{title}</h2>
       <div>{body}</div>
       {result && (
         <p role="status" data-testid="inbox-result">

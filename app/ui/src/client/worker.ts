@@ -323,6 +323,8 @@ export function fallbackViewJson(keyJson: string): string {
         reasonKey: '',
         seed: 0,
       });
+    case 'squad':
+      return JSON.stringify({ clubId: null, clubName: null, professionals: [], youth: [] });
     default:
       throw new SyntaxError(`ViewKey desconhecida: ${String(key)}`);
   }

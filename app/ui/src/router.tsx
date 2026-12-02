@@ -30,6 +30,8 @@ import { SavesScreen } from '@/screens/saves/SavesScreen';
 import { ConfiguracoesScreen } from '@/screens/configuracoes/ConfiguracoesScreen';
 import { FimTemporadaScreen } from '@/screens/fim-temporada/FimTemporadaScreen';
 import { DemissaoScreen } from '@/screens/demissao/DemissaoScreen';
+import { ElencoScreen } from '@/screens/elenco/ElencoScreen';
+import { TelaInicialScreen } from '@/screens/tela-inicial/TelaInicialScreen';
 import { useSessionStore } from '@/state/sessionStore';
 import {
   CURRENT_MILESTONE,
@@ -223,8 +225,11 @@ const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   beforeLoad: () => {
-    throw redirect({ to: '/inicio' });
+    if (useSessionStore.getState().hasSave) {
+      throw redirect({ to: '/inicio' });
+    }
   },
+  component: TelaInicialScreen,
 });
 
 const sobreRoute = createRoute({
@@ -247,7 +252,13 @@ const novoJogoRoute = createRoute({
   path: '/novo-jogo',
   component: function NovoJogoRouteComponent() {
     const navigate = novoJogoRoute.useNavigate();
-    return <NovoJogoWizard FichaStep={FichaTecnicoStep} onCreated={() => void navigate({ to: '/propostas' })} />;
+    return (
+      <NovoJogoWizard
+        FichaStep={FichaTecnicoStep}
+        onCreated={() => void navigate({ to: '/propostas' })}
+        onBack={() => void navigate({ to: '/' })}
+      />
+    );
   },
 });
 
@@ -314,7 +325,7 @@ const calendarioRoute = createRoute({
 const elencoRoute = createRoute({
   getParentRoute: () => appShellRoute,
   path: '/elenco',
-  component: () => <SectionScreen sectionKey="elenco" />,
+  component: ElencoScreen,
 });
 
 const taticaRoute = createRoute({

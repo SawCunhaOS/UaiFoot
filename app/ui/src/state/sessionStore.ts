@@ -1,9 +1,11 @@
 import { create } from 'zustand';
+import type { Escudo, FeedItemDto } from '@/bindings';
 import { CURRENT_MILESTONE, type Milestone } from '@/nav/sections';
 
 export interface ActiveClubSummary {
   id: string;
   name: string;
+  escudo?: Escudo;
 }
 
 export interface AdvanceToast {
@@ -20,6 +22,8 @@ export interface CareerSessionState {
   currentDate: string;
   nextCommitment: string | null;
   unreadInboxCount: number;
+  latestNews: FeedItemDto | null;
+  blockingCount: number;
   milestone: Milestone;
   onAdvance: (() => void) | null;
   advanceToast: AdvanceToast | null;
@@ -34,6 +38,8 @@ const INITIAL_SESSION_STATE = {
   currentDate: '01/03/2026',
   nextCommitment: null,
   unreadInboxCount: 0,
+  latestNews: null,
+  blockingCount: 0,
   milestone: CURRENT_MILESTONE,
   onAdvance: null,
   advanceToast: null,

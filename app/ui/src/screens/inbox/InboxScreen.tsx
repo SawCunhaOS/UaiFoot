@@ -7,11 +7,13 @@ import type { InboxActionDto, InboxItemDto } from '@/client/types';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState } from '@/components/EmptyState';
 import { InboxCard } from '@/components/InboxCard';
+import { PageHeader } from '@/components/PageHeader';
 import { PillTabs } from '@/components/PillTabs';
 import { ToastBanner } from '@/components/ToastBanner';
+import { isoToBr } from '@/format/date';
 import { useSessionStore } from '@/state/sessionStore';
 
-type Filter = 'urgent' | 'all';
+type Filter = 'urgent' | 'pending' | 'all';
 
 // `Money(i64)` chega em centavos; so aqui vira texto em reais
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -72,7 +74,9 @@ export function InboxScreen() {
   }
 
   const filter: Filter = picked ?? initial ?? 'all';
-  const visible = data.items.filter((i) => filter === 'all' || (i.urgent && i.status === 'pending'));
+  const visible = data.items.filter(
+    (i) => filter === 'all' || (i.status === 'pending' && (filter === 'pending' || i.urgent)),
+  );
 
   const send = async (item: InboxItemDto, action: InboxActionDto) => {
     setFailed(false);
@@ -90,12 +94,12 @@ export function InboxScreen() {
       data-testid="inbox-screen"
       style={{ display: 'grid', gap: 'var(--space-lg)' }}
     >
-      <header className="uaifoot-row-wrap">
-        <h1>{t('title')}</h1>
-        <span className="uaifoot-badge" data-testid="inbox-count">
-          {t('count', { count: data.pendingCount })}
-        </span>
-      </header>
+      <PageHeader
+        title={t('title')}
+        subtitle={
+          <span data-testid="inbox-count">{t('count', { count: data.pendingCount })}</span>
+        }
+      />
       {data.blockingCount > 0 && (
         <div data-testid="inbox-banner">
           <ToastBanner tone="warning" message={t('banner', { count: data.blockingCount })} />
@@ -110,8 +114,9 @@ export function InboxScreen() {
           setPicked(id);
         }}
         tabs={[
-          { id: 'urgent', label: t('filters.urgent'), badge: data.urgentCount },
           { id: 'all', label: t('filters.all'), badge: data.items.length },
+          { id: 'pending', label: t('filters.pending'), badge: data.pendingCount },
+          { id: 'urgent', label: t('filters.urgent'), badge: data.urgentCount },
         ]}
       />
       {visible.length === 0 ? (
@@ -141,9 +146,14 @@ export function InboxScreen() {
                 club: item.offer?.club.name,
                 context: item.offer ? '' : 'none',
               })}
-              deadline={`${t('deadline', { date: item.deadline })} (${
-                item.daysLeft === 0 ? t('daysLeftToday') : t('daysLeft', { count: item.daysLeft })
-              })`}
+              deadline={
+                // respondida ou vencida nao conta mais prazo
+                open
+                  ? `${t('deadline', { date: isoToBr(item.deadline) })} (${
+                      item.daysLeft === 0 ? t('daysLeftToday') : t('daysLeft', { count: item.daysLeft })
+                    })`
+                  : t('deadline', { date: isoToBr(item.deadline) })
+              }
               urgentLabel={item.urgent ? t('urgent') : undefined}
               body={
                 item.offer

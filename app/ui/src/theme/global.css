@@ -580,10 +580,12 @@ textarea:focus-visible {
   min-height: 100vh;
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100vh;
   grid-template-areas:
     'sidebar topbar'
-    'sidebar main';
+    'sidebar main'
+    'sidebar newsbar';
 }
 
 .uaifoot-sidebar {
@@ -1412,4 +1414,303 @@ textarea:focus-visible {
 .uaifoot-error-secondary-btn:focus-visible {
   outline: 2px solid #4ade80;
   outline-offset: 2px;
+}
+
+/* ==================== ELENCO (7.1) ==================== */
+
+.uaifoot-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.uaifoot-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.uaifoot-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.uaifoot-table th,
+.uaifoot-table td {
+  padding: 0.3rem 0.4rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.uaifoot-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.uaifoot-table .uaifoot-meter-track {
+  flex-basis: 48px;
+  min-width: 40px;
+}
+
+.uaifoot-table button.uaifoot-player-link {
+  background: none;
+  border-color: transparent;
+  padding-inline: 0.2rem;
+  text-align: left;
+}
+
+.uaifoot-player-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.uaifoot-stars {
+  white-space: nowrap;
+}
+
+.uaifoot-select,
+.uaifoot-shirt-input {
+  min-height: var(--target-min);
+  font: inherit;
+  color: var(--text-primary);
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  padding: 0.3rem 0.5rem;
+}
+
+.uaifoot-shirt-input {
+  width: 4.5rem;
+}
+
+.uaifoot-drawer-backdrop {
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: 0;
+}
+
+.uaifoot-drawer {
+  width: min(100%, 420px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  background-color: var(--bg-surface);
+  border-left: 1px solid var(--border-default);
+  padding: var(--space-lg);
+  box-shadow: var(--shadow-elevated);
+}
+
+.uaifoot-drawer-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-xs) var(--space-md);
+}
+
+/* ==================== ESTRUTURA DO PROTOTIPO ==================== */
+
+.uaifoot-sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.uaifoot-sidebar-title {
+  color: var(--text-primary);
+}
+
+.uaifoot-newsbar {
+  grid-area: newsbar;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.3rem 0.9rem;
+  min-width: 0;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-default);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.uaifoot-newsbar-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.uaifoot-btn-warning,
+.uaifoot-btn-warning:hover:not(:disabled) {
+  background-color: var(--tint-warning-bg);
+  color: var(--semantic-warning);
+  border-color: var(--tint-warning-border);
+}
+
+.uaifoot-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.uaifoot-table-wrap {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+}
+
+.uaifoot-table th {
+  padding-block: 0.55rem;
+  background-color: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.uaifoot-table tbody tr:hover {
+  background-color: var(--bg-elevated);
+}
+
+.uaifoot-th-sort {
+  background: none;
+  border-color: transparent;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+}
+
+.uaifoot-table th[aria-sort] {
+  color: var(--accent);
+}
+
+.uaifoot-table th[aria-sort='ascending'] button::after {
+  content: ' ▲';
+}
+
+.uaifoot-table th[aria-sort='descending'] button::after {
+  content: ' ▼';
+}
+
+.uaifoot-main-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
+  gap: var(--space-md);
+  align-items: start;
+}
+
+@media (max-width: 1120px) {
+  .uaifoot-main-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.uaifoot-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  border: 1px solid var(--tint-warning-border);
+  border-radius: var(--radius-md);
+  background-color: var(--tint-warning-bg);
+}
+
+.uaifoot-versus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.uaifoot-inbox-card {
+  border-left-width: 4px;
+}
+
+.uaifoot-inbox-card[data-urgent='true'] {
+  border-left-color: var(--semantic-warning);
+}
+
+.uaifoot-card-heading {
+  font-size: var(--text-base);
+}
+
+.uaifoot-push-right {
+  margin-left: auto;
+  font-size: var(--text-xs);
+}
+
+.uaifoot-calendar-day-top {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  width: 100%;
+}
+
+.uaifoot-calendar-mark {
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.uaifoot-calendar-chip {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.uaifoot-calendar {
+  table-layout: fixed;
+}
+
+.uaifoot-calendar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+  list-style: none;
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+  font-size: var(--text-xs);
+}
+
+.uaifoot-two-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: var(--space-md);
+}
+
+.uaifoot-title-screen {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-md);
+  padding: var(--space-lg) max(var(--space-lg), 9vw);
+  background:
+    radial-gradient(circle at 20% 20%, var(--tint-accent-bg), transparent 45%),
+    var(--bg-base);
+}
+
+.uaifoot-title-logo {
+  font-size: 3rem;
+}
+
+.uaifoot-title-actions {
+  display: grid;
+  gap: var(--space-sm);
+  max-width: 26rem;
+}
+
+/* a tinta sobre a superficie (nao sobre o fundo da faixa) mantem AA no tema claro */
+.uaifoot-pill-tabs .uaifoot-pill-tab[aria-selected='true'] {
+  background: linear-gradient(var(--tint-accent-bg), var(--tint-accent-bg)), var(--bg-surface);
 }

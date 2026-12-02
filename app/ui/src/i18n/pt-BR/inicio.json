@@ -18,7 +18,9 @@
     "stadium": "Estádio",
     "competition": "Competição",
     "round": "Rodada {{round}}",
-    "stadiumUnknown": "Estádio a definir"
+    "stadiumUnknown": "Estádio a definir",
+    "tactics": "Ajustar tática",
+    "vs": "vs"
   },
   "confidence": {
     "title": "Confiança",
@@ -85,22 +87,69 @@
       "default": "Mundo"
     },
     "items": {
-      "golMarcado": ["Gol do {{club}}!", "O {{club}} balançou a rede.", "{{club}} abre o placar na raça."],
-      "penaltiMarcado": ["{{club}} converte o pênalti.", "Pênalti batido e gol do {{club}}."],
-      "cartaoVermelho": ["{{club}} fica com um a menos.", "Vermelho para o {{club}}."],
-      "partidaNaoRealizada": ["{{home}} x {{away}} não aconteceu.", "O jogo entre {{home}} e {{away}} foi adiado."],
-      "vitoriaPorWo": ["{{home}} x {{away}} termina em W.O."],
-      "jogadorLesionado": ["Jogador do {{club}} se lesionou.", "Lesão no {{club}}: departamento médico em ação."],
-      "tecnicoDemitido": ["Técnico demitido no mundo da bola.", "Mais uma queda de treinador."],
-      "tecnicoContratado": ["Clube anuncia novo treinador.", "Novo técnico assume o comando."],
-      "ultimatoDado": ["Diretoria dá ultimato ao treinador."],
-      "reuniaoDeAlerta": ["Diretoria chama o treinador para uma conversa."],
-      "protestoDaTorcida": ["Torcida protesta contra o time.", "Protesto marca o dia no clube."],
-      "conviteDeSelecao": ["Seleção convida um treinador."],
-      "janelaDeConvocacao": ["Abriu a janela de convocação."],
-      "viradaDeTemporada": ["Temporada encerrada. Bola rolando em um novo ciclo."],
-      "mesIniciado": ["Um novo mês começa no calendário."],
-      "default": ["Aconteceu algo no mundo da bola."]
-    }
-  }
+      "golMarcado": [
+        "Gol do {{club}}!",
+        "O {{club}} balançou a rede.",
+        "{{club}} abre o placar na raça."
+      ],
+      "penaltiMarcado": [
+        "{{club}} converte o pênalti.",
+        "Pênalti batido e gol do {{club}}."
+      ],
+      "cartaoVermelho": [
+        "{{club}} fica com um a menos.",
+        "Vermelho para o {{club}}."
+      ],
+      "partidaNaoRealizada": [
+        "{{home}} x {{away}} não aconteceu.",
+        "O jogo entre {{home}} e {{away}} foi adiado."
+      ],
+      "vitoriaPorWo": [
+        "{{home}} x {{away}} termina em W.O."
+      ],
+      "jogadorLesionado": [
+        "Jogador do {{club}} se lesionou.",
+        "Lesão no {{club}}: departamento médico em ação."
+      ],
+      "tecnicoDemitido": [
+        "Técnico demitido no mundo da bola.",
+        "Mais uma queda de treinador."
+      ],
+      "tecnicoContratado": [
+        "Clube anuncia novo treinador.",
+        "Novo técnico assume o comando."
+      ],
+      "ultimatoDado": [
+        "Diretoria dá ultimato ao treinador."
+      ],
+      "reuniaoDeAlerta": [
+        "Diretoria chama o treinador para uma conversa."
+      ],
+      "protestoDaTorcida": [
+        "Torcida protesta contra o time.",
+        "Protesto marca o dia no clube."
+      ],
+      "conviteDeSelecao": [
+        "Seleção convida um treinador."
+      ],
+      "janelaDeConvocacao": [
+        "Abriu a janela de convocação."
+      ],
+      "viradaDeTemporada": [
+        "Temporada encerrada. Bola rolando em um novo ciclo."
+      ],
+      "mesIniciado": [
+        "Um novo mês começa no calendário."
+      ],
+      "default": [
+        "Aconteceu algo no mundo da bola."
+      ]
+    },
+    "live": "AO VIVO"
+  },
+  "titleClub": "Painel do Técnico — {{club}}",
+  "openInbox": "Caixa de entrada",
+  "goInbox": "Ir para a Caixa de entrada",
+  "paused_one": "Avanço pausado: há {{count}} decisão urgente aguardando resposta.",
+  "paused_other": "Avanço pausado: há {{count}} decisões urgentes aguardando resposta."
 }

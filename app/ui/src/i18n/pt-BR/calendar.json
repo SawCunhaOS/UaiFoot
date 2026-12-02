@@ -33,23 +33,56 @@
     "12": "Dezembro"
   },
   "weekdays": {
-    "0": { "short": "Dom", "long": "Domingo" },
-    "1": { "short": "Seg", "long": "Segunda-feira" },
-    "2": { "short": "Ter", "long": "Terça-feira" },
-    "3": { "short": "Qua", "long": "Quarta-feira" },
-    "4": { "short": "Qui", "long": "Quinta-feira" },
-    "5": { "short": "Sex", "long": "Sexta-feira" },
-    "6": { "short": "Sáb", "long": "Sábado" }
+    "0": {
+      "short": "Dom",
+      "long": "Domingo"
+    },
+    "1": {
+      "short": "Seg",
+      "long": "Segunda-feira"
+    },
+    "2": {
+      "short": "Ter",
+      "long": "Terça-feira"
+    },
+    "3": {
+      "short": "Qua",
+      "long": "Quarta-feira"
+    },
+    "4": {
+      "short": "Qui",
+      "long": "Quinta-feira"
+    },
+    "5": {
+      "short": "Sex",
+      "long": "Sexta-feira"
+    },
+    "6": {
+      "short": "Sáb",
+      "long": "Sábado"
+    }
   },
   "gridHint": "Setas movem entre os dias, Enter abre o dia, Page Up e Page Down trocam o mês.",
   "dayAria": "Dia {{day}}: {{summary}}",
   "dayFree": "livre",
   "todayMark": "hoje",
   "kinds": {
-    "match": { "short": "Jogo", "label": "Jogo de competição" },
-    "conditionalMatch": { "short": "Se class.", "label": "Se classificar" },
-    "fifaDate": { "short": "FIFA", "label": "Data FIFA" },
-    "boardDeadline": { "short": "Prazo", "label": "Prazo de meta" }
+    "match": {
+      "short": "Jogo",
+      "label": "Jogo de competição"
+    },
+    "conditionalMatch": {
+      "short": "Se class.",
+      "label": "Se classificar"
+    },
+    "fifaDate": {
+      "short": "FIFA",
+      "label": "Data FIFA"
+    },
+    "boardDeadline": {
+      "short": "Prazo",
+      "label": "Prazo de meta"
+    }
   },
   "legend": {
     "title": "Legenda",
@@ -84,5 +117,9 @@
   "empty": {
     "unemployed": "Você está sem clube. Troque o filtro para \"Todas as competições\" para ver o mundo.",
     "month": "Mês sem compromissos."
+  },
+  "cell": {
+    "home": "C {{club}}",
+    "away": "F {{club}}"
   }
 }

@@ -274,7 +274,7 @@ test.describe('Story 6.17: Site offline, seguro (CSP) e versionado (/vX.Y.Z/)', 
     context,
   }) => {
     await page.goto(`${serverHandle.baseUrl}/v0.1.0/`);
-    await expect(page.getByTestId('novo-jogo-screen')).toBeVisible();
+    await expect(page.getByTestId('tela-inicial')).toBeVisible();
 
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
@@ -323,7 +323,7 @@ test.describe('Story 6.17: Site offline, seguro (CSP) e versionado (/vX.Y.Z/)', 
       banner.getByRole('button', { name: 'Recarregar agora' }).click(),
     ]);
 
-    await expect(page.getByTestId('novo-jogo-screen')).toBeVisible();
+    await expect(page.getByTestId('tela-inicial')).toBeVisible();
 
     // Confirma que a nova revisao esta ativa no cache de /v0.1.0/
     const activeV010Caches = await page.evaluate(async () => {

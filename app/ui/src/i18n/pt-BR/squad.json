@@ -1,0 +1,108 @@
+{
+  "title": "Elenco",
+  "loading": "Carregando o elenco...",
+  "error": {
+    "title": "Não deu para carregar o elenco",
+    "body": "O motor não respondeu. Tente de novo.",
+    "retry": "Tentar de novo"
+  },
+  "noClub": {
+    "title": "Sem clube",
+    "reason": "Você ainda não comanda nenhum clube.",
+    "next": "Aceite uma proposta e avance o dia para ver o elenco."
+  },
+  "empty": {
+    "title": "Ninguém nesse filtro",
+    "reason": "Nenhum atleta do grupo combina com o filtro.",
+    "next": "Troque o filtro de posição ou limpe a busca."
+  },
+  "groups": {
+    "label": "Grupo do elenco",
+    "professionals": "Profissionais",
+    "youth": "Juniores"
+  },
+  "filters": {
+    "label": "Filtrar por posição",
+    "todos": "Todos",
+    "goleiro": "GOL",
+    "defesa": "DEF",
+    "meio": "MEI",
+    "ataque": "ATA"
+  },
+  "columns": {
+    "number": "Nº",
+    "pos": "Pos",
+    "player": "Jogador",
+    "traits": "Caract.",
+    "age": "Idade",
+    "overall": "Força",
+    "rating": "Média ★",
+    "condition": "Condição",
+    "morale": "Moral",
+    "status": "Situação",
+    "potential": "Potencial",
+    "actions": "Ações"
+  },
+  "pos": {
+    "GOL": "GOL",
+    "ZAG": "ZAG",
+    "LD": "LD",
+    "LE": "LE",
+    "ALA": "ALA",
+    "VOL": "VOL",
+    "MC": "MC",
+    "MEI": "MEI",
+    "PD": "PD",
+    "PE": "PE",
+    "SA": "SA",
+    "CA": "CA"
+  },
+  "captain": "Capitão",
+  "captainMark": "C",
+  "traits": {
+    "none": "Nenhuma",
+    "Finalizador": "Finalizador",
+    "Cabeceador": "Cabeceador",
+    "Driblador": "Driblador",
+    "Armador": "Armador",
+    "Marcador": "Marcador",
+    "Veloz": "Veloz",
+    "CobradorDeFalta": "Cobrador de falta",
+    "Lider": "Líder",
+    "Muralha": "Muralha",
+    "PegadorDePenalti": "Pegador de pênalti"
+  },
+  "condition": {
+    "label": "Condição de {{name}}",
+    "fit": "Em forma",
+    "tired": "Cansado"
+  },
+  "status": {
+    "apto": "Disponível",
+    "pendurado": "Pendurado",
+    "duvida": "Dúvida",
+    "suspenso_one": "Suspenso ({{count}} jogo)",
+    "suspenso_other": "Suspenso ({{count}} jogos)",
+    "lesionado_one": "Lesionado {{count}} dia",
+    "lesionado_other": "Lesionado {{count}} dias"
+  },
+  "potential": {
+    "medio": "Médio",
+    "alto": "Alto",
+    "muitoAlto": "Muito alto"
+  },
+  "shirt": {
+    "empty": "—",
+    "none": "sem número",
+    "edit": "Trocar a camisa de {{name}} (atual: {{number}})",
+    "input": "Novo número de {{name}}",
+    "error": "Camisa não trocada: use um número de 1 a 99 em um atleta do seu elenco. O número anterior foi mantido."
+  },
+  "titleClub": "Elenco — {{club}}",
+  "subtitle_one": "{{count}} jogador · Ordene pelos cabeçalhos.",
+  "subtitle_other": "{{count}} jogadores · Ordene pelos cabeçalhos.",
+  "goTactics": "Ir para Tática",
+  "search": "Filtrar jogador...",
+  "openSheet": "Ficha",
+  "openSheetAria": "Abrir a ficha de {{name}}"
+}

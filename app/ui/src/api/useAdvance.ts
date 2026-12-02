@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { useGameClient } from '@/client/GameClient';
+import { isoToBr } from '@/format/date';
 import { useSessionStore, type AdvanceToast } from '@/state/sessionStore';
 import { useHomeView } from './useHomeView';
 import { useInboxView } from './useInbox';
@@ -29,8 +30,6 @@ let toastSeq = 0;
 // no store (e nao no hook): sobrevive as rotas fora do shell (fim de temporada, demissao)
 const showToast = (tone: AdvanceToast['tone'], message: string) =>
   useSessionStore.getState().setSession({ advanceToast: { id: (toastSeq += 1), tone, message } });
-
-const isoToBr = (iso: string): string => iso.split('-').reverse().join('/');
 
 /**
  * Avancar o tempo. O motor roda um dia por chamada no host (thread do motor ou
@@ -73,11 +72,33 @@ export function useAdvance(): AdvanceController {
       setSession({ currentDate: isoToBr(currentDate) });
     }
   }, [currentDate, setSession]);
+  const homeData = home.data;
+  useEffect(() => {
+    if (!homeData?.currentDate) {
+      return;
+    }
+    const next = homeData.nextMatch;
+    const feed = homeData.feed ?? [];
+    setSession({
+      season: Number(homeData.currentDate.slice(0, 4)),
+      // sem clube na view nao limpa: quem decide o desemprego e o fluxo de demissao
+      ...(homeData.club && {
+        activeClub: { id: String(homeData.club.id), name: homeData.club.name, escudo: homeData.club.escudo },
+      }),
+      nextCommitment: next
+        ? t(next.home ? 'topbar.nextHome' : 'topbar.nextAway', {
+            club: next.opponent.name,
+            date: isoToBr(next.date).slice(0, 5),
+          })
+        : null,
+      latestNews: feed[0] ?? null,
+    });
+  }, [homeData, setSession, t]);
   useEffect(() => {
     if (typeof pendingCount === 'number') {
-      setSession({ unreadInboxCount: pendingCount });
+      setSession({ unreadInboxCount: pendingCount, blockingCount });
     }
-  }, [pendingCount, setSession]);
+  }, [pendingCount, blockingCount, setSession]);
 
   const blockedReason = blockingCount > 0 ? t('advance.blocked', { count: blockingCount }) : null;
 

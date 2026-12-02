@@ -296,6 +296,12 @@ pub enum UserCommandDto {
         club_id: u32,
     },
     AvancarDia,
+    /// Troca a camisa de um atleta do clube do usuario; em uso, os dois permutam.
+    #[serde(rename_all = "camelCase")]
+    DefinirNumero {
+        player_id: u32,
+        numero: u8,
+    },
 }
 
 /// Por que o avanco parou depois de um passo (`None`: o dia fechou normalmente).
@@ -402,6 +408,7 @@ pub enum ViewKey {
     Settings,
     SeasonEnd,
     Dismissal,
+    Squad,
 }
 
 /// View pura de metadados do motor/sessao (identica no desktop e na web).
@@ -481,6 +488,72 @@ pub struct ViewMap {
     pub settings: SettingsView,
     pub season_end: crate::views::career::SeasonEndView,
     pub dismissal: crate::views::career::DismissalView,
+    pub squad: SquadView,
+}
+
+/// A situacao de um atleta; a mais grave vence. A frase e montada na UI.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(tag = "type", content = "data", rename_all = "camelCase")]
+pub enum SquadStatusDto {
+    Apto,
+    /// A um amarelo da suspensao.
+    Pendurado,
+    /// Apto, mas abaixo da condicao de rodizio das regras.
+    Duvida,
+    Suspenso {
+        jogos: u8,
+    },
+    Lesionado {
+        dias: u16,
+    },
+}
+
+/// A faixa qualitativa de potencial de um junior.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum PotentialBandDto {
+    Medio,
+    Alto,
+    MuitoAlto,
+}
+
+/// Uma linha da tela Elenco.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SquadPlayerDto {
+    pub id: u32,
+    /// A camisa como estara com os comandos ainda na fila.
+    pub shirt_number: Option<u8>,
+    /// Codigo da primeira posicao natural (`GOL`, `ZAG`, ...).
+    pub pos: String,
+    pub sector: crate::views::career::PlayerSectorDto,
+    pub name: String,
+    pub is_captain: bool,
+    /// Ids do catalogo de caracteristicas (ate 2).
+    pub traits: Vec<String>,
+    pub age: u8,
+    /// Forca na posicao `pos`, `0..=100`.
+    pub overall: u8,
+    /// Media da temporada em decimos de estrela; `None` = `s/n`.
+    pub avg_rating_tenths: Option<u16>,
+    pub condition: u8,
+    /// Abaixo da condicao de rodizio das regras.
+    pub tired: bool,
+    pub morale: u8,
+    pub status_tag: SquadStatusDto,
+    /// So para juniores.
+    pub potential_band: Option<PotentialBandDto>,
+}
+
+/// A tela Elenco: o clube do usuario, vazia sem sessao ou sem clube.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SquadView {
+    pub club_id: Option<u32>,
+    pub club_name: Option<String>,
+    /// Por setor, forca (maior primeiro) e id.
+    pub professionals: Vec<SquadPlayerDto>,
+    pub youth: Vec<SquadPlayerDto>,
 }
 
 /// Data civil `camelCase` para a UI.
@@ -613,6 +686,10 @@ pub fn export_types() -> Types {
         .register::<FixedSaveOptionsDto>()
         .register::<SaveOptionsDto>()
         .register::<SettingsView>()
+        .register::<SquadStatusDto>()
+        .register::<PotentialBandDto>()
+        .register::<SquadPlayerDto>()
+        .register::<SquadView>()
         .register::<ViewMap>()
         .register::<DateDto>()
         .register::<NationRefDto>()
@@ -728,6 +805,11 @@ pub fn serialize_view(
         }
         ViewKey::Dismissal => {
             let view = crate::views::career::dismissal_view(session.map(GameSession::sim_state));
+            serde_json::to_string(&view)
+        }
+        ViewKey::Squad => {
+            let view = crate::views::squad::squad_dto(session.map(GameSession::sim_state))
+                .map_err(<serde_json::Error as serde::ser::Error>::custom)?;
             serde_json::to_string(&view)
         }
     }
@@ -900,6 +982,18 @@ pub fn apply_user_command_dto(
             clube: ClubId(club_id),
         }),
         UserCommandDto::AvancarDia => session.advance().map(|_| ()),
+        UserCommandDto::DefinirNumero { player_id, numero } => {
+            // o clube vem do motor: a UI nao numera o elenco alheio
+            let (clube, _) = crate::views::home::contrato_de_clube(&session.sim_state().world)
+                .ok_or(CoreError::AcaoInvalida {
+                    motivo: "sem clube",
+                })?;
+            session.send(UserCommand::DefinirNumero {
+                clube,
+                jogador: PlayerId(player_id),
+                numero,
+            })
+        }
     }
 }
 

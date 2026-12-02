@@ -42,5 +42,5 @@ pub use match_live::{
 };
 pub use national::progresso_selecao_view;
 pub use player::player_view;
-pub use squad::{SquadPlayerView, SquadView, squad_view};
+pub use squad::{squad_dto, squad_view};
 pub use tactics::{TacticsView, TitularView, tactics_view};

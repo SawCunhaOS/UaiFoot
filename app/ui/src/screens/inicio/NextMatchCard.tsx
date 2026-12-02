@@ -1,9 +1,30 @@
+import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import '@/i18n';
-import type { NextMatchSummary } from '@/bindings';
+import type { HomeClubDto, NextMatchSummary } from '@/bindings';
+import { isoToBr } from '@/format/date';
 import { ClubCrest } from '@/components/ClubCrest';
 
-export function NextMatchCard({ match }: { match: NextMatchSummary | null }) {
+function Crest({ club }: { club: HomeClubDto }) {
+  const { escudo } = club;
+  return (
+    <ClubCrest
+      escudo={escudo}
+      clubName={club.name}
+      hostPackId={escudo.type === 'pack' ? escudo.data.packId : null}
+      size={56}
+      decorative
+    />
+  );
+}
+
+export function NextMatchCard({
+  match,
+  club,
+}: {
+  match: NextMatchSummary | null;
+  club: HomeClubDto | null;
+}) {
   const { t } = useTranslation('inicio');
   const escudo = match?.opponent.escudo;
   return (
@@ -20,14 +41,15 @@ export function NextMatchCard({ match }: { match: NextMatchSummary | null }) {
         </div>
       ) : (
         <div style={{ display: 'grid', gap: 'var(--space-md)' }}>
-          <div className="uaifoot-row-wrap">
-            <ClubCrest
-              escudo={escudo}
-              clubName={match.opponent.name}
-              hostPackId={escudo.type === 'pack' ? escudo.data.packId : null}
-              size={56}
-              decorative
-            />
+          <div className="uaifoot-versus">
+            {club && (
+              <>
+                <Crest club={club} />
+                <strong>{club.name}</strong>
+                <span className="uaifoot-badge">{t('nextMatch.vs')}</span>
+              </>
+            )}
+            <Crest club={match.opponent} />
             <div style={{ minWidth: 0 }}>
               <strong data-testid="next-match-opponent">
                 {t('nextMatch.versus', { club: match.opponent.name })}
@@ -42,7 +64,7 @@ export function NextMatchCard({ match }: { match: NextMatchSummary | null }) {
           <dl className="uaifoot-dl">
             <dt>{t('nextMatch.date')}</dt>
             <dd className="uaifoot-mono" data-testid="next-match-date">
-              {match.date}
+              {isoToBr(match.date)}
             </dd>
             <dt>{t('nextMatch.stadium')}</dt>
             <dd data-testid="next-match-stadium">{match.stadium ?? t('nextMatch.stadiumUnknown')}</dd>
@@ -56,6 +78,11 @@ export function NextMatchCard({ match }: { match: NextMatchSummary | null }) {
               </>
             )}
           </dl>
+          <div>
+            <Link to="/tatica" className="uaifoot-btn">
+              {t('nextMatch.tactics')}
+            </Link>
+          </div>
         </div>
       )}
     </section>

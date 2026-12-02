@@ -21,6 +21,7 @@ export interface NavSectionDef {
     | 'carreira'
     | 'configuracoes';
   group: NavGroupId;
+  icon: string;
   to: string;
   minMilestone: Milestone;
   available: boolean;
@@ -42,6 +43,7 @@ export const NAV_GROUPS: readonly NavGroupId[] = ['principal', 'time', 'mundo', 
 export const NAV_SECTIONS: readonly NavSectionDef[] = [
   {
     id: 'inicio',
+    icon: '🏠',
     i18nKey: 'inicio',
     group: 'principal',
     to: '/inicio',
@@ -51,6 +53,7 @@ export const NAV_SECTIONS: readonly NavSectionDef[] = [
   },
   {
     id: 'caixa-entrada',
+    icon: '📥',
     i18nKey: 'caixaEntrada',
     group: 'principal',
     to: '/caixa-entrada',
@@ -60,6 +63,7 @@ export const NAV_SECTIONS: readonly NavSectionDef[] = [
   },
   {
     id: 'calendario',
+    icon: '📅',
     i18nKey: 'calendario',
     group: 'principal',
     to: '/calendario',
@@ -69,6 +73,7 @@ export const NAV_SECTIONS: readonly NavSectionDef[] = [
   },
   {
     id: 'elenco',
+    icon: '👥',
     i18nKey: 'elenco',
     group: 'time',
     to: '/elenco',
@@ -78,6 +83,7 @@ export const NAV_SECTIONS: readonly NavSectionDef[] = [
   },
   {
     id: 'tatica',
+    icon: '📋',
     i18nKey: 'tatica',
     group: 'time',
     to: '/tatica',
@@ -87,6 +93,7 @@ export const NAV_SECTIONS: readonly NavSectionDef[] = [
   },
   {
     id: 'partidas',
+    icon: '⚽',
     i18nKey: 'partidas',
     group: 'time',
     to: '/partidas',
@@ -96,6 +103,7 @@ export const NAV_SECTIONS: readonly NavSectionDef[] = [
   },
   {
     id: 'treinos',
+    icon: '🏋️',
     i18nKey: 'treinos',
     group: 'time',
     to: '/treinos',
@@ -104,6 +112,7 @@ export const NAV_SECTIONS: readonly NavSectionDef[] = [
   },
   {
     id: 'competicoes',
+    icon: '🏆',
     i18nKey: 'competicoes',
     group: 'mundo',
     to: '/competicoes',
@@ -113,6 +122,7 @@ export const NAV_SECTIONS: readonly NavSectionDef[] = [
   },
   {
     id: 'clubes',
+    icon: '🛡️',
     i18nKey: 'clubes',
     group: 'mundo',
     to: '/clubes',
@@ -122,6 +132,7 @@ export const NAV_SECTIONS: readonly NavSectionDef[] = [
   },
   {
     id: 'contratacoes',
+    icon: '💼',
     i18nKey: 'contratacoes',
     group: 'mundo',
     to: '/contratacoes',
@@ -130,6 +141,7 @@ export const NAV_SECTIONS: readonly NavSectionDef[] = [
   },
   {
     id: 'meu-clube',
+    icon: '🏟️',
     i18nKey: 'meuClube',
     group: 'gestao',
     to: '/meu-clube',
@@ -138,6 +150,7 @@ export const NAV_SECTIONS: readonly NavSectionDef[] = [
   },
   {
     id: 'carreira',
+    icon: '🎖️',
     i18nKey: 'carreira',
     group: 'gestao',
     to: '/carreira',
@@ -147,6 +160,7 @@ export const NAV_SECTIONS: readonly NavSectionDef[] = [
   },
   {
     id: 'configuracoes',
+    icon: '⚙️',
     i18nKey: 'configuracoes',
     group: 'gestao',
     to: '/configuracoes',

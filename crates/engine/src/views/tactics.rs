@@ -109,7 +109,7 @@ mod tests {
             clube: ClubId(0),
             escalacao: escalacao.clone(),
         })?;
-        session.send(UserCommand::DefinirNumeracao {
+        session.send(UserCommand::DefinirNumero {
             clube: ClubId(0),
             jogador,
             numero: 1,
