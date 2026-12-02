@@ -11,6 +11,8 @@ As versões pinadas (`rust-toolchain.toml`, `wasm-bindgen` em `Cargo.toml` e `ca
 | `check-env.sh` | Linux | Diagnóstico **somente leitura** de Rust, WASM, `cargo-deny`, Node, `pnpm`, bibliotecas do Tauri 2 e E2E. |
 | `setup-linux.sh` | Ubuntu / Debian | Instala pacotes `apt` do Tauri 2, toolchain Rust, `cargo-deny`, `wasm-bindgen-cli` (versão exata), `pnpm` e valida no final. |
 | `setup-windows.ps1` | Windows 10 / 11 | Configura Rustup/toolchain, `cargo-deny`, `wasm-bindgen-cli`, Node/pnpm e (opcionalmente) `tauri-driver` / `tauri-cli`. |
+| `build-app.sh` | Linux | Gera os builds da versão **web** (`app/ui/dist/`) e/ou **desktop** (`app/src-tauri/target/<perfil>/uaifoot-desktop`). |
+| `run-app.sh` | Linux | Roda a aplicação **web** (`--dev` ou `--preview`) ou **desktop** (`--release`, `--debug` ou `--dev`) localmente para testar. |
 
 ## Uso rápido
 
@@ -43,3 +45,23 @@ As versões pinadas (`rust-toolchain.toml`, `wasm-bindgen` em `Cargo.toml` e `ca
 ```
 
 > **Pré-requisitos no Windows para o Tauri 2:** Microsoft C++ Build Tools (*Desktop development with C++*) e Microsoft Edge WebView2 Runtime (já presente no Windows 11).
+
+## Build e execução local (Web e Desktop)
+
+```bash
+# Gerar versão web e desktop (release)
+./scripts/build-app.sh
+
+# Gerar apenas web ou apenas desktop (ou copiar saídas para uma pasta)
+./scripts/build-app.sh web
+./scripts/build-app.sh desktop --debug
+./scripts/build-app.sh --out-dir target/release-artifacts
+
+# Rodar para testar no navegador (dev com HMR ou preview do build)
+./scripts/run-app.sh web
+./scripts/run-app.sh web --preview
+
+# Rodar para testar no desktop (binário compilado ou modo dev com HMR)
+./scripts/run-app.sh desktop
+./scripts/run-app.sh desktop --dev
+```
