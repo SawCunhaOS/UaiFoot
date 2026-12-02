@@ -372,6 +372,62 @@ describe('Story 6.3: AppShell, MatchShell, rotas e atalhos', () => {
     expect(document.activeElement).toBe(helpBtn);
   });
 
+  it('Esc nao navega nem faz preventDefault em /inicio nem quando o historico anterior esta fora do shell', async () => {
+    useSessionStore.getState().setSession({
+      hasSave: true,
+      activeClub: { id: 'cruzeiro', name: 'Cruzeiro EC' },
+    });
+
+    const { router, unmount } = renderWithRouter(['/inicio']);
+    expect(await screen.findByTestId('app-shell')).toBeInTheDocument();
+    // ja em /inicio: nada acontece
+    expect(fireEvent.keyDown(window, { key: 'Escape' })).toBe(true);
+    expect(router.state.location.pathname).toBe('/inicio');
+    unmount();
+
+    // entrada anterior (/novo-jogo) fora do shell: nao volta e nao previne
+    const outside = renderWithRouter(['/novo-jogo']);
+    await outside.router.navigate({ to: '/elenco' });
+    expect(await screen.findByTestId('app-shell')).toBeInTheDocument();
+    expect(outside.router.history.canGoBack()).toBe(true);
+    expect(fireEvent.keyDown(window, { key: 'Escape' })).toBe(true);
+    expect(outside.router.state.location.pathname).toBe('/elenco');
+  });
+
+  it('ShortcutsHelpModal: Tab/Shift+Tab ciclam entre >=2 focaveis, ? fecha e clique interno nao fecha', async () => {
+    useSessionStore.getState().setSession({
+      hasSave: true,
+      activeClub: { id: 'cruzeiro', name: 'Cruzeiro EC' },
+    });
+
+    renderWithRouter(['/inicio']);
+    expect(await screen.findByTestId('app-shell')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('topbar-shortcuts-btn'));
+    const modal = await screen.findByTestId('shortcuts-help-modal');
+    const closeBtn = screen.getByTestId('shortcuts-modal-close');
+
+    // segundo focavel de teste (o componente so tem o botao Fechar)
+    const extra = document.createElement('button');
+    modal.querySelector('.uaifoot-modal-body')?.appendChild(extra);
+
+    extra.focus();
+    fireEvent.keyDown(modal, { key: 'Tab' });
+    expect(document.activeElement).toBe(closeBtn);
+    fireEvent.keyDown(modal, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(extra);
+
+    // clique dentro do dialog nao fecha
+    fireEvent.click(modal);
+    fireEvent.click(extra);
+    expect(screen.getByTestId('shortcuts-help-modal')).toBeInTheDocument();
+
+    // ? com modal aberto fecha
+    fireEvent.keyDown(window, { key: '?', shiftKey: true });
+    await waitFor(() => {
+      expect(screen.queryByTestId('shortcuts-help-modal')).not.toBeInTheDocument();
+    });
+  });
+
   it('resolve deep links de entidades via GameClient, preserva historico e trata erro vs 404', async () => {
     useSessionStore.getState().setSession({
       hasSave: true,

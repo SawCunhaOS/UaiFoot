@@ -316,6 +316,129 @@ describe('ConfirmDialog', () => {
   });
 });
 
+describe('ConfirmDialog (Esc, backdrop)', () => {
+  it('Esc fecha com o foco no body; durante a submissao nao fecha', async () => {
+    let resolveConfirm: (() => void) | undefined;
+    const onCancel = vi.fn();
+    render(
+      <ConfirmDialog
+        open
+        title="Confirmar"
+        effectSummary="Efeito"
+        onConfirm={() =>
+          new Promise<void>((resolve) => {
+            resolveConfirm = resolve;
+          })
+        }
+        onCancel={onCancel}
+      />,
+    );
+
+    // foco no body (ex.: botao desabilitado apos clique/rejeicao)
+    // Esc disparado no body (fora do dialog), como com o foco perdido
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveConfirm?.();
+    });
+  });
+
+  it('backdrop ocioso chama onCancel 1x; clique interno e closeOnBackdrop=false nao chamam', () => {
+    const onCancel = vi.fn();
+    const { rerender } = render(
+      <ConfirmDialog open title="T" effectSummary="E" onConfirm={vi.fn()} onCancel={onCancel} />,
+    );
+    fireEvent.click(screen.getByTestId('confirm-dialog'));
+    expect(onCancel).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('confirm-dialog-backdrop'));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <ConfirmDialog
+        open
+        title="T"
+        effectSummary="E"
+        closeOnBackdrop={false}
+        onConfirm={vi.fn()}
+        onCancel={onCancel}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('confirm-dialog-backdrop'));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ProgressModal (Esc, foco, clamp)', () => {
+  it('Esc com foco no body cancela quando ocioso e nao durante o cancelamento', async () => {
+    let resolveCancel: (() => void) | undefined;
+    const onCancel = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveCancel = resolve;
+        }),
+    );
+    render(<ProgressModal open title="P" statusText="S" cancellable onCancel={onCancel} />);
+
+    fireEvent.click(screen.getByTestId('progress-modal-cancel'));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    // Esc disparado no body (fora do dialog), como com o foco perdido
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveCancel?.();
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('progress-modal-cancel')).not.toBeDisabled();
+    });
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onCancel).toHaveBeenCalledTimes(2);
+  });
+
+  it('progress=140 vira 100 (aria-valuenow e texto)', () => {
+    render(<ProgressModal open title="P" statusText="S" progress={140} />);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
+    expect(screen.getByTestId('progress-modal-value')).toHaveTextContent('100%');
+  });
+
+  it('sem cancelar: contêiner recebe foco, Tab mantem o foco e o foco volta ao gatilho ao desmontar', () => {
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <div>
+          <button type="button" onClick={() => setOpen(true)}>
+            Gatilho
+          </button>
+          <button type="button" onClick={() => setOpen(false)}>
+            Terminar
+          </button>
+          <ProgressModal open={open} title="P" statusText="S" />
+        </div>
+      );
+    }
+    render(<Harness />);
+    const trigger = screen.getByRole('button', { name: 'Gatilho' });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByTestId('progress-modal');
+    expect(dialog).toHaveFocus();
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(dialog).toHaveFocus();
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(dialog).toHaveFocus();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Terminar', hidden: true }));
+    expect(screen.queryByTestId('progress-modal')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+});
+
 describe('ProgressModal', () => {
   it('shows progress, cancels via button or Escape, and prevents double cancel when cancelling', async () => {
     let resolveCancel: (() => void) | undefined;
@@ -517,6 +640,52 @@ describe('ToastBanner', () => {
   });
 });
 
+describe('ToastBanner (pausa)', () => {
+  it('pausa com mouseenter/focusin e retoma com o tempo restante', () => {
+    vi.useFakeTimers();
+    const onDismiss = vi.fn();
+    render(<ToastBanner message="Oi" durationMs={3000} onDismiss={onDismiss} />);
+    const toast = screen.getByRole('status');
+
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    fireEvent.mouseEnter(toast);
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    fireEvent.mouseLeave(toast);
+    act(() => {
+      vi.advanceTimersByTime(1999);
+    });
+    expect(onDismiss).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('pausa com foco dentro e retoma ao sair do foco', () => {
+    vi.useFakeTimers();
+    const onDismiss = vi.fn();
+    render(<ToastBanner message="Oi" durationMs={2000} onDismiss={onDismiss} />);
+    const btn = screen.getByRole('button');
+
+    fireEvent.focus(btn);
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(onDismiss).not.toHaveBeenCalled();
+    fireEvent.blur(btn);
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('EmptyState', () => {
   it('explains why the state is empty without live region around interactive button', () => {
     const onAction = vi.fn();
@@ -586,6 +755,32 @@ describe('AttributeTooltip', () => {
     fireEvent.mouseLeave(trigger.parentElement!);
     fireEvent.mouseEnter(trigger.parentElement!);
     expect(screen.getByRole('tooltip')).toBeVisible();
+  });
+});
+
+describe('AttributeTooltip dentro de modal', () => {
+  it('Esc fecha so o tooltip, nao o modal', () => {
+    const onCancel = vi.fn();
+    render(
+      <ConfirmDialog
+        open
+        title="T"
+        effectSummary={<AttributeTooltip label="Tática" description="Descrição" />}
+        onConfirm={vi.fn()}
+        onCancel={onCancel}
+      />,
+    );
+    const trigger = screen.getByRole('button', { name: /Tática/ });
+    fireEvent.focus(trigger);
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(onCancel).not.toHaveBeenCalled();
+
+    // sem tooltip, o Esc seguinte fecha o modal
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 });
 

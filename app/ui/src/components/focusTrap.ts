@@ -28,6 +28,8 @@ export interface UseFocusTrapOptions {
   open: boolean;
   containerRef: RefObject<HTMLElement | null>;
   initialFocusRef?: RefObject<HTMLElement | null>;
+  /** Esc no documento (mesmo com o foco no body); o hook sempre consome o evento. */
+  onEscape?: () => void;
 }
 
 /**
@@ -35,8 +37,18 @@ export interface UseFocusTrapOptions {
  * no documento enquanto aberto (mesmo se o botão focado ficar disabled) e devolve
  * o foco ao gatilho no cleanup.
  */
-export function useFocusTrap({ open, containerRef, initialFocusRef }: UseFocusTrapOptions) {
+export function useFocusTrap({
+  open,
+  containerRef,
+  initialFocusRef,
+  onEscape,
+}: UseFocusTrapOptions) {
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onEscapeRef = useRef(onEscape);
+
+  useEffect(() => {
+    onEscapeRef.current = onEscape;
+  }, [onEscape]);
 
   useEffect(() => {
     if (!open) {
@@ -55,6 +67,15 @@ export function useFocusTrap({ open, containerRef, initialFocusRef }: UseFocusTr
     target?.focus();
 
     const handleDocumentKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        if (event.defaultPrevented) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        onEscapeRef.current?.();
+        return;
+      }
       if (event.key !== 'Tab') {
         return;
       }

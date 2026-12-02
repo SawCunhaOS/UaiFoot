@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import '@/i18n';
 
@@ -46,17 +46,29 @@ export function ToastBanner({
     Number.isFinite(durationMs) &&
     durationMs > 0;
 
+  // pausa o auto-dismiss com mouse/foco sobre o toast; retoma com o tempo restante
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const paused = hovered || focused;
+  const remainingRef = useRef(durationMs ?? 0);
+
   useEffect(() => {
-    if (!hasAutoDismiss || durationMs === undefined) {
+    remainingRef.current = durationMs ?? 0;
+  }, [durationMs]);
+
+  useEffect(() => {
+    if (!hasAutoDismiss || paused) {
       return;
     }
+    const startedAt = Date.now();
     const timer = window.setTimeout(() => {
       onDismissRef.current?.();
-    }, durationMs);
+    }, remainingRef.current);
     return () => {
       window.clearTimeout(timer);
+      remainingRef.current = Math.max(0, remainingRef.current - (Date.now() - startedAt));
     };
-  }, [hasAutoDismiss, durationMs]);
+  }, [hasAutoDismiss, paused]);
 
   const isAssertive = tone === 'danger';
   const variantClass = variant === 'toast' ? ' uaifoot-toast-banner-toast' : '';
@@ -70,6 +82,14 @@ export function ToastBanner({
       data-tone={tone}
       data-variant={variant}
       className={`uaifoot-toast-banner uaifoot-toast-banner-${tone}${variantClass}${extraClass}`}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setFocused(false);
+        }
+      }}
     >
       <div className="uaifoot-toast-banner-content">
         {title && <span className="uaifoot-toast-banner-title">{title}</span>}
@@ -100,7 +120,7 @@ export function ToastBanner({
         <div
           className={`uaifoot-toast-progress uaifoot-toast-progress-${tone}`}
           aria-hidden="true"
-          style={{ animationDuration: `${durationMs}ms` }}
+          style={{ animationDuration: `${durationMs}ms`, animationPlayState: paused ? 'paused' : 'running' }}
           data-testid="toast-banner-progress"
         />
       ) : null}

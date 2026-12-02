@@ -73,6 +73,22 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-02 — Review pass (retroativo, story já `done` sem review)
+- verdicts: 11 achados (agrupados) — high 0, medium 7, low 3, false 0, maybe-false 1
+- findings:
+  - `[medium]` `[patch]` Esc só funciona com foco dentro do diálogo (após desabilitar botão o foco vai ao `body`) — `ConfirmDialog.tsx:101` e `ProgressModal.tsx:103` tratam Esc no `onKeyDown` do dialog; 3 camadas concordam. Patch pendente: tratar Esc no listener do `useFocusTrap` ou refocar o contêiner.
+  - `[medium]` `[patch]` `AttributeTooltip` dentro de modal: Esc fecha o tooltip e também o modal — Listener em `window` roda depois do React. Patch pendente: fase de captura.
+  - `[medium]` `[patch]` `ToastBanner` não pausa com hover/foco (WCAG 2.2.1) — Toast com ação some enquanto o usuário alcança o botão. Patch pendente.
+  - `[medium]` `[patch]` Animações novas fora do bloco `prefers-reduced-motion` — Barra indeterminada, contagem do toast e transições. Patch pendente.
+  - `[medium]` `[patch]` Lacunas de teste: backdrop ocioso/`closeOnBackdrop={false}`, clamp do progresso, foco do `ProgressModal` sem cancelar — Mutações nesses ramos não quebram testes. Patch pendente (testes).
+  - `[medium]` `[defer]` `useFocusTrap`: pilha de modais, filtro de visibilidade, `inert`, sem teste direto — Só relevante com modais empilhados; tratar quando houver o caso.
+  - `[medium]` `[defer]` Adoção em telas parcial (SavesScreen e assistente já usam; demissão/multa/avanço ainda não) — Adoção ocorre nas stories 6.15, 7.x e 8.x.
+  - `[maybe-false]` `[defer]` `aria-busy` no dialog vs `aria-live`; `aria-describedby` só com tooltip aberto — Verificar em leitor de tela (NVDA/VoiceOver).
+  - `[low]` `[reject]` Coachmark sem guard por ref contra duplo clique — O atributo `disabled` já bloqueia o 2º clique; duplo clique no mesmo tick é desprezível.
+  - `[low]` `[reject]` `setTimeout` > 2^31, reset do timer ao trocar mensagem, live region montada com texto — Entradas fora do uso real.
+  - `[low]` `[reject]` Arrastar do dialog ao backdrop, `Infinity` no MeterBar, 99,6% → 100%, ids duplicados no PillTabs — Cosmético ou entrada inválida; sem dano demonstrado.
+- patches: classificados `patch` NÃO aplicados nesta passada (aguardam autorização do usuário).
+
 | Origem | Local | Veredito | Rota | Evidência |
 | :--- | :--- | :---: | :---: | :--- |
 | edge-case / blind-hunter / verification-gap | `app/ui/src/components/ProgressModal.tsx:75-87` (`handleCancel` sem `catch` vaza unhandled rejection) | high | patch | Adicionar `catch` exibindo erro inline (`role="alert"`) com fallback `feedback.cancelErrorFallback` em `common.json`. |
@@ -108,3 +124,9 @@ export interface MeterBarProps {
 ## Referência de Feedback Visual (`Docs/prototipo-final-uaifoot.html`)
 - **Modais e gavetas sem piscamento:** ao atualizar o conteúdo de um modal ou gaveta já aberto, reutilizar o container existente preservando o scroll interno (nunca destruir e re-animar o backdrop).
 - **Retorno visual rico:** toasts com barra de progresso regressiva, pulso na data da barra superior ao avançar o calendário e pílulas flutuantes de variação financeira (`+R$` / `-R$`) em transações, obras e bilheteria.
+
+## Auto Run Result
+
+Status: done (revisão retroativa executada em 2026-12-02)
+Follow-up review recommendation: true — patches `medium` pendentes (ver Review Triage Log).
+Verification: leitura do diff do commit da story e checagem das alegações no código atual; nenhum comando de teste novo.

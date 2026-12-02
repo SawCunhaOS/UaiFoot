@@ -71,6 +71,23 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-02 — Review pass (retroativo, story já `done` sem review)
+- verdicts: 12 achados (agrupados) — high 0, medium 6, low 4, false 1, maybe-false 1
+- findings:
+  - `[medium]` `[defer]` `sessionStore` sem escritor de produção para `activeClub`/data — Hoje só o assistente (6.6) grava `hasSave`; hidratar a partir do save fica com 6.8/6.12/6.13.
+  - `[medium]` `[defer]` `resolveClub`/`resolveCompetition` ausentes em Tauri/WorkerClient; ausência vira "não encontrado" — Confirmado em `router.tsx:143` e `GameClient.ts:29`; depende de comando do motor ainda inexistente. Estado "indisponível" distinto fica como follow-up.
+  - `[medium]` `[patch]` Esc volta para fora do shell (`/novo-jogo`, `/propostas`) ou re-navega para `/inicio` sem efeito — `handleBack` sem guarda de rota inicial. Patch pendente.
+  - `[medium]` `[patch]` Testes: focus trap com 1 só focável, `?` como toggle e clique dentro do modal não cobertos — Remover o corpo do handler não quebra nenhum teste. Patch pendente (testes).
+  - `[medium]` `[defer]` `REGISTERED_MANAGEMENT_PATHS`, `NAV_SECTIONS` e árvore de rotas mantidos à mão — Adicionar teste de consistência quando novas seções entrarem (6.7+).
+  - `[medium]` `[defer]` `/sobre` sem entrada de navegação depois que `/` passou a redirecionar para `/inicio` — A 6.14 mexeu em `SobreScreen`; confirmar acesso por Configurações.
+  - `[maybe-false]` `[defer]` Espaço engole `preventDefault` com `onAdvance` nulo — Verificar o mapeamento do store para a prop `onAdvance` em `AppShell`.
+  - `[false]` `[reject]` `common.json` ausente do diff — `i18n/index.ts` importa o arquivo e `tsc`, Vitest e build passam hoje; o arquivo existe.
+  - `[low]` `[reject]` Dígitos por `event.key` em teclado não-US — Alvo é pt-BR (ABNT2); sem dano demonstrado.
+  - `[low]` `[reject]` Modal: arrastar do dialog para o backdrop fecha; fundo sem `inert` — Cosmético; correção adiciona estado e listeners.
+  - `[low]` `[reject]` MatchShell: selo "AO VIVO" com placeholder e sem atalhos globais — Placeholder até a story 7.7.
+  - `[low]` `[reject]` Rota desconhecida sem shell, i18n sem tipos, skip link, retries de query — Melhorias gerais sem defeito concreto no escopo.
+- patches: classificados `patch` NÃO aplicados nesta passada (aguardam autorização do usuário).
+
 | Origem | Local | Veredito | Rota | Evidência |
 | :--- | :--- | :---: | :---: | :--- |
 | blind-hunter / edge-case | `app/ui/src/components/ShortcutsHelpModal.tsx:22-34` (falta focus trap `Tab`/`Shift+Tab` e checagem `isConnected` na restauração) | medium | patch | Com `aria-modal="true"`, `Tab` escapava para a sidebar/topbar; prender foco no modal e validar `isConnected` ao restaurar. |
@@ -112,3 +129,9 @@ export interface NavSectionDef {
 ## Referência Visual e Transições (`Docs/prototipo-final-uaifoot.html`)
 - Seguir `Docs/prototipo-final-uaifoot.html` como referência de navegação e fluxo.
 - **Política anti-piscamento:** transições animadas de entrada (`screenFadeIn` / `viewSlideUp`) devem disparar **apenas na troca de tela ou seção**. Atualizações de estado dentro da mesma tela devem ocorrer in-place, preservando `scrollTop` e sem re-animar o conteúdo.
+
+## Auto Run Result
+
+Status: done (revisão retroativa executada em 2026-12-02)
+Follow-up review recommendation: true — patches `medium` pendentes (ver Review Triage Log).
+Verification: leitura do diff do commit da story e checagem das alegações no código atual; nenhum comando de teste novo.

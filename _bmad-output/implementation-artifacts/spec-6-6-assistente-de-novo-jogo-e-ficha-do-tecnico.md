@@ -63,6 +63,21 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-02 — Review pass
+- verdicts: 12 achados (agrupados por causa raiz; 4 camadas) — high 0, medium 9, low 1, false 1, maybe-false 1
+- findings:
+  - `[medium]` `[patch]` `traduzErro` classifica qualquer erro com "pack" como pack ausente — 3 camadas concordam; esconde a causa real. Corrigir: casar só `ausente ou ilegivel`.
+  - `[medium]` `[patch]` Prévia dispara a cada tecla (sem debounce) e pisca ao refetch — Cada chamada relê e decodifica o `.uaipack`. Corrigir: debounce do nome + `placeholderData: keepPreviousData`.
+  - `[medium]` `[patch]` `etapa` fica com índice -1 ao trocar de modo; erro de criação não é limpo ao editar/voltar — Voltar/Avançar apontam para etapa errada; alerta velho persiste. Corrigir com efeito de reset.
+  - `[medium]` `[patch]` VAR de competição desconhecida/indisponível é descartado em silêncio; ids do pack anterior ficam no rascunho — `if let Some` em `new_game_from_request` e rascunho sem limpeza ao trocar `packId`. Corrigir: erro explícito e limpar o mapa.
+  - `[medium]` `[patch]` Lacunas de teste: opções aplicadas na criação, `read_pack`/path traversal, `loadPackFor`, contrato `previewNewGame`, modo livre e VAR na UI — Mutações nesses ramos não quebram nenhum teste.
+  - `[medium]` `[defer]` Regras 1–20/30 pts duplicadas em TS (`validarFichaLocal`) contra o `Never` do spec — Motor segue autoridade final; espelho local serve ao feedback inline. Unificar via constantes do motor depois.
+  - `[medium]` `[defer]` Nenhum `.uaipack` empacotado; `read_pack` usa `./packs` relativo ao cwd — Entrega de packs pertence ao pipeline de release (Épico 9/6.17); confirmado: não existe `packs/` no repo.
+  - `[medium]` `[defer]` `ficha_de` preenche idade 40, MG, licença C, 4-3-3 sem a UI coletar — Decisão de produto; documentar ou coletar na ficha em story futura.
+  - `[maybe-false]` `[defer]` Orçamento de 3 s não medido; estado de IO/autosave ao trocar a sessão no Tauri — Medir `new_game` com pack real; verificar `io_thread` por referências à sessão antiga.
+  - `[false]` `[reject]` Comando `interrupcoes` com valor vazio derruba a criação — `parse_definir_opcao` trata string vazia como lista vazia (`Vec::new()`).
+  - `[low]` `[reject]` Carreira sem `coach` aceita; nomes reservados do Windows; fetch devolvendo HTML; JSON inválido no worker; UX de campo vazio; foco por etapa; ErrorBanner; opções sem validação; erro de prévia fora da ficha; chaves i18n mortas; validação de packId em 3 lugares — Compatibilidade com JSON antigo ou cosmético; sem dano concreto demonstrado.
+
 ## Design Notes
 
 O rascunho no `uiStore` evita perder escolhas ao navegar entre etapas e só envia `NewGameConfig` validado ao `GameClient.jogo.newGame`:

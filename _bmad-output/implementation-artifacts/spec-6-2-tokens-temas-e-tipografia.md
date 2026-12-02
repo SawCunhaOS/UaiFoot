@@ -68,6 +68,22 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-02 — Review pass (retroativo, story já `done` sem review)
+- verdicts: 11 achados (agrupados por causa raiz; 4 camadas) — high 0, medium 5, low 3, false 0, maybe-false 3
+- findings:
+  - `[medium]` `[patch]` Playwright e2e (tema/a11y) não roda no CI — `.github/workflows/ci.yml` não tem passo e2e (grep sem ocorrências); regressões de CSS passariam. Patch pendente: job `pnpm test:e2e`.
+  - `[medium]` `[patch]` Anel de foco do tema claro (#4ADE80) ~1,6:1 contra fundos claros — Cálculo de contraste do token contra #F2F6F3/#FFFFFF fica abaixo de 3:1 (não-texto); nenhum teste cobre. Patch pendente: foco escuro no tema claro + teste.
+  - `[medium]` `[defer]` e2e/axe só em `/sobre`; `incomplete` do axe ignorado — Telas densas reais vêm nas stories seguintes; ampliar a auditoria quando existirem.
+  - `[medium]` `[defer]` `app_info_json` web e `commands.rs` sem teste de paridade — Valores são placeholders até a story de configurações; teste de uma linha quando o contrato for real.
+  - `[medium]` `[defer]` `playwright.config.ts` fixa `/usr/bin/google-chrome`; alias `@` via `URL.pathname` quebra no Windows — Só importa quando o e2e entrar no CI Linux+Windows; resolver junto do job e2e.
+  - `[maybe-false]` `[defer]` `ThemeProvider` pode lançar síncrono se `client.settings` faltar — Verificar se o tipo `GameClient.settings` é obrigatório; se for, é violação de contrato e não defeito.
+  - `[maybe-false]` `[defer]` Fontes com `url('/fonts/...')` sob `base: './'` em subcaminho — Verificar build servido em subcaminho (a story 6.17 trata base versionada).
+  - `[maybe-false]` `[defer]` Teste de corrida de settings tardio com asserção fraca (`await Promise.resolve()`) — Rodar mutação removendo o guard `userModifiedThemeRef` para ver se o teste falha.
+  - `[low]` `[reject]` Cleanup no unmount do ThemeProvider; flash escuro→claro — Efeito só em testes/HMR; flash mitigado por `applyThemeToDocument` em `main.tsx`.
+  - `[low]` `[reject]` Nits de scaffold: janela mínima, CSP `unsafe-inline`, bundle inativo, ícone único, `appVersion` fixa — Escopo de infraestrutura da 6.1/6.17; sem dano ao usuário na 6.2.
+  - `[low]` `[reject]` min-height em inputs não textuais, fonte base ignora preferência do SO, anel de foco clipado em bordas — Cosmético; correção exigiria novas ramificações sem dano demonstrado.
+- patches: classificados `patch` NÃO aplicados nesta passada (aguardam autorização do usuário).
+
 | Origem | Local | Veredito | Rota | Evidência |
 | :--- | :--- | :---: | :---: | :--- |
 | blind-hunter | `app/ui/src/theme/global.css` (`/fonts/...` com `base: './'`) | medium | defer | Em deploy sob subpath `/vX.Y.Z/` (Story 6.17), URLs root-absolute precisam de reescrita; em dev/root atual funciona conforme Code Map (`public/fonts/`). |
@@ -110,3 +126,9 @@ export interface ThemeTokens {
 ## Referência Visual do Protótipo (`Docs/prototipo-final-uaifoot.html`)
 - Seguir `Docs/prototipo-final-uaifoot.html` como referência visual oficial do frontend.
 - Incluir micro-interações e profundidade visual: barra superior translúcida (*glassmorphism*), cards com luz superior sutil, pílulas de força coloridas por faixa (`elite`/`good`/`mid`), card Hero do próximo jogo com gradiente ambiente das cores dos clubes, ponto pulsante `● AO VIVO` no ticker e suporte obrigatório a `prefers-reduced-motion: reduce`.
+
+## Auto Run Result
+
+Status: done (revisão retroativa executada em 2026-12-02)
+Follow-up review recommendation: true — patches `medium` pendentes (ver Review Triage Log).
+Verification: leitura do diff do commit da story e checagem das alegações no código atual; nenhum comando de teste novo.

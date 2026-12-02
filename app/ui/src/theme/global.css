@@ -1203,4 +1203,18 @@ textarea:focus-visible {
   .uaifoot-live-dot {
     animation: none;
   }
+
+  .uaifoot-meter-fill,
+  .uaifoot-progress-fill {
+    transition: none;
+  }
+
+  .uaifoot-progress-fill-indeterminate {
+    animation: none;
+    width: 100%;
+  }
+
+  .uaifoot-toast-progress {
+    animation: none;
+  }
 }

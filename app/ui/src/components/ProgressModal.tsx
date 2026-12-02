@@ -3,7 +3,6 @@ import {
   useId,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import '@/i18n';
@@ -67,6 +66,11 @@ function ProgressModalContent({
     open,
     containerRef: dialogRef,
     initialFocusRef: cancelButtonRef,
+    onEscape: () => {
+      if (canCancel && !cancelling && !cancellingRef.current) {
+        void handleCancel();
+      }
+    },
   });
 
   const isDeterminate = typeof progress === 'number' && Number.isFinite(progress);
@@ -99,16 +103,6 @@ function ProgressModalContent({
     }
   };
 
-  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      if (canCancel && !cancelling && !cancellingRef.current) {
-        void handleCancel();
-      }
-    }
-  };
-
   return (
     <div className="uaifoot-modal-backdrop" data-testid="progress-modal-backdrop">
       <div
@@ -121,7 +115,6 @@ function ProgressModalContent({
         tabIndex={-1}
         className="uaifoot-modal"
         data-testid="progress-modal"
-        onKeyDown={handleKeyDown}
       >
         <div className="uaifoot-progress-header">
           <h2 id={titleId}>{title}</h2>

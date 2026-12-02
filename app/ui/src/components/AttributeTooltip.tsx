@@ -36,9 +36,10 @@ export function AttributeTooltip({
       }
     };
 
-    window.addEventListener('keydown', handleWindowKeyDown);
+    // captura: roda antes do modal/atalhos globais e stopPropagation os impede
+    window.addEventListener('keydown', handleWindowKeyDown, true);
     return () => {
-      window.removeEventListener('keydown', handleWindowKeyDown);
+      window.removeEventListener('keydown', handleWindowKeyDown, true);
     };
   }, [open]);
 

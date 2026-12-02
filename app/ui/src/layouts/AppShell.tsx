@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, Outlet, useRouter, useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import '@/i18n';
@@ -11,6 +11,11 @@ import {
 import { useGlobalShortcuts } from '@/shortcuts';
 import { ShortcutsHelpModal } from '@/components/ShortcutsHelpModal';
 import { useSessionStore } from '@/state/sessionStore';
+
+// Trilha pathname por indice do historico (sobrevive a remontagens do shell).
+// O historico do router nao expoe a entrada anterior, entao o Esc so volta
+// quando a entrada anterior e conhecida e pertence ao shell.
+const historyTrail = new WeakMap<object, Map<number, string>>();
 
 export interface AppShellProps {
   children?: ReactNode;
@@ -28,6 +33,9 @@ export function AppShell({
   const { t } = useTranslation('nav');
   const router = useRouter();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const historyIndex = useRouterState({
+    select: (state) => state.location.state.__TSR_index,
+  });
   const [isHelpOpen, setIsHelpOpen] = useState(false);
 
   const activeClub = useSessionStore((s) => s.activeClub);
@@ -58,13 +66,33 @@ export function AppShell({
     sessionOnAdvance?.();
   }, [onAdvanceProp, sessionOnAdvance]);
 
-  const handleBack = useCallback(() => {
-    if (router.history.canGoBack()) {
-      router.history.back();
-    } else {
-      void router.navigate({ to: '/inicio' });
+  useEffect(() => {
+    let trail = historyTrail.get(router.history);
+    if (!trail) {
+      trail = new Map();
+      historyTrail.set(router.history, trail);
     }
-  }, [router]);
+    trail.set(historyIndex, pathname);
+  }, [router, historyIndex, pathname]);
+
+  const handleBack = useCallback((): boolean => {
+    if (pathname === '/inicio') {
+      return false;
+    }
+    if (!router.history.canGoBack()) {
+      void router.navigate({ to: '/inicio' });
+      return true;
+    }
+    const previous = historyTrail.get(router.history)?.get(historyIndex - 1);
+    const insideShell =
+      previous !== undefined &&
+      visibleSections.some((s) => previous === s.to || previous.startsWith(`${s.to}/`));
+    if (!insideShell) {
+      return false;
+    }
+    router.history.back();
+    return true;
+  }, [router, pathname, historyIndex, visibleSections]);
 
   const handleNavigate = useCallback(
     (to: string) => {

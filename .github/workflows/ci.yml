@@ -159,6 +159,8 @@ jobs:
       - run: pnpm --dir app/ui typecheck
       - run: pnpm --dir app/ui test
       - run: pnpm --dir app/ui build
+      - run: pnpm --dir app/ui exec playwright install --with-deps chromium
+      - run: pnpm --dir app/ui test:e2e
 
   desktop:
     strategy:

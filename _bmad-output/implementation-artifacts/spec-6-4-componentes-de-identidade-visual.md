@@ -68,6 +68,20 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-02 — Review pass (retroativo, story já `done` sem review)
+- verdicts: 9 achados (agrupados) — high 0, medium 6, low 2, false 1, maybe-false 0
+- findings:
+  - `[false]` `[reject]` Tipo `Escudo` duplicado à mão em `client/types.ts` (export duplicado) — Na árvore atual `types.ts` só reexporta `Escudo` de `@/bindings` (uma única menção, linha 17); `tsc` passa.
+  - `[medium]` `[patch]` Iniciais podem passar de 3 caracteres (`ß`→`SS`) e partir pares substitutos — Fatiar antes do `toUpperCase` e por unidade UTF-16. Patch pendente: `Array.from` e upper antes do slice.
+  - `[medium]` `[patch]` Render quebra se `resolvePackAssetUrl` lançar ou `escudo` vier nulo/desconhecido — Sem try/catch nem default; derruba a lista inteira. Patch pendente.
+  - `[medium]` `[patch]` Contraste do número/monograma: avalia só uma cor, só hex, limiar 0,45 — Texto sobre fronteira de cores e `rgb()/var()` caem em branco; cinza médio fica ~2,6:1. Patch pendente.
+  - `[medium]` `[patch]` Número da camisa sem limite (4+ dígitos estoura) — Só >=100 reduz fonte. Patch pendente: limitar a 0–999.
+  - `[medium]` `[defer]` Bandeiras: ~26 países, aliases faltando (GBR, ESPAÑA etc.) — Depende de quais nações o pack emite; ampliar junto dos dados reais (Épico 9).
+  - `[medium]` `[defer]` Componentes ainda não adotados nas listas (clubes/táticas/seleções) — Adoção ocorre nas telas das stories 7.x e 8.x.
+  - `[low]` `[reject]` Asset do pack sem retry após `onError`, URL relativa, ids em múltiplas raízes, defs duplicadas, paridade i18n — Sem dano concreto hoje.
+  - `[low]` `[reject]` Resolver customizado aceita `/\host` ou `..` — Resolver é fornecido pelo chamador confiável; fix só adicionaria ramificações.
+- patches: classificados `patch` NÃO aplicados nesta passada (aguardam autorização do usuário).
+
 | Origem | Local | Veredito | Rota | Evidência |
 | :--- | :--- | :---: | :---: | :--- |
 | blind-hunter / verification-gap | `app/ui/src/components/CountryFlag.tsx:188-191` (`<rect>` morto em `case 'VEN'`) | low | patch | `<rect y="0" fill="#CF142B" />` é sobrescrito imediatamente pela faixa amarela; remover elemento morto. |
@@ -104,3 +118,9 @@ export interface KitSvgProps {
 **Commands:**
 - `pnpm --dir app/ui test src/__tests__/identity-components.test.tsx` -- expected: 5 padrões, fallback de `pack_id`, bandeira local e `alt`/`aria-label` verdes
 - `pnpm --dir app/ui exec tsc --noEmit` -- expected: zero erros TypeScript em modo `strict`
+
+## Auto Run Result
+
+Status: done (revisão retroativa executada em 2026-12-02)
+Follow-up review recommendation: true — patches `medium` pendentes (ver Review Triage Log).
+Verification: leitura do diff do commit da story e checagem das alegações no código atual; nenhum comando de teste novo.

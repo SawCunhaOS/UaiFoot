@@ -72,6 +72,22 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-02 — Review pass
+- verdicts: 12 achados (agrupados por causa raiz; 4 camadas) — high 0, medium 10, low 1, false 0, maybe-false 1
+- findings:
+  - `[medium]` `[patch]` Pasta de saves/threads só valem após reiniciar, mas o toast diz "salvo" — `IoHandle::spawn` lê o diretório uma vez (`lib.rs`). Corrigir: avisar na UI que exige reinício.
+  - `[medium]` `[patch]` `desktop-settings.json` corrompido é trocado por padrões e sobrescrito no próximo save — Corrigir: preservar o arquivo ruim como `.bak` e logar.
+  - `[medium]` `[patch]` `SettingsStore::set_json` grava no disco antes de tomar o mutex (disco e memória divergem) — Corrigir: segurar o lock durante escrita e atribuição.
+  - `[medium]` `[patch]` Validação frouxa: `saves_dir` sem checagem (absoluto/gravável), `threads` sem teto no Rust, `fontScale` sem faixa no worker; ordem IDB→WASM; leitura do IDB sem validar — Corrigir os limites e a ordem (WASM primeiro).
+  - `[medium]` `[patch]` Slider de caos envia comando a cada tick e desabilita no meio do arrasto; `chaosDraft` nunca limpo — Corrigir: confirmar em pointerup/keyup, não desabilitar, limpar rascunho no erro.
+  - `[medium]` `[patch]` Toggles de interrupção usam cache velho; tema/escala sem rollback; `update()` sobreposto perde mudança — Corrigir: ler dados frescos, reverter no erro, desabilitar controles durante a mutação.
+  - `[medium]` `[patch]` Lacunas de teste: `send_command_json` do web com sessão ativa, merge real de `settings.update` (Tauri/Worker), round-trip das chaves de evento — Mutações nesses caminhos não quebram testes.
+  - `[medium]` `[defer]` `threads` e `liveSpeed` persistidos sem consumidor — Consumo vem com 6.10 (avanço sem travar) e 7.7 (rodada ao vivo).
+  - `[medium]` `[defer]` `settings_view` reimplementa replay de comandos; `Prioridade` inalcançável; `apply_user_command_dto` agora aplica `ResponderInbox`/`AvancarDia` sem teste — Refatorar com função de opções efetivas no core; cobrir quando essas telas existirem.
+  - `[medium]` `[defer]` Repositório sem arquivo `LICENSE` e URL/licença fixas em i18n; sem teste de 1366×768 em Configurações — Confirmado: `ls LICENSE*` vazio, `Cargo.toml` só declara `license`. E2E de layout com o job de CI da 6.2.
+  - `[maybe-false]` `[defer]` `target=_blank` pode não abrir o navegador no webview do Tauri — Verificar no app desktop; pode exigir plugin opener.
+  - `[low]` `[reject]` Código morto em `EngineHandle`, a11y do slider, idioma único, tipo de `fontScale`, mensagem de erro genérica — Cosmético; sem dano demonstrado.
+
 ## Design Notes
 
 `GameClient.settings` expõe flags de capacidade (`supportsThreads`, `supportsCustomSavesDir`) para que a UI permaneça agnóstica de plataforma sem checar `window.__TAURI__`.

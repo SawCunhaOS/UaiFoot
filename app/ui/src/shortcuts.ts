@@ -125,7 +125,8 @@ export interface ShortcutHandlerOptions {
   visibleSections: readonly NavSectionDef[];
   isHelpOpen: boolean;
   onAdvance: () => void;
-  onBack: () => void;
+  /** Retorna `false` quando nao ha o que voltar (sem preventDefault). */
+  onBack: () => boolean | void;
   onNavigate: (to: string) => void;
   onToggleHelp: () => void;
   onCloseHelp: () => void;
@@ -156,11 +157,11 @@ export function createShortcutHandler(
     const options = getOptions();
 
     if (event.key === 'Escape') {
-      event.preventDefault();
       if (options.isHelpOpen) {
+        event.preventDefault();
         options.onCloseHelp();
-      } else {
-        options.onBack();
+      } else if (options.onBack() !== false) {
+        event.preventDefault();
       }
       return;
     }

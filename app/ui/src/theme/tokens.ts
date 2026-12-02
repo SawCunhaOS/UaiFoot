@@ -117,7 +117,8 @@ export const LIGHT_TOKENS: ThemeTokens = {
     onAccent: '#FFFFFF',
   },
   accent: '#147236',
-  focusRing: FOCUS_RING_COLOR,
+  // verde escuro: >= 3:1 contra os fundos claros (o #4ADE80 do escuro some no branco)
+  focusRing: '#147236',
   semantic: {
     success: '#147236',
     warning: '#9A4A07',

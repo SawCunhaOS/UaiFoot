@@ -24,31 +24,73 @@ export function sanitizeSvgId(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
-function hexLuminance(color: string): number | null {
-  const match = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(color.trim());
-  if (!match?.[1]) {
-    return null;
+function parseRgb(color: string): [number, number, number] | null {
+  const c = color.trim();
+  const hex = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(c)?.[1];
+  if (hex) {
+    const full =
+      hex.length === 3
+        ? hex
+            .split('')
+            .map((ch) => ch + ch)
+            .join('')
+        : hex;
+    return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16)) as [number, number, number];
   }
-  const raw = match[1];
-  const hex =
-    raw.length === 3
-      ? `${raw.charAt(0)}${raw.charAt(0)}${raw.charAt(1)}${raw.charAt(1)}${raw.charAt(2)}${raw.charAt(2)}`
-      : raw;
-  const r = parseInt(hex.slice(0, 2), 16) / 255;
-  const g = parseInt(hex.slice(2, 4), 16) / 255;
-  const b = parseInt(hex.slice(4, 6), 16) / 255;
-  const linear = [r, g, b].map((c) =>
-    c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4),
-  );
-  return 0.2126 * (linear[0] ?? 0) + 0.7152 * (linear[1] ?? 0) + 0.0722 * (linear[2] ?? 0);
+  const fn =
+    /^rgba?\(\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*(?:[,/]\s*[\d.]+%?\s*)?\)$/i.exec(
+      c,
+    );
+  if (fn) {
+    return [fn[1], fn[2], fn[3]].map((v) => Math.min(255, Number(v))) as [number, number, number];
+  }
+  return null;
 }
 
-export function pickContrastText(bgColor: string): { fill: string; stroke: string } {
-  const lum = hexLuminance(bgColor);
-  if (lum !== null && lum > 0.45) {
-    return { fill: '#102016', stroke: '#FFFFFF' };
+function relativeLuminance(color: string): number | null {
+  const rgb = parseRgb(color);
+  if (!rgb) {
+    return null;
   }
-  return { fill: '#FFFFFF', stroke: '#0F1512' };
+  const [r = 0, g = 0, b = 0] = rgb.map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+const DARK_TEXT = { fill: '#102016', stroke: '#FFFFFF' };
+const LIGHT_TEXT = { fill: '#FFFFFF', stroke: '#0F1512' };
+
+/**
+ * Escolhe texto escuro ou claro maximizando o menor contraste contra TODAS as
+ * cores informadas (referencia preto/branco: cruzamento WCAG em L ~= 0,179).
+ * Cor nao parseavel (ex.: `var(--x)`) e ignorada; sem nenhuma parseavel, texto
+ * claro (fundo padrao escuro do app).
+ */
+export function pickContrastText(...colors: string[]): { fill: string; stroke: string } {
+  const lums = colors.map(relativeLuminance).filter((l): l is number => l !== null);
+  if (lums.length === 0) {
+    return LIGHT_TEXT;
+  }
+  const vsBlack = Math.min(...lums.map((l) => (l + 0.05) / 0.05));
+  const vsWhite = Math.min(...lums.map((l) => 1.05 / (l + 0.05)));
+  return vsBlack > vsWhite ? DARK_TEXT : LIGHT_TEXT;
+}
+
+/** Cores sob o numero/monograma: faixa fica so na secundaria; padroes que cruzam a fronteira usam as duas. */
+export function textBackdropColors(
+  pattern: string,
+  primaryColor: string,
+  secondaryColor: string,
+): string[] {
+  if (pattern === 'faixa') {
+    return [secondaryColor];
+  }
+  if (pattern === 'meio' || pattern === 'listras' || pattern === 'diagonal') {
+    return [primaryColor, secondaryColor];
+  }
+  return [primaryColor];
 }
 
 export function KitSvg({
@@ -67,14 +109,12 @@ export function KitSvg({
   const clipId = `kit-clip-${uid}`;
   const patternId = `kit-stripes-${uid}`;
 
-  const hasNumber = typeof number === 'number' && Number.isInteger(number) && number >= 0;
+  const hasNumber = typeof number === 'number' && Number.isSafeInteger(number) && number >= 0 && number <= 999;
   const ariaLabel = hasNumber
     ? t('identity.kitWithNumberAlt', { club: clubName, number })
     : t('identity.kitAlt', { club: clubName });
 
-  const numberTone = pickContrastText(
-    pattern === 'faixa' || pattern === 'diagonal' ? secondaryColor : primaryColor,
-  );
+  const numberTone = pickContrastText(...textBackdropColors(pattern, primaryColor, secondaryColor));
   const numberY = pattern === 'faixa' ? 32 : 39;
   const numberFontSize = hasNumber && number >= 100 ? '14' : '19';
 

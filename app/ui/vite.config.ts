@@ -23,7 +23,8 @@ export default defineConfig({
   plugins: [react(), devOnlyRelaxCspPlugin(), uaifootPrecacheManifestPlugin()],
   resolve: {
     alias: {
-      '@': new URL('./src', import.meta.url).pathname,
+      '@': // sem @types/node (fileURLToPath indisponivel): decodifica %20 e remove a barra inicial de /C:/ no Windows
+      decodeURIComponent(new URL('./src', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1'),
     },
   },
   server: {

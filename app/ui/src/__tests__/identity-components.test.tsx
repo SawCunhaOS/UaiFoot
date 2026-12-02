@@ -286,7 +286,8 @@ describe('ClubCrest', () => {
       render(<ClubCrest escudo={gerado} clubName="Clube Teste" />);
       const svg = screen.getByRole('img', { name: 'Escudo de Clube Teste' });
       expect(svg).toHaveAttribute('data-crest-pattern', padrao);
-      const expectedFill = padrao === 'faixa' || padrao === 'diagonal' ? '#102016' : '#FFFFFF';
+      // lisa: so a primaria (#111 -> claro); demais cruzam a secundaria clara (melhor contraste minimo -> escuro)
+      const expectedFill = padrao === 'lisa' ? '#FFFFFF' : '#102016';
       expect(screen.getByTestId('club-crest-initials')).toHaveAttribute('fill', expectedFill);
     },
   );
@@ -429,5 +430,84 @@ describe('CountryFlag', () => {
     const flag = screen.getByTestId('country-flag');
     expect(flag).toHaveAttribute('aria-hidden', 'true');
     expect(flag).not.toHaveAttribute('role');
+  });
+
+  it('pickContrastText: #A0A0A0, claro, escuro, rgb(), nao parseavel e duas cores', () => {
+    expect(pickContrastText('#A0A0A0').fill).toBe('#102016');
+    expect(pickContrastText('#EEE').fill).toBe('#102016');
+    expect(pickContrastText('#101010').fill).toBe('#FFFFFF');
+    expect(pickContrastText('rgb(250, 250, 250)').fill).toBe('#102016');
+    expect(pickContrastText('rgba(10, 10, 10, 0.5)').fill).toBe('#FFFFFF');
+    expect(pickContrastText('var(--x)').fill).toBe('#FFFFFF');
+    expect(pickContrastText('').fill).toBe('#FFFFFF');
+    // vermelho puro (L=0,2126): pouco acima do cruzamento 0,179 -> escuro
+    expect(pickContrastText('#FF0000').fill).toBe('#102016');
+    // azul puro (L=0,0722) -> claro; azul + branco: o menor contraste decide
+    expect(pickContrastText('#0000FF').fill).toBe('#FFFFFF');
+    expect(pickContrastText('#0000FF', '#FFFFFF').fill).toBe('#102016');
+    expect(pickContrastText('#000000', '#FFFF00').fill).toBe('#FFFFFF');
+  });
+
+  it('ClubCrest nao quebra com resolvePackAssetUrl que lanca/retorna nao-string, escudo nulo ou padrao desconhecido', () => {
+    const packEscudo: Escudo = { type: 'pack', data: { packId: 'br-2026', slug: 'x' } };
+    const { rerender } = render(
+      <ClubCrest
+        escudo={packEscudo}
+        hostPackId="br-2026"
+        clubName="Clube X"
+        resolvePackAssetUrl={() => {
+          throw new Error('boom');
+        }}
+      />,
+    );
+    expect(screen.getByTestId('club-crest-svg')).toBeInTheDocument();
+
+    rerender(
+      <ClubCrest
+        escudo={packEscudo}
+        hostPackId="br-2026"
+        clubName="Clube X"
+        resolvePackAssetUrl={(() => 42) as unknown as () => string}
+      />,
+    );
+    expect(screen.getByTestId('club-crest-svg')).toBeInTheDocument();
+
+    rerender(<ClubCrest escudo={null as unknown as Escudo} clubName="Clube X" />);
+    expect(screen.getByTestId('club-crest-svg')).toHaveAttribute('data-crest-pattern', 'lisa');
+
+    rerender(
+      <ClubCrest
+        escudo={{
+          type: 'gerado',
+          data: { cores: { primaria: '#111', secundaria: '#FFF' }, padrao: 'xadrez' as never },
+        }}
+        clubName="Clube X"
+      />,
+    );
+    expect(screen.getByTestId('club-crest-svg')).toHaveAttribute('data-crest-pattern', 'lisa');
+  });
+
+  it('deriveClubInitials limita a 3 caracteres apos toUpperCase e fatia por code point', () => {
+    expect(Array.from(deriveClubInitials('ßß')).length).toBeLessThanOrEqual(3);
+    expect(deriveClubInitials('ß')).toBe('SS');
+    expect(deriveClubInitials('Clube', 'ßßß')).toBe('SSS');
+    expect(deriveClubInitials('𝒜𝒷𝒸𝒹')).toBe('𝒜𝒷𝒸');
+  });
+
+  it('KitSvg so renderiza numero inteiro seguro entre 0 e 999', () => {
+    for (const n of [1000, -1, 1.5, Number.MAX_SAFE_INTEGER + 2, Number.NaN]) {
+      const { unmount } = render(
+        <KitSvg pattern="lisa" primaryColor="#111" secondaryColor="#FFF" number={n} clubName="Z" />,
+      );
+      expect(screen.queryByTestId('kit-number')).toBeNull();
+      unmount();
+    }
+    for (const n of [0, 999]) {
+      const { unmount } = render(
+        <KitSvg pattern="lisa" primaryColor="#111" secondaryColor="#FFF" number={n} clubName="Z" />,
+      );
+      expect(screen.getByTestId('kit-number')).toHaveTextContent(String(n));
+      unmount();
+    }
   });
 });

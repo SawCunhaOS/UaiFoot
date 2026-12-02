@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import '@/i18n';
 import type { Escudo, EscudoCores, PadraoVisual } from '@/client/types';
-import { pickContrastText, sanitizeSvgId } from '@/components/KitSvg';
+import { pickContrastText, sanitizeSvgId, textBackdropColors } from '@/components/KitSvg';
 import { TYPOGRAPHY } from '@/theme/tokens';
 
 export type { Escudo, EscudoCores, PadraoVisual };
@@ -30,11 +30,15 @@ const NEUTRAL_CORES: EscudoCores = {
   secundaria: 'var(--border-default)',
 };
 
+const PADROES: readonly PadraoVisual[] = ['lisa', 'faixa', 'diagonal', 'meio', 'listras'];
+
+const take3 = (value: string): string => Array.from(value.toUpperCase()).slice(0, 3).join('');
+
 export function deriveClubInitials(clubName: string, override?: string): string {
   if (override !== undefined) {
-    const cleaned = override.replace(/[^\p{L}\p{N}]/gu, '').toUpperCase();
+    const cleaned = take3(override.replace(/[^\p{L}\p{N}]/gu, ''));
     if (cleaned.length > 0) {
-      return cleaned.slice(0, 3);
+      return cleaned;
     }
   }
 
@@ -52,16 +56,15 @@ export function deriveClubInitials(clubName: string, override?: string): string 
   const source = significant.length > 0 ? significant : words;
 
   if (source.length === 1) {
-    const single = source[0] ?? '';
-    return single.slice(0, 3).toUpperCase() || '?';
+    return take3(source[0] ?? '') || '?';
   }
 
-  return source
-    .slice(0, 3)
-    .map((word) => word.charAt(0))
-    .join('')
-    .toUpperCase()
-    .slice(0, 3);
+  return take3(
+    source
+      .slice(0, 3)
+      .map((word) => Array.from(word)[0] ?? '')
+      .join(''),
+  );
 }
 
 function isLocalAssetUrl(url: string): boolean {
@@ -119,10 +122,18 @@ export function ClubCrest({
 
   const altText = t('identity.crestAlt', { club: clubName });
 
-  if (escudo.type === 'pack') {
+  if (escudo?.type === 'pack') {
     const { packId, slug } = escudo.data;
     const hostHasPack = typeof hostPackId === 'string' && hostPackId.length > 0 && hostPackId === packId;
-    const candidateUrl = hostHasPack ? resolvePackAssetUrl(packId, slug) : null;
+    let candidateUrl: string | null = null;
+    if (hostHasPack) {
+      try {
+        const resolved: unknown = resolvePackAssetUrl(packId, slug);
+        candidateUrl = typeof resolved === 'string' ? resolved : null;
+      } catch {
+        candidateUrl = null;
+      }
+    }
 
     if (
       hostHasPack &&
@@ -148,15 +159,15 @@ export function ClubCrest({
     }
   }
 
-  const usesNeutralCores = escudo.type !== 'gerado' && fallbackCores === undefined;
-  const cores: EscudoCores =
-    escudo.type === 'gerado' ? escudo.data.cores : (fallbackCores ?? NEUTRAL_CORES);
-  const padrao: PadraoVisual =
-    escudo.type === 'gerado' ? escudo.data.padrao : fallbackPadrao;
+  const gerado = escudo?.type === 'gerado' ? escudo.data : null;
+  const usesNeutralCores = !gerado?.cores && fallbackCores === undefined;
+  const cores: EscudoCores = gerado?.cores ?? fallbackCores ?? NEUTRAL_CORES;
+  const rawPadrao = gerado ? gerado.padrao : fallbackPadrao;
+  const padrao: PadraoVisual = PADROES.includes(rawPadrao) ? rawPadrao : 'lisa';
   const monogram = deriveClubInitials(clubName, initials);
   const textTone = usesNeutralCores
     ? { fill: 'var(--text-primary)', stroke: 'var(--bg-base)' }
-    : pickContrastText(padrao === 'faixa' || padrao === 'diagonal' ? cores.secundaria : cores.primaria);
+    : pickContrastText(...textBackdropColors(padrao, cores.primaria, cores.secundaria));
 
   return (
     <svg

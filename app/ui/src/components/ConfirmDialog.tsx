@@ -3,7 +3,6 @@ import {
   useId,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -70,6 +69,11 @@ function ConfirmDialogContent({
     open,
     containerRef: dialogRef,
     initialFocusRef: cancelButtonRef,
+    onEscape: () => {
+      if (!submittingRef.current) {
+        onCancel();
+      }
+    },
   });
 
   const handleConfirmClick = async () => {
@@ -93,16 +97,6 @@ function ConfirmDialogContent({
       submittingRef.current = false;
       if (isMountedRef.current) {
         setSubmitting(false);
-      }
-    }
-  };
-
-  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      if (!submittingRef.current) {
-        onCancel();
       }
     }
   };
@@ -133,7 +127,6 @@ function ConfirmDialogContent({
         className="uaifoot-modal"
         data-testid="confirm-dialog"
         data-tone={tone}
-        onKeyDown={handleKeyDown}
       >
         <div className="uaifoot-modal-header">
           <h2 id={titleId}>{title}</h2>

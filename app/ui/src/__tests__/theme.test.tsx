@@ -75,6 +75,16 @@ describe('Tokens de tema e contraste AA', () => {
     });
   });
 
+  it('anel de foco tem contraste >= 3:1 contra todos os fundos de cada tema', () => {
+    for (const palette of [DARK_TOKENS, LIGHT_TOKENS]) {
+      for (const bg of Object.values(palette.bg)) {
+        expect(contrastRatio(palette.focusRing, bg)).toBeGreaterThanOrEqual(3);
+      }
+    }
+    expect(contrastRatio(LIGHT_TOKENS.focusRing, '#F2F6F3')).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(LIGHT_TOKENS.focusRing, '#FFFFFF')).toBeGreaterThanOrEqual(3);
+  });
+
   it('mantem os mesmos papeis semanticos e contraste WCAG AA (>= 4.5:1) em dark e light', () => {
     const semanticKeys: SemanticTone[] = [
       'success',
@@ -85,7 +95,7 @@ describe('Tokens de tema e contraste AA', () => {
       'zoneRelegation',
     ];
     expect(Object.keys(LIGHT_TOKENS.semantic).sort()).toEqual([...semanticKeys].sort());
-    expect(LIGHT_TOKENS.focusRing).toBe(FOCUS_RING_COLOR);
+    expect(DARK_TOKENS.focusRing).toBe(FOCUS_RING_COLOR);
 
     for (const palette of [DARK_TOKENS, LIGHT_TOKENS]) {
       const backgrounds = [
@@ -143,7 +153,7 @@ describe('Tokens de tema e contraste AA', () => {
     const lightVars = themeToCssVariables('light', 1.25);
     expect(lightVars['--bg-base']).toBe(LIGHT_TOKENS.bg.base);
     expect(lightVars['--accent']).toBe(LIGHT_TOKENS.accent);
-    expect(lightVars['--focus-ring']).toBe('#4ADE80');
+    expect(lightVars['--focus-ring']).toBe(LIGHT_TOKENS.focusRing);
     expect(lightVars['--font-scale']).toBe('1.25');
   });
 });
