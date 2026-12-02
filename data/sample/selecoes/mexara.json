@@ -1,0 +1,28 @@
+{
+  "id": "mexara",
+  "nome": "Mexara",
+  "cores": {
+    "primaria": "#0033a0",
+    "secundaria": "#007a33"
+  },
+  "geracao": {
+    "forca": 66,
+    "confederacao": "Concacaf",
+    "nomes": [
+      "Mexro",
+      "Mexino",
+      "Mexdan",
+      "Mexel",
+      "Mexito",
+      "Mexar"
+    ],
+    "sobrenomes": [
+      "Mexaez",
+      "Mexaini",
+      "Mexaeira",
+      "Mexaoso",
+      "Mexaardo",
+      "Mexaales"
+    ]
+  }
+}

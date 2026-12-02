@@ -1,0 +1,28 @@
+{
+  "id": "coreal",
+  "nome": "Coreal",
+  "cores": {
+    "primaria": "#ffffff",
+    "secundaria": "#00a3e0"
+  },
+  "geracao": {
+    "forca": 63,
+    "confederacao": "Afc",
+    "nomes": [
+      "Corro",
+      "Corino",
+      "Cordan",
+      "Corel",
+      "Corito",
+      "Corar"
+    ],
+    "sobrenomes": [
+      "Coreez",
+      "Coreini",
+      "Coreeira",
+      "Coreoso",
+      "Coreardo",
+      "Coreales"
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "argental",
+  "nome": "Argental",
+  "cores": {
+    "primaria": "#ffffff",
+    "secundaria": "#00a3e0"
+  },
+  "geracao": {
+    "forca": 78,
+    "confederacao": "Conmebol",
+    "nomes": [
+      "Argro",
+      "Argino",
+      "Argdan",
+      "Argel",
+      "Argito",
+      "Argar"
+    ],
+    "sobrenomes": [
+      "Argeez",
+      "Argeini",
+      "Argeeira",
+      "Argeoso",
+      "Argeardo",
+      "Argeales"
+    ]
+  }
+}

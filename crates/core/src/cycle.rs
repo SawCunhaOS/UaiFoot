@@ -2,11 +2,11 @@
 
 use crate::{
     AberturaDeLigas, Atuacao, Career, CoachRanking, Command, CoreError, DailyRecovery,
-    EventPriority, Fixture, GameEvent, GameEventKind, InboxStatus, LimiteTrocas, MatchId,
-    MatchInput, OrderKey, PostMatchRecovery, Ref, RegistroDeLigas, Stage, System, SystemTag,
-    UserCommand, Virada, World, apply, apply_stage_batch, compute_match_ratings,
-    desempate_da_partida, escalar, escalar_arbitro, par_map_sorted, partidas_do_dia,
-    politica_padrao_item, queda_condicao, request_contract_renewal, request_resignation, simular,
+    EventPriority, Fixture, GameEvent, GameEventKind, InboxStatus, MatchId, MatchInput, OrderKey,
+    PostMatchRecovery, Ref, RegistroDeLigas, Stage, System, SystemTag, UserCommand, Virada, World,
+    apply, apply_stage_batch, compute_match_ratings, desempate_da_partida, escalar,
+    escalar_arbitro, limite_de_trocas, par_map_sorted, partidas_do_dia, politica_padrao_item,
+    queda_condicao, request_contract_renewal, request_resignation, simular,
 };
 
 impl Stage {
@@ -267,8 +267,7 @@ fn jogar(world: &World, seed: u64, partida: MatchId, fixture: &Fixture) -> Vec<C
             visitante: escalar(world, fixture.visitante, regras)?,
             caos: world.opcoes.caos,
             regras: fixture.regras.clone(),
-            // ainda nao ha partidas de selecao no calendario
-            limite_trocas: LimiteTrocas::Oficial,
+            limite_trocas: limite_de_trocas(fixture.tipo),
             // pack sem quadro: o apito e a verdade
             arbitro: escalar_arbitro(world, seed, competicao, fixture.data, partida).ok(),
             competicao,

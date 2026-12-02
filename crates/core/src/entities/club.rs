@@ -42,4 +42,6 @@ pub struct Club {
     /// Ajuste do publico em pontos-base (`-10_000..=0`); so a torcida em
     /// protesto o reduz.
     pub fator_publico_bps: i32,
+    /// A nacao de quem e a selecao; `None` nos clubes.
+    pub selecao: Option<NationId>,
 }

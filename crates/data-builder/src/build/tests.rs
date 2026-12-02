@@ -51,10 +51,10 @@ fn the_pack_has_no_foreign_based_players() -> TestResult {
     let brasil = pack
         .selecoes
         .iter()
+        .find(|(_, s)| s.id == "brasil")
         .map(|(id, _)| id)
-        .next()
         .ok_or("sem selecao")?;
-    assert_eq!(pack.selecoes.len(), 1);
+    assert_eq!(pack.selecoes.len(), 24);
     assert!(pack.jogadores.iter().all(|(_, j)| j.pais == brasil));
     Ok(())
 }

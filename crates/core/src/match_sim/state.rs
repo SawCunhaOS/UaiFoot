@@ -520,7 +520,10 @@ pub fn amplitude_dia_bps(caos: u8) -> u16 {
 pub fn bonus_jogo_da_vida_bps(caos: u8, tipo: TipoPartida) -> u16 {
     let base = 200 + u16::from(caos.min(100)) * 4;
     match tipo {
-        TipoPartida::Amistoso | TipoPartida::Liga => base,
+        TipoPartida::Amistoso
+        | TipoPartida::AmistosoSelecao
+        | TipoPartida::AmistosoSelecaoComAcordo
+        | TipoPartida::Liga => base,
         TipoPartida::Copa | TipoPartida::Classico => base + base / 2,
     }
 }

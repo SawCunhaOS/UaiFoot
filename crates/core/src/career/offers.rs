@@ -646,6 +646,9 @@ fn nova_leva(
     };
     let mut candidatos = Vec::new();
     for (id, clube) in world.clubes.iter() {
+        if clube.selecao.is_some() {
+            continue;
+        }
         let ocupado_pelo_usuario = world
             .tecnicos
             .get(clube.tecnico)

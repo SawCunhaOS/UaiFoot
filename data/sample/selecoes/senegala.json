@@ -1,0 +1,28 @@
+{
+  "id": "senegala",
+  "nome": "Senegala",
+  "cores": {
+    "primaria": "#6f2da8",
+    "secundaria": "#111111"
+  },
+  "geracao": {
+    "forca": 60,
+    "confederacao": "Caf",
+    "nomes": [
+      "Senro",
+      "Senino",
+      "Sendan",
+      "Senel",
+      "Senito",
+      "Senar"
+    ],
+    "sobrenomes": [
+      "Seneez",
+      "Seneini",
+      "Seneeira",
+      "Seneoso",
+      "Seneardo",
+      "Seneales"
+    ]
+  }
+}

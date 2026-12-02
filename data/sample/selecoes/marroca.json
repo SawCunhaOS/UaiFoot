@@ -1,0 +1,28 @@
+{
+  "id": "marroca",
+  "nome": "Marroca",
+  "cores": {
+    "primaria": "#f2a900",
+    "secundaria": "#c8102e"
+  },
+  "geracao": {
+    "forca": 62,
+    "confederacao": "Caf",
+    "nomes": [
+      "Marro",
+      "Marino",
+      "Mardan",
+      "Marel",
+      "Marito",
+      "Marar"
+    ],
+    "sobrenomes": [
+      "Marrez",
+      "Marrini",
+      "Marreira",
+      "Marroso",
+      "Marrardo",
+      "Marrales"
+    ]
+  }
+}

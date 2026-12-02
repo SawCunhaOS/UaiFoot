@@ -9,7 +9,8 @@ use std::error::Error;
 use std::fs;
 use std::path::Path;
 
-use uaifoot_core::{SimState, World, classificar_fase};
+use uaifoot_core::match_sim::laws::max_trocas;
+use uaifoot_core::{SimState, TipoPartida, World, classificar_fase, limite_de_trocas};
 use uaifoot_engine::{
     ClubId, CompetitionId, FaseId, FixedSaveOptions, ModoJogo, PackFiles, StandingView, build_pack,
     group_tables_view, history_seasons, league_table_view, new_game, season_history_view,
@@ -195,6 +196,12 @@ fn sem_choques(world: &World, temporada: u16) {
     assert!(!vistos.is_empty(), "{temporada} sem jogos");
 }
 
+/// As competicoes de selecoes da temporada: eliminatorias das 6 confederacoes e,
+/// em 2028, os torneios continentais.
+fn nacionais(temporada: u16) -> usize {
+    if temporada == 2028 { 12 } else { 6 }
+}
+
 /// As tabelas de cada fase de pontos, uma por grupo.
 type Tabelas = BTreeMap<FaseId, Vec<Vec<StandingView>>>;
 
@@ -249,9 +256,10 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
                 .get(&(serie.to_owned(), fase))
                 .ok_or_else(|| format!("{temporada} sem {serie}"))
         };
-        // 27 estaduais, 3 regionais, Supercopa, Copa do Brasil e 4 series
+        // 27 estaduais, 3 regionais, Supercopa, Copa do Brasil e 4 series, mais
+        // as eliminatorias de 6 confederacoes e, em 2028, os 6 torneios
         let series: BTreeSet<&str> = clubes.keys().map(|(s, _)| s.as_str()).collect();
-        assert_eq!(series.len(), 36);
+        assert_eq!(series.len(), 36 + nacionais(temporada));
         let nova = temporada > 2027;
         assert_eq!(de("copa-do-brasil", 4)?.len(), 32);
         assert_eq!(de("copa-do-brasil", 0)?.len(), if nova { 34 } else { 28 });
@@ -299,7 +307,11 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
     for (temporada, completa) in temporadas {
         let view = season_history_view(state, temporada)?;
         assert_eq!(view.temporada.completa, completa);
-        assert_eq!(view.competicoes.len(), 36, "{temporada}");
+        assert_eq!(
+            view.competicoes.len(),
+            36 + nacionais(temporada),
+            "{temporada}"
+        );
         // uma decisao de jogo unico pode acabar 0 x 0: a artilharia e do ano
         assert!(view.competicoes.iter().any(|c| !c.artilharia.is_empty()));
         let fases: Tabelas = view
@@ -317,5 +329,113 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
         }
     }
     assert!(season_history_view(state, 2030).is_err());
+    Ok(())
+}
+
+/// Um ciclo de Copa (2027..=2030): as 24 selecoes entram como clubes de
+/// selecao, a Serie A para na Copa de 2030 enquanto a Serie B segue, a Copa e
+/// as eliminatorias fecham no mesmo motor e as janelas FIFA geram amistosos
+/// com o limite de trocas de selecao.
+#[test]
+fn the_sample_pack_plays_a_world_cup_cycle() -> TestResult {
+    let mut files = PackFiles::new();
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+    read_dir(&sample, "", &mut files)?;
+    let (pack, _) = build_pack(&files)?;
+    let options = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 0,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    let mut session = new_game(&pack, SEED, options)?;
+    let selecoes = |w: &World| w.clubes.iter().filter(|(_, c)| c.selecao.is_some()).count();
+    let world = &session.sim_state().world;
+    assert_eq!(selecoes(world), 24);
+    assert!(
+        world
+            .clubes
+            .iter()
+            .filter(|(_, c)| c.selecao.is_some())
+            .all(|(_, c)| c.profissionais.len() >= 22)
+    );
+
+    let leis = world.leis_do_conjunto("padrao")?.clone();
+    assert_eq!(
+        (leis.friendly_subs(false), leis.friendly_subs(true)),
+        (8, 11)
+    );
+    for (tipo, esperado) in [
+        (TipoPartida::AmistosoSelecao, 8),
+        (TipoPartida::AmistosoSelecaoComAcordo, 11),
+        (TipoPartida::Liga, leis.substituicoes.trocas_oficiais),
+    ] {
+        assert_eq!(max_trocas(&leis, limite_de_trocas(tipo)), esperado);
+    }
+
+    for temporada in 2027..=2030 {
+        for _ in 0..366 {
+            if session.sim_state().world.season != temporada {
+                break;
+            }
+            session.advance()?;
+        }
+        let world = &session.sim_state().world;
+        assert_eq!(world.season, temporada + 1, "sem virada");
+        let clubes = disputadas(world, temporada)?;
+        let copa = clubes.keys().any(|(s, _)| s == "copa-do-mundo");
+        assert_eq!(copa, temporada == 2030, "{temporada}");
+        // 6 eliminatorias de 4 selecoes
+        for c in ["conmebol", "uefa", "concacaf", "caf", "afc", "ofc"] {
+            assert_eq!(clubes[&(format!("eliminatorias-{c}"), 0)].len(), 4);
+        }
+        if copa {
+            assert_eq!(clubes[&("copa-do-mundo".to_owned(), 0)].len(), 8);
+        }
+        // as selecoes so jogam entre si
+        let jogos_de_selecao = |f: &uaifoot_core::Fixture| {
+            let selecao = |c| world.clubes.get(c).is_ok_and(|c| c.selecao.is_some());
+            (selecao(f.mandante), selecao(f.visitante))
+        };
+        let ano = i32::from(temporada);
+        let mut amistosos = 0;
+        for (_, f) in world.partidas.iter().filter(|(_, f)| f.data.year() == ano) {
+            let (m, v) = jogos_de_selecao(f);
+            assert_eq!(m, v, "{:?}", f.data);
+            assert!(f.resultado.is_some() || f.data.year() > ano);
+            if f.fase.is_none() && m {
+                amistosos += 1;
+                assert!(matches!(
+                    f.tipo,
+                    TipoPartida::AmistosoSelecao | TipoPartida::AmistosoSelecaoComAcordo
+                ));
+            }
+        }
+        assert!(amistosos > 0, "{temporada} sem amistosos de selecao");
+        // a Serie A para na Copa; a Serie B segue
+        let na_copa = |f: &uaifoot_core::Fixture| {
+            let d = f.data;
+            temporada == 2030 && (d.month(), d.day()) >= (6, 8) && (d.month(), d.day()) <= (7, 8)
+        };
+        let de_serie = |serie: &str| {
+            world
+                .partidas
+                .iter()
+                .filter(|(_, f)| f.data.year() == ano && na_copa(f))
+                .filter(|(_, f)| {
+                    f.fase.is_some_and(|fase| {
+                        world
+                            .competicoes
+                            .get(fase.competicao)
+                            .is_ok_and(|c| c.def.serie_id() == serie)
+                    })
+                })
+                .count()
+        };
+        if temporada == 2030 {
+            assert_eq!(de_serie("serie-a"), 0);
+            assert!(de_serie("serie-b") > 0);
+        }
+    }
     Ok(())
 }

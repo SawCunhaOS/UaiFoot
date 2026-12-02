@@ -96,6 +96,10 @@ pub struct Calendario {
     /// Paradas de Copa do Mundo, uma por ano de Copa.
     #[serde(default)]
     pub world_cup_windows: Vec<WorldCupWindow>,
+    /// Janelas FIFA anuais (inclusivas) em que as selecoes sem jogo marcado
+    /// ganham amistosos.
+    #[serde(default)]
+    pub fifa_windows: Vec<FifaWindow>,
     /// Como a virada distribui as vagas continentais; `None` = nao apura.
     #[serde(default)]
     pub continental: Option<ContinentalSlotRule>,
@@ -174,6 +178,14 @@ pub struct ContinentalCup {
 #[serde(deny_unknown_fields)]
 pub struct WorldCupWindow {
     pub year: u16,
+    pub start: DiaDoAno,
+    pub end: DiaDoAno,
+}
+
+/// Uma janela FIFA, que se repete todo ano, inclusiva nas duas pontas.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FifaWindow {
     pub start: DiaDoAno,
     pub end: DiaDoAno,
 }

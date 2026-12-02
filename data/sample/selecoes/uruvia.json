@@ -1,0 +1,28 @@
+{
+  "id": "uruvia",
+  "nome": "Uruvia",
+  "cores": {
+    "primaria": "#111111",
+    "secundaria": "#ffffff"
+  },
+  "geracao": {
+    "forca": 65,
+    "confederacao": "Conmebol",
+    "nomes": [
+      "Ururo",
+      "Uruino",
+      "Urudan",
+      "Uruel",
+      "Uruito",
+      "Uruar"
+    ],
+    "sobrenomes": [
+      "Uruvez",
+      "Uruvini",
+      "Uruveira",
+      "Uruvoso",
+      "Uruvardo",
+      "Uruvales"
+    ]
+  }
+}

@@ -255,6 +255,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
             estado: None,
             regiao: None,
             fator_publico_bps: 0,
+            selecao: None,
         };
         world.clubes.insert(ClubId(club), clube)?;
     }

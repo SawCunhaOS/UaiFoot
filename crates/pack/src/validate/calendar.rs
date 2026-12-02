@@ -29,6 +29,14 @@ pub(super) fn check_calendar(r: &Records) -> Result<(), PackError> {
         let motivo = "world_cup_windows com data invalida ou fim antes do inicio";
         return Err(invalid(CALENDAR_PATH, "calendario", motivo));
     }
+    if !calendario
+        .fifa_windows
+        .iter()
+        .all(|j| intervalo(j.start, j.end))
+    {
+        let motivo = "fifa_windows com data invalida ou fim antes do inicio";
+        return Err(invalid(CALENDAR_PATH, "calendario", motivo));
+    }
     // a temporada e o ano civil: a virada o fecha, depois do ultimo jogo
     if calendario.virada.is_some_and(|v| v.mes != 12) {
         let motivo = "a virada precisa ser em dezembro";

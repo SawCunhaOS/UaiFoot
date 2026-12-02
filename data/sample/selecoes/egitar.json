@@ -1,0 +1,28 @@
+{
+  "id": "egitar",
+  "nome": "Egitar",
+  "cores": {
+    "primaria": "#c8102e",
+    "secundaria": "#0033a0"
+  },
+  "geracao": {
+    "forca": 52,
+    "confederacao": "Caf",
+    "nomes": [
+      "Egiro",
+      "Egiino",
+      "Egidan",
+      "Egiel",
+      "Egiito",
+      "Egiar"
+    ],
+    "sobrenomes": [
+      "Egitez",
+      "Egitini",
+      "Egiteira",
+      "Egitoso",
+      "Egitardo",
+      "Egitales"
+    ]
+  }
+}

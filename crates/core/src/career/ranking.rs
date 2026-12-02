@@ -108,7 +108,9 @@ fn vitorias_ponderadas(
         let pct = ((forca(adv) - propria) / i64::from(w.forca_adversario_divisor_bps.max(1)))
             .clamp(-max, max);
         let comp = i64::from(match f.tipo {
-            TipoPartida::Amistoso => w.peso_amistoso_pct,
+            TipoPartida::Amistoso
+            | TipoPartida::AmistosoSelecao
+            | TipoPartida::AmistosoSelecaoComAcordo => w.peso_amistoso_pct,
             TipoPartida::Liga => w.peso_liga_pct,
             TipoPartida::Copa => w.peso_copa_pct,
             TipoPartida::Classico => w.peso_classico_pct,

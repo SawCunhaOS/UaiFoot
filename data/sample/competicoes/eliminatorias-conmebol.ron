@@ -1,0 +1,81 @@
+(
+    id: "eliminatorias-conmebol",
+    nome: "Eliminatorias Conmebol",
+    regras: "padrao",
+    participantes: [
+        "brasil",
+        "argental",
+        "uruvia",
+        "paraqui",
+    ],
+    estado: None,
+    serie: None,
+    renovacao: None,
+    valid_from: 2027,
+    valid_until: None,
+    var_disponivel: false,
+    var_padrao_ativo: false,
+    impedimento_semiautomatico: false,
+    var_revisa_escanteio: false,
+    window: None,
+    world_cup_pause: false,
+    exclude_continental: false,
+    fases: [
+        League((
+            entrada: Fixed(4),
+            turnos: TurnoEReturno,
+            datas: [
+                (
+                    mes: 2,
+                    dia: 12,
+                ),
+                (
+                    mes: 3,
+                    dia: 5,
+                ),
+                (
+                    mes: 3,
+                    dia: 26,
+                ),
+                (
+                    mes: 4,
+                    dia: 16,
+                ),
+                (
+                    mes: 5,
+                    dia: 7,
+                ),
+                (
+                    mes: 5,
+                    dia: 21,
+                ),
+            ],
+            pontos: (
+                vitoria: 3,
+                empate: 1,
+                derrota: 0,
+            ),
+            desempates: [
+                Points,
+                Wins,
+                GoalDiff,
+                GoalsFor,
+                HeadToHead,
+                FewestRedCards,
+                FewestYellowCards,
+                DrawLot,
+            ],
+            zonas: [
+                (
+                    from_pos: 1,
+                    to_pos: 2,
+                    label: "Copa do Mundo",
+                    kind: Qualification,
+                ),
+            ],
+            premios: [],
+            folga_prevista: false,
+            zera_pontos: true,
+        )),
+    ],
+)

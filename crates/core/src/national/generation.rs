@@ -19,12 +19,12 @@ use crate::{
 const PROPOSITO_EXTERIOR: u32 = 2;
 
 /// Cota minima por setor (goleiros, defesa, meio, ataque) no elenco de uma nacao.
-const COTA: [u32; 4] = [3, 8, 8, 6];
+pub(super) const COTA: [u32; 4] = [3, 8, 8, 6];
 /// Piso gerado por setor mesmo com a cota cheia no pack: a nacao sempre tem
 /// atletas no exterior (inclusive o Brasil).
 const MINIMO_EXTERIOR: u32 = 1;
 
-const SETORES: [(Setor, &[Position]); 4] = [
+pub(super) const SETORES: [(Setor, &[Position]); 4] = [
     (Setor::Goleiro, &[Position::Gol]),
     (Setor::Defesa, &[Position::Zag, Position::Ld, Position::Le]),
     (Setor::Meio, &[Position::Vol, Position::Mc, Position::Mei]),

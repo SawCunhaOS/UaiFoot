@@ -18,9 +18,10 @@ pub use career_rules::{
 pub use club_rules::RegrasClube;
 pub use competition::{
     Calendario, CbfRankingSetup, CompetitionDef, ContinentalCup, ContinentalSlotRule, DiaDoAno,
-    DrawConstraint, EliminationDef, EntrySource, GroupConstraint, GroupsDef, HomeRule, LeagueDef,
-    LegMode, MAX_CLUBES_CHAVE, MAX_CLUBES_LIGA, Pairing, PointsDef, PreferredWeekday, PrizeRule,
-    RankedLeague, ScheduleWindow, StageDef, Tiebreaker, Turnos, WorldCupWindow, ZoneDef, ZoneKind,
+    DrawConstraint, EliminationDef, EntrySource, FifaWindow, GroupConstraint, GroupsDef, HomeRule,
+    LeagueDef, LegMode, MAX_CLUBES_CHAVE, MAX_CLUBES_LIGA, Pairing, PointsDef, PreferredWeekday,
+    PrizeRule, RankedLeague, ScheduleWindow, StageDef, Tiebreaker, Turnos, WorldCupWindow, ZoneDef,
+    ZoneKind,
 };
 pub use laws::{
     FaixaSegundos, LawsDef, ReviewablePlay, SubstitutionRules, TiebreakRules, TimeCountRules,

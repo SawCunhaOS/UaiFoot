@@ -1,0 +1,28 @@
+{
+  "id": "arabela",
+  "nome": "Arabela",
+  "cores": {
+    "primaria": "#007a33",
+    "secundaria": "#f2a900"
+  },
+  "geracao": {
+    "forca": 50,
+    "confederacao": "Afc",
+    "nomes": [
+      "Araro",
+      "Araino",
+      "Aradan",
+      "Arael",
+      "Araito",
+      "Araar"
+    ],
+    "sobrenomes": [
+      "Arabez",
+      "Arabini",
+      "Arabeira",
+      "Araboso",
+      "Arabardo",
+      "Arabales"
+    ]
+  }
+}

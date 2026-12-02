@@ -2129,7 +2129,7 @@ fn national_session_across_a_virada_agrees_between_thread_counts() -> TestResult
     Ok(())
 }
 
-/// Story 5.1: atletas no exterior gerados no `new_game` a partir de `data/sample`.
+/// Story 5.1 e 5.2: atletas no exterior gerados no `new_game` a partir de `data/sample`.
 #[test]
 fn foreign_based_players_are_reproducible_and_cover_every_sector() -> TestResult {
     let mut files = PackFiles::new();
@@ -2171,7 +2171,7 @@ fn foreign_based_players_are_reproducible_and_cover_every_sector() -> TestResult
         );
     }
     for (_, p) in &fora {
-        assert_eq!(p.pais, brasil.0);
+        assert!(world.selecoes.get(p.pais)?.forca > 0);
         assert!(p.origem.is_none());
         assert!(!world.nomes.get(p.nome)?.is_empty());
         assert_eq!(p.estado.condicao, 100);

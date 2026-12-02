@@ -1,0 +1,28 @@
+{
+  "id": "nigeral",
+  "nome": "Nigeral",
+  "cores": {
+    "primaria": "#00a3e0",
+    "secundaria": "#6f2da8"
+  },
+  "geracao": {
+    "forca": 58,
+    "confederacao": "Caf",
+    "nomes": [
+      "Nigro",
+      "Nigino",
+      "Nigdan",
+      "Nigel",
+      "Nigito",
+      "Nigar"
+    ],
+    "sobrenomes": [
+      "Nigeez",
+      "Nigeini",
+      "Nigeeira",
+      "Nigeoso",
+      "Nigeardo",
+      "Nigeales"
+    ]
+  }
+}

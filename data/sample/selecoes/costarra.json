@@ -1,0 +1,28 @@
+{
+  "id": "costarra",
+  "nome": "Costarra",
+  "cores": {
+    "primaria": "#111111",
+    "secundaria": "#ffffff"
+  },
+  "geracao": {
+    "forca": 50,
+    "confederacao": "Concacaf",
+    "nomes": [
+      "Cosro",
+      "Cosino",
+      "Cosdan",
+      "Cosel",
+      "Cosito",
+      "Cosar"
+    ],
+    "sobrenomes": [
+      "Costez",
+      "Costini",
+      "Costeira",
+      "Costoso",
+      "Costardo",
+      "Costales"
+    ]
+  }
+}

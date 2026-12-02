@@ -1,0 +1,41 @@
+(
+    id: "torneio-ofc-2028",
+    nome: "Torneio Ofc",
+    regras: "padrao",
+    participantes: [
+        "zelandia",
+        "fijira",
+        "tahiba",
+        "vanua",
+    ],
+    estado: None,
+    serie: Some("torneio-ofc"),
+    renovacao: None,
+    valid_from: 2028,
+    valid_until: Some(2028),
+    var_disponivel: false,
+    var_padrao_ativo: false,
+    impedimento_semiautomatico: false,
+    var_revisa_escanteio: false,
+    window: None,
+    world_cup_pause: false,
+    exclude_continental: false,
+    fases: [
+        Knockout((
+            entrada: Fixed(4),
+            jogos: Single,
+            mando: BetterSeed,
+            sorteio: Seeded,
+            datas: [
+                (
+                    mes: 6,
+                    dia: 18,
+                ),
+                (
+                    mes: 6,
+                    dia: 25,
+                ),
+            ],
+        )),
+    ],
+)

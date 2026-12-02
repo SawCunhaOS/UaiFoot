@@ -1,0 +1,28 @@
+{
+  "id": "germania",
+  "nome": "Germania",
+  "cores": {
+    "primaria": "#6f2da8",
+    "secundaria": "#111111"
+  },
+  "geracao": {
+    "forca": 77,
+    "confederacao": "Uefa",
+    "nomes": [
+      "Gerro",
+      "Gerino",
+      "Gerdan",
+      "Gerel",
+      "Gerito",
+      "Gerar"
+    ],
+    "sobrenomes": [
+      "Germez",
+      "Germini",
+      "Germeira",
+      "Germoso",
+      "Germardo",
+      "Germales"
+    ]
+  }
+}

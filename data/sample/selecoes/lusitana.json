@@ -1,0 +1,28 @@
+{
+  "id": "lusitana",
+  "nome": "Lusitana",
+  "cores": {
+    "primaria": "#c8102e",
+    "secundaria": "#0033a0"
+  },
+  "geracao": {
+    "forca": 68,
+    "confederacao": "Uefa",
+    "nomes": [
+      "Lusro",
+      "Lusino",
+      "Lusdan",
+      "Lusel",
+      "Lusito",
+      "Lusar"
+    ],
+    "sobrenomes": [
+      "Lusiez",
+      "Lusiini",
+      "Lusieira",
+      "Lusioso",
+      "Lusiardo",
+      "Lusiales"
+    ]
+  }
+}

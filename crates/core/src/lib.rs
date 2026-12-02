@@ -75,7 +75,10 @@ pub use match_sim::{
     compute_match_ratings_from_state, compute_player_rating, simular, step_minute, team_outcome,
 };
 pub use names::{NameId, NameTable};
-pub use national::generate_foreign_based_players;
+pub use national::{
+    generate_foreign_based_players, limite_de_trocas, register_national_teams,
+    schedule_fifa_window_fixtures,
+};
 pub use parallel::par_map_sorted;
 pub use rng::{ChaCha8Rng, Rng, Sampling, SeedTree, SystemTag};
 pub use tactics::{

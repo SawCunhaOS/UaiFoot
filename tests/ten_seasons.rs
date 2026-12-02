@@ -30,3 +30,28 @@ fn ten_seasons_close_every_competition() -> Result<(), Box<dyn std::error::Error
     );
     Ok(())
 }
+
+/// Story 5.2: um ciclo de Copa (2027..=2030) com eliminatorias, torneio
+/// continental de 2028 e Copa de 2030 fecha sem erro.
+#[test]
+#[ignore = "4 temporadas: rodado pelos jobs semanal e pre-release"]
+fn four_seasons_close_the_world_cup_cycle() -> Result<(), Box<dyn std::error::Error>> {
+    let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+    let output = Command::new(env!("CARGO_BIN_EXE_uaifoot"))
+        .args(["sim", "--seasons", "4", "--seed", "42", "--pack"])
+        .arg(&pack)
+        .output()?;
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(
+        stdout
+            .matches("encerrada, todas as partidas jogadas")
+            .count(),
+        4
+    );
+    Ok(())
+}

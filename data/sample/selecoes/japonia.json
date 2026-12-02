@@ -1,0 +1,28 @@
+{
+  "id": "japonia",
+  "nome": "Japonia",
+  "cores": {
+    "primaria": "#0033a0",
+    "secundaria": "#007a33"
+  },
+  "geracao": {
+    "forca": 64,
+    "confederacao": "Afc",
+    "nomes": [
+      "Japro",
+      "Japino",
+      "Japdan",
+      "Japel",
+      "Japito",
+      "Japar"
+    ],
+    "sobrenomes": [
+      "Japoez",
+      "Japoini",
+      "Japoeira",
+      "Japooso",
+      "Japoardo",
+      "Japoales"
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "fijira",
+  "nome": "Fijira",
+  "cores": {
+    "primaria": "#6f2da8",
+    "secundaria": "#111111"
+  },
+  "geracao": {
+    "forca": 30,
+    "confederacao": "Ofc",
+    "nomes": [
+      "Fijro",
+      "Fijino",
+      "Fijdan",
+      "Fijel",
+      "Fijito",
+      "Fijar"
+    ],
+    "sobrenomes": [
+      "Fijiez",
+      "Fijiini",
+      "Fijieira",
+      "Fijioso",
+      "Fijiardo",
+      "Fijiales"
+    ]
+  }
+}

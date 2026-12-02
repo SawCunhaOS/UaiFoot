@@ -983,7 +983,14 @@ fn check_references(r: &Records) -> Result<(), PackError> {
         }
         let mut seen = BTreeSet::new();
         for clube in &competicao.participantes {
-            check_ref(&r.clubes, "clube", &path, id, clube)?;
+            // uma selecao com `geracao` joga pelo `id` da nacao
+            let selecao = r.selecoes.get(clube).is_some_and(|s| s.geracao.is_some());
+            if r.clubes.contains_key(clube) && selecao {
+                return Err(invalid(&path, id, "id de clube igual ao de uma selecao"));
+            }
+            if !selecao {
+                check_ref(&r.clubes, "clube", &path, id, clube)?;
+            }
             unique(&mut seen, "participante", &path, clube)?;
         }
     }

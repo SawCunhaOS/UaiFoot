@@ -39,7 +39,10 @@ pub use season_rollover::{
     ROLLOVER_ORDER, RolloverStep, VagasContinentais, Virada, run_virada, select_def,
 };
 
-use crate::{Command, CoreError, Stage, Sumula, System, SystemTag, World};
+use crate::{
+    Command, CoreError, Date, Stage, Sumula, System, SystemTag, World,
+    schedule_fifa_window_fixtures,
+};
 
 /// Na primeira etapa do dia, abre cada fase vigente do calendario cuja origem
 /// ja terminou: a liga ou os grupos ainda nao abertos no ano e a proxima
@@ -79,6 +82,13 @@ impl System for AberturaDeLigas {
             Agenda::new()
         };
         let mut commands = Vec::new();
+        // as selecoes sem jogo ganham amistosos no primeiro dia de cada janela FIFA
+        for &janela in &world.calendario.fifa_windows {
+            let abre = Date::new(i32::from(temporada), janela.start.mes, janela.start.dia);
+            if abre.is_ok_and(|d| d == world.data) {
+                commands.extend(schedule_fifa_window_fixtures(world, janela, self.seed));
+            }
+        }
         for (id, competicao) in world.competicoes.iter() {
             let def = &competicao.def;
             if !vale(def) {

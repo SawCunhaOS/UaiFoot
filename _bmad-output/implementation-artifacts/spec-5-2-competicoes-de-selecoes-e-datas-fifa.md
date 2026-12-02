@@ -2,7 +2,9 @@
 title: "Story 5.2: Competições de seleções e datas FIFA"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+followup_review_recommended: false
+baseline_revision: 'cb360ecf169494d6d22a557a9e3c25ffc58f91c1'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -62,6 +64,19 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-02 — Review pass
+- verdicts: 4 camadas; achados sobre 6.1 (app, web, dto, CI) descartados por fora do escopo desta story (diff de revisão veio contaminado pelo worktree compartilhado).
+- findings:
+  - `[medium]` `patch` erro de `agenda_do_mundo` engolido por `unwrap_or_default` (amistoso em data de competição) — corrigido: retorna vazio em erro.
+  - `[low]` `patch` `world.regras` vazio descartava pares já montados — corrigido: lookup movido para antes do laço.
+  - `[medium]` `defer` limite 8/11 só testado via `limite_de_trocas`, não numa partida jogada em `cycle::jogar`.
+  - `[medium]` `defer` janela FIFA só dispara no dia exato de início (new_game/load no meio da janela perde amistosos); janelas sobrepostas não validadas.
+  - `[medium]` `defer` jogadores de clube repetidos no elenco da seleção (mesmo dia) — Story 5.5.
+  - `[medium]` `defer` validação de pack não impede competição mista clube+seleção; sem testes negativos das novas regras de validação.
+  - `[low]` `defer` sem testes: exclusão de técnicos de seleção no carrossel/ofertas, `AmistosoSelecao*` em ranking/bônus, `_ =>` em `limite_de_trocas`, TmpRef bit 31 vs. liga, ciclo termina em 2039, asserções de `determinism.rs`/builder enfraquecidas.
+  - `[false]` `reject` achados sobre `crates/web`, `crates/engine/dto.rs`, `app/**`, CI/deny — pertencem à Story 6.1.
+  - `[low]` `reject` `politica_padrao` não tocada em `inbox.rs` — o simulador já a usa para todo time sem técnico humano; sem código novo necessário.
+
 ## Design Notes
 
 As competições de seleções usam o mesmo `CompetitionState` das competições de clubes, diferenciadas por `ParticipantKind::Nation` e janelas `FifaWindow` no `calendar.rs`. Em amistosos, `MatchInput.laws` lê `LawsDef.friendly_subs(has_agreement)` retornando `8` ou `11`.
@@ -79,3 +94,13 @@ pub fn schedule_fifa_window_fixtures(
 - `cargo test -p uaifoot-core national::competitions` -- expected: regras de 8/11 trocas e classificação entre fases passam
 - `cargo test -p uaifoot-core competitions::calendar` -- expected: Série A pausa em ano de Copa e Série B permanece ativa
 - `cargo run -p uaifoot-cli -- sim --seasons 4 --seed 42` -- expected: ciclo completo de Copa concluído sem erros e dia cheio <= 100 ms
+
+## Auto Run Result
+
+Status: done
+
+- Resumo: seleções viram `Club` com `selecao: Some`, amistosos em janelas FIFA (8/11 trocas via `TipoPartida`), eliminatórias, continentais e Copa como `CompetitionDef` no motor genérico; pack de exemplo com 24 seleções; `FORMAT_VERSION` 32.
+- Revisão: 2 patches aplicados, 7 grupos deferidos, demais rejeitados (ver log).
+- Follow-up recomendado: false.
+- Verificação: fmt, clippy -D warnings e 510 testes em release, num worktree isolado só com os arquivos da 5.2 (sem a 6.1); `cargo deny` e dia cheio <= 100 ms não medidos.
+- Riscos: elencos sobrepostos clube×seleção até a 5.5; janelas FIFA só no dia de início; commit feito só com os arquivos da 5.2, o restante do worktree (6.1) ficou intocado.

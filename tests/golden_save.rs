@@ -372,6 +372,9 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 32 (Story 5.2): `Club::selecao`, `TipoPartida` de amistoso de selecao
+/// e `Calendario::fifa_windows`; o dourado foi regenerado de proposito.
+///
 /// Versao 31 (Story 5.1): `Player::no_exterior` e forca/confederacao em `Nation`;
 /// o dourado foi regenerado de proposito.
 ///

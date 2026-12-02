@@ -1,0 +1,28 @@
+{
+  "id": "iranes",
+  "nome": "Iranes",
+  "cores": {
+    "primaria": "#111111",
+    "secundaria": "#ffffff"
+  },
+  "geracao": {
+    "forca": 55,
+    "confederacao": "Afc",
+    "nomes": [
+      "Iraro",
+      "Iraino",
+      "Iradan",
+      "Irael",
+      "Iraito",
+      "Iraar"
+    ],
+    "sobrenomes": [
+      "Iranez",
+      "Iranini",
+      "Iraneira",
+      "Iranoso",
+      "Iranardo",
+      "Iranales"
+    ]
+  }
+}

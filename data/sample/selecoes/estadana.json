@@ -1,0 +1,28 @@
+{
+  "id": "estadana",
+  "nome": "Estadana",
+  "cores": {
+    "primaria": "#ffffff",
+    "secundaria": "#00a3e0"
+  },
+  "geracao": {
+    "forca": 70,
+    "confederacao": "Concacaf",
+    "nomes": [
+      "Estro",
+      "Estino",
+      "Estdan",
+      "Estel",
+      "Estito",
+      "Estar"
+    ],
+    "sobrenomes": [
+      "Estaez",
+      "Estaini",
+      "Estaeira",
+      "Estaoso",
+      "Estaardo",
+      "Estaales"
+    ]
+  }
+}

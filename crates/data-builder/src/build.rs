@@ -13,9 +13,9 @@ use serde_json::to_vec_pretty;
 use thiserror::Error;
 use uaifoot_pack::rules::{
     Calendario, CbfRankingSetup, CompetitionDef, ContinentalCup, ContinentalSlotRule, DiaDoAno,
-    DrawConstraint, EliminationDef, EntrySource, GroupConstraint, GroupsDef, HomeRule, LeagueDef,
-    LegMode, Pairing, PlayerRulesDef, PointsDef, PreferredWeekday, RankedLeague, ScheduleWindow,
-    StageDef, Tiebreaker, Turnos, WorldCupWindow, ZoneDef, ZoneKind,
+    DrawConstraint, EliminationDef, EntrySource, FifaWindow, GroupConstraint, GroupsDef, HomeRule,
+    LeagueDef, LegMode, Pairing, PlayerRulesDef, PointsDef, PreferredWeekday, RankedLeague,
+    ScheduleWindow, StageDef, Tiebreaker, Turnos, WorldCupWindow, ZoneDef, ZoneKind,
 };
 use uaifoot_pack::schema::{Amistoso, Confederation, Cores, GeracaoSelecao, Selecao};
 use uaifoot_pack::{Files, PackError, PackManifest, SCHEMA_VERSION};
@@ -105,26 +105,9 @@ pub fn sample_files(seed: u64, ano: u16) -> Result<Files, BuilderError> {
         let lf = bytes.iter().copied().filter(|&b| b != b'\r').collect();
         files.insert(caminho.to_owned(), lf);
     }
-    let selecao = Selecao {
-        id: PAIS.to_owned(),
-        nome: "Brasil".to_owned(),
-        cores: Cores {
-            primaria: "#ffdf00".to_owned(),
-            secundaria: "#009c3b".to_owned(),
-        },
-        // so a definicao: os atletas do exterior nascem no `new_game`, nunca aqui
-        geracao: Some(GeracaoSelecao {
-            forca: 80,
-            confederacao: Confederation::Conmebol,
-            nomes: ["Alex", "Bruno", "Caio", "Davi", "Eli", "Fabio"]
-                .map(String::from)
-                .into(),
-            sobrenomes: ["Almada", "Brandao", "Cantu", "Duarte", "Esteves", "Farias"]
-                .map(String::from)
-                .into(),
-        }),
-    };
-    files.insert(format!("selecoes/{PAIS}.json"), json(&selecao)?);
+    for selecao in selecoes() {
+        files.insert(format!("selecoes/{}.json", selecao.id), json(&selecao)?);
+    }
     files.insert("arbitros.json".to_owned(), json(&mundo.arbitros)?);
     for estadio in &mundo.estadios {
         files.insert(format!("estadios/{}.json", estadio.id), json(estadio)?);
@@ -222,6 +205,135 @@ fn gravar(dir: &Path, files: &Files) -> Result<(), BuilderError> {
     Ok(())
 }
 
+// --- selecoes -----------------------------------------------------------
+
+/// As confederacoes do sample: quatro selecoes (com a forca) em cada uma.
+type Confederacao = (Confederation, &'static str, [(&'static str, u8); 4]);
+const SELECOES: [Confederacao; 6] = [
+    (
+        Confederation::Conmebol,
+        "conmebol",
+        [
+            ("brasil", 80),
+            ("argental", 78),
+            ("uruvia", 65),
+            ("paraqui", 55),
+        ],
+    ),
+    (
+        Confederation::Uefa,
+        "uefa",
+        [
+            ("franconia", 79),
+            ("germania", 77),
+            ("iberia", 74),
+            ("lusitana", 68),
+        ],
+    ),
+    (
+        Confederation::Concacaf,
+        "concacaf",
+        [
+            ("mexara", 66),
+            ("estadana", 70),
+            ("costarra", 50),
+            ("jamaiqui", 45),
+        ],
+    ),
+    (
+        Confederation::Caf,
+        "caf",
+        [
+            ("marroca", 62),
+            ("senegala", 60),
+            ("nigeral", 58),
+            ("egitar", 52),
+        ],
+    ),
+    (
+        Confederation::Afc,
+        "afc",
+        [
+            ("japonia", 64),
+            ("coreal", 63),
+            ("iranes", 55),
+            ("arabela", 50),
+        ],
+    ),
+    (
+        Confederation::Ofc,
+        "ofc",
+        [
+            ("zelandia", 40),
+            ("fijira", 30),
+            ("tahiba", 28),
+            ("vanua", 25),
+        ],
+    ),
+];
+
+/// Maiuscula inicial; os `id`s das selecoes sao ASCII.
+fn capitalizar(id: &str) -> String {
+    let mut cs = id.chars();
+    cs.next()
+        .map(|c| c.to_ascii_uppercase().to_string() + cs.as_str())
+        .unwrap_or_default()
+}
+
+/// So a definicao de cada selecao: os atletas do exterior nascem no
+/// `new_game`, nunca aqui. Os nomes ficticios saem do `id`.
+fn selecoes() -> Vec<Selecao> {
+    const CORES: [&str; 8] = [
+        "#c8102e", "#0033a0", "#ffffff", "#111111", "#007a33", "#f2a900", "#6f2da8", "#00a3e0",
+    ];
+    let mut todas = Vec::new();
+    for (n, (confederacao, id, forca)) in (1usize..).zip(
+        SELECOES
+            .iter()
+            .flat_map(|(c, _, l)| l.iter().map(move |&(id, f)| (*c, id, f))),
+    ) {
+        let (cores, nomes, sobrenomes) = if id == PAIS {
+            (
+                ("#ffdf00", "#009c3b"),
+                ["Alex", "Bruno", "Caio", "Davi", "Eli", "Fabio"].map(String::from),
+                ["Almada", "Brandao", "Cantu", "Duarte", "Esteves", "Farias"].map(String::from),
+            )
+        } else {
+            let primaria = CORES[n % 8];
+            let mut secundaria = CORES[(n * 3 + 1) % 8];
+            if primaria == secundaria {
+                secundaria = if primaria == "#ffffff" {
+                    "#111111"
+                } else {
+                    "#ffffff"
+                };
+            }
+            let prefixo: String = capitalizar(&id.chars().take(3).collect::<String>());
+            let raiz: String = capitalizar(id).chars().take(4).collect();
+            (
+                (primaria, secundaria),
+                ["ro", "ino", "dan", "el", "ito", "ar"].map(|x| format!("{prefixo}{x}")),
+                ["ez", "ini", "eira", "oso", "ardo", "ales"].map(|x| format!("{raiz}{x}")),
+            )
+        };
+        todas.push(Selecao {
+            id: id.to_owned(),
+            nome: capitalizar(id),
+            cores: Cores {
+                primaria: cores.0.to_owned(),
+                secundaria: cores.1.to_owned(),
+            },
+            geracao: Some(GeracaoSelecao {
+                forca,
+                confederacao,
+                nomes: nomes.into(),
+                sobrenomes: sobrenomes.into(),
+            }),
+        });
+    }
+    todas
+}
+
 // --- calendario ---------------------------------------------------------
 
 const fn dia(mes: u8, dia: u8) -> DiaDoAno {
@@ -270,6 +382,18 @@ fn calendario(competicoes: &[CompetitionDef], ids: &[String], ano: u16) -> Calen
             (10, 21),
         ]
         .map(|(m, d)| dia(m, d))
+        .to_vec(),
+        // janelas de amistosos; as datas das eliminatorias ficam fora delas
+        fifa_windows: [
+            ((3, 18), (3, 28)),
+            ((9, 1), (9, 9)),
+            ((10, 6), (10, 14)),
+            ((11, 3), (11, 11)),
+        ]
+        .map(|(i, f)| FifaWindow {
+            start: dia(i.0, i.1),
+            end: dia(f.0, f.1),
+        })
         .to_vec(),
         world_cup_windows: copas
             .map(|year| WorldCupWindow {
@@ -474,6 +598,7 @@ fn competicoes(
     defs.extend([serie_a(ids, ano)?, serie_b(ids, ano)?]);
     defs.extend(series_c(ids, ano)?);
     defs.extend(series_d(ids, ano)?);
+    defs.extend(competicoes_de_selecoes(ano));
     Ok(defs)
 }
 
@@ -933,3 +1058,100 @@ fn regionais(mundo: &Mundo, ano: u16) -> Result<[CompetitionDef; 3], BuilderErro
 #[cfg(test)]
 #[path = "build/tests.rs"]
 mod tests;
+
+// --- selecoes: eliminatorias, torneios continentais e Copa do Mundo -------
+
+/// Cada selecao joga pelo `id` da nacao. As eliminatorias rodam todo ano, antes
+/// da Copa; torneios e Copa, de quatro em quatro anos, alternam definicoes da
+/// mesma serie (a virada repete a ultima, entao a ultima e sempre a pausa).
+fn competicoes_de_selecoes(ano: u16) -> Vec<CompetitionDef> {
+    const FIFA: [(u8, u8); 6] = [(2, 12), (3, 5), (3, 26), (4, 16), (5, 7), (5, 21)];
+    let nomes: [&str; 6] = ["Conmebol", "Uefa", "Concacaf", "Caf", "Afc", "Ofc"];
+    let mut defs = Vec::new();
+    let participantes = |lista: &[(&str, u8); 4]| -> Vec<String> {
+        lista.iter().map(|&(id, _)| id.to_owned()).collect()
+    };
+    for ((_, c, lista), nome) in SELECOES.iter().zip(nomes) {
+        let mut fase = liga(
+            EntrySource::Fixed(4),
+            Turnos::TurnoEReturno,
+            &[(1, 2, "Copa do Mundo", ZoneKind::Qualification)],
+        );
+        fase.datas = FIFA.iter().map(|&(m, d)| dia(m, d)).collect();
+        defs.push(definicao(
+            &format!("eliminatorias-{c}"),
+            &format!("Eliminatorias {nome}"),
+            ano,
+            &participantes(lista),
+            vec![StageDef::League(fase)],
+        ));
+    }
+    for ((_, c, lista), nome) in SELECOES.iter().zip(nomes) {
+        let serie = format!("torneio-{c}");
+        for (de_ano, ate, joga) in ciclo(ano, &[2028, 2032, 2036]) {
+            let fases = if joga {
+                let mut fase = chave(EntrySource::Fixed(4), LegMode::Single);
+                fase.datas = vec![dia(6, 18), dia(6, 25)];
+                vec![StageDef::Knockout(fase)]
+            } else {
+                Vec::new()
+            };
+            let def = definicao(
+                &format!("{serie}-{de_ano}"),
+                &format!("Torneio {nome}"),
+                de_ano,
+                &participantes(lista),
+                fases,
+            );
+            defs.push(formato(def, &serie, de_ano, ate));
+        }
+    }
+    let qualificadas = |c: &str, a, b| de(&format!("eliminatorias-{c}"), 0, a, b);
+    for (de_ano, ate, joga) in ciclo(ano, &[2030, 2034, 2038]) {
+        let id = format!("copa-do-mundo-{de_ano}");
+        let fases = if joga {
+            let vagas = EntrySource::Combined(vec![
+                qualificadas("conmebol", 1, 2),
+                qualificadas("uefa", 1, 2),
+                qualificadas("concacaf", 1, 1),
+                qualificadas("caf", 1, 1),
+                qualificadas("afc", 1, 1),
+                qualificadas("ofc", 1, 1),
+            ]);
+            let tabela = liga(
+                vagas,
+                Turnos::Unico,
+                &[(1, 2, "Mata-mata", ZoneKind::Qualification)],
+            );
+            vec![
+                grupos(2, tabela, Pairing::IntraGroup),
+                StageDef::Knockout(chave(de(&id, 0, 1, 2), LegMode::Single)),
+            ]
+        } else {
+            Vec::new()
+        };
+        let mut def = definicao(&id, "Copa do Mundo", de_ano, &[], fases);
+        if joga {
+            def.window = janela((6, 10), (7, 7), PreferredWeekday::Any);
+        }
+        defs.push(formato(def, "copa-do-mundo", de_ano, ate));
+    }
+    defs
+}
+
+/// As vigencias de uma serie de quatro em quatro anos desde `ano`: `(de, ate,
+/// joga)`, cada ano de disputa seguido de uma pausa que vai ate o ano anterior
+/// a proxima disputa; a pausa final nao tem fim.
+fn ciclo(ano: u16, disputas: &[u16]) -> Vec<(u16, Option<u16>, bool)> {
+    let mut vigencias = Vec::new();
+    let mut cursor = ano;
+    for &y in disputas.iter().filter(|&&y| y >= ano) {
+        if y > cursor {
+            vigencias.push((cursor, Some(y - 1), false));
+        }
+        vigencias.push((y, Some(y), true));
+        cursor = y + 1;
+    }
+    vigencias.push((cursor, None, false));
+    vigencias
+}

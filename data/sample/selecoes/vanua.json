@@ -1,0 +1,28 @@
+{
+  "id": "vanua",
+  "nome": "Vanua",
+  "cores": {
+    "primaria": "#c8102e",
+    "secundaria": "#0033a0"
+  },
+  "geracao": {
+    "forca": 25,
+    "confederacao": "Ofc",
+    "nomes": [
+      "Vanro",
+      "Vanino",
+      "Vandan",
+      "Vanel",
+      "Vanito",
+      "Vanar"
+    ],
+    "sobrenomes": [
+      "Vanuez",
+      "Vanuini",
+      "Vanueira",
+      "Vanuoso",
+      "Vanuardo",
+      "Vanuales"
+    ]
+  }
+}

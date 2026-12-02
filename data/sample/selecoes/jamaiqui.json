@@ -1,0 +1,28 @@
+{
+  "id": "jamaiqui",
+  "nome": "Jamaiqui",
+  "cores": {
+    "primaria": "#007a33",
+    "secundaria": "#f2a900"
+  },
+  "geracao": {
+    "forca": 45,
+    "confederacao": "Concacaf",
+    "nomes": [
+      "Jamro",
+      "Jamino",
+      "Jamdan",
+      "Jamel",
+      "Jamito",
+      "Jamar"
+    ],
+    "sobrenomes": [
+      "Jamaez",
+      "Jamaini",
+      "Jamaeira",
+      "Jamaoso",
+      "Jamaardo",
+      "Jamaales"
+    ]
+  }
+}

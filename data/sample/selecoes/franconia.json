@@ -1,0 +1,28 @@
+{
+  "id": "franconia",
+  "nome": "Franconia",
+  "cores": {
+    "primaria": "#f2a900",
+    "secundaria": "#c8102e"
+  },
+  "geracao": {
+    "forca": 79,
+    "confederacao": "Uefa",
+    "nomes": [
+      "Fraro",
+      "Fraino",
+      "Fradan",
+      "Frael",
+      "Fraito",
+      "Fraar"
+    ],
+    "sobrenomes": [
+      "Franez",
+      "Franini",
+      "Franeira",
+      "Franoso",
+      "Franardo",
+      "Franales"
+    ]
+  }
+}

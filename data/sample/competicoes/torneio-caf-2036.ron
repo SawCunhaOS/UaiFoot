@@ -1,0 +1,41 @@
+(
+    id: "torneio-caf-2036",
+    nome: "Torneio Caf",
+    regras: "padrao",
+    participantes: [
+        "marroca",
+        "senegala",
+        "nigeral",
+        "egitar",
+    ],
+    estado: None,
+    serie: Some("torneio-caf"),
+    renovacao: None,
+    valid_from: 2036,
+    valid_until: Some(2036),
+    var_disponivel: false,
+    var_padrao_ativo: false,
+    impedimento_semiautomatico: false,
+    var_revisa_escanteio: false,
+    window: None,
+    world_cup_pause: false,
+    exclude_continental: false,
+    fases: [
+        Knockout((
+            entrada: Fixed(4),
+            jogos: Single,
+            mando: BetterSeed,
+            sorteio: Seeded,
+            datas: [
+                (
+                    mes: 6,
+                    dia: 18,
+                ),
+                (
+                    mes: 6,
+                    dia: 25,
+                ),
+            ],
+        )),
+    ],
+)

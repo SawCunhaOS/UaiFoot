@@ -1,0 +1,28 @@
+{
+  "id": "tahiba",
+  "nome": "Tahiba",
+  "cores": {
+    "primaria": "#00a3e0",
+    "secundaria": "#6f2da8"
+  },
+  "geracao": {
+    "forca": 28,
+    "confederacao": "Ofc",
+    "nomes": [
+      "Tahro",
+      "Tahino",
+      "Tahdan",
+      "Tahel",
+      "Tahito",
+      "Tahar"
+    ],
+    "sobrenomes": [
+      "Tahiez",
+      "Tahiini",
+      "Tahieira",
+      "Tahioso",
+      "Tahiardo",
+      "Tahiales"
+    ]
+  }
+}

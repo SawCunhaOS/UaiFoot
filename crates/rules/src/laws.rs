@@ -109,3 +109,16 @@ pub struct FaixaSegundos {
     pub min: u16,
     pub max: u16,
 }
+
+impl LawsDef {
+    /// Trocas por time num amistoso de selecao: o limite padrao ou, com o
+    /// acordo das duas partes, o limite ampliado.
+    pub fn friendly_subs(&self, has_agreement: bool) -> u8 {
+        let t = &self.substituicoes;
+        if has_agreement {
+            t.trocas_amistoso_selecao_com_acordo
+        } else {
+            t.trocas_amistoso_selecao
+        }
+    }
+}

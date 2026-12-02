@@ -1,0 +1,28 @@
+{
+  "id": "paraqui",
+  "nome": "Paraqui",
+  "cores": {
+    "primaria": "#007a33",
+    "secundaria": "#f2a900"
+  },
+  "geracao": {
+    "forca": 55,
+    "confederacao": "Conmebol",
+    "nomes": [
+      "Parro",
+      "Parino",
+      "Pardan",
+      "Parel",
+      "Parito",
+      "Parar"
+    ],
+    "sobrenomes": [
+      "Paraez",
+      "Paraini",
+      "Paraeira",
+      "Paraoso",
+      "Paraardo",
+      "Paraales"
+    ]
+  }
+}

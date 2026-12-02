@@ -1,0 +1,28 @@
+{
+  "id": "iberia",
+  "nome": "Iberia",
+  "cores": {
+    "primaria": "#00a3e0",
+    "secundaria": "#6f2da8"
+  },
+  "geracao": {
+    "forca": 74,
+    "confederacao": "Uefa",
+    "nomes": [
+      "Ibero",
+      "Ibeino",
+      "Ibedan",
+      "Ibeel",
+      "Ibeito",
+      "Ibear"
+    ],
+    "sobrenomes": [
+      "Iberez",
+      "Iberini",
+      "Ibereira",
+      "Iberoso",
+      "Iberardo",
+      "Iberales"
+    ]
+  }
+}

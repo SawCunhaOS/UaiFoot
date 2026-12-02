@@ -1,0 +1,28 @@
+{
+  "id": "zelandia",
+  "nome": "Zelandia",
+  "cores": {
+    "primaria": "#f2a900",
+    "secundaria": "#c8102e"
+  },
+  "geracao": {
+    "forca": 40,
+    "confederacao": "Ofc",
+    "nomes": [
+      "Zelro",
+      "Zelino",
+      "Zeldan",
+      "Zelel",
+      "Zelito",
+      "Zelar"
+    ],
+    "sobrenomes": [
+      "Zelaez",
+      "Zelaini",
+      "Zelaeira",
+      "Zelaoso",
+      "Zelaardo",
+      "Zelaales"
+    ]
+  }
+}

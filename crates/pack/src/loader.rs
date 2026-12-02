@@ -391,6 +391,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
             escalacao: None,
             numeracao: BTreeMap::new(),
             fator_publico_bps: 0,
+            selecao: None,
         };
         clubes.insert(id, club)?;
     }
@@ -476,6 +477,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
         relatorios_temporada: Default::default(),
     };
     uaifoot_core::generate_foreign_based_players(&mut world, &defs, seed)?;
+    uaifoot_core::register_national_teams(&mut world, &defs, seed)?;
     Ok(world)
 }
 

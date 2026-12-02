@@ -424,6 +424,11 @@ pub enum TipoPartida {
     Liga,
     Copa,
     Classico,
+    /// Amistoso entre selecoes, no limite padrao de trocas.
+    AmistosoSelecao,
+    /// Amistoso entre selecoes em que os dois lados acordaram o limite
+    /// ampliado de trocas.
+    AmistosoSelecaoComAcordo,
 }
 
 /// Uma partida do calendario.
