@@ -240,7 +240,13 @@ export function fallbackViewJson(keyJson: string): string {
     case 'home':
       return JSON.stringify(EMPTY_HOME);
     case 'inbox':
-      return JSON.stringify({ unreadCount: 0, urgentCount: 0 });
+      return JSON.stringify({
+        hasSession: false,
+        items: [],
+        pendingCount: 0,
+        urgentCount: 0,
+        blockingCount: 0,
+      });
     case 'calendar':
       return JSON.stringify({ currentDate: null, upcomingMatches: 0 });
     case 'career':

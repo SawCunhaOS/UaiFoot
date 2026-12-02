@@ -165,10 +165,65 @@ export type HomeView = {
 /**  Plataforma em que o host do motor esta rodando. */
 export type HostPlatform = "desktop" | "web";
 
-/**  View resumida da Caixa de Entrada. */
-export type InboxSummaryView = {
-	unreadCount: number,
+export type InboxActionDto = {
+	actionId: number,
+	/**  Chave i18n sob `inbox.action.*`. */
+	labelKey: string,
+	isDefault: boolean,
+	/**  `false`: pede dados (negociar, convocar) e se resolve em outra tela. */
+	direct: boolean,
+	confirm: IrreversibleConfirmDto | null,
+};
+
+export type InboxItemDto = {
+	itemId: number,
+	kind: InboxKindDto,
+	/**  `AAAA-MM-DD`. */
+	createdOn: string,
+	/**  `AAAA-MM-DD`. */
+	deadline: string,
+	/**  Dias ate o prazo (`0` = hoje ou vencido). */
+	daysLeft: number,
+	urgent: boolean,
+	status: InboxStatusDto,
+	/**  A acao respondida, enfileirada ou aplicada pela politica padrao. */
+	chosenActionId: number | null,
+	offer: InboxOfferDto | null,
+	actions: InboxActionDto[],
+};
+
+/**  Que decisao o item pede (a UI so traduz). */
+export type InboxKindDto = "proposta" | "contrato" | "diretoria" | "delegacao" | "conviteSelecao" | "convocacao";
+
+/**  Proposta carregada pelo item. */
+export type InboxOfferDto = {
+	club: HomeClubDto,
+	salary: MoneyCents,
+	durationYears: number,
+	clubBuyout: MoneyCents,
+};
+
+/**  Estado do item; `Queued` = resposta ja na fila, so falta o dia rodar. */
+export type InboxStatusDto = "pending" | "queued" | "answered" | "expired";
+
+/**  View da Caixa de entrada: itens em ordem de ID e as contagens. */
+export type InboxViewDto = {
+	hasSession: boolean,
+	items: InboxItemDto[],
+	/**  Itens ainda sem resposta (nem na fila). */
+	pendingCount: number,
+	/**  Pendentes marcados como urgentes. */
 	urgentCount: number,
+	/**  Itens que hoje barram o avanco. */
+	blockingCount: number,
+};
+
+/**  Efeitos de uma acao irreversivel, ja calculados pelo motor. */
+export type IrreversibleConfirmDto = {
+	club: HomeClubDto,
+	salary: MoneyCents,
+	/**  Multa rescisoria paga ao clube atual para sair. */
+	buyout: MoneyCents,
 };
 
 export type MiniStandingRowDto = {
@@ -408,7 +463,7 @@ export type ViewKey = "about" | "home" | "inbox" | "calendar" | "career" | "offe
 export type ViewMap = {
 	about: AboutView,
 	home: HomeView,
-	inbox: InboxSummaryView,
+	inbox: InboxViewDto,
 	calendar: CalendarSummaryView,
 	career: CareerSummaryView,
 	offers: OffersView,

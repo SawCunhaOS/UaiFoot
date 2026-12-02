@@ -98,7 +98,13 @@ describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
         mainStandings: null,
         feed: [],
       } satisfies HomeView),
-      inbox: JSON.stringify({ unreadCount: 3, urgentCount: 1 }),
+      inbox: JSON.stringify({
+        hasSession: true,
+        items: [],
+        pendingCount: 3,
+        urgentCount: 1,
+        blockingCount: 1,
+      }),
       calendar: JSON.stringify({ currentDate: '2026-11-29', upcomingMatches: 7 }),
       career: JSON.stringify({
         hasSession: true,

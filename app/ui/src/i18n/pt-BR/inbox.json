@@ -1,0 +1,88 @@
+{
+  "title": "Caixa de entrada",
+  "loading": "Carregando a caixa de entrada...",
+  "count_one": "{{count}} decisão pendente",
+  "count_other": "{{count}} decisões pendentes",
+  "banner_one": "Avanço pausado: há {{count}} decisão urgente esperando sua resposta.",
+  "banner_other": "Avanço pausado: há {{count}} decisões urgentes esperando sua resposta.",
+  "filters": {
+    "label": "Filtrar decisões",
+    "urgent": "Urgentes",
+    "all": "Todos"
+  },
+  "empty": {
+    "noUrgentTitle": "Sem urgentes",
+    "noUrgentReason": "Nenhuma decisão urgente na caixa. O avanço do calendário está liberado.",
+    "noUrgentNext": "Veja o filtro Todos pra conferir o resto.",
+    "allTitle": "Caixa vazia",
+    "allReason": "Ainda não chegou nada pra você decidir.",
+    "allNext": "Avance o tempo; propostas, convites e avisos aparecem aqui."
+  },
+  "noGame": {
+    "title": "Nenhum jogo ativo",
+    "body": "Comece uma carreira nova pra receber decisões."
+  },
+  "error": {
+    "title": "Não deu pra carregar a caixa de entrada",
+    "body": "O motor devolveu um erro ao montar a tela. Seu jogo continua salvo.",
+    "retry": "Tentar de novo",
+    "action": "Não deu pra enviar sua decisão. Esse item pode ter vencido; a caixa foi atualizada."
+  },
+  "kind": {
+    "proposta": "Proposta",
+    "contrato": "Contrato",
+    "diretoria": "Diretoria",
+    "delegacao": "Delegação",
+    "conviteSelecao": "Convite",
+    "convocacao": "Convocação"
+  },
+  "title_by_kind": {
+    "proposta": "Proposta de {{club}}",
+    "conviteSelecao": "Convite de {{club}}",
+    "contrato": "Assunto de contrato",
+    "diretoria": "Recado da diretoria",
+    "delegacao": "Auxiliar no comando",
+    "convocacao": "Convocação da seleção",
+    "proposta_none": "Proposta recebida",
+    "conviteSelecao_none": "Convite de seleção"
+  },
+  "body": {
+    "generic": "Essa decisão pede sua resposta até o prazo.",
+    "offer_one": "Salário anual {{salary}}, contrato de {{count}} ano, multa do clube {{buyout}}.",
+    "offer_other": "Salário anual {{salary}}, contrato de {{count}} anos, multa do clube {{buyout}}."
+  },
+  "deadline": "Prazo: {{date}}",
+  "daysLeft_one": "{{count}} dia restante",
+  "daysLeft_other": "{{count}} dias restantes",
+  "urgent": "Urgente",
+  "action": {
+    "accept": "Aceitar",
+    "negotiate": "Negociar",
+    "decline": "Recusar",
+    "acknowledge": "Ciente",
+    "callup": "Convocar",
+    "respond": "Responder"
+  },
+  "openElsewhere": {
+    "negotiate": "Negociar em Propostas",
+    "callup": "A convocação é feita fora da caixa.",
+    "generic": "Essa opção é resolvida fora da caixa."
+  },
+  "result": {
+    "queued": "Resposta registrada: {{action}}. Vale quando o dia rodar.",
+    "answered": "Você respondeu: {{action}}.",
+    "expired": "Prazo vencido. O auxiliar resolveu: {{action}}.",
+    "queued_none": "Resposta registrada. Vale quando o dia rodar.",
+    "answered_none": "Decisão respondida.",
+    "expired_none": "Prazo vencido. O auxiliar resolveu."
+  },
+  "confirm": {
+    "title": "Confirmar {{action}}?",
+    "description": "Essa decisão não dá pra desfazer depois de enviada.",
+    "club": "Clube: {{club}}",
+    "salary": "Salário anual: {{salary}}",
+    "buyout": "Multa rescisória: {{buyout}}",
+    "confirm": "Confirmar e enviar"
+  },
+  "daysLeftToday": "hoje ou vencido"
+}

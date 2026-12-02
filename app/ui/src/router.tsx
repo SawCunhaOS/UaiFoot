@@ -19,6 +19,7 @@ import { detectVersionBasepath } from '@/pwa/serviceWorker';
 import { FichaTecnicoStep } from '@/screens/ficha-tecnico/FichaTecnicoStep';
 import { NovoJogoWizard } from '@/screens/novo-jogo/NovoJogoWizard';
 import { PropostasScreen } from '@/screens/propostas/PropostasScreen';
+import { InboxScreen } from '@/screens/inbox/InboxScreen';
 import { InicioScreen } from '@/screens/inicio/InicioScreen';
 import { SobreScreen } from '@/screens/sobre/SobreScreen';
 import { SavesScreen } from '@/screens/saves/SavesScreen';
@@ -278,7 +279,7 @@ const inicioRoute = createRoute({
 const caixaEntradaRoute = createRoute({
   getParentRoute: () => appShellRoute,
   path: '/caixa-entrada',
-  component: () => <SectionScreen sectionKey="caixaEntrada" />,
+  component: InboxScreen,
 });
 
 const calendarioRoute = createRoute({

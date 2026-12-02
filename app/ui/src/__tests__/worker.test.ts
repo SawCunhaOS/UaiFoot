@@ -53,6 +53,13 @@ describe('worker.ts (dispatch, fallback views e mapeamento de erros)', () => {
       'pendingResponse',
       'states',
     ]);
+    expect(Object.keys(JSON.parse(fallbackViewJson('"inbox"'))).sort()).toEqual([
+      'blockingCount',
+      'hasSession',
+      'items',
+      'pendingCount',
+      'urgentCount',
+    ]);
     expect(() => fallbackViewJson('"desconhecida"')).toThrow(SyntaxError);
   });
 

@@ -2,7 +2,9 @@
 title: "Story 6.9: Caixa de entrada"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+followup_review_recommended: false
+baseline_revision: '426ff25439653c28da7119f8d591731d50d2a59f'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -61,6 +63,21 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-02 — Review pass
+- verdicts: 11 achados (agrupados por causa raiz; 4 camadas) — high 0, medium 8, low 3, false 0, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` Aba Urgentes lista urgentes já respondidas/expiradas mas o badge conta só pendentes; "Sem urgentes" inalcançável; filtro padrão recalculado a cada render e muda sozinho — 3 camadas. Filtrar urgentes por `status === 'pending'`, fixar o filtro inicial na montagem.
+  - `[medium]` `[patch]` Ações não diretas: link `/propostas` também para `conviteSelecao`; texto "convocação fora da caixa" repetido/errado por ação — Rotear por `kind` e mostrar a nota uma vez por item.
+  - `[medium]` `[patch]` Falha ao confirmar: erro duplicado (banner + diálogo), diálogo fica aberto para item vencido, duplo clique no "Confirmar" envia duas vezes — Fechar/estado pendente no diálogo, um único erro.
+  - `[medium]` `[patch]` Sem testes Rust de `confirm`, `offer`, `direct=false` (negociar/convocação), status Answered/Expired, clamp de `days_left`, e `serialize_view(Inbox)` com sessão — Gap de verificação nos ramos irreversíveis.
+  - `[medium]` `[patch]` `label_key` livre: opções fora do mapa caem em "Responder" genérico; sem teste de paridade com `inbox.json` — Chaves por opção + teste de paridade engine↔i18n.
+  - `[medium]` `[patch]` `queued` usa o primeiro `Responder` da fila, não o último — Usar o último comando enfileirado (vence o último).
+  - `[low]` `[patch]` Resultado "Você respondeu: ." sem `chosen`; título "Proposta de " sem `offer`; `daysLeft` 0 mostra "0 dias restantes"; "ano(s)" sem plural; banner de erro nunca limpa — Strings/estados de borda em i18n.
+  - `[medium]` `[defer]` Badge da sidebar só atualiza com a tela montada — Ligar o contador ao AppShell/mutação na 6.10 (Avançar) ou story de shell.
+  - `[medium]` `[defer]` Confirmar também em aceitar sem multa que troca de clube — Regra de negócio do que é irreversível; decidir com o motor.
+  - `[low]` `[defer]` Ordenar itens por urgência/prazo; `blockingCount` vs `urgentCount` podem diferir; `createdOn` não exibido — Política de ordenação e unificação dos contadores.
+  - `[low]` `[reject]` `data-urgent` por `urgentLabel`, estilo do botão primário/`isDefault`, `role=status` montado com conteúdo, remoção de `InboxSummaryView` (sem consumidores restantes) — Cosmético; sem consumidores restantes (tsc/clippy passam).
+
 ## Design Notes
 
 Cada ação retornada por `InboxItemDto` declara opcionalmente um resumo de confirmação gerado pelo motor para que a UI apenas traduza os parâmetros sem calcular multas:
@@ -80,3 +97,13 @@ pub struct InboxActionDto {
 **Commands:**
 - `cargo test -p uaifoot-engine views::inbox` -- expected: projeção de urgentes, prazos e ações com confirmação passa
 - `pnpm --filter @uaifoot/ui test inbox` -- expected: testes Vitest de filtros, banner, decisão e `ConfirmDialog` passam
+
+## Auto Run Result
+
+Status: done
+Review: 4 camadas em 2026-12-02 (diff completo via `rtk proxy`); triagem no Review Triage Log.
+Patches aplicados: filtro Urgentes/badge/estado vazio, ações não diretas por `kind`, diálogo de confirmação sem erro duplicado, testes Rust de `confirm`/`offer`/`direct`/status/`serialize_view`, paridade `label_key`↔`inbox.json`, último `Responder` da fila, textos de borda (plural, hoje/vencido).
+Deferidos: badge da sidebar fora da tela, confirmação de aceite sem multa que troca de clube, ordenação por urgência, unificação `blockingCount`/`urgentCount`.
+Verification: cargo fmt/clippy -D warnings, cargo test --workspace (588 ok), bindings --check, app/src-tauri (19 ok), tsc, eslint, vitest (167 ok).
+Follow-up review recommended: false.
+Residual risks: "Negociar"/"Convocar" não enviam comando pela caixa (link/nota); itens Diretoria/Contrato/Delegação com opções 1–2 usam rótulo genérico (motor não emite hoje).

@@ -321,14 +321,6 @@ pub struct AboutView {
     pub seed: Option<u64>,
 }
 
-/// View resumida da Caixa de Entrada.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct InboxSummaryView {
-    pub unread_count: u32,
-    pub urgent_count: u32,
-}
-
 /// View resumida do Calendario.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -393,7 +385,7 @@ pub struct SettingsView {
 pub struct ViewMap {
     pub about: AboutView,
     pub home: crate::views::home::HomeView,
-    pub inbox: InboxSummaryView,
+    pub inbox: crate::views::inbox::InboxViewDto,
     pub calendar: CalendarSummaryView,
     pub career: CareerSummaryView,
     pub offers: crate::views::career::OffersView,
@@ -499,7 +491,13 @@ pub fn export_types() -> Types {
         .register::<crate::views::home::MiniStandingsView>()
         .register::<crate::views::home::FeedItemDto>()
         .register::<crate::views::home::HomeView>()
-        .register::<InboxSummaryView>()
+        .register::<crate::views::inbox::InboxKindDto>()
+        .register::<crate::views::inbox::InboxStatusDto>()
+        .register::<crate::views::inbox::IrreversibleConfirmDto>()
+        .register::<crate::views::inbox::InboxActionDto>()
+        .register::<crate::views::inbox::InboxOfferDto>()
+        .register::<crate::views::inbox::InboxItemDto>()
+        .register::<crate::views::inbox::InboxViewDto>()
         .register::<CalendarSummaryView>()
         .register::<CareerSummaryView>()
         .register::<crate::views::career::ClubOfferDto>()
@@ -570,10 +568,7 @@ pub fn serialize_view(
             serde_json::to_string(&view)
         }
         ViewKey::Inbox => {
-            let view = InboxSummaryView {
-                unread_count: 0,
-                urgent_count: 0,
-            };
+            let view = crate::views::inbox::inbox_dto(session.map(GameSession::sim_state));
             serde_json::to_string(&view)
         }
         ViewKey::Calendar => {
