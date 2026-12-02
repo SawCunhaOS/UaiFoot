@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-29-2026 12:33
-last_updated: 12-02-2026 17:55
+last_updated: 12-02-2026 18:47
 project: UaiFoot
 project_key: NOKEY
 tracking_system: file-system
@@ -96,21 +96,21 @@ development_status:
 
   epic-6: in-progress
   6-1-app-nas-duas-plataformas-com-gameclient: done
-  6-2-tokens-temas-e-tipografia: review
-  6-3-layout-de-gestão-navegação-e-atalhos: review
-  6-4-componentes-de-identidade-visual: review
-  6-5-componentes-de-interação-e-feedback: review
-  6-6-assistente-de-novo-jogo-e-ficha-do-técnico: ready-for-dev
-  6-7-início: ready-for-dev
-  6-8-propostas-e-escolha-do-clube: ready-for-dev
-  6-9-caixa-de-entrada: ready-for-dev
-  6-10-avançar-o-tempo-sem-travar-a-ui: ready-for-dev
+  6-2-tokens-temas-e-tipografia: done
+  6-3-layout-de-gestão-navegação-e-atalhos: done
+  6-4-componentes-de-identidade-visual: done
+  6-5-componentes-de-interação-e-feedback: done
+  6-6-assistente-de-novo-jogo-e-ficha-do-técnico: done
+  6-7-início: done
+  6-8-propostas-e-escolha-do-clube: done
+  6-9-caixa-de-entrada: done
+  6-10-avançar-o-tempo-sem-travar-a-ui: done
   6-11-calendário: ready-for-dev
   6-12-salvar-e-carregar-no-desktop: done
   6-13-salvar-e-carregar-no-navegador: done
-  6-14-configurações-e-sobre: ready-for-dev
+  6-14-configurações-e-sobre: done
   6-15-fim-de-temporada-e-demissão: done
-  6-16-erros-tratados-e-relatório-de-bug: review
+  6-16-erros-tratados-e-relatório-de-bug: done
   6-17-site-offline-seguro-e-versionado: done
   6-18-jornadas-uj-1-uj-3-e-uj-5-de-ponta-a-ponta: ready-for-dev
   epic-6-retrospective: optional
