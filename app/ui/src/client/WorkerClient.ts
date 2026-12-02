@@ -9,6 +9,7 @@ import {
   type GameClientErrorCode,
   type GlobalSettings,
   type GlobalSettingsPatch,
+  type NewGamePreview,
   type NewGameRequest,
   type SaveSlotMeta,
   type SettingsCapabilities,
@@ -22,6 +23,7 @@ export type WorkerMethod =
   | 'app_info_json'
   | 'view_json'
   | 'new_game_json'
+  | 'preview_new_game_json'
   | 'send_command_json'
   | 'saves_list_json'
   | 'saves_save'
@@ -310,6 +312,10 @@ export class WorkerClient implements GameClient {
     newGame: async (cfg: NewGameRequest): Promise<void> => {
       await this.call('new_game_json', JSON.stringify(cfg));
     },
+    previewNewGame: async (cfg: NewGameRequest): Promise<NewGamePreview> =>
+      parseJsonContract<NewGamePreview>(
+        await this.callJson('preview_new_game_json', JSON.stringify(cfg)),
+      ),
     send: async (cmd: UserCommand): Promise<void> => {
       await this.call('send_command_json', JSON.stringify(cmd));
     },

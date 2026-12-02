@@ -5,6 +5,11 @@
 
 export type {
   AboutView,
+  AtributosTecnicoDto,
+  CoachDraftDto,
+  NewGameOptionsDto,
+  PackCompetitionDto,
+  PrevisaoReputacao,
   AppInfo,
   AppSettings,
   CalendarSummaryView,
@@ -17,6 +22,7 @@ export type {
   InboxSummaryView,
   ModoJogoDto,
   MoneyCents,
+  NewGamePreview,
   NewGameRequest,
   PadraoVisual,
   SaveOptionsDto,
@@ -99,6 +105,12 @@ export function normalizeGlobalSettings(
     result.savesDir = raw.savesDir.trim();
   }
   return result;
+}
+
+/** Seed `u64` em decimal, sorteada por `crypto.getRandomValues` (nunca `Math.random`). */
+export function randomSeed(): string {
+  const parts = crypto.getRandomValues(new Uint32Array(2));
+  return ((BigInt(parts[0] ?? 0) << 32n) | BigInt(parts[1] ?? 0)).toString();
 }
 
 export interface EntitySummary {

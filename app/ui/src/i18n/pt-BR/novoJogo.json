@@ -1,0 +1,95 @@
+{
+  "titulo": "Novo jogo",
+  "subtitulo": "Monte sua carreira em quatro passos. Dá pra voltar e mudar o que quiser antes de criar.",
+  "etapasLabel": "Etapas do novo jogo",
+  "etapa": {
+    "pack": "Pack e seed",
+    "ficha": "Ficha do técnico",
+    "opcoes": "Opções do save",
+    "criar": "Criar"
+  },
+  "voltar": "Voltar",
+  "avancar": "Avançar",
+  "criar": "Criar carreira",
+  "pack": {
+    "packLabel": "Pack",
+    "seedLabel": "Seed",
+    "seedAjuda": "Número inteiro de 0 a 18446744073709551615. A mesma seed gera o mesmo mundo.",
+    "gerarSeed": "Gerar seed",
+    "copiarSeed": "Copiar seed",
+    "seedCopiada": "Seed copiada.",
+    "seedNaoCopiada": "Não deu pra copiar. Selecione a seed e copie na mão.",
+    "modoLabel": "Modo de jogo",
+    "modoCarreira": "Carreira",
+    "modoCarreiraDesc": "Você cria o técnico e recebe propostas de clubes.",
+    "modoLivre": "Livre",
+    "modoLivreDesc": "Sem ficha: você explora o mundo sem um técnico seu."
+  },
+  "ficha": {
+    "nomeLabel": "Nome do técnico",
+    "atributosTitulo": "Atributos",
+    "pontosRestantes": "Pontos restantes: {{restantes}} de {{total}}",
+    "valorDe": "{{atributo}}, de 1 a 20",
+    "previsaoTitulo": "Reputação inicial prevista",
+    "previsaoValor": "{{valor}} pontos",
+    "previsaoCarregando": "Calculando a reputação...",
+    "atributo": {
+      "tatica": "Tática",
+      "leituraDeJogo": "Leitura de jogo",
+      "motivacao": "Motivação",
+      "gestaoDeElenco": "Gestão de elenco",
+      "desenvolvimento": "Desenvolvimento",
+      "negociacao": "Negociação"
+    },
+    "descricao": {
+      "tatica": "Amplia o bônus de encaixe das formações.",
+      "leituraDeJogo": "Ajuda a ler o jogo e ajustar durante a partida.",
+      "motivacao": "Mexe com a moral e a entrega do elenco.",
+      "gestaoDeElenco": "Cuida do vestiário e do rodízio dos jogadores.",
+      "desenvolvimento": "Faz a molecada e o elenco evoluírem mais rápido.",
+      "negociacao": "Pesa nas conversas de contrato e de transferência."
+    }
+  },
+  "opcoes": {
+    "varTitulo": "VAR por competição",
+    "varVazio": "Nenhuma competição com VAR neste pack.",
+    "varIndisponivel": "Sem VAR neste campeonato",
+    "caosLabel": "Nível de caos (0 a 100)",
+    "autosaveLabel": "Autosave a cada quantos dias",
+    "interrupcoesTitulo": "Interrupções do avanço",
+    "interrupcoesAjuda": "O jogo para quando acontecer algo destes tipos.",
+    "evento": {
+      "mesIniciado": "Início de mês",
+      "viradaDeTemporada": "Virada de temporada",
+      "jogadorLesionado": "Jogador lesionado",
+      "reuniaoDeAlerta": "Reunião de alerta",
+      "ultimatoDado": "Ultimato da diretoria",
+      "protestoDaTorcida": "Protesto da torcida",
+      "tecnicoDemitido": "Técnico demitido",
+      "tecnicoContratado": "Técnico contratado",
+      "conviteDeSelecao": "Convite de seleção",
+      "janelaDeConvocacao": "Janela de convocação"
+    }
+  },
+  "resumo": {
+    "titulo": "Confira antes de criar",
+    "pack": "Pack",
+    "seed": "Seed",
+    "modo": "Modo",
+    "tecnico": "Técnico",
+    "reputacao": "Reputação prevista"
+  },
+  "progresso": {
+    "titulo": "Criando a carreira",
+    "status": "Montando o mundo do jogo. Isso leva só alguns segundos..."
+  },
+  "erroPackVazio": "Informe o pack (letras, números, ponto, hífen ou sublinhado).",
+  "erroSeedVazia": "Informe uma seed ou gere uma.",
+  "erroSeedInvalida": "Seed inválida: use só dígitos, de 0 a 18446744073709551615.",
+  "erroNomeVazio": "Informe o nome do técnico.",
+  "erroAtributoForaDaFaixa": "Cada atributo precisa ficar entre 1 e 20.",
+  "erroSomaMaior": "Você passou de {{total}} pontos. Tire {{excesso}} para continuar.",
+  "erroPontosInvalidos": "Distribua exatamente {{total}} pontos entre os atributos.",
+  "erroEngine": "Não deu pra concluir: {{mensagem}}",
+  "erroPackAusente": "Não achei o pack escolhido ou ele está corrompido. Seus dados continuam aqui, é só escolher outro pack."
+}

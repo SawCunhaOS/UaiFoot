@@ -9,6 +9,7 @@ use uaifoot_engine::dto::{
     AppSettings, HostPlatform, NewGameRequest, UserCommandDto, ViewKey, serialize_app_info,
     serialize_view,
 };
+use uaifoot_engine::novo_jogo::{new_game_from_request, preview_new_game};
 use uaifoot_engine::{EngineError, GameSession};
 
 use crate::io_thread::SaveSnapshot;
@@ -21,8 +22,8 @@ pub enum EngineThreadError {
     Serialization(#[from] serde_json::Error),
     #[error("nenhuma sessao ativa no motor")]
     NoActiveSession,
-    #[error("operacao `{0}` requer um pack carregado (disponivel a partir da Story 6.6)")]
-    PackRequired(&'static str),
+    #[error("pack `{0}` ausente ou ilegivel")]
+    PackUnavailable(String),
     #[error(transparent)]
     Engine(#[from] EngineError),
 }
@@ -37,7 +38,13 @@ enum EngineRequest {
     },
     NewGame {
         req_json: String,
+        pack_bytes: Vec<u8>,
         reply: Sender<Result<(), EngineThreadError>>,
+    },
+    PreviewNewGame {
+        req_json: String,
+        pack_bytes: Vec<u8>,
+        reply: Sender<Result<String, EngineThreadError>>,
     },
     SendCommand {
         cmd_json: String,
@@ -88,10 +95,38 @@ impl EngineHandle {
                                 .map_err(EngineThreadError::Serialization);
                             let _ = reply.send(res);
                         }
-                        EngineRequest::NewGame { req_json, reply } => {
+                        EngineRequest::NewGame {
+                            req_json,
+                            pack_bytes,
+                            reply,
+                        } => {
+                            // a sessao atual so e trocada se a nova nascer inteira
                             let res = serde_json::from_str::<NewGameRequest>(&req_json)
                                 .map_err(EngineThreadError::Serialization)
-                                .and(Err(EngineThreadError::PackRequired("new_game")));
+                                .and_then(|req| {
+                                    new_game_from_request(&pack_bytes, &req)
+                                        .map_err(EngineThreadError::Engine)
+                                })
+                                .map(|session| {
+                                    active_session = Some(session);
+                                });
+                            let _ = reply.send(res);
+                        }
+                        EngineRequest::PreviewNewGame {
+                            req_json,
+                            pack_bytes,
+                            reply,
+                        } => {
+                            let res = serde_json::from_str::<NewGameRequest>(&req_json)
+                                .map_err(EngineThreadError::Serialization)
+                                .and_then(|req| {
+                                    preview_new_game(&pack_bytes, &req)
+                                        .map_err(EngineThreadError::Engine)
+                                })
+                                .and_then(|p| {
+                                    serde_json::to_string(&p)
+                                        .map_err(EngineThreadError::Serialization)
+                                });
                             let _ = reply.send(res);
                         }
                         EngineRequest::SendCommand { cmd_json, reply } => {
@@ -169,11 +204,34 @@ impl EngineHandle {
             .map_err(|_| EngineThreadError::Disconnected)?
     }
 
-    pub fn new_game_json(&self, req_json: String) -> Result<(), EngineThreadError> {
+    pub fn new_game_json(
+        &self,
+        req_json: String,
+        pack_bytes: Vec<u8>,
+    ) -> Result<(), EngineThreadError> {
         let (reply_tx, reply_rx) = mpsc::channel();
         self.tx
             .send(EngineRequest::NewGame {
                 req_json,
+                pack_bytes,
+                reply: reply_tx,
+            })
+            .map_err(|_| EngineThreadError::Disconnected)?;
+        reply_rx
+            .recv()
+            .map_err(|_| EngineThreadError::Disconnected)?
+    }
+
+    pub fn preview_new_game_json(
+        &self,
+        req_json: String,
+        pack_bytes: Vec<u8>,
+    ) -> Result<String, EngineThreadError> {
+        let (reply_tx, reply_rx) = mpsc::channel();
+        self.tx
+            .send(EngineRequest::PreviewNewGame {
+                req_json,
+                pack_bytes,
                 reply: reply_tx,
             })
             .map_err(|_| EngineThreadError::Disconnected)?;
@@ -310,14 +368,14 @@ mod tests {
     -> Result<(), Box<dyn std::error::Error>> {
         let handle = EngineHandle::spawn()?;
 
-        let err = handle
-            .new_game_json(r#"{"packId":"sample-2027","seed":"42","modo":"carreira"}"#.to_owned());
-        assert!(matches!(
-            err,
-            Err(EngineThreadError::PackRequired("new_game"))
-        ));
+        // pack corrompido: erro do motor e nenhuma sessao criada
+        let err = handle.new_game_json(
+            r#"{"packId":"sample-2027","seed":"42","modo":"carreira"}"#.to_owned(),
+            b"nao e um pack".to_vec(),
+        );
+        assert!(matches!(err, Err(EngineThreadError::Engine(_))));
 
-        let bad_new_game = handle.new_game_json("{invalido".to_owned());
+        let bad_new_game = handle.new_game_json("{invalido".to_owned(), Vec::new());
         assert!(matches!(
             bad_new_game,
             Err(EngineThreadError::Serialization(_))

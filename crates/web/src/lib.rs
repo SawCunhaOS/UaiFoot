@@ -8,6 +8,7 @@ use uaifoot_engine::dto::{
     AppSettings, HostPlatform, NewGameRequest, SaveSlotMeta, UserCommandDto, ViewKey,
     serialize_app_info, serialize_view,
 };
+use uaifoot_engine::novo_jogo::{new_game_from_request, preview_new_game};
 use uaifoot_engine::{
     Date, EngineError, FORMAT_VERSION, GameSession, MAX_SAVE_BYTES, ReferenceSessionSpec,
     SaveError, SaveFile, decode_save, load as load_session, run_reference_session,
@@ -64,10 +65,17 @@ pub fn view_json(key_json: &str) -> Result<String, JsValue> {
     panic_guard::guard(|| view_json_inner(key_json))
 }
 
-/// Valida o pedido de novo jogo em JSON (`NewGameRequest`).
+/// Cria o jogo do pedido em JSON (`NewGameRequest`) sobre os bytes do `.uaipack`.
+/// A sessao ativa so e trocada se a nova nascer inteira.
 #[wasm_bindgen]
-pub fn new_game_json(req_json: &str) -> Result<(), JsValue> {
-    panic_guard::guard(|| new_game_json_inner(req_json))
+pub fn new_game_json(req_json: &str, pack_bytes: &[u8]) -> Result<(), JsValue> {
+    panic_guard::guard(|| new_game_json_inner(req_json, pack_bytes))
+}
+
+/// Previa pura (`NewGamePreview` em JSON): reputacao da ficha e competicoes do pack.
+#[wasm_bindgen]
+pub fn preview_new_game_json(req_json: &str, pack_bytes: &[u8]) -> Result<String, JsValue> {
+    panic_guard::guard(|| preview_new_game_json_inner(req_json, pack_bytes))
 }
 
 /// Valida e encaminha um comando do usuario em JSON (`UserCommandDto`).
@@ -149,13 +157,19 @@ fn view_json_inner(key_json: &str) -> Result<String, WebError> {
     })
 }
 
-fn new_game_json_inner(req_json: &str) -> Result<(), WebError> {
-    let _req: NewGameRequest =
+fn new_game_json_inner(req_json: &str, pack_bytes: &[u8]) -> Result<(), WebError> {
+    let req: NewGameRequest =
         serde_json::from_str(req_json).map_err(|e| WebError::Serializacao(e.to_string()))?;
-    Err(WebError::Estado(
-        "operacao `new_game` requer um pack carregado (disponivel a partir da Story 6.6)"
-            .to_owned(),
-    ))
+    let session = new_game_from_request(pack_bytes, &req).map_err(WebError::Engine)?;
+    with_state(|state| state.session = Some(session));
+    Ok(())
+}
+
+fn preview_new_game_json_inner(req_json: &str, pack_bytes: &[u8]) -> Result<String, WebError> {
+    let req: NewGameRequest =
+        serde_json::from_str(req_json).map_err(|e| WebError::Serializacao(e.to_string()))?;
+    let preview = preview_new_game(pack_bytes, &req).map_err(WebError::Engine)?;
+    serde_json::to_string(&preview).map_err(|e| WebError::Serializacao(e.to_string()))
 }
 
 fn send_command_json_inner(cmd_json: &str) -> Result<(), WebError> {
@@ -442,11 +456,13 @@ mod host_tests {
     #[test]
     fn domain_errors_map_to_estado_and_bad_json_maps_to_serializacao()
     -> Result<(), Box<dyn std::error::Error>> {
-        let new_game_err =
-            new_game_json_inner(r#"{"packId":"sample-2027","seed":"42","modo":"carreira"}"#);
-        assert!(matches!(new_game_err, Err(WebError::Estado(_))));
+        let new_game_err = new_game_json_inner(
+            r#"{"packId":"sample-2027","seed":"42","modo":"carreira"}"#,
+            b"x",
+        );
+        assert!(matches!(new_game_err, Err(WebError::Engine(_))));
         assert!(matches!(
-            new_game_json_inner("{invalido"),
+            new_game_json_inner("{invalido", b""),
             Err(WebError::Serializacao(_))
         ));
 

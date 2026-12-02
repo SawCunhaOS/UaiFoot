@@ -53,12 +53,50 @@ pub async fn view_json(engine: State<'_, EngineHandle>, key: ViewKey) -> Result<
     run_engine(engine, move |h| h.view_json(key)).await
 }
 
+/// Le `<dir de packs>/<pack_id>.uaipack` (`UAIFOOT_PACKS_DIR` ou `./packs`).
+/// O `pack_id` e so um nome de arquivo: separadores e `..` sao recusados.
+fn read_pack(pack_id: &str) -> Result<Vec<u8>, EngineThreadError> {
+    let unavailable = || EngineThreadError::PackUnavailable(pack_id.to_owned());
+    let nome_valido = !pack_id.is_empty()
+        && pack_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        && !pack_id.contains("..");
+    if !nome_valido {
+        return Err(unavailable());
+    }
+    let dir = std::env::var_os("UAIFOOT_PACKS_DIR").map_or_else(|| PathBuf::from("packs"), PathBuf::from);
+    std::fs::read(dir.join(format!("{pack_id}.uaipack"))).map_err(|_| unavailable())
+}
+
+/// Extrai o `packId` do JSON do pedido sem depender do restante do contrato.
+fn pack_id_of(req_json: &str) -> Result<String, EngineThreadError> {
+    let v: serde_json::Value = serde_json::from_str(req_json)?;
+    Ok(v["packId"].as_str().unwrap_or_default().to_owned())
+}
+
 #[tauri::command]
 pub async fn new_game_json(
     engine: State<'_, EngineHandle>,
     req_json: String,
 ) -> Result<(), String> {
-    run_engine(engine, move |h| h.new_game_json(req_json)).await
+    run_engine(engine, move |h| {
+        let pack = read_pack(&pack_id_of(&req_json)?)?;
+        h.new_game_json(req_json, pack)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn preview_new_game_json(
+    engine: State<'_, EngineHandle>,
+    req_json: String,
+) -> Result<String, String> {
+    run_engine(engine, move |h| {
+        let pack = read_pack(&pack_id_of(&req_json)?)?;
+        h.preview_new_game_json(req_json, pack)
+    })
+    .await
 }
 
 #[tauri::command]

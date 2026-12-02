@@ -2,7 +2,8 @@
 title: "Story 6.6: Assistente de novo jogo e ficha do técnico"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'in-review'
+baseline_revision: '6abdddc11c60beb6146e417c5dd4adb71ad1415a'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -82,3 +83,9 @@ export interface NewGameDraft {
 **Commands:**
 - `cargo test -p uaifoot-engine -p uaifoot-core profile` -- expected: todos os testes de reputação e validação 1–20 passam sem erro
 - `pnpm --filter @uaifoot/ui test novoJogo` -- expected: suite Vitest passa cobrindo ida/volta, seed, limites e `PrevisaoReputacao`
+
+## Auto Run Result
+
+Status: in-review (implementação concluída; revisão e commit NÃO executados)
+Blocking condition: árvore de trabalho continha mudanças não commitadas da story 6.14 (in-review); commitar a 6.6 as incluiria, e o diff de revisão mistura as duas stories. Requer decisão humana (commitar/separar a 6.14 antes).
+Implementação: ver relatório do subagente — novo `crates/engine/src/novo_jogo.rs`, wizard e ficha em `app/ui/src/screens/`, `uiStore`, `useNewGame`, comandos desktop/web. Testes do subagente: engine/web/cli, clippy, fmt, Vitest 107/107 passaram. Lacunas: sem `.uaipack` embarcado, wasm não reconstruído, `cargo test --workspace` e `cargo deny` não vistos, tempo ≤ 3 s não medido.

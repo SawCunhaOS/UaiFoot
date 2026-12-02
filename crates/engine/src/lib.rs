@@ -2,6 +2,7 @@
 
 pub mod dto;
 pub mod error;
+pub mod novo_jogo;
 pub mod pack_editor;
 pub mod session;
 pub mod views;

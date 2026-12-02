@@ -16,6 +16,8 @@ import { AppShell } from '@/layouts/AppShell';
 import { MatchShell } from '@/layouts/MatchShell';
 import { SwStatusBanners } from '@/components/SwStatusBanners';
 import { detectVersionBasepath } from '@/pwa/serviceWorker';
+import { FichaTecnicoStep } from '@/screens/ficha-tecnico/FichaTecnicoStep';
+import { NovoJogoWizard } from '@/screens/novo-jogo/NovoJogoWizard';
 import { SobreScreen } from '@/screens/sobre/SobreScreen';
 import { SavesScreen } from '@/screens/saves/SavesScreen';
 import { ConfiguracoesScreen } from '@/screens/configuracoes/ConfiguracoesScreen';
@@ -250,13 +252,10 @@ const savesRoute = createRoute({
 const novoJogoRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/novo-jogo',
-  component: () => (
-    <StandaloneFlowScreen
-      titleKey="newGameTitle"
-      bodyKey="newGameBody"
-      testId="novo-jogo-screen"
-    />
-  ),
+  component: function NovoJogoRouteComponent() {
+    const navigate = novoJogoRoute.useNavigate();
+    return <NovoJogoWizard FichaStep={FichaTecnicoStep} onCreated={() => void navigate({ to: '/propostas' })} />;
+  },
 });
 
 const propostasRoute = createRoute({

@@ -28,6 +28,16 @@ export type AppSettings = {
 	savesDir?: string | null,
 };
 
+/**  Os seis atributos da ficha, como a UI os envia. */
+export type AtributosTecnicoDto = {
+	tatica: number,
+	leituraDeJogo: number,
+	motivacao: number,
+	gestaoDeElenco: number,
+	desenvolvimento: number,
+	negociacao: number,
+};
+
 /**  View resumida do Calendario. */
 export type CalendarSummaryView = {
 	currentDate: string | null,
@@ -39,6 +49,12 @@ export type CareerSummaryView = {
 	hasSession: boolean,
 	packId: string | null,
 	coachName: string | null,
+};
+
+/**  Parte da ficha que o assistente coleta (nome e atributos). */
+export type CoachDraftDto = {
+	nome: string,
+	atributos: AtributosTecnicoDto,
 };
 
 /**  Data civil `camelCase` para a UI. */
@@ -101,11 +117,30 @@ export type NationRefDto = {
 	id: number,
 };
 
+/**  Opcoes ajustaveis escolhidas no assistente (viram `DefinirOpcao`). */
+export type NewGameOptionsDto = {
+	varPorCompeticao: VarChoiceDto[],
+	caos: number,
+	interrupcoes: string[],
+	autosaveDias: number,
+};
+
+/**  Resposta da previa: nao cria o mundo nem usa RNG. */
+export type NewGamePreview = {
+	/**  `None` no modo livre (sem ficha). */
+	previsao: PrevisaoReputacao | null,
+	competicoes: PackCompetitionDto[],
+};
+
 /**  Pedido de novo jogo enviado via `GameClient.jogo.newGame`. */
 export type NewGameRequest = {
 	packId: string,
 	seed: string,
 	modo: ModoJogoDto,
+	/**  Ficha (nome e atributos); so vale no modo carreira. */
+	coach?: CoachDraftDto | null,
+	/**  Opcoes ajustaveis do save; `None` mantem os padroes do motor. */
+	options?: NewGameOptionsDto | null,
 };
 
 /**  Quem comanda a selecao-alvo hoje. */
@@ -115,8 +150,23 @@ export type OcupacaoCargoDto = {
 	usuario: boolean,
 };
 
+/**  Competicao do pack com a informacao de VAR, para a etapa de opcoes. */
+export type PackCompetitionDto = {
+	id: string,
+	nome: string,
+	varDisponivel: boolean,
+};
+
 /**  Padrao visual de camisa/escudo gerado. */
 export type PadraoVisual = "lisa" | "listras" | "faixa" | "diagonal" | "meio";
+
+/**  `PrevisaoReputacao`: reputacao inicial que o motor daria a ficha. */
+export type PrevisaoReputacao = {
+	/**  Pontos-base `0..=10_000`. */
+	reputacao: number,
+	/**  Soma atual dos atributos. */
+	soma: number,
+};
 
 /**
  *  `ViewRequest::ProgressoSelecao`: reputacao do tecnico x exigida pela
@@ -190,6 +240,12 @@ export type UserCommandDto = { type: "responderInbox"; data: {
 	chave: string,
 	valor: string,
 } } | { type: "avancarDia" };
+
+/**  VAR ligado/desligado numa competicao, pelo `id` textual do pack. */
+export type VarChoiceDto = {
+	competicaoId: string,
+	ativo: boolean,
+};
 
 /**  Opcao de VAR por competicao na tela de configuracoes. */
 export type VarCompetitionOptionDto = {

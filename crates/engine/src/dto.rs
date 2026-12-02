@@ -10,6 +10,10 @@ use uaifoot_core::{
     NationId, OpcaoAjustavel, OpcaoFixa, PlayerId, PlayerState, UserCommand,
 };
 
+use crate::novo_jogo::{
+    AtributosTecnicoDto, CoachDraftDto, NewGameOptionsDto, NewGamePreview, PackCompetitionDto,
+    PrevisaoReputacao, VarChoiceDto,
+};
 use crate::{EngineError, GameSession};
 
 /// Ficha do tecnico enviada pela UI no `new_game` e na previsao de reputacao.
@@ -243,6 +247,12 @@ pub struct NewGameRequest {
     #[specta(type = String)]
     pub seed: u64,
     pub modo: ModoJogoDto,
+    /// Ficha (nome e atributos); so vale no modo carreira.
+    #[serde(default)]
+    pub coach: Option<CoachDraftDto>,
+    /// Opcoes ajustaveis do save; `None` mantem os padroes do motor.
+    #[serde(default)]
+    pub options: Option<NewGameOptionsDto>,
 }
 
 /// Comandos do usuario trafegados via `GameClient.jogo.send`.
@@ -455,6 +465,13 @@ pub fn export_types() -> Types {
         .register::<Escudo>()
         .register::<MoneyCents>()
         .register::<ModoJogoDto>()
+        .register::<AtributosTecnicoDto>()
+        .register::<CoachDraftDto>()
+        .register::<VarChoiceDto>()
+        .register::<NewGameOptionsDto>()
+        .register::<PrevisaoReputacao>()
+        .register::<PackCompetitionDto>()
+        .register::<NewGamePreview>()
         .register::<NewGameRequest>()
         .register::<UserCommandDto>()
         .register::<ViewKey>()
@@ -759,6 +776,8 @@ mod tests {
             pack_id: "sample-2027".to_owned(),
             seed: 18_446_744_073_709_551_615,
             modo: ModoJogoDto::Carreira,
+            coach: None,
+            options: None,
         };
         let raw = serde_json::to_string(&req)?;
         let parsed: serde_json::Value = serde_json::from_str(&raw)?;

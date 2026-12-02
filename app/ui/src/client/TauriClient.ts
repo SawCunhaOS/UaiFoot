@@ -9,6 +9,7 @@ import {
   type AppSettings,
   type GlobalSettings,
   type GlobalSettingsPatch,
+  type NewGamePreview,
   type NewGameRequest,
   type SaveSlotMeta,
   type SettingsCapabilities,
@@ -49,6 +50,10 @@ export class TauriClient implements GameClient {
     newGame: async (cfg: NewGameRequest): Promise<void> => {
       await this.call<void>('new_game_json', { reqJson: JSON.stringify(cfg) });
     },
+    previewNewGame: async (cfg: NewGameRequest): Promise<NewGamePreview> =>
+      parseJsonContract<NewGamePreview>(
+        await this.call<string>('preview_new_game_json', { reqJson: JSON.stringify(cfg) }),
+      ),
     send: async (cmd: UserCommand): Promise<void> => {
       await this.call<void>('send_command_json', { cmdJson: JSON.stringify(cmd) });
     },

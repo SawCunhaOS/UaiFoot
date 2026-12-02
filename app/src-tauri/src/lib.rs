@@ -27,6 +27,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             commands::app_info_json,
             commands::view_json,
             commands::new_game_json,
+            commands::preview_new_game_json,
             commands::send_command_json,
             commands::list_saves,
             commands::save_slot,

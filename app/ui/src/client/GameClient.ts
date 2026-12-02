@@ -5,6 +5,7 @@ import type {
   EntitySummary,
   GlobalSettings,
   GlobalSettingsPatch,
+  NewGamePreview,
   NewGameRequest,
   SaveSlotMeta,
   SettingsCapabilities,
@@ -21,6 +22,7 @@ export interface GameClient {
     appInfo(): Promise<AppInfo>;
     appInfoRaw(): Promise<string>;
     newGame(cfg: NewGameRequest): Promise<void>;
+    previewNewGame?(cfg: NewGameRequest): Promise<NewGamePreview>;
     send(cmd: UserCommand): Promise<void>;
     view<K extends ViewKey>(key: K): Promise<ViewMap[K]>;
     viewRaw(key: ViewKey): Promise<string>;

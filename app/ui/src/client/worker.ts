@@ -15,7 +15,8 @@ export interface WasmBindings {
   init_web: () => void;
   app_info_json: () => string;
   view_json: (keyJson: string) => string;
-  new_game_json: (reqJson: string) => void;
+  new_game_json: (reqJson: string, packBytes: Uint8Array) => void;
+  preview_new_game_json?: (reqJson: string, packBytes: Uint8Array) => string;
   send_command_json: (cmdJson: string) => void;
   saves_list_json: () => string;
   saves_load: (id: string) => void;
@@ -45,6 +46,7 @@ interface WasmFalhaLike {
 
 export interface WorkerHandleDeps {
   wasm?: WasmBindings | null;
+  fetchPack?: (packId: string) => Promise<Uint8Array>;
   storage?: IdbSaveStorage;
   settingsStorage?: IdbSettingsStorage;
 }
@@ -179,6 +181,25 @@ function parseFallbackSettings(nextJson: string): AppSettings {
   return sanitized;
 }
 
+const PACK_ID_RE = /^[A-Za-z0-9._-]+$/;
+
+/** Le `packs/<packId>.uaipack` do proprio site (pre-cache do Service Worker). */
+async function defaultFetchPack(packId: string): Promise<Uint8Array> {
+  const res = await fetch(new URL(`../packs/${packId}.uaipack`, import.meta.url));
+  if (!res.ok) {
+    throw new Error(`pack \`${packId}\` ausente ou ilegivel`);
+  }
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+async function loadPackFor(reqJson: string, deps: WorkerHandleDeps): Promise<Uint8Array> {
+  const packId = (JSON.parse(reqJson) as { packId?: unknown }).packId;
+  if (typeof packId !== 'string' || !PACK_ID_RE.test(packId) || packId.includes('..')) {
+    throw new Error(`pack \`${String(packId)}\` ausente ou ilegivel`);
+  }
+  return (deps.fetchPack ?? defaultFetchPack)(packId);
+}
+
 export function fallbackViewJson(keyJson: string): string {
   const key = JSON.parse(keyJson) as ViewKey;
   switch (key) {
@@ -237,11 +258,20 @@ export async function handleRequest(
     case 'new_game_json': {
       const reqJson = req.payload ?? '{}';
       if (wasm) {
-        wasm.new_game_json(reqJson);
+        wasm.new_game_json(reqJson, await loadPackFor(reqJson, deps));
         (deps.storage ?? defaultStorage)?.releaseAllLocks();
         return {};
       }
       throw new Error('Modulo WASM indisponivel para iniciar novo jogo');
+    }
+    case 'preview_new_game_json': {
+      const reqJson = req.payload ?? '{}';
+      if (wasm?.preview_new_game_json) {
+        return {
+          payload: wasm.preview_new_game_json(reqJson, await loadPackFor(reqJson, deps)),
+        };
+      }
+      throw new Error('Modulo WASM indisponivel para a previa do novo jogo');
     }
     case 'send_command_json': {
       const cmdJson = req.payload ?? '{}';
