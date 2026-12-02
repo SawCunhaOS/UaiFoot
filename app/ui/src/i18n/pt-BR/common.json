@@ -150,5 +150,25 @@
       "invalidSlot": "Identificador de slot inválido.",
       "generic": "Erro ao processar save: {{detail}}"
     }
+  },
+  "errors": {
+    "heading": "Algo saiu do esperado",
+    "subtitle": "O jogo interrompeu a operação para proteger sua carreira. Você pode gerar um relatório de bug local para diagnóstico.",
+    "codeLabel": "Código de referência: {{code}}",
+    "engineError": "O motor do jogo encontrou um erro ao processar esta ação.",
+    "workerPanic": "O processo do jogo no navegador foi interrompido inesperadamente e precisa ser reiniciado.",
+    "serializationError": "Os dados recebidos do motor vieram em um formato inválido.",
+    "transportError": "A comunicação com o motor do jogo foi interrompida.",
+    "unexpected": "Ocorreu um erro inesperado na interface do jogo.",
+    "generateReport": "Gerar relatório",
+    "generatingReport": "Gerando relatório...",
+    "recoverAction": "Reiniciar e voltar ao início",
+    "recoveringAction": "Reiniciando...",
+    "reportSavedPath": "Relatório salvo em {{path}}.",
+    "reportDownloaded": "Relatório {{fileName}} baixado no navegador.",
+    "ioError": "Falha ao gravar ou ler no disco. Verifique o espaço e as permissões da pasta de saves.",
+    "reportIoError": "Não foi possível gravar o relatório de bug no disco. Verifique o espaço e as permissões da pasta de saves.",
+    "reportUnavailable": "A geração de relatório não está disponível neste ambiente.",
+    "reportContentsHint": "O arquivo .zip inclui o último autosave (se existir), o log de replay e os registros internos — nada é enviado pela internet."
   }
 }

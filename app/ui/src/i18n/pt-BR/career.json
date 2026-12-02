@@ -1,0 +1,131 @@
+{
+  "loading": "Carregando resumo da carreira...",
+  "error": {
+    "title": "Não deu pra abrir os dados da carreira",
+    "body": "Tenta de novo em seguida para buscar o resumo do motor.",
+    "retry": "Tentar de novo"
+  },
+  "seasonEnd": {
+    "title": "Fim da temporada {{year}}",
+    "subtitle": "Balanço do ano antes de abrir {{nextYear}}",
+    "subtitleSingle": "Balanço do ano encerrado",
+    "empty": {
+      "title": "Nenhuma temporada encerrada por aqui",
+      "body": "O balanço de fim de ano aparece assim que a virada da temporada acontecer.",
+      "backHome": "Voltar para o Início"
+    },
+    "unemployed": {
+      "title": "Virada sem clube",
+      "body": "Você fechou a temporada livre no mercado. Confira quem levantou taça, subiu, caiu e brilhou no ano."
+    },
+    "board": {
+      "heading": "Avaliação da diretoria",
+      "gradeLabel": "Nota da temporada",
+      "gradeValue": "{{whole}},{{decimal}} / 10",
+      "gradeAria": "Nota da temporada {{whole}},{{decimal}} de 10",
+      "goalAchieved": "Meta cumprida",
+      "goalMissed": "Meta não cumprida",
+      "commentsHeading": "O que disse a diretoria",
+      "nextGoalLabel": "Meta para {{nextYear}}",
+      "nextGoalValue": "Terminar até o {{position}}º lugar",
+      "renewalOpen": "Diretoria aberta a renovar contrato",
+      "renewalCautious": "Diretoria em compasso de espera sobre renovação",
+      "comments": {
+        "campeao": [
+          "Taça na sala de troféus! A diretoria ficou em êxtase com o título.",
+          "Campanha de campeão: você colocou o clube no topo e ganhou moral com todo mundo."
+        ],
+        "metaCumprida": [
+          "O combinado foi entregue dentro de campo. Trabalho sólido do começo ao fim.",
+          "Meta batida na régua. A cúpula elogiou a regularidade do elenco."
+        ],
+        "metaNaoCumprida": [
+          "Faltou fôlego na reta final e o objetivo da temporada escapou.",
+          "A diretoria cobrou mais consistência: a meta combinada não veio."
+        ],
+        "superouExpectativa": [
+          "O time jogou muito acima do que se esperava pelo papel — surpresa positiva do campeonato.",
+          "Você tirou leite de pedra desse elenco e superou todas as projeções."
+        ],
+        "dentroDoEsperado": [
+          "Desempenho dentro do previsto para o tamanho do elenco.",
+          "Campanha honesta, sem sustos e dentro da régua que a diretoria esperava."
+        ],
+        "abaixoDoEsperado": [
+          "O elenco tinha bola pra brigar mais em cima e ficou devendo na tabela.",
+          "A diretoria achou o rendimento abaixo do potencial do grupo."
+        ],
+        "temporadaExcelente": [
+          "Temporada pra emoldurar! A diretoria quer manter esse embalo no próximo ciclo.",
+          "Ano impecável no comando técnico — respaldo total nos bastidores."
+        ],
+        "temporadaInsatisfatoria": [
+          "Clima pesado nos bastidores: a temporada ficou bem abaixo do aceitável.",
+          "A diretoria pediu mudança de postura urgente para o próximo ano."
+        ]
+      }
+    },
+    "competitions": {
+      "heading": "Resumo das competições",
+      "empty": "Nenhuma competição encerrada registrada nesta virada.",
+      "champion": "Campeão",
+      "noChampion": "Sem campeão definido",
+      "promoted": "Acessos",
+      "relegated": "Rebaixamentos"
+    },
+    "awards": {
+      "heading": "Prêmios da temporada",
+      "bestPlayerHeading": "Craque do campeonato",
+      "bestPlayerEmpty": "Nenhum craque premiado nesta temporada.",
+      "teamHeading": "Seleção do campeonato",
+      "teamEmpty": "Seleção do campeonato indisponível nesta temporada.",
+      "rating": "Média {{value}}",
+      "goals_one": "{{count}} gol",
+      "goals_other": "{{count}} gols",
+      "sectors": {
+        "goleiro": "Goleiro",
+        "defesa": "Defesa",
+        "meio": "Meio-campo",
+        "ataque": "Ataque"
+      }
+    },
+    "actions": {
+      "continueCareer": "Continuar carreira",
+      "seeOffers": "Ver propostas"
+    }
+  },
+  "dismissal": {
+    "title": "Você foi demitido",
+    "badge": "Fim de ciclo",
+    "date": "Anunciado em {{date}}",
+    "empty": {
+      "title": "Nenhuma demissão pendente",
+      "body": "Seu cargo está ativo ou você já seguiu adiante na carreira.",
+      "backHome": "Voltar para o Início"
+    },
+    "reasons": {
+      "baixaConfianca": [
+        "A pressão tomou conta dos bastidores e a diretoria perdeu a confiança no trabalho.",
+        "Com a confiança no chão, a diretoria decidiu encerrar o ciclo e buscar outro comando."
+      ],
+      "ultimatoFalhou": [
+        "O ultimato não foi cumprido em campo e a diretoria optou pela troca no banco.",
+        "A sequência decisiva não trouxe os pontos exigidos e a diretoria anunciou sua saída."
+      ]
+    },
+    "severance": {
+      "label": "Multa rescisória recebida",
+      "hint": "Valor previsto no contrato pelo desligamento antecipado."
+    },
+    "reputation": {
+      "label": "Impacto na reputação",
+      "meterAria": "Reputação atual {{value}} de 100",
+      "beforeAfter": "De {{before}} para {{after}}",
+      "deltaNegative": "{{delta}} pontos",
+      "deltaNeutral": "Sem alteração"
+    },
+    "actions": {
+      "goToOffers": "Ver novas propostas"
+    }
+  }
+}

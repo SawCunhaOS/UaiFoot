@@ -1,20 +1,22 @@
 //! Tipos que o motor entrega aos hosts: copias, sem informacao oculta.
 
 use std::collections::BTreeMap;
+use std::ops::ControlFlow;
 
 use serde::{Deserialize, Serialize};
 use specta::{Type, Types};
 use uaifoot_core::rules::{Familiarity, Position, PotentialBand, TraitId};
 use uaifoot_core::{
-    Attributes, ClubId, CompetitionId, CoreError, Date, EventKind, InboxItemId, InboxOptionId,
-    ModoJogo, Money, NationId, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR,
-    OpcaoAjustavel, OpcaoFixa, PlayerId, PlayerState, UserCommand,
+    Attributes, ClubId, CompetitionId, CoreError, Date, EventKind, GameEventKind, InboxItemId,
+    InboxOptionId, ModoJogo, Money, NationId, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR,
+    OPCAO_RECUSAR, OpcaoAjustavel, OpcaoFixa, PlayerId, PlayerState, UserCommand,
 };
 
 use crate::novo_jogo::{
     AtributosTecnicoDto, CoachDraftDto, NewGameOptionsDto, NewGamePreview, PackCompetitionDto,
     PrevisaoReputacao, VarChoiceDto,
 };
+use crate::session::{AdvanceOutcome, ModoAvanco, run_until};
 use crate::{EngineError, GameSession};
 
 /// Ficha do tecnico enviada pela UI no `new_game` e na previsao de reputacao.
@@ -295,6 +297,97 @@ pub enum UserCommandDto {
     AvancarDia,
 }
 
+/// Por que o avanco parou depois de um passo (`None`: o dia fechou normalmente).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum AdvanceStopDto {
+    /// Ha item urgente pendente: nada foi simulado.
+    Blocked,
+    /// O dia fechou e um evento `Interrompe` pede que o avanco pare.
+    Interrupt,
+}
+
+/// Transicao de carreira disparada no dia fechado, quando a UI deve abrir uma rota dedicada.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum AdvanceTransitionDto {
+    SeasonEnd,
+    Dismissal,
+}
+
+/// Resultado de um passo de avanco (um dia) devolvido a `GameClient.jogo.advanceStep`.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AdvanceStepDto {
+    /// Data do mundo depois do passo, `AAAA-MM-DD`.
+    pub date: String,
+    /// O host deve gravar um autosave.
+    pub autosave_due: bool,
+    pub stop: Option<AdvanceStopDto>,
+    /// Rota de transicao acionada pelo dia (`seasonEnd` ou `dismissal`).
+    #[serde(default)]
+    pub transition: Option<AdvanceTransitionDto>,
+}
+
+/// Roda um dia por `run_until`, deixando a data do mundo como a do passo. A
+/// thread do host chama isto uma vez por dia, o que da ao usuario o ponto de
+/// cancelamento entre os dias.
+pub fn advance_step(session: &mut GameSession) -> Result<AdvanceStepDto, EngineError> {
+    let alvo = session.sim_state().world.data.add_days(1)?;
+    let mut ultimo = None;
+    run_until(session, ModoAvanco::AteData(alvo), |p| {
+        ultimo = Some(p);
+        ControlFlow::Continue(())
+    })?;
+    let world = &session.sim_state().world;
+    let user_coach = world.tecnico_do_usuario();
+    let detect_transition = |eventos: &[uaifoot_core::GameEvent]| -> Option<AdvanceTransitionDto> {
+        if eventos.iter().any(|ev| {
+            matches!(
+                ev.kind,
+                GameEventKind::TecnicoDemitido { clube, tecnico, .. }
+                    if Some(tecnico) == user_coach
+                        && world.clubes.get(clube).ok().is_some_and(|c| c.selecao.is_none())
+            )
+        }) {
+            return Some(AdvanceTransitionDto::Dismissal);
+        }
+        if eventos
+            .iter()
+            .any(|ev| matches!(ev.kind, GameEventKind::ViradaDeTemporada))
+        {
+            return Some(AdvanceTransitionDto::SeasonEnd);
+        }
+        None
+    };
+    let (autosave_due, stop, transition) = match ultimo.map(|p| p.resultado) {
+        Some(AdvanceOutcome::DiaFechado {
+            eventos,
+            autosave_devido,
+        }) => {
+            let tr = detect_transition(&eventos);
+            let st = tr.map(|_| AdvanceStopDto::Interrupt);
+            (autosave_devido, st, tr)
+        }
+        Some(AdvanceOutcome::Para {
+            eventos,
+            autosave_devido,
+            ..
+        }) => {
+            let tr = detect_transition(&eventos);
+            (autosave_devido, Some(AdvanceStopDto::Interrupt), tr)
+        }
+        Some(AdvanceOutcome::Bloqueado(_)) => (false, Some(AdvanceStopDto::Blocked), None),
+        None => (false, None, None),
+    };
+    Ok(AdvanceStepDto {
+        date: format_date(session.sim_state().world.data),
+        autosave_due,
+        stop,
+        transition,
+    })
+}
+
 /// Chaves de `View` suportadas por `GameClient.jogo.view(key)`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -306,6 +399,8 @@ pub enum ViewKey {
     Career,
     Offers,
     Settings,
+    SeasonEnd,
+    Dismissal,
 }
 
 /// View pura de metadados do motor/sessao (identica no desktop e na web).
@@ -390,6 +485,8 @@ pub struct ViewMap {
     pub career: CareerSummaryView,
     pub offers: crate::views::career::OffersView,
     pub settings: SettingsView,
+    pub season_end: crate::views::career::SeasonEndView,
+    pub dismissal: crate::views::career::DismissalView,
 }
 
 /// Data civil `camelCase` para a UI.
@@ -479,6 +576,9 @@ pub fn export_types() -> Types {
         .register::<NewGamePreview>()
         .register::<NewGameRequest>()
         .register::<UserCommandDto>()
+        .register::<AdvanceStopDto>()
+        .register::<AdvanceTransitionDto>()
+        .register::<AdvanceStepDto>()
         .register::<ViewKey>()
         .register::<AboutView>()
         .register::<crate::views::home::HomeClubDto>()
@@ -503,6 +603,12 @@ pub fn export_types() -> Types {
         .register::<crate::views::career::ClubOfferDto>()
         .register::<crate::views::career::FreeModeClubDto>()
         .register::<crate::views::career::OffersView>()
+        .register::<crate::views::career::PlayerSectorDto>()
+        .register::<crate::views::career::SeasonBoardEvaluationDto>()
+        .register::<crate::views::career::SeasonCompetitionSummaryDto>()
+        .register::<crate::views::career::SeasonAwardPlayerDto>()
+        .register::<crate::views::career::SeasonEndView>()
+        .register::<crate::views::career::DismissalView>()
         .register::<VarCompetitionOptionDto>()
         .register::<FixedSaveOptionsDto>()
         .register::<SaveOptionsDto>()
@@ -629,6 +735,16 @@ pub fn serialize_view(
                     autosave_dias: a.autosave_dias,
                 }),
             };
+            serde_json::to_string(&view)
+        }
+        ViewKey::SeasonEnd => {
+            let view =
+                crate::views::career::season_end_view(session.map(GameSession::sim_state));
+            serde_json::to_string(&view)
+        }
+        ViewKey::Dismissal => {
+            let view =
+                crate::views::career::dismissal_view(session.map(GameSession::sim_state));
             serde_json::to_string(&view)
         }
     }

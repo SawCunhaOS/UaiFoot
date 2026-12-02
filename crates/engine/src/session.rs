@@ -281,6 +281,15 @@ impl GameSession {
         gravado
     }
 
+    /// Como [`Self::autosave`], mas entrega estado e log ao host em vez de
+    /// codificar: a compressao e a gravacao rodam fora da thread do motor.
+    // ponytail: se a gravacao falhar o contador e o log ja foram zerados (o proximo
+    // autosave sai no proximo intervalo); desfazer exige reconciliar o log novo
+    pub fn autosave_snapshot(&mut self) -> Result<(SimState, ReplayLog), EngineError> {
+        apply(&mut self.state.world, Command::ZerarDiasDesdeAutosave)?;
+        Ok((self.state.clone(), std::mem::take(&mut self.log)))
+    }
+
     /// `blake3(postcard(SimState))`.
     pub fn content_hash(&self) -> Result<[u8; 32], EngineError> {
         Ok(uaifoot_save::compute_content_hash(&self.state)?)

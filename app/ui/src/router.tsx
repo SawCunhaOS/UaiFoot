@@ -11,9 +11,11 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import '@/i18n';
-import { useGameClient } from '@/client/GameClient';
+import { toHandledError, useGameClient } from '@/client/GameClient';
+import { useAdvance } from '@/api/useAdvance';
 import { AppShell } from '@/layouts/AppShell';
 import { MatchShell } from '@/layouts/MatchShell';
+import { ErrorReportScreen } from '@/components/ErrorReportScreen';
 import { SwStatusBanners } from '@/components/SwStatusBanners';
 import { detectVersionBasepath } from '@/pwa/serviceWorker';
 import { FichaTecnicoStep } from '@/screens/ficha-tecnico/FichaTecnicoStep';
@@ -24,6 +26,8 @@ import { InicioScreen } from '@/screens/inicio/InicioScreen';
 import { SobreScreen } from '@/screens/sobre/SobreScreen';
 import { SavesScreen } from '@/screens/saves/SavesScreen';
 import { ConfiguracoesScreen } from '@/screens/configuracoes/ConfiguracoesScreen';
+import { FimTemporadaScreen } from '@/screens/fim-temporada/FimTemporadaScreen';
+import { DemissaoScreen } from '@/screens/demissao/DemissaoScreen';
 import { useSessionStore } from '@/state/sessionStore';
 import {
   CURRENT_MILESTONE,
@@ -198,7 +202,8 @@ const REGISTERED_MANAGEMENT_PATHS = new Set<string>([
 ]);
 
 function AppShellLayout() {
-  return <AppShell availableRoutes={REGISTERED_MANAGEMENT_PATHS} />;
+  const advance = useAdvance();
+  return <AppShell availableRoutes={REGISTERED_MANAGEMENT_PATHS} advance={advance} />;
 }
 
 const rootRoute = createRootRoute({
@@ -244,6 +249,18 @@ const propostasRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/propostas',
   component: PropostasScreen,
+});
+
+const fimTemporadaRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/fim-temporada',
+  component: FimTemporadaScreen,
+});
+
+const demissaoRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/demissao',
+  component: DemissaoScreen,
 });
 
 const partidaRoute = createRoute({
@@ -354,6 +371,8 @@ const routeTree = rootRoute.addChildren([
   savesRoute,
   novoJogoRoute,
   propostasRoute,
+  fimTemporadaRoute,
+  demissaoRoute,
   partidaRoute,
   appShellRoute.addChildren([
     inicioRoute,
@@ -373,6 +392,20 @@ const routeTree = rootRoute.addChildren([
 
 export const detectRouterBasepath = detectVersionBasepath;
 
+function RouterErrorFallback({ error, reset }: { error: unknown; reset: () => void }) {
+  const router = useRouter();
+  const handled = toHandledError(error);
+  return (
+    <ErrorReportScreen
+      error={handled}
+      onRecover={async () => {
+        await router.navigate({ to: '/inicio' });
+        reset();
+      }}
+    />
+  );
+}
+
 export function createAppRouter(options?: { history?: RouterHistory; basepath?: string }) {
   const basepath =
     options?.basepath ??
@@ -385,6 +418,7 @@ export function createAppRouter(options?: { history?: RouterHistory; basepath?: 
   return createRouter({
     routeTree,
     basepath,
+    defaultErrorComponent: RouterErrorFallback,
     ...(options?.history ? { history: options.history } : {}),
   });
 }

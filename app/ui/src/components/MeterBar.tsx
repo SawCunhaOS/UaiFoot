@@ -2,6 +2,7 @@ export type MeterTone = 'success' | 'warning' | 'danger' | 'info';
 
 export interface MeterBarProps {
   value: number;
+  valueLabel?: string;
   statusLabel: string;
   tone: MeterTone;
   ariaLabel: string;
@@ -17,13 +18,14 @@ export function clampMeterValue(value: number): number {
 
 export function MeterBar({
   value,
+  valueLabel,
   statusLabel,
   tone,
   ariaLabel,
   className,
 }: MeterBarProps) {
   const clamped = clampMeterValue(value);
-  const summaryText = `${clamped} · ${statusLabel}`;
+  const summaryText = `${valueLabel ?? String(clamped)} · ${statusLabel}`;
 
   return (
     <div

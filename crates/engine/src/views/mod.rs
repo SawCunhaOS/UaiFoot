@@ -17,9 +17,11 @@ pub use calendar::{
     CalendarEntryKind, CalendarEntryView, CalendarFilter, CalendarView, calendar_view,
 };
 pub use career::{
-    CarreiraView, ClubOfferDto, FixedSaveOptionsView, FreeModeClubDto, OffersView, PropostaView,
-    SaveOptionsView, SeasonReportView, SettingsView, VarCompetitionOptionView, carreira_view,
-    offers_view, relatorio_temporada_view, settings_view,
+    CarreiraView, ClubOfferDto, DismissalView, FixedSaveOptionsView, FreeModeClubDto, OffersView,
+    PlayerSectorDto, PropostaView, SaveOptionsView, SeasonAwardPlayerDto,
+    SeasonBoardEvaluationDto, SeasonCompetitionSummaryDto, SeasonEndView, SeasonReportView,
+    SettingsView, VarCompetitionOptionView, carreira_view, dismissal_view, offers_view,
+    relatorio_temporada_view, season_end_view, settings_view,
 };
 pub use coaches::{
     CoachRankingRowView, RankingTecnicosRequest, RankingTecnicosView, previsao_reputacao,

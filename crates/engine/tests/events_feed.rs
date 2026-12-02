@@ -393,3 +393,143 @@ fn positive_club_and_competition_filters() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn run_until_step_reports_interrupt_autosave_and_resets_counter() -> TestResult {
+    use uaifoot_engine::dto::{AdvanceStopDto, advance_step};
+
+    let mut session = game()?;
+    let inicio = session.sim_state().world.data;
+    let normal = advance_step(&mut session)?;
+    assert_eq!(normal.stop, None);
+    assert!(!normal.autosave_due);
+    assert_eq!(session.sim_state().world.data, inicio.add_days(1)?);
+
+    session.send(UserCommand::DefinirOpcao(OpcaoAjustavel::AutosaveDias(1)))?;
+    prioridade(
+        &mut session,
+        EventKind::DiaEncerrado,
+        EventPriority::Interrompe,
+    )?;
+    let passo = advance_step(&mut session)?;
+    assert_eq!(passo.stop, Some(AdvanceStopDto::Interrupt));
+    assert!(passo.autosave_due);
+
+    let (state, log) = session.autosave_snapshot()?;
+    assert_eq!(state.world.dias_desde_autosave, 0);
+    assert!(!log.entries.is_empty() && session.replay_entries().is_empty());
+    Ok(())
+}
+
+#[test]
+fn advance_step_detects_season_end_and_club_dismissal_only() -> TestResult {
+    use uaifoot_core::{
+        BoardPressureState, ClubId, Coach, CoachId, Contract, ContractId, Controle, Date,
+        EmployerKind, Fixture, MatchId, MatchResult, Money, NationId, TipoPartida,
+    };
+    use uaifoot_engine::dto::{AdvanceStopDto, AdvanceTransitionDto, advance_step};
+
+    let setup_low_confidence = |controle: Controle, employer: EmployerKind| -> Result<GameSession, Box<dyn Error>> {
+        let mut st = game()?.sim_state().clone();
+        let mut coach: Coach = st
+            .world
+            .tecnicos
+            .iter()
+            .next()
+            .map(|(_, c)| c.clone())
+            .ok_or("sem tecnico")?;
+        coach.controle = controle;
+        let coach_id = CoachId(st.world.ids.coach);
+        st.world.tecnicos.insert(coach_id, coach)?;
+        st.world.ids.coach += 1;
+
+        let clube = match employer {
+            EmployerKind::Clube(c) => c,
+            EmployerKind::Selecao(n) => {
+                st.world.clubes.get_mut(ClubId(0))?.selecao = Some(n);
+                ClubId(0)
+            }
+        };
+        let hoje = st.world.data;
+        let inicio = hoje.add_days(-30)?;
+        let cid = ContractId(st.world.ids.contract);
+        st.world.contratos.insert(
+            cid,
+            Contract {
+                id: cid,
+                coach_id,
+                employer,
+                start_date: inicio,
+                end_date: hoje.add_days(365)?,
+                salary: Money(10_000),
+                club_buyout: Money(50_000),
+                coach_buyout: Money(20_000),
+                goal_bonus: Money(0),
+                transfer_budget: Money(0),
+                autonomy: 50,
+                exclusive_to_club: false,
+                board_confidence: 10,
+                fan_confidence: 20,
+                pressure: BoardPressureState::Normal,
+                severance_due: Money(0),
+                exit_clause: false,
+                buyout_charged: Money(0),
+            },
+        )?;
+        st.world.ids.contract += 1;
+
+        // 7 jogos ja encerrados no periodo para superar a protecao inicial (rodadas_protegidas = 6).
+        for i in 0..7u32 {
+            let mid = MatchId(st.world.ids.match_);
+            st.world.partidas.insert(
+                mid,
+                Fixture {
+                    fase: None,
+                    data: inicio.add_days(i as i32 + 1)?,
+                    mandante: clube,
+                    visitante: ClubId(1),
+                    regras: "padrao".to_owned(),
+                    tipo: TipoPartida::Amistoso,
+                    resultado: Some(MatchResult {
+                        gols_mandante: 0,
+                        gols_visitante: 1,
+                        acrescimos: [0, 0],
+                        penaltis: None,
+                        vencedor_desempate: None,
+                    }),
+                    notas: Vec::new(),
+                },
+            )?;
+            st.world.ids.match_ += 1;
+        }
+        Ok(GameSession::from_sim_state(st))
+    };
+
+    // 1) Demissao de clube do usuario -> Dismissal + Interrupt.
+    let mut club_session = setup_low_confidence(Controle::Usuario, EmployerKind::Clube(ClubId(0)))?;
+    let step_club = advance_step(&mut club_session)?;
+    assert_eq!(step_club.transition, Some(AdvanceTransitionDto::Dismissal));
+    assert_eq!(step_club.stop, Some(AdvanceStopDto::Interrupt));
+
+    // 2) Demissao de selecao do usuario -> nao dispara Dismissal.
+    let mut nat_session =
+        setup_low_confidence(Controle::Usuario, EmployerKind::Selecao(NationId(0)))?;
+    let step_nat = advance_step(&mut nat_session)?;
+    assert_eq!(step_nat.transition, None);
+
+    // 3) Demissao de tecnico IA -> nao dispara Dismissal.
+    let mut ai_session = setup_low_confidence(Controle::Ia, EmployerKind::Clube(ClubId(0)))?;
+    let step_ai = advance_step(&mut ai_session)?;
+    assert_eq!(step_ai.transition, None);
+
+    // 4) Virada de temporada -> SeasonEnd + Interrupt.
+    let mut st_virada = game()?.sim_state().clone();
+    st_virada.world.data = Date::new(2026, 12, 31)?;
+    st_virada.world.partidas = Default::default();
+    st_virada.world.chaves.clear();
+    let mut virada_session = GameSession::from_sim_state(st_virada);
+    let step_virada = advance_step(&mut virada_session)?;
+    assert_eq!(step_virada.transition, Some(AdvanceTransitionDto::SeasonEnd));
+    assert_eq!(step_virada.stop, Some(AdvanceStopDto::Interrupt));
+    Ok(())
+}

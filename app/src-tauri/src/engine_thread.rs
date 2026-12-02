@@ -4,9 +4,10 @@
 use std::sync::mpsc::{self, Sender};
 use std::thread;
 
+use serde::Serialize;
 use thiserror::Error;
 use uaifoot_engine::dto::{
-    AppSettings, HostPlatform, NewGameRequest, UserCommandDto, ViewKey, serialize_app_info,
+    AppSettings, advance_step, HostPlatform, NewGameRequest, UserCommandDto, ViewKey, serialize_app_info,
     serialize_view,
 };
 use uaifoot_engine::novo_jogo::{new_game_from_request, preview_new_game};
@@ -26,6 +27,30 @@ pub enum EngineThreadError {
     PackUnavailable(String),
     #[error(transparent)]
     Engine(#[from] EngineError),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StructuredEngineError {
+    pub kind: &'static str,
+    pub message: String,
+}
+
+impl EngineThreadError {
+    /// Serializa o erro do motor em JSON estruturado para o `TauriClient` mapear
+    /// para `GameClientError` e chave i18n sem expor detalhes crus na UI.
+    pub fn to_ipc_string(&self) -> String {
+        let kind = match self {
+            Self::Disconnected => "transport",
+            Self::Serialization(_) => "serialization",
+            Self::NoActiveSession | Self::PackUnavailable(_) | Self::Engine(_) => "engine",
+        };
+        let payload = StructuredEngineError {
+            kind,
+            message: self.to_string(),
+        };
+        serde_json::to_string(&payload).unwrap_or_else(|_| self.to_string())
+    }
 }
 
 enum EngineRequest {
@@ -53,6 +78,12 @@ enum EngineRequest {
     SnapshotForSave {
         reply: Sender<Result<SaveSnapshot, EngineThreadError>>,
     },
+    AdvanceStep {
+        reply: Sender<Result<String, EngineThreadError>>,
+    },
+    SnapshotForAutosave {
+        reply: Sender<Result<SaveSnapshot, EngineThreadError>>,
+    },
     LoadSessionBytes {
         bytes: Vec<u8>,
         reply: Sender<Result<(), EngineThreadError>>,
@@ -63,6 +94,9 @@ enum EngineRequest {
     SettingsSet {
         next_json: String,
         reply: Sender<Result<(), EngineThreadError>>,
+    },
+    ReplayLogJson {
+        reply: Sender<Result<String, EngineThreadError>>,
     },
 }
 
@@ -152,6 +186,34 @@ impl EngineHandle {
                             };
                             let _ = reply.send(res);
                         }
+                        EngineRequest::AdvanceStep { reply } => {
+                            let res = match active_session.as_mut() {
+                                Some(session) => advance_step(session)
+                                    .map_err(EngineThreadError::Engine)
+                                    .and_then(|step| {
+                                        serde_json::to_string(&step)
+                                            .map_err(EngineThreadError::Serialization)
+                                    }),
+                                None => Err(EngineThreadError::NoActiveSession),
+                            };
+                            let _ = reply.send(res);
+                        }
+                        EngineRequest::SnapshotForAutosave { reply } => {
+                            let res = match active_session.as_mut() {
+                                Some(session) => session
+                                    .autosave_snapshot()
+                                    .map(|(state, log)| {
+                                        SaveSnapshot::from_parts(
+                                            state,
+                                            log,
+                                            env!("CARGO_PKG_VERSION"),
+                                        )
+                                    })
+                                    .map_err(EngineThreadError::Engine),
+                                None => Err(EngineThreadError::NoActiveSession),
+                            };
+                            let _ = reply.send(res);
+                        }
                         EngineRequest::LoadSessionBytes { bytes, reply } => {
                             // Valida e instancia a nova sessao antes de tocar em `active_session`,
                             // garantindo que erros mantenham a sessao atual intacta.
@@ -173,6 +235,14 @@ impl EngineHandle {
                                 .map(|next| {
                                     settings = next;
                                 });
+                            let _ = reply.send(res);
+                        }
+                        EngineRequest::ReplayLogJson { reply } => {
+                            let res = match active_session.as_ref() {
+                                Some(session) => serde_json::to_string(session.replay_entries())
+                                    .map_err(EngineThreadError::Serialization),
+                                None => Ok("[]".to_owned()),
+                            };
                             let _ = reply.send(res);
                         }
                     }
@@ -264,6 +334,29 @@ impl EngineHandle {
             .map_err(|_| EngineThreadError::Disconnected)?
     }
 
+    /// Roda um dia no motor (`run_until`) e devolve o `AdvanceStepDto` em JSON.
+    pub fn advance_step_json(&self) -> Result<String, EngineThreadError> {
+        let (reply_tx, reply_rx) = mpsc::channel();
+        self.tx
+            .send(EngineRequest::AdvanceStep { reply: reply_tx })
+            .map_err(|_| EngineThreadError::Disconnected)?;
+        reply_rx
+            .recv()
+            .map_err(|_| EngineThreadError::Disconnected)?
+    }
+
+    /// Zera o contador de autosave e entrega estado e log para a `io_thread`
+    /// gravar; so a clonagem ocorre na thread do motor.
+    pub fn snapshot_for_autosave(&self) -> Result<SaveSnapshot, EngineThreadError> {
+        let (reply_tx, reply_rx) = mpsc::channel();
+        self.tx
+            .send(EngineRequest::SnapshotForAutosave { reply: reply_tx })
+            .map_err(|_| EngineThreadError::Disconnected)?;
+        reply_rx
+            .recv()
+            .map_err(|_| EngineThreadError::Disconnected)?
+    }
+
     /// Carrega bytes ja validados como nova sessao ativa. Em caso de erro, a
     /// sessao anterior permanece intacta.
     pub fn load_session_bytes(&self, bytes: Vec<u8>) -> Result<(), EngineThreadError> {
@@ -296,6 +389,16 @@ impl EngineHandle {
                 next_json,
                 reply: reply_tx,
             })
+            .map_err(|_| EngineThreadError::Disconnected)?;
+        reply_rx
+            .recv()
+            .map_err(|_| EngineThreadError::Disconnected)?
+    }
+
+    pub fn replay_log_json(&self) -> Result<String, EngineThreadError> {
+        let (reply_tx, reply_rx) = mpsc::channel();
+        self.tx
+            .send(EngineRequest::ReplayLogJson { reply: reply_tx })
             .map_err(|_| EngineThreadError::Disconnected)?;
         reply_rx
             .recv()
@@ -384,6 +487,10 @@ mod tests {
 
         let cmd_err = handle.send_command_json(r#"{"type":"avancarDia"}"#.to_owned());
         assert!(matches!(cmd_err, Err(EngineThreadError::NoActiveSession)));
+        assert!(matches!(
+            handle.advance_step_json(),
+            Err(EngineThreadError::NoActiveSession)
+        ));
 
         let bad_cmd = handle.send_command_json(r#"{"type":"desconhecido"}"#.to_owned());
         assert!(matches!(bad_cmd, Err(EngineThreadError::Serialization(_))));
@@ -408,6 +515,13 @@ mod tests {
         // Snapshot funciona com sessao ativa
         let snap = handle.snapshot_for_save()?;
         assert!(!snap.game_date.is_empty());
+
+        // um dia por chamada, e o autosave zera o contador no motor
+        let step: serde_json::Value = serde_json::from_str(&handle.advance_step_json()?)?;
+        assert_ne!(step["date"].as_str().unwrap_or_default(), snap.game_date);
+        assert!(step["autosaveDue"].is_boolean());
+        let auto = handle.snapshot_for_autosave()?;
+        assert_eq!(auto.state.world.dias_desde_autosave, 0);
         Ok(())
     }
 
@@ -440,6 +554,46 @@ mod tests {
             r#"{"type":"definirOpcao","data":{"chave":"seed","valor":"999"}}"#.to_owned(),
         );
         assert!(immutable.is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn engine_thread_error_to_ipc_string_serializes_kind_and_message()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let cases = [
+            (EngineThreadError::Disconnected, "transport"),
+            (EngineThreadError::NoActiveSession, "engine"),
+            (
+                EngineThreadError::PackUnavailable("mini".to_owned()),
+                "engine",
+            ),
+        ];
+        for (err, expected_kind) in cases {
+            let parsed: serde_json::Value = serde_json::from_str(&err.to_ipc_string())?;
+            assert_eq!(parsed["kind"], expected_kind);
+            assert!(!parsed["message"].as_str().unwrap_or_default().is_empty());
+        }
+        let bad_json_err = serde_json::from_str::<serde_json::Value>("{")
+            .err()
+            .ok_or("esperava erro de JSON")?;
+        let ser_parsed: serde_json::Value =
+            serde_json::from_str(&EngineThreadError::Serialization(bad_json_err).to_ipc_string())?;
+        assert_eq!(ser_parsed["kind"], "serialization");
+        Ok(())
+    }
+
+    #[test]
+    fn replay_log_json_returns_empty_without_session_and_entries_with_active_session()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let handle = EngineHandle::spawn()?;
+        assert_eq!(handle.replay_log_json()?, "[]");
+
+        handle.load_session_bytes(load_current_golden()?)?;
+        handle.send_command_json(
+            r#"{"type":"definirOpcao","data":{"chave":"caos","valor":"70"}}"#.to_owned(),
+        )?;
+        let entries: Vec<serde_json::Value> = serde_json::from_str(&handle.replay_log_json()?)?;
+        assert!(!entries.is_empty());
         Ok(())
     }
 }

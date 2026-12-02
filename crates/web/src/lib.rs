@@ -84,6 +84,19 @@ pub fn send_command_json(cmd_json: &str) -> Result<(), JsValue> {
     panic_guard::guard(|| send_command_json_inner(cmd_json))
 }
 
+/// Roda um dia (`run_until`) e devolve o `AdvanceStepDto` em JSON. O Worker
+/// chama uma vez por dia, o que da ao usuario o ponto de cancelamento.
+#[wasm_bindgen]
+pub fn advance_step_json() -> Result<String, JsValue> {
+    panic_guard::guard(advance_step_json_inner)
+}
+
+/// Zera o contador de autosave e devolve os bytes `.uaifoot` para o Worker gravar.
+#[wasm_bindgen]
+pub fn autosave_bytes() -> Result<Vec<u8>, JsValue> {
+    panic_guard::guard(autosave_bytes_inner)
+}
+
 /// Lista os metadados de saves conhecidos pelo host web.
 #[wasm_bindgen]
 pub fn saves_list_json() -> Result<String, JsValue> {
@@ -141,6 +154,21 @@ pub fn settings_set_json(next_json: &str) -> Result<(), JsValue> {
     panic_guard::guard(|| settings_set_json_inner(next_json))
 }
 
+/// Devolve as linhas atuais do buffer de logs `tracing` em JSON (`string[]`).
+/// Funciona mesmo apos um panico anterior para permitir a geracao do relatorio de bug.
+#[wasm_bindgen]
+pub fn log_lines_json() -> Result<String, JsValue> {
+    log_lines_json_inner().map_err(|e| JsValue::from(panic_guard::build_falha(&e)))
+}
+
+/// Devolve as entradas do log de replay da sessao ativa em JSON (ou `"[]"` sem sessao).
+/// Funciona mesmo apos um panico anterior para permitir a geracao do relatorio de bug
+/// sem mutar o `log_buffer`.
+#[wasm_bindgen]
+pub fn replay_log_json() -> Result<String, JsValue> {
+    replay_log_json_inner().map_err(|e| JsValue::from(panic_guard::build_falha(&e)))
+}
+
 fn app_info_json_inner() -> Result<String, WebError> {
     with_state(|state| {
         serialize_app_info(state.session.as_ref(), HostPlatform::Web)
@@ -180,6 +208,44 @@ fn send_command_json_inner(cmd_json: &str) -> Result<(), WebError> {
             return Err(WebError::Estado("nenhuma sessao ativa no motor".to_owned()));
         };
         uaifoot_engine::dto::apply_user_command_dto(session, cmd).map_err(WebError::Engine)
+    })
+}
+
+fn advance_step_json_inner() -> Result<String, WebError> {
+    with_state(|state| {
+        let Some(session) = state.session.as_mut() else {
+            return Err(WebError::Estado("nenhuma sessao ativa no motor".to_owned()));
+        };
+        let step = uaifoot_engine::dto::advance_step(session).map_err(WebError::Engine)?;
+        serde_json::to_string(&step).map_err(|e| WebError::Serializacao(e.to_string()))
+    })
+}
+
+fn autosave_bytes_inner() -> Result<Vec<u8>, WebError> {
+    with_state(|state| {
+        let Some(session) = state.session.as_mut() else {
+            return Err(WebError::Estado("nenhuma sessao ativa no motor".to_owned()));
+        };
+        let mut bytes = Vec::new();
+        session
+            .autosave(|b| {
+                bytes = b.to_vec();
+                Ok::<(), EngineError>(())
+            })
+            .map_err(WebError::Engine)?;
+        Ok(bytes)
+    })
+}
+
+fn log_lines_json_inner() -> Result<String, WebError> {
+    serde_json::to_string(&log_buffer::lines()).map_err(|e| WebError::Serializacao(e.to_string()))
+}
+
+fn replay_log_json_inner() -> Result<String, WebError> {
+    with_state(|state| match state.session.as_ref() {
+        Some(session) => serde_json::to_string(session.replay_entries())
+            .map_err(|e| WebError::Serializacao(e.to_string())),
+        None => Ok("[]".to_owned()),
     })
 }
 
@@ -435,6 +501,8 @@ mod host_tests {
             (ViewKey::Career, "\"career\""),
             (ViewKey::Offers, "\"offers\""),
             (ViewKey::Settings, "\"settings\""),
+            (ViewKey::SeasonEnd, "\"seasonEnd\""),
+            (ViewKey::Dismissal, "\"dismissal\""),
         ] {
             let web_raw = view_json_inner(key_json)?;
             let engine_raw = serialize_view(None, key)?;
@@ -655,6 +723,47 @@ mod host_tests {
         let parsed_limit: serde_json::Value = serde_json::from_str(&raw_limit)?;
         assert_eq!(parsed_limit["code"], "limit_exceeded");
 
+        Ok(())
+    }
+
+    #[test]
+    fn log_lines_and_replay_log_serialize_as_json() -> Result<(), Box<dyn std::error::Error>> {
+        let _reset = SessionResetGuard;
+        panic_guard::reset_panic_state();
+
+        log_buffer::push("INFO linha-diagnostico".to_owned());
+        let logs_raw = log_lines_json_inner()?;
+        let logs: Vec<String> = serde_json::from_str(&logs_raw)?;
+        assert!(logs.iter().any(|l| l.contains("linha-diagnostico")));
+
+        with_state(|state| {
+            state.session = None;
+        });
+        assert_eq!(replay_log_json_inner()?, "[]");
+
+        // Sessao ativa com entrada mutante no log de replay
+        new_game_json_inner(
+            r#"{"packId":"mini","seed":"42","modo":"livre"}"#,
+            &load_mini_pack_bytes()?,
+        )?;
+        send_command_json_inner(r#"{"type":"definirOpcao","data":{"chave":"caos","valor":"75"}}"#)?;
+        let replay_raw = replay_log_json_inner()?;
+        let replay_entries: Vec<serde_json::Value> = serde_json::from_str(&replay_raw)?;
+        assert!(!replay_entries.is_empty());
+
+        // Apos panico, leituras de diagnostico continuam funcionando sem adicionar erro espurio
+        panic_guard::mark_panicked();
+        let before_count = log_buffer::lines().len();
+        let post_panic_logs: Vec<String> = serde_json::from_str(&log_lines_json_inner()?)?;
+        let post_panic_replay: Vec<serde_json::Value> =
+            serde_json::from_str(&replay_log_json_inner()?)?;
+        let after_lines = log_buffer::lines();
+
+        assert!(post_panic_logs.iter().any(|l| l.contains("linha-diagnostico")));
+        assert_eq!(post_panic_replay.len(), replay_entries.len());
+        assert_eq!(after_lines.len(), before_count);
+
+        panic_guard::reset_panic_state();
         Ok(())
     }
 }

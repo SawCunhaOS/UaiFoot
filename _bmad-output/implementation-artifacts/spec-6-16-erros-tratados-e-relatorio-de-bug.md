@@ -2,7 +2,8 @@
 title: "Story 6.16: Erros tratados e relatório de bug"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+baseline_commit: 'e9d9065ea4dd978738f720b58354a8cd7342f3af'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -52,11 +53,11 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `crates/web/src/{panic_guard.rs, log_buffer.rs}` -- implementar hook de pânico e buffer circular de logs `tracing` -- garantir diagnóstico completo em `wasm32`
-- [ ] `app/src-tauri/src/{bug_report.rs, commands.rs, io_thread.rs}` -- configurar log `tracing` rotativo e gerar `.zip` na pasta de saves via escrita atômica -- respeitar AD-2 e NFR-8
-- [ ] `app/ui/src/client/{GameClient.ts, TauriClient.ts, WorkerClient.ts, bugReportZip.ts}` -- mapear erros/pânicos para chaves i18n e montar `.zip` no navegador para download -- paridade entre plataformas
-- [ ] `app/ui/src/components/ErrorReportScreen.tsx` -- renderizar mensagem i18n, botão de gerar relatório e retorno seguro -- cumprir UX-DR44 e contraste AA
-- [ ] `app/ui/src/__tests__/bugReport.test.ts` e testes Rust em `app/src-tauri` -- cobrir pânico no Worker, geração de `.zip` com/sem autosave e chaves i18n -- validar matriz I/O
+- [x] `crates/web/src/{panic_guard.rs, log_buffer.rs}` -- implementar hook de pânico e buffer circular de logs `tracing` -- garantir diagnóstico completo em `wasm32`
+- [x] `app/src-tauri/src/{bug_report.rs, commands.rs, io_thread.rs}` -- configurar log `tracing` rotativo e gerar `.zip` na pasta de saves via escrita atômica -- respeitar AD-2 e NFR-8
+- [x] `app/ui/src/client/{GameClient.ts, TauriClient.ts, WorkerClient.ts, bugReportZip.ts}` -- mapear erros/pânicos para chaves i18n e montar `.zip` no navegador para download -- paridade entre plataformas
+- [x] `app/ui/src/components/ErrorReportScreen.tsx` -- renderizar mensagem i18n, botão de gerar relatório e retorno seguro -- cumprir UX-DR44 e contraste AA
+- [x] `app/ui/src/__tests__/bugReport.test.ts` e testes Rust em `app/src-tauri` -- cobrir pânico no Worker, geração de `.zip` com/sem autosave e chaves i18n -- validar matriz I/O
 
 **Acceptance Criteria:**
 - Given um erro do engine ou um pânico no Worker, when acontece, then o `GameClient` o converte em erro tratado, a UI mostra a mensagem por chave i18n em `ErrorReportScreen.tsx` e oferece gerar o relatório.
@@ -67,6 +68,43 @@ context:
 ## Spec Change Log
 
 ## Review Triage Log
+
+| Camada | Achado | Veredito | Rota | Evidência |
+|--------|--------|----------|------|-----------|
+| blind-hunter | `saves_autosave` calcula `contentHash` antes de `autosave_bytes()` zerar `dias_desde_autosave` (`worker.ts`) | medium | defer | Confirmado em `app/ui/src/client/worker.ts`; trecho pré-existente da Story 6.10 no working tree. |
+| blind-hunter | `replay_log_json` roda dentro de `panic_guard::guard` e falha pós-pânico poluindo `log_buffer` (`crates/web/src/lib.rs`) | high | patch | Confirmado: `replay_log_json` usa `panic_guard::guard`, retornando `Inutilizada` e gravando erro espúrio no buffer após pânico WASM. |
+| blind-hunter | `SetSavesDir` em runtime diverge do diretório inicial de `init_rotating_log` (`lib.rs`, `io_thread.rs`, `bug_report.rs`) | medium | patch | Confirmado: `init_rotating_log` fixa `<saves_dir_inicial>/logs` enquanto `write_bug_report_in_dir` lê `current_dir/logs`. |
+| blind-hunter | `restartWorker()` não limpa `lastPanicLogs` e deduplicação de logs só checa adjacência (`WorkerClient.ts`) | medium | patch | Confirmado em `WorkerClient.ts`: logs antigos vazam após reinício e sequências multi-linha repetem no `tracing.log`. |
+| blind-hunter | `WorkerClient.bugReport.generate()` sem timeout em `bug_report_collect` (`WorkerClient.ts`) | high | patch | Confirmado: Worker travado sem evento `error` mantém `generate()` pendurado indefinidamente. |
+| blind-hunter | Fluxo de recuperação (`AppErrorBoundary` limpa estado antes de `await onRecover`, `router.tsx` não navega para `/inicio`, `handleRecover` sem `catch`) | high | patch | Confirmado em `ErrorReportScreen.tsx` e `router.tsx`: rota quebrada re-renderiza antes da navegação e rejeições escapam sem tratamento. |
+| blind-hunter | `AppErrorBoundary` descarta detalhes diagnósticos de erros React do relatório (`ErrorReportScreen.tsx`) | medium | patch | Confirmado: `componentDidCatch` é no-op e erros React não entram nos logs anexados ao `.zip`. |
+| blind-hunter | `save_slot` e `save_autosave` não usam `tracing::error!` + `to_ipc_string()`, e `generate_bug_report` engole erro de `replay_log_json` (`commands.rs`) | medium | patch | Confirmado em `app/src-tauri/src/commands.rs`: erros do motor caem como `transport` no `TauriClient`. |
+| blind-hunter | `read_latest_log_bytes` lê arquivo inteiro com `fs::read` antes de fatiar e `extra_logs` não tem limite (`bug_report.rs`) | medium | patch | Confirmado em `app/src-tauri/src/bug_report.rs`: leitura sem `seek` pode consumir memória excessiva em logs grandes. |
+| blind-hunter | `includedLogs` vs entrada `tracing.log` vazia e parsers ZIP de teste sem validação de Central Directory/EOCD (`bug_report.rs`, `bugReportZip.ts`) | medium | patch | `tracing.log` presente respeita a spec, mas os parsers de teste realmente ignoram Central Directory e EOCD. |
+| blind-hunter | Lacunas de acessibilidade/foco em `ErrorReportScreen` (`role="alertdialog"` em `<main>`, sem `aria-modal` e sem foco inicial) | medium | patch | Confirmado em `ErrorReportScreen.tsx`: sobrescreve landmark `<main>` e não move foco ao montar. |
+| blind-hunter | `init_rotating_log` ignora erro silenciosamente (`lib.rs`) e falta paridade de `bugReport`/`recover` em `contract.test.ts` | low | patch | Confirmado: registro em `eprintln!` e teste de paridade são correções diretas. |
+| edge-case-hunter | `WorkerClient.ts:452-468`: Worker travado em `bug_report_collect` sem timeout | high | patch | Confirmado; mesma causa raiz do achado de timeout em `WorkerClient.ts`. |
+| edge-case-hunter | `WorkerClient.ts:281-288`: `restartWorker` não limpa `lastPanicLogs` | medium | patch | Confirmado; mesma causa raiz do vazamento de `lastPanicLogs`. |
+| edge-case-hunter | `WorkerClient.ts:470-475`: deduplicação adjacente repete sequências multi-linha | medium | patch | Confirmado; mesma causa raiz da deduplicação em `WorkerClient.ts`. |
+| edge-case-hunter | `ErrorReportScreen.tsx:48-56`: `handleRecover` sem `catch` gera unhandled rejection | medium | patch | Confirmado; mesma causa raiz do fluxo de recuperação. |
+| edge-case-hunter | `ErrorReportScreen.tsx:164-167`: `AppErrorBoundary.handleRecover` limpa estado antes de `await onRecover` | high | patch | Confirmado; mesma causa raiz do fluxo de recuperação. |
+| edge-case-hunter | `router.tsx:407-417`: `defaultErrorComponent` chama `reset()` sem navegar para `/inicio` | high | patch | Confirmado; mesma causa raiz do fluxo de recuperação. |
+| edge-case-hunter | `io_thread.rs:318-325`: `SetSavesDir` diverge de `init_rotating_log` | medium | patch | Confirmado; mesma causa raiz do diretório de logs rotativos. |
+| edge-case-hunter | `bug_report.rs:99-107`: `fs::read` sem limite antes de fatiar `MAX_LOG_BYTES` | medium | patch | Confirmado; mesma causa raiz da leitura não limitada de logs. |
+| edge-case-hunter | `bug_report.rs:235-241`: tenta apenas `.first()` nos autosaves rotacionados | low | patch | Confirmado: usar `find_map` faz fallback direto para o autosave anterior válido se o mais novo estiver ilegível. |
+| edge-case-hunter | `commands.rs:176-178`: `save_autosave` usa `e.to_string()` em vez de `e.to_ipc_string()` | medium | patch | Confirmado; mesma causa raiz da serialização IPC em `commands.rs`. |
+| edge-case-hunter | `bugReportZip.ts:180-199`: `parseStoreZipEntries` sem checagem de limites em ZIP truncado | medium | patch | Confirmado; mesma causa raiz da validação dos parsers ZIP de teste. |
+| edge-case-hunter | `bugReportZip.ts:51-132`: `buildZipBytes` sem checagem de limites ZIP32 (>65535 entradas / >4GiB) | low | reject | Rejeitado: improvável em uso real (3 entradas fixas e logs limitados) e exige guardas extras desnecessárias. |
+| edge-case-hunter | `types.ts:295-305`: `saveError.code === 'io_error'` genérico mapeado para `common:errors.reportIoError` | medium | patch | Confirmado: erros de E/S de save comum exibem mensagem de falha de relatório de bug. |
+| edge-case-hunter | `main.tsx:22-48`: pânicos assíncronos no Worker / rejeições não chegam ao `ErrorReportScreen` | high | patch | Confirmado: `AppErrorBoundary` e `router` não capturam rejeições assíncronas; adicionar listener global de pânico/unhandledrejection no `AppErrorBoundary` e disparo no `WorkerClient` em pânico resolve sem ampliar API pública. |
+| verification-gap | `save_slot` e `save_autosave` não adotam `EngineThreadError::to_ipc_string()` | medium | patch | Pré-verificado pela camada verification-gap; mesma causa raiz de `commands.rs`. |
+| verification-gap | Contrato JSON de `EngineThreadError::to_ipc_string()` sem teste em Rust | medium | patch | Pré-verificado pela camada verification-gap; adicionar teste unitário em `engine_thread.rs`. |
+| verification-gap | Busca de autosave no IndexedDB em `bug_report_collect` nunca exercitada em teste | medium | patch | Pré-verificado pela camada verification-gap; adicionar teste com mock `storage` em `bugReport.test.ts`. |
+| verification-gap | `advance_step_json`/`saves_autosave` (web) e `advance_step_json_inner`/`autosave_bytes_inner` sem testes | medium | defer | Pré-verificado; superfície pré-existente da Story 6.10 no working tree, fora do escopo da Story 6.16. |
+| verification-gap | `replay_log_json` com sessão ativa e bypass pós-pânico de `log_lines_json` sem testes | medium | patch | Pré-verificado pela camada verification-gap; cobrir em `engine_thread.rs` e `crates/web/src/lib.rs`. |
+| verification-gap | Parsers ZIP de teste ignoram Central Directory e EOCD | medium | patch | Pré-verificado pela camada verification-gap; mesma causa raiz dos parsers ZIP. |
+| verification-gap | `createAppRouter` `defaultErrorComponent` sem teste de rota com erro | medium | patch | Pré-verificado pela camada verification-gap; adicionar teste em `bugReport.test.ts`. |
+| verification-gap | (Other) `saves_autosave` chama `session_summary_json()` antes de `autosave_bytes()` (`worker.ts:350-370`) | medium | defer | Confirmado; mesma causa raiz pré-existente da Story 6.10 (ver primeiro item). |
 
 ## Design Notes
 

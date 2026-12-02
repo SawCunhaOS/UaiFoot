@@ -5,10 +5,15 @@
 
 export type {
   AboutView,
+  AdvanceStepDto,
+  AdvanceStopDto,
+  AdvanceTransitionDto,
   AtributosTecnicoDto,
   CoachDraftDto,
+  DismissalView,
   NewGameOptionsDto,
   PackCompetitionDto,
+  PlayerSectorDto,
   PrevisaoReputacao,
   AppInfo,
   AppSettings,
@@ -19,6 +24,7 @@ export type {
   EscudoCores,
   FixedSaveOptionsDto,
   FreeModeClubDto,
+  HomeClubDto,
   HomeView,
   HostPlatform,
   InboxActionDto,
@@ -33,6 +39,10 @@ export type {
   SaveOptionsDto,
   SaveSlotMeta,
   SaveSlotStatus,
+  SeasonAwardPlayerDto,
+  SeasonBoardEvaluationDto,
+  SeasonCompetitionSummaryDto,
+  SeasonEndView,
   SettingsView,
   ThemePreference,
   UserCommandDto,
@@ -124,7 +134,26 @@ export interface EntitySummary {
   subtitle?: string;
 }
 
+/** Evento disparado em `globalThis` quando ocorre panico fatal no Web Worker. */
+export const FATAL_ERROR_EVENT = 'uaifoot:fatal-error';
+
 export type GameClientErrorCode = 'transport' | 'engine' | 'serialization' | 'panic' | 'invalid_response';
+
+export interface AppHandledError {
+  code: string;
+  i18nKey: string;
+  canExportReport: boolean;
+  recoverable: boolean;
+  logs?: readonly string[];
+}
+
+export interface BugReportResult {
+  fileName: string;
+  path?: string;
+  includedAutosave: boolean;
+  includedReplay: boolean;
+  includedLogs: boolean;
+}
 
 export type SaveErrorCode =
   | 'incompatible_version'
@@ -199,6 +228,37 @@ export function parseStructuredSaveError(raw: string): StructuredSaveError | nul
   }
 }
 
+export function parseStructuredEngineError(
+  raw: string,
+): { kind: GameClientErrorCode; message: string } | null {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (!parsed || typeof parsed !== 'object') {
+      return null;
+    }
+    const obj = parsed as Record<string, unknown>;
+    if (typeof obj.kind !== 'string' || typeof obj.message !== 'string') {
+      return null;
+    }
+    if (
+      obj.kind === 'engine' ||
+      obj.kind === 'serialization' ||
+      obj.kind === 'transport' ||
+      obj.kind === 'panic' ||
+      obj.kind === 'invalid_response'
+    ) {
+      return { kind: obj.kind, message: obj.message };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export class GameClientError extends Error {
   readonly code: GameClientErrorCode;
   readonly logs: readonly string[];
@@ -218,6 +278,81 @@ export class GameClientError extends Error {
       this.saveError = saveError;
     }
   }
+
+  toHandledError(): AppHandledError {
+    return toHandledError(this);
+  }
+}
+
+/**
+ * Converte qualquer erro do motor, do Web Worker ou do transporte em um erro
+ * estruturado com chave i18n (nunca expondo stack traces crus na UI).
+ */
+export function toHandledError(err: unknown): AppHandledError {
+  if (err instanceof GameClientError) {
+    const logs = err.logs.length > 0 ? err.logs : undefined;
+    if (err.saveError) {
+      const saveCode = err.saveError.code;
+      const i18nKey =
+        saveCode === 'io_error'
+          ? 'common:errors.ioError'
+          : saveCode === 'quota_exceeded'
+            ? 'common:saves.errors.quotaExceeded'
+            : saveCode === 'incompatible_version'
+              ? 'common:saves.errors.incompatibleVersionGeneric'
+              : 'common:errors.engineError';
+      return {
+        code: saveCode,
+        i18nKey,
+        canExportReport: true,
+        recoverable: true,
+        ...(logs ? { logs } : {}),
+      };
+    }
+
+    switch (err.code) {
+      case 'panic':
+        return {
+          code: 'worker_panic',
+          i18nKey: 'common:errors.workerPanic',
+          canExportReport: true,
+          recoverable: true,
+          ...(logs ? { logs } : {}),
+        };
+      case 'engine':
+        return {
+          code: 'engine_error',
+          i18nKey: 'common:errors.engineError',
+          canExportReport: true,
+          recoverable: true,
+          ...(logs ? { logs } : {}),
+        };
+      case 'serialization':
+      case 'invalid_response':
+        return {
+          code: 'serialization_error',
+          i18nKey: 'common:errors.serializationError',
+          canExportReport: true,
+          recoverable: true,
+          ...(logs ? { logs } : {}),
+        };
+      case 'transport':
+        return {
+          code: 'transport_error',
+          i18nKey: 'common:errors.transportError',
+          canExportReport: true,
+          recoverable: true,
+          ...(logs ? { logs } : {}),
+        };
+    }
+  }
+
+  return {
+    code: 'unexpected_error',
+    i18nKey: 'common:errors.unexpected',
+    canExportReport: true,
+    recoverable: true,
+  };
 }
 
 export function parseJsonContract<T>(raw: string): T {

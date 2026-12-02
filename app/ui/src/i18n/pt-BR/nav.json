@@ -35,6 +35,18 @@
     "advanceButton": "Avançar",
     "advanceButtonAria": "Avançar o calendário"
   },
+  "advance": {
+    "menuAria": "Opções de avanço",
+    "toNextMatch": "Até o próximo jogo",
+    "oneDay": "Dia a dia",
+    "blocked": "Resolva {{count}} pendência urgente na Caixa de entrada para avançar.",
+    "progressTitle": "Avançando o tempo",
+    "progressStatus": "Dia {{days}} fechado · {{date}}",
+    "progressStarting": "Preparando o avanço...",
+    "autosaved": "Jogo salvo automaticamente.",
+    "autosaveFailed": "Não foi possível gravar o autosave.",
+    "failed": "Não foi possível avançar o tempo."
+  },
   "shortcuts": {
     "modalTitle": "Atalhos de teclado",
     "modalSubtitle": "Disponíveis quando o foco não está em campos de texto.",

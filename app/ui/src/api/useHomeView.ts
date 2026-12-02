@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useGameClient } from '@/client/GameClient';
 
-/** Chave unica. Ainda nada a invalida: a story 6.10 (`useAdvance`) deve invalidar `HOME_VIEW_KEY`. */
+/** Chave unica; `useAdvance` (e as respostas da Caixa/propostas) invalidam o prefixo `['jogo']`. */
 export const HOME_VIEW_KEY = ['jogo', 'view', 'home'] as const;
 
 export function useHomeView() {

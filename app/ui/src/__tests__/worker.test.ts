@@ -35,7 +35,17 @@ describe('worker.ts (dispatch, fallback views e mapeamento de erros)', () => {
   });
 
   it('gera JSON valido para todas as ViewKeys no fallback e rejeita chave desconhecida', () => {
-    for (const key of ['about', 'home', 'inbox', 'calendar', 'career', 'offers'] as const) {
+    for (const key of [
+      'about',
+      'home',
+      'inbox',
+      'calendar',
+      'career',
+      'offers',
+      'settings',
+      'seasonEnd',
+      'dismissal',
+    ] as const) {
       const raw = fallbackViewJson(JSON.stringify(key));
       expect(() => JSON.parse(raw)).not.toThrow();
     }

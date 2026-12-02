@@ -1,5 +1,6 @@
 //! Host desktop Tauri 2 do UaiFoot.
 
+pub mod bug_report;
 pub mod commands;
 pub mod engine_thread;
 pub mod io_thread;
@@ -15,6 +16,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let engine = EngineHandle::spawn()?;
     let settings_store = SettingsStore::open_default();
     let saves_dir = settings::resolve_default_or_configured_saves_dir();
+    if let Err(err) = bug_report::init_rotating_log(&saves_dir) {
+        #[allow(clippy::print_stderr)]
+        {
+            eprintln!("aviso: falha ao inicializar log rotativo: {err}");
+        }
+    }
     let io = IoHandle::spawn(saves_dir)?;
 
     tauri::Builder::default()
@@ -29,6 +36,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             commands::new_game_json,
             commands::preview_new_game_json,
             commands::send_command_json,
+            commands::advance_step_json,
             commands::list_saves,
             commands::save_slot,
             commands::save_autosave,
@@ -41,6 +49,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             commands::saves_export_bytes,
             commands::settings_get_json,
             commands::settings_set_json,
+            commands::generate_bug_report,
         ])
         .run(tauri::generate_context!())?;
     Ok(())

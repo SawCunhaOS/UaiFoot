@@ -10,6 +10,9 @@ import {
 } from '@/nav/sections';
 import { useGlobalShortcuts } from '@/shortcuts';
 import { ShortcutsHelpModal } from '@/components/ShortcutsHelpModal';
+import { ProgressModal } from '@/components/ProgressModal';
+import { ToastBanner } from '@/components/ToastBanner';
+import type { AdvanceController } from '@/api/useAdvance';
 import { useSessionStore } from '@/state/sessionStore';
 
 // Trilha pathname por indice do historico (sobrevive a remontagens do shell).
@@ -22,6 +25,8 @@ export interface AppShellProps {
   milestone?: Milestone;
   availableRoutes?: ReadonlySet<string>;
   onAdvance?: () => void;
+  /** Avanco do tempo (menu, bloqueio, progresso e toast); sem ele, so `onAdvance` vale. */
+  advance?: AdvanceController;
 }
 
 export function AppShell({
@@ -29,6 +34,7 @@ export function AppShell({
   milestone: milestoneProp,
   availableRoutes,
   onAdvance: onAdvanceProp,
+  advance,
 }: AppShellProps) {
   const { t } = useTranslation('nav');
   const router = useRouter();
@@ -37,6 +43,7 @@ export function AppShell({
     select: (state) => state.location.state.__TSR_index,
   });
   const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [isAdvanceMenuOpen, setIsAdvanceMenuOpen] = useState(false);
 
   const activeClub = useSessionStore((s) => s.activeClub);
   const season = useSessionStore((s) => s.season);
@@ -63,8 +70,18 @@ export function AppShell({
       onAdvanceProp();
       return;
     }
-    sessionOnAdvance?.();
-  }, [onAdvanceProp, sessionOnAdvance]);
+    if (sessionOnAdvance) {
+      sessionOnAdvance();
+      return;
+    }
+    advance?.start('nextMatch');
+  }, [onAdvanceProp, sessionOnAdvance, advance]);
+
+  const advanceLocked = Boolean(advance?.running || advance?.blockedReason);
+  const startMode = (mode: 'day' | 'nextMatch') => {
+    setIsAdvanceMenuOpen(false);
+    advance?.start(mode);
+  };
 
   useEffect(() => {
     let trail = historyTrail.get(router.history);
@@ -203,15 +220,62 @@ export function AppShell({
             {t('topbar.shortcutsButton')}
           </button>
 
+          {advance?.blockedReason && (
+            <span className="uaifoot-muted" role="status" data-testid="topbar-advance-blocked">
+              {advance.blockedReason}
+            </span>
+          )}
+
           <button
             type="button"
             className="uaifoot-btn-primary"
             aria-label={t('topbar.advanceButtonAria')}
+            disabled={advanceLocked}
+            title={advance?.blockedReason ?? undefined}
             onClick={handleAdvance}
             data-testid="topbar-advance-btn"
           >
             {t('topbar.advanceButton')}
           </button>
+
+          {advance && (
+            <div className="uaifoot-advance-menu">
+              <button
+                type="button"
+                className="uaifoot-topbar-help-btn"
+                aria-label={t('advance.menuAria')}
+                aria-haspopup="menu"
+                aria-expanded={isAdvanceMenuOpen}
+                disabled={advanceLocked}
+                onClick={() => setIsAdvanceMenuOpen((open) => !open)}
+                data-testid="topbar-advance-menu-btn"
+              >
+                ▾
+              </button>
+              {isAdvanceMenuOpen && (
+                <div role="menu" className="uaifoot-card" data-testid="topbar-advance-menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="uaifoot-btn"
+                    onClick={() => startMode('nextMatch')}
+                    data-testid="advance-next-match"
+                  >
+                    {t('advance.toNextMatch')}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="uaifoot-btn"
+                    onClick={() => startMode('day')}
+                    data-testid="advance-one-day"
+                  >
+                    {t('advance.oneDay')}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </header>
 
@@ -220,6 +284,30 @@ export function AppShell({
           {children ?? <Outlet />}
         </div>
       </main>
+
+      {advance && (
+        <ProgressModal
+          open={advance.showProgress}
+          title={t('advance.progressTitle')}
+          statusText={
+            advance.days > 0 && advance.date
+              ? t('advance.progressStatus', { days: advance.days, date: advance.date })
+              : t('advance.progressStarting')
+          }
+          cancellable
+          onCancel={advance.cancel}
+        />
+      )}
+
+      {advance?.toast && (
+        <ToastBanner
+          variant="toast"
+          tone={advance.toast.tone}
+          message={advance.toast.message}
+          {...(advance.toast.tone === 'info' ? { durationMs: 4000 } : {})}
+          onDismiss={advance.dismissToast}
+        />
+      )}
 
       <ShortcutsHelpModal
         open={isHelpOpen}

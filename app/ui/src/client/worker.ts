@@ -18,6 +18,8 @@ export interface WasmBindings {
   new_game_json: (reqJson: string, packBytes: Uint8Array) => void;
   preview_new_game_json?: (reqJson: string, packBytes: Uint8Array) => string;
   send_command_json: (cmdJson: string) => void;
+  advance_step_json?: () => string;
+  autosave_bytes?: () => Uint8Array;
   saves_list_json: () => string;
   saves_load: (id: string) => void;
   saves_export_bytes: (id: string) => Uint8Array;
@@ -27,6 +29,8 @@ export interface WasmBindings {
   session_summary_json?: () => string;
   settings_get_json: () => string;
   settings_set_json: (nextJson: string) => void;
+  log_lines_json?: () => string;
+  replay_log_json?: () => string;
 }
 
 interface WebSaveSummary {
@@ -186,6 +190,8 @@ function parseFallbackSettings(nextJson: string): AppSettings {
   return sanitized;
 }
 
+const WEB_AUTOSAVE_ID = 'autosave-1';
+
 const PACK_ID_RE = /^[A-Za-z0-9._-]+$/;
 
 /** Le `packs/<packId>.uaipack` do proprio site (pre-cache do Service Worker). */
@@ -255,6 +261,29 @@ export function fallbackViewJson(keyJson: string): string {
       return JSON.stringify(EMPTY_OFFERS);
     case 'settings':
       return JSON.stringify({ hasSession: false, fixed: null, adjustable: null });
+    case 'seasonEnd':
+      return JSON.stringify({
+        hasSeasonEnd: false,
+        seasonYear: null,
+        nextSeasonYear: null,
+        boardEvaluation: null,
+        competitions: [],
+        bestPlayer: null,
+        teamOfTheSeason: [],
+      });
+    case 'dismissal':
+      return JSON.stringify({
+        active: false,
+        clubId: null,
+        club: null,
+        date: null,
+        severanceCents: 0,
+        reputationBefore: 0,
+        reputationAfter: 0,
+        reputationDelta: 0,
+        reasonKey: '',
+        seed: 0,
+      });
     default:
       throw new SyntaxError(`ViewKey desconhecida: ${String(key)}`);
   }
@@ -307,6 +336,39 @@ export async function handleRequest(
         return {};
       }
       throw new Error('Modulo WASM indisponivel para enviar comando');
+    }
+    case 'advance_step_json': {
+      if (wasm?.advance_step_json) {
+        return { payload: wasm.advance_step_json() };
+      }
+      throw new Error('Modulo WASM indisponivel para avancar o tempo');
+    }
+    case 'saves_autosave': {
+      if (!wasm?.autosave_bytes || !wasm?.session_summary_json) {
+        throw structuredError('internal', 'Modulo WASM indisponivel para o autosave');
+      }
+      const summary = JSON.parse(wasm.session_summary_json()) as WebSaveSummary | null;
+      if (!summary) {
+        throw structuredError('not_found', 'Nenhuma sessao ativa para o autosave');
+      }
+      // o motor ja zerou o contador; a gravacao roda no Worker, fora da thread de UI
+      // ponytail: um unico slot de autosave na web (o desktop guarda os 2 ultimos)
+      const bytes = wasm.autosave_bytes();
+      await getStorage(deps.storage).putSlot({
+        id: WEB_AUTOSAVE_ID,
+        name: 'Autosave',
+        clubName: summary.clubName,
+        gameDate: summary.gameDate,
+        appVersion: summary.appVersion,
+        packId: summary.packId,
+        formatVersion: summary.formatVersion,
+        isAutosave: true,
+        updatedAtIso: new Date().toISOString(),
+        status: 'ok',
+        bytes,
+        contentHash: summary.contentHash,
+      });
+      return {};
     }
     case 'saves_list_json': {
       if (!deps.storage && !hasIndexedDb()) {
@@ -467,6 +529,51 @@ export async function handleRequest(
       }
       fallbackSettings = sanitized;
       return {};
+    }
+    case 'bug_report_collect': {
+      let autosaveBytes: Uint8Array | undefined;
+      if (deps.storage || hasIndexedDb()) {
+        try {
+          const storage = getStorage(deps.storage);
+          const slots = await storage.listSlots();
+          const latestAutosave = slots
+            .filter((s) => s.isAutosave)
+            .sort((a, b) => b.updatedAtIso.localeCompare(a.updatedAtIso))[0];
+          const targetId = latestAutosave?.id ?? WEB_AUTOSAVE_ID;
+          const record = await storage.getSlot(targetId, { holdOwnership: false });
+          if (record && record.bytes.byteLength > 0) {
+            autosaveBytes = record.bytes;
+          }
+        } catch {
+          // Sem autosave acessivel: relatorio continua apenas com replay e logs
+        }
+      }
+
+      let replayJson = '[]';
+      if (wasm?.replay_log_json) {
+        try {
+          replayJson = wasm.replay_log_json();
+        } catch {
+          replayJson = '[]';
+        }
+      }
+
+      let logs: string[] = [];
+      if (wasm?.log_lines_json) {
+        try {
+          const parsed: unknown = JSON.parse(wasm.log_lines_json());
+          if (Array.isArray(parsed)) {
+            logs = parsed.filter((line): line is string => typeof line === 'string');
+          }
+        } catch {
+          logs = [];
+        }
+      }
+
+      return {
+        payload: JSON.stringify({ replayJson, logs }),
+        ...(autosaveBytes ? { bytes: autosaveBytes } : {}),
+      };
     }
     default:
       throw new Error(

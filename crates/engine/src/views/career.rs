@@ -1,11 +1,16 @@
 //! Propostas ativas e contrato do tecnico do usuario.
 
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use uaifoot_core::rules::{StageDef, ZoneKind};
 use uaifoot_core::{
     BoardCommentCode, ClubGoal, ClubId, CoachId, Contract, CoreError, Date, EmployerKind,
-    EventKind, InboxItemId, InboxStatus, ModoJogo, Money, OpcaoAjustavel, ResignResult, SimState,
-    Termos, UserCommand, World, divisao_do_clube, renovacao_aberta, resignation,
+    EventKind, GameEventKind, InboxItemId, InboxStatus, ModoJogo, Money, OpcaoAjustavel, PlayerId,
+    ResignResult, SeasonSummary, Setor, SimState, Termos, UserCommand, World, divisao_do_clube,
+    forca_efetiva_posicao, renovacao_aberta, resignation,
 };
 
 use crate::EngineError;
@@ -413,6 +418,491 @@ pub fn settings_view(state: Option<&SimState>) -> SettingsView {
     }
 }
 
+/// Setor de campo de um atleta nos premios de fim de temporada.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum PlayerSectorDto {
+    Goleiro,
+    Defesa,
+    Meio,
+    Ataque,
+}
+
+/// Avaliacao da diretoria emitida na `Virada` para o clube do usuario.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SeasonBoardEvaluationDto {
+    pub club: HomeClubDto,
+    /// Nota em decimos (`0..=100`).
+    pub grade_tenths: u8,
+    /// Parte inteira (`0..=10`).
+    pub grade_whole: u8,
+    /// Parte decimal (`0..=9`).
+    pub grade_decimal: u8,
+    pub goal_achieved: bool,
+    /// Chaves deterministicas para `pt-BR/career.json`.
+    pub comment_keys: Vec<String>,
+    pub next_season_goal_position: u8,
+    pub renewal_willingness: bool,
+    /// Semente deterministica para variacao coloquial em `textRng.ts`.
+    pub seed: u32,
+}
+
+/// Resumo de uma competicao na `Virada`: campeao, acessos e rebaixamentos.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SeasonCompetitionSummaryDto {
+    pub competition_id: u32,
+    pub name: String,
+    pub champion: Option<HomeClubDto>,
+    pub promoted: Vec<HomeClubDto>,
+    pub relegated: Vec<HomeClubDto>,
+}
+
+/// Atleta premiado (craque ou membro da selecao do campeonato).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SeasonAwardPlayerDto {
+    pub player_id: u32,
+    pub name: String,
+    pub club: HomeClubDto,
+    pub sector: PlayerSectorDto,
+    /// Media da temporada em centesimos (`825` = `8,25`), quando avaliado.
+    pub rating_hundredths: Option<u16>,
+    pub goals: u16,
+}
+
+/// View da tela de fim de temporada (`fim-temporada/`), projetada apos a `Virada`.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SeasonEndView {
+    /// `false` quando nao ha sessao ou nenhuma temporada foi encerrada ainda.
+    pub has_season_end: bool,
+    pub season_year: Option<u16>,
+    pub next_season_year: Option<u16>,
+    /// `None` quando o tecnico estava desempregado na `Virada`.
+    pub board_evaluation: Option<SeasonBoardEvaluationDto>,
+    pub competitions: Vec<SeasonCompetitionSummaryDto>,
+    pub best_player: Option<SeasonAwardPlayerDto>,
+    pub team_of_the_season: Vec<SeasonAwardPlayerDto>,
+}
+
+/// View da tela de demissao (`demissao/`), projetada a partir do evento `TecnicoDemitido`.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DismissalView {
+    /// `false` quando nao ha demissao ativa pendente para o tecnico do usuario.
+    pub active: bool,
+    pub club_id: Option<u32>,
+    pub club: Option<HomeClubDto>,
+    /// `AAAA-MM-DD`.
+    pub date: Option<String>,
+    /// Multa rescisoria em centavos (`Money(i64)`), sem calculo na UI.
+    pub severance_cents: MoneyCents,
+    /// Reputacao do tecnico antes da demissao (`0..=100`).
+    pub reputation_before: u8,
+    /// Reputacao do tecnico apos a demissao (`0..=100`).
+    pub reputation_after: u8,
+    /// Variacao de reputacao (`reputation_after - reputation_before`).
+    pub reputation_delta: i16,
+    /// Chave deterministica do motivo para `pt-BR/career.json`.
+    pub reason_key: String,
+    /// Semente deterministica para variacao coloquial em `textRng.ts`.
+    pub seed: u32,
+}
+
+fn board_comment_key(code: BoardCommentCode) -> String {
+    match code {
+        BoardCommentCode::Campeao => "campeao",
+        BoardCommentCode::MetaCumprida => "metaCumprida",
+        BoardCommentCode::MetaNaoCumprida => "metaNaoCumprida",
+        BoardCommentCode::SuperouExpectativa => "superouExpectativa",
+        BoardCommentCode::DentroDoEsperado => "dentroDoEsperado",
+        BoardCommentCode::AbaixoDoEsperado => "abaixoDoEsperado",
+        BoardCommentCode::TemporadaExcelente => "temporadaExcelente",
+        BoardCommentCode::TemporadaInsatisfatoria => "temporadaInsatisfatoria",
+    }
+    .to_owned()
+}
+
+fn latest_closed_season(world: &World) -> Option<(u16, &SeasonSummary)> {
+    let recent = world
+        .historico
+        .recent_seasons
+        .iter()
+        .next_back()
+        .map(|(&y, h)| (y, &h.summary));
+    let archived = world
+        .historico
+        .archived_seasons
+        .iter()
+        .next_back()
+        .map(|(&y, s)| (y, s));
+    match (recent, archived) {
+        (Some(r), Some(a)) => Some(if r.0 >= a.0 { r } else { a }),
+        (Some(r), None) => Some(r),
+        (None, Some(a)) => Some(a),
+        (None, None) => None,
+    }
+}
+
+fn sector_dto(setor: Option<Setor>) -> PlayerSectorDto {
+    match setor {
+        Some(Setor::Goleiro) => PlayerSectorDto::Goleiro,
+        Some(Setor::Defesa) => PlayerSectorDto::Defesa,
+        Some(Setor::Meio) => PlayerSectorDto::Meio,
+        Some(Setor::Ataque) | None => PlayerSectorDto::Ataque,
+    }
+}
+
+fn season_awards(
+    sim: &SimState,
+    summary: &SeasonSummary,
+) -> (Option<SeasonAwardPlayerDto>, Vec<SeasonAwardPlayerDto>) {
+    let world = &sim.world;
+    let mut goals_by_player: BTreeMap<PlayerId, u16> = BTreeMap::new();
+    let mut participating_clubs: BTreeSet<ClubId> = BTreeSet::new();
+    for comp in summary.competitions.values() {
+        for &c in &comp.classificacao {
+            participating_clubs.insert(c);
+        }
+        for &c in comp.clubes.keys() {
+            participating_clubs.insert(c);
+        }
+        for art in &comp.artilharia {
+            let entry = goals_by_player.entry(art.jogador).or_insert(0);
+            *entry = entry.saturating_add(u16::try_from(art.gols).unwrap_or(u16::MAX));
+        }
+    }
+    if participating_clubs.is_empty() {
+        for (cid, club) in world.clubes.iter() {
+            if club.selecao.is_none() {
+                participating_clubs.insert(cid);
+            }
+        }
+    }
+
+    struct Candidate {
+        player_id: PlayerId,
+        club_id: ClubId,
+        name: String,
+        sector: PlayerSectorDto,
+        rating_hundredths: Option<u16>,
+        matches: u16,
+        goals: u16,
+        strength: u16,
+    }
+
+    let mut candidates = Vec::new();
+    for &club_id in &participating_clubs {
+        let Ok(club) = world.clubes.get(club_id) else {
+            continue;
+        };
+        for &pid in &club.profissionais {
+            let Ok(player) = world.jogadores.get(pid) else {
+                continue;
+            };
+            let name = world
+                .nomes
+                .get(player.nome)
+                .map_or_else(|_| format!("#{}", pid.0), str::to_owned);
+            let rating_hundredths = player.notas_temporada.media_centesimos(1);
+            let goals = goals_by_player.get(&pid).copied().unwrap_or(0);
+            let strength = player
+                .posicoes
+                .keys()
+                .map(|&pos| forca_efetiva_posicao(player, pos, &world.regras_jogadores))
+                .max()
+                .unwrap_or(0);
+            candidates.push(Candidate {
+                player_id: pid,
+                club_id,
+                name,
+                sector: sector_dto(player.setor()),
+                rating_hundredths,
+                matches: player.notas_temporada.jogos_avaliados,
+                goals,
+                strength,
+            });
+        }
+    }
+
+    if candidates.is_empty() {
+        return (None, Vec::new());
+    }
+
+    candidates.sort_by_key(|c| {
+        (
+            Reverse(c.rating_hundredths.is_some()),
+            Reverse(c.rating_hundredths.unwrap_or(0)),
+            Reverse(c.goals),
+            Reverse(c.matches),
+            Reverse(c.strength),
+            c.player_id.0,
+        )
+    });
+
+    let to_dto = |c: &Candidate| SeasonAwardPlayerDto {
+        player_id: c.player_id.0,
+        name: c.name.clone(),
+        club: club_dto(sim, c.club_id),
+        sector: c.sector,
+        rating_hundredths: c.rating_hundredths,
+        goals: c.goals,
+    };
+
+    let best_player = candidates.first().map(to_dto);
+
+    // Selecao do campeonato: 1 goleiro, 4 defensores, 3 meio-campistas, 3 atacantes.
+    let quotas = [
+        (PlayerSectorDto::Goleiro, 1usize),
+        (PlayerSectorDto::Defesa, 4usize),
+        (PlayerSectorDto::Meio, 3usize),
+        (PlayerSectorDto::Ataque, 3usize),
+    ];
+    let mut selected_ids = BTreeSet::new();
+    let mut team = Vec::with_capacity(11);
+    for (sector, quota) in quotas {
+        for c in candidates.iter().filter(|c| c.sector == sector).take(quota) {
+            if selected_ids.insert(c.player_id) {
+                team.push(to_dto(c));
+            }
+        }
+    }
+    // Completa ate 11 com os melhores restantes se algum setor tiver menos atletas.
+    for c in &candidates {
+        if team.len() >= 11 {
+            break;
+        }
+        if selected_ids.insert(c.player_id) {
+            team.push(to_dto(c));
+        }
+    }
+
+    (best_player, team)
+}
+
+/// Projecao pura da tela de fim de temporada (`fim-temporada/`); sem RNG nem mutacao.
+pub fn season_end_view(state: Option<&SimState>) -> SeasonEndView {
+    let Some(sim) = state else {
+        return SeasonEndView {
+            has_season_end: false,
+            season_year: None,
+            next_season_year: None,
+            board_evaluation: None,
+            competitions: Vec::new(),
+            best_player: None,
+            team_of_the_season: Vec::new(),
+        };
+    };
+    let world = &sim.world;
+    let Some((season_year, summary)) = latest_closed_season(world) else {
+        return SeasonEndView {
+            has_season_end: false,
+            season_year: None,
+            next_season_year: None,
+            board_evaluation: None,
+            competitions: Vec::new(),
+            best_player: None,
+            team_of_the_season: Vec::new(),
+        };
+    };
+
+    let board_evaluation = world
+        .tecnico_do_usuario()
+        .and_then(|coach| world.relatorios_temporada.get(&coach))
+        .filter(|r| r.season_year == season_year)
+        .map(|r| SeasonBoardEvaluationDto {
+            club: club_dto(sim, r.club_id),
+            grade_tenths: r.grade_tenths,
+            grade_whole: r.grade_tenths / 10,
+            grade_decimal: r.grade_tenths % 10,
+            goal_achieved: r.goal_achieved,
+            comment_keys: r.comments.iter().copied().map(board_comment_key).collect(),
+            next_season_goal_position: r.next_season_goal.posicao,
+            renewal_willingness: r.renewal_willingness,
+            seed: u32::from(season_year).wrapping_mul(31).wrapping_add(r.club_id.0),
+        });
+
+    let mut competitions = Vec::with_capacity(summary.competitions.len());
+    for (&comp_id, comp_summary) in &summary.competitions {
+        let comp = world.competicoes.get(comp_id).ok();
+        let name = comp.map_or_else(|| format!("#{}", comp_id.0), |c| c.def.nome.clone());
+        let champion = comp_summary.campeao.map(|cid| club_dto(sim, cid));
+
+        let mut promoted_ids = Vec::new();
+        let mut relegated_ids = Vec::new();
+        if let Some(comp) = comp {
+            for (&stage_idx, groups) in &comp_summary.tabelas {
+                let league_def = match comp.def.fases.get(usize::from(stage_idx)) {
+                    Some(StageDef::League(l)) => l,
+                    Some(StageDef::Groups(g)) => &g.liga,
+                    _ => continue,
+                };
+                for table in groups {
+                    for (idx, row) in table.iter().enumerate() {
+                        let pos = u16::try_from(idx + 1).unwrap_or(u16::MAX);
+                        for zone in &league_def.zonas {
+                            if (zone.from_pos..=zone.to_pos).contains(&pos) {
+                                match zone.kind {
+                                    ZoneKind::Promotion
+                                        if !promoted_ids.contains(&row.clube) =>
+                                    {
+                                        promoted_ids.push(row.clube);
+                                    }
+                                    ZoneKind::Relegation
+                                        if !relegated_ids.contains(&row.clube) =>
+                                    {
+                                        relegated_ids.push(row.clube);
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        competitions.push(SeasonCompetitionSummaryDto {
+            competition_id: comp_id.0,
+            name,
+            champion,
+            promoted: promoted_ids.into_iter().map(|c| club_dto(sim, c)).collect(),
+            relegated: relegated_ids.into_iter().map(|c| club_dto(sim, c)).collect(),
+        });
+    }
+
+    let (best_player, team_of_the_season) = season_awards(sim, summary);
+
+    SeasonEndView {
+        has_season_end: true,
+        season_year: Some(season_year),
+        next_season_year: season_year.checked_add(1),
+        board_evaluation,
+        competitions,
+        best_player,
+        team_of_the_season,
+    }
+}
+
+/// Projecao pura da tela de demissao (`demissao/`); sem RNG nem mutacao.
+pub fn dismissal_view(state: Option<&SimState>) -> DismissalView {
+    let empty = DismissalView {
+        active: false,
+        club_id: None,
+        club: None,
+        date: None,
+        severance_cents: MoneyCents(0),
+        reputation_before: 0,
+        reputation_after: 0,
+        reputation_delta: 0,
+        reason_key: String::new(),
+        seed: 0,
+    };
+    let Some(sim) = state else {
+        return empty;
+    };
+    let world = &sim.world;
+    let Some(coach_id) = world.tecnico_do_usuario() else {
+        return empty;
+    };
+    let Ok(coach) = world.tecnicos.get(coach_id) else {
+        return empty;
+    };
+
+    // Se ja existe contrato de clube vigente ou futuro, nao ha demissao pendente.
+    let has_club_contract = world.contratos.iter().any(|(_, c)| {
+        c.coach_id == coach_id
+            && c.end_date > world.data
+            && matches!(c.employer, EmployerKind::Clube(_))
+    });
+    if has_club_contract {
+        return empty;
+    }
+
+    // Busca o evento mais recente de demissao de clube do tecnico do usuario (ignora selecoes).
+    let dismissal = world
+        .eventos
+        .iter()
+        .rev()
+        .chain(world.eventos_anterior.iter().rev())
+        .find_map(|ev| match ev.kind {
+            GameEventKind::TecnicoDemitido {
+                clube,
+                tecnico,
+                multa,
+            } if tecnico == coach_id
+                && !world
+                    .clubes
+                    .get(clube)
+                    .ok()
+                    .is_some_and(|c| c.selecao.is_some()) =>
+            {
+                Some((ev.date, ev.seq, clube, multa))
+            }
+            _ => None,
+        });
+
+    let Some((date, seq, clube, multa)) = dismissal else {
+        return empty;
+    };
+
+    // Se houve contrato de clube posterior (mesmo ja encerrado), a demissao e antiga.
+    let has_newer_club_tenure = world.contratos.iter().any(|(_, c)| {
+        c.coach_id == coach_id
+            && matches!(c.employer, EmployerKind::Clube(_))
+            && c.start_date >= date
+    });
+    if has_newer_club_tenure {
+        return empty;
+    }
+
+    // Limita a busca de ultimato a janela do contrato demitido, quando encontrado.
+    let dismissed_contract_start = world
+        .contratos
+        .iter()
+        .filter(|(_, c)| {
+            c.coach_id == coach_id
+                && c.employer == EmployerKind::Clube(clube)
+                && c.start_date <= date
+                && c.end_date == date
+        })
+        .map(|(_, c)| c.start_date)
+        .max();
+
+    let had_ultimatum = world
+        .eventos
+        .iter()
+        .chain(world.eventos_anterior.iter())
+        .any(|ev| {
+            ev.date <= date
+                && dismissed_contract_start.is_none_or(|start| ev.date >= start)
+                && matches!(ev.kind, GameEventKind::UltimatoDado { clube: c, .. } if c == clube)
+        });
+    let reason_key = if had_ultimatum {
+        "ultimatoFalhou".to_owned()
+    } else {
+        "baixaConfianca".to_owned()
+    };
+
+    // Reporta a reputacao real do `World` sem fabricar penalidade inexistente no core.
+    let reputation = ((u32::from(coach.reputacao) + 50) / 100).min(100) as u8;
+
+    DismissalView {
+        active: true,
+        club_id: Some(clube.0),
+        club: Some(club_dto(sim, clube)),
+        date: Some(format_date(date)),
+        severance_cents: MoneyCents(multa.0),
+        reputation_before: reputation,
+        reputation_after: reputation,
+        reputation_delta: 0,
+        reason_key,
+        seed: seq.wrapping_mul(31).wrapping_add(clube.0),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use uaifoot_core::{
@@ -700,6 +1190,439 @@ mod tests {
         let mut st = s.sim_state().clone();
         st.world.regras.clear();
         assert!(offers_view(Some(&st)).is_err());
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod career_views {
+    use std::collections::BTreeMap;
+
+    use uaifoot_core::{
+        BoardCommentCode, ClubGoal, ClubId, Coach, CoachId, CompetitionSummary, Controle, Date,
+        EventPriority, FullSeasonHistory, GameEvent, GameEventKind, Money, SeasonReport,
+        SeasonSummary,
+    };
+
+    use super::*;
+    use crate::GameSession;
+    use crate::dto::{ViewKey, serialize_view};
+    use crate::tests::sample_game;
+
+    fn add_user_coach(w: &mut World, reputacao: u16) -> Result<CoachId, Box<dyn std::error::Error>> {
+        let mut coach: Coach = w
+            .tecnicos
+            .iter()
+            .next()
+            .map(|(_, c)| c.clone())
+            .ok_or("sem tecnico")?;
+        coach.controle = Controle::Usuario;
+        coach.reputacao = reputacao;
+        let id = CoachId(w.ids.coach);
+        w.tecnicos.insert(id, coach)?;
+        w.ids.coach += 1;
+        Ok(id)
+    }
+
+    #[test]
+    fn season_end_view_sem_temporada_encerrada_retorna_estado_vazio()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let s = sample_game()?;
+        let v = season_end_view(Some(s.sim_state()));
+        assert!(!v.has_season_end);
+        assert!(v.season_year.is_none());
+        assert!(v.board_evaluation.is_none());
+        assert!(v.competitions.is_empty());
+        assert!(v.best_player.is_none());
+        assert!(v.team_of_the_season.is_empty());
+
+        let empty = season_end_view(None);
+        assert!(!empty.has_season_end);
+        Ok(())
+    }
+
+    #[test]
+    fn season_end_view_com_clube_e_desempregado_serializam_corretamente()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let s = sample_game()?;
+        let mut st = s.sim_state().clone();
+        let coach_id = add_user_coach(&mut st.world, 4_200)?;
+
+        let comp_id = st
+            .world
+            .competicoes
+            .iter()
+            .next()
+            .map(|(id, _)| id)
+            .ok_or("sem competicao")?;
+        let clubes: Vec<ClubId> = st
+            .world
+            .clubes
+            .iter()
+            .filter(|(_, c)| c.selecao.is_none())
+            .map(|(id, _)| id)
+            .take(4)
+            .collect();
+        let campeao = clubes[0];
+
+        // Dá nota de temporada para um jogador do campeao para garantir craque deterministico.
+        let craque_id = st.world.clubes.get(campeao)?.profissionais[0];
+        st.world
+            .jogadores
+            .get_mut(craque_id)?
+            .notas_temporada
+            .registrar(Some(19));
+
+        let mut competitions = BTreeMap::new();
+        competitions.insert(
+            comp_id,
+            CompetitionSummary {
+                campeao: Some(campeao),
+                classificacao: clubes.clone(),
+                tabelas: BTreeMap::new(),
+                artilharia: Vec::new(),
+                clubes: BTreeMap::new(),
+            },
+        );
+        let summary = SeasonSummary {
+            year: 2026,
+            competitions,
+        };
+        st.world.historico.recent_seasons.insert(
+            2026,
+            FullSeasonHistory {
+                summary,
+                ligas: BTreeMap::new(),
+                chaves: BTreeMap::new(),
+            },
+        );
+
+        // 1) Virada desempregado: sem relatorio da diretoria para 2026.
+        let v_unemployed = season_end_view(Some(&st));
+        assert!(v_unemployed.has_season_end);
+        assert_eq!(v_unemployed.season_year, Some(2026));
+        assert_eq!(v_unemployed.next_season_year, Some(2027));
+        assert!(v_unemployed.board_evaluation.is_none());
+        assert_eq!(v_unemployed.competitions.len(), 1);
+        assert_eq!(
+            v_unemployed.competitions[0].champion.as_ref().map(|c| c.id),
+            Some(campeao.0)
+        );
+        assert_eq!(
+            v_unemployed.best_player.as_ref().map(|p| p.player_id),
+            Some(craque_id.0)
+        );
+        assert_eq!(v_unemployed.team_of_the_season.len(), 11);
+
+        // 2) Virada com clube ativo: inclui avaliacao da diretoria, nota, comentarios e meta.
+        st.world.relatorios_temporada.insert(
+            coach_id,
+            SeasonReport {
+                season_year: 2026,
+                club_id: campeao,
+                grade_tenths: 86,
+                goal_achieved: true,
+                comments: vec![
+                    BoardCommentCode::Campeao,
+                    BoardCommentCode::MetaCumprida,
+                    BoardCommentCode::SuperouExpectativa,
+                    BoardCommentCode::TemporadaExcelente,
+                ],
+                next_season_goal: ClubGoal { posicao: 1 },
+                renewal_willingness: true,
+            },
+        );
+
+        let session = GameSession::from_sim_state(st);
+        let json = serialize_view(Some(&session), ViewKey::SeasonEnd)?;
+        let parsed: SeasonEndView = serde_json::from_str(&json)?;
+        let board = parsed.board_evaluation.as_ref().ok_or("sem avaliacao")?;
+        assert_eq!(board.grade_tenths, 86);
+        assert_eq!(board.grade_whole, 8);
+        assert_eq!(board.grade_decimal, 6);
+        assert!(board.goal_achieved);
+        assert_eq!(board.next_season_goal_position, 1);
+        assert_eq!(
+            board.comment_keys,
+            vec![
+                "campeao",
+                "metaCumprida",
+                "superouExpectativa",
+                "temporadaExcelente",
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn dismissal_view_serializa_multa_e_impacto_na_reputacao()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let s = sample_game()?;
+        let mut st = s.sim_state().clone();
+        let coach_id = add_user_coach(&mut st.world, 5_000)?;
+        let clube = ClubId(0);
+
+        // Sem evento de demissao: inativa.
+        assert!(!dismissal_view(Some(&st)).active);
+
+        // Com evento TecnicoDemitido para o tecnico do usuario.
+        let data = Date::new(2026, 12, 10)?;
+        st.world.eventos.push(GameEvent {
+            date: data,
+            seq: 12,
+            minute: None,
+            priority: EventPriority::Interrompe,
+            kind: GameEventKind::TecnicoDemitido {
+                clube,
+                tecnico: coach_id,
+                multa: Money(25_000_000),
+            },
+        });
+
+        let session = GameSession::from_sim_state(st);
+        let json = serialize_view(Some(&session), ViewKey::Dismissal)?;
+        let parsed: DismissalView = serde_json::from_str(&json)?;
+        assert!(parsed.active);
+        assert_eq!(parsed.club_id, Some(0));
+        assert_eq!(parsed.severance_cents, MoneyCents(25_000_000));
+        assert_eq!(parsed.reputation_before, 50);
+        assert_eq!(parsed.reputation_after, 50);
+        assert_eq!(parsed.reputation_delta, 0);
+        assert_eq!(parsed.reason_key, "baixaConfianca");
+        assert_eq!(parsed.date.as_deref(), Some("2026-12-10"));
+        Ok(())
+    }
+
+    #[test]
+    fn season_end_view_extrai_acessos_e_rebaixamentos_em_liga_e_grupos()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use uaifoot_core::Linha;
+        use uaifoot_core::rules::{
+            CompetitionDef, EntrySource, GroupConstraint, GroupsDef, LeagueDef, Pairing, PointsDef,
+            StageDef, Turnos, ZoneDef, ZoneKind,
+        };
+
+        let s = sample_game()?;
+        let mut st = s.sim_state().clone();
+        let clubes: Vec<ClubId> = st
+            .world
+            .clubes
+            .iter()
+            .filter(|(_, c)| c.selecao.is_none())
+            .map(|(id, _)| id)
+            .take(4)
+            .collect();
+        let linha = |clube, posicao| Linha {
+            posicao,
+            clube,
+            jogos: 6,
+            vitorias: 3,
+            empates: 1,
+            derrotas: 2,
+            gols_pro: 8,
+            gols_contra: 5,
+            pontos: 10,
+            amarelos: 0,
+            vermelhos: 0,
+        };
+        let make_league = || LeagueDef {
+            entrada: EntrySource::Fixed(4),
+            turnos: Turnos::Unico,
+            datas: Vec::new(),
+            pontos: PointsDef::default(),
+            desempates: Vec::new(),
+            zonas: vec![
+                ZoneDef {
+                    from_pos: 1,
+                    to_pos: 1,
+                    kind: ZoneKind::Promotion,
+                    label: "G1".to_owned(),
+                },
+                ZoneDef {
+                    from_pos: 4,
+                    to_pos: 4,
+                    kind: ZoneKind::Relegation,
+                    label: "Z1".to_owned(),
+                },
+            ],
+            premios: Vec::new(),
+            folga_prevista: false,
+            zera_pontos: true,
+        };
+
+        let comp_ids: Vec<_> = st.world.competicoes.iter().map(|(id, _)| id).take(2).collect();
+        assert!(comp_ids.len() >= 2, "pack mini precisa de ao menos 2 competicoes");
+        let comp_league = comp_ids[0];
+        let comp_groups = comp_ids[1];
+
+        st.world.competicoes.get_mut(comp_league)?.def.fases = vec![StageDef::League(make_league())];
+        st.world.competicoes.get_mut(comp_groups)?.def = CompetitionDef {
+            fases: vec![StageDef::Groups(GroupsDef {
+                grupos: 1,
+                liga: make_league(),
+                restricao: GroupConstraint::default(),
+                pareamento: Pairing::default(),
+            })],
+            ..st.world.competicoes.get(comp_groups)?.def.clone()
+        };
+
+        let tabela = vec![vec![
+            linha(clubes[0], 1),
+            linha(clubes[1], 2),
+            linha(clubes[2], 3),
+            linha(clubes[3], 4),
+        ]];
+        let mut competitions = BTreeMap::new();
+        for cid in [comp_league, comp_groups] {
+            let mut tabelas = BTreeMap::new();
+            tabelas.insert(0, tabela.clone());
+            competitions.insert(
+                cid,
+                CompetitionSummary {
+                    campeao: Some(clubes[0]),
+                    classificacao: clubes.clone(),
+                    tabelas,
+                    artilharia: Vec::new(),
+                    clubes: BTreeMap::new(),
+                },
+            );
+        }
+        st.world.historico.recent_seasons.insert(
+            2026,
+            FullSeasonHistory {
+                summary: SeasonSummary {
+                    year: 2026,
+                    competitions,
+                },
+                ligas: BTreeMap::new(),
+                chaves: BTreeMap::new(),
+            },
+        );
+
+        let v = season_end_view(Some(&st));
+        assert_eq!(v.competitions.len(), 2);
+        for c in &v.competitions {
+            assert_eq!(c.promoted.iter().map(|x| x.id).collect::<Vec<_>>(), vec![clubes[0].0]);
+            assert_eq!(c.relegated.iter().map(|x| x.id).collect::<Vec<_>>(), vec![clubes[3].0]);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn dismissal_view_escopo_de_ultimato_contratos_posteriores_e_selecao()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use uaifoot_core::{BoardPressureState, ContractId, NationId};
+
+        let s = sample_game()?;
+        let mut st = s.sim_state().clone();
+        let coach_id = add_user_coach(&mut st.world, 4_000)?;
+        let clube = ClubId(0);
+        let start = Date::new(2026, 6, 1)?;
+        let dismiss_date = Date::new(2026, 10, 10)?;
+        st.world.data = Date::new(2026, 10, 11)?;
+
+        let make_contract = |id: u32, employer: EmployerKind, start_date: Date, end_date: Date| Contract {
+            id: ContractId(id),
+            coach_id,
+            employer,
+            start_date,
+            end_date,
+            salary: Money(10_000),
+            club_buyout: Money(50_000),
+            coach_buyout: Money(20_000),
+            goal_bonus: Money(0),
+            transfer_budget: Money(0),
+            autonomy: 50,
+            exclusive_to_club: false,
+            board_confidence: 10,
+            fan_confidence: 20,
+            pressure: BoardPressureState::Normal,
+            severance_due: Money(50_000),
+            exit_clause: false,
+            buyout_charged: Money(0),
+        };
+
+        // Contrato encerrado na demissao.
+        st.world.contratos.insert(
+            ContractId(10),
+            make_contract(10, EmployerKind::Clube(clube), start, dismiss_date),
+        )?;
+        // Ultimato antigo (passagem anterior, antes de `start`) nao deve disparar `ultimatoFalhou`.
+        st.world.eventos.push(GameEvent {
+            date: Date::new(2026, 3, 1)?,
+            seq: 1,
+            minute: None,
+            priority: EventPriority::Interrompe,
+            kind: GameEventKind::UltimatoDado { clube, jogos: 3 },
+        });
+        st.world.eventos.push(GameEvent {
+            date: dismiss_date,
+            seq: 2,
+            minute: None,
+            priority: EventPriority::Interrompe,
+            kind: GameEventKind::TecnicoDemitido {
+                clube,
+                tecnico: coach_id,
+                multa: Money(50_000),
+            },
+        });
+        assert_eq!(dismissal_view(Some(&st)).reason_key, "baixaConfianca");
+
+        // Ultimato dentro da janela do contrato demitido -> `ultimatoFalhou`.
+        st.world.eventos.push(GameEvent {
+            date: Date::new(2026, 9, 20)?,
+            seq: 3,
+            minute: None,
+            priority: EventPriority::Interrompe,
+            kind: GameEventKind::UltimatoDado { clube, jogos: 3 },
+        });
+        let v_ult = dismissal_view(Some(&st));
+        assert!(v_ult.active);
+        assert_eq!(v_ult.reason_key, "ultimatoFalhou");
+
+        // Contrato posterior (mesmo ja encerrado) suprime a demissao antiga.
+        let mut st_newer = st.clone();
+        st_newer.world.data = Date::new(2026, 12, 20)?;
+        st_newer.world.contratos.insert(
+            ContractId(11),
+            make_contract(
+                11,
+                EmployerKind::Clube(ClubId(1)),
+                Date::new(2026, 10, 15)?,
+                Date::new(2026, 12, 1)?,
+            ),
+        )?;
+        assert!(!dismissal_view(Some(&st_newer)).active);
+
+        // Contrato ativo de clube tambem suprime a demissao.
+        let mut st_active = st.clone();
+        st_active.world.contratos.insert(
+            ContractId(12),
+            make_contract(
+                12,
+                EmployerKind::Clube(ClubId(1)),
+                Date::new(2026, 10, 11)?,
+                Date::new(2027, 12, 31)?,
+            ),
+        )?;
+        assert!(!dismissal_view(Some(&st_active)).active);
+
+        // Demissao de selecao (`selecao.is_some()`) e ignorada.
+        let mut st_nat = sample_game()?.sim_state().clone();
+        let nat_coach = add_user_coach(&mut st_nat.world, 4_000)?;
+        st_nat.world.clubes.get_mut(ClubId(0))?.selecao = Some(NationId(0));
+        st_nat.world.eventos.push(GameEvent {
+            date: Date::new(2026, 12, 5)?,
+            seq: 1,
+            minute: None,
+            priority: EventPriority::Interrompe,
+            kind: GameEventKind::TecnicoDemitido {
+                clube: ClubId(0),
+                tecnico: nat_coach,
+                multa: Money(0),
+            },
+        });
+        assert!(!dismissal_view(Some(&st_nat)).active);
         Ok(())
     }
 }

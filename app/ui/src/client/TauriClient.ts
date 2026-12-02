@@ -4,9 +4,12 @@ import {
   GameClientError,
   normalizeGlobalSettings,
   parseJsonContract,
+  parseStructuredEngineError,
   parseStructuredSaveError,
+  type AdvanceStepDto,
   type AppInfo,
   type AppSettings,
+  type BugReportResult,
   type GlobalSettings,
   type GlobalSettingsPatch,
   type NewGamePreview,
@@ -39,6 +42,10 @@ export class TauriClient implements GameClient {
       if (saveError) {
         throw new GameClientError('engine', saveError.message, [], saveError);
       }
+      const engineError = parseStructuredEngineError(message);
+      if (engineError) {
+        throw new GameClientError(engineError.kind, engineError.message);
+      }
       throw new GameClientError('transport', message);
     }
   }
@@ -56,6 +63,11 @@ export class TauriClient implements GameClient {
       ),
     send: async (cmd: UserCommand): Promise<void> => {
       await this.call<void>('send_command_json', { cmdJson: JSON.stringify(cmd) });
+    },
+    advanceStep: async (): Promise<AdvanceStepDto> =>
+      parseJsonContract<AdvanceStepDto>(await this.call<string>('advance_step_json')),
+    autosave: async (): Promise<void> => {
+      await this.call<string>('save_autosave');
     },
     viewRaw: async (key: ViewKey): Promise<string> => this.call<string>('view_json', { key }),
     view: async <K extends ViewKey>(key: K): Promise<ViewMap[K]> =>
@@ -121,5 +133,18 @@ export class TauriClient implements GameClient {
       await this.settings.set(merged);
       return merged;
     },
+  };
+
+  readonly bugReport = {
+    generate: async (extraLogs?: readonly string[]): Promise<BugReportResult> =>
+      parseJsonContract<BugReportResult>(
+        await this.call<string>('generate_bug_report', {
+          extraLogs: extraLogs ? [...extraLogs] : [],
+        }),
+      ),
+  };
+
+  readonly recover = async (): Promise<void> => {
+    // No desktop o motor roda em thread isolada; retornar ao inicio e suficiente.
   };
 }

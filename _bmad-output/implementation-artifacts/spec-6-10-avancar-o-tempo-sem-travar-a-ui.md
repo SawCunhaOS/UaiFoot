@@ -2,7 +2,8 @@
 title: "Story 6.10: Avançar o tempo sem travar a UI"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'in-progress'
+baseline_revision: 'e9d9065ea4dd978738f720b58354a8cd7342f3af'
 route: 'dispatch'
 review_loop_iteration: 0
 context:

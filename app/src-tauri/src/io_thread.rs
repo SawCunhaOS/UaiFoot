@@ -21,6 +21,8 @@ use uaifoot_save::{
     encode,
 };
 
+use crate::bug_report::{BugReportInputs, BugReportResult, write_bug_report_in_dir};
+
 /// Quantidade maxima de autosaves mantidos em rotacao no desktop.
 pub const MAX_AUTOSAVES: usize = 2;
 
@@ -215,6 +217,10 @@ enum IoRequest {
         dir: PathBuf,
         reply: Sender<Result<(), IoError>>,
     },
+    GenerateBugReport {
+        inputs: BugReportInputs,
+        reply: Sender<Result<BugReportResult, IoError>>,
+    },
 }
 
 /// Handle clonavel e `Send + Sync` para a thread dedicada de I/O de saves.
@@ -311,6 +317,11 @@ impl IoHandle {
                         IoRequest::SetSavesDir { dir, reply } => {
                             current_dir = dir;
                             let _ = reply.send(Ok(()));
+                        }
+                        IoRequest::GenerateBugReport { inputs, reply } => {
+                            let res =
+                                write_bug_report_in_dir(&current_dir, &inputs, &mut tmp_counter);
+                            let _ = reply.send(res);
                         }
                     }
                 }
@@ -425,6 +436,17 @@ impl IoHandle {
             .map_err(|_| IoError::Disconnected)?;
         reply_rx.recv().map_err(|_| IoError::Disconnected)?
     }
+
+    pub fn generate_bug_report(&self, inputs: BugReportInputs) -> Result<BugReportResult, IoError> {
+        let (reply_tx, reply_rx) = mpsc::channel();
+        self.tx
+            .send(IoRequest::GenerateBugReport {
+                inputs,
+                reply: reply_tx,
+            })
+            .map_err(|_| IoError::Disconnected)?;
+        reply_rx.recv().map_err(|_| IoError::Disconnected)?
+    }
 }
 
 fn format_date(date: Date) -> String {
@@ -464,6 +486,16 @@ fn format_unix_secs_iso(secs: u64) -> String {
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{min:02}:{sec:02}Z")
 }
 
+pub(crate) fn format_unix_secs_compact(secs: u64) -> String {
+    let days = (secs / 86_400) as i64;
+    let rem = secs % 86_400;
+    let hour = rem / 3_600;
+    let min = (rem % 3_600) / 60;
+    let sec = rem % 60;
+    let (year, month, day) = civil_from_days(days);
+    format!("{year:04}{month:02}{day:02}-{hour:02}{min:02}{sec:02}")
+}
+
 /// Converte dias desde 1970-01-01 em (ano, mes, dia) no calendario gregoriano.
 fn civil_from_days(days_since_epoch: i64) -> (i64, u32, u32) {
     let z = days_since_epoch + 719_468;
@@ -495,7 +527,7 @@ pub fn validate_slot_id(id: &str) -> Result<(), IoError> {
 
 /// Le um arquivo `.uaifoot` com teto rigido (`LIMITE_DESCOMPRIMIDO`) para evitar
 /// OOM ao abrir entradas nao confiaveis muito grandes.
-fn read_bounded_save_file(path: &Path) -> Result<Vec<u8>, IoError> {
+pub(crate) fn read_bounded_save_file(path: &Path) -> Result<Vec<u8>, IoError> {
     let file = File::open(path)?;
     let limit = LIMITE_DESCOMPRIMIDO.saturating_add(1);
     let mut buf = Vec::new();
@@ -536,7 +568,7 @@ fn sanitize_slot_id(raw_name: &str) -> String {
     }
 }
 
-fn slot_file_path(dir: &Path, id: &str) -> PathBuf {
+pub(crate) fn slot_file_path(dir: &Path, id: &str) -> PathBuf {
     dir.join(format!("{id}.{SAVE_EXT}"))
 }
 
@@ -546,7 +578,7 @@ fn meta_file_path(dir: &Path, id: &str) -> PathBuf {
 
 /// Gravacao atomica: escreve em temporario na mesma pasta, chama `sync_all` e
 /// aplica `rename`. Se o `rename` falhar, remove o temporario.
-fn write_atomic(target: &Path, bytes: &[u8], counter: &mut u64) -> Result<(), std::io::Error> {
+pub(crate) fn write_atomic(target: &Path, bytes: &[u8], counter: &mut u64) -> Result<(), std::io::Error> {
     if let Some(parent) = target.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -680,7 +712,7 @@ fn parse_autosave_seq(id: &str) -> Option<u64> {
     id.strip_prefix(AUTOSAVE_PREFIX)?.parse::<u64>().ok()
 }
 
-fn list_autosave_ids_desc(dir: &Path) -> Result<Vec<(u64, String)>, IoError> {
+pub(crate) fn list_autosave_ids_desc(dir: &Path) -> Result<Vec<(u64, String)>, IoError> {
     if !dir.exists() {
         return Ok(Vec::new());
     }

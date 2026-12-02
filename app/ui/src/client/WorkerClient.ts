@@ -1,11 +1,15 @@
 import type { GameClient } from './GameClient';
+import { buildBugReportZip, formatBugReportFileName } from './bugReportZip';
 import {
+  FATAL_ERROR_EVENT,
   GameClientError,
   normalizeGlobalSettings,
   parseJsonContract,
   parseStructuredSaveError,
+  type AdvanceStepDto,
   type AppInfo,
   type AppSettings,
+  type BugReportResult,
   type GameClientErrorCode,
   type GlobalSettings,
   type GlobalSettingsPatch,
@@ -25,6 +29,8 @@ export type WorkerMethod =
   | 'new_game_json'
   | 'preview_new_game_json'
   | 'send_command_json'
+  | 'advance_step_json'
+  | 'saves_autosave'
   | 'saves_list_json'
   | 'saves_save'
   | 'saves_load'
@@ -33,7 +39,8 @@ export type WorkerMethod =
   | 'saves_import_bytes'
   | 'saves_status_json'
   | 'settings_get_json'
-  | 'settings_set_json';
+  | 'settings_set_json'
+  | 'bug_report_collect';
 
 export interface WorkerRequest {
   id: number;
@@ -51,6 +58,7 @@ export interface WorkerLike {
   addEventListener(type: 'message', listener: (ev: MessageEvent<WorkerResponse>) => void): void;
   addEventListener(type: 'error', listener: (ev: ErrorEvent) => void): void;
   addEventListener(type: 'messageerror', listener: (ev: MessageEvent) => void): void;
+  terminate?(): void;
 }
 
 export interface PickedSaveFile {
@@ -71,6 +79,20 @@ interface PendingCall {
 }
 
 const MAX_SAVE_BYTES = 256 * 1024 * 1024;
+const BUG_REPORT_COLLECT_TIMEOUT_MS = 3_000;
+
+/** Reexportado para compatibilidade de testes. */
+export { FATAL_ERROR_EVENT };
+
+function dispatchFatalErrorEvent(error: GameClientError): void {
+  if (
+    typeof globalThis !== 'undefined' &&
+    typeof globalThis.dispatchEvent === 'function' &&
+    typeof CustomEvent === 'function'
+  ) {
+    globalThis.dispatchEvent(new CustomEvent(FATAL_ERROR_EVENT, { detail: error }));
+  }
+}
 
 function createDefaultWorker(): WorkerLike {
   return new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
@@ -196,26 +218,33 @@ function defaultPickImportFile(): Promise<PickedSaveFile | null> {
 }
 
 export class WorkerClient implements GameClient {
-  private readonly worker: WorkerLike;
+  private readonly workerFactory: () => WorkerLike;
+  private worker: WorkerLike;
   private readonly requestPersistFn: () => Promise<boolean>;
   private readonly downloadFileFn: (fileName: string, bytes: Uint8Array) => void | Promise<void>;
   private readonly pickImportFileFn: () => Promise<PickedSaveFile | null>;
   private persistPromise: Promise<boolean> | null = null;
   private nextId = 1;
   private readonly pending = new Map<number, PendingCall>();
+  private lastPanicLogs: string[] = [];
 
   constructor(workerFactoryOrOptions?: (() => WorkerLike) | WorkerClientOptions) {
     const opts: WorkerClientOptions =
       typeof workerFactoryOrOptions === 'function'
         ? { workerFactory: workerFactoryOrOptions }
         : (workerFactoryOrOptions ?? {});
-    const factory = opts.workerFactory ?? createDefaultWorker;
+    this.workerFactory = opts.workerFactory ?? createDefaultWorker;
     this.requestPersistFn = opts.requestPersist ?? defaultRequestPersist;
     this.downloadFileFn = opts.downloadFile ?? defaultDownloadFile;
     this.pickImportFileFn = opts.pickImportFile ?? defaultPickImportFile;
 
-    this.worker = factory();
-    this.worker.addEventListener('message', (ev) => {
+    this.worker = this.spawnWorker();
+  }
+
+  private spawnWorker(): WorkerLike {
+    const worker = this.workerFactory();
+    worker.addEventListener('message', (ev) => {
+      if (worker !== this.worker) return;
       const msg = ev.data;
       const entry = this.pending.get(msg.id);
       if (!entry) return;
@@ -226,30 +255,54 @@ export class WorkerClient implements GameClient {
           ...(msg.bytes !== undefined ? { bytes: msg.bytes } : {}),
         });
       } else {
+        if (msg.code === 'panic' && Array.isArray(msg.logs) && msg.logs.length > 0) {
+          this.lastPanicLogs = [...msg.logs];
+        }
         const saveError = parseStructuredSaveError(msg.message);
-        entry.reject(
-          new GameClientError(
-            msg.code,
-            saveError ? saveError.message : msg.message,
-            msg.logs ?? [],
-            saveError ?? undefined,
-          ),
+        const clientError = new GameClientError(
+          msg.code,
+          saveError ? saveError.message : msg.message,
+          msg.logs ?? [],
+          saveError ?? undefined,
         );
+        if (msg.code === 'panic') {
+          dispatchFatalErrorEvent(clientError);
+        }
+        entry.reject(clientError);
       }
     });
-    this.worker.addEventListener('error', (ev) => {
+    worker.addEventListener('error', (ev) => {
+      if (worker !== this.worker) return;
       this.rejectAllPending(
-        new GameClientError('transport', ev.message || 'Falha inesperada no Web Worker'),
+        new GameClientError(
+          'transport',
+          ev.message || 'Falha inesperada no Web Worker',
+          this.lastPanicLogs,
+        ),
       );
     });
-    this.worker.addEventListener('messageerror', () => {
+    worker.addEventListener('messageerror', () => {
+      if (worker !== this.worker) return;
       this.rejectAllPending(
         new GameClientError(
           'serialization',
           'Falha ao desserializar mensagem recebida do Web Worker',
+          this.lastPanicLogs,
         ),
       );
     });
+    return worker;
+  }
+
+  /** Reinicia o Web Worker com seguranca apos um panico ou falha irrecuperavel. */
+  restartWorker(): void {
+    const oldWorker = this.worker;
+    this.lastPanicLogs = [];
+    this.rejectAllPending(
+      new GameClientError('transport', 'Web Worker reiniciado para recuperacao segura'),
+    );
+    oldWorker.terminate?.();
+    this.worker = this.spawnWorker();
   }
 
   private rejectAllPending(err: GameClientError): void {
@@ -318,6 +371,11 @@ export class WorkerClient implements GameClient {
       ),
     send: async (cmd: UserCommand): Promise<void> => {
       await this.call('send_command_json', JSON.stringify(cmd));
+    },
+    advanceStep: async (): Promise<AdvanceStepDto> =>
+      parseJsonContract<AdvanceStepDto>(await this.callJson('advance_step_json')),
+    autosave: async (): Promise<void> => {
+      await this.call('saves_autosave');
     },
     viewRaw: async (key: ViewKey): Promise<string> =>
       this.callJson('view_json', JSON.stringify(key)),
@@ -401,5 +459,71 @@ export class WorkerClient implements GameClient {
       await this.settings.set(merged);
       return merged;
     },
+  };
+
+  readonly bugReport = {
+    generate: async (extraLogs?: readonly string[]): Promise<BugReportResult> => {
+      let autosaveBytes: Uint8Array | null = null;
+      let replayJson = '[]';
+      let workerLogs: string[] = [];
+
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const res = await Promise.race([
+          this.call('bug_report_collect'),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+              reject(new GameClientError('transport', 'Tempo esgotado ao coletar dados do Worker'));
+            }, BUG_REPORT_COLLECT_TIMEOUT_MS);
+          }),
+        ]);
+        if (res.bytes instanceof Uint8Array && res.bytes.byteLength > 0) {
+          autosaveBytes = res.bytes;
+        }
+        if (typeof res.payload === 'string') {
+          const parsed = parseJsonContract<{ replayJson?: string; logs?: string[] }>(res.payload);
+          if (typeof parsed.replayJson === 'string') {
+            replayJson = parsed.replayJson;
+          }
+          if (Array.isArray(parsed.logs)) {
+            workerLogs = parsed.logs;
+          }
+        }
+      } catch {
+        // Mesmo com Worker indisponivel/travado, gera .zip com os logs capturados em memoria
+      } finally {
+        if (timer !== undefined) {
+          clearTimeout(timer);
+        }
+      }
+
+      const seen = new Set<string>();
+      const mergedLogs: string[] = [];
+      for (const line of [...workerLogs, ...this.lastPanicLogs, ...(extraLogs ?? [])]) {
+        if (!seen.has(line)) {
+          seen.add(line);
+          mergedLogs.push(line);
+        }
+      }
+
+      const built = buildBugReportZip({
+        autosaveBytes,
+        replayJson,
+        tracingLogs: mergedLogs,
+      });
+      const fileName = formatBugReportFileName();
+      await this.downloadFileFn(fileName, built.bytes);
+
+      return {
+        fileName,
+        includedAutosave: built.includedAutosave,
+        includedReplay: built.includedReplay,
+        includedLogs: built.includedLogs,
+      };
+    },
+  };
+
+  readonly recover = async (): Promise<void> => {
+    this.restartWorker();
   };
 }

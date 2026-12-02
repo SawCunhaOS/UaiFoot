@@ -137,6 +137,27 @@ describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
           autosaveDias: 7,
         },
       }),
+      seasonEnd: JSON.stringify({
+        hasSeasonEnd: false,
+        seasonYear: null,
+        nextSeasonYear: null,
+        boardEvaluation: null,
+        competitions: [],
+        bestPlayer: null,
+        teamOfTheSeason: [],
+      }),
+      dismissal: JSON.stringify({
+        active: false,
+        clubId: null,
+        club: null,
+        date: null,
+        severanceCents: 0,
+        reputationBefore: 0,
+        reputationAfter: 0,
+        reputationDelta: 0,
+        reasonKey: '',
+        seed: 0,
+      }),
     };
 
     const tauri = new TauriClient(async (cmd, args) => {
@@ -153,7 +174,17 @@ describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
       }),
     );
 
-    for (const key of ['about', 'home', 'inbox', 'calendar', 'career', 'offers', 'settings'] as const) {
+    for (const key of [
+      'about',
+      'home',
+      'inbox',
+      'calendar',
+      'career',
+      'offers',
+      'settings',
+      'seasonEnd',
+      'dismissal',
+    ] as const) {
       const [tauriRaw, workerRaw] = await Promise.all([
         tauri.jogo.viewRaw(key),
         worker.jogo.viewRaw(key),
@@ -459,5 +490,54 @@ describe('previewNewGame e settings.update nos clients reais', () => {
     expect(sets[0]).toMatchObject({ theme: 'light' });
     expect(sets[0]).not.toHaveProperty('threads');
     expect(sets[0]).not.toHaveProperty('savesDir');
+  });
+
+  it('mantem paridade de bugReport.generate e recover entre TauriClient e WorkerClient', async () => {
+    const tauri = new TauriClient(async (cmd) => {
+      if (cmd === 'generate_bug_report') {
+        return JSON.stringify({
+          path: '/saves/uaifoot-bug-20261202-180000.zip',
+          fileName: 'uaifoot-bug-20261202-180000.zip',
+          includedAutosave: false,
+          includedReplay: true,
+          includedLogs: true,
+        }) as never;
+      }
+      return '{}' as never;
+    });
+
+    const downloads: string[] = [];
+    const worker = new WorkerClient({
+      workerFactory: () =>
+        createMockWorker((r) => {
+          if (r.method === 'bug_report_collect') {
+            return {
+              id: r.id,
+              ok: true,
+              payload: JSON.stringify({ replayJson: '[]', logs: ['INFO ok'] }),
+            };
+          }
+          return { id: r.id, ok: true };
+        }),
+      downloadFile: (fileName) => {
+        downloads.push(fileName);
+      },
+    });
+
+    const [tauriReport, workerReport] = await Promise.all([
+      tauri.bugReport.generate(['INFO ok']),
+      worker.bugReport.generate(['INFO ok']),
+    ]);
+
+    expect(tauriReport.fileName).toMatch(/^uaifoot-bug-.*\.zip$/);
+    expect(workerReport.fileName).toMatch(/^uaifoot-bug-.*\.zip$/);
+    expect(tauriReport.includedReplay).toBe(true);
+    expect(workerReport.includedReplay).toBe(true);
+    expect(tauriReport.includedLogs).toBe(true);
+    expect(workerReport.includedLogs).toBe(true);
+    expect(downloads).toEqual([workerReport.fileName]);
+
+    await expect(tauri.recover()).resolves.toBeUndefined();
+    await expect(worker.recover()).resolves.toBeUndefined();
   });
 });

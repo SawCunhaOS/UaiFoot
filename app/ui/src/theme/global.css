@@ -1218,3 +1218,117 @@ textarea:focus-visible {
     animation: none;
   }
 }
+
+.uaifoot-advance-menu {
+  position: relative;
+}
+
+.uaifoot-advance-menu [role='menu'] {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 12rem;
+  margin-top: 0.35rem;
+}
+
+/* ==================== TELA DE ERRO TRATADO E RELATORIO DE BUG ==================== */
+
+.uaifoot-error-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-lg, 1.5rem);
+  background-color: var(--bg-base);
+  color: var(--text-primary);
+}
+
+.uaifoot-error-card {
+  width: 100%;
+  max-width: 36rem;
+  display: grid;
+  gap: var(--space-md, 1rem);
+  padding: var(--space-lg, 1.5rem);
+  border: 1px solid var(--border-strong, #2a3830);
+  background-color: var(--bg-surface, #17201b);
+}
+
+.uaifoot-error-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md, 1rem);
+}
+
+.uaifoot-error-badge {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 1.25rem;
+  background-color: rgba(248, 113, 113, 0.16);
+  color: var(--danger, #f87171);
+  border: 1px solid var(--danger, #f87171);
+  flex-shrink: 0;
+}
+
+.uaifoot-error-heading {
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.uaifoot-error-message {
+  margin: 0;
+  font-size: var(--text-md, 1.05rem);
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.uaifoot-error-hint {
+  margin: 0;
+  font-size: var(--text-sm, 0.875rem);
+}
+
+.uaifoot-error-feedback {
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-md, 0.5rem);
+  font-size: var(--text-sm, 0.875rem);
+  font-weight: 500;
+}
+
+.uaifoot-error-feedback-success {
+  background-color: rgba(74, 222, 128, 0.14);
+  border: 1px solid var(--accent, #4ade80);
+  color: var(--text-primary);
+}
+
+.uaifoot-error-feedback-danger {
+  background-color: rgba(248, 113, 113, 0.14);
+  border: 1px solid var(--danger, #f87171);
+  color: var(--text-primary);
+}
+
+.uaifoot-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm, 0.75rem);
+  margin-top: var(--space-xs, 0.5rem);
+}
+
+.uaifoot-error-primary-btn,
+.uaifoot-error-secondary-btn {
+  min-height: 44px;
+  padding: 0.625rem 1.25rem;
+}
+
+.uaifoot-error-primary-btn:focus-visible,
+.uaifoot-error-secondary-btn:focus-visible {
+  outline: 2px solid #4ade80;
+  outline-offset: 2px;
+}

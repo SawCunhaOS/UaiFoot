@@ -1,21 +1,28 @@
 import { createContext, useContext } from 'react';
-import type {
-  AppInfo,
-  AppSettings,
-  EntitySummary,
-  GlobalSettings,
-  GlobalSettingsPatch,
-  NewGamePreview,
-  NewGameRequest,
-  SaveSlotMeta,
-  SettingsCapabilities,
-  UserCommand,
-  ViewKey,
-  ViewMap,
-  WebSaveStatus,
+import {
+  FATAL_ERROR_EVENT,
+  toHandledError,
+  type AdvanceStepDto,
+  type AppHandledError,
+  type AppInfo,
+  type AppSettings,
+  type BugReportResult,
+  type EntitySummary,
+  type GlobalSettings,
+  type GlobalSettingsPatch,
+  type NewGamePreview,
+  type NewGameRequest,
+  type SaveSlotMeta,
+  type SettingsCapabilities,
+  type UserCommand,
+  type ViewKey,
+  type ViewMap,
+  type WebSaveStatus,
 } from './types';
 import { TauriClient } from './TauriClient';
 import { WorkerClient } from './WorkerClient';
+
+export { FATAL_ERROR_EVENT, toHandledError, type AppHandledError, type BugReportResult };
 
 export interface GameClient {
   readonly jogo: {
@@ -24,6 +31,10 @@ export interface GameClient {
     newGame(cfg: NewGameRequest): Promise<void>;
     previewNewGame?(cfg: NewGameRequest): Promise<NewGamePreview>;
     send(cmd: UserCommand): Promise<void>;
+    /** Roda um dia (`engine::run_until`) fora da thread de UI; o laco e o cancelamento ficam no chamador. */
+    advanceStep?(): Promise<AdvanceStepDto>;
+    /** Grava o autosave sem tocar na UI; a falha vira rejeicao. */
+    autosave?(): Promise<void>;
     view<K extends ViewKey>(key: K): Promise<ViewMap[K]>;
     viewRaw(key: ViewKey): Promise<string>;
     resolveClub?(id: string): Promise<EntitySummary | null>;
@@ -45,6 +56,10 @@ export interface GameClient {
     set(next: AppSettings): Promise<void>;
     update?(patch: GlobalSettingsPatch): Promise<GlobalSettings>;
   };
+  readonly bugReport?: {
+    generate(extraLogs?: readonly string[]): Promise<BugReportResult>;
+  };
+  readonly recover?: () => Promise<void>;
 }
 
 export function isTauriRuntime(): boolean {

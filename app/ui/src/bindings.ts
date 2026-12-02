@@ -11,6 +11,27 @@ export type AboutView = {
 	seed: string | null,
 };
 
+/**  Resultado de um passo de avanco (um dia) devolvido a `GameClient.jogo.advanceStep`. */
+export type AdvanceStepDto = {
+	/**  Data do mundo depois do passo, `AAAA-MM-DD`. */
+	date: string,
+	/**  O host deve gravar um autosave. */
+	autosaveDue: boolean,
+	stop: AdvanceStopDto | null,
+	/**  Rota de transicao acionada pelo dia (`seasonEnd` ou `dismissal`). */
+	transition?: AdvanceTransitionDto | null,
+};
+
+/**  Por que o avanco parou depois de um passo (`None`: o dia fechou normalmente). */
+export type AdvanceStopDto = 
+/**  Ha item urgente pendente: nada foi simulado. */
+"blocked" | 
+/**  O dia fechou e um evento `Interrompe` pede que o avanco pare. */
+"interrupt";
+
+/**  Transicao de carreira disparada no dia fechado, quando a UI deve abrir uma rota dedicada. */
+export type AdvanceTransitionDto = "seasonEnd" | "dismissal";
+
 /**  Metadados basicos do aplicativo exibidos na rota Sobre. */
 export type AppInfo = {
 	appVersion: string,
@@ -93,6 +114,28 @@ export type DateDto = {
 	year: number,
 	month: number,
 	day: number,
+};
+
+/**  View da tela de demissao (`demissao/`), projetada a partir do evento `TecnicoDemitido`. */
+export type DismissalView = {
+	/**  `false` quando nao ha demissao ativa pendente para o tecnico do usuario. */
+	active: boolean,
+	clubId: number | null,
+	club: HomeClubDto | null,
+	/**  `AAAA-MM-DD`. */
+	date: string | null,
+	/**  Multa rescisoria em centavos (`Money(i64)`), sem calculo na UI. */
+	severanceCents: MoneyCents,
+	/**  Reputacao do tecnico antes da demissao (`0..=100`). */
+	reputationBefore: number,
+	/**  Reputacao do tecnico apos a demissao (`0..=100`). */
+	reputationAfter: number,
+	/**  Variacao de reputacao (`reputation_after - reputation_before`). */
+	reputationDelta: number,
+	/**  Chave deterministica do motivo para `pt-BR/career.json`. */
+	reasonKey: string,
+	/**  Semente deterministica para variacao coloquial em `textRng.ts`. */
+	seed: number,
 };
 
 /**  Representacao de escudo de clube/selecao (pack ou gerado). */
@@ -335,6 +378,9 @@ export type PackCompetitionDto = {
 /**  Padrao visual de camisa/escudo gerado. */
 export type PadraoVisual = "lisa" | "listras" | "faixa" | "diagonal" | "meio";
 
+/**  Setor de campo de um atleta nos premios de fim de temporada. */
+export type PlayerSectorDto = "goleiro" | "defesa" | "meio" | "ataque";
+
 /**  A meta curta da diretoria, quando ha alerta ou ultimato. */
 export type PressureKindDto = "alert" | "ultimatum";
 
@@ -390,6 +436,57 @@ export type SaveSlotMeta = {
 
 /**  Status de integridade/compatibilidade de um slot listado. */
 export type SaveSlotStatus = "ok" | "incompatibleVersion" | "corrupted";
+
+/**  Atleta premiado (craque ou membro da selecao do campeonato). */
+export type SeasonAwardPlayerDto = {
+	playerId: number,
+	name: string,
+	club: HomeClubDto,
+	sector: PlayerSectorDto,
+	/**  Media da temporada em centesimos (`825` = `8,25`), quando avaliado. */
+	ratingHundredths: number | null,
+	goals: number,
+};
+
+/**  Avaliacao da diretoria emitida na `Virada` para o clube do usuario. */
+export type SeasonBoardEvaluationDto = {
+	club: HomeClubDto,
+	/**  Nota em decimos (`0..=100`). */
+	gradeTenths: number,
+	/**  Parte inteira (`0..=10`). */
+	gradeWhole: number,
+	/**  Parte decimal (`0..=9`). */
+	gradeDecimal: number,
+	goalAchieved: boolean,
+	/**  Chaves deterministicas para `pt-BR/career.json`. */
+	commentKeys: string[],
+	nextSeasonGoalPosition: number,
+	renewalWillingness: boolean,
+	/**  Semente deterministica para variacao coloquial em `textRng.ts`. */
+	seed: number,
+};
+
+/**  Resumo de uma competicao na `Virada`: campeao, acessos e rebaixamentos. */
+export type SeasonCompetitionSummaryDto = {
+	competitionId: number,
+	name: string,
+	champion: HomeClubDto | null,
+	promoted: HomeClubDto[],
+	relegated: HomeClubDto[],
+};
+
+/**  View da tela de fim de temporada (`fim-temporada/`), projetada apos a `Virada`. */
+export type SeasonEndView = {
+	/**  `false` quando nao ha sessao ou nenhuma temporada foi encerrada ainda. */
+	hasSeasonEnd: boolean,
+	seasonYear: number | null,
+	nextSeasonYear: number | null,
+	/**  `None` quando o tecnico estava desempregado na `Virada`. */
+	boardEvaluation: SeasonBoardEvaluationDto | null,
+	competitions: SeasonCompetitionSummaryDto[],
+	bestPlayer: SeasonAwardPlayerDto | null,
+	teamOfTheSeason: SeasonAwardPlayerDto[],
+};
 
 /**
  *  Selecao que observa o tecnico: sua reputacao (com o bonus de
@@ -457,7 +554,7 @@ export type VarCompetitionOptionDto = {
 };
 
 /**  Chaves de `View` suportadas por `GameClient.jogo.view(key)`. */
-export type ViewKey = "about" | "home" | "inbox" | "calendar" | "career" | "offers" | "settings";
+export type ViewKey = "about" | "home" | "inbox" | "calendar" | "career" | "offers" | "settings" | "seasonEnd" | "dismissal";
 
 /**  Mapa de chaves `ViewKey` para os respectivos DTOs retornados por `GameClient.jogo.view`. */
 export type ViewMap = {
@@ -468,6 +565,8 @@ export type ViewMap = {
 	career: CareerSummaryView,
 	offers: OffersView,
 	settings: SettingsView,
+	seasonEnd: SeasonEndView,
+	dismissal: DismissalView,
 };
 
 export type ZoneToneDto = "promotion" | "qualification" | "neutral" | "relegation";

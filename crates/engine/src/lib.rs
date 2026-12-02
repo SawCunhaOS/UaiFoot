@@ -50,15 +50,15 @@ pub use uaifoot_save::{
 pub use views::{
     BracketView, CalendarEntryKind, CalendarEntryView, CalendarFilter, CalendarView, CarreiraView,
     CbfRankingRowView, CbfRankingView, ClubCampaignView, CoachRankingRowView,
-    CompetitionHistoryView, FeedRequest, FeedView, GroupTablesView, HistorySeasonView,
-    InboxItemView, InboxView, LeagueTableView, LegView, MatchRatingsView, PhaseTablesView,
-    PlayerRatingView, PropostaView, RankingTecnicosRequest, RankingTecnicosView, RatingItemView,
-    ScorerView, SeasonHistoryView, SeasonReportView, SquadPlayerView, SquadView, StandingView,
-    TacticsView, TieView, TitularView, bracket_view, calendar_view, carreira_view,
-    cbf_ranking_view, feed_view, group_tables_view, history_seasons, inbox_view, league_table_view,
-    match_ratings_view, player_view, previsao_reputacao, progresso_selecao_view,
-    project_match_ratings, ranking_tecnicos_view, relatorio_temporada_view, season_history_view,
-    squad_view, tactics_view,
+    CompetitionHistoryView, DismissalView, FeedRequest, FeedView, GroupTablesView,
+    HistorySeasonView, InboxItemView, InboxView, LeagueTableView, LegView, MatchRatingsView,
+    PhaseTablesView, PlayerRatingView, PropostaView, RankingTecnicosRequest, RankingTecnicosView,
+    RatingItemView, ScorerView, SeasonEndView, SeasonHistoryView, SeasonReportView,
+    SquadPlayerView, SquadView, StandingView, TacticsView, TieView, TitularView, bracket_view,
+    calendar_view, carreira_view, cbf_ranking_view, dismissal_view, feed_view, group_tables_view,
+    history_seasons, inbox_view, league_table_view, match_ratings_view, player_view,
+    previsao_reputacao, progresso_selecao_view, project_match_ratings, ranking_tecnicos_view,
+    relatorio_temporada_view, season_end_view, season_history_view, squad_view, tactics_view,
 };
 
 #[cfg(test)]

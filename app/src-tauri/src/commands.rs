@@ -10,6 +10,7 @@ use tauri::{AppHandle, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 use uaifoot_engine::dto::ViewKey;
 
+use crate::bug_report::BugReportInputs;
 use crate::engine_thread::{EngineHandle, EngineThreadError};
 use crate::io_thread::{IoError, IoHandle, validate_slot_id};
 use crate::settings::SettingsStore;
@@ -22,8 +23,14 @@ where
     let handle = engine.inner().clone();
     tauri::async_runtime::spawn_blocking(move || op(handle))
         .await
-        .map_err(|e| format!("falha ao executar comando do motor: {e}"))?
-        .map_err(|e| e.to_string())
+        .map_err(|e| {
+            tracing::error!(erro = %e, "falha ao executar comando do motor");
+            format!("falha ao executar comando do motor: {e}")
+        })?
+        .map_err(|e| {
+            tracing::error!(erro = %e, "erro tratado do motor");
+            e.to_ipc_string()
+        })
 }
 
 async fn run_io<T, F>(io: State<'_, IoHandle>, op: F) -> Result<T, String>
@@ -112,6 +119,13 @@ pub async fn send_command_json(
     run_engine(engine, move |h| h.send_command_json(cmd_json)).await
 }
 
+/// Roda um dia (`engine::run_until`) na `engine_thread` e devolve o `AdvanceStepDto`.
+/// A UI chama uma vez por dia: entre as chamadas ela pode cancelar.
+#[tauri::command]
+pub async fn advance_step_json(engine: State<'_, EngineHandle>) -> Result<String, String> {
+    run_engine(engine, |h| h.advance_step_json()).await
+}
+
 /// Lista todos os slots de save lendo apenas os cabecalhos `SaveHeader` na `io_thread`.
 #[tauri::command]
 pub async fn list_saves(io: State<'_, IoHandle>) -> Result<String, String> {
@@ -140,7 +154,10 @@ pub async fn save_slot(
     tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
         let snapshot = engine_handle
             .snapshot_for_save()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| {
+                tracing::error!(erro = %e, "erro ao obter snapshot para salvar slot");
+                e.to_ipc_string()
+            })?;
         let meta = io_handle
             .save_slot(name, snapshot)
             .map_err(|e| e.to_ipc_string())?;
@@ -150,7 +167,7 @@ pub async fn save_slot(
     .map_err(|e| format!("falha ao salvar carreira: {e}"))?
 }
 
-/// Clona o estado na `engine_thread` e grava autosave com rotacao dos 2 ultimos na `io_thread`.
+/// Zera o contador na `engine_thread` e grava o autosave (rotacao dos 2 ultimos) na `io_thread`.
 #[tauri::command]
 pub async fn save_autosave(
     engine: State<'_, EngineHandle>,
@@ -160,8 +177,11 @@ pub async fn save_autosave(
     let io_handle = io.inner().clone();
     tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
         let snapshot = engine_handle
-            .snapshot_for_save()
-            .map_err(|e| e.to_string())?;
+            .snapshot_for_autosave()
+            .map_err(|e| {
+                tracing::error!(erro = %e, "erro ao obter snapshot para autosave");
+                e.to_ipc_string()
+            })?;
         let meta = io_handle
             .save_autosave(snapshot)
             .map_err(|e| e.to_ipc_string())?;
@@ -186,7 +206,10 @@ pub async fn load_slot(
             .map_err(|e| e.to_ipc_string())?;
         engine_handle
             .load_session_bytes(bytes)
-            .map_err(|e| e.to_string())
+            .map_err(|e| {
+                tracing::error!(erro = %e, "erro ao carregar sessao do save");
+                e.to_ipc_string()
+            })
     })
     .await
     .map_err(|e| format!("falha ao carregar carreira: {e}"))?
@@ -294,6 +317,39 @@ pub async fn settings_set_json(
         .await
         .map_err(|e| format!("falha ao gravar configuracoes globais: {e}"))?
         .map_err(|e| e.to_string())
+}
+
+/// Gera o pacote `.zip` de relatorio de bug na pasta de saves via `io_thread`.
+/// Inclui o ultimo autosave `.uaifoot` (se existir), o log de replay e o log `tracing` rotativo.
+#[tauri::command]
+pub async fn generate_bug_report(
+    engine: State<'_, EngineHandle>,
+    io: State<'_, IoHandle>,
+    extra_logs: Option<Vec<String>>,
+) -> Result<String, String> {
+    let engine_handle = engine.inner().clone();
+    let io_handle = io.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        let replay_json = match engine_handle.replay_log_json() {
+            Ok(json) => json,
+            Err(err) => {
+                tracing::error!(erro = %err, "falha ao coletar replay_log_json para relatorio de bug");
+                "[]".to_owned()
+            }
+        };
+        let result = io_handle
+            .generate_bug_report(BugReportInputs {
+                replay_json: replay_json.into_bytes(),
+                extra_logs: extra_logs.unwrap_or_default(),
+            })
+            .map_err(|e| {
+                tracing::error!(erro = %e, "falha ao gravar relatorio de bug");
+                e.to_ipc_string()
+            })?;
+        serde_json::to_string(&result).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("falha ao gerar relatorio de bug: {e}"))?
 }
 
 #[cfg(test)]
