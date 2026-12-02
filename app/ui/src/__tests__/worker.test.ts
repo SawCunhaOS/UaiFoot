@@ -52,6 +52,15 @@ describe('worker.ts (dispatch, fallback views e mapeamento de erros)', () => {
     expect(Object.keys(JSON.parse(fallbackViewJson('"home"'))).sort()).toEqual(
       ['club', 'confidence', 'currentDate', 'feed', 'mainStandings', 'nextMatch'],
     );
+    expect(Object.keys(JSON.parse(fallbackViewJson('"calendar"'))).sort()).toEqual([
+      'days',
+      'hasClub',
+      'month',
+      'scope',
+      'today',
+      'upcoming',
+      'year',
+    ]);
     expect(Object.keys(JSON.parse(fallbackViewJson('"offers"'))).sort()).toEqual([
       'awaitingNextBatch',
       'currentDate',
@@ -71,6 +80,28 @@ describe('worker.ts (dispatch, fallback views e mapeamento de erros)', () => {
       'urgentCount',
     ]);
     expect(() => fallbackViewJson('"desconhecida"')).toThrow(SyntaxError);
+  });
+
+  it('calendar_json no fallback ecoa o recorte pedido', async () => {
+    const res = await handleRequest(
+      { id: 1, method: 'calendar_json', payload: '{"year":2027,"month":3,"scope":"allCompetitions"}' },
+      { wasm: null },
+    );
+    expect(JSON.parse(res.payload ?? '{}')).toMatchObject({
+      year: 2027,
+      month: 3,
+      scope: 'allCompetitions',
+      days: [],
+    });
+  });
+
+  it('calendar_json repassa o pedido ao wasm e devolve a resposta dele', async () => {
+    const calendar_json = vi.fn(() => '{"year":2027}');
+    const wasm = { calendar_json } as unknown as WasmBindings;
+    const payload = '{"year":2027,"month":3,"scope":"allCompetitions"}';
+    const res = await handleRequest({ id: 1, method: 'calendar_json', payload }, { wasm });
+    expect(calendar_json).toHaveBeenCalledWith(payload);
+    expect(res.payload).toBe('{"year":2027}');
   });
 
   it('despacha requisicoes no modo fallback e valida settings_set_json', async () => {

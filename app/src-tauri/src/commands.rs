@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
+use uaifoot_engine::CalendarRequest;
 use uaifoot_engine::dto::ViewKey;
 
 use crate::bug_report::BugReportInputs;
@@ -58,6 +59,14 @@ pub async fn app_info_json(engine: State<'_, EngineHandle>) -> Result<String, St
 #[tauri::command]
 pub async fn view_json(engine: State<'_, EngineHandle>, key: ViewKey) -> Result<String, String> {
     run_engine(engine, move |h| h.view_json(key)).await
+}
+
+#[tauri::command]
+pub async fn calendar_json(
+    engine: State<'_, EngineHandle>,
+    request: CalendarRequest,
+) -> Result<String, String> {
+    run_engine(engine, move |h| h.calendar_json(request)).await
 }
 
 /// Le `<dir de packs>/<pack_id>.uaipack` (`UAIFOOT_PACKS_DIR` ou `./packs`).

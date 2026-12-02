@@ -32,6 +32,7 @@ function createMockGameClient(overrides: Partial<GameClient['saves']> = {}): Gam
         platform: 'desktop' as const,
       })),
       appInfoRaw: vi.fn(async () => '{}'),
+      calendar: async () => ({}) as never,
       newGame: vi.fn(async () => undefined),
       send: vi.fn(async () => undefined),
       view: vi.fn(async () => ({}) as never),

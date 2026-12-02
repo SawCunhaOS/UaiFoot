@@ -59,10 +59,49 @@ export type AtributosTecnicoDto = {
 	negociacao: number,
 };
 
-/**  View resumida do Calendario. */
-export type CalendarSummaryView = {
-	currentDate: string | null,
-	upcomingMatches: number,
+export type CalendarDayEntry = {
+	/**  `AAAA-MM-DD`. */
+	date: string,
+	day: number,
+	/**  Coluna na grade: `0` = domingo ... `6` = sabado. */
+	weekday: number,
+	events: UpcomingCommitment[],
+};
+
+/**  Os dois lados de um jogo marcado. */
+export type CalendarMatchDto = {
+	matchId: number,
+	home: HomeClubDto,
+	away: HomeClubDto,
+	stadium: string | null,
+	/**  `[mandante, visitante]`; `None` = ainda nao disputado. */
+	score: [number, number] | null,
+	/**  A disputa de penaltis, `[mandante, visitante]`, se houve. */
+	penaltis: [number, number] | null,
+};
+
+/**  O mes pedido; sem `year`/`month`, o da data atual do jogo. */
+export type CalendarRequest = {
+	year: number | null,
+	/**  `1..=12`. */
+	month: number | null,
+	scope: CalendarScope,
+};
+
+/**  O recorte da tela Calendario. */
+export type CalendarScope = "myClub" | "allCompetitions";
+
+/**  A grade de um mes e os proximos compromissos a partir de hoje. */
+export type CalendarView = {
+	/**  `None` sem sessao (e entao `days` vem vazio). */
+	today: string | null,
+	hasClub: boolean,
+	year: number,
+	month: number,
+	scope: CalendarScope,
+	/**  Todos os dias do mes, em ordem. */
+	days: CalendarDayEntry[],
+	upcoming: UpcomingCommitment[],
 };
 
 /**  View resumida da Carreira. */
@@ -101,6 +140,12 @@ export type CoachDraftDto = {
 	nome: string,
 	atributos: AtributosTecnicoDto,
 };
+
+export type CommitmentKind = 
+/**  Jogo marcado, ou data certa ainda sem confronto (`matchup` ausente). */
+"match" | 
+/**  Data que o clube do usuario so joga se classificar. */
+"conditionalMatch" | "fifaDate" | "boardDeadline";
 
 /**  Confianca da diretoria e da torcida, `0..=100`. */
 export type ConfidenceSummary = {
@@ -513,6 +558,20 @@ export type ShortGoalDto = {
 /**  Preferencia de tema visual. */
 export type ThemePreference = "dark" | "light";
 
+/**  Um compromisso num dia. */
+export type UpcomingCommitment = {
+	kind: CommitmentKind,
+	/**  `AAAA-MM-DD`. */
+	date: string,
+	/**  Ultimo dia da janela FIFA. */
+	endDate: string | null,
+	/**  Nome da competicao; `None` em datas FIFA e prazos. */
+	competition: string | null,
+	matchup: CalendarMatchDto | null,
+	/**  A meta que vence no prazo. */
+	goal: ShortGoalDto | null,
+};
+
 /**  Comandos do usuario trafegados via `GameClient.jogo.send`. */
 export type UserCommandDto = { type: "responderInbox"; data: {
 	itemId: number,
@@ -561,7 +620,8 @@ export type ViewMap = {
 	about: AboutView,
 	home: HomeView,
 	inbox: InboxViewDto,
-	calendar: CalendarSummaryView,
+	/**  O mes corrente do meu clube; outros recortes saem de [`serialize_calendar`]. */
+	calendar: CalendarView,
 	career: CareerSummaryView,
 	offers: OffersView,
 	settings: SettingsView,

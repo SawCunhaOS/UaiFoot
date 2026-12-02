@@ -23,6 +23,7 @@ import { FichaTecnicoStep } from '@/screens/ficha-tecnico/FichaTecnicoStep';
 import { NovoJogoWizard } from '@/screens/novo-jogo/NovoJogoWizard';
 import { PropostasScreen } from '@/screens/propostas/PropostasScreen';
 import { InboxScreen } from '@/screens/inbox/InboxScreen';
+import { CalendarioScreen } from '@/screens/calendario/CalendarioScreen';
 import { InicioScreen } from '@/screens/inicio/InicioScreen';
 import { SobreScreen } from '@/screens/sobre/SobreScreen';
 import { SavesScreen } from '@/screens/saves/SavesScreen';
@@ -304,7 +305,7 @@ const caixaEntradaRoute = createRoute({
 const calendarioRoute = createRoute({
   getParentRoute: () => appShellRoute,
   path: '/calendario',
-  component: () => <SectionScreen sectionKey="calendario" />,
+  component: CalendarioScreen,
 });
 
 const elencoRoute = createRoute({

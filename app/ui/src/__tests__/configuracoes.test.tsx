@@ -53,6 +53,7 @@ function createMockGameClient(opts: MockClientOptions): {
           platform: opts.capabilities.supportsThreads ? 'desktop' : 'web',
         },
       appInfoRaw: async () => '{}',
+      calendar: async () => ({}) as never,
       newGame: async () => undefined,
       send: async (cmd: UserCommand) => {
         sentCommands.push(cmd);

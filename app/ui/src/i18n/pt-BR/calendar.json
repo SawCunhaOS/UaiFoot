@@ -1,0 +1,88 @@
+{
+  "title": "Calendário",
+  "loading": "Carregando o calendário...",
+  "error": {
+    "title": "Não deu pra carregar o calendário",
+    "body": "O motor devolveu um erro ao montar a tela. Seu jogo continua salvo.",
+    "retry": "Tentar de novo"
+  },
+  "noGame": "Nenhum jogo carregado. Comece uma carreira ou carregue um save.",
+  "filter": {
+    "label": "Filtro de jogos",
+    "myClub": "Meu clube",
+    "allCompetitions": "Todas as competições"
+  },
+  "nav": {
+    "previous": "Mês anterior",
+    "next": "Próximo mês",
+    "today": "Hoje"
+  },
+  "monthTitle": "{{month}} de {{year}}",
+  "months": {
+    "1": "Janeiro",
+    "2": "Fevereiro",
+    "3": "Março",
+    "4": "Abril",
+    "5": "Maio",
+    "6": "Junho",
+    "7": "Julho",
+    "8": "Agosto",
+    "9": "Setembro",
+    "10": "Outubro",
+    "11": "Novembro",
+    "12": "Dezembro"
+  },
+  "weekdays": {
+    "0": { "short": "Dom", "long": "Domingo" },
+    "1": { "short": "Seg", "long": "Segunda-feira" },
+    "2": { "short": "Ter", "long": "Terça-feira" },
+    "3": { "short": "Qua", "long": "Quarta-feira" },
+    "4": { "short": "Qui", "long": "Quinta-feira" },
+    "5": { "short": "Sex", "long": "Sexta-feira" },
+    "6": { "short": "Sáb", "long": "Sábado" }
+  },
+  "gridHint": "Setas movem entre os dias, Enter abre o dia, Page Up e Page Down trocam o mês.",
+  "dayAria": "Dia {{day}}: {{summary}}",
+  "dayFree": "livre",
+  "todayMark": "hoje",
+  "kinds": {
+    "match": { "short": "Jogo", "label": "Jogo de competição" },
+    "conditionalMatch": { "short": "Se class.", "label": "Se classificar" },
+    "fifaDate": { "short": "FIFA", "label": "Data FIFA" },
+    "boardDeadline": { "short": "Prazo", "label": "Prazo de meta" }
+  },
+  "legend": {
+    "title": "Legenda",
+    "match": "partida marcada ou rodada com data certa",
+    "conditionalMatch": "data que só vale se o clube avançar",
+    "fifaDate": "janela reservada às seleções",
+    "boardDeadline": "último jogo para cumprir a cobrança da diretoria"
+  },
+  "event": {
+    "versus": "{{home}} x {{away}}",
+    "result": "{{home}} {{homeGoals}} x {{awayGoals}} {{away}}",
+    "penalties": "(pênaltis: {{home}} x {{away}})",
+    "undrawn": "Confronto a definir",
+    "conditional": "Se classificar",
+    "fifa": "Data FIFA até {{date}}",
+    "points_one": "{{count}} ponto",
+    "points_other": "{{count}} pontos",
+    "games_one": "{{count}} jogo",
+    "games_other": "{{count}} jogos",
+    "goalAlert": "Alerta da diretoria: somar {{points}} em {{games}}.",
+    "goalUltimatum": "Ultimato da diretoria: somar {{points}} em {{games}}.",
+    "stadiumUnknown": "Estádio a definir"
+  },
+  "detail": {
+    "title": "Detalhe do dia {{date}}",
+    "empty": "Dia livre: nada marcado."
+  },
+  "upcoming": {
+    "title": "Próximos compromissos",
+    "empty": "Nada marcado pela frente. Avance o calendário ou troque o filtro."
+  },
+  "empty": {
+    "unemployed": "Você está sem clube. Troque o filtro para \"Todas as competições\" para ver o mundo.",
+    "month": "Mês sem compromissos."
+  }
+}

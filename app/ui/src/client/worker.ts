@@ -8,13 +8,22 @@ import {
   validateSlotId,
 } from './idbStorage';
 import type { WorkerRequest, WorkerResponse } from './WorkerClient';
-import type { AppSettings, GameClientErrorCode, HomeView, OffersView, ViewKey } from './types';
+import type {
+  AppSettings,
+  CalendarRequest,
+  CalendarView,
+  GameClientErrorCode,
+  HomeView,
+  OffersView,
+  ViewKey,
+} from './types';
 
 export interface WasmBindings {
   default: () => Promise<unknown>;
   init_web: () => void;
   app_info_json: () => string;
   view_json: (keyJson: string) => string;
+  calendar_json?: (requestJson: string) => string;
   new_game_json: (reqJson: string, packBytes: Uint8Array) => void;
   preview_new_game_json?: (reqJson: string, packBytes: Uint8Array) => string;
   send_command_json: (cmdJson: string) => void;
@@ -97,13 +106,20 @@ function resolveSlotId(rawName: string): { id: string; displayName: string } {
   return { id, displayName };
 }
 
+const wasmModules =
+  typeof import.meta.glob === 'function'
+    ? import.meta.glob<WasmBindings>('../wasm/uaifoot_web.js')
+    : {};
+
 async function loadWasm(): Promise<WasmBindings | null> {
   if (!wasmReady) {
     wasmReady = (async () => {
       try {
         // Artefato gerado por `pnpm wasm:build` (ignorado pelo Git).
-        const specifier = '../wasm/uaifoot_web.js';
-        const mod = (await import(/* @vite-ignore */ specifier)) as WasmBindings;
+        const loader = wasmModules['../wasm/uaifoot_web.js'];
+        const mod = loader
+          ? await loader()
+          : ((await import(/* @vite-ignore */ '../wasm/uaifoot_web.js')) as WasmBindings);
         await mod.default();
         mod.init_web();
         return mod;
@@ -196,7 +212,12 @@ const PACK_ID_RE = /^[A-Za-z0-9._-]+$/;
 
 /** Le `packs/<packId>.uaipack` do proprio site (pre-cache do Service Worker). */
 async function defaultFetchPack(packId: string): Promise<Uint8Array> {
-  const res = await fetch(new URL(`../packs/${packId}.uaipack`, import.meta.url));
+  const baseHref =
+    typeof self !== 'undefined' && self.location ? self.location.href : import.meta.url;
+  const relPath = baseHref.includes('/src/client/')
+    ? `../../packs/${packId}.uaipack`
+    : `../packs/${packId}.uaipack`;
+  const res = await fetch(new URL(relPath, baseHref));
   if (!res.ok) {
     throw new Error(`pack \`${packId}\` ausente ou ilegivel`);
   }
@@ -232,6 +253,24 @@ const EMPTY_OFFERS: OffersView = {
   states: [],
 };
 
+/** O mes corrente do meu clube, o mesmo recorte de `view('calendar')`. */
+const DEFAULT_CALENDAR_REQUEST = '{"year":null,"month":null,"scope":"myClub"}';
+
+/** Sem motor: o mesmo `CalendarView` vazio que ele devolve sem sessao. */
+function fallbackCalendarJson(requestJson: string): string {
+  const request = JSON.parse(requestJson) as CalendarRequest;
+  const view: CalendarView = {
+    today: null,
+    hasClub: false,
+    year: request.year ?? 0,
+    month: request.month ?? 0,
+    scope: request.scope,
+    days: [],
+    upcoming: [],
+  };
+  return JSON.stringify(view);
+}
+
 export function fallbackViewJson(keyJson: string): string {
   const key = JSON.parse(keyJson) as ViewKey;
   switch (key) {
@@ -254,7 +293,7 @@ export function fallbackViewJson(keyJson: string): string {
         blockingCount: 0,
       });
     case 'calendar':
-      return JSON.stringify({ currentDate: null, upcomingMatches: 0 });
+      return fallbackCalendarJson(DEFAULT_CALENDAR_REQUEST);
     case 'career':
       return JSON.stringify({ hasSession: false, packId: null, coachName: null });
     case 'offers':
@@ -310,6 +349,16 @@ export async function handleRequest(
       return {
         payload: wasm ? wasm.view_json(keyJson) : fallbackViewJson(keyJson),
       };
+    }
+    case 'calendar_json': {
+      const requestJson = req.payload ?? DEFAULT_CALENDAR_REQUEST;
+      if (!wasm) {
+        return { payload: fallbackCalendarJson(requestJson) };
+      }
+      if (!wasm.calendar_json) {
+        throw structuredError('internal', 'Modulo WASM sem suporte ao calendario');
+      }
+      return { payload: wasm.calendar_json(requestJson) };
     }
     case 'new_game_json': {
       const reqJson = req.payload ?? '{}';

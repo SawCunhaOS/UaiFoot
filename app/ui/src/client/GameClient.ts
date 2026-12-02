@@ -7,6 +7,8 @@ import {
   type AppInfo,
   type AppSettings,
   type BugReportResult,
+  type CalendarRequest,
+  type CalendarView,
   type EntitySummary,
   type GlobalSettings,
   type GlobalSettingsPatch,
@@ -37,6 +39,8 @@ export interface GameClient {
     autosave?(): Promise<void>;
     view<K extends ViewKey>(key: K): Promise<ViewMap[K]>;
     viewRaw(key: ViewKey): Promise<string>;
+    /** A grade de um mes; `view('calendar')` e o mes corrente do meu clube. */
+    calendar(request: CalendarRequest): Promise<CalendarView>;
     resolveClub?(id: string): Promise<EntitySummary | null>;
     resolveCompetition?(id: string): Promise<EntitySummary | null>;
   };

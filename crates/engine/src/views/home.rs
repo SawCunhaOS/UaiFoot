@@ -170,12 +170,23 @@ pub(crate) fn club_dto(state: &SimState, id: ClubId) -> HomeClubDto {
 }
 
 /// O contrato de clube vigente do tecnico do usuario.
-fn contrato_de_clube(world: &World) -> Option<(ClubId, Contract)> {
+pub(crate) fn contrato_de_clube(world: &World) -> Option<(ClubId, Contract)> {
     let coach = world.tecnico_do_usuario()?;
     world.contratos.iter().find_map(|(_, c)| match c.employer {
         EmployerKind::Clube(club) if c.coach_id == coach && c.ativo(world.data) => Some((club, *c)),
         _ => None,
     })
+}
+
+/// O nome do estadio do clube.
+pub(crate) fn estadio(world: &World, club: ClubId) -> Option<String> {
+    world
+        .clubes
+        .get(club)
+        .ok()
+        .and_then(|c| world.estadios.get(c.estadio).ok())
+        .and_then(|e| world.nomes.get(e.nome).ok())
+        .map(str::to_owned)
 }
 
 fn next_match(state: &SimState, club: ClubId) -> Option<NextMatchSummary> {
@@ -191,13 +202,7 @@ fn next_match(state: &SimState, club: ClubId) -> Option<NextMatchSummary> {
         .min_by_key(|(id, f)| (f.data, id.0))?;
     let home = f.mandante == club;
     let opponent = if home { f.visitante } else { f.mandante };
-    let stadium = world
-        .clubes
-        .get(f.mandante)
-        .ok()
-        .and_then(|c| world.estadios.get(c.estadio).ok())
-        .and_then(|e| world.nomes.get(e.nome).ok())
-        .map(str::to_owned);
+    let stadium = estadio(world, f.mandante);
     let round = f
         .fase
         .and_then(|fase| rodada(world, club, fase, f.data, id));
@@ -229,7 +234,7 @@ fn rodada(world: &World, club: ClubId, fase: FaseId, data: Date, id: MatchId) ->
     u16::try_from(n).ok()
 }
 
-fn confidence(c: &Contract) -> ConfidenceSummary {
+pub(crate) fn confidence(c: &Contract) -> ConfidenceSummary {
     let goal = match c.pressure {
         BoardPressureState::Normal => None,
         BoardPressureState::Alert {

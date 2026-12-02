@@ -199,6 +199,7 @@ describe('ThemeProvider', () => {
       jogo: {
         appInfo: async () => ({ appVersion: '0.1.0', packId: null, platform: 'web' }),
         appInfoRaw: async () => '{}',
+        calendar: async () => ({}) as never,
         newGame: async () => undefined,
         send: async () => undefined,
         view: async () => ({}) as never,
@@ -251,6 +252,7 @@ describe('ThemeProvider', () => {
       jogo: {
         appInfo: async () => ({ appVersion: '0.1.0', packId: null, platform: 'web' }),
         appInfoRaw: async () => '{}',
+        calendar: async () => ({}) as never,
         newGame: async () => undefined,
         send: async () => undefined,
         view: async () => ({}) as never,
@@ -302,6 +304,7 @@ describe('ThemeProvider', () => {
       jogo: {
         appInfo: async () => ({ appVersion: '0.1.0', packId: null, platform: 'web' }),
         appInfoRaw: async () => '{}',
+        calendar: async () => ({}) as never,
         newGame: async () => undefined,
         send: async () => undefined,
         view: async () => ({}) as never,
@@ -354,6 +357,7 @@ describe('ThemeProvider', () => {
       jogo: {
         appInfo: async () => ({ appVersion: '0.1.0', packId: null, platform: 'web' }),
         appInfoRaw: async () => '{}',
+        calendar: async () => ({}) as never,
         newGame: async () => undefined,
         send: async () => undefined,
         view: async () => ({}) as never,

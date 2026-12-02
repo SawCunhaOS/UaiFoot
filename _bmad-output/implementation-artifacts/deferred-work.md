@@ -31,3 +31,11 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-10-avancar-o-tempo-sem-travar-a-ui.md`
   summary: Disparar autosave nos avanços feitos pela tela de Propostas.
   evidence: `useOffers.ts` envia `avancarDia` por `send`, que não devolve `autosaveDue`.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-11-calendario.md`
+  summary: Marcar o prazo da meta como provisório quando há rodada sem sorteio antes dele e alinhar a contagem com os jogos visíveis (amistosos).
+  evidence: `prazo_da_meta` conta só partidas existentes; o core conta amistosos em `games_remaining`.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-11-calendario.md`
+  summary: Verificar o calendário em navegador real (1366×768, contraste, alvos, Home/End na grade).
+  evidence: axe roda em jsdom sem `color-contrast`; não há e2e de `/calendario`.

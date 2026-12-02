@@ -33,6 +33,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         .invoke_handler(tauri::generate_handler![
             commands::app_info_json,
             commands::view_json,
+            commands::calendar_json,
             commands::new_game_json,
             commands::preview_new_game_json,
             commands::send_command_json,

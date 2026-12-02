@@ -14,6 +14,7 @@ import {
   GameClientError,
   type AboutView,
   type HomeView,
+  type CalendarView,
   type OffersView,
   type NewGameRequest,
   type UserCommand,
@@ -77,6 +78,24 @@ function createMockWorker(responder: (req: WorkerRequest) => WorkerResponse): Wo
 }
 
 describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
+  it('calendar leva o mesmo CalendarRequest pelos dois transportes', async () => {
+    const request = { year: 2027, month: 3, scope: 'allCompetitions' } as const;
+    const raw = JSON.stringify({ ...request, today: null, hasClub: false, days: [], upcoming: [] });
+    const tauri = new TauriClient(async (cmd, args) => {
+      expect(cmd).toBe('calendar_json');
+      expect(args).toEqual({ request });
+      return raw as never;
+    });
+    const worker = new WorkerClient(() =>
+      createMockWorker((req) => {
+        expect(req.method).toBe('calendar_json');
+        expect(JSON.parse(req.payload ?? '')).toEqual(request);
+        return { id: req.id, ok: true, payload: raw };
+      }),
+    );
+    expect(await tauri.jogo.calendar(request)).toEqual(await worker.jogo.calendar(request));
+  });
+
   it('entrega strings JSON byte-a-byte identicas para a mesma View nas duas plataformas', async () => {
     const viewFixtures: Record<ViewKey, string> = {
       about: JSON.stringify({
@@ -105,7 +124,15 @@ describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
         urgentCount: 1,
         blockingCount: 1,
       }),
-      calendar: JSON.stringify({ currentDate: '2026-11-29', upcomingMatches: 7 }),
+      calendar: JSON.stringify({
+        today: '2026-11-29',
+        hasClub: false,
+        year: 2026,
+        month: 11,
+        scope: 'myClub',
+        days: [],
+        upcoming: [],
+      } satisfies CalendarView),
       career: JSON.stringify({
         hasSession: true,
         packId: 'sample-2027',

@@ -67,8 +67,9 @@ function renderShell(
   const view = vi.fn(async (key: ViewKey) =>
     key === 'inbox' ? inboxView(opts.blockingCount ?? 0, opts.pendingCount) : home,
   );
+  const grade = vi.fn(async () => ({ today: null }));
   const client = {
-    jogo: { view, advanceStep: opts.advanceStep ?? calendar(), autosave: opts.autosave },
+    jogo: { view, calendar: grade, advanceStep: opts.advanceStep ?? calendar(), autosave: opts.autosave },
   } as unknown as GameClient;
   const router = createAppRouter({ history: createMemoryHistory({ initialEntries: ['/calendario'] }) });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -80,7 +81,7 @@ function renderShell(
       </QueryClientProvider>
     </GameClientContext.Provider>,
   );
-  return { ...utils, router, view, invalidate };
+  return { ...utils, router, view, grade, invalidate };
 }
 
 function deferred<T>() {
@@ -113,7 +114,8 @@ describe('Avançar o tempo (Story 6.10)', () => {
   it('dia a dia roda um único dia sem modal de progresso', async () => {
     const step = deferred<AdvanceStepDto>();
     const advanceStep = vi.fn(() => step.promise);
-    renderShell({ advanceStep });
+    const { grade } = renderShell({ advanceStep });
+    await waitFor(() => expect(grade).toHaveBeenCalledTimes(1));
     await oneDay();
     await waitFor(() => expect(advanceStep).toHaveBeenCalledTimes(1));
     // com o dia ainda rodando
@@ -122,6 +124,8 @@ describe('Avançar o tempo (Story 6.10)', () => {
     step.resolve(day(2));
     await idle();
     expect(advanceStep).toHaveBeenCalledTimes(1);
+    // a grade aberta e refeita com o dia novo
+    await waitFor(() => expect(grade.mock.calls.length).toBeGreaterThan(1));
   });
 
   it('sem jogo marcado, até o próximo jogo roda um único dia', async () => {

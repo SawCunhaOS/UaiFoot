@@ -17,6 +17,7 @@ use crate::novo_jogo::{
     PrevisaoReputacao, VarChoiceDto,
 };
 use crate::session::{AdvanceOutcome, ModoAvanco, run_until};
+use crate::views::calendar::CalendarRequest;
 use crate::{EngineError, GameSession};
 
 /// Ficha do tecnico enviada pela UI no `new_game` e na previsao de reputacao.
@@ -416,14 +417,6 @@ pub struct AboutView {
     pub seed: Option<u64>,
 }
 
-/// View resumida do Calendario.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct CalendarSummaryView {
-    pub current_date: Option<String>,
-    pub upcoming_matches: u32,
-}
-
 /// View resumida da Carreira.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -481,7 +474,8 @@ pub struct ViewMap {
     pub about: AboutView,
     pub home: crate::views::home::HomeView,
     pub inbox: crate::views::inbox::InboxViewDto,
-    pub calendar: CalendarSummaryView,
+    /// O mes corrente do meu clube; outros recortes saem de [`serialize_calendar`].
+    pub calendar: crate::views::calendar::CalendarView,
     pub career: CareerSummaryView,
     pub offers: crate::views::career::OffersView,
     pub settings: SettingsView,
@@ -598,7 +592,13 @@ pub fn export_types() -> Types {
         .register::<crate::views::inbox::InboxOfferDto>()
         .register::<crate::views::inbox::InboxItemDto>()
         .register::<crate::views::inbox::InboxViewDto>()
-        .register::<CalendarSummaryView>()
+        .register::<crate::views::calendar::CalendarScope>()
+        .register::<crate::views::calendar::CommitmentKind>()
+        .register::<crate::views::calendar::CalendarRequest>()
+        .register::<crate::views::calendar::CalendarMatchDto>()
+        .register::<crate::views::calendar::UpcomingCommitment>()
+        .register::<crate::views::calendar::CalendarDayEntry>()
+        .register::<crate::views::calendar::CalendarView>()
         .register::<CareerSummaryView>()
         .register::<crate::views::career::ClubOfferDto>()
         .register::<crate::views::career::FreeModeClubDto>()
@@ -677,22 +677,7 @@ pub fn serialize_view(
             let view = crate::views::inbox::inbox_dto(session.map(GameSession::sim_state));
             serde_json::to_string(&view)
         }
-        ViewKey::Calendar => {
-            let view = CalendarSummaryView {
-                current_date: session.map(|s| format_date(s.sim_state().world.data)),
-                upcoming_matches: session.map_or(0, |s| {
-                    let count = s
-                        .sim_state()
-                        .world
-                        .partidas
-                        .iter()
-                        .filter(|(_, fixture)| fixture.resultado.is_none())
-                        .count();
-                    u32::try_from(count).unwrap_or(u32::MAX)
-                }),
-            };
-            serde_json::to_string(&view)
-        }
+        ViewKey::Calendar => serialize_calendar(session, CalendarRequest::default()),
         ViewKey::Career => {
             let view = CareerSummaryView {
                 has_session: session.is_some(),
@@ -746,6 +731,17 @@ pub fn serialize_view(
             serde_json::to_string(&view)
         }
     }
+}
+
+/// Serializa a [`CalendarView`](crate::views::calendar::CalendarView) do mes e
+/// recorte pedidos, identica entre desktop e web.
+pub fn serialize_calendar(
+    session: Option<&GameSession>,
+    request: CalendarRequest,
+) -> Result<String, serde_json::Error> {
+    let view = crate::views::calendar::calendar_view(session.map(GameSession::sim_state), request)
+        .map_err(<serde_json::Error as serde::ser::Error>::custom)?;
+    serde_json::to_string(&view)
 }
 
 /// Converte um `EventKind` para a chave canonica usada pela UI em `SettingsView` e `DefinirOpcao`.
@@ -1044,8 +1040,9 @@ mod tests {
         assert!(session_about.pack_id.is_some());
 
         let cal_raw = serialize_view(Some(&session), ViewKey::Calendar)?;
-        let cal: CalendarSummaryView = serde_json::from_str(&cal_raw)?;
-        assert_eq!(cal.upcoming_matches, 7);
+        let cal: crate::views::calendar::CalendarView = serde_json::from_str(&cal_raw)?;
+        assert_eq!((cal.year, cal.month, cal.days.len()), (2026, 11, 30));
+        assert_eq!(cal.today.as_deref(), Some("2026-11-29"));
         Ok(())
     }
 

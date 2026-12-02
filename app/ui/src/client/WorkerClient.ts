@@ -18,6 +18,8 @@ import {
   type SaveSlotMeta,
   type SettingsCapabilities,
   type UserCommand,
+  type CalendarRequest,
+  type CalendarView,
   type ViewKey,
   type ViewMap,
   type WebSaveStatus,
@@ -26,6 +28,7 @@ import {
 export type WorkerMethod =
   | 'app_info_json'
   | 'view_json'
+  | 'calendar_json'
   | 'new_game_json'
   | 'preview_new_game_json'
   | 'send_command_json'
@@ -374,6 +377,10 @@ export class WorkerClient implements GameClient {
     },
     advanceStep: async (): Promise<AdvanceStepDto> =>
       parseJsonContract<AdvanceStepDto>(await this.callJson('advance_step_json')),
+    calendar: async (request: CalendarRequest): Promise<CalendarView> =>
+      parseJsonContract<CalendarView>(
+        await this.callJson('calendar_json', JSON.stringify(request)),
+      ),
     autosave: async (): Promise<void> => {
       await this.call('saves_autosave');
     },

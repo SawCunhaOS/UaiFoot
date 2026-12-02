@@ -6,9 +6,10 @@ use std::thread;
 
 use serde::Serialize;
 use thiserror::Error;
+use uaifoot_engine::CalendarRequest;
 use uaifoot_engine::dto::{
     AppSettings, HostPlatform, NewGameRequest, UserCommandDto, ViewKey, advance_step,
-    serialize_app_info, serialize_view,
+    serialize_app_info, serialize_calendar, serialize_view,
 };
 use uaifoot_engine::novo_jogo::{new_game_from_request, preview_new_game};
 use uaifoot_engine::{EngineError, GameSession};
@@ -59,6 +60,10 @@ enum EngineRequest {
     },
     View {
         key: ViewKey,
+        reply: Sender<Result<String, EngineThreadError>>,
+    },
+    Calendar {
+        request: CalendarRequest,
         reply: Sender<Result<String, EngineThreadError>>,
     },
     NewGame {
@@ -126,6 +131,11 @@ impl EngineHandle {
                         }
                         EngineRequest::View { key, reply } => {
                             let res = serialize_view(active_session.as_ref(), key)
+                                .map_err(EngineThreadError::Serialization);
+                            let _ = reply.send(res);
+                        }
+                        EngineRequest::Calendar { request, reply } => {
+                            let res = serialize_calendar(active_session.as_ref(), request)
                                 .map_err(EngineThreadError::Serialization);
                             let _ = reply.send(res);
                         }
@@ -266,6 +276,19 @@ impl EngineHandle {
         self.tx
             .send(EngineRequest::View {
                 key,
+                reply: reply_tx,
+            })
+            .map_err(|_| EngineThreadError::Disconnected)?;
+        reply_rx
+            .recv()
+            .map_err(|_| EngineThreadError::Disconnected)?
+    }
+
+    pub fn calendar_json(&self, request: CalendarRequest) -> Result<String, EngineThreadError> {
+        let (reply_tx, reply_rx) = mpsc::channel();
+        self.tx
+            .send(EngineRequest::Calendar {
+                request,
                 reply: reply_tx,
             })
             .map_err(|_| EngineThreadError::Disconnected)?;
@@ -448,6 +471,23 @@ mod tests {
             let from_engine = serialize_view(None, key)?;
             assert_eq!(from_thread, from_engine);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn calendar_json_passes_the_request_to_the_engine() -> Result<(), Box<dyn std::error::Error>> {
+        let request = CalendarRequest {
+            year: Some(2027),
+            month: Some(3),
+            scope: uaifoot_engine::CalendarScope::AllCompetitions,
+        };
+        let bytes = load_current_golden()?;
+        let session = uaifoot_engine::load(&bytes)?;
+        let handle = EngineHandle::spawn()?;
+        handle.load_session_bytes(bytes)?;
+        let raw = handle.calendar_json(request)?;
+        assert_eq!(raw, serialize_calendar(Some(&session), request)?);
+        assert_ne!(raw, handle.view_json(ViewKey::Calendar)?);
         Ok(())
     }
 

@@ -4,9 +4,10 @@ pub mod log_buffer;
 pub mod panic_guard;
 
 use serde::Serialize;
+use uaifoot_engine::CalendarRequest;
 use uaifoot_engine::dto::{
     AppSettings, HostPlatform, NewGameRequest, SaveSlotMeta, UserCommandDto, ViewKey,
-    serialize_app_info, serialize_view,
+    serialize_app_info, serialize_calendar, serialize_view,
 };
 use uaifoot_engine::novo_jogo::{new_game_from_request, preview_new_game};
 use uaifoot_engine::{
@@ -63,6 +64,12 @@ pub fn app_info_json() -> Result<String, JsValue> {
 #[wasm_bindgen]
 pub fn view_json(key_json: &str) -> Result<String, JsValue> {
     panic_guard::guard(|| view_json_inner(key_json))
+}
+
+/// A grade do Calendario para o `CalendarRequest` em JSON, identica ao desktop.
+#[wasm_bindgen]
+pub fn calendar_json(request_json: &str) -> Result<String, JsValue> {
+    panic_guard::guard(|| calendar_json_inner(request_json))
 }
 
 /// Cria o jogo do pedido em JSON (`NewGameRequest`) sobre os bytes do `.uaipack`.
@@ -181,6 +188,15 @@ fn view_json_inner(key_json: &str) -> Result<String, WebError> {
         serde_json::from_str(key_json).map_err(|e| WebError::Serializacao(e.to_string()))?;
     with_state(|state| {
         serialize_view(state.session.as_ref(), key)
+            .map_err(|e| WebError::Serializacao(e.to_string()))
+    })
+}
+
+fn calendar_json_inner(request_json: &str) -> Result<String, WebError> {
+    let request: CalendarRequest =
+        serde_json::from_str(request_json).map_err(|e| WebError::Serializacao(e.to_string()))?;
+    with_state(|state| {
+        serialize_calendar(state.session.as_ref(), request)
             .map_err(|e| WebError::Serializacao(e.to_string()))
     })
 }
@@ -756,6 +772,28 @@ mod host_tests {
         assert_eq!(saved["contentHash"], after["contentHash"]);
         assert_eq!(saved["gameDate"], step["date"]);
         assert_eq!(replay_log_json_inner()?, "[]");
+        Ok(())
+    }
+
+    #[test]
+    fn calendar_json_passes_the_request_to_the_engine() -> Result<(), Box<dyn std::error::Error>> {
+        let _reset = SessionResetGuard;
+        new_game_json_inner(
+            r#"{"packId":"mini","seed":"42","modo":"livre"}"#,
+            &load_mini_pack_bytes()?,
+        )?;
+        let request = CalendarRequest {
+            year: Some(2027),
+            month: Some(3),
+            scope: uaifoot_engine::CalendarScope::AllCompetitions,
+        };
+        let esperado = with_state(|state| serialize_calendar(state.session.as_ref(), request))?;
+        let raw = calendar_json_inner(r#"{"year":2027,"month":3,"scope":"allCompetitions"}"#)?;
+        assert_eq!(raw, esperado);
+        assert_ne!(
+            raw,
+            calendar_json_inner(r#"{"year":null,"month":null,"scope":"myClub"}"#)?
+        );
         Ok(())
     }
 

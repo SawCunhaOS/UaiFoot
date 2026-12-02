@@ -9,10 +9,11 @@ use std::error::Error;
 use std::fs;
 use std::path::Path;
 
-use uaifoot_core::agenda_do_mundo;
+use uaifoot_core::{BoardPressureState, Controle, EmployerKind, SimState, agenda_do_mundo};
 use uaifoot_engine::{
-    CalendarEntryKind, CalendarFilter, ClubId, CompetitionId, Date, FaseId, FixedSaveOptions,
-    GameSession, ModoJogo, PackFiles, build_pack, calendar_view, new_game,
+    CalendarEntryKind, CalendarFilter, CalendarRequest, CalendarScope, ClubId, CommitmentKind,
+    CompetitionId, Date, FaseId, FixedSaveOptions, GameSession, ModoJogo, PackFiles,
+    UpcomingCommitment, agenda_view, build_pack, calendar_view, new_game,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -131,7 +132,7 @@ type Rodadas = Vec<(Date, u32, u16)>;
 
 /// As entradas [`CalendarEntryKind::Round`].
 fn rodadas(session: &GameSession, filtro: CalendarFilter) -> Result<Rodadas, Box<dyn Error>> {
-    let view = calendar_view(session.sim_state(), filtro)?;
+    let view = agenda_view(session.sim_state(), filtro)?;
     Ok(view
         .entradas
         .iter()
@@ -143,7 +144,7 @@ fn rodadas(session: &GameSession, filtro: CalendarFilter) -> Result<Rodadas, Box
 }
 
 fn reservas(session: &GameSession, clube: ClubId) -> Result<usize, Box<dyn Error>> {
-    let view = calendar_view(session.sim_state(), do_clube(clube))?;
+    let view = agenda_view(session.sim_state(), do_clube(clube))?;
     let reservada = |k: &CalendarEntryKind| *k == CalendarEntryKind::ContinentalReserve;
     Ok(view.entradas.iter().filter(|e| reservada(&e.kind)).count())
 }
@@ -180,7 +181,7 @@ fn phases_that_missed_their_first_date_are_not_listed() -> TestResult {
         ..CalendarFilter::default()
     };
     assert!(
-        calendar_view(session.sim_state(), passada)?
+        agenda_view(session.sim_state(), passada)?
             .entradas
             .is_empty()
     );
@@ -236,7 +237,7 @@ fn windowed_rounds_are_played_without_clashes_and_shown_in_the_calendar() -> Tes
     advance(&mut session, 28)?;
     // 6 da liga, 3 da regional
     assert_eq!(disputados(&session), 9);
-    let regional = calendar_view(
+    let regional = agenda_view(
         session.sim_state(),
         CalendarFilter {
             competicao: Some(CompetitionId(1)),
@@ -257,10 +258,10 @@ fn windowed_rounds_are_played_without_clashes_and_shown_in_the_calendar() -> Tes
     let conmebol = do_clube(ClubId(0));
     // as 3 rodadas da liga e a reserva; nada da regional
     assert_eq!(
-        calendar_view(session.sim_state(), conmebol)?.entradas.len(),
+        agenda_view(session.sim_state(), conmebol)?.entradas.len(),
         4
     );
-    let novembro = calendar_view(
+    let novembro = agenda_view(
         session.sim_state(),
         CalendarFilter {
             mes: Some(11),
@@ -309,5 +310,290 @@ fn windowed_groups_and_two_legged_knockouts_are_played() -> TestResult {
     advance(&mut session, 30)?;
     // 2 grupos de 2 em turno e returno (4) e 3 confrontos de ida e volta (6)
     assert_eq!(disputados(&session), 10);
+    Ok(())
+}
+
+const fn mes(year: i32, month: u8, scope: CalendarScope) -> CalendarRequest {
+    CalendarRequest {
+        year: Some(year),
+        month: Some(month),
+        scope,
+    }
+}
+
+#[test]
+fn calendar_view_marks_matches_conditional_dates_and_fifa_windows() -> TestResult {
+    let mata = format!(
+        "{JANELA} fases: [Knockout((entrada: Fixed(4), jogos: TwoLegs, mando: BetterSeed,
+        sorteio: Seeded))]"
+    );
+    let mut session = start(
+        &[("a-mata", &CLUBES[..4], mata)],
+        "fifa_windows: [(start: (mes: 12, dia: 7), end: (mes: 12, dia: 9))]",
+        &[],
+    )?;
+    // sem clube: "meu clube" vem vazio, "todas" mostra o mundo
+    let vazio = calendar_view(Some(session.sim_state()), CalendarRequest::default())?;
+    assert!(!vazio.has_club && vazio.upcoming.is_empty());
+    assert!(vazio.days.iter().all(|d| d.events.is_empty()));
+    assert_eq!((vazio.year, vazio.month, vazio.days.len()), (2026, 11, 30));
+    // 01/11/2026 e domingo
+    assert_eq!((vazio.days[0].weekday, vazio.days[6].weekday), (0, 6));
+    let todas = calendar_view(
+        Some(session.sim_state()),
+        mes(2026, 12, CalendarScope::AllCompetitions),
+    )?;
+    let fifa: Vec<_> = todas
+        .days
+        .iter()
+        .filter(|d| d.events.iter().any(|e| e.kind == CommitmentKind::FifaDate))
+        .map(|d| d.day)
+        .collect();
+    assert_eq!(fifa, [7, 8, 9]);
+    assert!(
+        todas
+            .upcoming
+            .iter()
+            .any(|e| e.kind == CommitmentKind::FifaDate)
+    );
+    assert!(
+        todas
+            .upcoming
+            .iter()
+            .all(|e| e.kind != CommitmentKind::ConditionalMatch)
+    );
+
+    // com a chave aberta, o clube tem a ida e a volta marcadas e a final a definir
+    advance(&mut session, 1)?;
+    let mut state = session.sim_state().clone();
+    let clube = state.world.chaves[&fase(0)].clubes[0];
+    contratar(&mut state, clube, 1)?;
+    let mut eventos = Vec::new();
+    for (ano, m) in [(2026, 11), (2026, 12)] {
+        let view = calendar_view(Some(&state), mes(ano, m, CalendarScope::MyClub))?;
+        assert!(view.has_club);
+        eventos.extend(view.days.into_iter().flat_map(|d| d.events));
+    }
+    let condicionais: Vec<_> = eventos
+        .iter()
+        .filter(|e| e.kind == CommitmentKind::ConditionalMatch)
+        .collect();
+    assert!(!condicionais.is_empty());
+    assert!(condicionais.iter().all(|e| e.matchup.is_none()));
+    assert!(eventos.iter().any(|e| e.matchup.is_some()));
+    let prazo: Vec<_> = eventos
+        .iter()
+        .filter(|e| e.kind == CommitmentKind::BoardDeadline)
+        .collect();
+    // o proximo jogo que resta
+    let mut datas: Vec<_> = state
+        .world
+        .partidas
+        .iter()
+        .filter(|(_, f)| f.resultado.is_none() && [f.mandante, f.visitante].contains(&clube))
+        .map(|(_, f)| f.data)
+        .collect();
+    datas.sort_unstable();
+    assert_eq!(prazo.len(), 1);
+    assert_eq!(
+        prazo[0].date,
+        format!("2026-{:02}-{:02}", datas[0].month(), datas[0].day())
+    );
+
+    assert!(calendar_view(Some(&state), mes(2026, 13, CalendarScope::MyClub)).is_err());
+    assert!(
+        calendar_view(None, CalendarRequest::default())?
+            .days
+            .is_empty()
+    );
+    Ok(())
+}
+
+/// Poe o usuario no cargo do `clube`, sob alerta de `jogos` jogos.
+fn contratar(state: &mut SimState, clube: ClubId, jogos: u8) -> TestResult {
+    let w = &mut state.world;
+    let hoje = w.data;
+    let (id, coach) = w
+        .contratos
+        .iter()
+        .find(|(_, c)| c.employer == EmployerKind::Clube(clube) && c.ativo(hoje))
+        .map(|(id, c)| (id, c.coach_id))
+        .ok_or("clube sem tecnico")?;
+    w.tecnicos.get_mut(coach)?.controle = Controle::Usuario;
+    w.contratos.get_mut(id)?.pressure = BoardPressureState::Alert {
+        min_points: 3,
+        games_remaining: jogos,
+    };
+    Ok(())
+}
+
+/// Uma liga de turno e returno (6 rodadas) com duas janelas FIFA.
+fn returno() -> Result<GameSession, Box<dyn Error>> {
+    let campos = format!(
+        "{JANELA} fases: [League((entrada: Fixed(4), turnos: TurnoEReturno,
+        desempates: [Points, DrawLot]))]"
+    );
+    start(
+        &[("a-liga", &CLUBES[..4], campos)],
+        "fifa_windows: [(start: (mes: 12, dia: 7), end: (mes: 12, dia: 9)),
+        (start: (mes: 12, dia: 15), end: (mes: 12, dia: 16))]",
+        &[],
+    )
+}
+
+const fn e_jogo(kind: CommitmentKind) -> bool {
+    matches!(
+        kind,
+        CommitmentKind::Match | CommitmentKind::ConditionalMatch
+    )
+}
+
+/// Os jogos (marcados ou nao) do mes.
+fn jogos_do_mes(
+    state: &SimState,
+    ano: i32,
+    m: u8,
+    scope: CalendarScope,
+) -> Result<Vec<UpcomingCommitment>, Box<dyn Error>> {
+    let view = calendar_view(Some(state), mes(ano, m, scope))?;
+    let eventos = view.days.into_iter().flat_map(|d| d.events);
+    Ok(eventos.filter(|e| e_jogo(e.kind)).collect())
+}
+
+fn iso(data: Date) -> String {
+    format!("{}-{:02}-{:02}", data.year(), data.month(), data.day())
+}
+
+#[test]
+fn friendlies_are_left_out_of_the_month_and_of_upcoming() -> TestResult {
+    let amistoso = format!(
+        r#"(amistosos: [(data: "2026-12-20", mandante: {:?}, visitante: {:?},
+        regras: "padrao")])"#,
+        CLUBES[0], CLUBES[4]
+    );
+    let mut session = start(&[liga()], "", &[("calendario-2026.ron", &amistoso)])?;
+    // os tecnicos so assinam no primeiro dia
+    advance(&mut session, 1)?;
+    let mut state = session.sim_state().clone();
+    assert!(state.world.partidas.iter().any(|(_, f)| f.fase.is_none()));
+    contratar(&mut state, ClubId(0), 1)?;
+    for scope in [CalendarScope::MyClub, CalendarScope::AllCompetitions] {
+        let view = calendar_view(Some(&state), mes(2026, 12, scope))?;
+        let eventos = view.days.iter().flat_map(|d| &d.events);
+        assert!(
+            eventos
+                .chain(&view.upcoming)
+                .filter(|e| e_jogo(e.kind))
+                .all(|e| e.competition.is_some())
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn undrawn_league_rounds_are_certain_and_only_projected_one_year_ahead() -> TestResult {
+    let mut session = returno()?;
+    // os tecnicos so assinam no primeiro dia
+    advance(&mut session, 1)?;
+    let mut state = session.sim_state().clone();
+    contratar(&mut state, ClubId(0), 1)?;
+    // a liga do ano seguinte tem datas, mas ainda nao confrontos
+    let jogos = jogos_do_mes(&state, 2027, 12, CalendarScope::MyClub)?;
+    assert!(!jogos.is_empty());
+    assert!(
+        jogos
+            .iter()
+            .all(|e| e.kind == CommitmentKind::Match && e.matchup.is_none())
+    );
+    for (ano, m) in [(2028, 12), (2026, 10), (2025, 12)] {
+        let jogos = jogos_do_mes(&state, ano, m, CalendarScope::AllCompetitions)?;
+        assert!(jogos.is_empty(), "{ano}-{m}: {jogos:?}");
+    }
+    let fim = calendar_view(Some(&state), mes(9999, 12, CalendarScope::AllCompetitions))?;
+    assert_eq!(fim.days.len(), 31);
+    Ok(())
+}
+
+#[test]
+fn upcoming_deadline_and_results_follow_the_played_matches() -> TestResult {
+    let mut session = returno()?;
+    advance(&mut session, 4)?;
+    let mut state = session.sim_state().clone();
+    let clube = ClubId(0);
+    contratar(&mut state, clube, 3)?;
+    let hoje = iso(state.world.data);
+
+    let view = calendar_view(Some(&state), CalendarRequest::default())?;
+    let proximos = &view.upcoming;
+    assert!(proximos.windows(2).all(|p| p[0].date <= p[1].date));
+    assert!(proximos.iter().all(|e| e.date >= hoje));
+    assert!(
+        proximos
+            .iter()
+            .all(|e| e.matchup.as_ref().is_none_or(|m| m.score.is_none()))
+    );
+    assert_eq!(proximos.iter().filter(|e| e_jogo(e.kind)).count(), 10);
+    let quantos = |kind| proximos.iter().filter(|e| e.kind == kind).count();
+    assert_eq!(quantos(CommitmentKind::FifaDate), 1);
+    assert_eq!(quantos(CommitmentKind::BoardDeadline), 1);
+
+    // o prazo e a data do terceiro jogo que resta
+    let mut datas: Vec<_> = state
+        .world
+        .partidas
+        .iter()
+        .filter(|(_, f)| f.resultado.is_none() && [f.mandante, f.visitante].contains(&clube))
+        .map(|(_, f)| f.data)
+        .collect();
+    datas.sort_unstable();
+    let prazo = proximos
+        .iter()
+        .find(|e| e.kind == CommitmentKind::BoardDeadline)
+        .ok_or("sem prazo")?;
+    assert_eq!(prazo.date, iso(*datas.get(2).ok_or("poucos jogos")?));
+    // mais jogos na meta do que marcados: nao ha data
+    let mut longe = state.clone();
+    contratar(&mut longe, clube, u8::try_from(datas.len())? + 1)?;
+    let sem = calendar_view(Some(&longe), mes(2026, 12, CalendarScope::MyClub))?;
+    let eventos = sem.days.iter().flat_map(|d| &d.events);
+    assert!(
+        eventos
+            .chain(&sem.upcoming)
+            .all(|e| e.kind != CommitmentKind::BoardDeadline)
+    );
+
+    // o jogo disputado, com uma disputa de penaltis posta a mao
+    let (id, mut partida) = state
+        .world
+        .partidas
+        .iter()
+        .find(|(_, f)| f.resultado.is_some())
+        .map(|(id, f)| (id, f.clone()))
+        .ok_or("nada disputado")?;
+    let resultado = partida.resultado.as_mut().ok_or("sem resultado")?;
+    resultado.penaltis = Some([5, 4]);
+    let placar = [resultado.gols_mandante, resultado.gols_visitante];
+    let data = partida.data;
+    let world = &state.world;
+    let estadio = world
+        .estadios
+        .get(world.clubes.get(partida.mandante)?.estadio)?;
+    let estadio = world.nomes.get(estadio.nome)?.to_owned();
+    let mandante = partida.mandante.0;
+    *state.world.partidas.get_mut(id)? = partida;
+    let jogo = jogos_do_mes(
+        &state,
+        data.year(),
+        data.month(),
+        CalendarScope::AllCompetitions,
+    )?
+    .into_iter()
+    .filter_map(|e| e.matchup)
+    .find(|m| m.match_id == id.0)
+    .ok_or("jogo fora do mes")?;
+    assert_eq!(jogo.home.id, mandante);
+    assert_eq!(jogo.score, Some(placar));
+    assert_eq!(jogo.penaltis, Some([5, 4]));
+    assert_eq!(jogo.stadium, Some(estadio));
     Ok(())
 }
