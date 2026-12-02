@@ -19,13 +19,6 @@ deferred:
     location: >-
       crates/engine/src/views/squad.rs
     severity: low
-  - summary: >-
-      cargo deny falha porque pin-project-lite 0.2.18 foi retirada (yanked).
-    evidence: |-
-      Cargo.lock não foi alterado por esta story; resolve com cargo update -p pin-project-lite.
-    location: >-
-      Cargo.lock
-    severity: medium
 baseline_revision: '0979bb1b2690b93f203da54671b5619819dd7d86'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -164,5 +157,5 @@ Status: done
 - Implementação: SquadView no engine, comando DefinirNumero com permuta, tela Elenco.
 - Ajuste visual pedido pelo usuário, no mesmo commit, comparando com Docs/prototipo-final-uaifoot.html: estrutura do shell (ícones, escudo, tema, rodapé), cabeçalhos, tabela com ordenação no cabeçalho e busca, Início, Caixa de entrada, Calendário, Novo jogo, tela inicial em `/`; correções de temporada, próximo compromisso, datas ISO, plural e prazo de item respondido.
 - Desvio do protótipo mantido por causa do spec: filtros GOL/DEF/MEI/ATA e nenhuma coluna de contrato ou salário.
-- Verificação: fmt, clippy, cargo test (610 passam, 3 ignorados), vitest (238), typecheck, lint, Playwright em Chrome do sistema (14), axe e largura nas telas alteradas. cargo deny falha (ver deferred). Firefox, WebKit e tauri-driver não rodaram.
+- Verificação: fmt, clippy, cargo test (610 passam, 3 ignorados), vitest (238), typecheck, lint, Playwright em Chrome do sistema (14), axe e largura nas telas alteradas. cargo deny falhava por pin-project-lite 0.2.18 retirada; corrigido depois com a 0.2.19. Firefox, WebKit e tauri-driver não rodaram.
 - Revisão de acompanhamento recomendada: o ajuste visual não passou pelos revisores.
