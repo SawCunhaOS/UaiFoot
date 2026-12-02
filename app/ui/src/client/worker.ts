@@ -1,9 +1,15 @@
 /// <reference lib="webworker" />
 
+import {
+  IdbSaveStorage,
+  sanitizeSlotId,
+  toStructuredStorageError,
+  validateSlotId,
+} from './idbStorage';
 import type { WorkerRequest, WorkerResponse } from './WorkerClient';
 import type { AppSettings, GameClientErrorCode, ViewKey } from './types';
 
-interface WasmBindings {
+export interface WasmBindings {
   default: () => Promise<unknown>;
   init_web: () => void;
   app_info_json: () => string;
@@ -13,8 +19,21 @@ interface WasmBindings {
   saves_list_json: () => string;
   saves_load: (id: string) => void;
   saves_export_bytes: (id: string) => Uint8Array;
+  saves_validate_bytes_json?: (bytes: Uint8Array) => string;
+  saves_load_bytes_json?: (bytes: Uint8Array) => string;
+  saves_encode_current_bytes?: () => Uint8Array;
+  session_summary_json?: () => string;
   settings_get_json: () => string;
   settings_set_json: (nextJson: string) => void;
+}
+
+interface WebSaveSummary {
+  clubName: string;
+  gameDate: string;
+  appVersion: string;
+  packId: string;
+  formatVersion: number;
+  contentHash: string;
 }
 
 interface WasmFalhaLike {
@@ -23,8 +42,41 @@ interface WasmFalhaLike {
   logs?: string[];
 }
 
+export interface WorkerHandleDeps {
+  wasm?: WasmBindings | null;
+  storage?: IdbSaveStorage;
+}
+
 let wasmReady: Promise<WasmBindings | null> | null = null;
 let fallbackSettings: AppSettings = { theme: 'dark', fontScale: 1 };
+let defaultStorage: IdbSaveStorage | null = null;
+
+function hasIndexedDb(): boolean {
+  return typeof self !== 'undefined' && 'indexedDB' in self && Boolean(self.indexedDB);
+}
+
+function getStorage(injected?: IdbSaveStorage): IdbSaveStorage {
+  if (injected) {
+    return injected;
+  }
+  if (!defaultStorage) {
+    defaultStorage = new IdbSaveStorage();
+  }
+  return defaultStorage;
+}
+
+function structuredError(code: string, message: string): Error {
+  return new Error(JSON.stringify({ code, message }));
+}
+
+function resolveSlotId(rawName: string): { id: string; displayName: string } {
+  const trimmed = rawName.trim();
+  const displayName = trimmed.length > 0 ? trimmed : 'Carreira';
+  const rawId = sanitizeSlotId(displayName);
+  const id = rawId.startsWith('autosave-') ? `slot-${rawId}` : rawId;
+  validateSlotId(id);
+  return { id, displayName };
+}
 
 async function loadWasm(): Promise<WasmBindings | null> {
   if (!wasmReady) {
@@ -49,6 +101,13 @@ export function mapErrorCode(err: unknown): {
   message: string;
   logs?: string[];
 } {
+  const structuredStorage = toStructuredStorageError(err);
+  if (structuredStorage) {
+    return {
+      code: 'engine',
+      message: structuredStorage,
+    };
+  }
   if (err && typeof err === 'object' && 'tipo' in err && 'mensagem' in err) {
     const falha = err as WasmFalhaLike;
     const code: GameClientErrorCode =
@@ -125,8 +184,9 @@ export function fallbackViewJson(keyJson: string): string {
 
 export async function handleRequest(
   req: WorkerRequest,
+  deps: WorkerHandleDeps = {},
 ): Promise<{ payload?: string; bytes?: Uint8Array }> {
-  const wasm = await loadWasm();
+  const wasm = deps.wasm !== undefined ? deps.wasm : await loadWasm();
   switch (req.method) {
     case 'app_info_json':
       return {
@@ -148,6 +208,7 @@ export async function handleRequest(
       const reqJson = req.payload ?? '{}';
       if (wasm) {
         wasm.new_game_json(reqJson);
+        (deps.storage ?? defaultStorage)?.releaseAllLocks();
         return {};
       }
       throw new Error('Modulo WASM indisponivel para iniciar novo jogo');
@@ -160,30 +221,136 @@ export async function handleRequest(
       }
       throw new Error('Modulo WASM indisponivel para enviar comando');
     }
-    case 'saves_list_json':
-      return {
-        payload: wasm ? wasm.saves_list_json() : JSON.stringify([]),
-      };
-    case 'saves_save':
-      throw new Error('Salvar no navegador disponivel a partir da Story 6.13');
+    case 'saves_list_json': {
+      if (!deps.storage && !hasIndexedDb()) {
+        return { payload: wasm ? wasm.saves_list_json() : JSON.stringify([]) };
+      }
+      const storage = getStorage(deps.storage);
+      const slots = await storage.listSlots();
+      return { payload: JSON.stringify(slots) };
+    }
+    case 'saves_save': {
+      if (!wasm?.saves_encode_current_bytes || !wasm?.session_summary_json) {
+        throw structuredError('internal', 'Modulo WASM indisponivel para salvar carreira');
+      }
+      const storage = getStorage(deps.storage);
+      const { id, displayName } = resolveSlotId(req.payload ?? '');
+      const bytes = wasm.saves_encode_current_bytes();
+      const summaryRaw = wasm.session_summary_json();
+      const summary = JSON.parse(summaryRaw) as WebSaveSummary | null;
+      if (!summary) {
+        throw structuredError('not_found', 'Nenhuma sessao ativa para salvar');
+      }
+      const meta = await storage.putSlot(
+        {
+          id,
+          name: displayName,
+          clubName: summary.clubName,
+          gameDate: summary.gameDate,
+          appVersion: summary.appVersion,
+          packId: summary.packId,
+          formatVersion: summary.formatVersion,
+          isAutosave: false,
+          updatedAtIso: new Date().toISOString(),
+          status: 'ok',
+          bytes,
+          contentHash: summary.contentHash,
+        },
+        { holdOwnership: true },
+      );
+      return { payload: JSON.stringify(meta) };
+    }
     case 'saves_load': {
       const id = req.payload ?? '';
-      if (wasm) {
-        wasm.saves_load(id);
-        return {};
+      validateSlotId(id);
+      if (!wasm?.saves_load_bytes_json) {
+        throw structuredError('internal', 'Modulo WASM indisponivel para carregar carreira');
       }
-      throw new Error(`save \`${id}\` nao encontrado`);
+      const storage = getStorage(deps.storage);
+      const alreadyOwned = storage.getOwnedSlotIds().includes(id);
+      const record = await storage.getSlot(id, { holdOwnership: true, releaseOthers: false });
+      if (!record) {
+        throw structuredError('not_found', `save \`${id}\` nao encontrado`);
+      }
+      try {
+        const summaryJson = wasm.saves_load_bytes_json(record.bytes);
+        storage.releaseOtherLocks(id);
+        return { payload: summaryJson };
+      } catch (err) {
+        if (!alreadyOwned) {
+          storage.releaseSlotLock(id);
+        }
+        throw err;
+      }
     }
-    case 'saves_delete':
-      throw new Error('Excluir save no navegador disponivel a partir da Story 6.13');
-    case 'saves_import_bytes':
-      throw new Error('Importar save no navegador disponivel a partir da Story 6.13');
+    case 'saves_delete': {
+      const id = req.payload ?? '';
+      validateSlotId(id);
+      const storage = getStorage(deps.storage);
+      await storage.deleteSlot(id);
+      return {};
+    }
+    case 'saves_import_bytes': {
+      if (!wasm?.saves_validate_bytes_json) {
+        throw structuredError('internal', 'Modulo WASM indisponivel para validar .uaifoot');
+      }
+      if (!(req.bytes instanceof Uint8Array)) {
+        throw structuredError('corrupted', 'Arquivo .uaifoot vazio ou invalido');
+      }
+      // Validacao obrigatoria em `uaifoot-save` (via `uaifoot-web`) antes de gravar no IndexedDB.
+      const summaryRaw = wasm.saves_validate_bytes_json(req.bytes);
+      const summary = JSON.parse(summaryRaw) as WebSaveSummary;
+      const suggestedName = (req.payload ?? '').trim() || summary.clubName || 'Carreira Importada';
+      const { id: baseId, displayName: baseDisplayName } = resolveSlotId(suggestedName);
+      const storage = getStorage(deps.storage);
+      const existingIds = new Set((await storage.listSlots()).map((slot) => slot.id));
+      let id = baseId;
+      let displayName = baseDisplayName;
+      if (existingIds.has(id)) {
+        let suffix = 2;
+        while (existingIds.has(`${baseId}-${suffix}`)) {
+          suffix += 1;
+        }
+        id = `${baseId}-${suffix}`;
+        displayName = `${baseDisplayName} (${suffix})`;
+        validateSlotId(id);
+      }
+      const meta = await storage.putSlot(
+        {
+          id,
+          name: displayName,
+          clubName: summary.clubName,
+          gameDate: summary.gameDate,
+          appVersion: summary.appVersion,
+          packId: summary.packId,
+          formatVersion: summary.formatVersion,
+          isAutosave: false,
+          updatedAtIso: new Date().toISOString(),
+          status: 'ok',
+          bytes: req.bytes,
+          contentHash: summary.contentHash,
+        },
+        { holdOwnership: false },
+      );
+      return { payload: JSON.stringify(meta) };
+    }
     case 'saves_export_bytes': {
       const id = req.payload ?? '';
-      if (wasm) {
-        return { bytes: wasm.saves_export_bytes(id) };
+      validateSlotId(id);
+      const storage = getStorage(deps.storage);
+      const record = await storage.getSlot(id, { holdOwnership: false });
+      if (!record) {
+        throw structuredError('not_found', `save \`${id}\` nao encontrado`);
       }
-      throw new Error(`save \`${id}\` nao encontrado`);
+      return { bytes: record.bytes };
+    }
+    case 'saves_status_json': {
+      if (!deps.storage && !hasIndexedDb()) {
+        return { payload: JSON.stringify({ lockHeldByOtherTab: false }) };
+      }
+      const storage = getStorage(deps.storage);
+      const lockState = await storage.detectOtherTabLock();
+      return { payload: JSON.stringify(lockState) };
     }
     case 'settings_get_json':
       return {
@@ -199,7 +366,9 @@ export async function handleRequest(
       return {};
     }
     default:
-      throw new Error(`Metodo desconhecido no Web Worker: ${String((req as { method?: unknown }).method)}`);
+      throw new Error(
+        `Metodo desconhecido no Web Worker: ${String((req as { method?: unknown }).method)}`,
+      );
   }
 }
 

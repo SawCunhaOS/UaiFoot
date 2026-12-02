@@ -8,6 +8,7 @@ import type {
   UserCommand,
   ViewKey,
   ViewMap,
+  WebSaveStatus,
 } from './types';
 import { TauriClient } from './TauriClient';
 import { WorkerClient } from './WorkerClient';
@@ -31,6 +32,7 @@ export interface GameClient {
     exportSave(id: string): Promise<string | null>;
     importSave(): Promise<SaveSlotMeta | null>;
     exportBytes(id: string): Promise<Uint8Array>;
+    storageStatus?(): Promise<WebSaveStatus>;
   };
   readonly settings: {
     get(): Promise<AppSettings>;

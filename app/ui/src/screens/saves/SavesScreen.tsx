@@ -20,6 +20,7 @@ interface FeedbackState {
 }
 
 const SAVES_QUERY_KEY = ['saves', 'list'] as const;
+const STORAGE_STATUS_QUERY_KEY = ['saves', 'storage-status'] as const;
 
 function extractStructuredError(err: unknown): StructuredSaveError | null {
   if (err instanceof GameClientError) {
@@ -52,6 +53,7 @@ export function SavesScreen() {
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<FeedbackState | null>(null);
   const [pendingDelete, setPendingDelete] = useState<SaveSlotMeta | null>(null);
+  const [lockConflictDetected, setLockConflictDetected] = useState(false);
 
   const {
     data: slots = [],
@@ -61,6 +63,24 @@ export function SavesScreen() {
     queryKey: SAVES_QUERY_KEY,
     queryFn: () => client.saves.list(),
   });
+
+  const { data: storageStatus } = useQuery({
+    queryKey: STORAGE_STATUS_QUERY_KEY,
+    queryFn: async () => {
+      if (!client.saves.storageStatus) {
+        return null;
+      }
+      return client.saves.storageStatus();
+    },
+    enabled: Boolean(client.saves.storageStatus),
+  });
+
+  const handlePossibleLockError = (err: unknown) => {
+    if (extractStructuredError(err)?.code === 'save_locked') {
+      setLockConflictDetected(true);
+      void queryClient.invalidateQueries({ queryKey: STORAGE_STATUS_QUERY_KEY });
+    }
+  };
 
   const formatSaveErrorMessage = (err: unknown): string => {
     const structured = extractStructuredError(err);
@@ -89,6 +109,10 @@ export function SavesScreen() {
           return t('saves.errors.corrupted');
         case 'io_error':
           return t('saves.errors.ioError');
+        case 'quota_exceeded':
+          return t('saves.errors.quotaExceeded');
+        case 'save_locked':
+          return t('saves.errors.saveLocked');
         case 'not_found':
           return t('saves.errors.notFound');
         case 'invalid_slot':
@@ -118,12 +142,17 @@ export function SavesScreen() {
     try {
       const saved = await client.saves.save(slotName.trim());
       setSlotName('');
-      await refreshList();
+      setLockConflictDetected(false);
+      await Promise.all([
+        refreshList(),
+        queryClient.invalidateQueries({ queryKey: STORAGE_STATUS_QUERY_KEY }),
+      ]);
       setFeedback({
         tone: 'success',
         message: t('saves.feedbackSaved', { name: saved.name }),
       });
     } catch (err) {
+      handlePossibleLockError(err);
       setFeedback({
         tone: 'danger',
         title: t('saves.errors.title'),
@@ -142,12 +171,17 @@ export function SavesScreen() {
     setFeedback(null);
     try {
       await client.saves.load(slot.id);
-      await queryClient.invalidateQueries({ queryKey: ['jogo'] });
+      setLockConflictDetected(false);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['jogo'] }),
+        queryClient.invalidateQueries({ queryKey: STORAGE_STATUS_QUERY_KEY }),
+      ]);
       setFeedback({
         tone: 'success',
         message: t('saves.feedbackLoaded', { name: slot.name }),
       });
     } catch (err) {
+      handlePossibleLockError(err);
       setFeedback({
         tone: 'danger',
         title: t('saves.errors.title'),
@@ -183,6 +217,18 @@ export function SavesScreen() {
     }
   };
 
+  const handleQuickExport = async () => {
+    const firstUsable = slots.find((slot) => slot.status === 'ok');
+    if (!firstUsable) {
+      setFeedback({
+        tone: 'info',
+        message: t('saves.persistenceWarningNoSlot'),
+      });
+      return;
+    }
+    await handleExport(firstUsable);
+  };
+
   const handleImport = async () => {
     if (busyAction !== null) {
       return;
@@ -199,6 +245,7 @@ export function SavesScreen() {
         });
       }
     } catch (err) {
+      handlePossibleLockError(err);
       setFeedback({
         tone: 'danger',
         title: t('saves.errors.title'),
@@ -224,11 +271,15 @@ export function SavesScreen() {
         message: t('saves.feedbackDeleted', { name: target.name }),
       });
     } catch (err) {
+      handlePossibleLockError(err);
       throw new Error(formatSaveErrorMessage(err));
     } finally {
       setBusyAction(null);
     }
   };
+
+  const showPersistenceWarning = storageStatus !== undefined && storageStatus !== null && !storageStatus.persisted;
+  const showDuplicateTabWarning = Boolean(storageStatus?.lockHeldByOtherTab) || lockConflictDetected;
 
   return (
     <main className="uaifoot-shell-container" data-testid="saves-screen">
@@ -239,6 +290,34 @@ export function SavesScreen() {
               <h1 id="saves-heading">{t('saves.heading')}</h1>
               <p className="uaifoot-muted">{t('saves.subtitle')}</p>
             </div>
+
+            {showPersistenceWarning && (
+              <div data-testid="persistence-warning-banner">
+                <ToastBanner
+                  tone="warning"
+                  variant="banner"
+                  title={t('saves.persistenceWarningTitle')}
+                  message={t('saves.persistenceWarningMessage')}
+                  action={{
+                    label: t('saves.persistenceWarningExportAction'),
+                    onClick: () => {
+                      void handleQuickExport();
+                    },
+                  }}
+                />
+              </div>
+            )}
+
+            {showDuplicateTabWarning && (
+              <div data-testid="duplicate-tab-banner">
+                <ToastBanner
+                  tone="warning"
+                  variant="banner"
+                  title={t('saves.duplicateTabTitle')}
+                  message={t('saves.duplicateTabMessage')}
+                />
+              </div>
+            )}
 
             {feedback && (
               <ToastBanner

@@ -128,6 +128,12 @@
     "feedbackDeleted": "Slot \"{{name}}\" excluído.",
     "feedbackExported": "Save exportado para {{path}}.",
     "feedbackImported": "Save \"{{name}}\" importado com sucesso.",
+    "persistenceWarningTitle": "Armazenamento do navegador não é permanente",
+    "persistenceWarningMessage": "O navegador pode apagar seus dados locais para liberar espaço. Exporte um backup .uaifoot para manter sua carreira segura.",
+    "persistenceWarningExportAction": "Exportar .uaifoot",
+    "persistenceWarningNoSlot": "Salve ou importe uma carreira primeiro para exportar um arquivo .uaifoot.",
+    "duplicateTabTitle": "Save em uso por outra aba",
+    "duplicateTabMessage": "Outra aba do navegador já é dona deste save. Feche a outra aba antes de abrir ou salvar para evitar conflitos.",
     "errors": {
       "title": "Não foi possível concluir a operação",
       "incompatibleVersion": "Este save usa o formato v{{found}}, incompatível com esta versão do jogo (esperado v{{expected}}). Sua sessão atual foi mantida.",
@@ -138,6 +144,8 @@
       "limitExceeded": "O arquivo .uaifoot excede o limite seguro de tamanho.",
       "corrupted": "O arquivo .uaifoot está corrompido e não pôde ser lido.",
       "ioError": "Falha ao gravar ou ler no disco. Sua sessão atual não foi perdida.",
+      "quotaExceeded": "Armazenamento do navegador cheio. Exclua saves antigos ou exporte um .uaifoot para liberar espaço.",
+      "saveLocked": "Este save já está aberto em outra aba. Feche a outra aba antes de abrir ou salvar.",
       "notFound": "O slot selecionado não foi encontrado no disco.",
       "invalidSlot": "Identificador de slot inválido.",
       "generic": "Erro ao processar save: {{detail}}"

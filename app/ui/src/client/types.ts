@@ -45,6 +45,8 @@ export type SaveErrorCode =
   | 'not_found'
   | 'invalid_slot'
   | 'io_error'
+  | 'quota_exceeded'
+  | 'save_locked'
   | 'internal';
 
 export interface StructuredSaveError {
@@ -52,6 +54,12 @@ export interface StructuredSaveError {
   message: string;
   foundVersion?: number;
   expectedVersion?: number;
+}
+
+export interface WebSaveStatus {
+  persisted: boolean;
+  lockHeldByOtherTab: boolean;
+  lockedSlotId?: string;
 }
 
 const KNOWN_SAVE_ERROR_CODES = new Set<string>([
@@ -64,6 +72,8 @@ const KNOWN_SAVE_ERROR_CODES = new Set<string>([
   'not_found',
   'invalid_slot',
   'io_error',
+  'quota_exceeded',
+  'save_locked',
   'internal',
 ]);
 

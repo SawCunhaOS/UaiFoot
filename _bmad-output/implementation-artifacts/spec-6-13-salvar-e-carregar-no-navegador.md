@@ -2,7 +2,17 @@
 title: "Story 6.13: Salvar e carregar no navegador"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'e96b0e6b14d61f1bd997889ac1eb25497099ff5c'
+followup_review_recommended: true
+deferred:
+  - summary: >-
+      Promoção do banner de persistência negada para o shell global (fora de SavesScreen) pode ser avaliada na Story 6.18/16.2.
+    evidence: |-
+      SavesScreen exibe o banner persistente com ação de exportar conforme Code Map da Story 6.13.
+    location: >-
+      app/ui/src/screens/saves/SavesScreen.tsx
+    severity: low
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -52,10 +62,10 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `app/ui/src/client/idbStorage.ts` -- implementar store `saves` no `IndexedDB` exclusivo do Worker com transação única e Web Lock por `slotId` -- impedir corrupção e escrita concorrente
-- [ ] `app/ui/src/client/worker.ts` & `app/ui/src/client/WorkerClient.ts` -- integrar `uaifoot-web` para validar `.uaifoot` importado/exportado, gerenciar Web Locks e checar `navigator.storage.persist()` -- garantir paridade com `TauriClient`
-- [ ] `app/ui/src/screens/saves/SavesScreen.tsx` -- exibir banner quando `persist()` for negado (com atalho para exportar) e aviso quando outra aba detiver o lock -- cumprir UX e resiliência
-- [ ] `app/ui/e2e/saves-portability.spec.ts` -- testar save no navegador, importação de `.uaifoot` gerado pelo desktop/CLI (e vice-versa) conferindo mesmo dia e hash `blake3` -- validar UJ-5 e FR-17
+- [x] `app/ui/src/client/idbStorage.ts` -- implementar store `saves` no `IndexedDB` exclusivo do Worker com transação única e Web Lock por `slotId` -- impedir corrupção e escrita concorrente
+- [x] `app/ui/src/client/worker.ts` & `app/ui/src/client/WorkerClient.ts` -- integrar `uaifoot-web` para validar `.uaifoot` importado/exportado, gerenciar Web Locks e checar `navigator.storage.persist()` -- garantir paridade com `TauriClient`
+- [x] `app/ui/src/screens/saves/SavesScreen.tsx` -- exibir banner quando `persist()` for negado (com atalho para exportar) e aviso quando outra aba detiver o lock -- cumprir UX e resiliência
+- [x] `app/ui/e2e/saves-portability.spec.ts` -- testar save no navegador, importação de `.uaifoot` gerado pelo desktop/CLI (e vice-versa) conferindo mesmo dia e hash `blake3` -- validar UJ-5 e FR-17
 
 **Acceptance Criteria:**
 - Given o host web, when o usuário salva, then o Worker é o único dono do IndexedDB e grava cada save numa única transação, com Web Locks por save (uma aba dona por vez; a segunda aba vê aviso).
@@ -67,6 +77,27 @@ context:
 ## Spec Change Log
 
 ## Review Triage Log
+
+### 2026-12-02 — Review pass
+- verdicts: 9 findings — high 1, medium 6, low 2, false 0, maybe-false 0
+- findings:
+  - `[high]` `[patch]` `idbStorage.ts`/`worker.ts` liberando locks de slots anteriores antes de confirmar sucesso de I/O e WASM — alterado para adquirir o lock alvo primeiro e chamar `releaseOtherLocks` só após sucesso (com rollback em caso de erro).
+  - `[medium]` `[patch]` `acquireSlotLock` com race em chamadas concorrentes na mesma aba, ausência de `tx.onabort`/`tx.onerror` em `getSlot`/`listSlots`, `db.onclose`/`try/catch` em `openDb`, diacríticos em `sanitizeSlotId` e duplicação de `WebSaveStatus` — corrigidos em `idbStorage.ts`.
+  - `[medium]` `[patch]` `saves_import_bytes` sobrescrevendo slot existente em colisão, `new_game_json` sem liberar locks e erro não estruturado sem IndexedDB — adicionada deduplicação `-2`/`-3`, `releaseAllLocks()` e `StorageIoError`.
+  - `[medium]` `[patch]` `defaultPickImportFile` podendo travar sem evento `cancel` ou estourar memória em arquivo grande, e `URL.revokeObjectURL` em 1s — adicionado fallback `focus`, checagem `MAX_SAVE_BYTES` e timeout de 60s.
+  - `[medium]` `[patch]` `SavesScreen` não invalidando `STORAGE_STATUS_QUERY_KEY` após save/load bem-sucedido — adicionada invalidação para limpar `duplicate-tab-banner`.
+  - `[medium]` `[patch]` Cobertura de testes para `saves.delete`, troca de slot ativo, rollback de lock em erro WASM e `hash_mismatch`/`limit_exceeded`/`corrupted` em `crates/web/src/lib.rs` — testes adicionados.
+  - `[low]` `[defer]` Banner de persistência negada no shell global fora de `SavesScreen` — escopo opcional para Story 6.18/16.2.
+  - `[low]` `[reject]` Serialização dupla em `saves_save` — impacto desprezível mantendo contrato WASM simples e auditável.
+  - `[low]` `[reject]` `Transferable` em `postMessage` — `Blob`/Worker já rodam assincronamente sem bloquear a UI.
+
+## Auto Run Result
+
+- **Resumo:** Persistência web centralizada no Web Worker (`app/ui/src/client/idbStorage.ts`) com transação única `readwrite` no `IndexedDB`, coordenação multi-aba via Web Locks (`uaifoot:save:<slotId>`), validação/codificação `.uaifoot` em `crates/web/src/lib.rs` (`uaifoot-web`), pedido de `navigator.storage.persist()` com banner persistente e atalho de exportação, aviso de aba duplicada e teste E2E validando ida/volta `.uaifoot` com mesma data e hash `blake3` contra o CLI/engine.
+- **Arquivos alterados:** `crates/web/src/lib.rs`, `app/ui/src/client/{GameClient.ts,WorkerClient.ts,idbStorage.ts,types.ts,worker.ts}`, `app/ui/src/screens/saves/SavesScreen.tsx`, `app/ui/src/i18n/pt-BR/common.json`, `app/ui/src/__tests__/idbStorage.test.tsx`, `app/ui/e2e/saves-portability.spec.ts`.
+- **Review findings:** 6 patches aplicados (1 `high`, 5 `medium`), 1 deferido, 2 rejeitados.
+- **Follow-up review recommendation:** `true` (1 `high` e 5 `medium` corrigidos; todos verificados por testes unitários e E2E Playwright).
+- **Verificação:** `cargo test -p uaifoot-web` (7/7), `cargo clippy -p uaifoot-web --all-targets -- -D warnings`, `pnpm --dir app/ui lint && typecheck && test` (93/93) `&& build && test:e2e saves-portability` (2/2).
 
 ## Design Notes
 

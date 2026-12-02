@@ -2,6 +2,7 @@ import type { GameClient } from './GameClient';
 import {
   GameClientError,
   parseJsonContract,
+  parseStructuredSaveError,
   type AppInfo,
   type AppSettings,
   type GameClientErrorCode,
@@ -10,6 +11,7 @@ import {
   type UserCommand,
   type ViewKey,
   type ViewMap,
+  type WebSaveStatus,
 } from './types';
 
 export type WorkerMethod =
@@ -23,6 +25,7 @@ export type WorkerMethod =
   | 'saves_delete'
   | 'saves_export_bytes'
   | 'saves_import_bytes'
+  | 'saves_status_json'
   | 'settings_get_json'
   | 'settings_set_json';
 
@@ -30,6 +33,7 @@ export interface WorkerRequest {
   id: number;
   method: WorkerMethod;
   payload?: string;
+  bytes?: Uint8Array;
 }
 
 export type WorkerResponse =
@@ -43,22 +47,168 @@ export interface WorkerLike {
   addEventListener(type: 'messageerror', listener: (ev: MessageEvent) => void): void;
 }
 
+export interface PickedSaveFile {
+  name: string;
+  bytes: Uint8Array;
+}
+
+export interface WorkerClientOptions {
+  workerFactory?: () => WorkerLike;
+  requestPersist?: () => Promise<boolean>;
+  downloadFile?: (fileName: string, bytes: Uint8Array) => void | Promise<void>;
+  pickImportFile?: () => Promise<PickedSaveFile | null>;
+}
+
 interface PendingCall {
   resolve: (value: { payload?: string; bytes?: Uint8Array }) => void;
   reject: (reason: GameClientError) => void;
 }
 
+const MAX_SAVE_BYTES = 256 * 1024 * 1024;
+
 function createDefaultWorker(): WorkerLike {
   return new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
 }
 
+async function defaultRequestPersist(): Promise<boolean> {
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.storage ||
+    typeof navigator.storage.persist !== 'function'
+  ) {
+    return false;
+  }
+  try {
+    return await navigator.storage.persist();
+  } catch {
+    return false;
+  }
+}
+
+function defaultDownloadFile(fileName: string, bytes: Uint8Array): void {
+  if (typeof document === 'undefined' || typeof URL === 'undefined') {
+    return;
+  }
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const blob = new Blob([copy], { type: 'application/octet-stream' });
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = objectUrl;
+  anchor.download = fileName;
+  anchor.rel = 'noopener';
+  anchor.style.display = 'none';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => {
+    URL.revokeObjectURL(objectUrl);
+  }, 60_000);
+}
+
+function stripSaveExtension(fileName: string): string {
+  return fileName.replace(/\.uaifoot$/i, '').trim();
+}
+
+function defaultPickImportFile(): Promise<PickedSaveFile | null> {
+  if (typeof document === 'undefined') {
+    return Promise.resolve(null);
+  }
+  return new Promise<PickedSaveFile | null>((resolve, reject) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.uaifoot,application/octet-stream';
+    input.style.display = 'none';
+
+    let settled = false;
+    let focusTimer: number | null = null;
+    const onWindowFocus = () => {
+      if (settled || focusTimer !== null) return;
+      focusTimer = window.setTimeout(() => {
+        focusTimer = null;
+        if (settled) return;
+        if (!input.files || input.files.length === 0) {
+          settled = true;
+          cleanup();
+          resolve(null);
+        }
+      }, 300);
+    };
+
+    const cleanup = () => {
+      if (focusTimer !== null) {
+        window.clearTimeout(focusTimer);
+        focusTimer = null;
+      }
+      window.removeEventListener('focus', onWindowFocus);
+      input.remove();
+    };
+
+    input.addEventListener('change', () => {
+      if (settled) return;
+      settled = true;
+      const file = input.files?.[0] ?? null;
+      cleanup();
+      if (!file) {
+        resolve(null);
+        return;
+      }
+      if (file.size > MAX_SAVE_BYTES) {
+        const message = `Arquivo .uaifoot excede o limite de ${MAX_SAVE_BYTES} bytes`;
+        reject(
+          new GameClientError('engine', message, [], {
+            code: 'limit_exceeded',
+            message,
+          }),
+        );
+        return;
+      }
+      void file
+        .arrayBuffer()
+        .then((buf) => {
+          resolve({
+            name: stripSaveExtension(file.name),
+            bytes: new Uint8Array(buf),
+          });
+        })
+        .catch((err: unknown) => {
+          reject(err instanceof Error ? err : new Error(String(err)));
+        });
+    });
+
+    input.addEventListener('cancel', () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(null);
+    });
+
+    window.addEventListener('focus', onWindowFocus);
+    document.body.appendChild(input);
+    input.click();
+  });
+}
+
 export class WorkerClient implements GameClient {
   private readonly worker: WorkerLike;
+  private readonly requestPersistFn: () => Promise<boolean>;
+  private readonly downloadFileFn: (fileName: string, bytes: Uint8Array) => void | Promise<void>;
+  private readonly pickImportFileFn: () => Promise<PickedSaveFile | null>;
+  private persistPromise: Promise<boolean> | null = null;
   private nextId = 1;
   private readonly pending = new Map<number, PendingCall>();
 
-  constructor(workerFactory: () => WorkerLike = createDefaultWorker) {
-    this.worker = workerFactory();
+  constructor(workerFactoryOrOptions?: (() => WorkerLike) | WorkerClientOptions) {
+    const opts: WorkerClientOptions =
+      typeof workerFactoryOrOptions === 'function'
+        ? { workerFactory: workerFactoryOrOptions }
+        : (workerFactoryOrOptions ?? {});
+    const factory = opts.workerFactory ?? createDefaultWorker;
+    this.requestPersistFn = opts.requestPersist ?? defaultRequestPersist;
+    this.downloadFileFn = opts.downloadFile ?? defaultDownloadFile;
+    this.pickImportFileFn = opts.pickImportFile ?? defaultPickImportFile;
+
+    this.worker = factory();
     this.worker.addEventListener('message', (ev) => {
       const msg = ev.data;
       const entry = this.pending.get(msg.id);
@@ -70,7 +220,15 @@ export class WorkerClient implements GameClient {
           ...(msg.bytes !== undefined ? { bytes: msg.bytes } : {}),
         });
       } else {
-        entry.reject(new GameClientError(msg.code, msg.message, msg.logs ?? []));
+        const saveError = parseStructuredSaveError(msg.message);
+        entry.reject(
+          new GameClientError(
+            msg.code,
+            saveError ? saveError.message : msg.message,
+            msg.logs ?? [],
+            saveError ?? undefined,
+          ),
+        );
       }
     });
     this.worker.addEventListener('error', (ev) => {
@@ -98,11 +256,17 @@ export class WorkerClient implements GameClient {
   private call(
     method: WorkerMethod,
     payload?: string,
+    bytes?: Uint8Array,
   ): Promise<{ payload?: string; bytes?: Uint8Array }> {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      const req: WorkerRequest = payload !== undefined ? { id, method, payload } : { id, method };
+      const req: WorkerRequest = {
+        id,
+        method,
+        ...(payload !== undefined ? { payload } : {}),
+        ...(bytes !== undefined ? { bytes } : {}),
+      };
       try {
         this.worker.postMessage(req);
       } catch (err) {
@@ -113,8 +277,12 @@ export class WorkerClient implements GameClient {
     });
   }
 
-  private async callJson(method: WorkerMethod, payload?: string): Promise<string> {
-    const res = await this.call(method, payload);
+  private async callJson(
+    method: WorkerMethod,
+    payload?: string,
+    bytes?: Uint8Array,
+  ): Promise<string> {
+    const res = await this.call(method, payload, bytes);
     if (typeof res.payload !== 'string') {
       throw new GameClientError(
         'invalid_response',
@@ -122,6 +290,13 @@ export class WorkerClient implements GameClient {
       );
     }
     return res.payload;
+  }
+
+  private ensurePersistenceRequested(): Promise<boolean> {
+    if (!this.persistPromise) {
+      this.persistPromise = this.requestPersistFn().catch(() => false);
+    }
+    return this.persistPromise;
   }
 
   readonly jogo = {
@@ -151,17 +326,19 @@ export class WorkerClient implements GameClient {
     delete: async (id: string): Promise<void> => {
       await this.call('saves_delete', id);
     },
-    exportSave: async (_id: string): Promise<string | null> => {
-      throw new GameClientError(
-        'engine',
-        'Exportacao no navegador disponivel na Story 6.13',
-      );
+    exportSave: async (id: string): Promise<string | null> => {
+      const bytes = await this.saves.exportBytes(id);
+      const fileName = `${id}.uaifoot`;
+      await this.downloadFileFn(fileName, bytes);
+      return fileName;
     },
     importSave: async (): Promise<SaveSlotMeta | null> => {
-      throw new GameClientError(
-        'engine',
-        'Importacao de save no navegador disponivel a partir da Story 6.13',
-      );
+      const picked = await this.pickImportFileFn();
+      if (!picked) {
+        return null;
+      }
+      const raw = await this.callJson('saves_import_bytes', picked.name, picked.bytes);
+      return parseJsonContract<SaveSlotMeta>(raw);
     },
     exportBytes: async (id: string): Promise<Uint8Array> => {
       const res = await this.call('saves_export_bytes', id);
@@ -172,6 +349,20 @@ export class WorkerClient implements GameClient {
         );
       }
       return res.bytes;
+    },
+    storageStatus: async (): Promise<WebSaveStatus> => {
+      const [persisted, lockRaw] = await Promise.all([
+        this.ensurePersistenceRequested(),
+        this.callJson('saves_status_json'),
+      ]);
+      const lockInfo = parseJsonContract<{ lockHeldByOtherTab: boolean; lockedSlotId?: string }>(
+        lockRaw,
+      );
+      return {
+        persisted,
+        lockHeldByOtherTab: Boolean(lockInfo.lockHeldByOtherTab),
+        ...(lockInfo.lockedSlotId ? { lockedSlotId: lockInfo.lockedSlotId } : {}),
+      };
     },
   };
 
