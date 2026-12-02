@@ -16,6 +16,10 @@ use uaifoot_engine::{
     SeasonReport, build_pack, carreira_view, new_game, new_game_com_ficha, previsao_reputacao,
     relatorio_temporada_view, tactics_view,
 };
+use uaifoot_engine::{
+    Date, Delegacao, DelegationReason, EmployerKind, Fixture, VacancyReason, World, melhor_lista,
+    progresso_selecao_view,
+};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -761,6 +765,207 @@ fn uj3_alerta_ultimato_demissao_e_novas_propostas() -> TestResult {
     assert!(tem(EventKind::SondagensNoUltimato, EventPriority::Feed));
     assert!(tem(EventKind::TecnicoDemitido, EventPriority::Interrompe));
     let (hash_b, eventos_b, _) = run_uj3(SEMENTE)?;
+    assert_eq!(hash, hash_b);
+    assert_eq!(eventos, eventos_b);
+    Ok(())
+}
+
+// ---- Story 5.6: jornada UJ-4 (selecao-alvo, convite menor, convocacao, delegacao) ----
+
+/// A selecao do pack `data/sample` pelo slug de origem.
+fn nacao(w: &World, slug: &str) -> Result<NationId, Box<dyn Error>> {
+    w.selecoes
+        .iter()
+        .find(|(_, n)| n.origem.as_ref().is_some_and(|s| s.as_str() == slug))
+        .map(|(id, _)| id)
+        .ok_or_else(|| format!("sem selecao {slug}").into())
+}
+
+/// O primeiro clube de selecao da `nacao`.
+fn clube_da(w: &World, nacao: NationId) -> Result<ClubId, Box<dyn Error>> {
+    w.clubes
+        .iter()
+        .find(|(_, c)| c.selecao == Some(nacao))
+        .map(|(id, _)| id)
+        .ok_or_else(|| "sem clube de selecao".into())
+}
+
+/// Muda o mundo da sessao com comandos do nucleo (o roteiro da jornada).
+fn aplicar(s: GameSession, comandos: Vec<Command>) -> Result<GameSession, Box<dyn Error>> {
+    let mut st = s.sim_state().clone();
+    for c in comandos {
+        apply(&mut st.world, c)?;
+    }
+    Ok(GameSession::from_sim_state(st))
+}
+
+/// UJ-4: devolve o hash final e os eventos gerados.
+fn run_uj4(seed: u64) -> Result<([u8; 32], Vec<GameEvent>), Box<dyn Error>> {
+    let mut f = ficha();
+    f.passado = None;
+    f.licenca = Licenca::C;
+    f.selecao_alvo = Some(NationId(2));
+    let mut s = new_game_com_ficha(&pack_sample()?, seed, opcoes(), "padrao", f)?;
+    let mut log = Vec::new();
+    let clube = recusa_e_aceita(&mut s, &mut log)?;
+    let w = &s.sim_state().world;
+    let brasil = nacao(w, "brasil")?;
+    let menor = nacao(w, "vanua")?;
+    let usuario = w.tecnico_do_usuario().ok_or("sem tecnico")?;
+
+    // a selecao-alvo esta longe: falta reputacao e ninguem observa o tecnico
+    let antes = progresso_selecao_view(w)?;
+    assert_eq!(antes.alvo.id, brasil.0);
+    assert!(
+        antes.faltante > 0 && antes.observadoras.is_empty(),
+        "{antes:?}"
+    );
+
+    // a reputacao sobe, a selecao menor vaga e passa a observar
+    let s0 = aplicar(
+        s,
+        vec![
+            Command::DeltaReputacaoTecnico {
+                coach: usuario,
+                delta: 800,
+            },
+            Command::AbrirVagaSelecao {
+                nacao: menor,
+                motivo: VacancyReason::FimDeCiclo,
+            },
+        ],
+    )?;
+    s = s0;
+    let depois = progresso_selecao_view(&s.sim_state().world)?;
+    assert_eq!(depois.reputacao_atual, antes.reputacao_atual + 800);
+    assert!(depois.faltante > 0 && depois.faltante < antes.faltante);
+    assert!(depois.observadoras.iter().any(|o| o.nacao.id == menor.0));
+    assert!(depois.observadoras.iter().all(|o| o.nacao.id != brasil.0));
+
+    // o convite chega na Caixa de entrada e o usuario aceita
+    let convite = |s: &GameSession| {
+        s.sim_state()
+            .world
+            .inbox
+            .iter()
+            .find(|(_, i)| i.tipo == InboxKind::ConviteSelecao && i.estado == InboxStatus::Pendente)
+            .map(|(id, _)| id)
+    };
+    let mut item = None;
+    for _ in 0..5 {
+        dia(&mut s, &mut log)?;
+        item = convite(&s);
+        if item.is_some() {
+            break;
+        }
+    }
+    let item = item.ok_or("sem convite de selecao")?;
+    assert!(
+        log.iter()
+            .any(|e| matches!(e.kind, GameEventKind::ConviteDeSelecao { .. }))
+    );
+    s.send(UserCommand::Responder {
+        id: item,
+        opcao: OPCAO_ACEITAR,
+        negociacao: None,
+    })?;
+    for _ in 0..2 {
+        dia_livre(&mut s, &mut log)?;
+    }
+    let w = &s.sim_state().world;
+    let vigentes = |e: EmployerKind| {
+        w.contratos
+            .iter()
+            .any(|(_, c)| c.coach_id == usuario && c.employer == e && c.ativo(w.data))
+    };
+    assert!(vigentes(EmployerKind::Selecao(menor)) && vigentes(EmployerKind::Clube(clube)));
+    assert_eq!(w.clubes.get(clube_da(w, menor)?)?.tecnico, usuario);
+
+    // o prazo de convocacao abre antes da janela FIFA de marco: o usuario convoca
+    let mut convocou = false;
+    for _ in 0..90 {
+        if dia(&mut s, &mut log)?.is_some() {
+            let lista = melhor_lista(&s.sim_state().world, menor).ok_or("sem lista")?;
+            s.send(UserCommand::Convocar(lista))?;
+            convocou = true;
+            break;
+        }
+    }
+    assert!(convocou, "o prazo de convocacao nao abriu");
+    dia_livre(&mut s, &mut log)?;
+    let w = &s.sim_state().world;
+    let janela = (Date::new(2027, 3, 18)?, Date::new(2027, 3, 28)?);
+    assert!(w.data < janela.0);
+    let c = w
+        .convocacoes
+        .iter()
+        .find(|c| c.nation == menor)
+        .ok_or("sem convocacao")?;
+    assert_eq!((c.from, c.until), janela);
+    assert!(!c.players.is_empty());
+
+    // conflito de agenda: a selecao joga no dia do proximo jogo do clube
+    let (dia_do_jogo, regras) = {
+        let w = &s.sim_state().world;
+        w.partidas
+            .iter()
+            .filter(|(_, f)| {
+                (f.mandante == clube || f.visitante == clube)
+                    && f.resultado.is_none()
+                    && f.data > w.data
+            })
+            .map(|(_, f)| (f.data, f.regras.clone()))
+            .min()
+            .ok_or("clube sem proximo jogo")?
+    };
+    let w = &s.sim_state().world;
+    let (a, b) = (clube_da(w, menor)?, clube_da(w, nacao(w, "tahiba")?)?);
+    s = aplicar(
+        s,
+        vec![Command::Create {
+            tmp: TmpRef(0),
+            entity: NewEntity::Fixture(Fixture {
+                data: dia_do_jogo,
+                mandante: a,
+                visitante: b,
+                tipo: uaifoot_engine::TipoPartida::AmistosoSelecao,
+                regras,
+                fase: None,
+                resultado: None,
+                notas: Vec::new(),
+            }),
+        }],
+    )?;
+    // na vespera o auxiliar assume o clube
+    while s.sim_state().world.data < dia_do_jogo {
+        dia_livre(&mut s, &mut log)?;
+    }
+    assert_eq!(
+        s.sim_state().world.delegacoes.ativas,
+        vec![(
+            dia_do_jogo,
+            Delegacao {
+                clube,
+                motivo: DelegationReason::ConflitoDeAgenda
+            }
+        )]
+    );
+    dia_livre(&mut s, &mut log)?;
+    let w = &s.sim_state().world;
+    let jogou = |k: ClubId| {
+        w.partidas.iter().any(|(_, f)| {
+            f.data == dia_do_jogo && (f.mandante == k || f.visitante == k) && f.resultado.is_some()
+        })
+    };
+    assert!(jogou(clube) && jogou(a), "clube e selecao jogaram no dia");
+    Ok((s.content_hash()?, log))
+}
+
+#[test]
+fn uj_4_selecao_alvo_convite_convocacao_e_delegacao() -> TestResult {
+    let (hash, eventos) = run_uj4(SEMENTE)?;
+    assert!(!eventos.is_empty());
+    let (hash_b, eventos_b) = run_uj4(SEMENTE)?;
     assert_eq!(hash, hash_b);
     assert_eq!(eventos, eventos_b);
     Ok(())

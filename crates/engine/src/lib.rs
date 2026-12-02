@@ -37,6 +37,9 @@ pub use uaifoot_core::{
     Command, InboxItem, InboxItemId, InboxKind, InboxOption, InboxOptionId, InboxStatus, NewEntity,
     TmpRef, apply,
 };
+pub use uaifoot_core::{
+    Delegacao, DelegationReason, Fixture, OPCAO_CONVOCAR, VacancyReason, melhor_lista,
+};
 pub use uaifoot_core::{Escalacao, GridSlotAssignment, Instrucao, Rodizio, SetPieceTakers};
 pub use uaifoot_save::LIMITE_DESCOMPRIMIDO as MAX_SAVE_BYTES;
 pub use uaifoot_save::{
@@ -52,8 +55,9 @@ pub use views::{
     ScorerView, SeasonHistoryView, SeasonReportView, SquadPlayerView, SquadView, StandingView,
     TacticsView, TieView, TitularView, bracket_view, calendar_view, carreira_view,
     cbf_ranking_view, feed_view, group_tables_view, history_seasons, inbox_view, league_table_view,
-    match_ratings_view, player_view, previsao_reputacao, project_match_ratings,
-    ranking_tecnicos_view, relatorio_temporada_view, season_history_view, squad_view, tactics_view,
+    match_ratings_view, player_view, previsao_reputacao, progresso_selecao_view,
+    project_match_ratings, ranking_tecnicos_view, relatorio_temporada_view, season_history_view,
+    squad_view, tactics_view,
 };
 
 #[cfg(test)]

@@ -7,6 +7,7 @@ pub mod competitions;
 pub mod feed;
 pub mod inbox;
 pub mod match_live;
+pub mod national;
 pub mod player;
 pub mod squad;
 pub mod tactics;
@@ -32,6 +33,7 @@ pub use inbox::{InboxItemView, InboxView, inbox_view};
 pub use match_live::{
     MatchRatingsView, PlayerRatingView, RatingItemView, match_ratings_view, project_match_ratings,
 };
+pub use national::progresso_selecao_view;
 pub use player::player_view;
 pub use squad::{SquadPlayerView, SquadView, squad_view};
 pub use tactics::{TacticsView, TitularView, tactics_view};

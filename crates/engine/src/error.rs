@@ -26,6 +26,8 @@ pub enum EngineError {
     ReplayDivergente,
     #[error("avanco bloqueado por itens urgentes da caixa de entrada: {0:?}")]
     Bloqueado(Vec<InboxItemId>),
+    #[error("estado invalido para a consulta: {0}")]
+    InvalidState(String),
     #[error("calibragem invalida: {0}")]
     CalibrationInvalid(String),
 }

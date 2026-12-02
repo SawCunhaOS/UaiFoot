@@ -37,6 +37,13 @@ export type CareerSummaryView = {
 	coachName: string | null,
 };
 
+/**  Data civil `camelCase` para a UI. */
+export type DateDto = {
+	year: number,
+	month: number,
+	day: number,
+};
+
 /**  Representacao de escudo de clube/selecao (pack ou gerado). */
 export type Escudo = { type: "pack"; data: {
 	packId: string,
@@ -77,6 +84,11 @@ export type ModoJogoDto = "carreira" | "livre";
 /**  Valor monetario em centavos (`|v| < 2^53`), seguro como `number` em JS. */
 export type MoneyCents = number;
 
+/**  Referencia a uma selecao pelo id. */
+export type NationRefDto = {
+	id: number,
+};
+
 /**  Pedido de novo jogo enviado via `GameClient.jogo.newGame`. */
 export type NewGameRequest = {
 	packId: string,
@@ -84,8 +96,35 @@ export type NewGameRequest = {
 	modo: ModoJogoDto,
 };
 
+/**  Quem comanda a selecao-alvo hoje. */
+export type OcupacaoCargoDto = {
+	tecnico: number,
+	/**  O proprio usuario ja assumiu o cargo. */
+	usuario: boolean,
+};
+
 /**  Padrao visual de camisa/escudo gerado. */
 export type PadraoVisual = "lisa" | "listras" | "faixa" | "diagonal" | "meio";
+
+/**
+ *  `ViewRequest::ProgressoSelecao`: reputacao do tecnico x exigida pela
+ *  selecao-alvo, situacao do cargo e quem o observa.
+ */
+export type ProgressoSelecaoDto = {
+	alvo: NationRefDto,
+	/**  Reputacao do tecnico somada ao bonus de nacionalidade do alvo. */
+	reputacaoAtual: number,
+	reputacaoExigida: number,
+	/**  `reputacao_exigida - reputacao_atual`, zero ao atingir o piso. */
+	faltante: number,
+	cargoOcupado: boolean,
+	/**  `None` com o cargo vago. */
+	ocupante: OcupacaoCargoDto | null,
+	/**  Fim do contrato do ocupante. */
+	ocupadoAte: DateDto | null,
+	/**  Por `(reputacao_exigida, nacao)`. */
+	observadoras: SelecaoObservadoraDto[],
+};
 
 /**  Metadados de um slot de save listado por `GameClient.saves.list()`. */
 export type SaveSlotMeta = {
@@ -103,6 +142,15 @@ export type SaveSlotMeta = {
 
 /**  Status de integridade/compatibilidade de um slot listado. */
 export type SaveSlotStatus = "ok" | "incompatibleVersion" | "corrupted";
+
+/**
+ *  Selecao que observa o tecnico: sua reputacao (com o bonus de
+ *  nacionalidade) alcanca a exigida.
+ */
+export type SelecaoObservadoraDto = {
+	nacao: NationRefDto,
+	reputacaoExigida: number,
+};
 
 /**  Preferencia de tema visual. */
 export type ThemePreference = "dark" | "light";

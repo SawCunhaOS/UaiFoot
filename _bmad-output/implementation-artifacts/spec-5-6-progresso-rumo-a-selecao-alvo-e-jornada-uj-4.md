@@ -2,7 +2,9 @@
 title: "Story 5.6: Progresso rumo à seleção-alvo e jornada UJ-4"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+followup_review_recommended: false
+baseline_revision: '7566314dd6f0747e0b2266ccdec6e8678de3db6a'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -62,6 +64,17 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-02 — Review pass
+- verdicts: 4 camadas, sobre o diff isolado da 5.6 (HEAD + hunks da 5.6).
+- findings:
+  - `[medium]` `patch` `ocupado_ate` tomava o maior `end_date` sem exigir contrato ativo — corrigido: filtra `c.ativo(world.data)`.
+  - `[medium]` `patch` bônus de nacionalidade e `ocupante.usuario` sem teste — adicionado `bonus_de_nacionalidade_e_usuario_no_cargo` (atual, faltante, usuário no cargo, data exata do contrato).
+  - `[medium]` `defer` view não está ligada a um despacho de host (`ViewRequest` não existe no código; views são funções) — a ligação com Tauri/web/UI cabe ao Epic 8.
+  - `[medium]` `defer` `observadoras` lista toda nação cuja exigência é atingida, sem exigir vaga nem excluir alvo/nação do usuário; reimplementa o filtro de `appointment.rs` — risco de divergir do convite real.
+  - `[low]` `defer` teste UJ-4 usa injeções (+800 de reputação, vaga forçada, amistoso conflitante) e IDs/slugs fixos; determinismo entre plataformas só verificado na mesma máquina; `ocupante` pelo primeiro clube da nação.
+  - `[low]` `reject` `ViewRequest::ProgressoSelecao` como variante — nome do spec inexistente; `progresso_selecao_view` cumpre o papel das demais views.
+  - `[low]` `reject` `faltante` redundante, `DateDto` duplicado — conveniência para a UI, sem dano.
+
 ## Design Notes
 
 A view `ProgressoSelecao` consolida dados já mantidos por `Coach` (seleção-alvo fixa e reputação inteira), `Contract` (empregador `Selecao(NationId)` e data de término) e `appointment.rs` (reputação mínima por força e critério de observação por proximidade ou nacionalidade), ordenando observadoras por `(reputacao_exigida, nation_id)` para saída determinística.
@@ -85,3 +98,12 @@ pub struct ProgressoSelecaoDto {
 - `cargo test -p uaifoot-engine national` -- expected: testes unitários dos DTOs e da view `ProgressoSelecao` passam sem warnings
 - `cargo test --test uj_core uj_4` -- expected: jornada UJ-4 executa do início ao conflito de agenda com hash `blake3` idêntico entre execuções
 - `cargo run -p uaifoot-cli -- bindings --check` -- expected: `app/ui/src/bindings.ts` sincronizado sem diff
+
+## Auto Run Result
+
+Status: done
+
+- Resumo: `progresso_selecao_view(&World)` (reputação atual × exigida, ocupante, prazo, seleções observadoras ordenadas) com DTOs `specta` e `EngineError::InvalidState`; `bindings.ts` regenerado; teste UJ-4 em `tests/uj_core.rs` com dupla execução e hash.
+- Revisão: 2 patches aplicados, demais deferidos/rejeitados. Follow-up recomendado: false.
+- Verificação: worktree isolado (HEAD + hunks da 5.6): fmt, clippy -D warnings, 554 testes em release e `bindings --check` passaram; `cargo deny` não rodado.
+- Riscos: view sem despacho de host; `observadoras` não exige vaga; `bindings.ts` do commit contém só os tipos da 5.6 (a 6.14 regenera os dela); commit feito a partir de worktree isolado porque a 6.14 edita os mesmos arquivos.

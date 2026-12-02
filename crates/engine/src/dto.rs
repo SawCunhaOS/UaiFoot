@@ -305,6 +305,70 @@ pub struct ViewMap {
     pub career: CareerSummaryView,
 }
 
+/// Data civil `camelCase` para a UI.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DateDto {
+    pub year: i32,
+    pub month: u8,
+    pub day: u8,
+}
+
+impl From<Date> for DateDto {
+    fn from(d: Date) -> Self {
+        Self {
+            year: d.year(),
+            month: d.month(),
+            day: d.day(),
+        }
+    }
+}
+
+/// Referencia a uma selecao pelo id.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct NationRefDto {
+    pub id: u32,
+}
+
+/// Quem comanda a selecao-alvo hoje.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct OcupacaoCargoDto {
+    pub tecnico: u32,
+    /// O proprio usuario ja assumiu o cargo.
+    pub usuario: bool,
+}
+
+/// Selecao que observa o tecnico: sua reputacao (com o bonus de
+/// nacionalidade) alcanca a exigida.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SelecaoObservadoraDto {
+    pub nacao: NationRefDto,
+    pub reputacao_exigida: u16,
+}
+
+/// `ViewRequest::ProgressoSelecao`: reputacao do tecnico x exigida pela
+/// selecao-alvo, situacao do cargo e quem o observa.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProgressoSelecaoDto {
+    pub alvo: NationRefDto,
+    /// Reputacao do tecnico somada ao bonus de nacionalidade do alvo.
+    pub reputacao_atual: u16,
+    pub reputacao_exigida: u16,
+    /// `reputacao_exigida - reputacao_atual`, zero ao atingir o piso.
+    pub faltante: u16,
+    pub cargo_ocupado: bool,
+    /// `None` com o cargo vago.
+    pub ocupante: Option<OcupacaoCargoDto>,
+    /// Fim do contrato do ocupante.
+    pub ocupado_ate: Option<DateDto>,
+    /// Por `(reputacao_exigida, nacao)`.
+    pub observadoras: Vec<SelecaoObservadoraDto>,
+}
+
 /// Registra todos os DTOs do protocolo para exportacao TypeScript via `specta`.
 pub fn export_types() -> Types {
     Types::default()
@@ -328,6 +392,11 @@ pub fn export_types() -> Types {
         .register::<CalendarSummaryView>()
         .register::<CareerSummaryView>()
         .register::<ViewMap>()
+        .register::<DateDto>()
+        .register::<NationRefDto>()
+        .register::<OcupacaoCargoDto>()
+        .register::<SelecaoObservadoraDto>()
+        .register::<ProgressoSelecaoDto>()
 }
 
 fn format_date(date: Date) -> String {
