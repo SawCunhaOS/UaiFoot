@@ -933,6 +933,32 @@ mod tests {
             vec!["mesIniciado".to_owned(), "viradaDeTemporada".to_owned()]
         );
 
+        // Toda chave de interrupcao oferecida pela UI faz round-trip pela view
+        for key in [
+            "mesIniciado",
+            "viradaDeTemporada",
+            "jogadorLesionado",
+            "reuniaoDeAlerta",
+            "ultimatoDado",
+            "protestoDaTorcida",
+            "tecnicoDemitido",
+            "tecnicoContratado",
+            "conviteDeSelecao",
+            "janelaDeConvocacao",
+        ] {
+            apply_user_command_dto(
+                &mut session,
+                UserCommandDto::DefinirOpcao {
+                    chave: "interrupcoes".to_owned(),
+                    valor: key.to_owned(),
+                },
+            )?;
+            let raw = serialize_view(Some(&session), ViewKey::Settings)?;
+            let view: SettingsView = serde_json::from_str(&raw)?;
+            let adj = view.adjustable.ok_or("adjustable ausente")?;
+            assert_eq!(adj.interrupcoes, vec![key.to_owned()]);
+        }
+
         // Fixas sempre recusadas com ImmutableOption
         for fixed_key in ["pack", "packId", "seed", "modo", "selecaoAlvo"] {
             let err = apply_user_command_dto(

@@ -55,7 +55,7 @@ export function NovoJogoWizard({ FichaStep, onCreated }: NovoJogoWizardProps) {
   const patchDraft = useUiStore((s) => s.patchDraft);
   const resetDraft = useUiStore((s) => s.resetDraft);
   const setSession = useSessionStore((s) => s.setSession);
-  const [etapa, setEtapa] = useState<Etapa>('pack');
+  const [etapaSalva, setEtapa] = useState<Etapa>('pack');
   const [copia, setCopia] = useState<'ok' | 'falha' | null>(null);
   const packId = useId();
   const seedId = useId();
@@ -69,7 +69,15 @@ export function NovoJogoWizard({ FichaStep, onCreated }: NovoJogoWizardProps) {
   }, [patchDraft]);
 
   const etapas: Etapa[] = draft.mode === 'carreira' ? ['pack', 'ficha', 'opcoes', 'criar'] : ['pack', 'opcoes', 'criar'];
+  // modo livre estando em 'ficha': a etapa deixa de existir, volta para 'pack'
+  const etapa: Etapa = etapas.includes(etapaSalva) ? etapaSalva : 'pack';
   const idx = etapas.indexOf(etapa);
+  const { reset: resetCriacao } = mutation;
+
+  // erro de criacao antigo nao vale para outro rascunho/etapa
+  useEffect(() => {
+    resetCriacao();
+  }, [draft, etapa, resetCriacao]);
   const fichaLocalErro = draft.mode === 'carreira' ? validarFichaLocal(draft) : null;
   const preview = useNewGamePreview(
     draft,
@@ -83,7 +91,7 @@ export function NovoJogoWizard({ FichaStep, onCreated }: NovoJogoWizardProps) {
     const msg = err instanceof Error ? err.message : String(err);
     if (msg.includes('ficha.pontos_invalidos'))
       return t('erroPontosInvalidos', { total: FICHA_TOTAL_PONTOS });
-    if (msg.includes('ausente ou ilegivel') || msg.includes('pack'))
+    if (msg.includes('ausente ou ilegivel'))
       return t('erroPackAusente');
     return t('erroEngine', { mensagem: msg });
   };

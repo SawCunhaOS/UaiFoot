@@ -56,6 +56,12 @@ pub async fn view_json(engine: State<'_, EngineHandle>, key: ViewKey) -> Result<
 /// Le `<dir de packs>/<pack_id>.uaipack` (`UAIFOOT_PACKS_DIR` ou `./packs`).
 /// O `pack_id` e so um nome de arquivo: separadores e `..` sao recusados.
 fn read_pack(pack_id: &str) -> Result<Vec<u8>, EngineThreadError> {
+    let dir =
+        std::env::var_os("UAIFOOT_PACKS_DIR").map_or_else(|| PathBuf::from("packs"), PathBuf::from);
+    read_pack_in(&dir, pack_id)
+}
+
+fn read_pack_in(dir: &std::path::Path, pack_id: &str) -> Result<Vec<u8>, EngineThreadError> {
     let unavailable = || EngineThreadError::PackUnavailable(pack_id.to_owned());
     let nome_valido = !pack_id.is_empty()
         && pack_id
@@ -65,7 +71,6 @@ fn read_pack(pack_id: &str) -> Result<Vec<u8>, EngineThreadError> {
     if !nome_valido {
         return Err(unavailable());
     }
-    let dir = std::env::var_os("UAIFOOT_PACKS_DIR").map_or_else(|| PathBuf::from("packs"), PathBuf::from);
     std::fs::read(dir.join(format!("{pack_id}.uaipack"))).map_err(|_| unavailable())
 }
 
@@ -289,4 +294,29 @@ pub async fn settings_set_json(
         .await
         .map_err(|e| format!("falha ao gravar configuracoes globais: {e}"))?
         .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn read_pack_recusa_nomes_invalidos_e_arquivo_ausente() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let dir = std::env::temp_dir().join(format!("uaifoot-packs-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join("ok.uaipack"), b"bytes")?;
+        assert_eq!(read_pack_in(&dir, "ok")?, b"bytes");
+        for ruim in ["../x", "a/b", "", "..", "ausente"] {
+            assert!(
+                matches!(
+                    read_pack_in(&dir, ruim),
+                    Err(EngineThreadError::PackUnavailable(_))
+                ),
+                "{ruim:?}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
 }

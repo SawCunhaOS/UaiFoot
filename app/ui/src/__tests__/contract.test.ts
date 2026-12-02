@@ -377,3 +377,71 @@ describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
     withError.unmount();
   });
 });
+
+describe('previewNewGame e settings.update nos clients reais', () => {
+  const preview = {
+    previsao: { reputacao: 1200, soma: 30 },
+    competicoes: [{ id: 'serie-d', nome: 'Série D', varDisponivel: true }],
+  };
+  const req: NewGameRequest = { packId: 'sample-2027', seed: '42', modo: 'livre' };
+
+  it('previewNewGame usa preview_new_game_json/reqJson e faz parse do JSON nos dois clients', async () => {
+    const calls: Array<{ cmd: string; args?: Record<string, unknown> }> = [];
+    const tauri = new TauriClient(async (cmd, args) => {
+      calls.push({ cmd, ...(args ? { args } : {}) });
+      return JSON.stringify(preview) as never;
+    });
+    const sent: WorkerRequest[] = [];
+    const worker = new WorkerClient(() =>
+      createMockWorker((r) => {
+        sent.push(r);
+        return { id: r.id, ok: true, payload: JSON.stringify(preview) };
+      }),
+    );
+    expect(await tauri.jogo.previewNewGame(req)).toEqual(preview);
+    expect(await worker.jogo.previewNewGame?.(req)).toEqual(preview);
+    expect(calls).toEqual([
+      { cmd: 'preview_new_game_json', args: { reqJson: JSON.stringify(req) } },
+    ]);
+    expect(sent[0]).toMatchObject({
+      method: 'preview_new_game_json',
+      payload: JSON.stringify(req),
+    });
+  });
+
+  it('TauriClient.settings.update preserva threads/savesDir e limpa threads com undefined', async () => {
+    const stored = { language: 'pt-BR', theme: 'dark', fontScale: 1, liveSpeed: 1, threads: 4, savesDir: '/saves' };
+    const sets: Array<Record<string, unknown>> = [];
+    const tauri = new TauriClient(async (cmd, args) => {
+      if (cmd === 'settings_get_json') return JSON.stringify(stored) as never;
+      if (cmd === 'settings_set_json') sets.push(JSON.parse(args?.nextJson as string));
+      return undefined as never;
+    });
+    await tauri.settings.update({ theme: 'light' });
+    expect(sets[0]).toMatchObject({ theme: 'light', threads: 4, savesDir: '/saves' });
+    await tauri.settings.update({ threads: undefined });
+    expect(sets[1]).not.toHaveProperty('threads');
+    expect(sets[1]).toMatchObject({ savesDir: '/saves' });
+  });
+
+  it('WorkerClient.settings.update descarta threads e savesDir', async () => {
+    const sets: Array<Record<string, unknown>> = [];
+    const worker = new WorkerClient(() =>
+      createMockWorker((r) => {
+        if (r.method === 'settings_get_json') {
+          return {
+            id: r.id,
+            ok: true,
+            payload: JSON.stringify({ theme: 'dark', fontScale: 1, threads: 4, savesDir: '/saves' }),
+          };
+        }
+        if (r.method === 'settings_set_json') sets.push(JSON.parse(r.payload ?? '{}'));
+        return { id: r.id, ok: true };
+      }),
+    );
+    await worker.settings.update({ theme: 'light', threads: 8, savesDir: '/outra' });
+    expect(sets[0]).toMatchObject({ theme: 'light' });
+    expect(sets[0]).not.toHaveProperty('threads');
+    expect(sets[0]).not.toHaveProperty('savesDir');
+  });
+});

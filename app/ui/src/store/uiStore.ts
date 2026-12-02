@@ -53,6 +53,14 @@ interface UiState {
 
 export const useUiStore = create<UiState>((set) => ({
   draft: INITIAL_NEW_GAME_DRAFT,
-  patchDraft: (patch) => set((s) => ({ draft: { ...s.draft, ...patch } })),
+  patchDraft: (patch) =>
+    set((s) => {
+      const draft = { ...s.draft, ...patch };
+      // VAR e por competicao do pack: trocar de pack invalida as escolhas
+      if (patch.packId !== undefined && patch.packId !== s.draft.packId) {
+        draft.options = { ...draft.options, varPorCompeticao: {} };
+      }
+      return { draft };
+    }),
   resetDraft: () => set({ draft: INITIAL_NEW_GAME_DRAFT }),
 }));

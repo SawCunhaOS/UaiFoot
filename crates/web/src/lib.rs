@@ -540,6 +540,26 @@ mod host_tests {
     }
 
     #[test]
+    fn definir_opcao_reflete_na_view_e_chave_fixa_e_recusada()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let _reset = SessionResetGuard;
+        new_game_json_inner(
+            r#"{"packId":"mini","seed":"42","modo":"livre"}"#,
+            &load_mini_pack_bytes()?,
+        )?;
+        send_command_json_inner(r#"{"type":"definirOpcao","data":{"chave":"caos","valor":"80"}}"#)?;
+        let view: serde_json::Value = serde_json::from_str(&view_json_inner("\"settings\"")?)?;
+        assert_eq!(view["adjustable"]["caos"], 80);
+        assert!(matches!(
+            send_command_json_inner(
+                r#"{"type":"definirOpcao","data":{"chave":"seed","valor":"1"}}"#
+            ),
+            Err(WebError::Engine(_))
+        ));
+        Ok(())
+    }
+
+    #[test]
     fn saves_load_and_encode_roundtrip_preserves_date_and_blake3_hash()
     -> Result<(), Box<dyn std::error::Error>> {
         let _reset = SessionResetGuard;

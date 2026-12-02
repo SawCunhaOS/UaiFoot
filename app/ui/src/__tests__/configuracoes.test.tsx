@@ -315,6 +315,7 @@ describe('ConfiguracoesScreen — Desktop vs Navegador', () => {
     });
 
     fireEvent.change(screen.getByTestId('chaos-slider'), { target: { value: '82' } });
+    fireEvent.pointerUp(screen.getByTestId('chaos-slider'));
     await waitFor(() => {
       expect(sentCommands).toContainEqual({
         type: 'definirOpcao',
@@ -347,11 +348,15 @@ describe('ConfiguracoesScreen — Desktop vs Navegador', () => {
 
     fireEvent.click(screen.getByTestId('global-theme-light'));
     expect(document.documentElement.dataset.theme).toBe('light');
+    await waitFor(() => expect(screen.getByTestId('global-font-scale-1_25')).toBeEnabled());
 
     fireEvent.click(screen.getByTestId('global-font-scale-1_25'));
     expect(document.documentElement.style.getPropertyValue('--font-scale')).toBe('1.25');
+    await waitFor(() => expect(screen.getByTestId('global-live-speed-4')).toBeEnabled());
 
     fireEvent.click(screen.getByTestId('global-live-speed-4'));
+    await waitFor(() => expect(screen.getByTestId('global-threads-input')).toBeEnabled());
+    await waitFor(() => expect(screen.getByTestId('global-desktop-save-btn')).toBeEnabled());
     fireEvent.change(screen.getByTestId('global-threads-input'), { target: { value: '8' } });
     fireEvent.change(screen.getByTestId('global-saves-dir-input'), {
       target: { value: '/dados/uaifoot' },
@@ -368,6 +373,7 @@ describe('ConfiguracoesScreen — Desktop vs Navegador', () => {
         savesDir: '/dados/uaifoot',
       });
     });
+    expect(await screen.findByRole('status')).toHaveTextContent(/reiniciar/);
   });
 
   it('exibe toast i18n de erro quando falha ao salvar configuracoes globais', async () => {
@@ -384,6 +390,82 @@ describe('ConfiguracoesScreen — Desktop vs Navegador', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Não foi possível salvar as configurações globais.');
+    // tema volta ao valor anterior quando o host recusa
+    expect(document.documentElement.dataset.theme).toBe('dark');
+  });
+
+  it('desabilita os controles globais enquanto a gravacao esta pendente', async () => {
+    let liberar: () => void = () => undefined;
+    const { client } = createMockGameClient({
+      capabilities: { supportsThreads: false, supportsCustomSavesDir: false },
+      settingsView: ACTIVE_SAVE_VIEW,
+      onSettingsUpdate: () => new Promise<void>((r) => (liberar = r)),
+    });
+    renderWithProviders(client, createElement(ConfiguracoesScreen));
+    await screen.findByTestId('settings-global-section');
+    fireEvent.click(screen.getByTestId('global-theme-light'));
+    await waitFor(() => expect(screen.getByTestId('global-theme-dark')).toBeDisabled());
+    expect(screen.getByTestId('global-live-speed-2')).toBeDisabled();
+    expect(screen.getByTestId('global-language-select')).toBeDisabled();
+    liberar();
+    await waitFor(() => expect(screen.getByTestId('global-theme-dark')).toBeEnabled());
+  });
+
+  it('caos so e enviado ao soltar, sem travar o slider, e o rascunho e limpo no sucesso e no erro', async () => {
+    let falhar = false;
+    let liberar: () => void = () => undefined;
+    const { client, sentCommands } = createMockGameClient({
+      capabilities: { supportsThreads: false, supportsCustomSavesDir: false },
+      settingsView: ACTIVE_SAVE_VIEW,
+      onSend: () => {
+        if (falhar) throw new Error('recusado');
+        return new Promise<void>((r) => (liberar = r));
+      },
+    });
+    renderWithProviders(client, createElement(ConfiguracoesScreen));
+    const slider = await screen.findByTestId('chaos-slider');
+    fireEvent.change(slider, { target: { value: '70' } });
+    fireEvent.change(slider, { target: { value: '82' } });
+    expect(sentCommands).toHaveLength(0);
+    expect(screen.getByTestId('chaos-value')).toHaveTextContent('82');
+    fireEvent.pointerUp(slider);
+    await waitFor(() => expect(sentCommands).toHaveLength(1));
+    expect(slider).toBeEnabled();
+    expect(screen.getByTestId('chaos-value')).toHaveTextContent('82');
+    liberar();
+    await waitFor(() => expect(screen.getByTestId('chaos-value')).toHaveTextContent('50'));
+
+    falhar = true;
+    fireEvent.change(slider, { target: { value: '90' } });
+    fireEvent.blur(slider);
+    await waitFor(() => expect(screen.getByTestId('chaos-value')).toHaveTextContent('50'));
+    expect(sentCommands).toHaveLength(2);
+  });
+
+  it('interrupcoes usam a lista fresca do motor ao montar o comando', async () => {
+    const { client, sentCommands } = createMockGameClient({
+      capabilities: { supportsThreads: false, supportsCustomSavesDir: false },
+      settingsView: ACTIVE_SAVE_VIEW,
+    });
+    let chamadas = 0;
+    client.jogo.view = (async () => {
+      chamadas += 1;
+      const interrupcoes =
+        chamadas === 1 ? ['viradaDeTemporada'] : ['viradaDeTemporada', 'jogadorLesionado'];
+      return {
+        ...ACTIVE_SAVE_VIEW,
+        adjustable: { ...ACTIVE_SAVE_VIEW.adjustable, interrupcoes },
+      } as never;
+    }) as GameClient['jogo']['view'];
+    renderWithProviders(client, createElement(ConfiguracoesScreen));
+    fireEvent.click(await screen.findByTestId('interrupt-toggle-mesIniciado'));
+    await waitFor(() => expect(sentCommands).toHaveLength(1));
+    const cmd = sentCommands[0];
+    expect(cmd?.type === 'definirOpcao' && JSON.parse(cmd.data.valor)).toEqual([
+      'viradaDeTemporada',
+      'jogadorLesionado',
+      'mesIniciado',
+    ]);
   });
 
   it('no navegador oculta threads e pasta de saves, e sem save ativo exibe somente globais', async () => {

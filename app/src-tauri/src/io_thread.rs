@@ -326,11 +326,7 @@ impl IoHandle {
         reply_rx.recv().map_err(|_| IoError::Disconnected)?
     }
 
-    pub fn save_slot(
-        &self,
-        name: String,
-        snapshot: SaveSnapshot,
-    ) -> Result<SaveSlotMeta, IoError> {
+    pub fn save_slot(&self, name: String, snapshot: SaveSnapshot) -> Result<SaveSlotMeta, IoError> {
         let (reply_tx, reply_rx) = mpsc::channel();
         self.tx
             .send(IoRequest::SaveSlot {
@@ -1195,8 +1191,8 @@ mod tests {
     }
 
     #[test]
-    fn ipc_error_serializes_camel_case_json_for_all_codes()
-    -> Result<(), Box<dyn std::error::Error>> {
+    fn ipc_error_serializes_camel_case_json_for_all_codes() -> Result<(), Box<dyn std::error::Error>>
+    {
         let incompat = IoError::Save(SaveError::VersaoIncompativel {
             encontrada: 99,
             esperada: FORMAT_VERSION,
@@ -1224,10 +1220,7 @@ mod tests {
             ),
             (IoError::SaveNotFound("x".to_owned()), "not_found"),
             (IoError::InvalidSlotId("../x".to_owned()), "invalid_slot"),
-            (
-                IoError::Io(std::io::Error::other("disk full")),
-                "io_error",
-            ),
+            (IoError::Io(std::io::Error::other("disk full")), "io_error"),
             (IoError::Disconnected, "internal"),
         ];
 
@@ -1293,7 +1286,8 @@ mod tests {
         io.export_save_to_path(saved.id.clone(), export_path.clone())?;
         assert!(export_path.exists());
 
-        let imported = io.import_save_from_path(export_path.clone(), Some("Importado".to_owned()))?;
+        let imported =
+            io.import_save_from_path(export_path.clone(), Some("Importado".to_owned()))?;
         assert_eq!(imported.name, "Importado");
         assert_eq!(imported.pack_id, "sample-2027");
         assert_eq!(io.list_saves()?.len(), 2);

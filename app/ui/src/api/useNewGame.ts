@@ -1,4 +1,5 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { useGameClient } from '@/client/GameClient';
 import type { NewGameRequest } from '@/client/types';
 import type { NewGameDraft } from '@/store/uiStore';
@@ -23,12 +24,25 @@ export function buildNewGameRequest(d: NewGameDraft): NewGameRequest {
   };
 }
 
+const PREVIEW_DEBOUNCE_MS = 300;
+
+function useDebounced<T>(value: T, ms: number): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(id);
+  }, [value, ms]);
+  return v;
+}
+
 /** `PrevisaoReputacao` e competicoes do pack, sempre calculadas pelo motor. */
 export function useNewGamePreview(draft: NewGameDraft, enabled: boolean) {
   const client = useGameClient();
-  const req = buildNewGameRequest(draft);
+  const nome = useDebounced(draft.coachName, PREVIEW_DEBOUNCE_MS);
+  const req = buildNewGameRequest({ ...draft, coachName: nome });
   return useQuery({
     queryKey: ['new-game-preview', req.packId, req.modo, req.coach ?? null],
+    placeholderData: keepPreviousData,
     queryFn: () => {
       if (!client.jogo.previewNewGame) {
         throw new Error('previa do novo jogo indisponivel neste host');

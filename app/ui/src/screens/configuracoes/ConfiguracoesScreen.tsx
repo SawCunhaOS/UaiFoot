@@ -116,14 +116,25 @@ export function ConfiguracoesScreen() {
     },
   });
 
+  const globalBusy = updateGlobalMutation.isPending;
+
+  // aplica na hora e volta ao valor anterior se o host recusar
   const handleThemeChange = (nextTheme: ThemePreference) => {
+    const previous = themeCtx?.theme;
     themeCtx?.setTheme(nextTheme);
-    updateGlobalMutation.mutate({ theme: nextTheme });
+    updateGlobalMutation.mutate(
+      { theme: nextTheme },
+      { onError: () => previous && themeCtx?.setTheme(previous) },
+    );
   };
 
   const handleFontScaleChange = (nextScale: number) => {
+    const previous = themeCtx?.fontScale;
     themeCtx?.setFontScale(nextScale);
-    updateGlobalMutation.mutate({ fontScale: nextScale });
+    updateGlobalMutation.mutate(
+      { fontScale: nextScale },
+      { onError: () => previous !== undefined && themeCtx?.setFontScale(previous) },
+    );
   };
 
   const handleLiveSpeedChange = (nextSpeed: LiveSpeedOption) => {
@@ -156,6 +167,7 @@ export function ConfiguracoesScreen() {
       onSuccess: () => {
         setThreadsDraft(null);
         setSavesDirDraft(null);
+        setToast({ tone: 'success', message: t('global.restartNotice') });
       },
     });
   };
@@ -167,17 +179,34 @@ export function ConfiguracoesScreen() {
     });
   };
 
+  // o arrasto so atualiza o rascunho local; o valor vai ao motor ao soltar/sair
   const handleChaosCommit = (value: number) => {
     const clamped = Math.max(0, Math.min(100, Math.round(value)));
+    if (clamped === settingsViewQuery.data?.adjustable?.caos) {
+      setChaosDraft(null);
+      return;
+    }
     setChaosDraft(clamped);
-    sendOptionMutation.mutate({
-      chave: 'caos',
-      valor: String(clamped),
-    });
+    sendOptionMutation.mutate(
+      { chave: 'caos', valor: String(clamped) },
+      { onSuccess: () => setChaosDraft(null), onError: () => setChaosDraft(null) },
+    );
   };
 
-  const handleToggleInterrupt = (eventKey: string, checked: boolean) => {
-    const current = settingsViewQuery.data?.adjustable?.interrupcoes ?? [];
+  const handleToggleInterrupt = async (eventKey: string, checked: boolean) => {
+    // lista fresca: dois cliques rapidos nao podem sobrescrever um ao outro
+    const fresh = await queryClient
+      .fetchQuery({
+        queryKey: ['jogo', 'view', 'settings'],
+        queryFn: () => client.jogo.view('settings'),
+        staleTime: 0,
+      })
+      .catch(() => null);
+    if (!fresh) {
+      setToast({ tone: 'danger', message: t('adjustable.errorToast') });
+      return;
+    }
+    const current = fresh.adjustable?.interrupcoes ?? [];
     const nextSet = new Set(current);
     if (checked) {
       nextSet.add(eventKey);
@@ -335,8 +364,10 @@ export function ConfiguracoesScreen() {
               step={1}
               data-testid="chaos-slider"
               value={chaosDraft ?? settingsView.adjustable.caos}
-              disabled={sendOptionMutation.isPending}
-              onChange={(ev) => handleChaosCommit(Number(ev.target.value))}
+              onChange={(ev) => setChaosDraft(Number(ev.target.value))}
+              onPointerUp={(ev) => handleChaosCommit(Number(ev.currentTarget.value))}
+              onKeyUp={(ev) => handleChaosCommit(Number(ev.currentTarget.value))}
+              onBlur={(ev) => handleChaosCommit(Number(ev.currentTarget.value))}
             />
             <p className="uaifoot-muted">{t('adjustable.chaosHint')}</p>
           </div>
@@ -372,7 +403,7 @@ export function ConfiguracoesScreen() {
                       data-testid={`interrupt-toggle-${eventKey}`}
                       checked={checked}
                       disabled={sendOptionMutation.isPending}
-                      onChange={(ev) => handleToggleInterrupt(eventKey, ev.target.checked)}
+                      onChange={(ev) => void handleToggleInterrupt(eventKey, ev.target.checked)}
                     />
                     <span>{t(`adjustable.events.${eventKey}`)}</span>
                   </label>
@@ -423,6 +454,7 @@ export function ConfiguracoesScreen() {
             id={languageId}
             data-testid="global-language-select"
             value={globalSettings.language}
+            disabled={globalBusy}
             onChange={(ev) => handleLanguageChange(ev.target.value)}
           >
             <option value="pt-BR">{t('global.languages.pt-BR')}</option>
@@ -439,6 +471,7 @@ export function ConfiguracoesScreen() {
                 data-testid={`global-theme-${mode}`}
                 className={activeTheme === mode ? 'uaifoot-btn-active' : undefined}
                 aria-pressed={activeTheme === mode}
+                disabled={globalBusy}
                 onClick={() => handleThemeChange(mode)}
               >
                 {t(`global.themes.${mode}`)}
@@ -459,6 +492,7 @@ export function ConfiguracoesScreen() {
                   data-testid={`global-font-scale-${String(scale).replace('.', '_')}`}
                   className={isSelected ? 'uaifoot-btn-active' : undefined}
                   aria-pressed={isSelected}
+                  disabled={globalBusy}
                   onClick={() => handleFontScaleChange(scale)}
                 >
                   {t(`global.fontScales.${scale}`)}
@@ -478,6 +512,7 @@ export function ConfiguracoesScreen() {
                 data-testid={`global-live-speed-${speed}`}
                 className={globalSettings.liveSpeed === speed ? 'uaifoot-btn-active' : undefined}
                 aria-pressed={globalSettings.liveSpeed === speed}
+                disabled={globalBusy}
                 onClick={() => handleLiveSpeedChange(speed)}
               >
                 {t(`global.liveSpeeds.${speed}`)}
@@ -525,6 +560,7 @@ export function ConfiguracoesScreen() {
                 type="button"
                 className="uaifoot-btn-primary"
                 data-testid="global-desktop-save-btn"
+                disabled={globalBusy}
                 onClick={handleDesktopSave}
               >
                 {t('global.applyDesktopAction')}

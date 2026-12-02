@@ -160,7 +160,12 @@ function parseFallbackSettings(nextJson: string): AppSettings {
     throw new SyntaxError(`Tema invalido nas configuracoes: ${String(theme)}`);
   }
   const fontScale = candidate.fontScale;
-  if (typeof fontScale !== 'number' || !Number.isFinite(fontScale)) {
+  if (
+    typeof fontScale !== 'number' ||
+    !Number.isFinite(fontScale) ||
+    fontScale < 0.85 ||
+    fontScale > 1.35
+  ) {
     throw new SyntaxError(`Escala de fonte invalida nas configuracoes: ${String(fontScale)}`);
   }
   const sanitized: AppSettings = { theme, fontScale };
@@ -417,10 +422,10 @@ export async function handleRequest(
         try {
           const persisted = await getSettingsStorage(deps.settingsStorage).getSettings();
           if (persisted) {
-            return { payload: JSON.stringify(persisted) };
+            return { payload: JSON.stringify(parseFallbackSettings(JSON.stringify(persisted))) };
           }
         } catch {
-          // Fallback para estado em memoria/WASM se IndexedDB indisponivel
+          // Fallback para memoria/WASM se o IndexedDB estiver indisponivel ou o registro invalido
         }
       }
       return {
@@ -431,11 +436,12 @@ export async function handleRequest(
       const nextJson = req.payload ?? '{}';
       const sanitized = parseFallbackSettings(nextJson);
       const sanitizedJson = JSON.stringify(sanitized);
-      if (deps.settingsStorage || hasIndexedDb()) {
-        await getSettingsStorage(deps.settingsStorage).putSettings(sanitized);
-      }
+      // WASM primeiro: se recusar, o IndexedDB nao guarda o que o motor nao aceitou
       if (wasm) {
         wasm.settings_set_json(sanitizedJson);
+      }
+      if (deps.settingsStorage || hasIndexedDb()) {
+        await getSettingsStorage(deps.settingsStorage).putSettings(sanitized);
       }
       fallbackSettings = sanitized;
       return {};

@@ -193,10 +193,18 @@ pub fn new_game_from_request(
                 .world
                 .competicoes
                 .iter()
-                .find(|(_, c)| c.def.id == v.competicao_id && c.def.var_disponivel);
-            if let Some((id, _)) = alvo {
-                cmds.push((format!("var:{}", id.0), v.ativo.to_string()));
+                .find(|(_, c)| c.def.id == v.competicao_id);
+            let Some((id, comp)) = alvo else {
+                return Err(CoreError::NotFound {
+                    kind: "competicao",
+                    id: 0,
+                }
+                .into());
+            };
+            if !comp.def.var_disponivel {
+                return Err(CoreError::VarUnavailableForCompetition { competicao: id.0 }.into());
             }
+            cmds.push((format!("var:{}", id.0), v.ativo.to_string()));
         }
         for (chave, valor) in cmds {
             apply_user_command_dto(&mut session, UserCommandDto::DefinirOpcao { chave, valor })?;
@@ -283,6 +291,58 @@ mod tests {
         assert_eq!(coach, previa.reputacao);
         assert!(preview_new_game(&bytes, &req(6)).is_err());
         assert!(new_game_from_request(&bytes, &req(6)).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn options_do_pedido_sao_aplicadas_na_sessao() -> TestResult {
+        let bytes = pack()?;
+        let preview = preview_new_game(&bytes, &req(5))?;
+        let var = preview
+            .competicoes
+            .iter()
+            .find(|c| c.var_disponivel)
+            .ok_or("sem competicao com VAR")?;
+        let mut r = req(5);
+        let op = r.options.as_mut().ok_or("sem options")?;
+        op.interrupcoes = vec!["mesIniciado".to_owned()];
+        op.var_por_competicao = vec![VarChoiceDto {
+            competicao_id: var.id.clone(),
+            ativo: false,
+        }];
+        let session = new_game_from_request(&bytes, &r)?;
+        let raw = crate::dto::serialize_view(Some(&session), crate::dto::ViewKey::Settings)?;
+        let view: crate::dto::SettingsView = serde_json::from_str(&raw)?;
+        let adj = view.adjustable.ok_or("sem ajustaveis")?;
+        assert_eq!(adj.caos, 80);
+        assert_eq!(adj.autosave_dias, 3);
+        assert_eq!(adj.interrupcoes, vec!["mesIniciado".to_owned()]);
+        let v = adj
+            .var_por_competicao
+            .iter()
+            .find(|v| v.name == var.nome)
+            .ok_or("sem VAR na view")?;
+        assert!(!v.enabled);
+        Ok(())
+    }
+
+    #[test]
+    fn var_de_competicao_desconhecida_ou_sem_var_e_recusado() -> TestResult {
+        let bytes = pack()?;
+        let preview = preview_new_game(&bytes, &req(5))?;
+        let sem_var = preview
+            .competicoes
+            .iter()
+            .find(|c| !c.var_disponivel)
+            .ok_or("sem competicao sem VAR")?;
+        for id in ["nao-existe", sem_var.id.as_str()] {
+            let mut r = req(5);
+            r.options.as_mut().ok_or("sem options")?.var_por_competicao = vec![VarChoiceDto {
+                competicao_id: id.to_owned(),
+                ativo: true,
+            }];
+            assert!(new_game_from_request(&bytes, &r).is_err(), "{id}");
+        }
         Ok(())
     }
 

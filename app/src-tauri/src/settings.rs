@@ -18,6 +18,7 @@ use uaifoot_engine::dto::AppSettings;
 const SETTINGS_FILE_NAME: &str = "desktop-settings.json";
 const MIN_FONT_SCALE: f64 = 0.85;
 const MAX_FONT_SCALE: f64 = 1.35;
+const MAX_THREADS: u16 = 64;
 
 /// Configuracoes globais do aplicativo no host desktop (mesmo contrato JSON de `AppSettings`).
 pub type GlobalSettings = AppSettings;
@@ -65,7 +66,9 @@ pub fn default_config_dir() -> PathBuf {
 pub fn validate_global_settings(mut next: GlobalSettings) -> Result<GlobalSettings, SettingsError> {
     let language = next.language.trim();
     if language.is_empty() {
-        return Err(SettingsError::Invalid("idioma nao pode ser vazio".to_owned()));
+        return Err(SettingsError::Invalid(
+            "idioma nao pode ser vazio".to_owned(),
+        ));
     }
     if language != "pt-BR" {
         return Err(SettingsError::Invalid(format!(
@@ -92,16 +95,21 @@ pub fn validate_global_settings(mut next: GlobalSettings) -> Result<GlobalSettin
     }
 
     if let Some(threads) = next.threads
-        && threads == 0
+        && !(1..=MAX_THREADS).contains(&threads)
     {
-        return Err(SettingsError::Invalid(
-            "numero de threads deve ser maior que zero".to_owned(),
-        ));
+        return Err(SettingsError::Invalid(format!(
+            "numero de threads fora da faixa (1..={MAX_THREADS}): {threads}"
+        )));
     }
 
     if let Some(dir) = next.saves_dir.take() {
         let trimmed = dir.trim();
         if !trimmed.is_empty() {
+            if !Path::new(trimmed).is_absolute() {
+                return Err(SettingsError::Invalid(format!(
+                    "pasta de saves deve ser um caminho absoluto: `{trimmed}`"
+                )));
+            }
             next.saves_dir = Some(trimmed.to_owned());
         }
     }
@@ -112,13 +120,32 @@ pub fn validate_global_settings(mut next: GlobalSettings) -> Result<GlobalSettin
 /// Carrega `GlobalSettings` de `config_dir` (retorna padrao se ausente ou invalido).
 pub fn load_global_settings(config_dir: &Path) -> GlobalSettings {
     let path = config_dir.join(SETTINGS_FILE_NAME);
-    let Ok(raw) = fs::read_to_string(path) else {
+    let Ok(raw) = fs::read_to_string(&path) else {
         return GlobalSettings::default();
     };
-    let Ok(parsed) = serde_json::from_str::<GlobalSettings>(&raw) else {
-        return GlobalSettings::default();
-    };
-    validate_global_settings(parsed).unwrap_or_default()
+    let parsed = serde_json::from_str::<GlobalSettings>(&raw)
+        .map_err(|e| e.to_string())
+        .and_then(|p| validate_global_settings(p).map_err(|e| e.to_string()));
+    match parsed {
+        Ok(settings) => settings,
+        Err(motivo) => {
+            let bak = config_dir.join(format!("{SETTINGS_FILE_NAME}.bak"));
+            let movido = fs::rename(&path, &bak).is_ok();
+            // ponytail: stderr basta; sem crate de log no host
+            #[allow(clippy::print_stderr)] // borda imperativa do host desktop
+            {
+                eprintln!(
+                    "uaifoot: configuracoes globais invalidas ({motivo}); usando padroes{}",
+                    if movido {
+                        " e guardando o arquivo em .bak"
+                    } else {
+                        ""
+                    }
+                );
+            }
+            GlobalSettings::default()
+        }
+    }
 }
 
 /// Grava `GlobalSettings` atomicamente em `config_dir/desktop-settings.json`
@@ -196,11 +223,12 @@ impl SettingsStore {
     /// Valida, grava atomicamente em disco e atualiza o estado em memoria.
     pub fn set_json(&self, next_json: &str) -> Result<GlobalSettings, SettingsError> {
         let parsed: GlobalSettings = serde_json::from_str(next_json)?;
-        let saved = save_global_settings(&self.config_dir, &parsed)?;
+        // o lock cobre disco + memoria: sem janela de divergencia entre threads
         let mut guard = self
             .current
             .lock()
             .map_err(|_| SettingsError::LockPoisoned)?;
+        let saved = save_global_settings(&self.config_dir, &parsed)?;
         *guard = saved.clone();
         Ok(saved)
     }
@@ -275,6 +303,78 @@ mod tests {
     }
 
     #[test]
+    fn arquivo_corrompido_vira_bak_e_usa_padroes() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = temp_config_dir("bak");
+        fs::create_dir_all(&dir)?;
+        let bak = dir.join(format!("{SETTINGS_FILE_NAME}.bak"));
+        fs::write(&bak, "antigo")?;
+        for ruim in [
+            "{invalido",
+            r#"{"language":"pt-BR","theme":"dark","fontScale":9.0,"liveSpeed":1}"#,
+        ] {
+            fs::write(dir.join(SETTINGS_FILE_NAME), ruim)?;
+            assert_eq!(load_global_settings(&dir), GlobalSettings::default());
+            assert!(!dir.join(SETTINGS_FILE_NAME).exists());
+            assert_eq!(fs::read_to_string(&bak)?, ruim);
+        }
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn valida_threads_e_pasta_absoluta() {
+        let base = GlobalSettings::default();
+        for threads in [0, 65] {
+            let r = validate_global_settings(GlobalSettings {
+                threads: Some(threads),
+                ..base.clone()
+            });
+            assert!(matches!(r, Err(SettingsError::Invalid(_))), "{threads}");
+        }
+        let ok = validate_global_settings(GlobalSettings {
+            threads: Some(64),
+            ..base.clone()
+        });
+        assert!(ok.is_ok());
+        let rel = validate_global_settings(GlobalSettings {
+            saves_dir: Some("relativo/saves".to_owned()),
+            ..base
+        });
+        assert!(matches!(rel, Err(SettingsError::Invalid(_))));
+    }
+
+    #[test]
+    fn set_json_concorrente_deixa_disco_igual_a_memoria() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let dir = temp_config_dir("conc");
+        let store = SettingsStore::open(dir.clone());
+        std::thread::scope(|sc| -> Result<(), Box<dyn std::error::Error>> {
+            let handles: Vec<_> = (1..=8u16)
+                .map(|n| {
+                    let store = &store;
+                    sc.spawn(move || -> Result<(), SettingsError> {
+                        for _ in 0..20 {
+                            let json = format!(
+                                r#"{{"language":"pt-BR","theme":"dark","fontScale":1.0,"liveSpeed":1,"threads":{n}}}"#
+                            );
+                            store.set_json(&json)?;
+                        }
+                        Ok(())
+                    })
+                })
+                .collect();
+            for h in handles {
+                h.join().map_err(|_| "thread panicou")??;
+            }
+            Ok(())
+        })?;
+        let em_memoria: GlobalSettings = serde_json::from_str(&store.get_json()?)?;
+        assert_eq!(load_global_settings(&dir), em_memoria);
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
     fn resolve_saves_dir_prefers_non_empty_custom_and_falls_back_to_default() {
         let default_dir = default_saves_dir();
 
@@ -336,17 +436,15 @@ mod tests {
         assert_eq!(parsed, next);
 
         // Valores invalidos sao recusados sem sobrescrever o arquivo existente
-        let bad_speed = store.set_json(
-            r#"{"language":"pt-BR","theme":"dark","fontScale":1.0,"liveSpeed":3}"#,
-        );
+        let bad_speed =
+            store.set_json(r#"{"language":"pt-BR","theme":"dark","fontScale":1.0,"liveSpeed":3}"#);
         assert!(matches!(bad_speed, Err(SettingsError::Invalid(_))));
         let bad_threads = store.set_json(
             r#"{"language":"pt-BR","theme":"dark","fontScale":1.0,"liveSpeed":1,"threads":0}"#,
         );
         assert!(matches!(bad_threads, Err(SettingsError::Invalid(_))));
-        let bad_scale = store.set_json(
-            r#"{"language":"pt-BR","theme":"dark","fontScale":2.5,"liveSpeed":1}"#,
-        );
+        let bad_scale =
+            store.set_json(r#"{"language":"pt-BR","theme":"dark","fontScale":2.5,"liveSpeed":1}"#);
         assert!(matches!(bad_scale, Err(SettingsError::Invalid(_))));
         assert_eq!(load_global_settings(&dir), next);
 

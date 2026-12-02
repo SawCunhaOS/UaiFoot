@@ -79,10 +79,11 @@
     },
     "threadsLabel": "Nº de threads",
     "threadsPlaceholder": "Automático",
-    "threadsHint": "Quantidade de threads de simulação no desktop. Deixe vazio para usar o padrão automático.",
+    "restartNotice": "Configurações salvas. A mudança de pasta de saves ou threads só vale após reiniciar o aplicativo.",
+    "threadsHint": "Quantidade de threads de simulação no desktop. Deixe vazio para usar o padrão automático. A mudança só vale após reiniciar o aplicativo.",
     "savesDirLabel": "Pasta de saves",
     "savesDirPlaceholder": "Pasta padrão do sistema",
-    "savesDirHint": "Diretório usado pelo aplicativo desktop para gravar e listar arquivos .uaifoot.",
+    "savesDirHint": "Diretório usado pelo aplicativo desktop para gravar e listar arquivos .uaifoot. A mudança só vale após reiniciar o aplicativo.",
     "applyDesktopAction": "Salvar opções do desktop",
     "savedToast": "Configurações globais salvas.",
     "errorToast": "Não foi possível salvar as configurações globais."

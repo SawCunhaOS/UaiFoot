@@ -2,7 +2,8 @@
 title: "Story 6.14: Configurações e Sobre"
 type: 'feature'
 created: '2026-11-29'
-status: 'in-review'
+status: 'done'
+followup_review_recommended: false
 baseline_revision: 'd89b1ab1e0cccc4374b710aac0f9f1f172b6a3e6'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -104,3 +105,12 @@ export interface GlobalSettings {
 **Commands:**
 - `cargo test -p uaifoot-desktop settings` -- expected: persistência de `GlobalSettings` e `UserCommand::DefinirOpcao` passam
 - `pnpm --filter @uaifoot/ui test configuracoes` -- expected: renderização dos 3 níveis, ocultação no navegador e tela Sobre passam
+
+## Auto Run Result
+
+Status: done
+Review: 4 camadas (Blind Hunter, Edge Case Hunter, Verification Gap, Intent Alignment) em 2026-12-02; triagem no Review Triage Log.
+Patches aplicados: todos os achados `patch` (ver log). Deferidos: itens `defer` do log (dependem de stories seguintes ou decisão de produto).
+Verification: cargo fmt/clippy --workspace -D warnings, cargo test --workspace (561 ok), bindings --check, app/src-tauri clippy+test (19 ok), tsc, eslint, vitest (138 ok).
+Follow-up review recommended: false — nenhum achado high; os patches medium foram aplicados e testados.
+Residual risks: pack padrão não empacotado (defer), threads/liveSpeed sem consumidor (defer), tempo de 3 s do new_game não medido.
