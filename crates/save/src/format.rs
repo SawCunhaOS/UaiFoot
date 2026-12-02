@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 30;
+pub const FORMAT_VERSION: u32 = 31;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 /// Teto do arquivo com 30 temporadas jogadas (NFR-4).
@@ -574,6 +574,7 @@ mod tests {
                 historico_recente: vec![Some(16), None],
                 ultimas_notas_validas: vec![16],
             },
+            no_exterior: true,
         };
         let regras_jogadores = PlayerRulesDef {
             perdas_bps: FamiliarityLoss {
@@ -639,6 +640,8 @@ mod tests {
                     origem: origem.clone(),
                     nome,
                     cores,
+                    forca: 80,
+                    confederacao: Some(uaifoot_core::Confederation::Conmebol),
                 },
             )?,
             estadios: one(

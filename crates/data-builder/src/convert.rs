@@ -122,6 +122,7 @@ pub fn convert_to_pack(
             id: slug.clone(),
             nome,
             cores: country_colors(&code),
+            geracao: None,
         };
         files.insert(
             format!("selecoes/{slug}.json"),

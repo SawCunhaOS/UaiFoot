@@ -15,6 +15,7 @@ pub mod inbox;
 pub mod living_world;
 pub mod match_sim;
 pub mod names;
+pub mod national;
 pub mod parallel;
 pub mod rng;
 pub mod tactics;
@@ -45,12 +46,12 @@ pub use competitions::{
 };
 pub use cycle::{MatchDay, PostMatch, default_systems, run_day};
 pub use entities::{
-    AtributosTecnico, Attributes, BoardPressureState, Club, Coach, Contract, Controle, Cores,
-    DesempenhoTemporada, EmployerKind, Ficha, GoalkeeperAttrs, Licenca, MAX_HISTORICO_NOTAS,
-    MAX_JANELA_FORMA, MentalAttrs, Nation, NivelPassado, PassadoAtleta, PhysicalAttrs, Player,
-    PlayerState, Pretensoes, RankingTecnico, Referee, SeasonRatingStats, Setor, Stadium,
-    TechnicalAttrs, Termos, Uniforme, VarEfetivo, escalar_arbitro, forca_efetiva_posicao,
-    var_efetivo,
+    AtributosTecnico, Attributes, BoardPressureState, Club, Coach, Confederation, Contract,
+    Controle, Cores, DesempenhoTemporada, EmployerKind, Ficha, GoalkeeperAttrs, Licenca,
+    MAX_HISTORICO_NOTAS, MAX_JANELA_FORMA, MentalAttrs, Nation, NationDef, NivelPassado,
+    PassadoAtleta, PhysicalAttrs, Player, PlayerState, Pretensoes, RankingTecnico, Referee,
+    SeasonRatingStats, Setor, Stadium, TechnicalAttrs, Termos, Uniforme, VarEfetivo,
+    escalar_arbitro, forca_efetiva_posicao, var_efetivo,
 };
 pub use error::{CoreError, FichaError, RolloverError};
 pub use events::{EventKind, EventPriority, GameEvent, GameEventKind, Lance, LanceComissao};
@@ -74,6 +75,7 @@ pub use match_sim::{
     compute_match_ratings_from_state, compute_player_rating, simular, step_minute, team_outcome,
 };
 pub use names::{NameId, NameTable};
+pub use national::generate_foreign_based_players;
 pub use parallel::par_map_sorted;
 pub use rng::{ChaCha8Rng, Rng, Sampling, SeedTree, SystemTag};
 pub use tactics::{

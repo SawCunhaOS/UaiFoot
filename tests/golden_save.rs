@@ -372,6 +372,9 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 31 (Story 5.1): `Player::no_exterior` e forca/confederacao em `Nation`;
+/// o dourado foi regenerado de proposito.
+///
 /// Versao 21 (Story 3.8): `World::historico`; o dourado foi regenerado de
 /// proposito.
 ///

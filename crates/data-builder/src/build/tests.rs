@@ -46,6 +46,20 @@ fn the_versioned_sample_is_exactly_what_the_generator_writes() -> TestResult {
 }
 
 #[test]
+fn the_pack_has_no_foreign_based_players() -> TestResult {
+    let (_, pack) = uaifoot_pack::build(&gerado()?)?;
+    let brasil = pack
+        .selecoes
+        .iter()
+        .map(|(id, _)| id)
+        .next()
+        .ok_or("sem selecao")?;
+    assert_eq!(pack.selecoes.len(), 1);
+    assert!(pack.jogadores.iter().all(|(_, j)| j.pais == brasil));
+    Ok(())
+}
+
+#[test]
 fn the_seed_fixes_the_bytes_and_the_pack_id() -> TestResult {
     let (bytes, pack) = uaifoot_pack::build(&gerado()?)?;
     let (outra_vez, _) = uaifoot_pack::build(&gerado()?)?;

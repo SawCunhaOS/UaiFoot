@@ -2128,3 +2128,53 @@ fn national_session_across_a_virada_agrees_between_thread_counts() -> TestResult
     assert_eq!(hash, fs::read_to_string(&path)?.trim_end());
     Ok(())
 }
+
+/// Story 5.1: atletas no exterior gerados no `new_game` a partir de `data/sample`.
+#[test]
+fn foreign_based_players_are_reproducible_and_cover_every_sector() -> TestResult {
+    let mut files = PackFiles::new();
+    read_dir(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample"),
+        "",
+        &mut files,
+    )?;
+    let (pack, summary) = build_pack(&files)?;
+    let make = |seed| -> Result<GameSession, Box<dyn Error>> {
+        let options = FixedSaveOptions {
+            pack_id: String::new(),
+            seed,
+            modo: ModoJogo::Carreira,
+            selecao_alvo: None,
+        };
+        Ok(new_game(&pack, seed, options)?)
+    };
+    let (a, b, c) = (make(7)?, make(7)?, make(8)?);
+    assert_eq!(a.content_hash()?, b.content_hash()?);
+    assert_eq!(a.save()?, b.save()?);
+    assert_ne!(a.content_hash()?, c.content_hash()?);
+
+    let world = &a.sim_state().world;
+    let fora: Vec<_> = world
+        .jogadores
+        .iter()
+        .filter(|(_, p)| p.no_exterior)
+        .collect();
+    assert!(!fora.is_empty());
+    assert_eq!(world.jogadores.len(), summary.jogadores + fora.len());
+    assert_eq!(world.ids.player as usize, world.jogadores.len());
+    let brasil = world.selecoes.iter().next().ok_or("sem selecao")?;
+    assert!(brasil.1.forca > 0 && brasil.1.confederacao.is_some());
+    for setor in [Setor::Goleiro, Setor::Defesa, Setor::Meio, Setor::Ataque] {
+        assert!(
+            fora.iter().any(|(_, p)| p.setor() == Some(setor)),
+            "{setor:?}"
+        );
+    }
+    for (_, p) in &fora {
+        assert_eq!(p.pais, brasil.0);
+        assert!(p.origem.is_none());
+        assert!(!world.nomes.get(p.nome)?.is_empty());
+        assert_eq!(p.estado.condicao, 100);
+    }
+    Ok(())
+}

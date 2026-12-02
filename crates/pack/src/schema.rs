@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 use uaifoot_core::Date;
 pub use uaifoot_core::rules::{Familiarity, Position, TraitId};
 pub use uaifoot_core::{
-    Attributes, Cores, GoalkeeperAttrs, MentalAttrs, PhysicalAttrs, Setor, TechnicalAttrs, Uniforme,
+    Attributes, Confederation, Cores, GoalkeeperAttrs, MentalAttrs, PhysicalAttrs, Setor,
+    TechnicalAttrs, Uniforme,
 };
 
 /// Um registro de `arbitros.json`, que e a lista deles.
@@ -122,6 +123,20 @@ pub struct Selecao {
     pub id: String,
     pub nome: String,
     pub cores: Cores,
+    /// Geracao de atletas no exterior; ausente = a selecao nao gera atletas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub geracao: Option<GeracaoSelecao>,
+}
+
+/// Forca, confederacao e nomes ficticios para gerar atletas no exterior.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GeracaoSelecao {
+    /// `1..=100`.
+    pub forca: u8,
+    pub confederacao: Confederation,
+    pub nomes: Vec<String>,
+    pub sobrenomes: Vec<String>,
 }
 
 /// `calendario-<ano>.ron`: as partidas avulsas de um ano.

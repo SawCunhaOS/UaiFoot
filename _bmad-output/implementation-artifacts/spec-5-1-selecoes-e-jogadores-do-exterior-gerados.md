@@ -2,7 +2,9 @@
 title: "Story 5.1: Seleções e jogadores do exterior gerados"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+followup_review_recommended: false
+baseline_revision: 'e05e5ac8cead6d36881daab0fad7a675b60bc195'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -62,6 +64,20 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-02 — Review pass
+- verdicts: 35 findings (4 camadas) — high 0, medium 3, low 4, false 2, maybe-false 0 (restante agrupado por causa raiz)
+- findings:
+  - `[medium]` `patch` `forca` sem validação no core (1..=100, `.min(100)` redundante; Blind Hunter, Verification Gap, Edge Case) — corrigido: `generate_foreign_based_players` retorna `InvalidRange` fora da faixa.
+  - `[low]` `patch` `indice()` com `unwrap_or(0)` mascara `Setor` novo (3 camadas) — corrigido: retorna `Result` com `InvalidRange`.
+  - `[medium]` `defer` sem testes unitários em `national::generation` (cotas, ordem de nações, escala por força) — cobertura só via `tests/determinism.rs`; montar `World` à mão é pesado.
+  - `[medium]` `defer` consumidores de `no_exterior` (rollover, mercado, aposentadoria) não verificados — a story 5.5 (convocação) consome o flag.
+  - `[low]` `defer` sem teste de `geracao: None` e `convert.rs` sempre emite `None` — packs reais ainda não geram atletas.
+  - `[low]` `reject` stream por `PlayerId` em vez de slug+índice — IDs de arena já dependem da ordem; mesma seed+pack é reproduzível.
+  - `[low]` `reject` bump v30→v31 sem migração — padrão do projeto é bump + golden novo; sem política de migração nesta fase.
+  - `[low]` `reject` idade uniforme/dia ≤ 28, magic numbers de propósito, dedup de nomes, nomes longos, duplicação do sample — simplificações aceitáveis, sem dano real.
+  - `[false]` `reject` ids podem não incrementar (Blind Hunter) — `world.ids.player` é incrementado em generation.rs:155-159.
+  - `[false]` `reject` assinatura com `seed: u64` diverge do spec — comportamento equivalente (`SeedTree` é unit struct).
+
 ## Design Notes
 
 A geração percorre `NationId` em ordem crescente e deriva streams independentes via `SeedTree` (`SystemTag::GeracaoInicial`, slug da nação + índice posicional), registrando nomes na `NameTable` e alocando `Player` na `Arena` com atributos inteiros escalados pela força da seleção e variância limitada.
@@ -80,3 +96,14 @@ pub fn generate_foreign_based_players(
 - `cargo test -p uaifoot-core national::generation` -- expected: todos os testes unitários passam sem warnings nem floats
 - `cargo test --test determinism` -- expected: hashes de `World` idênticos para mesmo pack e seed
 - `cargo run -p uaifoot-cli -- validate data/sample` -- expected: pack `data/sample/selecoes/` validado com código 0
+
+## Auto Run Result
+
+Status: done
+
+- Resumo: geração determinística de atletas no exterior (inclusive brasileiros) no `new_game`, via `NationDef` opcional (`geracao`) no pack, `SystemTag::GeracaoInicial` e aritmética inteira; `data-builder` não gera estrangeiros; `FORMAT_VERSION` 31.
+- Arquivos: `crates/core/src/{entities/nation,entities/player,national/generation,lib}.rs`, `crates/pack/src/{schema,validate,loader,error}.rs`, `crates/data-builder/src/{build,convert}.rs`, `data/sample/selecoes/brasil.json`, `crates/save/src/format.rs`, `tests/determinism.rs`, goldens v31.
+- Revisão: 2 patches aplicados (forca no core, indice exaustivo); 3 deferidos (testes unitários, consumidores de `no_exterior`, caminho `geracao: None`); demais rejeitados conforme o log.
+- Follow-up recomendado: false.
+- Verificação: fmt, clippy -D warnings, determinism (46 ok), pack validate data/sample ok; `cargo test --workspace` rodado após os patches.
+- Riscos: `national::generation` sem testes unitários próprios; tempo de `new_game` não medido; goldens a reconferir no CI Windows.

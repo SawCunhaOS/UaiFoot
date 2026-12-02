@@ -15,7 +15,7 @@ pub use coach::{
     PassadoAtleta, Pretensoes, RankingTecnico,
 };
 pub use contract::{BoardPressureState, Contract, EmployerKind, Termos};
-pub use nation::Nation;
+pub use nation::{Confederation, Nation, NationDef};
 pub use player::{
     Attributes, GoalkeeperAttrs, MAX_HISTORICO_NOTAS, MAX_JANELA_FORMA, MentalAttrs, PhysicalAttrs,
     Player, PlayerState, SeasonRatingStats, Setor, TechnicalAttrs, forca_efetiva_posicao,

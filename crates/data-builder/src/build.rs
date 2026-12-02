@@ -17,7 +17,7 @@ use uaifoot_pack::rules::{
     LegMode, Pairing, PlayerRulesDef, PointsDef, PreferredWeekday, RankedLeague, ScheduleWindow,
     StageDef, Tiebreaker, Turnos, WorldCupWindow, ZoneDef, ZoneKind,
 };
-use uaifoot_pack::schema::{Amistoso, Cores, Selecao};
+use uaifoot_pack::schema::{Amistoso, Confederation, Cores, GeracaoSelecao, Selecao};
 use uaifoot_pack::{Files, PackError, PackManifest, SCHEMA_VERSION};
 
 use crate::generate::{self, Mundo, PAIS, SEDE_NEUTRA, UFS};
@@ -112,6 +112,17 @@ pub fn sample_files(seed: u64, ano: u16) -> Result<Files, BuilderError> {
             primaria: "#ffdf00".to_owned(),
             secundaria: "#009c3b".to_owned(),
         },
+        // so a definicao: os atletas do exterior nascem no `new_game`, nunca aqui
+        geracao: Some(GeracaoSelecao {
+            forca: 80,
+            confederacao: Confederation::Conmebol,
+            nomes: ["Alex", "Bruno", "Caio", "Davi", "Eli", "Fabio"]
+                .map(String::from)
+                .into(),
+            sobrenomes: ["Almada", "Brandao", "Cantu", "Duarte", "Esteves", "Farias"]
+                .map(String::from)
+                .into(),
+        }),
     };
     files.insert(format!("selecoes/{PAIS}.json"), json(&selecao)?);
     files.insert("arbitros.json".to_owned(), json(&mundo.arbitros)?);

@@ -207,6 +207,8 @@ pub struct Player {
     pub estado: PlayerState,
     /// Acumulador de notas na temporada e historico recente.
     pub notas_temporada: SeasonRatingStats,
+    /// Atua fora do pais (gerado no `new_game`, sem clube do jogo).
+    pub no_exterior: bool,
 }
 
 impl Player {

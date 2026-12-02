@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 
 use uaifoot_core::{
     Arena, Club, ClubId, Coach, CoachId, Competition, CompetitionId, Date, EntityId,
-    FixedSaveOptions, Fixture, IdCounters, MatchId, ModoJogo, NameTable, Nation, NationId, Player,
-    PlayerId, PlayerState, Referee, RefereeId, Sampling, SaveOptions, SeedTree, SimState, Slug,
-    Stadium, StadiumId, SystemTag, TipoPartida, World,
+    FixedSaveOptions, Fixture, IdCounters, MatchId, ModoJogo, NameTable, Nation, NationDef,
+    NationId, Player, PlayerId, PlayerState, Referee, RefereeId, Sampling, SaveOptions, SeedTree,
+    SimState, Slug, Stadium, StadiumId, SystemTag, TipoPartida, World,
 };
 use uaifoot_rules::{Calendario, CompetitionDef, PlayerRulesDef, RuleSet};
 
@@ -269,13 +269,24 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
     let mut nomes = NameTable::default();
 
     let mut selecoes = Arena::new();
+    let mut defs = Vec::new();
     for (id, s) in pack.selecoes.iter() {
         let nation = Nation {
             origem: slug(s.id.clone())?,
             nome: nomes.intern(&s.nome)?,
             cores: s.cores.clone(),
+            forca: s.geracao.as_ref().map_or(0, |g| g.forca),
+            confederacao: s.geracao.as_ref().map(|g| g.confederacao),
         };
         selecoes.insert(id, nation)?;
+        if let Some(g) = &s.geracao {
+            defs.push(NationDef {
+                nacao: id,
+                forca: g.forca,
+                nomes: g.nomes.clone(),
+                sobrenomes: g.sobrenomes.clone(),
+            });
+        }
     }
 
     let mut estadios = Arena::new();
@@ -358,6 +369,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
                 atuou_no_dia: None,
             },
             notas_temporada: uaifoot_core::SeasonRatingStats::default(),
+            no_exterior: false,
         };
         jogadores.insert(id, player)?;
     }
@@ -430,7 +442,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
     let season = u16::try_from(data.year() + i32::from(virou))
         .map_err(|_| uaifoot_core::CoreError::DateOutOfRange)?;
 
-    Ok(World {
+    let mut world = World {
         data,
         nomes,
         regras: pack.regras,
@@ -462,7 +474,9 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
         modo,
         data_inicial: data,
         relatorios_temporada: Default::default(),
-    })
+    };
+    uaifoot_core::generate_foreign_based_players(&mut world, &defs, seed)?;
+    Ok(world)
 }
 
 /// Numera os `id`s textuais em ordem lexicografica.

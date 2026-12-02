@@ -904,6 +904,25 @@ fn check_references(r: &Records) -> Result<(), PackError> {
     for (id, selecao) in &r.selecoes {
         let path = format!("selecoes/{id}.json");
         check_colors(&path, id, pair(&selecao.cores))?;
+        if let Some(g) = &selecao.geracao {
+            let motivo = if !(1..=100).contains(&g.forca) {
+                Some("forca fora de 1..=100")
+            } else if [&g.nomes, &g.sobrenomes]
+                .iter()
+                .any(|l| l.is_empty() || l.iter().any(|n| n.trim().is_empty()))
+            {
+                Some("listas de nomes vazias ou com nome em branco")
+            } else {
+                None
+            };
+            if let Some(motivo) = motivo {
+                return Err(PackError::InvalidNationDef {
+                    caminho: path,
+                    selecao: id.clone(),
+                    motivo,
+                });
+            }
+        }
     }
     for (id, arbitro) in &r.arbitros {
         check_ref(&r.selecoes, "selecao", REFEREES_PATH, id, &arbitro.pais)?;

@@ -60,6 +60,12 @@ pub enum PackError {
         campo: &'static str,
         motivo: &'static str,
     },
+    #[error("{caminho}: selecao {selecao:?} invalida: {motivo}")]
+    InvalidNationDef {
+        caminho: String,
+        selecao: String,
+        motivo: &'static str,
+    },
     #[error("{caminho}: id de {tipo} duplicado: {id:?}")]
     DuplicateId {
         caminho: String,

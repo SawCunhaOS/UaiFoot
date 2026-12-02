@@ -357,6 +357,19 @@ fn rejects_out_of_range_rules_and_bad_values_elsewhere() -> TestResult {
         "{error}"
     );
 
+    for geracao in [
+        json!({"forca": 0, "confederacao": "Uefa", "nomes": ["A"], "sobrenomes": ["B"]}),
+        json!({"forca": 101, "confederacao": "Uefa", "nomes": ["A"], "sobrenomes": ["B"]}),
+        json!({"forca": 50, "confederacao": "Uefa", "nomes": [], "sobrenomes": ["B"]}),
+        json!({"forca": 50, "confederacao": "Uefa", "nomes": ["A"], "sobrenomes": [" "]}),
+    ] {
+        let error = edited("selecoes/valdoria.json", |v| v["geracao"] = geracao.clone())?;
+        assert!(
+            matches!(&error, PackError::InvalidNationDef { selecao, .. } if selecao == "valdoria"),
+            "{error}"
+        );
+    }
+
     for (path, pointer, value) in [
         ("selecoes/valdoria.json", "/cores/secundaria", "#12345"),
         (CLUB, "/uniformes/1/meiao", "#gggggg"),

@@ -233,6 +233,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
                     atuou_no_dia: None,
                 },
                 notas_temporada: crate::SeasonRatingStats::default(),
+                no_exterior: false,
             };
             world.jogadores.insert(id, player)?;
         }

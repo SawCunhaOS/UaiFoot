@@ -4,5 +4,25 @@
   "cores": {
     "primaria": "#ffdf00",
     "secundaria": "#009c3b"
+  },
+  "geracao": {
+    "forca": 80,
+    "confederacao": "Conmebol",
+    "nomes": [
+      "Alex",
+      "Bruno",
+      "Caio",
+      "Davi",
+      "Eli",
+      "Fabio"
+    ],
+    "sobrenomes": [
+      "Almada",
+      "Brandao",
+      "Cantu",
+      "Duarte",
+      "Esteves",
+      "Farias"
+    ]
   }
 }
