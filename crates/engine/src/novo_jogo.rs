@@ -179,6 +179,25 @@ pub fn new_game_from_request(
         (Some(coach), ModoJogo::Carreira) => {
             new_game_com_ficha(pack_bytes, req.seed, fixas, REGRAS_PADRAO, ficha_de(coach))?
         }
+        // ponytail: o modo livre nao tem ficha na UI; o tecnico do usuario nasce
+        // com atributos parelhos para a escolha do clube (dia 0) ter quem assumir
+        (Some(coach), ModoJogo::Livre) => {
+            new_game_com_ficha(pack_bytes, req.seed, fixas, REGRAS_PADRAO, ficha_de(coach))?
+        }
+        (None, ModoJogo::Livre) => {
+            let coach = CoachDraftDto {
+                nome: "Treinador".to_owned(),
+                atributos: AtributosTecnicoDto {
+                    tatica: 5,
+                    leitura_de_jogo: 5,
+                    motivacao: 5,
+                    gestao_de_elenco: 5,
+                    desenvolvimento: 5,
+                    negociacao: 5,
+                },
+            };
+            new_game_com_ficha(pack_bytes, req.seed, fixas, REGRAS_PADRAO, ficha_de(&coach))?
+        }
         _ => new_game(pack_bytes, req.seed, fixas)?,
     };
     if let Some(op) = &req.options {
@@ -351,6 +370,26 @@ mod tests {
         let mut r = req(5);
         r.modo = ModoJogoDto::Livre;
         assert!(preview_new_game(&pack()?, &r)?.previsao.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn livre_usa_a_ficha_enviada_e_o_padrao_so_sem_ficha() -> TestResult {
+        let bytes = pack()?;
+        let nome = |coach| -> Result<String, Box<dyn Error>> {
+            let r = NewGameRequest {
+                modo: ModoJogoDto::Livre,
+                coach,
+                options: None,
+                ..req(5)
+            };
+            let s = new_game_from_request(&bytes, &r)?;
+            let w = &s.sim_state().world;
+            let id = w.tecnico_do_usuario().ok_or("sem tecnico")?;
+            Ok(w.nomes.get(w.tecnicos.get(id)?.nome)?.to_owned())
+        };
+        assert_eq!(nome(None)?, "Treinador");
+        assert_eq!(nome(req(5).coach)?, "Tite Junior");
         Ok(())
     }
 }

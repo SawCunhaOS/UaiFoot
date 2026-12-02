@@ -4,6 +4,7 @@ import commonPtBr from './pt-BR/common.json';
 import inicioPtBr from './pt-BR/inicio.json';
 import navPtBr from './pt-BR/nav.json';
 import novoJogoPtBr from './pt-BR/novoJogo.json';
+import propostasPtBr from './pt-BR/propostas.json';
 import settingsPtBr from './pt-BR/settings.json';
 
 export const resources = {
@@ -13,6 +14,7 @@ export const resources = {
     settings: settingsPtBr,
     novoJogo: novoJogoPtBr,
     inicio: inicioPtBr,
+    propostas: propostasPtBr,
   },
 } as const;
 
@@ -22,7 +24,7 @@ if (!i18n.isInitialized) {
     lng: 'pt-BR',
     fallbackLng: 'pt-BR',
     defaultNS: 'nav',
-    ns: ['nav', 'common', 'settings', 'novoJogo', 'inicio'],
+    ns: ['nav', 'common', 'settings', 'novoJogo', 'inicio', 'propostas'],
     interpolation: {
       escapeValue: false,
     },

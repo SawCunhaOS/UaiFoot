@@ -338,6 +338,7 @@ mod tests {
             ViewKey::Inbox,
             ViewKey::Calendar,
             ViewKey::Career,
+            ViewKey::Offers,
             ViewKey::Settings,
         ] {
             let from_thread = handle.view_json(key)?;

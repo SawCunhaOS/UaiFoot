@@ -21,15 +21,27 @@ function createMockClient(overrides?: Partial<GameClient['jogo']>): GameClient {
       appInfoRaw: async () => '{}',
       newGame: async () => undefined,
       send: async () => undefined,
-      view: async () =>
-        ({
-          currentDate: null,
-          club: null,
-          nextMatch: null,
-          confidence: null,
-          mainStandings: null,
-          feed: [],
-        }) as never,
+      view: async (key: string) =>
+        (key === 'offers'
+          ? {
+              mode: null,
+              currentDate: null,
+              hasClub: false,
+              offers: [],
+              awaitingNextBatch: false,
+              pendingResponse: false,
+              freeClubs: [],
+              divisions: [],
+              states: [],
+            }
+          : {
+              currentDate: null,
+              club: null,
+              nextMatch: null,
+              confidence: null,
+              mainStandings: null,
+              feed: [],
+            }) as never,
       viewRaw: async () => '{}',
       resolveClub: async (id: string) =>
         id === 'cruzeiro'

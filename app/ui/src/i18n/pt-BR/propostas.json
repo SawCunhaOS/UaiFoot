@@ -1,0 +1,96 @@
+{
+  "title": "Propostas de clube",
+  "loading": "Carregando as propostas...",
+  "error": {
+    "title": "Não deu pra carregar as propostas",
+    "body": "O motor devolveu um erro ao montar a tela. Seu jogo continua salvo.",
+    "retry": "Tentar de novo",
+    "action": "Não deu pra enviar sua decisão. Tente de novo."
+  },
+  "noGame": {
+    "title": "Nenhum jogo ativo",
+    "body": "Comece uma carreira nova pra receber propostas.",
+    "new": "Novo jogo"
+  },
+  "hasClub": {
+    "title": "Você já tem clube",
+    "body": "Seu contrato está firmado. Bora pro Início.",
+    "go": "Ir para o Início"
+  },
+  "compare": {
+    "heading": "Compare as propostas",
+    "hint": "Cada decisão vale um dia no calendário. Aceitar fecha o contrato; recusar tira a proposta da mesa.",
+    "division": "{{n}}ª divisão",
+    "goal": "Meta: terminar em {{n}}º",
+    "round": "Contraproposta {{n}}",
+    "deadline": "Responder até {{date}}",
+    "fields": {
+      "salary": "Salário anual",
+      "duration": "Duração",
+      "clubBuyout": "Multa do clube",
+      "coachBuyout": "Multa do técnico",
+      "bonus": "Bônus por meta",
+      "budget": "Orçamento de transferências",
+      "exclusivity": "Exclusividade"
+    },
+    "years_one": "{{count}} ano",
+    "years_other": "{{count}} anos",
+    "exclusiveYes": "Sim, veda seleção",
+    "exclusiveNo": "Não",
+    "accept": "Aceitar",
+    "negotiate": "Negociar",
+    "decline": "Recusar",
+    "acceptAria": "Aceitar proposta do {{club}}",
+    "negotiateAria": "Negociar proposta do {{club}}",
+    "declineAria": "Recusar proposta do {{club}}",
+    "noNegotiation": "A diretoria não aceita mais ajustes."
+  },
+  "negotiate": {
+    "title": "Pedir ajuste ao {{club}}",
+    "salary": "Salário anual (R$)",
+    "duration": "Duração (anos)",
+    "budget": "Orçamento (R$)",
+    "send": "Enviar pedido",
+    "cancel": "Cancelar",
+    "invalid": "Confira os valores: salário maior que zero e orçamento sem negativo."
+  },
+  "confirm": {
+    "title": "Aceitar a proposta do {{club}}?",
+    "description": "Você assume o clube e o contrato passa a valer.",
+    "effectLabel": "O que muda",
+    "effect": "Salário de {{salary}} por ano, {{duration}}, multa de {{buyout}} se você sair, bônus de {{bonus}} e orçamento de {{budget}}. Exclusividade: {{exclusive}}.",
+    "confirm": "Aceitar e assumir",
+    "cancel": "Voltar"
+  },
+  "awaiting": {
+    "title": "Aguardando a próxima leva",
+    "body": "Nenhuma proposta na mesa. Avance o tempo que os clubes mandam novas ofertas.",
+    "advance": "Avançar o tempo"
+  },
+  "free": {
+    "heading": "Escolha seu clube",
+    "hint": "Modo livre: qualquer clube do pack, já no dia 0.",
+    "filterDivision": "Divisão",
+    "filterState": "UF",
+    "all": "Todas",
+    "division": "{{n}}ª divisão",
+    "stateUnknown": "Sem UF",
+    "take": "Assumir",
+    "takeAria": "Assumir o {{club}}",
+    "count_one": "{{count}} clube",
+    "count_other": "{{count}} clubes",
+    "empty": "Nenhum clube com esses filtros."
+  },
+  "warn": {
+    "day": "Sua decisão foi registrada, mas o dia não rodou. Use “Avançar o tempo” para seguir.",
+    "club": "Sua decisão foi registrada, mas o contrato ainda não apareceu. Use “Avançar o tempo” para seguir."
+  },
+  "pending": {
+    "title": "Decisão registrada",
+    "body": "Sua resposta foi enviada à diretoria. Avance o tempo para ver o resultado."
+  },
+  "freeWaiting": {
+    "title": "Escolha registrada",
+    "body": "Seu clube foi escolhido. Avance o tempo para assumir o cargo."
+  }
+}

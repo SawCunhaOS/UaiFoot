@@ -433,6 +433,7 @@ mod host_tests {
             (ViewKey::Inbox, "\"inbox\""),
             (ViewKey::Calendar, "\"calendar\""),
             (ViewKey::Career, "\"career\""),
+            (ViewKey::Offers, "\"offers\""),
             (ViewKey::Settings, "\"settings\""),
         ] {
             let web_raw = view_json_inner(key_json)?;

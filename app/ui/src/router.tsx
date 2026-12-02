@@ -18,6 +18,7 @@ import { SwStatusBanners } from '@/components/SwStatusBanners';
 import { detectVersionBasepath } from '@/pwa/serviceWorker';
 import { FichaTecnicoStep } from '@/screens/ficha-tecnico/FichaTecnicoStep';
 import { NovoJogoWizard } from '@/screens/novo-jogo/NovoJogoWizard';
+import { PropostasScreen } from '@/screens/propostas/PropostasScreen';
 import { InicioScreen } from '@/screens/inicio/InicioScreen';
 import { SobreScreen } from '@/screens/sobre/SobreScreen';
 import { SavesScreen } from '@/screens/saves/SavesScreen';
@@ -108,27 +109,6 @@ function SectionScreen({ sectionKey }: { sectionKey: NavSectionDef['i18nKey'] })
       <h1>{title}</h1>
       <p className="uaifoot-muted">{t('routes.sectionReady', { section: title })}</p>
     </section>
-  );
-}
-
-function StandaloneFlowScreen({
-  titleKey,
-  bodyKey,
-  testId,
-}: {
-  titleKey: 'newGameTitle' | 'proposalsTitle';
-  bodyKey: 'newGameBody' | 'proposalsBody';
-  testId: string;
-}) {
-  const { t } = useTranslation('nav');
-
-  return (
-    <main className="uaifoot-shell-container" data-testid={testId}>
-      <section className="uaifoot-card" style={{ display: 'grid', gap: 'var(--space-sm)' }}>
-        <h1>{t(`routes.${titleKey}`)}</h1>
-        <p className="uaifoot-muted">{t(`routes.${bodyKey}`)}</p>
-      </section>
-    </main>
   );
 }
 
@@ -262,13 +242,7 @@ const novoJogoRoute = createRoute({
 const propostasRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/propostas',
-  component: () => (
-    <StandaloneFlowScreen
-      titleKey="proposalsTitle"
-      bodyKey="proposalsBody"
-      testId="propostas-screen"
-    />
-  ),
+  component: PropostasScreen,
 });
 
 const partidaRoute = createRoute({

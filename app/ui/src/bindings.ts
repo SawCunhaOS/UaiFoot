@@ -51,6 +51,30 @@ export type CareerSummaryView = {
 	coachName: string | null,
 };
 
+/**  Uma proposta de clube pronta para a comparacao lado a lado. */
+export type ClubOfferDto = {
+	itemId: number,
+	club: HomeClubDto,
+	/**  `1` = elite. */
+	division: number,
+	/**  Colocacao final que a diretoria espera. */
+	goalPosition: number,
+	/**  Salario anual. */
+	salary: MoneyCents,
+	durationYears: number,
+	clubBuyout: MoneyCents,
+	coachBuyout: MoneyCents,
+	goalBonus: MoneyCents,
+	transferBudget: MoneyCents,
+	/**  O contrato veda a selecao. */
+	exclusive: boolean,
+	/**  `0` na oferta original; cada contraproposta soma um. */
+	round: number,
+	/**  `AAAA-MM-DD`. */
+	deadline: string,
+	negotiable: boolean,
+};
+
 /**  Parte da ficha que o assistente coleta (nome e atributos). */
 export type CoachDraftDto = {
 	nome: string,
@@ -109,6 +133,14 @@ export type FixedSaveOptionsDto = {
 	seed: string,
 	modo: ModoJogoDto,
 	selecaoAlvo: string | null,
+};
+
+/**  Um clube do catalogo do modo livre. */
+export type FreeModeClubDto = {
+	club: HomeClubDto,
+	division: number,
+	/**  UF do clube, quando o pack informa. */
+	state: string | null,
 };
 
 /**  O clube do usuario ou o adversario, com escudo. */
@@ -217,6 +249,27 @@ export type OcupacaoCargoDto = {
 	usuario: boolean,
 };
 
+/**  View da tela Propostas: comparacao (carreira) ou catalogo (modo livre). */
+export type OffersView = {
+	/**  `None` sem sessao. */
+	mode: ModoJogoDto | null,
+	currentDate: string | null,
+	/**  O tecnico ja tem contrato de clube (vigente ou aguardando a posse). */
+	hasClub: boolean,
+	/**  Propostas pendentes, sem as que ja tem resposta na fila. */
+	offers: ClubOfferDto[],
+	/**  Carreira sem clube e sem proposta: espera a proxima leva. */
+	awaitingNextBatch: boolean,
+	/**  Carreira: ha resposta aceita ou negociada na fila, so falta o dia rodar. */
+	pendingResponse: boolean,
+	/**  Modo livre no dia 0 e sem contrato; vazio fora disso. */
+	freeClubs: FreeModeClubDto[],
+	/**  Divisoes presentes em `free_clubs`, crescentes. */
+	divisions: number[],
+	/**  UFs presentes em `free_clubs`, em ordem alfabetica. */
+	states: string[],
+};
+
 /**  Competicao do pack com a informacao de VAR, para a etapa de opcoes. */
 export type PackCompetitionDto = {
 	id: string,
@@ -315,6 +368,23 @@ export type UserCommandDto = { type: "responderInbox"; data: {
 } } | { type: "definirOpcao"; data: {
 	chave: string,
 	valor: string,
+} } | 
+/**  Aceita a proposta; o contrato nasce quando o dia rodar. */
+{ type: "aceitarProposta"; data: {
+	itemId: number,
+} } | 
+/**  Pede ajuste de salario, duracao e orcamento; a diretoria responde no dia. */
+{ type: "negociarProposta"; data: {
+	itemId: number,
+	salario: MoneyCents,
+	duracaoAnos: number,
+	orcamento: MoneyCents,
+} } | { type: "recusarProposta"; data: {
+	itemId: number,
+} } | 
+/**  Modo livre, no dia 0. */
+{ type: "escolherClube"; data: {
+	clubId: number,
 } } | { type: "avancarDia" };
 
 /**  VAR ligado/desligado numa competicao, pelo `id` textual do pack. */
@@ -332,7 +402,7 @@ export type VarCompetitionOptionDto = {
 };
 
 /**  Chaves de `View` suportadas por `GameClient.jogo.view(key)`. */
-export type ViewKey = "about" | "home" | "inbox" | "calendar" | "career" | "settings";
+export type ViewKey = "about" | "home" | "inbox" | "calendar" | "career" | "offers" | "settings";
 
 /**  Mapa de chaves `ViewKey` para os respectivos DTOs retornados por `GameClient.jogo.view`. */
 export type ViewMap = {
@@ -341,6 +411,7 @@ export type ViewMap = {
 	inbox: InboxSummaryView,
 	calendar: CalendarSummaryView,
 	career: CareerSummaryView,
+	offers: OffersView,
 	settings: SettingsView,
 };
 

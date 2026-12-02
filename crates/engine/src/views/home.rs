@@ -161,7 +161,7 @@ fn escudo(state: &SimState, club: ClubId) -> Escudo {
     }
 }
 
-fn club_dto(state: &SimState, id: ClubId) -> HomeClubDto {
+pub(crate) fn club_dto(state: &SimState, id: ClubId) -> HomeClubDto {
     HomeClubDto {
         id: id.0,
         name: nome_clube(&state.world, id),

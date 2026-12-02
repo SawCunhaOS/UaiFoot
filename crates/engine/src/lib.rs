@@ -93,7 +93,7 @@ pub(crate) mod tests {
         Ok(())
     }
 
-    fn sample_files() -> std::io::Result<PackFiles> {
+    pub(crate) fn sample_files() -> std::io::Result<PackFiles> {
         let mut files = PackFiles::new();
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/mini");
         read_dir(&dir, "", &mut files)?;

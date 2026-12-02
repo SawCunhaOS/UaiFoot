@@ -14,6 +14,7 @@ import {
   GameClientError,
   type AboutView,
   type HomeView,
+  type OffersView,
   type NewGameRequest,
   type UserCommand,
   type ViewKey,
@@ -104,6 +105,17 @@ describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
         packId: 'sample-2027',
         coachName: 'Guimar Mardeto',
       }),
+      offers: JSON.stringify({
+        mode: 'carreira',
+        currentDate: '2026-11-29',
+        hasClub: false,
+        offers: [],
+        awaitingNextBatch: true,
+        pendingResponse: false,
+        freeClubs: [],
+        divisions: [],
+        states: [],
+      } satisfies OffersView),
       settings: JSON.stringify({
         hasSession: true,
         fixed: {
@@ -135,7 +147,7 @@ describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
       }),
     );
 
-    for (const key of ['about', 'home', 'inbox', 'calendar', 'career', 'settings'] as const) {
+    for (const key of ['about', 'home', 'inbox', 'calendar', 'career', 'offers', 'settings'] as const) {
       const [tauriRaw, workerRaw] = await Promise.all([
         tauri.jogo.viewRaw(key),
         worker.jogo.viewRaw(key),

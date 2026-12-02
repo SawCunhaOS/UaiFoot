@@ -6,8 +6,9 @@ use serde::{Deserialize, Serialize};
 use specta::{Type, Types};
 use uaifoot_core::rules::{Familiarity, Position, PotentialBand, TraitId};
 use uaifoot_core::{
-    Attributes, CompetitionId, CoreError, Date, EventKind, InboxItemId, InboxOptionId, ModoJogo,
-    NationId, OpcaoAjustavel, OpcaoFixa, PlayerId, PlayerState, UserCommand,
+    Attributes, ClubId, CompetitionId, CoreError, Date, EventKind, InboxItemId, InboxOptionId,
+    ModoJogo, Money, NationId, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR,
+    OpcaoAjustavel, OpcaoFixa, PlayerId, PlayerState, UserCommand,
 };
 
 use crate::novo_jogo::{
@@ -269,6 +270,28 @@ pub enum UserCommandDto {
         chave: String,
         valor: String,
     },
+    /// Aceita a proposta; o contrato nasce quando o dia rodar.
+    #[serde(rename_all = "camelCase")]
+    AceitarProposta {
+        item_id: u32,
+    },
+    /// Pede ajuste de salario, duracao e orcamento; a diretoria responde no dia.
+    #[serde(rename_all = "camelCase")]
+    NegociarProposta {
+        item_id: u32,
+        salario: MoneyCents,
+        duracao_anos: u8,
+        orcamento: MoneyCents,
+    },
+    #[serde(rename_all = "camelCase")]
+    RecusarProposta {
+        item_id: u32,
+    },
+    /// Modo livre, no dia 0.
+    #[serde(rename_all = "camelCase")]
+    EscolherClube {
+        club_id: u32,
+    },
     AvancarDia,
 }
 
@@ -281,6 +304,7 @@ pub enum ViewKey {
     Inbox,
     Calendar,
     Career,
+    Offers,
     Settings,
 }
 
@@ -372,6 +396,7 @@ pub struct ViewMap {
     pub inbox: InboxSummaryView,
     pub calendar: CalendarSummaryView,
     pub career: CareerSummaryView,
+    pub offers: crate::views::career::OffersView,
     pub settings: SettingsView,
 }
 
@@ -477,6 +502,9 @@ pub fn export_types() -> Types {
         .register::<InboxSummaryView>()
         .register::<CalendarSummaryView>()
         .register::<CareerSummaryView>()
+        .register::<crate::views::career::ClubOfferDto>()
+        .register::<crate::views::career::FreeModeClubDto>()
+        .register::<crate::views::career::OffersView>()
         .register::<VarCompetitionOptionDto>()
         .register::<FixedSaveOptionsDto>()
         .register::<SaveOptionsDto>()
@@ -570,6 +598,11 @@ pub fn serialize_view(
                 pack_id: active_pack_id(session),
                 coach_name: None,
             };
+            serde_json::to_string(&view)
+        }
+        ViewKey::Offers => {
+            let view = crate::views::career::offers_view(session.map(GameSession::sim_state))
+                .map_err(<serde_json::Error as serde::ser::Error>::custom)?;
             serde_json::to_string(&view)
         }
         ViewKey::Settings => {
@@ -727,6 +760,40 @@ pub fn apply_user_command_dto(
                 negociacao: None,
             })
         }
+        UserCommandDto::AceitarProposta { item_id } => session.send(UserCommand::Responder {
+            id: InboxItemId(item_id),
+            opcao: OPCAO_ACEITAR,
+            negociacao: None,
+        }),
+        UserCommandDto::NegociarProposta {
+            item_id,
+            salario,
+            duracao_anos,
+            orcamento,
+        } => {
+            if salario.0 <= 0 || orcamento.0 < 0 || duracao_anos < 1 {
+                return Err(EngineError::Core(CoreError::NegociacaoInvalida {
+                    motivo: "valores fora da faixa",
+                }));
+            }
+            session.send(UserCommand::Responder {
+                id: InboxItemId(item_id),
+                opcao: OPCAO_NEGOCIAR,
+                negociacao: Some(Negociacao {
+                    salario: Money(salario.0),
+                    duracao_anos,
+                    orcamento: Money(orcamento.0),
+                }),
+            })
+        }
+        UserCommandDto::RecusarProposta { item_id } => session.send(UserCommand::Responder {
+            id: InboxItemId(item_id),
+            opcao: OPCAO_RECUSAR,
+            negociacao: None,
+        }),
+        UserCommandDto::EscolherClube { club_id } => session.send(UserCommand::EscolherClube {
+            clube: ClubId(club_id),
+        }),
         UserCommandDto::AvancarDia => session.advance().map(|_| ()),
     }
 }
@@ -982,6 +1049,36 @@ mod tests {
                 "({k}, {v}) deveria falhar com InvalidOptionValue, retornou {err:?}"
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn comandos_de_proposta_aceitam_o_json_que_a_ui_envia() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let ler = |j: &str| serde_json::from_str::<UserCommandDto>(j);
+        assert!(matches!(
+            ler(r#"{"type":"aceitarProposta","data":{"itemId":2}}"#)?,
+            UserCommandDto::AceitarProposta { item_id: 2 }
+        ));
+        assert!(matches!(
+            ler(
+                r#"{"type":"negociarProposta","data":{"itemId":1,"salario":1500050,"duracaoAnos":3,"orcamento":8000000}}"#
+            )?,
+            UserCommandDto::NegociarProposta {
+                item_id: 1,
+                salario: MoneyCents(1_500_050),
+                duracao_anos: 3,
+                orcamento: MoneyCents(8_000_000),
+            }
+        ));
+        assert!(matches!(
+            ler(r#"{"type":"recusarProposta","data":{"itemId":3}}"#)?,
+            UserCommandDto::RecusarProposta { item_id: 3 }
+        ));
+        assert!(matches!(
+            ler(r#"{"type":"escolherClube","data":{"clubId":7}}"#)?,
+            UserCommandDto::EscolherClube { club_id: 7 }
+        ));
         Ok(())
     }
 }

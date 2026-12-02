@@ -2,7 +2,9 @@
 title: "Story 6.8: Propostas e escolha do clube"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+followup_review_recommended: false
+baseline_revision: '4453527eb9d23739ef9a9ccff8314edf73d79679'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -61,6 +63,21 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-02 — Review pass
+- verdicts: 11 achados (agrupados por causa raiz; 4 camadas) — high 0, medium 10, low 1, false 0, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` `run()` engole o erro e o diálogo/formulário fecha como se tivesse dado certo — 2 camadas; o caminho de erro do `ConfirmDialog` fica morto e os termos digitados se perdem.
+  - `[medium]` `[patch]` Aceitar/escolher + `avancarDia` não é atômico; `assumir` grava `activeClub` sem confirmar `has_club` — 3 camadas. Corrigir: reler a view antes de `setSession`/navegar; se o avanço falhar, atualizar a view e avisar que a decisão já foi registrada.
+  - `[medium]` `[patch]` Estados com grade vazia (livre sem clubes/escolha pendente; carreira sem ofertas) e "aguardando próxima leva" com resposta já na fila — Criar painéis explícitos de espera/escolha registrada.
+  - `[medium]` `[patch]` Motor sem validação da negociação e sem testes de `negociarProposta`, do formato serde dos 4 comandos e dos caminhos de erro (id inválido, `escolherClube` em carreira) — Spec proíbe escolher clube em carreira sem proposta; verificar e testar.
+  - `[medium]` `[patch]` Formulário de negociação: anos fora de 1–4, orçamento vazio vira 0, centavos não múltiplos de 100 — Montar opções de anos pela oferta, exigir orçamento preenchido, formatar com `toFixed(2)`.
+  - `[medium]` `[patch]` Modo livre descarta o técnico enviado no pedido (`(_, Livre)` casa `Some(coach)`) — Confirmado em `novo_jogo.rs:184`. Corrigir: `(None, Livre)`.
+  - `[medium]` `[patch]` `regras_carreira()` com erro vira lista vazia em silêncio — Propagar o erro.
+  - `[medium]` `[defer]` Sem retorno de contraproposta/recusa no card após negociar (só refetch) — Exige o motor devolver o desfecho da negociação à UI; tratar com a evolução do mercado (Épico 11).
+  - `[medium]` `[defer]` Aceitar/escolher exige `avancarDia` e o Início só aparece depois de 1 dia simulado — Semântica do motor (contrato nasce ao rodar o dia); decisão de produto se deve haver aplicação imediata.
+  - `[medium]` `[defer]` Duas definições de "tem contrato" (`has_club` vs `sem_contrato`) em técnico livre com contrato vencido — Cenário raro; unificar quando houver contratos vencidos no modo livre.
+  - `[low]` `[reject]` Datas ISO, diálogo mostra só multa do técnico, `aria-label` duplicado, flag `failed` persistente, chaves `nav.json` mortas, testid ausente em loading/erro, shim de userEvent, contagem 3–5 não verificada na UI — Cosmético ou sem dano demonstrado; contagem 3–5 é garantida pelo core.
+
 ## Design Notes
 
 Todas as decisões de proposta disparam `GameClient.jogo.send` e invalidam as queries de carreira e `HomeView` para que a transição ao Início já encontre o clube vinculado:
@@ -78,3 +95,13 @@ export async function acceptOffer(offerId: string): Promise<void> {
 **Commands:**
 - `cargo test -p uaifoot-core career::offers` -- expected: geração de 3–5 ofertas, negociação e modo livre passam
 - `pnpm --filter @uaifoot/ui test propostas` -- expected: testes de comparação, recusa total e filtros do modo livre passam
+
+## Auto Run Result
+
+Status: done
+Review: 4 camadas em 2026-12-02 (diff completo via `rtk proxy`); triagem no Review Triage Log.
+Patches aplicados: erro engolido em `run()`, aceitar/escolher + avançar não atômicos (releitura de `hasClub` antes de navegar), painéis de espera/escolha registrada (`pendingResponse`), validação e testes de `negociarProposta` e do formato serde dos 4 comandos, formulário de negociação, técnico do modo livre, erro de `regras_carreira`.
+Deferidos: retorno de contraproposta/recusa no card, aceitação imediata sem `avancarDia`, duas definições de "tem contrato".
+Verification: cargo fmt/clippy -D warnings, cargo test --workspace (577 ok), bindings --check, app/src-tauri clippy+test (19 ok), tsc, eslint, vitest (157 ok).
+Follow-up review recommended: false.
+Residual risks: o Início só aparece após 1 dia simulado (semântica do motor); mudança de comportamento: modo livre agora cria técnico padrão "Treinador" quando não há ficha.
