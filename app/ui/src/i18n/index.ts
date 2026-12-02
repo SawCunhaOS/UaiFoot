@@ -1,6 +1,7 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import commonPtBr from './pt-BR/common.json';
+import inicioPtBr from './pt-BR/inicio.json';
 import navPtBr from './pt-BR/nav.json';
 import novoJogoPtBr from './pt-BR/novoJogo.json';
 import settingsPtBr from './pt-BR/settings.json';
@@ -11,6 +12,7 @@ export const resources = {
     nav: navPtBr,
     settings: settingsPtBr,
     novoJogo: novoJogoPtBr,
+    inicio: inicioPtBr,
   },
 } as const;
 
@@ -20,7 +22,7 @@ if (!i18n.isInitialized) {
     lng: 'pt-BR',
     fallbackLng: 'pt-BR',
     defaultNS: 'nav',
-    ns: ['nav', 'common', 'settings', 'novoJogo'],
+    ns: ['nav', 'common', 'settings', 'novoJogo', 'inicio'],
     interpolation: {
       escapeValue: false,
     },

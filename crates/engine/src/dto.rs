@@ -297,18 +297,6 @@ pub struct AboutView {
     pub seed: Option<u64>,
 }
 
-/// View resumida da tela Inicial.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct HomeView {
-    pub pack_id: Option<String>,
-    pub current_date: Option<String>,
-    pub club_name: Option<String>,
-    pub pending_urgent_count: u32,
-    pub balance_cents: MoneyCents,
-    pub metadata: Vec<(String, String)>,
-}
-
 /// View resumida da Caixa de Entrada.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -380,7 +368,7 @@ pub struct SettingsView {
 #[serde(rename_all = "camelCase")]
 pub struct ViewMap {
     pub about: AboutView,
-    pub home: HomeView,
+    pub home: crate::views::home::HomeView,
     pub inbox: InboxSummaryView,
     pub calendar: CalendarSummaryView,
     pub career: CareerSummaryView,
@@ -476,7 +464,16 @@ pub fn export_types() -> Types {
         .register::<UserCommandDto>()
         .register::<ViewKey>()
         .register::<AboutView>()
-        .register::<HomeView>()
+        .register::<crate::views::home::HomeClubDto>()
+        .register::<crate::views::home::NextMatchSummary>()
+        .register::<crate::views::home::PressureKindDto>()
+        .register::<crate::views::home::ShortGoalDto>()
+        .register::<crate::views::home::ConfidenceSummary>()
+        .register::<crate::views::home::ZoneToneDto>()
+        .register::<crate::views::home::MiniStandingRowDto>()
+        .register::<crate::views::home::MiniStandingsView>()
+        .register::<crate::views::home::FeedItemDto>()
+        .register::<crate::views::home::HomeView>()
         .register::<InboxSummaryView>()
         .register::<CalendarSummaryView>()
         .register::<CareerSummaryView>()
@@ -492,7 +489,7 @@ pub fn export_types() -> Types {
         .register::<ProgressoSelecaoDto>()
 }
 
-fn format_date(date: Date) -> String {
+pub(crate) fn format_date(date: Date) -> String {
     format!("{:04}-{:02}-{:02}", date.year(), date.month(), date.day())
 }
 
@@ -541,14 +538,7 @@ pub fn serialize_view(
             serde_json::to_string(&view)
         }
         ViewKey::Home => {
-            let view = HomeView {
-                pack_id: active_pack_id(session),
-                current_date: session.map(|s| format_date(s.sim_state().world.data)),
-                club_name: None,
-                pending_urgent_count: 0,
-                balance_cents: MoneyCents(0),
-                metadata: Vec::new(),
-            };
+            let view = crate::views::home::home_view(session.map(GameSession::sim_state));
             serde_json::to_string(&view)
         }
         ViewKey::Inbox => {

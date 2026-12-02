@@ -39,6 +39,9 @@ describe('worker.ts (dispatch, fallback views e mapeamento de erros)', () => {
       const raw = fallbackViewJson(JSON.stringify(key));
       expect(() => JSON.parse(raw)).not.toThrow();
     }
+    expect(Object.keys(JSON.parse(fallbackViewJson('"home"'))).sort()).toEqual(
+      ['club', 'confidence', 'currentDate', 'feed', 'mainStandings', 'nextMatch'],
+    );
     expect(() => fallbackViewJson('"desconhecida"')).toThrow(SyntaxError);
   });
 

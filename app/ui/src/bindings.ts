@@ -57,6 +57,13 @@ export type CoachDraftDto = {
 	atributos: AtributosTecnicoDto,
 };
 
+/**  Confianca da diretoria e da torcida, `0..=100`. */
+export type ConfidenceSummary = {
+	board: number,
+	fans: number,
+	goal: ShortGoalDto | null,
+};
+
 /**  Data civil `camelCase` para a UI. */
 export type DateDto = {
 	year: number,
@@ -79,6 +86,23 @@ export type EscudoCores = {
 	secundaria: string,
 };
 
+/**
+ *  Um evento do mundo; o texto e montado na UI a partir de `kind`, `seed` e
+ *  `subjects`.
+ */
+export type FeedItemDto = {
+	/**  `AAAA-MM-DD-seq`, unico. */
+	id: string,
+	date: string,
+	/**  Chave `camelCase` do `EventKind`. */
+	kind: string,
+	/**  Semente estavel da variacao de texto. */
+	seed: number,
+	/**  Clubes envolvidos (do lance, ou os dois da partida). */
+	subjects: string[],
+	matchId: number | null,
+};
+
 /**  Opcoes fixas do save atual (somente leitura apos `new_game`). */
 export type FixedSaveOptionsDto = {
 	packId: string,
@@ -87,14 +111,23 @@ export type FixedSaveOptionsDto = {
 	selecaoAlvo: string | null,
 };
 
-/**  View resumida da tela Inicial. */
+/**  O clube do usuario ou o adversario, com escudo. */
+export type HomeClubDto = {
+	id: number,
+	name: string,
+	escudo: Escudo,
+};
+
+/**  View da tela Inicial. */
 export type HomeView = {
-	packId: string | null,
+	/**  `None` sem sessao. */
 	currentDate: string | null,
-	clubName: string | null,
-	pendingUrgentCount: number,
-	balanceCents: MoneyCents,
-	metadata: ([string, string])[],
+	/**  `None` sem clube (sem sessao ou tecnico desempregado). */
+	club: HomeClubDto | null,
+	nextMatch: NextMatchSummary | null,
+	confidence: ConfidenceSummary | null,
+	mainStandings: MiniStandingsView | null,
+	feed: FeedItemDto[],
 };
 
 /**  Plataforma em que o host do motor esta rodando. */
@@ -104,6 +137,26 @@ export type HostPlatform = "desktop" | "web";
 export type InboxSummaryView = {
 	unreadCount: number,
 	urgentCount: number,
+};
+
+export type MiniStandingRowDto = {
+	position: number,
+	clubId: number,
+	name: string,
+	points: number,
+	played: number,
+	zone: string | null,
+	zoneTone: ZoneToneDto | null,
+};
+
+/**  Recorte da tabela da competicao principal em torno do clube. */
+export type MiniStandingsView = {
+	competitionId: number,
+	competitionName: string,
+	myClubId: number,
+	myPosition: number,
+	total: number,
+	rows: MiniStandingRowDto[],
 };
 
 /**  Modo de jogo enviado na criacao de uma nova carreira. */
@@ -143,6 +196,20 @@ export type NewGameRequest = {
 	options?: NewGameOptionsDto | null,
 };
 
+/**  O proximo jogo do clube do usuario. */
+export type NextMatchSummary = {
+	matchId: number,
+	/**  `AAAA-MM-DD`. O motor ainda nao modela horario de bola rolando. */
+	date: string,
+	/**  O usuario joga em casa. */
+	home: boolean,
+	opponent: HomeClubDto,
+	stadium: string | null,
+	competition: string | null,
+	/**  Ordem do jogo do clube na fase (rodada nas ligas). */
+	round: number | null,
+};
+
 /**  Quem comanda a selecao-alvo hoje. */
 export type OcupacaoCargoDto = {
 	tecnico: number,
@@ -159,6 +226,9 @@ export type PackCompetitionDto = {
 
 /**  Padrao visual de camisa/escudo gerado. */
 export type PadraoVisual = "lisa" | "listras" | "faixa" | "diagonal" | "meio";
+
+/**  A meta curta da diretoria, quando ha alerta ou ultimato. */
+export type PressureKindDto = "alert" | "ultimatum";
 
 /**  `PrevisaoReputacao`: reputacao inicial que o motor daria a ficha. */
 export type PrevisaoReputacao = {
@@ -229,6 +299,12 @@ export type SettingsView = {
 	adjustable: SaveOptionsDto | null,
 };
 
+export type ShortGoalDto = {
+	kind: PressureKindDto,
+	minPoints: number,
+	gamesRemaining: number,
+};
+
 /**  Preferencia de tema visual. */
 export type ThemePreference = "dark" | "light";
 
@@ -267,3 +343,5 @@ export type ViewMap = {
 	career: CareerSummaryView,
 	settings: SettingsView,
 };
+
+export type ZoneToneDto = "promotion" | "qualification" | "neutral" | "relegation";

@@ -566,3 +566,114 @@ fn an_all_tied_table_is_drawn_from_the_save_seed_and_season() -> TestResult {
     assert_ne!(sorteio(seed, 2026)?, sorteio(seed, 2027)?);
     Ok(())
 }
+
+#[test]
+fn home_view_projects_mini_table_around_the_user_club() -> TestResult {
+    use uaifoot_core::{BoardPressureState, Controle, EmployerKind};
+    use uaifoot_engine::views::home::home_view;
+
+    let mut session = game()?;
+    advance(&mut session, 1)?;
+    let mut state = session.sim_state().clone();
+    let w = &mut state.world;
+    let club = w.ligas.get(&FASE).ok_or("sem liga")?.clubes[3];
+    let hoje = w.data;
+    let (id, c) = w.contratos.iter().next().ok_or("sem contrato")?;
+    let coach = c.coach_id;
+    w.tecnicos.get_mut(coach)?.controle = Controle::Usuario;
+    let c = w.contratos.get_mut(id)?;
+    c.employer = EmployerKind::Clube(club);
+    c.start_date = hoje;
+    c.end_date = hoje.add_days(730)?;
+    c.pressure = BoardPressureState::Normal;
+    let v = home_view(Some(&state));
+    let next = v.next_match.ok_or("sem proximo jogo")?;
+    assert!(next.round.is_some() && next.competition.is_some());
+    let table = v.main_standings.ok_or("sem mini-tabela")?;
+    assert_eq!(table.rows.len(), 5);
+    assert_eq!(table.total, 8);
+    assert!(table.rows.iter().any(|r| r.club_id == club.0));
+    assert!(table.rows.iter().any(|r| r.position == table.my_position));
+    assert!(v.confidence.is_some_and(|c| c.goal.is_none()));
+    assert!(!v.feed.is_empty());
+    Ok(())
+}
+
+#[test]
+fn home_view_next_match_and_mini_table_edges_are_exact() -> TestResult {
+    use uaifoot_core::{BoardPressureState, Controle, EmployerKind};
+    use uaifoot_engine::views::home::home_view;
+
+    let mut session = game()?;
+    advance(&mut session, 1)?;
+    let base = session.sim_state().clone();
+    let clubs = base
+        .world
+        .ligas
+        .get(&FASE)
+        .ok_or("sem liga")?
+        .clubes
+        .clone();
+    let table = league_table_view(&base, FASE)?.tabela;
+    let first = table.first().ok_or("tabela vazia")?.clube;
+    let last = table.last().ok_or("tabela vazia")?.clube;
+    for &club in &clubs {
+        let mut state = base.clone();
+        let w = &mut state.world;
+        let hoje = w.data;
+        let (id, c) = w.contratos.iter().next().ok_or("sem contrato")?;
+        let coach = c.coach_id;
+        w.tecnicos.get_mut(coach)?.controle = Controle::Usuario;
+        let c = w.contratos.get_mut(id)?;
+        c.employer = EmployerKind::Clube(club);
+        c.start_date = hoje;
+        c.end_date = hoje.add_days(730)?;
+        c.pressure = BoardPressureState::Normal;
+        let v = home_view(Some(&state));
+
+        // proximo jogo: o de menor (data, id) ainda sem resultado
+        let w = &state.world;
+        let mut mine: Vec<_> = w
+            .partidas
+            .iter()
+            .filter(|(_, f)| f.mandante == club || f.visitante == club)
+            .collect();
+        mine.sort_by_key(|(id, f)| (f.data, id.0));
+        let (nid, nf) = *mine
+            .iter()
+            .find(|(_, f)| f.resultado.is_none() && f.data >= w.data)
+            .ok_or("sem jogo futuro")?;
+        let next = v.next_match.ok_or("sem proximo jogo")?;
+        assert_eq!(next.match_id, nid.0);
+        assert_eq!(
+            next.date,
+            format!(
+                "{:04}-{:02}-{:02}",
+                nf.data.year(),
+                nf.data.month(),
+                nf.data.day()
+            )
+        );
+        assert_eq!(next.home, nf.mandante == club);
+        let opp = if next.home { nf.visitante } else { nf.mandante };
+        assert_eq!(next.opponent.id, opp.0);
+        let pos = mine
+            .iter()
+            .position(|(i, _)| *i == nid)
+            .ok_or("jogo sumiu")?;
+        assert_eq!(next.round, Some(u16::try_from(pos + 1)?));
+        let est = w.estadios.get(w.clubes.get(nf.mandante)?.estadio)?;
+        assert_eq!(next.stadium.as_deref(), Some(w.nomes.get(est.nome)?));
+
+        let ms = v.main_standings.ok_or("sem mini-tabela")?;
+        let positions: Vec<u16> = ms.rows.iter().map(|r| r.position).collect();
+        assert!(positions.windows(2).all(|p| p[1] == p[0] + 1));
+        if club == first {
+            assert_eq!(positions.first(), Some(&1));
+        }
+        if club == last {
+            assert_eq!(positions.last(), Some(&ms.total));
+        }
+    }
+    Ok(())
+}

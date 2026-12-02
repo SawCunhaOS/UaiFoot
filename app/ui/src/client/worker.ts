@@ -8,7 +8,7 @@ import {
   validateSlotId,
 } from './idbStorage';
 import type { WorkerRequest, WorkerResponse } from './WorkerClient';
-import type { AppSettings, GameClientErrorCode, ViewKey } from './types';
+import type { AppSettings, GameClientErrorCode, HomeView, ViewKey } from './types';
 
 export interface WasmBindings {
   default: () => Promise<unknown>;
@@ -205,6 +205,15 @@ async function loadPackFor(reqJson: string, deps: WorkerHandleDeps): Promise<Uin
   return (deps.fetchPack ?? defaultFetchPack)(packId);
 }
 
+const EMPTY_HOME: HomeView = {
+  currentDate: null,
+  club: null,
+  nextMatch: null,
+  confidence: null,
+  mainStandings: null,
+  feed: [],
+};
+
 export function fallbackViewJson(keyJson: string): string {
   const key = JSON.parse(keyJson) as ViewKey;
   switch (key) {
@@ -217,14 +226,7 @@ export function fallbackViewJson(keyJson: string): string {
         seed: null,
       });
     case 'home':
-      return JSON.stringify({
-        packId: null,
-        currentDate: null,
-        clubName: null,
-        pendingUrgentCount: 0,
-        balanceCents: 0,
-        metadata: [],
-      });
+      return JSON.stringify(EMPTY_HOME);
     case 'inbox':
       return JSON.stringify({ unreadCount: 0, urgentCount: 0 });
     case 'calendar':

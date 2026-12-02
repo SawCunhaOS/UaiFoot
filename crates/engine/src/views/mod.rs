@@ -5,6 +5,7 @@ pub mod career;
 pub mod coaches;
 pub mod competitions;
 pub mod feed;
+pub mod home;
 pub mod inbox;
 pub mod match_live;
 pub mod national;

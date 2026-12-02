@@ -18,6 +18,7 @@ import { SwStatusBanners } from '@/components/SwStatusBanners';
 import { detectVersionBasepath } from '@/pwa/serviceWorker';
 import { FichaTecnicoStep } from '@/screens/ficha-tecnico/FichaTecnicoStep';
 import { NovoJogoWizard } from '@/screens/novo-jogo/NovoJogoWizard';
+import { InicioScreen } from '@/screens/inicio/InicioScreen';
 import { SobreScreen } from '@/screens/sobre/SobreScreen';
 import { SavesScreen } from '@/screens/saves/SavesScreen';
 import { ConfiguracoesScreen } from '@/screens/configuracoes/ConfiguracoesScreen';
@@ -297,7 +298,7 @@ const appShellRoute = createRoute({
 const inicioRoute = createRoute({
   getParentRoute: () => appShellRoute,
   path: '/inicio',
-  component: () => <SectionScreen sectionKey="inicio" />,
+  component: InicioScreen,
 });
 
 const caixaEntradaRoute = createRoute({

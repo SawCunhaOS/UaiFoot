@@ -86,15 +86,16 @@ describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
         seed: '18446744073709551615',
       } satisfies AboutView),
       home: JSON.stringify({
-        packId: 'sample-2027',
         currentDate: '2026-11-29',
-        clubName: 'Jatoba Rubro',
-        pendingUrgentCount: 2,
-        balanceCents: 12500000,
-        metadata: [
-          ['temporada', '2027'],
-          ['divisao', 'serie-d'],
-        ],
+        club: {
+          id: 1,
+          name: 'Jatoba Rubro',
+          escudo: { type: 'pack', data: { packId: 'sample-2027', slug: 'jatoba' } },
+        },
+        nextMatch: null,
+        confidence: { board: 61, fans: 47, goal: null },
+        mainStandings: null,
+        feed: [],
       } satisfies HomeView),
       inbox: JSON.stringify({ unreadCount: 3, urgentCount: 1 }),
       calendar: JSON.stringify({ currentDate: '2026-11-29', upcomingMatches: 7 }),
@@ -151,11 +152,8 @@ describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
     const about = await worker.jogo.view('about');
     expect(about.seed).toBe('18446744073709551615');
     const home = await tauri.jogo.view('home');
-    expect(home.balanceCents).toBe(12500000);
-    expect(home.metadata).toEqual([
-      ['temporada', '2027'],
-      ['divisao', 'serie-d'],
-    ]);
+    expect(home.club?.name).toBe('Jatoba Rubro');
+    expect(home.confidence).toEqual({ board: 61, fans: 47, goal: null });
   });
 
   it('cobre jogo (newGame/send), saves (list/load/exportBytes) e settings (get/set) com args/payloads exatos', async () => {
