@@ -89,7 +89,11 @@ fn read_bounded_tail(path: &Path, max_bytes: usize) -> Vec<u8> {
     let file_len = meta.len();
     let max_u64 = max_bytes as u64;
     let truncated = file_len > max_u64;
-    if truncated && file.seek(SeekFrom::Start(file_len.saturating_sub(max_u64))).is_err() {
+    if truncated
+        && file
+            .seek(SeekFrom::Start(file_len.saturating_sub(max_u64)))
+            .is_err()
+    {
         return Vec::new();
     }
     let mut buf = Vec::new();
@@ -175,12 +179,18 @@ pub fn build_zip_archive(entries: &[ZipEntry<'_>]) -> Result<Vec<u8>, io::Error>
 
     for entry in entries {
         let name_bytes = entry.name.as_bytes();
-        let name_len = u16::try_from(name_bytes.len())
-            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "nome de entrada ZIP longo"))?;
-        let data_len = u32::try_from(entry.data.len())
-            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "arquivo excede limite ZIP32"))?;
-        let local_header_offset = u32::try_from(out.len())
-            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "arquivo ZIP excede limite ZIP32"))?;
+        let name_len = u16::try_from(name_bytes.len()).map_err(|_| {
+            io::Error::new(io::ErrorKind::InvalidInput, "nome de entrada ZIP longo")
+        })?;
+        let data_len = u32::try_from(entry.data.len()).map_err(|_| {
+            io::Error::new(io::ErrorKind::InvalidInput, "arquivo excede limite ZIP32")
+        })?;
+        let local_header_offset = u32::try_from(out.len()).map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "arquivo ZIP excede limite ZIP32",
+            )
+        })?;
         let crc = crc32_ieee(entry.data);
 
         // Local File Header (30 bytes + nome + dados)
@@ -219,8 +229,12 @@ pub fn build_zip_archive(entries: &[ZipEntry<'_>]) -> Result<Vec<u8>, io::Error>
         central_directory.extend_from_slice(name_bytes);
     }
 
-    let cd_offset = u32::try_from(out.len())
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "arquivo ZIP excede limite ZIP32"))?;
+    let cd_offset = u32::try_from(out.len()).map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "arquivo ZIP excede limite ZIP32",
+        )
+    })?;
     let cd_size = u32::try_from(central_directory.len())
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "diretorio ZIP excede limite"))?;
     let entry_count = u16::try_from(entries.len())
@@ -427,8 +441,7 @@ mod tests {
             ]) as usize;
             let name_len = u16::from_le_bytes([bytes[cursor + 28], bytes[cursor + 29]]) as usize;
             let extra_len = u16::from_le_bytes([bytes[cursor + 30], bytes[cursor + 31]]) as usize;
-            let comment_len =
-                u16::from_le_bytes([bytes[cursor + 32], bytes[cursor + 33]]) as usize;
+            let comment_len = u16::from_le_bytes([bytes[cursor + 32], bytes[cursor + 33]]) as usize;
             let local_offset = u32::from_le_bytes([
                 bytes[cursor + 42],
                 bytes[cursor + 43],
@@ -446,7 +459,9 @@ mod tests {
                 || size != *expected_size
                 || local_offset != *expected_offset
             {
-                return Err(format!("central directory inconsistente para {expected_name}"));
+                return Err(format!(
+                    "central directory inconsistente para {expected_name}"
+                ));
             }
             cursor = next_cursor;
         }
@@ -526,7 +541,10 @@ mod tests {
         let zip_bytes = fs::read(&result.path)?;
         let entries = parse_store_zip(&zip_bytes)?;
         let names: Vec<&str> = entries.iter().map(|(n, _)| n.as_str()).collect();
-        assert_eq!(names, vec!["autosave.uaifoot", "replay.json", "tracing.log"]);
+        assert_eq!(
+            names,
+            vec!["autosave.uaifoot", "replay.json", "tracing.log"]
+        );
 
         assert_eq!(entries[0].1, b"AUTOSAVE-RECENTE");
         assert_eq!(entries[1].1, br#"[{"action":"Advance"}]"#);
@@ -563,8 +581,7 @@ mod tests {
         assert_eq!(names, vec!["replay.json", "tracing.log"]);
         assert_eq!(entries[0].1, b"[]");
         assert!(
-            String::from_utf8_lossy(&entries[1].1)
-                .contains("WARN erro antes do primeiro autosave")
+            String::from_utf8_lossy(&entries[1].1).contains("WARN erro antes do primeiro autosave")
         );
 
         let _ = fs::remove_dir_all(&dir);
@@ -577,7 +594,10 @@ mod tests {
         let logs_dir = dir.join(LOGS_DIR_NAME);
         fs::create_dir_all(&logs_dir)?;
         fs::write(logs_dir.join("uaifoot.2026-11-30.log"), b"log-antigo\n")?;
-        fs::write(logs_dir.join("uaifoot.2026-12-02.log"), b"log-mais-recente\n")?;
+        fs::write(
+            logs_dir.join("uaifoot.2026-12-02.log"),
+            b"log-mais-recente\n",
+        )?;
 
         let latest = read_latest_log_bytes(&dir);
         assert_eq!(latest, b"log-mais-recente\n");

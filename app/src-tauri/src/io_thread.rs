@@ -578,7 +578,11 @@ fn meta_file_path(dir: &Path, id: &str) -> PathBuf {
 
 /// Gravacao atomica: escreve em temporario na mesma pasta, chama `sync_all` e
 /// aplica `rename`. Se o `rename` falhar, remove o temporario.
-pub(crate) fn write_atomic(target: &Path, bytes: &[u8], counter: &mut u64) -> Result<(), std::io::Error> {
+pub(crate) fn write_atomic(
+    target: &Path,
+    bytes: &[u8],
+    counter: &mut u64,
+) -> Result<(), std::io::Error> {
     if let Some(parent) = target.parent()
         && !parent.as_os_str().is_empty()
     {

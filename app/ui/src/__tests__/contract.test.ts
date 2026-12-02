@@ -541,3 +541,17 @@ describe('previewNewGame e settings.update nos clients reais', () => {
     await expect(worker.recover()).resolves.toBeUndefined();
   });
 });
+
+describe('TauriClient: avanço e autosave (Story 6.10)', () => {
+  it('invoca advance_step_json e save_autosave e faz parse do passo', async () => {
+    const step = { date: '2026-03-02', autosaveDue: true, stop: 'interrupt', transition: null };
+    const calls: string[] = [];
+    const tauri = new TauriClient(async (cmd) => {
+      calls.push(cmd);
+      return JSON.stringify(step) as never;
+    });
+    await expect(tauri.jogo.advanceStep()).resolves.toEqual(step);
+    await expect(tauri.jogo.autosave()).resolves.toBeUndefined();
+    expect(calls).toEqual(['advance_step_json', 'save_autosave']);
+  });
+});

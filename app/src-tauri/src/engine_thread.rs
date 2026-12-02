@@ -7,8 +7,8 @@ use std::thread;
 use serde::Serialize;
 use thiserror::Error;
 use uaifoot_engine::dto::{
-    AppSettings, advance_step, HostPlatform, NewGameRequest, UserCommandDto, ViewKey, serialize_app_info,
-    serialize_view,
+    AppSettings, HostPlatform, NewGameRequest, UserCommandDto, ViewKey, advance_step,
+    serialize_app_info, serialize_view,
 };
 use uaifoot_engine::novo_jogo::{new_game_from_request, preview_new_game};
 use uaifoot_engine::{EngineError, GameSession};

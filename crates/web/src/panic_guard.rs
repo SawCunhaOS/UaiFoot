@@ -130,7 +130,12 @@ mod tests {
         let engine_err = build_falha(&WebError::Estado("clube invalido".to_owned()));
         assert_eq!(engine_err.tipo, "engine");
         assert_eq!(engine_err.mensagem, "clube invalido");
-        assert!(engine_err.logs.iter().any(|l| l.contains("ERROR clube invalido")));
+        assert!(
+            engine_err
+                .logs
+                .iter()
+                .any(|l| l.contains("ERROR clube invalido"))
+        );
 
         let ser_err = build_falha(&WebError::Serializacao("json truncado".to_owned()));
         assert_eq!(ser_err.tipo, "serializacao");
@@ -154,7 +159,12 @@ mod tests {
         assert!(err.is_err());
         if let Err(falha) = err {
             assert_eq!(falha.tipo, "inutilizada");
-            assert!(falha.logs.iter().any(|l| l.contains("instancia inutilizada")));
+            assert!(
+                falha
+                    .logs
+                    .iter()
+                    .any(|l| l.contains("instancia inutilizada"))
+            );
         }
 
         reset_panic_state();

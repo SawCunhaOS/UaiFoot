@@ -738,13 +738,11 @@ pub fn serialize_view(
             serde_json::to_string(&view)
         }
         ViewKey::SeasonEnd => {
-            let view =
-                crate::views::career::season_end_view(session.map(GameSession::sim_state));
+            let view = crate::views::career::season_end_view(session.map(GameSession::sim_state));
             serde_json::to_string(&view)
         }
         ViewKey::Dismissal => {
-            let view =
-                crate::views::career::dismissal_view(session.map(GameSession::sim_state));
+            let view = crate::views::career::dismissal_view(session.map(GameSession::sim_state));
             serde_json::to_string(&view)
         }
     }

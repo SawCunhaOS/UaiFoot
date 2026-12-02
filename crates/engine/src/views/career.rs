@@ -721,7 +721,9 @@ pub fn season_end_view(state: Option<&SimState>) -> SeasonEndView {
             comment_keys: r.comments.iter().copied().map(board_comment_key).collect(),
             next_season_goal_position: r.next_season_goal.posicao,
             renewal_willingness: r.renewal_willingness,
-            seed: u32::from(season_year).wrapping_mul(31).wrapping_add(r.club_id.0),
+            seed: u32::from(season_year)
+                .wrapping_mul(31)
+                .wrapping_add(r.club_id.0),
         });
 
     let mut competitions = Vec::with_capacity(summary.competitions.len());
@@ -745,14 +747,10 @@ pub fn season_end_view(state: Option<&SimState>) -> SeasonEndView {
                         for zone in &league_def.zonas {
                             if (zone.from_pos..=zone.to_pos).contains(&pos) {
                                 match zone.kind {
-                                    ZoneKind::Promotion
-                                        if !promoted_ids.contains(&row.clube) =>
-                                    {
+                                    ZoneKind::Promotion if !promoted_ids.contains(&row.clube) => {
                                         promoted_ids.push(row.clube);
                                     }
-                                    ZoneKind::Relegation
-                                        if !relegated_ids.contains(&row.clube) =>
-                                    {
+                                    ZoneKind::Relegation if !relegated_ids.contains(&row.clube) => {
                                         relegated_ids.push(row.clube);
                                     }
                                     _ => {}
@@ -769,7 +767,10 @@ pub fn season_end_view(state: Option<&SimState>) -> SeasonEndView {
             name,
             champion,
             promoted: promoted_ids.into_iter().map(|c| club_dto(sim, c)).collect(),
-            relegated: relegated_ids.into_iter().map(|c| club_dto(sim, c)).collect(),
+            relegated: relegated_ids
+                .into_iter()
+                .map(|c| club_dto(sim, c))
+                .collect(),
         });
     }
 
@@ -1209,7 +1210,10 @@ mod career_views {
     use crate::dto::{ViewKey, serialize_view};
     use crate::tests::sample_game;
 
-    fn add_user_coach(w: &mut World, reputacao: u16) -> Result<CoachId, Box<dyn std::error::Error>> {
+    fn add_user_coach(
+        w: &mut World,
+        reputacao: u16,
+    ) -> Result<CoachId, Box<dyn std::error::Error>> {
         let mut coach: Coach = w
             .tecnicos
             .iter()
@@ -1450,12 +1454,22 @@ mod career_views {
             zera_pontos: true,
         };
 
-        let comp_ids: Vec<_> = st.world.competicoes.iter().map(|(id, _)| id).take(2).collect();
-        assert!(comp_ids.len() >= 2, "pack mini precisa de ao menos 2 competicoes");
+        let comp_ids: Vec<_> = st
+            .world
+            .competicoes
+            .iter()
+            .map(|(id, _)| id)
+            .take(2)
+            .collect();
+        assert!(
+            comp_ids.len() >= 2,
+            "pack mini precisa de ao menos 2 competicoes"
+        );
         let comp_league = comp_ids[0];
         let comp_groups = comp_ids[1];
 
-        st.world.competicoes.get_mut(comp_league)?.def.fases = vec![StageDef::League(make_league())];
+        st.world.competicoes.get_mut(comp_league)?.def.fases =
+            vec![StageDef::League(make_league())];
         st.world.competicoes.get_mut(comp_groups)?.def = CompetitionDef {
             fases: vec![StageDef::Groups(GroupsDef {
                 grupos: 1,
@@ -1502,8 +1516,14 @@ mod career_views {
         let v = season_end_view(Some(&st));
         assert_eq!(v.competitions.len(), 2);
         for c in &v.competitions {
-            assert_eq!(c.promoted.iter().map(|x| x.id).collect::<Vec<_>>(), vec![clubes[0].0]);
-            assert_eq!(c.relegated.iter().map(|x| x.id).collect::<Vec<_>>(), vec![clubes[3].0]);
+            assert_eq!(
+                c.promoted.iter().map(|x| x.id).collect::<Vec<_>>(),
+                vec![clubes[0].0]
+            );
+            assert_eq!(
+                c.relegated.iter().map(|x| x.id).collect::<Vec<_>>(),
+                vec![clubes[3].0]
+            );
         }
         Ok(())
     }
@@ -1521,26 +1541,27 @@ mod career_views {
         let dismiss_date = Date::new(2026, 10, 10)?;
         st.world.data = Date::new(2026, 10, 11)?;
 
-        let make_contract = |id: u32, employer: EmployerKind, start_date: Date, end_date: Date| Contract {
-            id: ContractId(id),
-            coach_id,
-            employer,
-            start_date,
-            end_date,
-            salary: Money(10_000),
-            club_buyout: Money(50_000),
-            coach_buyout: Money(20_000),
-            goal_bonus: Money(0),
-            transfer_budget: Money(0),
-            autonomy: 50,
-            exclusive_to_club: false,
-            board_confidence: 10,
-            fan_confidence: 20,
-            pressure: BoardPressureState::Normal,
-            severance_due: Money(50_000),
-            exit_clause: false,
-            buyout_charged: Money(0),
-        };
+        let make_contract =
+            |id: u32, employer: EmployerKind, start_date: Date, end_date: Date| Contract {
+                id: ContractId(id),
+                coach_id,
+                employer,
+                start_date,
+                end_date,
+                salary: Money(10_000),
+                club_buyout: Money(50_000),
+                coach_buyout: Money(20_000),
+                goal_bonus: Money(0),
+                transfer_budget: Money(0),
+                autonomy: 50,
+                exclusive_to_club: false,
+                board_confidence: 10,
+                fan_confidence: 20,
+                pressure: BoardPressureState::Normal,
+                severance_due: Money(50_000),
+                exit_clause: false,
+                buyout_charged: Money(0),
+            };
 
         // Contrato encerrado na demissao.
         st.world.contratos.insert(

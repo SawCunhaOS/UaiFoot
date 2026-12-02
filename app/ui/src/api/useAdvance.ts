@@ -3,40 +3,32 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { useGameClient } from '@/client/GameClient';
-import { useSessionStore } from '@/state/sessionStore';
+import { useSessionStore, type AdvanceToast } from '@/state/sessionStore';
 import { useHomeView } from './useHomeView';
 import { useInboxView } from './useInbox';
 
 export type AdvanceMode = 'day' | 'nextMatch';
 
-/** Protocolo de progresso do avanco, igual para `TauriClient` e `WorkerClient`. */
-export type AdvanceEvent =
-  | { type: 'DayAdvanced'; date: string; autosaveDue: boolean }
-  | {
-      type: 'Stopped';
-      reason: 'Done' | 'Cancelled' | 'MatchDay' | 'Interrupt' | 'Blocked';
-      route?: '/caixa-entrada' | '/fim-temporada' | '/demissao';
-    };
-
-export interface AdvanceToast {
-  tone: 'info' | 'danger';
-  message: string;
-}
 
 export interface AdvanceController {
   running: boolean;
   /** Mostrar o `ProgressModal` (so no avanco multi-dia). */
   showProgress: boolean;
-  /** Ultima data fechada (`AAAA-MM-DD`) e quantos dias ja rodaram. */
+  /** Ultima data fechada (`DD/MM/AAAA`) e quantos dias ja rodaram. */
   date: string | null;
   days: number;
+  /** Cancelamento pedido; o dia corrente ainda esta fechando. */
+  cancelling: boolean;
   /** Motivo de o botao estar bloqueado (urgentes pendentes), ou `null`. */
   blockedReason: string | null;
-  toast: AdvanceToast | null;
   start: (mode: AdvanceMode) => void;
   cancel: () => void;
-  dismissToast: () => void;
 }
+
+let toastSeq = 0;
+// no store (e nao no hook): sobrevive as rotas fora do shell (fim de temporada, demissao)
+const showToast = (tone: AdvanceToast['tone'], message: string) =>
+  useSessionStore.getState().setSession({ advanceToast: { id: (toastSeq += 1), tone, message } });
 
 const isoToBr = (iso: string): string => iso.split('-').reverse().join('/');
 
@@ -57,10 +49,20 @@ export function useAdvance(): AdvanceController {
   const [showProgress, setShowProgress] = useState(false);
   const [date, setDate] = useState<string | null>(null);
   const [days, setDays] = useState(0);
-  const [toast, setToast] = useState<AdvanceToast | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const runningRef = useRef(false);
   const cancelRef = useRef(false);
   const autosavingRef = useRef(false);
+  const autosavePendingRef = useRef(false);
+  const unmountedRef = useRef(false);
+
+  // saiu do shell no meio do avanco: para depois do dia corrente, sem navegar
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+    };
+  }, []);
 
   // espelha no shell a data e o badge da Caixa de entrada depois de cada dia
   const currentDate = home.data?.currentDate ?? null;
@@ -79,20 +81,33 @@ export function useAdvance(): AdvanceController {
 
   const blockedReason = blockingCount > 0 ? t('advance.blocked', { count: blockingCount }) : null;
 
+  // sem await no laco: a gravacao nao pausa o avanco
   const autosave = useCallback(async () => {
-    if (autosavingRef.current || !client.jogo.autosave) {
+    const save = client.jogo.autosave?.bind(client.jogo);
+    if (!save) {
+      return;
+    }
+    // ja ha uma gravacao em voo: roda mais uma quando ela terminar
+    if (autosavingRef.current) {
+      autosavePendingRef.current = true;
       return;
     }
     autosavingRef.current = true;
-    // sem await no laco: a gravacao nao pausa o avanco
-    try {
-      await client.jogo.autosave();
-      setToast({ tone: 'info', message: t('advance.autosaved') });
-    } catch {
-      setToast({ tone: 'danger', message: t('advance.autosaveFailed') });
-    } finally {
-      autosavingRef.current = false;
-    }
+    do {
+      autosavePendingRef.current = false;
+      try {
+        await save();
+        // sucesso nao encobre um erro (ou aviso) que o usuario ainda nao dispensou
+        const current = useSessionStore.getState().advanceToast;
+        if (!current || current.tone === 'info') {
+          showToast('info', t('advance.autosaved'));
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('danger', t('advance.autosaveFailed'));
+      }
+    } while (autosavePendingRef.current);
+    autosavingRef.current = false;
   }, [client, t]);
 
   const start = useCallback(
@@ -107,7 +122,8 @@ export function useAdvance(): AdvanceController {
       runningRef.current = true;
       cancelRef.current = false;
       setRunning(true);
-      setToast(null);
+      setCancelling(false);
+      setSession({ advanceToast: null });
       void (async () => {
         try {
           let target: string | null = null;
@@ -115,24 +131,27 @@ export function useAdvance(): AdvanceController {
             const view = await client.jogo.view('home');
             target = view.nextMatch?.date ?? null;
             setShowProgress(true);
-            setDate(view.currentDate);
+            setDate(view.currentDate ? isoToBr(view.currentDate) : null);
             setDays(0);
           }
           let dias = 0;
           for (;;) {
-            if (cancelRef.current) {
+            if (cancelRef.current || unmountedRef.current) {
               break;
             }
             const step = await advanceStep();
             if (step.stop !== 'blocked') {
               dias += 1;
             }
-            setDate(step.date);
+            setDate(isoToBr(step.date));
             setDays(dias);
             // todas as views do jogo (Inicio, Caixa, Ofertas, badge) a cada dia
             void queryClient.invalidateQueries({ queryKey: ['jogo'] });
             if (step.autosaveDue) {
               void autosave();
+            }
+            if (unmountedRef.current) {
+              break;
             }
             if (step.transition === 'dismissal') {
               setSession({ activeClub: null });
@@ -147,28 +166,38 @@ export function useAdvance(): AdvanceController {
               await navigate({ to: '/fim-temporada' });
               break;
             }
-            if (step.stop === 'interrupt') {
+            if (step.stop === 'blocked') {
+              showToast('warning', t('advance.blockedStep'));
+            }
+            if (step.stop === 'interrupt' || step.stop === 'blocked') {
               await navigate({ to: '/caixa-entrada' });
               break;
             }
-            if (step.stop === 'blocked' || mode === 'day') {
+            if (mode === 'day') {
               break;
             }
             // para no dia do jogo (a data chega ao alvo); sem jogo marcado, um dia
             if (target === null || step.date >= target) {
               break;
             }
+            // um jogo marcado durante o avanco pode vir antes do alvo
+            const next: string | undefined = (await client.jogo.view('home')).nextMatch?.date;
+            if (next && next < target) {
+              target = next;
+              if (step.date >= target) {
+                break;
+              }
+            }
           }
         } catch (err) {
-          setToast({
-            tone: 'danger',
-            message: err instanceof Error && err.message ? err.message : t('advance.failed'),
-          });
+          console.error(err);
+          showToast('danger', t('advance.failed'));
         } finally {
           await queryClient.invalidateQueries({ queryKey: ['jogo'] });
           runningRef.current = false;
           setRunning(false);
           setShowProgress(false);
+          setCancelling(false);
         }
       })();
     },
@@ -177,18 +206,17 @@ export function useAdvance(): AdvanceController {
 
   const cancel = useCallback(() => {
     cancelRef.current = true;
+    setCancelling(true);
   }, []);
-  const dismissToast = useCallback(() => setToast(null), []);
 
   return {
     running,
     showProgress,
     date,
     days,
+    cancelling,
     blockedReason,
-    toast,
     start,
     cancel,
-    dismissToast,
   };
 }

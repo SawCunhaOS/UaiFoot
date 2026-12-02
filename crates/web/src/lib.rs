@@ -727,6 +727,39 @@ mod host_tests {
     }
 
     #[test]
+    fn advance_step_and_autosave_bytes_run_on_the_active_session()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let _reset = SessionResetGuard;
+        with_state(|state| {
+            state.session = None;
+        });
+        assert!(matches!(
+            advance_step_json_inner(),
+            Err(WebError::Estado(_))
+        ));
+        assert!(matches!(autosave_bytes_inner(), Err(WebError::Estado(_))));
+
+        new_game_json_inner(
+            r#"{"packId":"mini","seed":"42","modo":"livre"}"#,
+            &load_mini_pack_bytes()?,
+        )?;
+        let before: serde_json::Value = serde_json::from_str(&session_summary_json_inner()?)?;
+        let step: serde_json::Value = serde_json::from_str(&advance_step_json_inner()?)?;
+        assert_ne!(step["date"], before["gameDate"]);
+        assert!(step["autosaveDue"].is_boolean());
+
+        // o resumo lido depois do autosave descreve exatamente os bytes entregues
+        let bytes = autosave_bytes_inner()?;
+        let saved: serde_json::Value =
+            serde_json::from_str(&saves_validate_bytes_json_inner(&bytes)?)?;
+        let after: serde_json::Value = serde_json::from_str(&session_summary_json_inner()?)?;
+        assert_eq!(saved["contentHash"], after["contentHash"]);
+        assert_eq!(saved["gameDate"], step["date"]);
+        assert_eq!(replay_log_json_inner()?, "[]");
+        Ok(())
+    }
+
+    #[test]
     fn log_lines_and_replay_log_serialize_as_json() -> Result<(), Box<dyn std::error::Error>> {
         let _reset = SessionResetGuard;
         panic_guard::reset_panic_state();
@@ -759,7 +792,11 @@ mod host_tests {
             serde_json::from_str(&replay_log_json_inner()?)?;
         let after_lines = log_buffer::lines();
 
-        assert!(post_panic_logs.iter().any(|l| l.contains("linha-diagnostico")));
+        assert!(
+            post_panic_logs
+                .iter()
+                .any(|l| l.contains("linha-diagnostico"))
+        );
         assert_eq!(post_panic_replay.len(), replay_entries.len());
         assert_eq!(after_lines.len(), before_count);
 

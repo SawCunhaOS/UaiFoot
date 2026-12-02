@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, Outlet, useRouter, useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import '@/i18n';
@@ -11,7 +11,6 @@ import {
 import { useGlobalShortcuts } from '@/shortcuts';
 import { ShortcutsHelpModal } from '@/components/ShortcutsHelpModal';
 import { ProgressModal } from '@/components/ProgressModal';
-import { ToastBanner } from '@/components/ToastBanner';
 import type { AdvanceController } from '@/api/useAdvance';
 import { useSessionStore } from '@/state/sessionStore';
 
@@ -78,6 +77,35 @@ export function AppShell({
   }, [onAdvanceProp, sessionOnAdvance, advance]);
 
   const advanceLocked = Boolean(advance?.running || advance?.blockedReason);
+  // bloqueou ou comecou a avancar: o menu fecha (e nao reabre sozinho depois)
+  if (advanceLocked && isAdvanceMenuOpen) {
+    setIsAdvanceMenuOpen(false);
+  }
+  const advanceMenuRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!isAdvanceMenuOpen) {
+      return;
+    }
+    const onPointerDown = (event: Event) => {
+      if (!advanceMenuRef.current?.contains(event.target as Node)) {
+        setIsAdvanceMenuOpen(false);
+      }
+    };
+    // captura: o Esc fecha o menu antes do atalho global de "voltar"
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setIsAdvanceMenuOpen(false);
+        advanceMenuRef.current?.querySelector('button')?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [isAdvanceMenuOpen]);
   const startMode = (mode: 'day' | 'nextMatch') => {
     setIsAdvanceMenuOpen(false);
     advance?.start(mode);
@@ -129,6 +157,7 @@ export function AppShell({
   useGlobalShortcuts({
     visibleSections,
     isHelpOpen,
+    suspended: advance?.showProgress ?? false,
     onAdvance: handleAdvance,
     onBack: handleBack,
     onNavigate: handleNavigate,
@@ -239,7 +268,7 @@ export function AppShell({
           </button>
 
           {advance && (
-            <div className="uaifoot-advance-menu">
+            <div className="uaifoot-advance-menu" ref={advanceMenuRef}>
               <button
                 type="button"
                 className="uaifoot-topbar-help-btn"
@@ -295,17 +324,8 @@ export function AppShell({
               : t('advance.progressStarting')
           }
           cancellable
+          cancelling={advance.cancelling}
           onCancel={advance.cancel}
-        />
-      )}
-
-      {advance?.toast && (
-        <ToastBanner
-          variant="toast"
-          tone={advance.toast.tone}
-          message={advance.toast.message}
-          {...(advance.toast.tone === 'info' ? { durationMs: 4000 } : {})}
-          onDismiss={advance.dismissToast}
         />
       )}
 

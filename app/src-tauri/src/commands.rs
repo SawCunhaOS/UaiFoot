@@ -152,12 +152,10 @@ pub async fn save_slot(
     let engine_handle = engine.inner().clone();
     let io_handle = io.inner().clone();
     tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
-        let snapshot = engine_handle
-            .snapshot_for_save()
-            .map_err(|e| {
-                tracing::error!(erro = %e, "erro ao obter snapshot para salvar slot");
-                e.to_ipc_string()
-            })?;
+        let snapshot = engine_handle.snapshot_for_save().map_err(|e| {
+            tracing::error!(erro = %e, "erro ao obter snapshot para salvar slot");
+            e.to_ipc_string()
+        })?;
         let meta = io_handle
             .save_slot(name, snapshot)
             .map_err(|e| e.to_ipc_string())?;
@@ -175,20 +173,18 @@ pub async fn save_autosave(
 ) -> Result<String, String> {
     let engine_handle = engine.inner().clone();
     let io_handle = io.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
-        let snapshot = engine_handle
-            .snapshot_for_autosave()
-            .map_err(|e| {
-                tracing::error!(erro = %e, "erro ao obter snapshot para autosave");
-                e.to_ipc_string()
-            })?;
-        let meta = io_handle
-            .save_autosave(snapshot)
-            .map_err(|e| e.to_ipc_string())?;
-        serde_json::to_string(&meta).map_err(|e| e.to_string())
-    })
-    .await
-    .map_err(|e| format!("falha ao gravar autosave: {e}"))?
+    tauri::async_runtime::spawn_blocking(move || autosave_with(&engine_handle, &io_handle))
+        .await
+        .map_err(|e| format!("falha ao gravar autosave: {e}"))?
+}
+
+fn autosave_with(engine: &EngineHandle, io: &IoHandle) -> Result<String, String> {
+    let snapshot = engine.snapshot_for_autosave().map_err(|e| {
+        tracing::error!(erro = %e, "erro ao obter snapshot para autosave");
+        e.to_ipc_string()
+    })?;
+    let meta = io.save_autosave(snapshot).map_err(|e| e.to_ipc_string())?;
+    serde_json::to_string(&meta).map_err(|e| e.to_string())
 }
 
 /// Le e valida bytes do slot na `io_thread` antes de substituir a sessao na `engine_thread`.
@@ -204,12 +200,10 @@ pub async fn load_slot(
         let bytes = io_handle
             .read_slot_bytes(id)
             .map_err(|e| e.to_ipc_string())?;
-        engine_handle
-            .load_session_bytes(bytes)
-            .map_err(|e| {
-                tracing::error!(erro = %e, "erro ao carregar sessao do save");
-                e.to_ipc_string()
-            })
+        engine_handle.load_session_bytes(bytes).map_err(|e| {
+            tracing::error!(erro = %e, "erro ao carregar sessao do save");
+            e.to_ipc_string()
+        })
     })
     .await
     .map_err(|e| format!("falha ao carregar carreira: {e}"))?
@@ -355,6 +349,31 @@ pub async fn generate_bug_report(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn autosave_zera_o_contador_da_sessao_viva() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = std::env::temp_dir().join(format!("uaifoot-autosave-cmd-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let engine = EngineHandle::spawn()?;
+        let io = IoHandle::spawn(dir.clone())?;
+        engine.load_session_bytes(std::fs::read(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+                "../../tests/golden/save-v{}.uaifoot",
+                uaifoot_save::FORMAT_VERSION
+            )),
+        )?)?;
+        engine.advance_step_json()?;
+        let contador = |e: &EngineHandle| -> Result<u32, EngineThreadError> {
+            Ok(e.snapshot_for_save()?.state.world.dias_desde_autosave)
+        };
+        assert!(contador(&engine)? > 0);
+
+        let meta: serde_json::Value = serde_json::from_str(&autosave_with(&engine, &io)?)?;
+        assert_eq!(meta["isAutosave"], true);
+        assert_eq!(contador(&engine)?, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
 
     #[test]
     fn read_pack_recusa_nomes_invalidos_e_arquivo_ausente() -> Result<(), Box<dyn std::error::Error>>

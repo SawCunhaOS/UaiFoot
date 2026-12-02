@@ -347,13 +347,14 @@ export async function handleRequest(
       if (!wasm?.autosave_bytes || !wasm?.session_summary_json) {
         throw structuredError('internal', 'Modulo WASM indisponivel para o autosave');
       }
+      // `autosave_bytes` zera o contador no motor: o resumo (e o hash) so valem depois dele.
+      // A gravacao roda no Worker, fora da thread de UI.
+      // ponytail: um unico slot de autosave na web (o desktop guarda os 2 ultimos)
+      const bytes = wasm.autosave_bytes();
       const summary = JSON.parse(wasm.session_summary_json()) as WebSaveSummary | null;
       if (!summary) {
         throw structuredError('not_found', 'Nenhuma sessao ativa para o autosave');
       }
-      // o motor ja zerou o contador; a gravacao roda no Worker, fora da thread de UI
-      // ponytail: um unico slot de autosave na web (o desktop guarda os 2 ultimos)
-      const bytes = wasm.autosave_bytes();
       await getStorage(deps.storage).putSlot({
         id: WEB_AUTOSAVE_ID,
         name: 'Autosave',

@@ -124,6 +124,8 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
 export interface ShortcutHandlerOptions {
   visibleSections: readonly NavSectionDef[];
   isHelpOpen: boolean;
+  /** Desliga todos os atalhos (ex.: modal de progresso aberto). */
+  suspended?: boolean;
   onAdvance: () => void;
   /** Retorna `false` quando nao ha o que voltar (sem preventDefault). */
   onBack: () => boolean | void;
@@ -205,6 +207,7 @@ export function useGlobalShortcuts(options: ShortcutHandlerOptions): void {
   const {
     visibleSections,
     isHelpOpen,
+    suspended,
     onAdvance,
     onBack,
     onNavigate,
@@ -213,6 +216,9 @@ export function useGlobalShortcuts(options: ShortcutHandlerOptions): void {
   } = options;
 
   useEffect(() => {
+    if (suspended) {
+      return;
+    }
     const handler = createShortcutHandler(() => ({
       visibleSections,
       isHelpOpen,
@@ -229,6 +235,7 @@ export function useGlobalShortcuts(options: ShortcutHandlerOptions): void {
   }, [
     visibleSections,
     isHelpOpen,
+    suspended,
     onAdvance,
     onBack,
     onNavigate,

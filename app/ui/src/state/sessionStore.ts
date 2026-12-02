@@ -6,6 +6,13 @@ export interface ActiveClubSummary {
   name: string;
 }
 
+export interface AdvanceToast {
+  /** Muda a cada toast: serve de `key` para reiniciar o timer. */
+  id: number;
+  tone: 'info' | 'warning' | 'danger';
+  message: string;
+}
+
 export interface CareerSessionState {
   hasSave: boolean;
   activeClub: ActiveClubSummary | null;
@@ -15,6 +22,7 @@ export interface CareerSessionState {
   unreadInboxCount: number;
   milestone: Milestone;
   onAdvance: (() => void) | null;
+  advanceToast: AdvanceToast | null;
   setSession: (partial: Partial<Omit<CareerSessionState, 'setSession' | 'resetSession'>>) => void;
   resetSession: () => void;
 }
@@ -28,6 +36,7 @@ const INITIAL_SESSION_STATE = {
   unreadInboxCount: 0,
   milestone: CURRENT_MILESTONE,
   onAdvance: null,
+  advanceToast: null,
 };
 
 export const useSessionStore = create<CareerSessionState>((set) => ({

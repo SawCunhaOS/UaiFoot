@@ -17,6 +17,7 @@ import { AppShell } from '@/layouts/AppShell';
 import { MatchShell } from '@/layouts/MatchShell';
 import { ErrorReportScreen } from '@/components/ErrorReportScreen';
 import { SwStatusBanners } from '@/components/SwStatusBanners';
+import { AdvanceToastBanner } from '@/components/AdvanceToastBanner';
 import { detectVersionBasepath } from '@/pwa/serviceWorker';
 import { FichaTecnicoStep } from '@/screens/ficha-tecnico/FichaTecnicoStep';
 import { NovoJogoWizard } from '@/screens/novo-jogo/NovoJogoWizard';
@@ -211,6 +212,7 @@ const rootRoute = createRootRoute({
     <>
       <SwStatusBanners />
       <Outlet />
+      <AdvanceToastBanner />
     </>
   ),
   notFoundComponent: NotFoundView,

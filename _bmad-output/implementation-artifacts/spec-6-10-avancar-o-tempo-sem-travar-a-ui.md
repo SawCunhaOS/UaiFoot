@@ -2,7 +2,8 @@
 title: "Story 6.10: Avançar o tempo sem travar a UI"
 type: 'feature'
 created: '2026-11-29'
-status: 'in-progress'
+status: 'done'
+followup_review_recommended: false
 baseline_revision: 'e9d9065ea4dd978738f720b58354a8cd7342f3af'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -47,10 +48,10 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `crates/engine/src/lib.rs` e `app/src-tauri/src/engine_thread.rs` -- garantir sinalização por dia de `run_until`, suporte a cancelamento entre dias e disparo de autosave para `io_thread.rs` -- cumprir FR-8 e NFR-1
-- [ ] `app/ui/src/client/worker.ts` -- replicar emissão de progresso diário, cancelamento e autosave assíncrono no `WorkerClient` -- garantir paridade web/desktop
-- [ ] `app/ui/src/api/useAdvance.ts` -- invalidar queries por dia, bloquear avanço com urgentes, redirecionar para `/inbox` em `Para(interruptor)` e mostrar `ToastBanner` em `autosave_devido` -- manter UI sempre responsiva
-- [ ] `app/ui/src/__tests__/advance.test.tsx` -- testar avanço 1 dia / próximo jogo, cancelamento entre dias, bloqueio por urgente, redirecionamento e toast de autosave -- validar comportamento completo
+- [x] `crates/engine/src/lib.rs` e `app/src-tauri/src/engine_thread.rs` -- garantir sinalização por dia de `run_until`, suporte a cancelamento entre dias e disparo de autosave para `io_thread.rs` -- cumprir FR-8 e NFR-1
+- [x] `app/ui/src/client/worker.ts` -- replicar emissão de progresso diário, cancelamento e autosave assíncrono no `WorkerClient` -- garantir paridade web/desktop
+- [x] `app/ui/src/api/useAdvance.ts` -- invalidar queries por dia, bloquear avanço com urgentes, redirecionar para `/inbox` em `Para(interruptor)` e mostrar `ToastBanner` em `autosave_devido` -- manter UI sempre responsiva
+- [x] `app/ui/src/__tests__/advance.test.tsx` -- testar avanço 1 dia / próximo jogo, cancelamento entre dias, bloqueio por urgente, redirecionamento e toast de autosave -- validar comportamento completo
 
 **Acceptance Criteria:**
 - Given o botão Avançar e seu menu (dia a dia / até o próximo jogo), when o usuário avança, then o host roda `engine::run_until` fora da thread de renderização, a UI mostra progresso com cancelamento entre dias, invalida TanStack Query a cada dia, bloqueia o botão com motivo se houver urgentes e navega à Caixa de entrada em `Para(interruptor)`.
@@ -58,9 +59,28 @@ context:
 
 ## Implementation Notes
 
+- Um dia por chamada: `dto::advance_step` roda `engine::run_until` ate `data + 1`; o laco (parada no jogo, cancelamento entre dias) fica em `useAdvance.ts`, igual para `TauriClient` e `WorkerClient`. Nao ha eventos de progresso emitidos pelo host nem o tipo `AdvanceEvent`.
+- Autosave: `useAdvance` chama `jogo.autosave()` sem esperar; no desktop `GameSession::autosave_snapshot` zera contador/log na thread do motor e a `io_thread` comprime e grava; na web, um unico slot `autosave-1`.
+- A rota da Caixa de entrada e `/caixa-entrada` (a matriz diz `/inbox`).
+- Se a gravacao do autosave falhar, contador e log ja foram zerados: a proxima tentativa sai no proximo intervalo.
+
 ## Spec Change Log
 
 ## Review Triage Log
+
+### 2026-12-02 — Review pass
+- verdicts: 10 achados (agrupados por causa raiz; 4 camadas) — high 0, medium 7, low 3, false 0, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` Passo `blocked` encerra em silêncio e não tem teste (motor nem UI); regressão geraria laço sem fim — Levar à caixa de entrada com aviso e testar.
+  - `[medium]` `[patch]` Toasts de autosave se perdem em fim de temporada/demissão; autosave devido é descartado se outro está em voo; sucesso tardio sobrescreve toast de erro — 3 camadas.
+  - `[medium]` `[patch]` Erro de `advanceStep` mostra texto cru do motor e não tem teste — Mensagem traduzida; detalhe só no log.
+  - `[medium]` `[patch]` Atalhos globais continuam ativos sob o `ProgressModal` — Suspender enquanto o modal está aberto.
+  - `[medium]` `[patch]` Lacunas de teste: `nextMatch` nulo, ausência de modal no dia a dia (teste não observa), mapeamento `TauriClient`, comando `save_autosave` zerando o contador — Mutações passam despercebidas.
+  - `[low]` `[patch]` Plural de `advance.blocked`; botão Cancelar sem estado "cancelando"; toast sem `key` não reinicia o timer; alvo do próximo jogo lido uma só vez — Correções pequenas.
+  - `[medium]` `[defer]` Falha de gravação do autosave depois de zerar contador/log (desktop e web); slot único `autosave-1` na web — Exige protocolo de confirmação/rollback e rotação de slots no IndexedDB.
+  - `[medium]` `[defer]` Avanços pela tela de Propostas (`avancarDia`) não disparam autosave — Unificar no `useAdvance` em story própria.
+  - `[low]` `[defer]` Ordem snapshot vs próximo dia no desktop; foco não volta ao botão Avançar; teclado do menu; demissão se o shell desmontar no meio do passo — Janelas estreitas ou a11y a tratar na 6.18.
+  - `[low]` `[reject]` Laço no `useAdvance` em vez de `runUntil` no host; rota `/caixa-entrada` — Desvio documentado nas Implementation Notes; a simulação segue fora da thread de render.
 
 ## Design Notes
 
@@ -77,3 +97,13 @@ export type AdvanceEvent =
 **Commands:**
 - `cargo test -p uaifoot-engine run_until` -- expected: `run_until` respeita interruptores, metas de próximo jogo e `autosave_devido`
 - `pnpm --filter @uaifoot/ui test advance` -- expected: suite Vitest de avanço, cancelamento, bloqueio e toast passa
+
+## Auto Run Result
+
+Status: done
+Review: 4 camadas em 2026-12-02 (diff restrito aos arquivos de avanço/autosave, pois parte da 6.10 foi commitada junto com 6.15/6.16 em 1e59a8a); triagem no Review Triage Log.
+Patches aplicados: passo `blocked` leva à caixa de entrada; toast de autosave sobrevive à navegação e autosave pendente não se perde; erro de avanço traduzido; atalhos suspensos sob o modal; testes faltantes; plural, estado "cancelando", releitura do próximo jogo.
+Deferidos: falha de gravação após zerar contador/log, slot único na web, avanços pela tela de Propostas sem autosave, ordem snapshot/dia no desktop, foco e teclado do menu.
+Verification: cargo fmt/clippy -D warnings, cargo test --workspace (600 ok), bindings --check, app/src-tauri fmt/clippy/test (26 ok), tsc, eslint, vitest (208 ok). `cargo deny check` falha em advisories (pin-project-lite yanked no lock), pré-existente.
+Follow-up review recommended: false.
+Residual risks: não testado no app real (desktop/navegador) nem build wasm.
