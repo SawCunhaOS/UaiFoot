@@ -83,5 +83,13 @@
     "tutorialDisable": "Desligar dicas",
     "tutorialDisabling": "Salvando preferência...",
     "tutorialDisableError": "Não foi possível salvar a preferência das dicas."
+  },
+  "pwa": {
+    "updateTitle": "Nova versão disponível",
+    "updateMessage": "Uma atualização do UaiFoot está pronta. Recarregue quando quiser para aplicar sem perder seu progresso.",
+    "updateAction": "Recarregar agora",
+    "updateDismiss": "Depois",
+    "offlineErrorTitle": "Recurso indisponível offline",
+    "offlineErrorMessage": "Um arquivo fora do cache não pôde ser carregado sem conexão."
   }
 }

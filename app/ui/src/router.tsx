@@ -14,6 +14,8 @@ import '@/i18n';
 import { useGameClient } from '@/client/GameClient';
 import { AppShell } from '@/layouts/AppShell';
 import { MatchShell } from '@/layouts/MatchShell';
+import { SwStatusBanners } from '@/components/SwStatusBanners';
+import { detectVersionBasepath } from '@/pwa/serviceWorker';
 import { SobreScreen } from '@/screens/sobre/SobreScreen';
 import { useSessionStore } from '@/state/sessionStore';
 import {
@@ -214,7 +216,12 @@ function AppShellLayout() {
 }
 
 const rootRoute = createRootRoute({
-  component: () => <Outlet />,
+  component: () => (
+    <>
+      <SwStatusBanners />
+      <Outlet />
+    </>
+  ),
   notFoundComponent: NotFoundView,
 });
 
@@ -380,9 +387,20 @@ const routeTree = rootRoute.addChildren([
   ]),
 ]);
 
-export function createAppRouter(options?: { history?: RouterHistory }) {
+export const detectRouterBasepath = detectVersionBasepath;
+
+export function createAppRouter(options?: { history?: RouterHistory; basepath?: string }) {
+  const basepath =
+    options?.basepath ??
+    (options?.history
+      ? '/'
+      : typeof window !== 'undefined'
+        ? detectRouterBasepath(window.location.pathname)
+        : '/');
+
   return createRouter({
     routeTree,
+    basepath,
     ...(options?.history ? { history: options.history } : {}),
   });
 }

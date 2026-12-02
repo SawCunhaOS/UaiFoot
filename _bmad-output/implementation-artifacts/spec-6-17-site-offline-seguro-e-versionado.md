@@ -2,7 +2,24 @@
 title: "Story 6.17: Site offline, seguro e versionado"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '1ae17d4583378d94625a5d027ff765eca747ac3d'
+followup_review_recommended: true
+deferred:
+  - summary: >-
+      Inclusão de artefatos .wasm e .uaipack no precache depende da empacotagem web nas Stories 6.6/6.13/9.6.
+    evidence: |-
+      precache-plugin.mjs já inclui automaticamente .wasm e .uaipack presentes em dist/, mas o build web atual ainda não copia esses artefatos.
+    location: >-
+      app/ui/scripts/precache-plugin.mjs
+    severity: medium
+  - summary: >-
+      Validação de CSP em WebView Tauri real fica para a suíte tauri-driver da Story 6.18.
+    evidence: |-
+      tauri.conf.json foi alinhado e verificado em paridade com index.html; execução em WebView Tauri real pertence à Story 6.18.
+    location: >-
+      app/src-tauri/tauri.conf.json
+    severity: low
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -52,11 +69,11 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `app/ui/index.html` e `app/src-tauri/tauri.conf.json` -- configurar CSP `script-src 'self' 'wasm-unsafe-eval'` sem `unsafe-inline` para scripts -- atender NFR-3 e AD-13
-- [ ] `app/ui/vite.config.ts` -- garantir `base: './'` e emissão determinística da lista de ativos para precache -- suportar deploy `/vX.Y.Z/`
-- [ ] `app/ui/public/sw.js` -- implementar cache versionado (HTML, JS, WASM, `.uaipack`, fontes) e espera por `SKIP_WAITING` -- impedir troca brusca durante partida
-- [ ] `app/ui/src/layouts/AppShell.tsx` -- escutar `updatefound`/`waiting` do SW e exibir banner de reload confirmado -- preservar partida ativa até o usuário confirmar
-- [ ] `app/ui/e2e/offline-csp.spec.ts` -- testar navegação offline, bloqueio CSP, ausência de `fetch` externo e fluxo de reload confirmado -- validar critérios de aceite
+- [x] `app/ui/index.html` e `app/src-tauri/tauri.conf.json` -- configurar CSP `script-src 'self' 'wasm-unsafe-eval'` sem `unsafe-inline` para scripts -- atender NFR-3 e AD-13
+- [x] `app/ui/vite.config.ts` -- garantir `base: './'` e emissão determinística da lista de ativos para precache -- suportar deploy `/vX.Y.Z/`
+- [x] `app/ui/public/sw.js` -- implementar cache versionado (HTML, JS, WASM, `.uaipack`, fontes) e espera por `SKIP_WAITING` -- impedir troca brusca durante partida
+- [x] `app/ui/src/layouts/AppShell.tsx` -- escutar `updatefound`/`waiting` do SW e exibir banner de reload confirmado -- preservar partida ativa até o usuário confirmar
+- [x] `app/ui/e2e/offline-csp.spec.ts` -- testar navegação offline, bloqueio CSP, ausência de `fetch` externo e fluxo de reload confirmado -- validar critérios de aceite
 
 **Acceptance Criteria:**
 - Given o build web publicado, when carregado, then a CSP `script-src 'self' 'wasm-unsafe-eval'` vai por `<meta>` (e no Tauri pela config) sem `unsafe-inline` para script, e nenhum `fetch` sai da origem.
@@ -68,6 +85,28 @@ context:
 ## Spec Change Log
 
 ## Review Triage Log
+
+### 2026-12-02 — Review pass
+- verdicts: 10 findings — high 1, medium 6, low 2, false 1, maybe-false 0
+- findings:
+  - `[high]` `[patch]` `registerServiceWorker` usando `./sw.js` relativo sem `scope` explícito e rodando em `vite dev` — derivado `swUrl`/`scope` de `detectVersionBasepath` e pulado registro em `import.meta.env.DEV`.
+  - `[medium]` `[patch]` `observeServiceWorkerRegistration` ignorando `registration.installing` pré-existente e `applyServiceWorkerUpdate` sem `try/catch` nem limpeza em `controllerchange`/`redundant` — corrigido ciclo de vida completo.
+  - `[medium]` `[patch]` `app/ui/public/sw.js` com `cache.put()` no mesmo `try/catch` de `fetch()`, risco de cache de fallback HTML em não-navegação e precache sem `cache: 'reload'` — isolado `cache.put()`, exigido `status === 200` não-HTML e precache com `{ cache: 'reload' }`.
+  - `[medium]` `[patch]` `SwStatusBanners` ausente em `/sobre`, `MatchShell` e 404 — montado uma única vez no `rootRoute` (`app/ui/src/router.tsx`).
+  - `[medium]` `[patch]` CSP sem `form-action 'self'` e `precache-plugin.mjs` com replace sem validação de placeholders — adicionado `form-action 'self'` em web/Tauri e validação estrita em `precache-plugin.mjs`.
+  - `[medium]` `[patch]` Cobertura de testes para `setupSwMessageListener`, `registerServiceWorker`, `registration.installing`, paridade CSP e fluxo E2E de `503` + `sw-offline-error-banner` — testes unitários e E2E adicionados.
+  - `[medium]` `[defer]` Artefatos `.wasm` e `.uaipack` ainda não copiados para `app/ui/dist/` — empacotagem web pertence às Stories 6.6/6.13/9.6.
+  - `[low]` `[defer]` Teste de CSP em WebView Tauri real — pertence à suíte `tauri-driver` da Story 6.18.
+  - `[low]` `[reject]` Relaxamento de CSP apenas em `vite dev` (`apply: 'serve'`) — necessário para React Fast Refresh; build de produção permanece 100% estrito.
+  - `[false]` `[reject]` Suposta limpeza de caches de outras versões `/vA.B.C/` — `sw.js` filtra estritamente por `scopePrefix` do próprio escopo.
+
+## Auto Run Result
+
+- **Resumo:** CSP estrita (`script-src 'self' 'wasm-unsafe-eval'`, `connect-src 'self'`, `form-action 'self'`, sem `unsafe-inline` para scripts) aplicada em `app/ui/index.html` e `app/src-tauri/tauri.conf.json`, plugin de precache determinístico (`precache-manifest.json` + stamp de versão/revisão em `sw.js`), Service Worker versionado por escopo `/vX.Y.Z/` com ativação apenas após confirmação explícita (`SKIP_WAITING`), registro local de `securitypolicyviolation` e banners de atualização/erro offline na raiz de rotas.
+- **Arquivos alterados:** `app/src-tauri/tauri.conf.json`, `app/ui/index.html`, `app/ui/vite.config.ts`, `app/ui/public/sw.js`, `app/ui/scripts/{precache-plugin.mjs,precache-plugin.d.mts}`, `app/ui/src/pwa/serviceWorker.ts`, `app/ui/src/components/SwStatusBanners.tsx`, `app/ui/src/i18n/pt-BR/common.json`, `app/ui/src/layouts/AppShell.tsx`, `app/ui/src/main.tsx`, `app/ui/src/router.tsx`, `app/ui/src/__tests__/offline-sw.test.tsx`, `app/ui/e2e/offline-csp.spec.ts`.
+- **Review findings:** 6 patches aplicados (1 `high`, 5 `medium`), 2 deferidos, 2 rejeitados.
+- **Follow-up review recommendation:** `true` (1 `high` e 5 `medium` corrigidos; risco residual: precache de `.wasm` e `.uaipack` reais quando forem incluídos no bundle web).
+- **Verificação:** `pnpm --dir app/ui lint`, `pnpm --dir app/ui typecheck`, `pnpm --dir app/ui test` (76/76), `pnpm --dir app/ui build`, `pnpm --dir app/ui exec playwright test e2e/offline-csp.spec.ts` (3/3).
 
 ## Design Notes
 
