@@ -236,7 +236,10 @@ const sobreRoute = createRoute({
 const savesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/saves',
-  component: SavesScreen,
+  component: function SavesRouteComponent() {
+    const navigate = savesRoute.useNavigate();
+    return <SavesScreen onContinue={(to) => void navigate({ to })} />;
+  },
 });
 
 const novoJogoRoute = createRoute({

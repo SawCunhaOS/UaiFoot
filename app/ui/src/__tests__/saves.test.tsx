@@ -6,6 +6,7 @@ import { GameClientContext, type GameClient } from '@/client/GameClient';
 import { TauriClient } from '@/client/TauriClient';
 import { GameClientError, type SaveSlotMeta } from '@/client/types';
 import { SavesScreen } from '@/screens/saves/SavesScreen';
+import { useSessionStore } from '@/state/sessionStore';
 
 function makeSlot(overrides: Partial<SaveSlotMeta> = {}): SaveSlotMeta {
   return {
@@ -78,6 +79,7 @@ function renderSavesScreen(client: GameClient, queryClient?: QueryClient) {
 describe('SavesScreen e TauriClient.saves (Story 6.12)', () => {
   afterEach(() => {
     cleanup();
+    useSessionStore.getState().resetSession();
   });
   it('lista slots exibindo nome, clube, data do jogo, versao, pack e sinaliza ilegivel sem quebrar lista', async () => {
     const slots: SaveSlotMeta[] = [
@@ -373,5 +375,115 @@ describe('SavesScreen e TauriClient.saves (Story 6.12)', () => {
     const dialogError = await screen.findByTestId('confirm-dialog-error');
     expect(dialogError).toHaveTextContent('Identificador de slot inválido.');
     expect(dialogError).not.toHaveTextContent('raw rust error');
+  });
+
+  it('sincroniza sessionStore ao carregar save com clube, limpa campos obsoletos e navega para /inicio', async () => {
+    useSessionStore.getState().setSession({
+      hasSave: true,
+      activeClub: { id: '99', name: 'Clube Antigo' },
+      nextCommitment: 'Jogo antigo',
+      unreadInboxCount: 5,
+      advanceToast: { id: 1, tone: 'warning', message: 'Aviso antigo' },
+    });
+
+    const slot = makeSlot({ id: 'slot-clube', name: 'Carreira Com Clube' });
+    const client = createMockGameClient({
+      list: vi.fn(async () => [slot]),
+    });
+    vi.mocked(client.jogo.view).mockResolvedValue({
+      currentDate: '2027-04-10',
+      club: { id: 7, name: 'Jatoba Rubro' },
+      nextMatch: null,
+      confidence: null,
+      mainStandings: null,
+      feed: [],
+    } as never);
+
+    const onContinue = vi.fn();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      createElement(
+        QueryClientProvider,
+        { client: qc },
+        createElement(
+          GameClientContext.Provider,
+          { value: client },
+          <SavesScreen onContinue={onContinue} />,
+        ),
+      ),
+    );
+
+    await screen.findByTestId('save-slot-slot-clube');
+    fireEvent.click(screen.getByTestId('save-slot-load-slot-clube'));
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/Carreira "Carreira Com Clube" carregada/);
+    });
+
+    const state = useSessionStore.getState();
+    expect(state.hasSave).toBe(true);
+    expect(state.activeClub).toEqual({ id: '7', name: 'Jatoba Rubro' });
+    expect(state.currentDate).toBe('10/04/2027');
+    expect(state.season).toBe(2027);
+    expect(state.nextCommitment).toBeNull();
+    expect(state.unreadInboxCount).toBe(0);
+    expect(state.advanceToast).toBeNull();
+
+    fireEvent.click(screen.getByTestId('saves-continue-btn'));
+    expect(onContinue).toHaveBeenCalledWith('/inicio');
+  });
+
+  it('limpa activeClub obsoleto ao carregar save sem clube e navega para /propostas', async () => {
+    useSessionStore.getState().setSession({
+      hasSave: true,
+      activeClub: { id: '7', name: 'Jatoba Rubro' },
+      nextCommitment: 'Proximo jogo',
+      unreadInboxCount: 3,
+      advanceToast: { id: 2, tone: 'info', message: 'Autosave' },
+    });
+
+    const slot = makeSlot({ id: 'slot-livre', name: 'Sem Clube' });
+    const client = createMockGameClient({
+      list: vi.fn(async () => [slot]),
+    });
+    vi.mocked(client.jogo.view).mockResolvedValue({
+      currentDate: '2027-01-05',
+      club: null,
+      nextMatch: null,
+      confidence: null,
+      mainStandings: null,
+      feed: [],
+    } as never);
+
+    const onContinue = vi.fn();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      createElement(
+        QueryClientProvider,
+        { client: qc },
+        createElement(
+          GameClientContext.Provider,
+          { value: client },
+          <SavesScreen onContinue={onContinue} />,
+        ),
+      ),
+    );
+
+    await screen.findByTestId('save-slot-slot-livre');
+    fireEvent.click(screen.getByTestId('save-slot-load-slot-livre'));
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/Carreira "Sem Clube" carregada/);
+    });
+
+    const state = useSessionStore.getState();
+    expect(state.hasSave).toBe(true);
+    expect(state.activeClub).toBeNull();
+    expect(state.nextCommitment).toBeNull();
+    expect(state.unreadInboxCount).toBe(0);
+    expect(state.advanceToast).toBeNull();
+
+    fireEvent.click(screen.getByTestId('saves-continue-btn'));
+    expect(onContinue).toHaveBeenCalledWith('/propostas');
   });
 });

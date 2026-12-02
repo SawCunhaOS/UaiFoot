@@ -102,6 +102,7 @@
     "importAction": "Importar .uaifoot",
     "importingAction": "Importando...",
     "loadAction": "Carregar",
+    "continueAction": "Continuar carreira",
     "exportAction": "Exportar",
     "deleteAction": "Excluir",
     "autosaveBadge": "Autosave",

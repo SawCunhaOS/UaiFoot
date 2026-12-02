@@ -6,6 +6,7 @@ data/generated/
 graphify-out/
 # artefatos gerados pela UI web e host Tauri
 app/ui/dist/
+app/ui/public/packs/*.uaipack
 app/ui/src/wasm/
 app/ui/test-results/
 app/ui/playwright-report/

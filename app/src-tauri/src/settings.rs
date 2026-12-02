@@ -254,12 +254,26 @@ pub fn resolve_saves_dir(settings: &DesktopSettings) -> PathBuf {
     default_saves_dir()
 }
 
-/// Atalho que carrega `desktop-settings.json` do diretorio padrao e resolve a
-/// pasta efetiva de saves.
+fn resolve_saves_dir_with_env(
+    env_override: Option<std::ffi::OsString>,
+    fallback: impl FnOnce() -> PathBuf,
+) -> PathBuf {
+    if let Some(dir) = env_override
+        && !dir.is_empty()
+    {
+        return PathBuf::from(dir);
+    }
+    fallback()
+}
+
+/// Atalho que prioriza `UAIFOOT_SAVES_DIR` (quando nao vazio) e, na ausencia,
+/// carrega `desktop-settings.json` do diretorio padrao e resolve a pasta de saves.
 pub fn resolve_default_or_configured_saves_dir() -> PathBuf {
-    let config_dir = default_config_dir();
-    let settings = load_desktop_settings(&config_dir);
-    resolve_saves_dir(&settings)
+    resolve_saves_dir_with_env(std::env::var_os("UAIFOOT_SAVES_DIR"), || {
+        let config_dir = default_config_dir();
+        let settings = load_desktop_settings(&config_dir);
+        resolve_saves_dir(&settings)
+    })
 }
 
 #[cfg(test)]
@@ -450,5 +464,22 @@ mod tests {
 
         let _ = fs::remove_dir_all(&dir);
         Ok(())
+    }
+
+    #[test]
+    fn resolve_saves_dir_prioriza_uaifoot_saves_dir_nao_vazio() {
+        let fallback = PathBuf::from("/fallback/saves");
+        let custom = resolve_saves_dir_with_env(
+            Some(std::ffi::OsString::from("/isolated/e2e-saves")),
+            || fallback.clone(),
+        );
+        assert_eq!(custom, PathBuf::from("/isolated/e2e-saves"));
+
+        let empty_env =
+            resolve_saves_dir_with_env(Some(std::ffi::OsString::new()), || fallback.clone());
+        assert_eq!(empty_env, fallback);
+
+        let no_env = resolve_saves_dir_with_env(None, || fallback.clone());
+        assert_eq!(no_env, fallback);
     }
 }

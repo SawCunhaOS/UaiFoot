@@ -12,6 +12,7 @@ import {
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState } from '@/components/EmptyState';
 import { ToastBanner, type ToastBannerTone } from '@/components/ToastBanner';
+import { useSessionStore } from '@/state/sessionStore';
 
 interface FeedbackState {
   tone: ToastBannerTone;
@@ -43,11 +44,17 @@ function formatGameDate(isoDate: string, fallback: string): string {
   return `${match[3]}/${match[2]}/${match[1]}`;
 }
 
-export function SavesScreen() {
+export interface SavesScreenProps {
+  onContinue?: (to: '/inicio' | '/propostas') => void;
+}
+
+export function SavesScreen({ onContinue }: SavesScreenProps = {}) {
   const { t } = useTranslation('common');
   const client = useGameClient();
   const queryClient = useQueryClient();
   const slotInputId = useId();
+  const hasSave = useSessionStore((s) => s.hasSave);
+  const activeClub = useSessionStore((s) => s.activeClub);
 
   const [slotName, setSlotName] = useState('');
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -172,6 +179,39 @@ export function SavesScreen() {
     try {
       await client.saves.load(slot.id);
       setLockConflictDetected(false);
+      try {
+        const home = await client.jogo.view('home');
+        if (home && typeof home === 'object') {
+          const loadedClub = home.club ? { id: String(home.club.id), name: home.club.name } : null;
+          const dateIso = typeof home.currentDate === 'string' ? home.currentDate : '';
+          const yearMatch = /^(\d{4})-/.exec(dateIso);
+          useSessionStore.getState().setSession({
+            hasSave: true,
+            activeClub: loadedClub,
+            nextCommitment: null,
+            unreadInboxCount: 0,
+            advanceToast: null,
+            ...(dateIso ? { currentDate: formatGameDate(dateIso, dateIso) } : {}),
+            ...(yearMatch ? { season: Number(yearMatch[1]) } : {}),
+          });
+        } else {
+          useSessionStore.getState().setSession({
+            hasSave: true,
+            activeClub: null,
+            nextCommitment: null,
+            unreadInboxCount: 0,
+            advanceToast: null,
+          });
+        }
+      } catch {
+        useSessionStore.getState().setSession({
+          hasSave: true,
+          activeClub: null,
+          nextCommitment: null,
+          unreadInboxCount: 0,
+          advanceToast: null,
+        });
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['jogo'] }),
         queryClient.invalidateQueries({ queryKey: STORAGE_STATUS_QUERY_KEY }),
@@ -286,9 +326,24 @@ export function SavesScreen() {
       <div className="uaifoot-grid" style={{ gap: 'var(--space-md)' }}>
         <section className="uaifoot-card" aria-labelledby="saves-heading">
           <div style={{ display: 'grid', gap: 'var(--space-md)' }}>
-            <div style={{ display: 'grid', gap: 'var(--space-xs)' }}>
-              <h1 id="saves-heading">{t('saves.heading')}</h1>
-              <p className="uaifoot-muted">{t('saves.subtitle')}</p>
+            <div
+              className="uaifoot-row-wrap"
+              style={{ justifyContent: 'space-between', alignItems: 'center' }}
+            >
+              <div style={{ display: 'grid', gap: 'var(--space-xs)' }}>
+                <h1 id="saves-heading">{t('saves.heading')}</h1>
+                <p className="uaifoot-muted">{t('saves.subtitle')}</p>
+              </div>
+              {onContinue && hasSave && (
+                <button
+                  type="button"
+                  className="uaifoot-btn uaifoot-btn-primary"
+                  onClick={() => onContinue(activeClub ? '/inicio' : '/propostas')}
+                  data-testid="saves-continue-btn"
+                >
+                  {t('saves.continueAction')}
+                </button>
+              )}
             </div>
 
             {showPersistenceWarning && (

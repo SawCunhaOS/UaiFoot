@@ -237,6 +237,10 @@ export function AppShell({
         </div>
 
         <div className="uaifoot-topbar-right">
+          <Link to="/saves" className="uaifoot-btn" data-testid="topbar-saves-link">
+            {t('topbar.savesButton')}
+          </Link>
+
           <button
             type="button"
             className="uaifoot-topbar-help-btn"
