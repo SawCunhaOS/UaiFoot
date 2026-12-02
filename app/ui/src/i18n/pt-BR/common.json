@@ -69,5 +69,19 @@
       "MAR": "Marrocos",
       "CRO": "Croácia"
     }
+  },
+  "feedback": {
+    "confirm": "Confirmar",
+    "cancel": "Cancelar",
+    "cancelling": "Cancelando...",
+    "close": "Fechar",
+    "dismiss": "Fechar aviso",
+    "effectHeading": "Efeito da ação",
+    "confirmErrorFallback": "Não foi possível concluir a ação. Tente novamente.",
+    "cancelErrorFallback": "Não foi possível cancelar a operação. Tente novamente.",
+    "tutorialDismiss": "Entendi",
+    "tutorialDisable": "Desligar dicas",
+    "tutorialDisabling": "Salvando preferência...",
+    "tutorialDisableError": "Não foi possível salvar a preferência das dicas."
   }
 }

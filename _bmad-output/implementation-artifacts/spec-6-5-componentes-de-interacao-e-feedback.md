@@ -2,7 +2,8 @@
 title: "Story 6.5: Componentes de interação e feedback"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+baseline_commit: 'd3b94c61106c904e771347cdf962326225ebc147'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -57,10 +58,10 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `app/ui/src/components/PillTabs.tsx` & `MeterBar.tsx` -- implementar abas ARIA com navegação por setas e medidor com texto obrigatório (`valor · rótulo`) -- eliminar dependência exclusiva de cor
-- [ ] `app/ui/src/components/ConfirmDialog.tsx` & `ProgressModal.tsx` -- implementar focus trap, retorno de foco ao elemento gatilho, resumo de efeito e botão de cancelamento opcional -- proteger ações críticas e longas
-- [ ] `app/ui/src/components/{ToastBanner.tsx, EmptyState.tsx, AttributeTooltip.tsx, TutorialCoachmark.tsx}` -- implementar avisos `aria-live`, estado vazio explicativo, tooltip em hover+focus e tutorial desligável -- completar kit de interação
-- [ ] `app/ui/src/__tests__/feedback-components.test.tsx` -- testar teclado em `PillTabs`, texto do `MeterBar`, retorno de foco do `ConfirmDialog`, cancelamento e foco no `AttributeTooltip` -- verificar todos os ACs
+- [x] `app/ui/src/components/PillTabs.tsx` & `MeterBar.tsx` -- implementar abas ARIA com navegação por setas e medidor com texto obrigatório (`valor · rótulo`) -- eliminar dependência exclusiva de cor
+- [x] `app/ui/src/components/ConfirmDialog.tsx` & `ProgressModal.tsx` -- implementar focus trap, retorno de foco ao elemento gatilho, resumo de efeito e botão de cancelamento opcional -- proteger ações críticas e longas
+- [x] `app/ui/src/components/{ToastBanner.tsx, EmptyState.tsx, AttributeTooltip.tsx, TutorialCoachmark.tsx}` -- implementar avisos `aria-live`, estado vazio explicativo, tooltip em hover+focus e tutorial desligável -- completar kit de interação
+- [x] `app/ui/src/__tests__/feedback-components.test.tsx` -- testar teclado em `PillTabs`, texto do `MeterBar`, retorno de foco do `ConfirmDialog`, cancelamento e foco no `AttributeTooltip` -- verificar todos os ACs
 
 **Acceptance Criteria:**
 - Given `PillTabs`, `MeterBar` e `ConfirmDialog`, when utilizados, then abas respondem a teclado conforme ARIA tabs, medidor exibe valor e rótulo textual (`48 · alerta`) e diálogo exibe resumo do efeito prendendo e devolvendo o foco.
@@ -71,6 +72,19 @@ context:
 ## Spec Change Log
 
 ## Review Triage Log
+
+| Origem | Local | Veredito | Rota | Evidência |
+| :--- | :--- | :---: | :---: | :--- |
+| edge-case / blind-hunter / verification-gap | `app/ui/src/components/ProgressModal.tsx:75-87` (`handleCancel` sem `catch` vaza unhandled rejection) | high | patch | Adicionar `catch` exibindo erro inline (`role="alert"`) com fallback `feedback.cancelErrorFallback` em `common.json`. |
+| edge-case / blind-hunter | `app/ui/src/components/focusTrap.ts:34-86` (`initialFocusRef` desabilitado e fuga de foco quando botão entra em `disabled`) | medium | patch | Validar se `initialFocusRef` está habilitado/visível, filtrar `[hidden]`/`[inert]` e escutar `Tab` em `document` enquanto o modal estiver aberto. |
+| edge-case / blind-hunter | `app/ui/src/components/PillTabs.tsx:117-130` (`tabIndex=-1` em todas as abas se `activeId` for inválido/desabilitado e interceptação de `Alt`/`Ctrl`/`Meta`) | medium | patch | Garantir `tabIndex={0}` na primeira aba habilitada como fallback e ignorar atalhos com `altKey`/`ctrlKey`/`metaKey`. |
+| edge-case / blind-hunter | `app/ui/src/components/ToastBanner.tsx:38-48` (`durationMs=Infinity` e reset do timer a cada re-render por dependência em `onDismiss`) | medium | patch | Checar `Number.isFinite(durationMs)` e armazenar `onDismiss` em `useRef` para não reiniciar `setTimeout` em re-renders; colorir `.uaifoot-toast-progress` conforme o `tone`. |
+| edge-case / blind-hunter | `app/ui/src/components/AttributeTooltip.tsx:26-61` (`Escape` não fecha tooltip aberto só por hover; `onBlur` reabre se hovered; `aria-expanded` sem clique) | medium | patch | Escutar `Escape` em `window` enquanto aberto, só limpar `dismissedByEscape` no `onBlur` se `!hovered`, e remover `aria-expanded` do gatilho puro de hover/foco. |
+| edge-case / blind-hunter | `app/ui/src/components/ConfirmDialog.tsx:74-79` (clique duplo no mesmo tick antes do re-render de `submitting`) | medium | patch | Usar `submittingRef` síncrono para bloquear execução concorrente de `onConfirm`. |
+| blind-hunter | `app/ui/src/components/EmptyState.tsx:1224-1240` (`role="status"` + `aria-live` envolvendo `<button>` interativo) | medium | patch | Trocar por `<section aria-labelledby={titleId}>` sem sobrescrever landmark com live region. |
+| verification-gap | `app/ui/src/__tests__/feedback-components.test.tsx` (`ConfirmDialog` em andamento não testado) | medium | patch | Adicionar teste com promise pendente validando botões desabilitados, bloqueio de clique duplo, `Escape` e backdrop. |
+| verification-gap | `app/ui/src/__tests__/feedback-components.test.tsx` (`TutorialCoachmark` erro assíncrono e lock não testados) | medium | patch | Testar rejeição (`role="alert"`), fallback de mensagem e estado pendente (`Salvando preferência...`) com bloqueio de clique duplo. |
+| verification-gap | `app/ui/src/__tests__/feedback-components.test.tsx` (`ToastBanner` cleanup no unmount e botões `action`/`dismiss`) | medium | patch | Testar unmount antes de `durationMs`, clique em fechar manual, `action.onClick`, além de `ProgressModal` rejeitando `onCancel`, `PillTabs` fallback e `AttributeTooltip` `Escape` no hover. |
 
 ## Design Notes
 

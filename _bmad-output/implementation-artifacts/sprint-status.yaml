@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-29-2026 12:33
-last_updated: 12-01-2026 20:59
+last_updated: 12-01-2026 21:24
 project: UaiFoot
 project_key: NOKEY
 tracking_system: file-system
@@ -99,7 +99,7 @@ development_status:
   6-2-tokens-temas-e-tipografia: review
   6-3-layout-de-gestão-navegação-e-atalhos: review
   6-4-componentes-de-identidade-visual: review
-  6-5-componentes-de-interação-e-feedback: in-progress
+  6-5-componentes-de-interação-e-feedback: review
   6-6-assistente-de-novo-jogo-e-ficha-do-técnico: ready-for-dev
   6-7-início: ready-for-dev
   6-8-propostas-e-escolha-do-clube: ready-for-dev
