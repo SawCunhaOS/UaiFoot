@@ -2,6 +2,7 @@
 
 import {
   IdbSaveStorage,
+  IdbSettingsStorage,
   sanitizeSlotId,
   toStructuredStorageError,
   validateSlotId,
@@ -45,11 +46,13 @@ interface WasmFalhaLike {
 export interface WorkerHandleDeps {
   wasm?: WasmBindings | null;
   storage?: IdbSaveStorage;
+  settingsStorage?: IdbSettingsStorage;
 }
 
 let wasmReady: Promise<WasmBindings | null> | null = null;
 let fallbackSettings: AppSettings = { theme: 'dark', fontScale: 1 };
 let defaultStorage: IdbSaveStorage | null = null;
+let defaultSettingsStorage: IdbSettingsStorage | null = null;
 
 function hasIndexedDb(): boolean {
   return typeof self !== 'undefined' && 'indexedDB' in self && Boolean(self.indexedDB);
@@ -63,6 +66,16 @@ function getStorage(injected?: IdbSaveStorage): IdbSaveStorage {
     defaultStorage = new IdbSaveStorage();
   }
   return defaultStorage;
+}
+
+function getSettingsStorage(injected?: IdbSettingsStorage): IdbSettingsStorage {
+  if (injected) {
+    return injected;
+  }
+  if (!defaultSettingsStorage) {
+    defaultSettingsStorage = new IdbSettingsStorage();
+  }
+  return defaultSettingsStorage;
 }
 
 function structuredError(code: string, message: string): Error {
@@ -148,7 +161,22 @@ function parseFallbackSettings(nextJson: string): AppSettings {
   if (typeof fontScale !== 'number' || !Number.isFinite(fontScale)) {
     throw new SyntaxError(`Escala de fonte invalida nas configuracoes: ${String(fontScale)}`);
   }
-  return { theme, fontScale };
+  const sanitized: AppSettings = { theme, fontScale };
+  if (candidate.language !== undefined) {
+    if (candidate.language !== 'pt-BR') {
+      throw new SyntaxError(`Idioma invalido nas configuracoes: ${String(candidate.language)}`);
+    }
+    sanitized.language = candidate.language;
+  }
+  if (candidate.liveSpeed !== undefined) {
+    if (candidate.liveSpeed !== 1 && candidate.liveSpeed !== 2 && candidate.liveSpeed !== 4) {
+      throw new SyntaxError(
+        `Velocidade da rodada ao vivo invalida: ${String(candidate.liveSpeed)}`,
+      );
+    }
+    sanitized.liveSpeed = candidate.liveSpeed;
+  }
+  return sanitized;
 }
 
 export function fallbackViewJson(keyJson: string): string {
@@ -177,6 +205,8 @@ export function fallbackViewJson(keyJson: string): string {
       return JSON.stringify({ currentDate: null, upcomingMatches: 0 });
     case 'career':
       return JSON.stringify({ hasSession: false, packId: null, coachName: null });
+    case 'settings':
+      return JSON.stringify({ hasSession: false, fixed: null, adjustable: null });
     default:
       throw new SyntaxError(`ViewKey desconhecida: ${String(key)}`);
   }
@@ -352,17 +382,32 @@ export async function handleRequest(
       const lockState = await storage.detectOtherTabLock();
       return { payload: JSON.stringify(lockState) };
     }
-    case 'settings_get_json':
+    case 'settings_get_json': {
+      if (deps.settingsStorage || hasIndexedDb()) {
+        try {
+          const persisted = await getSettingsStorage(deps.settingsStorage).getSettings();
+          if (persisted) {
+            return { payload: JSON.stringify(persisted) };
+          }
+        } catch {
+          // Fallback para estado em memoria/WASM se IndexedDB indisponivel
+        }
+      }
       return {
         payload: wasm ? wasm.settings_get_json() : JSON.stringify(fallbackSettings),
       };
+    }
     case 'settings_set_json': {
       const nextJson = req.payload ?? '{}';
-      if (wasm) {
-        wasm.settings_set_json(nextJson);
-      } else {
-        fallbackSettings = parseFallbackSettings(nextJson);
+      const sanitized = parseFallbackSettings(nextJson);
+      const sanitizedJson = JSON.stringify(sanitized);
+      if (deps.settingsStorage || hasIndexedDb()) {
+        await getSettingsStorage(deps.settingsStorage).putSettings(sanitized);
       }
+      if (wasm) {
+        wasm.settings_set_json(sanitizedJson);
+      }
+      fallbackSettings = sanitized;
       return {};
     }
     default:

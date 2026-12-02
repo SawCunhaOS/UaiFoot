@@ -159,14 +159,13 @@ fn new_game_json_inner(req_json: &str) -> Result<(), WebError> {
 }
 
 fn send_command_json_inner(cmd_json: &str) -> Result<(), WebError> {
-    let _cmd: UserCommandDto =
+    let cmd: UserCommandDto =
         serde_json::from_str(cmd_json).map_err(|e| WebError::Serializacao(e.to_string()))?;
     with_state(|state| {
-        if state.session.is_none() {
-            Err(WebError::Estado("nenhuma sessao ativa no motor".to_owned()))
-        } else {
-            Ok(())
-        }
+        let Some(session) = state.session.as_mut() else {
+            return Err(WebError::Estado("nenhuma sessao ativa no motor".to_owned()));
+        };
+        uaifoot_engine::dto::apply_user_command_dto(session, cmd).map_err(WebError::Engine)
     })
 }
 
@@ -420,6 +419,7 @@ mod host_tests {
             (ViewKey::Inbox, "\"inbox\""),
             (ViewKey::Calendar, "\"calendar\""),
             (ViewKey::Career, "\"career\""),
+            (ViewKey::Settings, "\"settings\""),
         ] {
             let web_raw = view_json_inner(key_json)?;
             let engine_raw = serialize_view(None, key)?;
@@ -601,8 +601,7 @@ mod host_tests {
         let mut corrupted_header = original_bytes.clone();
         corrupted_header[10] = 0xff;
         corrupted_header[11] = 0xff;
-        let Err(WebError::Estado(raw_corrupt)) =
-            saves_validate_bytes_json_inner(&corrupted_header)
+        let Err(WebError::Estado(raw_corrupt)) = saves_validate_bytes_json_inner(&corrupted_header)
         else {
             return Err("esperava erro estruturado para cabecalho corrompido".into());
         };

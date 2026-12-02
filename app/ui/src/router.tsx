@@ -18,6 +18,7 @@ import { SwStatusBanners } from '@/components/SwStatusBanners';
 import { detectVersionBasepath } from '@/pwa/serviceWorker';
 import { SobreScreen } from '@/screens/sobre/SobreScreen';
 import { SavesScreen } from '@/screens/saves/SavesScreen';
+import { ConfiguracoesScreen } from '@/screens/configuracoes/ConfiguracoesScreen';
 import { useSessionStore } from '@/state/sessionStore';
 import {
   CURRENT_MILESTONE,
@@ -369,7 +370,7 @@ const carreiraRoute = createRoute({
 const configuracoesRoute = createRoute({
   getParentRoute: () => appShellRoute,
   path: '/configuracoes',
-  component: () => <SectionScreen sectionKey="configuracoes" />,
+  component: ConfiguracoesScreen,
 });
 
 const routeTree = rootRoute.addChildren([

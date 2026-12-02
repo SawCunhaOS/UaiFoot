@@ -2,12 +2,16 @@ import { invoke } from '@tauri-apps/api/core';
 import type { GameClient } from './GameClient';
 import {
   GameClientError,
+  normalizeGlobalSettings,
   parseJsonContract,
   parseStructuredSaveError,
   type AppInfo,
   type AppSettings,
+  type GlobalSettings,
+  type GlobalSettingsPatch,
   type NewGameRequest,
   type SaveSlotMeta,
+  type SettingsCapabilities,
   type UserCommand,
   type ViewKey,
   type ViewMap,
@@ -86,10 +90,31 @@ export class TauriClient implements GameClient {
   };
 
   readonly settings = {
+    capabilities: {
+      supportsThreads: true,
+      supportsCustomSavesDir: true,
+    } satisfies SettingsCapabilities,
     get: async (): Promise<AppSettings> =>
       parseJsonContract<AppSettings>(await this.call<string>('settings_get_json')),
     set: async (next: AppSettings): Promise<void> => {
       await this.call<void>('settings_set_json', { nextJson: JSON.stringify(next) });
+    },
+    update: async (patch: GlobalSettingsPatch): Promise<GlobalSettings> => {
+      const current = normalizeGlobalSettings(
+        await this.settings.get(),
+        this.settings.capabilities,
+      );
+      const merged = normalizeGlobalSettings(
+        {
+          ...current,
+          ...patch,
+          ...(patch.threads === undefined && 'threads' in patch ? { threads: undefined } : {}),
+          ...(patch.savesDir === undefined && 'savesDir' in patch ? { savesDir: undefined } : {}),
+        },
+        this.settings.capabilities,
+      );
+      await this.settings.set(merged);
+      return merged;
     },
   };
 }

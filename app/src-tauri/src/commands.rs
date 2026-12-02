@@ -12,6 +12,7 @@ use uaifoot_engine::dto::ViewKey;
 
 use crate::engine_thread::{EngineHandle, EngineThreadError};
 use crate::io_thread::{IoError, IoHandle, validate_slot_id};
+use crate::settings::SettingsStore;
 
 async fn run_engine<T, F>(engine: State<'_, EngineHandle>, op: F) -> Result<T, String>
 where
@@ -232,14 +233,22 @@ pub async fn saves_export_bytes(io: State<'_, IoHandle>, id: String) -> Result<V
 }
 
 #[tauri::command]
-pub async fn settings_get_json(engine: State<'_, EngineHandle>) -> Result<String, String> {
-    run_engine(engine, |h| h.settings_get_json()).await
+pub async fn settings_get_json(settings: State<'_, SettingsStore>) -> Result<String, String> {
+    let store = settings.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || store.get_json())
+        .await
+        .map_err(|e| format!("falha ao ler configuracoes globais: {e}"))?
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub async fn settings_set_json(
-    engine: State<'_, EngineHandle>,
+    settings: State<'_, SettingsStore>,
     next_json: String,
 ) -> Result<(), String> {
-    run_engine(engine, move |h| h.settings_set_json(next_json)).await
+    let store = settings.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || store.set_json(&next_json).map(|_| ()))
+        .await
+        .map_err(|e| format!("falha ao gravar configuracoes globais: {e}"))?
+        .map_err(|e| e.to_string())
 }

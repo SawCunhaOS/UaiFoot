@@ -20,8 +20,12 @@ export type AppInfo = {
 
 /**  Configuracoes globais do aplicativo gerenciadas por `GameClient.settings`. */
 export type AppSettings = {
-	theme: ThemePreference,
-	fontScale: number | null,
+	language?: string,
+	theme?: ThemePreference,
+	fontScale?: number | null,
+	liveSpeed?: number,
+	threads?: number | null,
+	savesDir?: string | null,
 };
 
 /**  View resumida do Calendario. */
@@ -57,6 +61,14 @@ export type Escudo = { type: "pack"; data: {
 export type EscudoCores = {
 	primaria: string,
 	secundaria: string,
+};
+
+/**  Opcoes fixas do save atual (somente leitura apos `new_game`). */
+export type FixedSaveOptionsDto = {
+	packId: string,
+	seed: string,
+	modo: ModoJogoDto,
+	selecaoAlvo: string | null,
 };
 
 /**  View resumida da tela Inicial. */
@@ -126,6 +138,14 @@ export type ProgressoSelecaoDto = {
 	observadoras: SelecaoObservadoraDto[],
 };
 
+/**  Opcoes ajustaveis do save atual (enviadas por `UserCommand::DefinirOpcao`). */
+export type SaveOptionsDto = {
+	varPorCompeticao: VarCompetitionOptionDto[],
+	caos: number,
+	interrupcoes: string[],
+	autosaveDias: number,
+};
+
 /**  Metadados de um slot de save listado por `GameClient.saves.list()`. */
 export type SaveSlotMeta = {
 	id: string,
@@ -152,6 +172,13 @@ export type SelecaoObservadoraDto = {
 	reputacaoExigida: number,
 };
 
+/**  View das configuracoes do save atual (fixas de leitura + ajustaveis). */
+export type SettingsView = {
+	hasSession: boolean,
+	fixed: FixedSaveOptionsDto | null,
+	adjustable: SaveOptionsDto | null,
+};
+
 /**  Preferencia de tema visual. */
 export type ThemePreference = "dark" | "light";
 
@@ -164,8 +191,16 @@ export type UserCommandDto = { type: "responderInbox"; data: {
 	valor: string,
 } } | { type: "avancarDia" };
 
+/**  Opcao de VAR por competicao na tela de configuracoes. */
+export type VarCompetitionOptionDto = {
+	competitionId: number,
+	name: string,
+	enabled: boolean,
+	varAvailable: boolean,
+};
+
 /**  Chaves de `View` suportadas por `GameClient.jogo.view(key)`. */
-export type ViewKey = "about" | "home" | "inbox" | "calendar" | "career";
+export type ViewKey = "about" | "home" | "inbox" | "calendar" | "career" | "settings";
 
 /**  Mapa de chaves `ViewKey` para os respectivos DTOs retornados por `GameClient.jogo.view`. */
 export type ViewMap = {
@@ -174,4 +209,5 @@ export type ViewMap = {
 	inbox: InboxSummaryView,
 	calendar: CalendarSummaryView,
 	career: CareerSummaryView,
+	settings: SettingsView,
 };

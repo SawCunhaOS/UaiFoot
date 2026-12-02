@@ -3,8 +3,11 @@ import type {
   AppInfo,
   AppSettings,
   EntitySummary,
+  GlobalSettings,
+  GlobalSettingsPatch,
   NewGameRequest,
   SaveSlotMeta,
+  SettingsCapabilities,
   UserCommand,
   ViewKey,
   ViewMap,
@@ -35,8 +38,10 @@ export interface GameClient {
     storageStatus?(): Promise<WebSaveStatus>;
   };
   readonly settings: {
+    readonly capabilities?: SettingsCapabilities;
     get(): Promise<AppSettings>;
     set(next: AppSettings): Promise<void>;
+    update?(patch: GlobalSettingsPatch): Promise<GlobalSettings>;
   };
 }
 

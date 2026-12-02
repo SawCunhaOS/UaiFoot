@@ -11,6 +11,7 @@ export type {
   CareerSummaryView,
   Escudo,
   EscudoCores,
+  FixedSaveOptionsDto,
   HomeView,
   HostPlatform,
   InboxSummaryView,
@@ -18,14 +19,87 @@ export type {
   MoneyCents,
   NewGameRequest,
   PadraoVisual,
+  SaveOptionsDto,
   SaveSlotMeta,
   SaveSlotStatus,
+  SettingsView,
   ThemePreference,
   UserCommandDto,
   UserCommandDto as UserCommand,
+  VarCompetitionOptionDto,
   ViewKey,
   ViewMap,
 } from '@/bindings';
+
+import type { AppSettings, ThemePreference } from '@/bindings';
+
+export type SupportedLanguage = 'pt-BR';
+export type LiveSpeedOption = 1 | 2 | 4;
+
+export interface GlobalSettings {
+  language: SupportedLanguage;
+  theme: ThemePreference;
+  fontScale: number;
+  liveSpeed: LiveSpeedOption;
+  threads?: number;
+  savesDir?: string;
+}
+
+export interface GlobalSettingsPatch {
+  language?: SupportedLanguage;
+  theme?: ThemePreference;
+  fontScale?: number;
+  liveSpeed?: LiveSpeedOption;
+  threads?: number | null | undefined;
+  savesDir?: string | null | undefined;
+}
+
+export interface SettingsCapabilities {
+  readonly supportsThreads: boolean;
+  readonly supportsCustomSavesDir: boolean;
+}
+
+export const DEFAULT_GLOBAL_SETTINGS: GlobalSettings = {
+  language: 'pt-BR',
+  theme: 'dark',
+  fontScale: 1,
+  liveSpeed: 1,
+};
+
+export function normalizeGlobalSettings(
+  raw: AppSettings | GlobalSettingsPatch | null | undefined,
+  capabilities?: SettingsCapabilities,
+): GlobalSettings {
+  const theme: ThemePreference = raw?.theme === 'light' ? 'light' : 'dark';
+  const fontScale =
+    typeof raw?.fontScale === 'number' && Number.isFinite(raw.fontScale)
+      ? raw.fontScale
+      : DEFAULT_GLOBAL_SETTINGS.fontScale;
+  const liveSpeed: LiveSpeedOption =
+    raw?.liveSpeed === 2 || raw?.liveSpeed === 4 ? raw.liveSpeed : 1;
+  const result: GlobalSettings = {
+    language: 'pt-BR',
+    theme,
+    fontScale,
+    liveSpeed,
+  };
+  if (
+    (!capabilities || capabilities.supportsThreads) &&
+    typeof raw?.threads === 'number' &&
+    Number.isInteger(raw.threads) &&
+    raw.threads >= 1
+  ) {
+    result.threads = raw.threads;
+  }
+  if (
+    (!capabilities || capabilities.supportsCustomSavesDir) &&
+    typeof raw?.savesDir === 'string' &&
+    raw.savesDir.trim().length > 0
+  ) {
+    result.savesDir = raw.savesDir.trim();
+  }
+  return result;
+}
 
 export interface EntitySummary {
   id: string;

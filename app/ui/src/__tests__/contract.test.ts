@@ -103,6 +103,21 @@ describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
         packId: 'sample-2027',
         coachName: 'Guimar Mardeto',
       }),
+      settings: JSON.stringify({
+        hasSession: true,
+        fixed: {
+          packId: 'sample-2027',
+          seed: '18446744073709551615',
+          modo: 'carreira',
+          selecaoAlvo: 'Brasil',
+        },
+        adjustable: {
+          varPorCompeticao: [],
+          caos: 50,
+          interrupcoes: [],
+          autosaveDias: 7,
+        },
+      }),
     };
 
     const tauri = new TauriClient(async (cmd, args) => {
@@ -119,7 +134,7 @@ describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
       }),
     );
 
-    for (const key of ['about', 'home', 'inbox', 'calendar', 'career'] as const) {
+    for (const key of ['about', 'home', 'inbox', 'calendar', 'career', 'settings'] as const) {
       const [tauriRaw, workerRaw] = await Promise.all([
         tauri.jogo.viewRaw(key),
         worker.jogo.viewRaw(key),

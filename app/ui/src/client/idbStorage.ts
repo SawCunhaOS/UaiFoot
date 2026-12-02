@@ -1,9 +1,14 @@
-import type { SaveSlotMeta } from './types';
+import type { AppSettings, SaveSlotMeta } from './types';
 
 export const IDB_NAME = 'uaifoot-saves';
 export const IDB_VERSION = 1;
 export const IDB_STORE_SAVES = 'saves';
 export const SAVE_LOCK_PREFIX = 'uaifoot:save:';
+
+export const IDB_SETTINGS_NAME = 'uaifoot-settings';
+export const IDB_SETTINGS_VERSION = 1;
+export const IDB_STORE_SETTINGS = 'settings';
+export const GLOBAL_SETTINGS_KEY = 'global';
 
 export interface StoredSaveRecord extends SaveSlotMeta {
   bytes: Uint8Array;
@@ -564,6 +569,159 @@ export class IdbSaveStorage {
 
   close(): void {
     this.releaseAllLocks();
+    if (this.dbPromise) {
+      const pending = this.dbPromise;
+      this.dbPromise = null;
+      void pending.then((db) => db.close()).catch(() => undefined);
+    }
+  }
+}
+
+interface StoredSettingsRecord {
+  key: string;
+  value: AppSettings;
+}
+
+/**
+ * Armazenamento local exclusivo do Web Worker para `GlobalSettings` no navegador.
+ * Nunca deve ser instanciado na thread principal (`main`).
+ */
+export class IdbSettingsStorage {
+  private readonly idbFactory: IDBFactory | undefined;
+  private dbPromise: Promise<IDBDatabase> | null = null;
+
+  constructor(deps: { indexedDB?: IDBFactory } = {}) {
+    this.idbFactory = deps.indexedDB ?? defaultIndexedDB();
+  }
+
+  private openDb(): Promise<IDBDatabase> {
+    if (this.dbPromise) {
+      return this.dbPromise;
+    }
+    if (!this.idbFactory) {
+      return Promise.reject(new StorageIoError('IndexedDB indisponivel neste ambiente'));
+    }
+    const factory = this.idbFactory;
+    this.dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
+      let request: IDBOpenDBRequest;
+      try {
+        request = factory.open(IDB_SETTINGS_NAME, IDB_SETTINGS_VERSION);
+      } catch (err) {
+        this.dbPromise = null;
+        reject(
+          new StorageIoError(
+            err instanceof Error ? err.message : 'Falha ao abrir IndexedDB de configuracoes',
+          ),
+        );
+        return;
+      }
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(IDB_STORE_SETTINGS)) {
+          db.createObjectStore(IDB_STORE_SETTINGS, { keyPath: 'key' });
+        }
+      };
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => {
+          db.close();
+          this.dbPromise = null;
+        };
+        db.onclose = () => {
+          this.dbPromise = null;
+        };
+        resolve(db);
+      };
+      request.onerror = () => {
+        this.dbPromise = null;
+        reject(request.error ?? new StorageIoError('Falha ao abrir IndexedDB de configuracoes'));
+      };
+      request.onblocked = () => {
+        this.dbPromise = null;
+        reject(new StorageIoError('Abertura do IndexedDB de configuracoes bloqueada por outra aba'));
+      };
+    });
+    return this.dbPromise;
+  }
+
+  async getSettings(): Promise<AppSettings | null> {
+    const db = await this.openDb();
+    return new Promise<AppSettings | null>((resolve, reject) => {
+      let settled = false;
+      const finish = (value: AppSettings | null) => {
+        if (settled) return;
+        settled = true;
+        resolve(value);
+      };
+      const fail = (err: unknown) => {
+        if (settled) return;
+        settled = true;
+        reject(err instanceof Error ? err : new Error(String(err)));
+      };
+
+      const tx = db.transaction(IDB_STORE_SETTINGS, 'readonly');
+      const store = tx.objectStore(IDB_STORE_SETTINGS);
+      const req = store.get(GLOBAL_SETTINGS_KEY);
+      tx.onerror = () => {
+        fail(tx.error ?? new StorageIoError('Falha ao ler configuracoes no IndexedDB'));
+      };
+      tx.onabort = () => {
+        fail(tx.error ?? new StorageIoError('Leitura de configuracoes abortada no IndexedDB'));
+      };
+      req.onsuccess = () => {
+        const rec = req.result as StoredSettingsRecord | undefined;
+        finish(rec?.value ?? null);
+      };
+      req.onerror = () => {
+        fail(req.error ?? new StorageIoError('Falha ao ler configuracoes no IndexedDB'));
+      };
+    });
+  }
+
+  async putSettings(next: AppSettings): Promise<void> {
+    const db = await this.openDb();
+    return new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const fail = (err: unknown) => {
+        if (settled) return;
+        settled = true;
+        if (isQuotaExceededError(err)) {
+          const detail = err instanceof Error ? err.message : undefined;
+          reject(new QuotaExceededSaveError(detail));
+          return;
+        }
+        reject(err instanceof Error ? err : new Error(String(err)));
+      };
+
+      try {
+        const tx = db.transaction(IDB_STORE_SETTINGS, 'readwrite');
+        const store = tx.objectStore(IDB_STORE_SETTINGS);
+        tx.oncomplete = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        tx.onerror = () => {
+          fail(tx.error ?? new StorageIoError('Falha ao gravar configuracoes no IndexedDB'));
+        };
+        tx.onabort = () => {
+          fail(tx.error ?? new StorageIoError('Gravacao de configuracoes abortada no IndexedDB'));
+        };
+        const record: StoredSettingsRecord = {
+          key: GLOBAL_SETTINGS_KEY,
+          value: next,
+        };
+        const req = store.put(record);
+        req.onerror = () => {
+          fail(req.error ?? tx.error ?? new StorageIoError('Falha ao gravar configuracoes no IndexedDB'));
+        };
+      } catch (err) {
+        fail(err);
+      }
+    });
+  }
+
+  close(): void {
     if (this.dbPromise) {
       const pending = this.dbPromise;
       this.dbPromise = null;

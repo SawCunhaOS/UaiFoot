@@ -1,13 +1,17 @@
 import type { GameClient } from './GameClient';
 import {
   GameClientError,
+  normalizeGlobalSettings,
   parseJsonContract,
   parseStructuredSaveError,
   type AppInfo,
   type AppSettings,
   type GameClientErrorCode,
+  type GlobalSettings,
+  type GlobalSettingsPatch,
   type NewGameRequest,
   type SaveSlotMeta,
+  type SettingsCapabilities,
   type UserCommand,
   type ViewKey,
   type ViewMap,
@@ -367,10 +371,29 @@ export class WorkerClient implements GameClient {
   };
 
   readonly settings = {
+    capabilities: {
+      supportsThreads: false,
+      supportsCustomSavesDir: false,
+    } satisfies SettingsCapabilities,
     get: async (): Promise<AppSettings> =>
       parseJsonContract<AppSettings>(await this.callJson('settings_get_json')),
     set: async (next: AppSettings): Promise<void> => {
       await this.call('settings_set_json', JSON.stringify(next));
+    },
+    update: async (patch: GlobalSettingsPatch): Promise<GlobalSettings> => {
+      const current = normalizeGlobalSettings(
+        await this.settings.get(),
+        this.settings.capabilities,
+      );
+      const merged = normalizeGlobalSettings(
+        {
+          ...current,
+          ...patch,
+        },
+        this.settings.capabilities,
+      );
+      await this.settings.set(merged);
+      return merged;
     },
   };
 }

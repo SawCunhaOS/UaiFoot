@@ -1,0 +1,104 @@
+{
+  "heading": "Configurações",
+  "subtitle": "Consulte os parâmetros fixos da carreira, ajuste regras da simulação e personalize o aplicativo.",
+  "loading": "Carregando configurações...",
+  "noSaveNotice": "Nenhuma carreira ativa no momento. As opções do save aparecem assim que você iniciar ou carregar uma carreira.",
+  "fixed": {
+    "heading": "Fixas do save",
+    "badge": "Somente leitura",
+    "description": "Definidas na criação da carreira e travadas para preservar a reprodutibilidade do save.",
+    "packLabel": "Pack",
+    "seedLabel": "Seed",
+    "modeLabel": "Modo",
+    "nationalTargetLabel": "Seleção-alvo",
+    "noPack": "Nenhum pack informado",
+    "noNationalTarget": "Nenhuma selecionada",
+    "modes": {
+      "carreira": "Carreira",
+      "livre": "Livre"
+    }
+  },
+  "adjustable": {
+    "heading": "Ajustáveis do save",
+    "badge": "Simulação",
+    "description": "Alterações enviadas ao motor para o save atual sem quebrar o determinismo.",
+    "varHeading": "VAR por competição",
+    "varEmpty": "Nenhuma competição cadastrada neste pack.",
+    "varUnavailable": "Indisponível neste campeonato",
+    "varEnabled": "Ativo",
+    "varDisabled": "Desligado",
+    "chaosLabel": "Nível de caos",
+    "chaosHint": "Controla a variação de imprevistos e placares inesperados (0 a 100).",
+    "interruptsHeading": "O que interrompe o avanço",
+    "interruptsHint": "Escolha quais eventos pausam o avanço automático rumo à Caixa de entrada.",
+    "autosaveLabel": "Frequência do autosave",
+    "autosaveOptions": {
+      "1": "Todo dia (1 dia)",
+      "7": "Semanal (7 dias)",
+      "14": "Quinzenal (14 dias)",
+      "30": "Mensal (30 dias)",
+      "custom": "A cada {{days}} dias"
+    },
+    "events": {
+      "mesIniciado": "Virada de mês",
+      "viradaDeTemporada": "Virada de temporada",
+      "jogadorLesionado": "Lesão de jogador",
+      "reuniaoDeAlerta": "Reunião de alerta da diretoria",
+      "ultimatoDado": "Ultimato da diretoria",
+      "protestoDaTorcida": "Protesto da torcida",
+      "conviteDeSelecao": "Convite de seleção",
+      "janelaDeConvocacao": "Janela de convocação"
+    },
+    "savedToast": "Opção do save atualizada.",
+    "errorToast": "Não foi possível atualizar a opção do save."
+  },
+  "global": {
+    "heading": "Globais do aplicativo",
+    "badge": "Plataforma",
+    "description": "Preferências do aplicativo válidas para todas as carreiras neste dispositivo.",
+    "languageLabel": "Idioma",
+    "languages": {
+      "pt-BR": "Português (Brasil)"
+    },
+    "themeLabel": "Tema",
+    "themes": {
+      "dark": "Escuro",
+      "light": "Claro"
+    },
+    "fontScaleLabel": "Escala de fonte",
+    "fontScales": {
+      "1": "100% (Padrão)",
+      "1.125": "112,5% (Média)",
+      "1.25": "125% (Grande)"
+    },
+    "liveSpeedLabel": "Velocidade da rodada ao vivo",
+    "liveSpeeds": {
+      "1": "1x (Normal)",
+      "2": "2x (Rápida)",
+      "4": "4x (Turbo)"
+    },
+    "threadsLabel": "Nº de threads",
+    "threadsPlaceholder": "Automático",
+    "threadsHint": "Quantidade de threads de simulação no desktop. Deixe vazio para usar o padrão automático.",
+    "savesDirLabel": "Pasta de saves",
+    "savesDirPlaceholder": "Pasta padrão do sistema",
+    "savesDirHint": "Diretório usado pelo aplicativo desktop para gravar e listar arquivos .uaifoot.",
+    "applyDesktopAction": "Salvar opções do desktop",
+    "savedToast": "Configurações globais salvas.",
+    "errorToast": "Não foi possível salvar as configurações globais."
+  },
+  "sobre": {
+    "heading": "Sobre o UaiFoot",
+    "versionLabel": "Versão",
+    "packLabel": "Pack ativo",
+    "platformLabel": "Plataforma",
+    "licenseLabel": "Licença",
+    "licenseValue": "MIT OR Apache-2.0",
+    "repositoryLabel": "Repositório",
+    "repositoryUrl": "https://github.com/SawCunhaOS/UaiFoot",
+    "repositoryLinkText": "github.com/SawCunhaOS/UaiFoot",
+    "noPackFallback": "sem-pack",
+    "loading": "Carregando informações do motor...",
+    "errorPrefix": "Não foi possível consultar o motor:"
+  }
+}

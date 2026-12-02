@@ -5,9 +5,12 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use specta::{Type, Types};
 use uaifoot_core::rules::{Familiarity, Position, PotentialBand, TraitId};
-use uaifoot_core::{Attributes, Date, NationId, PlayerId, PlayerState};
+use uaifoot_core::{
+    Attributes, CompetitionId, CoreError, Date, EventKind, InboxItemId, InboxOptionId, ModoJogo,
+    NationId, OpcaoAjustavel, OpcaoFixa, PlayerId, PlayerState, UserCommand,
+};
 
-use crate::GameSession;
+use crate::{EngineError, GameSession};
 
 /// Ficha do tecnico enviada pela UI no `new_game` e na previsao de reputacao.
 pub use uaifoot_core::Ficha as FichaDto;
@@ -122,19 +125,45 @@ pub enum ThemePreference {
     Light,
 }
 
+fn default_language() -> String {
+    "pt-BR".to_owned()
+}
+
+const fn default_font_scale() -> f64 {
+    1.0
+}
+
+const fn default_live_speed() -> u8 {
+    1
+}
+
 /// Configuracoes globais do aplicativo gerenciadas por `GameClient.settings`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
+    #[serde(default = "default_language")]
+    pub language: String,
+    #[serde(default)]
     pub theme: ThemePreference,
+    #[serde(default = "default_font_scale")]
     pub font_scale: f64,
+    #[serde(default = "default_live_speed")]
+    pub live_speed: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub threads: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saves_dir: Option<String>,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
+            language: default_language(),
             theme: ThemePreference::Dark,
-            font_scale: 1.0,
+            font_scale: default_font_scale(),
+            live_speed: default_live_speed(),
+            threads: None,
+            saves_dir: None,
         }
     }
 }
@@ -242,6 +271,7 @@ pub enum ViewKey {
     Inbox,
     Calendar,
     Career,
+    Settings,
 }
 
 /// View pura de metadados do motor/sessao (identica no desktop e na web).
@@ -294,6 +324,47 @@ pub struct CareerSummaryView {
     pub coach_name: Option<String>,
 }
 
+/// Opcao de VAR por competicao na tela de configuracoes.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct VarCompetitionOptionDto {
+    pub competition_id: u32,
+    pub name: String,
+    pub enabled: bool,
+    pub var_available: bool,
+}
+
+/// Opcoes fixas do save atual (somente leitura apos `new_game`).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FixedSaveOptionsDto {
+    pub pack_id: String,
+    #[serde(with = "u64_as_string")]
+    #[specta(type = String)]
+    pub seed: u64,
+    pub modo: ModoJogoDto,
+    pub selecao_alvo: Option<String>,
+}
+
+/// Opcoes ajustaveis do save atual (enviadas por `UserCommand::DefinirOpcao`).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveOptionsDto {
+    pub var_por_competicao: Vec<VarCompetitionOptionDto>,
+    pub caos: u8,
+    pub interrupcoes: Vec<String>,
+    pub autosave_dias: u16,
+}
+
+/// View das configuracoes do save atual (fixas de leitura + ajustaveis).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsView {
+    pub has_session: bool,
+    pub fixed: Option<FixedSaveOptionsDto>,
+    pub adjustable: Option<SaveOptionsDto>,
+}
+
 /// Mapa de chaves `ViewKey` para os respectivos DTOs retornados por `GameClient.jogo.view`.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -303,6 +374,7 @@ pub struct ViewMap {
     pub inbox: InboxSummaryView,
     pub calendar: CalendarSummaryView,
     pub career: CareerSummaryView,
+    pub settings: SettingsView,
 }
 
 /// Data civil `camelCase` para a UI.
@@ -391,6 +463,10 @@ pub fn export_types() -> Types {
         .register::<InboxSummaryView>()
         .register::<CalendarSummaryView>()
         .register::<CareerSummaryView>()
+        .register::<VarCompetitionOptionDto>()
+        .register::<FixedSaveOptionsDto>()
+        .register::<SaveOptionsDto>()
+        .register::<SettingsView>()
         .register::<ViewMap>()
         .register::<DateDto>()
         .register::<NationRefDto>()
@@ -489,6 +565,162 @@ pub fn serialize_view(
             };
             serde_json::to_string(&view)
         }
+        ViewKey::Settings => {
+            let raw = crate::views::settings_view(session.map(GameSession::sim_state));
+            let view = SettingsView {
+                has_session: raw.has_session,
+                fixed: raw.fixed.map(|f| FixedSaveOptionsDto {
+                    pack_id: f.pack_id,
+                    seed: f.seed,
+                    modo: match f.modo {
+                        ModoJogo::Carreira => ModoJogoDto::Carreira,
+                        ModoJogo::Livre => ModoJogoDto::Livre,
+                    },
+                    selecao_alvo: f.selecao_alvo,
+                }),
+                adjustable: raw.adjustable.map(|a| SaveOptionsDto {
+                    var_por_competicao: a
+                        .var_por_competicao
+                        .into_iter()
+                        .map(|v| VarCompetitionOptionDto {
+                            competition_id: v.competition_id,
+                            name: v.name,
+                            enabled: v.enabled,
+                            var_available: v.var_available,
+                        })
+                        .collect(),
+                    caos: a.caos,
+                    interrupcoes: a.interrupcoes.into_iter().map(event_kind_to_key).collect(),
+                    autosave_dias: a.autosave_dias,
+                }),
+            };
+            serde_json::to_string(&view)
+        }
+    }
+}
+
+/// Converte um `EventKind` para a chave canonica usada pela UI em `SettingsView` e `DefinirOpcao`.
+pub fn event_kind_to_key(kind: EventKind) -> String {
+    match kind {
+        EventKind::MesIniciado => "mesIniciado".to_owned(),
+        EventKind::ViradaDeTemporada => "viradaDeTemporada".to_owned(),
+        EventKind::JogadorLesionado => "jogadorLesionado".to_owned(),
+        EventKind::ReuniaoDeAlerta => "reuniaoDeAlerta".to_owned(),
+        EventKind::UltimatoDado => "ultimatoDado".to_owned(),
+        EventKind::ProtestoDaTorcida => "protestoDaTorcida".to_owned(),
+        EventKind::TecnicoDemitido => "tecnicoDemitido".to_owned(),
+        EventKind::TecnicoContratado => "tecnicoContratado".to_owned(),
+        EventKind::ConviteDeSelecao => "conviteDeSelecao".to_owned(),
+        EventKind::JanelaDeConvocacao => "janelaDeConvocacao".to_owned(),
+        other => serde_json::to_value(other)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .unwrap_or_else(|| format!("{other:?}")),
+    }
+}
+
+/// Converte uma chave textual de evento (camelCase ou PascalCase) em [`EventKind`].
+pub fn parse_event_kind(raw: &str) -> Result<EventKind, EngineError> {
+    let trimmed = raw.trim();
+    match trimmed {
+        "mesIniciado" | "MesIniciado" => Ok(EventKind::MesIniciado),
+        "viradaDeTemporada" | "ViradaDeTemporada" => Ok(EventKind::ViradaDeTemporada),
+        "jogadorLesionado" | "JogadorLesionado" => Ok(EventKind::JogadorLesionado),
+        "reuniaoDeAlerta" | "ReuniaoDeAlerta" => Ok(EventKind::ReuniaoDeAlerta),
+        "ultimatoDado" | "UltimatoDado" => Ok(EventKind::UltimatoDado),
+        "protestoDaTorcida" | "ProtestoDaTorcida" => Ok(EventKind::ProtestoDaTorcida),
+        "tecnicoDemitido" | "TecnicoDemitido" => Ok(EventKind::TecnicoDemitido),
+        "tecnicoContratado" | "TecnicoContratado" => Ok(EventKind::TecnicoContratado),
+        "conviteDeSelecao" | "ConviteDeSelecao" => Ok(EventKind::ConviteDeSelecao),
+        "janelaDeConvocacao" | "JanelaDeConvocacao" => Ok(EventKind::JanelaDeConvocacao),
+        other => serde_json::from_value(serde_json::Value::String(other.to_owned()))
+            .map_err(|_| EngineError::Core(CoreError::InvalidOptionValue)),
+    }
+}
+
+/// Traduz `UserCommandDto::DefinirOpcao { chave, valor }` para [`OpcaoAjustavel`],
+/// mantendo a validacao de opcoes fixas e faixas no nucleo do motor.
+pub fn parse_definir_opcao(chave: &str, valor: &str) -> Result<OpcaoAjustavel, EngineError> {
+    match chave.trim() {
+        "pack" | "packId" | "pack_id" => Ok(OpcaoAjustavel::Fixa(OpcaoFixa::PackId)),
+        "seed" => Ok(OpcaoAjustavel::Fixa(OpcaoFixa::Seed)),
+        "modo" => Ok(OpcaoAjustavel::Fixa(OpcaoFixa::Modo)),
+        "selecaoAlvo" | "selecao_alvo" => Ok(OpcaoAjustavel::Fixa(OpcaoFixa::SelecaoAlvo)),
+        "caos" | "nivelCaos" => {
+            let parsed = valor
+                .trim()
+                .parse::<u8>()
+                .map_err(|_| EngineError::Core(CoreError::InvalidOptionValue))?;
+            Ok(OpcaoAjustavel::NivelCaos(parsed))
+        }
+        "autosave" | "autosaveDias" => {
+            let parsed = valor
+                .trim()
+                .parse::<u16>()
+                .map_err(|_| EngineError::Core(CoreError::InvalidOptionValue))?;
+            Ok(OpcaoAjustavel::AutosaveDias(parsed))
+        }
+        "interrupcoes" => {
+            let trimmed = valor.trim();
+            if trimmed.is_empty() {
+                return Ok(OpcaoAjustavel::Interrupcoes(Vec::new()));
+            }
+            let raw_items: Vec<String> = if trimmed.starts_with('[') {
+                serde_json::from_str(trimmed)
+                    .map_err(|_| EngineError::Core(CoreError::InvalidOptionValue))?
+            } else {
+                trimmed
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .collect()
+            };
+            let mut kinds = Vec::with_capacity(raw_items.len());
+            for item in raw_items {
+                kinds.push(parse_event_kind(&item)?);
+            }
+            Ok(OpcaoAjustavel::Interrupcoes(kinds))
+        }
+        other => {
+            if let Some(id_str) = other.strip_prefix("var:") {
+                let comp_id = id_str
+                    .trim()
+                    .parse::<u32>()
+                    .map_err(|_| EngineError::Core(CoreError::InvalidOptionValue))?;
+                let ativo = match valor.trim() {
+                    "true" | "1" => true,
+                    "false" | "0" => false,
+                    _ => return Err(EngineError::Core(CoreError::InvalidOptionValue)),
+                };
+                return Ok(OpcaoAjustavel::VarCompeticao {
+                    comp: CompetitionId(comp_id),
+                    ativo,
+                });
+            }
+            Err(EngineError::Core(CoreError::InvalidOptionValue))
+        }
+    }
+}
+
+/// Aplica um [`UserCommandDto`] na sessao ativa, validando pelo motor deterministico.
+pub fn apply_user_command_dto(
+    session: &mut GameSession,
+    cmd: UserCommandDto,
+) -> Result<(), EngineError> {
+    match cmd {
+        UserCommandDto::DefinirOpcao { chave, valor } => {
+            let opcao = parse_definir_opcao(&chave, &valor)?;
+            session.send(UserCommand::DefinirOpcao(opcao))
+        }
+        UserCommandDto::ResponderInbox { item_id, opcao_id } => {
+            session.send(UserCommand::Responder {
+                id: InboxItemId(item_id),
+                opcao: InboxOptionId(opcao_id),
+                negociacao: None,
+            })
+        }
+        UserCommandDto::AvancarDia => session.advance().map(|_| ()),
     }
 }
 
@@ -629,6 +861,92 @@ mod tests {
         let cal_raw = serialize_view(Some(&session), ViewKey::Calendar)?;
         let cal: CalendarSummaryView = serde_json::from_str(&cal_raw)?;
         assert_eq!(cal.upcoming_matches, 7);
+        Ok(())
+    }
+
+    #[test]
+    fn settings_view_and_definir_opcao_validation() -> Result<(), Box<dyn std::error::Error>> {
+        // Sem sessao -> hasSession false e campos nulos
+        let empty_raw = serialize_view(None, ViewKey::Settings)?;
+        let empty: SettingsView = serde_json::from_str(&empty_raw)?;
+        assert!(!empty.has_session);
+        assert!(empty.fixed.is_none());
+        assert!(empty.adjustable.is_none());
+
+        // Com sessao -> expoe fixas e ajustaveis e reflete DefinirOpcao na fila
+        let mut session = crate::tests::sample_game()?;
+        let initial_raw = serialize_view(Some(&session), ViewKey::Settings)?;
+        let initial: SettingsView = serde_json::from_str(&initial_raw)?;
+        assert!(initial.has_session);
+        let fixed = initial.fixed.as_ref().ok_or("fixed ausente")?;
+        assert_eq!(fixed.seed, 42);
+        assert_eq!(fixed.modo, ModoJogoDto::Carreira);
+
+        apply_user_command_dto(
+            &mut session,
+            UserCommandDto::DefinirOpcao {
+                chave: "caos".to_owned(),
+                valor: "75".to_owned(),
+            },
+        )?;
+        apply_user_command_dto(
+            &mut session,
+            UserCommandDto::DefinirOpcao {
+                chave: "autosaveDias".to_owned(),
+                valor: "14".to_owned(),
+            },
+        )?;
+        apply_user_command_dto(
+            &mut session,
+            UserCommandDto::DefinirOpcao {
+                chave: "interrupcoes".to_owned(),
+                valor: r#"["viradaDeTemporada","mesIniciado"]"#.to_owned(),
+            },
+        )?;
+
+        let updated_raw = serialize_view(Some(&session), ViewKey::Settings)?;
+        let updated: SettingsView = serde_json::from_str(&updated_raw)?;
+        let adj = updated.adjustable.as_ref().ok_or("adjustable ausente")?;
+        assert_eq!(adj.caos, 75);
+        assert_eq!(adj.autosave_dias, 14);
+        assert_eq!(
+            adj.interrupcoes,
+            vec!["mesIniciado".to_owned(), "viradaDeTemporada".to_owned()]
+        );
+
+        // Fixas sempre recusadas com ImmutableOption
+        for fixed_key in ["pack", "packId", "seed", "modo", "selecaoAlvo"] {
+            let err = apply_user_command_dto(
+                &mut session,
+                UserCommandDto::DefinirOpcao {
+                    chave: fixed_key.to_owned(),
+                    valor: "alterado".to_owned(),
+                },
+            );
+            assert!(
+                matches!(err, Err(EngineError::Core(CoreError::ImmutableOption))),
+                "chave fixa `{fixed_key}` deveria falhar com ImmutableOption, retornou {err:?}"
+            );
+        }
+
+        // Valores invalidos recusados
+        for (k, v) in [
+            ("caos", "101"),
+            ("autosaveDias", "0"),
+            ("desconhecida", "1"),
+        ] {
+            let err = apply_user_command_dto(
+                &mut session,
+                UserCommandDto::DefinirOpcao {
+                    chave: k.to_owned(),
+                    valor: v.to_owned(),
+                },
+            );
+            assert!(
+                matches!(err, Err(EngineError::Core(CoreError::InvalidOptionValue))),
+                "({k}, {v}) deveria falhar com InvalidOptionValue, retornou {err:?}"
+            );
+        }
         Ok(())
     }
 }

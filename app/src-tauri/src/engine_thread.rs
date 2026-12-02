@@ -97,12 +97,12 @@ impl EngineHandle {
                         EngineRequest::SendCommand { cmd_json, reply } => {
                             let res = serde_json::from_str::<UserCommandDto>(&cmd_json)
                                 .map_err(EngineThreadError::Serialization)
-                                .and_then(|_| {
-                                    if active_session.is_none() {
-                                        Err(EngineThreadError::NoActiveSession)
-                                    } else {
-                                        Ok(())
-                                    }
+                                .and_then(|cmd| {
+                                    let Some(session) = active_session.as_mut() else {
+                                        return Err(EngineThreadError::NoActiveSession);
+                                    };
+                                    uaifoot_engine::dto::apply_user_command_dto(session, cmd)
+                                        .map_err(EngineThreadError::Engine)
                                 });
                             let _ = reply.send(res);
                         }
@@ -280,6 +280,7 @@ mod tests {
             ViewKey::Inbox,
             ViewKey::Calendar,
             ViewKey::Career,
+            ViewKey::Settings,
         ] {
             let from_thread = handle.view_json(key)?;
             let from_engine = serialize_view(None, key)?;
@@ -348,6 +349,38 @@ mod tests {
         // Snapshot funciona com sessao ativa
         let snap = handle.snapshot_for_save()?;
         assert!(!snap.game_date.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn settings_view_and_definir_opcao_work_on_engine_thread()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let handle = EngineHandle::spawn()?;
+        handle.load_session_bytes(load_current_golden()?)?;
+
+        let raw_before = handle.view_json(ViewKey::Settings)?;
+        let before: serde_json::Value = serde_json::from_str(&raw_before)?;
+        assert_eq!(before["hasSession"], true);
+        assert!(before["fixed"]["packId"].is_string());
+        assert!(before["fixed"]["seed"].is_string());
+
+        // Ajustavel aceito e refletido na SettingsView
+        handle.send_command_json(
+            r#"{"type":"definirOpcao","data":{"chave":"caos","valor":"80"}}"#.to_owned(),
+        )?;
+        handle.send_command_json(
+            r#"{"type":"definirOpcao","data":{"chave":"autosaveDias","valor":"15"}}"#.to_owned(),
+        )?;
+        let raw_after = handle.view_json(ViewKey::Settings)?;
+        let after: serde_json::Value = serde_json::from_str(&raw_after)?;
+        assert_eq!(after["adjustable"]["caos"], 80);
+        assert_eq!(after["adjustable"]["autosaveDias"], 15);
+
+        // Fixa recusada pelo motor
+        let immutable = handle.send_command_json(
+            r#"{"type":"definirOpcao","data":{"chave":"seed","valor":"999"}}"#.to_owned(),
+        );
+        assert!(immutable.is_err());
         Ok(())
     }
 }

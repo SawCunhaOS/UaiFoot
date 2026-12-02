@@ -1,18 +1,42 @@
-//! Resolucao de diretorios e configuracoes persistidas do host desktop.
+//! Resolucao de diretorios e configuracoes globais persistidas do host desktop.
 //!
 //! Usa [`directories::ProjectDirs`] como padrao de plataforma (Linux XDG /
-//! Windows AppData) e respeita uma pasta de saves configurada em
-//! `desktop-settings.json`.
+//! Windows AppData) e grava `desktop-settings.json` de forma atomica
+//! (`temporario + sync_all + rename`).
 
-use std::fs;
+use std::fs::{self, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
+use uaifoot_engine::dto::AppSettings;
 
 const SETTINGS_FILE_NAME: &str = "desktop-settings.json";
+const MIN_FONT_SCALE: f64 = 0.85;
+const MAX_FONT_SCALE: f64 = 1.35;
+
+/// Configuracoes globais do aplicativo no host desktop (mesmo contrato JSON de `AppSettings`).
+pub type GlobalSettings = AppSettings;
+
+/// Erro ao validar ou persistir configuracoes globais no desktop.
+#[derive(Debug, Error)]
+pub enum SettingsError {
+    #[error("configuracao global invalida: {0}")]
+    Invalid(String),
+    #[error("erro ao serializar ou ler configuracoes globais: {0}")]
+    Serialization(#[from] serde_json::Error),
+    #[error("erro de disco ao gravar configuracoes globais: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("estado interno de configuracoes indisponivel")]
+    LockPoisoned,
+}
 
 /// Configuracoes especificas do host desktop persistidas na pasta de config.
+/// Mantida para compatibilidade com a resolucao inicial da pasta de saves.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopSettings {
@@ -35,6 +59,151 @@ pub fn default_config_dir() -> PathBuf {
         return dirs.config_dir().to_path_buf();
     }
     std::env::temp_dir().join("uaifoot").join("config")
+}
+
+/// Valida e normaliza `GlobalSettings` antes de gravar em disco.
+pub fn validate_global_settings(mut next: GlobalSettings) -> Result<GlobalSettings, SettingsError> {
+    let language = next.language.trim();
+    if language.is_empty() {
+        return Err(SettingsError::Invalid("idioma nao pode ser vazio".to_owned()));
+    }
+    if language != "pt-BR" {
+        return Err(SettingsError::Invalid(format!(
+            "idioma nao suportado: `{language}`"
+        )));
+    }
+    next.language = language.to_owned();
+
+    if !next.font_scale.is_finite()
+        || next.font_scale < MIN_FONT_SCALE
+        || next.font_scale > MAX_FONT_SCALE
+    {
+        return Err(SettingsError::Invalid(format!(
+            "escala de fonte fora da faixa ({MIN_FONT_SCALE}..={MAX_FONT_SCALE}): {}",
+            next.font_scale
+        )));
+    }
+
+    if !matches!(next.live_speed, 1 | 2 | 4) {
+        return Err(SettingsError::Invalid(format!(
+            "velocidade da rodada ao vivo invalida: {} (esperado 1, 2 ou 4)",
+            next.live_speed
+        )));
+    }
+
+    if let Some(threads) = next.threads
+        && threads == 0
+    {
+        return Err(SettingsError::Invalid(
+            "numero de threads deve ser maior que zero".to_owned(),
+        ));
+    }
+
+    if let Some(dir) = next.saves_dir.take() {
+        let trimmed = dir.trim();
+        if !trimmed.is_empty() {
+            next.saves_dir = Some(trimmed.to_owned());
+        }
+    }
+
+    Ok(next)
+}
+
+/// Carrega `GlobalSettings` de `config_dir` (retorna padrao se ausente ou invalido).
+pub fn load_global_settings(config_dir: &Path) -> GlobalSettings {
+    let path = config_dir.join(SETTINGS_FILE_NAME);
+    let Ok(raw) = fs::read_to_string(path) else {
+        return GlobalSettings::default();
+    };
+    let Ok(parsed) = serde_json::from_str::<GlobalSettings>(&raw) else {
+        return GlobalSettings::default();
+    };
+    validate_global_settings(parsed).unwrap_or_default()
+}
+
+/// Grava `GlobalSettings` atomicamente em `config_dir/desktop-settings.json`
+/// (`temporario + sync_all + rename`).
+pub fn save_global_settings(
+    config_dir: &Path,
+    settings: &GlobalSettings,
+) -> Result<GlobalSettings, SettingsError> {
+    static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+    let normalized = validate_global_settings(settings.clone())?;
+    fs::create_dir_all(config_dir)?;
+
+    let payload = serde_json::to_vec_pretty(&normalized)?;
+    let target = config_dir.join(SETTINGS_FILE_NAME);
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = config_dir.join(format!(
+        "{SETTINGS_FILE_NAME}.tmp.{}.{seq}",
+        std::process::id()
+    ));
+
+    let write_res = (|| -> Result<(), std::io::Error> {
+        let mut file = File::create(&tmp)?;
+        file.write_all(&payload)?;
+        file.sync_all()?;
+        Ok(())
+    })();
+
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(SettingsError::Io(err));
+    }
+
+    if let Err(err) = fs::rename(&tmp, &target) {
+        let _ = fs::remove_file(&tmp);
+        return Err(SettingsError::Io(err));
+    }
+
+    Ok(normalized)
+}
+
+/// Estado compartilhado de `GlobalSettings` gerenciado pelo host desktop Tauri.
+#[allow(clippy::disallowed_types)] // configuracao do host desktop fora do nucleo deterministico
+#[derive(Clone)]
+pub struct SettingsStore {
+    config_dir: PathBuf,
+    current: Arc<Mutex<GlobalSettings>>,
+}
+
+#[allow(clippy::disallowed_types)] // configuracao do host desktop fora do nucleo deterministico
+impl SettingsStore {
+    /// Abre o store carregando o arquivo atual de `config_dir` (ou padroes).
+    pub fn open(config_dir: PathBuf) -> Self {
+        let initial = load_global_settings(&config_dir);
+        Self {
+            config_dir,
+            current: Arc::new(Mutex::new(initial)),
+        }
+    }
+
+    /// Abre o store usando o diretorio padrao da plataforma.
+    pub fn open_default() -> Self {
+        Self::open(default_config_dir())
+    }
+
+    /// Serializa as configuracoes globais atuais em JSON `camelCase`.
+    pub fn get_json(&self) -> Result<String, SettingsError> {
+        let guard = self
+            .current
+            .lock()
+            .map_err(|_| SettingsError::LockPoisoned)?;
+        serde_json::to_string(&*guard).map_err(SettingsError::Serialization)
+    }
+
+    /// Valida, grava atomicamente em disco e atualiza o estado em memoria.
+    pub fn set_json(&self, next_json: &str) -> Result<GlobalSettings, SettingsError> {
+        let parsed: GlobalSettings = serde_json::from_str(next_json)?;
+        let saved = save_global_settings(&self.config_dir, &parsed)?;
+        let mut guard = self
+            .current
+            .lock()
+            .map_err(|_| SettingsError::LockPoisoned)?;
+        *guard = saved.clone();
+        Ok(saved)
+    }
 }
 
 /// Carrega configuracoes desktop de `config_dir` (ou retorna padrao se ausente/ilegivel).
@@ -68,7 +237,7 @@ pub fn resolve_default_or_configured_saves_dir() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use uaifoot_engine::dto::ThemePreference;
 
     fn temp_config_dir(label: &str) -> PathBuf {
         static COUNTER: AtomicU64 = AtomicU64::new(1);
@@ -124,5 +293,64 @@ mod tests {
             }),
             custom
         );
+    }
+
+    #[test]
+    fn global_settings_atomic_save_load_and_validation() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = temp_config_dir("global-atomic");
+
+        // Arquivo ausente -> padrao
+        let initial = load_global_settings(&dir);
+        assert_eq!(initial, GlobalSettings::default());
+
+        let custom_dir = dir.join("meus-saves").to_string_lossy().into_owned();
+        let next = GlobalSettings {
+            language: "pt-BR".to_owned(),
+            theme: ThemePreference::Light,
+            font_scale: 1.125,
+            live_speed: 4,
+            threads: Some(6),
+            saves_dir: Some(custom_dir.clone()),
+        };
+
+        let saved = save_global_settings(&dir, &next)?;
+        assert_eq!(saved, next);
+
+        // Nenhum arquivo temporario deixado para tras
+        let leftovers: Vec<_> = fs::read_dir(&dir)?
+            .filter_map(Result::ok)
+            .filter(|e| e.file_name().to_string_lossy().contains(".tmp."))
+            .collect();
+        assert!(leftovers.is_empty());
+
+        // Recarrega do disco e verifica integridade e compatibilidade com DesktopSettings
+        let reloaded = load_global_settings(&dir);
+        assert_eq!(reloaded, next);
+        let desktop = load_desktop_settings(&dir);
+        assert_eq!(desktop.saves_dir, Some(PathBuf::from(&custom_dir)));
+
+        // Store persiste e recarrega via JSON
+        let store = SettingsStore::open(dir.clone());
+        let raw = store.get_json()?;
+        let parsed: GlobalSettings = serde_json::from_str(&raw)?;
+        assert_eq!(parsed, next);
+
+        // Valores invalidos sao recusados sem sobrescrever o arquivo existente
+        let bad_speed = store.set_json(
+            r#"{"language":"pt-BR","theme":"dark","fontScale":1.0,"liveSpeed":3}"#,
+        );
+        assert!(matches!(bad_speed, Err(SettingsError::Invalid(_))));
+        let bad_threads = store.set_json(
+            r#"{"language":"pt-BR","theme":"dark","fontScale":1.0,"liveSpeed":1,"threads":0}"#,
+        );
+        assert!(matches!(bad_threads, Err(SettingsError::Invalid(_))));
+        let bad_scale = store.set_json(
+            r#"{"language":"pt-BR","theme":"dark","fontScale":2.5,"liveSpeed":1}"#,
+        );
+        assert!(matches!(bad_scale, Err(SettingsError::Invalid(_))));
+        assert_eq!(load_global_settings(&dir), next);
+
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
     }
 }

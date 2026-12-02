@@ -16,7 +16,8 @@ pub use calendar::{
     CalendarEntryKind, CalendarEntryView, CalendarFilter, CalendarView, calendar_view,
 };
 pub use career::{
-    CarreiraView, PropostaView, SeasonReportView, carreira_view, relatorio_temporada_view,
+    CarreiraView, FixedSaveOptionsView, PropostaView, SaveOptionsView, SeasonReportView,
+    SettingsView, VarCompetitionOptionView, carreira_view, relatorio_temporada_view, settings_view,
 };
 pub use coaches::{
     CoachRankingRowView, RankingTecnicosRequest, RankingTecnicosView, previsao_reputacao,

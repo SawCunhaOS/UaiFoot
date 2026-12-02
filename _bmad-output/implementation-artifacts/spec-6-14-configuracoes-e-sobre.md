@@ -2,7 +2,8 @@
 title: "Story 6.14: Configurações e Sobre"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'in-review'
+baseline_revision: 'd89b1ab1e0cccc4374b710aac0f9f1f172b6a3e6'
 route: 'dispatch'
 review_loop_iteration: 0
 context:

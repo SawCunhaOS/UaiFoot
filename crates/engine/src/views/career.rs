@@ -1,8 +1,9 @@
 //! Propostas ativas e contrato do tecnico do usuario.
 
 use uaifoot_core::{
-    BoardCommentCode, ClubGoal, ClubId, CoachId, Contract, Date, InboxItemId, InboxStatus, Money,
-    ResignResult, Termos, World, renovacao_aberta, resignation,
+    BoardCommentCode, ClubGoal, ClubId, CoachId, Contract, Date, EventKind, InboxItemId,
+    InboxStatus, ModoJogo, Money, OpcaoAjustavel, ResignResult, SimState, Termos, UserCommand,
+    World, renovacao_aberta, resignation,
 };
 
 use crate::EngineError;
@@ -122,6 +123,128 @@ pub fn relatorio_temporada_view(
             next_season_goal: r.next_season_goal,
             renewal_willingness: r.renewal_willingness,
         }))
+}
+
+/// Opcao de VAR por competicao na projecao de configuracoes do save.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct VarCompetitionOptionView {
+    pub competition_id: u32,
+    pub name: String,
+    pub enabled: bool,
+    pub var_available: bool,
+}
+
+/// Opcoes fixas do save atual (somente leitura apos `new_game`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FixedSaveOptionsView {
+    pub pack_id: String,
+    pub seed: u64,
+    pub modo: ModoJogo,
+    pub selecao_alvo: Option<String>,
+}
+
+/// Opcoes ajustaveis do save atual (alteradas apenas por `UserCommand::DefinirOpcao`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SaveOptionsView {
+    pub var_por_competicao: Vec<VarCompetitionOptionView>,
+    pub caos: u8,
+    pub interrupcoes: Vec<EventKind>,
+    pub autosave_dias: u16,
+}
+
+/// Projecao pura das opcoes fixas e ajustaveis do save atual.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SettingsView {
+    pub has_session: bool,
+    pub fixed: Option<FixedSaveOptionsView>,
+    pub adjustable: Option<SaveOptionsView>,
+}
+
+/// Projecao pura de `SettingsView` a partir do `SimState` (sem mutacao nem RNG).
+/// Considera comandos `UserCommand::DefinirOpcao` ainda na fila para refletir
+/// imediatamente a escolha do jogador antes do proximo avanco de dia.
+pub fn settings_view(state: Option<&SimState>) -> SettingsView {
+    let Some(sim) = state else {
+        return SettingsView {
+            has_session: false,
+            fixed: None,
+            adjustable: None,
+        };
+    };
+
+    let world = &sim.world;
+    let selecao_alvo = sim.opcoes_fixas.selecao_alvo.map(|nation_id| {
+        world
+            .selecoes
+            .get(nation_id)
+            .ok()
+            .and_then(|nation| world.nomes.get(nation.nome).ok())
+            .map_or_else(|| format!("#{}", nation_id.0), str::to_owned)
+    });
+
+    let fixed = FixedSaveOptionsView {
+        pack_id: sim.opcoes_fixas.pack_id.clone(),
+        seed: sim.opcoes_fixas.seed,
+        modo: sim.opcoes_fixas.modo,
+        selecao_alvo,
+    };
+
+    let mut effective = world.opcoes.clone();
+    for cmd in &world.comandos_do_usuario {
+        if let UserCommand::DefinirOpcao(opcao) = cmd {
+            match opcao {
+                OpcaoAjustavel::VarCompeticao { comp, ativo } => {
+                    effective.var_por_competicao.insert(*comp, *ativo);
+                }
+                OpcaoAjustavel::NivelCaos(caos) => {
+                    effective.caos = *caos;
+                }
+                OpcaoAjustavel::Interrupcoes(lista) => {
+                    effective.interrupcoes = lista.iter().copied().collect();
+                }
+                OpcaoAjustavel::Prioridade { tipo, prioridade } => {
+                    effective.prioridades.insert(*tipo, *prioridade);
+                }
+                OpcaoAjustavel::AutosaveDias(dias) => {
+                    effective.autosave_dias = *dias;
+                }
+                OpcaoAjustavel::Fixa(_) => {}
+            }
+        }
+    }
+
+    let var_por_competicao = world
+        .competicoes
+        .iter()
+        .map(|(comp_id, comp)| {
+            let var_available = comp.def.var_disponivel;
+            let enabled = var_available
+                && effective
+                    .var_por_competicao
+                    .get(&comp_id)
+                    .copied()
+                    .unwrap_or(true);
+            VarCompetitionOptionView {
+                competition_id: comp_id.0,
+                name: comp.def.nome.clone(),
+                enabled,
+                var_available,
+            }
+        })
+        .collect();
+
+    let adjustable = SaveOptionsView {
+        var_por_competicao,
+        caos: effective.caos,
+        interrupcoes: effective.interrupcoes.into_iter().collect(),
+        autosave_dias: effective.autosave_dias,
+    };
+
+    SettingsView {
+        has_session: true,
+        fixed: Some(fixed),
+        adjustable: Some(adjustable),
+    }
 }
 
 #[cfg(test)]

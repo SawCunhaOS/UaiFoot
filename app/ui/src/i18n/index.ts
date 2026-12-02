@@ -2,11 +2,13 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import commonPtBr from './pt-BR/common.json';
 import navPtBr from './pt-BR/nav.json';
+import settingsPtBr from './pt-BR/settings.json';
 
 export const resources = {
   'pt-BR': {
     common: commonPtBr,
     nav: navPtBr,
+    settings: settingsPtBr,
   },
 } as const;
 
@@ -16,7 +18,7 @@ if (!i18n.isInitialized) {
     lng: 'pt-BR',
     fallbackLng: 'pt-BR',
     defaultNS: 'nav',
-    ns: ['nav', 'common'],
+    ns: ['nav', 'common', 'settings'],
     interpolation: {
       escapeValue: false,
     },

@@ -1,5 +1,7 @@
 import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import '@/i18n';
 import { useGameClient } from '@/client/GameClient';
 import { useOptionalTheme } from '@/theme/ThemeProvider';
 import { TYPOGRAPHY } from '@/theme/tokens';
@@ -29,6 +31,7 @@ const SEMANTIC_BADGES = [
 ] as const;
 
 export function SobreScreen() {
+  const { t } = useTranslation('settings');
   const client = useGameClient();
   const themeCtx = useOptionalTheme();
   const filterId = useId();
@@ -60,17 +63,32 @@ export function SobreScreen() {
     }
     return (
       <dl className="uaifoot-dl">
-        <dt>{commonPtBr.sobre.versionLabel}</dt>
+        <dt>{t('sobre.versionLabel')}</dt>
         <dd className="uaifoot-mono" data-testid="app-version">
           {data.appVersion}
         </dd>
-        <dt>{commonPtBr.sobre.packLabel}</dt>
+        <dt>{t('sobre.packLabel')}</dt>
         <dd className="uaifoot-mono" data-testid="pack-id">
-          {data.packId ?? commonPtBr.sobre.noPackFallback}
+          {data.packId ?? t('sobre.noPackFallback')}
         </dd>
-        <dt>{commonPtBr.sobre.platformLabel}</dt>
+        <dt>{t('sobre.platformLabel')}</dt>
         <dd className="uaifoot-mono" data-testid="host-platform">
           {data.platform}
+        </dd>
+        <dt>{t('sobre.licenseLabel')}</dt>
+        <dd className="uaifoot-mono" data-testid="app-license">
+          {t('sobre.licenseValue')}
+        </dd>
+        <dt>{t('sobre.repositoryLabel')}</dt>
+        <dd>
+          <a
+            href={t('sobre.repositoryUrl')}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="app-repository-link"
+          >
+            {t('sobre.repositoryLinkText')}
+          </a>
         </dd>
       </dl>
     );
