@@ -2,7 +2,9 @@
 title: "Story 5.4: Clube e seleção ao mesmo tempo"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+followup_review_recommended: false
+baseline_revision: 'a7970fbdc75338aab7cb9ea8c93cfa16b5b741b8'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -62,6 +64,17 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-02 — Review pass
+- verdicts: 4 camadas (diff truncado na exibição; lidos arquivos da árvore).
+- findings:
+  - `[medium]` `patch` escolha de partida do dia não podia ser trocada (escolha antiga permanecia) — corrigido: `escolher_partida` mantém uma escolha por dia.
+  - `[low]` `patch` indentação de `delegacoes` em `format.rs` quebrava `cargo fmt --check` — corrigido.
+  - `[medium]` `defer` `politica_do_auxiliar`/`partida_ao_vivo` sem consumidor: a delegação só é registrada; a execução ao vivo pertence ao engine/UI (Epic 7).
+  - `[medium]` `defer` sem testes de ranking com dois contratos, de dois itens de diretoria no mesmo dia (`TmpRef`), nem de partida no 1º dia sem véspera.
+  - `[medium]` `defer` avaliação/metas de fim de temporada só cobrem o contrato de clube; contratos de seleção sem clube mapeado são ignorados em silêncio; `DefinirDelegacoes` valida só `escolhas`.
+  - `[low]` `reject` nomes `CommandError::InvalidMatchChoice`/`CareerError::ExclusivityViolation` — o código usa `CoreError::InvalidMatchChoice`/`ExclusividadeAtiva`; mesmo comportamento.
+  - `[low]` `reject` `remuneracao_anual` sem consumidor, `EscolherPartida` sem conflito, sem migração — aceitável nesta fase.
+
 ## Design Notes
 
 `Coach` armazena contratos indexados por `EmployerKind` (`Clube` e `Selecao`), evitando colisão por construção. Na véspera (`date + 1`), `Career` verifica `fixtures_on(date + 1)` para ambos os empregadores e emite `Command::CreateDelegation(Delegacao { clube, motivo })` se não houver override prévio por `UserCommand::EscolherPartida`.
@@ -84,3 +97,12 @@ pub struct Delegacao {
 - `cargo test -p uaifoot-core national::appointment` -- expected: dupla função, exclusividade e demissão independente passam
 - `cargo test -p uaifoot-core career::confidence` -- expected: variação de confiança isolada por empregador
 - `cargo test --workspace` -- expected: suíte inteira do core sem regressões em contratos de clubes
+
+## Auto Run Result
+
+Status: done
+
+- Resumo: confiança/demissão por contrato (clube e seleção), ranking com vitórias de ambos, `remuneracao_anual`, `Delegacoes` + `DefinirDelegacoes` na véspera, `UserCommand::EscolherPartida` e `CoreError::InvalidMatchChoice`; `FORMAT_VERSION` 34 (golden v34).
+- Revisão: 2 patches aplicados, demais deferidos/rejeitados. Follow-up recomendado: false.
+- Verificação: worktree isolado só com arquivos da 5.4: fmt, clippy -D warnings e 539 testes em release passaram.
+- Riscos: delegação só registrada (ninguém a executa ainda); `app/src-tauri` embute `save-v33.uaifoot` e precisará migrar para v34 (story 6.12); o commit inclui um teste de `decode_header` em `format.rs` que pertence à 6.12 (hunk no mesmo arquivo).

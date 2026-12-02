@@ -69,6 +69,8 @@ pub enum CoreError {
     MatchNotFinished,
     #[error("inbox.resposta_invalida: item {item}")]
     InboxRespostaInvalida { item: u32 },
+    #[error("comando.partida_invalida: partida {partida}")]
+    InvalidMatchChoice { partida: u32 },
     #[error("inbox.item_invalido: {motivo}")]
     InboxItemInvalido { motivo: &'static str },
     #[error("carreira.escolha_clube_invalida: {motivo}")]

@@ -9,8 +9,8 @@ use uaifoot_rules::CoachRankingWeights;
 
 use super::confidence::forca_do_clube;
 use crate::{
-    ClubId, Coach, CoachId, Command, DesempenhoTemporada, EmployerKind, Stage, System, SystemTag,
-    TipoPartida, World,
+    ClubId, Coach, CoachId, Command, Date, DesempenhoTemporada, EmployerKind, Stage, System,
+    SystemTag, TipoPartida, World,
 };
 
 /// Uma linha do ranking, da melhor para a pior.
@@ -72,51 +72,62 @@ fn pontuar(
     (score, titulos, vitorias)
 }
 
-/// Vitorias da temporada do tecnico no clube que comanda, ponderadas pela
-/// forca do adversario e pela competicao, em milesimos. `None` sem contrato de
-/// clube vigente.
-// ponytail: so as partidas ainda no mundo (temporada em curso) e so do contrato
-// vigente; a virada congela o ultimo valor mensal
+/// Vitorias da temporada do tecnico no clube e na selecao que comanda,
+/// ponderadas pela forca do adversario e pela competicao, em milesimos. `None`
+/// sem contrato vigente.
+// ponytail: so as partidas ainda no mundo (temporada em curso) e so dos
+// contratos vigentes; a virada congela o ultimo valor mensal
 fn vitorias_ponderadas(
     world: &World,
     coach: CoachId,
     w: &CoachRankingWeights,
     forcas: &mut BTreeMap<ClubId, i64>,
 ) -> Option<i64> {
-    let (clube, desde) = world.contratos.iter().find_map(|(_, c)| match c.employer {
-        EmployerKind::Clube(k) if c.coach_id == coach && c.ativo(world.data) => {
-            Some((k, c.start_date))
-        }
-        _ => None,
-    })?;
-    let mut forca = |k| *forcas.entry(k).or_insert_with(|| forca_do_clube(world, k));
-    let propria = forca(clube);
+    let vinculos: Vec<(ClubId, Date)> = world
+        .contratos
+        .iter()
+        .filter(|(_, c)| c.coach_id == coach && c.ativo(world.data))
+        .filter_map(|(_, c)| match c.employer {
+            EmployerKind::Clube(k) => Some((k, c.start_date)),
+            EmployerKind::Selecao(n) => world
+                .clubes
+                .iter()
+                .find_map(|(k, club)| (club.selecao == Some(n)).then_some((k, c.start_date))),
+        })
+        .collect();
+    if vinculos.is_empty() {
+        return None;
+    }
     let mut total = 0i64;
-    for (_, f) in world.partidas.iter() {
-        let Some(r) = &f.resultado else { continue };
-        let (pro, contra, adv) = if f.mandante == clube {
-            (r.gols_mandante, r.gols_visitante, f.visitante)
-        } else if f.visitante == clube {
-            (r.gols_visitante, r.gols_mandante, f.mandante)
-        } else {
-            continue;
-        };
-        if pro <= contra || f.data < desde {
-            continue;
+    for (clube, desde) in vinculos {
+        let mut forca = |k| *forcas.entry(k).or_insert_with(|| forca_do_clube(world, k));
+        let propria = forca(clube);
+        for (_, f) in world.partidas.iter() {
+            let Some(r) = &f.resultado else { continue };
+            let (pro, contra, adv) = if f.mandante == clube {
+                (r.gols_mandante, r.gols_visitante, f.visitante)
+            } else if f.visitante == clube {
+                (r.gols_visitante, r.gols_mandante, f.mandante)
+            } else {
+                continue;
+            };
+            if pro <= contra || f.data < desde {
+                continue;
+            }
+            let max = i64::from(w.forca_adversario_max_pct).max(0);
+            let pct = ((forca(adv) - propria) / i64::from(w.forca_adversario_divisor_bps.max(1)))
+                .clamp(-max, max);
+            let comp = i64::from(match f.tipo {
+                TipoPartida::Amistoso
+                | TipoPartida::AmistosoSelecao
+                | TipoPartida::AmistosoSelecaoComAcordo => w.peso_amistoso_pct,
+                TipoPartida::Liga => w.peso_liga_pct,
+                TipoPartida::Copa => w.peso_copa_pct,
+                TipoPartida::Classico => w.peso_classico_pct,
+            });
+            let valor = w.vitoria_pontos.saturating_mul(100 + pct) / 100 * comp / 100;
+            total = total.saturating_add(valor.max(0));
         }
-        let max = i64::from(w.forca_adversario_max_pct).max(0);
-        let pct = ((forca(adv) - propria) / i64::from(w.forca_adversario_divisor_bps.max(1)))
-            .clamp(-max, max);
-        let comp = i64::from(match f.tipo {
-            TipoPartida::Amistoso
-            | TipoPartida::AmistosoSelecao
-            | TipoPartida::AmistosoSelecaoComAcordo => w.peso_amistoso_pct,
-            TipoPartida::Liga => w.peso_liga_pct,
-            TipoPartida::Copa => w.peso_copa_pct,
-            TipoPartida::Classico => w.peso_classico_pct,
-        });
-        let valor = w.vitoria_pontos.saturating_mul(100 + pct) / 100 * comp / 100;
-        total = total.saturating_add(valor.max(0));
     }
     Some(total)
 }

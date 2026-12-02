@@ -60,10 +60,10 @@ use uaifoot_rules::{
 
 use crate::entities::{Club, Coach, Contract, Nation, Player, Referee, Stadium};
 use crate::{
-    Arena, Chave, ClubId, CoachId, CompetitionId, ContractId, Controle, CoreError, Date, FaseId,
-    FixedSaveOptions, Fixture, GameEvent, InboxItem, InboxItemId, InboxStatus, Liga, MatchId,
-    ModoJogo, NameTable, NationId, PlayerId, RefereeId, SaveOptions, SeasonArchive, SeasonReport,
-    Slug, StadiumId, Stage, Sumula, UserCommand, VagasContinentais,
+    Arena, Chave, ClubId, CoachId, CompetitionId, ContractId, Controle, CoreError, Date,
+    Delegacoes, FaseId, FixedSaveOptions, Fixture, GameEvent, InboxItem, InboxItemId, InboxStatus,
+    Liga, MatchId, ModoJogo, NameTable, NationId, PlayerId, RefereeId, SaveOptions, SeasonArchive,
+    SeasonReport, Slug, StadiumId, Stage, Sumula, UserCommand, VagasContinentais,
 };
 
 /// Uma competicao embutida no mundo. `def` referencia regras e clubes pelo
@@ -132,6 +132,8 @@ pub struct World {
     pub data_inicial: Date,
     /// O ultimo relatorio de fim de temporada de cada tecnico empregado.
     pub relatorios_temporada: BTreeMap<CoachId, SeasonReport>,
+    /// Clube delegado ao auxiliar e partida escolhida; so `apply` grava.
+    pub delegacoes: Delegacoes,
 }
 
 impl World {

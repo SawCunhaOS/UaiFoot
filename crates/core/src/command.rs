@@ -5,10 +5,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Atuacao, BoardPressureState, ClubId, Coach, CoachId, CompetitionId, ContractId, CoreError,
-    Date, EntityId, Escalacao, EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent,
-    GameEventKind, InboxItem, InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult,
-    Money, NationId, Negociacao, OpcaoAjustavel, Player, PlayerId, PlayerMatchRating, SeasonReport,
-    Stadium, StadiumId, SystemTag, Termos, TmpRef, VacancyReason, VagasContinentais, World,
+    Date, Delegacoes, EntityId, Escalacao, EventPriority, FaseId, Ficha, Fixture,
+    FullSeasonHistory, GameEvent, GameEventKind, InboxItem, InboxItemId, InboxOptionId,
+    LeagueRecord, MatchId, MatchResult, Money, NationId, Negociacao, OpcaoAjustavel, Player,
+    PlayerId, PlayerMatchRating, SeasonReport, Stadium, StadiumId, SystemTag, Termos, TmpRef,
+    VacancyReason, VagasContinentais, World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -62,6 +63,9 @@ pub enum UserCommand {
     /// Pede demissao. Sem `confirmado` o pedido e recusado com o valor da
     /// multa (`ConfirmacaoNecessaria`).
     PedirDemissao { confirmado: bool },
+    /// Escolhe a partida que joga ao vivo num choque de agenda (hoje ou
+    /// amanha); a outra fica com o auxiliar. Variante nova vai no fim.
+    EscolherPartida(MatchId),
 }
 
 /// Entidade existente ou criada antes no mesmo lote pelo mesmo [`SystemTag`].
@@ -319,6 +323,8 @@ pub enum Command {
         ate: Date,
         penalty_bps: u16,
     },
+    /// Grava as delegacoes ao auxiliar e as partidas escolhidas pelo usuario.
+    DefinirDelegacoes(Delegacoes),
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -383,6 +389,7 @@ pub enum CommandKindTag {
     AbrirVagaSelecao,
     ContratarTecnicoSelecao,
     RegistrarResfriamento,
+    DefinirDelegacoes,
 }
 
 impl Command {
@@ -446,6 +453,7 @@ impl Command {
             Self::AbrirVagaSelecao { .. } => CommandKindTag::AbrirVagaSelecao,
             Self::ContratarTecnicoSelecao { .. } => CommandKindTag::ContratarTecnicoSelecao,
             Self::RegistrarResfriamento { .. } => CommandKindTag::RegistrarResfriamento,
+            Self::DefinirDelegacoes(_) => CommandKindTag::DefinirDelegacoes,
         }
     }
 
@@ -492,6 +500,7 @@ impl Command {
             | Self::RegistrarResfriamento { nacao, .. } => nacao.0,
             Self::EscolherClube { clube } => clube.0,
             Self::DefinirOpcao(_)
+            | Self::DefinirDelegacoes(_)
             | Self::Enqueue(_)
             | Self::Dequeue { .. }
             | Self::Emit { .. }

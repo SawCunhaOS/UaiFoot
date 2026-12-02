@@ -441,3 +441,256 @@ fn a_mesma_semente_da_o_mesmo_resultado() -> TestResult {
     assert_eq!(monta()?, monta()?);
     Ok(())
 }
+
+// ---- Story 5.4: clube e selecao ao mesmo tempo ----
+
+use crate::{
+    Delegacao, DelegationReason, Fixture, MatchId, MatchResult, System, TipoPartida, UserCommand,
+    comandos_confianca, partida_ao_vivo, remuneracao_anual, validar_vinculo,
+};
+
+const CLUBE_DO_USUARIO: ClubId = ClubId(2);
+
+/// O usuario comanda `CLUBE_DO_USUARIO` (contrato 20) e a selecao (contrato 8).
+fn dupla(w: &mut World) -> Result<CoachId, CoreError> {
+    let usuario = com_usuario(w, 6_000)?;
+    w.clubes.get_mut(CLUBE_DO_USUARIO)?.tecnico = usuario;
+    let c = contrato(20, usuario, EmployerKind::Clube(CLUBE_DO_USUARIO), w)?;
+    w.contratos.insert(ContractId(20), c)?;
+    w.ids.contract = 21;
+    let s = w.contratos.get_mut(ContractId(8))?;
+    s.coach_id = usuario;
+    s.end_date = w.data.add_days(300)?;
+    w.clubes.get_mut(SELECAO)?.tecnico = usuario;
+    Ok(usuario)
+}
+
+fn jogo(
+    w: &mut World,
+    dias: i32,
+    a: ClubId,
+    b: ClubId,
+    empate: bool,
+) -> Result<MatchId, CoreError> {
+    let id = MatchId(w.ids.match_);
+    w.ids.match_ += 1;
+    let data = w.data.add_days(dias)?;
+    w.partidas.insert(
+        id,
+        Fixture {
+            data,
+            mandante: a,
+            visitante: b,
+            tipo: TipoPartida::Liga,
+            regras: "padrao".to_owned(),
+            fase: None,
+            resultado: empate.then_some(MatchResult {
+                gols_mandante: 0,
+                gols_visitante: 0,
+                acrescimos: [0, 0],
+                penaltis: None,
+                vencedor_desempate: None,
+            }),
+            notas: Vec::new(),
+        },
+    )?;
+    Ok(id)
+}
+
+#[test]
+fn dupla_funcao_soma_salarios_e_respeita_a_exclusividade() -> TestResult {
+    let mut w = mundo(
+        VacancyReason::FimDeCiclo,
+        [(7_000, NationId(0)), (3_000, NationId(0))],
+    )?;
+    let usuario = com_usuario(&mut w, 6_000)?;
+    let c = contrato(20, usuario, EmployerKind::Clube(CLUBE_DO_USUARIO), &w)?;
+    w.contratos.insert(ContractId(20), c)?;
+    w.ids.contract = 21;
+    rodar(&mut w)?;
+    let (id, _) = convite(&w).ok_or(CoreError::InvalidRange)?;
+    apply(
+        &mut w,
+        Command::ResponderInbox {
+            id,
+            opcao: OPCAO_ACEITAR,
+            negociacao: None,
+        },
+    )?;
+    rodar(&mut w)?;
+    w.data = w.data.add_days(1)?;
+    let do_usuario = |w: &World, f: fn(&EmployerKind) -> bool| {
+        w.contratos
+            .iter()
+            .filter(|(_, c)| c.coach_id == usuario && c.ativo(w.data) && f(&c.employer))
+            .count()
+    };
+    assert_eq!(do_usuario(&w, |e| matches!(e, EmployerKind::Clube(_))), 1);
+    assert_eq!(do_usuario(&w, |e| matches!(e, EmployerKind::Selecao(_))), 1);
+    let soma: i64 = w
+        .contratos
+        .iter()
+        .filter(|(_, c)| c.coach_id == usuario)
+        .map(|(_, c)| c.salary.0)
+        .sum();
+    assert_eq!(remuneracao_anual(&w, usuario), Money(soma));
+    // um terceiro contrato do mesmo tipo nao cabe
+    let outra = EmployerKind::Selecao(NationId(9));
+    assert!(matches!(
+        validar_vinculo(&w, usuario, outra, false, None),
+        Err(CoreError::VinculoDuplicado)
+    ));
+    // exclusividade ativa no clube veda a selecao
+    let mut w = mundo(
+        VacancyReason::FimDeCiclo,
+        [(7_000, NationId(0)), (3_000, NationId(0))],
+    )?;
+    let usuario = com_usuario(&mut w, 6_000)?;
+    let mut c = contrato(20, usuario, EmployerKind::Clube(CLUBE_DO_USUARIO), &w)?;
+    c.exclusive_to_club = true;
+    w.contratos.insert(ContractId(20), c)?;
+    assert!(matches!(
+        validar_vinculo(&w, usuario, EmployerKind::Selecao(NACAO), false, None),
+        Err(CoreError::ExclusividadeAtiva)
+    ));
+    rodar(&mut w)?;
+    assert!(convite(&w).is_none());
+    Ok(())
+}
+
+/// A confianca do cargo `contrato` cai a 12 e o dia termina em empate.
+fn demitir_em(w: &mut World, contrato: ContractId, jogando: ClubId) -> TestResult {
+    let r = w.regras_carreira()?.confianca.rodadas_protegidas;
+    for d in 0..=i32::from(r) {
+        jogo(w, d - 40, jogando, ClubId(5), true)?;
+    }
+    jogo(w, 0, jogando, ClubId(5), true)?;
+    let atual = i64::from(w.contratos.get(contrato)?.board_confidence);
+    apply(
+        w,
+        Command::DeltaBoardConfidence {
+            contrato,
+            delta: 12 - atual,
+        },
+    )?;
+    for c in comandos_confianca(w)? {
+        apply(w, c)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn demissao_na_selecao_preserva_o_clube() -> TestResult {
+    let mut w = mundo(
+        VacancyReason::FimDeCiclo,
+        [(7_000, NationId(0)), (3_000, NationId(0))],
+    )?;
+    dupla(&mut w)?;
+    demitir_em(&mut w, ContractId(8), SELECAO)?;
+    let selecao = w.contratos.get(ContractId(8))?;
+    assert!(!selecao.ativo(w.data));
+    assert_eq!(selecao.severance_due, selecao.club_buyout);
+    let clube = w.contratos.get(ContractId(20))?;
+    assert!(clube.ativo(w.data));
+    assert_eq!(clube.severance_due, Money(0));
+    assert_eq!(clube.board_confidence, 60);
+    Ok(())
+}
+
+#[test]
+fn demissao_no_clube_preserva_a_selecao() -> TestResult {
+    let mut w = mundo(
+        VacancyReason::FimDeCiclo,
+        [(7_000, NationId(0)), (3_000, NationId(0))],
+    )?;
+    dupla(&mut w)?;
+    demitir_em(&mut w, ContractId(20), CLUBE_DO_USUARIO)?;
+    assert!(!w.contratos.get(ContractId(20))?.ativo(w.data));
+    let selecao = w.contratos.get(ContractId(8))?;
+    assert!(selecao.ativo(w.data));
+    assert_eq!(selecao.board_confidence, 60);
+    Ok(())
+}
+
+/// A `Career` do dia, so as delegacoes.
+fn vespera(w: &mut World) -> TestResult {
+    for c in (crate::Career { seed: 1 }).try_run(w)? {
+        if matches!(c, Command::DefinirDelegacoes(_)) {
+            apply(w, c)?;
+        }
+    }
+    Ok(())
+}
+
+fn escolher(w: &mut World, m: MatchId) -> Result<(), CoreError> {
+    apply(w, Command::Enqueue(UserCommand::EscolherPartida(m)))?;
+    for c in crate::cycle::UserCommands.run(w) {
+        apply(w, c)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn conflito_de_agenda_delega_o_clube_e_escolha_do_usuario_prevalece() -> TestResult {
+    let mut w = mundo(
+        VacancyReason::FimDeCiclo,
+        [(7_000, NationId(0)), (3_000, NationId(0))],
+    )?;
+    dupla(&mut w)?;
+    let amanha = w.data.add_days(1)?;
+    let do_clube = jogo(&mut w, 1, CLUBE_DO_USUARIO, ClubId(3), false)?;
+    let da_selecao = jogo(&mut w, 1, SELECAO, ClubId(4), false)?;
+    let longe = jogo(&mut w, 3, CLUBE_DO_USUARIO, ClubId(3), false)?;
+
+    vespera(&mut w)?;
+    let delegacao = Delegacao {
+        clube: CLUBE_DO_USUARIO,
+        motivo: DelegationReason::ConflitoDeAgenda,
+    };
+    assert_eq!(w.delegacoes.ativas, vec![(amanha, delegacao)]);
+    // a selecao prevalece: uma so partida ao vivo
+    assert_eq!(partida_ao_vivo(&w, amanha), Some(da_selecao));
+
+    // so as partidas de hoje e de amanha do usuario valem
+    assert!(matches!(
+        apply(
+            &mut w,
+            Command::Enqueue(UserCommand::EscolherPartida(longe))
+        ),
+        Err(CoreError::InvalidMatchChoice { .. })
+    ));
+    assert!(matches!(
+        apply(
+            &mut w,
+            Command::Enqueue(UserCommand::EscolherPartida(MatchId(999)))
+        ),
+        Err(CoreError::InvalidMatchChoice { .. })
+    ));
+
+    escolher(&mut w, do_clube)?;
+    assert!(w.delegacoes.ativas.is_empty());
+    assert_eq!(partida_ao_vivo(&w, amanha), Some(do_clube));
+    // a `Career` mantem a escolha enquanto a partida nao foi jogada
+    vespera(&mut w)?;
+    assert!(w.delegacoes.ativas.is_empty());
+    assert_eq!(w.delegacoes.escolhas, vec![do_clube]);
+
+    // jogadas, a escolha e as delegacoes saem
+    for m in [do_clube, da_selecao] {
+        w.partidas.get_mut(m)?.resultado = jogo_vazio();
+    }
+    w.data = amanha;
+    vespera(&mut w)?;
+    assert_eq!(w.delegacoes, Default::default());
+    Ok(())
+}
+
+fn jogo_vazio() -> Option<MatchResult> {
+    Some(MatchResult {
+        gols_mandante: 0,
+        gols_visitante: 0,
+        acrescimos: [0, 0],
+        penaltis: None,
+        vencedor_desempate: None,
+    })
+}

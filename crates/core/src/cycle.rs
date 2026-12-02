@@ -4,9 +4,9 @@ use crate::{
     AberturaDeLigas, Atuacao, Career, CoachRanking, Command, CoreError, DailyRecovery,
     EventPriority, Fixture, GameEvent, GameEventKind, InboxStatus, MatchId, MatchInput, OrderKey,
     PostMatchRecovery, Ref, RegistroDeLigas, Stage, System, SystemTag, UserCommand, Virada, World,
-    apply, apply_stage_batch, compute_match_ratings, desempate_da_partida, escalar,
-    escalar_arbitro, limite_de_trocas, par_map_sorted, partidas_do_dia, politica_padrao_item,
-    queda_condicao, request_contract_renewal, request_resignation, simular,
+    apply, apply_stage_batch, compute_match_ratings, delegacoes_do_dia, desempate_da_partida,
+    escalar, escalar_arbitro, limite_de_trocas, par_map_sorted, partidas_do_dia,
+    politica_padrao_item, queda_condicao, request_contract_renewal, request_resignation, simular,
 };
 
 impl Stage {
@@ -167,6 +167,7 @@ impl System for UserCommands {
             UserCommand::PedirRenovacaoOuAumento { salario } => coach
                 .map(|c| request_contract_renewal(world, c, *salario))
                 .unwrap_or_default(),
+            UserCommand::EscolherPartida(partida) => escolher_partida(world, *partida),
             UserCommand::PedirDemissao { confirmado } => coach
                 .and_then(|c| request_resignation(world, c, *confirmado).ok())
                 .unwrap_or_default(),
@@ -176,6 +177,27 @@ impl System for UserCommands {
         };
         received.chain([dequeue]).collect()
     }
+}
+
+/// Registra a escolha e refaz as delegacoes do dia da partida: a escolhida do
+/// clube dispensa a delegacao. Partida sem jogo marcado some sem efeito.
+fn escolher_partida(world: &World, partida: MatchId) -> Vec<Command> {
+    let Ok(f) = world.partidas.get(partida) else {
+        return Vec::new();
+    };
+    let mut d = world.delegacoes.clone();
+    // uma escolha por dia: a nova substitui a anterior do mesmo dia
+    d.escolhas
+        .retain(|m| world.partidas.get(*m).is_ok_and(|x| x.data != f.data));
+    d.escolhas.push(partida);
+    d.escolhas.sort_unstable();
+    d.ativas.retain(|(dia, _)| *dia != f.data);
+    d.ativas.extend(
+        delegacoes_do_dia(world, f.data, &d.escolhas)
+            .into_iter()
+            .map(|x| (f.data, x)),
+    );
+    vec![Command::DefinirDelegacoes(d)]
 }
 
 /// Fecha o dia da caixa de entrada: todo item pendente com `prazo <= hoje` e

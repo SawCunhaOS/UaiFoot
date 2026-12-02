@@ -9,9 +9,9 @@ use uaifoot_rules::{FaixaDivisao, OfertasRules, PlayStyle};
 use crate::SeedTree;
 use crate::rng::{Rng, Sampling};
 use crate::{
-    Club, ClubId, CoachId, Command, Controle, CoreError, Date, Ficha, InboxItem, InboxItemId,
-    InboxKind, InboxOption, InboxOptionId, InboxStatus, ModoJogo, Money, NewEntity, Stage, System,
-    SystemTag, Termos, TmpRef, World,
+    Club, ClubId, CoachId, Command, Controle, CoreError, Date, Delegacoes, Ficha, InboxItem,
+    InboxItemId, InboxKind, InboxOption, InboxOptionId, InboxStatus, MatchId, ModoJogo, Money,
+    NewEntity, Stage, System, SystemTag, Termos, TmpRef, World, delegacoes_do_dia,
 };
 use crate::{Contract, ContractId, EmployerKind};
 
@@ -92,8 +92,41 @@ impl System for Career {
         comandos.extend(crate::national::run_national_appointments(
             world, self.seed,
         )?);
+        comandos.extend(delegacoes_da_vespera(world));
         Ok(comandos)
     }
+}
+
+/// Na vespera, o choque de agenda entre clube e selecao do usuario vira
+/// `Delegacao` do clube (salvo `EscolherPartida`); escolhas de jogos ja
+/// disputados saem.
+fn delegacoes_da_vespera(world: &World) -> Option<Command> {
+    let amanha = world.data.add_days(1).ok()?;
+    let escolhas: Vec<MatchId> = world
+        .delegacoes
+        .escolhas
+        .iter()
+        .copied()
+        .filter(|&m| world.partidas.get(m).is_ok_and(|f| f.resultado.is_none()))
+        .collect();
+    let ativas = delegacoes_do_dia(world, amanha, &escolhas)
+        .into_iter()
+        .map(|d| (amanha, d))
+        .collect();
+    let novas = Delegacoes { ativas, escolhas };
+    (novas != world.delegacoes).then_some(Command::DefinirDelegacoes(novas))
+}
+
+/// Soma dos salarios anuais dos contratos vigentes do tecnico (clube e
+/// selecao); so a remuneracao acumulada, nunca o caixa do clube.
+pub fn remuneracao_anual(world: &World, coach: CoachId) -> Money {
+    Money(
+        world
+            .contratos
+            .iter()
+            .filter(|(_, c)| c.coach_id == coach && c.ativo(world.data))
+            .fold(0i64, |acc, (_, c)| acc.saturating_add(c.salary.0)),
+    )
 }
 
 /// As opcoes de uma proposta; `negociavel` inclui `Negociar`.

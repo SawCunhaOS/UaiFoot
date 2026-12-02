@@ -9,6 +9,8 @@ use crate::{
     InboxStatus, MatchId, NewEntity, TipoPartida, TmpRef, Weekday, World, forca_efetiva_posicao,
 };
 
+const TMP_DIRETORIA_SELECAO: u32 = 2_000_000;
+
 /// A unica opcao dos itens da diretoria: tomar ciencia.
 pub const OPCAO_CIENTE: InboxOptionId = InboxOptionId(0);
 
@@ -191,7 +193,7 @@ fn protegido(r: &ConfiancaRules, jogos: &[Jogo]) -> bool {
     true
 }
 
-fn item_da_diretoria(world: &World, r: &ConfiancaRules) -> Result<Command, CoreError> {
+fn item_da_diretoria(world: &World, r: &ConfiancaRules, tmp: u32) -> Result<Command, CoreError> {
     let item = InboxItem {
         id: InboxItemId(0),
         tipo: InboxKind::Diretoria,
@@ -206,29 +208,44 @@ fn item_da_diretoria(world: &World, r: &ConfiancaRules) -> Result<Command, CoreE
         proposta: None,
     };
     Ok(Command::Create {
-        tmp: TmpRef(0),
+        tmp: TmpRef(tmp),
         entity: NewEntity::Inbox(item),
     })
 }
 
-fn contrato_ativo(world: &World) -> Option<(ContractId, Contract, ClubId)> {
-    let coach = world.tecnico_do_usuario()?;
-    world.contratos.iter().find_map(|(id, c)| match c.employer {
-        EmployerKind::Clube(clube)
-            if c.coach_id == coach && c.start_date <= world.data && c.end_date > world.data =>
-        {
+/// Os contratos vigentes do usuario (clube e selecao) com o `ClubId` que
+/// jogou por cada um; a selecao e o clube da nacao.
+fn contratos_ativos(world: &World) -> Vec<(ContractId, Contract, ClubId)> {
+    let Some(coach) = world.tecnico_do_usuario() else {
+        return Vec::new();
+    };
+    world
+        .contratos
+        .iter()
+        .filter(|(_, c)| {
+            c.coach_id == coach && c.start_date <= world.data && c.end_date > world.data
+        })
+        .filter_map(|(id, c)| {
+            let clube = match c.employer {
+                EmployerKind::Clube(clube) => clube,
+                EmployerKind::Selecao(n) => world
+                    .clubes
+                    .iter()
+                    .find_map(|(k, club)| (club.selecao == Some(n)).then_some(k))?,
+            };
             Some((id, *c, clube))
-        }
-        _ => None,
-    })
+        })
+        .collect()
 }
 
-/// O que a diretoria e a torcida fazem hoje com o tecnico do usuario.
+/// O que a diretoria e a torcida fazem hoje com o tecnico do usuario, em cada
+/// cargo: confianca, metas e demissao nao se misturam entre clube e selecao.
 pub fn comandos_confianca(world: &World) -> Result<Vec<Command>, CoreError> {
-    let Some((contrato, c, clube)) = contrato_ativo(world) else {
-        return Ok(Vec::new());
-    };
-    confianca_do_contrato(world, contrato, &c, clube, false)
+    let mut comandos = Vec::new();
+    for (contrato, c, clube) in contratos_ativos(world) {
+        comandos.extend(confianca_do_contrato(world, contrato, &c, clube, false)?);
+    }
+    Ok(comandos)
 }
 
 /// As mesmas regras para um contrato de clube qualquer. Com `ia`, o tecnico
@@ -260,6 +277,11 @@ pub(crate) fn confianca_do_contrato(
             priority: prioridade,
             kind,
         })
+    };
+    // um `TmpRef` por cargo: clube e selecao do usuario criam itens no mesmo lote
+    let tmp = match c.employer {
+        EmployerKind::Clube(_) => 0,
+        EmployerKind::Selecao(_) => TMP_DIRETORIA_SELECAO,
     };
     let mut comandos = Vec::new();
     let mut diretoria = i32::from(c.board_confidence);
@@ -378,7 +400,7 @@ pub(crate) fn confianca_do_contrato(
     {
         comandos.push(Command::TriggerBoardUltimatum { contrato });
         if !ia {
-            comandos.push(item_da_diretoria(world, r)?);
+            comandos.push(item_da_diretoria(world, r, tmp)?);
             comandos.extend(emitir(GameEventKind::UltimatoDado {
                 clube,
                 jogos: r.ultimato_jogos,
@@ -401,7 +423,7 @@ pub(crate) fn confianca_do_contrato(
             },
         });
         if !ia {
-            comandos.push(item_da_diretoria(world, r)?);
+            comandos.push(item_da_diretoria(world, r, tmp)?);
             comandos.extend(emitir(GameEventKind::ReuniaoDeAlerta {
                 clube,
                 meta_pontos: r.alerta_pontos,

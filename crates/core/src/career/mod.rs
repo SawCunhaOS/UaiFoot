@@ -12,8 +12,9 @@ pub use confidence::{OPCAO_CIENTE, comandos_confianca};
 pub use offers::{
     Career, Contraoferta, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Proposta,
     ResignResult, comandos_carreira, contraproposta, data_fim, divisao_do_clube, faixa,
-    multa_de_demissao, opcoes_da_proposta, renovacao_aberta, request_contract_renewal,
-    request_resignation, resignation, salario_de, termos_de, validar_vinculo,
+    multa_de_demissao, opcoes_da_proposta, remuneracao_anual, renovacao_aberta,
+    request_contract_renewal, request_resignation, resignation, salario_de, termos_de,
+    validar_vinculo,
 };
 pub use profile::{reputacao_inicial, validar_ficha};
 pub use ranking::{

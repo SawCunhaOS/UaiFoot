@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 33;
+pub const FORMAT_VERSION: u32 = 34;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 /// Teto do arquivo com 30 temporadas jogadas (NFR-4).
@@ -827,6 +827,7 @@ mod tests {
             modo: ModoJogo::Livre,
             data_inicial: Date::new(2027, 1, 1)?,
             relatorios_temporada: Default::default(),
+            delegacoes: Default::default(),
             dias_desde_autosave: 4,
         };
         Ok(SimState {
@@ -1151,6 +1152,34 @@ mod tests {
         assert!(matches!(
             decode(&declaring(size - 1)),
             Err(SaveError::Decodificacao(_))
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn decode_header_reads_without_body_and_checks_version() -> TestResult {
+        let save = save_file()?;
+        let bytes = encode(&save)?;
+        let header_end = body_start(&save)?;
+        let header_only = bytes.get(..header_end).ok_or("cabecalho curto")?;
+
+        // Le o cabecalho mesmo sem o corpo comprimido presente
+        let parsed = decode_header(header_only)?;
+        assert_eq!(parsed, save.header);
+
+        // Recusa magic invalido e format_version diferente
+        assert!(matches!(
+            decode_header(b"NAO_E_UAIFOOT"),
+            Err(SaveError::MagicInvalido)
+        ));
+        let mut wrong_ver = save.header.clone();
+        wrong_ver.format_version = FORMAT_VERSION + 1;
+        let mut bad_bytes = MAGIC.to_vec();
+        bad_bytes.extend(postcard::to_allocvec(&wrong_ver)?);
+        assert!(matches!(
+            decode_header(&bad_bytes),
+            Err(SaveError::VersaoIncompativel { encontrada, esperada })
+                if encontrada == FORMAT_VERSION + 1 && esperada == FORMAT_VERSION
         ));
         Ok(())
     }

@@ -9,8 +9,8 @@ use uaifoot_rules::Position;
 use crate::match_sim::laws::pode_substituir;
 use crate::match_sim::state::fator_condicao;
 use crate::{
-    Date, EmCampo, InboxItemId, MatchPhase, MatchState, PlayerId, Proposta, Setor, World,
-    forca_efetiva_posicao, queda_condicao,
+    ClubId, Date, EmCampo, EmployerKind, InboxItemId, MatchId, MatchPhase, MatchState, PlayerId,
+    Proposta, Setor, World, forca_efetiva_posicao, queda_condicao,
 };
 
 /// Abaixo desta condicao em campo o atleta e candidato a troca.
@@ -45,6 +45,108 @@ pub enum Resposta {
     Substituir { sai: PlayerId, entra: PlayerId },
     Sacrificio,
     AtuarComMenosUm,
+}
+
+/// Por que o auxiliar comanda o clube.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum DelegationReason {
+    /// Clube e selecao jogam no mesmo dia e a selecao prevalece.
+    ConflitoDeAgenda,
+}
+
+/// O auxiliar comanda `clube` pela [`politica_padrao`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Delegacao {
+    pub clube: ClubId,
+    pub motivo: DelegationReason,
+}
+
+/// As delegacoes por dia de jogo e as partidas que o usuario escolheu ao vivo
+/// (`UserCommand::EscolherPartida`) ainda por jogar. So `apply` grava.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Delegacoes {
+    pub ativas: Vec<(Date, Delegacao)>,
+    pub escolhas: Vec<MatchId>,
+}
+
+/// O clube e a selecao (como `ClubId` da nacao) do tecnico do usuario, pelos
+/// contratos vigentes em `dia`.
+fn vinculos_do_usuario(world: &World, dia: Date) -> (Option<ClubId>, Option<ClubId>) {
+    let Some(coach) = world.tecnico_do_usuario() else {
+        return (None, None);
+    };
+    let (mut clube, mut selecao) = (None, None);
+    for (_, c) in world.contratos.iter() {
+        if c.coach_id != coach || c.start_date > dia || c.end_date <= dia {
+            continue;
+        }
+        match c.employer {
+            EmployerKind::Clube(k) => clube = Some(k),
+            EmployerKind::Selecao(n) => {
+                selecao = world
+                    .clubes
+                    .iter()
+                    .find_map(|(id, k)| (k.selecao == Some(n)).then_some(id));
+            }
+        }
+    }
+    (clube, selecao)
+}
+
+/// As partidas de `dia` ainda sem resultado do clube e da selecao do tecnico do
+/// usuario, na ordem de `MatchId`.
+pub fn partidas_do_usuario(world: &World, dia: Date) -> (Option<MatchId>, Option<MatchId>) {
+    let (clube, selecao) = vinculos_do_usuario(world, dia);
+    let jogo = |k: Option<ClubId>| {
+        let k = k?;
+        world
+            .partidas
+            .iter()
+            .find(|(_, f)| {
+                f.data == dia && f.resultado.is_none() && (f.mandante == k || f.visitante == k)
+            })
+            .map(|(id, _)| id)
+    };
+    (jogo(clube), jogo(selecao))
+}
+
+/// A unica partida ao vivo do usuario em `dia`: em choque de agenda, a escolhida
+/// por ele ou, sem escolha, a da selecao.
+pub fn partida_ao_vivo(world: &World, dia: Date) -> Option<MatchId> {
+    let (clube, selecao) = partidas_do_usuario(world, dia);
+    match (clube, selecao) {
+        (Some(c), Some(s)) => Some(if world.delegacoes.escolhas.contains(&c) {
+            c
+        } else {
+            s
+        }),
+        (c, s) => c.or(s),
+    }
+}
+
+/// As delegacoes de `dia`: choque de agenda entre clube e selecao delega o
+/// clube, salvo se `escolhas` tem a partida do clube.
+pub fn delegacoes_do_dia(world: &World, dia: Date, escolhas: &[MatchId]) -> Vec<Delegacao> {
+    let (Some(clube), _) = vinculos_do_usuario(world, dia) else {
+        return Vec::new();
+    };
+    match partidas_do_usuario(world, dia) {
+        (Some(jogo), Some(_)) if !escolhas.contains(&jogo) => vec![Delegacao {
+            clube,
+            motivo: DelegationReason::ConflitoDeAgenda,
+        }],
+        _ => Vec::new(),
+    }
+}
+
+/// A resposta do auxiliar: a [`politica_padrao`], se `clube` esta delegado.
+pub fn politica_do_auxiliar(world: &World, clube: ClubId, decisao: Decisao) -> Option<Resposta> {
+    world
+        .delegacoes
+        .ativas
+        .iter()
+        .any(|(dia, d)| *dia == world.data && d.clube == clube)
+        .then(|| politica_padrao(world, decisao))
 }
 
 pub fn politica_padrao(world: &World, decisao: Decisao) -> Resposta {

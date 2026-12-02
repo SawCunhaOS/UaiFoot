@@ -29,9 +29,9 @@ pub use career::{
     Negociacao, OPCAO_ACEITAR, OPCAO_CIENTE, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Proposta, ResignResult,
     SeasonReport, avaliar, comandos_carreira, comandos_confianca, comandos_do_contrato,
     confianca_inicial, contraproposta, data_fim, divisao_do_clube, faixa, multa_de_demissao,
-    opcoes_da_proposta, ranking_tecnicos, recompute_monthly_coach_ranking, renovacao_aberta,
-    reputacao_inicial, request_contract_renewal, request_resignation, resignation, salario_de,
-    termos_de, validar_ficha, validar_vinculo,
+    opcoes_da_proposta, ranking_tecnicos, recompute_monthly_coach_ranking, remuneracao_anual,
+    renovacao_aberta, reputacao_inicial, request_contract_renewal, request_resignation,
+    resignation, salario_de, termos_de, validar_ficha, validar_vinculo,
 };
 pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand};
 pub use competitions::{
@@ -60,8 +60,9 @@ pub use ids::{
     RefereeId, StadiumId, TmpRef,
 };
 pub use inbox::{
-    Decisao, InboxItem, InboxKind, InboxOption, InboxOptionId, InboxStatus, Motivo, Resposta,
-    politica_padrao, politica_padrao_item,
+    Decisao, Delegacao, Delegacoes, DelegationReason, InboxItem, InboxKind, InboxOption,
+    InboxOptionId, InboxStatus, Motivo, Resposta, delegacoes_do_dia, partida_ao_vivo,
+    partidas_do_usuario, politica_do_auxiliar, politica_padrao, politica_padrao_item,
 };
 pub use living_world::{
     DailyRecovery, Entrada, Lesao, PostMatchRecovery, queda_condicao, sortear_lesao,

@@ -10,8 +10,9 @@ use crate::tactics::{check_escalacao, check_estrutura, check_numeracao};
 use crate::{
     BoardCommentCode, BoardPressureState, Contract, ContractId, Controle, EmployerKind, Ficha,
     FichaError, ModoJogo, Money, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Termos,
-    data_fim, divisao_do_clube, faixa, multa_de_demissao, renovacao_aberta, reputacao_inicial,
-    request_resignation, resignation, salario_de, termos_de, validar_ficha, validar_vinculo,
+    data_fim, divisao_do_clube, faixa, multa_de_demissao, partidas_do_usuario, renovacao_aberta,
+    reputacao_inicial, request_resignation, resignation, salario_de, termos_de, validar_ficha,
+    validar_vinculo,
 };
 use crate::{
     Chave, ClubId, Coach, CoachId, Command, CompetitionId, Confronto, CoreError, EntityId,
@@ -438,6 +439,12 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
                 penalty_bps,
             });
         }
+        Command::DefinirDelegacoes(delegacoes) => {
+            for &m in &delegacoes.escolhas {
+                world.partidas.get(m)?;
+            }
+            world.delegacoes = delegacoes;
+        }
         Command::DeltaPublico { clube, delta } => {
             let club = world.clubes.get_mut(clube)?;
             let fator = i64::from(club.fator_publico_bps).saturating_add(delta);
@@ -517,6 +524,19 @@ fn check_user_command(
                 });
             }
             resignation(world, coach, false).map(|_| ())
+        }
+        UserCommand::EscolherPartida(partida) => {
+            let (clube, selecao) = partidas_do_usuario(world, world.data);
+            let (amanha_clube, amanha_selecao) = world
+                .data
+                .add_days(1)
+                .map_or((None, None), |d| partidas_do_usuario(world, d));
+            let valida = [clube, selecao, amanha_clube, amanha_selecao].contains(&Some(*partida));
+            if valida {
+                Ok(())
+            } else {
+                Err(CoreError::InvalidMatchChoice { partida: partida.0 })
+            }
         }
         UserCommand::EscolherClube { clube } => {
             if anteriores
