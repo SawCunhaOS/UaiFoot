@@ -19,6 +19,8 @@ use crate::log_buffer;
 pub enum WebError {
     #[error(transparent)]
     Engine(#[from] EngineError),
+    #[error("{0}")]
+    Estado(String),
     #[error("erro de serializacao JSON: {0}")]
     Serializacao(String),
     #[error("panico: {0}")]
@@ -54,7 +56,7 @@ thread_local! {
 /// Registra a falha no log e a converte para o JS.
 fn falha(erro: &WebError) -> JsValue {
     let tipo = match erro {
-        WebError::Engine(_) => "engine",
+        WebError::Engine(_) | WebError::Estado(_) => "engine",
         WebError::Serializacao(_) => "serializacao",
         WebError::Panico(_) => "panico",
         WebError::Inutilizada => "inutilizada",

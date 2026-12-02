@@ -189,10 +189,19 @@ describe('ThemeProvider', () => {
       jogo: {
         appInfo: async () => ({ appVersion: '0.1.0', packId: null, platform: 'web' }),
         appInfoRaw: async () => '{}',
+        newGame: async () => undefined,
+        send: async () => undefined,
+        view: async () => ({}) as never,
+        viewRaw: async () => '{}',
       },
-      saves: { list: async () => [] },
+      saves: {
+        list: async () => [],
+        load: async () => undefined,
+        exportBytes: async () => new Uint8Array(),
+      },
       settings: {
         get: async () => ({ theme: 'light', fontScale: 1.15 }),
+        set: async () => undefined,
       },
     };
 
@@ -217,10 +226,19 @@ describe('ThemeProvider', () => {
       jogo: {
         appInfo: async () => ({ appVersion: '0.1.0', packId: null, platform: 'web' }),
         appInfoRaw: async () => '{}',
+        newGame: async () => undefined,
+        send: async () => undefined,
+        view: async () => ({}) as never,
+        viewRaw: async () => '{}',
       },
-      saves: { list: async () => [] },
+      saves: {
+        list: async () => [],
+        load: async () => undefined,
+        exportBytes: async () => new Uint8Array(),
+      },
       settings: {
         get: async () => Promise.reject(new Error('falha de leitura')),
+        set: async () => undefined,
       },
     };
 
@@ -244,10 +262,19 @@ describe('ThemeProvider', () => {
       jogo: {
         appInfo: async () => ({ appVersion: '0.1.0', packId: null, platform: 'web' }),
         appInfoRaw: async () => '{}',
+        newGame: async () => undefined,
+        send: async () => undefined,
+        view: async () => ({}) as never,
+        viewRaw: async () => '{}',
       },
-      saves: { list: async () => [] },
+      saves: {
+        list: async () => [],
+        load: async () => undefined,
+        exportBytes: async () => new Uint8Array(),
+      },
       settings: {
         get: async () => ({ theme: 'sepia' as unknown as 'dark', fontScale: Number.NaN }),
+        set: async () => undefined,
       },
     };
 
@@ -272,13 +299,22 @@ describe('ThemeProvider', () => {
       jogo: {
         appInfo: async () => ({ appVersion: '0.1.0', packId: null, platform: 'web' }),
         appInfoRaw: async () => '{}',
+        newGame: async () => undefined,
+        send: async () => undefined,
+        view: async () => ({}) as never,
+        viewRaw: async () => '{}',
       },
-      saves: { list: async () => [] },
+      saves: {
+        list: async () => [],
+        load: async () => undefined,
+        exportBytes: async () => new Uint8Array(),
+      },
       settings: {
         get: () =>
           new Promise((resolve) => {
             resolveSettings = resolve;
           }),
+        set: async () => undefined,
       },
     };
 

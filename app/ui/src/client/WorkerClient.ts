@@ -5,26 +5,43 @@ import {
   type AppInfo,
   type AppSettings,
   type GameClientErrorCode,
+  type NewGameRequest,
   type SaveSlotMeta,
+  type UserCommand,
+  type ViewKey,
+  type ViewMap,
 } from './types';
+
+export type WorkerMethod =
+  | 'app_info_json'
+  | 'view_json'
+  | 'new_game_json'
+  | 'send_command_json'
+  | 'saves_list_json'
+  | 'saves_load'
+  | 'saves_export_bytes'
+  | 'settings_get_json'
+  | 'settings_set_json';
 
 export interface WorkerRequest {
   id: number;
-  method: 'app_info_json' | 'saves_list_json' | 'settings_get_json';
+  method: WorkerMethod;
+  payload?: string;
 }
 
 export type WorkerResponse =
-  | { id: number; ok: true; payload: string }
+  | { id: number; ok: true; payload?: string; bytes?: Uint8Array }
   | { id: number; ok: false; code: GameClientErrorCode; message: string; logs?: string[] };
 
 export interface WorkerLike {
   postMessage(message: WorkerRequest): void;
   addEventListener(type: 'message', listener: (ev: MessageEvent<WorkerResponse>) => void): void;
   addEventListener(type: 'error', listener: (ev: ErrorEvent) => void): void;
+  addEventListener(type: 'messageerror', listener: (ev: MessageEvent) => void): void;
 }
 
 interface PendingCall {
-  resolve: (value: string) => void;
+  resolve: (value: { payload?: string; bytes?: Uint8Array }) => void;
   reject: (reason: GameClientError) => void;
 }
 
@@ -45,40 +62,104 @@ export class WorkerClient implements GameClient {
       if (!entry) return;
       this.pending.delete(msg.id);
       if (msg.ok) {
-        entry.resolve(msg.payload);
+        entry.resolve({
+          ...(msg.payload !== undefined ? { payload: msg.payload } : {}),
+          ...(msg.bytes !== undefined ? { bytes: msg.bytes } : {}),
+        });
       } else {
         entry.reject(new GameClientError(msg.code, msg.message, msg.logs ?? []));
       }
     });
     this.worker.addEventListener('error', (ev) => {
-      const err = new GameClientError('transport', ev.message || 'Falha inesperada no Web Worker');
-      for (const [, entry] of this.pending) {
-        entry.reject(err);
-      }
-      this.pending.clear();
+      this.rejectAllPending(
+        new GameClientError('transport', ev.message || 'Falha inesperada no Web Worker'),
+      );
+    });
+    this.worker.addEventListener('messageerror', () => {
+      this.rejectAllPending(
+        new GameClientError(
+          'serialization',
+          'Falha ao desserializar mensagem recebida do Web Worker',
+        ),
+      );
     });
   }
 
-  private callJson(method: WorkerRequest['method']): Promise<string> {
+  private rejectAllPending(err: GameClientError): void {
+    for (const [, entry] of this.pending) {
+      entry.reject(err);
+    }
+    this.pending.clear();
+  }
+
+  private call(
+    method: WorkerMethod,
+    payload?: string,
+  ): Promise<{ payload?: string; bytes?: Uint8Array }> {
     const id = this.nextId++;
-    return new Promise<string>((resolve, reject) => {
+    return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      this.worker.postMessage({ id, method });
+      const req: WorkerRequest = payload !== undefined ? { id, method, payload } : { id, method };
+      try {
+        this.worker.postMessage(req);
+      } catch (err) {
+        this.pending.delete(id);
+        const message = err instanceof Error ? err.message : String(err);
+        reject(new GameClientError('transport', message));
+      }
     });
+  }
+
+  private async callJson(method: WorkerMethod, payload?: string): Promise<string> {
+    const res = await this.call(method, payload);
+    if (typeof res.payload !== 'string') {
+      throw new GameClientError(
+        'invalid_response',
+        `Resposta sem payload JSON para o metodo ${method}`,
+      );
+    }
+    return res.payload;
   }
 
   readonly jogo = {
     appInfoRaw: async (): Promise<string> => this.callJson('app_info_json'),
-    appInfo: async (): Promise<AppInfo> => parseJsonContract<AppInfo>(await this.callJson('app_info_json')),
+    appInfo: async (): Promise<AppInfo> =>
+      parseJsonContract<AppInfo>(await this.callJson('app_info_json')),
+    newGame: async (cfg: NewGameRequest): Promise<void> => {
+      await this.call('new_game_json', JSON.stringify(cfg));
+    },
+    send: async (cmd: UserCommand): Promise<void> => {
+      await this.call('send_command_json', JSON.stringify(cmd));
+    },
+    viewRaw: async (key: ViewKey): Promise<string> =>
+      this.callJson('view_json', JSON.stringify(key)),
+    view: async <K extends ViewKey>(key: K): Promise<ViewMap[K]> =>
+      parseJsonContract<ViewMap[K]>(await this.callJson('view_json', JSON.stringify(key))),
   };
 
   readonly saves = {
     list: async (): Promise<SaveSlotMeta[]> =>
       parseJsonContract<SaveSlotMeta[]>(await this.callJson('saves_list_json')),
+    load: async (id: string): Promise<void> => {
+      await this.call('saves_load', id);
+    },
+    exportBytes: async (id: string): Promise<Uint8Array> => {
+      const res = await this.call('saves_export_bytes', id);
+      if (!(res.bytes instanceof Uint8Array)) {
+        throw new GameClientError(
+          'invalid_response',
+          'Resposta binaria invalida ao exportar save pelo Web Worker',
+        );
+      }
+      return res.bytes;
+    },
   };
 
   readonly settings = {
     get: async (): Promise<AppSettings> =>
       parseJsonContract<AppSettings>(await this.callJson('settings_get_json')),
+    set: async (next: AppSettings): Promise<void> => {
+      await this.call('settings_set_json', JSON.stringify(next));
+    },
   };
 }

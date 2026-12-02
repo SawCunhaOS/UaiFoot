@@ -19,6 +19,10 @@ function createMockClient(overrides?: Partial<GameClient['jogo']>): GameClient {
     jogo: {
       appInfo: async () => ({ appVersion: '0.1.0', packId: 'sample-2026', platform: 'web' }),
       appInfoRaw: async () => '{}',
+      newGame: async () => undefined,
+      send: async () => undefined,
+      view: async () => ({}) as never,
+      viewRaw: async () => '{}',
       resolveClub: async (id: string) =>
         id === 'cruzeiro'
           ? { id: 'cruzeiro', name: 'Cruzeiro EC', subtitle: 'Série A · Belo Horizonte' }
@@ -29,8 +33,15 @@ function createMockClient(overrides?: Partial<GameClient['jogo']>): GameClient {
           : null,
       ...overrides,
     },
-    saves: { list: async () => [] },
-    settings: { get: async () => ({ theme: 'dark', fontScale: 1 }) },
+    saves: {
+      list: async () => [],
+      load: async () => undefined,
+      exportBytes: async () => new Uint8Array(),
+    },
+    settings: {
+      get: async () => ({ theme: 'dark', fontScale: 1 }),
+      set: async () => undefined,
+    },
   };
 }
 

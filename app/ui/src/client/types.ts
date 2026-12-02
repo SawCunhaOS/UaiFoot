@@ -1,60 +1,36 @@
 /**
- * Contrato minimo da base do app (sera substituido pelo bindings.ts gerado via
- * specta no fechamento da Story 6.1, apos os DTOs dos Epicos 4 e 5 fecharem).
+ * Re-exporta os DTOs canonicos gerados por `uaifoot bindings` (`specta`) em
+ * `src/bindings.ts` e define os utilitarios de erro e parsing do transporte.
  */
 
-export type HostPlatform = 'desktop' | 'web';
-
-export interface AppInfo {
-  appVersion: string;
-  packId: string | null;
-  platform: HostPlatform;
-}
-
-export interface SaveSlotMeta {
-  id: string;
-  name: string;
-  updatedAtIso: string;
-  packId: string;
-}
-
-export interface AppSettings {
-  theme: 'dark' | 'light';
-  fontScale: number;
-}
+export type {
+  AboutView,
+  AppInfo,
+  AppSettings,
+  CalendarSummaryView,
+  CareerSummaryView,
+  Escudo,
+  EscudoCores,
+  HomeView,
+  HostPlatform,
+  InboxSummaryView,
+  ModoJogoDto,
+  MoneyCents,
+  NewGameRequest,
+  PadraoVisual,
+  SaveSlotMeta,
+  ThemePreference,
+  UserCommandDto,
+  UserCommandDto as UserCommand,
+  ViewKey,
+  ViewMap,
+} from '@/bindings';
 
 export interface EntitySummary {
   id: string;
   name: string;
   subtitle?: string;
 }
-
-export type PadraoVisual = 'lisa' | 'listras' | 'faixa' | 'diagonal' | 'meio';
-
-export interface EscudoCores {
-  primaria: string;
-  secundaria: string;
-}
-
-/**
- * Representacao do escudo de clube/selecao (alinhada ao enum `Escudo` via specta:
- * `#[serde(tag = "type", content = "data", rename_all = "camelCase")]`).
- */
-export type Escudo =
-  | {
-      type: 'pack';
-      data: {
-        packId: string;
-        slug: string;
-      };
-    }
-  | {
-      type: 'gerado';
-      data: {
-        cores: EscudoCores;
-        padrao: PadraoVisual;
-      };
-    };
 
 export type GameClientErrorCode = 'transport' | 'engine' | 'serialization' | 'panic' | 'invalid_response';
 

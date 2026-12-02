@@ -1,5 +1,14 @@
 import { createContext, useContext } from 'react';
-import type { AppInfo, AppSettings, EntitySummary, SaveSlotMeta } from './types';
+import type {
+  AppInfo,
+  AppSettings,
+  EntitySummary,
+  NewGameRequest,
+  SaveSlotMeta,
+  UserCommand,
+  ViewKey,
+  ViewMap,
+} from './types';
 import { TauriClient } from './TauriClient';
 import { WorkerClient } from './WorkerClient';
 
@@ -7,14 +16,21 @@ export interface GameClient {
   readonly jogo: {
     appInfo(): Promise<AppInfo>;
     appInfoRaw(): Promise<string>;
+    newGame(cfg: NewGameRequest): Promise<void>;
+    send(cmd: UserCommand): Promise<void>;
+    view<K extends ViewKey>(key: K): Promise<ViewMap[K]>;
+    viewRaw(key: ViewKey): Promise<string>;
     resolveClub?(id: string): Promise<EntitySummary | null>;
     resolveCompetition?(id: string): Promise<EntitySummary | null>;
   };
   readonly saves: {
     list(): Promise<SaveSlotMeta[]>;
+    load(id: string): Promise<void>;
+    exportBytes(id: string): Promise<Uint8Array>;
   };
   readonly settings: {
     get(): Promise<AppSettings>;
+    set(next: AppSettings): Promise<void>;
   };
 }
 

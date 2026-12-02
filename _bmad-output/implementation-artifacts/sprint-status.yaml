@@ -95,7 +95,7 @@ development_status:
   epic-5-retrospective: optional
 
   epic-6: in-progress
-  6-1-app-nas-duas-plataformas-com-gameclient: ready-for-dev
+  6-1-app-nas-duas-plataformas-com-gameclient: done
   6-2-tokens-temas-e-tipografia: review
   6-3-layout-de-gestão-navegação-e-atalhos: review
   6-4-componentes-de-identidade-visual: review

@@ -13,6 +13,9 @@ parallel = ["uaifoot-core/parallel"]
 uaifoot-core.workspace = true
 uaifoot-pack.workspace = true
 uaifoot-save.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+specta.workspace = true
 thiserror.workspace = true
 
 [lints]

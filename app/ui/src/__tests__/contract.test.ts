@@ -10,67 +10,270 @@ import {
   type WorkerRequest,
   type WorkerResponse,
 } from '@/client/WorkerClient';
-import { GameClientError } from '@/client/types';
+import {
+  GameClientError,
+  type AboutView,
+  type HomeView,
+  type NewGameRequest,
+  type UserCommand,
+  type ViewKey,
+} from '@/client/types';
 import { SobreScreen } from '@/screens/sobre/SobreScreen';
 
-function createMockWorker(responder: (req: WorkerRequest) => WorkerResponse): WorkerLike {
+interface MockWorkerHarness {
+  worker: WorkerLike;
+  emitMessageError: () => void;
+  emitError: (message: string) => void;
+}
+
+function createMockWorkerHarness(
+  responder: (req: WorkerRequest) => WorkerResponse | 'hang' | 'throw',
+): MockWorkerHarness {
   const messageListeners: Array<(ev: MessageEvent<WorkerResponse>) => void> = [];
+  const errorListeners: Array<(ev: ErrorEvent) => void> = [];
+  const messageErrorListeners: Array<(ev: MessageEvent) => void> = [];
   return {
-    postMessage(req: WorkerRequest) {
-      queueMicrotask(() => {
-        const res = responder(req);
-        for (const fn of messageListeners) {
-          fn({ data: res } as MessageEvent<WorkerResponse>);
+    worker: {
+      postMessage(req: WorkerRequest) {
+        const outcome = responder(req);
+        if (outcome === 'throw') {
+          throw new Error('DataCloneError simulado');
         }
-      });
+        if (outcome === 'hang') {
+          return;
+        }
+        queueMicrotask(() => {
+          for (const fn of messageListeners) {
+            fn({ data: outcome } as MessageEvent<WorkerResponse>);
+          }
+        });
+      },
+      addEventListener(type, listener) {
+        if (type === 'message') {
+          messageListeners.push(listener as (ev: MessageEvent<WorkerResponse>) => void);
+        } else if (type === 'error') {
+          errorListeners.push(listener as (ev: ErrorEvent) => void);
+        } else if (type === 'messageerror') {
+          messageErrorListeners.push(listener as (ev: MessageEvent) => void);
+        }
+      },
     },
-    addEventListener(type, listener) {
-      if (type === 'message') {
-        messageListeners.push(listener as (ev: MessageEvent<WorkerResponse>) => void);
+    emitMessageError() {
+      for (const fn of messageErrorListeners) {
+        fn({} as MessageEvent);
+      }
+    },
+    emitError(message: string) {
+      for (const fn of errorListeners) {
+        fn({ message } as ErrorEvent);
       }
     },
   };
 }
 
-describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
-  it('entrega a mesma string JSON e DTO equivalente nas duas plataformas', async () => {
-    const canonicalJson = JSON.stringify({
-      appVersion: '0.1.0',
-      packId: 'sample-2027',
-      platform: 'desktop',
-    });
+function createMockWorker(responder: (req: WorkerRequest) => WorkerResponse): WorkerLike {
+  return createMockWorkerHarness(responder).worker;
+}
 
-    const tauri = new TauriClient(async (cmd) => {
-      expect(cmd).toBe('app_info_json');
-      return canonicalJson as never;
+describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
+  it('entrega strings JSON byte-a-byte identicas para a mesma View nas duas plataformas', async () => {
+    const viewFixtures: Record<ViewKey, string> = {
+      about: JSON.stringify({
+        appVersion: '0.1.0',
+        packId: 'sample-2027',
+        hasSession: true,
+        currentDate: '2026-11-29',
+        seed: '18446744073709551615',
+      } satisfies AboutView),
+      home: JSON.stringify({
+        packId: 'sample-2027',
+        currentDate: '2026-11-29',
+        clubName: 'Jatoba Rubro',
+        pendingUrgentCount: 2,
+        balanceCents: 12500000,
+        metadata: [
+          ['temporada', '2027'],
+          ['divisao', 'serie-d'],
+        ],
+      } satisfies HomeView),
+      inbox: JSON.stringify({ unreadCount: 3, urgentCount: 1 }),
+      calendar: JSON.stringify({ currentDate: '2026-11-29', upcomingMatches: 7 }),
+      career: JSON.stringify({
+        hasSession: true,
+        packId: 'sample-2027',
+        coachName: 'Guimar Mardeto',
+      }),
+    };
+
+    const tauri = new TauriClient(async (cmd, args) => {
+      expect(cmd).toBe('view_json');
+      const key = args?.key as ViewKey;
+      return viewFixtures[key] as never;
     });
 
     const worker = new WorkerClient(() =>
-      createMockWorker((req) => ({
-        id: req.id,
-        ok: true,
-        payload: canonicalJson,
-      })),
+      createMockWorker((req) => {
+        expect(req.method).toBe('view_json');
+        const key = JSON.parse(req.payload ?? '""') as ViewKey;
+        return { id: req.id, ok: true, payload: viewFixtures[key] };
+      }),
     );
 
-    const [tauriRaw, workerRaw] = await Promise.all([
-      tauri.jogo.appInfoRaw(),
-      worker.jogo.appInfoRaw(),
-    ]);
-    expect(tauriRaw).toBe(workerRaw);
+    for (const key of ['about', 'home', 'inbox', 'calendar', 'career'] as const) {
+      const [tauriRaw, workerRaw] = await Promise.all([
+        tauri.jogo.viewRaw(key),
+        worker.jogo.viewRaw(key),
+      ]);
+      expect(tauriRaw).toBe(workerRaw);
 
-    const [tauriDto, workerDto] = await Promise.all([
-      tauri.jogo.appInfo(),
-      worker.jogo.appInfo(),
+      const [tauriDto, workerDto] = await Promise.all([
+        tauri.jogo.view(key),
+        worker.jogo.view(key),
+      ]);
+      expect(tauriDto).toEqual(workerDto);
+    }
+
+    const about = await worker.jogo.view('about');
+    expect(about.seed).toBe('18446744073709551615');
+    const home = await tauri.jogo.view('home');
+    expect(home.balanceCents).toBe(12500000);
+    expect(home.metadata).toEqual([
+      ['temporada', '2027'],
+      ['divisao', 'serie-d'],
     ]);
-    expect(tauriDto).toEqual(workerDto);
   });
 
-  it('rejeita com GameClientError tipado quando o transporte falha', async () => {
+  it('cobre jogo (newGame/send), saves (list/load/exportBytes) e settings (get/set) com args/payloads exatos', async () => {
+    const tauriLog: Array<{ cmd: string; args?: Record<string, unknown> }> = [];
+    const workerLog: WorkerRequest[] = [];
+    const expectedBytes = new Uint8Array([0x55, 0x41, 0x49, 0x01]);
+
+    const tauri = new TauriClient(async (cmd, args) => {
+      tauriLog.push(args ? { cmd, args } : { cmd });
+      switch (cmd) {
+        case 'app_info_json':
+          return JSON.stringify({ appVersion: '0.1.0', packId: 'sample-2027', platform: 'desktop' }) as never;
+        case 'saves_list_json':
+          return JSON.stringify([
+            { id: 'slot-1', name: 'Carreira 1', updatedAtIso: '2026-11-29T12:00:00Z', packId: 'sample-2027' },
+          ]) as never;
+        case 'saves_export_bytes':
+          return Array.from(expectedBytes) as never;
+        case 'settings_get_json':
+          return JSON.stringify({ theme: 'dark', fontScale: 1 }) as never;
+        default:
+          return undefined as never;
+      }
+    });
+
+    const worker = new WorkerClient(() =>
+      createMockWorker((req) => {
+        workerLog.push(req);
+        switch (req.method) {
+          case 'app_info_json':
+            return {
+              id: req.id,
+              ok: true,
+              payload: JSON.stringify({ appVersion: '0.1.0', packId: 'sample-2027', platform: 'web' }),
+            };
+          case 'saves_list_json':
+            return {
+              id: req.id,
+              ok: true,
+              payload: JSON.stringify([
+                { id: 'slot-1', name: 'Carreira 1', updatedAtIso: '2026-11-29T12:00:00Z', packId: 'sample-2027' },
+              ]),
+            };
+          case 'saves_export_bytes':
+            return { id: req.id, ok: true, bytes: expectedBytes };
+          case 'settings_get_json':
+            return { id: req.id, ok: true, payload: JSON.stringify({ theme: 'dark', fontScale: 1 }) };
+          default:
+            return { id: req.id, ok: true };
+        }
+      }),
+    );
+
+    const newGameCfg: NewGameRequest = { packId: 'sample-2027', seed: '42', modo: 'carreira' };
+    const cmd: UserCommand = { type: 'responderInbox', data: { itemId: 1, opcaoId: 0 } };
+    const nextSettings = { theme: 'light' as const, fontScale: 1.15 };
+
+    await Promise.all([tauri.jogo.newGame(newGameCfg), worker.jogo.newGame(newGameCfg)]);
+    await Promise.all([tauri.jogo.send(cmd), worker.jogo.send(cmd)]);
+
+    const [tauriSaves, workerSaves] = await Promise.all([tauri.saves.list(), worker.saves.list()]);
+    expect(tauriSaves).toEqual(workerSaves);
+    expect(tauriSaves).toHaveLength(1);
+
+    await Promise.all([tauri.saves.load('slot-1'), worker.saves.load('slot-1')]);
+
+    const [tauriBytes, workerBytes] = await Promise.all([
+      tauri.saves.exportBytes('slot-1'),
+      worker.saves.exportBytes('slot-1'),
+    ]);
+    expect(Array.from(tauriBytes)).toEqual(Array.from(expectedBytes));
+    expect(Array.from(workerBytes)).toEqual(Array.from(expectedBytes));
+
+    const [tauriSettings, workerSettings] = await Promise.all([
+      tauri.settings.get(),
+      worker.settings.get(),
+    ]);
+    expect(tauriSettings).toEqual(workerSettings);
+
+    await Promise.all([tauri.settings.set(nextSettings), worker.settings.set(nextSettings)]);
+
+    expect(tauriLog).toContainEqual({
+      cmd: 'new_game_json',
+      args: { reqJson: JSON.stringify(newGameCfg) },
+    });
+    expect(tauriLog).toContainEqual({
+      cmd: 'send_command_json',
+      args: { cmdJson: JSON.stringify(cmd) },
+    });
+    expect(tauriLog).toContainEqual({ cmd: 'saves_load', args: { id: 'slot-1' } });
+    expect(tauriLog).toContainEqual({ cmd: 'saves_export_bytes', args: { id: 'slot-1' } });
+    expect(tauriLog).toContainEqual({
+      cmd: 'settings_set_json',
+      args: { nextJson: JSON.stringify(nextSettings) },
+    });
+
+    expect(workerLog).toContainEqual(
+      expect.objectContaining({ method: 'new_game_json', payload: JSON.stringify(newGameCfg) }),
+    );
+    expect(workerLog).toContainEqual(
+      expect.objectContaining({ method: 'send_command_json', payload: JSON.stringify(cmd) }),
+    );
+    expect(workerLog).toContainEqual(
+      expect.objectContaining({ method: 'saves_load', payload: 'slot-1' }),
+    );
+    expect(workerLog).toContainEqual(
+      expect.objectContaining({ method: 'saves_export_bytes', payload: 'slot-1' }),
+    );
+    expect(workerLog).toContainEqual(
+      expect.objectContaining({
+        method: 'settings_set_json',
+        payload: JSON.stringify(nextSettings),
+      }),
+    );
+  });
+
+  it('rejeita com GameClientError tipado quando o transporte, resposta binaria, postMessage ou messageerror falha', async () => {
     const failingTauri = new TauriClient(async () => {
       throw new Error('motor indisponivel');
     });
     await expect(failingTauri.jogo.appInfo()).rejects.toBeInstanceOf(GameClientError);
+
+    const malformedTauri = new TauriClient(async () => '{json-invalido' as never);
+    await expect(malformedTauri.jogo.view('about')).rejects.toMatchObject({
+      name: 'GameClientError',
+      code: 'invalid_response',
+    });
+
+    const badBytesTauri = new TauriClient(async () => 'nao-e-array' as never);
+    await expect(badBytesTauri.saves.exportBytes('slot-1')).rejects.toMatchObject({
+      name: 'GameClientError',
+      code: 'invalid_response',
+    });
 
     const failingWorker = new WorkerClient(() =>
       createMockWorker((req) => ({
@@ -86,25 +289,76 @@ describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
       code: 'engine',
       message: 'erro simulado',
     });
-  });
 
-  it('exibe versao e fallback sem-pack na SobreScreen', async () => {
-    const client = new TauriClient(async () =>
-      JSON.stringify({ appVersion: '0.1.0', packId: null, platform: 'web' }) as never,
+    const missingPayloadWorker = new WorkerClient(() =>
+      createMockWorker((req) => ({ id: req.id, ok: true })),
     );
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
+    await expect(missingPayloadWorker.jogo.appInfoRaw()).rejects.toMatchObject({
+      name: 'GameClientError',
+      code: 'invalid_response',
+    });
+    await expect(missingPayloadWorker.saves.exportBytes('slot-1')).rejects.toMatchObject({
+      name: 'GameClientError',
+      code: 'invalid_response',
     });
 
-    render(
-      createElement(
-        GameClientContext.Provider,
-        { value: client },
-        createElement(QueryClientProvider, { client: queryClient }, createElement(SobreScreen)),
+    const throwingPostMessageWorker = new WorkerClient(
+      () => createMockWorkerHarness(() => 'throw').worker,
+    );
+    await expect(throwingPostMessageWorker.jogo.appInfo()).rejects.toMatchObject({
+      name: 'GameClientError',
+      code: 'transport',
+      message: 'DataCloneError simulado',
+    });
+
+    const harness = createMockWorkerHarness(() => 'hang');
+    const messageErrorWorker = new WorkerClient(() => harness.worker);
+    const pendingPromise = messageErrorWorker.jogo.appInfo();
+    harness.emitMessageError();
+    await expect(pendingPromise).rejects.toMatchObject({
+      name: 'GameClientError',
+      code: 'serialization',
+    });
+  });
+
+  it('exibe versao, pack_id ativo, fallback sem-pack e erro tratado na SobreScreen', async () => {
+    const renderSobre = (client: TauriClient) => {
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      return render(
+        createElement(
+          GameClientContext.Provider,
+          { value: client },
+          createElement(QueryClientProvider, { client: queryClient }, createElement(SobreScreen)),
+        ),
+      );
+    };
+
+    const withPack = renderSobre(
+      new TauriClient(async () =>
+        JSON.stringify({ appVersion: '0.1.0', packId: 'sample-2027', platform: 'desktop' }) as never,
       ),
     );
+    expect(await screen.findByTestId('app-version')).toHaveTextContent('0.1.0');
+    expect(screen.getByTestId('pack-id')).toHaveTextContent('sample-2027');
+    withPack.unmount();
 
+    const withoutPack = renderSobre(
+      new TauriClient(async () =>
+        JSON.stringify({ appVersion: '0.1.0', packId: null, platform: 'web' }) as never,
+      ),
+    );
     expect(await screen.findByTestId('app-version')).toHaveTextContent('0.1.0');
     expect(screen.getByTestId('pack-id')).toHaveTextContent('sem-pack');
+    withoutPack.unmount();
+
+    const withError = renderSobre(
+      new TauriClient(async () => {
+        throw new Error('transporte indisponivel');
+      }),
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('transporte indisponivel');
+    withError.unmount();
   });
 });

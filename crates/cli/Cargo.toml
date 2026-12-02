@@ -11,6 +11,9 @@ uaifoot-engine = { workspace = true, features = ["parallel"] }
 rayon.workspace = true
 getrandom.workspace = true
 anyhow.workspace = true
+specta.workspace = true
+specta-serde.workspace = true
+specta-typescript.workspace = true
 tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true
