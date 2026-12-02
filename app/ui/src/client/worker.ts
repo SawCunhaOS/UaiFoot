@@ -164,6 +164,8 @@ export async function handleRequest(
       return {
         payload: wasm ? wasm.saves_list_json() : JSON.stringify([]),
       };
+    case 'saves_save':
+      throw new Error('Salvar no navegador disponivel a partir da Story 6.13');
     case 'saves_load': {
       const id = req.payload ?? '';
       if (wasm) {
@@ -172,6 +174,10 @@ export async function handleRequest(
       }
       throw new Error(`save \`${id}\` nao encontrado`);
     }
+    case 'saves_delete':
+      throw new Error('Excluir save no navegador disponivel a partir da Story 6.13');
+    case 'saves_import_bytes':
+      throw new Error('Importar save no navegador disponivel a partir da Story 6.13');
     case 'saves_export_bytes': {
       const id = req.payload ?? '';
       if (wasm) {

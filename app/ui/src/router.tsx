@@ -17,6 +17,7 @@ import { MatchShell } from '@/layouts/MatchShell';
 import { SwStatusBanners } from '@/components/SwStatusBanners';
 import { detectVersionBasepath } from '@/pwa/serviceWorker';
 import { SobreScreen } from '@/screens/sobre/SobreScreen';
+import { SavesScreen } from '@/screens/saves/SavesScreen';
 import { useSessionStore } from '@/state/sessionStore';
 import {
   CURRENT_MILESTONE,
@@ -239,6 +240,12 @@ const sobreRoute = createRoute({
   component: SobreScreen,
 });
 
+const savesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/saves',
+  component: SavesScreen,
+});
+
 const novoJogoRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/novo-jogo',
@@ -368,6 +375,7 @@ const configuracoesRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   sobreRoute,
+  savesRoute,
   novoJogoRoute,
   propostasRoute,
   partidaRoute,

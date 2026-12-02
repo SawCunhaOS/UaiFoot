@@ -25,7 +25,11 @@ export interface GameClient {
   };
   readonly saves: {
     list(): Promise<SaveSlotMeta[]>;
+    save(name: string): Promise<SaveSlotMeta>;
     load(id: string): Promise<void>;
+    delete(id: string): Promise<void>;
+    exportSave(id: string): Promise<string | null>;
+    importSave(): Promise<SaveSlotMeta | null>;
     exportBytes(id: string): Promise<Uint8Array>;
   };
   readonly settings: {

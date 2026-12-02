@@ -1,16 +1,17 @@
 //! Thread dedicada para o `uaifoot-engine`, mantendo toda simulacao fora da
-//! thread de UI do Tauri.
+//! thread de UI do Tauri e sem realizar I/O de disco nem compressao de saves.
 
-use std::collections::BTreeMap;
 use std::sync::mpsc::{self, Sender};
 use std::thread;
 
 use thiserror::Error;
-use uaifoot_engine::GameSession;
 use uaifoot_engine::dto::{
-    AppSettings, HostPlatform, NewGameRequest, SaveSlotMeta, UserCommandDto, ViewKey,
-    serialize_app_info, serialize_view,
+    AppSettings, HostPlatform, NewGameRequest, UserCommandDto, ViewKey, serialize_app_info,
+    serialize_view,
 };
+use uaifoot_engine::{EngineError, GameSession};
+
+use crate::io_thread::SaveSnapshot;
 
 #[derive(Debug, Error)]
 pub enum EngineThreadError {
@@ -20,10 +21,10 @@ pub enum EngineThreadError {
     Serialization(#[from] serde_json::Error),
     #[error("nenhuma sessao ativa no motor")]
     NoActiveSession,
-    #[error("save `{0}` nao encontrado")]
-    SaveNotFound(String),
     #[error("operacao `{0}` requer um pack carregado (disponivel a partir da Story 6.6)")]
     PackRequired(&'static str),
+    #[error(transparent)]
+    Engine(#[from] EngineError),
 }
 
 enum EngineRequest {
@@ -42,16 +43,12 @@ enum EngineRequest {
         cmd_json: String,
         reply: Sender<Result<(), EngineThreadError>>,
     },
-    SavesList {
-        reply: Sender<Result<String, EngineThreadError>>,
+    SnapshotForSave {
+        reply: Sender<Result<SaveSnapshot, EngineThreadError>>,
     },
-    SavesLoad {
-        id: String,
+    LoadSessionBytes {
+        bytes: Vec<u8>,
         reply: Sender<Result<(), EngineThreadError>>,
-    },
-    SavesExportBytes {
-        id: String,
-        reply: Sender<Result<Vec<u8>, EngineThreadError>>,
     },
     SettingsGet {
         reply: Sender<Result<String, EngineThreadError>>,
@@ -75,9 +72,8 @@ impl EngineHandle {
         thread::Builder::new()
             .name("uaifoot-engine".to_owned())
             .spawn(move || {
-                let active_session: Option<GameSession> = None;
+                let mut active_session: Option<GameSession> = None;
                 let mut settings = AppSettings::default();
-                let saves: BTreeMap<String, Vec<u8>> = BTreeMap::new();
 
                 while let Ok(req) = rx.recv() {
                     match req {
@@ -110,25 +106,25 @@ impl EngineHandle {
                                 });
                             let _ = reply.send(res);
                         }
-                        EngineRequest::SavesList { reply } => {
-                            let list: Vec<SaveSlotMeta> = Vec::new();
-                            let res = serde_json::to_string(&list)
-                                .map_err(EngineThreadError::Serialization);
-                            let _ = reply.send(res);
-                        }
-                        EngineRequest::SavesLoad { id, reply } => {
-                            let res = if saves.contains_key(&id) {
-                                Ok(())
-                            } else {
-                                Err(EngineThreadError::SaveNotFound(id))
+                        EngineRequest::SnapshotForSave { reply } => {
+                            let res = match &active_session {
+                                Some(session) => Ok(SaveSnapshot::from_parts(
+                                    session.sim_state().clone(),
+                                    session.replay_log().clone(),
+                                    env!("CARGO_PKG_VERSION"),
+                                )),
+                                None => Err(EngineThreadError::NoActiveSession),
                             };
                             let _ = reply.send(res);
                         }
-                        EngineRequest::SavesExportBytes { id, reply } => {
-                            let res = saves
-                                .get(&id)
-                                .cloned()
-                                .ok_or(EngineThreadError::SaveNotFound(id));
+                        EngineRequest::LoadSessionBytes { bytes, reply } => {
+                            // Valida e instancia a nova sessao antes de tocar em `active_session`,
+                            // garantindo que erros mantenham a sessao atual intacta.
+                            let res = uaifoot_engine::load(&bytes)
+                                .map_err(EngineThreadError::Engine)
+                                .map(|session| {
+                                    active_session = Some(session);
+                                });
                             let _ = reply.send(res);
                         }
                         EngineRequest::SettingsGet { reply } => {
@@ -199,34 +195,24 @@ impl EngineHandle {
             .map_err(|_| EngineThreadError::Disconnected)?
     }
 
-    pub fn saves_list_json(&self) -> Result<String, EngineThreadError> {
+    /// Clona estado e log da sessao ativa sem comprimir nem tocar em disco.
+    pub fn snapshot_for_save(&self) -> Result<SaveSnapshot, EngineThreadError> {
         let (reply_tx, reply_rx) = mpsc::channel();
         self.tx
-            .send(EngineRequest::SavesList { reply: reply_tx })
+            .send(EngineRequest::SnapshotForSave { reply: reply_tx })
             .map_err(|_| EngineThreadError::Disconnected)?;
         reply_rx
             .recv()
             .map_err(|_| EngineThreadError::Disconnected)?
     }
 
-    pub fn saves_load(&self, id: String) -> Result<(), EngineThreadError> {
+    /// Carrega bytes ja validados como nova sessao ativa. Em caso de erro, a
+    /// sessao anterior permanece intacta.
+    pub fn load_session_bytes(&self, bytes: Vec<u8>) -> Result<(), EngineThreadError> {
         let (reply_tx, reply_rx) = mpsc::channel();
         self.tx
-            .send(EngineRequest::SavesLoad {
-                id,
-                reply: reply_tx,
-            })
-            .map_err(|_| EngineThreadError::Disconnected)?;
-        reply_rx
-            .recv()
-            .map_err(|_| EngineThreadError::Disconnected)?
-    }
-
-    pub fn saves_export_bytes(&self, id: String) -> Result<Vec<u8>, EngineThreadError> {
-        let (reply_tx, reply_rx) = mpsc::channel();
-        self.tx
-            .send(EngineRequest::SavesExportBytes {
-                id,
+            .send(EngineRequest::LoadSessionBytes {
+                bytes,
                 reply: reply_tx,
             })
             .map_err(|_| EngineThreadError::Disconnected)?;
@@ -262,6 +248,16 @@ impl EngineHandle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const GOLDEN_LEGACY_V1: &[u8] = include_bytes!("../../../tests/golden/save-v1.uaifoot");
+
+    fn load_current_golden() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+            "../../tests/golden/save-v{}.uaifoot",
+            uaifoot_save::FORMAT_VERSION
+        ));
+        Ok(std::fs::read(path)?)
+    }
 
     #[test]
     fn app_info_json_matches_camel_case_contract() -> Result<(), Box<dyn std::error::Error>> {
@@ -309,7 +305,7 @@ mod tests {
     }
 
     #[test]
-    fn new_game_send_and_saves_commands_validate_payloads_and_state()
+    fn new_game_send_and_session_snapshot_validate_payloads_and_keep_session_intact()
     -> Result<(), Box<dyn std::error::Error>> {
         let handle = EngineHandle::spawn()?;
 
@@ -332,15 +328,26 @@ mod tests {
         let bad_cmd = handle.send_command_json(r#"{"type":"desconhecido"}"#.to_owned());
         assert!(matches!(bad_cmd, Err(EngineThreadError::Serialization(_))));
 
-        assert_eq!(handle.saves_list_json()?, "[]");
         assert!(matches!(
-            handle.saves_load("slot-1".to_owned()),
-            Err(EngineThreadError::SaveNotFound(id)) if id == "slot-1"
+            handle.snapshot_for_save(),
+            Err(EngineThreadError::NoActiveSession)
         ));
-        assert!(matches!(
-            handle.saves_export_bytes("slot-1".to_owned()),
-            Err(EngineThreadError::SaveNotFound(id)) if id == "slot-1"
-        ));
+
+        // Carrega sessao valida a partir do save dourado
+        handle.load_session_bytes(load_current_golden()?)?;
+        let about_before = handle.view_json(ViewKey::About)?;
+        let parsed_before: serde_json::Value = serde_json::from_str(&about_before)?;
+        assert_eq!(parsed_before["hasSession"], true);
+
+        // Tentar carregar versao incompativel falha mas mantem sessao atual intacta
+        let legacy_err = handle.load_session_bytes(GOLDEN_LEGACY_V1.to_vec());
+        assert!(legacy_err.is_err());
+        let about_after = handle.view_json(ViewKey::About)?;
+        assert_eq!(about_after, about_before);
+
+        // Snapshot funciona com sessao ativa
+        let snap = handle.snapshot_for_save()?;
+        assert!(!snap.game_date.is_empty());
         Ok(())
     }
 }

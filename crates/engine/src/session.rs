@@ -104,6 +104,11 @@ impl GameSession {
         &self.log.entries
     }
 
+    /// Log de replay completo da sessao (para o host clonar antes da compressao assincrona).
+    pub fn replay_log(&self) -> &ReplayLog {
+        &self.log
+    }
+
     /// Enfileira um comando do usuario, consumido no proximo [`Self::advance`].
     pub fn send(&mut self, comando: UserCommand) -> Result<(), EngineError> {
         let stamp = self.stamp();

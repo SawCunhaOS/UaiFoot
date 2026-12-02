@@ -1,14 +1,19 @@
 //! Comandos Tauri expostos ao `TauriClient` em `app/ui`.
 //!
-//! Todos os comandos sao `async` e descarregam a espera em `EngineHandle` via
-//! `tauri::async_runtime::spawn_blocking` para nunca travar a thread de UI.
+//! Todos os comandos sao `async` e descarregam a espera em `EngineHandle` e
+//! `IoHandle` via `tauri::async_runtime::spawn_blocking` para nunca travar a
+//! thread de UI.
 
-use tauri::State;
+use std::path::PathBuf;
+
+use tauri::{AppHandle, State};
+use tauri_plugin_dialog::{DialogExt, FilePath};
 use uaifoot_engine::dto::ViewKey;
 
 use crate::engine_thread::{EngineHandle, EngineThreadError};
+use crate::io_thread::{IoError, IoHandle, validate_slot_id};
 
-async fn run_blocking<T, F>(engine: State<'_, EngineHandle>, op: F) -> Result<T, String>
+async fn run_engine<T, F>(engine: State<'_, EngineHandle>, op: F) -> Result<T, String>
 where
     T: Send + 'static,
     F: FnOnce(EngineHandle) -> Result<T, EngineThreadError> + Send + 'static,
@@ -20,14 +25,31 @@ where
         .map_err(|e| e.to_string())
 }
 
+async fn run_io<T, F>(io: State<'_, IoHandle>, op: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce(IoHandle) -> Result<T, IoError> + Send + 'static,
+{
+    let handle = io.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || op(handle))
+        .await
+        .map_err(|e| format!("falha ao executar operacao de disco: {e}"))?
+        .map_err(|e| e.to_ipc_string())
+}
+
+fn file_path_to_pathbuf(fp: FilePath) -> Result<PathBuf, String> {
+    fp.into_path()
+        .map_err(|e| format!("caminho de arquivo invalido selecionado no dialogo: {e}"))
+}
+
 #[tauri::command]
 pub async fn app_info_json(engine: State<'_, EngineHandle>) -> Result<String, String> {
-    run_blocking(engine, |h| h.app_info_json()).await
+    run_engine(engine, |h| h.app_info_json()).await
 }
 
 #[tauri::command]
 pub async fn view_json(engine: State<'_, EngineHandle>, key: ViewKey) -> Result<String, String> {
-    run_blocking(engine, move |h| h.view_json(key)).await
+    run_engine(engine, move |h| h.view_json(key)).await
 }
 
 #[tauri::command]
@@ -35,7 +57,7 @@ pub async fn new_game_json(
     engine: State<'_, EngineHandle>,
     req_json: String,
 ) -> Result<(), String> {
-    run_blocking(engine, move |h| h.new_game_json(req_json)).await
+    run_engine(engine, move |h| h.new_game_json(req_json)).await
 }
 
 #[tauri::command]
@@ -43,30 +65,175 @@ pub async fn send_command_json(
     engine: State<'_, EngineHandle>,
     cmd_json: String,
 ) -> Result<(), String> {
-    run_blocking(engine, move |h| h.send_command_json(cmd_json)).await
+    run_engine(engine, move |h| h.send_command_json(cmd_json)).await
 }
 
+/// Lista todos os slots de save lendo apenas os cabecalhos `SaveHeader` na `io_thread`.
 #[tauri::command]
-pub async fn saves_list_json(engine: State<'_, EngineHandle>) -> Result<String, String> {
-    run_blocking(engine, |h| h.saves_list_json()).await
+pub async fn list_saves(io: State<'_, IoHandle>) -> Result<String, String> {
+    run_io(io, |h| {
+        let slots = h.list_saves()?;
+        serde_json::to_string(&slots).map_err(IoError::Serialization)
+    })
+    .await
 }
 
+/// Alias legado mantido para compatibilidade com a Story 6.1.
 #[tauri::command]
-pub async fn saves_load(engine: State<'_, EngineHandle>, id: String) -> Result<(), String> {
-    run_blocking(engine, move |h| h.saves_load(id)).await
+pub async fn saves_list_json(io: State<'_, IoHandle>) -> Result<String, String> {
+    list_saves(io).await
 }
 
+/// Clona o estado na `engine_thread` e comprime/grava atomicamente na `io_thread`.
 #[tauri::command]
-pub async fn saves_export_bytes(
+pub async fn save_slot(
     engine: State<'_, EngineHandle>,
+    io: State<'_, IoHandle>,
+    name: String,
+) -> Result<String, String> {
+    let engine_handle = engine.inner().clone();
+    let io_handle = io.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        let snapshot = engine_handle
+            .snapshot_for_save()
+            .map_err(|e| e.to_string())?;
+        let meta = io_handle
+            .save_slot(name, snapshot)
+            .map_err(|e| e.to_ipc_string())?;
+        serde_json::to_string(&meta).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("falha ao salvar carreira: {e}"))?
+}
+
+/// Clona o estado na `engine_thread` e grava autosave com rotacao dos 2 ultimos na `io_thread`.
+#[tauri::command]
+pub async fn save_autosave(
+    engine: State<'_, EngineHandle>,
+    io: State<'_, IoHandle>,
+) -> Result<String, String> {
+    let engine_handle = engine.inner().clone();
+    let io_handle = io.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        let snapshot = engine_handle
+            .snapshot_for_save()
+            .map_err(|e| e.to_string())?;
+        let meta = io_handle
+            .save_autosave(snapshot)
+            .map_err(|e| e.to_ipc_string())?;
+        serde_json::to_string(&meta).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("falha ao gravar autosave: {e}"))?
+}
+
+/// Le e valida bytes do slot na `io_thread` antes de substituir a sessao na `engine_thread`.
+#[tauri::command]
+pub async fn load_slot(
+    engine: State<'_, EngineHandle>,
+    io: State<'_, IoHandle>,
     id: String,
-) -> Result<Vec<u8>, String> {
-    run_blocking(engine, move |h| h.saves_export_bytes(id)).await
+) -> Result<(), String> {
+    let engine_handle = engine.inner().clone();
+    let io_handle = io.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let bytes = io_handle
+            .read_slot_bytes(id)
+            .map_err(|e| e.to_ipc_string())?;
+        engine_handle
+            .load_session_bytes(bytes)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("falha ao carregar carreira: {e}"))?
+}
+
+/// Alias legado mantido para compatibilidade com a Story 6.1.
+#[tauri::command]
+pub async fn saves_load(
+    engine: State<'_, EngineHandle>,
+    io: State<'_, IoHandle>,
+    id: String,
+) -> Result<(), String> {
+    load_slot(engine, io, id).await
+}
+
+/// Exclui um slot na `io_thread`. A UI exige confirmacao explicita antes de chamar.
+#[tauri::command]
+pub async fn delete_slot(io: State<'_, IoHandle>, id: String) -> Result<(), String> {
+    run_io(io, move |h| h.delete_slot(id)).await
+}
+
+/// Exporta um slot `.uaifoot` usando dialogo nativo de arquivo.
+/// Valida `id` antes de abrir o dialogo. Retorna o caminho gravado ou `None`
+/// se o usuario cancelou o dialogo.
+#[tauri::command]
+pub async fn export_save(
+    app: AppHandle,
+    io: State<'_, IoHandle>,
+    id: String,
+) -> Result<Option<String>, String> {
+    validate_slot_id(&id).map_err(|e| e.to_ipc_string())?;
+    let io_handle = io.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<Option<String>, String> {
+        let default_name = format!("{id}.uaifoot");
+        let picked = app
+            .dialog()
+            .file()
+            .add_filter("Save UaiFoot", &["uaifoot"])
+            .set_file_name(default_name)
+            .blocking_save_file();
+        let Some(fp) = picked else {
+            return Ok(None);
+        };
+        let target = file_path_to_pathbuf(fp)?;
+        io_handle
+            .export_save_to_path(id, target.clone())
+            .map_err(|e| e.to_ipc_string())?;
+        Ok(Some(target.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|e| format!("falha ao exportar save: {e}"))?
+}
+
+/// Importa um arquivo `.uaifoot` como entrada nao confiavel usando dialogo nativo.
+/// Retorna JSON de `SaveSlotMeta` ou `None` se o usuario cancelou o dialogo.
+#[tauri::command]
+pub async fn import_save(
+    app: AppHandle,
+    io: State<'_, IoHandle>,
+    slot_name: Option<String>,
+) -> Result<Option<String>, String> {
+    let io_handle = io.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<Option<String>, String> {
+        let picked = app
+            .dialog()
+            .file()
+            .add_filter("Save UaiFoot", &["uaifoot"])
+            .blocking_pick_file();
+        let Some(fp) = picked else {
+            return Ok(None);
+        };
+        let source = file_path_to_pathbuf(fp)?;
+        let meta = io_handle
+            .import_save_from_path(source, slot_name)
+            .map_err(|e| e.to_ipc_string())?;
+        let json = serde_json::to_string(&meta).map_err(|e| e.to_string())?;
+        Ok(Some(json))
+    })
+    .await
+    .map_err(|e| format!("falha ao importar save: {e}"))?
+}
+
+/// Retorna os bytes validados de um slot (contrato compartilhado com a web).
+#[tauri::command]
+pub async fn saves_export_bytes(io: State<'_, IoHandle>, id: String) -> Result<Vec<u8>, String> {
+    run_io(io, move |h| h.read_slot_bytes(id)).await
 }
 
 #[tauri::command]
 pub async fn settings_get_json(engine: State<'_, EngineHandle>) -> Result<String, String> {
-    run_blocking(engine, |h| h.settings_get_json()).await
+    run_engine(engine, |h| h.settings_get_json()).await
 }
 
 #[tauri::command]
@@ -74,5 +241,5 @@ pub async fn settings_set_json(
     engine: State<'_, EngineHandle>,
     next_json: String,
 ) -> Result<(), String> {
-    run_blocking(engine, move |h| h.settings_set_json(next_json)).await
+    run_engine(engine, move |h| h.settings_set_json(next_json)).await
 }

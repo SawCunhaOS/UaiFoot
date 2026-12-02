@@ -2,20 +2,36 @@
 
 pub mod commands;
 pub mod engine_thread;
+pub mod io_thread;
+pub mod settings;
 
 use engine_thread::EngineHandle;
+use io_thread::IoHandle;
 
 #[allow(clippy::disallowed_types)] // macro `tauri::generate_context!` expande `HashMap` interno
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let engine = EngineHandle::spawn()?;
+    let saves_dir = settings::resolve_default_or_configured_saves_dir();
+    let io = IoHandle::spawn(saves_dir)?;
+
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
         .manage(engine)
+        .manage(io)
         .invoke_handler(tauri::generate_handler![
             commands::app_info_json,
             commands::view_json,
             commands::new_game_json,
             commands::send_command_json,
+            commands::list_saves,
+            commands::save_slot,
+            commands::save_autosave,
+            commands::load_slot,
+            commands::delete_slot,
+            commands::export_save,
+            commands::import_save,
             commands::saves_list_json,
             commands::saves_load,
             commands::saves_export_bytes,

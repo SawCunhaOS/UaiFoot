@@ -91,9 +91,18 @@ export type PadraoVisual = "lisa" | "listras" | "faixa" | "diagonal" | "meio";
 export type SaveSlotMeta = {
 	id: string,
 	name: string,
-	updatedAtIso: string,
+	clubName: string,
+	gameDate: string,
+	appVersion: string,
 	packId: string,
+	formatVersion: number,
+	isAutosave: boolean,
+	updatedAtIso: string,
+	status: SaveSlotStatus,
 };
+
+/**  Status de integridade/compatibilidade de um slot listado. */
+export type SaveSlotStatus = "ok" | "incompatibleVersion" | "corrupted";
 
 /**  Preferencia de tema visual. */
 export type ThemePreference = "dark" | "light";

@@ -139,14 +139,30 @@ impl Default for AppSettings {
     }
 }
 
+/// Status de integridade/compatibilidade de um slot listado.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SaveSlotStatus {
+    #[default]
+    Ok,
+    IncompatibleVersion,
+    Corrupted,
+}
+
 /// Metadados de um slot de save listado por `GameClient.saves.list()`.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SaveSlotMeta {
     pub id: String,
     pub name: String,
-    pub updated_at_iso: String,
+    pub club_name: String,
+    pub game_date: String,
+    pub app_version: String,
     pub pack_id: String,
+    pub format_version: u32,
+    pub is_autosave: bool,
+    pub updated_at_iso: String,
+    pub status: SaveSlotStatus,
 }
 
 /// Padrao visual de camisa/escudo gerado.
@@ -296,6 +312,7 @@ pub fn export_types() -> Types {
         .register::<AppInfo>()
         .register::<ThemePreference>()
         .register::<AppSettings>()
+        .register::<SaveSlotStatus>()
         .register::<SaveSlotMeta>()
         .register::<PadraoVisual>()
         .register::<EscudoCores>()

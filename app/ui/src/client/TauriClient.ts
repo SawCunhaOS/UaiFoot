@@ -3,6 +3,7 @@ import type { GameClient } from './GameClient';
 import {
   GameClientError,
   parseJsonContract,
+  parseStructuredSaveError,
   type AppInfo,
   type AppSettings,
   type NewGameRequest,
@@ -29,6 +30,10 @@ export class TauriClient implements GameClient {
         throw err;
       }
       const message = err instanceof Error ? err.message : String(err);
+      const saveError = parseStructuredSaveError(message);
+      if (saveError) {
+        throw new GameClientError('engine', saveError.message, [], saveError);
+      }
       throw new GameClientError('transport', message);
     }
   }
@@ -51,8 +56,19 @@ export class TauriClient implements GameClient {
   readonly saves = {
     list: async (): Promise<SaveSlotMeta[]> =>
       parseJsonContract<SaveSlotMeta[]>(await this.call<string>('saves_list_json')),
+    save: async (name: string): Promise<SaveSlotMeta> =>
+      parseJsonContract<SaveSlotMeta>(await this.call<string>('save_slot', { name })),
     load: async (id: string): Promise<void> => {
       await this.call<void>('saves_load', { id });
+    },
+    delete: async (id: string): Promise<void> => {
+      await this.call<void>('delete_slot', { id });
+    },
+    exportSave: async (id: string): Promise<string | null> =>
+      this.call<string | null>('export_save', { id }),
+    importSave: async (): Promise<SaveSlotMeta | null> => {
+      const raw = await this.call<string | null>('import_save');
+      return raw ? parseJsonContract<SaveSlotMeta>(raw) : null;
     },
     exportBytes: async (id: string): Promise<Uint8Array> => {
       const raw = await this.call<unknown>('saves_export_bytes', { id });

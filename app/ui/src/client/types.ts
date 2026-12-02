@@ -19,6 +19,7 @@ export type {
   NewGameRequest,
   PadraoVisual,
   SaveSlotMeta,
+  SaveSlotStatus,
   ThemePreference,
   UserCommandDto,
   UserCommandDto as UserCommand,
@@ -34,15 +35,87 @@ export interface EntitySummary {
 
 export type GameClientErrorCode = 'transport' | 'engine' | 'serialization' | 'panic' | 'invalid_response';
 
+export type SaveErrorCode =
+  | 'incompatible_version'
+  | 'invalid_magic'
+  | 'hash_mismatch'
+  | 'truncated'
+  | 'limit_exceeded'
+  | 'corrupted'
+  | 'not_found'
+  | 'invalid_slot'
+  | 'io_error'
+  | 'internal';
+
+export interface StructuredSaveError {
+  code: SaveErrorCode;
+  message: string;
+  foundVersion?: number;
+  expectedVersion?: number;
+}
+
+const KNOWN_SAVE_ERROR_CODES = new Set<string>([
+  'incompatible_version',
+  'invalid_magic',
+  'hash_mismatch',
+  'truncated',
+  'limit_exceeded',
+  'corrupted',
+  'not_found',
+  'invalid_slot',
+  'io_error',
+  'internal',
+]);
+
+export function parseStructuredSaveError(raw: string): StructuredSaveError | null {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (!parsed || typeof parsed !== 'object') {
+      return null;
+    }
+    const obj = parsed as Record<string, unknown>;
+    if (
+      typeof obj.code !== 'string' ||
+      !KNOWN_SAVE_ERROR_CODES.has(obj.code) ||
+      typeof obj.message !== 'string'
+    ) {
+      return null;
+    }
+    return {
+      code: obj.code as SaveErrorCode,
+      message: obj.message,
+      ...(typeof obj.foundVersion === 'number' ? { foundVersion: obj.foundVersion } : {}),
+      ...(typeof obj.expectedVersion === 'number'
+        ? { expectedVersion: obj.expectedVersion }
+        : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export class GameClientError extends Error {
   readonly code: GameClientErrorCode;
   readonly logs: readonly string[];
+  readonly saveError?: StructuredSaveError;
 
-  constructor(code: GameClientErrorCode, message: string, logs: readonly string[] = []) {
+  constructor(
+    code: GameClientErrorCode,
+    message: string,
+    logs: readonly string[] = [],
+    saveError?: StructuredSaveError,
+  ) {
     super(message);
     this.name = 'GameClientError';
     this.code = code;
     this.logs = logs;
+    if (saveError) {
+      this.saveError = saveError;
+    }
   }
 }
 

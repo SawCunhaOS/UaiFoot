@@ -18,8 +18,11 @@ export type WorkerMethod =
   | 'new_game_json'
   | 'send_command_json'
   | 'saves_list_json'
+  | 'saves_save'
   | 'saves_load'
+  | 'saves_delete'
   | 'saves_export_bytes'
+  | 'saves_import_bytes'
   | 'settings_get_json'
   | 'settings_set_json';
 
@@ -140,8 +143,25 @@ export class WorkerClient implements GameClient {
   readonly saves = {
     list: async (): Promise<SaveSlotMeta[]> =>
       parseJsonContract<SaveSlotMeta[]>(await this.callJson('saves_list_json')),
+    save: async (name: string): Promise<SaveSlotMeta> =>
+      parseJsonContract<SaveSlotMeta>(await this.callJson('saves_save', name)),
     load: async (id: string): Promise<void> => {
       await this.call('saves_load', id);
+    },
+    delete: async (id: string): Promise<void> => {
+      await this.call('saves_delete', id);
+    },
+    exportSave: async (_id: string): Promise<string | null> => {
+      throw new GameClientError(
+        'engine',
+        'Exportacao no navegador disponivel na Story 6.13',
+      );
+    },
+    importSave: async (): Promise<SaveSlotMeta | null> => {
+      throw new GameClientError(
+        'engine',
+        'Importacao de save no navegador disponivel a partir da Story 6.13',
+      );
     },
     exportBytes: async (id: string): Promise<Uint8Array> => {
       const res = await this.call('saves_export_bytes', id);

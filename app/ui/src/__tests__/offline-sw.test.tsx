@@ -34,7 +34,22 @@ function createMockClient(): GameClient {
     },
     saves: {
       list: async () => [],
+      save: async () => ({
+        id: 'slot',
+        name: 'Slot',
+        clubName: '',
+        gameDate: '',
+        appVersion: '0.1.0',
+        packId: '',
+        formatVersion: 0,
+        isAutosave: false,
+        updatedAtIso: '',
+        status: 'ok',
+      }),
       load: async () => undefined,
+      delete: async () => undefined,
+      exportSave: async () => null,
+      importSave: async () => null,
       exportBytes: async () => new Uint8Array(),
     },
     settings: {
