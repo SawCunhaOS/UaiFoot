@@ -87,6 +87,8 @@ pub enum CoreError {
     VinculoDuplicado,
     #[error("carreira.confirmacao_necessaria: multa de {multa:?}")]
     ConfirmacaoNecessaria { multa: crate::Money },
+    #[error("convocacao.lista_invalida: {motivo}")]
+    InvalidCallup { motivo: &'static str },
     #[error("contador de {kind} esgotado")]
     IdsEsgotados { kind: &'static str },
 }

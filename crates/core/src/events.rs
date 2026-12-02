@@ -174,6 +174,10 @@ pub enum GameEventKind {
     ConviteDeSelecao {
         selecao: ClubId,
     },
+    /// O prazo de convocacao da selecao do usuario abriu.
+    JanelaDeConvocacao {
+        selecao: ClubId,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -222,6 +226,7 @@ pub enum EventKind {
     TecnicoDemitido,
     TecnicoContratado,
     ConviteDeSelecao,
+    JanelaDeConvocacao,
 }
 
 impl GameEventKind {
@@ -269,7 +274,8 @@ impl GameEventKind {
             | Self::ProtestoDaTorcida { .. }
             | Self::TecnicoDemitido { .. }
             | Self::TecnicoContratado { .. }
-            | Self::ConviteDeSelecao { .. } => None,
+            | Self::ConviteDeSelecao { .. }
+            | Self::JanelaDeConvocacao { .. } => None,
         }
     }
 
@@ -346,6 +352,7 @@ impl GameEventKind {
             Self::TecnicoDemitido { .. } => EventKind::TecnicoDemitido,
             Self::TecnicoContratado { .. } => EventKind::TecnicoContratado,
             Self::ConviteDeSelecao { .. } => EventKind::ConviteDeSelecao,
+            Self::JanelaDeConvocacao { .. } => EventKind::JanelaDeConvocacao,
         }
     }
 }

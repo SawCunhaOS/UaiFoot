@@ -63,6 +63,47 @@ fn jogos_do_clube(world: &World, clube: ClubId, desde: Date) -> Vec<Jogo> {
     jogos.into_iter().map(|(_, _, j)| j).collect()
 }
 
+/// Convocar do proprio clube (dupla funcao) pesa na diretoria e na torcida:
+/// um delta inteiro por convocado do clube, no dia em que a lista e confirmada.
+pub(crate) fn comandos_convocacao_proprio_clube(world: &World) -> Vec<Command> {
+    let hoje = world.data;
+    let (Some(coach), Ok(carreira)) = (world.tecnico_do_usuario(), world.regras_carreira()) else {
+        return Vec::new();
+    };
+    let r = &carreira.selecao;
+    let Some((contrato, clube)) = world.contratos.iter().find_map(|(id, c)| match c.employer {
+        EmployerKind::Clube(k) if c.coach_id == coach && c.ativo(hoje) => Some((id, k)),
+        _ => None,
+    }) else {
+        return Vec::new();
+    };
+    let Ok(clube) = world.clubes.get(clube) else {
+        return Vec::new();
+    };
+    let nacao = crate::national::callup::selecao_do_usuario(world, hoje);
+    let proprios = world
+        .convocacoes
+        .iter()
+        .filter(|a| a.confirmada_em == hoje && Some(a.nation) == nacao)
+        .flat_map(|a| &a.players)
+        .filter(|p| clube.profissionais.contains(p) || clube.juniores.contains(p))
+        .count();
+    let n = i64::try_from(proprios).unwrap_or(i64::MAX);
+    if n == 0 {
+        return Vec::new();
+    }
+    vec![
+        Command::DeltaBoardConfidence {
+            contrato,
+            delta: i64::from(r.convocacao_proprio_diretoria).saturating_mul(n),
+        },
+        Command::DeltaFanConfidence {
+            contrato,
+            delta: i64::from(r.convocacao_proprio_torcida).saturating_mul(n),
+        },
+    ]
+}
+
 /// Forca do elenco: media dos 11 melhores, cada um na sua melhor posicao
 /// (pontos-base).
 pub(crate) fn forca_do_clube(world: &World, clube: ClubId) -> i64 {

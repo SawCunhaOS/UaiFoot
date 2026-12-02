@@ -445,6 +445,7 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             }
             world.delegacoes = delegacoes;
         }
+        Command::RegistrarConvocacao(convocacao) => registrar_convocacao(world, convocacao)?,
         Command::DeltaPublico { clube, delta } => {
             let club = world.clubes.get_mut(clube)?;
             let fator = i64::from(club.fator_publico_bps).saturating_add(delta);
@@ -453,6 +454,32 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
         }
     }
     Ok(Applied::Nothing)
+}
+
+/// Grava a convocacao: a lista vira o elenco da selecao (sem escalacao
+/// definida) e desfalca os clubes de `from` a `until`. As vencidas e a anterior
+/// da mesma selecao saem.
+fn registrar_convocacao(
+    world: &mut World,
+    mut convocacao: crate::CallupAssignment,
+) -> Result<(), CoreError> {
+    crate::validate_callup_list(world, convocacao.nation, &convocacao.players)?;
+    if convocacao.from > convocacao.until {
+        return Err(CoreError::InvalidCallup {
+            motivo: "janela invertida",
+        });
+    }
+    let selecao = clube_da_selecao(world, convocacao.nation)?;
+    convocacao.players.sort_unstable();
+    let clube = world.clubes.get_mut(selecao)?;
+    clube.profissionais = convocacao.players.clone();
+    clube.escalacao = None;
+    let hoje = world.data;
+    world
+        .convocacoes
+        .retain(|c| c.until >= hoje && c.nation != convocacao.nation);
+    world.convocacoes.push(convocacao);
+    Ok(())
 }
 
 /// A opcao pode ser gravada neste mundo?
@@ -495,6 +522,13 @@ fn check_user_command(
                 return Err(CoreError::InboxRespostaInvalida { item: id.0 });
             }
             check_resposta(world, *id, *opcao)?;
+            // a convocacao do usuario ja fecha o item
+            let convocado = anteriores
+                .iter()
+                .any(|c| matches!(c, UserCommand::Convocar(_)));
+            if convocado && world.inbox.get(*id)?.tipo == InboxKind::Convocacao {
+                return Err(CoreError::InboxRespostaInvalida { item: id.0 });
+            }
             check_negociacao(world, *id, *opcao, negociacao.as_ref())
         }
         UserCommand::PedirDemissao { confirmado } => {
@@ -537,6 +571,18 @@ fn check_user_command(
             } else {
                 Err(CoreError::InvalidMatchChoice { partida: partida.0 })
             }
+        }
+        UserCommand::Convocar(lista) => {
+            let (_, item, ..) = crate::national::callup::check_convocar(world, lista)?;
+            let repetida = anteriores.iter().any(|c| match c {
+                UserCommand::Convocar(_) => true,
+                UserCommand::Responder { id, .. } => *id == item,
+                _ => false,
+            });
+            if repetida {
+                return Err(CoreError::InboxRespostaInvalida { item: item.0 });
+            }
+            Ok(())
         }
         UserCommand::EscolherClube { clube } => {
             if anteriores

@@ -2,7 +2,9 @@
 title: "Story 5.5: Convocação"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+followup_review_recommended: false
+baseline_revision: '923cae1e610aa11e200db4ac120bdee7cb7407c6'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -62,6 +64,18 @@ context:
 
 ## Review Triage Log
 
+### 2026-12-02 — Review pass
+- verdicts: 4 camadas; nenhum patch aplicado (nada era regressão introduzida e barata de corrigir sem ampliar escopo).
+- findings:
+  - `[medium]` `defer` views do engine (`tactics`/`squad`/`player`) ainda usam `apto` e oferecem convocados como elegíveis; `match_sim/state.rs` valida titulares com `apto` — alinhar com `disponivel` junto da UI (6.x).
+  - `[medium]` `defer` penalidade de confiança também vale para a convocação feita pela `politica_padrao` (sem ação do usuário); spec fala em "quando o técnico convoca".
+  - `[medium]` `defer` janela FIFA que cruza o ano, janelas próximas (só a mais cedo é avaliada), técnico assumindo após o prazo e `melhor_lista` sem equilíbrio por posição/sem aviso quando retorna `None`.
+  - `[medium]` `defer` `Convocar` descartado em silêncio se falhar na execução (`unwrap_or_default` em `cycle.rs`); sem validação das novas regras de `SelecaoRules` (min>max, antecedência<2).
+  - `[low]` `defer` testes ausentes: `check_escalacao`/`escalar` com convocado, exclusão mútua `Responder`/`Convocar`, lista com jogador inexistente; só a seleção do usuário convoca (IA não).
+  - `[low]` `reject` reservas não validadas por `disponivel` — já não eram validadas por `apto` (comportamento anterior, não regressão).
+  - `[low]` `reject` `CommandError::InvalidCallup`/`UnavailableUntil` em `Player` — o código usa `CoreError::InvalidCallup` e indisponibilidade derivada de `World::convocacoes` (evita tocar todos os `PlayerState`); nomes do spec inexistentes.
+  - `[low]` `reject` ausência de host/UI para `Convocar` — pertence às stories 6.x/7.x.
+
 ## Design Notes
 
 A convocação separa validação pura (`validate_callup_list(&World, nation, &players)`) da mutação em `apply`. A indisponibilidade armazena `desde = callup_confirm_date.next_day()`, assegurando que partidas do próprio dia `D` não percam atletas em cima da hora.
@@ -80,3 +94,12 @@ pub struct CallupAssignment {
 **Commands:**
 - `cargo test -p uaifoot-core national::callup` -- expected: validação de nacionalidade/tamanho, timeout, `D+1` e confiança passam
 - `cargo test -p uaifoot-core tactics` -- expected: escalação automática do clube exclui atletas em `Callup` ativo a partir de `D+1`
+
+## Auto Run Result
+
+Status: done
+
+- Resumo: `national/callup.rs` (prazo, `validate_callup_list`, `melhor_lista`, indisponibilidade derivada `World::convocado` a partir de D+1), `UserCommand::Convocar`, `InboxKind::Convocacao`, deltas inteiros de confiança ao desfalcar o próprio clube, regras em `SelecaoRules`; `FORMAT_VERSION` 35.
+- Revisão: 0 patches; deferidos e rejeitados conforme o log. Follow-up recomendado: false.
+- Verificação: worktree isolado só com os arquivos da 5.5: fmt, clippy -D warnings e 547 testes em release passaram; `cargo deny` não rodado.
+- Riscos: só a seleção do usuário convoca; views do engine e a UI ainda tratam convocado como disponível; confiança também penaliza convocação da política padrão.

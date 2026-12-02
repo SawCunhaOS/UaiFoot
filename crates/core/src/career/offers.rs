@@ -93,6 +93,7 @@ impl System for Career {
             world, self.seed,
         )?);
         comandos.extend(delegacoes_da_vespera(world));
+        comandos.extend(super::confidence::comandos_convocacao_proprio_clube(world));
         Ok(comandos)
     }
 }

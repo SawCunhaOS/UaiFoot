@@ -36,6 +36,7 @@
 //! | `partidas[].notas`         | etapa `PostMatch`                                 |
 //! | `jogadores[].notas_temporada` e `craque_bicho_dobrado` | etapa `PostMatch`     |
 //! | `inbox` (criacao e resposta do usuario) | etapa `ComandosDoUsuario`           |
+//! | `convocacoes`              | etapa `ComandosDoUsuario`                         |
 //! | `inbox` (expiracao pela politica padrao) | etapa `DayReport`                |
 //! | `contratos`                | etapa `Career`                                    |
 //! | `selecoes[].vaga` e `.resfriamento` | etapa `Career`                           |
@@ -60,10 +61,11 @@ use uaifoot_rules::{
 
 use crate::entities::{Club, Coach, Contract, Nation, Player, Referee, Stadium};
 use crate::{
-    Arena, Chave, ClubId, CoachId, CompetitionId, ContractId, Controle, CoreError, Date,
-    Delegacoes, FaseId, FixedSaveOptions, Fixture, GameEvent, InboxItem, InboxItemId, InboxStatus,
-    Liga, MatchId, ModoJogo, NameTable, NationId, PlayerId, RefereeId, SaveOptions, SeasonArchive,
-    SeasonReport, Slug, StadiumId, Stage, Sumula, UserCommand, VagasContinentais,
+    Arena, CallupAssignment, Chave, ClubId, CoachId, CompetitionId, ContractId, Controle,
+    CoreError, Date, Delegacoes, FaseId, FixedSaveOptions, Fixture, GameEvent, InboxItem,
+    InboxItemId, InboxKind, InboxStatus, Liga, MatchId, ModoJogo, NameTable, NationId, PlayerId,
+    RefereeId, SaveOptions, SeasonArchive, SeasonReport, Slug, StadiumId, Stage, Sumula,
+    UserCommand, VagasContinentais,
 };
 
 /// Uma competicao embutida no mundo. `def` referencia regras e clubes pelo
@@ -134,6 +136,9 @@ pub struct World {
     pub relatorios_temporada: BTreeMap<CoachId, SeasonReport>,
     /// Clube delegado ao auxiliar e partida escolhida; so `apply` grava.
     pub delegacoes: Delegacoes,
+    /// Convocacoes das selecoes; so `apply` grava. As vencidas saem na
+    /// proxima convocacao.
+    pub convocacoes: Vec<CallupAssignment>,
 }
 
 impl World {
@@ -146,10 +151,11 @@ impl World {
                 item.urgente
                     && item.prazo > self.data
                     && item.estado == InboxStatus::Pendente
-                    && !self
-                        .comandos_do_usuario
-                        .iter()
-                        .any(|c| matches!(c, UserCommand::Responder { id: r, .. } if r == id))
+                    && !self.comandos_do_usuario.iter().any(|c| match c {
+                        UserCommand::Responder { id: r, .. } => r == id,
+                        UserCommand::Convocar(_) => item.tipo == InboxKind::Convocacao,
+                        _ => false,
+                    })
             })
             .map(|(id, _)| id)
             .collect()
@@ -289,10 +295,12 @@ pub enum Campo {
     RelatorioTemporada,
     /// Vaga e resfriamento do cargo de cada selecao.
     SelecaoCargo,
+    /// Convocacoes das selecoes.
+    Convocacoes,
 }
 
 impl Campo {
-    pub const ALL: [Self; 40] = [
+    pub const ALL: [Self; 41] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -333,6 +341,7 @@ impl Campo {
         Self::InboxProposta,
         Self::RelatorioTemporada,
         Self::SelecaoCargo,
+        Self::Convocacoes,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -356,7 +365,8 @@ impl Campo {
             | Self::Inbox
             | Self::Partidas
             | Self::Ligas
-            | Self::Chaves => Dono::Etapa(Stage::ComandosDoUsuario),
+            | Self::Chaves
+            | Self::Convocacoes => Dono::Etapa(Stage::ComandosDoUsuario),
             Self::Jogadores
             | Self::JogadorMoral
             | Self::JogadorForma

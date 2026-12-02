@@ -4,9 +4,10 @@ use crate::{
     AberturaDeLigas, Atuacao, Career, CoachRanking, Command, CoreError, DailyRecovery,
     EventPriority, Fixture, GameEvent, GameEventKind, InboxStatus, MatchId, MatchInput, OrderKey,
     PostMatchRecovery, Ref, RegistroDeLigas, Stage, System, SystemTag, UserCommand, Virada, World,
-    apply, apply_stage_batch, compute_match_ratings, delegacoes_do_dia, desempate_da_partida,
-    escalar, escalar_arbitro, limite_de_trocas, par_map_sorted, partidas_do_dia,
-    politica_padrao_item, queda_condicao, request_contract_renewal, request_resignation, simular,
+    apply, apply_stage_batch, comandos_convocar, comandos_de_convocacao, compute_match_ratings,
+    delegacoes_do_dia, desempate_da_partida, escalar, escalar_arbitro, limite_de_trocas,
+    par_map_sorted, partidas_do_dia, politica_padrao_item, queda_condicao,
+    request_contract_renewal, request_resignation, simular,
 };
 
 impl Stage {
@@ -126,9 +127,11 @@ impl System for UserCommands {
     }
 
     fn run(&self, world: &World) -> Vec<Command> {
+        // o prazo de convocacao abre (ou vence) antes da fila do dia
+        let mut abertura = comandos_de_convocacao(world);
         let queue = &world.comandos_do_usuario;
         if queue.is_empty() {
-            return Vec::new();
+            return abertura;
         }
         let coach = world.tecnico_do_usuario();
         let received = queue.iter().flat_map(|command| match command {
@@ -171,11 +174,14 @@ impl System for UserCommands {
             UserCommand::PedirDemissao { confirmado } => coach
                 .and_then(|c| request_resignation(world, c, *confirmado).ok())
                 .unwrap_or_default(),
+            // conferida ao entrar na fila; o que a regra recusar agora some
+            UserCommand::Convocar(lista) => comandos_convocar(world, lista).unwrap_or_default(),
         });
         let dequeue = Command::Dequeue {
             quantidade: queue.len(),
         };
-        received.chain([dequeue]).collect()
+        abertura.extend(received.chain([dequeue]));
+        abertura
     }
 }
 

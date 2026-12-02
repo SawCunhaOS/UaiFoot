@@ -284,6 +284,11 @@ impl TaticaEmJogo {
     }
 }
 
+/// Pode jogar hoje pelo clube: apto e, fora da selecao, nao convocado.
+fn disponivel(world: &World, clube: &Club, id: PlayerId, p: &Player) -> bool {
+    apto(p, world.data) && (clube.selecao.is_some() || !world.convocado(id, world.data))
+}
+
 fn do_clube(clube: &Club, id: PlayerId) -> bool {
     clube.profissionais.contains(&id) || clube.juniores.contains(&id)
 }
@@ -294,7 +299,7 @@ pub fn check_escalacao(world: &World, clube: ClubId, e: &Escalacao) -> Result<()
     let club = world.clubes.get(clube)?;
     for slot in &e.starters {
         let id = slot.jogador;
-        let elegivel = do_clube(club, id) && apto(world.jogadores.get(id)?, world.data);
+        let elegivel = do_clube(club, id) && disponivel(world, club, id, world.jogadores.get(id)?);
         if !elegivel {
             return Err(CoreError::PlayerIneligible { jogador: id.0 });
         }
@@ -423,9 +428,10 @@ type Livres<'a> = Vec<(PlayerId, &'a Player)>;
 /// Os profissionais aptos hoje.
 fn aptos(world: &World, clube: ClubId) -> Result<Livres<'_>, CoreError> {
     let mut livres = Vec::new();
-    for &id in &world.clubes.get(clube)?.profissionais {
+    let club = world.clubes.get(clube)?;
+    for &id in &club.profissionais {
         let p = world.jogadores.get(id)?;
-        if apto(p, world.data) {
+        if disponivel(world, club, id, p) {
             livres.push((id, p));
         }
     }
@@ -619,8 +625,13 @@ fn ajustar(
     // o goleiro primeiro: e o ultimo lugar que pode ficar vago
     e.starters.sort_by_key(|s| s.celula.is_some());
     e.starters.truncate(regras.leis.jogadores_em_campo.into());
-    let elegivel =
-        |id| do_clube(club, id) && world.jogadores.get(id).is_ok_and(|p| apto(p, world.data));
+    let elegivel = |id| {
+        do_clube(club, id)
+            && world
+                .jogadores
+                .get(id)
+                .is_ok_and(|p| disponivel(world, club, id, p))
+    };
     let mantidos: BTreeSet<PlayerId> = e
         .starters
         .iter()

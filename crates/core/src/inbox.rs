@@ -9,8 +9,8 @@ use uaifoot_rules::Position;
 use crate::match_sim::laws::pode_substituir;
 use crate::match_sim::state::fator_condicao;
 use crate::{
-    ClubId, Date, EmCampo, EmployerKind, InboxItemId, MatchId, MatchPhase, MatchState, PlayerId,
-    Proposta, Setor, World, forca_efetiva_posicao, queda_condicao,
+    ClubId, Date, EmCampo, EmployerKind, InboxItemId, MatchId, MatchPhase, MatchState, NationId,
+    PlayerId, Proposta, Setor, World, forca_efetiva_posicao, queda_condicao,
 };
 
 /// Abaixo desta condicao em campo o atleta e candidato a troca.
@@ -277,6 +277,9 @@ pub enum InboxKind {
     Delegacao,
     /// Convite de uma selecao vaga; leva a `Proposta` com `clube` = a selecao.
     ConviteSelecao,
+    /// Prazo da convocacao de uma data FIFA; a lista vem de
+    /// `UserCommand::Convocar`.
+    Convocacao,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -305,6 +308,12 @@ impl InboxItem {
     pub fn tem_opcao(&self, opcao: InboxOptionId) -> bool {
         self.opcoes.iter().any(|o| o.id == opcao)
     }
+}
+
+/// A convocacao da politica padrao: a melhor lista elegivel da `nacao`, ou
+/// `None` se nenhuma fecha as regras. Pura, sem RNG.
+pub fn politica_padrao_convocacao(world: &World, nacao: NationId) -> Option<Vec<PlayerId>> {
+    crate::melhor_lista(world, nacao)
 }
 
 /// A regra unica de fallback dos itens da caixa: a opcao marcada como padrao;

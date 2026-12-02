@@ -372,6 +372,11 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 35 (Story 5.5): `World::convocacoes`, `UserCommand::Convocar`,
+/// `Command::RegistrarConvocacao`, `InboxKind::Convocacao`, `JanelaDeConvocacao`
+/// e os campos de convocacao em `SelecaoRules`; o dourado foi regenerado de
+/// proposito.
+///
 /// Versao 33 (Story 5.3): `Nation::vaga`/`resfriamento`, `SelecaoRules` em
 /// `RegrasCarreira`, `InboxKind::ConviteSelecao`, `ConviteDeSelecao` e os
 /// comandos de vaga, contratacao e resfriamento de selecao; o dourado foi

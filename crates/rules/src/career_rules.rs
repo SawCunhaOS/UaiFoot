@@ -53,6 +53,20 @@ pub struct SelecaoRules {
     pub duracao_anos: u8,
     /// Salario anual, em centavos, por ponto de forca da selecao.
     pub salario_por_forca: i64,
+    /// Menor lista de convocados aceita.
+    pub convocacao_min: u8,
+    /// Maior lista de convocados aceita.
+    pub convocacao_max: u8,
+    /// Goleiros que a lista precisa ter, no minimo.
+    pub convocacao_goleiros_min: u8,
+    /// Dias antes da janela FIFA em que o prazo de convocacao abre.
+    pub convocacao_antecedencia_dias: u16,
+    /// Lesao restante (dias) acima da qual o atleta nao pode ser convocado.
+    pub convocacao_lesao_max_dias: u16,
+    /// Delta da confianca da diretoria por convocado do proprio clube.
+    pub convocacao_proprio_diretoria: i32,
+    /// Delta da confianca da torcida por convocado do proprio clube.
+    pub convocacao_proprio_torcida: i32,
 }
 
 impl Default for SelecaoRules {
@@ -66,6 +80,13 @@ impl Default for SelecaoRules {
             prazo_dias: 7,
             duracao_anos: 4,
             salario_por_forca: 6_000_000,
+            convocacao_min: 18,
+            convocacao_max: 23,
+            convocacao_goleiros_min: 2,
+            convocacao_antecedencia_dias: 7,
+            convocacao_lesao_max_dias: 7,
+            convocacao_proprio_diretoria: -3,
+            convocacao_proprio_torcida: -2,
         }
     }
 }

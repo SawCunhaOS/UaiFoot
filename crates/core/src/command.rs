@@ -4,9 +4,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Atuacao, BoardPressureState, ClubId, Coach, CoachId, CompetitionId, ContractId, CoreError,
-    Date, Delegacoes, EntityId, Escalacao, EventPriority, FaseId, Ficha, Fixture,
-    FullSeasonHistory, GameEvent, GameEventKind, InboxItem, InboxItemId, InboxOptionId,
+    Atuacao, BoardPressureState, CallupAssignment, ClubId, Coach, CoachId, CompetitionId,
+    ContractId, CoreError, Date, Delegacoes, EntityId, Escalacao, EventPriority, FaseId, Ficha,
+    Fixture, FullSeasonHistory, GameEvent, GameEventKind, InboxItem, InboxItemId, InboxOptionId,
     LeagueRecord, MatchId, MatchResult, Money, NationId, Negociacao, OpcaoAjustavel, Player,
     PlayerId, PlayerMatchRating, SeasonReport, Stadium, StadiumId, SystemTag, Termos, TmpRef,
     VacancyReason, VagasContinentais, World,
@@ -66,6 +66,9 @@ pub enum UserCommand {
     /// Escolhe a partida que joga ao vivo num choque de agenda (hoje ou
     /// amanha); a outra fica com o auxiliar. Variante nova vai no fim.
     EscolherPartida(MatchId),
+    /// Convoca a lista para a proxima data FIFA; tamanho, duplicidade,
+    /// nacionalidade, goleiros e lesao sao conferidos ao entrar na fila.
+    Convocar(Vec<PlayerId>),
 }
 
 /// Entidade existente ou criada antes no mesmo lote pelo mesmo [`SystemTag`].
@@ -325,6 +328,9 @@ pub enum Command {
     },
     /// Grava as delegacoes ao auxiliar e as partidas escolhidas pelo usuario.
     DefinirDelegacoes(Delegacoes),
+    /// Grava a convocacao: os convocados desfalcam os clubes de `from` a
+    /// `until` e passam a ser o elenco da selecao. Lista invalida e erro.
+    RegistrarConvocacao(CallupAssignment),
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -390,6 +396,7 @@ pub enum CommandKindTag {
     ContratarTecnicoSelecao,
     RegistrarResfriamento,
     DefinirDelegacoes,
+    RegistrarConvocacao,
 }
 
 impl Command {
@@ -454,6 +461,7 @@ impl Command {
             Self::ContratarTecnicoSelecao { .. } => CommandKindTag::ContratarTecnicoSelecao,
             Self::RegistrarResfriamento { .. } => CommandKindTag::RegistrarResfriamento,
             Self::DefinirDelegacoes(_) => CommandKindTag::DefinirDelegacoes,
+            Self::RegistrarConvocacao(_) => CommandKindTag::RegistrarConvocacao,
         }
     }
 
@@ -499,6 +507,7 @@ impl Command {
             | Self::ContratarTecnicoSelecao { nacao, .. }
             | Self::RegistrarResfriamento { nacao, .. } => nacao.0,
             Self::EscolherClube { clube } => clube.0,
+            Self::RegistrarConvocacao(a) => a.nation.0,
             Self::DefinirOpcao(_)
             | Self::DefinirDelegacoes(_)
             | Self::Enqueue(_)
