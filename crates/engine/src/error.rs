@@ -30,6 +30,10 @@ pub enum EngineError {
     Bloqueado(Vec<InboxItemId>),
     #[error("estado invalido para a consulta: {0}")]
     InvalidState(String),
+    #[error("ha uma partida aberta")]
+    MatchInProgress,
+    #[error("nao ha partida aberta")]
+    NoOpenMatch,
     #[error("calibragem invalida: {0}")]
     CalibrationInvalid(String),
 }

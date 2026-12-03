@@ -28,6 +28,10 @@ use uaifoot_engine::{
     UserCommand, build_pack, load, new_game, player_view, run_reference_session, run_until,
     tactics_view,
 };
+use uaifoot_engine::{
+    AtributosTecnico, ComandoAoVivo, FichaDto, FormationId, Licenca, MatchStepUntil, Money,
+    NationId, PlayStyle, Pretensoes, decode_save, replay,
+};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -146,7 +150,7 @@ impl System for Busy {
 #[allow(clippy::print_stdout)]
 fn reference_session_agrees_between_thread_counts() -> TestResult {
     let (pack, _) = build_pack(&sample_files()?)?;
-    let spec = ReferenceSessionSpec::epic2_default();
+    let spec = ReferenceSessionSpec::epic7_live();
     let run = |threads| -> Result<String, Box<dyn Error>> {
         let hash = pool(threads)?.install(|| run_reference_session(&pack, &spec))?;
         Ok(hash.iter().map(|b| format!("{b:02x}")).collect())
@@ -179,6 +183,118 @@ fn reference_session_agrees_between_thread_counts() -> TestResult {
     let world = &session.sim_state().world;
     assert!(world.partidas.iter().any(|(_, f)| f.resultado.is_some()));
     assert!(world.partidas.iter().any(|(_, f)| !f.notas.is_empty()));
+    Ok(())
+}
+
+/// Story 7.5: um jogo no modo livre parado no primeiro pre-jogo do usuario.
+fn pre_jogo() -> Result<GameSession, Box<dyn Error>> {
+    let (pack, _) = build_pack(&sample_files()?)?;
+    let spec = ReferenceSessionSpec {
+        steps: Vec::new(),
+        ..ReferenceSessionSpec::epic7_live()
+    };
+    let options = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: spec.seed,
+        modo: ModoJogo::Livre,
+        selecao_alvo: None,
+    };
+    let mut state = new_game(&pack, spec.seed, options)?.sim_state().clone();
+    // um amistoso do clube escolhido ja existe no calendario do pack
+    let clube = spec.clube.ok_or("sem clube")?;
+    apply(
+        &mut state.world,
+        Command::CriarTecnico {
+            regras: "padrao".to_owned(),
+            ficha: Box::new(ficha()),
+        },
+    )?;
+    apply(&mut state.world, Command::EscolherClube { clube })?;
+    let mut session = GameSession::from_sim_state(state);
+    for _ in 0..366 {
+        if matches!(session.advance()?, AdvanceOutcome::PreMatch(_)) {
+            return Ok(session);
+        }
+    }
+    Err("sem jogo do usuario".into())
+}
+
+fn ficha() -> FichaDto {
+    FichaDto {
+        nome: "Tite Junior".to_owned(),
+        idade: 45,
+        nacionalidade: NationId(0),
+        estado_natal: "MG".to_owned(),
+        passado: None,
+        licenca: Licenca::B,
+        estilo: PlayStyle::ToqueCurto,
+        formacao_preferida: FormationId("4-3-3".to_owned()),
+        pretensoes: Pretensoes {
+            salario: Money(5_000_000),
+            divisao_minima: 2,
+        },
+        apresentacao: String::new(),
+        selecao_alvo: None,
+        atributos: AtributosTecnico {
+            tatica: 8,
+            leitura_de_jogo: 6,
+            motivacao: 5,
+            gestao_de_elenco: 4,
+            desenvolvimento: 4,
+            negociacao: 3,
+        },
+    }
+}
+
+/// `match_step(1)` x N e `match_step(Fim)` dao o mesmo hash, com 1 ou 8
+/// threads, e uma partida com intervencao reproduz pelo log.
+#[test]
+fn live_match_steps_equal_the_jump_and_interventions_replay() -> TestResult {
+    let jogar = |until, intervir: bool| -> Result<GameSession, Box<dyn Error>> {
+        let mut s = pre_jogo()?;
+        if intervir {
+            s.match_step(MatchStepUntil::Minutes(20))?;
+            let time = s
+                .dia_aberto()
+                .and_then(|d| d.do_usuario())
+                .and_then(|e| e.usuario.as_ref().map(|u| &e.times[u.lado]))
+                .ok_or("sem partida")?;
+            let sai = time.jogadores.last().ok_or("sem titular")?.id;
+            let entra = time.banco.first().ok_or("sem banco")?.id;
+            s.send(UserCommand::AoVivo(ComandoAoVivo::Substituir {
+                sai,
+                entra,
+            }))?;
+        }
+        while s.dia_aberto().is_some() {
+            s.match_step(until)?;
+        }
+        Ok(s)
+    };
+    let hashes = |threads| -> Result<[[u8; 32]; 3], Box<dyn Error>> {
+        pool(threads)?
+            .install(|| {
+                let run = |until, intervir| -> Result<[u8; 32], String> {
+                    let s = jogar(until, intervir).map_err(|e| e.to_string())?;
+                    let save = s.save().map_err(|e| e.to_string())?;
+                    let save = decode_save(&save).map_err(|e| e.to_string())?;
+                    let hash = s.content_hash().map_err(|e| e.to_string())?;
+                    let again = replay(save).and_then(|r| r.content_hash());
+                    assert_eq!(again.map_err(|e| e.to_string())?, hash);
+                    Ok(hash)
+                };
+                Ok::<_, String>([
+                    run(MatchStepUntil::Minutes(1), false)?,
+                    run(MatchStepUntil::End, false)?,
+                    run(MatchStepUntil::End, true)?,
+                ])
+            })
+            .map_err(Into::into)
+    };
+    let [passo, salto, com_intervencao] = hashes(1)?;
+    assert_eq!(passo, salto);
+    assert_ne!(salto, com_intervencao);
+    assert_eq!(hashes(8)?, [passo, salto, com_intervencao]);
     Ok(())
 }
 
@@ -772,6 +888,7 @@ fn every_mutable_field_has_one_owner() -> TestResult {
         relatorios_temporada: _,
         delegacoes: _,
         convocacoes: _,
+        dia_aberto: _,
     } = world;
     let table: Vec<(Campo, Dono)> = Campo::ALL.iter().map(|&c| (c, c.dono())).collect();
     let club = Dono::Etapa(Stage::Club);
@@ -822,6 +939,7 @@ fn every_mutable_field_has_one_owner() -> TestResult {
             (Campo::RelatorioTemporada, Dono::Etapa(Stage::Virada)),
             (Campo::SelecaoCargo, Dono::Etapa(Stage::Career)),
             (Campo::Convocacoes, Dono::Etapa(Stage::ComandosDoUsuario)),
+            (Campo::DiaAberto, Dono::Etapa(Stage::MatchDay)),
         ]
     );
     Ok(())

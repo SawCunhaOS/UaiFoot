@@ -4,12 +4,12 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Atuacao, BoardPressureState, CallupAssignment, ClubId, Coach, CoachId, CompetitionId,
-    ContractId, CoreError, Date, Delegacoes, EntityId, Escalacao, EventPriority, FaseId, Ficha,
-    Fixture, FullSeasonHistory, GameEvent, GameEventKind, InboxItem, InboxItemId, InboxOptionId,
-    LeagueRecord, MatchId, MatchResult, Money, NationId, Negociacao, OpcaoAjustavel, Player,
-    PlayerId, PlayerMatchRating, SeasonReport, Stadium, StadiumId, SystemTag, Termos, TmpRef,
-    VacancyReason, VagasContinentais, World,
+    Atuacao, BoardPressureState, CallupAssignment, ClubId, Coach, CoachId, ComandoAoVivo,
+    CompetitionId, ContractId, CoreError, Date, Delegacoes, DiaAberto, EntityId, Escalacao,
+    EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent, GameEventKind, InboxItem,
+    InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult, Money, NationId, Negociacao,
+    OpcaoAjustavel, Player, PlayerId, PlayerMatchRating, SeasonReport, Stadium, StadiumId,
+    SystemTag, Termos, TmpRef, VacancyReason, VagasContinentais, World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -69,6 +69,9 @@ pub enum UserCommand {
     /// Convoca a lista para a proxima data FIFA; tamanho, duplicidade,
     /// nacionalidade, goleiros e lesao sao conferidos ao entrar na fila.
     Convocar(Vec<PlayerId>),
+    /// Intervencao na partida aberta, aplicada no minuto atual; nunca entra na
+    /// fila.
+    AoVivo(ComandoAoVivo),
 }
 
 /// Entidade existente ou criada antes no mesmo lote pelo mesmo [`SystemTag`].
@@ -331,6 +334,10 @@ pub enum Command {
     /// Grava a convocacao: os convocados desfalcam os clubes de `from` a
     /// `until` e passam a ser o elenco da selecao. Lista invalida e erro.
     RegistrarConvocacao(CallupAssignment),
+    /// Abre, avanca ou (`None`) encerra o dia de jogo ao vivo.
+    GravarDiaAberto(Option<Box<DiaAberto>>),
+    /// Aplica a intervencao do usuario na partida aberta.
+    Intervir { seed: u64, comando: ComandoAoVivo },
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -397,6 +404,8 @@ pub enum CommandKindTag {
     RegistrarResfriamento,
     DefinirDelegacoes,
     RegistrarConvocacao,
+    GravarDiaAberto,
+    Intervir,
 }
 
 impl Command {
@@ -462,6 +471,8 @@ impl Command {
             Self::RegistrarResfriamento { .. } => CommandKindTag::RegistrarResfriamento,
             Self::DefinirDelegacoes(_) => CommandKindTag::DefinirDelegacoes,
             Self::RegistrarConvocacao(_) => CommandKindTag::RegistrarConvocacao,
+            Self::GravarDiaAberto(_) => CommandKindTag::GravarDiaAberto,
+            Self::Intervir { .. } => CommandKindTag::Intervir,
         }
     }
 
@@ -524,7 +535,9 @@ impl Command {
             | Self::SetContinentalSlots(_)
             | Self::SetCbfRanking(_)
             | Self::AdvanceSeason { .. }
-            | Self::ArquivarTemporada(_) => 0,
+            | Self::ArquivarTemporada(_)
+            | Self::GravarDiaAberto(_)
+            | Self::Intervir { .. } => 0,
         }
     }
 }

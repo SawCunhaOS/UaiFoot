@@ -24,6 +24,9 @@ use crate::{
 };
 use crate::{NationId, NationalCooldown, NationalVacancy};
 
+const FORA_DE_PARTIDA: CoreError = CoreError::AcaoInvalida {
+    motivo: "nao ha partida aberta",
+};
 const MORAL_MIN: i64 = 0;
 const MORAL_MAX: i64 = 100;
 const CONDICAO_MIN: i64 = 0;
@@ -178,6 +181,12 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
                 .atuou_no_dia = Some(data);
         }
         Command::EncerrarPosJogo => world.pos_jogo.clear(),
+        Command::GravarDiaAberto(dia) => world.dia_aberto = dia,
+        Command::Intervir { seed, comando } => {
+            let dia = world.dia_aberto.as_ref().ok_or(FORA_DE_PARTIDA)?;
+            let novo = dia.intervir(world, seed, &comando)?;
+            world.dia_aberto = Some(Box::new(novo));
+        }
         Command::DefinirEscalacao { clube, escalacao } => {
             check_escalacao(world, clube, &escalacao)?;
             world.clubes.get_mut(clube)?.escalacao = Some(escalacao);
@@ -509,6 +518,7 @@ fn check_user_command(
 ) -> Result<(), CoreError> {
     match comando {
         UserCommand::Registrar { .. } => Ok(()),
+        UserCommand::AoVivo(_) => Err(FORA_DE_PARTIDA),
         UserCommand::DefinirOpcao(opcao) => check_option(world, opcao),
         UserCommand::Responder {
             id,
@@ -611,6 +621,12 @@ fn check_user_command(
 /// cada VAR gravado, a estrutura de cada escalacao e numeracao gravadas e cada
 /// comando ainda na fila.
 pub fn check_options(world: &World) -> Result<(), CoreError> {
+    // um save nunca leva partida aberta
+    if world.dia_aberto.is_some() {
+        return Err(CoreError::AcaoInvalida {
+            motivo: "mundo com partida aberta",
+        });
+    }
     check_option(
         world,
         &OpcaoAjustavel::AutosaveDias(world.opcoes.autosave_dias),

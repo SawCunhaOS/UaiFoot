@@ -7,12 +7,16 @@
 //! outros jogos, de threads nem de quantos acrescimos houve antes.
 
 pub mod laws;
+pub mod live;
 pub mod minute;
 pub mod ratings;
 pub mod shootout;
 pub mod state;
 pub mod var;
 
+pub use live::{
+    ComandoAoVivo, DiaAberto, JogoAoVivo, MatchPause, MatchStepUntil, Prelecao, Reacao, Usuario,
+};
 pub use minute::step_minute;
 pub use ratings::{
     PlayerMatchRating, RatingBreakdownItem, RatingItemKind, TeamOutcome, assign_man_of_the_match,
@@ -49,6 +53,8 @@ const ARBITRAGEM: u32 = 13;
 const REVISAO_VAR: u32 = 14;
 // tique 0: quem comeca a disputa; depois, o numero da cobranca
 const PENALTIS: u32 = 15;
+// reacoes a prelecao do intervalo
+const PRELECAO: u32 = 16;
 
 /// O tique do minuto corrente; nao depende dos acrescimos do tempo anterior.
 fn tique_atual(state: &MatchState) -> u16 {

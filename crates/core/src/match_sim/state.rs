@@ -8,7 +8,7 @@ use uaifoot_rules::{Attribute, LawsDef, Position};
 use super::laws::FATOR_SACRIFICIO;
 use super::shootout::{Shootout, TiebreakMode};
 use super::var::{Arbitro, VarAtivo};
-use super::{ACRESCIMOS, BANCO, PRE_JOGO, stream};
+use super::{ACRESCIMOS, BANCO, PRE_JOGO, Usuario, stream};
 use crate::{
     ClubId, CoachId, CompetitionId, CoreError, Date, Escalacao, MatchId, Player, PlayerId,
     RefereeId, Sampling, TaticaEmJogo, TipoPartida, VarEfetivo, World, forca_efetiva_posicao,
@@ -27,7 +27,7 @@ const BONUS_DIA_DO_GOLEIRO_BPS: u32 = 2_000;
 const DIFERENCA_JOGO_DA_VIDA_BPS: u32 = 600;
 
 /// Os inscritos de um clube: titulares, cada um na sua posicao, e o banco.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Lineup {
     pub clube: ClubId,
     pub titulares: Vec<(Position, PlayerId)>,
@@ -63,7 +63,7 @@ pub struct MatchInput {
 }
 
 /// Qual limite de substituicoes das Leis vale na partida.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub enum LimiteTrocas {
     #[default]
     Oficial,
@@ -72,7 +72,7 @@ pub enum LimiteTrocas {
     AmistosoSelecaoComAcordo,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum MatchPhase {
     PrimeiroTempo,
     Intervalo,
@@ -205,7 +205,7 @@ pub struct Sumula {
 }
 
 /// Um inscrito no banco, com os fatores do dia ja sorteados.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Reserva {
     pub id: PlayerId,
     pub(super) fatores: Fatores,
@@ -216,7 +216,7 @@ pub(super) type Fatores = [u32; 5];
 
 /// Um jogador em campo, com as notas ja ajustadas pelos fatores da partida.
 /// Todas em pontos-base de um atributo 100 (podem passar de 10_000).
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct EmCampo {
     pub id: PlayerId,
     pub posicao: Position,
@@ -243,6 +243,14 @@ impl EmCampo {
             .fold(nota, |v, &f| (u64::from(v) * u64::from(f) / 10_000) as u32)
     }
 
+    /// A prelecao mexe no peso da moral e refaz as notas na mesma proporcao.
+    pub(super) fn animar(&mut self, bps: u32) {
+        self.fatores[0] = aplicar(self.fatores[0], bps);
+        for nota in [&mut self.forca, &mut self.finalizacao, &mut self.cruzamento] {
+            *nota = aplicar(*nota, bps);
+        }
+    }
+
     pub(super) fn sacrificar(&mut self) {
         self.no_sacrificio = true;
         for nota in [&mut self.forca, &mut self.finalizacao, &mut self.cruzamento] {
@@ -251,7 +259,7 @@ impl EmCampo {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Team {
     pub clube: ClubId,
     pub tecnico: CoachId,
@@ -316,7 +324,7 @@ pub(crate) fn notas_dos_setores(
     ]
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct MatchState {
     pub partida: MatchId,
     pub data: Date,
@@ -341,6 +349,8 @@ pub struct MatchState {
     /// A disputa, a partir da primeira cobranca.
     pub penaltis: Option<Shootout>,
     pub vencedor_desempate: Option<ClubId>,
+    /// O lado que o usuario comanda ao vivo; `None` = politica padrao nos dois.
+    pub usuario: Option<Usuario>,
 }
 
 impl MatchState {
@@ -406,6 +416,7 @@ impl MatchState {
             prior_aggregate: input.prior_aggregate,
             penaltis: None,
             vencedor_desempate: None,
+            usuario: None,
         };
         let mut rng = stream(&state, seed, ACRESCIMOS, None);
         for acrescimo in &mut state.acrescimos {

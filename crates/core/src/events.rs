@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use uaifoot_rules::ReviewablePlay;
 
 use crate::{
-    ClubId, CoachId, Date, InboxItemId, InboxOptionId, MatchId, Money, PlayCall, PlayerId,
+    ClubId, CoachId, Date, InboxItemId, InboxOptionId, MatchId, Money, PlayCall, PlayerId, Reacao,
     ShootoutKickRecord, VarReviewMode,
 };
 
@@ -178,6 +178,11 @@ pub enum GameEventKind {
     JanelaDeConvocacao {
         selecao: ClubId,
     },
+    /// Como o atleta reagiu a prelecao do intervalo.
+    PrelecaoOuvida {
+        lance: Lance,
+        reacao: Reacao,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -227,6 +232,7 @@ pub enum EventKind {
     TecnicoContratado,
     ConviteDeSelecao,
     JanelaDeConvocacao,
+    PrelecaoOuvida,
 }
 
 impl GameEventKind {
@@ -252,7 +258,8 @@ impl GameEventKind {
             | Self::SubstituicaoFeita { lance: l, .. }
             | Self::DecisaoRevisada { lance: l, .. }
             | Self::ContagemEstourada(l)
-            | Self::LateralRevertido(l) => Some(l),
+            | Self::LateralRevertido(l)
+            | Self::PrelecaoOuvida { lance: l, .. } => Some(l),
             Self::ComandoRecebido { .. }
             | Self::DiaEncerrado
             | Self::MesIniciado
@@ -353,6 +360,7 @@ impl GameEventKind {
             Self::TecnicoContratado { .. } => EventKind::TecnicoContratado,
             Self::ConviteDeSelecao { .. } => EventKind::ConviteDeSelecao,
             Self::JanelaDeConvocacao { .. } => EventKind::JanelaDeConvocacao,
+            Self::PrelecaoOuvida { .. } => EventKind::PrelecaoOuvida,
         }
     }
 }

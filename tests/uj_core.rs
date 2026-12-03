@@ -543,7 +543,12 @@ fn dia(
     s: &mut GameSession,
     log: &mut Vec<GameEvent>,
 ) -> Result<Option<Vec<InboxItemId>>, Box<dyn Error>> {
-    match s.advance()? {
+    let mut resultado = s.advance()?;
+    if matches!(resultado, AdvanceOutcome::PreMatch(_)) {
+        resultado = s.pular_partida()?;
+    }
+    match resultado {
+        AdvanceOutcome::PreMatch(id) => Err(format!("pre-jogo repetido {id:?}").into()),
         AdvanceOutcome::Bloqueado(ids) => Ok(Some(ids)),
         AdvanceOutcome::DiaFechado { eventos, .. } | AdvanceOutcome::Para { eventos, .. } => {
             log.extend(eventos);

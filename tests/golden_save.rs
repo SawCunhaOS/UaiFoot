@@ -8,10 +8,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use uaifoot_engine::dto::{ModoJogoDto, NewGameRequest};
+use uaifoot_engine::novo_jogo::new_game_from_request;
 use uaifoot_engine::{
-    EngineError, EventKind, FORMAT_VERSION, FixedSaveOptions, GameSession, MatchResult, ModoJogo,
-    OpcaoAjustavel, PackFiles, ReplayAction, SaveError, SaveFile, Stage, TipoPartida, UserCommand,
-    build_pack, cbf_ranking_view, decode_save, encode_save, load, new_game, replay,
+    AdvanceOutcome, ClubId, EngineError, EventKind, FORMAT_VERSION, FixedSaveOptions, GameSession,
+    MatchResult, ModoJogo, OpcaoAjustavel, PackFiles, ReplayAction, SaveError, SaveFile, Stage,
+    TipoPartida, UserCommand, build_pack, cbf_ranking_view, decode_save, encode_save, load,
+    new_game, replay,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -120,6 +123,7 @@ fn autosave_plus_the_log_reproduces_the_direct_run() -> TestResult {
         match &entry.action {
             ReplayAction::Send(command) => resumed.send(command.clone())?,
             ReplayAction::Advance => drop(resumed.advance()?),
+            ReplayAction::MatchStep(until) => drop(resumed.match_step(*until)?),
         }
     }
     assert_eq!(resumed.content_hash()?, direct.content_hash()?);
@@ -372,6 +376,9 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 37 (Story 7.5): `World::dia_aberto` e `MatchState` serializavel; o
+/// dourado foi regenerado de proposito.
+///
 /// Versao 36 (Story 7.4): a cobranca direta de falta mudou a simulacao (o
 /// layout e o mesmo), e o replay de um log anterior divergiria; o dourado foi
 /// regenerado de proposito.
@@ -565,6 +572,37 @@ fn cli_resumes_from_the_rewritten_save() -> TestResult {
             "sample.uaipack"
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn cli_plays_out_the_user_match_day() -> TestResult {
+    let (dir, save) = new_save("tecnico")?;
+    let (pack, _) = build_pack(&sample_files()?)?;
+    let pedido = NewGameRequest {
+        pack_id: String::new(),
+        seed: 42,
+        modo: ModoJogoDto::Livre,
+        coach: None,
+        options: None,
+    };
+    let mut session = new_game_from_request(&pack, &pedido)?;
+    session.send(UserCommand::EscolherClube { clube: ClubId(0) })?;
+    let inicio = session.sim_state().world.data;
+    fs::write(&save, session.save()?)?;
+    // quantos dias ate o primeiro pre-jogo
+    let mut antes = 0;
+    while !matches!(session.advance()?, AdvanceOutcome::PreMatch(_)) {
+        antes += 1;
+        assert!(antes < 366, "sem jogo do usuario em um ano");
+    }
+    let dias = antes + 3;
+    let output = sim(&dir, "jogo.uaifoot", &dias.to_string())?;
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8(output.stdout)?;
+    assert!(stdout.contains(&format!("ok, {dias} dias")), "{stdout}");
+    let fim = load(&fs::read(&save)?)?;
+    assert_eq!(fim.sim_state().world.data, inicio.add_days(dias)?);
     Ok(())
 }
 

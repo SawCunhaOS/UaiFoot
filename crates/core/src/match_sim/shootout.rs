@@ -20,7 +20,7 @@ const CHANCE_MINIMA: u16 = 500;
 const CHANCE_MAXIMA: u16 = 9_500;
 
 /// Como o empate no confronto se resolve.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub enum TiebreakMode {
     #[default]
     None,
@@ -49,7 +49,7 @@ pub struct ShootoutKickRecord {
 }
 
 /// A disputa de penaltis em andamento ou encerrada.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Shootout {
     /// Mandante e visitante.
     pub placar: [u8; 2],

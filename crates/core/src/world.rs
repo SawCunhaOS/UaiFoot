@@ -37,6 +37,7 @@
 //! | `jogadores[].notas_temporada` e `craque_bicho_dobrado` | etapa `PostMatch`     |
 //! | `inbox` (criacao e resposta do usuario) | etapa `ComandosDoUsuario`           |
 //! | `convocacoes`              | etapa `ComandosDoUsuario`                         |
+//! | `dia_aberto`               | etapa `MatchDay` (aberto e avancado pelo engine)  |
 //! | `inbox` (expiracao pela politica padrao) | etapa `DayReport`                |
 //! | `contratos`                | etapa `Career`                                    |
 //! | `selecoes[].vaga` e `.resfriamento` | etapa `Career`                           |
@@ -62,9 +63,9 @@ use uaifoot_rules::{
 use crate::entities::{Club, Coach, Contract, Nation, Player, Referee, Stadium};
 use crate::{
     Arena, CallupAssignment, Chave, ClubId, CoachId, CompetitionId, ContractId, Controle,
-    CoreError, Date, Delegacoes, FaseId, FixedSaveOptions, Fixture, GameEvent, InboxItem,
-    InboxItemId, InboxKind, InboxStatus, Liga, MatchId, ModoJogo, NameTable, NationId, PlayerId,
-    RefereeId, SaveOptions, SeasonArchive, SeasonReport, Slug, StadiumId, Stage, Sumula,
+    CoreError, Date, Delegacoes, DiaAberto, FaseId, FixedSaveOptions, Fixture, GameEvent,
+    InboxItem, InboxItemId, InboxKind, InboxStatus, Liga, MatchId, ModoJogo, NameTable, NationId,
+    PlayerId, RefereeId, SaveOptions, SeasonArchive, SeasonReport, Slug, StadiumId, Stage, Sumula,
     UserCommand, VagasContinentais,
 };
 
@@ -139,6 +140,9 @@ pub struct World {
     /// Convocacoes das selecoes; so `apply` grava. As vencidas saem na
     /// proxima convocacao.
     pub convocacoes: Vec<CallupAssignment>,
+    /// As partidas do dia em andamento ao vivo; so existe entre o `PreMatch` e o
+    /// fim de todas, e nunca vai para um save.
+    pub dia_aberto: Option<Box<DiaAberto>>,
 }
 
 impl World {
@@ -297,10 +301,12 @@ pub enum Campo {
     SelecaoCargo,
     /// Convocacoes das selecoes.
     Convocacoes,
+    /// As partidas do dia em andamento ao vivo.
+    DiaAberto,
 }
 
 impl Campo {
-    pub const ALL: [Self; 41] = [
+    pub const ALL: [Self; 42] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -342,6 +348,7 @@ impl Campo {
         Self::RelatorioTemporada,
         Self::SelecaoCargo,
         Self::Convocacoes,
+        Self::DiaAberto,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -349,7 +356,9 @@ impl Campo {
         match self {
             Self::Data | Self::DiasDesdeAutosave | Self::Eventos => Dono::Fechamento,
             Self::Ids => Dono::Alocacao,
-            Self::PartidaResultado | Self::PosJogo => Dono::Etapa(Stage::MatchDay),
+            Self::PartidaResultado | Self::PosJogo | Self::DiaAberto => {
+                Dono::Etapa(Stage::MatchDay)
+            }
             Self::JogadorCondicao
             | Self::JogadorDisciplina
             | Self::JogadorLesao

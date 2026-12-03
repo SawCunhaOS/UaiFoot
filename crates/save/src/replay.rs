@@ -2,18 +2,18 @@
 //! no `.uaifoot` fora do `SimState`, entao nao entra no `content_hash`.
 
 use serde::{Deserialize, Serialize};
-use uaifoot_core::{Date, SimState, Stage, UserCommand};
+use uaifoot_core::{Date, MatchStepUntil, SimState, Stage, UserCommand};
 
 /// Quando a entrada chegou ao motor.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReplayStamp {
     pub data: Date,
     pub etapa: Stage,
+    /// Com partida aberta (`etapa` = `MatchDay`), os passos ja jogados no dia.
     pub minuto: u16,
 }
 
-/// Entrada mutante. Leituras nao entram. `MatchStep(until)` chega na Story 7.5,
-/// no fim da lista.
+/// Entrada mutante. Leituras nao entram.
 ///
 /// O `postcard` grava o indice da variante: so acrescente no fim; qualquer
 /// outra mudanca exige incrementar o `FORMAT_VERSION`.
@@ -21,6 +21,7 @@ pub struct ReplayStamp {
 pub enum ReplayAction {
     Send(UserCommand),
     Advance,
+    MatchStep(MatchStepUntil),
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]

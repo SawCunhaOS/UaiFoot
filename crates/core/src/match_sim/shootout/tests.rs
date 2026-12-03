@@ -7,7 +7,11 @@ use crate::PlayerId;
 use crate::match_sim::laws::pode_substituir;
 use crate::match_sim::minute::batedor;
 use crate::match_sim::tests::{com_banco, input, world};
-use crate::{ClubId, Decisao, MatchInput, Motivo, Resposta, politica_padrao, simular, step_minute};
+use crate::{
+    ClubId, ComandoAoVivo, Decisao, DiaAberto, JogoAoVivo, MatchInput, MatchPause, Motivo,
+    Resposta, Usuario, politica_padrao, simular, step_minute,
+};
+use uaifoot_rules::Posture;
 
 type TestResult = Result<(), CoreError>;
 
@@ -578,4 +582,107 @@ fn designated_takers_kick_in_the_listed_order() -> TestResult {
     let disputa = state.penaltis.ok_or(CoreError::InvalidRange)?;
     assert_eq!(disputa.filas[0].get(..3), Some(lista.as_slice()));
     Ok(())
+}
+
+/// Um dia aberto so com este jogo, o usuario no mando.
+fn dia_ao_vivo(input: &MatchInput, mut estado: MatchState) -> DiaAberto {
+    estado.usuario = Some(Usuario::default());
+    DiaAberto {
+        partida: input.partida,
+        inscritos: [input.mandante.clone(), input.visitante.clone()],
+        jogos: vec![JogoAoVivo {
+            partida: input.partida,
+            estado: Some(estado),
+            eventos: Vec::new(),
+        }],
+        eventos_do_dia: Vec::new(),
+        passos: 0,
+    }
+}
+
+/// Trocas do mandante no jogo inteiro; `None` se uma lesao dele entrou na conta.
+fn trocas_do_usuario(world: &World, seed: u64, manual: bool) -> Result<Option<usize>, CoreError> {
+    let (_, input) = mata_mata(TiebreakMode::ExtraTimeThenPenalties)?;
+    let mut dia = dia_ao_vivo(&input, MatchState::new(world, &input, seed)?);
+    let (novo, _, mut pausa) = dia.passo(world, seed);
+    dia = novo;
+    if manual
+        && pausa.is_none()
+        && let Some(time) = dia.do_usuario().map(|s| &s.times[0])
+        && let (Some(sai), Some(entra)) = (time.jogadores.last(), time.banco.last())
+    {
+        let troca = ComandoAoVivo::Substituir {
+            sai: sai.id,
+            entra: entra.id,
+        };
+        dia = dia.intervir(world, seed, &troca)?;
+    }
+    loop {
+        if matches!(pausa, Some(MatchPause::Lesao { .. })) {
+            return Ok(None);
+        }
+        if dia.encerrado() {
+            break;
+        }
+        let (novo, _, proxima) = dia.passo(world, seed);
+        (dia, pausa) = (novo, proxima);
+    }
+    let trocas = dia.jogos[0].eventos.iter().filter(
+        |e| matches!(e, GameEventKind::SubstituicaoFeita { lance, .. } if lance.clube == ClubId(0)),
+    );
+    Ok(Some(trocas.count()))
+}
+
+#[test]
+fn a_manual_substitution_stops_the_users_fatigue_ones() -> TestResult {
+    let (world, _) = cansados()?;
+    let mut conferidos = 0;
+    for seed in 0..100 {
+        if trocas_do_usuario(&world, seed, false)?.is_some_and(|n| n > 1)
+            && let Some(com_manual) = trocas_do_usuario(&world, seed, true)?
+        {
+            assert_eq!(com_manual, 1, "seed {seed}");
+            conferidos += 1;
+        }
+    }
+    assert!(conferidos > 0);
+    Ok(())
+}
+
+/// Mata-mata ao vivo, com prorrogacao e penaltis: o mesmo jogo de `simular`, e
+/// na disputa a tatica nao muda.
+#[test]
+fn a_live_knockout_to_penalties_equals_simular() -> TestResult {
+    let (world, input) = mata_mata(TiebreakMode::ExtraTimeThenPenalties)?;
+    for seed in 0..150 {
+        let (r, eventos, _) = simular(&world, &input, seed)?;
+        if r.penaltis.is_none() {
+            continue;
+        }
+        let mut estado = MatchState::new(&world, &input, seed)?;
+        estado.usuario = Some(Usuario::default());
+        let mut dia = dia_ao_vivo(&input, estado);
+        let mut disputa = false;
+        while !dia.encerrado() {
+            if dia
+                .do_usuario()
+                .is_some_and(|s| s.fase == MatchPhase::PenaltyShootout)
+            {
+                disputa = true;
+                let postura = ComandoAoVivo::Postura(Posture::Ofensiva);
+                assert!(matches!(
+                    dia.intervir(&world, seed, &postura),
+                    Err(CoreError::AcaoInvalida { .. })
+                ));
+            }
+            dia = dia.passo(&world, seed).0;
+        }
+        assert!(disputa);
+        assert_eq!(dia.do_usuario().map(MatchState::resultado), Some(r));
+        assert_eq!(dia.jogos[0].eventos, eventos);
+        return Ok(());
+    }
+    Err(CoreError::AcaoInvalida {
+        motivo: "nenhum seed foi aos penaltis",
+    })
 }

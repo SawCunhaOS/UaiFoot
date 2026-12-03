@@ -1,0 +1,487 @@
+//! O dia de jogo ao vivo: todas as partidas da data avancam juntas, um passo
+//! por vez, e o usuario intervem no minuto atual da sua. Sem intervencao, o
+//! resultado e o mesmo de [`simular`](super::simular).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+use uaifoot_rules::{FormationId, PlayStyle, Posture};
+
+use super::{Lineup, MatchPhase, MatchState, PRELECAO, step_minute, stream};
+use crate::cycle::{comandos_da_partida, entrada_da_partida};
+use crate::inbox::{Resposta, vinculos_do_usuario};
+use crate::tactics::{TaticaEmJogo, grupo_do_estilo};
+use crate::{
+    Command, CoreError, GameEvent, GameEventKind, MatchId, PlayerId, Sampling, World,
+    par_map_sorted, partidas_do_dia,
+};
+
+// Chances da prelecao, em pontos-base; a calibragem fina fica para depois.
+/// (animado, abalado) quando a fala combina com o momento.
+const FALA_CERTA: (u16, u16) = (6_000, 500);
+/// Idem, quando nao combina.
+const FALA_ERRADA: (u16, u16) = (1_500, 4_000);
+const ANIMADO_BPS: u32 = 10_400;
+const ABALADO_BPS: u32 = 9_600;
+
+/// Ate onde um passo ao vivo vai. O `postcard` grava o indice da variante.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum MatchStepUntil {
+    /// Passos do motor: um minuto, um intervalo ou uma cobranca da disputa.
+    Minutes(u16),
+    End,
+}
+
+/// Por que o avanco ao vivo devolveu o controle antes de o dia acabar.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MatchPause {
+    /// Os passos pedidos foram jogados.
+    Passos,
+    Intervalo,
+    /// Lesao incapacitante no time do usuario; sem resposta, o proximo passo usa
+    /// a politica padrao.
+    Lesao {
+        jogador: PlayerId,
+        dias: u16,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum Prelecao {
+    Elogiar,
+    CobrarIntensidade,
+    PedirCalma,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum Reacao {
+    Animado,
+    Indiferente,
+    Abalado,
+}
+
+/// Intervencao do usuario. Variante nova vai no fim (o log grava a posicao).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum ComandoAoVivo {
+    /// Troca comum ou a resposta a uma lesao pendente.
+    Substituir {
+        sai: PlayerId,
+        entra: PlayerId,
+    },
+    Postura(Posture),
+    Tatica {
+        formacao: FormationId,
+        estilos: Vec<PlayStyle>,
+    },
+    /// So no intervalo, uma vez.
+    Prelecao(Prelecao),
+    /// O lesionado fica em campo, rendendo 40% menos.
+    SeguirNoSacrificio {
+        jogador: PlayerId,
+    },
+    /// O lesionado sai e o time fica com um a menos.
+    SairSemReposicao {
+        jogador: PlayerId,
+    },
+}
+
+/// O que o usuario decidiu na sua partida.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Usuario {
+    /// `0` mandante, `1` visitante.
+    pub lado: usize,
+    /// Lesao a espera de resposta no proximo passo: quem e por quantos dias.
+    pub pendente: Option<(PlayerId, u16)>,
+    /// Respostas as lesoes do proximo passo; `None` = a politica padrao.
+    pub decisoes: BTreeMap<PlayerId, Option<Resposta>>,
+    /// Ja trocou por conta propria: acabam as trocas automaticas por cansaco.
+    pub trocou: bool,
+    pub fez_prelecao: bool,
+}
+
+/// Uma partida do dia ao vivo.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct JogoAoVivo {
+    pub partida: MatchId,
+    /// `None`: nao realizada.
+    pub estado: Option<MatchState>,
+    /// Os lances ate aqui, em ordem.
+    pub eventos: Vec<GameEventKind>,
+}
+
+impl JogoAoVivo {
+    pub fn encerrado(&self) -> bool {
+        self.estado
+            .as_ref()
+            .is_none_or(|s| s.fase == MatchPhase::Encerrada)
+    }
+
+    /// O jogo um passo adiante.
+    fn adiante(&self, world: &World, seed: u64) -> Self {
+        let mut jogo = self.clone();
+        if let Some(estado) = jogo.estado.as_mut() {
+            match step_minute(world, estado, seed) {
+                Ok(eventos) => jogo.eventos.extend(eventos),
+                // como no `MatchDay`: o erro deixa a partida nao realizada
+                Err(_) => {
+                    jogo.estado = None;
+                    jogo.eventos.clear();
+                }
+            }
+        }
+        jogo
+    }
+}
+
+/// As partidas da data enquanto o dia esta aberto.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct DiaAberto {
+    /// A partida do usuario.
+    pub partida: MatchId,
+    /// A do usuario: mandante e visitante, para refazer a tatica.
+    pub inscritos: [Lineup; 2],
+    /// Em ordem de [`MatchId`].
+    pub jogos: Vec<JogoAoVivo>,
+    /// Os eventos das etapas do dia anteriores as partidas.
+    pub eventos_do_dia: Vec<GameEvent>,
+    /// Passos jogados; o carimbo do log de replay.
+    pub passos: u16,
+}
+
+impl DiaAberto {
+    /// Instancia as partidas do dia, com o usuario no comando do seu lado em
+    /// `partida`. `None`: a dele nao tem como comecar.
+    pub fn abrir(
+        world: &World,
+        seed: u64,
+        partida: MatchId,
+        eventos_do_dia: Vec<GameEvent>,
+    ) -> Result<Option<Self>, CoreError> {
+        let (clube, selecao) = vinculos_do_usuario(world, world.data);
+        let fixture = world.partidas.get(partida)?;
+        let lado = usize::from(![clube, selecao].contains(&Some(fixture.mandante)));
+        let Ok(input) = entrada_da_partida(world, seed, partida, fixture) else {
+            return Ok(None);
+        };
+        let Ok(mut do_usuario) = MatchState::new(world, &input, seed) else {
+            return Ok(None);
+        };
+        do_usuario.usuario = Some(Usuario {
+            lado,
+            ..Usuario::default()
+        });
+        let jogos = par_map_sorted(&partidas_do_dia(world), |(id, fixture)| {
+            let estado = if *id == partida {
+                Some(do_usuario.clone())
+            } else {
+                entrada_da_partida(world, seed, *id, fixture)
+                    .and_then(|input| MatchState::new(world, &input, seed))
+                    .ok()
+            };
+            JogoAoVivo {
+                partida: *id,
+                estado,
+                eventos: Vec::new(),
+            }
+        });
+        Ok(Some(Self {
+            partida,
+            inscritos: [input.mandante, input.visitante],
+            jogos,
+            eventos_do_dia,
+            passos: 0,
+        }))
+    }
+
+    pub fn encerrado(&self) -> bool {
+        self.jogos.iter().all(JogoAoVivo::encerrado)
+    }
+
+    /// A partida do usuario, se realizada.
+    pub fn do_usuario(&self) -> Option<&MatchState> {
+        self.jogos
+            .iter()
+            .find(|j| j.partida == self.partida)?
+            .estado
+            .as_ref()
+    }
+
+    fn jogo_do_usuario(&mut self) -> Option<&mut JogoAoVivo> {
+        let partida = self.partida;
+        self.jogos.iter_mut().find(|j| j.partida == partida)
+    }
+
+    /// Um passo de todas as partidas. Devolve o dia seguinte, os lances novos e a
+    /// pausa obrigatoria, se houve. Numa lesao do usuario sem resposta nada
+    /// anda: so fica anotada a pendencia.
+    // ponytail: copia todos os jogos a cada minuto; avancar no lugar se o dia
+    // ao vivo pesar no benchmark
+    pub fn passo(
+        &self,
+        world: &World,
+        seed: u64,
+    ) -> (Self, Vec<GameEventKind>, Option<MatchPause>) {
+        let mut base = self.clone();
+        if let Some(usuario) = base
+            .jogo_do_usuario()
+            .and_then(|j| j.estado.as_mut())
+            .and_then(|s| s.usuario.as_mut())
+            && let Some((jogador, _)) = usuario.pendente.take()
+        {
+            usuario.decisoes.insert(jogador, None);
+        }
+        let jogos = par_map_sorted(&base.jogos, |j| j.adiante(world, seed));
+        let mut novo = Self {
+            jogos,
+            passos: base.passos.saturating_add(1),
+            ..base.clone()
+        };
+        let pendente = novo
+            .do_usuario()
+            .and_then(|s| s.usuario.as_ref())
+            .and_then(|u| u.pendente);
+        if let Some((jogador, dias)) = pendente {
+            if let Some(usuario) = base
+                .jogo_do_usuario()
+                .and_then(|j| j.estado.as_mut())
+                .and_then(|s| s.usuario.as_mut())
+            {
+                usuario.pendente = Some((jogador, dias));
+            }
+            return (base, Vec::new(), Some(MatchPause::Lesao { jogador, dias }));
+        }
+        if let Some(usuario) = novo
+            .jogo_do_usuario()
+            .and_then(|j| j.estado.as_mut())
+            .and_then(|s| s.usuario.as_mut())
+        {
+            usuario.decisoes.clear();
+        }
+        let eventos = novo
+            .jogos
+            .iter()
+            .zip(&self.jogos)
+            .flat_map(|(depois, antes)| depois.eventos.iter().skip(antes.eventos.len()))
+            .copied()
+            .collect();
+        let intervalo = |d: &Self| {
+            d.do_usuario()
+                .is_some_and(|s| s.fase == MatchPhase::Intervalo)
+        };
+        let pausa = (intervalo(&novo) && !intervalo(self)).then_some(MatchPause::Intervalo);
+        (novo, eventos, pausa)
+    }
+
+    /// O dia com a intervencao aplicada no minuto atual. Numa lesao pendente so
+    /// cabe a resposta a ela, que vale quando o minuto rodar.
+    pub fn intervir(
+        &self,
+        world: &World,
+        seed: u64,
+        comando: &ComandoAoVivo,
+    ) -> Result<Self, CoreError> {
+        let mut novo = self.clone();
+        let inscritos = &mut novo.inscritos;
+        let partida = self.partida;
+        let jogo = novo
+            .jogos
+            .iter_mut()
+            .find(|j| j.partida == partida)
+            .ok_or(recusa("sem partida do usuario"))?;
+        let estado = jogo
+            .estado
+            .as_mut()
+            .filter(|s| s.fase != MatchPhase::Encerrada)
+            .ok_or(recusa("a partida do usuario acabou"))?;
+        let usuario = estado
+            .usuario
+            .as_ref()
+            .ok_or(recusa("sem lado do usuario"))?;
+        let lado = usuario.lado;
+        if usuario.pendente.is_some() || !usuario.decisoes.is_empty() {
+            responder(world, seed, estado, comando)?;
+            return Ok(novo);
+        }
+        match comando {
+            ComandoAoVivo::Substituir { .. } if self.passos == 0 => {
+                return Err(recusa("a bola ainda nao rolou"));
+            }
+            ComandoAoVivo::Substituir { sai, entra } => {
+                jogo.eventos
+                    .extend(estado.substituir(world, seed, lado, *sai, *entra)?);
+                if let Some(usuario) = estado.usuario.as_mut() {
+                    usuario.trocou = true;
+                }
+            }
+            ComandoAoVivo::Postura(postura) => {
+                mudar_tatica(world, estado, inscritos, lado, |e| e.posture = *postura)?;
+            }
+            ComandoAoVivo::Tatica { formacao, estilos } => {
+                let regras = &world.conjunto(regras_da(world, partida)?)?.tatica;
+                if !regras.formacoes.iter().any(|f| f.id == *formacao) {
+                    return Err(recusa("formacao desconhecida"));
+                }
+                let grupos: BTreeSet<u8> = estilos.iter().map(|&s| grupo_do_estilo(s)).collect();
+                if grupos.len() != estilos.len() {
+                    return Err(recusa("estilos repetidos ou contraditorios"));
+                }
+                mudar_tatica(world, estado, inscritos, lado, |e| {
+                    e.formation = formacao.clone();
+                    e.styles = estilos.clone();
+                })?;
+            }
+            ComandoAoVivo::Prelecao(fala) => {
+                jogo.eventos
+                    .extend(dar_prelecao(seed, estado, lado, *fala)?);
+            }
+            ComandoAoVivo::SeguirNoSacrificio { .. } | ComandoAoVivo::SairSemReposicao { .. } => {
+                return Err(recusa("nao ha lesao pendente"));
+            }
+        }
+        Ok(novo)
+    }
+
+    /// Os comandos do `MatchDay` para o dia jogado ao vivo, que tambem o fecham.
+    pub(crate) fn comandos(&self) -> Vec<Command> {
+        self.jogos
+            .iter()
+            .flat_map(|j| {
+                let jogada = j.estado.as_ref().map(|s| {
+                    let atuacoes = s.atuacoes.values().copied().collect();
+                    (s.resultado(), j.eventos.as_slice(), atuacoes)
+                });
+                comandos_da_partida(j.partida, jogada)
+            })
+            .chain([Command::GravarDiaAberto(None)])
+            .collect()
+    }
+}
+
+fn recusa(motivo: &'static str) -> CoreError {
+    CoreError::AcaoInvalida { motivo }
+}
+
+fn regras_da(world: &World, partida: MatchId) -> Result<&str, CoreError> {
+    Ok(&world.partidas.get(partida)?.regras)
+}
+
+/// Anota a resposta a lesao pendente, depois de ensaiar o minuto com ela.
+fn responder(
+    world: &World,
+    seed: u64,
+    estado: &mut MatchState,
+    comando: &ComandoAoVivo,
+) -> Result<(), CoreError> {
+    let usuario = estado.usuario.as_mut();
+    let Some((usuario, (lesionado, _))) = usuario.and_then(|u| u.pendente.map(|p| (u, p))) else {
+        return Err(recusa("avance o minuto antes de nova intervencao"));
+    };
+    let resposta = match *comando {
+        ComandoAoVivo::Substituir { sai, entra } if sai == lesionado => {
+            Resposta::Substituir { sai, entra }
+        }
+        ComandoAoVivo::SeguirNoSacrificio { jogador } if jogador == lesionado => {
+            Resposta::Sacrificio
+        }
+        ComandoAoVivo::SairSemReposicao { jogador } if jogador == lesionado => {
+            Resposta::AtuarComMenosUm
+        }
+        _ => return Err(recusa("ha uma lesao pendente: responda a ela")),
+    };
+    usuario.pendente = None;
+    usuario.decisoes.insert(lesionado, Some(resposta));
+    // o minuto e deterministico: se a troca nao couber, aparece agora
+    step_minute(world, &mut estado.clone(), seed)?;
+    Ok(())
+}
+
+/// Muda a escalacao do `lado` e refaz a tatica dos dois (o encaixe depende do
+/// adversario).
+fn mudar_tatica(
+    world: &World,
+    estado: &mut MatchState,
+    inscritos: &mut [Lineup; 2],
+    lado: usize,
+    mudar: impl FnOnce(&mut crate::Escalacao),
+) -> Result<(), CoreError> {
+    if estado.fase == MatchPhase::PenaltyShootout {
+        return Err(recusa("nos penaltis nao se muda a tatica"));
+    }
+    let escalacao = inscritos
+        .get_mut(lado)
+        .and_then(|l| l.tatica.as_mut())
+        .ok_or(recusa("time sem escalacao"))?;
+    mudar(escalacao);
+    let regras = &world.conjunto(regras_da(world, estado.partida)?)?.tatica;
+    let em_campo_max = estado.leis.jogadores_em_campo;
+    for (i, time) in estado.times.iter_mut().enumerate() {
+        time.tatica = TaticaEmJogo::new(world, regras, &inscritos[i], &inscritos[1 - i]);
+        time.recalcular(em_campo_max);
+    }
+    Ok(())
+}
+
+/// A fala do intervalo e a reacao de cada um em campo.
+fn dar_prelecao(
+    seed: u64,
+    estado: &mut MatchState,
+    lado: usize,
+    fala: Prelecao,
+) -> Result<Vec<GameEventKind>, CoreError> {
+    if estado.fase != MatchPhase::Intervalo {
+        return Err(recusa("prelecao so no intervalo"));
+    }
+    match estado.usuario.as_mut() {
+        Some(u) if !u.fez_prelecao => u.fez_prelecao = true,
+        _ => return Err(recusa("a prelecao ja foi feita")),
+    }
+    let saldo = i16::from(estado.times[lado].gols) - i16::from(estado.times[1 - lado].gols);
+    let mut rng = stream(estado, seed, PRELECAO, None);
+    let time = &estado.times[lado];
+    let ids: Vec<PlayerId> = time
+        .jogadores
+        .iter()
+        .chain(time.fora.iter().map(|f| &f.0))
+        .map(|j| j.id)
+        .collect();
+    let mut reacoes = BTreeMap::new();
+    let mut eventos = Vec::with_capacity(ids.len());
+    for id in ids {
+        let certa = match fala {
+            Prelecao::Elogiar => saldo >= 0,
+            Prelecao::CobrarIntensidade => saldo <= 0,
+            Prelecao::PedirCalma => {
+                saldo > 0 || estado.atuacoes.get(&id).is_some_and(|a| a.amarelos > 0)
+            }
+        };
+        let (animado, abalado) = if certa { FALA_CERTA } else { FALA_ERRADA };
+        let sorteio = rng.below(10_000)?;
+        let reacao = if sorteio < u32::from(animado) {
+            Reacao::Animado
+        } else if sorteio < u32::from(animado + abalado) {
+            Reacao::Abalado
+        } else {
+            Reacao::Indiferente
+        };
+        reacoes.insert(id, reacao);
+        eventos.push(GameEventKind::PrelecaoOuvida {
+            lance: estado.lance(lado, id),
+            reacao,
+        });
+    }
+    let em_campo_max = estado.leis.jogadores_em_campo;
+    let time = &mut estado.times[lado];
+    for j in time
+        .jogadores
+        .iter_mut()
+        .chain(time.fora.iter_mut().map(|f| &mut f.0))
+    {
+        match reacoes.get(&j.id) {
+            Some(Reacao::Animado) => j.animar(ANIMADO_BPS),
+            Some(Reacao::Abalado) => j.animar(ABALADO_BPS),
+            _ => {}
+        }
+    }
+    time.recalcular(em_campo_max);
+    Ok(eventos)
+}

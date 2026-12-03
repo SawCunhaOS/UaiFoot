@@ -16,12 +16,13 @@ use uaifoot_core::{
     World, aplicar_rodizio, autoescalar, definir_tatica, escalacao_automatica, escalacao_prevista,
     mover_na_grade,
 };
+use uaifoot_core::{MatchPause, MatchStepUntil};
 
 use crate::novo_jogo::{
     AtributosTecnicoDto, CoachDraftDto, NewGameOptionsDto, NewGamePreview, PackCompetitionDto,
     PrevisaoReputacao, VarChoiceDto,
 };
-use crate::session::{AdvanceOutcome, ModoAvanco, run_until};
+use crate::session::{AdvanceOutcome, MatchStepOutcome, ModoAvanco, run_until};
 use crate::views::calendar::CalendarRequest;
 use crate::{EngineError, GameSession};
 
@@ -591,6 +592,8 @@ pub enum AdvanceStopDto {
     Blocked,
     /// O dia fechou e um evento `Interrompe` pede que o avanco pare.
     Interrupt,
+    /// Dia de jogo do usuario: as partidas estao abertas e o dia nao fechou.
+    PreMatch,
 }
 
 /// Transicao de carreira disparada no dia fechado, quando a UI deve abrir uma rota dedicada.
@@ -613,18 +616,80 @@ pub struct AdvanceStepDto {
     /// Rota de transicao acionada pelo dia (`seasonEnd` ou `dismissal`).
     #[serde(default)]
     pub transition: Option<AdvanceTransitionDto>,
+    /// A partida do usuario, com `stop` = `preMatch`.
+    #[serde(default)]
+    pub match_id: Option<u32>,
+}
+
+/// Ate onde um passo ao vivo vai.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(tag = "type", content = "data", rename_all = "camelCase")]
+pub enum MatchStepUntilDto {
+    Minutes(u16),
+    End,
+}
+
+/// Como um passo ao vivo terminou.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(tag = "type", content = "data", rename_all = "camelCase")]
+pub enum MatchStepOutcomeDto {
+    /// Os passos pedidos foram jogados.
+    Played,
+    HalfTime,
+    #[serde(rename_all = "camelCase")]
+    Injury {
+        player_id: u32,
+        days: u16,
+    },
+    /// Todas as partidas acabaram e o dia fechou.
+    DayClosed(AdvanceStepDto),
+}
+
+/// [`GameSession::match_step`] no protocolo do host.
+pub fn match_step(
+    session: &mut GameSession,
+    until: MatchStepUntilDto,
+) -> Result<MatchStepOutcomeDto, EngineError> {
+    let until = match until {
+        MatchStepUntilDto::Minutes(n) => MatchStepUntil::Minutes(n),
+        MatchStepUntilDto::End => MatchStepUntil::End,
+    };
+    Ok(match session.match_step(until)? {
+        MatchStepOutcome::Pausa { motivo, .. } => match motivo {
+            MatchPause::Passos => MatchStepOutcomeDto::Played,
+            MatchPause::Intervalo => MatchStepOutcomeDto::HalfTime,
+            MatchPause::Lesao { jogador, dias } => MatchStepOutcomeDto::Injury {
+                player_id: jogador.0,
+                days: dias,
+            },
+        },
+        MatchStepOutcome::Fechado(fim) => {
+            MatchStepOutcomeDto::DayClosed(passo_do_dia(session, Some(fim)))
+        }
+    })
 }
 
 /// Roda um dia por `run_until`, deixando a data do mundo como a do passo. A
 /// thread do host chama isto uma vez por dia, o que da ao usuario o ponto de
 /// cancelamento entre os dias.
 pub fn advance_step(session: &mut GameSession) -> Result<AdvanceStepDto, EngineError> {
+    // ponytail: ate haver a tela da partida (Stories 7.6 e 7.7), avancar de novo
+    // no pre-jogo joga o dia ate o fim sem intervir
+    if session.dia_aberto().is_some() {
+        let fim = session.pular_partida()?;
+        return Ok(passo_do_dia(session, Some(fim)));
+    }
     let alvo = session.sim_state().world.data.add_days(1)?;
     let mut ultimo = None;
     run_until(session, ModoAvanco::AteData(alvo), |p| {
-        ultimo = Some(p);
+        ultimo = Some(p.resultado);
         ControlFlow::Continue(())
     })?;
+    Ok(passo_do_dia(session, ultimo))
+}
+
+/// O passo do protocolo a partir de como o dia terminou.
+fn passo_do_dia(session: &GameSession, resultado: Option<AdvanceOutcome>) -> AdvanceStepDto {
     let world = &session.sim_state().world;
     let user_coach = world.tecnico_do_usuario();
     let detect_transition = |eventos: &[uaifoot_core::GameEvent]| -> Option<AdvanceTransitionDto> {
@@ -646,7 +711,8 @@ pub fn advance_step(session: &mut GameSession) -> Result<AdvanceStepDto, EngineE
         }
         None
     };
-    let (autosave_due, stop, transition) = match ultimo.map(|p| p.resultado) {
+    let mut match_id = None;
+    let (autosave_due, stop, transition) = match resultado {
         Some(AdvanceOutcome::DiaFechado {
             eventos,
             autosave_devido,
@@ -664,14 +730,19 @@ pub fn advance_step(session: &mut GameSession) -> Result<AdvanceStepDto, EngineE
             (autosave_devido, Some(AdvanceStopDto::Interrupt), tr)
         }
         Some(AdvanceOutcome::Bloqueado(_)) => (false, Some(AdvanceStopDto::Blocked), None),
+        Some(AdvanceOutcome::PreMatch(partida)) => {
+            match_id = Some(partida.0);
+            (false, Some(AdvanceStopDto::PreMatch), None)
+        }
         None => (false, None, None),
     };
-    Ok(AdvanceStepDto {
+    AdvanceStepDto {
         date: format_date(session.sim_state().world.data),
         autosave_due,
         stop,
         transition,
-    })
+        match_id,
+    }
 }
 
 /// Chaves de `View` suportadas por `GameClient.jogo.view(key)`.
@@ -999,6 +1070,8 @@ pub fn export_types() -> Types {
         .register::<AdvanceStopDto>()
         .register::<AdvanceTransitionDto>()
         .register::<AdvanceStepDto>()
+        .register::<MatchStepUntilDto>()
+        .register::<MatchStepOutcomeDto>()
         .register::<ViewKey>()
         .register::<AboutView>()
         .register::<crate::views::home::HomeClubDto>()
@@ -1375,7 +1448,11 @@ pub fn apply_user_command_dto(
         UserCommandDto::EscolherClube { club_id } => session.send(UserCommand::EscolherClube {
             clube: ClubId(club_id),
         }),
-        UserCommandDto::AvancarDia => session.advance().map(|_| ()),
+        // o comando fecha o dia: num dia de jogo do usuario, joga ate o fim
+        UserCommandDto::AvancarDia => match session.advance()? {
+            AdvanceOutcome::PreMatch(_) => session.pular_partida().map(|_| ()),
+            _ => Ok(()),
+        },
         UserCommandDto::DefinirNumero { player_id, numero } => {
             let clube = clube_do_usuario(session)?;
             session.send(UserCommand::DefinirNumero {

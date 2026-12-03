@@ -2,12 +2,12 @@
 
 use crate::{
     AberturaDeLigas, Atuacao, Career, CoachRanking, Command, CoreError, DailyRecovery,
-    EventPriority, Fixture, GameEvent, GameEventKind, InboxStatus, MatchId, MatchInput, OrderKey,
-    PostMatchRecovery, Ref, RegistroDeLigas, Stage, System, SystemTag, UserCommand, Virada, World,
-    apply, apply_stage_batch, comandos_convocar, comandos_de_convocacao, compute_match_ratings,
-    delegacoes_do_dia, desempate_da_partida, escalar, escalar_arbitro, limite_de_trocas,
-    par_map_sorted, partidas_do_dia, politica_padrao_item, queda_condicao,
-    request_contract_renewal, request_resignation, simular,
+    EventPriority, Fixture, GameEvent, GameEventKind, InboxStatus, MatchId, MatchInput,
+    MatchResult, OrderKey, PostMatchRecovery, Ref, RegistroDeLigas, Stage, System, SystemTag,
+    UserCommand, Virada, World, apply, apply_stage_batch, comandos_convocar,
+    comandos_de_convocacao, compute_match_ratings, delegacoes_do_dia, desempate_da_partida,
+    escalar, escalar_arbitro, limite_de_trocas, par_map_sorted, partidas_do_dia,
+    politica_padrao_item, queda_condicao, request_contract_renewal, request_resignation, simular,
 };
 
 impl Stage {
@@ -44,19 +44,32 @@ impl Stage {
 ///
 /// Em caso de erro o mundo fica pela metade; o `advance` do engine descarta.
 pub fn run_day(world: &mut World, systems: &[&dyn System]) -> Result<Vec<GameEvent>, CoreError> {
-    let date = world.data;
     let mut events = Vec::new();
-    let mut seq = 0..=u32::MAX;
-    for stage in Stage::ALL {
+    run_stages(world, systems, &Stage::ALL, &mut events)?;
+    close_day(world, &events)?;
+    Ok(events)
+}
+
+/// Roda as `stages` do dia, juntando os eventos aos de `events` (a numeracao
+/// continua dali). O dia pode parar entre duas etapas e retomar depois.
+pub fn run_stages(
+    world: &mut World,
+    systems: &[&dyn System],
+    stages: &[Stage],
+    events: &mut Vec<GameEvent>,
+) -> Result<(), CoreError> {
+    let date = world.data;
+    for &stage in stages {
         if !stage.applies(world) {
             continue;
         }
         let batch = collect(world, stage, systems)?;
         let emitted = apply_stage_batch(world, batch)?;
+        let seq = u32::try_from(events.len()).unwrap_or(u32::MAX)..=u32::MAX;
         events.extend(
             emitted
                 .into_iter()
-                .zip(seq.by_ref())
+                .zip(seq)
                 .map(|((priority, kind), seq)| GameEvent {
                     date,
                     minute: kind.minuto(),
@@ -66,9 +79,14 @@ pub fn run_day(world: &mut World, systems: &[&dyn System]) -> Result<Vec<GameEve
                 }),
         );
     }
-    apply(world, Command::GravarEventos(events.clone()))?;
+    Ok(())
+}
+
+/// Grava os eventos do dia e avanca a data.
+pub fn close_day(world: &mut World, events: &[GameEvent]) -> Result<(), CoreError> {
+    apply(world, Command::GravarEventos(events.to_vec()))?;
     apply(world, Command::AdvanceDate)?;
-    Ok(events)
+    Ok(())
 }
 
 /// A leitura da barreira: todos os sistemas da etapa veem o mesmo `&World` e os
@@ -174,6 +192,8 @@ impl System for UserCommands {
             UserCommand::PedirDemissao { confirmado } => coach
                 .and_then(|c| request_resignation(world, c, *confirmado).ok())
                 .unwrap_or_default(),
+            // nunca entra na fila
+            UserCommand::AoVivo(_) => Vec::new(),
             // conferida ao entrar na fila; o que a regra recusar agora some
             UserCommand::Convocar(lista) => comandos_convocar(world, lista).unwrap_or_default(),
         });
@@ -267,6 +287,10 @@ impl System for MatchDay {
     }
 
     fn run(&self, world: &World) -> Vec<Command> {
+        // jogadas ao vivo: so falta registrar
+        if let Some(dia) = &world.dia_aberto {
+            return dia.comandos();
+        }
         par_map_sorted(&partidas_do_dia(world), |(id, fixture)| {
             jogar(world, self.seed, *id, fixture)
         })
@@ -276,48 +300,68 @@ impl System for MatchDay {
     }
 }
 
+/// O que a partida marcada leva a campo hoje.
+pub(crate) fn entrada_da_partida(
+    world: &World,
+    seed: u64,
+    partida: MatchId,
+    fixture: &Fixture,
+) -> Result<MatchInput, CoreError> {
+    let competicao = fixture.fase.map(|f| f.competicao);
+    let regras = world.conjunto(&fixture.regras)?;
+    let desempate = desempate_da_partida(world, partida, fixture)?;
+    Ok(MatchInput {
+        partida,
+        data: fixture.data,
+        tipo: fixture.tipo,
+        mandante: escalar(world, fixture.mandante, regras)?,
+        visitante: escalar(world, fixture.visitante, regras)?,
+        caos: world.opcoes.caos,
+        regras: fixture.regras.clone(),
+        limite_trocas: limite_de_trocas(fixture.tipo),
+        // pack sem quadro: o apito e a verdade
+        arbitro: escalar_arbitro(world, seed, competicao, fixture.data, partida).ok(),
+        competicao,
+        tiebreak: desempate.tiebreak,
+        prior_aggregate: desempate.prior_aggregate,
+        campo_neutro: desempate.campo_neutro,
+    })
+}
+
 /// O resultado e os lances de uma partida do calendario.
 // ponytail: sem os dois times no minimo das Leis a partida fica sem resultado e
 // vira um evento, para o dia nao travar o save
 fn jogar(world: &World, seed: u64, partida: MatchId, fixture: &Fixture) -> Vec<Command> {
+    let simulada = entrada_da_partida(world, seed, partida, fixture)
+        .and_then(|input| simular(world, &input, seed));
+    match simulada {
+        Ok((resultado, eventos, atuacoes)) => {
+            comandos_da_partida(partida, Some((resultado, &eventos, atuacoes)))
+        }
+        Err(_) => comandos_da_partida(partida, None),
+    }
+}
+
+/// Os comandos que registram uma partida jogada; `None`: nao realizada.
+pub(crate) fn comandos_da_partida(
+    partida: MatchId,
+    jogada: Option<(MatchResult, &[GameEventKind], Vec<Atuacao>)>,
+) -> Vec<Command> {
     let emitir = |kind| Command::Emit {
         priority: EventPriority::Silencioso,
         kind,
     };
-    let competicao = fixture.fase.map(|f| f.competicao);
-    let simulada = world.conjunto(&fixture.regras).and_then(|regras| {
-        let desempate = desempate_da_partida(world, partida, fixture)?;
-        let input = MatchInput {
-            partida,
-            data: fixture.data,
-            tipo: fixture.tipo,
-            mandante: escalar(world, fixture.mandante, regras)?,
-            visitante: escalar(world, fixture.visitante, regras)?,
-            caos: world.opcoes.caos,
-            regras: fixture.regras.clone(),
-            limite_trocas: limite_de_trocas(fixture.tipo),
-            // pack sem quadro: o apito e a verdade
-            arbitro: escalar_arbitro(world, seed, competicao, fixture.data, partida).ok(),
-            competicao,
-            tiebreak: desempate.tiebreak,
-            prior_aggregate: desempate.prior_aggregate,
-            campo_neutro: desempate.campo_neutro,
-        };
-        simular(world, &input, seed)
-    });
-    match simulada {
-        Ok((resultado, eventos, atuacoes)) => {
-            let registro = Command::RegistrarResultado {
-                partida,
-                resultado,
-                atuacoes,
-            };
-            std::iter::once(registro)
-                .chain(eventos.into_iter().map(emitir))
-                .collect()
-        }
-        Err(_) => vec![emitir(GameEventKind::PartidaNaoRealizada { partida })],
-    }
+    let Some((resultado, eventos, atuacoes)) = jogada else {
+        return vec![emitir(GameEventKind::PartidaNaoRealizada { partida })];
+    };
+    let registro = Command::RegistrarResultado {
+        partida,
+        resultado,
+        atuacoes,
+    };
+    std::iter::once(registro)
+        .chain(eventos.iter().copied().map(emitir))
+        .collect()
 }
 
 /// Suspensoes, lesoes (ambas a partir de D+1), desgaste, notas e moral das

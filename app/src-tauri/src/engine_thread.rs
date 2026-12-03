@@ -196,6 +196,10 @@ impl EngineHandle {
                         }
                         EngineRequest::SnapshotForSave { reply } => {
                             let res = match &active_session {
+                                // o save com o dia aberto nao carrega
+                                Some(session) if session.dia_aberto().is_some() => {
+                                    Err(EngineError::MatchInProgress.into())
+                                }
                                 Some(session) => Ok(SaveSnapshot::from_parts(
                                     session.sim_state().clone(),
                                     session.replay_log().clone(),
@@ -532,6 +536,46 @@ mod tests {
         );
         assert!(handle.player_json(u32::MAX).is_err());
         Ok(())
+    }
+
+    fn pack_mini() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        let raiz = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/mini");
+        let mut files = uaifoot_engine::PackFiles::new();
+        let mut dirs = vec![raiz.clone()];
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(dir)? {
+                let path = entry?.path();
+                if path.is_dir() {
+                    dirs.push(path);
+                } else {
+                    let nome = path.strip_prefix(&raiz)?.to_string_lossy().into_owned();
+                    files.insert(nome, std::fs::read(&path)?);
+                }
+            }
+        }
+        Ok(uaifoot_engine::build_pack(&files)?.0)
+    }
+
+    #[test]
+    fn snapshot_for_save_is_refused_while_a_match_day_is_open()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let handle = EngineHandle::spawn()?;
+        handle.new_game_json(
+            r#"{"packId":"","seed":"42","modo":"livre"}"#.to_owned(),
+            pack_mini()?,
+        )?;
+        handle.send_command_json(r#"{"type":"escolherClube","data":{"clubId":0}}"#.to_owned())?;
+        for _ in 0..366 {
+            let step: serde_json::Value = serde_json::from_str(&handle.advance_step_json()?)?;
+            if step["stop"] == "preMatch" {
+                assert!(matches!(
+                    handle.snapshot_for_save(),
+                    Err(EngineThreadError::Engine(EngineError::MatchInProgress))
+                ));
+                return Ok(());
+            }
+        }
+        Err("sem jogo do usuario em um ano".into())
     }
 
     #[test]

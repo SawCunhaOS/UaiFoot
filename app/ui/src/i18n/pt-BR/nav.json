@@ -52,7 +52,8 @@
     "progressStarting": "Preparando o avanço...",
     "autosaved": "Jogo salvo automaticamente.",
     "autosaveFailed": "Não foi possível gravar o autosave.",
-    "failed": "Não foi possível avançar o tempo."
+    "failed": "Não foi possível avançar o tempo.",
+    "preMatch": "Dia de jogo: avance de novo para jogar a partida."
   },
   "shortcuts": {
     "modalTitle": "Atalhos de teclado",

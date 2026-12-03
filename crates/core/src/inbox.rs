@@ -39,7 +39,7 @@ pub enum Motivo {
     Cansaco,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum Resposta {
     Manter,
     Substituir { sai: PlayerId, entra: PlayerId },
@@ -71,7 +71,7 @@ pub struct Delegacoes {
 
 /// O clube e a selecao (como `ClubId` da nacao) do tecnico do usuario, pelos
 /// contratos vigentes em `dia`.
-fn vinculos_do_usuario(world: &World, dia: Date) -> (Option<ClubId>, Option<ClubId>) {
+pub(crate) fn vinculos_do_usuario(world: &World, dia: Date) -> (Option<ClubId>, Option<ClubId>) {
     let Some(coach) = world.tecnico_do_usuario() else {
         return (None, None);
     };

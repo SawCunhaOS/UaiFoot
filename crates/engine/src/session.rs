@@ -2,21 +2,22 @@
 
 use std::ops::ControlFlow;
 
-use uaifoot_core::rules::Posture;
+use uaifoot_core::rules::{FormationId, PlayStyle, Posture};
 use uaifoot_core::{
-    AberturaDeLigas, Career, ClubId, Command, Date, EventPriority, FixedSaveOptions, GameEvent,
-    InboxItemId, LimiteTrocas, Lineup, MatchDay, MatchId, MatchInput, MatchResult, ModoJogo,
-    OpcaoAjustavel, PlayerMatchRating, SimState, Stage, TiebreakMode, TipoPartida, UserCommand,
-    Virada, World, apply, check_options, compute_match_ratings_for_result, default_systems,
-    escalar, escalar_arbitro, forca_efetiva_posicao, par_map_sorted, run_day, simular,
+    AberturaDeLigas, Career, ClubId, ComandoAoVivo, Command, Date, DiaAberto, EventPriority,
+    FixedSaveOptions, GameEvent, GameEventKind, InboxItemId, LimiteTrocas, Lineup, MatchDay,
+    MatchId, MatchInput, MatchPause, MatchResult, MatchStepUntil, ModoJogo, OpcaoAjustavel,
+    PlayerMatchRating, SimState, Stage, TiebreakMode, TipoPartida, UserCommand, Virada, World,
+    apply, check_options, close_day, compute_match_ratings_for_result, default_systems, escalar,
+    escalar_arbitro, forca_efetiva_posicao, par_map_sorted, partida_ao_vivo, run_stages, simular,
 };
+use uaifoot_core::{AtributosTecnico, Licenca, Money, NationId, Prelecao, Pretensoes};
 use uaifoot_save::{ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveFile};
 
 use crate::views::tactics_view;
 use crate::{EngineError, FichaDto};
 
-/// Como um [`GameSession::advance`] terminou. Bloqueios, pre-jogo e
-/// interruptores entram como novas variantes.
+/// Como um [`GameSession::advance`] terminou.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum AdvanceOutcome {
     DiaFechado {
@@ -33,6 +34,22 @@ pub enum AdvanceOutcome {
         eventos: Vec<GameEvent>,
         autosave_devido: bool,
     },
+    /// Dia de jogo do usuario: as partidas da data estao abertas, paradas antes
+    /// do `MatchDay`, e seguem por [`GameSession::match_step`].
+    PreMatch(MatchId),
+}
+
+/// Como um [`GameSession::match_step`] terminou.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum MatchStepOutcome {
+    /// O dia continua aberto; `eventos` sao os lances novos de todos os jogos.
+    Pausa {
+        motivo: MatchPause,
+        eventos: Vec<GameEventKind>,
+    },
+    /// Todas as partidas acabaram e o dia fechou: [`AdvanceOutcome::DiaFechado`]
+    /// ou [`AdvanceOutcome::Para`].
+    Fechado(AdvanceOutcome),
 }
 
 impl AdvanceOutcome {
@@ -50,6 +67,7 @@ impl AdvanceOutcome {
                 ..
             } => Ok((eventos, autosave_devido)),
             Self::Bloqueado(ids) => Err(EngineError::Bloqueado(ids)),
+            Self::PreMatch(_) => Err(EngineError::MatchInProgress),
         }
     }
 }
@@ -109,23 +127,50 @@ impl GameSession {
         &self.log
     }
 
+    /// As partidas abertas do dia, se ha um [`AdvanceOutcome::PreMatch`] em curso.
+    pub fn dia_aberto(&self) -> Option<&DiaAberto> {
+        self.state.world.dia_aberto.as_deref()
+    }
+
     /// Enfileira um comando do usuario, consumido no proximo [`Self::advance`].
+    /// Um [`UserCommand::AoVivo`] vale na hora, no minuto atual da partida
+    /// aberta; com ela aberta, so ele e aceito (o pos-jogo pode invalidar o que
+    /// entrasse na fila).
     pub fn send(&mut self, comando: UserCommand) -> Result<(), EngineError> {
         let stamp = self.stamp();
         let base = self.new_base();
-        apply(&mut self.state.world, Command::Enqueue(comando.clone()))?;
+        let escrita = match &comando {
+            UserCommand::AoVivo(_) if self.dia_aberto().is_none() => {
+                return Err(EngineError::NoOpenMatch);
+            }
+            UserCommand::AoVivo(c) => self.intervencao(c.clone()),
+            _ if self.dia_aberto().is_some() => return Err(EngineError::MatchInProgress),
+            _ => Command::Enqueue(comando.clone()),
+        };
+        apply(&mut self.state.world, escrita)?;
         self.record(base, stamp, ReplayAction::Send(comando));
         Ok(())
     }
 
     /// Carimbo de uma entrada recebida agora.
     fn stamp(&self) -> ReplayStamp {
-        // entre dois `advance` a entrada vale a partir da primeira etapa; o
-        // minuto so muda com a partida ao vivo (Story 7.5)
+        // entre dois `advance` a entrada vale a partir da primeira etapa; com a
+        // partida aberta, no passo atual do `MatchDay`
+        let (etapa, minuto) = match self.dia_aberto() {
+            Some(dia) => (Stage::MatchDay, dia.passos),
+            None => (Stage::ComandosDoUsuario, 0),
+        };
         ReplayStamp {
             data: self.state.world.data,
-            etapa: Stage::ComandosDoUsuario,
-            minuto: 0,
+            etapa,
+            minuto,
+        }
+    }
+
+    fn intervencao(&self, comando: ComandoAoVivo) -> Command {
+        Command::Intervir {
+            seed: self.state.opcoes_fixas.seed,
+            comando,
         }
     }
 
@@ -217,35 +262,129 @@ impl GameSession {
         })
     }
 
-    /// Simula um dia. Em caso de erro o estado nao muda.
+    /// Simula um dia. No dia de jogo do usuario para antes do `MatchDay` com
+    /// [`AdvanceOutcome::PreMatch`]; enquanto ele estiver aberto, devolve o mesmo
+    /// sem mudar nada. Em caso de erro o estado nao muda.
     pub fn advance(&mut self) -> Result<AdvanceOutcome, EngineError> {
+        if let Some(dia) = self.dia_aberto() {
+            return Ok(AdvanceOutcome::PreMatch(dia.partida));
+        }
         // antes de qualquer etapa: pendencia urgente nao deixa simular nada
         let bloqueio = self.state.world.inbox_bloqueante();
         if !bloqueio.is_empty() {
             return Ok(AdvanceOutcome::Bloqueado(bloqueio));
         }
+        let stamp = self.stamp();
         // ponytail: copia o mundo inteiro por dia para o dia ser atomico; trocar
         // por desfazer ou arenas copy-on-write se o benchmark do NFR-1 pedir
         let mut world = self.state.world.clone();
-        let partidas = MatchDay {
-            seed: self.state.opcoes_fixas.seed,
-        };
-        let abertura = AberturaDeLigas {
-            seed: partidas.seed,
-        };
-        let virada = Virada {
-            seed: abertura.seed,
-        };
-        let carreira = Career {
-            seed: partidas.seed,
-        };
-        let systems = default_systems(&partidas, &abertura, &virada, &carreira);
-        let eventos = run_day(&mut world, &systems)?;
-        let autosave_devido = world.dias_desde_autosave >= u32::from(world.opcoes.autosave_dias);
+        let mut eventos = Vec::new();
+        let (antes, depois) = Stage::ALL.split_at(1);
+        self.rodar(&mut world, antes, &mut eventos)?;
+        let seed = self.state.opcoes_fixas.seed;
+        if let Some(partida) = partida_ao_vivo(&world, world.data)
+            && let Some(dia) = DiaAberto::abrir(&world, seed, partida, eventos.clone())?
+        {
+            apply(&mut world, Command::GravarDiaAberto(Some(Box::new(dia))))?;
+            self.commit(world, stamp, ReplayAction::Advance);
+            return Ok(AdvanceOutcome::PreMatch(partida));
+        }
+        self.rodar(&mut world, depois, &mut eventos)?;
+        self.fechar(world, eventos, stamp, ReplayAction::Advance)
+    }
+
+    /// Avanca juntas as partidas do dia aberto ate `until`, parando antes no
+    /// intervalo e numa lesao do usuario. Acabadas todas, roda o resto do dia.
+    /// Em caso de erro o estado nao muda.
+    pub fn match_step(&mut self, until: MatchStepUntil) -> Result<MatchStepOutcome, EngineError> {
+        let mut dia = self.dia_aberto().ok_or(EngineError::NoOpenMatch)?.clone();
+        // nada a jogar: nao entra no log
+        if until == MatchStepUntil::Minutes(0) {
+            return Ok(MatchStepOutcome::Pausa {
+                motivo: MatchPause::Passos,
+                eventos: Vec::new(),
+            });
+        }
+        let seed = self.state.opcoes_fixas.seed;
         let stamp = self.stamp();
+        let mut eventos = Vec::new();
+        let mut restam = match until {
+            MatchStepUntil::Minutes(n) => Some(n),
+            MatchStepUntil::End => None,
+        };
+        let mut motivo = MatchPause::Passos;
+        while !dia.encerrado() && restam != Some(0) {
+            let (novo, lances, pausa) = dia.passo(&self.state.world, seed);
+            dia = novo;
+            eventos.extend(lances);
+            restam = restam.map(|n| n - 1);
+            if let Some(pausa) = pausa {
+                motivo = pausa;
+                break;
+            }
+        }
+        let acabou = dia.encerrado();
+        let do_dia = dia.eventos_do_dia.clone();
+        let gravar = Command::GravarDiaAberto(Some(Box::new(dia)));
+        let action = ReplayAction::MatchStep(until);
+        if !acabou {
+            let base = self.new_base();
+            apply(&mut self.state.world, gravar)?;
+            self.record(base, stamp, action);
+            return Ok(MatchStepOutcome::Pausa { motivo, eventos });
+        }
+        let mut world = self.state.world.clone();
+        apply(&mut world, gravar)?;
+        let mut do_dia = do_dia;
+        self.rodar(&mut world, &Stage::ALL[1..], &mut do_dia)?;
+        Ok(MatchStepOutcome::Fechado(
+            self.fechar(world, do_dia, stamp, action)?,
+        ))
+    }
+
+    /// Leva o dia aberto ate o fim sem intervir (a politica padrao responde as
+    /// pausas) e o fecha.
+    pub fn pular_partida(&mut self) -> Result<AdvanceOutcome, EngineError> {
+        loop {
+            if let MatchStepOutcome::Fechado(fim) = self.match_step(MatchStepUntil::End)? {
+                return Ok(fim);
+            }
+        }
+    }
+
+    fn rodar(
+        &self,
+        world: &mut World,
+        etapas: &[Stage],
+        eventos: &mut Vec<GameEvent>,
+    ) -> Result<(), EngineError> {
+        let seed = self.state.opcoes_fixas.seed;
+        let partidas = MatchDay { seed };
+        let abertura = AberturaDeLigas { seed };
+        let virada = Virada { seed };
+        let carreira = Career { seed };
+        let systems = default_systems(&partidas, &abertura, &virada, &carreira);
+        Ok(run_stages(world, &systems, etapas, eventos)?)
+    }
+
+    /// Troca o mundo pelo novo e anota a entrada que o produziu.
+    fn commit(&mut self, world: World, stamp: ReplayStamp, action: ReplayAction) {
         let base = self.new_base();
         self.state.world = world;
-        self.record(base, stamp, ReplayAction::Advance);
+        self.record(base, stamp, action);
+    }
+
+    /// Fecha o dia ja simulado e classifica o resultado.
+    fn fechar(
+        &mut self,
+        mut world: World,
+        eventos: Vec<GameEvent>,
+        stamp: ReplayStamp,
+        action: ReplayAction,
+    ) -> Result<AdvanceOutcome, EngineError> {
+        close_day(&mut world, &eventos)?;
+        let autosave_devido = world.dias_desde_autosave >= u32::from(world.opcoes.autosave_dias);
+        self.commit(world, stamp, action);
         // o dia ja esta fechado por inteiro: so agora o interruptor para o avanco
         let interruptor = eventos
             .iter()
@@ -270,6 +409,7 @@ impl GameSession {
         &mut self,
         gravar: impl FnOnce(&[u8]) -> Result<(), E>,
     ) -> Result<(), E> {
+        self.sem_partida_aberta()?;
         let anterior = self.state.world.dias_desde_autosave;
         apply(&mut self.state.world, Command::ZerarDiasDesdeAutosave).map_err(EngineError::from)?;
         let log = std::mem::take(&mut self.log);
@@ -286,6 +426,7 @@ impl GameSession {
     // ponytail: se a gravacao falhar o contador e o log ja foram zerados (o proximo
     // autosave sai no proximo intervalo); desfazer exige reconciliar o log novo
     pub fn autosave_snapshot(&mut self) -> Result<(SimState, ReplayLog), EngineError> {
+        self.sem_partida_aberta()?;
         apply(&mut self.state.world, Command::ZerarDiasDesdeAutosave)?;
         Ok((self.state.clone(), std::mem::take(&mut self.log)))
     }
@@ -295,8 +436,17 @@ impl GameSession {
         Ok(uaifoot_save::compute_content_hash(&self.state)?)
     }
 
-    /// Bytes do `.uaifoot`, com o log de replay; nao muda o estado.
+    fn sem_partida_aberta(&self) -> Result<(), EngineError> {
+        match self.dia_aberto() {
+            Some(_) => Err(EngineError::MatchInProgress),
+            None => Ok(()),
+        }
+    }
+
+    /// Bytes do `.uaifoot`, com o log de replay; nao muda o estado. Recusado com
+    /// partida aberta.
     pub fn save(&self) -> Result<Vec<u8>, EngineError> {
+        self.sem_partida_aberta()?;
         // ponytail: copia estado e log para montar o `SaveFile`; emprestar se o
         // tempo de save pesar
         let mut save = SaveFile::new(self.state.clone(), env!("CARGO_PKG_VERSION"))?;
@@ -624,7 +774,8 @@ pub fn new_game_com_ficha(
     Ok(GameSession::from_sim_state(state))
 }
 
-/// O unico laco multi-dia; para num [`AdvanceOutcome::Bloqueado`] ou, com o dia
+/// O unico laco multi-dia; para num [`AdvanceOutcome::Bloqueado`], num
+/// [`AdvanceOutcome::PreMatch`] ou, com o dia
 /// fechado, num [`AdvanceOutcome::Para`] (depois de avisar `progresso`). Chama `progresso` depois de cada dia; um
 /// `ControlFlow::Break` cancela ali, com o dia ja fechado. Devolve quantos dias
 /// foram simulados (zero se o alvo nao esta no futuro).
@@ -637,15 +788,19 @@ pub fn run_until(
     let mut dias_concluidos = 0;
     while session.state.world.data < alvo {
         let resultado = session.advance()?;
-        let bloqueado = matches!(resultado, AdvanceOutcome::Bloqueado(_));
-        dias_concluidos += u32::from(!bloqueado);
+        // nem barrado nem em pre-jogo o dia fecha
+        let aberto = matches!(
+            resultado,
+            AdvanceOutcome::Bloqueado(_) | AdvanceOutcome::PreMatch(_)
+        );
+        dias_concluidos += u32::from(!aberto);
         let passo = Progresso {
             data: session.state.world.data,
             dias_concluidos,
             resultado,
         };
         let para = matches!(passo.resultado, AdvanceOutcome::Para { .. });
-        if progresso(passo).is_break() || bloqueado || para {
+        if progresso(passo).is_break() || aberto || para {
             break;
         }
     }
@@ -678,6 +833,7 @@ pub fn replay(save: SaveFile) -> Result<GameSession, EngineError> {
         let applied = match entry.action {
             ReplayAction::Send(comando) => session.send(comando),
             ReplayAction::Advance => session.advance().map(drop),
+            ReplayAction::MatchStep(until) => session.match_step(until).map(drop),
         };
         applied.map_err(|e| EngineError::ReplayEntrada {
             indice,
@@ -691,8 +847,7 @@ pub fn replay(save: SaveFile) -> Result<GameSession, EngineError> {
 }
 
 /// Um passo da sessao de referencia. As partidas do calendario ja sao jogadas
-/// pelos dias avancados; epicos futuros acrescentam variantes (`match_step`,
-/// competicoes) e passos em [`ReferenceSessionSpec::epic1_default`].
+/// pelos dias avancados; as do usuario, ate o fim sem intervir.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ReferenceStep {
     AdvanceDays(u16),
@@ -709,12 +864,17 @@ pub enum ReferenceStep {
     },
     /// Reproduz o log do save atual; falha se o hash divergir.
     VerifyReplayMatchesCurrent,
+    /// Avanca ate o pre-jogo do usuario e joga ao vivo, mudando a postura,
+    /// trocando um atleta e falando no intervalo.
+    LiveMatch,
 }
 
 /// A sessao que todas as plataformas executam e cujo hash final o CI compara.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ReferenceSessionSpec {
     pub seed: u64,
+    /// `Some`: jogo no modo livre, com tecnico do usuario e este clube.
+    pub clube: Option<ClubId>,
     pub steps: Vec<ReferenceStep>,
 }
 
@@ -728,6 +888,7 @@ impl ReferenceSessionSpec {
         };
         Self {
             seed: 42,
+            clube: None,
             steps: vec![
                 AdvanceDays(30),
                 SendCommand(UserCommand::DefinirOpcao(OpcaoAjustavel::NivelCaos(7))),
@@ -748,6 +909,7 @@ impl ReferenceSessionSpec {
         };
         Self {
             seed: 42,
+            clube: None,
             steps: vec![
                 AdvanceDays(40),
                 ApplyTactic {
@@ -762,6 +924,44 @@ impl ReferenceSessionSpec {
             ],
         }
     }
+
+    /// A de [`Self::epic2_default`] com o usuario no comando de um clube e uma
+    /// partida ao vivo com intervencoes; e o hash que o CI compara entre
+    /// plataformas.
+    pub fn epic7_live() -> Self {
+        let mut spec = Self::epic2_default();
+        spec.clube = Some(ClubId(0));
+        spec.steps.insert(0, ReferenceStep::LiveMatch);
+        spec
+    }
+}
+
+/// O tecnico das sessoes de referencia com usuario.
+fn ficha_de_referencia() -> FichaDto {
+    FichaDto {
+        nome: "Tecnico de Referencia".to_owned(),
+        idade: 45,
+        nacionalidade: NationId(0),
+        estado_natal: "MG".to_owned(),
+        passado: None,
+        licenca: Licenca::B,
+        estilo: PlayStyle::ToqueCurto,
+        formacao_preferida: FormationId("4-3-3".to_owned()),
+        pretensoes: Pretensoes {
+            salario: Money(5_000_000),
+            divisao_minima: 2,
+        },
+        apresentacao: String::new(),
+        selecao_alvo: None,
+        atributos: AtributosTecnico {
+            tatica: 8,
+            leitura_de_jogo: 6,
+            motivacao: 5,
+            gestao_de_elenco: 4,
+            desenvolvimento: 4,
+            negociacao: 3,
+        },
+    }
 }
 
 /// Executa `spec` num jogo novo e devolve o `content_hash` final.
@@ -772,10 +972,22 @@ pub fn run_reference_session(
     let opcoes_fixas = FixedSaveOptions {
         pack_id: String::new(),
         seed: spec.seed,
-        modo: ModoJogo::Carreira,
+        modo: match spec.clube {
+            Some(_) => ModoJogo::Livre,
+            None => ModoJogo::Carreira,
+        },
         selecao_alvo: None,
     };
-    let mut session = new_game(pack_bytes, spec.seed, opcoes_fixas)?;
+    let mut session = match spec.clube {
+        None => new_game(pack_bytes, spec.seed, opcoes_fixas)?,
+        Some(clube) => {
+            let ficha = ficha_de_referencia();
+            let mut session =
+                new_game_com_ficha(pack_bytes, spec.seed, opcoes_fixas, "padrao", ficha)?;
+            session.send(UserCommand::EscolherClube { clube })?;
+            session
+        }
+    };
     for step in &spec.steps {
         match step {
             ReferenceStep::AdvanceDays(days) => advance_days(&mut session, *days)?,
@@ -803,6 +1015,7 @@ pub fn run_reference_session(
                 // o cabecalho leva o hash atual, e `replay` o confere
                 replay(uaifoot_save::decode(&session.save()?)?)?;
             }
+            ReferenceStep::LiveMatch => play_live(&mut session)?,
         }
     }
     session.content_hash()
@@ -810,11 +1023,63 @@ pub fn run_reference_session(
 
 fn advance_days(session: &mut GameSession, days: u16) -> Result<(), EngineError> {
     let alvo = session.state.world.data.add_days(i32::from(days))?;
-    run_until(session, ModoAvanco::AteData(alvo), |_| {
-        ControlFlow::Continue(())
-    })?;
-    Ok(())
+    loop {
+        run_until(session, ModoAvanco::AteData(alvo), |_| {
+            ControlFlow::Continue(())
+        })?;
+        if session.dia_aberto().is_none() {
+            return Ok(());
+        }
+        session.pular_partida()?;
+    }
 }
+
+/// O passo [`ReferenceStep::LiveMatch`].
+fn play_live(session: &mut GameSession) -> Result<(), EngineError> {
+    // um ano sem jogo do usuario e sessao de referencia errada
+    for _ in 0..366 {
+        match session.advance()? {
+            AdvanceOutcome::PreMatch(_) => break,
+            AdvanceOutcome::Bloqueado(ids) => return Err(EngineError::Bloqueado(ids)),
+            _ => {}
+        }
+    }
+    session.match_step(MatchStepUntil::Minutes(10))?;
+    session.send(UserCommand::AoVivo(ComandoAoVivo::Postura(
+        Posture::Ofensiva,
+    )))?;
+    let dia = session.dia_aberto().ok_or(EngineError::NoOpenMatch)?;
+    let time = dia
+        .do_usuario()
+        .and_then(|s| s.usuario.as_ref().map(|u| &s.times[u.lado]))
+        .ok_or(EngineError::NoOpenMatch)?;
+    if let (Some(sai), Some(entra)) = (time.jogadores.last(), time.banco.last()) {
+        let (sai, entra) = (sai.id, entra.id);
+        session.send(UserCommand::AoVivo(ComandoAoVivo::Substituir {
+            sai,
+            entra,
+        }))?;
+    }
+    // ate o intervalo; uma lesao no caminho fica com a politica padrao
+    loop {
+        match session.match_step(MatchStepUntil::End)? {
+            MatchStepOutcome::Pausa {
+                motivo: MatchPause::Intervalo,
+                ..
+            } => break,
+            MatchStepOutcome::Pausa { .. } => {}
+            MatchStepOutcome::Fechado(_) => return Ok(()),
+        }
+    }
+    session.send(UserCommand::AoVivo(ComandoAoVivo::Prelecao(
+        Prelecao::CobrarIntensidade,
+    )))?;
+    session.pular_partida().map(drop)
+}
+
+#[cfg(test)]
+#[path = "session_live_tests.rs"]
+mod live_tests;
 
 #[cfg(test)]
 mod tests {

@@ -516,6 +516,18 @@ fn sim_save(
         // `parse_sim` garante um dos dois
         (None, None) => today,
     };
+    let pede_autosave = |resultado: &AdvanceOutcome| {
+        matches!(
+            resultado,
+            AdvanceOutcome::DiaFechado {
+                autosave_devido: true,
+                ..
+            } | AdvanceOutcome::Para {
+                autosave_devido: true,
+                ..
+            } | AdvanceOutcome::Bloqueado(_)
+        )
+    };
     let mut days = 0;
     loop {
         let mut due = false;
@@ -524,16 +536,7 @@ fn sim_save(
         // (evento `Interrompe`) e so uma pausa: o comando nao interativo segue
         days += pool.install(|| {
             run_until(&mut session, ModoAvanco::AteData(target), |p| {
-                due = matches!(
-                    p.resultado,
-                    AdvanceOutcome::DiaFechado {
-                        autosave_devido: true,
-                        ..
-                    } | AdvanceOutcome::Para {
-                        autosave_devido: true,
-                        ..
-                    } | AdvanceOutcome::Bloqueado(_)
-                );
+                due = pede_autosave(&p.resultado);
                 retomar = due || matches!(p.resultado, AdvanceOutcome::Para { .. });
                 if retomar {
                     ControlFlow::Break(())
@@ -542,6 +545,12 @@ fn sim_save(
                 }
             })
         })?;
+        // dia de jogo do usuario: o comando nao interativo joga ate o fim
+        if session.dia_aberto().is_some() {
+            due = pede_autosave(&pool.install(|| session.pular_partida())?);
+            days += 1;
+            retomar = true;
+        }
         if !retomar {
             break;
         }

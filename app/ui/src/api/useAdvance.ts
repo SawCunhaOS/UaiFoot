@@ -161,7 +161,7 @@ export function useAdvance(): AdvanceController {
               break;
             }
             const step = await advanceStep();
-            if (step.stop !== 'blocked') {
+            if (step.stop !== 'blocked' && step.stop !== 'preMatch') {
               dias += 1;
             }
             setDate(isoToBr(step.date));
@@ -189,6 +189,10 @@ export function useAdvance(): AdvanceController {
             }
             if (step.stop === 'blocked') {
               showToast('warning', t('advance.blockedStep'));
+            }
+            if (step.stop === 'preMatch') {
+              showToast('info', t('advance.preMatch'));
+              break;
             }
             if (step.stop === 'interrupt' || step.stop === 'blocked') {
               await navigate({ to: '/caixa-entrada' });

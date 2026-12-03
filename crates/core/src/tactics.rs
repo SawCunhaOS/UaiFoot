@@ -120,7 +120,7 @@ pub fn fator_encaixe(
 }
 
 /// Multiplicadores de setor ja combinados, em pontos-base.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Setores {
     pub meio: u32,
     pub ataque: u32,
@@ -150,7 +150,7 @@ impl Setores {
 
 /// A tatica de um time numa partida, resolvida no apito inicial. O padrao e
 /// neutro.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct TaticaEmJogo {
     /// Encaixe, postura e estilos.
     time: Setores,
@@ -402,7 +402,7 @@ pub fn check_estrutura(world: &World, clube: ClubId, e: &Escalacao) -> Result<()
 
 /// Os estilos de um mesmo grupo se excluem: os tipos de marcacao, os de saida
 /// de bola, o contra-ataque e os corredores.
-fn grupo_do_estilo(estilo: PlayStyle) -> u8 {
+pub(crate) fn grupo_do_estilo(estilo: PlayStyle) -> u8 {
     match estilo {
         PlayStyle::MarcacaoAlta | PlayStyle::MarcacaoMedia | PlayStyle::MarcacaoBaixa => 0,
         PlayStyle::ToqueCurto | PlayStyle::BolaLonga => 1,

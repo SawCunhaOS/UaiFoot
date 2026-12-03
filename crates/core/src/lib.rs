@@ -44,7 +44,7 @@ pub use competitions::{
     gerar_rodadas_de_grupos, partidas_do_dia, plan_compaction, pontos_ponderados, resolve_tie,
     run_virada, select_def, sortear_chave,
 };
-pub use cycle::{MatchDay, PostMatch, default_systems, run_day};
+pub use cycle::{MatchDay, PostMatch, close_day, default_systems, run_day, run_stages};
 pub use entities::{
     AtributosTecnico, Attributes, BoardPressureState, Club, Coach, Confederation, Contract,
     Controle, Cores, DesempenhoTemporada, EmployerKind, Ficha, GoalkeeperAttrs, Licenca,
@@ -69,10 +69,11 @@ pub use living_world::{
     DailyRecovery, Entrada, Lesao, PostMatchRecovery, queda_condicao, sortear_lesao,
 };
 pub use match_sim::{
-    AdjudicationResult, Arbitro, Atuacao, EmCampo, LimiteTrocas, Lineup, MatchInput, MatchPhase,
-    MatchResult, MatchState, PlayCall, PlayTruth, PlayerMatchRating, RatingBreakdownItem,
-    RatingItemKind, Reserva, Shootout, ShootoutKickOutcome, ShootoutKickRecord, Sumula, Team,
-    TeamOutcome, TiebreakMode, VarAtivo, VarReviewMode, adjudicate_play, apto,
+    AdjudicationResult, Arbitro, Atuacao, ComandoAoVivo, DiaAberto, EmCampo, JogoAoVivo,
+    LimiteTrocas, Lineup, MatchInput, MatchPause, MatchPhase, MatchResult, MatchState,
+    MatchStepUntil, PlayCall, PlayTruth, PlayerMatchRating, Prelecao, RatingBreakdownItem,
+    RatingItemKind, Reacao, Reserva, Shootout, ShootoutKickOutcome, ShootoutKickRecord, Sumula,
+    Team, TeamOutcome, TiebreakMode, Usuario, VarAtivo, VarReviewMode, adjudicate_play, apto,
     assign_man_of_the_match, compute_match_ratings, compute_match_ratings_for_result,
     compute_match_ratings_from_state, compute_player_rating, simular, step_minute, team_outcome,
 };

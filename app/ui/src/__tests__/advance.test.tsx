@@ -167,6 +167,21 @@ describe('Avançar o tempo (Story 6.10)', () => {
     expect(screen.getByText('O avanço parou: há pendências urgentes na Caixa de entrada.')).toBeInTheDocument();
   });
 
+  it('dia de jogo para o avanço com aviso, sem contar o dia nem navegar', async () => {
+    const advanceStep = vi.fn(async () => day(1, { stop: 'preMatch', matchId: 1 }));
+    const { router, invalidate } = renderShell({ advanceStep });
+    // segura o refresh final para o modal ficar aberto com a contagem (zero dias: "preparando")
+    const refresh = deferred<void>();
+    invalidate.mockImplementation(() => refresh.promise);
+    fireEvent.click(await button());
+    expect(await screen.findByText('Dia de jogo: avance de novo para jogar a partida.')).toBeInTheDocument();
+    expect(screen.getByTestId('progress-modal-status')).toHaveTextContent('Preparando o avanço');
+    refresh.resolve();
+    await idle();
+    expect(advanceStep).toHaveBeenCalledTimes(1);
+    expect(router.state.location.pathname).toBe('/calendario');
+  });
+
   it('erro no passo mostra mensagem traduzida e libera nova tentativa', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const advanceStep = vi.fn(async (): Promise<AdvanceStepDto> => {

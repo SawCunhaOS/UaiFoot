@@ -20,6 +20,8 @@ export type AdvanceStepDto = {
 	stop: AdvanceStopDto | null,
 	/**  Rota de transicao acionada pelo dia (`seasonEnd` ou `dismissal`). */
 	transition?: AdvanceTransitionDto | null,
+	/**  A partida do usuario, com `stop` = `preMatch`. */
+	matchId?: number | null,
 };
 
 /**  Por que o avanco parou depois de um passo (`None`: o dia fechou normalmente). */
@@ -27,7 +29,9 @@ export type AdvanceStopDto =
 /**  Ha item urgente pendente: nada foi simulado. */
 "blocked" | 
 /**  O dia fechou e um evento `Interrompe` pede que o avanco pare. */
-"interrupt";
+"interrupt" | 
+/**  Dia de jogo do usuario: as partidas estao abertas e o dia nao fechou. */
+"preMatch";
 
 /**  Transicao de carreira disparada no dia fechado, quando a UI deve abrir uma rota dedicada. */
 export type AdvanceTransitionDto = "seasonEnd" | "dismissal";
@@ -359,6 +363,19 @@ export type MarkTargetDto = {
 	name: string,
 	pos: string,
 };
+
+/**  Como um passo ao vivo terminou. */
+export type MatchStepOutcomeDto = 
+/**  Os passos pedidos foram jogados. */
+{ type: "played" } | { type: "halfTime" } | { type: "injury"; data: {
+	playerId: number,
+	days: number,
+} } | 
+/**  Todas as partidas acabaram e o dia fechou. */
+{ type: "dayClosed"; data: AdvanceStepDto };
+
+/**  Ate onde um passo ao vivo vai. */
+export type MatchStepUntilDto = { type: "minutes"; data: number } | { type: "end" };
 
 export type MiniStandingRowDto = {
 	position: number,

@@ -510,7 +510,7 @@ fn settings_set_json_inner(next_json: &str) -> Result<(), WebError> {
 pub fn run_reference_session_hex(pack_bytes: &[u8]) -> Result<String, JsValue> {
     panic_guard::guard(|| {
         tracing::info!(bytes = pack_bytes.len(), "sessao de referencia");
-        let hash = run_reference_session(pack_bytes, &ReferenceSessionSpec::epic2_default())?;
+        let hash = run_reference_session(pack_bytes, &ReferenceSessionSpec::epic7_live())?;
         Ok(hash.iter().map(|b| format!("{b:02x}")).collect())
     })
 }

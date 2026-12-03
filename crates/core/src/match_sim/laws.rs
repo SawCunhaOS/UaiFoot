@@ -554,8 +554,7 @@ impl MatchState {
         if let Some(atuacao) = self.atuacoes.get_mut(&id) {
             atuacao.lesao_dias = dias;
         }
-        let motivo = Motivo::Lesao { jogador: id, dias };
-        match self.decidir(world, lado, motivo) {
+        match self.decidir_lesao(world, lado, id, dias) {
             Resposta::Substituir { sai, entra } => {
                 eventos.extend(self.substituir(world, seed, lado, sai, entra)?);
             }
@@ -580,6 +579,23 @@ impl MatchState {
                 motivo,
             },
         )
+    }
+
+    /// A politica padrao ou, no lado do usuario, a resposta dele. Sem resposta
+    /// ainda, anota a pendencia: quem avanca ao vivo descarta o minuto e
+    /// pergunta.
+    fn decidir_lesao(&mut self, world: &World, lado: usize, id: PlayerId, dias: u16) -> Resposta {
+        let padrao = self.decidir(world, lado, Motivo::Lesao { jogador: id, dias });
+        let Some(usuario) = self.usuario.as_mut().filter(|u| u.lado == lado) else {
+            return padrao;
+        };
+        match usuario.decisoes.get(&id) {
+            Some(resposta) => resposta.unwrap_or(padrao),
+            None => {
+                usuario.pendente.get_or_insert((id, dias));
+                padrao
+            }
+        }
     }
 
     /// Tira um atleta sem reposicao, confere o W.O. e garante um goleiro.
@@ -775,6 +791,14 @@ impl MatchState {
         eventos: &mut Vec<GameEventKind>,
     ) -> Result<(), CoreError> {
         for lado in 0..2 {
+            // quem ja mexeu no time cuida das proprias trocas por cansaco
+            if self
+                .usuario
+                .as_ref()
+                .is_some_and(|u| u.lado == lado && u.trocou)
+            {
+                continue;
+            }
             for _ in 0..TROCAS_POR_JANELA {
                 let Resposta::Substituir { sai, entra } =
                     self.decidir(world, lado, Motivo::Cansaco)

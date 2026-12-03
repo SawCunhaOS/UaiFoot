@@ -71,7 +71,7 @@ pub enum VarReviewMode {
 }
 
 /// As chaves da competicao numa partida com o VAR efetivo ligado.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct VarAtivo {
     pub semiautomatico: bool,
     pub escanteio: bool,
@@ -149,7 +149,7 @@ pub(super) enum Vies {
 }
 
 /// Os atributos do arbitro escalado.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Arbitro {
     pub precisao: u8,
     pub rigor_cartoes: u8,
