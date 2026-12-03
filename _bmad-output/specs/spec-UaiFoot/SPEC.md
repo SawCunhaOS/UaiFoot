@@ -141,7 +141,7 @@ sources:
 - **Offline (NFR-3):** nada remoto em tempo de jogo; sem conta e sem servidor.
 - **Save (NFR-4):** histórico completo só das 2 últimas temporadas, o resto vira resumo; nos 0.x, save de versão anterior é recusado com mensagem clara; a partir do 1.0.0, migração automática com backup.
 - **Acessibilidade (NFR-5):** tema claro/escuro, nada depende só de cor, contraste AA, escala de fonte, navegação completa por teclado, alvos ≥ 36 px (44 px nos principais).
-- **Tela (NFR-6):** desktop-first, janela mínima 1366×768, HiDPI.
+- **Tela (NFR-6):** web responsiva a partir de 360×640; desktop com janela mínima 1366×768; HiDPI (FR-50, AD-28).
 - **Idioma (NFR-7):** pt-BR no lançamento, com todos os textos externalizados.
 - **Reprodução de bugs (NFR-8):** relatório de erro com último autosave, log de comandos e log técnico deve reproduzir o problema.
 - **Plataformas:** navegador desktop, Windows (`.msi`) e Linux (`.AppImage`/`.deb`); a CLI é só ferramenta (simulação em massa, calibragem, `pack validate`), nunca interface de jogo.
@@ -156,7 +156,7 @@ sources:
 
 ## Non-goals
 
-- Multiplayer, partida em 2D, sistema de conquistas, versão mobile, macOS nativo (macOS usa o navegador).
+- Multiplayer, partida em 2D, sistema de conquistas, app nativo para celular, macOS nativo (macOS usa o navegador).
 - Simular ligas estrangeiras (o exterior entra só como jogadores e clubes gerados).
 - Calibragem realista: o caos é proposital (SM-C1: não aproximar dos números reais).
 - Edição de save.

@@ -8,6 +8,7 @@ Entregar a navegação e leitura completas do mundo vivo no navegador e no deskt
 
 ## Stories
 
+- Story 8.0: Adequação e modernização da UI/UX (primeira; as demais herdam AD-28)
 - Story 8.1: Tabela de dados avançada
 - Story 8.2: Competições: tabelas, zonas e artilharia
 - Story 8.3: Competições: grupos, chaves e seleção da rodada
@@ -25,7 +26,7 @@ Entregar a navegação e leitura completas do mundo vivo no navegador e no deskt
 - **Clubes, técnicos e carreira**: Listagem de clubes por divisão + Todas com busca e ficha (técnico, estádio/capacidade, posição, últimos jogos e elenco com Observar). Ranking mensal de técnicos recalculado no dia 1º (vitórias ponderadas, títulos, acessos, peso nas 2 últimas temporadas) e ficha com histórico. Carreira exibe os 6 atributos (1–20), contratos ativos (clube/seleção, salário, duração, multa bilateral, bônus, cláusulas), nota da temporada × esperado, ranking e ações de renovação/aumento ou demissão a ≤ 2 cliques com confirmação do efeito.
 - **Seleção e dupla função**: Sem cargo, mostrar seleção-alvo, reputação atual × exigida, situação do cargo e seleções observadoras. Empregado, convocar em data FIFA via tabela filtrável de elegíveis (incluindo estrangeiros gerados em `new_game`), desfalcando clubes em D+1 e afetando confiança ao convocar do próprio clube; em conflito, a seleção tem prioridade e o auxiliar assume o clube, salvo escolha explícita da partida.
 - **Tabelas, busca e feed**: Colunas escolhíveis, ordenação, filtros nomeados persistidos entre sessões, observados do save e comparação de 2–3 atletas. Busca global paginada agrupada por tipo e feed (temporada atual e anterior) filtrável por clube, competição e tipo, com prioridade `Interrompe | Feed | Silencioso` valendo no dia seguinte (`Silencioso` fora do ticker).
-- **Limites do `0.1` e garantias**: Ocultar caixa, folha, salário/valor/satisfação de atleta, propostas de mercado e treinos. Determinismo bit a bit, zero rede em jogo, textos 100% `pt-BR` coloquial (sem regionalismos nem "Prancheta"/"sucessor") e janela mínima 1366×768 HiDPI sem travar a UI.
+- **Limites do `0.1` e garantias**: Ocultar caixa, folha, salário/valor/satisfação de atleta, propostas de mercado e treinos. Determinismo bit a bit, zero rede em jogo, textos 100% `pt-BR` coloquial (sem regionalismos nem "Prancheta"/"sucessor") e web a partir de 360×640 e desktop a partir de 1366×768 (AD-28), sem travar a UI. Contrato de interface: `_bmad-output/planning-artifacts/ux-designs/ux-UaiFoot-2026-12-03/`.
 
 ## Technical Decisions
 

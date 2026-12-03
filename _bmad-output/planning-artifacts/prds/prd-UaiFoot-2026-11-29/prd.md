@@ -2,7 +2,7 @@
 title: UaiFoot — PRD
 status: final
 created: 2026-11-29
-updated: 2026-11-29
+updated: 2026-12-03
 ---
 
 # PRD: UaiFoot
@@ -35,12 +35,12 @@ Roda **no navegador** e **instalado no PC** (Windows e Linux), sem conta, sem se
 - Para o autor: um projeto hobby em Rust, divertido de construir e de jogar.
 
 ### 2.2 Não-usuários (v1)
-- Quem busca simulação realista/2D de partida, multiplayer ou mobile.
+- Quem busca simulação realista/2D de partida, multiplayer ou app nativo de loja para celular (no celular o jogo é a versão web).
 - Quem quer ligas estrangeiras simuladas (exterior entra só via seleções e jogadores gerados).
 
 ### 2.3 Jornadas-chave
 
-- **UJ-1. Rafa começa do zero e recebe as primeiras propostas.** Rafa, fã de manager que joga no intervalo do trabalho, abre o UaiFoot no navegador. Novo jogo → escolhe o pack 2027 e a seed (ou aleatória) → cria a ficha do técnico (passado, licença, estilo, 30 pontos de atributo, seleção-alvo) → recebe 3 a 5 propostas compatíveis com a reputação (Série D e estaduais, se começou sem passado) → aceita um clube mineiro do interior. **Clímax:** cai no Início do clube com próximo jogo, meta da diretoria e elenco real. **Caso-limite:** recusa todas → o tempo passa até a próxima leva.
+- **UJ-1. Rafa começa do zero e recebe as primeiras propostas.** Rafa, fã de manager que joga no intervalo do trabalho, abre o UaiFoot no navegador do computador ou do celular. Novo jogo → escolhe o pack 2027 e a seed (ou aleatória) → cria a ficha do técnico (passado, licença, estilo, 30 pontos de atributo, seleção-alvo) → recebe 3 a 5 propostas compatíveis com a reputação (Série D e estaduais, se começou sem passado) → aceita um clube mineiro do interior. **Clímax:** cai no Início do clube com próximo jogo, meta da diretoria e elenco real. **Caso-limite:** recusa todas → o tempo passa até a próxima leva.
 - **UJ-2. Rafa joga uma semana.** Do Início, resolve a Caixa de entrada (urgentes travam o Avançar) → ajusta escalação e tática → **Avançar** até o dia de jogo → rodada ao vivo: narração do seu jogo, placares da rodada ao lado, VAR destacado, para no intervalo para preleção e trocas → fim: notas em estrelas com cálculo, tabela atualizada. **Caso-limite:** lesão sem trocas disponíveis → time segue com 10.
 - **UJ-3. Rafa sobrevive (ou não) à diretoria.** Sequência ruim → alerta (confiança < 50, meta curta) → ultimato (< 30) → demissão (< 15 ou ultimato não cumprido) → volta ao mercado de técnicos e recebe novas propostas.
 - **UJ-4. Rafa é convidado para a seleção.** Reputação sobe → convite de uma seleção menor → dirige clube e seleção ao mesmo tempo, convoca em data FIFA, auxiliar assume o clube nos conflitos.
@@ -173,15 +173,16 @@ O usuário escolhe formação, postura, estilo, funções-chave (capitão, cobra
 - O técnico define a numeração; jogador pode pedir número e ficar insatisfeito se não ganhar (efeito na satisfação a partir do 0.3).
 - Posicionamento com/sem bola: depois do 1.0.0.
 
-### 4.6 Interface (navegador e desktop)
+### 4.6 Interface (navegador, celular e desktop)
 Realiza UJ-1 a UJ-5.
 
 #### FR-17: Mesma UI em duas plataformas
-A mesma interface roda no navegador e no app desktop instalável (Windows e Linux), com as mesmas funcionalidades.
+A mesma interface roda no navegador (computador e celular) e no app desktop instalável (Windows e Linux), com as mesmas funcionalidades.
+- O app desktop recém-instalado começa um novo jogo sem configurar variável de ambiente nem copiar arquivos.
 - O core de simulação é o mesmo nas duas; um save gerado em uma plataforma abre na outra (exportar/importar arquivo).
 
 #### FR-18: Navegação e telas
-Layout de gestão (menu lateral fixo + cabeçalho com botão Avançar e próximo compromisso) e layout de partida. Telas do marco 0.1: Início, Caixa de entrada, Calendário, Elenco, Tática, Partidas, Competições, Clubes, Técnicos, Seleção, Carreira, ficha de jogador em gaveta, busca global (Ctrl+K), atalhos (Espaço, Esc, números, `?`).
+Layout de gestão (menu lateral no desktop, barra inferior no celular; sempre com o botão Avançar e o próximo compromisso) e layout de partida. Telas do marco 0.1: Início, Caixa de entrada, Calendário, Elenco, Tática, Partidas, Competições, Clubes, Técnicos, Seleção, Carreira, ficha de jogador em gaveta, busca global (Ctrl+K), atalhos (Espaço, Esc, números, `?`).
 - Toda ação comum a ≤ 2 cliques do Início.
 - Ações irreversíveis pedem confirmação com resumo do efeito.
 - Todo nome (jogador, clube, técnico, competição) é clicável e abre a ficha; voltar e histórico de navegação.
@@ -190,6 +191,16 @@ Layout de gestão (menu lateral fixo + cabeçalho com botão Avançar e próximo
 - Telas por marco: 0.2 Treinos e Base; 0.3 Contratações (mercado) e Central de contratos; 0.4 Meu clube (finanças, estádio, patrocínio, diretoria).
 - No 0.1, cada tela mostra só dados de sistemas já existentes (sem caixa do clube, folha, salário, satisfação ou propostas de mercado até 0.2/0.3); a Caixa de entrada do 0.1 traz propostas de clubes ao técnico, convites, alertas e ultimatos.
 - Telas ausentes no protótipo que o 0.1 precisa: novo jogo, ficha do técnico, propostas, salvar/carregar, configurações, fim de temporada, demissão.
+
+#### FR-50: Interface adaptável, moderna e usável (marco 0.1)
+A interface se adapta de 360 px de largura até HiDPI e segue o protótipo `Docs/prototipo-final-uaifoot.html` em hierarquia, fluxo e retorno visual. O contrato detalhado é `DESIGN.md` + `EXPERIENCE.md` em `ux-designs/ux-UaiFoot-2026-12-03/`.
+- Em 360×800, 390×844, 844×390 e 768×1024, nenhum conteúdo ou controle fica cortado ou fora de alcance.
+- Toda ação é possível só por toque; nada depende de teclado, hover ou arrastar.
+- No celular: barra inferior de navegação, Avançar fixo, tabelas como lista de cartões e comparação de propostas empilhada.
+- O menu só mostra telas prontas; nenhuma tela mostra texto interno de desenvolvimento.
+- Valores monetários não quebram linha; mensagens dizem o que de fato aconteceu.
+- Nenhum texto fica abaixo de 11 px, cortado ou com palavra partida; nenhum rótulo interno de desenvolvimento aparece.
+- O visual é minimalista, com foco no conteúdo e no uso rápido, em tons suaves derivados das cores do clube dirigido, mantendo o contraste de NFR-5.
 
 #### FR-19: Feed e notificações
 O mundo publica um feed (resultados, demissões, recordes, convites) filtrável por clube, competição e tipo, com ticker no rodapé; prioridade Interrompe / Feed / Silencioso por tipo.
@@ -282,32 +293,33 @@ O usuário edita times, jogadores e competições dentro do app e salva no forma
 - **NFR-2 Determinismo:** mesma seed + mesmos comandos ⇒ mesmo save (mesmo hash) com 1 ou N threads, entre Windows, Linux **e navegador**; salvar-carregar-continuar dá o mesmo hash que simular direto.
 - **NFR-3 Offline:** nenhum conteúdo remoto em tempo de jogo; o jogo funciona sem internet após carregado/instalado.
 - **NFR-4 Tamanho do save:** histórico completo só das 2 últimas temporadas; o resto vira resumo. Save de 30 temporadas ≤ 50 MB `[ASSUMPTION]`.
-- **NFR-5 Acessibilidade:** tema claro/escuro, nada depende só de cor, contraste AA, escala de fonte, navegação completa por teclado, alvos ≥ 36 px (44 px nos principais).
-- **NFR-6 Tela:** desktop-first; janela mínima **1366×768**; HiDPI.
+- **NFR-5 Acessibilidade:** tema claro/escuro, nada depende só de cor, contraste AA, escala de fonte, navegação completa por teclado, alvos ≥ 36 px (44 px nos principais e em todos os alvos no celular); contraste mínimo 4,5:1 em texto e 3:1 em bordas de campo e foco.
+- **NFR-6 Tela:** web responsiva a partir de **360×640**; app desktop com janela mínima **1366×768**; HiDPI. Nenhum conteúdo cortado em qualquer tamanho suportado.
 - **NFR-7 Idioma:** pt-BR no lançamento, textos externalizados para tradução futura.
 - **NFR-8 Reproduzir bugs:** relatório de erro com último autosave, log de comandos e log técnico reproduz o problema.
 
 ## 6. Plataformas, distribuição e licença
 
-- **Plataformas:** navegador (desktop), Windows (`.msi`), Linux (`.AppImage`/`.deb`), e CLI como ferramenta (simulação em massa, calibragem, `pack validate`) — não é uma interface de jogo. macOS fora de escopo (usa a versão do navegador). Mobile fora de escopo.
+- **Plataformas:** navegador (computador e celular), Windows (`.msi`), Linux (`.AppImage`/`.deb`), e CLI como ferramenta (simulação em massa, calibragem, `pack validate`) — não é uma interface de jogo. macOS fora de escopo (usa a versão do navegador). App nativo para celular (lojas) fora de escopo.
 - **Distribuição:** gratuita; app desktop sem assinatura de código (aviso do SmartScreen aceito). Versão web hospedada como site estático `[ASSUMPTION]`.
 - **Licença:** código open source (licença específica a definir); sem monetização.
 
 ## 7. Estética e tom
 
-- Segue o protótipo: tema escuro esverdeado com acento verde-gramado, Inter + Space Grotesk, camisas e bandeiras desenhadas; escudo real quando houver, gerado quando não (FR-21).
+- Segue o protótipo: tema padrão escuro esverdeado; com clube assumido, tons suaves das cores dele (FR-50). Minimalista, Inter + Space Grotesk, camisas e bandeiras desenhadas; escudo real quando houver, gerado quando não (FR-21).
 - Linguagem pt-BR coloquial de boleiro ("bicho", "pendurado", "preleção", "retranca"). "Uai" é só a marca: mineiridade leve, sem regionalizar textos.
 - Relação com o Brasfoot: **apenas inspiração de gênero** — nenhum nome, arte, dado ou código dele; "sucessor" não é usado na comunicação.
 
 ## 8. Riscos
 
 - **Dados reais (aceito conscientemente):** distribuir nomes e escudos de clubes (marcas), nomes de atletas (direito de imagem) e dados do Transfermarkt (termos de uso) pode gerar pedidos de remoção. Mitigação: FR-23 (lista de exclusão), sem fotos de jogadores, registro de fonte por dado, projeto sem fins lucrativos.
+- **Celular:** memória e CPU menores podem estourar o orçamento do Worker em aparelhos fracos. Mitigação: medir em aparelho real antes de fechar o 0.1.
 - **Navegador + multithread:** paralelismo no navegador tem restrições; risco de desempenho e de divergência de determinismo. Mitigação: NFR-2 testado também no build web.
 - **Escopo do 1.0.0 grande para hobby:** jogo completo em duas plataformas, ~2,5–3× o marco 0.1. Mitigação: marcos 0.x com critério de pronto, jogáveis pelo autor desde o 0.1.
 
 ## 9. Não-objetivos
 
-- Multiplayer, partida em 2D, sistema de conquistas, versão mobile.
+- Multiplayer, partida em 2D, sistema de conquistas, app nativo para celular.
 - Simular ligas estrangeiras.
 - Calibragem realista (o caos é proposital).
 - Edição de save.
@@ -315,11 +327,11 @@ O usuário edita times, jogadores e competições dentro do app e salva no forma
 
 ## 10. Escopo do 1.0.0 e marcos
 
-**O 1.0.0 é o jogo completo: FR-1 a FR-36.** Ele é construído em marcos `0.x`, cada um com critério de pronto próprio, para calibrar um sistema de cada vez. Só o 1.0.0 é anunciado como lançamento. `[ASSUMPTION: versões 0.x são pré-releases públicos no GitHub; compatibilidade de save entre 0.x não é garantida — o formato só fica estável a partir do 1.0.0]`
+**O 1.0.0 é o jogo completo: FR-1 a FR-36 e FR-50.** Ele é construído em marcos `0.x`, cada um com critério de pronto próprio, para calibrar um sistema de cada vez. Só o 1.0.0 é anunciado como lançamento. `[ASSUMPTION: versões 0.x são pré-releases públicos no GitHub; compatibilidade de save entre 0.x não é garantida — o formato só fica estável a partir do 1.0.0]`
 
 | Marco | Conteúdo | Pronto quando |
 | --- | --- | --- |
-| **0.1** | FR-1 a FR-23 e FR-36: carreira, seleções, calendário nacional + Ranking CBF, motor/VAR, rodada ao vivo, notas, tática, UI web e desktop, save, pack real | 10 temporadas sem erro; gols 2,8–3,3; save idêntico 1×N threads e entre plataformas; carreira UJ-1 a UJ-5 jogável no navegador e no desktop |
+| **0.1** | FR-1 a FR-23, FR-36 e FR-50: carreira, seleções, calendário nacional + Ranking CBF, motor/VAR, rodada ao vivo, notas, tática, UI web (computador e celular) e desktop, save, pack real | 10 temporadas sem erro; gols 2,8–3,3; save idêntico 1×N threads e entre plataformas; carreira UJ-1 a UJ-5 jogável no navegador (computador e celular) e no desktop |
 | **0.2** | Mundo vivo (FR-24 a FR-26) | 20 temporadas com nível médio das ligas estável; finanças sem quebradeira generalizada da IA |
 | **0.3** | Mercado (FR-27 a FR-30) | IA mantém elencos completos e plausíveis por 20 temporadas; negociação completa jogável |
 | **0.4** | Clube (FR-31, FR-32) | Estádio e patrocínio afetam caixa e público de forma visível e calibrada |
@@ -353,6 +365,8 @@ Ordem interna dentro de cada marco: o core funciona e é testado pela CLI antes 
 5. Dimensões finais da grade tática e lista final de características.
 
 ## 13. Índice de suposições
+
+- §4.6 FR-50 — barra inferior com Início, Caixa, Elenco, Calendário e Mais; instalação como PWA não é requisito do 0.1.
 
 - §4.1 FR-2 — atributos do técnico em escala 1–20.
 - §4.3 FR-9 — até o marco 0.5, vagas continentais só afetam calendário e reputação.

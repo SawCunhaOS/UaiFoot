@@ -129,6 +129,7 @@ development_status:
   epic-7-retrospective: optional
 
   epic-8: backlog
+  8-0-adequação-e-modernização-da-ui-ux: ready-for-dev
   8-1-tabela-de-dados-avançada: ready-for-dev
   8-2-competições-tabelas-zonas-e-artilharia: ready-for-dev
   8-3-competições-grupos-chaves-e-seleção-da-rodada: ready-for-dev

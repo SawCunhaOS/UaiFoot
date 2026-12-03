@@ -7,12 +7,14 @@ paradigm: 'functional core / imperative shell (ports & adapters) com escrita ún
 scope: 'UaiFoot inteiro do 0.1 ao 1.0.0: core Rust determinístico, engine, pack/save, UI web + desktop, CLI de ferramenta, data-builder, release e deploy'
 status: final
 created: '2026-11-29'
-updated: '2026-11-29'
-binds: [FR-1..FR-36, NFR-1..NFR-8]
+updated: '2026-12-03'
+binds: [FR-1..FR-36, FR-50, NFR-1..NFR-8]
 sources:
   - _bmad-output/planning-artifacts/prds/prd-UaiFoot-2026-11-29/prd.md
   - _bmad-output/planning-artifacts/prds/prd-UaiFoot-2026-11-29/addendum.md
   - Docs/Prancheta — Arquitetura do código em Rust.md
+  - _bmad-output/planning-artifacts/ux-designs/ux-UaiFoot-2026-12-03/DESIGN.md
+  - _bmad-output/planning-artifacts/ux-designs/ux-UaiFoot-2026-12-03/EXPERIENCE.md
 companions: []
 ---
 
@@ -201,6 +203,7 @@ sequenceDiagram
   - **Job wasm:** compila `-p uaifoot-web` e roda o teste de determinismo em Chrome e Firefox headless (`wasm-bindgen-test`, `wasm-bindgen-cli` na mesma versão exata). Uma sessão de referência (seed fixa, N dias, uma partida ao vivo com intervenção, salvar-carregar-continuar e replay do log) dá hash igual em Linux com 1 thread (pool forçado), Linux N, Windows N e WASM.
   - `uaifoot calibrate` (10 mil partidas, faixas de FR-11) é obrigatório antes de merge em `main` quando o diff toca `core/match` ou `rules`.
   - **Semanal e antes de release:** `criterion` + `uaifoot bench` contra NFR-1, tamanho de save de 30 temporadas (NFR-4) e memória (desktop ≤ 1 GB; Worker web ≤ 512 MB [ASSUMPTION]), além de 10 temporadas sem erro (critério do 0.1).
+  - Telas passam em 360×800, 844×390, 768×1024 e 1366×768: nenhum elemento interativo fora de alcance (medido pelos retângulos, não só por `scrollWidth`) e screenshot comparado. O e2e do desktop roda um novo jogo sem `UAIFOOT_PACKS_DIR`.
   - Playwright e2e roda em Chromium, Firefox e WebKit; tauri-driver roda no WebView2 (Windows) e no WebKitGTK (Linux).
 
 ### AD-16 — Decisões do usuário: entidades, controle e política padrão
@@ -230,6 +233,19 @@ sequenceDiagram
   - `format_version` é incrementado em **toda** mudança de layout do `SimState` ou de versão de crate fixado no AD-3. Um teste de save dourado (sessão de `data/sample` → bytes e hash commitados) falha se o layout mudar sem incremento. `schema_version` do pack segue a mesma regra para o schema do pack.
   - Desktop (`.msi`, `.AppImage`, `.deb`) e web de um release saem do mesmo commit e do mesmo `.uaipack`. A tela "Sobre" mostra a versão e o `pack_id`.
 
+### AD-28 — Uma UI adaptativa, paridade entre alvos [ADOPTED 2026-12-03]
+
+- **Binds:** UI, hosts, testes; FR-17, FR-18, FR-50, NFR-5, NFR-6
+- **Prevents:** uma segunda base de UI para celular, telas que só funcionam numa largura, desktop que difere da web e testes verdes com conteúdo cortado.
+- **Rule:**
+  - Há um único `app/ui`, com as mesmas rotas e hooks nos três alvos. Não existe app móvel separado nem rota exclusiva de celular; o que muda é o arranjo.
+  - Faixas: celular `< 600 px`; intermediária `600–1023 px` ou altura `< 500 px`; desktop `≥ 1024 px`. Os limites vivem em um só lugar (`theme/`). Preferir CSS (media e container queries); JS só quando a árvore de componentes muda.
+  - A navegação nas três faixas deriva de `nav/sections.ts`; seção sem tela pronta não é exibida.
+  - `overflow` oculto nunca esconde conteúdo: o layout se reorganiza.
+  - Diferenças entre hosts passam por `capabilities` do `GameClient`, nunca por detecção de plataforma na tela.
+  - O pack distribuído vai junto de cada host: precache na web e recurso empacotado no Tauri. `UAIFOOT_PACKS_DIR` é só um override.
+  - Ícones são SVG locais; movimento respeita `prefers-reduced-motion`.
+
 ## Consistency Conventions
 
 | Concern | Convention |
@@ -242,7 +258,7 @@ sequenceDiagram
 | Eventos | Um `GameEventKind` por fato de domínio, no passado (`GolMarcado`, `TecnicoDemitido`); chave i18n `events.<kind>.<variante>`. |
 | Erros | Um `enum Error` por crate com `thiserror`; erros mostrados ao usuário viram chave i18n na UI. |
 | Pack em disco (fonte) | `.ron` para regras, competições e calendário; `.json` para clubes (com elenco), estádios e seleções; nome de arquivo = `id`; empacotado em `.uaipack` (AD-8). |
-| UI | Uma pasta por rota em `screens/`; tela nunca importa outra tela; dados via hooks `api/` (TanStack Query) sobre `GameClient`; Zustand só para estado efêmero de UI; atalhos num registro único `shortcuts.ts`; tokens em `theme/tokens.ts`; listas longas com TanStack Virtual; toda entidade tem rota/deep link. |
+| UI | Uma pasta por rota em `screens/`; tela nunca importa outra tela; dados via hooks `api/` (TanStack Query) sobre `GameClient`; Zustand só para estado efêmero de UI; atalhos num registro único `shortcuts.ts`; tokens em `theme/tokens.ts`; listas longas com TanStack Virtual; toda entidade tem rota/deep link; contrato visual e de comportamento em `ux-designs/ux-UaiFoot-2026-12-03/`; faixas e paridade pelo AD-28. |
 | Navegadores | As 2 últimas versões de Chrome, Firefox e Safari; WebView2 (Windows 10+) e WebKitGTK 4.1 (Linux). |
 | Testes | Fixtures só de `data/sample`; `proptest` para invariantes (dinheiro conservado, elenco mínimo, 3/1/0); `insta` para Views; pack real só no job de release. |
 | Mudança de formato | Mudança em tipo público do core atualiza, na mesma mudança, os DTOs, `bindings.ts`, o schema do pack e o `format_version` (AD-18); a partir do 1.0.0, também a migração com teste. |
@@ -346,7 +362,8 @@ uaifoot/
 | NFR-2 Determinismo | todo o core | AD-3, AD-9, AD-15 |
 | NFR-3 Offline/segurança | hosts, Service Worker | AD-13 |
 | NFR-4 Tamanho do save | `Virada` (compactação) + save | AD-2, AD-9, AD-15 |
-| NFR-5..NFR-7 Acessibilidade, tela, idioma | UI | AD-6, convenções de UI |
+| NFR-5..NFR-7 Acessibilidade, tela, idioma | UI | AD-6, AD-28, convenções de UI |
+| FR-50 Interface adaptável | `app/ui` (`layouts/`, `theme/`, `nav/`) + recurso de pack no Tauri | AD-5, AD-13, AD-28 |
 | NFR-8 Reproduzir bugs | log de replay + CLI `replay` | AD-9, AD-14 |
 
 ## Deferred
@@ -355,7 +372,8 @@ uaifoot/
 - **Assinatura de código e auto-update do desktop:** fora até o 1.0.0 (SmartScreen aceito pelo PRD).
 - **Cadeia de migração de save:** começa no 1.0.0 (AD-9). Nos 0.x o formato muda livremente, com incremento obrigatório (AD-18).
 - **Esquema de cada `View`, `Command` e `UserCommand`:** é de cada épico. Os ADs 2, 4 e 5 fixam a forma.
-- **Modo Campo da rodada ao vivo e detalhes de layout:** ficam para o `bmad-ux`.
+- **Modo Campo da rodada ao vivo:** fica para o `bmad-ux`. Layout e comportamento: `ux-designs/ux-UaiFoot-2026-12-03/`.
+- **Instalação como PWA e app nativo de celular:** fora do 0.1.
 - **Licença do código e fonte/formato final dos escudos:** questões abertas do PRD. O AD-8 fixa caminho e fallback.
 - **Definição do "nível de caos":** entra como inteiro em `RuleSet`/opções do save, alterado por `DefinirOpcao`, quando o PRD definir.
 - **Domínio próprio e CDN:** nenhum no 1.0.0. Analytics/telemetria: nunca (NFR-3).

@@ -14,6 +14,9 @@ inputDocuments:
   - Docs/Sucessor do Brasfoot — Regras e Funcionalidades.md
   - Docs/Prancheta — Protótipo da interface – Prancheta — app (protótipo navegável).html
   - _bmad-output/planning-artifacts/prds/prd-UaiFoot-2026-11-29/extract-prototipo.md
+  - Docs/prototipo-final-uaifoot.html
+  - _bmad-output/planning-artifacts/ux-designs/ux-UaiFoot-2026-12-03/DESIGN.md
+  - _bmad-output/planning-artifacts/ux-designs/ux-UaiFoot-2026-12-03/EXPERIENCE.md
 ---
 
 # UaiFoot - Epic Breakdown
@@ -63,6 +66,7 @@ Este documento traz a quebra completa do UaiFoot em épicos e histórias. Ele de
 
 - FR-17 [0.1]: A mesma UI e o mesmo core rodam no navegador e no app desktop (Windows/Linux), com as mesmas funcionalidades. Um save exportado numa plataforma abre na outra.
 - FR-18 [0.1; telas extras por marco]: Layout de gestão (menu lateral fixo + cabeçalho com Avançar e próximo compromisso) e layout de partida. Telas do 0.1: Início, Caixa de entrada, Calendário, Elenco, Tática, Partidas, Competições, Clubes, Técnicos, Seleção, Carreira, ficha de jogador em gaveta, busca global (Ctrl+K), atalhos (Espaço, Esc, números, `?`). Telas novas no 0.1: novo jogo, ficha do técnico, propostas, salvar/carregar, configurações, fim de temporada, demissão (e "Sobre" com versão e `pack_id`). Toda ação comum fica a ≤ 2 cliques do Início. Ações irreversíveis pedem confirmação com resumo do efeito. Todo nome é clicável e abre a ficha, com voltar, histórico e deep link. Tabelas têm colunas escolhíveis, ordenação, filtros salvos, lista de observados e comparação de 2–3 jogadores. Carregamentos longos mostram progresso, listas vazias explicam o porquê, e há tutorial opcional e dicas de atributos. Cada tela mostra só dados de sistemas já existentes no marco. Telas por marco: 0.2 Treinos e Base; 0.3 Contratações e Central de contratos; 0.4 Meu clube.
+- FR-50 [0.1]: Interface adaptável de 360 px a HiDPI, moderna e fiel ao protótipo; toda ação possível por toque; paridade web/desktop; desktop começa um jogo sem configuração manual.
 - FR-19 [0.1]: O mundo publica um feed (resultados, demissões, recordes, convites, lesões graves e, a partir do 0.3, transferências e rumores) filtrável por clube, competição e tipo, com ticker no rodapé. A prioridade Interrompe / Feed / Silencioso é configurável por tipo. Interrompe sempre para o avanço, e Silencioso nunca aparece no ticker. O feed guarda a temporada atual e a anterior.
 - FR-20 [0.1; migração no 1.0.0]: O usuário salva manualmente em slots, e o jogo faz autosave sem pausar (mantém os 2 últimos no desktop). Carregar continua do mesmo dia com o mesmo RNG. Salvar → carregar → continuar dá o mesmo hash que simular direto. O save nunca corrompe se o jogo fechar no meio. No navegador, saves ficam no armazenamento local (IndexedDB), podem ser exportados/importados como arquivo, o jogo pede armazenamento persistente e avisa quando o navegador pode apagar dados, sugerindo exportar. Nos 0.x, save de versão anterior é recusado com mensagem clara. A partir do 1.0.0 há migração automática com backup do original.
 - FR-36 [0.1]: Configurações em três níveis. Fixas do save (pack, seed, modo, seleção-alvo) não mudam depois da criação. Ajustáveis do save (VAR, nível de caos, o que interrompe, autosave) mudam só por `UserCommand::DefinirOpcao`. Globais (idioma, tema, velocidade da rodada ao vivo, nº de threads, pasta de saves) ficam no host. No navegador, as globais ficam no armazenamento local, e nº de threads e pasta de saves não aparecem.
@@ -107,7 +111,7 @@ Este documento traz a quebra completa do UaiFoot em épicos e histórias. Ele de
 - NFR-3 Offline: nenhum conteúdo remoto em tempo de jogo (fontes, ícones, escudos e pack locais). Sem conta, sem servidor e sem telemetria. Funciona sem internet depois de carregado/instalado (Service Worker na web).
 - NFR-4 Tamanho do save: histórico completo só das 2 últimas temporadas, o resto vira resumo. Save de 30 temporadas ≤ 50 MB.
 - NFR-5 Acessibilidade: tema claro/escuro, nada depende só de cor, contraste AA, escala de fonte, navegação completa por teclado, alvos ≥ 36 px (44 px nos principais).
-- NFR-6 Tela: desktop-first, janela mínima 1366×768, HiDPI.
+- NFR-6 Tela: web responsiva a partir de 360×640; desktop com janela mínima 1366×768; HiDPI; nenhum conteúdo cortado.
 - NFR-7 Idioma: pt-BR no lançamento, com todos os textos externalizados (i18next). Linguagem coloquial de boleiro, sem regionalizar.
 - NFR-8 Reproduzir bugs: relatório de erro (zip com último autosave + log de replay + log `tracing`) reproduz o problema via `uaifoot replay`.
 - NFR-9 Plataformas e distribuição: navegador desktop (2 últimas versões de Chrome, Firefox e Safari), Windows `.msi` (WebView2, Win10+), Linux `.AppImage`/`.deb` (WebKitGTK 4.1). Gratuito, open source, sem monetização, desktop sem assinatura de código. A CLI é só ferramenta.
@@ -205,6 +209,23 @@ Fonte: **protótipo final funcional de referência em `Docs/prototipo-final-uaif
 - UX-DR43: Demissão: tela de efeito (multa recebida, reputação) e caminho direto para as novas propostas.
 - UX-DR44: Tela de erro e relatório de bug: erro tratado com oferta de gerar o zip (NFR-8), download na web e pasta de saves no desktop.
 
+**Adaptação e modernização (2026-12-03, story 8.0)**
+
+- UX-DR53: Três faixas (celular < 600; intermediária 600–1023 ou altura < 500; desktop ≥ 1024) conforme AD-28.
+- UX-DR54: No celular, barra inferior (Início, Caixa, Elenco, Calendário, Mais), barra superior compacta e Avançar fixo; voltar fecha folha, diálogo ou gaveta.
+- UX-DR55: No celular, tabelas viram lista de cartões, propostas empilham, calendário abre pela lista e a gaveta ocupa a tela.
+- UX-DR56: Alvos ≥ 44 px no celular; campos com 16 px; nenhum texto abaixo de 11 px; áreas seguras respeitadas.
+- UX-DR57: Ícones SVG no lugar de emojis, transições com `prefers-reduced-motion` e esqueletos de carregamento.
+- UX-DR58: Início e tela inicial com a hierarquia do protótipo; formulários sem aparência crua do navegador.
+- UX-DR59: Menu só com telas prontas; mensagens e textos do feed específicos e corretos.
+- UX-DR60: Paridade web/desktop; desktop começa um jogo sem configuração manual; verificação nos tamanhos do AD-28.
+- UX-DR61: Tema derivado das cores do clube dirigido, suave, nos modos escuro e claro, com contraste AA calculado; alerta, perigo e gramado fixos.
+- UX-DR62: Visual minimalista: sem sombras, brilhos, gradientes decorativos ou emojis no texto (bandeiras à parte).
+- UX-DR63: Uso rápido: ação principal visível sem rolar, animações até 200 ms, pendência a um toque.
+- UX-DR64: Tipografia e ritmo conforme as tabelas do `DESIGN.md`: texto ≥ 11 px, sem palavra partida ou conteúdo cortado, rótulos acentuados, valor sem repetição, nenhum rótulo interno.
+- UX-DR65: axe (WCAG 2 A e AA) sem violações nos dois temas; campos com nome acessível; áreas roláveis focáveis; cabeçalho sem atalhos repetidos do menu.
+- UX-DR66: Em todo estado alcançável (abas, diálogos, fichas, partida), na web desktop (Chrome), no desktop (WebKitGTK/WebView2) e na web no celular, não há texto cortado, fora do quadro, sobreposto ou seletor truncado, nem fichas de campo umas sobre as outras.
+
 **Telas de marcos seguintes**
 
 - UX-DR45 [0.2]: Treinos (intensidade da semana, plano por dia, painel de efeito previsto, treino individual) e Base (juniores, promover, amistosos) + marcar amistoso no Calendário.
@@ -217,7 +238,7 @@ Fonte: **protótipo final funcional de referência em `Docs/prototipo-final-uaif
 
 - UX-DR50: Navegação completa por teclado com ordem de foco lógica, foco visível (indicador próprio no acento verde), traps corretos em overlays e retorno de foco.
 - UX-DR51: Nenhuma informação só por cor (zonas, situação, confiança, urgência e eventos sempre com texto ou ícone). Paleta segura para daltonismo.
-- UX-DR52: Layout funcional de 1366×768 até HiDPI, sem scroll horizontal no shell. Todos os textos vindos do catálogo i18n pt-BR.
+- UX-DR52: Layout funcional de 360 px até HiDPI, sem scroll horizontal no shell e sem conteúdo cortado. Todos os textos vindos do catálogo i18n pt-BR.
 
 ### FR Coverage Map
 
@@ -239,6 +260,7 @@ Fonte: **protótipo final funcional de referência em `Docs/prototipo-final-uaif
 - FR-16: Épico 2 (tática aplicada no motor) + Épico 7 (tela Tática); insatisfação por número no Épico 11
 - FR-17: Épico 6 (mesma UI, dois hosts, exportar/importar entre plataformas)
 - FR-18: Épico 6 (shell e telas de carreira) + Épico 7 (telas de jogo) + Épico 8 (telas do mundo, busca, tabelas avançadas)
+- FR-50: Épico 8, story 8.0 (mantido por todas as telas seguintes)
 - FR-19: Épico 4 (eventos e prioridade no core) + Épico 8 (feed, filtros e ticker)
 - FR-20: Épico 1 (formato, gravação, replay) + Épico 6 (slots, IndexedDB, exportar/importar) + Épico 15 (migração 1.0.0)
 - FR-21: Épico 9 (pack real no release)
@@ -294,7 +316,7 @@ UJ-2 completa: Elenco, Tática (grade com arrastar e alternativa por teclado), r
 
 ### Epic 8: Explorar o mundo
 UJ-4 na tela e o mundo navegável: Competições (tabelas, zonas, chaves, artilharia, seleção da rodada), Clubes, Técnicos, Seleção (painel e convocação), Carreira, busca Ctrl+K, tabelas avançadas (colunas, filtros salvos, observados, comparar) e feed com ticker.
-**FRs covered:** FR-5 (UI), FR-6 (UI), FR-7 (UI), FR-9 (UI), FR-18 (telas do mundo), FR-19 (UI).
+**FRs covered:** FR-5 (UI), FR-6 (UI), FR-7 (UI), FR-9 (UI), FR-18 (telas do mundo), FR-19 (UI), FR-50 (story 8.0, antes das demais).
 
 ### Epic 9: Pack real e release
 O mantenedor gera o pack real com um comando, aplica as exclusões, valida e publica o release 0.1 (`.msi`, `.AppImage`, `.deb` e o site em `/vX.Y.Z/`) com o mesmo `.uaipack`. Inclui histórias de levantamento das pendências de dados.
@@ -1598,6 +1620,40 @@ So that a UJ-2 continue jogável a cada mudança.
 ## Epic 8: Explorar o mundo
 
 O usuário navega pelo mundo inteiro: competições, clubes, técnicos, sua carreira e a seleção, com busca global, tabelas avançadas e o feed com ticker, cumprindo a UJ-4 na tela.
+
+### Story 8.0: Adequação e modernização da UI/UX
+
+As a usuário,
+I want uma interface moderna que funcione igual no celular, no navegador e no desktop,
+So that eu consiga jogar em qualquer aparelho (FR-17, FR-18, FR-50, NFR-5, NFR-6, AD-28, UX-DR53–60).
+
+**Acceptance Criteria:**
+
+**Given** o app desktop compilado, sem `UAIFOOT_PACKS_DIR` e aberto de qualquer pasta
+**When** o usuário cria um novo jogo
+**Then** o pack de exemplo é encontrado e a carreira é criada
+
+**Given** as telas existentes em 360×800, 390×844, 844×390, 768×1024 e 1366×768
+**When** o usuário percorre novo jogo, propostas, Início, Caixa, Calendário, Elenco e Configurações só com toque
+**Then** nada fica cortado ou fora de alcance, a navegação segue a faixa (UX-DR53–56) e os valores não quebram linha
+
+**Given** Configurações, Propostas e Caixa de entrada
+**When** são exibidas
+**Then** as seções ficam legíveis em sequência ou grade 2×2, e uma proposta recusada ao assinar com outro clube não diz "Prazo vencido"
+
+**Given** o menu e o feed
+**When** uma seção ainda não tem tela ou um evento ocorre
+**Then** a seção não aparece e o evento tem texto específico
+
+**Given** uma carreira em um clube
+**When** o usuário vê qualquer tela, no tema escuro ou claro
+**Then** acento e superfícies usam tons suaves das cores do clube, com contraste AA, inclusive em clube preto e branco (UX-DR61–63)
+
+**Given** o contrato visual (`DESIGN.md`, `EXPERIENCE.md`, `mockups/inicio.html`)
+**When** a story é concluída
+**Then** ícones, Início, tela inicial, formulários, movimento, carregamento, tipografia e espaços seguem o contrato (UX-DR57–58, UX-DR64)
+**And** o CI mede elementos fora de alcance e compara screenshots nos tamanhos do AD-28
+**And** axe passa nos temas escuro e claro, e as jornadas rodam em WebKit com perfil de iPhone (UX-DR65)
 
 ### Story 8.1: Tabela de dados avançada
 

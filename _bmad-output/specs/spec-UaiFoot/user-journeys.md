@@ -10,4 +10,4 @@ Persona: **Rafa**, fã de manager, que joga no intervalo do trabalho.
 
 Jobs to be done: carreira em sessões curtas; meu clube real no calendário de verdade, com zebras; subir da Série D/estadual até a seleção; reproduzir um mundo pela seed para desafiar amigos ou reportar bug.
 
-Não-usuários (v1): quem quer simulação realista ou partida em 2D, multiplayer, mobile ou ligas estrangeiras simuladas.
+Não-usuários (v1): quem quer simulação realista ou partida em 2D, multiplayer, app nativo para celular ou ligas estrangeiras simuladas.

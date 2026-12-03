@@ -40,16 +40,16 @@
     --border-soft: #d7e2db;
     --text: #102016;
     --muted: #4b6154;
-    --accent: #15803d;
+    --accent: #11652f;
     --accent-dim: rgba(21, 128, 61, 0.12);
     --accent-border: rgba(21, 128, 61, 0.35);
-    --amber: #b45309;
+    --amber: #874007;
     --amber-dim: rgba(180, 83, 9, 0.12);
-    --red: #b91c1c;
+    --red: #9b1717;
     --red-dim: rgba(185, 28, 28, 0.12);
-    --blue: #1d4ed8;
+    --blue: #1a44ba;
     --blue-dim: rgba(29, 78, 216, 0.12);
-    --purple: #6d28d9;
+    --purple: #5b21b6;
     --shadow: 0 10px 26px rgba(16,32,22,0.12);
   }
   [data-font="sm"] { --base-size: 13px; }
@@ -111,11 +111,11 @@
   button:disabled { opacity: 0.45; cursor: not-allowed; }
   .btn-primary {
     background: var(--accent);
-    color: #06210f;
+    color: var(--on-accent, #06210f);
     border-color: var(--accent);
     font-weight: 700;
   }
-  [data-theme="light"] .btn-primary { color: #ffffff; }
+  [data-theme="light"] .btn-primary { color: var(--on-accent, #ffffff); }
   .btn-primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); border-color: var(--accent); }
   .btn-amber { background: var(--amber-dim); color: var(--amber); border-color: rgba(245,184,65,0.45); }
   .btn-red { background: var(--red-dim); color: var(--red); border-color: rgba(248,113,113,0.45); }
@@ -238,7 +238,7 @@
   tr:last-child td { border-bottom: none; }
   tbody tr:hover { background: var(--surface-2); }
   tr.row-highlight { background: var(--accent-dim); }
-  tr.row-highlight:hover { background: rgba(74, 222, 128, 0.2); }
+  tr.row-highlight:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
 
   .link-entity {
     color: inherit;
@@ -271,7 +271,7 @@
     flex-direction: column;
     justify-content: space-between;
     background:
-      radial-gradient(circle at 20% 20%, rgba(74, 222, 128, 0.14), transparent 45%),
+      radial-gradient(circle at 20% 20%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 45%),
       radial-gradient(circle at 80% 80%, rgba(147, 197, 253, 0.09), transparent 45%),
       var(--bg);
     overflow-y: auto;
@@ -353,7 +353,7 @@
     margin-bottom: 10px;
   }
   .nav-group-label {
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.08em;
@@ -383,7 +383,7 @@
     margin-left: auto;
     background: var(--red);
     color: #fff;
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 800;
     padding: 1px 6px;
     border-radius: 99px;
@@ -490,10 +490,10 @@
     padding: 3px;
     text-align: center;
   }
-  .pitch-cell:hover { background: rgba(74,222,128,0.1); border-color: rgba(74,222,128,0.45); }
-  .pitch-cell.selected { background: rgba(74,222,128,0.22); border: 2px solid var(--accent); }
+  .pitch-cell:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+  .pitch-cell.selected { background: color-mix(in srgb, var(--accent) 22%, transparent); border: 2px solid var(--accent); }
   .pitch-player-name { font-size: 11px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #000; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pitch-player-meta { font-size: 10px; color: #d4e8da; display: flex; gap: 4px; align-items: center; }
+  .pitch-player-meta { font-size: 11px; color: #d4e8da; display: flex; gap: 4px; align-items: center; }
 
   /* ==================== LIVE MATCH FULLSCREEN (ALTA QUALIDADE — REF PROTOTIPO-CAMPO-2D) ==================== */
   #match-screen {
@@ -721,16 +721,16 @@
     font-size: 12.5px;
     line-height: 1.35;
   }
-  .narr-item.goal { border-color: rgba(74, 222, 128, 0.55); background: rgba(74, 222, 128, 0.1); }
+  .narr-item.goal { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
   .narr-item.var { border-color: rgba(245, 184, 65, 0.55); background: rgba(245, 184, 65, 0.1); }
   .narr-item.card { border-color: rgba(248, 113, 113, 0.55); }
   .narr-min { font-weight: 800; color: var(--accent); min-width: 28px; font-size: 12px; }
   .parallel-wrap { overflow-y: auto; max-height: 215px; }
   .parallel-table td { padding: 5px 7px; font-size: 12px; }
-  .parallel-table tr.flash-goal { background: rgba(74, 222, 128, 0.22); }
+  .parallel-table tr.flash-goal { background: color-mix(in srgb, var(--accent) 22%, transparent); }
   .simul-grid { padding: 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
   .match-tile { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
-  .match-tile.mine { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(74, 222, 128, 0.25); }
+  .match-tile.mine { border-color: var(--accent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent); }
   .delta-up { color: var(--accent); font-weight: 700; }
   .delta-dn { color: var(--red); font-weight: 700; }
   .delta-eq { color: var(--muted); }
@@ -860,7 +860,7 @@
   .cal-cell.past { opacity: 0.62; }
   .cal-cell:hover { border-color: var(--accent-border); transform: translateY(-1px); }
   .cal-tag {
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 700;
     padding: 2px 6px;
     border-radius: 5px;
@@ -895,7 +895,7 @@
     transition: border-color 0.14s, background 0.14s, transform 0.12s;
   }
   .friendly-club-card:hover { border-color: var(--accent-border); transform: translateY(-1px); }
-  .friendly-club-card.selected { border-color: var(--accent); background: var(--accent-dim); box-shadow: 0 0 0 2px rgba(74,222,128,0.2); }
+  .friendly-club-card.selected { border-color: var(--accent); background: var(--accent-dim); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent); }
 
   /* Inbox Card */
   .inbox-card {
@@ -947,8 +947,8 @@
     to   { width: 0%; }
   }
   @keyframes pulseLive {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.55); opacity: 1; }
-    50%      { box-shadow: 0 0 0 6px rgba(74, 222, 128, 0); opacity: 0.8; }
+    0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); opacity: 1; }
+    50%      { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 0%, transparent); opacity: 0.8; }
   }
   @keyframes badgePulse {
     0%, 100% { transform: scale(1); }
@@ -1001,17 +1001,17 @@
   }
   .nav-item:hover { transform: translateX(3px); }
   .nav-item.active {
-    box-shadow: inset 3px 0 0 var(--accent), 0 2px 12px rgba(74, 222, 128, 0.1);
+    box-shadow: inset 3px 0 0 var(--accent), 0 2px 12px color-mix(in srgb, var(--accent) 10%, transparent);
   }
   .nav-badge { animation: badgePulse 2.2s infinite ease-in-out; }
 
   /* Primary CTA glow & tactile feel */
   .btn-primary {
-    box-shadow: 0 4px 16px rgba(74, 222, 128, 0.26);
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 26%, transparent);
     transition: filter 0.15s, transform 0.12s, box-shadow 0.2s;
   }
   .btn-primary:hover:not(:disabled) {
-    box-shadow: 0 6px 22px rgba(74, 222, 128, 0.42);
+    box-shadow: 0 6px 22px color-mix(in srgb, var(--accent) 42%, transparent);
     transform: translateY(-1px);
   }
   .btn-primary:active:not(:disabled) { transform: translateY(1px) scale(0.985); }
@@ -1019,7 +1019,7 @@
   /* Tabs smooth pill */
   .tab-btn { transition: background 0.16s, color 0.16s, border-color 0.16s, transform 0.12s; }
   .tab-btn:hover { transform: translateY(-1px); color: var(--text); }
-  .tab-btn.active { box-shadow: 0 2px 10px rgba(74, 222, 128, 0.16); }
+  .tab-btn.active { box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 16%, transparent); }
 
   /* Animated overlays & drawers */
   .overlay-backdrop { animation: backdropFade 0.18s ease both; backdrop-filter: blur(5px); }
@@ -1089,7 +1089,7 @@
     align-items: center;
     justify-content: center;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 800;
   }
   .form-dot.v { background: var(--accent-dim); color: var(--accent); border: 1px solid var(--accent-border); }
@@ -1133,8 +1133,8 @@
   }
   .pitch-cell { transition: background 0.15s, border-color 0.15s, transform 0.15s, box-shadow 0.15s; }
   .pitch-cell:hover { transform: scale(1.04); box-shadow: 0 4px 14px rgba(0,0,0,0.35); }
-  .pitch-cell.selected { box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.35), 0 6px 18px rgba(0,0,0,0.4); transform: scale(1.05); }
-  .pitch-cell.swap-hint { border-color: rgba(74, 222, 128, 0.55); background: rgba(74, 222, 128, 0.08); }
+  .pitch-cell.selected { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent), 0 6px 18px rgba(0,0,0,0.4); transform: scale(1.05); }
+  .pitch-cell.swap-hint { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 
   /* Floating finance delta feedback */
   .float-delta {
@@ -1238,20 +1238,20 @@
     align-items: center;
     justify-content: space-between;
     gap: 3px;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 800;
   }
   .sub-pos-tag {
     padding: 1px 4px;
     border-radius: 4px;
-    font-size: 9.5px;
+    font-size: 11px;
     font-weight: 800;
     background: rgba(255,255,255,0.12);
     color: #fff;
   }
   .sub-pos-tag.GOL { background: rgba(245,184,65,0.28); color: #fde68a; }
   .sub-pos-tag.ZAG, .sub-pos-tag.LAT { background: rgba(147,197,253,0.25); color: #bfdbfe; }
-  .sub-pos-tag.VOL, .sub-pos-tag.MEI { background: rgba(74,222,128,0.22); color: #bbf7d0; }
+  .sub-pos-tag.VOL, .sub-pos-tag.MEI { background: color-mix(in srgb, var(--accent) 22%, transparent); color: #bbf7d0; }
   .sub-pos-tag.ATA { background: rgba(248,113,113,0.25); color: #fecaca; }
   .sub-node-name {
     font-size: 11px;
@@ -1273,7 +1273,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 9.5px;
+    font-size: 11px;
     color: #cbd5d0;
     margin-top: 2px;
   }
@@ -1334,7 +1334,7 @@
     gap: 10px;
   }
   .prelecao-btn.chosen {
-    box-shadow: 0 0 0 2px var(--accent), 0 4px 14px rgba(74,222,128,0.28);
+    box-shadow: 0 0 0 2px var(--accent), 0 4px 14px color-mix(in srgb, var(--accent) 28%, transparent);
     border-color: var(--accent) !important;
   }
 
@@ -1388,6 +1388,234 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   }
+
+  /* ==================== ADAPTAÇÃO E MODERNIZAÇÃO (AD-28, UX-DR53–60) ==================== */
+  .ic { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  #bottom-nav { display: none; }
+  input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
+
+  /* paisagem baixa: o campo usa a largura e a página rola */
+  @media (max-height: 499px) {
+    #pitch-2d-canvas { max-height: calc(100vh - 90px); width: auto; align-self: center; }
+    #match-screen { overflow-y: auto; }
+    #match-screen .match-body { flex: none; overflow: visible; }
+  }
+
+  /* intermediária: trilho de ícones */
+  @media (min-width: 600px) and (max-width: 1023px), (min-width: 600px) and (max-height: 499px) {
+    #app-shell { grid-template-columns: 64px minmax(0, 1fr); }
+    #sidebar { padding: 8px 6px; align-items: stretch; }
+    #sidebar .nav-group-label, #sidebar .nav-item > span:not(.nav-badge), .sidebar-brand > div:last-child { display: none; }
+    #sidebar .nav-item { justify-content: center; position: relative; min-height: 44px; flex: none; }
+    #sidebar .nav-badge { position: absolute; top: 2px; right: 2px; }
+    #topbar { height: auto; flex-wrap: wrap; padding: 6px 10px; gap: 6px; }
+    #app-shell { grid-template-rows: auto minmax(0, 1fr) 32px; }
+    .topbar-next { display: none; }
+  }
+
+  /* tela inicial abaixo do desktop: uma coluna, sem a cobertura dos épicos */
+  @media (max-width: 1023px) {
+    .title-hero { grid-template-columns: minmax(0, 1fr); }
+    .title-hero > .card { display: none !important; }
+    #title-screen div[style*="display:flex"] { flex-wrap: wrap; gap: 8px; }
+  }
+
+  /* celular: barra inferior, Avançar fixo */
+  @media (max-width: 599px) {
+    #app-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "topbar" "main"; height: 100dvh; }
+    #ticker, .topbar-next { display: none; }
+    #topbar { height: auto; padding: 8px 10px; gap: 8px; backdrop-filter: none; animation: none; transform: none; }
+    .topbar-left, .topbar-club { min-width: 0; }
+    #topbar-club-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
+    .topbar-right > .btn-sm .muted { display: none; }
+    .topbar-right > .btn-sm { min-width: 44px; }
+    .advance-group { position: fixed; left: 10px; right: 10px; bottom: calc(62px + env(safe-area-inset-bottom)); z-index: 60; display: flex; }
+    .advance-group .btn-advance { flex: 1; min-height: 48px; }
+    .btn-advance-menu { min-width: 48px; }
+    #advance-dropdown { top: auto; bottom: calc(100% + 6px); right: 0; }
+    #main-content { padding: 12px 10px 140px; }
+    #bottom-nav { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; background: var(--surface); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
+    #app-shell.hidden ~ #bottom-nav { display: none; }
+    #bottom-nav button { flex-direction: column; gap: 2px; min-height: 56px; background: none; border: 0; border-radius: 0; font-size: 11px; color: var(--muted); padding: 4px 0; position: relative; }
+    #bottom-nav button.active { color: var(--accent); }
+    #bottom-nav .nav-badge { position: absolute; top: 4px; left: calc(50% + 6px); }
+    #sidebar { position: fixed; left: 0; right: 0; bottom: 0; max-height: 75dvh; z-index: 70; border-right: 0; border-top: 1px solid var(--border); border-radius: 16px 16px 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.5); padding-bottom: 16px; animation: none; display: none; }
+    #app-shell.menu-open #sidebar { display: flex; }
+    #app-shell.menu-open ~ #bottom-nav { z-index: 71; }
+    #app-shell.menu-open #sidebar { bottom: 57px; }
+    #sidebar .nav-item { min-height: 44px; flex: none; }
+
+    .grid-2, .grid-3, .grid-4, .grid-main-side { grid-template-columns: minmax(0, 1fr); }
+    .grid-main-side > *, .grid-2 > *, .grid-3 > *, .grid-4 > * { min-width: 0; }
+    #main-content div[style*="grid-template-columns"], .modal-body div[style*="grid-template-columns"], #wizard-screen div[style*="grid-template-columns"] { grid-template-columns: minmax(0, 1fr) !important; }
+    button, .btn, .btn-sm, .tab-btn { min-height: 44px; }
+    button, .btn { white-space: normal; }
+    input[type="text"], input[type="number"], input[type="search"], select, textarea { font-size: 16px; min-height: 44px; max-width: 100%; }
+    .tabs { flex-wrap: nowrap; overflow-x: auto; }
+    .tab-btn { flex: none; white-space: nowrap; }
+    #main-content div[style*="display:flex"], .modal-footer { flex-wrap: wrap; }
+
+    /* tabelas viram cartões compactos: rótulo em cima do valor */
+    .table-wrap { border: 0; overflow: visible; max-height: none !important; }
+    table.cards, table.cards tbody { display: block; width: 100%; }
+    table.cards thead, table.cards tr.head-row { display: none; }
+    table.cards tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 4px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); margin-bottom: 8px; padding: 10px; }
+    table.cards tr.row-highlight { background: var(--accent-dim); border-color: var(--accent-border); }
+    table.cards td { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; border: 0; padding: 0; min-width: 0; overflow-wrap: break-word; }
+    table.cards td.wide { grid-column: 1 / -1; }
+    table.cards td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 11px; text-transform: uppercase; }
+    table.cards td > * { max-width: 100%; }
+    table.cards td .meter-row, table.cards td > div { flex-wrap: wrap; gap: 4px; }
+    table.cards td .meter { min-width: 40px; max-width: 60px; }
+
+    .advance-group { background: var(--bg); border-radius: var(--radius-sm); box-shadow: 0 0 0 8px var(--bg); }
+    #main-content .matchup { flex-wrap: nowrap !important; justify-content: space-between; width: 100%; gap: 6px !important; }
+    .matchup span.mono { font-size: 13px !important; }
+
+    .cal-grid { gap: 3px !important; padding: 6px !important; }
+    .cal-grid > * { min-width: 0; min-height: 52px !important; padding: 3px !important; overflow: hidden; font-size: 11px; }
+
+    .modal-box, .modal-box.wide, .modal-box.xl { width: 100%; max-width: 100%; max-height: 90dvh; align-self: flex-end; margin: 0; border-radius: 16px 16px 0 0; }
+    .overlay-backdrop { padding: 0 !important; align-items: flex-end !important; }
+    .modal-body { padding: 12px 8px; }
+    .drawer-panel { width: 100%; max-width: 100%; }
+    #toast-container { left: 10px; right: 10px; bottom: 130px; }
+
+    #title-screen { height: 100dvh; padding: 16px 14px; gap: 18px; }
+    .title-logo { font-size: 36px; }
+    .title-action-btn { flex-wrap: wrap; }
+    #wizard-screen div[style*="display:flex"] { flex-wrap: wrap; }
+    #wizard-screen { height: 100dvh; padding: 14px 10px; }
+
+    #match-screen, #editor-screen { overflow-x: hidden; }
+    #match-screen * { min-width: 0; }
+    #match-screen div[style*="grid-template-columns"], .match-body { grid-template-columns: minmax(0, 1fr) !important; }
+    #match-screen div[style*="display:flex"] { flex-wrap: wrap; }
+    .pitch-cell { padding: 1px !important; }
+    #match-screen .match-scoreboard { flex-wrap: nowrap !important; width: 100%; justify-content: center; gap: 8px; }
+    #match-screen .match-score-num { flex: none; min-width: 68px; white-space: nowrap; }
+    .pitch-player-meta { font-size: 11px; }
+  }
+
+
+  /* ==================== MINIMALISTA E TONS DO CLUBE (UX-DR61–63) ==================== */
+  .card, .btn-primary, button, .title-action-btn, .nav-item, #topbar, #sidebar { box-shadow: none !important; }
+  .card { border-color: var(--border-soft); }
+  .card:hover { transform: none !important; box-shadow: none !important; }
+  .card-title { font-size: 12px; font-weight: 600; letter-spacing: 0.03em; }
+  #title-screen { background: var(--bg); }
+  .title-hero { grid-template-columns: minmax(0, 1fr); max-width: 520px; }
+  .title-hero > .card { display: none !important; }
+  .live-dot { animation: none !important; }
+  .view-animate, .view-animate * { animation-duration: 140ms !important; animation-delay: 0ms !important; }
+  #topbar { border-top: 3px solid; border-image: linear-gradient(90deg, var(--club-1, var(--accent)) 50%, var(--club-2, var(--accent)) 50%) 1 0 0 0; }
+
+
+  /* ==================== RITMO, ESPAÇOS E ALINHAMENTO ==================== */
+  .page-header { gap: 12px; margin-bottom: 16px; }
+  .page-title { line-height: 1.25; text-wrap: balance; }
+  .card-title { margin-bottom: 12px; line-height: 1.35; }
+  .badge { line-height: 1.4; }
+  .nav-badge { font-size: 11px; }
+  .cal-grid .cal-tag { white-space: normal; overflow-wrap: anywhere; padding: 2px 3px; line-height: 1.2; }
+  table.cards td.mono { letter-spacing: -0.02em; }
+  td .badge + .badge, td button + button { margin-left: 4px; }
+  input[type="checkbox"] { width: 16px; height: 16px; flex: none; }
+  #main-content label:has(> input[type="checkbox"]) { gap: 8px !important; margin-right: 8px; }
+
+  @media (max-width: 599px) {
+    .page-title { font-size: 19px; }
+    .page-header { flex-direction: column; align-items: stretch; }
+    .page-header .mono { white-space: nowrap; }
+    table.cards td[data-label]::before { font-family: var(--font-sans); font-weight: 600; letter-spacing: 0.03em; line-height: 1.3; }
+    table.cards td { line-height: 1.35; }
+    table.cards td .badge { white-space: normal; text-align: left; border-radius: 8px; }
+    table.cards td.wide.title::before { display: none; }
+    table.cards td.wide::before { display: block; }
+    table.cards a.link-entity, #main-content a.link-entity { display: inline-flex; align-items: center; min-height: 44px; }
+    table.cards td.wide a.link-entity { min-height: 44px; }
+    .cal-grid .cal-tag { white-space: normal; overflow-wrap: anywhere; line-height: 1.15; padding: 2px; justify-content: center; text-align: center; }
+    .cal-grid > * { min-height: 64px !important; }
+    #main-content label:has(> input[type="checkbox"]) { min-height: 44px; }
+  }
+
+  @media (max-width: 599px) {
+    .chart-scroll { overflow-x: auto; }
+    #editor-screen .tabs { flex-wrap: wrap; overflow: visible; }
+    .chart-scroll svg { min-width: 560px; }
+    .cal-grid { padding: 4px !important; }
+    .cal-grid > * { padding: 3px 1px !important; }
+    .cal-grid .cal-tag { white-space: nowrap; overflow: hidden; padding: 2px 0; letter-spacing: -0.02em; justify-content: center; }
+    .cal-grid .cal-tag.dot { font-size: 0; height: 6px; padding: 0; border-radius: 99px; background: currentColor !important; }
+    .cal-grid > * > div:first-child { flex-wrap: wrap; column-gap: 4px; }
+    table.cards td[data-label="#"]::before { display: none; }
+    table.cards a.link-entity { margin-block: -8px; }
+    table.cards td.two { grid-column: span 2; }
+    table.cards td .badge { padding: 2px 6px; }
+  }
+
+  [data-theme="light"] .sub-pos-tag.GOL { color: #6b4a00; }
+  [data-theme="light"] .sub-pos-tag.LAT, [data-theme="light"] .sub-pos-tag.ZAG { color: #14397f; }
+  [data-theme="light"] .sub-pos-tag.VOL, [data-theme="light"] .sub-pos-tag.MEI { color: #0d4d26; }
+  [data-theme="light"] .sub-pos-tag.ATA { color: #821414; }
+  .ovr-pill.elite { color: color-mix(in srgb, var(--accent) 72%, var(--text)) !important; }
+
+
+  /* ==================== MAPA DE TROCAS, SELETORES E CÉLULAS LONGAS ==================== */
+  .grid-2.pickers { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+  button.sub-node { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; min-height: 0; white-space: nowrap; line-height: 1.2; }
+  .sub-pitch-map { min-height: 500px; }
+  .sub-node-name { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; text-align: center; }
+  .sub-node-top, .sub-node-foot { white-space: nowrap; }
+  @media (max-width: 599px) {
+    .sub-pitch-map { min-height: 580px; }
+    .sub-node { width: 70px !important; padding: 4px 2px !important; }
+    .sub-node-top { justify-content: center; }
+    .sub-node-top .mono { font-size: 11px; }
+    .sub-node-top .num { display: none; }
+    .sub-node-foot { justify-content: center; }
+    .sub-node-foot span + span { display: none; }
+    table.cards td, table.cards td * { white-space: normal; }
+    table.cards td .badge, table.cards td.mono { overflow-wrap: break-word; }
+    .parallel-table td { overflow-wrap: anywhere; padding: 5px 2px; font-size: 11px; }
+    .parallel-table th { padding: 5px 2px; letter-spacing: 0; }
+    #match-screen td, #match-screen td * { white-space: normal; overflow-wrap: anywhere; }
+    #match-screen td { padding-left: 2px; padding-right: 2px; font-size: 11px; }
+    #editor-screen div[style*="grid-template-columns"] { grid-template-columns: minmax(0, 1fr) !important; }
+    .match-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #wizard-screen select, #editor-screen select { width: 100%; }
+  }
+
+
+  /* ==================== ÚLTIMOS AJUSTES DAS DEMAIS TELAS ==================== */
+  .card-title { flex-wrap: wrap; }
+  @media (min-width: 600px) { .sub-pitch-map { min-height: 540px !important; } }
+  input[type="date"] { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 7px 10px; min-height: 36px; color-scheme: dark; }
+  [data-theme="light"] input[type="date"] { color-scheme: light; }
+  @media (hover: none) { .tab-btn:hover:not(.active) { background: var(--surface); border-color: var(--border); } }
+  @media (max-width: 599px) {
+    input[type="date"] { font-size: 16px; min-height: 44px; }
+    .sub-pitch-map { min-height: 660px !important; }
+    .sub-pitch-map { min-height: 660px !important; }
+    button.sub-node { width: 66px !important; }
+    /* seleção da rodada: no celular vira grade, sem fichas umas sobre as outras */
+    .sub-pitch-map:has(div.sub-node) { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 6px; padding: 8px; min-height: 0 !important; }
+    .sub-pitch-map:has(div.sub-node)::before, .sub-pitch-map:has(div.sub-node)::after { display: none; }
+    div.sub-node { position: static !important; transform: none !important; width: auto !important; padding: 6px 4px !important; }
+    div.sub-node .badge { padding: 1px 4px; }
+    div.sub-node .muted { line-height: 1.2; }
+    .modal-body .badge.mono { justify-self: start; }
+  }
+
+
+  /* seletores iguais no navegador e no desktop: o WebKitGTK ignora as cores no visual nativo */
+  select { -webkit-appearance: none; appearance: none; color: var(--text); background-color: var(--bg) !important; padding-right: 28px !important;
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: right 14px center, right 9px center; background-size: 5px 5px; background-repeat: no-repeat; }
+  option { color: var(--text); background: var(--surface); }
+  input[type=number] { -webkit-appearance: textfield; appearance: textfield; }
+  input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
+
 </style>
 </head>
 <body>
@@ -1498,31 +1726,31 @@
     </div>
 
     <div class="nav-group-label" data-i18n="grp_main">Principal</div>
-    <button class="nav-item" data-view="home" onclick="navigate('home')">🏠 <span data-i18n="nav_home">Início</span></button>
-    <button class="nav-item" data-view="inbox" onclick="navigate('inbox')">📥 <span data-i18n="nav_inbox">Caixa de entrada</span> <span id="nav-inbox-badge" class="nav-badge hidden">0</span></button>
-    <button class="nav-item" data-view="calendar" onclick="navigate('calendar')">📅 <span data-i18n="nav_calendar">Calendário</span></button>
+    <button class="nav-item" data-view="home" onclick="navigate('home')"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg> <span data-i18n="nav_home">Início</span></button>
+    <button class="nav-item" data-view="inbox" onclick="navigate('inbox')"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 13h5l1 2h4l1-2h5"/></svg> <span data-i18n="nav_inbox">Caixa de entrada</span> <span id="nav-inbox-badge" class="nav-badge hidden">0</span></button>
+    <button class="nav-item" data-view="calendar" onclick="navigate('calendar')"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v5M16 3v5"/></svg> <span data-i18n="nav_calendar">Calendário</span></button>
 
     <div class="nav-group-label" data-i18n="grp_team">Time</div>
-    <button class="nav-item" data-view="squad" onclick="navigate('squad')">👥 <span data-i18n="nav_squad">Elenco</span></button>
-    <button class="nav-item" data-view="tactics" onclick="navigate('tactics')">📋 <span data-i18n="nav_tactics">Tática</span></button>
-    <button class="nav-item" data-view="matches" onclick="navigate('matches')">⚽ <span data-i18n="nav_matches">Partidas</span></button>
-    <button class="nav-item" data-view="training" onclick="navigate('training')">🏋️ <span data-i18n="nav_training">Treinos & Base</span></button>
+    <button class="nav-item" data-view="squad" onclick="navigate('squad')"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-4 3-6 6-6s6 2 6 6M17 5a3 3 0 010 6M18 15c2 1 3 3 3 5"/></svg> <span data-i18n="nav_squad">Elenco</span></button>
+    <button class="nav-item" data-view="tactics" onclick="navigate('tactics')"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 12h16"/><circle cx="12" cy="12" r="3"/></svg> <span data-i18n="nav_tactics">Tática</span></button>
+    <button class="nav-item" data-view="matches" onclick="navigate('matches')"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8l4 3-1.5 4.5h-5L8 11z"/></svg> <span data-i18n="nav_matches">Partidas</span></button>
+    <button class="nav-item" data-view="training" onclick="navigate('training')"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12"/></svg> <span data-i18n="nav_training">Treinos & Base</span></button>
 
     <div class="nav-group-label" data-i18n="grp_world">Mundo</div>
-    <button class="nav-item" data-view="competitions" onclick="navigate('competitions')">🏆 <span data-i18n="nav_competitions">Competições</span></button>
-    <button class="nav-item" data-view="clubs" onclick="navigate('clubs')">🛡️ <span data-i18n="nav_clubs">Clubes</span></button>
-    <button class="nav-item" data-view="coaches" onclick="navigate('coaches')">👔 <span data-i18n="nav_coaches">Técnicos</span></button>
-    <button class="nav-item" data-view="transfers" onclick="navigate('transfers')">💼 <span data-i18n="nav_transfers">Contratações</span></button>
+    <button class="nav-item" data-view="competitions" onclick="navigate('competitions')"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 01-10 0zM7 6H4a3 4 0 003 5M17 6h3a3 4 0 01-3 5M12 14v4M8 20h8"/></svg> <span data-i18n="nav_competitions">Competições</span></button>
+    <button class="nav-item" data-view="clubs" onclick="navigate('clubs')"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/></svg> <span data-i18n="nav_clubs">Clubes</span></button>
+    <button class="nav-item" data-view="coaches" onclick="navigate('coaches')"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21c0-5 4-7 8-7s8 2 8 7M12 14l-1.5 4L12 20l1.5-2z"/></svg> <span data-i18n="nav_coaches">Técnicos</span></button>
+    <button class="nav-item" data-view="transfers" onclick="navigate('transfers')"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg> <span data-i18n="nav_transfers">Contratações</span></button>
 
     <div class="nav-group-label" data-i18n="grp_mgmt">Gestão</div>
-    <button class="nav-item" data-view="myclub" onclick="navigate('myclub')">🏟️ <span data-i18n="nav_myclub">Meu Clube</span></button>
-    <button class="nav-item" data-view="national" onclick="navigate('national')">🇧🇷 <span data-i18n="nav_national">Seleção</span></button>
-    <button class="nav-item" data-view="career" onclick="navigate('career')">🎖️ <span data-i18n="nav_career">Carreira</span></button>
+    <button class="nav-item" data-view="myclub" onclick="navigate('myclub')"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20V9l9-5 9 5v11zM8 20v-6h8v6"/></svg> <span data-i18n="nav_myclub">Meu Clube</span></button>
+    <button class="nav-item" data-view="national" onclick="navigate('national')"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 5h13l-3 4 3 4H5"/></svg> <span data-i18n="nav_national">Seleção</span></button>
+    <button class="nav-item" data-view="career" onclick="navigate('career')"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="5"/><path d="M9 13l-2 8 5-3 5 3-2-8"/></svg> <span data-i18n="nav_career">Carreira</span></button>
 
     <div class="nav-group-label" data-i18n="grp_sys">Sistema</div>
-    <button class="nav-item" data-view="saves" onclick="navigate('saves')">💾 <span data-i18n="nav_saves">Saves</span></button>
-    <button class="nav-item" data-view="settings" onclick="navigate('settings')">⚙️ <span data-i18n="nav_settings">Configurações</span></button>
-    <button class="nav-item" onclick="showScreen('title')">↩️ <span>Tela Inicial</span></button>
+    <button class="nav-item" data-view="saves" onclick="navigate('saves')"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6"/></svg> <span data-i18n="nav_saves">Saves</span></button>
+    <button class="nav-item" data-view="settings" onclick="navigate('settings')"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg> <span data-i18n="nav_settings">Configurações</span></button>
+    <button class="nav-item" onclick="showScreen('title')"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H4v14h6M14 8l4 4-4 4M18 12H9"/></svg> <span>Tela Inicial</span></button>
   </aside>
 
   <header id="topbar">
@@ -1541,9 +1769,9 @@
     </div>
 
     <div class="topbar-right">
-      <button class="btn-sm" onclick="openSearchModal()" title="Busca global (Ctrl+K)">🔍 <span class="muted">Ctrl+K</span></button>
+      <button class="btn-sm" onclick="openSearchModal()" title="Busca global (Ctrl+K)" aria-label="Busca global"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg> <span class="muted">Ctrl+K</span></button>
       <button class="btn-sm" onclick="openShortcutsModal()" title="Atalhos (?)">?</button>
-      <button class="btn-sm" onclick="toggleTheme()" title="Alternar tema">🌓</button>
+      <button class="btn-sm" onclick="toggleTheme()" title="Alternar tema" aria-label="Alternar tema"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 000-16z" fill="currentColor"/></svg></button>
       <div class="advance-group">
         <button id="btn-advance" class="btn-primary btn-advance" onclick="handleAdvanceClick()">Avançar ▶</button>
         <button class="btn-primary btn-advance-menu" onclick="toggleAdvanceMenu(event)" aria-label="Opções de avanço">▾</button>
@@ -1557,13 +1785,14 @@
     </div>
   </header>
 
-  <main id="main-content" tabindex="-1"></main>
+  <main id="main-content" tabindex="0" aria-label="Conteúdo"></main>
 
   <footer id="ticker">
     <span class="badge badge-green"><span class="live-dot"></span>AO VIVO</span>
     <span id="ticker-text">Bem-vindo ao UaiFoot 1.0.0 — Use Espaço para avançar o calendário ou clique em Partidas para jogar a rodada ao vivo!</span>
   </footer>
 </section>
+<nav id="bottom-nav" aria-label="Navegação no celular"><button data-go="home"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg><span>Início</span></button><button data-go="inbox"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 13h5l1 2h4l1-2h5"/></svg><span>Caixa</span><span class="nav-badge hidden">0</span></button><button data-go="squad"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-4 3-6 6-6s6 2 6 6M17 5a3 3 0 010 6M18 15c2 1 3 3 3 5"/></svg><span>Elenco</span></button><button data-go="calendar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v5M16 3v5"/></svg><span>Calendário</span></button><button data-go="more" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Mais</span></button></nav>
 
 <!-- ==================== 4. LIVE MATCH FULLSCREEN (EPIC 7 + 20) ==================== -->
 <section id="match-screen" class="hidden"></section>
@@ -2537,7 +2766,7 @@ function renderOvrPill(ovr) {
 function toggleTheme() {
   APP.theme = APP.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', APP.theme);
-  toast(APP.theme === 'dark' ? '🌙 Tema Escuro Esverdeado ativado' : '☀️ Tema Claro ativado');
+  toast(APP.theme === 'dark' ? '🌙 Tema Tema escuro ativado' : '☀️ Tema Claro ativado');
 }
 function setFontSize(sz) {
   APP.font = sz;
@@ -2752,7 +2981,7 @@ function renderWizard() {
           <label class="muted" style="font-size:12px;display:block;margin-bottom:4px;">Pack de Dados (.uaipack)</label>
           <select style="width:100%" onchange="APP.wizard.pack=this.value">
             ${CUSTOM_PACK ? `<option value="custom-${escHtml(CUSTOM_PACK.name)}" ${w.pack==='custom-'+CUSTOM_PACK.name?'selected':''}>🛠️ ${escHtml(CUSTOM_PACK.name)} (Pack Editado · ${CUSTOM_PACK.clubs.length} clubes)</option>` : ''}
-            <option value="brasfoot-br-2026" ${w.pack==='brasfoot-br-2026'?'selected':''}>Brasil Completo 2026 + Continentais (Oficial)</option>
+            <option value="brasfoot-br-2026" ${w.pack==='brasfoot-br-2026'?'selected':''}>Brasil 2026 + Continentais</option>
             <option value="uaifoot-world-110" ${w.pack==='uaifoot-world-110'?'selected':''}>Mundo Expandido v1.1.0 (Brasil + Europa + América)</option>
             <option value="retro-2006" ${w.pack==='retro-2006'?'selected':''}>Clássico Retrô 2006 (Pack Comunidade)</option>
           </select>
@@ -2806,7 +3035,7 @@ function renderWizard() {
       <div class="grid-3" style="margin-bottom:16px;">
         ${Object.entries(w.attrs).map(([k,v]) => `
           <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:10px;display:flex;justify-content:space-between;align-items:center;">
-            <span style="text-transform:capitalize;font-weight:600;">${k}</span>
+            <span style="text-transform:capitalize;font-weight:600;">${({tatica:'Tática',gestao:'Gestão'})[k] || k}</span>
             <div style="display:flex;align-items:center;gap:6px;">
               <button class="btn-sm" onclick="adjWizAttr('${k}',-1)">−</button>
               <strong class="mono" style="min-width:22px;text-align:center;">${v}</strong>
@@ -2982,10 +3211,10 @@ function renderHome() {
     const isHome = hClub.id === club.id;
     const opp = isHome ? aClub : hClub;
     const derby = getDerbyName(club.id, opp.id);
-    heroGlow = `background: linear-gradient(120deg, ${hClub.color1} 0%, transparent 48%, ${aClub.color1} 100%);`;
+    heroGlow = '';
     nextCard = `
       <div style="position:relative;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
-        <div style="display:flex;align-items:center;gap:14px;">
+        <div class="matchup" style="display:flex;align-items:center;gap:14px;">
           <div style="text-align:center;">
             ${renderCrest(hClub, 48)}
             <div style="font-weight:800;font-size:12.5px;margin-top:3px;">${escHtml(hClub.abbr)}</div>
@@ -3019,10 +3248,6 @@ function renderHome() {
       <div>
         <h2 class="page-title">Painel do Técnico — ${escHtml(club.name)}</h2>
         <div class="muted" style="font-size:13px;">${escHtml(STATE.coach.name)} · Licença ${STATE.coach.license} · Seed <span class="mono">${escHtml(STATE.seed)}</span></div>
-      </div>
-      <div style="display:flex;gap:8px;">
-        <button class="btn-sm" onclick="saveToSlot()">💾 Salvar Rápido</button>
-        <button class="btn-sm" onclick="navigate('inbox')">📥 Caixa (${STATE.inbox.filter(i=>!i.resolved).length})</button>
       </div>
     </div>
 
@@ -3291,7 +3516,7 @@ function renderCalendar() {
     cells += `<div class="cal-cell ${isToday?'today':''} ${isSel?'selected-day':''} ${isPast?'past':''}" onclick="selectCalendarDay('${ds}')">
       <div class="mono" style="font-size:12px;font-weight:700;display:flex;justify-content:space-between;align-items:center;">
         <span>${d}</span>
-        ${isToday ? '<span class="text-accent" style="font-size:9.5px;">HOJE</span>' : (!hasMatch && !isPast ? '<span class="muted" style="font-size:9.5px;opacity:0.55;">livre</span>' : '')}
+        ${isToday ? '<span class="text-accent" style="font-size:11px;">HOJE</span>' : ''}
       </div>
       ${evs.map(e => `<div class="cal-tag" style="background:${e.bg};color:${e.color};">${escHtml(e.label)}</div>`).join('')}
     </div>`;
@@ -3735,7 +3960,7 @@ function renderTactics() {
               <strong>${Math.round(p.ovr * factor)}</strong>
               ${factor < 0.85 ? '<span style="color:#f5b841;" title="Improvisado -25%">⚠️</span>' : ''}
             </div>
-            <div class="sub-cond-track" style="width:82%;margin-top:2px;"><div class="sub-cond-fill" style="width:${p.cond}%;background:${p.cond>=72?'var(--accent)':p.cond>=52?'var(--amber)':'var(--red)'};"></div></div>` : `<span class="badge">${sl.pos}</span><span class="muted" style="font-size:10px;">Vazio</span>`}
+            <div class="sub-cond-track" style="width:82%;margin-top:2px;"><div class="sub-cond-fill" style="width:${p.cond}%;background:${p.cond>=72?'var(--accent)':p.cond>=52?'var(--amber)':'var(--red)'};"></div></div>` : `<span class="badge">${sl.pos}</span><span class="muted" style="font-size:11px;">Vazio</span>`}
         </div>`;
       } else {
         cellsHtml += `<div class="pitch-cell" style="opacity:0.2;cursor:default;"></div>`;
@@ -3795,7 +4020,7 @@ function renderTactics() {
                 </select>
               </div>
             </div>
-            <div class="grid-2">
+            <div class="grid-2 pickers">
               <div>
                 <label class="muted" style="font-size:12px;">Capitão</label>
                 <select style="width:100%;margin-top:3px;" onchange="STATE.tactics.captainId=this.value">
@@ -3965,7 +4190,7 @@ function renderTraining() {
   return `
     <div class="page-header">
       <div>
-        <h2 class="page-title">Treinos, Base Sub-21 & Peneiras</h2>
+        <h2 class="page-title">Treinos, Base Sub‑21 & Peneiras</h2>
         <div class="muted" style="font-size:13px;">Ajuste a intensidade semanal, acompanhe a base e realize a Peneira Anual (Epic 19).</div>
       </div>
       <button class="btn-primary btn-sm" onclick="runAnnualPeneira()">🌟 ${tr.peneiraDone?'Refazer':'Realizar'} Peneira Anual</button>
@@ -4146,10 +4371,10 @@ function renderCompetitions() {
           return `<div class="sub-node" style="left:${leftPct}%;top:${topPct}%;width:118px;text-align:center;" onclick="openPlayerDrawer('${p.id}')">
             <div style="display:flex;align-items:center;justify-content:center;gap:4px;">
               ${renderKit(cl, p.num, 24)}
-              <span class="badge badge-green mono" style="font-size:10px;">★ ${aw.avgR(p).toFixed(1)}</span>
+              <span class="badge badge-green mono" style="font-size:11px;">★ ${aw.avgR(p).toFixed(1)}</span>
             </div>
             <div class="sub-node-name" style="margin-top:3px;">${escHtml(p.name.split(' ')[0])}</div>
-            <div class="muted" style="font-size:9.5px;">${p.pos} · ${escHtml(cl?.abbr || '—')}</div>
+            <div class="muted" style="font-size:11px;">${p.pos} · ${escHtml(cl?.abbr || '—')}</div>
           </div>`;
         }).join('')}
       </div>
@@ -4507,7 +4732,7 @@ function renderMyClub() {
       </div>
       <div class="card" style="margin-bottom:14px;">
         <div class="card-title"><span>📈 Evolução & Projeção de Caixa (Story 10.7)</span><span class="badge badge-green">Mês atual em destaque</span></div>
-        ${barsSvg}
+        <div class="chart-scroll">${barsSvg}</div>
       </div>
       <div class="card"><div class="card-title">Extrato Financeiro</div>
         <div class="table-wrap"><table>
@@ -4676,8 +4901,8 @@ function renderCareer() {
         <div class="card-title">Atributos do Técnico (Evoluem com a Experiência · E14)</div>
         <div class="grid-2">${Object.entries(c.attrs).map(([k,v]) => `
           <div style="margin-bottom:6px;">
-            <div style="display:flex;justify-content:space-between;font-size:12.5px;text-transform:capitalize;"><span>${k}</span><strong class="mono">${v}/20</strong></div>
-            ${renderMeter(v, 20, v)}
+            <div style="display:flex;justify-content:space-between;font-size:12.5px;text-transform:capitalize;"><span>${({tatica:'Tática',gestao:'Gestão'})[k] || k}</span><strong class="mono">${v}/20</strong></div>
+            ${renderMeter(v, 20, ' ')}
           </div>`).join('')}</div>
       </div>
       <div class="card">
@@ -5273,7 +5498,7 @@ function renderSettings() {
         <div style="display:flex;flex-direction:column;gap:12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span>Tema Visual (WCAG AA)</span>
-            <button onclick="toggleTheme();renderView()">${APP.theme==='dark'?'🌙 Escuro Esverdeado':'☀️ Claro'}</button>
+            <button onclick="toggleTheme();renderView()">${APP.theme==='dark'?'🌙 Escuro':'☀️ Claro'}</button>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span>Tamanho da Fonte</span>
@@ -5351,7 +5576,7 @@ function openPlayerDrawer(pid) {
     <div class="card" style="margin-bottom:14px;">
       <div class="card-title">Atributos</div>
       ${[['Ataque',p.attrs.atk],['Defesa',p.attrs.def],['Físico',p.attrs.phy],['Técnica',p.attrs.tec],['Mental',p.attrs.men]].map(([lbl,v]) => `
-        <div style="margin-bottom:7px;"><div style="display:flex;justify-content:space-between;font-size:12px;"><span>${lbl}</span><strong class="mono">${v}</strong></div>${renderMeter(v,100,v)}</div>`).join('')}
+        <div style="margin-bottom:7px;"><div style="display:flex;justify-content:space-between;font-size:12px;"><span>${lbl}</span><strong class="mono">${v}</strong></div>${renderMeter(v,100,' ')}</div>`).join('')}
     </div>
     <div class="card" style="margin-bottom:14px;font-size:12.5px;">
       <div class="card-title">Contrato & Estado</div>
@@ -5503,7 +5728,7 @@ function openCompareModal() {
         return `<tr><td><strong>${lbl}</strong></td>${vals.map((v,i) => {
           const isNum = typeof v === 'number' && lbl !== 'Idade';
           const delta = (isNum && i > 0 && baseV !== null) ? v - baseV : null;
-          const dHtml = delta !== null && delta !== 0 ? ` <span class="mono" style="font-size:10.5px;color:${delta>0?'var(--accent)':'var(--red)'};">(${delta>0?'+':''}${delta})</span>` : '';
+          const dHtml = delta !== null && delta !== 0 ? ` <span class="mono" style="font-size:11px;color:${delta>0?'var(--accent)':'var(--red)'};">(${delta>0?'+':''}${delta})</span>` : '';
           return `<td class="mono ${isNum && v===maxV?'text-accent':''}">${isNum && v===maxV?'<strong>'+v+'</strong>':v}${dHtml}</td>`;
         }).join('')}</tr>`;
       }).join('')}</tbody>
@@ -5563,7 +5788,7 @@ function downloadBugReport() {
 
 function openSearchModal() {
   openModal('🔍 Busca Global (Ctrl+K)', `
-    <input id="global-search-input" type="search" style="width:100%;margin-bottom:12px;" placeholder="Digite nome de clube, jogador ou técnico..." oninput="renderSearchResults(this.value)" autofocus />
+    <input id="global-search-input" type="search" style="width:100%;margin-bottom:12px;" placeholder="Clube, jogador ou técnico" oninput="renderSearchResults(this.value)" autofocus />
     <div id="global-search-results" class="muted" style="font-size:13px;">Digite ao menos 2 caracteres para buscar...</div>`);
   setTimeout(() => document.getElementById('global-search-input')?.focus(), 30);
 }
@@ -6531,7 +6756,7 @@ function renderBrasfootSubBoard(isHalftime) {
       title="${escHtml(p.fullName)} · ${p.pos} · Força ${p.ovr} · Energia ${cVal}%">
       <div class="sub-node-top">
         <span class="sub-pos-tag ${p.pos}">${p.pos}</span>
-        <span class="mono" style="color:#e8efea;">#${p.num} · F${p.ovr}</span>
+        <span class="mono" style="color:#e8efea;"><span class="num">#${p.num} · </span>F${p.ovr}</span>
       </div>
       <div class="sub-node-name">${escHtml(p.name)}${p.goals ? ' ' + '⚽'.repeat(p.goals) : ''}${p.yellow ? ' 🟨' : ''}${p.red ? ' 🟥' : ''}</div>
       <div class="sub-cond-track"><div class="sub-cond-fill" style="width:${cVal}%;background:${condColor(cVal)};"></div></div>
@@ -6553,7 +6778,7 @@ function renderBrasfootSubBoard(isHalftime) {
     }
     return `<div class="sub-bench-row ${compatCls}" onclick="executeVisualSub('${p.id}',${isHalftime})">
       <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-        <span class="sub-pos-tag ${p.pos}" style="font-size:10.5px;padding:3px 6px;">${p.pos}</span>
+        <span class="sub-pos-tag ${p.pos}" style="font-size:11px;padding:3px 6px;">${p.pos}</span>
         <div style="min-width:0;">
           <div style="font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">#${p.num} ${escHtml(p.name)}</div>
           <div class="muted mono" style="font-size:11px;">Força <strong style="color:var(--text);">${p.ovr}</strong> · Energia <strong style="color:${condColor(cVal)};">${cVal}%</strong></div>
@@ -7075,6 +7300,141 @@ window.addEventListener('DOMContentLoaded', () => {
   updateTitleMeta();
   showScreen('title');
 });
+</script>
+<script>
+/* adaptação para celular (AD-28): barra inferior, folha "Mais" e tabelas em cartões */
+(function () {
+  const shell = document.getElementById('app-shell');
+  const bar = document.getElementById('bottom-nav');
+  const more = bar.querySelector('[data-go="more"]');
+  const setMenu = open => { shell.classList.toggle('menu-open', open); more.setAttribute('aria-expanded', open); };
+  bar.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b === more) return setMenu(!shell.classList.contains('menu-open'));
+    setMenu(false); navigate(b.dataset.go);
+  });
+  document.getElementById('sidebar').addEventListener('click', e => { if (e.target.closest('.nav-item')) setMenu(false); });
+  document.getElementById('main-content').addEventListener('click', () => setMenu(false));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') setMenu(false); });
+
+  /* leitor de tela e teclado: todo campo tem nome e toda área rolável recebe foco */
+  function nomear() {
+    document.querySelectorAll('#sidebar .nav-item:not([aria-label])').forEach(b => { const t = b.querySelector('span:not(.nav-badge)'); if (t) { b.setAttribute('aria-label', t.textContent.trim()); b.title = t.textContent.trim(); } });
+    document.querySelectorAll('input:not([type=hidden]), select, textarea').forEach(c => {
+      if (c.labels && c.labels.length && c.labels[0].textContent.trim() || c.hasAttribute('aria-label')) return;
+      let nome = '';
+      for (let e = c; e && !nome && e !== document.body; e = e.parentElement) {
+        let ant = e.previousElementSibling;
+        if (ant && !ant.matches('input, select, textarea, button')) nome = ant.textContent.trim();
+        if (!nome && e !== c) nome = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue.trim()).join(' ').trim();
+        if (e.matches('td, .card, section')) break;
+      }
+      c.setAttribute('aria-label', (nome || c.placeholder || c.closest('td')?.dataset.label || c.options?.[0]?.text || 'Campo').slice(0, 60));
+    });
+    document.querySelectorAll('div').forEach(d => {
+      if (d.hasAttribute('tabindex') || (d.scrollHeight <= d.clientHeight + 1 && d.scrollWidth <= d.clientWidth + 1)) return;
+      const o = getComputedStyle(d); if (/auto|scroll/.test(o.overflowX + o.overflowY)) d.tabIndex = 0;
+    });
+  }
+
+  function sync() {
+    nomear();
+    document.querySelectorAll('.tabs').forEach(t => { const a = t.querySelector('.tab-btn.active'); if (a && t.scrollWidth > t.clientWidth && t.dataset.at !== a.textContent) { t.dataset.at = a.textContent; t.scrollLeft = a.offsetLeft - t.offsetLeft - 12; } });
+    document.querySelectorAll('.cal-tag').forEach(t => { const s = t.textContent.trim(), c = { 'Libertadores': 'Liberta', 'Copa do Brasil': 'Copa BR' }[s]; if (c) { t.title = s; t.textContent = c; if (innerWidth < 600) t.classList.add('dot'); } });
+    document.querySelectorAll('.cal-tag:not(.dot)').forEach(t => { if (t.textContent.trim().length > 6) { t.classList.add('dot'); t.title = t.textContent.trim(); } });
+    document.querySelectorAll('table:not([data-cards]):not(.parallel-table)').forEach(t => {
+      t.dataset.cards = '1';
+      const head = [...t.querySelectorAll('tr')].find(r => r.querySelector('th'));
+      if (!head) return;
+      const labels = [...head.children].map(th => th.textContent.replace(/[⇅↑↓▲▼]/g, '').trim());
+      head.classList.add('head-row'); t.classList.add('cards');
+      t.querySelectorAll('tr:not(.head-row)').forEach(r => [...r.children].forEach((td, i) => { if (td.colSpan > 1) return td.classList.add('wide'); if (labels[i]) td.dataset.label = labels[i]; if (/zona/i.test(labels[i] || '') || td.textContent.trim().length > 9) td.classList.add('two'); if (/^(jogador|clube|nome|t[ée]cnico|competi\S*|partida|adversário|save|campeonato)$/i.test((labels[i] || '').replace(/[^\p{L} ]/gu, '').trim())) { td.classList.add('wide'); if (!r.querySelector('td.title')) td.classList.add('title'); } }));
+    });
+    const current = typeof APP !== 'undefined' && APP.currentView;
+    bar.querySelectorAll('[data-go]').forEach(b => b.classList.toggle('active', b.dataset.go === current));
+    const src = document.getElementById('nav-inbox-badge'), dst = bar.querySelector('.nav-badge');
+    if (dst.textContent !== src.textContent) dst.textContent = src.textContent;
+    dst.classList.toggle('hidden', src.classList.contains('hidden'));
+  }
+  let queued = false;
+  new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; sync(); }); } })
+    .observe(document.body, { childList: true, subtree: true });
+  sync();
+})();
+</script>
+<script>
+/* tons do clube do usuário e limpeza visual (UX-DR61–63) */
+(function () {
+  const root = document.documentElement;
+  const hsl = hex => {
+    const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, l = (max + min) / 2;
+    const h = !d ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return { h: Math.round(h * 60), s: d ? d / (1 - Math.abs(2 * l - 1)) : 0, l };
+  };
+  const rgb = (h, s, l) => [0, 8, 4].map(n => { const k = (n + h / 30) % 12; return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)); });
+  const hex = c => '#' + c.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+  const lum = c => { const [r, g, b] = c.map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+
+  function palette(c1, c2, light) {
+    const best = [c1, c2].map(hsl).filter(c => c.s > 0.25 && c.l > 0.08 && c.l < 0.92)[0];
+    const h = best ? best.h : 215;
+    const sa = best ? Math.min(0.58, Math.max(0.38, best.s)) : 0.14; /* clube preto e branco: cinza azulado */
+    const st = best ? 1 : 0.5;
+    const tone = (s, l) => hex(rgb(h, s * st, l));
+    const v = light
+      ? { bg: tone(.22, .97), surface: '#ffffff', 'surface-2': tone(.22, .945), 'surface-3': tone(.2, .905), border: tone(.18, .85), 'border-soft': tone(.2, .905), text: tone(.2, .12), muted: tone(.12, .35) }
+      : { bg: tone(.14, .075), surface: tone(.13, .108), 'surface-2': tone(.13, .14), 'surface-3': tone(.13, .175), border: tone(.12, .21), 'border-soft': tone(.12, .165), text: tone(.14, .925), muted: tone(.1, .69) };
+    /* ajusta a luminosidade do acento até o contraste passar de 4,5:1 sobre a superfície mais clara/escura */
+    const ref = rgb(h, (light ? .2 : .13) * st, light ? .905 : .175);
+    let l = light ? .45 : .66;
+    while (ratio(rgb(h, sa, l), ref) < (light ? 5.6 : 5.2) && l > .1 && l < .92) l += light ? -.01 : .01;
+    v.accent = hex(rgb(h, sa, l));
+    v['on-accent'] = light ? '#ffffff' : v.bg;
+    v['accent-dim'] = v.accent + (light ? '1c' : '24');
+    v['accent-border'] = v.accent + '5e';
+    return v;
+  }
+
+  let last = '';
+  function paintClub() {
+    if (typeof STATE === 'undefined' || !STATE) return;
+    const club = getUserClub(); if (!club) return;
+    const light = root.getAttribute('data-theme') === 'light';
+    const key = club.id + light + club.color1 + club.color2;
+    if (key === last) return; last = key;
+    const v = palette(club.color1, club.color2, light);
+    for (const name in v) root.style.setProperty('--' + name, v[name]);
+    root.style.setProperty('--club-1', club.color1);
+    root.style.setProperty('--club-2', club.color2);
+  }
+
+  /* menos ruído: sem emoji nem referências internas em nenhum texto. Bandeiras ficam, e também o ícone que é o único conteúdo de um controle. */
+  const EMOJI = /(?:(?!\u{1F3F4})\p{Extended_Pictographic}\uFE0F?\u200D?)+[ \t]*/gu;
+  const INTERNAL = /\s*\([^()]*(?:\bEpics? ?\d|\bE\d{1,2}\b|\bStory \d|WCAG|UX-DR|\bDemo\b|\.uaifoot v)[^()]*\)/g;
+  function declutter() {
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) {
+      const el = n.parentElement;
+      if (el.closest('script, style, textarea')) continue;
+      let t = n.nodeValue.replace(INTERNAL, '');
+      const limpo = t.replace(EMOJI, '');
+      if (limpo !== t) {
+        const box = el.closest('button, a, option') || el.parentElement;
+        if (limpo.trim() || box.textContent.replace(EMOJI, '').trim()) t = limpo;
+      }
+      if (t !== n.nodeValue) n.nodeValue = t;
+    }
+  }
+
+  let queued = false;
+  const run = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; paintClub(); declutter(); }); };
+  new MutationObserver(run).observe(document.body, { childList: true, subtree: true });
+  new MutationObserver(run).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  window.UaiTheme = { palette, ratio, rgb };
+  paintClub(); declutter();
+})();
 </script>
 </body>
 </html>
