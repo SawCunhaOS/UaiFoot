@@ -18,6 +18,7 @@ import { MatchShell } from '@/layouts/MatchShell';
 import { ErrorReportScreen } from '@/components/ErrorReportScreen';
 import { SwStatusBanners } from '@/components/SwStatusBanners';
 import { AdvanceToastBanner } from '@/components/AdvanceToastBanner';
+import { PlayerDrawer } from '@/components/PlayerDrawer';
 import { detectVersionBasepath } from '@/pwa/serviceWorker';
 import { FichaTecnicoStep } from '@/screens/ficha-tecnico/FichaTecnicoStep';
 import { NovoJogoWizard } from '@/screens/novo-jogo/NovoJogoWizard';
@@ -211,11 +212,14 @@ function AppShellLayout() {
 }
 
 const rootRoute = createRootRoute({
+  // `?player=<id>` abre a ficha sobre qualquer rota; quem valida e a gaveta
+  validateSearch: (search: Record<string, unknown>): { player?: unknown } => search,
   component: () => (
     <>
       <SwStatusBanners />
       <Outlet />
       <AdvanceToastBanner />
+      <PlayerDrawer />
     </>
   ),
   notFoundComponent: NotFoundView,

@@ -1,0 +1,106 @@
+{
+  "notFound": "Não deu para abrir a ficha deste atleta.",
+  "facts": {
+    "shirt": "Camisa",
+    "position": "Posição",
+    "age": "Idade",
+    "traits": "Características",
+    "overall": "Força",
+    "club": "Clube",
+    "rating": "Média ★"
+  },
+  "club": "{{name}} · {{division}}ª divisão",
+  "noClub": "Sem clube",
+  "games_zero": "0 jogos",
+  "games_one": "{{count}} jogo",
+  "games_other": "{{count}} jogos",
+  "scale": "de 100",
+  "attributeScale": "de 99",
+  "groups": {
+    "tecnicos": "Técnicos",
+    "fisicos": "Físicos",
+    "mentais": "Mentais",
+    "goleiro": "Goleiro"
+  },
+  "attributes": {
+    "tecnicos": {
+      "finalizacao": {
+        "label": "Finalização",
+        "description": "Precisão e potência nas conclusões a gol."
+      },
+      "passe": {
+        "label": "Passe",
+        "description": "Qualidade na entrega da bola aos companheiros."
+      },
+      "drible": {
+        "label": "Drible",
+        "description": "Capacidade de passar pelo marcador com a bola."
+      },
+      "cruzamento": {
+        "label": "Cruzamento",
+        "description": "Qualidade das bolas levantadas pelos lados."
+      },
+      "desarme": {
+        "label": "Desarme",
+        "description": "Capacidade de tomar a bola do adversário."
+      },
+      "cabeceio": {
+        "label": "Cabeceio",
+        "description": "Eficiência no jogo aéreo."
+      }
+    },
+    "fisicos": {
+      "velocidade": {
+        "label": "Velocidade",
+        "description": "Rapidez na arrancada e na corrida."
+      },
+      "resistencia": {
+        "label": "Resistência",
+        "description": "Fôlego para manter o ritmo durante o jogo."
+      },
+      "forca": {
+        "label": "Força",
+        "description": "Vantagem nas disputas de corpo."
+      }
+    },
+    "mentais": {
+      "posicionamento": {
+        "label": "Posicionamento",
+        "description": "Leitura para estar no lugar certo."
+      },
+      "decisao": {
+        "label": "Decisão",
+        "description": "Escolha da melhor jogada sob pressão."
+      },
+      "lideranca": {
+        "label": "Liderança",
+        "description": "Influência sobre os companheiros."
+      },
+      "temperamento": {
+        "label": "Temperamento",
+        "description": "Controle emocional em campo."
+      }
+    },
+    "goleiro": {
+      "reflexo": {
+        "label": "Reflexo",
+        "description": "Reação a chutes de perto."
+      },
+      "posicionamento": {
+        "label": "Posicionamento no gol",
+        "description": "Colocação para fechar o ângulo."
+      },
+      "saidaDoGol": {
+        "label": "Saída do gol",
+        "description": "Segurança ao deixar a linha."
+      }
+    }
+  },
+  "state": {
+    "title": "Estado",
+    "status": "Situação",
+    "condition": "Condição",
+    "morale": "Moral",
+    "form": "Forma"
+  }
+}

@@ -7,7 +7,7 @@ use serde::Serialize;
 use uaifoot_engine::CalendarRequest;
 use uaifoot_engine::dto::{
     AppSettings, HostPlatform, NewGameRequest, SaveSlotMeta, UserCommandDto, ViewKey,
-    serialize_app_info, serialize_calendar, serialize_view,
+    serialize_app_info, serialize_calendar, serialize_player, serialize_view,
 };
 use uaifoot_engine::novo_jogo::{new_game_from_request, preview_new_game};
 use uaifoot_engine::{
@@ -70,6 +70,12 @@ pub fn view_json(key_json: &str) -> Result<String, JsValue> {
 #[wasm_bindgen]
 pub fn calendar_json(request_json: &str) -> Result<String, JsValue> {
     panic_guard::guard(|| calendar_json_inner(request_json))
+}
+
+/// A ficha (`PlayerDrawerView`) do atleta, identica ao desktop.
+#[wasm_bindgen]
+pub fn player_json(player_id: u32) -> Result<String, JsValue> {
+    panic_guard::guard(|| player_json_inner(player_id))
 }
 
 /// Cria o jogo do pedido em JSON (`NewGameRequest`) sobre os bytes do `.uaipack`.
@@ -197,6 +203,13 @@ fn calendar_json_inner(request_json: &str) -> Result<String, WebError> {
         serde_json::from_str(request_json).map_err(|e| WebError::Serializacao(e.to_string()))?;
     with_state(|state| {
         serialize_calendar(state.session.as_ref(), request)
+            .map_err(|e| WebError::Serializacao(e.to_string()))
+    })
+}
+
+fn player_json_inner(player_id: u32) -> Result<String, WebError> {
+    with_state(|state| {
+        serialize_player(state.session.as_ref(), player_id)
             .map_err(|e| WebError::Serializacao(e.to_string()))
     })
 }

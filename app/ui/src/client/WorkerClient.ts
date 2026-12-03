@@ -15,6 +15,7 @@ import {
   type GlobalSettingsPatch,
   type NewGamePreview,
   type NewGameRequest,
+  type PlayerDrawerView,
   type SaveSlotMeta,
   type SettingsCapabilities,
   type UserCommand,
@@ -29,6 +30,7 @@ export type WorkerMethod =
   | 'app_info_json'
   | 'view_json'
   | 'calendar_json'
+  | 'player_json'
   | 'new_game_json'
   | 'preview_new_game_json'
   | 'send_command_json'
@@ -381,6 +383,8 @@ export class WorkerClient implements GameClient {
       parseJsonContract<CalendarView>(
         await this.callJson('calendar_json', JSON.stringify(request)),
       ),
+    player: async (playerId: number): Promise<PlayerDrawerView> =>
+      parseJsonContract<PlayerDrawerView>(await this.callJson('player_json', String(playerId))),
     autosave: async (): Promise<void> => {
       await this.call('saves_autosave');
     },

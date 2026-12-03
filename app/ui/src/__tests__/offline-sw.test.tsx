@@ -28,6 +28,7 @@ function createMockClient(): GameClient {
       appInfo: async () => ({ appVersion: '0.1.0', packId: 'sample-2026', platform: 'web' }),
       appInfoRaw: async () => '{}',
       calendar: async () => ({}) as never,
+      player: async () => ({}) as never,
       newGame: async () => undefined,
       send: async () => undefined,
       view: async () =>

@@ -9,7 +9,7 @@ use thiserror::Error;
 use uaifoot_engine::CalendarRequest;
 use uaifoot_engine::dto::{
     AppSettings, HostPlatform, NewGameRequest, UserCommandDto, ViewKey, advance_step,
-    serialize_app_info, serialize_calendar, serialize_view,
+    serialize_app_info, serialize_calendar, serialize_player, serialize_view,
 };
 use uaifoot_engine::novo_jogo::{new_game_from_request, preview_new_game};
 use uaifoot_engine::{EngineError, GameSession};
@@ -64,6 +64,10 @@ enum EngineRequest {
     },
     Calendar {
         request: CalendarRequest,
+        reply: Sender<Result<String, EngineThreadError>>,
+    },
+    Player {
+        player_id: u32,
         reply: Sender<Result<String, EngineThreadError>>,
     },
     NewGame {
@@ -136,6 +140,11 @@ impl EngineHandle {
                         }
                         EngineRequest::Calendar { request, reply } => {
                             let res = serialize_calendar(active_session.as_ref(), request)
+                                .map_err(EngineThreadError::Serialization);
+                            let _ = reply.send(res);
+                        }
+                        EngineRequest::Player { player_id, reply } => {
+                            let res = serialize_player(active_session.as_ref(), player_id)
                                 .map_err(EngineThreadError::Serialization);
                             let _ = reply.send(res);
                         }
@@ -289,6 +298,19 @@ impl EngineHandle {
         self.tx
             .send(EngineRequest::Calendar {
                 request,
+                reply: reply_tx,
+            })
+            .map_err(|_| EngineThreadError::Disconnected)?;
+        reply_rx
+            .recv()
+            .map_err(|_| EngineThreadError::Disconnected)?
+    }
+
+    pub fn player_json(&self, player_id: u32) -> Result<String, EngineThreadError> {
+        let (reply_tx, reply_rx) = mpsc::channel();
+        self.tx
+            .send(EngineRequest::Player {
+                player_id,
                 reply: reply_tx,
             })
             .map_err(|_| EngineThreadError::Disconnected)?;
@@ -488,6 +510,27 @@ mod tests {
         let raw = handle.calendar_json(request)?;
         assert_eq!(raw, serialize_calendar(Some(&session), request)?);
         assert_ne!(raw, handle.view_json(ViewKey::Calendar)?);
+        Ok(())
+    }
+
+    #[test]
+    fn player_json_passes_the_id_to_the_engine() -> Result<(), Box<dyn std::error::Error>> {
+        let bytes = load_current_golden()?;
+        let session = uaifoot_engine::load(&bytes)?;
+        let (id, _) = session
+            .sim_state()
+            .world
+            .jogadores
+            .iter()
+            .nth(1)
+            .ok_or("sem jogadores")?;
+        let handle = EngineHandle::spawn()?;
+        handle.load_session_bytes(bytes)?;
+        assert_eq!(
+            handle.player_json(id.0)?,
+            serialize_player(Some(&session), id.0)?
+        );
+        assert!(handle.player_json(u32::MAX).is_err());
         Ok(())
     }
 

@@ -59,6 +59,20 @@ export type AtributosTecnicoDto = {
 	negociacao: number,
 };
 
+/**  Um atributo (`1..=99`); o rotulo e da UI. */
+export type AttributeDto = {
+	key: string,
+	value: number,
+};
+
+export type AttributeGroupDto = {
+	group: AttributeGroupKey,
+	attributes: AttributeDto[],
+};
+
+/**  O grupo de atributos da ficha. */
+export type AttributeGroupKey = "tecnicos" | "fisicos" | "mentais" | "goleiro";
+
 export type CalendarDayEntry = {
 	/**  `AAAA-MM-DD`. */
 	date: string,
@@ -422,6 +436,49 @@ export type PackCompetitionDto = {
 
 /**  Padrao visual de camisa/escudo gerado. */
 export type PadraoVisual = "lisa" | "listras" | "faixa" | "diagonal" | "meio";
+
+/**  O clube do atleta na ficha, com as cores do uniforme. */
+export type PlayerDrawerClubDto = {
+	id: number,
+	name: string,
+	/**  Divisao do clube na temporada; `1` = elite. */
+	division: number,
+	kit: EscudoCores,
+	pattern: PadraoVisual,
+};
+
+/**  A ficha em gaveta. Sem contrato, salario, valor nem satisfacao no `0.1`. */
+export type PlayerDrawerView = {
+	id: number,
+	name: string,
+	/**  `None` sem clube. */
+	club: PlayerDrawerClubDto | null,
+	shirtNumber: number | null,
+	/**  Slug do pais no pack, quando houver (senao o nome). */
+	nationCode: string,
+	nationName: string,
+	/**  Codigo da primeira posicao natural (`GOL`, `ZAG`, ...). */
+	pos: string,
+	age: number,
+	/**  Ids do catalogo de caracteristicas (ate 2). */
+	traits: string[],
+	/**  Forca na posicao `pos`, `0..=100`. */
+	overall: number,
+	/**  Media da temporada em decimos de estrela; `None` = `s/n`. */
+	avgRatingTenths: number | null,
+	/**  Jogos avaliados na temporada. */
+	matchesPlayed: number,
+	/**  Tecnicos, fisicos, mentais e goleiro, nesta ordem. */
+	attributeGroups: AttributeGroupDto[],
+	condition: number,
+	/**  Abaixo da condicao de rodizio das regras. */
+	tired: boolean,
+	morale: number,
+	form: number,
+	statusTag: SquadStatusDto,
+	/**  So para juniores. */
+	potentialBand: PotentialBandDto | null,
+};
 
 /**  Setor de campo de um atleta nos premios de fim de temporada. */
 export type PlayerSectorDto = "goleiro" | "defesa" | "meio" | "ataque";

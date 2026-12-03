@@ -2,15 +2,17 @@ import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import '@/i18n';
+import { usePlayerDrawerState } from '@/api/usePlayerDrawer';
 import { useSetShirtNumber, useSquadView } from '@/api/useSquad';
-import type { PlayerSectorDto, SquadPlayerDto, SquadStatusDto } from '@/client/types';
+import type { PlayerSectorDto, SquadPlayerDto } from '@/client/types';
 import { DataTable, type DataColumn } from '@/components/DataTable';
 import { EmptyState } from '@/components/EmptyState';
 import { MeterBar } from '@/components/MeterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { PillTabs } from '@/components/PillTabs';
-import { PlayerDrawer } from '@/components/PlayerDrawer';
+import { PlayerNameButton } from '@/components/PlayerDrawer';
 import { StarRating } from '@/components/StarRating';
+import { StatusBadge } from '@/components/StatusBadge';
 import { ToastBanner } from '@/components/ToastBanner';
 import { ShirtNumberCell } from './ShirtNumberCell';
 
@@ -36,14 +38,6 @@ const SORT_DIRECTION: Record<Sort, 'ascending' | 'descending'> = {
 // so a cor do selo; a forca vem pronta do motor
 const ovrTone = (v: number) => (v >= 81 ? 'elite' : v >= 75 ? 'good' : 'mid');
 
-const STATUS_ICON: Record<SquadStatusDto['type'], string> = {
-  apto: '✓',
-  pendurado: '▮',
-  duvida: '?',
-  suspenso: '⛔',
-  lesionado: '✚',
-};
-
 export function ElencoScreen() {
   const { t } = useTranslation('squad');
   const { data, isPending, error, refetch } = useSquadView();
@@ -51,7 +45,7 @@ export function ElencoScreen() {
   const [group, setGroup] = useState<Group>('professionals');
   const [filter, setFilter] = useState<Filter>('todos');
   const [sort, setSort] = useState<Sort>('number');
-  const [openId, setOpenId] = useState<number | null>(null);
+  const { open } = usePlayerDrawerState();
   const [query, setQuery] = useState('');
 
   if (isPending) {
@@ -79,20 +73,10 @@ export function ElencoScreen() {
     .filter((p) => filter === 'todos' || p.sector === filter)
     .filter((p) => p.name.toLocaleLowerCase('pt-BR').includes(query.trim().toLocaleLowerCase('pt-BR')))
     .sort(SORTS[sort]);
-  const opened = [...data.professionals, ...data.youth].find((p) => p.id === openId);
 
   const pos = (p: SquadPlayerDto) => t(`pos.${p.pos}`);
   const traits = (p: SquadPlayerDto) =>
     p.traits.map((id) => t(`traits.${id}`, { defaultValue: id })).join(', ') || t('traits.none');
-  const status = (s: SquadStatusDto) => {
-    const count = s.type === 'suspenso' ? s.data.jogos : s.type === 'lesionado' ? s.data.dias : 0;
-    return (
-      <span className="uaifoot-badge" data-status={s.type}>
-        <span aria-hidden="true">{STATUS_ICON[s.type]}</span> {t(`status.${s.type}`, { count })}
-      </span>
-    );
-  };
-
   const sortBy = (id: Sort) => ({
     active: sort === id ? SORT_DIRECTION[id] : null,
     onSort: () => setSort(id),
@@ -118,9 +102,7 @@ export function ElencoScreen() {
       header: t('columns.player'),
       cell: (p) => (
         <span className="uaifoot-player-cell">
-          <button type="button" className="uaifoot-player-link" onClick={() => setOpenId(p.id)}>
-            {p.name}
-          </button>
+          <PlayerNameButton playerId={p.id} name={p.name} />
           {p.isCaptain && (
             <span className="uaifoot-badge" title={t('captain')}>
               <span aria-hidden="true">{t('captainMark')}</span>
@@ -162,12 +144,12 @@ export function ElencoScreen() {
       ),
     },
     { id: 'morale', header: t('columns.morale'), cell: (p) => p.morale },
-    { id: 'status', header: t('columns.status'), cell: (p) => status(p.statusTag) },
+    { id: 'status', header: t('columns.status'), cell: (p) => <StatusBadge status={p.statusTag} /> },
     {
       id: 'actions',
       header: t('columns.actions'),
       cell: (p) => (
-        <button type="button" aria-label={t('openSheetAria', { name: p.name })} onClick={() => setOpenId(p.id)}>
+        <button type="button" aria-label={t('openSheetAria', { name: p.name })} onClick={(event) => open(p.id, event.currentTarget)}>
           {t('openSheet')}
         </button>
       ),
@@ -238,24 +220,6 @@ export function ElencoScreen() {
           />
         )}
       </div>
-      {opened && (
-        <PlayerDrawer title={opened.name} onClose={() => setOpenId(null)}>
-          <dl className="uaifoot-drawer-facts">
-            <dt>{t('columns.number')}</dt>
-            <dd>{opened.shirtNumber ?? t('shirt.empty')}</dd>
-            <dt>{t('columns.pos')}</dt>
-            <dd>{pos(opened)}</dd>
-            <dt>{t('columns.age')}</dt>
-            <dd>{opened.age}</dd>
-            <dt>{t('columns.overall')}</dt>
-            <dd>{opened.overall}</dd>
-            <dt>{t('columns.traits')}</dt>
-            <dd>{traits(opened)}</dd>
-            <dt>{t('columns.status')}</dt>
-            <dd>{status(opened.statusTag)}</dd>
-          </dl>
-        </PlayerDrawer>
-      )}
     </div>
   );
 }

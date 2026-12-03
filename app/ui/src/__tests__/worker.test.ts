@@ -83,6 +83,16 @@ describe('worker.ts (dispatch, fallback views e mapeamento de erros)', () => {
     expect(() => fallbackViewJson('"desconhecida"')).toThrow(SyntaxError);
   });
 
+  it('player_json entrega o id numerico ao wasm e recusa sem motor', async () => {
+    const player_json = vi.fn(() => '{"id":7}');
+    const wasm = { player_json } as unknown as WasmBindings;
+    const req = { id: 1, method: 'player_json', payload: '7' } as const;
+    const res = await handleRequest(req, { wasm });
+    expect(player_json).toHaveBeenCalledWith(7);
+    expect(res.payload).toBe('{"id":7}');
+    await expect(handleRequest(req, { wasm: null })).rejects.toThrow();
+  });
+
   it('calendar_json no fallback ecoa o recorte pedido', async () => {
     const res = await handleRequest(
       { id: 1, method: 'calendar_json', payload: '{"year":2027,"month":3,"scope":"allCompetitions"}' },

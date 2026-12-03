@@ -14,6 +14,7 @@ import {
   type GlobalSettingsPatch,
   type NewGamePreview,
   type NewGameRequest,
+  type PlayerDrawerView,
   type SaveSlotMeta,
   type SettingsCapabilities,
   type UserCommand,
@@ -70,6 +71,8 @@ export class TauriClient implements GameClient {
       parseJsonContract<AdvanceStepDto>(await this.call<string>('advance_step_json')),
     calendar: async (request: CalendarRequest): Promise<CalendarView> =>
       parseJsonContract<CalendarView>(await this.call<string>('calendar_json', { request })),
+    player: async (playerId: number): Promise<PlayerDrawerView> =>
+      parseJsonContract<PlayerDrawerView>(await this.call<string>('player_json', { playerId })),
     autosave: async (): Promise<void> => {
       await this.call<string>('save_autosave');
     },

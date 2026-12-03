@@ -14,6 +14,8 @@ export type {
   NewGameOptionsDto,
   PackCompetitionDto,
   PlayerSectorDto,
+  AttributeGroupDto,
+  PlayerDrawerView,
   PotentialBandDto,
   SquadPlayerDto,
   SquadStatusDto,

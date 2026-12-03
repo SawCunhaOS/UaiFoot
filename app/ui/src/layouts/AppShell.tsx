@@ -12,6 +12,7 @@ import { useGlobalShortcuts } from '@/shortcuts';
 import { ShortcutsHelpModal } from '@/components/ShortcutsHelpModal';
 import { ProgressModal } from '@/components/ProgressModal';
 import type { AdvanceController } from '@/api/useAdvance';
+import { usePlayerDrawerState } from '@/api/usePlayerDrawer';
 import { GameClientContext } from '@/client/GameClient';
 import { ClubCrest } from '@/components/ClubCrest';
 import { weekday } from '@/format/date';
@@ -49,6 +50,7 @@ export function AppShell({
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [isAdvanceMenuOpen, setIsAdvanceMenuOpen] = useState(false);
 
+  const playerDrawer = usePlayerDrawerState();
   const activeClub = useSessionStore((s) => s.activeClub);
   const season = useSessionStore((s) => s.season);
   const currentDate = useSessionStore((s) => s.currentDate);
@@ -182,7 +184,7 @@ export function AppShell({
   useGlobalShortcuts({
     visibleSections,
     isHelpOpen,
-    suspended: advance?.showProgress ?? false,
+    suspended: (advance?.showProgress ?? false) || playerDrawer.playerId !== null,
     onAdvance: handleAdvance,
     onBack: handleBack,
     onNavigate: handleNavigate,

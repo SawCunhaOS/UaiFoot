@@ -78,6 +78,23 @@ function createMockWorker(responder: (req: WorkerRequest) => WorkerResponse): Wo
 }
 
 describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
+  it('player leva o mesmo id pelos dois transportes', async () => {
+    const raw = JSON.stringify({ id: 7 });
+    const tauri = new TauriClient(async (cmd, args) => {
+      expect(cmd).toBe('player_json');
+      expect(args).toEqual({ playerId: 7 });
+      return raw as never;
+    });
+    const worker = new WorkerClient(() =>
+      createMockWorker((req) => {
+        expect(req.method).toBe('player_json');
+        expect(req.payload).toBe('7');
+        return { id: req.id, ok: true, payload: raw };
+      }),
+    );
+    expect(await tauri.jogo.player(7)).toEqual(await worker.jogo.player(7));
+  });
+
   it('calendar leva o mesmo CalendarRequest pelos dois transportes', async () => {
     const request = { year: 2027, month: 3, scope: 'allCompetitions' } as const;
     const raw = JSON.stringify({ ...request, today: null, hasClub: false, days: [], upcoming: [] });

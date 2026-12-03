@@ -24,6 +24,7 @@ export interface WasmBindings {
   app_info_json: () => string;
   view_json: (keyJson: string) => string;
   calendar_json?: (requestJson: string) => string;
+  player_json?: (playerId: number) => string;
   new_game_json: (reqJson: string, packBytes: Uint8Array) => void;
   preview_new_game_json?: (reqJson: string, packBytes: Uint8Array) => string;
   send_command_json: (cmdJson: string) => void;
@@ -361,6 +362,13 @@ export async function handleRequest(
         throw structuredError('internal', 'Modulo WASM sem suporte ao calendario');
       }
       return { payload: wasm.calendar_json(requestJson) };
+    }
+    case 'player_json': {
+      // sem motor nao ha atleta: a UI trata a recusa como ficha inexistente
+      if (!wasm?.player_json) {
+        throw structuredError('internal', 'Modulo WASM sem suporte a ficha do jogador');
+      }
+      return { payload: wasm.player_json(Number(req.payload)) };
     }
     case 'new_game_json': {
       const reqJson = req.payload ?? '{}';

@@ -54,6 +54,7 @@ function createMockGameClient(opts: MockClientOptions): {
         },
       appInfoRaw: async () => '{}',
       calendar: async () => ({}) as never,
+      player: async () => ({}) as never,
       newGame: async () => undefined,
       send: async (cmd: UserCommand) => {
         sentCommands.push(cmd);

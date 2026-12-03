@@ -7,7 +7,10 @@ pub mod pack_editor;
 pub mod session;
 pub mod views;
 
-pub use dto::{FichaDto, PlayerView, PotentialBandDto, SquadPlayerDto, SquadStatusDto, SquadView};
+pub use dto::{
+    AttributeDto, AttributeGroupDto, AttributeGroupKey, FichaDto, PlayerDrawerClubDto,
+    PlayerDrawerView, PlayerView, PotentialBandDto, SquadPlayerDto, SquadStatusDto, SquadView,
+};
 pub use error::EngineError;
 pub use pack_editor::{MAX_PACK_BYTES, PackFiles, PackSummary, build_pack, validate_pack};
 pub use session::{
@@ -57,10 +60,10 @@ pub use views::{
     RatingItemView, ScorerView, SeasonEndView, SeasonHistoryView, SeasonReportView, StandingView,
     TacticsView, TieView, TitularView, UpcomingCommitment, agenda_view, bracket_view,
     calendar_view, carreira_view, cbf_ranking_view, dismissal_view, feed_view, group_tables_view,
-    history_seasons, inbox_view, league_table_view, match_ratings_view, player_view,
-    previsao_reputacao, progresso_selecao_view, project_match_ratings, ranking_tecnicos_view,
-    relatorio_temporada_view, season_end_view, season_history_view, squad_dto, squad_view,
-    tactics_view,
+    history_seasons, inbox_view, league_table_view, match_ratings_view, player_drawer_dto,
+    player_drawer_view, player_view, previsao_reputacao, progresso_selecao_view,
+    project_match_ratings, ranking_tecnicos_view, relatorio_temporada_view, season_end_view,
+    season_history_view, squad_dto, squad_view, tactics_view,
 };
 
 #[cfg(test)]

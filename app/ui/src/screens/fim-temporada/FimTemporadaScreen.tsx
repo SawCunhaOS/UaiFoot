@@ -5,6 +5,7 @@ import { useSeasonEndView } from '@/api/useCareerTransitions';
 import type { HomeClubDto, SeasonAwardPlayerDto } from '@/client/types';
 import { ClubCrest } from '@/components/ClubCrest';
 import { MeterBar, type MeterTone } from '@/components/MeterBar';
+import { PlayerNameButton } from '@/components/PlayerDrawer';
 import { ToastBanner } from '@/components/ToastBanner';
 import { pickVariant } from '@/i18n/textRng';
 
@@ -75,7 +76,9 @@ function AwardPlayerRow({
           decorative
         />
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontWeight: 600 }}>{player.name}</div>
+          <div style={{ fontWeight: 600 }}>
+            <PlayerNameButton playerId={player.playerId} name={player.name} />
+          </div>
           <div className="uaifoot-muted" style={{ fontSize: '0.875rem' }}>
             {sectorLabel} · {player.club.name}
           </div>

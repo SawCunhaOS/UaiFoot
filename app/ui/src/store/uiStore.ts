@@ -49,6 +49,10 @@ interface UiState {
   draft: NewGameDraft;
   patchDraft: (patch: Partial<NewGameDraft>) => void;
   resetDraft: () => void;
+  /** Quem abriu a ficha do jogador; recebe o foco de volta. */
+  playerTrigger: HTMLElement | null;
+  /** A ultima ficha pedida foi recusada: mostra o aviso. */
+  playerFailed: boolean;
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -63,4 +67,6 @@ export const useUiStore = create<UiState>((set) => ({
       return { draft };
     }),
   resetDraft: () => set({ draft: INITIAL_NEW_GAME_DRAFT }),
+  playerTrigger: null,
+  playerFailed: false,
 }));

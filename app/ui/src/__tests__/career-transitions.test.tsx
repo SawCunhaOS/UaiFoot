@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router';
 import { GameClientContext, type GameClient } from '@/client/GameClient';
@@ -180,6 +180,8 @@ function renderRoute(
     jogo: {
       view: async <K extends ViewKey>(key: K) => views[key] as ViewMap[K],
       advanceStep: overrides.advanceStep,
+      // a ficha fica carregando: so o parametro da rota interessa aqui
+      player: () => new Promise<never>(() => {}),
     },
   } as unknown as GameClient;
 
@@ -226,7 +228,7 @@ afterEach(() => {
 
 describe('Transições de carreira: Fim de temporada e Demissão', () => {
   it('Virada com clube ativo mostra nota 0-10, comentários, meta seguinte, campeões, acessos/rebaixamentos, craque e seleção sem finanças', async () => {
-    const { container } = renderRoute('/fim-temporada', { seasonEnd: SEASON_END_WITH_CLUB });
+    const { container, router } = renderRoute('/fim-temporada', { seasonEnd: SEASON_END_WITH_CLUB });
 
     expect(await screen.findByTestId('fim-temporada-screen')).toBeInTheDocument();
     expect(screen.getByTestId('season-board-evaluation')).toBeInTheDocument();
@@ -251,6 +253,18 @@ describe('Transições de carreira: Fim de temporada e Demissão', () => {
     expect(text).not.toMatch(/caixa|folha salarial|saldo financeiro|receita/i);
 
     assertBasicA11y(container);
+
+    for (const [name, player] of [
+      ['Zagueiro Firme', 2],
+      ['Goleiro Paredão', 1],
+    ] as const) {
+      fireEvent.click(screen.getByRole('button', { name }));
+      await waitFor(() => expect(router.state.location.search).toEqual({ player }));
+    }
+    fireEvent.click(
+      within(screen.getByTestId('best-player-row')).getByRole('button', { name: 'Carlos Craque' }),
+    );
+    await waitFor(() => expect(router.state.location.search).toEqual({ player: 10 }));
   });
 
   it('Virada desempregado mostra resumo da temporada e prêmios sem bloco de diretoria/meta', async () => {

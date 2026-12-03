@@ -69,6 +69,14 @@ pub async fn calendar_json(
     run_engine(engine, move |h| h.calendar_json(request)).await
 }
 
+#[tauri::command]
+pub async fn player_json(
+    engine: State<'_, EngineHandle>,
+    player_id: u32,
+) -> Result<String, String> {
+    run_engine(engine, move |h| h.player_json(player_id)).await
+}
+
 /// Le `<dir de packs>/<pack_id>.uaipack` (`UAIFOOT_PACKS_DIR` ou `./packs`).
 /// O `pack_id` e so um nome de arquivo: separadores e `..` sao recusados.
 fn read_pack(pack_id: &str) -> Result<Vec<u8>, EngineThreadError> {

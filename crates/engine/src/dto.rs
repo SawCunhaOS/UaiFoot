@@ -556,6 +556,78 @@ pub struct SquadView {
     pub youth: Vec<SquadPlayerDto>,
 }
 
+/// O grupo de atributos da ficha.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum AttributeGroupKey {
+    Tecnicos,
+    Fisicos,
+    Mentais,
+    Goleiro,
+}
+
+/// Um atributo (`1..=99`); o rotulo e da UI.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AttributeDto {
+    pub key: String,
+    pub value: u8,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AttributeGroupDto {
+    pub group: AttributeGroupKey,
+    pub attributes: Vec<AttributeDto>,
+}
+
+/// O clube do atleta na ficha, com as cores do uniforme.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerDrawerClubDto {
+    pub id: u32,
+    pub name: String,
+    /// Divisao do clube na temporada; `1` = elite.
+    pub division: u8,
+    pub kit: EscudoCores,
+    pub pattern: PadraoVisual,
+}
+
+/// A ficha em gaveta. Sem contrato, salario, valor nem satisfacao no `0.1`.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerDrawerView {
+    pub id: u32,
+    pub name: String,
+    /// `None` sem clube.
+    pub club: Option<PlayerDrawerClubDto>,
+    pub shirt_number: Option<u8>,
+    /// Slug do pais no pack, quando houver (senao o nome).
+    pub nation_code: String,
+    pub nation_name: String,
+    /// Codigo da primeira posicao natural (`GOL`, `ZAG`, ...).
+    pub pos: String,
+    pub age: u8,
+    /// Ids do catalogo de caracteristicas (ate 2).
+    pub traits: Vec<String>,
+    /// Forca na posicao `pos`, `0..=100`.
+    pub overall: u8,
+    /// Media da temporada em decimos de estrela; `None` = `s/n`.
+    pub avg_rating_tenths: Option<u16>,
+    /// Jogos avaliados na temporada.
+    pub matches_played: u16,
+    /// Tecnicos, fisicos, mentais e goleiro, nesta ordem.
+    pub attribute_groups: Vec<AttributeGroupDto>,
+    pub condition: u8,
+    /// Abaixo da condicao de rodizio das regras.
+    pub tired: bool,
+    pub morale: u8,
+    pub form: u8,
+    pub status_tag: SquadStatusDto,
+    /// So para juniores.
+    pub potential_band: Option<PotentialBandDto>,
+}
+
 /// Data civil `camelCase` para a UI.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -690,6 +762,11 @@ pub fn export_types() -> Types {
         .register::<PotentialBandDto>()
         .register::<SquadPlayerDto>()
         .register::<SquadView>()
+        .register::<AttributeGroupKey>()
+        .register::<AttributeDto>()
+        .register::<AttributeGroupDto>()
+        .register::<PlayerDrawerClubDto>()
+        .register::<PlayerDrawerView>()
         .register::<ViewMap>()
         .register::<DateDto>()
         .register::<NationRefDto>()
@@ -823,6 +900,20 @@ pub fn serialize_calendar(
 ) -> Result<String, serde_json::Error> {
     let view = crate::views::calendar::calendar_view(session.map(GameSession::sim_state), request)
         .map_err(<serde_json::Error as serde::ser::Error>::custom)?;
+    serde_json::to_string(&view)
+}
+
+/// Serializa a [`PlayerDrawerView`] do atleta `player_id`, identica entre
+/// desktop e web.
+pub fn serialize_player(
+    session: Option<&GameSession>,
+    player_id: u32,
+) -> Result<String, serde_json::Error> {
+    let view = crate::views::player::player_drawer_dto(
+        session.map(GameSession::sim_state),
+        PlayerId(player_id),
+    )
+    .map_err(<serde_json::Error as serde::ser::Error>::custom)?;
     serde_json::to_string(&view)
 }
 

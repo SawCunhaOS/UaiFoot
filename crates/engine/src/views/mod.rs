@@ -41,6 +41,6 @@ pub use match_live::{
     MatchRatingsView, PlayerRatingView, RatingItemView, match_ratings_view, project_match_ratings,
 };
 pub use national::progresso_selecao_view;
-pub use player::player_view;
+pub use player::{player_drawer_dto, player_drawer_view, player_view};
 pub use squad::{squad_dto, squad_view};
 pub use tactics::{TacticsView, TitularView, tactics_view};

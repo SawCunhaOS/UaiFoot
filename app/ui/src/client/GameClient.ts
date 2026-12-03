@@ -14,6 +14,7 @@ import {
   type GlobalSettingsPatch,
   type NewGamePreview,
   type NewGameRequest,
+  type PlayerDrawerView,
   type SaveSlotMeta,
   type SettingsCapabilities,
   type UserCommand,
@@ -41,6 +42,8 @@ export interface GameClient {
     viewRaw(key: ViewKey): Promise<string>;
     /** A grade de um mes; `view('calendar')` e o mes corrente do meu clube. */
     calendar(request: CalendarRequest): Promise<CalendarView>;
+    /** A ficha de um atleta; id desconhecido rejeita. */
+    player(playerId: number): Promise<PlayerDrawerView>;
     resolveClub?(id: string): Promise<EntitySummary | null>;
     resolveCompetition?(id: string): Promise<EntitySummary | null>;
   };

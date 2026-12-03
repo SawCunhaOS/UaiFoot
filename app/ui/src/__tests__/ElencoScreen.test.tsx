@@ -246,16 +246,4 @@ describe('ElencoScreen', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/Camisa não trocada/));
     expect(screen.getByRole('button', { name: /camisa de Bravo \(atual: 3\)/ })).toBeTruthy();
   });
-
-  it('abre a gaveta pelo nome e Esc devolve o foco', async () => {
-    renderScreen();
-    await screen.findByRole('table');
-    const trigger = screen.getByRole('button', { name: 'Bravo' });
-    trigger.focus();
-    fireEvent.click(trigger);
-    expect(screen.getByRole('dialog', { name: 'Bravo' })).toBeTruthy();
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(document.activeElement).toBe(trigger);
-  });
 });

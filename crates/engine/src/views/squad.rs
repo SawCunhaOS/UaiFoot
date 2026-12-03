@@ -77,26 +77,8 @@ pub fn squad_view(world: &World, clube: ClubId) -> Result<SquadView, EngineError
                 condition: estado.condicao,
                 tired,
                 morale: estado.moral,
-                status_tag: if estado.lesao > 0 {
-                    SquadStatusDto::Lesionado { dias: estado.lesao }
-                } else if estado.suspensao > 0 {
-                    SquadStatusDto::Suspenso {
-                        jogos: estado.suspensao,
-                    }
-                } else if tired && apto(player, world.data) {
-                    SquadStatusDto::Duvida
-                } else if estado.amarelos > 0 && estado.amarelos.saturating_add(1) >= amarelos {
-                    SquadStatusDto::Pendurado
-                } else {
-                    SquadStatusDto::Apto
-                },
-                potential_band: junior.then(|| {
-                    match world.regras_jogadores.faixa_potencial(player.potencial) {
-                        PotentialBand::Medio => PotentialBandDto::Medio,
-                        PotentialBand::Alto => PotentialBandDto::Alto,
-                        PotentialBand::MuitoAlto => PotentialBandDto::MuitoAlto,
-                    }
-                }),
+                status_tag: status_tag(world, player, rodizio, amarelos),
+                potential_band: junior.then(|| potential_band(world, player)),
             });
         }
         list.sort_by_key(|p| (p.sector as u8, Reverse(p.overall), p.id));
@@ -110,8 +92,40 @@ pub fn squad_view(world: &World, clube: ClubId) -> Result<SquadView, EngineError
     })
 }
 
+/// A situacao do atleta na data do mundo; a mais grave vence.
+pub(crate) fn status_tag(
+    world: &World,
+    player: &Player,
+    rodizio: u8,
+    amarelos: u8,
+) -> SquadStatusDto {
+    let estado = &player.estado;
+    if estado.lesao > 0 {
+        SquadStatusDto::Lesionado { dias: estado.lesao }
+    } else if estado.suspensao > 0 {
+        SquadStatusDto::Suspenso {
+            jogos: estado.suspensao,
+        }
+    } else if estado.condicao < rodizio && apto(player, world.data) {
+        SquadStatusDto::Duvida
+    } else if estado.amarelos > 0 && estado.amarelos.saturating_add(1) >= amarelos {
+        SquadStatusDto::Pendurado
+    } else {
+        SquadStatusDto::Apto
+    }
+}
+
+/// A faixa qualitativa; o potencial numerico nao sai do motor.
+pub(crate) fn potential_band(world: &World, player: &Player) -> PotentialBandDto {
+    match world.regras_jogadores.faixa_potencial(player.potencial) {
+        PotentialBand::Medio => PotentialBandDto::Medio,
+        PotentialBand::Alto => PotentialBandDto::Alto,
+        PotentialBand::MuitoAlto => PotentialBandDto::MuitoAlto,
+    }
+}
+
 /// A primeira posicao natural; sem nenhuma, a de maior forca.
-fn posicao_principal(world: &World, player: &Player) -> Position {
+pub(crate) fn posicao_principal(world: &World, player: &Player) -> Position {
     player
         .posicoes
         .iter()
