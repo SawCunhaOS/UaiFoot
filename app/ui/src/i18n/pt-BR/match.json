@@ -8,8 +8,6 @@
     },
     "noMatch": "Nenhuma partida em andamento.",
     "goHome": "Voltar ao Início",
-    "started": "A bola está rolando.",
-    "playToEnd": "Jogar até o fim",
     "friendly": "Amistoso",
     "home": "Mandante",
     "away": "Visitante",
@@ -43,5 +41,237 @@
     "locked": "Dia de jogo: até o fim da partida, nada pode mudar na gestão.",
     "started": "Partida em andamento: nada pode mudar na gestão até o fim.",
     "back": "Voltar à partida"
+  },
+  "live": {
+    "loading": "Carregando a rodada...",
+    "play": "Iniciar",
+    "pause": "Pausar",
+    "speed": "Velocidade",
+    "speedValue": "{{speed}}×",
+    "skip": "Pular para o resultado",
+    "filter": "Filtro da narração",
+    "filterAll": "Completa",
+    "filterImportant": "Só lances importantes",
+    "view": "Visualização",
+    "viewMine": "Minha partida",
+    "viewAll": "Todas as partidas",
+    "progress": "Andamento da partida",
+    "minute": "{{minute}}'",
+    "stoppage": "{{minute}}+{{stoppage}}'",
+    "score": "{{home}} {{homeGoals}} a {{awayGoals}} {{away}}",
+    "shootout": "Pênaltis: {{home}} a {{away}}",
+    "phase": {
+      "firstHalf": "1º tempo",
+      "halfTime": "Intervalo",
+      "secondHalf": "2º tempo",
+      "extraFirstHalf": "1º tempo da prorrogação",
+      "extraHalfTime": "Intervalo da prorrogação",
+      "extraSecondHalf": "2º tempo da prorrogação",
+      "penalties": "Disputa de pênaltis",
+      "finished": "Encerrada",
+      "notPlayed": "Não realizada"
+    },
+    "notStarted": "A bola ainda não rolou.",
+    "halfTimeNotice": "Intervalo. Toque em Iniciar para o segundo tempo.",
+    "injuryNotice": "{{player}} se lesionou. Ao continuar, a comissão técnica decide.",
+    "someone": "Um atleta",
+    "failedTitle": "O relógio parou",
+    "failed": "O motor recusou o passo. O relógio foi pausado.",
+    "post": {
+      "title": "Pós-jogo",
+      "body": "A rodada terminou.",
+      "continue": "Continuar"
+    },
+    "feed": "Narração",
+    "feedEmpty": "Nenhum lance ainda.",
+    "stats": {
+      "title": "Estatísticas",
+      "caption": "{{home}} e {{away}}",
+      "stat": "Estatística",
+      "possession": "Posse de bola",
+      "shots": "Finalizações",
+      "onTarget": "No alvo",
+      "corners": "Escanteios",
+      "fouls": "Faltas",
+      "yellowCards": "Cartões amarelos",
+      "redCards": "Cartões vermelhos",
+      "percent": "{{value}}%",
+      "possessionBar": "Posse: {{home}} {{homeValue}}%, {{away}} {{awayValue}}%"
+    },
+    "others": {
+      "title": "Outros jogos da rodada",
+      "empty": "Só a sua partida nesta data."
+    },
+    "grid": {
+      "yours": "Seu jogo",
+      "readOnly": "Somente leitura",
+      "open": "Ver minha partida",
+      "goals": "Gols",
+      "sentOff": "Expulsões",
+      "ownGoal": "contra",
+      "noIncidents": "Sem gols nem expulsões."
+    },
+    "var": {
+      "badge": "VAR em análise",
+      "time": "{{seconds}} s de checagem",
+      "confirmed": "Decisão de campo confirmada: {{call}}",
+      "overturned": "Decisão de campo anulada: {{field}}. Vale: {{decision}}",
+      "play": {
+        "gol": "Lance de gol",
+        "penalti": "Lance de pênalti",
+        "vermelhoDireto": "Cartão vermelho",
+        "segundoAmareloErrado": "Segundo amarelo",
+        "identidadeErrada": "Identidade do atleta",
+        "escanteio": "Escanteio"
+      },
+      "call": {
+        "gol": "gol",
+        "impedimento": "impedimento",
+        "semImpedimento": "sem impedimento",
+        "bolaFora": "bola fora",
+        "faltaNoAtaque": "falta do ataque",
+        "penalti": "pênalti",
+        "semPenalti": "sem pênalti",
+        "escanteio": "escanteio",
+        "tiroDeMeta": "tiro de meta",
+        "semCartao": "sem cartão",
+        "amarelo": "cartão amarelo",
+        "vermelho": "cartão vermelho"
+      },
+      "callPlayer": "{{call}} para {{player}}"
+    },
+    "exit": {
+      "title": "Sair para a gestão?",
+      "effect": "A partida fica pendente no minuto atual e o relógio para. Não dá para salvar o jogo até ela terminar.",
+      "confirm": "Sair",
+      "cancel": "Ficar na partida"
+    },
+    "badge": {
+      "goal": "Gol",
+      "card": "Amarelo",
+      "red": "Vermelho",
+      "injury": "Lesão",
+      "sub": "Troca",
+      "penalty": "Pênalti",
+      "var": "VAR",
+      "play": "Lance"
+    },
+    "narration": {
+      "golMarcado": [
+        "Gol! {{player}} marcou para o {{club}}.",
+        "{{player}} balançou a rede: gol do {{club}}.",
+        "O {{club}} chegou lá com {{player}}."
+      ],
+      "golContraMarcado": [
+        "Gol contra! {{player}}, do {{club}}, mandou para a própria rede.",
+        "{{player}} desviou contra o próprio patrimônio do {{club}}."
+      ],
+      "assistenciaFeita": [
+        "{{player}} deu o passe para o gol.",
+        "A assistência saiu dos pés de {{player}}."
+      ],
+      "chuteDado": [
+        "{{player}} finalizou pelo {{club}}.",
+        "{{player}} arriscou o chute."
+      ],
+      "desarmeFeito": [
+        "{{player}} desarmou e recuperou para o {{club}}.",
+        "Bote preciso de {{player}}."
+      ],
+      "escanteioConquistado": [
+        "Escanteio para o {{club}}, com {{player}} na cobrança.",
+        "O {{club}} ganhou um escanteio."
+      ],
+      "faltaCometida": [
+        "Falta de {{player}}.",
+        "{{player}} parou a jogada com falta."
+      ],
+      "defesaDificilFeita": [
+        "Grande defesa de {{player}}!",
+        "{{player}} salvou o {{club}}."
+      ],
+      "penaltiMarcado": [
+        "Pênalti para o {{club}}! {{player}} foi para a cobrança.",
+        "O árbitro marcou pênalti; {{player}} assumiu a bola."
+      ],
+      "impedimentoMarcado": [
+        "{{player}} foi flagrado em impedimento.",
+        "Impedimento marcado contra {{player}}."
+      ],
+      "partidaNaoRealizada": [
+        "A partida não pôde ser realizada."
+      ],
+      "cartaoAmarelo": [
+        "Cartão amarelo para {{player}}, do {{club}}.",
+        "{{player}} foi amarelado."
+      ],
+      "cartaoVermelho": [
+        "Cartão vermelho! {{player}} foi expulso.",
+        "O {{club}} perdeu {{player}}, expulso de campo."
+      ],
+      "vantagemConcedida": [
+        "Falta de {{player}}, mas o árbitro deu vantagem."
+      ],
+      "atendimentoMedico": [
+        "{{player}} recebeu atendimento médico."
+      ],
+      "jogadorLesionado": [
+        "{{player}}, do {{club}}, sentiu e não teve como seguir normalmente.",
+        "Lesão de {{player}}, do {{club}}."
+      ],
+      "seguiuNoSacrificio": [
+        "{{player}} continuou em campo no sacrifício."
+      ],
+      "substituicaoFeita": [
+        "Troca no {{club}}: saiu {{player}}, entrou {{other}}.",
+        "O {{club}} mexeu: {{other}} entrou no lugar de {{player}}."
+      ],
+      "contagemEstourada": [
+        "{{player}} estourou o tempo da reposição."
+      ],
+      "lateralRevertido": [
+        "Lateral revertido para o {{club}}."
+      ],
+      "cartaoComissao": [
+        "{{player}}, técnico do {{club}}, recebeu cartão amarelo."
+      ],
+      "cartaoComissaoVermelho": [
+        "{{player}}, técnico do {{club}}, foi expulso."
+      ],
+      "auxiliarNoComando": [
+        "O auxiliar assumiu o comando do {{club}}."
+      ],
+      "vitoriaPorWo": [
+        "Vitória do {{club}} por W.O."
+      ],
+      "extraTimeStarted": [
+        "Empate no confronto: a partida foi para a prorrogação."
+      ],
+      "penaltyShootoutKick": [
+        "{{player}} converteu a cobrança para o {{club}}. Disputa em {{score}}.",
+        "Gol de {{player}} na disputa. Placar de {{score}}."
+      ],
+      "penaltyShootoutMiss": [
+        "{{player}} desperdiçou a cobrança do {{club}}. Disputa em {{score}}."
+      ],
+      "penaltyShootoutEnded": [
+        "O {{club}} venceu a disputa de pênaltis por {{score}}."
+      ],
+      "decisaoRevisada": [
+        "O VAR revisou um lance de {{player}}.",
+        "A cabine chamou: lance de {{player}} em revisão."
+      ],
+      "prelecaoOuvida": [
+        "{{player}} ouviu a preleção: {{reaction}}."
+      ],
+      "default": [
+        "Lance na partida."
+      ]
+    },
+    "reaction": {
+      "animado": "saiu animado",
+      "indiferente": "ficou indiferente",
+      "abalado": "saiu abalado"
+    }
   }
 }

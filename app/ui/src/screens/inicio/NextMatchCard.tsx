@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import '@/i18n';
 import type { HomeClubDto, NextMatchSummary } from '@/bindings';
+import { useAdvance } from '@/api/useAdvance';
 import { isoToBr } from '@/format/date';
 import { ClubCrest } from '@/components/ClubCrest';
 
@@ -18,12 +19,31 @@ function Crest({ club }: { club: HomeClubDto }) {
   );
 }
 
+/** No dia do jogo: o avanco para no pre-jogo, aberto ou por abrir. */
+function LiveRoundButton() {
+  const { t } = useTranslation('inicio');
+  const advance = useAdvance();
+  return (
+    <button
+      type="button"
+      className="uaifoot-btn uaifoot-btn-primary"
+      disabled={advance.running || advance.blockedReason !== null}
+      title={advance.blockedReason ?? undefined}
+      onClick={() => advance.start('day')}
+    >
+      {t('nextMatch.live')}
+    </button>
+  );
+}
+
 export function NextMatchCard({
   match,
   club,
+  currentDate,
 }: {
   match: NextMatchSummary | null;
   club: HomeClubDto | null;
+  currentDate: string | null;
 }) {
   const { t } = useTranslation('inicio');
   const escudo = match?.opponent.escudo;
@@ -78,7 +98,8 @@ export function NextMatchCard({
               </>
             )}
           </dl>
-          <div>
+          <div className="uaifoot-row-wrap">
+            {match.date === currentDate && <LiveRoundButton />}
             <Link to="/tatica" className="uaifoot-btn">
               {t('nextMatch.tactics')}
             </Link>

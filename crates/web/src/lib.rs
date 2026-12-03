@@ -6,8 +6,8 @@ pub mod panic_guard;
 use serde::Serialize;
 use uaifoot_engine::CalendarRequest;
 use uaifoot_engine::dto::{
-    AppSettings, HostPlatform, NewGameRequest, SaveSlotMeta, UserCommandDto, ViewKey,
-    serialize_app_info, serialize_calendar, serialize_player, serialize_view,
+    AppSettings, HostPlatform, MatchStepUntilDto, NewGameRequest, SaveSlotMeta, UserCommandDto,
+    ViewKey, serialize_app_info, serialize_calendar, serialize_player, serialize_view,
 };
 use uaifoot_engine::novo_jogo::{new_game_from_request, preview_new_game};
 use uaifoot_engine::{
@@ -102,6 +102,13 @@ pub fn send_command_json(cmd_json: &str) -> Result<(), JsValue> {
 #[wasm_bindgen]
 pub fn advance_step_json() -> Result<String, JsValue> {
     panic_guard::guard(advance_step_json_inner)
+}
+
+/// Um passo da rodada ao vivo (`MatchStepUntilDto` em JSON); devolve o
+/// `MatchStepOutcomeDto` em JSON.
+#[wasm_bindgen]
+pub fn match_step_json(until_json: &str) -> Result<String, JsValue> {
+    panic_guard::guard(|| match_step_json_inner(until_json))
 }
 
 /// Zera o contador de autosave e devolve os bytes `.uaifoot` para o Worker gravar.
@@ -247,6 +254,18 @@ fn advance_step_json_inner() -> Result<String, WebError> {
         };
         let step = uaifoot_engine::dto::advance_step(session).map_err(WebError::Engine)?;
         serde_json::to_string(&step).map_err(|e| WebError::Serializacao(e.to_string()))
+    })
+}
+
+fn match_step_json_inner(until_json: &str) -> Result<String, WebError> {
+    let until: MatchStepUntilDto =
+        serde_json::from_str(until_json).map_err(|e| WebError::Serializacao(e.to_string()))?;
+    with_state(|state| {
+        let Some(session) = state.session.as_mut() else {
+            return Err(WebError::Estado("nenhuma sessao ativa no motor".to_owned()));
+        };
+        let feito = uaifoot_engine::dto::match_step(session, until).map_err(WebError::Engine)?;
+        serde_json::to_string(&feito).map_err(|e| WebError::Serializacao(e.to_string()))
     })
 }
 
@@ -753,6 +772,27 @@ mod host_tests {
         assert_eq!(parsed_limit["code"], "limit_exceeded");
 
         Ok(())
+    }
+
+    #[test]
+    fn match_step_runs_on_the_open_match_day() -> Result<(), Box<dyn std::error::Error>> {
+        let _reset = SessionResetGuard;
+        new_game_json_inner(
+            r#"{"packId":"mini","seed":"42","modo":"livre"}"#,
+            &load_mini_pack_bytes()?,
+        )?;
+        send_command_json_inner(r#"{"type":"escolherClube","data":{"clubId":0}}"#)?;
+        for _ in 0..366 {
+            let step: serde_json::Value = serde_json::from_str(&advance_step_json_inner()?)?;
+            assert_ne!(step["stop"], "blocked");
+            if step["stop"] == "preMatch" {
+                send_command_json_inner(r#"{"type":"iniciarPartida"}"#)?;
+                let fim = match_step_json_inner(r#"{"type":"end"}"#)?;
+                assert!(fim.starts_with(r#"{"type":"dayClosed""#), "{fim}");
+                return Ok(());
+            }
+        }
+        Err("sem jogo do usuario em um ano".into())
     }
 
     #[test]

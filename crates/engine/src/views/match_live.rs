@@ -1,18 +1,21 @@
-//! O dia de jogo: o pre-jogo e a projecao pos-jogo de notas em meias estrelas e
+//! O dia de jogo: o pre-jogo, a rodada ao vivo e a projecao pos-jogo de notas em meias estrelas e
 //! extrato detalhado de itens. A conversao para exibicao (`f32`) acontece
 //! somente aqui na camada de View (AD-3).
 
 use uaifoot_core::rules::{Position, RuleSet};
 use uaifoot_core::tactics::posicao_na_grade;
 use uaifoot_core::{
-    ClubId, CoreError, DiaAberto, Escalacao, MatchId, PlayerId, PlayerMatchRating,
-    RatingBreakdownItem, RatingItemKind, SimState, World, autoescalar, elegivel,
-    forca_efetiva_posicao, numeracao_prevista,
+    ClubId, CoreError, DiaAberto, Escalacao, GameEventKind, JogoAoVivo, Lance, MatchId, MatchPhase,
+    PlayCall, PlayerId, PlayerMatchRating, RatingBreakdownItem, RatingItemKind,
+    ShootoutKickOutcome, SimState, World, autoescalar, elegivel, forca_efetiva_posicao,
+    numeracao_prevista,
 };
 
 use crate::dto::{
-    ClubFormSummaryDto, FormOutcomeDto, FormResultDto, GridCellDto, PreMatchClubDto, PreMatchDto,
-    PreMatchPlayerDto, TacticsPlayerDto, TacticsSlotDto, format_date,
+    ClubFormSummaryDto, FormOutcomeDto, FormResultDto, GridCellDto, LiveIncidentDto,
+    LiveMatchSummaryDto, LiveSideDto, MatchEventDto, MatchLiveDto, MatchPhaseDto, MatchStatsDto,
+    MatchTeamStatsDto, PreMatchClubDto, PreMatchDto, PreMatchPlayerDto, TacticsPlayerDto,
+    TacticsSlotDto, VarCallDto, VarReviewDto, format_date,
 };
 use crate::views::competitions::nome_clube;
 use crate::views::home::{club_dto, contrato_de_clube};
@@ -209,6 +212,269 @@ fn sequencia(world: &World, clube: ClubId) -> ClubFormSummaryDto {
     ClubFormSummaryDto { results }
 }
 
+/// A rodada do dia aberto, ou do ultimo encerrado ao vivo; `None` sem nenhum
+/// dos dois. So le o estado.
+pub fn match_live_dto(session: Option<&GameSession>) -> Result<Option<MatchLiveDto>, EngineError> {
+    let Some(session) = session else {
+        return Ok(None);
+    };
+    let (dia, finished) = match (session.dia_aberto(), session.dia_encerrado()) {
+        (Some(dia), _) => (dia, false),
+        (None, Some(dia)) => (dia, true),
+        (None, None) => return Ok(None),
+    };
+    let state = session.sim_state();
+    let world = &state.world;
+    let fixture = world.partidas.get(dia.partida)?;
+    // o lado do usuario vem do dia: numa selecao nao ha contrato de clube
+    let lado = lado_do_usuario(dia);
+    let mut user_match = None;
+    let mut parallel_matches = Vec::new();
+    let mut events = Vec::new();
+    let mut stats = None;
+    for jogo in &dia.jogos {
+        let meu = jogo.partida == dia.partida;
+        let resumo = resumo(state, jogo, lado.filter(|_| meu))?;
+        if meu {
+            let [casa, fora] = [fixture.mandante, fixture.visitante];
+            stats = Some(MatchStatsDto {
+                home: estatisticas(jogo, 0, casa),
+                away: estatisticas(jogo, 1, fora),
+            });
+            events = (0..)
+                .zip(&jogo.eventos)
+                .map(|(seq, &ev)| evento(world, seq, ev))
+                .collect();
+            user_match = Some(resumo);
+        } else {
+            parallel_matches.push(resumo);
+        }
+    }
+    let (Some(user_match), Some(stats)) = (user_match, stats) else {
+        return Ok(None);
+    };
+    let competition_name = fixture
+        .fase
+        .and_then(|fase| world.competicoes.get(fase.competicao).ok())
+        .map(|c| c.def.nome.clone());
+    Ok(Some(MatchLiveDto {
+        match_id: dia.partida.0,
+        date: format_date(fixture.data),
+        competition_name: competition_name.unwrap_or_default(),
+        started: finished || session.pre_jogo().is_none(),
+        finished,
+        user_match,
+        events,
+        stats,
+        parallel_matches,
+    }))
+}
+
+/// O placar de `jogo`; `usuario` e o lado dele, se joga nesta partida.
+fn resumo(
+    state: &SimState,
+    jogo: &JogoAoVivo,
+    usuario: Option<usize>,
+) -> Result<LiveMatchSummaryDto, EngineError> {
+    let world = &state.world;
+    let fixture = world.partidas.get(jogo.partida)?;
+    let estado = jogo.estado.as_ref();
+    let lado = |l: usize, clube: ClubId| {
+        let incidente = |lance: Lance, own_goal| LiveIncidentDto {
+            player_id: lance.jogador.0,
+            player_name: nome_jogador(world, lance.jogador),
+            minute: lance.minuto,
+            stoppage: lance.acrescimo,
+            own_goal,
+        };
+        LiveSideDto {
+            club: club_dto(state, clube),
+            is_user: usuario == Some(l),
+            goals: estado.map_or(0, |s| s.times[l].gols),
+            scorers: jogo
+                .eventos
+                .iter()
+                .filter_map(|&ev| match ev {
+                    GameEventKind::GolMarcado(g) if g.clube == clube => Some(incidente(g, false)),
+                    // o gol contra vale para o adversario do clube do lance
+                    GameEventKind::GolContraMarcado(g) if g.clube != clube => {
+                        Some(incidente(g, true))
+                    }
+                    _ => None,
+                })
+                .collect(),
+            sent_off: jogo
+                .eventos
+                .iter()
+                .filter_map(|&ev| match ev {
+                    GameEventKind::CartaoVermelho(c) if c.clube == clube => {
+                        Some(incidente(c, false))
+                    }
+                    _ => None,
+                })
+                .collect(),
+        }
+    };
+    let (minute, stoppage) = estado.map_or((0, 0), |s| s.relogio());
+    Ok(LiveMatchSummaryDto {
+        match_id: jogo.partida.0,
+        minute,
+        stoppage,
+        phase: estado.map_or(MatchPhaseDto::NotPlayed, |s| match s.fase {
+            MatchPhase::PrimeiroTempo => MatchPhaseDto::FirstHalf,
+            MatchPhase::Intervalo => MatchPhaseDto::HalfTime,
+            MatchPhase::SegundoTempo => MatchPhaseDto::SecondHalf,
+            MatchPhase::ExtraFirstHalf => MatchPhaseDto::ExtraFirstHalf,
+            MatchPhase::ExtraHalfTime => MatchPhaseDto::ExtraHalfTime,
+            MatchPhase::ExtraSecondHalf => MatchPhaseDto::ExtraSecondHalf,
+            MatchPhase::PenaltyShootout => MatchPhaseDto::Penalties,
+            MatchPhase::Encerrada => MatchPhaseDto::Finished,
+        }),
+        shootout: estado
+            .and_then(|s| s.penaltis.as_ref())
+            .map(|p| (p.placar[0], p.placar[1])),
+        home: lado(0, fixture.mandante),
+        away: lado(1, fixture.visitante),
+    })
+}
+
+/// As estatisticas do lado `l`, contadas dos lances.
+fn estatisticas(jogo: &JogoAoVivo, l: usize, clube: ClubId) -> MatchTeamStatsDto {
+    let posse = jogo.estado.as_ref().map_or([0; 2], |s| s.posse);
+    let total = u32::from(posse[0]) + u32::from(posse[1]);
+    // o visitante e o complemento, para somar 100 apesar do arredondamento
+    let casa = (u32::from(posse[0]) * 100 + total / 2)
+        .checked_div(total)
+        .unwrap_or(50);
+    let casa = u8::try_from(casa).unwrap_or(100);
+    let mut s = MatchTeamStatsDto {
+        possession: if l == 0 { casa } else { 100 - casa },
+        ..MatchTeamStatsDto::default()
+    };
+    for &ev in &jogo.eventos {
+        let Some(lance) = ev.lance() else { continue };
+        let meu = lance.clube == clube;
+        let n = match ev {
+            GameEventKind::ChuteDado(_) if meu => &mut s.shots,
+            // no alvo: o gol ou a defesa do goleiro adversario
+            // ponytail: o motor so registra a defesa dificil; contar toda
+            // finalizacao no alvo pede um lance proprio no core
+            GameEventKind::GolMarcado(_) if meu => &mut s.on_target,
+            GameEventKind::DefesaDificilFeita(_) if !meu => &mut s.on_target,
+            GameEventKind::EscanteioConquistado(_) if meu => &mut s.corners,
+            GameEventKind::FaltaCometida(_) | GameEventKind::VantagemConcedida(_) if meu => {
+                &mut s.fouls
+            }
+            GameEventKind::CartaoAmarelo(_) if meu => &mut s.yellow_cards,
+            GameEventKind::CartaoVermelho(_) if meu => &mut s.red_cards,
+            _ => continue,
+        };
+        *n = n.saturating_add(1);
+    }
+    s
+}
+
+fn nome_jogador(world: &World, id: PlayerId) -> String {
+    world
+        .jogadores
+        .get(id)
+        .ok()
+        .and_then(|p| world.nomes.get(p.nome).ok())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// `VermelhoDireto` -> `vermelhoDireto`, de uma variante sem dados.
+fn chave(variante: impl std::fmt::Debug) -> String {
+    let mut s = format!("{variante:?}");
+    if let Some(inicial) = s.get_mut(..1) {
+        inicial.make_ascii_lowercase();
+    }
+    s
+}
+
+fn marcacao(world: &World, call: PlayCall) -> VarCallDto {
+    let (code, atleta) = match call {
+        PlayCall::Amarelo(id) => ("amarelo".to_owned(), Some(id)),
+        PlayCall::Vermelho(id) => ("vermelho".to_owned(), Some(id)),
+        outra => (chave(outra), None),
+    };
+    VarCallDto {
+        code,
+        player_name: atleta.map(|id| nome_jogador(world, id)),
+    }
+}
+
+fn evento(world: &World, seq: u32, ev: GameEventKind) -> MatchEventDto {
+    let clube = |c: ClubId| Some(nome_clube(world, c));
+    let mut dto = MatchEventDto {
+        seq,
+        kind: chave(ev.kind()),
+        ..MatchEventDto::default()
+    };
+    if let Some(l) = ev.lance() {
+        dto.minute = Some(l.minuto);
+        dto.stoppage = l.acrescimo;
+        dto.club_name = clube(l.clube);
+        dto.player_id = Some(l.jogador.0);
+        dto.player_name = Some(nome_jogador(world, l.jogador));
+    }
+    match ev {
+        GameEventKind::SubstituicaoFeita { entrou, .. } => {
+            dto.other_id = Some(entrou.0);
+            dto.other_name = Some(nome_jogador(world, entrou));
+        }
+        GameEventKind::DecisaoRevisada {
+            tipo,
+            modo,
+            segundos,
+            campo,
+            decisao,
+            ..
+        } => {
+            dto.var_review = Some(VarReviewDto {
+                play: chave(tipo),
+                mode: chave(modo),
+                seconds: segundos,
+                field_call: marcacao(world, campo),
+                decision: marcacao(world, decisao),
+            });
+        }
+        GameEventKind::PrelecaoOuvida { reacao, .. } => dto.reaction = Some(chave(reacao)),
+        GameEventKind::CartaoComissao(c) => {
+            dto.minute = Some(c.minuto);
+            dto.stoppage = c.acrescimo;
+            dto.club_name = clube(c.clube);
+            dto.player_name = world
+                .tecnicos
+                .get(c.tecnico)
+                .ok()
+                .and_then(|t| world.nomes.get(t.nome).ok())
+                .map(str::to_owned);
+            dto.sent_off = c.vermelho;
+        }
+        GameEventKind::AuxiliarNoComando { clube: c, .. }
+        | GameEventKind::VitoriaPorWo { vencedor: c, .. } => dto.club_name = clube(c),
+        GameEventKind::PenaltyShootoutKick {
+            cobranca, placar, ..
+        } => {
+            dto.club_name = clube(cobranca.club);
+            dto.player_id = Some(cobranca.taker.0);
+            dto.player_name = Some(nome_jogador(world, cobranca.taker));
+            dto.scored = Some(cobranca.outcome == ShootoutKickOutcome::Scored);
+            dto.shootout = Some((placar[0], placar[1]));
+        }
+        GameEventKind::PenaltyShootoutEnded {
+            vencedor, placar, ..
+        } => {
+            dto.club_name = clube(vencedor);
+            dto.shootout = Some((placar[0], placar[1]));
+        }
+        _ => {}
+    }
+    dto
+}
+
 /// Linha do extrato de nota de um atleta, com pontos inteiros e de exibicao.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RatingItemView {
@@ -310,13 +576,170 @@ fn item_view(item: RatingBreakdownItem) -> RatingItemView {
 mod tests {
     use std::error::Error;
 
-    use uaifoot_core::{CoreError, MatchId, PlayerId, TiebreakMode};
+    use uaifoot_core::rules::ReviewablePlay;
+    use uaifoot_core::{
+        CoachId, CoreError, EventKind, LanceComissao, MatchId, PlayerId, ShootoutKickRecord,
+        TiebreakMode, VarReviewMode,
+    };
 
     use super::*;
     use crate::tests::sample_game;
     use crate::{EngineError, player_view};
 
     type TestResult = Result<(), Box<dyn Error>>;
+
+    #[test]
+    fn match_live_event_dto_pins_the_representative_variants() -> TestResult {
+        let session = sample_game()?;
+        let world = &session.sim_state().world;
+        let (clube, sai, entra) = (ClubId(0), PlayerId(0), PlayerId(1));
+        let lance = Lance {
+            partida: MatchId(0),
+            clube,
+            jogador: sai,
+            minuto: 45,
+            acrescimo: 2,
+        };
+        let base = |kind: &str| MatchEventDto {
+            seq: 7,
+            kind: kind.to_owned(),
+            ..MatchEventDto::default()
+        };
+        let com_lance = |kind: &str| MatchEventDto {
+            minute: Some(45),
+            stoppage: 2,
+            club_name: Some(nome_clube(world, clube)),
+            player_id: Some(0),
+            player_name: Some(nome_jogador(world, sai)),
+            ..base(kind)
+        };
+
+        assert_eq!(
+            evento(
+                world,
+                7,
+                GameEventKind::SubstituicaoFeita {
+                    lance,
+                    entrou: entra
+                }
+            ),
+            MatchEventDto {
+                other_id: Some(1),
+                other_name: Some(nome_jogador(world, entra)),
+                ..com_lance("substituicaoFeita")
+            }
+        );
+        let revisao = GameEventKind::DecisaoRevisada {
+            lance,
+            tipo: ReviewablePlay::VermelhoDireto,
+            modo: VarReviewMode::OnFieldMonitor,
+            segundos: 74,
+            campo: PlayCall::SemCartao,
+            decisao: PlayCall::Vermelho(entra),
+        };
+        assert_eq!(
+            evento(world, 7, revisao),
+            MatchEventDto {
+                var_review: Some(VarReviewDto {
+                    play: "vermelhoDireto".to_owned(),
+                    mode: "onFieldMonitor".to_owned(),
+                    seconds: 74,
+                    field_call: VarCallDto {
+                        code: "semCartao".to_owned(),
+                        player_name: None,
+                    },
+                    decision: VarCallDto {
+                        code: "vermelho".to_owned(),
+                        player_name: Some(nome_jogador(world, entra)),
+                    },
+                }),
+                ..com_lance("decisaoRevisada")
+            }
+        );
+        let tecnico = world.tecnicos.get(CoachId(0))?;
+        let comissao = GameEventKind::CartaoComissao(LanceComissao {
+            partida: MatchId(0),
+            clube,
+            tecnico: CoachId(0),
+            minuto: 45,
+            acrescimo: 2,
+            vermelho: true,
+        });
+        assert_eq!(
+            evento(world, 7, comissao),
+            MatchEventDto {
+                player_id: None,
+                player_name: Some(world.nomes.get(tecnico.nome)?.to_owned()),
+                sent_off: true,
+                ..com_lance("cartaoComissao")
+            }
+        );
+        let cobranca = GameEventKind::PenaltyShootoutKick {
+            partida: MatchId(0),
+            cobranca: ShootoutKickRecord {
+                order: 1,
+                club: clube,
+                taker: sai,
+                keeper: entra,
+                outcome: ShootoutKickOutcome::Saved,
+            },
+            placar: [3, 2],
+        };
+        assert_eq!(
+            evento(world, 7, cobranca),
+            MatchEventDto {
+                minute: None,
+                stoppage: 0,
+                scored: Some(false),
+                shootout: Some((3, 2)),
+                ..com_lance("penaltyShootoutKick")
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn match_live_every_match_event_kind_has_a_narration() -> TestResult {
+        // os tipos que nao saem de uma partida ao vivo; todo outro precisa de frase
+        const FORA: [&str; 16] = [
+            "ComandoRecebido",
+            "DiaEncerrado",
+            "MesIniciado",
+            "ViradaDeTemporada",
+            "CraqueDoJogoEleito",
+            "SelecaoDaRodadaEleito",
+            "InboxRespondido",
+            "InboxExpirado",
+            "ReuniaoDeAlerta",
+            "UltimatoDado",
+            "SondagensNoUltimato",
+            "ProtestoDaTorcida",
+            "TecnicoDemitido",
+            "TecnicoContratado",
+            "ConviteDeSelecao",
+            "JanelaDeConvocacao",
+        ];
+        // o erro do serde lista todas as variantes, inclusive as novas
+        let erro = serde_json::from_str::<EventKind>("\"?\"")
+            .err()
+            .ok_or("`?` virou um tipo")?
+            .to_string();
+        let tipos: Vec<_> = erro.split('`').skip(3).step_by(2).collect();
+        assert!(tipos.contains(&"GolMarcado") && tipos.contains(&"PrelecaoOuvida"));
+        let textos: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../app/ui/src/i18n/pt-BR/match.json"))?;
+        let extras = ["CartaoComissaoVermelho", "PenaltyShootoutMiss", "Default"];
+        for tipo in tipos.iter().filter(|t| !FORA.contains(t)).chain(&extras) {
+            let mut chave = (*tipo).to_owned();
+            chave[..1].make_ascii_lowercase();
+            let frases = textos["live"]["narration"][&chave].as_array();
+            assert!(
+                frases.is_some_and(|f| !f.is_empty()),
+                "sem narracao: {chave}"
+            );
+        }
+        Ok(())
+    }
 
     #[test]
     fn match_ratings_view_refuses_unfinished_and_projects_finished_match() -> TestResult {

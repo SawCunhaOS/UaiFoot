@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router';
 import { GameClientContext, type GameClient } from '@/client/GameClient';
 import type {
+  MatchLiveDto,
   PlayerDrawerView,
   PreMatchClubDto,
   PreMatchDto,
@@ -70,6 +71,22 @@ const preMatch: PreMatchDto = {
   lineupBlockReason: null,
 };
 
+const liveFrom = (pre: PreMatchDto): MatchLiveDto => {
+  const lado = (c: PreMatchClubDto) => ({ club: c.club, isUser: c.isUser, goals: 0, scorers: [], sentOff: [] });
+  const zero = { possession: 50, shots: 0, onTarget: 0, corners: 0, fouls: 0, yellowCards: 0, redCards: 0 };
+  return {
+    matchId: pre.matchId,
+    date: pre.date,
+    competitionName: pre.competitionName,
+    started: pre.started,
+    finished: false,
+    userMatch: { matchId: pre.matchId, minute: 1, stoppage: 0, phase: 'firstHalf', shootout: null, home: lado(pre.home), away: lado(pre.away) },
+    events: [],
+    stats: { home: zero, away: zero },
+    parallelMatches: [],
+  };
+};
+
 const board: TacticsBoardView = { clubId: null, grid: [], players: [], panel: null };
 
 const sheet = (id: number): PlayerDrawerView => ({
@@ -97,13 +114,14 @@ const sheet = (id: number): PlayerDrawerView => ({
 let current: PreMatchDto | null;
 let sent: UserCommand[];
 let rejectSend: boolean;
-let steps: number;
 
 function renderAt(url: string) {
   const client = {
     jogo: {
       view: async (key: string) => {
         if (key === 'preMatch') return structuredClone(current);
+        // como o motor: ha rodada desde o pre-jogo, com `started` falso
+        if (key === 'matchLive') return current && liveFrom(current);
         if (key === 'tactics') return board;
         throw new Error('fora do teste');
       },
@@ -111,11 +129,6 @@ function renderAt(url: string) {
         if (rejectSend) throw new Error('recusado');
         sent.push(cmd);
         if (cmd.type === 'iniciarPartida' && current) current = { ...current, started: true };
-      },
-      advanceStep: async () => {
-        steps += 1;
-        current = null;
-        return { date: '2026-03-05', autosaveDue: false, stop: null, transition: null };
       },
       player: async (id: number) => sheet(id),
     },
@@ -136,7 +149,6 @@ describe('PreMatchScreen', () => {
     current = structuredClone(preMatch);
     sent = [];
     rejectSend = false;
-    steps = 0;
     useSessionStore.setState({ hasSave: true, activeClub: { id: '1', name: 'Jatobá' } });
     useUiStore.setState({ playerTrigger: null, playerFailed: false });
   });
@@ -179,6 +191,16 @@ describe('PreMatchScreen', () => {
     expect(sent).toEqual([]);
   });
 
+  it('antes do apito não há selo AO VIVO e Sair não avisa', async () => {
+    const router = renderAt('/partida/9');
+    expect(await screen.findByTestId('pre-match-view')).toBeInTheDocument();
+    expect(screen.queryByTestId('live-match-view')).toBeNull();
+    expect(screen.queryByText('AO VIVO')).toBeNull();
+    fireEvent.click(screen.getByTestId('match-shell-exit-btn'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/inicio'));
+  });
+
   it('escalação inválida bloqueia Iniciar e aponta a Tática', async () => {
     current!.canStart = false;
     current!.lineupBlockReason = 'ineligibleStarter';
@@ -198,7 +220,7 @@ describe('PreMatchScreen', () => {
   it('Iniciar envia o apito e passa à partida em andamento', async () => {
     renderAt('/partida/9');
     fireEvent.click(await screen.findByRole('button', { name: 'Iniciar' }));
-    expect(await screen.findByText('A bola está rolando.')).toBeInTheDocument();
+    expect(await screen.findByTestId('live-match-view')).toBeInTheDocument();
     expect(sent).toEqual([{ type: 'iniciarPartida' }]);
   });
 
@@ -206,15 +228,6 @@ describe('PreMatchScreen', () => {
     current = null;
     renderAt('/partida/9');
     expect(await screen.findByText('Nenhuma partida em andamento.')).toBeInTheDocument();
-  });
-
-  it('Jogar até o fim avança uma vez e sai da partida em andamento', async () => {
-    current!.started = true;
-    renderAt('/partida/9');
-    fireEvent.click(await screen.findByRole('button', { name: 'Jogar até o fim' }));
-    expect(await screen.findByText('Nenhuma partida em andamento.')).toBeInTheDocument();
-    expect(screen.queryByText('A bola está rolando.')).toBeNull();
-    expect(steps).toBe(1);
   });
 
   it('apito recusado avisa que a partida não começou', async () => {

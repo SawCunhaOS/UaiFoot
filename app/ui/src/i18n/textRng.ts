@@ -13,3 +13,15 @@ export function pickVariant<T>(seed: number, variants: readonly T[]): T | undefi
 export function fillTemplate(template: string, vars: Record<string, string>): string {
   return template.replace(/\{\{(\w+)\}\}/g, (_, k: string) => vars[k] ?? '');
 }
+
+/** A frase de um evento: a mesma semente escolhe sempre a mesma variante. */
+export function pickPhrase(seed: number, variants: unknown): string | undefined {
+  return Array.isArray(variants)
+    ? pickVariant(seed, variants.filter((v): v is string => typeof v === 'string'))
+    : undefined;
+}
+
+/** Semente estavel do lance `seq` da partida. */
+export function eventSeed(matchId: number, seq: number): number {
+  return Math.imul(matchId + 1, 100_003) + seq;
+}

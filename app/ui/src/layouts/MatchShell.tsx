@@ -8,9 +8,11 @@ export interface MatchShellProps {
   title?: string;
   children?: ReactNode;
   onExit?: () => void;
+  /** Selo "AO VIVO"; sai com o dia encerrado. */
+  live?: boolean;
 }
 
-export function MatchShell({ matchId, title, children, onExit }: MatchShellProps) {
+export function MatchShell({ matchId, title, children, onExit, live = true }: MatchShellProps) {
   const { t } = useTranslation('nav');
   const router = useRouter();
 
@@ -33,10 +35,12 @@ export function MatchShell({ matchId, title, children, onExit }: MatchShellProps
     <div className="uaifoot-match-shell uaifoot-screen-animate" data-testid="match-shell">
       <header className="uaifoot-topbar uaifoot-topbar-glass" data-testid="match-topbar">
         <div className="uaifoot-topbar-left">
-          <span className="uaifoot-badge uaifoot-badge-success">
-            <span className="uaifoot-live-dot" aria-hidden="true" />
-            {t('matchShell.liveBadge')}
-          </span>
+          {live && (
+            <span className="uaifoot-badge uaifoot-badge-success">
+              <span className="uaifoot-live-dot" aria-hidden="true" />
+              {t('matchShell.liveBadge')}
+            </span>
+          )}
           <h1 className="uaifoot-match-title">{heading}</h1>
         </div>
 
@@ -44,6 +48,7 @@ export function MatchShell({ matchId, title, children, onExit }: MatchShellProps
           <button
             type="button"
             onClick={handleExit}
+            className="uaifoot-btn uaifoot-target-primary"
             data-testid="match-shell-exit-btn"
           >
             {t('matchShell.backToManagement')}

@@ -78,7 +78,7 @@ export function InicioScreen() {
       )}
       <div className="uaifoot-main-side">
         <div style={{ display: 'grid', gap: 'var(--space-md)', alignContent: 'start', minWidth: 0 }}>
-          <NextMatchCard match={data.nextMatch} club={data.club} />
+          <NextMatchCard match={data.nextMatch} club={data.club} currentDate={data.currentDate} />
           {data.confidence ? (
             <ConfidenceCard confidence={data.confidence} />
           ) : data.currentDate ? (

@@ -32,7 +32,7 @@ function createMockClient(): GameClient {
       newGame: async () => undefined,
       send: async () => undefined,
       view: async (key: string) =>
-        (key === 'preMatch'
+        (key === 'preMatch' || key === 'matchLive'
           ? null
           : {
               currentDate: null,

@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { useGameClient } from '@/client/GameClient';
+import type { AdvanceStepDto } from '@/client/types';
 import { isoToBr } from '@/format/date';
 import { useSessionStore, type AdvanceToast } from '@/state/sessionStore';
 import { useHomeView } from './useHomeView';
@@ -31,6 +32,68 @@ let toastSeq = 0;
 const showToast = (tone: AdvanceToast['tone'], message: string) =>
   useSessionStore.getState().setSession({ advanceToast: { id: (toastSeq += 1), tone, message } });
 
+/** Grava o autosave sem pausar quem chama. */
+export function useAutosave(): () => Promise<void> {
+  const client = useGameClient();
+  const { t } = useTranslation('nav');
+  const autosavingRef = useRef(false);
+  const autosavePendingRef = useRef(false);
+
+  return useCallback(async () => {
+    const save = client.jogo.autosave?.bind(client.jogo);
+    if (!save) {
+      return;
+    }
+    // ja ha uma gravacao em voo: roda mais uma quando ela terminar
+    if (autosavingRef.current) {
+      autosavePendingRef.current = true;
+      return;
+    }
+    autosavingRef.current = true;
+    do {
+      autosavePendingRef.current = false;
+      try {
+        await save();
+        // sucesso nao encobre um erro (ou aviso) que o usuario ainda nao dispensou
+        const current = useSessionStore.getState().advanceToast;
+        if (!current || current.tone === 'info') {
+          showToast('info', t('advance.autosaved'));
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('danger', t('advance.autosaveFailed'));
+      }
+    } while (autosavePendingRef.current);
+    autosavingRef.current = false;
+  }, [client, t]);
+}
+
+/** Abre a rota de transicao de carreira do dia fechado; `false` sem nenhuma. */
+export function useDayTransition(): (step: AdvanceStepDto) => Promise<boolean> {
+  const navigate = useNavigate();
+  const setSession = useSessionStore((s) => s.setSession);
+
+  return useCallback(
+    async (step: AdvanceStepDto) => {
+      if (step.transition === 'dismissal') {
+        setSession({ activeClub: null });
+        await navigate({ to: '/demissao' });
+        return true;
+      }
+      if (step.transition === 'seasonEnd') {
+        const yearMatch = /^(\d{4})-/.exec(step.date);
+        if (yearMatch) {
+          setSession({ season: Number(yearMatch[1]) });
+        }
+        await navigate({ to: '/fim-temporada' });
+        return true;
+      }
+      return false;
+    },
+    [navigate, setSession],
+  );
+}
+
 /**
  * Avancar o tempo. O motor roda um dia por chamada no host (thread do motor ou
  * Worker); este laco decide parar, o que da o ponto de cancelamento entre dias.
@@ -51,9 +114,10 @@ export function useAdvance(): AdvanceController {
   const [cancelling, setCancelling] = useState(false);
   const runningRef = useRef(false);
   const cancelRef = useRef(false);
-  const autosavingRef = useRef(false);
-  const autosavePendingRef = useRef(false);
   const unmountedRef = useRef(false);
+  // sem await no laco: a gravacao nao pausa o avanco
+  const autosave = useAutosave();
+  const followTransition = useDayTransition();
 
   // saiu do shell no meio do avanco: para depois do dia corrente, sem navegar
   useEffect(() => {
@@ -102,35 +166,6 @@ export function useAdvance(): AdvanceController {
 
   const blockedReason = blockingCount > 0 ? t('advance.blocked', { count: blockingCount }) : null;
 
-  // sem await no laco: a gravacao nao pausa o avanco
-  const autosave = useCallback(async () => {
-    const save = client.jogo.autosave?.bind(client.jogo);
-    if (!save) {
-      return;
-    }
-    // ja ha uma gravacao em voo: roda mais uma quando ela terminar
-    if (autosavingRef.current) {
-      autosavePendingRef.current = true;
-      return;
-    }
-    autosavingRef.current = true;
-    do {
-      autosavePendingRef.current = false;
-      try {
-        await save();
-        // sucesso nao encobre um erro (ou aviso) que o usuario ainda nao dispensou
-        const current = useSessionStore.getState().advanceToast;
-        if (!current || current.tone === 'info') {
-          showToast('info', t('advance.autosaved'));
-        }
-      } catch (err) {
-        console.error(err);
-        showToast('danger', t('advance.autosaveFailed'));
-      }
-    } while (autosavePendingRef.current);
-    autosavingRef.current = false;
-  }, [client, t]);
-
   const start = useCallback(
     (mode: AdvanceMode) => {
       if (runningRef.current || blockingCount > 0) {
@@ -174,17 +209,7 @@ export function useAdvance(): AdvanceController {
             if (unmountedRef.current) {
               break;
             }
-            if (step.transition === 'dismissal') {
-              setSession({ activeClub: null });
-              await navigate({ to: '/demissao' });
-              break;
-            }
-            if (step.transition === 'seasonEnd') {
-              const yearMatch = /^(\d{4})-/.exec(step.date);
-              if (yearMatch) {
-                setSession({ season: Number(yearMatch[1]) });
-              }
-              await navigate({ to: '/fim-temporada' });
+            if (await followTransition(step)) {
               break;
             }
             if (step.stop === 'blocked') {
@@ -226,7 +251,7 @@ export function useAdvance(): AdvanceController {
         }
       })();
     },
-    [client, queryClient, navigate, autosave, blockingCount, setSession, t],
+    [client, queryClient, navigate, autosave, followTransition, blockingCount, setSession, t],
   );
 
   const cancel = useCallback(() => {

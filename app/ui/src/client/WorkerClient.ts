@@ -13,6 +13,8 @@ import {
   type GameClientErrorCode,
   type GlobalSettings,
   type GlobalSettingsPatch,
+  type MatchStepOutcomeDto,
+  type MatchStepUntilDto,
   type NewGamePreview,
   type NewGameRequest,
   type PlayerDrawerView,
@@ -35,6 +37,7 @@ export type WorkerMethod =
   | 'preview_new_game_json'
   | 'send_command_json'
   | 'advance_step_json'
+  | 'match_step_json'
   | 'saves_autosave'
   | 'saves_list_json'
   | 'saves_save'
@@ -379,6 +382,10 @@ export class WorkerClient implements GameClient {
     },
     advanceStep: async (): Promise<AdvanceStepDto> =>
       parseJsonContract<AdvanceStepDto>(await this.callJson('advance_step_json')),
+    matchStep: async (until: MatchStepUntilDto): Promise<MatchStepOutcomeDto> =>
+      parseJsonContract<MatchStepOutcomeDto>(
+        await this.callJson('match_step_json', JSON.stringify(until)),
+      ),
     calendar: async (request: CalendarRequest): Promise<CalendarView> =>
       parseJsonContract<CalendarView>(
         await this.callJson('calendar_json', JSON.stringify(request)),

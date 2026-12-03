@@ -1842,3 +1842,108 @@ button.uaifoot-player-link:hover {
   padding: 0;
   list-style: none;
 }
+
+/* ==================== RODADA AO VIVO ==================== */
+
+.uaifoot-live,
+.uaifoot-live-column {
+  display: grid;
+  gap: var(--space-md);
+  min-width: 0;
+  align-content: start;
+}
+
+.uaifoot-live-score {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-md);
+  text-align: center;
+}
+
+.uaifoot-live-club {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.uaifoot-live-goals {
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+.uaifoot-live progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.uaifoot-live-controls button {
+  min-height: var(--target-primary);
+}
+
+.uaifoot-live-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 360px);
+  gap: var(--space-md);
+  align-items: start;
+}
+
+@media (max-width: 1120px) {
+  .uaifoot-live-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.uaifoot-live-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.uaifoot-live-feed {
+  max-height: 55vh;
+  overflow-y: auto;
+}
+
+.uaifoot-live-var {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  border: 2px solid var(--semantic-info);
+  border-radius: var(--radius-sm);
+  background-color: var(--tint-info-bg);
+}
+
+.uaifoot-live-stats {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.uaifoot-live-stats th,
+.uaifoot-live-stats td {
+  padding: var(--space-xs);
+  text-align: center;
+}
+
+.uaifoot-live-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: var(--space-md);
+}
+
+.uaifoot-live-card {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+  align-content: start;
+}
+
+.uaifoot-live-card[data-user='true'] {
+  border: 2px solid var(--accent);
+}

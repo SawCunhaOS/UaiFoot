@@ -65,7 +65,7 @@ function renderShell(
   useSessionStore.setState({ hasSave: true, activeClub: { id: '1', name: 'Jatobá Rubro' }, currentDate: '--' });
   const home = opts.noMatch ? { ...HOME, nextMatch: null } : HOME;
   const view = vi.fn(async (key: ViewKey) => {
-    if (key === 'preMatch') return null;
+    if (key === 'preMatch' || key === 'matchLive') return null;
     return key === 'inbox' ? inboxView(opts.blockingCount ?? 0, opts.pendingCount) : home;
   });
   const grade = vi.fn(async () => ({ today: null }));

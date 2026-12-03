@@ -1,5 +1,5 @@
 import { createElement } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GameClientContext } from '@/client/GameClient';
@@ -10,6 +10,7 @@ import {
   type WorkerRequest,
   type WorkerResponse,
 } from '@/client/WorkerClient';
+import { handleRequest, type WasmBindings } from '@/client/worker';
 import {
   GameClientError,
   type AboutView,
@@ -115,6 +116,7 @@ describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
 
   it('entrega strings JSON byte-a-byte identicas para a mesma View nas duas plataformas', async () => {
     const viewFixtures: Record<ViewKey, string> = {
+      matchLive: 'null',
       about: JSON.stringify({
         appVersion: '0.1.0',
         packId: 'sample-2027',
@@ -234,6 +236,7 @@ describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
       'squad',
       'tactics',
       'preMatch',
+      'matchLive',
     ] as const) {
       const [tauriRaw, workerRaw] = await Promise.all([
         tauri.jogo.viewRaw(key),
@@ -591,6 +594,36 @@ describe('previewNewGame e settings.update nos clients reais', () => {
 
     await expect(tauri.recover()).resolves.toBeUndefined();
     await expect(worker.recover()).resolves.toBeUndefined();
+  });
+});
+
+describe('match_step_json nos dois transportes (Story 7.7)', () => {
+  it('matchStep leva o mesmo until e faz o mesmo parse', async () => {
+    const raw = JSON.stringify({ type: 'injury', data: { playerId: 7, days: 3 } });
+    const until = { type: 'minutes', data: 1 } as const;
+    const tauri = new TauriClient(async (cmd, args) => {
+      expect(cmd).toBe('match_step_json');
+      expect(args).toEqual({ untilJson: JSON.stringify(until) });
+      return raw as never;
+    });
+    const worker = new WorkerClient(() =>
+      createMockWorker((req) => {
+        expect(req.method).toBe('match_step_json');
+        expect(req.payload).toBe(JSON.stringify(until));
+        return { id: req.id, ok: true, payload: raw };
+      }),
+    );
+    await expect(tauri.jogo.matchStep!(until)).resolves.toEqual(JSON.parse(raw));
+    await expect(worker.jogo.matchStep!(until)).resolves.toEqual(JSON.parse(raw));
+  });
+
+  it('o worker despacha match_step_json ao wasm', async () => {
+    const match_step_json = vi.fn(() => '{"type":"played"}');
+    const wasm = { match_step_json } as unknown as WasmBindings;
+    const req = { id: 1, method: 'match_step_json', payload: '{"type":"end"}' } as const;
+    await expect(handleRequest(req, { wasm })).resolves.toEqual({ payload: '{"type":"played"}' });
+    expect(match_step_json).toHaveBeenCalledWith('{"type":"end"}');
+    await expect(handleRequest(req, { wasm: null })).rejects.toThrow();
   });
 });
 

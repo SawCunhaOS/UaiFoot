@@ -1,7 +1,6 @@
 import { Link, Navigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import '@/i18n';
-import { useAdvance } from '@/api/useAdvance';
 import { useKickOff, usePreMatchView } from '@/api/usePreMatch';
 import type { PreMatchClubDto } from '@/client/types';
 import { ClubCrest } from '@/components/ClubCrest';
@@ -67,7 +66,6 @@ export function PreMatchScreen({ matchId }: { matchId: string }) {
   const { t } = useTranslation('match');
   const { data, isPending, isFetching, error, refetch } = usePreMatchView();
   const kickOff = useKickOff();
-  const advance = useAdvance();
 
   if (isPending) {
     return <p className="uaifoot-muted">{t('pre.loading')}</p>;
@@ -96,24 +94,6 @@ export function PreMatchScreen({ matchId }: { matchId: string }) {
     // o cache pode ser de antes do avanco: so redireciona com a leitura nova
     if (isFetching) return <p className="uaifoot-muted">{t('pre.loading')}</p>;
     return <Navigate to="/partida/$matchId" params={{ matchId: String(data.matchId) }} replace />;
-  }
-  if (data.started) {
-    return (
-      <section className="uaifoot-card" data-testid="live-match-view">
-        <h2>
-          {data.home.club.name} × {data.away.club.name}
-        </h2>
-        <p role="status">{t('pre.started')}</p>
-        <button
-          type="button"
-          className="uaifoot-btn uaifoot-btn-primary"
-          disabled={advance.running || advance.blockedReason !== null}
-          onClick={() => advance.start('day')}
-        >
-          {t('pre.playToEnd')}
-        </button>
-      </section>
-    );
   }
   const mine = data.home.isUser ? data.home : data.away;
   const blocked = mine.lineup.filter((l) => l.player.block);

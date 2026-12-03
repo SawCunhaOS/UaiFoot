@@ -143,6 +143,15 @@ pub async fn advance_step_json(engine: State<'_, EngineHandle>) -> Result<String
     run_engine(engine, |h| h.advance_step_json()).await
 }
 
+/// Um passo da rodada ao vivo (`MatchStepUntilDto` em JSON).
+#[tauri::command]
+pub async fn match_step_json(
+    engine: State<'_, EngineHandle>,
+    until_json: String,
+) -> Result<String, String> {
+    run_engine(engine, move |h| h.match_step_json(until_json)).await
+}
+
 /// Lista todos os slots de save lendo apenas os cabecalhos `SaveHeader` na `io_thread`.
 #[tauri::command]
 pub async fn list_saves(io: State<'_, IoHandle>) -> Result<String, String> {

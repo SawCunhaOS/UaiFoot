@@ -39,6 +39,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             commands::preview_new_game_json,
             commands::send_command_json,
             commands::advance_step_json,
+            commands::match_step_json,
             commands::list_saves,
             commands::save_slot,
             commands::save_autosave,

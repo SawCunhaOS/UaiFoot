@@ -125,7 +125,7 @@ impl MatchState {
 
     /// O relogio `(minuto, acrescimo)`; nos intervalos, o minuto seguinte ao
     /// tempo encerrado.
-    pub(super) fn relogio(&self) -> (u8, u8) {
+    pub fn relogio(&self) -> (u8, u8) {
         match self.fase {
             MatchPhase::Intervalo => (46, 0),
             MatchPhase::ExtraHalfTime => (self.minutos_antes() + 1, 0),

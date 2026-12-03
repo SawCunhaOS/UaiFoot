@@ -14,7 +14,6 @@ import '@/i18n';
 import { toHandledError, useGameClient } from '@/client/GameClient';
 import { useAdvance } from '@/api/useAdvance';
 import { AppShell } from '@/layouts/AppShell';
-import { MatchShell } from '@/layouts/MatchShell';
 import { ErrorReportScreen } from '@/components/ErrorReportScreen';
 import { SwStatusBanners } from '@/components/SwStatusBanners';
 import { AdvanceToastBanner } from '@/components/AdvanceToastBanner';
@@ -32,7 +31,7 @@ import { SavesScreen } from '@/screens/saves/SavesScreen';
 import { ConfiguracoesScreen } from '@/screens/configuracoes/ConfiguracoesScreen';
 import { FimTemporadaScreen } from '@/screens/fim-temporada/FimTemporadaScreen';
 import { DemissaoScreen } from '@/screens/demissao/DemissaoScreen';
-import { PreMatchScreen } from '@/screens/partida/PreMatchScreen';
+import { MatchScreen } from '@/screens/partida/LiveMatchScreen';
 import { TaticaScreen } from '@/screens/tatica/TaticaScreen';
 import { ElencoScreen } from '@/screens/elenco/ElencoScreen';
 import { TelaInicialScreen } from '@/screens/tela-inicial/TelaInicialScreen';
@@ -298,11 +297,7 @@ const partidaRoute = createRoute({
   beforeLoad: requireActiveCareerSession,
   component: function MatchRouteComponent() {
     const { matchId } = partidaRoute.useParams();
-    return (
-      <MatchShell matchId={matchId}>
-        <PreMatchScreen matchId={matchId} />
-      </MatchShell>
-    );
+    return <MatchScreen matchId={matchId} />;
   },
 });
 

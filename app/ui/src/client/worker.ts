@@ -29,6 +29,7 @@ export interface WasmBindings {
   preview_new_game_json?: (reqJson: string, packBytes: Uint8Array) => string;
   send_command_json: (cmdJson: string) => void;
   advance_step_json?: () => string;
+  match_step_json?: (untilJson: string) => string;
   autosave_bytes?: () => Uint8Array;
   saves_list_json: () => string;
   saves_load: (id: string) => void;
@@ -327,6 +328,7 @@ export function fallbackViewJson(keyJson: string): string {
     case 'tactics':
       return JSON.stringify({ clubId: null, grid: [], players: [], panel: null });
     case 'preMatch':
+    case 'matchLive':
       return 'null';
     case 'squad':
       return JSON.stringify({ clubId: null, clubName: null, professionals: [], youth: [] });
@@ -405,6 +407,12 @@ export async function handleRequest(
         return { payload: wasm.advance_step_json() };
       }
       throw new Error('Modulo WASM indisponivel para avancar o tempo');
+    }
+    case 'match_step_json': {
+      if (wasm?.match_step_json) {
+        return { payload: wasm.match_step_json(req.payload ?? '') };
+      }
+      throw new Error('Modulo WASM indisponivel para a rodada ao vivo');
     }
     case 'saves_autosave': {
       if (!wasm?.autosave_bytes || !wasm?.session_summary_json) {

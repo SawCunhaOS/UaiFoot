@@ -331,6 +331,8 @@ pub struct MatchState {
     pub fase: MatchPhase,
     /// Minutos ja jogados no tempo atual, acrescimos inclusos.
     pub minuto_do_tempo: u8,
+    /// Minutos com a bola, mandante e visitante.
+    pub posse: [u16; 2],
     /// Os dois tempos regulamentares e os dois da prorrogacao.
     pub acrescimos: [u8; 4],
     /// Mandante e visitante.
@@ -401,6 +403,7 @@ impl MatchState {
             data: input.data,
             fase: MatchPhase::PrimeiroTempo,
             minuto_do_tempo: 0,
+            posse: [0; 2],
             acrescimos: [0; 4],
             times: [vazio(casa.clube)?, vazio(fora.clube)?],
             leis,

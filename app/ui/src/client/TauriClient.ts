@@ -12,6 +12,8 @@ import {
   type BugReportResult,
   type GlobalSettings,
   type GlobalSettingsPatch,
+  type MatchStepOutcomeDto,
+  type MatchStepUntilDto,
   type NewGamePreview,
   type NewGameRequest,
   type PlayerDrawerView,
@@ -69,6 +71,10 @@ export class TauriClient implements GameClient {
     },
     advanceStep: async (): Promise<AdvanceStepDto> =>
       parseJsonContract<AdvanceStepDto>(await this.call<string>('advance_step_json')),
+    matchStep: async (until: MatchStepUntilDto): Promise<MatchStepOutcomeDto> =>
+      parseJsonContract<MatchStepOutcomeDto>(
+        await this.call<string>('match_step_json', { untilJson: JSON.stringify(until) }),
+      ),
     calendar: async (request: CalendarRequest): Promise<CalendarView> =>
       parseJsonContract<CalendarView>(await this.call<string>('calendar_json', { request })),
     player: async (playerId: number): Promise<PlayerDrawerView> =>

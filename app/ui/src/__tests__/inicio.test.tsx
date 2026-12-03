@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   RouterProvider,
@@ -49,14 +49,19 @@ const HOME: HomeView = {
   ],
 };
 
-function renderInicio(view: () => Promise<HomeView>) {
-  const client = { jogo: { view } } as unknown as GameClient;
+function renderInicio(view: () => Promise<HomeView>, jogo: Partial<GameClient['jogo']> = {}) {
+  const client = { jogo: { view, ...jogo } } as unknown as GameClient;
   const root = createRootRoute();
   const routes = [
     createRoute({ getParentRoute: () => root, path: '/', component: InicioScreen }),
     createRoute({ getParentRoute: () => root, path: '/competicoes/$id', component: () => null }),
     createRoute({ getParentRoute: () => root, path: '/novo-jogo', component: () => null }),
     createRoute({ getParentRoute: () => root, path: '/saves', component: () => null }),
+    createRoute({
+      getParentRoute: () => root,
+      path: '/partida/$matchId',
+      component: () => <div data-testid="partida" />,
+    }),
   ];
   const router = createRouter({
     routeTree: root.addChildren(routes),
@@ -92,6 +97,29 @@ describe('Inicio', () => {
     const text = document.body.textContent ?? '';
     expect(text).not.toMatch(/caixa:|folha|salário|satisfação|proposta de mercado/i);
     expect(screen.queryByRole('button', { name: /ajustar tática|rodada ao vivo/i })).toBeNull();
+  });
+
+  it('no dia do jogo o card oferece a Rodada ao vivo, que avança até o pré-jogo', async () => {
+    let passos = 0;
+    const view = async (key: string) => {
+      if (key === 'home') return { ...HOME, currentDate: '2026-12-02' };
+      throw new Error('fora do teste');
+    };
+    renderInicio(view as never, {
+      advanceStep: async () => {
+        passos += 1;
+        return { date: '2026-12-02', autosaveDue: false, stop: 'preMatch', transition: null, matchId: 9 };
+      },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Rodada ao vivo' }));
+    expect(await screen.findByTestId('partida')).toBeInTheDocument();
+    expect(passos).toBe(1);
+  });
+
+  it('fora do dia do jogo nao ha Rodada ao vivo', async () => {
+    renderInicio(async () => HOME);
+    await screen.findByTestId('next-match-card');
+    expect(screen.queryByRole('button', { name: 'Rodada ao vivo' })).toBeNull();
   });
 
   it('mostra estado vazio sem jogo marcado', async () => {

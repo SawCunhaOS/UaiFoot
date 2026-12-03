@@ -24,7 +24,7 @@ function createMockClient(overrides?: Partial<GameClient['jogo']>): GameClient {
       newGame: async () => undefined,
       send: async () => undefined,
       view: async (key: string) =>
-        (key === 'preMatch'
+        (key === 'preMatch' || key === 'matchLive'
           ? null
           : key === 'offers'
           ? {
@@ -522,7 +522,8 @@ describe('Story 6.3: AppShell, MatchShell, rotas e atalhos', () => {
 
     expect(await screen.findByTestId('match-shell')).toBeInTheDocument();
     expect(screen.queryByTestId('app-shell')).not.toBeInTheDocument();
-    expect(screen.getByText('AO VIVO')).toBeInTheDocument();
+    // sem bola rolando nao ha selo
+    expect(screen.queryByText('AO VIVO')).toBeNull();
     expect(screen.getByText('Partida rodada-1')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('match-shell-exit-btn'));

@@ -8,8 +8,9 @@ use serde::Serialize;
 use thiserror::Error;
 use uaifoot_engine::CalendarRequest;
 use uaifoot_engine::dto::{
-    AppSettings, HostPlatform, NewGameRequest, UserCommandDto, ViewKey, advance_step,
-    serialize_app_info, serialize_calendar, serialize_player, serialize_view,
+    AppSettings, HostPlatform, MatchStepUntilDto, NewGameRequest, UserCommandDto, ViewKey,
+    advance_step, match_step, serialize_app_info, serialize_calendar, serialize_player,
+    serialize_view,
 };
 use uaifoot_engine::novo_jogo::{new_game_from_request, preview_new_game};
 use uaifoot_engine::{EngineError, GameSession};
@@ -88,6 +89,10 @@ enum EngineRequest {
         reply: Sender<Result<SaveSnapshot, EngineThreadError>>,
     },
     AdvanceStep {
+        reply: Sender<Result<String, EngineThreadError>>,
+    },
+    MatchStep {
+        until_json: String,
         reply: Sender<Result<String, EngineThreadError>>,
     },
     SnapshotForAutosave {
@@ -219,6 +224,20 @@ impl EngineHandle {
                                     }),
                                 None => Err(EngineThreadError::NoActiveSession),
                             };
+                            let _ = reply.send(res);
+                        }
+                        EngineRequest::MatchStep { until_json, reply } => {
+                            let res = serde_json::from_str::<MatchStepUntilDto>(&until_json)
+                                .map_err(EngineThreadError::Serialization)
+                                .and_then(|until| {
+                                    let Some(session) = active_session.as_mut() else {
+                                        return Err(EngineThreadError::NoActiveSession);
+                                    };
+                                    let feito = match_step(session, until)
+                                        .map_err(EngineThreadError::Engine)?;
+                                    serde_json::to_string(&feito)
+                                        .map_err(EngineThreadError::Serialization)
+                                });
                             let _ = reply.send(res);
                         }
                         EngineRequest::SnapshotForAutosave { reply } => {
@@ -388,6 +407,20 @@ impl EngineHandle {
         let (reply_tx, reply_rx) = mpsc::channel();
         self.tx
             .send(EngineRequest::AdvanceStep { reply: reply_tx })
+            .map_err(|_| EngineThreadError::Disconnected)?;
+        reply_rx
+            .recv()
+            .map_err(|_| EngineThreadError::Disconnected)?
+    }
+
+    /// Um passo da rodada ao vivo; devolve o `MatchStepOutcomeDto` em JSON.
+    pub fn match_step_json(&self, until_json: String) -> Result<String, EngineThreadError> {
+        let (reply_tx, reply_rx) = mpsc::channel();
+        self.tx
+            .send(EngineRequest::MatchStep {
+                until_json,
+                reply: reply_tx,
+            })
             .map_err(|_| EngineThreadError::Disconnected)?;
         reply_rx
             .recv()
@@ -572,6 +605,17 @@ mod tests {
                     handle.snapshot_for_save(),
                     Err(EngineThreadError::Engine(EngineError::MatchInProgress))
                 ));
+                handle.send_command_json(r#"{"type":"iniciarPartida"}"#.to_owned())?;
+                let um = handle.match_step_json(r#"{"type":"minutes","data":1}"#.to_owned())?;
+                assert_eq!(um, r#"{"type":"played"}"#);
+                let fim = handle.match_step_json(r#"{"type":"end"}"#.to_owned())?;
+                assert!(fim.starts_with(r#"{"type":"dayClosed""#), "{fim}");
+                assert!(
+                    handle
+                        .view_json(ViewKey::MatchLive)?
+                        .contains(r#""finished":true"#)
+                );
+                assert!(handle.snapshot_for_save().is_ok());
                 return Ok(());
             }
         }

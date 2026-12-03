@@ -12,6 +12,8 @@ import {
   type EntitySummary,
   type GlobalSettings,
   type GlobalSettingsPatch,
+  type MatchStepOutcomeDto,
+  type MatchStepUntilDto,
   type NewGamePreview,
   type NewGameRequest,
   type PlayerDrawerView,
@@ -36,6 +38,8 @@ export interface GameClient {
     send(cmd: UserCommand): Promise<void>;
     /** Roda um dia (`engine::run_until`) fora da thread de UI; o laco e o cancelamento ficam no chamador. */
     advanceStep?(): Promise<AdvanceStepDto>;
+    /** Um passo da rodada ao vivo; o relogio fica no chamador. */
+    matchStep?(until: MatchStepUntilDto): Promise<MatchStepOutcomeDto>;
     /** Grava o autosave sem tocar na UI; a falha vira rejeicao. */
     autosave?(): Promise<void>;
     view<K extends ViewKey>(key: K): Promise<ViewMap[K]>;

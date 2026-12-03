@@ -105,13 +105,20 @@ pub struct GameSession {
     state: SimState,
     /// Entradas desde o ultimo autosave; fora do `SimState`.
     log: ReplayLog,
+    /// O ultimo dia jogado ao vivo, ja encerrado, para o pos-jogo; fora do
+    /// `SimState` e descartado no proximo avanco.
+    ultimo_dia: Option<Box<DiaAberto>>,
 }
 
 impl GameSession {
     /// Sessao com o log vazio.
     pub fn from_sim_state(state: SimState) -> Self {
         let log = ReplayLog::default();
-        Self { state, log }
+        Self {
+            state,
+            log,
+            ultimo_dia: None,
+        }
     }
 
     pub fn sim_state(&self) -> &SimState {
@@ -133,6 +140,12 @@ impl GameSession {
         self.state.world.dia_aberto.as_deref()
     }
 
+    /// O ultimo dia ao vivo desta sessao, depois de fechado e antes do proximo
+    /// avanco.
+    pub fn dia_encerrado(&self) -> Option<&DiaAberto> {
+        self.ultimo_dia.as_deref()
+    }
+
     /// O dia aberto enquanto a bola nao rolou: o pre-jogo.
     pub fn pre_jogo(&self) -> Option<&DiaAberto> {
         self.dia_aberto().filter(|d| {
@@ -147,18 +160,26 @@ impl GameSession {
     /// com [`EngineError::InvalidLineup`] se a escalacao definida pelo usuario
     /// tem titular que nao pode jogar.
     pub fn iniciar_partida(&mut self) -> Result<MatchStepOutcome, EngineError> {
-        let Some(dia) = self.pre_jogo() else {
+        if self.pre_jogo().is_none() {
             return Err(match self.dia_aberto() {
                 Some(_) => EngineError::MatchInProgress,
                 None => EngineError::NoOpenMatch,
             });
-        };
-        if escalacao_bloqueada(&self.state.world, dia)?.is_some() {
+        }
+        self.exigir_escalacao()?;
+        self.match_step(MatchStepUntil::Minutes(1))
+    }
+
+    /// No pre-jogo, recusa a escalacao definida que impede o apito.
+    pub(crate) fn exigir_escalacao(&self) -> Result<(), EngineError> {
+        if let Some(dia) = self.pre_jogo()
+            && escalacao_bloqueada(&self.state.world, dia)?.is_some()
+        {
             return Err(EngineError::InvalidLineup(
                 "ha titular suspenso, lesionado ou indisponivel",
             ));
         }
-        self.match_step(MatchStepUntil::Minutes(1))
+        Ok(())
     }
 
     /// Enfileira um comando do usuario, consumido no proximo [`Self::advance`].
@@ -373,6 +394,7 @@ impl GameSession {
         }
         let acabou = dia.encerrado();
         let do_dia = dia.eventos_do_dia.clone();
+        let final_do_dia = acabou.then(|| Box::new(dia.clone()));
         let gravar = Command::GravarDiaAberto(Some(Box::new(dia)));
         let action = ReplayAction::MatchStep(until);
         if !acabou {
@@ -385,9 +407,9 @@ impl GameSession {
         apply(&mut world, gravar)?;
         let mut do_dia = do_dia;
         self.rodar(&mut world, &Stage::ALL[1..], &mut do_dia)?;
-        Ok(MatchStepOutcome::Fechado(
-            self.fechar(world, do_dia, stamp, action)?,
-        ))
+        let fim = self.fechar(world, do_dia, stamp, action)?;
+        self.ultimo_dia = final_do_dia;
+        Ok(MatchStepOutcome::Fechado(fim))
     }
 
     /// Leva o dia aberto ate o fim sem intervir (a politica padrao responde as
@@ -419,6 +441,9 @@ impl GameSession {
     fn commit(&mut self, world: World, stamp: ReplayStamp, action: ReplayAction) {
         let base = self.new_base();
         self.state.world = world;
+        if matches!(action, ReplayAction::Advance) {
+            self.ultimo_dia = None;
+        }
         self.record(base, stamp, action);
     }
 
@@ -863,6 +888,7 @@ pub fn load(save_bytes: &[u8]) -> Result<GameSession, EngineError> {
     Ok(GameSession {
         state: save.state,
         log: save.log,
+        ultimo_dia: None,
     })
 }
 

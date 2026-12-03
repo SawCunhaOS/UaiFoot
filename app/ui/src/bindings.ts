@@ -375,11 +375,97 @@ export type LineupSwapDto = {
 	tired: boolean,
 };
 
+/**  Um gol ou uma expulsao no placar de um jogo da rodada. */
+export type LiveIncidentDto = {
+	playerId: number,
+	playerName: string,
+	minute: number,
+	stoppage: number,
+	/**  Num gol: contra. */
+	ownGoal: boolean,
+};
+
+/**  O placar de um jogo da rodada. */
+export type LiveMatchSummaryDto = {
+	matchId: number,
+	/**  Minuto do relogio; sem sentido fora do jogo corrido. */
+	minute: number,
+	stoppage: number,
+	phase: MatchPhaseDto,
+	/**  Placar da disputa de penaltis: mandante e visitante. */
+	shootout: [number, number] | null,
+	home: LiveSideDto,
+	away: LiveSideDto,
+};
+
+export type LiveSideDto = {
+	club: HomeClubDto,
+	isUser: boolean,
+	goals: number,
+	/**  Gols a favor deste lado. */
+	scorers: LiveIncidentDto[],
+	sentOff: LiveIncidentDto[],
+};
+
 /**  Um adversario que pode ser marcado. */
 export type MarkTargetDto = {
 	id: number,
 	name: string,
 	pos: string,
+};
+
+/**
+ *  Um lance da partida do usuario, so tipos, IDs, nomes proprios e numeros: a
+ *  frase e da UI (AD-6).
+ */
+export type MatchEventDto = {
+	/**  Posicao do lance na partida; semente estavel da narracao. */
+	seq: number,
+	/**  Chave `camelCase` do `EventKind`. */
+	kind: string,
+	minute: number | null,
+	stoppage: number,
+	clubName: string | null,
+	/**  Atleta do lance (na troca, quem saiu) ou o tecnico do cartao. */
+	playerId: number | null,
+	playerName: string | null,
+	/**  Quem entrou na troca. */
+	otherId: number | null,
+	otherName: string | null,
+	varReview: VarReviewDto | null,
+	/**  Reacao a prelecao. */
+	reaction: string | null,
+	/**  Numa cobranca da disputa: entrou. */
+	scored: boolean | null,
+	/**  Cartao da comissao: vermelho. */
+	sentOff: boolean,
+	/**  Placar da disputa de penaltis. */
+	shootout: [number, number] | null,
+};
+
+/**  A rodada ao vivo vista da partida do usuario. */
+export type MatchLiveDto = {
+	matchId: number,
+	date: string,
+	/**  Vazio em amistoso. */
+	competitionName: string,
+	/**  A bola ja rolou. */
+	started: boolean,
+	/**  O dia ja fechou: o pos-jogo. */
+	finished: boolean,
+	userMatch: LiveMatchSummaryDto,
+	events: MatchEventDto[],
+	stats: MatchStatsDto,
+	/**  Os outros jogos da data, so leitura. */
+	parallelMatches: LiveMatchSummaryDto[],
+};
+
+/**  A fase de uma partida ao vivo. */
+export type MatchPhaseDto = "firstHalf" | "halfTime" | "secondHalf" | "extraFirstHalf" | "extraHalfTime" | "extraSecondHalf" | "penalties" | "finished" | "notPlayed";
+
+export type MatchStatsDto = {
+	home: MatchTeamStatsDto,
+	away: MatchTeamStatsDto,
 };
 
 /**  Como um passo ao vivo terminou. */
@@ -393,7 +479,22 @@ export type MatchStepOutcomeDto =
 { type: "dayClosed"; data: AdvanceStepDto };
 
 /**  Ate onde um passo ao vivo vai. */
-export type MatchStepUntilDto = { type: "minutes"; data: number } | { type: "end" };
+export type MatchStepUntilDto = 
+/**  Para antes no intervalo e numa lesao do usuario. */
+{ type: "minutes"; data: number } | 
+/**  Pular para o resultado: fecha o dia sem parar em pausa alguma. */
+{ type: "end" };
+
+export type MatchTeamStatsDto = {
+	/**  `0..=100`; os dois lados somam 100. */
+	possession: number,
+	shots: number,
+	onTarget: number,
+	corners: number,
+	fouls: number,
+	yellowCards: number,
+	redCards: number,
+};
 
 export type MiniStandingRowDto = {
 	position: number,
@@ -939,6 +1040,13 @@ export type UserCommandDto = { type: "responderInbox"; data: {
 /**  Poupa quem esta abaixo da condicao de rodizio. */
 { type: "aplicarRodizio" };
 
+/**  Uma marcacao do apito ou do VAR; o rotulo e da UI. */
+export type VarCallDto = {
+	code: string,
+	/**  O atleta do cartao. */
+	playerName: string | null,
+};
+
 /**  VAR ligado/desligado numa competicao, pelo `id` textual do pack. */
 export type VarChoiceDto = {
 	competicaoId: string,
@@ -953,8 +1061,16 @@ export type VarCompetitionOptionDto = {
 	varAvailable: boolean,
 };
 
+export type VarReviewDto = {
+	play: string,
+	mode: string,
+	seconds: number,
+	fieldCall: VarCallDto,
+	decision: VarCallDto,
+};
+
 /**  Chaves de `View` suportadas por `GameClient.jogo.view(key)`. */
-export type ViewKey = "about" | "home" | "inbox" | "calendar" | "career" | "offers" | "settings" | "seasonEnd" | "dismissal" | "squad" | "tactics" | "preMatch";
+export type ViewKey = "about" | "home" | "inbox" | "calendar" | "career" | "offers" | "settings" | "seasonEnd" | "dismissal" | "squad" | "tactics" | "preMatch" | "matchLive";
 
 /**  Mapa de chaves `ViewKey` para os respectivos DTOs retornados por `GameClient.jogo.view`. */
 export type ViewMap = {
@@ -972,6 +1088,8 @@ export type ViewMap = {
 	tactics: TacticsBoardView,
 	/**  `null` sem partida do usuario aberta. */
 	preMatch: PreMatchDto | null,
+	/**  `null` sem dia de jogo aberto nem recem-encerrado. */
+	matchLive: MatchLiveDto | null,
 };
 
 export type ZoneToneDto = "promotion" | "qualification" | "neutral" | "relegation";

@@ -232,6 +232,7 @@ fn jogar_lance(
     let lances_gerados = lances.eventos;
     // solta o emprestimo do estado antes de escrever nele
     drop(times);
+    state.posse[atacante] = state.posse[atacante].saturating_add(1);
     registrar_estatisticas(state, &lances_gerados, defensor, gol, falta);
     eventos.extend(lances_gerados);
     if gol {

@@ -658,6 +658,146 @@ pub struct PreMatchDto {
     pub lineup_block_reason: Option<String>,
 }
 
+/// A fase de uma partida ao vivo.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum MatchPhaseDto {
+    FirstHalf,
+    HalfTime,
+    SecondHalf,
+    ExtraFirstHalf,
+    ExtraHalfTime,
+    ExtraSecondHalf,
+    Penalties,
+    Finished,
+    NotPlayed,
+}
+
+/// Um gol ou uma expulsao no placar de um jogo da rodada.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveIncidentDto {
+    pub player_id: u32,
+    pub player_name: String,
+    pub minute: u8,
+    pub stoppage: u8,
+    /// Num gol: contra.
+    pub own_goal: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveSideDto {
+    pub club: crate::views::home::HomeClubDto,
+    pub is_user: bool,
+    pub goals: u8,
+    /// Gols a favor deste lado.
+    pub scorers: Vec<LiveIncidentDto>,
+    pub sent_off: Vec<LiveIncidentDto>,
+}
+
+/// O placar de um jogo da rodada.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveMatchSummaryDto {
+    pub match_id: u32,
+    /// Minuto do relogio; sem sentido fora do jogo corrido.
+    pub minute: u8,
+    pub stoppage: u8,
+    pub phase: MatchPhaseDto,
+    /// Placar da disputa de penaltis: mandante e visitante.
+    pub shootout: Option<(u8, u8)>,
+    pub home: LiveSideDto,
+    pub away: LiveSideDto,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MatchTeamStatsDto {
+    /// `0..=100`; os dois lados somam 100.
+    pub possession: u8,
+    pub shots: u16,
+    pub on_target: u16,
+    pub corners: u16,
+    pub fouls: u16,
+    pub yellow_cards: u16,
+    pub red_cards: u16,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MatchStatsDto {
+    pub home: MatchTeamStatsDto,
+    pub away: MatchTeamStatsDto,
+}
+
+/// Uma marcacao do apito ou do VAR; o rotulo e da UI.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct VarCallDto {
+    pub code: String,
+    /// O atleta do cartao.
+    pub player_name: Option<String>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct VarReviewDto {
+    pub play: String,
+    pub mode: String,
+    pub seconds: u16,
+    pub field_call: VarCallDto,
+    pub decision: VarCallDto,
+}
+
+/// Um lance da partida do usuario, so tipos, IDs, nomes proprios e numeros: a
+/// frase e da UI (AD-6).
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MatchEventDto {
+    /// Posicao do lance na partida; semente estavel da narracao.
+    pub seq: u32,
+    /// Chave `camelCase` do `EventKind`.
+    pub kind: String,
+    pub minute: Option<u8>,
+    pub stoppage: u8,
+    pub club_name: Option<String>,
+    /// Atleta do lance (na troca, quem saiu) ou o tecnico do cartao.
+    pub player_id: Option<u32>,
+    pub player_name: Option<String>,
+    /// Quem entrou na troca.
+    pub other_id: Option<u32>,
+    pub other_name: Option<String>,
+    pub var_review: Option<VarReviewDto>,
+    /// Reacao a prelecao.
+    pub reaction: Option<String>,
+    /// Numa cobranca da disputa: entrou.
+    pub scored: Option<bool>,
+    /// Cartao da comissao: vermelho.
+    pub sent_off: bool,
+    /// Placar da disputa de penaltis.
+    pub shootout: Option<(u8, u8)>,
+}
+
+/// A rodada ao vivo vista da partida do usuario.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MatchLiveDto {
+    pub match_id: u32,
+    pub date: String,
+    /// Vazio em amistoso.
+    pub competition_name: String,
+    /// A bola ja rolou.
+    pub started: bool,
+    /// O dia ja fechou: o pos-jogo.
+    pub finished: bool,
+    pub user_match: LiveMatchSummaryDto,
+    pub events: Vec<MatchEventDto>,
+    pub stats: MatchStatsDto,
+    /// Os outros jogos da data, so leitura.
+    pub parallel_matches: Vec<LiveMatchSummaryDto>,
+}
+
 /// Por que o avanco parou depois de um passo (`None`: o dia fechou normalmente).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -699,7 +839,9 @@ pub struct AdvanceStepDto {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
 #[serde(tag = "type", content = "data", rename_all = "camelCase")]
 pub enum MatchStepUntilDto {
+    /// Para antes no intervalo e numa lesao do usuario.
     Minutes(u16),
+    /// Pular para o resultado: fecha o dia sem parar em pausa alguma.
     End,
 }
 
@@ -724,11 +866,14 @@ pub fn match_step(
     session: &mut GameSession,
     until: MatchStepUntilDto,
 ) -> Result<MatchStepOutcomeDto, EngineError> {
-    let until = match until {
-        MatchStepUntilDto::Minutes(n) => MatchStepUntil::Minutes(n),
-        MatchStepUntilDto::End => MatchStepUntil::End,
+    // o primeiro passo do host e o apito: vale o mesmo bloqueio dele
+    session.exigir_escalacao()?;
+    let feito = match until {
+        MatchStepUntilDto::Minutes(n) => session.match_step(MatchStepUntil::Minutes(n))?,
+        // as pausas ficam com a politica padrao, como em quem assiste sem intervir
+        MatchStepUntilDto::End => MatchStepOutcome::Fechado(session.pular_partida()?),
     };
-    Ok(match session.match_step(until)? {
+    Ok(match feito {
         MatchStepOutcome::Pausa { motivo, .. } => match motivo {
             MatchPause::Passos => MatchStepOutcomeDto::Played,
             MatchPause::Intervalo => MatchStepOutcomeDto::HalfTime,
@@ -747,13 +892,8 @@ pub fn match_step(
 /// thread do host chama isto uma vez por dia, o que da ao usuario o ponto de
 /// cancelamento entre os dias.
 pub fn advance_step(session: &mut GameSession) -> Result<AdvanceStepDto, EngineError> {
-    // no pre-jogo o avanco so devolve `preMatch`: o apito e `IniciarPartida`
-    // ponytail: ate a tela da rodada ao vivo (Story 7.7), avancar com a bola
-    // rolando joga o dia ate o fim sem intervir
-    if session.dia_aberto().is_some() && session.pre_jogo().is_none() {
-        let fim = session.pular_partida()?;
-        return Ok(passo_do_dia(session, Some(fim)));
-    }
+    // com o dia aberto o avanco so devolve `preMatch`: a partida segue por
+    // `IniciarPartida` e `match_step`
     let alvo = session.sim_state().world.data.add_days(1)?;
     let mut ultimo = None;
     run_until(session, ModoAvanco::AteData(alvo), |p| {
@@ -836,6 +976,7 @@ pub enum ViewKey {
     Squad,
     Tactics,
     PreMatch,
+    MatchLive,
 }
 
 /// View pura de metadados do motor/sessao (identica no desktop e na web).
@@ -919,6 +1060,8 @@ pub struct ViewMap {
     pub tactics: TacticsBoardView,
     /// `null` sem partida do usuario aberta.
     pub pre_match: Option<PreMatchDto>,
+    /// `null` sem dia de jogo aberto nem recem-encerrado.
+    pub match_live: Option<MatchLiveDto>,
 }
 
 /// A situacao de um atleta; a mais grave vence. A frase e montada na UI.
@@ -1156,6 +1299,16 @@ pub fn export_types() -> Types {
         .register::<AdvanceStepDto>()
         .register::<MatchStepUntilDto>()
         .register::<MatchStepOutcomeDto>()
+        .register::<MatchPhaseDto>()
+        .register::<LiveIncidentDto>()
+        .register::<LiveSideDto>()
+        .register::<LiveMatchSummaryDto>()
+        .register::<MatchTeamStatsDto>()
+        .register::<MatchStatsDto>()
+        .register::<VarCallDto>()
+        .register::<VarReviewDto>()
+        .register::<MatchEventDto>()
+        .register::<MatchLiveDto>()
         .register::<ViewKey>()
         .register::<AboutView>()
         .register::<crate::views::home::HomeClubDto>()
@@ -1349,6 +1502,11 @@ pub fn serialize_view(
                 .map_err(<serde_json::Error as serde::ser::Error>::custom)?;
             serde_json::to_string(&view)
         }
+        ViewKey::MatchLive => {
+            let view = crate::views::match_live::match_live_dto(session)
+                .map_err(<serde_json::Error as serde::ser::Error>::custom)?;
+            serde_json::to_string(&view)
+        }
         ViewKey::Squad => {
             let view = crate::views::squad::squad_dto(session.map(GameSession::sim_state))
                 .map_err(<serde_json::Error as serde::ser::Error>::custom)?;
@@ -1537,15 +1695,8 @@ pub fn apply_user_command_dto(
         UserCommandDto::EscolherClube { club_id } => session.send(UserCommand::EscolherClube {
             clube: ClubId(club_id),
         }),
-        // como `advance_step`: so joga ate o fim com a bola ja rolando; num dia
-        // de jogo do usuario, para no pre-jogo
-        UserCommandDto::AvancarDia => {
-            if session.dia_aberto().is_some() && session.pre_jogo().is_none() {
-                session.pular_partida().map(drop)
-            } else {
-                session.advance().map(drop)
-            }
-        }
+        // como `advance_step`: num dia de jogo do usuario nao fecha o dia
+        UserCommandDto::AvancarDia => session.advance().map(drop),
         UserCommandDto::DefinirNumero { player_id, numero } => {
             let clube = clube_do_usuario(session)?;
             session.send(UserCommand::DefinirNumero {

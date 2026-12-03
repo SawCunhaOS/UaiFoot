@@ -417,11 +417,16 @@ fn session_live_match_dto_advance_stops_then_closes_the_day() -> TestResult {
     // no pre-jogo, avancar de novo so devolve a mesma parada
     assert_eq!(dto::advance_step(&mut s)?, pre);
     dto::apply_user_command_dto(&mut s, UserCommandDto::IniciarPartida)?;
-    let fim = dto::advance_step(&mut s)?;
+    // com a bola rolando o avanco tambem nao joga o dia: so `match_step`
+    assert_eq!(dto::advance_step(&mut s)?, pre);
+    let MatchStepOutcomeDto::DayClosed(fim) = dto::match_step(&mut s, MatchStepUntilDto::End)?
+    else {
+        return Err("o salto nao fechou o dia".into());
+    };
     assert!(s.dia_aberto().is_none());
     assert_eq!((fim.match_id, s.sim_state().world.data), (None, amanha));
 
-    // `AvancarDia` para no pre-jogo e so fecha o dia com a bola rolando
+    // `AvancarDia` nunca fecha o dia de jogo
     let mut s = GameSession::from_sim_state(antes);
     for _ in 0..2 {
         dto::apply_user_command_dto(&mut s, UserCommandDto::AvancarDia)?;
@@ -430,8 +435,8 @@ fn session_live_match_dto_advance_stops_then_closes_the_day() -> TestResult {
     }
     s.iniciar_partida()?;
     dto::apply_user_command_dto(&mut s, UserCommandDto::AvancarDia)?;
-    assert!(s.dia_aberto().is_none());
-    assert_eq!(s.sim_state().world.data, amanha);
+    assert!(s.dia_aberto().is_some());
+    assert_eq!(s.sim_state().world.data, data);
     Ok(())
 }
 
@@ -442,7 +447,7 @@ fn session_live_match_dto_step_maps_every_outcome() -> TestResult {
     assert_eq!(um, MatchStepOutcomeDto::Played);
     let mut intervalo = false;
     let fim = loop {
-        match dto::match_step(&mut s, MatchStepUntilDto::End)? {
+        match dto::match_step(&mut s, MatchStepUntilDto::Minutes(200))? {
             MatchStepOutcomeDto::HalfTime => intervalo = true,
             MatchStepOutcomeDto::DayClosed(fim) => break fim,
             _ => {}
@@ -455,7 +460,7 @@ fn session_live_match_dto_step_maps_every_outcome() -> TestResult {
     let (seed, _, lesionado) = em_lesao()?;
     let (mut s, _) = em_pre_jogo(seed)?;
     loop {
-        match dto::match_step(&mut s, MatchStepUntilDto::End)? {
+        match dto::match_step(&mut s, MatchStepUntilDto::Minutes(200))? {
             MatchStepOutcomeDto::Injury { player_id, days } => {
                 assert_eq!(player_id, lesionado.0);
                 assert!(days > 0);
@@ -667,6 +672,12 @@ fn pre_match_lineup_change_applies_at_once_blocks_and_replays() -> TestResult {
     let apito = dto::apply_user_command_dto(&mut barrado, UserCommandDto::IniciarPartida);
     assert!(matches!(apito, Err(EngineError::InvalidLineup(_))));
     assert_eq!(barrado.content_hash()?, hash);
+    // nem o relogio do host comeca a partida por fora do apito
+    for until in [MatchStepUntilDto::Minutes(1), MatchStepUntilDto::End] {
+        let passo = dto::match_step(&mut barrado, until);
+        assert!(matches!(passo, Err(EngineError::InvalidLineup(_))));
+        assert_eq!(barrado.content_hash()?, hash);
+    }
     // a escalacao automatica corrige e libera
     dto::apply_user_command_dto(&mut barrado, UserCommandDto::AplicarEscalacaoAutomatica)?;
     assert!(pre_jogo_view(&barrado)?.can_start);
@@ -742,7 +753,11 @@ fn pre_match_first_minute_injury_answer_does_not_return_to_pre_match() -> TestRe
     ));
     let tarde = dto::apply_user_command_dto(&mut s, UserCommandDto::AplicarEscalacaoAutomatica);
     assert!(matches!(tarde, Err(EngineError::MatchInProgress)));
-    assert_eq!(dto::advance_step(&mut s)?.match_id, None);
+    assert!(dto::advance_step(&mut s)?.match_id.is_some());
+    assert!(matches!(
+        dto::match_step(&mut s, MatchStepUntilDto::End)?,
+        MatchStepOutcomeDto::DayClosed(_)
+    ));
     assert!(s.dia_aberto().is_none());
     Ok(())
 }
@@ -812,5 +827,155 @@ fn pre_match_side_that_is_not_the_contracted_club_is_not_blocked() -> TestResult
     assert!(!view.can_adjust && view.can_start);
     assert_eq!(view.lineup_block_reason, None);
     s.iniciar_partida()?;
+    Ok(())
+}
+
+fn ao_vivo_view(s: &GameSession) -> Result<dto::MatchLiveDto, Box<dyn Error>> {
+    Ok(crate::views::match_live::match_live_dto(Some(s))?.ok_or("sem rodada")?)
+}
+
+#[test]
+fn match_live_view_projects_stats_and_parallel_scores() -> TestResult {
+    let (mut s, _) = em_rodada(42)?;
+    let pre = ao_vivo_view(&s)?;
+    assert!(!pre.started && !pre.finished && pre.events.is_empty());
+    assert_eq!(
+        pre.parallel_matches.len() + 1,
+        s.dia_aberto().ok_or("sem dia")?.jogos.len()
+    );
+    assert_eq!(
+        (pre.stats.home.possession, pre.stats.away.possession),
+        (50, 50)
+    );
+    assert!(pre.user_match.home.is_user != pre.user_match.away.is_user);
+
+    s.match_step(MatchStepUntil::Minutes(30))?;
+    let hash = s.content_hash()?;
+    let meio = ao_vivo_view(&s)?;
+    assert_eq!(meio, ao_vivo_view(&s)?);
+    assert_eq!(s.content_hash()?, hash);
+    assert!(meio.started && !meio.finished && !meio.events.is_empty());
+    assert!(meio.parallel_matches.iter().all(|m| m.minute == 30));
+
+    let MatchStepOutcomeDto::DayClosed(_) = dto::match_step(&mut s, MatchStepUntilDto::End)? else {
+        return Err("o salto nao fechou o dia".into());
+    };
+    let fim = ao_vivo_view(&s)?;
+    assert!(fim.finished && fim.match_id == pre.match_id);
+    assert_eq!(fim.stats.home.possession + fim.stats.away.possession, 100);
+    assert!(fim.stats.home.shots + fim.stats.away.shots > 0);
+    // posse, estatisticas e expulsoes conferidas contra o dia encerrado
+    let dia = s.dia_encerrado().ok_or("sem dia encerrado")?;
+    let posse = dia.do_usuario().ok_or("sem partida")?.posse;
+    let total = u32::from(posse[0]) + u32::from(posse[1]);
+    assert!(total > 0);
+    let casa = (u32::from(posse[0]) * 100 + total / 2) / total;
+    assert_eq!(u32::from(fim.stats.home.possession), casa);
+    assert_eq!(u32::from(fim.stats.away.possession), 100 - casa);
+
+    let contar = |partida: MatchId, clube: ClubId, quer: &[EventKind]| {
+        let jogo = dia.jogos.iter().find(|j| j.partida == partida);
+        jogo.map_or(0, |j| {
+            j.eventos
+                .iter()
+                .filter(|e| quer.contains(&e.kind()) && e.lance().is_some_and(|l| l.clube == clube))
+                .count()
+        })
+    };
+    let fixture = s.sim_state().world.partidas.get(dia.partida)?;
+    for (stats, clube) in [
+        (fim.stats.home, fixture.mandante),
+        (fim.stats.away, fixture.visitante),
+    ] {
+        let n = |quer: &[EventKind]| contar(dia.partida, clube, quer);
+        assert_eq!(
+            [
+                stats.corners,
+                stats.fouls,
+                stats.yellow_cards,
+                stats.red_cards
+            ]
+            .map(usize::from),
+            [
+                n(&[EventKind::EscanteioConquistado]),
+                n(&[EventKind::FaltaCometida, EventKind::VantagemConcedida]),
+                n(&[EventKind::CartaoAmarelo]),
+                n(&[EventKind::CartaoVermelho]),
+            ]
+        );
+    }
+    assert!(fim.stats.home.fouls + fim.stats.away.fouls > 0);
+    let mut expulsos = 0;
+    for jogo in std::iter::once(&fim.user_match).chain(&fim.parallel_matches) {
+        let id = MatchId(jogo.match_id);
+        let fixture = s.sim_state().world.partidas.get(id)?;
+        for (lado, clube) in [
+            (&jogo.home, fixture.mandante),
+            (&jogo.away, fixture.visitante),
+        ] {
+            assert_eq!(
+                lado.sent_off.len(),
+                contar(id, clube, &[EventKind::CartaoVermelho])
+            );
+            expulsos += lado.sent_off.len();
+        }
+    }
+    assert!(expulsos > 0, "rodada sem expulsao nao testa nada");
+    for jogo in std::iter::once(&fim.user_match).chain(&fim.parallel_matches) {
+        assert_eq!(jogo.phase, dto::MatchPhaseDto::Finished);
+        let id = MatchId(jogo.match_id);
+        let r = s
+            .sim_state()
+            .world
+            .partidas
+            .get(id)?
+            .resultado
+            .ok_or("sem placar")?;
+        assert_eq!(
+            (jogo.home.goals, jogo.away.goals),
+            (r.gols_mandante, r.gols_visitante)
+        );
+        for lado in [&jogo.home, &jogo.away] {
+            assert_eq!(lado.scorers.len(), usize::from(lado.goals));
+        }
+        assert!(!jogo.home.is_user || id.0 == fim.match_id);
+    }
+    // os gols no alvo e as finalizacoes saem dos mesmos lances do placar
+    assert!(
+        fim.stats.home.on_target
+            >= u16::from(
+                fim.user_match
+                    .home
+                    .scorers
+                    .iter()
+                    .filter(|g| !g.own_goal)
+                    .count() as u8
+            )
+    );
+    // o proximo avanco descarta o pos-jogo
+    s.advance()?;
+    assert!(
+        s.dia_aberto().is_some() || crate::views::match_live::match_live_dto(Some(&s))?.is_none()
+    );
+    Ok(())
+}
+
+#[test]
+fn match_live_view_refuses_a_command_on_another_match() -> TestResult {
+    let (mut s, _) = em_rodada(42)?;
+    s.iniciar_partida()?;
+    let dia = s.dia_aberto().ok_or("sem dia")?;
+    let outro = dia
+        .jogos
+        .iter()
+        .find(|j| j.partida != dia.partida)
+        .and_then(|j| j.estado.as_ref())
+        .ok_or("sem outro jogo")?;
+    let time = &outro.times[0];
+    let sai = time.jogadores.first().ok_or("sem titular")?.id;
+    let entra = time.banco.first().ok_or("sem banco")?.id;
+    let antes = s.content_hash()?;
+    assert!(ao_vivo(&mut s, ComandoAoVivo::Substituir { sai, entra }).is_err());
+    assert_eq!(s.content_hash()?, antes);
     Ok(())
 }

@@ -72,7 +72,7 @@
     "liveBadge": "AO VIVO",
     "title": "Partida ao vivo",
     "matchLabel": "Partida {{id}}",
-    "backToManagement": "Voltar à gestão"
+    "backToManagement": "Sair"
   },
   "routes": {
     "back": "Voltar",
