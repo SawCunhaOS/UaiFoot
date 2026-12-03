@@ -31,6 +31,7 @@ import { SavesScreen } from '@/screens/saves/SavesScreen';
 import { ConfiguracoesScreen } from '@/screens/configuracoes/ConfiguracoesScreen';
 import { FimTemporadaScreen } from '@/screens/fim-temporada/FimTemporadaScreen';
 import { DemissaoScreen } from '@/screens/demissao/DemissaoScreen';
+import { TaticaScreen } from '@/screens/tatica/TaticaScreen';
 import { ElencoScreen } from '@/screens/elenco/ElencoScreen';
 import { TelaInicialScreen } from '@/screens/tela-inicial/TelaInicialScreen';
 import { useSessionStore } from '@/state/sessionStore';
@@ -335,7 +336,7 @@ const elencoRoute = createRoute({
 const taticaRoute = createRoute({
   getParentRoute: () => appShellRoute,
   path: '/tatica',
-  component: () => <SectionScreen sectionKey="tatica" />,
+  component: TaticaScreen,
 });
 
 const partidasRoute = createRoute({

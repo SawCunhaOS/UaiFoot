@@ -284,6 +284,12 @@ impl TaticaEmJogo {
     }
 }
 
+/// `jogador` e do clube e pode jogar por ele hoje?
+pub fn elegivel(world: &World, clube: ClubId, jogador: PlayerId) -> Result<bool, CoreError> {
+    let club = world.clubes.get(clube)?;
+    Ok(do_clube(club, jogador) && disponivel(world, club, jogador, world.jogadores.get(jogador)?))
+}
+
 /// Pode jogar hoje pelo clube: apto e, fora da selecao, nao convocado.
 fn disponivel(world: &World, clube: &Club, id: PlayerId, p: &Player) -> bool {
     apto(p, world.data) && (clube.selecao.is_some() || !world.convocado(id, world.data))
@@ -299,8 +305,7 @@ pub fn check_escalacao(world: &World, clube: ClubId, e: &Escalacao) -> Result<()
     let club = world.clubes.get(clube)?;
     for slot in &e.starters {
         let id = slot.jogador;
-        let elegivel = do_clube(club, id) && disponivel(world, club, id, world.jogadores.get(id)?);
-        if !elegivel {
+        if !elegivel(world, clube, id)? {
             return Err(CoreError::PlayerIneligible { jogador: id.0 });
         }
         for &instrucao in &slot.instrucoes {
@@ -357,11 +362,19 @@ pub fn check_estrutura(world: &World, clube: ClubId, e: &Escalacao) -> Result<()
     if celulas.len() != TITULARES - 1 {
         return erro("dois jogadores na mesma celula");
     }
+    let na_grade = |r: &RuleSet, c: Celula| posicao_na_grade(&r.tatica, Some(c)).is_some();
+    if let Some(&fora) = celulas
+        .iter()
+        .find(|&&c| !world.regras.values().any(|r| na_grade(r, c)))
+    {
+        return Err(CoreError::InvalidGridCell {
+            col: fora.col,
+            row: fora.row,
+        });
+    }
     let cabe = world.regras.values().any(|r| {
         r.tatica.formacoes.iter().any(|f| f.id == e.formation)
-            && celulas
-                .iter()
-                .all(|&c| posicao_na_grade(&r.tatica, Some(c)).is_some())
+            && celulas.iter().all(|&c| na_grade(r, c))
     });
     if !cabe {
         return erro("formacao desconhecida ou celula fora da grade");
@@ -469,6 +482,75 @@ pub fn numeracao_prevista(
         }
     }
     Ok(numeracao)
+}
+
+/// A escalacao do clube como estara depois dos comandos ainda na fila.
+pub fn escalacao_prevista(world: &World, clube: ClubId) -> Result<Option<&Escalacao>, CoreError> {
+    let gravada = world.clubes.get(clube)?.escalacao.as_ref();
+    let na_fila = world
+        .comandos_do_usuario
+        .iter()
+        .rev()
+        .find_map(|c| match c {
+            UserCommand::DefinirEscalacao {
+                clube: c,
+                escalacao,
+            } if *c == clube => Some(escalacao),
+            _ => None,
+        });
+    Ok(na_fila.or(gravada))
+}
+
+/// Poe `jogador` em `celula` (`None`: o gol). Titular em lugar ocupado permuta
+/// os dois; reserva toma o lugar de um titular. Os demais titulares que ficaram
+/// inelegiveis sao trocados pelo melhor apto (AD-16), para a escalacao poder
+/// ser gravada.
+pub fn mover_na_grade(
+    world: &World,
+    clube: ClubId,
+    regras: &RuleSet,
+    mut e: Escalacao,
+    jogador: PlayerId,
+    celula: Option<Celula>,
+) -> Result<Escalacao, CoreError> {
+    if let Some(c) = celula
+        && posicao_na_grade(&regras.tatica, celula).is_none()
+    {
+        return Err(CoreError::InvalidGridCell {
+            col: c.col,
+            row: c.row,
+        });
+    }
+    if !elegivel(world, clube, jogador)? {
+        return Err(CoreError::PlayerIneligible { jogador: jogador.0 });
+    }
+    let erro = |motivo| CoreError::InvalidLineup {
+        clube: clube.0,
+        motivo,
+    };
+    let origem = e.starters.iter().position(|s| s.jogador == jogador);
+    let destino = e.starters.iter().position(|s| s.celula == celula);
+    // quem o usuario acabou de tirar nao volta para outra vaga
+    let barrado = match (origem, destino) {
+        (None, Some(d)) => Some(e.starters[d].jogador),
+        _ => None,
+    };
+    match (origem, destino) {
+        (Some(o), Some(d)) => {
+            let antiga = e.starters[o].celula;
+            e.starters[d].celula = antiga;
+            e.starters[o].celula = celula;
+        }
+        (Some(o), None) => {
+            if e.starters[o].celula.is_none() {
+                return Err(erro("o gol nao pode ficar vazio"));
+            }
+            e.starters[o].celula = celula;
+        }
+        (None, Some(d)) => e.starters[d] = GridSlotAssignment::novo(jogador, celula),
+        (None, None) => return Err(erro("reserva entra no lugar de um titular")),
+    }
+    ajustar(world, clube, regras, e, barrado)?.ok_or_else(|| erro("a escalacao nao cabe na grade"))
 }
 
 type Livres<'a> = Vec<(PlayerId, &'a Player)>;
@@ -652,7 +734,7 @@ pub fn escalar_automatico(
 /// nao cabe na grade destas regras, a automatica.
 pub fn escalar(world: &World, clube: ClubId, regras: &RuleSet) -> Result<Lineup, CoreError> {
     if let Some(definida) = &world.clubes.get(clube)?.escalacao {
-        let ajustada = ajustar(world, clube, regras, definida.clone())?;
+        let ajustada = ajustar(world, clube, regras, definida.clone(), None)?;
         if let Some(escalacao) = ajustada
             && let Some(lineup) = inscrever(world, clube, regras, escalacao)?
         {
@@ -662,12 +744,13 @@ pub fn escalar(world: &World, clube: ClubId, regras: &RuleSet) -> Result<Lineup,
     escalar_automatico(world, clube, regras)
 }
 
-/// A escalacao definida como pode ir a campo hoje.
+/// A escalacao definida como pode ir a campo hoje; `barrado` nao preenche vaga.
 fn ajustar(
     world: &World,
     clube: ClubId,
     regras: &RuleSet,
     mut e: Escalacao,
+    barrado: Option<PlayerId>,
 ) -> Result<Option<Escalacao>, CoreError> {
     let club = world.clubes.get(clube)?;
     // o goleiro primeiro: e o ultimo lugar que pode ficar vago
@@ -687,7 +770,7 @@ fn ajustar(
         .filter(|&id| elegivel(id))
         .collect();
     let mut livres = aptos(world, clube)?;
-    livres.retain(|(id, _)| !mantidos.contains(id));
+    livres.retain(|&(id, _)| !mantidos.contains(&id) && Some(id) != barrado);
     let mut starters = Vec::with_capacity(e.starters.len());
     for slot in e.starters {
         if mantidos.contains(&slot.jogador) {

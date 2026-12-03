@@ -86,7 +86,8 @@ pub use parallel::par_map_sorted;
 pub use rng::{ChaCha8Rng, Rng, Sampling, SeedTree, SystemTag};
 pub use tactics::{
     Escalacao, GridSlotAssignment, Instrucao, Rodizio, SetPieceTakers, TaticaEmJogo, autoescalar,
-    escalar, escalar_automatico, numeracao_prevista, sugestao_rodizio,
+    elegivel, escalacao_prevista, escalar, escalar_automatico, mover_na_grade, numeracao_prevista,
+    sugestao_rodizio,
 };
 pub use types::{
     Date, FixedSaveOptions, ModoJogo, Money, OpcaoAjustavel, OpcaoFixa, SaveOptions, Slug, Weekday,

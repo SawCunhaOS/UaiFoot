@@ -1726,3 +1726,82 @@ button.uaifoot-player-link:hover {
 .uaifoot-pill-tabs .uaifoot-pill-tab[aria-selected='true'] {
   background: linear-gradient(var(--tint-accent-bg), var(--tint-accent-bg)), var(--bg-surface);
 }
+
+/* ==================== CAMPO TATICO ==================== */
+
+.uaifoot-tactics-warning {
+  min-height: 1.5rem;
+  color: var(--semantic-danger);
+}
+
+.uaifoot-pitch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  max-width: 48rem;
+}
+
+.uaifoot-pitch-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-xs);
+}
+
+.uaifoot-pitch-keeper {
+  justify-content: center;
+  grid-auto-columns: 20%;
+}
+
+.uaifoot-pitch-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  background-color: var(--bg-subtle);
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-sm);
+}
+
+.uaifoot-pitch-cell[data-filled] {
+  background-color: var(--bg-elevated);
+  border-style: solid;
+}
+
+.uaifoot-pitch-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  background: none;
+  border: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.uaifoot-pitch-slot[aria-pressed='true'],
+.uaifoot-bench [aria-pressed='true'] {
+  border-color: var(--semantic-info);
+}
+
+.uaifoot-bench {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  padding: 0;
+  list-style: none;
+}
+
+.uaifoot-bench li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.uaifoot-bench .uaifoot-btn {
+  min-height: 44px;
+}

@@ -1,0 +1,44 @@
+{
+  "title": "Tática",
+  "loading": "Carregando o campo...",
+  "error": {
+    "title": "Não deu para carregar a tática",
+    "body": "O motor não respondeu. Tente de novo.",
+    "retry": "Tentar de novo"
+  },
+  "noClub": {
+    "title": "Sem clube",
+    "reason": "Você ainda não comanda nenhum clube.",
+    "next": "Aceite uma proposta e avance o dia para escalar."
+  },
+  "rejected": {
+    "title": "Escalação não alterada",
+    "body": "O motor recusou a mudança; a escalação anterior foi mantida."
+  },
+  "instructions": "Arraste um atleta, ou escolha origem e destino com clique ou setas e Enter. Esc cancela.",
+  "pitch": "Campo tático",
+  "bench": "Fora do time",
+  "keeper": "GOL",
+  "empty": "{{pos}}, vazio",
+  "noNumber": "—",
+  "shirt": "camisa {{number}}",
+  "noShirt": "sem número",
+  "condition": "condição {{value}}%",
+  "pick": "Escolher {{name}}",
+  "blocked": "{{name}} não pode ir a campo: {{reason}}",
+  "benchOnEmpty": "Quem está fora do time entra no lugar de um titular: escolha uma célula ocupada.",
+  "keeperOnEmpty": "O gol não pode ficar vazio: troque o goleiro com outro atleta.",
+  "familiarity": {
+    "natural": "natural",
+    "adaptado": "adaptado −{{pct}}%",
+    "improvisado": "improvisado −{{pct}}%"
+  },
+  "block": {
+    "lesionado_one": "lesionado {{count}} dia",
+    "lesionado_other": "lesionado {{count}} dias",
+    "suspenso_one": "suspenso ({{count}} jogo)",
+    "suspenso_other": "suspenso ({{count}} jogos)",
+    "convocado": "convocado pela seleção",
+    "foraDoClube": "fora do clube"
+  }
+}

@@ -11,6 +11,7 @@ import playerPtBr from './pt-BR/player.json';
 import propostasPtBr from './pt-BR/propostas.json';
 import settingsPtBr from './pt-BR/settings.json';
 import squadPtBr from './pt-BR/squad.json';
+import tacticsPtBr from './pt-BR/tactics.json';
 
 export const resources = {
   'pt-BR': {
@@ -25,6 +26,7 @@ export const resources = {
     calendar: calendarPtBr,
     squad: squadPtBr,
     player: playerPtBr,
+    tactics: tacticsPtBr,
   },
 } as const;
 
@@ -34,7 +36,7 @@ if (!i18n.isInitialized) {
     lng: 'pt-BR',
     fallbackLng: 'pt-BR',
     defaultNS: 'nav',
-    ns: ['nav', 'common', 'settings', 'novoJogo', 'inicio', 'propostas', 'inbox', 'career', 'calendar', 'squad', 'player'],
+    ns: ['nav', 'common', 'settings', 'novoJogo', 'inicio', 'propostas', 'inbox', 'career', 'calendar', 'squad', 'player', 'tactics'],
     interpolation: {
       escapeValue: false,
     },

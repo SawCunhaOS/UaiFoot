@@ -6,10 +6,12 @@ use std::ops::ControlFlow;
 use serde::{Deserialize, Serialize};
 use specta::{Type, Types};
 use uaifoot_core::rules::{Familiarity, Position, PotentialBand, TraitId};
+use uaifoot_core::tactics::{Celula, Escalacao};
 use uaifoot_core::{
     Attributes, ClubId, CompetitionId, CoreError, Date, EventKind, GameEventKind, InboxItemId,
     InboxOptionId, ModoJogo, Money, NationId, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR,
-    OPCAO_RECUSAR, OpcaoAjustavel, OpcaoFixa, PlayerId, PlayerState, UserCommand,
+    OPCAO_RECUSAR, OpcaoAjustavel, OpcaoFixa, PlayerId, PlayerState, UserCommand, World,
+    autoescalar, escalacao_prevista, mover_na_grade,
 };
 
 use crate::novo_jogo::{
@@ -302,6 +304,79 @@ pub enum UserCommandDto {
         player_id: u32,
         numero: u8,
     },
+    /// Poe um atleta do clube do usuario numa celula (`None`: o gol); o motor
+    /// monta a escalacao e grava via `UserCommand::DefinirEscalacao`.
+    #[serde(rename_all = "camelCase")]
+    DefinirEscalacao {
+        player_id: u32,
+        cell: Option<GridCellDto>,
+    },
+}
+
+/// Celula da grade: `col` da esquerda, `row` a partir do proprio gol.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct GridCellDto {
+    pub col: u8,
+    pub row: u8,
+}
+
+/// Quanto o atleta conhece a posicao da celula.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum FamiliarityDto {
+    Natural,
+    Adaptado,
+    Improvisado,
+}
+
+/// Por que o atleta nao pode ir a campo. A frase e montada na UI.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(tag = "type", content = "data", rename_all = "camelCase")]
+pub enum BlockReasonDto {
+    Lesionado { dias: u16 },
+    Suspenso { jogos: u8 },
+    Convocado,
+    ForaDoClube,
+}
+
+/// O lugar de um titular.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TacticsSlotDto {
+    /// `None`: o gol.
+    pub cell: Option<GridCellDto>,
+    /// A posicao real da celula (`GOL`, `ZAG`, ...).
+    pub pos: String,
+    pub familiarity: FamiliarityDto,
+    /// Perda de forca pela familiaridade, em %.
+    pub loss_percent: u8,
+}
+
+/// Um atleta no campo tatico.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TacticsPlayerDto {
+    pub id: u32,
+    pub name: String,
+    pub shirt_number: Option<u8>,
+    /// Codigo da primeira posicao natural.
+    pub pos: String,
+    pub condition: u8,
+    pub block: Option<BlockReasonDto>,
+    /// `None`: no banco.
+    pub slot: Option<TacticsSlotDto>,
+}
+
+/// O campo tatico do clube do usuario, vazio sem sessao ou sem clube.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TacticsBoardView {
+    pub club_id: Option<u32>,
+    /// `grid[row][col]`: a posicao real de cada celula; `row` 0 junto ao gol.
+    pub grid: Vec<Vec<String>>,
+    /// Os titulares e, depois, o resto do elenco.
+    pub players: Vec<TacticsPlayerDto>,
 }
 
 /// Por que o avanco parou depois de um passo (`None`: o dia fechou normalmente).
@@ -409,6 +484,7 @@ pub enum ViewKey {
     SeasonEnd,
     Dismissal,
     Squad,
+    Tactics,
 }
 
 /// View pura de metadados do motor/sessao (identica no desktop e na web).
@@ -489,6 +565,7 @@ pub struct ViewMap {
     pub season_end: crate::views::career::SeasonEndView,
     pub dismissal: crate::views::career::DismissalView,
     pub squad: SquadView,
+    pub tactics: TacticsBoardView,
 }
 
 /// A situacao de um atleta; a mais grave vence. A frase e montada na UI.
@@ -762,6 +839,12 @@ pub fn export_types() -> Types {
         .register::<PotentialBandDto>()
         .register::<SquadPlayerDto>()
         .register::<SquadView>()
+        .register::<GridCellDto>()
+        .register::<FamiliarityDto>()
+        .register::<BlockReasonDto>()
+        .register::<TacticsSlotDto>()
+        .register::<TacticsPlayerDto>()
+        .register::<TacticsBoardView>()
         .register::<AttributeGroupKey>()
         .register::<AttributeDto>()
         .register::<AttributeGroupDto>()
@@ -882,6 +965,12 @@ pub fn serialize_view(
         }
         ViewKey::Dismissal => {
             let view = crate::views::career::dismissal_view(session.map(GameSession::sim_state));
+            serde_json::to_string(&view)
+        }
+        ViewKey::Tactics => {
+            let view =
+                crate::views::tactics::tactics_board_dto(session.map(GameSession::sim_state))
+                    .map_err(<serde_json::Error as serde::ser::Error>::custom)?;
             serde_json::to_string(&view)
         }
         ViewKey::Squad => {
@@ -1074,18 +1163,57 @@ pub fn apply_user_command_dto(
         }),
         UserCommandDto::AvancarDia => session.advance().map(|_| ()),
         UserCommandDto::DefinirNumero { player_id, numero } => {
-            // o clube vem do motor: a UI nao numera o elenco alheio
-            let (clube, _) = crate::views::home::contrato_de_clube(&session.sim_state().world)
-                .ok_or(CoreError::AcaoInvalida {
-                    motivo: "sem clube",
-                })?;
+            let clube = clube_do_usuario(session)?;
             session.send(UserCommand::DefinirNumero {
                 clube,
                 jogador: PlayerId(player_id),
                 numero,
             })
         }
+        UserCommandDto::DefinirEscalacao { player_id, cell } => {
+            let clube = clube_do_usuario(session)?;
+            let world = &session.sim_state().world;
+            let escalacao = mover_titular(world, clube, PlayerId(player_id), cell)?;
+            session.send(UserCommand::DefinirEscalacao { clube, escalacao })
+        }
     }
+}
+
+/// O clube vem do motor: a UI nao mexe no elenco alheio.
+fn clube_do_usuario(session: &GameSession) -> Result<ClubId, EngineError> {
+    let (clube, _) = crate::views::home::contrato_de_clube(&session.sim_state().world).ok_or(
+        CoreError::AcaoInvalida {
+            motivo: "sem clube",
+        },
+    )?;
+    Ok(clube)
+}
+
+/// A escalacao em vigor (a da fila, a gravada ou a automatica) com `jogador`
+/// movido para `cell`.
+pub(crate) fn mover_titular(
+    world: &World,
+    clube: ClubId,
+    jogador: PlayerId,
+    cell: Option<GridCellDto>,
+) -> Result<Escalacao, EngineError> {
+    let regras = world.conjunto(crate::views::tactics::regras_da_tela(world))?;
+    let base = match escalacao_prevista(world, clube)? {
+        Some(e) => e.clone(),
+        None => {
+            autoescalar(world, clube, regras, None)?
+                .ok_or(CoreError::InvalidLineup {
+                    clube: clube.0,
+                    motivo: "sem atletas aptos",
+                })?
+                .0
+        }
+    };
+    let celula = cell.map(|c| Celula {
+        col: c.col,
+        row: c.row,
+    });
+    Ok(mover_na_grade(world, clube, regras, base, jogador, celula)?)
 }
 
 /// A ficha de um jogador. O potencial numerico nunca sai do motor.

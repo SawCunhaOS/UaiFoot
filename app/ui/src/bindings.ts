@@ -73,6 +73,13 @@ export type AttributeGroupDto = {
 /**  O grupo de atributos da ficha. */
 export type AttributeGroupKey = "tecnicos" | "fisicos" | "mentais" | "goleiro";
 
+/**  Por que o atleta nao pode ir a campo. A frase e montada na UI. */
+export type BlockReasonDto = { type: "lesionado"; data: {
+	dias: number,
+} } | { type: "suspenso"; data: {
+	jogos: number,
+} } | { type: "convocado" } | { type: "foraDoClube" };
+
 export type CalendarDayEntry = {
 	/**  `AAAA-MM-DD`. */
 	date: string,
@@ -212,6 +219,9 @@ export type EscudoCores = {
 	secundaria: string,
 };
 
+/**  Quanto o atleta conhece a posicao da celula. */
+export type FamiliarityDto = "natural" | "adaptado" | "improvisado";
+
 /**
  *  Um evento do mundo; o texto e montado na UI a partir de `kind`, `seed` e
  *  `subjects`.
@@ -243,6 +253,12 @@ export type FreeModeClubDto = {
 	division: number,
 	/**  UF do clube, quando o pack informa. */
 	state: string | null,
+};
+
+/**  Celula da grade: `col` da esquerda, `row` a partir do proprio gol. */
+export type GridCellDto = {
+	col: number,
+	row: number,
 };
 
 /**  O clube do usuario ou o adversario, com escudo. */
@@ -661,6 +677,39 @@ export type SquadView = {
 	youth: SquadPlayerDto[],
 };
 
+/**  O campo tatico do clube do usuario, vazio sem sessao ou sem clube. */
+export type TacticsBoardView = {
+	clubId: number | null,
+	/**  `grid[row][col]`: a posicao real de cada celula; `row` 0 junto ao gol. */
+	grid: string[][],
+	/**  Os titulares e, depois, o resto do elenco. */
+	players: TacticsPlayerDto[],
+};
+
+/**  Um atleta no campo tatico. */
+export type TacticsPlayerDto = {
+	id: number,
+	name: string,
+	shirtNumber: number | null,
+	/**  Codigo da primeira posicao natural. */
+	pos: string,
+	condition: number,
+	block: BlockReasonDto | null,
+	/**  `None`: no banco. */
+	slot: TacticsSlotDto | null,
+};
+
+/**  O lugar de um titular. */
+export type TacticsSlotDto = {
+	/**  `None`: o gol. */
+	cell: GridCellDto | null,
+	/**  A posicao real da celula (`GOL`, `ZAG`, ...). */
+	pos: string,
+	familiarity: FamiliarityDto,
+	/**  Perda de forca pela familiaridade, em %. */
+	lossPercent: number,
+};
+
 /**  Preferencia de tema visual. */
 export type ThemePreference = "dark" | "light";
 
@@ -707,6 +756,14 @@ export type UserCommandDto = { type: "responderInbox"; data: {
 { type: "definirNumero"; data: {
 	playerId: number,
 	numero: number,
+} } | 
+/**
+ *  Poe um atleta do clube do usuario numa celula (`None`: o gol); o motor
+ *  monta a escalacao e grava via `UserCommand::DefinirEscalacao`.
+ */
+{ type: "definirEscalacao"; data: {
+	playerId: number,
+	cell: GridCellDto | null,
 } };
 
 /**  VAR ligado/desligado numa competicao, pelo `id` textual do pack. */
@@ -724,7 +781,7 @@ export type VarCompetitionOptionDto = {
 };
 
 /**  Chaves de `View` suportadas por `GameClient.jogo.view(key)`. */
-export type ViewKey = "about" | "home" | "inbox" | "calendar" | "career" | "offers" | "settings" | "seasonEnd" | "dismissal" | "squad";
+export type ViewKey = "about" | "home" | "inbox" | "calendar" | "career" | "offers" | "settings" | "seasonEnd" | "dismissal" | "squad" | "tactics";
 
 /**  Mapa de chaves `ViewKey` para os respectivos DTOs retornados por `GameClient.jogo.view`. */
 export type ViewMap = {
@@ -739,6 +796,7 @@ export type ViewMap = {
 	seasonEnd: SeasonEndView,
 	dismissal: DismissalView,
 	squad: SquadView,
+	tactics: TacticsBoardView,
 };
 
 export type ZoneToneDto = "promotion" | "qualification" | "neutral" | "relegation";

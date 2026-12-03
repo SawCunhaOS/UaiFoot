@@ -203,6 +203,7 @@ describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
         seed: 0,
       }),
       squad: JSON.stringify({ clubId: null, clubName: null, professionals: [], youth: [] }),
+      tactics: JSON.stringify({ clubId: null, grid: [], players: [] }),
     };
 
     const tauri = new TauriClient(async (cmd, args) => {
@@ -230,6 +231,7 @@ describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
       'seasonEnd',
       'dismissal',
       'squad',
+      'tactics',
     ] as const) {
       const [tauriRaw, workerRaw] = await Promise.all([
         tauri.jogo.viewRaw(key),

@@ -529,4 +529,17 @@ describe('Story 6.3: AppShell, MatchShell, rotas e atalhos', () => {
     });
     expect(await screen.findByTestId('app-shell')).toBeInTheDocument();
   });
+
+  it('a rota /tatica renderiza a tela de tatica', async () => {
+    useSessionStore.getState().setSession({
+      hasSave: true,
+      activeClub: { id: 'cruzeiro', name: 'Cruzeiro EC' },
+    });
+    const base = createMockClient().jogo.view;
+    const view: GameClient['jogo']['view'] = async (key) =>
+      key === 'tactics' ? ({ clubId: 0, grid: [['ZAG']], players: [] } as never) : base(key);
+    renderWithRouter(['/tatica'], createMockClient({ view }));
+
+    expect(await screen.findByRole('grid', { name: 'Campo tático' })).toBeInTheDocument();
+  });
 });

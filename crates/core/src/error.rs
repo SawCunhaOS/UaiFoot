@@ -55,6 +55,8 @@ pub enum CoreError {
     DuplicateShirtNumber { clube: u32, numero: u8 },
     #[error("numero de camisa fora de 1..=99: {numero}")]
     InvalidShirtNumber { numero: u8 },
+    #[error("celula fora da grade tatica: coluna {col}, linha {row}")]
+    InvalidGridCell { col: u8, row: u8 },
     #[error("escalacao invalida do clube {clube}: {motivo}")]
     InvalidLineup { clube: u32, motivo: &'static str },
     #[error("configuracao de desempate invalida: agregado sem modo de desempate")]

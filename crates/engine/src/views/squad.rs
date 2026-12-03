@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use uaifoot_core::rules::{Familiarity, PotentialBand};
 use uaifoot_core::{
-    ClubId, Player, PlayerId, Setor, SimState, UserCommand, World, apto, forca_efetiva_posicao,
-    numeracao_prevista,
+    ClubId, Player, PlayerId, Setor, SimState, World, apto, escalacao_prevista,
+    forca_efetiva_posicao, numeracao_prevista,
 };
 
 use crate::dto::{PotentialBandDto, SquadPlayerDto, SquadStatusDto, SquadView};
@@ -34,19 +34,7 @@ pub fn squad_view(world: &World, clube: ClubId) -> Result<SquadView, EngineError
     let rodizio = regras.map_or(0, |r| r.tatica.condicao_rodizio);
     let amarelos = regras.map_or(0, |r| r.leis.amarelos_suspensao);
     // o capitao da escalacao definida, inclusive a que ainda esta na fila
-    let capitao = world
-        .comandos_do_usuario
-        .iter()
-        .rev()
-        .find_map(|c| match c {
-            UserCommand::DefinirEscalacao {
-                clube: c,
-                escalacao,
-            } if *c == clube => Some(escalacao),
-            _ => None,
-        })
-        .or(club.escalacao.as_ref())
-        .map(|e| e.captain);
+    let capitao = escalacao_prevista(world, clube)?.map(|e| e.captain);
     let project = |ids: &[PlayerId], junior: bool| -> Result<Vec<SquadPlayerDto>, EngineError> {
         let mut list = Vec::with_capacity(ids.len());
         for &id in ids {
@@ -143,7 +131,7 @@ pub(crate) fn posicao_principal(world: &World, player: &Player) -> Position {
 mod tests {
     use std::error::Error;
 
-    use uaifoot_core::{Command, Ref, apply};
+    use uaifoot_core::{Command, Ref, UserCommand, apply};
 
     use super::*;
     use crate::dto::{

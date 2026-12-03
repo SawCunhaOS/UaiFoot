@@ -307,7 +307,7 @@ fn ineligible_players_are_rejected_without_changing_the_world() -> TestResult {
         Err(CoreError::PlayerIneligible { jogador: 11 })
     );
     type Mexer = fn(&mut Escalacao);
-    let invalidas: [Mexer; 14] = [
+    let invalidas: [Mexer; 13] = [
         // adversario 11 e 12; o 1 e do proprio clube
         |e| e.starters[1].instrucoes = vec![Instrucao::Marcar(PlayerId(1))],
         |e| {
@@ -324,7 +324,6 @@ fn ineligible_players_are_rejected_without_changing_the_world() -> TestResult {
         |e| e.starters[1].jogador = e.starters[2].jogador,
         |e| e.starters[1].celula = e.starters[2].celula,
         |e| e.starters[1].celula = None,
-        |e| e.starters[1].celula = Some(Celula { col: 5, row: 0 }),
         |e| e.styles = vec![PlayStyle::ToqueCurto, PlayStyle::BolaLonga],
         |e| e.captain = PlayerId(1_001),
         |e| {
@@ -719,5 +718,103 @@ fn captain_and_marker_only_count_while_on_the_pitch() -> TestResult {
         [alvo].into_iter().collect()
     );
     assert!(tatica.marcados(sem(marcador)).is_empty());
+    Ok(())
+}
+
+#[test]
+fn tactical_grid_moves_swaps_and_blocks() -> TestResult {
+    let mut world = mundo()?;
+    let regras = world.conjunto("padrao")?.clone();
+    let base = auto(&world, CASA)?;
+    let mover = |w: &World, id, celula| mover_na_grade(w, CASA, &regras, base.clone(), id, celula);
+    let lugar = |e: &Escalacao, id| {
+        let slot = e.starters.iter().find(|s| s.jogador == id);
+        slot.map(|s| s.celula)
+    };
+    let [a, b] = [1, 2].map(|i| base.starters[i].clone());
+
+    // permuta atomica de dois titulares
+    let trocada = mover(&world, a.jogador, b.celula)?;
+    assert_eq!(lugar(&trocada, a.jogador), Some(b.celula));
+    assert_eq!(lugar(&trocada, b.jogador), Some(a.celula));
+    apply(&mut world.clone(), definir(CASA, trocada))?;
+
+    // reserva toma o lugar
+    let reserva = world
+        .clubes
+        .get(CASA)?
+        .profissionais
+        .iter()
+        .copied()
+        .find(|&id| lugar(&base, id).is_none())
+        .ok_or(CoreError::InvalidRange)?;
+    let com_reserva = mover(&world, reserva, a.celula)?;
+    assert_eq!(lugar(&com_reserva, reserva), Some(a.celula));
+    assert_eq!(lugar(&com_reserva, a.jogador), None);
+
+    // celula fora da grade, no comando e na movimentacao
+    let fora = Some(Celula { col: 5, row: 0 });
+    let erro = CoreError::InvalidGridCell { col: 5, row: 0 };
+    assert_eq!(mover(&world, a.jogador, fora), Err(erro.clone()));
+    let mut ruim = base.clone();
+    ruim.starters[1].celula = fora;
+    assert_eq!(apply(&mut world, definir(CASA, ruim)), Err(erro));
+    assert!(world.comandos_do_usuario.is_empty());
+
+    // o gol nao fica vazio
+    let goleiro = base
+        .starters
+        .iter()
+        .find(|s| s.celula.is_none())
+        .ok_or(CoreError::InvalidRange)?
+        .jogador;
+    let vazia = (0..regras.tatica.grade.len() as u8)
+        .map(|row| Some(Celula { col: 0, row }))
+        .find(|&c| base.starters.iter().all(|s| s.celula != c))
+        .ok_or(CoreError::InvalidRange)?;
+    assert!(matches!(
+        mover(&world, goleiro, vazia),
+        Err(CoreError::InvalidLineup { .. })
+    ));
+
+    // suspenso e lesionado nao vao a campo; outro titular lesionado e trocado
+    world.jogadores.get_mut(reserva)?.estado.suspensao = 1;
+    let erro = CoreError::PlayerIneligible { jogador: reserva.0 };
+    assert_eq!(mover(&world, reserva, a.celula), Err(erro));
+    world.jogadores.get_mut(b.jogador)?.estado.lesao = 3;
+    let erro = CoreError::PlayerIneligible {
+        jogador: b.jogador.0,
+    };
+    assert_eq!(mover(&world, b.jogador, a.celula), Err(erro));
+    let ajustada = mover(&world, a.jogador, vazia)?;
+    assert_eq!(lugar(&ajustada, b.jogador), None);
+    assert_eq!(lugar(&ajustada, a.jogador), Some(vazia));
+    apply(&mut world, definir(CASA, ajustada.clone()))?;
+    assert_eq!(escalacao_prevista(&world, CASA)?, Some(&ajustada));
+    Ok(())
+}
+
+#[test]
+fn tactical_grid_never_brings_the_benched_player_back() -> TestResult {
+    let mut world = mundo()?;
+    let regras = world.conjunto("padrao")?.clone();
+    let base = auto(&world, CASA)?;
+    let [sai, lesionado] = [1, 2].map(|i| base.starters[i].clone());
+    let reservas: Vec<PlayerId> = world
+        .clubes
+        .get(CASA)?
+        .profissionais
+        .iter()
+        .copied()
+        .filter(|&id| base.starters.iter().all(|s| s.jogador != id))
+        .collect();
+    let entra = *reservas.last().ok_or(CoreError::InvalidRange)?;
+    // sem outro reserva apto, so quem acabou de sair sobraria para a vaga
+    for &id in reservas.iter().filter(|&&id| id != entra) {
+        world.jogadores.get_mut(id)?.estado.suspensao = 1;
+    }
+    world.jogadores.get_mut(lesionado.jogador)?.estado.lesao = 3;
+    let e = mover_na_grade(&world, CASA, &regras, base, entra, sai.celula)?;
+    assert!(e.starters.iter().all(|s| s.jogador != sai.jogador));
     Ok(())
 }
