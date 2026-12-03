@@ -12,6 +12,8 @@ export interface TacticalGridProps {
   disabled?: boolean;
   /** Unica saida dos tres modos de entrada; `cell: null` e o gol. */
   onAssignSlot: (playerId: number, cell: GridCellDto | null) => void;
+  /** Um atleta foi escolhido (como origem de uma troca). */
+  onSelect?: (playerId: number) => void;
 }
 
 const STEPS: Record<string, [number, number]> = {
@@ -25,7 +27,13 @@ const sameCell = (a: GridCellDto | null, b: GridCellDto | null) =>
   a?.col === b?.col && a?.row === b?.row;
 
 /** O campo em grade: arrastar-e-soltar, clique origem→destino e setas + `Enter`. */
-export function TacticalGrid({ grid, players, disabled, onAssignSlot }: TacticalGridProps) {
+export function TacticalGrid({
+  grid,
+  players,
+  disabled,
+  onAssignSlot,
+  onSelect,
+}: TacticalGridProps) {
   const { t } = useTranslation('tactics');
   const [selected, setSelected] = useState<number | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
@@ -72,6 +80,7 @@ export function TacticalGrid({ grid, players, disabled, onAssignSlot }: Tactical
   };
 
   const select = (p: TacticsPlayerDto) => {
+    onSelect?.(p.id);
     if (selected === p.id) setSelected(null);
     else setSelected(allowed(p) ? p.id : null);
   };

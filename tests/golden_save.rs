@@ -372,6 +372,10 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 36 (Story 7.4): a cobranca direta de falta mudou a simulacao (o
+/// layout e o mesmo), e o replay de um log anterior divergiria; o dourado foi
+/// regenerado de proposito.
+///
 /// Versao 35 (Story 5.5): `World::convocacoes`, `UserCommand::Convocar`,
 /// `Command::RegistrarConvocacao`, `InboxKind::Convocacao`, `JanelaDeConvocacao`
 /// e os campos de convocacao em `SelecaoRules`; o dourado foi regenerado de

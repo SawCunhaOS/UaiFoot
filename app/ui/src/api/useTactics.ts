@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useGameClient } from '@/client/GameClient';
-import type { GridCellDto } from '@/client/types';
+import type { UserCommand } from '@/client/types';
 import { SQUAD_VIEW_KEY } from './useSquad';
 
 export const TACTICS_VIEW_KEY = ['jogo', 'view', 'tactics'] as const;
@@ -14,14 +14,14 @@ export function useTacticsView() {
   });
 }
 
-/** Move um atleta; permuta e validacao sao do motor. Rele as views mesmo na recusa. */
-export function useAssignSlot() {
+/** Envia um comando tatico; permuta, calculo e validacao sao do motor. Rele as views mesmo na recusa. */
+export function useTacticsCommand() {
   const client = useGameClient();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (v: { playerId: number; cell: GridCellDto | null }) => {
+    mutationFn: async (cmd: UserCommand) => {
       try {
-        await client.jogo.send({ type: 'definirEscalacao', data: v });
+        await client.jogo.send(cmd);
       } finally {
         await Promise.all(
           [TACTICS_VIEW_KEY, SQUAD_VIEW_KEY].map((queryKey) =>

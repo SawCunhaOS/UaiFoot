@@ -5,13 +5,16 @@ use std::ops::ControlFlow;
 
 use serde::{Deserialize, Serialize};
 use specta::{Type, Types};
-use uaifoot_core::rules::{Familiarity, Position, PotentialBand, TraitId};
-use uaifoot_core::tactics::{Celula, Escalacao};
+use uaifoot_core::rules::{
+    Familiarity, FormationId, Funcao, PlayStyle, Position, Posture, PotentialBand, RuleSet, TraitId,
+};
+use uaifoot_core::tactics::{Celula, Escalacao, Instrucao};
 use uaifoot_core::{
-    Attributes, ClubId, CompetitionId, CoreError, Date, EventKind, GameEventKind, InboxItemId,
-    InboxOptionId, ModoJogo, Money, NationId, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR,
-    OPCAO_RECUSAR, OpcaoAjustavel, OpcaoFixa, PlayerId, PlayerState, UserCommand, World,
-    autoescalar, escalacao_prevista, mover_na_grade,
+    AjusteTatico, Attributes, ClubId, CompetitionId, CoreError, Date, EventKind, GameEventKind,
+    InboxItemId, InboxOptionId, ModoJogo, Money, NationId, Negociacao, OPCAO_ACEITAR,
+    OPCAO_NEGOCIAR, OPCAO_RECUSAR, OpcaoAjustavel, OpcaoFixa, PlayerId, PlayerState, UserCommand,
+    World, aplicar_rodizio, autoescalar, definir_tatica, escalacao_automatica, escalacao_prevista,
+    mover_na_grade,
 };
 
 use crate::novo_jogo::{
@@ -311,6 +314,145 @@ pub enum UserCommandDto {
         player_id: u32,
         cell: Option<GridCellDto>,
     },
+    /// Muda um item da tatica do clube do usuario.
+    #[serde(rename_all = "camelCase")]
+    DefinirTatica {
+        change: TacticChangeDto,
+    },
+    /// Aplica a escalacao automatica pela condicao.
+    AplicarEscalacaoAutomatica,
+    /// Poupa quem esta abaixo da condicao de rodizio.
+    AplicarRodizio,
+}
+
+macro_rules! espelho {
+    ($(#[$doc:meta])* $dto:ident <=> $core:ident { $($v:ident),+ }) => {
+        $(#[$doc])*
+        #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+        #[serde(rename_all = "camelCase")]
+        pub enum $dto {
+            $($v),+
+        }
+
+        impl From<$dto> for $core {
+            fn from(v: $dto) -> Self {
+                match v {
+                    $($dto::$v => Self::$v),+
+                }
+            }
+        }
+
+        impl From<$core> for $dto {
+            fn from(v: $core) -> Self {
+                match v {
+                    $($core::$v => Self::$v),+
+                }
+            }
+        }
+    };
+}
+
+espelho!(PostureDto <=> Posture { Retranca, Defensiva, Equilibrada, Ofensiva, TudoAoAtaque });
+espelho!(PlayStyleDto <=> PlayStyle {
+    MarcacaoAlta, MarcacaoMedia, MarcacaoBaixa, ToqueCurto, BolaLonga, ContraAtaque,
+    AtacarPeloMeio, AtacarPelasLaterais
+});
+espelho!(
+    /// Funcao de um titular.
+    RoleDto <=> Funcao { Padrao, Marcador, Armador, Finalizador }
+);
+
+/// Para onde o titular se projeta.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum StanceDto {
+    SubirAoAtaque,
+    FicarNaDefesa,
+}
+
+/// Uma mudanca na tatica.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(tag = "type", content = "data", rename_all = "camelCase")]
+pub enum TacticChangeDto {
+    #[serde(rename_all = "camelCase")]
+    Formacao {
+        formation_id: String,
+    },
+    Postura {
+        posture: PostureDto,
+    },
+    /// Ligar um estilo desliga o outro do mesmo grupo.
+    Estilo {
+        style: PlayStyleDto,
+        active: bool,
+    },
+    #[serde(rename_all = "camelCase")]
+    Capitao {
+        player_id: u32,
+    },
+    #[serde(rename_all = "camelCase")]
+    Falta {
+        player_id: Option<u32>,
+    },
+    #[serde(rename_all = "camelCase")]
+    Escanteio {
+        player_id: Option<u32>,
+    },
+    #[serde(rename_all = "camelCase")]
+    Penaltis {
+        player_ids: Vec<u32>,
+    },
+    #[serde(rename_all = "camelCase")]
+    Funcao {
+        player_id: u32,
+        role: RoleDto,
+    },
+    #[serde(rename_all = "camelCase")]
+    Instrucoes {
+        player_id: u32,
+        stance: Option<StanceDto>,
+        /// O adversario marcado.
+        mark_id: Option<u32>,
+    },
+}
+
+impl From<TacticChangeDto> for AjusteTatico {
+    fn from(change: TacticChangeDto) -> Self {
+        use TacticChangeDto as D;
+        match change {
+            D::Formacao { formation_id } => Self::Formacao(FormationId(formation_id)),
+            D::Postura { posture } => Self::Postura(posture.into()),
+            D::Estilo { style, active } => Self::Estilo {
+                estilo: style.into(),
+                ativo: active,
+            },
+            D::Capitao { player_id } => Self::Capitao(PlayerId(player_id)),
+            D::Falta { player_id } => Self::Falta(player_id.map(PlayerId)),
+            D::Escanteio { player_id } => Self::Escanteio(player_id.map(PlayerId)),
+            D::Penaltis { player_ids } => {
+                Self::Penaltis(player_ids.into_iter().map(PlayerId).collect())
+            }
+            D::Funcao { player_id, role } => Self::Funcao {
+                jogador: PlayerId(player_id),
+                funcao: role.into(),
+            },
+            D::Instrucoes {
+                player_id,
+                stance,
+                mark_id,
+            } => {
+                let postura = stance.map(|s| match s {
+                    StanceDto::SubirAoAtaque => Instrucao::SubirAoAtaque,
+                    StanceDto::FicarNaDefesa => Instrucao::FicarNaDefesa,
+                });
+                let marca = mark_id.map(|id| Instrucao::Marcar(PlayerId(id)));
+                Self::Instrucoes {
+                    jogador: PlayerId(player_id),
+                    instrucoes: postura.into_iter().chain(marca).collect(),
+                }
+            }
+        }
+    }
 }
 
 /// Celula da grade: `col` da esquerda, `row` a partir do proprio gol.
@@ -377,6 +519,68 @@ pub struct TacticsBoardView {
     pub grid: Vec<Vec<String>>,
     /// Os titulares e, depois, o resto do elenco.
     pub players: Vec<TacticsPlayerDto>,
+    /// `None` sem clube ou sem atletas aptos.
+    pub panel: Option<TacticsPanelDto>,
+}
+
+/// A forca com que o time iria a campo, `0..=100`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamStrengthDto {
+    pub overall: u8,
+    pub defense: u8,
+    pub midfield: u8,
+    pub attack: u8,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TacticsStarterDto {
+    pub player_id: u32,
+    pub role: RoleDto,
+    pub stance: Option<StanceDto>,
+    pub mark_id: Option<u32>,
+}
+
+/// Um adversario que pode ser marcado.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MarkTargetDto {
+    pub id: u32,
+    pub name: String,
+    pub pos: String,
+}
+
+/// Uma linha da previa de escalacao automatica ou rodizio.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LineupSwapDto {
+    pub out_id: u32,
+    /// `None`: ninguem mais condicionado; `out_id` segue titular.
+    pub in_id: Option<u32>,
+    /// Quem fica com a vaga esta abaixo da condicao de rodizio.
+    pub tired: bool,
+}
+
+/// Os controles da tatica em vigor (a da fila, a gravada ou a automatica).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TacticsPanelDto {
+    pub formation_id: String,
+    pub formations: Vec<String>,
+    pub posture: PostureDto,
+    pub styles: Vec<PlayStyleDto>,
+    pub strength: TeamStrengthDto,
+    pub captain_id: u32,
+    pub free_kick_taker_id: Option<u32>,
+    pub corner_taker_id: Option<u32>,
+    /// Todos os titulares, na ordem em que cobram penalti.
+    pub penalty_order: Vec<u32>,
+    pub starters: Vec<TacticsStarterDto>,
+    pub mark_targets: Vec<MarkTargetDto>,
+    pub auto_preview: Vec<LineupSwapDto>,
+    pub rotation_preview: Vec<LineupSwapDto>,
+    pub rotation_threshold: u8,
 }
 
 /// Por que o avanco parou depois de um passo (`None`: o dia fechou normalmente).
@@ -844,6 +1048,16 @@ pub fn export_types() -> Types {
         .register::<BlockReasonDto>()
         .register::<TacticsSlotDto>()
         .register::<TacticsPlayerDto>()
+        .register::<PostureDto>()
+        .register::<PlayStyleDto>()
+        .register::<RoleDto>()
+        .register::<StanceDto>()
+        .register::<TacticChangeDto>()
+        .register::<TeamStrengthDto>()
+        .register::<TacticsStarterDto>()
+        .register::<MarkTargetDto>()
+        .register::<LineupSwapDto>()
+        .register::<TacticsPanelDto>()
         .register::<TacticsBoardView>()
         .register::<AttributeGroupKey>()
         .register::<AttributeDto>()
@@ -1176,7 +1390,52 @@ pub fn apply_user_command_dto(
             let escalacao = mover_titular(world, clube, PlayerId(player_id), cell)?;
             session.send(UserCommand::DefinirEscalacao { clube, escalacao })
         }
+        UserCommandDto::DefinirTatica { change } => {
+            enviar_tatica(session, |world, clube, regras, atual| {
+                definir_tatica(world, clube, regras, atual, change.into())
+            })
+        }
+        UserCommandDto::AplicarEscalacaoAutomatica => {
+            enviar_tatica(session, |world, clube, regras, atual| {
+                escalacao_automatica(world, clube, regras, &atual)
+            })
+        }
+        UserCommandDto::AplicarRodizio => enviar_tatica(session, |world, clube, regras, atual| {
+            Ok(aplicar_rodizio(world, clube, regras, atual)?.0)
+        }),
     }
+}
+
+/// Muda a escalacao em vigor do clube do usuario e a grava num unico
+/// `UserCommand::DefinirEscalacao`.
+fn enviar_tatica(
+    session: &mut GameSession,
+    mudar: impl FnOnce(&World, ClubId, &RuleSet, Escalacao) -> Result<Escalacao, CoreError>,
+) -> Result<(), EngineError> {
+    let clube = clube_do_usuario(session)?;
+    let world = &session.sim_state().world;
+    let regras = world.conjunto(crate::views::tactics::regras_da_tela(world))?;
+    let atual = escalacao_em_vigor(world, clube, regras)?;
+    let escalacao = mudar(world, clube, regras, atual)?;
+    session.send(UserCommand::DefinirEscalacao { clube, escalacao })
+}
+
+/// A escalacao da fila, a gravada ou a automatica.
+fn escalacao_em_vigor(
+    world: &World,
+    clube: ClubId,
+    regras: &RuleSet,
+) -> Result<Escalacao, CoreError> {
+    if let Some(e) = escalacao_prevista(world, clube)? {
+        return Ok(e.clone());
+    }
+    let automatica = autoescalar(world, clube, regras, None)?;
+    Ok(automatica
+        .ok_or(CoreError::InvalidLineup {
+            clube: clube.0,
+            motivo: "sem atletas aptos",
+        })?
+        .0)
 }
 
 /// O clube vem do motor: a UI nao mexe no elenco alheio.
@@ -1198,17 +1457,7 @@ pub(crate) fn mover_titular(
     cell: Option<GridCellDto>,
 ) -> Result<Escalacao, EngineError> {
     let regras = world.conjunto(crate::views::tactics::regras_da_tela(world))?;
-    let base = match escalacao_prevista(world, clube)? {
-        Some(e) => e.clone(),
-        None => {
-            autoescalar(world, clube, regras, None)?
-                .ok_or(CoreError::InvalidLineup {
-                    clube: clube.0,
-                    motivo: "sem atletas aptos",
-                })?
-                .0
-        }
-    };
+    let base = escalacao_em_vigor(world, clube, regras)?;
     let celula = cell.map(|c| Celula {
         col: c.col,
         row: c.row,

@@ -2,17 +2,19 @@
 
 use std::collections::BTreeMap;
 
-use uaifoot_core::rules::Formation;
-use uaifoot_core::tactics::posicao_na_grade;
+use uaifoot_core::rules::{Formation, RuleSet};
+use uaifoot_core::tactics::{Instrucao, posicao_na_grade};
 use uaifoot_core::{
-    SimState, World, autoescalar, elegivel, escalacao_prevista, numeracao_prevista,
-    sugestao_rodizio,
+    SimState, World, aplicar_rodizio, autoescalar, elegivel, escalacao_automatica,
+    escalacao_prevista, forca_do_time, numeracao_prevista, ordem_penaltis, sugestao_rodizio,
 };
 
 use crate::dto::{
-    BlockReasonDto, FamiliarityDto, GridCellDto, TacticsBoardView, TacticsPlayerDto, TacticsSlotDto,
+    BlockReasonDto, FamiliarityDto, GridCellDto, LineupSwapDto, MarkTargetDto, StanceDto,
+    TacticsBoardView, TacticsPanelDto, TacticsPlayerDto, TacticsSlotDto, TacticsStarterDto,
+    TeamStrengthDto,
 };
-use crate::views::home::contrato_de_clube;
+use crate::views::home::{contrato_de_clube, proxima_partida};
 use crate::views::squad::posicao_principal;
 use crate::{
     ClubId, EngineError, Escalacao, Familiarity, FormationId, GridSlotAssignment, PlayerId,
@@ -116,7 +118,6 @@ fn tactics_board(world: &World, clube: ClubId) -> Result<TacticsBoardView, Engin
     let view = tactics_view(world, clube, regras_da_tela(world), None)?;
     let club = world.clubes.get(clube)?;
     let numeracao = numeracao_prevista(world, clube)?;
-    let codigo = |p: Position| format!("{p:?}").to_uppercase();
     let linha = |id: PlayerId, slot| -> Result<TacticsPlayerDto, EngineError> {
         let player = world.jogadores.get(id)?;
         let estado = &player.estado;
@@ -176,6 +177,11 @@ fn tactics_board(world: &World, clube: ClubId) -> Result<TacticsBoardView, Engin
             players.push(linha(id, None)?);
         }
     }
+    let regras = world.conjunto(regras_da_tela(world))?;
+    let em_vigor = view.definida.as_ref().or(view.automatica.as_ref());
+    let panel = em_vigor
+        .map(|e| painel(world, clube, regras, e))
+        .transpose()?;
     Ok(TacticsBoardView {
         club_id: Some(clube.0),
         grid: view
@@ -184,6 +190,146 @@ fn tactics_board(world: &World, clube: ClubId) -> Result<TacticsBoardView, Engin
             .map(|row| row.iter().map(|&p| codigo(p)).collect())
             .collect(),
         players,
+        panel,
+    })
+}
+
+fn codigo(p: Position) -> String {
+    format!("{p:?}").to_uppercase()
+}
+
+/// Quem sai de `antes` e quem entra em `depois`, aos pares: quem toma a celula
+/// de quem saiu e, sem isso, qualquer outro que entrou.
+fn trocas(antes: &Escalacao, depois: &Escalacao) -> Vec<(PlayerId, Option<PlayerId>)> {
+    let fora = |de: &Escalacao, em: &Escalacao| -> Vec<GridSlotAssignment> {
+        let slots = de.starters.iter();
+        slots
+            .filter(|s| em.starters.iter().all(|o| o.jogador != s.jogador))
+            .cloned()
+            .collect()
+    };
+    let saem = fora(antes, depois);
+    let mut entram = fora(depois, antes);
+    let mut pares: Vec<_> = saem
+        .iter()
+        .map(|sai| {
+            let i = entram.iter().position(|e| e.celula == sai.celula);
+            (sai.jogador, i.map(|i| entram.remove(i).jogador))
+        })
+        .collect();
+    let mut sobras = entram.into_iter().map(|e| e.jogador);
+    for (_, entra) in pares.iter_mut().filter(|(_, entra)| entra.is_none()) {
+        *entra = sobras.next();
+    }
+    pares
+}
+
+fn painel(
+    world: &World,
+    clube: ClubId,
+    regras: &RuleSet,
+    e: &Escalacao,
+) -> Result<TacticsPanelDto, EngineError> {
+    let limite = regras.tatica.condicao_rodizio;
+    let linha = |(sai, entra): (PlayerId, Option<PlayerId>)| -> Result<_, EngineError> {
+        let fica = world.jogadores.get(entra.unwrap_or(sai))?;
+        Ok(LineupSwapDto {
+            out_id: sai.0,
+            in_id: entra.map(|id| id.0),
+            tired: fica.estado.condicao < limite,
+        })
+    };
+    let automatica = escalacao_automatica(world, clube, regras, e)?;
+    let auto_preview = trocas(e, &automatica)
+        .into_iter()
+        .map(linha)
+        .collect::<Result<_, _>>()?;
+    let (rodada, plano) = aplicar_rodizio(world, clube, regras, e.clone())?;
+    // as trocas liquidas, inclusive de quem ja nao podia jogar, e os cansados
+    // que o plano mantem por falta de alguem melhor
+    let mut rodizio = trocas(e, &rodada);
+    let fica = |id| rodada.starters.iter().any(|s| s.jogador == id);
+    rodizio.extend(
+        plano
+            .iter()
+            .filter(|r| r.entra.is_none() && fica(r.sai))
+            .map(|r| (r.sai, None)),
+    );
+    let rotation_preview = rodizio.into_iter().map(linha).collect::<Result<_, _>>()?;
+    let forca = forca_do_time(world, clube, regras, e.clone())?;
+    let mut starters = Vec::with_capacity(e.starters.len());
+    let mut marcados = Vec::new();
+    for slot in &e.starters {
+        let mut stance = None;
+        let mut mark_id = None;
+        for &instrucao in &slot.instrucoes {
+            match instrucao {
+                Instrucao::SubirAoAtaque => stance = Some(StanceDto::SubirAoAtaque),
+                Instrucao::FicarNaDefesa => stance = Some(StanceDto::FicarNaDefesa),
+                Instrucao::Marcar(alvo) => {
+                    mark_id = Some(alvo.0);
+                    marcados.push(alvo);
+                }
+            }
+        }
+        starters.push(TacticsStarterDto {
+            player_id: slot.jogador.0,
+            role: slot.funcao.into(),
+            stance,
+            mark_id,
+        });
+    }
+    // o elenco do proximo adversario e quem ja esta marcado
+    let mut alvos = match proxima_partida(world, clube) {
+        Some((_, f)) => {
+            let adversario = if f.mandante == clube {
+                f.visitante
+            } else {
+                f.mandante
+            };
+            world.clubes.get(adversario)?.profissionais.clone()
+        }
+        None => Vec::new(),
+    };
+    for id in marcados {
+        if !alvos.contains(&id) {
+            alvos.push(id);
+        }
+    }
+    let mut mark_targets = Vec::with_capacity(alvos.len());
+    for id in alvos {
+        let p = world.jogadores.get(id)?;
+        mark_targets.push(MarkTargetDto {
+            id: id.0,
+            name: world.nomes.get(p.nome)?.to_owned(),
+            pos: codigo(posicao_principal(world, p)),
+        });
+    }
+    Ok(TacticsPanelDto {
+        formation_id: e.formation.0.clone(),
+        formations: regras
+            .tatica
+            .formacoes
+            .iter()
+            .map(|f| f.id.0.clone())
+            .collect(),
+        posture: e.posture.into(),
+        styles: e.styles.iter().map(|&s| s.into()).collect(),
+        strength: TeamStrengthDto {
+            overall: forca.geral,
+            defense: forca.defesa,
+            midfield: forca.meio,
+            attack: forca.ataque,
+        },
+        captain_id: e.captain.0,
+        free_kick_taker_id: e.takers.falta.map(|id| id.0),
+        corner_taker_id: e.takers.escanteio.map(|id| id.0),
+        penalty_order: ordem_penaltis(world, e)?.iter().map(|id| id.0).collect(),
+        starters,
+        mark_targets,
+        auto_preview,
+        rotation_preview,
+        rotation_threshold: limite,
     })
 }
 
@@ -203,7 +349,10 @@ mod tests {
     #[test]
     fn tactical_grid_session_queues_moves_and_saves_them() -> Result<(), Box<dyn Error>> {
         let vazia = serialize_view(None, ViewKey::Tactics)?;
-        assert_eq!(vazia, r#"{"clubId":null,"grid":[],"players":[]}"#);
+        assert_eq!(
+            vazia,
+            r#"{"clubId":null,"grid":[],"players":[],"panel":null}"#
+        );
 
         let (pack, _) = crate::build_pack(&crate::tests::sample_files()?)?;
         let mut session = new_game_from_request(
@@ -343,6 +492,209 @@ mod tests {
             Some(BlockReasonDto::Suspenso { jogos: 2 })
         );
         assert!(mover_titular(&world, clube, id, destino).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn tactics_panels_commands_update_strength_takers_and_rotation() -> Result<(), Box<dyn Error>> {
+        use crate::dto::{PostureDto, StanceDto, TacticChangeDto};
+
+        let (pack, _) = crate::build_pack(&crate::tests::sample_files()?)?;
+        let mut session = new_game_from_request(
+            &pack,
+            &NewGameRequest {
+                pack_id: "mini".to_owned(),
+                seed: 7,
+                modo: ModoJogoDto::Livre,
+                coach: None,
+                options: None,
+            },
+        )?;
+        apply_user_command_dto(&mut session, UserCommandDto::EscolherClube { club_id: 0 })?;
+        session.advance()?;
+        let clube = ClubId(0);
+        let painel = |s: &crate::GameSession| -> Result<TacticsPanelDto, Box<dyn Error>> {
+            let board = tactics_board(&s.sim_state().world, clube)?;
+            Ok(board.panel.ok_or("sem painel")?)
+        };
+        let mudar = |s: &mut crate::GameSession, change| {
+            apply_user_command_dto(s, UserCommandDto::DefinirTatica { change })
+        };
+        let antes = painel(&session)?;
+        assert!(antes.strength.overall > 0);
+        assert_eq!(
+            (antes.penalty_order.len(), antes.rotation_threshold),
+            (11, 70)
+        );
+
+        mudar(
+            &mut session,
+            TacticChangeDto::Postura {
+                posture: PostureDto::TudoAoAtaque,
+            },
+        )?;
+        let mut ordem = antes.penalty_order.clone();
+        ordem.swap(0, 1);
+        mudar(
+            &mut session,
+            TacticChangeDto::Penaltis {
+                player_ids: ordem.clone(),
+            },
+        )?;
+        let formacao = antes.formations.last().ok_or("sem formacao")?.clone();
+        mudar(
+            &mut session,
+            TacticChangeDto::Formacao {
+                formation_id: formacao.clone(),
+            },
+        )?;
+        let depois = painel(&session)?;
+        assert_eq!(depois.formation_id, formacao);
+        assert_eq!(depois.penalty_order, ordem);
+        assert!(depois.strength.defense < antes.strength.defense);
+        session.advance()?;
+        assert_eq!(painel(&session)?.penalty_order, ordem);
+
+        // instrucao e marcacao voltam na leitura; os alvos sao o proximo adversario
+        let world = &session.sim_state().world;
+        let (_, f) = proxima_partida(world, clube).ok_or("sem proximo jogo")?;
+        let adversario = if f.mandante == clube {
+            f.visitante
+        } else {
+            f.mandante
+        };
+        let elenco: Vec<u32> = world
+            .clubes
+            .get(adversario)?
+            .profissionais
+            .iter()
+            .map(|id| id.0)
+            .collect();
+        let atual = painel(&session)?;
+        let alvos: Vec<u32> = atual.mark_targets.iter().map(|m| m.id).collect();
+        assert_eq!(alvos, elenco);
+        let (titular, alvo) = (atual.starters[5].player_id, elenco[1]);
+        mudar(
+            &mut session,
+            TacticChangeDto::Instrucoes {
+                player_id: titular,
+                stance: Some(StanceDto::FicarNaDefesa),
+                mark_id: Some(alvo),
+            },
+        )?;
+        let lido = painel(&session)?;
+        let slot = lido.starters.iter().find(|s| s.player_id == titular);
+        let slot = slot.ok_or("fora do XI")?;
+        assert_eq!(
+            (slot.stance, slot.mark_id),
+            (Some(StanceDto::FicarNaDefesa), Some(alvo))
+        );
+        session.advance()?;
+        Ok(())
+    }
+
+    #[test]
+    fn tactics_panels_previews_match_what_the_commands_save() -> Result<(), Box<dyn Error>> {
+        let clube = ClubId(0);
+        let (pack, _) = crate::build_pack(&crate::tests::sample_files()?)?;
+        let mut livre = new_game_from_request(
+            &pack,
+            &NewGameRequest {
+                pack_id: "mini".to_owned(),
+                seed: 7,
+                modo: ModoJogoDto::Livre,
+                coach: None,
+                options: None,
+            },
+        )?;
+        apply_user_command_dto(&mut livre, UserCommandDto::EscolherClube { club_id: 0 })?;
+        livre.advance()?;
+        let mut base = livre.sim_state().clone();
+        // o XI gravado, para o cansaco nao mudar quem e titular
+        let view = tactics_view(&base.world, clube, "padrao", None)?;
+        base.world.clubes.get_mut(clube)?.escalacao = view.automatica;
+        let xi = view.titulares;
+        let ids: Vec<PlayerId> = xi.iter().map(|t| t.lugar.jogador).collect();
+        let cansado = xi[5].lugar.jogador;
+        // `condicao` do titular cansado e dos reservas; os demais titulares inteiros
+        let sessao = |condicao: u8, reservas: u8| -> Result<_, Box<dyn Error>> {
+            let mut state = base.clone();
+            for id in state.world.clubes.get(clube)?.profissionais.clone() {
+                state.world.jogadores.get_mut(id)?.estado.condicao = if id == cansado {
+                    condicao
+                } else if ids.contains(&id) {
+                    100
+                } else {
+                    reservas
+                };
+            }
+            Ok(crate::GameSession::from_sim_state(state))
+        };
+        for comando in [
+            UserCommandDto::AplicarRodizio,
+            UserCommandDto::AplicarEscalacaoAutomatica,
+        ] {
+            let rodizio = comando == UserCommandDto::AplicarRodizio;
+            let mut session = sessao(1, 100)?;
+            let painel = tactics_board(&session.sim_state().world, clube)?.panel;
+            let painel = painel.ok_or("sem painel")?;
+            let previa = if rodizio {
+                painel.rotation_preview
+            } else {
+                painel.auto_preview
+            };
+            let troca = previa.iter().find(|t| t.out_id == cansado.0);
+            let troca = troca.ok_or("o cansado nao esta na previa")?;
+            assert!(troca.in_id.is_some() && !troca.tired);
+            let mut esperado: Vec<u32> = ids.iter().map(|id| id.0).collect();
+            for troca in &previa {
+                let entra = troca.in_id.ok_or("saida sem entrada")?;
+                esperado.retain(|&id| id != troca.out_id);
+                esperado.push(entra);
+            }
+            esperado.sort_unstable();
+            apply_user_command_dto(&mut session, comando)?;
+            session.advance()?;
+            let salva = session.sim_state().world.clubes.get(clube)?;
+            let salva = salva.escalacao.as_ref().ok_or("nada gravado")?;
+            let mut salvos: Vec<u32> = salva.starters.iter().map(|s| s.jogador.0).collect();
+            salvos.sort_unstable();
+            assert_eq!(salvos, esperado);
+        }
+        // sem ninguem melhor, o cansado fica e a previa avisa
+        let session = sessao(30, 10)?;
+        let painel = tactics_board(&session.sim_state().world, clube)?.panel;
+        let previa = painel.ok_or("sem painel")?.rotation_preview;
+        assert_eq!(
+            previa,
+            [LineupSwapDto {
+                out_id: cansado.0,
+                in_id: None,
+                tired: true,
+            }]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn tactics_panels_swaps_pair_by_cell() -> Result<(), Box<dyn Error>> {
+        let world = crate::tests::sample_game()?.sim_state().world.clone();
+        let antes = tactics_view(&world, ClubId(0), "padrao", None)?
+            .automatica
+            .ok_or("sem XI")?;
+        let mut depois = antes.clone();
+        let (a, b) = (0, 10);
+        depois.starters[a].jogador = PlayerId(900);
+        depois.starters[b].jogador = PlayerId(901);
+        // a ordem da lista nao decide o par
+        depois.starters.reverse();
+        assert_eq!(
+            trocas(&antes, &depois),
+            [
+                (antes.starters[a].jogador, Some(PlayerId(900))),
+                (antes.starters[b].jogador, Some(PlayerId(901))),
+            ]
+        );
         Ok(())
     }
 

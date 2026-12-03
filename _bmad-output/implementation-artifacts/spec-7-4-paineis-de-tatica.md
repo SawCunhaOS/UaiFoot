@@ -2,7 +2,17 @@
 title: "Story 7.4: Painéis de tática"
 type: 'feature'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
+followup_review_recommended: true
+deferred:
+  - summary: >-
+      Remover marcações em atletas que passem a ser do próprio clube antes de validar a escalação.
+    evidence: |-
+      `check_escalacao` recusa marcar jogador do clube; só alcançável quando houver transferências.
+    location: >-
+      crates/core/src/tactics.rs
+    severity: low
+baseline_revision: 'e14ec21f64e6f73afa4d4e3a4cbf95f2d91e4585'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -47,11 +57,11 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `crates/core/src/{tactics.rs, command.rs, apply.rs}` -- implementar todos os campos táticos, lista ordenada de pênaltis, `FAL`/`ESC`/`C` e rotinas de escalação automática/rodízio `< 70%` -- garantir efeito real e determinístico na simulação
-- [ ] `crates/engine/src/views/tactics.rs` -- expor força do time calculada no engine e recomendações de rodízio -- eliminar duplicação no cliente
-- [ ] `app/ui/src/screens/tatica/TaticaScreen.tsx` -- implementar os painéis Formação e estilo, Postura, Marcação, Concentrar ataques, Capitão e cobradores (`↑↓`, `C`, `FAL`, `ESC`), Jogador selecionado e Banco e reservas com `ConfirmDialog` -- atender FR-16 e UX-DR30
-- [ ] `app/ui/src/screens/inicio/InicioScreen.tsx` -- adicionar botão "Ajustar tática" no card Próximo jogo navegando para `/tatica` -- cumprir atalho `≤ 2` cliques
-- [ ] `crates/core/src/tactics.rs` e `app/ui/src/__tests__/TaticaScreen.test.tsx` -- testar cobranças, `ConfirmDialog`, rodízio `< 70%` e navegação do Início -- validar matriz I/O
+- [x] `crates/core/src/{tactics.rs, command.rs, apply.rs}` -- implementar todos os campos táticos, lista ordenada de pênaltis, `FAL`/`ESC`/`C` e rotinas de escalação automática/rodízio `< 70%` -- garantir efeito real e determinístico na simulação
+- [x] `crates/engine/src/views/tactics.rs` -- expor força do time calculada no engine e recomendações de rodízio -- eliminar duplicação no cliente
+- [x] `app/ui/src/screens/tatica/TaticaScreen.tsx` -- implementar os painéis Formação e estilo, Postura, Marcação, Concentrar ataques, Capitão e cobradores (`↑↓`, `C`, `FAL`, `ESC`), Jogador selecionado e Banco e reservas com `ConfirmDialog` -- atender FR-16 e UX-DR30
+- [x] `app/ui/src/screens/inicio/InicioScreen.tsx` -- adicionar botão "Ajustar tática" no card Próximo jogo navegando para `/tatica` -- cumprir atalho `≤ 2` cliques
+- [x] `crates/core/src/tactics.rs` e `app/ui/src/__tests__/TaticaScreen.test.tsx` -- testar cobranças, `ConfirmDialog`, rodízio `< 70%` e navegação do Início -- validar matriz I/O
 
 **Acceptance Criteria:**
 - Given a tela Tática aberta, when renderizada, then exibe Formação e estilo (força do time vinda do engine), Postura, Marcação, Concentrar ataques, Capitão e cobradores (`↑↓`, `C`, `FAL`, `ESC`), Jogador selecionado (função e instruções) e Banco e reservas.
@@ -60,9 +70,63 @@ context:
 
 ## Implementation Notes
 
+- `DefinirTatica`, `AplicarEscalacaoAutomatica` e `AplicarRodizio` são variantes de `UserCommandDto`; o motor calcula a escalação e grava um único `UserCommand::DefinirEscalacao`, que já carrega a tática inteira (`command.rs`/`apply.rs` sem mudança). A `Escalacao` existente faz o papel do `TacticsConfig` das Design Notes.
+- FAL passou a ter efeito: parte das faltas fora da área vira cobrança direta (`minute.rs`). Isso muda a simulação (gols por jogo neutro 3,13 -> 3,21; bandas de calibragem OK): `FORMAT_VERSION` 35 -> 36, `save-v36` e `virada-session.hash` regenerados.
+- O card Próximo jogo já tinha o link "Ajustar tática"; só ganhou teste.
+
 ## Spec Change Log
 
 ## Review Triage Log
+
+### 2026-12-03 — Review pass
+- verdicts: 46 findings — high 0, medium 14, low 30, false 2, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` Reordenar pênaltis era recusado com titular salvo lesionado — o ajuste descarta quem não é titular, com teste.
+  - `[medium]` `[patch]` Rodízio dava o reserva descansado por ordem de escalação — o mais cansado escolhe primeiro.
+  - `[low]` `[reject]` Reserva pouco mais condicionado e mais fraco entra — o spec pede os mais condicionados.
+  - `[low]` `[reject]` Prévia diz que fica quem sai sem substituto — só com menos de 11 aptos, quando o comando é recusado; exigiria novo campo.
+  - `[medium]` `[patch]` Pares da prévia arbitrários e saída perdida — pareamento por célula e prévia pelas mudanças líquidas.
+  - `[low]` `[reject]` Confirmação não lista perdas de função, capitão e cobradores — exigiria ampliar o DTO da prévia.
+  - `[low]` `[reject]` Escalação que não se ajusta derruba a tela — exige célula de outro conjunto de regras ou elenco sem aptos; extremo.
+  - `[low]` `[defer]` Adversário marcado que passe ao clube do usuário trava os comandos — depende de transferências, ainda inexistentes.
+  - `[low]` `[patch]` Lista de pênaltis sem ordem definida pode divergir do cobrador em jogo — texto de ajuda corrigido.
+  - `[low]` `[reject]` Painel do jogador selecionado não acompanha arrasto nem troca — o clique seleciona; sincronizar exigiria mais estado.
+  - `[low]` `[patch]` Foco de teclado perdido a cada mudança — controles não são mais desabilitados; mudanças são ignoradas enquanto pendente.
+  - `[low]` `[reject]` Mensagem de falha genérica — mapear motivos exigiria novo contrato.
+  - `[medium]` `[patch]` Cobrança direta de falta sem teste de comportamento — partida simulada atribui o chute ao designado.
+  - `[medium]` `[patch]` Teste do motor quase não verificava as automações — comparação com a escalação salva.
+  - `[low]` `[reject]` Força pode saturar em 100 e a geral é média simples — escolha de projeto; sem dano demonstrado no pack.
+  - `[low]` `[reject]` Registro do spec divergente do código — a correção seria editar o spec.
+  - `[medium]` `[patch]` Painel lista titular que o ajuste retira e a reordenação é recusada — ids filtrados.
+  - `[low]` `[patch]` Cadeia de substituições perdia a saída do inelegível — mudanças líquidas.
+  - `[low]` `[reject]` Menos de 11 aptos gera prévia enganosa — extremo; comando recusado.
+  - `[low]` `[reject]` Escalação salva sem nenhum apto falha a view — extremo.
+  - `[low]` `[reject]` Célula só de outro conjunto de regras falha a força — packs usam a mesma grade.
+  - `[low]` `[defer]` Marcação em jogador que entra no clube — depende de transferências.
+  - `[low]` `[patch]` Ordem de pênaltis exibida pode divergir do batedor — texto corrigido.
+  - `[low]` `[patch]` Gol de falta direta anulável por impedimento — não passa mais pela revisão.
+  - `[low]` `[patch]` A dica afirmava que a lista é a ordem do motor — texto corrigido.
+  - `[medium]` `[patch]` Cobrador designado não verificado em partida — teste de 40 seeds.
+  - `[medium]` `[patch]` Instruções e marcação sem verificação de ida e volta — testes no motor e na UI.
+  - `[medium]` `[patch]` Comandos de rodízio e automática só verificados por não falhar — asserções da escalação salva.
+  - `[medium]` `[patch]` Goleiro por goleiro e prioridade do mais cansado sem teste — casos adicionados.
+  - `[medium]` `[patch]` Ajustes táticos e preservação na automática sem asserção — casos adicionados.
+  - `[low]` `[patch]` `trocas` pareava por ordem de lista — por célula.
+  - `[low]` `[reject]` Prévia diz que fica quem é retirado sem substituto — extremo; exigiria novo campo.
+  - `[low]` `[patch]` Saída de inelegível sumia da prévia do rodízio — mudanças líquidas.
+  - `[low]` `[patch]` Ordem exibida difere do cobrador em jogo — texto corrigido.
+  - `[low]` `[reject]` Rodízio só troca por reserva mais condicionado e goleiro por goleiro — piorar a condição ou pôr linha no gol não atende o intento.
+  - `[low]` `[patch]` Pares da prévia automática sem relação de posição — por célula.
+  - `[false]` `[reject]` Falta direta altera simulação e versão do save — a tarefa pede efeito real e determinístico na simulação.
+  - `[low]` `[reject]` Listas de postura, estilo, função e instrução fixas na UI — enums fixos; não há cálculo no React.
+  - `[low]` `[reject]` UI testada só com view montada à mão — a serialização do motor é testada em Rust.
+  - `[false]` `[reject]` Persistência dos pênaltis em save/load sem teste — vai na `Escalacao`, coberta pelos goldens de save.
+  - `[medium]` `[patch]` Recalcular após mudar função ou instrução sem teste — ida e volta testada.
+  - `[low]` `[patch]` Outros controles sem teste na UI — comandos testados.
+  - `[low]` `[reject]` Escalação resultante não vista na tela após confirmar — verificada no motor.
+  - `[medium]` `[patch]` Aplicação pela condição só verificada por não falhar — escalação comparada à prévia.
+  - `[low]` `[patch]` Aviso `tired` e linha de quem segue titular sem teste — casos adicionados.
+  - `[medium]` `[patch]` Efeito do cobrador de falta sem teste — partida simulada.
 
 ## Design Notes
 
@@ -86,3 +150,42 @@ pub struct TacticsConfig {
 **Commands:**
 - `cargo test -p uaifoot-core -p uaifoot-engine tactics_panels` -- expected: força do time, ordem de pênaltis e rodízio `< 70%` passam
 - `pnpm --filter @uaifoot/ui test TaticaScreen` -- expected: painéis, `ConfirmDialog` e botão no Início passam no Vitest
+
+## Auto Run Result
+
+Status: done
+
+**Resumo:** painéis de tática (formação e estilo com força do time, postura, marcação, foco de ataques, capitão e cobradores, jogador selecionado, banco), escalação automática e rodízio com confirmação, e cobrança direta de falta na simulação.
+
+**Arquivos:**
+- `crates/core/src/{tactics.rs, tactics/tests.rs, lib.rs, match_sim/minute.rs, match_sim/state.rs}` — ajustes táticos, automática, rodízio, força do time e falta direta.
+- `crates/engine/src/{dto.rs, views/tactics.rs, views/home.rs}` — comandos `definirTatica`, `aplicarEscalacaoAutomatica`, `aplicarRodizio` e `panel` na view.
+- `crates/save/src/format.rs`, `tests/golden/*`, `tests/golden_save.rs` — `FORMAT_VERSION` 36 e goldens.
+- `app/ui/src/{screens/tatica, components/TacticalGrid.tsx, api/useTactics.ts, client, bindings.ts, i18n}` e testes.
+
+**Revisão:** patches por entrada: `medium` — reordenação de pênaltis com titular lesionado, prioridade do rodízio, pareamento da prévia, lacunas de teste (falta direta, instruções, automações, ajustes táticos); `low` — falta direta sem anulação por impedimento, texto dos cobradores, foco de teclado, testes de UI. 0 `high`. 1 item adiado. Rejeitados:
+  - (low) Reserva pouco mais condicionado e mais fraco entra — o spec pede os mais condicionados.
+  - (low) Prévia diz que fica quem sai sem substituto — só com menos de 11 aptos, quando o comando é recusado; exigiria novo campo.
+  - (low) Confirmação não lista perdas de função, capitão e cobradores — exigiria ampliar o DTO da prévia.
+  - (low) Escalação que não se ajusta derruba a tela — exige célula de outro conjunto de regras ou elenco sem aptos; extremo.
+  - (low) Painel do jogador selecionado não acompanha arrasto nem troca — o clique seleciona; sincronizar exigiria mais estado.
+  - (low) Mensagem de falha genérica — mapear motivos exigiria novo contrato.
+  - (low) Força pode saturar em 100 e a geral é média simples — escolha de projeto; sem dano demonstrado no pack.
+  - (low) Registro do spec divergente do código — a correção seria editar o spec.
+  - (low) Menos de 11 aptos gera prévia enganosa — extremo; comando recusado.
+  - (low) Escalação salva sem nenhum apto falha a view — extremo.
+  - (low) Célula só de outro conjunto de regras falha a força — packs usam a mesma grade.
+  - (low) Prévia diz que fica quem é retirado sem substituto — extremo; exigiria novo campo.
+  - (low) Rodízio só troca por reserva mais condicionado e goleiro por goleiro — piorar a condição ou pôr linha no gol não atende o intento.
+  - (false) Falta direta altera simulação e versão do save — a tarefa pede efeito real e determinístico na simulação.
+  - (low) Listas de postura, estilo, função e instrução fixas na UI — enums fixos; não há cálculo no React.
+  - (low) UI testada só com view montada à mão — a serialização do motor é testada em Rust.
+  - (false) Persistência dos pênaltis em save/load sem teste — vai na `Escalacao`, coberta pelos goldens de save.
+  - (low) Escalação resultante não vista na tela após confirmar — verificada no motor.
+
+**Revisão de acompanhamento recomendada:** sim — a cobrança direta de falta traz valores de balanceamento novos (8% das faltas fora da área, conversão base de 6%) medidos pela calibragem antes do ajuste do impedimento, e as temporadas longas (testes ignorados) não foram rodadas.
+
+**Verificação (após os patches):** `cargo fmt --check`, `clippy -D warnings`, `cargo test --workspace` (628 passaram, 3 ignorados), `cargo deny check`, `tactics_panels` (10), testes do `app/src-tauri` (29), `tsc`, `eslint` e `vitest` (276) — todos passaram.
+
+**Riscos residuais:** saves anteriores (formato 35) deixam de abrir; não houve e2e, reconstrução do WASM nem conferência visual em 1366×768.
+

@@ -818,3 +818,291 @@ fn tactical_grid_never_brings_the_benched_player_back() -> TestResult {
     assert!(e.starters.iter().all(|s| s.jogador != sai.jogador));
     Ok(())
 }
+
+#[test]
+fn tactics_panels_rotation_below_70_fills_with_the_fittest() -> TestResult {
+    let mut world = mundo()?;
+    let regras = world.conjunto("padrao")?.clone();
+    let e = auto(&world, CASA)?;
+    let ids: Vec<PlayerId> = world.clubes.get(CASA)?.profissionais.clone();
+    // todos cansados, menos nenhum: os reservas estao melhores que dois titulares
+    for &id in &ids {
+        let titular = e.starters.iter().any(|s| s.jogador == id);
+        world.jogadores.get_mut(id)?.estado.condicao = if titular { 90 } else { 60 };
+    }
+    let linha: Vec<PlayerId> = e
+        .starters
+        .iter()
+        .filter(|s| s.celula.is_some())
+        .map(|s| s.jogador)
+        .collect();
+    world.jogadores.get_mut(linha[0])?.estado.condicao = 40;
+    // 69 nao e descansado, e nenhum reserva esta melhor
+    world.jogadores.get_mut(linha[1])?.estado.condicao = 69;
+    let (nova, plano) = aplicar_rodizio(&world, CASA, &regras, e.clone())?;
+    let [a, b] = plano[..] else {
+        return Err(CoreError::InvalidRange);
+    };
+    let de = |id| plano.iter().find(|r| r.sai == id).and_then(|r| r.entra);
+    let entra = de(linha[0]).ok_or(CoreError::InvalidRange)?;
+    assert_eq!(world.jogadores.get(entra)?.estado.condicao, 60);
+    assert_eq!(de(linha[1]), None);
+    assert!([a.sai, b.sai].contains(&linha[1]));
+    assert!(nova.starters.iter().any(|s| s.jogador == entra));
+    assert!(nova.starters.iter().any(|s| s.jogador == linha[1]));
+    assert!(nova.starters.iter().all(|s| s.jogador != linha[0]));
+    check_escalacao(&world, CASA, &nova)?;
+    assert_eq!(aplicar_rodizio(&world, CASA, &regras, e)?.0, nova);
+    Ok(())
+}
+
+#[test]
+fn tactics_panels_adjustments_takers_and_strength() -> TestResult {
+    let mut world = mundo()?;
+    // uma segunda formacao: a primeira com um atacante recuado
+    let formacoes = &mut tatica(&mut world)?.formacoes;
+    let mut recuada = formacoes[0].clone();
+    recuada.id = FormationId("recuada".to_owned());
+    let ultima = recuada.celulas.len() - 1;
+    let ocupadas = recuada.celulas.clone();
+    let livre = (0..5)
+        .map(|col| Celula { col, row: 2 })
+        .find(|c| !ocupadas.contains(c));
+    recuada.celulas[ultima] = livre.ok_or(CoreError::InvalidRange)?;
+    formacoes.push(recuada);
+    let ataque_total = PesosSetores {
+        meio: 10_000,
+        ataque: 11_500,
+        defesa: 8_000,
+    };
+    tatica(&mut world)?
+        .posturas
+        .insert(Posture::TudoAoAtaque, ataque_total);
+    let regras = world.conjunto("padrao")?.clone();
+    let e = auto(&world, CASA)?;
+    let ajuste = |e: &Escalacao, a| definir_tatica(&world, CASA, &regras, e.clone(), a);
+
+    let mut ordem = ordem_penaltis(&world, &e)?;
+    ordem.swap(0, 1);
+    let batida = ajuste(&e, AjusteTatico::Penaltis(ordem.clone()))?;
+    assert_eq!(ordem_penaltis(&world, &batida)?, ordem);
+    check_escalacao(&world, CASA, &batida)?;
+
+    let falta = ordem[5];
+    let cobrada = ajuste(&e, AjusteTatico::Falta(Some(falta)))?;
+    check_escalacao(&world, CASA, &cobrada)?;
+    let mut com_falta = world.clone();
+    com_falta.clubes.get_mut(CASA)?.escalacao = Some(cobrada);
+    assert_eq!(estado(&com_falta)?.times[0].tatica.falta, Some(falta));
+
+    let estilo = |e: &Escalacao, estilo| {
+        ajuste(
+            e,
+            AjusteTatico::Estilo {
+                estilo,
+                ativo: true,
+            },
+        )
+    };
+    let alta = estilo(&e, PlayStyle::MarcacaoAlta)?;
+    assert_eq!(
+        estilo(&alta, PlayStyle::MarcacaoBaixa)?.styles,
+        [PlayStyle::MarcacaoBaixa]
+    );
+
+    let outra = regras.tatica.formacoes[1].id.clone();
+    let mudada = ajuste(&e, AjusteTatico::Formacao(outra.clone()))?;
+    assert_eq!(mudada.formation, outra);
+    check_escalacao(&world, CASA, &mudada)?;
+
+    let forca = |e: &Escalacao| forca_do_time(&world, CASA, &regras, e.clone());
+    let base = forca(&e)?;
+    let ofensiva = forca(&ajuste(&e, AjusteTatico::Postura(Posture::TudoAoAtaque))?)?;
+    assert!(base.geral > 0);
+    assert!(ofensiva.ataque > base.ataque && ofensiva.defesa < base.defesa);
+
+    let mut atual = ajuste(&e, AjusteTatico::Postura(Posture::Retranca))?;
+    atual.takers.penaltis = ordem.clone();
+    let nova = escalacao_automatica(&world, CASA, &regras, &atual)?;
+    assert_eq!(nova.posture, Posture::Retranca);
+    assert_eq!(nova.takers.penaltis, ordem);
+    Ok(())
+}
+
+#[test]
+fn tactics_panels_free_kick_shot_belongs_to_the_designated_taker() -> TestResult {
+    let mut world = mundo()?;
+    let mut e = auto(&world, CASA)?;
+    let linha: Vec<PlayerId> = e
+        .starters
+        .iter()
+        .filter(|s| s.celula.is_some())
+        .map(|s| s.jogador)
+        .collect();
+    let (designado, artilheiro) = (linha[0], linha[1]);
+    for (id, nota) in [(designado, 1), (artilheiro, 99)] {
+        world.jogadores.get_mut(id)?.atributos.tecnicos.finalizacao = nota;
+    }
+    e.takers.falta = Some(designado);
+    world.clubes.get_mut(CASA)?.escalacao = Some(e);
+    let regras = world.conjunto("padrao")?;
+    let mut entrada = input(&world)?;
+    entrada.mandante = escalar(&world, CASA, regras)?;
+    entrada.visitante = escalar(&world, ClubId(1), regras)?;
+    let mut cobrancas = 0;
+    for seed in 0..40 {
+        let mut state = MatchState::new(&world, &entrada, seed)?;
+        while state.fase != crate::MatchPhase::Encerrada {
+            let em_campo = state.times[0].jogadores.iter().any(|j| j.id == designado);
+            let eventos = crate::step_minute(&world, &mut state, seed)?;
+            // so a cobranca direta poe o chute logo depois da falta
+            for par in eventos.windows(2) {
+                if let [
+                    GameEventKind::FaltaCometida(_),
+                    GameEventKind::ChuteDado(chute),
+                ] = par
+                    && chute.clube == CASA
+                    && em_campo
+                {
+                    assert_eq!(chute.jogador, designado);
+                    cobrancas += 1;
+                }
+            }
+        }
+    }
+    assert!(cobrancas > 0);
+    Ok(())
+}
+
+#[test]
+fn tactics_panels_tired_goalkeeper_only_swaps_with_a_goalkeeper() -> TestResult {
+    let mut world = mundo()?;
+    let regras = world.conjunto("padrao")?.clone();
+    let e = auto(&world, CASA)?;
+    let gol = e.starters.iter().find(|s| s.celula.is_none());
+    let gol = gol.ok_or(CoreError::InvalidRange)?.jogador;
+    let mut reserva = None;
+    for id in world.clubes.get(CASA)?.profissionais.clone() {
+        let p = world.jogadores.get_mut(id)?;
+        let goleiro = p.setor() == Some(crate::Setor::Goleiro);
+        p.estado.condicao = 100;
+        if goleiro && id != gol {
+            p.estado.condicao = 30;
+            reserva = Some(id);
+        }
+    }
+    let reserva = reserva.ok_or(CoreError::InvalidRange)?;
+    world.jogadores.get_mut(gol)?.estado.condicao = 40;
+    let plano = sugestao_rodizio(&world, CASA, &e, &regras.tatica)?;
+    assert_eq!((plano.len(), plano[0].sai, plano[0].entra), (1, gol, None));
+    world.jogadores.get_mut(reserva)?.estado.condicao = 90;
+    let plano = sugestao_rodizio(&world, CASA, &e, &regras.tatica)?;
+    assert_eq!(plano[0].entra, Some(reserva));
+    Ok(())
+}
+
+#[test]
+fn tactics_panels_the_most_tired_gets_the_only_rested_reserve() -> TestResult {
+    let mut world = mundo()?;
+    let regras = world.conjunto("padrao")?.clone();
+    let e = auto(&world, CASA)?;
+    let titular = |id| e.starters.iter().any(|s| s.jogador == id);
+    let mut descansado = None;
+    for id in world.clubes.get(CASA)?.profissionais.clone() {
+        let p = world.jogadores.get_mut(id)?;
+        p.estado.condicao = if titular(id) { 100 } else { 30 };
+        let goleiro = p.setor() == Some(crate::Setor::Goleiro);
+        if !titular(id) && !goleiro && descansado.is_none() {
+            p.estado.condicao = 90;
+            descansado = Some(id);
+        }
+    }
+    let linha: Vec<PlayerId> = e
+        .starters
+        .iter()
+        .filter(|s| s.celula.is_some())
+        .map(|s| s.jogador)
+        .collect();
+    // o menos cansado vem antes na escalacao
+    world.jogadores.get_mut(linha[0])?.estado.condicao = 69;
+    world.jogadores.get_mut(linha[1])?.estado.condicao = 40;
+    let plano = sugestao_rodizio(&world, CASA, &e, &regras.tatica)?;
+    let de = |id| plano.iter().find(|r| r.sai == id).map(|r| r.entra);
+    assert_eq!(de(linha[1]), Some(descansado));
+    assert_eq!(de(linha[0]), Some(None));
+    Ok(())
+}
+
+#[test]
+fn tactics_panels_remaining_arms_and_automatic_lineup_keeps_choices() -> TestResult {
+    let world = mundo()?;
+    let regras = world.conjunto("padrao")?.clone();
+    let e = auto(&world, CASA)?;
+    let ajuste = |e: &Escalacao, a| definir_tatica(&world, CASA, &regras, e.clone(), a);
+    let outro = e.starters.iter().find(|s| s.jogador != e.captain);
+    let outro = outro.ok_or(CoreError::InvalidRange)?.jogador;
+    let instrucoes = vec![Instrucao::FicarNaDefesa];
+    let mut atual = e.clone();
+    for a in [
+        AjusteTatico::Capitao(outro),
+        AjusteTatico::Escanteio(Some(outro)),
+        AjusteTatico::Funcao {
+            jogador: outro,
+            funcao: Funcao::Armador,
+        },
+        AjusteTatico::Instrucoes {
+            jogador: outro,
+            instrucoes: instrucoes.clone(),
+        },
+        AjusteTatico::Estilo {
+            estilo: PlayStyle::ContraAtaque,
+            ativo: true,
+        },
+        AjusteTatico::Estilo {
+            estilo: PlayStyle::BolaLonga,
+            ativo: true,
+        },
+        AjusteTatico::Estilo {
+            estilo: PlayStyle::ContraAtaque,
+            ativo: false,
+        },
+    ] {
+        atual = ajuste(&atual, a)?;
+    }
+    check_escalacao(&world, CASA, &atual)?;
+    let nova = escalacao_automatica(&world, CASA, &regras, &atual)?;
+    for e in [&atual, &nova] {
+        assert_eq!((e.captain, e.takers.escanteio), (outro, Some(outro)));
+        assert_eq!(e.styles, [PlayStyle::BolaLonga]);
+        let slot = e.starters.iter().find(|s| s.jogador == outro);
+        let slot = slot.ok_or(CoreError::InvalidRange)?;
+        assert_eq!(
+            (slot.funcao, &slot.instrucoes),
+            (Funcao::Armador, &instrucoes)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn tactics_panels_penalty_order_survives_an_injured_saved_starter() -> TestResult {
+    let mut world = mundo()?;
+    let regras = world.conjunto("padrao")?.clone();
+    let e = auto(&world, CASA)?;
+    let mut ordem = ordem_penaltis(&world, &e)?;
+    ordem.swap(0, 1);
+    let lesionado = ordem[3];
+    let estado = &mut world.jogadores.get_mut(lesionado)?.estado;
+    (estado.lesao, estado.lesao_desde) = (5, None);
+    let nova = definir_tatica(
+        &world,
+        CASA,
+        &regras,
+        e,
+        AjusteTatico::Penaltis(ordem.clone()),
+    )?;
+    check_escalacao(&world, CASA, &nova)?;
+    ordem.retain(|&id| id != lesionado);
+    assert_eq!(nova.takers.penaltis, ordem);
+    Ok(())
+}

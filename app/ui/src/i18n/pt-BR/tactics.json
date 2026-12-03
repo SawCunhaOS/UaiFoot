@@ -17,7 +17,7 @@
   },
   "instructions": "Arraste um atleta, ou escolha origem e destino com clique ou setas e Enter. Esc cancela.",
   "pitch": "Campo tático",
-  "bench": "Fora do time",
+  "bench": "Banco e reservas",
   "keeper": "GOL",
   "empty": "{{pos}}, vazio",
   "noNumber": "—",
@@ -40,5 +40,80 @@
     "suspenso_other": "suspenso ({{count}} jogos)",
     "convocado": "convocado pela seleção",
     "foraDoClube": "fora do clube"
+  },
+  "auto": {
+    "button": "Escalação automática",
+    "title": "Aplicar a escalação automática?",
+    "none": "Os titulares não mudam; as posições podem ser redistribuídas pela condição."
+  },
+  "rotation": {
+    "button": "Sugestão de rodízio",
+    "title": "Aplicar o rodízio?",
+    "description": "Poupa quem está abaixo de {{value}}% de condição.",
+    "none": "Ninguém precisa ser poupado.",
+    "swap": "Sai {{out}}, entra {{in}}",
+    "stays": "{{out}} segue titular: não há ninguém mais condicionado",
+    "tired": "⚠ vaga abaixo de {{value}}%"
+  },
+  "apply": "Aplicar",
+  "panel": {
+    "formation": "Formação e estilo",
+    "formationLabel": "Formação",
+    "buildUp": "Saída de bola",
+    "counter": "Contra-ataque",
+    "strength": "Força do time",
+    "overall": "Geral",
+    "defense": "Defesa",
+    "midfield": "Meio",
+    "attack": "Ataque",
+    "posture": "Postura",
+    "postureLabel": "Postura do time",
+    "marking": "Marcação",
+    "markingLabel": "Linha de marcação",
+    "focus": "Concentrar ataques",
+    "focusLabel": "Corredor",
+    "noStyle": "Sem preferência",
+    "takers": "Capitão e cobradores",
+    "takersHint": "Nos pênaltis, a ordem da lista vale depois que você reordenar; até lá, o motor escolhe. C: capitão. FAL: faltas. ESC: escanteios. Sem FAL ou ESC marcado, o motor escolhe.",
+    "up": "Subir {{name}} nos pênaltis",
+    "down": "Descer {{name}} nos pênaltis",
+    "captain": "Capitão: {{name}}",
+    "freeKick": "Cobrador de falta: {{name}}",
+    "corner": "Cobrador de escanteio: {{name}}",
+    "player": "Jogador selecionado",
+    "pickPlayer": "Escolha um titular no campo.",
+    "benched": "{{name}} não é titular: só titulares têm função e instruções.",
+    "role": "Função",
+    "stance": "Instrução",
+    "noStance": "Sem instrução",
+    "mark": "Marcar adversário",
+    "noMark": "Ninguém"
+  },
+  "posture": {
+    "retranca": "Retranca",
+    "defensiva": "Defensiva",
+    "equilibrada": "Equilibrada",
+    "ofensiva": "Ofensiva",
+    "tudoAoAtaque": "Tudo ao ataque"
+  },
+  "style": {
+    "marcacaoAlta": "Alta",
+    "marcacaoMedia": "Média",
+    "marcacaoBaixa": "Baixa",
+    "toqueCurto": "Toque curto",
+    "bolaLonga": "Bola longa",
+    "contraAtaque": "Contra-ataque",
+    "atacarPeloMeio": "Pelo meio",
+    "atacarPelasLaterais": "Pelas laterais"
+  },
+  "role": {
+    "padrao": "Padrão",
+    "marcador": "Marcador",
+    "armador": "Armador",
+    "finalizador": "Finalizador"
+  },
+  "stance": {
+    "subirAoAtaque": "Subir ao ataque",
+    "ficarNaDefesa": "Ficar na defesa"
   }
 }

@@ -85,9 +85,10 @@ pub use national::{
 pub use parallel::par_map_sorted;
 pub use rng::{ChaCha8Rng, Rng, Sampling, SeedTree, SystemTag};
 pub use tactics::{
-    Escalacao, GridSlotAssignment, Instrucao, Rodizio, SetPieceTakers, TaticaEmJogo, autoescalar,
-    elegivel, escalacao_prevista, escalar, escalar_automatico, mover_na_grade, numeracao_prevista,
-    sugestao_rodizio,
+    AjusteTatico, Escalacao, ForcaTime, GridSlotAssignment, Instrucao, Rodizio, SetPieceTakers,
+    TaticaEmJogo, aplicar_rodizio, autoescalar, definir_tatica, elegivel, escalacao_automatica,
+    escalacao_prevista, escalar, escalar_automatico, forca_do_time, mover_na_grade,
+    numeracao_prevista, ordem_penaltis, sugestao_rodizio,
 };
 pub use types::{
     Date, FixedSaveOptions, ModoJogo, Money, OpcaoAjustavel, OpcaoFixa, SaveOptions, Slug, Weekday,

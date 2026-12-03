@@ -344,6 +344,22 @@ export type IrreversibleConfirmDto = {
 	buyout: MoneyCents,
 };
 
+/**  Uma linha da previa de escalacao automatica ou rodizio. */
+export type LineupSwapDto = {
+	outId: number,
+	/**  `None`: ninguem mais condicionado; `out_id` segue titular. */
+	inId: number | null,
+	/**  Quem fica com a vaga esta abaixo da condicao de rodizio. */
+	tired: boolean,
+};
+
+/**  Um adversario que pode ser marcado. */
+export type MarkTargetDto = {
+	id: number,
+	name: string,
+	pos: string,
+};
+
 export type MiniStandingRowDto = {
 	position: number,
 	clubId: number,
@@ -453,6 +469,8 @@ export type PackCompetitionDto = {
 /**  Padrao visual de camisa/escudo gerado. */
 export type PadraoVisual = "lisa" | "listras" | "faixa" | "diagonal" | "meio";
 
+export type PlayStyleDto = "marcacaoAlta" | "marcacaoMedia" | "marcacaoBaixa" | "toqueCurto" | "bolaLonga" | "contraAtaque" | "atacarPeloMeio" | "atacarPelasLaterais";
+
 /**  O clube do atleta na ficha, com as cores do uniforme. */
 export type PlayerDrawerClubDto = {
 	id: number,
@@ -499,6 +517,8 @@ export type PlayerDrawerView = {
 /**  Setor de campo de um atleta nos premios de fim de temporada. */
 export type PlayerSectorDto = "goleiro" | "defesa" | "meio" | "ataque";
 
+export type PostureDto = "retranca" | "defensiva" | "equilibrada" | "ofensiva" | "tudoAoAtaque";
+
 /**  A faixa qualitativa de potencial de um junior. */
 export type PotentialBandDto = "medio" | "alto" | "muitoAlto";
 
@@ -532,6 +552,9 @@ export type ProgressoSelecaoDto = {
 	/**  Por `(reputacao_exigida, nacao)`. */
 	observadoras: SelecaoObservadoraDto[],
 };
+
+/**  Funcao de um titular. */
+export type RoleDto = "padrao" | "marcador" | "armador" | "finalizador";
 
 /**  Opcoes ajustaveis do save atual (enviadas por `UserCommand::DefinirOpcao`). */
 export type SaveOptionsDto = {
@@ -677,6 +700,37 @@ export type SquadView = {
 	youth: SquadPlayerDto[],
 };
 
+/**  Para onde o titular se projeta. */
+export type StanceDto = "subirAoAtaque" | "ficarNaDefesa";
+
+/**  Uma mudanca na tatica. */
+export type TacticChangeDto = { type: "formacao"; data: {
+	formationId: string,
+} } | { type: "postura"; data: {
+	posture: PostureDto,
+} } | 
+/**  Ligar um estilo desliga o outro do mesmo grupo. */
+{ type: "estilo"; data: {
+	style: PlayStyleDto,
+	active: boolean,
+} } | { type: "capitao"; data: {
+	playerId: number,
+} } | { type: "falta"; data: {
+	playerId: number | null,
+} } | { type: "escanteio"; data: {
+	playerId: number | null,
+} } | { type: "penaltis"; data: {
+	playerIds: number[],
+} } | { type: "funcao"; data: {
+	playerId: number,
+	role: RoleDto,
+} } | { type: "instrucoes"; data: {
+	playerId: number,
+	stance: StanceDto | null,
+	/**  O adversario marcado. */
+	markId: number | null,
+} };
+
 /**  O campo tatico do clube do usuario, vazio sem sessao ou sem clube. */
 export type TacticsBoardView = {
 	clubId: number | null,
@@ -684,6 +738,27 @@ export type TacticsBoardView = {
 	grid: string[][],
 	/**  Os titulares e, depois, o resto do elenco. */
 	players: TacticsPlayerDto[],
+	/**  `None` sem clube ou sem atletas aptos. */
+	panel: TacticsPanelDto | null,
+};
+
+/**  Os controles da tatica em vigor (a da fila, a gravada ou a automatica). */
+export type TacticsPanelDto = {
+	formationId: string,
+	formations: string[],
+	posture: PostureDto,
+	styles: PlayStyleDto[],
+	strength: TeamStrengthDto,
+	captainId: number,
+	freeKickTakerId: number | null,
+	cornerTakerId: number | null,
+	/**  Todos os titulares, na ordem em que cobram penalti. */
+	penaltyOrder: number[],
+	starters: TacticsStarterDto[],
+	markTargets: MarkTargetDto[],
+	autoPreview: LineupSwapDto[],
+	rotationPreview: LineupSwapDto[],
+	rotationThreshold: number,
 };
 
 /**  Um atleta no campo tatico. */
@@ -708,6 +783,21 @@ export type TacticsSlotDto = {
 	familiarity: FamiliarityDto,
 	/**  Perda de forca pela familiaridade, em %. */
 	lossPercent: number,
+};
+
+export type TacticsStarterDto = {
+	playerId: number,
+	role: RoleDto,
+	stance: StanceDto | null,
+	markId: number | null,
+};
+
+/**  A forca com que o time iria a campo, `0..=100`. */
+export type TeamStrengthDto = {
+	overall: number,
+	defense: number,
+	midfield: number,
+	attack: number,
 };
 
 /**  Preferencia de tema visual. */
@@ -764,7 +854,15 @@ export type UserCommandDto = { type: "responderInbox"; data: {
 { type: "definirEscalacao"; data: {
 	playerId: number,
 	cell: GridCellDto | null,
-} };
+} } | 
+/**  Muda um item da tatica do clube do usuario. */
+{ type: "definirTatica"; data: {
+	change: TacticChangeDto,
+} } | 
+/**  Aplica a escalacao automatica pela condicao. */
+{ type: "aplicarEscalacaoAutomatica" } | 
+/**  Poupa quem esta abaixo da condicao de rodizio. */
+{ type: "aplicarRodizio" };
 
 /**  VAR ligado/desligado numa competicao, pelo `id` textual do pack. */
 export type VarChoiceDto = {

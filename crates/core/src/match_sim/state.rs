@@ -286,23 +286,34 @@ impl Team {
     /// Refaz as notas dos setores com a tatica; jogar com menos reduz as de
     /// linha na mesma proporcao.
     pub(super) fn recalcular(&mut self, em_campo_max: u8) {
-        let presentes = self.jogadores.len() as u64;
-        let linha = |nota: u32| {
-            let reduzida = u64::from(nota) * presentes.min(u64::from(em_campo_max));
-            (reduzida / u64::from(em_campo_max.max(1))) as u32
-        };
-        let jogadores = &self.jogadores;
-        let time = self.tatica.do_time(jogadores.iter().map(|j| j.id));
-        let jogador = |j: &EmCampo| self.tatica.do_jogador(j.id, j.posicao);
-        let meio = setor(jogadores, peso_meio, |j| jogador(j).meio);
-        let ataque = setor(jogadores, peso_ataque, |j| jogador(j).ataque);
-        let defesa = setor(jogadores, peso_defesa, |j| jogador(j).defesa);
-        let gol = |p| u32::from(p == Position::Gol);
-        self.goleiro = setor(jogadores, gol, |_| 10_000);
-        self.meio = linha(aplicar(meio, time.meio));
-        self.ataque = linha(aplicar(ataque, time.ataque));
-        self.defesa = linha(aplicar(defesa, time.defesa));
+        [self.meio, self.ataque, self.defesa, self.goleiro] =
+            notas_dos_setores(&self.tatica, &self.jogadores, em_campo_max);
     }
+}
+
+/// `[meio, ataque, defesa, goleiro]` de quem esta em campo com a `tatica`.
+pub(crate) fn notas_dos_setores(
+    tatica: &TaticaEmJogo,
+    jogadores: &[EmCampo],
+    em_campo_max: u8,
+) -> [u32; 4] {
+    let presentes = jogadores.len() as u64;
+    let linha = |nota: u32| {
+        let reduzida = u64::from(nota) * presentes.min(u64::from(em_campo_max));
+        (reduzida / u64::from(em_campo_max.max(1))) as u32
+    };
+    let time = tatica.do_time(jogadores.iter().map(|j| j.id));
+    let jogador = |j: &EmCampo| tatica.do_jogador(j.id, j.posicao);
+    let meio = setor(jogadores, peso_meio, |j| jogador(j).meio);
+    let ataque = setor(jogadores, peso_ataque, |j| jogador(j).ataque);
+    let defesa = setor(jogadores, peso_defesa, |j| jogador(j).defesa);
+    let gol = |p| u32::from(p == Position::Gol);
+    [
+        linha(aplicar(meio, time.meio)),
+        linha(aplicar(ataque, time.ataque)),
+        linha(aplicar(defesa, time.defesa)),
+        setor(jogadores, gol, |_| 10_000),
+    ]
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -426,8 +437,7 @@ impl MatchState {
                 let p = world.jogadores.get(id)?;
                 let dia = 10_000 + rng.range_inclusive(-amplitude, amplitude)?;
                 Ok([
-                    // moral 1..=99: de -9,8% a +9,8%
-                    9_000 + u32::from(p.estado.moral) * 20,
+                    fator_moral(p.estado.moral),
                     fator_condicao(p.estado.condicao),
                     mando,
                     dia.unsigned_abs(),
@@ -529,7 +539,7 @@ pub fn bonus_jogo_da_vida_bps(caos: u8, tipo: TipoPartida) -> u16 {
 }
 
 /// Um jogador na posicao, com a forca ajustada pelos fatores.
-pub(super) fn em_campo(
+pub(crate) fn em_campo(
     world: &World,
     id: PlayerId,
     posicao: Position,
@@ -631,6 +641,11 @@ fn media_base(
         soma += u32::from(forca_efetiva_posicao(p, posicao, &world.regras_jogadores));
     }
     Ok(soma / titulares.max(1) as u32)
+}
+
+/// O peso da moral: `1..=99` vai de -9,8% a +9,8%.
+pub(crate) fn fator_moral(moral: u8) -> u32 {
+    9_000 + u32::from(moral) * 20
 }
 
 /// O peso da condicao (`0..=100`) em pontos-base: de -30% a 0.

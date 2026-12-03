@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use uaifoot_core::rules::{StageDef, ZoneKind};
 use uaifoot_core::{
-    BoardPressureState, ClubId, Contract, Date, EmployerKind, FaseId, GameEvent, MatchId, SimState,
-    World,
+    BoardPressureState, ClubId, Contract, Date, EmployerKind, FaseId, Fixture, GameEvent, MatchId,
+    SimState, World,
 };
 
 use crate::dto::{Escudo, EscudoCores, PadraoVisual, event_kind_to_key, format_date};
@@ -189,9 +189,9 @@ pub(crate) fn estadio(world: &World, club: ClubId) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn next_match(state: &SimState, club: ClubId) -> Option<NextMatchSummary> {
-    let world = &state.world;
-    let (id, f) = world
+/// A proxima partida sem resultado do clube.
+pub(crate) fn proxima_partida(world: &World, club: ClubId) -> Option<(MatchId, &Fixture)> {
+    world
         .partidas
         .iter()
         .filter(|(_, f)| {
@@ -199,7 +199,12 @@ fn next_match(state: &SimState, club: ClubId) -> Option<NextMatchSummary> {
                 && f.data >= world.data
                 && (f.mandante == club || f.visitante == club)
         })
-        .min_by_key(|(id, f)| (f.data, id.0))?;
+        .min_by_key(|(id, f)| (f.data, id.0))
+}
+
+fn next_match(state: &SimState, club: ClubId) -> Option<NextMatchSummary> {
+    let world = &state.world;
+    let (id, f) = proxima_partida(world, club)?;
     let home = f.mandante == club;
     let opponent = if home { f.visitante } else { f.mandante };
     let stadium = estadio(world, f.mandante);

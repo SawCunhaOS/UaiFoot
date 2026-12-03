@@ -25,6 +25,10 @@ const CHANCE_BASE: u32 = 2_600;
 const DESARME: u32 = 1_500;
 const FALTA: u32 = 2_500;
 const IMPEDIMENTO: u32 = 400;
+/// Falta fora da area que vira cobranca direta ao gol.
+const COBRANCA_DIRETA: u16 = 800;
+/// Conversao da cobranca direta com batedor e goleiro iguais.
+const FALTA_BASE: u32 = 600;
 /// Falta que e dentro da area.
 const FALTA_NA_AREA: u16 = 150;
 /// Desarme na area, que o arbitro pode confundir com penalti.
@@ -377,6 +381,18 @@ pub(super) fn batedor(time: &Team) -> Result<&EmCampo, CoreError> {
     }
 }
 
+/// O cobrador de falta designado, se em campo; senao o melhor finalizador.
+fn cobrador_falta(time: &Team) -> Result<&EmCampo, CoreError> {
+    let designado = time
+        .jogadores
+        .iter()
+        .find(|j| Some(j.id) == time.tatica.falta);
+    match designado {
+        Some(j) => Ok(j),
+        None => melhor(time, |j| j.finalizacao),
+    }
+}
+
 /// O cobrador de escanteio designado, se em campo; senao o melhor cruzamento.
 fn cobrador_escanteio(time: &Team) -> Result<&EmCampo, CoreError> {
     let designado = time
@@ -490,6 +506,25 @@ fn cobrar_penalti(
     Ok(false)
 }
 
+/// Cobranca direta de falta. `true` = gol.
+fn cobrar_falta(
+    lances: &mut Lances,
+    ataque: &Team,
+    defesa: &Team,
+    conclusao: &mut ChaCha8Rng,
+) -> Result<bool, CoreError> {
+    let batedor = cobrador_falta(ataque)?;
+    lances.push(GameEventKind::ChuteDado, ataque, batedor.id);
+    let chance = ponderar_linear(FALTA_BASE, batedor.finalizacao, defesa.goleiro);
+    if !conclusao.chance_bps(chance)? {
+        return Ok(false);
+    }
+    // bola parada direta nao tem impedimento: como o penalti, nao passa por
+    // `validar_gol`
+    lances.push(GameEventKind::GolMarcado, ataque, batedor.id);
+    Ok(true)
+}
+
 /// Falta (que pode ser penalti), desarme, impedimento ou nada. Devolve se saiu
 /// gol do atacante e quem fez falta.
 fn sem_chance(
@@ -541,7 +576,9 @@ fn sem_chance(
             return Ok((gol, Some(faltoso)));
         }
         lances.push(GameEventKind::FaltaCometida, defesa, faltoso);
-        return Ok((false, Some(faltoso)));
+        let gol = conclusao.chance_bps(COBRANCA_DIRETA)?
+            && cobrar_falta(lances, ataque, defesa, conclusao)?;
+        return Ok((gol, Some(faltoso)));
     } else if sorteio < DESARME + FALTA + IMPEDIMENTO {
         let adiantado = sortear(rng, ataque, peso_ataque, None)?;
         let marcacao = (PlayCall::Impedimento, PlayCall::SemImpedimento);
