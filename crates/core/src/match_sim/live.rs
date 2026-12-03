@@ -302,10 +302,11 @@ impl DiaAberto {
             responder(world, seed, estado, comando)?;
             return Ok(novo);
         }
+        // no pre-jogo a escalacao reabre o dia: uma intervencao aqui se perderia
+        if self.passos == 0 {
+            return Err(recusa("a bola ainda nao rolou"));
+        }
         match comando {
-            ComandoAoVivo::Substituir { .. } if self.passos == 0 => {
-                return Err(recusa("a bola ainda nao rolou"));
-            }
             ComandoAoVivo::Substituir { sai, entra } => {
                 jogo.eventos
                     .extend(estado.substituir(world, seed, lado, *sai, *entra)?);

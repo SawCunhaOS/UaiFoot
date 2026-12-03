@@ -1,12 +1,213 @@
-//! Projecao pos-jogo de notas em meias estrelas e extrato detalhado de itens.
-//! A conversao para exibicao (`f32`) acontece somente aqui na camada de View (AD-3).
+//! O dia de jogo: o pre-jogo e a projecao pos-jogo de notas em meias estrelas e
+//! extrato detalhado de itens. A conversao para exibicao (`f32`) acontece
+//! somente aqui na camada de View (AD-3).
 
+use uaifoot_core::rules::{Position, RuleSet};
+use uaifoot_core::tactics::posicao_na_grade;
 use uaifoot_core::{
-    ClubId, CoreError, MatchId, PlayerId, PlayerMatchRating, RatingBreakdownItem, RatingItemKind,
-    World,
+    ClubId, CoreError, DiaAberto, Escalacao, MatchId, PlayerId, PlayerMatchRating,
+    RatingBreakdownItem, RatingItemKind, SimState, World, autoescalar, elegivel,
+    forca_efetiva_posicao, numeracao_prevista,
 };
 
-use crate::EngineError;
+use crate::dto::{
+    ClubFormSummaryDto, FormOutcomeDto, FormResultDto, GridCellDto, PreMatchClubDto, PreMatchDto,
+    PreMatchPlayerDto, TacticsPlayerDto, TacticsSlotDto, format_date,
+};
+use crate::views::competitions::nome_clube;
+use crate::views::home::{club_dto, contrato_de_clube};
+use crate::views::squad::posicao_principal;
+use crate::views::tactics::{bloqueio, codigo, familiaridade_dto, percentual};
+use crate::{EngineError, GameSession};
+
+/// Jogos na sequencia recente.
+const SEQUENCIA: usize = 5;
+
+/// O lado do usuario no dia aberto: `0` mandante, `1` visitante.
+fn lado_do_usuario(dia: &DiaAberto) -> Option<usize> {
+    Some(dia.do_usuario()?.usuario.as_ref()?.lado)
+}
+
+/// A escalacao definida que impede o apito: a do clube do usuario com titular
+/// que nao pode jogar, havendo gente apta para corrigi-la. Sem como corrigir (ou
+/// numa selecao, que a tela de tatica nao edita), vale a troca automatica
+/// (AD-16) e o jogo segue.
+pub(crate) fn escalacao_bloqueada<'a>(
+    world: &'a World,
+    dia: &DiaAberto,
+) -> Result<Option<&'a Escalacao>, EngineError> {
+    let Some(clube) = lado_do_usuario(dia).and_then(|l| Some(dia.inscritos.get(l)?.clube)) else {
+        return Ok(None);
+    };
+    if contrato_de_clube(world).map(|(c, _)| c) != Some(clube) {
+        return Ok(None);
+    }
+    let Some(definida) = &world.clubes.get(clube)?.escalacao else {
+        return Ok(None);
+    };
+    let mut impedido = false;
+    for slot in &definida.starters {
+        impedido |= !elegivel(world, clube, slot.jogador)?;
+    }
+    if !impedido {
+        return Ok(None);
+    }
+    let regras = world.conjunto(&world.partidas.get(dia.partida)?.regras)?;
+    let corrigivel = autoescalar(world, clube, regras, Some(&definida.formation))?
+        .is_some_and(|(e, _)| e.starters.len() == usize::from(regras.leis.jogadores_em_campo));
+    Ok(corrigivel.then_some(definida))
+}
+
+/// O confronto da partida aberta do usuario; `None` sem sessao ou sem dia de
+/// jogo em curso. So le o estado.
+pub fn pre_match_dto(session: Option<&GameSession>) -> Result<Option<PreMatchDto>, EngineError> {
+    let Some(session) = session else {
+        return Ok(None);
+    };
+    let Some(dia) = session.dia_aberto() else {
+        return Ok(None);
+    };
+    let Some(lado) = lado_do_usuario(dia) else {
+        return Ok(None);
+    };
+    let state = session.sim_state();
+    let world = &state.world;
+    let fixture = world.partidas.get(dia.partida)?;
+    let regras = world.conjunto(&fixture.regras)?;
+    let bloqueada = escalacao_bloqueada(world, dia)?;
+    let [casa, fora] = &dia.inscritos;
+    let clube = |l: usize| -> Result<PreMatchClubDto, EngineError> {
+        let inscritos = if l == 0 { casa } else { fora };
+        let usuario = l == lado;
+        // barrado o apito, a tela mostra a definida, com quem esta impedido
+        let escalacao = bloqueada.filter(|_| usuario).or(inscritos.tatica.as_ref());
+        projetar_clube(state, inscritos.clube, usuario, regras, escalacao)
+    };
+    let competicao = fixture
+        .fase
+        .and_then(|fase| world.competicoes.get(fase.competicao).ok())
+        .map(|c| c.def.nome.clone());
+    let can_adjust =
+        contrato_de_clube(world).map(|(c, _)| c) == dia.inscritos.get(lado).map(|l| l.clube);
+    Ok(Some(PreMatchDto {
+        match_id: dia.partida.0,
+        date: format_date(fixture.data),
+        competition_name: competicao.unwrap_or_default(),
+        grid: regras
+            .tatica
+            .grade
+            .iter()
+            .map(|row| row.iter().map(|&p| codigo(p)).collect())
+            .collect(),
+        home: clube(0)?,
+        away: clube(1)?,
+        started: session.pre_jogo().is_none(),
+        can_adjust,
+        can_start: session.pre_jogo().is_some() && bloqueada.is_none(),
+        lineup_block_reason: bloqueada.map(|_| "ineligibleStarter".to_owned()),
+    }))
+}
+
+fn projetar_clube(
+    state: &SimState,
+    id: ClubId,
+    usuario: bool,
+    regras: &RuleSet,
+    escalacao: Option<&Escalacao>,
+) -> Result<PreMatchClubDto, EngineError> {
+    let world = &state.world;
+    let numeracao = numeracao_prevista(world, id)?;
+    let mut slots: Vec<_> = escalacao.map_or_else(Vec::new, |e| e.starters.iter().collect());
+    slots.sort_by_key(|s| s.celula.map(|c| (c.row, c.col)));
+    let mut lineup = Vec::with_capacity(slots.len());
+    let mut soma = 0u32;
+    for slot in slots {
+        let player = world.jogadores.get(slot.jogador)?;
+        let na_grade: Option<Position> = posicao_na_grade(&regras.tatica, slot.celula);
+        let posicao = na_grade.unwrap_or_else(|| posicao_principal(world, player));
+        let forca = forca_efetiva_posicao(player, posicao, &world.regras_jogadores);
+        soma += u32::from(forca);
+        let familiaridade = player.familiaridade(posicao);
+        let perda = world
+            .regras_jogadores
+            .perda_familiaridade_bps(familiaridade);
+        lineup.push(PreMatchPlayerDto {
+            overall: percentual(forca),
+            player: TacticsPlayerDto {
+                id: slot.jogador.0,
+                name: world.nomes.get(player.nome)?.to_owned(),
+                shirt_number: numeracao.get(&slot.jogador).copied(),
+                pos: codigo(posicao_principal(world, player)),
+                condition: player.estado.condicao,
+                // do adversario so sai o provavel XI, nunca o departamento medico
+                block: if usuario {
+                    bloqueio(world, id, slot.jogador)?
+                } else {
+                    None
+                },
+                slot: na_grade.map(|p| TacticsSlotDto {
+                    cell: slot.celula.map(|c| GridCellDto {
+                        col: c.col,
+                        row: c.row,
+                    }),
+                    pos: codigo(p),
+                    familiarity: familiaridade_dto(familiaridade),
+                    loss_percent: percentual(perda),
+                }),
+            },
+        });
+    }
+    let n = u32::try_from(lineup.len().max(1)).unwrap_or(1);
+    Ok(PreMatchClubDto {
+        club: club_dto(state, id),
+        is_user: usuario,
+        formation_id: escalacao.map_or_else(String::new, |e| e.formation.0.clone()),
+        average_strength: percentual(u16::try_from(soma / n).unwrap_or(u16::MAX)),
+        form: sequencia(world, id),
+        lineup,
+    })
+}
+
+/// Os ultimos [`SEQUENCIA`] jogos do clube na temporada, do mais recente.
+fn sequencia(world: &World, clube: ClubId) -> ClubFormSummaryDto {
+    let mut jogos: Vec<_> = world
+        .partidas
+        .iter()
+        .filter(|(_, f)| {
+            f.data.year() == world.data.year()
+                && f.data <= world.data
+                && (f.mandante == clube || f.visitante == clube)
+        })
+        .filter_map(|(id, f)| Some((id, f, f.resultado?)))
+        .collect();
+    jogos.sort_by_key(|(id, f, _)| std::cmp::Reverse((f.data, id.0)));
+    let results = jogos
+        .into_iter()
+        .take(SEQUENCIA)
+        .map(|(id, f, r)| {
+            let home = f.mandante == clube;
+            let (goals_for, goals_against, adversario) = if home {
+                (r.gols_mandante, r.gols_visitante, f.visitante)
+            } else {
+                (r.gols_visitante, r.gols_mandante, f.mandante)
+            };
+            FormResultDto {
+                match_id: id.0,
+                date: format_date(f.data),
+                opponent: nome_clube(world, adversario),
+                home,
+                goals_for,
+                goals_against,
+                outcome: match goals_for.cmp(&goals_against) {
+                    std::cmp::Ordering::Greater => FormOutcomeDto::Win,
+                    std::cmp::Ordering::Equal => FormOutcomeDto::Draw,
+                    std::cmp::Ordering::Less => FormOutcomeDto::Loss,
+                },
+            }
+        })
+        .collect();
+    ClubFormSummaryDto { results }
+}
 
 /// Linha do extrato de nota de um atleta, com pontos inteiros e de exibicao.
 #[derive(Clone, Debug, PartialEq)]

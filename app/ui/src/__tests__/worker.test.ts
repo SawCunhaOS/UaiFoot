@@ -47,10 +47,12 @@ describe('worker.ts (dispatch, fallback views e mapeamento de erros)', () => {
       'dismissal',
       'squad',
       'tactics',
+      'preMatch',
     ] as const) {
       const raw = fallbackViewJson(JSON.stringify(key));
       expect(() => JSON.parse(raw)).not.toThrow();
     }
+    expect(JSON.parse(fallbackViewJson('"preMatch"'))).toBeNull();
     expect(JSON.parse(fallbackViewJson('"tactics"'))).toEqual({
       clubId: null,
       grid: [],

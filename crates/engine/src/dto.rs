@@ -320,6 +320,8 @@ pub enum UserCommandDto {
     DefinirTatica {
         change: TacticChangeDto,
     },
+    /// O apito inicial da partida aberta no pre-jogo.
+    IniciarPartida,
     /// Aplica a escalacao automatica pela condicao.
     AplicarEscalacaoAutomatica,
     /// Poupa quem esta abaixo da condicao de rodizio.
@@ -584,6 +586,78 @@ pub struct TacticsPanelDto {
     pub rotation_threshold: u8,
 }
 
+/// Um atleta do XI no pre-jogo.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PreMatchPlayerDto {
+    pub player: TacticsPlayerDto,
+    /// Forca na posicao em que joga, `0..=100`.
+    pub overall: u8,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum FormOutcomeDto {
+    Win,
+    Draw,
+    Loss,
+}
+
+/// Um jogo encerrado, do ponto de vista do clube.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FormResultDto {
+    pub match_id: u32,
+    pub date: String,
+    pub opponent: String,
+    pub home: bool,
+    pub goals_for: u8,
+    pub goals_against: u8,
+    pub outcome: FormOutcomeDto,
+}
+
+/// A sequencia recente na temporada, do jogo mais novo ao mais antigo.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ClubFormSummaryDto {
+    pub results: Vec<FormResultDto>,
+}
+
+/// Um lado do confronto.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PreMatchClubDto {
+    pub club: crate::views::home::HomeClubDto,
+    pub is_user: bool,
+    pub formation_id: String,
+    /// Media da forca do XI na posicao, `0..=100`.
+    pub average_strength: u8,
+    pub form: ClubFormSummaryDto,
+    /// No adversario, o provavel XI.
+    pub lineup: Vec<PreMatchPlayerDto>,
+}
+
+/// O confronto da partida aberta do usuario.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PreMatchDto {
+    pub match_id: u32,
+    pub date: String,
+    /// Vazio em amistoso.
+    pub competition_name: String,
+    /// `grid[row][col]` das regras da partida.
+    pub grid: Vec<Vec<String>>,
+    pub home: PreMatchClubDto,
+    pub away: PreMatchClubDto,
+    /// A bola ja rolou.
+    pub started: bool,
+    /// A tela de tatica edita o time que vai a campo.
+    pub can_adjust: bool,
+    pub can_start: bool,
+    /// `ineligibleStarter` quando a escalacao definida barra o apito.
+    pub lineup_block_reason: Option<String>,
+}
+
 /// Por que o avanco parou depois de um passo (`None`: o dia fechou normalmente).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -673,9 +747,10 @@ pub fn match_step(
 /// thread do host chama isto uma vez por dia, o que da ao usuario o ponto de
 /// cancelamento entre os dias.
 pub fn advance_step(session: &mut GameSession) -> Result<AdvanceStepDto, EngineError> {
-    // ponytail: ate haver a tela da partida (Stories 7.6 e 7.7), avancar de novo
-    // no pre-jogo joga o dia ate o fim sem intervir
-    if session.dia_aberto().is_some() {
+    // no pre-jogo o avanco so devolve `preMatch`: o apito e `IniciarPartida`
+    // ponytail: ate a tela da rodada ao vivo (Story 7.7), avancar com a bola
+    // rolando joga o dia ate o fim sem intervir
+    if session.dia_aberto().is_some() && session.pre_jogo().is_none() {
         let fim = session.pular_partida()?;
         return Ok(passo_do_dia(session, Some(fim)));
     }
@@ -760,6 +835,7 @@ pub enum ViewKey {
     Dismissal,
     Squad,
     Tactics,
+    PreMatch,
 }
 
 /// View pura de metadados do motor/sessao (identica no desktop e na web).
@@ -841,6 +917,8 @@ pub struct ViewMap {
     pub dismissal: crate::views::career::DismissalView,
     pub squad: SquadView,
     pub tactics: TacticsBoardView,
+    /// `null` sem partida do usuario aberta.
+    pub pre_match: Option<PreMatchDto>,
 }
 
 /// A situacao de um atleta; a mais grave vence. A frase e montada na UI.
@@ -1067,6 +1145,12 @@ pub fn export_types() -> Types {
         .register::<NewGamePreview>()
         .register::<NewGameRequest>()
         .register::<UserCommandDto>()
+        .register::<PreMatchPlayerDto>()
+        .register::<FormOutcomeDto>()
+        .register::<FormResultDto>()
+        .register::<ClubFormSummaryDto>()
+        .register::<PreMatchClubDto>()
+        .register::<PreMatchDto>()
         .register::<AdvanceStopDto>()
         .register::<AdvanceTransitionDto>()
         .register::<AdvanceStepDto>()
@@ -1260,6 +1344,11 @@ pub fn serialize_view(
                     .map_err(<serde_json::Error as serde::ser::Error>::custom)?;
             serde_json::to_string(&view)
         }
+        ViewKey::PreMatch => {
+            let view = crate::views::match_live::pre_match_dto(session)
+                .map_err(<serde_json::Error as serde::ser::Error>::custom)?;
+            serde_json::to_string(&view)
+        }
         ViewKey::Squad => {
             let view = crate::views::squad::squad_dto(session.map(GameSession::sim_state))
                 .map_err(<serde_json::Error as serde::ser::Error>::custom)?;
@@ -1448,11 +1537,15 @@ pub fn apply_user_command_dto(
         UserCommandDto::EscolherClube { club_id } => session.send(UserCommand::EscolherClube {
             clube: ClubId(club_id),
         }),
-        // o comando fecha o dia: num dia de jogo do usuario, joga ate o fim
-        UserCommandDto::AvancarDia => match session.advance()? {
-            AdvanceOutcome::PreMatch(_) => session.pular_partida().map(|_| ()),
-            _ => Ok(()),
-        },
+        // como `advance_step`: so joga ate o fim com a bola ja rolando; num dia
+        // de jogo do usuario, para no pre-jogo
+        UserCommandDto::AvancarDia => {
+            if session.dia_aberto().is_some() && session.pre_jogo().is_none() {
+                session.pular_partida().map(drop)
+            } else {
+                session.advance().map(drop)
+            }
+        }
         UserCommandDto::DefinirNumero { player_id, numero } => {
             let clube = clube_do_usuario(session)?;
             session.send(UserCommand::DefinirNumero {
@@ -1472,6 +1565,7 @@ pub fn apply_user_command_dto(
                 definir_tatica(world, clube, regras, atual, change.into())
             })
         }
+        UserCommandDto::IniciarPartida => session.iniciar_partida().map(drop),
         UserCommandDto::AplicarEscalacaoAutomatica => {
             enviar_tatica(session, |world, clube, regras, atual| {
                 escalacao_automatica(world, clube, regras, &atual)

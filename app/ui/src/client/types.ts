@@ -18,6 +18,8 @@ export type {
   PlayerDrawerView,
   PotentialBandDto,
   BlockReasonDto,
+  PreMatchClubDto,
+  PreMatchDto,
   GridCellDto,
   LineupSwapDto,
   PlayStyleDto,

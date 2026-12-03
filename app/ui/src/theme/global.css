@@ -1805,3 +1805,40 @@ button.uaifoot-player-link:hover {
 .uaifoot-bench .uaifoot-btn {
   min-height: 44px;
 }
+
+.uaifoot-prematch {
+  display: grid;
+  gap: var(--space-md);
+}
+
+.uaifoot-prematch-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-md);
+  align-items: start;
+}
+
+@media (max-width: 1120px) {
+  .uaifoot-prematch-sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.uaifoot-prematch-side {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.uaifoot-prematch-side .uaifoot-pitch-cell {
+  min-height: 44px;
+  font-size: var(--text-sm);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.uaifoot-prematch-form {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

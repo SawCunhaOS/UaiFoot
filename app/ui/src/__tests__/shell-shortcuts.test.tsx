@@ -24,7 +24,9 @@ function createMockClient(overrides?: Partial<GameClient['jogo']>): GameClient {
       newGame: async () => undefined,
       send: async () => undefined,
       view: async (key: string) =>
-        (key === 'offers'
+        (key === 'preMatch'
+          ? null
+          : key === 'offers'
           ? {
               mode: null,
               currentDate: null,

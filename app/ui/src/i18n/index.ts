@@ -5,6 +5,7 @@ import careerPtBr from './pt-BR/career.json';
 import commonPtBr from './pt-BR/common.json';
 import inboxPtBr from './pt-BR/inbox.json';
 import inicioPtBr from './pt-BR/inicio.json';
+import matchPtBr from './pt-BR/match.json';
 import navPtBr from './pt-BR/nav.json';
 import novoJogoPtBr from './pt-BR/novoJogo.json';
 import playerPtBr from './pt-BR/player.json';
@@ -27,6 +28,7 @@ export const resources = {
     squad: squadPtBr,
     player: playerPtBr,
     tactics: tacticsPtBr,
+    match: matchPtBr,
   },
 } as const;
 
@@ -36,7 +38,7 @@ if (!i18n.isInitialized) {
     lng: 'pt-BR',
     fallbackLng: 'pt-BR',
     defaultNS: 'nav',
-    ns: ['nav', 'common', 'settings', 'novoJogo', 'inicio', 'propostas', 'inbox', 'career', 'calendar', 'squad', 'player', 'tactics'],
+    ns: ['nav', 'common', 'settings', 'novoJogo', 'inicio', 'propostas', 'inbox', 'career', 'calendar', 'squad', 'player', 'tactics', 'match'],
     interpolation: {
       escapeValue: false,
     },

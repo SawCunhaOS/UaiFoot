@@ -19,6 +19,7 @@ import { ErrorReportScreen } from '@/components/ErrorReportScreen';
 import { SwStatusBanners } from '@/components/SwStatusBanners';
 import { AdvanceToastBanner } from '@/components/AdvanceToastBanner';
 import { PlayerDrawer } from '@/components/PlayerDrawer';
+import { MatchDayBanner } from '@/components/MatchDayBanner';
 import { detectVersionBasepath } from '@/pwa/serviceWorker';
 import { FichaTecnicoStep } from '@/screens/ficha-tecnico/FichaTecnicoStep';
 import { NovoJogoWizard } from '@/screens/novo-jogo/NovoJogoWizard';
@@ -31,6 +32,7 @@ import { SavesScreen } from '@/screens/saves/SavesScreen';
 import { ConfiguracoesScreen } from '@/screens/configuracoes/ConfiguracoesScreen';
 import { FimTemporadaScreen } from '@/screens/fim-temporada/FimTemporadaScreen';
 import { DemissaoScreen } from '@/screens/demissao/DemissaoScreen';
+import { PreMatchScreen } from '@/screens/partida/PreMatchScreen';
 import { TaticaScreen } from '@/screens/tatica/TaticaScreen';
 import { ElencoScreen } from '@/screens/elenco/ElencoScreen';
 import { TelaInicialScreen } from '@/screens/tela-inicial/TelaInicialScreen';
@@ -209,7 +211,12 @@ const REGISTERED_MANAGEMENT_PATHS = new Set<string>([
 
 function AppShellLayout() {
   const advance = useAdvance();
-  return <AppShell availableRoutes={REGISTERED_MANAGEMENT_PATHS} advance={advance} />;
+  return (
+    <AppShell availableRoutes={REGISTERED_MANAGEMENT_PATHS} advance={advance}>
+      <MatchDayBanner />
+      <Outlet />
+    </AppShell>
+  );
 }
 
 const rootRoute = createRootRoute({
@@ -291,12 +298,9 @@ const partidaRoute = createRoute({
   beforeLoad: requireActiveCareerSession,
   component: function MatchRouteComponent() {
     const { matchId } = partidaRoute.useParams();
-    const { t } = useTranslation('nav');
     return (
       <MatchShell matchId={matchId}>
-        <section className="uaifoot-card" data-testid="live-match-view">
-          <p className="uaifoot-muted">{t('matchShell.emptyState')}</p>
-        </section>
+        <PreMatchScreen matchId={matchId} />
       </MatchShell>
     );
   },

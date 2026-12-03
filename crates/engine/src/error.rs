@@ -34,6 +34,8 @@ pub enum EngineError {
     MatchInProgress,
     #[error("nao ha partida aberta")]
     NoOpenMatch,
+    #[error("escalacao invalida para o apito: {0}")]
+    InvalidLineup(&'static str),
     #[error("calibragem invalida: {0}")]
     CalibrationInvalid(String),
 }

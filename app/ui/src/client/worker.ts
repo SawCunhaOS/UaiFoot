@@ -326,6 +326,8 @@ export function fallbackViewJson(keyJson: string): string {
       });
     case 'tactics':
       return JSON.stringify({ clubId: null, grid: [], players: [], panel: null });
+    case 'preMatch':
+      return 'null';
     case 'squad':
       return JSON.stringify({ clubId: null, clubName: null, professionals: [], youth: [] });
     default:

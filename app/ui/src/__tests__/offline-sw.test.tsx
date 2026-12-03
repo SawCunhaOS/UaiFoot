@@ -31,15 +31,17 @@ function createMockClient(): GameClient {
       player: async () => ({}) as never,
       newGame: async () => undefined,
       send: async () => undefined,
-      view: async () =>
-        ({
-          currentDate: null,
-          club: null,
-          nextMatch: null,
-          confidence: null,
-          mainStandings: null,
-          feed: [],
-        }) as never,
+      view: async (key: string) =>
+        (key === 'preMatch'
+          ? null
+          : {
+              currentDate: null,
+              club: null,
+              nextMatch: null,
+              confidence: null,
+              mainStandings: null,
+              feed: [],
+            }) as never,
       viewRaw: async () => '{}',
     },
     saves: {

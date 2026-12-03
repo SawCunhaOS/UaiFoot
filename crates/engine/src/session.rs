@@ -14,6 +14,7 @@ use uaifoot_core::{
 use uaifoot_core::{AtributosTecnico, Licenca, Money, NationId, Prelecao, Pretensoes};
 use uaifoot_save::{ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveFile};
 
+use crate::views::match_live::escalacao_bloqueada;
 use crate::views::tactics_view;
 use crate::{EngineError, FichaDto};
 
@@ -132,12 +133,59 @@ impl GameSession {
         self.state.world.dia_aberto.as_deref()
     }
 
+    /// O dia aberto enquanto a bola nao rolou: o pre-jogo.
+    pub fn pre_jogo(&self) -> Option<&DiaAberto> {
+        self.dia_aberto().filter(|d| {
+            d.passos == 0
+                && d.do_usuario()
+                    .and_then(|s| s.usuario.as_ref())
+                    .is_none_or(|u| u.pendente.is_none() && u.decisoes.is_empty())
+        })
+    }
+
+    /// O apito inicial: joga o primeiro passo do dia aberto no pre-jogo. Recusa
+    /// com [`EngineError::InvalidLineup`] se a escalacao definida pelo usuario
+    /// tem titular que nao pode jogar.
+    pub fn iniciar_partida(&mut self) -> Result<MatchStepOutcome, EngineError> {
+        let Some(dia) = self.pre_jogo() else {
+            return Err(match self.dia_aberto() {
+                Some(_) => EngineError::MatchInProgress,
+                None => EngineError::NoOpenMatch,
+            });
+        };
+        if escalacao_bloqueada(&self.state.world, dia)?.is_some() {
+            return Err(EngineError::InvalidLineup(
+                "ha titular suspenso, lesionado ou indisponivel",
+            ));
+        }
+        self.match_step(MatchStepUntil::Minutes(1))
+    }
+
     /// Enfileira um comando do usuario, consumido no proximo [`Self::advance`].
     /// Um [`UserCommand::AoVivo`] vale na hora, no minuto atual da partida
     /// aberta; com ela aberta, so ele e aceito (o pos-jogo pode invalidar o que
-    /// entrasse na fila).
+    /// entrasse na fila), alem de [`UserCommand::DefinirEscalacao`] no
+    /// pre-jogo, que vale na hora e reinscreve as partidas do dia.
     pub fn send(&mut self, comando: UserCommand) -> Result<(), EngineError> {
         let stamp = self.stamp();
+        if let UserCommand::DefinirEscalacao { clube, escalacao } = &comando
+            && let Some(dia) = self.pre_jogo()
+        {
+            let escrita = Command::DefinirEscalacao {
+                clube: *clube,
+                escalacao: escalacao.clone(),
+            };
+            let (partida, eventos) = (dia.partida, dia.eventos_do_dia.clone());
+            let mut world = self.state.world.clone();
+            apply(&mut world, escrita)?;
+            let seed = self.state.opcoes_fixas.seed;
+            let dia = DiaAberto::abrir(&world, seed, partida, eventos)?.ok_or(
+                EngineError::InvalidLineup("a partida nao comeca com esta escalacao"),
+            )?;
+            apply(&mut world, Command::GravarDiaAberto(Some(Box::new(dia))))?;
+            self.commit(world, stamp, ReplayAction::Send(comando));
+            return Ok(());
+        }
         let base = self.new_base();
         let escrita = match &comando {
             UserCommand::AoVivo(_) if self.dia_aberto().is_none() => {

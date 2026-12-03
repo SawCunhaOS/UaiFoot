@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 
-use uaifoot_core::{EventKind, PlayerId, Reacao, run_day};
+use uaifoot_core::{EventKind, MatchResult, PlayerId, Reacao, run_day};
 
 use super::*;
 use crate::dto::{self, AdvanceStopDto, MatchStepOutcomeDto, MatchStepUntilDto, UserCommandDto};
@@ -127,6 +127,12 @@ fn session_live_match_pre_match_stops_before_match_day() -> TestResult {
     let sai = time.jogadores.last().ok_or("sem titular")?.id;
     let entra = time.banco.first().ok_or("sem banco")?.id;
     assert!(ao_vivo(&mut s, ComandoAoVivo::Substituir { sai, entra }).is_err());
+    assert!(ao_vivo(&mut s, ComandoAoVivo::Postura(Posture::Ofensiva)).is_err());
+    let tatica = ComandoAoVivo::Tatica {
+        formacao: FormationId("4-4-2".to_owned()),
+        estilos: Vec::new(),
+    };
+    assert!(ao_vivo(&mut s, tatica).is_err());
     assert_eq!(
         (s.content_hash()?, s.replay_entries().len()),
         (hash, entradas)
@@ -408,12 +414,21 @@ fn session_live_match_dto_advance_stops_then_closes_the_day() -> TestResult {
     assert_eq!(pre.match_id, s.dia_aberto().map(|d| d.partida.0));
     assert!(pre.match_id.is_some() && !pre.autosave_due);
     assert_eq!(s.sim_state().world.data, data);
+    // no pre-jogo, avancar de novo so devolve a mesma parada
+    assert_eq!(dto::advance_step(&mut s)?, pre);
+    dto::apply_user_command_dto(&mut s, UserCommandDto::IniciarPartida)?;
     let fim = dto::advance_step(&mut s)?;
     assert!(s.dia_aberto().is_none());
     assert_eq!((fim.match_id, s.sim_state().world.data), (None, amanha));
 
-    // o comando `AvancarDia` fecha o dia
+    // `AvancarDia` para no pre-jogo e so fecha o dia com a bola rolando
     let mut s = GameSession::from_sim_state(antes);
+    for _ in 0..2 {
+        dto::apply_user_command_dto(&mut s, UserCommandDto::AvancarDia)?;
+        assert!(s.pre_jogo().is_some());
+        assert_eq!(s.sim_state().world.data, data);
+    }
+    s.iniciar_partida()?;
     dto::apply_user_command_dto(&mut s, UserCommandDto::AvancarDia)?;
     assert!(s.dia_aberto().is_none());
     assert_eq!(s.sim_state().world.data, amanha);
@@ -450,4 +465,352 @@ fn session_live_match_dto_step_maps_every_outcome() -> TestResult {
             _ => {}
         }
     }
+}
+
+fn pre_jogo_view(s: &GameSession) -> Result<dto::PreMatchDto, Box<dyn Error>> {
+    Ok(crate::views::match_live::pre_match_dto(Some(s))?.ok_or("sem pre-jogo")?)
+}
+
+#[test]
+fn pre_match_view_is_a_deterministic_read_only_projection() -> TestResult {
+    let (s, antes) = em_pre_jogo(42)?;
+    let hash = s.content_hash()?;
+    let view = pre_jogo_view(&s)?;
+    assert_eq!(view, pre_jogo_view(&s)?);
+    assert_eq!(s.content_hash()?, hash);
+    assert_eq!(Some(view.match_id), s.dia_aberto().map(|d| d.partida.0));
+    assert!(!view.started && view.can_start && view.can_adjust);
+    assert_eq!(view.lineup_block_reason, None);
+    assert!(view.home.is_user != view.away.is_user);
+    for lado in [&view.home, &view.away] {
+        assert_eq!(lado.lineup.len(), 11);
+        assert!(!lado.formation_id.is_empty());
+        let soma: u32 = lado.lineup.iter().map(|p| u32::from(p.overall)).sum();
+        // media dos pontos-base arredondada: a um ponto da media dos arredondados
+        assert!(u32::from(lado.average_strength).abs_diff(soma / 11) <= 1);
+        assert!(lado.form.results.len() <= 5);
+        let datas: Vec<_> = lado.form.results.iter().map(|r| &r.date).collect();
+        assert!(datas.windows(2).all(|d| d[0] >= d[1]));
+    }
+    // o primeiro jogo da temporada nao tem historico
+    assert!(view.home.form.results.is_empty() && view.away.form.results.is_empty());
+    let json = dto::serialize_view(Some(&s), dto::ViewKey::PreMatch)?;
+    assert!(json.contains("\"averageStrength\""));
+    let fora = GameSession::from_sim_state(antes);
+    assert_eq!(
+        dto::serialize_view(Some(&fora), dto::ViewKey::PreMatch)?,
+        "null"
+    );
+    Ok(())
+}
+
+#[test]
+fn pre_match_form_lists_the_last_five_of_the_season() -> TestResult {
+    let (s, _) = em_pre_jogo(42)?;
+    let aberta = s.dia_aberto().ok_or("sem dia")?.partida;
+    let mut state = s.sim_state().clone();
+    let hoje = state.world.data;
+    let meu = ClubId(0);
+    let outros: Vec<MatchId> = state
+        .world
+        .partidas
+        .iter()
+        .filter(|&(id, _)| id != aberta)
+        .map(|(id, _)| id)
+        .take(6)
+        .collect();
+    assert_eq!(outros.len(), 6);
+    for (i, &id) in (0u8..).zip(&outros) {
+        let f = state.world.partidas.get_mut(id)?;
+        // alterna o mando do clube do usuario
+        (f.mandante, f.visitante) = if i % 2 == 0 {
+            (meu, ClubId(1))
+        } else {
+            (ClubId(1), meu)
+        };
+        // o mandante marca `i`, o visitante 3
+        f.data = hoje.add_days(i32::from(i) - 7)?;
+        f.resultado = Some(MatchResult {
+            gols_mandante: i,
+            gols_visitante: 3,
+            acrescimos: [0, 0],
+            penaltis: None,
+            vencedor_desempate: None,
+        });
+    }
+    let meu_lado = |state: &SimState| -> Result<dto::PreMatchClubDto, Box<dyn Error>> {
+        let view = pre_jogo_view(&GameSession::from_sim_state(state.clone()))?;
+        Ok(if view.home.is_user {
+            view.home
+        } else {
+            view.away
+        })
+    };
+    let ids = |lado: &dto::PreMatchClubDto| -> Vec<u32> {
+        lado.form.results.iter().map(|r| r.match_id).collect()
+    };
+    let lado = meu_lado(&state)?;
+    let mut esperados: Vec<u32> = outros.iter().rev().map(|id| id.0).collect();
+    assert_eq!(ids(&lado), esperados[..5]);
+    for r in &lado.form.results {
+        let f = state.world.partidas.get(MatchId(r.match_id))?;
+        let gols = f.resultado.ok_or("sem placar")?;
+        assert_eq!(r.home, f.mandante == meu);
+        let meus = if r.home {
+            gols.gols_mandante
+        } else {
+            gols.gols_visitante
+        };
+        let (deles, adversario) = if r.home {
+            (gols.gols_visitante, f.visitante)
+        } else {
+            (gols.gols_mandante, f.mandante)
+        };
+        assert_eq!((r.goals_for, r.goals_against), (meus, deles));
+        let clube = state.world.clubes.get(adversario)?;
+        assert_eq!(r.opponent, state.world.nomes.get(clube.nome)?);
+        let esperado = match r.goals_for.cmp(&r.goals_against) {
+            std::cmp::Ordering::Greater => dto::FormOutcomeDto::Win,
+            std::cmp::Ordering::Equal => dto::FormOutcomeDto::Draw,
+            std::cmp::Ordering::Less => dto::FormOutcomeDto::Loss,
+        };
+        assert_eq!(r.outcome, esperado);
+    }
+    // jogo de outra temporada sai da sequencia
+    let novo = *outros.last().ok_or("sem jogo")?;
+    state.world.partidas.get_mut(novo)?.data = hoje.add_days(-400)?;
+    esperados.remove(0);
+    assert_eq!(ids(&meu_lado(&state)?), esperados);
+    Ok(())
+}
+
+#[test]
+fn pre_match_lineup_change_applies_at_once_blocks_and_replays() -> TestResult {
+    let (mut s, _) = em_pre_jogo(42)?;
+    let meu = |v: dto::PreMatchDto| if v.home.is_user { v.home } else { v.away };
+    let antes = meu(pre_jogo_view(&s)?);
+    let a = &antes.lineup[1].player;
+    let posicao = |p: &dto::TacticsPlayerDto| p.slot.as_ref().map(|s| s.pos.clone());
+    let b = antes.lineup[2..]
+        .iter()
+        .map(|p| &p.player)
+        .find(|p| posicao(p) != posicao(a))
+        .ok_or("XI de uma posicao so")?;
+    let (pos_a, pos_b) = (posicao(a), posicao(b));
+    let (a, b, destino) = (a.id, b.id, b.slot.as_ref().and_then(|s| s.cell));
+    dto::apply_user_command_dto(
+        &mut s,
+        UserCommandDto::DefinirEscalacao {
+            player_id: a,
+            cell: destino,
+        },
+    )?;
+    assert!(s.pre_jogo().is_some(), "o pre-jogo segue aberto");
+    let depois = meu(pre_jogo_view(&s)?);
+    let celula = |lado: &dto::PreMatchClubDto, id| {
+        let p = lado.lineup.iter().find(|p| p.player.id == id);
+        p.and_then(|p| p.player.slot.as_ref()).and_then(|s| s.cell)
+    };
+    assert_eq!(celula(&depois, a), destino);
+    assert_eq!(celula(&depois, b), celula(&antes, a));
+    // os inscritos da partida ja sao os novos: cada um na posicao do outro
+    let lado = estado(&s)?.usuario.as_ref().ok_or("sem usuario")?.lado;
+    for (id, esperada) in [(a, pos_b), (b, pos_a)] {
+        let em_campo = estado(&s)?.times[lado]
+            .jogadores
+            .iter()
+            .find(|j| j.id.0 == id)
+            .ok_or("fora de campo")?;
+        assert_eq!(
+            Some(format!("{:?}", em_campo.posicao).to_uppercase()),
+            esperada
+        );
+    }
+    // tatica e rodizio tambem valem no pre-jogo
+    dto::apply_user_command_dto(
+        &mut s,
+        UserCommandDto::DefinirTatica {
+            change: dto::TacticChangeDto::Postura {
+                posture: dto::PostureDto::Ofensiva,
+            },
+        },
+    )?;
+    dto::apply_user_command_dto(&mut s, UserCommandDto::AplicarRodizio)?;
+    assert!(s.pre_jogo().is_some());
+    let gravada = s
+        .sim_state()
+        .world
+        .clubes
+        .get(ClubId(0))?
+        .escalacao
+        .as_ref();
+    assert_eq!(gravada.map(|e| e.posture), Some(Posture::Ofensiva));
+    // outros comandos seguem recusados
+    let fila = s.send(UserCommand::Registrar { codigo: 1 });
+    assert!(matches!(fila, Err(EngineError::MatchInProgress)));
+
+    // um titular da definida se lesiona: o apito e barrado, sem mudar nada
+    let mut state = s.sim_state().clone();
+    let estado_do_atleta = &mut state.world.jogadores.get_mut(PlayerId(a))?.estado;
+    (estado_do_atleta.lesao, estado_do_atleta.lesao_desde) = (5, None);
+    let mut barrado = GameSession::from_sim_state(state);
+    let view = pre_jogo_view(&barrado)?;
+    assert!(!view.can_start);
+    assert_eq!(
+        view.lineup_block_reason.as_deref(),
+        Some("ineligibleStarter")
+    );
+    let lado = meu(view);
+    let lesionado = lado.lineup.iter().find(|p| p.player.id == a);
+    assert!(lesionado.is_some_and(|p| p.player.block.is_some()));
+    let hash = barrado.content_hash()?;
+    let apito = dto::apply_user_command_dto(&mut barrado, UserCommandDto::IniciarPartida);
+    assert!(matches!(apito, Err(EngineError::InvalidLineup(_))));
+    assert_eq!(barrado.content_hash()?, hash);
+    // a escalacao automatica corrige e libera
+    dto::apply_user_command_dto(&mut barrado, UserCommandDto::AplicarEscalacaoAutomatica)?;
+    assert!(pre_jogo_view(&barrado)?.can_start);
+
+    // com a bola rolando, a escalacao volta a ser recusada
+    s.iniciar_partida()?;
+    assert!(s.pre_jogo().is_none() && pre_jogo_view(&s)?.started);
+    assert!(matches!(
+        s.iniciar_partida(),
+        Err(EngineError::MatchInProgress)
+    ));
+    let tarde = dto::apply_user_command_dto(&mut s, UserCommandDto::AplicarEscalacaoAutomatica);
+    assert!(matches!(tarde, Err(EngineError::MatchInProgress)));
+    s.pular_partida()?;
+    assert!(matches!(s.iniciar_partida(), Err(EngineError::NoOpenMatch)));
+    // o log reproduz a mudanca feita no pre-jogo
+    let bytes = s.save()?;
+    assert_eq!(
+        replay(uaifoot_save::decode(&bytes)?)?.content_hash()?,
+        s.content_hash()?
+    );
+    Ok(())
+}
+
+fn lesionar(state: &mut SimState, id: PlayerId) -> TestResult {
+    let estado = &mut state.world.jogadores.get_mut(id)?.estado;
+    (estado.lesao, estado.lesao_desde) = (5, None);
+    Ok(())
+}
+
+/// O pre-jogo com a escalacao inscrita gravada como a definida do usuario, e o
+/// lado dele.
+fn com_definida(seed: u64) -> Result<(SimState, usize), Box<dyn Error>> {
+    let (s, _) = em_pre_jogo(seed)?;
+    let lado = estado(&s)?.usuario.as_ref().ok_or("sem usuario")?.lado;
+    let inscritos = &s.dia_aberto().ok_or("sem dia")?.inscritos[lado];
+    let (clube, tatica) = (inscritos.clube, inscritos.tatica.clone());
+    let mut state = s.sim_state().clone();
+    state.world.clubes.get_mut(clube)?.escalacao = Some(tatica.ok_or("sem XI")?);
+    Ok((state, lado))
+}
+
+#[test]
+fn pre_match_first_minute_injury_answer_does_not_return_to_pre_match() -> TestResult {
+    let (s, _) = em_pre_jogo(42)?;
+    let lado = estado(&s)?.usuario.as_ref().ok_or("sem usuario")?.lado;
+    let lesionado = estado(&s)?.times[lado]
+        .jogadores
+        .last()
+        .ok_or("sem titular")?
+        .id;
+    // a pausa do primeiro minuto: nenhum passo contado, a lesao pendente
+    let mut state = s.sim_state().clone();
+    let dia = state.world.dia_aberto.as_mut().ok_or("sem dia")?;
+    let partida = dia.partida;
+    dia.jogos
+        .iter_mut()
+        .find(|j| j.partida == partida)
+        .and_then(|j| j.estado.as_mut()?.usuario.as_mut())
+        .ok_or("sem usuario")?
+        .pendente = Some((lesionado, 3));
+    let mut s = GameSession::from_sim_state(state);
+    assert!(s.pre_jogo().is_none());
+    ao_vivo(
+        &mut s,
+        ComandoAoVivo::SeguirNoSacrificio { jogador: lesionado },
+    )?;
+    assert_eq!(s.dia_aberto().ok_or("sem dia")?.passos, 0);
+    assert!(s.pre_jogo().is_none());
+    assert!(matches!(
+        s.iniciar_partida(),
+        Err(EngineError::MatchInProgress)
+    ));
+    let tarde = dto::apply_user_command_dto(&mut s, UserCommandDto::AplicarEscalacaoAutomatica);
+    assert!(matches!(tarde, Err(EngineError::MatchInProgress)));
+    assert_eq!(dto::advance_step(&mut s)?.match_id, None);
+    assert!(s.dia_aberto().is_none());
+    Ok(())
+}
+
+#[test]
+fn pre_match_opponent_lineup_never_exposes_a_block() -> TestResult {
+    let (s, _) = em_pre_jogo(42)?;
+    let lado = estado(&s)?.usuario.as_ref().ok_or("sem usuario")?.lado;
+    let rival = &s.dia_aberto().ok_or("sem dia")?.inscritos[1 - lado];
+    let id = rival.titulares.last().ok_or("sem XI")?.1;
+    let mut state = s.sim_state().clone();
+    lesionar(&mut state, id)?;
+    let view = pre_jogo_view(&GameSession::from_sim_state(state))?;
+    let adversario = if view.home.is_user {
+        view.away
+    } else {
+        view.home
+    };
+    assert!(adversario.lineup.iter().any(|p| p.player.id == id.0));
+    assert!(adversario.lineup.iter().all(|p| p.player.block.is_none()));
+    Ok(())
+}
+
+#[test]
+fn pre_match_uncorrectable_squad_may_kick_off() -> TestResult {
+    let (mut state, lado) = com_definida(42)?;
+    let dia = state.world.dia_aberto.as_ref().ok_or("sem dia")?;
+    let clube = dia.inscritos[lado].clube;
+    let titular = dia.inscritos[lado].titulares.last().ok_or("sem XI")?.1;
+    let elenco = state.world.clubes.get(clube)?.profissionais.clone();
+    // sobram dez aptos, e um titular esta entre os lesionados
+    let mut aptos = 0;
+    for id in elenco {
+        if id != titular && aptos < 10 {
+            aptos += 1;
+        } else {
+            lesionar(&mut state, id)?;
+        }
+    }
+    let mut s = GameSession::from_sim_state(state);
+    let view = pre_jogo_view(&s)?;
+    assert!(view.can_start);
+    assert_eq!(view.lineup_block_reason, None);
+    s.iniciar_partida()?;
+    Ok(())
+}
+
+#[test]
+fn pre_match_side_that_is_not_the_contracted_club_is_not_blocked() -> TestResult {
+    let (mut state, lado) = com_definida(42)?;
+    let dia = state.world.dia_aberto.as_mut().ok_or("sem dia")?;
+    let partida = dia.partida;
+    // o usuario no comando do outro lado, como numa selecao
+    let outro = dia.inscritos[1 - lado].clone();
+    dia.jogos
+        .iter_mut()
+        .find(|j| j.partida == partida)
+        .and_then(|j| j.estado.as_mut()?.usuario.as_mut())
+        .ok_or("sem usuario")?
+        .lado = 1 - lado;
+    let definida = outro.tatica.ok_or("sem XI")?;
+    let id = definida.starters.last().ok_or("sem XI")?.jogador;
+    state.world.clubes.get_mut(outro.clube)?.escalacao = Some(definida);
+    lesionar(&mut state, id)?;
+    let mut s = GameSession::from_sim_state(state);
+    let view = pre_jogo_view(&s)?;
+    assert!(!view.can_adjust && view.can_start);
+    assert_eq!(view.lineup_block_reason, None);
+    s.iniciar_partida()?;
+    Ok(())
 }

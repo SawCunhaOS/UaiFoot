@@ -121,20 +121,7 @@ fn tactics_board(world: &World, clube: ClubId) -> Result<TacticsBoardView, Engin
     let linha = |id: PlayerId, slot| -> Result<TacticsPlayerDto, EngineError> {
         let player = world.jogadores.get(id)?;
         let estado = &player.estado;
-        let vale = |desde: Option<_>| desde.is_none_or(|d| d <= world.data);
-        let block = if elegivel(world, clube, id)? {
-            None
-        } else if !club.profissionais.contains(&id) && !club.juniores.contains(&id) {
-            Some(BlockReasonDto::ForaDoClube)
-        } else if estado.lesao > 0 && vale(estado.lesao_desde) {
-            Some(BlockReasonDto::Lesionado { dias: estado.lesao })
-        } else if estado.suspensao > 0 && vale(estado.suspensao_desde) {
-            Some(BlockReasonDto::Suspenso {
-                jogos: estado.suspensao,
-            })
-        } else {
-            Some(BlockReasonDto::Convocado)
-        };
+        let block = bloqueio(world, clube, id)?;
         Ok(TacticsPlayerDto {
             id: id.0,
             name: world.nomes.get(player.nome)?.to_owned(),
@@ -161,13 +148,9 @@ fn tactics_board(world: &World, clube: ClubId) -> Result<TacticsBoardView, Engin
                         row: c.row,
                     }),
                     pos: codigo(posicao),
-                    familiarity: match familiaridade {
-                        Familiarity::Natural => FamiliarityDto::Natural,
-                        Familiarity::Adaptado => FamiliarityDto::Adaptado,
-                        Familiarity::Improvisado => FamiliarityDto::Improvisado,
-                    },
+                    familiarity: familiaridade_dto(familiaridade),
                     // de pontos-base para %, ao inteiro mais proximo
-                    loss_percent: ((u32::from(bps) + 50) / 100) as u8,
+                    loss_percent: percentual(bps),
                 }
             });
         players.push(linha(titular.lugar.jogador, slot)?);
@@ -194,7 +177,47 @@ fn tactics_board(world: &World, clube: ClubId) -> Result<TacticsBoardView, Engin
     })
 }
 
-fn codigo(p: Position) -> String {
+/// Por que `id` nao pode jogar por `clube` hoje; `None`: pode.
+pub(crate) fn bloqueio(
+    world: &World,
+    clube: ClubId,
+    id: PlayerId,
+) -> Result<Option<BlockReasonDto>, EngineError> {
+    if elegivel(world, clube, id)? {
+        return Ok(None);
+    }
+    let club = world.clubes.get(clube)?;
+    let estado = &world.jogadores.get(id)?.estado;
+    let vale = |desde: Option<_>| desde.is_none_or(|d| d <= world.data);
+    Ok(Some(
+        if !club.profissionais.contains(&id) && !club.juniores.contains(&id) {
+            BlockReasonDto::ForaDoClube
+        } else if estado.lesao > 0 && vale(estado.lesao_desde) {
+            BlockReasonDto::Lesionado { dias: estado.lesao }
+        } else if estado.suspensao > 0 && vale(estado.suspensao_desde) {
+            BlockReasonDto::Suspenso {
+                jogos: estado.suspensao,
+            }
+        } else {
+            BlockReasonDto::Convocado
+        },
+    ))
+}
+
+pub(crate) fn familiaridade_dto(f: Familiarity) -> FamiliarityDto {
+    match f {
+        Familiarity::Natural => FamiliarityDto::Natural,
+        Familiarity::Adaptado => FamiliarityDto::Adaptado,
+        Familiarity::Improvisado => FamiliarityDto::Improvisado,
+    }
+}
+
+/// Pontos-base arredondados para `0..=100`.
+pub(crate) fn percentual(bps: u16) -> u8 {
+    ((u32::from(bps) + 50) / 100).min(100) as u8
+}
+
+pub(crate) fn codigo(p: Position) -> String {
     format!("{p:?}").to_uppercase()
 }
 

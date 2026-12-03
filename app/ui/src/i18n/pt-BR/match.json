@@ -1,0 +1,47 @@
+{
+  "pre": {
+    "loading": "Carregando o confronto...",
+    "error": {
+      "title": "Não foi possível carregar o pré-jogo",
+      "body": "Tente ler o confronto de novo.",
+      "retry": "Tentar de novo"
+    },
+    "noMatch": "Nenhuma partida em andamento.",
+    "goHome": "Voltar ao Início",
+    "started": "A bola está rolando.",
+    "playToEnd": "Jogar até o fim",
+    "friendly": "Amistoso",
+    "home": "Mandante",
+    "away": "Visitante",
+    "formation": "Formação",
+    "noLineup": "Sem escalação",
+    "averageStrength": "Força média",
+    "lastGames": "Últimos 5 jogos",
+    "noHistory": "Sem jogos nesta temporada.",
+    "outcome": {
+      "win": "Vitória",
+      "draw": "Empate",
+      "loss": "Derrota"
+    },
+    "resultHome": "{{score}} {{opponent}} (em casa, {{date}})",
+    "resultAway": "{{score}} {{opponent}} (fora, {{date}})",
+    "myLineup": "Sua escalação",
+    "probableLineup": "Provável escalação adversária",
+    "pitchOf": "{{lineup}}: {{club}}",
+    "playerStrength": "Força {{value}}",
+    "adjustTactics": "Ajustar tática",
+    "start": "Iniciar",
+    "blocked": "Não dá para iniciar: há titulares que não podem jogar:",
+    "fixLineup": "Corrigir na Tática",
+    "rejected": {
+      "title": "A partida não começou",
+      "body": "O motor recusou o apito inicial. Confira a escalação."
+    }
+  },
+  "banner": {
+    "pre": "Dia de jogo: até o fim da partida, só a escalação e a tática podem mudar.",
+    "locked": "Dia de jogo: até o fim da partida, nada pode mudar na gestão.",
+    "started": "Partida em andamento: nada pode mudar na gestão até o fim.",
+    "back": "Voltar à partida"
+  }
+}

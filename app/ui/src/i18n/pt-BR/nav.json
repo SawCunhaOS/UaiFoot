@@ -52,8 +52,7 @@
     "progressStarting": "Preparando o avanço...",
     "autosaved": "Jogo salvo automaticamente.",
     "autosaveFailed": "Não foi possível gravar o autosave.",
-    "failed": "Não foi possível avançar o tempo.",
-    "preMatch": "Dia de jogo: avance de novo para jogar a partida."
+    "failed": "Não foi possível avançar o tempo."
   },
   "shortcuts": {
     "modalTitle": "Atalhos de teclado",
@@ -73,8 +72,7 @@
     "liveBadge": "AO VIVO",
     "title": "Partida ao vivo",
     "matchLabel": "Partida {{id}}",
-    "backToManagement": "Voltar à gestão",
-    "emptyState": "Nenhuma partida em andamento."
+    "backToManagement": "Voltar à gestão"
   },
   "routes": {
     "back": "Voltar",

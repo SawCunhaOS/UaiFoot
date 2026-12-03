@@ -64,9 +64,10 @@ function renderShell(
 ) {
   useSessionStore.setState({ hasSave: true, activeClub: { id: '1', name: 'Jatobá Rubro' }, currentDate: '--' });
   const home = opts.noMatch ? { ...HOME, nextMatch: null } : HOME;
-  const view = vi.fn(async (key: ViewKey) =>
-    key === 'inbox' ? inboxView(opts.blockingCount ?? 0, opts.pendingCount) : home,
-  );
+  const view = vi.fn(async (key: ViewKey) => {
+    if (key === 'preMatch') return null;
+    return key === 'inbox' ? inboxView(opts.blockingCount ?? 0, opts.pendingCount) : home;
+  });
   const grade = vi.fn(async () => ({ today: null }));
   const client = {
     jogo: { view, calendar: grade, advanceStep: opts.advanceStep ?? calendar(), autosave: opts.autosave },
@@ -167,19 +168,24 @@ describe('Avançar o tempo (Story 6.10)', () => {
     expect(screen.getByText('O avanço parou: há pendências urgentes na Caixa de entrada.')).toBeInTheDocument();
   });
 
-  it('dia de jogo para o avanço com aviso, sem contar o dia nem navegar', async () => {
+  it('dia de jogo para o avanço e abre o pré-jogo, sem contar o dia', async () => {
     const advanceStep = vi.fn(async () => day(1, { stop: 'preMatch', matchId: 1 }));
-    const { router, invalidate } = renderShell({ advanceStep });
-    // segura o refresh final para o modal ficar aberto com a contagem (zero dias: "preparando")
-    const refresh = deferred<void>();
-    invalidate.mockImplementation(() => refresh.promise);
+    const { router } = renderShell({ advanceStep });
+    await button();
+    // segura a navegacao para o modal ficar aberto com a contagem (zero dias: "preparando")
+    const gate = deferred<void>();
+    const navigate = router.navigate.bind(router);
+    const spy = vi.spyOn(router, 'navigate').mockImplementation(async (to) => {
+      await gate.promise;
+      return navigate(to);
+    });
     fireEvent.click(await button());
-    expect(await screen.findByText('Dia de jogo: avance de novo para jogar a partida.')).toBeInTheDocument();
+    await waitFor(() => expect(spy).toHaveBeenCalled());
     expect(screen.getByTestId('progress-modal-status')).toHaveTextContent('Preparando o avanço');
-    refresh.resolve();
-    await idle();
+    gate.resolve();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/partida/1'));
+    expect(await screen.findByTestId('live-match-view')).toBeInTheDocument();
     expect(advanceStep).toHaveBeenCalledTimes(1);
-    expect(router.state.location.pathname).toBe('/calendario');
   });
 
   it('erro no passo mostra mensagem traduzida e libera nova tentativa', async () => {

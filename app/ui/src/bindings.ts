@@ -136,6 +136,11 @@ export type CareerSummaryView = {
 	coachName: string | null,
 };
 
+/**  A sequencia recente na temporada, do jogo mais novo ao mais antigo. */
+export type ClubFormSummaryDto = {
+	results: FormResultDto[],
+};
+
 /**  Uma proposta de clube pronta para a comparacao lado a lado. */
 export type ClubOfferDto = {
 	itemId: number,
@@ -249,6 +254,19 @@ export type FixedSaveOptionsDto = {
 	seed: string,
 	modo: ModoJogoDto,
 	selecaoAlvo: string | null,
+};
+
+export type FormOutcomeDto = "win" | "draw" | "loss";
+
+/**  Um jogo encerrado, do ponto de vista do clube. */
+export type FormResultDto = {
+	matchId: number,
+	date: string,
+	opponent: string,
+	home: boolean,
+	goalsFor: number,
+	goalsAgainst: number,
+	outcome: FormOutcomeDto,
 };
 
 /**  Um clube do catalogo do modo livre. */
@@ -538,6 +556,44 @@ export type PostureDto = "retranca" | "defensiva" | "equilibrada" | "ofensiva" |
 
 /**  A faixa qualitativa de potencial de um junior. */
 export type PotentialBandDto = "medio" | "alto" | "muitoAlto";
+
+/**  Um lado do confronto. */
+export type PreMatchClubDto = {
+	club: HomeClubDto,
+	isUser: boolean,
+	formationId: string,
+	/**  Media da forca do XI na posicao, `0..=100`. */
+	averageStrength: number,
+	form: ClubFormSummaryDto,
+	/**  No adversario, o provavel XI. */
+	lineup: PreMatchPlayerDto[],
+};
+
+/**  O confronto da partida aberta do usuario. */
+export type PreMatchDto = {
+	matchId: number,
+	date: string,
+	/**  Vazio em amistoso. */
+	competitionName: string,
+	/**  `grid[row][col]` das regras da partida. */
+	grid: string[][],
+	home: PreMatchClubDto,
+	away: PreMatchClubDto,
+	/**  A bola ja rolou. */
+	started: boolean,
+	/**  A tela de tatica edita o time que vai a campo. */
+	canAdjust: boolean,
+	canStart: boolean,
+	/**  `ineligibleStarter` quando a escalacao definida barra o apito. */
+	lineupBlockReason: string | null,
+};
+
+/**  Um atleta do XI no pre-jogo. */
+export type PreMatchPlayerDto = {
+	player: TacticsPlayerDto,
+	/**  Forca na posicao em que joga, `0..=100`. */
+	overall: number,
+};
 
 /**  A meta curta da diretoria, quando ha alerta ou ultimato. */
 export type PressureKindDto = "alert" | "ultimatum";
@@ -876,6 +932,8 @@ export type UserCommandDto = { type: "responderInbox"; data: {
 { type: "definirTatica"; data: {
 	change: TacticChangeDto,
 } } | 
+/**  O apito inicial da partida aberta no pre-jogo. */
+{ type: "iniciarPartida" } | 
 /**  Aplica a escalacao automatica pela condicao. */
 { type: "aplicarEscalacaoAutomatica" } | 
 /**  Poupa quem esta abaixo da condicao de rodizio. */
@@ -896,7 +954,7 @@ export type VarCompetitionOptionDto = {
 };
 
 /**  Chaves de `View` suportadas por `GameClient.jogo.view(key)`. */
-export type ViewKey = "about" | "home" | "inbox" | "calendar" | "career" | "offers" | "settings" | "seasonEnd" | "dismissal" | "squad" | "tactics";
+export type ViewKey = "about" | "home" | "inbox" | "calendar" | "career" | "offers" | "settings" | "seasonEnd" | "dismissal" | "squad" | "tactics" | "preMatch";
 
 /**  Mapa de chaves `ViewKey` para os respectivos DTOs retornados por `GameClient.jogo.view`. */
 export type ViewMap = {
@@ -912,6 +970,8 @@ export type ViewMap = {
 	dismissal: DismissalView,
 	squad: SquadView,
 	tactics: TacticsBoardView,
+	/**  `null` sem partida do usuario aberta. */
+	preMatch: PreMatchDto | null,
 };
 
 export type ZoneToneDto = "promotion" | "qualification" | "neutral" | "relegation";

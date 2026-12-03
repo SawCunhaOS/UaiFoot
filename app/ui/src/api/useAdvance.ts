@@ -191,7 +191,7 @@ export function useAdvance(): AdvanceController {
               showToast('warning', t('advance.blockedStep'));
             }
             if (step.stop === 'preMatch') {
-              showToast('info', t('advance.preMatch'));
+              await navigate({ to: '/partida/$matchId', params: { matchId: String(step.matchId) } });
               break;
             }
             if (step.stop === 'interrupt' || step.stop === 'blocked') {

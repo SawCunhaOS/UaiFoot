@@ -134,6 +134,7 @@ describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
         mainStandings: null,
         feed: [],
       } satisfies HomeView),
+      preMatch: 'null',
       inbox: JSON.stringify({
         hasSession: true,
         items: [],
@@ -232,6 +233,7 @@ describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
       'dismissal',
       'squad',
       'tactics',
+      'preMatch',
     ] as const) {
       const [tauriRaw, workerRaw] = await Promise.all([
         tauri.jogo.viewRaw(key),
@@ -246,6 +248,8 @@ describe('Contrato GameClient (TauriClient vs WorkerClient)', () => {
       expect(tauriDto).toEqual(workerDto);
     }
 
+    expect(await worker.jogo.view('preMatch')).toBeNull();
+    expect(await tauri.jogo.view('preMatch')).toBeNull();
     const about = await worker.jogo.view('about');
     expect(about.seed).toBe('18446744073709551615');
     const home = await tauri.jogo.view('home');

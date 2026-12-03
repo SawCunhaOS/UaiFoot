@@ -11,7 +11,13 @@ export interface TacticalGridProps {
   players: TacticsPlayerDto[];
   disabled?: boolean;
   /** Unica saida dos tres modos de entrada; `cell: null` e o gol. */
-  onAssignSlot: (playerId: number, cell: GridCellDto | null) => void;
+  onAssignSlot?: (playerId: number, cell: GridCellDto | null) => void;
+  /** So exibe a disposicao: sem celulas clicaveis; o nome ainda abre a ficha. */
+  readOnly?: boolean;
+  /** Linha extra de cada atleta, so na exibicao. */
+  detail?: (playerId: number) => string;
+  /** Nome acessivel do campo, na exibicao. */
+  label?: string;
   /** Um atleta foi escolhido (como origem de uma troca). */
   onSelect?: (playerId: number) => void;
 }
@@ -33,6 +39,9 @@ export function TacticalGrid({
   disabled,
   onAssignSlot,
   onSelect,
+  readOnly,
+  detail,
+  label,
 }: TacticalGridProps) {
   const { t } = useTranslation('tactics');
   const [selected, setSelected] = useState<number | null>(null);
@@ -75,7 +84,7 @@ export function TacticalGrid({
     } else if (!target && source.slot && !source.slot.cell) {
       setWarning(t('keeperOnEmpty'));
     } else {
-      onAssignSlot(source.id, cell);
+      onAssignSlot?.(source.id, cell);
     }
   };
 
@@ -180,6 +189,54 @@ export function TacticalGrid({
       </div>
     );
   };
+
+  if (readOnly) {
+    const shown = (cell: GridCellDto | null, pos: string) => {
+      const p = occupant(cell);
+      return (
+        <div key={keyOf(cell)} className="uaifoot-pitch-cell" data-filled={p ? true : undefined}>
+          {p && (
+            <>
+              <strong>{pos}</strong>
+              <PlayerNameButton playerId={p.id} name={p.name} />
+              <span>{[p.shirtNumber ?? t('noNumber'), detail?.(p.id)].filter(Boolean).join(' · ')}</span>
+              <span>{familiarity(p)}</span>
+              {p.block && <span className="uaifoot-badge uaifoot-badge-danger">⚠ {reason(p)}</span>}
+            </>
+          )}
+        </div>
+      );
+    };
+    // quem nao cabe nesta grade aparece abaixo do campo
+    const outside = players.filter((p) => !p.slot);
+    return (
+      <div className="uaifoot-tactics">
+        <div role="group" aria-label={label ?? t('pitch')} className="uaifoot-pitch">
+          {grid
+            .map((cols, row) => ({ cols, row }))
+            .reverse()
+            .map(({ cols, row }) => (
+              <div key={row} className="uaifoot-pitch-row">
+                {cols.map((pos, col) => shown({ col, row }, pos))}
+              </div>
+            ))}
+          <div className="uaifoot-pitch-row uaifoot-pitch-keeper">
+            {shown(null, occupant(null)?.slot?.pos ?? t('keeper'))}
+          </div>
+        </div>
+        {outside.length > 0 && (
+          <ul className="uaifoot-bench">
+            {outside.map((p) => (
+              <li key={p.id}>
+                <PlayerNameButton playerId={p.id} name={p.name} />
+                <span>{[p.pos, detail?.(p.id), reason(p)].filter(Boolean).join(' · ')}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="uaifoot-tactics" onKeyDown={onKeyDown}>
