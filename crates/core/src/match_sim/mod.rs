@@ -14,6 +14,7 @@ pub mod shootout;
 pub mod state;
 pub mod var;
 
+pub use laws::{SACRIFICIO_PERDA_BPS, pode_substituir};
 pub use live::{
     ComandoAoVivo, DiaAberto, JogoAoVivo, MatchPause, MatchStepUntil, Prelecao, Reacao, Usuario,
 };

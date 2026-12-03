@@ -33,8 +33,10 @@ const CARTAO_COMISSAO: u16 = 60;
 const COMISSAO_VERMELHO_DIRETO: u16 = 1_000;
 /// Reposicao no minuto em que o time pode fazer cera.
 const CERA: u16 = 300;
-/// Forca de quem segue no sacrificio: -40%.
-pub(super) const FATOR_SACRIFICIO: u32 = 6_000;
+/// Quanto perde quem segue no sacrificio: -40%.
+pub const SACRIFICIO_PERDA_BPS: u16 = 4_000;
+/// Forca de quem segue no sacrificio.
+pub(super) const FATOR_SACRIFICIO: u32 = 10_000 - SACRIFICIO_PERDA_BPS as u32;
 /// Gols do vencedor por W.O.
 const GOLS_WO: u8 = 3;
 /// Trocas por cansaco numa mesma janela.
@@ -78,14 +80,14 @@ pub(super) enum Reposicao {
 
 impl MatchState {
     /// O limite de trocas agora: o da partida, mais o extra na prorrogacao.
-    pub(crate) fn max_trocas(&self) -> u8 {
+    pub fn max_trocas(&self) -> u8 {
         let extra = self.leis.substituicoes.prorrogacao_trocas_extra;
         let base = max_trocas(&self.leis, self.limite_trocas);
         base + if self.fase.na_prorrogacao() { extra } else { 0 }
     }
 
     /// Idem, para as paradas.
-    pub(crate) fn max_paradas(&self) -> u8 {
+    pub fn max_paradas(&self) -> u8 {
         let trocas = &self.leis.substituicoes;
         let extra = trocas.prorrogacao_paradas_extra;
         trocas.paradas_oficiais + if self.fase.na_prorrogacao() { extra } else { 0 }
@@ -93,7 +95,7 @@ impl MatchState {
 
     /// Trocar agora nao gasta parada: intervalo (se as Leis isentam) e as duas
     /// pausas da prorrogacao.
-    pub(crate) fn parada_livre(&self) -> bool {
+    pub fn parada_livre(&self) -> bool {
         match self.fase {
             MatchPhase::Intervalo => !self.leis.substituicoes.intervalo_conta_parada,
             MatchPhase::ExtraFirstHalf => self.minuto_do_tempo == 0,
@@ -149,7 +151,7 @@ impl MatchState {
     }
 
     /// A condicao do atleta agora, descontados os minutos desta partida.
-    pub(crate) fn condicao_em_jogo(&self, world: &World, id: PlayerId) -> u8 {
+    pub fn condicao_em_jogo(&self, world: &World, id: PlayerId) -> u8 {
         let minutos = self.atuacoes.get(&id).map_or(0, |a| a.minutos);
         world.jogadores.get(id).map_or(0, |p| {
             condicao_apos(p.estado.condicao, p.atributos.fisicos.resistencia, minutos)
@@ -183,8 +185,11 @@ impl MatchState {
             .iter()
             .position(|r| r.id == entra)
             .ok_or(erro("quem entra nao esta disponivel no banco"))?;
+        if self.fase == MatchPhase::PenaltyShootout {
+            return Err(erro("nos penaltis nao se troca"));
+        }
         if !pode_substituir(self, time) {
-            return Err(erro("sem substituicoes ou paradas disponiveis"));
+            return Err(CoreError::SubLimitReached);
         }
         let antiga = time.jogadores[saida].posicao;
         let natural_do_gol = world.jogadores.get(entra)?.setor() == Some(crate::Setor::Goleiro);

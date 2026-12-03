@@ -45,7 +45,7 @@ pub struct GridSlotAssignment {
 }
 
 impl GridSlotAssignment {
-    fn novo(jogador: PlayerId, celula: Option<Celula>) -> Self {
+    pub(crate) fn novo(jogador: PlayerId, celula: Option<Celula>) -> Self {
         Self {
             jogador,
             celula,

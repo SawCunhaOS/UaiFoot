@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import '@/i18n';
 import type { GridCellDto, TacticsPlayerDto } from '@/client/types';
@@ -20,7 +20,18 @@ export interface TacticalGridProps {
   label?: string;
   /** Um atleta foi escolhido (como origem de uma troca). */
   onSelect?: (playerId: number) => void;
+  /** A origem escolhida agora, ou `null`. */
+  onSelectionChange?: (playerId: number | null) => void;
+  /** Escolhido um titular, o clique num reserva fecha a troca (origem em campo). */
+  pairing?: boolean;
+  /** Conteudo extra de cada atleta, no campo e no banco editaveis. */
+  card?: (playerId: number) => ReactNode;
 }
+
+const SECTORS: Record<string, string> = {
+  GOL: 'gol', ZAG: 'zag', LD: 'lat', LE: 'lat', ALA: 'lat', VOL: 'vol',
+  MC: 'mei', MEI: 'mei', PD: 'ata', PE: 'ata', SA: 'ata', CA: 'ata',
+};
 
 const STEPS: Record<string, [number, number]> = {
   ArrowUp: [-1, 0],
@@ -42,6 +53,9 @@ export function TacticalGrid({
   readOnly,
   detail,
   label,
+  onSelectionChange,
+  pairing,
+  card,
 }: TacticalGridProps) {
   const { t } = useTranslation('tactics');
   const [selected, setSelected] = useState<number | null>(null);
@@ -49,7 +63,10 @@ export function TacticalGrid({
   // posicao de tela: o ataque em cima; a linha `grid.length` e o gol
   const [focus, setFocus] = useState({ line: grid.length, col: Math.floor((grid[0]?.length ?? 1) / 2) });
   const dragged = useRef<number | null>(null);
+  const cardId = useId();
   const cells = useRef(new Map<string, HTMLButtonElement>());
+
+  useEffect(() => onSelectionChange?.(selected), [selected, onSelectionChange]);
 
   const width = grid[0]?.length ?? 1;
   const keyOf = (cell: GridCellDto | null) => (cell ? `${cell.col}-${cell.row}` : 'gk');
@@ -88,7 +105,21 @@ export function TacticalGrid({
     }
   };
 
+  /** Leva o foco ao campo, de onde as setas e `Enter` fecham a escolha. */
+  const focusPitch = () => {
+    const row = grid.length - 1 - focus.line;
+    cells.current.get(keyOf(row < 0 ? null : { col: focus.col, row }))?.focus();
+  };
+
+  const cardFor = (id: number) => card && <div id={`${cardId}-${id}`}>{card(id)}</div>;
+  const describedBy = (id: number) => (card ? `${cardId}-${id}` : undefined);
+
   const select = (p: TacticsPlayerDto) => {
+    const origin = players.find((o) => o.id === selected);
+    if (pairing && origin?.slot && !p.slot) {
+      assign(p.id, origin.slot.cell);
+      return;
+    }
     onSelect?.(p.id);
     if (selected === p.id) setSelected(null);
     else setSelected(allowed(p) ? p.id : null);
@@ -160,6 +191,7 @@ export function TacticalGrid({
           className="uaifoot-pitch-slot"
           tabIndex={tabbable ? 0 : -1}
           aria-pressed={player ? selected === player.id : undefined}
+          aria-describedby={player && describedBy(player.id)}
           aria-label={
             player
               ? [pos, player.name, shirt(player), familiarity(player), why].filter(Boolean).join(', ')
@@ -176,7 +208,7 @@ export function TacticalGrid({
             else if (player) select(player);
           }}
         >
-          <strong>{pos}</strong>
+          <strong className="uaifoot-pos-tag" data-sector={SECTORS[pos]}>{pos}</strong>
           {player && (
             <>
               <span>{player.shirtNumber ?? t('noNumber')}</span>
@@ -186,6 +218,7 @@ export function TacticalGrid({
           )}
         </button>
         {player && <PlayerNameButton playerId={player.id} name={player.name} />}
+        {player && cardFor(player.id)}
       </div>
     );
   };
@@ -258,7 +291,19 @@ export function TacticalGrid({
         </div>
       </div>
       <h2>{t('bench')}</h2>
-      <ul className="uaifoot-bench" aria-label={t('bench')}>
+      <ul
+        className="uaifoot-bench"
+        aria-label={t('bench')}
+        onKeyDown={(event) => {
+          const step = STEPS[event.key];
+          if (!step) return;
+          const all = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[data-testid^="bench-"]'));
+          const at = all.indexOf(event.target as HTMLElement);
+          if (at < 0) return;
+          event.preventDefault();
+          all[Math.min(Math.max(at + step[0] + step[1], 0), all.length - 1)]?.focus();
+        }}
+      >
         {players
           .filter((p) => !p.slot)
           .map((p) => (
@@ -278,12 +323,19 @@ export function TacticalGrid({
                 draggable={!disabled}
                 onDragStart={(event) => startDrag(event, p)}
                 onDragEnd={endDrag}
-                onClick={() => select(p)}
+                aria-describedby={describedBy(p.id)}
+                onClick={(event) => {
+                  const pick = selected !== p.id && !p.block;
+                  select(p);
+                  // `detail` 0: o clique veio do teclado
+                  if (pick && event.detail === 0) focusPitch();
+                }}
               >
                 {p.shirtNumber ?? t('noNumber')} · {p.pos} · {p.condition}%
                 {p.block && <span className="uaifoot-badge uaifoot-badge-danger">⚠ {reason(p)}</span>}
               </button>
               <PlayerNameButton playerId={p.id} name={p.name} />
+              {cardFor(p.id)}
             </li>
           ))}
       </ul>

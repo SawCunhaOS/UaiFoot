@@ -2,18 +2,20 @@
 //! por vez, e o usuario intervem no minuto atual da sua. Sem intervencao, o
 //! resultado e o mesmo de [`simular`](super::simular).
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
-use uaifoot_rules::{FormationId, PlayStyle, Posture};
+use uaifoot_rules::{FormationId, PlayStyle, Position, Posture, RegrasTatica};
 
+use super::state::em_campo;
 use super::{Lineup, MatchPhase, MatchState, PRELECAO, step_minute, stream};
 use crate::cycle::{comandos_da_partida, entrada_da_partida};
 use crate::inbox::{Resposta, vinculos_do_usuario};
-use crate::tactics::{TaticaEmJogo, grupo_do_estilo};
+use crate::tactics::{GridSlotAssignment, TaticaEmJogo, grupo_do_estilo, posicao_na_grade};
 use crate::{
-    Command, CoreError, GameEvent, GameEventKind, MatchId, PlayerId, Sampling, World,
-    par_map_sorted, partidas_do_dia,
+    ClubId, Command, CoreError, Escalacao, GameEvent, GameEventKind, MatchId, PlayerId, Sampling,
+    World, forca_efetiva_posicao, par_map_sorted, partidas_do_dia,
 };
 
 // Chances da prelecao, em pontos-base; a calibragem fina fica para depois.
@@ -60,6 +62,17 @@ pub enum Reacao {
     Abalado,
 }
 
+impl Reacao {
+    /// Quanto a reacao mexe no peso da moral, em pontos-base de 10_000.
+    pub fn efeito_bps(self) -> u32 {
+        match self {
+            Self::Animado => ANIMADO_BPS,
+            Self::Indiferente => 10_000,
+            Self::Abalado => ABALADO_BPS,
+        }
+    }
+}
+
 /// Intervencao do usuario. Variante nova vai no fim (o log grava a posicao).
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum ComandoAoVivo {
@@ -96,7 +109,8 @@ pub struct Usuario {
     pub decisoes: BTreeMap<PlayerId, Option<Resposta>>,
     /// Ja trocou por conta propria: acabam as trocas automaticas por cansaco.
     pub trocou: bool,
-    pub fez_prelecao: bool,
+    /// A fala ja feita no intervalo.
+    pub prelecao: Option<Prelecao>,
 }
 
 /// Uma partida do dia ao vivo.
@@ -306,6 +320,10 @@ impl DiaAberto {
         if self.passos == 0 {
             return Err(recusa("a bola ainda nao rolou"));
         }
+        // antes de refazer a tatica, quem entrou ja ocupa a vaga de quem saiu
+        if let Some(escalacao) = inscritos.get_mut(lado).and_then(|l| l.tatica.as_mut()) {
+            herdar_vagas(escalacao, &jogo.eventos, estado.times[lado].clube);
+        }
         match comando {
             ComandoAoVivo::Substituir { sai, entra } => {
                 jogo.eventos
@@ -325,6 +343,12 @@ impl DiaAberto {
                 let grupos: BTreeSet<u8> = estilos.iter().map(|&s| grupo_do_estilo(s)).collect();
                 if grupos.len() != estilos.len() {
                     return Err(recusa("estilos repetidos ou contraditorios"));
+                }
+                let atual = inscritos.get_mut(lado).and_then(|l| l.tatica.as_mut());
+                if let Some(escalacao) = atual
+                    && escalacao.formation != *formacao
+                {
+                    reposicionar(world, regras, estado, lado, escalacao, formacao)?;
                 }
                 mudar_tatica(world, estado, inscritos, lado, |e| {
                     e.formation = formacao.clone();
@@ -396,6 +420,110 @@ fn responder(
     Ok(())
 }
 
+/// Passa vaga, funcao, instrucoes e cobrancas de quem saiu para quem entrou, em
+/// cada troca ja feita pelo `clube`. Repetir nao muda nada.
+fn herdar_vagas(escalacao: &mut Escalacao, eventos: &[GameEventKind], clube: ClubId) {
+    for &evento in eventos {
+        let GameEventKind::SubstituicaoFeita { lance, entrou } = evento else {
+            continue;
+        };
+        if lance.clube != clube {
+            continue;
+        }
+        let sai = lance.jogador;
+        if let Some(slot) = escalacao.starters.iter_mut().find(|s| s.jogador == sai) {
+            slot.jogador = entrou;
+        }
+        let cobradores = &mut escalacao.takers;
+        for id in cobradores
+            .penaltis
+            .iter_mut()
+            .chain(&mut cobradores.falta)
+            .chain(&mut cobradores.escanteio)
+        {
+            if *id == sai {
+                *id = entrou;
+            }
+        }
+    }
+}
+
+/// Redistribui quem esta na partida pelas celulas da `formacao`; o goleiro fica
+/// e, com gente a menos, sobram as ultimas celulas. A escalacao passa a ter
+/// quem esta de fato em campo; funcao e instrucoes acompanham o atleta.
+// ponytail: guloso, celula a celula, como na tela de tatica; a base da nota
+// segue a posicao de entrada
+fn reposicionar(
+    world: &World,
+    regras: &RegrasTatica,
+    estado: &mut MatchState,
+    lado: usize,
+    escalacao: &mut Escalacao,
+    formacao: &FormationId,
+) -> Result<(), CoreError> {
+    let time = &mut estado.times[lado];
+    let formacao = regras
+        .formacoes
+        .iter()
+        .find(|f| f.id == *formacao)
+        .ok_or(recusa("formacao desconhecida"))?;
+    let todos = || time.jogadores.iter().chain(time.fora.iter().map(|f| &f.0));
+    let mut linha: Vec<PlayerId> = todos()
+        .filter(|j| j.posicao != Position::Gol)
+        .map(|j| j.id)
+        .collect();
+    let slot = |id, celula| {
+        let antigo = escalacao.starters.iter().find(|s| s.jogador == id);
+        let mut slot = antigo
+            .cloned()
+            .unwrap_or_else(|| GridSlotAssignment::novo(id, celula));
+        slot.celula = celula;
+        slot
+    };
+    let mut starters: Vec<GridSlotAssignment> = todos()
+        .filter(|j| j.posicao == Position::Gol)
+        .map(|j| slot(j.id, None))
+        .collect();
+    let mut posicoes = BTreeMap::new();
+    for &celula in &formacao.celulas {
+        let posicao =
+            posicao_na_grade(regras, Some(celula)).ok_or(recusa("formacao fora da grade"))?;
+        let mut melhor = None;
+        for (i, &id) in linha.iter().enumerate() {
+            let jogador = world.jogadores.get(id)?;
+            let forca = forca_efetiva_posicao(jogador, posicao, &world.regras_jogadores);
+            if melhor.is_none_or(|(maior, menor, _)| (forca, Reverse(id)) > (maior, menor)) {
+                melhor = Some((forca, Reverse(id), i));
+            }
+        }
+        let Some((.., i)) = melhor else {
+            break;
+        };
+        let id = linha.remove(i);
+        posicoes.insert(id, posicao);
+        starters.push(slot(id, Some(celula)));
+    }
+    let dia_do_goleiro = time.dia_do_goleiro;
+    for j in time
+        .jogadores
+        .iter_mut()
+        .chain(time.fora.iter_mut().map(|f| &mut f.0))
+    {
+        if let Some(&posicao) = posicoes.get(&j.id) {
+            *j = em_campo(
+                world,
+                j.id,
+                posicao,
+                j.fatores,
+                dia_do_goleiro,
+                j.no_sacrificio,
+            )?;
+        }
+    }
+    escalacao.starters = starters;
+    Ok(())
+}
+
 /// Muda a escalacao do `lado` e refaz a tatica dos dois (o encaixe depende do
 /// adversario).
 fn mudar_tatica(
@@ -403,7 +531,7 @@ fn mudar_tatica(
     estado: &mut MatchState,
     inscritos: &mut [Lineup; 2],
     lado: usize,
-    mudar: impl FnOnce(&mut crate::Escalacao),
+    mudar: impl FnOnce(&mut Escalacao),
 ) -> Result<(), CoreError> {
     if estado.fase == MatchPhase::PenaltyShootout {
         return Err(recusa("nos penaltis nao se muda a tatica"));
@@ -433,7 +561,7 @@ fn dar_prelecao(
         return Err(recusa("prelecao so no intervalo"));
     }
     match estado.usuario.as_mut() {
-        Some(u) if !u.fez_prelecao => u.fez_prelecao = true,
+        Some(u) if u.prelecao.is_none() => u.prelecao = Some(fala),
         _ => return Err(recusa("a prelecao ja foi feita")),
     }
     let saldo = i16::from(estado.times[lado].gols) - i16::from(estado.times[1 - lado].gols);
@@ -478,9 +606,8 @@ fn dar_prelecao(
         .chain(time.fora.iter_mut().map(|f| &mut f.0))
     {
         match reacoes.get(&j.id) {
-            Some(Reacao::Animado) => j.animar(ANIMADO_BPS),
-            Some(Reacao::Abalado) => j.animar(ABALADO_BPS),
-            _ => {}
+            Some(Reacao::Indiferente) | None => {}
+            Some(reacao) => j.animar(reacao.efeito_bps()),
         }
     }
     time.recalcular(em_campo_max);

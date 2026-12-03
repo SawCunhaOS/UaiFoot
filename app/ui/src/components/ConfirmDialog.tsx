@@ -21,6 +21,10 @@ export interface ConfirmDialogProps {
   cancelLabel?: string;
   tone?: ConfirmDialogTone;
   closeOnBackdrop?: boolean;
+  /** Decisao obrigatoria: `Esc` e o fundo nao fecham; so os dois botoes respondem. */
+  mandatory?: boolean;
+  /** Uma resposta em andamento fora do dialogo: os dois botoes esperam. */
+  busy?: boolean;
   onConfirm: () => void | Promise<void>;
   onCancel: () => void;
 }
@@ -42,6 +46,8 @@ function ConfirmDialogContent({
   cancelLabel,
   tone = 'default',
   closeOnBackdrop = true,
+  mandatory = false,
+  busy = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -70,7 +76,7 @@ function ConfirmDialogContent({
     containerRef: dialogRef,
     initialFocusRef: cancelButtonRef,
     onEscape: () => {
-      if (!submittingRef.current) {
+      if (!submittingRef.current && !mandatory) {
         onCancel();
       }
     },
@@ -101,6 +107,11 @@ function ConfirmDialogContent({
     }
   };
 
+  // depois da armadilha: numa decisao obrigatoria um `Enter` reflexo nao escolhe nada
+  useEffect(() => {
+    if (mandatory) dialogRef.current?.focus();
+  }, [mandatory]);
+
   const describedBy = description ? `${descriptionId} ${effectId}` : effectId;
   const effectToneClass =
     tone === 'default' ? '' : ` uaifoot-dialog-effect-${tone}`;
@@ -112,7 +123,7 @@ function ConfirmDialogContent({
       className="uaifoot-modal-backdrop"
       data-testid="confirm-dialog-backdrop"
       onClick={(event) => {
-        if (closeOnBackdrop && !submittingRef.current && event.target === event.currentTarget) {
+        if (closeOnBackdrop && !mandatory && !submittingRef.current && event.target === event.currentTarget) {
           onCancel();
         }
       }}
@@ -162,7 +173,7 @@ function ConfirmDialogContent({
             ref={cancelButtonRef}
             type="button"
             className="uaifoot-btn"
-            disabled={submitting}
+            disabled={submitting || busy}
             onClick={onCancel}
             data-testid="confirm-dialog-cancel"
           >
@@ -171,7 +182,7 @@ function ConfirmDialogContent({
           <button
             type="button"
             className={confirmButtonClass}
-            disabled={submitting}
+            disabled={submitting || busy}
             aria-busy={submitting || undefined}
             onClick={() => {
               void handleConfirmClick();

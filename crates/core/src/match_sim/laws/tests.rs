@@ -205,7 +205,18 @@ fn five_substitutions_in_three_stoppages_with_a_free_interval() -> TestResult {
     trocar(&mut state)?;
     assert_eq!(state.times[0].paradas_usadas, 3);
     // sexta troca: nem no intervalo
-    assert!(trocar(&mut state).is_err());
+    assert_eq!(trocar(&mut state), Err(CoreError::SubLimitReached));
+    // a prorrogacao da mais uma troca e mais uma parada
+    state.fase = MatchPhase::ExtraSecondHalf;
+    assert_eq!((state.max_trocas(), state.max_paradas()), (6, 4));
+    trocar(&mut state)?;
+    assert_eq!(
+        (state.times[0].trocas_feitas, state.times[0].paradas_usadas),
+        (6, 4)
+    );
+    assert_eq!(trocar(&mut state), Err(CoreError::SubLimitReached));
+    state.fase = MatchPhase::Intervalo;
+    state.times[0].parada_aberta = false;
     // com a parada do intervalo contando, as Leis valem
     state.times[0].trocas_feitas = 0;
     state.leis.substituicoes.intervalo_conta_parada = true;
@@ -217,6 +228,30 @@ fn five_substitutions_in_three_stoppages_with_a_free_interval() -> TestResult {
         LimiteTrocas::AmistosoSelecaoComAcordo,
     ];
     assert_eq!(limites.map(|l| max_trocas(&state.leis, l)), [5, 8, 11]);
+    Ok(())
+}
+
+#[test]
+fn nobody_is_substituted_in_a_penalty_shootout() -> TestResult {
+    let (world, mut state) = jogo(3)?;
+    state.fase = MatchPhase::PenaltyShootout;
+    let (sai, entra) = (titular(&state, 5), reserva(&state, 1));
+    assert!(matches!(
+        state.substituir(&world, 1, 0, sai, entra),
+        Err(CoreError::IllegalSubstitution { .. })
+    ));
+    assert_eq!(state.times[0].trocas_feitas, 0);
+    Ok(())
+}
+
+#[test]
+fn playing_through_pain_costs_forty_percent() -> TestResult {
+    let (_, mut state) = jogo(0)?;
+    let jogador = &mut state.times[0].jogadores[5];
+    let antes = jogador.forca;
+    jogador.sacrificar();
+    assert_eq!(jogador.forca, antes * 6_000 / 10_000);
+    assert_eq!(SACRIFICIO_PERDA_BPS, 4_000);
     Ok(())
 }
 

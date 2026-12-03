@@ -979,3 +979,356 @@ fn match_live_view_refuses_a_command_on_another_match() -> TestResult {
     assert_eq!(s.content_hash()?, antes);
     Ok(())
 }
+
+/// Story 7.8: a view traz campo, banco, limites e vestiario, e os comandos
+/// do host mudam a partida.
+#[test]
+fn session_live_team_view_follows_the_hosts_interventions() -> TestResult {
+    let (mut s, _) = em_pre_jogo(42)?;
+    let view = |s: &GameSession| -> Result<dto::LiveTeamDto, Box<dyn Error>> {
+        let live = crate::views::match_live::match_live_dto(Some(s))?.ok_or("sem rodada")?;
+        Ok(live.user_team.ok_or("sem time")?)
+    };
+    let live = crate::views::match_live::match_live_dto(Some(&s))?.ok_or("sem rodada")?;
+    assert!(live.user_team.is_none(), "antes do apito");
+    ate_o_intervalo(&mut s)?;
+    let time = view(&s)?;
+    let titulares = |t: &dto::LiveTeamDto| -> Vec<(u32, dto::TacticsSlotDto)> {
+        t.players
+            .iter()
+            .filter_map(|p| Some((p.player.id, p.player.slot.clone()?)))
+            .collect()
+    };
+    let celulas = |t: &dto::LiveTeamDto| -> BTreeMap<Option<(u8, u8)>, u32> {
+        titulares(t)
+            .into_iter()
+            .map(|(id, slot)| (slot.cell.map(|c| (c.col, c.row)), id))
+            .collect()
+    };
+    assert_eq!(
+        celulas(&time).len(),
+        titulares(&time).len(),
+        "uma por celula"
+    );
+    assert!(time.half_time.as_ref().is_some_and(|h| h.talk.is_none()));
+    assert!(time.substitutions.free_window && time.can_intervene);
+
+    // troca no intervalo: quem entra herda a celula e nao gasta parada
+    let (sai, slot) = titulares(&time)
+        .into_iter()
+        .rfind(|(_, slot)| slot.cell.is_some())
+        .ok_or("sem titular")?;
+    let reserva = time
+        .players
+        .iter()
+        .find(|p| p.player.slot.is_none())
+        .ok_or("sem banco")?;
+    assert!(!reserva.fits.is_empty());
+    let entra = reserva.player.id;
+    let enviar = |s: &mut GameSession, command| {
+        dto::apply_user_command_dto(s, UserCommandDto::AoVivo { command })
+    };
+    enviar(
+        &mut s,
+        dto::LiveCommandDto::Substituir {
+            out_id: sai,
+            in_id: entra,
+        },
+    )?;
+    let depois = view(&s)?;
+    assert_eq!(depois.substitutions.used, time.substitutions.used + 1);
+    assert_eq!(
+        depois.substitutions.windows_used,
+        time.substitutions.windows_used
+    );
+    let chave = slot.cell.map(|c| (c.col, c.row));
+    assert_eq!(celulas(&depois).get(&chave), Some(&entra));
+    assert!(depois.players.iter().all(|p| p.player.id != sai));
+
+    // a formacao nova move quem esta em campo
+    let nova = depois
+        .formations
+        .iter()
+        .find(|f| **f != depois.formation_id)
+        .ok_or("uma so formacao")?
+        .clone();
+    enviar(
+        &mut s,
+        dto::LiveCommandDto::Formacao {
+            formation_id: nova.clone(),
+        },
+    )?;
+    let movido = view(&s)?;
+    assert_eq!(movido.formation_id, nova);
+    assert_ne!(
+        celulas(&movido).keys().collect::<Vec<_>>(),
+        celulas(&depois).keys().collect::<Vec<_>>()
+    );
+    assert_eq!(titulares(&movido).len(), titulares(&depois).len());
+    let lado = estado(&s)?.usuario.as_ref().ok_or("sem usuario")?.lado;
+    for (id, slot) in titulares(&movido) {
+        let t = &estado(&s)?.times[lado];
+        let j = t.jogadores.iter().find(|j| j.id.0 == id).ok_or("fora")?;
+        assert_eq!(crate::views::tactics::codigo(j.posicao), slot.pos);
+    }
+
+    enviar(
+        &mut s,
+        dto::LiveCommandDto::Prelecao {
+            talk: dto::TeamTalkDto::PedirCalma,
+        },
+    )?;
+    let vestiario = view(&s)?.half_time.ok_or("sem vestiario")?;
+    assert_eq!(vestiario.talk, Some(dto::TeamTalkDto::PedirCalma));
+    assert!(!vestiario.reactions.is_empty());
+    for r in &vestiario.reactions {
+        let esperado = match r.reaction {
+            dto::ReactionDto::Animado => 4,
+            dto::ReactionDto::Indiferente => 0,
+            dto::ReactionDto::Abalado => -4,
+        };
+        assert_eq!(r.effect_percent, esperado);
+    }
+    // a prelecao nao solta a bola
+    assert!(view(&s)?.half_time.is_some());
+    s.pular_partida()?;
+    let live = crate::views::match_live::match_live_dto(Some(&s))?.ok_or("sem pos-jogo")?;
+    assert!(live.finished && live.user_team.is_none());
+    let reproduzida = replay(uaifoot_save::decode(&s.save()?)?)?;
+    assert_eq!(reproduzida.content_hash()?, s.content_hash()?);
+    Ok(())
+}
+
+#[test]
+fn session_live_team_view_exposes_the_pending_injury() -> TestResult {
+    let (_, mut s, lesionado) = em_lesao()?;
+    let live = crate::views::match_live::match_live_dto(Some(&s))?.ok_or("sem rodada")?;
+    let time = live.user_team.ok_or("sem time")?;
+    let lesao = time.injury.ok_or("sem lesao")?;
+    assert_eq!(lesao.player_id, lesionado.0);
+    assert_eq!(lesao.sacrifice_loss_percent, 40);
+    assert!(!time.can_intervene && live.started);
+    dto::apply_user_command_dto(
+        &mut s,
+        UserCommandDto::AoVivo {
+            command: dto::LiveCommandDto::SeguirNoSacrificio {
+                player_id: lesionado.0,
+            },
+        },
+    )?;
+    s.match_step(MatchStepUntil::Minutes(1))?;
+    let time = crate::views::match_live::match_live_dto(Some(&s))?
+        .and_then(|l| l.user_team)
+        .ok_or("sem time")?;
+    assert!(
+        time.players
+            .iter()
+            .any(|p| p.player.id == lesionado.0 && p.playing_hurt)
+    );
+    Ok(())
+}
+
+fn lado_de(s: &GameSession) -> Result<usize, Box<dyn Error>> {
+    Ok(estado(s)?.usuario.as_ref().ok_or("sem usuario")?.lado)
+}
+
+fn escalacao(s: &GameSession) -> Result<&uaifoot_core::Escalacao, Box<dyn Error>> {
+    let lado = lado_de(s)?;
+    let dia = s.dia_aberto().ok_or("sem dia")?;
+    Ok(dia.inscritos[lado].tatica.as_ref().ok_or("sem tatica")?)
+}
+
+/// Mexe direto no estado da partida do usuario, para montar um cenario.
+fn forcar(s: &mut GameSession, mudar: impl FnOnce(&mut uaifoot_core::MatchState)) -> TestResult {
+    let dia = s.state.world.dia_aberto.as_mut().ok_or("sem dia")?;
+    let partida = dia.partida;
+    let jogo = dia.jogos.iter_mut().find(|j| j.partida == partida);
+    mudar(jogo.and_then(|j| j.estado.as_mut()).ok_or("sem partida")?);
+    Ok(())
+}
+
+fn comando(s: &mut GameSession, command: dto::LiveCommandDto) -> Result<(), EngineError> {
+    dto::apply_user_command_dto(s, UserCommandDto::AoVivo { command })
+}
+
+fn outra_formacao(s: &GameSession) -> Result<dto::LiveCommandDto, Box<dyn Error>> {
+    let atual = escalacao(s)?.formation.0.clone();
+    let formation_id = if atual == "4-4-2" { "4-3-3" } else { "4-4-2" };
+    Ok(dto::LiveCommandDto::Formacao {
+        formation_id: formation_id.to_owned(),
+    })
+}
+
+/// No pre-jogo, com o ultimo da linha armador, cobrador de falta e o time no
+/// toque curto. Devolve tambem o id dele.
+fn com_armador() -> Result<(GameSession, PlayerId), Box<dyn Error>> {
+    let (mut s, _) = em_pre_jogo(42)?;
+    let lado = lado_de(&s)?;
+    let id = estado(&s)?.times[lado]
+        .jogadores
+        .last()
+        .ok_or("sem titular")?
+        .id;
+    for change in [
+        dto::TacticChangeDto::Funcao {
+            player_id: id.0,
+            role: dto::RoleDto::Armador,
+        },
+        dto::TacticChangeDto::Falta {
+            player_id: Some(id.0),
+        },
+        dto::TacticChangeDto::Estilo {
+            style: dto::PlayStyleDto::ToqueCurto,
+            active: true,
+        },
+    ] {
+        dto::apply_user_command_dto(&mut s, UserCommandDto::DefinirTatica { change })?;
+    }
+    Ok((s, id))
+}
+
+#[test]
+fn session_live_substitute_inherits_the_slot_when_the_tactics_are_rebuilt() -> TestResult {
+    let (mut s, sai) = com_armador()?;
+    s.match_step(MatchStepUntil::Minutes(5))?;
+    let lado = lado_de(&s)?;
+    let entra = estado(&s)?.times[lado].banco.last().ok_or("sem banco")?.id;
+    comando(
+        &mut s,
+        dto::LiveCommandDto::Substituir {
+            out_id: sai.0,
+            in_id: entra.0,
+        },
+    )?;
+    comando(
+        &mut s,
+        dto::LiveCommandDto::Postura {
+            posture: dto::PostureDto::Ofensiva,
+        },
+    )?;
+    let e = escalacao(&s)?;
+    assert_eq!(e.posture, Posture::Ofensiva);
+    assert!(e.starters.iter().all(|slot| slot.jogador != sai));
+    let slot = e.starters.iter().find(|slot| slot.jogador == entra);
+    assert_eq!(
+        slot.ok_or("sem vaga")?.funcao,
+        uaifoot_core::rules::Funcao::Armador
+    );
+    assert_eq!(e.takers.falta, Some(entra));
+    assert_eq!(estado(&s)?.times[lado].tatica.falta, Some(entra));
+    s.pular_partida()?;
+    let reproduzida = replay(uaifoot_save::decode(&s.save()?)?)?;
+    assert_eq!(reproduzida.content_hash()?, s.content_hash()?);
+    Ok(())
+}
+
+#[test]
+fn session_live_formation_keeps_sacrifice_talk_roles_and_styles() -> TestResult {
+    let (mut s, armador) = com_armador()?;
+    ate_o_intervalo(&mut s)?;
+    let lado = lado_de(&s)?;
+    // com um a menos e um lesionado no sacrificio
+    let mut ferido = PlayerId(0);
+    forcar(&mut s, |e| {
+        let time = &mut e.times[lado];
+        let i = time.jogadores.iter().rposition(|j| j.id != armador);
+        if let Some(i) = i {
+            time.jogadores.remove(i);
+        }
+        if let Some(j) = time.jogadores.iter_mut().rfind(|j| j.id != armador) {
+            ferido = j.id;
+        }
+    })?;
+    let mut sao = GameSession::from_sim_state(s.sim_state().clone());
+    forcar(&mut s, |e| {
+        if let Some(j) = e.times[lado].jogadores.iter_mut().find(|j| j.id == ferido) {
+            j.no_sacrificio = true;
+        }
+    })?;
+    let mut calado = GameSession::from_sim_state(s.sim_state().clone());
+    comando(
+        &mut s,
+        dto::LiveCommandDto::Prelecao {
+            talk: dto::TeamTalkDto::Elogiar,
+        },
+    )?;
+    let forcas = |s: &GameSession| -> Result<BTreeMap<PlayerId, u32>, Box<dyn Error>> {
+        let t = &estado(s)?.times[lado];
+        Ok(t.jogadores.iter().map(|j| (j.id, j.forca)).collect())
+    };
+    let nova = outra_formacao(&s)?;
+    for sessao in [&mut s, &mut calado, &mut sao] {
+        comando(sessao, nova.clone())?;
+    }
+    let (falado, mudo, inteiro) = (forcas(&s)?, forcas(&calado)?, forcas(&sao)?);
+    assert_eq!(falado.len(), 10);
+    assert_eq!(mudo[&ferido], inteiro[&ferido] * 6_000 / 10_000);
+    let dia = s.dia_aberto().ok_or("sem dia")?;
+    let mut ouvidas = 0;
+    for evento in dia.jogos.iter().flat_map(|j| &j.eventos) {
+        if let GameEventKind::PrelecaoOuvida { lance, reacao } = evento
+            && let Some(&depois) = falado.get(&lance.jogador)
+        {
+            let antes = mudo[&lance.jogador];
+            assert!(match reacao {
+                Reacao::Animado => depois > antes,
+                Reacao::Indiferente => depois == antes,
+                Reacao::Abalado => depois < antes,
+            });
+            ouvidas += 1;
+        }
+    }
+    assert_eq!(ouvidas, 10);
+    let e = escalacao(&s)?;
+    assert_eq!(e.styles, [PlayStyle::ToqueCurto]);
+    assert_eq!(e.starters.len(), 10);
+    let slot = e.starters.iter().find(|slot| slot.jogador == armador);
+    assert_eq!(
+        slot.ok_or("sem vaga")?.funcao,
+        uaifoot_core::rules::Funcao::Armador
+    );
+    assert_eq!(e.takers.falta, Some(armador));
+    let celulas: std::collections::BTreeSet<_> = e.starters.iter().map(|s| s.celula).collect();
+    assert_eq!(celulas.len(), 10);
+    Ok(())
+}
+
+#[test]
+fn session_live_injury_view_says_whether_a_substitution_still_fits() -> TestResult {
+    let (_, mut s, lesionado) = em_lesao()?;
+    let lado = lado_de(&s)?;
+    let cabe = |s: &GameSession| -> Result<bool, Box<dyn Error>> {
+        let live = crate::views::match_live::match_live_dto(Some(s))?.ok_or("sem rodada")?;
+        let time = live.user_team.ok_or("sem time")?;
+        Ok(time.injury.ok_or("sem lesao")?.can_substitute)
+    };
+    assert!(cabe(&s)?);
+    let original = s.sim_state().clone();
+    forcar(&mut s, |e| e.times[lado].trocas_feitas = e.max_trocas())?;
+    assert!(!cabe(&s)?);
+    // no primeiro minuto da prorrogacao a pausa livre ja tera passado
+    for (sobra, esperado) in [(0, false), (1, true)] {
+        let mut s = GameSession::from_sim_state(original.clone());
+        forcar(&mut s, |e| {
+            e.fase = uaifoot_core::MatchPhase::ExtraFirstHalf;
+            e.minuto_do_tempo = 0;
+            e.times[lado].trocas_feitas = 0;
+            e.times[lado].paradas_usadas = e.max_paradas() - sobra;
+        })?;
+        assert_eq!(cabe(&s)?, esperado, "sobra {sobra}");
+    }
+    let mut s = GameSession::from_sim_state(original);
+    comando(
+        &mut s,
+        dto::LiveCommandDto::SairSemReposicao {
+            player_id: lesionado.0,
+        },
+    )?;
+    s.match_step(MatchStepUntil::Minutes(1))?;
+    let presente = estado(&s).is_ok_and(|e| {
+        let time = &e.times[lado];
+        time.jogadores.iter().any(|j| j.id == lesionado)
+    });
+    assert!(!presente);
+    Ok(())
+}

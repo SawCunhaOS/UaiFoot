@@ -100,6 +100,20 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('TacticalGrid', () => {
+  it('no banco as setas andam entre os reservas, e `Enter` leva o foco ao campo', async () => {
+    await renderScreen();
+    act(() => bench(4).focus());
+    fireEvent.keyDown(bench(4), { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(bench(5));
+    fireEvent.keyDown(bench(5), { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(bench(4));
+    // fora de um item do banco a seta segue com o navegador
+    const name = screen.getByRole('button', { name: 'Reserva' });
+    expect(fireEvent.keyDown(name, { key: 'ArrowDown' })).toBe(true);
+    fireEvent.click(bench(4));
+    expect((document.activeElement as HTMLElement).dataset.testid).toMatch(/^cell-/);
+  });
+
   it('mostra a posicao da celula e a familiaridade vinda do motor', async () => {
     await renderScreen();
     expect(cell('0-1').textContent).toContain('PD');

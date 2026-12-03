@@ -84,6 +84,7 @@ const liveFrom = (pre: PreMatchDto): MatchLiveDto => {
     events: [],
     stats: { home: zero, away: zero },
     parallelMatches: [],
+    userTeam: null,
   };
 };
 

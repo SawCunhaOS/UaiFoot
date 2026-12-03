@@ -16,7 +16,7 @@ use uaifoot_core::{
     World, aplicar_rodizio, autoescalar, definir_tatica, escalacao_automatica, escalacao_prevista,
     mover_na_grade,
 };
-use uaifoot_core::{MatchPause, MatchStepUntil};
+use uaifoot_core::{ComandoAoVivo, MatchPause, MatchStepUntil, Prelecao, Reacao};
 
 use crate::novo_jogo::{
     AtributosTecnicoDto, CoachDraftDto, NewGameOptionsDto, NewGamePreview, PackCompetitionDto,
@@ -326,6 +326,44 @@ pub enum UserCommandDto {
     AplicarEscalacaoAutomatica,
     /// Poupa quem esta abaixo da condicao de rodizio.
     AplicarRodizio,
+    /// Intervencao na partida ao vivo, no minuto atual.
+    AoVivo {
+        command: LiveCommandDto,
+    },
+}
+
+/// O que o tecnico faz com a bola rolando ou no intervalo.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(tag = "type", content = "data", rename_all = "camelCase")]
+pub enum LiveCommandDto {
+    /// Troca comum ou a resposta a uma lesao pendente.
+    #[serde(rename_all = "camelCase")]
+    Substituir {
+        out_id: u32,
+        in_id: u32,
+    },
+    Postura {
+        posture: PostureDto,
+    },
+    /// Redistribui quem esta em campo; os estilos ficam.
+    #[serde(rename_all = "camelCase")]
+    Formacao {
+        formation_id: String,
+    },
+    /// So no intervalo, uma vez.
+    Prelecao {
+        talk: TeamTalkDto,
+    },
+    /// O lesionado fica em campo, rendendo menos.
+    #[serde(rename_all = "camelCase")]
+    SeguirNoSacrificio {
+        player_id: u32,
+    },
+    /// O lesionado sai sem reposicao.
+    #[serde(rename_all = "camelCase")]
+    SairSemReposicao {
+        player_id: u32,
+    },
 }
 
 macro_rules! espelho {
@@ -355,6 +393,14 @@ macro_rules! espelho {
     };
 }
 
+espelho!(
+    /// A fala do intervalo.
+    TeamTalkDto <=> Prelecao { Elogiar, CobrarIntensidade, PedirCalma }
+);
+espelho!(
+    /// Como um atleta recebeu a fala.
+    ReactionDto <=> Reacao { Animado, Indiferente, Abalado }
+);
 espelho!(PostureDto <=> Posture { Retranca, Defensiva, Equilibrada, Ofensiva, TudoAoAtaque });
 espelho!(PlayStyleDto <=> PlayStyle {
     MarcacaoAlta, MarcacaoMedia, MarcacaoBaixa, ToqueCurto, BolaLonga, ContraAtaque,
@@ -796,6 +842,91 @@ pub struct MatchLiveDto {
     pub stats: MatchStatsDto,
     /// Os outros jogos da data, so leitura.
     pub parallel_matches: Vec<LiveMatchSummaryDto>,
+    /// O time do usuario enquanto a partida dele esta aberta, com a bola rolada.
+    pub user_team: Option<LiveTeamDto>,
+}
+
+/// Um atleta do time do usuario durante a partida.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LivePlayerDto {
+    /// Condicao de agora; com `slot`, esta na partida.
+    pub player: TacticsPlayerDto,
+    /// `0..=100`: em campo, a forca do motor; no banco, a da posicao natural.
+    pub strength: u8,
+    pub goals: u8,
+    pub yellow_cards: u8,
+    /// Fora do gramado em atendimento: ainda conta, mas nao pode ser trocado.
+    pub in_treatment: bool,
+    /// Lesionado que segue no sacrificio.
+    pub playing_hurt: bool,
+    /// No banco: o encaixe em cada posicao ocupada em campo.
+    pub fits: Vec<TacticsSlotDto>,
+}
+
+/// As trocas e paradas pelas Leis desta partida, agora.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveSubstitutionsDto {
+    pub used: u8,
+    pub max: u8,
+    pub windows_used: u8,
+    pub windows_max: u8,
+    /// Trocar agora nao gasta parada.
+    pub free_window: bool,
+    pub can_substitute: bool,
+    pub extra_time_subs: u8,
+    pub extra_time_windows: u8,
+    pub half_time_counts_window: bool,
+    pub min_players: u8,
+}
+
+/// A lesao do usuario a espera de resposta.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveInjuryDto {
+    pub player_id: u32,
+    pub player_name: String,
+    pub days: u16,
+    pub can_substitute: bool,
+    /// Perda de rendimento de quem segue no sacrificio, em %.
+    pub sacrifice_loss_percent: u8,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TalkReactionDto {
+    pub player_id: u32,
+    pub player_name: String,
+    pub reaction: ReactionDto,
+    /// O quanto o rendimento mudou, em %.
+    pub effect_percent: i8,
+}
+
+/// O vestiario: o que ja foi dito e como cada um recebeu.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HalfTimeDto {
+    pub talk: Option<TeamTalkDto>,
+    pub reactions: Vec<TalkReactionDto>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveTeamDto {
+    /// `grid[row][col]` das regras da partida.
+    pub grid: Vec<Vec<String>>,
+    pub formations: Vec<String>,
+    pub formation_id: String,
+    pub posture: PostureDto,
+    /// Quem esta na partida e, depois, o banco por posicao.
+    pub players: Vec<LivePlayerDto>,
+    pub substitutions: LiveSubstitutionsDto,
+    /// Cabe troca ou mudanca tatica agora.
+    pub can_intervene: bool,
+    pub injury: Option<LiveInjuryDto>,
+    /// So no intervalo.
+    pub half_time: Option<HalfTimeDto>,
 }
 
 /// Por que o avanco parou depois de um passo (`None`: o dia fechou normalmente).
@@ -1308,6 +1439,15 @@ pub fn export_types() -> Types {
         .register::<VarCallDto>()
         .register::<VarReviewDto>()
         .register::<MatchEventDto>()
+        .register::<TeamTalkDto>()
+        .register::<ReactionDto>()
+        .register::<LiveCommandDto>()
+        .register::<LivePlayerDto>()
+        .register::<LiveSubstitutionsDto>()
+        .register::<LiveInjuryDto>()
+        .register::<TalkReactionDto>()
+        .register::<HalfTimeDto>()
+        .register::<LiveTeamDto>()
         .register::<MatchLiveDto>()
         .register::<ViewKey>()
         .register::<AboutView>()
@@ -1725,7 +1865,46 @@ pub fn apply_user_command_dto(
         UserCommandDto::AplicarRodizio => enviar_tatica(session, |world, clube, regras, atual| {
             Ok(aplicar_rodizio(world, clube, regras, atual)?.0)
         }),
+        UserCommandDto::AoVivo { command } => {
+            let comando = comando_ao_vivo(session, command)?;
+            session.send(UserCommand::AoVivo(comando))
+        }
     }
+}
+
+fn comando_ao_vivo(
+    session: &GameSession,
+    command: LiveCommandDto,
+) -> Result<ComandoAoVivo, EngineError> {
+    Ok(match command {
+        LiveCommandDto::Substituir { out_id, in_id } => ComandoAoVivo::Substituir {
+            sai: PlayerId(out_id),
+            entra: PlayerId(in_id),
+        },
+        LiveCommandDto::Postura { posture } => ComandoAoVivo::Postura(posture.into()),
+        LiveCommandDto::Formacao { formation_id } => {
+            let dia = session.dia_aberto().ok_or(EngineError::NoOpenMatch)?;
+            let lado = dia
+                .do_usuario()
+                .and_then(|s| s.usuario.as_ref())
+                .map(|u| u.lado);
+            let estilos = lado
+                .and_then(|l| dia.inscritos.get(l)?.tatica.as_ref())
+                .map(|e| e.styles.clone())
+                .unwrap_or_default();
+            ComandoAoVivo::Tatica {
+                formacao: FormationId(formation_id),
+                estilos,
+            }
+        }
+        LiveCommandDto::Prelecao { talk } => ComandoAoVivo::Prelecao(talk.into()),
+        LiveCommandDto::SeguirNoSacrificio { player_id } => ComandoAoVivo::SeguirNoSacrificio {
+            jogador: PlayerId(player_id),
+        },
+        LiveCommandDto::SairSemReposicao { player_id } => ComandoAoVivo::SairSemReposicao {
+            jogador: PlayerId(player_id),
+        },
+    })
 }
 
 /// Muda a escalacao em vigor do clube do usuario e a grava num unico

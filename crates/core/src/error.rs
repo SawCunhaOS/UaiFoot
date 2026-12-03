@@ -63,6 +63,8 @@ pub enum CoreError {
     InvalidTiebreakConfig,
     #[error("substituicao ilegal: {motivo}")]
     IllegalSubstitution { motivo: &'static str },
+    #[error("substituicao.limite_atingido: sem trocas ou paradas disponiveis")]
+    SubLimitReached,
     #[error("conjunto de regras inexistente: {0:?}")]
     UnknownRuleSet(String),
     #[error("a partida {partida} ja tem resultado")]

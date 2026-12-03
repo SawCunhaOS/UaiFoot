@@ -1,13 +1,14 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { Navigate, useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import '@/i18n';
 import { useMatchClock, useMatchLiveView } from '@/api/useMatchLive';
-import { usePlayerDrawerState, usePlayerDrawerView } from '@/api/usePlayerDrawer';
+import { usePlayerDrawerState } from '@/api/usePlayerDrawer';
 import type {
   LiveIncidentDto,
   LiveMatchSummaryDto,
   LiveSideDto,
+  LiveTeamDto,
   MatchEventDto,
   MatchLiveDto,
   MatchTeamStatsDto,
@@ -20,7 +21,10 @@ import { PlayerNameButton } from '@/components/PlayerDrawer';
 import { ToastBanner } from '@/components/ToastBanner';
 import { eventSeed, fillTemplate, pickPhrase } from '@/i18n/textRng';
 import { MatchShell } from '@/layouts/MatchShell';
+import { HalftimeOverlay } from './HalftimeOverlay';
+import { LiveModal } from './LiveModal';
 import { PreMatchScreen } from './PreMatchScreen';
+import { TacticsSubPanel, type SendLive } from './TacticsSubPanel';
 
 const SPEEDS = [1, 2, 4] as const;
 
@@ -377,14 +381,84 @@ function RoundGrid({ data, onOpenMine }: { data: MatchLiveDto; onOpenMine: () =>
   );
 }
 
-/** O passo da lesao ainda nao rodou: o nome nao esta nos lances. */
-function InjuryNotice({ playerId }: { playerId: number }) {
+/** A lesao pendente: nada anda ate o tecnico decidir. */
+function InjuryDecision({ team, send }: { team: LiveTeamDto; send: SendLive }) {
   const { t } = useTranslation('match');
-  const { data } = usePlayerDrawerView(playerId);
-  return (
-    <p role="status" className="uaifoot-alert">
-      {t('live.injuryNotice', { player: data?.name ?? t('live.someone') })}
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const sending = useRef(false);
+  const injury = team.injury;
+  if (!injury) return null;
+  const vars = { player: injury.playerName, loss: injury.sacrificeLossPercent };
+  const data = { playerId: injury.playerId };
+  /** O unico caminho das respostas, da troca inclusive: uma de cada vez. */
+  const answer: SendLive = async (command) => {
+    if (sending.current) throw new Error('resposta em andamento');
+    sending.current = true;
+    setPending(true);
+    setFailed(false);
+    try {
+      await send(command);
+    } catch (error) {
+      setFailed(true);
+      throw error;
+    } finally {
+      sending.current = false;
+      setPending(false);
+    }
+  };
+  const choose = (type: 'seguirNoSacrificio' | 'sairSemReposicao') =>
+    answer({ type, data }).catch((error: unknown) => console.error(error));
+  const title = t('injury.title', vars);
+  const days = t('injury.days', { count: injury.days });
+  const rejected = failed && (
+    <p role="alert" className="uaifoot-alert">
+      {t('injury.rejected')}
     </p>
+  );
+  if (!injury.canSubstitute) {
+    return (
+      <ConfirmDialog
+        open
+        mandatory
+        busy={pending}
+        tone="warning"
+        title={title}
+        description={`${days} ${t('injury.noSubs')}`}
+        effectSummary={
+          <>
+            {t('injury.effect', vars)}
+            {rejected}
+          </>
+        }
+        confirmLabel={t('injury.sacrifice', vars)}
+        cancelLabel={t('injury.short')}
+        onConfirm={() => choose('seguirNoSacrificio')}
+        onCancel={() => void choose('sairSemReposicao')}
+      />
+    );
+  }
+  return (
+    <LiveModal title={title}>
+      <p>
+        {days} {t('injury.withSubs')} {t('injury.effect', vars)}
+      </p>
+      <TacticsSubPanel team={team} send={answer} disabled={pending} />
+      {rejected}
+      <div className="uaifoot-modal-actions">
+        <button type="button" className="uaifoot-btn" disabled={pending} onClick={() => void choose('sairSemReposicao')}>
+          {t('injury.short')}
+        </button>
+        <button
+          type="button"
+          className="uaifoot-btn uaifoot-btn-primary"
+          disabled={pending}
+          onClick={() => void choose('seguirNoSacrificio')}
+        >
+          {t('injury.sacrifice', vars)}
+        </button>
+      </div>
+    </LiveModal>
   );
 }
 
@@ -392,8 +466,17 @@ export function LiveMatchScreen({ data, suspended }: { data: MatchLiveDto; suspe
   const { t } = useTranslation('match');
   const navigate = useNavigate();
   const { playerId } = usePlayerDrawerState();
-  // com a ficha aberta o relogio espera
-  const live = useMatchClock(data.finished, suspended || playerId !== null);
+  const [panel, setPanel] = useState(false);
+  const [minimized, setMinimized] = useState(false);
+  const team = data.finished ? null : data.userTeam;
+  const injury = team?.injury ?? null;
+  const halfTime = !injury && !!team?.halfTime;
+  // sem time, na lesao ou no intervalo as substituicoes avulsas fecham de vez
+  if (panel && (!team || injury || halfTime)) setPanel(false);
+  // com a ficha ou as substituicoes abertas, ou uma lesao por decidir, o relogio espera
+  const live = useMatchClock(data.finished, suspended || playerId !== null || panel || !!injury);
+  // no intervalo e na lesao a bola so volta pela propria decisao
+  const held = halfTime || !!injury;
   const [view, setView] = useState<'mine' | 'all'>('mine');
   const { clock, notice } = live;
   const toggle = (active: boolean) => (active ? 'uaifoot-btn uaifoot-btn-active' : 'uaifoot-btn');
@@ -423,7 +506,7 @@ export function LiveMatchScreen({ data, suspended }: { data: MatchLiveDto; suspe
             <button
               type="button"
               className="uaifoot-btn uaifoot-btn-primary"
-              disabled={live.skipping}
+              disabled={live.skipping || held}
               onClick={live.toggle}
             >
               <span aria-hidden="true">{clock.running ? '❚❚' : '▶'}</span>
@@ -442,9 +525,20 @@ export function LiveMatchScreen({ data, suspended }: { data: MatchLiveDto; suspe
                 </button>
               ))}
             </div>
-            <button type="button" className="uaifoot-btn" disabled={live.skipping} onClick={live.skip}>
+            <button type="button" className="uaifoot-btn" disabled={live.skipping || held} onClick={live.skip}>
               {t('live.skip')}
             </button>
+            {halfTime ? (
+              <button type="button" className="uaifoot-btn uaifoot-btn-primary" onClick={() => setMinimized(false)}>
+                {t('half.open')}
+              </button>
+            ) : (
+              team && (
+                <button type="button" className="uaifoot-btn" disabled={!team.canIntervene} onClick={() => setPanel(true)}>
+                  {t('subs.open')}
+                </button>
+              )
+            )}
           </div>
         )}
         <div className="uaifoot-row-wrap uaifoot-live-controls" role="group" aria-label={t('live.filter')}>
@@ -468,8 +562,38 @@ export function LiveMatchScreen({ data, suspended }: { data: MatchLiveDto; suspe
             {t('live.halfTimeNotice')}
           </p>
         )}
-        {notice?.type === 'injury' && <InjuryNotice playerId={notice.playerId} />}
       </section>
+      {team && injury && !suspended && (
+        <InjuryDecision key={injury.playerId} team={team} send={(command) => live.send(command, true)} />
+      )}
+      {team && halfTime && !minimized && !suspended && (
+        <HalftimeOverlay
+          team={team}
+          send={live.send}
+          summary={
+            <>
+              <Scoreboard match={data.userMatch} started={data.started} size={32} />
+              <Incidents match={data.userMatch} />
+              <Stats data={data} />
+            </>
+          }
+          onMinimize={() => setMinimized(true)}
+          onStart={() => {
+            setMinimized(true);
+            live.resume();
+          }}
+        />
+      )}
+      {team && panel && !suspended && (
+        <LiveModal title={t('subs.open')} onClose={() => setPanel(false)}>
+          <TacticsSubPanel team={team} send={live.send} />
+          <div className="uaifoot-modal-actions">
+            <button type="button" className="uaifoot-btn uaifoot-btn-primary" onClick={() => setPanel(false)}>
+              {t('subs.close')}
+            </button>
+          </div>
+        </LiveModal>
+      )}
       <PillTabs
         ariaLabel={t('live.view')}
         idPrefix="live-view"

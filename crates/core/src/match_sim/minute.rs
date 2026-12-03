@@ -6,6 +6,7 @@ use std::borrow::Cow;
 
 use uaifoot_rules::{Position, ReviewablePlay, VarConfig};
 
+use super::pode_substituir;
 use super::state::{aplicar, peso_ataque, peso_defesa, peso_meio};
 use super::var::{Apito, Vies};
 use super::{
@@ -142,6 +143,29 @@ pub fn step_minute(
         }
     }
     Ok(eventos)
+}
+
+impl MatchState {
+    /// Uma lesao no minuto que vai rodar ainda poderia ser trocada? A parada
+    /// aberta ja tera fechado e, no comeco da prorrogacao, a pausa livre ja
+    /// tera passado, com as trocas dela. So ensaia: o estado nao muda.
+    pub fn cabe_troca_na_lesao(
+        &self,
+        world: &World,
+        seed: u64,
+        lado: usize,
+    ) -> Result<bool, CoreError> {
+        let mut ensaio = self.clone();
+        if ensaio.fase == MatchPhase::ExtraFirstHalf && ensaio.minuto_do_tempo == 0 {
+            pausa(world, &mut ensaio, seed, &mut Vec::new())?;
+            ensaio.minuto_do_tempo = 1;
+        }
+        Ok(ensaio.times.get(lado).is_some_and(|time| {
+            let mut time = time.clone();
+            time.parada_aberta = false;
+            !time.banco.is_empty() && pode_substituir(&ensaio, &time)
+        }))
+    }
 }
 
 /// Um intervalo: todos voltam a campo e abre-se uma janela de trocas.

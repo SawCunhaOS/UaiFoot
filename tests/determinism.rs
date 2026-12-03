@@ -29,8 +29,8 @@ use uaifoot_engine::{
     tactics_view,
 };
 use uaifoot_engine::{
-    AtributosTecnico, ComandoAoVivo, FichaDto, FormationId, Licenca, MatchStepUntil, Money,
-    NationId, PlayStyle, Pretensoes, decode_save, replay,
+    AtributosTecnico, ComandoAoVivo, FichaDto, FormationId, Licenca, MatchPause, MatchStepOutcome,
+    MatchStepUntil, Money, NationId, PlayStyle, Prelecao, Pretensoes, decode_save, replay,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -2298,5 +2298,93 @@ fn foreign_based_players_are_reproducible_and_cover_every_sector() -> TestResult
         assert!(!world.nomes.get(p.nome)?.is_empty());
         assert_eq!(p.estado.condicao, 100);
     }
+    Ok(())
+}
+
+/// Story 7.8: no intervalo, a troca nao gasta parada; com formacao nova e
+/// prelecao, a partida reproduz pelo log e igual com 1 ou 8 threads. Fora do
+/// intervalo, esgotadas as paradas, a troca e recusada sem mudar nada.
+#[test]
+fn half_time_interventions_and_the_stoppage_limit_replay() -> TestResult {
+    let jogar = || -> Result<([u8; 32], [u8; 32]), Box<dyn Error>> {
+        let mut s = pre_jogo()?;
+        let time = |s: &GameSession| {
+            s.dia_aberto()
+                .and_then(|d| d.do_usuario())
+                .and_then(|e| e.usuario.as_ref().map(|u| e.times[u.lado].clone()))
+                .ok_or("sem partida")
+        };
+        let troca = |s: &mut GameSession| -> Result<(), Box<dyn Error>> {
+            let t = time(s)?;
+            let sai = t.jogadores.last().ok_or("sem titular")?.id;
+            let entra = t.banco.last().ok_or("sem banco")?.id;
+            s.send(UserCommand::AoVivo(ComandoAoVivo::Substituir {
+                sai,
+                entra,
+            }))?;
+            Ok(())
+        };
+        // tres paradas com a bola rolando
+        for _ in 0..3 {
+            s.match_step(MatchStepUntil::Minutes(5))?;
+            troca(&mut s)?;
+        }
+        s.match_step(MatchStepUntil::Minutes(5))?;
+        let antes = s.content_hash()?;
+        assert!(troca(&mut s).is_err(), "sem paradas");
+        assert_eq!(s.content_hash()?, antes);
+        // ate o intervalo, sem passar de um tempo de passos
+        for passo in 0.. {
+            let fim = s.match_step(MatchStepUntil::End)?;
+            if matches!(
+                fim,
+                MatchStepOutcome::Pausa {
+                    motivo: MatchPause::Intervalo,
+                    ..
+                }
+            ) {
+                break;
+            }
+            if passo > 90 || s.dia_aberto().is_none() {
+                return Err("sem intervalo".into());
+            }
+        }
+        let paradas = time(&s)?.paradas_usadas;
+        troca(&mut s)?;
+        assert_eq!(time(&s)?.paradas_usadas, paradas);
+        let formacao = |s: &GameSession| -> Result<FormationId, Box<dyn Error>> {
+            let dia = s.dia_aberto().ok_or("sem dia")?;
+            let usuario = dia.do_usuario().and_then(|e| e.usuario.as_ref());
+            let lado = usuario.ok_or("sem usuario")?.lado;
+            let tatica = dia.inscritos[lado].tatica.as_ref().ok_or("sem tatica")?;
+            Ok(tatica.formation.clone())
+        };
+        let atual = formacao(&s)?;
+        let outra = ["4-4-2", "4-3-3"]
+            .map(|f| FormationId(f.to_owned()))
+            .into_iter()
+            .find(|f| *f != atual)
+            .ok_or("sem outra formacao")?;
+        s.send(UserCommand::AoVivo(ComandoAoVivo::Tatica {
+            formacao: outra.clone(),
+            estilos: Vec::new(),
+        }))?;
+        assert_eq!(formacao(&s)?, outra);
+        s.send(UserCommand::AoVivo(ComandoAoVivo::Prelecao(
+            Prelecao::Elogiar,
+        )))?;
+        s.pular_partida()?;
+        let hash = s.content_hash()?;
+        let again = replay(decode_save(&s.save()?)?)?.content_hash()?;
+        Ok((hash, again))
+    };
+    let com = |threads| -> Result<(_, _), Box<dyn Error>> {
+        pool(threads)?
+            .install(|| jogar().map_err(|e| e.to_string()))
+            .map_err(Into::into)
+    };
+    let (hash, again) = com(1)?;
+    assert_eq!(hash, again);
+    assert_eq!(com(8)?, (hash, again));
     Ok(())
 }

@@ -96,6 +96,7 @@ const live: MatchLiveDto = {
   ],
   stats: { home: stats(60, 7), away: stats(40, 3) },
   parallelMatches: [jogo(10, 'Serra Nova', 'Rio Fundo', false)],
+  userTeam: null,
 };
 
 /** `undefined`: a leitura falha. */
@@ -255,7 +256,7 @@ describe('LiveMatchScreen', () => {
     await tick(5000);
     expect(steps).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Iniciar' })).toBeInTheDocument();
-    expect(screen.getByText(/Intervalo\. Toque em Iniciar/)).toBeInTheDocument();
+    expect(screen.getByText(/Intervalo\. O segundo tempo/)).toBeInTheDocument();
   });
 
   it('Pular para o resultado chama o fim uma vez e abre o pós-jogo', async () => {
@@ -309,14 +310,12 @@ describe('LiveMatchScreen', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/caixa-entrada'));
   });
 
-  it('a lesão para o relógio e diz quem foi', async () => {
+  it('a lesão para o relógio', async () => {
     reply = async () => ({ type: 'injury', data: { playerId: 101, days: 3 } });
-    player = async () => ({ name: 'Zeca' });
     await openLive();
     click('Iniciar');
     await tick(5000);
     expect(steps).toHaveLength(1);
-    expect(screen.getByText(/^Zeca se lesionou/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Iniciar' })).toBeInTheDocument();
   });
 

@@ -1806,6 +1806,34 @@ button.uaifoot-player-link:hover {
   min-height: 44px;
 }
 
+.uaifoot-modal-wide {
+  width: min(100%, 64rem);
+}
+
+.uaifoot-pos-tag {
+  padding: 0 var(--space-xs);
+  border-bottom: 3px solid var(--border-default);
+}
+
+.uaifoot-pos-tag[data-sector='gol'] { border-color: var(--semantic-warning); }
+.uaifoot-pos-tag[data-sector='zag'] { border-color: var(--semantic-info); }
+.uaifoot-pos-tag[data-sector='lat'] { border-color: var(--semantic-info); border-bottom-style: dashed; }
+.uaifoot-pos-tag[data-sector='vol'] { border-color: var(--semantic-success); border-bottom-style: dashed; }
+.uaifoot-pos-tag[data-sector='mei'] { border-color: var(--semantic-success); }
+.uaifoot-pos-tag[data-sector='ata'] { border-color: var(--semantic-danger); }
+
+.uaifoot-sub-card {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  font-size: var(--text-xs);
+}
+
+.uaifoot-half-reactions {
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
 .uaifoot-prematch {
   display: grid;
   gap: var(--space-md);

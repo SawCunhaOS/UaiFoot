@@ -72,10 +72,11 @@ pub use match_sim::{
     AdjudicationResult, Arbitro, Atuacao, ComandoAoVivo, DiaAberto, EmCampo, JogoAoVivo,
     LimiteTrocas, Lineup, MatchInput, MatchPause, MatchPhase, MatchResult, MatchState,
     MatchStepUntil, PlayCall, PlayTruth, PlayerMatchRating, Prelecao, RatingBreakdownItem,
-    RatingItemKind, Reacao, Reserva, Shootout, ShootoutKickOutcome, ShootoutKickRecord, Sumula,
-    Team, TeamOutcome, TiebreakMode, Usuario, VarAtivo, VarReviewMode, adjudicate_play, apto,
-    assign_man_of_the_match, compute_match_ratings, compute_match_ratings_for_result,
-    compute_match_ratings_from_state, compute_player_rating, simular, step_minute, team_outcome,
+    RatingItemKind, Reacao, Reserva, SACRIFICIO_PERDA_BPS, Shootout, ShootoutKickOutcome,
+    ShootoutKickRecord, Sumula, Team, TeamOutcome, TiebreakMode, Usuario, VarAtivo, VarReviewMode,
+    adjudicate_play, apto, assign_man_of_the_match, compute_match_ratings,
+    compute_match_ratings_for_result, compute_match_ratings_from_state, compute_player_rating,
+    pode_substituir, simular, step_minute, team_outcome,
 };
 pub use names::{NameId, NameTable};
 pub use national::{

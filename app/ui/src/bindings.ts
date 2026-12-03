@@ -283,6 +283,12 @@ export type GridCellDto = {
 	row: number,
 };
 
+/**  O vestiario: o que ja foi dito e como cada um recebeu. */
+export type HalfTimeDto = {
+	talk: TeamTalkDto | null,
+	reactions: TalkReactionDto[],
+};
+
 /**  O clube do usuario ou o adversario, com escudo. */
 export type HomeClubDto = {
 	id: number,
@@ -375,6 +381,32 @@ export type LineupSwapDto = {
 	tired: boolean,
 };
 
+/**  O que o tecnico faz com a bola rolando ou no intervalo. */
+export type LiveCommandDto = 
+/**  Troca comum ou a resposta a uma lesao pendente. */
+{ type: "substituir"; data: {
+	outId: number,
+	inId: number,
+} } | { type: "postura"; data: {
+	posture: PostureDto,
+} } | 
+/**  Redistribui quem esta em campo; os estilos ficam. */
+{ type: "formacao"; data: {
+	formationId: string,
+} } | 
+/**  So no intervalo, uma vez. */
+{ type: "prelecao"; data: {
+	talk: TeamTalkDto,
+} } | 
+/**  O lesionado fica em campo, rendendo menos. */
+{ type: "seguirNoSacrificio"; data: {
+	playerId: number,
+} } | 
+/**  O lesionado sai sem reposicao. */
+{ type: "sairSemReposicao"; data: {
+	playerId: number,
+} };
+
 /**  Um gol ou uma expulsao no placar de um jogo da rodada. */
 export type LiveIncidentDto = {
 	playerId: number,
@@ -383,6 +415,16 @@ export type LiveIncidentDto = {
 	stoppage: number,
 	/**  Num gol: contra. */
 	ownGoal: boolean,
+};
+
+/**  A lesao do usuario a espera de resposta. */
+export type LiveInjuryDto = {
+	playerId: number,
+	playerName: string,
+	days: number,
+	canSubstitute: boolean,
+	/**  Perda de rendimento de quem segue no sacrificio, em %. */
+	sacrificeLossPercent: number,
 };
 
 /**  O placar de um jogo da rodada. */
@@ -398,6 +440,22 @@ export type LiveMatchSummaryDto = {
 	away: LiveSideDto,
 };
 
+/**  Um atleta do time do usuario durante a partida. */
+export type LivePlayerDto = {
+	/**  Condicao de agora; com `slot`, esta na partida. */
+	player: TacticsPlayerDto,
+	/**  `0..=100`: em campo, a forca do motor; no banco, a da posicao natural. */
+	strength: number,
+	goals: number,
+	yellowCards: number,
+	/**  Fora do gramado em atendimento: ainda conta, mas nao pode ser trocado. */
+	inTreatment: boolean,
+	/**  Lesionado que segue no sacrificio. */
+	playingHurt: boolean,
+	/**  No banco: o encaixe em cada posicao ocupada em campo. */
+	fits: TacticsSlotDto[],
+};
+
 export type LiveSideDto = {
 	club: HomeClubDto,
 	isUser: boolean,
@@ -405,6 +463,37 @@ export type LiveSideDto = {
 	/**  Gols a favor deste lado. */
 	scorers: LiveIncidentDto[],
 	sentOff: LiveIncidentDto[],
+};
+
+/**  As trocas e paradas pelas Leis desta partida, agora. */
+export type LiveSubstitutionsDto = {
+	used: number,
+	max: number,
+	windowsUsed: number,
+	windowsMax: number,
+	/**  Trocar agora nao gasta parada. */
+	freeWindow: boolean,
+	canSubstitute: boolean,
+	extraTimeSubs: number,
+	extraTimeWindows: number,
+	halfTimeCountsWindow: boolean,
+	minPlayers: number,
+};
+
+export type LiveTeamDto = {
+	/**  `grid[row][col]` das regras da partida. */
+	grid: string[][],
+	formations: string[],
+	formationId: string,
+	posture: PostureDto,
+	/**  Quem esta na partida e, depois, o banco por posicao. */
+	players: LivePlayerDto[],
+	substitutions: LiveSubstitutionsDto,
+	/**  Cabe troca ou mudanca tatica agora. */
+	canIntervene: boolean,
+	injury: LiveInjuryDto | null,
+	/**  So no intervalo. */
+	halfTime: HalfTimeDto | null,
 };
 
 /**  Um adversario que pode ser marcado. */
@@ -458,6 +547,8 @@ export type MatchLiveDto = {
 	stats: MatchStatsDto,
 	/**  Os outros jogos da data, so leitura. */
 	parallelMatches: LiveMatchSummaryDto[],
+	/**  O time do usuario enquanto a partida dele esta aberta, com a bola rolada. */
+	userTeam: LiveTeamDto | null,
 };
 
 /**  A fase de uma partida ao vivo. */
@@ -727,6 +818,9 @@ export type ProgressoSelecaoDto = {
 	observadoras: SelecaoObservadoraDto[],
 };
 
+/**  Como um atleta recebeu a fala. */
+export type ReactionDto = "animado" | "indiferente" | "abalado";
+
 /**  Funcao de um titular. */
 export type RoleDto = "padrao" | "marcador" | "armador" | "finalizador";
 
@@ -966,6 +1060,14 @@ export type TacticsStarterDto = {
 	markId: number | null,
 };
 
+export type TalkReactionDto = {
+	playerId: number,
+	playerName: string,
+	reaction: ReactionDto,
+	/**  O quanto o rendimento mudou, em %. */
+	effectPercent: number,
+};
+
 /**  A forca com que o time iria a campo, `0..=100`. */
 export type TeamStrengthDto = {
 	overall: number,
@@ -973,6 +1075,9 @@ export type TeamStrengthDto = {
 	midfield: number,
 	attack: number,
 };
+
+/**  A fala do intervalo. */
+export type TeamTalkDto = "elogiar" | "cobrarIntensidade" | "pedirCalma";
 
 /**  Preferencia de tema visual. */
 export type ThemePreference = "dark" | "light";
@@ -1038,7 +1143,11 @@ export type UserCommandDto = { type: "responderInbox"; data: {
 /**  Aplica a escalacao automatica pela condicao. */
 { type: "aplicarEscalacaoAutomatica" } | 
 /**  Poupa quem esta abaixo da condicao de rodizio. */
-{ type: "aplicarRodizio" };
+{ type: "aplicarRodizio" } | 
+/**  Intervencao na partida ao vivo, no minuto atual. */
+{ type: "aoVivo"; data: {
+	command: LiveCommandDto,
+} };
 
 /**  Uma marcacao do apito ou do VAR; o rotulo e da UI. */
 export type VarCallDto = {

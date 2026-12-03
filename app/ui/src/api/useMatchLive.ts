@@ -4,6 +4,7 @@ import { useGameClient } from '@/client/GameClient';
 import {
   normalizeGlobalSettings,
   type AdvanceStepDto,
+  type LiveCommandDto,
   type LiveSpeedOption,
   type MatchStepUntilDto,
 } from '@/client/types';
@@ -27,7 +28,7 @@ export interface MatchClockState {
   filter: 'all' | 'important';
 }
 
-export type MatchNotice = { type: 'halfTime' } | { type: 'injury'; playerId: number } | { type: 'failed' };
+export type MatchNotice = { type: 'halfTime' } | { type: 'failed' };
 
 /**
  * O relogio do host: o proximo `match_step` so e agendado depois que o anterior
@@ -89,7 +90,8 @@ export function useMatchClock(finished: boolean, suspended: boolean) {
           return;
         }
         if (out.type === 'halfTime') stop({ type: 'halfTime' });
-        if (out.type === 'injury') stop({ type: 'injury', playerId: out.data.playerId });
+        // a lesao vem pendente na view, que abre a decisao obrigatoria
+        if (out.type === 'injury') stop(null);
         await queryClient.invalidateQueries({ queryKey: MATCH_LIVE_VIEW_KEY });
       } catch (err) {
         console.error(err);
@@ -108,6 +110,30 @@ export function useMatchClock(finished: boolean, suspended: boolean) {
     [run],
   );
 
+  /**
+   * Uma intervencao, na mesma fila dos passos. `thenStep` roda o minuto em
+   * seguida: a resposta a uma lesao so vale quando ele roda.
+   */
+  const send = useCallback(
+    (command: LiveCommandDto, thenStep = false) => {
+      setPending((n) => n + 1);
+      const task = chain.current.then(async () => {
+        const reread = () => queryClient.invalidateQueries({ queryKey: MATCH_LIVE_VIEW_KEY });
+        try {
+          await client.jogo.send({ type: 'aoVivo', data: { command } });
+        } catch (error) {
+          await reread();
+          throw error;
+        }
+        // o passo ja rele a view
+        await (thenStep ? run({ type: 'minutes', data: 1 }) : reread());
+      });
+      chain.current = task.catch(() => undefined).finally(() => setPending((n) => n - 1));
+      return task;
+    },
+    [client, queryClient, run],
+  );
+
   const ticking = clock.running && !suspended && !finished && pending === 0;
   useEffect(() => {
     if (!ticking) return;
@@ -119,10 +145,15 @@ export function useMatchClock(finished: boolean, suspended: boolean) {
     clock,
     notice,
     closed,
+    send,
     skipping: pending > 0 && !clock.running,
     toggle: () => {
       setNotice(null);
       setClock((c) => ({ ...c, running: !c.running }));
+    },
+    resume: () => {
+      setNotice(null);
+      setClock((c) => ({ ...c, running: true }));
     },
     setSpeed: (speed: LiveSpeedOption) => {
       chosenSpeed.current = true;

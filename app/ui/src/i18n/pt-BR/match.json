@@ -42,6 +42,74 @@
     "started": "Partida em andamento: nada pode mudar na gestão até o fim.",
     "back": "Voltar à partida"
   },
+  "subs": {
+    "open": "Substituições e tática",
+    "close": "Voltar à partida",
+    "used": "Trocas: {{used}} de {{max}}",
+    "windows": "Paradas: {{used}} de {{max}}",
+    "freeWindow": "Trocar agora não gasta parada",
+    "rules": "Limite atual: {{max}} trocas em {{windows}} paradas; o intervalo não conta. A prorrogação soma +{{extraSubs}} troca e +{{extraWindows}} parada, já incluídas no limite quando em curso. Quem sai não volta; com menos de {{min}} em campo, W.O.",
+    "rulesHalfTimeCounts": "Limite atual: {{max}} trocas em {{windows}} paradas, intervalo incluído. A prorrogação soma +{{extraSubs}} troca e +{{extraWindows}} parada, já incluídas no limite quando em curso. Quem sai não volta; com menos de {{min}} em campo, W.O.",
+    "noSubs": "Substituição recusada: as {{max}} trocas permitidas já foram usadas.",
+    "noWindows": "Substituição recusada: as {{max}} paradas já foram usadas; só em intervalo sem custo.",
+    "noWindowsHalfTimeCounts": "Substituição recusada: as {{max}} paradas já foram usadas.",
+    "notNow": "Substituição indisponível neste momento.",
+    "rejected": "O motor recusou a mudança; o time ficou como estava.",
+    "benchOnStarter": "A troca é de um reserva sobre quem está em campo.",
+    "onlyInjured": "Responda primeiro à lesão: só {{player}} pode sair agora.",
+    "inTreatment": "{{player}} está em atendimento fora do gramado.",
+    "done": "Troca feita: saiu {{out}}, entrou {{in}}.",
+    "summary": "Trocas {{used}}/{{max}}, paradas {{windows}}/{{windowsMax}}.",
+    "leaving": "SAINDO",
+    "strength": "Força {{value}}",
+    "goals_one": "● {{count}} gol",
+    "goals_other": "● {{count}} gols",
+    "yellows_one": "▮ {{count}} amarelo",
+    "yellows_other": "▮ {{count}} amarelos",
+    "condition": "Condição de {{player}}",
+    "fatigue": {
+      "success": "inteiro",
+      "warning": "cansando",
+      "danger": "exausto"
+    },
+    "hurt": "No sacrifício",
+    "treatment": "Em atendimento"
+  },
+  "injury": {
+    "title": "{{player}} se lesionou",
+    "withSubs": "Escolha no banco quem entra no lugar, ou decida sem trocar.",
+    "noSubs": "Não há troca disponível. Decida como o time segue.",
+    "days_one": "Previsão de {{count}} dia fora.",
+    "days_other": "Previsão de {{count}} dias fora.",
+    "effect": "No sacrifício ele rende {{loss}}% menos. A outra opção deixa o time com um a menos.",
+    "sacrifice": "Seguir no sacrifício (−{{loss}}%)",
+    "short": "Ficar com um a menos",
+    "rejected": "O motor recusou a decisão."
+  },
+  "half": {
+    "title": "Vestiário: intervalo",
+    "summary": "Resumo do 1º tempo",
+    "open": "Voltar ao vestiário",
+    "minimize": "Minimizar vestiário",
+    "start": "Confirmar e Iniciar 2º Tempo",
+    "talk": {
+      "title": "Preleção",
+      "hint": "Uma fala por intervalo.",
+      "done": "Preleção feita.",
+      "rejected": "O motor recusou a preleção.",
+      "percent": "{{value}}% no rendimento",
+      "option": {
+        "elogiar": "Elogiar",
+        "cobrarIntensidade": "Cobrar mais intensidade",
+        "pedirCalma": "Pedir calma"
+      },
+      "effect": {
+        "elogiar": "Elogiar: anima mais quando o time não está perdendo.",
+        "cobrarIntensidade": "Cobrar mais intensidade: funciona quando o time não está vencendo.",
+        "pedirCalma": "Pedir calma: funciona com vantagem no placar ou em quem tem amarelo."
+      }
+    }
+  },
   "live": {
     "loading": "Carregando a rodada...",
     "play": "Iniciar",
@@ -72,9 +140,7 @@
       "notPlayed": "Não realizada"
     },
     "notStarted": "A bola ainda não rolou.",
-    "halfTimeNotice": "Intervalo. Toque em Iniciar para o segundo tempo.",
-    "injuryNotice": "{{player}} se lesionou. Ao continuar, a comissão técnica decide.",
-    "someone": "Um atleta",
+    "halfTimeNotice": "Intervalo. O segundo tempo começa pelo vestiário.",
     "failedTitle": "O relógio parou",
     "failed": "O motor recusou o passo. O relógio foi pausado.",
     "post": {
