@@ -8,6 +8,8 @@ UaiFoot is a Cargo workspace (Rust `1.100.1`, edition 2024, pinned in `rust-tool
 
 ## Commands
 
+Run the gates locally with `./scripts/gates.sh` (summary per gate; errors only on failure). It runs fmt, clippy and tests for the workspace (minus `uaifoot-web`) and `game/`; `uaifoot-web` and `bindings --check` are left to CI until `app/` is removed (section 6 of `Docs/pendencias.md`). It runs with `CARGO_INCREMENTAL=0`, and wipes `target/` and `game/target/` first when together they exceed `UAIFOOT_TARGET_MAX_GB` (default 25). `--clean` cleans before running, `--clean-only` only cleans. Prefer it over calling cargo by hand: Cargo never deletes stale artifacts, and the build folders reached 60+ GB.
+
 CI (`.github/workflows/ci.yml`, Linux and Windows) runs these four gates; all must pass locally too:
 
 ```bash
@@ -20,6 +22,14 @@ cargo deny check        # install: cargo install cargo-deny --version 0.22.2 --l
 - UI host (Bevy, own workspace in `game/`, AD-29): `cargo fmt --manifest-path game/Cargo.toml --check`, `cargo clippy --manifest-path game/Cargo.toml --all-targets -- -D warnings`, `cargo test --manifest-path game/Cargo.toml`; run with `cargo run --manifest-path game/Cargo.toml`.
 - Build: `cargo build --workspace`; run the CLI: `cargo run -p uaifoot-cli` (binary `uaifoot`).
 - Architecture gates only: `cargo test -p uaifoot-cli --test architecture_lints`.
+
+## Worktrees and build folders
+
+- Subagents run in git worktrees under `.claude/worktrees/agent-<id>` (branch `worktree-agent-<id>`). Each has its own `target/` and `game/target/` (10-15 GB each), so they are never left behind.
+- A worktree may be created from a stale `main`: check its base first and rebase onto the working branch before coding.
+- Merge a finished worktree with `git merge --no-ff`. Bump `FORMAT_VERSION` once per merge and regenerate the golden saves there, not once per story.
+- After the merge passes `./scripts/gates.sh` and is committed, remove the worktree (`git worktree remove`) and its branch (`git branch -d`). Remove only branches already merged and worktrees with no pending changes.
+- Packs derived from Brasfoot data stay outside the repository (e.g. `~/Downloads/Brasfoot/uaipacks/`); `target/` holds only throwaway builds.
 
 ## Architecture
 

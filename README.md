@@ -79,6 +79,18 @@ Andamento: o épico 1 (mundo reproduzível pela seed) está concluído, e o épi
 
 ### Verificação
 
+O jeito mais simples é rodar o script, que mostra uma linha por portão e só os erros quando algo falha:
+
+```bash
+./scripts/gates.sh              # fmt, clippy e testes do workspace (sem uaifoot-web) e de game/
+./scripts/gates.sh --clean      # limpa target/ e game/target/ antes
+./scripts/gates.sh --clean-only # só limpa
+```
+
+Antes de compilar, se `target/` e `game/target/` juntos passarem de `UAIFOOT_TARGET_MAX_GB` (padrão 25), o script limpa os dois: o Cargo nunca apaga os artefatos antigos, e as pastas de build chegaram a mais de 60 GB. Ele também desliga a compilação incremental, cujo cache crescia a cada rodada.
+
+Os portões, um a um:
+
 ```bash
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings

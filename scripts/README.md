@@ -13,6 +13,7 @@ As versões pinadas (`rust-toolchain.toml`, `wasm-bindgen` em `Cargo.toml` e `ca
 | `setup-windows.ps1` | Windows 10 / 11 | Configura Rustup/toolchain, `cargo-deny`, `wasm-bindgen-cli`, Node/pnpm e (opcionalmente) `tauri-driver` / `tauri-cli`. |
 | `build-app.sh` | Linux | Gera os builds da versão **web** (`app/ui/dist/`) e/ou **desktop** (`app/src-tauri/target/<perfil>/uaifoot-desktop`). |
 | `run-app.sh` | Linux | Roda a aplicação **web** (`--dev` ou `--preview`) ou **desktop** (`--release`, `--debug` ou `--dev`) localmente para testar. |
+| `gates.sh` | Linux | Roda os portões do CI (workspace e `game/`) com saída resumida e limpa `target/` e `game/target/` quando passam de `UAIFOOT_TARGET_MAX_GB` (padrão 25). |
 
 ## Uso rápido
 

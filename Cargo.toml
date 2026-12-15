@@ -76,3 +76,10 @@ print_stderr = "deny"
 unimplemented = "deny"
 disallowed_types = "deny"
 disallowed_methods = "deny"
+
+# Debuginfo enxuto: backtraces com arquivo e linha, binarios de teste bem menores.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
