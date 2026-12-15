@@ -70,6 +70,18 @@ impl CompetitionDef {
     }
 }
 
+/// Confederacao continental de uma selecao e dos seus clubes.
+// INVARIANTE: variante nova vai no fim (o serde grava a posicao).
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub enum Confederation {
+    Conmebol,
+    Uefa,
+    Concacaf,
+    Caf,
+    Afc,
+    Ofc,
+}
+
 /// Competicoes disputadas (`calendario.ron`).
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

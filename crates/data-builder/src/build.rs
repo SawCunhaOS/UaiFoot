@@ -272,6 +272,21 @@ const SELECOES: [Confederacao; 6] = [
     ),
 ];
 
+/// Clubes que o `new_game` gera em cada nacao para as continentais: os da
+/// Conmebol completam a Libertadores e a Sul-Americana; os demais, um campeao
+/// por confederacao no Mundial e os convidados do Super Mundial.
+fn clubes_gerados(id: &str) -> u16 {
+    match id {
+        "argental" => 8,
+        "uruvia" => 7,
+        "paraqui" => 6,
+        "franconia" | "germania" => 2,
+        "iberia" | "lusitana" | "mexara" | "estadana" | "marroca" | "senegala" | "japonia"
+        | "coreal" | "zelandia" => 1,
+        _ => 0,
+    }
+}
+
 /// Maiuscula inicial; os `id`s das selecoes sao ASCII.
 fn capitalizar(id: &str) -> String {
     let mut cs = id.chars();
@@ -328,6 +343,7 @@ fn selecoes() -> Vec<Selecao> {
                 confederacao,
                 nomes: nomes.into(),
                 sobrenomes: sobrenomes.into(),
+                clubes: clubes_gerados(id),
             }),
         });
     }

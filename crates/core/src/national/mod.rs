@@ -11,4 +11,4 @@ pub use callup::{
     validate_callup_list,
 };
 pub use competitions::{limite_de_trocas, register_national_teams, schedule_fifa_window_fixtures};
-pub use generation::generate_foreign_based_players;
+pub use generation::{generate_foreign_based_players, generate_foreign_clubs};

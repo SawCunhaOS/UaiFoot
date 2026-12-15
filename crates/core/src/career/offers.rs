@@ -705,7 +705,7 @@ fn nova_leva(
     };
     let mut candidatos = Vec::new();
     for (id, clube) in world.clubes.iter() {
-        if clube.selecao.is_some() {
+        if clube.selecao.is_some() || world.clubes_estrangeiros.contains(&id) {
             continue;
         }
         let ocupado_pelo_usuario = world

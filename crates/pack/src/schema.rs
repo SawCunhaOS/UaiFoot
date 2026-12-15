@@ -137,6 +137,10 @@ pub struct GeracaoSelecao {
     pub confederacao: Confederation,
     pub nomes: Vec<String>,
     pub sobrenomes: Vec<String>,
+    /// Clubes que o `new_game` gera na nacao, so para as competicoes
+    /// continentais: nao ha liga simulada fora das do pack.
+    #[serde(default)]
+    pub clubes: u16,
 }
 
 /// `calendario-<ano>.ron`: as partidas avulsas de um ano.

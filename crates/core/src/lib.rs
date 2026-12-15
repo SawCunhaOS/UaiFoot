@@ -39,10 +39,10 @@ pub use competitions::{
     CompetitionSummary, Confronto, Desempate, FaseAgendada, FaseId, Fixture, FullSeasonHistory,
     LeagueRecord, Liga, Linha, PartidaLiga, ROLLOVER_ORDER, RegistroDeLigas, Rodada, RolloverStep,
     SeasonArchive, SeasonSummary, TEMPORADAS_COMPLETAS, TipoPartida, VagasContinentais, Virada,
-    agenda_do_mundo, agendar, agregado, artilharia, classificar, classificar_fase,
-    comandos_da_rodada, comandos_de_calendario, desempate_da_partida, formar_grupos, gerar_rodadas,
-    gerar_rodadas_de_grupos, partidas_do_dia, plan_compaction, pontos_ponderados, resolve_tie,
-    run_virada, select_def, sortear_chave,
+    agenda_do_mundo, agendar, agregado, artilharia, classificacao_estrangeira, classificar,
+    classificar_fase, comandos_da_rodada, comandos_de_calendario, desempate_da_partida,
+    formar_grupos, gerar_rodadas, gerar_rodadas_de_grupos, partidas_do_dia, plan_compaction,
+    pontos_ponderados, resolve_tie, run_virada, select_def, sortear_chave,
 };
 pub use cycle::{MatchDay, PostMatch, close_day, default_systems, run_day, run_stages};
 pub use entities::{
@@ -81,8 +81,9 @@ pub use match_sim::{
 pub use names::{NameId, NameTable};
 pub use national::{
     CallupAssignment, OPCAO_CONVOCAR, comandos_convocar, comandos_de_convocacao,
-    generate_foreign_based_players, limite_de_trocas, melhor_lista, register_national_teams,
-    run_national_appointments, schedule_fifa_window_fixtures, validate_callup_list,
+    generate_foreign_based_players, generate_foreign_clubs, limite_de_trocas, melhor_lista,
+    register_national_teams, run_national_appointments, schedule_fifa_window_fixtures,
+    validate_callup_list,
 };
 pub use parallel::par_map_sorted;
 pub use rng::{ChaCha8Rng, Rng, Sampling, SeedTree, SystemTag};

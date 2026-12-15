@@ -52,7 +52,7 @@
 //! | `contratos[].board_confidence` (so `Set`) | etapa `Virada` (alem dos deltas da `Career`) |
 //! | `historico` e a poda de `partidas`, `ligas` e `chaves` | etapa `Virada`        |
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use uaifoot_rules::{
@@ -143,6 +143,10 @@ pub struct World {
     /// As partidas do dia em andamento ao vivo; so existe entre o `PreMatch` e o
     /// fim de todas, e nunca vai para um save.
     pub dia_aberto: Option<Box<DiaAberto>>,
+    /// Os clubes gerados para as continentais (Story 13.1): fora das ligas, do
+    /// mercado de tecnicos e das ofertas. Imutavel depois da criacao.
+    #[serde(default)]
+    pub clubes_estrangeiros: BTreeSet<ClubId>,
 }
 
 impl World {
