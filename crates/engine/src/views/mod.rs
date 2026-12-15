@@ -49,8 +49,8 @@ pub use competitions::{
 pub use competitions::{RoundStarView, RoundTeamView, round_team_view};
 pub use feed::{FeedRequest, FeedView, feed_view};
 pub use gestao::{
-    AmistosoView, AmistososView, FinancasView, TreinoView, amistosos_view, financas_view,
-    treino_view,
+    AmistosoView, AmistososView, CotaView, FinancasView, MeuClubeView, ObraView, SetorView,
+    TreinoView, amistosos_view, financas_view, metas_de_patrocinio, meu_clube_view, treino_view,
 };
 pub use inbox::{InboxItemView, InboxView, inbox_view};
 pub use match_live::{

@@ -7,6 +7,7 @@
 //! `p:<n>` clica no n-esimo jogador da Tatica (titulares primeiro, depois reservas).
 //! `o:<col>` clica no titulo da coluna da tabela; `t:<texto>` filtra por nome.
 //! `C` abre a ficha do 1o tecnico do ranking; `M:<n>` a da n-esima competicao do clube.
+//! `S:<px>` rola a tela ate a altura dada.
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
@@ -227,6 +228,11 @@ fn run(
                 _ => warn!("playtest: tamanho invalido {arg}"),
             }
             script.wait = 0.5;
+        }
+        // `S:<px>`: rola a tela (a roda do mouse que o roteiro nao gira)
+        "S" => {
+            game.scroll = arg.parse().unwrap_or(0.0);
+            game.dirty = true;
         }
         "q" => game.quit = true,
         _ => warn!("playtest: passo desconhecido {step}"),

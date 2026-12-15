@@ -56,6 +56,8 @@ pub enum Screen {
     Training,
     /// Story 10.7: Finanças.
     Finance,
+    /// Story 12.5: Meu clube (estádio, obras, patrocínio, diretoria).
+    MeuClube,
 }
 
 #[derive(Component, Clone, Debug)]

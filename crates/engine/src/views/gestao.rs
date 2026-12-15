@@ -198,3 +198,256 @@ pub fn financas_view(world: &World) -> Option<FinancasView> {
         transfer_ban: f.meses_vermelho >= financas::regras(world).meses_venda_forcada,
     })
 }
+
+/// Story 12.5: um setor do estádio na tela Meu clube.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SetorView {
+    pub setor: uaifoot_core::gestao::estadio::SetorEstadio,
+    pub lugares: u32,
+    /// Abertos hoje (obra fecha parte do setor).
+    pub disponiveis: u32,
+    pub preco: i64,
+    pub referencia: i64,
+    pub publico: u32,
+}
+
+/// Story 12.5: uma obra da lista, com custo e prazo.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ObraView {
+    pub tipo: uaifoot_core::gestao::estadio::TipoObra,
+    pub custo: uaifoot_core::Money,
+    pub dias: u16,
+    /// Pronta nesta data, se em andamento.
+    pub fim: Option<Date>,
+    /// O motivo de não poder começar hoje.
+    pub bloqueio: Option<&'static str>,
+}
+
+/// Story 12.5: uma cota, com contrato ou proposta.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CotaView {
+    pub cota: uaifoot_core::gestao::patrocinio::Cota,
+    pub marca: String,
+    pub termos: uaifoot_core::gestao::patrocinio::Termos,
+    /// Contrato: meses a pagar, o já pago e o que falta conquistar (fixo
+    /// restante e bônus da meta).
+    pub contrato: Option<(u8, uaifoot_core::Money, uaifoot_core::Money)>,
+    /// Proposta: o prazo da resposta.
+    pub prazo: Option<Date>,
+    /// Já há pedido do usuário na fila para a cota.
+    pub pedido: bool,
+}
+
+/// Story 12.5: a tela Meu clube.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MeuClubeView {
+    pub clube: ClubId,
+    pub nome: String,
+    pub estadio: String,
+    pub config: uaifoot_core::gestao::estadio::ConfigEstadio,
+    pub setores: Vec<SetorView>,
+    /// O jogo em casa da projeção: o próximo, ou um de liga hoje.
+    pub contra: Option<String>,
+    pub publico: uaifoot_core::gestao::estadio::Publico,
+    pub fator_casa_bps: u32,
+    pub gramado: u8,
+    pub iluminacao: bool,
+    pub cobertura: bool,
+    pub altitude_m: u16,
+    pub cumpre_exigencias: bool,
+    pub ct: u8,
+    pub base: u8,
+    pub nivel_max: u8,
+    pub obras: Vec<ObraView>,
+    pub cotas: Vec<CotaView>,
+    /// Diretoria: perfil, confiança da diretoria e da torcida.
+    pub perfil: uaifoot_core::rules::BoardProfile,
+    pub confianca: Option<(u8, u8)>,
+    /// Títulos do clube: `(ano, competição)`, o mais novo primeiro.
+    pub trofeus: Vec<(u16, String)>,
+}
+
+pub fn meu_clube_view(world: &World) -> Option<MeuClubeView> {
+    use uaifoot_core::gestao::{estadio as e, patrocinio as pt};
+    let clube = clube_do_usuario(world)?;
+    let c = world.clubes.get(clube).ok()?;
+    let r = e::regras(world);
+    let est = e::estadio(world, clube);
+    let config = e::config_pendente(world, clube);
+    // a projeção: o próximo jogo em casa ou um de liga hoje contra o primeiro rival
+    let proximo = world
+        .partidas
+        .iter()
+        .filter(|(_, f)| f.mandante == clube && f.resultado.is_none() && f.data >= world.data)
+        .min_by_key(|(id, f)| (f.data, *id))
+        .map(|(_, f)| f.clone());
+    let jogo = proximo.clone().unwrap_or(uaifoot_core::Fixture {
+        data: world.data,
+        mandante: clube,
+        visitante: clube,
+        tipo: uaifoot_core::TipoPartida::Liga,
+        regras: String::new(),
+        fase: None,
+        resultado: None,
+        notas: Vec::new(),
+    });
+    // os preços da tela já com o pedido na fila
+    let mut w2;
+    let w = if config == e::config(world, clube) {
+        world
+    } else {
+        w2 = world.clone();
+        w2.gestao.config_estadio.insert(clube, config.clone());
+        &w2
+    };
+    let publico = e::publico(w, &jogo);
+    let precos = e::precos(w, clube, jogo.fase.map(|x| x.competicao));
+    let referencia = e::referencia(w, clube);
+    let disponiveis = est.disponiveis(&r);
+    let setores = e::SetorEstadio::ALL
+        .iter()
+        .enumerate()
+        .map(|(i, &setor)| SetorView {
+            setor,
+            lugares: est.lugares[i],
+            disponiveis: disponiveis[i],
+            preco: precos[i],
+            referencia: referencia[i],
+            publico: publico.setores[i],
+        })
+        .collect();
+    let obras = e::TipoObra::ALL
+        .iter()
+        .map(|&tipo| ObraView {
+            tipo,
+            custo: e::custo_obra(&r, &est, tipo),
+            dias: r.obras[tipo.indice()].dias,
+            fim: est.obras.iter().find(|o| o.tipo == tipo).map(|o| o.fim),
+            bloqueio: e::validar_obra(world, clube, tipo)
+                .err()
+                .map(|err| match err {
+                    uaifoot_core::CoreError::AcaoInvalida { motivo } => motivo,
+                    _ => "indisponível",
+                }),
+        })
+        .collect();
+    let p = pt::do_clube(world, clube);
+    let na_fila = |cota| {
+        world.comandos_do_usuario.iter().any(|cmd| {
+            matches!(cmd, UserCommand::Clube(
+                PedidoClube::ResponderPatrocinio { cota: k, .. }
+                | PedidoClube::RescindirPatrocinio { cota: k, .. }
+            ) if *k == cota)
+        })
+    };
+    let mut cotas = Vec::new();
+    for cota in pt::Cota::ALL {
+        if let Some(k) = p.contrato(cota) {
+            let falta = k
+                .termos
+                .mensal
+                .0
+                .saturating_mul(i64::from(k.meses_restantes))
+                + k.termos.bonus.0;
+            cotas.push(CotaView {
+                cota,
+                marca: pt::nome_marca(cota, k.termos.marca),
+                termos: k.termos,
+                contrato: Some((k.meses_restantes, k.pago, uaifoot_core::Money(falta))),
+                prazo: None,
+                pedido: na_fila(cota),
+            });
+        } else if let Some(o) = p.oferta(cota) {
+            cotas.push(CotaView {
+                cota,
+                marca: pt::nome_marca(cota, o.termos.marca),
+                termos: o.termos,
+                contrato: None,
+                prazo: Some(o.prazo),
+                pedido: na_fila(cota),
+            });
+        }
+    }
+    let confianca = world.contratos.iter().find_map(|(_, k)| {
+        (k.employer == uaifoot_core::EmployerKind::Clube(clube) && k.ativo(world.data))
+            .then_some((k.board_confidence, k.fan_confidence))
+    });
+    let nome = |id| super::competitions::nome_clube(world, id);
+    let mut trofeus: Vec<(u16, String)> = world
+        .historico
+        .recent_seasons
+        .iter()
+        .map(|(&ano, h)| (ano, &h.summary))
+        .chain(
+            world
+                .historico
+                .archived_seasons
+                .iter()
+                .map(|(&ano, s)| (ano, s)),
+        )
+        .flat_map(|(ano, s)| {
+            s.competitions
+                .iter()
+                .filter(|(_, k)| k.campeao == Some(clube))
+                .map(move |(id, _)| (ano, *id))
+        })
+        .map(|(ano, id)| {
+            let comp = world
+                .competicoes
+                .get(id)
+                .map_or_else(|_| "Competição".to_owned(), |k| k.def.nome.clone());
+            (ano, comp)
+        })
+        .collect();
+    trofeus.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    let altitude_m = world.estadios.get(c.estadio).map_or(0, |s| s.altitude_m);
+    Some(MeuClubeView {
+        clube,
+        nome: nome(clube),
+        estadio: world
+            .estadios
+            .get(c.estadio)
+            .ok()
+            .and_then(|s| world.nomes.get(s.nome).ok())
+            .unwrap_or_default()
+            .to_owned(),
+        contra: proximo.map(|f| nome(f.visitante)),
+        fator_casa_bps: e::fator_casa_bps(w, &jogo).unwrap_or(10_000),
+        publico,
+        setores,
+        gramado: est.gramado,
+        iluminacao: est.iluminacao,
+        cobertura: est.cobertura,
+        altitude_m,
+        cumpre_exigencias: e::cumpre_exigencias(world, clube),
+        ct: est.ct,
+        base: est.base,
+        nivel_max: r.nivel_max,
+        obras,
+        cotas,
+        perfil: uaifoot_core::rules::BoardProfile::do_clube(clube.0),
+        confianca,
+        trofeus,
+        config,
+    })
+}
+
+/// Story 12.5: as metas de patrocínio em aberto do clube do usuário, para o
+/// Início: `(marca, colocação, bônus)`.
+pub fn metas_de_patrocinio(world: &World) -> Vec<(String, u8, uaifoot_core::Money)> {
+    use uaifoot_core::gestao::patrocinio as pt;
+    let Some(clube) = clube_do_usuario(world) else {
+        return Vec::new();
+    };
+    pt::do_clube(world, clube)
+        .contratos
+        .iter()
+        .map(|k| {
+            (
+                pt::nome_marca(k.termos.cota, k.termos.marca),
+                k.termos.meta_posicao,
+                k.termos.bonus,
+            )
+        })
+        .collect()
+}
