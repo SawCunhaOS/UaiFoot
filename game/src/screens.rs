@@ -202,6 +202,15 @@ fn ovr_color(v: u8) -> Color {
     }
 }
 
+/// A faixa de [`tone`] em palavra, para nao depender so da cor (NFR-5).
+fn tone_word(v: u8) -> &'static str {
+    match v {
+        0..=34 => "crítica",
+        35..=54 => "atenção",
+        _ => "boa",
+    }
+}
+
 fn tone(v: u8) -> Color {
     match v {
         0..=34 => ui::DANGER(),
@@ -1709,6 +1718,7 @@ fn help_overlay(p: P, f: &Fonts) {
                 ("E A P", "Elenco, Tática, Partidas"),
                 ("B T O", "Clubes, Competições, Técnicos"),
                 ("Ctrl+K", "Buscar jogador, clube, técnico ou competição"),
+                ("Tab ↑ ↓", "Andar pelos botões e listas; Enter aciona"),
                 ("L K G V", "Seleção, Carreira, Configurações, Saves"),
                 ("F5", "Salvar"),
                 ("Backspace", "Voltar à tela anterior"),
@@ -1852,7 +1862,9 @@ fn hub(p: P, g: &Game, f: &Fonts) {
                         for (name, v) in [("Diretoria", conf.board), ("Torcida", conf.fans)] {
                             p.spawn(spaced(8)).with_children(|p| {
                                 label(p, f, name);
-                                txt(p, &f.mono, 14.0, ui::TEXT(), format!("{v}"));
+                                // a palavra junto do numero: nada so pela cor
+                                let t = format!("{v} · {}", tone_word(v));
+                                txt(p, &f.mono, 14.0, tone(v), t);
                             });
                             ui::meter(p, v, tone(v));
                         }
@@ -1950,6 +1962,7 @@ fn next_match_card(p: P, c: &Career, f: &Fonts) {
         };
         let mine = home.club.as_ref().map(|c| (c.id, c.name.clone()));
         let opp = Some((m.opponent.id, m.opponent.name.clone()));
+        let letters = ui::letters_for(mine.as_ref().map_or("", |x| x.1.as_str()), &m.opponent.name);
         let (a, b) = if m.home { (mine, opp) } else { (opp, mine) };
         p.spawn(Node {
             justify_content: JustifyContent::Center,
@@ -1967,7 +1980,7 @@ fn next_match_card(p: P, c: &Career, f: &Fonts) {
                     ..col(6)
                 })
                 .with_children(|p| {
-                    crest(p, f, &name, &c.club_colors(id), 50.0);
+                    ui::crest_n(p, f, &name, &c.club_colors(id), 50.0, letters);
                     p.spawn((
                         Text::new(name),
                         TextFont::from(f.bold.clone()).with_font_size(FontSize::Px(15.0)),
@@ -2372,6 +2385,7 @@ fn calendar(p: P, g: &Game, f: &Fonts) {
     })
     .with_children(|p| {
         sized_card(p, grow()).with_children(|p| {
+            label(p, f, "Borda grossa: o dia aberto no detalhe ao lado.");
             p.spawn(row(6)).with_children(|p| {
                 for wd in WEEKDAYS {
                     p.spawn(Node {
@@ -2533,11 +2547,16 @@ fn cal_cell(
         return;
     };
     let on = d.day == sel;
+    // o dia aberto tem a borda grossa: a forma marca, nao so a cor
+    let node = Node {
+        border: UiRect::all(px(if on { 3 } else { 1 })),
+        ..node
+    };
     let idle = if on { ui::SUBTLE() } else { ui::BG() };
     p.spawn((
         node,
         BackgroundColor(idle),
-        BorderColor::all(if today == Some(d.day) {
+        BorderColor::all(if today == Some(d.day) || on {
             ui::ACCENT()
         } else {
             ui::BORDER()

@@ -411,6 +411,10 @@ pub struct Game {
     pub compare: Vec<u32>,
     /// Tema, fonte e movimento (FR-36, NFR-5).
     pub prefs: career::Prefs,
+    /// Botao com o foco do teclado: a posicao na ordem de leitura (NFR-5).
+    pub focus: Option<usize>,
+    /// A tecla deste quadro ja foi usada pelo foco; os atalhos a ignoram.
+    pub key_eaten: bool,
 }
 
 /// Uma tela e a ficha que ela mostrava.
@@ -443,6 +447,7 @@ impl Screen {
 impl Game {
     fn go(&mut self, s: Screen) {
         self.drawer = None;
+        self.focus = None;
         if self.screen != s {
             self.tactic_pick = None;
             self.sort = None;
@@ -1197,6 +1202,8 @@ fn main() {
             history: Vec::new(),
             advancing: None,
             compare: Vec::new(),
+            focus: None,
+            key_eaten: false,
             prefs: {
                 let p = career::Prefs::load();
                 ui::set_light(p.light);
@@ -1212,6 +1219,7 @@ fn main() {
             (
                 fit_ui,
                 type_text,
+                focus_nav,
                 hotkeys,
                 wheel,
                 advance_days,
@@ -1343,6 +1351,9 @@ fn hotkeys(
     buttons: Query<(&Hotkey, &Action)>,
     mut game: ResMut<Game>,
 ) {
+    if std::mem::take(&mut game.key_eaten) {
+        return;
+    }
     let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
     if ctrl && keys.just_pressed(KeyCode::KeyK) && game.career.is_some() {
         game.handle(Action::Search);
@@ -1374,6 +1385,95 @@ fn hotkeys(
                 ))
     }) {
         game.handle(a.clone());
+    }
+}
+
+/// Navegacao so pelo teclado (NFR-5): Tab e Shift+Tab (ou as setas para cima
+/// e para baixo) andam pelos botoes e linhas clicaveis em ordem de leitura,
+/// Enter aciona o do foco e Esc solta o foco. O foco ganha um contorno.
+// ponytail: com dialogo aberto o foco ainda passa pelos botoes de tras e nao
+// rola a lista ate o item; restringir a camada de cima se incomodar
+fn focus_nav(
+    mut commands: Commands,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut game: ResMut<Game>,
+    nodes: Query<(
+        Entity,
+        &Action,
+        &ComputedNode,
+        &bevy::ui::UiGlobalTransform,
+        &InheritedVisibility,
+        Option<&Hotkey>,
+    )>,
+    outlined: Query<Entity, With<Outline>>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+) {
+    if game.wizard.focus.is_some() {
+        return;
+    }
+    let Ok(win) = windows.single() else { return };
+    let full = Vec2::new(win.physical_width() as f32, win.physical_height() as f32);
+    let mut list: Vec<_> = nodes
+        .iter()
+        .filter(|(_, a, n, _, v, _)| {
+            let s = n.size();
+            v.get()
+                && s.x > 1.0
+                && s.y > 1.0
+                && !matches!(a, Action::Noop)
+                // fundos de dialogo ocupam a tela toda: nao sao alvo
+                && (s.x < full.x * 0.8 || s.y < full.y * 0.8)
+        })
+        .map(|(e, a, n, t, _, _)| {
+            let top_left = t.translation - n.size() / 2.0;
+            (
+                (top_left.y / 8.0).round() as i32,
+                top_left.x as i32,
+                e,
+                a.clone(),
+            )
+        })
+        .collect();
+    list.sort_by_key(|(y, x, _, _)| (*y, *x));
+    let tab_bound = nodes
+        .iter()
+        .any(|(.., h)| h.is_some_and(|h| h.0 == KeyCode::Tab));
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let tab = keys.just_pressed(KeyCode::Tab) && !tab_bound;
+    let next = (tab && !shift) || keys.just_pressed(KeyCode::ArrowDown);
+    let prev = (tab && shift) || keys.just_pressed(KeyCode::ArrowUp);
+    let n = list.len();
+    if n > 0 && (next || prev) {
+        game.focus = Some(match game.focus {
+            None if next => 0,
+            None => n - 1,
+            Some(i) if next => (i + 1) % n,
+            Some(i) => (i + n - 1) % n,
+        });
+        game.key_eaten = true;
+    }
+    let focused = game
+        .focus
+        .and_then(|i| list.get(i.min(n.saturating_sub(1))));
+    if let Some((_, _, _, a)) = focused {
+        if keys.just_pressed(KeyCode::Enter) {
+            game.key_eaten = true;
+            game.handle(a.clone());
+        } else if keys.just_pressed(KeyCode::Escape) {
+            game.key_eaten = true;
+            game.focus = None;
+        }
+    }
+    let target = game.focus.and(focused.map(|f| f.2));
+    for e in &outlined {
+        if Some(e) != target {
+            commands.entity(e).remove::<Outline>();
+        }
+    }
+    if let Some(e) = target {
+        commands
+            .entity(e)
+            .insert(Outline::new(px(3), px(2), ui::WARN()));
     }
 }
 
