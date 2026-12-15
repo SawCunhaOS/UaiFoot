@@ -80,6 +80,7 @@ O modo livre (escolher qualquer clube, sem propostas) ainda não está no assist
 
 | Pri | Item | Ref. |
 |---|---|---|
+| P1 | Substituição visual igual à escalação: campo com os titulares na formação e reservas ao lado, troca clicando no jogador em campo e depois no reserva, com condição e cartões à vista; vale para o ao vivo e o intervalo (pedido de 15/12/2026, frente E) | FR-16, FR-49 |
 | P2 | Gol: pausa de 3 s com confete (pulável em "Pular") | FR-49, AD-27 |
 | P2 | Amarelo indicado no disco; banners para os eventos relevantes | FR-49, AD-27 |
 | P3 | Escudos com iniciais repetidas (dois clubes "GL"): diferenciar por cor ou por terceira letra | protótipo |
