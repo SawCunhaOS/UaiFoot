@@ -401,7 +401,14 @@ fn relatorios_metas(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
             esperada: u16::try_from(esperada).unwrap_or(u16::MAX),
             meta,
         };
-        let relatorio = avaliar(&r.confianca.avaliacao, ctx.atual, clube, &desempenho);
+        let mut relatorio = avaliar(&r.confianca.avaliacao, ctx.atual, clube, &desempenho);
+        // story 10.9: finanças e base pesam na nota
+        let (ajuste, comentarios) = crate::gestao::financas::ajuste_da_nota(world, clube);
+        let nota = (i32::from(relatorio.grade_tenths) + ajuste).clamp(0, 100);
+        relatorio.grade_tenths = u8::try_from(nota).unwrap_or(0);
+        relatorio.renewal_willingness =
+            relatorio.grade_tenths >= r.confianca.avaliacao.nota_renovacao;
+        relatorio.comments.extend(comentarios);
         commands.extend(comandos_do_contrato(&r.confianca, id, c, relatorio));
     }
     Ok(commands)

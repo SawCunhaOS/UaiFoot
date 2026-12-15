@@ -4315,6 +4315,9 @@ fn comment(k: &str) -> &str {
         "titulo" | "campeao" => "Teve título na temporada!",
         "rebaixamento" | "rebaixado" => "O clube caiu de divisão.",
         "acesso" | "promovido" => "O clube subiu de divisão!",
+        "financasSaudaveis" => "As contas fecharam no azul.",
+        "financasEmCrise" => "O clube termina o ano no vermelho.",
+        "baseRevelada" => "A base revelou jogadores para o elenco.",
         _ => k,
     }
 }

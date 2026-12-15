@@ -230,6 +230,17 @@ pub struct RegrasFinancas {
     pub elenco_maximo: u8,
     /// Story 10.8: atletas vendidos por mês de crise, no máximo.
     pub vendas_por_mes: u8,
+    /// Story 10.9: confiança da diretoria no dia 1 com o caixa no vermelho,
+    /// em crise (venda forçada) e com o mês fechado no azul.
+    pub confianca_vermelho: i32,
+    pub confianca_crise: i32,
+    pub confianca_superavit: i32,
+    /// Story 10.9: décimos na nota da temporada por superávit no ano, por
+    /// fechar no vermelho e por revelar `jovens_base` atletas sub-21.
+    pub nota_superavit: i32,
+    pub nota_vermelho: i32,
+    pub nota_base: i32,
+    pub jovens_base: u8,
     /// Story 10.8: o valor de venda, em meses do salário do atleta.
     pub meses_salario_venda: u8,
 }
@@ -269,6 +280,13 @@ impl Default for RegrasFinancas {
             elenco_minimo: 16,
             elenco_maximo: 32,
             vendas_por_mes: 3,
+            confianca_vermelho: -3,
+            confianca_crise: -6,
+            confianca_superavit: 1,
+            nota_superavit: 5,
+            nota_vermelho: -10,
+            nota_base: 3,
+            jovens_base: 3,
             meses_salario_venda: 24,
         }
     }
@@ -392,6 +410,66 @@ pub fn receita_base(world: &World, clube: ClubId) -> Money {
     };
     let tv = RegrasFinancas::por_divisao(&r.tv_mensal, divisao(world, clube));
     Money(f.receita_anual().0.max(tv.saturating_mul(12)))
+}
+
+/// Story 10.9: o que o caixa faz com a confiança da diretoria no dia 1.
+pub fn delta_confianca(world: &World, clube: ClubId) -> i32 {
+    let r = regras(world);
+    let Some(f) = world.gestao.financas.get(&clube) else {
+        return 0;
+    };
+    if f.caixa.0 < 0 {
+        return if f.meses_vermelho >= r.meses_venda_forcada {
+            r.confianca_crise
+        } else {
+            r.confianca_vermelho
+        };
+    }
+    let fechado = f
+        .historico
+        .last()
+        .map_or(Money::ZERO, RelatorioMensal::saldo);
+    if fechado.0 > 0 {
+        r.confianca_superavit
+    } else {
+        0
+    }
+}
+
+/// Story 10.9: finanças e base na nota da temporada; devolve o ajuste em
+/// décimos e os comentários.
+pub fn ajuste_da_nota(world: &World, clube: ClubId) -> (i32, Vec<crate::BoardCommentCode>) {
+    use crate::BoardCommentCode as B;
+    let r = regras(world);
+    let mut ajuste = 0;
+    let mut comentarios = Vec::new();
+    if let Some(f) = world.gestao.financas.get(&clube) {
+        let ano = f
+            .historico
+            .iter()
+            .rev()
+            .take(12)
+            .fold(Money::ZERO, |a, m| a.saturating_add(m.saldo()));
+        if f.caixa.0 < 0 {
+            ajuste += r.nota_vermelho;
+            comentarios.push(B::FinancasEmCrise);
+        } else if ano.0 > 0 {
+            ajuste += r.nota_superavit;
+            comentarios.push(B::FinancasSaudaveis);
+        }
+    }
+    let jovens = world.clubes.get(clube).map_or(0, |c| {
+        c.profissionais
+            .iter()
+            .filter_map(|&id| world.jogadores.get(id).ok())
+            .filter(|p| p.idade_em(world.data) <= 21)
+            .count()
+    });
+    if jovens >= usize::from(r.jovens_base) {
+        ajuste += r.nota_base;
+        comentarios.push(B::BaseRevelada);
+    }
+    (ajuste, comentarios)
 }
 
 /// FR-52: o teto de empréstimo do clube.

@@ -24,6 +24,12 @@ pub enum BoardCommentCode {
     AbaixoDoEsperado,
     TemporadaExcelente,
     TemporadaInsatisfatoria,
+    /// Story 10.9: o ano fechou com superávit e caixa positivo.
+    FinancasSaudaveis,
+    /// Story 10.9: o clube termina o ano no vermelho.
+    FinancasEmCrise,
+    /// Story 10.9: jovens da base firmados no elenco profissional.
+    BaseRevelada,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

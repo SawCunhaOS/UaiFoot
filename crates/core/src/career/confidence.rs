@@ -408,6 +408,10 @@ pub(crate) fn confianca_do_contrato(
         });
         comandos.extend(emitir(GameEventKind::ProtestoDaTorcida { clube }));
     }
+    // story 10.9: no dia 1 a diretoria do clube olha o caixa
+    if world.data.day() == 1 && matches!(c.employer, EmployerKind::Clube(_)) {
+        delta_diretoria += crate::gestao::financas::delta_confianca(world, clube);
+    }
     diretoria = (diretoria + delta_diretoria).clamp(0, 100);
     if delta_diretoria != 0 {
         comandos.push(Command::DeltaBoardConfidence {

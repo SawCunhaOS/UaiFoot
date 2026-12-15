@@ -198,3 +198,22 @@ fn a_bank_loan_enters_the_cash_and_is_paid_off() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn the_board_reads_the_cash_on_the_first_of_the_month() -> TestResult {
+    use uaifoot_core::Money;
+    use uaifoot_core::gestao::financas::{ajuste_da_nota, delta_confianca, regras};
+    let s = jogo()?;
+    let mut w = s.sim_state().world.clone();
+    let clube = uaifoot_core::clube_do_usuario(&w).ok_or("sem clube")?;
+    let r = regras(&w);
+    let f = w.gestao.financas.get_mut(&clube).ok_or("sem finanças")?;
+    f.caixa = Money(-1);
+    assert_eq!(delta_confianca(&w, clube), r.confianca_vermelho);
+    let (ajuste, _) = ajuste_da_nota(&w, clube);
+    assert!(ajuste <= r.nota_vermelho + r.nota_base);
+    let f = w.gestao.financas.get_mut(&clube).ok_or("sem finanças")?;
+    f.meses_vermelho = r.meses_venda_forcada;
+    assert_eq!(delta_confianca(&w, clube), r.confianca_crise);
+    Ok(())
+}
