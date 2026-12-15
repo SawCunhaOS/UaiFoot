@@ -37,6 +37,7 @@ fn key(name: &str) -> Option<KeyCode> {
         "Enter" => KeyCode::Enter,
         "Space" => KeyCode::Space,
         "Esc" => KeyCode::Escape,
+        "Bksp" => KeyCode::Backspace,
         "Tab" => KeyCode::Tab,
         "?" => KeyCode::Slash,
         "1" => KeyCode::Digit1,

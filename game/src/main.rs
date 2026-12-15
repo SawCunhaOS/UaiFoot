@@ -138,6 +138,8 @@ pub enum Action {
     Sort(u8),
     OpenCoach(u32),
     OpenCompetition(u32),
+    /// Volta a tela anterior do historico de navegacao.
+    Back,
 }
 
 /// Campo de texto do assistente.
@@ -356,6 +358,35 @@ pub struct Game {
     /// Tecnico e competicao das fichas abertas.
     pub coach: Option<u32>,
     pub competition: Option<u32>,
+    /// Telas visitadas, para o Voltar.
+    pub history: Vec<Place>,
+}
+
+/// Uma tela e a ficha que ela mostrava.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Place {
+    screen: Screen,
+    club: Option<u32>,
+    coach: Option<u32>,
+    competition: Option<u32>,
+}
+
+impl Screen {
+    /// Telas de consulta: o Voltar so passeia entre elas, nunca volta a um
+    /// passo do fluxo (pre-jogo, partida, pos-jogo).
+    fn browsable(self) -> bool {
+        !matches!(
+            self,
+            Screen::Title
+                | Screen::NewGame
+                | Screen::Offers
+                | Screen::PreMatch
+                | Screen::Live
+                | Screen::PostMatch
+                | Screen::SeasonEnd
+                | Screen::Dismissal
+        )
+    }
 }
 
 impl Game {
@@ -430,9 +461,9 @@ impl Game {
         self.wizard.focus = None;
         match hit {
             H::Player { id, .. } => self.drawer = Some(id.0),
-            H::Club { id, .. } => self.handle(Action::OpenClub(id.0)),
-            H::Coach { id, .. } => self.handle(Action::OpenCoach(id.0)),
-            H::Competition { id, .. } => self.handle(Action::OpenCompetition(id.0)),
+            H::Club { id, .. } => self.act(Action::OpenClub(id.0)),
+            H::Coach { id, .. } => self.act(Action::OpenCoach(id.0)),
+            H::Competition { id, .. } => self.act(Action::OpenCompetition(id.0)),
         }
     }
 
@@ -457,7 +488,35 @@ impl Game {
         self.cmd(UserCommandDto::DefinirEscalacao { player_id, cell });
     }
 
+    fn place(&self) -> Place {
+        Place {
+            screen: self.screen,
+            club: self.club,
+            coach: self.coach,
+            competition: self.competition,
+        }
+    }
+
     fn handle(&mut self, a: Action) {
+        let before = self.place();
+        let back = matches!(a, Action::Back);
+        self.act(a);
+        let now = self.place();
+        if back || now == before {
+            return;
+        }
+        if !now.screen.browsable() || self.career.is_none() {
+            self.history.clear();
+        } else if before.screen.browsable() {
+            self.history.push(before);
+            // ponytail: historico curto; o mais antigo sai
+            if self.history.len() > 30 {
+                self.history.remove(0);
+            }
+        }
+    }
+
+    fn act(&mut self, a: Action) {
         self.dirty = true;
         if self.toast.as_ref().is_some_and(|t| t.1.is_infinite()) {
             self.toast = None;
@@ -607,6 +666,14 @@ impl Game {
                 self.wizard.focus = None;
                 self.competition = Some(id);
                 self.go(Screen::Competition);
+            }
+            Action::Back => {
+                if let Some(p) = self.history.pop() {
+                    self.club = p.club;
+                    self.coach = p.coach;
+                    self.competition = p.competition;
+                    self.go(p.screen);
+                }
             }
             Action::Noop => {}
             Action::ClubDivision(d) => self.club_division = d,
@@ -913,6 +980,7 @@ fn main() {
             filter: String::new(),
             coach: None,
             competition: None,
+            history: Vec::new(),
         })
         .add_plugins(playtest::plugin)
         .add_systems(Startup, setup)

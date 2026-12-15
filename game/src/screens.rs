@@ -689,6 +689,10 @@ fn topbar(p: P, g: &Game, f: &Fonts) {
     ))
     .with_children(|p| {
         p.spawn(row(14)).with_children(|p| {
+            if !g.history.is_empty() {
+                let bs = Some((KeyCode::Backspace, ""));
+                button(p, f, Kind::Ghost, "‹ Voltar", Action::Back, bs);
+            }
             if let Some(club) = &home.club {
                 crest(p, f, &club.name, &c.club_colors(club.id), 32.0);
             }
@@ -1423,6 +1427,7 @@ fn help_overlay(p: P, f: &Fonts) {
                 ("Ctrl+K", "Buscar jogador, clube, técnico ou competição"),
                 ("L K G V", "Seleção, Carreira, Configurações, Saves"),
                 ("F5", "Salvar"),
+                ("Backspace", "Voltar à tela anterior"),
                 ("Esc", "Fechar janela / salvar e sair"),
                 ("1 2 3", "Velocidade da partida ao vivo"),
                 ("?", "Mostrar ou esconder esta lista"),
