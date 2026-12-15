@@ -398,6 +398,7 @@ mod tests {
                 ia: Default::default(),
                 ranking_tecnicos: Default::default(),
                 selecao: Default::default(),
+                licenca: Default::default(),
             },
             clubes: RegrasClube {
                 estrangeiros_por_partida: 5,

@@ -194,6 +194,10 @@ impl System for UserCommands {
                 .unwrap_or_default(),
             // nunca entra na fila
             UserCommand::AoVivo(_) => Vec::new(),
+            // conferido ao entrar na fila; sem saldo agora, some sem efeito
+            UserCommand::InscreverCurso => crate::curso_disponivel(world, crate::Money::ZERO)
+                .map(|_| vec![Command::IniciarCurso])
+                .unwrap_or_default(),
             // conferida ao entrar na fila; o que a regra recusar agora some
             UserCommand::Convocar(lista) => comandos_convocar(world, lista).unwrap_or_default(),
         });

@@ -4,7 +4,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ClubId, CoachId, Command, CoreError, EmployerKind, Money, NationId, World};
+use crate::{
+    ClubId, CoachId, Command, CoreError, Date, EmployerKind, InboxItem, InboxItemId, InboxKind,
+    InboxOption, InboxStatus, Licenca, Money, NationId, NewEntity, TmpRef, UserCommand, World,
+};
 
 /// De onde vem (ou para onde vai) um lancamento.
 ///
@@ -19,12 +22,32 @@ pub enum OrigemLancamento {
     BonusMeta { clube: ClubId, temporada: u16 },
     /// Multa rescisoria paga ao pedir demissao.
     MultaRescisoria(ClubId),
+    /// Curso que leva a licenca indicada (Story 14.2).
+    CursoLicenca(Licenca),
+    /// Taxa anual da licenca devida na `temporada`.
+    TaxaLicenca { licenca: Licenca, temporada: u16 },
+}
+
+/// Curso de licenca em andamento.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct CursoLicenca {
+    pub destino: Licenca,
+    pub conclusao: Date,
+}
+
+/// Taxa anual que o saldo nao cobriu: a licenca fica suspensa ate o
+/// pagamento.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct TaxaPendente {
+    pub licenca: Licenca,
+    pub temporada: u16,
+    pub valor: Money,
 }
 
 /// Uma linha do extrato. `valor` positivo e credito.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Lancamento {
-    pub data: crate::Date,
+    pub data: Date,
     /// A temporada em curso no lancamento: a chave do extrato por temporada.
     pub temporada: u16,
     pub origem: OrigemLancamento,
@@ -37,6 +60,9 @@ pub struct Patrimonio {
     pub saldo: Money,
     /// Em ordem de lancamento.
     pub extrato: Vec<Lancamento>,
+    pub curso: Option<CursoLicenca>,
+    /// Taxa em atraso; enquanto houver, a licenca vale um nivel abaixo.
+    pub taxa_pendente: Option<TaxaPendente>,
 }
 
 impl Patrimonio {
@@ -68,30 +94,185 @@ pub fn parcela_mensal(anual: Money, mes: u8) -> Money {
     Money(ate(m) - ate(m - 1))
 }
 
-/// O que entra no patrimonio hoje: no dia 1, a parcela de cada contrato
-/// vigente; e o bonus do ultimo relatorio com meta cumprida, uma vez.
-pub fn comandos_patrimonio(world: &World) -> Vec<Command> {
+/// O que o patrimonio movimenta hoje: no dia 1, a parcela de cada contrato
+/// vigente e a taxa anual da licenca; o bonus do ultimo relatorio com meta
+/// cumprida, uma vez; a taxa em atraso assim que o saldo a cobre; e o fim do
+/// curso.
+pub fn comandos_patrimonio(world: &World) -> Result<Vec<Command>, CoreError> {
     let Some(coach) = world.tecnico_do_usuario() else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let mut comandos = Vec::new();
-    if world.data.day() == 1 {
-        for (_, c) in world.contratos.iter() {
-            if c.coach_id != coach || !c.ativo(world.data) {
-                continue;
-            }
-            let origem = match c.employer {
-                EmployerKind::Clube(clube) => OrigemLancamento::SalarioClube(clube),
-                EmployerKind::Selecao(nacao) => OrigemLancamento::SalarioSelecao(nacao),
-            };
-            let valor = parcela_mensal(c.salary, world.data.month());
-            if valor.0 > 0 {
-                comandos.push(Command::LancarPatrimonio { origem, valor });
-            }
+    let mut empregado = false;
+    for (_, c) in world.contratos.iter() {
+        if c.coach_id != coach || !c.ativo(world.data) {
+            continue;
+        }
+        empregado = true;
+        let origem = match c.employer {
+            EmployerKind::Clube(clube) => OrigemLancamento::SalarioClube(clube),
+            EmployerKind::Selecao(nacao) => OrigemLancamento::SalarioSelecao(nacao),
+        };
+        let valor = parcela_mensal(c.salary, world.data.month());
+        if world.data.day() == 1 && valor.0 > 0 {
+            comandos.push(Command::LancarPatrimonio { origem, valor });
         }
     }
     comandos.extend(bonus_meta(world, coach));
-    comandos
+    // o saldo depois dos creditos de hoje paga as taxas
+    let saldo = comandos
+        .iter()
+        .fold(world.patrimonio.saldo, |s, c| match c {
+            Command::LancarPatrimonio { valor, .. } => s.saturating_add(*valor),
+            _ => s,
+        });
+    let p = &world.patrimonio;
+    let r = &world.regras_carreira()?.licenca;
+    let taxa_paga = |temporada: u16| {
+        p.extrato.iter().any(|l| {
+            matches!(l.origem, OrigemLancamento::TaxaLicenca { temporada: t, .. } if t == temporada)
+        })
+    };
+    if let Some(t) = p.taxa_pendente {
+        if saldo >= t.valor {
+            comandos.push(Command::LancarPatrimonio {
+                origem: OrigemLancamento::TaxaLicenca {
+                    licenca: t.licenca,
+                    temporada: t.temporada,
+                },
+                valor: Money(-t.valor.0),
+            });
+        }
+    } else if let Some(licenca) = ficha_licenca(world, coach)
+        && empregado
+        && world.data.day() == 1
+        && !taxa_paga(world.season)
+    {
+        let valor = Money(r.taxa_anual.do_nivel(licenca.nivel()));
+        let origem = OrigemLancamento::TaxaLicenca {
+            licenca,
+            temporada: world.season,
+        };
+        if saldo >= valor {
+            comandos.push(Command::LancarPatrimonio {
+                origem,
+                valor: Money(-valor.0),
+            });
+        } else {
+            comandos.push(Command::SuspenderLicenca(TaxaPendente {
+                licenca,
+                temporada: world.season,
+                valor,
+            }));
+            comandos.push(Command::Create {
+                tmp: TmpRef(0),
+                entity: NewEntity::Inbox(InboxItem {
+                    id: InboxItemId(0),
+                    tipo: InboxKind::TaxaLicenca,
+                    criado_em: world.data,
+                    prazo: world.data.add_days(i32::from(r.aviso_prazo_dias))?,
+                    urgente: false,
+                    estado: InboxStatus::Pendente,
+                    opcoes: vec![InboxOption {
+                        id: super::confidence::OPCAO_CIENTE,
+                        padrao: true,
+                    }],
+                    proposta: None,
+                }),
+            });
+        }
+    }
+    if p.curso.is_some_and(|c| c.conclusao <= world.data) {
+        comandos.push(Command::ConcluirCurso);
+    }
+    Ok(comandos)
+}
+
+fn ficha_licenca(world: &World, coach: CoachId) -> Option<Licenca> {
+    world
+        .tecnicos
+        .get(coach)
+        .ok()?
+        .ficha
+        .as_ref()
+        .map(|f| f.licenca)
+}
+
+/// A licenca que as propostas consideram: a da ficha, um nivel abaixo
+/// enquanto a taxa estiver em atraso. So o tecnico do usuario tem ficha.
+pub fn licenca_efetiva(world: &World, coach: CoachId) -> Option<Licenca> {
+    let l = ficha_licenca(world, coach)?;
+    let suspensa =
+        Some(coach) == world.tecnico_do_usuario() && world.patrimonio.taxa_pendente.is_some();
+    Some(if suspensa { l.anterior() } else { l })
+}
+
+/// A licenca alcanca a minima que a divisao exige?
+pub fn licenca_basta(world: &World, coach: CoachId, divisao: u8) -> bool {
+    let Ok(r) = world.regras_carreira() else {
+        return true;
+    };
+    r.licenca
+        .minima_por_divisao
+        .get(&divisao)
+        .is_none_or(|&min| licenca_efetiva(world, coach).is_some_and(|l| l.nivel() >= min))
+}
+
+/// O proximo curso do tecnico do usuario e o seu custo; recusa sem ficha, ja
+/// em Pro ou com curso em andamento, e sem saldo para o custo mais as
+/// `outras` despesas ja na fila.
+pub fn curso_disponivel(world: &World, outras: Money) -> Result<(Licenca, Money), CoreError> {
+    let coach = world.tecnico_do_usuario().ok_or(CoreError::AcaoInvalida {
+        motivo: "sem tecnico do usuario",
+    })?;
+    if world.patrimonio.curso.is_some() {
+        return Err(CoreError::AcaoInvalida {
+            motivo: "curso ja em andamento",
+        });
+    }
+    let destino = ficha_licenca(world, coach)
+        .and_then(Licenca::proxima)
+        .ok_or(CoreError::AcaoInvalida {
+            motivo: "sem licenca a subir",
+        })?;
+    let custo = Money(
+        world
+            .regras_carreira()?
+            .licenca
+            .curso_custo
+            .do_nivel(destino.nivel()),
+    );
+    exigir_saldo(world, custo.saturating_add(outras))?;
+    Ok((destino, custo))
+}
+
+/// O que as despesas do usuario ja na fila vao tirar do patrimonio.
+pub fn despesas_na_fila(world: &World, fila: &[UserCommand]) -> Money {
+    let coach = world.tecnico_do_usuario();
+    fila.iter().fold(Money::ZERO, |acc, c| {
+        let valor = match c {
+            UserCommand::PedirDemissao { confirmado: true } => coach
+                .and_then(|k| super::offers::contrato_clube(world, k))
+                .and_then(|(_, c, _)| {
+                    let r = &world.regras_carreira().ok()?.ofertas;
+                    Some(super::offers::multa_de_demissao(&c, world.data, r))
+                })
+                .unwrap_or(Money::ZERO),
+            UserCommand::InscreverCurso => {
+                // o custo cheio, mesmo que o saldo nao cubra
+                coach
+                    .and_then(|k| ficha_licenca(world, k))
+                    .and_then(Licenca::proxima)
+                    .and_then(|d| {
+                        let r = world.regras_carreira().ok()?;
+                        Some(Money(r.licenca.curso_custo.do_nivel(d.nivel())))
+                    })
+                    .unwrap_or(Money::ZERO)
+            }
+            _ => Money::ZERO,
+        };
+        acc.saturating_add(valor)
+    })
 }
 
 fn bonus_meta(world: &World, coach: CoachId) -> Option<Command> {

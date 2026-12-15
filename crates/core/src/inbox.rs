@@ -280,6 +280,9 @@ pub enum InboxKind {
     /// Prazo da convocacao de uma data FIFA; a lista vem de
     /// `UserCommand::Convocar`.
     Convocacao,
+    /// Taxa anual da licenca sem saldo: a licenca fica suspensa ate o
+    /// pagamento, avisado com prazo.
+    TaxaLicenca,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]

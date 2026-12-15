@@ -102,9 +102,11 @@ pub fn carreira_view(world: &World) -> CarreiraView {
 pub struct WealthEntryDto {
     /// `AAAA-MM-DD`.
     pub date: String,
-    /// `salarioClube`, `salarioSelecao`, `bonusMeta` ou `multaRescisoria`.
+    /// `salarioClube`, `salarioSelecao`, `bonusMeta`, `multaRescisoria`,
+    /// `cursoLicenca` ou `taxaLicenca`.
     pub kind: String,
-    /// O clube (ou a selecao) do lancamento.
+    /// O clube (ou a selecao) do lancamento; nos de licenca, o nivel
+    /// (`0` = C a `3` = Pro).
     pub entity_id: u32,
     pub amount: MoneyCents,
 }
@@ -135,6 +137,10 @@ fn lancamento_dto(l: &Lancamento) -> WealthEntryDto {
         OrigemLancamento::SalarioSelecao(n) => ("salarioSelecao", n.0),
         OrigemLancamento::BonusMeta { clube, .. } => ("bonusMeta", clube.0),
         OrigemLancamento::MultaRescisoria(c) => ("multaRescisoria", c.0),
+        OrigemLancamento::CursoLicenca(l) => ("cursoLicenca", u32::from(l.nivel())),
+        OrigemLancamento::TaxaLicenca { licenca, .. } => {
+            ("taxaLicenca", u32::from(licenca.nivel()))
+        }
     };
     WealthEntryDto {
         date: format_date(l.data),

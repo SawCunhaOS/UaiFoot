@@ -18,7 +18,9 @@ pub use offers::{
     validar_vinculo,
 };
 pub use patrimonio::{
-    Lancamento, OrigemLancamento, Patrimonio, comandos_patrimonio, exigir_saldo, parcela_mensal,
+    CursoLicenca, Lancamento, OrigemLancamento, Patrimonio, TaxaPendente, comandos_patrimonio,
+    curso_disponivel, despesas_na_fila, exigir_saldo, licenca_basta, licenca_efetiva,
+    parcela_mensal,
 };
 pub use profile::{reputacao_inicial, validar_ficha};
 pub use ranking::{

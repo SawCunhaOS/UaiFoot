@@ -9,8 +9,8 @@ use crate::{
     Escalacao, EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent, GameEventKind,
     InboxItem, InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult, Money, NationId,
     Negociacao, OpcaoAjustavel, OrigemLancamento, Player, PlayerId, PlayerMatchRating,
-    SeasonReport, Stadium, StadiumId, SystemTag, Termos, TmpRef, VacancyReason, VagasContinentais,
-    World,
+    SeasonReport, Stadium, StadiumId, SystemTag, TaxaPendente, Termos, TmpRef, VacancyReason,
+    VagasContinentais, World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -73,6 +73,9 @@ pub enum UserCommand {
     /// Intervencao na partida aberta, aplicada no minuto atual; nunca entra na
     /// fila.
     AoVivo(ComandoAoVivo),
+    /// Story 14.2: inscreve o tecnico no curso da proxima licenca, pago do
+    /// patrimonio. Variante nova vai no fim.
+    InscreverCurso,
 }
 
 /// Entidade existente ou criada antes no mesmo lote pelo mesmo [`SystemTag`].
@@ -362,6 +365,12 @@ pub enum Command {
         origem: OrigemLancamento,
         valor: Money,
     },
+    /// Taxa anual sem saldo: a licenca fica suspensa ate o pagamento.
+    SuspenderLicenca(TaxaPendente),
+    /// Debita o curso da proxima licenca e o inicia; sem saldo e erro.
+    IniciarCurso,
+    /// O curso acabou: sobe a licenca, os atributos e a reputacao.
+    ConcluirCurso,
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -435,6 +444,9 @@ pub enum CommandKindTag {
     CriarRegen,
     PromoverJunior,
     LancarPatrimonio,
+    SuspenderLicenca,
+    IniciarCurso,
+    ConcluirCurso,
 }
 
 impl Command {
@@ -507,6 +519,9 @@ impl Command {
             Self::CriarRegen { .. } => CommandKindTag::CriarRegen,
             Self::PromoverJunior { .. } => CommandKindTag::PromoverJunior,
             Self::LancarPatrimonio { .. } => CommandKindTag::LancarPatrimonio,
+            Self::SuspenderLicenca(_) => CommandKindTag::SuspenderLicenca,
+            Self::IniciarCurso => CommandKindTag::IniciarCurso,
+            Self::ConcluirCurso => CommandKindTag::ConcluirCurso,
         }
     }
 
@@ -576,7 +591,10 @@ impl Command {
             | Self::ArquivarTemporada(_)
             | Self::GravarDiaAberto(_)
             | Self::Intervir { .. }
-            | Self::LancarPatrimonio { .. } => 0,
+            | Self::LancarPatrimonio { .. }
+            | Self::SuspenderLicenca(_)
+            | Self::IniciarCurso
+            | Self::ConcluirCurso => 0,
         }
     }
 }

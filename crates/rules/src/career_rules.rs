@@ -31,6 +31,79 @@ pub struct RegrasCarreira {
     /// Cargo vago de selecao: reputacao exigida, nacionalidade e resfriamento.
     #[serde(default)]
     pub selecao: SelecaoRules,
+    /// Cursos e taxa anual da licenca, pagos do patrimonio do tecnico.
+    #[serde(default)]
+    pub licenca: LicencaRules,
+}
+
+/// Um valor inteiro por nivel de licenca.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ValorPorLicenca {
+    pub c: i64,
+    pub b: i64,
+    pub a: i64,
+    pub pro: i64,
+}
+
+impl ValorPorLicenca {
+    /// O valor do nivel `0` (C) a `3` (Pro); acima de `3`, o de Pro.
+    pub fn do_nivel(&self, nivel: u8) -> i64 {
+        match nivel {
+            0 => self.c,
+            1 => self.b,
+            2 => self.a,
+            _ => self.pro,
+        }
+    }
+}
+
+/// Cursos de licenca (Story 14.2) e taxa anual (FR-57). Niveis: `0` = C,
+/// `1` = B, `2` = A, `3` = Pro.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct LicencaRules {
+    /// Taxa anual para manter cada nivel enquanto empregado, em centavos.
+    pub taxa_anual: ValorPorLicenca,
+    /// Custo do curso que leva ao nivel (o de C nao se usa), em centavos.
+    pub curso_custo: ValorPorLicenca,
+    /// Duracao do curso que leva ao nivel, em meses de 30 dias.
+    pub curso_meses: ValorPorLicenca,
+    /// Pontos que cada atributo do tecnico ganha ao concluir um curso.
+    pub curso_pontos_atributo: u8,
+    /// Dias que o aviso da taxa em atraso fica aberto na Caixa de entrada.
+    pub aviso_prazo_dias: u16,
+    /// Licenca minima (nivel) para receber proposta de cada divisao; divisao
+    /// ausente nao exige nada.
+    pub minima_por_divisao: BTreeMap<u8, u8>,
+}
+
+impl Default for LicencaRules {
+    fn default() -> Self {
+        Self {
+            taxa_anual: ValorPorLicenca {
+                c: 50_000,
+                b: 150_000,
+                a: 400_000,
+                pro: 1_000_000,
+            },
+            curso_custo: ValorPorLicenca {
+                c: 0,
+                b: 1_500_000,
+                a: 4_000_000,
+                pro: 10_000_000,
+            },
+            curso_meses: ValorPorLicenca {
+                c: 0,
+                b: 3,
+                a: 6,
+                pro: 12,
+            },
+            curso_pontos_atributo: 1,
+            aviso_prazo_dias: 30,
+            minima_por_divisao: BTreeMap::new(),
+        }
+    }
 }
 
 /// Convite de selecao por reputacao. Tudo inteiro; `*_bps` sao pontos-base.

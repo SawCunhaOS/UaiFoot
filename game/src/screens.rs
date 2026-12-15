@@ -1711,6 +1711,13 @@ fn inbox_text(c: &Career, item: &InboxItemDto) -> (&'static str, String) {
             "Data FIFA",
             "Hora de convocar. O auxiliar sugere a lista padrão.".into(),
         ),
+        InboxKindDto::TaxaLicenca => (
+            "Licença suspensa",
+            format!(
+                "Sem patrimônio para a taxa anual da licença: até {} pague, ou as propostas seguem vendo o nível abaixo. O pagamento sai assim que houver saldo.",
+                fmt_date(&item.deadline)
+            ),
+        ),
         #[allow(unreachable_patterns)]
         _ => ("Aviso", "Há uma novidade para você.".into()),
     }
@@ -2870,7 +2877,41 @@ fn career(p: P, g: &Game, f: &Fonts) {
             }
         });
     });
+    license_card(p, c, f);
     wealth_card(p, c, f);
+}
+
+/// Story 14.2: licenca, curso em andamento e a inscricao no proximo.
+fn license_card(p: P, c: &Career, f: &Fonts) {
+    let Some((l, curso, suspensa)) = c.license() else {
+        return;
+    };
+    let nome = |l: Licenca| match l {
+        Licenca::C => "C",
+        Licenca::B => "B",
+        Licenca::A => "A",
+        Licenca::Pro => "Pro",
+    };
+    sized_card(p, grow()).with_children(|p| {
+        overline(p, f, "Licença");
+        kv(p, f, "Nível", nome(l).to_owned());
+        if suspensa {
+            pill(p, f, "Suspensa: taxa anual em atraso", ui::WARN);
+            label(p, f, "Até pagar, as propostas consideram o nível abaixo.");
+        }
+        match (curso, l.proxima()) {
+            (Some((d, fim)), _) => kv(p, f, "Curso em andamento", format!("{} até {fim}", nome(d))),
+            (None, Some(prox)) => button(
+                p,
+                f,
+                Kind::Secondary,
+                &format!("Fazer curso da licença {}", nome(prox)),
+                Action::EnrollCourse,
+                None,
+            ),
+            (None, None) => label(p, f, "Licença máxima."),
+        }
+    });
 }
 
 /// FR-57: saldo pessoal e extrato por temporada (o caixa do clube fica fora).
@@ -2914,6 +2955,8 @@ fn wealth_kind(kind: &str) -> &'static str {
         "salarioSelecao" => "Salário da seleção",
         "bonusMeta" => "Bônus por meta",
         "multaRescisoria" => "Multa rescisória",
+        "cursoLicenca" => "Curso de licença",
+        "taxaLicenca" => "Taxa anual da licença",
         _ => "Lançamento",
     }
 }

@@ -558,6 +558,47 @@ impl Career {
         self.session.send(UserCommand::DefinirOpcao(o)).map_err(err)
     }
 
+    /// Story 14.2: inscreve no curso da proxima licenca, pago do patrimonio.
+    pub fn enroll_course(&mut self) -> Res<()> {
+        match self.session.send(UserCommand::InscreverCurso) {
+            Err(uaifoot_engine::EngineError::Core(
+                uaifoot_engine::CoreError::SaldoInsuficiente { falta },
+            )) => Err(format!(
+                "Patrimônio insuficiente para o curso: faltam {}.",
+                crate::ui::money(falta.0)
+            )),
+            r => r.map(|_| ()).map_err(err),
+        }
+    }
+
+    /// Licenca da ficha, curso em andamento (licenca e `AAAA-MM-DD` do fim)
+    /// e se a licenca esta suspensa por taxa em atraso.
+    pub fn license(
+        &self,
+    ) -> Option<(
+        uaifoot_engine::Licenca,
+        Option<(uaifoot_engine::Licenca, String)>,
+        bool,
+    )> {
+        let w = &self.session.sim_state().world;
+        let l = w
+            .tecnicos
+            .get(w.tecnico_do_usuario()?)
+            .ok()?
+            .ficha
+            .as_ref()?
+            .licenca;
+        let p = &w.patrimonio;
+        let curso = p.curso.map(|c| {
+            let d = c.conclusao;
+            (
+                c.destino,
+                format!("{:02}/{:02}/{}", d.day(), d.month(), d.year()),
+            )
+        });
+        Some((l, curso, p.taxa_pendente.is_some()))
+    }
+
     /// Saldo e extrato por temporada do patrimonio do tecnico (FR-57).
     pub fn wealth(&self) -> uaifoot_engine::views::career::CoachWealthDto {
         uaifoot_engine::views::career::wealth_view(&self.session.sim_state().world)

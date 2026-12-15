@@ -241,6 +241,9 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             world.dia_aberto = Some(Box::new(novo));
         }
         Command::LancarPatrimonio { origem, valor } => lancar(world, origem, valor)?,
+        Command::SuspenderLicenca(t) => world.patrimonio.taxa_pendente = Some(t),
+        Command::IniciarCurso => iniciar_curso(world)?,
+        Command::ConcluirCurso => concluir_curso(world)?,
         Command::DefinirEscalacao { clube, escalacao } => {
             check_escalacao(world, clube, &escalacao)?;
             world.clubes.get_mut(clube)?.escalacao = Some(escalacao);
@@ -608,7 +611,27 @@ fn check_user_command(
             let coach = world.tecnico_do_usuario().ok_or(CoreError::AcaoInvalida {
                 motivo: "sem tecnico do usuario",
             })?;
-            request_resignation(world, coach, *confirmado).map(|_| ())
+            request_resignation(world, coach, *confirmado)?;
+            if *confirmado {
+                // a multa e o curso ja na fila saem do mesmo saldo
+                let multa = crate::despesas_na_fila(world, std::slice::from_ref(comando));
+                crate::exigir_saldo(
+                    world,
+                    multa.saturating_add(crate::despesas_na_fila(world, anteriores)),
+                )?;
+            }
+            Ok(())
+        }
+        UserCommand::InscreverCurso => {
+            if anteriores
+                .iter()
+                .any(|c| matches!(c, UserCommand::InscreverCurso))
+            {
+                return Err(CoreError::AcaoInvalida {
+                    motivo: "curso ja pedido na fila",
+                });
+            }
+            crate::curso_disponivel(world, crate::despesas_na_fila(world, anteriores)).map(|_| ())
         }
         UserCommand::PedirRenovacaoOuAumento { salario } => {
             let coach = world.tecnico_do_usuario().ok_or(CoreError::AcaoInvalida {
@@ -1386,6 +1409,80 @@ fn rescindir(world: &mut World, contrato: ContractId) -> Result<(), CoreError> {
     Ok(())
 }
 
+/// Debita o curso da proxima licenca e marca a conclusao.
+fn iniciar_curso(world: &mut World) -> Result<(), CoreError> {
+    let (destino, custo) = crate::curso_disponivel(world, Money::ZERO)?;
+    let meses = world
+        .regras_carreira()?
+        .licenca
+        .curso_meses
+        .do_nivel(destino.nivel());
+    let dias = i32::try_from(meses.saturating_mul(30)).map_err(|_| CoreError::InvalidRange)?;
+    let conclusao = world.data.add_days(dias)?;
+    if custo.0 > 0 {
+        lancar(
+            world,
+            OrigemLancamento::CursoLicenca(destino),
+            Money(-custo.0),
+        )?;
+    }
+    world.patrimonio.curso = Some(crate::CursoLicenca { destino, conclusao });
+    Ok(())
+}
+
+/// Fim do curso: licenca acima, atributos `+pontos` (teto 20) e a reputacao
+/// que a nova licenca vale a mais.
+fn concluir_curso(world: &mut World) -> Result<(), CoreError> {
+    let curso = world.patrimonio.curso.ok_or(CoreError::AcaoInvalida {
+        motivo: "sem curso em andamento",
+    })?;
+    let coach = world.tecnico_do_usuario().ok_or(CoreError::AcaoInvalida {
+        motivo: "sem tecnico do usuario",
+    })?;
+    let regras = world.regras_carreira()?;
+    let pontos = regras.licenca.curso_pontos_atributo;
+    let pesos = &regras.reputacao_inicial.licenca;
+    let peso = |l: crate::Licenca| match l {
+        crate::Licenca::C => pesos.c,
+        crate::Licenca::B => pesos.b,
+        crate::Licenca::A => pesos.a,
+        crate::Licenca::Pro => pesos.pro,
+    };
+    let atual = world
+        .tecnicos
+        .get(coach)?
+        .ficha
+        .as_ref()
+        .ok_or(CoreError::AcaoInvalida {
+            motivo: "tecnico sem ficha",
+        })?
+        .licenca;
+    let ganho = peso(curso.destino).saturating_sub(peso(atual));
+    let tecnico = world.tecnicos.get_mut(coach)?;
+    let ficha = tecnico.ficha.as_mut().ok_or(CoreError::AcaoInvalida {
+        motivo: "tecnico sem ficha",
+    })?;
+    ficha.licenca = curso.destino;
+    let a = &mut ficha.atributos;
+    for v in [
+        &mut a.tatica,
+        &mut a.leitura_de_jogo,
+        &mut a.motivacao,
+        &mut a.gestao_de_elenco,
+        &mut a.desenvolvimento,
+        &mut a.negociacao,
+    ] {
+        *v = v.saturating_add(pontos).min(20);
+    }
+    tecnico.tatica = a.tatica;
+    tecnico.reputacao = tecnico
+        .reputacao
+        .saturating_add(ganho)
+        .min(crate::career::profile::REPUTACAO_MAX);
+    world.patrimonio.curso = None;
+    Ok(())
+}
+
 /// Soma `valor` ao patrimonio e guarda a linha do extrato; o saldo nunca fica
 /// negativo.
 fn lancar(world: &mut World, origem: OrigemLancamento, valor: Money) -> Result<(), CoreError> {
@@ -1393,6 +1490,12 @@ fn lancar(world: &mut World, origem: OrigemLancamento, valor: Money) -> Result<(
         crate::exigir_saldo(world, Money(valor.0.saturating_neg()))?;
     }
     let p = &mut world.patrimonio;
+    // pagar a taxa em atraso levanta a suspensao
+    if let (OrigemLancamento::TaxaLicenca { temporada, .. }, Some(t)) = (origem, p.taxa_pendente)
+        && t.temporada == temporada
+    {
+        p.taxa_pendente = None;
+    }
     p.saldo = p.saldo.saturating_add(valor);
     p.extrato.push(crate::Lancamento {
         data: world.data,

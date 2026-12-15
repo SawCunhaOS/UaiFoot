@@ -34,7 +34,9 @@ pub use career::{
     resignation, salario_de, termos_de, validar_ficha, validar_vinculo,
 };
 pub use career::{
-    Lancamento, OrigemLancamento, Patrimonio, comandos_patrimonio, exigir_saldo, parcela_mensal,
+    CursoLicenca, Lancamento, OrigemLancamento, Patrimonio, TaxaPendente, comandos_patrimonio,
+    curso_disponivel, despesas_na_fila, exigir_saldo, licenca_basta, licenca_efetiva,
+    parcela_mensal,
 };
 pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand};
 pub use competitions::{
