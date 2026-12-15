@@ -107,6 +107,7 @@ fn regras() -> RuleSet {
             classico: Default::default(),
             financas: Default::default(),
             estadio: Default::default(),
+            patrocinio: Default::default(),
         },
         leis: LawsDef {
             jogadores_em_campo: 11,

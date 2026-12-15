@@ -408,6 +408,7 @@ mod tests {
                 classico: Default::default(),
                 financas: Default::default(),
                 estadio: Default::default(),
+                patrocinio: Default::default(),
             },
             leis,
             tatica: RegrasTatica {

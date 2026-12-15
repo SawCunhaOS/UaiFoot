@@ -18,7 +18,7 @@ pub use career_rules::{
     ReputacaoInicialRules, SelecaoRules, ValorPorLicenca,
 };
 pub use club_rules::{
-    ClassicoRules, ObraDef, RegrasClube, RegrasEstadio, RegrasFinancas, TipoObra,
+    ClassicoRules, ObraDef, RegrasClube, RegrasEstadio, RegrasFinancas, RegrasPatrocinio, TipoObra,
 };
 pub use competition::{
     Calendario, CbfRankingSetup, CompetitionDef, Confederation, ContinentalCup,

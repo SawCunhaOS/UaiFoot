@@ -6,6 +6,7 @@
 pub mod amistosos;
 pub mod estadio;
 pub mod financas;
+pub mod patrocinio;
 pub mod treino;
 
 use std::collections::BTreeMap;
@@ -53,6 +54,9 @@ pub struct Gestao {
     /// `Club` no mesmo dia. Dono: etapa `ComandosDoUsuario`.
     #[serde(default)]
     pub pedidos: Vec<(crate::Date, PedidoClube)>,
+    /// Story 12.4: contratos e propostas de patrocínio. Dono: etapa `Club`.
+    #[serde(default)]
+    pub patrocinios: BTreeMap<ClubId, patrocinio::Patrocinios>,
 }
 
 /// Pedido do usuário à gestão do clube, dentro de `UserCommand::Clube`.
@@ -92,6 +96,17 @@ pub enum PedidoClube {
     IniciarObra {
         clube: ClubId,
         tipo: estadio::TipoObra,
+    },
+    /// Story 12.4: aceita, recusa ou negocia a proposta de uma cota.
+    ResponderPatrocinio {
+        clube: ClubId,
+        cota: patrocinio::Cota,
+        resposta: patrocinio::RespostaPatrocinio,
+    },
+    /// Story 12.4: rompe o contrato da cota, pagando a multa.
+    RescindirPatrocinio {
+        clube: ClubId,
+        cota: patrocinio::Cota,
     },
 }
 
@@ -169,6 +184,11 @@ pub enum ComandoGestao {
         clube: ClubId,
         valor: u8,
     },
+    /// Story 12.4: propostas, contratos e pagamentos de patrocínio.
+    Patrocinio {
+        clube: ClubId,
+        acao: patrocinio::AcaoPatrocinio,
+    },
 }
 
 impl ComandoGestao {
@@ -187,7 +207,8 @@ impl ComandoGestao {
             | Self::DefinirEstadio { clube, .. }
             | Self::IniciarObra { clube, .. }
             | Self::ConcluirObra { clube, .. }
-            | Self::Gramado { clube, .. } => clube.0,
+            | Self::Gramado { clube, .. }
+            | Self::Patrocinio { clube, .. } => clube.0,
             Self::Agendar(p) => p.clube().0,
             Self::VendaForcada { vendedor, .. } => vendedor.0,
         }
@@ -252,6 +273,26 @@ fn validar_com(world: &World, pedido: &PedidoClube, na_entrada: bool) -> Result<
             }
             estadio::validar_obra(world, *clube, *tipo)
         }
+        PedidoClube::ResponderPatrocinio { .. } | PedidoClube::RescindirPatrocinio { .. } => {
+            let repetido = world.comandos_do_usuario.iter().any(|c| {
+                matches!(c, crate::UserCommand::Clube(p) if patrocinio_da_cota(p) == patrocinio_da_cota(pedido))
+            });
+            if na_entrada && repetido {
+                return Err(CoreError::AcaoInvalida {
+                    motivo: "cota já com pedido na fila",
+                });
+            }
+            patrocinio::validar(world, pedido)
+        }
+    }
+}
+
+/// O clube e a cota de um pedido de patrocínio.
+fn patrocinio_da_cota(p: &PedidoClube) -> Option<(ClubId, patrocinio::Cota)> {
+    match p {
+        PedidoClube::ResponderPatrocinio { clube, cota, .. }
+        | PedidoClube::RescindirPatrocinio { clube, cota } => Some((*clube, *cota)),
+        _ => None,
     }
 }
 
@@ -266,7 +307,9 @@ impl PedidoClube {
             | Self::PedirEmprestimo { clube, .. }
             | Self::QuitarEmprestimo { clube }
             | Self::DefinirEstadio { clube, .. }
-            | Self::IniciarObra { clube, .. } => *clube,
+            | Self::IniciarObra { clube, .. }
+            | Self::ResponderPatrocinio { clube, .. }
+            | Self::RescindirPatrocinio { clube, .. } => *clube,
         }
     }
 }
@@ -337,7 +380,9 @@ pub fn comandos_do_pedido(world: &World, pedido: &PedidoClube) -> Vec<Command> {
                 config: config.clone(),
             })]
         }
-        PedidoClube::IniciarObra { .. } => {
+        PedidoClube::IniciarObra { .. }
+        | PedidoClube::ResponderPatrocinio { .. }
+        | PedidoClube::RescindirPatrocinio { .. } => {
             vec![Command::Gestao(ComandoGestao::Agendar(pedido.clone()))]
         }
     }
@@ -448,6 +493,7 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), C
         }
         ComandoGestao::IniciarObra { clube, tipo } => estadio::iniciar_obra(world, clube, tipo)?,
         ComandoGestao::ConcluirObra { clube, tipo } => estadio::concluir_obra(world, clube, tipo),
+        ComandoGestao::Patrocinio { clube, acao } => patrocinio::aplicar(world, clube, acao)?,
         ComandoGestao::Gramado { clube, valor } => {
             let mut e = estadio::estadio(world, clube);
             e.gramado = valor.min(100);
@@ -484,7 +530,10 @@ pub fn sujeitos_do_evento(kind: crate::GameEventKind) -> Option<(ClubId, Option<
             Some((clube, None))
         }
         K::VendaForcada { clube, jogador, .. } => Some((clube, Some(jogador))),
-        K::EstadioAlugado { clube, .. } => Some((clube, None)),
+        K::EstadioAlugado { clube, .. }
+        | K::PropostaPatrocinio { clube, .. }
+        | K::MetaDePatrocinio { clube, .. }
+        | K::PatrocinioEncerrado { clube, .. } => Some((clube, None)),
         _ => None,
     }
 }

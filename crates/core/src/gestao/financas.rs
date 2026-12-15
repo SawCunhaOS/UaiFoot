@@ -39,6 +39,8 @@ pub enum Categoria {
     Obras,
     /// Story 12.3: aluguel do estádio para shows.
     Aluguel,
+    /// Story 12.4: fixo e bônus das cotas, menos a multa de rescisão.
+    Patrocinio,
 }
 
 impl Categoria {
@@ -51,6 +53,7 @@ impl Categoria {
                 | Self::Vendas
                 | Self::Emprestimo
                 | Self::Aluguel
+                | Self::Patrocinio
         )
     }
 }
@@ -440,6 +443,7 @@ impl System for Financas {
         jogos(world, &r, &mut out);
         pedidos(world, &mut out);
         super::estadio::diario(world, &mut out);
+        super::patrocinio::diario(world, &mut out);
         out
     }
 }

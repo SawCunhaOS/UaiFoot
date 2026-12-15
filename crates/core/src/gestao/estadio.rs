@@ -384,8 +384,11 @@ pub fn emprestado(world: &World, f: &Fixture) -> bool {
     f.fase.is_some() && !cumpre_exigencias(world, f.mandante)
 }
 
-/// Story 12.3: as condições do jogo de `f`.
+/// Story 12.3: as condições do jogo de `f`; neutras sem estádio.
 pub fn ambiente(world: &World, f: &Fixture) -> Ambiente {
+    if estadio(world, f.mandante).capacidade() == 0 {
+        return Ambiente::NEUTRO;
+    }
     let r = regras(world);
     let emprestado = emprestado(world, f);
     let clima = clima(world, f);
@@ -791,4 +794,4 @@ fn gramado_e_shows(world: &World, out: &mut Vec<Command>) {
 
 #[cfg(test)]
 #[path = "estadio_tests.rs"]
-mod tests;
+pub(crate) mod tests;

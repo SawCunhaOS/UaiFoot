@@ -17,6 +17,60 @@ pub struct RegrasClube {
     /// Épico 12: setores, público, obras, gramado e aluguel do estádio.
     #[serde(default)]
     pub estadio: RegrasEstadio,
+    /// Story 12.4: cotas de patrocínio.
+    #[serde(default)]
+    pub patrocinio: RegrasPatrocinio,
+}
+
+/// Story 12.4: patrocínio. Cotas na ordem master, material esportivo,
+/// secundária e naming rights; valores em centavos.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct RegrasPatrocinio {
+    /// Fixo mensal de cada cota na Série A.
+    pub mensal: [i64; 4],
+    /// O fixo em cada divisão, em pontos-base do da Série A.
+    pub divisao_bps: [u16; 5],
+    /// Valor a mais por ponto de reputação do clube, até o teto.
+    pub reputacao_bps_por_ponto: u16,
+    pub reputacao_teto_bps: u16,
+    /// Campanha da última temporada: primeiro quarto da liga soma, último
+    /// quarto tira.
+    pub campanha_bps: u16,
+    /// Duração proposta de cada cota, em meses.
+    pub meses: [u8; 4],
+    /// Bônus da meta e multa da rescisão, em meses do fixo.
+    pub bonus_meses: u8,
+    pub multa_meses: u8,
+    /// Colocação da meta na liga, por divisão.
+    pub meta_posicao: [u8; 5],
+    /// Dias para responder a proposta.
+    pub prazo_dias: u8,
+    /// Quanto acima do fixo proposto a marca aceita negociar, no máximo.
+    pub margem_bps: u16,
+    pub meses_min: u8,
+    pub meses_max: u8,
+}
+
+impl Default for RegrasPatrocinio {
+    fn default() -> Self {
+        const MIL: i64 = 100_000;
+        Self {
+            mensal: [3_000 * MIL, 1_500 * MIL, 500 * MIL, 1_000 * MIL],
+            divisao_bps: [10_000, 3_500, 1_200, 500, 200],
+            reputacao_bps_por_ponto: 50,
+            reputacao_teto_bps: 5_000,
+            campanha_bps: 1_500,
+            meses: [24, 36, 12, 60],
+            bonus_meses: 6,
+            multa_meses: 3,
+            meta_posicao: [6, 4, 4, 4, 1],
+            prazo_dias: 15,
+            margem_bps: 2_000,
+            meses_min: 6,
+            meses_max: 60,
+        }
+    }
 }
 
 /// Modificadores do classico. O peso na confianca da diretoria e da torcida e
@@ -329,7 +383,7 @@ impl Default for RegrasEstadio {
             chuva_forte_falta_bps: 300,
             chuva_publico_bps: 1_000,
             calor_visitante_bps: 200,
-            calor_desgaste_pct: 25,
+            calor_desgaste_pct: 15,
             altitude_limiar_m: 2_000,
             altitude_visitante_bps: 300,
             altitude_desgaste_pct: 30,
