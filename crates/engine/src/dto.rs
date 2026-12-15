@@ -702,6 +702,10 @@ pub struct PreMatchDto {
     pub can_start: bool,
     /// `ineligibleStarter` quando a escalacao definida barra o apito.
     pub lineup_block_reason: Option<String>,
+    /// Jogo entre rivais: selo Classico (FR-44).
+    pub derby: bool,
+    /// Publico estimado no estadio do mandante.
+    pub attendance: u32,
 }
 
 /// A fase de uma partida ao vivo.
@@ -755,6 +759,8 @@ pub struct LiveMatchSummaryDto {
     pub shootout: Option<(u8, u8)>,
     pub home: LiveSideDto,
     pub away: LiveSideDto,
+    /// Jogo entre rivais: selo Classico (FR-44).
+    pub derby: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize, Type)]

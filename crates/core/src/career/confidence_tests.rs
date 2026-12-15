@@ -1,4 +1,5 @@
 use super::*;
+use crate::TipoPartida;
 use crate::entities::{AtributosTecnico, Coach, Licenca, NivelPassado, PassadoAtleta, Pretensoes};
 use crate::match_sim::tests::world;
 use crate::{

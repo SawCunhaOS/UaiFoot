@@ -16,7 +16,7 @@ pub use career_rules::{
     FaixaDivisao, IaRules, OfertasRules, PesosAtributos, PesosLicenca, PesosPassado,
     RegrasCarreira, ReputacaoInicialRules, SelecaoRules,
 };
-pub use club_rules::RegrasClube;
+pub use club_rules::{ClassicoRules, RegrasClube};
 pub use competition::{
     Calendario, CbfRankingSetup, CompetitionDef, ContinentalCup, ContinentalSlotRule, DiaDoAno,
     DrawConstraint, EliminationDef, EntrySource, FifaWindow, GroupConstraint, GroupsDef, HomeRule,

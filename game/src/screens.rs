@@ -725,6 +725,7 @@ fn world_event(kind: &str, subjects: &[String]) -> Option<(&'static str, String)
         ),
         "conviteDeSelecao" => ("Seleção", "Seleção convida um treinador.".into()),
         "janelaDeConvocacao" => ("Seleção", "Abriu a janela de convocação.".into()),
+        "classicoDisputado" => ("Clássico", format!("Clássico encerrado: {}.", pair())),
         "viradaDeTemporada" => (
             "Temporada",
             "Temporada encerrada. Bola rolando em um novo ciclo.".into(),
@@ -2950,8 +2951,16 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
             label(
                 p,
                 f,
-                format!("{} · {}", m.competition_name, fmt_date(&m.date)),
+                format!(
+                    "{} · {} · público estimado {}",
+                    m.competition_name,
+                    fmt_date(&m.date),
+                    m.attendance
+                ),
             );
+            if m.derby {
+                pill(p, f, "CLÁSSICO", ui::ACCENT);
+            }
         });
         p.spawn(row(8)).with_children(|p| {
             let s = Some((KeyCode::KeyS, "S"));
@@ -3543,6 +3552,9 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
             if !g.compact {
                 txt(p, &f.mono, 18.0, ui::TEXT, "UaiFoot");
                 pill(p, f, m.competition_name.clone(), ui::MUTED);
+                if m.user_match.derby {
+                    pill(p, f, "CLÁSSICO", ui::ACCENT);
+                }
             }
         });
         p.spawn((

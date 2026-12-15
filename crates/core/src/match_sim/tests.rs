@@ -100,6 +100,7 @@ fn regras() -> RuleSet {
         },
         clubes: RegrasClube {
             estrangeiros_por_partida: 5,
+            classico: Default::default(),
         },
         leis: LawsDef {
             jogadores_em_campo: 11,
@@ -262,6 +263,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
             regiao: None,
             fator_publico_bps: 0,
             selecao: None,
+            rivais: Vec::new(),
         };
         world.clubes.insert(ClubId(club), clube)?;
     }

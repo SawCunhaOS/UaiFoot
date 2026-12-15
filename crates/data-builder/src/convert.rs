@@ -248,6 +248,7 @@ pub fn convert_to_pack(
             juniores,
             estado: None,
             regiao: None,
+            rivais: Vec::new(),
         };
         files.insert(
             format!("clubes/{club_id}.json"),

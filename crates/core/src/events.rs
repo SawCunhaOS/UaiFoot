@@ -183,6 +183,12 @@ pub enum GameEventKind {
         lance: Lance,
         reacao: Reacao,
     },
+    /// Jogo encerrado entre rivais declarados no pack (FR-44).
+    ClassicoDisputado {
+        partida: MatchId,
+        mandante: ClubId,
+        visitante: ClubId,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -233,6 +239,7 @@ pub enum EventKind {
     ConviteDeSelecao,
     JanelaDeConvocacao,
     PrelecaoOuvida,
+    ClassicoDisputado,
 }
 
 impl GameEventKind {
@@ -282,7 +289,8 @@ impl GameEventKind {
             | Self::TecnicoDemitido { .. }
             | Self::TecnicoContratado { .. }
             | Self::ConviteDeSelecao { .. }
-            | Self::JanelaDeConvocacao { .. } => None,
+            | Self::JanelaDeConvocacao { .. }
+            | Self::ClassicoDisputado { .. } => None,
         }
     }
 
@@ -296,7 +304,8 @@ impl GameEventKind {
             | Self::PenaltyShootoutKick { partida, .. }
             | Self::PenaltyShootoutEnded { partida, .. }
             | Self::CraqueDoJogoEleito { partida, .. }
-            | Self::SelecaoDaRodadaEleito { partida, .. } => Some(partida),
+            | Self::SelecaoDaRodadaEleito { partida, .. }
+            | Self::ClassicoDisputado { partida, .. } => Some(partida),
             Self::CartaoComissao(c) => Some(c.partida),
             _ => match self.lance() {
                 Some(l) => Some(l.partida),
@@ -361,6 +370,7 @@ impl GameEventKind {
             Self::ConviteDeSelecao { .. } => EventKind::ConviteDeSelecao,
             Self::JanelaDeConvocacao { .. } => EventKind::JanelaDeConvocacao,
             Self::PrelecaoOuvida { .. } => EventKind::PrelecaoOuvida,
+            Self::ClassicoDisputado { .. } => EventKind::ClassicoDisputado,
         }
     }
 }

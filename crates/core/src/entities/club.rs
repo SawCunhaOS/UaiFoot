@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{CoachId, Escalacao, NameId, NationId, PlayerId, Slug, StadiumId};
+use crate::{ClubId, CoachId, Escalacao, NameId, NationId, PlayerId, Slug, StadiumId};
 
 /// Cores no formato `#rrggbb`.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -44,4 +44,7 @@ pub struct Club {
     pub fator_publico_bps: i32,
     /// A nacao de quem e a selecao; `None` nos clubes.
     pub selecao: Option<NationId>,
+    /// Rivais declarados no pack (FR-44); o classico vale nos dois sentidos.
+    #[serde(default)]
+    pub rivais: Vec<ClubId>,
 }

@@ -391,6 +391,16 @@ impl System for PostMatch {
             };
             let leis = &conjunto.leis;
             let tabela = &conjunto.notas;
+            if world.rivais(fixture.mandante, fixture.visitante) {
+                commands.push(Command::Emit {
+                    priority: EventPriority::Feed,
+                    kind: GameEventKind::ClassicoDisputado {
+                        partida: sumula.partida,
+                        mandante: fixture.mandante,
+                        visitante: fixture.visitante,
+                    },
+                });
+            }
             for atuacao in &sumula.atuacoes {
                 pos_jogo(world, atuacao, leis.amarelos_suspensao, &mut commands);
             }

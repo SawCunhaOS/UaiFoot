@@ -401,6 +401,7 @@ mod tests {
             },
             clubes: RegrasClube {
                 estrangeiros_por_partida: 5,
+                classico: Default::default(),
             },
             leis,
             tatica: RegrasTatica {
@@ -536,6 +537,7 @@ mod tests {
             regiao: Some("sudeste".to_owned()),
             fator_publico_bps: 0,
             selecao: None,
+            rivais: Vec::new(),
         };
         let player = Player {
             origem: origem.clone(),

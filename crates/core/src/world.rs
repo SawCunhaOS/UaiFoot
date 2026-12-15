@@ -210,6 +210,43 @@ impl World {
             .clamp(1, i64::from(u16::MAX)) as u16
     }
 
+    /// `a` e `b` sao rivais declarados no pack, em qualquer sentido (FR-44).
+    pub fn rivais(&self, a: ClubId, b: ClubId) -> bool {
+        let declara = |x: ClubId, y| self.clubes.get(x).is_ok_and(|c| c.rivais.contains(&y));
+        declara(a, b) || declara(b, a)
+    }
+
+    /// Jogo com peso de classico: marcado assim ou entre rivais.
+    pub fn classico(&self, f: &Fixture) -> bool {
+        f.tipo == crate::TipoPartida::Classico || self.rivais(f.mandante, f.visitante)
+    }
+
+    /// As regras de classico do conjunto da partida; o padrao se ele faltar.
+    pub fn regras_classico(&self, f: &Fixture) -> uaifoot_rules::ClassicoRules {
+        self.conjunto(&f.regras)
+            .map(|r| r.clubes.classico.clone())
+            .unwrap_or_default()
+    }
+
+    /// Publico estimado no estadio do mandante: a ocupacao base, o protesto da
+    /// torcida e o extra do classico, nunca acima da capacidade.
+    // ponytail: ocupacao fixa por conjunto; vira modelo de demanda com as financas
+    pub fn publico(&self, f: &Fixture) -> u32 {
+        let Ok(clube) = self.clubes.get(f.mandante) else {
+            return 0;
+        };
+        let capacidade = self.estadios.get(clube.estadio).map_or(0, |e| e.capacidade);
+        let r = self.regras_classico(f);
+        let extra = if self.classico(f) {
+            i64::from(r.publico_extra_bps)
+        } else {
+            0
+        };
+        let bps = (i64::from(r.ocupacao_bps) + i64::from(clube.fator_publico_bps) + extra)
+            .clamp(0, 10_000);
+        (i64::from(capacidade) * bps / 10_000) as u32
+    }
+
     /// Leis do Jogo da competicao: as do [`RuleSet`] que a sua definicao
     /// aponta. [`CoreError::NotFound`] se a competicao ou o conjunto faltar.
     pub fn leis(&self, comp: CompetitionId) -> Result<&LawsDef, CoreError> {

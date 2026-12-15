@@ -111,6 +111,8 @@ pub fn pre_match_dto(session: Option<&GameSession>) -> Result<Option<PreMatchDto
         can_adjust,
         can_start: session.pre_jogo().is_some() && bloqueada.is_none(),
         lineup_block_reason: bloqueada.map(|_| "ineligibleStarter".to_owned()),
+        derby: world.classico(fixture),
+        attendance: world.publico(fixture),
     }))
 }
 
@@ -572,6 +574,7 @@ fn resumo(
             .map(|p| (p.placar[0], p.placar[1])),
         home: lado(0, fixture.mandante),
         away: lado(1, fixture.visitante),
+        derby: world.classico(fixture),
     })
 }
 
@@ -938,7 +941,7 @@ mod tests {
     #[test]
     fn match_live_every_match_event_kind_has_a_narration() -> TestResult {
         // os tipos que nao saem de uma partida ao vivo; todo outro precisa de frase
-        const FORA: [&str; 16] = [
+        const FORA: [&str; 17] = [
             "ComandoRecebido",
             "DiaEncerrado",
             "MesIniciado",
@@ -955,6 +958,7 @@ mod tests {
             "TecnicoContratado",
             "ConviteDeSelecao",
             "JanelaDeConvocacao",
+            "ClassicoDisputado",
         ];
         // o erro do serde lista todas as variantes, inclusive as novas
         let erro = serde_json::from_str::<EventKind>("\"?\"")

@@ -112,6 +112,7 @@ pub fn register_national_teams(
             regiao: None,
             fator_publico_bps: 0,
             selecao: Some(def.nacao),
+            rivais: Vec::new(),
         };
         let id = ClubId(world.ids.club);
         world.clubes.insert(id, club)?;

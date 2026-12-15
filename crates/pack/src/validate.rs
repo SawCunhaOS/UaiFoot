@@ -935,6 +935,12 @@ fn check_references(r: &Records) -> Result<(), PackError> {
         let path = format!("clubes/{id}.json");
         check_ref(&r.selecoes, "selecao", &path, id, &clube.pais)?;
         check_ref(&r.estadios, "estadio", &path, id, &clube.estadio)?;
+        for rival in &clube.rivais {
+            check_ref(&r.clubes, "clube", &path, id, rival)?;
+            if rival == id {
+                return Err(invalid(&path, id, "o clube nao pode ser rival de si mesmo"));
+            }
+        }
         let kits = clube
             .uniformes
             .iter()
