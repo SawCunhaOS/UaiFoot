@@ -96,3 +96,41 @@ fn good_form_and_rivalry_fill_the_stadium() -> Result<(), CoreError> {
     assert!(publico(&classico, &f).total() > base);
     Ok(())
 }
+
+#[test]
+fn a_work_costs_cash_closes_seats_and_then_adds_them() -> Result<(), CoreError> {
+    let mut w = mundo()?;
+    w.gestao.financas.insert(
+        ClubId(0),
+        super::financas::FinancasClube::novo(Money(2_000_000_000)),
+    );
+    let r = regras(&w);
+    let tipo = TipoObra::AmpliacaoArquibancada;
+    let custo = custo_obra(&r, &estadio(&w, ClubId(0)), tipo);
+    iniciar_obra(&mut w, ClubId(0), tipo)?;
+    let e = estadio(&w, ClubId(0));
+    assert_eq!(
+        w.gestao.financas[&ClubId(0)].caixa.0,
+        2_000_000_000 - custo.0
+    );
+    assert!(e.disponiveis(&r)[0] < e.lugares[0]);
+    // a mesma obra não começa de novo
+    assert!(pode_obra(&w, ClubId(0), tipo).is_err());
+    assert!(obras_prontas(&w).is_empty());
+    w.data = e.obras[0].fim;
+    assert_eq!(obras_prontas(&w), vec![(ClubId(0), tipo)]);
+    concluir_obra(&mut w, ClubId(0), tipo);
+    let e = estadio(&w, ClubId(0));
+    assert_eq!(e.lugares[0], 24_000 + r.obras[tipo.indice()].lugares);
+    assert_eq!(e.disponiveis(&r), e.lugares);
+    // CT sobe de nível e custa mais no seguinte
+    let antes = custo_obra(&r, &e, TipoObra::Ct);
+    iniciar_obra(&mut w, ClubId(0), TipoObra::Ct)?;
+    concluir_obra(&mut w, ClubId(0), TipoObra::Ct);
+    let e = estadio(&w, ClubId(0));
+    assert_eq!(e.ct, 1);
+    assert!(custo_obra(&r, &e, TipoObra::Ct) > antes);
+    // sem caixa, não começa
+    assert!(pode_obra(&w, ClubId(0), TipoObra::Cobertura).is_err());
+    Ok(())
+}

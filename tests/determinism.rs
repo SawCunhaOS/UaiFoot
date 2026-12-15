@@ -971,6 +971,7 @@ fn every_mutable_field_has_one_owner() -> TestResult {
                 Dono::Etapa(Stage::ComandosDoUsuario)
             ),
             (Campo::GestaoEstadios, club),
+            (Campo::GestaoPedidos, Dono::Etapa(Stage::ComandosDoUsuario)),
         ]
     );
     Ok(())

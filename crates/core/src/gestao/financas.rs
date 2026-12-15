@@ -35,6 +35,8 @@ pub enum Categoria {
     Amortizacao,
     /// Jogador comprado na venda forçada de outro clube.
     Compras,
+    /// Story 12.2: obras de estádio, CT e base.
+    Obras,
 }
 
 impl Categoria {
@@ -430,6 +432,7 @@ impl System for Financas {
         }
         jogos(world, &r, &mut out);
         pedidos(world, &mut out);
+        super::estadio::diario(world, &mut out);
         out
     }
 }

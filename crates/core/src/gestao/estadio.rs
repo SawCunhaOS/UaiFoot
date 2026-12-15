@@ -1,4 +1,5 @@
-//! Épico 12: o estádio do clube. Setores, preços e público (12.1).
+//! Épico 12: o estádio do clube. Setores, preços e público (12.1) e obras
+//! (12.2).
 //!
 //! O estado de cada clube fica em [`EstadioClube`] (etapa `Club`) e as
 //! escolhas do usuário em [`ConfigEstadio`] (etapa `ComandosDoUsuario`). Clube
@@ -7,10 +8,11 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+pub use uaifoot_rules::TipoObra;
 use uaifoot_rules::{RegrasEstadio, RegrasFinancas};
 
 use super::financas;
-use crate::{ClubId, CompetitionId, CoreError, Fixture, Money, TipoPartida, World};
+use crate::{ClubId, CompetitionId, CoreError, Date, Fixture, Money, TipoPartida, World};
 
 /// Os setores do estádio, na ordem das tabelas de [`RegrasEstadio`].
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
@@ -34,12 +36,170 @@ impl SetorEstadio {
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct EstadioClube {
     pub lugares: [u32; 4],
+    /// Story 12.2: obras em andamento.
+    #[serde(default)]
+    pub obras: Vec<Obra>,
+    /// Níveis de CT e de base (`0..=nivel_max`).
+    #[serde(default)]
+    pub ct: u8,
+    #[serde(default)]
+    pub base: u8,
+    /// Arquibancada coberta: a chuva não espanta o público (story 12.3).
+    #[serde(default)]
+    pub cobertura: bool,
+}
+
+/// Uma obra em andamento, pronta em `fim`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Obra {
+    pub tipo: TipoObra,
+    pub inicio: Date,
+    pub fim: Date,
 }
 
 impl EstadioClube {
     pub fn capacidade(&self) -> u32 {
         self.lugares.iter().sum()
     }
+
+    /// Os lugares abertos: obra em andamento fecha parte do seu setor.
+    pub fn disponiveis(&self, r: &RegrasEstadio) -> [u32; 4] {
+        let mut l = self.lugares;
+        for o in &self.obras {
+            if let Some(s) = setor_da_obra(o.tipo) {
+                let bps = u64::from(r.obras[o.tipo.indice()].interdita_bps);
+                l[s] -= (u64::from(l[s]) * bps / 10_000) as u32;
+            }
+        }
+        l
+    }
+
+    pub fn em_obra(&self, tipo: TipoObra) -> bool {
+        self.obras.iter().any(|o| o.tipo == tipo)
+    }
+}
+
+/// O setor que a obra amplia ou fecha.
+pub fn setor_da_obra(tipo: TipoObra) -> Option<usize> {
+    match tipo {
+        TipoObra::AmpliacaoArquibancada | TipoObra::Cobertura => Some(0),
+        TipoObra::AmpliacaoCadeiras => Some(1),
+        TipoObra::Camarotes => Some(2),
+        _ => None,
+    }
+}
+
+/// O custo da obra para o estádio `e`: CT e base custam mais a cada nível.
+pub fn custo_obra(r: &RegrasEstadio, e: &EstadioClube, tipo: TipoObra) -> Money {
+    let d = &r.obras[tipo.indice()];
+    let nivel = match tipo {
+        TipoObra::Ct => e.ct,
+        TipoObra::Base => e.base,
+        _ => 0,
+    };
+    Money(
+        d.custo
+            .saturating_mul(i64::from(nivel) + 1)
+            .saturating_add(d.custo_por_lugar.saturating_mul(i64::from(d.lugares))),
+    )
+}
+
+/// Story 12.2: a obra pode começar hoje? Clube do técnico, sem a mesma obra
+/// em andamento, sem passar do nível máximo e com caixa para pagar.
+pub fn validar_obra(world: &World, clube: ClubId, tipo: TipoObra) -> Result<(), CoreError> {
+    if super::clube_do_usuario(world) != Some(clube) {
+        return Err(CoreError::AcaoInvalida {
+            motivo: "obra só no clube do técnico",
+        });
+    }
+    pode_obra(world, clube, tipo)
+}
+
+/// A obra cabe hoje no estádio e no caixa do clube?
+pub fn pode_obra(world: &World, clube: ClubId, tipo: TipoObra) -> Result<(), CoreError> {
+    let invalido = |motivo| Err(CoreError::AcaoInvalida { motivo });
+    let (r, e) = (regras(world), estadio(world, clube));
+    let feita = match tipo {
+        TipoObra::Ct => e.ct >= r.nivel_max,
+        TipoObra::Base => e.base >= r.nivel_max,
+        TipoObra::Cobertura => e.cobertura,
+        _ => false,
+    };
+    if e.em_obra(tipo) || feita {
+        return invalido("obra em andamento ou já no máximo");
+    }
+    let caixa = world
+        .gestao
+        .financas
+        .get(&clube)
+        .map_or(Money::ZERO, |f| f.caixa);
+    if caixa < custo_obra(&r, &e, tipo) {
+        return invalido("caixa insuficiente para a obra");
+    }
+    Ok(())
+}
+
+/// Story 12.2: o custo sai do caixa e a obra entra na lista.
+pub(crate) fn iniciar_obra(
+    world: &mut World,
+    clube: ClubId,
+    tipo: TipoObra,
+) -> Result<(), CoreError> {
+    if pode_obra(world, clube, tipo).is_err() {
+        // mudou desde o pedido (o caixa caiu): o pedido some
+        return Ok(());
+    }
+    let r = regras(world);
+    let mut e = estadio(world, clube);
+    let custo = custo_obra(&r, &e, tipo);
+    super::financas::de(world, clube)?
+        .lancar(super::financas::Categoria::Obras, Money(-custo.0))?;
+    let fim = world
+        .data
+        .add_days(i32::from(r.obras[tipo.indice()].dias))?;
+    e.obras.push(Obra {
+        tipo,
+        inicio: world.data,
+        fim,
+    });
+    world.gestao.estadios.insert(clube, e);
+    Ok(())
+}
+
+/// Story 12.2: o efeito da obra entra e ela sai da lista.
+pub(crate) fn concluir_obra(world: &mut World, clube: ClubId, tipo: TipoObra) {
+    let r = regras(world);
+    let mut e = estadio(world, clube);
+    let Some(i) = e.obras.iter().position(|o| o.tipo == tipo) else {
+        return;
+    };
+    e.obras.remove(i);
+    let d = &r.obras[tipo.indice()];
+    match tipo {
+        TipoObra::Ct => e.ct = (e.ct + 1).min(r.nivel_max),
+        TipoObra::Base => e.base = (e.base + 1).min(r.nivel_max),
+        TipoObra::Cobertura => e.cobertura = true,
+        _ => {}
+    }
+    if let Some(s) = setor_da_obra(tipo) {
+        e.lugares[s] = e.lugares[s].saturating_add(d.lugares);
+    }
+    world.gestao.estadios.insert(clube, e);
+}
+
+/// As obras que terminam hoje.
+pub fn obras_prontas(world: &World) -> Vec<(ClubId, TipoObra)> {
+    world
+        .gestao
+        .estadios
+        .iter()
+        .flat_map(|(&c, e)| {
+            e.obras
+                .iter()
+                .filter(|o| o.fim <= world.data)
+                .map(move |o| (c, o.tipo))
+        })
+        .collect()
 }
 
 /// As escolhas do usuário para o estádio; ausente = padrão.
@@ -102,7 +262,10 @@ pub fn estadio(world: &World, clube: ClubId) -> EstadioClube {
         .map(|bps| (u64::from(capacidade) * u64::from(bps) / 10_000) as u32);
     // o arredondamento fica na arquibancada
     lugares[0] += capacidade.saturating_sub(lugares.iter().sum());
-    EstadioClube { lugares }
+    EstadioClube {
+        lugares,
+        ..EstadioClube::default()
+    }
 }
 
 /// As escolhas gravadas para o estádio do clube.
@@ -231,7 +394,7 @@ pub fn publico(world: &World, f: &Fixture) -> Publico {
     };
     let (r, rf) = (regras(world), financas::regras(world));
     let d = financas::divisao(world, f.mandante);
-    let lugares = estadio(world, f.mandante).lugares;
+    let lugares = estadio(world, f.mandante).disponiveis(&r);
     let precos = precos(world, f.mandante, f.fase.map(|x| x.competicao));
     let referencia = referencia(world, f.mandante);
     let classico = world.classico(f);
@@ -323,6 +486,19 @@ pub fn delta_torcida(world: &World, clube: ClubId) -> i32 {
         r.torcida_barato
     } else {
         0
+    }
+}
+
+/// O dia do estádio, na etapa `Club`: obras pedidas hoje e obras prontas.
+pub(crate) fn diario(world: &World, out: &mut Vec<crate::Command>) {
+    use super::{ComandoGestao as G, PedidoClube as P};
+    for p in super::pedidos_de_hoje(world) {
+        if let P::IniciarObra { clube, tipo } = *p {
+            out.push(crate::Command::Gestao(G::IniciarObra { clube, tipo }));
+        }
+    }
+    for (clube, tipo) in obras_prontas(world) {
+        out.push(crate::Command::Gestao(G::ConcluirObra { clube, tipo }));
     }
 }
 

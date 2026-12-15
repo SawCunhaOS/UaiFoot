@@ -49,6 +49,10 @@ pub struct Gestao {
     /// Épico 12: setores, obras e gramado de cada clube. Dono: etapa `Club`.
     #[serde(default)]
     pub estadios: BTreeMap<ClubId, estadio::EstadioClube>,
+    /// Épico 12: pedidos do usuário que mexem no caixa, cumpridos pela etapa
+    /// `Club` no mesmo dia. Dono: etapa `ComandosDoUsuario`.
+    #[serde(default)]
+    pub pedidos: Vec<(crate::Date, PedidoClube)>,
 }
 
 /// Pedido do usuário à gestão do clube, dentro de `UserCommand::Clube`.
@@ -83,6 +87,11 @@ pub enum PedidoClube {
     DefinirEstadio {
         clube: ClubId,
         config: estadio::ConfigEstadio,
+    },
+    /// Story 12.2: inicia uma obra; o custo sai do caixa no mesmo dia.
+    IniciarObra {
+        clube: ClubId,
+        tipo: estadio::TipoObra,
     },
 }
 
@@ -143,6 +152,18 @@ pub enum ComandoGestao {
         clube: ClubId,
         config: estadio::ConfigEstadio,
     },
+    /// Épico 12: registra o pedido do dia, cumprido na etapa `Club`.
+    Agendar(PedidoClube),
+    /// Story 12.2: o custo sai do caixa e a obra começa.
+    IniciarObra {
+        clube: ClubId,
+        tipo: estadio::TipoObra,
+    },
+    /// Story 12.2: a obra termina e o efeito entra.
+    ConcluirObra {
+        clube: ClubId,
+        tipo: estadio::TipoObra,
+    },
 }
 
 impl ComandoGestao {
@@ -158,7 +179,10 @@ impl ComandoGestao {
             | Self::SolicitarEmprestimo { clube, .. }
             | Self::ContratarEmprestimo { clube, .. }
             | Self::Amortizar { clube, .. }
-            | Self::DefinirEstadio { clube, .. } => clube.0,
+            | Self::DefinirEstadio { clube, .. }
+            | Self::IniciarObra { clube, .. }
+            | Self::ConcluirObra { clube, .. } => clube.0,
+            Self::Agendar(p) => p.clube().0,
             Self::VendaForcada { vendedor, .. } => vendedor.0,
         }
     }
@@ -209,6 +233,34 @@ fn validar_com(world: &World, pedido: &PedidoClube, na_entrada: bool) -> Result<
         }
         PedidoClube::DefinirEstadio { clube, config } => {
             estadio::validar_config(world, *clube, config)
+        }
+        PedidoClube::IniciarObra { clube, tipo } => {
+            if na_entrada
+                && world
+                    .comandos_do_usuario
+                    .contains(&crate::UserCommand::Clube(pedido.clone()))
+            {
+                return Err(CoreError::AcaoInvalida {
+                    motivo: "obra já pedida na fila",
+                });
+            }
+            estadio::validar_obra(world, *clube, *tipo)
+        }
+    }
+}
+
+impl PedidoClube {
+    /// O clube do pedido.
+    pub fn clube(&self) -> ClubId {
+        match self {
+            Self::DefinirTreino { clube, .. }
+            | Self::PromoverJunior { clube, .. }
+            | Self::MarcarAmistoso { clube, .. }
+            | Self::CancelarAmistoso { clube, .. }
+            | Self::PedirEmprestimo { clube, .. }
+            | Self::QuitarEmprestimo { clube }
+            | Self::DefinirEstadio { clube, .. }
+            | Self::IniciarObra { clube, .. } => *clube,
         }
     }
 }
@@ -279,7 +331,20 @@ pub fn comandos_do_pedido(world: &World, pedido: &PedidoClube) -> Vec<Command> {
                 config: config.clone(),
             })]
         }
+        PedidoClube::IniciarObra { .. } => {
+            vec![Command::Gestao(ComandoGestao::Agendar(pedido.clone()))]
+        }
     }
+}
+
+/// Os pedidos agendados para hoje (cumpridos na etapa `Club`).
+pub fn pedidos_de_hoje(world: &World) -> impl Iterator<Item = &PedidoClube> {
+    world
+        .gestao
+        .pedidos
+        .iter()
+        .filter(|(d, _)| *d == world.data)
+        .map(|(_, p)| p)
 }
 
 /// Story 10.5: juniores com promoção na fila do usuário (efeito no próximo avanço,
@@ -369,6 +434,14 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), C
             world.clubes.get(clube)?;
             world.gestao.config_estadio.insert(clube, config);
         }
+        ComandoGestao::Agendar(pedido) => {
+            let hoje = world.data;
+            let fila = &mut world.gestao.pedidos;
+            fila.retain(|(d, _)| *d == hoje);
+            fila.push((hoje, pedido));
+        }
+        ComandoGestao::IniciarObra { clube, tipo } => estadio::iniciar_obra(world, clube, tipo)?,
+        ComandoGestao::ConcluirObra { clube, tipo } => estadio::concluir_obra(world, clube, tipo),
         ComandoGestao::FecharMes { clube, ano, mes } => {
             if let Some(f) = world.gestao.financas.get_mut(&clube) {
                 f.fechar_mes(ano, mes);

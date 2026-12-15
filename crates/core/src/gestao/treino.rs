@@ -189,7 +189,13 @@ impl System for Treinos {
                 continue;
             }
             let plano = plano_do_clube(world, clube_id);
-            let base = efeito(atividade_em(&plano, world.data), plano.intensidade);
+            let mut base = efeito(atividade_em(&plano, world.data), plano.intensidade);
+            // story 12.2: o CT soma pontos em cada grupo treinado
+            let ct = super::estadio::estadio(world, clube_id).ct;
+            let extra = u16::from(ct) * super::estadio::regras(world).ct_pontos;
+            for p in base.pontos.iter_mut().filter(|p| **p > 0) {
+                *p = p.saturating_add(extra);
+            }
             for &id in clube.profissionais.iter().chain(&clube.juniores) {
                 let Ok(p) = world.jogadores.get(id) else {
                     continue;

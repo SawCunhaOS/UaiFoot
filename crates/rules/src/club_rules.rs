@@ -201,6 +201,16 @@ pub struct RegrasEstadio {
     pub torcida_barato: i32,
     /// Teto do preço de um setor, em % da referência.
     pub preco_max_pct: u16,
+    /// Story 12.2: as obras, na ordem de [`TipoObra::ALL`].
+    pub obras: [ObraDef; 8],
+    /// Nível máximo de CT e de base.
+    pub nivel_max: u8,
+    /// Pontos de treino a mais por nível de CT, em cada grupo treinado.
+    pub ct_pontos: u16,
+    /// Potencial a mais dos jovens gerados por nível de base.
+    pub base_potencial: u8,
+    /// Juniores a mais gerados por nível de base na virada.
+    pub base_juniores: u8,
 }
 
 impl Default for RegrasEstadio {
@@ -224,6 +234,82 @@ impl Default for RegrasEstadio {
             torcida_caro: -2,
             torcida_barato: 1,
             preco_max_pct: 500,
+            obras: [
+                obra(2_000_000, 1_500, 180, 5_000, 2_000),
+                obra(1_000_000, 3_000, 150, 2_000, 2_000),
+                obra(1_000_000, 20_000, 120, 200, 3_000),
+                obra(15_000_000, 0, 240, 0, 1_000),
+                obra(1_500_000, 0, 30, 0, 0),
+                obra(3_000_000, 0, 60, 0, 0),
+                obra(5_000_000, 0, 180, 0, 0),
+                obra(4_000_000, 0, 180, 0, 0),
+            ],
+            nivel_max: 3,
+            ct_pontos: 1,
+            base_potencial: 3,
+            base_juniores: 1,
         }
+    }
+}
+
+/// Story 12.2: as obras, na ordem de [`TipoObra::ALL`].
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub enum TipoObra {
+    AmpliacaoArquibancada,
+    AmpliacaoCadeiras,
+    Camarotes,
+    Cobertura,
+    Gramado,
+    Iluminacao,
+    Ct,
+    Base,
+}
+
+impl TipoObra {
+    pub const ALL: [Self; 8] = [
+        Self::AmpliacaoArquibancada,
+        Self::AmpliacaoCadeiras,
+        Self::Camarotes,
+        Self::Cobertura,
+        Self::Gramado,
+        Self::Iluminacao,
+        Self::Ct,
+        Self::Base,
+    ];
+
+    pub fn indice(self) -> usize {
+        self as usize
+    }
+}
+
+/// Custo, prazo e efeito de uma obra.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ObraDef {
+    /// Custo fixo, em centavos; CT e base multiplicam pelo nível alvo.
+    pub custo: i64,
+    /// Custo por lugar novo, em centavos.
+    pub custo_por_lugar: i64,
+    pub dias: u16,
+    /// Lugares novos no setor da obra.
+    pub lugares: u32,
+    /// Lugares do setor fechados durante a obra, em pontos-base.
+    pub interdita_bps: u16,
+}
+
+/// Uma obra com custos em reais.
+const fn obra(
+    reais: i64,
+    reais_por_lugar: i64,
+    dias: u16,
+    lugares: u32,
+    interdita_bps: u16,
+) -> ObraDef {
+    ObraDef {
+        custo: reais * 100,
+        custo_por_lugar: reais_por_lugar * 100,
+        dias,
+        lugares,
+        interdita_bps,
     }
 }

@@ -62,6 +62,7 @@
 //! | `gestao.treino_pontos`     | etapa `PostMatch` (o treino do dia)               |
 //! | `gestao.config_estadio`    | etapa `ComandosDoUsuario`                         |
 //! | `gestao.estadios`          | etapa `Club`                                      |
+//! | `gestao.pedidos`           | etapa `ComandosDoUsuario`                         |
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -410,10 +411,12 @@ pub enum Campo {
     GestaoConfigEstadio,
     /// Épico 12: setores, obras e gramado.
     GestaoEstadios,
+    /// Épico 12: pedidos do dia que mexem no caixa.
+    GestaoPedidos,
 }
 
 impl Campo {
-    pub const ALL: [Self; 54] = [
+    pub const ALL: [Self; 55] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -468,6 +471,7 @@ impl Campo {
         Self::GestaoPedidosEmprestimo,
         Self::GestaoConfigEstadio,
         Self::GestaoEstadios,
+        Self::GestaoPedidos,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -500,7 +504,8 @@ impl Campo {
             | Self::Convocacoes
             | Self::GestaoTreinos
             | Self::GestaoPedidosEmprestimo
-            | Self::GestaoConfigEstadio => Dono::Etapa(Stage::ComandosDoUsuario),
+            | Self::GestaoConfigEstadio
+            | Self::GestaoPedidos => Dono::Etapa(Stage::ComandosDoUsuario),
             Self::Jogadores
             | Self::JogadorMoral
             | Self::JogadorForma
