@@ -184,6 +184,32 @@ impl World {
             .ok_or_else(|| CoreError::UnknownRuleSet(String::new()))
     }
 
+    /// Os multiplicadores do preset de dificuldade: os do [`RuleSet`] de menor
+    /// `id` (o `new_game` grava o mesmo em todos).
+    pub fn dificuldade(&self) -> uaifoot_rules::Dificuldade {
+        self.regras
+            .values()
+            .next()
+            .map(|r| r.dificuldade)
+            .unwrap_or_default()
+    }
+
+    /// [`queda_condicao`](crate::queda_condicao) com a fadiga do preset.
+    pub fn queda_condicao(&self, minutos: u8, resistencia: u8) -> u8 {
+        let queda = i64::from(crate::queda_condicao(minutos, resistencia));
+        uaifoot_rules::escala_bps(queda, self.dificuldade().fadiga_bps).clamp(0, 255) as u8
+    }
+
+    /// Dias fora com o multiplicador do preset; lesao incapacitante fica com
+    /// ao menos um dia.
+    pub fn dias_de_lesao(&self, dias: u16) -> u16 {
+        if dias == 0 {
+            return 0;
+        }
+        uaifoot_rules::escala_bps(i64::from(dias), self.dificuldade().lesao_bps)
+            .clamp(1, i64::from(u16::MAX)) as u16
+    }
+
     /// Leis do Jogo da competicao: as do [`RuleSet`] que a sua definicao
     /// aponta. [`CoreError::NotFound`] se a competicao ou o conjunto faltar.
     pub fn leis(&self, comp: CompetitionId) -> Result<&LawsDef, CoreError> {

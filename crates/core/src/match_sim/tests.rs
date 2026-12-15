@@ -135,6 +135,7 @@ fn regras() -> RuleSet {
             },
         },
         notas: uaifoot_rules::RatingTableDef::default(),
+        dificuldade: uaifoot_rules::Dificuldade::default(),
     }
 }
 

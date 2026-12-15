@@ -20,7 +20,7 @@ use uaifoot_engine::views::match_live::{match_live_dto, pre_match_dto};
 use uaifoot_engine::{
     ClubId, ComandoAoVivo, GameSession, PackFiles, Posture, Prelecao, UserCommand, build_pack,
 };
-use uaifoot_engine::{FichaDto, FixedSaveOptions, ModoJogo, new_game_com_ficha};
+use uaifoot_engine::{FichaDto, FixedSaveOptions, ModoJogo};
 
 pub type Res<T> = Result<T, String>;
 
@@ -292,6 +292,7 @@ impl Career {
         pack_id: &str,
         seed: u64,
         ficha: FichaDto,
+        dificuldade: uaifoot_engine::DifficultyPreset,
         opts: &[uaifoot_engine::OpcaoAjustavel],
     ) -> Res<Self> {
         let fixas = FixedSaveOptions {
@@ -301,7 +302,15 @@ impl Career {
             selecao_alvo: None,
         };
         let ficha_nome = ficha.nome.clone();
-        let session = new_game_com_ficha(pack, seed, fixas, "padrao", ficha).map_err(|e| {
+        let session = uaifoot_engine::new_game_com_dificuldade(
+            pack,
+            seed,
+            fixas,
+            "padrao",
+            ficha,
+            dificuldade,
+        )
+        .map_err(|e| {
             let s = e.to_string();
             if s.contains("pontos_invalidos") || s.contains("PontosInvalidos") {
                 "Distribua exatamente 30 pontos entre os atributos.".to_owned()

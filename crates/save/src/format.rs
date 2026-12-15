@@ -419,6 +419,7 @@ mod tests {
                 ..Default::default()
             },
             notas: uaifoot_core::rules::RatingTableDef::default(),
+            dificuldade: uaifoot_core::rules::Dificuldade::default(),
         };
         let fase = FaseId {
             competicao: CompetitionId(1),

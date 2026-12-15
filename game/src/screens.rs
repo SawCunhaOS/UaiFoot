@@ -1154,6 +1154,57 @@ fn wiz_options(p: P, w: &crate::Wizard, f: &Fonts) {
     ]
     .map(|(v, n)| (v, n, w.autosave == v));
     chips(p, f, &items, |v, _| Action::WizAutosave(v));
+    wiz_difficulty(p, w, f);
+}
+
+/// Preset de dificuldade (FR-43): os multiplicadores do personalizado vao de
+/// 50% a 200%.
+fn wiz_difficulty(p: P, w: &crate::Wizard, f: &Fonts) {
+    use uaifoot_engine::{DifficultyPreset as D, Dificuldade};
+    overline(p, f, "Dificuldade");
+    let cur = w.dificuldade;
+    let custom = D::Personalizado(cur.dificuldade());
+    let items = [
+        (D::Classico, "Clássico"),
+        (D::Desafiador, "Desafiador (Overhaul)"),
+        (custom, "Personalizado"),
+    ]
+    .map(|(v, n)| {
+        (
+            v,
+            n,
+            std::mem::discriminant(&v) == std::mem::discriminant(&cur),
+        )
+    });
+    chips(p, f, &items, |v, _| Action::WizDificuldade(v));
+    let D::Personalizado(d) = cur else {
+        return;
+    };
+    type Campo = fn(&mut Dificuldade) -> &mut u16;
+    let campos: [(&str, Campo); 4] = [
+        ("Fadiga", |d| &mut d.fadiga_bps),
+        ("Duração das lesões", |d| &mut d.lesao_bps),
+        ("Agressividade da IA no mercado", |d| &mut d.ia_mercado_bps),
+        ("Rigor da diretoria", |d| &mut d.diretoria_bps),
+    ];
+    for (nome, campo) in campos {
+        overline(p, f, nome);
+        let mut copia = d;
+        let atual = *campo(&mut copia);
+        let items = [
+            (5_000, "50%"),
+            (7_500, "75%"),
+            (10_000, "100%"),
+            (15_000, "150%"),
+            (20_000, "200%"),
+        ]
+        .map(|(v, n)| {
+            let mut novo = d;
+            *campo(&mut novo) = v;
+            (D::Personalizado(novo), n, atual == v)
+        });
+        chips(p, f, &items, |v, _| Action::WizDificuldade(v));
+    }
 }
 
 fn wiz_summary(p: P, w: &crate::Wizard, f: &Fonts) {
@@ -1183,6 +1234,12 @@ fn wiz_summary(p: P, w: &crate::Wizard, f: &Fonts) {
         "Caos · autosave",
         format!("{} · a cada {} dia(s)", w.caos, w.autosave),
     );
+    let dif = match w.dificuldade {
+        uaifoot_engine::DifficultyPreset::Classico => "Clássico",
+        uaifoot_engine::DifficultyPreset::Desafiador => "Desafiador (Overhaul)",
+        uaifoot_engine::DifficultyPreset::Personalizado(_) => "Personalizado",
+    };
+    kv(p, f, "Dificuldade", dif.into());
     match w.reputation() {
         Some(r) => kv(
             p,

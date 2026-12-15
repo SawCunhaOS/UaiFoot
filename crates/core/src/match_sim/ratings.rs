@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use uaifoot_rules::{Position, RatingTableDef};
 
 use super::{Atuacao, MatchPhase, MatchResult, MatchState};
-use crate::{ClubId, CoreError, Fixture, PlayerId, World, queda_condicao};
+use crate::{ClubId, CoreError, Fixture, PlayerId, World};
 
 /// Resultado coletivo do clube do atleta na partida.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -312,7 +312,8 @@ pub fn compute_match_ratings_for_result(
         let outcome = team_outcome(atuacao.clube, mandante, visitante, resultado);
         let condicao_final = match world.jogadores.get(atuacao.jogador) {
             Ok(player) => {
-                let queda = queda_condicao(atuacao.minutos, player.atributos.fisicos.resistencia);
+                let queda =
+                    world.queda_condicao(atuacao.minutos, player.atributos.fisicos.resistencia);
                 if queda > 0 {
                     player.estado.condicao.saturating_sub(queda).min(100)
                 } else {

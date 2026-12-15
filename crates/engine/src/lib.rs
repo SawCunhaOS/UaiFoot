@@ -16,12 +16,13 @@ pub use pack_editor::{MAX_PACK_BYTES, PackFiles, PackSummary, build_pack, valida
 pub use session::{
     AdvanceOutcome, CALIBRATION_MIN_XI_DIFF_BPS, CalibrationBands, CalibrationMetric,
     CalibrationReport, CalibrationViolation, GameSession, MatchReport, MatchStepOutcome,
-    ModoAvanco, Progresso, ReferenceSessionSpec, ReferenceStep, load, new_game, new_game_com_ficha,
-    replay, run_reference_session, run_until, simulate_match_batch,
+    ModoAvanco, Progresso, ReferenceSessionSpec, ReferenceStep, load, new_game,
+    new_game_com_dificuldade, new_game_com_ficha, replay, run_reference_session, run_until,
+    simulate_match_batch,
 };
 pub use uaifoot_core::rules::{
-    Celula, Familiarity, Formation, FormationId, Funcao, PlayStyle, Position, Posture,
-    PotentialBand, ReviewablePlay, TraitId,
+    Celula, DifficultyPreset, Dificuldade, Familiarity, Formation, FormationId, Funcao, PlayStyle,
+    Position, Posture, PotentialBand, ReviewablePlay, TraitId,
 };
 pub use uaifoot_core::{
     AtributosTecnico, BoardCommentCode, ClubGoal, Coach, CoachId, Contract, Controle, EmployerKind,

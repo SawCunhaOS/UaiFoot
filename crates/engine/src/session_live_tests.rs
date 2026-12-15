@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 
+use uaifoot_core::rules::Dificuldade;
 use uaifoot_core::{EventKind, MatchResult, PlayerId, Reacao, run_day};
 
 use super::*;
@@ -1330,5 +1331,37 @@ fn session_live_injury_view_says_whether_a_substitution_still_fits() -> TestResu
         time.jogadores.iter().any(|j| j.id == lesionado)
     });
     assert!(!presente);
+    Ok(())
+}
+
+/// Story 20.3: o Classico e identico ao jogo sem preset; o Desafiador muda o
+/// conjunto de regras e pesa mais na fadiga e nas lesoes.
+#[test]
+fn presets_de_dificuldade() -> TestResult {
+    let (pack, _) = crate::build_pack(&sample_files()?)?;
+    let opcoes = || FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 3,
+        modo: ModoJogo::Livre,
+        selecao_alvo: None,
+    };
+    let novo = |p| new_game_com_dificuldade(&pack, 3, opcoes(), "padrao", ficha_de_referencia(), p);
+    let base = new_game_com_ficha(&pack, 3, opcoes(), "padrao", ficha_de_referencia())?;
+    let classico = novo(DifficultyPreset::Classico)?;
+    assert_eq!(classico.content_hash()?, base.content_hash()?);
+
+    let duro = novo(DifficultyPreset::Desafiador)?;
+    let (w0, w1) = (&base.sim_state().world, &duro.sim_state().world);
+    assert_ne!(w0.regras, w1.regras);
+    assert!(w1.queda_condicao(90, 50) > w0.queda_condicao(90, 50));
+    assert!(w1.dias_de_lesao(10) > w0.dias_de_lesao(10));
+    assert_eq!(w1.dias_de_lesao(0), 0);
+    let (c0, c1) = (w0.regras_carreira()?, w1.regras_carreira()?);
+    assert!(c1.confianca.derrota_diretoria < c0.confianca.derrota_diretoria);
+    assert!(c1.ia.espera_proposta_dias < c0.ia.espera_proposta_dias);
+
+    // o personalizado neutro e o classico
+    let neutro = novo(DifficultyPreset::Personalizado(Dificuldade::default()))?;
+    assert_eq!(neutro.content_hash()?, base.content_hash()?);
     Ok(())
 }

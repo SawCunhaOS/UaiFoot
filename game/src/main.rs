@@ -104,6 +104,8 @@ pub enum Action {
     WizStyle(PlayStyle),
     WizCaos(u8),
     WizAutosave(u16),
+    /// Preset de dificuldade (FR-43); o personalizado leva os multiplicadores.
+    WizDificuldade(uaifoot_engine::DifficultyPreset),
     StartCareer,
     CalMonth(i32),
     Tactic(TacticChangeDto),
@@ -162,6 +164,7 @@ pub struct Wizard {
     pub uf: usize,
     pub caos: u8,
     pub autosave: u16,
+    pub dificuldade: uaifoot_engine::DifficultyPreset,
     /// O pack montado uma vez por assistente, e as selecoes dele.
     pub pack: Option<(Vec<u8>, String)>,
     pub nations: Vec<(NationId, String)>,
@@ -183,6 +186,7 @@ impl Wizard {
             uf: 12,
             caos: 50,
             autosave: 7,
+            dificuldade: uaifoot_engine::DifficultyPreset::Classico,
             pack: None,
             nations: Vec::new(),
         }
@@ -463,7 +467,7 @@ impl Game {
                     uaifoot_engine::OpcaoAjustavel::NivelCaos(w.caos),
                     uaifoot_engine::OpcaoAjustavel::AutosaveDias(w.autosave),
                 ];
-                match Career::new_with(pack, pack_id, seed, w.ficha(), &opts) {
+                match Career::new_with(pack, pack_id, seed, w.ficha(), w.dificuldade, &opts) {
                     Ok(c) => {
                         self.career = Some(c);
                         self.wizard.focus = None;
@@ -488,6 +492,7 @@ impl Game {
             Action::WizStyle(st) => self.wizard.style = st,
             Action::WizCaos(v) => self.wizard.caos = v,
             Action::WizAutosave(v) => self.wizard.autosave = v,
+            Action::WizDificuldade(d) => self.wizard.dificuldade = d,
             Action::WizAttr(i, d) => {
                 let w = &mut self.wizard;
                 let v = i32::from(w.attrs[i]) + i32::from(d);

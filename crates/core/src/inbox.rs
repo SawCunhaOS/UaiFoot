@@ -10,7 +10,7 @@ use crate::match_sim::laws::pode_substituir;
 use crate::match_sim::state::fator_condicao;
 use crate::{
     ClubId, Date, EmCampo, EmployerKind, InboxItemId, MatchId, MatchPhase, MatchState, NationId,
-    PlayerId, Proposta, Setor, World, forca_efetiva_posicao, queda_condicao,
+    PlayerId, Proposta, Setor, World, forca_efetiva_posicao,
 };
 
 /// Abaixo desta condicao em campo o atleta e candidato a troca.
@@ -249,11 +249,6 @@ fn melhor_reserva(
         })
         .max()
         .map(|(_, _, Reverse(id))| id)
-}
-
-/// Quanto o atleta ainda tem de condicao depois de `minutos` em campo.
-pub(crate) fn condicao_apos(condicao: u8, resistencia: u8, minutos: u8) -> u8 {
-    condicao.saturating_sub(queda_condicao(minutos, resistencia))
 }
 
 /// Numero de uma opcao dentro do [`InboxItem`]; nao e chave de arena.
