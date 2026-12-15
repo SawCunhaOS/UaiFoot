@@ -399,6 +399,8 @@ mod tests {
                 ranking_tecnicos: Default::default(),
                 selecao: Default::default(),
                 licenca: Default::default(),
+                evolucao: Default::default(),
+                premios: Default::default(),
             },
             clubes: RegrasClube {
                 estrangeiros_por_partida: 5,
@@ -833,6 +835,7 @@ mod tests {
             convocacoes: Default::default(),
             dia_aberto: None,
             patrimonio: Default::default(),
+            premiacoes: Default::default(),
             dias_desde_autosave: 4,
         };
         Ok(SimState {

@@ -482,6 +482,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
         convocacoes: Default::default(),
         dia_aberto: None,
         patrimonio: Default::default(),
+        premiacoes: Default::default(),
     };
     uaifoot_core::generate_foreign_based_players(&mut world, &defs, seed)?;
     uaifoot_core::register_national_teams(&mut world, &defs, seed)?;

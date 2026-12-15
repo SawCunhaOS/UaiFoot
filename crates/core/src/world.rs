@@ -52,6 +52,9 @@
 //! | `contratos[].board_confidence` (so `Set`) | etapa `Virada` (alem dos deltas da `Career`) |
 //! | `historico` e a poda de `partidas`, `ligas` e `chaves` | etapa `Virada`        |
 //! | `patrimonio`               | etapa `Career` (a multa da demissao sai com a rescisao) |
+//! | `premiacoes` (anuais e Craques) | etapa `Virada`                               |
+//! | `premiacoes` (tecnico do mes) | etapa `MonthStart`                             |
+//! | `tecnicos[].ficha.atributos` e `.tatica` (evolucao) | etapa `Virada`          |
 
 use std::collections::BTreeMap;
 
@@ -66,8 +69,8 @@ use crate::{
     Arena, CallupAssignment, Chave, ClubId, CoachId, CompetitionId, ContractId, Controle,
     CoreError, Date, Delegacoes, DiaAberto, FaseId, FixedSaveOptions, Fixture, GameEvent,
     InboxItem, InboxItemId, InboxKind, InboxStatus, Liga, MatchId, ModoJogo, NameTable, NationId,
-    Patrimonio, PlayerId, RefereeId, SaveOptions, SeasonArchive, SeasonReport, Slug, StadiumId,
-    Stage, Sumula, UserCommand, VagasContinentais,
+    Patrimonio, PlayerId, Premiacoes, RefereeId, SaveOptions, SeasonArchive, SeasonReport, Slug,
+    StadiumId, Stage, Sumula, UserCommand, VagasContinentais,
 };
 
 /// Uma competicao embutida no mundo. `def` referencia regras e clubes pelo
@@ -147,6 +150,10 @@ pub struct World {
     /// Patrimonio pessoal do tecnico do usuario (FR-57); so `apply` grava.
     #[serde(default)]
     pub patrimonio: Patrimonio,
+    /// Historico permanente de premios e os Craques (Story 14.3); so `apply`
+    /// grava.
+    #[serde(default)]
+    pub premiacoes: Premiacoes,
 }
 
 impl World {
@@ -309,10 +316,14 @@ pub enum Campo {
     DiaAberto,
     /// Saldo e extrato do tecnico do usuario.
     Patrimonio,
+    /// Premios anuais e Craques (Story 14.3).
+    Premiacoes,
+    /// O premio de tecnico do mes no historico de premios.
+    PremioDoMes,
 }
 
 impl Campo {
-    pub const ALL: [Self; 43] = [
+    pub const ALL: [Self; 45] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -356,6 +367,8 @@ impl Campo {
         Self::Convocacoes,
         Self::DiaAberto,
         Self::Patrimonio,
+        Self::Premiacoes,
+        Self::PremioDoMes,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -401,7 +414,9 @@ impl Campo {
             | Self::Reputacao
             | Self::RankingCbf
             | Self::RelatorioTemporada
-            | Self::Historico => Dono::Etapa(Stage::Virada),
+            | Self::Historico
+            | Self::Premiacoes => Dono::Etapa(Stage::Virada),
+            Self::PremioDoMes => Dono::Etapa(Stage::MonthStart),
         }
     }
 }

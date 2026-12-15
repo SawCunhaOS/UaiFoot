@@ -627,6 +627,28 @@ impl Career {
         }
     }
 
+    /// O historico permanente de premios (Story 14.3), do mais recente; so os
+    /// do tecnico do usuario com `meus`.
+    pub fn awards(&self, meus: bool) -> Vec<uaifoot_engine::views::PremioView> {
+        let w = &self.session.sim_state().world;
+        let quem = if meus {
+            match w.tecnico_do_usuario() {
+                Some(k) => Some(uaifoot_engine::Premiado::Tecnico(k)),
+                None => return Vec::new(),
+            }
+        } else {
+            None
+        };
+        uaifoot_engine::views::premios_view(w, quem, None)
+    }
+
+    /// Os seis atributos da ficha do tecnico do usuario (Story 14.1).
+    pub fn coach_attrs(&self) -> Option<[(&'static str, u8); 6]> {
+        let w = &self.session.sim_state().world;
+        let t = w.tecnicos.get(w.tecnico_do_usuario()?).ok()?;
+        Some(t.ficha.as_ref()?.atributos.lista())
+    }
+
     /// Licenca da ficha, curso em andamento (licenca e `AAAA-MM-DD` do fim)
     /// e se a licenca esta suspensa por taxa em atraso.
     pub fn license(

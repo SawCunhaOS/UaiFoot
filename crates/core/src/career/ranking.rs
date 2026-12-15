@@ -38,7 +38,9 @@ impl System for CoachRanking {
     }
 
     fn run(&self, world: &World) -> Vec<Command> {
-        recompute_monthly_coach_ranking(world)
+        let mut comandos = recompute_monthly_coach_ranking(world);
+        comandos.extend(super::premios::tecnico_do_mes(world));
+        comandos
     }
 }
 

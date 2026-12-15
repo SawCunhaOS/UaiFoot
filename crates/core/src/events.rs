@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 use uaifoot_rules::ReviewablePlay;
 
 use crate::{
-    ClubId, CoachId, Date, InboxItemId, InboxOptionId, MatchId, Money, PlayCall, PlayerId, Reacao,
-    ShootoutKickRecord, VarReviewMode,
+    ClubId, CoachId, Date, InboxItemId, InboxOptionId, MatchId, Money, PlayCall, PlayerId, Premio,
+    Reacao, ShootoutKickRecord, VarReviewMode,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -183,6 +183,12 @@ pub enum GameEventKind {
         lance: Lance,
         reacao: Reacao,
     },
+    /// Story 14.3: premio mensal ou anual.
+    PremioConcedido(Premio),
+    /// Story 14.3: o atleta ganhou o titulo permanente de Craque.
+    CraqueConquistado {
+        jogador: PlayerId,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -233,6 +239,8 @@ pub enum EventKind {
     ConviteDeSelecao,
     JanelaDeConvocacao,
     PrelecaoOuvida,
+    PremioConcedido,
+    CraqueConquistado,
 }
 
 impl GameEventKind {
@@ -282,7 +290,9 @@ impl GameEventKind {
             | Self::TecnicoDemitido { .. }
             | Self::TecnicoContratado { .. }
             | Self::ConviteDeSelecao { .. }
-            | Self::JanelaDeConvocacao { .. } => None,
+            | Self::JanelaDeConvocacao { .. }
+            | Self::PremioConcedido(_)
+            | Self::CraqueConquistado { .. } => None,
         }
     }
 
@@ -361,6 +371,8 @@ impl GameEventKind {
             Self::ConviteDeSelecao { .. } => EventKind::ConviteDeSelecao,
             Self::JanelaDeConvocacao { .. } => EventKind::JanelaDeConvocacao,
             Self::PrelecaoOuvida { .. } => EventKind::PrelecaoOuvida,
+            Self::PremioConcedido(_) => EventKind::PremioConcedido,
+            Self::CraqueConquistado { .. } => EventKind::CraqueConquistado,
         }
     }
 }

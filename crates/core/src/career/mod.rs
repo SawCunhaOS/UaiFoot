@@ -2,14 +2,17 @@
 
 pub mod ai_coaches;
 pub mod confidence;
+pub mod experiencia;
 pub mod offers;
 pub mod patrimonio;
+pub mod premios;
 pub mod profile;
 pub mod ranking;
 pub mod season_eval;
 
 pub use ai_coaches::{generate_replacement_coach, run_ai_coach_carousel};
 pub use confidence::{OPCAO_CIENTE, comandos_confianca};
+pub use experiencia::{Campanha, campanha, campanhas, comandos_evolucao};
 pub use offers::{
     Career, Contraoferta, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Proposta,
     ResignResult, comandos_carreira, contraproposta, data_fim, divisao_do_clube, faixa,
@@ -22,6 +25,7 @@ pub use patrimonio::{
     curso_disponivel, despesas_na_fila, exigir_saldo, licenca_basta, licenca_efetiva,
     parcela_mensal,
 };
+pub use premios::{Premiacoes, Premiado, Premio, TipoPremio, premios_anuais, tecnico_do_mes};
 pub use profile::{reputacao_inicial, validar_ficha};
 pub use ranking::{
     CoachRanking, CoachRankingEntry, ranking_tecnicos, recompute_monthly_coach_ranking,

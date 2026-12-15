@@ -8,7 +8,7 @@ use crate::{
     ComandoAoVivo, CompetitionId, ContractId, CoreError, Date, Delegacoes, DiaAberto, EntityId,
     Escalacao, EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent, GameEventKind,
     InboxItem, InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult, Money, NationId,
-    Negociacao, OpcaoAjustavel, OrigemLancamento, Player, PlayerId, PlayerMatchRating,
+    Negociacao, OpcaoAjustavel, OrigemLancamento, Player, PlayerId, PlayerMatchRating, Premio,
     SeasonReport, Stadium, StadiumId, SystemTag, TaxaPendente, Termos, TmpRef, VacancyReason,
     VagasContinentais, World,
 };
@@ -371,6 +371,13 @@ pub enum Command {
     IniciarCurso,
     /// O curso acabou: sobe a licenca, os atributos e a reputacao.
     ConcluirCurso,
+    /// Story 14.1: pontos de atributo da temporada, cada um no atributo mais
+    /// baixo abaixo do teto.
+    EvoluirTecnico { coach: CoachId, pontos: u16 },
+    /// Story 14.3: grava o premio no historico permanente.
+    RegistrarPremio(Premio),
+    /// Story 14.3: o titulo permanente de Craque.
+    ConcederCraque { jogador: PlayerId },
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -447,6 +454,9 @@ pub enum CommandKindTag {
     SuspenderLicenca,
     IniciarCurso,
     ConcluirCurso,
+    EvoluirTecnico,
+    RegistrarPremio,
+    ConcederCraque,
 }
 
 impl Command {
@@ -522,6 +532,9 @@ impl Command {
             Self::SuspenderLicenca(_) => CommandKindTag::SuspenderLicenca,
             Self::IniciarCurso => CommandKindTag::IniciarCurso,
             Self::ConcluirCurso => CommandKindTag::ConcluirCurso,
+            Self::EvoluirTecnico { .. } => CommandKindTag::EvoluirTecnico,
+            Self::RegistrarPremio(_) => CommandKindTag::RegistrarPremio,
+            Self::ConcederCraque { .. } => CommandKindTag::ConcederCraque,
         }
     }
 
@@ -561,7 +574,8 @@ impl Command {
             Self::RegistrarRelatorioTemporada { coach, .. }
             | Self::RegistrarRankingTecnico { coach, .. }
             | Self::DeltaReputacaoTecnico { coach, .. }
-            | Self::DeltaSalarioMercado { coach, .. } => coach.0,
+            | Self::DeltaSalarioMercado { coach, .. }
+            | Self::EvoluirTecnico { coach, .. } => coach.0,
             Self::DefinirConfiancaDiretoria { contrato, .. } => contrato.0,
             Self::AbrirVagaSelecao { nacao, .. }
             | Self::ContratarTecnicoSelecao { nacao, .. }
@@ -569,7 +583,8 @@ impl Command {
             Self::EscolherClube { clube } => clube.0,
             Self::EvoluirJogador { jogador, .. }
             | Self::AposentarJogador { jogador }
-            | Self::PromoverJunior { jogador, .. } => jogador.0,
+            | Self::PromoverJunior { jogador, .. }
+            | Self::ConcederCraque { jogador } => jogador.0,
             Self::CriarRegen { clube, .. } => clube.map_or(0, |c| c.0),
             Self::RegistrarConvocacao(a) => a.nation.0,
             Self::DefinirOpcao(_)
@@ -594,7 +609,8 @@ impl Command {
             | Self::LancarPatrimonio { .. }
             | Self::SuspenderLicenca(_)
             | Self::IniciarCurso
-            | Self::ConcluirCurso => 0,
+            | Self::ConcluirCurso
+            | Self::RegistrarPremio(_) => 0,
         }
     }
 }

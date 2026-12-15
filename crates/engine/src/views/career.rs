@@ -16,6 +16,7 @@ use uaifoot_core::{
 
 use crate::EngineError;
 use crate::dto::{ModoJogoDto, MoneyCents, format_date};
+use crate::views::competitions::{chave_premio, nome_premiado};
 use crate::views::home::{HomeClubDto, club_dto};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -94,6 +95,64 @@ pub fn carreira_view(world: &World) -> CarreiraView {
         pode_pedir_renovacao: multa_saida.is_some()
             && coach.is_some_and(|c| !renovacao_aberta(world, c)),
     }
+}
+
+/// Um premio do historico permanente (Story 14.3).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PremioView {
+    pub temporada: u16,
+    /// `1..=12` no tecnico do mes; `0` nos anuais.
+    pub mes: u8,
+    /// `tecnicoDoMes`, `tecnicoDoAno`, `tecnicoRevelacao`, `melhorClube`,
+    /// `melhorPais`, `melhorDaPosicao`, `bolaDeOuro` ou `artilheiro`.
+    pub tipo: &'static str,
+    /// A posicao do `melhorDaPosicao`.
+    pub posicao: Option<uaifoot_core::rules::Position>,
+    /// A competicao do `artilheiro`.
+    pub competicao: Option<String>,
+    pub vencedor: String,
+    pub vinculo: Option<String>,
+    pub metrica: i64,
+    /// Do tecnico do usuario: entra na galeria de trofeus.
+    pub do_usuario: bool,
+}
+
+/// Os premios, do mais recente; `quem` filtra por entidade (vencedor ou
+/// vinculo) e `temporada` por ano.
+pub fn premios_view(
+    world: &World,
+    quem: Option<uaifoot_core::Premiado>,
+    temporada: Option<u16>,
+) -> Vec<PremioView> {
+    use uaifoot_core::{Premiado, TipoPremio};
+    let usuario = world.tecnico_do_usuario().map(Premiado::Tecnico);
+    world
+        .premiacoes
+        .historico
+        .iter()
+        .rev()
+        .filter(|p| quem.is_none_or(|q| p.vencedor == q || p.vinculo == Some(q)))
+        .filter(|p| temporada.is_none_or(|t| p.temporada == t))
+        .map(|p| PremioView {
+            temporada: p.temporada,
+            mes: p.mes,
+            tipo: chave_premio(p.tipo),
+            posicao: match p.tipo {
+                TipoPremio::MelhorDaPosicao(pos) => Some(pos),
+                _ => None,
+            },
+            competicao: match p.tipo {
+                TipoPremio::Artilheiro(c) => {
+                    world.competicoes.get(c).ok().map(|x| x.def.nome.clone())
+                }
+                _ => None,
+            },
+            vencedor: nome_premiado(world, p.vencedor),
+            vinculo: p.vinculo.map(|v| nome_premiado(world, v)),
+            metrica: p.metrica,
+            do_usuario: Some(p.vencedor) == usuario,
+        })
+        .collect()
 }
 
 /// Uma linha do extrato do tecnico; `amount` positivo e credito.

@@ -244,6 +244,25 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
         Command::SuspenderLicenca(t) => world.patrimonio.taxa_pendente = Some(t),
         Command::IniciarCurso => iniciar_curso(world)?,
         Command::ConcluirCurso => concluir_curso(world)?,
+        Command::EvoluirTecnico { coach, pontos } => evoluir_tecnico(world, coach, pontos)?,
+        Command::RegistrarPremio(p) => {
+            world.premiacoes.historico.push(p);
+            return Ok(Applied::Event {
+                priority: EventPriority::Feed,
+                kind: GameEventKind::PremioConcedido(p),
+            });
+        }
+        Command::ConcederCraque { jogador } => {
+            world.jogadores.get(jogador)?;
+            let craques = &mut world.premiacoes.craques;
+            if let Err(i) = craques.binary_search(&jogador) {
+                craques.insert(i, jogador);
+                return Ok(Applied::Event {
+                    priority: EventPriority::Feed,
+                    kind: GameEventKind::CraqueConquistado { jogador },
+                });
+            }
+        }
         Command::DefinirEscalacao { clube, escalacao } => {
             check_escalacao(world, clube, &escalacao)?;
             world.clubes.get_mut(clube)?.escalacao = Some(escalacao);
@@ -1432,6 +1451,43 @@ fn iniciar_curso(world: &mut World) -> Result<(), CoreError> {
 
 /// Fim do curso: licenca acima, atributos `+pontos` (teto 20) e a reputacao
 /// que a nova licenca vale a mais.
+/// Cada ponto vai ao atributo mais baixo abaixo do teto (empate: o primeiro
+/// da ficha). Sem ficha (IA do pack), so a Tatica sobe.
+fn evoluir_tecnico(world: &mut World, coach: CoachId, pontos: u16) -> Result<(), CoreError> {
+    let teto = world.regras_carreira()?.evolucao.teto;
+    let tecnico = world.tecnicos.get_mut(coach)?;
+    let Some(ficha) = tecnico.ficha.as_mut() else {
+        let ganho = u8::try_from(pontos).unwrap_or(u8::MAX);
+        tecnico.tatica = tecnico
+            .tatica
+            .saturating_add(ganho)
+            .min(teto)
+            .max(tecnico.tatica);
+        return Ok(());
+    };
+    let a = &mut ficha.atributos;
+    let mut attrs = [
+        &mut a.tatica,
+        &mut a.leitura_de_jogo,
+        &mut a.motivacao,
+        &mut a.gestao_de_elenco,
+        &mut a.desenvolvimento,
+        &mut a.negociacao,
+    ];
+    for _ in 0..pontos {
+        let Some(menor) = attrs
+            .iter_mut()
+            .filter(|v| ***v < teto)
+            .min_by_key(|v| ***v)
+        else {
+            break;
+        };
+        **menor += 1;
+    }
+    tecnico.tatica = a.tatica;
+    Ok(())
+}
+
 fn concluir_curso(world: &mut World) -> Result<(), CoreError> {
     let curso = world.patrimonio.curso.ok_or(CoreError::AcaoInvalida {
         motivo: "sem curso em andamento",
