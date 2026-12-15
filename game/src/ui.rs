@@ -306,6 +306,9 @@ pub fn hover_buttons(mut q: Query<(&Hovered, &BtnStyle, &mut BackgroundColor), C
 
 /// `MoneyCents` em reais, curto: "R$ 270,9 mil".
 pub fn money(cents: i64) -> String {
+    if cents < 0 {
+        return format!("-{}", money(cents.saturating_neg()));
+    }
     let reais = cents / 100;
     if reais >= 1_000_000 {
         format!(

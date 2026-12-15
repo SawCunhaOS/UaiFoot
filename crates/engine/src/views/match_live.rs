@@ -615,7 +615,7 @@ fn estatisticas(jogo: &JogoAoVivo, l: usize, clube: ClubId) -> MatchTeamStatsDto
     s
 }
 
-fn nome_jogador(world: &World, id: PlayerId) -> String {
+pub(super) fn nome_jogador(world: &World, id: PlayerId) -> String {
     world
         .jogadores
         .get(id)
@@ -976,7 +976,7 @@ mod tests {
     #[test]
     fn match_live_every_match_event_kind_has_a_narration() -> TestResult {
         // os tipos que nao saem de uma partida ao vivo; todo outro precisa de frase
-        const FORA: [&str; 22] = [
+        const FORA: [&str; 26] = [
             "ComandoRecebido",
             "DiaEncerrado",
             "MesIniciado",
@@ -999,6 +999,10 @@ mod tests {
             "RecordeDeInvencibilidade",
             "PremioConcedido",
             "CraqueConquistado",
+            "LesaoEmTreino",
+            "RelatorioFinanceiro",
+            "SalariosAtrasados",
+            "VendaForcada",
         ];
         // o erro do serde lista todas as variantes, inclusive as novas
         let erro = serde_json::from_str::<EventKind>("\"?\"")

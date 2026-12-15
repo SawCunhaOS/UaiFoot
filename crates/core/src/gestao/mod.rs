@@ -1,0 +1,445 @@
+//! Épico 10 (trilha B): o que o clube administra fora da partida.
+//!
+//! Tudo fica em [`Gestao`], um único campo do [`World`](crate::World), para que
+//! a fusão com outras trilhas mexa no mínimo de tipos existentes.
+
+pub mod amistosos;
+pub mod financas;
+pub mod treino;
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+pub use treino::{
+    Atividade, AvisoTreino, GrupoTreino, Intensidade, PlanoTreino, PontosTreino, Previsao, Treinos,
+    bonus_de_treino, plano_do_clube, prever,
+};
+
+use crate::{ClubId, Command, CoreError, PlayerId, World};
+
+/// Estado de gestão do mundo.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Gestao {
+    /// Story 10.3: jogos seguidos de cada atleta até o último em que atuou,
+    /// cada um a no máximo `janela_dias` do anterior. Dono: etapa `PostMatch`.
+    #[serde(default)]
+    pub sequencia: BTreeMap<PlayerId, u8>,
+    /// Story 10.4: o plano de treino definido pelo clube; ausente = padrão.
+    /// Dono: etapa `ComandosDoUsuario`.
+    #[serde(default)]
+    pub treinos: BTreeMap<ClubId, PlanoTreino>,
+    /// Story 10.4: pontos de treino da temporada de cada atleta. Dono: etapa
+    /// `PostMatch` (o treino do dia).
+    #[serde(default)]
+    pub treino_pontos: BTreeMap<PlayerId, PontosTreino>,
+    /// Story 10.7: caixa e contas de cada clube (não seleção). Dono: etapa
+    /// `Club` (o sistema de finanças).
+    #[serde(default)]
+    pub financas: BTreeMap<ClubId, financas::FinancasClube>,
+    /// FR-52: pedidos de empréstimo do usuário (`None` = quitar), cumpridos no
+    /// mesmo dia. Dono: etapa `ComandosDoUsuario`.
+    #[serde(default)]
+    pub pedidos_emprestimo: Vec<(crate::Date, ClubId, Option<crate::Money>)>,
+}
+
+/// Pedido do usuário à gestão do clube, dentro de `UserCommand::Clube`.
+///
+/// O `postcard` grava o índice da variante no log de replay: só acrescente no fim.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum PedidoClube {
+    /// Story 10.4: grava o plano de treino; `None` volta ao padrão.
+    DefinirTreino {
+        clube: ClubId,
+        plano: Option<PlanoTreino>,
+    },
+    /// Story 10.5: sobe o júnior ao profissional antes dos jogos do dia.
+    PromoverJunior { clube: ClubId, jogador: PlayerId },
+    /// Story 10.6: marca um amistoso; `em_casa` diz o mando do `clube`.
+    MarcarAmistoso {
+        clube: ClubId,
+        adversario: ClubId,
+        data: crate::Date,
+        em_casa: bool,
+    },
+    /// Story 10.6: cancela um amistoso do clube ainda não jogado.
+    CancelarAmistoso {
+        clube: ClubId,
+        partida: crate::MatchId,
+    },
+    /// FR-52: pede um empréstimo bancário até o teto do clube.
+    PedirEmprestimo { clube: ClubId, valor: crate::Money },
+    /// FR-52: quita de uma vez o saldo do empréstimo.
+    QuitarEmprestimo { clube: ClubId },
+}
+
+/// Escritas da gestão (AD-2), aplicadas só por [`aplicar`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ComandoGestao {
+    DefinirTreino {
+        clube: ClubId,
+        plano: Option<PlanoTreino>,
+    },
+    /// Soma os pontos de treino do dia na temporada corrente.
+    Treinar {
+        jogador: PlayerId,
+        pontos: [u16; 3],
+    },
+    /// Story 10.6: a partida do amistoso nasce com o próximo `MatchId`.
+    CriarAmistoso(Box<crate::Fixture>),
+    CancelarAmistoso {
+        partida: crate::MatchId,
+    },
+    /// Story 10.7: um delta no caixa, com categoria.
+    Lancar {
+        clube: ClubId,
+        categoria: financas::Categoria,
+        valor: crate::Money,
+    },
+    /// Story 10.7: fecha o mês no histórico do clube.
+    FecharMes {
+        clube: ClubId,
+        ano: i32,
+        mes: u8,
+    },
+    /// FR-52: registra o pedido do dia (`None` = quitar), cumprido pelas
+    /// finanças na etapa `Club`.
+    SolicitarEmprestimo {
+        clube: ClubId,
+        valor: Option<crate::Money>,
+    },
+    /// FR-52: o dinheiro entra e nasce a dívida, com os juros.
+    ContratarEmprestimo {
+        clube: ClubId,
+        valor: crate::Money,
+    },
+    /// FR-52: uma parcela ou a quitação sai do caixa e abate a dívida.
+    Amortizar {
+        clube: ClubId,
+        valor: crate::Money,
+    },
+    /// Story 10.8: a venda forçada de quem está no vermelho.
+    VendaForcada {
+        vendedor: ClubId,
+        comprador: ClubId,
+        jogador: PlayerId,
+        valor: crate::Money,
+    },
+}
+
+impl ComandoGestao {
+    /// O ID da entidade alvo, para a chave de ordenação.
+    pub fn entidade(&self) -> u32 {
+        match self {
+            Self::DefinirTreino { clube, .. } => clube.0,
+            Self::Treinar { jogador, .. } => jogador.0,
+            Self::CriarAmistoso(f) => f.mandante.0,
+            Self::CancelarAmistoso { partida } => partida.0,
+            Self::Lancar { clube, .. }
+            | Self::FecharMes { clube, .. }
+            | Self::SolicitarEmprestimo { clube, .. }
+            | Self::ContratarEmprestimo { clube, .. }
+            | Self::Amortizar { clube, .. } => clube.0,
+            Self::VendaForcada { vendedor, .. } => vendedor.0,
+        }
+    }
+}
+
+/// Confere o pedido ao entrar na fila: um inválido travaria o dia.
+pub fn validar(world: &World, pedido: &PedidoClube) -> Result<(), CoreError> {
+    validar_com(world, pedido, true)
+}
+
+fn validar_com(world: &World, pedido: &PedidoClube, na_entrada: bool) -> Result<(), CoreError> {
+    match pedido {
+        PedidoClube::DefinirTreino { clube, plano } => {
+            let c = world.clubes.get(*clube)?;
+            let fora = plano
+                .iter()
+                .flat_map(|p| p.individuais.keys())
+                .any(|j| !c.profissionais.contains(j) && !c.juniores.contains(j));
+            if fora {
+                return Err(CoreError::AcaoInvalida {
+                    motivo: "treino individual de atleta de outro clube",
+                });
+            }
+            Ok(())
+        }
+        PedidoClube::PromoverJunior { clube, jogador } => {
+            if !world.clubes.get(*clube)?.juniores.contains(jogador) {
+                return Err(CoreError::AcaoInvalida {
+                    motivo: "o atleta não é júnior do clube",
+                });
+            }
+            Ok(())
+        }
+        PedidoClube::MarcarAmistoso {
+            clube,
+            adversario,
+            data,
+            ..
+        } => amistosos::validar_marcacao(world, *clube, *adversario, *data, na_entrada),
+        PedidoClube::CancelarAmistoso { clube, partida } => {
+            amistosos::validar_cancelamento(world, *clube, *partida)
+        }
+        PedidoClube::PedirEmprestimo { clube, valor } => {
+            financas::validar_emprestimo(world, *clube, Some(*valor))
+        }
+        PedidoClube::QuitarEmprestimo { clube } => {
+            financas::validar_emprestimo(world, *clube, None)
+        }
+    }
+}
+
+/// Story 10.6: os amistosos na fila do usuário, `(clube, adversário, data)`.
+pub fn amistosos_na_fila(world: &World) -> impl Iterator<Item = (ClubId, ClubId, crate::Date)> {
+    world.comandos_do_usuario.iter().filter_map(|c| match c {
+        crate::UserCommand::Clube(PedidoClube::MarcarAmistoso {
+            clube,
+            adversario,
+            data,
+            ..
+        }) => Some((*clube, *adversario, *data)),
+        _ => None,
+    })
+}
+
+/// Os comandos que cumprem o pedido na etapa `ComandosDoUsuario`.
+pub fn comandos_do_pedido(world: &World, pedido: &PedidoClube) -> Vec<Command> {
+    if validar_com(world, pedido, false).is_err() {
+        return Vec::new();
+    }
+    match pedido {
+        PedidoClube::DefinirTreino { clube, plano } => {
+            vec![Command::Gestao(ComandoGestao::DefinirTreino {
+                clube: *clube,
+                plano: plano.clone(),
+            })]
+        }
+        PedidoClube::PromoverJunior { clube, jogador } => vec![Command::PromoverJunior {
+            clube: *clube,
+            jogador: *jogador,
+        }],
+        PedidoClube::MarcarAmistoso {
+            clube,
+            adversario,
+            data,
+            em_casa,
+        } => {
+            let (m, v) = if *em_casa {
+                (*clube, *adversario)
+            } else {
+                (*adversario, *clube)
+            };
+            let f = amistosos::partida(world, m, v, *data);
+            vec![Command::Gestao(ComandoGestao::CriarAmistoso(Box::new(f)))]
+        }
+        PedidoClube::CancelarAmistoso { partida, .. } => {
+            vec![Command::Gestao(ComandoGestao::CancelarAmistoso {
+                partida: *partida,
+            })]
+        }
+        PedidoClube::PedirEmprestimo { clube, valor } => {
+            vec![Command::Gestao(ComandoGestao::SolicitarEmprestimo {
+                clube: *clube,
+                valor: Some(*valor),
+            })]
+        }
+        PedidoClube::QuitarEmprestimo { clube } => {
+            vec![Command::Gestao(ComandoGestao::SolicitarEmprestimo {
+                clube: *clube,
+                valor: None,
+            })]
+        }
+    }
+}
+
+/// Story 10.5: juniores com promoção na fila do usuário (efeito no próximo avanço,
+/// antes de qualquer jogo).
+pub fn promocoes_pendentes(world: &World) -> Vec<PlayerId> {
+    world
+        .comandos_do_usuario
+        .iter()
+        .filter_map(|c| match c {
+            crate::UserCommand::Clube(PedidoClube::PromoverJunior { jogador, .. }) => {
+                Some(*jogador)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// A única escrita nos campos de [`Gestao`].
+pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), CoreError> {
+    match comando {
+        ComandoGestao::DefinirTreino { clube, plano } => {
+            world.clubes.get(clube)?;
+            match plano {
+                Some(p) => world.gestao.treinos.insert(clube, p),
+                None => world.gestao.treinos.remove(&clube),
+            };
+        }
+        ComandoGestao::CriarAmistoso(f) => {
+            // a data já foi conferida na entrada; ocupada agora, o pedido some
+            if amistosos::ocupado(world, f.mandante, f.data)
+                || amistosos::ocupado(world, f.visitante, f.data)
+            {
+                return Ok(());
+            }
+            crate::apply(
+                world,
+                Command::Create {
+                    tmp: crate::TmpRef(0),
+                    entity: crate::NewEntity::Fixture(*f),
+                },
+            )?;
+        }
+        ComandoGestao::CancelarAmistoso { partida } => {
+            let f = world.partidas.get(partida)?;
+            if f.tipo != crate::TipoPartida::Amistoso || f.resultado.is_some() {
+                return Err(CoreError::AcaoInvalida {
+                    motivo: "não é amistoso a cancelar",
+                });
+            }
+            world.partidas.remove(partida);
+            world.delegacoes.escolhas.retain(|m| *m != partida);
+        }
+        ComandoGestao::Lancar {
+            clube,
+            categoria,
+            valor,
+        } => {
+            world
+                .gestao
+                .financas
+                .get_mut(&clube)
+                .ok_or(CoreError::AcaoInvalida {
+                    motivo: "clube sem finanças",
+                })?
+                .lancar(categoria, valor)?;
+        }
+        ComandoGestao::SolicitarEmprestimo { clube, valor } => {
+            let hoje = world.data;
+            let fila = &mut world.gestao.pedidos_emprestimo;
+            fila.retain(|(d, _, _)| *d == hoje);
+            fila.push((hoje, clube, valor));
+        }
+        ComandoGestao::ContratarEmprestimo { clube, valor } => {
+            let r = financas::regras(world);
+            financas::de(world, clube)?.contratar(&r, valor)?;
+        }
+        ComandoGestao::Amortizar { clube, valor } => {
+            financas::de(world, clube)?.amortizar(valor)?;
+        }
+        ComandoGestao::VendaForcada {
+            vendedor,
+            comprador,
+            jogador,
+            valor,
+        } => financas::vender(world, vendedor, comprador, jogador, valor)?,
+        ComandoGestao::FecharMes { clube, ano, mes } => {
+            if let Some(f) = world.gestao.financas.get_mut(&clube) {
+                f.fechar_mes(ano, mes);
+            }
+        }
+        ComandoGestao::Treinar { jogador, pontos } => {
+            let temporada = world.season;
+            let t = world.gestao.treino_pontos.entry(jogador).or_default();
+            if t.temporada != temporada {
+                *t = PontosTreino {
+                    temporada,
+                    pontos: [0; 3],
+                };
+            }
+            for (acc, p) in t.pontos.iter_mut().zip(pontos) {
+                *acc = acc.saturating_add(p);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// O clube e o atleta de um evento da gestão; `None` nos demais eventos.
+pub fn sujeitos_do_evento(kind: crate::GameEventKind) -> Option<(ClubId, Option<PlayerId>)> {
+    use crate::GameEventKind as K;
+    match kind {
+        K::LesaoEmTreino { clube, jogador, .. } => Some((clube, Some(jogador))),
+        K::RelatorioFinanceiro { clube, .. } | K::SalariosAtrasados { clube } => {
+            Some((clube, None))
+        }
+        K::VendaForcada { clube, jogador, .. } => Some((clube, Some(jogador))),
+        _ => None,
+    }
+}
+
+/// O clube do técnico do usuário: o do contrato de clube ativo.
+pub fn clube_do_usuario(world: &World) -> Option<ClubId> {
+    let tecnico = world.tecnico_do_usuario()?;
+    // o contrato ativo de clube, como a tela Início
+    world.contratos.iter().find_map(|(_, c)| match c.employer {
+        crate::EmployerKind::Clube(clube) if c.coach_id == tecnico && c.ativo(world.data) => {
+            Some(clube)
+        }
+        _ => None,
+    })
+}
+
+/// Feed para o clube do usuário; silêncio para o resto do mundo.
+pub fn prioridade_do_clube(world: &World, clube: ClubId) -> crate::EventPriority {
+    if clube_do_usuario(world) == Some(clube) {
+        crate::EventPriority::Feed
+    } else {
+        crate::EventPriority::Silencioso
+    }
+}
+
+/// Story 10.3: jogos seguidos que o atleta já traz para uma partida em `world.data`;
+/// zero se descansou mais que a janela das regras.
+pub fn sequencia_ativa(world: &World, jogador: PlayerId) -> u8 {
+    let janela = i32::from(world.regras_jogadores.recuperacao.lesao.janela_dias);
+    let Ok(p) = world.jogadores.get(jogador) else {
+        return 0;
+    };
+    match p.estado.atuou_no_dia {
+        Some(d) if (0..=janela).contains(&world.data.days_since(d)) => {
+            world.gestao.sequencia.get(&jogador).copied().unwrap_or(1)
+        }
+        _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::match_sim::tests::world;
+    use crate::{Command, CoreError, Ref, apply};
+
+    #[test]
+    fn games_close_together_build_a_streak_and_rest_resets_it() -> Result<(), CoreError> {
+        let mut w = world()?;
+        let id = PlayerId(0);
+        let jogou = |w: &mut World, dias: i32| -> Result<(), CoreError> {
+            let data = w.data.add_days(dias)?;
+            apply(
+                w,
+                Command::RegistrarAtuacaoDia {
+                    jogador: Ref::Id(id),
+                    data,
+                },
+            )?;
+            Ok(())
+        };
+        assert_eq!(sequencia_ativa(&w, id), 0);
+        jogou(&mut w, -6)?;
+        jogou(&mut w, -3)?;
+        jogou(&mut w, -1)?;
+        assert_eq!(w.gestao.sequencia.get(&id), Some(&3));
+        assert_eq!(sequencia_ativa(&w, id), 3);
+        // cinco dias de descanso: chega zerado, e o próximo jogo recomeça a conta
+        w.data = w.data.add_days(4)?;
+        assert_eq!(sequencia_ativa(&w, id), 0);
+        jogou(&mut w, 0)?;
+        assert_eq!(w.gestao.sequencia.get(&id), Some(&1));
+        Ok(())
+    }
+}

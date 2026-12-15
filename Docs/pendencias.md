@@ -40,7 +40,7 @@ Atualizado em 15/12/2026. Este arquivo compara o estado atual com os PRDs, os SP
   - **Carreira do técnico** (épico 14 completo e FR-57): patrimônio com salário e bônus, cursos sempre pagos pelo técnico e taxa anual da licença (14.2), evolução (14.1), prêmios e galeria de troféus (14.3), histórico por décadas (14.4), candidatura a vagas (FR-53), ausência nos dias de curso e licença mínima por divisão no pack.
   - **Continentais** (épico 13 completo): clubes estrangeiros, Libertadores, Sul-Americana, Recopa, calendário sem conflito, Mundial e Super Mundial.
   - **Avulsos:** presets de dificuldade (20.3), rivalidades e clássicos (20.4), recordes históricos (21.2).
-  - **Mundo vivo e finanças** (10.3 a 10.9, entregue, **junção pendente**): lesões por sequência, treinos, base sub-21 e tela Treinos & Base, amistosos, finanças do clube e tela Finanças, orçamento, crise e empréstimo bancário (FR-52), finanças na confiança e na nota.
+  - **Mundo vivo e finanças** (10.3 a 10.9): lesões por sequência, treinos, base sub-21 e tela Treinos & Base, amistosos, finanças do clube e tela Finanças, orçamento, crise e empréstimo bancário (FR-52), finanças na confiança e na nota.
   - **Build:** `scripts/gates.sh` roda os portões e limpa as pastas de build acima de 25 GB; debuginfo reduzido nos perfis `dev`.
 - **Arquitetura.** O AD-29 registra o host Bevy, e o AD-28 e o AD-27 estão anotados como substituídos em parte.
 
@@ -190,7 +190,7 @@ Falta criar stories e implementar:
 |---|---|---|---|
 | ~~P1~~ | ~~Importador de base I1 a I7~~ (feito) | story 17.3 | épico 17 |
 | P2 | Competições opcionais por save no Novo jogo | FR-51 | com a story 18.1 |
-| ~~P2~~ | ~~Empréstimo bancário~~ (feito, junção pendente) | FR-52 | story 10.8 |
+| ~~P2~~ | ~~Empréstimo bancário~~ (feito) | FR-52 | story 10.8 |
 | ~~P2~~ | ~~Candidatar-se a vagas abertas~~ (feito) | FR-53 | épico 14 |
 | P2 | Histórico de confrontos no pré-jogo e ranking de assistências | FR-54 | UI + story 8.3 |
 | P3 | Áudio mínimo com volume e opção de desligar | FR-55 | Configurações |

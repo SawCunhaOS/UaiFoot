@@ -376,6 +376,11 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 44 (Epico 10: 10.3 a 10.9 e FR-52): `World::gestao` (treinos,
+/// sequencia, financas e emprestimos), `Command::Gestao`, `UserCommand::Clube`,
+/// `RegrasLesao` e os eventos de treino e financas; o dourado e o hash da
+/// sessao com virada foram regenerados de proposito.
+///
 /// Versao 43 (Epico 14: 14.1, 14.3, 14.4, FR-53 e extras da 14.2, junto com
 /// a v42): `EvolucaoRules`, `PremiosRules`, `CandidaturaRules`,
 /// `World::premiacoes` e `historico_carreira`, `UserCommand::Candidatar`,

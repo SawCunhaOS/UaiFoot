@@ -21,6 +21,7 @@ use crate::ui::{
 use crate::{Action, Ball, Disc, Field, Game, GoalFlash, Screen, Toast};
 
 mod browse;
+mod gestao;
 
 type P<'a, 'b> = &'a mut ChildSpawnerCommands<'b>;
 
@@ -59,6 +60,8 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         Screen::Club => shell(p, g, f, browse::club_sheet),
         Screen::Coach => shell(p, g, f, browse::coach_sheet),
         Screen::Competition => shell(p, g, f, browse::competition_sheet),
+        Screen::Training => shell(p, g, f, gestao::training),
+        Screen::Finance => shell(p, g, f, gestao::finance),
     }
     if let Some(q) = &g.search {
         browse::search_overlay(p, g, f, q);
@@ -573,6 +576,26 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
                 Screen::Matches,
                 k(KeyCode::KeyP),
                 "P",
+                0,
+            );
+            nav(
+                p,
+                g,
+                f,
+                ("⚡", "Treinos & Base"),
+                Screen::Training,
+                k(KeyCode::KeyR),
+                "R",
+                0,
+            );
+            nav(
+                p,
+                g,
+                f,
+                ("⛃", "Finanças"),
+                Screen::Finance,
+                k(KeyCode::KeyF),
+                "F",
                 0,
             );
             group(p, g, f, "MUNDO");
@@ -5082,6 +5105,9 @@ fn comment(k: &str) -> &str {
         "titulo" | "campeao" => "Teve título na temporada!",
         "rebaixamento" | "rebaixado" => "O clube caiu de divisão.",
         "acesso" | "promovido" => "O clube subiu de divisão!",
+        "financasSaudaveis" => "As contas fecharam no azul.",
+        "financasEmCrise" => "O clube termina o ano no vermelho.",
+        "baseRevelada" => "A base revelou jogadores para o elenco.",
         _ => k,
     }
 }

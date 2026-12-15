@@ -65,6 +65,11 @@ impl<Id: EntityId, T> Arena<Id, T> {
         self.items.retain(|_, v| fica(v));
     }
 
+    /// Story 10.6: só para cancelar o amistoso ainda não jogado, que nada aponta.
+    pub(crate) fn remove(&mut self, id: Id) -> Option<T> {
+        self.items.remove(&id)
+    }
+
     pub fn len(&self) -> usize {
         self.items.len()
     }

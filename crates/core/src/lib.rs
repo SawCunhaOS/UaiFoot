@@ -10,6 +10,7 @@ pub mod cycle;
 pub mod entities;
 pub mod error;
 pub mod events;
+pub mod gestao;
 pub mod ids;
 pub mod inbox;
 pub mod living_world;
@@ -65,6 +66,12 @@ pub use entities::{
 };
 pub use error::{CoreError, FichaError, RolloverError};
 pub use events::{EventKind, EventPriority, GameEvent, GameEventKind, Lance, LanceComissao};
+pub use gestao::{
+    Atividade, AvisoTreino, ComandoGestao, Gestao, GrupoTreino, Intensidade, PedidoClube,
+    PlanoTreino, PontosTreino, Previsao, Treinos, amistosos_na_fila, bonus_de_treino,
+    clube_do_usuario, plano_do_clube, prever, prioridade_do_clube, promocoes_pendentes,
+    sequencia_ativa, sujeitos_do_evento,
+};
 pub use ids::{
     ClubId, CoachId, CompetitionId, ContractId, EntityId, InboxItemId, MatchId, NationId, PlayerId,
     RefereeId, StadiumId, TmpRef,

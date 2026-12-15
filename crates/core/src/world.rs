@@ -57,6 +57,9 @@
 //! | `premiacoes` (tecnico do mes) | etapa `MonthStart`                             |
 //! | `historico_carreira`       | etapa `Virada`                                    |
 //! | `tecnicos[].ficha.atributos` e `.tatica` (evolucao) | etapa `Virada`          |
+//! | `gestao.sequencia`         | etapa `PostMatch`                                 |
+//! | `gestao.treinos`           | etapa `ComandosDoUsuario`                         |
+//! | `gestao.treino_pontos`     | etapa `PostMatch` (o treino do dia)               |
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -67,6 +70,7 @@ use uaifoot_rules::{
 };
 
 use crate::entities::{Club, Coach, Contract, Nation, Player, Referee, Stadium};
+use crate::gestao::Gestao;
 use crate::{
     Arena, CallupAssignment, Chave, ClubId, CoachId, CompetitionId, ContractId, Controle,
     CoreError, Date, Delegacoes, DiaAberto, FaseId, FixedSaveOptions, Fixture, GameEvent,
@@ -168,6 +172,9 @@ pub struct World {
     /// (Story 14.4); nunca podado.
     #[serde(default)]
     pub historico_carreira: Vec<TemporadaCarreira>,
+    /// Épico 10: treino, base, finanças e orçamento dos clubes.
+    #[serde(default)]
+    pub gestao: Gestao,
 }
 
 impl World {
@@ -401,10 +408,20 @@ pub enum Campo {
     PremioDoMes,
     /// O historico de carreira do tecnico do usuario.
     HistoricoCarreira,
+    /// Story 10.3: jogos seguidos de cada atleta.
+    GestaoSequencia,
+    /// Story 10.4: planos de treino dos clubes.
+    GestaoTreinos,
+    /// Story 10.4: pontos de treino da temporada.
+    GestaoTreinoPontos,
+    /// Story 10.7: caixa e contas dos clubes.
+    GestaoFinancas,
+    /// FR-52: pedidos de empréstimo do dia.
+    GestaoPedidosEmprestimo,
 }
 
 impl Campo {
-    pub const ALL: [Self; 47] = [
+    pub const ALL: [Self; 52] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -452,6 +469,11 @@ impl Campo {
         Self::Premiacoes,
         Self::PremioDoMes,
         Self::HistoricoCarreira,
+        Self::GestaoSequencia,
+        Self::GestaoTreinos,
+        Self::GestaoTreinoPontos,
+        Self::GestaoFinancas,
+        Self::GestaoPedidosEmprestimo,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -470,7 +492,9 @@ impl Campo {
             | Self::JogadorAtuacaoDia
             | Self::LigaRegistro
             | Self::ChaveVencedor
-            | Self::Recordes => Dono::Etapa(Stage::PostMatch),
+            | Self::Recordes
+            | Self::GestaoSequencia
+            | Self::GestaoTreinoPontos => Dono::Etapa(Stage::PostMatch),
             Self::ComandosDoUsuario
             | Self::Opcoes
             | Self::ClubeEscalacao
@@ -479,12 +503,15 @@ impl Campo {
             | Self::Partidas
             | Self::Ligas
             | Self::Chaves
-            | Self::Convocacoes => Dono::Etapa(Stage::ComandosDoUsuario),
+            | Self::Convocacoes
+            | Self::GestaoTreinos
+            | Self::GestaoPedidosEmprestimo => Dono::Etapa(Stage::ComandosDoUsuario),
             Self::Jogadores
             | Self::JogadorMoral
             | Self::JogadorForma
             | Self::Estadios
-            | Self::EstadioCapacidade => Dono::Etapa(Stage::Club),
+            | Self::EstadioCapacidade
+            | Self::GestaoFinancas => Dono::Etapa(Stage::Club),
             Self::InboxExpiracao => Dono::Etapa(Stage::DayReport),
             Self::Contratos
             | Self::ClubeTecnico

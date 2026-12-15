@@ -146,6 +146,38 @@ pub struct RecoveryRules {
     pub delta_moral_derrota: i8,
     pub delta_moral_titular: i8,
     pub delta_moral_banco: i8,
+    /// Story 10.3: risco extra de lesão pela sequência de jogos.
+    #[serde(default)]
+    pub lesao: RegrasLesao,
+}
+
+/// Story 10.3: quanto a sequência de jogos e o treino aumentam o risco de lesão.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegrasLesao {
+    /// Dois jogos a no máximo este intervalo, em dias, contam como sequência.
+    pub janela_dias: u8,
+    /// Risco extra por jogo anterior da sequência, em pontos-base sobre a chance base.
+    pub acrescimo_por_jogo_bps: u16,
+    /// Jogos da sequência que ainda somam risco.
+    pub teto_jogos: u8,
+}
+
+impl Default for RegrasLesao {
+    fn default() -> Self {
+        Self {
+            janela_dias: 4,
+            acrescimo_por_jogo_bps: 2_500,
+            teto_jogos: 4,
+        }
+    }
+}
+
+impl RegrasLesao {
+    /// Acréscimo em pontos-base para quem chega com `jogos` jogos seguidos.
+    pub fn acrescimo_bps(&self, jogos: u8) -> u32 {
+        u32::from(jogos.min(self.teto_jogos)) * u32::from(self.acrescimo_por_jogo_bps)
+    }
 }
 
 impl Default for RecoveryRules {
@@ -164,6 +196,7 @@ impl Default for RecoveryRules {
             delta_moral_derrota: -2,
             delta_moral_titular: 1,
             delta_moral_banco: -1,
+            lesao: RegrasLesao::default(),
         }
     }
 }

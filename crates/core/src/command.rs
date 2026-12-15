@@ -79,6 +79,8 @@ pub enum UserCommand {
     /// FR-53: candidata o tecnico ao cargo vago; a resposta chega na Caixa de
     /// entrada.
     Candidatar(EmployerKind),
+    /// Épico 10: pedido à gestão do clube (treino, base, finanças).
+    Clube(crate::gestao::PedidoClube),
 }
 
 /// Entidade existente ou criada antes no mesmo lote pelo mesmo [`SystemTag`].
@@ -387,6 +389,8 @@ pub enum Command {
     ConcederCraque { jogador: PlayerId },
     /// Story 14.4: o resumo da temporada no historico de carreira.
     RegistrarTemporadaCarreira(Box<TemporadaCarreira>),
+    /// Épico 10: escrita nos campos de gestão do mundo.
+    Gestao(crate::gestao::ComandoGestao),
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -469,6 +473,7 @@ pub enum CommandKindTag {
     RegistrarPremio,
     ConcederCraque,
     RegistrarTemporadaCarreira,
+    Gestao,
 }
 
 impl Command {
@@ -550,6 +555,7 @@ impl Command {
             Self::RegistrarPremio(_) => CommandKindTag::RegistrarPremio,
             Self::ConcederCraque { .. } => CommandKindTag::ConcederCraque,
             Self::RegistrarTemporadaCarreira(_) => CommandKindTag::RegistrarTemporadaCarreira,
+            Self::Gestao(_) => CommandKindTag::Gestao,
         }
     }
 
@@ -603,6 +609,7 @@ impl Command {
             | Self::ConcederCraque { jogador } => jogador.0,
             Self::CriarRegen { clube, .. } => clube.map_or(0, |c| c.0),
             Self::RegistrarConvocacao(a) => a.nation.0,
+            Self::Gestao(g) => g.entidade(),
             Self::DefinirOpcao(_)
             | Self::DefinirDelegacoes(_)
             | Self::Enqueue(_)

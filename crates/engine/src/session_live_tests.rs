@@ -68,7 +68,13 @@ fn sem_ninguem(antes: SimState) -> Result<World, Box<dyn Error>> {
     let carreira = Career { seed };
     run_day(
         &mut world,
-        &default_systems(&partidas, &abertura, &virada, &carreira),
+        &default_systems(
+            &partidas,
+            &abertura,
+            &virada,
+            &carreira,
+            &uaifoot_core::Treinos { seed },
+        ),
     )?;
     Ok(world)
 }
@@ -1228,6 +1234,7 @@ fn session_live_formation_keeps_sacrifice_talk_roles_and_styles() -> TestResult 
     let (mut s, armador) = com_armador()?;
     ate_o_intervalo(&mut s)?;
     let lado = lado_de(&s)?;
+    let em_campo = estado(&s)?.times[lado].jogadores.len();
     // com um a menos e um lesionado no sacrificio
     let mut ferido = PlayerId(0);
     forcar(&mut s, |e| {
@@ -1262,7 +1269,7 @@ fn session_live_formation_keeps_sacrifice_talk_roles_and_styles() -> TestResult 
         comando(sessao, nova.clone())?;
     }
     let (falado, mudo, inteiro) = (forcas(&s)?, forcas(&calado)?, forcas(&sao)?);
-    assert_eq!(falado.len(), 10);
+    assert_eq!(falado.len(), em_campo - 1);
     assert_eq!(mudo[&ferido], inteiro[&ferido] * 6_000 / 10_000);
     let dia = s.dia_aberto().ok_or("sem dia")?;
     let mut ouvidas = 0;
@@ -1279,10 +1286,10 @@ fn session_live_formation_keeps_sacrifice_talk_roles_and_styles() -> TestResult 
             ouvidas += 1;
         }
     }
-    assert_eq!(ouvidas, 10);
+    assert_eq!(ouvidas, em_campo - 1);
     let e = escalacao(&s)?;
     assert_eq!(e.styles, [PlayStyle::ToqueCurto]);
-    assert_eq!(e.starters.len(), 10);
+    assert_eq!(e.starters.len(), em_campo - 1);
     let slot = e.starters.iter().find(|slot| slot.jogador == armador);
     assert_eq!(
         slot.ok_or("sem vaga")?.funcao,
@@ -1290,7 +1297,7 @@ fn session_live_formation_keeps_sacrifice_talk_roles_and_styles() -> TestResult 
     );
     assert_eq!(e.takers.falta, Some(armador));
     let celulas: std::collections::BTreeSet<_> = e.starters.iter().map(|s| s.celula).collect();
-    assert_eq!(celulas.len(), 10);
+    assert_eq!(celulas.len(), em_campo - 1);
     Ok(())
 }
 

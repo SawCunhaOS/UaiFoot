@@ -174,11 +174,17 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             world.jogadores.get_mut(existing(jogador)?)?.estado.forma = forma.min(100);
         }
         Command::RegistrarAtuacaoDia { jogador, data } => {
-            world
-                .jogadores
-                .get_mut(existing(jogador)?)?
+            let id = existing(jogador)?;
+            let janela = i32::from(world.regras_jogadores.recuperacao.lesao.janela_dias);
+            let player = world.jogadores.get_mut(id)?;
+            // story 10.3: a sequência cresce com jogos a no máximo `janela` dias
+            let seguido = player
                 .estado
-                .atuou_no_dia = Some(data);
+                .atuou_no_dia
+                .is_some_and(|d| (1..=janela).contains(&data.days_since(d)));
+            player.estado.atuou_no_dia = Some(data);
+            let jogos = world.gestao.sequencia.entry(id).or_insert(0);
+            *jogos = if seguido { jogos.saturating_add(1) } else { 1 };
         }
         Command::EncerrarPosJogo => world.pos_jogo.clear(),
         Command::GravarDiaAberto(dia) => world.dia_aberto = dia,
@@ -229,6 +235,7 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             }
         }
         Command::DefinirRecordes(livro) => world.recordes = *livro,
+        Command::Gestao(g) => crate::gestao::aplicar(world, g)?,
         Command::PromoverJunior { clube, jogador } => {
             let clube = world.clubes.get_mut(clube)?;
             if let Some(i) = clube.juniores.iter().position(|&p| p == jogador) {
@@ -604,6 +611,7 @@ fn check_user_command(
 ) -> Result<(), CoreError> {
     match comando {
         UserCommand::Registrar { .. } => Ok(()),
+        UserCommand::Clube(pedido) => crate::gestao::validar(world, pedido),
         UserCommand::AoVivo(_) => Err(FORA_DE_PARTIDA),
         UserCommand::DefinirOpcao(opcao) => check_option(world, opcao),
         UserCommand::Responder {

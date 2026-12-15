@@ -517,7 +517,9 @@ impl MatchState {
         entrada: Entrada,
         eventos: &mut Vec<GameEventKind>,
     ) -> Result<(), CoreError> {
-        match sortear_lesao(rng, self.condicao_em_jogo(world, id), entrada)? {
+        let regras = &world.regras_jogadores.recuperacao.lesao;
+        let acrescimo = regras.acrescimo_bps(crate::sequencia_ativa(world, id));
+        match sortear_lesao(rng, self.condicao_em_jogo(world, id), entrada, acrescimo)? {
             Some(lesao) => {
                 let dias = world.dias_de_lesao(lesao.dias);
                 self.lesionar(world, seed, lado, id, dias, eventos)

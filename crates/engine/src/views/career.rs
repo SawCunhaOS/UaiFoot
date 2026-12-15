@@ -832,6 +832,9 @@ fn board_comment_key(code: BoardCommentCode) -> String {
         BoardCommentCode::AbaixoDoEsperado => "abaixoDoEsperado",
         BoardCommentCode::TemporadaExcelente => "temporadaExcelente",
         BoardCommentCode::TemporadaInsatisfatoria => "temporadaInsatisfatoria",
+        BoardCommentCode::FinancasSaudaveis => "financasSaudaveis",
+        BoardCommentCode::FinancasEmCrise => "financasEmCrise",
+        BoardCommentCode::BaseRevelada => "baseRevelada",
     }
     .to_owned()
 }

@@ -1,0 +1,219 @@
+//! Épico 10 de ponta a ponta: pedidos do usuário e Views da gestão.
+
+use std::error::Error;
+
+use uaifoot_core::{Atividade, Intensidade, PedidoClube, PlanoTreino};
+
+use super::*;
+use crate::session::{ficha_de_referencia, new_game_com_ficha};
+use crate::tests::sample_files;
+use crate::{FixedSaveOptions, GameSession, ModoJogo, UserCommand};
+
+pub(super) type TestResult = Result<(), Box<dyn Error>>;
+
+/// O pack mínimo no modo livre, com o usuário no clube 0.
+pub(super) fn jogo() -> Result<GameSession, Box<dyn Error>> {
+    let (pack, _) = crate::build_pack(&sample_files()?)?;
+    let opcoes = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 3,
+        modo: ModoJogo::Livre,
+        selecao_alvo: None,
+    };
+    let mut s = new_game_com_ficha(&pack, 3, opcoes, "padrao", ficha_de_referencia())?;
+    s.send(UserCommand::EscolherClube { clube: ClubId(0) })?;
+    s.advance()?;
+    Ok(s)
+}
+
+#[test]
+fn the_user_sets_a_training_plan_and_sees_the_forecast() -> TestResult {
+    let mut s = jogo()?;
+    let v = treino_view(&s.sim_state().world).ok_or("sem clube")?;
+    assert!(v.padrao);
+    assert_eq!(v.semana.len(), 7);
+    let plano = PlanoTreino {
+        intensidade: Intensidade::Forte,
+        semana: [Atividade::Fisico; 7],
+        individuais: Default::default(),
+    };
+    s.send(UserCommand::Clube(PedidoClube::DefinirTreino {
+        clube: v.clube,
+        plano: Some(plano.clone()),
+    }))?;
+    s.advance()?;
+    let v = treino_view(&s.sim_state().world).ok_or("sem clube")?;
+    assert!(!v.padrao);
+    assert_eq!(v.plano, plano);
+    assert!(
+        v.previsao
+            .avisos
+            .contains(&uaifoot_core::AvisoTreino::SemTatico)
+    );
+    // pedido de outro clube com atleta alheio é recusado na entrada
+    let alheio = s.sim_state().world.clubes.get(ClubId(1))?.profissionais[0];
+    let mut ruim = plano;
+    ruim.individuais
+        .insert(alheio, uaifoot_core::GrupoTreino::Fisico);
+    assert!(
+        s.send(UserCommand::Clube(PedidoClube::DefinirTreino {
+            clube: v.clube,
+            plano: Some(ruim),
+        }))
+        .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn a_junior_is_promoted_before_the_next_day() -> TestResult {
+    let mut s = jogo()?;
+    let clube = ClubId(0);
+    let junior = *s
+        .sim_state()
+        .world
+        .clubes
+        .get(clube)?
+        .juniores
+        .first()
+        .ok_or("sem júnior")?;
+    let pedido = |jogador| UserCommand::Clube(PedidoClube::PromoverJunior { clube, jogador });
+    s.send(pedido(junior))?;
+    assert_eq!(
+        uaifoot_core::promocoes_pendentes(&s.sim_state().world),
+        [junior]
+    );
+    s.advance()?;
+    let c = s.sim_state().world.clubes.get(clube)?;
+    assert!(c.profissionais.contains(&junior) && !c.juniores.contains(&junior));
+    // já é profissional: o pedido repetido é recusado na entrada
+    assert!(s.send(pedido(junior)).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_friendly_is_scheduled_played_off_the_table_and_cancellable() -> TestResult {
+    let mut s = jogo()?;
+    let v = amistosos_view(&s.sim_state().world).ok_or("sem clube")?;
+    let data = *v.datas_livres.get(5).ok_or("sem data")?;
+    let adversario = v
+        .adversarios
+        .iter()
+        .map(|a| a.0)
+        .find(|&a| !uaifoot_core::gestao::amistosos::ocupado(&s.sim_state().world, a, data))
+        .ok_or("sem adversário")?;
+    let marcar = |data| {
+        UserCommand::Clube(PedidoClube::MarcarAmistoso {
+            clube: v.clube,
+            adversario,
+            data,
+            em_casa: true,
+        })
+    };
+    // passado e repetido são recusados na entrada
+    assert!(s.send(marcar(s.sim_state().world.data)).is_err());
+    s.send(marcar(data))?;
+    assert!(s.send(marcar(data)).is_err());
+    s.advance()?;
+    let v = amistosos_view(&s.sim_state().world).ok_or("sem clube")?;
+    let m = v
+        .marcados
+        .iter()
+        .find(|m| m.data == data)
+        .ok_or("amistoso não marcado")?;
+    assert!(m.em_casa);
+    s.send(UserCommand::Clube(PedidoClube::CancelarAmistoso {
+        clube: v.clube,
+        partida: m.partida,
+    }))?;
+    s.advance()?;
+    let w = &s.sim_state().world;
+    assert!(w.partidas.get(m.partida).is_err());
+    let v = amistosos_view(w).ok_or("sem clube")?;
+    assert!(v.marcados.iter().all(|x| x.data != data));
+    assert!(v.datas_livres.contains(&data));
+    Ok(())
+}
+
+#[test]
+fn the_cash_is_the_opening_balance_plus_every_entry_and_months_close() -> TestResult {
+    let mut s = jogo()?;
+    let antes = financas_view(&s.sim_state().world).ok_or("sem finanças")?;
+    assert!(antes.caixa.0 > 0 && antes.folha_mensal.0 > 0);
+    // dois dias 1 pela frente
+    for _ in 0..70 {
+        s.advance()?;
+    }
+    let w = &s.sim_state().world;
+    for f in w.gestao.financas.values() {
+        assert_eq!(f.caixa, f.caixa_inicial.saturating_add(f.total_lancado));
+    }
+    let v = financas_view(w).ok_or("sem finanças")?;
+    let ultimo = v.historico.first().ok_or("nenhum mês fechado")?;
+    assert!(
+        ultimo
+            .linhas
+            .contains_key(&uaifoot_core::gestao::financas::Categoria::Folha)
+    );
+    // o mês anterior ao início, vazio, não entra no histórico
+    assert!(v.historico.iter().all(|r| !r.linhas.is_empty()));
+    Ok(())
+}
+
+#[test]
+fn a_bank_loan_enters_the_cash_and_is_paid_off() -> TestResult {
+    use uaifoot_core::Money;
+    let mut s = jogo()?;
+    let v = financas_view(&s.sim_state().world).ok_or("sem finanças")?;
+    let acima = Money(v.teto_emprestimo.0 + 1);
+    let pedir = |valor| {
+        UserCommand::Clube(PedidoClube::PedirEmprestimo {
+            clube: v.clube,
+            valor,
+        })
+    };
+    assert!(s.send(pedir(acima)).is_err());
+    assert!(
+        s.send(UserCommand::Clube(PedidoClube::QuitarEmprestimo {
+            clube: v.clube
+        }))
+        .is_err()
+    );
+    let valor = Money(v.teto_emprestimo.0 / 2);
+    s.send(pedir(valor))?;
+    s.advance()?;
+    let d = financas_view(&s.sim_state().world).ok_or("sem finanças")?;
+    let e = d.emprestimo.ok_or("sem empréstimo")?;
+    assert!(e.saldo > valor);
+    assert!(d.caixa.0 >= v.caixa.0 + valor.0 - v.folha_mensal.0 * 2);
+    s.send(UserCommand::Clube(PedidoClube::QuitarEmprestimo {
+        clube: v.clube,
+    }))?;
+    s.advance()?;
+    let w = &s.sim_state().world;
+    let q = financas_view(w).ok_or("sem finanças")?;
+    assert!(q.emprestimo.is_none());
+    for f in w.gestao.financas.values() {
+        assert_eq!(f.caixa, f.caixa_inicial.saturating_add(f.total_lancado));
+    }
+    Ok(())
+}
+
+#[test]
+fn the_board_reads_the_cash_on_the_first_of_the_month() -> TestResult {
+    use uaifoot_core::Money;
+    use uaifoot_core::gestao::financas::{ajuste_da_nota, delta_confianca, regras};
+    let s = jogo()?;
+    let mut w = s.sim_state().world.clone();
+    let clube = uaifoot_core::clube_do_usuario(&w).ok_or("sem clube")?;
+    let r = regras(&w);
+    let f = w.gestao.financas.get_mut(&clube).ok_or("sem finanças")?;
+    f.caixa = Money(-1);
+    assert_eq!(delta_confianca(&w, clube), r.confianca_vermelho);
+    let (ajuste, _) = ajuste_da_nota(&w, clube);
+    assert!(ajuste <= r.nota_vermelho + r.nota_base);
+    let f = w.gestao.financas.get_mut(&clube).ok_or("sem finanças")?;
+    f.meses_vermelho = r.meses_venda_forcada;
+    assert_eq!(delta_confianca(&w, clube), r.confianca_crise);
+    Ok(())
+}

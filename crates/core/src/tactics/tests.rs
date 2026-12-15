@@ -386,6 +386,7 @@ fn shirt_numbers_swap_and_never_repeat_across_the_queue() -> TestResult {
             &AberturaDeLigas { seed: 1 },
             &Virada { seed: 1 },
             &Career { seed: 1 },
+            &crate::Treinos { seed: 1 },
         ),
     )?;
     assert_eq!(world.clubes.get(CASA)?.numeracao, prevista);
@@ -491,6 +492,7 @@ fn the_match_day_uses_the_saved_tactic_deterministically() -> TestResult {
                     &AberturaDeLigas { seed },
                     &Virada { seed },
                     &Career { seed },
+                    &crate::Treinos { seed },
                 ),
             )?;
             let mut repetido = world.clone();
@@ -501,6 +503,7 @@ fn the_match_day_uses_the_saved_tactic_deterministically() -> TestResult {
                     &AberturaDeLigas { seed },
                     &Virada { seed },
                     &Career { seed },
+                    &crate::Treinos { seed },
                 ),
             )?;
             assert_eq!(depois, repetido);

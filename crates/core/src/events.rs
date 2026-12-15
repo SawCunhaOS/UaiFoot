@@ -212,6 +212,29 @@ pub enum GameEventKind {
     CraqueConquistado {
         jogador: PlayerId,
     },
+    /// Story 10.4: lesão no treino, valendo a partir de amanhã.
+    LesaoEmTreino {
+        clube: ClubId,
+        jogador: PlayerId,
+        dias: u16,
+    },
+    /// Story 10.7: o mês fechado do clube do usuário.
+    RelatorioFinanceiro {
+        clube: ClubId,
+        saldo: Money,
+        caixa: Money,
+    },
+    /// Story 10.8: o clube do usuário fechou o mês no vermelho.
+    SalariosAtrasados {
+        clube: ClubId,
+    },
+    /// Story 10.8: o vermelho prolongado forçou a venda de um atleta.
+    VendaForcada {
+        clube: ClubId,
+        jogador: PlayerId,
+        comprador: ClubId,
+        valor: Money,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -268,6 +291,10 @@ pub enum EventKind {
     RecordeDeInvencibilidade,
     PremioConcedido,
     CraqueConquistado,
+    LesaoEmTreino,
+    RelatorioFinanceiro,
+    SalariosAtrasados,
+    VendaForcada,
 }
 
 impl GameEventKind {
@@ -323,6 +350,10 @@ impl GameEventKind {
             | Self::RecordeDeArtilheiro { .. }
             | Self::RecordeDeInvencibilidade { .. } => None,
             Self::PremioConcedido(_) | Self::CraqueConquistado { .. } => None,
+            Self::LesaoEmTreino { .. }
+            | Self::RelatorioFinanceiro { .. }
+            | Self::SalariosAtrasados { .. }
+            | Self::VendaForcada { .. } => None,
         }
     }
 
@@ -408,6 +439,10 @@ impl GameEventKind {
             Self::RecordeDeInvencibilidade { .. } => EventKind::RecordeDeInvencibilidade,
             Self::PremioConcedido(_) => EventKind::PremioConcedido,
             Self::CraqueConquistado { .. } => EventKind::CraqueConquistado,
+            Self::LesaoEmTreino { .. } => EventKind::LesaoEmTreino,
+            Self::RelatorioFinanceiro { .. } => EventKind::RelatorioFinanceiro,
+            Self::SalariosAtrasados { .. } => EventKind::SalariosAtrasados,
+            Self::VendaForcada { .. } => EventKind::VendaForcada,
         }
     }
 }

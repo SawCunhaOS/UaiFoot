@@ -52,6 +52,10 @@ pub enum Screen {
     Coach,
     /// A ficha da competicao em `Game::competition`.
     Competition,
+    /// Épico 10: Treinos & Base.
+    Training,
+    /// Story 10.7: Finanças.
+    Finance,
 }
 
 #[derive(Component, Clone, Debug)]
@@ -146,6 +150,8 @@ pub enum Action {
     EnrollCourse,
     /// FR-53: candidata-se a vaga aberta do clube (ou da selecao) `id`.
     ApplyVacancy(u32),
+    /// Épico 10: pedido à gestão do clube.
+    Clube(uaifoot_core::PedidoClube),
 }
 
 /// Campo de texto do assistente.
@@ -823,6 +829,13 @@ impl Game {
             }
             Action::ToggleAdvance => self.auto = !self.auto,
             Action::Go(s) => self.go(s),
+            Action::Clube(pedido) => {
+                if let Some(c) = &mut self.career
+                    && let Err(e) = c.session.send(uaifoot_engine::UserCommand::Clube(pedido))
+                {
+                    self.fail(e.to_string());
+                }
+            }
             Action::Respond(item, opt) => {
                 let Some(c) = &mut self.career else { return };
                 if let Err(e) = c.respond(item, opt) {

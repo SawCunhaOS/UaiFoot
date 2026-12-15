@@ -33,6 +33,10 @@ pub enum SystemTag {
     Inbox = 8,
     /// Danca das cadeiras: tecnicos gerados para repor o mercado.
     CarreiraIa = 9,
+    /// Story 10.4: o treino do dia (lesões em treino).
+    Treino = 10,
+    /// Story 10.7: as finanças dos clubes (sem sorteio hoje).
+    Financas = 11,
 }
 
 /// Incremento do SplitMix64.

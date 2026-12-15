@@ -300,6 +300,8 @@ pub fn envelhecer(world: &World, seed: u64) -> Result<Vec<Command>, CoreError> {
         }
         let mut rng = stream(PROPOSITO_EVOLUCAO, id);
         let atributos = evoluir(p, idade, &mut rng)?;
+        // story 10.4: o treino da temporada soma ao ano
+        let atributos = crate::bonus_de_treino(world, id, p, atributos);
         if atributos != p.atributos {
             commands.push(Command::EvoluirJogador {
                 jogador: id,

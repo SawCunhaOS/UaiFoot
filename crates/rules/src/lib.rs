@@ -33,7 +33,7 @@ pub use laws::{
 pub use player_rules::{
     Attribute, Celula, Familiarity, FamiliarityLoss, Formation, FormationId, Funcao, PesosSetores,
     PlayStyle, PlayerRulesDef, Position, Posture, PotentialBand, PotentialThresholds,
-    RatingTableDef, RecoveryRules, RegrasJogador, RegrasTatica, TraitId,
+    RatingTableDef, RecoveryRules, RegrasJogador, RegrasLesao, RegrasTatica, TraitId,
 };
 
 /// Conjunto de regras de um pack (`regras/<id>.ron`).
