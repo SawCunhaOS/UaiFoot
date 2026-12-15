@@ -50,7 +50,7 @@ pub fn saves(p: P, g: &Game, f: &Fonts) {
                     border: UiRect::top(px(1)),
                     ..spaced(10)
                 },
-                BorderColor::all(ui::BORDER.with_alpha(0.6)),
+                BorderColor::all(ui::BORDER().with_alpha(0.6)),
             ))
             .with_children(|p| {
                 p.spawn(Node {
@@ -62,7 +62,7 @@ pub fn saves(p: P, g: &Game, f: &Fonts) {
                     p.spawn(row(8)).with_children(|p| {
                         strong(p, f, format!("{} — {}", s.coach, s.club));
                         if here {
-                            super::pill(p, f, "Aberto", ui::ACCENT);
+                            super::pill(p, f, "Aberto", ui::ACCENT());
                         }
                     });
                     label(
@@ -227,7 +227,7 @@ pub fn clubs(p: P, g: &Game, f: &Fonts) {
                     border: UiRect::top(px(1)),
                     ..row(10)
                 },
-                BorderColor::all(ui::BORDER.with_alpha(0.6)),
+                BorderColor::all(ui::BORDER().with_alpha(0.6)),
             ))
             .with_children(|p| {
                 p.spawn(Node {
@@ -279,12 +279,12 @@ fn link_sized(p: P, f: &Fonts, name: &str, action: Action, size: f32) {
         BackgroundColor(Color::NONE),
         ui::BtnStyle {
             idle: Color::NONE,
-            hover: ui::ELEVATED,
+            hover: ui::ELEVATED(),
         },
         bevy::picking::hover::Hovered::default(),
         action,
     ))
-    .with_children(|p| crate::ui::txt(p, &f.bold, size, ui::TEXT, name.to_owned()));
+    .with_children(|p| crate::ui::txt(p, &f.bold, size, ui::TEXT(), name.to_owned()));
 }
 
 /// Nome de clube que abre a ficha (FR-18).
@@ -398,9 +398,9 @@ pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
             for m in &v.last_matches {
                 let (a, b) = m.score;
                 let color = match a.cmp(&b) {
-                    std::cmp::Ordering::Greater => ui::ACCENT,
-                    std::cmp::Ordering::Less => ui::DANGER,
-                    std::cmp::Ordering::Equal => ui::MUTED,
+                    std::cmp::Ordering::Greater => ui::ACCENT(),
+                    std::cmp::Ordering::Less => ui::DANGER(),
+                    std::cmp::Ordering::Equal => ui::MUTED(),
                 };
                 let res = match a.cmp(&b) {
                     std::cmp::Ordering::Greater => "V",
@@ -420,7 +420,7 @@ pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
                 p.spawn(spaced(8)).with_children(|p| {
                     p.spawn(row(8)).with_children(|p| {
                         p.spawn(super::cell(44.0))
-                            .with_children(|p| super::pill(p, f, pl.pos.clone(), ui::MUTED));
+                            .with_children(|p| super::pill(p, f, pl.pos.clone(), ui::MUTED()));
                         super::player_link(p, f, pl.id, &pl.name);
                         label(p, f, format!("{} anos", pl.age));
                     });
@@ -474,12 +474,12 @@ pub fn search_overlay(p: P, g: &Game, f: &Fonts, q: &str) {
                     border_radius: BorderRadius::all(px(8)),
                     ..row(2)
                 },
-                BackgroundColor(ui::BG),
-                BorderColor::all(ui::ACCENT),
+                BackgroundColor(ui::BG()),
+                BorderColor::all(ui::ACCENT()),
             ))
             .with_children(|p| {
-                crate::ui::txt(p, &f.regular, 16.0, ui::TEXT, q.to_owned());
-                crate::ui::txt(p, &f.regular, 16.0, ui::ACCENT, "|");
+                crate::ui::txt(p, &f.regular, 16.0, ui::TEXT(), q.to_owned());
+                crate::ui::txt(p, &f.regular, 16.0, ui::ACCENT(), "|");
             });
             if q.trim().chars().count() < 2 {
                 label(p, f, "Digite pelo menos 2 letras.");
@@ -502,7 +502,7 @@ pub fn search_overlay(p: P, g: &Game, f: &Fonts, q: &str) {
                     BackgroundColor(Color::NONE),
                     ui::BtnStyle {
                         idle: Color::NONE,
-                        hover: ui::ELEVATED,
+                        hover: ui::ELEVATED(),
                     },
                     bevy::picking::hover::Hovered::default(),
                     Action::SearchPick(i),
@@ -514,7 +514,7 @@ pub fn search_overlay(p: P, g: &Game, f: &Fonts, q: &str) {
                             label(p, f, s);
                         }
                     });
-                    super::pill(p, f, kind, ui::INFO);
+                    super::pill(p, f, kind, ui::INFO());
                 });
             }
         });
@@ -533,7 +533,7 @@ pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
             p.spawn(row(10)).with_children(|p| {
                 title_mono(p, f, v.nome.clone());
                 if v.usuario {
-                    super::pill(p, f, "Você", ui::ACCENT);
+                    super::pill(p, f, "Você", ui::ACCENT());
                 }
             });
             label(p, f, format!("Técnico · {}", v.pais));
@@ -638,7 +638,7 @@ fn tie_row(p: P, f: &Fonts, t: &uaifoot_engine::views::TieView) {
             border_radius: BorderRadius::all(px(8)),
             ..super::col_node(2)
         },
-        BorderColor::all(ui::BORDER),
+        BorderColor::all(ui::BORDER()),
     ))
     .with_children(|p| {
         for i in 0..2 {
@@ -647,12 +647,12 @@ fn tie_row(p: P, f: &Fonts, t: &uaifoot_engine::views::TieView) {
                 p.spawn(row(4)).with_children(|p| {
                     club_link(p, f, t.clubes[i].0, &t.nomes[i]);
                     if won {
-                        super::pill(p, f, "passou", ui::ACCENT);
+                        super::pill(p, f, "passou", ui::ACCENT());
                     }
                 });
             });
         }
-        crate::ui::txt(p, &f.mono, 13.0, ui::MUTED, format!("{score}{pen}"));
+        crate::ui::txt(p, &f.mono, 13.0, ui::MUTED(), format!("{score}{pen}"));
     });
 }
 
@@ -767,10 +767,10 @@ fn scorers(p: P, f: &Fonts, list: &[uaifoot_engine::views::ScorerView]) {
         for (i, s) in list.iter().take(10).enumerate() {
             p.spawn(spaced(8)).with_children(|p| {
                 p.spawn(row(6)).with_children(|p| {
-                    crate::ui::txt(p, &f.mono, 13.0, ui::MUTED, format!("{}", i + 1));
+                    crate::ui::txt(p, &f.mono, 13.0, ui::MUTED(), format!("{}", i + 1));
                     super::player_link(p, f, s.jogador.0, &s.nome);
                 });
-                crate::ui::txt(p, &f.mono, 15.0, ui::ACCENT, s.gols.to_string());
+                crate::ui::txt(p, &f.mono, 15.0, ui::ACCENT(), s.gols.to_string());
             });
         }
     });
@@ -803,16 +803,16 @@ fn round_team(p: P, f: &Fonts, t: &uaifoot_engine::views::RoundTeamView) {
                         border_radius: BorderRadius::all(px(8)),
                         ..super::col_node(2)
                     },
-                    BorderColor::all(ui::BORDER),
+                    BorderColor::all(ui::BORDER()),
                 ))
                 .with_children(|p| {
                     p.spawn(spaced(6)).with_children(|p| {
                         p.spawn(row(6)).with_children(|p| {
-                            super::pill(p, f, pos, ui::MUTED);
+                            super::pill(p, f, pos, ui::MUTED());
                             super::player_link(p, f, j.jogador.0, &j.nome);
                         });
                         let s = super::stars(j.meias_estrelas);
-                        crate::ui::txt(p, &f.mono, 13.0, ui::WARN, s);
+                        crate::ui::txt(p, &f.mono, 13.0, ui::WARN(), s);
                     });
                     small_link(p, f, &j.nome_clube, Action::OpenClub(j.clube.0));
                 });

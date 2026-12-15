@@ -135,6 +135,8 @@ pub struct Pitch {
     pub pos: [Vec<Vec2>; 2],
     pub label: [Vec<String>; 2],
     pub gone: BTreeSet<Slot>,
+    /// Quem tem amarelo (o disco mostra o cartao).
+    pub booked: BTreeSet<Slot>,
     pub carrier: Slot,
     /// Para onde o portador corre.
     spot: Vec2,
@@ -169,6 +171,7 @@ impl Pitch {
             pos: [Vec::new(), Vec::new()],
             label: [Vec::new(), Vec::new()],
             gone: BTreeSet::new(),
+            booked: BTreeSet::new(),
             carrier: (0, 0),
             spot: Vec2::splat(50.0),
             ball: Vec2::splat(50.0),
@@ -300,10 +303,15 @@ impl Pitch {
         if kind == "substituicaoFeita" {
             if let (Some(s), Some(entra)) = (slot, other) {
                 self.ids[s.0][s.1] = entra;
+                self.booked.remove(&s);
             }
             return;
         }
         let Some(s) = slot else { return };
+        if kind == "cartaoAmarelo" {
+            self.booked.insert(s);
+            return;
+        }
         if sent_off || kind == "cartaoVermelho" {
             // o expulso sai do campo na hora e de todo lance que viria
             self.gone.insert(s);

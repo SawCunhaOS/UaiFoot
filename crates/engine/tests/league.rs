@@ -595,7 +595,12 @@ fn home_view_projects_mini_table_around_the_user_club() -> TestResult {
     assert!(table.rows.iter().any(|r| r.club_id == club.0));
     assert!(table.rows.iter().any(|r| r.position == table.my_position));
     assert!(v.confidence.is_some_and(|c| c.goal.is_none()));
-    assert!(!v.feed.is_empty());
+    // o feed e de noticias: o miudo de cada jogo (lances, craque, selecao da
+    // rodada) fica de fora; os resultados a UI tira do resumo do dia
+    assert!(v.feed.iter().all(|e| !matches!(
+        e.kind.as_str(),
+        "golMarcado" | "chuteDado" | "craqueDoJogoEleito" | "selecaoDaRodadaEleito"
+    )));
     Ok(())
 }
 

@@ -152,6 +152,18 @@ pub enum Action {
     ApplyVacancy(u32),
     /// Épico 10: pedido à gestão do clube.
     Clube(uaifoot_core::PedidoClube),
+    /// Pula a comemoracao do gol e o jogo segue.
+    SkipGoal,
+    /// Uma troca da escalacao indicada pelo auxiliar (sai, entra).
+    SwapLineup(u32, u32),
+    /// Marca (ou desmarca) o jogador para comparar.
+    Compare(u32),
+    /// Novas preferencias do aparelho.
+    Prefs(career::Prefs),
+    /// Assistente: modo livre ligado ou nao.
+    WizLivre(bool),
+    /// Modo livre: assume o clube.
+    ChooseClub(u32),
 }
 
 /// Campo de texto do assistente.
@@ -189,6 +201,8 @@ pub struct Wizard {
     pub caos: u8,
     pub autosave: u16,
     pub dificuldade: uaifoot_engine::DifficultyPreset,
+    /// Modo livre: escolhe qualquer clube, sem propostas.
+    pub livre: bool,
     /// O pack montado uma vez por assistente, e as selecoes dele.
     pub pack: Option<(Vec<u8>, String)>,
     pub nations: Vec<(NationId, String)>,
@@ -211,6 +225,7 @@ impl Wizard {
             caos: 50,
             autosave: 7,
             dificuldade: uaifoot_engine::DifficultyPreset::Classico,
+            livre: false,
             pack: None,
             nations: Vec::new(),
         }
@@ -304,6 +319,10 @@ pub struct LiveState {
     /// Segundos restantes do "GOL!" na tela e o lado que marcou (0 casa, 1 fora).
     pub goal_flash: f32,
     pub goal_side: usize,
+    /// Nome do expulso do usuario: a tela de troca abre para reorganizar.
+    pub red: Option<String>,
+    /// Faixa de um lance relevante (FR-49): texto, cor e segundos restantes.
+    pub banner: Option<(String, Color, f32)>,
     pub transition: Option<AdvanceTransitionDto>,
 }
 
@@ -324,6 +343,25 @@ impl LiveState {
         }
     }
 }
+
+/// Um dia no modal "Avançando…": `(etiqueta, texto)` do que aconteceu.
+pub struct DayLog {
+    pub date: String,
+    pub lines: Vec<(&'static str, String)>,
+}
+
+/// O modal "Avançando…" (FR-19): o resumo de cada dia que passou.
+#[derive(Default)]
+pub struct Advancing {
+    /// Do mais antigo ao mais novo; so os ultimos [`ADV_DAYS`].
+    pub days: Vec<DayLog>,
+    /// Segundos ate fechar sozinho, depois que o avanco parou.
+    pub closing: Option<f32>,
+}
+
+const ADV_DAYS: usize = 30;
+/// Quanto o modal fica na tela depois que o avanco para.
+const ADV_LINGER: f32 = 1.2;
 
 #[derive(Resource)]
 pub struct Game {
@@ -374,6 +412,16 @@ pub struct Game {
     pub competition: Option<u32>,
     /// Telas visitadas, para o Voltar.
     pub history: Vec<Place>,
+    /// Modal "Avançando…" aberto.
+    pub advancing: Option<Advancing>,
+    /// Jogadores marcados para comparar (story 21-1); com 2, abre o quadro.
+    pub compare: Vec<u32>,
+    /// Tema, fonte e movimento (FR-36, NFR-5).
+    pub prefs: career::Prefs,
+    /// Botao com o foco do teclado: a posicao na ordem de leitura (NFR-5).
+    pub focus: Option<usize>,
+    /// A tecla deste quadro ja foi usada pelo foco; os atalhos a ignoram.
+    pub key_eaten: bool,
 }
 
 /// Uma tela e a ficha que ela mostrava.
@@ -406,6 +454,7 @@ impl Screen {
 impl Game {
     fn go(&mut self, s: Screen) {
         self.drawer = None;
+        self.focus = None;
         if self.screen != s {
             self.tactic_pick = None;
             self.sort = None;
@@ -424,6 +473,7 @@ impl Game {
     /// Erro nao some sozinho: fica ate a proxima acao do jogador.
     fn fail(&mut self, e: String) {
         self.auto = false;
+        self.advancing = None;
         self.toast = Some((e, f32::INFINITY));
         self.dirty = true;
     }
@@ -437,17 +487,36 @@ impl Game {
         }
     }
 
-    fn cmd(&mut self, cmd: UserCommandDto) {
-        if let Some(c) = &mut self.career
-            && let Err(e) = c.command(cmd)
-        {
-            self.fail(e);
+    /// Aviso curto de que a acao deu certo.
+    fn ok(&mut self, msg: impl Into<String>) {
+        self.toast = Some((msg.into(), 2.5));
+        self.dirty = true;
+    }
+
+    /// O mecanismo unico de retorno: toda acao executada termina aqui, com o
+    /// aviso de sucesso ou o erro com o motivo (a tela ja reconstroi).
+    fn done(&mut self, r: Result<(), String>, ok: impl Into<String>) {
+        match r {
+            Ok(()) => self.ok(ok),
+            Err(e) => self.fail(e),
+        }
+    }
+
+    fn cmd(&mut self, cmd: UserCommandDto, ok: &str) {
+        if let Some(c) = &mut self.career {
+            let r = c.command(cmd);
+            self.done(r, ok);
         }
     }
 
     fn route(&mut self, stop: Stop) {
         let next = match stop {
-            Stop::None | Stop::Interrupt => return,
+            Stop::None => return,
+            // item que interrompe: para e mostra o resumo antes de fechar
+            Stop::Interrupt => {
+                self.auto = false;
+                return self.advance_stopped();
+            }
             Stop::PreMatch => {
                 self.live = LiveState::new();
                 Screen::PreMatch
@@ -458,7 +527,47 @@ impl Game {
             Stop::Dismissal => Screen::Dismissal,
         };
         self.auto = false;
+        // tela de fluxo: o modal fecha na hora e da lugar a ela
+        self.advancing = None;
         self.go(next);
+    }
+
+    /// Abre o modal "Avançando…" (ou o mantem, se ja aberto) e vai ao Início.
+    fn open_advance(&mut self) {
+        match &mut self.advancing {
+            Some(a) => a.closing = None,
+            None => self.advancing = Some(Advancing::default()),
+        }
+        if self.screen.browsable() {
+            let s = self.rest_screen();
+            self.go(s);
+        }
+    }
+
+    /// O avanco parou: o modal fica um instante e fecha sozinho (FR-19).
+    fn advance_stopped(&mut self) {
+        if let Some(a) = &mut self.advancing {
+            a.closing.get_or_insert(ADV_LINGER);
+        }
+    }
+
+    /// Um dia de avanco; com o modal aberto, anota o resumo do dia.
+    fn step_day(&mut self) -> Result<Stop, String> {
+        let Some(c) = &mut self.career else {
+            return Ok(Stop::None);
+        };
+        let day = c.today();
+        let stop = c.advance_day()?;
+        // dia de jogo ou proposta pendente: o dia nao fechou
+        if c.today() != day
+            && let Some(a) = &mut self.advancing
+        {
+            a.days.push(screens::day_log(c, day));
+            if a.days.len() > ADV_DAYS {
+                a.days.remove(0);
+            }
+        }
+        Ok(stop)
     }
 
     /// Abre o resultado `i` da busca: ficha do jogador ou do clube, ranking
@@ -499,7 +608,10 @@ impl Game {
                 return;
             }
         };
-        self.cmd(UserCommandDto::DefinirEscalacao { player_id, cell });
+        self.cmd(
+            UserCommandDto::DefinirEscalacao { player_id, cell },
+            "Escalação alterada.",
+        );
     }
 
     fn place(&self) -> Place {
@@ -537,6 +649,12 @@ impl Game {
         }
         match a {
             Action::Dismiss => {
+                if self.advancing.take().is_some() {
+                    self.auto = false;
+                }
+                if self.compare.len() == 2 {
+                    self.compare.clear();
+                }
                 self.confirm = None;
                 self.confirm_delete = None;
                 self.drawer = None;
@@ -544,12 +662,16 @@ impl Game {
             }
             Action::Help => self.help = !self.help,
             Action::StepDay => {
-                let Some(c) = &mut self.career else { return };
+                if self.career.is_none() {
+                    return;
+                }
                 self.auto = false;
-                match c.advance_day() {
+                self.open_advance();
+                match self.step_day() {
                     Ok(stop) => self.route(stop),
                     Err(e) => self.fail(e),
                 }
+                self.advance_stopped();
             }
             Action::OpenPlayer(id) => self.drawer = Some(id),
             Action::InboxTab(t) => self.inbox_tab = t,
@@ -575,12 +697,15 @@ impl Game {
                     uaifoot_engine::OpcaoAjustavel::NivelCaos(w.caos),
                     uaifoot_engine::OpcaoAjustavel::AutosaveDias(w.autosave),
                 ];
-                match Career::new_with(pack, pack_id, seed, w.ficha(), w.dificuldade, &opts) {
+                let livre = w.livre;
+                match Career::new_with(pack, pack_id, seed, w.ficha(), w.dificuldade, livre, &opts)
+                {
                     Ok(c) => {
                         self.career = Some(c);
                         self.wizard.focus = None;
-                        // as propostas chegam com o primeiro dia
-                        self.auto = true;
+                        // as propostas chegam com o primeiro dia; no livre,
+                        // a escolha e no dia zero
+                        self.auto = !livre;
                         self.go(Screen::Offers);
                     }
                     Err(e) => self.fail(e),
@@ -601,6 +726,15 @@ impl Game {
             Action::WizCaos(v) => self.wizard.caos = v,
             Action::WizAutosave(v) => self.wizard.autosave = v,
             Action::WizDificuldade(d) => self.wizard.dificuldade = d,
+            Action::WizLivre(v) => self.wizard.livre = v,
+            Action::ChooseClub(club_id) => {
+                self.cmd(
+                    UserCommandDto::EscolherClube { club_id },
+                    "Clube escolhido: a posse sai no próximo dia.",
+                );
+                // a posse sai quando o dia virar
+                self.auto = self.toast.as_ref().is_some_and(|t| t.1.is_finite());
+            }
             Action::WizAttr(i, d) => {
                 let w = &mut self.wizard;
                 let v = i32::from(w.attrs[i]) + i32::from(d);
@@ -620,26 +754,25 @@ impl Game {
             Action::LiveTab(all) => self.live.all_games = all,
             Action::Opt(opts) => {
                 let Some(c) = &mut self.career else { return };
-                if let Err(e) = opts.into_iter().try_for_each(|o| c.set_option(o)) {
-                    self.fail(e);
-                }
+                let r = opts.into_iter().try_for_each(|o| c.set_option(o));
+                self.done(r, "Configuração salva.");
             }
             Action::LiveFormation(formation_id) => {
+                let ok = format!("Formação {formation_id} em campo.");
                 let command = uaifoot_engine::dto::LiveCommandDto::Formacao { formation_id };
-                self.cmd(UserCommandDto::AoVivo { command });
+                self.cmd(UserCommandDto::AoVivo { command }, &ok);
             }
             Action::OpenSubs => {
-                // no intervalo, "Trocar quem sai" volta a lista de quem sai
-                if self.live.halftime {
-                    self.live.subs = None;
-                    return;
-                }
+                // abre ou fecha a tela de substituicao; o jogo espera nela
                 self.live.subs = if self.live.subs.is_some() {
                     None
                 } else {
                     Some(None)
                 };
-                self.live.paused = self.live.subs.is_some();
+                self.live.red = None;
+                if !self.live.halftime {
+                    self.live.paused = self.live.subs.is_some();
+                }
             }
             Action::PickOut(id) => self.live.subs = Some(Some(id)),
             Action::Sort(col) => {
@@ -653,37 +786,33 @@ impl Game {
                 Some(a) if a == id => {}
                 Some(a) => self.swap_lineup(a, id),
             },
-            Action::Tactic(change) => self.cmd(UserCommandDto::DefinirTatica { change }),
-            Action::AutoLineup => self.cmd(UserCommandDto::AplicarEscalacaoAutomatica),
+            Action::Tactic(change) => {
+                self.cmd(
+                    UserCommandDto::DefinirTatica { change },
+                    "Tática atualizada.",
+                );
+            }
+            Action::AutoLineup => self.cmd(
+                UserCommandDto::AplicarEscalacaoAutomatica,
+                "Escalação automática aplicada.",
+            ),
             Action::EnrollCourse => {
-                let r = self.career.as_mut().map(Career::enroll_course);
-                match r {
-                    Some(Err(e)) => self.fail(e),
-                    Some(Ok(())) => {
-                        self.toast = Some((
-                            "Inscrição feita: o curso começa no próximo dia.".into(),
-                            3.0,
-                        ));
-                        self.dirty = true;
-                    }
-                    None => {}
+                if let Some(r) = self.career.as_mut().map(Career::enroll_course) {
+                    self.done(r, "Inscrição feita: o curso começa no próximo dia.");
                 }
             }
             Action::ApplyVacancy(clube) => {
-                let r = self.career.as_mut().map(|c| c.apply_vacancy(clube));
-                match r {
-                    Some(Err(e)) => self.fail(e),
-                    Some(Ok(())) => {
-                        self.toast = Some((
-                            "Candidatura enviada: a resposta chega na Caixa de entrada.".into(),
-                            3.0,
-                        ));
-                        self.dirty = true;
-                    }
-                    None => {}
+                if let Some(r) = self.career.as_mut().map(|c| c.apply_vacancy(clube)) {
+                    self.done(
+                        r,
+                        "Candidatura enviada: a resposta chega na Caixa de entrada.",
+                    );
                 }
             }
-            Action::Rotation => self.cmd(UserCommandDto::AplicarRodizio),
+            Action::Rotation => self.cmd(
+                UserCommandDto::AplicarRodizio,
+                "Rodízio aplicado: os mais cansados descansam.",
+            ),
             Action::SquadFilter(f) => self.squad_filter = f,
             Action::SquadYouth(y) => self.squad_youth = y,
             Action::Expand(id) => {
@@ -691,10 +820,8 @@ impl Game {
             }
             Action::Save => {
                 if let Some(c) = &mut self.career {
-                    match c.save() {
-                        Ok(()) => self.toast = Some(("Carreira salva.".into(), 2.5)),
-                        Err(e) => self.fail(e),
-                    }
+                    let r = c.save();
+                    self.done(r, "Carreira salva.");
                 }
             }
             Action::OpenClub(id) => {
@@ -724,6 +851,30 @@ impl Game {
                 }
             }
             Action::Noop => {}
+            Action::SkipGoal => self.live.goal_flash = 0.0,
+            Action::SwapLineup(a, b) => self.swap_lineup(a, b),
+            Action::Prefs(p) => {
+                self.prefs = p;
+                ui::set_light(p.light);
+                ui::set_font_pct(p.font_pct);
+                self.done(p.save(), "Preferência salva.");
+            }
+            Action::Compare(id) => {
+                if let Some(i) = self.compare.iter().position(|&x| x == id) {
+                    self.compare.remove(i);
+                } else {
+                    // ponytail: dois por vez, como pede a story; o mais antigo sai
+                    if self.compare.len() == 2 {
+                        self.compare.remove(0);
+                    }
+                    self.compare.push(id);
+                }
+                if self.compare.len() == 2 {
+                    self.drawer = None;
+                } else if self.compare.len() == 1 {
+                    self.ok("Marcado. Escolha o segundo jogador para comparar.");
+                }
+            }
             Action::ClubDivision(d) => self.club_division = d,
             Action::Search => {
                 if self.search.take().is_none() {
@@ -757,10 +908,7 @@ impl Game {
                 if self.career.as_ref().is_some_and(|c| c.slot == slot) {
                     return self.fail("Esse é o save da carreira aberta.".into());
                 }
-                match career::delete_save(&slot) {
-                    Ok(()) => self.toast = Some(("Save excluído.".into(), 2.5)),
-                    Err(e) => self.fail(e),
-                }
+                self.done(career::delete_save(&slot), "Save excluído.");
                 self.has_save = career::has_save();
             }
             Action::ExportSave(slot) => match career::export_save(&slot) {
@@ -821,19 +969,46 @@ impl Game {
             Action::Accept(id) => {
                 self.confirm = None;
                 let Some(c) = &mut self.career else { return };
-                match c.accept_offer(id) {
-                    // a posse sai quando o dia rodar
-                    Ok(()) => self.auto = true,
-                    Err(e) => self.fail(e),
+                let r = c.accept_offer(id);
+                // a posse sai quando o dia rodar
+                self.auto = r.is_ok();
+                self.done(r, "Proposta aceita: a posse sai no próximo dia.");
+            }
+            Action::ToggleAdvance => {
+                self.auto = !self.auto;
+                if self.auto {
+                    self.open_advance();
+                } else {
+                    self.advancing = None;
                 }
             }
-            Action::ToggleAdvance => self.auto = !self.auto,
             Action::Go(s) => self.go(s),
             Action::Clube(pedido) => {
-                if let Some(c) = &mut self.career
-                    && let Err(e) = c.session.send(uaifoot_engine::UserCommand::Clube(pedido))
-                {
-                    self.fail(e.to_string());
+                use uaifoot_core::PedidoClube as Pc;
+                let ok = match &pedido {
+                    Pc::DefinirTreino { .. } => {
+                        "Plano de treino anotado: vale a partir do próximo dia."
+                    }
+                    Pc::PromoverJunior { .. } => "Promoção anotada: o júnior sobe no próximo dia.",
+                    Pc::MarcarAmistoso { .. } => {
+                        "Amistoso pedido: entra no calendário no próximo dia."
+                    }
+                    Pc::CancelarAmistoso { .. } => {
+                        "Cancelamento pedido: o amistoso sai no próximo dia."
+                    }
+                    Pc::PedirEmprestimo { .. } => {
+                        "Empréstimo pedido: o dinheiro entra no próximo dia."
+                    }
+                    Pc::QuitarEmprestimo { .. } => {
+                        "Quitação pedida: o saldo sai do caixa no próximo dia."
+                    }
+                };
+                if let Some(c) = &mut self.career {
+                    let r = c
+                        .session
+                        .send(uaifoot_engine::UserCommand::Clube(pedido))
+                        .map_err(|e| e.to_string());
+                    self.done(r, ok);
                 }
             }
             Action::Respond(item, opt) => {
@@ -841,7 +1016,9 @@ impl Game {
                 if let Err(e) = c.respond(item, opt) {
                     return self.fail(e);
                 }
-                if c.blocking().is_empty() {
+                let free = c.blocking().is_empty();
+                self.ok("Resposta enviada.");
+                if free {
                     let s = self.rest_screen();
                     self.go(s);
                 }
@@ -889,35 +1066,38 @@ impl Game {
             }
             Action::Talk(t) => {
                 let Some(c) = &mut self.career else { return };
-                match c.team_talk(t) {
-                    Ok(()) => self.live.talked = true,
-                    Err(e) => self.fail(e),
-                }
+                let r = c.team_talk(t);
+                self.live.talked |= r.is_ok();
+                self.done(r, "Preleção feita: o time ouviu.");
             }
             Action::Posture(p) => {
                 let Some(c) = &mut self.career else { return };
-                if let Err(e) = c.posture(p) {
-                    self.fail(e);
-                }
+                let r = c.posture(p);
+                self.done(r, "Postura alterada.");
             }
             Action::Sub(sai, entra) => {
                 let Some(c) = &mut self.career else { return };
-                match c.substitute(sai, entra) {
-                    Ok(()) => {
-                        self.live.injury = None;
-                        if self.live.subs.take().is_some() {
-                            self.live.paused = false;
-                        }
+                let r = c.substitute(sai, entra);
+                if r.is_ok() {
+                    // na lesao a troca resolve e o jogo segue; senao a tela
+                    // fica aberta para a proxima troca
+                    if self.live.injury.take().is_some() {
+                        self.live.subs = None;
+                        self.live.paused = false;
+                    } else {
+                        self.live.subs = Some(None);
                     }
-                    Err(e) => self.fail(e),
                 }
+                self.done(r, "Substituição feita.");
             }
             Action::PlayHurt(p) => {
                 let Some(c) = &mut self.career else { return };
-                match c.play_hurt(p) {
-                    Ok(()) => self.live.injury = None,
-                    Err(e) => self.fail(e),
+                let r = c.play_hurt(p);
+                if r.is_ok() {
+                    self.live.injury = None;
+                    self.live.subs = None;
                 }
+                self.done(r, "Ele segue em campo, no sacrifício.");
             }
             Action::SkipMatch => {
                 let Some(c) = &mut self.career else { return };
@@ -975,6 +1155,10 @@ pub struct Disc {
 #[derive(Component)]
 pub struct GoalFlash;
 
+/// Um papel do confete do gol; `animate` o faz cair.
+#[derive(Component)]
+pub struct Confetti(pub u32);
+
 #[derive(Component)]
 pub struct Toast;
 
@@ -1001,7 +1185,7 @@ fn main() {
                     ..default()
                 }),
         )
-        .insert_resource(ClearColor(ui::BG))
+        .insert_resource(ClearColor(ui::BG()))
         .insert_resource(Game {
             career: None,
             screen: Screen::Title,
@@ -1035,6 +1219,16 @@ fn main() {
             coach: None,
             competition: None,
             history: Vec::new(),
+            advancing: None,
+            compare: Vec::new(),
+            focus: None,
+            key_eaten: false,
+            prefs: {
+                let p = career::Prefs::load();
+                ui::set_light(p.light);
+                ui::set_font_pct(p.font_pct);
+                p
+            },
         })
         .add_plugins(playtest::plugin)
         .add_systems(Startup, setup)
@@ -1044,6 +1238,7 @@ fn main() {
             (
                 fit_ui,
                 type_text,
+                focus_nav,
                 hotkeys,
                 wheel,
                 advance_days,
@@ -1175,6 +1370,9 @@ fn hotkeys(
     buttons: Query<(&Hotkey, &Action)>,
     mut game: ResMut<Game>,
 ) {
+    if std::mem::take(&mut game.key_eaten) {
+        return;
+    }
     let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
     if ctrl && keys.just_pressed(KeyCode::KeyK) && game.career.is_some() {
         game.handle(Action::Search);
@@ -1189,16 +1387,112 @@ fn hotkeys(
         || game.confirm_delete.is_some()
         || game.drawer.is_some()
         || game.search.is_some()
-        || game.help;
+        || game.help
+        || game.advancing.is_some()
+        || game.compare.len() == 2;
     if let Some((_, a)) = buttons.iter().find(|(h, a)| {
         keys.just_pressed(h.0)
             && (!modal
                 || matches!(
                     a,
-                    Action::Accept(_) | Action::DeleteSave(_) | Action::Dismiss | Action::Help
+                    Action::Accept(_)
+                        | Action::DeleteSave(_)
+                        | Action::Dismiss
+                        | Action::Help
+                        | Action::ToggleAdvance
+                        | Action::StepDay
                 ))
     }) {
         game.handle(a.clone());
+    }
+}
+
+/// Navegacao so pelo teclado (NFR-5): Tab e Shift+Tab (ou as setas para cima
+/// e para baixo) andam pelos botoes e linhas clicaveis em ordem de leitura,
+/// Enter aciona o do foco e Esc solta o foco. O foco ganha um contorno.
+// ponytail: com dialogo aberto o foco ainda passa pelos botoes de tras e nao
+// rola a lista ate o item; restringir a camada de cima se incomodar
+fn focus_nav(
+    mut commands: Commands,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut game: ResMut<Game>,
+    nodes: Query<(
+        Entity,
+        &Action,
+        &ComputedNode,
+        &bevy::ui::UiGlobalTransform,
+        &InheritedVisibility,
+        Option<&Hotkey>,
+    )>,
+    outlined: Query<Entity, With<Outline>>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+) {
+    if game.wizard.focus.is_some() {
+        return;
+    }
+    let Ok(win) = windows.single() else { return };
+    let full = Vec2::new(win.physical_width() as f32, win.physical_height() as f32);
+    let mut list: Vec<_> = nodes
+        .iter()
+        .filter(|(_, a, n, _, v, _)| {
+            let s = n.size();
+            v.get()
+                && s.x > 1.0
+                && s.y > 1.0
+                && !matches!(a, Action::Noop)
+                // fundos de dialogo ocupam a tela toda: nao sao alvo
+                && (s.x < full.x * 0.8 || s.y < full.y * 0.8)
+        })
+        .map(|(e, a, n, t, _, _)| {
+            let top_left = t.translation - n.size() / 2.0;
+            (
+                (top_left.y / 8.0).round() as i32,
+                top_left.x as i32,
+                e,
+                a.clone(),
+            )
+        })
+        .collect();
+    list.sort_by_key(|(y, x, _, _)| (*y, *x));
+    let tab_bound = nodes
+        .iter()
+        .any(|(.., h)| h.is_some_and(|h| h.0 == KeyCode::Tab));
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let tab = keys.just_pressed(KeyCode::Tab) && !tab_bound;
+    let next = (tab && !shift) || keys.just_pressed(KeyCode::ArrowDown);
+    let prev = (tab && shift) || keys.just_pressed(KeyCode::ArrowUp);
+    let n = list.len();
+    if n > 0 && (next || prev) {
+        game.focus = Some(match game.focus {
+            None if next => 0,
+            None => n - 1,
+            Some(i) if next => (i + 1) % n,
+            Some(i) => (i + n - 1) % n,
+        });
+        game.key_eaten = true;
+    }
+    let focused = game
+        .focus
+        .and_then(|i| list.get(i.min(n.saturating_sub(1))));
+    if let Some((_, _, _, a)) = focused {
+        if keys.just_pressed(KeyCode::Enter) {
+            game.key_eaten = true;
+            game.handle(a.clone());
+        } else if keys.just_pressed(KeyCode::Escape) {
+            game.key_eaten = true;
+            game.focus = None;
+        }
+    }
+    let target = game.focus.and(focused.map(|f| f.2));
+    for e in &outlined {
+        if Some(e) != target {
+            commands.entity(e).remove::<Outline>();
+        }
+    }
+    if let Some(e) = target {
+        commands
+            .entity(e)
+            .insert(Outline::new(px(3), px(2), ui::WARN()));
     }
 }
 
@@ -1207,18 +1501,20 @@ fn advance_days(mut game: ResMut<Game>) {
     if !game.auto || !matches!(game.screen, Screen::Hub | Screen::Table | Screen::Offers) {
         return;
     }
+    // o avanco que outra tela ligou (novo jogo, posse) tambem mostra o modal
+    if game.advancing.is_none() {
+        game.advancing = Some(Advancing::default());
+    }
     let start = Instant::now();
     while start.elapsed() < Duration::from_millis(12) {
-        let Some(c) = game.career.as_mut() else {
-            return;
-        };
-        match c.advance_day() {
-            Ok(Stop::None | Stop::Interrupt) => {
+        match game.step_day() {
+            Ok(Stop::None) => {
                 // a posse saiu: apresenta o clube
-                let hired = c.my_club().is_some();
+                let hired = game.career.as_ref().is_some_and(|c| c.my_club().is_some());
                 if game.screen == Screen::Offers && hired {
                     game.auto = false;
                     game.go(Screen::Hub);
+                    game.advance_stopped();
                     break;
                 }
             }
@@ -1241,7 +1537,8 @@ fn play_live(time: Res<Time>, mut game: ResMut<Game>) {
     }
     let g = &mut *game;
     let l = &mut g.live;
-    if l.paused || l.halftime || l.injury.is_some() {
+    // a comemoracao do gol segura o relogio (FR-49)
+    if l.paused || l.halftime || l.injury.is_some() || l.goal_flash > 0.0 {
         return;
     }
     l.acc += time.delta_secs();
@@ -1275,12 +1572,14 @@ fn rebuild(
     mut game: ResMut<Game>,
     roots: Query<Entity, With<Root>>,
     fonts: Option<Res<Fonts>>,
+    mut clear: ResMut<ClearColor>,
 ) {
     if !game.dirty {
         return;
     }
     let Some(fonts) = fonts else { return };
     game.dirty = false;
+    clear.0 = ui::BG();
     for e in &roots {
         commands.entity(e).despawn();
     }
@@ -1295,7 +1594,7 @@ fn rebuild(
                 flex_direction: FlexDirection::Column,
                 ..default()
             },
-            BackgroundColor(ui::BG),
+            BackgroundColor(ui::BG()),
         ))
         .with_children(|p| screens::build(p, &game, &fonts));
 }
@@ -1307,6 +1606,15 @@ fn animate(
     mut flash: Query<(&mut Node, &mut BackgroundColor), (With<GoalFlash>, Without<Ball>)>,
     mut toast: Query<&mut Node, (With<Toast>, Without<Ball>, Without<GoalFlash>)>,
     mut discs: Query<(&Disc, &mut Node), (Without<Toast>, Without<Ball>, Without<GoalFlash>)>,
+    mut confetti: Query<
+        (&Confetti, &mut Node),
+        (
+            Without<Disc>,
+            Without<Toast>,
+            Without<Ball>,
+            Without<GoalFlash>,
+        ),
+    >,
 ) {
     let dt = time.delta_secs();
     let g = &mut *game;
@@ -1347,14 +1655,46 @@ fn animate(
     if l.goal_flash > 0.0 {
         l.goal_flash = (l.goal_flash - dt).max(0.0);
     }
+    // confete: cada papel cai do topo numa coluna propria, balancando
+    let since = screens::GOAL_PAUSE - l.goal_flash;
+    for (c, mut n) in &mut confetti {
+        let k = c.0 as f32;
+        let x = (k * 37.0) % 100.0 + (since * 3.0 + k).sin() * 3.0;
+        let y = -8.0 + since * (30.0 + (k * 13.0) % 25.0) - (k * 7.0) % 30.0;
+        n.left = Val::Percent(x);
+        n.top = Val::Percent(y);
+    }
+    if let Some((_, _, left)) = &mut l.banner {
+        *left -= dt;
+        if *left <= 0.0 {
+            l.banner = None;
+            g.dirty = true;
+        }
+    }
+    let reduce = g.prefs.reduce_motion;
+    let l = &mut g.live;
     for (mut n, mut bg) in &mut flash {
-        let a = (l.goal_flash / 1.6).clamp(0.0, 1.0);
+        // menos movimento: o aviso aparece e some sem esmaecer
+        let a = if reduce {
+            f32::from(u8::from(l.goal_flash > 0.0))
+        } else {
+            (l.goal_flash / 0.5).clamp(0.0, 1.0)
+        };
         n.display = if a > 0.0 {
             Display::Flex
         } else {
             Display::None
         };
         bg.0 = bg.0.with_alpha(a * 0.85);
+    }
+    if let Some(a) = &mut g.advancing
+        && let Some(left) = &mut a.closing
+    {
+        *left -= dt;
+        if *left <= 0.0 {
+            g.advancing = None;
+            g.dirty = true;
+        }
     }
     if let Some((_, left)) = &mut g.toast {
         *left -= dt;

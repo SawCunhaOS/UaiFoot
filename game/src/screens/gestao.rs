@@ -79,7 +79,7 @@ pub fn training(p: P, g: &Game, f: &Fonts) {
                     width: px(44),
                     ..default()
                 })
-                .with_children(|p| ui::txt(p, &f.bold, 14.0, ui::TEXT, *nome_dia));
+                .with_children(|p| ui::txt(p, &f.bold, 14.0, ui::TEXT(), *nome_dia));
                 for (a, nome) in ATIVIDADES {
                     let kind = if v.plano.semana[d] == a {
                         Kind::ChipOn
@@ -91,7 +91,7 @@ pub fn training(p: P, g: &Game, f: &Fonts) {
                     button(p, f, kind, nome, definir(v.clube, Some(plano)), None);
                 }
                 if jogo {
-                    ui::txt(p, &f.bold, 13.0, ui::WARN, "jogo nesta semana");
+                    ui::txt(p, &f.bold, 13.0, ui::WARN(), "jogo nesta semana");
                 }
             });
         }
@@ -125,7 +125,7 @@ pub fn training(p: P, g: &Game, f: &Fonts) {
             .unwrap_or_default();
         label(p, f, format!("Hoje: {hoje}."));
         for a in &prev.avisos {
-            ui::txt(p, &f.bold, 14.0, ui::WARN, format!("⚠ {}", aviso(*a)));
+            ui::txt(p, &f.bold, 14.0, ui::WARN(), format!("⚠ {}", aviso(*a)));
         }
     });
     base(p, g, f, v.clube);
@@ -162,7 +162,7 @@ fn base(p: P, g: &Game, f: &Fonts, clube: uaifoot_core::ClubId) {
                     flex_grow: 1.0,
                     ..default()
                 })
-                .with_children(|p| ui::txt(p, &f.bold, 14.0, ui::TEXT, j.name.clone()));
+                .with_children(|p| ui::txt(p, &f.bold, 14.0, ui::TEXT(), j.name.clone()));
                 let cols = [
                     (j.pos.clone(), 50.0),
                     (format!("{} anos", j.age), 70.0),
@@ -174,10 +174,10 @@ fn base(p: P, g: &Game, f: &Fonts, clube: uaifoot_core::ClubId) {
                         width: px(w),
                         ..default()
                     })
-                    .with_children(|p| ui::txt(p, &f.regular, 14.0, ui::MUTED, t));
+                    .with_children(|p| ui::txt(p, &f.regular, 14.0, ui::MUTED(), t));
                 }
                 if pendentes.contains(&id) {
-                    ui::txt(p, &f.bold, 13.0, ui::ACCENT, "promovido");
+                    ui::txt(p, &f.bold, 13.0, ui::ACCENT(), "promovido");
                 } else {
                     let act = Action::Clube(PedidoClube::PromoverJunior { clube, jogador: id });
                     button(p, f, Kind::Secondary, "Promover", act, None);
@@ -211,7 +211,7 @@ fn amistosos(p: P, g: &Game, f: &Fonts) {
                 })
                 .with_children(|p| {
                     let t = format!("{} · {mando} vs {}", dd(m.data), m.adversario);
-                    ui::txt(p, &f.bold, 14.0, ui::TEXT, t);
+                    ui::txt(p, &f.bold, 14.0, ui::TEXT(), t);
                 });
                 let act = Action::Clube(PedidoClube::CancelarAmistoso {
                     clube: v.clube,
@@ -268,7 +268,7 @@ const MESES: [&str; 12] = [
 ];
 
 fn valor(p: P, f: &Fonts, v: i64) {
-    let cor = if v < 0 { ui::DANGER } else { ui::ACCENT };
+    let cor = if v < 0 { ui::DANGER() } else { ui::ACCENT() };
     ui::txt(p, &f.mono, 14.0, cor, ui::money(v));
 }
 
@@ -280,7 +280,7 @@ fn linha(p: P, f: &Fonts, rotulo: String, v: i64) {
         ..row(8)
     })
     .with_children(|p| {
-        ui::txt(p, &f.regular, 14.0, ui::TEXT, rotulo);
+        ui::txt(p, &f.regular, 14.0, ui::TEXT(), rotulo);
         valor(p, f, v);
     });
 }
@@ -295,13 +295,13 @@ pub fn finance(p: P, g: &Game, f: &Fonts) {
     };
     p.spawn(row(12)).with_children(|p| {
         for (t, x, cor) in [
-            ("Saldo em caixa", v.caixa.0, ui::ACCENT),
-            ("Receita (12 meses fechados)", v.receita_anual.0, ui::INFO),
-            ("Folha salarial/mês", v.folha_mensal.0, ui::WARN),
+            ("Saldo em caixa", v.caixa.0, ui::ACCENT()),
+            ("Receita (12 meses fechados)", v.receita_anual.0, ui::INFO()),
+            ("Folha salarial/mês", v.folha_mensal.0, ui::WARN()),
         ] {
             sized_card(p, card_node()).with_children(|p| {
                 overline(p, f, t);
-                let cor = if x < 0 { ui::DANGER } else { cor };
+                let cor = if x < 0 { ui::DANGER() } else { cor };
                 ui::txt(p, &f.mono, 24.0, cor, ui::money(x));
             });
         }
@@ -312,7 +312,7 @@ pub fn finance(p: P, g: &Game, f: &Fonts) {
              a partir do 3º, a diretoria vende atletas e veta contratações.",
             v.meses_vermelho
         );
-        ui::txt(p, &f.bold, 14.0, ui::DANGER, t);
+        ui::txt(p, &f.bold, 14.0, ui::DANGER(), t);
     }
     sized_card(p, card_node()).with_children(|p| {
         overline(p, f, "Orçamento da diretoria");
