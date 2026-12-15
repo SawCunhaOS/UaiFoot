@@ -192,6 +192,7 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             world.jogadores.get_mut(jogador)?.atributos = *atributos;
         }
         Command::AposentarJogador { jogador } => {
+            let setor = world.jogadores.get(jogador)?.setor();
             world.jogadores.get_mut(jogador)?.aposentado = true;
             let clubes: Vec<ClubId> = world
                 .clubes
@@ -202,7 +203,16 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
                 .map(|(id, _)| id)
                 .collect();
             for id in clubes {
+                // a selecao repoe a vaga com o melhor do setor
+                let c = world.clubes.get(id)?;
+                let repor = c.selecao.zip(setor).and_then(|(nacao, setor)| {
+                    crate::national::competitions::substituto(world, nacao, setor, &c.profissionais)
+                });
                 let clube = world.clubes.get_mut(id)?;
+                if let Some(novo) = repor {
+                    clube.profissionais.push(novo);
+                    clube.profissionais.sort_unstable();
+                }
                 clube.profissionais.retain(|&p| p != jogador);
                 clube.juniores.retain(|&p| p != jogador);
                 clube.numeracao.remove(&jogador);

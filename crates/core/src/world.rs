@@ -428,10 +428,12 @@ pub enum Campo {
     /// Épico 11: os pedidos do usuário ao mercado (observados, listados,
     /// propostas novas).
     MercadoPedidos,
+    /// Story 8-4: os atletas observados pelo usuário.
+    GestaoObservados,
 }
 
 impl Campo {
-    pub const ALL: [Self; 54] = [
+    pub const ALL: [Self; 55] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -486,6 +488,7 @@ impl Campo {
         Self::GestaoPedidosEmprestimo,
         Self::Mercado,
         Self::MercadoPedidos,
+        Self::GestaoObservados,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -518,7 +521,8 @@ impl Campo {
             | Self::Convocacoes
             | Self::GestaoTreinos
             | Self::GestaoPedidosEmprestimo
-            | Self::MercadoPedidos => Dono::Etapa(Stage::ComandosDoUsuario),
+            | Self::MercadoPedidos
+            | Self::GestaoObservados => Dono::Etapa(Stage::ComandosDoUsuario),
             Self::Mercado => Dono::Etapa(Stage::Market),
             Self::Jogadores
             | Self::JogadorMoral

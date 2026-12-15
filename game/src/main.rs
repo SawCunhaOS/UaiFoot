@@ -1002,6 +1002,7 @@ impl Game {
                     Pc::QuitarEmprestimo { .. } => {
                         "Quitação pedida: o saldo sai do caixa no próximo dia."
                     }
+                    Pc::AlternarObservado { .. } => "Lista de observados atualizada.",
                 };
                 if let Some(c) = &mut self.career {
                     let r = c
@@ -1401,6 +1402,7 @@ fn hotkeys(
                         | Action::Help
                         | Action::ToggleAdvance
                         | Action::StepDay
+                        | Action::Clube(uaifoot_core::PedidoClube::AlternarObservado { .. })
                 ))
     }) {
         game.handle(a.clone());

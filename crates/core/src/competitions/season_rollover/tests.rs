@@ -803,3 +803,99 @@ fn a_renewal_shorter_than_a_participant_slice_is_refused() -> R {
     assert_eq!(participantes(&w, "copa")?, [10, 11, 12, 13]);
     Ok(())
 }
+
+/// Stories 13.5 e 14.3: no dia seguinte à virada, o campeão de cada torneio
+/// internacional (a Recopa conta, a copa nacional não) e o clube do artilheiro
+/// recebem o prêmio no caixa.
+#[test]
+fn titulos_internacionais_e_artilharia_pagam_premio() -> R {
+    use crate::gestao::financas::{Categoria, FinancasClube, regras};
+    let continental = EntrySource::ContinentalQualifiers {
+        from_pos: 1,
+        to_pos: 2,
+    };
+    let lib = def("lib", 0, 2, vec![StageDef::Final(chave(continental))]);
+    let mut recopa = def(
+        "recopa",
+        2,
+        2,
+        vec![StageDef::Final(chave(EntrySource::Fixed(2)))],
+    );
+    recopa.renovacao = Some(origem("lib", 0, 1, 2));
+    let copa = def(
+        "copa",
+        4,
+        2,
+        vec![StageDef::Final(chave(EntrySource::Fixed(2)))],
+    );
+    let mut w = mundo(vec![lib.clone(), recopa.clone(), copa.clone()])?;
+    assert!(internacional(&w, &lib) && internacional(&w, &recopa));
+    assert!(!internacional(&w, &copa));
+    w.calendario.virada = Some(uaifoot_rules::DiaDoAno { mes: 12, dia: 31 });
+    encerrar_chave(&mut w, "lib", 0, &[(0, 1)])?;
+    encerrar_chave(&mut w, "recopa", 0, &[(3, 2)])?;
+    encerrar_chave(&mut w, "copa", 0, &[(4, 5)])?;
+    // o titulo continental vai ao ranking do tecnico do campeao
+    let tecnico = w.clubes.get(ClubId(0))?.tecnico;
+    w.tecnicos.insert(
+        tecnico,
+        crate::Coach {
+            origem: None,
+            nome: crate::NameId(0),
+            pais: crate::NationId(0),
+            tatica: 10,
+            controle: crate::Controle::Ia,
+            ficha: None,
+            reputacao: 0,
+            objetivo_selecao: None,
+            fidelidade: 10_000,
+            salario_mercado: Default::default(),
+            ranking: Default::default(),
+        },
+    )?;
+    // o ranking do tecnico conta a Libertadores e a Recopa, nao a copa
+    let titulos = titulos_continentais(&Contexto::new(&w, 7)?)?;
+    let creditos = titulos
+        .iter()
+        .filter(|c| matches!(c, Command::CreditarTitulo { .. }))
+        .count();
+    assert_eq!(creditos, 2);
+    virar(&mut w)?;
+    for c in [0, 3, 4, 6] {
+        w.gestao
+            .financas
+            .insert(ClubId(c), FinancasClube::novo(crate::Money::ZERO));
+    }
+    w.premiacoes.historico.push(crate::Premio {
+        temporada: 2027,
+        mes: 0,
+        tipo: crate::TipoPremio::Artilheiro(id(&w, "copa")?),
+        vencedor: crate::Premiado::Clube(ClubId(6)),
+        vinculo: None,
+        metrica: 9,
+    });
+    w.data = Date::new(2028, 1, 1)?;
+    for comando in crate::gestao::financas::Financas.run(&w) {
+        apply(&mut w, comando)?;
+    }
+    let r = regras(&w);
+    let premio = |c| {
+        w.gestao.financas[&ClubId(c)]
+            .mes
+            .get(&Categoria::Premiacao)
+            .map_or(0, |m| m.0)
+    };
+    assert_eq!(premio(0), r.premio_titulo_internacional);
+    assert_eq!(premio(3), r.premio_titulo_internacional);
+    assert_eq!(premio(4), 0);
+    assert_eq!(premio(6), r.premio_artilharia);
+    // fora do dia seguinte à virada, nada
+    w.data = Date::new(2028, 1, 2)?;
+    assert!(
+        crate::gestao::financas::Financas
+            .run(&w)
+            .iter()
+            .all(|c| !matches!(c, Command::Gestao(_)))
+    );
+    Ok(())
+}

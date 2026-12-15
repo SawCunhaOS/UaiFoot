@@ -970,6 +970,10 @@ fn every_mutable_field_has_one_owner() -> TestResult {
             ),
             (Campo::Mercado, Dono::Etapa(Stage::Market)),
             (Campo::MercadoPedidos, Dono::Etapa(Stage::ComandosDoUsuario)),
+            (
+                Campo::GestaoObservados,
+                Dono::Etapa(Stage::ComandosDoUsuario)
+            ),
         ]
     );
     Ok(())

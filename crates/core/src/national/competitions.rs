@@ -129,29 +129,47 @@ pub fn register_national_teams(
 fn elenco(world: &World, nacao: crate::NationId) -> Vec<PlayerId> {
     let mut escolhidos = Vec::new();
     for (n, &(setor, _)) in SETORES.iter().enumerate() {
-        let mut candidatos: Vec<(Reverse<u16>, PlayerId)> = world
-            .jogadores
-            .iter()
-            .filter(|(_, p)| p.pais == nacao && p.setor() == Some(setor))
-            .filter_map(|(id, p)| {
-                let (&posicao, _) = p
-                    .posicoes
-                    .iter()
-                    .find(|&(_, &f)| f == Familiarity::Natural)?;
-                let forca = forca_efetiva_posicao(p, posicao, &world.regras_jogadores);
-                Some((Reverse(forca), id))
-            })
-            .collect();
-        candidatos.sort();
-        escolhidos.extend(
-            candidatos
-                .into_iter()
-                .take(COTA[n] as usize)
-                .map(|(_, id)| id),
-        );
+        escolhidos.extend(candidatos(world, nacao, setor).take(COTA[n] as usize));
     }
     escolhidos.sort();
     escolhidos
+}
+
+/// Os atletas em atividade da nacao com posicao natural no `setor`, do mais
+/// forte ao mais fraco; empate, o menor ID.
+fn candidatos(
+    world: &World,
+    nacao: crate::NationId,
+    setor: crate::Setor,
+) -> impl Iterator<Item = PlayerId> {
+    let mut candidatos: Vec<(Reverse<u16>, PlayerId)> = world
+        .jogadores
+        .iter()
+        .filter(|(_, p)| p.pais == nacao && !p.aposentado && p.setor() == Some(setor))
+        .filter_map(|(id, p)| {
+            let (&posicao, _) = p
+                .posicoes
+                .iter()
+                .find(|&(_, &f)| f == Familiarity::Natural)?;
+            let forca = forca_efetiva_posicao(p, posicao, &world.regras_jogadores);
+            Some((Reverse(forca), id))
+        })
+        .collect();
+    candidatos.sort();
+    candidatos.into_iter().map(|(_, id)| id)
+}
+
+/// Quem entra no elenco da selecao `nacao` no lugar de um atleta do `setor`
+/// que se aposentou: o melhor do setor que ainda nao esta em `elenco`. Sem
+/// isso as selecoes da IA, que nao convocam, minguam a cada virada ate nao
+/// terem o minimo das Leis, e as partidas delas ficam sem resultado.
+pub(crate) fn substituto(
+    world: &World,
+    nacao: crate::NationId,
+    setor: crate::Setor,
+    elenco: &[PlayerId],
+) -> Option<PlayerId> {
+    candidatos(world, nacao, setor).find(|id| !elenco.contains(id))
 }
 
 /// Os `Create` dos amistosos da `window` na temporada do mundo: as selecoes

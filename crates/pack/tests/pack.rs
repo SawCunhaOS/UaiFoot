@@ -2496,3 +2496,28 @@ fn the_state_cap_counts_sliced_participants() -> TestResult {
     );
     Ok(())
 }
+
+/// Épico 10: as regras de finanças vêm do pack; o pack sem a seção (os
+/// antigos) usa o padrão, que é o que o pack de exemplo escreve.
+#[test]
+fn finance_rules_come_from_the_pack_with_defaults() -> TestResult {
+    let regras = |files: &Files| -> Result<_, Box<dyn Error>> {
+        let (_, pack) = build(files)?;
+        let (_, r) = pack.regras.iter().next().ok_or("sem regras")?;
+        Ok(r.financas.clone())
+    };
+    let mut files = sample()?;
+    let padrao = uaifoot_rules::RegrasFinancas::default();
+    assert_eq!(regras(&files)?, padrao);
+    let path = "regras/padrao.ron";
+    let texto = String::from_utf8(files[path].clone())?;
+    let inicio = texto.find("financas: (").ok_or("sem financas")?;
+    let sem = format!("{})\n", &texto[..inicio]);
+    files.insert(path.to_owned(), sem.into_bytes());
+    assert_eq!(regras(&files)?, padrao);
+    // campo a campo: o que o pack não diz fica no padrão
+    let parcial = format!("{}financas: (parcelas: 6),\n)\n", &texto[..inicio]);
+    files.insert(path.to_owned(), parcial.into_bytes());
+    assert_eq!(regras(&files)?.parcelas, 6);
+    Ok(())
+}

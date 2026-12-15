@@ -217,3 +217,30 @@ fn the_board_reads_the_cash_on_the_first_of_the_month() -> TestResult {
     assert_eq!(delta_confianca(&w, clube), r.confianca_crise);
     Ok(())
 }
+
+/// Story 8-4: observar vale na hora, alterna, recusa atleta inexistente e
+/// sobrevive ao save e ao replay.
+#[test]
+fn watching_a_player_toggles_at_once_and_survives_the_save() -> TestResult {
+    let mut s = jogo()?;
+    let alvo = s.sim_state().world.clubes.get(ClubId(1))?.profissionais[0];
+    let alternar = |jogador| UserCommand::Clube(PedidoClube::AlternarObservado { jogador });
+    s.send(alternar(alvo))?;
+    assert!(s.sim_state().world.gestao.observados.contains(&alvo));
+    let outro = s.sim_state().world.clubes.get(ClubId(2))?.profissionais[0];
+    s.send(alternar(outro))?;
+    s.send(alternar(alvo))?;
+    let lista: Vec<_> = s
+        .sim_state()
+        .world
+        .gestao
+        .observados
+        .iter()
+        .copied()
+        .collect();
+    assert_eq!(lista, [outro]);
+    assert!(s.send(alternar(uaifoot_core::PlayerId(u32::MAX))).is_err());
+    let de_volta = crate::load(&s.save()?)?;
+    assert_eq!(de_volta.sim_state(), s.sim_state());
+    Ok(())
+}

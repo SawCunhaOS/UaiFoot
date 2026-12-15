@@ -180,6 +180,26 @@ pub fn clubs(p: P, g: &Game, f: &Fonts) {
         f,
         format!("{} clube(s) · Ctrl+K busca qualquer nome", list.len()),
     );
+    let observados = c.watchlist();
+    if !observados.is_empty() {
+        sized_card(p, card_node()).with_children(|p| {
+            overline(p, f, format!("Observados ({})", observados.len()));
+            p.spawn(Node {
+                flex_wrap: FlexWrap::Wrap,
+                row_gap: px(6),
+                ..row(16)
+            })
+            .with_children(|p| {
+                for (id, nome, clube) in &observados {
+                    p.spawn(row(6)).with_children(|p| {
+                        super::player_link(p, f, *id, nome);
+                        label(p, f, clube.clone());
+                        watch_button(p, c, f, *id, false);
+                    });
+                }
+            });
+        });
+    }
     super::filter_box(p, g, f, "Filtrar por clube, técnico ou estádio");
     list.retain(|r| {
         let coach = r.coach.as_ref().map_or("", |c| c.1.as_str());
@@ -424,7 +444,10 @@ pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
                         super::player_link(p, f, pl.id, &pl.name);
                         label(p, f, format!("{} anos", pl.age));
                     });
-                    super::badge(p, f, pl.overall);
+                    p.spawn(row(8)).with_children(|p| {
+                        watch_button(p, c, f, pl.id, false);
+                        super::badge(p, f, pl.overall);
+                    });
                 });
             }
         });
@@ -674,6 +697,7 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
     if v.fases.is_empty() {
         label(p, f, "Nenhuma fase em andamento agora.");
     }
+    competition_records(p, f, &v.recordes);
     if let Some(t) = c.round_team(v.competicao.0) {
         round_team(p, f, &t);
     }
@@ -748,6 +772,48 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
             }
         }
     }
+}
+
+/// Story 8-4: liga ou desliga a observacao do atleta; `atalho` poe o W (so na
+/// ficha do jogador, para nao repetir a tecla numa lista).
+pub fn watch_button(p: P, c: &Career, f: &Fonts, id: u32, atalho: bool) {
+    let (kind, text) = if c.watched(id) {
+        (Kind::ChipOn, "Observando")
+    } else {
+        (Kind::Chip, "Observar")
+    };
+    let jogador = uaifoot_core::PlayerId(id);
+    let act = Action::Clube(uaifoot_core::PedidoClube::AlternarObservado { jogador });
+    let key = atalho.then_some((KeyCode::KeyW, "W"));
+    button(p, f, kind, text, act, key);
+}
+
+/// Os recordes historicos da competicao (FR-46).
+fn competition_records(p: P, f: &Fonts, r: &uaifoot_engine::views::CompetitionRecordsView) {
+    sized_card(
+        p,
+        Node {
+            width: px(520),
+            ..card_node()
+        },
+    )
+    .with_children(|p| {
+        overline(p, f, "Recordes");
+        let campeao = r
+            .most_titles
+            .as_ref()
+            .map_or("—".into(), |(n, t)| format!("{n} ({t} títulos)"));
+        kv(p, f, "Maior campeão", campeao);
+        let goleada = r.biggest_win.clone().unwrap_or_else(|| "—".into());
+        kv(p, f, "Maior goleada", goleada);
+        let artilheiro = r
+            .best_season_scorer
+            .as_ref()
+            .map_or("—".into(), |(n, g, ano)| {
+                format!("{n} ({g} gols em {ano})")
+            });
+        kv(p, f, "Artilheiro de uma temporada", artilheiro);
+    });
 }
 
 /// Os dez primeiros da artilharia, clicaveis.

@@ -1,0 +1,135 @@
+//! Regras de finanças dos clubes (épico 10, FR-26): cotas, preços, salários,
+//! crise e empréstimo. O pack que não traz a seção usa o padrão.
+
+use serde::{Deserialize, Serialize};
+
+/// Valores por divisão (`1` = Série A ... `5` = só estadual), em centavos.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct RegrasFinancas {
+    /// Cota mensal de TV.
+    pub tv_mensal: [i64; 5],
+    /// Preço médio do ingresso.
+    pub ingresso: [i64; 5],
+    /// Ocupação base do estádio, em pontos-base.
+    pub ocupacao_bps: [u16; 5],
+    /// Premiação por vitória em jogo oficial.
+    pub premio_vitoria: [i64; 5],
+    /// Bicho por atleta que atuou numa vitória (o craque recebe em dobro).
+    pub bicho: [i64; 5],
+    /// Manutenção mensal por lugar do estádio.
+    pub manutencao_por_lugar: i64,
+    /// Juros mensais sobre o caixa negativo, em pontos-base.
+    pub juros_negativo_bps: u16,
+    /// Salário mensal por faixa de força (`0..=100`, de 5 em 5 a partir de 40).
+    pub salario_por_forca: [i64; 12],
+    /// Fração do salário de profissional paga a um júnior, em pontos-base.
+    pub salario_junior_bps: u16,
+    /// Meses de TV no caixa inicial.
+    pub meses_caixa_inicial: u8,
+    /// FR-52: juros totais do empréstimo, em pontos-base do valor.
+    pub juros_emprestimo_bps: u16,
+    /// FR-52: parcelas mensais do empréstimo.
+    pub parcelas: u8,
+    /// FR-52: teto do empréstimo sobre a maior entre a receita anual e 12
+    /// meses de TV, em pontos-base.
+    pub teto_emprestimo_bps: u16,
+    /// Story 10.8: meses seguidos no vermelho até a venda forçada.
+    pub meses_venda_forcada: u8,
+    /// Story 10.8: moral de cada atleta no mês de salário atrasado.
+    pub moral_atraso: i64,
+    /// Story 10.8: a venda forçada não deixa o elenco menor que isto.
+    pub elenco_minimo: u8,
+    /// Story 10.8: quem tem tantos profissionais não compra na venda forçada.
+    pub elenco_maximo: u8,
+    /// Story 10.8: atletas vendidos por mês de crise, no máximo.
+    pub vendas_por_mes: u8,
+    /// Story 10.9: confiança da diretoria no dia 1 com o caixa no vermelho,
+    /// em crise (venda forçada) e com o mês fechado no azul.
+    pub confianca_vermelho: i32,
+    pub confianca_crise: i32,
+    pub confianca_superavit: i32,
+    /// Story 10.9: décimos na nota da temporada por superávit no ano, por
+    /// fechar no vermelho e por revelar `jovens_base` atletas sub-21.
+    pub nota_superavit: i32,
+    pub nota_vermelho: i32,
+    pub nota_base: i32,
+    pub jovens_base: u8,
+    /// Story 10.8: o valor de venda, em meses do salário do atleta.
+    pub meses_salario_venda: u8,
+    /// Story 13.5: prêmio ao campeão de um torneio internacional de clubes
+    /// (Libertadores, Sul-Americana, Recopa, Mundial).
+    // ponytail: um valor para todos os torneios; vira tabela por competição
+    // quando o pack real trouxer as cotas de cada um
+    pub premio_titulo_internacional: i64,
+    /// Story 14.3: prêmio ao clube do artilheiro de cada competição.
+    pub premio_artilharia: i64,
+}
+
+impl Default for RegrasFinancas {
+    fn default() -> Self {
+        const MIL: i64 = 100_000;
+        Self {
+            tv_mensal: [4_500 * MIL, 1_400 * MIL, 500 * MIL, 230 * MIL, 100 * MIL],
+            ingresso: [6_000, 4_000, 2_500, 1_800, 1_500],
+            ocupacao_bps: [6_000, 4_500, 3_500, 2_500, 2_000],
+            premio_vitoria: [600 * MIL, 200 * MIL, 60 * MIL, 20 * MIL, 10 * MIL],
+            bicho: [20 * MIL, 8 * MIL, 3 * MIL, MIL, MIL / 2],
+            manutencao_por_lugar: 150,
+            juros_negativo_bps: 150,
+            salario_por_forca: [
+                MIL * 3 / 2,
+                MIL * 5 / 2,
+                4 * MIL,
+                7 * MIL,
+                12 * MIL,
+                25 * MIL,
+                60 * MIL,
+                130 * MIL,
+                250 * MIL,
+                450 * MIL,
+                700 * MIL,
+                1_000 * MIL,
+            ],
+            salario_junior_bps: 2_000,
+            meses_caixa_inicial: 4,
+            juros_emprestimo_bps: 2_400,
+            parcelas: 12,
+            teto_emprestimo_bps: 5_000,
+            meses_venda_forcada: 3,
+            moral_atraso: -5,
+            elenco_minimo: 16,
+            elenco_maximo: 32,
+            vendas_por_mes: 3,
+            confianca_vermelho: -3,
+            confianca_crise: -6,
+            confianca_superavit: 1,
+            nota_superavit: 5,
+            nota_vermelho: -10,
+            nota_base: 3,
+            jovens_base: 3,
+            meses_salario_venda: 24,
+            premio_titulo_internacional: 25_000 * MIL,
+            premio_artilharia: 300 * MIL,
+        }
+    }
+}
+
+impl RegrasFinancas {
+    /// O valor da `divisao` (`1..=5`; fora da faixa, a mais próxima).
+    pub fn por_divisao<T: Copy>(tabela: &[T; 5], divisao: u8) -> T {
+        tabela[usize::from(divisao.clamp(1, 5) - 1)]
+    }
+
+    /// Salário mensal de quem tem `forca` (`0..=100`), interpolado na tabela.
+    pub fn salario(&self, forca: u8) -> i64 {
+        let t = &self.salario_por_forca;
+        let x = i64::from(forca.saturating_sub(40));
+        let i = usize::try_from(x / 5).unwrap_or(0);
+        let Some(&a) = t.get(i) else {
+            return t[t.len() - 1];
+        };
+        let b = t.get(i + 1).copied().unwrap_or(a);
+        a + (b - a) * (x % 5) / 5
+    }
+}

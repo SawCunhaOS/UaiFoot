@@ -357,7 +357,7 @@ pub fn clube_de(world: &World, jogador: PlayerId) -> Option<ClubId> {
 
 /// O salário de referência de quem tem a força do atleta.
 pub fn salario_de_mercado(world: &World, p: &Player) -> Money {
-    financas::regras(world).salario(financas::forca(world, p))
+    Money(financas::regras(world).salario(financas::forca(world, p)))
 }
 
 /// O contrato que o atleta ganha ao chegar ao mundo sem um: o salário de

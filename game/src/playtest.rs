@@ -87,10 +87,16 @@ fn key(name: &str) -> Option<KeyCode> {
 
 fn press(code: KeyCode, buttons: &Query<(&Hotkey, &Action)>, game: &mut Game) -> bool {
     let modal = game.confirm.is_some() || game.drawer.is_some() || game.help;
-    match buttons
-        .iter()
-        .find(|(h, a)| h.0 == code && (!modal || matches!(a, Action::Accept(_) | Action::Dismiss)))
-    {
+    match buttons.iter().find(|(h, a)| {
+        h.0 == code
+            && (!modal
+                || matches!(
+                    a,
+                    Action::Accept(_)
+                        | Action::Dismiss
+                        | Action::Clube(uaifoot_core::PedidoClube::AlternarObservado { .. })
+                ))
+    }) {
         Some((_, a)) => {
             game.handle(a.clone());
             true

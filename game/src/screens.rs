@@ -1787,6 +1787,7 @@ fn help_overlay(p: P, f: &Fonts) {
                 ("Ctrl+K", "Buscar jogador, clube, técnico ou competição"),
                 ("Tab ↑ ↓", "Andar pelos botões e listas; Enter aciona"),
                 ("L K G V", "Seleção, Carreira, Configurações, Saves"),
+                ("W", "Observar o jogador da ficha aberta"),
                 ("F5", "Salvar"),
                 ("Backspace", "Voltar à tela anterior"),
                 ("Esc", "Fechar janela / salvar e sair"),
@@ -2788,6 +2789,7 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
             });
             p.spawn(row(8)).with_children(|p| {
                 badge(p, f, v.overall);
+                browse::watch_button(p, c, f, id, true);
                 status_pill(p, f, &v.status_tag);
                 for t in &v.traits {
                     pill(p, f, trait_name(t), ui::INFO());

@@ -8,6 +8,7 @@ pub mod career_rules;
 pub mod club_rules;
 pub mod competition;
 pub mod difficulty;
+pub mod finance_rules;
 pub mod laws;
 pub mod market_rules;
 pub mod player_rules;
@@ -27,6 +28,7 @@ pub use competition::{
     Tiebreaker, Turnos, WorldCupWindow, ZoneDef, ZoneKind,
 };
 pub use difficulty::{DifficultyPreset, Dificuldade, NEUTRO_BPS, escala_bps};
+pub use finance_rules::RegrasFinancas;
 pub use laws::{
     FaixaSegundos, LawsDef, ReviewablePlay, SubstitutionRules, TiebreakRules, TimeCountRules,
     VarConfig,
@@ -58,4 +60,7 @@ pub struct RuleSet {
     /// Épico 11: o mercado de jogadores; o pack não precisa dizer.
     #[serde(default)]
     pub mercado: RegrasMercado,
+    /// Épico 10: cotas, salários e crise; o pack antigo usa o padrão.
+    #[serde(default)]
+    pub financas: RegrasFinancas,
 }

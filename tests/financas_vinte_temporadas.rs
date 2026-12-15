@@ -21,9 +21,11 @@ const TETO_CRISE_BPS: usize = 500;
 /// Lento (minutos em `--release`): `cargo test --release -p uaifoot-cli --test
 /// financas_vinte_temporadas -- --ignored`. `UAIFOOT_TEMPORADAS` encurta.
 ///
-/// Hoje o pack de amostra para na virada de 2038 com
-/// `rollover.competition_not_finished: "eliminatorias-concacaf"`, também sem
-/// as finanças: até lá (11 temporadas) o teste passa.
+/// As 20 temporadas correm até o fim desde que as seleções repõem quem se
+/// aposenta (antes as da IA minguavam e a virada de 2038/2039 parava com
+/// `rollover.competition_not_finished`). Em 15/12/2026 a medida falha: 16 de
+/// 250 clubes em crise (teto 5%), todos da divisão 4, com os juros sobre o
+/// caixa negativo crescendo mais que a receita (balanceamento do épico 10).
 #[test]
 #[ignore = "20 temporadas: rodado à mão ou pelo job semanal"]
 fn ai_clubs_do_not_go_broke_across_twenty_seasons() -> Result<(), Box<dyn Error>> {
