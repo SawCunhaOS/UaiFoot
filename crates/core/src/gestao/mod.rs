@@ -3,6 +3,7 @@
 //! Tudo fica em [`Gestao`], um único campo do [`World`](crate::World), para que
 //! a fusão com outras trilhas mexa no mínimo de tipos existentes.
 
+pub mod amistosos;
 pub mod treino;
 
 use std::collections::BTreeMap;
@@ -45,6 +46,18 @@ pub enum PedidoClube {
     },
     /// Story 10.5: sobe o júnior ao profissional antes dos jogos do dia.
     PromoverJunior { clube: ClubId, jogador: PlayerId },
+    /// Story 10.6: marca um amistoso; `em_casa` diz o mando do `clube`.
+    MarcarAmistoso {
+        clube: ClubId,
+        adversario: ClubId,
+        data: crate::Date,
+        em_casa: bool,
+    },
+    /// Story 10.6: cancela um amistoso do clube ainda não jogado.
+    CancelarAmistoso {
+        clube: ClubId,
+        partida: crate::MatchId,
+    },
 }
 
 /// Escritas da gestão (AD-2), aplicadas só por [`aplicar`].
@@ -55,7 +68,15 @@ pub enum ComandoGestao {
         plano: Option<PlanoTreino>,
     },
     /// Soma os pontos de treino do dia na temporada corrente.
-    Treinar { jogador: PlayerId, pontos: [u16; 3] },
+    Treinar {
+        jogador: PlayerId,
+        pontos: [u16; 3],
+    },
+    /// Story 10.6: a partida do amistoso nasce com o próximo `MatchId`.
+    CriarAmistoso(Box<crate::Fixture>),
+    CancelarAmistoso {
+        partida: crate::MatchId,
+    },
 }
 
 impl ComandoGestao {
@@ -64,12 +85,18 @@ impl ComandoGestao {
         match self {
             Self::DefinirTreino { clube, .. } => clube.0,
             Self::Treinar { jogador, .. } => jogador.0,
+            Self::CriarAmistoso(f) => f.mandante.0,
+            Self::CancelarAmistoso { partida } => partida.0,
         }
     }
 }
 
 /// Confere o pedido ao entrar na fila: um inválido travaria o dia.
 pub fn validar(world: &World, pedido: &PedidoClube) -> Result<(), CoreError> {
+    validar_com(world, pedido, true)
+}
+
+fn validar_com(world: &World, pedido: &PedidoClube, na_entrada: bool) -> Result<(), CoreError> {
     match pedido {
         PedidoClube::DefinirTreino { clube, plano } => {
             let c = world.clubes.get(*clube)?;
@@ -92,12 +119,34 @@ pub fn validar(world: &World, pedido: &PedidoClube) -> Result<(), CoreError> {
             }
             Ok(())
         }
+        PedidoClube::MarcarAmistoso {
+            clube,
+            adversario,
+            data,
+            ..
+        } => amistosos::validar_marcacao(world, *clube, *adversario, *data, na_entrada),
+        PedidoClube::CancelarAmistoso { clube, partida } => {
+            amistosos::validar_cancelamento(world, *clube, *partida)
+        }
     }
+}
+
+/// Story 10.6: os amistosos na fila do usuário, `(clube, adversário, data)`.
+pub fn amistosos_na_fila(world: &World) -> impl Iterator<Item = (ClubId, ClubId, crate::Date)> {
+    world.comandos_do_usuario.iter().filter_map(|c| match c {
+        crate::UserCommand::Clube(PedidoClube::MarcarAmistoso {
+            clube,
+            adversario,
+            data,
+            ..
+        }) => Some((*clube, *adversario, *data)),
+        _ => None,
+    })
 }
 
 /// Os comandos que cumprem o pedido na etapa `ComandosDoUsuario`.
 pub fn comandos_do_pedido(world: &World, pedido: &PedidoClube) -> Vec<Command> {
-    if validar(world, pedido).is_err() {
+    if validar_com(world, pedido, false).is_err() {
         return Vec::new();
     }
     match pedido {
@@ -111,6 +160,25 @@ pub fn comandos_do_pedido(world: &World, pedido: &PedidoClube) -> Vec<Command> {
             clube: *clube,
             jogador: *jogador,
         }],
+        PedidoClube::MarcarAmistoso {
+            clube,
+            adversario,
+            data,
+            em_casa,
+        } => {
+            let (m, v) = if *em_casa {
+                (*clube, *adversario)
+            } else {
+                (*adversario, *clube)
+            };
+            let f = amistosos::partida(world, m, v, *data);
+            vec![Command::Gestao(ComandoGestao::CriarAmistoso(Box::new(f)))]
+        }
+        PedidoClube::CancelarAmistoso { partida, .. } => {
+            vec![Command::Gestao(ComandoGestao::CancelarAmistoso {
+                partida: *partida,
+            })]
+        }
     }
 }
 
@@ -138,6 +206,31 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), C
                 Some(p) => world.gestao.treinos.insert(clube, p),
                 None => world.gestao.treinos.remove(&clube),
             };
+        }
+        ComandoGestao::CriarAmistoso(f) => {
+            // a data já foi conferida na entrada; ocupada agora, o pedido some
+            if amistosos::ocupado(world, f.mandante, f.data)
+                || amistosos::ocupado(world, f.visitante, f.data)
+            {
+                return Ok(());
+            }
+            crate::apply(
+                world,
+                Command::Create {
+                    tmp: crate::TmpRef(0),
+                    entity: crate::NewEntity::Fixture(*f),
+                },
+            )?;
+        }
+        ComandoGestao::CancelarAmistoso { partida } => {
+            let f = world.partidas.get(partida)?;
+            if f.tipo != crate::TipoPartida::Amistoso || f.resultado.is_some() {
+                return Err(CoreError::AcaoInvalida {
+                    motivo: "não é amistoso a cancelar",
+                });
+            }
+            world.partidas.remove(partida);
+            world.delegacoes.escolhas.retain(|m| *m != partida);
         }
         ComandoGestao::Treinar { jogador, pontos } => {
             let temporada = world.season;

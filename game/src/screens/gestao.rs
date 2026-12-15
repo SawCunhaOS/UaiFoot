@@ -128,6 +128,7 @@ pub fn training(p: P, g: &Game, f: &Fonts) {
         }
     });
     base(p, g, f, v.clube);
+    amistosos(p, g, f);
 }
 
 /// A base sub-21: juniores e o botão Promover (story 10.5).
@@ -182,5 +183,64 @@ fn base(p: P, g: &Game, f: &Fonts, clube: uaifoot_core::ClubId) {
                 }
             });
         }
+    });
+}
+
+/// Amistosos (story 10.6): os marcados com Cancelar e sugestões de data livre
+/// contra clubes da mesma divisão.
+fn amistosos(p: P, g: &Game, f: &Fonts) {
+    let Some(c) = &g.career else { return };
+    let Some(v) = uaifoot_engine::views::amistosos_view(&c.session.sim_state().world) else {
+        return;
+    };
+    let dd = |d: uaifoot_core::Date| format!("{:02}/{:02}", d.day(), d.month());
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, "Amistosos");
+        for m in &v.marcados {
+            p.spawn(Node {
+                width: Val::Percent(100.0),
+                align_items: AlignItems::Center,
+                ..row(8)
+            })
+            .with_children(|p| {
+                let mando = if m.em_casa { "Casa" } else { "Fora" };
+                p.spawn(Node {
+                    flex_grow: 1.0,
+                    ..default()
+                })
+                .with_children(|p| {
+                    let t = format!("{} · {mando} vs {}", dd(m.data), m.adversario);
+                    ui::txt(p, &f.bold, 14.0, ui::TEXT, t);
+                });
+                let act = Action::Clube(PedidoClube::CancelarAmistoso {
+                    clube: v.clube,
+                    partida: m.partida,
+                });
+                button(p, f, Kind::Ghost, "Cancelar", act, None);
+            });
+        }
+        // ponytail: sugestões fixas (datas livres x clubes mais próximos da
+        // divisão); um seletor livre de data e adversário se a tela pedir
+        let datas = v.datas_livres.iter().skip(2).step_by(7).take(3);
+        let rivais = v.adversarios.iter().take(3);
+        label(p, f, "Marcar: data livre, em casa.");
+        p.spawn(row(6)).with_children(|p| {
+            for (d, a) in datas.zip(rivais) {
+                let act = Action::Clube(PedidoClube::MarcarAmistoso {
+                    clube: v.clube,
+                    adversario: a.0,
+                    data: *d,
+                    em_casa: true,
+                });
+                button(
+                    p,
+                    f,
+                    Kind::Chip,
+                    &format!("{} vs {}", dd(*d), a.1),
+                    act,
+                    None,
+                );
+            }
+        });
     });
 }

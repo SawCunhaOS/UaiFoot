@@ -61,3 +61,82 @@ pub fn treino_view(world: &World) -> Option<TreinoView> {
 #[cfg(test)]
 #[path = "gestao_tests.rs"]
 mod tests;
+
+/// Um amistoso marcado do clube do usuário.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AmistosoView {
+    pub partida: uaifoot_core::MatchId,
+    pub data: Date,
+    pub adversario: String,
+    pub em_casa: bool,
+}
+
+/// Story 10.6: o que o modal de amistoso precisa.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AmistososView {
+    pub clube: ClubId,
+    /// Os amistosos ainda por jogar.
+    pub marcados: Vec<AmistosoView>,
+    /// Os próximos 60 dias sem jogo do clube (nem pedido na fila).
+    pub datas_livres: Vec<Date>,
+    /// Os clubes do mundo: `(id, nome, divisão 1..=5)`, os da divisão do clube
+    /// primeiro, depois por distância de divisão e nome.
+    pub adversarios: Vec<(ClubId, String, u8)>,
+}
+
+pub fn amistosos_view(world: &World) -> Option<AmistososView> {
+    let clube = clube_do_usuario(world)?;
+    let nome = |c| super::competitions::nome_clube(world, c);
+    let marcados = world
+        .partidas
+        .iter()
+        .filter(|(_, f)| {
+            f.tipo == uaifoot_core::TipoPartida::Amistoso
+                && f.fase.is_none()
+                && f.resultado.is_none()
+                && f.data > world.data
+                && (f.mandante == clube || f.visitante == clube)
+        })
+        .map(|(id, f)| AmistosoView {
+            partida: id,
+            data: f.data,
+            em_casa: f.mandante == clube,
+            adversario: nome(if f.mandante == clube {
+                f.visitante
+            } else {
+                f.mandante
+            }),
+        })
+        .collect();
+    let fila: Vec<Date> = uaifoot_core::amistosos_na_fila(world)
+        .filter(|(c, a, _)| *c == clube || *a == clube)
+        .map(|(_, _, d)| d)
+        .collect();
+    let datas_livres = (1..=60)
+        .filter_map(|n| world.data.add_days(n).ok())
+        .filter(|d| {
+            !uaifoot_core::gestao::amistosos::ocupado(world, clube, *d) && !fila.contains(d)
+        })
+        .collect();
+    let regras = world.regras_carreira().ok();
+    let mut adversarios: Vec<_> = world
+        .clubes
+        .iter()
+        .filter(|(id, c)| *id != clube && c.selecao.is_none())
+        .map(|(id, c)| {
+            let d = regras.map_or(5, |r| uaifoot_core::divisao_do_clube(world, c, &r.ofertas));
+            (id, nome(id), d)
+        })
+        .collect();
+    let minha = match (world.clubes.get(clube), regras) {
+        (Ok(c), Some(r)) => uaifoot_core::divisao_do_clube(world, c, &r.ofertas),
+        _ => 5,
+    };
+    adversarios.sort_by_key(|a| (a.2.abs_diff(minha), a.2, a.1.clone()));
+    Some(AmistososView {
+        clube,
+        marcados,
+        datas_livres,
+        adversarios,
+    })
+}

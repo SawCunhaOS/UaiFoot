@@ -90,3 +90,47 @@ fn a_junior_is_promoted_before_the_next_day() -> TestResult {
     assert!(s.send(pedido(junior)).is_err());
     Ok(())
 }
+
+#[test]
+fn a_friendly_is_scheduled_played_off_the_table_and_cancellable() -> TestResult {
+    let mut s = jogo()?;
+    let v = amistosos_view(&s.sim_state().world).ok_or("sem clube")?;
+    let data = *v.datas_livres.get(5).ok_or("sem data")?;
+    let adversario = v
+        .adversarios
+        .iter()
+        .map(|a| a.0)
+        .find(|&a| !uaifoot_core::gestao::amistosos::ocupado(&s.sim_state().world, a, data))
+        .ok_or("sem adversário")?;
+    let marcar = |data| {
+        UserCommand::Clube(PedidoClube::MarcarAmistoso {
+            clube: v.clube,
+            adversario,
+            data,
+            em_casa: true,
+        })
+    };
+    // passado e repetido são recusados na entrada
+    assert!(s.send(marcar(s.sim_state().world.data)).is_err());
+    s.send(marcar(data))?;
+    assert!(s.send(marcar(data)).is_err());
+    s.advance()?;
+    let v = amistosos_view(&s.sim_state().world).ok_or("sem clube")?;
+    let m = v
+        .marcados
+        .iter()
+        .find(|m| m.data == data)
+        .ok_or("amistoso não marcado")?;
+    assert!(m.em_casa);
+    s.send(UserCommand::Clube(PedidoClube::CancelarAmistoso {
+        clube: v.clube,
+        partida: m.partida,
+    }))?;
+    s.advance()?;
+    let w = &s.sim_state().world;
+    assert!(w.partidas.get(m.partida).is_err());
+    let v = amistosos_view(w).ok_or("sem clube")?;
+    assert!(v.marcados.iter().all(|x| x.data != data));
+    assert!(v.datas_livres.contains(&data));
+    Ok(())
+}
