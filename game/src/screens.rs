@@ -818,12 +818,35 @@ fn world_event(kind: &str, subjects: &[String]) -> Option<(&'static str, String)
             format!("{club} bate o recorde de invencibilidade."),
         ),
         "classicoDisputado" => ("Clássico", format!("Clássico encerrado: {}.", pair())),
+        "premioConcedido" => (
+            "Prêmios",
+            format!(
+                "{club} leva o prêmio de {}.",
+                premio_nome(subjects.get(1).map_or("", String::as_str))
+            ),
+        ),
+        "craqueConquistado" => ("Prêmios", format!("{club} conquista o título de Craque.")),
         "viradaDeTemporada" => (
             "Temporada",
             "Temporada encerrada. Bola rolando em um novo ciclo.".into(),
         ),
         _ => return None,
     })
+}
+
+/// O nome de um tipo de premio (Story 14.3).
+fn premio_nome(chave: &str) -> &'static str {
+    match chave {
+        "tecnicoDoMes" => "Técnico do Mês",
+        "tecnicoDoAno" => "Melhor Técnico",
+        "tecnicoRevelacao" => "Técnico Revelação",
+        "melhorClube" => "Melhor Clube",
+        "melhorPais" => "Melhor País",
+        "melhorDaPosicao" => "Melhor da Posição",
+        "bolaDeOuro" => "Bola de Ouro",
+        "artilheiro" => "Artilharia",
+        _ => "Prêmio",
+    }
 }
 
 /// `(dd/mm, etiqueta, texto)`: seus resultados e os fatos do mundo, do mais novo.
@@ -1928,6 +1951,18 @@ fn inbox_text(c: &Career, item: &InboxItemDto) -> (&'static str, String) {
                 "Sem patrimônio para a taxa anual da licença: até {} pague, ou as propostas seguem vendo o nível abaixo. O pagamento sai assim que houver saldo.",
                 fmt_date(&item.deadline)
             ),
+        ),
+        InboxKindDto::CandidaturaRecusada => (
+            "Candidatura recusada",
+            item.offer
+                .as_ref()
+                .map(|o| {
+                    format!(
+                        "{} preferiu outro nome. Reputação, licença e títulos pesam na escolha.",
+                        o.club.name
+                    )
+                })
+                .unwrap_or_default(),
         ),
         #[allow(unreachable_patterns)]
         _ => ("Aviso", "Há uma novidade para você.".into()),
@@ -3253,8 +3288,215 @@ fn career(p: P, g: &Game, f: &Fonts) {
             }
         });
     });
+    attrs_card(p, c, f);
+    vacancies_card(p, c, f);
+    awards_card(p, c, f);
+    history_card(p, c, f);
     license_card(p, c, f);
     wealth_card(p, c, f);
+}
+
+/// Story 14.4: a carreira por decadas, temporada a temporada, e os recordes.
+fn history_card(p: P, c: &Career, f: &Fonts) {
+    let h = c.career_history();
+    sized_card(p, grow()).with_children(|p| {
+        overline(p, f, "Histórico de carreira");
+        if h.decadas.is_empty() {
+            label(
+                p,
+                f,
+                "Cada temporada encerrada entra aqui: clubes, campanha, títulos e prêmios.",
+            );
+            return;
+        }
+        for (k, v) in &h.recordes {
+            let nome = match *k {
+                "melhorAproveitamento" => "Melhor aproveitamento",
+                "melhorRanking" => "Melhor posição no ranking",
+                "maisTitulosNumAno" => "Mais títulos num ano",
+                "jogos" => "Jogos na carreira",
+                "titulos" => "Títulos na carreira",
+                _ => "Prêmios na carreira",
+            };
+            kv(p, f, nome, v.clone());
+        }
+        for d in &h.decadas {
+            overline(
+                p,
+                f,
+                format!(
+                    "Década de {} · {} jogos · {}% · {} título(s)",
+                    d.inicio,
+                    d.jogos,
+                    d.aproveitamento_bps / 100,
+                    d.titulos
+                ),
+            );
+            for t in d.temporadas.iter().take(10) {
+                let mut linha = format!(
+                    "{} · {}V {}E {}D · {}%",
+                    if t.vinculos.is_empty() {
+                        "Sem clube".to_owned()
+                    } else {
+                        t.vinculos.join(" / ")
+                    },
+                    t.vitorias,
+                    t.empates,
+                    t.derrotas,
+                    t.aproveitamento_bps / 100
+                );
+                if t.nota_media > 0 {
+                    linha += &format!(" · nota {},{:02}", t.nota_media / 100, t.nota_media % 100);
+                }
+                if t.posicao_ranking > 0 {
+                    linha += &format!(" · {}º no ranking", t.posicao_ranking);
+                }
+                kv(p, f, &t.temporada.to_string(), linha);
+                if !t.titulos.is_empty() {
+                    label(p, f, format!("Títulos: {}", t.titulos.join(", ")));
+                }
+                if !t.premios.is_empty() {
+                    let nomes: Vec<String> = t.premios.iter().map(award_line).collect();
+                    label(p, f, format!("Prêmios: {}", nomes.join(", ")));
+                }
+            }
+        }
+    });
+}
+
+/// FR-53: os cargos vagos e a candidatura.
+fn vacancies_card(p: P, c: &Career, f: &Fonts) {
+    let vagas = c.vacancies();
+    sized_card(p, grow()).with_children(|p| {
+        overline(p, f, "Vagas abertas");
+        if vagas.is_empty() {
+            label(
+                p,
+                f,
+                "Nenhum cargo vago agora. Demissões abrem vagas ao longo da temporada.",
+            );
+            return;
+        }
+        label(
+            p,
+            f,
+            "A resposta depende da sua reputação, da licença e do histórico de títulos e prêmios.",
+        );
+        for (id, nome, selecao, desde) in vagas.iter().take(10) {
+            p.spawn(row(10)).with_children(|p| {
+                if *selecao {
+                    pill(p, f, "Seleção", ui::WARN);
+                }
+                browse::club_link(p, f, *id, nome);
+                label(p, f, format!("vaga desde {desde}"));
+                button(
+                    p,
+                    f,
+                    Kind::Chip,
+                    "Candidatar-se",
+                    Action::ApplyVacancy(*id),
+                    None,
+                );
+            });
+        }
+    });
+}
+
+/// O texto de um premio: tipo, posicao ou competicao e mes.
+fn award_line(a: &uaifoot_engine::views::PremioView) -> String {
+    let mut t = premio_nome(a.tipo).to_owned();
+    if let Some(pos) = a.posicao {
+        t = format!("Melhor {pos:?}");
+    }
+    if let Some(c) = &a.competicao {
+        t = format!("{t} · {c}");
+    }
+    if a.mes > 0 {
+        t = format!("{t} ({:02}/{})", a.mes, a.temporada);
+    } else {
+        t = format!("{t} {}", a.temporada);
+    }
+    t
+}
+
+/// Story 14.3: galeria de trofeus do usuario e os premios do mundo.
+fn awards_card(p: P, c: &Career, f: &Fonts) {
+    let meus = c.awards(true);
+    let todos = c.awards(false);
+    p.spawn(Node {
+        align_items: AlignItems::Start,
+        ..row(18)
+    })
+    .with_children(|p| {
+        sized_card(p, grow()).with_children(|p| {
+            overline(p, f, "Galeria de troféus");
+            if meus.is_empty() {
+                label(
+                    p,
+                    f,
+                    "Nenhum prêmio ainda. Técnico do mês sai todo dia 1; os anuais, na virada.",
+                );
+            }
+            // os titulos da carreira antes dos premios
+            let h = c.career_history();
+            for t in h.decadas.iter().flat_map(|d| &d.temporadas) {
+                for nome in &t.titulos {
+                    p.spawn(row(8)).with_children(|p| {
+                        pill(p, f, "Título", ui::ACCENT);
+                        strong(p, f, format!("{nome} {}", t.temporada));
+                    });
+                }
+            }
+            for a in meus.iter().take(12) {
+                p.spawn(row(8)).with_children(|p| {
+                    pill(p, f, "Troféu", ui::WARN);
+                    strong(p, f, award_line(a));
+                });
+            }
+        });
+        sized_card(p, grow()).with_children(|p| {
+            overline(p, f, "Prêmios do futebol");
+            if todos.is_empty() {
+                label(
+                    p,
+                    f,
+                    "O histórico de premiações começa no fim do primeiro mês.",
+                );
+            }
+            for a in todos.iter().take(14) {
+                let quem = match &a.vinculo {
+                    Some(v) => format!("{} ({v})", a.vencedor),
+                    None => a.vencedor.clone(),
+                };
+                kv(p, f, &award_line(a), quem);
+            }
+        });
+    });
+}
+
+/// Story 14.1: os seis atributos, que sobem na virada com jogos e titulos.
+fn attrs_card(p: P, c: &Career, f: &Fonts) {
+    let Some(attrs) = c.coach_attrs() else { return };
+    sized_card(p, grow()).with_children(|p| {
+        overline(p, f, "Atributos do técnico");
+        for (k, v) in attrs {
+            let nome = match k {
+                "tatica" => "Tática",
+                "leitura_de_jogo" => "Leitura de jogo",
+                "motivacao" => "Motivação",
+                "gestao_de_elenco" => "Gestão de elenco",
+                "desenvolvimento" => "Desenvolvimento",
+                _ => "Negociação",
+            };
+            kv(p, f, nome, format!("{v} / 20"));
+            ui::meter(p, v.saturating_mul(5), ui::ACCENT);
+        }
+        label(
+            p,
+            f,
+            "Jogos e títulos da temporada viram pontos na virada; cursos de licença somam mais.",
+        );
+    });
 }
 
 /// Story 14.2: licenca, curso em andamento e a inscricao no proximo.
@@ -3276,7 +3518,10 @@ fn license_card(p: P, c: &Career, f: &Fonts) {
             label(p, f, "Até pagar, as propostas consideram o nível abaixo.");
         }
         match (curso, l.proxima()) {
-            (Some((d, fim)), _) => kv(p, f, "Curso em andamento", format!("{} até {fim}", nome(d))),
+            (Some((d, fim)), _) => {
+                kv(p, f, "Curso em andamento", format!("{} até {fim}", nome(d)));
+                label(p, f, "Em dia de aula, o auxiliar comanda o jogo do clube.");
+            }
             (None, Some(prox)) => button(
                 p,
                 f,

@@ -376,6 +376,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 43 (Epico 14: 14.1, 14.3, 14.4, FR-53 e extras da 14.2, junto com
+/// a v42): `EvolucaoRules`, `PremiosRules`, `CandidaturaRules`,
+/// `World::premiacoes` e `historico_carreira`, `UserCommand::Candidatar`,
+/// `DelegationReason::CursoDeLicenca` e a licenca minima nos packs; o dourado
+/// e o hash da sessao com virada foram regenerados de proposito.
+///
 /// Versao 42 (Epico 13, junto com a v41): `World::clubes_estrangeiros`,
 /// `EntrySource` com as fontes continentais, `Confederation` em
 /// `uaifoot-rules`, `Command::CreditarTitulo` e as continentais no pack; o

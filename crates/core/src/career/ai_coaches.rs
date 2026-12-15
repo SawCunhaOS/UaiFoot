@@ -234,6 +234,11 @@ fn preencher_vagas(
                 continue;
             }
         }
+        // FR-53: a vaga fica aberta a candidatura antes de a IA a preencher
+        let espera = world.regras_carreira()?.candidatura.espera_dias;
+        if hoje < vaga.desde.add_days(i32::from(espera))? {
+            continue;
+        }
         let escolhido = livres
             .iter()
             .filter(|id| !usados.contains(id))

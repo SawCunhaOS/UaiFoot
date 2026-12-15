@@ -34,6 +34,105 @@ pub struct RegrasCarreira {
     /// Cursos e taxa anual da licenca, pagos do patrimonio do tecnico.
     #[serde(default)]
     pub licenca: LicencaRules,
+    /// Evolucao anual dos atributos do tecnico (Story 14.1).
+    #[serde(default)]
+    pub evolucao: EvolucaoRules,
+    /// Premios mensais e anuais (Story 14.3).
+    #[serde(default)]
+    pub premios: PremiosRules,
+    /// Candidatura a vagas abertas (FR-53).
+    #[serde(default)]
+    pub candidatura: CandidaturaRules,
+}
+
+/// Candidatura a vagas abertas de clube e selecao (FR-53).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct CandidaturaRules {
+    /// Dias que a vaga fica aberta a candidatura antes de a IA a preencher;
+    /// `0` = a IA contrata no dia.
+    pub espera_dias: u16,
+    /// Pontos de reputacao que cada titulo da carreira soma a candidatura.
+    pub bonus_por_titulo: u16,
+    /// Pontos de reputacao que cada premio do tecnico soma.
+    pub bonus_por_premio: u16,
+    /// Dias que o aviso de recusa fica na Caixa de entrada.
+    pub aviso_prazo_dias: u16,
+}
+
+impl Default for CandidaturaRules {
+    fn default() -> Self {
+        Self {
+            espera_dias: 0,
+            bonus_por_titulo: 200,
+            bonus_por_premio: 100,
+            aviso_prazo_dias: 7,
+        }
+    }
+}
+
+/// Premios de tecnicos, clubes, paises e jogadores (Story 14.3, FR-34). Tudo
+/// inteiro; medias em centesimos e forca em pontos-base.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct PremiosRules {
+    /// Quanto um titulo vale, em pontos de jogo (3 por vitoria), na nota de
+    /// tecnicos, clubes e paises.
+    pub titulo_pontos: u32,
+    /// Temporadas no ranking ate as quais o tecnico concorre a revelacao.
+    pub revelacao_max_temporadas: u8,
+    /// Jogos avaliados minimos para concorrer aos premios de jogador.
+    pub jogador_min_jogos: u16,
+    /// Titulo de Craque: forca efetiva na posicao natural, em pontos-base.
+    pub craque_forca_bps: u16,
+    /// Titulo de Craque: media da temporada, em centesimos...
+    pub craque_media: u16,
+    /// ... com ao menos estes jogos avaliados.
+    pub craque_min_jogos: u16,
+}
+
+impl Default for PremiosRules {
+    fn default() -> Self {
+        Self {
+            titulo_pontos: 30,
+            revelacao_max_temporadas: 3,
+            jogador_min_jogos: 10,
+            craque_forca_bps: 8_500,
+            craque_media: 800,
+            craque_min_jogos: 15,
+        }
+    }
+}
+
+/// Evolucao dos atributos do tecnico com a experiencia (Story 14.1, FR-34):
+/// na virada, cada tecnico ganha pontos pelos jogos e titulos da temporada.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct EvolucaoRules {
+    /// Jogos dirigidos na temporada que valem um ponto de atributo.
+    pub jogos_por_ponto: u16,
+    /// Pontos de atributo por titulo da temporada.
+    pub pontos_por_titulo: u8,
+    /// Teto de cada atributo.
+    pub teto: u8,
+}
+
+impl Default for EvolucaoRules {
+    fn default() -> Self {
+        Self {
+            jogos_por_ponto: 20,
+            pontos_por_titulo: 1,
+            teto: 20,
+        }
+    }
+}
+
+impl EvolucaoRules {
+    /// Os pontos de uma temporada com `jogos` dirigidos e `titulos`.
+    pub fn pontos(&self, jogos: u16, titulos: u16) -> u16 {
+        (jogos / self.jogos_por_ponto.max(1))
+            .saturating_add(titulos.saturating_mul(u16::from(self.pontos_por_titulo)))
+    }
 }
 
 /// Um valor inteiro por nivel de licenca.
@@ -76,6 +175,10 @@ pub struct LicencaRules {
     /// Licenca minima (nivel) para receber proposta de cada divisao; divisao
     /// ausente nao exige nada.
     pub minima_por_divisao: BTreeMap<u8, u8>,
+    /// Dias entre as aulas do curso, contados para tras a partir da
+    /// conclusao; nesses dias o auxiliar comanda o jogo do clube. `0` = sem
+    /// ausencia.
+    pub curso_ausencia_dias: u16,
 }
 
 impl Default for LicencaRules {
@@ -102,6 +205,7 @@ impl Default for LicencaRules {
             curso_pontos_atributo: 1,
             aviso_prazo_dias: 30,
             minima_por_divisao: BTreeMap::new(),
+            curso_ausencia_dias: 30,
         }
     }
 }

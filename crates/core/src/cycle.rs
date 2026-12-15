@@ -198,6 +198,10 @@ impl System for UserCommands {
             UserCommand::InscreverCurso => crate::curso_disponivel(world, crate::Money::ZERO)
                 .map(|_| vec![Command::IniciarCurso])
                 .unwrap_or_default(),
+            // conferida ao entrar na fila; vaga que fechou some sem efeito
+            UserCommand::Candidatar(cargo) => {
+                crate::career::candidatura::candidatura(world, *cargo).unwrap_or_default()
+            }
             // conferida ao entrar na fila; o que a regra recusar agora some
             UserCommand::Convocar(lista) => comandos_convocar(world, lista).unwrap_or_default(),
         });

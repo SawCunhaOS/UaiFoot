@@ -526,6 +526,10 @@ impl System for Virada {
             kind: GameEventKind::ViradaDeTemporada,
         }];
         commands.extend(run_virada(world, self.seed)?);
+        // Epico 14: evolucao, premios e historico do tecnico
+        commands.extend(crate::career::experiencia::comandos_da_virada(
+            world, self.seed,
+        )?);
         Ok(commands)
     }
 }

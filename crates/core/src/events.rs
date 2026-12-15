@@ -5,7 +5,7 @@ use uaifoot_rules::ReviewablePlay;
 
 use crate::{
     ClubId, CoachId, CompetitionId, Date, InboxItemId, InboxOptionId, MatchId, Money, PlayCall,
-    PlayerId, Reacao, ShootoutKickRecord, VarReviewMode,
+    PlayerId, Premio, Reacao, ShootoutKickRecord, VarReviewMode,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -206,6 +206,12 @@ pub enum GameEventKind {
         clube: ClubId,
         jogos: u16,
     },
+    /// Story 14.3: premio mensal ou anual.
+    PremioConcedido(Premio),
+    /// Story 14.3: o atleta ganhou o titulo permanente de Craque.
+    CraqueConquistado {
+        jogador: PlayerId,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -260,6 +266,8 @@ pub enum EventKind {
     RecordeDeGoleada,
     RecordeDeArtilheiro,
     RecordeDeInvencibilidade,
+    PremioConcedido,
+    CraqueConquistado,
 }
 
 impl GameEventKind {
@@ -314,6 +322,7 @@ impl GameEventKind {
             | Self::RecordeDeGoleada { .. }
             | Self::RecordeDeArtilheiro { .. }
             | Self::RecordeDeInvencibilidade { .. } => None,
+            Self::PremioConcedido(_) | Self::CraqueConquistado { .. } => None,
         }
     }
 
@@ -397,6 +406,8 @@ impl GameEventKind {
             Self::RecordeDeGoleada { .. } => EventKind::RecordeDeGoleada,
             Self::RecordeDeArtilheiro { .. } => EventKind::RecordeDeArtilheiro,
             Self::RecordeDeInvencibilidade { .. } => EventKind::RecordeDeInvencibilidade,
+            Self::PremioConcedido(_) => EventKind::PremioConcedido,
+            Self::CraqueConquistado { .. } => EventKind::CraqueConquistado,
         }
     }
 }

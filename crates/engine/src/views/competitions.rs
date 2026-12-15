@@ -166,6 +166,32 @@ pub(super) fn nome_clube(world: &World, c: ClubId) -> String {
     nome(world, world.clubes.get(c).ok().map(|x| x.nome), c.0)
 }
 
+/// O nome de quem ganhou um premio (Story 14.3).
+pub(super) fn nome_premiado(world: &World, p: uaifoot_core::Premiado) -> String {
+    use uaifoot_core::Premiado as P;
+    match p {
+        P::Tecnico(k) => nome(world, world.tecnicos.get(k).ok().map(|x| x.nome), k.0),
+        P::Clube(k) => nome_clube(world, k),
+        P::Pais(n) => nome(world, world.selecoes.get(n).ok().map(|x| x.nome), n.0),
+        P::Jogador(j) => nome(world, world.jogadores.get(j).ok().map(|x| x.nome), j.0),
+    }
+}
+
+/// A chave `camelCase` do tipo de premio; a UI da o texto.
+pub(super) fn chave_premio(t: uaifoot_core::TipoPremio) -> &'static str {
+    use uaifoot_core::TipoPremio as T;
+    match t {
+        T::TecnicoDoMes => "tecnicoDoMes",
+        T::TecnicoDoAno => "tecnicoDoAno",
+        T::TecnicoRevelacao => "tecnicoRevelacao",
+        T::MelhorClube => "melhorClube",
+        T::MelhorPais => "melhorPais",
+        T::MelhorDaPosicao(_) => "melhorDaPosicao",
+        T::BolaDeOuro => "bolaDeOuro",
+        T::Artilheiro(_) => "artilheiro",
+    }
+}
+
 fn confronto(world: &World, c: &Confronto) -> Result<TieView, EngineError> {
     let leg = |partida| -> Result<_, EngineError> {
         let f = world.partidas.get(partida)?;

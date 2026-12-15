@@ -5,12 +5,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Attributes, Atuacao, BoardPressureState, CallupAssignment, ClubId, Coach, CoachId,
-    ComandoAoVivo, CompetitionId, ContractId, CoreError, Date, Delegacoes, DiaAberto, EntityId,
-    Escalacao, EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent, GameEventKind,
-    InboxItem, InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult, Money, NationId,
-    Negociacao, OpcaoAjustavel, OrigemLancamento, Player, PlayerId, PlayerMatchRating,
-    SeasonReport, Stadium, StadiumId, SystemTag, TaxaPendente, Termos, TmpRef, VacancyReason,
-    VagasContinentais, World,
+    ComandoAoVivo, CompetitionId, ContractId, CoreError, Date, Delegacoes, DiaAberto, EmployerKind,
+    EntityId, Escalacao, EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent,
+    GameEventKind, InboxItem, InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult,
+    Money, NationId, Negociacao, OpcaoAjustavel, OrigemLancamento, Player, PlayerId,
+    PlayerMatchRating, Premio, SeasonReport, Stadium, StadiumId, SystemTag, TaxaPendente,
+    TemporadaCarreira, Termos, TmpRef, VacancyReason, VagasContinentais, World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -76,6 +76,9 @@ pub enum UserCommand {
     /// Story 14.2: inscreve o tecnico no curso da proxima licenca, pago do
     /// patrimonio. Variante nova vai no fim.
     InscreverCurso,
+    /// FR-53: candidata o tecnico ao cargo vago; a resposta chega na Caixa de
+    /// entrada.
+    Candidatar(EmployerKind),
 }
 
 /// Entidade existente ou criada antes no mesmo lote pelo mesmo [`SystemTag`].
@@ -375,6 +378,15 @@ pub enum Command {
     DefinirRecordes(Box<crate::RecordsBook>),
     /// Story 13.5: um titulo continental no ranking do tecnico campeao.
     CreditarTitulo { coach: CoachId, temporada: u16 },
+    /// Story 14.1: pontos de atributo da temporada, cada um no atributo mais
+    /// baixo abaixo do teto.
+    EvoluirTecnico { coach: CoachId, pontos: u16 },
+    /// Story 14.3: grava o premio no historico permanente.
+    RegistrarPremio(Premio),
+    /// Story 14.3: o titulo permanente de Craque.
+    ConcederCraque { jogador: PlayerId },
+    /// Story 14.4: o resumo da temporada no historico de carreira.
+    RegistrarTemporadaCarreira(Box<TemporadaCarreira>),
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -453,6 +465,10 @@ pub enum CommandKindTag {
     ConcluirCurso,
     DefinirRecordes,
     CreditarTitulo,
+    EvoluirTecnico,
+    RegistrarPremio,
+    ConcederCraque,
+    RegistrarTemporadaCarreira,
 }
 
 impl Command {
@@ -530,6 +546,10 @@ impl Command {
             Self::ConcluirCurso => CommandKindTag::ConcluirCurso,
             Self::DefinirRecordes(_) => CommandKindTag::DefinirRecordes,
             Self::CreditarTitulo { .. } => CommandKindTag::CreditarTitulo,
+            Self::EvoluirTecnico { .. } => CommandKindTag::EvoluirTecnico,
+            Self::RegistrarPremio(_) => CommandKindTag::RegistrarPremio,
+            Self::ConcederCraque { .. } => CommandKindTag::ConcederCraque,
+            Self::RegistrarTemporadaCarreira(_) => CommandKindTag::RegistrarTemporadaCarreira,
         }
     }
 
@@ -571,6 +591,7 @@ impl Command {
             | Self::DeltaReputacaoTecnico { coach, .. }
             | Self::DeltaSalarioMercado { coach, .. }
             | Self::CreditarTitulo { coach, .. } => coach.0,
+            | Self::EvoluirTecnico { coach, .. } => coach.0,
             Self::DefinirConfiancaDiretoria { contrato, .. } => contrato.0,
             Self::AbrirVagaSelecao { nacao, .. }
             | Self::ContratarTecnicoSelecao { nacao, .. }
@@ -578,7 +599,8 @@ impl Command {
             Self::EscolherClube { clube } => clube.0,
             Self::EvoluirJogador { jogador, .. }
             | Self::AposentarJogador { jogador }
-            | Self::PromoverJunior { jogador, .. } => jogador.0,
+            | Self::PromoverJunior { jogador, .. }
+            | Self::ConcederCraque { jogador } => jogador.0,
             Self::CriarRegen { clube, .. } => clube.map_or(0, |c| c.0),
             Self::RegistrarConvocacao(a) => a.nation.0,
             Self::DefinirOpcao(_)
@@ -604,7 +626,9 @@ impl Command {
             | Self::LancarPatrimonio { .. }
             | Self::SuspenderLicenca(_)
             | Self::IniciarCurso
-            | Self::ConcluirCurso => 0,
+            | Self::ConcluirCurso
+            | Self::RegistrarPremio(_)
+            | Self::RegistrarTemporadaCarreira(_) => 0,
         }
     }
 }

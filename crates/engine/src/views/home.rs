@@ -12,7 +12,7 @@ use uaifoot_core::{
 };
 
 use crate::dto::{Escudo, EscudoCores, PadraoVisual, event_kind_to_key, format_date};
-use crate::views::competitions::nome_clube;
+use crate::views::competitions::{chave_premio, nome_clube, nome_premiado};
 use crate::views::feed::{FeedRequest, feed_view};
 use crate::views::league_table_view;
 
@@ -339,7 +339,20 @@ fn feed_item(world: &World, e: &GameEvent) -> FeedItemDto {
             nome_clube(world, f.mandante),
             nome_clube(world, f.visitante),
         ],
+        // premios: o vencedor e o tipo
         (None, None) => match e.kind {
+            GameEventKind::PremioConcedido(p) => {
+                vec![
+                    nome_premiado(world, p.vencedor),
+                    chave_premio(p.tipo).to_owned(),
+                ]
+            }
+            GameEventKind::CraqueConquistado { jogador } => {
+                vec![nome_premiado(
+                    world,
+                    uaifoot_core::Premiado::Jogador(jogador),
+                )]
+            }
             GameEventKind::RecordeDeGoleada { clube, .. }
             | GameEventKind::RecordeDeArtilheiro { clube, .. }
             | GameEventKind::RecordeDeInvencibilidade { clube, .. } => {

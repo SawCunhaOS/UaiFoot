@@ -35,6 +35,10 @@ pub use career::{
     resignation, salario_de, termos_de, validar_ficha, validar_vinculo,
 };
 pub use career::{
+    Campanha, Premiacoes, Premiado, Premio, TemporadaCarreira, TipoPremio, VagaAberta, campanha,
+    campanhas, candidatura, premios_anuais, tecnico_do_mes, vagas_abertas,
+};
+pub use career::{
     CursoLicenca, Lancamento, OrigemLancamento, Patrimonio, TaxaPendente, comandos_patrimonio,
     curso_disponivel, despesas_na_fila, exigir_saldo, licenca_basta, licenca_efetiva,
     parcela_mensal,

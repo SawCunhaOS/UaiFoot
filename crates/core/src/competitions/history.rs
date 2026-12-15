@@ -96,7 +96,7 @@ pub fn plan_compaction(history: &SeasonArchive, completed_year: u16) -> Vec<Comm
 
 /// A temporada que termina, como entra no arquivo. `seed` e a dos sorteios de
 /// desempate.
-pub(super) fn encerrar_temporada(
+pub(crate) fn encerrar_temporada(
     world: &World,
     seed: u64,
     temporada: u16,

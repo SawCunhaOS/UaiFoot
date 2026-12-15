@@ -16,6 +16,7 @@ use uaifoot_core::{
 
 use crate::EngineError;
 use crate::dto::{ModoJogoDto, MoneyCents, format_date};
+use crate::views::competitions::{chave_premio, nome_premiado};
 use crate::views::home::{HomeClubDto, club_dto};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -94,6 +95,223 @@ pub fn carreira_view(world: &World) -> CarreiraView {
         pode_pedir_renovacao: multa_saida.is_some()
             && coach.is_some_and(|c| !renovacao_aberta(world, c)),
     }
+}
+
+/// Um premio do historico permanente (Story 14.3).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PremioView {
+    pub temporada: u16,
+    /// `1..=12` no tecnico do mes; `0` nos anuais.
+    pub mes: u8,
+    /// `tecnicoDoMes`, `tecnicoDoAno`, `tecnicoRevelacao`, `melhorClube`,
+    /// `melhorPais`, `melhorDaPosicao`, `bolaDeOuro` ou `artilheiro`.
+    pub tipo: &'static str,
+    /// A posicao do `melhorDaPosicao`.
+    pub posicao: Option<uaifoot_core::rules::Position>,
+    /// A competicao do `artilheiro`.
+    pub competicao: Option<String>,
+    pub vencedor: String,
+    pub vinculo: Option<String>,
+    pub metrica: i64,
+    /// Do tecnico do usuario: entra na galeria de trofeus.
+    pub do_usuario: bool,
+}
+
+/// Os premios, do mais recente; `quem` filtra por entidade (vencedor ou
+/// vinculo) e `temporada` por ano.
+pub fn premios_view(
+    world: &World,
+    quem: Option<uaifoot_core::Premiado>,
+    temporada: Option<u16>,
+) -> Vec<PremioView> {
+    use uaifoot_core::{Premiado, TipoPremio};
+    let usuario = world.tecnico_do_usuario().map(Premiado::Tecnico);
+    world
+        .premiacoes
+        .historico
+        .iter()
+        .rev()
+        .filter(|p| quem.is_none_or(|q| p.vencedor == q || p.vinculo == Some(q)))
+        .filter(|p| temporada.is_none_or(|t| p.temporada == t))
+        .map(|p| PremioView {
+            temporada: p.temporada,
+            mes: p.mes,
+            tipo: chave_premio(p.tipo),
+            posicao: match p.tipo {
+                TipoPremio::MelhorDaPosicao(pos) => Some(pos),
+                _ => None,
+            },
+            competicao: match p.tipo {
+                TipoPremio::Artilheiro(c) => {
+                    world.competicoes.get(c).ok().map(|x| x.def.nome.clone())
+                }
+                _ => None,
+            },
+            vencedor: nome_premiado(world, p.vencedor),
+            vinculo: p.vinculo.map(|v| nome_premiado(world, v)),
+            metrica: p.metrica,
+            do_usuario: Some(p.vencedor) == usuario,
+        })
+        .collect()
+}
+
+/// Uma temporada do historico de carreira (Story 14.4).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TemporadaCarreiraView {
+    pub temporada: u16,
+    /// Clubes e selecoes da temporada.
+    pub vinculos: Vec<String>,
+    pub jogos: u16,
+    pub vitorias: u16,
+    pub empates: u16,
+    pub derrotas: u16,
+    pub aproveitamento_bps: u16,
+    /// Centesimos; `0` sem notas.
+    pub nota_media: u16,
+    pub titulos: Vec<String>,
+    /// `0` sem ranking.
+    pub posicao_ranking: u32,
+    /// Os premios do tecnico no ano.
+    pub premios: Vec<PremioView>,
+}
+
+/// Uma decada da carreira, da mais recente.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DecadaView {
+    /// O primeiro ano (`2020`).
+    pub inicio: u16,
+    pub temporadas: Vec<TemporadaCarreiraView>,
+    pub jogos: u32,
+    pub titulos: usize,
+    pub aproveitamento_bps: u16,
+}
+
+/// O historico de carreira por decadas e os recordes (Story 14.4).
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct HistoricoCarreiraView {
+    pub decadas: Vec<DecadaView>,
+    /// `(recorde, valor)`, em ordem fixa; vazio sem temporada encerrada.
+    pub recordes: Vec<(&'static str, String)>,
+}
+
+fn aproveitamento(v: u32, e: u32, j: u32) -> u16 {
+    if j == 0 {
+        return 0;
+    }
+    u16::try_from((v * 3 + e) * 10_000 / (j * 3)).unwrap_or(10_000)
+}
+
+/// Projecao pura do historico de carreira do tecnico do usuario.
+pub fn historico_carreira_view(world: &World) -> HistoricoCarreiraView {
+    let Some(coach) = world.tecnico_do_usuario() else {
+        return HistoricoCarreiraView::default();
+    };
+    let premios = premios_view(world, Some(uaifoot_core::Premiado::Tecnico(coach)), None);
+    let temporadas: Vec<TemporadaCarreiraView> = world
+        .historico_carreira
+        .iter()
+        .rev()
+        .map(|t| TemporadaCarreiraView {
+            temporada: t.temporada,
+            vinculos: t
+                .vinculos
+                .iter()
+                .map(|e| match *e {
+                    EmployerKind::Clube(k) => {
+                        nome_premiado(world, uaifoot_core::Premiado::Clube(k))
+                    }
+                    EmployerKind::Selecao(n) => {
+                        nome_premiado(world, uaifoot_core::Premiado::Pais(n))
+                    }
+                })
+                .collect(),
+            jogos: t.jogos,
+            vitorias: t.vitorias,
+            empates: t.empates,
+            derrotas: t.derrotas,
+            aproveitamento_bps: t.aproveitamento_bps(),
+            nota_media: t.nota_media,
+            titulos: t
+                .titulos
+                .iter()
+                .map(|&c| {
+                    world
+                        .competicoes
+                        .get(c)
+                        .map_or_else(|_| format!("#{}", c.0), |x| x.def.nome.clone())
+                })
+                .collect(),
+            posicao_ranking: t.posicao_ranking,
+            premios: premios
+                .iter()
+                .filter(|p| p.temporada == t.temporada)
+                .cloned()
+                .collect(),
+        })
+        .collect();
+    let mut recordes = Vec::new();
+    if let Some(m) = temporadas
+        .iter()
+        .filter(|t| t.jogos > 0)
+        .max_by_key(|t| (t.aproveitamento_bps, t.temporada))
+    {
+        recordes.push((
+            "melhorAproveitamento",
+            format!("{}% em {}", m.aproveitamento_bps / 100, m.temporada),
+        ));
+    }
+    if let Some(m) = temporadas
+        .iter()
+        .filter(|t| t.posicao_ranking > 0)
+        .min_by_key(|t| (t.posicao_ranking, std::cmp::Reverse(t.temporada)))
+    {
+        recordes.push((
+            "melhorRanking",
+            format!("{}º em {}", m.posicao_ranking, m.temporada),
+        ));
+    }
+    if let Some(m) = temporadas
+        .iter()
+        .filter(|t| !t.titulos.is_empty())
+        .max_by_key(|t| (t.titulos.len(), t.temporada))
+    {
+        recordes.push((
+            "maisTitulosNumAno",
+            format!("{} em {}", m.titulos.len(), m.temporada),
+        ));
+    }
+    if !temporadas.is_empty() {
+        let jogos: u32 = temporadas.iter().map(|t| u32::from(t.jogos)).sum();
+        let titulos: usize = temporadas.iter().map(|t| t.titulos.len()).sum();
+        recordes.push(("jogos", jogos.to_string()));
+        recordes.push(("titulos", titulos.to_string()));
+        recordes.push(("premios", premios.len().to_string()));
+    }
+    let mut decadas: Vec<DecadaView> = Vec::new();
+    for t in temporadas {
+        let inicio = t.temporada / 10 * 10;
+        if decadas.last().is_none_or(|d| d.inicio != inicio) {
+            decadas.push(DecadaView {
+                inicio,
+                temporadas: Vec::new(),
+                jogos: 0,
+                titulos: 0,
+                aproveitamento_bps: 0,
+            });
+        }
+        if let Some(d) = decadas.last_mut() {
+            d.temporadas.push(t);
+        }
+    }
+    for d in &mut decadas {
+        let soma = |f: fn(&TemporadaCarreiraView) -> u16| -> u32 {
+            d.temporadas.iter().map(|t| u32::from(f(t))).sum()
+        };
+        d.jogos = soma(|t| t.jogos);
+        d.aproveitamento_bps = aproveitamento(soma(|t| t.vitorias), soma(|t| t.empates), d.jogos);
+        d.titulos = d.temporadas.iter().map(|t| t.titulos.len()).sum();
+    }
+    HistoricoCarreiraView { decadas, recordes }
 }
 
 /// Uma linha do extrato do tecnico; `amount` positivo e credito.
@@ -1097,6 +1315,46 @@ mod tests {
         )?;
         let v = carreira_view(&w);
         assert!(v.pode_pedir_demissao && !v.pode_pedir_renovacao);
+        Ok(())
+    }
+
+    #[test]
+    fn historico_de_carreira_por_decadas_com_recordes() -> Result<(), CoreError> {
+        let mut w = sample_game()
+            .map_err(|_| CoreError::InvalidRange)?
+            .sim_state()
+            .world
+            .clone();
+        if w.tecnico_do_usuario().is_none() {
+            let id = w.tecnicos.iter().next().map(|(id, _)| id);
+            let id = id.ok_or(CoreError::InvalidRange)?;
+            w.tecnicos.get_mut(id)?.controle = uaifoot_core::Controle::Usuario;
+        }
+        for (temporada, v, posicao) in [(2027, 10, 8), (2029, 20, 3), (2031, 5, 0)] {
+            w.historico_carreira.push(uaifoot_core::TemporadaCarreira {
+                temporada,
+                jogos: 30,
+                vitorias: v,
+                empates: 0,
+                derrotas: 30 - v,
+                posicao_ranking: posicao,
+                ..Default::default()
+            });
+        }
+        let h = historico_carreira_view(&w);
+        let decadas: Vec<(u16, usize, u32)> = h
+            .decadas
+            .iter()
+            .map(|d| (d.inicio, d.temporadas.len(), d.jogos))
+            .collect();
+        assert_eq!(decadas, [(2030, 1, 30), (2020, 2, 60)]);
+        assert_eq!(h.decadas[1].temporadas[0].temporada, 2029);
+        assert_eq!(h.decadas[1].aproveitamento_bps, 5_000);
+        assert_eq!(
+            h.recordes[0],
+            ("melhorAproveitamento", "66% em 2029".to_owned())
+        );
+        assert_eq!(h.recordes[1], ("melhorRanking", "3º em 2029".to_owned()));
         Ok(())
     }
 

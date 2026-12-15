@@ -348,7 +348,7 @@ export type InboxItemDto = {
 };
 
 /**  Que decisao o item pede (a UI so traduz). */
-export type InboxKindDto = "proposta" | "contrato" | "diretoria" | "delegacao" | "conviteSelecao" | "convocacao" | "taxaLicenca";
+export type InboxKindDto = "proposta" | "contrato" | "diretoria" | "delegacao" | "conviteSelecao" | "convocacao" | "taxaLicenca" | "candidaturaRecusada";
 
 /**  Proposta carregada pelo item. */
 export type InboxOfferDto = {

@@ -106,6 +106,25 @@ fn termos_da_selecao(world: &World, r: &SelecaoRules, forca: u8) -> Result<Termo
     })
 }
 
+/// A proposta do cargo da selecao de `forca`, cujo time e `clube_id`.
+pub(crate) fn proposta_da_selecao(
+    world: &World,
+    r: &SelecaoRules,
+    clube_id: ClubId,
+    forca: u8,
+) -> Result<Proposta, CoreError> {
+    Ok(Proposta {
+        clube: clube_id,
+        divisao: 0,
+        meta_posicao: 0,
+        termos: termos_da_selecao(world, r, forca)?,
+        rodada: 0,
+        pedido: None,
+        processada: false,
+        multa_troca: None,
+    })
+}
+
 /// Reputacao do tecnico somada ao bonus de nacionalidade.
 fn pontuacao(world: &World, r: &SelecaoRules, coach: CoachId, nacao: NationId) -> Option<u16> {
     let c = world.tecnicos.get(coach).ok()?;
@@ -155,6 +174,11 @@ fn resolver_vaga(
             if let Some(convite) = convidar(world, seed, r, clube_id, clube, nacao)? {
                 return Ok(convite);
             }
+            // FR-53: a vaga fica aberta a candidatura antes de a IA assumir
+            let espera = world.regras_carreira()?.candidatura.espera_dias;
+            if hoje < vaga.desde.add_days(i32::from(espera))? {
+                return Ok(comandos);
+            }
         }
     }
     comandos.extend(nomear_ia(world, nomeados, seed, r, clube, nacao)?);
@@ -196,16 +220,7 @@ fn convidar(
             return Ok(None);
         }
     }
-    let proposta = Proposta {
-        clube: clube_id,
-        divisao: 0,
-        meta_posicao: 0,
-        termos: termos_da_selecao(world, r, n.forca)?,
-        rodada: 0,
-        pedido: None,
-        processada: false,
-        multa_troca: None,
-    };
+    let proposta = proposta_da_selecao(world, r, clube_id, n.forca)?;
     let item = InboxItem {
         id: InboxItemId(0),
         tipo: InboxKind::ConviteSelecao,
