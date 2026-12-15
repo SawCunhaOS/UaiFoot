@@ -43,6 +43,8 @@ pub enum PedidoClube {
         clube: ClubId,
         plano: Option<PlanoTreino>,
     },
+    /// Story 10.5: sobe o júnior ao profissional antes dos jogos do dia.
+    PromoverJunior { clube: ClubId, jogador: PlayerId },
 }
 
 /// Escritas da gestão (AD-2), aplicadas só por [`aplicar`].
@@ -82,6 +84,14 @@ pub fn validar(world: &World, pedido: &PedidoClube) -> Result<(), CoreError> {
             }
             Ok(())
         }
+        PedidoClube::PromoverJunior { clube, jogador } => {
+            if !world.clubes.get(*clube)?.juniores.contains(jogador) {
+                return Err(CoreError::AcaoInvalida {
+                    motivo: "o atleta não é júnior do clube",
+                });
+            }
+            Ok(())
+        }
     }
 }
 
@@ -97,7 +107,26 @@ pub fn comandos_do_pedido(world: &World, pedido: &PedidoClube) -> Vec<Command> {
                 plano: plano.clone(),
             })]
         }
+        PedidoClube::PromoverJunior { clube, jogador } => vec![Command::PromoverJunior {
+            clube: *clube,
+            jogador: *jogador,
+        }],
     }
+}
+
+/// Story 10.5: juniores com promoção na fila do usuário (efeito no próximo avanço,
+/// antes de qualquer jogo).
+pub fn promocoes_pendentes(world: &World) -> Vec<PlayerId> {
+    world
+        .comandos_do_usuario
+        .iter()
+        .filter_map(|c| match c {
+            crate::UserCommand::Clube(PedidoClube::PromoverJunior { jogador, .. }) => {
+                Some(*jogador)
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// A única escrita nos campos de [`Gestao`].
@@ -136,14 +165,16 @@ pub fn sujeitos_do_evento(kind: crate::GameEventKind) -> Option<(ClubId, Option<
     }
 }
 
-/// O clube (não seleção) treinado pelo técnico do usuário.
+/// O clube do técnico do usuário: o do contrato de clube ativo.
 pub fn clube_do_usuario(world: &World) -> Option<ClubId> {
     let tecnico = world.tecnico_do_usuario()?;
-    world
-        .clubes
-        .iter()
-        .find(|(_, c)| c.tecnico == tecnico && c.selecao.is_none())
-        .map(|(id, _)| id)
+    // o contrato ativo de clube, como a tela Início
+    world.contratos.iter().find_map(|(_, c)| match c.employer {
+        crate::EmployerKind::Clube(clube) if c.coach_id == tecnico && c.ativo(world.data) => {
+            Some(clube)
+        }
+        _ => None,
+    })
 }
 
 /// Feed para o clube do usuário; silêncio para o resto do mundo.

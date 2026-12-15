@@ -48,6 +48,8 @@ pub enum Screen {
     Clubs,
     /// A ficha do clube em `Game::club`.
     Club,
+    /// Épico 10: Treinos & Base.
+    Training,
 }
 
 #[derive(Component, Clone, Debug)]
@@ -128,6 +130,8 @@ pub enum Action {
     ImportSaves,
     /// Abre ou fecha o detalhe de uma linha (o extrato da nota).
     Expand(u32),
+    /// Épico 10: pedido à gestão do clube.
+    Clube(uaifoot_core::PedidoClube),
 }
 
 /// Campo de texto do assistente.
@@ -652,6 +656,13 @@ impl Game {
             }
             Action::ToggleAdvance => self.auto = !self.auto,
             Action::Go(s) => self.go(s),
+            Action::Clube(pedido) => {
+                if let Some(c) = &mut self.career
+                    && let Err(e) = c.session.send(uaifoot_engine::UserCommand::Clube(pedido))
+                {
+                    self.fail(e.to_string());
+                }
+            }
             Action::Respond(item, opt) => {
                 let Some(c) = &mut self.career else { return };
                 if let Err(e) = c.respond(item, opt) {

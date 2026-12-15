@@ -64,3 +64,29 @@ fn the_user_sets_a_training_plan_and_sees_the_forecast() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn a_junior_is_promoted_before_the_next_day() -> TestResult {
+    let mut s = jogo()?;
+    let clube = ClubId(0);
+    let junior = *s
+        .sim_state()
+        .world
+        .clubes
+        .get(clube)?
+        .juniores
+        .first()
+        .ok_or("sem júnior")?;
+    let pedido = |jogador| UserCommand::Clube(PedidoClube::PromoverJunior { clube, jogador });
+    s.send(pedido(junior))?;
+    assert_eq!(
+        uaifoot_core::promocoes_pendentes(&s.sim_state().world),
+        [junior]
+    );
+    s.advance()?;
+    let c = s.sim_state().world.clubes.get(clube)?;
+    assert!(c.profissionais.contains(&junior) && !c.juniores.contains(&junior));
+    // já é profissional: o pedido repetido é recusado na entrada
+    assert!(s.send(pedido(junior)).is_err());
+    Ok(())
+}

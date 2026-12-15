@@ -21,6 +21,7 @@ use crate::ui::{
 use crate::{Action, Ball, Disc, Field, Game, GoalFlash, Screen, Toast};
 
 mod browse;
+mod gestao;
 
 type P<'a, 'b> = &'a mut ChildSpawnerCommands<'b>;
 
@@ -57,6 +58,7 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         Screen::Saves => browse::saves_standalone(p, g, f),
         Screen::Clubs => shell(p, g, f, browse::clubs),
         Screen::Club => shell(p, g, f, browse::club_sheet),
+        Screen::Training => shell(p, g, f, gestao::training),
     }
     if let Some(q) = &g.search {
         browse::search_overlay(p, g, f, q);
@@ -493,6 +495,16 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
                 Screen::Matches,
                 k(KeyCode::KeyP),
                 "P",
+                0,
+            );
+            nav(
+                p,
+                g,
+                f,
+                ("⚡", "Treinos & Base"),
+                Screen::Training,
+                k(KeyCode::KeyR),
+                "R",
                 0,
             );
             group(p, g, f, "MUNDO");
