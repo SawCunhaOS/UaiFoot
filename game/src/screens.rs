@@ -796,7 +796,8 @@ fn topbar(p: P, g: &Game, f: &Fonts) {
                 );
             } else if g.auto {
                 button(p, f, Kind::Secondary, "Parar", Action::ToggleAdvance, space);
-            } else if !c.must_choose_offer() {
+            } else if !c.must_choose_offer() && c.offers().free_clubs.is_empty() {
+                // modo livre: a escolha so vale no dia zero, entao nada de avancar antes
                 let d = Some((KeyCode::KeyD, "D"));
                 button(p, f, Kind::Secondary, "+1 dia", Action::StepDay, d);
                 button(p, f, Kind::Primary, "Avançar", Action::ToggleAdvance, space);
@@ -1481,6 +1482,12 @@ fn wiz_options(p: P, w: &crate::Wizard, f: &Fonts) {
 /// 50% a 200%.
 fn wiz_difficulty(p: P, w: &crate::Wizard, f: &Fonts) {
     use uaifoot_engine::{DifficultyPreset as D, Dificuldade};
+    overline(p, f, "Modo de jogo");
+    let items = [
+        (false, "Carreira (propostas)", !w.livre),
+        (true, "Livre (escolha qualquer clube)", w.livre),
+    ];
+    chips(p, f, &items, |v, _| Action::WizLivre(v));
     overline(p, f, "Dificuldade");
     let cur = w.dificuldade;
     let custom = D::Personalizado(cur.dificuldade());
@@ -1560,6 +1567,8 @@ fn wiz_summary(p: P, w: &crate::Wizard, f: &Fonts) {
         uaifoot_engine::DifficultyPreset::Personalizado(_) => "Personalizado",
     };
     kv(p, f, "Dificuldade", dif.into());
+    let modo = if w.livre { "Livre" } else { "Carreira" };
+    kv(p, f, "Modo", modo.into());
     match w.reputation() {
         Some(r) => kv(
             p,
@@ -1598,10 +1607,66 @@ fn kv(p: P, f: &Fonts, k: &str, v: String) {
     });
 }
 
+/// Modo livre: o catalogo de clubes por divisao; um clique assume o clube.
+fn free_clubs(p: P, g: &Game, f: &Fonts, o: &uaifoot_engine::views::OffersView) {
+    let Some(c) = &g.career else { return };
+    label(
+        p,
+        f,
+        "Modo livre: escolha qualquer clube para começar. Sem propostas nem disputa.",
+    );
+    let div = g
+        .club_division
+        .unwrap_or(o.divisions.first().copied().unwrap_or(1));
+    let names: Vec<_> = o.divisions.iter().map(|&d| (d, division_name(d))).collect();
+    let items: Vec<_> = names
+        .iter()
+        .map(|(d, n)| (*d, n.as_str(), *d == div))
+        .collect();
+    chips(p, f, &items, |d, _| Action::ClubDivision(Some(d)));
+    p.spawn(Node {
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(10),
+        ..row(10)
+    })
+    .with_children(|p| {
+        for fc in o.free_clubs.iter().filter(|x| x.division == div) {
+            sized_card(
+                p,
+                Node {
+                    width: px(250),
+                    ..card_node()
+                },
+            )
+            .with_children(|p| {
+                p.spawn(row(10)).with_children(|p| {
+                    crest(p, f, &fc.club.name, &c.club_colors(fc.club.id), 36.0);
+                    p.spawn(col(0)).with_children(|p| {
+                        txt(p, &f.bold, 15.0, ui::TEXT(), fc.club.name.clone());
+                        let uf = fc.state.clone().unwrap_or_default();
+                        label(p, f, format!("{} {uf}", division_name(fc.division)));
+                    });
+                });
+                button(
+                    p,
+                    f,
+                    Kind::Primary,
+                    "Assumir",
+                    Action::ChooseClub(fc.club.id),
+                    None,
+                );
+            });
+        }
+    });
+}
+
 fn offers(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let o = c.offers();
     title_mono(p, f, "Mercado de técnicos");
+    if !o.free_clubs.is_empty() {
+        return free_clubs(p, g, f, &o);
+    }
     if o.pending_response {
         body(
             p,

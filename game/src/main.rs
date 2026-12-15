@@ -160,6 +160,10 @@ pub enum Action {
     Compare(u32),
     /// Novas preferencias do aparelho.
     Prefs(career::Prefs),
+    /// Assistente: modo livre ligado ou nao.
+    WizLivre(bool),
+    /// Modo livre: assume o clube.
+    ChooseClub(u32),
 }
 
 /// Campo de texto do assistente.
@@ -197,6 +201,8 @@ pub struct Wizard {
     pub caos: u8,
     pub autosave: u16,
     pub dificuldade: uaifoot_engine::DifficultyPreset,
+    /// Modo livre: escolhe qualquer clube, sem propostas.
+    pub livre: bool,
     /// O pack montado uma vez por assistente, e as selecoes dele.
     pub pack: Option<(Vec<u8>, String)>,
     pub nations: Vec<(NationId, String)>,
@@ -219,6 +225,7 @@ impl Wizard {
             caos: 50,
             autosave: 7,
             dificuldade: uaifoot_engine::DifficultyPreset::Classico,
+            livre: false,
             pack: None,
             nations: Vec::new(),
         }
@@ -690,12 +697,15 @@ impl Game {
                     uaifoot_engine::OpcaoAjustavel::NivelCaos(w.caos),
                     uaifoot_engine::OpcaoAjustavel::AutosaveDias(w.autosave),
                 ];
-                match Career::new_with(pack, pack_id, seed, w.ficha(), w.dificuldade, &opts) {
+                let livre = w.livre;
+                match Career::new_with(pack, pack_id, seed, w.ficha(), w.dificuldade, livre, &opts)
+                {
                     Ok(c) => {
                         self.career = Some(c);
                         self.wizard.focus = None;
-                        // as propostas chegam com o primeiro dia
-                        self.auto = true;
+                        // as propostas chegam com o primeiro dia; no livre,
+                        // a escolha e no dia zero
+                        self.auto = !livre;
                         self.go(Screen::Offers);
                     }
                     Err(e) => self.fail(e),
@@ -716,6 +726,15 @@ impl Game {
             Action::WizCaos(v) => self.wizard.caos = v,
             Action::WizAutosave(v) => self.wizard.autosave = v,
             Action::WizDificuldade(d) => self.wizard.dificuldade = d,
+            Action::WizLivre(v) => self.wizard.livre = v,
+            Action::ChooseClub(club_id) => {
+                self.cmd(
+                    UserCommandDto::EscolherClube { club_id },
+                    "Clube escolhido: a posse sai no próximo dia.",
+                );
+                // a posse sai quando o dia virar
+                self.auto = self.toast.as_ref().is_some_and(|t| t.1.is_finite());
+            }
             Action::WizAttr(i, d) => {
                 let w = &mut self.wizard;
                 let v = i32::from(w.attrs[i]) + i32::from(d);

@@ -363,12 +363,17 @@ impl Career {
         seed: u64,
         ficha: FichaDto,
         dificuldade: uaifoot_engine::DifficultyPreset,
+        livre: bool,
         opts: &[uaifoot_engine::OpcaoAjustavel],
     ) -> Res<Self> {
         let fixas = FixedSaveOptions {
             pack_id: pack_id.to_owned(),
             seed,
-            modo: ModoJogo::Carreira,
+            modo: if livre {
+                ModoJogo::Livre
+            } else {
+                ModoJogo::Carreira
+            },
             selecao_alvo: None,
         };
         let ficha_nome = ficha.nome.clone();

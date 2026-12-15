@@ -7,6 +7,7 @@
 //! `p:<n>` clica no n-esimo jogador da Tatica (titulares primeiro, depois reservas).
 //! `o:<col>` clica no titulo da coluna da tabela; `t:<texto>` filtra por nome.
 //! `C` abre a ficha do 1o tecnico do ranking; `M:<n>` a da n-esima competicao do clube.
+//! `L` liga o modo livre no assistente; `K` assume o 1o clube do modo livre.
 //! `F:<n>` poe o foco do teclado no n-esimo botao.
 //! `m:<n>` marca o n-esimo do elenco para comparar.
 //! `O:<n>` escolhe o n-esimo titular para sair na troca ao vivo.
@@ -191,6 +192,18 @@ fn run(
             }
         }
         "o" => game.handle(Action::Sort(arg.parse().unwrap_or(0))),
+        // `L`: liga o modo livre no assistente
+        "L" => game.handle(Action::WizLivre(true)),
+        // `K:<id>`: modo livre, assume o primeiro clube da lista
+        "K" => {
+            let id = game
+                .career
+                .as_ref()
+                .and_then(|c| c.offers().free_clubs.first().map(|x| x.club.id));
+            if let Some(id) = id {
+                game.handle(Action::ChooseClub(id));
+            }
+        }
         // `F:<n>`: poe o foco do teclado no n-esimo botao (o Tab do roteiro)
         "F" => game.focus = arg.parse().ok(),
         // `m:<n>`: marca o n-esimo profissional do elenco para comparar
