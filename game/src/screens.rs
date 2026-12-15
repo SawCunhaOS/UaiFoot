@@ -6116,6 +6116,38 @@ fn national(p: P, g: &Game, f: &Fonts) {
             });
         }
     }
+    national_ranking(p, c, f);
+}
+
+/// FR-59: o ranking mundial de selecoes, que tambem monta os potes dos sorteios.
+fn national_ranking(p: P, c: &Career, f: &Fonts) {
+    let w = &c.session.sim_state().world;
+    let ranking = uaifoot_engine::views::ranking_selecoes_view(w);
+    if ranking.is_empty() {
+        return;
+    }
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, "Ranking mundial de seleções");
+        label(
+            p,
+            f,
+            "Resultados ponderados pela força do adversário e pelo peso do jogo; define os potes dos sorteios.",
+        );
+        // ponytail: so as 30 primeiras; paginar se um pack grande pedir
+        for r in ranking.iter().take(30) {
+            p.spawn(row(10)).with_children(|p| {
+                p.spawn(cell(30.0))
+                    .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED(), r.posicao.to_string()));
+                p.spawn(Node {
+                    flex_grow: 1.0,
+                    ..default()
+                })
+                .with_children(|p| browse::club_link(p, f, r.clube.0, &r.nome));
+                label(p, f, format!("{} jogos", r.jogos));
+                txt(p, &f.mono, 15.0, ui::ACCENT(), r.pontos.to_string());
+            });
+        }
+    });
 }
 
 /// Tipos de evento que o jogador pode mandar parar o avanco, ir ao feed ou calar.

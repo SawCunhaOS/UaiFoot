@@ -580,3 +580,24 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn fr59_potes_poem_um_de_cada_pote_em_cada_grupo() -> R {
+    let def = grupos(16, 4, Turnos::Unico, Pairing::IntraGroup, None);
+    let ranking: Vec<ClubId> = (0..16).map(ClubId).collect();
+    let formados = grupos_por_potes(&def, &ranking, 7, FASE, data()?)?;
+    assert_eq!(formados.len(), 4);
+    for g in &formados {
+        // o k-esimo do grupo vem do pote k (ids 4k..4k+3)
+        let potes: Vec<u32> = g.iter().map(|c| c.0 / 4).collect();
+        assert_eq!(potes, vec![0, 1, 2, 3]);
+    }
+    let todos: BTreeSet<_> = formados.iter().flatten().collect();
+    assert_eq!(todos.len(), 16);
+    assert_eq!(
+        grupos_por_potes(&def, &ranking, 7, FASE, data()?)?,
+        formados
+    );
+    assert!(grupos_por_potes(&def, &ranking[..15], 7, FASE, data()?).is_err());
+    Ok(())
+}

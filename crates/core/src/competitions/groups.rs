@@ -54,21 +54,60 @@ pub fn formar_grupos(
     if def.restricao.regional {
         livres.sort_by_key(|c| (c.regiao, c.estado, c.rank, c.clube));
     } else {
-        let mut ids: Vec<ClubId> = por_id.keys().copied().collect();
-        let mut rng = SeedTree::stream(
-            seed,
-            SystemTag::Sorteio,
-            PROP_GRUPOS,
-            data,
-            fase.competicao.0,
-            Some(fase.fase),
-        );
-        embaralhar(&mut ids, &mut rng)?;
-        livres = ids
+        let ids: Vec<ClubId> = por_id.keys().copied().collect();
+        livres = sorteados(&ids, seed, fase, data)?
             .iter()
             .filter_map(|id| por_id.get(id).copied())
             .collect();
     }
+    distribuir(def, livres)
+}
+
+/// `clubes` embaralhados pelo sorteio dos grupos da fase.
+fn sorteados(
+    clubes: &[ClubId],
+    seed: u64,
+    fase: FaseId,
+    data: Date,
+) -> Result<Vec<ClubId>, CoreError> {
+    let mut ids = clubes.to_vec();
+    let mut rng = SeedTree::stream(
+        seed,
+        SystemTag::Sorteio,
+        PROP_GRUPOS,
+        data,
+        fase.competicao.0,
+        Some(fase.fase),
+    );
+    embaralhar(&mut ids, &mut rng)?;
+    Ok(ids)
+}
+
+/// FR-59: grupos por potes. `ranking` vem do melhor ao pior; o pote `k` e a
+/// `k`-esima leva de `grupos` clubes, sorteada por dentro, e o grupo `g` recebe
+/// o `g`-esimo de cada pote.
+pub fn grupos_por_potes(
+    def: &GroupsDef,
+    ranking: &[ClubId],
+    seed: u64,
+    fase: FaseId,
+    data: Date,
+) -> Result<Vec<Vec<ClubId>>, CoreError> {
+    let grupos = usize::from(def.grupos).max(1);
+    if ranking.len() != usize::from(def.liga.clubes()) {
+        return invalida("clubes em numero diferente das vagas");
+    }
+    let potes = ranking
+        .chunks(grupos)
+        .map(|pote| sorteados(pote, seed, fase, data))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok((0..grupos)
+        .map(|g| potes.iter().filter_map(|p| p.get(g).copied()).collect())
+        .collect())
+}
+
+/// Enche os grupos na ordem de `livres`, respeitando o teto por UF.
+fn distribuir(def: &GroupsDef, mut livres: Vec<Candidato>) -> Result<Vec<Vec<ClubId>>, CoreError> {
     let teto = def.restricao.max_per_state.map(usize::from);
     let (grupos, tamanho) = (usize::from(def.grupos), usize::from(def.tamanho()));
     if let Some(teto) = teto {
@@ -149,6 +188,17 @@ pub(super) fn sortear_grupos(
     seed: u64,
     fase: FaseId,
 ) -> Result<Vec<Vec<ClubId>>, CoreError> {
+    let selecoes = clubes
+        .iter()
+        .all(|&c| world.clubes.get(c).is_ok_and(|k| k.selecao.is_some()));
+    if selecoes && !def.restricao.regional {
+        let ordem: Vec<ClubId> = crate::ranking_selecoes(world)
+            .into_iter()
+            .map(|r| r.selecao)
+            .filter(|s| clubes.contains(s))
+            .collect();
+        return grupos_por_potes(def, &ordem, seed, fase, data);
+    }
     let ids = por_origem(world);
     let ranking: BTreeMap<ClubId, u32> = (1..)
         .zip(&world.calendario.ranking_cbf)
@@ -432,6 +482,23 @@ pub(super) fn resolver_com_calendario(
     resolver(world, calendario, seed, def, entrada, temporada, true)
 }
 
+/// FR-59: selecoes entram na ordem do ranking mundial (a campanha que o
+/// sorteio da chave usa); clubes ficam na ordem do pack.
+fn por_ranking_de_selecoes(world: &World, clubes: Vec<ClubId>) -> Vec<ClubId> {
+    let selecoes = !clubes.is_empty()
+        && clubes
+            .iter()
+            .all(|&c| world.clubes.get(c).is_ok_and(|k| k.selecao.is_some()));
+    if !selecoes {
+        return clubes;
+    }
+    crate::ranking_selecoes(world)
+        .into_iter()
+        .map(|r| r.selecao)
+        .filter(|s| clubes.contains(s))
+        .collect()
+}
+
 /// `exclui`: ainda se pode olhar os clubes de outra competicao. O `pack
 /// validate` recusa exclusoes encadeadas, o que limita a recursao a um nivel.
 fn resolver(
@@ -460,11 +527,14 @@ fn resolver(
     for fonte in entrada.fontes() {
         let vagas = usize::from(fonte.vagas());
         let novos: Vec<ClubId> = match fonte {
-            EntrySource::Fixed(_) => def
-                .participantes
-                .iter()
-                .map(clube)
-                .collect::<Result<_, _>>()?,
+            EntrySource::Fixed(_) => {
+                let v: Vec<ClubId> = def
+                    .participantes
+                    .iter()
+                    .map(clube)
+                    .collect::<Result<_, _>>()?;
+                por_ranking_de_selecoes(world, v)
+            }
             EntrySource::Participants { from_pos, to_pos } => {
                 fatia(&def.participantes, *from_pos, *to_pos)
                     .iter()
