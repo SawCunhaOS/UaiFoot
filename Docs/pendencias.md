@@ -2,7 +2,7 @@
 
 Atualizado em 15/12/2026. Este arquivo compara o estado atual com os PRDs, os SPINEs (AD-1..AD-29) e o protótipo `Docs/prototipo-final-uaifoot.html`.
 
-> O `sprint-status.yaml` foi atualizado em 15/12/2026 (7.9, 8.4, 8.8, 10.1, 10.2, 16.1, 16.2 e 20.2 como `done`). Falta marcar o que entrou na terceira rodada (lista abaixo).
+> **Auditoria de 15/12/2026** (`Docs/auditoria-2026-12-15.md`): cada story e cada FR conferidos no código, com `arquivo:linha`. Das 156 stories, 108 estão feitas, 23 parciais, 16 não feitas e 9 em andamento. O `sprint-status.yaml` foi corrigido pela auditoria: parcial e em andamento viram `in-progress`. Os itens novos que ela achou estão marcados com **(auditoria)** abaixo.
 
 ## Já feito nesta rodada (referência)
 
@@ -60,19 +60,35 @@ Prioridade: **P1** bloqueia uma jornada do PRD, **P2** falta em relação ao pro
 
 ### Navegação e telas que faltam
 
-Nada pendente além das telas dos épicos (seção 2).
+| Pri | Item | Ref. |
+|---|---|---|
+| P1 | **(auditoria)** Comandos do motor sem botão: negociar e recusar proposta de clube (`NegociarProposta`, `RecusarProposta`); pedir renovação ou aumento e pedir demissão do técnico (`PedirRenovacaoOuAumento`, `PedirDemissao`) na tela Carreira | FR-3, stories 6.8 e 8.6 |
+| P1 | **(auditoria)** Seleção: convocar uma lista própria numa tabela de elegíveis (`Convocar`), ver os jogos da data e escolher a partida no choque de agenda (`EscolherPartida`). Hoje só a lista do auxiliar, pela Caixa | FR-6, FR-7, story 8.7 |
+| P2 | **(auditoria)** Tela Sobre com a versão e o `pack_id` | AD-18, stories 6.14 e 15.6 |
+| P2 | **(auditoria)** Relatório de erro (zip com último autosave, replay e log) e `tracing` no `game/` | AD-14, NFR-8, story 6.16 |
+| P2 | **(auditoria)** Trocar o número de camisa no Elenco (`DefinirNumero` existe no engine); sem isso o atleta que pede um número nunca fica satisfeito | FR-16, story 11.10 |
+| P3 | **(auditoria)** Tela do Ranking CBF (a View `cbf_ranking_view` existe e não tem tela) | FR-10 |
 
 ### Novo jogo (assistente)
 
 | Pri | Item | Ref. |
 |---|---|---|
-| P2 | Países ativos no assistente | AD-19, story 18-1 |
+| P1 | **(auditoria)** A ficha sai com valores fixos (`game/src/main.rs:280-292`): posição do passado sempre meia, formação preferida 4-3-3, pretensões zeradas, apresentação vazia e **seleção-alvo nunca escolhida**. Sem seleção-alvo a tela Seleção não mostra o caminho e a UJ-4 não começa pela UI | FR-2, stories 6.6 e 8.7 |
+| P1 | **(auditoria)** Escolher o pack e importar um `.uaipack` (hoje só o pack de exemplo); no desktop o pack vem da pasta do repositório pelo caminho de compilação, e um binário distribuído não o acha (`game/src/career.rs:378`) | FR-1, FR-17, story 16.3, AD-29 |
+| P2 | Países ativos no assistente | AD-19, story 18-1 (em andamento) |
+
+### Tela inicial e Saves
+
+| Pri | Item | Ref. |
+|---|---|---|
+| P2 | **(auditoria)** Cartão Continuar com clube, escudo, técnico, temporada e data | story 16.1 |
+| P2 | **(auditoria)** Saves: busca e filtro, escudo, versão do formato e marca de autosave | story 16.2 |
 
 ### Feed de notícias
 
 | Pri | Item | Ref. |
 |---|---|---|
-| P1 | Feed no estilo de rede social (pedido de 15/12/2026): cada notícia como um post completo, com manchete, texto com os detalhes (placar e autores dos gols, valor e duração da transferência, tempo de lesão, prêmio e campanha), escudo ou foto do envolvido, data, tag do tipo e ações (abrir a ficha do jogador, do clube ou da competição). Linha do tempo rolável, filtros por tipo (mercado, resultados, lesões, clube, seleção) e destaque para o que envolve o clube do usuário. Continua simples, prático e rápido. | FR-19, FR-36 |
+| P1 | Feed no estilo de rede social (pedido de 15/12/2026): cada notícia como um post completo, com manchete, texto com os detalhes (placar e autores dos gols, valor e duração da transferência, tempo de lesão, prêmio e campanha), escudo ou foto do envolvido, data, tag do tipo e ações (abrir a ficha do jogador, do clube ou da competição). Linha do tempo rolável, filtros por tipo (mercado, resultados, lesões, clube, seleção) e destaque para o que envolve o clube do usuário. Continua simples, prático e rápido. **(auditoria)** O motor já filtra (`views::feed_view`); a UI lê `world.feed` direto e não usa os filtros. | FR-19, FR-36, story 8.9 |
 
 ### Partida ao vivo e pós-jogo
 
@@ -80,6 +96,7 @@ Nada pendente além das telas dos épicos (seção 2).
 |---|---|---|
 | P2 | Auxiliar na Tática e no pré-jogo pesa só posição e condição (a view não traz a força do reserva) | FR-16 |
 | P3 | Número do reserva rival no campo, gol contra no campo e mudança tática da IA ao vivo | FR-64 |
+| P3 | **(auditoria)** Linha tracejada do passe no campo 2D (o resto da 20.5 está coberto pelo FR-64) | story 20.5 |
 
 ### Tática
 
@@ -91,7 +108,12 @@ Nada pendente além das telas dos épicos (seção 2).
 
 | Pri | Item | Ref. |
 |---|---|---|
-| P3 | Competições de que o clube não participa, a partir do seletor | protótipo |
+| P2 | **(auditoria)** Tabela de dados: escolher colunas e salvar filtros com nome | story 8.1 |
+| P2 | **(auditoria)** Competições: resumo do regulamento, última rodada, cartões de campeão e vice, aba Estaduais com as 27 UFs | stories 8.2 e 8.3 |
+| P2 | **(auditoria)** Amistosos: escolher data, mando e adversário (hoje 3 sugestões fixas, sempre em casa, `game/src/screens/gestao.rs:225`) | story 10.6 |
+| P3 | Competições de que o clube não participa, a partir do seletor | protótipo, story 8.2 |
+| P3 | **(auditoria)** Mostrar os escudos e camisas PNG do pack (o `uaifoot-pack` já os expõe; a UI só desenha o escudo pelas cores) | story 17.1 |
+| P3 | **(auditoria)** Comparar 3 jogadores (hoje 2) | story 21.1 |
 
 ### Configurações
 
@@ -115,18 +137,31 @@ Já funciona: a UI muda de escala e de arranjo no momento em que a janela muda, 
 
 - Com um diálogo aberto, o foco do teclado ainda passa pelos botões de trás e não rola a lista até o item.
 
+### Testes de jornada no `game/` (auditoria)
+
+Os e2e das jornadas (UJ-1, UJ-3 e UJ-5 na 6.18, UJ-2 na 7.10, UJ-4 e a regra dos 2 cliques na 8.10) só existem no `app/ui/e2e/`, que vai ser apagado. O `game/` tem a sonda `game/tests/probe.rs` e o roteiro `UAIFOOT_SCRIPT`.
+
+| Pri | Item |
+|---|---|
+| P1 | Jornadas UJ-1 a UJ-5 automatizadas no `game/` (roteiro ou teste com `App` sem janela), antes de apagar o `app/` |
+| P2 | Teste da regra dos 2 cliques a partir do Início |
+
 ---
 
 ## 2. Motor (`crates/`): épicos ainda não implementados
 
 Esses épicos precisam do core antes da UI.
 
-| Épico | Conteúdo | Telas que libera |
-|---|---|---|
-| 15.x | editor de pack, migração de saves | Editor |
-| 17.1, 17.5 | assets PNG no pack; fixture e testes de ponta a ponta do importador | — |
-| 18.x / 19.x | países ativos, mercado internacional, leilão, peneiras | — |
-| 20.1 | Champions e continentais de outras confederações (depende de ligas estrangeiras jogáveis, épico 18) | — |
+| Épico | Conteúdo | Estado | Telas que libera |
+|---|---|---|---|
+| 15.1–15.5 | editor de pack, migração de saves | em andamento (frente G) | Editor |
+| 15.6 | fechamento do 1.0.0 (formato congelado, release estável, tela Sobre) | falta | — |
+| 17.1, 17.3, 17.5 | o pack já expõe os PNGs e o importador roda pela linha de comando; falta a UI mostrar os PNGs, o "Importar do Brasfoot" no `game/` desktop e o teste do editor e do jogo importado | parcial | — |
+| 18.x | países ativos, mercado internacional, migração 1.0.0→1.1.0 | em andamento (frente F) | — |
+| 19.x | leilão, peneiras, fechamento da v1.1.0 | falta | aba Leilão em Contratações |
+| 20.1 | Champions e continentais de outras confederações (depende do épico 18) | falta | — |
+| 21.3, 21.4 | exportar e importar táticas; idioma (os textos do `game/` estão fixos no código, sem catálogo) | falta | — |
+| 10.10 | fechamento do 0.2: nível médio de cada liga por temporada no relatório de 20 temporadas | parcial | — |
 
 ### Campeonatos: 1.0 e PRD v1.1.0
 
@@ -134,8 +169,8 @@ Disputados hoje: estaduais, Séries A a D, Copa do Brasil, copas regionais, Supe
 
 | Item | PRD | Estado |
 |---|---|---|
-| Países ativos no Novo jogo, virada de temporada por país | FR-37, stories 18-1, 18-2 | **Falta.** O mundo não guarda quais países estão ativos. |
-| Carreira e mercado entre países | FR-38, story 18-3 | **Falta.** Depende do épico 11. |
+| Países ativos no Novo jogo, virada de temporada por país | FR-37, stories 18-1, 18-2 | Em andamento (frente F). |
+| Carreira e mercado entre países | FR-38, story 18-3 | Em andamento (frente F); o épico 11 já está pronto. |
 | Champions, Europa League e outras continentais | FR-41, story 20-1 | **Falta.** Depende do épico 18. |
 | Tabela ao vivo na janela compacta | FR-42, story 20-2 | Falta um acesso a ela nesse arranjo. |
 | Leilão, peneiras | stories 19-1, 19-2 | **Falta.** |
@@ -144,7 +179,8 @@ Disputados hoje: estaduais, Séries A a D, Copa do Brasil, copas regionais, Supe
 
 | Pri | Item |
 |---|---|
-| P2 | Mercado entre clubes da IA pouco movimentado (cerca de 30 negócios em 2 temporadas para 250 clubes) e quase nenhum livre contratado; hipótese: o banco de livres fica fora da faixa de força que a IA aceita. |
+| P2 | ~~Mercado entre clubes da IA pouco movimentado~~: melhorou com a 11.7 e é conferido por `mercado_plausivel` (`tests/financas_vinte_temporadas.rs`). Sobra: a IA quase não contrata livres, porque o banco de livres fica fora da faixa de força dos elencos. |
+| P2 | **(auditoria)** Delegar o treino ao auxiliar (a renovação automática da FR-56 já existe; do treino só há o plano padrão). |
 | P2 | Pack mini com folha ~13 vezes a cota de TV: com o teto de folha, a IA não contrataria ninguém nele. |
 | P3 | Tecla M usada por três ações: Meu clube na barra lateral, menu no celular e Comparar na ficha do jogador. |
 | P3 | IA não faz obras; clima, shows e negociação de patrocínio sorteiam com seed 0; meta do patrocinador aparece no Início ao lado da tabela do estadual. |
@@ -155,7 +191,9 @@ Disputados hoje: estaduais, Séries A a D, Copa do Brasil, copas regionais, Supe
 
 ## 3. Dados e release
 
-- 9.x: levantamento dos dados reais, `data-builder fetch/build`, escudos reais com fallback, lista de exclusão, pipeline de release (AD-12, AD-18).
+- 9.x: levantamento dos dados reais, `data-builder fetch/build`, escudos reais com fallback, lista de exclusão, pipeline de release (AD-12, AD-18). Nada feito ainda; só o gerador de escudo pelas cores (`crates/data-builder/src/fallback_png.rs`) existe.
+- **(auditoria)** Release do `game/` desktop: embutir o `.uaipack` no binário (como o build web faz) e gerar instaladores para Windows e Linux (NFR-9).
+- **(auditoria)** Site web: CSP por `<meta>` e aviso de versão nova com recarga confirmada (AD-13); hoje o service worker troca de versão sozinho.
 - Nomes de competição no pack real: confirmar acentos ("Série D" e outros). O pack de exemplo já foi corrigido.
 
 ---
@@ -186,36 +224,57 @@ Falta criar stories e implementar:
 | Pri | Item | Ref. | Encaixe |
 |---|---|---|---|
 | ~~P1~~ | ~~Importador de base I1 a I7~~ (feito) | story 17.3 | épico 17 |
-| P2 | Competições opcionais por save no Novo jogo | FR-51 | com a story 18.1 |
+| P2 | Competições opcionais por save no Novo jogo (em andamento, frente F) | FR-51 | com a story 18.1 |
 | ~~P2~~ | ~~Empréstimo bancário~~ (feito) | FR-52 | story 10.8 |
 | ~~P2~~ | ~~Candidatar-se a vagas abertas~~ (feito) | FR-53 | épico 14 |
-| P2 | Histórico de confrontos no pré-jogo e ranking de assistências | FR-54 | UI + story 8.3 |
-| P3 | Áudio mínimo com volume e opção de desligar | FR-55 | Configurações |
-| P3 | Treino delegado ao auxiliar e renovação automática de contratos | FR-56 | épicos 10 e 11 |
+| P2 | Histórico de confrontos no pré-jogo e ranking de assistências (em andamento, frente H) | FR-54 | UI + story 8.3 |
+| P3 | Áudio mínimo com volume e opção de desligar (em andamento, frente H) | FR-55 | Configurações |
+| P3 | Treino delegado ao auxiliar (falta); ~~renovação automática de contratos~~ (feita) | FR-56 | épicos 10 e 11 |
 | ~~P1~~ | (feito) Campo 2D fiel à escalação: discos pela formação e postura da Tática, lance no lugar coerente com a função (lateral não chuta do centro da área), passes por setores vizinhos até o autor, regras visíveis | FR-64, FR-49 | `game/src/pitch.rs` (+ assistência no evento de gol, opcional, no `core`) |
 | ~~P2~~ | (feito) Patrimônio do técnico: salário e bônus creditados por mês; pagam cursos de licença (sempre o técnico), taxa anual da licença enquanto empregado e multa rescisória | FR-57 | épico 14 |
-| P2 | Ranking de seleções (potes dos sorteios) | FR-59 | épico 5 |
-| P3 | Pênalti interativo na disputa ao vivo | FR-58 | UI ao vivo |
-| P3 | Torneio amistoso criado pelo usuário (os amistosos avulsos da 10.6 já existem) | FR-60 | story 10.6 |
-| P3 | Multar jogador | FR-61 | épicos 10 e 11 (FR-26, FR-30) |
-| P3 | Aposentar jogador com sucessor | FR-62 | story 10.2 |
-| P3 | Status de estrela | FR-63 | épico 11 (FR-30) |
+| P2 | Ranking de seleções (potes dos sorteios) (em andamento, frente H) | FR-59 | épico 5 |
+| P3 | Pênalti interativo na disputa ao vivo (em andamento, frente H) | FR-58 | UI ao vivo |
+| P3 | Torneio amistoso criado pelo usuário (em andamento, frente H; os amistosos avulsos da 10.6 já existem) | FR-60 | story 10.6 |
+| ~~P3~~ | ~~Multar jogador~~ (feito) | FR-61 | épicos 10 e 11 (FR-26, FR-30) |
+| P3 | Aposentar jogador com sucessor (em andamento, frente H) | FR-62 | story 10.2 |
+| ~~P3~~ | ~~Status de estrela~~ (feito) | FR-63 | épico 11 (FR-30) |
 
 Story 17.4 (save do Brasfoot) passou a experimental, depois do 1.0.0 (decisão de 15/12/2026).
 
-## 4.2 Plano de divisão da próxima rodada
+## 4.2 Plano das próximas rodadas
 
-Cada frente é um agente em worktree próprio, com a skill `game-loop`, rodando `./scripts/gates.sh`. A junção é feita uma frente por vez: `FORMAT_VERSION` sobe uma vez por junção e os dourados são regenerados ali (regras no `CLAUDE.md`).
+Cada frente é um agente em worktree próprio, com a skill `game-loop`, rodando `./scripts/gates.sh`. A junção é feita uma frente por vez: `FORMAT_VERSION` sobe uma vez por junção e os dourados são regenerados ali (regras no `CLAUDE.md`). As frentes A a E (quarta rodada) já foram juntadas.
+
+### Quinta rodada (em andamento)
 
 | Frente | Escopo | Mexe em | Pode rodar junto? |
 |---|---|---|---|
-| **A. Mercado** | épico 11 completo, com FR-56 (renovação automática), FR-61 (multar), FR-63 (estrela), transfer ban e recorde de maior transferência; libera a tela Contratações | core (`command`, `world`, `events`), engine, game | sim; conflitos só de acréscimo |
-| **B. Meu clube** | épico 12 (estádio, ingressos, obras, gramado, patrocínio) e o modelo de público definitivo; libera a tela Meu Clube | core (`gestao`), engine, game | sim |
-| **C. Correções** | bug da Concacaf em 2038 e o teste de 20 temporadas; prêmios em dinheiro (13.5 e 14.3); regras de finanças no `RuleSet`; Observar jogador | core, rules, pack | sim; pequena, junta primeiro |
-| **D. Web** | seção 4.0: build wasm, interface de armazenamento (desktop e IndexedDB), CI do GitHub Pages, arranjo 360×640 | engine (`std::fs`), game, CI | sim; quase não toca o core |
-| **E. UI P2** | modal "Avançando…", confete e amarelo no ao vivo, comparar jogadores, Configurações (tema, fonte, movimento), acessibilidade | só `game/` | sim |
+| **F. Países ativos** | épico 18 (18.1 a 18.4: países ativos no Novo jogo e no `World`, virada por competição, carreira e mercado entre países, desempenho e migração 1.0.0→1.1.0) e FR-51 (competições opcionais por save) | core (`world`, `competitions`, `mercado`), engine, game (assistente) | sim; junta por último, é a maior |
+| **G. Editor e migração** | épico 15, stories 15.1 a 15.5: abrir, editar clubes, jogadores e competições, exportar e criar save; migração de saves com backup | engine (`pack_editor`), save (`migration`), game (tela Editor) | sim; quase não toca o core |
+| **H. FRs avulsos** | FR-54 (confrontos no pré-jogo e assistências), FR-55 (áudio), FR-58 (pênalti interativo), FR-59 (ranking de seleções), FR-60 (torneio amistoso do usuário), FR-62 (aposentar com sucessor) | core (`national`, `gestao`), engine, game | sim; conflitos só de acréscimo |
 
-Depois desta rodada, em ordem: épico 18 (países ativos e mercado internacional, precisa do 11) → 19 e 20.1 → 15 (editor e migração) → 9 (dados reais e release) → seção 5 (UI/UX) → seção 6 (limpeza) → seção 7 (Brasfoot local).
+### Sexta rodada
+
+| Frente | Escopo |
+|---|---|
+| **I. Mercado estendido** | épico 19 (19.1 leilão, 19.2 peneiras) |
+| **J. Continentais globais** | story 20.1 (Champions e demais confederações), depois do épico 18 |
+| **K. Migração 1.0.0→1.1.0** | a parte da 18.4 que sobrar da frente F, com teste de save 1.0.0 aberto na 1.1.0 |
+| **L. Lacunas da UI (auditoria)** | P1 da seção 1: ficha completa no assistente (seleção-alvo, formação, pretensões, apresentação, posição); escolher e importar pack (16.3) e pack embutido no desktop; negociar e recusar propostas; renovação, aumento e demissão na Carreira; convocação própria e escolha da partida; feed com filtros (8.9); número de camisa; treino delegado (FR-56) |
+| **M. Jornadas no `game/` (auditoria)** | e2e das UJ-1 a UJ-5 e regra dos 2 cliques no host Bevy (6.18, 7.10, 8.10); mover o teste wasm de determinismo de `crates/web` para o `game/` ou para um crate de teste (1.9, AD-15) |
+
+### Fechamentos
+
+- **15.6:** formato do save congelado no 1.0.0, cadeia de migração a partir dele, pack editado jogável, tela Sobre com versão e `pack_id`, release estável.
+- **19.3:** todos os critérios da 1.0.0 mais multi-país, leilão, peneiras, continentais globais, Live Table, Overhaul, rivalidades, comparador, recordes, táticas portáveis (21.3), idioma (21.4) e migração 1.0.0→1.1.0.
+- Antes deles, fechar o que ficou parcial: 10.10 (nível médio por liga), 16.1 e 16.2 (Continuar e Saves), 17.1, 17.3 e 17.5 (PNGs na UI, importar do Brasfoot no `game/`, teste do editor), 21.3 e 21.4.
+
+### Depois, em ordem
+
+1. Épico 9 (seção 3): dados reais, `fetch`/`build`, escudos, exclusão, release com o pack embutido, instaladores, CSP e aviso de versão nova no site, tela Sobre, relatório de erro.
+2. Seção 5: refinamento de UI/UX.
+3. Seção 6: limpeza (só depois da frente M).
+4. Seção 7: Brasfoot local.
 
 ## 5. Refinamento final de UI/UX (depois de tudo pronto)
 
@@ -234,10 +293,11 @@ Objetivo: toda visualização simples, prática e rápida, com a mesma ideia do 
 
 ## 6. Limpeza final
 
+- **(auditoria)** Antes de remover `crates/web`: levar o teste de determinismo no navegador (`crates/web/src/lib.rs`, job wasm do `ci.yml`) para outro lugar, senão o NFR-2 perde a conferência no wasm. E ter as jornadas e2e no `game/` (frente M), porque as do `app/ui/e2e/` somem junto.
 - Junto com `app/`, remover `crates/web` (`uaifoot-web`), o `bindings` da CLI e os jobs de web/E2E/Tauri no CI; o `scripts/gates.sh` já não roda `uaifoot-web` nem `bindings --check`.
 - Remover `app/` (React/Tauri) inteiro **depois** que a paridade acima estiver concluída e o usuário confirmar.
 - Retirar do AD-28 e do AD-27 as regras suspensas e atualizar a tabela "Capability → Architecture Map" do SPINE.
-- Atualizar o `sprint-status.yaml` com o que já foi entregue.
+- ~~Atualizar o `sprint-status.yaml` com o que já foi entregue~~ (feito na auditoria de 15/12/2026; manter a cada junção).
 
 ## 7. Importar a base do Brasfoot e montar o patch (depois de tudo pronto)
 
