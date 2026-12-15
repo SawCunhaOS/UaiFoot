@@ -57,3 +57,33 @@ fn payroll_uses_contract_salaries() -> Result<(), CoreError> {
     let _ = Command::AdvanceDate;
     Ok(())
 }
+
+#[test]
+fn closed_window_only_allows_free_agents_and_pre_contracts() -> Result<(), CoreError> {
+    let mut w = world()?;
+    w.mercado.contratos = contratos_iniciais(&w);
+    let (&alvo, k) = w
+        .mercado
+        .contratos
+        .iter()
+        .next()
+        .ok_or(CoreError::InvalidRange)?;
+    let outro = w
+        .clubes
+        .iter()
+        .map(|(id, _)| id)
+        .find(|&c| c != k.clube)
+        .ok_or(CoreError::InvalidRange)?;
+    w.data = Date::new(2027, 5, 10)?;
+    assert!(!ofertas::janela_aberta(&w, w.data));
+    assert!(ofertas::validar_contratacao(&w, outro, alvo, false).is_err());
+    assert!(ofertas::validar_contratacao(&w, outro, alvo, true).is_ok());
+    w.data = Date::new(2027, 7, 1)?;
+    assert!(ofertas::janela_aberta(&w, w.data));
+    assert!(ofertas::validar_contratacao(&w, outro, alvo, false).is_ok());
+    assert_eq!(
+        ofertas::proxima_janela(&w, Date::new(2027, 9, 1)?),
+        Date::new(2028, 1, 5)?
+    );
+    Ok(())
+}

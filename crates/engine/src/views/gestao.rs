@@ -168,9 +168,8 @@ pub struct FinancasView {
     /// folha mensal (70% da receita média), que a diretoria cobra.
     pub orcamento: uaifoot_core::Money,
     pub teto_salarial: uaifoot_core::Money,
-    /// Story 10.8: em crise a diretoria veta contratações.
-    ///
-    /// ponytail: ainda não há mercado de transferências que o respeite.
+    /// Story 10.8: em crise a diretoria veta contratações; o mercado
+    /// (épico 11) respeita.
     pub transfer_ban: bool,
 }
 
@@ -193,8 +192,8 @@ pub fn financas_view(world: &World) -> Option<FinancasView> {
             financas::teto_emprestimo(world, clube)
         },
         meses_vermelho: f.meses_vermelho,
-        orcamento: uaifoot_core::Money((f.caixa.0 - 3 * folha_mensal.0).max(0)),
+        orcamento: uaifoot_core::mercado::ofertas::orcamento(world, clube),
         teto_salarial: uaifoot_core::Money(financas::receita_base(world, clube).0 * 7 / 120),
-        transfer_ban: f.meses_vermelho >= financas::regras(world).meses_venda_forcada,
+        transfer_ban: uaifoot_core::mercado::ofertas::transfer_ban(world, clube),
     })
 }

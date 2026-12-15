@@ -5,6 +5,7 @@
 //! etapa `Market` ([`sistema::MercadoDia`]); os pedidos do usuário entram pela
 //! etapa `ComandosDoUsuario`.
 
+pub mod ofertas;
 pub mod sistema;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -12,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use uaifoot_rules::RegrasMercado;
 
+pub use ofertas::{Etapa, Oferta, TermosJogador, TipoOferta};
 pub use sistema::MercadoDia;
 
 use crate::gestao::financas;
@@ -107,6 +109,24 @@ pub struct Mercado {
     /// etapa `Market`.
     #[serde(default)]
     pub estrelas: BTreeSet<PlayerId>,
+    /// Stories 11.3 a 11.5: as negociações em que o usuário compra ou vende,
+    /// por número. Dono: etapa `Market` (a criação pelo usuário, na
+    /// `ComandosDoUsuario`).
+    #[serde(default)]
+    pub ofertas: BTreeMap<u32, Oferta>,
+    #[serde(default)]
+    pub prox_oferta: u32,
+    /// Story 11.6: atletas do usuário à venda ou para empréstimo. Dono: etapa
+    /// `ComandosDoUsuario`.
+    #[serde(default)]
+    pub listados: BTreeMap<PlayerId, Listagem>,
+}
+
+/// Como o usuário ofereceu o atleta ao mercado.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum Listagem {
+    AVenda,
+    Emprestimo,
 }
 
 /// Story 11.9: a satisfação do atleta, se ele é acompanhado.
