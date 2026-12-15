@@ -1195,7 +1195,11 @@ fn hotkeys(
             && (!modal
                 || matches!(
                     a,
-                    Action::Accept(_) | Action::DeleteSave(_) | Action::Dismiss | Action::Help
+                    Action::Accept(_)
+                        | Action::DeleteSave(_)
+                        | Action::Dismiss
+                        | Action::Help
+                        | Action::Clube(uaifoot_core::PedidoClube::AlternarObservado { .. })
                 ))
     }) {
         game.handle(a.clone());

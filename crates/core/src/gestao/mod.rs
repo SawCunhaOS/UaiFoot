@@ -7,7 +7,7 @@ pub mod amistosos;
 pub mod financas;
 pub mod treino;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -41,6 +41,10 @@ pub struct Gestao {
     /// mesmo dia. Dono: etapa `ComandosDoUsuario`.
     #[serde(default)]
     pub pedidos_emprestimo: Vec<(crate::Date, ClubId, Option<crate::Money>)>,
+    /// Story 8-4: os atletas que o usuário observa, em ordem de ID. Dono: etapa
+    /// `ComandosDoUsuario` (o engine aplica o pedido na hora).
+    #[serde(default)]
+    pub observados: BTreeSet<PlayerId>,
 }
 
 /// Pedido do usuário à gestão do clube, dentro de `UserCommand::Clube`.
@@ -71,6 +75,8 @@ pub enum PedidoClube {
     PedirEmprestimo { clube: ClubId, valor: crate::Money },
     /// FR-52: quita de uma vez o saldo do empréstimo.
     QuitarEmprestimo { clube: ClubId },
+    /// Story 8-4: põe o atleta na lista de observados, ou o tira dela.
+    AlternarObservado { jogador: PlayerId },
 }
 
 /// Escritas da gestão (AD-2), aplicadas só por [`aplicar`].
@@ -125,6 +131,10 @@ pub enum ComandoGestao {
         jogador: PlayerId,
         valor: crate::Money,
     },
+    /// Story 8-4: entra ou sai da lista de observados.
+    AlternarObservado {
+        jogador: PlayerId,
+    },
 }
 
 impl ComandoGestao {
@@ -141,6 +151,7 @@ impl ComandoGestao {
             | Self::ContratarEmprestimo { clube, .. }
             | Self::Amortizar { clube, .. } => clube.0,
             Self::VendaForcada { vendedor, .. } => vendedor.0,
+            Self::AlternarObservado { jogador } => jogador.0,
         }
     }
 }
@@ -188,6 +199,7 @@ fn validar_com(world: &World, pedido: &PedidoClube, na_entrada: bool) -> Result<
         PedidoClube::QuitarEmprestimo { clube } => {
             financas::validar_emprestimo(world, *clube, None)
         }
+        PedidoClube::AlternarObservado { jogador } => world.jogadores.get(*jogador).map(|_| ()),
     }
 }
 
@@ -249,6 +261,11 @@ pub fn comandos_do_pedido(world: &World, pedido: &PedidoClube) -> Vec<Command> {
             vec![Command::Gestao(ComandoGestao::SolicitarEmprestimo {
                 clube: *clube,
                 valor: None,
+            })]
+        }
+        PedidoClube::AlternarObservado { jogador } => {
+            vec![Command::Gestao(ComandoGestao::AlternarObservado {
+                jogador: *jogador,
             })]
         }
     }
@@ -337,6 +354,13 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), C
             jogador,
             valor,
         } => financas::vender(world, vendedor, comprador, jogador, valor)?,
+        ComandoGestao::AlternarObservado { jogador } => {
+            world.jogadores.get(jogador)?;
+            let lista = &mut world.gestao.observados;
+            if !lista.remove(&jogador) {
+                lista.insert(jogador);
+            }
+        }
         ComandoGestao::FecharMes { clube, ano, mes } => {
             if let Some(f) = world.gestao.financas.get_mut(&clube) {
                 f.fechar_mes(ano, mes);

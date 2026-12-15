@@ -418,10 +418,12 @@ pub enum Campo {
     GestaoFinancas,
     /// FR-52: pedidos de empréstimo do dia.
     GestaoPedidosEmprestimo,
+    /// Story 8-4: os atletas observados pelo usuário.
+    GestaoObservados,
 }
 
 impl Campo {
-    pub const ALL: [Self; 52] = [
+    pub const ALL: [Self; 53] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -474,6 +476,7 @@ impl Campo {
         Self::GestaoTreinoPontos,
         Self::GestaoFinancas,
         Self::GestaoPedidosEmprestimo,
+        Self::GestaoObservados,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -505,7 +508,8 @@ impl Campo {
             | Self::Chaves
             | Self::Convocacoes
             | Self::GestaoTreinos
-            | Self::GestaoPedidosEmprestimo => Dono::Etapa(Stage::ComandosDoUsuario),
+            | Self::GestaoPedidosEmprestimo
+            | Self::GestaoObservados => Dono::Etapa(Stage::ComandosDoUsuario),
             Self::Jogadores
             | Self::JogadorMoral
             | Self::JogadorForma

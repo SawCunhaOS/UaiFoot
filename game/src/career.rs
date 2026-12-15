@@ -465,6 +465,35 @@ impl Career {
     }
 
     /// A ficha em gaveta de qualquer atleta do mundo.
+    /// Story 8-4: o atleta esta na lista de observados?
+    pub fn watched(&self, id: u32) -> bool {
+        let w = &self.session.sim_state().world;
+        w.gestao.observados.contains(&uaifoot_engine::PlayerId(id))
+    }
+
+    /// Story 8-4: os observados, em ordem de ID: `(id, nome, clube)`.
+    pub fn watchlist(&self) -> Vec<(u32, String, String)> {
+        let w = &self.session.sim_state().world;
+        w.gestao
+            .observados
+            .iter()
+            .filter_map(|&id| {
+                let p = w.jogadores.get(id).ok()?;
+                let nome = w.nomes.get(p.nome).ok()?.to_owned();
+                let clube = w
+                    .clubes
+                    .iter()
+                    .find(|(_, c)| {
+                        c.selecao.is_none()
+                            && (c.profissionais.contains(&id) || c.juniores.contains(&id))
+                    })
+                    .and_then(|(_, c)| w.nomes.get(c.nome).ok())
+                    .map_or_else(|| "Sem clube".to_owned(), str::to_owned);
+                Some((id.0, nome, clube))
+            })
+            .collect()
+    }
+
     pub fn player(&self, id: u32) -> Option<uaifoot_engine::dto::PlayerDrawerView> {
         uaifoot_engine::player_drawer_view(
             &self.session.sim_state().world,

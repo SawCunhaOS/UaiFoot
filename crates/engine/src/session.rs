@@ -12,6 +12,7 @@ use uaifoot_core::{
     escalar_arbitro, forca_efetiva_posicao, par_map_sorted, partida_ao_vivo, run_stages, simular,
 };
 use uaifoot_core::{AtributosTecnico, Licenca, Money, NationId, Prelecao, Pretensoes};
+use uaifoot_core::{ComandoGestao, PedidoClube};
 use uaifoot_save::{ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveFile};
 
 use crate::views::match_live::escalacao_bloqueada;
@@ -214,6 +215,10 @@ impl GameSession {
             }
             UserCommand::AoVivo(c) => self.intervencao(c.clone()),
             _ if self.dia_aberto().is_some() => return Err(EngineError::MatchInProgress),
+            // story 8-4: observar nao espera o dia; vale na hora
+            UserCommand::Clube(PedidoClube::AlternarObservado { jogador }) => {
+                Command::Gestao(ComandoGestao::AlternarObservado { jogador: *jogador })
+            }
             _ => Command::Enqueue(comando.clone()),
         };
         apply(&mut self.state.world, escrita)?;
