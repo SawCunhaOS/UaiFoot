@@ -201,6 +201,42 @@ fn sem_choques(world: &World, temporada: u16) {
     assert!(!vistos.is_empty(), "{temporada} sem jogos");
 }
 
+/// Story 13.4: Libertadores e Sul-Americana so jogam nas datas reservadas, e
+/// os brasileiros classificados ficam fora das copas regionais.
+fn continentais_nas_datas_reservadas(
+    world: &World,
+    temporada: u16,
+    clubes: &Clubes,
+) -> Result<(), Box<dyn Error>> {
+    let reservadas: BTreeSet<_> = world
+        .calendario
+        .continental_reserve
+        .iter()
+        .map(|d| uaifoot_core::Date::new(i32::from(temporada), d.mes, d.dia))
+        .collect::<Result<_, _>>()?;
+    for (_, f) in world.partidas.iter() {
+        let Some(fase) = f.fase else { continue };
+        let def = &world.competicoes.get(fase.competicao)?.def;
+        if f.data.year() == i32::from(temporada) && def.continental() {
+            assert!(reservadas.contains(&f.data), "{} {:?}", def.id, f.data);
+        }
+    }
+    // os brasileiros da Libertadores e da Sul-Americana do ano
+    let classificados: BTreeSet<ClubId> = [("libertadores", 1), ("sul-americana", 0)]
+        .iter()
+        .flat_map(|&(s, i)| clubes[&(s.to_owned(), i)].iter().copied())
+        .filter(|c| !world.clubes_estrangeiros.contains(c))
+        .collect();
+    for regional in ["copa-do-nordeste", "copa-verde", "copa-sul-sudeste"] {
+        let jogaram = &clubes[&(regional.to_owned(), 0)];
+        assert!(
+            jogaram.iter().all(|c| !classificados.contains(c)),
+            "{temporada} {regional}"
+        );
+    }
+    Ok(())
+}
+
 /// As competicoes de selecoes da temporada: eliminatorias das 6 confederacoes e,
 /// em 2028, os torneios continentais.
 fn nacionais(temporada: u16) -> usize {
@@ -309,6 +345,7 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
             }
         }
         sem_choques(world, temporada);
+        continentais_nas_datas_reservadas(world, temporada, &clubes)?;
         if let Some(esperado) = anterior.take() {
             let jogaram = |serie| -> Result<BTreeSet<ClubId>, String> {
                 Ok(de(serie, 0)?.iter().copied().collect())
