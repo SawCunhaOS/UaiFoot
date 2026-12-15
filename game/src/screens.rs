@@ -4328,6 +4328,8 @@ fn halftime(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
             p,
             Node {
                 width: px(640),
+                max_height: Val::Percent(90.0),
+                overflow: Overflow::scroll_y(),
                 ..card_node()
             },
         )
@@ -4355,6 +4357,9 @@ fn halftime(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
                         let t = format!("{} ({:+}%)", r.player_name, r.effect_percent);
                         txt(p, &f.regular, 14.0, color, t);
                     }
+                }
+                if let Some(team) = m.user_team.as_ref() {
+                    halftime_subs(p, f, team, g.live.subs.flatten());
                 }
             } else {
                 label(p, f, "Preleção (uma vez):");
@@ -4385,17 +4390,70 @@ fn halftime(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
                 f,
                 "A postura do 2º tempo muda nos botões da partida (Q W E R Y).",
             );
-            let space = Some((KeyCode::Space, "Espaço"));
-            button(
-                p,
-                f,
-                Kind::Primary,
-                "Voltar para o 2º tempo",
-                Action::TogglePause,
-                space,
-            );
+            if g.live.talked {
+                let space = Some((KeyCode::Space, "Espaço"));
+                button(
+                    p,
+                    f,
+                    Kind::Primary,
+                    "Voltar para o 2º tempo",
+                    Action::TogglePause,
+                    space,
+                );
+            } else {
+                pill(p, f, "Dê a preleção para seguir ao 2º tempo", ui::MUTED);
+            }
         });
     });
+}
+
+/// Substituicoes no intervalo, liberadas depois da prelecao: escolhe quem
+/// sai e, em seguida, quem entra.
+fn halftime_subs(p: P, f: &Fonts, team: &uaifoot_engine::dto::LiveTeamDto, out: Option<u32>) {
+    let s = &team.substitutions;
+    label(p, f, format!("Substituições ({}/{})", s.used, s.max));
+    if !team.can_intervene || s.used >= s.max {
+        return;
+    }
+    let nome = |id: u32| {
+        team.players
+            .iter()
+            .find(|x| x.player.id == id)
+            .map_or_else(String::new, |x| x.player.name.clone())
+    };
+    let wrap = Node {
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(6),
+        ..row(6)
+    };
+    match out {
+        None => {
+            body(p, f, "Quem sai?");
+            p.spawn(wrap).with_children(|p| {
+                for pl in team.players.iter().filter(|x| x.player.slot.is_some()) {
+                    let t = format!("{} {}", pl.player.pos, pl.player.name);
+                    button(p, f, Kind::Chip, &t, Action::PickOut(pl.player.id), None);
+                }
+            });
+        }
+        Some(o) => {
+            body(p, f, format!("Quem entra no lugar de {}?", nome(o)));
+            p.spawn(wrap).with_children(|p| {
+                for pl in team
+                    .players
+                    .iter()
+                    .filter(|x| x.player.slot.is_none() && x.player.block.is_none())
+                {
+                    let t = format!(
+                        "{} {} ({}%)",
+                        pl.player.pos, pl.player.name, pl.player.condition
+                    );
+                    button(p, f, Kind::Chip, &t, Action::Sub(o, pl.player.id), None);
+                }
+            });
+            button(p, f, Kind::Ghost, "Trocar quem sai", Action::OpenSubs, None);
+        }
+    }
 }
 
 fn injury(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto, player: u32) {

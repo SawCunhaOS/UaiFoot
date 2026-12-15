@@ -616,6 +616,11 @@ impl Game {
                 self.cmd(UserCommandDto::AoVivo { command });
             }
             Action::OpenSubs => {
+                // no intervalo, "Trocar quem sai" volta a lista de quem sai
+                if self.live.halftime {
+                    self.live.subs = None;
+                    return;
+                }
                 self.live.subs = if self.live.subs.is_some() {
                     None
                 } else {
@@ -837,9 +842,13 @@ impl Game {
                     return;
                 }
                 if self.live.halftime {
-                    // fechar o painel e voltar ao jogo
+                    // o 2o tempo so comeca depois da prelecao
+                    if !self.live.talked {
+                        return;
+                    }
                     self.live.halftime = false;
                     self.live.paused = false;
+                    self.live.subs = None;
                 } else {
                     self.live.paused = !self.live.paused;
                 }
