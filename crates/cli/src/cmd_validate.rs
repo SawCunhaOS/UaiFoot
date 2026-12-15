@@ -1,11 +1,13 @@
-//! `uaifoot pack build|validate`: o I/O fica aqui, as regras no engine.
+//! `uaifoot pack build|validate|unpack`: o I/O fica aqui, as regras no engine.
 
 use std::error::Error;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 
-use uaifoot_engine::{MAX_PACK_BYTES, PackFiles, PackSummary, build_pack, validate_pack};
+use uaifoot_engine::{
+    MAX_PACK_BYTES, PackFiles, PackSummary, build_pack, unpack_pack, validate_pack,
+};
 
 pub(crate) type CmdResult = Result<(), Box<dyn Error>>;
 
@@ -54,6 +56,35 @@ pub fn validate(file: &Path) -> CmdResult {
     let bytes = read_capped(file, MAX_PACK_BYTES)?;
     let summary = validate_pack(&bytes).map_err(|e| format!("{}: {e}", file.display()))?;
     report(file, &summary);
+    Ok(())
+}
+
+/// Desempacota qualquer `.uaipack` em `dir`, que precisa estar vazio ou nao
+/// existir (nada e sobrescrito).
+pub fn unpack(file: &Path, dir: &Path) -> CmdResult {
+    let files = unpack_pack(&read_capped(file, MAX_PACK_BYTES)?)
+        .map_err(|e| format!("{}: {e}", file.display()))?;
+    if dir.exists()
+        && fs::read_dir(dir)
+            .map_err(|e| context(dir, e))?
+            .next()
+            .is_some()
+    {
+        return Err(format!("{}: o diretorio precisa estar vazio", dir.display()).into());
+    }
+    for (rel, bytes) in &files {
+        let full = dir.join(rel);
+        if let Some(parent) = full.parent() {
+            fs::create_dir_all(parent).map_err(|e| context(parent, e))?;
+        }
+        fs::write(&full, bytes).map_err(|e| context(&full, e))?;
+    }
+    println!(
+        "{}: {} arquivos em {}",
+        file.display(),
+        files.len(),
+        dir.display()
+    );
     Ok(())
 }
 

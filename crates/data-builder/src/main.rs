@@ -5,6 +5,7 @@ mod brasfoot;
 mod build;
 mod competitions;
 mod convert;
+mod csv;
 mod fallback_png;
 mod generate;
 mod java_ser;
@@ -45,13 +46,13 @@ fn run() -> Result<()> {
         "sample" => run_sample(&args[1..]),
         "patch" => run_patch(&args[1..]),
         "hash" => run_hash(&args[1..]),
+        "export-csv" => run_export_csv(&args[1..]),
+        "import-csv" => run_import_csv(&args[1..]),
         "-h" | "--help" | "help" => {
             print_usage();
             Ok(())
         }
-        other => bail!(
-            "subcomando desconhecido: {other} (use `sample`, `brasfoot`, `inspect`, `patch` ou `hash`)"
-        ),
+        other => bail!("subcomando desconhecido: {other} (veja `data-builder help`)"),
     }
 }
 
@@ -64,7 +65,9 @@ fn print_usage() {
          data-builder brasfoot --input <DIR_BRASFOOT> --output <SAIDA.uaipack> [opcoes]\n  \
          data-builder patch --base <BASE.uaipack> --patch <DIR> [--patch <DIR>...] \
          --output <SAIDA.uaipack> [--report <report.json>]\n  \
-         data-builder hash <ARQUIVO.uaipack>   (pack_id e SHA-256 para o patch.ron)\n\n\
+         data-builder hash <ARQUIVO.uaipack>   (pack_id e SHA-256 para o patch.ron)\n  \
+         data-builder export-csv <ARQUIVO.uaipack> <DIR>   (clubes, jogadores e transferencias)\n  \
+         data-builder import-csv <DIR> <SAIDA.uaipack>\n\n\
          Opcoes de `brasfoot`:\n  \
            --countries <SIGLAS>   Ex.: BRA ou BRA,ARG,POR (padrao: todos os paises)\n  \
            --name <SLUG>          Nome do pack no manifest (padrao: brasfoot)\n  \
@@ -267,6 +270,30 @@ fn run_brasfoot(args: &[String]) -> Result<()> {
         };
         println!("    {why} ({}): {}{mais}", ids.len(), mostra.join(", "));
     }
+    Ok(())
+}
+
+#[allow(clippy::print_stdout)]
+fn run_export_csv(args: &[String]) -> Result<()> {
+    let [pack, dir] = args else {
+        bail!("uso: data-builder export-csv <ARQUIVO.uaipack> <DIR>");
+    };
+    csv::export(pack.as_ref(), dir.as_ref())?;
+    println!("Planilhas em {dir} (clubes.csv, jogadores.csv, transferencias.csv e pack/)");
+    Ok(())
+}
+
+#[allow(clippy::print_stdout)]
+fn run_import_csv(args: &[String]) -> Result<()> {
+    let [dir, out] = args else {
+        bail!("uso: data-builder import-csv <DIR> <SAIDA.uaipack>");
+    };
+    if !out.ends_with(".uaipack") {
+        bail!("a saida precisa ser um .uaipack");
+    }
+    let pack = csv::import(dir.as_ref(), out.as_ref())?;
+    println!("Pack gerado: {out}");
+    println!("  pack_id: {}", pack.manifest.pack_id);
     Ok(())
 }
 

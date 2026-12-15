@@ -12,7 +12,9 @@ pub use dto::{
     PlayerDrawerView, PlayerView, PotentialBandDto, SquadPlayerDto, SquadStatusDto, SquadView,
 };
 pub use error::EngineError;
-pub use pack_editor::{MAX_PACK_BYTES, PackFiles, PackSummary, build_pack, validate_pack};
+pub use pack_editor::{
+    MAX_PACK_BYTES, PackFiles, PackSummary, build_pack, unpack_pack, validate_pack,
+};
 pub use session::{
     AdvanceOutcome, CALIBRATION_MIN_XI_DIFF_BPS, CalibrationBands, CalibrationMetric,
     CalibrationReport, CalibrationViolation, GameSession, MatchReport, MatchStepOutcome,

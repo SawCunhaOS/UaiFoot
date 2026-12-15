@@ -35,3 +35,9 @@ pub fn build_pack(source: &PackFiles) -> Result<(Vec<u8>, PackSummary), EngineEr
 pub fn validate_pack(bytes: &[u8]) -> Result<PackSummary, EngineError> {
     Ok(uaifoot_pack::load_bytes(bytes)?.into())
 }
+
+/// Os arquivos de um `.uaipack`, sem validar o conteudo: `pack unpack` abre
+/// tambem um pack que precisa de conserto. Os caminhos ja vem conferidos.
+pub fn unpack_pack(bytes: &[u8]) -> Result<PackFiles, EngineError> {
+    Ok(uaifoot_pack::archive::read(bytes, MAX_PACK_BYTES)?)
+}

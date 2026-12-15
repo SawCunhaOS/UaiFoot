@@ -893,18 +893,37 @@ fn patch_pelo_data_builder() -> Result<()> {
 }
 
 #[test]
-#[ignore = "17.2: `export-csv`/`import-csv` (e `uaifoot pack unpack`) nao existem"]
 fn csv_ida_e_volta() -> Result<()> {
-    import("csv")?;
+    let (_, base_bytes, _) = import("csv")?;
     let dir = workdir("csv")?;
     let pack = dir.join("base.uaipack");
     let csv = dir.join("csv");
+    if csv.exists() {
+        fs::remove_dir_all(&csv)?;
+    }
     data_builder(&["export-csv", path_str(&pack)?, path_str(&csv)?])?;
-    data_builder(&[
-        "import-csv",
-        path_str(&csv)?,
-        path_str(&dir.join("csv.uaipack"))?,
-    ])?;
+    // sem edicao: o mesmo conteudo de volta
+    let igual = dir.join("igual.uaipack");
+    data_builder(&["import-csv", path_str(&csv)?, path_str(&igual)?])?;
+    ensure!(
+        load_bytes(&fs::read(&igual)?)?.manifest.pack_id
+            == load_bytes(&base_bytes)?.manifest.pack_id,
+        "ida e volta sem edicao mudou o pack"
+    );
+    // edicao na planilha: renomeia um jogador e transfere outro
+    let jogadores = fs::read_to_string(csv.join("jogadores.csv"))?;
+    fs::write(
+        csv.join("jogadores.csv"),
+        jogadores.replace("Jogador 100 2,", "Renomeado na Planilha,"),
+    )?;
+    fs::write(csv.join("transferencias.csv"), "jogador,para\nbf101,bra2\nbf201,bra1\n")?;
+    let editado = dir.join("csv.uaipack");
+    data_builder(&["import-csv", path_str(&csv)?, path_str(&editado)?])?;
+    let files = archive::read(&fs::read(&editado)?, MAX_UNPACKED_BYTES)?;
+    let bra1 = club_json(&files, "bra1")?;
+    ensure!(find_player(&bra1, "bf102").context("bf102")?["nome"] == "Renomeado na Planilha");
+    ensure!(find_player(&bra1, "bf101").is_none());
+    ensure!(find_player(&club_json(&files, "bra2")?, "bf101").is_some());
     Ok(())
 }
 
