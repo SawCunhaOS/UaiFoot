@@ -831,6 +831,7 @@ mod tests {
             delegacoes: Default::default(),
             convocacoes: Default::default(),
             dia_aberto: None,
+            gestao: Default::default(),
             dias_desde_autosave: 4,
         };
         Ok(SimState {

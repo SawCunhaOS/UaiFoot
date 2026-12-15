@@ -51,6 +51,7 @@
 //! | `relatorios_temporada`     | etapa `Virada`                                    |
 //! | `contratos[].board_confidence` (so `Set`) | etapa `Virada` (alem dos deltas da `Career`) |
 //! | `historico` e a poda de `partidas`, `ligas` e `chaves` | etapa `Virada`        |
+//! | `gestao.sequencia`         | etapa `PostMatch`                                 |
 
 use std::collections::BTreeMap;
 
@@ -61,6 +62,7 @@ use uaifoot_rules::{
 };
 
 use crate::entities::{Club, Coach, Contract, Nation, Player, Referee, Stadium};
+use crate::gestao::Gestao;
 use crate::{
     Arena, CallupAssignment, Chave, ClubId, CoachId, CompetitionId, ContractId, Controle,
     CoreError, Date, Delegacoes, DiaAberto, FaseId, FixedSaveOptions, Fixture, GameEvent,
@@ -143,6 +145,9 @@ pub struct World {
     /// As partidas do dia em andamento ao vivo; so existe entre o `PreMatch` e o
     /// fim de todas, e nunca vai para um save.
     pub dia_aberto: Option<Box<DiaAberto>>,
+    /// Épico 10: treino, base, finanças e orçamento dos clubes.
+    #[serde(default)]
+    pub gestao: Gestao,
 }
 
 impl World {
@@ -303,10 +308,12 @@ pub enum Campo {
     Convocacoes,
     /// As partidas do dia em andamento ao vivo.
     DiaAberto,
+    /// Story 10.3: jogos seguidos de cada atleta.
+    GestaoSequencia,
 }
 
 impl Campo {
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 43] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -349,6 +356,7 @@ impl Campo {
         Self::SelecaoCargo,
         Self::Convocacoes,
         Self::DiaAberto,
+        Self::GestaoSequencia,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -366,7 +374,8 @@ impl Campo {
             | Self::JogadorNotas
             | Self::JogadorAtuacaoDia
             | Self::LigaRegistro
-            | Self::ChaveVencedor => Dono::Etapa(Stage::PostMatch),
+            | Self::ChaveVencedor
+            | Self::GestaoSequencia => Dono::Etapa(Stage::PostMatch),
             Self::ComandosDoUsuario
             | Self::Opcoes
             | Self::ClubeEscalacao
