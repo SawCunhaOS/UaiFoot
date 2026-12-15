@@ -3,10 +3,13 @@
 
 mod brasfoot;
 mod build;
+mod competitions;
 mod convert;
+mod csv;
 mod fallback_png;
 mod generate;
 mod java_ser;
+mod patch;
 
 use std::collections::BTreeSet;
 use std::env;
@@ -41,11 +44,15 @@ fn run() -> Result<()> {
         "inspect" => run_inspect(&args[1..]),
         "brasfoot" => run_brasfoot(&args[1..]),
         "sample" => run_sample(&args[1..]),
+        "patch" => run_patch(&args[1..]),
+        "hash" => run_hash(&args[1..]),
+        "export-csv" => run_export_csv(&args[1..]),
+        "import-csv" => run_import_csv(&args[1..]),
         "-h" | "--help" | "help" => {
             print_usage();
             Ok(())
         }
-        other => bail!("subcomando desconhecido: {other} (use `sample`, `brasfoot` ou `inspect`)"),
+        other => bail!("subcomando desconhecido: {other} (veja `data-builder help`)"),
     }
 }
 
@@ -55,7 +62,12 @@ fn print_usage() {
         "Uso:\n  \
          data-builder sample [--seed <N>] [--out <DIR>]   (padrao: 2027, data/sample)\n  \
          data-builder inspect --input <DIR_BRASFOOT>\n  \
-         data-builder brasfoot --input <DIR_BRASFOOT> --output <SAIDA.uaipack> [opcoes]\n\n\
+         data-builder brasfoot --input <DIR_BRASFOOT> --output <SAIDA.uaipack> [opcoes]\n  \
+         data-builder patch --base <BASE.uaipack> --patch <DIR> [--patch <DIR>...] \
+         --output <SAIDA.uaipack> [--report <report.json>]\n  \
+         data-builder hash <ARQUIVO.uaipack>   (pack_id e SHA-256 para o patch.ron)\n  \
+         data-builder export-csv <ARQUIVO.uaipack> <DIR>   (clubes, jogadores e transferencias)\n  \
+         data-builder import-csv <DIR> <SAIDA.uaipack>\n\n\
          Opcoes de `brasfoot`:\n  \
            --countries <SIGLAS>   Ex.: BRA ou BRA,ARG,POR (padrao: todos os paises)\n  \
            --name <SLUG>          Nome do pack no manifest (padrao: brasfoot)\n  \
@@ -246,6 +258,121 @@ fn run_brasfoot(args: &[String]) -> Result<()> {
         stats.assets_generated
     );
     print_problems(&dataset);
+    let total: BTreeSet<&String> = stats.simplified.values().flatten().collect();
+    println!("  Competicoes em formato simplificado: {}", total.len());
+    for (why, ids) in &stats.simplified {
+        let mostra: Vec<&str> = ids.iter().take(5).map(String::as_str).collect();
+        let resto = ids.len().saturating_sub(mostra.len());
+        let mais = if resto > 0 {
+            format!(" e mais {resto}")
+        } else {
+            String::new()
+        };
+        println!("    {why} ({}): {}{mais}", ids.len(), mostra.join(", "));
+    }
+    Ok(())
+}
+
+#[allow(clippy::print_stdout)]
+fn run_export_csv(args: &[String]) -> Result<()> {
+    let [pack, dir] = args else {
+        bail!("uso: data-builder export-csv <ARQUIVO.uaipack> <DIR>");
+    };
+    csv::export(pack.as_ref(), dir.as_ref())?;
+    println!("Planilhas em {dir} (clubes.csv, jogadores.csv, transferencias.csv e pack/)");
+    Ok(())
+}
+
+#[allow(clippy::print_stdout)]
+fn run_import_csv(args: &[String]) -> Result<()> {
+    let [dir, out] = args else {
+        bail!("uso: data-builder import-csv <DIR> <SAIDA.uaipack>");
+    };
+    if !out.ends_with(".uaipack") {
+        bail!("a saida precisa ser um .uaipack");
+    }
+    let pack = csv::import(dir.as_ref(), out.as_ref())?;
+    println!("Pack gerado: {out}");
+    println!("  pack_id: {}", pack.manifest.pack_id);
+    Ok(())
+}
+
+#[allow(clippy::print_stdout)]
+fn run_hash(args: &[String]) -> Result<()> {
+    let [file] = args else {
+        bail!("uso: data-builder hash <ARQUIVO.uaipack>");
+    };
+    let bytes = fs::read(file).with_context(|| format!("lendo {file}"))?;
+    let pack = uaifoot_pack::load_bytes(&bytes).context("pack invalido")?;
+    println!("pack_id: {}", pack.manifest.pack_id);
+    println!("sha256: {}", patch::sha256_hex(&bytes));
+    Ok(())
+}
+
+/// `patch`: aplica os patches em cadeia e grava o pack e o `report.json`.
+/// So le a base e grava um `.uaipack` novo: nunca toca em saves (FR-21).
+#[allow(clippy::print_stdout)]
+fn run_patch(args: &[String]) -> Result<()> {
+    let (mut base, mut output, mut report) = (None, None, None);
+    let mut patches = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let valor = || {
+            args.get(i + 1)
+                .map(PathBuf::from)
+                .with_context(|| format!("falta valor de {}", args[i]))
+        };
+        match args[i].as_str() {
+            "--base" => base = Some(valor()?),
+            "--patch" => patches.push(valor()?),
+            "--output" | "-o" => output = Some(valor()?),
+            "--report" => report = Some(valor()?),
+            other => bail!("argumento desconhecido: {other}"),
+        }
+        i += 2;
+    }
+    let base = base.context("informe --base <BASE.uaipack>")?;
+    let output = output.context("informe --output <SAIDA.uaipack>")?;
+    if patches.is_empty() {
+        bail!("informe ao menos um --patch <DIR>");
+    }
+    if output.extension().is_none_or(|e| e != "uaipack") {
+        bail!("a saida precisa ser um .uaipack (o patch nunca grava saves)");
+    }
+    if fs::canonicalize(&base).ok() == fs::canonicalize(&output).ok() {
+        bail!("a saida nao pode sobrescrever o pack base");
+    }
+    let bytes = fs::read(&base).with_context(|| format!("lendo {}", base.display()))?;
+    let (novo, reports) = patch::apply_chain(&bytes, &patches)?;
+    if let Some(parent) = output.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(&output, &novo).with_context(|| format!("gravando {}", output.display()))?;
+    let report = report.unwrap_or_else(|| output.with_file_name("report.json"));
+    fs::write(&report, serde_json::to_vec_pretty(&reports)?)
+        .with_context(|| format!("gravando {}", report.display()))?;
+    for r in &reports {
+        println!(
+            "Patch {}: {} -> {}",
+            r.patch, r.base.pack_id, r.resultado.pack_id
+        );
+        println!("  SHA-256 do resultado: {}", r.resultado.sha256);
+        for (k, n) in &r.contagens {
+            println!("  {k}: {n}");
+        }
+        println!(
+            "  Excluidos: {}  Padroes: {}",
+            r.excluidos.len(),
+            r.padroes.len()
+        );
+    }
+    println!(
+        "Pack gravado em {} (relatorio: {})",
+        output.display(),
+        report.display()
+    );
     Ok(())
 }
 

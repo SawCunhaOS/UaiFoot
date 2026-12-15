@@ -13,18 +13,16 @@ Um comando só faz tudo:
 2. roda `data-builder inspect` e `data-builder brasfoot` pelo binário de verdade;
 3. valida o `.uaipack` com `uaifoot_pack::load_bytes`;
 4. aplica um patch de exemplo, a troca dos goleiros `bf101` e `bf201` entre `bra1` e `bra2`;
-5. reempacota com `uaifoot_pack::build` e valida de novo.
+5. reempacota com `uaifoot_pack::build` e valida de novo;
+6. aplica patches pelo `data-builder patch`, um a um e em cadeia, e confere o `report.json`;
+7. exporta para CSV, edita a planilha e reimporta com `import-csv`.
 
 Além disso, o teste confere que:
 - o `pack_id` muda depois do patch;
 - a base fica intacta;
 - importar e aplicar o patch duas vezes dá os mesmos bytes.
 
-Para ver as lacunas conhecidas falhando, cada uma com o motivo, rode:
-
-```bash
-cargo test -p data-builder --test brasfoot_fixtures -- --ignored
-```
+Só o teste da base real fica `#[ignore]` (veja abaixo).
 
 ## Como gerar dados novos
 
@@ -75,24 +73,94 @@ cargo run --release -p data-builder -- brasfoot --input ~/Downloads/AP --output 
 Resultado na base desta máquina (`~/Downloads/AP`, uma base da comunidade, com 8.396 `.ban`, 224 `.cfg` e 27 `.ces`):
 - **`inspect`:** 1 arquivo ignorado (`forge_can.ban`, com assinatura inválida) e 4 avisos de elenco inválido, em cerca de 1,3 s;
 - **`--countries BRA`:** 830 clubes, 4 competições e 35 MB, em cerca de 1,5 s;
-- **todos os países com `--no-assets`:** 8.396 clubes, 518 competições e 179 MB, em cerca de 2,4 s. Os dois packs passam no validador.
+- **todos os países com `--no-assets`:** 8.396 clubes, 588 competições (nacionais e estaduais) e 179 MB, em cerca de 7 s. Os dois packs passam no validador, que também aloca o calendário.
+
+Com fases nas competições, o pack só do Brasil roda 2 temporadas inteiras com `uaifoot sim --pack <pack> --seasons 2` (cerca de 1min45 em release).
+
+## Regulamentos do `.cfg` e do `.ces` (I1 e I2)
+
+A tradução fica em `crates/data-builder/src/competitions.rs`. A semântica exata de `formula` e `desempate` não é documentada, então a interpretação é própria do UaiFoot. O que não tem equivalente vai para o resumo da importação, em "Competicoes em formato simplificado", agrupado por motivo.
+
+| Campo do `.cfg` | Como entra |
+|---|---|
+| `pais`, `divisao`, `nome`, `nomeDivisao`, `nTimes` | Id `<pais>-div-<n>`, nome e número de clubes (até 80, para caber no calendário) |
+| `formula` | 0 = turno e returno; 1 = turno único; outro = turno e returno, com nota |
+| `desempate` | 0 = vitórias antes do saldo; 1 = saldo antes das vitórias; outro = padrão, com nota |
+| `nGrupos`, `jogosDentroGrupo` | Fase de grupos (dentro do grupo ou cruzada); grupos que não dividem os clubes viram pontos corridos, com nota |
+| `numeroTimesMataMata`, `duasVoltasMataMata` | Mata-mata dos primeiros da 1ª fase; ida e volta pela maioria das rodadas (nota se variam); tamanho que não é potência de 2 é ignorado, com nota |
+| `melhoresTerceiros` | Coberto: as vagas que não dividem os grupos vêm dos melhores seguintes; nota se o `.cfg` diz que não |
+| `classificaPeloGeral` | Nota: a classificação é por grupo |
+| `rebaixadosDireto`, `nRebaixados`, `rebaixadoPeloGrupo` | Zonas de rebaixamento e acesso e a `renovacao` entre divisões (quem cai, quem fica, quem sobe); se as contas não fecham, sem troca, com nota |
+| `playoffRebaixamento`, `duasVoltasplayoffReb` | Nota: não suportado |
+| `vagasSobemPeloMataMata`, `duasVoltasMataMataSobe` | Nota: não suportado |
+| `doisTurnos` | Nota: campeão por turno não existe; a tabela é única |
+| `valido`, `versaoArquivo` | Metadados do editor do Brasfoot: ignorados |
+
+Quando as fases não cabem na janela (abril a dezembro), a 1ª fase passa a turno único e, se ainda faltar espaço, o mata-mata sai. As duas coisas aparecem como nota.
+
+Cada `.ces` (`id`, e por divisão `formula`, `desempate`, `nRebaixados` e `finaisIdaVolta`) gera os estaduais do Brasil: os clubes do estado, do mais forte ao mais fraco, em divisões de até 12 (mínimo de 4). Cada divisão tem turno único e mata-mata dos 4 primeiros (ou final dos 2), com ida e volta quando `finaisIdaVolta` vale 2, de janeiro a março. A 1ª divisão recebe `estado` = UF, e os clubes do Brasil recebem a UF no `estado`. A `formula` do `.ces` sempre gera nota: o formato é o padrão.
+
+## Força dos jogadores (I5)
+
+Fórmula própria em `compute_base_overall` (`convert.rs`), sem fórmula nem constante do Brasfoot:
+- o nível do clube dá de 0 a 36 pontos;
+- a força do país vai de 0 a 10 e vale o dobro. Ela é o log2 do número de clubes do país na base, mais o número de divisões do `.cfg`;
+- cada divisão abaixo da elite tira 3 pontos, até 12. A divisão é aquela em que o clube entrou na importação.
+
+## Patches (`data-builder patch`, 17.2)
+
+Um patch é uma pasta com `patch.ron` e, se precisar, `arquivos/`:
+
+```ron
+(
+    base_pack_id: "brasfoot@2026-01-01+...",   // `data-builder hash <base.uaipack>`
+    base_sha256: "e041...",
+    nome: Some("brasfoot-v2"),                 // opcional: novo nome do pack
+    data: Some("2026-07-01"),                  // opcional: nova data
+    remover: ["assets/escudos/x.png"],
+    transferencias: [(jogador: "bf101", para: "bra2")],
+    elencos_completos: ["bra3"],               // clubes cuja fonte traz o elenco inteiro
+)
+```
+
+Regras:
+- `arquivos/<caminho>` entra no pack no mesmo caminho. Um `clubes/<id>.json` de clube existente é mesclado campo a campo. Sem `elencos_completos`, os jogadores da fonte são atualizados ou acrescentados e os outros ficam: a fonte parcial não conta como saída. O atleta que chega sai do clube de origem;
+- uma base com outro `pack_id` ou SHA-256 é recusada;
+- com `--patch a --patch b`, cada patch confere a saída do anterior, e o resultado é o mesmo de aplicar um de cada vez;
+- `report.json` (ou `--report`) traz, por patch, a base e o resultado (`pack_id` e SHA-256), as contagens, os excluídos, os padrões (por exemplo, o elenco anterior mantido), as limitações e a origem de cada campo alterado;
+- a saída precisa ser um `.uaipack` diferente da base: o comando nunca grava saves.
+
+```bash
+cargo run -p data-builder -- hash base.uaipack
+cargo run -p data-builder -- patch --base base.uaipack --patch p1 --patch p2 --output novo.uaipack
+```
+
+## Planilhas e unpack
+
+```bash
+cargo run -p data-builder -- export-csv base.uaipack planilhas/
+# edite planilhas/clubes.csv, jogadores.csv e transferencias.csv (`,` ou `;`)
+cargo run -p data-builder -- import-csv planilhas/ editado.uaipack
+cargo run -p uaifoot-cli -- pack unpack base.uaipack pasta-vazia/
+```
+
+O `jogadores.csv` é a fonte completa dos elencos: uma linha apagada é um atleta que sai. Campos que não são escalares (`posicoes`, `caracteristicas` e `uniformes`) vão como JSON na célula. O `import-csv` valida tudo e recusa um elenco abaixo das cotas, com uma mensagem que diz qual cota faltou.
 
 ## O que está validado e o que falta
 
 | Item | Estado | Onde |
 |---|---|---|
-| I1: 23 campos do `.cfg` | **Falta.** A fórmula de grupos e mata-mata é descartada sem aviso | `i1_cfg_completo_vira_fases_ou_aviso` (ignorado) |
-| I2: `.ces` vira estadual | **Falta.** Só gera o mapa id → UF | `i2_ces_gera_estaduais` (ignorado) |
+| I1: 23 campos do `.cfg` | Validado. Viram fases, zonas e renovação; o resto vai como "formato simplificado" | `i1_cfg_completo_vira_fases_ou_aviso` e testes de `competitions.rs` |
+| I2: `.ces` vira estadual | Validado. Estaduais com fases e `estado`, e a UF nos clubes | `i2_ces_gera_estaduais` |
 | I3: arquivos com erro no resumo | Validado (`.ban`, `.cfg` e `.ces`, no `inspect` e no `brasfoot`) | `inspect_reporta_corrompidos_e_avisos` |
 | I4: aviso de `vid` ≠ 185 e elenco 1+11 | Validado. O elenco é completado com jogadores gerados | idem |
-| I5: força com divisão e país | **Falta.** Mesmo nível dá o mesmo atributo em qualquer país | `i5_forca_do_pais_pesa` (ignorado) |
+| I5: força com divisão e país | Validado. Mesmo nível em país menor sai mais fraco | `i5_forca_do_pais_pesa` |
 | I6: `hash` como faixa de potencial e 0 como desconhecido | Validado | `importa_valida_e_aplica_patch` |
 | I7: `tid` como id estável (`bf<tid>`); repetido ou 0 vira `j<seq>` | Validado | idem |
 | I8: seleções só com imagens | Comportamento atual (não há o que ler) | — |
 | I9: 224 países e 8.396 clubes | Confirmado na base da comunidade desta máquina. A base original tem só `BRA.cfg` e `ESP.cfg` | execução real acima |
 | I10: escudos e camisas de reserva | Validado: sem PNG, gera escudo e camisa padrão | `importa_valida_e_aplica_patch` |
 | 17.2: novo `pack_id`, base intacta, saída determinística | Validado no patch feito à mão do teste | idem |
-| 17.2: `data-builder patch`, hash da base, cadeia e `report.json` | **Falta**, porque o subcomando não existe | `patch_pelo_data_builder` (ignorado) |
-| 17.2: `export-csv`, `import-csv` e `uaifoot pack unpack` | **Falta** | `csv_ida_e_volta` (ignorado) |
-
-O `data-builder` hoje só tem os subcomandos `sample`, `inspect` e `brasfoot`, este com a opção `--dump-dir`, que já faz as vezes de um unpack.
+| 17.2: `data-builder patch`, hash da base, cadeia e `report.json` | Validado | `patch_pelo_data_builder` |
+| 17.2: `export-csv`, `import-csv` e `uaifoot pack unpack` | Validado. **Falta** o preenchimento opcional de cotas no `import-csv` | `csv_ida_e_volta`; o `pack unpack` foi conferido à mão (unpack, `pack build` e o mesmo `pack_id`) |
+| 17.2: `GameClient.pack.applyPatch` (editor) | **Falta**. Só existe o caminho pelo `data-builder` | — |

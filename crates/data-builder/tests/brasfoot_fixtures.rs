@@ -5,8 +5,8 @@
 //!
 //! Rodar: `cargo test -p data-builder --test brasfoot_fixtures`.
 //! As fixtures ficam em `target/tmp/brasfoot-fixtures/<teste>/base` para rodar
-//! `data-builder inspect --input ...` nelas a mao. Lacunas conhecidas (I1, I2,
-//! I5 e o resto da 17.2) estao em testes `#[ignore]` com o motivo.
+//! `data-builder inspect --input ...` nelas a mao. So o teste da base real do
+//! usuario fica `#[ignore]`.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -597,7 +597,9 @@ fn importa_valida_e_aplica_patch() -> Result<()> {
 
     // Validar: o pack carrega e passa no validador
     let pack = load_bytes(&base_bytes)?;
-    ensure!(pack.competicoes.len() == 3, "{:?}", pack.competicoes.keys());
+    ensure!(pack.competicoes.len() == 5, "{:?}", pack.competicoes.keys());
+    ensure!(pack.competicoes.contains_key("estadual-mg"));
+    ensure!(pack.competicoes.contains_key("estadual-sp"));
     ensure!(pack.competicoes.contains_key("bra-div-1"));
     ensure!(pack.competicoes.contains_key("bra-div-2"));
     ensure!(pack.competicoes.contains_key("smr-div-1"));
@@ -694,11 +696,10 @@ fn push_player(club: &mut Value, p: Value) -> Result<()> {
 }
 
 // ---------------------------------------------------------------------------
-// Lacunas conhecidas (Docs/comparacao-referencias.md §4 e story 17.2)
+// Itens do Docs/comparacao-referencias.md §4 e da story 17.2
 // ---------------------------------------------------------------------------
 
 #[test]
-#[ignore = "I1: so 7 dos 23 campos do .cfg sao lidos; formula/grupos/mata-mata nao viram fases nem aviso de 'formato simplificado'"]
 fn i1_cfg_completo_vira_fases_ou_aviso() -> Result<()> {
     let (out, bytes, _) = import("i1")?;
     let pack = load_bytes(&bytes)?;
@@ -711,7 +712,6 @@ fn i1_cfg_completo_vira_fases_ou_aviso() -> Result<()> {
 }
 
 #[test]
-#[ignore = "I2: o .ces so vira id -> UF; nenhum estadual e gerado"]
 fn i2_ces_gera_estaduais() -> Result<()> {
     let (_, bytes, _) = import("i2")?;
     let pack = load_bytes(&bytes)?;
@@ -723,7 +723,6 @@ fn i2_ces_gera_estaduais() -> Result<()> {
 }
 
 #[test]
-#[ignore = "I5: a forca usa so o nivel do clube; divisao e forca do pais nao entram"]
 fn i5_forca_do_pais_pesa() -> Result<()> {
     let (_, bytes, _) = import("i5")?;
     let files = archive::read(&bytes, MAX_UNPACKED_BYTES)?;
@@ -740,37 +739,194 @@ fn i5_forca_do_pais_pesa() -> Result<()> {
     Ok(())
 }
 
+/// `(pack_id, sha256)` pelo `data-builder hash`.
+fn hash(pack: &Path) -> Result<(String, String)> {
+    let out = data_builder(&["hash", path_str(pack)?])?;
+    let campo = |nome: &str| {
+        out.lines()
+            .find_map(|l| l.strip_prefix(nome))
+            .map(|v| v.trim().to_owned())
+            .with_context(|| format!("{nome} ausente:\n{out}"))
+    };
+    Ok((campo("pack_id:")?, campo("sha256:")?))
+}
+
+/// Pasta de patch: `patch.ron` sobre `base` e os `arquivos/`.
+fn write_patch(dir: &Path, base: &Path, extra: &str, arquivos: &[(&str, Vec<u8>)]) -> Result<()> {
+    if dir.exists() {
+        fs::remove_dir_all(dir)?;
+    }
+    fs::create_dir_all(dir)?;
+    let (pack_id, sha) = hash(base)?;
+    fs::write(
+        dir.join("patch.ron"),
+        format!("(base_pack_id: {pack_id:?}, base_sha256: {sha:?}, {extra})"),
+    )?;
+    for (rel, bytes) in arquivos {
+        let full = dir.join("arquivos").join(rel);
+        fs::create_dir_all(full.parent().context("sem pasta")?)?;
+        fs::write(full, bytes)?;
+    }
+    Ok(())
+}
+
 #[test]
-#[ignore = "17.2: `data-builder patch` nao existe (sem hash da base, cadeia nem report.json)"]
 fn patch_pelo_data_builder() -> Result<()> {
-    let (_, _, dump) = import("patch-cli")?;
-    let base = workdir("patch-cli")?.join("base.uaipack");
-    let out = workdir("patch-cli")?.join("patched.uaipack");
+    let (_, base_bytes, _) = import("patch-cli")?;
+    let dir = workdir("patch-cli")?;
+    let base = dir.join("base.uaipack");
+    let files = archive::read(&base_bytes, MAX_UNPACKED_BYTES)?;
+
+    // fonte parcial do bra1: muda o nome e traz o goleiro bf201 do bra2
+    let bf201 = find_player(&club_json(&files, "bra2")?, "bf201")
+        .context("bf201")?
+        .clone();
+    let parcial = serde_json::json!({"nome": "Atletico Patch", "profissionais": [bf201]});
+    let p1 = dir.join("p1");
+    write_patch(
+        &p1,
+        &base,
+        r#"transferencias: [(jogador: "bf101", para: "bra2"), (jogador: "nao-existe", para: "bra1")]"#,
+        &[("clubes/bra1.json", serde_json::to_vec(&parcial)?)],
+    )?;
+    let out1 = dir.join("p1.uaipack");
     data_builder(&[
         "patch",
         "--base",
         path_str(&base)?,
         "--patch",
-        path_str(&dump)?,
+        path_str(&p1)?,
         "--output",
-        path_str(&out)?,
+        path_str(&out1)?,
     ])?;
+    let novo = fs::read(&out1)?;
+    let pnovo = load_bytes(&novo)?;
+    ensure!(pnovo.manifest.pack_id != load_bytes(&base_bytes)?.manifest.pack_id);
+    ensure!(fs::read(&base)? == base_bytes, "a base mudou");
+    let pf = archive::read(&novo, MAX_UNPACKED_BYTES)?;
+    let bra1 = club_json(&pf, "bra1")?;
+    let bra2 = club_json(&pf, "bra2")?;
+    ensure!(bra1["nome"] == "Atletico Patch");
+    ensure!(find_player(&bra1, "bf201").is_some() && find_player(&bra1, "bf101").is_none());
+    ensure!(find_player(&bra2, "bf101").is_some() && find_player(&bra2, "bf201").is_none());
+    // fonte parcial: o resto do elenco do bra1 fica
+    ensure!(find_player(&bra1, "bf102").is_some());
+
+    // report.json: hashes, contagens, excluidos, padroes e origem
+    let report: Value = serde_json::from_slice(&fs::read(dir.join("report.json"))?)?;
+    let r = &report[0];
+    ensure!(r["resultado"]["pack_id"] == pnovo.manifest.pack_id.as_str());
+    ensure!(
+        r["resultado"]["sha256"]
+            .as_str()
+            .is_some_and(|s| s.len() == 64)
+    );
+    ensure!(r["contagens"]["transferencias"] == 1, "{r}");
+    ensure!(
+        r["excluidos"].as_array().is_some_and(|e| e.len() == 1),
+        "{r}"
+    );
+    ensure!(r["padroes"].to_string().contains("fonte parcial"), "{r}");
+    ensure!(r["origem"].as_array().is_some_and(|o| o.len() >= 3), "{r}");
+
+    // base diferente da declarada e recusada
+    let recusa = data_builder(&[
+        "patch",
+        "--base",
+        path_str(&out1)?,
+        "--patch",
+        path_str(&p1)?,
+        "--output",
+        path_str(&dir.join("x.uaipack"))?,
+    ]);
+    ensure!(
+        recusa
+            .as_ref()
+            .is_err_and(|e| e.to_string().contains("base recusada")),
+        "{recusa:?}"
+    );
+
+    // deterministico e em cadeia: p1 + p2 de uma vez = um a um
+    let p2 = dir.join("p2");
+    write_patch(&p2, &out1, r#"nome: Some("brasfoot-v2")"#, &[])?;
+    let out2 = dir.join("p2.uaipack");
+    data_builder(&[
+        "patch",
+        "--base",
+        path_str(&out1)?,
+        "--patch",
+        path_str(&p2)?,
+        "--output",
+        path_str(&out2)?,
+    ])?;
+    let chain = dir.join("cadeia.uaipack");
+    data_builder(&[
+        "patch",
+        "--base",
+        path_str(&base)?,
+        "--patch",
+        path_str(&p1)?,
+        "--patch",
+        path_str(&p2)?,
+        "--output",
+        path_str(&chain)?,
+    ])?;
+    ensure!(
+        fs::read(&chain)? == fs::read(&out2)?,
+        "cadeia difere de um a um"
+    );
+    ensure!(load_bytes(&fs::read(&chain)?)?.manifest.name == "brasfoot-v2");
+    // o patch nunca grava saves
+    ensure!(
+        data_builder(&[
+            "patch",
+            "--base",
+            path_str(&base)?,
+            "--patch",
+            path_str(&p1)?,
+            "--output",
+            path_str(&dir.join("jogo.uaifoot"))?,
+        ])
+        .is_err()
+    );
     Ok(())
 }
 
 #[test]
-#[ignore = "17.2: `export-csv`/`import-csv` (e `uaifoot pack unpack`) nao existem"]
 fn csv_ida_e_volta() -> Result<()> {
-    import("csv")?;
+    let (_, base_bytes, _) = import("csv")?;
     let dir = workdir("csv")?;
     let pack = dir.join("base.uaipack");
     let csv = dir.join("csv");
+    if csv.exists() {
+        fs::remove_dir_all(&csv)?;
+    }
     data_builder(&["export-csv", path_str(&pack)?, path_str(&csv)?])?;
-    data_builder(&[
-        "import-csv",
-        path_str(&csv)?,
-        path_str(&dir.join("csv.uaipack"))?,
-    ])?;
+    // sem edicao: o mesmo conteudo de volta
+    let igual = dir.join("igual.uaipack");
+    data_builder(&["import-csv", path_str(&csv)?, path_str(&igual)?])?;
+    ensure!(
+        load_bytes(&fs::read(&igual)?)?.manifest.pack_id
+            == load_bytes(&base_bytes)?.manifest.pack_id,
+        "ida e volta sem edicao mudou o pack"
+    );
+    // edicao na planilha: renomeia um jogador e transfere outro
+    let jogadores = fs::read_to_string(csv.join("jogadores.csv"))?;
+    fs::write(
+        csv.join("jogadores.csv"),
+        jogadores.replace("Jogador 100 2,", "Renomeado na Planilha,"),
+    )?;
+    fs::write(
+        csv.join("transferencias.csv"),
+        "jogador,para\nbf101,bra2\nbf201,bra1\n",
+    )?;
+    let editado = dir.join("csv.uaipack");
+    data_builder(&["import-csv", path_str(&csv)?, path_str(&editado)?])?;
+    let files = archive::read(&fs::read(&editado)?, MAX_UNPACKED_BYTES)?;
+    let bra1 = club_json(&files, "bra1")?;
+    ensure!(find_player(&bra1, "bf102").context("bf102")?["nome"] == "Renomeado na Planilha");
+    ensure!(find_player(&bra1, "bf101").is_none());
+    ensure!(find_player(&club_json(&files, "bra2")?, "bf101").is_some());
     Ok(())
 }
 

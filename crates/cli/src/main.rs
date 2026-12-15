@@ -23,6 +23,7 @@ mod cmd_validate;
 const USAGE: &str = "uso:
   uaifoot pack build <dir> [-o <arquivo.uaipack>]
   uaifoot pack validate <arquivo.uaipack|diretorio>
+  uaifoot pack unpack <arquivo.uaipack> <diretorio>
   uaifoot new --pack <arquivo.uaipack> [--seed <n>] --out <save>
   uaifoot sim --save <save> (--days <n> | --until <aaaa-mm-dd>) [--threads <k>]
       (sim atualiza o proprio <save> com os dias simulados e, na frequencia do
@@ -62,6 +63,9 @@ fn main() -> ExitCode {
         }
         [pack, validate, file] if pack == "pack" && validate == "validate" => {
             cmd_validate::validate(Path::new(file))
+        }
+        [pack, unpack, file, dir] if pack == "pack" && unpack == "unpack" => {
+            cmd_validate::unpack(Path::new(file), Path::new(dir))
         }
         [new, rest @ ..] if new == "new" => match cmd_sim::parse_new(rest) {
             Some(args) => cmd_sim::new(args),

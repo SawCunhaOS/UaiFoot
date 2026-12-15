@@ -55,8 +55,9 @@ pub struct BfTeam {
     pub juniores: Vec<BfPlayer>,
 }
 
-#[derive(Clone, Debug)]
-#[allow(dead_code)]
+/// Uma divisao do `.cfg` (`est.ConfigLigaType`): os 23 campos do arquivo.
+/// `valido` e `versaoArquivo` sao metadados do editor e nao entram aqui.
+#[derive(Clone, Debug, Default)]
 pub struct BfLeagueConfig {
     pub pais: i32,
     pub divisao: i32,
@@ -64,7 +65,40 @@ pub struct BfLeagueConfig {
     pub nome_divisao: String,
     pub n_times: i32,
     pub n_rebaixados: i32,
+    pub rebaixados_direto: i32,
     pub dois_turnos: bool,
+    pub formula: i32,
+    pub desempate: i32,
+    pub n_grupos: i32,
+    pub jogos_dentro_grupo: bool,
+    pub melhores_terceiros: bool,
+    pub classifica_pelo_geral: bool,
+    pub rebaixado_pelo_grupo: bool,
+    pub times_mata_mata: i32,
+    /// Ida e volta por rodada do mata-mata.
+    pub ida_volta_mata_mata: Vec<bool>,
+    pub vagas_sobem_mata_mata: i32,
+    pub ida_volta_sobe: Vec<bool>,
+    pub playoff_rebaixamento: i32,
+    pub ida_volta_playoff_reb: Vec<bool>,
+}
+
+/// Uma divisao do estadual (`est.ConfigEstadualType`, no `.ces`).
+#[derive(Clone, Debug, Default)]
+pub struct BfStateDivision {
+    pub divisao: i32,
+    pub formula: i32,
+    pub desempate: i32,
+    pub n_rebaixados: i32,
+    /// Por rodada das finais: `2` = ida e volta.
+    pub finais_ida_volta: Vec<i32>,
+}
+
+/// Um estado do `conf_estadual/<UF>.ces`.
+#[derive(Clone, Debug)]
+pub struct BfState {
+    pub uf: String,
+    pub divisoes: Vec<BfStateDivision>,
 }
 
 #[derive(Clone, Debug)]
@@ -92,7 +126,8 @@ pub struct BfAssetIndex {
 #[derive(Clone, Debug)]
 pub struct BrasfootDataset {
     pub countries: BTreeMap<i32, BfCountry>,
-    pub states: BTreeMap<i32, String>,
+    /// Id do estado no `.ban` -> estadual.
+    pub states: BTreeMap<i32, BfState>,
     pub teams: Vec<BfTeam>,
     pub assets: BfAssetIndex,
     /// Arquivos (`.ban`, `.cfg`, `.ces`) que nao deu para ler: `(arquivo, motivo)`.
@@ -201,7 +236,21 @@ fn load_countries(
                 nome_divisao: cfg.str_field("nomeDivisao").unwrap_or("").trim().to_owned(),
                 n_times: cfg.i32_field("nTimes"),
                 n_rebaixados: cfg.i32_field("nRebaixados"),
+                rebaixados_direto: cfg.i32_field("rebaixadosDireto"),
                 dois_turnos: cfg.bool_field("doisTurnos"),
+                formula: cfg.i32_field("formula"),
+                desempate: cfg.i32_field("desempate"),
+                n_grupos: cfg.i32_field("nGrupos"),
+                jogos_dentro_grupo: cfg.bool_field("jogosDentroGrupo"),
+                melhores_terceiros: cfg.bool_field("melhoresTerceiros"),
+                classifica_pelo_geral: cfg.bool_field("classificaPeloGeral"),
+                rebaixado_pelo_grupo: cfg.bool_field("rebaixadoPeloGrupo"),
+                times_mata_mata: cfg.i32_field("numeroTimesMataMata"),
+                ida_volta_mata_mata: array(cfg, "duasVoltasMataMata", JValue::as_bool),
+                vagas_sobem_mata_mata: cfg.i32_field("vagasSobemPeloMataMata"),
+                ida_volta_sobe: array(cfg, "duasVoltasMataMataSobe", JValue::as_bool),
+                playoff_rebaixamento: cfg.i32_field("playoffRebaixamento"),
+                ida_volta_playoff_reb: array(cfg, "duasVoltasplayoffReb", JValue::as_bool),
             });
         }
         ligas.sort_by_key(|l| l.divisao);
@@ -226,7 +275,15 @@ fn load_countries(
     Ok(countries)
 }
 
-fn load_states(dir: &Path, skipped: &mut Vec<(String, String)>) -> Result<BTreeMap<i32, String>> {
+/// Os itens de um campo array (`[Z`, `[I`); vazio se faltar.
+fn array<T>(obj: &JObject, key: &str, item: impl Fn(&JValue) -> Option<T>) -> Vec<T> {
+    match obj.fields.get(key) {
+        Some(JValue::Array(items)) => items.iter().filter_map(item).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn load_states(dir: &Path, skipped: &mut Vec<(String, String)>) -> Result<BTreeMap<i32, BfState>> {
     let mut states = BTreeMap::new();
     if !dir.is_dir() {
         return Ok(states);
@@ -252,10 +309,28 @@ fn load_states(dir: &Path, skipped: &mut Vec<(String, String)>) -> Result<BTreeM
                 continue;
             }
         };
-        if let Some(obj) = root.as_object()
-            && let Some(first) = obj.list_field("a").first().and_then(JValue::as_object)
-        {
-            states.insert(first.i32_field("id"), uf);
+        let divs: Vec<&JObject> = root
+            .as_object()
+            .map(|o| {
+                o.list_field("a")
+                    .iter()
+                    .filter_map(JValue::as_object)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Some(first) = divs.first() {
+            let mut divisoes: Vec<BfStateDivision> = divs
+                .iter()
+                .map(|d| BfStateDivision {
+                    divisao: d.i32_field("divisao"),
+                    formula: d.i32_field("formula"),
+                    desempate: d.i32_field("desempate"),
+                    n_rebaixados: d.i32_field("nRebaixados"),
+                    finais_ida_volta: array(d, "finaisIdaVolta", JValue::as_i32),
+                })
+                .collect();
+            divisoes.sort_by_key(|d| d.divisao);
+            states.insert(first.i32_field("id"), BfState { uf, divisoes });
         } else {
             skipped.push((file_name(&path), "sem configuracao de estadual".into()));
         }
