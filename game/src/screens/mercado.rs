@@ -75,6 +75,23 @@ pub fn inbox_text(world: &World, item: u32) -> (&'static str, String) {
                 ),
             }
         }
+        Some(Assunto::Pedido { jogador, pedido }) => {
+            use uaifoot_core::mercado::TipoPedido as T;
+            let j = nome(world, *jogador);
+            let s = uaifoot_core::mercado::satisfacao::atual(world, *jogador);
+            let (t, o) = match pedido {
+                T::Aumento => ("Pedido de aumento", "quer ganhar mais"),
+                T::Renovacao => ("Pedido de renovação", "quer renovar o contrato"),
+                T::Saida => ("Pedido de saída", "quer ser negociado"),
+                T::Rescisao => ("Pedido de rescisão", "quer rescindir o contrato"),
+            };
+            (
+                t,
+                format!(
+                    "{j} {o} (satisfação {s}%). Atender resolve na hora; prometer dá um prazo, cobrado depois; recusar derruba a satisfação."
+                ),
+            )
+        }
         Some(Assunto::Oferta { oferta, fase }) => {
             let Some(o) = world.mercado.ofertas.get(oferta) else {
                 return ("Mercado", "Negociação encerrada.".into());
@@ -170,6 +187,15 @@ pub fn feed_text(subjects: &[String]) -> Option<(&'static str, String)> {
             "Rumor",
             format!("Rumor: {clube} estaria de olho em {jogador}."),
         ),
+        "pedido" => (
+            "Elenco",
+            format!("{jogador} pediu uma conversa com o técnico."),
+        ),
+        "promessaQuebrada" => (
+            "Elenco",
+            format!("{jogador} ({clube}) cobra a promessa não cumprida."),
+        ),
+        "estrela" => ("Estrela", format!("{jogador} ({clube}) virou estrela.")),
         "rumorDesmentido" => (
             "Rumor",
             format!("Desmentido: {clube} não fecha com {jogador}."),
@@ -632,6 +658,8 @@ fn rotulo(chave: &str) -> &'static str {
         "counter" => "Contrapor +25%",
         "offerDemand" => "Oferecer o pedido",
         "withdraw" => "Desistir",
+        "grant" => "Atender",
+        "promise" => "Prometer",
         _ => "Ok",
     }
 }
@@ -760,6 +788,13 @@ fn contratos(p: P, g: &Game, c: &Career, f: &Fonts) {
                     if l.contrato.emprestimo.is_some() {
                         pill(p, f, "emprestado", ui::INFO());
                     }
+                    if uaifoot_core::mercado::estrela(w, l.jogador) {
+                        pill(p, f, "estrela", ui::WARN());
+                    }
+                    let sat = uaifoot_core::mercado::satisfacao::atual(w, l.jogador);
+                    let cor = super::tone(sat);
+                    let t = format!("satisfação {sat}% ({})", super::tone_word(sat));
+                    txt(p, &f.bold, 12.0, cor, t);
                 });
                 p.spawn(cell(54.0)).with_children(|p| badge(p, f, l.forca));
                 p.spawn(cell(60.0))

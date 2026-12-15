@@ -322,3 +322,44 @@ fn the_ai_market_moves_players_between_ai_clubs_and_leaks_rumors() -> TestResult
     assert!(rumores > 0, "nenhum rumor ({transferencias} transf.)");
     Ok(())
 }
+
+#[test]
+fn an_unhappy_player_asks_and_the_answer_moves_his_satisfaction() -> TestResult {
+    use uaifoot_core::mercado::Assunto;
+    let s = mercado_aberto()?;
+    let mut st = s.sim_state().clone();
+    let elenco = st.world.clubes.get(ClubId(0))?.profissionais.clone();
+    for &j in &elenco {
+        st.world.mercado.satisfacao.insert(j, 35);
+    }
+    let mut s = GameSession::from_sim_state(st);
+    let mut item = None;
+    for _ in 0..8 {
+        dia(&mut s)?;
+        item = s
+            .sim_state()
+            .world
+            .mercado
+            .itens
+            .iter()
+            .find_map(|(id, a)| match a {
+                Assunto::Pedido { jogador, .. } => Some((*id, *jogador)),
+                _ => None,
+            });
+        if item.is_some() {
+            break;
+        }
+    }
+    let (id, jogador) = item.ok_or("nenhum pedido em uma semana")?;
+    s.send(UserCommand::Responder {
+        id,
+        opcao: InboxOptionId(1),
+        negociacao: None,
+    })?;
+    dia(&mut s)?;
+    let w = &s.sim_state().world;
+    assert!(w.mercado.promessas.iter().any(|p| p.jogador == jogador));
+    assert!(!w.mercado.itens.contains_key(&id));
+    assert!(w.mercado.ultimo_pedido.contains_key(&jogador));
+    Ok(())
+}

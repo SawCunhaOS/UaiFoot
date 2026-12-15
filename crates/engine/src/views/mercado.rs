@@ -299,6 +299,9 @@ pub fn sujeitos_evento(world: &World, e: EventoMercado) -> Vec<String> {
         EventoMercado::RecordeTransferencia { valor, .. } => ("recorde", vec![reais(valor)]),
         EventoMercado::Rumor { .. } => ("rumor", vec![]),
         EventoMercado::RumorDesmentido { .. } => ("rumorDesmentido", vec![]),
+        EventoMercado::Pedido { .. } => ("pedido", vec![]),
+        EventoMercado::PromessaQuebrada { .. } => ("promessaQuebrada", vec![]),
+        EventoMercado::Estrela { .. } => ("estrela", vec![]),
     };
     chave.clone_into(&mut v[0]);
     v.extend(extras);

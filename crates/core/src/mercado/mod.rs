@@ -8,6 +8,7 @@
 pub mod ia;
 pub mod ofertas;
 pub mod pedidos;
+pub mod satisfacao;
 pub mod sistema;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,6 +19,7 @@ use uaifoot_rules::RegrasMercado;
 pub use ia::Rumor;
 pub use ofertas::{Etapa, Oferta, TermosJogador, TipoOferta};
 pub use pedidos::PedidoMercado;
+pub use satisfacao::{Promessa, TipoPedido, TipoPromessa};
 pub use sistema::MercadoDia;
 
 use crate::gestao::financas::{self, Categoria};
@@ -128,6 +130,11 @@ pub enum Assunto {
         clube: ClubId,
         aviso: Aviso,
     },
+    /// Story 11.9: o atleta do elenco pede algo ao técnico.
+    Pedido {
+        jogador: PlayerId,
+        pedido: TipoPedido,
+    },
 }
 
 impl Assunto {
@@ -140,6 +147,7 @@ impl Assunto {
                 ..
             } => (3, 1),
             Self::Oferta { .. } => (2, 1),
+            Self::Pedido { .. } => satisfacao::OPCOES_PEDIDO,
         }
     }
 }
@@ -184,6 +192,12 @@ pub enum EventoMercado {
     Rumor { clube: ClubId, jogador: PlayerId },
     /// O rumor não se confirmou.
     RumorDesmentido { clube: ClubId, jogador: PlayerId },
+    /// Story 11.9: o atleta fez um pedido ao técnico.
+    Pedido { clube: ClubId, jogador: PlayerId },
+    /// Story 11.10: o técnico não cumpriu a promessa.
+    PromessaQuebrada { clube: ClubId, jogador: PlayerId },
+    /// FR-63: o atleta virou estrela.
+    Estrela { clube: ClubId, jogador: PlayerId },
 }
 
 impl EventoMercado {
@@ -197,7 +211,10 @@ impl EventoMercado {
             | Self::PropostaRecusada { clube, jogador, .. }
             | Self::RecordeTransferencia { clube, jogador, .. }
             | Self::Rumor { clube, jogador }
-            | Self::RumorDesmentido { clube, jogador } => (clube, jogador),
+            | Self::RumorDesmentido { clube, jogador }
+            | Self::Pedido { clube, jogador }
+            | Self::PromessaQuebrada { clube, jogador }
+            | Self::Estrela { clube, jogador } => (clube, jogador),
         }
     }
 }
@@ -241,6 +258,13 @@ pub struct Mercado {
     /// Dono: etapa `Market`.
     #[serde(default)]
     pub rumores: Vec<Rumor>,
+    /// Story 11.10: as promessas do técnico ao elenco. Dono: etapa `Market`.
+    #[serde(default)]
+    pub promessas: Vec<Promessa>,
+    /// O dia do último pedido de cada atleta (um a cada 30 dias). Dono: etapa
+    /// `Market`.
+    #[serde(default)]
+    pub ultimo_pedido: BTreeMap<PlayerId, Date>,
 }
 
 /// Como o usuário ofereceu o atleta ao mercado.
@@ -305,6 +329,14 @@ pub enum ComandoMercado {
     NovoRumor(Rumor),
     /// Tira os rumores vencidos (confirmados ou desmentidos).
     PodarRumores,
+    /// Story 11.9: grava a satisfação nova dos atletas.
+    Satisfacao(Vec<(PlayerId, u8)>),
+    /// Story 11.10: guarda a promessa.
+    Prometer(Promessa),
+    /// Tira as promessas vencidas (pelo índice).
+    CumprirPromessas(Vec<usize>),
+    /// FR-63: a lista nova de estrelas.
+    Estrelas(BTreeSet<PlayerId>),
 }
 
 impl ComandoMercado {
@@ -314,7 +346,9 @@ impl ComandoMercado {
             Self::Contratos(v) => v.first().map_or(0, |(id, _)| id.0),
             Self::Liberar { jogador } => jogador.0,
             Self::AbrirItem { assunto, .. } => match assunto {
-                Assunto::Alerta { jogador, .. } | Assunto::Aviso { jogador, .. } => jogador.0,
+                Assunto::Alerta { jogador, .. }
+                | Assunto::Aviso { jogador, .. }
+                | Assunto::Pedido { jogador, .. } => jogador.0,
                 Assunto::Oferta { oferta, .. } => *oferta,
             },
             Self::FecharItem { item, .. } => item.0,
@@ -325,7 +359,9 @@ impl ComandoMercado {
             Self::Bonus { clube, .. } => clube.0,
             Self::Listar { jogador, .. } => jogador.0,
             Self::NovoRumor(r) => r.jogador.0,
-            Self::PodarRumores => 0,
+            Self::PodarRumores | Self::CumprirPromessas(_) | Self::Estrelas(_) => 0,
+            Self::Satisfacao(v) => v.first().map_or(0, |(id, _)| id.0),
+            Self::Prometer(p) => p.jogador.0,
         }
     }
 }
@@ -456,6 +492,9 @@ pub fn rotulo_opcao(world: &World, item: InboxItemId, opcao: InboxOptionId) -> &
         (Some(Assunto::Oferta { .. }), 0) => "accept",
         (Some(Assunto::Oferta { .. }), 1) => "decline",
         (Some(Assunto::Oferta { .. }), _) => "counter",
+        (Some(Assunto::Pedido { .. }), 0) => "grant",
+        (Some(Assunto::Pedido { .. }), 1) => "promise",
+        (Some(Assunto::Pedido { .. }), _) => "decline",
         (Some(Assunto::Alerta { .. } | Assunto::Aviso { .. }) | None, _) => "acknowledge",
     }
 }
@@ -561,6 +600,16 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoMercado) -> Result<(), 
             lancar(world, clube, Categoria::Folha, Money(-valor.0))?;
         }
         ComandoMercado::NovoRumor(r) => world.mercado.rumores.push(r),
+        ComandoMercado::Satisfacao(v) => world.mercado.satisfacao.extend(v),
+        ComandoMercado::Prometer(p) => world.mercado.promessas.push(p),
+        ComandoMercado::CumprirPromessas(v) => {
+            let mut i = 0;
+            world.mercado.promessas.retain(|_| {
+                i += 1;
+                !v.contains(&(i - 1))
+            });
+        }
+        ComandoMercado::Estrelas(v) => world.mercado.estrelas = v,
         ComandoMercado::PodarRumores => {
             let hoje = world.data;
             world.mercado.rumores.retain(|r| r.ate > hoje);
@@ -596,6 +645,9 @@ fn abrir_item(
         },
     )?;
     world.mercado.itens.insert(id, assunto);
+    if let Assunto::Pedido { jogador, .. } = assunto {
+        world.mercado.ultimo_pedido.insert(jogador, world.data);
+    }
     Ok(())
 }
 

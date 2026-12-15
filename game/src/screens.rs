@@ -2493,6 +2493,7 @@ fn action_name(key: &str) -> &'static str {
         "offerDemand" => "Aceitar o pedido",
         "withdraw" => "Desistir",
         "callup" => "Convocar",
+        "grant" => "Atender",
         _ => "Responder",
     }
 }

@@ -408,6 +408,12 @@ pub(crate) fn confianca_do_contrato(
         });
         comandos.extend(emitir(GameEventKind::ProtestoDaTorcida { clube }));
     }
+    // story 11.10: o elenco insatisfeito com o técnico pesa na diretoria
+    if world.data.weekday() == Weekday::Domingo
+        && crate::mercado::satisfacao::motim(world) == Some(clube)
+    {
+        delta_diretoria -= r.protesto_diretoria;
+    }
     // story 10.9: no dia 1 a diretoria do clube olha o caixa
     if world.data.day() == 1 && matches!(c.employer, EmployerKind::Clube(_)) {
         delta_diretoria += crate::gestao::financas::delta_confianca(world, clube);

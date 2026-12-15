@@ -35,6 +35,9 @@ impl System for MercadoDia {
         itens_resolvidos(world, &mut out);
         ofertas(world, &mut out);
         super::ia::dia(world, self.seed, &mut out);
+        super::satisfacao::estrelas(world, &mut out);
+        super::satisfacao::semana(world, &mut out);
+        super::satisfacao::promessas(world, &mut out);
         dinheiro(world, &mut out);
         out
     }
@@ -495,6 +498,14 @@ fn itens_resolvidos(world: &World, out: &mut Vec<Command>) {
             crate::InboxStatus::Pendente => None,
             crate::InboxStatus::Respondido(o) | crate::InboxStatus::Expirado(o) => Some(o.0),
         };
+        if let (Assunto::Pedido { jogador, pedido }, Some(o)) = (assunto, opcao) {
+            out.push(cmd(ComandoMercado::FecharItem {
+                item,
+                arquivar: false,
+            }));
+            super::satisfacao::responder(world, jogador, pedido, o, out);
+            continue;
+        }
         let Assunto::Oferta { oferta, fase } = assunto else {
             if !pendente {
                 out.push(cmd(ComandoMercado::FecharItem {
