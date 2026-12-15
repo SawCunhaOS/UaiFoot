@@ -42,6 +42,11 @@ Atualizado em 15/12/2026. Este arquivo compara o estado atual com os PRDs, os SP
   - **Avulsos:** presets de dificuldade (20.3), rivalidades e clássicos (20.4), recordes históricos (21.2).
   - **Mundo vivo e finanças** (10.3 a 10.9): lesões por sequência, treinos, base sub-21 e tela Treinos & Base, amistosos, finanças do clube e tela Finanças, orçamento, crise e empréstimo bancário (FR-52), finanças na confiança e na nota.
   - **Build:** `scripts/gates.sh` roda os portões e limpa as pastas de build acima de 25 GB; debuginfo reduzido nos perfis `dev`.
+- **Quarta rodada (15/12/2026, frentes A a E):**
+  - **UI (frente E):** modal "Avançando…" com o resumo de cada dia; toast único em toda ação; feed do mundo com todos os eventos e texto genérico para tipos novos; gol com pausa e confete, amarelo no disco, faixas e escudos distintos; substituição com o campo da Tática, lesão e expulsão na mesma tela e sugestões do auxiliar (só o técnico muda); comparar jogadores; tema claro, fonte e redução de movimento; navegação pelo teclado e informação além da cor; modo livre no Novo jogo. Um evento "Interrompe" agora para o avanço contínuo.
+  - **Mercado (frente A, parcial):** 11.1 a 11.5: contratos, janelas e regras, negociação completa (proposta, contraproposta, acerto pessoal, empréstimo, troca, pré-contrato), transfer ban, recorde de maior transferência e eventos de mercado no feed.
+  - **Correções (frente C):** a virada de 2038 travava porque as seleções não repunham os aposentados; prêmios em dinheiro dos títulos internacionais e da artilharia; regras de finanças no `RuleSet` e no pack; Recopa no ranking do técnico; recordes na ficha da competição; Observar jogador (atalho W) e lista de observados.
+  - **Web e celular (frente D):** armazenamento por alvo (arquivos no desktop, IndexedDB na web); `scripts/build-web.sh`; CI do GitHub Pages (`.github/workflows/web.yml`); arranjo de celular abaixo de 720 px (barra inferior, tabelas em cartões, toque e arrasto, janela até 320×480); PWA; wasm de 46 MB (10 MB com gzip).
 - **Arquitetura.** O AD-29 registra o host Bevy, e o AD-28 e o AD-27 estão anotados como substituídos em parte.
 
 ---
@@ -54,60 +59,37 @@ Prioridade: **P1** bloqueia uma jornada do PRD, **P2** falta em relação ao pro
 
 ### Navegação e telas que faltam
 
-| Pri | Item | Ref. | Observação |
-|---|---|---|---|
-| P2 | "Observar" jogador na ficha do clube | story 8-4 | Falta o comando no core (`AlternarObservado` não existe). |
+Nada pendente além das telas dos épicos (seção 2).
 
 ### Novo jogo (assistente)
 
 | Pri | Item | Ref. |
 |---|---|---|
-| P2 | Dificuldade (presets) e países ativos no assistente | AD-24, AD-19, stories 20-3, 18-1 |
-
-O modo livre (escolher qualquer clube, sem propostas) ainda não está no assistente; o motor já aceita `ModoJogo::Livre`.
-
-### Feed de notícias
-
-| Pri | Item | Ref. |
-|---|---|---|
-| P1 | O feed (Início e rodapé) não mostra o "mercado da bola" nem os acontecimentos do mundo (relato de 15/12/2026). Todo evento relevante do core precisa de texto no feed, com texto genérico para tipos novos; transferências, empréstimos, rumores e jogadores liberados viram eventos quando o épico 11 entrar. | FR-19, FR-36 |
-
-### Avançar no tempo
-
-| Pri | Item | Ref. |
-|---|---|---|
-| P1 | Hoje nada aparece ao avançar o dia (relato de 15/12/2026). Ao avançar ("+1 dia" ou o avanço contínuo), abrir um modal "Avançando…" que mostra, dia a dia, o resumo do que está acontecendo: resultados, notícias do feed, lesões, propostas, itens novos na Caixa. O modal fecha sozinho quando o avanço para (partida do usuário, item que interrompe, fim de temporada) e leva à tela **Início**. Deve respeitar a prioridade por tipo de evento (Interrompe, Feed, Silencioso) das Configurações e ter botão para parar. | FR-19, FR-36 |
+| P2 | Países ativos no assistente | AD-19, story 18-1 |
 
 ### Partida ao vivo e pós-jogo
 
 | Pri | Item | Ref. |
 |---|---|---|
-| P1 | Substituição visual igual à escalação: campo com os titulares na formação e reservas ao lado, troca clicando no jogador em campo e depois no reserva, com condição e cartões à vista; vale para o ao vivo e o intervalo (pedido de 15/12/2026, frente E) | FR-16, FR-49 |
-| P1 | Lesão e expulsão abrem a mesma tela de substituição com campo, com a partida pausada: o lesionado já vem marcado para sair; o expulso sai sem reposição e o técnico reorganiza o time (por exemplo, goleiro expulso). | FR-16, FR-49 |
-| P1 | Sugestões do assistente em todas as telas de escalação (Tática, pré-jogo, intervalo, substituição, lesão e expulsão): indica os melhores jogadores para cada vaga, com um motivo curto. **Só o técnico muda**: a sugestão nunca é aplicada sozinha. | FR-16 |
-| P2 | Gol: pausa de 3 s com confete (pulável em "Pular") | FR-49, AD-27 |
-| P2 | Amarelo indicado no disco; banners para os eventos relevantes | FR-49, AD-27 |
-| P3 | Escudos com iniciais repetidas (dois clubes "GL"): diferenciar por cor ou por terceira letra | protótipo |
+| P2 | Auxiliar na Tática e no pré-jogo pesa só posição e condição (a view não traz a força do reserva) | FR-16 |
 | P3 | Número do reserva rival no campo, gol contra no campo e mudança tática da IA ao vivo | FR-64 |
 
 ### Tática
 
 | Pri | Item | Ref. |
 |---|---|---|
-| P3 | Exportar e importar táticas | AD-26, story 21-3 |
+| P3 | Exportar e importar táticas (falta view e comandos no engine) | AD-26, story 21-3 |
 
 ### Tabelas e listas
 
 | Pri | Item | Ref. |
 |---|---|---|
-| P2 | Comparar jogadores | story 21-1 |
 | P3 | Competições de que o clube não participa, a partir do seletor | protótipo |
 
 ### Configurações
 
 | Pri | Item | Ref. |
 |---|---|---|
-| P2 | Tema, tamanho de fonte, redução de movimento | FR-36, NFR-5 |
 | P3 | Idioma (pt-BR, en, es), com o catálogo de textos portado do `app/ui/src/i18n` | AD-26, story 21-4 |
 
 ### Adaptação à janela (FR-50, NFR-6)
@@ -117,14 +99,14 @@ Já funciona: a UI muda de escala e de arranjo no momento em que a janela muda, 
 | Pri | Item |
 |---|---|
 | P1 | Teste do FR-50 nas telas que faltam: propostas, pós-jogo e fim de temporada. As 13 telas da barra lateral (Início, Caixa, Calendário, Elenco, Tática, Partidas, Clubes, Competições, Técnicos, Seleção, Carreira, Configurações, Saves) foram conferidas em 1000×620 e 1900×1000 com `r:LxA` em 15/12/2026; o espaçamento da barra lateral foi reduzido para "Salvar e sair" caber. |
-| P1 | Arranjo para janelas abaixo de 960×600 e para celular (360×640): barra de navegação inferior, tabelas como cartões. Hoje a janela não encolhe abaixo de 960×600. Desbloqueado: roda no build web (seção 4.0). |
+| P1 | Celular (360×640): a tela ao vivo não cabe (botões de postura sobre o campo, placar cortado); conferir a substituição com campo e a Contratações nesse arranjo. |
+| P2 | Celular: ordenar tabelas (o título da coluna some nos cartões) e a dica "Clique no título..." aparece; o "▶" não tem fonte no wasm. |
 | P2 | Troca de monitor com escala diferente: o código usa largura lógica e deve se adaptar, mas não foi testado com dois monitores reais. |
 | P2 | Ao vivo compacto: acesso à classificação ao vivo, e narração sem a última linha cortada pela borda do cartão. |
 
 ### Acessibilidade (NFR-5)
 
-- Conferir se nenhuma informação depende só da cor. Competições já foram corrigidas; ainda faltam o calendário, o estado do jogador e a confiança.
-- Navegação completa só pelo teclado (foco visível em botões e listas).
+- Com um diálogo aberto, o foco do teclado ainda passa pelos botões de trás e não rola a lista até o item.
 
 ---
 
@@ -134,8 +116,8 @@ Esses épicos precisam do core antes da UI. Enquanto isso, as telas corresponden
 
 | Épico | Conteúdo | Telas que libera |
 |---|---|---|
-| 11.x | contratos de jogador, janelas, propostas, negociação, IA de mercado, rumores, satisfação | **Contratações** |
-| 12.x | setores do estádio, ingressos, obras, gramado, patrocínio | **Meu Clube** |
+| 11.6–11.11 | tela Contratações, IA de mercado, rumores, satisfação e promessas, estrelas, renovação automática, multas, plausibilidade em 20 temporadas (**em andamento**; 11.1–11.5 feitas) | **Contratações** |
+| 12.x | setores do estádio, ingressos, obras, gramado, patrocínio (**em andamento**; 12.1–12.3 feitas) | **Meu Clube** |
 | 15.x | editor de pack, migração de saves | Editor |
 | 17.1, 17.5 | assets PNG no pack; fixture e testes de ponta a ponta do importador | — |
 | 18.x / 19.x | países ativos, mercado internacional, leilão, peneiras | — |
@@ -157,10 +139,9 @@ Disputados hoje: estaduais, Séries A a D, Copa do Brasil, copas regionais, Supe
 
 | Pri | Item |
 |---|---|
-| P1 | A virada de 2038 trava com `rollover.competition_not_finished: "eliminatorias-concacaf"` no pack de exemplo; o teste de 20 temporadas de finanças (FR-26, `tests/financas_vinte_temporadas.rs`, `#[ignore]`) só passa até 11. Bug anterior às finanças, nas seleções. |
-| P2 | Prêmio em dinheiro dos títulos continentais (13.5) e do prêmio de artilharia (14.3), agora que as finanças existem. |
-| P2 | Regras de finanças fora do `RuleSet` e do pack (`RegrasFinancas::default()`); orçamento fixado na virada; transfer ban respeitado pelo mercado (épico 11). |
-| P3 | Recopa no ranking do técnico; recordes na ficha da competição; recorde de maior transferência (épico 11); modelo de público provisório (épico 12); torneios de pré-temporada por convite. |
+| P1 | Finanças em 20 temporadas: 16 de 250 clubes em crise (teto 5%), todos da Série D, por juros de 1,5% ao mês compostos sobre o caixa negativo sem limite (**em andamento** na continuação do épico 11). |
+| P2 | Prêmio por torneio (hoje um valor único para todo título internacional); orçamento fixado na virada. |
+| P3 | Modelo de público provisório (épico 12, em andamento); torneios de pré-temporada por convite. |
 | P3 | `minima_por_divisao` dos packs reais; cotas no `import-csv`; teste do `pack unpack`. |
 | P3 | Licença mínima nos packs: um jogo novo começa com licença C, então propostas das Séries A e B só chegam depois dos cursos. Confirmar se é a experiência desejada. |
 
@@ -181,12 +162,9 @@ Disputados hoje: estaduais, Séries A a D, Copa do Brasil, copas regionais, Supe
 
 | Pri | Item |
 |---|---|
-| P1 | Build wasm do `game/` (`wasm32-unknown-unknown` + `wasm-bindgen`), rodando no navegador com WebGL2 |
-| P1 | Interface de armazenamento por alvo: arquivos no desktop, IndexedDB na web. Hoje usam `std::fs` direto: `crates/engine/src/lib.rs`, `novo_jogo.rs`, `views/inbox.rs` e `game/src/career.rs` |
-| P1 | Job de CI que gera o build web e publica no GitHub Pages, com um pack redistribuível embutido (nunca um pack vindo do Brasfoot) |
-| P1 | Arranjo para 360×640 (já listado na seção 1), agora desbloqueado |
-| P2 | PWA: manifest e service worker para instalar na tela inicial e abrir sem rede |
-| P2 | Tamanho do download: `wasm-opt`, compressão e carregamento do pack sob demanda |
+| ~~P1~~ | (feito) Build wasm, armazenamento por alvo, CI do Pages, arranjo de celular, PWA |
+| P1 | Ativar o GitHub Pages no repositório (Settings → Pages → fonte "GitHub Actions") antes do primeiro push na `main` |
+| P2 | `wasm-opt` localmente (instalar `binaryen`); o CI já instala. Carregar o pack sob demanda para baixar menos |
 | P3 | Remover `crates/web` e o `GameClient` junto com o `app/` (seção 6) |
 
 ## 4.1 Vindo da comparação com o Brasfoot (`Docs/comparacao-referencias.md`)
