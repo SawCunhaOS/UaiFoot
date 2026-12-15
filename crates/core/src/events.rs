@@ -195,6 +195,17 @@ pub enum GameEventKind {
         saldo: Money,
         caixa: Money,
     },
+    /// Story 10.8: o clube do usuário fechou o mês no vermelho.
+    SalariosAtrasados {
+        clube: ClubId,
+    },
+    /// Story 10.8: o vermelho prolongado forçou a venda de um atleta.
+    VendaForcada {
+        clube: ClubId,
+        jogador: PlayerId,
+        comprador: ClubId,
+        valor: Money,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -247,6 +258,8 @@ pub enum EventKind {
     PrelecaoOuvida,
     LesaoEmTreino,
     RelatorioFinanceiro,
+    SalariosAtrasados,
+    VendaForcada,
 }
 
 impl GameEventKind {
@@ -298,7 +311,9 @@ impl GameEventKind {
             | Self::ConviteDeSelecao { .. }
             | Self::JanelaDeConvocacao { .. }
             | Self::LesaoEmTreino { .. }
-            | Self::RelatorioFinanceiro { .. } => None,
+            | Self::RelatorioFinanceiro { .. }
+            | Self::SalariosAtrasados { .. }
+            | Self::VendaForcada { .. } => None,
         }
     }
 
@@ -379,6 +394,8 @@ impl GameEventKind {
             Self::PrelecaoOuvida { .. } => EventKind::PrelecaoOuvida,
             Self::LesaoEmTreino { .. } => EventKind::LesaoEmTreino,
             Self::RelatorioFinanceiro { .. } => EventKind::RelatorioFinanceiro,
+            Self::SalariosAtrasados { .. } => EventKind::SalariosAtrasados,
+            Self::VendaForcada { .. } => EventKind::VendaForcada,
         }
     }
 }

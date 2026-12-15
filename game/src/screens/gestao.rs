@@ -306,6 +306,49 @@ pub fn finance(p: P, g: &Game, f: &Fonts) {
             });
         }
     });
+    if v.meses_vermelho > 0 {
+        let t = format!(
+            "Caixa no vermelho há {} mês(es): salários atrasados derrubam a moral e, \
+             a partir do 3º, a diretoria vende atletas e veta contratações.",
+            v.meses_vermelho
+        );
+        ui::txt(p, &f.bold, 14.0, ui::DANGER, t);
+    }
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, "Orçamento da diretoria");
+        linha(p, f, "Verba para reforços".to_owned(), v.orcamento.0);
+        linha(p, f, "Teto da folha mensal".to_owned(), v.teto_salarial.0);
+        overline(p, f, "Empréstimo bancário");
+        match v.emprestimo {
+            Some(e) => {
+                linha(p, f, "Saldo devedor".to_owned(), -e.saldo.0);
+                linha(p, f, "Parcela mensal".to_owned(), -e.parcela.0);
+                let act = Action::Clube(PedidoClube::QuitarEmprestimo { clube: v.clube });
+                button(p, f, Kind::Secondary, "Quitar", act, None);
+            }
+            None => {
+                label(
+                    p,
+                    f,
+                    format!(
+                        "Teto do banco: {}. Juros de 24% em 12 parcelas.",
+                        ui::money(v.teto_emprestimo.0)
+                    ),
+                );
+                p.spawn(row(6)).with_children(|p| {
+                    for parte in [4, 2, 1] {
+                        let valor = uaifoot_core::Money(v.teto_emprestimo.0 / parte);
+                        let act = Action::Clube(PedidoClube::PedirEmprestimo {
+                            clube: v.clube,
+                            valor,
+                        });
+                        let t = format!("Pedir {}", ui::money(valor.0));
+                        button(p, f, Kind::Chip, &t, act, None);
+                    }
+                });
+            }
+        }
+    });
     sized_card(p, card_node()).with_children(|p| {
         overline(p, f, "Mês corrente");
         if v.mes.is_empty() {

@@ -159,3 +159,42 @@ fn the_cash_is_the_opening_balance_plus_every_entry_and_months_close() -> TestRe
     assert!(v.historico.iter().all(|r| !r.linhas.is_empty()));
     Ok(())
 }
+
+#[test]
+fn a_bank_loan_enters_the_cash_and_is_paid_off() -> TestResult {
+    use uaifoot_core::Money;
+    let mut s = jogo()?;
+    let v = financas_view(&s.sim_state().world).ok_or("sem finanças")?;
+    let acima = Money(v.teto_emprestimo.0 + 1);
+    let pedir = |valor| {
+        UserCommand::Clube(PedidoClube::PedirEmprestimo {
+            clube: v.clube,
+            valor,
+        })
+    };
+    assert!(s.send(pedir(acima)).is_err());
+    assert!(
+        s.send(UserCommand::Clube(PedidoClube::QuitarEmprestimo {
+            clube: v.clube
+        }))
+        .is_err()
+    );
+    let valor = Money(v.teto_emprestimo.0 / 2);
+    s.send(pedir(valor))?;
+    s.advance()?;
+    let d = financas_view(&s.sim_state().world).ok_or("sem finanças")?;
+    let e = d.emprestimo.ok_or("sem empréstimo")?;
+    assert!(e.saldo > valor);
+    assert!(d.caixa.0 >= v.caixa.0 + valor.0 - v.folha_mensal.0 * 2);
+    s.send(UserCommand::Clube(PedidoClube::QuitarEmprestimo {
+        clube: v.clube,
+    }))?;
+    s.advance()?;
+    let w = &s.sim_state().world;
+    let q = financas_view(w).ok_or("sem finanças")?;
+    assert!(q.emprestimo.is_none());
+    for f in w.gestao.financas.values() {
+        assert_eq!(f.caixa, f.caixa_inicial.saturating_add(f.total_lancado));
+    }
+    Ok(())
+}

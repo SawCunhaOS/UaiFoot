@@ -37,6 +37,10 @@ pub struct Gestao {
     /// `Club` (o sistema de finanças).
     #[serde(default)]
     pub financas: BTreeMap<ClubId, financas::FinancasClube>,
+    /// FR-52: pedidos de empréstimo do usuário (`None` = quitar), cumpridos no
+    /// mesmo dia. Dono: etapa `ComandosDoUsuario`.
+    #[serde(default)]
+    pub pedidos_emprestimo: Vec<(crate::Date, ClubId, Option<crate::Money>)>,
 }
 
 /// Pedido do usuário à gestão do clube, dentro de `UserCommand::Clube`.
@@ -63,6 +67,10 @@ pub enum PedidoClube {
         clube: ClubId,
         partida: crate::MatchId,
     },
+    /// FR-52: pede um empréstimo bancário até o teto do clube.
+    PedirEmprestimo { clube: ClubId, valor: crate::Money },
+    /// FR-52: quita de uma vez o saldo do empréstimo.
+    QuitarEmprestimo { clube: ClubId },
 }
 
 /// Escritas da gestão (AD-2), aplicadas só por [`aplicar`].
@@ -94,6 +102,29 @@ pub enum ComandoGestao {
         ano: i32,
         mes: u8,
     },
+    /// FR-52: registra o pedido do dia (`None` = quitar), cumprido pelas
+    /// finanças na etapa `Club`.
+    SolicitarEmprestimo {
+        clube: ClubId,
+        valor: Option<crate::Money>,
+    },
+    /// FR-52: o dinheiro entra e nasce a dívida, com os juros.
+    ContratarEmprestimo {
+        clube: ClubId,
+        valor: crate::Money,
+    },
+    /// FR-52: uma parcela ou a quitação sai do caixa e abate a dívida.
+    Amortizar {
+        clube: ClubId,
+        valor: crate::Money,
+    },
+    /// Story 10.8: a venda forçada de quem está no vermelho.
+    VendaForcada {
+        vendedor: ClubId,
+        comprador: ClubId,
+        jogador: PlayerId,
+        valor: crate::Money,
+    },
 }
 
 impl ComandoGestao {
@@ -104,7 +135,12 @@ impl ComandoGestao {
             Self::Treinar { jogador, .. } => jogador.0,
             Self::CriarAmistoso(f) => f.mandante.0,
             Self::CancelarAmistoso { partida } => partida.0,
-            Self::Lancar { clube, .. } | Self::FecharMes { clube, .. } => clube.0,
+            Self::Lancar { clube, .. }
+            | Self::FecharMes { clube, .. }
+            | Self::SolicitarEmprestimo { clube, .. }
+            | Self::ContratarEmprestimo { clube, .. }
+            | Self::Amortizar { clube, .. } => clube.0,
+            Self::VendaForcada { vendedor, .. } => vendedor.0,
         }
     }
 }
@@ -145,6 +181,12 @@ fn validar_com(world: &World, pedido: &PedidoClube, na_entrada: bool) -> Result<
         } => amistosos::validar_marcacao(world, *clube, *adversario, *data, na_entrada),
         PedidoClube::CancelarAmistoso { clube, partida } => {
             amistosos::validar_cancelamento(world, *clube, *partida)
+        }
+        PedidoClube::PedirEmprestimo { clube, valor } => {
+            financas::validar_emprestimo(world, *clube, Some(*valor))
+        }
+        PedidoClube::QuitarEmprestimo { clube } => {
+            financas::validar_emprestimo(world, *clube, None)
         }
     }
 }
@@ -195,6 +237,18 @@ pub fn comandos_do_pedido(world: &World, pedido: &PedidoClube) -> Vec<Command> {
         PedidoClube::CancelarAmistoso { partida, .. } => {
             vec![Command::Gestao(ComandoGestao::CancelarAmistoso {
                 partida: *partida,
+            })]
+        }
+        PedidoClube::PedirEmprestimo { clube, valor } => {
+            vec![Command::Gestao(ComandoGestao::SolicitarEmprestimo {
+                clube: *clube,
+                valor: Some(*valor),
+            })]
+        }
+        PedidoClube::QuitarEmprestimo { clube } => {
+            vec![Command::Gestao(ComandoGestao::SolicitarEmprestimo {
+                clube: *clube,
+                valor: None,
             })]
         }
     }
@@ -264,6 +318,25 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), C
                 })?
                 .lancar(categoria, valor)?;
         }
+        ComandoGestao::SolicitarEmprestimo { clube, valor } => {
+            let hoje = world.data;
+            let fila = &mut world.gestao.pedidos_emprestimo;
+            fila.retain(|(d, _, _)| *d == hoje);
+            fila.push((hoje, clube, valor));
+        }
+        ComandoGestao::ContratarEmprestimo { clube, valor } => {
+            let r = financas::regras(world);
+            financas::de(world, clube)?.contratar(&r, valor)?;
+        }
+        ComandoGestao::Amortizar { clube, valor } => {
+            financas::de(world, clube)?.amortizar(valor)?;
+        }
+        ComandoGestao::VendaForcada {
+            vendedor,
+            comprador,
+            jogador,
+            valor,
+        } => financas::vender(world, vendedor, comprador, jogador, valor)?,
         ComandoGestao::FecharMes { clube, ano, mes } => {
             if let Some(f) = world.gestao.financas.get_mut(&clube) {
                 f.fechar_mes(ano, mes);
@@ -291,7 +364,10 @@ pub fn sujeitos_do_evento(kind: crate::GameEventKind) -> Option<(ClubId, Option<
     use crate::GameEventKind as K;
     match kind {
         K::LesaoEmTreino { clube, jogador, .. } => Some((clube, Some(jogador))),
-        K::RelatorioFinanceiro { clube, .. } => Some((clube, None)),
+        K::RelatorioFinanceiro { clube, .. } | K::SalariosAtrasados { clube } => {
+            Some((clube, None))
+        }
+        K::VendaForcada { clube, jogador, .. } => Some((clube, Some(jogador))),
         _ => None,
     }
 }

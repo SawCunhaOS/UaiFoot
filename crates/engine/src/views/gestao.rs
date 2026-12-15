@@ -159,18 +159,42 @@ pub struct FinancasView {
     /// Os últimos meses fechados, o mais recente primeiro.
     pub historico: Vec<uaifoot_core::gestao::financas::RelatorioMensal>,
     pub receita_anual: uaifoot_core::Money,
+    /// FR-52: a dívida em aberto e o teto do banco hoje.
+    pub emprestimo: Option<financas::Emprestimo>,
+    pub teto_emprestimo: uaifoot_core::Money,
+    /// Story 10.8: meses seguidos fechados no vermelho.
+    pub meses_vermelho: u8,
+    /// Story 10.8: verba de reforços (o caixa acima de três folhas) e teto da
+    /// folha mensal (70% da receita média), que a diretoria cobra.
+    pub orcamento: uaifoot_core::Money,
+    pub teto_salarial: uaifoot_core::Money,
+    /// Story 10.8: em crise a diretoria veta contratações.
+    ///
+    /// ponytail: ainda não há mercado de transferências que o respeite.
+    pub transfer_ban: bool,
 }
 
 pub fn financas_view(world: &World) -> Option<FinancasView> {
     use uaifoot_core::gestao::financas::{folha, regras};
     let clube = clube_do_usuario(world)?;
     let f = world.gestao.financas.get(&clube)?;
+    let folha_mensal = folha(world, &regras(world), clube);
     Some(FinancasView {
         clube,
         caixa: f.caixa,
-        folha_mensal: folha(world, &regras(world), clube),
+        folha_mensal,
         mes: f.mes.iter().map(|(&c, &v)| (c, v)).collect(),
         historico: f.historico.iter().rev().take(12).cloned().collect(),
         receita_anual: f.receita_anual(),
+        emprestimo: f.emprestimo,
+        teto_emprestimo: if f.emprestimo.is_some() {
+            uaifoot_core::Money::ZERO
+        } else {
+            financas::teto_emprestimo(world, clube)
+        },
+        meses_vermelho: f.meses_vermelho,
+        orcamento: uaifoot_core::Money((f.caixa.0 - 3 * folha_mensal.0).max(0)),
+        teto_salarial: uaifoot_core::Money(financas::receita_base(world, clube).0 * 7 / 120),
+        transfer_ban: f.meses_vermelho >= financas::regras(world).meses_venda_forcada,
     })
 }

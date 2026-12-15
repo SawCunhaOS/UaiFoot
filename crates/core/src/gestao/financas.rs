@@ -84,6 +84,19 @@ pub struct FinancasClube {
     pub mes: BTreeMap<Categoria, Money>,
     /// Os últimos [`MESES_HISTORICO`] meses fechados, o mais antigo primeiro.
     pub historico: Vec<RelatorioMensal>,
+    /// FR-52: a dívida bancária, se houver.
+    #[serde(default)]
+    pub emprestimo: Option<Emprestimo>,
+    /// Story 10.8: meses seguidos fechados no vermelho.
+    #[serde(default)]
+    pub meses_vermelho: u8,
+}
+
+/// FR-52: o saldo devedor (já com os juros) e a parcela mensal.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Emprestimo {
+    pub saldo: Money,
+    pub parcela: Money,
 }
 
 impl FinancasClube {
@@ -119,6 +132,11 @@ impl FinancasClube {
         if self.mes.is_empty() {
             return;
         }
+        self.meses_vermelho = if self.caixa.0 < 0 {
+            self.meses_vermelho.saturating_add(1)
+        } else {
+            0
+        };
         self.historico.push(RelatorioMensal {
             ano,
             mes,
@@ -127,6 +145,38 @@ impl FinancasClube {
         });
         let excesso = self.historico.len().saturating_sub(MESES_HISTORICO);
         self.historico.drain(..excesso);
+    }
+
+    /// FR-52: o dinheiro entra e a dívida nasce com os juros, em parcelas.
+    pub fn contratar(&mut self, r: &RegrasFinancas, valor: Money) -> Result<(), CoreError> {
+        if self.emprestimo.is_some() || valor.0 <= 0 {
+            return Err(CoreError::AcaoInvalida {
+                motivo: "empréstimo inválido",
+            });
+        }
+        let saldo = valor
+            .0
+            .saturating_mul(10_000 + i64::from(r.juros_emprestimo_bps))
+            / 10_000;
+        let n = i64::from(r.parcelas.max(1));
+        self.lancar(Categoria::Emprestimo, valor)?;
+        self.emprestimo = Some(Emprestimo {
+            saldo: Money(saldo),
+            parcela: Money((saldo + n - 1) / n),
+        });
+        Ok(())
+    }
+
+    /// FR-52: paga até o saldo; zerado, a dívida acaba.
+    pub fn amortizar(&mut self, valor: Money) -> Result<(), CoreError> {
+        let e = self.emprestimo.ok_or(CoreError::AcaoInvalida {
+            motivo: "sem empréstimo",
+        })?;
+        let v = valor.0.clamp(0, e.saldo.0);
+        self.lancar(Categoria::Amortizacao, Money(-v))?;
+        let saldo = Money(e.saldo.0 - v);
+        self.emprestimo = (saldo.0 > 0).then_some(Emprestimo { saldo, ..e });
+        Ok(())
     }
 
     /// Receitas dos últimos 12 meses fechados.
@@ -163,6 +213,25 @@ pub struct RegrasFinancas {
     pub salario_junior_bps: u16,
     /// Meses de TV no caixa inicial.
     pub meses_caixa_inicial: u8,
+    /// FR-52: juros totais do empréstimo, em pontos-base do valor.
+    pub juros_emprestimo_bps: u16,
+    /// FR-52: parcelas mensais do empréstimo.
+    pub parcelas: u8,
+    /// FR-52: teto do empréstimo sobre a maior entre a receita anual e 12
+    /// meses de TV, em pontos-base.
+    pub teto_emprestimo_bps: u16,
+    /// Story 10.8: meses seguidos no vermelho até a venda forçada.
+    pub meses_venda_forcada: u8,
+    /// Story 10.8: moral de cada atleta no mês de salário atrasado.
+    pub moral_atraso: i64,
+    /// Story 10.8: a venda forçada não deixa o elenco menor que isto.
+    pub elenco_minimo: u8,
+    /// Story 10.8: quem tem tantos profissionais não compra na venda forçada.
+    pub elenco_maximo: u8,
+    /// Story 10.8: atletas vendidos por mês de crise, no máximo.
+    pub vendas_por_mes: u8,
+    /// Story 10.8: o valor de venda, em meses do salário do atleta.
+    pub meses_salario_venda: u8,
 }
 
 impl Default for RegrasFinancas {
@@ -192,6 +261,15 @@ impl Default for RegrasFinancas {
             ],
             salario_junior_bps: 2_000,
             meses_caixa_inicial: 4,
+            juros_emprestimo_bps: 2_400,
+            parcelas: 12,
+            teto_emprestimo_bps: 5_000,
+            meses_venda_forcada: 3,
+            moral_atraso: -5,
+            elenco_minimo: 16,
+            elenco_maximo: 32,
+            vendas_por_mes: 3,
+            meses_salario_venda: 24,
         }
     }
 }
@@ -305,6 +383,79 @@ pub fn bilheteria(world: &World, regras: &RegrasFinancas, clube: ClubId) -> (u32
     (publico, Money(i64::from(publico).saturating_mul(preco)))
 }
 
+/// A receita anual de referência: a dos 12 meses fechados ou, se maior, 12
+/// meses da TV da divisão (o clube sem histórico).
+pub fn receita_base(world: &World, clube: ClubId) -> Money {
+    let r = regras(world);
+    let Some(f) = world.gestao.financas.get(&clube) else {
+        return Money::ZERO;
+    };
+    let tv = RegrasFinancas::por_divisao(&r.tv_mensal, divisao(world, clube));
+    Money(f.receita_anual().0.max(tv.saturating_mul(12)))
+}
+
+/// FR-52: o teto de empréstimo do clube.
+pub fn teto_emprestimo(world: &World, clube: ClubId) -> Money {
+    let bps = i64::from(regras(world).teto_emprestimo_bps);
+    Money(receita_base(world, clube).0.saturating_mul(bps) / 10_000)
+}
+
+/// FR-52: confere o pedido do usuário (`None` = quitar).
+pub fn validar_emprestimo(
+    world: &World,
+    clube: ClubId,
+    valor: Option<Money>,
+) -> Result<(), CoreError> {
+    let invalido = |motivo| Err(CoreError::AcaoInvalida { motivo });
+    if super::clube_do_usuario(world) != Some(clube) {
+        return invalido("empréstimo só para o clube do técnico");
+    }
+    let Some(f) = world.gestao.financas.get(&clube) else {
+        return invalido("clube sem finanças");
+    };
+    match (valor, f.emprestimo) {
+        (Some(_), Some(_)) => invalido("já há um empréstimo em aberto"),
+        (Some(v), None) if v.0 <= 0 || v > teto_emprestimo(world, clube) => {
+            invalido("valor acima do teto do banco")
+        }
+        (None, None) => invalido("sem empréstimo a quitar"),
+        (None, Some(e)) if f.caixa < e.saldo => invalido("caixa insuficiente para quitar"),
+        _ => Ok(()),
+    }
+}
+
+pub(crate) fn de(world: &mut World, clube: ClubId) -> Result<&mut FinancasClube, CoreError> {
+    world
+        .gestao
+        .financas
+        .get_mut(&clube)
+        .ok_or(CoreError::AcaoInvalida {
+            motivo: "clube sem finanças",
+        })
+}
+
+/// Story 10.8: o atleta muda de clube e o dinheiro, de caixa.
+pub(crate) fn vender(
+    world: &mut World,
+    vendedor: ClubId,
+    comprador: ClubId,
+    jogador: crate::PlayerId,
+    valor: Money,
+) -> Result<(), CoreError> {
+    let v = world.clubes.get_mut(vendedor)?;
+    let Some(i) = v.profissionais.iter().position(|&p| p == jogador) else {
+        return Ok(());
+    };
+    v.profissionais.remove(i);
+    v.numeracao.remove(&jogador);
+    // a escalação gravada não pode citar quem saiu: volta a automática
+    v.escalacao = None;
+    world.clubes.get_mut(comprador)?.profissionais.push(jogador);
+    de(world, vendedor)?.lancar(Categoria::Vendas, valor)?;
+    de(world, comprador)?.lancar(Categoria::Compras, Money(-valor.0))?;
+    Ok(())
+}
+
 fn lancar(clube: ClubId, categoria: Categoria, valor: Money) -> Option<Command> {
     (valor != Money::ZERO).then_some(Command::Gestao(ComandoGestao::Lancar {
         clube,
@@ -334,6 +485,7 @@ impl System for Financas {
             mes(world, &r, &mut out);
         }
         jogos(world, &r, &mut out);
+        pedidos(world, &mut out);
         out
     }
 }
@@ -392,6 +544,133 @@ fn mes(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) {
                 .into_iter()
                 .filter_map(|(cat, v)| lancar(clube, cat, v)),
         );
+        if let Some(e) = fin.emprestimo {
+            out.push(Command::Gestao(ComandoGestao::Amortizar {
+                clube,
+                valor: e.parcela.min(e.saldo),
+            }));
+        }
+        crise(world, r, clube, fin, usuario == Some(clube), out);
+    }
+}
+
+/// FR-52: os pedidos de empréstimo do usuário feitos hoje.
+fn pedidos(world: &World, out: &mut Vec<Command>) {
+    for &(d, clube, valor) in &world.gestao.pedidos_emprestimo {
+        if d != world.data || validar_emprestimo(world, clube, valor).is_err() {
+            continue;
+        }
+        let saldo = world.gestao.financas.get(&clube).and_then(|f| f.emprestimo);
+        out.push(Command::Gestao(match (valor, saldo) {
+            (Some(valor), _) => ComandoGestao::ContratarEmprestimo { clube, valor },
+            (None, Some(e)) => ComandoGestao::Amortizar {
+                clube,
+                valor: e.saldo,
+            },
+            (None, None) => continue,
+        }));
+    }
+}
+
+/// Story 10.8: salário atrasado, empréstimo da IA e venda forçada.
+fn crise(
+    world: &World,
+    r: &RegrasFinancas,
+    clube: ClubId,
+    fin: &FinancasClube,
+    usuario: bool,
+    out: &mut Vec<Command>,
+) {
+    if fin.caixa.0 >= 0 {
+        return;
+    }
+    let Ok(c) = world.clubes.get(clube) else {
+        return;
+    };
+    let prioridade = prioridade_do_clube(world, clube);
+    if usuario {
+        out.push(Command::Emit {
+            priority: prioridade,
+            kind: GameEventKind::SalariosAtrasados { clube },
+        });
+        out.extend(c.profissionais.iter().map(|&id| Command::DeltaMoral {
+            jogador: crate::Ref::Id(id),
+            delta: r.moral_atraso,
+        }));
+    } else if fin.emprestimo.is_none() {
+        // a IA segue a regra do usuário (o teto do banco) e pede só o rombo
+        let valor = teto_emprestimo(world, clube).min(Money(fin.caixa.0.saturating_neg()));
+        if valor.0 > 0 {
+            out.push(Command::Gestao(ComandoGestao::ContratarEmprestimo {
+                clube,
+                valor,
+            }));
+        }
+    }
+    // o mês que fecha agora conta
+    if fin.meses_vermelho.saturating_add(1) < r.meses_venda_forcada
+        || c.profissionais.len() <= usize::from(r.elenco_minimo)
+    {
+        return;
+    }
+    let mut elenco: Vec<(Money, crate::PlayerId)> = c
+        .profissionais
+        .iter()
+        .filter_map(|&id| world.jogadores.get(id).ok().map(|p| (id, p)))
+        .map(|(id, p)| {
+            let mensal = r.salario(forca(world, p)).0;
+            (
+                Money(mensal.saturating_mul(i64::from(r.meses_salario_venda))),
+                id,
+            )
+        })
+        .collect();
+    // os mais caros primeiro; empate pelo menor ID
+    elenco.sort_by_key(|&(v, id)| (std::cmp::Reverse(v), id));
+    let vagas = c.profissionais.len() - usize::from(r.elenco_minimo);
+    let usuario_id = super::clube_do_usuario(world);
+    // o comprador: o clube da IA mais rico, com vaga, que pode pagar o dobro;
+    // um por venda, para não lotar o mesmo elenco no mês
+    let mut usados: Vec<ClubId> = Vec::new();
+    for (valor, jogador) in elenco
+        .into_iter()
+        .take(vagas.min(usize::from(r.vendas_por_mes)))
+    {
+        let comprador = world
+            .gestao
+            .financas
+            .iter()
+            .filter(|&(&id, f)| {
+                id != clube
+                    && Some(id) != usuario_id
+                    && !usados.contains(&id)
+                    && f.caixa.0 >= valor.0.saturating_mul(2)
+                    && world
+                        .clubes
+                        .get(id)
+                        .is_ok_and(|c| c.profissionais.len() < usize::from(r.elenco_maximo))
+            })
+            .max_by_key(|&(&id, f)| (f.caixa, std::cmp::Reverse(id)))
+            .map(|(&id, _)| id);
+        let Some(comprador) = comprador else {
+            continue;
+        };
+        usados.push(comprador);
+        out.push(Command::Gestao(ComandoGestao::VendaForcada {
+            vendedor: clube,
+            comprador,
+            jogador,
+            valor,
+        }));
+        out.push(Command::Emit {
+            priority: prioridade,
+            kind: GameEventKind::VendaForcada {
+                clube,
+                jogador,
+                comprador,
+                valor,
+            },
+        });
     }
 }
 
