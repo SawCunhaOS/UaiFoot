@@ -1,0 +1,46 @@
+# Build web do jogo Bevy (AD-29): no PR so compila; na main publica no GitHub
+# Pages. Embute apenas o pack ficticio de data/sample (scripts/build-web.sh):
+# nunca um pack gerado de dados de terceiros.
+name: web
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - run: cargo install wasm-bindgen-cli --version =0.2.130 --locked
+      # wasm-opt (binaryen) encolhe o download; sem ele o build sai maior
+      - run: sudo apt-get update && sudo apt-get install -y binaryen
+      - run: ./scripts/build-web.sh --out site
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'push'
+        with:
+          path: site
+
+  deploy:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

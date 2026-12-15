@@ -6,8 +6,13 @@ mod pitch;
 mod playtest;
 mod screens;
 mod ui;
+#[cfg(target_arch = "wasm32")]
+mod web;
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+// `std::time` entra em panico no wasm; `web_time` e o `std` fora do navegador
+use web_time::{Instant, SystemTime, UNIX_EPOCH};
 
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
@@ -164,6 +169,8 @@ pub enum Action {
     WizLivre(bool),
     /// Modo livre: assume o clube.
     ChooseClub(u32),
+    /// Celular: abre ou fecha o menu completo (a barra de baixo so tem 5 telas).
+    Menu,
 }
 
 /// Campo de texto do assistente.
@@ -292,8 +299,8 @@ impl Wizard {
 }
 
 fn random_seed() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
         .map_or(7, |d| d.as_nanos() as u64 % 1_000_000_000)
 }
 
@@ -385,6 +392,10 @@ pub struct Game {
     pub confirm: Option<u32>,
     /// Janela estreita: o menu vira um trilho de icones.
     pub compact: bool,
+    /// Tela de celular (largura logica < 720): barra de baixo, tabelas em cartoes.
+    pub phone: bool,
+    /// Celular: o menu completo aberto por cima da tela.
+    pub menu: bool,
     pub inbox_tab: u8,
     /// Jogador com a ficha aberta.
     pub drawer: Option<u32>,
@@ -455,6 +466,7 @@ impl Game {
     fn go(&mut self, s: Screen) {
         self.drawer = None;
         self.focus = None;
+        self.menu = false;
         if self.screen != s {
             self.tactic_pick = None;
             self.sort = None;
@@ -475,6 +487,33 @@ impl Game {
         self.auto = false;
         self.advancing = None;
         self.toast = Some((e, f32::INFINITY));
+        self.dirty = true;
+    }
+
+    fn imported(&mut self, ok: Vec<String>, bad: Vec<String>) {
+        match (ok.is_empty(), bad.is_empty()) {
+            (true, true) => {
+                #[cfg(not(target_arch = "wasm32"))]
+                let msg = format!(
+                    "Nada para importar. Coloque arquivos .uaifoot em {}",
+                    career::exchange_dir().display()
+                );
+                #[cfg(target_arch = "wasm32")]
+                let msg = "Nada para importar.".to_owned();
+                self.toast = Some((msg, 6.0));
+            }
+            (_, true) => self.toast = Some((format!("Importado(s): {}", ok.join(", ")), 4.0)),
+            _ => self.fail(format!(
+                "Importado(s): {}. Recusado(s): {}",
+                if ok.is_empty() {
+                    "nenhum".into()
+                } else {
+                    ok.join(", ")
+                },
+                bad.join("; ")
+            )),
+        }
+        self.has_save = career::has_save();
         self.dirty = true;
     }
 
@@ -912,36 +951,14 @@ impl Game {
                 self.has_save = career::has_save();
             }
             Action::ExportSave(slot) => match career::export_save(&slot) {
-                Ok(path) => self.toast = Some((format!("Exportado para {}", path.display()), 6.0)),
+                Ok(msg) => self.toast = Some((msg, 6.0)),
                 Err(e) => self.fail(e),
             },
-            Action::ImportSaves => {
-                match career::import_saves() {
-                    Ok((ok, bad)) if ok.is_empty() && bad.is_empty() => {
-                        self.toast = Some((
-                            format!(
-                                "Nada para importar. Coloque arquivos .uaifoot em {}",
-                                career::exchange_dir().display()
-                            ),
-                            6.0,
-                        ))
-                    }
-                    Ok((ok, bad)) if bad.is_empty() => {
-                        self.toast = Some((format!("Importado(s): {}", ok.join(", ")), 4.0));
-                    }
-                    Ok((ok, bad)) => self.fail(format!(
-                        "Importado(s): {}. Recusado(s): {}",
-                        if ok.is_empty() {
-                            "nenhum".into()
-                        } else {
-                            ok.join(", ")
-                        },
-                        bad.join("; ")
-                    )),
-                    Err(e) => self.fail(e),
-                }
-                self.has_save = career::has_save();
-            }
+            Action::ImportSaves => match career::import_saves() {
+                Ok(Some((ok, bad))) => self.imported(ok, bad),
+                Ok(None) => {}
+                Err(e) => self.fail(e),
+            },
             Action::Continue => match career::list_saves()
                 .first()
                 .ok_or_else(|| "nenhum save".to_owned())
@@ -983,6 +1000,10 @@ impl Game {
                 }
             }
             Action::Go(s) => self.go(s),
+            Action::Menu => {
+                self.menu = !self.menu;
+                self.scroll = 0.0;
+            }
             Action::Clube(pedido) => {
                 use uaifoot_core::PedidoClube as Pc;
                 let ok = match &pedido {
@@ -1171,10 +1192,12 @@ fn main() {
                     primary_window: Some(Window {
                         title: "UaiFoot".into(),
                         resolution: window_size(),
-                        // abaixo disso o layout nao cabe sem cortar (NFR-6)
+                        canvas: Some("#uaifoot".into()),
+                        fit_canvas_to_parent: true,
+                        // abaixo de 960 de largura o arranjo vira o de celular
                         resize_constraints: bevy::window::WindowResizeConstraints {
-                            min_width: 960.0,
-                            min_height: 600.0,
+                            min_width: 320.0,
+                            min_height: 480.0,
                             ..default()
                         },
                         ..default()
@@ -1182,7 +1205,12 @@ fn main() {
                     ..default()
                 })
                 .set(AssetPlugin {
-                    file_path: concat!(env!("CARGO_MANIFEST_DIR"), "/assets").into(),
+                    // no navegador, `assets/` ao lado do `index.html`
+                    file_path: if cfg!(target_arch = "wasm32") {
+                        "assets".into()
+                    } else {
+                        concat!(env!("CARGO_MANIFEST_DIR"), "/assets").into()
+                    },
                     ..default()
                 }),
         )
@@ -1204,6 +1232,8 @@ fn main() {
             last_match: None,
             confirm: None,
             compact: false,
+            phone: false,
+            menu: false,
             inbox_tab: 0,
             drawer: None,
             help: false,
@@ -1231,7 +1261,9 @@ fn main() {
                 p
             },
         })
+        .init_resource::<TouchDrag>()
         .add_plugins(playtest::plugin)
+        .add_plugins(host_plugin)
         .add_systems(Startup, setup)
         .add_observer(on_click)
         .add_systems(
@@ -1275,7 +1307,16 @@ fn setup(mut commands: Commands, assets: Res<AssetServer>) {
     });
 }
 
-fn on_click(mut click: On<PointerClick>, actions: Query<&Action>, mut game: ResMut<Game>) {
+fn on_click(
+    mut click: On<PointerClick>,
+    actions: Query<&Action>,
+    mut game: ResMut<Game>,
+    drag: Res<TouchDrag>,
+) {
+    // o dedo que arrastou para rolar nao clica no que soltou em cima
+    if drag.0 > 12.0 {
+        return;
+    }
     if let Ok(a) = actions.get(click.event_target()) {
         click.propagate(false);
         game.handle(a.clone());
@@ -1343,19 +1384,32 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
     }
 }
 
-/// Roda do mouse rola o conteudo marcado com `Scrollable`.
+/// Quanto o dedo andou desde que tocou a tela (px logicos).
+#[derive(Resource, Default)]
+pub struct TouchDrag(f32);
+
+/// Roda do mouse, ou dedo arrastado na tela, rola o conteudo `Scrollable`.
 fn wheel(
     mut ev: MessageReader<MouseWheel>,
+    touches: Res<Touches>,
+    scale: Res<UiScale>,
+    mut drag: ResMut<TouchDrag>,
     mut game: ResMut<Game>,
     mut q: Query<(&mut ScrollPosition, &ComputedNode), With<screens::Scrollable>>,
 ) {
+    if touches.any_just_pressed() {
+        drag.0 = 0.0;
+    }
+    let finger: f32 = touches.iter().map(|t| t.delta().y).sum::<f32>() / scale.0;
+    drag.0 += touches.iter().map(|t| t.delta().length()).sum::<f32>() / scale.0;
     let dy: f32 = ev
         .read()
         .map(|e| match e.unit {
             MouseScrollUnit::Line => e.y * 40.0,
             MouseScrollUnit::Pixel => e.y,
         })
-        .sum();
+        .sum::<f32>()
+        + finger;
     if dy == 0.0 {
         return;
     }
@@ -1734,11 +1788,40 @@ fn fit_ui(
         );
     }
     let compact = w.width() / s < 1240.0;
-    if game.compact != compact {
+    let phone = w.width() / s < 720.0;
+    if game.compact != compact || game.phone != phone {
         game.compact = compact;
+        game.phone = phone;
+        game.menu &= phone;
+        screens::PHONE.store(phone, std::sync::atomic::Ordering::Relaxed);
         game.dirty = true;
     }
 }
+
+/// No navegador: os saves chegam do IndexedDB depois do primeiro quadro e os
+/// arquivos importados chegam depois do seletor.
+#[cfg(target_arch = "wasm32")]
+fn host_plugin(app: &mut App) {
+    web::open();
+    app.add_systems(Update, |mut game: ResMut<Game>| {
+        let errors = web::take_errors();
+        if !errors.is_empty() {
+            game.fail(errors.join("; "));
+        }
+        if web::take_ready() {
+            game.has_save = career::has_save();
+            game.dirty = true;
+        }
+        let files = web::take_picked();
+        if !files.is_empty() {
+            let (ok, bad) = career::import_files(files);
+            game.imported(ok, bad);
+        }
+    });
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn host_plugin(_: &mut App) {}
 
 fn quit(game: Res<Game>, mut exit: MessageWriter<AppExit>) {
     if game.quit {

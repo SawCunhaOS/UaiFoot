@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1512">
+  <title>UaiFoot</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    html, body { margin: 0; height: 100%; background: #0f1512; overflow: hidden; }
+    body { display: flex; }
+    canvas#uaifoot { flex: 1; width: 100%; height: 100%; outline: none; touch-action: none; }
+    #carregando {
+      position: fixed; inset: 0; display: grid; place-items: center;
+      color: #cfd8d2; font: 16px system-ui, sans-serif; pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="uaifoot" tabindex="0"></canvas>
+  <div id="carregando">Carregando o UaiFoot...</div>
+  <script type="module">
+    import init from "./uaifoot.js";
+    const aviso = document.getElementById("carregando");
+    // o winit sai do `run_app` por uma excecao de controle de fluxo: nao e erro
+    init().then(() => aviso.remove(), (e) => {
+      if (String(e).includes("Using exceptions for control flow")) return aviso.remove();
+      aviso.textContent = "Não deu para abrir o jogo: " + e;
+      throw e;
+    });
+    // instalavel e abre sem rede (so em https ou localhost)
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+  </script>
+</body>
+</html>

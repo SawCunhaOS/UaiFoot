@@ -1,15 +1,15 @@
 //! A carreira sem Bevy: cria, avanca, joga e grava pelo protocolo do motor.
 //! Tudo aqui roda em teste headless (`cargo test`).
 
-use std::fs;
-use std::path::{Path, PathBuf};
-
 use uaifoot_engine::dto::{
     AdvanceStopDto, AdvanceTransitionDto, MatchLiveDto, MatchStepOutcomeDto, MatchStepUntilDto,
     ModoJogoDto, NewGameRequest, PreMatchDto, UserCommandDto, advance_step, apply_user_command_dto,
     match_step,
 };
 use uaifoot_engine::novo_jogo::{AtributosTecnicoDto, CoachDraftDto, new_game_from_request};
+#[cfg(not(target_arch = "wasm32"))]
+use uaifoot_engine::storage::FileStorage;
+use uaifoot_engine::storage::Storage;
 use uaifoot_engine::views::career::{OffersView, SeasonEndView, offers_view, season_end_view};
 use uaifoot_engine::views::competitions::{
     ScorerView, StandingView, group_tables_view, league_table_view,
@@ -17,9 +17,7 @@ use uaifoot_engine::views::competitions::{
 use uaifoot_engine::views::home::{HomeView, home_view};
 use uaifoot_engine::views::inbox::{InboxItemDto, InboxStatusDto, inbox_dto};
 use uaifoot_engine::views::match_live::{match_live_dto, pre_match_dto};
-use uaifoot_engine::{
-    ClubId, ComandoAoVivo, GameSession, PackFiles, Posture, Prelecao, UserCommand, build_pack,
-};
+use uaifoot_engine::{ClubId, ComandoAoVivo, GameSession, Posture, Prelecao, UserCommand};
 use uaifoot_engine::{FichaDto, FixedSaveOptions, ModoJogo};
 
 pub type Res<T> = Result<T, String>;
@@ -82,7 +80,9 @@ pub struct Career {
 }
 
 /// Onde moram os saves: `$XDG_DATA_HOME/uaifoot`, `~/.local/share/uaifoot` ou `%APPDATA%\uaifoot`.
-pub fn data_dir() -> PathBuf {
+#[cfg(not(target_arch = "wasm32"))]
+pub fn data_dir() -> std::path::PathBuf {
+    use std::path::PathBuf;
     let base = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("APPDATA").map(PathBuf::from))
@@ -91,15 +91,32 @@ pub fn data_dir() -> PathBuf {
     base.join("uaifoot")
 }
 
-fn save_path(slot: &str) -> PathBuf {
-    data_dir().join(format!("{slot}.uaifoot"))
+/// Os saves: a pasta [`data_dir`] no desktop, o IndexedDB no navegador.
+#[cfg(not(target_arch = "wasm32"))]
+fn store() -> &'static dyn Storage {
+    static STORE: std::sync::LazyLock<FileStorage> =
+        std::sync::LazyLock::new(|| FileStorage::new(data_dir()));
+    &*STORE
 }
 
-fn meta_path(slot: &str) -> PathBuf {
-    data_dir().join(format!("{slot}.meta"))
+#[cfg(target_arch = "wasm32")]
+fn store() -> &'static dyn Storage {
+    &crate::web::IdbStorage
 }
 
-/// Teto do arquivo lido do disco antes de decodificar (o save e comprimido).
+fn save_name(slot: &str) -> String {
+    format!("{slot}.uaifoot")
+}
+
+fn meta_name(slot: &str) -> String {
+    format!("{slot}.meta")
+}
+
+fn bak_name(slot: &str) -> String {
+    format!("{slot}.bak")
+}
+
+/// Teto do arquivo lido antes de decodificar (o save e comprimido).
 const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Um save na pasta: o slot, o que o `.meta` conta e quando foi gravado.
@@ -116,30 +133,20 @@ pub struct SaveSlot {
 
 /// Os saves da pasta, do mais recente ao mais antigo.
 pub fn list_saves() -> Vec<SaveSlot> {
-    let Ok(dir) = fs::read_dir(data_dir()) else {
-        return Vec::new();
-    };
-    let mut out: Vec<SaveSlot> = dir
-        .filter_map(Result::ok)
-        .filter_map(|e| {
-            let path = e.path();
-            if path.extension()? != "uaifoot" {
-                return None;
-            }
-            let slot = path.file_stem()?.to_string_lossy().into_owned();
-            let modified = e
-                .metadata()
-                .and_then(|m| m.modified())
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map_or(0, |d| d.as_secs());
+    let store = store();
+    let mut out: Vec<SaveSlot> = store
+        .list()
+        .into_iter()
+        .filter_map(|(name, modified)| {
+            let slot = name.strip_suffix(".uaifoot")?.to_owned();
             // save antigo sem `.meta`: decodifica uma vez e grava o resumo
-            if !meta_path(&slot).exists()
+            if !store.exists(&meta_name(&slot))
                 && let Ok(c) = Career::load(&slot)
             {
                 let _ = c.write_meta();
             }
-            let meta: serde_json::Value = fs::read(meta_path(&slot))
+            let meta: serde_json::Value = store
+                .read(&meta_name(&slot), 1 << 16)
                 .ok()
                 .and_then(|b| serde_json::from_slice(&b).ok())
                 .unwrap_or_default();
@@ -178,9 +185,7 @@ impl Default for Prefs {
 }
 
 impl Prefs {
-    fn path() -> PathBuf {
-        data_dir().join("prefs.txt")
-    }
+    const NAME: &str = "prefs.txt";
 
     pub fn parse(text: &str) -> Self {
         let mut p = Self::default();
@@ -196,7 +201,11 @@ impl Prefs {
     }
 
     pub fn load() -> Self {
-        fs::read_to_string(Self::path()).map_or_else(|_| Self::default(), |t| Self::parse(&t))
+        store()
+            .read(Self::NAME, 1 << 12)
+            .ok()
+            .and_then(|b| String::from_utf8(b).ok())
+            .map_or_else(Self::default, |t| Self::parse(&t))
     }
 
     pub fn save(&self) -> Res<()> {
@@ -210,8 +219,7 @@ impl Prefs {
                 "normal"
             }
         );
-        fs::create_dir_all(data_dir()).map_err(err)?;
-        fs::write(Self::path(), text).map_err(err)
+        store().write(Self::NAME, text.as_bytes()).map_err(err)
     }
 }
 
@@ -224,7 +232,7 @@ fn free_slot(base: &str) -> String {
     let clean = slug(base);
     let mut slot = clean.clone();
     let mut n = 2;
-    while save_path(&slot).exists() {
+    while store().exists(&save_name(&slot)) {
         slot = format!("{clean}-{n}");
         n += 1;
     }
@@ -246,88 +254,147 @@ fn slug(base: &str) -> String {
     }
 }
 
-/// Le e valida um `.uaifoot` (entrada nao confiavel: teto de tamanho, hash e versao).
-fn read_save(path: &Path) -> Res<GameSession> {
-    let len = fs::metadata(path).map_err(err)?.len();
-    if len > MAX_FILE_BYTES {
-        return Err(format!("arquivo grande demais ({len} bytes)"));
-    }
-    let bytes = fs::read(path).map_err(err)?;
+/// Le e valida um save (entrada nao confiavel: teto de tamanho, hash e versao).
+fn read_save(store: &dyn Storage, name: &str) -> Res<GameSession> {
+    let bytes = store.read(name, MAX_FILE_BYTES).map_err(err)?;
     uaifoot_engine::load(&bytes).map_err(err)
 }
 
 pub fn delete_save(slot: &str) -> Res<()> {
-    fs::remove_file(save_path(slot)).map_err(err)?;
-    let _ = fs::remove_file(meta_path(slot));
-    let _ = fs::remove_file(save_path(slot).with_extension("bak"));
+    let store = store();
+    store.remove(&save_name(slot)).map_err(err)?;
+    let _ = store.remove(&meta_name(slot));
+    let _ = store.remove(&bak_name(slot));
     Ok(())
 }
 
-/// Pasta de onde `import_saves` le e para onde `export_save` copia.
-pub fn exchange_dir() -> PathBuf {
-    data_dir().join("troca")
-}
-
-/// Copia o save para `troca/` sem mexer no original; devolve o caminho.
-pub fn export_save(slot: &str) -> Res<PathBuf> {
-    let dir = exchange_dir();
-    fs::create_dir_all(&dir).map_err(err)?;
-    let to = dir.join(format!("{slot}.uaifoot"));
-    fs::copy(save_path(slot), &to).map_err(err)?;
-    Ok(to)
-}
-
-/// Importa cada `.uaifoot` de `troca/` que nao esteja na lista: valida antes de
-/// copiar e renomeia se o nome colide. Devolve `(importados, recusados)`.
-pub fn import_saves() -> Res<(Vec<String>, Vec<String>)> {
-    let dir = exchange_dir();
-    fs::create_dir_all(&dir).map_err(err)?;
+/// Grava cada arquivo que passa na validacao como um slot novo (renomeia se o
+/// nome colide). Devolve `(importados, recusados)`.
+pub fn import_files(files: Vec<(String, Vec<u8>)>) -> (Vec<String>, Vec<String>) {
     let (mut ok, mut bad) = (Vec::new(), Vec::new());
-    for e in fs::read_dir(&dir).map_err(err)?.filter_map(Result::ok) {
-        let path = e.path();
-        if path.extension().is_none_or(|x| x != "uaifoot") {
-            continue;
-        }
-        let name = path
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        match read_save(&path) {
-            Ok(session) => {
-                let slot = free_slot(&name);
-                let mut c = Career { session, slot };
-                c.save()?;
-                let _ = fs::remove_file(&path);
-                ok.push(c.slot);
-            }
+    for (name, bytes) in files {
+        let name = name.strip_suffix(".uaifoot").unwrap_or(&name).to_owned();
+        let session = if bytes.len() as u64 > MAX_FILE_BYTES {
+            Err(format!("arquivo grande demais ({} bytes)", bytes.len()))
+        } else {
+            uaifoot_engine::load(&bytes).map_err(err)
+        };
+        match session.and_then(|session| {
+            let mut c = Career {
+                session,
+                slot: free_slot(&name),
+            };
+            c.save().map(|()| c.slot)
+        }) {
+            Ok(slot) => ok.push(slot),
             Err(e) => bad.push(format!("{name}: {e}")),
         }
     }
-    Ok((ok, bad))
+    (ok, bad)
 }
 
-fn read_dir(dir: &Path, prefix: &str, files: &mut PackFiles) -> std::io::Result<()> {
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
-        if entry.file_type()?.is_dir() {
-            read_dir(&entry.path(), &format!("{name}/"), files)?;
-        } else {
-            files.insert(name, fs::read(entry.path())?);
+/// Onde os saves moram e como entram e saem, para a tela de Saves.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn saves_help() -> (String, String) {
+    (
+        data_dir().display().to_string(),
+        format!(
+            "Importar lê os arquivos .uaifoot de {} (cada um é validado antes de entrar na \
+             lista). Exportar copia o save para a mesma pasta.",
+            exchange_dir().display()
+        ),
+    )
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn saves_help() -> (String, String) {
+    (
+        "este navegador".into(),
+        "Importar abre o seletor de arquivos .uaifoot (cada um é validado antes de entrar \
+         na lista). Exportar baixa o save como arquivo."
+            .into(),
+    )
+}
+
+/// Pasta de onde `import_saves` le e para onde `export_save` copia.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn exchange_dir() -> std::path::PathBuf {
+    data_dir().join("troca")
+}
+
+/// Copia o save para `troca/` sem mexer no original; diz para onde foi.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn export_save(slot: &str) -> Res<String> {
+    let name = save_name(slot);
+    let bytes = store().read(&name, MAX_FILE_BYTES).map_err(err)?;
+    let troca = FileStorage::new(exchange_dir());
+    troca.write(&name, &bytes).map_err(err)?;
+    Ok(format!(
+        "Exportado para {}",
+        troca.dir().join(name).display()
+    ))
+}
+
+/// Baixa o save como arquivo pelo navegador.
+#[cfg(target_arch = "wasm32")]
+pub fn export_save(slot: &str) -> Res<String> {
+    let name = save_name(slot);
+    let bytes = store().read(&name, MAX_FILE_BYTES).map_err(err)?;
+    crate::web::download(&name, &bytes)?;
+    Ok(format!("Baixando {name}"))
+}
+
+/// Importa cada `.uaifoot` de `troca/` e apaga os que entraram. `None` quando
+/// o resultado chega depois (no navegador, pelo seletor de arquivos).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn import_saves() -> Res<Option<(Vec<String>, Vec<String>)>> {
+    let troca = FileStorage::new(exchange_dir());
+    std::fs::create_dir_all(troca.dir()).map_err(err)?;
+    let (mut ok, mut bad) = (Vec::new(), Vec::new());
+    for (name, _) in troca.list() {
+        if !name.ends_with(".uaifoot") {
+            continue;
         }
+        let (mut o, mut b) = match troca.read(&name, MAX_FILE_BYTES) {
+            Ok(bytes) => import_files(vec![(name.clone(), bytes)]),
+            Err(e) => (Vec::new(), vec![format!("{name}: {e}")]),
+        };
+        if !o.is_empty() {
+            let _ = troca.remove(&name);
+        }
+        ok.append(&mut o);
+        bad.append(&mut b);
     }
-    Ok(())
+    Ok(Some((ok, bad)))
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn import_saves() -> Res<Option<(Vec<String>, Vec<String>)>> {
+    crate::web::pick_files()?;
+    Ok(None)
 }
 
 /// O pack ficticio nacional, montado das fontes em `data/sample`.
 // ponytail: le o pack do repositorio; um build distribuivel deve embutir o
-// `.uaipack` pronto (o app web ja publica `sample-2027.uaipack`)
+// `.uaipack` pronto (como o build web faz)
+#[cfg(not(target_arch = "wasm32"))]
 pub fn sample_pack() -> Res<(Vec<u8>, String)> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/sample");
-    let mut files = PackFiles::new();
-    read_dir(&dir, "", &mut files).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let (pack, summary) = build_pack(&files).map_err(err)?;
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/sample");
+    let files = uaifoot_engine::storage::read_pack_dir(&dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?;
+    let (pack, summary) = uaifoot_engine::build_pack(&files).map_err(err)?;
     Ok((pack, summary.pack_id))
+}
+
+/// O pack ficticio, gerado por `scripts/build-web.sh` e embutido no wasm.
+#[cfg(target_arch = "wasm32")]
+pub fn sample_pack() -> Res<(Vec<u8>, String)> {
+    let pack = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/target/sample.uaipack"
+    ));
+    let id = uaifoot_engine::validate_pack(pack).map_err(err)?.pack_id;
+    Ok((pack.to_vec(), id))
 }
 
 impl Career {
@@ -406,9 +473,9 @@ impl Career {
     /// Abre o save; se ele estiver estragado, abre a copia `.bak` do ultimo
     /// save bom (FR-20).
     pub fn load(slot: &str) -> Res<Self> {
-        let path = save_path(slot);
-        let session =
-            read_save(&path).or_else(|e| read_save(&path.with_extension("bak")).map_err(|_| e))?;
+        let store = store();
+        let session = read_save(store, &save_name(slot))
+            .or_else(|e| read_save(store, &bak_name(slot)).map_err(|_| e))?;
         Ok(Self {
             session,
             slot: slot.to_owned(),
@@ -419,19 +486,17 @@ impl Career {
     /// substitui o anterior. Recusado com partida aberta. O `.meta` ao lado
     /// guarda o que a lista de saves mostra sem decodificar o mundo.
     pub fn save(&mut self) -> Res<()> {
-        let path = save_path(&self.slot);
-        if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir).map_err(err)?;
-        }
-        let tmp = path.with_extension("tmp");
+        let store = store();
+        let name = save_name(&self.slot);
         // o save anterior foi gravado inteiro: vira a copia de seguranca
-        if path.is_file() {
-            let _ = fs::copy(&path, path.with_extension("bak"));
+        if let Ok(old) = store.read(&name, MAX_FILE_BYTES) {
+            let _ = store.write(&bak_name(&self.slot), &old);
         }
         self.session
             .autosave(|bytes: &[u8]| -> Result<(), SaveError> {
-                fs::write(&tmp, bytes).map_err(|e| SaveError(e.to_string()))?;
-                fs::rename(&tmp, &path).map_err(|e| SaveError(e.to_string()))
+                store
+                    .write(&name, bytes)
+                    .map_err(|e| SaveError(e.to_string()))
             })
             .map_err(|e| e.0)?;
         self.write_meta()
@@ -444,7 +509,9 @@ impl Career {
             "date": self.date(),
             "pack": self.session.sim_state().opcoes_fixas.pack_id,
         });
-        fs::write(meta_path(&self.slot), meta.to_string()).map_err(err)
+        store()
+            .write(&meta_name(&self.slot), meta.to_string().as_bytes())
+            .map_err(err)
     }
 
     pub fn home(&self) -> HomeView {
@@ -1087,12 +1154,14 @@ mod side_tests {
     fn save_files_are_untrusted() -> Res<()> {
         assert_eq!(slug("../Zé da Silva!"), "zé-da-silva");
         assert_eq!(slug("///"), "carreira");
-        let path =
-            std::env::temp_dir().join(format!("uaifoot-ruim-{}.uaifoot", std::process::id()));
-        fs::write(&path, b"isto nao e um save").map_err(err)?;
-        let r = read_save(&path);
-        let _ = fs::remove_file(&path);
+        let dir = std::env::temp_dir().join(format!("uaifoot-ruim-{}", std::process::id()));
+        let s = FileStorage::new(&dir);
+        s.write("x.uaifoot", b"isto nao e um save").map_err(err)?;
+        let r = read_save(&s, "x.uaifoot");
+        let _ = std::fs::remove_dir_all(&dir);
         assert!(r.is_err());
+        let (ok, bad) = import_files(vec![("x.uaifoot".into(), b"lixo".to_vec())]);
+        assert!(ok.is_empty() && bad.len() == 1);
         Ok(())
     }
 

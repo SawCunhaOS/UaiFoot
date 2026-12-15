@@ -287,11 +287,19 @@ pub fn card() -> impl Bundle {
     )
 }
 
+/// Linha; no celular quebra em mais linhas em vez de vazar pela direita.
 pub fn row(gap: u16) -> Node {
+    let phone = crate::screens::PHONE.load(std::sync::atomic::Ordering::Relaxed);
     Node {
         flex_direction: FlexDirection::Row,
         align_items: AlignItems::Center,
         column_gap: px(f32::from(gap)),
+        flex_wrap: if phone {
+            FlexWrap::Wrap
+        } else {
+            FlexWrap::NoWrap
+        },
+        row_gap: px(if phone { f32::from(gap) } else { 0.0 }),
         ..default()
     }
 }

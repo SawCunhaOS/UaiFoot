@@ -25,6 +25,30 @@ mod gestao;
 mod lineup;
 mod mercado;
 
+/// Arranjo de celular, para os blocos sem `&Game` (linhas de tabela). Espelha
+/// `Game::phone`; quem muda e `fit_ui`.
+pub static PHONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn phone() -> bool {
+    PHONE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+thread_local! {
+    /// Celular: os titulos da ultima tabela, que viram rotulos nos cartoes.
+    static HEAD: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Titulos de uma tabela: uma linha no desktop; no celular nao aparecem e
+/// rotulam cada valor dos cartoes que vem abaixo.
+fn table_head(p: P, f: &Fonts, cols: &[(&str, f32)]) {
+    if phone() {
+        HEAD.with(|h| *h.borrow_mut() = cols.iter().map(|c| c.0.to_owned()).collect());
+        return;
+    }
+    let cols: Vec<(String, f32)> = cols.iter().map(|&(a, b)| (a.to_owned(), b)).collect();
+    standing_row(p, f, false, &cols, None);
+}
+
 type P<'a, 'b> = &'a mut ChildSpawnerCommands<'b>;
 
 fn col_node(gap: u16) -> Node {
@@ -92,8 +116,9 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
             Toast,
             Node {
                 position_type: PositionType::Absolute,
-                bottom: px(52),
-                right: px(24),
+                bottom: px(if g.phone { 66 } else { 52 }),
+                right: px(if g.phone { 8 } else { 24 }),
+                left: if g.phone { px(8) } else { Val::Auto },
                 max_width: px(520),
                 padding: UiRect::all(px(14)),
                 border: UiRect::all(px(1)),
@@ -156,10 +181,11 @@ fn sized_card<'a>(p: &'a mut ChildSpawnerCommands<'_>, node: Node) -> EntityComm
     e
 }
 
+/// Cartao que divide a linha com os vizinhos; no celular, um por linha.
 fn grow() -> Node {
     Node {
         flex_grow: 1.0,
-        flex_basis: px(0),
+        flex_basis: if phone() { Val::Percent(100.0) } else { px(0) },
         ..card_node()
     }
 }
@@ -258,7 +284,13 @@ fn short_date(iso: &str) -> String {
 
 /// Celula de largura fixa (0 = estica).
 fn cell(w: f32) -> Node {
-    if w > 0.0 {
+    if w <= 0.0 && phone() {
+        // cartao: a coluna que estica (o nome) ocupa a primeira linha inteira
+        Node {
+            width: Val::Percent(100.0),
+            ..default()
+        }
+    } else if w > 0.0 {
         Node {
             width: px(w),
             ..default()
@@ -311,6 +343,7 @@ fn filter_box(p: P, g: &Game, f: &Fonts, hint: &str) {
     };
     p.spawn(Node {
         width: px(300),
+        max_width: Val::Percent(100.0),
         ..default()
     })
     .with_children(|p| input_box(p, f, value, focused, Field::Filter));
@@ -318,7 +351,13 @@ fn filter_box(p: P, g: &Game, f: &Fonts, hint: &str) {
 
 /// Cabecalho que ordena: clicar na coluna ordena por ela, de novo inverte.
 /// Colunas com `false` nao ordenam.
+// ponytail: no celular o titulo some e a tabela nao ordena por clique; um
+// seletor de ordem resolve se fizer falta
 fn sort_head(p: P, g: &Game, f: &Fonts, node: Node, cols: &[(&str, f32, bool)]) {
+    if g.phone {
+        let cols: Vec<_> = cols.iter().map(|c| (c.0, c.1)).collect();
+        return table_head(p, f, &cols);
+    }
     p.spawn(node).with_children(|p| {
         for (i, (t, w, sortable)) in cols.iter().enumerate() {
             let i = i as u8;
@@ -356,6 +395,9 @@ fn sort_head(p: P, g: &Game, f: &Fonts, node: Node, cols: &[(&str, f32, bool)]) 
 // ================================================================ casca
 
 fn shell(p: P, g: &Game, f: &Fonts, body_fn: fn(P, &Game, &Fonts)) {
+    if g.phone {
+        return phone_shell(p, g, f, body_fn);
+    }
     p.spawn(Node {
         width: Val::Percent(100.0),
         height: Val::Percent(100.0),
@@ -388,6 +430,128 @@ fn shell(p: P, g: &Game, f: &Fonts, body_fn: fn(P, &Game, &Fonts)) {
             ticker(p, g, f);
         });
     });
+}
+
+/// Celular: barra de cima, conteudo e barra de navegacao embaixo. O menu
+/// lateral inteiro continua montado (escondido) para os atalhos de teclado e
+/// aparece no lugar do conteudo pelo botao Menu.
+fn phone_shell(p: P, g: &Game, f: &Fonts, body_fn: fn(P, &Game, &Fonts)) {
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        height: Val::Percent(100.0),
+        flex_direction: FlexDirection::Column,
+        ..default()
+    })
+    .with_children(|p| {
+        topbar(p, g, f);
+        p.spawn((
+            Scrollable,
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                flex_direction: FlexDirection::Column,
+                padding: UiRect::all(px(if g.menu { 0 } else { 12 })),
+                row_gap: px(14),
+                overflow: Overflow::scroll_y(),
+                ..default()
+            },
+            ScrollPosition(Vec2::new(0.0, g.scroll)),
+        ))
+        .with_children(|p| {
+            if g.menu {
+                sidebar(p, g, f);
+            } else {
+                body_fn(p, g, f);
+            }
+        });
+        bottom_bar(p, g, f);
+        if !g.menu {
+            // escondido: so pelos atalhos de teclado
+            p.spawn(Node {
+                display: Display::None,
+                ..default()
+            })
+            .with_children(|p| sidebar(p, g, f));
+        }
+    });
+}
+
+/// As telas mais usadas, com o dedo: icone em cima, nome embaixo.
+fn bottom_bar(p: P, g: &Game, f: &Fonts) {
+    let Some(c) = &g.career else { return };
+    let has_club = c.my_club().is_some();
+    let pending = c
+        .inbox()
+        .iter()
+        .filter(|i| i.status == InboxStatusDto::Pending)
+        .count();
+    let mut items: Vec<(&str, &str, Action, bool)> = vec![if has_club {
+        (
+            "☖",
+            "Início",
+            Action::Go(Screen::Hub),
+            g.screen == Screen::Hub,
+        )
+    } else {
+        let on = g.screen == Screen::Offers;
+        ("☖", "Propostas", Action::Go(Screen::Offers), on)
+    }];
+    let on = g.screen == Screen::Inbox;
+    items.push(("✉", "Caixa", Action::Go(Screen::Inbox), on));
+    if has_club {
+        let on = g.screen == Screen::Squad;
+        items.push(("⚇", "Elenco", Action::Go(Screen::Squad), on));
+        let on = g.screen == Screen::Table;
+        items.push(("♛", "Tabelas", Action::Go(Screen::Table), on));
+    }
+    items.push(("☰", "Menu", Action::Menu, g.menu));
+    p.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            height: px(58),
+            border: UiRect::top(px(1)),
+            ..default()
+        },
+        BackgroundColor(ui::SURFACE()),
+        BorderColor::all(ui::BORDER()),
+    ))
+    .with_children(|p| {
+        for (icon, name, action, on) in items {
+            let color = if on { ui::ACCENT() } else { ui::MUTED() };
+            let badge = name == "Caixa" && pending > 0;
+            let mut e = p.spawn((
+                Node {
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    row_gap: px(2),
+                    ..default()
+                },
+                BackgroundColor(Color::NONE),
+                action.clone(),
+            ));
+            if matches!(action, Action::Menu) {
+                e.insert(ui::Hotkey(KeyCode::KeyM));
+            }
+            e.with_children(|p| {
+                txt(p, &f.icons, 18.0, color, icon);
+                let label = if badge {
+                    format!("{name} ({pending})")
+                } else {
+                    name.to_owned()
+                };
+                txt(p, &f.bold, 11.0, color, label);
+            });
+        }
+    });
+}
+
+/// Menu lateral como trilho de icones (janela estreita, mas nao celular: no
+/// celular o menu abre inteiro por cima).
+fn rail(g: &Game) -> bool {
+    g.compact && !g.phone
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -426,14 +590,18 @@ fn nav(
         } else {
             (&f.regular, ui::MUTED())
         };
-        p.spawn(row(10)).with_children(|p| {
+        let line = Node {
+            flex_wrap: FlexWrap::NoWrap,
+            ..row(10)
+        };
+        p.spawn(line).with_children(|p| {
             p.spawn(cell(18.0))
                 .with_children(|p| txt(p, &f.icons, 15.0, color, icon));
-            if !g.compact {
+            if !rail(g) {
                 txt(p, font, 15.0, color, name);
             }
         });
-        if g.compact {
+        if rail(g) {
             // trilho: so o icone; pendencias viram um ponto
             if count > 0 {
                 p.spawn((
@@ -466,7 +634,7 @@ fn nav(
 }
 
 fn group(p: P, g: &Game, f: &Fonts, s: &str) {
-    if g.compact {
+    if rail(g) {
         p.spawn((
             Node {
                 height: px(1),
@@ -494,10 +662,19 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
         .count();
     p.spawn((
         Node {
-            width: px(if g.compact { 76 } else { 220 }),
-            height: Val::Percent(100.0),
+            width: if g.phone {
+                Val::Percent(100.0)
+            } else {
+                px(if rail(g) { 76 } else { 220 })
+            },
+            // celular: dentro da area que rola, cresce com os itens
+            height: if g.phone {
+                Val::Auto
+            } else {
+                Val::Percent(100.0)
+            },
             flex_direction: FlexDirection::Column,
-            padding: UiRect::axes(px(if g.compact { 8 } else { 10 }), px(16)),
+            padding: UiRect::axes(px(if rail(g) { 8 } else { 10 }), px(16)),
             row_gap: px(2),
             border: UiRect::right(px(1)),
             ..default()
@@ -511,7 +688,7 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
             ..col(2)
         })
         .with_children(|p| {
-            if g.compact {
+            if rail(g) {
                 txt(p, &f.mono, 20.0, ui::ACCENT(), "UF");
                 return;
             }
@@ -700,7 +877,7 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
             ..default()
         });
         // no trilho os rotulos encolhem e o atalho fica sem a dica
-        let (kind, save, exit, f5, esc) = if g.compact {
+        let (kind, save, exit, f5, esc) = if rail(g) {
             (Kind::Chip, "Salvar", "Sair", "", "")
         } else {
             (Kind::Ghost, "Salvar", "Salvar e sair", "F5", "Esc")
@@ -724,8 +901,11 @@ fn topbar(p: P, g: &Game, f: &Fonts) {
     p.spawn((
         Node {
             width: Val::Percent(100.0),
-            padding: UiRect::axes(px(22), px(10)),
+            padding: UiRect::axes(px(if g.phone { 10 } else { 22 }), px(10)),
             border: UiRect::bottom(px(1)),
+            // celular: os botoes descem para a segunda linha
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: px(8),
             ..spaced(12)
         },
         BackgroundColor(ui::SURFACE()),
@@ -750,7 +930,7 @@ fn topbar(p: P, g: &Game, f: &Fonts) {
                 strong(p, f, name);
                 txt(p, &f.mono, 12.0, ui::MUTED(), c.date());
             });
-            if let Some(m) = &home.next_match {
+            if let Some(m) = home.next_match.as_ref().filter(|_| !g.phone) {
                 p.spawn((
                     Node {
                         padding: UiRect::axes(px(12), px(6)),
@@ -1088,6 +1268,7 @@ fn title(p: P, g: &Game, f: &Fonts) {
         p.spawn(Node {
             align_items: AlignItems::Start,
             width: px(480),
+            max_width: Val::Percent(100.0),
             ..col(14)
         })
         .with_children(|p| {
@@ -1145,14 +1326,17 @@ fn title(p: P, g: &Game, f: &Fonts) {
                 let l = Some((KeyCode::KeyL, "L"));
                 let go = Action::Go(Screen::Saves);
                 button(p, f, Kind::Secondary, "Carregar jogo", go, l);
-                button(
-                    p,
-                    f,
-                    Kind::Ghost,
-                    "Sair",
-                    Action::Quit,
-                    Some((KeyCode::Escape, "Esc")),
-                );
+                // no navegador quem fecha e a aba
+                if !cfg!(target_arch = "wasm32") {
+                    button(
+                        p,
+                        f,
+                        Kind::Ghost,
+                        "Sair",
+                        Action::Quit,
+                        Some((KeyCode::Escape, "Esc")),
+                    );
+                }
             });
         });
         p.spawn(Node {
@@ -1246,6 +1430,7 @@ fn new_game(p: P, g: &Game, f: &Fonts) {
             p,
             Node {
                 width: px(820),
+                max_width: Val::Percent(100.0),
                 max_height: Val::Percent(96.0),
                 overflow: Overflow::scroll_y(),
                 ..card_node()
@@ -1426,6 +1611,7 @@ fn wiz_coach(p: P, w: &crate::Wizard, f: &Fonts) {
             p.spawn((
                 Node {
                     width: px(370),
+                    max_width: Val::Percent(100.0),
                     padding: UiRect::axes(px(12), px(6)),
                     border_radius: BorderRadius::all(px(8)),
                     ..spaced(8)
@@ -1709,6 +1895,7 @@ fn offers(p: P, g: &Game, f: &Fonts) {
                 p,
                 Node {
                     width: px(270),
+                    max_width: Val::Percent(100.0),
                     ..card_node()
                 },
             )
@@ -1773,6 +1960,7 @@ fn help_overlay(p: P, f: &Fonts) {
             p,
             Node {
                 width: px(520),
+                max_width: Val::Percent(100.0),
                 ..card_node()
             },
         )
@@ -1836,6 +2024,7 @@ fn accept_dialog(p: P, g: &Game, f: &Fonts, id: u32) {
             p,
             Node {
                 width: px(460),
+                max_width: Val::Percent(100.0),
                 ..card_node()
             },
         )
@@ -1976,6 +2165,7 @@ fn hub(p: P, g: &Game, f: &Fonts) {
                 p,
                 Node {
                     width: px(380),
+                    max_width: Val::Percent(100.0),
                     ..card_node()
                 },
             )
@@ -1992,7 +2182,7 @@ fn hub(p: P, g: &Game, f: &Fonts) {
                     );
                 });
                 let head = [("#", 30.0), ("Clube", 0.0), ("J", 34.0), ("P", 34.0)];
-                standing_row(p, f, false, &head.map(|(a, b)| (a.to_owned(), b)), None);
+                table_head(p, f, &head);
                 for r in &st.rows {
                     let cols = [
                         (r.position.to_string(), 30.0),
@@ -2148,11 +2338,23 @@ fn standings(
 }
 
 fn standing_node() -> Node {
-    Node {
+    let node = Node {
         padding: UiRect::axes(px(8), px(5)),
         border: UiRect::left(px(3)),
         border_radius: BorderRadius::all(px(6)),
         ..row(6)
+    };
+    if !phone() {
+        return node;
+    }
+    // celular: a linha vira cartao; as colunas quebram embaixo do nome
+    Node {
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(4),
+        padding: UiRect::all(px(10)),
+        margin: UiRect::bottom(px(6)),
+        border: UiRect::new(px(3), px(1), px(1), px(1)),
+        ..node
     }
 }
 
@@ -2171,17 +2373,40 @@ fn standing_row_l(
         standing_node(),
         BackgroundColor(if me {
             ui::ACCENT().with_alpha(0.13)
+        } else if phone() {
+            ui::ELEVATED().with_alpha(0.5)
         } else {
             Color::NONE
         }),
         BorderColor::all(zone.unwrap_or(Color::NONE)),
     ))
     .with_children(|p| {
+        let head = if phone() {
+            HEAD.with(|h| h.borrow().clone())
+        } else {
+            Vec::new()
+        };
         for (i, (s, w)) in cols.iter().enumerate() {
             let font = if me || i == bold { &f.bold } else { &f.regular };
-            p.spawn(cell(*w)).with_children(|p| match &link {
-                Some((l, a)) if *l == i => browse::small_link(p, f, s, a.clone()),
-                _ => txt(p, font, 14.0, ui::TEXT(), s.clone()),
+            // celular: cada valor com o seu titulo ("J 10"), sem largura fixa
+            let tag = head.get(i).filter(|h| *w > 0.0 && !h.is_empty());
+            let node = match tag {
+                Some(_) => Node {
+                    margin: UiRect::right(px(10)),
+                    column_gap: px(4),
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                None => cell(*w),
+            };
+            p.spawn(node).with_children(|p| {
+                if let Some(h) = tag {
+                    txt(p, &f.regular, 12.0, ui::MUTED(), h.clone());
+                }
+                match &link {
+                    Some((l, a)) if *l == i => browse::small_link(p, f, s, a.clone()),
+                    _ => txt(p, font, 14.0, ui::TEXT(), s.clone()),
+                }
             });
         }
     });
@@ -2496,6 +2721,7 @@ fn calendar(p: P, g: &Game, f: &Fonts) {
         });
         p.spawn(Node {
             width: px(320),
+            max_width: Val::Percent(100.0),
             ..col(14)
         })
         .with_children(|p| {
@@ -2742,6 +2968,7 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
             Scrollable,
             Node {
                 width: px(440),
+                max_width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
                 padding: UiRect::all(px(22)),
@@ -3093,6 +3320,9 @@ fn squad(p: P, g: &Game, f: &Fonts) {
                 Node {
                     padding: UiRect::axes(px(10), px(6)),
                     border: UiRect::top(px(1)),
+                    // celular: cartao, o nome na primeira linha
+                    flex_wrap: FlexWrap::Wrap,
+                    row_gap: px(6),
                     ..row(10)
                 },
                 BorderColor::all(ui::BORDER().with_alpha(0.6)),
@@ -3105,6 +3335,11 @@ fn squad(p: P, g: &Game, f: &Fonts) {
                     .with_children(|p| pill(p, f, pl.pos.clone(), ui::MUTED()));
                 p.spawn(Node {
                     flex_grow: 1.0,
+                    width: if g.phone {
+                        Val::Percent(100.0)
+                    } else {
+                        Val::Auto
+                    },
                     ..row(8)
                 })
                 .with_children(|p| {
@@ -3277,6 +3512,7 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
             p,
             Node {
                 width: px(380),
+                max_width: Val::Percent(100.0),
                 ..card_node()
             },
         )
@@ -3612,6 +3848,7 @@ fn table(p: P, g: &Game, f: &Fonts) {
             p,
             Node {
                 width: px(300),
+                max_width: Val::Percent(100.0),
                 ..card_node()
             },
         )
@@ -3656,6 +3893,7 @@ fn career(p: P, g: &Game, f: &Fonts) {
             p,
             Node {
                 width: px(420),
+                max_width: Val::Percent(100.0),
                 ..card_node()
             },
         )
@@ -4240,6 +4478,7 @@ fn scoreboard(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto, minute: String) {
         let name = |p: P, s: &LiveSideDto, right: bool| {
             p.spawn(Node {
                 width: px(340),
+                max_width: Val::Percent(100.0),
                 justify_content: if right {
                     JustifyContent::Start
                 } else {
@@ -5062,7 +5301,7 @@ fn live_table(p: P, c: &Career, f: &Fonts) {
             ("P", 30.0),
             ("SG", 36.0),
         ];
-        standing_row(p, f, false, &head.map(|(a, b)| (a.to_owned(), b)), None);
+        table_head(p, f, &head);
         for r in &t.agora {
             let antes = t
                 .antes
@@ -5124,6 +5363,7 @@ fn halftime(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
             p,
             Node {
                 width: px(640),
+                max_width: Val::Percent(100.0),
                 max_height: Val::Percent(90.0),
                 overflow: Overflow::scroll_y(),
                 ..card_node()
@@ -5266,6 +5506,7 @@ fn post_match(p: P, g: &Game, f: &Fonts) {
                 p,
                 Node {
                     width: px(430),
+                    max_width: Val::Percent(100.0),
                     ..card_node()
                 },
             )
@@ -5500,6 +5741,7 @@ fn season_end(p: P, g: &Game, f: &Fonts) {
                 p,
                 Node {
                     width: px(420),
+                    max_width: Val::Percent(100.0),
                     ..card_node()
                 },
             )

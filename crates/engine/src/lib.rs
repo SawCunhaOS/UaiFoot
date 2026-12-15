@@ -5,6 +5,7 @@ pub mod error;
 pub mod novo_jogo;
 pub mod pack_editor;
 pub mod session;
+pub mod storage;
 pub mod views;
 
 pub use dto::{
@@ -77,7 +78,6 @@ pub(crate) mod tests {
 
     use std::collections::BTreeSet;
     use std::error::Error;
-    use std::fs;
     use std::path::Path;
     use std::time::{Duration, Instant};
     use uaifoot_core::rules::ReviewablePlay;
@@ -89,24 +89,10 @@ pub(crate) mod tests {
 
     type TestResult = Result<(), Box<dyn Error>>;
 
-    fn read_dir(dir: &Path, prefix: &str, files: &mut PackFiles) -> std::io::Result<()> {
-        for entry in fs::read_dir(dir)? {
-            let entry = entry?;
-            let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
-            if entry.file_type()?.is_dir() {
-                read_dir(&entry.path(), &format!("{name}/"), files)?;
-            } else {
-                files.insert(name, fs::read(entry.path())?);
-            }
-        }
-        Ok(())
-    }
-
     pub(crate) fn sample_files() -> std::io::Result<PackFiles> {
-        let mut files = PackFiles::new();
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/mini");
-        read_dir(&dir, "", &mut files)?;
-        Ok(files)
+        crate::storage::read_pack_dir(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/mini"),
+        )
     }
 
     fn options() -> FixedSaveOptions {

@@ -11,14 +11,11 @@ use crate::{Action, Game, Screen};
 pub fn saves(p: P, g: &Game, f: &Fonts) {
     let list = career::list_saves();
     let open = g.career.as_ref().map(|c| c.slot.as_str());
+    let (place, help) = career::saves_help();
     p.spawn(spaced(10)).with_children(|p| {
         p.spawn(super::col_node(2)).with_children(|p| {
             title_mono(p, f, "Saves");
-            label(
-                p,
-                f,
-                format!("{} save(s) em {}", list.len(), career::data_dir().display()),
-            );
+            label(p, f, format!("{} save(s) em {place}", list.len()));
         });
         p.spawn(row(8)).with_children(|p| {
             button(p, f, Kind::Secondary, "Importar", Action::ImportSaves, None);
@@ -32,10 +29,8 @@ pub fn saves(p: P, g: &Game, f: &Fonts) {
         p,
         f,
         format!(
-            "Importar lê os arquivos .uaifoot de {} (cada um é validado antes de entrar na lista). \
-             Exportar copia o save para a mesma pasta. Cada save guarda uma cópia .bak do \
-             anterior, aberta sozinha se o arquivo principal estragar.",
-            career::exchange_dir().display()
+            "{help} Cada save guarda uma cópia .bak do anterior, aberta sozinha se o arquivo \
+             principal estragar."
         ),
     );
     sized_card(p, card_node()).with_children(|p| {
@@ -103,6 +98,7 @@ pub fn saves_standalone(p: P, g: &Game, f: &Fonts) {
     centered(p).with_children(|p| {
         p.spawn(Node {
             width: px(900),
+            max_width: Val::Percent(100.0),
             max_height: Val::Percent(92.0),
             overflow: Overflow::scroll_y(),
             ..super::col_node(14)
@@ -134,6 +130,7 @@ pub fn delete_dialog(p: P, f: &Fonts, slot: &str) {
             p,
             Node {
                 width: px(460),
+                max_width: Val::Percent(100.0),
                 ..card_node()
             },
         )
@@ -375,6 +372,7 @@ pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
             p,
             Node {
                 width: px(380),
+                max_width: Val::Percent(100.0),
                 ..card_node()
             },
         )
@@ -478,6 +476,7 @@ pub fn search_overlay(p: P, g: &Game, f: &Fonts, q: &str) {
             p,
             Node {
                 width: px(620),
+                max_width: Val::Percent(100.0),
                 max_height: Val::Percent(80.0),
                 overflow: Overflow::scroll_y(),
                 ..card_node()
@@ -574,6 +573,7 @@ pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
             p,
             Node {
                 width: px(380),
+                max_width: Val::Percent(100.0),
                 ..card_node()
             },
         )
@@ -616,7 +616,7 @@ pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
                 ("Acessos", 80.0),
                 ("Superações", 100.0),
             ];
-            super::standing_row(p, f, false, &head.map(|(a, b)| (a.to_owned(), b)), None);
+            super::table_head(p, f, &head);
             for d in v.historico.iter().rev() {
                 let vp = d.vitorias_ponderadas;
                 let cols = [
@@ -733,6 +733,7 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
                             p,
                             Node {
                                 width: px(520),
+                                max_width: Val::Percent(100.0),
                                 ..card_node()
                             },
                         )
@@ -758,6 +759,7 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
                             p,
                             Node {
                                 width: px(300),
+                                max_width: Val::Percent(100.0),
                                 ..card_node()
                             },
                         )
@@ -822,6 +824,7 @@ fn scorers(p: P, f: &Fonts, list: &[uaifoot_engine::views::ScorerView]) {
         p,
         Node {
             width: px(300),
+            max_width: Val::Percent(100.0),
             ..card_node()
         },
     )
