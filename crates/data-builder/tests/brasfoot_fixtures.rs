@@ -739,21 +739,156 @@ fn i5_forca_do_pais_pesa() -> Result<()> {
     Ok(())
 }
 
+/// `(pack_id, sha256)` pelo `data-builder hash`.
+fn hash(pack: &Path) -> Result<(String, String)> {
+    let out = data_builder(&["hash", path_str(pack)?])?;
+    let campo = |nome: &str| {
+        out.lines()
+            .find_map(|l| l.strip_prefix(nome))
+            .map(|v| v.trim().to_owned())
+            .with_context(|| format!("{nome} ausente:\n{out}"))
+    };
+    Ok((campo("pack_id:")?, campo("sha256:")?))
+}
+
+/// Pasta de patch: `patch.ron` sobre `base` e os `arquivos/`.
+fn write_patch(dir: &Path, base: &Path, extra: &str, arquivos: &[(&str, Vec<u8>)]) -> Result<()> {
+    if dir.exists() {
+        fs::remove_dir_all(dir)?;
+    }
+    fs::create_dir_all(dir)?;
+    let (pack_id, sha) = hash(base)?;
+    fs::write(
+        dir.join("patch.ron"),
+        format!("(base_pack_id: {pack_id:?}, base_sha256: {sha:?}, {extra})"),
+    )?;
+    for (rel, bytes) in arquivos {
+        let full = dir.join("arquivos").join(rel);
+        fs::create_dir_all(full.parent().context("sem pasta")?)?;
+        fs::write(full, bytes)?;
+    }
+    Ok(())
+}
+
 #[test]
-#[ignore = "17.2: `data-builder patch` nao existe (sem hash da base, cadeia nem report.json)"]
 fn patch_pelo_data_builder() -> Result<()> {
-    let (_, _, dump) = import("patch-cli")?;
-    let base = workdir("patch-cli")?.join("base.uaipack");
-    let out = workdir("patch-cli")?.join("patched.uaipack");
+    let (_, base_bytes, _) = import("patch-cli")?;
+    let dir = workdir("patch-cli")?;
+    let base = dir.join("base.uaipack");
+    let files = archive::read(&base_bytes, MAX_UNPACKED_BYTES)?;
+
+    // fonte parcial do bra1: muda o nome e traz o goleiro bf201 do bra2
+    let bf201 = find_player(&club_json(&files, "bra2")?, "bf201")
+        .context("bf201")?
+        .clone();
+    let parcial = serde_json::json!({"nome": "Atletico Patch", "profissionais": [bf201]});
+    let p1 = dir.join("p1");
+    write_patch(
+        &p1,
+        &base,
+        r#"transferencias: [(jogador: "bf101", para: "bra2"), (jogador: "nao-existe", para: "bra1")]"#,
+        &[("clubes/bra1.json", serde_json::to_vec(&parcial)?)],
+    )?;
+    let out1 = dir.join("p1.uaipack");
     data_builder(&[
         "patch",
         "--base",
         path_str(&base)?,
         "--patch",
-        path_str(&dump)?,
+        path_str(&p1)?,
         "--output",
-        path_str(&out)?,
+        path_str(&out1)?,
     ])?;
+    let novo = fs::read(&out1)?;
+    let pnovo = load_bytes(&novo)?;
+    ensure!(pnovo.manifest.pack_id != load_bytes(&base_bytes)?.manifest.pack_id);
+    ensure!(fs::read(&base)? == base_bytes, "a base mudou");
+    let pf = archive::read(&novo, MAX_UNPACKED_BYTES)?;
+    let bra1 = club_json(&pf, "bra1")?;
+    let bra2 = club_json(&pf, "bra2")?;
+    ensure!(bra1["nome"] == "Atletico Patch");
+    ensure!(find_player(&bra1, "bf201").is_some() && find_player(&bra1, "bf101").is_none());
+    ensure!(find_player(&bra2, "bf101").is_some() && find_player(&bra2, "bf201").is_none());
+    // fonte parcial: o resto do elenco do bra1 fica
+    ensure!(find_player(&bra1, "bf102").is_some());
+
+    // report.json: hashes, contagens, excluidos, padroes e origem
+    let report: Value = serde_json::from_slice(&fs::read(dir.join("report.json"))?)?;
+    let r = &report[0];
+    ensure!(r["resultado"]["pack_id"] == pnovo.manifest.pack_id.as_str());
+    ensure!(
+        r["resultado"]["sha256"]
+            .as_str()
+            .is_some_and(|s| s.len() == 64)
+    );
+    ensure!(r["contagens"]["transferencias"] == 1, "{r}");
+    ensure!(
+        r["excluidos"].as_array().is_some_and(|e| e.len() == 1),
+        "{r}"
+    );
+    ensure!(r["padroes"].to_string().contains("fonte parcial"), "{r}");
+    ensure!(r["origem"].as_array().is_some_and(|o| o.len() >= 3), "{r}");
+
+    // base diferente da declarada e recusada
+    let recusa = data_builder(&[
+        "patch",
+        "--base",
+        path_str(&out1)?,
+        "--patch",
+        path_str(&p1)?,
+        "--output",
+        path_str(&dir.join("x.uaipack"))?,
+    ]);
+    ensure!(
+        recusa
+            .as_ref()
+            .is_err_and(|e| e.to_string().contains("base recusada")),
+        "{recusa:?}"
+    );
+
+    // deterministico e em cadeia: p1 + p2 de uma vez = um a um
+    let p2 = dir.join("p2");
+    write_patch(&p2, &out1, r#"nome: Some("brasfoot-v2")"#, &[])?;
+    let out2 = dir.join("p2.uaipack");
+    data_builder(&[
+        "patch",
+        "--base",
+        path_str(&out1)?,
+        "--patch",
+        path_str(&p2)?,
+        "--output",
+        path_str(&out2)?,
+    ])?;
+    let chain = dir.join("cadeia.uaipack");
+    data_builder(&[
+        "patch",
+        "--base",
+        path_str(&base)?,
+        "--patch",
+        path_str(&p1)?,
+        "--patch",
+        path_str(&p2)?,
+        "--output",
+        path_str(&chain)?,
+    ])?;
+    ensure!(
+        fs::read(&chain)? == fs::read(&out2)?,
+        "cadeia difere de um a um"
+    );
+    ensure!(load_bytes(&fs::read(&chain)?)?.manifest.name == "brasfoot-v2");
+    // o patch nunca grava saves
+    ensure!(
+        data_builder(&[
+            "patch",
+            "--base",
+            path_str(&base)?,
+            "--patch",
+            path_str(&p1)?,
+            "--output",
+            path_str(&dir.join("jogo.uaifoot"))?,
+        ])
+        .is_err()
+    );
     Ok(())
 }
 
