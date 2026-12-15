@@ -410,8 +410,18 @@ impl System for PostMatch {
                     },
                 });
             }
+            // story 12.3: calor e altitude cansam mais
+            let extra = [fixture.mandante, fixture.visitante]
+                .map(|c| crate::gestao::estadio::desgaste_extra_pct(world, fixture, c));
             for atuacao in &sumula.atuacoes {
-                pos_jogo(world, atuacao, leis.amarelos_suspensao, &mut commands);
+                let extra = extra[usize::from(atuacao.clube != fixture.mandante)];
+                pos_jogo(
+                    world,
+                    atuacao,
+                    leis.amarelos_suspensao,
+                    extra,
+                    &mut commands,
+                );
             }
             if let Ok(notas) = compute_match_ratings(world, fixture, &sumula.atuacoes, tabela) {
                 for rating in &notas {
@@ -466,7 +476,7 @@ impl System for PostMatch {
     }
 }
 
-fn pos_jogo(world: &World, a: &Atuacao, limite: u8, commands: &mut Vec<Command>) {
+fn pos_jogo(world: &World, a: &Atuacao, limite: u8, extra_pct: u16, commands: &mut Vec<Command>) {
     let Ok(player) = world.jogadores.get(a.jogador) else {
         return;
     };
@@ -509,6 +519,7 @@ fn pos_jogo(world: &World, a: &Atuacao, limite: u8, commands: &mut Vec<Command>)
     }
     // sem queda nao ha comando
     let queda = world.queda_condicao(a.minutos, player.atributos.fisicos.resistencia);
+    let queda = (u32::from(queda) * (100 + u32::from(extra_pct)) / 100).min(255) as u8;
     if queda > 0 {
         commands.push(Command::DeltaCondicao {
             jogador,

@@ -235,6 +235,11 @@ pub enum GameEventKind {
         comprador: ClubId,
         valor: Money,
     },
+    /// Story 12.3: o estádio foi alugado para um show em data livre.
+    EstadioAlugado {
+        clube: ClubId,
+        valor: Money,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -295,6 +300,7 @@ pub enum EventKind {
     RelatorioFinanceiro,
     SalariosAtrasados,
     VendaForcada,
+    EstadioAlugado,
 }
 
 impl GameEventKind {
@@ -353,7 +359,8 @@ impl GameEventKind {
             Self::LesaoEmTreino { .. }
             | Self::RelatorioFinanceiro { .. }
             | Self::SalariosAtrasados { .. }
-            | Self::VendaForcada { .. } => None,
+            | Self::VendaForcada { .. }
+            | Self::EstadioAlugado { .. } => None,
         }
     }
 
@@ -443,6 +450,7 @@ impl GameEventKind {
             Self::RelatorioFinanceiro { .. } => EventKind::RelatorioFinanceiro,
             Self::SalariosAtrasados { .. } => EventKind::SalariosAtrasados,
             Self::VendaForcada { .. } => EventKind::VendaForcada,
+            Self::EstadioAlugado { .. } => EventKind::EstadioAlugado,
         }
     }
 }

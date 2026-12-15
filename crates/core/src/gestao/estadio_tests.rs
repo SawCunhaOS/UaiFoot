@@ -12,6 +12,7 @@ pub(crate) fn mundo() -> Result<World, CoreError> {
             origem: None,
             nome,
             capacidade: 40_000,
+            altitude_m: 0,
         },
     )?;
     w.partidas.get_mut(MatchId(0))?.tipo = TipoPartida::Liga;
@@ -132,5 +133,104 @@ fn a_work_costs_cash_closes_seats_and_then_adds_them() -> Result<(), CoreError> 
     assert!(custo_obra(&r, &e, TipoObra::Ct) > antes);
     // sem caixa, não começa
     assert!(pode_obra(&w, ClubId(0), TipoObra::Cobertura).is_err());
+    Ok(())
+}
+
+fn regras_mut(w: &mut World) -> Result<&mut RegrasEstadio, CoreError> {
+    w.regras
+        .values_mut()
+        .next()
+        .map(|r| &mut r.clubes.estadio)
+        .ok_or(CoreError::InvalidRange)
+}
+
+#[test]
+fn weather_follows_the_season_and_is_deterministic() -> Result<(), CoreError> {
+    let w = mundo()?;
+    let mut f = jogo(&w)?;
+    let mut chuva = [0; 2];
+    for (i, mes) in [1u8, 7].into_iter().enumerate() {
+        for dia in 1..=28 {
+            for clube in 0..10 {
+                f.data = Date::new(2027, mes, dia)?;
+                f.mandante = ClubId(clube);
+                let c = clima(&w, &f);
+                assert_eq!(c, clima(&w, &f));
+                chuva[i] += u32::from(c == Clima::ChuvaForte || c == Clima::Chuva);
+            }
+        }
+    }
+    assert!(chuva[0] > chuva[1], "{chuva:?}");
+    Ok(())
+}
+
+#[test]
+fn a_bad_pitch_and_altitude_hurt_the_game() -> Result<(), CoreError> {
+    let w = mundo()?;
+    let mut a = ambiente(&w, &jogo(&w)?);
+    assert_eq!(efeito_em_campo(&w, &Ambiente::NEUTRO), ([10_000; 2], 0));
+    a.clima = Clima::Normal;
+    let (bom, _) = efeito_em_campo(&w, &a);
+    a.gramado = 20;
+    a.altitude_m = 3_600;
+    let (ruim, variancia) = efeito_em_campo(&w, &a);
+    assert!(ruim[0] < bom[0] && ruim[1] < ruim[0] && variancia > 0);
+    Ok(())
+}
+
+#[test]
+fn home_games_wear_the_pitch_and_shows_pay_rent() -> Result<(), CoreError> {
+    let mut w = mundo()?;
+    w.gestao
+        .financas
+        .insert(ClubId(0), super::financas::FinancasClube::novo(Money(0)));
+    w.gestao
+        .financas
+        .insert(ClubId(4), super::financas::FinancasClube::novo(Money(0)));
+    w.partidas.get_mut(MatchId(0))?.resultado = Some(MatchResult {
+        gols_mandante: 1,
+        gols_visitante: 0,
+        acrescimos: [0; 2],
+        penaltis: None,
+        vencedor_desempate: None,
+    });
+    for id in 1..4 {
+        w.partidas.remove(MatchId(id));
+    }
+    regras_mut(&mut w)?.show_liberado_bps = 10_000;
+    w.gestao.config_estadio.insert(
+        ClubId(4),
+        ConfigEstadio {
+            aluguel: true,
+            ..ConfigEstadio::default()
+        },
+    );
+    let mut out = Vec::new();
+    gramado_e_shows(&w, &mut out);
+    let teto = regras(&w).gramado_teto;
+    let gastou = out.iter().any(|c| {
+        matches!(c, Command::Gestao(crate::ComandoGestao::Gramado { clube: ClubId(0), valor }) if *valor < teto)
+    });
+    assert!(gastou);
+    let aluguel = out.iter().any(|c| {
+        matches!(
+            c,
+            Command::Gestao(crate::ComandoGestao::Lancar {
+                clube: ClubId(4),
+                categoria: super::financas::Categoria::Aluguel,
+                ..
+            })
+        )
+    });
+    assert!(aluguel);
+    Ok(())
+}
+
+#[test]
+fn a_small_stadium_misses_the_requirements() -> Result<(), CoreError> {
+    let mut w = mundo()?;
+    assert!(cumpre_exigencias(&w, ClubId(0)));
+    regras_mut(&mut w)?.exigencia_capacidade = [50_000; 5];
+    assert!(!cumpre_exigencias(&w, ClubId(0)));
     Ok(())
 }

@@ -518,7 +518,8 @@ impl MatchState {
         eventos: &mut Vec<GameEventKind>,
     ) -> Result<(), CoreError> {
         let regras = &world.regras_jogadores.recuperacao.lesao;
-        let acrescimo = regras.acrescimo_bps(crate::sequencia_ativa(world, id));
+        let acrescimo =
+            regras.acrescimo_bps(crate::sequencia_ativa(world, id)) + self.ambiente.lesao_extra_bps;
         match sortear_lesao(rng, self.condicao_em_jogo(world, id), entrada, acrescimo)? {
             Some(lesao) => {
                 let dias = world.dias_de_lesao(lesao.dias);

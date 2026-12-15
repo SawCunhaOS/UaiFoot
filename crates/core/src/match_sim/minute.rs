@@ -228,6 +228,7 @@ fn jogar_lance(
         eventos: Vec::new(),
         apito,
         var: &state.leis.var,
+        falta_extra: u32::from(state.ambiente.falta_extra_bps),
     };
     let mut rng = stream(state, seed, LANCE, tique);
     let mut conclusao = stream(state, seed, CONCLUSAO, tique);
@@ -438,6 +439,8 @@ struct Lances<'a> {
     eventos: Vec<GameEventKind>,
     apito: &'a mut Apito,
     var: &'a VarConfig,
+    /// Story 12.3: faltas a mais no lance (chuva forte).
+    falta_extra: u32,
 }
 
 impl Lances<'_> {
@@ -580,7 +583,7 @@ fn sem_chance(
             }
         }
         lances.push(GameEventKind::DesarmeFeito, defesa, ladrao);
-    } else if sorteio < DESARME + FALTA {
+    } else if sorteio < DESARME + FALTA + lances.falta_extra {
         let faltoso = sortear(rng, defesa, peso_defesa, None)?;
         if rng.chance_bps(FALTA_NA_AREA)? {
             let batedor = batedor(ataque)?;
@@ -604,7 +607,7 @@ fn sem_chance(
         let gol = conclusao.chance_bps(COBRANCA_DIRETA)?
             && cobrar_falta(lances, ataque, defesa, conclusao)?;
         return Ok((gol, Some(faltoso)));
-    } else if sorteio < DESARME + FALTA + IMPEDIMENTO {
+    } else if sorteio < DESARME + FALTA + lances.falta_extra + IMPEDIMENTO {
         let adiantado = sortear(rng, ataque, peso_ataque, None)?;
         let marcacao = (PlayCall::Impedimento, PlayCall::SemImpedimento);
         // sem gol o VAR nao revisa impedimento: vale o apito de campo

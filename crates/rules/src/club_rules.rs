@@ -211,6 +211,59 @@ pub struct RegrasEstadio {
     pub base_potencial: u8,
     /// Juniores a mais gerados por nível de base na virada.
     pub base_juniores: u8,
+    /// Story 12.3: gramado (`0..=100`). Teto sem reforma, desgaste por jogo
+    /// em casa, a mais com jogo em casa nos `sequencia_dias` anteriores, com
+    /// chuva, chuva forte e show.
+    pub gramado_teto: u8,
+    pub gramado_jogo: u8,
+    pub gramado_sequencia: u8,
+    pub sequencia_dias: u8,
+    pub gramado_chuva: u8,
+    pub gramado_chuva_forte: u8,
+    pub gramado_show: u8,
+    /// Dias por ponto de recuperação, e custo da manutenção em % do normal,
+    /// por nível (baixa, normal, alta).
+    pub recuperacao_dias: [u8; 3],
+    pub manutencao_pct: [u16; 3],
+    /// Abaixo do limiar, cada ponto de gramado tira técnica, soma variância e
+    /// risco de lesão, e espanta público (pontos-base).
+    pub gramado_limiar: u8,
+    pub gramado_tecnica_bps: u16,
+    pub gramado_variancia_bps: u16,
+    pub gramado_lesao_bps: u16,
+    pub gramado_publico_bps: u16,
+    /// Chance de chuva, de chuva forte e de calor intenso por mês (jan a dez).
+    pub chuva_bps: [u16; 12],
+    pub chuva_forte_bps: [u16; 12],
+    pub calor_bps: [u16; 12],
+    /// Precisão a menos com chuva e chuva forte; faltas a mais com chuva forte;
+    /// público a menos com chuva sem cobertura (o dobro na forte).
+    pub chuva_precisao_bps: u16,
+    pub chuva_forte_precisao_bps: u16,
+    pub chuva_forte_falta_bps: u16,
+    pub chuva_publico_bps: u16,
+    /// Calor intenso e altitude acima do limiar: vigor a menos do visitante e
+    /// desgaste a mais (em % da queda de condição) depois do jogo.
+    pub calor_visitante_bps: u16,
+    pub calor_desgaste_pct: u16,
+    pub altitude_limiar_m: u16,
+    pub altitude_visitante_bps: u16,
+    pub altitude_desgaste_pct: u16,
+    /// Exigências por divisão para jogo oficial: capacidade mínima e
+    /// iluminação; sem elas o clube joga em estádio emprestado e perde parte
+    /// da renda.
+    pub exigencia_capacidade: [u32; 5],
+    pub exigencia_iluminacao: [bool; 5],
+    pub perda_emprestado_bps: u16,
+    /// Estádio do pack com ao menos tantos lugares já tem iluminação.
+    pub iluminacao_capacidade: u32,
+    /// Aluguel para shows em data livre (sem jogo a `show_folga_dias`): chance
+    /// por dia da diretoria e, com o aluguel liberado, a maior; renda por
+    /// lugar.
+    pub show_diretoria_bps: u16,
+    pub show_liberado_bps: u16,
+    pub show_por_lugar: i64,
+    pub show_folga_dias: u8,
 }
 
 impl Default for RegrasEstadio {
@@ -248,6 +301,46 @@ impl Default for RegrasEstadio {
             ct_pontos: 1,
             base_potencial: 3,
             base_juniores: 1,
+            gramado_teto: 90,
+            gramado_jogo: 3,
+            gramado_sequencia: 2,
+            sequencia_dias: 3,
+            gramado_chuva: 2,
+            gramado_chuva_forte: 4,
+            gramado_show: 15,
+            recuperacao_dias: [4, 2, 1],
+            manutencao_pct: [50, 100, 200],
+            gramado_limiar: 60,
+            gramado_tecnica_bps: 15,
+            gramado_variancia_bps: 10,
+            gramado_lesao_bps: 200,
+            gramado_publico_bps: 50,
+            chuva_bps: [
+                2_300, 2_300, 2_000, 1_500, 900, 600, 500, 500, 700, 1_300, 1_700, 2_100,
+            ],
+            chuva_forte_bps: [
+                1_200, 1_200, 1_000, 500, 300, 200, 100, 100, 300, 500, 800, 1_100,
+            ],
+            calor_bps: [
+                2_500, 2_500, 2_000, 1_000, 300, 0, 0, 300, 800, 1_200, 1_800, 2_200,
+            ],
+            chuva_precisao_bps: 100,
+            chuva_forte_precisao_bps: 300,
+            chuva_forte_falta_bps: 300,
+            chuva_publico_bps: 1_000,
+            calor_visitante_bps: 200,
+            calor_desgaste_pct: 25,
+            altitude_limiar_m: 2_000,
+            altitude_visitante_bps: 300,
+            altitude_desgaste_pct: 30,
+            exigencia_capacidade: [15_000, 10_000, 5_000, 2_000, 0],
+            exigencia_iluminacao: [true, true, true, false, false],
+            perda_emprestado_bps: 4_000,
+            iluminacao_capacidade: 10_000,
+            show_diretoria_bps: 30,
+            show_liberado_bps: 150,
+            show_por_lugar: 500,
+            show_folga_dias: 3,
         }
     }
 }

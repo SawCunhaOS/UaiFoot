@@ -164,6 +164,11 @@ pub enum ComandoGestao {
         clube: ClubId,
         tipo: estadio::TipoObra,
     },
+    /// Story 12.3: a nova qualidade do gramado.
+    Gramado {
+        clube: ClubId,
+        valor: u8,
+    },
 }
 
 impl ComandoGestao {
@@ -181,7 +186,8 @@ impl ComandoGestao {
             | Self::Amortizar { clube, .. }
             | Self::DefinirEstadio { clube, .. }
             | Self::IniciarObra { clube, .. }
-            | Self::ConcluirObra { clube, .. } => clube.0,
+            | Self::ConcluirObra { clube, .. }
+            | Self::Gramado { clube, .. } => clube.0,
             Self::Agendar(p) => p.clube().0,
             Self::VendaForcada { vendedor, .. } => vendedor.0,
         }
@@ -442,6 +448,11 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), C
         }
         ComandoGestao::IniciarObra { clube, tipo } => estadio::iniciar_obra(world, clube, tipo)?,
         ComandoGestao::ConcluirObra { clube, tipo } => estadio::concluir_obra(world, clube, tipo),
+        ComandoGestao::Gramado { clube, valor } => {
+            let mut e = estadio::estadio(world, clube);
+            e.gramado = valor.min(100);
+            world.gestao.estadios.insert(clube, e);
+        }
         ComandoGestao::FecharMes { clube, ano, mes } => {
             if let Some(f) = world.gestao.financas.get_mut(&clube) {
                 f.fechar_mes(ano, mes);
@@ -473,6 +484,7 @@ pub fn sujeitos_do_evento(kind: crate::GameEventKind) -> Option<(ClubId, Option<
             Some((clube, None))
         }
         K::VendaForcada { clube, jogador, .. } => Some((clube, Some(jogador))),
+        K::EstadioAlugado { clube, .. } => Some((clube, None)),
         _ => None,
     }
 }

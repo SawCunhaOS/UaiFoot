@@ -677,6 +677,7 @@ mod tests {
                     origem: origem.clone(),
                     nome,
                     capacidade: 30_000,
+                    altitude_m: 0,
                 },
             )?,
             clubes: one(ClubId(1), club)?,

@@ -354,6 +354,9 @@ pub struct MatchState {
     pub vencedor_desempate: Option<ClubId>,
     /// O lado que o usuario comanda ao vivo; `None` = politica padrao nos dois.
     pub usuario: Option<Usuario>,
+    /// Story 12.3: gramado, clima e altitude do jogo.
+    #[serde(default)]
+    pub ambiente: crate::gestao::estadio::Ambiente,
 }
 
 impl MatchState {
@@ -421,6 +424,7 @@ impl MatchState {
             penaltis: None,
             vencedor_desempate: None,
             usuario: None,
+            ambiente: crate::gestao::estadio::Ambiente::NEUTRO,
         };
         let mut rng = stream(&state, seed, ACRESCIMOS, None);
         for acrescimo in &mut state.acrescimos {
@@ -430,20 +434,27 @@ impl MatchState {
         let mut rng = stream(&state, seed, PRE_JOGO, None);
         // o banco tem stream proprio: nao mexe nos sorteios dos titulares
         let mut rng_banco = stream(&state, seed, BANCO, None);
-        let amplitude = i32::from(amplitude_dia_bps(input.caos));
-        let fator_casa = world
+        let fixture = world
             .partidas
             .get(input.partida)
             .ok()
-            .filter(|f| f.mandante == casa.clube)
+            .filter(|f| f.mandante == casa.clube);
+        let fator_casa = fixture
             .and_then(|f| crate::gestao::estadio::fator_casa_bps(world, f))
             .unwrap_or(FATOR_CASA_BPS);
+        let ambiente = fixture.map_or(crate::gestao::estadio::Ambiente::NEUTRO, |f| {
+            crate::gestao::estadio::ambiente(world, f)
+        });
+        let (rendimento, variancia) = crate::gestao::estadio::efeito_em_campo(world, &ambiente);
+        state.ambiente = ambiente;
+        let amplitude = i32::from(amplitude_dia_bps(input.caos)) + i32::from(variancia);
         for (lado, lineup) in [casa, fora].into_iter().enumerate() {
             let mando = if lado == 0 && !input.campo_neutro {
                 fator_casa
             } else {
                 10_000
-            };
+            } * rendimento[lado]
+                / 10_000;
             let pequeno = medias[1 - lado].saturating_sub(medias[lado]);
             let jogo_da_vida = if pequeno >= DIFERENCA_JOGO_DA_VIDA_BPS {
                 10_000 + u32::from(bonus_jogo_da_vida_bps(input.caos, input.tipo))

@@ -148,6 +148,7 @@ pub fn gerar(seed: u64, ano: u16, catalogo: &[TraitId]) -> Result<Mundo, Builder
         id: SEDE_NEUTRA.to_owned(),
         nome: "Estádio Nacional do Planalto".to_owned(),
         capacidade: 70_000,
+        altitude_m: 0,
     }];
     let mut clubes = Vec::with_capacity(UFS.len() * CLUBES_POR_UF);
     let mut lugares = BTreeSet::new();
@@ -183,6 +184,7 @@ pub fn gerar(seed: u64, ano: u16, catalogo: &[TraitId]) -> Result<Mundo, Builder
             id: format!("estadio-{slug}"),
             nome: format!("Estádio {}", d.palavra()?),
             capacidade: u32::try_from((forca - 35) * 1_000 + d.entre(0, 40)? * 100).unwrap_or(0),
+            altitude_m: 0,
         };
         let tecnico = Pessoa {
             id: format!("tec-{n:03}"),

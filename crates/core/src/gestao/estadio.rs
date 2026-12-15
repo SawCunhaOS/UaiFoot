@@ -1,5 +1,5 @@
-//! Épico 12: o estádio do clube. Setores, preços e público (12.1) e obras
-//! (12.2).
+//! Épico 12: o estádio do clube. Setores, preços e público (12.1), obras
+//! (12.2) e gramado, clima, altitude, exigências e aluguel (12.3).
 //!
 //! O estado de cada clube fica em [`EstadioClube`] (etapa `Club`) e as
 //! escolhas do usuário em [`ConfigEstadio`] (etapa `ComandosDoUsuario`). Clube
@@ -12,7 +12,66 @@ pub use uaifoot_rules::TipoObra;
 use uaifoot_rules::{RegrasEstadio, RegrasFinancas};
 
 use super::financas;
-use crate::{ClubId, CompetitionId, CoreError, Date, Fixture, Money, TipoPartida, World};
+use crate::rng::{Sampling, SeedTree};
+use crate::{
+    ClubId, Command, CompetitionId, CoreError, Date, Fixture, GameEventKind, Money, SystemTag,
+    TipoPartida, World,
+};
+
+/// Sorteios do estádio sob `SystemTag::Financas`, com id = `ClubId`.
+const PROPOSITO_CLIMA: u32 = 1;
+const PROPOSITO_SHOW: u32 = 2;
+
+/// Story 12.3: o cuidado com o gramado.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub enum Manutencao {
+    Baixa,
+    #[default]
+    Normal,
+    Alta,
+}
+
+impl Manutencao {
+    pub fn indice(self) -> usize {
+        self as usize
+    }
+}
+
+/// Story 12.3: o tempo no dia do jogo.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub enum Clima {
+    #[default]
+    Normal,
+    Chuva,
+    ChuvaForte,
+    CalorIntenso,
+}
+
+/// Story 12.3: as condições de uma partida e o que elas somam no lance.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Ambiente {
+    pub clima: Clima,
+    pub gramado: u8,
+    pub altitude_m: u16,
+    /// Sem as exigências da competição: estádio emprestado, sem fator casa.
+    pub emprestado: bool,
+    /// Chance de falta a mais em cada lance (chuva forte).
+    pub falta_extra_bps: u16,
+    /// Risco de lesão a mais (gramado ruim), sobre o da sequência.
+    pub lesao_extra_bps: u32,
+}
+
+impl Ambiente {
+    /// Sem efeito: partida sem `Fixture` no mundo.
+    pub const NEUTRO: Self = Self {
+        clima: Clima::Normal,
+        gramado: 100,
+        altitude_m: 0,
+        emprestado: false,
+        falta_extra_bps: 0,
+        lesao_extra_bps: 0,
+    };
+}
 
 /// Os setores do estádio, na ordem das tabelas de [`RegrasEstadio`].
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
@@ -47,6 +106,11 @@ pub struct EstadioClube {
     /// Arquibancada coberta: a chuva não espanta o público (story 12.3).
     #[serde(default)]
     pub cobertura: bool,
+    /// Story 12.3: qualidade do gramado (`0..=100`) e iluminação.
+    #[serde(default)]
+    pub gramado: u8,
+    #[serde(default)]
+    pub iluminacao: bool,
 }
 
 /// Uma obra em andamento, pronta em `fim`.
@@ -123,6 +187,7 @@ pub fn pode_obra(world: &World, clube: ClubId, tipo: TipoObra) -> Result<(), Cor
         TipoObra::Ct => e.ct >= r.nivel_max,
         TipoObra::Base => e.base >= r.nivel_max,
         TipoObra::Cobertura => e.cobertura,
+        TipoObra::Iluminacao => e.iluminacao,
         _ => false,
     };
     if e.em_obra(tipo) || feita {
@@ -179,6 +244,8 @@ pub(crate) fn concluir_obra(world: &mut World, clube: ClubId, tipo: TipoObra) {
         TipoObra::Ct => e.ct = (e.ct + 1).min(r.nivel_max),
         TipoObra::Base => e.base = (e.base + 1).min(r.nivel_max),
         TipoObra::Cobertura => e.cobertura = true,
+        TipoObra::Iluminacao => e.iluminacao = true,
+        TipoObra::Gramado => e.gramado = 100,
         _ => {}
     }
     if let Some(s) = setor_da_obra(tipo) {
@@ -209,6 +276,9 @@ pub struct ConfigEstadio {
     pub precos: Option<[i64; 4]>,
     /// Preços próprios de uma competição.
     pub por_competicao: BTreeMap<CompetitionId, [i64; 4]>,
+    /// Story 12.3: manutenção do gramado e aluguel para shows liberado.
+    pub manutencao: Manutencao,
+    pub aluguel: bool,
 }
 
 /// O público de um jogo em casa.
@@ -264,8 +334,128 @@ pub fn estadio(world: &World, clube: ClubId) -> EstadioClube {
     lugares[0] += capacidade.saturating_sub(lugares.iter().sum());
     EstadioClube {
         lugares,
+        gramado: r.gramado_teto,
+        iluminacao: capacidade >= r.iluminacao_capacidade,
         ..EstadioClube::default()
     }
+}
+
+/// Story 12.3: o tempo do jogo de `f`, sorteado pelo mês, pela data e pelo
+/// mandante.
+// ponytail: sem a seed do save (o `World` não a guarda): o mesmo pack repete o
+// tempo; passar a seed quando o clima entrar no `MatchInput`
+pub fn clima(world: &World, f: &Fixture) -> Clima {
+    let r = regras(world);
+    let m = usize::from(f.data.month().clamp(1, 12) - 1);
+    let mut rng = SeedTree::stream(
+        0,
+        SystemTag::Financas,
+        PROPOSITO_CLIMA,
+        f.data,
+        f.mandante.0,
+        None,
+    );
+    let Ok(x) = rng.below(10_000) else {
+        return Clima::Normal;
+    };
+    let forte = u32::from(r.chuva_forte_bps[m]);
+    let chuva = forte + u32::from(r.chuva_bps[m]);
+    let calor = chuva + u32::from(r.calor_bps[m]);
+    match x {
+        x if x < forte => Clima::ChuvaForte,
+        x if x < chuva => Clima::Chuva,
+        x if x < calor => Clima::CalorIntenso,
+        _ => Clima::Normal,
+    }
+}
+
+/// Story 12.3: o estádio cumpre a capacidade e a iluminação exigidas na
+/// divisão do clube?
+pub fn cumpre_exigencias(world: &World, clube: ClubId) -> bool {
+    let (r, e) = (regras(world), estadio(world, clube));
+    let d = financas::divisao(world, clube);
+    let lugares: u32 = e.disponiveis(&r).iter().sum();
+    lugares >= RegrasFinancas::por_divisao(&r.exigencia_capacidade, d)
+        && (e.iluminacao || !RegrasFinancas::por_divisao(&r.exigencia_iluminacao, d))
+}
+
+/// Jogo oficial em estádio que não cumpre as exigências: emprestado.
+pub fn emprestado(world: &World, f: &Fixture) -> bool {
+    f.fase.is_some() && !cumpre_exigencias(world, f.mandante)
+}
+
+/// Story 12.3: as condições do jogo de `f`.
+pub fn ambiente(world: &World, f: &Fixture) -> Ambiente {
+    let r = regras(world);
+    let emprestado = emprestado(world, f);
+    let clima = clima(world, f);
+    let (gramado, altitude_m) = if emprestado {
+        (r.gramado_teto, 0)
+    } else {
+        let altitude = world
+            .clubes
+            .get(f.mandante)
+            .ok()
+            .and_then(|c| world.estadios.get(c.estadio).ok())
+            .map_or(0, |e| e.altitude_m);
+        (estadio(world, f.mandante).gramado, altitude)
+    };
+    let abaixo = u32::from(r.gramado_limiar.saturating_sub(gramado));
+    Ambiente {
+        clima,
+        gramado,
+        altitude_m,
+        emprestado,
+        falta_extra_bps: if clima == Clima::ChuvaForte {
+            r.chuva_forte_falta_bps
+        } else {
+            0
+        },
+        lesao_extra_bps: abaixo * u32::from(r.gramado_lesao_bps),
+    }
+}
+
+/// Story 12.3: o rendimento de cada lado (pontos-base) e a variância a mais
+/// do dia com o ambiente `a`.
+pub fn efeito_em_campo(world: &World, a: &Ambiente) -> ([u32; 2], u16) {
+    if *a == Ambiente::NEUTRO {
+        return ([10_000; 2], 0);
+    }
+    let r = regras(world);
+    let abaixo = u32::from(r.gramado_limiar.saturating_sub(a.gramado));
+    let mut todos = 10_000u32.saturating_sub(abaixo * u32::from(r.gramado_tecnica_bps));
+    todos = todos.saturating_sub(match a.clima {
+        Clima::Chuva => u32::from(r.chuva_precisao_bps),
+        Clima::ChuvaForte => u32::from(r.chuva_forte_precisao_bps),
+        _ => 0,
+    });
+    let mut visitante = todos;
+    if a.clima == Clima::CalorIntenso {
+        visitante = visitante.saturating_sub(u32::from(r.calor_visitante_bps));
+    }
+    if a.altitude_m >= r.altitude_limiar_m {
+        // o mandante está aclimatado
+        visitante = visitante.saturating_sub(u32::from(r.altitude_visitante_bps));
+    }
+    let variancia = abaixo * u32::from(r.gramado_variancia_bps);
+    (
+        [todos, visitante],
+        variancia.min(u32::from(u16::MAX)) as u16,
+    )
+}
+
+/// Story 12.3: o desgaste a mais (em % da queda de condição) de quem jogou
+/// por `clube` em `f`: calor para os dois, altitude para o visitante.
+pub fn desgaste_extra_pct(world: &World, f: &Fixture, clube: ClubId) -> u16 {
+    let (r, a) = (regras(world), ambiente(world, f));
+    let mut pct = 0;
+    if a.clima == Clima::CalorIntenso {
+        pct += r.calor_desgaste_pct;
+    }
+    if a.altitude_m >= r.altitude_limiar_m && clube != f.mandante {
+        pct += r.altitude_desgaste_pct;
+    }
+    pct
 }
 
 /// As escolhas gravadas para o estádio do clube.
@@ -394,7 +584,9 @@ pub fn publico(world: &World, f: &Fixture) -> Publico {
     };
     let (r, rf) = (regras(world), financas::regras(world));
     let d = financas::divisao(world, f.mandante);
-    let lugares = estadio(world, f.mandante).disponiveis(&r);
+    let e = estadio(world, f.mandante);
+    let lugares = e.disponiveis(&r);
+    let amb = ambiente(world, f);
     let precos = precos(world, f.mandante, f.fase.map(|x| x.competicao));
     let referencia = referencia(world, f.mandante);
     let classico = world.classico(f);
@@ -407,6 +599,18 @@ pub fn publico(world: &World, f: &Fixture) -> Publico {
     if f.tipo == TipoPartida::Amistoso {
         base = base * i64::from(r.amistoso_bps) / 10_000;
     }
+    // story 12.3: gramado ruim e chuva sem cobertura espantam o público
+    let mut perda =
+        i64::from(r.gramado_limiar.saturating_sub(amb.gramado)) * i64::from(r.gramado_publico_bps);
+    if !e.cobertura {
+        perda += i64::from(r.chuva_publico_bps)
+            * match amb.clima {
+                Clima::Chuva => 1,
+                Clima::ChuvaForte => 2,
+                _ => 0,
+            };
+    }
+    base = base * (10_000 - perda).max(0) / 10_000;
     let socios_total = u64::from(lugares[0] + lugares[1])
         * u64::from(RegrasFinancas::por_divisao(&r.socios_bps, d))
         / 10_000;
@@ -440,6 +644,9 @@ pub fn publico(world: &World, f: &Fixture) -> Publico {
                     / 10_000,
             );
     }
+    if amb.emprestado {
+        renda = renda * (10_000 - i64::from(r.perda_emprestado_bps)) / 10_000;
+    }
     out.renda = Money(renda);
     out
 }
@@ -451,6 +658,9 @@ pub fn fator_casa_bps(world: &World, f: &Fixture) -> Option<u32> {
     let p = publico(world, f);
     if p.capacidade == 0 {
         return None;
+    }
+    if emprestado(world, f) {
+        return Some(10_000);
     }
     let tamanho = u64::from(p.total().min(r.casa_publico_ref)) * u64::from(r.casa_publico_bps)
         / u64::from(r.casa_publico_ref.max(1));
@@ -490,15 +700,92 @@ pub fn delta_torcida(world: &World, clube: ClubId) -> i32 {
 }
 
 /// O dia do estádio, na etapa `Club`: obras pedidas hoje e obras prontas.
-pub(crate) fn diario(world: &World, out: &mut Vec<crate::Command>) {
+pub(crate) fn diario(world: &World, out: &mut Vec<Command>) {
     use super::{ComandoGestao as G, PedidoClube as P};
     for p in super::pedidos_de_hoje(world) {
         if let P::IniciarObra { clube, tipo } = *p {
-            out.push(crate::Command::Gestao(G::IniciarObra { clube, tipo }));
+            out.push(Command::Gestao(G::IniciarObra { clube, tipo }));
         }
     }
     for (clube, tipo) in obras_prontas(world) {
-        out.push(crate::Command::Gestao(G::ConcluirObra { clube, tipo }));
+        out.push(Command::Gestao(G::ConcluirObra { clube, tipo }));
+    }
+    gramado_e_shows(world, out);
+}
+
+/// Story 12.3: o gramado do dia (desgaste dos jogos em casa, recuperação pela
+/// manutenção) e os shows em datas livres.
+fn gramado_e_shows(world: &World, out: &mut Vec<Command>) {
+    let r = regras(world);
+    let hoje = world.data;
+    let folga = i32::from(r.show_folga_dias);
+    let seq = i32::from(r.sequencia_dias);
+    // uma passada: o jogo em casa de hoje, os mandos recentes e quem joga perto
+    let mut em_casa: BTreeMap<ClubId, Fixture> = BTreeMap::new();
+    let mut recente: Vec<ClubId> = Vec::new();
+    let mut ocupados: Vec<ClubId> = Vec::new();
+    for (_, f) in world.partidas.iter() {
+        let dias = f.data.days_since(hoje);
+        if dias.abs() <= folga {
+            ocupados.extend([f.mandante, f.visitante]);
+        }
+        if dias == 0 && f.resultado.is_some() {
+            em_casa.insert(f.mandante, f.clone());
+        } else if (-seq..0).contains(&dias) {
+            recente.push(f.mandante);
+        }
+    }
+    for &clube in world.gestao.financas.keys() {
+        let e = estadio(world, clube);
+        let cfg = config(world, clube);
+        let mut g = i32::from(e.gramado);
+        if let Some(f) = em_casa.get(&clube) {
+            if !emprestado(world, f) {
+                g -= i32::from(r.gramado_jogo);
+                g -= i32::from(match clima(world, f) {
+                    Clima::Chuva => r.gramado_chuva,
+                    Clima::ChuvaForte => r.gramado_chuva_forte,
+                    _ => 0,
+                });
+                if recente.contains(&clube) {
+                    g -= i32::from(r.gramado_sequencia);
+                }
+            }
+        } else if hoje.days().rem_euclid(i32::from(
+            r.recuperacao_dias[cfg.manutencao.indice()].max(1),
+        )) == 0
+        {
+            g = (g + 1).min(i32::from(r.gramado_teto).max(i32::from(e.gramado)));
+        }
+        if !ocupados.contains(&clube) {
+            let chance = if cfg.aluguel {
+                r.show_liberado_bps
+            } else {
+                r.show_diretoria_bps
+            };
+            let mut rng =
+                SeedTree::stream(0, SystemTag::Financas, PROPOSITO_SHOW, hoje, clube.0, None);
+            if rng.chance_bps(chance).unwrap_or(false) {
+                let valor = Money(i64::from(e.capacidade()).saturating_mul(r.show_por_lugar));
+                g -= i32::from(r.gramado_show);
+                out.push(Command::Gestao(super::ComandoGestao::Lancar {
+                    clube,
+                    categoria: financas::Categoria::Aluguel,
+                    valor,
+                }));
+                out.push(Command::Emit {
+                    priority: super::prioridade_do_clube(world, clube),
+                    kind: GameEventKind::EstadioAlugado { clube, valor },
+                });
+            }
+        }
+        let g = g.clamp(0, 100) as u8;
+        if g != e.gramado {
+            out.push(Command::Gestao(super::ComandoGestao::Gramado {
+                clube,
+                valor: g,
+            }));
+        }
     }
 }
 

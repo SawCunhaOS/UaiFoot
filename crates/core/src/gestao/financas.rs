@@ -37,13 +37,20 @@ pub enum Categoria {
     Compras,
     /// Story 12.2: obras de estádio, CT e base.
     Obras,
+    /// Story 12.3: aluguel do estádio para shows.
+    Aluguel,
 }
 
 impl Categoria {
     pub fn receita(self) -> bool {
         matches!(
             self,
-            Self::Bilheteria | Self::Tv | Self::Premiacao | Self::Vendas | Self::Emprestimo
+            Self::Bilheteria
+                | Self::Tv
+                | Self::Premiacao
+                | Self::Vendas
+                | Self::Emprestimo
+                | Self::Aluguel
         )
     }
 }
@@ -469,6 +476,9 @@ fn mes(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) {
         }
         let d = divisao(world, clube);
         let capacidade = super::estadio::estadio(world, clube).capacidade();
+        // story 12.3: a manutenção escolhida pesa no custo
+        let nivel = super::estadio::config(world, clube).manutencao.indice();
+        let pct = i64::from(super::estadio::regras(world).manutencao_pct[nivel]);
         let juros = if fin.caixa.0 < 0 {
             fin.caixa.0.saturating_mul(i64::from(r.juros_negativo_bps)) / 10_000
         } else {
@@ -482,7 +492,7 @@ fn mes(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) {
             (Categoria::Folha, Money(-folha(world, r, clube).0)),
             (
                 Categoria::Manutencao,
-                Money(-i64::from(capacidade).saturating_mul(r.manutencao_por_lugar)),
+                Money(-i64::from(capacidade).saturating_mul(r.manutencao_por_lugar) * pct / 100),
             ),
             (Categoria::Juros, Money(juros)),
         ];
