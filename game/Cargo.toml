@@ -20,6 +20,8 @@ path = "src/main.rs"
 uaifoot-engine = { path = "../crates/engine" }
 uaifoot-core = { path = "../crates/core" }
 serde_json = "1"
+# `std::time::Instant` entra em panico no wasm; fora dele e o proprio `std`
+web-time = "1"
 # sem audio (alsa) nem gamepad (udev): o jogo e de mouse e teclado
 bevy = { version = "0.20", default-features = false, features = [
     "default_app",
@@ -35,6 +37,34 @@ bevy = { version = "0.20", default-features = false, features = [
     "picking",
     "ui_picking",
     "png",
+] }
+
+# Build web (scripts/build-web.sh): WebGL2 e a ponte com o navegador. As
+# versoes sao as que o Bevy ja traz no Cargo.lock.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+bevy = { version = "0.20", default-features = false, features = ["webgl2"] }
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+    "console",
+    "Window",
+    "Document",
+    "Element",
+    "HtmlElement",
+    "HtmlAnchorElement",
+    "HtmlInputElement",
+    "Blob",
+    "File",
+    "FileList",
+    "Url",
+    "IdbFactory",
+    "IdbDatabase",
+    "IdbObjectStore",
+    "IdbOpenDbRequest",
+    "IdbRequest",
+    "IdbTransaction",
+    "IdbTransactionMode",
 ] }
 
 [profile.dev.package."*"]

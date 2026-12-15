@@ -539,11 +539,10 @@ mod tests {
     /// Todo `label_key`, `kind` e `status` que o motor emite existe no pt-BR.
     #[test]
     fn chaves_emitidas_existem_no_i18n() -> Result<(), Box<dyn std::error::Error>> {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../app/ui/src/i18n/pt-BR/inbox.json"
-        );
-        let json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+        use crate::storage::{FileStorage, Storage};
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../app/ui/src/i18n/pt-BR");
+        let json: serde_json::Value =
+            serde_json::from_slice(&FileStorage::new(dir).read("inbox.json", 1 << 20)?)?;
         let has = |ns: &str, k: &str| json[ns][k].is_string();
         let kinds = [
             (InboxKind::Proposta, InboxKindDto::Proposta),

@@ -262,11 +262,10 @@ pub fn new_game_from_request(
 #[cfg(test)]
 mod tests {
     use std::error::Error;
-    use std::fs;
     use std::path::Path;
 
     use super::*;
-    use crate::{PackFiles, build_pack};
+    use crate::build_pack;
 
     type TestResult = Result<(), Box<dyn Error>>;
 
@@ -296,27 +295,9 @@ mod tests {
         Ok(())
     }
 
-    fn read_dir(dir: &Path, prefix: &str, files: &mut PackFiles) -> std::io::Result<()> {
-        for entry in fs::read_dir(dir)? {
-            let entry = entry?;
-            let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
-            if entry.file_type()?.is_dir() {
-                read_dir(&entry.path(), &format!("{name}/"), files)?;
-            } else {
-                files.insert(name, fs::read(entry.path())?);
-            }
-        }
-        Ok(())
-    }
-
     fn pack() -> Result<Vec<u8>, Box<dyn Error>> {
-        let mut files = PackFiles::new();
-        read_dir(
-            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/mini"),
-            "",
-            &mut files,
-        )?;
-        Ok(build_pack(&files)?.0)
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/mini");
+        Ok(build_pack(&crate::storage::read_pack_dir(&dir)?)?.0)
     }
 
     fn req(soma_tatica: u8) -> NewGameRequest {

@@ -11,14 +11,11 @@ use crate::{Action, Game, Screen};
 pub fn saves(p: P, g: &Game, f: &Fonts) {
     let list = career::list_saves();
     let open = g.career.as_ref().map(|c| c.slot.as_str());
+    let (place, help) = career::saves_help();
     p.spawn(spaced(10)).with_children(|p| {
         p.spawn(super::col_node(2)).with_children(|p| {
             title_mono(p, f, "Saves");
-            label(
-                p,
-                f,
-                format!("{} save(s) em {}", list.len(), career::data_dir().display()),
-            );
+            label(p, f, format!("{} save(s) em {place}", list.len()));
         });
         p.spawn(row(8)).with_children(|p| {
             button(p, f, Kind::Secondary, "Importar", Action::ImportSaves, None);
@@ -32,10 +29,8 @@ pub fn saves(p: P, g: &Game, f: &Fonts) {
         p,
         f,
         format!(
-            "Importar lê os arquivos .uaifoot de {} (cada um é validado antes de entrar na lista). \
-             Exportar copia o save para a mesma pasta. Cada save guarda uma cópia .bak do \
-             anterior, aberta sozinha se o arquivo principal estragar.",
-            career::exchange_dir().display()
+            "{help} Cada save guarda uma cópia .bak do anterior, aberta sozinha se o arquivo \
+             principal estragar."
         ),
     );
     sized_card(p, card_node()).with_children(|p| {

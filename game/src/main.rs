@@ -6,8 +6,13 @@ mod pitch;
 mod playtest;
 mod screens;
 mod ui;
+#[cfg(target_arch = "wasm32")]
+mod web;
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+// `std::time` entra em panico no wasm; `web_time` e o `std` fora do navegador
+use web_time::{Instant, SystemTime, UNIX_EPOCH};
 
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
@@ -277,8 +282,8 @@ impl Wizard {
 }
 
 fn random_seed() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
         .map_or(7, |d| d.as_nanos() as u64 % 1_000_000_000)
 }
 
@@ -425,6 +430,33 @@ impl Game {
     fn fail(&mut self, e: String) {
         self.auto = false;
         self.toast = Some((e, f32::INFINITY));
+        self.dirty = true;
+    }
+
+    fn imported(&mut self, ok: Vec<String>, bad: Vec<String>) {
+        match (ok.is_empty(), bad.is_empty()) {
+            (true, true) => {
+                #[cfg(not(target_arch = "wasm32"))]
+                let msg = format!(
+                    "Nada para importar. Coloque arquivos .uaifoot em {}",
+                    career::exchange_dir().display()
+                );
+                #[cfg(target_arch = "wasm32")]
+                let msg = "Nada para importar.".to_owned();
+                self.toast = Some((msg, 6.0));
+            }
+            (_, true) => self.toast = Some((format!("Importado(s): {}", ok.join(", ")), 4.0)),
+            _ => self.fail(format!(
+                "Importado(s): {}. Recusado(s): {}",
+                if ok.is_empty() {
+                    "nenhum".into()
+                } else {
+                    ok.join(", ")
+                },
+                bad.join("; ")
+            )),
+        }
+        self.has_save = career::has_save();
         self.dirty = true;
     }
 
@@ -764,36 +796,14 @@ impl Game {
                 self.has_save = career::has_save();
             }
             Action::ExportSave(slot) => match career::export_save(&slot) {
-                Ok(path) => self.toast = Some((format!("Exportado para {}", path.display()), 6.0)),
+                Ok(msg) => self.toast = Some((msg, 6.0)),
                 Err(e) => self.fail(e),
             },
-            Action::ImportSaves => {
-                match career::import_saves() {
-                    Ok((ok, bad)) if ok.is_empty() && bad.is_empty() => {
-                        self.toast = Some((
-                            format!(
-                                "Nada para importar. Coloque arquivos .uaifoot em {}",
-                                career::exchange_dir().display()
-                            ),
-                            6.0,
-                        ))
-                    }
-                    Ok((ok, bad)) if bad.is_empty() => {
-                        self.toast = Some((format!("Importado(s): {}", ok.join(", ")), 4.0));
-                    }
-                    Ok((ok, bad)) => self.fail(format!(
-                        "Importado(s): {}. Recusado(s): {}",
-                        if ok.is_empty() {
-                            "nenhum".into()
-                        } else {
-                            ok.join(", ")
-                        },
-                        bad.join("; ")
-                    )),
-                    Err(e) => self.fail(e),
-                }
-                self.has_save = career::has_save();
-            }
+            Action::ImportSaves => match career::import_saves() {
+                Ok(Some((ok, bad))) => self.imported(ok, bad),
+                Ok(None) => {}
+                Err(e) => self.fail(e),
+            },
             Action::Continue => match career::list_saves()
                 .first()
                 .ok_or_else(|| "nenhum save".to_owned())
@@ -986,6 +996,8 @@ fn main() {
                     primary_window: Some(Window {
                         title: "UaiFoot".into(),
                         resolution: window_size(),
+                        canvas: Some("#uaifoot".into()),
+                        fit_canvas_to_parent: true,
                         // abaixo disso o layout nao cabe sem cortar (NFR-6)
                         resize_constraints: bevy::window::WindowResizeConstraints {
                             min_width: 960.0,
@@ -997,7 +1009,12 @@ fn main() {
                     ..default()
                 })
                 .set(AssetPlugin {
-                    file_path: concat!(env!("CARGO_MANIFEST_DIR"), "/assets").into(),
+                    // no navegador, `assets/` ao lado do `index.html`
+                    file_path: if cfg!(target_arch = "wasm32") {
+                        "assets".into()
+                    } else {
+                        concat!(env!("CARGO_MANIFEST_DIR"), "/assets").into()
+                    },
                     ..default()
                 }),
         )
@@ -1037,6 +1054,7 @@ fn main() {
             history: Vec::new(),
         })
         .add_plugins(playtest::plugin)
+        .add_plugins(host_plugin)
         .add_systems(Startup, setup)
         .add_observer(on_click)
         .add_systems(
@@ -1397,6 +1415,31 @@ fn fit_ui(
         game.dirty = true;
     }
 }
+
+/// No navegador: os saves chegam do IndexedDB depois do primeiro quadro e os
+/// arquivos importados chegam depois do seletor.
+#[cfg(target_arch = "wasm32")]
+fn host_plugin(app: &mut App) {
+    web::open();
+    app.add_systems(Update, |mut game: ResMut<Game>| {
+        let errors = web::take_errors();
+        if !errors.is_empty() {
+            game.fail(errors.join("; "));
+        }
+        if web::take_ready() {
+            game.has_save = career::has_save();
+            game.dirty = true;
+        }
+        let files = web::take_picked();
+        if !files.is_empty() {
+            let (ok, bad) = career::import_files(files);
+            game.imported(ok, bad);
+        }
+    });
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn host_plugin(_: &mut App) {}
 
 fn quit(game: Res<Game>, mut exit: MessageWriter<AppExit>) {
     if game.quit {
