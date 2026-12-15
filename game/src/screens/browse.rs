@@ -657,6 +657,9 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
     if v.fases.is_empty() {
         label(p, f, "Nenhuma fase em andamento agora.");
     }
+    if let Some(t) = c.round_team(v.competicao.0) {
+        round_team(p, f, &t);
+    }
     let wrap = || Node {
         flex_wrap: FlexWrap::Wrap,
         align_items: AlignItems::Start,
@@ -753,5 +756,50 @@ fn scorers(p: P, f: &Fonts, list: &[uaifoot_engine::views::ScorerView]) {
                 crate::ui::txt(p, &f.mono, 15.0, ui::ACCENT, s.gols.to_string());
             });
         }
+    });
+}
+
+/// A selecao da rodada: as melhores notas do ultimo dia, num 4-3-3.
+fn round_team(p: P, f: &Fonts, t: &uaifoot_engine::views::RoundTeamView) {
+    use uaifoot_core::Setor;
+    sized_card(p, card_node()).with_children(|p| {
+        let day = format!("{:02}/{:02}", t.data.day(), t.data.month());
+        overline(p, f, format!("Seleção da rodada · {day}"));
+        p.spawn(Node {
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: px(8),
+            ..row(8)
+        })
+        .with_children(|p| {
+            for j in &t.time {
+                let pos = match j.setor {
+                    Some(Setor::Goleiro) => "GOL",
+                    Some(Setor::Defesa) => "DEF",
+                    Some(Setor::Meio) => "MEI",
+                    _ => "ATA",
+                };
+                p.spawn((
+                    Node {
+                        width: px(230),
+                        padding: UiRect::axes(px(8), px(5)),
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(8)),
+                        ..super::col_node(2)
+                    },
+                    BorderColor::all(ui::BORDER),
+                ))
+                .with_children(|p| {
+                    p.spawn(spaced(6)).with_children(|p| {
+                        p.spawn(row(6)).with_children(|p| {
+                            super::pill(p, f, pos, ui::MUTED);
+                            super::player_link(p, f, j.jogador.0, &j.nome);
+                        });
+                        let s = super::stars(j.meias_estrelas);
+                        crate::ui::txt(p, &f.mono, 13.0, ui::WARN, s);
+                    });
+                    small_link(p, f, &j.nome_clube, Action::OpenClub(j.clube.0));
+                });
+            }
+        });
     });
 }

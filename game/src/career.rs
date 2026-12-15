@@ -538,6 +538,13 @@ impl Career {
         .ok()
     }
 
+    pub fn round_team(&self, id: u32) -> Option<uaifoot_engine::views::RoundTeamView> {
+        let w = &self.session.sim_state().world;
+        uaifoot_engine::views::round_team_view(w, uaifoot_engine::CompetitionId(id))
+            .ok()
+            .flatten()
+    }
+
     /// A edicao em andamento da competicao chamada `name` (a de fase aberta,
     /// senao a ultima): as mencoes trazem so o nome.
     pub fn competition_id(&self, name: &str) -> Option<u32> {

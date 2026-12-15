@@ -40,6 +40,7 @@ pub use competitions::{
     TieView, bracket_view, cbf_ranking_view, competition_sheet_view, group_tables_view,
     history_seasons, league_table_view, live_table_view, season_history_view,
 };
+pub use competitions::{RoundStarView, RoundTeamView, round_team_view};
 pub use feed::{FeedRequest, FeedView, feed_view};
 pub use inbox::{InboxItemView, InboxView, inbox_view};
 pub use match_live::{

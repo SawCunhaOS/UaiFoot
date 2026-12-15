@@ -691,7 +691,9 @@ fn topbar(p: P, g: &Game, f: &Fonts) {
         p.spawn(row(14)).with_children(|p| {
             if !g.history.is_empty() {
                 let bs = Some((KeyCode::Backspace, ""));
-                button(p, f, Kind::Ghost, "‹ Voltar", Action::Back, bs);
+                // janela estreita: so a seta, para o topo caber
+                let t = if g.compact { "‹" } else { "‹ Voltar" };
+                button(p, f, Kind::Ghost, t, Action::Back, bs);
             }
             if let Some(club) = &home.club {
                 crest(p, f, &club.name, &c.club_colors(club.id), 32.0);
