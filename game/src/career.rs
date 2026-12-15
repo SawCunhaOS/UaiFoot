@@ -409,19 +409,30 @@ impl Career {
         let Some(club) = self.my_club() else {
             return Vec::new();
         };
+        // as continentais aparecem mesmo sem o clube: o grupo dele ou o primeiro
+        let continental = |fase: uaifoot_engine::FaseId| {
+            w.competicoes
+                .get(fase.competicao)
+                .is_ok_and(|c| c.def.continental())
+        };
         w.ligas
             .iter()
-            .filter(|(_, l)| l.clubes.contains(&club))
+            .filter(|&(&fase, l)| l.clubes.contains(&club) || continental(fase))
             .filter_map(|(&fase, _)| {
                 let nome = w.competicoes.get(fase.competicao).ok()?.def.nome.clone();
                 if let Ok(t) = league_table_view(st, fase) {
                     return Some((nome, t.tabela, t.artilharia));
                 }
                 let g = group_tables_view(st, fase).ok()?;
-                let grupo = g
-                    .grupos
-                    .into_iter()
-                    .find(|g| g.iter().any(|r| r.clube == club))?;
+                let mut grupos = g.grupos.into_iter();
+                let primeiro = grupos.next()?;
+                let grupo = if primeiro.iter().any(|r| r.clube == club) {
+                    primeiro
+                } else {
+                    grupos
+                        .find(|g| g.iter().any(|r| r.clube == club))
+                        .unwrap_or(primeiro)
+                };
                 Some((nome, grupo, g.artilharia))
             })
             .collect()

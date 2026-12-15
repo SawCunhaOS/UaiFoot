@@ -85,15 +85,23 @@ pub fn agendar<'a>(
     let dia = |d: DiaDoAno| Date::new(i32::from(temporada), d.mes, d.dia).ok();
 
     let mut ocupacao = Ocupacao::new();
-    for &reservada in &calendario.continental_reserve {
-        if let Some(data) = dia(reservada) {
-            let conmebol = calendario.conmebol.iter().map(String::as_str);
-            ocupacao.entry(data).or_default().extend(conmebol);
-        }
-    }
+    // os classificados ficam livres nas datas reservadas, salvo para as
+    // proprias continentais
+    let conmebol: BTreeSet<&str> = calendario.conmebol.iter().map(String::as_str).collect();
+    let reservadas: BTreeSet<Date> = calendario
+        .continental_reserve
+        .iter()
+        .filter_map(|&d| dia(d))
+        .collect();
+    let reservado = |def: Option<&CompetitionDef>, data: Date, clubes: &BTreeSet<&str>| {
+        !def.is_some_and(CompetitionDef::continental)
+            && reservadas.contains(&data)
+            && !conmebol.is_disjoint(clubes)
+    };
     for (data, clubes) in amistosos {
+        let clubes = clubes.into_iter().collect();
         if data.year() == i32::from(temporada)
-            && !ocupar(&mut ocupacao, data, &clubes.into_iter().collect())
+            && (reservado(None, data, &clubes) || !ocupar(&mut ocupacao, data, &clubes))
         {
             return Err(falta(("amistoso", 0), 1));
         }
@@ -141,6 +149,16 @@ pub fn agendar<'a>(
                             .map(String::as_str),
                     );
                 }
+                EntrySource::ContinentalQualifiers { from_pos, to_pos } => {
+                    possiveis.extend(
+                        fatia(&calendario.conmebol, *from_pos, *to_pos)
+                            .iter()
+                            .map(String::as_str),
+                    );
+                }
+                // ponytail: os estrangeiros so jogam continentais, de faixas
+                // disjuntas; Recopa e Mundial tem datas proprias no pack
+                EntrySource::ForeignDraw { .. } => {}
                 _ => {
                     for origem in origens(&vigentes, fonte) {
                         possiveis.extend(clubes.get(&origem).into_iter().flatten());
@@ -172,9 +190,9 @@ pub fn agendar<'a>(
             let data = dia(d)
                 .filter(|&data| !pausada(def, data))
                 .filter(|&data| {
-                    clubes
-                        .get(&no)
-                        .is_some_and(|c| ocupar(&mut ocupacao, data, c))
+                    clubes.get(&no).is_some_and(|c| {
+                        !reservado(Some(def), data, c) && ocupar(&mut ocupacao, data, c)
+                    })
                 })
                 .ok_or_else(|| falta(no, i + 1))?;
             fixas.push(data);
@@ -204,6 +222,7 @@ pub fn agendar<'a>(
                 stage.total_datas(),
                 |data| {
                     !pausada(def, data)
+                        && !reservado(Some(def), data, possiveis)
                         && ocupacao.get(&data).is_none_or(|c| c.is_disjoint(possiveis))
                 },
             )
@@ -320,6 +339,8 @@ fn origens<'a>(
         EntrySource::Fixed(_)
         | EntrySource::Participants { .. }
         | EntrySource::CbfRanking { .. }
+        | EntrySource::ContinentalQualifiers { .. }
+        | EntrySource::ForeignDraw { .. }
         | EntrySource::Combined(_) => Vec::new(),
     }
 }

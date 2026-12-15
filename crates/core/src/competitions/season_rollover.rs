@@ -213,7 +213,9 @@ impl<'a> Contexto<'a> {
             ),
             EntrySource::Fixed(_)
             | EntrySource::Participants { .. }
-            | EntrySource::StateQualifiers { .. } => fonte.clone(),
+            | EntrySource::StateQualifiers { .. }
+            | EntrySource::ContinentalQualifiers { .. }
+            | EntrySource::ForeignDraw { .. } => fonte.clone(),
         })
     }
 

@@ -11,7 +11,7 @@ use uaifoot_rules::{
 
 use super::knockout::embaralhar;
 use super::league::{PROP_MANDOS, campanha, invalida, rodadas_com};
-use crate::competitions::{barrados, fatia};
+use crate::competitions::{barrados, classificacao_estrangeira, fatia};
 use crate::{
     ClubId, CompetitionId, CoreError, Date, FaseId, Linha, Rodada, Sampling, SeedTree, SystemTag,
     World, classificar_fase,
@@ -550,6 +550,21 @@ fn resolver(
                     .take(vagas)
                     .collect::<Result<_, _>>()?
             }
+            EntrySource::ContinentalQualifiers { from_pos, to_pos } => {
+                fatia(&calendario.conmebol, *from_pos, *to_pos)
+                    .iter()
+                    .map(clube)
+                    .collect::<Result<_, _>>()?
+            }
+            EntrySource::ForeignDraw {
+                confederacao,
+                from_rank,
+                ..
+            } => classificacao_estrangeira(world, seed, *confederacao, temporada)?
+                .into_iter()
+                .skip(usize::from(*from_rank).saturating_sub(1))
+                .take(vagas)
+                .collect(),
             EntrySource::Combined(_) => return invalida("entrada combinada aninhada"),
         };
         if novos.len() != vagas {

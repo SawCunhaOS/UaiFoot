@@ -64,6 +64,16 @@ impl CompetitionDef {
         self.valid_from <= ano && self.valid_until.is_none_or(|ate| ano <= ate)
     }
 
+    /// Torneio continental: alguma fase recebe uma fonte
+    /// [`EntrySource::continental`]. Joga nas datas que
+    /// [`Calendario::continental_reserve`] guarda para os classificados.
+    pub fn continental(&self) -> bool {
+        self.fases
+            .iter()
+            .flat_map(|f| f.entrada().fontes())
+            .any(EntrySource::continental)
+    }
+
     /// O `id` logico: o da [`serie`](Self::serie) ou o proprio.
     pub fn serie_id(&self) -> &str {
         self.serie.as_deref().unwrap_or(&self.id)
@@ -311,6 +321,19 @@ pub enum EntrySource {
     /// As posicoes `from_pos..=to_pos` (1-based) dos `participantes`: para
     /// competicoes em que cada fase recebe uma parte deles.
     Participants { from_pos: u16, to_pos: u16 },
+    /// As posicoes `from_pos..=to_pos` (1-based) de [`Calendario::conmebol`],
+    /// que lista os classificados na ordem Libertadores (grupos, previa) e
+    /// Sul-Americana. Competicao com esta fonte joga nas
+    /// [`Calendario::continental_reserve`].
+    ContinentalQualifiers { from_pos: u16, to_pos: u16 },
+    /// `count` clubes estrangeiros gerados da `confederacao` a partir de
+    /// `from_rank` (1-based) na classificacao sorteada da temporada. Tambem
+    /// joga nas datas reservadas.
+    ForeignDraw {
+        confederacao: Confederation,
+        from_rank: u16,
+        count: u16,
+    },
 }
 
 impl EntrySource {
@@ -336,10 +359,21 @@ impl EntrySource {
             Self::Combined(fontes) => fontes
                 .iter()
                 .fold(0, |soma, f| soma.saturating_add(f.vagas())),
-            Self::Participants { from_pos, to_pos } => to_pos
+            Self::Participants { from_pos, to_pos }
+            | Self::ContinentalQualifiers { from_pos, to_pos } => to_pos
                 .checked_sub(*from_pos)
                 .map_or(0, |d| d.saturating_add(1)),
+            Self::ForeignDraw { count, .. } => *count,
         }
+    }
+
+    /// Fonte das continentais: classificados de [`Calendario::conmebol`] ou
+    /// estrangeiros sorteados.
+    pub fn continental(&self) -> bool {
+        matches!(
+            self,
+            Self::ContinentalQualifiers { .. } | Self::ForeignDraw { .. }
+        )
     }
 }
 

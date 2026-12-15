@@ -202,6 +202,11 @@ fn nacionais(temporada: u16) -> usize {
     if temporada == 2028 { 12 } else { 6 }
 }
 
+/// As continentais de clubes da temporada (Epico 13).
+fn continentais(_temporada: u16) -> usize {
+    1
+}
+
 /// As tabelas de cada fase de pontos, uma por grupo.
 type Tabelas = BTreeMap<FaseId, Vec<Vec<StandingView>>>;
 
@@ -259,7 +264,23 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
         // 27 estaduais, 3 regionais, Supercopa, Copa do Brasil e 4 series, mais
         // as eliminatorias de 6 confederacoes e, em 2028, os 6 torneios
         let series: BTreeSet<&str> = clubes.keys().map(|(s, _)| s.as_str()).collect();
-        assert_eq!(series.len(), 36 + nacionais(temporada));
+        assert_eq!(
+            series.len(),
+            36 + nacionais(temporada) + continentais(temporada)
+        );
+        // Libertadores: 2 brasileiros e 2 estrangeiros na previa; nos grupos,
+        // 5 brasileiros diretos, 9 estrangeiros e os 2 da previa
+        let estrangeiros = |clubes: &[ClubId]| {
+            clubes
+                .iter()
+                .filter(|c| world.clubes_estrangeiros.contains(c))
+                .count()
+        };
+        assert_eq!(estrangeiros(de("libertadores", 0)?), 2);
+        let grupos = de("libertadores", 1)?;
+        assert_eq!(grupos.len(), 16);
+        assert!((9..=11).contains(&estrangeiros(grupos)), "{temporada}");
+        assert_eq!(de("libertadores", 2)?.len(), 8);
         let nova = temporada > 2027;
         assert_eq!(de("copa-do-brasil", 4)?.len(), 32);
         assert_eq!(de("copa-do-brasil", 0)?.len(), if nova { 34 } else { 28 });
@@ -309,7 +330,7 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
         assert_eq!(view.temporada.completa, completa);
         assert_eq!(
             view.competicoes.len(),
-            36 + nacionais(temporada),
+            36 + nacionais(temporada) + continentais(temporada),
             "{temporada}"
         );
         // uma decisao de jogo unico pode acabar 0 x 0: a artilharia e do ano

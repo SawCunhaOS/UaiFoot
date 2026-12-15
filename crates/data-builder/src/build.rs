@@ -27,8 +27,16 @@ const REGRAS_JOGADORES: &[u8] = include_bytes!("../../../data/mini/regras/jogado
 const NOME: &str = "sample";
 pub const SEED_PADRAO: u64 = 2027;
 pub const ANO_PADRAO: u16 = 2027;
-/// Classificados continentais do ano-base: os primeiros do ranking.
-const CONMEBOL: usize = 14;
+/// Classificados continentais do ano-base: os primeiros do ranking, na ordem
+/// Libertadores (5 nos grupos, 2 na previa) e Sul-Americana (8), como a
+/// [`ContinentalSlotRule`] os apura na virada.
+const CONMEBOL: usize = 15;
+/// Datas das continentais: previa (2), grupos (6) e mata-mata (6) da
+/// Libertadores; a Sul-Americana divide as dos grupos e do mata-mata.
+const PREVIA: [(u8, u8); 2] = [(3, 10), (3, 24)];
+const GRUPOS_CONTINENTAIS: [(u8, u8); 6] = [(4, 7), (4, 28), (5, 6), (5, 20), (5, 27), (6, 3)];
+const MATA_MATA_CONTINENTAL: [(u8, u8); 6] =
+    [(8, 12), (8, 19), (9, 16), (9, 23), (10, 21), (10, 28)];
 /// As pastas que o gerador possui na saida.
 const PASTAS: [&str; 5] = ["clubes", "competicoes", "estadios", "regras", "selecoes"];
 
@@ -387,18 +395,12 @@ fn calendario(competicoes: &[CompetitionDef], ids: &[String], ano: u16) -> Calen
         virada: Some(dia(12, 31)),
         ranking_cbf: ids.to_vec(),
         conmebol: ids.iter().take(CONMEBOL).cloned().collect(),
-        continental_reserve: [
-            (4, 7),
-            (4, 28),
-            (5, 6),
-            (5, 20),
-            (8, 12),
-            (8, 19),
-            (9, 16),
-            (10, 21),
-        ]
-        .map(|(m, d)| dia(m, d))
-        .to_vec(),
+        continental_reserve: PREVIA
+            .iter()
+            .chain(&GRUPOS_CONTINENTAIS)
+            .chain(&MATA_MATA_CONTINENTAL)
+            .map(|&(m, d)| dia(m, d))
+            .collect(),
         // janelas de amistosos; as datas das eliminatorias ficam fora delas
         fifa_windows: [
             ((3, 18), (3, 28)),
@@ -605,7 +607,7 @@ fn competicoes(
     ids: &[String],
     ano: u16,
 ) -> Result<Vec<CompetitionDef>, BuilderError> {
-    let mut defs = vec![supercopa(ids, ano)?];
+    let mut defs = vec![supercopa(ids, ano)?, libertadores(ano)];
     for (uf, _) in UFS {
         defs.push(estadual(mundo, uf, ano));
     }
@@ -632,6 +634,57 @@ fn supercopa(ids: &[String], ano: u16) -> Result<CompetitionDef, BuilderError> {
         de("serie-a", 0, 1, 1),
     ]));
     Ok(def)
+}
+
+fn datas(lista: &[(u8, u8)]) -> Vec<DiaDoAno> {
+    lista.iter().map(|&(m, d)| dia(m, d)).collect()
+}
+
+fn brasileiros(from_pos: u16, to_pos: u16) -> EntrySource {
+    EntrySource::ContinentalQualifiers { from_pos, to_pos }
+}
+
+fn estrangeiros(confederacao: Confederation, from_rank: u16, count: u16) -> EntrySource {
+    EntrySource::ForeignDraw {
+        confederacao,
+        from_rank,
+        count,
+    }
+}
+
+/// Previa de 4 (2 brasileiros), grupos de 16 (5 brasileiros, 9 estrangeiros e
+/// os 2 da previa) e mata-mata de 8 em ida e volta ate o campeao.
+fn libertadores(ano: u16) -> CompetitionDef {
+    let id = "libertadores";
+    let conmebol = Confederation::Conmebol;
+    let mut previa = chave(
+        EntrySource::Combined(vec![brasileiros(6, 7), estrangeiros(conmebol, 10, 2)]),
+        LegMode::TwoLegs,
+    );
+    previa.datas = datas(&PREVIA);
+    let mut tabela = liga(
+        EntrySource::Combined(vec![
+            brasileiros(1, 5),
+            estrangeiros(conmebol, 1, 9),
+            de(id, 0, 1, 2),
+        ]),
+        Turnos::TurnoEReturno,
+        &[(1, 2, "Quartas de final", ZoneKind::Qualification)],
+    );
+    tabela.datas = datas(&GRUPOS_CONTINENTAIS);
+    let mut mata_mata = chave(de(id, 1, 1, 8), LegMode::TwoLegs);
+    mata_mata.datas = datas(&MATA_MATA_CONTINENTAL);
+    definicao(
+        id,
+        "Copa Libertadores",
+        ano,
+        &[],
+        vec![
+            StageDef::Playoff(previa),
+            grupos(4, tabela, Pairing::IntraGroup),
+            StageDef::Knockout(mata_mata),
+        ],
+    )
 }
 
 /// Formato generico: turno unico com 8 e mata-mata dos 4 (11 datas).

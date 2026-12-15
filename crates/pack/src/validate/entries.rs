@@ -185,6 +185,31 @@ fn arestas<'a>(
                     }));
                 }
             }
+            EntrySource::ContinentalQualifiers { from_pos, to_pos } => {
+                if *from_pos == 0
+                    || from_pos > to_pos
+                    || usize::from(*to_pos) > r.calendario.conmebol.len()
+                {
+                    return Err(recusa("posicoes fora da lista conmebol"));
+                }
+            }
+            EntrySource::ForeignDraw {
+                confederacao,
+                from_rank,
+                count,
+            } => {
+                let gerados: u32 = r
+                    .selecoes
+                    .values()
+                    .filter_map(|s| s.geracao.as_ref())
+                    .filter(|g| g.confederacao == *confederacao)
+                    .map(|g| u32::from(g.clubes))
+                    .sum();
+                let ultima = u32::from(*from_rank) + u32::from(*count);
+                if *from_rank == 0 || *count == 0 || ultima.saturating_sub(1) > gerados {
+                    return Err(recusa("a confederacao nao gera clubes para as vagas"));
+                }
+            }
             EntrySource::Combined(_) => return Err(recusa("Combined nao se aninha")),
         }
     }
@@ -484,6 +509,9 @@ fn check_renovacoes(r: &Records) -> Result<(), PackError> {
                 EntrySource::Fixed(_) => return Err(recusa("a renovacao nao aceita Fixed")),
                 EntrySource::Participants { .. } => {
                     return Err(recusa("a renovacao nao aceita Participants"));
+                }
+                EntrySource::ContinentalQualifiers { .. } | EntrySource::ForeignDraw { .. } => {
+                    return Err(recusa("a renovacao nao aceita fontes continentais"));
                 }
                 EntrySource::Combined(_) => return Err(recusa("Combined nao se aninha")),
             }

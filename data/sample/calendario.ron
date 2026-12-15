@@ -1,6 +1,7 @@
 (
     competicoes: [
         "supercopa-rei",
+        "libertadores",
         "estadual-sp",
         "estadual-rj",
         "estadual-mg",
@@ -333,8 +334,17 @@
         "zezimne-al",
         "vimorim-mt",
         "jofidal-es",
+        "nane-am",
     ],
     continental_reserve: [
+        (
+            mes: 3,
+            dia: 10,
+        ),
+        (
+            mes: 3,
+            dia: 24,
+        ),
         (
             mes: 4,
             dia: 7,
@@ -352,6 +362,14 @@
             dia: 20,
         ),
         (
+            mes: 5,
+            dia: 27,
+        ),
+        (
+            mes: 6,
+            dia: 3,
+        ),
+        (
             mes: 8,
             dia: 12,
         ),
@@ -364,8 +382,16 @@
             dia: 16,
         ),
         (
+            mes: 9,
+            dia: 23,
+        ),
+        (
             mes: 10,
             dia: 21,
+        ),
+        (
+            mes: 10,
+            dia: 28,
         ),
     ],
     world_cup_windows: [
