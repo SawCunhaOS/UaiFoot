@@ -324,6 +324,7 @@ pub fn convert_to_pack(
                 .then(|| dataset.states.get(&team.estado).map(|s| s.uf.clone()))
                 .flatten(),
             regiao: None,
+            rivais: Vec::new(),
         };
         files.insert(
             format!("clubes/{club_id}.json"),

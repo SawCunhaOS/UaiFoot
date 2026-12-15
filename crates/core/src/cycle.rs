@@ -7,7 +7,7 @@ use crate::{
     UserCommand, Virada, World, apply, apply_stage_batch, comandos_convocar,
     comandos_de_convocacao, compute_match_ratings, delegacoes_do_dia, desempate_da_partida,
     escalar, escalar_arbitro, limite_de_trocas, par_map_sorted, partidas_do_dia,
-    politica_padrao_item, queda_condicao, request_contract_renewal, request_resignation, simular,
+    politica_padrao_item, request_contract_renewal, request_resignation, simular,
 };
 
 impl Stage {
@@ -395,6 +395,16 @@ impl System for PostMatch {
             };
             let leis = &conjunto.leis;
             let tabela = &conjunto.notas;
+            if world.rivais(fixture.mandante, fixture.visitante) {
+                commands.push(Command::Emit {
+                    priority: EventPriority::Feed,
+                    kind: GameEventKind::ClassicoDisputado {
+                        partida: sumula.partida,
+                        mandante: fixture.mandante,
+                        visitante: fixture.visitante,
+                    },
+                });
+            }
             for atuacao in &sumula.atuacoes {
                 pos_jogo(world, atuacao, leis.amarelos_suspensao, &mut commands);
             }
@@ -446,6 +456,7 @@ impl System for PostMatch {
                 });
             }
         }
+        commands.extend(crate::records::comandos(world));
         commands
     }
 }
@@ -492,7 +503,7 @@ fn pos_jogo(world: &World, a: &Atuacao, limite: u8, commands: &mut Vec<Command>)
         });
     }
     // sem queda nao ha comando
-    let queda = queda_condicao(a.minutos, player.atributos.fisicos.resistencia);
+    let queda = world.queda_condicao(a.minutos, player.atributos.fisicos.resistencia);
     if queda > 0 {
         commands.push(Command::DeltaCondicao {
             jogador,

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 pub mod career_rules;
 pub mod club_rules;
 pub mod competition;
+pub mod difficulty;
 pub mod laws;
 pub mod player_rules;
 
@@ -15,7 +16,7 @@ pub use career_rules::{
     FaixaDivisao, IaRules, LicencaRules, OfertasRules, PesosAtributos, PesosLicenca, PesosPassado,
     RegrasCarreira, ReputacaoInicialRules, SelecaoRules, ValorPorLicenca,
 };
-pub use club_rules::RegrasClube;
+pub use club_rules::{ClassicoRules, RegrasClube};
 pub use competition::{
     Calendario, CbfRankingSetup, CompetitionDef, ContinentalCup, ContinentalSlotRule, DiaDoAno,
     DrawConstraint, EliminationDef, EntrySource, FifaWindow, GroupConstraint, GroupsDef, HomeRule,
@@ -23,6 +24,7 @@ pub use competition::{
     PrizeRule, RankedLeague, ScheduleWindow, StageDef, Tiebreaker, Turnos, WorldCupWindow, ZoneDef,
     ZoneKind,
 };
+pub use difficulty::{DifficultyPreset, Dificuldade, NEUTRO_BPS, escala_bps};
 pub use laws::{
     FaixaSegundos, LawsDef, ReviewablePlay, SubstitutionRules, TiebreakRules, TimeCountRules,
     VarConfig,
@@ -47,4 +49,7 @@ pub struct RuleSet {
     pub tatica: RegrasTatica,
     /// Tabela inteira de notas pos-jogo em meias estrelas e efeitos na moral.
     pub notas: RatingTableDef,
+    /// Multiplicadores do preset de dificuldade; o pack nao precisa dizer.
+    #[serde(default)]
+    pub dificuldade: Dificuldade,
 }

@@ -105,6 +105,9 @@ pub struct Clube<N = String, T = Pessoa, J = Jogador> {
     pub estado: Option<String>,
     #[serde(default)]
     pub regiao: Option<String>,
+    /// `id`s dos clubes rivais: o jogo entre eles e classico (FR-44).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rivais: Vec<String>,
 }
 
 /// `estadios/<id>.json`.

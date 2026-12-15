@@ -36,6 +36,13 @@ impl System for PostMatchRecovery {
             let Some(resultado) = fixture.resultado else {
                 continue;
             };
+            // o classico pesa mais na moral do resultado
+            let moral_pct = if world.classico(fixture) {
+                i64::from(world.regras_classico(fixture).moral_pct)
+            } else {
+                100
+            };
+            let resultado_moral = |o| outcome_moral_delta(o, rules) * moral_pct / 100;
             let mut atuaram = BTreeSet::new();
             for atuacao in &sumula.atuacoes {
                 atuaram.insert(atuacao.jogador);
@@ -49,7 +56,7 @@ impl System for PostMatchRecovery {
                     fixture.visitante,
                     resultado,
                 );
-                let mut delta = outcome_moral_delta(outcome, rules);
+                let mut delta = resultado_moral(outcome);
                 if atuacao.titular {
                     delta += i64::from(rules.delta_moral_titular);
                 }
@@ -66,8 +73,7 @@ impl System for PostMatchRecovery {
                 };
                 let outcome =
                     team_outcome(clube_id, fixture.mandante, fixture.visitante, resultado);
-                let delta =
-                    outcome_moral_delta(outcome, rules) + i64::from(rules.delta_moral_banco);
+                let delta = resultado_moral(outcome) + i64::from(rules.delta_moral_banco);
                 if delta == 0 {
                     continue;
                 }
@@ -366,6 +372,58 @@ mod tests {
         assert!(!apto(p, amanha));
         // Nao recuperou condicao em D pois atuou na partida.
         assert!(p.estado.condicao < 100);
+        Ok(())
+    }
+
+    /// Story 20.4: entre rivais o resultado pesa `moral_pct` na moral, e o
+    /// classico gera evento no feed.
+    #[test]
+    fn classico_pesa_na_moral_e_vai_ao_feed() -> TestResult {
+        let base = |rivais: bool| -> Result<World, CoreError> {
+            let mut w = world()?;
+            if rivais {
+                w.clubes.get_mut(ClubId(0))?.rivais = vec![ClubId(1)];
+            }
+            w.partidas.get_mut(MatchId(0))?.resultado = Some(MatchResult {
+                gols_mandante: 1,
+                gols_visitante: 0,
+                acrescimos: [0, 0],
+                penaltis: None,
+                vencedor_desempate: None,
+            });
+            w.jogadores.get_mut(PlayerId(0))?.estado.moral = 50;
+            w.pos_jogo = vec![Sumula {
+                partida: MatchId(0),
+                atuacoes: vec![Atuacao {
+                    clube: ClubId(0),
+                    titular: false,
+                    minutos: 90,
+                    ..Atuacao::nova(PlayerId(0))
+                }],
+            }];
+            Ok(w)
+        };
+        let (mut comum, mut classico) = (base(false)?, base(true)?);
+        assert!(classico.classico(classico.partidas.get(MatchId(0))?));
+        assert!(classico.rivais(ClubId(1), ClubId(0)));
+        run_day(&mut comum, &[&PostMatchRecovery])?;
+        run_day(&mut classico, &[&PostMatchRecovery])?;
+        let ganho = |w: &World| -> Result<i64, CoreError> {
+            Ok(i64::from(w.jogadores.get(PlayerId(0))?.estado.moral) - 50)
+        };
+        let pct = i64::from(uaifoot_rules::ClassicoRules::default().moral_pct);
+        assert!(ganho(&comum)? > 0);
+        assert_eq!(ganho(&classico)?, ganho(&comum)? * pct / 100);
+
+        let mut w = base(true)?;
+        run_day(&mut w, &[&crate::PostMatch])?;
+        assert!(w.eventos.iter().any(|e| matches!(
+            e.kind,
+            crate::GameEventKind::ClassicoDisputado {
+                mandante: ClubId(0),
+                ..
+            }
+        )));
         Ok(())
     }
 

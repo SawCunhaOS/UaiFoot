@@ -52,6 +52,7 @@
 //! | `contratos[].board_confidence` (so `Set`) | etapa `Virada` (alem dos deltas da `Career`) |
 //! | `historico` e a poda de `partidas`, `ligas` e `chaves` | etapa `Virada`        |
 //! | `patrimonio`               | etapa `Career` (a multa da demissao sai com a rescisao) |
+//! | `recordes`                 | etapa `PostMatch`                                 |
 
 use std::collections::BTreeMap;
 
@@ -147,6 +148,10 @@ pub struct World {
     /// Patrimonio pessoal do tecnico do usuario (FR-57); so `apply` grava.
     #[serde(default)]
     pub patrimonio: Patrimonio,
+    /// Recordes historicos de clubes e competicoes (FR-46); a compactacao
+    /// da virada nao os poda.
+    #[serde(default)]
+    pub recordes: crate::RecordsBook,
 }
 
 impl World {
@@ -186,6 +191,69 @@ impl World {
             .next()
             .map(|r| &r.carreira)
             .ok_or_else(|| CoreError::UnknownRuleSet(String::new()))
+    }
+
+    /// Os multiplicadores do preset de dificuldade: os do [`RuleSet`] de menor
+    /// `id` (o `new_game` grava o mesmo em todos).
+    pub fn dificuldade(&self) -> uaifoot_rules::Dificuldade {
+        self.regras
+            .values()
+            .next()
+            .map(|r| r.dificuldade)
+            .unwrap_or_default()
+    }
+
+    /// [`queda_condicao`](crate::queda_condicao) com a fadiga do preset.
+    pub fn queda_condicao(&self, minutos: u8, resistencia: u8) -> u8 {
+        let queda = i64::from(crate::queda_condicao(minutos, resistencia));
+        uaifoot_rules::escala_bps(queda, self.dificuldade().fadiga_bps).clamp(0, 255) as u8
+    }
+
+    /// Dias fora com o multiplicador do preset; lesao incapacitante fica com
+    /// ao menos um dia.
+    pub fn dias_de_lesao(&self, dias: u16) -> u16 {
+        if dias == 0 {
+            return 0;
+        }
+        uaifoot_rules::escala_bps(i64::from(dias), self.dificuldade().lesao_bps)
+            .clamp(1, i64::from(u16::MAX)) as u16
+    }
+
+    /// `a` e `b` sao rivais declarados no pack, em qualquer sentido (FR-44).
+    pub fn rivais(&self, a: ClubId, b: ClubId) -> bool {
+        let declara = |x: ClubId, y| self.clubes.get(x).is_ok_and(|c| c.rivais.contains(&y));
+        declara(a, b) || declara(b, a)
+    }
+
+    /// Jogo com peso de classico: marcado assim ou entre rivais.
+    pub fn classico(&self, f: &Fixture) -> bool {
+        f.tipo == crate::TipoPartida::Classico || self.rivais(f.mandante, f.visitante)
+    }
+
+    /// As regras de classico do conjunto da partida; o padrao se ele faltar.
+    pub fn regras_classico(&self, f: &Fixture) -> uaifoot_rules::ClassicoRules {
+        self.conjunto(&f.regras)
+            .map(|r| r.clubes.classico.clone())
+            .unwrap_or_default()
+    }
+
+    /// Publico estimado no estadio do mandante: a ocupacao base, o protesto da
+    /// torcida e o extra do classico, nunca acima da capacidade.
+    // ponytail: ocupacao fixa por conjunto; vira modelo de demanda com as financas
+    pub fn publico(&self, f: &Fixture) -> u32 {
+        let Ok(clube) = self.clubes.get(f.mandante) else {
+            return 0;
+        };
+        let capacidade = self.estadios.get(clube.estadio).map_or(0, |e| e.capacidade);
+        let r = self.regras_classico(f);
+        let extra = if self.classico(f) {
+            i64::from(r.publico_extra_bps)
+        } else {
+            0
+        };
+        let bps = (i64::from(r.ocupacao_bps) + i64::from(clube.fator_publico_bps) + extra)
+            .clamp(0, 10_000);
+        (i64::from(capacidade) * bps / 10_000) as u32
     }
 
     /// Leis do Jogo da competicao: as do [`RuleSet`] que a sua definicao
@@ -309,10 +377,12 @@ pub enum Campo {
     DiaAberto,
     /// Saldo e extrato do tecnico do usuario.
     Patrimonio,
+    /// Recordes historicos de clubes e competicoes.
+    Recordes,
 }
 
 impl Campo {
-    pub const ALL: [Self; 43] = [
+    pub const ALL: [Self; 44] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -356,6 +426,7 @@ impl Campo {
         Self::Convocacoes,
         Self::DiaAberto,
         Self::Patrimonio,
+        Self::Recordes,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -373,7 +444,8 @@ impl Campo {
             | Self::JogadorNotas
             | Self::JogadorAtuacaoDia
             | Self::LigaRegistro
-            | Self::ChaveVencedor => Dono::Etapa(Stage::PostMatch),
+            | Self::ChaveVencedor
+            | Self::Recordes => Dono::Etapa(Stage::PostMatch),
             Self::ComandosDoUsuario
             | Self::Opcoes
             | Self::ClubeEscalacao

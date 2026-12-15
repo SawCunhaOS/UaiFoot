@@ -2,7 +2,7 @@
 
 use std::ops::ControlFlow;
 
-use uaifoot_core::rules::{FormationId, PlayStyle, Posture};
+use uaifoot_core::rules::{DifficultyPreset, FormationId, PlayStyle, Posture};
 use uaifoot_core::{
     AberturaDeLigas, Career, ClubId, ComandoAoVivo, Command, Date, DiaAberto, EventPriority,
     FixedSaveOptions, GameEvent, GameEventKind, InboxItemId, LimiteTrocas, Lineup, MatchDay,
@@ -836,7 +836,32 @@ pub fn new_game_com_ficha(
     regras: &str,
     ficha: FichaDto,
 ) -> Result<GameSession, EngineError> {
+    new_game_com_dificuldade(
+        pack_bytes,
+        seed,
+        opcoes_fixas,
+        regras,
+        ficha,
+        DifficultyPreset::Classico,
+    )
+}
+
+/// Como [`new_game_com_ficha`], com o preset de dificuldade aplicado a todos os
+/// [`RuleSet`](uaifoot_core::rules::RuleSet) embutidos antes do dia 0 (FR-43).
+/// [`DifficultyPreset::Classico`] nao muda nada.
+pub fn new_game_com_dificuldade(
+    pack_bytes: &[u8],
+    seed: u64,
+    opcoes_fixas: FixedSaveOptions,
+    regras: &str,
+    ficha: FichaDto,
+    dificuldade: DifficultyPreset,
+) -> Result<GameSession, EngineError> {
     let mut state = uaifoot_pack::instantiate_sim_state(pack_bytes, seed, opcoes_fixas)?;
+    let d = dificuldade.dificuldade();
+    for conjunto in state.world.regras.values_mut() {
+        conjunto.aplicar_dificuldade(d);
+    }
     apply(
         &mut state.world,
         Command::CriarTecnico {

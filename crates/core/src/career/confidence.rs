@@ -6,7 +6,7 @@ use uaifoot_rules::{BoardProfile, ConfiancaRules};
 use crate::{
     BoardPressureState, ClubId, Command, Contract, ContractId, CoreError, Date, EmployerKind,
     EventPriority, GameEventKind, InboxItem, InboxItemId, InboxKind, InboxOption, InboxOptionId,
-    InboxStatus, MatchId, NewEntity, TipoPartida, TmpRef, Weekday, World, forca_efetiva_posicao,
+    InboxStatus, MatchId, NewEntity, TmpRef, Weekday, World, forca_efetiva_posicao,
 };
 
 const TMP_DIRETORIA_SELECAO: u32 = 2_000_000;
@@ -53,7 +53,7 @@ fn jogos_do_clube(world: &World, clube: ClubId, desde: Date) -> Vec<Jogo> {
                 data: f.data,
                 resultado,
                 saldo: i32::from(pro) - i32::from(contra),
-                classico: f.tipo == TipoPartida::Classico,
+                classico: world.classico(f),
                 adversario,
             };
             Some((f.data, id, jogo))

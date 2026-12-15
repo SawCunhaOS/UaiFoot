@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 use uaifoot_rules::ReviewablePlay;
 
 use crate::{
-    ClubId, CoachId, Date, InboxItemId, InboxOptionId, MatchId, Money, PlayCall, PlayerId, Reacao,
-    ShootoutKickRecord, VarReviewMode,
+    ClubId, CoachId, CompetitionId, Date, InboxItemId, InboxOptionId, MatchId, Money, PlayCall,
+    PlayerId, Reacao, ShootoutKickRecord, VarReviewMode,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -183,6 +183,29 @@ pub enum GameEventKind {
         lance: Lance,
         reacao: Reacao,
     },
+    /// Jogo encerrado entre rivais declarados no pack (FR-44).
+    ClassicoDisputado {
+        partida: MatchId,
+        mandante: ClubId,
+        visitante: ClubId,
+    },
+    /// Maior goleada da historia do clube (`competicao` `None`) ou da
+    /// competicao superada (FR-46).
+    RecordeDeGoleada {
+        clube: ClubId,
+        competicao: Option<CompetitionId>,
+    },
+    /// Novo artilheiro historico do clube.
+    RecordeDeArtilheiro {
+        clube: ClubId,
+        jogador: PlayerId,
+        gols: u32,
+    },
+    /// A sequencia invicta em curso passou a maior do clube.
+    RecordeDeInvencibilidade {
+        clube: ClubId,
+        jogos: u16,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -233,6 +256,10 @@ pub enum EventKind {
     ConviteDeSelecao,
     JanelaDeConvocacao,
     PrelecaoOuvida,
+    ClassicoDisputado,
+    RecordeDeGoleada,
+    RecordeDeArtilheiro,
+    RecordeDeInvencibilidade,
 }
 
 impl GameEventKind {
@@ -282,7 +309,11 @@ impl GameEventKind {
             | Self::TecnicoDemitido { .. }
             | Self::TecnicoContratado { .. }
             | Self::ConviteDeSelecao { .. }
-            | Self::JanelaDeConvocacao { .. } => None,
+            | Self::JanelaDeConvocacao { .. }
+            | Self::ClassicoDisputado { .. }
+            | Self::RecordeDeGoleada { .. }
+            | Self::RecordeDeArtilheiro { .. }
+            | Self::RecordeDeInvencibilidade { .. } => None,
         }
     }
 
@@ -296,7 +327,8 @@ impl GameEventKind {
             | Self::PenaltyShootoutKick { partida, .. }
             | Self::PenaltyShootoutEnded { partida, .. }
             | Self::CraqueDoJogoEleito { partida, .. }
-            | Self::SelecaoDaRodadaEleito { partida, .. } => Some(partida),
+            | Self::SelecaoDaRodadaEleito { partida, .. }
+            | Self::ClassicoDisputado { partida, .. } => Some(partida),
             Self::CartaoComissao(c) => Some(c.partida),
             _ => match self.lance() {
                 Some(l) => Some(l.partida),
@@ -361,6 +393,10 @@ impl GameEventKind {
             Self::ConviteDeSelecao { .. } => EventKind::ConviteDeSelecao,
             Self::JanelaDeConvocacao { .. } => EventKind::JanelaDeConvocacao,
             Self::PrelecaoOuvida { .. } => EventKind::PrelecaoOuvida,
+            Self::ClassicoDisputado { .. } => EventKind::ClassicoDisputado,
+            Self::RecordeDeGoleada { .. } => EventKind::RecordeDeGoleada,
+            Self::RecordeDeArtilheiro { .. } => EventKind::RecordeDeArtilheiro,
+            Self::RecordeDeInvencibilidade { .. } => EventKind::RecordeDeInvencibilidade,
         }
     }
 }

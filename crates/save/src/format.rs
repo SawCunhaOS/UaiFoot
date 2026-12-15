@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 40;
+pub const FORMAT_VERSION: u32 = 41;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 /// Teto do arquivo com 30 temporadas jogadas (NFR-4).
@@ -402,6 +402,7 @@ mod tests {
             },
             clubes: RegrasClube {
                 estrangeiros_por_partida: 5,
+                classico: Default::default(),
             },
             leis,
             tatica: RegrasTatica {
@@ -420,6 +421,7 @@ mod tests {
                 ..Default::default()
             },
             notas: uaifoot_core::rules::RatingTableDef::default(),
+            dificuldade: uaifoot_core::rules::Dificuldade::default(),
         };
         let fase = FaseId {
             competicao: CompetitionId(1),
@@ -536,6 +538,7 @@ mod tests {
             regiao: Some("sudeste".to_owned()),
             fator_publico_bps: 0,
             selecao: None,
+            rivais: Vec::new(),
         };
         let player = Player {
             origem: origem.clone(),
@@ -833,6 +836,7 @@ mod tests {
             convocacoes: Default::default(),
             dia_aberto: None,
             patrimonio: Default::default(),
+            recordes: Default::default(),
             dias_desde_autosave: 4,
         };
         Ok(SimState {

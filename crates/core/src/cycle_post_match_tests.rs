@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::match_sim::tests::world;
-use crate::{PlayerId, Sumula, apto};
+use crate::{PlayerId, Sumula, apto, queda_condicao};
 
 /// `(amarelos antes, amarelos no jogo, vermelho)` -> `(amarelos, suspensao)`.
 type Caso = ((u8, u8, bool), (u8, u8));

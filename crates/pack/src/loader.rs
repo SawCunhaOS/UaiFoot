@@ -179,6 +179,7 @@ fn index(manifest: PackManifest, records: Records) -> Result<Pack, PackError> {
             juniores,
             estado: clube.estado,
             regiao: clube.regiao,
+            rivais: clube.rivais,
         };
         insert(&mut clubes, ClubId(n), loaded)?;
     }
@@ -377,6 +378,11 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
         jogadores.insert(id, player)?;
     }
 
+    let club_ids: BTreeMap<String, ClubId> = pack
+        .clubes
+        .iter()
+        .map(|(id, c)| (c.id.clone(), id))
+        .collect();
     let mut clubes = Arena::new();
     for (id, c) in pack.clubes.iter() {
         let club = Club {
@@ -395,6 +401,11 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
             numeracao: BTreeMap::new(),
             fator_publico_bps: 0,
             selecao: None,
+            rivais: c
+                .rivais
+                .iter()
+                .map(|r| resolve(&club_ids, "clube", &c.id, r))
+                .collect::<Result<_, _>>()?,
         };
         clubes.insert(id, club)?;
     }
@@ -482,6 +493,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
         convocacoes: Default::default(),
         dia_aberto: None,
         patrimonio: Default::default(),
+        recordes: Default::default(),
     };
     uaifoot_core::generate_foreign_based_players(&mut world, &defs, seed)?;
     uaifoot_core::register_national_teams(&mut world, &defs, seed)?;

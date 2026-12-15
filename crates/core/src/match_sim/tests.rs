@@ -101,6 +101,7 @@ fn regras() -> RuleSet {
         },
         clubes: RegrasClube {
             estrangeiros_por_partida: 5,
+            classico: Default::default(),
         },
         leis: LawsDef {
             jogadores_em_campo: 11,
@@ -136,6 +137,7 @@ fn regras() -> RuleSet {
             },
         },
         notas: uaifoot_rules::RatingTableDef::default(),
+        dificuldade: uaifoot_rules::Dificuldade::default(),
     }
 }
 
@@ -213,6 +215,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
         convocacoes: Default::default(),
         dia_aberto: None,
         patrimonio: Default::default(),
+        recordes: Default::default(),
     };
     for club in 0..8 {
         let elenco: Vec<PlayerId> = (0..11).map(|n| PlayerId(club * 11 + n)).collect();
@@ -263,6 +266,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
             regiao: None,
             fator_publico_bps: 0,
             selecao: None,
+            rivais: Vec::new(),
         };
         world.clubes.insert(ClubId(club), clube)?;
     }

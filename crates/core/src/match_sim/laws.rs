@@ -11,7 +11,7 @@ use super::{
     CONTAGEM, DISCIPLINA, LESAO, MatchPhase, MatchState, PlayCall, PlayTruth, SAIDA_TROCA, Team,
     TiebreakMode, stream, tique_atual,
 };
-use crate::inbox::{Decisao, Motivo, Resposta, condicao_apos, politica_padrao};
+use crate::inbox::{Decisao, Motivo, Resposta, politica_padrao};
 use crate::{
     ChaCha8Rng, CoreError, Entrada, GameEventKind, Lance, LanceComissao, PlayerId, Sampling, World,
     sortear_lesao,
@@ -154,7 +154,9 @@ impl MatchState {
     pub fn condicao_em_jogo(&self, world: &World, id: PlayerId) -> u8 {
         let minutos = self.atuacoes.get(&id).map_or(0, |a| a.minutos);
         world.jogadores.get(id).map_or(0, |p| {
-            condicao_apos(p.estado.condicao, p.atributos.fisicos.resistencia, minutos)
+            p.estado
+                .condicao
+                .saturating_sub(world.queda_condicao(minutos, p.atributos.fisicos.resistencia))
         })
     }
 
@@ -516,7 +518,10 @@ impl MatchState {
         eventos: &mut Vec<GameEventKind>,
     ) -> Result<(), CoreError> {
         match sortear_lesao(rng, self.condicao_em_jogo(world, id), entrada)? {
-            Some(lesao) => self.lesionar(world, seed, lado, id, lesao.dias, eventos),
+            Some(lesao) => {
+                let dias = world.dias_de_lesao(lesao.dias);
+                self.lesionar(world, seed, lado, id, dias, eventos)
+            }
             None => Ok(()),
         }
     }

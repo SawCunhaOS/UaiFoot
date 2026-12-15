@@ -371,6 +371,8 @@ pub enum Command {
     IniciarCurso,
     /// O curso acabou: sobe a licenca, os atributos e a reputacao.
     ConcluirCurso,
+    /// Grava os recordes historicos ja atualizados pelo `PostMatch`.
+    DefinirRecordes(Box<crate::RecordsBook>),
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -447,6 +449,7 @@ pub enum CommandKindTag {
     SuspenderLicenca,
     IniciarCurso,
     ConcluirCurso,
+    DefinirRecordes,
 }
 
 impl Command {
@@ -522,6 +525,7 @@ impl Command {
             Self::SuspenderLicenca(_) => CommandKindTag::SuspenderLicenca,
             Self::IniciarCurso => CommandKindTag::IniciarCurso,
             Self::ConcluirCurso => CommandKindTag::ConcluirCurso,
+            Self::DefinirRecordes(_) => CommandKindTag::DefinirRecordes,
         }
     }
 
@@ -582,6 +586,7 @@ impl Command {
             | Self::AdvanceDate
             | Self::ZerarDiasDesdeAutosave
             | Self::EncerrarPosJogo
+            | Self::DefinirRecordes(_)
             // sem entidade na chave: a ordem da fila do usuario se mantem
             | Self::DefinirEscalacao { .. }
             | Self::DefinirNumero { .. }

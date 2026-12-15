@@ -890,6 +890,7 @@ fn every_mutable_field_has_one_owner() -> TestResult {
         convocacoes: _,
         dia_aberto: _,
         patrimonio: _,
+        recordes: _,
     } = world;
     let table: Vec<(Campo, Dono)> = Campo::ALL.iter().map(|&c| (c, c.dono())).collect();
     let club = Dono::Etapa(Stage::Club);
@@ -942,6 +943,7 @@ fn every_mutable_field_has_one_owner() -> TestResult {
             (Campo::Convocacoes, Dono::Etapa(Stage::ComandosDoUsuario)),
             (Campo::DiaAberto, Dono::Etapa(Stage::MatchDay)),
             (Campo::Patrimonio, Dono::Etapa(Stage::Career)),
+            (Campo::Recordes, Dono::Etapa(Stage::PostMatch)),
         ]
     );
     Ok(())
@@ -2156,6 +2158,22 @@ fn season_rollover_is_deterministic_across_thread_counts() -> TestResult {
     assert!(world.ligas.values().all(|l| l.temporada == 2028));
     assert_eq!(world.calendario.conmebol.len(), 3);
     assert!(!world.reputacao.is_empty());
+    // Story 21.2: os recordes atravessam duas viradas sem poda
+    assert!(
+        world
+            .recordes
+            .clubes
+            .values()
+            .any(|r| r.artilheiro.is_some())
+    );
+    assert!(
+        world
+            .recordes
+            .competicoes
+            .values()
+            .filter_map(|r| r.maior_goleada)
+            .any(|p| p.data.year() < 2028)
+    );
     for (_, c) in world.competicoes.iter() {
         let unicos: BTreeSet<_> = c.def.participantes.iter().collect();
         assert_eq!(unicos.len(), c.def.participantes.len(), "{}", c.def.id);

@@ -447,6 +447,8 @@ export type LiveMatchSummaryDto = {
 	shootout: [number, number] | null,
 	home: LiveSideDto,
 	away: LiveSideDto,
+	/**  Jogo entre rivais: selo Classico (FR-44). */
+	derby: boolean,
 };
 
 /**  Um atleta do time do usuario durante a partida. */
@@ -787,6 +789,10 @@ export type PreMatchDto = {
 	canStart: boolean,
 	/**  `ineligibleStarter` quando a escalacao definida barra o apito. */
 	lineupBlockReason: string | null,
+	/**  Jogo entre rivais: selo Classico (FR-44). */
+	derby: boolean,
+	/**  Publico estimado no estadio do mandante. */
+	attendance: number,
 };
 
 /**  Um atleta do XI no pre-jogo. */

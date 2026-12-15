@@ -376,6 +376,10 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 41 (stories 20.3, 20.4 e 21.2, juntas com o FR-57 e a 14.2):
+/// `DifficultyPreset`, `Club::rivais`, `World::recordes` e
+/// `Command::DefinirRecordes`; o dourado foi regenerado de proposito.
+///
 /// Versao 40 (Story 14.2): curso e taxa pendente no `Patrimonio`,
 /// `LicencaRules`, `InboxKind::TaxaLicenca` e os comandos de licenca; o
 /// dourado foi regenerado de proposito.

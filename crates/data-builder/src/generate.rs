@@ -221,8 +221,15 @@ pub fn gerar(seed: u64, ano: u16, catalogo: &[TraitId]) -> Result<Mundo, Builder
             juniores,
             estado: Some(uf.to_owned()),
             regiao: Some(regiao.to_owned()),
+            rivais: Vec::new(),
         });
         estadios.push(estadio);
+    }
+    // o classico estadual: os dois mais fortes de cada UF (FR-44)
+    for i in 0..UFS.len().min(clubes.len().saturating_sub(UFS.len())) {
+        let (a, b) = (clubes[i].id.clone(), clubes[i + UFS.len()].id.clone());
+        clubes[i].rivais.push(b);
+        clubes[i + UFS.len()].rivais.push(a);
     }
     let arbitros = (0..ARBITROS)
         .map(|n| {
