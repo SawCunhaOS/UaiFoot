@@ -674,6 +674,7 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
     if v.fases.is_empty() {
         label(p, f, "Nenhuma fase em andamento agora.");
     }
+    competition_records(p, f, &v.recordes);
     if let Some(t) = c.round_team(v.competicao.0) {
         round_team(p, f, &t);
     }
@@ -748,6 +749,34 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
             }
         }
     }
+}
+
+/// Os recordes historicos da competicao (FR-46).
+fn competition_records(p: P, f: &Fonts, r: &uaifoot_engine::views::CompetitionRecordsView) {
+    sized_card(
+        p,
+        Node {
+            width: px(520),
+            ..card_node()
+        },
+    )
+    .with_children(|p| {
+        overline(p, f, "Recordes");
+        let campeao = r
+            .most_titles
+            .as_ref()
+            .map_or("—".into(), |(n, t)| format!("{n} ({t} títulos)"));
+        kv(p, f, "Maior campeão", campeao);
+        let goleada = r.biggest_win.clone().unwrap_or_else(|| "—".into());
+        kv(p, f, "Maior goleada", goleada);
+        let artilheiro = r
+            .best_season_scorer
+            .as_ref()
+            .map_or("—".into(), |(n, g, ano)| {
+                format!("{n} ({g} gols em {ano})")
+            });
+        kv(p, f, "Artilheiro de uma temporada", artilheiro);
+    });
 }
 
 /// Os dez primeiros da artilharia, clicaveis.

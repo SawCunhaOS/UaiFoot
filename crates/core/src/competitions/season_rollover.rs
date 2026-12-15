@@ -434,12 +434,12 @@ pub fn internacional(world: &World, def: &CompetitionDef) -> bool {
         })
 }
 
-/// Story 13.5: cada continental encerrada credita um titulo ao tecnico do
-/// campeao no ranking (a Recopa, sem fonte continental, nao conta).
+/// Story 13.5: cada torneio [`internacional`] encerrado (a Recopa inclusive)
+/// credita um titulo ao tecnico do campeao no ranking.
 fn titulos_continentais(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
     let mut commands = Vec::new();
     for (id, def) in agendadas(ctx.world) {
-        if !def.vigente(ctx.atual) || !def.continental() {
+        if !def.vigente(ctx.atual) || !internacional(ctx.world, def) {
             continue;
         }
         let ordem = classificacao_da_competicao(ctx.world, ctx.seed, id, ctx.atual)

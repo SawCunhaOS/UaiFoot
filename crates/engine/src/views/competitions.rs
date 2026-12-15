@@ -591,6 +591,8 @@ pub struct CompetitionSheetView {
     pub competicao: CompetitionId,
     pub nome: String,
     pub fases: Vec<PhaseSheetView>,
+    /// Recordes historicos (FR-46): goleada, maior campeao e artilheiro.
+    pub recordes: crate::views::CompetitionRecordsView,
 }
 
 /// Projeta a ficha de `competicao`; sem fase aberta, `fases` vem vazia.
@@ -616,6 +618,7 @@ pub fn competition_sheet_view(
         competicao,
         nome,
         fases: fases.into_iter().map(|f| f.1).collect(),
+        recordes: crate::views::competition_records_view(world, competicao),
     })
 }
 

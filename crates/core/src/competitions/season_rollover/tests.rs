@@ -853,6 +853,13 @@ fn titulos_internacionais_e_artilharia_pagam_premio() -> R {
             ranking: Default::default(),
         },
     )?;
+    // o ranking do tecnico conta a Libertadores e a Recopa, nao a copa
+    let titulos = titulos_continentais(&Contexto::new(&w, 7)?)?;
+    let creditos = titulos
+        .iter()
+        .filter(|c| matches!(c, Command::CreditarTitulo { .. }))
+        .count();
+    assert_eq!(creditos, 2);
     virar(&mut w)?;
     for c in [0, 3, 4, 6] {
         w.gestao
