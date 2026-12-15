@@ -48,6 +48,8 @@ Atualizado em 15/12/2026. Este arquivo compara o estado atual com os PRDs, os SP
 
 ## 1. UI (host Bevy em `game/`): paridade com o protótipo e o PRD
 
+> **Princípio de toda visualização (15/12/2026): simples, prática e rápida, com a mesma ideia do Brasfoot.** Informação densa e direta na tela, poucos cliques para qualquer tarefa, nada de enfeite que atrase o jogo, avanço de tempo ágil. Vale a filosofia, não a cópia: telas, nomes e arte são próprios do UaiFoot.
+
 Prioridade: **P1** bloqueia uma jornada do PRD, **P2** falta em relação ao protótipo, **P3** é acabamento.
 
 ### Navegação e telas que faltam
@@ -229,7 +231,7 @@ Depois desta rodada, em ordem: épico 18 (países ativos e mercado internacional
 
 ## 5. Refinamento final de UI/UX (depois de tudo pronto)
 
-Objetivo: o melhor fluxo de uso, com cada clique levando direto à ação esperada, e uma interface moderna. Feito com as skills `game-ui-ux` e `ui-ux-pro-max`, com screenshots do roteiro de teste em 1900×1000, 1000×620 e 360×640.
+Objetivo: toda visualização simples, prática e rápida, com a mesma ideia do Brasfoot (princípio da seção 1); o melhor fluxo de uso, com cada clique levando direto à ação esperada, e uma interface moderna. Feito com as skills `game-ui-ux` e `ui-ux-pro-max`, com screenshots do roteiro de teste em 1900×1000, 1000×620 e 360×640.
 
 1. **Mapa de fluxos e cliques.** Levantar as jornadas do PRD (UJ-1 a UJ-5) e as tarefas do dia a dia (avançar, escalar, substituir, responder a Caixa, contratar, renovar, ver tabela) e contar os cliques de cada uma. Registrar o caminho atual e o ideal.
 2. **Cada clique, uma ação previsível.**
