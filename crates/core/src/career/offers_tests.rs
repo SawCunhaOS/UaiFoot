@@ -919,6 +919,25 @@ fn demissao_exige_confirmacao_com_a_multa_e_a_cobra_salvo_clausula() -> TestResu
             multa: Money(250_000)
         })
     );
+    // FR-57: a multa sai do patrimonio; sem saldo, recusa com o que falta
+    w.patrimonio.saldo = Money(100_000);
+    let falta = Err(CoreError::SaldoInsuficiente {
+        falta: Money(150_000),
+    });
+    assert_eq!(resignation(&w, USUARIO, true), falta.clone());
+    assert_eq!(
+        apply(
+            &mut w,
+            Command::Enqueue(UserCommand::PedirDemissao { confirmado: true })
+        ),
+        falta.clone().map(|_| crate::Applied::Nothing)
+    );
+    assert_eq!(
+        apply(&mut w, Command::RescindirContrato { contrato: id }),
+        falta.clone().map(|_| crate::Applied::Nothing)
+    );
+    assert!(w.contratos.get(id)?.ativo(w.data));
+    w.patrimonio.saldo = Money(300_000);
     assert_eq!(
         resignation(&w, USUARIO, true),
         Ok(ResignResult::Resigned {
@@ -930,6 +949,14 @@ fn demissao_exige_confirmacao_com_a_multa_e_a_cobra_salvo_clausula() -> TestResu
     }
     let c = *w.contratos.get(id)?;
     assert_eq!((c.end_date, c.buyout_charged), (w.data, Money(250_000)));
+    assert_eq!(w.patrimonio.saldo, Money(50_000));
+    assert_eq!(
+        w.patrimonio.extrato.last().map(|l| (l.origem, l.valor)),
+        Some((
+            crate::OrigemLancamento::MultaRescisoria(ClubId(0)),
+            Money(-250_000)
+        ))
+    );
 
     // multa proporcional ao que falta
     let mut w = mundo(true, ModoJogo::Carreira)?;
@@ -1071,6 +1098,7 @@ fn fila_do_usuario_executa_demissao_e_renovacao_no_dia() -> TestResult {
         1_000_000,
     )?;
     let hoje = w.data;
+    w.patrimonio.saldo = Money(250_000);
     apply(
         &mut w,
         Command::Enqueue(UserCommand::PedirDemissao { confirmado: true }),
@@ -1134,6 +1162,7 @@ fn pedidos_invalidos_sao_recusados_ao_entrar_na_fila() -> TestResult {
         Err(CoreError::AcaoInvalida { .. })
     ));
     // demissao em duplicidade
+    w.patrimonio.saldo = Money(10_000_000);
     let pedir = UserCommand::PedirDemissao { confirmado: true };
     assert!(enfileira(&mut w, pedir.clone()).is_ok());
     assert!(matches!(
@@ -1220,5 +1249,63 @@ fn itens_de_produtores_diferentes_nao_repetem_tmp_no_lote() -> Result<(), CoreEr
         })
         .collect();
     assert_eq!(tmps, [0, 1]);
+    Ok(())
+}
+
+/// FR-57: no dia 1 entra a parcela de cada contrato (clube e selecao); o bonus
+/// da meta cumprida entra uma vez; o saldo nunca fica negativo.
+#[test]
+fn patrimonio_recebe_salario_mensal_e_bonus_uma_vez() -> TestResult {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    w.data = Date::new(2027, 1, 31)?;
+    let clube = contrato_de(
+        &mut w,
+        USUARIO,
+        EmployerKind::Clube(ClubId(0)),
+        730,
+        12_000_001,
+    )?;
+    w.contratos.get_mut(clube)?.goal_bonus = Money(500_000);
+    contrato_de(
+        &mut w,
+        USUARIO,
+        EmployerKind::Selecao(NationId(0)),
+        730,
+        1_200,
+    )?;
+    // fora do dia 1 nada entra
+    for c in crate::comandos_patrimonio(&w) {
+        apply(&mut w, c)?;
+    }
+    assert_eq!(w.patrimonio.saldo, Money(0));
+    w.data = w.data.add_days(1)?;
+    for c in crate::comandos_patrimonio(&w) {
+        apply(&mut w, c)?;
+    }
+    assert_eq!(w.patrimonio.saldo, Money(1_000_000 + 100));
+    assert_eq!(w.patrimonio.extrato_da_temporada(w.season).count(), 2);
+
+    w.relatorios_temporada.insert(USUARIO, relatorio(true));
+    w.data = w.data.add_days(1)?;
+    for _ in 0..2 {
+        for c in crate::comandos_patrimonio(&w) {
+            apply(&mut w, c)?;
+        }
+    }
+    assert_eq!(w.patrimonio.saldo, Money(1_500_000 + 100));
+
+    // debito maior que o saldo: recusado e nada muda
+    let antes = w.patrimonio.clone();
+    assert_eq!(
+        apply(
+            &mut w,
+            Command::LancarPatrimonio {
+                origem: crate::OrigemLancamento::MultaRescisoria(ClubId(0)),
+                valor: Money(-1_500_101),
+            }
+        ),
+        Err(CoreError::SaldoInsuficiente { falta: Money(1) })
+    );
+    assert_eq!(w.patrimonio, antes);
     Ok(())
 }

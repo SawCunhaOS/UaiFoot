@@ -11,10 +11,10 @@ use crate::tactics::{
 };
 use crate::{
     BoardCommentCode, BoardPressureState, Contract, ContractId, Controle, EmployerKind, Ficha,
-    FichaError, ModoJogo, Money, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Termos,
-    data_fim, divisao_do_clube, faixa, multa_de_demissao, partidas_do_usuario, renovacao_aberta,
-    reputacao_inicial, request_resignation, resignation, salario_de, termos_de, validar_ficha,
-    validar_vinculo,
+    FichaError, ModoJogo, Money, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR,
+    OrigemLancamento, Termos, data_fim, divisao_do_clube, faixa, multa_de_demissao,
+    partidas_do_usuario, renovacao_aberta, reputacao_inicial, request_resignation, resignation,
+    salario_de, termos_de, validar_ficha, validar_vinculo,
 };
 use crate::{
     Chave, ClubId, Coach, CoachId, Command, CompetitionId, Confronto, CoreError, EntityId,
@@ -240,6 +240,7 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             let novo = dia.intervir(world, seed, &comando)?;
             world.dia_aberto = Some(Box::new(novo));
         }
+        Command::LancarPatrimonio { origem, valor } => lancar(world, origem, valor)?,
         Command::DefinirEscalacao { clube, escalacao } => {
             check_escalacao(world, clube, &escalacao)?;
             world.clubes.get_mut(clube)?.escalacao = Some(escalacao);
@@ -1367,10 +1368,38 @@ fn rescindir(world: &mut World, contrato: ContractId) -> Result<(), CoreError> {
         });
     }
     let multa = multa_de_demissao(&c, hoje, &world.regras_carreira()?.ofertas);
+    // a multa sai do patrimonio do tecnico do usuario; a da IA so se registra
+    if Some(c.coach_id) == world.tecnico_do_usuario()
+        && multa.0 > 0
+        && let EmployerKind::Clube(clube) = c.employer
+    {
+        lancar(
+            world,
+            OrigemLancamento::MultaRescisoria(clube),
+            Money(-multa.0),
+        )?;
+    }
     let c = world.contratos.get_mut(contrato)?;
     c.end_date = hoje;
     c.buyout_charged = multa;
     c.pressure = BoardPressureState::Normal;
+    Ok(())
+}
+
+/// Soma `valor` ao patrimonio e guarda a linha do extrato; o saldo nunca fica
+/// negativo.
+fn lancar(world: &mut World, origem: OrigemLancamento, valor: Money) -> Result<(), CoreError> {
+    if valor.0 < 0 {
+        crate::exigir_saldo(world, Money(valor.0.saturating_neg()))?;
+    }
+    let p = &mut world.patrimonio;
+    p.saldo = p.saldo.saturating_add(valor);
+    p.extrato.push(crate::Lancamento {
+        data: world.data,
+        temporada: world.season,
+        origem,
+        valor,
+    });
     Ok(())
 }
 

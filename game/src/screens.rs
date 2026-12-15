@@ -2870,6 +2870,52 @@ fn career(p: P, g: &Game, f: &Fonts) {
             }
         });
     });
+    wealth_card(p, c, f);
+}
+
+/// FR-57: saldo pessoal e extrato por temporada (o caixa do clube fica fora).
+fn wealth_card(p: P, c: &Career, f: &Fonts) {
+    let w = c.wealth();
+    sized_card(p, grow()).with_children(|p| {
+        overline(p, f, "Patrimônio");
+        txt(p, &f.mono, 28.0, ui::TEXT, ui::money(w.balance.0));
+        if w.seasons.is_empty() {
+            label(
+                p,
+                f,
+                "Salário e bônus entram todo mês; cursos e multas saem daqui.",
+            );
+        }
+        for (i, t) in w.seasons.iter().take(5).enumerate() {
+            kv(
+                p,
+                f,
+                &format!("Temporada {}", t.season),
+                format!("+{} / {}", ui::money(t.credits.0), ui::money(t.debits.0)),
+            );
+            // o extrato completo so da temporada corrente
+            if i == 0 {
+                for e in t.entries.iter().rev().take(8) {
+                    kv(
+                        p,
+                        f,
+                        wealth_kind(&e.kind),
+                        format!("{} · {}", e.date, ui::money(e.amount.0)),
+                    );
+                }
+            }
+        }
+    });
+}
+
+fn wealth_kind(kind: &str) -> &'static str {
+    match kind {
+        "salarioClube" => "Salário do clube",
+        "salarioSelecao" => "Salário da seleção",
+        "bonusMeta" => "Bônus por meta",
+        "multaRescisoria" => "Multa rescisória",
+        _ => "Lançamento",
+    }
 }
 
 // ================================================================ pre-jogo

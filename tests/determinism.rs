@@ -889,6 +889,7 @@ fn every_mutable_field_has_one_owner() -> TestResult {
         delegacoes: _,
         convocacoes: _,
         dia_aberto: _,
+        patrimonio: _,
     } = world;
     let table: Vec<(Campo, Dono)> = Campo::ALL.iter().map(|&c| (c, c.dono())).collect();
     let club = Dono::Etapa(Stage::Club);
@@ -940,6 +941,7 @@ fn every_mutable_field_has_one_owner() -> TestResult {
             (Campo::SelecaoCargo, Dono::Etapa(Stage::Career)),
             (Campo::Convocacoes, Dono::Etapa(Stage::ComandosDoUsuario)),
             (Campo::DiaAberto, Dono::Etapa(Stage::MatchDay)),
+            (Campo::Patrimonio, Dono::Etapa(Stage::Career)),
         ]
     );
     Ok(())

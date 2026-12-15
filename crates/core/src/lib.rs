@@ -33,6 +33,9 @@ pub use career::{
     renovacao_aberta, reputacao_inicial, request_contract_renewal, request_resignation,
     resignation, salario_de, termos_de, validar_ficha, validar_vinculo,
 };
+pub use career::{
+    Lancamento, OrigemLancamento, Patrimonio, comandos_patrimonio, exigir_saldo, parcela_mensal,
+};
 pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand};
 pub use competitions::{
     AberturaDeLigas, Agenda, Artilheiro, CalendarError, Candidato, Chave, ClubStats,

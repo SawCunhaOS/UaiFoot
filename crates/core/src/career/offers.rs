@@ -94,6 +94,7 @@ impl System for Career {
         )?);
         comandos.extend(delegacoes_da_vespera(world));
         comandos.extend(super::confidence::comandos_convocacao_proprio_clube(world));
+        comandos.extend(super::patrimonio::comandos_patrimonio(world));
         Ok(comandos)
     }
 }
@@ -596,6 +597,10 @@ pub fn resignation(
         motivo: "sem contrato de clube",
     })?;
     let penalty = multa_de_demissao(&c, world.data, &world.regras_carreira()?.ofertas);
+    if confirmed {
+        // a multa sai do patrimonio: sem saldo, o pedido e recusado
+        super::patrimonio::exigir_saldo(world, penalty)?;
+    }
     Ok(if confirmed {
         ResignResult::Resigned {
             penalty_charged: penalty,

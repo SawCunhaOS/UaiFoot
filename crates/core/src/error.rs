@@ -95,6 +95,9 @@ pub enum CoreError {
     InvalidCallup { motivo: &'static str },
     #[error("contador de {kind} esgotado")]
     IdsEsgotados { kind: &'static str },
+    /// O patrimonio do tecnico nao cobre a despesa; `falta` e o que faltou.
+    #[error("carreira.saldo_insuficiente: faltam {falta:?}")]
+    SaldoInsuficiente { falta: crate::Money },
 }
 
 /// Por que a virada de temporada foi recusada; o mundo nao muda.

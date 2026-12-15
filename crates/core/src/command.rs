@@ -8,8 +8,9 @@ use crate::{
     ComandoAoVivo, CompetitionId, ContractId, CoreError, Date, Delegacoes, DiaAberto, EntityId,
     Escalacao, EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent, GameEventKind,
     InboxItem, InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult, Money, NationId,
-    Negociacao, OpcaoAjustavel, Player, PlayerId, PlayerMatchRating, SeasonReport, Stadium,
-    StadiumId, SystemTag, Termos, TmpRef, VacancyReason, VagasContinentais, World,
+    Negociacao, OpcaoAjustavel, OrigemLancamento, Player, PlayerId, PlayerMatchRating,
+    SeasonReport, Stadium, StadiumId, SystemTag, Termos, TmpRef, VacancyReason, VagasContinentais,
+    World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -355,6 +356,12 @@ pub enum Command {
     },
     /// Sobe um junior ao elenco profissional.
     PromoverJunior { clube: ClubId, jogador: PlayerId },
+    /// Lanca no patrimonio do tecnico do usuario; debito que o saldo nao
+    /// cobre e `SaldoInsuficiente`.
+    LancarPatrimonio {
+        origem: OrigemLancamento,
+        valor: Money,
+    },
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -427,6 +434,7 @@ pub enum CommandKindTag {
     AposentarJogador,
     CriarRegen,
     PromoverJunior,
+    LancarPatrimonio,
 }
 
 impl Command {
@@ -498,6 +506,7 @@ impl Command {
             Self::AposentarJogador { .. } => CommandKindTag::AposentarJogador,
             Self::CriarRegen { .. } => CommandKindTag::CriarRegen,
             Self::PromoverJunior { .. } => CommandKindTag::PromoverJunior,
+            Self::LancarPatrimonio { .. } => CommandKindTag::LancarPatrimonio,
         }
     }
 
@@ -566,7 +575,8 @@ impl Command {
             | Self::AdvanceSeason { .. }
             | Self::ArquivarTemporada(_)
             | Self::GravarDiaAberto(_)
-            | Self::Intervir { .. } => 0,
+            | Self::Intervir { .. }
+            | Self::LancarPatrimonio { .. } => 0,
         }
     }
 }

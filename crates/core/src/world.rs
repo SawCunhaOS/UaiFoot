@@ -51,6 +51,7 @@
 //! | `relatorios_temporada`     | etapa `Virada`                                    |
 //! | `contratos[].board_confidence` (so `Set`) | etapa `Virada` (alem dos deltas da `Career`) |
 //! | `historico` e a poda de `partidas`, `ligas` e `chaves` | etapa `Virada`        |
+//! | `patrimonio`               | etapa `Career` (a multa da demissao sai com a rescisao) |
 
 use std::collections::BTreeMap;
 
@@ -65,8 +66,8 @@ use crate::{
     Arena, CallupAssignment, Chave, ClubId, CoachId, CompetitionId, ContractId, Controle,
     CoreError, Date, Delegacoes, DiaAberto, FaseId, FixedSaveOptions, Fixture, GameEvent,
     InboxItem, InboxItemId, InboxKind, InboxStatus, Liga, MatchId, ModoJogo, NameTable, NationId,
-    PlayerId, RefereeId, SaveOptions, SeasonArchive, SeasonReport, Slug, StadiumId, Stage, Sumula,
-    UserCommand, VagasContinentais,
+    Patrimonio, PlayerId, RefereeId, SaveOptions, SeasonArchive, SeasonReport, Slug, StadiumId,
+    Stage, Sumula, UserCommand, VagasContinentais,
 };
 
 /// Uma competicao embutida no mundo. `def` referencia regras e clubes pelo
@@ -143,6 +144,9 @@ pub struct World {
     /// As partidas do dia em andamento ao vivo; so existe entre o `PreMatch` e o
     /// fim de todas, e nunca vai para um save.
     pub dia_aberto: Option<Box<DiaAberto>>,
+    /// Patrimonio pessoal do tecnico do usuario (FR-57); so `apply` grava.
+    #[serde(default)]
+    pub patrimonio: Patrimonio,
 }
 
 impl World {
@@ -303,10 +307,12 @@ pub enum Campo {
     Convocacoes,
     /// As partidas do dia em andamento ao vivo.
     DiaAberto,
+    /// Saldo e extrato do tecnico do usuario.
+    Patrimonio,
 }
 
 impl Campo {
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 43] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -349,6 +355,7 @@ impl Campo {
         Self::SelecaoCargo,
         Self::Convocacoes,
         Self::DiaAberto,
+        Self::Patrimonio,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -382,9 +389,11 @@ impl Campo {
             | Self::Estadios
             | Self::EstadioCapacidade => Dono::Etapa(Stage::Club),
             Self::InboxExpiracao => Dono::Etapa(Stage::DayReport),
-            Self::Contratos | Self::ClubeTecnico | Self::InboxProposta | Self::SelecaoCargo => {
-                Dono::Etapa(Stage::Career)
-            }
+            Self::Contratos
+            | Self::ClubeTecnico
+            | Self::InboxProposta
+            | Self::SelecaoCargo
+            | Self::Patrimonio => Dono::Etapa(Stage::Career),
             Self::Temporada
             | Self::CompeticaoVirada
             | Self::Conmebol

@@ -558,6 +558,11 @@ impl Career {
         self.session.send(UserCommand::DefinirOpcao(o)).map_err(err)
     }
 
+    /// Saldo e extrato por temporada do patrimonio do tecnico (FR-57).
+    pub fn wealth(&self) -> uaifoot_engine::views::career::CoachWealthDto {
+        uaifoot_engine::views::career::wealth_view(&self.session.sim_state().world)
+    }
+
     pub fn career_view(&self) -> uaifoot_engine::CarreiraView {
         uaifoot_engine::carreira_view(&self.session.sim_state().world)
     }
