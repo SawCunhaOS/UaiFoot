@@ -283,6 +283,9 @@ pub enum InboxKind {
     /// Taxa anual da licenca sem saldo: a licenca fica suspensa ate o
     /// pagamento, avisado com prazo.
     TaxaLicenca,
+    /// FR-53: o cargo recusou a candidatura; a `proposta` (ja processada)
+    /// leva o clube.
+    CandidaturaRecusada,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]

@@ -40,6 +40,35 @@ pub struct RegrasCarreira {
     /// Premios mensais e anuais (Story 14.3).
     #[serde(default)]
     pub premios: PremiosRules,
+    /// Candidatura a vagas abertas (FR-53).
+    #[serde(default)]
+    pub candidatura: CandidaturaRules,
+}
+
+/// Candidatura a vagas abertas de clube e selecao (FR-53).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct CandidaturaRules {
+    /// Dias que a vaga fica aberta a candidatura antes de a IA a preencher;
+    /// `0` = a IA contrata no dia.
+    pub espera_dias: u16,
+    /// Pontos de reputacao que cada titulo da carreira soma a candidatura.
+    pub bonus_por_titulo: u16,
+    /// Pontos de reputacao que cada premio do tecnico soma.
+    pub bonus_por_premio: u16,
+    /// Dias que o aviso de recusa fica na Caixa de entrada.
+    pub aviso_prazo_dias: u16,
+}
+
+impl Default for CandidaturaRules {
+    fn default() -> Self {
+        Self {
+            espera_dias: 0,
+            bonus_por_titulo: 200,
+            bonus_por_premio: 100,
+            aviso_prazo_dias: 7,
+        }
+    }
 }
 
 /// Premios de tecnicos, clubes, paises e jogadores (Story 14.3, FR-34). Tudo

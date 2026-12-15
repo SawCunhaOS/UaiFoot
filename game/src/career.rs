@@ -647,6 +647,48 @@ impl Career {
         uaifoot_engine::views::historico_carreira_view(&self.session.sim_state().world)
     }
 
+    /// FR-53: os cargos vagos, `(clube, nome, selecao, desde dd/mm/aaaa)`.
+    pub fn vacancies(&self) -> Vec<(u32, String, bool, String)> {
+        let w = &self.session.sim_state().world;
+        uaifoot_engine::vagas_abertas(w)
+            .into_iter()
+            .map(|v| {
+                let nome = w
+                    .clubes
+                    .get(v.clube)
+                    .ok()
+                    .and_then(|c| w.nomes.get(c.nome).ok())
+                    .unwrap_or("?")
+                    .to_owned();
+                let d = v.desde;
+                (
+                    v.clube.0,
+                    nome,
+                    matches!(v.cargo, uaifoot_engine::EmployerKind::Selecao(_)),
+                    format!("{:02}/{:02}/{}", d.day(), d.month(), d.year()),
+                )
+            })
+            .collect()
+    }
+
+    /// FR-53: candidata-se a vaga do clube (ou da selecao) `clube`.
+    pub fn apply_vacancy(&mut self, clube: u32) -> Res<()> {
+        let w = &self.session.sim_state().world;
+        let vaga = uaifoot_engine::vagas_abertas(w)
+            .into_iter()
+            .find(|v| v.clube.0 == clube)
+            .ok_or_else(|| "A vaga já foi preenchida.".to_owned())?;
+        self.session
+            .send(UserCommand::Candidatar(vaga.cargo))
+            .map(|_| ())
+            .map_err(|e| match e {
+                uaifoot_engine::EngineError::Core(uaifoot_engine::CoreError::AcaoInvalida {
+                    motivo,
+                }) => format!("Candidatura não enviada: {motivo}."),
+                e => err(e),
+            })
+    }
+
     /// Os seis atributos da ficha do tecnico do usuario (Story 14.1).
     pub fn coach_attrs(&self) -> Option<[(&'static str, u8); 6]> {
         let w = &self.session.sim_state().world;

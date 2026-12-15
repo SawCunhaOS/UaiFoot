@@ -642,6 +642,14 @@ fn check_user_command(
             }
             Ok(())
         }
+        UserCommand::Candidatar(cargo) => {
+            if anteriores.contains(&UserCommand::Candidatar(*cargo)) {
+                return Err(CoreError::AcaoInvalida {
+                    motivo: "candidatura ja na fila",
+                });
+            }
+            crate::career::candidatura::candidatura(world, *cargo).map(|_| ())
+        }
         UserCommand::InscreverCurso => {
             if anteriores
                 .iter()

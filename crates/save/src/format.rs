@@ -401,6 +401,7 @@ mod tests {
                 licenca: Default::default(),
                 evolucao: Default::default(),
                 premios: Default::default(),
+                candidatura: Default::default(),
             },
             clubes: RegrasClube {
                 estrangeiros_por_partida: 5,

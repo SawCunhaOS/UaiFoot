@@ -1888,6 +1888,18 @@ fn inbox_text(c: &Career, item: &InboxItemDto) -> (&'static str, String) {
                 fmt_date(&item.deadline)
             ),
         ),
+        InboxKindDto::CandidaturaRecusada => (
+            "Candidatura recusada",
+            item.offer
+                .as_ref()
+                .map(|o| {
+                    format!(
+                        "{} preferiu outro nome. Reputação, licença e títulos pesam na escolha.",
+                        o.club.name
+                    )
+                })
+                .unwrap_or_default(),
+        ),
         #[allow(unreachable_patterns)]
         _ => ("Aviso", "Há uma novidade para você.".into()),
     }
@@ -3213,6 +3225,7 @@ fn career(p: P, g: &Game, f: &Fonts) {
         });
     });
     attrs_card(p, c, f);
+    vacancies_card(p, c, f);
     awards_card(p, c, f);
     history_card(p, c, f);
     license_card(p, c, f);
@@ -3283,6 +3296,44 @@ fn history_card(p: P, c: &Career, f: &Fonts) {
                     label(p, f, format!("Prêmios: {}", nomes.join(", ")));
                 }
             }
+        }
+    });
+}
+
+/// FR-53: os cargos vagos e a candidatura.
+fn vacancies_card(p: P, c: &Career, f: &Fonts) {
+    let vagas = c.vacancies();
+    sized_card(p, grow()).with_children(|p| {
+        overline(p, f, "Vagas abertas");
+        if vagas.is_empty() {
+            label(
+                p,
+                f,
+                "Nenhum cargo vago agora. Demissões abrem vagas ao longo da temporada.",
+            );
+            return;
+        }
+        label(
+            p,
+            f,
+            "A resposta depende da sua reputação, da licença e do histórico de títulos e prêmios.",
+        );
+        for (id, nome, selecao, desde) in vagas.iter().take(10) {
+            p.spawn(row(10)).with_children(|p| {
+                if *selecao {
+                    pill(p, f, "Seleção", ui::WARN);
+                }
+                browse::club_link(p, f, *id, nome);
+                label(p, f, format!("vaga desde {desde}"));
+                button(
+                    p,
+                    f,
+                    Kind::Chip,
+                    "Candidatar-se",
+                    Action::ApplyVacancy(*id),
+                    None,
+                );
+            });
         }
     });
 }

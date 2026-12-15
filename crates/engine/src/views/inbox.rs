@@ -63,6 +63,7 @@ pub enum InboxKindDto {
     ConviteSelecao,
     Convocacao,
     TaxaLicenca,
+    CandidaturaRecusada,
 }
 
 /// Estado do item; `Queued` = resposta ja na fila, so falta o dia rodar.
@@ -153,7 +154,8 @@ fn label_key(tipo: InboxKind, opcao: u8) -> &'static str {
             InboxKind::Diretoria
             | InboxKind::Contrato
             | InboxKind::Delegacao
-            | InboxKind::TaxaLicenca,
+            | InboxKind::TaxaLicenca
+            | InboxKind::CandidaturaRecusada,
             0,
         ) => "acknowledge",
         (InboxKind::Convocacao, 0) => "callup",
@@ -235,6 +237,7 @@ pub fn inbox_dto(state: Option<&SimState>) -> InboxViewDto {
                     InboxKind::ConviteSelecao => InboxKindDto::ConviteSelecao,
                     InboxKind::Convocacao => InboxKindDto::Convocacao,
                     InboxKind::TaxaLicenca => InboxKindDto::TaxaLicenca,
+                    InboxKind::CandidaturaRecusada => InboxKindDto::CandidaturaRecusada,
                 },
                 created_on: format_date(i.criado_em),
                 deadline: format_date(i.prazo),

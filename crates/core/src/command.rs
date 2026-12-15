@@ -5,12 +5,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Attributes, Atuacao, BoardPressureState, CallupAssignment, ClubId, Coach, CoachId,
-    ComandoAoVivo, CompetitionId, ContractId, CoreError, Date, Delegacoes, DiaAberto, EntityId,
-    Escalacao, EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent, GameEventKind,
-    InboxItem, InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult, Money, NationId,
-    Negociacao, OpcaoAjustavel, OrigemLancamento, Player, PlayerId, PlayerMatchRating, Premio,
-    SeasonReport, Stadium, StadiumId, SystemTag, TaxaPendente, TemporadaCarreira, Termos, TmpRef,
-    VacancyReason, VagasContinentais, World,
+    ComandoAoVivo, CompetitionId, ContractId, CoreError, Date, Delegacoes, DiaAberto, EmployerKind,
+    EntityId, Escalacao, EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent,
+    GameEventKind, InboxItem, InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult,
+    Money, NationId, Negociacao, OpcaoAjustavel, OrigemLancamento, Player, PlayerId,
+    PlayerMatchRating, Premio, SeasonReport, Stadium, StadiumId, SystemTag, TaxaPendente,
+    TemporadaCarreira, Termos, TmpRef, VacancyReason, VagasContinentais, World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -76,6 +76,9 @@ pub enum UserCommand {
     /// Story 14.2: inscreve o tecnico no curso da proxima licenca, pago do
     /// patrimonio. Variante nova vai no fim.
     InscreverCurso,
+    /// FR-53: candidata o tecnico ao cargo vago; a resposta chega na Caixa de
+    /// entrada.
+    Candidatar(EmployerKind),
 }
 
 /// Entidade existente ou criada antes no mesmo lote pelo mesmo [`SystemTag`].

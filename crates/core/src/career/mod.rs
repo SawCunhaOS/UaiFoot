@@ -1,6 +1,7 @@
 //! Carreira do tecnico.
 
 pub mod ai_coaches;
+pub mod candidatura;
 pub mod confidence;
 pub mod experiencia;
 pub mod historico;
@@ -12,6 +13,7 @@ pub mod ranking;
 pub mod season_eval;
 
 pub use ai_coaches::{generate_replacement_coach, run_ai_coach_carousel};
+pub use candidatura::{VagaAberta, candidatura, vagas_abertas};
 pub use confidence::{OPCAO_CIENTE, comandos_confianca};
 pub use experiencia::{Campanha, campanha, campanhas, comandos_evolucao};
 pub use historico::TemporadaCarreira;

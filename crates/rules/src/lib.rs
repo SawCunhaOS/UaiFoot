@@ -11,10 +11,10 @@ pub mod laws;
 pub mod player_rules;
 
 pub use career_rules::{
-    AvaliacaoRules, BoardProfile, CbfRankingRules, CoachRankingWeights, ConfiancaRules,
-    EvolucaoRules, FaixaDivisao, IaRules, LicencaRules, OfertasRules, PesosAtributos, PesosLicenca,
-    PesosPassado, PremiosRules, RegrasCarreira, ReputacaoInicialRules, SelecaoRules,
-    ValorPorLicenca,
+    AvaliacaoRules, BoardProfile, CandidaturaRules, CbfRankingRules, CoachRankingWeights,
+    ConfiancaRules, EvolucaoRules, FaixaDivisao, IaRules, LicencaRules, OfertasRules,
+    PesosAtributos, PesosLicenca, PesosPassado, PremiosRules, RegrasCarreira,
+    ReputacaoInicialRules, SelecaoRules, ValorPorLicenca,
 };
 pub use club_rules::RegrasClube;
 pub use competition::{

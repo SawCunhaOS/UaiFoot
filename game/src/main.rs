@@ -142,6 +142,8 @@ pub enum Action {
     Back,
     /// Story 14.2: inscreve no curso da proxima licenca.
     EnrollCourse,
+    /// FR-53: candidata-se a vaga aberta do clube (ou da selecao) `id`.
+    ApplyVacancy(u32),
 }
 
 /// Campo de texto do assistente.
@@ -644,6 +646,20 @@ impl Game {
                     Some(Ok(())) => {
                         self.toast = Some((
                             "Inscrição feita: o curso começa no próximo dia.".into(),
+                            3.0,
+                        ));
+                        self.dirty = true;
+                    }
+                    None => {}
+                }
+            }
+            Action::ApplyVacancy(clube) => {
+                let r = self.career.as_mut().map(|c| c.apply_vacancy(clube));
+                match r {
+                    Some(Err(e)) => self.fail(e),
+                    Some(Ok(())) => {
+                        self.toast = Some((
+                            "Candidatura enviada: a resposta chega na Caixa de entrada.".into(),
                             3.0,
                         ));
                         self.dirty = true;
