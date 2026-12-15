@@ -7,6 +7,7 @@
 //! `p:<n>` clica no n-esimo jogador da Tatica (titulares primeiro, depois reservas).
 //! `o:<col>` clica no titulo da coluna da tabela; `t:<texto>` filtra por nome.
 //! `C` abre a ficha do 1o tecnico do ranking; `M:<n>` a da n-esima competicao do clube.
+//! `m:<n>` marca o n-esimo do elenco para comparar.
 //! `O:<n>` escolhe o n-esimo titular para sair na troca ao vivo.
 
 use bevy::prelude::*;
@@ -189,6 +190,18 @@ fn run(
             }
         }
         "o" => game.handle(Action::Sort(arg.parse().unwrap_or(0))),
+        // `m:<n>`: marca o n-esimo profissional do elenco para comparar
+        "m" => {
+            let id = game.career.as_ref().and_then(|c| {
+                let v = c.squad()?;
+                v.professionals
+                    .get(arg.parse::<usize>().ok()?)
+                    .map(|p| p.id)
+            });
+            if let Some(id) = id {
+                game.handle(Action::Compare(id));
+            }
+        }
         // `O:<n>`: na troca ao vivo, escolhe o n-esimo titular para sair
         "O" => {
             let id = game.career.as_ref().and_then(|c| {

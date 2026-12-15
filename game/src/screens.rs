@@ -76,6 +76,9 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
     if let Some(id) = g.drawer {
         player_drawer(p, g, f, id);
     }
+    if let [a, b] = g.compare[..] {
+        compare_overlay(p, g, f, a, b);
+    }
     if g.help {
         help_overlay(p, f);
     }
@@ -2656,8 +2659,18 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
         .with_children(|p| {
             p.spawn(spaced(8)).with_children(|p| {
                 overline(p, f, "Ficha do jogador");
-                let esc = Some((KeyCode::Escape, "Esc"));
-                button(p, f, Kind::Chip, "Fechar", Action::Dismiss, esc);
+                p.spawn(row(6)).with_children(|p| {
+                    let (t, k) = if g.compare.contains(&id) {
+                        ("Comparando", Kind::ChipOn)
+                    } else if g.compare.is_empty() {
+                        ("Comparar", Kind::Chip)
+                    } else {
+                        ("Comparar com o marcado", Kind::Chip)
+                    };
+                    button(p, f, k, t, Action::Compare(id), Some((KeyCode::KeyM, "M")));
+                    let esc = Some((KeyCode::Escape, "Esc"));
+                    button(p, f, Kind::Chip, "Fechar", Action::Dismiss, esc);
+                });
             });
             p.spawn(row(12)).with_children(|p| {
                 let num = v.shirt_number.map(|n| n.to_string()).unwrap_or("–".into());
@@ -2728,6 +2741,135 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
                         });
                     }
                 });
+            }
+        });
+    });
+}
+
+/// Dois jogadores lado a lado (story 21-1): o maior valor de cada linha em
+/// destaque e com seta, para nao depender so da cor.
+fn compare_overlay(p: P, g: &Game, f: &Fonts, a: u32, b: u32) {
+    let Some(c) = &g.career else { return };
+    let (Some(x), Some(y)) = (c.player(a), c.player(b)) else {
+        return;
+    };
+    p.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            width: Val::Percent(100.0),
+            height: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        BackgroundColor(Color::BLACK.with_alpha(0.6)),
+        GlobalZIndex(21),
+        Action::Dismiss,
+    ))
+    .with_children(|p| {
+        sized_card(
+            p,
+            Node {
+                width: px(640),
+                max_height: Val::Percent(92.0),
+                overflow: Overflow::scroll_y(),
+                row_gap: px(4),
+                ..card_node()
+            },
+        )
+        .insert((
+            Scrollable,
+            ScrollPosition(Vec2::new(0.0, g.scroll)),
+            Action::Noop,
+        ))
+        .with_children(|p| {
+            p.spawn(spaced(8)).with_children(|p| {
+                overline(p, f, "Comparar jogadores");
+                let esc = Some((KeyCode::Escape, "Esc"));
+                button(p, f, Kind::Chip, "Fechar", Action::Dismiss, esc);
+            });
+            let line = |p: P, k: &str, va: String, vb: String, na: i32, nb: i32, bold: bool| {
+                p.spawn((
+                    Node {
+                        padding: UiRect::axes(px(6), px(3)),
+                        border: UiRect::top(px(1)),
+                        ..row(8)
+                    },
+                    BorderColor::all(ui::BORDER.with_alpha(0.5)),
+                ))
+                .with_children(|p| {
+                    p.spawn(cell(0.0)).with_children(|p| {
+                        let font = if bold { &f.bold } else { &f.regular };
+                        txt(p, font, 14.0, ui::MUTED, k.to_owned());
+                    });
+                    for (v, me, other) in [(va, na, nb), (vb, nb, na)] {
+                        p.spawn(cell(150.0)).with_children(|p| {
+                            let (color, t) = if me > other {
+                                (ui::ACCENT, format!("{v} ▲"))
+                            } else {
+                                (ui::TEXT, v)
+                            };
+                            txt(p, &f.mono, 14.0, color, t);
+                        });
+                    }
+                });
+            };
+            p.spawn(row(8)).with_children(|p| {
+                p.spawn(cell(0.0));
+                for v in [&x, &y] {
+                    p.spawn(Node {
+                        width: px(150),
+                        ..col(0)
+                    })
+                    .with_children(|p| {
+                        txt(p, &f.bold, 15.0, ui::TEXT, v.name.clone());
+                        let club = v
+                            .club
+                            .as_ref()
+                            .map_or("Sem clube".into(), |c| c.name.clone());
+                        label(p, f, format!("{} · {club}", v.pos));
+                    });
+                }
+            });
+            let n = |v: u8| v.to_string();
+            line(
+                p,
+                "Força",
+                n(x.overall),
+                n(y.overall),
+                x.overall.into(),
+                y.overall.into(),
+                true,
+            );
+            // mais novo nao e "melhor": sem destaque na idade
+            line(p, "Idade", n(x.age), n(y.age), 0, 0, false);
+            for (k, va, vb) in [
+                ("Condição", x.condition, y.condition),
+                ("Moral", x.morale, y.morale),
+                ("Forma", x.form, y.form),
+            ] {
+                line(
+                    p,
+                    k,
+                    format!("{va}%"),
+                    format!("{vb}%"),
+                    va.into(),
+                    vb.into(),
+                    false,
+                );
+            }
+            for (ga, gb) in x.attribute_groups.iter().zip(&y.attribute_groups) {
+                for (aa, ab) in ga.attributes.iter().zip(&gb.attributes) {
+                    line(
+                        p,
+                        attr_name(&aa.key),
+                        n(aa.value),
+                        n(ab.value),
+                        aa.value.into(),
+                        ab.value.into(),
+                        false,
+                    );
+                }
             }
         });
     });
@@ -2836,6 +2978,7 @@ fn squad(p: P, g: &Game, f: &Fonts) {
                 ("CONDIÇÃO", 150.0, true),
                 ("MORAL", 60.0, true),
                 ("SITUAÇÃO", 110.0, false),
+                ("COMPARAR", 86.0, false),
             ],
         );
         if rows.is_empty() {
@@ -2887,6 +3030,15 @@ fn squad(p: P, g: &Game, f: &Fonts) {
                 });
                 p.spawn(cell(110.0))
                     .with_children(|p| status_pill(p, f, &pl.status_tag));
+                p.spawn(cell(86.0)).with_children(|p| {
+                    let on = g.compare.contains(&pl.id);
+                    let (k, t) = if on {
+                        (Kind::ChipOn, "×")
+                    } else {
+                        (Kind::Chip, "+")
+                    };
+                    button(p, f, k, t, Action::Compare(pl.id), None);
+                });
             });
         }
     });

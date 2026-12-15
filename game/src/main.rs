@@ -156,6 +156,8 @@ pub enum Action {
     SkipGoal,
     /// Uma troca da escalacao indicada pelo auxiliar (sai, entra).
     SwapLineup(u32, u32),
+    /// Marca (ou desmarca) o jogador para comparar.
+    Compare(u32),
 }
 
 /// Campo de texto do assistente.
@@ -403,6 +405,8 @@ pub struct Game {
     pub history: Vec<Place>,
     /// Modal "Avançando…" aberto.
     pub advancing: Option<Advancing>,
+    /// Jogadores marcados para comparar (story 21-1); com 2, abre o quadro.
+    pub compare: Vec<u32>,
 }
 
 /// Uma tela e a ficha que ela mostrava.
@@ -632,6 +636,9 @@ impl Game {
                 if self.advancing.take().is_some() {
                     self.auto = false;
                 }
+                if self.compare.len() == 2 {
+                    self.compare.clear();
+                }
                 self.confirm = None;
                 self.confirm_delete = None;
                 self.drawer = None;
@@ -818,6 +825,22 @@ impl Game {
             Action::Noop => {}
             Action::SkipGoal => self.live.goal_flash = 0.0,
             Action::SwapLineup(a, b) => self.swap_lineup(a, b),
+            Action::Compare(id) => {
+                if let Some(i) = self.compare.iter().position(|&x| x == id) {
+                    self.compare.remove(i);
+                } else {
+                    // ponytail: dois por vez, como pede a story; o mais antigo sai
+                    if self.compare.len() == 2 {
+                        self.compare.remove(0);
+                    }
+                    self.compare.push(id);
+                }
+                if self.compare.len() == 2 {
+                    self.drawer = None;
+                } else if self.compare.len() == 1 {
+                    self.ok("Marcado. Escolha o segundo jogador para comparar.");
+                }
+            }
             Action::ClubDivision(d) => self.club_division = d,
             Action::Search => {
                 if self.search.take().is_none() {
@@ -1163,6 +1186,7 @@ fn main() {
             competition: None,
             history: Vec::new(),
             advancing: None,
+            compare: Vec::new(),
         })
         .add_plugins(playtest::plugin)
         .add_systems(Startup, setup)
@@ -1318,7 +1342,8 @@ fn hotkeys(
         || game.drawer.is_some()
         || game.search.is_some()
         || game.help
-        || game.advancing.is_some();
+        || game.advancing.is_some()
+        || game.compare.len() == 2;
     if let Some((_, a)) = buttons.iter().find(|(h, a)| {
         keys.just_pressed(h.0)
             && (!modal
