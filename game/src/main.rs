@@ -1046,6 +1046,9 @@ impl Game {
                     Pc::IniciarObra { .. } => "Obra pedida: começa no mesmo dia.",
                     Pc::ResponderPatrocinio { .. } => "Resposta ao patrocinador enviada.",
                     Pc::RescindirPatrocinio { .. } => "Rescisão pedida: a multa sai do caixa.",
+                    Pc::CriarTorneio { .. } => {
+                        "Torneio criado: os convidados aceitaram e os jogos entram no calendário."
+                    }
                 };
                 if let Some(c) = &mut self.career {
                     let r = c

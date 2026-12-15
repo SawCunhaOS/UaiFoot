@@ -317,3 +317,41 @@ fn my_club_prices_works_and_sponsors_end_to_end() -> TestResult {
     assert!(!metas_de_patrocinio(&s.sim_state().world).is_empty());
     Ok(())
 }
+
+#[test]
+fn fr60_a_friendly_knockout_tournament_runs_to_a_champion() -> TestResult {
+    let mut s = jogo()?;
+    let w = &s.sim_state().world;
+    // pontos corridos com 3 e mata-mata com 4; mata-mata com 3 nao existe
+    assert!(proposta_torneio(w, 3, false).is_some());
+    assert!(proposta_torneio(w, 3, true).is_none());
+    let pedido = proposta_torneio(w, 4, true).ok_or("sem data para o torneio")?;
+    let PedidoClube::CriarTorneio { inicio, .. } = pedido else {
+        return Err("pedido errado".into());
+    };
+    s.send(UserCommand::Clube(pedido.clone()))?;
+    // um so torneio por vez
+    assert!(s.send(UserCommand::Clube(pedido)).is_err());
+    for _ in 0..40 {
+        if let crate::AdvanceOutcome::PreMatch(_) = s.advance()? {
+            s.pular_partida()?;
+        }
+        if torneio_view(&s.sim_state().world).is_some_and(|t| t.campeao.is_some()) {
+            break;
+        }
+    }
+    let w = &s.sim_state().world;
+    let t = torneio_view(w).ok_or("sem torneio")?;
+    assert!(t.mata_mata);
+    assert_eq!(t.jogos.len(), 3, "semifinais e final");
+    assert_eq!(t.jogos[0].data, inicio);
+    assert!(t.jogos.iter().all(|j| j.placar.is_some()));
+    assert!(t.campeao.is_some());
+    // amistoso: nada em tabela de competicao
+    let ids = &w.gestao.torneios[0].partidas;
+    assert!(
+        ids.iter()
+            .all(|&id| w.partidas.get(id).is_ok_and(|f| f.fase.is_none()))
+    );
+    Ok(())
+}
