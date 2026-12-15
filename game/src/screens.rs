@@ -1383,6 +1383,11 @@ fn title(p: P, g: &Game, f: &Fonts) {
 }
 
 fn input_box(p: P, f: &Fonts, value: &str, focused: bool, field: Field) {
+    input_box_act(p, f, value, focused, Action::WizFocus(field));
+}
+
+/// [`input_box`] cujo clique dispara `action`.
+fn input_box_act(p: P, f: &Fonts, value: &str, focused: bool, action: Action) {
     p.spawn((
         Node {
             width: Val::Percent(100.0),
@@ -1398,7 +1403,7 @@ fn input_box(p: P, f: &Fonts, value: &str, focused: bool, field: Field) {
             hover: ui::ELEVATED(),
         },
         bevy::picking::hover::Hovered::default(),
-        Action::WizFocus(field),
+        action,
     ))
     .with_children(|p| {
         txt(p, &f.regular, 16.0, ui::TEXT(), value.to_owned());

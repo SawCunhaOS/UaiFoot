@@ -15,7 +15,7 @@ pub use uaifoot_pack::Files as PackFiles;
 pub use uaifoot_pack::MAX_UNPACKED_BYTES as MAX_PACK_BYTES;
 pub use uaifoot_pack::rules::{EntrySource, StageDef, Tiebreaker, Turnos, ZoneDef, ZoneKind};
 /// Registros como estao nos fontes: referencias pelo `id` textual.
-pub use uaifoot_pack::schema::{Clube as ClubeFonte, Jogador as JogadorFonte};
+pub use uaifoot_pack::schema::{Clube as ClubeFonte, Jogador as JogadorFonte, Uniforme};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PackSummary {
@@ -246,6 +246,13 @@ impl PackEditor {
 
     pub fn competicao(&self, id: &str) -> Option<&CompetitionDef> {
         self.competicoes.get(id)
+    }
+
+    /// Idade no ano do pack (a data do manifesto, que esta no `pack_id`).
+    pub fn idade(&self, j: &JogadorFonte) -> Option<i32> {
+        let ano = |s: &str| s.get(..4)?.parse::<i32>().ok();
+        let base = ano(self.origem.split_once('@')?.1)?;
+        Some(base - ano(&j.nascimento)?)
     }
 
     /// `(id, nome)` dos estadios, para o seletor do clube.
@@ -524,6 +531,7 @@ fn invalido(path: &str, e: impl std::fmt::Display) -> EngineError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use uaifoot_pack::schema::TraitId;
 
     type R = Result<(), Box<dyn std::error::Error>>;
 
@@ -559,6 +567,118 @@ mod tests {
         assert!(build_pack(&files).is_err());
         let grande = vec![0; (MAX_PACK_BYTES + 1) as usize];
         assert!(PackEditor::open(&grande).is_err());
+        Ok(())
+    }
+
+    fn goleiros(ed: &PackEditor, clube: &str) -> Vec<String> {
+        ed.clube(clube)
+            .map(|c| {
+                let gol = c
+                    .profissionais
+                    .iter()
+                    .filter(|j| natural(j) == Some(Position::Gol));
+                gol.map(|j| j.id.clone()).collect()
+            })
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn edita_clube_e_jogador_sem_mudar_ids() -> R {
+        let mut ed = editor()?;
+        let mut c = ed.clube("monte-farol").cloned().ok_or("clube")?;
+        c.nome = "Farol do Monte".into();
+        c.estado = Some("MG".into());
+        assert_eq!(ed.edit(PackEdit::Clube(c))?, "monte-farol");
+        assert_eq!(
+            ed.clube("monte-farol").map(|c| c.nome.as_str()),
+            Some("Farol do Monte")
+        );
+        assert_eq!(ed.problema(), None);
+
+        // atributo fora de 1..=99: entra, vira o problema e bloqueia exportar
+        let id = goleiros(&ed, "monte-farol")[0].clone();
+        let (_, j, _) = ed.jogador(&id).ok_or("jogador")?;
+        let mut j = j.clone();
+        j.atributos.tecnicos.passe = 0;
+        let edit = |j: JogadorFonte| PackEdit::Jogador {
+            clube: "monte-farol".into(),
+            junior: false,
+            jogador: j,
+        };
+        ed.edit(edit(j.clone()))?;
+        assert!(ed.problema().is_some_and(|e| e.contains(&id)));
+        assert!(ed.exportar().is_err());
+        j.atributos.tecnicos.passe = 50;
+        // 3 caracteristicas: o maximo e 2
+        let catalogo = ed.caracteristicas();
+        j.caracteristicas = catalogo.iter().take(3).cloned().map(TraitId).collect();
+        ed.edit(edit(j.clone()))?;
+        assert!(ed.problema().is_some());
+        j.caracteristicas.truncate(2);
+        ed.edit(edit(j))?;
+        assert_eq!(ed.problema(), None);
+
+        // registro que nao existe: recusado sem mudar nada
+        let fantasma = PackEdit::RemoverJogador {
+            id: "nao-existe".into(),
+        };
+        assert!(ed.edit(fantasma).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn elenco_minimo_e_transferencia() -> R {
+        let mut ed = editor()?;
+        let gols = goleiros(&ed, "monte-farol");
+        // leva goleiros para outro clube ate faltar no de origem
+        for id in &gols {
+            let (_, j, _) = ed.jogador(id).ok_or("jogador")?;
+            let jogador = j.clone();
+            ed.edit(PackEdit::Jogador {
+                clube: "porto-zimbro".into(),
+                junior: false,
+                jogador,
+            })?;
+        }
+        assert!(goleiros(&ed, "monte-farol").is_empty());
+        assert_eq!(goleiros(&ed, "porto-zimbro").len(), gols.len() * 2);
+        let erro = ed.problema().ok_or("devia faltar goleiro")?;
+        assert!(
+            erro.contains("monte-farol") && erro.contains("GOL"),
+            "{erro}"
+        );
+        assert!(ed.exportar().is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn criar_gera_slug_estavel_e_pack_valido() -> R {
+        let mut ed = editor()?;
+        assert_eq!(
+            ed.edit(PackEdit::NovoClube {
+                nome: "Novo Clube".into()
+            })?,
+            "novo-clube"
+        );
+        assert_eq!(
+            ed.edit(PackEdit::NovoClube {
+                nome: " novo  clube! ".into()
+            })?,
+            "novo-clube-2"
+        );
+        assert_eq!(ed.problema(), None);
+        let novo = |nome: &str| PackEdit::NovoJogador {
+            clube: "novo-clube".into(),
+            nome: nome.into(),
+            posicao: Position::Ca,
+        };
+        assert_eq!(ed.edit(novo("Zé Gol"))?, "jog-ze-gol");
+        assert_eq!(ed.edit(novo("Ze Gol"))?, "jog-ze-gol-2");
+        assert!(ed.edit(novo("  ")).is_err());
+        assert_eq!(ed.problema(), None);
+        let (_, j, _) = ed.jogador("jog-ze-gol").ok_or("criado")?;
+        assert_eq!(natural(j), Some(Position::Ca));
+        assert!(ed.idade(j).is_some());
         Ok(())
     }
 

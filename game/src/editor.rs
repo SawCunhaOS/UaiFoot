@@ -1,9 +1,9 @@
 //! Editor de packs (épico 15): o estado da tela e as ações. Busca, edição e
 //! validação são do motor ([`PackEditor`]); aqui só se escolhe o que pedir.
 
-use uaifoot_engine::PackEditor;
+use uaifoot_engine::{Familiarity, PackEdit, PackEditor, Position, TraitId, Uniforme};
 
-use crate::{Game, Screen, career};
+use crate::{Field, Game, Screen, career};
 
 /// Linhas por página nas listas.
 pub const PAGE: usize = 40;
@@ -20,6 +20,9 @@ pub struct EditorState {
     /// `id` do registro aberto no detalhe.
     pub sel: Option<String>,
     pub page: usize,
+    /// Nome sendo digitado e o `id` de quem ele renomeia.
+    pub text: String,
+    pub renaming: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -32,9 +35,30 @@ pub enum Ed {
     Pick(u8, String),
     /// Página anterior (`-1`) ou seguinte (`1`).
     Page(i8),
+    /// Começa a digitar o nome do registro `id`.
+    Rename(String, String),
+    /// Aplica o nome digitado.
+    CommitName,
+    NewClub,
+    Edit(String, Op),
 }
 
 impl Game {
+    /// Manda a edição ao motor; o erro do pack aparece na tela, a recusa no aviso.
+    fn apply_edit(&mut self, e: PackEdit) -> Option<String> {
+        let ed = self.editor.ed.as_mut()?;
+        match ed.edit(e) {
+            Ok(id) => {
+                self.dirty = true;
+                Some(id)
+            }
+            Err(e) => {
+                self.fail(format!("Edição recusada: {e}"));
+                None
+            }
+        }
+    }
+
     pub(crate) fn editor_act(&mut self, a: Ed) {
         let st = &mut self.editor;
         match a {
@@ -78,6 +102,204 @@ impl Game {
             Ed::Page(d) => {
                 st.page = st.page.saturating_add_signed(isize::from(d)).min(10_000);
             }
+            Ed::Rename(id, atual) => {
+                st.renaming = Some(id);
+                st.text = atual;
+                self.wizard.focus = Some(Field::EdName);
+            }
+            Ed::CommitName => {
+                let (Some(ed), Some(id)) = (&st.ed, st.renaming.take()) else {
+                    return;
+                };
+                let nome = st.text.trim().to_owned();
+                let edit = match st.tab {
+                    0 => ed.clube(&id).cloned().map(|mut c| {
+                        c.nome = nome;
+                        PackEdit::Clube(c)
+                    }),
+                    1 => ed.jogador(&id).map(|(c, j, junior)| {
+                        let mut jogador = j.clone();
+                        jogador.nome = nome;
+                        PackEdit::Jogador {
+                            clube: c.id.clone(),
+                            junior,
+                            jogador,
+                        }
+                    }),
+                    _ => ed.competicao(&id).cloned().map(|mut c| {
+                        c.nome = nome;
+                        PackEdit::Competicao(c)
+                    }),
+                };
+                if let Some(e) = edit {
+                    self.apply_edit(e);
+                }
+            }
+            Ed::NewClub => {
+                if let Some(id) = self.apply_edit(PackEdit::NovoClube {
+                    nome: "Novo clube".into(),
+                }) {
+                    self.editor_act(Ed::Pick(0, id.clone()));
+                    self.editor_act(Ed::Rename(id, "Novo clube".into()));
+                }
+            }
+            Ed::Edit(id, op) => {
+                let novo = matches!(op, Op::NovoJogador(_));
+                let removido = matches!(op, Op::Remover);
+                let edit = st.ed.as_ref().and_then(|ed| montar(ed, st.tab, &id, op));
+                let Some(id) = edit.and_then(|e| self.apply_edit(e)) else {
+                    return;
+                };
+                if novo {
+                    // o jogador novo abre na aba de jogadores, pronto para o nome
+                    self.editor_act(Ed::Pick(1, id.clone()));
+                    self.editor_act(Ed::Rename(id, "Novo jogador".into()));
+                } else if removido {
+                    self.editor.sel = None;
+                }
+            }
         }
     }
+}
+
+/// Uma mudança num registro do pack, montada aqui e validada no motor.
+#[derive(Clone, Debug)]
+pub enum Op {
+    Uf(i8),
+    /// Cor primária (`true`) ou secundária, um passo na paleta.
+    Cor(bool, i8),
+    Estadio(i8),
+    NovoJogador(Position),
+    Idade(i8),
+    Clube(i8),
+    Junior,
+    /// Próxima familiaridade na posição (nenhuma, natural, adaptado, improvisado).
+    Posicao(Position),
+    /// Grupo e campo de `atributos`, e o passo.
+    Atributo(String, String, i8),
+    Potencial(i8),
+    Caracteristica(String),
+    Remover,
+}
+
+/// Paleta das cores de clube.
+pub const PALETA: [&str; 12] = [
+    "#ffffff", "#111111", "#dc2626", "#ea580c", "#eab308", "#16a34a", "#0d9488", "#2563eb",
+    "#1e3a8a", "#6d28d9", "#db2777", "#78350f",
+];
+
+fn ciclo<T: PartialEq + Clone>(lista: &[T], atual: &T, passo: i8) -> Option<T> {
+    let n = lista.len() as isize;
+    if n == 0 {
+        return None;
+    }
+    let i = lista
+        .iter()
+        .position(|x| x == atual)
+        .map_or(-1, |i| i as isize);
+    let j = (i + isize::from(passo)).rem_euclid(n);
+    lista.get(j as usize).cloned()
+}
+
+/// A edição que `op` pede sobre o registro `id`; `None` se não se aplica.
+fn montar(ed: &PackEditor, tab: u8, id: &str, op: Op) -> Option<PackEdit> {
+    if tab == 0 {
+        let c = ed.clube(id)?;
+        let mut c = c.clone();
+        match op {
+            Op::Uf(d) => {
+                let ufs: Vec<String> = crate::UFS.iter().map(|u| (*u).to_owned()).collect();
+                c.estado = ciclo(&ufs, &c.estado.clone().unwrap_or_default(), d);
+            }
+            Op::Cor(primaria, d) => {
+                let paleta: Vec<String> = PALETA.iter().map(|c| (*c).to_owned()).collect();
+                let cor = if primaria {
+                    &mut c.cores.primaria
+                } else {
+                    &mut c.cores.secundaria
+                };
+                *cor = ciclo(&paleta, cor, d)?;
+                // uniformes seguem as cores: titular e reserva
+                let (a, b) = (c.cores.primaria.clone(), c.cores.secundaria.clone());
+                c.uniformes = vec![
+                    Uniforme {
+                        camisa: a.clone(),
+                        calcao: b.clone(),
+                        meiao: a.clone(),
+                    },
+                    Uniforme {
+                        camisa: b.clone(),
+                        calcao: a,
+                        meiao: b,
+                    },
+                ];
+            }
+            Op::Estadio(d) => {
+                let ids: Vec<String> = ed.estadios().into_iter().map(|e| e.0).collect();
+                c.estadio = ciclo(&ids, &c.estadio, d)?;
+            }
+            Op::NovoJogador(posicao) => {
+                return Some(PackEdit::NovoJogador {
+                    clube: c.id,
+                    nome: "Novo jogador".into(),
+                    posicao,
+                });
+            }
+            _ => return None,
+        }
+        return Some(PackEdit::Clube(c));
+    }
+    let (c, j, junior) = ed.jogador(id)?;
+    let (mut clube, mut j, mut junior) = (c.id.clone(), j.clone(), junior);
+    match op {
+        Op::Remover => return Some(PackEdit::RemoverJogador { id: j.id }),
+        Op::Idade(d) => {
+            let ano: i32 = j.nascimento.get(..4)?.parse().ok()?;
+            let resto = j.nascimento.get(4..)?.replace("-02-29", "-02-28");
+            j.nascimento = format!("{:04}{resto}", ano - i32::from(d));
+        }
+        Op::Clube(d) => {
+            let ids: Vec<String> = ed
+                .clubes("", 0, usize::MAX)
+                .itens
+                .into_iter()
+                .map(|c| c.id)
+                .collect();
+            clube = ciclo(&ids, &clube, d)?;
+        }
+        Op::Junior => junior = !junior,
+        Op::Posicao(p) => {
+            use Familiarity::*;
+            match j.posicoes.get(&p) {
+                None => j.posicoes.insert(p, Natural),
+                Some(Natural) => j.posicoes.insert(p, Adaptado),
+                Some(Adaptado) => j.posicoes.insert(p, Improvisado),
+                Some(Improvisado) => j.posicoes.remove(&p),
+            };
+        }
+        Op::Atributo(grupo, campo, d) => {
+            let mut v = serde_json::to_value(j.atributos).ok()?;
+            let x = v.get_mut(&grupo)?.get_mut(&campo)?;
+            let novo = (x.as_i64()? + i64::from(d)).clamp(1, 99);
+            *x = novo.into();
+            j.atributos = serde_json::from_value(v).ok()?;
+        }
+        Op::Potencial(d) => {
+            j.potencial = (i16::from(j.potencial) + i16::from(d)).clamp(0, 255) as u8;
+        }
+        Op::Caracteristica(t) => {
+            let t = TraitId(t);
+            if let Some(i) = j.caracteristicas.iter().position(|x| *x == t) {
+                j.caracteristicas.remove(i);
+            } else {
+                j.caracteristicas.push(t);
+            }
+        }
+        _ => return None,
+    }
+    Some(PackEdit::Jogador {
+        clube,
+        junior,
+        jogador: j,
+    })
 }

@@ -2,10 +2,10 @@
 //! jogadores e competições, lista com busca à esquerda e o registro à direita.
 
 use bevy::prelude::*;
-use uaifoot_engine::{PackEditor, Pagina};
+use uaifoot_engine::{Familiarity, PackEditor, Pagina, Position};
 
 use super::{P, card_node, sized_card, title_mono};
-use crate::editor::{Ed, PAGE};
+use crate::editor::{Ed, Op, PAGE};
 use crate::ui::{self, Fonts, Kind, body, button, col, label, overline, row, strong};
 use crate::{Action, Game};
 
@@ -51,11 +51,21 @@ pub fn editor(p: P, g: &Game, f: &Fonts) {
                 format!("Competições ({})", ed.competicoes("", 0, 0).total),
             ),
         ];
-        let items: Vec<_> = tabs
-            .iter()
-            .map(|(t, n)| (*t, n.as_str(), g.editor.tab == *t))
-            .collect();
-        super::chips(p, f, &items, |t, _| Action::Ed(Ed::Tab(t)));
+        p.spawn(row(6)).with_children(|p| {
+            let keys = [
+                (KeyCode::Digit1, "1"),
+                (KeyCode::Digit2, "2"),
+                (KeyCode::Digit3, "3"),
+            ];
+            for ((t, n), key) in tabs.iter().zip(keys) {
+                let kind = if g.editor.tab == *t {
+                    Kind::ChipOn
+                } else {
+                    Kind::Chip
+                };
+                button(p, f, kind, n, Action::Ed(Ed::Tab(*t)), Some(key));
+            }
+        });
         // sem escolha, o detalhe mostra o primeiro da lista
         let mut first = None;
         p.spawn(Node {
@@ -216,36 +226,12 @@ fn detail(p: P, g: &Game, f: &Fonts, ed: &PackEditor, sel: Option<&String>) {
         return;
     };
     match st.tab {
-        0 => {
-            let Some(c) = ed.clube(id) else { return };
-            overline(p, f, format!("Clube · id {} (não muda)", c.id));
-            super::kv(p, f, "Nome", c.nome.clone());
-            super::kv(p, f, "UF", c.estado.clone().unwrap_or("—".into()));
-            super::kv(p, f, "Estádio", c.estadio.clone());
-            super::kv(p, f, "Técnico", c.tecnico.nome.clone());
-            let elenco = format!(
-                "{} profissionais, {} juniores",
-                c.profissionais.len(),
-                c.juniores.len()
-            );
-            super::kv(p, f, "Elenco", elenco);
-        }
-        1 => {
-            let Some((c, j, junior)) = ed.jogador(id) else {
-                return;
-            };
-            overline(p, f, format!("Jogador · id {} (não muda)", j.id));
-            super::kv(p, f, "Nome", j.nome.clone());
-            super::kv(p, f, "Nascimento", j.nascimento.clone());
-            let lugar = if junior { "juniores" } else { "profissionais" };
-            super::kv(p, f, "Clube", format!("{} ({lugar})", c.nome));
-            let pos: Vec<String> = j.posicoes.keys().map(|&p| pos_name(p)).collect();
-            super::kv(p, f, "Posições", pos.join(", "));
-        }
+        0 => club_detail(p, g, f, ed, id),
+        1 => player_detail(p, g, f, ed, id),
         _ => {
             let Some(c) = ed.competicao(id) else { return };
             overline(p, f, format!("Competição · id {} (não muda)", c.id));
-            super::kv(p, f, "Nome", c.nome.clone());
+            name_box(p, g, f, &c.id, &c.nome);
             super::kv(p, f, "Participantes", c.participantes.len().to_string());
             super::kv(p, f, "Fases", c.fases.len().to_string());
         }
@@ -254,4 +240,284 @@ fn detail(p: P, g: &Game, f: &Fonts, ed: &PackEditor, sel: Option<&String>) {
 
 pub fn pos_name(p: uaifoot_engine::Position) -> String {
     format!("{p:?}").to_uppercase()
+}
+
+/// Nome editável: clique para digitar, Enter aplica.
+fn name_box(p: P, g: &Game, f: &Fonts, id: &str, nome: &str) {
+    let st = &g.editor;
+    let focused =
+        g.wizard.focus == Some(crate::Field::EdName) && st.renaming.as_deref() == Some(id);
+    let value = if focused { st.text.as_str() } else { nome };
+    p.spawn(row(10)).with_children(|p| {
+        p.spawn(Node {
+            width: px(90),
+            ..default()
+        })
+        .with_children(|p| label(p, f, "Nome"));
+        p.spawn(Node {
+            flex_grow: 1.0,
+            ..default()
+        })
+        .with_children(|p| {
+            let act = Action::Ed(Ed::Rename(id.to_owned(), nome.to_owned()));
+            super::input_box_act(p, f, value, focused, act);
+        });
+    });
+}
+
+/// `rótulo  ◀ valor ▶`: um passo para cada lado.
+fn stepper(p: P, f: &Fonts, rotulo: &str, valor: String, act: impl Fn(i8) -> Action) {
+    p.spawn(row(8)).with_children(|p| {
+        p.spawn(Node {
+            width: px(90),
+            ..default()
+        })
+        .with_children(|p| label(p, f, rotulo.to_owned()));
+        button(p, f, Kind::Chip, "◀", act(-1), None);
+        p.spawn(Node {
+            min_width: px(60),
+            justify_content: JustifyContent::Center,
+            ..default()
+        })
+        .with_children(|p| strong(p, f, valor));
+        button(p, f, Kind::Chip, "▶", act(1), None);
+    });
+}
+
+fn swatch(p: P, hex: &str) {
+    p.spawn((
+        Node {
+            width: px(18),
+            height: px(18),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(4)),
+            ..default()
+        },
+        BackgroundColor(ui::hex(hex)),
+        BorderColor::all(ui::BORDER()),
+    ));
+}
+
+/// Profissionais por setor e o mínimo do pack: 3 GOL, 8 DEF, 7 MEI, 5 ATA.
+fn setor(p: Position) -> usize {
+    match p {
+        Position::Gol => 0,
+        Position::Zag | Position::Ld | Position::Le | Position::Ala => 1,
+        Position::Vol | Position::Mc | Position::Mei => 2,
+        _ => 3,
+    }
+}
+
+fn natural(j: &uaifoot_engine::JogadorFonte) -> Option<Position> {
+    j.posicoes
+        .iter()
+        .find(|&(_, &f)| f == Familiarity::Natural)
+        .map(|(&p, _)| p)
+}
+
+fn club_detail(p: P, g: &Game, f: &Fonts, ed: &PackEditor, id: &str) {
+    let Some(c) = ed.clube(id) else { return };
+    let edit = |op: Op| Action::Ed(Ed::Edit(c.id.clone(), op));
+    p.spawn(super::spaced(8)).with_children(|p| {
+        overline(p, f, format!("Clube · id {} (não muda)", c.id));
+        button(
+            p,
+            f,
+            Kind::Chip,
+            "+ Novo clube",
+            Action::Ed(Ed::NewClub),
+            None,
+        );
+    });
+    name_box(p, g, f, &c.id, &c.nome);
+    let uf = c.estado.clone().unwrap_or("—".into());
+    stepper(p, f, "UF", uf, |d| edit(Op::Uf(d)));
+    for (primaria, rotulo, cor) in [
+        (true, "Cor 1", &c.cores.primaria),
+        (false, "Cor 2", &c.cores.secundaria),
+    ] {
+        p.spawn(row(8)).with_children(|p| {
+            stepper(p, f, rotulo, cor.clone(), |d| edit(Op::Cor(primaria, d)));
+            swatch(p, cor);
+        });
+    }
+    p.spawn(row(8)).with_children(|p| {
+        p.spawn(Node {
+            width: px(90),
+            ..default()
+        })
+        .with_children(|p| label(p, f, "Uniformes"));
+        for u in &c.uniformes {
+            for cor in [&u.camisa, &u.calcao, &u.meiao] {
+                swatch(p, cor);
+            }
+            label(p, f, "·");
+        }
+    });
+    let estadio = ed
+        .estadios()
+        .into_iter()
+        .find(|e| e.0 == c.estadio)
+        .map_or(c.estadio.clone(), |e| e.1);
+    stepper(p, f, "Estádio", estadio, |d| edit(Op::Estadio(d)));
+    super::kv(p, f, "Técnico", c.tecnico.nome.clone());
+    let mut n = [0usize; 4];
+    for j in &c.profissionais {
+        if let Some(pos) = natural(j) {
+            n[setor(pos)] += 1;
+        }
+    }
+    let minimo = [("GOL", 3), ("DEF", 8), ("MEI", 7), ("ATA", 5)];
+    let falta = |tem: usize, min: usize| if tem < min { " (falta)" } else { "" };
+    let partes: Vec<String> = minimo
+        .iter()
+        .zip(n)
+        .map(|((s, min), tem)| format!("{s} {tem}/{min}{}", falta(tem, *min)))
+        .collect();
+    let pros = c.profissionais.len();
+    let jrs = c.juniores.len();
+    super::kv(
+        p,
+        f,
+        "Elenco",
+        format!(
+            "{pros}/23 profissionais{} · {} · {jrs}/7 juniores{}",
+            falta(pros, 23),
+            partes.join(" "),
+            falta(jrs, 7)
+        ),
+    );
+    p.spawn(row(6)).with_children(|p| {
+        label(p, f, "Novo jogador:");
+        for pos in [Position::Gol, Position::Zag, Position::Mc, Position::Ca] {
+            let t = format!("+ {}", pos_name(pos));
+            button(p, f, Kind::Chip, &t, edit(Op::NovoJogador(pos)), None);
+        }
+    });
+    p.spawn(Node {
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(2),
+        ..row(6)
+    })
+    .with_children(|p| {
+        for (j, jr) in c
+            .profissionais
+            .iter()
+            .map(|j| (j, ""))
+            .chain(c.juniores.iter().map(|j| (j, " (jr)")))
+        {
+            let pos = natural(j).map_or("—".into(), pos_name);
+            let t = format!("{} {}{jr}", pos, j.nome);
+            super::browse::small_link(p, f, &t, Action::Ed(Ed::Pick(1, j.id.clone())));
+        }
+    });
+}
+
+fn player_detail(p: P, g: &Game, f: &Fonts, ed: &PackEditor, id: &str) {
+    let Some((c, j, junior)) = ed.jogador(id) else {
+        return;
+    };
+    let edit = |op: Op| Action::Ed(Ed::Edit(j.id.clone(), op));
+    p.spawn(super::spaced(8)).with_children(|p| {
+        overline(p, f, format!("Jogador · id {} (não muda)", j.id));
+        button(p, f, Kind::Warn, "Remover", edit(Op::Remover), None);
+    });
+    name_box(p, g, f, &j.id, &j.nome);
+    let idade = ed.idade(j).map_or("—".into(), |i| i.to_string());
+    stepper(p, f, "Idade", idade, |d| edit(Op::Idade(d)));
+    stepper(p, f, "Clube", c.nome.clone(), |d| edit(Op::Clube(d)));
+    p.spawn(row(8)).with_children(|p| {
+        p.spawn(Node {
+            width: px(90),
+            ..default()
+        })
+        .with_children(|p| label(p, f, "Categoria"));
+        let t = if junior { "Júnior" } else { "Profissional" };
+        button(p, f, Kind::Chip, t, edit(Op::Junior), None);
+    });
+    stepper(p, f, "Potencial", j.potencial.to_string(), |d| {
+        edit(Op::Potencial(d))
+    });
+    label(
+        p,
+        f,
+        "Posições (clique: natural, adaptado, improvisado, nenhuma)",
+    );
+    p.spawn(Node {
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(6),
+        ..row(6)
+    })
+    .with_children(|p| {
+        for pos in Position::ALL {
+            let fam = j.posicoes.get(&pos);
+            let marca = match fam {
+                Some(Familiarity::Natural) => " N",
+                Some(Familiarity::Adaptado) => " A",
+                Some(Familiarity::Improvisado) => " I",
+                None => "",
+            };
+            let kind = if fam == Some(&Familiarity::Natural) {
+                Kind::ChipOn
+            } else {
+                Kind::Chip
+            };
+            let t = format!("{}{marca}", pos_name(pos));
+            button(p, f, kind, &t, edit(Op::Posicao(pos)), None);
+        }
+    });
+    label(p, f, "Atributos (1 a 99)");
+    let attrs = serde_json::to_value(j.atributos).unwrap_or_default();
+    p.spawn(Node {
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(4),
+        ..row(16)
+    })
+    .with_children(|p| {
+        // grupos na ordem da ficha; o JSON vem em ordem alfabetica
+        for grupo in ["tecnicos", "fisicos", "mentais", "goleiro"] {
+            let grupo = grupo.to_owned();
+            for (campo, v) in attrs[&grupo].as_object().into_iter().flatten() {
+                let nome = if grupo == "goleiro" && campo == "posicionamento" {
+                    "Posic. (goleiro)"
+                } else {
+                    super::attr_name(campo)
+                };
+                p.spawn(Node {
+                    width: px(250),
+                    ..row(4)
+                })
+                .with_children(|p| {
+                    p.spawn(Node {
+                        width: px(130),
+                        ..default()
+                    })
+                    .with_children(|p| label(p, f, nome.to_owned()));
+                    let a = |d: i8| edit(Op::Atributo(grupo.clone(), campo.clone(), d));
+                    button(p, f, Kind::Chip, "−", a(-5), None);
+                    p.spawn(Node {
+                        width: px(30),
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    })
+                    .with_children(|p| strong(p, f, v.to_string()));
+                    button(p, f, Kind::Chip, "+", a(5), None);
+                });
+            }
+        }
+    });
+    label(p, f, "Características (até 2)");
+    let ts: Vec<(String, String, bool)> = ed
+        .caracteristicas()
+        .into_iter()
+        .map(|t| {
+            let on = j.caracteristicas.iter().any(|x| x.0 == t);
+            (t.clone(), super::trait_name(&t), on)
+        })
+        .collect();
+    let items: Vec<_> = ts
+        .iter()
+        .map(|(t, n, on)| (t.clone(), n.as_str(), *on))
+        .collect();
+    super::chips(p, f, &items, |t, _| edit(Op::Caracteristica(t)));
 }

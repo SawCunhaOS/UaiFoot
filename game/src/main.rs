@@ -196,6 +196,8 @@ pub enum Field {
     Search,
     /// O filtro por nome das tabelas.
     Filter,
+    /// Nome no editor de packs.
+    EdName,
 }
 
 /// As 27 UFs: o estado natal do tecnico pesa nas propostas.
@@ -1399,6 +1401,7 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
         input.clear();
         return;
     };
+    let mut commit = false;
     for ev in input.read() {
         if !ev.state.is_pressed() {
             continue;
@@ -1430,16 +1433,22 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
             Field::Name => &mut w.name,
             Field::Seed => &mut w.seed,
             Field::Filter => &mut g.filter,
+            Field::EdName => &mut g.editor.text,
             Field::Search => continue,
         };
         match &ev.logical_key {
             Key::Backspace => {
                 text.pop();
             }
+            Key::Enter | Key::Tab if field == Field::EdName => {
+                w.focus = None;
+                commit = true;
+            }
             Key::Enter | Key::Escape | Key::Tab => w.focus = None,
             Key::Character(c) => {
                 let ok = match field {
                     Field::Name | Field::Filter => text.chars().count() < 28,
+                    Field::EdName => text.chars().count() < 40,
                     Field::Seed => c.chars().all(|x| x.is_ascii_digit()) && text.len() < 18,
                     Field::Search => false,
                 };
@@ -1447,10 +1456,15 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
                     text.push_str(c);
                 }
             }
-            Key::Space if matches!(field, Field::Name | Field::Filter) => text.push(' '),
+            Key::Space if matches!(field, Field::Name | Field::Filter | Field::EdName) => {
+                text.push(' ');
+            }
             _ => {}
         }
         game.dirty = true;
+    }
+    if commit {
+        game.handle(Action::Ed(editor::Ed::CommitName));
     }
 }
 
