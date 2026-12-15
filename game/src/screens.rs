@@ -813,11 +813,18 @@ fn ticker(p: P, g: &Game, f: &Fonts) {
     });
 }
 
-/// `(etiqueta, texto)` de um evento do mundo; `None` para lance de partida
-/// (o placar ja conta) e tipos sem texto proprio.
+/// `(etiqueta, texto)` de um evento do mundo. O motor ja filtra o que e
+/// noticia (`noticia` em `views::home`); tipo sem texto proprio (os que outras
+/// frentes vierem a emitir) aparece com um texto generico, nunca some.
 fn world_event(kind: &str, subjects: &[String]) -> Option<(&'static str, String)> {
     let club = subjects.first().map_or("clube", String::as_str);
     let who = || subjects.get(1).map_or("Um jogador", String::as_str);
+    let coach = || {
+        subjects
+            .get(1)
+            .filter(|n| !n.is_empty())
+            .map_or("o treinador".to_owned(), |n| n.clone())
+    };
     let pair = || match subjects {
         [a, b, ..] => format!("{a} x {b}"),
         _ => "O jogo".into(),
@@ -825,21 +832,34 @@ fn world_event(kind: &str, subjects: &[String]) -> Option<(&'static str, String)
     Some(match kind {
         "partidaNaoRealizada" => ("Jogo", format!("{} não aconteceu.", pair())),
         "vitoriaPorWo" => ("Jogo", format!("{} termina em W.O.", pair())),
-        "tecnicoDemitido" => ("Técnicos", "Técnico demitido no mundo da bola.".into()),
-        "tecnicoContratado" => ("Técnicos", "Clube anuncia novo treinador.".into()),
-        "ultimatoDado" => ("Técnicos", "Diretoria dá ultimato ao treinador.".into()),
+        "tecnicoDemitido" => ("Técnicos", format!("{club} demite {}.", coach())),
+        "tecnicoContratado" => (
+            "Técnicos",
+            format!("{club} anuncia {} como técnico.", coach()),
+        ),
+        "ultimatoDado" => (
+            "Técnicos",
+            format!("Diretoria do {club} dá ultimato ao treinador."),
+        ),
         "reuniaoDeAlerta" => (
             "Técnicos",
-            "Diretoria chama o treinador para uma conversa.".into(),
+            format!("Diretoria do {club} chama o treinador para uma conversa."),
+        ),
+        "sondagensNoUltimato" => (
+            "Técnicos",
+            format!("{club} já sonda outros treinadores no mercado."),
         ),
         "protestoDaTorcida" => (
             "Torcida",
             format!("Torcida do {club} protesta contra o time."),
         ),
-        "conviteDeSelecao" => ("Seleção", "Seleção convida um treinador.".into()),
-        "janelaDeConvocacao" => ("Seleção", "Abriu a janela de convocação.".into()),
+        "conviteDeSelecao" => ("Seleção", format!("{club} convida um treinador.")),
+        "janelaDeConvocacao" => ("Seleção", format!("{club}: abriu a janela de convocação.")),
         "recordeDeGoleada" => ("Recorde", format!("{club} aplica goleada histórica.")),
-        "recordeDeArtilheiro" => ("Recorde", format!("{club} tem novo artilheiro histórico.")),
+        "recordeDeArtilheiro" => (
+            "Recorde",
+            format!("{} vira o artilheiro histórico do {club}.", who()),
+        ),
         "recordeDeInvencibilidade" => (
             "Recorde",
             format!("{club} bate o recorde de invencibilidade."),
@@ -857,6 +877,7 @@ fn world_event(kind: &str, subjects: &[String]) -> Option<(&'static str, String)
             "Temporada",
             "Temporada encerrada. Bola rolando em um novo ciclo.".into(),
         ),
+        "mesIniciado" => ("Calendário", "Começa um novo mês.".into()),
         "jogadorLesionado" => ("Lesão", format!("{} se machuca ({club}).", who())),
         "lesaoEmTreino" => ("Lesão", format!("{} se lesiona no treino ({club}).", who())),
         "cartaoVermelho" => ("Expulsão", format!("{} é expulso ({club}).", who())),
@@ -869,7 +890,15 @@ fn world_event(kind: &str, subjects: &[String]) -> Option<(&'static str, String)
                 who()
             ),
         ),
-        _ => return None,
+        // tipo novo (mercado, rumores...): texto generico com os envolvidos
+        other => {
+            let title = trait_name(other);
+            let mut t = title[..1].to_uppercase() + &title[1..];
+            if !subjects.is_empty() {
+                t = format!("{t}: {}", subjects.join(", "));
+            }
+            ("Mundo", format!("{t}."))
+        }
     })
 }
 
@@ -1015,14 +1044,17 @@ fn world_feed(c: &Career) -> Vec<(String, &'static str, String)> {
             Some((e.date.clone(), short_date(&e.date), tag, text))
         })
         .collect();
-    if let Some(v) = c.calendar(0) {
-        for d in &v.days {
-            for m in d.events.iter().filter_map(|e| e.matchup.as_ref()) {
-                if let Some([a, b]) = m.score {
-                    let t = format!("{} {a} x {b} {}", m.home.name, m.away.name);
-                    out.push((d.date.clone(), short_date(&d.date), "Resultado", t));
-                }
-            }
+    // resultados da ultima semana nas suas competicoes: os seus e alguns outros
+    for back in 1..=7 {
+        let Ok(day) = c.today().add_days(-back) else {
+            break;
+        };
+        let d = c.day_digest(day);
+        let others = d.results.iter().filter(|r| !r.mine).take(3);
+        for r in d.results.iter().filter(|r| r.mine).chain(others) {
+            let tag = if r.mine { "Seu jogo" } else { "Resultado" };
+            let t = format!("{} {} x {} {}", r.home, r.score[0], r.score[1], r.away);
+            out.push((d.date.clone(), short_date(&d.date), tag, t));
         }
     }
     out.sort_by(|a, b| b.0.cmp(&a.0));

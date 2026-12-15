@@ -13,11 +13,10 @@ use uaifoot_core::{
 
 use crate::dto::{Escudo, EscudoCores, PadraoVisual, event_kind_to_key, format_date};
 use crate::views::competitions::{chave_premio, nome_clube, nome_premiado};
-use crate::views::feed::{FeedRequest, feed_view};
 use crate::views::league_table_view;
 
 /// Quantos eventos o card do mundo mostra.
-const FEED_LIMIT: usize = 8;
+const FEED_LIMIT: usize = 12;
 /// Linhas da mini-tabela, em torno do clube.
 const MINI_ROWS: usize = 5;
 
@@ -358,15 +357,39 @@ fn feed_item(world: &World, e: &GameEvent) -> FeedItemDto {
                     uaifoot_core::Premiado::Jogador(jogador),
                 )]
             }
+            GameEventKind::RecordeDeArtilheiro { clube, jogador, .. } => vec![
+                nome_clube(world, clube),
+                super::match_live::nome_jogador(world, jogador),
+            ],
+            GameEventKind::TecnicoDemitido { clube, tecnico, .. }
+            | GameEventKind::TecnicoContratado { clube, tecnico } => {
+                let nome = world
+                    .tecnicos
+                    .get(tecnico)
+                    .ok()
+                    .and_then(|c| world.nomes.get(c.nome).ok())
+                    .unwrap_or_default()
+                    .to_owned();
+                vec![nome_clube(world, clube), nome]
+            }
             GameEventKind::RecordeDeGoleada { clube, .. }
-            | GameEventKind::RecordeDeArtilheiro { clube, .. }
-            | GameEventKind::RecordeDeInvencibilidade { clube, .. } => {
+            | GameEventKind::RecordeDeInvencibilidade { clube, .. }
+            | GameEventKind::ReuniaoDeAlerta { clube, .. }
+            | GameEventKind::UltimatoDado { clube, .. }
+            | GameEventKind::SondagensNoUltimato { clube }
+            | GameEventKind::ProtestoDaTorcida { clube }
+            | GameEventKind::ConviteDeSelecao { selecao: clube }
+            | GameEventKind::JanelaDeConvocacao { selecao: clube } => {
                 vec![nome_clube(world, clube)]
             }
             _ => Vec::new(),
         },
     };
-    let subjects = gestao.unwrap_or(subjects);
+    let mut subjects = gestao.unwrap_or(subjects);
+    // a lesao e a expulsao levam o nome do jogador
+    if let GameEventKind::JogadorLesionado(l) | GameEventKind::CartaoVermelho(l) = e.kind {
+        subjects.push(super::match_live::nome_jogador(world, l.jogador));
+    }
     FeedItemDto {
         id: format!("{}-{}", format_date(e.date), e.seq),
         date: format_date(e.date),
@@ -374,6 +397,28 @@ fn feed_item(world: &World, e: &GameEvent) -> FeedItemDto {
         seed: e.seq ^ u32::try_from(e.date.days().rem_euclid(1 << 30)).unwrap_or(0),
         subjects,
         match_id: partida.map(|p| p.0),
+    }
+}
+
+/// O que vale noticia: nada silencioso, nenhum lance de partida alheia nem o
+/// miudo de cada jogo (craque, selecao da rodada, penaltis). Do clube do
+/// usuario entram a lesao e a expulsao. Tipos novos entram por padrao.
+fn noticia(meu: Option<ClubId>, e: &GameEvent) -> bool {
+    use GameEventKind as K;
+    if e.priority == uaifoot_core::EventPriority::Silencioso {
+        return false;
+    }
+    match e.kind {
+        K::JogadorLesionado(l) | K::CartaoVermelho(l) => Some(l.clube) == meu,
+        K::ClassicoDisputado { .. } | K::VitoriaPorWo { .. } | K::PartidaNaoRealizada { .. } => {
+            true
+        }
+        K::ComandoRecebido { .. }
+        | K::DiaEncerrado
+        | K::InboxRespondido { .. }
+        | K::InboxExpirado { .. }
+        | K::PrelecaoOuvida { .. } => false,
+        k => k.lance().is_none() && k.partida().is_none(),
     }
 }
 
@@ -391,17 +436,16 @@ pub fn home_view(state: Option<&SimState>) -> HomeView {
     };
     let world = &state.world;
     let contrato = contrato_de_clube(world);
-    let feed = feed_view(
-        world,
-        &FeedRequest {
-            limit: FEED_LIMIT,
-            ..FeedRequest::default()
-        },
-    )
-    .eventos
-    .iter()
-    .map(|e| feed_item(world, e))
-    .collect();
+    let meu = contrato.map(|(c, _)| c);
+    let feed = world
+        .eventos_anterior
+        .iter()
+        .chain(&world.eventos)
+        .rev()
+        .filter(|e| noticia(meu, e))
+        .take(FEED_LIMIT)
+        .map(|e| feed_item(world, e))
+        .collect();
     HomeView {
         current_date: Some(format_date(world.data)),
         club: contrato.map(|(c, _)| club_dto(state, c)),
@@ -477,22 +521,8 @@ pub fn day_digest_view(state: &SimState, data: Date) -> DayDigestView {
         .iter()
         .rev()
         .take_while(|e| e.date >= data)
-        .filter(|e| e.date == data && e.priority != uaifoot_core::EventPriority::Silencioso)
-        .filter(|e| match e.kind {
-            GameEventKind::JogadorLesionado(l) | GameEventKind::CartaoVermelho(l) => {
-                Some(l.clube) == meu
-            }
-            k => k.lance().is_none(),
-        })
-        .map(|e| {
-            let mut item = feed_item(world, e);
-            // a lesao e a expulsao levam o nome do jogador
-            if let GameEventKind::JogadorLesionado(l) | GameEventKind::CartaoVermelho(l) = e.kind {
-                item.subjects
-                    .push(super::match_live::nome_jogador(world, l.jogador));
-            }
-            item
-        })
+        .filter(|e| e.date == data && noticia(meu, e))
+        .map(|e| feed_item(world, e))
         .collect();
     events.reverse();
     DayDigestView {
