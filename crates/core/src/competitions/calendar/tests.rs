@@ -467,3 +467,59 @@ fn clubs_received_by_participant_slices_reserve_their_dates() -> TestResult {
     assert_eq!(a, b);
     Ok(())
 }
+
+/// Epico 13: a continental (fonte `ContinentalQualifiers` ou `ForeignDraw`)
+/// joga nas datas reservadas, que seguem fechadas para as demais; duas fatias
+/// disjuntas da `conmebol` dividem o dia.
+#[test]
+fn continental_cups_fill_the_reserved_dates() -> TestResult {
+    let (calendario, mut defs) = temporada();
+    let reservadas: Vec<DiaDoAno> = calendario.continental_reserve.clone();
+    let continental = |id: &str, de, ate| {
+        let mut def = competicao(
+            id,
+            Vec::new(),
+            Turnos::Unico,
+            janela(dia(1, 1), dia(12, 20), PreferredWeekday::Any),
+        );
+        def.window = None;
+        def.fases = vec![liga(
+            EntrySource::Combined(vec![
+                EntrySource::ContinentalQualifiers {
+                    from_pos: de,
+                    to_pos: ate,
+                },
+                EntrySource::ForeignDraw {
+                    confederacao: uaifoot_rules::Confederation::Conmebol,
+                    from_rank: de,
+                    count: 2,
+                },
+            ]),
+            Turnos::Unico,
+            reservadas[..3].to_vec(),
+        )];
+        def
+    };
+    defs.insert(0, continental("libertadores", 1, 2));
+    defs.insert(1, continental("sul-americana", 3, 4));
+    let mut calendario = calendario;
+    calendario.competicoes = defs.iter().map(|d| d.id.clone()).collect();
+    let agenda = montar(&calendario, &defs, 2027)?;
+    conferir(&defs, &agenda)?;
+    let lib = agenda
+        .get(&("libertadores".to_owned(), 0))
+        .ok_or("sem fase")?;
+    assert_eq!(lib.datas, datas(&agenda, "sul-americana")?);
+    assert_eq!(lib.clubes, ["c000", "c001"].map(String::from).into());
+    // sem a fonte continental, as mesmas datas fixas esbarram na reserva
+    let mut domestica = defs[0].clone();
+    domestica.fases = vec![liga(
+        EntrySource::Fixed(4),
+        Turnos::Unico,
+        reservadas[..3].to_vec(),
+    )];
+    domestica.participantes = clubes(0, 4);
+    defs[0] = domestica;
+    assert!(montar(&calendario, &defs, 2027).is_err());
+    Ok(())
+}

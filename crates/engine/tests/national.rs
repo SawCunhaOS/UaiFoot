@@ -135,6 +135,8 @@ struct Destino {
     /// Quem tem de estar na Serie D.
     na_serie_d: BTreeSet<ClubId>,
     supercopa: BTreeSet<ClubId>,
+    /// Os campeoes da Libertadores e da Sul-Americana.
+    recopa: BTreeSet<ClubId>,
 }
 
 fn destino(world: &World, t: u16) -> Result<Destino, Box<dyn Error>> {
@@ -174,10 +176,13 @@ fn destino(world: &World, t: u16) -> Result<Destino, Box<dyn Error>> {
     } else {
         lideres
     });
+    let (_, mut recopa) = rodada(world, ("libertadores", 2), t, 2)?;
+    recopa.extend(rodada(world, ("sul-americana", 1), t, 2)?.1);
     Ok(Destino {
         divisoes: [("serie-a", a), ("serie-b", b), ("serie-c", c)],
         na_serie_d,
         supercopa,
+        recopa,
     })
 }
 
@@ -196,10 +201,54 @@ fn sem_choques(world: &World, temporada: u16) {
     assert!(!vistos.is_empty(), "{temporada} sem jogos");
 }
 
+/// Story 13.4: Libertadores e Sul-Americana so jogam nas datas reservadas, e
+/// os brasileiros classificados ficam fora das copas regionais.
+fn continentais_nas_datas_reservadas(
+    world: &World,
+    temporada: u16,
+    clubes: &Clubes,
+) -> Result<(), Box<dyn Error>> {
+    let reservadas: BTreeSet<_> = world
+        .calendario
+        .continental_reserve
+        .iter()
+        .map(|d| uaifoot_core::Date::new(i32::from(temporada), d.mes, d.dia))
+        .collect::<Result<_, _>>()?;
+    for (_, f) in world.partidas.iter() {
+        let Some(fase) = f.fase else { continue };
+        let def = &world.competicoes.get(fase.competicao)?.def;
+        // o Mundial e o Super Mundial tem datas proprias, fora da reserva
+        let reservada = ["libertadores", "sul-americana"].contains(&def.id.as_str());
+        if f.data.year() == i32::from(temporada) && reservada {
+            assert!(reservadas.contains(&f.data), "{} {:?}", def.id, f.data);
+        }
+    }
+    // os brasileiros da Libertadores e da Sul-Americana do ano
+    let classificados: BTreeSet<ClubId> = [("libertadores", 1), ("sul-americana", 0)]
+        .iter()
+        .flat_map(|&(s, i)| clubes[&(s.to_owned(), i)].iter().copied())
+        .filter(|c| !world.clubes_estrangeiros.contains(c))
+        .collect();
+    for regional in ["copa-do-nordeste", "copa-verde", "copa-sul-sudeste"] {
+        let jogaram = &clubes[&(regional.to_owned(), 0)];
+        assert!(
+            jogaram.iter().all(|c| !classificados.contains(c)),
+            "{temporada} {regional}"
+        );
+    }
+    Ok(())
+}
+
 /// As competicoes de selecoes da temporada: eliminatorias das 6 confederacoes e,
 /// em 2028, os torneios continentais.
 fn nacionais(temporada: u16) -> usize {
     if temporada == 2028 { 12 } else { 6 }
+}
+
+/// As continentais de clubes da temporada (Epico 13).
+fn continentais(temporada: u16) -> usize {
+    // Libertadores, Sul-Americana, Recopa, Mundial e, em 2029, o Super Mundial
+    if temporada == 2029 { 5 } else { 4 }
 }
 
 /// As tabelas de cada fase de pontos, uma por grupo.
@@ -259,7 +308,47 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
         // 27 estaduais, 3 regionais, Supercopa, Copa do Brasil e 4 series, mais
         // as eliminatorias de 6 confederacoes e, em 2028, os 6 torneios
         let series: BTreeSet<&str> = clubes.keys().map(|(s, _)| s.as_str()).collect();
-        assert_eq!(series.len(), 36 + nacionais(temporada));
+        assert_eq!(
+            series.len(),
+            36 + nacionais(temporada) + continentais(temporada)
+        );
+        // Libertadores: 2 brasileiros e 2 estrangeiros na previa; nos grupos,
+        // 5 brasileiros diretos, 9 estrangeiros e os 2 da previa
+        let estrangeiros = |clubes: &[ClubId]| {
+            clubes
+                .iter()
+                .filter(|c| world.clubes_estrangeiros.contains(c))
+                .count()
+        };
+        assert_eq!(estrangeiros(de("libertadores", 0)?), 2);
+        let grupos = de("libertadores", 1)?;
+        assert_eq!(grupos.len(), 16);
+        assert!((9..=11).contains(&estrangeiros(grupos)), "{temporada}");
+        assert_eq!(de("libertadores", 2)?.len(), 8);
+        // Sul-Americana: 8 brasileiros e 8 estrangeiros, sem ninguem da Libertadores
+        let sula = de("sul-americana", 0)?;
+        assert_eq!((sula.len(), estrangeiros(sula)), (16, 8));
+        assert!(sula.iter().all(|c| !grupos.contains(c)), "{temporada}");
+        assert_eq!(de("recopa", 0)?.len(), 2);
+        // Mundial: 4 na repescagem e o campeao da Libertadores na chave final
+        let (_, campeao) = rodada(world, ("libertadores", 2), temporada, 2)?;
+        assert_eq!(estrangeiros(de("mundial-de-clubes", 0)?), 4);
+        let chave = de("mundial-de-clubes", 1)?;
+        assert!(campeao.iter().all(|c| chave.contains(c)), "{temporada}");
+        if temporada == 2029 {
+            assert_eq!(de("super-mundial", 0)?.len(), 8);
+        }
+        // o titulo continental entra no ranking do tecnico do campeao
+        for &c in &campeao {
+            let tecnico = world.tecnicos.get(world.clubes.get(c)?.tecnico)?;
+            let titulos = tecnico
+                .ranking
+                .historico
+                .iter()
+                .find(|d| d.temporada == temporada)
+                .map_or(0, |d| d.titulos);
+            assert!(titulos >= 1, "{temporada}");
+        }
         let nova = temporada > 2027;
         assert_eq!(de("copa-do-brasil", 4)?.len(), 32);
         assert_eq!(de("copa-do-brasil", 0)?.len(), if nova { 34 } else { 28 });
@@ -278,6 +367,7 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
             }
         }
         sem_choques(world, temporada);
+        continentais_nas_datas_reservadas(world, temporada, &clubes)?;
         if let Some(esperado) = anterior.take() {
             let jogaram = |serie| -> Result<BTreeSet<ClubId>, String> {
                 Ok(de(serie, 0)?.iter().copied().collect())
@@ -290,6 +380,7 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
                 "{temporada} serie-d"
             );
             assert_eq!(jogaram("supercopa-rei")?, esperado.supercopa, "{temporada}");
+            assert_eq!(jogaram("recopa")?, esperado.recopa, "{temporada}");
         }
         anterior = Some(destino(world, temporada)?);
         let na_copa = de("copa-do-brasil", 4)?;
@@ -309,7 +400,7 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
         assert_eq!(view.temporada.completa, completa);
         assert_eq!(
             view.competicoes.len(),
-            36 + nacionais(temporada),
+            36 + nacionais(temporada) + continentais(temporada),
             "{temporada}"
         );
         // uma decisao de jogo unico pode acabar 0 x 0: a artilharia e do ano

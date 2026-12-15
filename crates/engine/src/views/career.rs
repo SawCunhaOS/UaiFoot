@@ -309,7 +309,10 @@ pub fn offers_view(state: Option<&SimState>) -> Result<OffersView, CoreError> {
     let mut free_clubs = Vec::new();
     if escolha_aberta {
         let regras = world.regras_carreira()?;
-        for (id, c) in world.clubes.iter().filter(|(_, c)| c.selecao.is_none()) {
+        let elegivel = |id, c: &uaifoot_core::Club| {
+            c.selecao.is_none() && !world.clubes_estrangeiros.contains(&id)
+        };
+        for (id, c) in world.clubes.iter().filter(|&(id, c)| elegivel(id, c)) {
             free_clubs.push(FreeModeClubDto {
                 club: club_dto(sim, id),
                 division: divisao_do_clube(world, c, &regras.ofertas),

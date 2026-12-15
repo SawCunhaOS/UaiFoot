@@ -18,11 +18,11 @@ pub use career_rules::{
 };
 pub use club_rules::{ClassicoRules, RegrasClube};
 pub use competition::{
-    Calendario, CbfRankingSetup, CompetitionDef, ContinentalCup, ContinentalSlotRule, DiaDoAno,
-    DrawConstraint, EliminationDef, EntrySource, FifaWindow, GroupConstraint, GroupsDef, HomeRule,
-    LeagueDef, LegMode, MAX_CLUBES_CHAVE, MAX_CLUBES_LIGA, Pairing, PointsDef, PreferredWeekday,
-    PrizeRule, RankedLeague, ScheduleWindow, StageDef, Tiebreaker, Turnos, WorldCupWindow, ZoneDef,
-    ZoneKind,
+    Calendario, CbfRankingSetup, CompetitionDef, Confederation, ContinentalCup,
+    ContinentalSlotRule, DiaDoAno, DrawConstraint, EliminationDef, EntrySource, FifaWindow,
+    GroupConstraint, GroupsDef, HomeRule, LeagueDef, LegMode, MAX_CLUBES_CHAVE, MAX_CLUBES_LIGA,
+    Pairing, PointsDef, PreferredWeekday, PrizeRule, RankedLeague, ScheduleWindow, StageDef,
+    Tiebreaker, Turnos, WorldCupWindow, ZoneDef, ZoneKind,
 };
 pub use difficulty::{DifficultyPreset, Dificuldade, NEUTRO_BPS, escala_bps};
 pub use laws::{

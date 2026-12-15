@@ -54,7 +54,7 @@
 //! | `patrimonio`               | etapa `Career` (a multa da demissao sai com a rescisao) |
 //! | `recordes`                 | etapa `PostMatch`                                 |
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use uaifoot_rules::{
@@ -152,6 +152,10 @@ pub struct World {
     /// da virada nao os poda.
     #[serde(default)]
     pub recordes: crate::RecordsBook,
+    /// Os clubes gerados para as continentais (Story 13.1): fora das ligas, do
+    /// mercado de tecnicos e das ofertas. Imutavel depois da criacao.
+    #[serde(default)]
+    pub clubes_estrangeiros: BTreeSet<ClubId>,
 }
 
 impl World {

@@ -1,0 +1,69 @@
+(
+    id: "super-mundial-2033",
+    nome: "Super Mundial de Clubes",
+    regras: "padrao",
+    participantes: [],
+    estado: None,
+    serie: Some("super-mundial"),
+    renovacao: None,
+    valid_from: 2033,
+    valid_until: Some(2033),
+    var_disponivel: false,
+    var_padrao_ativo: false,
+    impedimento_semiautomatico: false,
+    var_revisa_escanteio: false,
+    window: None,
+    world_cup_pause: false,
+    exclude_continental: false,
+    fases: [
+        Knockout((
+            entrada: Combined([
+                FromOutcome(
+                    comp_id: "libertadores",
+                    stage_idx: 2,
+                    from_rank: 1,
+                    to_rank: 2,
+                ),
+                ForeignDraw(
+                    confederacao: Uefa,
+                    from_rank: 1,
+                    count: 3,
+                ),
+                ForeignDraw(
+                    confederacao: Concacaf,
+                    from_rank: 1,
+                    count: 1,
+                ),
+                ForeignDraw(
+                    confederacao: Caf,
+                    from_rank: 1,
+                    count: 1,
+                ),
+                ForeignDraw(
+                    confederacao: Afc,
+                    from_rank: 1,
+                    count: 1,
+                ),
+            ]),
+            jogos: Single,
+            mando: NeutralVenue(
+                stadium: "estadio-neutro",
+            ),
+            sorteio: Seeded,
+            datas: [
+                (
+                    mes: 11,
+                    dia: 18,
+                ),
+                (
+                    mes: 11,
+                    dia: 21,
+                ),
+                (
+                    mes: 11,
+                    dia: 25,
+                ),
+            ],
+        )),
+    ],
+)

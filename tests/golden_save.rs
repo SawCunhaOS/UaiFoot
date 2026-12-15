@@ -376,6 +376,11 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 42 (Epico 13, junto com a v41): `World::clubes_estrangeiros`,
+/// `EntrySource` com as fontes continentais, `Confederation` em
+/// `uaifoot-rules`, `Command::CreditarTitulo` e as continentais no pack; o
+/// dourado e o hash da sessao com virada foram regenerados de proposito.
+///
 /// Versao 41 (stories 20.3, 20.4 e 21.2, juntas com o FR-57 e a 14.2):
 /// `DifficultyPreset`, `Club::rivais`, `World::recordes` e
 /// `Command::DefinirRecordes`; o dourado foi regenerado de proposito.

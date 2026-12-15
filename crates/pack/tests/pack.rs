@@ -20,6 +20,11 @@ const REFEREES: &str = "arbitros.json";
 const CLUB: &str = "clubes/atletico-brumavento.json";
 
 fn sample() -> Result<Files, Box<dyn Error>> {
+    pack_dir("mini")
+}
+
+/// Os arquivos de `data/<nome>`.
+fn pack_dir(nome: &str) -> Result<Files, Box<dyn Error>> {
     fn walk(dir: &Path, prefix: &str, files: &mut Files) -> TestResult {
         for entry in fs::read_dir(dir)? {
             let entry = entry?;
@@ -37,9 +42,39 @@ fn sample() -> Result<Files, Box<dyn Error>> {
         Ok(())
     }
     let mut files = Files::new();
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/mini");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../data")
+        .join(nome);
     walk(&dir, "", &mut files)?;
     Ok(files)
+}
+
+/// Epico 13: as fontes continentais precisam de classificados na lista
+/// `conmebol` e de clubes gerados na confederacao.
+#[test]
+fn continental_sources_need_qualifiers_and_generated_clubs() -> TestResult {
+    let files = pack_dir("sample")?;
+    build(&files)?;
+    let lib = "competicoes/libertadores.ron";
+    let mut alterado = files.clone();
+    let texto = String::from_utf8(files.get(lib).ok_or("sem libertadores")?.clone())?;
+    alterado.insert(
+        lib.to_owned(),
+        texto.replacen("to_pos: 7,", "to_pos: 70,", 1).into_bytes(),
+    );
+    let error = rejected(&alterado)?;
+    assert!(error.to_string().contains("conmebol"), "{error}");
+
+    let mut alterado = files.clone();
+    for nacao in ["argental", "uruvia"] {
+        let caminho = format!("selecoes/{nacao}.json");
+        let mut json: Value = serde_json::from_slice(files.get(&caminho).ok_or("sem selecao")?)?;
+        json["geracao"]["clubes"] = json!(0);
+        alterado.insert(caminho, serde_json::to_vec(&json)?);
+    }
+    let error = rejected(&alterado)?;
+    assert!(error.to_string().contains("confederacao"), "{error}");
+    Ok(())
 }
 
 /// Erro do build de `data/mini` depois de editar um arquivo JSON.

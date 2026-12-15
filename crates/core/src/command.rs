@@ -373,6 +373,8 @@ pub enum Command {
     ConcluirCurso,
     /// Grava os recordes historicos ja atualizados pelo `PostMatch`.
     DefinirRecordes(Box<crate::RecordsBook>),
+    /// Story 13.5: um titulo continental no ranking do tecnico campeao.
+    CreditarTitulo { coach: CoachId, temporada: u16 },
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -450,6 +452,7 @@ pub enum CommandKindTag {
     IniciarCurso,
     ConcluirCurso,
     DefinirRecordes,
+    CreditarTitulo,
 }
 
 impl Command {
@@ -526,6 +529,7 @@ impl Command {
             Self::IniciarCurso => CommandKindTag::IniciarCurso,
             Self::ConcluirCurso => CommandKindTag::ConcluirCurso,
             Self::DefinirRecordes(_) => CommandKindTag::DefinirRecordes,
+            Self::CreditarTitulo { .. } => CommandKindTag::CreditarTitulo,
         }
     }
 
@@ -565,7 +569,8 @@ impl Command {
             Self::RegistrarRelatorioTemporada { coach, .. }
             | Self::RegistrarRankingTecnico { coach, .. }
             | Self::DeltaReputacaoTecnico { coach, .. }
-            | Self::DeltaSalarioMercado { coach, .. } => coach.0,
+            | Self::DeltaSalarioMercado { coach, .. }
+            | Self::CreditarTitulo { coach, .. } => coach.0,
             Self::DefinirConfiancaDiretoria { contrato, .. } => contrato.0,
             Self::AbrirVagaSelecao { nacao, .. }
             | Self::ContratarTecnicoSelecao { nacao, .. }

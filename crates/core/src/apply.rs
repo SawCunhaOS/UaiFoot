@@ -442,6 +442,14 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
         Command::DefinirConfiancaDiretoria { contrato, valor } => {
             world.contratos.get_mut(contrato)?.board_confidence = valor.min(100);
         }
+        Command::CreditarTitulo { coach, temporada } => {
+            let linha = world
+                .tecnicos
+                .get_mut(coach)?
+                .ranking
+                .temporada_mut(temporada);
+            linha.titulos = linha.titulos.saturating_add(1);
+        }
         Command::RegistrarRelatorioTemporada { coach, relatorio } => {
             // tecnico fora do mundo (pack minimo): so o relatorio fica
             if let Ok(c) = world.tecnicos.get_mut(coach) {

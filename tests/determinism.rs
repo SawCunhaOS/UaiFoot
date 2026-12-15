@@ -891,6 +891,8 @@ fn every_mutable_field_has_one_owner() -> TestResult {
         dia_aberto: _,
         patrimonio: _,
         recordes: _,
+        // imutavel depois da criacao
+        clubes_estrangeiros: _,
     } = world;
     let table: Vec<(Campo, Dono)> = Campo::ALL.iter().map(|&c| (c, c.dono())).collect();
     let club = Dono::Etapa(Stage::Club);
@@ -2274,6 +2276,62 @@ fn national_session_across_a_virada_agrees_between_thread_counts() -> TestResult
     Ok(())
 }
 
+/// Story 13.1: clubes estrangeiros com elenco, fora do mercado, e uma
+/// classificacao por confederacao sorteada a cada temporada.
+#[test]
+fn foreign_clubs_have_squads_and_a_reproducible_yearly_ranking() -> TestResult {
+    let mut files = PackFiles::new();
+    read_dir(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample"),
+        "",
+        &mut files,
+    )?;
+    let (pack, _) = build_pack(&files)?;
+    let game = || {
+        let options = FixedSaveOptions {
+            pack_id: String::new(),
+            seed: 0,
+            modo: ModoJogo::Carreira,
+            selecao_alvo: None,
+        };
+        new_game(&pack, 42, options)
+    };
+    let a = game()?;
+    let world = &a.sim_state().world;
+    assert!(!world.clubes_estrangeiros.is_empty());
+    for &id in &world.clubes_estrangeiros {
+        let clube = world.clubes.get(id)?;
+        let origem = clube.origem.as_ref().ok_or("sem origem")?.as_str();
+        assert!(origem.starts_with("ext-"), "{origem}");
+        assert!(clube.selecao.is_none());
+        assert_eq!(clube.profissionais.len(), 18);
+        assert!(world.estadios.get(clube.estadio).is_ok());
+        assert!(world.tecnicos.get(clube.tecnico).is_ok());
+        for &j in &clube.profissionais {
+            assert_eq!(world.jogadores.get(j)?.pais, clube.pais);
+        }
+    }
+    let conmebol = uaifoot_core::rules::Confederation::Conmebol;
+    let seed = a.sim_state().opcoes_fixas.seed;
+    let ordem = uaifoot_core::classificacao_estrangeira(world, seed, conmebol, 2027)?;
+    assert_eq!(ordem.len(), 21);
+    assert!(ordem.iter().all(|c| world.clubes_estrangeiros.contains(c)));
+    let b = game()?;
+    let de_novo =
+        uaifoot_core::classificacao_estrangeira(&b.sim_state().world, seed, conmebol, 2027)?;
+    assert_eq!(ordem, de_novo);
+    let anos: BTreeSet<Vec<_>> = (2027..2032)
+        .map(|ano| uaifoot_core::classificacao_estrangeira(world, seed, conmebol, ano))
+        .collect::<Result<_, _>>()?;
+    assert!(anos.len() > 1, "a sorte muda a ordem de um ano para outro");
+    let uefa = uaifoot_core::rules::Confederation::Uefa;
+    assert_eq!(
+        uaifoot_core::classificacao_estrangeira(world, seed, uefa, 2027)?.len(),
+        6
+    );
+    Ok(())
+}
+
 /// Story 5.1 e 5.2: atletas no exterior gerados no `new_game` a partir de `data/sample`.
 #[test]
 fn foreign_based_players_are_reproducible_and_cover_every_sector() -> TestResult {
@@ -2305,7 +2363,15 @@ fn foreign_based_players_are_reproducible_and_cover_every_sector() -> TestResult
         .filter(|(_, p)| p.no_exterior)
         .collect();
     assert!(!fora.is_empty());
-    assert_eq!(world.jogadores.len(), summary.jogadores + fora.len());
+    let dos_estrangeiros: usize = world
+        .clubes_estrangeiros
+        .iter()
+        .map(|&c| world.clubes.get(c).map_or(0, |k| k.profissionais.len()))
+        .sum();
+    assert_eq!(
+        world.jogadores.len(),
+        summary.jogadores + fora.len() + dos_estrangeiros
+    );
     assert_eq!(world.ids.player as usize, world.jogadores.len());
     let brasil = world.selecoes.iter().next().ok_or("sem selecao")?;
     assert!(brasil.1.forca > 0 && brasil.1.confederacao.is_some());

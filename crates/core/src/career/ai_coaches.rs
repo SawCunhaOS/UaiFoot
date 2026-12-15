@@ -44,8 +44,8 @@ pub fn run_ai_coach_carousel(world: &World, seed: u64) -> Result<Vec<Command>, C
     let mut vagas = Vec::new();
 
     for (clube_id, clube) in world.clubes.iter() {
-        // o cargo de selecao e da Story 5.3
-        if clube.selecao.is_some() {
+        // o cargo de selecao e da Story 5.3; os estrangeiros ficam fora do mercado
+        if clube.selecao.is_some() || world.clubes_estrangeiros.contains(&clube_id) {
             continue;
         }
         let Ok(tecnico) = world.tecnicos.get(clube.tecnico) else {

@@ -103,6 +103,27 @@ fn probe_one_season() -> Result<(), Box<dyn Error>> {
                         &mut s,
                         UserCommandDto::AceitarProposta { item_id: o.item_id },
                     )?;
+                } else if let Some((item, acao)) =
+                    uaifoot_engine::views::inbox::inbox_dto(Some(s.sim_state()))
+                        .items
+                        .iter()
+                        .filter(|i| {
+                            i.urgent
+                                && i.status == uaifoot_engine::views::inbox::InboxStatusDto::Pending
+                        })
+                        .find_map(|i| {
+                            let acao = i.actions.iter().find(|a| a.is_default && a.direct)?;
+                            Some((i.item_id, acao.action_id))
+                        })
+                {
+                    // aviso urgente (ex.: ultimato da diretoria): a acao padrao
+                    apply_user_command_dto(
+                        &mut s,
+                        UserCommandDto::ResponderInbox {
+                            item_id: item,
+                            opcao_id: acao,
+                        },
+                    )?;
                 } else {
                     dump(&s, ViewKey::Inbox, "inbox_blocked");
                     let inbox = uaifoot_engine::views::inbox::inbox_dto(Some(s.sim_state()));

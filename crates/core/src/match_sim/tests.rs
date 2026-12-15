@@ -216,6 +216,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
         dia_aberto: None,
         patrimonio: Default::default(),
         recordes: Default::default(),
+        clubes_estrangeiros: Default::default(),
     };
     for club in 0..8 {
         let elenco: Vec<PlayerId> = (0..11).map(|n| PlayerId(club * 11 + n)).collect();
