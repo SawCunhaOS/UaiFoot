@@ -49,6 +49,7 @@ fn cenario() -> Result<(World, MatchInput), CoreError> {
             window: None,
             world_cup_pause: false,
             exclude_continental: false,
+            virada: None,
             fases: Vec::new(),
             estado: None,
             var_revisa_escanteio: escanteio,

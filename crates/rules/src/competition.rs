@@ -53,6 +53,12 @@ pub struct CompetitionDef {
     /// regionais).
     #[serde(default)]
     pub exclude_continental: bool,
+    /// Story 18.2: o dia em que a temporada desta competicao vira, quando
+    /// difere do [`Calendario::virada`] (ligas europeias, de agosto a maio). Os
+    /// dias depois dele sao do ano anterior ao da temporada. `None` = a do
+    /// calendario.
+    #[serde(default)]
+    pub virada: Option<DiaDoAno>,
     /// Fases na ordem de disputa; sem fases a competicao nao gera jogos.
     #[serde(default)]
     pub fases: Vec<StageDef>,
@@ -72,6 +78,12 @@ impl CompetitionDef {
             .iter()
             .flat_map(|f| f.entrada().fontes())
             .any(EntrySource::continental)
+    }
+
+    /// O dia `d` cai no ano anterior ao da temporada (depois da virada
+    /// propria)?
+    pub fn ano_anterior(&self, d: DiaDoAno) -> bool {
+        self.virada.is_some_and(|v| d > v)
     }
 
     /// O `id` logico: o da [`serie`](Self::serie) ou o proprio.

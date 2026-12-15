@@ -67,6 +67,7 @@ fn competicao(
         window: Some(window),
         world_cup_pause: false,
         exclude_continental: false,
+        virada: None,
         fases: vec![liga(EntrySource::Fixed(n), turnos, Vec::new())],
     }
 }

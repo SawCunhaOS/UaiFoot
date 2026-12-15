@@ -10,11 +10,13 @@ pub mod knockout;
 pub mod league;
 pub mod season_rollover;
 
-use uaifoot_rules::StageDef;
+use std::collections::BTreeMap;
+
+use uaifoot_rules::{Calendario, CompetitionDef, DiaDoAno, StageDef};
 
 pub use calendar::{
-    Agenda, CalendarError, FaseAgendada, Fixture, TipoPartida, agenda_do_mundo, agendar,
-    partidas_do_dia,
+    Agenda, CalendarError, FaseAgendada, Fixture, TipoPartida, agenda_do_mundo, agenda_filtrada,
+    agendar, partidas_do_dia,
 };
 pub(crate) use calendar::{barrados, datas_da_fase, fatia};
 pub use cbf_ranking::pontos_ponderados;
@@ -38,13 +40,57 @@ pub use league::{
 
 pub(crate) use season_rollover::cabem;
 pub use season_rollover::{
-    ROLLOVER_ORDER, RolloverStep, VagasContinentais, Virada, run_virada, select_def,
+    ROLLOVER_ORDER, RolloverStep, VagasContinentais, Virada, run_virada, run_virada_propria,
+    select_def,
 };
 
 use crate::{
     Command, CoreError, Date, Stage, Sumula, System, SystemTag, World,
     schedule_fifa_window_fixtures,
 };
+
+/// Story 18.2: a temporada de `def` em `data`: o ano civil ou, depois da
+/// virada propria, o seguinte.
+pub fn temporada_em(def: &CompetitionDef, data: Date) -> u16 {
+    let dia = DiaDoAno {
+        mes: data.month(),
+        dia: data.day(),
+    };
+    u16::try_from(data.year())
+        .unwrap_or(0)
+        .saturating_add(u16::from(def.ano_anterior(dia)))
+}
+
+/// Story 18.2: o dia `d` da `temporada` de `def`.
+pub fn data_na_temporada(
+    def: &CompetitionDef,
+    temporada: u16,
+    d: DiaDoAno,
+) -> Result<Date, CoreError> {
+    Date::new(
+        i32::from(temporada) - i32::from(def.ano_anterior(d)),
+        d.mes,
+        d.dia,
+    )
+}
+
+/// Story 18.2: a virada de `def`, quando difere da do calendario.
+pub fn virada_propria(def: &CompetitionDef, calendario: &Calendario) -> Option<DiaDoAno> {
+    def.virada.filter(|&v| Some(v) != calendario.virada)
+}
+
+/// Story 18.2: a virada propria de alguma competicao do calendario cai hoje?
+pub fn virada_propria_hoje(world: &World) -> Option<DiaDoAno> {
+    let hoje = DiaDoAno {
+        mes: world.data.month(),
+        dia: world.data.day(),
+    };
+    world
+        .competicoes
+        .iter()
+        .filter(|(_, c)| world.calendario.competicoes.contains(&c.def.id))
+        .find_map(|(_, c)| virada_propria(&c.def, &world.calendario).filter(|&v| v == hoje))
+}
 
 /// Na primeira etapa do dia, abre cada fase vigente do calendario cuja origem
 /// ja terminou: a liga ou os grupos ainda nao abertos no ano e a proxima
@@ -64,29 +110,30 @@ impl System for AberturaDeLigas {
     }
 
     fn run(&self, world: &World) -> Vec<Command> {
-        let Ok(temporada) = u16::try_from(world.data.year()) else {
-            return Vec::new();
-        };
-        let vale = |def: &uaifoot_rules::CompetitionDef| {
-            def.vigente(temporada) && world.calendario.competicoes.contains(&def.id)
+        // Story 18.2: cada competicao na propria temporada (a europeia ja esta na
+        // seguinte depois da virada de junho)
+        let hoje = |def: &CompetitionDef| temporada_em(def, world.data);
+        let vale = |def: &CompetitionDef| {
+            def.vigente(hoje(def)) && world.calendario.competicoes.contains(&def.id)
         };
         // ponytail: recalculada a cada dia, e so se alguma fase nao traz datas;
         // guardar no World se o perfil da Story 3.9 apontar
-        let aloca = world
-            .competicoes
-            .iter()
-            .any(|(_, c)| vale(&c.def) && c.def.fases.iter().any(|f| f.datas().is_empty()));
-        // o pack validate ja garantiu as datas: um mundo incoerente so deixa as
-        // fases sem datas por abrir
-        let agenda = if aloca {
-            agenda_do_mundo(world, temporada).unwrap_or_default()
-        } else {
-            Agenda::new()
-        };
+        let mut agendas: BTreeMap<u16, Agenda> = BTreeMap::new();
+        for (_, c) in world.competicoes.iter() {
+            if vale(&c.def) && c.def.fases.iter().any(|f| f.datas().is_empty()) {
+                let t = hoje(&c.def);
+                // o pack validate ja garantiu as datas: um mundo incoerente so
+                // deixa as fases sem datas por abrir
+                agendas.entry(t).or_insert_with(|| {
+                    agenda_filtrada(world, t, |d| hoje(d) == t).unwrap_or_default()
+                });
+            }
+        }
+        let vazia = Agenda::new();
         let mut commands = Vec::new();
         // as selecoes sem jogo ganham amistosos no primeiro dia de cada janela FIFA
         for &janela in &world.calendario.fifa_windows {
-            let abre = Date::new(i32::from(temporada), janela.start.mes, janela.start.dia);
+            let abre = Date::new(world.data.year(), janela.start.mes, janela.start.dia);
             if abre.is_ok_and(|d| d == world.data) {
                 commands.extend(schedule_fifa_window_fixtures(world, janela, self.seed));
             }
@@ -96,6 +143,8 @@ impl System for AberturaDeLigas {
             if !vale(def) {
                 continue;
             }
+            let temporada = hoje(def);
+            let agenda = agendas.get(&temporada).unwrap_or(&vazia);
             for (indice, stage) in (0..).zip(&def.fases) {
                 let fase = FaseId {
                     competicao: id,
@@ -104,7 +153,7 @@ impl System for AberturaDeLigas {
                 if stage.eliminatoria().is_some() {
                     // mesma tolerancia da liga: a fase incoerente fica sem abrir
                     if let Ok(rodada) =
-                        comandos_da_rodada(world, self.seed, fase, temporada, &agenda)
+                        comandos_da_rodada(world, self.seed, fase, temporada, agenda)
                     {
                         commands.extend(rodada);
                     }
@@ -119,7 +168,7 @@ impl System for AberturaDeLigas {
                 }
                 // ponytail: o pack ja foi validado; um mundo incoerente so deixa a
                 // fase sem abrir. Vira evento quando houver relatorio de erros.
-                if let Ok(abertura) = abrir(world, self.seed, fase, temporada, &agenda) {
+                if let Ok(abertura) = abrir(world, self.seed, fase, temporada, agenda) {
                     commands.extend(abertura);
                 }
             }

@@ -101,16 +101,26 @@ pub(crate) fn encerrar_temporada(
     seed: u64,
     temporada: u16,
 ) -> Result<FullSeasonHistory, CoreError> {
+    encerrar_temporada_de(world, seed, temporada, |_| true)
+}
+
+/// [`encerrar_temporada`] so das competicoes que `desta` aceita (Story 18.2).
+pub(crate) fn encerrar_temporada_de(
+    world: &World,
+    seed: u64,
+    temporada: u16,
+    desta: impl Fn(CompetitionId) -> bool,
+) -> Result<FullSeasonHistory, CoreError> {
     let ligas: BTreeMap<FaseId, Liga> = world
         .ligas
         .iter()
-        .filter(|(_, l)| l.temporada == temporada)
+        .filter(|(f, l)| l.temporada == temporada && desta(f.competicao))
         .map(|(&f, l)| (f, l.clone()))
         .collect();
     let chaves: BTreeMap<FaseId, Chave> = world
         .chaves
         .iter()
-        .filter(|(_, c)| c.temporada == temporada)
+        .filter(|(f, c)| c.temporada == temporada && desta(f.competicao))
         .map(|(&f, c)| (f, c.clone()))
         .collect();
 
@@ -152,7 +162,11 @@ pub(crate) fn encerrar_temporada(
         let (Some(fase), Some(r)) = (f.fase, &f.resultado) else {
             continue;
         };
-        if f.data.year() != i32::from(temporada) {
+        let da_temporada = world
+            .competicoes
+            .get(fase.competicao)
+            .is_ok_and(|c| super::temporada_em(&c.def, f.data) == temporada);
+        if !da_temporada {
             continue;
         }
         let Some(c) = competitions.get_mut(&fase.competicao) else {

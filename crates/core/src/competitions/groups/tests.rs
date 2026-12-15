@@ -230,6 +230,7 @@ fn mundo() -> Result<World, Box<dyn std::error::Error>> {
         window: None,
         world_cup_pause: false,
         exclude_continental: false,
+        virada: None,
         fases: vec![StageDef::League(base)],
     };
     w.competicoes

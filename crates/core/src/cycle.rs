@@ -30,10 +30,13 @@ impl Stage {
     pub fn applies(self, world: &World) -> bool {
         match self {
             Self::MonthStart => world.data.day() == 1,
-            Self::Virada => world
-                .calendario
-                .virada
-                .is_some_and(|v| (v.mes, v.dia) == (world.data.month(), world.data.day())),
+            Self::Virada => {
+                world
+                    .calendario
+                    .virada
+                    .is_some_and(|v| (v.mes, v.dia) == (world.data.month(), world.data.day()))
+                    || crate::competitions::virada_propria_hoje(world).is_some()
+            }
             _ => true,
         }
     }

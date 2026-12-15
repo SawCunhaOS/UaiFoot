@@ -377,8 +377,8 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// Versao 49 (Epico 18): `World::recorte` (paises ativos e grupos de
-/// competicoes desligados, FR-51); o dourado e o hash da sessao com virada
-/// foram regenerados de proposito.
+/// competicoes desligados, FR-51) e `CompetitionDef::virada` (Story 18.2); o
+/// dourado e o hash da sessao com virada foram regenerados de proposito.
 ///
 /// Versao 48 (Epico 11 completo, junto com a v47): sai `Mercado::observados`
 /// (a lista e so a `Gestao::observados`), rumores, promessas, estrelas,

@@ -1,5 +1,6 @@
-//! Épico 18: ligas estrangeiras jogáveis. O pack de amostra ganha uma liga
-//! ibérica de 10 clubes (cópias de clubes brasileiros com outro país), e o
+//! Épico 18: ligas estrangeiras jogáveis. O pack de amostra ganha a liga
+//! ibérica, duas divisões de 10 clubes (cópias de clubes brasileiros com outro
+//! país) no calendário europeu (agosto a maio, virada em 30 de junho), e o
 //! Novo jogo escolhe os países ativos e os grupos de competições ligados.
 
 use std::error::Error;
@@ -8,14 +9,14 @@ use std::path::Path;
 use uaifoot_engine::novo_jogo::{pack_countries, pack_groups};
 
 use uaifoot_engine::{
-    AtributosTecnico, DifficultyPreset, FichaDto, FixedSaveOptions, FormationId, GameSession,
-    GrupoCompeticao, Licenca, ModoJogo, Money, NationId, PlayStyle, Pretensoes, Recorte,
-    build_pack, new_game_recortado,
+    AtributosTecnico, CompetitionId, Date, DifficultyPreset, FichaDto, FixedSaveOptions,
+    FormationId, GameSession, GrupoCompeticao, Licenca, ModoJogo, Money, NationId, PlayStyle,
+    Pretensoes, Recorte, build_pack, new_game_recortado,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
 
-const CLUBES_IBERIA: usize = 10;
+const CLUBES_IBERIA: usize = 20;
 
 /// O pack de amostra com a "Liga Ibérica".
 fn pack_multi() -> Result<Vec<u8>, Box<dyn Error>> {
@@ -49,28 +50,54 @@ fn pack_multi() -> Result<Vec<u8>, Box<dyn Error>> {
         files.insert(format!("clubes/{id}.json"), serde_json::to_vec(&v)?);
         ids.push(format!("{id:?}"));
     }
-    let liga = format!(
-        r#"(
-    id: "liga-iberica",
-    nome: "Liga Ibérica",
+    let divisao = |id: &str, nome: &str, clubes: &[String], renovacao: &str| {
+        format!(
+            r#"(
+    id: "{id}",
+    nome: "{nome}",
     regras: "padrao",
     participantes: [{}],
+    renovacao: Some(Combined([{renovacao}])),
     valid_from: 2027,
     valid_until: None,
-    window: Some((start: (mes: 2, dia: 1), end: (mes: 11, dia: 30), preferred: Weekend, min_gap_days: 3)),
+    virada: Some((mes: 6, dia: 30)),
+    window: Some((start: (mes: 8, dia: 10), end: (mes: 5, dia: 25), preferred: Weekend, min_gap_days: 3)),
     fases: [League((
         entrada: Fixed(10),
         turnos: TurnoEReturno,
         desempates: [Points, Wins, GoalDiff, DrawLot],
+        zonas: [(from_pos: 9, to_pos: 10, label: "Rebaixamento", kind: Relegation)],
     ))],
 )"#,
-        ids.join(", ")
+            clubes.join(", ")
+        )
+    };
+    let origem = |comp: &str, de: u16, ate: u16| {
+        format!("FromOutcome(comp_id: \"{comp}\", stage_idx: 0, from_rank: {de}, to_rank: {ate})")
+    };
+    let (d1, d2) = ids.split_at(10);
+    let r1 = format!(
+        "{}, {}",
+        origem("liga-iberica", 1, 8),
+        origem("liga-iberica-2", 1, 2)
     );
-    files.insert("competicoes/liga-iberica.ron".to_owned(), liga.into_bytes());
+    let r2 = format!(
+        "{}, {}",
+        origem("liga-iberica", 9, 10),
+        origem("liga-iberica-2", 3, 10)
+    );
+    files.insert(
+        "competicoes/liga-iberica.ron".to_owned(),
+        divisao("liga-iberica", "Liga Ibérica", d1, &r1).into_bytes(),
+    );
+    files.insert(
+        "competicoes/liga-iberica-2.ron".to_owned(),
+        divisao("liga-iberica-2", "Liga Ibérica 2", d2, &r2).into_bytes(),
+    );
     let cal = String::from_utf8(files["calendario.ron"].clone())?;
     let cal = cal.replacen(
         "competicoes: [",
-        "competicoes: [\n        \"liga-iberica\",",
+        "competicoes: [\n        \"liga-iberica\",\n        \"liga-iberica-2\",",
         1,
     );
     files.insert("calendario.ron".to_owned(), cal.into_bytes());
@@ -148,7 +175,7 @@ fn pack_lista_paises_e_grupos() -> TestResult {
     assert_eq!(paises.len(), 2);
     assert_eq!(paises[0].nome, "Brasil");
     assert_eq!(paises[1].clubes, CLUBES_IBERIA);
-    assert_eq!(paises[1].competicoes, 1);
+    assert_eq!(paises[1].competicoes, 2);
     let grupos: Vec<GrupoCompeticao> = pack_groups(&pack)?.into_iter().map(|g| g.0).collect();
     assert_eq!(grupos, GrupoCompeticao::ALL.to_vec());
     Ok(())
@@ -180,10 +207,14 @@ fn so_o_pais_ativo_e_simulado() -> TestResult {
             "{fora}"
         );
     }
-    assert!(w.jogadores.len() < todos.sim_state().world.jogadores.len() / 5);
-    for _ in 0..60 {
-        s.advance()?;
-    }
+    let brasil = pais(&pack, "Brasil")?;
+    assert!(
+        w.clubes
+            .iter()
+            .all(|(_, c)| c.pais != brasil || c.selecao.is_some())
+    );
+    // a liga iberica joga de agosto a maio
+    ate(&mut s, 2027, 9, 15)?;
     let w = &s.sim_state().world;
     let jogou = w.partidas.iter().any(|(_, f)| {
         f.resultado.is_some()
@@ -264,4 +295,120 @@ fn grupos_desligados_somem_e_a_temporada_vira() -> TestResult {
             .any(|(f, l)| f.competicao == serie_d && l.temporada == w.season)
     );
     Ok(())
+}
+
+fn ate(s: &mut GameSession, ano: i32, mes: u8, dia: u8) -> TestResult {
+    let alvo = Date::new(ano, mes, dia)?;
+    while s.sim_state().world.data < alvo {
+        let antes = s.sim_state().world.data;
+        s.advance()?;
+        if s.sim_state().world.data == antes {
+            return Err(format!("o dia {antes:?} nao fechou").into());
+        }
+    }
+    Ok(())
+}
+
+fn competicao(s: &GameSession, id: &str) -> Result<(CompetitionId, Vec<String>), Box<dyn Error>> {
+    let w = &s.sim_state().world;
+    let (cid, c) = w
+        .competicoes
+        .iter()
+        .find(|(_, c)| c.def.id == id)
+        .ok_or("sem competicao")?;
+    Ok((cid, c.def.participantes.clone()))
+}
+
+/// A temporada aberta da fase 0 de `id`, se a liga ja abriu.
+fn temporada_aberta(s: &GameSession, id: &str) -> Result<Option<u16>, Box<dyn Error>> {
+    let (cid, _) = competicao(s, id)?;
+    Ok(s.sim_state()
+        .world
+        .ligas
+        .iter()
+        .find(|(f, _)| f.competicao == cid)
+        .map(|(_, l)| l.temporada))
+}
+
+/// Story 18.2: o Brasil vira em dezembro e a Ibéria em junho, no mesmo save.
+/// Cada uma aplica acesso e rebaixamento e abre a temporada na própria data, e
+/// o arquivo do ano junta as duas. `temporadas` anos a partir de 2027.
+fn viradas_por_competicao(temporadas: i32) -> TestResult {
+    let pack = pack_multi()?;
+    // so o Brasil e a Ibéria nacionais, para o teste andar rapido
+    let recorte = Recorte {
+        paises_ativos: Vec::new(),
+        grupos_desligados: vec![
+            GrupoCompeticao::Estaduais,
+            GrupoCompeticao::Continentais,
+            GrupoCompeticao::Selecoes,
+        ],
+    };
+    let mut s = jogo(&pack, &recorte)?;
+    let (_, primeira) = competicao(&s, "liga-iberica")?;
+    // a temporada 2026/27 comecou antes do jogo: sem virada de clubes, e a
+    // 2027/28 abre no dia seguinte a virada, com o primeiro jogo em agosto
+    ate(&mut s, 2027, 6, 30)?;
+    assert_eq!(temporada_aberta(&s, "liga-iberica")?, None);
+    ate(&mut s, 2027, 7, 2)?;
+    assert_eq!(competicao(&s, "liga-iberica")?.1, primeira);
+    assert_eq!(temporada_aberta(&s, "liga-iberica")?, Some(2028));
+    let mut anterior = primeira;
+    for ano in 2028..2027 + temporadas {
+        // a virada do Brasil nao mexe na liga iberica no meio da temporada
+        ate(&mut s, ano, 1, 2)?;
+        assert_eq!(s.sim_state().world.season, u16::try_from(ano)?);
+        assert_eq!(
+            temporada_aberta(&s, "liga-iberica")?,
+            Some(u16::try_from(ano)?)
+        );
+        assert_eq!(competicao(&s, "liga-iberica")?.1, anterior);
+        // 30 de junho: dois descem, dois sobem
+        ate(&mut s, ano, 7, 2)?;
+        let (_, nova) = competicao(&s, "liga-iberica")?;
+        let (_, d2) = competicao(&s, "liga-iberica-2")?;
+        assert_eq!(nova.len(), 10);
+        assert_eq!(nova.iter().filter(|c| !anterior.contains(c)).count(), 2);
+        assert_eq!(d2.iter().filter(|c| anterior.contains(c)).count(), 2);
+        let w = &s.sim_state().world;
+        let arquivo = w
+            .historico
+            .recent_seasons
+            .get(&u16::try_from(ano)?)
+            .ok_or("sem arquivo")?;
+        let (ib, _) = competicao(&s, "liga-iberica")?;
+        assert!(arquivo.summary.competitions.contains_key(&ib));
+        anterior = nova;
+        ate(&mut s, ano, 9, 1)?;
+        assert_eq!(
+            temporada_aberta(&s, "liga-iberica")?,
+            Some(u16::try_from(ano + 1)?)
+        );
+    }
+    // a virada de dezembro junta o Brasil ao arquivo do ano
+    let ultimo = 2026 + temporadas;
+    ate(&mut s, ultimo + 1, 1, 2)?;
+    let w = &s.sim_state().world;
+    let arquivo = w
+        .historico
+        .recent_seasons
+        .get(&u16::try_from(ultimo)?)
+        .ok_or("sem arquivo")?;
+    let (a, _) = competicao(&s, "serie-a")?;
+    let (ib, _) = competicao(&s, "liga-iberica")?;
+    assert!(arquivo.summary.competitions.contains_key(&a));
+    assert!(arquivo.summary.competitions.contains_key(&ib));
+    Ok(())
+}
+
+#[test]
+fn brasil_e_iberia_viram_cada_um_na_sua_data() -> TestResult {
+    viradas_por_competicao(2)
+}
+
+/// O critério da story: 5 temporadas.
+#[test]
+#[ignore = "5 temporadas: rodado à mão"]
+fn cinco_temporadas_com_viradas_diferentes() -> TestResult {
+    viradas_por_competicao(5)
 }

@@ -474,6 +474,7 @@ pub fn definicao(
         window: None,
         world_cup_pause: false,
         exclude_continental: false,
+        virada: None,
         fases,
     }
 }

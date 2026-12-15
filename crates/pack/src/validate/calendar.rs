@@ -48,9 +48,16 @@ pub(super) fn check_calendar(r: &Records) -> Result<(), PackError> {
             caminho: path.clone(),
             motivo,
         };
+        // Story 18.2: com virada propria, os dias depois dela vem antes (sao do
+        // ano anterior)
+        let ordem = |d: DiaDoAno| (!def.ano_anterior(d), d);
+        let em_ordem = |a: DiaDoAno, b: DiaDoAno| existe(a) && existe(b) && ordem(a) <= ordem(b);
+        if def.virada.is_some_and(|v| !existe(v)) {
+            return Err(recusa("virada invalida"));
+        }
         if def
             .window
-            .is_some_and(|j| !intervalo(j.start, j.end) || j.min_gap_days == 0)
+            .is_some_and(|j| !em_ordem(j.start, j.end) || j.min_gap_days == 0)
         {
             return Err(recusa(
                 "window precisa de datas validas em ordem e min_gap_days >= 1",
@@ -63,6 +70,7 @@ pub(super) fn check_calendar(r: &Records) -> Result<(), PackError> {
             .copied()
             .chain(def.window.map(|j| j.end));
         if calendario.competicoes.contains(id)
+            && def.virada.is_none()
             && calendario.virada.is_some_and(|v| dias.any(|d| d > v))
         {
             return Err(recusa("data de fase ou fim de window depois da virada"));

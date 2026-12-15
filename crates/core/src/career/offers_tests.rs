@@ -535,6 +535,7 @@ fn divisao_do_clube_usa_as_competicoes_vigentes() -> TestResult {
             window: None,
             world_cup_pause: false,
             exclude_continental: false,
+            virada: None,
             fases: Vec::new(),
         }
     };
