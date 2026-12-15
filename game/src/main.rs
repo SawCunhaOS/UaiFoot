@@ -61,6 +61,8 @@ pub enum Screen {
     Training,
     /// Story 10.7: Finanças.
     Finance,
+    /// Story 12.5: Meu clube (estádio, obras, patrocínio, diretoria).
+    MeuClube,
 }
 
 #[derive(Component, Clone, Debug)]
@@ -1024,6 +1026,10 @@ impl Game {
                         "Quitação pedida: o saldo sai do caixa no próximo dia."
                     }
                     Pc::AlternarObservado { .. } => "Lista de observados atualizada.",
+                    Pc::DefinirEstadio { .. } => "Preços do estádio atualizados.",
+                    Pc::IniciarObra { .. } => "Obra pedida: começa no mesmo dia.",
+                    Pc::ResponderPatrocinio { .. } => "Resposta ao patrocinador enviada.",
+                    Pc::RescindirPatrocinio { .. } => "Rescisão pedida: a multa sai do caixa.",
                 };
                 if let Some(c) = &mut self.career {
                     let r = c

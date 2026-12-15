@@ -301,6 +301,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
             origem: slug(e.id)?,
             nome: nomes.intern(&e.nome)?,
             capacidade: e.capacidade,
+            altitude_m: e.altitude_m,
         };
         estadios.insert(id, stadium)?;
     }

@@ -13,6 +13,7 @@
 //! `O:<n>` escolhe o n-esimo titular para sair na troca ao vivo.
 //! No navegador o roteiro vem do endereco (`index.html#script=w:1+k:Enter`) e
 //! `s:` baixa o PNG pelo navegador.
+//! `S:<px>` rola a tela ate a altura dada.
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
@@ -293,6 +294,11 @@ fn run(
                 _ => warn!("playtest: tamanho invalido {arg}"),
             }
             script.wait = 0.5;
+        }
+        // `S:<px>`: rola a tela (a roda do mouse que o roteiro nao gira)
+        "S" => {
+            game.scroll = arg.parse().unwrap_or(0.0);
+            game.dirty = true;
         }
         "q" => game.quit = true,
         _ => warn!("playtest: passo desconhecido {step}"),

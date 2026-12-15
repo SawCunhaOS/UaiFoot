@@ -117,6 +117,13 @@ pub struct Estadio {
     pub id: String,
     pub nome: String,
     pub capacidade: u32,
+    /// Story 12.3: altitude em metros; ausente = nível do mar.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub altitude_m: u16,
+}
+
+fn is_zero(v: &u16) -> bool {
+    *v == 0
 }
 
 /// `selecoes/<id>.json`: um pais e sua selecao.

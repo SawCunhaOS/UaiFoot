@@ -138,6 +138,7 @@ pub fn generate_foreign_clubs(
                 origem: None,
                 nome: world.nomes.intern(&format!("Estádio {nome}"))?,
                 capacidade: 15_000 + forca.unsigned_abs() * 500,
+                altitude_m: 0,
             };
             world.estadios.insert(estadio, stadium)?;
             world.ids.stadium = proximo(world.ids.stadium)?;

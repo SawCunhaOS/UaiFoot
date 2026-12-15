@@ -39,6 +39,12 @@ pub enum Categoria {
     Luvas,
     /// FR-61: multas cobradas de atletas.
     Multas,
+    /// Story 12.2: obras de estádio, CT e base.
+    Obras,
+    /// Story 12.3: aluguel do estádio para shows.
+    Aluguel,
+    /// Story 12.4: fixo e bônus das cotas, menos a multa de rescisão.
+    Patrocinio,
 }
 
 impl Categoria {
@@ -51,6 +57,8 @@ impl Categoria {
                 | Self::Vendas
                 | Self::Emprestimo
                 | Self::Multas
+                | Self::Aluguel
+                | Self::Patrocinio
         )
     }
 }
@@ -280,22 +288,6 @@ pub fn caixas_iniciais(world: &World) -> BTreeMap<ClubId, FinancasClube> {
         .collect()
 }
 
-/// O público e a renda de um jogo em casa do `clube`.
-pub fn bilheteria(world: &World, regras: &RegrasFinancas, clube: ClubId) -> (u32, Money) {
-    let Ok(c) = world.clubes.get(clube) else {
-        return (0, Money::ZERO);
-    };
-    let d = divisao(world, clube);
-    let capacidade = world.estadios.get(c.estadio).map_or(0, |e| e.capacidade);
-    let ocupacao = (i64::from(RegrasFinancas::por_divisao(&regras.ocupacao_bps, d))
-        * (10_000 + i64::from(c.fator_publico_bps))
-        / 10_000)
-        .clamp(500, 10_000);
-    let publico = (i64::from(capacidade) * ocupacao / 10_000) as u32;
-    let preco = RegrasFinancas::por_divisao(&regras.ingresso, d);
-    (publico, Money(i64::from(publico).saturating_mul(preco)))
-}
-
 /// A receita anual de referência: a dos 12 meses fechados ou, se maior, 12
 /// meses da TV da divisão (o clube sem histórico).
 pub fn receita_base(world: &World, clube: ClubId) -> Money {
@@ -460,6 +452,8 @@ impl System for Financas {
         jogos(world, &r, &mut out);
         premios_da_virada(world, &r, &mut out);
         pedidos(world, &mut out);
+        super::estadio::diario(world, &mut out);
+        super::patrocinio::diario(world, &mut out);
         out
     }
 }
@@ -503,7 +497,7 @@ fn mes(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) {
     };
     let usuario = super::clube_do_usuario(world);
     for (&clube, fin) in &world.gestao.financas {
-        let Ok(c) = world.clubes.get(clube) else {
+        if world.clubes.get(clube).is_err() {
             continue;
         };
         // o fechamento vem antes dos lançamentos do mês novo (mesma entidade,
@@ -528,7 +522,10 @@ fn mes(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) {
             });
         }
         let d = divisao(world, clube);
-        let capacidade = world.estadios.get(c.estadio).map_or(0, |e| e.capacidade);
+        let capacidade = super::estadio::estadio(world, clube).capacidade();
+        // story 12.3: a manutenção escolhida pesa no custo
+        let nivel = super::estadio::config(world, clube).manutencao.indice();
+        let pct = i64::from(super::estadio::regras(world).manutencao_pct[nivel]);
         let juros = if fin.caixa.0 < 0 {
             fin.caixa.0.saturating_mul(i64::from(r.juros_negativo_bps)) / 10_000
         } else {
@@ -542,7 +539,7 @@ fn mes(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) {
             (Categoria::Folha, Money(-folha(world, r, clube).0)),
             (
                 Categoria::Manutencao,
-                Money(-i64::from(capacidade).saturating_mul(r.manutencao_por_lugar)),
+                Money(-i64::from(capacidade).saturating_mul(r.manutencao_por_lugar) * pct / 100),
             ),
             (Categoria::Juros, Money(juros)),
         ];
@@ -687,7 +684,7 @@ fn jogos(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) {
             continue;
         };
         if world.gestao.financas.contains_key(&f.mandante) {
-            let renda = bilheteria(world, r, f.mandante).1;
+            let renda = super::estadio::publico(world, f).renda;
             out.extend(lancar(f.mandante, Categoria::Bilheteria, renda));
         }
         let vencedor = match res.gols_mandante.cmp(&res.gols_visitante) {

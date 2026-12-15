@@ -105,6 +105,8 @@ fn regras() -> RuleSet {
         clubes: RegrasClube {
             estrangeiros_por_partida: 5,
             classico: Default::default(),
+            estadio: Default::default(),
+            patrocinio: Default::default(),
         },
         leis: LawsDef {
             jogadores_em_campo: 11,

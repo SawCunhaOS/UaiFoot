@@ -237,6 +237,28 @@ pub enum GameEventKind {
     },
     /// Épico 11: o mercado da bola.
     Mercado(crate::mercado::EventoMercado),
+    /// Story 12.3: o estádio foi alugado para um show em data livre.
+    EstadioAlugado {
+        clube: ClubId,
+        valor: Money,
+    },
+    /// Story 12.4: uma marca propõe patrocinar a cota.
+    PropostaPatrocinio {
+        clube: ClubId,
+        cota: crate::gestao::patrocinio::Cota,
+        mensal: Money,
+    },
+    /// Story 12.4: a meta da cota foi batida e o bônus entrou.
+    MetaDePatrocinio {
+        clube: ClubId,
+        cota: crate::gestao::patrocinio::Cota,
+        bonus: Money,
+    },
+    /// Story 12.4: o rebaixamento encerrou o contrato da cota.
+    PatrocinioEncerrado {
+        clube: ClubId,
+        cota: crate::gestao::patrocinio::Cota,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -298,6 +320,10 @@ pub enum EventKind {
     SalariosAtrasados,
     VendaForcada,
     Mercado,
+    EstadioAlugado,
+    PropostaPatrocinio,
+    MetaDePatrocinio,
+    PatrocinioEncerrado,
 }
 
 impl GameEventKind {
@@ -357,7 +383,11 @@ impl GameEventKind {
             | Self::RelatorioFinanceiro { .. }
             | Self::SalariosAtrasados { .. }
             | Self::VendaForcada { .. }
-            | Self::Mercado(_) => None,
+            | Self::Mercado(_)
+            | Self::EstadioAlugado { .. }
+            | Self::PropostaPatrocinio { .. }
+            | Self::MetaDePatrocinio { .. }
+            | Self::PatrocinioEncerrado { .. } => None,
         }
     }
 
@@ -448,6 +478,10 @@ impl GameEventKind {
             Self::SalariosAtrasados { .. } => EventKind::SalariosAtrasados,
             Self::VendaForcada { .. } => EventKind::VendaForcada,
             Self::Mercado(_) => EventKind::Mercado,
+            Self::EstadioAlugado { .. } => EventKind::EstadioAlugado,
+            Self::PropostaPatrocinio { .. } => EventKind::PropostaPatrocinio,
+            Self::MetaDePatrocinio { .. } => EventKind::MetaDePatrocinio,
+            Self::PatrocinioEncerrado { .. } => EventKind::PatrocinioEncerrado,
         }
     }
 }

@@ -8,6 +8,8 @@ use uaifoot_engine::views::gestao::financas;
 use super::{P, card_node, sized_card, title_mono};
 use crate::ui::{self, Fonts, Kind, body, button, label, overline, row};
 use crate::{Action, Game};
+use uaifoot_core::gestao::estadio::{ConfigEstadio, Manutencao, SetorEstadio, TipoObra};
+use uaifoot_core::gestao::patrocinio::{Cota, RespostaPatrocinio};
 
 const DIAS: [&str; 7] = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 
@@ -262,6 +264,9 @@ fn categoria(c: financas::Categoria) -> &'static str {
         C::Compras => "Compra de atletas",
         C::Luvas => "Luvas",
         C::Multas => "Multas de atletas",
+        C::Obras => "Obras",
+        C::Aluguel => "Aluguel do estádio",
+        C::Patrocinio => "Patrocínio",
     }
 }
 
@@ -370,5 +375,499 @@ pub fn finance(p: P, g: &Game, f: &Fonts) {
             let t = format!("{mes}/{} · caixa {}", r.ano, ui::money(r.caixa_final.0));
             linha(p, f, t, r.saldo().0);
         }
+    });
+}
+
+// ================================================================ Meu clube (épico 12)
+
+/// IDs de `Game::expanded` das confirmações da tela.
+const CONFIRMA_OBRA: u32 = 9_000;
+const CONFIRMA_RESCISAO: u32 = 9_100;
+/// Liga os botões de preço à competição do próximo jogo.
+const PRECO_DA_COMPETICAO: u32 = 9_200;
+
+fn nome_setor(s: SetorEstadio) -> &'static str {
+    match s {
+        SetorEstadio::Arquibancada => "Arquibancada",
+        SetorEstadio::Cadeiras => "Cadeiras",
+        SetorEstadio::Camarotes => "Camarotes",
+        SetorEstadio::Visitante => "Visitante",
+    }
+}
+
+fn nome_obra(t: TipoObra) -> &'static str {
+    match t {
+        TipoObra::AmpliacaoArquibancada => "Ampliar arquibancada",
+        TipoObra::AmpliacaoCadeiras => "Ampliar cadeiras",
+        TipoObra::Camarotes => "Novos camarotes",
+        TipoObra::Cobertura => "Cobertura",
+        TipoObra::Gramado => "Reforma do gramado",
+        TipoObra::Iluminacao => "Iluminação",
+        TipoObra::Ct => "Centro de treinamento",
+        TipoObra::Base => "Categoria de base",
+    }
+}
+
+pub fn nome_cota(c: Cota) -> &'static str {
+    match c {
+        Cota::Master => "Master",
+        Cota::Material => "Material esportivo",
+        Cota::Secundaria => "Secundária",
+        Cota::NamingRights => "Naming rights",
+    }
+}
+
+fn dd(d: uaifoot_core::Date) -> String {
+    format!("{:02}/{:02}/{}", d.day(), d.month(), d.year())
+}
+
+fn pct(bps: u32) -> String {
+    format!("{}%", bps / 100)
+}
+
+/// Uma linha com colunas de largura fixa e botões no fim.
+fn linha_cols(p: P, f: &Fonts, cols: &[(String, f32)], botoes: impl FnOnce(P)) {
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        align_items: AlignItems::Center,
+        flex_wrap: FlexWrap::Wrap,
+        ..row(8)
+    })
+    .with_children(|p| {
+        for (i, (t, w)) in cols.iter().enumerate() {
+            p.spawn(Node {
+                width: px(*w),
+                ..default()
+            })
+            .with_children(|p| {
+                let (fonte, cor) = if i == 0 {
+                    (&f.bold, ui::TEXT())
+                } else {
+                    (&f.regular, ui::MUTED())
+                };
+                ui::txt(p, fonte, 14.0, cor, t.clone());
+            });
+        }
+        botoes(p);
+    });
+}
+
+/// Story 12.5: estádio, obras, patrocínios, diretoria e troféus.
+pub fn my_club(p: P, g: &Game, f: &Fonts) {
+    let Some(c) = &g.career else { return };
+    let world = &c.session.sim_state().world;
+    title_mono(p, f, "Meu clube");
+    let Some(v) = uaifoot_engine::views::meu_clube_view(world) else {
+        label(p, f, "Sem clube no momento.");
+        return;
+    };
+    p.spawn(row(12)).with_children(|p| {
+        let lotacao = pct(v.publico.lotacao_bps());
+        let cards = [
+            (
+                "Público projetado",
+                format!("{} ({lotacao})", v.publico.total()),
+                ui::INFO(),
+            ),
+            ("Renda por jogo", ui::money(v.publico.renda.0), ui::ACCENT()),
+            (
+                "Gramado",
+                format!("{}/100", v.gramado),
+                gramado_cor(v.gramado),
+            ),
+            (
+                "Fator casa",
+                format!(
+                    "+{},{}%",
+                    (v.fator_casa_bps - 10_000) / 100,
+                    (v.fator_casa_bps % 100) / 10
+                ),
+                ui::WARN(),
+            ),
+        ];
+        for (t, x, cor) in cards {
+            sized_card(p, card_node()).with_children(|p| {
+                overline(p, f, t);
+                ui::txt(p, &f.mono, 22.0, cor, x);
+            });
+        }
+    });
+    estadio(p, g, f, &v);
+    obras(p, g, f, &v);
+    patrocinios(p, g, f, &v);
+    diretoria(p, f, &v);
+}
+
+fn gramado_cor(g: u8) -> Color {
+    match g {
+        0..=39 => ui::DANGER(),
+        40..=69 => ui::WARN(),
+        _ => ui::ACCENT(),
+    }
+}
+
+fn estadio(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
+    let Some(c) = &g.career else { return };
+    let world = &c.session.sim_state().world;
+    let competicao = world
+        .partidas
+        .iter()
+        .filter(|(_, x)| x.mandante == v.clube && x.resultado.is_none() && x.data >= world.data)
+        .min_by_key(|(id, x)| (x.data, *id))
+        .and_then(|(_, x)| x.fase)
+        .map(|k| k.competicao);
+    let so_competicao = g.expanded == Some(PRECO_DA_COMPETICAO) && competicao.is_some();
+    sized_card(p, card_node()).with_children(|p| {
+        let contra = v
+            .contra
+            .as_ref()
+            .map_or("um jogo de liga hoje".to_owned(), |c| format!("o próximo jogo, contra {c}"));
+        overline(p, f, format!("{} · projeção para {contra}", v.estadio));
+        if let Some(k) = competicao {
+            let nome = world
+                .competicoes
+                .get(k)
+                .map_or_else(|_| "competição".to_owned(), |x| x.def.nome.clone());
+            let kind = if so_competicao { Kind::ChipOn } else { Kind::Chip };
+            let t = format!("Preços só para {nome}");
+            p.spawn(row(6)).with_children(|p| {
+                button(p, f, kind, &t, Action::Expand(PRECO_DA_COMPETICAO), None);
+            });
+        }
+        linha_cols(
+            p,
+            f,
+            &[
+                ("Setor".into(), 120.0),
+                ("Lugares".into(), 120.0),
+                ("Ocupação".into(), 80.0),
+                ("Público".into(), 80.0),
+                ("Preço".into(), 90.0),
+            ],
+            |_| {},
+        );
+        for (i, s) in v.setores.iter().enumerate() {
+            let ocup = if s.disponiveis == 0 {
+                0
+            } else {
+                u64::from(s.publico) * 10_000 / u64::from(s.disponiveis)
+            };
+            let lugares = if s.disponiveis < s.lugares {
+                format!("{} de {}", s.disponiveis, s.lugares)
+            } else {
+                s.lugares.to_string()
+            };
+            linha_cols(
+                p,
+                f,
+                &[
+                    (nome_setor(s.setor).into(), 120.0),
+                    (lugares, 120.0),
+                    (pct(ocup as u32), 80.0),
+                    (s.publico.to_string(), 80.0),
+                    (ui::money(s.preco), 90.0),
+                ],
+                |p| {
+                    let passo = (s.referencia / 10).max(100);
+                    for (rotulo, delta) in [("−", -passo), ("+", passo)] {
+                        let mut cfg = v.config.clone();
+                        let mut precos: [i64; 4] =
+                            std::array::from_fn(|j| v.setores.get(j).map_or(0, |x| x.preco));
+                        precos[i] = (precos[i] + delta).max(0);
+                        match (so_competicao, competicao) {
+                            (true, Some(k)) => {
+                                cfg.por_competicao.insert(k, precos);
+                            }
+                            _ => cfg.precos = Some(precos),
+                        }
+                        let act = Action::Clube(PedidoClube::DefinirEstadio {
+                            clube: v.clube,
+                            config: cfg,
+                        });
+                        button(p, f, Kind::Chip, rotulo, act, None);
+                    }
+                },
+            );
+        }
+        label(
+            p,
+            f,
+            format!(
+                "Sócios-torcedores: {} (vêm sempre e pagam com desconto). Preço acima da referência afasta público e irrita a torcida.",
+                v.publico.socios
+            ),
+        );
+        overline(p, f, "Gramado e estrutura");
+        let mut fatos = vec![format!("Gramado {}/100", v.gramado)];
+        fatos.push(if v.iluminacao { "com iluminação" } else { "sem iluminação" }.into());
+        fatos.push(if v.cobertura { "coberto" } else { "sem cobertura" }.into());
+        if v.altitude_m > 0 {
+            fatos.push(format!("altitude {} m", v.altitude_m));
+        }
+        body(p, f, fatos.join(" · "));
+        if !v.cumpre_exigencias {
+            ui::txt(
+                p,
+                &f.bold,
+                14.0,
+                ui::DANGER(),
+                "O estádio não cumpre as exigências da divisão (capacidade ou iluminação): jogos oficiais em estádio emprestado, sem fator casa e com renda menor.",
+            );
+        }
+        p.spawn(row(6)).with_children(|p| {
+            label(p, f, "Manutenção:");
+            for (m, nome) in [
+                (Manutencao::Baixa, "Baixa"),
+                (Manutencao::Normal, "Normal"),
+                (Manutencao::Alta, "Alta"),
+            ] {
+                let kind = if v.config.manutencao == m { Kind::ChipOn } else { Kind::Chip };
+                let cfg = ConfigEstadio {
+                    manutencao: m,
+                    ..v.config.clone()
+                };
+                let act = Action::Clube(PedidoClube::DefinirEstadio {
+                    clube: v.clube,
+                    config: cfg,
+                });
+                button(p, f, kind, nome, act, None);
+            }
+            let kind = if v.config.aluguel { Kind::ChipOn } else { Kind::Chip };
+            let cfg = ConfigEstadio {
+                aluguel: !v.config.aluguel,
+                ..v.config.clone()
+            };
+            let act = Action::Clube(PedidoClube::DefinirEstadio {
+                clube: v.clube,
+                config: cfg,
+            });
+            button(p, f, kind, "Alugar para shows", act, None);
+        });
+    });
+}
+
+fn obras(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
+    let Some(c) = &g.career else { return };
+    let world = &c.session.sim_state().world;
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, format!("Obras · CT nível {}/{} · base nível {}/{}", v.ct, v.nivel_max, v.base, v.nivel_max));
+        for (i, o) in v.obras.iter().enumerate() {
+            let id = CONFIRMA_OBRA + i as u32;
+            let pedida = world.comandos_do_usuario.iter().any(|x| {
+                matches!(x, uaifoot_engine::UserCommand::Clube(PedidoClube::IniciarObra { tipo, .. }) if *tipo == o.tipo)
+            });
+            linha_cols(
+                p,
+                f,
+                &[
+                    (nome_obra(o.tipo).into(), 200.0),
+                    (ui::money(o.custo.0), 110.0),
+                    (format!("{} dias", o.dias), 80.0),
+                ],
+                |p| {
+                    if let Some(fim) = o.fim {
+                        ui::txt(p, &f.bold, 13.0, ui::INFO(), format!("em obra até {}", dd(fim)));
+                    } else if pedida {
+                        ui::txt(p, &f.bold, 13.0, ui::ACCENT(), "começa no próximo avanço");
+                    } else if let Some(m) = o.bloqueio {
+                        ui::txt(p, &f.regular, 13.0, ui::MUTED(), m);
+                    } else if g.expanded == Some(id) {
+                        let act = Action::Clube(PedidoClube::IniciarObra {
+                            clube: v.clube,
+                            tipo: o.tipo,
+                        });
+                        let t = format!("Confirmar: {} em {} dias", ui::money(o.custo.0), o.dias);
+                        button(p, f, Kind::Primary, &t, act, None);
+                        button(p, f, Kind::Ghost, "Cancelar", Action::Expand(id), None);
+                    } else {
+                        button(p, f, Kind::Secondary, "Iniciar", Action::Expand(id), None);
+                    }
+                },
+            );
+        }
+    });
+}
+
+/// As propostas de patrocínio do clube do usuário, com Aceitar, Negociar e
+/// Recusar (também na Caixa de entrada).
+pub fn sponsor_offers(p: P, g: &Game, f: &Fonts) {
+    let Some(c) = &g.career else { return };
+    let Some(v) = uaifoot_engine::views::meu_clube_view(&c.session.sim_state().world) else {
+        return;
+    };
+    let ofertas: Vec<_> = v.cotas.iter().filter(|k| k.prazo.is_some()).collect();
+    if ofertas.is_empty() {
+        return;
+    }
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, "Propostas de patrocínio");
+        for k in ofertas {
+            oferta(p, f, v.clube, k);
+        }
+    });
+}
+
+fn oferta(p: P, f: &Fonts, clube: uaifoot_core::ClubId, k: &uaifoot_engine::views::CotaView) {
+    let t = &k.termos;
+    body(
+        p,
+        f,
+        format!(
+            "{} · {}: {}/mês por {} meses; terminar até o {}º lugar rende bônus de {}; multa de rescisão {}. Responder até {}.",
+            nome_cota(k.cota),
+            k.marca,
+            ui::money(t.mensal.0),
+            t.meses,
+            t.meta_posicao,
+            ui::money(t.bonus.0),
+            ui::money(t.multa.0),
+            k.prazo.map(dd).unwrap_or_default()
+        ),
+    );
+    if k.pedido {
+        ui::txt(
+            p,
+            &f.bold,
+            13.0,
+            ui::ACCENT(),
+            "Resposta enviada: vale no próximo avanço.",
+        );
+        return;
+    }
+    p.spawn(row(6)).with_children(|p| {
+        let responder = |resposta| {
+            Action::Clube(PedidoClube::ResponderPatrocinio {
+                clube,
+                cota: k.cota,
+                resposta,
+            })
+        };
+        button(
+            p,
+            f,
+            Kind::Primary,
+            "Aceitar",
+            responder(RespostaPatrocinio::Aceitar),
+            None,
+        );
+        let pedir = uaifoot_core::Money(t.mensal.0 * 11 / 10);
+        let neg = RespostaPatrocinio::Negociar {
+            mensal: pedir,
+            meses: t.meses,
+        };
+        let tn = format!("Pedir {}/mês", ui::money(pedir.0));
+        button(p, f, Kind::Secondary, &tn, responder(neg), None);
+        let longo = RespostaPatrocinio::Negociar {
+            mensal: t.mensal,
+            meses: t.meses.saturating_mul(2).min(60),
+        };
+        let tl = format!("Pedir {} meses", t.meses.saturating_mul(2).min(60));
+        button(p, f, Kind::Secondary, &tl, responder(longo), None);
+        button(
+            p,
+            f,
+            Kind::Ghost,
+            "Recusar",
+            responder(RespostaPatrocinio::Recusar),
+            None,
+        );
+    });
+}
+
+fn patrocinios(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, "Patrocínios");
+        if v.cotas.is_empty() {
+            label(p, f, "Nenhuma cota. As marcas fazem propostas no dia 1 de cada mês.");
+        }
+        for (i, k) in v.cotas.iter().enumerate() {
+            let Some((meses, pago, falta)) = k.contrato else {
+                oferta(p, f, v.clube, k);
+                continue;
+            };
+            let t = &k.termos;
+            linha_cols(
+                p,
+                f,
+                &[
+                    (format!("{} · {}", nome_cota(k.cota), k.marca), 260.0),
+                    (format!("{}/mês", ui::money(t.mensal.0)), 130.0),
+                    (format!("{meses} meses"), 80.0),
+                    (format!("pago {}", ui::money(pago.0)), 140.0),
+                    (format!("a conquistar {}", ui::money(falta.0)), 170.0),
+                ],
+                |p| {
+                    let id = CONFIRMA_RESCISAO + i as u32;
+                    if k.pedido {
+                        ui::txt(p, &f.bold, 13.0, ui::ACCENT(), "rescisão na fila");
+                    } else if g.expanded == Some(id) {
+                        let act = Action::Clube(PedidoClube::RescindirPatrocinio {
+                            clube: v.clube,
+                            cota: k.cota,
+                        });
+                        let t = format!("Confirmar multa de {}", ui::money(t.multa.0));
+                        button(p, f, Kind::Primary, &t, act, None);
+                        button(p, f, Kind::Ghost, "Cancelar", Action::Expand(id), None);
+                    } else {
+                        button(p, f, Kind::Ghost, "Rescindir", Action::Expand(id), None);
+                    }
+                },
+            );
+            label(
+                p,
+                f,
+                format!(
+                    "Meta: terminar até o {}º lugar rende bônus de {}. Rebaixamento encerra o contrato.",
+                    t.meta_posicao,
+                    ui::money(t.bonus.0)
+                ),
+            );
+        }
+    });
+}
+
+fn diretoria(p: P, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
+    p.spawn(Node {
+        align_items: AlignItems::Start,
+        ..row(12)
+    })
+    .with_children(|p| {
+        sized_card(p, card_node()).with_children(|p| {
+            overline(p, f, "Diretoria");
+            let perfil = match v.perfil {
+                uaifoot_core::rules::BoardProfile::Paciente => "Paciente",
+                uaifoot_core::rules::BoardProfile::Exigente => "Exigente",
+                uaifoot_core::rules::BoardProfile::Politica => "Política",
+            };
+            body(p, f, format!("Perfil: {perfil}"));
+            if let Some((d, t)) = v.confianca {
+                body(
+                    p,
+                    f,
+                    format!("Confiança da diretoria: {d}% · da torcida: {t}%"),
+                );
+            }
+            for k in v.cotas.iter().filter(|k| k.contrato.is_some()) {
+                label(
+                    p,
+                    f,
+                    format!(
+                        "Meta {}: até o {}º lugar ({})",
+                        k.marca,
+                        k.termos.meta_posicao,
+                        ui::money(k.termos.bonus.0)
+                    ),
+                );
+            }
+        });
+        sized_card(p, card_node()).with_children(|p| {
+            overline(p, f, format!("Galeria de troféus ({})", v.trofeus.len()));
+            if v.trofeus.is_empty() {
+                label(p, f, "Nenhum título ainda.");
+            }
+            for (ano, nome) in &v.trofeus {
+                body(p, f, format!("★ {ano} · {nome}"));
+            }
+        });
     });
 }

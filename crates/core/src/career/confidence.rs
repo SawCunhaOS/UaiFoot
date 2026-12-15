@@ -411,6 +411,8 @@ pub(crate) fn confianca_do_contrato(
     // story 10.9: no dia 1 a diretoria do clube olha o caixa
     if world.data.day() == 1 && matches!(c.employer, EmployerKind::Clube(_)) {
         delta_diretoria += crate::gestao::financas::delta_confianca(world, clube);
+        // story 12.1: o preço do ingresso pesa na torcida
+        delta_torcida += crate::gestao::estadio::delta_torcida(world, clube);
     }
     diretoria = (diretoria + delta_diretoria).clamp(0, 100);
     if delta_diretoria != 0 {

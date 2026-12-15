@@ -67,6 +67,12 @@ Nada pendente além das telas dos épicos (seção 2).
 |---|---|---|
 | P2 | Países ativos no assistente | AD-19, story 18-1 |
 
+### Feed de notícias
+
+| Pri | Item | Ref. |
+|---|---|---|
+| P1 | Feed no estilo de rede social (pedido de 15/12/2026): cada notícia como um post completo, com manchete, texto com os detalhes (placar e autores dos gols, valor e duração da transferência, tempo de lesão, prêmio e campanha), escudo ou foto do envolvido, data, tag do tipo e ações (abrir a ficha do jogador, do clube ou da competição). Linha do tempo rolável, filtros por tipo (mercado, resultados, lesões, clube, seleção) e destaque para o que envolve o clube do usuário. Continua simples, prático e rápido. | FR-19, FR-36 |
+
 ### Partida ao vivo e pós-jogo
 
 | Pri | Item | Ref. |

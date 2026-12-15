@@ -19,6 +19,8 @@ use crate::{
 const PROPOSITO_EVOLUCAO: u32 = 1;
 const PROPOSITO_APOSENTADORIA: u32 = 2;
 const PROPOSITO_REGEN: u32 = 3;
+/// Story 12.2: os jovens a mais da base de cada clube (id = `ClubId`).
+const PROPOSITO_BASE: u32 = 4;
 
 /// Idade a partir da qual o junior sobe ao profissional.
 pub const IDADE_PROMOCAO: u8 = 19;
@@ -277,7 +279,10 @@ pub fn envelhecer(world: &World, seed: u64) -> Result<Vec<Command>, CoreError> {
                 continue;
             };
             let mut rng = stream(PROPOSITO_REGEN, id);
-            let (nome, jogador) = regen(world, p, nomes, &mut rng)?;
+            let (nome, mut jogador) = regen(world, p, nomes, &mut rng)?;
+            if let Some((c, _)) = clube {
+                jogador.potencial = potencial_da_base(world, c, jogador.potencial);
+            }
             let profissional = match clube {
                 Some((c, era_pro)) => {
                     let n = profissionais.entry(c).or_default();
@@ -317,7 +322,63 @@ pub fn envelhecer(world: &World, seed: u64) -> Result<Vec<Command>, CoreError> {
             });
         }
     }
+    base(world, seed, &nomes, &mut commands)?;
     Ok(commands)
+}
+
+/// Story 12.2: a base melhora o potencial dos jovens do clube.
+fn potencial_da_base(world: &World, clube: ClubId, potencial: u8) -> u8 {
+    let r = crate::gestao::estadio::regras(world);
+    let nivel = crate::gestao::estadio::estadio(world, clube).base;
+    potencial
+        .saturating_add(nivel.saturating_mul(r.base_potencial))
+        .min(95)
+}
+
+/// Story 12.2: cada nível de base revela juniores a mais na virada, moldados
+/// num atleta do elenco sorteado.
+fn base(
+    world: &World,
+    seed: u64,
+    nomes: &BTreeMap<crate::NationId, Vec<NameId>>,
+    commands: &mut Vec<Command>,
+) -> Result<(), CoreError> {
+    let r = crate::gestao::estadio::regras(world);
+    for (&clube, e) in &world.gestao.estadios {
+        let n = e.base.saturating_mul(r.base_juniores);
+        let Ok(c) = world.clubes.get(clube) else {
+            continue;
+        };
+        if n == 0 || c.profissionais.is_empty() {
+            continue;
+        }
+        let mut rng = SeedTree::stream(
+            seed,
+            SystemTag::Clube,
+            PROPOSITO_BASE,
+            world.data,
+            clube.0,
+            None,
+        );
+        for _ in 0..n {
+            let i = rng.below(c.profissionais.len() as u32)? as usize;
+            let Ok(molde) = world.jogadores.get(c.profissionais[i]) else {
+                continue;
+            };
+            let Some(nomes) = nomes.get(&molde.pais) else {
+                continue;
+            };
+            let (nome, mut jogador) = regen(world, molde, nomes, &mut rng)?;
+            jogador.potencial = potencial_da_base(world, clube, jogador.potencial);
+            commands.push(Command::CriarRegen {
+                clube: Some(clube),
+                profissional: false,
+                nome,
+                jogador: Box::new(jogador),
+            });
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -18,6 +18,21 @@ use uaifoot_engine::load;
 /// Teto de clubes em crise ao fim, em pontos-base (5%).
 const TETO_CRISE_BPS: usize = 500;
 
+/// Story 12.6: faixas documentadas da fatia da bilheteria e do patrocínio na
+/// receita do último ano (sem empréstimo), por divisão `1..=5`, em
+/// pontos-base `(mínimo, máximo)`. Medidas no pack de amostra em 10
+/// temporadas (ver `relatorio_meu_clube`): bilheteria 18/21/19/11/6% e
+/// patrocínio 23/20/19/19/20%. Nas divisões de baixo o estádio é pequeno e
+/// vazio, a bilheteria pesa pouco; o patrocínio escala com a TV da divisão.
+const FAIXA_BILHETERIA_BPS: [(i64, i64); 5] = [
+    (1_000, 3_000),
+    (1_000, 3_000),
+    (1_000, 3_000),
+    (500, 2_000),
+    (200, 1_500),
+];
+const FAIXA_PATROCINIO_BPS: [(i64, i64); 5] = [(1_200, 3_500); 5];
+
 /// Lento (minutos em `--release`): `cargo test --release -p uaifoot-cli --test
 /// financas_vinte_temporadas -- --ignored`. `UAIFOOT_TEMPORADAS` encurta.
 ///
@@ -96,6 +111,7 @@ fn ai_clubs_do_not_go_broke_across_twenty_seasons() -> Result<(), Box<dyn Error>
         "força média dos jogadores: {}",
         forcas.iter().sum::<i64>() / forcas.len().max(1) as i64
     );
+    relatorio_meu_clube(world);
     let negativos: usize = por_div.iter().map(|x| x.1).sum();
     // em crise: três meses seguidos fechados no vermelho e ainda devendo
     let em_crise = |f: &uaifoot_engine::views::gestao::financas::FinancasClube| {
@@ -139,4 +155,112 @@ fn ai_clubs_do_not_go_broke_across_twenty_seasons() -> Result<(), Box<dyn Error>
         fin.len()
     );
     Ok(())
+}
+
+/// Story 12.6: quanto a bilheteria e o patrocínio pesam na receita de cada
+/// divisão (dentro das faixas documentadas) e como o público responde ao
+/// preço e à fase do time.
+fn relatorio_meu_clube(world: &uaifoot_engine::World) {
+    use uaifoot_engine::views::gestao::{estadio, financas};
+    let fin = &world.gestao.financas;
+    // (bilheteria, patrocínio, receita) no último ano, por divisão
+    let mut fatia = [(0i64, 0i64, 0i64); 5];
+    for (&clube, f) in fin {
+        let d = usize::from(financas::divisao(world, clube) - 1);
+        for r in f.historico.iter().rev().take(12) {
+            for (c, v) in &r.linhas {
+                match c {
+                    financas::Categoria::Bilheteria => fatia[d].0 += v.0,
+                    financas::Categoria::Patrocinio => fatia[d].1 += v.0,
+                    _ => {}
+                }
+                if c.receita() && *c != financas::Categoria::Emprestimo {
+                    fatia[d].2 += v.0;
+                }
+            }
+        }
+    }
+    for (d, (bil, pat, rec)) in fatia.iter().enumerate() {
+        if *rec <= 0 {
+            continue;
+        }
+        let (b, p) = (bil * 10_000 / rec, pat * 10_000 / rec);
+        println!(
+            "div {}: bilheteria {}%, patrocínio {}% da receita",
+            d + 1,
+            b / 100,
+            p / 100
+        );
+        let (bmin, bmax) = FAIXA_BILHETERIA_BPS[d];
+        let (pmin, pmax) = FAIXA_PATROCINIO_BPS[d];
+        assert!(
+            (bmin..=bmax).contains(&b),
+            "bilheteria da div {}: {b} bps",
+            d + 1
+        );
+        assert!(
+            (pmin..=pmax).contains(&p),
+            "patrocínio da div {}: {p} bps",
+            d + 1
+        );
+    }
+    // o último jogo de liga em casa de cada clube, como jogo de referência
+    let r = estadio::regras(world);
+    let mut jogos: std::collections::BTreeMap<_, _> = Default::default();
+    for (_, f) in world.partidas.iter() {
+        if f.tipo == uaifoot_engine::TipoPartida::Liga && fin.contains_key(&f.mandante) {
+            jogos.insert(f.mandante, f.clone());
+        }
+    }
+    // preço: o público médio por divisão com o ingresso a 50%, 100% e 200%
+    // da referência; fase: lotação dos três times em melhor e pior fase. Só
+    // relatada: entre clubes pesam também torcida e estádio; o efeito isolado
+    // da fase é o teste `good_form_and_rivalry_fill_the_stadium` do core.
+    let mut preco = [[(0u64, 0u64); 3]; 5];
+    let mut fase: [Vec<(i64, u32)>; 5] = Default::default();
+    for (&clube, f) in &jogos {
+        let d = usize::from(financas::divisao(world, clube) - 1);
+        let referencia = estadio::referencia(world, clube);
+        for (i, pct) in [50, 100, 200].into_iter().enumerate() {
+            let mut w = world.clone();
+            let config = estadio::ConfigEstadio {
+                precos: Some(referencia.map(|p| p * pct / 100)),
+                ..estadio::config(world, clube)
+            };
+            w.gestao.config_estadio.insert(clube, config);
+            let p = estadio::publico(&w, f);
+            preco[d][i].0 += u64::from(p.total());
+            preco[d][i].1 += 1;
+            if pct == 100 {
+                fase[d].push((estadio::fase_bps(world, &r, clube, f), p.lotacao_bps()));
+            }
+        }
+    }
+    for d in 0..5 {
+        let [a, b, c] = preco[d].map(|(s, n)| s / n.max(1));
+        if b == 0 {
+            continue;
+        }
+        println!(
+            "div {}: público com ingresso 50%/100%/200%: {a}/{b}/{c}",
+            d + 1
+        );
+        assert!(
+            a >= b && b >= c,
+            "preço mais alto não pode atrair mais gente"
+        );
+        let f = &mut fase[d];
+        f.sort_unstable();
+        let media = |x: &[(i64, u32)]| {
+            x.iter().map(|y| u64::from(y.1)).sum::<u64>() / x.len().max(1) as u64
+        };
+        let n = f.len().min(3);
+        let (pior, melhor) = (media(&f[..n]), media(&f[f.len() - n..]));
+        println!(
+            "div {}: lotação na pior fase {}%, na melhor {}%",
+            d + 1,
+            pior / 100,
+            melhor / 100
+        );
+    }
 }

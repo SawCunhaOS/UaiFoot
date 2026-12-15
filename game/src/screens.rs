@@ -88,6 +88,7 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         Screen::Competition => shell(p, g, f, browse::competition_sheet),
         Screen::Training => shell(p, g, f, gestao::training),
         Screen::Finance => shell(p, g, f, gestao::finance),
+        Screen::MeuClube => shell(p, g, f, gestao::my_club),
     }
     if let Some(q) = &g.search {
         browse::search_overlay(p, g, f, q);
@@ -796,6 +797,16 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
                 "F",
                 0,
             );
+            nav(
+                p,
+                g,
+                f,
+                ("♖", "Meu clube"),
+                Screen::MeuClube,
+                k(KeyCode::KeyM),
+                "M",
+                0,
+            );
             group(p, g, f, "MUNDO");
             nav(
                 p,
@@ -1073,6 +1084,10 @@ fn world_event(kind: &str, subjects: &[String]) -> Option<(&'static str, String)
         ),
         "craqueConquistado" => ("Prêmios", format!("{club} conquista o título de Craque.")),
         "mercado" => return mercado::feed_text(subjects),
+        "estadioAlugado" => ("Estádio", format!("Estádio do {club} recebe um show.")),
+        "propostaPatrocinio" => ("Patrocínio", format!("Marca faz proposta ao {club}.")),
+        "metaDePatrocinio" => ("Patrocínio", format!("{club} bate a meta e ganha bônus.")),
+        "patrocinioEncerrado" => ("Patrocínio", format!("Patrocínio do {club} chega ao fim.")),
         "viradaDeTemporada" => (
             "Temporada",
             "Temporada encerrada. Bola rolando em um novo ciclo.".into(),
@@ -2128,6 +2143,12 @@ fn hub(p: P, g: &Game, f: &Fonts) {
                         if conf.goal.is_some() {
                             txt(p, &f.bold, 14.0, ui::WARN(), "Sob meta curta da diretoria.");
                         }
+                        let world = &c.session.sim_state().world;
+                        for (marca, pos, bonus) in uaifoot_engine::views::metas_de_patrocinio(world)
+                        {
+                            let t = format!("Meta {marca}: até {pos}º ({})", ui::money(bonus.0));
+                            label(p, f, t);
+                        }
                     });
                 }
                 if let Some(st) = &home.main_standings {
@@ -2520,6 +2541,7 @@ fn inbox(p: P, g: &Game, f: &Fonts) {
             );
         }
     });
+    gestao::sponsor_offers(p, g, f);
     // levas de proposta em que o tecnico assinou com alguem
     let signed: Vec<String> = items
         .iter()

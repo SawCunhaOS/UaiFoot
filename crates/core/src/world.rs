@@ -62,6 +62,10 @@
 //! | `gestao.treino_pontos`     | etapa `PostMatch` (o treino do dia)               |
 //! | `mercado` (contratos, propostas, IA) | etapa `Market`                          |
 //! | `mercado` (pedidos do usuario)       | etapa `ComandosDoUsuario`               |
+//! | `gestao.config_estadio`    | etapa `ComandosDoUsuario`                         |
+//! | `gestao.estadios`          | etapa `Club`                                      |
+//! | `gestao.pedidos`           | etapa `ComandosDoUsuario`                         |
+//! | `gestao.patrocinios`       | etapa `Club`                                      |
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -265,23 +269,9 @@ impl World {
             .unwrap_or_default()
     }
 
-    /// Publico estimado no estadio do mandante: a ocupacao base, o protesto da
-    /// torcida e o extra do classico, nunca acima da capacidade.
-    // ponytail: ocupacao fixa por conjunto; vira modelo de demanda com as financas
+    /// Publico no estadio do mandante (story 12.1).
     pub fn publico(&self, f: &Fixture) -> u32 {
-        let Ok(clube) = self.clubes.get(f.mandante) else {
-            return 0;
-        };
-        let capacidade = self.estadios.get(clube.estadio).map_or(0, |e| e.capacidade);
-        let r = self.regras_classico(f);
-        let extra = if self.classico(f) {
-            i64::from(r.publico_extra_bps)
-        } else {
-            0
-        };
-        let bps = (i64::from(r.ocupacao_bps) + i64::from(clube.fator_publico_bps) + extra)
-            .clamp(0, 10_000);
-        (i64::from(capacidade) * bps / 10_000) as u32
+        crate::gestao::estadio::publico(self, f).total()
     }
 
     /// Leis do Jogo da competicao: as do [`RuleSet`] que a sua definicao
@@ -430,10 +420,18 @@ pub enum Campo {
     MercadoPedidos,
     /// Story 8-4: os atletas observados pelo usuário.
     GestaoObservados,
+    /// Story 12.1: preços e escolhas do estádio.
+    GestaoConfigEstadio,
+    /// Épico 12: setores, obras e gramado.
+    GestaoEstadios,
+    /// Épico 12: pedidos do dia que mexem no caixa.
+    GestaoPedidos,
+    /// Story 12.4: contratos e propostas de patrocínio.
+    GestaoPatrocinios,
 }
 
 impl Campo {
-    pub const ALL: [Self; 55] = [
+    pub const ALL: [Self; 59] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -489,6 +487,10 @@ impl Campo {
         Self::Mercado,
         Self::MercadoPedidos,
         Self::GestaoObservados,
+        Self::GestaoConfigEstadio,
+        Self::GestaoEstadios,
+        Self::GestaoPedidos,
+        Self::GestaoPatrocinios,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -522,14 +524,18 @@ impl Campo {
             | Self::GestaoTreinos
             | Self::GestaoPedidosEmprestimo
             | Self::MercadoPedidos
-            | Self::GestaoObservados => Dono::Etapa(Stage::ComandosDoUsuario),
+            | Self::GestaoObservados
+            | Self::GestaoConfigEstadio
+            | Self::GestaoPedidos => Dono::Etapa(Stage::ComandosDoUsuario),
             Self::Mercado => Dono::Etapa(Stage::Market),
             Self::Jogadores
             | Self::JogadorMoral
             | Self::JogadorForma
             | Self::Estadios
             | Self::EstadioCapacidade
-            | Self::GestaoFinancas => Dono::Etapa(Stage::Club),
+            | Self::GestaoFinancas
+            | Self::GestaoEstadios
+            | Self::GestaoPatrocinios => Dono::Etapa(Stage::Club),
             Self::InboxExpiracao => Dono::Etapa(Stage::DayReport),
             Self::Contratos
             | Self::ClubeTecnico

@@ -240,6 +240,7 @@ pub fn convert_to_pack(
                 id: eid.clone(),
                 nome: team.estadio.clone(),
                 capacidade: u32::try_from(team.capacidade).unwrap_or(10_000),
+                altitude_m: 0,
             };
             stadiums_by_key.insert(est_key, estadio);
             eid

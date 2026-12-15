@@ -19,7 +19,9 @@ pub use career_rules::{
     PesosAtributos, PesosLicenca, PesosPassado, PremiosRules, RegrasCarreira,
     ReputacaoInicialRules, SelecaoRules, ValorPorLicenca,
 };
-pub use club_rules::{ClassicoRules, RegrasClube};
+pub use club_rules::{
+    ClassicoRules, ObraDef, RegrasClube, RegrasEstadio, RegrasPatrocinio, TipoObra,
+};
 pub use competition::{
     Calendario, CbfRankingSetup, CompetitionDef, Confederation, ContinentalCup,
     ContinentalSlotRule, DiaDoAno, DrawConstraint, EliminationDef, EntrySource, FifaWindow,

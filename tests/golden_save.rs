@@ -376,6 +376,11 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 47 (Epico 12, Meu clube, junto com a v46): `RegrasEstadio` e
+/// `RegrasPatrocinio`, `Gestao` com estadios, precos, obras, pedidos e
+/// patrocinios, e o publico por setor; o dourado e o hash da sessao com virada
+/// foram regenerados de proposito.
+///
 /// Versao 46 (frente C, junto com a v45): `RuleSet::financas` (as
 /// `RegrasFinancas` saem do core para `uaifoot-rules` e o pack), premios em
 /// dinheiro e `Gestao::observados`; o dourado e o hash da sessao com virada
