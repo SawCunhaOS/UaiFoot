@@ -227,3 +227,200 @@ fn a_junior_from_another_club_costs_the_training_compensation() -> TestResult {
 
     Ok(())
 }
+
+#[test]
+fn contratacoes_views_filter_the_search_and_list_the_open_negotiations() -> TestResult {
+    use crate::views::{BuscaFiltro, busca_view, observados_view, propostas_view};
+    let mut s = mercado_aberto()?;
+    let w = &s.sim_state().world;
+    let (todos, total) = busca_view(w, &BuscaFiltro::default(), 10);
+    assert!(total > 10 && todos.len() == 10);
+    // nenhum do próprio elenco e da maior força para a menor
+    assert!(
+        todos
+            .iter()
+            .all(|l| l.clube.as_ref().map(|c| c.0) != Some(ClubId(0)))
+    );
+    assert!(todos.windows(2).all(|p| p[0].forca >= p[1].forca));
+    let filtro = BuscaFiltro {
+        setor: Some(0),
+        idade_max: Some(25),
+        ..BuscaFiltro::default()
+    };
+    let (gols, _) = busca_view(w, &filtro, 50);
+    assert!(gols.iter().all(|l| l.pos == "GOL" && l.idade <= 25));
+    let alvo = todos[0].jogador;
+    s.send(UserCommand::Clube(
+        uaifoot_core::PedidoClube::AlternarObservado { jogador: alvo },
+    ))?;
+    assert_eq!(observados_view(&s.sim_state().world)[0].jogador, alvo);
+    let valor = ofertas::pedido_do_clube(&s.sim_state().world, alvo);
+    s.send(UserCommand::Mercado(PedidoMercado::Propor {
+        jogador: alvo,
+        tipo: TipoOferta::Compra,
+        valor,
+        parcelas: 1,
+        revenda_bps: 0,
+        bonus: Money::ZERO,
+    }))?;
+    dia(&mut s)?;
+    let p = propostas_view(&s.sim_state().world);
+    assert!(p.iter().any(|x| x.jogador == alvo && !x.recebida));
+    Ok(())
+}
+
+#[test]
+fn the_market_observe_request_uses_the_single_gestao_list() -> TestResult {
+    let mut s = mercado_aberto()?;
+    let alvo: PlayerId = s.sim_state().world.clubes.get(ClubId(1))?.profissionais[0];
+    for _ in 0..2 {
+        s.send(UserCommand::Mercado(PedidoMercado::Observar {
+            jogador: alvo,
+            sim: true,
+        }))?;
+        dia(&mut s)?;
+        // pedir de novo não desmarca: o pedido diz o estado, não alterna
+        assert!(s.sim_state().world.gestao.observados.contains(&alvo));
+    }
+    s.send(UserCommand::Mercado(PedidoMercado::Observar {
+        jogador: alvo,
+        sim: false,
+    }))?;
+    dia(&mut s)?;
+    assert!(!s.sim_state().world.gestao.observados.contains(&alvo));
+    Ok(())
+}
+
+#[test]
+fn the_ai_market_moves_players_between_ai_clubs_and_leaks_rumors() -> TestResult {
+    use uaifoot_core::GameEventKind;
+    use uaifoot_core::mercado::EventoMercado as E;
+    // a folha do pack mini passa muito a cota de TV: sem soltar o teto de
+    // folha a IA não contrataria ninguém
+    let mut st = mercado_aberto()?.sim_state().clone();
+    for r in st.world.regras.values_mut() {
+        r.financas.folha_teto_receita_bps = u16::MAX;
+    }
+    let mut s = GameSession::from_sim_state(st);
+    for _ in 0..20 {
+        dia(&mut s)?;
+        let w = &s.sim_state().world;
+        // nenhum atleta em dois elencos
+        let mut vistos = std::collections::BTreeSet::new();
+        for (_, c) in w.clubes.iter().filter(|(_, c)| c.selecao.is_none()) {
+            for j in c.profissionais.iter().chain(&c.juniores) {
+                assert!(vistos.insert(*j), "atleta em dois elencos");
+            }
+        }
+    }
+    // os eventos da temporada se acumulam: conta no fim
+    let (mut transferencias, mut rumores) = (0, 0);
+    for e in &s.sim_state().world.eventos {
+        match e.kind {
+            GameEventKind::Mercado(E::Transferencia { clube, .. }) if clube != ClubId(0) => {
+                transferencias += 1;
+            }
+            GameEventKind::Mercado(E::Rumor { .. }) => rumores += 1,
+            _ => {}
+        }
+    }
+    assert!(transferencias > 0, "a IA não negociou");
+    assert!(rumores > 0, "nenhum rumor ({transferencias} transf.)");
+    Ok(())
+}
+
+#[test]
+fn an_unhappy_player_asks_and_the_answer_moves_his_satisfaction() -> TestResult {
+    use uaifoot_core::mercado::Assunto;
+    let s = mercado_aberto()?;
+    let mut st = s.sim_state().clone();
+    let elenco = st.world.clubes.get(ClubId(0))?.profissionais.clone();
+    for &j in &elenco {
+        st.world.mercado.satisfacao.insert(j, 35);
+    }
+    let mut s = GameSession::from_sim_state(st);
+    let mut item = None;
+    for _ in 0..8 {
+        dia(&mut s)?;
+        item = s
+            .sim_state()
+            .world
+            .mercado
+            .itens
+            .iter()
+            .find_map(|(id, a)| match a {
+                Assunto::Pedido { jogador, .. } => Some((*id, *jogador)),
+                _ => None,
+            });
+        if item.is_some() {
+            break;
+        }
+    }
+    let (id, jogador) = item.ok_or("nenhum pedido em uma semana")?;
+    s.send(UserCommand::Responder {
+        id,
+        opcao: InboxOptionId(1),
+        negociacao: None,
+    })?;
+    dia(&mut s)?;
+    let w = &s.sim_state().world;
+    assert!(w.mercado.promessas.iter().any(|p| p.jogador == jogador));
+    assert!(!w.mercado.itens.contains_key(&id));
+    assert!(w.mercado.ultimo_pedido.contains_key(&jogador));
+    Ok(())
+}
+
+#[test]
+fn auto_renewal_under_the_ceiling_and_a_fine_for_a_suspended_player() -> TestResult {
+    use uaifoot_core::gestao::financas::Categoria;
+    use uaifoot_core::mercado::pedidos::multa_possivel;
+    let s = mercado_aberto()?;
+    let mut st = s.sim_state().clone();
+    let elenco = st.world.clubes.get(ClubId(0))?.profissionais.clone();
+    let (renova, multado) = (elenco[0], elenco[1]);
+    let fim = st.world.data.add_days(100)?;
+    st.world
+        .mercado
+        .contratos
+        .get_mut(&renova)
+        .ok_or("sem contrato")?
+        .fim = fim;
+    st.world.jogadores.get_mut(multado)?.estado.suspensao = 1;
+    let mut s = GameSession::from_sim_state(st);
+    let w = &s.sim_state().world;
+    let teto = multa_possivel(w, multado).ok_or("não pode multar")?;
+    // acima do teto a fila recusa
+    assert!(
+        s.send(UserCommand::Mercado(PedidoMercado::Multar {
+            jogador: multado,
+            valor: Money(teto.0 + 1),
+        }))
+        .is_err()
+    );
+    s.send(UserCommand::Mercado(PedidoMercado::Multar {
+        jogador: multado,
+        valor: teto,
+    }))?;
+    s.send(UserCommand::Mercado(PedidoMercado::RenovacaoAutomatica {
+        teto: Some(Money(1_000_000_000)),
+    }))?;
+    dia(&mut s)?;
+    dia(&mut s)?;
+    let w = &s.sim_state().world;
+    assert!(w.mercado.contratos[&renova].fim > fim, "não renovou");
+    let f = &w.gestao.financas[&ClubId(0)];
+    let multas = f
+        .mes
+        .get(&Categoria::Multas)
+        .copied()
+        .unwrap_or(Money::ZERO)
+        .0
+        + f.historico
+            .iter()
+            .map(|r| r.linhas.get(&Categoria::Multas).map_or(0, |v| v.0))
+            .sum::<i64>();
+    assert_eq!(multas, teto.0);
+    assert!(uaifoot_core::mercado::satisfacao::atual(w, multado) < 60);
+    assert!(multa_possivel(w, multado).is_none(), "uma multa por mês");
+    Ok(())
+}

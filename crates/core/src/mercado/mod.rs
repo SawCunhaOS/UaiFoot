@@ -5,8 +5,10 @@
 //! etapa `Market` ([`sistema::MercadoDia`]); os pedidos do usuário entram pela
 //! etapa `ComandosDoUsuario`.
 
+pub mod ia;
 pub mod ofertas;
 pub mod pedidos;
+pub mod satisfacao;
 pub mod sistema;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,8 +16,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use uaifoot_rules::RegrasMercado;
 
+pub use ia::Rumor;
 pub use ofertas::{Etapa, Oferta, TermosJogador, TipoOferta};
 pub use pedidos::PedidoMercado;
+pub use satisfacao::{Promessa, TipoPedido, TipoPromessa};
 pub use sistema::MercadoDia;
 
 use crate::gestao::financas::{self, Categoria};
@@ -126,6 +130,11 @@ pub enum Assunto {
         clube: ClubId,
         aviso: Aviso,
     },
+    /// Story 11.9: o atleta do elenco pede algo ao técnico.
+    Pedido {
+        jogador: PlayerId,
+        pedido: TipoPedido,
+    },
 }
 
 impl Assunto {
@@ -138,6 +147,7 @@ impl Assunto {
                 ..
             } => (3, 1),
             Self::Oferta { .. } => (2, 1),
+            Self::Pedido { .. } => satisfacao::OPCOES_PEDIDO,
         }
     }
 }
@@ -178,6 +188,16 @@ pub enum EventoMercado {
         jogador: PlayerId,
         valor: Money,
     },
+    /// Story 11.8: o clube estaria de olho no atleta.
+    Rumor { clube: ClubId, jogador: PlayerId },
+    /// O rumor não se confirmou.
+    RumorDesmentido { clube: ClubId, jogador: PlayerId },
+    /// Story 11.9: o atleta fez um pedido ao técnico.
+    Pedido { clube: ClubId, jogador: PlayerId },
+    /// Story 11.10: o técnico não cumpriu a promessa.
+    PromessaQuebrada { clube: ClubId, jogador: PlayerId },
+    /// FR-63: o atleta virou estrela.
+    Estrela { clube: ClubId, jogador: PlayerId },
 }
 
 impl EventoMercado {
@@ -189,7 +209,12 @@ impl EventoMercado {
             | Self::Renovado { clube, jogador, .. }
             | Self::Transferencia { clube, jogador, .. }
             | Self::PropostaRecusada { clube, jogador, .. }
-            | Self::RecordeTransferencia { clube, jogador, .. } => (clube, jogador),
+            | Self::RecordeTransferencia { clube, jogador, .. }
+            | Self::Rumor { clube, jogador }
+            | Self::RumorDesmentido { clube, jogador }
+            | Self::Pedido { clube, jogador }
+            | Self::PromessaQuebrada { clube, jogador }
+            | Self::Estrela { clube, jogador } => (clube, jogador),
         }
     }
 }
@@ -226,13 +251,28 @@ pub struct Mercado {
     /// `ComandosDoUsuario`.
     #[serde(default)]
     pub listados: BTreeMap<PlayerId, Listagem>,
-    /// Story 11.6: a lista de observados do usuário. Dono: etapa
-    /// `ComandosDoUsuario`.
-    #[serde(default)]
-    pub observados: BTreeSet<PlayerId>,
     /// Parcelas de transferências a pagar no dia 1. Dono: etapa `Market`.
     #[serde(default)]
     pub parcelas: Vec<Parcela>,
+    /// Story 11.8: as negociações da IA que vazaram, até confirmar ou cair.
+    /// Dono: etapa `Market`.
+    #[serde(default)]
+    pub rumores: Vec<Rumor>,
+    /// Story 11.10: as promessas do técnico ao elenco. Dono: etapa `Market`.
+    #[serde(default)]
+    pub promessas: Vec<Promessa>,
+    /// O dia do último pedido de cada atleta (um a cada 30 dias). Dono: etapa
+    /// `Market`.
+    #[serde(default)]
+    pub ultimo_pedido: BTreeMap<PlayerId, Date>,
+    /// FR-56: renovação automática do elenco do usuário até este salário
+    /// mensal (`None`: desligada). Dono: etapa `ComandosDoUsuario`.
+    #[serde(default)]
+    pub renovacao_automatica: Option<Money>,
+    /// FR-61: o dia da última multa de cada atleta (uma a cada 30 dias). Dono:
+    /// etapa `ComandosDoUsuario`.
+    #[serde(default)]
+    pub ultima_multa: BTreeMap<PlayerId, Date>,
 }
 
 /// Como o usuário ofereceu o atleta ao mercado.
@@ -258,9 +298,7 @@ pub enum ComandoMercado {
     /// Grava os contratos (novos ou renovados).
     Contratos(Vec<(PlayerId, ContratoJogador)>),
     /// O contrato acabou: o atleta sai do clube e fica livre.
-    Liberar {
-        jogador: PlayerId,
-    },
+    Liberar { jogador: PlayerId },
     /// Abre o item na Caixa de entrada e guarda o assunto.
     AbrirItem {
         assunto: Assunto,
@@ -270,10 +308,7 @@ pub enum ComandoMercado {
     },
     /// O item foi tratado: sai do mapa (`arquivar`: ainda pendente, passa a
     /// expirado na opção padrão).
-    FecharItem {
-        item: InboxItemId,
-        arquivar: bool,
-    },
+    FecharItem { item: InboxItemId, arquivar: bool },
     /// Nova negociação, com o item da Caixa da `fase`, se houver.
     NovaOferta {
         oferta: Box<Oferta>,
@@ -287,26 +322,33 @@ pub enum ComandoMercado {
         item: Option<Fase>,
     },
     /// A negociação acabou (fechada, recusada ou desistida).
-    EncerrarOferta {
-        oferta: u32,
-    },
+    EncerrarOferta { oferta: u32 },
     /// O atleta muda de clube ou renova: contrato, caixa e recorde.
     Transferir(Box<Transferencia>),
     /// Paga as parcelas do mês.
     PagarParcelas,
     /// Bônus por jogo do dia, por clube.
-    Bonus {
-        clube: ClubId,
-        valor: Money,
-    },
-    Observar {
-        jogador: PlayerId,
-        sim: bool,
-    },
+    Bonus { clube: ClubId, valor: Money },
     Listar {
         jogador: PlayerId,
         listagem: Option<Listagem>,
     },
+    /// Story 11.8: guarda o rumor até o dia dele.
+    NovoRumor(Rumor),
+    /// Tira os rumores vencidos (confirmados ou desmentidos).
+    PodarRumores,
+    /// Story 11.9: grava a satisfação nova dos atletas.
+    Satisfacao(Vec<(PlayerId, u8)>),
+    /// Story 11.10: guarda a promessa.
+    Prometer(Promessa),
+    /// Tira as promessas vencidas (pelo índice).
+    CumprirPromessas(Vec<usize>),
+    /// FR-63: a lista nova de estrelas.
+    Estrelas(BTreeSet<PlayerId>),
+    /// FR-56: liga (com o teto) ou desliga a renovação automática.
+    RenovacaoAutomatica(Option<Money>),
+    /// FR-61: a multa entra no caixa do clube do atleta.
+    Multar { jogador: PlayerId, valor: Money },
 }
 
 impl ComandoMercado {
@@ -316,7 +358,9 @@ impl ComandoMercado {
             Self::Contratos(v) => v.first().map_or(0, |(id, _)| id.0),
             Self::Liberar { jogador } => jogador.0,
             Self::AbrirItem { assunto, .. } => match assunto {
-                Assunto::Alerta { jogador, .. } | Assunto::Aviso { jogador, .. } => jogador.0,
+                Assunto::Alerta { jogador, .. }
+                | Assunto::Aviso { jogador, .. }
+                | Assunto::Pedido { jogador, .. } => jogador.0,
                 Assunto::Oferta { oferta, .. } => *oferta,
             },
             Self::FecharItem { item, .. } => item.0,
@@ -325,7 +369,15 @@ impl ComandoMercado {
             Self::Transferir(t) => t.jogador.0,
             Self::PagarParcelas => 0,
             Self::Bonus { clube, .. } => clube.0,
-            Self::Observar { jogador, .. } | Self::Listar { jogador, .. } => jogador.0,
+            Self::Listar { jogador, .. } => jogador.0,
+            Self::NovoRumor(r) => r.jogador.0,
+            Self::PodarRumores
+            | Self::CumprirPromessas(_)
+            | Self::Estrelas(_)
+            | Self::RenovacaoAutomatica(_) => 0,
+            Self::Multar { jogador, .. } => jogador.0,
+            Self::Satisfacao(v) => v.first().map_or(0, |(id, _)| id.0),
+            Self::Prometer(p) => p.jogador.0,
         }
     }
 }
@@ -456,6 +508,9 @@ pub fn rotulo_opcao(world: &World, item: InboxItemId, opcao: InboxOptionId) -> &
         (Some(Assunto::Oferta { .. }), 0) => "accept",
         (Some(Assunto::Oferta { .. }), 1) => "decline",
         (Some(Assunto::Oferta { .. }), _) => "counter",
+        (Some(Assunto::Pedido { .. }), 0) => "grant",
+        (Some(Assunto::Pedido { .. }), 1) => "promise",
+        (Some(Assunto::Pedido { .. }), _) => "decline",
         (Some(Assunto::Alerta { .. } | Assunto::Aviso { .. }) | None, _) => "acknowledge",
     }
 }
@@ -560,13 +615,33 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoMercado) -> Result<(), 
         ComandoMercado::Bonus { clube, valor } => {
             lancar(world, clube, Categoria::Folha, Money(-valor.0))?;
         }
-        ComandoMercado::Observar { jogador, sim } => {
-            world.jogadores.get(jogador)?;
-            if sim {
-                world.mercado.observados.insert(jogador);
-            } else {
-                world.mercado.observados.remove(&jogador);
-            }
+        ComandoMercado::NovoRumor(r) => world.mercado.rumores.push(r),
+        ComandoMercado::Satisfacao(v) => world.mercado.satisfacao.extend(v),
+        ComandoMercado::Prometer(p) => world.mercado.promessas.push(p),
+        ComandoMercado::CumprirPromessas(v) => {
+            let mut i = 0;
+            world.mercado.promessas.retain(|_| {
+                i += 1;
+                !v.contains(&(i - 1))
+            });
+        }
+        ComandoMercado::Estrelas(v) => world.mercado.estrelas = v,
+        ComandoMercado::RenovacaoAutomatica(teto) => world.mercado.renovacao_automatica = teto,
+        ComandoMercado::Multar { jogador, valor } => {
+            let clube = world
+                .mercado
+                .contratos
+                .get(&jogador)
+                .ok_or(CoreError::AcaoInvalida {
+                    motivo: "atleta sem contrato",
+                })?
+                .clube;
+            lancar(world, clube, Categoria::Multas, valor)?;
+            world.mercado.ultima_multa.insert(jogador, world.data);
+        }
+        ComandoMercado::PodarRumores => {
+            let hoje = world.data;
+            world.mercado.rumores.retain(|r| r.ate > hoje);
         }
         ComandoMercado::Listar { jogador, listagem } => match listagem {
             Some(l) => {
@@ -599,6 +674,9 @@ fn abrir_item(
         },
     )?;
     world.mercado.itens.insert(id, assunto);
+    if let Assunto::Pedido { jogador, .. } = assunto {
+        world.mercado.ultimo_pedido.insert(jogador, world.data);
+    }
     Ok(())
 }
 
@@ -717,7 +795,10 @@ pub(crate) fn sair_do_clube(
     if c.profissionais.len() + c.juniores.len() != antes {
         c.numeracao.remove(&jogador);
         // a escalação gravada não pode citar quem saiu: volta a automática
-        c.escalacao = None;
+        // (a que não o cita fica, com postura e estilo)
+        if c.escalacao.as_ref().is_some_and(|e| e.usa(jogador)) {
+            c.escalacao = None;
+        }
     }
     Ok(())
 }

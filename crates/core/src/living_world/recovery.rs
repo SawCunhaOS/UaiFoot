@@ -24,11 +24,21 @@ impl System for PostMatchRecovery {
     }
 
     fn run(&self, world: &World) -> Vec<Command> {
+        let mut commands = Vec::new();
+        // story 11.10: o elenco contra o técnico derruba a moral toda segunda
+        if world.data.weekday() == crate::Weekday::Segunda
+            && let Some(clube) = crate::mercado::satisfacao::motim(world)
+            && let Ok(c) = world.clubes.get(clube)
+        {
+            commands.extend(c.profissionais.iter().map(|&id| Command::DeltaMoral {
+                jogador: Ref::Id(id),
+                delta: -3,
+            }));
+        }
         if world.pos_jogo.is_empty() {
-            return Vec::new();
+            return commands;
         }
         let rules = &world.regras_jogadores.recuperacao;
-        let mut commands = Vec::new();
         for sumula in &world.pos_jogo {
             let Ok(fixture) = world.partidas.get(sumula.partida) else {
                 continue;

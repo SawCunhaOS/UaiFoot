@@ -299,6 +299,13 @@ pub fn receita_base(world: &World, clube: ClubId) -> Money {
     Money(f.receita_anual().0.max(tv.saturating_mul(12)))
 }
 
+/// A folha que a IA aceita: a fração `folha_teto_receita_bps` da receita
+/// mensal. Comprar ou renovar acima dela quebrava os clubes pequenos.
+pub fn teto_folha(world: &World, clube: ClubId) -> Money {
+    let bps = i64::from(regras(world).folha_teto_receita_bps);
+    Money(receita_base(world, clube).0 / 12 * bps / 10_000)
+}
+
 /// Story 10.9: o que o caixa faz com a confiança da diretoria no dia 1.
 pub fn delta_confianca(world: &World, clube: ClubId) -> i32 {
     let r = regras(world);
@@ -496,6 +503,9 @@ fn mes(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) {
         return;
     };
     let usuario = super::clube_do_usuario(world);
+    // o que cada comprador já gastou nas vendas forçadas do mês: um clube rico
+    // não pode ser escolhido por todos os clubes em crise de uma vez
+    let mut gasto: std::collections::BTreeMap<ClubId, i64> = Default::default();
     for (&clube, fin) in &world.gestao.financas {
         if world.clubes.get(clube).is_err() {
             continue;
@@ -526,8 +536,15 @@ fn mes(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) {
         // story 12.3: a manutenção escolhida pesa no custo
         let nivel = super::estadio::config(world, clube).manutencao.indice();
         let pct = i64::from(super::estadio::regras(world).manutencao_pct[nivel]);
+        // a dívida rende juros só até o teto em meses de TV da divisão
+        let teto = RegrasFinancas::por_divisao(&r.tv_mensal, d)
+            .saturating_mul(i64::from(r.juros_teto_meses_tv));
         let juros = if fin.caixa.0 < 0 {
-            fin.caixa.0.saturating_mul(i64::from(r.juros_negativo_bps)) / 10_000
+            fin.caixa
+                .0
+                .max(teto.saturating_neg())
+                .saturating_mul(i64::from(r.juros_negativo_bps))
+                / 10_000
         } else {
             0
         };
@@ -554,7 +571,15 @@ fn mes(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) {
                 valor: e.parcela.min(e.saldo),
             }));
         }
-        crise(world, r, clube, fin, usuario == Some(clube), out);
+        crise(
+            world,
+            r,
+            clube,
+            fin,
+            usuario == Some(clube),
+            &mut gasto,
+            out,
+        );
     }
 }
 
@@ -583,6 +608,7 @@ fn crise(
     clube: ClubId,
     fin: &FinancasClube,
     usuario: bool,
+    gasto: &mut std::collections::BTreeMap<ClubId, i64>,
     out: &mut Vec<Command>,
 ) {
     if fin.caixa.0 >= 0 {
@@ -603,7 +629,16 @@ fn crise(
         }));
     } else if fin.emprestimo.is_none() {
         // a IA segue a regra do usuário (o teto do banco) e pede só o rombo
-        let valor = teto_emprestimo(world, clube).min(Money(fin.caixa.0.saturating_neg()));
+        // a parcela (com os juros, em `parcelas` meses) cabe na fração da TV
+        let tv = RegrasFinancas::por_divisao(&r.tv_mensal, divisao(world, clube));
+        let parcela = tv.saturating_mul(i64::from(r.emprestimo_ia_parcela_tv_bps)) / 10_000;
+        let pela_parcela = parcela
+            .saturating_mul(i64::from(r.parcelas))
+            .saturating_mul(10_000)
+            / (10_000 + i64::from(r.juros_emprestimo_bps));
+        let valor = teto_emprestimo(world, clube)
+            .min(Money(fin.caixa.0.saturating_neg()))
+            .min(Money(pela_parcela));
         if valor.0 > 0 {
             out.push(Command::Gestao(ComandoGestao::ContratarEmprestimo {
                 clube,
@@ -613,7 +648,7 @@ fn crise(
     }
     // o mês que fecha agora conta
     if fin.meses_vermelho.saturating_add(1) < r.meses_venda_forcada
-        || c.profissionais.len() <= usize::from(r.elenco_minimo)
+        || c.profissionais.len() <= usize::from(r.elenco_minimo_crise)
     {
         return;
     }
@@ -631,10 +666,11 @@ fn crise(
         .collect();
     // os mais caros primeiro; empate pelo menor ID
     elenco.sort_by_key(|&(v, id)| (std::cmp::Reverse(v), id));
-    let vagas = c.profissionais.len() - usize::from(r.elenco_minimo);
+    let vagas = c.profissionais.len() - usize::from(r.elenco_minimo_crise);
     let usuario_id = super::clube_do_usuario(world);
-    // o comprador: o clube da IA mais rico, com vaga, que pode pagar o dobro;
-    // um por venda, para não lotar o mesmo elenco no mês
+    // o comprador: o clube da IA mais rico, com vaga, que pode pagar o dobro
+    // do que ainda não gastou no mês; um por venda, para não lotar o mesmo
+    // elenco
     let mut usados: Vec<ClubId> = Vec::new();
     for (valor, jogador) in elenco
         .into_iter()
@@ -648,7 +684,7 @@ fn crise(
                 id != clube
                     && Some(id) != usuario_id
                     && !usados.contains(&id)
-                    && f.caixa.0 >= valor.0.saturating_mul(2)
+                    && f.caixa.0 - gasto.get(&id).copied().unwrap_or(0) >= valor.0.saturating_mul(2)
                     && world
                         .clubes
                         .get(id)
@@ -660,6 +696,7 @@ fn crise(
             continue;
         };
         usados.push(comprador);
+        *gasto.entry(comprador).or_default() += valor.0;
         out.push(Command::Gestao(ComandoGestao::VendaForcada {
             vendedor: clube,
             comprador,

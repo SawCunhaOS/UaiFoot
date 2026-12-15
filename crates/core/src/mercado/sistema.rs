@@ -34,6 +34,11 @@ impl System for MercadoDia {
         alertas(world, &mut out);
         itens_resolvidos(world, &mut out);
         ofertas(world, &mut out);
+        super::ia::dia(world, self.seed, &mut out);
+        super::satisfacao::estrelas(world, &mut out);
+        super::satisfacao::semana(world, &mut out);
+        super::satisfacao::promessas(world, &mut out);
+        renovacao_automatica(world, &mut out);
         dinheiro(world, &mut out);
         out
     }
@@ -153,7 +158,12 @@ fn vencimentos(world: &World, out: &mut Vec<Command>) {
         let elenco = c.profissionais.len().saturating_sub(saem);
         let rende =
             forca.saturating_add(8) >= forca_media(world, k.clube) && idade < r.idade_veterano;
-        if ia && (rende || elenco <= usize::from(r.elenco_minimo)) && !p.aposentado {
+        // quem rende fica, se a folha cabe na receita; senão só para ter time
+        let cabe = || {
+            financas::folha(world, &financas::regras(world), k.clube)
+                <= financas::teto_folha(world, k.clube)
+        };
+        if ia && ((rende && cabe()) || elenco <= usize::from(r.elenco_minimo)) && !p.aposentado {
             let anos = if idade >= 31 {
                 1
             } else {
@@ -162,7 +172,19 @@ fn vencimentos(world: &World, out: &mut Vec<Command>) {
             let Ok(fim) = Date::new(hoje.year() + anos, 1, 1) else {
                 continue;
             };
-            let salario = super::salario_de_mercado(world, p).max(k.salario);
+            // no vermelho o clube renova pelo salário de mercado, sem manter
+            // o antigo se ele era maior
+            let mercado = super::salario_de_mercado(world, p);
+            let vermelho = world
+                .gestao
+                .financas
+                .get(&k.clube)
+                .is_some_and(|f| f.caixa.0 < 0);
+            let salario = if vermelho {
+                mercado
+            } else {
+                mercado.max(k.salario)
+            };
             renovados.push((jogador, super::novo_contrato(world, k.clube, salario, fim)));
             let prioridade = if forca >= r.estrela_forca {
                 EventPriority::Feed
@@ -193,6 +215,50 @@ fn vencimentos(world: &World, out: &mut Vec<Command>) {
     }
     if !renovados.is_empty() {
         out.push(cmd(ComandoMercado::Contratos(renovados)));
+    }
+}
+
+/// FR-56: com a renovação automática ligada, quem do elenco do usuário chega
+/// ao último alerta (6 meses) pedindo até o teto renova pelo que pede.
+fn renovacao_automatica(world: &World, out: &mut Vec<Command>) {
+    let (Some(clube), Some(teto)) = (clube_do_usuario(world), world.mercado.renovacao_automatica)
+    else {
+        return;
+    };
+    let r = regras(world);
+    let limite = i32::from(r.alertas_meses[1]) * 365 / 12;
+    for (&jogador, k) in &world.mercado.contratos {
+        if k.clube != clube
+            || k.emprestimo.is_some()
+            || k.dias_restantes(world.data) > limite
+            || super::ofertas::negociando(&world.mercado, jogador)
+        {
+            continue;
+        }
+        let termos = exigencia(world, jogador, clube);
+        if termos.salario > teto || termos.luvas > super::ofertas::orcamento(world, clube) {
+            continue;
+        }
+        out.push(cmd(ComandoMercado::Transferir(Box::new(Transferencia {
+            jogador,
+            de: Some(clube),
+            para: clube,
+            tipo: TipoOferta::Compra,
+            valor: Money::ZERO,
+            parcelas: 1,
+            bonus: Money::ZERO,
+            revenda_bps: 0,
+            termos,
+        }))));
+        evento(
+            out,
+            EventPriority::Feed,
+            EventoMercado::Renovado {
+                clube,
+                jogador,
+                anos: termos.anos,
+            },
+        );
     }
 }
 
@@ -494,6 +560,14 @@ fn itens_resolvidos(world: &World, out: &mut Vec<Command>) {
             crate::InboxStatus::Pendente => None,
             crate::InboxStatus::Respondido(o) | crate::InboxStatus::Expirado(o) => Some(o.0),
         };
+        if let (Assunto::Pedido { jogador, pedido }, Some(o)) = (assunto, opcao) {
+            out.push(cmd(ComandoMercado::FecharItem {
+                item,
+                arquivar: false,
+            }));
+            super::satisfacao::responder(world, jogador, pedido, o, out);
+            continue;
+        }
         let Assunto::Oferta { oferta, fase } = assunto else {
             if !pendente {
                 out.push(cmd(ComandoMercado::FecharItem {

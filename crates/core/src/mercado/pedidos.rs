@@ -15,7 +15,8 @@ use crate::{ClubId, Command, CoreError, Date, Money, PlayerId, World};
 /// O `postcard` grava o índice da variante no log de replay: só acrescente no fim.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum PedidoMercado {
-    /// Põe ou tira o atleta da lista de observados.
+    /// Põe ou tira o atleta da lista de observados (a mesma de
+    /// `PedidoClube::AlternarObservado`, em `Gestao::observados`).
     Observar { jogador: PlayerId, sim: bool },
     /// Proposta ao clube do atleta (ou, livre ou no pré-contrato, direto a
     /// ele).
@@ -45,6 +46,30 @@ pub enum PedidoMercado {
     Desistir { oferta: u32 },
     /// Exerce a opção de compra do atleta emprestado ao usuário.
     ExercerOpcao { jogador: PlayerId },
+    /// FR-56: renova sozinho quem chega aos últimos meses pedindo até `teto`
+    /// por mês (`None`: desliga).
+    RenovacaoAutomatica { teto: Option<Money> },
+    /// FR-61: multa por indisciplina (suspenso ou com pedido recente), até o
+    /// teto do salário mensal.
+    Multar { jogador: PlayerId, valor: Money },
+}
+
+/// FR-61: a multa máxima do atleta e se ele pode ser multado hoje
+/// (suspenso, ou pediu algo nos últimos 30 dias; uma multa a cada 30 dias).
+pub fn multa_possivel(world: &World, jogador: PlayerId) -> Option<Money> {
+    let k = world.mercado.contratos.get(&jogador)?;
+    let p = world.jogadores.get(jogador).ok()?;
+    let recente = |d: Option<&Date>| d.is_some_and(|&d| world.data.days_since(d) < 30);
+    let indisciplina = p.estado.suspensao > 0 || recente(world.mercado.ultimo_pedido.get(&jogador));
+    if !indisciplina || recente(world.mercado.ultima_multa.get(&jogador)) {
+        return None;
+    }
+    let teto = k
+        .salario
+        .0
+        .saturating_mul(i64::from(regras(world).multa_teto_bps))
+        / 10_000;
+    (teto > 0).then_some(Money(teto))
 }
 
 fn invalido<T>(motivo: &'static str) -> Result<T, CoreError> {
@@ -191,6 +216,23 @@ pub fn validar(world: &World, pedido: &PedidoMercado) -> Result<(), CoreError> {
             }
             Ok(())
         }
+        PedidoMercado::RenovacaoAutomatica { teto } => {
+            clube_usuario(world)?;
+            if teto.is_some_and(|t| t.0 <= 0) {
+                return invalido("teto fora da faixa");
+            }
+            Ok(())
+        }
+        PedidoMercado::Multar { jogador, valor } => {
+            do_usuario(world, *jogador)?;
+            let teto = multa_possivel(world, *jogador).ok_or(CoreError::AcaoInvalida {
+                motivo: "sem indisciplina para multar (ou já multado no mês)",
+            })?;
+            if valor.0 <= 0 || *valor > teto {
+                return invalido("multa acima do teto do salário");
+            }
+            Ok(())
+        }
         PedidoMercado::ExercerOpcao { jogador } => {
             let clube = do_usuario(world, *jogador)?;
             let opcao = world
@@ -222,8 +264,14 @@ pub fn comandos_do_pedido(world: &World, pedido: &PedidoMercado) -> Vec<Command>
     let r = regras(world);
     let c = |m| Command::Mercado(m);
     match *pedido {
+        // a lista é uma só, a da gestão (story 8-4): só alterna se mudar
         PedidoMercado::Observar { jogador, sim } => {
-            vec![c(ComandoMercado::Observar { jogador, sim })]
+            if world.gestao.observados.contains(&jogador) == sim {
+                return Vec::new();
+            }
+            vec![Command::Gestao(
+                crate::gestao::ComandoGestao::AlternarObservado { jogador },
+            )]
         }
         PedidoMercado::Propor {
             jogador,
@@ -336,6 +384,36 @@ pub fn comandos_do_pedido(world: &World, pedido: &PedidoMercado) -> Vec<Command>
             out
         }
         PedidoMercado::Desistir { oferta } => vec![c(ComandoMercado::EncerrarOferta { oferta })],
+        PedidoMercado::RenovacaoAutomatica { teto } => {
+            vec![c(ComandoMercado::RenovacaoAutomatica(teto))]
+        }
+        PedidoMercado::Multar { jogador, valor } => {
+            let mut out = vec![c(ComandoMercado::Multar { jogador, valor })];
+            // a multa pesa no atleta, nos amigos e, se ele lidera, no grupo
+            let Ok(clube) = clube_usuario(world) else {
+                return out;
+            };
+            use super::satisfacao::{amigos, atual, lideres};
+            let mut v = vec![(jogador, atual(world, jogador).saturating_sub(15))];
+            let lider = lideres(world, clube).contains(&jogador);
+            let grupo: Vec<PlayerId> = if lider {
+                world
+                    .clubes
+                    .get(clube)
+                    .map(|c| c.profissionais.clone())
+                    .unwrap_or_default()
+            } else {
+                amigos(world, clube, jogador)
+            };
+            v.extend(
+                grupo
+                    .into_iter()
+                    .filter(|&id| id != jogador)
+                    .map(|id| (id, atual(world, id).saturating_sub(3))),
+            );
+            out.push(c(ComandoMercado::Satisfacao(v)));
+            out
+        }
         PedidoMercado::ExercerOpcao { jogador } => {
             let Some((k, e)) = world
                 .mercado

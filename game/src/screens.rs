@@ -89,6 +89,7 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         Screen::Training => shell(p, g, f, gestao::training),
         Screen::Finance => shell(p, g, f, gestao::finance),
         Screen::MeuClube => shell(p, g, f, gestao::my_club),
+        Screen::Contratacoes => shell(p, g, f, mercado::contratacoes),
     }
     if let Some(q) = &g.search {
         browse::search_overlay(p, g, f, q);
@@ -806,6 +807,16 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
                 k(KeyCode::KeyM),
                 "M",
                 0,
+            );
+            nav(
+                p,
+                g,
+                f,
+                ("⮂", "Contratações"),
+                Screen::Contratacoes,
+                k(KeyCode::KeyJ),
+                "J",
+                mercado::decisoes(c),
             );
             group(p, g, f, "MUNDO");
             nav(
@@ -2503,6 +2514,7 @@ fn action_name(key: &str) -> &'static str {
         "offerDemand" => "Aceitar o pedido",
         "withdraw" => "Desistir",
         "callup" => "Convocar",
+        "grant" => "Atender",
         _ => "Responder",
     }
 }
@@ -3044,6 +3056,12 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
                     pill(p, f, trait_name(t), ui::INFO());
                 }
             });
+            if c.my_club().is_some() {
+                sized_card(p, card_node()).with_children(|p| {
+                    overline(p, f, "Mercado");
+                    mercado::acoes(p, c, f, id, false);
+                });
+            }
             sized_card(p, card_node()).with_children(|p| {
                 overline(p, f, "Estado");
                 for (k, x) in [
@@ -3332,6 +3350,7 @@ fn squad(p: P, g: &Game, f: &Fonts) {
                 ("CONTRATO", 70.0, true),
                 ("SITUAÇÃO", 110.0, false),
                 ("COMPARAR", 86.0, false),
+                ("MERCADO", 60.0, false),
             ],
         );
         if rows.is_empty() {
@@ -3412,6 +3431,19 @@ fn squad(p: P, g: &Game, f: &Fonts) {
                     };
                     button(p, f, k, t, Action::Compare(pl.id), None);
                 });
+                p.spawn(cell(60.0)).with_children(|p| {
+                    let on = g.expanded == Some(pl.id);
+                    let k = if on { Kind::ChipOn } else { Kind::Chip };
+                    button(p, f, k, "⋯", Action::Expand(pl.id), None);
+                });
+                // o menu de ações de mercado abre embaixo da linha
+                if g.expanded == Some(pl.id) {
+                    p.spawn(Node {
+                        width: Val::Percent(100.0),
+                        ..default()
+                    })
+                    .with_children(|p| mercado::acoes(p, c, f, pl.id, true));
+                }
             });
         }
     });

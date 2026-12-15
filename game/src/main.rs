@@ -63,6 +63,8 @@ pub enum Screen {
     Finance,
     /// Story 12.5: Meu clube (estádio, obras, patrocínio, diretoria).
     MeuClube,
+    /// Story 11.6: Contratações (busca, observados, propostas e contratos).
+    Contratacoes,
 }
 
 #[derive(Component, Clone, Debug)]
@@ -173,6 +175,12 @@ pub enum Action {
     ChooseClub(u32),
     /// Celular: abre ou fecha o menu completo (a barra de baixo so tem 5 telas).
     Menu,
+    /// Épico 11: pedido ao mercado.
+    Mercado(uaifoot_core::mercado::PedidoMercado),
+    /// Aba de Contratações: 0 busca, 1 observados, 2 propostas, 3 contratos.
+    MktTab(u8),
+    /// Novos filtros da busca de Contratações.
+    MktFiltro(uaifoot_engine::views::BuscaFiltro),
 }
 
 /// Campo de texto do assistente.
@@ -435,6 +443,9 @@ pub struct Game {
     pub focus: Option<usize>,
     /// A tecla deste quadro ja foi usada pelo foco; os atalhos a ignoram.
     pub key_eaten: bool,
+    /// Aba aberta de Contratações e os filtros da busca.
+    pub mkt_tab: u8,
+    pub mkt: uaifoot_engine::views::BuscaFiltro,
 }
 
 /// Uma tela e a ficha que ela mostrava.
@@ -1039,6 +1050,47 @@ impl Game {
                     self.done(r, ok);
                 }
             }
+            Action::Mercado(pedido) => {
+                use uaifoot_core::mercado::{Listagem, PedidoMercado as Pm};
+                let ok = match &pedido {
+                    Pm::Observar { .. } => "Lista de observados atualizada.",
+                    Pm::Propor { .. } => "Proposta enviada: a resposta chega nos próximos dias.",
+                    Pm::OferecerContrato { .. } => {
+                        "Contrato oferecido: o atleta responde nos próximos dias."
+                    }
+                    Pm::Renovar { .. } => "Renovação oferecida: o atleta responde em breve.",
+                    Pm::Listar {
+                        listagem: Some(Listagem::AVenda),
+                        ..
+                    } => "Atleta posto à venda.",
+                    Pm::Listar {
+                        listagem: Some(Listagem::Emprestimo),
+                        ..
+                    } => "Atleta oferecido para empréstimo.",
+                    Pm::Listar { .. } => "Atleta retirado do mercado.",
+                    Pm::VenderAgora { .. } => "Venda fechada: o atleta sai no próximo dia.",
+                    Pm::Desistir { .. } => "Negociação encerrada.",
+                    Pm::ExercerOpcao { .. } => "Opção de compra exercida: vale no próximo dia.",
+                    Pm::RenovacaoAutomatica { teto: Some(_) } => {
+                        "Renovação automática ligada: vale a partir do próximo dia."
+                    }
+                    Pm::RenovacaoAutomatica { teto: None } => "Renovação automática desligada.",
+                    Pm::Multar { .. } => "Multa aplicada: o valor entra no caixa no próximo dia.",
+                };
+                if let Some(c) = &mut self.career {
+                    let r = c
+                        .session
+                        .send(uaifoot_engine::UserCommand::Mercado(pedido))
+                        .map_err(|e| e.to_string());
+                    self.done(r, ok);
+                }
+            }
+            Action::MktTab(t) => {
+                self.mkt_tab = t;
+                self.sort = None;
+                self.scroll = 0.0;
+            }
+            Action::MktFiltro(f) => self.mkt = f,
             Action::Respond(item, opt) => {
                 let Some(c) = &mut self.career else { return };
                 if let Err(e) = c.respond(item, opt) {
@@ -1235,6 +1287,8 @@ fn main() {
             scroll: 0.0,
             squad_filter: 0,
             squad_youth: false,
+            mkt_tab: 0,
+            mkt: Default::default(),
             last_match: None,
             confirm: None,
             compact: false,

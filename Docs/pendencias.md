@@ -47,6 +47,7 @@ Atualizado em 15/12/2026. Este arquivo compara o estado atual com os PRDs, os SP
   - **Mercado (frente A, parcial):** 11.1 a 11.5: contratos, janelas e regras, negociação completa (proposta, contraproposta, acerto pessoal, empréstimo, troca, pré-contrato), transfer ban, recorde de maior transferência e eventos de mercado no feed.
   - **Correções (frente C):** a virada de 2038 travava porque as seleções não repunham os aposentados; prêmios em dinheiro dos títulos internacionais e da artilharia; regras de finanças no `RuleSet` e no pack; Recopa no ranking do técnico; recordes na ficha da competição; Observar jogador (atalho W) e lista de observados.
   - **Web e celular (frente D):** armazenamento por alvo (arquivos no desktop, IndexedDB na web); `scripts/build-web.sh`; CI do GitHub Pages (`.github/workflows/web.yml`); arranjo de celular abaixo de 720 px (barra inferior, tabelas em cartões, toque e arrasto, janela até 320×480); PWA; wasm de 46 MB (10 MB com gzip).
+- **Fecho da quarta rodada:** épico 11 completo (tela Contratações, IA de mercado e rumores, satisfação, promessas, estrelas e motim, renovação automática, multas, balanceamento: o teste de 20 temporadas passa com 9 de 250 clubes em crise) e épico 12 completo (setores, preços e público, obras, gramado, clima, altitude, aluguel, patrocínio e a tela Meu clube). Save na versão 48.
 - **Arquitetura.** O AD-29 registra o host Bevy, e o AD-28 e o AD-27 estão anotados como substituídos em parte.
 
 ---
@@ -118,12 +119,10 @@ Já funciona: a UI muda de escala e de arranjo no momento em que a janela muda, 
 
 ## 2. Motor (`crates/`): épicos ainda não implementados
 
-Esses épicos precisam do core antes da UI. Enquanto isso, as telas correspondentes (Contratações, Meu Clube) estão **escondidas** da barra lateral.
+Esses épicos precisam do core antes da UI.
 
 | Épico | Conteúdo | Telas que libera |
 |---|---|---|
-| 11.6–11.11 | tela Contratações, IA de mercado, rumores, satisfação e promessas, estrelas, renovação automática, multas, plausibilidade em 20 temporadas (**em andamento**; 11.1–11.5 feitas) | **Contratações** |
-| 12.x | setores do estádio, ingressos, obras, gramado, patrocínio (**em andamento**; 12.1–12.3 feitas) | **Meu Clube** |
 | 15.x | editor de pack, migração de saves | Editor |
 | 17.1, 17.5 | assets PNG no pack; fixture e testes de ponta a ponta do importador | — |
 | 18.x / 19.x | países ativos, mercado internacional, leilão, peneiras | — |
@@ -145,9 +144,12 @@ Disputados hoje: estaduais, Séries A a D, Copa do Brasil, copas regionais, Supe
 
 | Pri | Item |
 |---|---|
-| P1 | Finanças em 20 temporadas: 16 de 250 clubes em crise (teto 5%), todos da Série D, por juros de 1,5% ao mês compostos sobre o caixa negativo sem limite (**em andamento** na continuação do épico 11). |
+| P2 | Mercado entre clubes da IA pouco movimentado (cerca de 30 negócios em 2 temporadas para 250 clubes) e quase nenhum livre contratado; hipótese: o banco de livres fica fora da faixa de força que a IA aceita. |
+| P2 | Pack mini com folha ~13 vezes a cota de TV: com o teto de folha, a IA não contrataria ninguém nele. |
+| P3 | Tecla M usada por três ações: Meu clube na barra lateral, menu no celular e Comparar na ficha do jogador. |
+| P3 | IA não faz obras; clima, shows e negociação de patrocínio sorteiam com seed 0; meta do patrocinador aparece no Início ao lado da tabela do estadual. |
 | P2 | Prêmio por torneio (hoje um valor único para todo título internacional); orçamento fixado na virada. |
-| P3 | Modelo de público provisório (épico 12, em andamento); torneios de pré-temporada por convite. |
+| P3 | Torneios de pré-temporada por convite. |
 | P3 | `minima_por_divisao` dos packs reais; cotas no `import-csv`; teste do `pack unpack`. |
 | P3 | Licença mínima nos packs: um jogo novo começa com licença C, então propostas das Séries A e B só chegam depois dos cursos. Confirmar se é a experiência desejada. |
 

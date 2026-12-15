@@ -23,6 +23,7 @@ pub use session::{
     new_game_com_dificuldade, new_game_com_ficha, replay, run_reference_session, run_until,
     simulate_match_batch,
 };
+pub use uaifoot_core::mercado;
 pub use uaifoot_core::rules::{
     Celula, DifficultyPreset, Dificuldade, Familiarity, Formation, FormationId, Funcao, PlayStyle,
     Position, Posture, PotentialBand, ReviewablePlay, TraitId,
