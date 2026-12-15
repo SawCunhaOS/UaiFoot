@@ -412,9 +412,124 @@ pub fn home_view(state: Option<&SimState>) -> HomeView {
     }
 }
 
+/// Um resultado do dia no resumo do avanco.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DigestResultDto {
+    pub match_id: u32,
+    pub home: String,
+    pub away: String,
+    pub score: [u8; 2],
+    pub competition: Option<String>,
+    /// Jogo do clube do usuario.
+    pub mine: bool,
+}
+
+/// O que aconteceu num dia, para o modal "Avançando…" (FR-19).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DayDigestView {
+    pub date: String,
+    /// Resultados das competicoes do clube do usuario; o dele primeiro.
+    pub results: Vec<DigestResultDto>,
+    /// Eventos nao silenciosos do dia (a prioridade ja e a das Configuracoes).
+    /// Lances so entram se forem lesao ou expulsao do clube do usuario.
+    pub events: Vec<FeedItemDto>,
+}
+
+/// Projecao pura do dia `data` (ja fechado).
+// ponytail: varre as partidas da temporada a cada dia; indexar por data se pesar
+pub fn day_digest_view(state: &SimState, data: Date) -> DayDigestView {
+    let world = &state.world;
+    let meu = contrato_de_clube(world).map(|(c, _)| c);
+    let comps: std::collections::BTreeSet<_> = world
+        .partidas
+        .iter()
+        .filter(|(_, f)| meu.is_some_and(|c| f.mandante == c || f.visitante == c))
+        .filter_map(|(_, f)| f.fase.map(|fase| fase.competicao))
+        .collect();
+    let mut results: Vec<DigestResultDto> = world
+        .partidas
+        .iter()
+        .filter(|(_, f)| f.data == data)
+        .filter_map(|(id, f)| {
+            let r = f.resultado.as_ref()?;
+            let mine = meu.is_some_and(|c| f.mandante == c || f.visitante == c);
+            let comp = f.fase.map(|fase| fase.competicao);
+            if !mine && !comp.is_some_and(|c| comps.contains(&c)) {
+                return None;
+            }
+            Some(DigestResultDto {
+                match_id: id.0,
+                home: nome_clube(world, f.mandante),
+                away: nome_clube(world, f.visitante),
+                score: [r.gols_mandante, r.gols_visitante],
+                competition: comp
+                    .and_then(|c| world.competicoes.get(c).ok())
+                    .map(|c| c.def.nome.clone()),
+                mine,
+            })
+        })
+        .collect();
+    results.sort_by_key(|r| (!r.mine, r.match_id));
+    let mut events: Vec<FeedItemDto> = world
+        .eventos
+        .iter()
+        .rev()
+        .take_while(|e| e.date >= data)
+        .filter(|e| e.date == data && e.priority != uaifoot_core::EventPriority::Silencioso)
+        .filter(|e| match e.kind {
+            GameEventKind::JogadorLesionado(l) | GameEventKind::CartaoVermelho(l) => {
+                Some(l.clube) == meu
+            }
+            k => k.lance().is_none(),
+        })
+        .map(|e| {
+            let mut item = feed_item(world, e);
+            // a lesao e a expulsao levam o nome do jogador
+            if let GameEventKind::JogadorLesionado(l) | GameEventKind::CartaoVermelho(l) = e.kind {
+                item.subjects
+                    .push(super::match_live::nome_jogador(world, l.jogador));
+            }
+            item
+        })
+        .collect();
+    events.reverse();
+    DayDigestView {
+        date: format_date(data),
+        results,
+        events,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resumo_do_dia_traz_os_resultados_do_dia_e_nada_de_outro()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut session = crate::tests::sample_game()?;
+        let antes = session.sim_state().world.data;
+        // avanca ate o primeiro dia com jogo
+        for _ in 0..60 {
+            let dia = session.sim_state().world.data;
+            crate::dto::advance_step(&mut session)?;
+            let v = day_digest_view(session.sim_state(), dia);
+            assert_eq!(v.date, format_date(dia));
+            assert!(v.events.iter().all(|e| e.date == v.date));
+            if !v.results.is_empty() {
+                return Ok(());
+            }
+        }
+        // sem clube do usuario o resumo pode ficar sem resultados
+        assert!(
+            day_digest_view(session.sim_state(), antes)
+                .results
+                .is_empty()
+        );
+        Ok(())
+    }
 
     #[test]
     fn janela_da_mini_tabela_respeita_bordas_e_tabelas_curtas() {

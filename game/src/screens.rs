@@ -78,6 +78,9 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
     if g.help {
         help_overlay(p, f);
     }
+    if let Some(a) = &g.advancing {
+        advancing_overlay(p, g, f, a);
+    }
     if let Some((msg, left)) = &g.toast {
         let error = left.is_infinite();
         p.spawn((
@@ -814,6 +817,7 @@ fn ticker(p: P, g: &Game, f: &Fonts) {
 /// (o placar ja conta) e tipos sem texto proprio.
 fn world_event(kind: &str, subjects: &[String]) -> Option<(&'static str, String)> {
     let club = subjects.first().map_or("clube", String::as_str);
+    let who = || subjects.get(1).map_or("Um jogador", String::as_str);
     let pair = || match subjects {
         [a, b, ..] => format!("{a} x {b}"),
         _ => "O jogo".into(),
@@ -853,6 +857,18 @@ fn world_event(kind: &str, subjects: &[String]) -> Option<(&'static str, String)
             "Temporada",
             "Temporada encerrada. Bola rolando em um novo ciclo.".into(),
         ),
+        "jogadorLesionado" => ("Lesão", format!("{} se machuca ({club}).", who())),
+        "lesaoEmTreino" => ("Lesão", format!("{} se lesiona no treino ({club}).", who())),
+        "cartaoVermelho" => ("Expulsão", format!("{} é expulso ({club}).", who())),
+        "relatorioFinanceiro" => ("Finanças", format!("Balanço do mês do {club} fechado.")),
+        "salariosAtrasados" => ("Finanças", format!("{club} atrasa os salários.")),
+        "vendaForcada" => (
+            "Finanças",
+            format!(
+                "{club} é obrigado a vender {} para fechar as contas.",
+                who()
+            ),
+        ),
         _ => return None,
     })
 }
@@ -870,6 +886,122 @@ fn premio_nome(chave: &str) -> &'static str {
         "artilheiro" => "Artilharia",
         _ => "Prêmio",
     }
+}
+
+/// O resumo de um dia para o modal "Avançando…" (FR-19): resultados das
+/// suas competicoes, eventos nao silenciosos e itens novos na Caixa.
+pub fn day_log(c: &Career, day: uaifoot_engine::Date) -> crate::DayLog {
+    const MAX_RESULTS: usize = 6;
+    let d = c.day_digest(day);
+    let mut lines = Vec::new();
+    for r in d.results.iter().take(MAX_RESULTS) {
+        let tag = if r.mine { "Seu jogo" } else { "Resultado" };
+        let t = format!("{} {} x {} {}", r.home, r.score[0], r.score[1], r.away);
+        lines.push((tag, t));
+    }
+    if d.results.len() > MAX_RESULTS {
+        let more = d.results.len() - MAX_RESULTS;
+        lines.push((
+            "Resultado",
+            format!("e mais {more} jogo(s) nas suas competições"),
+        ));
+    }
+    for e in &d.events {
+        lines.extend(world_event(&e.kind, &e.subjects));
+    }
+    for i in c.inbox().iter().filter(|i| i.created_on == d.date) {
+        let (title, text) = inbox_text(c, i);
+        let tag = if i.kind == InboxKindDto::Proposta {
+            "Proposta"
+        } else {
+            "Caixa"
+        };
+        lines.push((tag, format!("{title}. {text}")));
+    }
+    crate::DayLog {
+        date: fmt_date(&d.date),
+        lines,
+    }
+}
+
+/// O modal "Avançando…": os ultimos dias, do mais novo, e o botao de parar.
+fn advancing_overlay(p: P, g: &Game, f: &Fonts, a: &crate::Advancing) {
+    const SHOWN: usize = 6;
+    p.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            width: Val::Percent(100.0),
+            height: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        BackgroundColor(Color::BLACK.with_alpha(0.55)),
+        GlobalZIndex(15),
+        // clicar fora fecha (e para): o modal nunca segura o jogo
+        Action::Dismiss,
+    ))
+    .with_children(|p| {
+        sized_card(
+            p,
+            Node {
+                width: px(600),
+                max_height: Val::Percent(86.0),
+                overflow: Overflow::clip(),
+                ..card_node()
+            },
+        )
+        .insert(Action::Noop)
+        .with_children(|p| {
+            p.spawn(spaced(12)).with_children(|p| {
+                let title = if a.closing.is_some() {
+                    "Avanço parado"
+                } else {
+                    "Avançando…"
+                };
+                heading(p, f, title);
+                if let Some(c) = &g.career {
+                    txt(p, &f.mono, 16.0, ui::ACCENT, c.date());
+                }
+            });
+            if a.days.is_empty() {
+                label(p, f, "Simulando o dia…");
+            }
+            for d in a.days.iter().rev().take(SHOWN) {
+                p.spawn(col(4)).with_children(|p| {
+                    txt(p, &f.bold, 14.0, ui::MUTED, d.date.clone());
+                    if d.lines.is_empty() {
+                        label(p, f, "Dia tranquilo, nada de novo.");
+                    }
+                    for (tag, t) in &d.lines {
+                        p.spawn(row(8)).with_children(|p| {
+                            let color = match *tag {
+                                "Seu jogo" | "Proposta" => ui::ACCENT,
+                                "Lesão" | "Expulsão" | "Técnicos" => ui::DANGER,
+                                "Caixa" => ui::WARN,
+                                _ => ui::INFO,
+                            };
+                            pill(p, f, *tag, color);
+                            txt(p, &f.regular, 14.0, ui::TEXT, t.clone());
+                        });
+                    }
+                });
+            }
+            p.spawn(Node {
+                justify_content: JustifyContent::End,
+                ..row(10)
+            })
+            .with_children(|p| {
+                if g.auto {
+                    let space = Some((KeyCode::Space, "Espaço"));
+                    button(p, f, Kind::Primary, "Parar", Action::ToggleAdvance, space);
+                } else {
+                    let esc = Some((KeyCode::Escape, "Esc"));
+                    button(p, f, Kind::Secondary, "Fechar", Action::Dismiss, esc);
+                }
+            });
+        });
+    });
 }
 
 /// `(dd/mm, etiqueta, texto)`: seus resultados e os fatos do mundo, do mais novo.

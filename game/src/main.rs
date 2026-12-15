@@ -325,6 +325,25 @@ impl LiveState {
     }
 }
 
+/// Um dia no modal "Avançando…": `(etiqueta, texto)` do que aconteceu.
+pub struct DayLog {
+    pub date: String,
+    pub lines: Vec<(&'static str, String)>,
+}
+
+/// O modal "Avançando…" (FR-19): o resumo de cada dia que passou.
+#[derive(Default)]
+pub struct Advancing {
+    /// Do mais antigo ao mais novo; so os ultimos [`ADV_DAYS`].
+    pub days: Vec<DayLog>,
+    /// Segundos ate fechar sozinho, depois que o avanco parou.
+    pub closing: Option<f32>,
+}
+
+const ADV_DAYS: usize = 30;
+/// Quanto o modal fica na tela depois que o avanco para.
+const ADV_LINGER: f32 = 1.2;
+
 #[derive(Resource)]
 pub struct Game {
     pub career: Option<Career>,
@@ -374,6 +393,8 @@ pub struct Game {
     pub competition: Option<u32>,
     /// Telas visitadas, para o Voltar.
     pub history: Vec<Place>,
+    /// Modal "Avançando…" aberto.
+    pub advancing: Option<Advancing>,
 }
 
 /// Uma tela e a ficha que ela mostrava.
@@ -424,6 +445,7 @@ impl Game {
     /// Erro nao some sozinho: fica ate a proxima acao do jogador.
     fn fail(&mut self, e: String) {
         self.auto = false;
+        self.advancing = None;
         self.toast = Some((e, f32::INFINITY));
         self.dirty = true;
     }
@@ -447,7 +469,12 @@ impl Game {
 
     fn route(&mut self, stop: Stop) {
         let next = match stop {
-            Stop::None | Stop::Interrupt => return,
+            Stop::None => return,
+            // item que interrompe: para e mostra o resumo antes de fechar
+            Stop::Interrupt => {
+                self.auto = false;
+                return self.advance_stopped();
+            }
             Stop::PreMatch => {
                 self.live = LiveState::new();
                 Screen::PreMatch
@@ -458,7 +485,47 @@ impl Game {
             Stop::Dismissal => Screen::Dismissal,
         };
         self.auto = false;
+        // tela de fluxo: o modal fecha na hora e da lugar a ela
+        self.advancing = None;
         self.go(next);
+    }
+
+    /// Abre o modal "Avançando…" (ou o mantem, se ja aberto) e vai ao Início.
+    fn open_advance(&mut self) {
+        match &mut self.advancing {
+            Some(a) => a.closing = None,
+            None => self.advancing = Some(Advancing::default()),
+        }
+        if self.screen.browsable() {
+            let s = self.rest_screen();
+            self.go(s);
+        }
+    }
+
+    /// O avanco parou: o modal fica um instante e fecha sozinho (FR-19).
+    fn advance_stopped(&mut self) {
+        if let Some(a) = &mut self.advancing {
+            a.closing.get_or_insert(ADV_LINGER);
+        }
+    }
+
+    /// Um dia de avanco; com o modal aberto, anota o resumo do dia.
+    fn step_day(&mut self) -> Result<Stop, String> {
+        let Some(c) = &mut self.career else {
+            return Ok(Stop::None);
+        };
+        let day = c.today();
+        let stop = c.advance_day()?;
+        // dia de jogo ou proposta pendente: o dia nao fechou
+        if c.today() != day
+            && let Some(a) = &mut self.advancing
+        {
+            a.days.push(screens::day_log(c, day));
+            if a.days.len() > ADV_DAYS {
+                a.days.remove(0);
+            }
+        }
+        Ok(stop)
     }
 
     /// Abre o resultado `i` da busca: ficha do jogador ou do clube, ranking
@@ -537,6 +604,9 @@ impl Game {
         }
         match a {
             Action::Dismiss => {
+                if self.advancing.take().is_some() {
+                    self.auto = false;
+                }
                 self.confirm = None;
                 self.confirm_delete = None;
                 self.drawer = None;
@@ -544,12 +614,16 @@ impl Game {
             }
             Action::Help => self.help = !self.help,
             Action::StepDay => {
-                let Some(c) = &mut self.career else { return };
+                if self.career.is_none() {
+                    return;
+                }
                 self.auto = false;
-                match c.advance_day() {
+                self.open_advance();
+                match self.step_day() {
                     Ok(stop) => self.route(stop),
                     Err(e) => self.fail(e),
                 }
+                self.advance_stopped();
             }
             Action::OpenPlayer(id) => self.drawer = Some(id),
             Action::InboxTab(t) => self.inbox_tab = t,
@@ -827,7 +901,14 @@ impl Game {
                     Err(e) => self.fail(e),
                 }
             }
-            Action::ToggleAdvance => self.auto = !self.auto,
+            Action::ToggleAdvance => {
+                self.auto = !self.auto;
+                if self.auto {
+                    self.open_advance();
+                } else {
+                    self.advancing = None;
+                }
+            }
             Action::Go(s) => self.go(s),
             Action::Clube(pedido) => {
                 if let Some(c) = &mut self.career
@@ -1035,6 +1116,7 @@ fn main() {
             coach: None,
             competition: None,
             history: Vec::new(),
+            advancing: None,
         })
         .add_plugins(playtest::plugin)
         .add_systems(Startup, setup)
@@ -1189,13 +1271,19 @@ fn hotkeys(
         || game.confirm_delete.is_some()
         || game.drawer.is_some()
         || game.search.is_some()
-        || game.help;
+        || game.help
+        || game.advancing.is_some();
     if let Some((_, a)) = buttons.iter().find(|(h, a)| {
         keys.just_pressed(h.0)
             && (!modal
                 || matches!(
                     a,
-                    Action::Accept(_) | Action::DeleteSave(_) | Action::Dismiss | Action::Help
+                    Action::Accept(_)
+                        | Action::DeleteSave(_)
+                        | Action::Dismiss
+                        | Action::Help
+                        | Action::ToggleAdvance
+                        | Action::StepDay
                 ))
     }) {
         game.handle(a.clone());
@@ -1207,18 +1295,20 @@ fn advance_days(mut game: ResMut<Game>) {
     if !game.auto || !matches!(game.screen, Screen::Hub | Screen::Table | Screen::Offers) {
         return;
     }
+    // o avanco que outra tela ligou (novo jogo, posse) tambem mostra o modal
+    if game.advancing.is_none() {
+        game.advancing = Some(Advancing::default());
+    }
     let start = Instant::now();
     while start.elapsed() < Duration::from_millis(12) {
-        let Some(c) = game.career.as_mut() else {
-            return;
-        };
-        match c.advance_day() {
-            Ok(Stop::None | Stop::Interrupt) => {
+        match game.step_day() {
+            Ok(Stop::None) => {
                 // a posse saiu: apresenta o clube
-                let hired = c.my_club().is_some();
+                let hired = game.career.as_ref().is_some_and(|c| c.my_club().is_some());
                 if game.screen == Screen::Offers && hired {
                     game.auto = false;
                     game.go(Screen::Hub);
+                    game.advance_stopped();
                     break;
                 }
             }
@@ -1355,6 +1445,15 @@ fn animate(
             Display::None
         };
         bg.0 = bg.0.with_alpha(a * 0.85);
+    }
+    if let Some(a) = &mut g.advancing
+        && let Some(left) = &mut a.closing
+    {
+        *left -= dt;
+        if *left <= 0.0 {
+            g.advancing = None;
+            g.dirty = true;
+        }
     }
     if let Some((_, left)) = &mut g.toast {
         *left -= dt;

@@ -782,6 +782,18 @@ impl Career {
         match_live_dto(Some(&self.session)).ok().flatten()
     }
 
+    /// O que aconteceu no dia `day` (FR-19): resultados e eventos nao silenciosos.
+    pub fn day_digest(
+        &self,
+        day: uaifoot_engine::Date,
+    ) -> uaifoot_engine::views::home::DayDigestView {
+        uaifoot_engine::views::home::day_digest_view(self.session.sim_state(), day)
+    }
+
+    pub fn today(&self) -> uaifoot_engine::Date {
+        self.session.sim_state().world.data
+    }
+
     pub fn date(&self) -> String {
         let d = self.session.sim_state().world.data;
         format!("{:02}/{:02}/{}", d.day(), d.month(), d.year())
