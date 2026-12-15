@@ -7,6 +7,8 @@
 //! `p:<n>` clica no n-esimo jogador da Tatica (titulares primeiro, depois reservas).
 //! `o:<col>` clica no titulo da coluna da tabela; `t:<texto>` filtra por nome.
 //! `C` abre a ficha do 1o tecnico do ranking; `M:<n>` a da n-esima competicao do clube.
+//! No navegador o roteiro vem do endereco (`index.html#script=w:1+k:Enter`) e
+//! `s:` baixa o PNG pelo navegador.
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
@@ -21,8 +23,20 @@ pub struct Script {
     repeat: Option<(KeyCode, f32, f32)>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn source() -> Option<String> {
+    std::env::var("UAIFOOT_SCRIPT").ok()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn source() -> Option<String> {
+    let hash = web_sys::window()?.location().hash().ok()?;
+    let s = hash.strip_prefix("#script=")?.replace('+', " ");
+    js_sys::decode_uri_component(&s).ok().map(String::from)
+}
+
 pub fn plugin(app: &mut App) {
-    if let Ok(s) = std::env::var("UAIFOOT_SCRIPT") {
+    if let Some(s) = source() {
         app.insert_resource(Script {
             steps: s.split_whitespace().rev().map(str::to_owned).collect(),
             wait: 1.0,

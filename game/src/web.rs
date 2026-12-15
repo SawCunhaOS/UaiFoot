@@ -120,6 +120,7 @@ fn load_all(db: IdbDatabase) -> Result<(), String> {
                 let stamp = u64::from_le_bytes(stamp.try_into().unwrap_or_default());
                 c.insert(name, (stamp, bytes.to_vec()));
             }
+            bevy::log::info!("IndexedDB: {} arquivo(s) de save", c.len());
         });
         READY.set(true);
     })));

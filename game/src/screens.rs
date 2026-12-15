@@ -961,14 +961,17 @@ fn title(p: P, g: &Game, f: &Fonts) {
                 let l = Some((KeyCode::KeyL, "L"));
                 let go = Action::Go(Screen::Saves);
                 button(p, f, Kind::Secondary, "Carregar jogo", go, l);
-                button(
-                    p,
-                    f,
-                    Kind::Ghost,
-                    "Sair",
-                    Action::Quit,
-                    Some((KeyCode::Escape, "Esc")),
-                );
+                // no navegador quem fecha e a aba
+                if !cfg!(target_arch = "wasm32") {
+                    button(
+                        p,
+                        f,
+                        Kind::Ghost,
+                        "Sair",
+                        Action::Quit,
+                        Some((KeyCode::Escape, "Esc")),
+                    );
+                }
             });
         });
         p.spawn(Node {
