@@ -94,6 +94,9 @@ impl System for Career {
         )?);
         comandos.extend(delegacoes_da_vespera(world));
         comandos.extend(super::confidence::comandos_convocacao_proprio_clube(world));
+        comandos.extend(super::patrimonio::comandos_patrimonio(world)?);
+        // a taxa da licenca tambem cria item: numeracao unica no lote
+        renumerar_itens(&mut comandos);
         Ok(comandos)
     }
 }
@@ -489,7 +492,8 @@ fn propostas_a_empregado(
         let ja_ofertada = world.inbox.iter().any(|(_, i)| {
             i.proposta.is_some_and(|p| p.clube == clube) && i.criado_em >= vaga_desde
         });
-        if !compativel || ja_ofertada || proposta_aberta(world, clube) {
+        let licenca = super::patrimonio::licenca_basta(world, coach_id, divisao);
+        if !compativel || !licenca || ja_ofertada || proposta_aberta(world, clube) {
             continue;
         }
         let faixa_d = u32::from(r.duracao_max.saturating_sub(r.duracao_min)) + 1;
@@ -596,6 +600,10 @@ pub fn resignation(
         motivo: "sem contrato de clube",
     })?;
     let penalty = multa_de_demissao(&c, world.data, &world.regras_carreira()?.ofertas);
+    if confirmed {
+        // a multa sai do patrimonio: sem saldo, o pedido e recusado
+        super::patrimonio::exigir_saldo(world, penalty)?;
+    }
     Ok(if confirmed {
         ResignResult::Resigned {
             penalty_charged: penalty,
@@ -717,7 +725,10 @@ fn nova_leva(
         let Some(f) = faixa(r, divisao) else {
             continue;
         };
-        if ocupado_pelo_usuario || sem_vaga {
+        if ocupado_pelo_usuario
+            || sem_vaga
+            || !super::patrimonio::licenca_basta(world, coach_id, divisao)
+        {
             continue;
         }
         // o perfil do clube nao muda: a data do sorteio e a do inicio do jogo

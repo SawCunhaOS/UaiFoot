@@ -1130,6 +1130,8 @@ pub struct CareerSummaryView {
     pub has_session: bool,
     pub pack_id: Option<String>,
     pub coach_name: Option<String>,
+    /// Patrimonio do tecnico do usuario (FR-57); `None` sem sessao.
+    pub wealth: Option<crate::views::career::CoachWealthDto>,
 }
 
 /// Opcao de VAR por competicao na tela de configuracoes.
@@ -1584,6 +1586,7 @@ pub fn serialize_view(
                 has_session: session.is_some(),
                 pack_id: active_pack_id(session),
                 coach_name: None,
+                wealth: session.map(|s| crate::views::career::wealth_view(&s.sim_state().world)),
             };
             serde_json::to_string(&view)
         }

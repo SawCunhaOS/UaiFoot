@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 38;
+pub const FORMAT_VERSION: u32 = 40;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 /// Teto do arquivo com 30 temporadas jogadas (NFR-4).
@@ -398,6 +398,7 @@ mod tests {
                 ia: Default::default(),
                 ranking_tecnicos: Default::default(),
                 selecao: Default::default(),
+                licenca: Default::default(),
             },
             clubes: RegrasClube {
                 estrangeiros_por_partida: 5,
@@ -831,6 +832,7 @@ mod tests {
             delegacoes: Default::default(),
             convocacoes: Default::default(),
             dia_aberto: None,
+            patrimonio: Default::default(),
             dias_desde_autosave: 4,
         };
         Ok(SimState {

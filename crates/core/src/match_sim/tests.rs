@@ -97,6 +97,7 @@ fn regras() -> RuleSet {
             ia: Default::default(),
             ranking_tecnicos: Default::default(),
             selecao: Default::default(),
+            licenca: Default::default(),
         },
         clubes: RegrasClube {
             estrangeiros_por_partida: 5,
@@ -211,6 +212,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
         delegacoes: Default::default(),
         convocacoes: Default::default(),
         dia_aberto: None,
+        patrimonio: Default::default(),
     };
     for club in 0..8 {
         let elenco: Vec<PlayerId> = (0..11).map(|n| PlayerId(club * 11 + n)).collect();

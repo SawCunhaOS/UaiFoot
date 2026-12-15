@@ -10,13 +10,39 @@ pub enum Controle {
     Ia,
 }
 
-/// Licenca CBF.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+/// Licenca CBF, em ordem crescente.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 pub enum Licenca {
     C,
     B,
     A,
     Pro,
+}
+
+impl Licenca {
+    /// `0` (C) a `3` (Pro), o indice das regras de licenca.
+    pub const fn nivel(self) -> u8 {
+        self as u8
+    }
+
+    /// O nivel acima; `None` em Pro.
+    pub const fn proxima(self) -> Option<Self> {
+        match self {
+            Self::C => Some(Self::B),
+            Self::B => Some(Self::A),
+            Self::A => Some(Self::Pro),
+            Self::Pro => None,
+        }
+    }
+
+    /// O nivel abaixo; C fica em C.
+    pub const fn anterior(self) -> Self {
+        match self {
+            Self::C | Self::B => Self::C,
+            Self::A => Self::B,
+            Self::Pro => Self::A,
+        }
+    }
 }
 
 /// Nivel que o tecnico alcancou como atleta.

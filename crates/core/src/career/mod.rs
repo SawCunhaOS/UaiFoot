@@ -3,6 +3,7 @@
 pub mod ai_coaches;
 pub mod confidence;
 pub mod offers;
+pub mod patrimonio;
 pub mod profile;
 pub mod ranking;
 pub mod season_eval;
@@ -15,6 +16,11 @@ pub use offers::{
     multa_de_demissao, opcoes_da_proposta, remuneracao_anual, renovacao_aberta,
     request_contract_renewal, request_resignation, resignation, salario_de, termos_de,
     validar_vinculo,
+};
+pub use patrimonio::{
+    CursoLicenca, Lancamento, OrigemLancamento, Patrimonio, TaxaPendente, comandos_patrimonio,
+    curso_disponivel, despesas_na_fila, exigir_saldo, licenca_basta, licenca_efetiva,
+    parcela_mensal,
 };
 pub use profile::{reputacao_inicial, validar_ficha};
 pub use ranking::{

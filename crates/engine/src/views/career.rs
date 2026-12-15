@@ -8,9 +8,10 @@ use specta::Type;
 use uaifoot_core::rules::{StageDef, ZoneKind};
 use uaifoot_core::{
     BoardCommentCode, ClubGoal, ClubId, CoachId, Contract, CoreError, Date, EmployerKind,
-    EventKind, EventPriority, GameEventKind, InboxItemId, InboxStatus, ModoJogo, Money,
-    OpcaoAjustavel, PlayerId, ResignResult, SeasonSummary, Setor, SimState, Termos, UserCommand,
-    World, divisao_do_clube, forca_efetiva_posicao, renovacao_aberta, resignation,
+    EventKind, EventPriority, GameEventKind, InboxItemId, InboxStatus, Lancamento, ModoJogo, Money,
+    OpcaoAjustavel, OrigemLancamento, PlayerId, ResignResult, SeasonSummary, Setor, SimState,
+    Termos, UserCommand, World, divisao_do_clube, forca_efetiva_posicao, renovacao_aberta,
+    resignation,
 };
 
 use crate::EngineError;
@@ -92,6 +93,92 @@ pub fn carreira_view(world: &World) -> CarreiraView {
         pode_pedir_demissao: multa_saida.is_some(),
         pode_pedir_renovacao: multa_saida.is_some()
             && coach.is_some_and(|c| !renovacao_aberta(world, c)),
+    }
+}
+
+/// Uma linha do extrato do tecnico; `amount` positivo e credito.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WealthEntryDto {
+    /// `AAAA-MM-DD`.
+    pub date: String,
+    /// `salarioClube`, `salarioSelecao`, `bonusMeta`, `multaRescisoria`,
+    /// `cursoLicenca` ou `taxaLicenca`.
+    pub kind: String,
+    /// O clube (ou a selecao) do lancamento; nos de licenca, o nivel
+    /// (`0` = C a `3` = Pro).
+    pub entity_id: u32,
+    pub amount: MoneyCents,
+}
+
+/// O extrato de uma temporada.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WealthSeasonDto {
+    pub season: u16,
+    pub credits: MoneyCents,
+    pub debits: MoneyCents,
+    /// Em ordem de lancamento.
+    pub entries: Vec<WealthEntryDto>,
+}
+
+/// Patrimonio pessoal do tecnico do usuario (FR-57), sem o caixa do clube.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CoachWealthDto {
+    pub balance: MoneyCents,
+    /// Da temporada mais recente para a mais antiga.
+    pub seasons: Vec<WealthSeasonDto>,
+}
+
+fn lancamento_dto(l: &Lancamento) -> WealthEntryDto {
+    let (kind, entity_id) = match l.origem {
+        OrigemLancamento::SalarioClube(c) => ("salarioClube", c.0),
+        OrigemLancamento::SalarioSelecao(n) => ("salarioSelecao", n.0),
+        OrigemLancamento::BonusMeta { clube, .. } => ("bonusMeta", clube.0),
+        OrigemLancamento::MultaRescisoria(c) => ("multaRescisoria", c.0),
+        OrigemLancamento::CursoLicenca(l) => ("cursoLicenca", u32::from(l.nivel())),
+        OrigemLancamento::TaxaLicenca { licenca, .. } => {
+            ("taxaLicenca", u32::from(licenca.nivel()))
+        }
+    };
+    WealthEntryDto {
+        date: format_date(l.data),
+        kind: kind.to_owned(),
+        entity_id,
+        amount: MoneyCents(l.valor.0),
+    }
+}
+
+/// Saldo e extrato por temporada do patrimonio.
+pub fn wealth_view(world: &World) -> CoachWealthDto {
+    let p = &world.patrimonio;
+    let mut temporadas: Vec<u16> = p.extrato.iter().map(|l| l.temporada).collect();
+    temporadas.sort_unstable_by(|a, b| b.cmp(a));
+    temporadas.dedup();
+    let seasons = temporadas
+        .into_iter()
+        .map(|season| {
+            let linhas: Vec<&Lancamento> = p.extrato_da_temporada(season).collect();
+            let soma = |credito: bool| {
+                MoneyCents(
+                    linhas
+                        .iter()
+                        .filter(|l| (l.valor.0 > 0) == credito)
+                        .fold(0i64, |acc, l| acc.saturating_add(l.valor.0)),
+                )
+            };
+            WealthSeasonDto {
+                season,
+                credits: soma(true),
+                debits: soma(false),
+                entries: linhas.into_iter().map(lancamento_dto).collect(),
+            }
+        })
+        .collect();
+    CoachWealthDto {
+        balance: MoneyCents(p.saldo.0),
+        seasons,
     }
 }
 
@@ -1007,6 +1094,50 @@ mod tests {
         )?;
         let v = carreira_view(&w);
         assert!(v.pode_pedir_demissao && !v.pode_pedir_renovacao);
+        Ok(())
+    }
+
+    #[test]
+    fn patrimonio_por_temporada_do_mais_recente() -> Result<(), CoreError> {
+        let mut w = sample_game()
+            .map_err(|_| CoreError::InvalidRange)?
+            .sim_state()
+            .world
+            .clone();
+        let lancar = |w: &mut World, valor| {
+            apply(
+                w,
+                Command::LancarPatrimonio {
+                    origem: OrigemLancamento::SalarioClube(ClubId(1)),
+                    valor: Money(valor),
+                },
+            )
+        };
+        lancar(&mut w, 1_000)?;
+        w.season += 1;
+        lancar(&mut w, 500)?;
+        apply(
+            &mut w,
+            Command::LancarPatrimonio {
+                origem: OrigemLancamento::MultaRescisoria(ClubId(1)),
+                valor: Money(-300),
+            },
+        )?;
+        let v = wealth_view(&w);
+        assert_eq!(v.balance, MoneyCents(1_200));
+        let resumo: Vec<_> = v
+            .seasons
+            .iter()
+            .map(|t| (t.season, t.credits, t.debits, t.entries.len()))
+            .collect();
+        assert_eq!(
+            resumo,
+            [
+                (w.season, MoneyCents(500), MoneyCents(-300), 2),
+                (w.season - 1, MoneyCents(1_000), MoneyCents(0), 1),
+            ]
+        );
+        assert_eq!(v.seasons[0].entries[1].kind, "multaRescisoria");
         Ok(())
     }
 

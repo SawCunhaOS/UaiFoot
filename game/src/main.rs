@@ -140,6 +140,8 @@ pub enum Action {
     OpenCompetition(u32),
     /// Volta a tela anterior do historico de navegacao.
     Back,
+    /// Story 14.2: inscreve no curso da proxima licenca.
+    EnrollCourse,
 }
 
 /// Campo de texto do assistente.
@@ -635,6 +637,20 @@ impl Game {
             },
             Action::Tactic(change) => self.cmd(UserCommandDto::DefinirTatica { change }),
             Action::AutoLineup => self.cmd(UserCommandDto::AplicarEscalacaoAutomatica),
+            Action::EnrollCourse => {
+                let r = self.career.as_mut().map(Career::enroll_course);
+                match r {
+                    Some(Err(e)) => self.fail(e),
+                    Some(Ok(())) => {
+                        self.toast = Some((
+                            "Inscrição feita: o curso começa no próximo dia.".into(),
+                            3.0,
+                        ));
+                        self.dirty = true;
+                    }
+                    None => {}
+                }
+            }
             Action::Rotation => self.cmd(UserCommandDto::AplicarRodizio),
             Action::SquadFilter(f) => self.squad_filter = f,
             Action::SquadYouth(y) => self.squad_youth = y,

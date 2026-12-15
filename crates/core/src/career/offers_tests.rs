@@ -919,6 +919,25 @@ fn demissao_exige_confirmacao_com_a_multa_e_a_cobra_salvo_clausula() -> TestResu
             multa: Money(250_000)
         })
     );
+    // FR-57: a multa sai do patrimonio; sem saldo, recusa com o que falta
+    w.patrimonio.saldo = Money(100_000);
+    let falta = Err(CoreError::SaldoInsuficiente {
+        falta: Money(150_000),
+    });
+    assert_eq!(resignation(&w, USUARIO, true), falta.clone());
+    assert_eq!(
+        apply(
+            &mut w,
+            Command::Enqueue(UserCommand::PedirDemissao { confirmado: true })
+        ),
+        falta.clone().map(|_| crate::Applied::Nothing)
+    );
+    assert_eq!(
+        apply(&mut w, Command::RescindirContrato { contrato: id }),
+        falta.clone().map(|_| crate::Applied::Nothing)
+    );
+    assert!(w.contratos.get(id)?.ativo(w.data));
+    w.patrimonio.saldo = Money(300_000);
     assert_eq!(
         resignation(&w, USUARIO, true),
         Ok(ResignResult::Resigned {
@@ -930,6 +949,14 @@ fn demissao_exige_confirmacao_com_a_multa_e_a_cobra_salvo_clausula() -> TestResu
     }
     let c = *w.contratos.get(id)?;
     assert_eq!((c.end_date, c.buyout_charged), (w.data, Money(250_000)));
+    assert_eq!(w.patrimonio.saldo, Money(50_000));
+    assert_eq!(
+        w.patrimonio.extrato.last().map(|l| (l.origem, l.valor)),
+        Some((
+            crate::OrigemLancamento::MultaRescisoria(ClubId(0)),
+            Money(-250_000)
+        ))
+    );
 
     // multa proporcional ao que falta
     let mut w = mundo(true, ModoJogo::Carreira)?;
@@ -1071,6 +1098,7 @@ fn fila_do_usuario_executa_demissao_e_renovacao_no_dia() -> TestResult {
         1_000_000,
     )?;
     let hoje = w.data;
+    w.patrimonio.saldo = Money(250_000);
     apply(
         &mut w,
         Command::Enqueue(UserCommand::PedirDemissao { confirmado: true }),
@@ -1134,6 +1162,7 @@ fn pedidos_invalidos_sao_recusados_ao_entrar_na_fila() -> TestResult {
         Err(CoreError::AcaoInvalida { .. })
     ));
     // demissao em duplicidade
+    w.patrimonio.saldo = Money(10_000_000);
     let pedir = UserCommand::PedirDemissao { confirmado: true };
     assert!(enfileira(&mut w, pedir.clone()).is_ok());
     assert!(matches!(
@@ -1220,5 +1249,153 @@ fn itens_de_produtores_diferentes_nao_repetem_tmp_no_lote() -> Result<(), CoreEr
         })
         .collect();
     assert_eq!(tmps, [0, 1]);
+    Ok(())
+}
+
+/// FR-57: no dia 1 entra a parcela de cada contrato (clube e selecao); o bonus
+/// da meta cumprida entra uma vez; o saldo nunca fica negativo.
+#[test]
+fn patrimonio_recebe_salario_mensal_e_bonus_uma_vez() -> TestResult {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    // a taxa anual da licenca B sai no mesmo dia 1 (Story 14.2)
+    let taxa = w.regras_carreira()?.licenca.taxa_anual.b;
+    w.data = Date::new(2027, 1, 31)?;
+    let clube = contrato_de(
+        &mut w,
+        USUARIO,
+        EmployerKind::Clube(ClubId(0)),
+        730,
+        12_000_001,
+    )?;
+    w.contratos.get_mut(clube)?.goal_bonus = Money(500_000);
+    contrato_de(
+        &mut w,
+        USUARIO,
+        EmployerKind::Selecao(NationId(0)),
+        730,
+        1_200,
+    )?;
+    // fora do dia 1 nada entra
+    for c in crate::comandos_patrimonio(&w)? {
+        apply(&mut w, c)?;
+    }
+    assert_eq!(w.patrimonio.saldo, Money(0));
+    w.data = w.data.add_days(1)?;
+    for c in crate::comandos_patrimonio(&w)? {
+        apply(&mut w, c)?;
+    }
+    assert_eq!(w.patrimonio.saldo, Money(1_000_000 + 100 - taxa));
+    assert_eq!(w.patrimonio.extrato_da_temporada(w.season).count(), 3);
+
+    w.relatorios_temporada.insert(USUARIO, relatorio(true));
+    w.data = w.data.add_days(1)?;
+    for _ in 0..2 {
+        for c in crate::comandos_patrimonio(&w)? {
+            apply(&mut w, c)?;
+        }
+    }
+    assert_eq!(w.patrimonio.saldo, Money(1_500_000 + 100 - taxa));
+
+    // debito maior que o saldo: recusado e nada muda
+    let antes = w.patrimonio.clone();
+    assert_eq!(
+        apply(
+            &mut w,
+            Command::LancarPatrimonio {
+                origem: crate::OrigemLancamento::MultaRescisoria(ClubId(0)),
+                valor: Money(-1_500_101 + taxa),
+            }
+        ),
+        Err(CoreError::SaldoInsuficiente { falta: Money(1) })
+    );
+    assert_eq!(w.patrimonio, antes);
+    Ok(())
+}
+
+/// Story 14.2 / FR-57: a taxa anual sai no dia 1 enquanto empregado; sem saldo
+/// a licenca fica suspensa (propostas veem o nivel abaixo) com aviso e prazo,
+/// e o primeiro saldo que a cobre a paga e levanta a suspensao.
+#[test]
+fn taxa_da_licenca_suspende_sem_saldo_e_volta_ao_pagar() -> TestResult {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    w.data = Date::new(2027, 2, 28)?;
+    contrato_de(&mut w, USUARIO, EmployerKind::Clube(ClubId(0)), 730, 0)?;
+    let taxa_b = w.regras_carreira()?.licenca.taxa_anual.b;
+    w.data = w.data.add_days(1)?;
+    for c in crate::comandos_patrimonio(&w)? {
+        apply(&mut w, c)?;
+    }
+    let pendente = w.patrimonio.taxa_pendente.ok_or(CoreError::InvalidRange)?;
+    assert_eq!(
+        (pendente.licenca, pendente.valor),
+        (Licenca::B, Money(taxa_b))
+    );
+    assert_eq!(crate::licenca_efetiva(&w, USUARIO), Some(Licenca::C));
+    let aviso = w
+        .inbox
+        .iter()
+        .find(|(_, i)| i.tipo == InboxKind::TaxaLicenca)
+        .map(|(_, i)| i.prazo)
+        .ok_or(CoreError::InvalidRange)?;
+    assert!(aviso > w.data);
+    // a divisao 1 exige B: suspensa, a proposta nao vem
+    let mut r = w
+        .regras
+        .values()
+        .next()
+        .cloned()
+        .ok_or(CoreError::InvalidRange)?;
+    r.carreira.licenca.minima_por_divisao.insert(1, 1);
+    w.regras.insert(r.id.clone(), r);
+    assert!(!crate::licenca_basta(&w, USUARIO, 1));
+    assert!(crate::licenca_basta(&w, USUARIO, 2));
+
+    // o dia seguinte com saldo paga uma vez so
+    w.data = w.data.add_days(1)?;
+    w.patrimonio.saldo = Money(taxa_b + 7);
+    for _ in 0..2 {
+        for c in crate::comandos_patrimonio(&w)? {
+            apply(&mut w, c)?;
+        }
+    }
+    assert_eq!(w.patrimonio.saldo, Money(7));
+    assert!(w.patrimonio.taxa_pendente.is_none());
+    assert!(crate::licenca_basta(&w, USUARIO, 1));
+    Ok(())
+}
+
+/// Story 14.2: o curso sai do patrimonio (sem saldo, recusa com o que falta)
+/// e, ao concluir, sobe a licenca, os atributos e a reputacao.
+#[test]
+fn curso_de_licenca_pago_pelo_tecnico_sobe_a_licenca() -> TestResult {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    let r = w.regras_carreira()?.licenca.clone();
+    let custo = r.curso_custo.a;
+    w.patrimonio.saldo = Money(custo - 1);
+    assert_eq!(
+        apply(&mut w, Command::Enqueue(UserCommand::InscreverCurso)),
+        Err(CoreError::SaldoInsuficiente { falta: Money(1) })
+    );
+    w.patrimonio.saldo = Money(custo);
+    apply(&mut w, Command::Enqueue(UserCommand::InscreverCurso))?;
+    let rep = w.tecnicos.get(USUARIO)?.reputacao;
+    run_day(&mut w, &[&crate::cycle::UserCommands])?;
+    assert_eq!(w.patrimonio.saldo, Money(0));
+    let curso = w.patrimonio.curso.ok_or(CoreError::InvalidRange)?;
+    assert_eq!(curso.destino, Licenca::A);
+    // curso em andamento: outro e recusado
+    assert!(apply(&mut w, Command::Enqueue(UserCommand::InscreverCurso)).is_err());
+
+    w.data = curso.conclusao;
+    for c in crate::comandos_patrimonio(&w)? {
+        apply(&mut w, c)?;
+    }
+    let t = w.tecnicos.get(USUARIO)?;
+    let f = t.ficha.as_ref().ok_or(CoreError::InvalidRange)?;
+    assert_eq!(f.licenca, Licenca::A);
+    assert_eq!(f.atributos.tatica, 5 + r.curso_pontos_atributo);
+    assert_eq!(t.tatica, f.atributos.tatica);
+    assert!(t.reputacao > rep);
+    assert!(w.patrimonio.curso.is_none());
     Ok(())
 }

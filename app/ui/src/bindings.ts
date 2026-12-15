@@ -134,6 +134,8 @@ export type CareerSummaryView = {
 	hasSession: boolean,
 	packId: string | null,
 	coachName: string | null,
+	/**  Patrimonio do tecnico do usuario (FR-57); `None` sem sessao. */
+	wealth: CoachWealthDto | null,
 };
 
 /**  A sequencia recente na temporada, do jogo mais novo ao mais antigo. */
@@ -169,6 +171,13 @@ export type ClubOfferDto = {
 export type CoachDraftDto = {
 	nome: string,
 	atributos: AtributosTecnicoDto,
+};
+
+/**  Patrimonio pessoal do tecnico do usuario (FR-57), sem o caixa do clube. */
+export type CoachWealthDto = {
+	balance: MoneyCents,
+	/**  Da temporada mais recente para a mais antiga. */
+	seasons: WealthSeasonDto[],
 };
 
 export type CommitmentKind = 
@@ -339,7 +348,7 @@ export type InboxItemDto = {
 };
 
 /**  Que decisao o item pede (a UI so traduz). */
-export type InboxKindDto = "proposta" | "contrato" | "diretoria" | "delegacao" | "conviteSelecao" | "convocacao";
+export type InboxKindDto = "proposta" | "contrato" | "diretoria" | "delegacao" | "conviteSelecao" | "convocacao" | "taxaLicenca";
 
 /**  Proposta carregada pelo item. */
 export type InboxOfferDto = {
@@ -1199,6 +1208,32 @@ export type ViewMap = {
 	preMatch: PreMatchDto | null,
 	/**  `null` sem dia de jogo aberto nem recem-encerrado. */
 	matchLive: MatchLiveDto | null,
+};
+
+/**  Uma linha do extrato do tecnico; `amount` positivo e credito. */
+export type WealthEntryDto = {
+	/**  `AAAA-MM-DD`. */
+	date: string,
+	/**
+	 *  `salarioClube`, `salarioSelecao`, `bonusMeta`, `multaRescisoria`,
+	 *  `cursoLicenca` ou `taxaLicenca`.
+	 */
+	kind: string,
+	/**
+	 *  O clube (ou a selecao) do lancamento; nos de licenca, o nivel
+	 *  (`0` = C a `3` = Pro).
+	 */
+	entityId: number,
+	amount: MoneyCents,
+};
+
+/**  O extrato de uma temporada. */
+export type WealthSeasonDto = {
+	season: number,
+	credits: MoneyCents,
+	debits: MoneyCents,
+	/**  Em ordem de lancamento. */
+	entries: WealthEntryDto[],
 };
 
 export type ZoneToneDto = "promotion" | "qualification" | "neutral" | "relegation";

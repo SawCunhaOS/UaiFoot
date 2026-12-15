@@ -376,6 +376,13 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 40 (Story 14.2): curso e taxa pendente no `Patrimonio`,
+/// `LicencaRules`, `InboxKind::TaxaLicenca` e os comandos de licenca; o
+/// dourado foi regenerado de proposito.
+///
+/// Versao 39 (FR-57): `World::patrimonio` e `Command::LancarPatrimonio`; o
+/// dourado foi regenerado de proposito.
+///
 /// Versao 37 (Story 7.5): `World::dia_aberto` e `MatchState` serializavel; o
 /// dourado foi regenerado de proposito.
 ///
