@@ -64,11 +64,17 @@ Prioridade: **P1** bloqueia uma jornada do PRD, **P2** falta em relação ao pro
 
 O modo livre (escolher qualquer clube, sem propostas) ainda não está no assistente; o motor já aceita `ModoJogo::Livre`.
 
+### Feed de notícias
+
+| Pri | Item | Ref. |
+|---|---|---|
+| P1 | O feed (Início e rodapé) não mostra o "mercado da bola" nem os acontecimentos do mundo (relato de 15/12/2026). Todo evento relevante do core precisa de texto no feed, com texto genérico para tipos novos; transferências, empréstimos, rumores e jogadores liberados viram eventos quando o épico 11 entrar. | FR-19, FR-36 |
+
 ### Avançar no tempo
 
 | Pri | Item | Ref. |
 |---|---|---|
-| P2 | Ao avançar ("+1 dia" ou o avanço contínuo), abrir um modal "Avançando…" que mostra, dia a dia, o resumo do que está acontecendo: resultados, notícias do feed, lesões, propostas, itens novos na Caixa. O modal fecha sozinho quando o avanço para (partida do usuário, item que interrompe, fim de temporada) e leva à tela **Início**. Deve respeitar a prioridade por tipo de evento (Interrompe, Feed, Silencioso) das Configurações e ter botão para parar. | FR-19, FR-36 |
+| P1 | Hoje nada aparece ao avançar o dia (relato de 15/12/2026). Ao avançar ("+1 dia" ou o avanço contínuo), abrir um modal "Avançando…" que mostra, dia a dia, o resumo do que está acontecendo: resultados, notícias do feed, lesões, propostas, itens novos na Caixa. O modal fecha sozinho quando o avanço para (partida do usuário, item que interrompe, fim de temporada) e leva à tela **Início**. Deve respeitar a prioridade por tipo de evento (Interrompe, Feed, Silencioso) das Configurações e ter botão para parar. | FR-19, FR-36 |
 
 ### Partida ao vivo e pós-jogo
 
@@ -226,6 +232,7 @@ Objetivo: o melhor fluxo de uso, com cada clique levando direto à ação espera
 
 1. **Mapa de fluxos e cliques.** Levantar as jornadas do PRD (UJ-1 a UJ-5) e as tarefas do dia a dia (avançar, escalar, substituir, responder a Caixa, contratar, renovar, ver tabela) e contar os cliques de cada uma. Registrar o caminho atual e o ideal.
 2. **Cada clique, uma ação previsível.**
+   - **Toda ação gera uma notificação (toast com o resultado, sucesso ou erro com o motivo) e atualiza a tela na hora**, sem precisar navegar de novo (pedido de 15/12/2026; a frente E já começa isso).
    - Todo elemento clicável mostra o que faz (estado de hover, cursor, rótulo ou dica) e dá retorno visível na hora (toast, mudança de estado, animação curta).
    - Nada clicável que não faz nada; nada que parece texto e é clicável sem indicação.
    - Ações destrutivas ou caras pedem confirmação; o resto não.
