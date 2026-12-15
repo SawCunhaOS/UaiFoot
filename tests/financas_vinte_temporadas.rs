@@ -23,9 +23,12 @@ const TETO_CRISE_BPS: usize = 500;
 ///
 /// As 20 temporadas correm até o fim desde que as seleções repõem quem se
 /// aposenta (antes as da IA minguavam e a virada de 2038/2039 parava com
-/// `rollover.competition_not_finished`). Em 15/12/2026 a medida falha: 16 de
-/// 250 clubes em crise (teto 5%), todos da divisão 4, com os juros sobre o
-/// caixa negativo crescendo mais que a receita (balanceamento do épico 10).
+/// `rollover.competition_not_finished`). Em 15/12/2026, com o mercado da IA
+/// (épico 11), 51 de 250 clubes quebravam: a IA comprava e renovava olhando
+/// só o caixa, a folha passava a receita e os juros compostos sem teto
+/// afundavam a divisão 4. Com o teto de folha da IA, o teto dos juros, o
+/// empréstimo que cabe na receita e a venda forçada até 13 atletas: 9 de 250.
+/// A story 11.11 confere o mercado no mesmo mundo (`mercado_plausivel`).
 #[test]
 #[ignore = "20 temporadas: rodado à mão ou pelo job semanal"]
 fn ai_clubs_do_not_go_broke_across_twenty_seasons() -> Result<(), Box<dyn Error>> {
@@ -118,6 +121,14 @@ fn ai_clubs_do_not_go_broke_across_twenty_seasons() -> Result<(), Box<dyn Error>
     for (&id, f) in fin.iter().filter(|(_, f)| em_crise(f)) {
         let c = world.clubes.get(id)?;
         let ult = f.historico.last();
+        // de onde veio a dívida: o total de cada categoria na história guardada
+        let mut total: std::collections::BTreeMap<String, i64> = Default::default();
+        for r in &f.historico {
+            for (k, v) in &r.linhas {
+                *total.entry(format!("{k:?}")).or_default() += v.0 / 100;
+            }
+        }
+        println!("    histórico {} meses: {total:?}", f.historico.len());
         println!(
             "  crise {id:?} div {} caixa {} folha {} pros {} jun {} emp {:?} últ {:?}",
             uaifoot_engine::views::gestao::financas::divisao(world, id),
@@ -138,5 +149,67 @@ fn ai_clubs_do_not_go_broke_across_twenty_seasons() -> Result<(), Box<dyn Error>
         "quebradeira: {crise} de {} clubes em crise",
         fin.len()
     );
+    mercado_plausivel(world)
+}
+
+/// Story 11.11: o mercado depois de 20 temporadas segue vivo e são: há
+/// negócios todo ano sem frenesi, elencos dentro dos limites, poucos sem
+/// clube, ninguém em dois elencos e o recorde de transferência existe.
+fn mercado_plausivel(world: &uaifoot_engine::World) -> Result<(), Box<dyn Error>> {
+    use uaifoot_engine::GameEventKind;
+    use uaifoot_engine::mercado::EventoMercado as E;
+    let r = uaifoot_engine::mercado::regras(world);
+    let clubes = world.gestao.financas.len();
+    let (mut compras, mut emprestimos, mut assinados) = (0usize, 0usize, 0usize);
+    let (mut rumores, mut liberados) = (0usize, 0usize);
+    for e in world.eventos.iter().chain(&world.eventos_anterior) {
+        match e.kind {
+            GameEventKind::Mercado(E::Transferencia { emprestimo, de, .. }) => {
+                if emprestimo {
+                    emprestimos += 1;
+                } else if de.is_some() {
+                    compras += 1;
+                } else {
+                    assinados += 1;
+                }
+            }
+            GameEventKind::Mercado(E::Rumor { .. }) => rumores += 1,
+            GameEventKind::Mercado(E::Liberado { .. }) => liberados += 1,
+            _ => {}
+        }
+    }
+    let contratados = world.mercado.contratos.len();
+    let livres = world.mercado.livres.len();
+    println!(
+        "mercado (2 temporadas): {compras} compras, {emprestimos} empréstimos, {assinados} livres \
+         contratados, {rumores} rumores, {liberados} liberados; {livres} livres para \
+         {contratados} contratados; recorde {:?}",
+        world.recordes.maior_transferencia.map(|t| t.valor.0 / 100)
+    );
+    let negocios = compras + emprestimos + assinados;
+    // ponytail: piso baixo (um negócio a cada 25 clubes); a IA quase não
+    // contrata livres porque o banco fica fora da faixa de força dos elencos
+    assert!(compras > 0 && negocios >= clubes / 25, "mercado parado");
+    assert!(negocios <= clubes * 20, "mercado em frenesi");
+    assert!(rumores > 0, "nenhum rumor");
+    // o banco de livres (gerados e liberados) não engole os contratados
+    assert!(livres <= contratados * 3, "livres demais: {livres}");
+    assert!(world.recordes.maior_transferencia.is_some());
+    let mut vistos = std::collections::BTreeSet::new();
+    for (id, c) in world.clubes.iter() {
+        if c.selecao.is_some() {
+            continue;
+        }
+        for j in c.profissionais.iter().chain(&c.juniores) {
+            assert!(vistos.insert(*j), "atleta em dois elencos");
+        }
+        if world.gestao.financas.contains_key(&id) {
+            let n = c.profissionais.len();
+            assert!(
+                (11..=usize::from(r.elenco_maximo) + 1).contains(&n),
+                "elenco fora dos limites: {id:?} com {n}"
+            );
+        }
+    }
     Ok(())
 }

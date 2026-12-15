@@ -64,6 +64,24 @@ pub struct RegrasFinancas {
     pub premio_titulo_internacional: i64,
     /// Story 14.3: prêmio ao clube do artilheiro de cada competição.
     pub premio_artilharia: i64,
+    /// Teto da dívida que rende juros, em meses da cota de TV da divisão: o
+    /// caixa negativo além disso não cresce mais (sem ele os juros compostos
+    /// passavam a receita de um clube pequeno e a dívida explodia).
+    pub juros_teto_meses_tv: u8,
+    /// A parcela do empréstimo que a IA toma no vermelho cabe nesta fração
+    /// da cota mensal de TV, em pontos-base (pegar o rombo inteiro a 24%
+    /// deixava a parcela maior que a receita e cavava um buraco maior).
+    pub emprestimo_ia_parcela_tv_bps: u16,
+    /// Em crise a IA vende (venda forçada) até este tamanho de elenco, abaixo
+    /// do mínimo normal: a folha cara cai e o mercado da IA repõe com livres
+    /// mais baratos. Sem isso o elenco no mínimo travava a venda e a folha
+    /// acima da receita afundava o clube por anos.
+    pub elenco_minimo_crise: u8,
+    /// A IA só contrata se a folha com o novo salário couber nesta fração da
+    /// receita mensal, em pontos-base (salvo com o elenco abaixo do mínimo).
+    /// A raiz da quebradeira: a IA comprava olhando só o caixa e a folha
+    /// passava a receita recorrente, que nenhuma venda depois corrigia.
+    pub folha_teto_receita_bps: u16,
 }
 
 impl Default for RegrasFinancas {
@@ -111,6 +129,10 @@ impl Default for RegrasFinancas {
             meses_salario_venda: 24,
             premio_titulo_internacional: 25_000 * MIL,
             premio_artilharia: 300 * MIL,
+            juros_teto_meses_tv: 3,
+            emprestimo_ia_parcela_tv_bps: 2_500,
+            elenco_minimo_crise: 13,
+            folha_teto_receita_bps: 7_500,
         }
     }
 }

@@ -171,6 +171,14 @@ fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &[Alvo]) -> Option<I
             a.forca >= piso && a.forca <= media.saturating_add(8)
         })
         .collect();
+    // a folha com o novo salário cabe na receita mensal (o elenco curto
+    // contrata mesmo assim, para ter time)
+    let rf = crate::gestao::financas::regras(world);
+    let folha = crate::gestao::financas::folha(world, &rf, clube).0;
+    let teto = crate::gestao::financas::teto_folha(world, clube).0;
+    if !curto {
+        candidatos.retain(|a| folha + exigencia(world, a.id, clube).salario.0 <= teto);
+    }
     candidatos.sort_by_key(|a| (std::cmp::Reverse(a.forca), a.valor, a.id));
     let n = u32::try_from(candidatos.len().min(5)).ok()?;
     let a = candidatos.get(rng.below(n).ok()? as usize)?;
@@ -202,7 +210,16 @@ pub(crate) fn dia(world: &World, seed: u64, out: &mut Vec<Command>) {
         .chain(world.mercado.rumores.iter().map(|r| r.jogador))
         .collect();
     let mut vendas: BTreeSet<ClubId> = BTreeSet::new();
-    rumores_vencidos(world, usuario, &mut ocupados, &mut vendas, out);
+    // um negócio por comprador no dia: o orçamento lido vale para um só
+    let mut compradores: BTreeSet<ClubId> = BTreeSet::new();
+    rumores_vencidos(
+        world,
+        usuario,
+        &mut ocupados,
+        &mut vendas,
+        &mut compradores,
+        out,
+    );
     let clubes = clubes_da_ia(world);
     // ninguém quer reforço hoje: nem monta a lista de alvos
     let algum = clubes.iter().any(|&c| {
@@ -224,6 +241,9 @@ pub(crate) fn dia(world: &World, seed: u64, out: &mut Vec<Command>) {
         let alvos = alvos(world, janela);
         let intencoes = par_map_sorted(&clubes, |&c| intencao(world, seed, c, &alvos));
         for i in intencoes.into_iter().flatten() {
+            if compradores.contains(&i.comprador) {
+                continue;
+            }
             if !ocupados.insert(i.jogador) || i.vendedor.is_some_and(|v| !vendas.insert(v)) {
                 continue;
             }
@@ -314,6 +334,7 @@ fn rumores_vencidos(
     usuario: Option<ClubId>,
     ocupados: &mut BTreeSet<PlayerId>,
     vendas: &mut BTreeSet<ClubId>,
+    compradores: &mut BTreeSet<ClubId>,
     out: &mut Vec<Command>,
 ) {
     let mut algum = false;
@@ -324,7 +345,8 @@ fn rumores_vencidos(
             && vendedor.is_some()
             && super::ofertas::validar_contratacao(world, rm.interessado, rm.jogador, false)
                 .is_ok()
-            && orcamento(world, rm.interessado) >= rm.valor;
+            && orcamento(world, rm.interessado) >= rm.valor
+            && !compradores.contains(&rm.interessado);
         if !valido {
             evento(
                 out,
@@ -361,6 +383,7 @@ fn rumores_vencidos(
             continue;
         }
         ocupados.insert(rm.jogador);
+        compradores.insert(rm.interessado);
         fechar(
             world,
             Intencao {

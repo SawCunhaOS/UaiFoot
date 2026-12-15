@@ -158,7 +158,12 @@ fn vencimentos(world: &World, out: &mut Vec<Command>) {
         let elenco = c.profissionais.len().saturating_sub(saem);
         let rende =
             forca.saturating_add(8) >= forca_media(world, k.clube) && idade < r.idade_veterano;
-        if ia && (rende || elenco <= usize::from(r.elenco_minimo)) && !p.aposentado {
+        // quem rende fica, se a folha cabe na receita; senão só para ter time
+        let cabe = || {
+            financas::folha(world, &financas::regras(world), k.clube)
+                <= financas::teto_folha(world, k.clube)
+        };
+        if ia && ((rende && cabe()) || elenco <= usize::from(r.elenco_minimo)) && !p.aposentado {
             let anos = if idade >= 31 {
                 1
             } else {
@@ -167,7 +172,19 @@ fn vencimentos(world: &World, out: &mut Vec<Command>) {
             let Ok(fim) = Date::new(hoje.year() + anos, 1, 1) else {
                 continue;
             };
-            let salario = super::salario_de_mercado(world, p).max(k.salario);
+            // no vermelho o clube renova pelo salário de mercado, sem manter
+            // o antigo se ele era maior
+            let mercado = super::salario_de_mercado(world, p);
+            let vermelho = world
+                .gestao
+                .financas
+                .get(&k.clube)
+                .is_some_and(|f| f.caixa.0 < 0);
+            let salario = if vermelho {
+                mercado
+            } else {
+                mercado.max(k.salario)
+            };
             renovados.push((jogador, super::novo_contrato(world, k.clube, salario, fim)));
             let prioridade = if forca >= r.estrela_forca {
                 EventPriority::Feed

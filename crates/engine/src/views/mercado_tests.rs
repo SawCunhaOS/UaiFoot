@@ -295,7 +295,13 @@ fn the_market_observe_request_uses_the_single_gestao_list() -> TestResult {
 fn the_ai_market_moves_players_between_ai_clubs_and_leaks_rumors() -> TestResult {
     use uaifoot_core::GameEventKind;
     use uaifoot_core::mercado::EventoMercado as E;
-    let mut s = mercado_aberto()?;
+    // a folha do pack mini passa muito a cota de TV: sem soltar o teto de
+    // folha a IA não contrataria ninguém
+    let mut st = mercado_aberto()?.sim_state().clone();
+    for r in st.world.regras.values_mut() {
+        r.financas.folha_teto_receita_bps = u16::MAX;
+    }
+    let mut s = GameSession::from_sim_state(st);
     for _ in 0..20 {
         dia(&mut s)?;
         let w = &s.sim_state().world;

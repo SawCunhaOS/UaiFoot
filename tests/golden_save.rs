@@ -382,8 +382,10 @@ fn hex(bytes: &[u8]) -> String {
 /// `Mercado::ultimo_pedido`, `Assunto::Pedido` e os eventos `Pedido`,
 /// `PromessaQuebrada` e `Estrela` (stories 11.9, 11.10 e FR-63),
 /// `Mercado::renovacao_automatica` e `Mercado::ultima_multa` com os pedidos
-/// `RenovacaoAutomatica` e `Multar` (FR-56, FR-61); o dourado e o hash da sessao com virada foram
-/// regenerados de proposito.
+/// `RenovacaoAutomatica` e `Multar` (FR-56, FR-61), e as `RegrasFinancas`
+/// `juros_teto_meses_tv`, `emprestimo_ia_parcela_tv_bps`,
+/// `elenco_minimo_crise` e `folha_teto_receita_bps` (balanceamento); o dourado
+/// e o hash da sessao com virada foram regenerados de proposito.
 ///
 /// Versao 46 (frente C, junto com a v45): `RuleSet::financas` (as
 /// `RegrasFinancas` saem do core para `uaifoot-rules` e o pack), premios em
