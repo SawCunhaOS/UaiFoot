@@ -158,6 +158,8 @@ pub enum Action {
     SwapLineup(u32, u32),
     /// Marca (ou desmarca) o jogador para comparar.
     Compare(u32),
+    /// Novas preferencias do aparelho.
+    Prefs(career::Prefs),
 }
 
 /// Campo de texto do assistente.
@@ -407,6 +409,8 @@ pub struct Game {
     pub advancing: Option<Advancing>,
     /// Jogadores marcados para comparar (story 21-1); com 2, abre o quadro.
     pub compare: Vec<u32>,
+    /// Tema, fonte e movimento (FR-36, NFR-5).
+    pub prefs: career::Prefs,
 }
 
 /// Uma tela e a ficha que ela mostrava.
@@ -825,6 +829,12 @@ impl Game {
             Action::Noop => {}
             Action::SkipGoal => self.live.goal_flash = 0.0,
             Action::SwapLineup(a, b) => self.swap_lineup(a, b),
+            Action::Prefs(p) => {
+                self.prefs = p;
+                ui::set_light(p.light);
+                ui::set_font_pct(p.font_pct);
+                self.done(p.save(), "Preferência salva.");
+            }
             Action::Compare(id) => {
                 if let Some(i) = self.compare.iter().position(|&x| x == id) {
                     self.compare.remove(i);
@@ -1151,7 +1161,7 @@ fn main() {
                     ..default()
                 }),
         )
-        .insert_resource(ClearColor(ui::BG))
+        .insert_resource(ClearColor(ui::BG()))
         .insert_resource(Game {
             career: None,
             screen: Screen::Title,
@@ -1187,6 +1197,12 @@ fn main() {
             history: Vec::new(),
             advancing: None,
             compare: Vec::new(),
+            prefs: {
+                let p = career::Prefs::load();
+                ui::set_light(p.light);
+                ui::set_font_pct(p.font_pct);
+                p
+            },
         })
         .add_plugins(playtest::plugin)
         .add_systems(Startup, setup)
@@ -1437,12 +1453,14 @@ fn rebuild(
     mut game: ResMut<Game>,
     roots: Query<Entity, With<Root>>,
     fonts: Option<Res<Fonts>>,
+    mut clear: ResMut<ClearColor>,
 ) {
     if !game.dirty {
         return;
     }
     let Some(fonts) = fonts else { return };
     game.dirty = false;
+    clear.0 = ui::BG();
     for e in &roots {
         commands.entity(e).despawn();
     }
@@ -1457,7 +1475,7 @@ fn rebuild(
                 flex_direction: FlexDirection::Column,
                 ..default()
             },
-            BackgroundColor(ui::BG),
+            BackgroundColor(ui::BG()),
         ))
         .with_children(|p| screens::build(p, &game, &fonts));
 }
@@ -1534,9 +1552,15 @@ fn animate(
             g.dirty = true;
         }
     }
+    let reduce = g.prefs.reduce_motion;
     let l = &mut g.live;
     for (mut n, mut bg) in &mut flash {
-        let a = (l.goal_flash / 0.5).clamp(0.0, 1.0);
+        // menos movimento: o aviso aparece e some sem esmaecer
+        let a = if reduce {
+            f32::from(u8::from(l.goal_flash > 0.0))
+        } else {
+            (l.goal_flash / 0.5).clamp(0.0, 1.0)
+        };
         n.display = if a > 0.0 {
             Display::Flex
         } else {

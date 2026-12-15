@@ -99,8 +99,8 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
                 border_radius: BorderRadius::all(px(10)),
                 ..default()
             },
-            BackgroundColor(ui::ELEVATED),
-            BorderColor::all(if error { ui::DANGER } else { ui::ACCENT }),
+            BackgroundColor(ui::ELEVATED()),
+            BorderColor::all(if error { ui::DANGER() } else { ui::ACCENT() }),
             GlobalZIndex(10),
             Action::Dismiss,
         ))
@@ -128,7 +128,7 @@ fn centered<'a>(p: &'a mut ChildSpawnerCommands<'_>) -> EntityCommands<'a> {
 }
 
 fn title_mono(p: P, f: &Fonts, s: impl Into<String>) {
-    txt(p, &f.mono, 26.0, ui::TEXT, s);
+    txt(p, &f.mono, 26.0, ui::TEXT(), s);
 }
 
 fn spaced(gap: u16) -> Node {
@@ -188,7 +188,7 @@ fn badge(p: P, f: &Fonts, value: u8) {
             border: UiRect::all(px(1)),
             ..default()
         },
-        BackgroundColor(ui::SUBTLE),
+        BackgroundColor(ui::SUBTLE()),
         BorderColor::all(color.with_alpha(0.5)),
     ))
     .with_children(|p| txt(p, &f.mono, 13.0, color, value.to_string()));
@@ -196,17 +196,17 @@ fn badge(p: P, f: &Fonts, value: u8) {
 
 fn ovr_color(v: u8) -> Color {
     match v {
-        75.. => ui::ACCENT,
-        62..=74 => ui::INFO,
-        _ => ui::MUTED,
+        75.. => ui::ACCENT(),
+        62..=74 => ui::INFO(),
+        _ => ui::MUTED(),
     }
 }
 
 fn tone(v: u8) -> Color {
     match v {
-        0..=34 => ui::DANGER,
-        35..=54 => ui::WARN,
-        _ => ui::ACCENT,
+        0..=34 => ui::DANGER(),
+        35..=54 => ui::WARN(),
+        _ => ui::ACCENT(),
     }
 }
 
@@ -321,7 +321,7 @@ fn sort_head(p: P, g: &Game, f: &Fonts, node: Node, cols: &[(&str, f32, bool)]) 
                     BackgroundColor(Color::NONE),
                     ui::BtnStyle {
                         idle: Color::NONE,
-                        hover: ui::ELEVATED,
+                        hover: ui::ELEVATED(),
                     },
                     bevy::picking::hover::Hovered::default(),
                     Action::Sort(i),
@@ -329,7 +329,11 @@ fn sort_head(p: P, g: &Game, f: &Fonts, node: Node, cols: &[(&str, f32, bool)]) 
             }
             e.with_children(|p| {
                 let on = g.sort.filter(|s| s.0 == i);
-                let color = if on.is_some() { ui::ACCENT } else { ui::MUTED };
+                let color = if on.is_some() {
+                    ui::ACCENT()
+                } else {
+                    ui::MUTED()
+                };
                 txt(p, &f.bold, 12.0, color, *t);
                 if let Some((_, desc)) = on {
                     txt(p, &f.mono, 12.0, color, if desc { "▼" } else { "▲" });
@@ -388,7 +392,7 @@ fn nav(
     count: usize,
 ) {
     let on = g.screen == s;
-    let idle = if on { ui::SUBTLE } else { Color::NONE };
+    let idle = if on { ui::SUBTLE() } else { Color::NONE };
     p.spawn((
         Node {
             padding: UiRect::axes(px(12), px(5)),
@@ -397,10 +401,10 @@ fn nav(
             ..spaced(8)
         },
         BackgroundColor(idle),
-        BorderColor::all(if on { ui::BORDER } else { Color::NONE }),
+        BorderColor::all(if on { ui::BORDER() } else { Color::NONE }),
         ui::BtnStyle {
             idle,
-            hover: ui::ELEVATED,
+            hover: ui::ELEVATED(),
         },
         bevy::picking::hover::Hovered::default(),
         Action::Go(s),
@@ -408,9 +412,9 @@ fn nav(
     .insert_if(ui::Hotkey(key.unwrap_or(KeyCode::F24)), || key.is_some())
     .with_children(|p| {
         let (font, color) = if on {
-            (&f.bold, ui::TEXT)
+            (&f.bold, ui::TEXT())
         } else {
-            (&f.regular, ui::MUTED)
+            (&f.regular, ui::MUTED())
         };
         p.spawn(row(10)).with_children(|p| {
             p.spawn(cell(18.0))
@@ -429,7 +433,7 @@ fn nav(
                         border_radius: BorderRadius::all(px(4)),
                         ..default()
                     },
-                    BackgroundColor(ui::DANGER),
+                    BackgroundColor(ui::DANGER()),
                 ));
             }
             return;
@@ -442,11 +446,11 @@ fn nav(
                         border_radius: BorderRadius::all(px(10)),
                         ..default()
                     },
-                    BackgroundColor(ui::DANGER),
+                    BackgroundColor(ui::DANGER()),
                 ))
                 .with_children(|p| txt(p, &f.bold, 11.0, Color::WHITE, count.to_string()));
             }
-            txt(p, &f.regular, 11.0, ui::MUTED.with_alpha(0.6), hint);
+            txt(p, &f.regular, 11.0, ui::MUTED().with_alpha(0.6), hint);
         });
     });
 }
@@ -459,7 +463,7 @@ fn group(p: P, g: &Game, f: &Fonts, s: &str) {
                 margin: UiRect::vertical(px(8)),
                 ..default()
             },
-            BackgroundColor(ui::BORDER),
+            BackgroundColor(ui::BORDER()),
         ));
         return;
     }
@@ -467,7 +471,7 @@ fn group(p: P, g: &Game, f: &Fonts, s: &str) {
         margin: UiRect::new(px(12), px(0), px(8), px(2)),
         ..default()
     })
-    .with_children(|p| txt(p, &f.bold, 11.0, ui::MUTED.with_alpha(0.75), s));
+    .with_children(|p| txt(p, &f.bold, 11.0, ui::MUTED().with_alpha(0.75), s));
 }
 
 fn sidebar(p: P, g: &Game, f: &Fonts) {
@@ -488,8 +492,8 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
             border: UiRect::right(px(1)),
             ..default()
         },
-        BackgroundColor(ui::SURFACE),
-        BorderColor::all(ui::BORDER),
+        BackgroundColor(ui::SURFACE()),
+        BorderColor::all(ui::BORDER()),
     ))
     .with_children(|p| {
         p.spawn(Node {
@@ -498,12 +502,12 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
         })
         .with_children(|p| {
             if g.compact {
-                txt(p, &f.mono, 20.0, ui::ACCENT, "UF");
+                txt(p, &f.mono, 20.0, ui::ACCENT(), "UF");
                 return;
             }
             p.spawn(row(6)).with_children(|p| {
-                txt(p, &f.mono, 20.0, ui::TEXT, "UaiFoot");
-                txt(p, &f.mono, 20.0, ui::ACCENT, "1.0");
+                txt(p, &f.mono, 20.0, ui::TEXT(), "UaiFoot");
+                txt(p, &f.mono, 20.0, ui::ACCENT(), "1.0");
             });
             let year = c.date().rsplit('/').next().unwrap_or_default().to_owned();
             label(p, f, format!("Temporada {year}"));
@@ -714,8 +718,8 @@ fn topbar(p: P, g: &Game, f: &Fonts) {
             border: UiRect::bottom(px(1)),
             ..spaced(12)
         },
-        BackgroundColor(ui::SURFACE),
-        BorderColor::all(ui::BORDER),
+        BackgroundColor(ui::SURFACE()),
+        BorderColor::all(ui::BORDER()),
     ))
     .with_children(|p| {
         p.spawn(row(14)).with_children(|p| {
@@ -734,7 +738,7 @@ fn topbar(p: P, g: &Game, f: &Fonts) {
                     .as_ref()
                     .map_or("Sem clube".into(), |c| c.name.clone());
                 strong(p, f, name);
-                txt(p, &f.mono, 12.0, ui::MUTED, c.date());
+                txt(p, &f.mono, 12.0, ui::MUTED(), c.date());
             });
             if let Some(m) = &home.next_match {
                 p.spawn((
@@ -744,8 +748,8 @@ fn topbar(p: P, g: &Game, f: &Fonts) {
                         border_radius: BorderRadius::all(px(8)),
                         ..row(6)
                     },
-                    BorderColor::all(ui::BORDER),
-                    BackgroundColor(ui::BG),
+                    BorderColor::all(ui::BORDER()),
+                    BackgroundColor(ui::BG()),
                 ))
                 .with_children(|p| {
                     label(p, f, "Próximo:");
@@ -808,12 +812,12 @@ fn ticker(p: P, g: &Game, f: &Fonts) {
             border: UiRect::top(px(1)),
             ..row(12)
         },
-        BackgroundColor(ui::SURFACE),
-        BorderColor::all(ui::BORDER),
+        BackgroundColor(ui::SURFACE()),
+        BorderColor::all(ui::BORDER()),
     ))
     .with_children(|p| {
-        pill(p, f, "AO VIVO", ui::ACCENT);
-        txt(p, &f.regular, 13.0, ui::MUTED, line);
+        pill(p, f, "AO VIVO", ui::ACCENT());
+        txt(p, &f.regular, 13.0, ui::MUTED(), line);
     });
 }
 
@@ -994,7 +998,7 @@ fn advancing_overlay(p: P, g: &Game, f: &Fonts, a: &crate::Advancing) {
                 };
                 heading(p, f, title);
                 if let Some(c) = &g.career {
-                    txt(p, &f.mono, 16.0, ui::ACCENT, c.date());
+                    txt(p, &f.mono, 16.0, ui::ACCENT(), c.date());
                 }
             });
             if a.days.is_empty() {
@@ -1002,20 +1006,20 @@ fn advancing_overlay(p: P, g: &Game, f: &Fonts, a: &crate::Advancing) {
             }
             for d in a.days.iter().rev().take(SHOWN) {
                 p.spawn(col(4)).with_children(|p| {
-                    txt(p, &f.bold, 14.0, ui::MUTED, d.date.clone());
+                    txt(p, &f.bold, 14.0, ui::MUTED(), d.date.clone());
                     if d.lines.is_empty() {
                         label(p, f, "Dia tranquilo, nada de novo.");
                     }
                     for (tag, t) in &d.lines {
                         p.spawn(row(8)).with_children(|p| {
                             let color = match *tag {
-                                "Seu jogo" | "Proposta" => ui::ACCENT,
-                                "Lesão" | "Expulsão" | "Técnicos" => ui::DANGER,
-                                "Caixa" => ui::WARN,
-                                _ => ui::INFO,
+                                "Seu jogo" | "Proposta" => ui::ACCENT(),
+                                "Lesão" | "Expulsão" | "Técnicos" => ui::DANGER(),
+                                "Caixa" => ui::WARN(),
+                                _ => ui::INFO(),
                             };
                             pill(p, f, *tag, color);
-                            txt(p, &f.regular, 14.0, ui::TEXT, t.clone());
+                            txt(p, &f.regular, 14.0, ui::TEXT(), t.clone());
                         });
                     }
                 });
@@ -1075,16 +1079,16 @@ fn title(p: P, g: &Game, f: &Fonts) {
             ..col(14)
         })
         .with_children(|p| {
-            pill(p, f, "Motor em Rust · 100% offline", ui::WARN);
+            pill(p, f, "Motor em Rust · 100% offline", ui::WARN());
             p.spawn(row(14)).with_children(|p| {
-                txt(p, &f.mono, 64.0, ui::TEXT, "UaiFoot");
-                txt(p, &f.mono, 64.0, ui::ACCENT, "1.0");
+                txt(p, &f.mono, 64.0, ui::TEXT(), "UaiFoot");
+                txt(p, &f.mono, 64.0, ui::ACCENT(), "1.0");
             });
             txt(
                 p,
                 &f.regular,
                 17.0,
-                ui::MUTED,
+                ui::MUTED(),
                 "Futebol brasileiro em que o mundo vive sozinho. Você é o técnico: \
                  comece de baixo e construa uma carreira de décadas.",
             );
@@ -1160,19 +1164,19 @@ fn input_box(p: P, f: &Fonts, value: &str, focused: bool, field: Field) {
             border_radius: BorderRadius::all(px(8)),
             ..row(2)
         },
-        BackgroundColor(ui::BG),
-        BorderColor::all(if focused { ui::ACCENT } else { ui::BORDER }),
+        BackgroundColor(ui::BG()),
+        BorderColor::all(if focused { ui::ACCENT() } else { ui::BORDER() }),
         ui::BtnStyle {
-            idle: ui::BG,
-            hover: ui::ELEVATED,
+            idle: ui::BG(),
+            hover: ui::ELEVATED(),
         },
         bevy::picking::hover::Hovered::default(),
         Action::WizFocus(field),
     ))
     .with_children(|p| {
-        txt(p, &f.regular, 16.0, ui::TEXT, value.to_owned());
+        txt(p, &f.regular, 16.0, ui::TEXT(), value.to_owned());
         if focused {
-            txt(p, &f.regular, 16.0, ui::ACCENT, "|");
+            txt(p, &f.regular, 16.0, ui::ACCENT(), "|");
         }
     });
 }
@@ -1246,9 +1250,9 @@ fn new_game(p: P, g: &Game, f: &Fonts) {
                 for (i, s) in WIZ_STEPS.iter().enumerate() {
                     let i = i as u8;
                     let color = match i.cmp(&w.step) {
-                        std::cmp::Ordering::Equal => ui::ACCENT,
-                        std::cmp::Ordering::Less => ui::TEXT,
-                        std::cmp::Ordering::Greater => ui::MUTED,
+                        std::cmp::Ordering::Equal => ui::ACCENT(),
+                        std::cmp::Ordering::Less => ui::TEXT(),
+                        std::cmp::Ordering::Greater => ui::MUTED(),
                     };
                     pill(p, f, *s, color);
                 }
@@ -1355,7 +1359,7 @@ fn wiz_coach(p: P, w: &crate::Wizard, f: &Fonts) {
             label(p, f, "Idade (25 a 75)");
             p.spawn(row(8)).with_children(|p| {
                 button(p, f, Kind::Chip, "-", Action::WizAge(-1), None);
-                txt(p, &f.mono, 17.0, ui::TEXT, w.age.to_string());
+                txt(p, &f.mono, 17.0, ui::TEXT(), w.age.to_string());
                 button(p, f, Kind::Chip, "+", Action::WizAge(1), None);
             });
         });
@@ -1392,11 +1396,11 @@ fn wiz_coach(p: P, w: &crate::Wizard, f: &Fonts) {
         label(p, f, "Atributos (1 a 20, soma 30)");
         p.spawn(row(10)).with_children(|p| {
             let left = w.points_left();
-            let color = if left == 0 { ui::ACCENT } else { ui::WARN };
+            let color = if left == 0 { ui::ACCENT() } else { ui::WARN() };
             txt(p, &f.bold, 15.0, color, format!("{left} ponto(s) livres"));
             if let Some(r) = w.reputation() {
                 let t = format!("Reputação inicial: {},{}", r / 1000, (r % 1000) / 100);
-                pill(p, f, t, ui::INFO);
+                pill(p, f, t, ui::INFO());
             }
         });
     });
@@ -1414,7 +1418,7 @@ fn wiz_coach(p: P, w: &crate::Wizard, f: &Fonts) {
                     border_radius: BorderRadius::all(px(8)),
                     ..spaced(8)
                 },
-                BackgroundColor(ui::ELEVATED),
+                BackgroundColor(ui::ELEVATED()),
             ))
             .with_children(|p| {
                 body(p, f, *name);
@@ -1426,7 +1430,7 @@ fn wiz_coach(p: P, w: &crate::Wizard, f: &Fonts) {
                         ..default()
                     })
                     .with_children(|p| {
-                        txt(p, &f.mono, 17.0, ui::TEXT, w.attrs[i].to_string());
+                        txt(p, &f.mono, 17.0, ui::TEXT(), w.attrs[i].to_string());
                     });
                     button(p, f, Kind::Chip, "+", Action::WizAttr(i, 1), None);
                 });
@@ -1558,7 +1562,7 @@ fn wiz_summary(p: P, w: &crate::Wizard, f: &Fonts) {
             p,
             &f.bold,
             14.0,
-            ui::WARN,
+            ui::WARN(),
             "Ficha incompleta: confira o nome e distribua os 30 pontos.",
         ),
     }
@@ -1714,7 +1718,7 @@ fn help_overlay(p: P, f: &Fonts) {
             ] {
                 p.spawn(row(14)).with_children(|p| {
                     p.spawn(cell(90.0))
-                        .with_children(|p| txt(p, &f.mono, 14.0, ui::ACCENT, k));
+                        .with_children(|p| txt(p, &f.mono, 14.0, ui::ACCENT(), k));
                     body(p, f, v);
                 });
             }
@@ -1812,8 +1816,8 @@ fn hub(p: P, g: &Game, f: &Fonts) {
                 border_radius: BorderRadius::all(px(12)),
                 ..spaced(10)
             },
-            BackgroundColor(ui::WARN.with_alpha(0.1)),
-            BorderColor::all(ui::WARN.with_alpha(0.45)),
+            BackgroundColor(ui::WARN().with_alpha(0.1)),
+            BorderColor::all(ui::WARN().with_alpha(0.45)),
         ))
         .with_children(|p| {
             body(
@@ -1848,12 +1852,12 @@ fn hub(p: P, g: &Game, f: &Fonts) {
                         for (name, v) in [("Diretoria", conf.board), ("Torcida", conf.fans)] {
                             p.spawn(spaced(8)).with_children(|p| {
                                 label(p, f, name);
-                                txt(p, &f.mono, 14.0, ui::TEXT, format!("{v}"));
+                                txt(p, &f.mono, 14.0, ui::TEXT(), format!("{v}"));
                             });
                             ui::meter(p, v, tone(v));
                         }
                         if conf.goal.is_some() {
-                            txt(p, &f.bold, 14.0, ui::WARN, "Sob meta curta da diretoria.");
+                            txt(p, &f.bold, 14.0, ui::WARN(), "Sob meta curta da diretoria.");
                         }
                     });
                 }
@@ -1862,7 +1866,7 @@ fn hub(p: P, g: &Game, f: &Fonts) {
                         overline(p, f, "Sua posição");
                         p.spawn(row(10)).with_children(|p| {
                             let pos = format!("{}º", st.my_position);
-                            txt(p, &f.mono, 40.0, ui::TEXT, pos);
+                            txt(p, &f.mono, 40.0, ui::TEXT(), pos);
                             label(p, f, format!("de {}", st.total));
                         });
                         label(p, f, st.competition_name.clone());
@@ -1880,8 +1884,8 @@ fn hub(p: P, g: &Game, f: &Fonts) {
                 }
                 for (d, tag, t) in items.into_iter().take(6) {
                     p.spawn(row(12)).with_children(|p| {
-                        txt(p, &f.mono, 12.0, ui::MUTED, d);
-                        pill(p, f, tag, ui::INFO);
+                        txt(p, &f.mono, 12.0, ui::MUTED(), d);
+                        pill(p, f, tag, ui::INFO());
                         body(p, f, t);
                     });
                 }
@@ -1937,7 +1941,7 @@ fn next_match_card(p: P, c: &Career, f: &Fonts) {
         p.spawn(spaced(8)).with_children(|p| {
             overline(p, f, "Próximo compromisso");
             if let Some(m) = &home.next_match {
-                txt(p, &f.mono, 13.0, ui::MUTED, fmt_date(&m.date));
+                txt(p, &f.mono, 13.0, ui::MUTED(), fmt_date(&m.date));
             }
         });
         let Some(m) = &home.next_match else {
@@ -1954,7 +1958,7 @@ fn next_match_card(p: P, c: &Career, f: &Fonts) {
         .with_children(|p| {
             for (i, side) in [a, b].into_iter().enumerate() {
                 if i == 1 {
-                    txt(p, &f.mono, 18.0, ui::MUTED, "vs");
+                    txt(p, &f.mono, 18.0, ui::MUTED(), "vs");
                 }
                 let Some((id, name)) = side else { continue };
                 p.spawn(Node {
@@ -1967,7 +1971,7 @@ fn next_match_card(p: P, c: &Career, f: &Fonts) {
                     p.spawn((
                         Text::new(name),
                         TextFont::from(f.bold.clone()).with_font_size(FontSize::Px(15.0)),
-                        TextColor(ui::TEXT),
+                        TextColor(ui::TEXT()),
                         TextLayout {
                             justify: Justify::Center,
                             ..default()
@@ -1999,9 +2003,9 @@ fn next_match_card(p: P, c: &Career, f: &Fonts) {
 fn zone_color(z: Option<uaifoot_engine::views::home::ZoneToneDto>) -> Option<Color> {
     use uaifoot_engine::views::home::ZoneToneDto as Z;
     z.map(|z| match z {
-        Z::Promotion => ui::ACCENT,
-        Z::Qualification => ui::INFO,
-        Z::Relegation => ui::DANGER,
+        Z::Promotion => ui::ACCENT(),
+        Z::Qualification => ui::INFO(),
+        Z::Relegation => ui::DANGER(),
         #[allow(unreachable_patterns)]
         _ => Color::NONE,
     })
@@ -2038,9 +2042,9 @@ fn standings(
         let zone = r.zona_tipo.map(|z| {
             use uaifoot_core::rules::ZoneKind as K;
             match z {
-                K::Promotion => ui::ACCENT,
-                K::Qualification => ui::INFO,
-                K::Relegation => ui::DANGER,
+                K::Promotion => ui::ACCENT(),
+                K::Qualification => ui::INFO(),
+                K::Relegation => ui::DANGER(),
                 #[allow(unreachable_patterns)]
                 _ => Color::NONE,
             }
@@ -2085,7 +2089,7 @@ fn standing_row_l(
     p.spawn((
         standing_node(),
         BackgroundColor(if me {
-            ui::ACCENT.with_alpha(0.13)
+            ui::ACCENT().with_alpha(0.13)
         } else {
             Color::NONE
         }),
@@ -2096,7 +2100,7 @@ fn standing_row_l(
             let font = if me || i == bold { &f.bold } else { &f.regular };
             p.spawn(cell(*w)).with_children(|p| match &link {
                 Some((l, a)) if *l == i => browse::small_link(p, f, s, a.clone()),
-                _ => txt(p, font, 14.0, ui::TEXT, s.clone()),
+                _ => txt(p, font, 14.0, ui::TEXT(), s.clone()),
             });
         }
     });
@@ -2234,16 +2238,16 @@ fn inbox(p: P, g: &Game, f: &Fonts) {
         let pending = item.status == InboxStatusDto::Pending;
         let (head, text) = inbox_text(c, item);
         let urgent = pending && item.urgent;
-        let border = if urgent { ui::WARN } else { ui::BORDER };
+        let border = if urgent { ui::WARN() } else { ui::BORDER() };
         sized_card(p, card_node())
             .insert(BorderColor::all(border))
             .with_children(|p| {
                 p.spawn(spaced(8)).with_children(|p| {
                     p.spawn(row(10)).with_children(|p| {
                         match (pending, urgent) {
-                            (true, true) => pill(p, f, "Urgente", ui::WARN),
-                            (true, false) => pill(p, f, "Pendente", ui::INFO),
-                            _ => pill(p, f, "Resolvido", ui::MUTED),
+                            (true, true) => pill(p, f, "Urgente", ui::WARN()),
+                            (true, false) => pill(p, f, "Pendente", ui::INFO()),
+                            _ => pill(p, f, "Resolvido", ui::MUTED()),
                         }
                         strong(p, f, head);
                     });
@@ -2252,7 +2256,7 @@ fn inbox(p: P, g: &Game, f: &Fonts) {
                     } else {
                         short_date(&item.created_on)
                     };
-                    txt(p, &f.mono, 12.0, ui::MUTED, when);
+                    txt(p, &f.mono, 12.0, ui::MUTED(), when);
                 });
                 body(p, f, text);
                 if !pending {
@@ -2376,7 +2380,7 @@ fn calendar(p: P, g: &Game, f: &Fonts) {
                         justify_content: JustifyContent::Center,
                         ..default()
                     })
-                    .with_children(|p| txt(p, &f.bold, 12.0, ui::MUTED, wd.to_uppercase()));
+                    .with_children(|p| txt(p, &f.bold, 12.0, ui::MUTED(), wd.to_uppercase()));
                 }
             });
             let first = v.days.first().map_or(0, |d| usize::from(d.weekday % 7));
@@ -2394,9 +2398,9 @@ fn calendar(p: P, g: &Game, f: &Fonts) {
             }
             p.spawn(row(14)).with_children(|p| {
                 for (name, color) in [
-                    ("Jogo em casa", ui::ACCENT),
-                    ("Fora", ui::INFO),
-                    ("Data FIFA / prazo", ui::WARN),
+                    ("Jogo em casa", ui::ACCENT()),
+                    ("Fora", ui::INFO()),
+                    ("Data FIFA / prazo", ui::WARN()),
                 ] {
                     pill(p, f, name, color);
                 }
@@ -2417,7 +2421,7 @@ fn calendar(p: P, g: &Game, f: &Fonts) {
                             p,
                             &f.mono,
                             13.0,
-                            ui::INFO,
+                            ui::INFO(),
                             format!("{wd} {}", fmt_date(&d.date)),
                         );
                     }
@@ -2441,7 +2445,7 @@ fn calendar(p: P, g: &Game, f: &Fonts) {
                 }
                 for e in v.upcoming.iter().take(5) {
                     p.spawn(row(10)).with_children(|p| {
-                        txt(p, &f.mono, 12.0, ui::MUTED, short_date(&e.date));
+                        txt(p, &f.mono, 12.0, ui::MUTED(), short_date(&e.date));
                         commitment(p, c, f, e, me);
                     });
                 }
@@ -2457,20 +2461,20 @@ fn commitment_label(
 ) -> (String, Color) {
     use uaifoot_engine::views::calendar::CommitmentKind as K;
     match (&e.kind, &e.matchup) {
-        (K::FifaDate, _) => ("Data FIFA".into(), ui::WARN),
-        (K::BoardDeadline, _) => ("Prazo da diretoria".into(), ui::WARN),
+        (K::FifaDate, _) => ("Data FIFA".into(), ui::WARN()),
+        (K::BoardDeadline, _) => ("Prazo da diretoria".into(), ui::WARN()),
         (_, Some(m)) => {
             let home = Some(m.home.id) == me.map(|x| x.0);
             let rival = if home { &m.away.name } else { &m.home.name };
             let side = if home { "C" } else { "F" };
-            let color = if home { ui::ACCENT } else { ui::INFO };
+            let color = if home { ui::ACCENT() } else { ui::INFO() };
             match m.score {
                 Some([a, b]) => (format!("({side}) {rival} {a}x{b}"), color),
                 None => (format!("({side}) {rival}"), color),
             }
         }
-        (K::ConditionalMatch, None) => ("Se classificar".into(), ui::MUTED),
-        (_, None) => ("A definir".into(), ui::MUTED),
+        (K::ConditionalMatch, None) => ("Se classificar".into(), ui::MUTED()),
+        (_, None) => ("A definir".into(), ui::MUTED()),
     }
 }
 
@@ -2529,27 +2533,27 @@ fn cal_cell(
         return;
     };
     let on = d.day == sel;
-    let idle = if on { ui::SUBTLE } else { ui::BG };
+    let idle = if on { ui::SUBTLE() } else { ui::BG() };
     p.spawn((
         node,
         BackgroundColor(idle),
         BorderColor::all(if today == Some(d.day) {
-            ui::ACCENT
+            ui::ACCENT()
         } else {
-            ui::BORDER
+            ui::BORDER()
         }),
         ui::BtnStyle {
             idle,
-            hover: ui::ELEVATED,
+            hover: ui::ELEVATED(),
         },
         bevy::picking::hover::Hovered::default(),
         Action::CalDay(d.day),
     ))
     .with_children(|p| {
         p.spawn(spaced(4)).with_children(|p| {
-            txt(p, &f.bold, 13.0, ui::TEXT, d.day.to_string());
+            txt(p, &f.bold, 13.0, ui::TEXT(), d.day.to_string());
             if today == Some(d.day) {
-                txt(p, &f.bold, 12.0, ui::ACCENT, "HOJE");
+                txt(p, &f.bold, 12.0, ui::ACCENT(), "HOJE");
             }
         });
         for e in d.events.iter().take(2) {
@@ -2573,11 +2577,13 @@ fn cal_cell(
 
 fn status_pill(p: P, f: &Fonts, s: &SquadStatusDto) {
     match s {
-        SquadStatusDto::Apto => pill(p, f, "Apto", ui::MUTED),
-        SquadStatusDto::Pendurado => pill(p, f, "Pendurado", ui::WARN),
-        SquadStatusDto::Duvida => pill(p, f, "Dúvida", ui::WARN),
-        SquadStatusDto::Suspenso { jogos } => pill(p, f, format!("Suspenso {jogos}j"), ui::DANGER),
-        SquadStatusDto::Lesionado { dias } => pill(p, f, format!("Lesão {dias}d"), ui::DANGER),
+        SquadStatusDto::Apto => pill(p, f, "Apto", ui::MUTED()),
+        SquadStatusDto::Pendurado => pill(p, f, "Pendurado", ui::WARN()),
+        SquadStatusDto::Duvida => pill(p, f, "Dúvida", ui::WARN()),
+        SquadStatusDto::Suspenso { jogos } => {
+            pill(p, f, format!("Suspenso {jogos}j"), ui::DANGER())
+        }
+        SquadStatusDto::Lesionado { dias } => pill(p, f, format!("Lesão {dias}d"), ui::DANGER()),
     }
 }
 
@@ -2592,7 +2598,7 @@ fn player_link(p: P, f: &Fonts, id: u32, name: &str) {
         BackgroundColor(Color::NONE),
         ui::BtnStyle {
             idle: Color::NONE,
-            hover: ui::ELEVATED,
+            hover: ui::ELEVATED(),
         },
         bevy::picking::hover::Hovered::default(),
         Action::OpenPlayer(id),
@@ -2651,8 +2657,8 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
                 border: UiRect::left(px(1)),
                 ..default()
             },
-            BackgroundColor(ui::SURFACE),
-            BorderColor::all(ui::BORDER),
+            BackgroundColor(ui::SURFACE()),
+            BorderColor::all(ui::BORDER()),
             // clicar dentro nao fecha
             Action::OpenPlayer(id),
         ))
@@ -2674,9 +2680,9 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
             });
             p.spawn(row(12)).with_children(|p| {
                 let num = v.shirt_number.map(|n| n.to_string()).unwrap_or("–".into());
-                txt(p, &f.mono, 32.0, ui::ACCENT, num);
+                txt(p, &f.mono, 32.0, ui::ACCENT(), num);
                 p.spawn(col(2)).with_children(|p| {
-                    txt(p, &f.display, 22.0, ui::TEXT, v.name.clone());
+                    txt(p, &f.display, 22.0, ui::TEXT(), v.name.clone());
                     let club = v
                         .club
                         .as_ref()
@@ -2692,7 +2698,7 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
                 badge(p, f, v.overall);
                 status_pill(p, f, &v.status_tag);
                 for t in &v.traits {
-                    pill(p, f, trait_name(t), ui::INFO);
+                    pill(p, f, trait_name(t), ui::INFO());
                 }
             });
             sized_card(p, card_node()).with_children(|p| {
@@ -2795,19 +2801,19 @@ fn compare_overlay(p: P, g: &Game, f: &Fonts, a: u32, b: u32) {
                         border: UiRect::top(px(1)),
                         ..row(8)
                     },
-                    BorderColor::all(ui::BORDER.with_alpha(0.5)),
+                    BorderColor::all(ui::BORDER().with_alpha(0.5)),
                 ))
                 .with_children(|p| {
                     p.spawn(cell(0.0)).with_children(|p| {
                         let font = if bold { &f.bold } else { &f.regular };
-                        txt(p, font, 14.0, ui::MUTED, k.to_owned());
+                        txt(p, font, 14.0, ui::MUTED(), k.to_owned());
                     });
                     for (v, me, other) in [(va, na, nb), (vb, nb, na)] {
                         p.spawn(cell(150.0)).with_children(|p| {
                             let (color, t) = if me > other {
-                                (ui::ACCENT, format!("{v} ▲"))
+                                (ui::ACCENT(), format!("{v} ▲"))
                             } else {
-                                (ui::TEXT, v)
+                                (ui::TEXT(), v)
                             };
                             txt(p, &f.mono, 14.0, color, t);
                         });
@@ -2822,7 +2828,7 @@ fn compare_overlay(p: P, g: &Game, f: &Fonts, a: u32, b: u32) {
                         ..col(0)
                     })
                     .with_children(|p| {
-                        txt(p, &f.bold, 15.0, ui::TEXT, v.name.clone());
+                        txt(p, &f.bold, 15.0, ui::TEXT(), v.name.clone());
                         let club = v
                             .club
                             .as_ref()
@@ -2991,14 +2997,14 @@ fn squad(p: P, g: &Game, f: &Fonts) {
                     border: UiRect::top(px(1)),
                     ..row(10)
                 },
-                BorderColor::all(ui::BORDER.with_alpha(0.6)),
+                BorderColor::all(ui::BORDER().with_alpha(0.6)),
             ))
             .with_children(|p| {
                 let num = pl.shirt_number.map(|n| n.to_string()).unwrap_or_default();
                 p.spawn(cell(34.0))
-                    .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED, num));
+                    .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED(), num));
                 p.spawn(cell(52.0))
-                    .with_children(|p| pill(p, f, pl.pos.clone(), ui::MUTED));
+                    .with_children(|p| pill(p, f, pl.pos.clone(), ui::MUTED()));
                 p.spawn(Node {
                     flex_grow: 1.0,
                     ..row(8)
@@ -3006,14 +3012,14 @@ fn squad(p: P, g: &Game, f: &Fonts) {
                 .with_children(|p| {
                     player_link(p, f, pl.id, &pl.name);
                     if pl.is_captain {
-                        pill(p, f, "C", ui::WARN);
+                        pill(p, f, "C", ui::WARN());
                     }
                     if let Some(t) = pl.traits.first() {
                         label(p, f, format!("· {}", trait_name(t)));
                     }
                 });
                 p.spawn(cell(52.0))
-                    .with_children(|p| txt(p, &f.mono, 13.0, ui::TEXT, pl.age.to_string()));
+                    .with_children(|p| txt(p, &f.mono, 13.0, ui::TEXT(), pl.age.to_string()));
                 p.spawn(cell(58.0))
                     .with_children(|p| badge(p, f, pl.overall));
                 p.spawn(Node {
@@ -3023,7 +3029,7 @@ fn squad(p: P, g: &Game, f: &Fonts) {
                 .with_children(|p| {
                     p.spawn(cell(90.0))
                         .with_children(|p| ui::meter(p, pl.condition, tone(pl.condition)));
-                    txt(p, &f.mono, 12.0, ui::MUTED, format!("{}%", pl.condition));
+                    txt(p, &f.mono, 12.0, ui::MUTED(), format!("{}%", pl.condition));
                 });
                 p.spawn(cell(60.0)).with_children(|p| {
                     txt(p, &f.mono, 13.0, tone(pl.morale), format!("{}%", pl.morale));
@@ -3129,7 +3135,7 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
     });
     let kit = c
         .my_club()
-        .map_or(ui::ACCENT, |id| ui::hex(&c.club_colors(id.0).0));
+        .map_or(ui::ACCENT(), |id| ui::hex(&c.club_colors(id.0).0));
     let starters: Vec<_> = t.players.iter().filter(|p| p.slot.is_some()).collect();
     let bench: Vec<_> = t.players.iter().filter(|p| p.slot.is_none()).collect();
     // ponytail: sem forca do reserva na view da Tatica; o auxiliar pesa
@@ -3154,7 +3160,7 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                 note: sugs
                     .iter()
                     .find(|s| s.out == pl.id)
-                    .map(|s| (s.reason.clone(), ui::WARN)),
+                    .map(|s| (s.reason.clone(), ui::WARN())),
             },
         );
         sized_card(
@@ -3251,9 +3257,9 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                 let picked = g.tactic_pick == Some(pl.id);
                 let star = sugs.iter().find(|s| s.inn == pl.id);
                 let bg = if picked {
-                    ui::WARN.with_alpha(0.18)
+                    ui::WARN().with_alpha(0.18)
                 } else if star.is_some() {
-                    ui::ACCENT.with_alpha(0.10)
+                    ui::ACCENT().with_alpha(0.10)
                 } else {
                     Color::NONE
                 };
@@ -3267,7 +3273,7 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                     BackgroundColor(bg),
                     ui::BtnStyle {
                         idle: bg,
-                        hover: ui::ELEVATED,
+                        hover: ui::ELEVATED(),
                     },
                     bevy::picking::hover::Hovered::default(),
                     Action::TacticPick(pl.id),
@@ -3275,7 +3281,7 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                 .with_children(|p| {
                     p.spawn(row(8)).with_children(|p| {
                         p.spawn(cell(40.0))
-                            .with_children(|p| pill(p, f, pl.pos.clone(), ui::MUTED));
+                            .with_children(|p| pill(p, f, pl.pos.clone(), ui::MUTED()));
                         player_link(p, f, pl.id, &pl.name);
                     });
                     txt(
@@ -3287,7 +3293,7 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                     );
                     if let Some(s) = star {
                         let t = format!("Auxiliar: no lugar de {}: {}", short(s.out), s.reason);
-                        txt(p, &f.bold, 12.0, ui::ACCENT, t);
+                        txt(p, &f.bold, 12.0, ui::ACCENT(), t);
                     }
                 });
             }
@@ -3324,7 +3330,7 @@ fn starter_orders(
             border_radius: BorderRadius::all(px(10)),
             ..col(8)
         },
-        BorderColor::all(ui::WARN.with_alpha(0.6)),
+        BorderColor::all(ui::WARN().with_alpha(0.6)),
     ))
     .with_children(|p| {
         overline(p, f, "Jogador escolhido");
@@ -3390,7 +3396,7 @@ fn penalty_order(p: P, f: &Fonts, order: &[u32], name: &dyn Fn(u32) -> String) {
         p.spawn(spaced(6)).with_children(|p| {
             p.spawn(row(6)).with_children(|p| {
                 p.spawn(cell(22.0))
-                    .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED, format!("{}", i + 1)));
+                    .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED(), format!("{}", i + 1)));
                 label(p, f, name(id));
             });
             p.spawn(row(4)).with_children(|p| {
@@ -3507,7 +3513,7 @@ fn table(p: P, g: &Game, f: &Fonts) {
             for (i, s) in scorers.iter().take(10).enumerate() {
                 p.spawn(row(10)).with_children(|p| {
                     p.spawn(cell(22.0))
-                        .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED, (i + 1).to_string()));
+                        .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED(), (i + 1).to_string()));
                     p.spawn(Node {
                         flex_grow: 1.0,
                         ..col(0)
@@ -3516,7 +3522,7 @@ fn table(p: P, g: &Game, f: &Fonts) {
                         player_link(p, f, s.jogador.0, &s.nome);
                         label(p, f, s.nome_clube.clone());
                     });
-                    txt(p, &f.mono, 15.0, ui::ACCENT, s.gols.to_string());
+                    txt(p, &f.mono, 15.0, ui::ACCENT(), s.gols.to_string());
                 });
             }
         });
@@ -3547,10 +3553,10 @@ fn career(p: P, g: &Game, f: &Fonts) {
             overline(p, f, "Reputação");
             p.spawn(row(10)).with_children(|p| {
                 let r = format!("{},{}", rep / 1000, (rep % 1000) / 100);
-                txt(p, &f.mono, 40.0, ui::TEXT, r);
+                txt(p, &f.mono, 40.0, ui::TEXT(), r);
                 label(p, f, "de 10");
             });
-            ui::meter(p, (rep / 100).min(100) as u8, ui::ACCENT);
+            ui::meter(p, (rep / 100).min(100) as u8, ui::ACCENT());
             label(
                 p,
                 f,
@@ -3574,7 +3580,7 @@ fn career(p: P, g: &Game, f: &Fonts) {
                 kv(p, f, "Multa para sair", ui::money(m.0));
             }
             if v.exclusividade_ativa {
-                pill(p, f, "Exclusividade", ui::WARN);
+                pill(p, f, "Exclusividade", ui::WARN());
             }
         });
     });
@@ -3675,7 +3681,7 @@ fn vacancies_card(p: P, c: &Career, f: &Fonts) {
         for (id, nome, selecao, desde) in vagas.iter().take(10) {
             p.spawn(row(10)).with_children(|p| {
                 if *selecao {
-                    pill(p, f, "Seleção", ui::WARN);
+                    pill(p, f, "Seleção", ui::WARN());
                 }
                 browse::club_link(p, f, *id, nome);
                 label(p, f, format!("vaga desde {desde}"));
@@ -3732,14 +3738,14 @@ fn awards_card(p: P, c: &Career, f: &Fonts) {
             for t in h.decadas.iter().flat_map(|d| &d.temporadas) {
                 for nome in &t.titulos {
                     p.spawn(row(8)).with_children(|p| {
-                        pill(p, f, "Título", ui::ACCENT);
+                        pill(p, f, "Título", ui::ACCENT());
                         strong(p, f, format!("{nome} {}", t.temporada));
                     });
                 }
             }
             for a in meus.iter().take(12) {
                 p.spawn(row(8)).with_children(|p| {
-                    pill(p, f, "Troféu", ui::WARN);
+                    pill(p, f, "Troféu", ui::WARN());
                     strong(p, f, award_line(a));
                 });
             }
@@ -3779,7 +3785,7 @@ fn attrs_card(p: P, c: &Career, f: &Fonts) {
                 _ => "Negociação",
             };
             kv(p, f, nome, format!("{v} / 20"));
-            ui::meter(p, v.saturating_mul(5), ui::ACCENT);
+            ui::meter(p, v.saturating_mul(5), ui::ACCENT());
         }
         label(
             p,
@@ -3804,7 +3810,7 @@ fn license_card(p: P, c: &Career, f: &Fonts) {
         overline(p, f, "Licença");
         kv(p, f, "Nível", nome(l).to_owned());
         if suspensa {
-            pill(p, f, "Suspensa: taxa anual em atraso", ui::WARN);
+            pill(p, f, "Suspensa: taxa anual em atraso", ui::WARN());
             label(p, f, "Até pagar, as propostas consideram o nível abaixo.");
         }
         match (curso, l.proxima()) {
@@ -3830,7 +3836,7 @@ fn wealth_card(p: P, c: &Career, f: &Fonts) {
     let w = c.wealth();
     sized_card(p, grow()).with_children(|p| {
         overline(p, f, "Patrimônio");
-        txt(p, &f.mono, 28.0, ui::TEXT, ui::money(w.balance.0));
+        txt(p, &f.mono, 28.0, ui::TEXT(), ui::money(w.balance.0));
         if w.seasons.is_empty() {
             label(
                 p,
@@ -3901,7 +3907,7 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
                 ),
             );
             if m.derby {
-                pill(p, f, "CLÁSSICO", ui::ACCENT);
+                pill(p, f, "CLÁSSICO", ui::ACCENT());
             }
         });
         p.spawn(row(8)).with_children(|p| {
@@ -3916,7 +3922,7 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
             p,
             &f.bold,
             15.0,
-            ui::WARN,
+            ui::WARN(),
             format!("Escalação inválida: {reason}"),
         );
     }
@@ -3953,7 +3959,7 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
                         p.spawn(row(8)).with_children(|p| {
                             strong(p, f, side.club.name.clone());
                             if side.is_user {
-                                pill(p, f, "Você", ui::ACCENT);
+                                pill(p, f, "Você", ui::ACCENT());
                             }
                         });
                         let info = format!(
@@ -3971,9 +3977,9 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
                     for r in side.form.results.iter().rev().take(5) {
                         use uaifoot_engine::dto::FormOutcomeDto as O;
                         let (s, color) = match r.outcome {
-                            O::Win => ("V", ui::ACCENT),
-                            O::Draw => ("E", ui::MUTED),
-                            O::Loss => ("D", ui::DANGER),
+                            O::Win => ("V", ui::ACCENT()),
+                            O::Draw => ("E", ui::MUTED()),
+                            O::Loss => ("D", ui::DANGER()),
                         };
                         pill(p, f, s, color);
                     }
@@ -3982,7 +3988,7 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
                     p.spawn(spaced(8)).with_children(|p| {
                         p.spawn(row(8)).with_children(|p| {
                             p.spawn(cell(44.0))
-                                .with_children(|p| pill(p, f, pl.player.pos.clone(), ui::MUTED));
+                                .with_children(|p| pill(p, f, pl.player.pos.clone(), ui::MUTED()));
                             player_link(p, f, pl.player.id, &pl.player.name);
                         });
                         badge(p, f, pl.overall);
@@ -4070,27 +4076,27 @@ fn event_text(e: &MatchEventDto) -> Option<(String, Color)> {
                 Some(a) => format!("GOL! {who} ({club}), assistência de {a}"),
                 None => format!("GOL! {who} ({club})"),
             },
-            ui::ACCENT,
+            ui::ACCENT(),
         ),
-        "golContraMarcado" => (format!("Gol contra de {who} ({club})"), ui::ACCENT),
-        "chuteDado" => (format!("{who} finaliza ({club})"), ui::TEXT),
-        "defesaDificilFeita" => (format!("Defesaça de {who}!"), ui::INFO),
-        "cartaoAmarelo" => (format!("Amarelo para {who} ({club})"), ui::WARN),
-        "cartaoVermelho" => (format!("Vermelho! {who} ({club}) expulso"), ui::DANGER),
-        "escanteioConquistado" => (format!("Escanteio para o {club}"), ui::MUTED),
-        "impedimentoMarcado" => (format!("Impedimento de {who}"), ui::MUTED),
-        "atendimentoMedico" => (format!("{who} recebe atendimento"), ui::WARN),
-        "jogadorLesionado" => (format!("{who} se machuca ({club})"), ui::DANGER),
-        "decisaoRevisada" => (format!("VAR revisa o lance de {who}"), ui::INFO),
+        "golContraMarcado" => (format!("Gol contra de {who} ({club})"), ui::ACCENT()),
+        "chuteDado" => (format!("{who} finaliza ({club})"), ui::TEXT()),
+        "defesaDificilFeita" => (format!("Defesaça de {who}!"), ui::INFO()),
+        "cartaoAmarelo" => (format!("Amarelo para {who} ({club})"), ui::WARN()),
+        "cartaoVermelho" => (format!("Vermelho! {who} ({club}) expulso"), ui::DANGER()),
+        "escanteioConquistado" => (format!("Escanteio para o {club}"), ui::MUTED()),
+        "impedimentoMarcado" => (format!("Impedimento de {who}"), ui::MUTED()),
+        "atendimentoMedico" => (format!("{who} recebe atendimento"), ui::WARN()),
+        "jogadorLesionado" => (format!("{who} se machuca ({club})"), ui::DANGER()),
+        "decisaoRevisada" => (format!("VAR revisa o lance de {who}"), ui::INFO()),
         "substituicaoFeita" => {
             let entra = e
                 .other_name
                 .as_ref()
                 .map(|o| format!(", entra {o}"))
                 .unwrap_or_default();
-            (format!("Troca no {club}: sai {who}{entra}"), ui::INFO)
+            (format!("Troca no {club}: sai {who}{entra}"), ui::INFO())
         }
-        "penaltiMarcado" => (format!("Pênalti para o {club}!"), ui::WARN),
+        "penaltiMarcado" => (format!("Pênalti para o {club}!"), ui::WARN()),
         _ => return None,
     })
 }
@@ -4117,8 +4123,8 @@ fn scoreboard(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto, minute: String) {
             border: UiRect::bottom(px(1)),
             ..default()
         },
-        BackgroundColor(ui::SURFACE),
-        BorderColor::all(ui::BORDER),
+        BackgroundColor(ui::SURFACE()),
+        BorderColor::all(ui::BORDER()),
     ))
     .with_children(|p| {
         let name = |p: P, s: &LiveSideDto, right: bool| {
@@ -4151,14 +4157,14 @@ fn scoreboard(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto, minute: String) {
                     ..col(2)
                 })
                 .with_children(|p| {
-                    let color = if s.is_user { ui::ACCENT } else { ui::TEXT };
+                    let color = if s.is_user { ui::ACCENT() } else { ui::TEXT() };
                     txt(p, &f.display, 20.0, color, s.club.name.clone());
                     if s.is_user {
-                        txt(p, &f.bold, 11.0, ui::ACCENT, "VOCÊ");
+                        txt(p, &f.bold, 11.0, ui::ACCENT(), "VOCÊ");
                     }
                     if !s.sent_off.is_empty() {
                         let t = format!("{} expulso(s)", s.sent_off.len());
-                        txt(p, &f.bold, 11.0, ui::DANGER, t);
+                        txt(p, &f.bold, 11.0, ui::DANGER(), t);
                     }
                 });
                 if !right {
@@ -4183,10 +4189,10 @@ fn scoreboard(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto, minute: String) {
                 p,
                 &f.mono,
                 44.0,
-                ui::TEXT,
+                ui::TEXT(),
                 format!("{} x {}", u.home.goals, u.away.goals),
             );
-            txt(p, &f.bold, 14.0, ui::ACCENT, minute);
+            txt(p, &f.bold, 14.0, ui::ACCENT(), minute);
         });
         name(p, &u.away, true);
     });
@@ -4256,7 +4262,7 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
                 let (fill, edge) = (ui::hex(&kit.0), ui::hex(&kit.1));
                 for (idx, pos) in pt.pos[side].iter().enumerate() {
                     let (bg, ink) = if pt.is_keeper((side, idx)) {
-                        (ui::WARN, Color::BLACK)
+                        (ui::WARN(), Color::BLACK)
                     } else {
                         (fill, ui::ink_on(fill))
                     };
@@ -4342,10 +4348,12 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
             GlobalZIndex(3),
         ))
         .with_children(|p| {
-            for i in 0..36 {
+            // menos movimento (NFR-5): sem confete
+            let pieces = if g.prefs.reduce_motion { 0 } else { 36 };
+            for i in 0..pieces {
                 let kit = [&hc.0, &hc.1, &ac.0, &ac.1];
                 let color = if i % 5 == 0 {
-                    ui::WARN
+                    ui::WARN()
                 } else {
                     ui::hex(kit[i % 4])
                 };
@@ -4389,7 +4397,7 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
                     border_radius: BorderRadius::all(px(10)),
                     ..default()
                 },
-                BackgroundColor(ui::BG.with_alpha(0.88)),
+                BackgroundColor(ui::BG().with_alpha(0.88)),
                 BorderColor::all(*color),
                 GlobalZIndex(3),
             ))
@@ -4418,9 +4426,9 @@ fn stats(p: P, f: &Fonts, m: &MatchLiveDto) {
             ("Faltas", h.fouls.to_string(), a.fouls.to_string()),
         ] {
             p.spawn(spaced(8)).with_children(|p| {
-                txt(p, &f.mono, 14.0, ui::TEXT, x);
+                txt(p, &f.mono, 14.0, ui::TEXT(), x);
                 label(p, f, k);
-                txt(p, &f.mono, 14.0, ui::TEXT, y);
+                txt(p, &f.mono, 14.0, ui::TEXT(), y);
             });
         }
     });
@@ -4451,7 +4459,7 @@ fn ticker_live(p: P, f: &Fonts, m: &MatchLiveDto, n: usize) {
             let alpha = 1.0 - i as f32 * 0.1;
             p.spawn(row(10)).with_children(|p| {
                 p.spawn(cell(36.0))
-                    .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED.with_alpha(alpha), min));
+                    .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED().with_alpha(alpha), min));
                 let font = if i == 0 { &f.bold } else { &f.regular };
                 txt(p, font, 15.0, color.with_alpha(alpha), t);
             });
@@ -4481,15 +4489,15 @@ fn round_scores(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto, n: usize) {
                     justify_content: JustifyContent::End,
                     ..default()
                 })
-                .with_children(|p| txt(p, &f.regular, 13.0, ui::TEXT, o.home.club.name.clone()));
+                .with_children(|p| txt(p, &f.regular, 13.0, ui::TEXT(), o.home.club.name.clone()));
                 let score = format!("{} x {}", o.home.goals, o.away.goals);
-                txt(p, &f.mono, 13.0, ui::ACCENT, score);
+                txt(p, &f.mono, 13.0, ui::ACCENT(), score);
                 p.spawn(Node {
                     flex_grow: 1.0,
                     flex_basis: px(0),
                     ..default()
                 })
-                .with_children(|p| txt(p, &f.regular, 13.0, ui::TEXT, o.away.club.name.clone()));
+                .with_children(|p| txt(p, &f.regular, 13.0, ui::TEXT(), o.away.club.name.clone()));
             });
         }
     });
@@ -4557,7 +4565,7 @@ fn live(p: P, g: &Game, f: &Fonts) {
                                 p,
                                 &f.mono,
                                 12.0,
-                                ui::MUTED,
+                                ui::MUTED(),
                                 format!("{} · {local}", minute_text(&m)),
                             );
                         });
@@ -4614,8 +4622,8 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
             border: UiRect::bottom(px(1)),
             ..spaced(12)
         },
-        BackgroundColor(ui::SURFACE),
-        BorderColor::all(ui::BORDER),
+        BackgroundColor(ui::SURFACE()),
+        BorderColor::all(ui::BORDER()),
     ))
     .with_children(|p| {
         p.spawn(Node {
@@ -4625,10 +4633,10 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
         })
         .with_children(|p| {
             if !g.compact {
-                txt(p, &f.mono, 18.0, ui::TEXT, "UaiFoot");
-                pill(p, f, m.competition_name.clone(), ui::MUTED);
+                txt(p, &f.mono, 18.0, ui::TEXT(), "UaiFoot");
+                pill(p, f, m.competition_name.clone(), ui::MUTED());
                 if m.user_match.derby {
-                    pill(p, f, "CLÁSSICO", ui::ACCENT);
+                    pill(p, f, "CLÁSSICO", ui::ACCENT());
                 }
             }
         });
@@ -4639,8 +4647,8 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                 border_radius: BorderRadius::all(px(12)),
                 ..row(14)
             },
-            BackgroundColor(ui::BG),
-            BorderColor::all(ui::BORDER),
+            BackgroundColor(ui::BG()),
+            BorderColor::all(ui::BORDER()),
         ))
         .insert(Node {
             padding: UiRect::axes(px(16), px(6)),
@@ -4653,14 +4661,14 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
             for (i, s) in [&u.home, &u.away].into_iter().enumerate() {
                 if i == 1 {
                     let score = format!("{}  -  {}", u.home.goals, u.away.goals);
-                    txt(p, &f.mono, 30.0, ui::TEXT, score);
+                    txt(p, &f.mono, 30.0, ui::TEXT(), score);
                 }
                 let draw = |p: P| {
                     p.spawn(col(0)).with_children(|p| {
-                        let color = if s.is_user { ui::ACCENT } else { ui::TEXT };
+                        let color = if s.is_user { ui::ACCENT() } else { ui::TEXT() };
                         txt(p, &f.bold, 16.0, color, s.club.name.clone());
                         if s.is_user {
-                            txt(p, &f.bold, 10.0, ui::ACCENT, "VOCÊ");
+                            txt(p, &f.bold, 10.0, ui::ACCENT(), "VOCÊ");
                         }
                     });
                 };
@@ -4686,7 +4694,7 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                     );
                 }
             }
-            pill(p, f, minute_text(m), ui::ACCENT);
+            pill(p, f, minute_text(m), ui::ACCENT());
         });
         p.spawn(Node {
             flex_grow: 1.0,
@@ -4736,7 +4744,7 @@ fn live_tabs(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
             border: UiRect::bottom(px(1)),
             ..row(8)
         },
-        BorderColor::all(ui::BORDER),
+        BorderColor::all(ui::BORDER()),
     ))
     .with_children(|p| {
         let k = |on| if on { Kind::ChipOn } else { Kind::Chip };
@@ -4773,7 +4781,7 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
         ..row(6)
     })
     .with_children(|p| {
-        txt(p, &f.bold, 11.0, ui::MUTED, "POSTURA:");
+        txt(p, &f.bold, 11.0, ui::MUTED(), "POSTURA:");
         let keys = [
             KeyCode::KeyQ,
             KeyCode::KeyW,
@@ -4798,7 +4806,7 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
             );
         }
         p.spawn(cell(10.0));
-        txt(p, &f.bold, 11.0, ui::MUTED, "FORMAÇÃO:");
+        txt(p, &f.bold, 11.0, ui::MUTED(), "FORMAÇÃO:");
         for fm in team.formations.iter().take(5) {
             let kind = if *fm == team.formation_id {
                 Kind::ChipOn
@@ -4821,7 +4829,7 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
                 Some((KeyCode::KeyT, "T")),
             );
         } else {
-            pill(p, f, t, ui::MUTED);
+            pill(p, f, t, ui::MUTED());
         }
     });
 }
@@ -4849,7 +4857,7 @@ fn stat_boxes(p: P, f: &Fonts, m: &MatchLiveDto) {
             )
             .with_children(|p| {
                 label(p, f, k);
-                txt(p, &f.mono, 18.0, ui::TEXT, format!("{x} - {y}"));
+                txt(p, &f.mono, 18.0, ui::TEXT(), format!("{x} - {y}"));
             });
         }
     });
@@ -4876,7 +4884,7 @@ fn all_games(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                     ..row(10)
                 },
                 BackgroundColor(if mine {
-                    ui::ACCENT.with_alpha(0.12)
+                    ui::ACCENT().with_alpha(0.12)
                 } else {
                     Color::NONE
                 }),
@@ -4890,7 +4898,7 @@ fn all_games(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                     ..row(8)
                 })
                 .with_children(|p| {
-                    txt(p, font, 15.0, ui::TEXT, o.home.club.name.clone());
+                    txt(p, font, 15.0, ui::TEXT(), o.home.club.name.clone());
                     crest(
                         p,
                         f,
@@ -4903,7 +4911,7 @@ fn all_games(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                     p,
                     &f.mono,
                     16.0,
-                    ui::ACCENT,
+                    ui::ACCENT(),
                     format!("{} - {}", o.home.goals, o.away.goals),
                 );
                 p.spawn(Node {
@@ -4919,10 +4927,11 @@ fn all_games(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                         &c.club_colors(o.away.club.id),
                         22.0,
                     );
-                    txt(p, font, 15.0, ui::TEXT, o.away.club.name.clone());
+                    txt(p, font, 15.0, ui::TEXT(), o.away.club.name.clone());
                 });
-                p.spawn(cell(48.0))
-                    .with_children(|p| txt(p, &f.mono, 12.0, ui::MUTED, format!("{}'", o.minute)));
+                p.spawn(cell(48.0)).with_children(|p| {
+                    txt(p, &f.mono, 12.0, ui::MUTED(), format!("{}'", o.minute))
+                });
             });
         }
     });
@@ -4934,7 +4943,7 @@ fn live_table(p: P, c: &Career, f: &Fonts) {
     sized_card(p, card_node()).with_children(|p| {
         p.spawn(spaced(8)).with_children(|p| {
             overline(p, f, "Classificação ao vivo");
-            txt(p, &f.bold, 11.0, ui::ACCENT, "EM TEMPO REAL");
+            txt(p, &f.bold, 11.0, ui::ACCENT(), "EM TEMPO REAL");
         });
         let head = [
             ("#", 26.0),
@@ -5027,9 +5036,9 @@ fn halftime(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
                     strong(p, f, t);
                     for r in h.reactions.iter().filter(|r| r.effect_percent != 0).take(4) {
                         let color = if r.effect_percent > 0 {
-                            ui::ACCENT
+                            ui::ACCENT()
                         } else {
-                            ui::DANGER
+                            ui::DANGER()
                         };
                         let t = format!("{} ({:+}%)", r.player_name, r.effect_percent);
                         txt(p, &f.regular, 14.0, color, t);
@@ -5090,7 +5099,7 @@ fn halftime(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
                     space,
                 );
             } else {
-                pill(p, f, "Dê a preleção para seguir ao 2º tempo", ui::MUTED);
+                pill(p, f, "Dê a preleção para seguir ao 2º tempo", ui::MUTED());
             }
         });
     });
@@ -5115,9 +5124,9 @@ fn post_match(p: P, g: &Game, f: &Fonts) {
     let u = &m.user_match;
     let (mine, theirs) = user_goals(&m);
     let (verdict, color) = match mine.cmp(&theirs) {
-        std::cmp::Ordering::Greater => ("Vitória", ui::ACCENT),
-        std::cmp::Ordering::Less => ("Derrota", ui::DANGER),
-        std::cmp::Ordering::Equal => ("Empate", ui::MUTED),
+        std::cmp::Ordering::Greater => ("Vitória", ui::ACCENT()),
+        std::cmp::Ordering::Less => ("Derrota", ui::DANGER()),
+        std::cmp::Ordering::Equal => ("Empate", ui::MUTED()),
     };
     let mine_ids: Vec<u32> = c
         .squad()
@@ -5184,7 +5193,7 @@ fn post_match(p: P, g: &Game, f: &Fonts) {
                         any = true;
                         let og = if gl.own_goal { " (contra)" } else { "" };
                         p.spawn(row(6)).with_children(|p| {
-                            txt(p, &f.mono, 14.0, ui::ACCENT, format!("{}'", gl.minute));
+                            txt(p, &f.mono, 14.0, ui::ACCENT(), format!("{}'", gl.minute));
                             player_link(p, f, gl.player_id, &gl.player_name);
                             label(p, f, format!("{og} — {}", s.club.name));
                         });
@@ -5207,8 +5216,8 @@ fn post_match(p: P, g: &Game, f: &Fonts) {
             border: UiRect::top(px(1)),
             ..default()
         },
-        BackgroundColor(ui::SURFACE),
-        BorderColor::all(ui::BORDER),
+        BackgroundColor(ui::SURFACE()),
+        BorderColor::all(ui::BORDER()),
     ))
     .with_children(|p| button(p, f, Kind::Primary, "Continuar", Action::AfterMatch, space));
 }
@@ -5254,9 +5263,9 @@ fn rating_row(p: P, f: &Fonts, n: &uaifoot_engine::PlayerRatingView, open: bool)
         p.spawn(row(6)).with_children(|p| {
             player_link(p, f, id, &n.nome);
             if n.is_man_of_the_match {
-                pill(p, f, "Craque do jogo", ui::WARN);
+                pill(p, f, "Craque do jogo", ui::WARN());
             } else if n.half_stars.is_some_and(|h| h >= 16) {
-                pill(p, f, "Seleção da rodada", ui::INFO);
+                pill(p, f, "Seleção da rodada", ui::INFO());
             }
         });
         let s = n.half_stars.map_or("s/n".into(), stars);
@@ -5272,7 +5281,7 @@ fn rating_row(p: P, f: &Fonts, n: &uaifoot_engine::PlayerRatingView, open: bool)
             border: UiRect::left(px(2)),
             ..col(2)
         },
-        BorderColor::all(ui::BORDER),
+        BorderColor::all(ui::BORDER()),
     ))
     .with_children(|p| {
         if n.half_stars.is_none() {
@@ -5295,9 +5304,9 @@ fn rating_row(p: P, f: &Fonts, n: &uaifoot_engine::PlayerRatingView, open: bool)
                 };
                 label(p, f, t);
                 let color = if it.points_centesimos < 0 {
-                    ui::DANGER
+                    ui::DANGER()
                 } else {
-                    ui::ACCENT
+                    ui::ACCENT()
                 };
                 txt(p, &f.mono, 13.0, color, signed_cents(it.points_centesimos));
             });
@@ -5426,7 +5435,7 @@ fn season_end(p: P, g: &Game, f: &Fonts) {
 fn dismissal(p: P, _g: &Game, f: &Fonts) {
     centered(p).with_children(|p| {
         overline(p, f, "Fim da linha");
-        txt(p, &f.mono, 48.0, ui::DANGER, "Você foi demitido");
+        txt(p, &f.mono, 48.0, ui::DANGER(), "Você foi demitido");
         body(
             p,
             f,
@@ -5480,7 +5489,7 @@ fn matches(p: P, g: &Game, f: &Fonts) {
         for (date, comp, m) in rows {
             p.spawn(row(14)).with_children(|p| {
                 p.spawn(cell(64.0))
-                    .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED, short_date(&date)));
+                    .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED(), short_date(&date)));
                 p.spawn(cell(230.0))
                     .with_children(|p| browse::comp_link(p, c, f, &comp));
                 let score = m.score.map_or("—".into(), |[a, b]| format!("{a} x {b}"));
@@ -5490,7 +5499,7 @@ fn matches(p: P, g: &Game, f: &Fonts) {
                 })
                 .with_children(|p| {
                     browse::club_link(p, f, m.home.id, &m.home.name);
-                    txt(p, &f.mono, 15.0, ui::ACCENT, score);
+                    txt(p, &f.mono, 15.0, ui::ACCENT(), score);
                     browse::club_link(p, f, m.away.id, &m.away.name);
                 });
             });
@@ -5535,7 +5544,7 @@ fn coaches(p: P, g: &Game, f: &Fonts) {
         sort_head(p, g, f, standing_node(), &head);
         for x in list {
             let bg = if x.me {
-                ui::ACCENT.with_alpha(0.13)
+                ui::ACCENT().with_alpha(0.13)
             } else {
                 Color::NONE
             };
@@ -5552,7 +5561,7 @@ fn coaches(p: P, g: &Game, f: &Fonts) {
                     };
                     for (t, w) in [(pos, 34.0), (delta, 34.0)] {
                         p.spawn(cell(w))
-                            .with_children(|p| txt(p, &f.regular, 14.0, ui::TEXT, t));
+                            .with_children(|p| txt(p, &f.regular, 14.0, ui::TEXT(), t));
                     }
                     p.spawn(cell(0.0)).with_children(|p| {
                         browse::small_link(p, f, &x.name, Action::OpenCoach(x.id));
@@ -5573,7 +5582,7 @@ fn coaches(p: P, g: &Game, f: &Fonts) {
                     };
                     for (t, w) in [(rep, 54.0), (sal, 120.0)] {
                         p.spawn(cell(w))
-                            .with_children(|p| txt(p, &f.regular, 14.0, ui::TEXT, t));
+                            .with_children(|p| txt(p, &f.regular, 14.0, ui::TEXT(), t));
                     }
                 });
         }
@@ -5607,7 +5616,7 @@ fn national(p: P, g: &Game, f: &Fonts) {
                 let pct = (u32::from(n.reputacao_atual) * 100
                     / u32::from(n.reputacao_exigida.max(1)))
                 .min(100);
-                ui::meter(p, pct as u8, ui::ACCENT);
+                ui::meter(p, pct as u8, ui::ACCENT());
                 label(
                     p,
                     f,
@@ -5617,7 +5626,7 @@ fn national(p: P, g: &Game, f: &Fonts) {
                     ),
                 );
                 if n.cargo_ocupado {
-                    txt(p, &f.bold, 14.0, ui::WARN, "O cargo está ocupado agora.");
+                    txt(p, &f.bold, 14.0, ui::WARN(), "O cargo está ocupado agora.");
                 }
                 if let Some(o) = n.ocupante.filter(|o| !o.usuario)
                     && let Some(v) = c.coach_sheet(o.tecnico)
@@ -5659,9 +5668,45 @@ const EVENT_KINDS: [(EventKind, &str); 10] = [
 
 fn settings(p: P, g: &Game, f: &Fonts) {
     use uaifoot_engine::OpcaoAjustavel as O;
+    title_mono(p, f, "Configurações");
+    let pr = g.prefs;
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, "Aparência e acessibilidade");
+        label(p, f, "Valem para este aparelho, em qualquer carreira.");
+        body(p, f, "Tema");
+        let items = [(false, "Escuro", !pr.light), (true, "Claro", pr.light)];
+        chips(p, f, &items, |light, _| {
+            Action::Prefs(crate::career::Prefs { light, ..pr })
+        });
+        body(p, f, "Tamanho da fonte");
+        let items = [
+            (90, "Pequena"),
+            (100, "Normal"),
+            (115, "Grande"),
+            (130, "Muito grande"),
+        ]
+        .map(|(v, n)| (v, n, pr.font_pct == v));
+        chips(p, f, &items, |font_pct, _| {
+            Action::Prefs(crate::career::Prefs { font_pct, ..pr })
+        });
+        body(p, f, "Movimento");
+        let items = [
+            (false, "Normal", !pr.reduce_motion),
+            (
+                true,
+                "Reduzido (sem confete nem transições)",
+                pr.reduce_motion,
+            ),
+        ];
+        chips(p, f, &items, |reduce_motion, _| {
+            Action::Prefs(crate::career::Prefs {
+                reduce_motion,
+                ..pr
+            })
+        });
+    });
     let Some(c) = &g.career else { return };
     let Some(o) = c.settings() else { return };
-    title_mono(p, f, "Configurações");
     sized_card(p, card_node()).with_children(|p| {
         overline(p, f, "Nível de caos");
         label(

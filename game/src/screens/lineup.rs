@@ -159,7 +159,7 @@ pub fn pitch(
             ))
             .with_children(|p| {
                 let (ring, w) = if is_picked {
-                    (ui::WARN, 4)
+                    (ui::WARN(), 4)
                 } else {
                     (Color::WHITE.with_alpha(0.85), 2)
                 };
@@ -203,9 +203,9 @@ pub fn pitch(
                     .to_owned();
                 txt(p, &f.bold, 13.0, Color::WHITE, short);
                 let (s, color) = if slot.loss_percent > 0 {
-                    (format!("{} −{}%", slot.pos, slot.loss_percent), ui::WARN)
+                    (format!("{} −{}%", slot.pos, slot.loss_percent), ui::WARN())
                 } else {
-                    (slot.pos.clone(), ui::TEXT)
+                    (slot.pos.clone(), ui::TEXT())
                 };
                 txt(p, &f.mono, 11.0, color, s);
                 if let Some((t, c)) = m.note {
@@ -228,9 +228,9 @@ pub fn bench_row(
     act: Action,
 ) {
     let bg = if picked {
-        ui::WARN.with_alpha(0.18)
+        ui::WARN().with_alpha(0.18)
     } else if star.is_some() {
-        ui::ACCENT.with_alpha(0.10)
+        ui::ACCENT().with_alpha(0.10)
     } else {
         Color::NONE
     };
@@ -243,7 +243,7 @@ pub fn bench_row(
         BackgroundColor(bg),
         ui::BtnStyle {
             idle: bg,
-            hover: ui::ELEVATED,
+            hover: ui::ELEVATED(),
         },
         bevy::picking::hover::Hovered::default(),
         act,
@@ -252,16 +252,16 @@ pub fn bench_row(
         p.spawn(spaced(8)).with_children(|p| {
             p.spawn(row(8)).with_children(|p| {
                 p.spawn(cell(40.0))
-                    .with_children(|p| pill(p, f, pl.pos.clone(), ui::MUTED));
-                txt(p, &f.regular, 15.0, ui::TEXT, pl.name.clone());
+                    .with_children(|p| pill(p, f, pl.pos.clone(), ui::MUTED()));
+                txt(p, &f.regular, 15.0, ui::TEXT(), pl.name.clone());
                 if pl.block.is_some() {
-                    txt(p, &f.bold, 11.0, ui::DANGER, "indisponível");
+                    txt(p, &f.bold, 11.0, ui::DANGER(), "indisponível");
                 }
             });
             txt(p, &f.mono, 12.0, tone(pl.condition), right);
         });
         if let Some(s) = star {
-            txt(p, &f.bold, 12.0, ui::ACCENT, format!("Auxiliar: {s}"));
+            txt(p, &f.bold, 12.0, ui::ACCENT(), format!("Auxiliar: {s}"));
         }
     });
 }
@@ -287,10 +287,10 @@ pub fn suggestion_card(
                         p,
                         &f.bold,
                         14.0,
-                        ui::TEXT,
+                        ui::TEXT(),
                         format!("{} ⇄ {}", name(s.out), name(s.inn)),
                     );
-                    txt(p, &f.regular, 13.0, ui::WARN, s.reason.clone());
+                    txt(p, &f.regular, 13.0, ui::WARN(), s.reason.clone());
                 });
                 button(p, f, Kind::Chip, "Trocar", act(s), None);
             });
@@ -305,7 +305,7 @@ pub fn live_board(p: P, g: &Game, f: &Fonts, team: &LiveTeamDto, out: Option<u32
         .career
         .as_ref()
         .and_then(|c| c.my_club().map(|id| ui::hex(&c.club_colors(id.0).0)))
-        .unwrap_or(ui::ACCENT);
+        .unwrap_or(ui::ACCENT());
     let on: Vec<_> = team
         .players
         .iter()
@@ -380,7 +380,7 @@ pub fn live_board(p: P, g: &Game, f: &Fonts, team: &LiveTeamDto, out: Option<u32
                     p,
                     f,
                     format!("Trocas {}/{}", s.used, s.max),
-                    if can { ui::ACCENT } else { ui::DANGER },
+                    if can { ui::ACCENT() } else { ui::DANGER() },
                 );
             });
             if let Some(i) = team.injury.as_ref().filter(|_| injured.is_some()) {
@@ -410,7 +410,7 @@ pub fn live_board(p: P, g: &Game, f: &Fonts, team: &LiveTeamDto, out: Option<u32
                     &|pl| {
                         let cond = pl.condition;
                         let note = if sugs.iter().any(|s| s.out == pl.id) {
-                            (format!("{cond}% · trocar?"), ui::WARN)
+                            (format!("{cond}% · trocar?"), ui::WARN())
                         } else {
                             (format!("{cond}%"), tone(cond))
                         };

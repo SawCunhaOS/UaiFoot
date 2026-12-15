@@ -158,6 +158,63 @@ pub fn list_saves() -> Vec<SaveSlot> {
     out
 }
 
+/// Preferencias do aparelho (nao do save): tema claro, fonte em % e menos
+/// movimento. Arquivo `prefs.txt` em [`data_dir`], uma `chave=valor` por linha.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Prefs {
+    pub light: bool,
+    pub font_pct: u32,
+    pub reduce_motion: bool,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Self {
+            light: false,
+            font_pct: 100,
+            reduce_motion: false,
+        }
+    }
+}
+
+impl Prefs {
+    fn path() -> PathBuf {
+        data_dir().join("prefs.txt")
+    }
+
+    pub fn parse(text: &str) -> Self {
+        let mut p = Self::default();
+        for (k, v) in text.lines().filter_map(|l| l.split_once('=')) {
+            match k.trim() {
+                "tema" => p.light = v.trim() == "claro",
+                "fonte" => p.font_pct = v.trim().parse().unwrap_or(100),
+                "movimento" => p.reduce_motion = v.trim() == "reduzido",
+                _ => {}
+            }
+        }
+        p
+    }
+
+    pub fn load() -> Self {
+        fs::read_to_string(Self::path()).map_or_else(|_| Self::default(), |t| Self::parse(&t))
+    }
+
+    pub fn save(&self) -> Res<()> {
+        let text = format!(
+            "tema={}\nfonte={}\nmovimento={}\n",
+            if self.light { "claro" } else { "escuro" },
+            self.font_pct,
+            if self.reduce_motion {
+                "reduzido"
+            } else {
+                "normal"
+            }
+        );
+        fs::create_dir_all(data_dir()).map_err(err)?;
+        fs::write(Self::path(), text).map_err(err)
+    }
+}
+
 pub fn has_save() -> bool {
     !list_saves().is_empty()
 }
@@ -913,6 +970,20 @@ impl Career {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preferencias_leem_o_que_gravam_e_ignoram_lixo() {
+        let p = Prefs::parse("tema=claro\nfonte=115\nmovimento=reduzido\nlixo\n");
+        assert_eq!(
+            p,
+            Prefs {
+                light: true,
+                font_pct: 115,
+                reduce_motion: true
+            }
+        );
+        assert_eq!(Prefs::parse(""), Prefs::default());
+    }
 
     /// Uma temporada inteira pelo caminho do jogador: aceita a primeira
     /// proposta, joga cada partida minuto a minuto (com preleção no intervalo)
