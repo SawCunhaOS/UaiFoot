@@ -376,6 +376,10 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 42 (Story 14.4): `World::historico_carreira` e
+/// `Command::RegistrarTemporadaCarreira`; o dourado foi regenerado de
+/// proposito.
+///
 /// Versao 41 (Stories 14.1 e 14.3): `EvolucaoRules` e `PremiosRules`,
 /// `World::premiacoes`, os comandos de evolucao e premio e os eventos de
 /// premio e Craque; o dourado foi regenerado de proposito.
