@@ -226,10 +226,6 @@ pub struct Mercado {
     /// `ComandosDoUsuario`.
     #[serde(default)]
     pub listados: BTreeMap<PlayerId, Listagem>,
-    /// Story 11.6: a lista de observados do usuário. Dono: etapa
-    /// `ComandosDoUsuario`.
-    #[serde(default)]
-    pub observados: BTreeSet<PlayerId>,
     /// Parcelas de transferências a pagar no dia 1. Dono: etapa `Market`.
     #[serde(default)]
     pub parcelas: Vec<Parcela>,
@@ -258,9 +254,7 @@ pub enum ComandoMercado {
     /// Grava os contratos (novos ou renovados).
     Contratos(Vec<(PlayerId, ContratoJogador)>),
     /// O contrato acabou: o atleta sai do clube e fica livre.
-    Liberar {
-        jogador: PlayerId,
-    },
+    Liberar { jogador: PlayerId },
     /// Abre o item na Caixa de entrada e guarda o assunto.
     AbrirItem {
         assunto: Assunto,
@@ -270,10 +264,7 @@ pub enum ComandoMercado {
     },
     /// O item foi tratado: sai do mapa (`arquivar`: ainda pendente, passa a
     /// expirado na opção padrão).
-    FecharItem {
-        item: InboxItemId,
-        arquivar: bool,
-    },
+    FecharItem { item: InboxItemId, arquivar: bool },
     /// Nova negociação, com o item da Caixa da `fase`, se houver.
     NovaOferta {
         oferta: Box<Oferta>,
@@ -287,22 +278,13 @@ pub enum ComandoMercado {
         item: Option<Fase>,
     },
     /// A negociação acabou (fechada, recusada ou desistida).
-    EncerrarOferta {
-        oferta: u32,
-    },
+    EncerrarOferta { oferta: u32 },
     /// O atleta muda de clube ou renova: contrato, caixa e recorde.
     Transferir(Box<Transferencia>),
     /// Paga as parcelas do mês.
     PagarParcelas,
     /// Bônus por jogo do dia, por clube.
-    Bonus {
-        clube: ClubId,
-        valor: Money,
-    },
-    Observar {
-        jogador: PlayerId,
-        sim: bool,
-    },
+    Bonus { clube: ClubId, valor: Money },
     Listar {
         jogador: PlayerId,
         listagem: Option<Listagem>,
@@ -325,7 +307,7 @@ impl ComandoMercado {
             Self::Transferir(t) => t.jogador.0,
             Self::PagarParcelas => 0,
             Self::Bonus { clube, .. } => clube.0,
-            Self::Observar { jogador, .. } | Self::Listar { jogador, .. } => jogador.0,
+            Self::Listar { jogador, .. } => jogador.0,
         }
     }
 }
@@ -559,14 +541,6 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoMercado) -> Result<(), 
         }
         ComandoMercado::Bonus { clube, valor } => {
             lancar(world, clube, Categoria::Folha, Money(-valor.0))?;
-        }
-        ComandoMercado::Observar { jogador, sim } => {
-            world.jogadores.get(jogador)?;
-            if sim {
-                world.mercado.observados.insert(jogador);
-            } else {
-                world.mercado.observados.remove(&jogador);
-            }
         }
         ComandoMercado::Listar { jogador, listagem } => match listagem {
             Some(l) => {

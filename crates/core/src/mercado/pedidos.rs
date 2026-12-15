@@ -15,7 +15,8 @@ use crate::{ClubId, Command, CoreError, Date, Money, PlayerId, World};
 /// O `postcard` grava o índice da variante no log de replay: só acrescente no fim.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum PedidoMercado {
-    /// Põe ou tira o atleta da lista de observados.
+    /// Põe ou tira o atleta da lista de observados (a mesma de
+    /// `PedidoClube::AlternarObservado`, em `Gestao::observados`).
     Observar { jogador: PlayerId, sim: bool },
     /// Proposta ao clube do atleta (ou, livre ou no pré-contrato, direto a
     /// ele).
@@ -222,8 +223,14 @@ pub fn comandos_do_pedido(world: &World, pedido: &PedidoMercado) -> Vec<Command>
     let r = regras(world);
     let c = |m| Command::Mercado(m);
     match *pedido {
+        // a lista é uma só, a da gestão (story 8-4): só alterna se mudar
         PedidoMercado::Observar { jogador, sim } => {
-            vec![c(ComandoMercado::Observar { jogador, sim })]
+            if world.gestao.observados.contains(&jogador) == sim {
+                return Vec::new();
+            }
+            vec![Command::Gestao(
+                crate::gestao::ComandoGestao::AlternarObservado { jogador },
+            )]
         }
         PedidoMercado::Propor {
             jogador,

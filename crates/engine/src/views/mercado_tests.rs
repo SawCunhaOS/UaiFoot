@@ -268,3 +268,25 @@ fn contratacoes_views_filter_the_search_and_list_the_open_negotiations() -> Test
     assert!(p.iter().any(|x| x.jogador == alvo && !x.recebida));
     Ok(())
 }
+
+#[test]
+fn the_market_observe_request_uses_the_single_gestao_list() -> TestResult {
+    let mut s = mercado_aberto()?;
+    let alvo: PlayerId = s.sim_state().world.clubes.get(ClubId(1))?.profissionais[0];
+    for _ in 0..2 {
+        s.send(UserCommand::Mercado(PedidoMercado::Observar {
+            jogador: alvo,
+            sim: true,
+        }))?;
+        dia(&mut s)?;
+        // pedir de novo não desmarca: o pedido diz o estado, não alterna
+        assert!(s.sim_state().world.gestao.observados.contains(&alvo));
+    }
+    s.send(UserCommand::Mercado(PedidoMercado::Observar {
+        jogador: alvo,
+        sim: false,
+    }))?;
+    dia(&mut s)?;
+    assert!(!s.sim_state().world.gestao.observados.contains(&alvo));
+    Ok(())
+}
