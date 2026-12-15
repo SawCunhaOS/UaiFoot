@@ -376,6 +376,10 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 41 (Stories 14.1 e 14.3): `EvolucaoRules` e `PremiosRules`,
+/// `World::premiacoes`, os comandos de evolucao e premio e os eventos de
+/// premio e Craque; o dourado foi regenerado de proposito.
+///
 /// Versao 40 (Story 14.2): curso e taxa pendente no `Patrimonio`,
 /// `LicencaRules`, `InboxKind::TaxaLicenca` e os comandos de licenca; o
 /// dourado foi regenerado de proposito.
