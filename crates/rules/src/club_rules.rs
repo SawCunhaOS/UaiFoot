@@ -56,7 +56,8 @@ impl Default for RegrasPatrocinio {
     fn default() -> Self {
         const MIL: i64 = 100_000;
         Self {
-            mensal: [3_000 * MIL, 1_500 * MIL, 500 * MIL, 1_000 * MIL],
+            // story 12.6: calibrado para ~20% da receita em todas as divisões
+            mensal: [800 * MIL, 400 * MIL, 150 * MIL, 250 * MIL],
             divisao_bps: [10_000, 3_500, 1_200, 500, 200],
             reputacao_bps_por_ponto: 50,
             reputacao_teto_bps: 5_000,

@@ -6,7 +6,7 @@ use uaifoot_core::{
 };
 
 /// As contas do core, para hosts e testes que não dependem dele.
-pub use uaifoot_core::gestao::financas;
+pub use uaifoot_core::gestao::{estadio, financas, patrocinio};
 
 /// Story 10.4: o plano de treino do clube e o efeito previsto no próximo jogo.
 #[derive(Clone, Debug, Eq, PartialEq)]
