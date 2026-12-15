@@ -3,6 +3,7 @@
 
 mod brasfoot;
 mod build;
+mod competitions;
 mod convert;
 mod fallback_png;
 mod generate;
@@ -246,6 +247,18 @@ fn run_brasfoot(args: &[String]) -> Result<()> {
         stats.assets_generated
     );
     print_problems(&dataset);
+    let total: BTreeSet<&String> = stats.simplified.values().flatten().collect();
+    println!("  Competicoes em formato simplificado: {}", total.len());
+    for (why, ids) in &stats.simplified {
+        let mostra: Vec<&str> = ids.iter().take(5).map(String::as_str).collect();
+        let resto = ids.len().saturating_sub(mostra.len());
+        let mais = if resto > 0 {
+            format!(" e mais {resto}")
+        } else {
+            String::new()
+        };
+        println!("    {why} ({}): {}{mais}", ids.len(), mostra.join(", "));
+    }
     Ok(())
 }
 

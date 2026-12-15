@@ -6,19 +6,25 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use uaifoot_pack::rules::{Calendario, CompetitionDef, DiaDoAno, MAX_CLUBES_LIGA};
+use uaifoot_pack::rules::{Calendario, DiaDoAno};
 use uaifoot_pack::schema::{
     Attributes, Clube, Cores, Estadio, Estado, Familiarity, GoalkeeperAttrs, Jogador, MentalAttrs,
     Pessoa, PhysicalAttrs, Position, Selecao, Setor, TechnicalAttrs, TraitId, Uniforme,
 };
 use uaifoot_pack::{Files, Pack, PackManifest, SCHEMA_VERSION, build};
 
-use crate::brasfoot::{BfAssetIndex, BfPlayer, BfTeam, BrasfootDataset};
+use crate::brasfoot::{BfAssetIndex, BfLeagueConfig, BfPlayer, BfTeam, BrasfootDataset};
+use crate::competitions::{
+    CLUBES_ESTADUAL, MIN_ESTADUAL, Simplified, definicao, estadual, janela_estadual,
+    janela_nacional, national, renovacoes,
+};
 use crate::fallback_png::{generate_jersey_png, generate_shield_png};
 
 const DEFAULT_RULES_PADRAO: &[u8] = include_bytes!("../../../data/mini/regras/padrao.ron");
 const DEFAULT_RULES_JOGADORES: &[u8] = include_bytes!("../../../data/mini/regras/jogadores.ron");
 const PNG_MAGIC: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
+/// Teto de clubes de uma divisao importada: turno unico cabe no calendario.
+const MAX_CLUBES_DIVISAO: usize = 80;
 
 #[derive(Clone, Debug)]
 pub struct ConvertOptions {
@@ -48,6 +54,19 @@ pub struct ConvertStats {
     pub assets_generated: usize,
     pub pack_bytes: usize,
     pub pack_id: String,
+    /// Regulamentos do Brasfoot sem equivalente: motivo -> competicoes.
+    pub simplified: Simplified,
+}
+
+/// Insumos da forca dos jogadores de um clube (I5).
+#[derive(Clone, Copy, Debug)]
+struct ClubStrength {
+    /// Nivel do clube no `.ban` (~1..=25).
+    nivel: i32,
+    /// Divisao em que o clube entrou (1 = elite).
+    divisao: i32,
+    /// Forca do pais, `0..=10` ([`country_strength`]).
+    pais: i32,
 }
 
 pub fn convert_to_pack(
@@ -72,6 +91,54 @@ pub fn convert_to_pack(
             .then_with(|| b.reputacao.cmp(&a.reputacao))
             .then_with(|| a.file_ref.cmp(&b.file_ref))
     });
+
+    // Divisoes: os clubes de cada pais, do mais forte ao mais fraco, enchem as
+    // ligas do `.cfg` na ordem; os que sobram ficam uma divisao abaixo.
+    let mut by_country: BTreeMap<i32, Vec<usize>> = BTreeMap::new();
+    for (i, t) in selected_teams.iter().enumerate() {
+        by_country.entry(t.pais).or_default().push(i);
+    }
+    let mut divisao = vec![1i32; selected_teams.len()];
+    let mut plano: Vec<(i32, &BfLeagueConfig, Vec<usize>)> = Vec::new();
+    for (&pais, idxs) in &by_country {
+        let ligas = dataset
+            .countries
+            .get(&pais)
+            .map_or(&[][..], |c| c.ligas.as_slice());
+        let (mut cursor, mut ultima) = (0usize, 0i32);
+        for liga in ligas {
+            if liga.n_times < 2 {
+                continue;
+            }
+            let available = idxs.len() - cursor;
+            if available < 2 {
+                break;
+            }
+            let take = usize::try_from(liga.n_times)
+                .unwrap_or(0)
+                .min(MAX_CLUBES_DIVISAO)
+                .min(available);
+            let ids = idxs[cursor..cursor + take].to_vec();
+            ultima = liga.divisao.max(1);
+            for &i in &ids {
+                divisao[i] = ultima;
+            }
+            cursor += take;
+            plano.push((pais, liga, ids));
+        }
+        for &i in &idxs[cursor..] {
+            divisao[i] = ultima + 1;
+        }
+    }
+    let forca_pais: BTreeMap<i32, i32> = by_country
+        .keys()
+        .map(|&p| (p, country_strength(dataset, p)))
+        .collect();
+    let bra_id = dataset
+        .countries
+        .values()
+        .find(|c| c.code == "BRA")
+        .map(|c| c.id);
 
     // Coleta todos os IDs de paises referenciados (clubes, tecnicos, jogadores).
     let mut needed_country_ids = BTreeSet::new();
@@ -135,12 +202,17 @@ pub fn convert_to_pack(
     let mut used_club_slugs = BTreeSet::new();
     let mut used_stadium_slugs = BTreeSet::new();
     let mut stadiums_by_key: BTreeMap<(String, String), Estadio> = BTreeMap::new();
-    let mut clubs_by_country: BTreeMap<i32, Vec<String>> = BTreeMap::new();
+    let mut club_ids: Vec<String> = Vec::with_capacity(selected_teams.len());
     let mut player_seq: u32 = 0;
     // `tid` da base vira id estavel (`bf<tid>`); repetido ou zero usa a sequencia
     let mut used_tids: BTreeSet<i32> = BTreeSet::new();
 
-    for team in &selected_teams {
+    for (idx, team) in selected_teams.iter().enumerate() {
+        let forca = ClubStrength {
+            nivel: team.nivel,
+            divisao: divisao[idx],
+            pais: forca_pais.get(&team.pais).copied().unwrap_or(0),
+        };
         let pais_slug = country_slugs
             .get(&team.pais)
             .cloned()
@@ -182,7 +254,7 @@ pub fn convert_to_pack(
                 .unwrap_or_else(|| pais_slug.clone());
             profissionais.push(convert_player(
                 p,
-                team,
+                forca,
                 &player_id(p.tid, player_seq, &mut used_tids),
                 p_pais,
                 base_year,
@@ -199,7 +271,7 @@ pub fn convert_to_pack(
                 .unwrap_or_else(|| pais_slug.clone());
             juniores.push(convert_player(
                 p,
-                team,
+                forca,
                 &player_id(p.tid, player_seq, &mut used_tids),
                 p_pais,
                 base_year,
@@ -212,6 +284,7 @@ pub fn convert_to_pack(
             &mut profissionais,
             &mut juniores,
             team,
+            forca,
             &pais_slug,
             base_year,
             &mut player_seq,
@@ -246,7 +319,10 @@ pub fn convert_to_pack(
             tecnico,
             profissionais,
             juniores,
-            estado: None,
+            // so os clubes do Brasil tem UF (o `conf_estadual/` e brasileiro)
+            estado: (Some(team.pais) == bra_id)
+                .then(|| dataset.states.get(&team.estado).map(|s| s.uf.clone()))
+                .flatten(),
             regiao: None,
         };
         files.insert(
@@ -266,7 +342,7 @@ pub fn convert_to_pack(
             )?;
         }
 
-        clubs_by_country.entry(team.pais).or_default().push(club_id);
+        club_ids.push(club_id);
         stats.clubs += 1;
     }
 
@@ -279,66 +355,123 @@ pub fn convert_to_pack(
         stats.stadiums += 1;
     }
 
-    // 4. Competicoes nacionais a partir dos `.cfg`
+    // 4. Competicoes nacionais a partir dos `.cfg` (I1)
     let mut comp_ids = Vec::new();
     let mut used_comp_slugs = BTreeSet::new();
-    for (&pais_id, club_ids) in &clubs_by_country {
-        let Some(country) = dataset.countries.get(&pais_id) else {
-            continue;
-        };
+    let mut simplified = Simplified::new();
+    let mut inicio = 0;
+    while inicio < plano.len() {
+        let pais_id = plano[inicio].0;
+        let fim = plano[inicio..]
+            .iter()
+            .position(|p| p.0 != pais_id)
+            .map_or(plano.len(), |k| inicio + k);
+        let grupo = &plano[inicio..fim];
+        inicio = fim;
         let pais_slug = country_slugs
             .get(&pais_id)
             .cloned()
             .unwrap_or_else(|| format!("p{pais_id}"));
-        let mut cursor = 0usize;
-        for liga in &country.ligas {
-            if liga.n_times < 2 || cursor >= club_ids.len() {
-                continue;
+        let divs: Vec<(String, u16, u16)> = grupo
+            .iter()
+            .map(|(_, liga, idxs)| {
+                let base_id = format!("{pais_slug}-div-{}", liga.divisao.max(1));
+                let descem = if liga.rebaixados_direto > 0 {
+                    liga.rebaixados_direto
+                } else {
+                    liga.n_rebaixados
+                };
+                (
+                    unique_slug(&base_id, &mut used_comp_slugs),
+                    u16::try_from(idxs.len()).unwrap_or(0),
+                    u16::try_from(descem).unwrap_or(0),
+                )
+            })
+            .collect();
+        let renovacao = if divs.len() > 1 {
+            let r = renovacoes(&divs);
+            if r.is_none() {
+                for (id, ..) in &divs {
+                    simplified
+                        .entry(
+                            "acesso e rebaixamento nao fecham as contas: sem troca de divisao"
+                                .to_owned(),
+                        )
+                        .or_default()
+                        .push(id.clone());
+                }
             }
-            let wanted = usize::try_from(liga.n_times)
-                .unwrap_or(0)
-                .min(usize::from(MAX_CLUBES_LIGA));
-            let available = club_ids.len() - cursor;
-            if available < 2 {
-                break;
-            }
-            let take = wanted.min(available);
-            let participantes = club_ids[cursor..cursor + take].to_vec();
-            cursor += take;
-
-            let base_id = format!("{pais_slug}-div-{}", liga.divisao.max(1));
-            let comp_id = unique_slug(&base_id, &mut used_comp_slugs);
+            r
+        } else {
+            None
+        };
+        for (k, ((_, liga, idxs), (comp_id, n, _))) in grupo.iter().zip(&divs).enumerate() {
+            let (sobem, descem) = match &renovacao {
+                Some(_) => (
+                    if k > 0 { divs[k - 1].2 } else { 0 },
+                    if k + 1 < divs.len() { divs[k].2 } else { 0 },
+                ),
+                None => (0, 0),
+            };
+            let fases = national(comp_id, *n, liga, sobem, descem, &mut simplified);
             let nome = if liga.nome_divisao.is_empty() {
                 format!("{} - Divisao {}", liga.nome, liga.divisao)
             } else {
                 format!("{} - {}", liga.nome, liga.nome_divisao)
             };
-            let comp = CompetitionDef {
-                id: comp_id.clone(),
-                nome,
-                regras: "padrao".to_owned(),
-                participantes,
-                estado: None,
-                serie: None,
-                renovacao: None,
-                valid_from: base_year,
-                valid_until: None,
-                var_disponivel: liga.divisao == 1,
-                var_padrao_ativo: liga.divisao == 1,
-                impedimento_semiautomatico: false,
-                var_revisa_escanteio: false,
-                window: None,
-                world_cup_pause: false,
-                exclude_continental: false,
-                fases: Vec::new(),
-            };
-            let ron_str = ron::ser::to_string_pretty(&comp, ron::ser::PrettyConfig::default())
-                .context("serializando competicao em RON")?;
-            files.insert(format!("competicoes/{comp_id}.ron"), ron_str.into_bytes());
-            comp_ids.push(comp_id);
+            let participantes = idxs.iter().map(|&i| club_ids[i].clone()).collect();
+            let mut comp = definicao(comp_id, nome, base_year, participantes, fases);
+            comp.var_disponivel = liga.divisao == 1;
+            comp.var_padrao_ativo = liga.divisao == 1;
+            comp.window = Some(janela_nacional(&comp.fases));
+            comp.renovacao = renovacao.as_ref().map(|r| r[k].clone());
+            insert_competition(&mut files, &comp)?;
+            comp_ids.push(comp_id.clone());
             stats.competitions += 1;
         }
     }
+
+    // 4b. Estaduais a partir dos `.ces` (I2): os clubes do estado, do mais
+    // forte ao mais fraco, em divisoes de ate `CLUBES_ESTADUAL`.
+    if let Some(bra) = bra_id {
+        for (&sid, st) in &dataset.states {
+            let idxs: Vec<usize> = (0..selected_teams.len())
+                .filter(|&i| selected_teams[i].pais == bra && selected_teams[i].estado == sid)
+                .collect();
+            let uf = st.uf.to_lowercase();
+            let mut cursor = 0;
+            for div in &st.divisoes {
+                let take = (idxs.len() - cursor).min(CLUBES_ESTADUAL);
+                if take < MIN_ESTADUAL {
+                    break;
+                }
+                let d = div.divisao.max(1);
+                let base_id = if d == 1 {
+                    format!("estadual-{uf}")
+                } else {
+                    format!("estadual-{uf}-{d}")
+                };
+                let comp_id = unique_slug(&base_id, &mut used_comp_slugs);
+                let participantes = idxs[cursor..cursor + take]
+                    .iter()
+                    .map(|&i| club_ids[i].clone())
+                    .collect();
+                cursor += take;
+                let n = u16::try_from(take).unwrap_or(0);
+                let fases = estadual(&comp_id, n, div, &mut simplified);
+                let nome = format!("Campeonato Estadual {} - Divisao {d}", st.uf);
+                let mut comp = definicao(&comp_id, nome, base_year, participantes, fases);
+                if d == 1 {
+                    comp.estado = Some(st.uf.clone());
+                }
+                comp.window = Some(janela_estadual(&comp.fases));
+                insert_competition(&mut files, &comp)?;
+                comp_ids.push(comp_id);
+                stats.competitions += 1;
+            }
+        }
+    }
+    stats.simplified = simplified;
 
     // 5. Calendario
     let calendario = Calendario {
@@ -357,6 +490,26 @@ pub fn convert_to_pack(
     stats.pack_id = pack.manifest.pack_id.clone();
 
     Ok((files, pack_bytes, pack, stats))
+}
+
+fn insert_competition(files: &mut Files, comp: &uaifoot_pack::rules::CompetitionDef) -> Result<()> {
+    let ron_str = ron::ser::to_string_pretty(comp, ron::ser::PrettyConfig::default())
+        .context("serializando competicao em RON")?;
+    files.insert(format!("competicoes/{}.ron", comp.id), ron_str.into_bytes());
+    Ok(())
+}
+
+/// Forca do pais, `0..=10`, propria do UaiFoot: o tamanho da piramide na base
+/// (log2 dos clubes mais as divisoes configuradas). Muitos clubes em varias
+/// divisoes indicam um futebol mais forte.
+fn country_strength(dataset: &BrasfootDataset, pais: i32) -> i32 {
+    let clubes = dataset.teams.iter().filter(|t| t.pais == pais).count();
+    let log = i32::try_from(clubes.checked_ilog2().unwrap_or(0)).unwrap_or(0);
+    let divisoes = dataset
+        .countries
+        .get(&pais)
+        .map_or(0, |c| i32::try_from(c.ligas.len()).unwrap_or(0));
+    (log + divisoes).min(10)
 }
 
 fn resolve_country_filter(
@@ -387,7 +540,7 @@ fn parse_year(date: &str) -> Result<u16> {
 
 fn convert_player(
     p: &BfPlayer,
-    team: &BfTeam,
+    forca: ClubStrength,
     id: &str,
     pais: String,
     base_year: u16,
@@ -395,7 +548,7 @@ fn convert_player(
 ) -> Jogador {
     let posicoes = map_positions(p.posicao, p.lado, p.cr1, p.cr2);
     let caracteristicas = map_traits(p.posicao, p.cr1, p.cr2);
-    let base_ovr = compute_base_overall(team.nivel, p, is_junior);
+    let base_ovr = compute_base_overall(forca, p, is_junior);
     let atributos = synthesize_attributes(base_ovr, p.posicao, p.cr1, p.cr2, p.hash);
     let potencial = compute_potential(base_ovr, p.idade, p.estrela, p.top_mundial, p.hash);
     let nascimento = synthesize_birthdate(base_year, p.idade, p.hash, id);
@@ -429,9 +582,11 @@ fn player_id(tid: i32, seq: u32, used: &mut BTreeSet<i32>) -> String {
     }
 }
 
-fn compute_base_overall(team_nivel: i32, p: &BfPlayer, is_junior: bool) -> i32 {
-    // Nivel do Brasfoot vai ~1..25 -> mapeia para base ~38..80
-    let mut ovr = 36 + (team_nivel.clamp(1, 25) * 44) / 25;
+/// Forca base propria do UaiFoot (I5): o nivel do clube da ~0..36 pontos, a
+/// forca do pais ate 20 e cada divisao abaixo da elite tira 3 (ate 12).
+fn compute_base_overall(forca: ClubStrength, p: &BfPlayer, is_junior: bool) -> i32 {
+    let mut ovr = 30 + (forca.nivel.clamp(1, 25) * 36) / 25 + forca.pais.clamp(0, 10) * 2
+        - (forca.divisao - 1).clamp(0, 4) * 3;
     if p.status > 0 {
         ovr += 4;
     }
@@ -690,6 +845,7 @@ fn ensure_squad_quotas(
     profissionais: &mut Vec<Jogador>,
     juniores: &mut Vec<Jogador>,
     team: &BfTeam,
+    forca: ClubStrength,
     pais_slug: &str,
     base_year: u16,
     player_seq: &mut u32,
@@ -725,7 +881,7 @@ fn ensure_squad_quotas(
             };
             profissionais.push(convert_player(
                 &synth,
-                team,
+                forca,
                 &format!("j{}", *player_seq),
                 pais_slug.to_owned(),
                 base_year,
@@ -753,7 +909,7 @@ fn ensure_squad_quotas(
         };
         profissionais.push(convert_player(
             &synth,
-            team,
+            forca,
             &format!("j{}", *player_seq),
             pais_slug.to_owned(),
             base_year,
@@ -782,7 +938,7 @@ fn ensure_squad_quotas(
         };
         juniores.push(convert_player(
             &synth,
-            team,
+            forca,
             &format!("j{}", *player_seq),
             pais_slug.to_owned(),
             base_year,

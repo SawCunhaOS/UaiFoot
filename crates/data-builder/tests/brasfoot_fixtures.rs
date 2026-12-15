@@ -597,7 +597,9 @@ fn importa_valida_e_aplica_patch() -> Result<()> {
 
     // Validar: o pack carrega e passa no validador
     let pack = load_bytes(&base_bytes)?;
-    ensure!(pack.competicoes.len() == 3, "{:?}", pack.competicoes.keys());
+    ensure!(pack.competicoes.len() == 5, "{:?}", pack.competicoes.keys());
+    ensure!(pack.competicoes.contains_key("estadual-mg"));
+    ensure!(pack.competicoes.contains_key("estadual-sp"));
     ensure!(pack.competicoes.contains_key("bra-div-1"));
     ensure!(pack.competicoes.contains_key("bra-div-2"));
     ensure!(pack.competicoes.contains_key("smr-div-1"));
@@ -698,7 +700,6 @@ fn push_player(club: &mut Value, p: Value) -> Result<()> {
 // ---------------------------------------------------------------------------
 
 #[test]
-#[ignore = "I1: so 7 dos 23 campos do .cfg sao lidos; formula/grupos/mata-mata nao viram fases nem aviso de 'formato simplificado'"]
 fn i1_cfg_completo_vira_fases_ou_aviso() -> Result<()> {
     let (out, bytes, _) = import("i1")?;
     let pack = load_bytes(&bytes)?;
@@ -711,7 +712,6 @@ fn i1_cfg_completo_vira_fases_ou_aviso() -> Result<()> {
 }
 
 #[test]
-#[ignore = "I2: o .ces so vira id -> UF; nenhum estadual e gerado"]
 fn i2_ces_gera_estaduais() -> Result<()> {
     let (_, bytes, _) = import("i2")?;
     let pack = load_bytes(&bytes)?;
@@ -723,7 +723,6 @@ fn i2_ces_gera_estaduais() -> Result<()> {
 }
 
 #[test]
-#[ignore = "I5: a forca usa so o nivel do clube; divisao e forca do pais nao entram"]
 fn i5_forca_do_pais_pesa() -> Result<()> {
     let (_, bytes, _) = import("i5")?;
     let files = archive::read(&bytes, MAX_UNPACKED_BYTES)?;
