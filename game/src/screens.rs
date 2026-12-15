@@ -3825,7 +3825,14 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
         for side in [&m.home, &m.away] {
             sized_card(p, grow()).with_children(|p| {
                 p.spawn(row(12)).with_children(|p| {
-                    crest(p, f, &side.club.name, &c.club_colors(side.club.id), 46.0);
+                    ui::crest_n(
+                        p,
+                        f,
+                        &side.club.name,
+                        &c.club_colors(side.club.id),
+                        46.0,
+                        ui::letters_for(&m.home.club.name, &m.away.club.name),
+                    );
                     p.spawn(col(2)).with_children(|p| {
                         p.spawn(row(8)).with_children(|p| {
                             strong(p, f, side.club.name.clone());
@@ -3884,6 +3891,9 @@ fn side_of(m: &MatchLiveDto, e: &MatchEventDto) -> Option<usize> {
     }
 }
 
+/// Segundos que o gol segura o jogo (pulavel em "Pular").
+pub const GOAL_PAUSE: f32 = 3.0;
+
 /// Passa ao campo os lances novos do motor: a bola vai ao jogador do lance.
 pub fn follow_ball(g: &mut Game) {
     let Some(m) = g.career.as_ref().and_then(|c| c.live()) else {
@@ -3913,9 +3923,15 @@ pub fn follow_ball(g: &mut Game) {
         }
         if e.kind == "golMarcado" || e.kind == "golContraMarcado" {
             let side = side_of(&m, e).unwrap_or(0);
-            g.live.goal_flash = 2.2;
+            g.live.goal_flash = GOAL_PAUSE;
             g.live.goal_side = side;
             g.live.kickoff = Some((1 - side, 2.6));
+        } else if matches!(
+            e.kind.as_str(),
+            "cartaoVermelho" | "penaltiMarcado" | "decisaoRevisada" | "jogadorLesionado"
+        ) && let Some((t, color)) = event_text(e)
+        {
+            g.live.banner = Some((t, color, 2.5));
         }
     }
 }
@@ -3992,7 +4008,14 @@ fn scoreboard(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto, minute: String) {
             })
             .with_children(|p| {
                 if right {
-                    crest(p, f, &s.club.name, &c.club_colors(s.club.id), 42.0);
+                    ui::crest_n(
+                        p,
+                        f,
+                        &s.club.name,
+                        &c.club_colors(s.club.id),
+                        42.0,
+                        ui::letters_for(&u.home.club.name, &u.away.club.name),
+                    );
                 }
                 p.spawn(Node {
                     align_items: if right {
@@ -4014,7 +4037,14 @@ fn scoreboard(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto, minute: String) {
                     }
                 });
                 if !right {
-                    crest(p, f, &s.club.name, &c.club_colors(s.club.id), 42.0);
+                    ui::crest_n(
+                        p,
+                        f,
+                        &s.club.name,
+                        &c.club_colors(s.club.id),
+                        42.0,
+                        ui::letters_for(&u.home.club.name, &u.away.club.name),
+                    );
                 }
             });
         };
@@ -4126,7 +4156,26 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
                         BackgroundColor(bg),
                         BorderColor::all(edge),
                     ))
-                    .with_children(|p| txt(p, &f.bold, 10.0, ink, num));
+                    .with_children(|p| {
+                        txt(p, &f.bold, 10.0, ink, num);
+                        // amarelo: o cartao no canto do disco (cor e forma)
+                        if pt.booked.contains(&(side, idx)) {
+                            p.spawn((
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    right: px(-6),
+                                    top: px(-7),
+                                    width: px(7),
+                                    height: px(10),
+                                    border: UiRect::all(px(1)),
+                                    border_radius: BorderRadius::all(px(1)),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgb(1.0, 0.85, 0.1)),
+                                BorderColor::all(Color::BLACK),
+                            ));
+                        }
+                    });
                 }
             }
         }
@@ -4168,12 +4217,59 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
             GlobalZIndex(3),
         ))
         .with_children(|p| {
-            p.spawn((
-                Text::new("GOL!"),
-                TextFont::from(f.display.clone()).with_font_size(FontSize::Px(110.0)),
-                TextColor(ui::ink_on(goal_color)),
-            ));
+            for i in 0..36 {
+                let kit = [&hc.0, &hc.1, &ac.0, &ac.1];
+                let color = if i % 5 == 0 {
+                    ui::WARN
+                } else {
+                    ui::hex(kit[i % 4])
+                };
+                p.spawn((
+                    crate::Confetti(i as u32),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Percent(-10.0),
+                        width: px(if i % 2 == 0 { 7 } else { 5 }),
+                        height: px(if i % 3 == 0 { 11 } else { 7 }),
+                        ..default()
+                    },
+                    BackgroundColor(color),
+                ));
+            }
+            p.spawn(col(8))
+                .insert(Node {
+                    align_items: AlignItems::Center,
+                    ..col(8)
+                })
+                .with_children(|p| {
+                    p.spawn((
+                        Text::new("GOL!"),
+                        TextFont::from(f.display.clone()).with_font_size(FontSize::Px(110.0)),
+                        TextColor(ui::ink_on(goal_color)),
+                    ));
+                    let enter = Some((KeyCode::Enter, "Enter"));
+                    button(p, f, Kind::Secondary, "Pular", Action::SkipGoal, enter);
+                });
         });
+        if let Some((t, color, _)) = &g.live.banner {
+            p.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: px(10),
+                    left: Val::Percent(10.0),
+                    width: Val::Percent(80.0),
+                    padding: UiRect::axes(px(14), px(8)),
+                    justify_content: JustifyContent::Center,
+                    border: UiRect::all(px(2)),
+                    border_radius: BorderRadius::all(px(10)),
+                    ..default()
+                },
+                BackgroundColor(ui::BG.with_alpha(0.88)),
+                BorderColor::all(*color),
+                GlobalZIndex(3),
+            ))
+            .with_children(|p| txt(p, &f.bold, 18.0, *color, t.clone()));
+        }
     });
 }
 
@@ -4440,11 +4536,25 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                     });
                 };
                 if i == 0 {
-                    crest(p, f, &s.club.name, &c.club_colors(s.club.id), 30.0);
+                    ui::crest_n(
+                        p,
+                        f,
+                        &s.club.name,
+                        &c.club_colors(s.club.id),
+                        30.0,
+                        ui::letters_for(&u.home.club.name, &u.away.club.name),
+                    );
                     draw(p);
                 } else {
                     draw(p);
-                    crest(p, f, &s.club.name, &c.club_colors(s.club.id), 30.0);
+                    ui::crest_n(
+                        p,
+                        f,
+                        &s.club.name,
+                        &c.club_colors(s.club.id),
+                        30.0,
+                        ui::letters_for(&u.home.club.name, &u.away.club.name),
+                    );
                 }
             }
             pill(p, f, minute_text(m), ui::ACCENT);

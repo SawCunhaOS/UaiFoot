@@ -152,6 +152,8 @@ pub enum Action {
     ApplyVacancy(u32),
     /// Épico 10: pedido à gestão do clube.
     Clube(uaifoot_core::PedidoClube),
+    /// Pula a comemoracao do gol e o jogo segue.
+    SkipGoal,
 }
 
 /// Campo de texto do assistente.
@@ -304,6 +306,8 @@ pub struct LiveState {
     /// Segundos restantes do "GOL!" na tela e o lado que marcou (0 casa, 1 fora).
     pub goal_flash: f32,
     pub goal_side: usize,
+    /// Faixa de um lance relevante (FR-49): texto, cor e segundos restantes.
+    pub banner: Option<(String, Color, f32)>,
     pub transition: Option<AdvanceTransitionDto>,
 }
 
@@ -809,6 +813,7 @@ impl Game {
                 }
             }
             Action::Noop => {}
+            Action::SkipGoal => self.live.goal_flash = 0.0,
             Action::ClubDivision(d) => self.club_division = d,
             Action::Search => {
                 if self.search.take().is_none() {
@@ -1083,6 +1088,10 @@ pub struct Disc {
 
 #[derive(Component)]
 pub struct GoalFlash;
+
+/// Um papel do confete do gol; `animate` o faz cair.
+#[derive(Component)]
+pub struct Confetti(pub u32);
 
 #[derive(Component)]
 pub struct Toast;
@@ -1359,7 +1368,8 @@ fn play_live(time: Res<Time>, mut game: ResMut<Game>) {
     }
     let g = &mut *game;
     let l = &mut g.live;
-    if l.paused || l.halftime || l.injury.is_some() {
+    // a comemoracao do gol segura o relogio (FR-49)
+    if l.paused || l.halftime || l.injury.is_some() || l.goal_flash > 0.0 {
         return;
     }
     l.acc += time.delta_secs();
@@ -1425,6 +1435,15 @@ fn animate(
     mut flash: Query<(&mut Node, &mut BackgroundColor), (With<GoalFlash>, Without<Ball>)>,
     mut toast: Query<&mut Node, (With<Toast>, Without<Ball>, Without<GoalFlash>)>,
     mut discs: Query<(&Disc, &mut Node), (Without<Toast>, Without<Ball>, Without<GoalFlash>)>,
+    mut confetti: Query<
+        (&Confetti, &mut Node),
+        (
+            Without<Disc>,
+            Without<Toast>,
+            Without<Ball>,
+            Without<GoalFlash>,
+        ),
+    >,
 ) {
     let dt = time.delta_secs();
     let g = &mut *game;
@@ -1465,8 +1484,25 @@ fn animate(
     if l.goal_flash > 0.0 {
         l.goal_flash = (l.goal_flash - dt).max(0.0);
     }
+    // confete: cada papel cai do topo numa coluna propria, balancando
+    let since = screens::GOAL_PAUSE - l.goal_flash;
+    for (c, mut n) in &mut confetti {
+        let k = c.0 as f32;
+        let x = (k * 37.0) % 100.0 + (since * 3.0 + k).sin() * 3.0;
+        let y = -8.0 + since * (30.0 + (k * 13.0) % 25.0) - (k * 7.0) % 30.0;
+        n.left = Val::Percent(x);
+        n.top = Val::Percent(y);
+    }
+    if let Some((_, _, left)) = &mut l.banner {
+        *left -= dt;
+        if *left <= 0.0 {
+            l.banner = None;
+            g.dirty = true;
+        }
+    }
+    let l = &mut g.live;
     for (mut n, mut bg) in &mut flash {
-        let a = (l.goal_flash / 1.6).clamp(0.0, 1.0);
+        let a = (l.goal_flash / 0.5).clamp(0.0, 1.0);
         n.display = if a > 0.0 {
             Display::Flex
         } else {

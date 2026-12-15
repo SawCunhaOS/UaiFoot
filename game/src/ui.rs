@@ -209,6 +209,46 @@ pub fn col(gap: u16) -> Node {
     }
 }
 
+/// Iniciais do escudo: duas letras; com `n = 3`, mais uma para diferenciar
+/// dois clubes de iniciais iguais no mesmo jogo.
+pub fn initials(name: &str, n: usize) -> String {
+    let words: Vec<&str> = name
+        .split_whitespace()
+        .filter(|w| w.chars().count() > 2 && w.chars().next().is_some_and(char::is_uppercase))
+        .filter(|w| {
+            !matches!(
+                *w,
+                "Esporte" | "Clube" | "Sociedade" | "Associacao" | "Futebol"
+            )
+        })
+        .collect();
+    let out: String = match words.as_slice() {
+        [] => name
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .take(n)
+            .collect(),
+        [w] => w.chars().take(n).collect(),
+        [a, b, ..] => {
+            let mut s: String = [a, b].iter().filter_map(|w| w.chars().next()).collect();
+            if n > 2 {
+                s.extend(b.chars().nth(1));
+            }
+            s
+        }
+    };
+    out.to_uppercase()
+}
+
+/// Quantas letras usar nos escudos de `a` e `b` lado a lado.
+pub fn letters_for(a: &str, b: &str) -> usize {
+    if initials(a, 2) == initials(b, 2) {
+        3
+    } else {
+        2
+    }
+}
+
 /// Escudo gerado: as duas cores do clube em diagonal, com as iniciais.
 pub fn crest(
     p: &mut ChildSpawnerCommands,
@@ -217,24 +257,20 @@ pub fn crest(
     colors: &(String, String),
     size: f32,
 ) {
+    crest_n(p, fonts, name, colors, size, 2);
+}
+
+/// [`crest`] com `letters` letras (veja [`letters_for`]).
+pub fn crest_n(
+    p: &mut ChildSpawnerCommands,
+    fonts: &Fonts,
+    name: &str,
+    colors: &(String, String),
+    size: f32,
+    letters: usize,
+) {
     let (a, b) = (hex(&colors.0), hex(&colors.1));
-    let initials: String = name
-        .split_whitespace()
-        .filter(|w| w.len() > 2 && w.chars().next().is_some_and(char::is_uppercase))
-        .filter(|w| {
-            !matches!(
-                *w,
-                "Esporte" | "Clube" | "Sociedade" | "Associacao" | "Futebol"
-            )
-        })
-        .filter_map(|w| w.chars().next())
-        .take(2)
-        .collect();
-    let initials = if initials.is_empty() {
-        name.chars().take(2).collect()
-    } else {
-        initials
-    };
+    let initials = initials(name, letters);
     p.spawn((
         Node {
             width: px(size),
@@ -268,7 +304,8 @@ pub fn crest(
         ));
         c.spawn((
             Text::new(initials),
-            TextFont::from(fonts.display.clone()).with_font_size(FontSize::Px(size * 0.36)),
+            TextFont::from(fonts.display.clone())
+                .with_font_size(FontSize::Px(size * if letters > 2 { 0.3 } else { 0.36 })),
             TextColor(ink_on(a)),
         ));
     });
@@ -325,6 +362,17 @@ pub fn money(cents: i64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn iniciais_repetidas_ganham_terceira_letra() {
+        use super::{initials, letters_for};
+        assert_eq!(initials("Grêmio Livel", 2), "GL");
+        assert_eq!(initials("Clube Para", 2), "PA");
+        let n = letters_for("Grêmio Livel", "Galo Lunar");
+        assert_eq!(n, 3);
+        assert_ne!(initials("Grêmio Livel", n), initials("Galo Lunar", n));
+        assert_eq!(letters_for("Grêmio Livel", "União Pera"), 2);
+    }
+
     use super::*;
 
     #[test]
