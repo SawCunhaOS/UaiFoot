@@ -161,7 +161,7 @@ pub fn delete_dialog(p: P, f: &Fonts, slot: &str) {
 /// Clubes por divisao (story 8-4): clique abre a ficha.
 pub fn clubs(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
-    let list = c.clubs(g.club_division);
+    let mut list = c.clubs(g.club_division);
     title_mono(p, f, "Clubes");
     let mut divs: Vec<u8> = c.clubs(None).iter().map(|r| r.division).collect();
     divs.dedup();
@@ -180,6 +180,19 @@ pub fn clubs(p: P, g: &Game, f: &Fonts) {
         f,
         format!("{} clube(s) · Ctrl+K busca qualquer nome", list.len()),
     );
+    super::filter_box(p, g, f, "Filtrar por clube, técnico ou estádio");
+    list.retain(|r| {
+        let coach = r.coach.as_ref().map_or("", |c| c.1.as_str());
+        super::passes(g, &[&r.name, coach, &r.stadium])
+    });
+    super::sort_rows(g, &mut list, |r, col| match col {
+        0 => super::text(&r.name),
+        1 => super::num(r.division),
+        2 => super::text(r.state.as_deref().unwrap_or_default()),
+        3 => super::text(r.coach.as_ref().map_or("", |c| c.1.as_str())),
+        4 => super::text(&r.stadium),
+        _ => super::num(r.strength),
+    });
     sized_card(
         p,
         Node {
@@ -189,23 +202,24 @@ pub fn clubs(p: P, g: &Game, f: &Fonts) {
         },
     )
     .with_children(|p| {
-        p.spawn(Node {
+        let head = Node {
             padding: UiRect::axes(px(10), px(6)),
             ..row(10)
-        })
-        .with_children(|p| {
-            for (t, w) in [
-                ("CLUBE", 0.0),
-                ("DIVISÃO", 90.0),
-                ("UF", 40.0),
-                ("TÉCNICO", 200.0),
-                ("ESTÁDIO", 200.0),
-                ("FORÇA", 58.0),
-            ] {
-                p.spawn(super::cell(w))
-                    .with_children(|p| crate::ui::txt(p, &f.bold, 11.0, ui::MUTED, t));
-            }
-        });
+        };
+        super::sort_head(
+            p,
+            g,
+            f,
+            head,
+            &[
+                ("CLUBE", 0.0, true),
+                ("DIVISÃO", 90.0, true),
+                ("UF", 40.0, true),
+                ("TÉCNICO", 200.0, true),
+                ("ESTÁDIO", 200.0, true),
+                ("FORÇA", 58.0, true),
+            ],
+        );
         for r in &list {
             p.spawn((
                 Node {

@@ -5,6 +5,7 @@
 //! `f` abre a ficha do primeiro jogador do elenco; `x` abre o extrato de uma nota.
 //! `r:<L>x<A>` redimensiona a janela no meio do jogo; `b:<texto>` busca (Ctrl+K).
 //! `p:<n>` clica no n-esimo jogador da Tatica (titulares primeiro, depois reservas).
+//! `o:<col>` clica no titulo da coluna da tabela; `t:<texto>` filtra por nome.
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
@@ -183,6 +184,11 @@ fn run(
                 Some(id) => game.handle(Action::TacticPick(id)),
                 None => warn!("playtest: jogador {arg} fora da Tatica"),
             }
+        }
+        "o" => game.handle(Action::Sort(arg.parse().unwrap_or(0))),
+        "t" => {
+            game.filter = arg.replace('_', " ");
+            game.dirty = true;
         }
         // `b:<texto>`: abre a busca global (Ctrl+K) ja com o texto
         "b" => {

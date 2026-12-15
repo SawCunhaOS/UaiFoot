@@ -130,6 +130,8 @@ pub enum Action {
     Expand(u32),
     /// Tatica: escolhe um jogador; o segundo clique troca os dois (FR-16).
     TacticPick(u32),
+    /// Ordena a tabela da tela pela coluna; de novo, inverte.
+    Sort(u8),
 }
 
 /// Campo de texto do assistente.
@@ -138,6 +140,8 @@ pub enum Field {
     Name,
     Seed,
     Search,
+    /// O filtro por nome das tabelas.
+    Filter,
 }
 
 /// As 27 UFs: o estado natal do tecnico pesa nas propostas.
@@ -339,6 +343,10 @@ pub struct Game {
     pub search: Option<String>,
     /// Jogador escolhido na Tatica, esperando o segundo clique.
     pub tactic_pick: Option<u32>,
+    /// Coluna da tabela ordenada e se e decrescente (FR-18).
+    pub sort: Option<(u8, bool)>,
+    /// Texto do filtro das tabelas.
+    pub filter: String,
 }
 
 impl Game {
@@ -346,6 +354,11 @@ impl Game {
         self.drawer = None;
         if self.screen != s {
             self.tactic_pick = None;
+            self.sort = None;
+            self.filter.clear();
+            if self.wizard.focus == Some(Field::Filter) {
+                self.wizard.focus = None;
+            }
             self.scroll = 0.0;
             self.cal_offset = 0;
             self.cal_day = 0;
@@ -550,6 +563,12 @@ impl Game {
                 self.live.paused = self.live.subs.is_some();
             }
             Action::PickOut(id) => self.live.subs = Some(Some(id)),
+            Action::Sort(col) => {
+                self.sort = match self.sort {
+                    Some((c, desc)) if c == col => Some((c, !desc)),
+                    _ => Some((col, false)),
+                };
+            }
             Action::TacticPick(id) => match self.tactic_pick.take() {
                 None => self.tactic_pick = Some(id),
                 Some(a) if a == id => {}
@@ -878,6 +897,8 @@ fn main() {
             club_division: Some(1),
             search: None,
             tactic_pick: None,
+            sort: None,
+            filter: String::new(),
         })
         .add_plugins(playtest::plugin)
         .add_systems(Startup, setup)
@@ -960,10 +981,12 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
             game.dirty = true;
             continue;
         }
-        let w = &mut game.wizard;
+        let g = &mut *game;
+        let w = &mut g.wizard;
         let text = match field {
             Field::Name => &mut w.name,
             Field::Seed => &mut w.seed,
+            Field::Filter => &mut g.filter,
             Field::Search => continue,
         };
         match &ev.logical_key {
@@ -973,7 +996,7 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
             Key::Enter | Key::Escape | Key::Tab => w.focus = None,
             Key::Character(c) => {
                 let ok = match field {
-                    Field::Name => text.chars().count() < 28,
+                    Field::Name | Field::Filter => text.chars().count() < 28,
                     Field::Seed => c.chars().all(|x| x.is_ascii_digit()) && text.len() < 18,
                     Field::Search => false,
                 };
@@ -981,7 +1004,7 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
                     text.push_str(c);
                 }
             }
-            Key::Space if field == Field::Name => text.push(' '),
+            Key::Space if matches!(field, Field::Name | Field::Filter) => text.push(' '),
             _ => {}
         }
         game.dirty = true;
