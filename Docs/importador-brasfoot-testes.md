@@ -96,7 +96,7 @@ A tradução fica em `crates/data-builder/src/competitions.rs`. A semântica exa
 | `doisTurnos` | Nota: campeão por turno não existe; a tabela é única |
 | `valido`, `versaoArquivo` | Metadados do editor do Brasfoot: ignorados |
 
-Quando as fases não cabem na janela (abril a dezembro), a 1ª fase passa a turno único e, se ainda faltar espaço, o mata-mata sai. As duas coisas aparecem como nota.
+Competições com até 80 datas jogam com 3 dias entre rodadas (no máximo 36 datas, só nos fins de semana). Acima disso, a janela passa a ter 2 dias entre rodadas, no padrão segunda, quarta e sexta, e cabe até 125 datas de abril a dezembro (36 nos estaduais). Só quando nem assim cabe, a 1ª fase passa a turno único e, se ainda faltar espaço, o mata-mata sai; as duas coisas aparecem como nota.
 
 Cada `.ces` (`id`, e por divisão `formula`, `desempate`, `nRebaixados` e `finaisIdaVolta`) gera os estaduais do Brasil: os clubes do estado, do mais forte ao mais fraco, em divisões de até 12 (mínimo de 4). Cada divisão tem turno único e mata-mata dos 4 primeiros (ou final dos 2), com ida e volta quando `finaisIdaVolta` vale 2, de janeiro a março. A 1ª divisão recebe `estado` = UF, e os clubes do Brasil recebem a UF no `estado`. A `formula` do `.ces` sempre gera nota: o formato é o padrão.
 

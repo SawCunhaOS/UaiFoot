@@ -19,9 +19,13 @@ use crate::brasfoot::{BfLeagueConfig, BfStateDivision};
 /// Motivo -> `id`s das competicoes simplificadas.
 pub type Simplified = BTreeMap<String, Vec<String>>;
 
-/// Datas que cabem com folga numa janela, com 3 dias entre rodadas.
+/// Datas que cabem com folga numa janela: com 3 dias entre rodadas (uma no
+/// fim de semana e outra no meio) e, nas competicoes grandes, com 2 dias
+/// (segunda, quarta e sexta, por exemplo).
 const CAPACIDADE_NACIONAL: usize = 80;
+const CAPACIDADE_NACIONAL_DENSA: usize = 125;
 const CAPACIDADE_ESTADUAL: usize = 24;
+const CAPACIDADE_ESTADUAL_DENSA: usize = 36;
 /// Clubes por divisao de estadual.
 pub const CLUBES_ESTADUAL: usize = 12;
 /// Menor estadual gerado.
@@ -39,15 +43,18 @@ fn dia(mes: u8, dia: u8) -> DiaDoAno {
 /// todas as datas cabem neles: a alocacao e gulosa e o mata-mata precisa de
 /// espaco depois da primeira fase.
 pub fn janela_nacional(fases: &[StageDef]) -> ScheduleWindow {
-    janela((4, 1), (12, 20), datas(fases) <= 36)
+    let n = datas(fases);
+    janela((4, 1), (12, 20), n <= 36, n > CAPACIDADE_NACIONAL)
 }
 
 /// Janela dos estaduais (janeiro a marco), antes da temporada nacional.
 pub fn janela_estadual(fases: &[StageDef]) -> ScheduleWindow {
-    janela((1, 15), (3, 29), datas(fases) <= 10)
+    let n = datas(fases);
+    janela((1, 15), (3, 29), n <= 10, n > CAPACIDADE_ESTADUAL)
 }
 
-fn janela(inicio: (u8, u8), fim: (u8, u8), fim_de_semana: bool) -> ScheduleWindow {
+/// `densa`: rodadas a cada 2 dias em vez de 3, antes de cortar fases.
+fn janela(inicio: (u8, u8), fim: (u8, u8), fim_de_semana: bool, densa: bool) -> ScheduleWindow {
     ScheduleWindow {
         start: dia(inicio.0, inicio.1),
         end: dia(fim.0, fim.1),
@@ -56,7 +63,7 @@ fn janela(inicio: (u8, u8), fim: (u8, u8), fim_de_semana: bool) -> ScheduleWindo
         } else {
             PreferredWeekday::Any
         },
-        min_gap_days: 3,
+        min_gap_days: if densa { 2 } else { 3 },
     }
 }
 
@@ -337,13 +344,13 @@ pub fn national(
     let mut fases = vec![fase(primeira.clone())];
     fases.extend(mata.clone());
     // cabe no calendario: turno unico, depois sem mata-mata
-    if datas(&fases) > CAPACIDADE_NACIONAL && primeira.turnos == Turnos::TurnoEReturno {
+    if datas(&fases) > CAPACIDADE_NACIONAL_DENSA && primeira.turnos == Turnos::TurnoEReturno {
         note(out, comp, "turno unico para caber no calendario".to_owned());
         primeira.turnos = Turnos::Unico;
         fases = vec![fase(primeira.clone())];
         fases.extend(mata);
     }
-    if datas(&fases) > CAPACIDADE_NACIONAL && fases.len() > 1 {
+    if datas(&fases) > CAPACIDADE_NACIONAL_DENSA && fases.len() > 1 {
         note(
             out,
             comp,
@@ -400,7 +407,7 @@ pub fn estadual(comp: &str, n: u16, div: &BfStateDivision, out: &mut Simplified)
         StageDef::Final(chave(comp, 1, 2, jogos))
     };
     let mut fases = vec![StageDef::League(primeira), finais];
-    if datas(&fases) > CAPACIDADE_ESTADUAL {
+    if datas(&fases) > CAPACIDADE_ESTADUAL_DENSA {
         note(
             out,
             comp,
@@ -527,9 +534,24 @@ mod tests {
         assert_eq!(fases.len(), 1);
         assert!(fases[0].validate().is_ok());
         assert_eq!(out.len(), 4, "{out:?}");
-        // 68 clubes nao cabem em turno e returno
+        // 68 clubes nao cabem em turno e returno nem a cada 2 dias
         let fases = national("y", 68, &cfg(), 0, 4, &mut out);
         assert!(matches!(&fases[0], StageDef::League(l) if l.turnos == Turnos::Unico));
+    }
+
+    #[test]
+    fn competicao_grande_joga_a_cada_2_dias_antes_de_cortar() {
+        let mut out = Simplified::new();
+        // 50 clubes: 98 rodadas, acima das 80 com 3 dias de intervalo
+        let fases = national("g", 50, &cfg(), 0, 4, &mut out);
+        assert!(matches!(&fases[0], StageDef::League(l) if l.turnos == Turnos::TurnoEReturno));
+        assert!(out.is_empty(), "{out:?}");
+        let j = janela_nacional(&fases);
+        assert_eq!(j.min_gap_days, 2);
+        assert_eq!(j.preferred, PreferredWeekday::Any);
+        // 20 clubes: 38 rodadas seguem com 3 dias
+        let fases = national("p", 20, &cfg(), 0, 4, &mut out);
+        assert_eq!(janela_nacional(&fases).min_gap_days, 3);
     }
 
     #[test]
