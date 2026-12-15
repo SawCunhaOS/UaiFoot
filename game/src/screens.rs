@@ -3060,6 +3060,7 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
                 sized_card(p, card_node()).with_children(|p| {
                     overline(p, f, "Mercado");
                     mercado::acoes(p, c, f, id, false);
+                    mercado::aposentar(p, g, c, f, id);
                 });
             }
             sized_card(p, card_node()).with_children(|p| {

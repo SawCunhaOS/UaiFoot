@@ -194,6 +194,9 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
         Command::AposentarJogador { jogador } => {
             let setor = world.jogadores.get(jogador)?.setor();
             world.jogadores.get_mut(jogador)?.aposentado = true;
+            // aposentado nao segue na folha nem na lista de livres
+            world.mercado.contratos.remove(&jogador);
+            world.mercado.livres.remove(&jogador);
             let clubes: Vec<ClubId> = world
                 .clubes
                 .iter()

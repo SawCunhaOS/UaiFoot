@@ -52,7 +52,22 @@ pub enum PedidoMercado {
     /// FR-61: multa por indisciplina (suspenso ou com pedido recente), até o
     /// teto do salário mensal.
     Multar { jogador: PlayerId, valor: Money },
+    /// FR-62: encerra a carreira do veterano (a partir de
+    /// [`IDADE_APOSENTAR`]) e indica um jovem do elenco como sucessor.
+    Aposentar {
+        jogador: PlayerId,
+        sucessor: Option<PlayerId>,
+    },
 }
+
+/// FR-62: idade mínima para o usuário aposentar um atleta.
+pub const IDADE_APOSENTAR: u8 = 33;
+/// FR-62: idade máxima do sucessor.
+pub const IDADE_SUCESSOR: u8 = 21;
+/// FR-62: moral que o sucessor ganha.
+const MORAL_SUCESSOR: i64 = 20;
+/// `TmpRef` do técnico que nasce do aposentado (somado ao `PlayerId`).
+const TMP_EX_JOGADOR: u32 = 6_000_000;
 
 /// FR-61: a multa máxima do atleta e se ele pode ser multado hoje
 /// (suspenso, ou pediu algo nos últimos 30 dias; uma multa a cada 30 dias).
@@ -230,6 +245,23 @@ pub fn validar(world: &World, pedido: &PedidoMercado) -> Result<(), CoreError> {
             })?;
             if valor.0 <= 0 || *valor > teto {
                 return invalido("multa acima do teto do salário");
+            }
+            Ok(())
+        }
+        PedidoMercado::Aposentar { jogador, sucessor } => {
+            let clube = do_usuario(world, *jogador)?;
+            if world.jogadores.get(*jogador)?.idade_em(world.data) < IDADE_APOSENTAR {
+                return invalido("o atleta ainda não tem idade para se aposentar");
+            }
+            if let Some(s) = sucessor {
+                let c = world.clubes.get(clube)?;
+                let no_elenco = c.profissionais.contains(s) || c.juniores.contains(s);
+                if s == jogador || !no_elenco {
+                    return invalido("o sucessor precisa ser do seu elenco");
+                }
+                if world.jogadores.get(*s)?.idade_em(world.data) > IDADE_SUCESSOR {
+                    return invalido("o sucessor precisa ser jovem");
+                }
             }
             Ok(())
         }
@@ -414,6 +446,7 @@ pub fn comandos_do_pedido(world: &World, pedido: &PedidoMercado) -> Vec<Command>
             out.push(c(ComandoMercado::Satisfacao(v)));
             out
         }
+        PedidoMercado::Aposentar { jogador, sucessor } => aposentar(world, jogador, sucessor),
         PedidoMercado::ExercerOpcao { jogador } => {
             let Some((k, e)) = world
                 .mercado
@@ -452,6 +485,47 @@ pub fn comandos_do_pedido(world: &World, pedido: &PedidoMercado) -> Vec<Command>
             out
         }
     }
+}
+
+/// FR-62: o atleta para, o sucessor ganha moral e o bônus de evolução da
+/// temporada (pontos de treino de todos os grupos), e o aposentado vira
+/// técnico livre da IA.
+fn aposentar(world: &World, jogador: PlayerId, sucessor: Option<PlayerId>) -> Vec<Command> {
+    let mut out = vec![Command::AposentarJogador { jogador }];
+    if let Some(s) = sucessor {
+        out.push(Command::DeltaMoral {
+            jogador: crate::Ref::Id(s),
+            delta: MORAL_SUCESSOR,
+        });
+        let pontos = crate::gestao::treino::PONTOS_POR_EVOLUCAO;
+        out.push(Command::Gestao(crate::gestao::ComandoGestao::Treinar {
+            jogador: s,
+            pontos: [pontos; 3],
+        }));
+    }
+    let (Ok(p), Ok(r)) = (world.jogadores.get(jogador), world.regras_carreira()) else {
+        return out;
+    };
+    let m = &p.atributos.mentais;
+    // a leitura de jogo do atleta vira a Tática do técnico (1..=20)
+    let tatica = ((u16::from(m.decisao) + u16::from(m.posicionamento)) / 10).clamp(1, 20) as u8;
+    out.push(Command::Create {
+        tmp: crate::TmpRef(TMP_EX_JOGADOR + jogador.0 % 1_000_000),
+        entity: crate::NewEntity::Coach(crate::Coach {
+            origem: None,
+            nome: p.nome,
+            pais: p.pais,
+            tatica,
+            controle: crate::Controle::Ia,
+            ficha: None,
+            reputacao: r.ia.reputacao_gerada_max,
+            objetivo_selecao: None,
+            fidelidade: 10_000,
+            salario_mercado: Money::ZERO,
+            ranking: Default::default(),
+        }),
+    });
+    out
 }
 
 /// Os pedidos do mercado na fila do usuário (a tela mostra o efeito antes do

@@ -424,3 +424,36 @@ fn auto_renewal_under_the_ceiling_and_a_fine_for_a_suspended_player() -> TestRes
     assert!(multa_possivel(w, multado).is_none(), "uma multa por mês");
     Ok(())
 }
+
+#[test]
+fn fr62_retiring_a_veteran_boosts_the_successor_and_makes_a_coach() -> TestResult {
+    use uaifoot_core::mercado::pedidos::{IDADE_APOSENTAR, IDADE_SUCESSOR};
+    let s = mercado_aberto()?;
+    let mut st = s.sim_state().clone();
+    let elenco = st.world.clubes.get(ClubId(0))?.profissionais.clone();
+    let (velho, jovem) = (elenco[0], elenco[1]);
+    let hoje = st.world.data;
+    let nascido = |anos: u8| uaifoot_core::Date::new(hoje.year() - i32::from(anos) - 1, 1, 1);
+    st.world.jogadores.get_mut(velho)?.nascimento = nascido(IDADE_APOSENTAR)?;
+    st.world.jogadores.get_mut(jovem)?.nascimento = nascido(IDADE_SUCESSOR - 3)?;
+    st.world.jogadores.get_mut(jovem)?.estado.moral = 50;
+    let tecnicos = st.world.tecnicos.len();
+    let mut s = GameSession::from_sim_state(st);
+    // o jovem nao se aposenta, e o veterano nao sucede ninguem
+    let pedido =
+        |jogador, sucessor| UserCommand::Mercado(PedidoMercado::Aposentar { jogador, sucessor });
+    assert!(s.send(pedido(jovem, None)).is_err());
+    assert!(s.send(pedido(jovem, Some(velho))).is_err());
+    s.send(pedido(velho, Some(jovem)))?;
+    dia(&mut s)?;
+    let w = &s.sim_state().world;
+    assert!(w.jogadores.get(velho)?.aposentado);
+    assert!(!w.clubes.get(ClubId(0))?.profissionais.contains(&velho));
+    assert!(!w.mercado.contratos.contains_key(&velho), "segue na folha");
+    assert!(w.jogadores.get(jovem)?.estado.moral > 50);
+    assert!(w.gestao.treino_pontos.contains_key(&jovem));
+    let nome = w.jogadores.get(velho)?.nome;
+    assert_eq!(w.tecnicos.len(), tecnicos + 1);
+    assert!(w.tecnicos.iter().any(|(_, t)| t.nome == nome));
+    Ok(())
+}

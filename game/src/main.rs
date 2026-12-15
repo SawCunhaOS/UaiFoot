@@ -177,6 +177,8 @@ pub enum Action {
     Menu,
     /// Épico 11: pedido ao mercado.
     Mercado(uaifoot_core::mercado::PedidoMercado),
+    /// FR-62: abre (ou fecha, `None`) a escolha do sucessor de quem se aposenta.
+    AskRetire(Option<u32>),
     /// Aba de Contratações: 0 busca, 1 observados, 2 propostas, 3 contratos.
     MktTab(u8),
     /// Novos filtros da busca de Contratações.
@@ -417,6 +419,8 @@ pub struct Game {
     pub expanded: Option<u32>,
     /// Save esperando confirmacao de exclusao.
     pub confirm_delete: Option<String>,
+    /// FR-62: atleta esperando a escolha do sucessor para se aposentar.
+    pub retire_ask: Option<u32>,
     /// Clube da ficha aberta e o filtro de divisao da lista.
     pub club: Option<u32>,
     pub club_division: Option<u8>,
@@ -955,6 +959,7 @@ impl Game {
                 }
             }
             Action::AskDelete(slot) => self.confirm_delete = Some(slot),
+            Action::AskRetire(id) => self.retire_ask = id,
             Action::DeleteSave(slot) => {
                 self.confirm_delete = None;
                 if self.career.as_ref().is_some_and(|c| c.slot == slot) {
@@ -1076,7 +1081,11 @@ impl Game {
                     }
                     Pm::RenovacaoAutomatica { teto: None } => "Renovação automática desligada.",
                     Pm::Multar { .. } => "Multa aplicada: o valor entra no caixa no próximo dia.",
+                    Pm::Aposentar { .. } => {
+                        "Aposentadoria anunciada: o atleta se despede no próximo dia."
+                    }
                 };
+                self.retire_ask = None;
                 if let Some(c) = &mut self.career {
                     let r = c
                         .session
@@ -1301,6 +1310,7 @@ fn main() {
             comp_tab: 0,
             expanded: None,
             confirm_delete: None,
+            retire_ask: None,
             club: None,
             club_division: Some(1),
             search: None,

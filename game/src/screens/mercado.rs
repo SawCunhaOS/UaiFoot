@@ -247,11 +247,82 @@ fn do_pedido(p: &PedidoMercado) -> Option<PlayerId> {
         | PedidoMercado::Listar { jogador, .. }
         | PedidoMercado::VenderAgora { jogador }
         | PedidoMercado::ExercerOpcao { jogador } => Some(*jogador),
-        PedidoMercado::Multar { jogador, .. } => Some(*jogador),
+        PedidoMercado::Multar { jogador, .. } | PedidoMercado::Aposentar { jogador, .. } => {
+            Some(*jogador)
+        }
         PedidoMercado::OferecerContrato { .. }
         | PedidoMercado::Desistir { .. }
         | PedidoMercado::RenovacaoAutomatica { .. } => None,
     }
+}
+
+/// FR-62: aposentar o veterano do elenco, escolhendo o sucessor entre os
+/// jovens do mesmo setor. O primeiro clique só abre a escolha (confirmação).
+pub fn aposentar(p: P, g: &Game, c: &Career, f: &Fonts, id: u32) {
+    let w = &c.session.sim_state().world;
+    let jogador = PlayerId(id);
+    let Some(meu) = c.my_club() else { return };
+    let Ok(atleta) = w.jogadores.get(jogador) else {
+        return;
+    };
+    let do_elenco = w.mercado.contratos.get(&jogador).map(|k| k.clube) == Some(meu);
+    if !do_elenco
+        || atleta.idade_em(w.data) < pedidos::IDADE_APOSENTAR
+        || na_fila(w, |q| do_pedido(q) == Some(jogador))
+    {
+        return;
+    }
+    if g.retire_ask != Some(id) {
+        let act = Action::AskRetire(Some(id));
+        button(p, f, Kind::Ghost, "Aposentar…", act, None);
+        return;
+    }
+    let Ok(clube) = w.clubes.get(meu) else { return };
+    let mut jovens: Vec<(PlayerId, u8)> = clube
+        .profissionais
+        .iter()
+        .chain(&clube.juniores)
+        .filter_map(|&j| Some((j, w.jogadores.get(j).ok()?)))
+        .filter(|(j, x)| {
+            *j != jogador
+                && x.setor() == atleta.setor()
+                && x.idade_em(w.data) <= pedidos::IDADE_SUCESSOR
+        })
+        .map(|(j, x)| (j, x.idade_em(w.data)))
+        .collect();
+    jovens.sort_by_key(|&(j, idade)| (idade, j));
+    label(
+        p,
+        f,
+        "Encerrar a carreira? O sucessor ganha moral e evolui mais nesta temporada; o veterano pode virar técnico.",
+    );
+    p.spawn(Node {
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(6),
+        ..row(6)
+    })
+    .with_children(|p| {
+        for &(s, idade) in jovens.iter().take(3) {
+            let nome = w
+                .jogadores
+                .get(s)
+                .ok()
+                .and_then(|x| w.nomes.get(x.nome).ok())
+                .unwrap_or_default();
+            let t = format!("Sucessor: {nome} ({idade})");
+            let act = mercado(PedidoMercado::Aposentar {
+                jogador,
+                sucessor: Some(s),
+            });
+            button(p, f, Kind::Warn, &t, act, None);
+        }
+        let act = mercado(PedidoMercado::Aposentar {
+            jogador,
+            sucessor: None,
+        });
+        button(p, f, Kind::Warn, "Sem sucessor", act, None);
+        button(p, f, Kind::Ghost, "Cancelar", Action::AskRetire(None), None);
+    });
 }
 
 /// O menu de ações de mercado de um atleta: os botões que cabem à situação
