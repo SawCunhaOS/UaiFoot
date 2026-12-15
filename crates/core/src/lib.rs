@@ -114,7 +114,8 @@ pub use tactics::{
     numeracao_prevista, ordem_penaltis, sugestao_rodizio,
 };
 pub use types::{
-    Date, FixedSaveOptions, ModoJogo, Money, OpcaoAjustavel, OpcaoFixa, SaveOptions, Slug, Weekday,
+    Date, FixedSaveOptions, GrupoCompeticao, ModoJogo, Money, OpcaoAjustavel, OpcaoFixa, Recorte,
+    SaveOptions, Slug, Weekday,
 };
 /// As regras embutidas no [`World`], para quem so depende do core.
 pub use uaifoot_rules as rules;

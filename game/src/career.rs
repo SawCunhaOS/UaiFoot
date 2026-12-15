@@ -397,6 +397,47 @@ pub fn sample_pack() -> Res<(Vec<u8>, String)> {
     Ok((pack.to_vec(), id))
 }
 
+/// Story 18.1: os `.uaipack` da pasta `packs/` ao lado dos saves (por exemplo,
+/// um importado do Brasfoot com varios paises), por nome.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn list_packs() -> Vec<String> {
+    let Ok(dir) = std::fs::read_dir(packs_dir()) else {
+        return Vec::new();
+    };
+    let mut nomes: Vec<String> = dir
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| n.ends_with(".uaipack"))
+        .collect();
+    nomes.sort();
+    nomes
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn list_packs() -> Vec<String> {
+    Vec::new()
+}
+
+/// A pasta dos packs extras.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn packs_dir() -> std::path::PathBuf {
+    data_dir().join("packs")
+}
+
+/// Le um pack de [`list_packs`] e devolve os bytes e o `pack_id`.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn read_pack(name: &str) -> Res<(Vec<u8>, String)> {
+    let bytes = FileStorage::new(packs_dir())
+        .read(name, uaifoot_engine::MAX_PACK_BYTES)
+        .map_err(err)?;
+    let id = uaifoot_engine::validate_pack(&bytes).map_err(err)?.pack_id;
+    Ok((bytes, id))
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn read_pack(_name: &str) -> Res<(Vec<u8>, String)> {
+    Err("sem packs extras no navegador".into())
+}
+
 impl Career {
     pub fn new(seed: u64, coach: &str) -> Res<Self> {
         let (pack, pack_id) = sample_pack()?;
@@ -424,6 +465,7 @@ impl Career {
     }
 
     /// Carreira com a ficha do assistente e as opcoes escolhidas nele.
+    #[allow(clippy::too_many_arguments)]
     pub fn new_with(
         pack: &[u8],
         pack_id: &str,
@@ -432,6 +474,7 @@ impl Career {
         dificuldade: uaifoot_engine::DifficultyPreset,
         livre: bool,
         opts: &[uaifoot_engine::OpcaoAjustavel],
+        recorte: &uaifoot_engine::Recorte,
     ) -> Res<Self> {
         let fixas = FixedSaveOptions {
             pack_id: pack_id.to_owned(),
@@ -444,13 +487,14 @@ impl Career {
             selecao_alvo: None,
         };
         let ficha_nome = ficha.nome.clone();
-        let session = uaifoot_engine::new_game_com_dificuldade(
+        let session = uaifoot_engine::new_game_recortado(
             pack,
             seed,
             fixas,
             "padrao",
             ficha,
             dificuldade,
+            recorte,
         )
         .map_err(|e| {
             let s = e.to_string();

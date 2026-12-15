@@ -159,6 +159,13 @@ pub fn agendar<'a>(
                 // ponytail: os estrangeiros so jogam continentais, de faixas
                 // disjuntas; Recopa e Mundial tem datas proprias no pack
                 EntrySource::ForeignDraw { .. } => {}
+                // FR-51: sem o estadual, a vaga sai do ranking (sem a UF aqui,
+                // todos os do ranking podem vir)
+                EntrySource::StateQualifiers { state, .. }
+                    if !vigentes.values().any(|d| d.estado.as_ref() == Some(state)) =>
+                {
+                    possiveis.extend(calendario.ranking_cbf.iter().map(String::as_str));
+                }
                 _ => {
                     for origem in origens(&vigentes, fonte) {
                         possiveis.extend(clubes.get(&origem).into_iter().flatten());

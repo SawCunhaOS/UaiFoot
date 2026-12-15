@@ -70,12 +70,26 @@ impl<Id: EntityId, T> Arena<Id, T> {
         self.items.remove(&id)
     }
 
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = (Id, &mut T)> {
+        self.items.iter_mut().map(|(&id, value)| (id, value))
+    }
+
     pub fn len(&self) -> usize {
         self.items.len()
     }
 
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
+    }
+}
+
+impl<Id: Ord, T> IntoIterator for Arena<Id, T> {
+    type Item = (Id, T);
+    type IntoIter = std::collections::btree_map::IntoIter<Id, T>;
+
+    /// Pares em ordem crescente de ID.
+    fn into_iter(self) -> Self::IntoIter {
+        self.items.into_iter()
     }
 }
 

@@ -202,6 +202,35 @@ pub enum ModoJogo {
     Livre,
 }
 
+/// FR-51: grupo de competicoes que o Novo jogo pode desligar.
+// INVARIANTE: variante nova vai no fim (o serde grava a posicao).
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub enum GrupoCompeticao {
+    Estaduais,
+    CopasRegionais,
+    Continentais,
+    Selecoes,
+}
+
+impl GrupoCompeticao {
+    pub const ALL: [Self; 4] = [
+        Self::Estaduais,
+        Self::CopasRegionais,
+        Self::Continentais,
+        Self::Selecoes,
+    ];
+}
+
+/// Story 18.1 e FR-51: o recorte do pack escolhido no Novo jogo. Vale a
+/// carreira inteira.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Recorte {
+    /// Paises com ligas simuladas (AD-19); vazio = todos os do pack.
+    pub paises_ativos: Vec<NationId>,
+    /// Grupos de competicoes desligados: nao geram jogos nem vagas.
+    pub grupos_desligados: Vec<GrupoCompeticao>,
+}
+
 /// Opcoes definidas na criacao do save e imutaveis depois.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct FixedSaveOptions {

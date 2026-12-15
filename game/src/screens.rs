@@ -1527,6 +1527,15 @@ fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
         f,
         "Mesmo pack + mesma seed + mesmas decisões = o mesmo mundo.",
     );
+    if !w.packs.is_empty() {
+        overline(p, f, "Pack");
+        let mut items = vec![(None, "Exemplo (Brasil)", w.pack_escolhido.is_none())];
+        for nome in &w.packs {
+            let on = w.pack_escolhido.as_deref() == Some(nome.as_str());
+            items.push((Some(nome.clone()), nome.as_str(), on));
+        }
+        chips(p, f, &items, |v, _| Action::WizPack(v));
+    }
     kv(
         p,
         f,
@@ -1544,22 +1553,62 @@ fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
         });
         button(p, f, Kind::Chip, "Sortear", Action::WizSeed, None);
     });
-    overline(p, f, "Países ativos");
-    p.spawn(row(8)).with_children(|p| {
-        button(
+    overline(p, f, "Países ativos (ligas simuladas)");
+    let nomes: Vec<String> = w
+        .paises
+        .iter()
+        .map(|c| format!("{} · {} clubes", c.nome, c.clubes))
+        .collect();
+    let items: Vec<_> = w
+        .paises
+        .iter()
+        .zip(&nomes)
+        .map(|(c, n)| (c.id, n.as_str(), w.ativos.contains(&c.id)))
+        .collect();
+    chips(p, f, &items, |v, _| Action::WizPais(v));
+    let limite = crate::Wizard::limite_paises();
+    if w.ativos.len() > limite {
+        txt(
+            p,
+            &f.bold,
+            14.0,
+            ui::WARN(),
+            format!("Mais de {limite} países ativos: os dias ficam mais lentos e o save maior."),
+        );
+    } else {
+        label(
             p,
             f,
-            Kind::ChipOn,
-            "✓ Brasil (Séries A–D)",
-            Action::WizStep(0),
-            None,
+            "Os outros países seguem como seleções e adversários continentais, sem liga.",
         );
-    });
-    label(
-        p,
-        f,
-        "Outras ligas nacionais ainda não existem no pack; o motor só simula o Brasil.",
-    );
+    }
+    if w.grupos.is_empty() {
+        return;
+    }
+    overline(p, f, "Competições (desligadas não geram jogos nem vagas)");
+    let nomes: Vec<String> = w
+        .grupos
+        .iter()
+        .map(|(g, comps)| format!("{} ({})", grupo_nome(*g), comps.len()))
+        .collect();
+    let items: Vec<_> = w
+        .grupos
+        .iter()
+        .zip(&nomes)
+        .map(|((g, _), n)| (*g, n.as_str(), !w.desligados.contains(g)))
+        .collect();
+    chips(p, f, &items, |v, _| Action::WizGrupo(v));
+}
+
+/// FR-51: o nome do grupo de competicoes no assistente.
+fn grupo_nome(g: uaifoot_engine::GrupoCompeticao) -> &'static str {
+    use uaifoot_engine::GrupoCompeticao as G;
+    match g {
+        G::Estaduais => "Estaduais",
+        G::CopasRegionais => "Copas regionais",
+        G::Continentais => "Continentais",
+        G::Selecoes => "Seleções",
+    }
 }
 
 fn wiz_coach(p: P, w: &crate::Wizard, f: &Fonts) {
@@ -1769,6 +1818,17 @@ fn wiz_summary(p: P, w: &crate::Wizard, f: &Fonts) {
         .join(" · ");
     kv(p, f, "Atributos", attrs);
     kv(p, f, "Seed", w.seed.clone());
+    let ativos: Vec<&str> = w
+        .paises
+        .iter()
+        .filter(|c| w.ativos.contains(&c.id))
+        .map(|c| c.nome.as_str())
+        .collect();
+    kv(p, f, "Países ativos", ativos.join(", "));
+    if !w.desligados.is_empty() {
+        let fora: Vec<&str> = w.desligados.iter().map(|&g| grupo_nome(g)).collect();
+        kv(p, f, "Competições desligadas", fora.join(", "));
+    }
     kv(
         p,
         f,

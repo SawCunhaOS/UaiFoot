@@ -376,6 +376,10 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 49 (Epico 18): `World::recorte` (paises ativos e grupos de
+/// competicoes desligados, FR-51); o dourado e o hash da sessao com virada
+/// foram regenerados de proposito.
+///
 /// Versao 48 (Epico 11 completo, junto com a v47): sai `Mercado::observados`
 /// (a lista e so a `Gestao::observados`), rumores, promessas, estrelas,
 /// renovacao automatica, multas e as `RegrasFinancas` do balanceamento; o
