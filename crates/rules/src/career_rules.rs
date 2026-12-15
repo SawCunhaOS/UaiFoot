@@ -175,6 +175,10 @@ pub struct LicencaRules {
     /// Licenca minima (nivel) para receber proposta de cada divisao; divisao
     /// ausente nao exige nada.
     pub minima_por_divisao: BTreeMap<u8, u8>,
+    /// Dias entre as aulas do curso, contados para tras a partir da
+    /// conclusao; nesses dias o auxiliar comanda o jogo do clube. `0` = sem
+    /// ausencia.
+    pub curso_ausencia_dias: u16,
 }
 
 impl Default for LicencaRules {
@@ -201,6 +205,7 @@ impl Default for LicencaRules {
             curso_pontos_atributo: 1,
             aviso_prazo_dias: 30,
             minima_por_divisao: BTreeMap::new(),
+            curso_ausencia_dias: 30,
         }
     }
 }

@@ -3454,7 +3454,10 @@ fn license_card(p: P, c: &Career, f: &Fonts) {
             label(p, f, "Até pagar, as propostas consideram o nível abaixo.");
         }
         match (curso, l.proxima()) {
-            (Some((d, fim)), _) => kv(p, f, "Curso em andamento", format!("{} até {fim}", nome(d))),
+            (Some((d, fim)), _) => {
+                kv(p, f, "Curso em andamento", format!("{} até {fim}", nome(d)));
+                label(p, f, "Em dia de aula, o auxiliar comanda o jogo do clube.");
+            }
             (None, Some(prox)) => button(
                 p,
                 f,

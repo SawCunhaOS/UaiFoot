@@ -188,6 +188,17 @@ pub fn comandos_patrimonio(world: &World) -> Result<Vec<Command>, CoreError> {
     Ok(comandos)
 }
 
+/// Dia de aula do curso em andamento: a cada `curso_ausencia_dias`, contados
+/// para tras a partir da conclusao (`0` = o curso nao exige ausencia).
+pub fn dia_de_curso(world: &World, dia: Date) -> bool {
+    let (Some(c), Ok(r)) = (world.patrimonio.curso, world.regras_carreira()) else {
+        return false;
+    };
+    let a_cada = i64::from(r.licenca.curso_ausencia_dias);
+    let faltam = i64::from(c.conclusao.days()) - i64::from(dia.days());
+    a_cada > 0 && faltam > 0 && faltam % a_cada == 0
+}
+
 fn ficha_licenca(world: &World, coach: CoachId) -> Option<Licenca> {
     world
         .tecnicos
@@ -297,6 +308,28 @@ fn bonus_meta(world: &World, coach: CoachId) -> Option<Command> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dia_de_curso_delega_o_jogo_do_clube_ao_auxiliar() -> Result<(), CoreError> {
+        use crate::{DelegationReason, MatchId, delegacoes_do_dia, partida_ao_vivo};
+        let mut w = crate::career::experiencia::tests::mundo()?;
+        w.partidas.get_mut(MatchId(0))?.resultado = None;
+        let hoje = w.data;
+        assert_eq!(partida_ao_vivo(&w, hoje), Some(MatchId(0)));
+        w.patrimonio.curso = Some(CursoLicenca {
+            destino: Licenca::A,
+            conclusao: hoje.add_days(30)?,
+        });
+        assert!(dia_de_curso(&w, hoje) && !dia_de_curso(&w, hoje.add_days(1)?));
+        let d = delegacoes_do_dia(&w, hoje, &[]);
+        assert_eq!(d.len(), 1);
+        assert_eq!(
+            (d[0].clube, d[0].motivo),
+            (ClubId(0), DelegationReason::CursoDeLicenca)
+        );
+        assert_eq!(partida_ao_vivo(&w, hoje), None);
+        Ok(())
+    }
 
     #[test]
     fn doze_parcelas_somam_o_ano() {

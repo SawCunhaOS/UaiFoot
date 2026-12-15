@@ -52,6 +52,8 @@ pub enum Resposta {
 pub enum DelegationReason {
     /// Clube e selecao jogam no mesmo dia e a selecao prevalece.
     ConflitoDeAgenda,
+    /// Story 14.2: dia de aula do curso de licenca; o auxiliar comanda.
+    CursoDeLicenca,
 }
 
 /// O auxiliar comanda `clube` pela [`politica_padrao`].
@@ -120,7 +122,10 @@ pub fn partida_ao_vivo(world: &World, dia: Date) -> Option<MatchId> {
         } else {
             s
         }),
-        (c, s) => c.or(s),
+        // em dia de curso, o jogo do clube fica com o auxiliar
+        (c, s) => c
+            .filter(|_| !crate::career::patrimonio::dia_de_curso(world, dia))
+            .or(s),
     }
 }
 
@@ -130,7 +135,14 @@ pub fn delegacoes_do_dia(world: &World, dia: Date, escolhas: &[MatchId]) -> Vec<
     let (Some(clube), _) = vinculos_do_usuario(world, dia) else {
         return Vec::new();
     };
-    match partidas_do_usuario(world, dia) {
+    let jogos = partidas_do_usuario(world, dia);
+    if jogos.0.is_some() && crate::career::patrimonio::dia_de_curso(world, dia) {
+        return vec![Delegacao {
+            clube,
+            motivo: DelegationReason::CursoDeLicenca,
+        }];
+    }
+    match jogos {
         (Some(jogo), Some(_)) if !escolhas.contains(&jogo) => vec![Delegacao {
             clube,
             motivo: DelegationReason::ConflitoDeAgenda,
