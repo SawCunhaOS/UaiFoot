@@ -2,7 +2,9 @@
 //! jogadores e competições, lista com busca à esquerda e o registro à direita.
 
 use bevy::prelude::*;
-use uaifoot_engine::{Familiarity, PackEditor, Pagina, Position};
+use uaifoot_engine::{
+    EntrySource, Familiarity, PackEditor, Pagina, Position, StageDef, Tiebreaker, Turnos, ZoneKind,
+};
 
 use super::{P, card_node, sized_card, title_mono};
 use crate::editor::{Ed, Op, PAGE};
@@ -228,13 +230,7 @@ fn detail(p: P, g: &Game, f: &Fonts, ed: &PackEditor, sel: Option<&String>) {
     match st.tab {
         0 => club_detail(p, g, f, ed, id),
         1 => player_detail(p, g, f, ed, id),
-        _ => {
-            let Some(c) = ed.competicao(id) else { return };
-            overline(p, f, format!("Competição · id {} (não muda)", c.id));
-            name_box(p, g, f, &c.id, &c.nome);
-            super::kv(p, f, "Participantes", c.participantes.len().to_string());
-            super::kv(p, f, "Fases", c.fases.len().to_string());
-        }
+        _ => competition_detail(p, g, f, ed, id),
     }
 }
 
@@ -520,4 +516,152 @@ fn player_detail(p: P, g: &Game, f: &Fonts, ed: &PackEditor, id: &str) {
         .map(|(t, n, on)| (t.clone(), n.as_str(), *on))
         .collect();
     super::chips(p, f, &items, |t, _| edit(Op::Caracteristica(t)));
+}
+
+fn competition_detail(p: P, g: &Game, f: &Fonts, ed: &PackEditor, id: &str) {
+    let Some(c) = ed.competicao(id) else { return };
+    let edit = |op: Op| Action::Ed(Ed::Edit(c.id.clone(), op));
+    overline(p, f, format!("Competição · id {} (não muda)", c.id));
+    name_box(p, g, f, &c.id, &c.nome);
+    let ate = c.valid_until.map_or("sem fim".into(), |a| a.to_string());
+    super::kv(p, f, "Vigência", format!("{} a {ate}", c.valid_from));
+    if let Some(r) = &c.renovacao {
+        super::kv(p, f, "Renovação", entrada(r));
+    }
+    let nome = |id: &str| ed.clube(id).map_or(id.to_owned(), |c| c.nome.clone());
+    label(
+        p,
+        f,
+        format!(
+            "Participantes ({}) · clique para tirar",
+            c.participantes.len()
+        ),
+    );
+    p.spawn(Node {
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(2),
+        ..row(6)
+    })
+    .with_children(|p| {
+        for id in &c.participantes {
+            let t = format!("{} ×", nome(id));
+            super::browse::small_link(p, f, &t, edit(Op::SemParticipante(id.clone())));
+        }
+    });
+    let clubes = ed.clubes("", 0, usize::MAX).itens;
+    if !clubes.is_empty() {
+        let cand = &clubes[g.editor.cand % clubes.len()];
+        p.spawn(row(8)).with_children(|p| {
+            stepper(p, f, "Adicionar", cand.nome.clone(), |d| {
+                Action::Ed(Ed::Cand(d))
+            });
+            let add = edit(Op::Participante(cand.id.clone()));
+            button(p, f, Kind::Chip, "+ Pôr", add, None);
+        });
+    }
+    for (i, fase) in c.fases.iter().enumerate() {
+        let (tipo, liga) = match fase {
+            StageDef::League(l) => ("Pontos corridos", Some(l)),
+            StageDef::Groups(gr) => ("Grupos", Some(&gr.liga)),
+            StageDef::Knockout(_) => ("Mata-mata", None),
+            StageDef::Playoff(_) => ("Playoff", None),
+            StageDef::Final(_) => ("Final", None),
+        };
+        overline(
+            p,
+            f,
+            format!("Fase {} · {tipo} · {} clubes", i + 1, fase.clubes()),
+        );
+        match fase.entrada() {
+            EntrySource::Fixed(n) => {
+                stepper(p, f, "Vagas", n.to_string(), |d| edit(Op::Vagas(i, d)));
+            }
+            outra => super::kv(p, f, "Entrada", entrada(outra)),
+        }
+        let Some(l) = liga else { continue };
+        p.spawn(row(8)).with_children(|p| {
+            p.spawn(Node {
+                width: px(90),
+                ..default()
+            })
+            .with_children(|p| label(p, f, "Turnos"));
+            let t = match l.turnos {
+                Turnos::Unico => "Turno único",
+                Turnos::TurnoEReturno => "Turno e returno",
+            };
+            button(p, f, Kind::Chip, t, edit(Op::Turnos(i)), None);
+        });
+        label(p, f, "Desempates (clique sobe um)");
+        p.spawn(Node {
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: px(6),
+            ..row(6)
+        })
+        .with_children(|p| {
+            for (k, t) in l.desempates.iter().enumerate() {
+                let n = format!("{}. {}", k + 1, desempate(*t));
+                button(p, f, Kind::Chip, &n, edit(Op::Desempate(i, k)), None);
+            }
+        });
+        for (z, zona) in l.zonas.iter().enumerate() {
+            p.spawn(row(8)).with_children(|p| {
+                let tipo = match zona.kind {
+                    ZoneKind::Promotion => "acesso",
+                    ZoneKind::Qualification => "vaga",
+                    ZoneKind::Neutral => "neutra",
+                    ZoneKind::Relegation => "queda",
+                };
+                stepper(p, f, "De", zona.from_pos.to_string(), |d| {
+                    edit(Op::Zona(i, z, true, d))
+                });
+                stepper(p, f, "Até", zona.to_pos.to_string(), |d| {
+                    edit(Op::Zona(i, z, false, d))
+                });
+                body(p, f, format!("{} ({tipo})", zona.label));
+            });
+        }
+    }
+}
+
+fn desempate(t: Tiebreaker) -> &'static str {
+    match t {
+        Tiebreaker::Points => "Pontos",
+        Tiebreaker::Wins => "Vitórias",
+        Tiebreaker::GoalDiff => "Saldo",
+        Tiebreaker::GoalsFor => "Gols pró",
+        Tiebreaker::HeadToHead => "Confronto direto",
+        Tiebreaker::FewestRedCards => "Menos vermelhos",
+        Tiebreaker::FewestYellowCards => "Menos amarelos",
+        Tiebreaker::DrawLot => "Sorteio",
+    }
+}
+
+/// A origem das vagas em uma linha.
+fn entrada(e: &EntrySource) -> String {
+    match e {
+        EntrySource::Fixed(n) => format!("{n} participantes"),
+        EntrySource::FromOutcome {
+            comp_id,
+            stage_idx,
+            from_rank,
+            to_rank,
+        } => format!(
+            "{from_rank}º a {to_rank}º de {comp_id}, fase {}",
+            stage_idx + 1
+        ),
+        EntrySource::StateQualifiers { state, slots } => format!("{slots} do estadual {state}"),
+        EntrySource::CbfRanking {
+            from_rank, count, ..
+        } => {
+            format!("{count} do ranking a partir do {from_rank}º")
+        }
+        EntrySource::Combined(v) => v.iter().map(entrada).collect::<Vec<_>>().join(" + "),
+        EntrySource::Participants { from_pos, to_pos } => {
+            format!("participantes {from_pos} a {to_pos}")
+        }
+        EntrySource::ContinentalQualifiers { from_pos, to_pos } => {
+            format!("classificados continentais {from_pos} a {to_pos}")
+        }
+        EntrySource::ForeignDraw { count, .. } => format!("{count} estrangeiros sorteados"),
+    }
 }

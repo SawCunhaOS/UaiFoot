@@ -4,7 +4,6 @@
 use std::collections::BTreeMap;
 
 use uaifoot_pack::Pack;
-use uaifoot_pack::rules::CompetitionDef;
 use uaifoot_pack::schema::{self, Familiarity, Position, Setor};
 
 use crate::EngineError;
@@ -13,7 +12,9 @@ use crate::EngineError;
 pub use uaifoot_pack::Files as PackFiles;
 /// Teto de um `.uaipack`; o host nao precisa ler alem disso.
 pub use uaifoot_pack::MAX_UNPACKED_BYTES as MAX_PACK_BYTES;
-pub use uaifoot_pack::rules::{EntrySource, StageDef, Tiebreaker, Turnos, ZoneDef, ZoneKind};
+pub use uaifoot_pack::rules::{
+    CompetitionDef, EntrySource, LeagueDef, StageDef, Tiebreaker, Turnos, ZoneDef, ZoneKind,
+};
 /// Registros como estao nos fontes: referencias pelo `id` textual.
 pub use uaifoot_pack::schema::{Clube as ClubeFonte, Jogador as JogadorFonte, Uniforme};
 
@@ -159,6 +160,11 @@ impl PackEditor {
             origem,
             alterado: false,
         })
+    }
+
+    /// Os fontes do estado atual (o que o `pack validate` le).
+    pub fn arquivos(&self) -> &PackFiles {
+        &self.files
     }
 
     /// O erro que impede exportar, como o `pack validate` o escreve.
@@ -679,6 +685,84 @@ mod tests {
         let (_, j, _) = ed.jogador("jog-ze-gol").ok_or("criado")?;
         assert_eq!(natural(j), Some(Position::Ca));
         assert!(ed.idade(j).is_some());
+        Ok(())
+    }
+
+    fn sample() -> Result<PackEditor, Box<dyn std::error::Error>> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+        let (bytes, _) = build_pack(&crate::storage::read_pack_dir(&dir)?)?;
+        Ok(PackEditor::open(&bytes)?)
+    }
+
+    /// O editor aponta o mesmo erro que o `pack validate` sobre os mesmos fontes.
+    fn mesmo_erro_do_validate(ed: &PackEditor, trecho: &str) -> R {
+        let erro = ed.problema().ok_or("devia ter erro")?;
+        assert!(erro.contains(trecho), "{erro}");
+        let cli = build_pack(ed.arquivos()).err().ok_or("validate aceitou")?;
+        assert_eq!(cli.to_string(), erro);
+        Ok(())
+    }
+
+    #[test]
+    fn competicao_valida_igual_ao_pack_validate() -> R {
+        let mut ed = sample()?;
+        let original = ed.competicao("serie-a").cloned().ok_or("serie-a")?;
+
+        // participantes e desempates validos: sem erro
+        let mut def = original.clone();
+        def.participantes.swap(0, 1);
+        if let Some(StageDef::League(l)) = def.fases.first_mut() {
+            l.desempates.swap(1, 2);
+            l.turnos = Turnos::Unico;
+        }
+        ed.edit(PackEdit::Competicao(def))?;
+        assert_eq!(ed.problema(), None);
+
+        // vaga que aponta para a propria fase: ciclo
+        let mut def = original.clone();
+        if let Some(StageDef::League(l)) = def.fases.first_mut() {
+            l.entrada = EntrySource::FromOutcome {
+                comp_id: "serie-a".into(),
+                stage_idx: 0,
+                from_rank: 1,
+                to_rank: 20,
+            };
+        }
+        ed.edit(PackEdit::Competicao(def))?;
+        mesmo_erro_do_validate(&ed, "cycle_detected")?;
+
+        // vaga de uma competicao que nao existe: sem origem
+        let mut def = original.clone();
+        if let Some(StageDef::League(l)) = def.fases.first_mut() {
+            l.entrada = EntrySource::FromOutcome {
+                comp_id: "nao-existe".into(),
+                stage_idx: 0,
+                from_rank: 1,
+                to_rank: 20,
+            };
+        }
+        ed.edit(PackEdit::Competicao(def))?;
+        mesmo_erro_do_validate(&ed, "unresolved_slot")?;
+
+        // zona alem do numero de clubes (o primeiro erro e o das vagas
+        // continentais que saem dessas zonas)
+        let mut def = original.clone();
+        if let Some(StageDef::League(l)) = def.fases.first_mut()
+            && let Some(z) = l.zonas.last_mut()
+        {
+            z.to_pos = 25;
+        }
+        ed.edit(PackEdit::Competicao(def))?;
+        mesmo_erro_do_validate(&ed, "invalido")?;
+
+        // clube a menos que as vagas fixas
+        let mut def = original.clone();
+        def.participantes.pop();
+        ed.edit(PackEdit::Competicao(def))?;
+        mesmo_erro_do_validate(&ed, "invalid_def")?;
+
+        ed.edit(PackEdit::Competicao(original))?;
+        assert_eq!(ed.problema(), None);
         Ok(())
     }
 

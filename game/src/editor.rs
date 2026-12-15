@@ -1,7 +1,9 @@
 //! Editor de packs (épico 15): o estado da tela e as ações. Busca, edição e
 //! validação são do motor ([`PackEditor`]); aqui só se escolhe o que pedir.
 
-use uaifoot_engine::{Familiarity, PackEdit, PackEditor, Position, TraitId, Uniforme};
+use uaifoot_engine::{
+    EntrySource, Familiarity, PackEdit, PackEditor, Position, StageDef, TraitId, Turnos, Uniforme,
+};
 
 use crate::{Field, Game, Screen, career};
 
@@ -23,6 +25,8 @@ pub struct EditorState {
     /// Nome sendo digitado e o `id` de quem ele renomeia.
     pub text: String,
     pub renaming: Option<String>,
+    /// Clube a acrescentar numa competição, índice na lista de clubes.
+    pub cand: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -41,6 +45,8 @@ pub enum Ed {
     CommitName,
     NewClub,
     Edit(String, Op),
+    /// Outro clube candidato a participante.
+    Cand(i8),
 }
 
 impl Game {
@@ -135,6 +141,7 @@ impl Game {
                     self.apply_edit(e);
                 }
             }
+            Ed::Cand(d) => st.cand = st.cand.wrapping_add_signed(isize::from(d)),
             Ed::NewClub => {
                 if let Some(id) = self.apply_edit(PackEdit::NovoClube {
                     nome: "Novo clube".into(),
@@ -180,6 +187,18 @@ pub enum Op {
     Potencial(i8),
     Caracteristica(String),
     Remover,
+    /// Competição: tira o participante.
+    SemParticipante(String),
+    /// Competição: põe o clube nos participantes.
+    Participante(String),
+    /// Fase: turno único ou turno e returno.
+    Turnos(usize),
+    /// Fase e posição do desempate que sobe uma posição.
+    Desempate(usize, usize),
+    /// Fase, zona, início (`true`) ou fim, e o passo.
+    Zona(usize, usize, bool, i8),
+    /// Fase de entrada fixa: um clube a mais ou a menos.
+    Vagas(usize, i8),
 }
 
 /// Paleta das cores de clube.
@@ -249,6 +268,9 @@ fn montar(ed: &PackEditor, tab: u8, id: &str, op: Op) -> Option<PackEdit> {
         }
         return Some(PackEdit::Clube(c));
     }
+    if tab == 2 {
+        return montar_competicao(ed, id, op);
+    }
     let (c, j, junior) = ed.jogador(id)?;
     let (mut clube, mut j, mut junior) = (c.id.clone(), j.clone(), junior);
     match op {
@@ -302,4 +324,64 @@ fn montar(ed: &PackEditor, tab: u8, id: &str, op: Op) -> Option<PackEdit> {
         junior,
         jogador: j,
     })
+}
+
+fn montar_competicao(ed: &PackEditor, id: &str, op: Op) -> Option<PackEdit> {
+    let mut c = ed.competicao(id)?.clone();
+    match op {
+        Op::SemParticipante(clube) => c.participantes.retain(|x| *x != clube),
+        Op::Participante(clube) => {
+            if c.participantes.contains(&clube) {
+                return None;
+            }
+            c.participantes.push(clube);
+        }
+        Op::Turnos(i) => {
+            let l = liga(&mut c, i)?;
+            l.turnos = match l.turnos {
+                Turnos::Unico => Turnos::TurnoEReturno,
+                Turnos::TurnoEReturno => Turnos::Unico,
+            };
+        }
+        Op::Desempate(i, k) => {
+            let l = liga(&mut c, i)?;
+            if k == 0 || k >= l.desempates.len() {
+                return None;
+            }
+            l.desempates.swap(k - 1, k);
+        }
+        Op::Zona(i, z, inicio, d) => {
+            let zona = liga(&mut c, i)?.zonas.get_mut(z)?;
+            let pos = if inicio {
+                &mut zona.from_pos
+            } else {
+                &mut zona.to_pos
+            };
+            *pos = pos.saturating_add_signed(i16::from(d)).max(1);
+        }
+        Op::Vagas(i, d) => {
+            let entrada = match c.fases.get_mut(i)? {
+                StageDef::League(l) => &mut l.entrada,
+                StageDef::Groups(g) => &mut g.liga.entrada,
+                StageDef::Knockout(e) | StageDef::Playoff(e) | StageDef::Final(e) => &mut e.entrada,
+            };
+            let EntrySource::Fixed(n) = entrada else {
+                return None;
+            };
+            *n = n.saturating_add_signed(i16::from(d));
+        }
+        _ => return None,
+    }
+    Some(PackEdit::Competicao(c))
+}
+
+fn liga(
+    c: &mut uaifoot_engine::CompetitionDef,
+    i: usize,
+) -> Option<&mut uaifoot_engine::LeagueDef> {
+    match c.fases.get_mut(i)? {
+        StageDef::League(l) => Some(l),
+        StageDef::Groups(g) => Some(&mut g.liga),
+        _ => None,
+    }
 }

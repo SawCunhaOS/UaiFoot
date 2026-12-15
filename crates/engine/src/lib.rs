@@ -14,8 +14,9 @@ pub use dto::{
 };
 pub use error::EngineError;
 pub use pack_editor::{
-    ClubeFonte, ClubeLinha, CompeticaoLinha, JogadorFonte, JogadorLinha, MAX_PACK_BYTES, PackEdit,
-    PackEditor, PackFiles, PackSummary, Pagina, Uniforme, build_pack, unpack_pack, validate_pack,
+    ClubeFonte, ClubeLinha, CompeticaoLinha, CompetitionDef, EntrySource, JogadorFonte,
+    JogadorLinha, LeagueDef, MAX_PACK_BYTES, PackEdit, PackEditor, PackFiles, PackSummary, Pagina,
+    StageDef, Tiebreaker, Turnos, Uniforme, ZoneKind, build_pack, unpack_pack, validate_pack,
 };
 pub use session::{
     AdvanceOutcome, CALIBRATION_MIN_XI_DIFF_BPS, CalibrationBands, CalibrationMetric,
