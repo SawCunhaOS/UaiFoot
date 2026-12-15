@@ -48,3 +48,7 @@ path = "../../tests/twenty_seasons.rs"
 [[test]]
 name = "ten_seasons"
 path = "../../tests/ten_seasons.rs"
+
+[[test]]
+name = "financas_vinte_temporadas"
+path = "../../tests/financas_vinte_temporadas.rs"

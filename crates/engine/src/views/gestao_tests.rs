@@ -134,3 +134,28 @@ fn a_friendly_is_scheduled_played_off_the_table_and_cancellable() -> TestResult 
     assert!(v.datas_livres.contains(&data));
     Ok(())
 }
+
+#[test]
+fn the_cash_is_the_opening_balance_plus_every_entry_and_months_close() -> TestResult {
+    let mut s = jogo()?;
+    let antes = financas_view(&s.sim_state().world).ok_or("sem finanças")?;
+    assert!(antes.caixa.0 > 0 && antes.folha_mensal.0 > 0);
+    // dois dias 1 pela frente
+    for _ in 0..70 {
+        s.advance()?;
+    }
+    let w = &s.sim_state().world;
+    for f in w.gestao.financas.values() {
+        assert_eq!(f.caixa, f.caixa_inicial.saturating_add(f.total_lancado));
+    }
+    let v = financas_view(w).ok_or("sem finanças")?;
+    let ultimo = v.historico.first().ok_or("nenhum mês fechado")?;
+    assert!(
+        ultimo
+            .linhas
+            .contains_key(&uaifoot_core::gestao::financas::Categoria::Folha)
+    );
+    // o mês anterior ao início, vazio, não entra no histórico
+    assert!(v.historico.iter().all(|r| !r.linhas.is_empty()));
+    Ok(())
+}

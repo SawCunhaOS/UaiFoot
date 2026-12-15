@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 use uaifoot_core::{Atividade, AvisoTreino, Intensidade, PedidoClube, PlanoTreino};
 use uaifoot_engine::dto::PotentialBandDto;
+use uaifoot_engine::views::gestao::financas;
 
 use super::{P, card_node, sized_card, title_mono};
 use crate::ui::{self, Fonts, Kind, body, button, label, overline, row};
@@ -242,5 +243,87 @@ fn amistosos(p: P, g: &Game, f: &Fonts) {
                 );
             }
         });
+    });
+}
+
+fn categoria(c: financas::Categoria) -> &'static str {
+    use financas::Categoria as C;
+    match c {
+        C::Bilheteria => "Bilheteria",
+        C::Tv => "Cota de TV",
+        C::Premiacao => "Premiação",
+        C::Vendas => "Venda de atletas",
+        C::Emprestimo => "Empréstimo",
+        C::Folha => "Folha salarial",
+        C::Bicho => "Bicho",
+        C::Manutencao => "Manutenção do estádio",
+        C::Juros => "Juros",
+        C::Amortizacao => "Parcela de empréstimo",
+        C::Compras => "Compra de atletas",
+    }
+}
+
+const MESES: [&str; 12] = [
+    "Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez",
+];
+
+fn valor(p: P, f: &Fonts, v: i64) {
+    let cor = if v < 0 { ui::DANGER } else { ui::ACCENT };
+    ui::txt(p, &f.mono, 14.0, cor, ui::money(v));
+}
+
+/// Uma linha rótulo à esquerda e valor à direita.
+fn linha(p: P, f: &Fonts, rotulo: String, v: i64) {
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        justify_content: JustifyContent::SpaceBetween,
+        ..row(8)
+    })
+    .with_children(|p| {
+        ui::txt(p, &f.regular, 14.0, ui::TEXT, rotulo);
+        valor(p, f, v);
+    });
+}
+
+/// Finanças (story 10.7): caixa, folha, o mês corrente e os meses fechados.
+pub fn finance(p: P, g: &Game, f: &Fonts) {
+    let Some(c) = &g.career else { return };
+    title_mono(p, f, "Finanças");
+    let Some(v) = uaifoot_engine::views::financas_view(&c.session.sim_state().world) else {
+        label(p, f, "Sem clube no momento.");
+        return;
+    };
+    p.spawn(row(12)).with_children(|p| {
+        for (t, x, cor) in [
+            ("Saldo em caixa", v.caixa.0, ui::ACCENT),
+            ("Receita (12 meses fechados)", v.receita_anual.0, ui::INFO),
+            ("Folha salarial/mês", v.folha_mensal.0, ui::WARN),
+        ] {
+            sized_card(p, card_node()).with_children(|p| {
+                overline(p, f, t);
+                let cor = if x < 0 { ui::DANGER } else { cor };
+                ui::txt(p, &f.mono, 24.0, cor, ui::money(x));
+            });
+        }
+    });
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, "Mês corrente");
+        if v.mes.is_empty() {
+            label(p, f, "Nenhum lançamento ainda.");
+        }
+        for (cat, x) in &v.mes {
+            linha(p, f, categoria(*cat).to_owned(), x.0);
+        }
+    });
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, "Relatórios mensais");
+        if v.historico.is_empty() {
+            label(p, f, "O primeiro fecha no dia 1.");
+        }
+        for r in &v.historico {
+            let mes = MESES[usize::from(r.mes.clamp(1, 12) - 1)];
+            let t = format!("{mes}/{} · caixa {}", r.ano, ui::money(r.caixa_final.0));
+            linha(p, f, t, r.saldo().0);
+        }
     });
 }

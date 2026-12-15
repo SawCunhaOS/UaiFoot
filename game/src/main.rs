@@ -50,6 +50,8 @@ pub enum Screen {
     Club,
     /// Épico 10: Treinos & Base.
     Training,
+    /// Story 10.7: Finanças.
+    Finance,
 }
 
 #[derive(Component, Clone, Debug)]

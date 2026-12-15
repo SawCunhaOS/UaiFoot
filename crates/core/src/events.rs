@@ -189,6 +189,12 @@ pub enum GameEventKind {
         jogador: PlayerId,
         dias: u16,
     },
+    /// Story 10.7: o mês fechado do clube do usuário.
+    RelatorioFinanceiro {
+        clube: ClubId,
+        saldo: Money,
+        caixa: Money,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -240,6 +246,7 @@ pub enum EventKind {
     JanelaDeConvocacao,
     PrelecaoOuvida,
     LesaoEmTreino,
+    RelatorioFinanceiro,
 }
 
 impl GameEventKind {
@@ -290,7 +297,8 @@ impl GameEventKind {
             | Self::TecnicoContratado { .. }
             | Self::ConviteDeSelecao { .. }
             | Self::JanelaDeConvocacao { .. }
-            | Self::LesaoEmTreino { .. } => None,
+            | Self::LesaoEmTreino { .. }
+            | Self::RelatorioFinanceiro { .. } => None,
         }
     }
 
@@ -370,6 +378,7 @@ impl GameEventKind {
             Self::JanelaDeConvocacao { .. } => EventKind::JanelaDeConvocacao,
             Self::PrelecaoOuvida { .. } => EventKind::PrelecaoOuvida,
             Self::LesaoEmTreino { .. } => EventKind::LesaoEmTreino,
+            Self::RelatorioFinanceiro { .. } => EventKind::RelatorioFinanceiro,
         }
     }
 }

@@ -485,6 +485,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
     };
     uaifoot_core::generate_foreign_based_players(&mut world, &defs, seed)?;
     uaifoot_core::register_national_teams(&mut world, &defs, seed)?;
+    world.gestao.financas = uaifoot_core::gestao::financas::caixas_iniciais(&world);
     Ok(world)
 }
 

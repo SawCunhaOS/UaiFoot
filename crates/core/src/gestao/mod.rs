@@ -4,6 +4,7 @@
 //! a fusão com outras trilhas mexa no mínimo de tipos existentes.
 
 pub mod amistosos;
+pub mod financas;
 pub mod treino;
 
 use std::collections::BTreeMap;
@@ -32,6 +33,10 @@ pub struct Gestao {
     /// `PostMatch` (o treino do dia).
     #[serde(default)]
     pub treino_pontos: BTreeMap<PlayerId, PontosTreino>,
+    /// Story 10.7: caixa e contas de cada clube (não seleção). Dono: etapa
+    /// `Club` (o sistema de finanças).
+    #[serde(default)]
+    pub financas: BTreeMap<ClubId, financas::FinancasClube>,
 }
 
 /// Pedido do usuário à gestão do clube, dentro de `UserCommand::Clube`.
@@ -77,6 +82,18 @@ pub enum ComandoGestao {
     CancelarAmistoso {
         partida: crate::MatchId,
     },
+    /// Story 10.7: um delta no caixa, com categoria.
+    Lancar {
+        clube: ClubId,
+        categoria: financas::Categoria,
+        valor: crate::Money,
+    },
+    /// Story 10.7: fecha o mês no histórico do clube.
+    FecharMes {
+        clube: ClubId,
+        ano: i32,
+        mes: u8,
+    },
 }
 
 impl ComandoGestao {
@@ -87,6 +104,7 @@ impl ComandoGestao {
             Self::Treinar { jogador, .. } => jogador.0,
             Self::CriarAmistoso(f) => f.mandante.0,
             Self::CancelarAmistoso { partida } => partida.0,
+            Self::Lancar { clube, .. } | Self::FecharMes { clube, .. } => clube.0,
         }
     }
 }
@@ -232,6 +250,25 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), C
             world.partidas.remove(partida);
             world.delegacoes.escolhas.retain(|m| *m != partida);
         }
+        ComandoGestao::Lancar {
+            clube,
+            categoria,
+            valor,
+        } => {
+            world
+                .gestao
+                .financas
+                .get_mut(&clube)
+                .ok_or(CoreError::AcaoInvalida {
+                    motivo: "clube sem finanças",
+                })?
+                .lancar(categoria, valor)?;
+        }
+        ComandoGestao::FecharMes { clube, ano, mes } => {
+            if let Some(f) = world.gestao.financas.get_mut(&clube) {
+                f.fechar_mes(ano, mes);
+            }
+        }
         ComandoGestao::Treinar { jogador, pontos } => {
             let temporada = world.season;
             let t = world.gestao.treino_pontos.entry(jogador).or_default();
@@ -254,6 +291,7 @@ pub fn sujeitos_do_evento(kind: crate::GameEventKind) -> Option<(ClubId, Option<
     use crate::GameEventKind as K;
     match kind {
         K::LesaoEmTreino { clube, jogador, .. } => Some((clube, Some(jogador))),
+        K::RelatorioFinanceiro { clube, .. } => Some((clube, None)),
         _ => None,
     }
 }

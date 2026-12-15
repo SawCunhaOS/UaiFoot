@@ -59,6 +59,7 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         Screen::Clubs => shell(p, g, f, browse::clubs),
         Screen::Club => shell(p, g, f, browse::club_sheet),
         Screen::Training => shell(p, g, f, gestao::training),
+        Screen::Finance => shell(p, g, f, gestao::finance),
     }
     if let Some(q) = &g.search {
         browse::search_overlay(p, g, f, q);
@@ -505,6 +506,16 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
                 Screen::Training,
                 k(KeyCode::KeyR),
                 "R",
+                0,
+            );
+            nav(
+                p,
+                g,
+                f,
+                ("⛃", "Finanças"),
+                Screen::Finance,
+                k(KeyCode::KeyF),
+                "F",
                 0,
             );
             group(p, g, f, "MUNDO");

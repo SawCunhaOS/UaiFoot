@@ -950,6 +950,7 @@ fn every_mutable_field_has_one_owner() -> TestResult {
             (Campo::GestaoSequencia, Dono::Etapa(Stage::PostMatch)),
             (Campo::GestaoTreinos, Dono::Etapa(Stage::ComandosDoUsuario)),
             (Campo::GestaoTreinoPontos, Dono::Etapa(Stage::PostMatch)),
+            (Campo::GestaoFinancas, Dono::Etapa(Stage::Club)),
         ]
     );
     Ok(())

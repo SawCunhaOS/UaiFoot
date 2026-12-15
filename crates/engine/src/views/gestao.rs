@@ -5,6 +5,9 @@ use uaifoot_core::{
     clube_do_usuario, plano_do_clube, prever,
 };
 
+/// As contas do core, para hosts e testes que não dependem dele.
+pub use uaifoot_core::gestao::financas;
+
 /// Story 10.4: o plano de treino do clube e o efeito previsto no próximo jogo.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TreinoView {
@@ -138,5 +141,36 @@ pub fn amistosos_view(world: &World) -> Option<AmistososView> {
         marcados,
         datas_livres,
         adversarios,
+    })
+}
+
+/// Story 10.7: as contas do clube do usuário.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FinancasView {
+    pub clube: ClubId,
+    pub caixa: uaifoot_core::Money,
+    /// A folha que sai no próximo dia 1.
+    pub folha_mensal: uaifoot_core::Money,
+    /// Os lançamentos do mês corrente.
+    pub mes: Vec<(
+        uaifoot_core::gestao::financas::Categoria,
+        uaifoot_core::Money,
+    )>,
+    /// Os últimos meses fechados, o mais recente primeiro.
+    pub historico: Vec<uaifoot_core::gestao::financas::RelatorioMensal>,
+    pub receita_anual: uaifoot_core::Money,
+}
+
+pub fn financas_view(world: &World) -> Option<FinancasView> {
+    use uaifoot_core::gestao::financas::{folha, regras};
+    let clube = clube_do_usuario(world)?;
+    let f = world.gestao.financas.get(&clube)?;
+    Some(FinancasView {
+        clube,
+        caixa: f.caixa,
+        folha_mensal: folha(world, &regras(world), clube),
+        mes: f.mes.iter().map(|(&c, &v)| (c, v)).collect(),
+        historico: f.historico.iter().rev().take(12).cloned().collect(),
+        receita_anual: f.receita_anual(),
     })
 }
