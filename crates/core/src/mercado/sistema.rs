@@ -38,6 +38,7 @@ impl System for MercadoDia {
         super::satisfacao::estrelas(world, &mut out);
         super::satisfacao::semana(world, &mut out);
         super::satisfacao::promessas(world, &mut out);
+        renovacao_automatica(world, &mut out);
         dinheiro(world, &mut out);
         out
     }
@@ -197,6 +198,50 @@ fn vencimentos(world: &World, out: &mut Vec<Command>) {
     }
     if !renovados.is_empty() {
         out.push(cmd(ComandoMercado::Contratos(renovados)));
+    }
+}
+
+/// FR-56: com a renovação automática ligada, quem do elenco do usuário chega
+/// ao último alerta (6 meses) pedindo até o teto renova pelo que pede.
+fn renovacao_automatica(world: &World, out: &mut Vec<Command>) {
+    let (Some(clube), Some(teto)) = (clube_do_usuario(world), world.mercado.renovacao_automatica)
+    else {
+        return;
+    };
+    let r = regras(world);
+    let limite = i32::from(r.alertas_meses[1]) * 365 / 12;
+    for (&jogador, k) in &world.mercado.contratos {
+        if k.clube != clube
+            || k.emprestimo.is_some()
+            || k.dias_restantes(world.data) > limite
+            || super::ofertas::negociando(&world.mercado, jogador)
+        {
+            continue;
+        }
+        let termos = exigencia(world, jogador, clube);
+        if termos.salario > teto || termos.luvas > super::ofertas::orcamento(world, clube) {
+            continue;
+        }
+        out.push(cmd(ComandoMercado::Transferir(Box::new(Transferencia {
+            jogador,
+            de: Some(clube),
+            para: clube,
+            tipo: TipoOferta::Compra,
+            valor: Money::ZERO,
+            parcelas: 1,
+            bonus: Money::ZERO,
+            revenda_bps: 0,
+            termos,
+        }))));
+        evento(
+            out,
+            EventPriority::Feed,
+            EventoMercado::Renovado {
+                clube,
+                jogador,
+                anos: termos.anos,
+            },
+        );
     }
 }
 

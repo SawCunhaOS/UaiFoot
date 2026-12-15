@@ -247,7 +247,10 @@ fn do_pedido(p: &PedidoMercado) -> Option<PlayerId> {
         | PedidoMercado::Listar { jogador, .. }
         | PedidoMercado::VenderAgora { jogador }
         | PedidoMercado::ExercerOpcao { jogador } => Some(*jogador),
-        PedidoMercado::OferecerContrato { .. } | PedidoMercado::Desistir { .. } => None,
+        PedidoMercado::Multar { jogador, .. } => Some(*jogador),
+        PedidoMercado::OferecerContrato { .. }
+        | PedidoMercado::Desistir { .. }
+        | PedidoMercado::RenovacaoAutomatica { .. } => None,
     }
 }
 
@@ -307,6 +310,11 @@ pub fn acoes(p: P, c: &Career, f: &Fonts, id: u32, compacto: bool) {
                 {
                     let t = format!("Vender já ({})", ui::money(valor.0));
                     let act = mercado(PedidoMercado::VenderAgora { jogador });
+                    button(p, f, kd(Kind::Warn), &t, act, None);
+                }
+                if let Some(v) = pedidos::multa_possivel(w, jogador) {
+                    let t = format!("Multar ({})", ui::money(v.0));
+                    let act = mercado(PedidoMercado::Multar { jogador, valor: v });
                     button(p, f, kd(Kind::Warn), &t, act, None);
                 }
                 if let Some(o) = k.emprestimo.and_then(|e| e.opcao) {
@@ -760,6 +768,34 @@ fn contratos(p: P, g: &Game, c: &Career, f: &Fonts) {
             linhas.len()
         ),
     );
+    // FR-56: a renovação automática, com o teto do salário mensal
+    let pendente = pedidos::na_fila(w).find_map(|q| match q {
+        PedidoMercado::RenovacaoAutomatica { teto } => Some(*teto),
+        _ => None,
+    });
+    let atual = pendente.unwrap_or(w.mercado.renovacao_automatica);
+    p.spawn(Node {
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(6),
+        align_items: AlignItems::Center,
+        ..row(6)
+    })
+    .with_children(|p| {
+        txt(p, &f.bold, 12.0, ui::MUTED(), "RENOVAÇÃO AUTOMÁTICA");
+        for teto in [None, Some(2_000_000), Some(5_000_000), Some(10_000_000)] {
+            let teto = teto.map(Money);
+            let t = teto.map_or("Desligada".to_owned(), |v| {
+                format!("até {}/mês", ui::money(v.0))
+            });
+            let kind = if atual == teto {
+                Kind::ChipOn
+            } else {
+                Kind::Chip
+            };
+            let act = mercado(PedidoMercado::RenovacaoAutomatica { teto });
+            button(p, f, kind, &t, act, None);
+        }
+    });
     sized_card(p, card_node()).with_children(|p| {
         for l in linhas.iter().filter(|l| super::passes(g, &[&l.nome])) {
             p.spawn((

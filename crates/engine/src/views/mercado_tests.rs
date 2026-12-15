@@ -363,3 +363,58 @@ fn an_unhappy_player_asks_and_the_answer_moves_his_satisfaction() -> TestResult 
     assert!(w.mercado.ultimo_pedido.contains_key(&jogador));
     Ok(())
 }
+
+#[test]
+fn auto_renewal_under_the_ceiling_and_a_fine_for_a_suspended_player() -> TestResult {
+    use uaifoot_core::gestao::financas::Categoria;
+    use uaifoot_core::mercado::pedidos::multa_possivel;
+    let s = mercado_aberto()?;
+    let mut st = s.sim_state().clone();
+    let elenco = st.world.clubes.get(ClubId(0))?.profissionais.clone();
+    let (renova, multado) = (elenco[0], elenco[1]);
+    let fim = st.world.data.add_days(100)?;
+    st.world
+        .mercado
+        .contratos
+        .get_mut(&renova)
+        .ok_or("sem contrato")?
+        .fim = fim;
+    st.world.jogadores.get_mut(multado)?.estado.suspensao = 1;
+    let mut s = GameSession::from_sim_state(st);
+    let w = &s.sim_state().world;
+    let teto = multa_possivel(w, multado).ok_or("não pode multar")?;
+    // acima do teto a fila recusa
+    assert!(
+        s.send(UserCommand::Mercado(PedidoMercado::Multar {
+            jogador: multado,
+            valor: Money(teto.0 + 1),
+        }))
+        .is_err()
+    );
+    s.send(UserCommand::Mercado(PedidoMercado::Multar {
+        jogador: multado,
+        valor: teto,
+    }))?;
+    s.send(UserCommand::Mercado(PedidoMercado::RenovacaoAutomatica {
+        teto: Some(Money(1_000_000_000)),
+    }))?;
+    dia(&mut s)?;
+    dia(&mut s)?;
+    let w = &s.sim_state().world;
+    assert!(w.mercado.contratos[&renova].fim > fim, "não renovou");
+    let f = &w.gestao.financas[&ClubId(0)];
+    let multas = f
+        .mes
+        .get(&Categoria::Multas)
+        .copied()
+        .unwrap_or(Money::ZERO)
+        .0
+        + f.historico
+            .iter()
+            .map(|r| r.linhas.get(&Categoria::Multas).map_or(0, |v| v.0))
+            .sum::<i64>();
+    assert_eq!(multas, teto.0);
+    assert!(uaifoot_core::mercado::satisfacao::atual(w, multado) < 60);
+    assert!(multa_possivel(w, multado).is_none(), "uma multa por mês");
+    Ok(())
+}

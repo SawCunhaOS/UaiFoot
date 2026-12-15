@@ -1065,6 +1065,11 @@ impl Game {
                     Pm::VenderAgora { .. } => "Venda fechada: o atleta sai no próximo dia.",
                     Pm::Desistir { .. } => "Negociação encerrada.",
                     Pm::ExercerOpcao { .. } => "Opção de compra exercida: vale no próximo dia.",
+                    Pm::RenovacaoAutomatica { teto: Some(_) } => {
+                        "Renovação automática ligada: vale a partir do próximo dia."
+                    }
+                    Pm::RenovacaoAutomatica { teto: None } => "Renovação automática desligada.",
+                    Pm::Multar { .. } => "Multa aplicada: o valor entra no caixa no próximo dia.",
                 };
                 if let Some(c) = &mut self.career {
                     let r = c

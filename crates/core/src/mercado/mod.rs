@@ -265,6 +265,14 @@ pub struct Mercado {
     /// `Market`.
     #[serde(default)]
     pub ultimo_pedido: BTreeMap<PlayerId, Date>,
+    /// FR-56: renovação automática do elenco do usuário até este salário
+    /// mensal (`None`: desligada). Dono: etapa `ComandosDoUsuario`.
+    #[serde(default)]
+    pub renovacao_automatica: Option<Money>,
+    /// FR-61: o dia da última multa de cada atleta (uma a cada 30 dias). Dono:
+    /// etapa `ComandosDoUsuario`.
+    #[serde(default)]
+    pub ultima_multa: BTreeMap<PlayerId, Date>,
 }
 
 /// Como o usuário ofereceu o atleta ao mercado.
@@ -337,6 +345,10 @@ pub enum ComandoMercado {
     CumprirPromessas(Vec<usize>),
     /// FR-63: a lista nova de estrelas.
     Estrelas(BTreeSet<PlayerId>),
+    /// FR-56: liga (com o teto) ou desliga a renovação automática.
+    RenovacaoAutomatica(Option<Money>),
+    /// FR-61: a multa entra no caixa do clube do atleta.
+    Multar { jogador: PlayerId, valor: Money },
 }
 
 impl ComandoMercado {
@@ -359,7 +371,11 @@ impl ComandoMercado {
             Self::Bonus { clube, .. } => clube.0,
             Self::Listar { jogador, .. } => jogador.0,
             Self::NovoRumor(r) => r.jogador.0,
-            Self::PodarRumores | Self::CumprirPromessas(_) | Self::Estrelas(_) => 0,
+            Self::PodarRumores
+            | Self::CumprirPromessas(_)
+            | Self::Estrelas(_)
+            | Self::RenovacaoAutomatica(_) => 0,
+            Self::Multar { jogador, .. } => jogador.0,
             Self::Satisfacao(v) => v.first().map_or(0, |(id, _)| id.0),
             Self::Prometer(p) => p.jogador.0,
         }
@@ -610,6 +626,19 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoMercado) -> Result<(), 
             });
         }
         ComandoMercado::Estrelas(v) => world.mercado.estrelas = v,
+        ComandoMercado::RenovacaoAutomatica(teto) => world.mercado.renovacao_automatica = teto,
+        ComandoMercado::Multar { jogador, valor } => {
+            let clube = world
+                .mercado
+                .contratos
+                .get(&jogador)
+                .ok_or(CoreError::AcaoInvalida {
+                    motivo: "atleta sem contrato",
+                })?
+                .clube;
+            lancar(world, clube, Categoria::Multas, valor)?;
+            world.mercado.ultima_multa.insert(jogador, world.data);
+        }
         ComandoMercado::PodarRumores => {
             let hoje = world.data;
             world.mercado.rumores.retain(|r| r.ate > hoje);
