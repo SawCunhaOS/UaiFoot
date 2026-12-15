@@ -2989,6 +2989,17 @@ pub fn follow_ball(g: &mut Game) {
         .iter()
         .filter(|e| g.live.last_seq.is_none_or(|s| e.seq > s))
         .collect();
+    // a escalacao, a formacao e a postura de agora do time do usuario
+    if let (Some(t), Some(p)) = (&m.user_team, &mut g.live.pitch) {
+        let side = usize::from(!m.user_match.home.is_user);
+        let team: Vec<_> = t
+            .players
+            .iter()
+            .filter(|lp| lp.player.slot.is_some())
+            .map(|lp| crate::pitch::member(&lp.player))
+            .collect();
+        p.set_team(side, &team, crate::pitch::posture_shift(&t.posture));
+    }
     let Some(last) = new.last() else { return };
     g.live.last_seq = Some(last.seq);
     for e in &new {
@@ -3184,7 +3195,7 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
             for (side, kit) in [(0, &hc), (1, &ac)] {
                 let (fill, edge) = (ui::hex(&kit.0), ui::hex(&kit.1));
                 for (idx, pos) in pt.pos[side].iter().enumerate() {
-                    let (bg, ink) = if idx == 0 {
+                    let (bg, ink) = if pt.is_keeper((side, idx)) {
                         (ui::WARN, Color::BLACK)
                     } else {
                         (fill, ui::ink_on(fill))

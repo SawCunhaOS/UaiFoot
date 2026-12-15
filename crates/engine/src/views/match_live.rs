@@ -248,6 +248,7 @@ pub fn match_live_dto(session: Option<&GameSession>) -> Result<Option<MatchLiveD
                 .zip(&jogo.eventos)
                 .map(|(seq, &ev)| evento(world, seq, ev))
                 .collect();
+            com_garcom(&mut events);
             user_match = Some(resumo);
         } else {
             parallel_matches.push(resumo);
@@ -642,6 +643,19 @@ fn marcacao(world: &World, call: PlayCall) -> VarCallDto {
     }
 }
 
+/// O motor registra a assistencia logo depois do gol: o garcom vai junto no
+/// gol, como `other`. So leitura; o lance proprio continua na lista.
+fn com_garcom(events: &mut [MatchEventDto]) {
+    for i in 1..events.len() {
+        let (antes, depois) = events.split_at_mut(i);
+        let (gol, assist) = (&mut antes[i - 1], &depois[0]);
+        if gol.kind == "golMarcado" && assist.kind == "assistenciaFeita" {
+            gol.other_id = assist.player_id;
+            gol.other_name.clone_from(&assist.player_name);
+        }
+    }
+}
+
 fn evento(world: &World, seq: u32, ev: GameEventKind) -> MatchEventDto {
     let clube = |c: ClubId| Some(nome_clube(world, c));
     let mut dto = MatchEventDto {
@@ -824,6 +838,27 @@ mod tests {
     use crate::{EngineError, player_view};
 
     type TestResult = Result<(), Box<dyn Error>>;
+
+    #[test]
+    fn goal_carries_the_assist_that_follows_it() {
+        let ev = |kind: &str, id: u32| MatchEventDto {
+            kind: kind.to_owned(),
+            player_id: Some(id),
+            player_name: Some(format!("j{id}")),
+            ..MatchEventDto::default()
+        };
+        let mut events = vec![
+            ev("golMarcado", 9),
+            ev("assistenciaFeita", 10),
+            ev("golMarcado", 7),
+            ev("chuteDado", 8),
+        ];
+        com_garcom(&mut events);
+        assert_eq!(events[0].other_id, Some(10));
+        assert_eq!(events[0].other_name.as_deref(), Some("j10"));
+        assert_eq!(events[2].other_id, None);
+        assert_eq!(events.len(), 4);
+    }
 
     #[test]
     fn match_live_event_dto_pins_the_representative_variants() -> TestResult {
