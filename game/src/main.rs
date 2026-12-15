@@ -48,6 +48,10 @@ pub enum Screen {
     Clubs,
     /// A ficha do clube em `Game::club`.
     Club,
+    /// A ficha do tecnico em `Game::coach`.
+    Coach,
+    /// A ficha da competicao em `Game::competition`.
+    Competition,
 }
 
 #[derive(Component, Clone, Debug)]
@@ -132,6 +136,8 @@ pub enum Action {
     TacticPick(u32),
     /// Ordena a tabela da tela pela coluna; de novo, inverte.
     Sort(u8),
+    OpenCoach(u32),
+    OpenCompetition(u32),
 }
 
 /// Campo de texto do assistente.
@@ -347,6 +353,9 @@ pub struct Game {
     pub sort: Option<(u8, bool)>,
     /// Texto do filtro das tabelas.
     pub filter: String,
+    /// Tecnico e competicao das fichas abertas.
+    pub coach: Option<u32>,
+    pub competition: Option<u32>,
 }
 
 impl Game {
@@ -422,17 +431,8 @@ impl Game {
         match hit {
             H::Player { id, .. } => self.drawer = Some(id.0),
             H::Club { id, .. } => self.handle(Action::OpenClub(id.0)),
-            H::Coach { .. } => self.go(Screen::Coaches),
-            H::Competition { name, .. } => {
-                let tab = c.my_tables().iter().position(|t| t.0 == name);
-                match tab {
-                    Some(t) => {
-                        self.comp_tab = t;
-                        self.go(Screen::Table);
-                    }
-                    None => self.fail(format!("{name}: seu clube não disputa esta competição.")),
-                }
-            }
+            H::Coach { id, .. } => self.handle(Action::OpenCoach(id.0)),
+            H::Competition { id, .. } => self.handle(Action::OpenCompetition(id.0)),
         }
     }
 
@@ -595,6 +595,18 @@ impl Game {
                 self.wizard.focus = None;
                 self.club = Some(id);
                 self.go(Screen::Club);
+            }
+            Action::OpenCoach(id) => {
+                self.search = None;
+                self.wizard.focus = None;
+                self.coach = Some(id);
+                self.go(Screen::Coach);
+            }
+            Action::OpenCompetition(id) => {
+                self.search = None;
+                self.wizard.focus = None;
+                self.competition = Some(id);
+                self.go(Screen::Competition);
             }
             Action::Noop => {}
             Action::ClubDivision(d) => self.club_division = d,
@@ -899,6 +911,8 @@ fn main() {
             tactic_pick: None,
             sort: None,
             filter: String::new(),
+            coach: None,
+            competition: None,
         })
         .add_plugins(playtest::plugin)
         .add_systems(Startup, setup)

@@ -30,14 +30,15 @@ pub use clubs::{
     ClubMatchView, ClubRowView, ClubSheetView, SearchHit, club_sheet_view, clubs_view, search_view,
 };
 pub use coaches::{
-    CoachRankingRowView, RankingTecnicosRequest, RankingTecnicosView, previsao_reputacao,
-    ranking_tecnicos_view,
+    CoachRankingRowView, CoachSheetView, RankingTecnicosRequest, RankingTecnicosView,
+    coach_sheet_view, previsao_reputacao, ranking_tecnicos_view,
 };
 pub use competitions::{
     BracketView, CbfRankingRowView, CbfRankingView, ClubCampaignView, CompetitionHistoryView,
-    GroupTablesView, HistorySeasonView, LeagueTableView, LegView, LiveTableView, PhaseTablesView,
-    ScorerView, SeasonHistoryView, StandingView, TieView, bracket_view, cbf_ranking_view,
-    group_tables_view, history_seasons, league_table_view, live_table_view, season_history_view,
+    CompetitionSheetView, GroupTablesView, HistorySeasonView, LeagueTableView, LegView,
+    LiveTableView, PhaseSheetView, PhaseTablesView, ScorerView, SeasonHistoryView, StandingView,
+    TieView, bracket_view, cbf_ranking_view, competition_sheet_view, group_tables_view,
+    history_seasons, league_table_view, live_table_view, season_history_view,
 };
 pub use feed::{FeedRequest, FeedView, feed_view};
 pub use inbox::{InboxItemView, InboxView, inbox_view};

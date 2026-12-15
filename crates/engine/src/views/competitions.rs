@@ -549,3 +549,46 @@ pub fn live_table_view(session: &crate::GameSession) -> Result<Option<LiveTableV
     let agora = tabela(&agora)?;
     Ok(Some(LiveTableView { antes, agora }))
 }
+
+/// Uma fase aberta na ficha da competicao.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PhaseSheetView {
+    Liga(LeagueTableView),
+    Grupos(GroupTablesView),
+    Chave(BracketView),
+}
+
+/// A ficha de uma competicao (story 8-3): as fases abertas no mundo, em
+/// ordem, com tabela, grupos ou chave.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CompetitionSheetView {
+    pub competicao: CompetitionId,
+    pub nome: String,
+    pub fases: Vec<PhaseSheetView>,
+}
+
+/// Projeta a ficha de `competicao`; sem fase aberta, `fases` vem vazia.
+pub fn competition_sheet_view(
+    state: &SimState,
+    competicao: CompetitionId,
+) -> Result<CompetitionSheetView, EngineError> {
+    let world = &state.world;
+    let nome = world.competicoes.get(competicao)?.def.nome.clone();
+    let mut fases: Vec<(u16, PhaseSheetView)> = Vec::new();
+    for &fase in world.ligas.keys().filter(|f| f.competicao == competicao) {
+        let v = match league_table_view(state, fase) {
+            Ok(t) => PhaseSheetView::Liga(t),
+            Err(_) => PhaseSheetView::Grupos(group_tables_view(state, fase)?),
+        };
+        fases.push((fase.fase, v));
+    }
+    for &fase in world.chaves.keys().filter(|f| f.competicao == competicao) {
+        fases.push((fase.fase, PhaseSheetView::Chave(bracket_view(state, fase)?)));
+    }
+    fases.sort_by_key(|f| f.0);
+    Ok(CompetitionSheetView {
+        competicao,
+        nome,
+        fases: fases.into_iter().map(|f| f.1).collect(),
+    })
+}

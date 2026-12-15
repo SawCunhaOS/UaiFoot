@@ -6,6 +6,7 @@
 //! `r:<L>x<A>` redimensiona a janela no meio do jogo; `b:<texto>` busca (Ctrl+K).
 //! `p:<n>` clica no n-esimo jogador da Tatica (titulares primeiro, depois reservas).
 //! `o:<col>` clica no titulo da coluna da tabela; `t:<texto>` filtra por nome.
+//! `C` abre a ficha do 1o tecnico do ranking; `M:<n>` a da n-esima competicao do clube.
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
@@ -186,6 +187,24 @@ fn run(
             }
         }
         "o" => game.handle(Action::Sort(arg.parse().unwrap_or(0))),
+        "C" => {
+            let id = game
+                .career
+                .as_ref()
+                .and_then(|c| c.coaches().first().map(|r| r.id));
+            if let Some(id) = id {
+                game.handle(Action::OpenCoach(id));
+            }
+        }
+        "M" => {
+            let id = game.career.as_ref().and_then(|c| {
+                let t = c.my_tables();
+                c.competition_id(&t.get(arg.parse::<usize>().unwrap_or(0))?.0)
+            });
+            if let Some(id) = id {
+                game.handle(Action::OpenCompetition(id));
+            }
+        }
         "t" => {
             game.filter = arg.replace('_', " ");
             game.dirty = true;

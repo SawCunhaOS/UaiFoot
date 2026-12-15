@@ -57,6 +57,8 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         Screen::Saves => browse::saves_standalone(p, g, f),
         Screen::Clubs => shell(p, g, f, browse::clubs),
         Screen::Club => shell(p, g, f, browse::club_sheet),
+        Screen::Coach => shell(p, g, f, browse::coach_sheet),
+        Screen::Competition => shell(p, g, f, browse::competition_sheet),
     }
     if let Some(q) = &g.search {
         browse::search_overlay(p, g, f, q);
@@ -1629,12 +1631,14 @@ fn hub(p: P, g: &Game, f: &Fonts) {
                         (r.played.to_string(), 34.0),
                         (r.points.to_string(), 34.0),
                     ];
-                    standing_row(
+                    standing_row_l(
                         p,
                         f,
                         r.club_id == st.my_club_id,
                         &cols,
                         zone_color(r.zone_tone),
+                        3,
+                        Some((1, Action::OpenClub(r.club_id))),
                     );
                 }
             });
@@ -1720,7 +1724,57 @@ fn zone_color(z: Option<uaifoot_engine::views::home::ZoneToneDto>) -> Option<Col
 
 /// Uma linha de tabela: colunas `(texto, largura)`; largura 0 = estica.
 fn standing_row(p: P, f: &Fonts, me: bool, cols: &[(String, f32)], zone: Option<Color>) {
-    standing_row_b(p, f, me, cols, zone, cols.len() - 1);
+    standing_row_l(p, f, me, cols, zone, cols.len() - 1, None);
+}
+
+/// Uma tabela de classificacao: clubes clicaveis, zona em cor e em texto.
+/// `sortable`: os titulos ordenam pela `g.sort`.
+fn standings(
+    p: P,
+    g: &Game,
+    f: &Fonts,
+    rows: &[&uaifoot_engine::views::StandingView],
+    me: Option<uaifoot_engine::ClubId>,
+    sortable: bool,
+) {
+    let head = [
+        ("#", 30.0, sortable),
+        ("Clube", 0.0, sortable),
+        ("J", 30.0, sortable),
+        ("V", 30.0, sortable),
+        ("E", 30.0, sortable),
+        ("D", 30.0, sortable),
+        ("SG", 40.0, sortable),
+        ("P", 34.0, sortable),
+        ("Zona", 130.0, false),
+    ];
+    sort_head(p, g, f, standing_node(), &head);
+    for r in rows {
+        let zone = r.zona_tipo.map(|z| {
+            use uaifoot_core::rules::ZoneKind as K;
+            match z {
+                K::Promotion => ui::ACCENT,
+                K::Qualification => ui::INFO,
+                K::Relegation => ui::DANGER,
+                #[allow(unreachable_patterns)]
+                _ => Color::NONE,
+            }
+        });
+        // a zona tambem em texto: nada so por cor (NFR-5, FR-9)
+        let cols = [
+            (r.posicao.to_string(), 30.0),
+            (r.nome.clone(), 0.0),
+            (r.jogos.to_string(), 30.0),
+            (r.vitorias.to_string(), 30.0),
+            (r.empates.to_string(), 30.0),
+            (r.derrotas.to_string(), 30.0),
+            (format!("{:+}", r.saldo), 40.0),
+            (r.pontos.to_string(), 34.0),
+            (r.zona.clone().unwrap_or_default(), 130.0),
+        ];
+        let link = Some((1, Action::OpenClub(r.clube.0)));
+        standing_row_l(p, f, Some(r.clube) == me, &cols, zone, 7, link);
+    }
 }
 
 fn standing_node() -> Node {
@@ -1732,14 +1786,16 @@ fn standing_node() -> Node {
     }
 }
 
-/// Linha de tabela com a coluna `bold` (os pontos) em negrito.
-fn standing_row_b(
+/// Linha de tabela com a coluna `bold` (os pontos) em negrito e, opcional,
+/// a coluna de `link` clicavel (FR-18).
+fn standing_row_l(
     p: P,
     f: &Fonts,
     me: bool,
     cols: &[(String, f32)],
     zone: Option<Color>,
     bold: usize,
+    link: Option<(usize, Action)>,
 ) {
     p.spawn((
         standing_node(),
@@ -1753,8 +1809,10 @@ fn standing_row_b(
     .with_children(|p| {
         for (i, (s, w)) in cols.iter().enumerate() {
             let font = if me || i == bold { &f.bold } else { &f.regular };
-            p.spawn(cell(*w))
-                .with_children(|p| txt(p, font, 14.0, ui::TEXT, s.clone()));
+            p.spawn(cell(*w)).with_children(|p| match &link {
+                Some((l, a)) if *l == i => browse::small_link(p, f, s, a.clone()),
+                _ => txt(p, font, 14.0, ui::TEXT, s.clone()),
+            });
         }
     });
 }
@@ -2064,7 +2122,7 @@ fn calendar(p: P, g: &Game, f: &Fonts) {
                     None => label(p, f, "Nenhum compromisso oficial neste dia."),
                     Some(d) => {
                         for e in &d.events {
-                            commitment(p, f, e, me);
+                            commitment(p, c, f, e, me);
                         }
                     }
                 }
@@ -2080,7 +2138,7 @@ fn calendar(p: P, g: &Game, f: &Fonts) {
                 for e in v.upcoming.iter().take(5) {
                     p.spawn(row(10)).with_children(|p| {
                         txt(p, &f.mono, 12.0, ui::MUTED, short_date(&e.date));
-                        commitment(p, f, e, me);
+                        commitment(p, c, f, e, me);
                     });
                 }
             });
@@ -2112,17 +2170,33 @@ fn commitment_label(
     }
 }
 
+/// Um compromisso com o adversario e a competicao clicaveis (FR-18).
 fn commitment(
     p: P,
+    c: &Career,
     f: &Fonts,
     e: &uaifoot_engine::views::calendar::UpcomingCommitment,
     me: Option<uaifoot_engine::ClubId>,
 ) {
     let (t, color) = commitment_label(e, me);
     p.spawn(col(2)).with_children(|p| {
-        txt(p, &f.bold, 14.0, color, t);
+        match &e.matchup {
+            Some(m) => {
+                let home = Some(m.home.id) == me.map(|x| x.0);
+                let rival = if home { &m.away } else { &m.home };
+                p.spawn(row(4)).with_children(|p| {
+                    let side = if home { "(C)" } else { "(F)" };
+                    txt(p, &f.bold, 14.0, color, side);
+                    browse::small_link(p, f, &rival.name, Action::OpenClub(rival.id));
+                    if let Some([a, b]) = m.score {
+                        txt(p, &f.mono, 14.0, color, format!("{a}x{b}"));
+                    }
+                });
+            }
+            None => txt(p, &f.bold, 14.0, color, t),
+        }
         if let Some(comp) = &e.competition {
-            label(p, f, comp.clone());
+            browse::comp_link(p, c, f, comp);
         }
     });
 }
@@ -3006,44 +3080,14 @@ fn table(p: P, g: &Game, f: &Fonts) {
     })
     .with_children(|p| {
         sized_card(p, grow()).with_children(|p| {
-            overline(p, f, name.clone());
-            let head = [
-                ("#", 30.0, true),
-                ("Clube", 0.0, true),
-                ("J", 30.0, true),
-                ("V", 30.0, true),
-                ("E", 30.0, true),
-                ("D", 30.0, true),
-                ("SG", 40.0, true),
-                ("P", 34.0, true),
-                ("Zona", 130.0, false),
-            ];
-            sort_head(p, g, f, standing_node(), &head);
-            for r in rows {
-                let zone = r.zona_tipo.map(|z| {
-                    use uaifoot_core::rules::ZoneKind as K;
-                    match z {
-                        K::Promotion => ui::ACCENT,
-                        K::Qualification => ui::INFO,
-                        K::Relegation => ui::DANGER,
-                        #[allow(unreachable_patterns)]
-                        _ => Color::NONE,
-                    }
-                });
-                // a zona tambem em texto: nada so por cor (NFR-5, FR-9)
-                let cols = [
-                    (r.posicao.to_string(), 30.0),
-                    (r.nome.clone(), 0.0),
-                    (r.jogos.to_string(), 30.0),
-                    (r.vitorias.to_string(), 30.0),
-                    (r.empates.to_string(), 30.0),
-                    (r.derrotas.to_string(), 30.0),
-                    (format!("{:+}", r.saldo), 40.0),
-                    (r.pontos.to_string(), 34.0),
-                    (r.zona.clone().unwrap_or_default(), 130.0),
-                ];
-                standing_row_b(p, f, Some(r.clube) == me, &cols, zone, 7);
-            }
+            p.spawn(spaced(8)).with_children(|p| {
+                overline(p, f, name.clone());
+                if let Some(id) = c.competition_id(name) {
+                    let a = Action::OpenCompetition(id);
+                    button(p, f, Kind::Chip, "Todas as fases e chaves", a, None);
+                }
+            });
+            standings(p, g, f, &rows, me, true);
         });
         sized_card(
             p,
@@ -4379,13 +4423,13 @@ fn post_match(p: P, g: &Game, f: &Fonts) {
                         .collect();
                     gols.sort_by_key(|(_, g)| g.minute);
                     for (s, gl) in gols {
-                        {
-                            any = true;
-                            let og = if gl.own_goal { " (contra)" } else { "" };
-                            let t =
-                                format!("{}' {}{og} — {}", gl.minute, gl.player_name, s.club.name);
-                            body(p, f, t);
-                        }
+                        any = true;
+                        let og = if gl.own_goal { " (contra)" } else { "" };
+                        p.spawn(row(6)).with_children(|p| {
+                            txt(p, &f.mono, 14.0, ui::ACCENT, format!("{}'", gl.minute));
+                            player_link(p, f, gl.player_id, &gl.player_name);
+                            label(p, f, format!("{og} — {}", s.club.name));
+                        });
                     }
                     if !any {
                         label(p, f, "Ninguém balançou a rede.");
@@ -4602,13 +4646,17 @@ fn season_end(p: P, g: &Game, f: &Fonts) {
             for x in shown.take(10) {
                 let Some(ch) = &x.champion else { continue };
                 p.spawn(spaced(8)).with_children(|p| {
-                    label(p, f, x.name.clone());
-                    strong(p, f, ch.name.clone());
+                    let a = Action::OpenCompetition(x.competition_id);
+                    browse::link(p, f, &x.name, a);
+                    browse::club_link(p, f, ch.id, &ch.name);
                 });
             }
             if let Some(b) = &v.best_player {
                 overline(p, f, "Craque da temporada");
-                body(p, f, format!("{} ({})", b.name, b.club.name));
+                p.spawn(row(6)).with_children(|p| {
+                    player_link(p, f, b.player_id, &b.name);
+                    browse::club_link(p, f, b.club.id, &b.club.name);
+                });
             }
         });
     });
@@ -4672,7 +4720,8 @@ fn matches(p: P, g: &Game, f: &Fonts) {
             p.spawn(row(14)).with_children(|p| {
                 p.spawn(cell(64.0))
                     .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED, short_date(&date)));
-                p.spawn(cell(230.0)).with_children(|p| label(p, f, comp));
+                p.spawn(cell(230.0))
+                    .with_children(|p| browse::comp_link(p, c, f, &comp));
                 let score = m.score.map_or("—".into(), |[a, b]| format!("{a} x {b}"));
                 p.spawn(Node {
                     flex_grow: 1.0,
@@ -4697,19 +4746,21 @@ fn coaches(p: P, g: &Game, f: &Fonts) {
         "Atualizado no início de cada mês pelos resultados e pela reputação.",
     );
     filter_box(p, g, f, "Filtrar por técnico ou clube");
+    let club_name =
+        |x: &crate::career::CoachRow| x.club.as_ref().map_or("Sem clube", |c| &c.1).to_owned();
     let mut list: Vec<_> = c
         .coaches()
         .into_iter()
-        .filter(|x| passes(g, &[&x.2, &x.3]))
+        .filter(|x| passes(g, &[&x.name, &club_name(x)]))
         .collect();
     sort_rows(g, &mut list, |x, col| match col {
         // sem posicao (0) vai para o fim
-        0 => num(if x.0 == 0 { u32::MAX } else { x.0 }),
-        1 => num(x.1),
-        2 => text(&x.2),
-        3 => text(&x.3),
-        4 => num(x.4),
-        _ => num(x.5),
+        0 => num(if x.pos == 0 { u32::MAX } else { x.pos }),
+        1 => num(x.var),
+        2 => text(&x.name),
+        3 => text(&club_name(x)),
+        4 => num(x.rep),
+        _ => num(x.salary),
     });
     sized_card(p, card_node()).with_children(|p| {
         let head = [
@@ -4721,39 +4772,49 @@ fn coaches(p: P, g: &Game, f: &Fonts) {
             ("Salário", 120.0, true),
         ];
         sort_head(p, g, f, standing_node(), &head);
-        for (pos, var, nome, clube, rep, sal, me) in list {
-            let delta = match var {
-                0 => "-".into(),
-                v => format!("{v:+}"),
-            };
-            let pos = if pos == 0 {
-                "—".into()
+        for x in list {
+            let bg = if x.me {
+                ui::ACCENT.with_alpha(0.13)
             } else {
-                pos.to_string()
+                Color::NONE
             };
-            let cols = [
-                (pos, 34.0),
-                (delta, 34.0),
-                (nome, 0.0),
-                (clube, 220.0),
-                (
-                    if rep == 0 {
+            p.spawn((standing_node(), BackgroundColor(bg)))
+                .with_children(|p| {
+                    let pos = if x.pos == 0 {
                         "—".into()
                     } else {
-                        format!("{},{}", rep / 1000, (rep % 1000) / 100)
-                    },
-                    54.0,
-                ),
-                (
-                    if sal == 0 {
+                        x.pos.to_string()
+                    };
+                    let delta = match x.var {
+                        0 => "-".into(),
+                        v => format!("{v:+}"),
+                    };
+                    for (t, w) in [(pos, 34.0), (delta, 34.0)] {
+                        p.spawn(cell(w))
+                            .with_children(|p| txt(p, &f.regular, 14.0, ui::TEXT, t));
+                    }
+                    p.spawn(cell(0.0)).with_children(|p| {
+                        browse::small_link(p, f, &x.name, Action::OpenCoach(x.id));
+                    });
+                    p.spawn(cell(220.0)).with_children(|p| match &x.club {
+                        Some((id, n)) => browse::small_link(p, f, n, Action::OpenClub(*id)),
+                        None => label(p, f, "Sem clube"),
+                    });
+                    let rep = if x.rep == 0 {
                         "—".into()
                     } else {
-                        ui::money(sal)
-                    },
-                    120.0,
-                ),
-            ];
-            standing_row(p, f, me, &cols, None);
+                        format!("{},{}", x.rep / 1000, (x.rep % 1000) / 100)
+                    };
+                    let sal = if x.salary == 0 {
+                        "—".into()
+                    } else {
+                        ui::money(x.salary)
+                    };
+                    for (t, w) in [(rep, 54.0), (sal, 120.0)] {
+                        p.spawn(cell(w))
+                            .with_children(|p| txt(p, &f.regular, 14.0, ui::TEXT, t));
+                    }
+                });
         }
     });
 }
@@ -4773,7 +4834,15 @@ fn national(p: P, g: &Game, f: &Fonts) {
                     .and_then(|x| w.nomes.get(x.nome).ok())
                     .unwrap_or_default()
                     .to_owned();
-                strong(p, f, nome);
+                // a selecao e um clube do mundo: o nome abre a ficha dela
+                let time = w
+                    .clubes
+                    .iter()
+                    .find(|(_, k)| k.selecao == Some(uaifoot_engine::NationId(n.alvo.id)));
+                match time {
+                    Some((id, _)) => browse::club_link(p, f, id.0, &nome),
+                    None => strong(p, f, nome),
+                }
                 let pct = (u32::from(n.reputacao_atual) * 100
                     / u32::from(n.reputacao_exigida.max(1)))
                 .min(100);
@@ -4788,6 +4857,14 @@ fn national(p: P, g: &Game, f: &Fonts) {
                 );
                 if n.cargo_ocupado {
                     txt(p, &f.bold, 14.0, ui::WARN, "O cargo está ocupado agora.");
+                }
+                if let Some(o) = n.ocupante.filter(|o| !o.usuario)
+                    && let Some(v) = c.coach_sheet(o.tecnico)
+                {
+                    p.spawn(row(6)).with_children(|p| {
+                        label(p, f, "Técnico atual:");
+                        browse::coach_link(p, f, o.tecnico, &v.nome);
+                    });
                 }
             });
         }

@@ -11,6 +11,7 @@ use std::path::Path;
 
 use uaifoot_core::rules::EntrySource;
 use uaifoot_core::{Command, CoreError, apply};
+use uaifoot_engine::views::{PhaseSheetView, competition_sheet_view};
 use uaifoot_engine::{
     ClubId, CompetitionId, FaseId, FixedSaveOptions, GameSession, ModoJogo, PackFiles,
     bracket_view, build_pack, group_tables_view, league_table_view, load, new_game,
@@ -165,6 +166,26 @@ fn advance(session: &mut GameSession, days: u16) -> TestResult {
     for _ in 0..days {
         session.advance()?;
     }
+    Ok(())
+}
+
+#[test]
+fn competition_sheet_shows_the_open_phases_in_order() -> TestResult {
+    let mut session = game(42)?;
+    advance(&mut session, 1)?;
+    let v = competition_sheet_view(session.sim_state(), CompetitionId(0))?;
+    assert_eq!(v.competicao, CompetitionId(0));
+    assert!(
+        matches!(v.fases.as_slice(), [PhaseSheetView::Grupos(g)] if g.grupos.len() == 2),
+        "{:?}",
+        v.fases
+    );
+    // a fase seguinte entra depois da de grupos
+    advance(&mut session, 3)?;
+    let v = competition_sheet_view(session.sim_state(), CompetitionId(0))?;
+    assert!(v.fases.len() >= 2, "{:?}", v.fases);
+    assert!(matches!(v.fases[0], PhaseSheetView::Grupos(_)));
+    assert!(competition_sheet_view(session.sim_state(), CompetitionId(u32::MAX)).is_err());
     Ok(())
 }
 
