@@ -4,6 +4,9 @@
 //! `u:<tecla>:<seg>` aperta a tecla a cada 0,3 s ate `seg` segundos.
 //! `f` abre a ficha do primeiro jogador do elenco; `x` abre o extrato de uma nota.
 //! `r:<L>x<A>` redimensiona a janela no meio do jogo; `b:<texto>` busca (Ctrl+K).
+//! `p:<n>` clica no n-esimo jogador da Tatica (titulares primeiro, depois reservas).
+//! `o:<col>` clica no titulo da coluna da tabela; `t:<texto>` filtra por nome.
+//! `C` abre a ficha do 1o tecnico do ranking; `M:<n>` a da n-esima competicao do clube.
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
@@ -34,6 +37,7 @@ fn key(name: &str) -> Option<KeyCode> {
         "Enter" => KeyCode::Enter,
         "Space" => KeyCode::Space,
         "Esc" => KeyCode::Escape,
+        "Bksp" => KeyCode::Backspace,
         "Tab" => KeyCode::Tab,
         "?" => KeyCode::Slash,
         "1" => KeyCode::Digit1,
@@ -171,6 +175,40 @@ fn run(
             if let Some(id) = first {
                 game.handle(Action::Expand(id));
             }
+        }
+        // `p:<n>`: o clique num jogador da Tatica (escolher ou trocar)
+        "p" => {
+            let id = game.career.as_ref().and_then(|c| {
+                let t = c.tactics()?;
+                t.players.get(arg.parse::<usize>().ok()?).map(|p| p.id)
+            });
+            match id {
+                Some(id) => game.handle(Action::TacticPick(id)),
+                None => warn!("playtest: jogador {arg} fora da Tatica"),
+            }
+        }
+        "o" => game.handle(Action::Sort(arg.parse().unwrap_or(0))),
+        "C" => {
+            let id = game
+                .career
+                .as_ref()
+                .and_then(|c| c.coaches().first().map(|r| r.id));
+            if let Some(id) = id {
+                game.handle(Action::OpenCoach(id));
+            }
+        }
+        "M" => {
+            let id = game.career.as_ref().and_then(|c| {
+                let t = c.my_tables();
+                c.competition_id(&t.get(arg.parse::<usize>().unwrap_or(0))?.0)
+            });
+            if let Some(id) = id {
+                game.handle(Action::OpenCompetition(id));
+            }
+        }
+        "t" => {
+            game.filter = arg.replace('_', " ");
+            game.dirty = true;
         }
         // `b:<texto>`: abre a busca global (Ctrl+K) ja com o texto
         "b" => {

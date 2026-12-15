@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use uaifoot_core::rules::{EntrySource, HomeRule, LeagueDef, StageDef, ZoneKind};
 use uaifoot_core::{
     Artilheiro, ClubId, ClubStats, CompetitionId, CompetitionSummary, Confronto, CoreError, Date,
-    FaseId, Liga, Linha, MatchId, NameId, PlayerId, SeasonSummary, SimState, World, agregado,
-    artilharia, classificar_fase, pontos_ponderados,
+    FaseId, Liga, Linha, MatchId, NameId, PlayerId, SeasonSummary, Setor, SimState, World,
+    agregado, artilharia, classificar_fase, pontos_ponderados,
 };
 
 use crate::EngineError;
@@ -548,4 +548,136 @@ pub fn live_table_view(session: &crate::GameSession) -> Result<Option<LiveTableV
     }
     let agora = tabela(&agora)?;
     Ok(Some(LiveTableView { antes, agora }))
+}
+
+/// Uma fase aberta na ficha da competicao.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PhaseSheetView {
+    Liga(LeagueTableView),
+    Grupos(GroupTablesView),
+    Chave(BracketView),
+}
+
+/// A ficha de uma competicao (story 8-3): as fases abertas no mundo, em
+/// ordem, com tabela, grupos ou chave.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CompetitionSheetView {
+    pub competicao: CompetitionId,
+    pub nome: String,
+    pub fases: Vec<PhaseSheetView>,
+}
+
+/// Projeta a ficha de `competicao`; sem fase aberta, `fases` vem vazia.
+pub fn competition_sheet_view(
+    state: &SimState,
+    competicao: CompetitionId,
+) -> Result<CompetitionSheetView, EngineError> {
+    let world = &state.world;
+    let nome = world.competicoes.get(competicao)?.def.nome.clone();
+    let mut fases: Vec<(u16, PhaseSheetView)> = Vec::new();
+    for &fase in world.ligas.keys().filter(|f| f.competicao == competicao) {
+        let v = match league_table_view(state, fase) {
+            Ok(t) => PhaseSheetView::Liga(t),
+            Err(_) => PhaseSheetView::Grupos(group_tables_view(state, fase)?),
+        };
+        fases.push((fase.fase, v));
+    }
+    for &fase in world.chaves.keys().filter(|f| f.competicao == competicao) {
+        fases.push((fase.fase, PhaseSheetView::Chave(bracket_view(state, fase)?)));
+    }
+    fases.sort_by_key(|f| f.0);
+    Ok(CompetitionSheetView {
+        competicao,
+        nome,
+        fases: fases.into_iter().map(|f| f.1).collect(),
+    })
+}
+
+/// Um atleta da selecao da rodada.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RoundStarView {
+    pub jogador: PlayerId,
+    pub nome: String,
+    pub clube: ClubId,
+    pub nome_clube: String,
+    pub setor: Option<Setor>,
+    /// `1..=20`.
+    pub meias_estrelas: u8,
+}
+
+/// A selecao da rodada de uma competicao (story 8-3).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RoundTeamView {
+    /// O dia dos jogos.
+    pub data: Date,
+    /// Goleiro, defensores, meias e atacantes, nessa ordem.
+    pub time: Vec<RoundStarView>,
+}
+
+/// Quantos de cada setor entram no 4-3-3 da selecao da rodada.
+const TIME_DA_RODADA: [(Setor, usize); 4] = [
+    (Setor::Goleiro, 1),
+    (Setor::Defesa, 4),
+    (Setor::Meio, 3),
+    (Setor::Ataque, 3),
+];
+
+/// A selecao da rodada: as melhores notas do ultimo dia com jogos encerrados
+/// de `competicao`, num 4-3-3 (empate: quem tem o menor id). `None` antes do
+/// primeiro jogo encerrado.
+pub fn round_team_view(
+    world: &World,
+    competicao: CompetitionId,
+) -> Result<Option<RoundTeamView>, EngineError> {
+    world.competicoes.get(competicao)?;
+    let jogos: Vec<_> = world
+        .partidas
+        .iter()
+        .filter(|(_, p)| {
+            p.resultado.is_some() && p.fase.is_some_and(|f| f.competicao == competicao)
+        })
+        .collect();
+    let Some(data) = jogos.iter().map(|(_, p)| p.data).max() else {
+        return Ok(None);
+    };
+    let mut notas: Vec<RoundStarView> = Vec::new();
+    for (_, p) in jogos.iter().filter(|(_, p)| p.data == data) {
+        for n in &p.notas {
+            let Some(meias_estrelas) = n.half_stars else {
+                continue;
+            };
+            let Ok(jogador) = world.jogadores.get(n.player_id) else {
+                continue;
+            };
+            let clube = [p.mandante, p.visitante]
+                .into_iter()
+                .find(|&c| {
+                    world
+                        .clubes
+                        .get(c)
+                        .is_ok_and(|k| k.profissionais.contains(&n.player_id))
+                })
+                .unwrap_or(p.mandante);
+            notas.push(RoundStarView {
+                jogador: n.player_id,
+                nome: world.nomes.get(jogador.nome).unwrap_or_default().to_owned(),
+                clube,
+                nome_clube: nome_clube(world, clube),
+                setor: jogador.setor(),
+                meias_estrelas,
+            });
+        }
+    }
+    notas.sort_by_key(|n| (std::cmp::Reverse(n.meias_estrelas), n.jogador));
+    let mut time = Vec::new();
+    for (setor, vagas) in TIME_DA_RODADA {
+        time.extend(
+            notas
+                .iter()
+                .filter(|n| n.setor == Some(setor))
+                .take(vagas)
+                .cloned(),
+        );
+    }
+    Ok(Some(RoundTeamView { data, time }))
 }

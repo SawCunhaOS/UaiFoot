@@ -48,6 +48,10 @@ pub enum Screen {
     Clubs,
     /// A ficha do clube em `Game::club`.
     Club,
+    /// A ficha do tecnico em `Game::coach`.
+    Coach,
+    /// A ficha da competicao em `Game::competition`.
+    Competition,
 }
 
 #[derive(Component, Clone, Debug)]
@@ -128,6 +132,14 @@ pub enum Action {
     ImportSaves,
     /// Abre ou fecha o detalhe de uma linha (o extrato da nota).
     Expand(u32),
+    /// Tatica: escolhe um jogador; o segundo clique troca os dois (FR-16).
+    TacticPick(u32),
+    /// Ordena a tabela da tela pela coluna; de novo, inverte.
+    Sort(u8),
+    OpenCoach(u32),
+    OpenCompetition(u32),
+    /// Volta a tela anterior do historico de navegacao.
+    Back,
 }
 
 /// Campo de texto do assistente.
@@ -136,6 +148,8 @@ pub enum Field {
     Name,
     Seed,
     Search,
+    /// O filtro por nome das tabelas.
+    Filter,
 }
 
 /// As 27 UFs: o estado natal do tecnico pesa nas propostas.
@@ -335,12 +349,56 @@ pub struct Game {
     pub club_division: Option<u8>,
     /// Texto da busca global aberta.
     pub search: Option<String>,
+    /// Jogador escolhido na Tatica, esperando o segundo clique.
+    pub tactic_pick: Option<u32>,
+    /// Coluna da tabela ordenada e se e decrescente (FR-18).
+    pub sort: Option<(u8, bool)>,
+    /// Texto do filtro das tabelas.
+    pub filter: String,
+    /// Tecnico e competicao das fichas abertas.
+    pub coach: Option<u32>,
+    pub competition: Option<u32>,
+    /// Telas visitadas, para o Voltar.
+    pub history: Vec<Place>,
+}
+
+/// Uma tela e a ficha que ela mostrava.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Place {
+    screen: Screen,
+    club: Option<u32>,
+    coach: Option<u32>,
+    competition: Option<u32>,
+}
+
+impl Screen {
+    /// Telas de consulta: o Voltar so passeia entre elas, nunca volta a um
+    /// passo do fluxo (pre-jogo, partida, pos-jogo).
+    fn browsable(self) -> bool {
+        !matches!(
+            self,
+            Screen::Title
+                | Screen::NewGame
+                | Screen::Offers
+                | Screen::PreMatch
+                | Screen::Live
+                | Screen::PostMatch
+                | Screen::SeasonEnd
+                | Screen::Dismissal
+        )
+    }
 }
 
 impl Game {
     fn go(&mut self, s: Screen) {
         self.drawer = None;
         if self.screen != s {
+            self.tactic_pick = None;
+            self.sort = None;
+            self.filter.clear();
+            if self.wizard.focus == Some(Field::Filter) {
+                self.wizard.focus = None;
+            }
             self.scroll = 0.0;
             self.cal_offset = 0;
             self.cal_day = 0;
@@ -403,22 +461,62 @@ impl Game {
         self.wizard.focus = None;
         match hit {
             H::Player { id, .. } => self.drawer = Some(id.0),
-            H::Club { id, .. } => self.handle(Action::OpenClub(id.0)),
-            H::Coach { .. } => self.go(Screen::Coaches),
-            H::Competition { name, .. } => {
-                let tab = c.my_tables().iter().position(|t| t.0 == name);
-                match tab {
-                    Some(t) => {
-                        self.comp_tab = t;
-                        self.go(Screen::Table);
-                    }
-                    None => self.fail(format!("{name}: seu clube não disputa esta competição.")),
-                }
+            H::Club { id, .. } => self.act(Action::OpenClub(id.0)),
+            H::Coach { id, .. } => self.act(Action::OpenCoach(id.0)),
+            H::Competition { id, .. } => self.act(Action::OpenCompetition(id.0)),
+        }
+    }
+
+    /// Troca dois jogadores da Tatica: titular com titular permuta as
+    /// celulas; reserva toma a vaga do titular. Dois reservas: fica o segundo.
+    fn swap_lineup(&mut self, a: u32, b: u32) {
+        let Some(t) = self.career.as_ref().and_then(Career::tactics) else {
+            return;
+        };
+        let cell = |id: u32| {
+            let p = t.players.iter().find(|p| p.id == id)?;
+            p.slot.as_ref().map(|s| s.cell)
+        };
+        let (player_id, cell) = match (cell(a), cell(b)) {
+            (_, Some(c)) => (a, c),
+            (Some(c), None) => (b, c),
+            (None, None) => {
+                self.tactic_pick = Some(b);
+                return;
             }
+        };
+        self.cmd(UserCommandDto::DefinirEscalacao { player_id, cell });
+    }
+
+    fn place(&self) -> Place {
+        Place {
+            screen: self.screen,
+            club: self.club,
+            coach: self.coach,
+            competition: self.competition,
         }
     }
 
     fn handle(&mut self, a: Action) {
+        let before = self.place();
+        let back = matches!(a, Action::Back);
+        self.act(a);
+        let now = self.place();
+        if back || now == before {
+            return;
+        }
+        if !now.screen.browsable() || self.career.is_none() {
+            self.history.clear();
+        } else if before.screen.browsable() {
+            self.history.push(before);
+            // ponytail: historico curto; o mais antigo sai
+            if self.history.len() > 30 {
+                self.history.remove(0);
+            }
+        }
+    }
+
+    fn act(&mut self, a: Action) {
         self.dirty = true;
         if self.toast.as_ref().is_some_and(|t| t.1.is_infinite()) {
             self.toast = None;
@@ -524,6 +622,17 @@ impl Game {
                 self.live.paused = self.live.subs.is_some();
             }
             Action::PickOut(id) => self.live.subs = Some(Some(id)),
+            Action::Sort(col) => {
+                self.sort = match self.sort {
+                    Some((c, desc)) if c == col => Some((c, !desc)),
+                    _ => Some((col, false)),
+                };
+            }
+            Action::TacticPick(id) => match self.tactic_pick.take() {
+                None => self.tactic_pick = Some(id),
+                Some(a) if a == id => {}
+                Some(a) => self.swap_lineup(a, id),
+            },
             Action::Tactic(change) => self.cmd(UserCommandDto::DefinirTatica { change }),
             Action::AutoLineup => self.cmd(UserCommandDto::AplicarEscalacaoAutomatica),
             Action::Rotation => self.cmd(UserCommandDto::AplicarRodizio),
@@ -545,6 +654,26 @@ impl Game {
                 self.wizard.focus = None;
                 self.club = Some(id);
                 self.go(Screen::Club);
+            }
+            Action::OpenCoach(id) => {
+                self.search = None;
+                self.wizard.focus = None;
+                self.coach = Some(id);
+                self.go(Screen::Coach);
+            }
+            Action::OpenCompetition(id) => {
+                self.search = None;
+                self.wizard.focus = None;
+                self.competition = Some(id);
+                self.go(Screen::Competition);
+            }
+            Action::Back => {
+                if let Some(p) = self.history.pop() {
+                    self.club = p.club;
+                    self.coach = p.coach;
+                    self.competition = p.competition;
+                    self.go(p.screen);
+                }
             }
             Action::Noop => {}
             Action::ClubDivision(d) => self.club_division = d,
@@ -841,6 +970,12 @@ fn main() {
             club: None,
             club_division: Some(1),
             search: None,
+            tactic_pick: None,
+            sort: None,
+            filter: String::new(),
+            coach: None,
+            competition: None,
+            history: Vec::new(),
         })
         .add_plugins(playtest::plugin)
         .add_systems(Startup, setup)
@@ -923,10 +1058,12 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
             game.dirty = true;
             continue;
         }
-        let w = &mut game.wizard;
+        let g = &mut *game;
+        let w = &mut g.wizard;
         let text = match field {
             Field::Name => &mut w.name,
             Field::Seed => &mut w.seed,
+            Field::Filter => &mut g.filter,
             Field::Search => continue,
         };
         match &ev.logical_key {
@@ -936,7 +1073,7 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
             Key::Enter | Key::Escape | Key::Tab => w.focus = None,
             Key::Character(c) => {
                 let ok = match field {
-                    Field::Name => text.chars().count() < 28,
+                    Field::Name | Field::Filter => text.chars().count() < 28,
                     Field::Seed => c.chars().all(|x| x.is_ascii_digit()) && text.len() < 18,
                     Field::Search => false,
                 };
@@ -944,7 +1081,7 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
                     text.push_str(c);
                 }
             }
-            Key::Space if field == Field::Name => text.push(' '),
+            Key::Space if matches!(field, Field::Name | Field::Filter) => text.push(' '),
             _ => {}
         }
         game.dirty = true;

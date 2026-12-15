@@ -62,6 +62,19 @@ impl From<uaifoot_engine::EngineError> for SaveError {
     }
 }
 
+/// Uma linha do ranking de tecnicos.
+pub struct CoachRow {
+    pub id: u32,
+    /// `0` antes do primeiro calculo.
+    pub pos: u32,
+    pub var: i32,
+    pub name: String,
+    pub club: Option<(u32, String)>,
+    pub rep: u16,
+    pub salary: i64,
+    pub me: bool,
+}
+
 pub struct Career {
     pub session: GameSession,
     /// Nome do arquivo do save, sem extensao (`<slot>.uaifoot`).
@@ -509,9 +522,54 @@ impl Career {
             .flatten()
     }
 
-    /// Ranking de tecnicos: `(posicao, variacao, nome, clube, reputacao, salario, e_o_usuario)`.
-    #[allow(clippy::type_complexity)]
-    pub fn coaches(&self) -> Vec<(u32, i32, String, String, u16, i64, bool)> {
+    pub fn coach_sheet(&self, id: u32) -> Option<uaifoot_engine::views::CoachSheetView> {
+        let w = &self.session.sim_state().world;
+        uaifoot_engine::views::coach_sheet_view(w, uaifoot_engine::CoachId(id)).ok()
+    }
+
+    pub fn competition_sheet(
+        &self,
+        id: u32,
+    ) -> Option<uaifoot_engine::views::CompetitionSheetView> {
+        uaifoot_engine::views::competition_sheet_view(
+            self.session.sim_state(),
+            uaifoot_engine::CompetitionId(id),
+        )
+        .ok()
+    }
+
+    pub fn round_team(&self, id: u32) -> Option<uaifoot_engine::views::RoundTeamView> {
+        let w = &self.session.sim_state().world;
+        uaifoot_engine::views::round_team_view(w, uaifoot_engine::CompetitionId(id))
+            .ok()
+            .flatten()
+    }
+
+    /// A edicao em andamento da competicao chamada `name` (a de fase aberta,
+    /// senao a ultima): as mencoes trazem so o nome.
+    pub fn competition_id(&self, name: &str) -> Option<u32> {
+        let w = &self.session.sim_state().world;
+        let open = |id| {
+            w.ligas
+                .keys()
+                .chain(w.chaves.keys())
+                .any(|f| f.competicao == id)
+        };
+        let ids: Vec<_> = w
+            .competicoes
+            .iter()
+            .filter(|(_, c)| c.def.nome == name)
+            .map(|(id, _)| id)
+            .collect();
+        ids.iter()
+            .copied()
+            .find(|&id| open(id))
+            .or(ids.last().copied())
+            .map(|id| id.0)
+    }
+
+    /// Ranking de tecnicos.
+    pub fn coaches(&self) -> Vec<CoachRow> {
         let w = &self.session.sim_state().world;
         let req = uaifoot_engine::views::coaches::RankingTecnicosRequest {
             limit: 60,
@@ -528,19 +586,17 @@ impl Career {
                     .clubes
                     .iter()
                     .find(|(_, k)| k.tecnico == l.coach_id && k.selecao.is_none())
-                    .and_then(|(_, k)| w.nomes.get(k.nome).ok())
-                    .unwrap_or("Sem clube")
-                    .to_owned();
-                let usuario = Some(l.coach_id) == me;
-                Some((
-                    l.posicao,
-                    l.variacao,
-                    nome,
-                    clube,
-                    l.reputacao,
-                    l.salario_mercado.0,
-                    usuario,
-                ))
+                    .and_then(|(id, k)| Some((id.0, w.nomes.get(k.nome).ok()?.to_owned())));
+                Some(CoachRow {
+                    id: l.coach_id.0,
+                    pos: l.posicao,
+                    var: l.variacao,
+                    name: nome,
+                    club: clube,
+                    rep: l.reputacao,
+                    salary: l.salario_mercado.0,
+                    me: Some(l.coach_id) == me,
+                })
             })
             .collect()
     }

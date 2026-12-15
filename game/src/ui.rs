@@ -158,7 +158,10 @@ pub fn button(
             Kind::Chip | Kind::ChipOn => 14.0,
             _ => 16.0,
         };
-        txt(b, &fonts.bold, size, ink, text);
+        // setas como ↑ e ↓ so existem na fonte mono
+        let glyph = text.chars().count() == 1 && !text.chars().all(char::is_alphanumeric);
+        let font = if glyph { &fonts.mono } else { &fonts.bold };
+        txt(b, font, size, ink, text);
         if let Some((_, hint)) = key.filter(|(_, h)| !h.is_empty()) {
             b.spawn((
                 Node {
