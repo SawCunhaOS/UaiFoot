@@ -377,7 +377,8 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// Versao 47 (Epico 11, continuacao): sai `Mercado::observados` (a lista e
-/// so a `Gestao::observados`); o dourado e o hash da sessao com virada foram
+/// so a `Gestao::observados`), `Mercado::rumores` com os eventos `Rumor` e
+/// `RumorDesmentido` (stories 11.7 e 11.8); o dourado e o hash da sessao com virada foram
 /// regenerados de proposito.
 ///
 /// Versao 46 (frente C, junto com a v45): `RuleSet::financas` (as

@@ -34,6 +34,7 @@ impl System for MercadoDia {
         alertas(world, &mut out);
         itens_resolvidos(world, &mut out);
         ofertas(world, &mut out);
+        super::ia::dia(world, self.seed, &mut out);
         dinheiro(world, &mut out);
         out
     }

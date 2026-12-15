@@ -166,6 +166,14 @@ pub fn feed_text(subjects: &[String]) -> Option<(&'static str, String)> {
                 s(3)
             ),
         ),
+        "rumor" => (
+            "Rumor",
+            format!("Rumor: {clube} estaria de olho em {jogador}."),
+        ),
+        "rumorDesmentido" => (
+            "Rumor",
+            format!("Desmentido: {clube} não fecha com {jogador}."),
+        ),
         _ => return None,
     })
 }

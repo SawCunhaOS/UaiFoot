@@ -290,3 +290,35 @@ fn the_market_observe_request_uses_the_single_gestao_list() -> TestResult {
     assert!(!s.sim_state().world.gestao.observados.contains(&alvo));
     Ok(())
 }
+
+#[test]
+fn the_ai_market_moves_players_between_ai_clubs_and_leaks_rumors() -> TestResult {
+    use uaifoot_core::GameEventKind;
+    use uaifoot_core::mercado::EventoMercado as E;
+    let mut s = mercado_aberto()?;
+    for _ in 0..20 {
+        dia(&mut s)?;
+        let w = &s.sim_state().world;
+        // nenhum atleta em dois elencos
+        let mut vistos = std::collections::BTreeSet::new();
+        for (_, c) in w.clubes.iter().filter(|(_, c)| c.selecao.is_none()) {
+            for j in c.profissionais.iter().chain(&c.juniores) {
+                assert!(vistos.insert(*j), "atleta em dois elencos");
+            }
+        }
+    }
+    // os eventos da temporada se acumulam: conta no fim
+    let (mut transferencias, mut rumores) = (0, 0);
+    for e in &s.sim_state().world.eventos {
+        match e.kind {
+            GameEventKind::Mercado(E::Transferencia { clube, .. }) if clube != ClubId(0) => {
+                transferencias += 1;
+            }
+            GameEventKind::Mercado(E::Rumor { .. }) => rumores += 1,
+            _ => {}
+        }
+    }
+    assert!(transferencias > 0, "a IA não negociou");
+    assert!(rumores > 0, "nenhum rumor ({transferencias} transf.)");
+    Ok(())
+}

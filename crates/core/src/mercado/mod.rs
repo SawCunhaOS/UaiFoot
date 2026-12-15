@@ -5,6 +5,7 @@
 //! etapa `Market` ([`sistema::MercadoDia`]); os pedidos do usuário entram pela
 //! etapa `ComandosDoUsuario`.
 
+pub mod ia;
 pub mod ofertas;
 pub mod pedidos;
 pub mod sistema;
@@ -14,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use uaifoot_rules::RegrasMercado;
 
+pub use ia::Rumor;
 pub use ofertas::{Etapa, Oferta, TermosJogador, TipoOferta};
 pub use pedidos::PedidoMercado;
 pub use sistema::MercadoDia;
@@ -178,6 +180,10 @@ pub enum EventoMercado {
         jogador: PlayerId,
         valor: Money,
     },
+    /// Story 11.8: o clube estaria de olho no atleta.
+    Rumor { clube: ClubId, jogador: PlayerId },
+    /// O rumor não se confirmou.
+    RumorDesmentido { clube: ClubId, jogador: PlayerId },
 }
 
 impl EventoMercado {
@@ -189,7 +195,9 @@ impl EventoMercado {
             | Self::Renovado { clube, jogador, .. }
             | Self::Transferencia { clube, jogador, .. }
             | Self::PropostaRecusada { clube, jogador, .. }
-            | Self::RecordeTransferencia { clube, jogador, .. } => (clube, jogador),
+            | Self::RecordeTransferencia { clube, jogador, .. }
+            | Self::Rumor { clube, jogador }
+            | Self::RumorDesmentido { clube, jogador } => (clube, jogador),
         }
     }
 }
@@ -229,6 +237,10 @@ pub struct Mercado {
     /// Parcelas de transferências a pagar no dia 1. Dono: etapa `Market`.
     #[serde(default)]
     pub parcelas: Vec<Parcela>,
+    /// Story 11.8: as negociações da IA que vazaram, até confirmar ou cair.
+    /// Dono: etapa `Market`.
+    #[serde(default)]
+    pub rumores: Vec<Rumor>,
 }
 
 /// Como o usuário ofereceu o atleta ao mercado.
@@ -289,6 +301,10 @@ pub enum ComandoMercado {
         jogador: PlayerId,
         listagem: Option<Listagem>,
     },
+    /// Story 11.8: guarda o rumor até o dia dele.
+    NovoRumor(Rumor),
+    /// Tira os rumores vencidos (confirmados ou desmentidos).
+    PodarRumores,
 }
 
 impl ComandoMercado {
@@ -308,6 +324,8 @@ impl ComandoMercado {
             Self::PagarParcelas => 0,
             Self::Bonus { clube, .. } => clube.0,
             Self::Listar { jogador, .. } => jogador.0,
+            Self::NovoRumor(r) => r.jogador.0,
+            Self::PodarRumores => 0,
         }
     }
 }
@@ -542,6 +560,11 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoMercado) -> Result<(), 
         ComandoMercado::Bonus { clube, valor } => {
             lancar(world, clube, Categoria::Folha, Money(-valor.0))?;
         }
+        ComandoMercado::NovoRumor(r) => world.mercado.rumores.push(r),
+        ComandoMercado::PodarRumores => {
+            let hoje = world.data;
+            world.mercado.rumores.retain(|r| r.ate > hoje);
+        }
         ComandoMercado::Listar { jogador, listagem } => match listagem {
             Some(l) => {
                 world.mercado.listados.insert(jogador, l);
@@ -691,7 +714,10 @@ pub(crate) fn sair_do_clube(
     if c.profissionais.len() + c.juniores.len() != antes {
         c.numeracao.remove(&jogador);
         // a escalação gravada não pode citar quem saiu: volta a automática
-        c.escalacao = None;
+        // (a que não o cita fica, com postura e estilo)
+        if c.escalacao.as_ref().is_some_and(|e| e.usa(jogador)) {
+            c.escalacao = None;
+        }
     }
     Ok(())
 }
