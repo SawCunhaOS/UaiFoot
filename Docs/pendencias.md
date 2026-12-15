@@ -57,6 +57,12 @@ Prioridade: **P1** bloqueia uma jornada do PRD, **P2** falta em relação ao pro
 
 O modo livre (escolher qualquer clube, sem propostas) ainda não está no assistente; o motor já aceita `ModoJogo::Livre`.
 
+### Avançar no tempo
+
+| Pri | Item | Ref. |
+|---|---|---|
+| P2 | Ao avançar ("+1 dia" ou o avanço contínuo), abrir um modal "Avançando…" que mostra, dia a dia, o resumo do que está acontecendo: resultados, notícias do feed, lesões, propostas, itens novos na Caixa. O modal fecha sozinho quando o avanço para (partida do usuário, item que interrompe, fim de temporada) e leva à tela **Início**. Deve respeitar a prioridade por tipo de evento (Interrompe, Feed, Silencioso) das Configurações e ter botão para parar. | FR-19, FR-36 |
+
 ### Partida ao vivo e pós-jogo
 
 | Pri | Item | Ref. |
@@ -200,7 +206,11 @@ Falta criar stories e implementar:
 
 Story 17.4 (save do Brasfoot) passou a experimental, depois do 1.0.0 (decisão de 15/12/2026).
 
-## 5. Limpeza final
+## 5. Refinamento final de UI/UX (depois de tudo pronto)
+
+- Revisão completa da UI/UX do `game/`, tela por tela, contra o protótipo e o PRD: hierarquia visual, espaçamentos, tipografia, cores, estados vazios, feedback de ação, transições, acessibilidade (NFR-5) e consistência entre telas. Usar as skills `game-ui-ux` e `ui-ux-pro-max`, com screenshots do roteiro de teste em 1900×1000, 1000×620 e 360×640.
+
+## 6. Limpeza final
 
 - Remover `app/` (React/Tauri) inteiro **depois** que a paridade acima estiver concluída e o usuário confirmar.
 - Retirar do AD-28 e do AD-27 as regras suspensas e atualizar a tabela "Capability → Architecture Map" do SPINE.
