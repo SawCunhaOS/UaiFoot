@@ -524,7 +524,8 @@ pub fn default_systems<'a>(
     virada: &'a Virada,
     carreira: &'a Career,
     treinos: &'a crate::Treinos,
-) -> [&'a dyn System; 15] {
+    mercado: &'a crate::MercadoDia,
+) -> [&'a dyn System; 16] {
     [
         &UserCommands,
         abertura,
@@ -534,6 +535,7 @@ pub fn default_systems<'a>(
         &PostMatchRecovery,
         treinos,
         &DailyRecovery,
+        mercado,
         &crate::gestao::financas::Financas,
         carreira,
         &ExpiracaoInbox,

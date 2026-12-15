@@ -235,6 +235,7 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             }
         }
         Command::DefinirRecordes(livro) => world.recordes = *livro,
+        Command::Mercado(m) => crate::mercado::aplicar(world, m)?,
         Command::Gestao(g) => crate::gestao::aplicar(world, g)?,
         Command::PromoverJunior { clube, jogador } => {
             let clube = world.clubes.get_mut(clube)?;

@@ -391,6 +391,8 @@ pub enum Command {
     RegistrarTemporadaCarreira(Box<TemporadaCarreira>),
     /// Épico 10: escrita nos campos de gestão do mundo.
     Gestao(crate::gestao::ComandoGestao),
+    /// Épico 11: escrita nos campos do mercado.
+    Mercado(crate::mercado::ComandoMercado),
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -474,6 +476,7 @@ pub enum CommandKindTag {
     ConcederCraque,
     RegistrarTemporadaCarreira,
     Gestao,
+    Mercado,
 }
 
 impl Command {
@@ -556,6 +559,7 @@ impl Command {
             Self::ConcederCraque { .. } => CommandKindTag::ConcederCraque,
             Self::RegistrarTemporadaCarreira(_) => CommandKindTag::RegistrarTemporadaCarreira,
             Self::Gestao(_) => CommandKindTag::Gestao,
+            Self::Mercado(_) => CommandKindTag::Mercado,
         }
     }
 
@@ -610,6 +614,7 @@ impl Command {
             Self::CriarRegen { clube, .. } => clube.map_or(0, |c| c.0),
             Self::RegistrarConvocacao(a) => a.nation.0,
             Self::Gestao(g) => g.entidade(),
+            Self::Mercado(m) => m.entidade(),
             Self::DefinirOpcao(_)
             | Self::DefinirDelegacoes(_)
             | Self::Enqueue(_)

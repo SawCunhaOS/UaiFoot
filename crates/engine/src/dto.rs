@@ -1255,6 +1255,14 @@ pub struct SquadPlayerDto {
     pub status_tag: SquadStatusDto,
     /// So para juniores.
     pub potential_band: Option<PotentialBandDto>,
+    /// Épico 11: salario mensal do contrato.
+    pub salary: Option<MoneyCents>,
+    /// Épico 11: fim do contrato, `AAAA-MM-DD`.
+    pub contract_end: Option<String>,
+    /// Story 11.9: satisfacao `0..=100`.
+    pub satisfaction: Option<u8>,
+    /// FR-63: status de estrela.
+    pub star: bool,
 }
 
 /// A tela Elenco: o clube do usuario, vazia sem sessao ou sem clube.

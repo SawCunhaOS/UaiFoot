@@ -293,6 +293,8 @@ pub enum InboxKind {
     /// FR-53: o cargo recusou a candidatura; a `proposta` (ja processada)
     /// leva o clube.
     CandidaturaRecusada,
+    /// Épico 11: o assunto fica em `Mercado::itens`.
+    Mercado,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]

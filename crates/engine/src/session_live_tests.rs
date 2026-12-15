@@ -74,6 +74,7 @@ fn sem_ninguem(antes: SimState) -> Result<World, Box<dyn Error>> {
             &virada,
             &carreira,
             &uaifoot_core::Treinos { seed },
+            &uaifoot_core::MercadoDia { seed },
         ),
     )?;
     Ok(world)

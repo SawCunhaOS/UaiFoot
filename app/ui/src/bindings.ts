@@ -348,7 +348,9 @@ export type InboxItemDto = {
 };
 
 /**  Que decisao o item pede (a UI so traduz). */
-export type InboxKindDto = "proposta" | "contrato" | "diretoria" | "delegacao" | "conviteSelecao" | "convocacao" | "taxaLicenca" | "candidaturaRecusada";
+export type InboxKindDto = "proposta" | "contrato" | "diretoria" | "delegacao" | "conviteSelecao" | "convocacao" | "taxaLicenca" | "candidaturaRecusada" | 
+/**  Épico 11: o assunto vem em `market`. */
+"mercado";
 
 /**  Proposta carregada pelo item. */
 export type InboxOfferDto = {
@@ -961,6 +963,14 @@ export type SquadPlayerDto = {
 	statusTag: SquadStatusDto,
 	/**  So para juniores. */
 	potentialBand: PotentialBandDto | null,
+	/**  Épico 11: salario mensal do contrato. */
+	salary: MoneyCents | null,
+	/**  Épico 11: fim do contrato, `AAAA-MM-DD`. */
+	contractEnd: string | null,
+	/**  Story 11.9: satisfacao `0..=100`. */
+	satisfaction: number | null,
+	/**  FR-63: status de estrela. */
+	star: boolean,
 };
 
 /**  A situacao de um atleta; a mais grave vence. A frase e montada na UI. */

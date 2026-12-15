@@ -15,6 +15,7 @@ pub mod ids;
 pub mod inbox;
 pub mod living_world;
 pub mod match_sim;
+pub mod mercado;
 pub mod names;
 pub mod national;
 pub mod parallel;
@@ -95,6 +96,7 @@ pub use match_sim::{
     compute_match_ratings_for_result, compute_match_ratings_from_state, compute_player_rating,
     pode_substituir, simular, step_minute, team_outcome,
 };
+pub use mercado::{Assunto, ComandoMercado, ContratoJogador, EventoMercado, Mercado, MercadoDia};
 pub use names::{NameId, NameTable};
 pub use national::{
     CallupAssignment, OPCAO_CONVOCAR, comandos_convocar, comandos_de_convocacao,

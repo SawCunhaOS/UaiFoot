@@ -22,6 +22,7 @@ use crate::{Action, Ball, Disc, Field, Game, GoalFlash, Screen, Toast};
 
 mod browse;
 mod gestao;
+mod mercado;
 
 type P<'a, 'b> = &'a mut ChildSpawnerCommands<'b>;
 
@@ -849,6 +850,7 @@ fn world_event(kind: &str, subjects: &[String]) -> Option<(&'static str, String)
             ),
         ),
         "craqueConquistado" => ("Prêmios", format!("{club} conquista o título de Craque.")),
+        "mercado" => return mercado::feed_text(subjects),
         "viradaDeTemporada" => (
             "Temporada",
             "Temporada encerrada. Bola rolando em um novo ciclo.".into(),
@@ -1987,6 +1989,7 @@ fn inbox_text(c: &Career, item: &InboxItemDto) -> (&'static str, String) {
                 })
                 .unwrap_or_default(),
         ),
+        InboxKindDto::Mercado => mercado::inbox_text(&c.session.sim_state().world, item.item_id),
         #[allow(unreachable_patterns)]
         _ => ("Aviso", "Há uma novidade para você.".into()),
     }
@@ -1997,6 +2000,11 @@ fn action_name(key: &str) -> &'static str {
         "accept" => "Aceitar",
         "decline" => "Recusar",
         "acknowledge" => "Ciente",
+        "counter" => "Contrapropor",
+        "promise" => "Prometer",
+        "sell" => "Colocar à venda",
+        "offerDemand" => "Aceitar o pedido",
+        "withdraw" => "Desistir",
         "callup" => "Convocar",
         _ => "Responder",
     }
@@ -2650,7 +2658,9 @@ fn squad(p: P, g: &Game, f: &Fonts) {
         3 => num(pl.age),
         4 => num(pl.overall),
         5 => num(pl.condition),
-        _ => num(pl.morale),
+        6 => num(pl.morale),
+        7 => num(pl.salary.map_or(0, |s| s.0)),
+        _ => text(pl.contract_end.as_deref().unwrap_or("")),
     });
     sized_card(p, node).with_children(|p| {
         let head = Node {
@@ -2668,8 +2678,10 @@ fn squad(p: P, g: &Game, f: &Fonts) {
                 ("JOGADOR", 0.0, true),
                 ("IDADE", 52.0, true),
                 ("FORÇA", 58.0, true),
-                ("CONDIÇÃO", 150.0, true),
+                ("CONDIÇÃO", 120.0, true),
                 ("MORAL", 60.0, true),
+                ("SALÁRIO", 96.0, true),
+                ("CONTRATO", 70.0, true),
                 ("SITUAÇÃO", 110.0, false),
             ],
         );
@@ -2709,17 +2721,29 @@ fn squad(p: P, g: &Game, f: &Fonts) {
                 p.spawn(cell(58.0))
                     .with_children(|p| badge(p, f, pl.overall));
                 p.spawn(Node {
-                    width: px(150),
+                    width: px(120),
                     ..row(8)
                 })
                 .with_children(|p| {
-                    p.spawn(cell(90.0))
+                    p.spawn(cell(64.0))
                         .with_children(|p| ui::meter(p, pl.condition, tone(pl.condition)));
                     txt(p, &f.mono, 12.0, ui::MUTED, format!("{}%", pl.condition));
                 });
                 p.spawn(cell(60.0)).with_children(|p| {
                     txt(p, &f.mono, 13.0, tone(pl.morale), format!("{}%", pl.morale));
                 });
+                let salario = pl.salary.map(|s| ui::money(s.0)).unwrap_or_default();
+                p.spawn(cell(96.0))
+                    .with_children(|p| txt(p, &f.mono, 12.0, ui::TEXT, salario));
+                // o fim do contrato vale a partir de 1º/jan: o último ano é o anterior
+                let ate = pl
+                    .contract_end
+                    .as_deref()
+                    .and_then(|d| d.get(..4)?.parse::<i32>().ok())
+                    .map(|a| format!("até {}", a - 1))
+                    .unwrap_or_default();
+                p.spawn(cell(70.0))
+                    .with_children(|p| txt(p, &f.mono, 12.0, ui::MUTED, ate));
                 p.spawn(cell(110.0))
                     .with_children(|p| status_pill(p, f, &pl.status_tag));
             });

@@ -499,12 +499,14 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
         premiacoes: Default::default(),
         historico_carreira: Default::default(),
         gestao: Default::default(),
+        mercado: Default::default(),
     };
     uaifoot_core::generate_foreign_based_players(&mut world, &defs, seed)?;
     uaifoot_core::register_national_teams(&mut world, &defs, seed)?;
     // depois das selecoes: os IDs anteriores nao mudam
     uaifoot_core::generate_foreign_clubs(&mut world, &defs, seed)?;
     world.gestao.financas = uaifoot_core::gestao::financas::caixas_iniciais(&world);
+    world.mercado.contratos = uaifoot_core::mercado::contratos_iniciais(&world);
     Ok(world)
 }
 

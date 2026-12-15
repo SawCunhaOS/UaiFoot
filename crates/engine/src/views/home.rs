@@ -366,7 +366,10 @@ fn feed_item(world: &World, e: &GameEvent) -> FeedItemDto {
             _ => Vec::new(),
         },
     };
-    let subjects = gestao.unwrap_or(subjects);
+    let subjects = match e.kind {
+        GameEventKind::Mercado(m) => super::mercado::sujeitos_evento(world, m),
+        _ => gestao.unwrap_or(subjects),
+    };
     FeedItemDto {
         id: format!("{}-{}", format_date(e.date), e.seq),
         date: format_date(e.date),

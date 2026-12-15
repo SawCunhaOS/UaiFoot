@@ -434,7 +434,8 @@ impl GameSession {
         let virada = Virada { seed };
         let carreira = Career { seed };
         let treinos = uaifoot_core::Treinos { seed };
-        let systems = default_systems(&partidas, &abertura, &virada, &carreira, &treinos);
+        let mercado = uaifoot_core::MercadoDia { seed };
+        let systems = default_systems(&partidas, &abertura, &virada, &carreira, &treinos, &mercado);
         Ok(run_stages(world, &systems, etapas, eventos)?)
     }
 
