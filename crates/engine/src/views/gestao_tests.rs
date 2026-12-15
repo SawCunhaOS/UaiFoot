@@ -9,10 +9,10 @@ use crate::session::{ficha_de_referencia, new_game_com_ficha};
 use crate::tests::sample_files;
 use crate::{FixedSaveOptions, GameSession, ModoJogo, UserCommand};
 
-pub(super) type TestResult = Result<(), Box<dyn Error>>;
+pub(crate) type TestResult = Result<(), Box<dyn Error>>;
 
 /// O pack mínimo no modo livre, com o usuário no clube 0.
-pub(super) fn jogo() -> Result<GameSession, Box<dyn Error>> {
+pub(crate) fn jogo() -> Result<GameSession, Box<dyn Error>> {
     let (pack, _) = crate::build_pack(&sample_files()?)?;
     let opcoes = FixedSaveOptions {
         pack_id: String::new(),

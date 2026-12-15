@@ -35,13 +35,22 @@ pub enum Categoria {
     Amortizacao,
     /// Jogador comprado na venda forçada de outro clube.
     Compras,
+    /// Épico 11: luvas pagas na assinatura.
+    Luvas,
+    /// FR-61: multas cobradas de atletas.
+    Multas,
 }
 
 impl Categoria {
     pub fn receita(self) -> bool {
         matches!(
             self,
-            Self::Bilheteria | Self::Tv | Self::Premiacao | Self::Vendas | Self::Emprestimo
+            Self::Bilheteria
+                | Self::Tv
+                | Self::Premiacao
+                | Self::Vendas
+                | Self::Emprestimo
+                | Self::Multas
         )
     }
 }

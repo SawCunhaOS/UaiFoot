@@ -63,7 +63,7 @@ pub fn treino_view(world: &World) -> Option<TreinoView> {
 
 #[cfg(test)]
 #[path = "gestao_tests.rs"]
-mod tests;
+pub(crate) mod tests;
 
 /// Um amistoso marcado do clube do usuário.
 #[derive(Clone, Debug, Eq, PartialEq)]

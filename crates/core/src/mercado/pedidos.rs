@@ -1,0 +1,386 @@
+//! Os pedidos do usuário ao mercado, dentro de `UserCommand::Mercado`:
+//! conferidos ao entrar na fila e cumpridos na etapa `ComandosDoUsuario`.
+
+use serde::{Deserialize, Serialize};
+
+use super::ofertas::{
+    Etapa, Oferta, TermosJogador, TipoOferta, clube_usuario, janela_aberta, negociando,
+    validar_contratacao, valor_de_mercado,
+};
+use super::{ComandoMercado, Fase, Listagem, Transferencia, regras};
+use crate::{ClubId, Command, CoreError, Date, Money, PlayerId, World};
+
+/// Pedido do usuário ao mercado.
+///
+/// O `postcard` grava o índice da variante no log de replay: só acrescente no fim.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum PedidoMercado {
+    /// Põe ou tira o atleta da lista de observados.
+    Observar { jogador: PlayerId, sim: bool },
+    /// Proposta ao clube do atleta (ou, livre ou no pré-contrato, direto a
+    /// ele).
+    Propor {
+        jogador: PlayerId,
+        tipo: TipoOferta,
+        valor: Money,
+        parcelas: u8,
+        revenda_bps: u16,
+        bonus: Money,
+    },
+    /// Oferece o contrato ao atleta numa negociação com o clube acertado.
+    OferecerContrato { oferta: u32, termos: TermosJogador },
+    /// Oferece a renovação a um atleta do elenco.
+    Renovar {
+        jogador: PlayerId,
+        termos: TermosJogador,
+    },
+    /// Põe à venda, para empréstimo ou (`None`) tira do mercado.
+    Listar {
+        jogador: PlayerId,
+        listagem: Option<Listagem>,
+    },
+    /// Vende já ao clube da IA que mais paga, por 80% do valor.
+    VenderAgora { jogador: PlayerId },
+    /// Desiste de uma negociação aberta.
+    Desistir { oferta: u32 },
+    /// Exerce a opção de compra do atleta emprestado ao usuário.
+    ExercerOpcao { jogador: PlayerId },
+}
+
+fn invalido<T>(motivo: &'static str) -> Result<T, CoreError> {
+    Err(CoreError::AcaoInvalida { motivo })
+}
+
+/// O atleta é do elenco do usuário?
+fn do_usuario(world: &World, jogador: PlayerId) -> Result<ClubId, CoreError> {
+    let clube = clube_usuario(world)?;
+    if world.mercado.contratos.get(&jogador).map(|k| k.clube) != Some(clube) {
+        return invalido("o atleta não é do seu elenco");
+    }
+    Ok(clube)
+}
+
+/// O comprador para a venda imediata: o clube da IA mais rico com vaga que
+/// paga sem estourar o orçamento.
+pub fn comprador_imediato(world: &World, jogador: PlayerId) -> Option<(ClubId, Money)> {
+    let r = regras(world);
+    let usuario = crate::gestao::clube_do_usuario(world);
+    let valor = Money(valor_de_mercado(world, jogador).0.saturating_mul(8) / 10);
+    world
+        .gestao
+        .financas
+        .keys()
+        .copied()
+        .filter(|&c| Some(c) != usuario && !world.clubes_estrangeiros.contains(&c))
+        .filter(|&c| {
+            world
+                .clubes
+                .get(c)
+                .is_ok_and(|k| k.profissionais.len() < usize::from(r.elenco_maximo))
+        })
+        .filter(|&c| super::ofertas::orcamento(world, c) >= valor)
+        .max_by_key(|&c| (super::ofertas::orcamento(world, c), std::cmp::Reverse(c)))
+        .map(|c| (c, valor))
+}
+
+fn termos_validos(t: &TermosJogador) -> Result<(), CoreError> {
+    if t.salario.0 <= 0 || t.luvas.0 < 0 || !(1..=5).contains(&t.anos) {
+        return invalido("termos fora da faixa");
+    }
+    Ok(())
+}
+
+/// Confere o pedido ao entrar na fila: um inválido travaria o dia.
+pub fn validar(world: &World, pedido: &PedidoMercado) -> Result<(), CoreError> {
+    let r = regras(world);
+    match pedido {
+        PedidoMercado::Observar { jogador, .. } => {
+            world.jogadores.get(*jogador)?;
+            Ok(())
+        }
+        PedidoMercado::Propor {
+            jogador,
+            tipo,
+            valor,
+            parcelas,
+            revenda_bps,
+            bonus,
+        } => {
+            let clube = clube_usuario(world)?;
+            if valor.0 < 0 || bonus.0 < 0 || !(1..=12).contains(parcelas) || *revenda_bps > 5_000 {
+                return invalido("valores fora da faixa");
+            }
+            if negociando(&world.mercado, *jogador) {
+                return invalido("já há negociação por este atleta");
+            }
+            let contrato = world.mercado.contratos.get(jogador);
+            let pre = *tipo == TipoOferta::PreContrato;
+            if pre {
+                let limite = i32::from(r.pre_contrato_meses) * 365 / 12;
+                if contrato.is_none_or(|k| k.dias_restantes(world.data) > limite) {
+                    return invalido("pré-contrato só nos últimos 6 meses de contrato");
+                }
+            }
+            if contrato.is_some_and(|k| k.emprestimo.is_some()) {
+                return invalido("atleta emprestado: negocie com o dono ao fim");
+            }
+            if let TipoOferta::Troca { jogador: meu } = tipo {
+                do_usuario(world, *meu)?;
+            }
+            if matches!(
+                tipo,
+                TipoOferta::Emprestimo { .. } | TipoOferta::Troca { .. }
+            ) && contrato.is_none()
+            {
+                return invalido("atleta livre: proponha contrato direto");
+            }
+            validar_contratacao(world, clube, *jogador, pre)?;
+            // a entrada e o bônus saem do orçamento hoje
+            let entrada = valor.0 / i64::from(*parcelas) + bonus.0;
+            if entrada > super::ofertas::orcamento(world, clube).0 {
+                return invalido("acima do orçamento de reforços");
+            }
+            Ok(())
+        }
+        PedidoMercado::OferecerContrato { oferta, termos } => {
+            termos_validos(termos)?;
+            let o = world
+                .mercado
+                .ofertas
+                .get(oferta)
+                .ok_or(CoreError::AcaoInvalida {
+                    motivo: "negociação encerrada",
+                })?;
+            if !matches!(
+                o.etapa,
+                Etapa::Pessoal | Etapa::ContrapropostaJogador { .. }
+            ) {
+                return invalido("a negociação não está com o atleta");
+            }
+            if termos.luvas.0 > super::ofertas::orcamento(world, o.comprador).0 {
+                return invalido("luvas acima do orçamento");
+            }
+            Ok(())
+        }
+        PedidoMercado::Renovar { jogador, termos } => {
+            termos_validos(termos)?;
+            do_usuario(world, *jogador)?;
+            if negociando(&world.mercado, *jogador) {
+                return invalido("já há negociação por este atleta");
+            }
+            Ok(())
+        }
+        PedidoMercado::Listar { jogador, .. } => do_usuario(world, *jogador).map(|_| ()),
+        PedidoMercado::VenderAgora { jogador } => {
+            let clube = do_usuario(world, *jogador)?;
+            if !janela_aberta(world, world.data) {
+                return invalido("janela fechada");
+            }
+            if world.clubes.get(clube)?.profissionais.len() <= usize::from(r.elenco_minimo) {
+                return invalido("elenco no mínimo");
+            }
+            comprador_imediato(world, *jogador)
+                .map(|_| ())
+                .ok_or(CoreError::AcaoInvalida {
+                    motivo: "nenhum clube pode pagar agora",
+                })
+        }
+        PedidoMercado::Desistir { oferta } => {
+            if !world.mercado.ofertas.contains_key(oferta) {
+                return invalido("negociação encerrada");
+            }
+            Ok(())
+        }
+        PedidoMercado::ExercerOpcao { jogador } => {
+            let clube = do_usuario(world, *jogador)?;
+            let opcao = world
+                .mercado
+                .contratos
+                .get(jogador)
+                .and_then(|k| k.emprestimo)
+                .and_then(|e| e.opcao)
+                .ok_or(CoreError::AcaoInvalida {
+                    motivo: "sem opção de compra",
+                })?;
+            if opcao > super::ofertas::orcamento(world, clube) {
+                return invalido("acima do orçamento de reforços");
+            }
+            Ok(())
+        }
+    }
+}
+
+fn dias(world: &World, n: u8) -> Date {
+    world.data.add_days(i32::from(n)).unwrap_or(world.data)
+}
+
+/// Os comandos que cumprem o pedido; o que a regra recusar agora some.
+pub fn comandos_do_pedido(world: &World, pedido: &PedidoMercado) -> Vec<Command> {
+    if validar(world, pedido).is_err() {
+        return Vec::new();
+    }
+    let r = regras(world);
+    let c = |m| Command::Mercado(m);
+    match *pedido {
+        PedidoMercado::Observar { jogador, sim } => {
+            vec![c(ComandoMercado::Observar { jogador, sim })]
+        }
+        PedidoMercado::Propor {
+            jogador,
+            tipo,
+            valor,
+            parcelas,
+            revenda_bps,
+            bonus,
+        } => {
+            let Ok(comprador) = clube_usuario(world) else {
+                return Vec::new();
+            };
+            let vendedor = world.mercado.contratos.get(&jogador).map(|k| k.clube);
+            // livre e pré-contrato: direto ao atleta
+            let direto = vendedor.is_none() || tipo == TipoOferta::PreContrato;
+            let (etapa, item) = if direto {
+                (Etapa::Pessoal, Some(Fase::Pessoal))
+            } else {
+                (
+                    Etapa::Clube {
+                        ate: dias(world, r.dias_resposta_clube),
+                    },
+                    None,
+                )
+            };
+            vec![c(ComandoMercado::NovaOferta {
+                oferta: Box::new(Oferta {
+                    jogador,
+                    vendedor,
+                    comprador,
+                    tipo,
+                    valor: if direto { Money::ZERO } else { valor },
+                    parcelas,
+                    revenda_bps,
+                    bonus: if direto { Money::ZERO } else { bonus },
+                    etapa,
+                }),
+                item,
+            })]
+        }
+        PedidoMercado::OferecerContrato { oferta, termos } => {
+            let Some(o) = world.mercado.ofertas.get(&oferta) else {
+                return Vec::new();
+            };
+            let ate =
+                if super::ofertas::empresario(o.jogador) == super::ofertas::Empresario::Apressado {
+                    dias(world, 1)
+                } else {
+                    dias(world, r.dias_resposta_jogador)
+                };
+            vec![c(ComandoMercado::Avancar {
+                oferta,
+                etapa: Etapa::Jogador { ate, termos },
+                valor: None,
+                item: None,
+            })]
+        }
+        PedidoMercado::Renovar { jogador, termos } => {
+            let Ok(clube) = clube_usuario(world) else {
+                return Vec::new();
+            };
+            vec![c(ComandoMercado::NovaOferta {
+                oferta: Box::new(Oferta {
+                    jogador,
+                    vendedor: Some(clube),
+                    comprador: clube,
+                    tipo: TipoOferta::Compra,
+                    valor: Money::ZERO,
+                    parcelas: 1,
+                    revenda_bps: 0,
+                    bonus: Money::ZERO,
+                    etapa: Etapa::Jogador {
+                        ate: dias(world, r.dias_resposta_jogador),
+                        termos,
+                    },
+                }),
+                item: None,
+            })]
+        }
+        PedidoMercado::Listar { jogador, listagem } => {
+            vec![c(ComandoMercado::Listar { jogador, listagem })]
+        }
+        PedidoMercado::VenderAgora { jogador } => {
+            let (Ok(de), Some((para, valor))) =
+                (clube_usuario(world), comprador_imediato(world, jogador))
+            else {
+                return Vec::new();
+            };
+            let termos = super::ofertas::exigencia(world, jogador, para);
+            let mut out = vec![c(ComandoMercado::Transferir(Box::new(Transferencia {
+                jogador,
+                de: Some(de),
+                para,
+                tipo: TipoOferta::Compra,
+                valor,
+                parcelas: 1,
+                bonus: Money::ZERO,
+                revenda_bps: 0,
+                termos,
+            })))];
+            super::sistema::evento_transferencia(
+                world,
+                &mut out,
+                jogador,
+                Some(de),
+                para,
+                valor,
+                TipoOferta::Compra,
+            );
+            out
+        }
+        PedidoMercado::Desistir { oferta } => vec![c(ComandoMercado::EncerrarOferta { oferta })],
+        PedidoMercado::ExercerOpcao { jogador } => {
+            let Some((k, e)) = world
+                .mercado
+                .contratos
+                .get(&jogador)
+                .and_then(|k| Some((*k, k.emprestimo?)))
+            else {
+                return Vec::new();
+            };
+            let termos = TermosJogador {
+                salario: k.salario,
+                anos: 3,
+                luvas: Money::ZERO,
+            };
+            let valor = e.opcao.unwrap_or(Money::ZERO);
+            let mut out = vec![c(ComandoMercado::Transferir(Box::new(Transferencia {
+                jogador,
+                de: Some(e.dono),
+                para: k.clube,
+                tipo: TipoOferta::Compra,
+                valor,
+                parcelas: 1,
+                bonus: Money::ZERO,
+                revenda_bps: 0,
+                termos,
+            })))];
+            super::sistema::evento_transferencia(
+                world,
+                &mut out,
+                jogador,
+                Some(e.dono),
+                k.clube,
+                valor,
+                TipoOferta::Compra,
+            );
+            out
+        }
+    }
+}
+
+/// Os pedidos do mercado na fila do usuário (a tela mostra o efeito antes do
+/// dia virar).
+pub fn na_fila(world: &World) -> impl Iterator<Item = &PedidoMercado> {
+    world.comandos_do_usuario.iter().filter_map(|c| match c {
+        crate::UserCommand::Mercado(p) => Some(p),
+        _ => None,
+    })
+}

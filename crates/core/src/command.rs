@@ -81,6 +81,8 @@ pub enum UserCommand {
     Candidatar(EmployerKind),
     /// Épico 10: pedido à gestão do clube (treino, base, finanças).
     Clube(crate::gestao::PedidoClube),
+    /// Épico 11: pedido ao mercado de jogadores.
+    Mercado(crate::mercado::PedidoMercado),
 }
 
 /// Entidade existente ou criada antes no mesmo lote pelo mesmo [`SystemTag`].

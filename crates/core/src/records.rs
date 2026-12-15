@@ -13,6 +13,19 @@ use crate::{ClubId, Command, CompetitionId, Date, EventPriority, GameEventKind, 
 pub struct RecordsBook {
     pub clubes: BTreeMap<ClubId, ClubRecords>,
     pub competicoes: BTreeMap<CompetitionId, CompetitionRecords>,
+    /// Épico 11: a maior transferência da história. Dono: etapa `Market`.
+    #[serde(default)]
+    pub maior_transferencia: Option<RecordeTransferencia>,
+}
+
+/// A maior transferência, guardada sem depender do contrato.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct RecordeTransferencia {
+    pub jogador: PlayerId,
+    pub de: ClubId,
+    pub para: ClubId,
+    pub valor: crate::Money,
+    pub data: Date,
 }
 
 /// Um placar marcante, sem o `MatchId`: a partida e podada na virada.

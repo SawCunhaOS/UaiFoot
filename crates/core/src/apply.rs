@@ -613,6 +613,15 @@ fn check_user_command(
     match comando {
         UserCommand::Registrar { .. } => Ok(()),
         UserCommand::Clube(pedido) => crate::gestao::validar(world, pedido),
+        UserCommand::Mercado(pedido) => {
+            // uma só ação por atleta ou negociação na fila do dia
+            if anteriores.iter().any(|c| c == comando) {
+                return Err(CoreError::AcaoInvalida {
+                    motivo: "pedido repetido na fila",
+                });
+            }
+            crate::mercado::pedidos::validar(world, pedido)
+        }
         UserCommand::AoVivo(_) => Err(FORA_DE_PARTIDA),
         UserCommand::DefinirOpcao(opcao) => check_option(world, opcao),
         UserCommand::Responder {

@@ -205,6 +205,9 @@ impl System for UserCommands {
             // conferida ao entrar na fila; o que a regra recusar agora some
             UserCommand::Convocar(lista) => comandos_convocar(world, lista).unwrap_or_default(),
             UserCommand::Clube(pedido) => crate::gestao::comandos_do_pedido(world, pedido),
+            UserCommand::Mercado(pedido) => {
+                crate::mercado::pedidos::comandos_do_pedido(world, pedido)
+            }
         });
         let dequeue = Command::Dequeue {
             quantidade: queue.len(),

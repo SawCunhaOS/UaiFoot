@@ -51,28 +51,57 @@ pub fn contratos_view(world: &World) -> Option<Vec<ContratoLinha>> {
     Some(linhas)
 }
 
-/// Os sujeitos de um evento do mercado para o feed: a chave do subtipo
-/// primeiro, depois clube, atleta e os extras do subtipo.
-pub fn sujeitos_evento(world: &World, e: EventoMercado) -> Vec<String> {
-    let (clube, jogador) = e.sujeitos();
-    let base = |chave: &str| {
-        vec![
-            chave.to_owned(),
-            nome_clube(world, clube),
-            nome_jogador(world, jogador),
-        ]
-    };
-    match e {
-        EventoMercado::ContratoVencendo { meses, .. } => {
-            let mut v = base("contratoVencendo");
-            v.push(meses.to_string());
-            v
-        }
-        EventoMercado::Liberado { .. } => base("liberado"),
-        EventoMercado::Renovado { anos, .. } => {
-            let mut v = base("renovado");
-            v.push(anos.to_string());
-            v
-        }
+/// O valor em texto curto (`R$ 2,5 mi`), para o feed.
+fn reais(v: uaifoot_core::Money) -> String {
+    let r = v.0 / 100;
+    if r >= 1_000_000 {
+        format!("R$ {},{} mi", r / 1_000_000, (r % 1_000_000) / 100_000)
+    } else if r >= 1_000 {
+        format!("R$ {} mil", r / 1_000)
+    } else {
+        format!("R$ {r}")
     }
 }
+
+/// Os sujeitos de um evento do mercado para o feed: a chave do subtipo,
+/// clube, atleta e os extras do subtipo.
+pub fn sujeitos_evento(world: &World, e: EventoMercado) -> Vec<String> {
+    let (clube, jogador) = e.sujeitos();
+    let mut v = vec![
+        String::new(),
+        nome_clube(world, clube),
+        nome_jogador(world, jogador),
+    ];
+    let (chave, extras): (&str, Vec<String>) = match e {
+        EventoMercado::ContratoVencendo { meses, .. } => {
+            ("contratoVencendo", vec![meses.to_string()])
+        }
+        EventoMercado::Liberado { .. } => ("liberado", vec![]),
+        EventoMercado::Renovado { anos, .. } => ("renovado", vec![anos.to_string()]),
+        EventoMercado::Transferencia {
+            de,
+            valor,
+            emprestimo,
+            ..
+        } => (
+            if emprestimo {
+                "emprestimo"
+            } else {
+                "transferencia"
+            },
+            vec![
+                de.map_or_else(|| "livre".to_owned(), |c| nome_clube(world, c)),
+                reais(valor),
+            ],
+        ),
+        EventoMercado::PropostaRecusada { valor, .. } => ("propostaRecusada", vec![reais(valor)]),
+        EventoMercado::RecordeTransferencia { valor, .. } => ("recorde", vec![reais(valor)]),
+    };
+    chave.clone_into(&mut v[0]);
+    v.extend(extras);
+    v
+}
+
+#[cfg(test)]
+#[path = "mercado_tests.rs"]
+mod mercado_tests;
