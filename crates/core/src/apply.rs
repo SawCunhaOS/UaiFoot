@@ -228,6 +228,7 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
                 }
             }
         }
+        Command::DefinirRecordes(livro) => world.recordes = *livro,
         Command::PromoverJunior { clube, jogador } => {
             let clube = world.clubes.get_mut(clube)?;
             if let Some(i) = clube.juniores.iter().position(|&p| p == jogador) {

@@ -328,6 +328,23 @@ pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
             kv(p, f, "Estádio", r.stadium.clone());
             kv(p, f, "Capacidade", format!("{} lugares", v.capacity));
             kv(p, f, "Força média", r.strength.to_string());
+            // FR-46
+            let rec = &v.records;
+            overline(p, f, "Recordes");
+            kv(p, f, "Títulos", rec.titles.to_string());
+            let goleada = rec.biggest_win.clone().unwrap_or_else(|| "—".into());
+            kv(p, f, "Maior goleada", goleada);
+            let artilheiro = rec
+                .top_scorer
+                .as_ref()
+                .map_or("—".into(), |(n, g)| format!("{n} ({g} gols)"));
+            kv(p, f, "Artilheiro histórico", artilheiro);
+            kv(
+                p,
+                f,
+                "Maior invencibilidade",
+                format!("{} jogos", rec.unbeaten_run),
+            );
             overline(p, f, "Competições na temporada");
             for (_, n) in &v.competitions {
                 body(p, f, n.clone());

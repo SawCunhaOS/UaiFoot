@@ -51,6 +51,7 @@
 //! | `relatorios_temporada`     | etapa `Virada`                                    |
 //! | `contratos[].board_confidence` (so `Set`) | etapa `Virada` (alem dos deltas da `Career`) |
 //! | `historico` e a poda de `partidas`, `ligas` e `chaves` | etapa `Virada`        |
+//! | `recordes`                 | etapa `PostMatch`                                 |
 
 use std::collections::BTreeMap;
 
@@ -143,6 +144,10 @@ pub struct World {
     /// As partidas do dia em andamento ao vivo; so existe entre o `PreMatch` e o
     /// fim de todas, e nunca vai para um save.
     pub dia_aberto: Option<Box<DiaAberto>>,
+    /// Recordes historicos de clubes e competicoes (FR-46); a compactacao
+    /// da virada nao os poda.
+    #[serde(default)]
+    pub recordes: crate::RecordsBook,
 }
 
 impl World {
@@ -366,10 +371,12 @@ pub enum Campo {
     Convocacoes,
     /// As partidas do dia em andamento ao vivo.
     DiaAberto,
+    /// Recordes historicos de clubes e competicoes.
+    Recordes,
 }
 
 impl Campo {
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 43] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -412,6 +419,7 @@ impl Campo {
         Self::SelecaoCargo,
         Self::Convocacoes,
         Self::DiaAberto,
+        Self::Recordes,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -429,7 +437,8 @@ impl Campo {
             | Self::JogadorNotas
             | Self::JogadorAtuacaoDia
             | Self::LigaRegistro
-            | Self::ChaveVencedor => Dono::Etapa(Stage::PostMatch),
+            | Self::ChaveVencedor
+            | Self::Recordes => Dono::Etapa(Stage::PostMatch),
             Self::ComandosDoUsuario
             | Self::Opcoes
             | Self::ClubeEscalacao

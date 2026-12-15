@@ -11,6 +11,7 @@ pub mod inbox;
 pub mod match_live;
 pub mod national;
 pub mod player;
+pub mod records;
 pub mod squad;
 pub mod tactics;
 
@@ -46,5 +47,8 @@ pub use match_live::{
 };
 pub use national::progresso_selecao_view;
 pub use player::{player_drawer_dto, player_drawer_view, player_view};
+pub use records::{
+    ClubRecordsView, CompetitionRecordsView, club_records_view, competition_records_view,
+};
 pub use squad::{squad_dto, squad_view};
 pub use tactics::{TacticsView, TitularView, tactics_view};

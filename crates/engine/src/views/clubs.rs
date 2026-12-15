@@ -45,6 +45,8 @@ pub struct ClubSheetView {
     pub competitions: Vec<(CompetitionId, String)>,
     pub last_matches: Vec<ClubMatchView>,
     pub squad: crate::dto::SquadView,
+    /// Recordes historicos (FR-46).
+    pub records: crate::views::ClubRecordsView,
 }
 
 fn nome(world: &World, id: uaifoot_core::NameId) -> String {
@@ -168,6 +170,7 @@ pub fn club_sheet_view(world: &World, id: ClubId) -> Result<ClubSheetView, Engin
         competitions,
         last_matches,
         squad: squad_view(world, id)?,
+        records: crate::views::club_records_view(world, id),
     })
 }
 

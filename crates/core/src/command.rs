@@ -355,6 +355,8 @@ pub enum Command {
     },
     /// Sobe um junior ao elenco profissional.
     PromoverJunior { clube: ClubId, jogador: PlayerId },
+    /// Grava os recordes historicos ja atualizados pelo `PostMatch`.
+    DefinirRecordes(Box<crate::RecordsBook>),
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -427,6 +429,7 @@ pub enum CommandKindTag {
     AposentarJogador,
     CriarRegen,
     PromoverJunior,
+    DefinirRecordes,
 }
 
 impl Command {
@@ -498,6 +501,7 @@ impl Command {
             Self::AposentarJogador { .. } => CommandKindTag::AposentarJogador,
             Self::CriarRegen { .. } => CommandKindTag::CriarRegen,
             Self::PromoverJunior { .. } => CommandKindTag::PromoverJunior,
+            Self::DefinirRecordes(_) => CommandKindTag::DefinirRecordes,
         }
     }
 
@@ -558,6 +562,7 @@ impl Command {
             | Self::AdvanceDate
             | Self::ZerarDiasDesdeAutosave
             | Self::EncerrarPosJogo
+            | Self::DefinirRecordes(_)
             // sem entidade na chave: a ordem da fila do usuario se mantem
             | Self::DefinirEscalacao { .. }
             | Self::DefinirNumero { .. }

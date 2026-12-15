@@ -725,6 +725,12 @@ fn world_event(kind: &str, subjects: &[String]) -> Option<(&'static str, String)
         ),
         "conviteDeSelecao" => ("Seleção", "Seleção convida um treinador.".into()),
         "janelaDeConvocacao" => ("Seleção", "Abriu a janela de convocação.".into()),
+        "recordeDeGoleada" => ("Recorde", format!("{club} aplica goleada histórica.")),
+        "recordeDeArtilheiro" => ("Recorde", format!("{club} tem novo artilheiro histórico.")),
+        "recordeDeInvencibilidade" => (
+            "Recorde",
+            format!("{club} bate o recorde de invencibilidade."),
+        ),
         "classicoDisputado" => ("Clássico", format!("Clássico encerrado: {}.", pair())),
         "viradaDeTemporada" => (
             "Temporada",

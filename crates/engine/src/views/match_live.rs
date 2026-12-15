@@ -941,7 +941,7 @@ mod tests {
     #[test]
     fn match_live_every_match_event_kind_has_a_narration() -> TestResult {
         // os tipos que nao saem de uma partida ao vivo; todo outro precisa de frase
-        const FORA: [&str; 17] = [
+        const FORA: [&str; 20] = [
             "ComandoRecebido",
             "DiaEncerrado",
             "MesIniciado",
@@ -959,6 +959,9 @@ mod tests {
             "ConviteDeSelecao",
             "JanelaDeConvocacao",
             "ClassicoDisputado",
+            "RecordeDeGoleada",
+            "RecordeDeArtilheiro",
+            "RecordeDeInvencibilidade",
         ];
         // o erro do serde lista todas as variantes, inclusive as novas
         let erro = serde_json::from_str::<EventKind>("\"?\"")

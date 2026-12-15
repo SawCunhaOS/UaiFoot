@@ -452,6 +452,7 @@ impl System for PostMatch {
                 });
             }
         }
+        commands.extend(crate::records::comandos(world));
         commands
     }
 }

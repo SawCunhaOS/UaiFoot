@@ -17,6 +17,7 @@ pub mod match_sim;
 pub mod names;
 pub mod national;
 pub mod parallel;
+pub mod records;
 pub mod rng;
 pub mod tactics;
 pub mod types;
@@ -85,6 +86,7 @@ pub use national::{
     run_national_appointments, schedule_fifa_window_fixtures, validate_callup_list,
 };
 pub use parallel::par_map_sorted;
+pub use records::{ClubRecords, CompetitionRecords, Placar, RecordsBook};
 pub use rng::{ChaCha8Rng, Rng, Sampling, SeedTree, SystemTag};
 pub use tactics::{
     AjusteTatico, Escalacao, ForcaTime, GridSlotAssignment, Instrucao, Rodizio, SetPieceTakers,

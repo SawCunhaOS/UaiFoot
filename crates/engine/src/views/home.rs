@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use uaifoot_core::rules::{StageDef, ZoneKind};
 use uaifoot_core::{
-    BoardPressureState, ClubId, Contract, Date, EmployerKind, FaseId, Fixture, GameEvent, MatchId,
-    SimState, World,
+    BoardPressureState, ClubId, Contract, Date, EmployerKind, FaseId, Fixture, GameEvent,
+    GameEventKind, MatchId, SimState, World,
 };
 
 use crate::dto::{Escudo, EscudoCores, PadraoVisual, event_kind_to_key, format_date};
@@ -339,7 +339,14 @@ fn feed_item(world: &World, e: &GameEvent) -> FeedItemDto {
             nome_clube(world, f.mandante),
             nome_clube(world, f.visitante),
         ],
-        (None, None) => Vec::new(),
+        (None, None) => match e.kind {
+            GameEventKind::RecordeDeGoleada { clube, .. }
+            | GameEventKind::RecordeDeArtilheiro { clube, .. }
+            | GameEventKind::RecordeDeInvencibilidade { clube, .. } => {
+                vec![nome_clube(world, clube)]
+            }
+            _ => Vec::new(),
+        },
     };
     FeedItemDto {
         id: format!("{}-{}", format_date(e.date), e.seq),
