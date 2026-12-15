@@ -22,6 +22,7 @@ use crate::{Action, Ball, Disc, Field, Game, GoalFlash, Screen, Toast};
 
 mod browse;
 mod gestao;
+mod lineup;
 
 type P<'a, 'b> = &'a mut ChildSpawnerCommands<'b>;
 
@@ -2977,98 +2978,33 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
     let kit = c
         .my_club()
         .map_or(ui::ACCENT, |id| ui::hex(&c.club_colors(id.0).0));
+    let starters: Vec<_> = t.players.iter().filter(|p| p.slot.is_some()).collect();
+    let bench: Vec<_> = t.players.iter().filter(|p| p.slot.is_none()).collect();
+    // ponytail: sem forca do reserva na view da Tatica; o auxiliar pesa
+    // posicao e condicao. Expor `overall` no TacticsPlayerDto se pedir mais.
+    let sugs = lineup::suggestions(&starters, &bench, &|_| 0, &|_| false);
     p.spawn(Node {
         align_items: AlignItems::Start,
         ..row(18)
     })
     .with_children(|p| {
-        let rows = t.grid.len().max(1) as f32;
-        let cols = t.grid.first().map_or(5, Vec::len).max(1) as f32;
-        p.spawn((
-            Node {
-                flex_grow: 1.0,
-                height: px(560),
-                border: UiRect::all(px(2)),
-                border_radius: BorderRadius::all(px(12)),
-                overflow: Overflow::clip(),
-                ..default()
+        lineup::pitch(
+            p,
+            f,
+            &starters,
+            &t.grid,
+            kit,
+            560.0,
+            g.tactic_pick,
+            &|id| Action::TacticPick(id),
+            &|pl| lineup::Mark {
+                yellow: false,
+                note: sugs
+                    .iter()
+                    .find(|s| s.out == pl.id)
+                    .map(|s| (s.reason.clone(), ui::WARN)),
             },
-            BackgroundColor(ui::PITCH),
-            BorderColor::all(ui::LINE),
-        ))
-        .with_children(|p| {
-            p.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: Val::Percent(50.0),
-                    width: Val::Percent(100.0),
-                    height: px(2),
-                    ..default()
-                },
-                BackgroundColor(ui::LINE),
-            ));
-            for pl in &t.players {
-                let Some(slot) = &pl.slot else { continue };
-                // linha 0 = ataque, em cima; sem celula = o gol, embaixo
-                let (x, y) = match &slot.cell {
-                    Some(cl) => (
-                        (f32::from(cl.col) + 0.5) / cols * 100.0,
-                        (rows - 0.5 - f32::from(cl.row)) / (rows + 1.0) * 100.0,
-                    ),
-                    None => (50.0, (rows + 0.5) / (rows + 1.0) * 100.0),
-                };
-                let picked = g.tactic_pick == Some(pl.id);
-                p.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: Val::Percent(x),
-                        top: Val::Percent(y),
-                        width: px(120),
-                        margin: UiRect::new(px(-60), px(0), px(-26), px(0)),
-                        align_items: AlignItems::Center,
-                        ..col(3)
-                    },
-                    Action::TacticPick(pl.id),
-                ))
-                .with_children(|p| {
-                    let (ring, w) = if picked {
-                        (ui::WARN, 4)
-                    } else {
-                        (Color::WHITE.with_alpha(0.85), 2)
-                    };
-                    p.spawn((
-                        Node {
-                            width: px(30),
-                            height: px(30),
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            border_radius: BorderRadius::all(px(15)),
-                            border: UiRect::all(px(w)),
-                            ..default()
-                        },
-                        BackgroundColor(kit),
-                        BorderColor::all(ring),
-                    ))
-                    .with_children(|p| {
-                        let n = pl.shirt_number.map(|n| n.to_string()).unwrap_or_default();
-                        txt(p, &f.mono, 12.0, ui::ink_on(kit), n);
-                    });
-                    let short = pl
-                        .name
-                        .split_whitespace()
-                        .next()
-                        .unwrap_or_default()
-                        .to_owned();
-                    txt(p, &f.bold, 13.0, Color::WHITE, short);
-                    let (s, color) = if slot.loss_percent > 0 {
-                        (format!("{} −{}%", slot.pos, slot.loss_percent), ui::WARN)
-                    } else {
-                        (slot.pos.clone(), ui::TEXT)
-                    };
-                    txt(p, &f.mono, 11.0, color, s);
-                });
-            }
-        });
+        );
         sized_card(
             p,
             Node {
@@ -3151,11 +3087,21 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                 starter_orders(p, f, st, &name(id), &panel.mark_targets);
             }
             penalty_order(p, f, &panel.penalty_order, &name);
+            let short = |id: u32| {
+                t.players
+                    .iter()
+                    .find(|p| p.id == id)
+                    .map_or_else(String::new, |p| format!("{} ({})", p.name, p.pos))
+            };
+            lineup::suggestion_card(p, f, &sugs, &short, &|s| Action::SwapLineup(s.out, s.inn));
             overline(p, f, "Reservas");
             for pl in t.players.iter().filter(|p| p.slot.is_none()).take(12) {
                 let picked = g.tactic_pick == Some(pl.id);
+                let star = sugs.iter().find(|s| s.inn == pl.id);
                 let bg = if picked {
                     ui::WARN.with_alpha(0.18)
+                } else if star.is_some() {
+                    ui::ACCENT.with_alpha(0.10)
                 } else {
                     Color::NONE
                 };
@@ -3163,6 +3109,7 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                     Node {
                         padding: UiRect::axes(px(6), px(3)),
                         border_radius: BorderRadius::all(px(8)),
+                        flex_wrap: FlexWrap::Wrap,
                         ..spaced(8)
                     },
                     BackgroundColor(bg),
@@ -3186,6 +3133,10 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                         tone(pl.condition),
                         format!("{}%", pl.condition),
                     );
+                    if let Some(s) = star {
+                        let t = format!("Auxiliar: no lugar de {}: {}", short(s.out), s.reason);
+                        txt(p, &f.bold, 12.0, ui::ACCENT, t);
+                    }
                 });
             }
         });
@@ -3817,6 +3768,19 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
             format!("Escalação inválida: {reason}"),
         );
     }
+    // o auxiliar indica trocas antes do apito; cada uma e um clique
+    if let Some(t) = c.tactics() {
+        let starters: Vec<_> = t.players.iter().filter(|p| p.slot.is_some()).collect();
+        let bench: Vec<_> = t.players.iter().filter(|p| p.slot.is_none()).collect();
+        let sugs = lineup::suggestions(&starters, &bench, &|_| 0, &|_| false);
+        let name = |id: u32| {
+            t.players
+                .iter()
+                .find(|p| p.id == id)
+                .map_or_else(String::new, |p| format!("{} ({})", p.name, p.pos))
+        };
+        lineup::suggestion_card(p, f, &sugs, &name, &|s| Action::SwapLineup(s.out, s.inn));
+    }
     p.spawn(Node {
         align_items: AlignItems::Start,
         ..row(18)
@@ -3917,6 +3881,7 @@ pub fn follow_ball(g: &mut Game) {
     }
     let Some(last) = new.last() else { return };
     g.live.last_seq = Some(last.seq);
+    let user_side = usize::from(!m.user_match.home.is_user);
     for e in &new {
         if let Some(p) = &mut g.live.pitch {
             p.on_event(&e.kind, e.player_id, e.other_id, e.sent_off);
@@ -3926,6 +3891,14 @@ pub fn follow_ball(g: &mut Game) {
             g.live.goal_flash = GOAL_PAUSE;
             g.live.goal_side = side;
             g.live.kickoff = Some((1 - side, 2.6));
+        } else if e.kind == "cartaoVermelho" && side_of(&m, e) == Some(user_side) {
+            // expulso do usuario: o jogo para na tela de troca
+            g.live.red = e.player_name.clone();
+            g.live.subs = Some(None);
+            g.live.paused = true;
+            if let Some((t, color)) = event_text(e) {
+                g.live.banner = Some((t, color, 2.5));
+            }
         } else if matches!(
             e.kind.as_str(),
             "cartaoVermelho" | "penaltiMarcado" | "decisaoRevisada" | "jogadorLesionado"
@@ -4469,10 +4442,14 @@ fn live(p: P, g: &Game, f: &Fonts) {
     });
     if g.live.halftime {
         halftime(p, g, f, &m);
-    } else if let Some(player) = g.live.injury {
-        injury(p, c, f, &m, player);
-    } else if let Some(out) = g.live.subs {
-        sub_picker(p, f, team, out);
+    }
+    // lesao, expulsao, intervalo ou a troca pedida: a mesma tela com o campo
+    if let Some(t) = team {
+        if let Some(player) = g.live.injury {
+            lineup::live_board(p, g, f, t, g.live.subs.flatten().or(Some(player)));
+        } else if let Some(out) = g.live.subs {
+            lineup::live_board(p, g, f, t, out);
+        }
     }
 }
 
@@ -4838,75 +4815,6 @@ fn live_table(p: P, c: &Career, f: &Fonts) {
     });
 }
 
-fn sub_picker(p: P, f: &Fonts, team: Option<&uaifoot_engine::dto::LiveTeamDto>, out: Option<u32>) {
-    let Some(team) = team else { return };
-    overlay(p).with_children(|p| {
-        sized_card(
-            p,
-            Node {
-                width: px(620),
-                max_height: Val::Percent(90.0),
-                overflow: Overflow::scroll_y(),
-                ..card_node()
-            },
-        )
-        .with_children(|p| {
-            overline(p, f, "Substituição");
-            let (titulo, lista): (&str, Vec<_>) = match out {
-                None => (
-                    "Quem sai?",
-                    team.players
-                        .iter()
-                        .filter(|x| x.player.slot.is_some())
-                        .collect(),
-                ),
-                Some(_) => (
-                    "Quem entra?",
-                    team.players
-                        .iter()
-                        .filter(|x| x.player.slot.is_none() && x.player.block.is_none())
-                        .collect(),
-                ),
-            };
-            heading(p, f, titulo);
-            for pl in lista {
-                let action = match out {
-                    None => Action::PickOut(pl.player.id),
-                    Some(o) => Action::Sub(o, pl.player.id),
-                };
-                p.spawn((
-                    Node {
-                        padding: UiRect::axes(px(10), px(6)),
-                        border_radius: BorderRadius::all(px(8)),
-                        ..spaced(8)
-                    },
-                    BackgroundColor(Color::NONE),
-                    ui::BtnStyle {
-                        idle: Color::NONE,
-                        hover: ui::ELEVATED,
-                    },
-                    bevy::picking::hover::Hovered::default(),
-                    action,
-                ))
-                .with_children(|p| {
-                    p.spawn(row(8)).with_children(|p| {
-                        p.spawn(cell(44.0))
-                            .with_children(|p| pill(p, f, pl.player.pos.clone(), ui::MUTED));
-                        body(p, f, pl.player.name.clone());
-                    });
-                    p.spawn(row(10)).with_children(|p| {
-                        let c = pl.player.condition;
-                        txt(p, &f.mono, 12.0, tone(c), format!("{c}%"));
-                        badge(p, f, pl.strength);
-                    });
-                });
-            }
-            let esc = Some((KeyCode::Escape, "Esc"));
-            button(p, f, Kind::Ghost, "Cancelar", Action::OpenSubs, esc);
-        });
-    });
-}
-
 fn overlay<'a>(p: &'a mut ChildSpawnerCommands<'_>) -> EntityCommands<'a> {
     p.spawn((
         Node {
@@ -4976,7 +4884,19 @@ fn halftime(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
                     }
                 }
                 if let Some(team) = m.user_team.as_ref() {
-                    halftime_subs(p, f, team, g.live.subs.flatten());
+                    let s = &team.substitutions;
+                    p.spawn(row(10)).with_children(|p| {
+                        label(p, f, format!("Substituições ({}/{})", s.used, s.max));
+                        let t = Some((KeyCode::KeyT, "T"));
+                        button(
+                            p,
+                            f,
+                            Kind::Secondary,
+                            "Fazer substituições",
+                            Action::OpenSubs,
+                            t,
+                        );
+                    });
                 }
             } else {
                 label(p, f, "Preleção (uma vez):");
@@ -5020,102 +4940,6 @@ fn halftime(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
             } else {
                 pill(p, f, "Dê a preleção para seguir ao 2º tempo", ui::MUTED);
             }
-        });
-    });
-}
-
-/// Substituicoes no intervalo, liberadas depois da prelecao: escolhe quem
-/// sai e, em seguida, quem entra.
-fn halftime_subs(p: P, f: &Fonts, team: &uaifoot_engine::dto::LiveTeamDto, out: Option<u32>) {
-    let s = &team.substitutions;
-    label(p, f, format!("Substituições ({}/{})", s.used, s.max));
-    if !team.can_intervene || s.used >= s.max {
-        return;
-    }
-    let nome = |id: u32| {
-        team.players
-            .iter()
-            .find(|x| x.player.id == id)
-            .map_or_else(String::new, |x| x.player.name.clone())
-    };
-    let wrap = Node {
-        flex_wrap: FlexWrap::Wrap,
-        row_gap: px(6),
-        ..row(6)
-    };
-    match out {
-        None => {
-            body(p, f, "Quem sai?");
-            p.spawn(wrap).with_children(|p| {
-                for pl in team.players.iter().filter(|x| x.player.slot.is_some()) {
-                    let t = format!("{} {}", pl.player.pos, pl.player.name);
-                    button(p, f, Kind::Chip, &t, Action::PickOut(pl.player.id), None);
-                }
-            });
-        }
-        Some(o) => {
-            body(p, f, format!("Quem entra no lugar de {}?", nome(o)));
-            p.spawn(wrap).with_children(|p| {
-                for pl in team
-                    .players
-                    .iter()
-                    .filter(|x| x.player.slot.is_none() && x.player.block.is_none())
-                {
-                    let t = format!(
-                        "{} {} ({}%)",
-                        pl.player.pos, pl.player.name, pl.player.condition
-                    );
-                    button(p, f, Kind::Chip, &t, Action::Sub(o, pl.player.id), None);
-                }
-            });
-            button(p, f, Kind::Ghost, "Trocar quem sai", Action::OpenSubs, None);
-        }
-    }
-}
-
-fn injury(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto, player: u32) {
-    let team = m.user_team.as_ref();
-    let info = team.and_then(|t| t.injury.as_ref());
-    let name = info.map_or_else(|| "Um jogador".into(), |i| i.player_name.clone());
-    let sub = c.best_sub_for(player).and_then(|id| {
-        team.and_then(|t| t.players.iter().find(|p| p.player.id == id))
-            .map(|p| (id, p.player.name.clone(), p.player.pos.clone()))
-    });
-    let can_sub = info.is_none_or(|i| i.can_substitute);
-    overlay(p).with_children(|p| {
-        sized_card(
-            p,
-            Node {
-                width: px(560),
-                ..card_node()
-            },
-        )
-        .with_children(|p| {
-            overline(p, f, "Lesão");
-            heading(p, f, format!("{name} sentiu"));
-            if let Some(i) = info {
-                let t = format!(
-                    "Fica fora cerca de {} dia(s). Em campo, rende {}% menos.",
-                    i.days, i.sacrifice_loss_percent
-                );
-                body(p, f, t);
-            }
-            p.spawn(row(10)).with_children(|p| {
-                if let (Some((id, sub_name, pos)), true) = (&sub, can_sub) {
-                    let t = format!("Trocar por {sub_name} ({pos})");
-                    let enter = Some((KeyCode::Enter, "Enter"));
-                    button(p, f, Kind::Primary, &t, Action::Sub(player, *id), enter);
-                }
-                let x = Some((KeyCode::KeyX, "X"));
-                button(
-                    p,
-                    f,
-                    Kind::Secondary,
-                    "Seguir no sacrifício",
-                    Action::PlayHurt(player),
-                    x,
-                );
-            });
         });
     });
 }

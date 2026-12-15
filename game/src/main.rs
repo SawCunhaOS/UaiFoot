@@ -154,6 +154,8 @@ pub enum Action {
     Clube(uaifoot_core::PedidoClube),
     /// Pula a comemoracao do gol e o jogo segue.
     SkipGoal,
+    /// Uma troca da escalacao indicada pelo auxiliar (sai, entra).
+    SwapLineup(u32, u32),
 }
 
 /// Campo de texto do assistente.
@@ -306,6 +308,8 @@ pub struct LiveState {
     /// Segundos restantes do "GOL!" na tela e o lado que marcou (0 casa, 1 fora).
     pub goal_flash: f32,
     pub goal_side: usize,
+    /// Nome do expulso do usuario: a tela de troca abre para reorganizar.
+    pub red: Option<String>,
     /// Faixa de um lance relevante (FR-49): texto, cor e segundos restantes.
     pub banner: Option<(String, Color, f32)>,
     pub transition: Option<AdvanceTransitionDto>,
@@ -724,17 +728,16 @@ impl Game {
                 self.cmd(UserCommandDto::AoVivo { command }, &ok);
             }
             Action::OpenSubs => {
-                // no intervalo, "Trocar quem sai" volta a lista de quem sai
-                if self.live.halftime {
-                    self.live.subs = None;
-                    return;
-                }
+                // abre ou fecha a tela de substituicao; o jogo espera nela
                 self.live.subs = if self.live.subs.is_some() {
                     None
                 } else {
                     Some(None)
                 };
-                self.live.paused = self.live.subs.is_some();
+                self.live.red = None;
+                if !self.live.halftime {
+                    self.live.paused = self.live.subs.is_some();
+                }
             }
             Action::PickOut(id) => self.live.subs = Some(Some(id)),
             Action::Sort(col) => {
@@ -814,6 +817,7 @@ impl Game {
             }
             Action::Noop => {}
             Action::SkipGoal => self.live.goal_flash = 0.0,
+            Action::SwapLineup(a, b) => self.swap_lineup(a, b),
             Action::ClubDivision(d) => self.club_division = d,
             Action::Search => {
                 if self.search.take().is_none() {
@@ -1018,9 +1022,13 @@ impl Game {
                 let Some(c) = &mut self.career else { return };
                 let r = c.substitute(sai, entra);
                 if r.is_ok() {
-                    self.live.injury = None;
-                    if self.live.subs.take().is_some() {
+                    // na lesao a troca resolve e o jogo segue; senao a tela
+                    // fica aberta para a proxima troca
+                    if self.live.injury.take().is_some() {
+                        self.live.subs = None;
                         self.live.paused = false;
+                    } else {
+                        self.live.subs = Some(None);
                     }
                 }
                 self.done(r, "Substituição feita.");
@@ -1030,6 +1038,7 @@ impl Game {
                 let r = c.play_hurt(p);
                 if r.is_ok() {
                     self.live.injury = None;
+                    self.live.subs = None;
                 }
                 self.done(r, "Ele segue em campo, no sacrifício.");
             }
