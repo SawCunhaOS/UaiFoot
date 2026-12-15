@@ -416,6 +416,24 @@ fn relatorios_metas(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
     Ok(commands)
 }
 
+/// Torneio internacional de clubes: continental (alguma fonte continental) ou
+/// disputado so por quem veio de uma continental, como a Recopa.
+pub fn internacional(world: &World, def: &CompetitionDef) -> bool {
+    let continental = |id: &str| {
+        world
+            .competicoes
+            .iter()
+            .any(|(_, c)| (c.def.id == id || c.def.serie_id() == id) && c.def.continental())
+    };
+    def.continental()
+        || def.renovacao.as_ref().is_some_and(|r| {
+            !r.fontes().is_empty()
+                && r.fontes().iter().all(|f| {
+                    matches!(f, EntrySource::FromOutcome { comp_id, .. } if continental(comp_id))
+                })
+        })
+}
+
 /// Story 13.5: cada continental encerrada credita um titulo ao tecnico do
 /// campeao no ranking (a Recopa, sem fonte continental, nao conta).
 fn titulos_continentais(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {

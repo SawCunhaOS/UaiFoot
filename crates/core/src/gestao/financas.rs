@@ -243,6 +243,13 @@ pub struct RegrasFinancas {
     pub jovens_base: u8,
     /// Story 10.8: o valor de venda, em meses do salário do atleta.
     pub meses_salario_venda: u8,
+    /// Story 13.5: prêmio ao campeão de um torneio internacional de clubes
+    /// (Libertadores, Sul-Americana, Recopa, Mundial).
+    // ponytail: um valor para todos os torneios; vira tabela por competição
+    // quando o pack real trouxer as cotas de cada um
+    pub premio_titulo_internacional: i64,
+    /// Story 14.3: prêmio ao clube do artilheiro de cada competição.
+    pub premio_artilharia: i64,
 }
 
 impl Default for RegrasFinancas {
@@ -288,6 +295,8 @@ impl Default for RegrasFinancas {
             nota_base: 3,
             jovens_base: 3,
             meses_salario_venda: 24,
+            premio_titulo_internacional: 25_000 * MIL,
+            premio_artilharia: 300 * MIL,
         }
     }
 }
@@ -563,8 +572,42 @@ impl System for Financas {
             mes(world, &r, &mut out);
         }
         jogos(world, &r, &mut out);
+        premios_da_virada(world, &r, &mut out);
         pedidos(world, &mut out);
         out
+    }
+}
+
+/// No dia seguinte à virada: o prêmio de cada título internacional (13.5) e o
+/// do artilheiro de cada competição (14.3) da temporada que acabou.
+fn premios_da_virada(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) {
+    let ontem = world.data.add_days(-1);
+    let virou = matches!((world.calendario.virada, ontem), (Some(v), Ok(d))
+        if (v.mes, v.dia) == (d.month(), d.day()));
+    let ano = world.season.saturating_sub(1);
+    let Some(h) = world.historico.recent_seasons.get(&ano).filter(|_| virou) else {
+        return;
+    };
+    let com_caixa = |k: &ClubId| world.gestao.financas.contains_key(k);
+    for (&comp, c) in &h.summary.competitions {
+        let Some(campeao) = c.campeao.filter(com_caixa) else {
+            continue;
+        };
+        if world
+            .competicoes
+            .get(comp)
+            .is_ok_and(|d| crate::competitions::season_rollover::internacional(world, &d.def))
+        {
+            let v = Money(r.premio_titulo_internacional);
+            out.extend(lancar(campeao, Categoria::Premiacao, v));
+        }
+    }
+    for p in world.premiacoes.do_ano(ano) {
+        if let (crate::TipoPremio::Artilheiro(_), crate::Premiado::Clube(k)) = (p.tipo, p.vencedor)
+            && com_caixa(&k)
+        {
+            out.extend(lancar(k, Categoria::Premiacao, Money(r.premio_artilharia)));
+        }
     }
 }
 
