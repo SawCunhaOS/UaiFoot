@@ -1004,7 +1004,24 @@ fn inscrever(
         let goleiro = livres.remove(i);
         livres.insert(0, goleiro);
     }
-    let reservas = livres.iter().take(RESERVAS).map(|&(id, _)| id).collect();
+    // story 11.2: estrangeiros por partida; os titulares vêm primeiro
+    let pais = world.clubes.get(clube)?.pais;
+    let estrangeiro = |id: PlayerId| world.jogadores.get(id).is_ok_and(|p| p.pais != pais);
+    let mut vagas = usize::from(regras.mercado.estrangeiros_por_jogo)
+        .saturating_sub(titulares.iter().filter(|t| estrangeiro(t.1)).count());
+    let reservas = livres
+        .iter()
+        .map(|&(id, _)| id)
+        .filter(|&id| {
+            if !estrangeiro(id) {
+                return true;
+            }
+            let cabe = vagas > 0;
+            vagas = vagas.saturating_sub(1);
+            cabe
+        })
+        .take(RESERVAS)
+        .collect();
     Ok(Some(Lineup {
         clube,
         titulares,

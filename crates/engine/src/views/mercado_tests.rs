@@ -1,0 +1,229 @@
+//! Épico 11 de ponta a ponta: negociação do usuário e o mercado da IA.
+
+use uaifoot_core::mercado::{Assunto, Fase, PedidoMercado, TipoOferta, ofertas};
+use uaifoot_core::{ClubId, EventKind, InboxOptionId, Money, PlayerId, UserCommand};
+
+use crate::views::gestao::tests::{TestResult, jogo};
+use crate::{AdvanceOutcome, GameSession};
+
+/// O jogo do usuário com a janela sempre aberta e caixa de sobra.
+pub(super) fn mercado_aberto() -> Result<GameSession, Box<dyn std::error::Error>> {
+    let mut st = jogo()?.sim_state().clone();
+    for r in st.world.regras.values_mut() {
+        r.mercado.janelas = [((1, 1), (12, 31)); 2];
+    }
+    if let Some(f) = st.world.gestao.financas.get_mut(&ClubId(0)) {
+        f.caixa = Money(1_000_000_000_000);
+    }
+    Ok(GameSession::from_sim_state(st))
+}
+
+/// Avança um dia, pulando a partida do usuário.
+pub(super) fn dia(s: &mut GameSession) -> TestResult {
+    if let AdvanceOutcome::PreMatch(_) = s.advance()? {
+        s.pular_partida()?;
+    }
+    Ok(())
+}
+
+fn item_da_fase(s: &GameSession, fase: Fase) -> Option<uaifoot_core::InboxItemId> {
+    s.sim_state()
+        .world
+        .mercado
+        .itens
+        .iter()
+        .find(|(_, a)| matches!(a, Assunto::Oferta { fase: f, .. } if *f == fase))
+        .map(|(id, _)| *id)
+}
+
+#[test]
+fn a_full_negotiation_club_then_player_moves_the_player_and_the_money() -> TestResult {
+    let mut s = mercado_aberto()?;
+    let w = &s.sim_state().world;
+    let alvo: PlayerId = w.clubes.get(ClubId(1))?.profissionais[0];
+    let valor = ofertas::pedido_do_clube(w, alvo);
+    let caixa = w.gestao.financas[&ClubId(0)].caixa;
+    s.send(UserCommand::Mercado(PedidoMercado::Propor {
+        jogador: alvo,
+        tipo: TipoOferta::Compra,
+        valor,
+        parcelas: 2,
+        revenda_bps: 0,
+        bonus: Money::ZERO,
+    }))?;
+    // o clube responde em dois dias: acordo, falta o atleta
+    let mut pessoal = None;
+    for _ in 0..4 {
+        dia(&mut s)?;
+        pessoal = item_da_fase(&s, Fase::Pessoal);
+        if pessoal.is_some() {
+            break;
+        }
+    }
+    let pessoal = pessoal.ok_or("o clube não aceitou")?;
+    s.send(UserCommand::Responder {
+        id: pessoal,
+        opcao: InboxOptionId(0),
+        negociacao: None,
+    })?;
+    for _ in 0..6 {
+        dia(&mut s)?;
+    }
+    let w = &s.sim_state().world;
+    assert!(w.clubes.get(ClubId(0))?.profissionais.contains(&alvo));
+    assert_eq!(w.mercado.contratos[&alvo].clube, ClubId(0));
+    assert!(w.mercado.ofertas.is_empty());
+    assert_eq!(w.mercado.parcelas.len(), 1);
+    assert!(w.gestao.financas[&ClubId(0)].caixa < caixa);
+    let transferiu = w
+        .eventos
+        .iter()
+        .any(|e| e.kind.kind() == EventKind::Mercado);
+    assert!(transferiu);
+    assert!(w.recordes.maior_transferencia.is_some());
+    Ok(())
+}
+
+#[test]
+fn a_low_bid_is_refused_and_the_window_and_budget_are_checked() -> TestResult {
+    let mut s = mercado_aberto()?;
+    let alvo = s.sim_state().world.clubes.get(ClubId(1))?.profissionais[0];
+    s.send(UserCommand::Mercado(PedidoMercado::Propor {
+        jogador: alvo,
+        tipo: TipoOferta::Compra,
+        valor: Money(1),
+        parcelas: 1,
+        revenda_bps: 0,
+        bonus: Money::ZERO,
+    }))?;
+    for _ in 0..3 {
+        dia(&mut s)?;
+    }
+    let w = &s.sim_state().world;
+    assert!(w.mercado.ofertas.is_empty());
+    assert!(
+        w.mercado
+            .itens
+            .values()
+            .any(|a| matches!(a, Assunto::Aviso { .. }))
+    );
+    // orçamento estourado é recusado na entrada
+    let mut j = jogo()?;
+    let r = j.send(UserCommand::Mercado(PedidoMercado::Propor {
+        jogador: alvo,
+        tipo: TipoOferta::Compra,
+        valor: Money(i64::MAX / 4),
+        parcelas: 1,
+        revenda_bps: 0,
+        bonus: Money::ZERO,
+    }));
+    assert!(r.is_err());
+    Ok(())
+}
+
+#[test]
+fn pre_contract_only_in_the_last_months_and_the_player_arrives_at_the_end() -> TestResult {
+    let s = mercado_aberto()?;
+    let mut st = s.sim_state().clone();
+    let alvo = st.world.clubes.get(ClubId(1))?.profissionais[1];
+    let pedido = |j| {
+        UserCommand::Mercado(PedidoMercado::Propor {
+            jogador: j,
+            tipo: TipoOferta::PreContrato,
+            valor: Money::ZERO,
+            parcelas: 1,
+            revenda_bps: 0,
+            bonus: Money::ZERO,
+        })
+    };
+    assert!(
+        GameSession::from_sim_state(st.clone())
+            .send(pedido(alvo))
+            .is_err()
+    );
+    let fim = st.world.data.add_days(60)?;
+    st.world
+        .mercado
+        .contratos
+        .get_mut(&alvo)
+        .ok_or("sem contrato")?
+        .fim = fim;
+    let mut s = GameSession::from_sim_state(st);
+    s.send(pedido(alvo))?;
+    dia(&mut s)?;
+    let item = item_da_fase(&s, Fase::Pessoal).ok_or("sem item do atleta")?;
+    s.send(UserCommand::Responder {
+        id: item,
+        opcao: InboxOptionId(0),
+        negociacao: None,
+    })?;
+    for _ in 0..4 {
+        dia(&mut s)?;
+    }
+    let o = s
+        .sim_state()
+        .world
+        .mercado
+        .ofertas
+        .values()
+        .next()
+        .copied()
+        .ok_or("negociação sumiu")?;
+    assert_eq!(
+        o.etapa,
+        uaifoot_core::mercado::Etapa::Fechada {
+            em: fim,
+            termos: match o.etapa {
+                uaifoot_core::mercado::Etapa::Fechada { termos, .. } => termos,
+                _ => return Err("não fechou".into()),
+            }
+        }
+    );
+    Ok(())
+}
+
+#[test]
+fn a_junior_from_another_club_costs_the_training_compensation() -> TestResult {
+    let mut s = mercado_aberto()?;
+    let w = &s.sim_state().world;
+    let junior = *w
+        .clubes
+        .iter()
+        .filter(|(id, _)| *id != ClubId(0))
+        .find_map(|(_, c)| c.juniores.first())
+        .ok_or("sem júnior")?;
+    let dono = w.mercado.contratos[&junior].clube;
+    let valor = ofertas::compensacao_formacao(w, junior);
+    assert_eq!(ofertas::pedido_do_clube(w, junior), valor);
+    s.send(UserCommand::Mercado(PedidoMercado::Propor {
+        jogador: junior,
+        tipo: TipoOferta::Compra,
+        valor,
+        parcelas: 1,
+        revenda_bps: 0,
+        bonus: Money::ZERO,
+    }))?;
+    for _ in 0..3 {
+        dia(&mut s)?;
+    }
+    let item = item_da_fase(&s, Fase::Pessoal).ok_or("o clube não aceitou")?;
+    s.send(UserCommand::Responder {
+        id: item,
+        opcao: InboxOptionId(0),
+        negociacao: None,
+    })?;
+    for _ in 0..5 {
+        dia(&mut s)?;
+    }
+    let w = &s.sim_state().world;
+    assert_eq!(w.mercado.contratos[&junior].clube, ClubId(0));
+    let f = &w.gestao.financas[&dono];
+    let vendas = |l: &std::collections::BTreeMap<_, Money>| {
+        l.get(&uaifoot_core::gestao::financas::Categoria::Vendas)
+            .map_or(0, |v| v.0)
+    };
+    let total = vendas(&f.mes) + f.historico.iter().map(|r| vendas(&r.linhas)).sum::<i64>();
+    assert_eq!(total, valor.0);
+
+    Ok(())
+}

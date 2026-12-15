@@ -9,6 +9,7 @@ pub mod club_rules;
 pub mod competition;
 pub mod difficulty;
 pub mod laws;
+pub mod market_rules;
 pub mod player_rules;
 
 pub use career_rules::{
@@ -30,6 +31,7 @@ pub use laws::{
     FaixaSegundos, LawsDef, ReviewablePlay, SubstitutionRules, TiebreakRules, TimeCountRules,
     VarConfig,
 };
+pub use market_rules::{MesDia, RegrasMercado};
 pub use player_rules::{
     Attribute, Celula, Familiarity, FamiliarityLoss, Formation, FormationId, Funcao, PesosSetores,
     PlayStyle, PlayerRulesDef, Position, Posture, PotentialBand, PotentialThresholds,
@@ -53,4 +55,7 @@ pub struct RuleSet {
     /// Multiplicadores do preset de dificuldade; o pack nao precisa dizer.
     #[serde(default)]
     pub dificuldade: Dificuldade,
+    /// Épico 11: o mercado de jogadores; o pack não precisa dizer.
+    #[serde(default)]
+    pub mercado: RegrasMercado,
 }

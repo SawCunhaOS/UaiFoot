@@ -10,6 +10,7 @@ pub mod gestao;
 pub mod home;
 pub mod inbox;
 pub mod match_live;
+pub mod mercado;
 pub mod national;
 pub mod player;
 pub mod records;
@@ -56,6 +57,7 @@ pub use inbox::{InboxItemView, InboxView, inbox_view};
 pub use match_live::{
     MatchRatingsView, PlayerRatingView, RatingItemView, match_ratings_view, project_match_ratings,
 };
+pub use mercado::{ContratoLinha, contratos_view};
 pub use national::progresso_selecao_view;
 pub use player::{player_drawer_dto, player_drawer_view, player_view};
 pub use records::{

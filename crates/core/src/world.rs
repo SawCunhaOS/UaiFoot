@@ -60,6 +60,8 @@
 //! | `gestao.sequencia`         | etapa `PostMatch`                                 |
 //! | `gestao.treinos`           | etapa `ComandosDoUsuario`                         |
 //! | `gestao.treino_pontos`     | etapa `PostMatch` (o treino do dia)               |
+//! | `mercado` (contratos, propostas, IA) | etapa `Market`                          |
+//! | `mercado` (pedidos do usuario)       | etapa `ComandosDoUsuario`               |
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -175,6 +177,9 @@ pub struct World {
     /// Épico 10: treino, base, finanças e orçamento dos clubes.
     #[serde(default)]
     pub gestao: Gestao,
+    /// Épico 11: contratos de atletas, propostas e o mercado.
+    #[serde(default)]
+    pub mercado: crate::mercado::Mercado,
 }
 
 impl World {
@@ -418,10 +423,15 @@ pub enum Campo {
     GestaoFinancas,
     /// FR-52: pedidos de empréstimo do dia.
     GestaoPedidosEmprestimo,
+    /// Épico 11: contratos, propostas, satisfação e o resto do mercado.
+    Mercado,
+    /// Épico 11: os pedidos do usuário ao mercado (observados, listados,
+    /// propostas novas).
+    MercadoPedidos,
 }
 
 impl Campo {
-    pub const ALL: [Self; 52] = [
+    pub const ALL: [Self; 54] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -474,6 +484,8 @@ impl Campo {
         Self::GestaoTreinoPontos,
         Self::GestaoFinancas,
         Self::GestaoPedidosEmprestimo,
+        Self::Mercado,
+        Self::MercadoPedidos,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -505,7 +517,9 @@ impl Campo {
             | Self::Chaves
             | Self::Convocacoes
             | Self::GestaoTreinos
-            | Self::GestaoPedidosEmprestimo => Dono::Etapa(Stage::ComandosDoUsuario),
+            | Self::GestaoPedidosEmprestimo
+            | Self::MercadoPedidos => Dono::Etapa(Stage::ComandosDoUsuario),
+            Self::Mercado => Dono::Etapa(Stage::Market),
             Self::Jogadores
             | Self::JogadorMoral
             | Self::JogadorForma

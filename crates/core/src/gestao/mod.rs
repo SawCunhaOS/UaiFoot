@@ -368,6 +368,10 @@ pub fn sujeitos_do_evento(kind: crate::GameEventKind) -> Option<(ClubId, Option<
             Some((clube, None))
         }
         K::VendaForcada { clube, jogador, .. } => Some((clube, Some(jogador))),
+        K::Mercado(m) => {
+            let (clube, jogador) = m.sujeitos();
+            Some((clube, Some(jogador)))
+        }
         _ => None,
     }
 }

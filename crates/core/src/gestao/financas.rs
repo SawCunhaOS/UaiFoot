@@ -35,13 +35,22 @@ pub enum Categoria {
     Amortizacao,
     /// Jogador comprado na venda forçada de outro clube.
     Compras,
+    /// Épico 11: luvas pagas na assinatura.
+    Luvas,
+    /// FR-61: multas cobradas de atletas.
+    Multas,
 }
 
 impl Categoria {
     pub fn receita(self) -> bool {
         matches!(
             self,
-            Self::Bilheteria | Self::Tv | Self::Premiacao | Self::Vendas | Self::Emprestimo
+            Self::Bilheteria
+                | Self::Tv
+                | Self::Premiacao
+                | Self::Vendas
+                | Self::Emprestimo
+                | Self::Multas
         )
     }
 }
@@ -345,6 +354,10 @@ pub fn folha(world: &World, regras: &RegrasFinancas, clube: ClubId) -> Money {
         return Money::ZERO;
     };
     let atleta = |id, junior: bool| {
+        // Épico 11: o salário do contrato; sem ele, o de referência
+        if let Some(k) = world.mercado.contratos.get(&id) {
+            return k.salario;
+        }
         world.jogadores.get(id).map_or(Money::ZERO, |p| {
             let s = regras.salario(forca(world, p));
             if junior {

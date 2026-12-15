@@ -260,6 +260,8 @@ fn categoria(c: financas::Categoria) -> &'static str {
         C::Juros => "Juros",
         C::Amortizacao => "Parcela de empréstimo",
         C::Compras => "Compra de atletas",
+        C::Luvas => "Luvas",
+        C::Multas => "Multas de atletas",
     }
 }
 

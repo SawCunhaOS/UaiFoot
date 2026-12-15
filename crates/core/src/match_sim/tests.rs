@@ -141,6 +141,7 @@ fn regras() -> RuleSet {
         },
         notas: uaifoot_rules::RatingTableDef::default(),
         dificuldade: uaifoot_rules::Dificuldade::default(),
+        mercado: Default::default(),
     }
 }
 
@@ -223,6 +224,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
         premiacoes: Default::default(),
         historico_carreira: Default::default(),
         gestao: Default::default(),
+        mercado: Default::default(),
     };
     for club in 0..8 {
         let elenco: Vec<PlayerId> = (0..11).map(|n| PlayerId(club * 11 + n)).collect();
@@ -788,6 +790,7 @@ fn match_day_is_identical_with_one_or_many_threads() -> TestResult {
                     &crate::Virada { seed: 42 },
                     &crate::Career { seed: 42 },
                     &crate::Treinos { seed: 42 },
+                    &crate::MercadoDia { seed: 42 },
                 ),
             )
         })?;

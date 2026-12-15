@@ -43,6 +43,7 @@ pub fn squad_view(world: &World, clube: ClubId) -> Result<SquadView, EngineError
             let forca = forca_efetiva_posicao(player, posicao, &world.regras_jogadores);
             let estado = &player.estado;
             let tired = estado.condicao < rodizio;
+            let contrato = world.mercado.contratos.get(&id);
             list.push(SquadPlayerDto {
                 id: id.0,
                 shirt_number: numeracao.get(&id).copied(),
@@ -67,6 +68,10 @@ pub fn squad_view(world: &World, clube: ClubId) -> Result<SquadView, EngineError
                 morale: estado.moral,
                 status_tag: status_tag(world, player, rodizio, amarelos),
                 potential_band: junior.then(|| potential_band(world, player)),
+                salary: contrato.map(|k| crate::dto::MoneyCents(k.salario.0)),
+                contract_end: contrato.map(|k| crate::dto::format_date(k.fim)),
+                satisfaction: uaifoot_core::mercado::satisfacao(world, id),
+                star: uaifoot_core::mercado::estrela(world, id),
             });
         }
         list.sort_by_key(|p| (p.sector as u8, Reverse(p.overall), p.id));

@@ -235,6 +235,7 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             }
         }
         Command::DefinirRecordes(livro) => world.recordes = *livro,
+        Command::Mercado(m) => crate::mercado::aplicar(world, m)?,
         Command::Gestao(g) => crate::gestao::aplicar(world, g)?,
         Command::PromoverJunior { clube, jogador } => {
             let clube = world.clubes.get_mut(clube)?;
@@ -612,6 +613,15 @@ fn check_user_command(
     match comando {
         UserCommand::Registrar { .. } => Ok(()),
         UserCommand::Clube(pedido) => crate::gestao::validar(world, pedido),
+        UserCommand::Mercado(pedido) => {
+            // uma só ação por atleta ou negociação na fila do dia
+            if anteriores.iter().any(|c| c == comando) {
+                return Err(CoreError::AcaoInvalida {
+                    motivo: "pedido repetido na fila",
+                });
+            }
+            crate::mercado::pedidos::validar(world, pedido)
+        }
         UserCommand::AoVivo(_) => Err(FORA_DE_PARTIDA),
         UserCommand::DefinirOpcao(opcao) => check_option(world, opcao),
         UserCommand::Responder {

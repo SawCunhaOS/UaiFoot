@@ -385,7 +385,10 @@ fn feed_item(world: &World, e: &GameEvent) -> FeedItemDto {
             _ => Vec::new(),
         },
     };
-    let mut subjects = gestao.unwrap_or(subjects);
+    let mut subjects = match e.kind {
+        GameEventKind::Mercado(m) => super::mercado::sujeitos_evento(world, m),
+        _ => gestao.unwrap_or(subjects),
+    };
     // a lesao e a expulsao levam o nome do jogador
     if let GameEventKind::JogadorLesionado(l) | GameEventKind::CartaoVermelho(l) = e.kind {
         subjects.push(super::match_live::nome_jogador(world, l.jogador));

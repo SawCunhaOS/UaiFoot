@@ -235,6 +235,8 @@ pub enum GameEventKind {
         comprador: ClubId,
         valor: Money,
     },
+    /// Épico 11: o mercado da bola.
+    Mercado(crate::mercado::EventoMercado),
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -295,6 +297,7 @@ pub enum EventKind {
     RelatorioFinanceiro,
     SalariosAtrasados,
     VendaForcada,
+    Mercado,
 }
 
 impl GameEventKind {
@@ -353,7 +356,8 @@ impl GameEventKind {
             Self::LesaoEmTreino { .. }
             | Self::RelatorioFinanceiro { .. }
             | Self::SalariosAtrasados { .. }
-            | Self::VendaForcada { .. } => None,
+            | Self::VendaForcada { .. }
+            | Self::Mercado(_) => None,
         }
     }
 
@@ -443,6 +447,7 @@ impl GameEventKind {
             Self::RelatorioFinanceiro { .. } => EventKind::RelatorioFinanceiro,
             Self::SalariosAtrasados { .. } => EventKind::SalariosAtrasados,
             Self::VendaForcada { .. } => EventKind::VendaForcada,
+            Self::Mercado(_) => EventKind::Mercado,
         }
     }
 }

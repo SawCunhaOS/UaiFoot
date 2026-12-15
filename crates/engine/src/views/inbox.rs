@@ -64,6 +64,8 @@ pub enum InboxKindDto {
     Convocacao,
     TaxaLicenca,
     CandidaturaRecusada,
+    /// Épico 11: o assunto vem em `market`.
+    Mercado,
 }
 
 /// Estado do item; `Queued` = resposta ja na fila, so falta o dia rodar.
@@ -219,7 +221,12 @@ pub fn inbox_dto(state: Option<&SimState>) -> InboxViewDto {
                         });
                     InboxActionDto {
                         action_id: o.id.0,
-                        label_key: label_key(i.tipo, o.id.0).to_owned(),
+                        label_key: if i.tipo == InboxKind::Mercado {
+                            uaifoot_core::mercado::rotulo_opcao(world, id, o.id)
+                        } else {
+                            label_key(i.tipo, o.id.0)
+                        }
+                        .to_owned(),
                         is_default: o.padrao,
                         direct: i.tipo != InboxKind::Convocacao
                             && !(proposta && o.id == OPCAO_NEGOCIAR),
@@ -238,6 +245,7 @@ pub fn inbox_dto(state: Option<&SimState>) -> InboxViewDto {
                     InboxKind::Convocacao => InboxKindDto::Convocacao,
                     InboxKind::TaxaLicenca => InboxKindDto::TaxaLicenca,
                     InboxKind::CandidaturaRecusada => InboxKindDto::CandidaturaRecusada,
+                    InboxKind::Mercado => InboxKindDto::Mercado,
                 },
                 created_on: format_date(i.criado_em),
                 deadline: format_date(i.prazo),

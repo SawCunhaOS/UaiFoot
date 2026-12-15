@@ -205,6 +205,9 @@ impl System for UserCommands {
             // conferida ao entrar na fila; o que a regra recusar agora some
             UserCommand::Convocar(lista) => comandos_convocar(world, lista).unwrap_or_default(),
             UserCommand::Clube(pedido) => crate::gestao::comandos_do_pedido(world, pedido),
+            UserCommand::Mercado(pedido) => {
+                crate::mercado::pedidos::comandos_do_pedido(world, pedido)
+            }
         });
         let dequeue = Command::Dequeue {
             quantidade: queue.len(),
@@ -524,7 +527,8 @@ pub fn default_systems<'a>(
     virada: &'a Virada,
     carreira: &'a Career,
     treinos: &'a crate::Treinos,
-) -> [&'a dyn System; 15] {
+    mercado: &'a crate::MercadoDia,
+) -> [&'a dyn System; 16] {
     [
         &UserCommands,
         abertura,
@@ -534,6 +538,7 @@ pub fn default_systems<'a>(
         &PostMatchRecovery,
         treinos,
         &DailyRecovery,
+        mercado,
         &crate::gestao::financas::Financas,
         carreira,
         &ExpiracaoInbox,
