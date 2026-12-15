@@ -459,11 +459,25 @@ impl Game {
         }
     }
 
-    fn cmd(&mut self, cmd: UserCommandDto) {
-        if let Some(c) = &mut self.career
-            && let Err(e) = c.command(cmd)
-        {
-            self.fail(e);
+    /// Aviso curto de que a acao deu certo.
+    fn ok(&mut self, msg: impl Into<String>) {
+        self.toast = Some((msg.into(), 2.5));
+        self.dirty = true;
+    }
+
+    /// O mecanismo unico de retorno: toda acao executada termina aqui, com o
+    /// aviso de sucesso ou o erro com o motivo (a tela ja reconstroi).
+    fn done(&mut self, r: Result<(), String>, ok: impl Into<String>) {
+        match r {
+            Ok(()) => self.ok(ok),
+            Err(e) => self.fail(e),
+        }
+    }
+
+    fn cmd(&mut self, cmd: UserCommandDto, ok: &str) {
+        if let Some(c) = &mut self.career {
+            let r = c.command(cmd);
+            self.done(r, ok);
         }
     }
 
@@ -566,7 +580,10 @@ impl Game {
                 return;
             }
         };
-        self.cmd(UserCommandDto::DefinirEscalacao { player_id, cell });
+        self.cmd(
+            UserCommandDto::DefinirEscalacao { player_id, cell },
+            "Escalação alterada.",
+        );
     }
 
     fn place(&self) -> Place {
@@ -694,13 +711,13 @@ impl Game {
             Action::LiveTab(all) => self.live.all_games = all,
             Action::Opt(opts) => {
                 let Some(c) = &mut self.career else { return };
-                if let Err(e) = opts.into_iter().try_for_each(|o| c.set_option(o)) {
-                    self.fail(e);
-                }
+                let r = opts.into_iter().try_for_each(|o| c.set_option(o));
+                self.done(r, "Configuração salva.");
             }
             Action::LiveFormation(formation_id) => {
+                let ok = format!("Formação {formation_id} em campo.");
                 let command = uaifoot_engine::dto::LiveCommandDto::Formacao { formation_id };
-                self.cmd(UserCommandDto::AoVivo { command });
+                self.cmd(UserCommandDto::AoVivo { command }, &ok);
             }
             Action::OpenSubs => {
                 // no intervalo, "Trocar quem sai" volta a lista de quem sai
@@ -727,37 +744,33 @@ impl Game {
                 Some(a) if a == id => {}
                 Some(a) => self.swap_lineup(a, id),
             },
-            Action::Tactic(change) => self.cmd(UserCommandDto::DefinirTatica { change }),
-            Action::AutoLineup => self.cmd(UserCommandDto::AplicarEscalacaoAutomatica),
+            Action::Tactic(change) => {
+                self.cmd(
+                    UserCommandDto::DefinirTatica { change },
+                    "Tática atualizada.",
+                );
+            }
+            Action::AutoLineup => self.cmd(
+                UserCommandDto::AplicarEscalacaoAutomatica,
+                "Escalação automática aplicada.",
+            ),
             Action::EnrollCourse => {
-                let r = self.career.as_mut().map(Career::enroll_course);
-                match r {
-                    Some(Err(e)) => self.fail(e),
-                    Some(Ok(())) => {
-                        self.toast = Some((
-                            "Inscrição feita: o curso começa no próximo dia.".into(),
-                            3.0,
-                        ));
-                        self.dirty = true;
-                    }
-                    None => {}
+                if let Some(r) = self.career.as_mut().map(Career::enroll_course) {
+                    self.done(r, "Inscrição feita: o curso começa no próximo dia.");
                 }
             }
             Action::ApplyVacancy(clube) => {
-                let r = self.career.as_mut().map(|c| c.apply_vacancy(clube));
-                match r {
-                    Some(Err(e)) => self.fail(e),
-                    Some(Ok(())) => {
-                        self.toast = Some((
-                            "Candidatura enviada: a resposta chega na Caixa de entrada.".into(),
-                            3.0,
-                        ));
-                        self.dirty = true;
-                    }
-                    None => {}
+                if let Some(r) = self.career.as_mut().map(|c| c.apply_vacancy(clube)) {
+                    self.done(
+                        r,
+                        "Candidatura enviada: a resposta chega na Caixa de entrada.",
+                    );
                 }
             }
-            Action::Rotation => self.cmd(UserCommandDto::AplicarRodizio),
+            Action::Rotation => self.cmd(
+                UserCommandDto::AplicarRodizio,
+                "Rodízio aplicado: os mais cansados descansam.",
+            ),
             Action::SquadFilter(f) => self.squad_filter = f,
             Action::SquadYouth(y) => self.squad_youth = y,
             Action::Expand(id) => {
@@ -765,10 +778,8 @@ impl Game {
             }
             Action::Save => {
                 if let Some(c) = &mut self.career {
-                    match c.save() {
-                        Ok(()) => self.toast = Some(("Carreira salva.".into(), 2.5)),
-                        Err(e) => self.fail(e),
-                    }
+                    let r = c.save();
+                    self.done(r, "Carreira salva.");
                 }
             }
             Action::OpenClub(id) => {
@@ -831,10 +842,7 @@ impl Game {
                 if self.career.as_ref().is_some_and(|c| c.slot == slot) {
                     return self.fail("Esse é o save da carreira aberta.".into());
                 }
-                match career::delete_save(&slot) {
-                    Ok(()) => self.toast = Some(("Save excluído.".into(), 2.5)),
-                    Err(e) => self.fail(e),
-                }
+                self.done(career::delete_save(&slot), "Save excluído.");
                 self.has_save = career::has_save();
             }
             Action::ExportSave(slot) => match career::export_save(&slot) {
@@ -895,11 +903,10 @@ impl Game {
             Action::Accept(id) => {
                 self.confirm = None;
                 let Some(c) = &mut self.career else { return };
-                match c.accept_offer(id) {
-                    // a posse sai quando o dia rodar
-                    Ok(()) => self.auto = true,
-                    Err(e) => self.fail(e),
-                }
+                let r = c.accept_offer(id);
+                // a posse sai quando o dia rodar
+                self.auto = r.is_ok();
+                self.done(r, "Proposta aceita: a posse sai no próximo dia.");
             }
             Action::ToggleAdvance => {
                 self.auto = !self.auto;
@@ -911,10 +918,31 @@ impl Game {
             }
             Action::Go(s) => self.go(s),
             Action::Clube(pedido) => {
-                if let Some(c) = &mut self.career
-                    && let Err(e) = c.session.send(uaifoot_engine::UserCommand::Clube(pedido))
-                {
-                    self.fail(e.to_string());
+                use uaifoot_core::PedidoClube as Pc;
+                let ok = match &pedido {
+                    Pc::DefinirTreino { .. } => {
+                        "Plano de treino anotado: vale a partir do próximo dia."
+                    }
+                    Pc::PromoverJunior { .. } => "Promoção anotada: o júnior sobe no próximo dia.",
+                    Pc::MarcarAmistoso { .. } => {
+                        "Amistoso pedido: entra no calendário no próximo dia."
+                    }
+                    Pc::CancelarAmistoso { .. } => {
+                        "Cancelamento pedido: o amistoso sai no próximo dia."
+                    }
+                    Pc::PedirEmprestimo { .. } => {
+                        "Empréstimo pedido: o dinheiro entra no próximo dia."
+                    }
+                    Pc::QuitarEmprestimo { .. } => {
+                        "Quitação pedida: o saldo sai do caixa no próximo dia."
+                    }
+                };
+                if let Some(c) = &mut self.career {
+                    let r = c
+                        .session
+                        .send(uaifoot_engine::UserCommand::Clube(pedido))
+                        .map_err(|e| e.to_string());
+                    self.done(r, ok);
                 }
             }
             Action::Respond(item, opt) => {
@@ -922,7 +950,9 @@ impl Game {
                 if let Err(e) = c.respond(item, opt) {
                     return self.fail(e);
                 }
-                if c.blocking().is_empty() {
+                let free = c.blocking().is_empty();
+                self.ok("Resposta enviada.");
+                if free {
                     let s = self.rest_screen();
                     self.go(s);
                 }
@@ -970,35 +1000,33 @@ impl Game {
             }
             Action::Talk(t) => {
                 let Some(c) = &mut self.career else { return };
-                match c.team_talk(t) {
-                    Ok(()) => self.live.talked = true,
-                    Err(e) => self.fail(e),
-                }
+                let r = c.team_talk(t);
+                self.live.talked |= r.is_ok();
+                self.done(r, "Preleção feita: o time ouviu.");
             }
             Action::Posture(p) => {
                 let Some(c) = &mut self.career else { return };
-                if let Err(e) = c.posture(p) {
-                    self.fail(e);
-                }
+                let r = c.posture(p);
+                self.done(r, "Postura alterada.");
             }
             Action::Sub(sai, entra) => {
                 let Some(c) = &mut self.career else { return };
-                match c.substitute(sai, entra) {
-                    Ok(()) => {
-                        self.live.injury = None;
-                        if self.live.subs.take().is_some() {
-                            self.live.paused = false;
-                        }
+                let r = c.substitute(sai, entra);
+                if r.is_ok() {
+                    self.live.injury = None;
+                    if self.live.subs.take().is_some() {
+                        self.live.paused = false;
                     }
-                    Err(e) => self.fail(e),
                 }
+                self.done(r, "Substituição feita.");
             }
             Action::PlayHurt(p) => {
                 let Some(c) = &mut self.career else { return };
-                match c.play_hurt(p) {
-                    Ok(()) => self.live.injury = None,
-                    Err(e) => self.fail(e),
+                let r = c.play_hurt(p);
+                if r.is_ok() {
+                    self.live.injury = None;
                 }
+                self.done(r, "Ele segue em campo, no sacrifício.");
             }
             Action::SkipMatch => {
                 let Some(c) = &mut self.career else { return };
