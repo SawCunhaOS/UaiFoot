@@ -2,6 +2,7 @@
 //! telas, le mouse e teclado e marca o ritmo da partida ao vivo.
 
 mod career;
+mod editor;
 mod pitch;
 mod playtest;
 mod screens;
@@ -65,6 +66,8 @@ pub enum Screen {
     MeuClube,
     /// Story 11.6: Contratações (busca, observados, propostas e contratos).
     Contratacoes,
+    /// Épico 15: editor de packs.
+    PackEditor,
 }
 
 #[derive(Component, Clone, Debug)]
@@ -181,6 +184,8 @@ pub enum Action {
     MktTab(u8),
     /// Novos filtros da busca de Contratações.
     MktFiltro(uaifoot_engine::views::BuscaFiltro),
+    /// Épico 15: ação do editor de packs.
+    Ed(editor::Ed),
 }
 
 /// Campo de texto do assistente.
@@ -446,6 +451,8 @@ pub struct Game {
     /// Aba aberta de Contratações e os filtros da busca.
     pub mkt_tab: u8,
     pub mkt: uaifoot_engine::views::BuscaFiltro,
+    /// O editor de packs; o pack aberto fica entre as visitas à tela.
+    pub editor: editor::EditorState,
 }
 
 /// Uma tela e a ficha que ela mostrava.
@@ -527,6 +534,7 @@ impl Game {
             )),
         }
         self.has_save = career::has_save();
+        self.editor.packs = career::installed_packs();
         self.dirty = true;
     }
 
@@ -903,6 +911,7 @@ impl Game {
                 }
             }
             Action::Noop => {}
+            Action::Ed(e) => self.editor_act(e),
             Action::SkipGoal => self.live.goal_flash = 0.0,
             Action::SwapLineup(a, b) => self.swap_lineup(a, b),
             Action::Prefs(p) => {
@@ -1289,6 +1298,7 @@ fn main() {
             squad_youth: false,
             mkt_tab: 0,
             mkt: Default::default(),
+            editor: Default::default(),
             last_match: None,
             confirm: None,
             compact: false,

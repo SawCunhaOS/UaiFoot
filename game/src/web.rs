@@ -260,7 +260,7 @@ pub fn pick_files() -> Result<(), String> {
         .map_err(js_err)?
         .unchecked_into();
     input.set_type("file");
-    input.set_accept(".uaifoot");
+    input.set_accept(".uaifoot,.uaipack");
     input.set_multiple(true);
     let inp = input.clone();
     input.set_onchange(Some(&once(move || {

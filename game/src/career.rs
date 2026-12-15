@@ -273,6 +273,13 @@ pub fn delete_save(slot: &str) -> Res<()> {
 pub fn import_files(files: Vec<(String, Vec<u8>)>) -> (Vec<String>, Vec<String>) {
     let (mut ok, mut bad) = (Vec::new(), Vec::new());
     for (name, bytes) in files {
+        if name.ends_with(".uaipack") {
+            match install_pack(&bytes) {
+                Ok(pack) => ok.push(pack),
+                Err(e) => bad.push(format!("{name}: {e}")),
+            }
+            continue;
+        }
         let name = name.strip_suffix(".uaifoot").unwrap_or(&name).to_owned();
         let session = if bytes.len() as u64 > MAX_FILE_BYTES {
             Err(format!("arquivo grande demais ({} bytes)", bytes.len()))
@@ -299,8 +306,8 @@ pub fn saves_help() -> (String, String) {
     (
         data_dir().display().to_string(),
         format!(
-            "Importar lê os arquivos .uaifoot de {} (cada um é validado antes de entrar na \
-             lista). Exportar copia o save para a mesma pasta.",
+            "Importar lê os arquivos .uaifoot e .uaipack de {} (cada um é validado antes de \
+             entrar na lista). Exportar copia o save para a mesma pasta.",
             exchange_dir().display()
         ),
     )
@@ -310,8 +317,8 @@ pub fn saves_help() -> (String, String) {
 pub fn saves_help() -> (String, String) {
     (
         "este navegador".into(),
-        "Importar abre o seletor de arquivos .uaifoot (cada um é validado antes de entrar \
-         na lista). Exportar baixa o save como arquivo."
+        "Importar abre o seletor de arquivos .uaifoot e .uaipack (cada um é validado antes \
+         de entrar na lista). Exportar baixa o save como arquivo."
             .into(),
     )
 }
@@ -352,7 +359,7 @@ pub fn import_saves() -> Res<Option<(Vec<String>, Vec<String>)>> {
     std::fs::create_dir_all(troca.dir()).map_err(err)?;
     let (mut ok, mut bad) = (Vec::new(), Vec::new());
     for (name, _) in troca.list() {
-        if !name.ends_with(".uaifoot") {
+        if !name.ends_with(".uaifoot") && !name.ends_with(".uaipack") {
             continue;
         }
         let (mut o, mut b) = match troca.read(&name, MAX_FILE_BYTES) {
@@ -372,6 +379,38 @@ pub fn import_saves() -> Res<Option<(Vec<String>, Vec<String>)>> {
 pub fn import_saves() -> Res<Option<(Vec<String>, Vec<String>)>> {
     crate::web::pick_files()?;
     Ok(None)
+}
+
+/// Packs instalados: o de exemplo (nome vazio) e os `.uaipack` exportados
+/// pelo editor ou importados, na mesma pasta (ou IndexedDB) dos saves.
+pub fn installed_packs() -> Vec<String> {
+    let mut packs: Vec<String> = store()
+        .list()
+        .into_iter()
+        .map(|(n, _)| n)
+        .filter(|n| n.ends_with(".uaipack"))
+        .collect();
+    packs.sort();
+    packs.insert(0, String::new());
+    packs
+}
+
+/// Os bytes de um pack de [`installed_packs`].
+pub fn read_pack(name: &str) -> Res<Vec<u8>> {
+    if name.is_empty() {
+        return sample_pack().map(|p| p.0);
+    }
+    store()
+        .read(name, uaifoot_engine::MAX_PACK_BYTES)
+        .map_err(err)
+}
+
+/// Valida o `.uaipack` (entrada nao confiavel) e o guarda; devolve o nome.
+pub fn install_pack(bytes: &[u8]) -> Res<String> {
+    let id = uaifoot_engine::validate_pack(bytes).map_err(err)?.pack_id;
+    let name = format!("{}.uaipack", slug(&id).chars().take(60).collect::<String>());
+    store().write(&name, bytes).map_err(err)?;
+    Ok(name)
 }
 
 /// O pack ficticio nacional, montado das fontes em `data/sample`.

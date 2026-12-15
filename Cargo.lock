@@ -1055,6 +1055,7 @@ dependencies = [
  "criterion",
  "proptest",
  "rayon",
+ "ron",
  "serde",
  "serde_json",
  "specta",

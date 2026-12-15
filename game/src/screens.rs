@@ -21,6 +21,7 @@ use crate::ui::{
 use crate::{Action, Ball, Disc, Field, Game, GoalFlash, Screen, Toast};
 
 mod browse;
+mod editor;
 mod gestao;
 mod lineup;
 mod mercado;
@@ -90,6 +91,7 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         Screen::Finance => shell(p, g, f, gestao::finance),
         Screen::MeuClube => shell(p, g, f, gestao::my_club),
         Screen::Contratacoes => shell(p, g, f, mercado::contratacoes),
+        Screen::PackEditor => editor::editor(p, g, f),
     }
     if let Some(q) = &g.search {
         browse::search_overlay(p, g, f, q);
@@ -1352,6 +1354,9 @@ fn title(p: P, g: &Game, f: &Fonts) {
                 let l = Some((KeyCode::KeyL, "L"));
                 let go = Action::Go(Screen::Saves);
                 button(p, f, Kind::Secondary, "Carregar jogo", go, l);
+                let e = Some((KeyCode::KeyE, "E"));
+                let ed = Action::Ed(crate::editor::Ed::Start);
+                button(p, f, Kind::Secondary, "Editor de packs", ed, e);
                 // no navegador quem fecha e a aba
                 if !cfg!(target_arch = "wasm32") {
                     button(
