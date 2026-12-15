@@ -916,7 +916,10 @@ fn csv_ida_e_volta() -> Result<()> {
         csv.join("jogadores.csv"),
         jogadores.replace("Jogador 100 2,", "Renomeado na Planilha,"),
     )?;
-    fs::write(csv.join("transferencias.csv"), "jogador,para\nbf101,bra2\nbf201,bra1\n")?;
+    fs::write(
+        csv.join("transferencias.csv"),
+        "jogador,para\nbf101,bra2\nbf201,bra1\n",
+    )?;
     let editado = dir.join("csv.uaipack");
     data_builder(&["import-csv", path_str(&csv)?, path_str(&editado)?])?;
     let files = archive::read(&fs::read(&editado)?, MAX_UNPACKED_BYTES)?;
