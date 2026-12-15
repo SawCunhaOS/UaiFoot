@@ -18,7 +18,8 @@ use crate::{
 /// Teto de acrescimos de um tempo, VAR incluso: o tique do minuto fica abaixo
 /// de 100.
 const MAX_ACRESCIMOS: u8 = 54;
-/// Fator do mandante.
+/// Fator do mandante sem `Fixture` no mundo ou sem estádio; com eles vale o
+/// do público (story 12.1).
 const FATOR_CASA_BPS: u32 = 10_500;
 /// Chance de cada goleiro estar no seu dia, e o quanto isso o melhora.
 const CHANCE_DIA_DO_GOLEIRO_BPS: u16 = 800;
@@ -430,9 +431,16 @@ impl MatchState {
         // o banco tem stream proprio: nao mexe nos sorteios dos titulares
         let mut rng_banco = stream(&state, seed, BANCO, None);
         let amplitude = i32::from(amplitude_dia_bps(input.caos));
+        let fator_casa = world
+            .partidas
+            .get(input.partida)
+            .ok()
+            .filter(|f| f.mandante == casa.clube)
+            .and_then(|f| crate::gestao::estadio::fator_casa_bps(world, f))
+            .unwrap_or(FATOR_CASA_BPS);
         for (lado, lineup) in [casa, fora].into_iter().enumerate() {
             let mando = if lado == 0 && !input.campo_neutro {
-                FATOR_CASA_BPS
+                fator_casa
             } else {
                 10_000
             };

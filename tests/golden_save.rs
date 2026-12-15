@@ -376,6 +376,11 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 45 (Epico 12, Meu clube): `RegrasClube` ganha `financas` e
+/// `estadio`, `Gestao` ganha estadio, preços, obras e patrocínios, e o público
+/// passa ao modelo por setor; o dourado e o hash da sessao com virada foram
+/// regenerados de proposito.
+///
 /// Versao 44 (Epico 10: 10.3 a 10.9 e FR-52): `World::gestao` (treinos,
 /// sequencia, financas e emprestimos), `Command::Gestao`, `UserCommand::Clube`,
 /// `RegrasLesao` e os eventos de treino e financas; o dourado e o hash da

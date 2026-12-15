@@ -11,6 +11,12 @@ pub struct RegrasClube {
     /// Peso dos jogos entre rivais declarados no pack (FR-44).
     #[serde(default)]
     pub classico: ClassicoRules,
+    /// Story 10.7: caixa, receitas e despesas por divisão.
+    #[serde(default)]
+    pub financas: RegrasFinancas,
+    /// Épico 12: setores, público, obras, gramado e aluguel do estádio.
+    #[serde(default)]
+    pub estadio: RegrasEstadio,
 }
 
 /// Modificadores do classico. O peso na confianca da diretoria e da torcida e
@@ -32,6 +38,192 @@ impl Default for ClassicoRules {
             moral_pct: 200,
             ocupacao_bps: 6_000,
             publico_extra_bps: 3_500,
+        }
+    }
+}
+
+/// Valores por divisão (`1` = Série A ... `5` = só estadual), em centavos.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegrasFinancas {
+    /// Cota mensal de TV.
+    pub tv_mensal: [i64; 5],
+    /// Preço médio do ingresso.
+    pub ingresso: [i64; 5],
+    /// Ocupação base do estádio, em pontos-base.
+    pub ocupacao_bps: [u16; 5],
+    /// Premiação por vitória em jogo oficial.
+    pub premio_vitoria: [i64; 5],
+    /// Bicho por atleta que atuou numa vitória (o craque recebe em dobro).
+    pub bicho: [i64; 5],
+    /// Manutenção mensal por lugar do estádio.
+    pub manutencao_por_lugar: i64,
+    /// Juros mensais sobre o caixa negativo, em pontos-base.
+    pub juros_negativo_bps: u16,
+    /// Salário mensal por faixa de força (`0..=100`, de 5 em 5 a partir de 40).
+    pub salario_por_forca: [i64; 12],
+    /// Fração do salário de profissional paga a um júnior, em pontos-base.
+    pub salario_junior_bps: u16,
+    /// Meses de TV no caixa inicial.
+    pub meses_caixa_inicial: u8,
+    /// FR-52: juros totais do empréstimo, em pontos-base do valor.
+    pub juros_emprestimo_bps: u16,
+    /// FR-52: parcelas mensais do empréstimo.
+    pub parcelas: u8,
+    /// FR-52: teto do empréstimo sobre a maior entre a receita anual e 12
+    /// meses de TV, em pontos-base.
+    pub teto_emprestimo_bps: u16,
+    /// Story 10.8: meses seguidos no vermelho até a venda forçada.
+    pub meses_venda_forcada: u8,
+    /// Story 10.8: moral de cada atleta no mês de salário atrasado.
+    pub moral_atraso: i64,
+    /// Story 10.8: a venda forçada não deixa o elenco menor que isto.
+    pub elenco_minimo: u8,
+    /// Story 10.8: quem tem tantos profissionais não compra na venda forçada.
+    pub elenco_maximo: u8,
+    /// Story 10.8: atletas vendidos por mês de crise, no máximo.
+    pub vendas_por_mes: u8,
+    /// Story 10.9: confiança da diretoria no dia 1 com o caixa no vermelho,
+    /// em crise (venda forçada) e com o mês fechado no azul.
+    pub confianca_vermelho: i32,
+    pub confianca_crise: i32,
+    pub confianca_superavit: i32,
+    /// Story 10.9: décimos na nota da temporada por superávit no ano, por
+    /// fechar no vermelho e por revelar `jovens_base` atletas sub-21.
+    pub nota_superavit: i32,
+    pub nota_vermelho: i32,
+    pub nota_base: i32,
+    pub jovens_base: u8,
+    /// Story 10.8: o valor de venda, em meses do salário do atleta.
+    pub meses_salario_venda: u8,
+}
+
+impl Default for RegrasFinancas {
+    fn default() -> Self {
+        const MIL: i64 = 100_000;
+        Self {
+            tv_mensal: [4_500 * MIL, 1_400 * MIL, 500 * MIL, 230 * MIL, 100 * MIL],
+            ingresso: [6_000, 4_000, 2_500, 1_800, 1_500],
+            ocupacao_bps: [6_000, 4_500, 3_500, 2_500, 2_000],
+            premio_vitoria: [600 * MIL, 200 * MIL, 60 * MIL, 20 * MIL, 10 * MIL],
+            bicho: [20 * MIL, 8 * MIL, 3 * MIL, MIL, MIL / 2],
+            manutencao_por_lugar: 150,
+            juros_negativo_bps: 150,
+            salario_por_forca: [
+                MIL * 3 / 2,
+                MIL * 5 / 2,
+                4 * MIL,
+                7 * MIL,
+                12 * MIL,
+                25 * MIL,
+                60 * MIL,
+                130 * MIL,
+                250 * MIL,
+                450 * MIL,
+                700 * MIL,
+                1_000 * MIL,
+            ],
+            salario_junior_bps: 2_000,
+            meses_caixa_inicial: 4,
+            juros_emprestimo_bps: 2_400,
+            parcelas: 12,
+            teto_emprestimo_bps: 5_000,
+            meses_venda_forcada: 3,
+            moral_atraso: -5,
+            elenco_minimo: 16,
+            elenco_maximo: 32,
+            vendas_por_mes: 3,
+            confianca_vermelho: -3,
+            confianca_crise: -6,
+            confianca_superavit: 1,
+            nota_superavit: 5,
+            nota_vermelho: -10,
+            nota_base: 3,
+            jovens_base: 3,
+            meses_salario_venda: 24,
+        }
+    }
+}
+
+impl RegrasFinancas {
+    /// O valor da `divisao` (`1..=5`) numa tabela por divisão.
+    pub fn por_divisao<T: Copy>(tabela: &[T; 5], divisao: u8) -> T {
+        tabela[usize::from(divisao.clamp(1, 5) - 1)]
+    }
+
+    /// Salário mensal de quem tem `forca` (`0..=100`), interpolado na tabela.
+    pub fn salario(&self, forca: u8) -> i64 {
+        let t = &self.salario_por_forca;
+        let x = i64::from(forca.saturating_sub(40));
+        let i = usize::try_from(x / 5).unwrap_or(0);
+        let Some(&a) = t.get(i) else {
+            return t[t.len() - 1];
+        };
+        let b = t.get(i + 1).copied().unwrap_or(a);
+        a + (b - a) * (x % 5) / 5
+    }
+}
+
+/// Épico 12: o estádio. Setores na ordem arquibancada, cadeiras, camarotes e
+/// visitante; valores em centavos e pontos-base.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct RegrasEstadio {
+    /// A divisão da capacidade do pack entre os setores (soma `10_000`).
+    pub setores_bps: [u16; 4],
+    /// O preço de referência de cada setor, em % do ingresso médio da divisão.
+    pub preco_setor_pct: [u16; 4],
+    /// Quanto a demanda muda (pontos-base) com o preço no dobro ou de graça.
+    pub elasticidade_bps: u16,
+    /// Sócios-torcedores por divisão, em pontos-base dos lugares de
+    /// arquibancada e cadeiras: vêm sempre e pagam com desconto.
+    pub socios_bps: [u16; 5],
+    pub desconto_socio_bps: u16,
+    /// Fase do time: pontos nos últimos `jogos_fase` jogos; cada ponto acima
+    /// ou abaixo da média (1,4 por jogo) muda a demanda.
+    pub jogos_fase: u8,
+    pub fase_por_ponto_bps: u16,
+    /// Ocupação do setor visitante (o dobro no clássico).
+    pub visitante_bps: u16,
+    /// Demanda de um amistoso, em pontos-base de um jogo oficial.
+    pub amistoso_bps: u16,
+    /// Fator casa: o fixo, o que cresce com a lotação e o que cresce com o
+    /// público até `casa_publico_ref`.
+    pub casa_base_bps: u16,
+    pub casa_lotacao_bps: u16,
+    pub casa_publico_bps: u16,
+    pub casa_publico_ref: u32,
+    /// Torcida no dia 1: preço médio acima de `caro_pct` da referência tira
+    /// `torcida_caro`; abaixo de `barato_pct`, soma `torcida_barato`.
+    pub caro_pct: u16,
+    pub barato_pct: u16,
+    pub torcida_caro: i32,
+    pub torcida_barato: i32,
+    /// Teto do preço de um setor, em % da referência.
+    pub preco_max_pct: u16,
+}
+
+impl Default for RegrasEstadio {
+    fn default() -> Self {
+        Self {
+            setores_bps: [6_000, 2_500, 500, 1_000],
+            preco_setor_pct: [70, 150, 500, 100],
+            elasticidade_bps: 8_000,
+            socios_bps: [2_500, 1_500, 1_000, 500, 300],
+            desconto_socio_bps: 3_000,
+            jogos_fase: 5,
+            fase_por_ponto_bps: 400,
+            visitante_bps: 3_000,
+            amistoso_bps: 5_000,
+            casa_base_bps: 200,
+            casa_lotacao_bps: 300,
+            casa_publico_bps: 200,
+            casa_publico_ref: 50_000,
+            caro_pct: 130,
+            barato_pct: 80,
+            torcida_caro: -2,
+            torcida_barato: 1,
+            preco_max_pct: 500,
         }
     }
 }

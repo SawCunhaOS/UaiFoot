@@ -60,6 +60,8 @@
 //! | `gestao.sequencia`         | etapa `PostMatch`                                 |
 //! | `gestao.treinos`           | etapa `ComandosDoUsuario`                         |
 //! | `gestao.treino_pontos`     | etapa `PostMatch` (o treino do dia)               |
+//! | `gestao.config_estadio`    | etapa `ComandosDoUsuario`                         |
+//! | `gestao.estadios`          | etapa `Club`                                      |
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -260,23 +262,9 @@ impl World {
             .unwrap_or_default()
     }
 
-    /// Publico estimado no estadio do mandante: a ocupacao base, o protesto da
-    /// torcida e o extra do classico, nunca acima da capacidade.
-    // ponytail: ocupacao fixa por conjunto; vira modelo de demanda com as financas
+    /// Publico no estadio do mandante (story 12.1).
     pub fn publico(&self, f: &Fixture) -> u32 {
-        let Ok(clube) = self.clubes.get(f.mandante) else {
-            return 0;
-        };
-        let capacidade = self.estadios.get(clube.estadio).map_or(0, |e| e.capacidade);
-        let r = self.regras_classico(f);
-        let extra = if self.classico(f) {
-            i64::from(r.publico_extra_bps)
-        } else {
-            0
-        };
-        let bps = (i64::from(r.ocupacao_bps) + i64::from(clube.fator_publico_bps) + extra)
-            .clamp(0, 10_000);
-        (i64::from(capacidade) * bps / 10_000) as u32
+        crate::gestao::estadio::publico(self, f).total()
     }
 
     /// Leis do Jogo da competicao: as do [`RuleSet`] que a sua definicao
@@ -418,10 +406,14 @@ pub enum Campo {
     GestaoFinancas,
     /// FR-52: pedidos de empréstimo do dia.
     GestaoPedidosEmprestimo,
+    /// Story 12.1: preços e escolhas do estádio.
+    GestaoConfigEstadio,
+    /// Épico 12: setores, obras e gramado.
+    GestaoEstadios,
 }
 
 impl Campo {
-    pub const ALL: [Self; 52] = [
+    pub const ALL: [Self; 54] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -474,6 +466,8 @@ impl Campo {
         Self::GestaoTreinoPontos,
         Self::GestaoFinancas,
         Self::GestaoPedidosEmprestimo,
+        Self::GestaoConfigEstadio,
+        Self::GestaoEstadios,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -505,13 +499,15 @@ impl Campo {
             | Self::Chaves
             | Self::Convocacoes
             | Self::GestaoTreinos
-            | Self::GestaoPedidosEmprestimo => Dono::Etapa(Stage::ComandosDoUsuario),
+            | Self::GestaoPedidosEmprestimo
+            | Self::GestaoConfigEstadio => Dono::Etapa(Stage::ComandosDoUsuario),
             Self::Jogadores
             | Self::JogadorMoral
             | Self::JogadorForma
             | Self::Estadios
             | Self::EstadioCapacidade
-            | Self::GestaoFinancas => Dono::Etapa(Stage::Club),
+            | Self::GestaoFinancas
+            | Self::GestaoEstadios => Dono::Etapa(Stage::Club),
             Self::InboxExpiracao => Dono::Etapa(Stage::DayReport),
             Self::Contratos
             | Self::ClubeTecnico

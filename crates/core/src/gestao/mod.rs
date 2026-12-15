@@ -4,6 +4,7 @@
 //! a fusão com outras trilhas mexa no mínimo de tipos existentes.
 
 pub mod amistosos;
+pub mod estadio;
 pub mod financas;
 pub mod treino;
 
@@ -41,6 +42,13 @@ pub struct Gestao {
     /// mesmo dia. Dono: etapa `ComandosDoUsuario`.
     #[serde(default)]
     pub pedidos_emprestimo: Vec<(crate::Date, ClubId, Option<crate::Money>)>,
+    /// Story 12.1: preços e escolhas do usuário para o estádio. Dono: etapa
+    /// `ComandosDoUsuario`.
+    #[serde(default)]
+    pub config_estadio: BTreeMap<ClubId, estadio::ConfigEstadio>,
+    /// Épico 12: setores, obras e gramado de cada clube. Dono: etapa `Club`.
+    #[serde(default)]
+    pub estadios: BTreeMap<ClubId, estadio::EstadioClube>,
 }
 
 /// Pedido do usuário à gestão do clube, dentro de `UserCommand::Clube`.
@@ -71,6 +79,11 @@ pub enum PedidoClube {
     PedirEmprestimo { clube: ClubId, valor: crate::Money },
     /// FR-52: quita de uma vez o saldo do empréstimo.
     QuitarEmprestimo { clube: ClubId },
+    /// Story 12.1: grava preços por setor e por competição.
+    DefinirEstadio {
+        clube: ClubId,
+        config: estadio::ConfigEstadio,
+    },
 }
 
 /// Escritas da gestão (AD-2), aplicadas só por [`aplicar`].
@@ -125,6 +138,11 @@ pub enum ComandoGestao {
         jogador: PlayerId,
         valor: crate::Money,
     },
+    /// Story 12.1: as escolhas do usuário para o estádio.
+    DefinirEstadio {
+        clube: ClubId,
+        config: estadio::ConfigEstadio,
+    },
 }
 
 impl ComandoGestao {
@@ -139,7 +157,8 @@ impl ComandoGestao {
             | Self::FecharMes { clube, .. }
             | Self::SolicitarEmprestimo { clube, .. }
             | Self::ContratarEmprestimo { clube, .. }
-            | Self::Amortizar { clube, .. } => clube.0,
+            | Self::Amortizar { clube, .. }
+            | Self::DefinirEstadio { clube, .. } => clube.0,
             Self::VendaForcada { vendedor, .. } => vendedor.0,
         }
     }
@@ -187,6 +206,9 @@ fn validar_com(world: &World, pedido: &PedidoClube, na_entrada: bool) -> Result<
         }
         PedidoClube::QuitarEmprestimo { clube } => {
             financas::validar_emprestimo(world, *clube, None)
+        }
+        PedidoClube::DefinirEstadio { clube, config } => {
+            estadio::validar_config(world, *clube, config)
         }
     }
 }
@@ -249,6 +271,12 @@ pub fn comandos_do_pedido(world: &World, pedido: &PedidoClube) -> Vec<Command> {
             vec![Command::Gestao(ComandoGestao::SolicitarEmprestimo {
                 clube: *clube,
                 valor: None,
+            })]
+        }
+        PedidoClube::DefinirEstadio { clube, config } => {
+            vec![Command::Gestao(ComandoGestao::DefinirEstadio {
+                clube: *clube,
+                config: config.clone(),
             })]
         }
     }
@@ -337,6 +365,10 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), C
             jogador,
             valor,
         } => financas::vender(world, vendedor, comprador, jogador, valor)?,
+        ComandoGestao::DefinirEstadio { clube, config } => {
+            world.clubes.get(clube)?;
+            world.gestao.config_estadio.insert(clube, config);
+        }
         ComandoGestao::FecharMes { clube, ano, mes } => {
             if let Some(f) = world.gestao.financas.get_mut(&clube) {
                 f.fechar_mes(ano, mes);
