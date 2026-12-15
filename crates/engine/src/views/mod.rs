@@ -2,6 +2,7 @@
 
 pub mod calendar;
 pub mod career;
+pub mod clubs;
 pub mod coaches;
 pub mod competitions;
 pub mod feed;
@@ -24,6 +25,9 @@ pub use career::{
     SeasonCompetitionSummaryDto, SeasonEndView, SeasonReportView, SettingsView,
     VarCompetitionOptionView, carreira_view, dismissal_view, offers_view, relatorio_temporada_view,
     season_end_view, settings_view,
+};
+pub use clubs::{
+    ClubMatchView, ClubRowView, ClubSheetView, SearchHit, club_sheet_view, clubs_view, search_view,
 };
 pub use coaches::{
     CoachRankingRowView, RankingTecnicosRequest, RankingTecnicosView, previsao_reputacao,

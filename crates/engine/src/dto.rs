@@ -2109,6 +2109,24 @@ mod tests {
         Ok(())
     }
 
+    /// A prioridade escolhida aparece na view antes do proximo dia.
+    #[test]
+    fn settings_view_shows_queued_priority() -> Result<(), Box<dyn std::error::Error>> {
+        use uaifoot_core::{EventKind, EventPriority, OpcaoAjustavel, UserCommand};
+        let mut session = crate::tests::sample_game()?;
+        session.send(UserCommand::DefinirOpcao(OpcaoAjustavel::Prioridade {
+            tipo: EventKind::TecnicoDemitido,
+            prioridade: EventPriority::Silencioso,
+        }))?;
+        let v = crate::views::settings_view(Some(session.sim_state()));
+        let adj = v.adjustable.ok_or("adjustable ausente")?;
+        assert_eq!(
+            adj.prioridades,
+            vec![(EventKind::TecnicoDemitido, EventPriority::Silencioso)]
+        );
+        Ok(())
+    }
+
     #[test]
     fn settings_view_and_definir_opcao_validation() -> Result<(), Box<dyn std::error::Error>> {
         // Sem sessao -> hasSession false e campos nulos

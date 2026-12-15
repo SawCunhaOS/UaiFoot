@@ -125,7 +125,7 @@ fn run_inspect(args: &[String]) -> Result<()> {
     println!("  Paises (.cfg):      {}", dataset.countries.len());
     println!("  Estados (.ces):     {}", dataset.states.len());
     println!("  Clubes (.ban):      {}", dataset.teams.len());
-    println!("  .ban ignorados:     {}", dataset.skipped_ban_files.len());
+    print_problems(&dataset);
     println!("  Profissionais:      {total_players}");
     println!("  Juniores:           {total_juniores}");
     println!(
@@ -245,8 +245,19 @@ fn run_brasfoot(args: &[String]) -> Result<()> {
         stats.assets_camisas,
         stats.assets_generated
     );
-    if stats.skipped_ban_files > 0 {
-        println!("  .ban ignorados:     {}", stats.skipped_ban_files);
-    }
+    print_problems(&dataset);
     Ok(())
+}
+
+/// Arquivos ignorados e avisos, no `inspect` e no resumo da importacao.
+#[allow(clippy::print_stdout)]
+fn print_problems(dataset: &BrasfootDataset) {
+    println!("  Arquivos ignorados: {}", dataset.skipped_files.len());
+    for (file, why) in &dataset.skipped_files {
+        println!("    {file}: {why}");
+    }
+    println!("  Avisos:             {}", dataset.warnings.len());
+    for (file, why) in &dataset.warnings {
+        println!("    {file}: {why}");
+    }
 }

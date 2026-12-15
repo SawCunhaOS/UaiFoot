@@ -2,8 +2,8 @@
 //! mesmos atalhos dos botoes e grava screenshots em `target/shots/`.
 //! `k:<tecla>` aperta, `w:<seg>` espera, `s:<nome>` fotografa, `q` sai.
 //! `u:<tecla>:<seg>` aperta a tecla a cada 0,3 s ate `seg` segundos.
-//! `f` abre a ficha do primeiro jogador do elenco.
-//! `r:<L>x<A>` redimensiona a janela no meio do jogo.
+//! `f` abre a ficha do primeiro jogador do elenco; `x` abre o extrato de uma nota.
+//! `r:<L>x<A>` redimensiona a janela no meio do jogo; `b:<texto>` busca (Ctrl+K).
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
@@ -155,6 +155,30 @@ fn run(
                 game.handle(Action::OpenPlayer(id));
             }
         }
+        // `x`: abre o extrato da nota do primeiro jogador que jogou a ultima partida
+        "x" => {
+            let first = game.career.as_ref().and_then(|c| {
+                let r = c.ratings(game.last_match?)?;
+                let mine = c.squad()?;
+                r.notas
+                    .iter()
+                    .find(|n| {
+                        n.half_stars.is_some()
+                            && mine.professionals.iter().any(|p| p.id == n.player_id.0)
+                    })
+                    .map(|n| n.player_id.0)
+            });
+            if let Some(id) = first {
+                game.handle(Action::Expand(id));
+            }
+        }
+        // `b:<texto>`: abre a busca global (Ctrl+K) ja com o texto
+        "b" => {
+            game.handle(Action::Search);
+            game.search = Some(arg.replace('_', " "));
+        }
+        // `B`: abre o primeiro resultado da busca (o Enter do campo)
+        "B" => game.handle(Action::SearchPick(0)),
         // `r:LxA`: redimensiona a janela no meio do jogo (adaptacao em tempo real)
         "r" => {
             let size = arg

@@ -8,9 +8,9 @@ use specta::Type;
 use uaifoot_core::rules::{StageDef, ZoneKind};
 use uaifoot_core::{
     BoardCommentCode, ClubGoal, ClubId, CoachId, Contract, CoreError, Date, EmployerKind,
-    EventKind, GameEventKind, InboxItemId, InboxStatus, ModoJogo, Money, OpcaoAjustavel, PlayerId,
-    ResignResult, SeasonSummary, Setor, SimState, Termos, UserCommand, World, divisao_do_clube,
-    forca_efetiva_posicao, renovacao_aberta, resignation,
+    EventKind, EventPriority, GameEventKind, InboxItemId, InboxStatus, ModoJogo, Money,
+    OpcaoAjustavel, PlayerId, ResignResult, SeasonSummary, Setor, SimState, Termos, UserCommand,
+    World, divisao_do_clube, forca_efetiva_posicao, renovacao_aberta, resignation,
 };
 
 use crate::EngineError;
@@ -320,6 +320,8 @@ pub struct SaveOptionsView {
     pub var_por_competicao: Vec<VarCompetitionOptionView>,
     pub caos: u8,
     pub interrupcoes: Vec<EventKind>,
+    /// Prioridades sobrescritas pelo jogador (o resto usa o padrao).
+    pub prioridades: Vec<(EventKind, EventPriority)>,
     pub autosave_dias: u16,
 }
 
@@ -408,6 +410,7 @@ pub fn settings_view(state: Option<&SimState>) -> SettingsView {
         var_por_competicao,
         caos: effective.caos,
         interrupcoes: effective.interrupcoes.into_iter().collect(),
+        prioridades: effective.prioridades.into_iter().collect(),
         autosave_dias: effective.autosave_dias,
     };
 

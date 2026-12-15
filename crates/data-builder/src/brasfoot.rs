@@ -25,7 +25,10 @@ pub struct BfPlayer {
     /// Caracteristicas `0..=13` (`best.aq.qM`).
     pub cr1: i32,
     pub cr2: i32,
+    /// Faixa de potencial `1..=10`; `0` = desconhecido (arquivos de ferramentas).
     pub hash: i32,
+    /// Id estavel do jogador na base; `0` = sem id.
+    pub tid: i32,
 }
 
 #[derive(Clone, Debug)]
@@ -46,6 +49,8 @@ pub struct BfTeam {
     pub cor1: String,
     pub cor2: String,
     pub cor_base: i32,
+    /// Versao do formato do `.ban`; so [`BAN_VERSION`] e conhecida.
+    pub vid: i32,
     pub jogadores: Vec<BfPlayer>,
     pub juniores: Vec<BfPlayer>,
 }
@@ -90,28 +95,71 @@ pub struct BrasfootDataset {
     pub states: BTreeMap<i32, String>,
     pub teams: Vec<BfTeam>,
     pub assets: BfAssetIndex,
-    pub skipped_ban_files: Vec<(String, String)>,
+    /// Arquivos (`.ban`, `.cfg`, `.ces`) que nao deu para ler: `(arquivo, motivo)`.
+    pub skipped_files: Vec<(String, String)>,
+    /// Clubes lidos com ressalva: `(arquivo, aviso)`.
+    pub warnings: Vec<(String, String)>,
+}
+
+/// A unica versao de `.ban` conhecida.
+pub const BAN_VERSION: i32 = 185;
+
+/// Avisos de um clube lido: versao desconhecida e elenco invalido (o Brasfoot
+/// exige 1 goleiro e 11 de linha).
+pub fn team_warnings(t: &BfTeam) -> Vec<String> {
+    let mut out = Vec::new();
+    if t.vid != BAN_VERSION {
+        out.push(format!("versao {} (conhecida: {BAN_VERSION})", t.vid));
+    }
+    let gk = t.jogadores.iter().filter(|p| p.posicao == 0).count();
+    let field = t.jogadores.len() - gk;
+    if gk < 1 || field < 11 {
+        out.push(format!(
+            "elenco invalido: {gk} goleiro(s) e {field} de linha (completado com gerados)"
+        ));
+    }
+    out
 }
 
 impl BrasfootDataset {
     /// Carrega toda a estrutura de um diretorio do Brasfoot (ex.: `AP/`).
     pub fn load(root: &Path) -> Result<Self> {
-        let countries = load_countries(&root.join("conf_ligas_nacionais"))?;
-        let states = load_states(&root.join("conf_estadual"))?;
-        let (teams, skipped_ban_files) = load_teams(&root.join("teams"))?;
+        let mut skipped_files = Vec::new();
+        let countries = load_countries(&root.join("conf_ligas_nacionais"), &mut skipped_files)?;
+        let states = load_states(&root.join("conf_estadual"), &mut skipped_files)?;
+        let teams = load_teams(&root.join("teams"), &mut skipped_files)?;
         let assets = index_assets(root)?;
+        let warnings = teams
+            .iter()
+            .flat_map(|t| {
+                team_warnings(t)
+                    .into_iter()
+                    .map(|w| (format!("{}.ban", t.file_ref), w))
+            })
+            .collect();
 
         Ok(Self {
             countries,
             states,
             teams,
             assets,
-            skipped_ban_files,
+            skipped_files,
+            warnings,
         })
     }
 }
 
-fn load_countries(dir: &Path) -> Result<BTreeMap<i32, BfCountry>> {
+/// Nome do arquivo para o relatorio.
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+fn load_countries(
+    dir: &Path,
+    skipped: &mut Vec<(String, String)>,
+) -> Result<BTreeMap<i32, BfCountry>> {
     let mut countries = BTreeMap::new();
     if !dir.is_dir() {
         return Ok(countries);
@@ -130,10 +178,15 @@ fn load_countries(dir: &Path) -> Result<BTreeMap<i32, BfCountry>> {
             .unwrap_or_default()
             .to_uppercase();
         let bytes = fs::read(&path).with_context(|| format!("lendo {}", path.display()))?;
-        let Ok(root) = parse_stream(&bytes) else {
-            continue;
+        let root = match parse_stream(&bytes) {
+            Ok(r) => r,
+            Err(e) => {
+                skipped.push((file_name(&path), e.to_string()));
+                continue;
+            }
         };
         let Some(obj) = root.as_object() else {
+            skipped.push((file_name(&path), "raiz nao e objeto".into()));
             continue;
         };
         let mut ligas = Vec::new();
@@ -173,7 +226,7 @@ fn load_countries(dir: &Path) -> Result<BTreeMap<i32, BfCountry>> {
     Ok(countries)
 }
 
-fn load_states(dir: &Path) -> Result<BTreeMap<i32, String>> {
+fn load_states(dir: &Path, skipped: &mut Vec<(String, String)>) -> Result<BTreeMap<i32, String>> {
     let mut states = BTreeMap::new();
     if !dir.is_dir() {
         return Ok(states);
@@ -192,23 +245,26 @@ fn load_states(dir: &Path) -> Result<BTreeMap<i32, String>> {
             .unwrap_or_default()
             .to_uppercase();
         let bytes = fs::read(&path).with_context(|| format!("lendo {}", path.display()))?;
-        let Ok(root) = parse_stream(&bytes) else {
-            continue;
+        let root = match parse_stream(&bytes) {
+            Ok(r) => r,
+            Err(e) => {
+                skipped.push((file_name(&path), e.to_string()));
+                continue;
+            }
         };
         if let Some(obj) = root.as_object()
             && let Some(first) = obj.list_field("a").first().and_then(JValue::as_object)
         {
             states.insert(first.i32_field("id"), uf);
+        } else {
+            skipped.push((file_name(&path), "sem configuracao de estadual".into()));
         }
     }
     Ok(states)
 }
 
-type LoadedTeams = (Vec<BfTeam>, Vec<(String, String)>);
-
-fn load_teams(dir: &Path) -> Result<LoadedTeams> {
+fn load_teams(dir: &Path, skipped: &mut Vec<(String, String)>) -> Result<Vec<BfTeam>> {
     let mut teams = Vec::new();
-    let mut skipped = Vec::new();
     let mut entries: Vec<PathBuf> = fs::read_dir(dir)
         .with_context(|| format!("lendo {}", dir.display()))?
         .filter_map(|e| e.ok().map(|d| d.path()))
@@ -225,10 +281,10 @@ fn load_teams(dir: &Path) -> Result<LoadedTeams> {
         let bytes = fs::read(&path).with_context(|| format!("lendo {}", path.display()))?;
         match parse_team(&bytes, &stem) {
             Ok(team) => teams.push(team),
-            Err(err) => skipped.push((stem, err.to_string())),
+            Err(err) => skipped.push((format!("{stem}.ban"), err.to_string())),
         }
     }
-    Ok((teams, skipped))
+    Ok(teams)
 }
 
 fn parse_team(bytes: &[u8], fallback_ref: &str) -> Result<BfTeam> {
@@ -278,6 +334,7 @@ fn parse_team(bytes: &[u8], fallback_ref: &str) -> Result<BfTeam> {
         cor1,
         cor2,
         cor_base: obj.i32_field("o"),
+        vid: obj.i32_field("vid"),
         jogadores,
         juniores,
     })
@@ -309,6 +366,7 @@ fn parse_player(obj: &JObject) -> BfPlayer {
         cr1: obj.i32_field("g"),
         cr2: obj.i32_field("h"),
         hash: obj.i32_field("hash").clamp(0, 100),
+        tid: obj.i32_field("tid"),
     }
 }
 

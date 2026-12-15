@@ -46,7 +46,6 @@ pub struct ConvertStats {
     pub assets_escudos_mini: usize,
     pub assets_camisas: usize,
     pub assets_generated: usize,
-    pub skipped_ban_files: usize,
     pub pack_bytes: usize,
     pub pack_id: String,
 }
@@ -85,10 +84,7 @@ pub fn convert_to_pack(
     }
 
     let mut files = Files::new();
-    let mut stats = ConvertStats {
-        skipped_ban_files: dataset.skipped_ban_files.len(),
-        ..ConvertStats::default()
-    };
+    let mut stats = ConvertStats::default();
 
     // 1. Manifesto e regras padrao
     let manifest = PackManifest {
@@ -141,6 +137,8 @@ pub fn convert_to_pack(
     let mut stadiums_by_key: BTreeMap<(String, String), Estadio> = BTreeMap::new();
     let mut clubs_by_country: BTreeMap<i32, Vec<String>> = BTreeMap::new();
     let mut player_seq: u32 = 0;
+    // `tid` da base vira id estavel (`bf<tid>`); repetido ou zero usa a sequencia
+    let mut used_tids: BTreeSet<i32> = BTreeSet::new();
 
     for team in &selected_teams {
         let pais_slug = country_slugs
@@ -185,7 +183,7 @@ pub fn convert_to_pack(
             profissionais.push(convert_player(
                 p,
                 team,
-                &format!("j{player_seq}"),
+                &player_id(p.tid, player_seq, &mut used_tids),
                 p_pais,
                 base_year,
                 false,
@@ -202,7 +200,7 @@ pub fn convert_to_pack(
             juniores.push(convert_player(
                 p,
                 team,
-                &format!("j{player_seq}"),
+                &player_id(p.tid, player_seq, &mut used_tids),
                 p_pais,
                 base_year,
                 true,
@@ -421,6 +419,16 @@ fn convert_player(
     }
 }
 
+/// Id do jogador no pack: `bf<tid>` quando a base traz um `tid` unico
+/// (reconcilia o mesmo atleta entre patches), senao `j<seq>`.
+fn player_id(tid: i32, seq: u32, used: &mut BTreeSet<i32>) -> String {
+    if tid > 0 && used.insert(tid) {
+        format!("bf{tid}")
+    } else {
+        format!("j{seq}")
+    }
+}
+
 fn compute_base_overall(team_nivel: i32, p: &BfPlayer, is_junior: bool) -> i32 {
     // Nivel do Brasfoot vai ~1..25 -> mapeia para base ~38..80
     let mut ovr = 36 + (team_nivel.clamp(1, 25) * 44) / 25;
@@ -436,8 +444,6 @@ fn compute_base_overall(team_nivel: i32, p: &BfPlayer, is_junior: bool) -> i32 {
     if is_junior {
         ovr -= 10;
     }
-    // Variacao deterministica pequena via hash (1..=10 -> -2..=+2)
-    ovr += (p.hash % 5) - 2;
     ovr.clamp(25, 94)
 }
 
@@ -458,7 +464,13 @@ fn compute_potential(base_ovr: i32, idade: i32, estrela: bool, top_mundial: bool
     } else {
         0
     };
-    (base_ovr + age_bonus + star_bonus + (hash % 4)).clamp(30, 99) as u8
+    let estimate = base_ovr + age_bonus + star_bonus;
+    // `hash` 1..=10 e a faixa de potencial da base; 0 (ou fora) = desconhecido
+    let potential = match hash {
+        1..=10 => estimate.max(35 + hash * 6),
+        _ => estimate,
+    };
+    potential.max(base_ovr).clamp(30, 99) as u8
 }
 
 fn synthesize_birthdate(base_year: u16, idade: i32, hash: i32, id: &str) -> String {
@@ -709,6 +721,7 @@ fn ensure_squad_quotas(
                 cr1: if bf_pos == 0 { 2 } else { 11 },
                 cr2: if bf_pos == 0 { 0 } else { 12 },
                 hash: i32::try_from((*player_seq % 10) + 1).unwrap_or(5),
+                tid: 0,
             };
             profissionais.push(convert_player(
                 &synth,
@@ -736,6 +749,7 @@ fn ensure_squad_quotas(
             cr1: 11,
             cr2: 12,
             hash: i32::try_from((*player_seq % 10) + 1).unwrap_or(5),
+            tid: 0,
         };
         profissionais.push(convert_player(
             &synth,
@@ -764,6 +778,7 @@ fn ensure_squad_quotas(
             cr1: if pos == 0 { 2 } else { 13 },
             cr2: if pos == 0 { 0 } else { 11 },
             hash: i32::try_from((*player_seq % 10) + 1).unwrap_or(5),
+            tid: 0,
         };
         juniores.push(convert_player(
             &synth,
@@ -983,5 +998,29 @@ pub fn slugify(raw: &str, fallback: &str, max_len: usize) -> String {
         fallback.to_owned()
     } else {
         out
+    }
+}
+
+#[cfg(test)]
+mod importer_tests {
+    use super::*;
+
+    /// I6: `hash` 1..=10 e faixa de potencial; 0 e desconhecido (so a estimativa).
+    #[test]
+    fn hash_is_a_potential_band() {
+        let unknown = compute_potential(50, 30, false, false, 0);
+        assert_eq!(unknown, 50);
+        assert_eq!(compute_potential(50, 30, false, false, 10), 95);
+        assert_eq!(compute_potential(50, 30, false, false, 1), 50);
+        assert!(compute_potential(50, 30, false, false, 7) > unknown);
+    }
+
+    /// I7: `tid` unico vira id estavel; repetido ou zero cai na sequencia.
+    #[test]
+    fn tid_gives_stable_ids() {
+        let mut used = BTreeSet::new();
+        assert_eq!(player_id(42, 1, &mut used), "bf42");
+        assert_eq!(player_id(42, 2, &mut used), "j2");
+        assert_eq!(player_id(0, 3, &mut used), "j3");
     }
 }

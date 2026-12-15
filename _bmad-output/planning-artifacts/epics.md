@@ -2366,9 +2366,10 @@ So that clubes e seleções maiores se interessem por mim (FR-34).
 **Acceptance Criteria:**
 
 **Given** a tela Carreira
-**When** o usuário se inscreve num curso (duração em meses; custo lançado como despesa do clube empregador, e sem custo de caixa quando desempregado)
+**When** o usuário se inscreve num curso (duração em meses; custo sempre pago pelo técnico, do patrimônio pessoal (FR-57), nunca pelo clube)
 **Then** ao concluir, a licença sobe (C → B → A → Pro) e atributos ganham pontos, e licenças mais altas liberam clubes maiores nas propostas
 **And** o curso não impede de trabalhar, mas pode exigir ausência em datas marcadas (delegação ao auxiliar)
+**And** enquanto empregado, o técnico paga do patrimônio uma taxa anual por nível de licença para mantê-la; sem saldo, a licença fica suspensa (as propostas consideram o nível abaixo) até o pagamento, com aviso e prazo na Caixa de entrada
 
 ### Story 14.3: Prêmios
 
@@ -2551,6 +2552,10 @@ So that a comunidade mantenha os dados sempre atualizados com baixo esforço (FR
 **Given** um `.uaipack` base e um patch (pasta/arquivo contendo delta de transferências, sobe/desce em `competicoes/*.ron`, overrides em `regras/*.ron` ou novos `assets/`)
 **When** o usuário aplica o patch pelo `data-builder patch` ou pelo editor (`GameClient.pack.applyPatch`)
 **Then** o sistema gera um novo `.uaipack` determinístico e validado com novo `pack_id`, sem modificar o pack base
+**And** o patch declara o `pack_id` e o SHA-256 do `.uaipack` base que aceita; uma base diferente é recusada com mensagem clara, e a saída registra o próprio hash
+**And** patches podem ser aplicados em cadeia sobre uma base antiga, na ordem declarada, com o mesmo resultado de aplicá-los um a um
+**And** cada patch gera um relatório de cobertura com contagens, excluídos, valores padrão e a origem de cada campo alterado; um clube sem fonte completa mantém o elenco anterior, e uma fonte parcial não conta como saída de atleta
+**And** aplicar um patch nunca altera saves existentes (FR-21)
 **And** `uaifoot pack unpack <arquivo> <dir>` desempacota qualquer `.uaipack`, e `data-builder export-csv` / `import-csv` permite editar clubes, jogadores e transferências em planilha (Excel/Google Sheets) e reempacotar com validação e preenchimento opcional de cotas
 
 ### Story 17.3: Importador da base do Brasfoot integrado no PC (Tauri)
@@ -2564,20 +2569,31 @@ So that eu aproveite minha base existente do Brasfoot diretamente no UaiFoot e n
 **Given** a versão desktop (Tauri) no PC e uma pasta válida do Brasfoot (`teams/*.ban`, `conf_ligas_nacionais/*.cfg`, `conf_estadual/*.ces` e PNGs)
 **When** o usuário escolhe "Importar do Brasfoot → Base de dados" na tela do Editor ou em Novo jogo
 **Then** o app lê os arquivos em Rust puro (sem JVM), permite escolher países (ex.: só Brasil ou todos) e se inclui PNGs de escudos/camisas, exibe progresso em `ProgressModal` sem travar a UI e gera um `.uaipack` validado no repositório local de packs
-**And** arquivos `.ban` corrompidos isolados são reportados no resumo sem abortar a importação dos demais clubes
+**And** arquivos `.ban`, `.cfg` e `.ces` com erro são reportados no resumo sem abortar a importação dos demais
+**And** os 23 campos do `.cfg` e os campos do `.ces` (fórmula, grupos, mata-mata, ida e volta, desempate, rebaixados, finais) são mapeados para `CompetitionDef`; o que não for suportado aparece no resumo como "formato simplificado"
+**And** times com `vid` diferente de 185 geram aviso, e a validade do elenco (1 goleiro e 11 de linha) é recalculada
+**And** o `tid` do jogador vira id estável, usado para reconciliar jogadores entre patches; o `hash` vira faixa de potencial, com 0 tratado como desconhecido
+**And** a força do jogador usa fórmula própria do UaiFoot, com nível, divisão do clube e força do país como insumos; nenhuma fórmula ou constante do Brasfoot é copiada
+**And** troféus e sons da pasta do Brasfoot não são importados
 **And** na versão navegador, a ação de leitura direta de pasta local fica oculta ou orienta importar `.uaipack` já convertido
 
 ### Story 17.4: Importador de saves do Brasfoot no PC (Tauri)
 
 As a usuário de PC,
-I want importar um save do Brasfoot (`sav/*.info` e `sav/*.sb19`) pela versão desktop,
+I want importar um save do Brasfoot 22-23 (`sav/<nome>.s22` e `sav/<nome>.info`) pela versão desktop,
 So that eu continue no UaiFoot uma carreira já avançada com elencos pós-mercado e divisões atualizadas (FR-20, FR-35).
+
+> **Marco: experimental, depois do 1.0.0** (decisão de 15/12/2026). Não bloqueia o fechamento do marco 0.7 (Story 17.5).
+>
+> Correção de 15/12/2026 (ver `Docs/comparacao-referencias.md` §4.3): o save do 22-23 é `.s22` em Kryo 4.0.2, sem registro de classes e com nomes de classe ofuscados que mudam entre versões do executável. Só o `.info` é Java serialization, e ele traz apenas a pré-visualização. O `.sb19` é legado e não é lido nem pelo próprio jogo.
 
 **Acceptance Criteria:**
 
-**Given** uma pasta do Brasfoot contendo saves em `sav/` (`<nome>.info` + `<nome>.sb19`)
+**Given** uma pasta do Brasfoot contendo saves em `sav/` (`<nome>.info` + `<nome>.s22`, com `.sbck` opcional)
 **When** o usuário escolhe "Importar do Brasfoot → Save" no app PC
-**Then** o app lista os saves encontrados lendo `InfoArquivoSalvoType` (nome, técnico, ano), lê o estado `best.f` via leitor Java Serialization em Rust puro e converte o retrato da carreira (ano atual, divisões após acessos/rebaixamentos, elencos atualizados pós-transferências, clube do técnico humano e assets PNG da pasta) em um `.uaipack` de snapshot + um `.uaifoot` inicial no comando do clube
+**Then** o app lista os saves lendo o `.info` em Java serialization (nome do time, técnico, ano e próximo jogo) sem tocar no `.s22`
+**And** o app calcula o SHA-256 do executável do Brasfoot da pasta e só lê o `.s22` com um leitor Kryo mínimo em Rust puro quando esse hash está numa lista de versões conhecidas; com hash desconhecido, explica que a versão não é suportada e oferece importar só a base (Story 17.3)
+**And** com versão conhecida, converte o retrato da carreira (ano atual, divisões após acessos e rebaixamentos, elencos pós-transferências, clube do técnico humano e PNGs da pasta) em um `.uaipack` de snapshot e um `.uaifoot` inicial no comando do clube
 **And** o save resultante passa em `uaifoot-save` e abre normalmente em **Carregar jogo**, preservando os arquivos originais do Brasfoot intactos (somente leitura)
 
 ### Story 17.5: Fechamento do marco 0.7 (Editor e Importador prontos para 1.0.0)
@@ -2588,10 +2604,10 @@ So that o último marco antes da 1.0.0 feche com qualidade e sem regressões (NF
 
 **Acceptance Criteria:**
 
-**Given** o app desktop e web com o Editor integrado na tela inicial (Stories 15.1–15.4 + 17.1–17.4)
+**Given** o app desktop e web com o Editor integrado na tela inicial (Stories 15.1–15.4 + 17.1–17.3)
 **When** a suíte de fechamento do marco 0.7 roda
 **Then** todos os critérios dos marcos 0.1 a 0.6 seguem verdes
-**And** testes automatizados validam: (1) editar clube/escudo/camisa/regra no editor e simular 1 temporada; (2) aplicar patch de transferências sobre pack base e verificar elencos; (3) importar pasta Brasfoot (base e save de fixture) no PC e abrir o jogo resultante sem erros
+**And** testes automatizados validam: (1) editar clube/escudo/camisa/regra no editor e simular 1 temporada; (2) aplicar patch de transferências sobre pack base e verificar elencos; (3) importar pasta Brasfoot (base de fixture) no PC e abrir o jogo resultante sem erros
 **And** o projeto fica pronto para o congelamento de formato e migrações do marco 1.0.0 (Stories 15.5–15.6)
 
 ## Epic 18: Ligas estrangeiras jogáveis e carreira internacional (1.1.0)

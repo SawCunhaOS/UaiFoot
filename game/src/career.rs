@@ -18,12 +18,9 @@ use uaifoot_engine::views::home::{HomeView, home_view};
 use uaifoot_engine::views::inbox::{InboxItemDto, InboxStatusDto, inbox_dto};
 use uaifoot_engine::views::match_live::{match_live_dto, pre_match_dto};
 use uaifoot_engine::{
-    AtributosTecnico, FichaDto, FixedSaveOptions, FormationId, Licenca, ModoJogo, Money, NationId,
-    NivelPassado, PassadoAtleta, PlayStyle, Position, Pretensoes, new_game_com_ficha,
-};
-use uaifoot_engine::{
     ClubId, ComandoAoVivo, GameSession, PackFiles, Posture, Prelecao, UserCommand, build_pack,
 };
+use uaifoot_engine::{FichaDto, FixedSaveOptions, ModoJogo, new_game_com_ficha};
 
 pub type Res<T> = Result<T, String>;
 
@@ -67,6 +64,8 @@ impl From<uaifoot_engine::EngineError> for SaveError {
 
 pub struct Career {
     pub session: GameSession,
+    /// Nome do arquivo do save, sem extensao (`<slot>.uaifoot`).
+    pub slot: String,
 }
 
 /// Onde moram os saves: `$XDG_DATA_HOME/uaifoot`, `~/.local/share/uaifoot` ou `%APPDATA%\uaifoot`.
@@ -79,12 +78,162 @@ pub fn data_dir() -> PathBuf {
     base.join("uaifoot")
 }
 
-fn save_path() -> PathBuf {
-    data_dir().join("carreira.uaifoot")
+fn save_path(slot: &str) -> PathBuf {
+    data_dir().join(format!("{slot}.uaifoot"))
+}
+
+fn meta_path(slot: &str) -> PathBuf {
+    data_dir().join(format!("{slot}.meta"))
+}
+
+/// Teto do arquivo lido do disco antes de decodificar (o save e comprimido).
+const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Um save na pasta: o slot, o que o `.meta` conta e quando foi gravado.
+#[derive(Clone, Debug, Default)]
+pub struct SaveSlot {
+    pub slot: String,
+    pub coach: String,
+    pub club: String,
+    pub date: String,
+    pub pack: String,
+    /// Segundos desde 1970 da ultima gravacao (ordena a lista).
+    pub modified: u64,
+}
+
+/// Os saves da pasta, do mais recente ao mais antigo.
+pub fn list_saves() -> Vec<SaveSlot> {
+    let Ok(dir) = fs::read_dir(data_dir()) else {
+        return Vec::new();
+    };
+    let mut out: Vec<SaveSlot> = dir
+        .filter_map(Result::ok)
+        .filter_map(|e| {
+            let path = e.path();
+            if path.extension()? != "uaifoot" {
+                return None;
+            }
+            let slot = path.file_stem()?.to_string_lossy().into_owned();
+            let modified = e
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_secs());
+            // save antigo sem `.meta`: decodifica uma vez e grava o resumo
+            if !meta_path(&slot).exists()
+                && let Ok(c) = Career::load(&slot)
+            {
+                let _ = c.write_meta();
+            }
+            let meta: serde_json::Value = fs::read(meta_path(&slot))
+                .ok()
+                .and_then(|b| serde_json::from_slice(&b).ok())
+                .unwrap_or_default();
+            let field = |k: &str| meta[k].as_str().unwrap_or("—").to_owned();
+            Some(SaveSlot {
+                coach: field("coach"),
+                club: field("club"),
+                date: field("date"),
+                pack: field("pack"),
+                slot,
+                modified,
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| b.modified.cmp(&a.modified).then(a.slot.cmp(&b.slot)));
+    out
 }
 
 pub fn has_save() -> bool {
-    save_path().is_file()
+    !list_saves().is_empty()
+}
+
+/// Um nome de arquivo livre a partir de `base` (`-2`, `-3`... se ja existe).
+fn free_slot(base: &str) -> String {
+    let clean = slug(base);
+    let mut slot = clean.clone();
+    let mut n = 2;
+    while save_path(&slot).exists() {
+        slot = format!("{clean}-{n}");
+        n += 1;
+    }
+    slot
+}
+
+/// Nome de arquivo seguro: so letras e numeros, o resto vira `-`.
+fn slug(base: &str) -> String {
+    let clean: String = base
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { '-' })
+        .collect::<String>()
+        .trim_matches('-')
+        .to_lowercase();
+    if clean.is_empty() {
+        "carreira".into()
+    } else {
+        clean
+    }
+}
+
+/// Le e valida um `.uaifoot` (entrada nao confiavel: teto de tamanho, hash e versao).
+fn read_save(path: &Path) -> Res<GameSession> {
+    let len = fs::metadata(path).map_err(err)?.len();
+    if len > MAX_FILE_BYTES {
+        return Err(format!("arquivo grande demais ({len} bytes)"));
+    }
+    let bytes = fs::read(path).map_err(err)?;
+    uaifoot_engine::load(&bytes).map_err(err)
+}
+
+pub fn delete_save(slot: &str) -> Res<()> {
+    fs::remove_file(save_path(slot)).map_err(err)?;
+    let _ = fs::remove_file(meta_path(slot));
+    let _ = fs::remove_file(save_path(slot).with_extension("bak"));
+    Ok(())
+}
+
+/// Pasta de onde `import_saves` le e para onde `export_save` copia.
+pub fn exchange_dir() -> PathBuf {
+    data_dir().join("troca")
+}
+
+/// Copia o save para `troca/` sem mexer no original; devolve o caminho.
+pub fn export_save(slot: &str) -> Res<PathBuf> {
+    let dir = exchange_dir();
+    fs::create_dir_all(&dir).map_err(err)?;
+    let to = dir.join(format!("{slot}.uaifoot"));
+    fs::copy(save_path(slot), &to).map_err(err)?;
+    Ok(to)
+}
+
+/// Importa cada `.uaifoot` de `troca/` que nao esteja na lista: valida antes de
+/// copiar e renomeia se o nome colide. Devolve `(importados, recusados)`.
+pub fn import_saves() -> Res<(Vec<String>, Vec<String>)> {
+    let dir = exchange_dir();
+    fs::create_dir_all(&dir).map_err(err)?;
+    let (mut ok, mut bad) = (Vec::new(), Vec::new());
+    for e in fs::read_dir(&dir).map_err(err)?.filter_map(Result::ok) {
+        let path = e.path();
+        if path.extension().is_none_or(|x| x != "uaifoot") {
+            continue;
+        }
+        let name = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        match read_save(&path) {
+            Ok(session) => {
+                let slot = free_slot(&name);
+                let mut c = Career { session, slot };
+                c.save()?;
+                let _ = fs::remove_file(&path);
+                ok.push(c.slot);
+            }
+            Err(e) => bad.push(format!("{name}: {e}")),
+        }
+    }
+    Ok((ok, bad))
 }
 
 fn read_dir(dir: &Path, prefix: &str, files: &mut PackFiles) -> std::io::Result<()> {
@@ -103,7 +252,7 @@ fn read_dir(dir: &Path, prefix: &str, files: &mut PackFiles) -> std::io::Result<
 /// O pack ficticio nacional, montado das fontes em `data/sample`.
 // ponytail: le o pack do repositorio; um build distribuivel deve embutir o
 // `.uaipack` pronto (o app web ja publica `sample-2027.uaipack`)
-fn sample_pack() -> Res<(Vec<u8>, String)> {
+pub fn sample_pack() -> Res<(Vec<u8>, String)> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/sample");
     let mut files = PackFiles::new();
     read_dir(&dir, "", &mut files).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -133,47 +282,26 @@ impl Career {
         };
         Ok(Self {
             session: new_game_from_request(&pack, &req).map_err(err)?,
+            slot: free_slot(coach),
         })
     }
 
-    /// Carreira com a ficha do assistente: nome, os 6 atributos (soma 30) e o
-    /// passado de atleta (sem passado, so Serie D e estaduais oferecem).
-    pub fn new_with(seed: u64, nome: &str, a: [u8; 6], passado: Option<NivelPassado>) -> Res<Self> {
-        let (pack, pack_id) = sample_pack()?;
+    /// Carreira com a ficha do assistente e as opcoes escolhidas nele.
+    pub fn new_with(
+        pack: &[u8],
+        pack_id: &str,
+        seed: u64,
+        ficha: FichaDto,
+        opts: &[uaifoot_engine::OpcaoAjustavel],
+    ) -> Res<Self> {
         let fixas = FixedSaveOptions {
-            pack_id,
+            pack_id: pack_id.to_owned(),
             seed,
             modo: ModoJogo::Carreira,
             selecao_alvo: None,
         };
-        let ficha = FichaDto {
-            nome: nome.trim().to_owned(),
-            idade: 40,
-            nacionalidade: NationId(0),
-            estado_natal: "MG".to_owned(),
-            passado: passado.map(|nivel| PassadoAtleta {
-                posicao: Position::Mc,
-                nivel,
-            }),
-            licenca: Licenca::C,
-            estilo: PlayStyle::ToqueCurto,
-            formacao_preferida: FormationId("4-3-3".to_owned()),
-            pretensoes: Pretensoes {
-                salario: Money(0),
-                divisao_minima: 4,
-            },
-            apresentacao: String::new(),
-            selecao_alvo: None,
-            atributos: AtributosTecnico {
-                tatica: a[0],
-                leitura_de_jogo: a[1],
-                motivacao: a[2],
-                gestao_de_elenco: a[3],
-                desenvolvimento: a[4],
-                negociacao: a[5],
-            },
-        };
-        let session = new_game_com_ficha(&pack, seed, fixas, "padrao", ficha).map_err(|e| {
+        let ficha_nome = ficha.nome.clone();
+        let session = new_game_com_ficha(pack, seed, fixas, "padrao", ficha).map_err(|e| {
             let s = e.to_string();
             if s.contains("pontos_invalidos") || s.contains("PontosInvalidos") {
                 "Distribua exatamente 30 pontos entre os atributos.".to_owned()
@@ -183,30 +311,56 @@ impl Career {
                 s
             }
         })?;
-        Ok(Self { session })
+        let slot = free_slot(&ficha_nome);
+        let mut c = Self { session, slot };
+        for o in opts {
+            c.set_option(o.clone())?;
+        }
+        Ok(c)
     }
 
-    pub fn load() -> Res<Self> {
-        let bytes = fs::read(save_path()).map_err(err)?;
+    /// Abre o save; se ele estiver estragado, abre a copia `.bak` do ultimo
+    /// save bom (FR-20).
+    pub fn load(slot: &str) -> Res<Self> {
+        let path = save_path(slot);
+        let session =
+            read_save(&path).or_else(|e| read_save(&path.with_extension("bak")).map_err(|_| e))?;
         Ok(Self {
-            session: uaifoot_engine::load(&bytes).map_err(err)?,
+            session,
+            slot: slot.to_owned(),
         })
     }
 
     /// Grava em arquivo temporario e renomeia: um save pela metade nunca
-    /// substitui o anterior. Recusado com partida aberta.
+    /// substitui o anterior. Recusado com partida aberta. O `.meta` ao lado
+    /// guarda o que a lista de saves mostra sem decodificar o mundo.
     pub fn save(&mut self) -> Res<()> {
-        let path = save_path();
+        let path = save_path(&self.slot);
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir).map_err(err)?;
         }
         let tmp = path.with_extension("tmp");
+        // o save anterior foi gravado inteiro: vira a copia de seguranca
+        if path.is_file() {
+            let _ = fs::copy(&path, path.with_extension("bak"));
+        }
         self.session
             .autosave(|bytes: &[u8]| -> Result<(), SaveError> {
                 fs::write(&tmp, bytes).map_err(|e| SaveError(e.to_string()))?;
                 fs::rename(&tmp, &path).map_err(|e| SaveError(e.to_string()))
             })
-            .map_err(|e| e.0)
+            .map_err(|e| e.0)?;
+        self.write_meta()
+    }
+
+    fn write_meta(&self) -> Res<()> {
+        let meta = serde_json::json!({
+            "coach": self.coach().map(|c| c.0).unwrap_or_default(),
+            "club": self.home().club.map_or("Sem clube".into(), |c| c.name),
+            "date": self.date(),
+            "pack": self.session.sim_state().opcoes_fixas.pack_id,
+        });
+        fs::write(meta_path(&self.slot), meta.to_string()).map_err(err)
     }
 
     pub fn home(&self) -> HomeView {
@@ -336,6 +490,19 @@ impl Career {
         Some((w.nomes.get(c.nome).ok()?.to_owned(), c.reputacao))
     }
 
+    pub fn clubs(&self, division: Option<u8>) -> Vec<uaifoot_engine::views::ClubRowView> {
+        uaifoot_engine::views::clubs_view(&self.session.sim_state().world, division, "")
+            .unwrap_or_default()
+    }
+
+    pub fn club_sheet(&self, id: u32) -> Option<uaifoot_engine::views::ClubSheetView> {
+        uaifoot_engine::views::club_sheet_view(&self.session.sim_state().world, ClubId(id)).ok()
+    }
+
+    pub fn search(&self, q: &str) -> Vec<uaifoot_engine::views::SearchHit> {
+        uaifoot_engine::views::search_view(&self.session.sim_state().world, q, 0, 30)
+    }
+
     pub fn live_table(&self) -> Option<uaifoot_engine::views::LiveTableView> {
         uaifoot_engine::views::live_table_view(&self.session)
             .ok()
@@ -382,9 +549,9 @@ impl Career {
         uaifoot_engine::views::progresso_selecao_view(&self.session.sim_state().world).map_err(err)
     }
 
-    pub fn options(&self) -> (u8, u16) {
-        let o = &self.session.sim_state().world.opcoes;
-        (o.caos, o.autosave_dias)
+    /// As opcoes ja com os comandos na fila (a escolha aparece na hora).
+    pub fn settings(&self) -> Option<uaifoot_engine::views::SaveOptionsView> {
+        uaifoot_engine::views::settings_view(Some(self.session.sim_state())).adjustable
     }
 
     pub fn set_option(&mut self, o: uaifoot_engine::OpcaoAjustavel) -> Res<()> {
@@ -606,6 +773,20 @@ mod tests {
 #[cfg(test)]
 mod side_tests {
     use super::*;
+
+    /// O nome do slot nunca sai da pasta e um arquivo estragado e recusado.
+    #[test]
+    fn save_files_are_untrusted() -> Res<()> {
+        assert_eq!(slug("../Zé da Silva!"), "zé-da-silva");
+        assert_eq!(slug("///"), "carreira");
+        let path =
+            std::env::temp_dir().join(format!("uaifoot-ruim-{}.uaifoot", std::process::id()));
+        fs::write(&path, b"isto nao e um save").map_err(err)?;
+        let r = read_save(&path);
+        let _ = fs::remove_file(&path);
+        assert!(r.is_err());
+        Ok(())
+    }
 
     /// A classificacao ao vivo soma o placar do momento: depois de 90 minutos
     /// o usuario tem um jogo a mais que antes da rodada.

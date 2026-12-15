@@ -159,6 +159,33 @@ pub fn preview_new_game(
     })
 }
 
+/// Selecoes do pack, `(id, nome)` na ordem dos `NationId`: a nacionalidade
+/// e a selecao-alvo do assistente.
+pub fn pack_nations(pack_bytes: &[u8]) -> Result<Vec<(NationId, String)>, EngineError> {
+    let pack = uaifoot_pack::load_bytes(pack_bytes)?;
+    Ok(pack
+        .selecoes
+        .iter()
+        .map(|(id, s)| (id, s.nome.clone()))
+        .collect())
+}
+
+/// Reputacao inicial que a ficha completa (com passado e licenca) teria.
+pub fn preview_ficha(pack_bytes: &[u8], ficha: &FichaDto) -> Result<u16, EngineError> {
+    let pack = uaifoot_pack::load_bytes(pack_bytes)?;
+    let regras = &pack
+        .regras
+        .get(REGRAS_PADRAO)
+        .ok_or(CoreError::NotFound {
+            kind: "regras",
+            id: 0,
+        })?
+        .carreira
+        .reputacao_inicial;
+    crate::views::coaches::previsao_reputacao(ficha, regras)
+        .map_err(|e| EngineError::from(CoreError::from(e)))
+}
+
 /// Cria o mundo do pedido: ficha (so carreira) e opcoes ajustaveis validadas
 /// pelo motor. Qualquer erro recusa tudo; nenhuma sessao e devolvida.
 pub fn new_game_from_request(
@@ -242,6 +269,32 @@ mod tests {
     use crate::{PackFiles, build_pack};
 
     type TestResult = Result<(), Box<dyn Error>>;
+
+    /// A licenca e o passado entram na previa; a lista de selecoes vem do pack.
+    #[test]
+    fn preview_ficha_counts_license_and_nations_come_from_pack() -> TestResult {
+        let bytes = pack()?;
+        let nations = pack_nations(&bytes)?;
+        assert!(!nations.is_empty());
+        let coach = CoachDraftDto {
+            nome: "T".to_owned(),
+            atributos: AtributosTecnicoDto {
+                tatica: 5,
+                leitura_de_jogo: 5,
+                motivacao: 5,
+                gestao_de_elenco: 5,
+                desenvolvimento: 5,
+                negociacao: 5,
+            },
+        };
+        let mut ficha = ficha_de(&coach);
+        let c = preview_ficha(&bytes, &ficha)?;
+        ficha.licenca = Licenca::Pro;
+        assert!(preview_ficha(&bytes, &ficha)? > c);
+        ficha.idade = 5;
+        assert!(preview_ficha(&bytes, &ficha).is_err());
+        Ok(())
+    }
 
     fn read_dir(dir: &Path, prefix: &str, files: &mut PackFiles) -> std::io::Result<()> {
         for entry in fs::read_dir(dir)? {

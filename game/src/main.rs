@@ -15,7 +15,10 @@ use bevy::picking::events::PointerClick;
 use bevy::prelude::*;
 use bevy::window::WindowResolution;
 use uaifoot_engine::dto::{AdvanceTransitionDto, TacticChangeDto, UserCommandDto};
-use uaifoot_engine::{NivelPassado, Posture, Prelecao};
+use uaifoot_engine::{
+    AtributosTecnico, FichaDto, FormationId, Licenca, Money, NationId, NivelPassado, PassadoAtleta,
+    PlayStyle, Position, Posture, Prelecao, Pretensoes,
+};
 
 use career::{Career, Live, Stop};
 use ui::{Fonts, Hotkey};
@@ -41,6 +44,10 @@ pub enum Screen {
     PostMatch,
     SeasonEnd,
     Dismissal,
+    Saves,
+    Clubs,
+    /// A ficha do clube em `Game::club`.
+    Club,
 }
 
 #[derive(Component, Clone, Debug)]
@@ -80,8 +87,8 @@ pub enum Action {
     AfterMatch,
     AfterSeason,
     LiveTab(bool),
-    SetChaos(u8),
-    SetAutosave(u16),
+    /// Uma opcao ajustavel do save (FR-36).
+    Opt(Vec<uaifoot_engine::OpcaoAjustavel>),
     LiveFormation(String),
     OpenSubs,
     PickOut(u32),
@@ -89,6 +96,14 @@ pub enum Action {
     WizPast(Option<NivelPassado>),
     WizFocus(Field),
     WizSeed,
+    WizStep(u8),
+    WizAge(i8),
+    WizNation(usize),
+    WizUf(usize),
+    WizLicense(Licenca),
+    WizStyle(PlayStyle),
+    WizCaos(u8),
+    WizAutosave(u16),
     StartCareer,
     CalMonth(i32),
     Tactic(TacticChangeDto),
@@ -97,6 +112,22 @@ pub enum Action {
     SquadFilter(u8),
     SquadYouth(bool),
     Save,
+    /// Para o clique dentro de um painel (nao fecha o fundo).
+    Noop,
+    OpenClub(u32),
+    ClubDivision(Option<u8>),
+    /// Abre (ou fecha) a busca global, Ctrl+K.
+    Search,
+    /// Abre o resultado `i` da busca.
+    SearchPick(usize),
+    LoadSave(String),
+    /// Pede confirmacao para excluir o save.
+    AskDelete(String),
+    DeleteSave(String),
+    ExportSave(String),
+    ImportSaves,
+    /// Abre ou fecha o detalhe de uma linha (o extrato da nota).
+    Expand(u32),
 }
 
 /// Campo de texto do assistente.
@@ -104,30 +135,116 @@ pub enum Action {
 pub enum Field {
     Name,
     Seed,
+    Search,
 }
 
+/// As 27 UFs: o estado natal do tecnico pesa nas propostas.
+pub const UFS: [&str; 27] = [
+    "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR",
+    "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO",
+];
+
+/// O assistente de novo jogo, em etapas (FR-1): 0 mundo, 1 ficha, 2 opcoes, 3 resumo.
 pub struct Wizard {
+    pub step: u8,
     pub name: String,
     pub seed: String,
     /// Tatica, Leitura, Motivacao, Gestao, Desenvolvimento, Negociacao.
     pub attrs: [u8; 6],
     pub past: Option<NivelPassado>,
     pub focus: Option<Field>,
+    pub age: u8,
+    pub license: Licenca,
+    pub style: PlayStyle,
+    /// Indice em `nations`.
+    pub nation: usize,
+    /// Indice em [`UFS`].
+    pub uf: usize,
+    pub caos: u8,
+    pub autosave: u16,
+    /// O pack montado uma vez por assistente, e as selecoes dele.
+    pub pack: Option<(Vec<u8>, String)>,
+    pub nations: Vec<(NationId, String)>,
 }
 
 impl Wizard {
     fn new() -> Self {
         Self {
+            step: 0,
             name: "Técnico".into(),
             seed: random_seed().to_string(),
             attrs: [5; 6],
             past: None,
             focus: None,
+            age: 40,
+            license: Licenca::C,
+            style: PlayStyle::ToqueCurto,
+            nation: 0,
+            uf: 12,
+            caos: 50,
+            autosave: 7,
+            pack: None,
+            nations: Vec::new(),
         }
+    }
+
+    /// Monta o pack e lista as selecoes (a nacionalidade comeca no Brasil).
+    fn load_pack(&mut self) -> Result<(), String> {
+        if self.pack.is_some() {
+            return Ok(());
+        }
+        let pack = career::sample_pack()?;
+        self.nations =
+            uaifoot_engine::novo_jogo::pack_nations(&pack.0).map_err(|e| e.to_string())?;
+        self.nation = self
+            .nations
+            .iter()
+            .position(|(_, n)| n == "Brasil")
+            .unwrap_or(0);
+        self.pack = Some(pack);
+        Ok(())
     }
 
     pub fn points_left(&self) -> i32 {
         30 - self.attrs.iter().map(|&a| i32::from(a)).sum::<i32>()
+    }
+
+    /// A ficha que o motor recebe.
+    pub fn ficha(&self) -> FichaDto {
+        let a = self.attrs;
+        FichaDto {
+            nome: self.name.trim().to_owned(),
+            idade: self.age,
+            nacionalidade: self.nations.get(self.nation).map_or(NationId(0), |n| n.0),
+            estado_natal: UFS[self.uf].to_owned(),
+            passado: self.past.map(|nivel| PassadoAtleta {
+                posicao: Position::Mc,
+                nivel,
+            }),
+            licenca: self.license,
+            estilo: self.style,
+            formacao_preferida: FormationId("4-3-3".to_owned()),
+            pretensoes: Pretensoes {
+                salario: Money(0),
+                divisao_minima: 4,
+            },
+            apresentacao: String::new(),
+            selecao_alvo: None,
+            atributos: AtributosTecnico {
+                tatica: a[0],
+                leitura_de_jogo: a[1],
+                motivacao: a[2],
+                gestao_de_elenco: a[3],
+                desenvolvimento: a[4],
+                negociacao: a[5],
+            },
+        }
+    }
+
+    /// Reputacao inicial prevista pelo motor (`None` com a ficha invalida).
+    pub fn reputation(&self) -> Option<u16> {
+        let (pack, _) = self.pack.as_ref()?;
+        uaifoot_engine::novo_jogo::preview_ficha(pack, &self.ficha()).ok()
     }
 }
 
@@ -209,6 +326,15 @@ pub struct Game {
     /// Dia aberto no detalhe do calendario (`0` = hoje).
     pub cal_day: u8,
     pub comp_tab: usize,
+    /// Linha aberta num detalhe expansivel.
+    pub expanded: Option<u32>,
+    /// Save esperando confirmacao de exclusao.
+    pub confirm_delete: Option<String>,
+    /// Clube da ficha aberta e o filtro de divisao da lista.
+    pub club: Option<u32>,
+    pub club_division: Option<u8>,
+    /// Texto da busca global aberta.
+    pub search: Option<String>,
 }
 
 impl Game {
@@ -263,6 +389,35 @@ impl Game {
         self.go(next);
     }
 
+    /// Abre o resultado `i` da busca: ficha do jogador ou do clube, ranking
+    /// do tecnico, tabela da competicao.
+    fn search_pick(&mut self, i: usize) {
+        use uaifoot_engine::views::SearchHit as H;
+        let (Some(c), Some(q)) = (&self.career, &self.search) else {
+            return;
+        };
+        let Some(hit) = c.search(q).into_iter().nth(i) else {
+            return;
+        };
+        self.search = None;
+        self.wizard.focus = None;
+        match hit {
+            H::Player { id, .. } => self.drawer = Some(id.0),
+            H::Club { id, .. } => self.handle(Action::OpenClub(id.0)),
+            H::Coach { .. } => self.go(Screen::Coaches),
+            H::Competition { name, .. } => {
+                let tab = c.my_tables().iter().position(|t| t.0 == name);
+                match tab {
+                    Some(t) => {
+                        self.comp_tab = t;
+                        self.go(Screen::Table);
+                    }
+                    None => self.fail(format!("{name}: seu clube não disputa esta competição.")),
+                }
+            }
+        }
+    }
+
     fn handle(&mut self, a: Action) {
         self.dirty = true;
         if self.toast.as_ref().is_some_and(|t| t.1.is_infinite()) {
@@ -271,6 +426,7 @@ impl Game {
         match a {
             Action::Dismiss => {
                 self.confirm = None;
+                self.confirm_delete = None;
                 self.drawer = None;
                 self.help = false;
             }
@@ -288,6 +444,9 @@ impl Game {
             Action::AskAccept(id) => self.confirm = Some(id),
             Action::NewGame => {
                 self.wizard = Wizard::new();
+                if let Err(e) = self.wizard.load_pack() {
+                    return self.fail(e);
+                }
                 self.go(Screen::NewGame);
             }
             Action::StartCareer => {
@@ -297,7 +456,14 @@ impl Game {
                     .trim()
                     .parse::<u64>()
                     .unwrap_or_else(|_| random_seed());
-                match Career::new_with(seed, &w.name, w.attrs, w.past) {
+                let Some((pack, pack_id)) = &w.pack else {
+                    return;
+                };
+                let opts = [
+                    uaifoot_engine::OpcaoAjustavel::NivelCaos(w.caos),
+                    uaifoot_engine::OpcaoAjustavel::AutosaveDias(w.autosave),
+                ];
+                match Career::new_with(pack, pack_id, seed, w.ficha(), &opts) {
                     Ok(c) => {
                         self.career = Some(c);
                         self.wizard.focus = None;
@@ -308,6 +474,20 @@ impl Game {
                     Err(e) => self.fail(e),
                 }
             }
+            Action::WizStep(s) => {
+                self.wizard.focus = None;
+                self.wizard.step = s;
+            }
+            Action::WizAge(d) => {
+                let a = i16::from(self.wizard.age) + i16::from(d);
+                self.wizard.age = a.clamp(25, 75) as u8;
+            }
+            Action::WizNation(i) => self.wizard.nation = i,
+            Action::WizUf(i) => self.wizard.uf = i,
+            Action::WizLicense(l) => self.wizard.license = l,
+            Action::WizStyle(st) => self.wizard.style = st,
+            Action::WizCaos(v) => self.wizard.caos = v,
+            Action::WizAutosave(v) => self.wizard.autosave = v,
             Action::WizAttr(i, d) => {
                 let w = &mut self.wizard;
                 let v = i32::from(w.attrs[i]) + i32::from(d);
@@ -325,17 +505,9 @@ impl Game {
             Action::CalDay(d) => self.cal_day = d,
             Action::CompTab(t) => self.comp_tab = t,
             Action::LiveTab(all) => self.live.all_games = all,
-            Action::SetChaos(v) => {
-                if let Some(c) = &mut self.career
-                    && let Err(e) = c.set_option(uaifoot_engine::OpcaoAjustavel::NivelCaos(v))
-                {
-                    self.fail(e);
-                }
-            }
-            Action::SetAutosave(v) => {
-                if let Some(c) = &mut self.career
-                    && let Err(e) = c.set_option(uaifoot_engine::OpcaoAjustavel::AutosaveDias(v))
-                {
+            Action::Opt(opts) => {
+                let Some(c) = &mut self.career else { return };
+                if let Err(e) = opts.into_iter().try_for_each(|o| c.set_option(o)) {
                     self.fail(e);
                 }
             }
@@ -357,6 +529,9 @@ impl Game {
             Action::Rotation => self.cmd(UserCommandDto::AplicarRodizio),
             Action::SquadFilter(f) => self.squad_filter = f,
             Action::SquadYouth(y) => self.squad_youth = y,
+            Action::Expand(id) => {
+                self.expanded = (self.expanded != Some(id)).then_some(id);
+            }
             Action::Save => {
                 if let Some(c) = &mut self.career {
                     match c.save() {
@@ -365,7 +540,88 @@ impl Game {
                     }
                 }
             }
-            Action::Continue => match Career::load() {
+            Action::OpenClub(id) => {
+                self.search = None;
+                self.wizard.focus = None;
+                self.club = Some(id);
+                self.go(Screen::Club);
+            }
+            Action::Noop => {}
+            Action::ClubDivision(d) => self.club_division = d,
+            Action::Search => {
+                if self.search.take().is_none() {
+                    self.search = Some(String::new());
+                    self.wizard.focus = Some(Field::Search);
+                } else {
+                    self.wizard.focus = None;
+                }
+            }
+            Action::SearchPick(i) => self.search_pick(i),
+            Action::LoadSave(slot) => {
+                // a carreira aberta grava antes de dar lugar a outra
+                if let Some(c) = &mut self.career
+                    && let Err(e) = c.save()
+                {
+                    return self.fail(format!("Salve a carreira atual primeiro: {e}"));
+                }
+                match Career::load(&slot) {
+                    Ok(c) => {
+                        self.career = Some(c);
+                        self.auto = false;
+                        let s = self.rest_screen();
+                        self.go(s);
+                    }
+                    Err(e) => self.fail(format!("Não deu para abrir o save: {e}")),
+                }
+            }
+            Action::AskDelete(slot) => self.confirm_delete = Some(slot),
+            Action::DeleteSave(slot) => {
+                self.confirm_delete = None;
+                if self.career.as_ref().is_some_and(|c| c.slot == slot) {
+                    return self.fail("Esse é o save da carreira aberta.".into());
+                }
+                match career::delete_save(&slot) {
+                    Ok(()) => self.toast = Some(("Save excluído.".into(), 2.5)),
+                    Err(e) => self.fail(e),
+                }
+                self.has_save = career::has_save();
+            }
+            Action::ExportSave(slot) => match career::export_save(&slot) {
+                Ok(path) => self.toast = Some((format!("Exportado para {}", path.display()), 6.0)),
+                Err(e) => self.fail(e),
+            },
+            Action::ImportSaves => {
+                match career::import_saves() {
+                    Ok((ok, bad)) if ok.is_empty() && bad.is_empty() => {
+                        self.toast = Some((
+                            format!(
+                                "Nada para importar. Coloque arquivos .uaifoot em {}",
+                                career::exchange_dir().display()
+                            ),
+                            6.0,
+                        ))
+                    }
+                    Ok((ok, bad)) if bad.is_empty() => {
+                        self.toast = Some((format!("Importado(s): {}", ok.join(", ")), 4.0));
+                    }
+                    Ok((ok, bad)) => self.fail(format!(
+                        "Importado(s): {}. Recusado(s): {}",
+                        if ok.is_empty() {
+                            "nenhum".into()
+                        } else {
+                            ok.join(", ")
+                        },
+                        bad.join("; ")
+                    )),
+                    Err(e) => self.fail(e),
+                }
+                self.has_save = career::has_save();
+            }
+            Action::Continue => match career::list_saves()
+                .first()
+                .ok_or_else(|| "nenhum save".to_owned())
+                .and_then(|s| Career::load(&s.slot))
+            {
                 Ok(c) => {
                     self.career = Some(c);
                     let s = self.rest_screen();
@@ -585,6 +841,11 @@ fn main() {
             help: false,
             cal_day: 0,
             comp_tab: 0,
+            expanded: None,
+            confirm_delete: None,
+            club: None,
+            club_division: Some(1),
+            search: None,
         })
         .add_plugins(playtest::plugin)
         .add_systems(Startup, setup)
@@ -646,10 +907,32 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
         if !ev.state.is_pressed() {
             continue;
         }
+        if field == Field::Search {
+            let Some(q) = &mut game.search else {
+                game.wizard.focus = None;
+                continue;
+            };
+            match &ev.logical_key {
+                Key::Backspace => {
+                    q.pop();
+                }
+                Key::Escape => {
+                    game.search = None;
+                    game.wizard.focus = None;
+                }
+                Key::Enter => game.handle(Action::SearchPick(0)),
+                Key::Character(c) if q.chars().count() < 40 => q.push_str(c),
+                Key::Space => q.push(' '),
+                _ => {}
+            }
+            game.dirty = true;
+            continue;
+        }
         let w = &mut game.wizard;
         let text = match field {
             Field::Name => &mut w.name,
             Field::Seed => &mut w.seed,
+            Field::Search => continue,
         };
         match &ev.logical_key {
             Key::Backspace => {
@@ -660,6 +943,7 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
                 let ok = match field {
                     Field::Name => text.chars().count() < 28,
                     Field::Seed => c.chars().all(|x| x.is_ascii_digit()) && text.len() < 18,
+                    Field::Search => false,
                 };
                 if ok {
                     text.push_str(c);
@@ -700,15 +984,28 @@ fn hotkeys(
     buttons: Query<(&Hotkey, &Action)>,
     mut game: ResMut<Game>,
 ) {
+    let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
+    if ctrl && keys.just_pressed(KeyCode::KeyK) && game.career.is_some() {
+        game.handle(Action::Search);
+        return;
+    }
     if game.wizard.focus.is_some() {
         return;
     }
     // um atalho por quadro: a tela muda com a acao
     // com dialogo aberto, so os botoes dele respondem
-    let modal = game.confirm.is_some() || game.drawer.is_some() || game.help;
+    let modal = game.confirm.is_some()
+        || game.confirm_delete.is_some()
+        || game.drawer.is_some()
+        || game.search.is_some()
+        || game.help;
     if let Some((_, a)) = buttons.iter().find(|(h, a)| {
         keys.just_pressed(h.0)
-            && (!modal || matches!(a, Action::Accept(_) | Action::Dismiss | Action::Help))
+            && (!modal
+                || matches!(
+                    a,
+                    Action::Accept(_) | Action::DeleteSave(_) | Action::Dismiss | Action::Help
+                ))
     }) {
         game.handle(a.clone());
     }

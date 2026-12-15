@@ -2,7 +2,7 @@
 
 Atualizado em 15/12/2026. Este arquivo compara o estado atual com os PRDs, os SPINEs (AD-1..AD-29) e o protótipo `Docs/prototipo-final-uaifoot.html`.
 
-> O `_bmad-output/implementation-artifacts/sprint-status.yaml` está desatualizado: 10.1, 10.2 e 20.2 já foram feitas no motor, mas ainda aparecem como `ready-for-dev`. Ajuste-o antes de usar como fonte.
+> O `sprint-status.yaml` foi atualizado em 15/12/2026 (7.9, 8.4, 8.8, 10.1, 10.2, 16.1, 16.2 e 20.2 como `done`).
 
 ## Já feito nesta rodada (referência)
 
@@ -23,6 +23,15 @@ Atualizado em 15/12/2026. Este arquivo compara o estado atual com os PRDs, os SP
   - funções-chave na Tática;
   - abas na Caixa de entrada;
   - ficha do jogador.
+- **Segunda rodada (15/12/2026):**
+  - Configurações com VAR por competição (uma linha por nome), nível de caos, autosave e prioridade por tipo de evento (Interrompe, Feed, Silencioso); a view `SaveOptionsView` passou a expor `prioridades` (FR-36).
+  - Pós-jogo com o extrato da nota de cada jogador (clique na nota), selos de craque do jogo e seleção da rodada, e a classificação da competição já com o resultado (FR-14, story 7-9).
+  - Novo jogo em 4 etapas (mundo e seed, ficha, opções, resumo), com idade, nacionalidade (seleções do pack), estado natal, licença, estilo e reputação prevista pelo motor (`novo_jogo::pack_nations`, `novo_jogo::preview_ficha`) (FR-1, FR-2).
+  - Tela **Saves** (V, e "Carregar jogo" no título): vários slots, carregar, exportar e importar pela pasta `troca/` (validação de tamanho, hash e versão antes de copiar; nome que colide é renomeado), excluir com confirmação, e cópia `.bak` do último save bom aberta sozinha se o principal estragar (FR-20, stories 16-1, 16-2).
+  - Tela **Clubes** (B) por divisão e **ficha do clube** (fatos, competições, últimos jogos, elenco clicável), com `views::clubs` no motor (story 8-4).
+  - Busca global **Ctrl+K** sobre qualquer tela: jogadores, clubes, técnicos e competições, sem acento nem caixa (`views::search_view`, story 8-8).
+  - Importador do Brasfoot (story 17.3): I3 (`.cfg`, `.ces` e `.ban` com erro entram no relatório), I4 (aviso para `vid` diferente de 185 e elenco sem 1 goleiro e 11 de linha), I6 (`hash` 1–10 é faixa de potencial; 0 é desconhecido) e I7 (`tid` vira id estável `bf<tid>`).
+  - Nomes clicáveis nas reservas da Tática, escalações do pré-jogo e clubes da tela Partidas.
 - **Arquitetura.** O AD-29 registra o host Bevy, e o AD-28 e o AD-27 estão anotados como substituídos em parte.
 
 ---
@@ -35,28 +44,23 @@ Prioridade: **P1** bloqueia uma jornada do PRD, **P2** falta em relação ao pro
 
 | Pri | Item | Ref. | Observação |
 |---|---|---|---|
-| P1 | Busca global Ctrl+K (jogadores, clubes, técnicos, competições) | FR-18, story 8-8 | A busca paginada já existe no engine (AD-5); falta a sobreposição e a navegação até o resultado. |
-| P1 | Tela **Clubes** e ficha do clube | FR-18, story 8-4 | Item da barra lateral do protótipo; ainda não existe. |
-| P1 | Tela **Saves**: vários slots, carregar, excluir, exportar e importar | FR-20, stories 16-1, 16-2 | Hoje há um único arquivo de save e nenhuma tela. |
-| P2 | Nome clicável em todo lugar: reservas da Tática, escalações, pós-jogo, Técnicos, Seleção | FR-18 | Hoje só Elenco e Artilharia abrem a ficha. |
-| P2 | Ficha de técnico e de competição a partir de qualquer menção | FR-18 | Regra dos 2 cliques (story 8-10). |
+| P2 | Nome clicável em todo lugar: faltam Técnicos e Seleção (sem ficha de técnico), gols do pós-jogo e tabelas de classificação (clube). Já abrem ficha: Elenco, Artilharia, reservas da Tática, escalações do pré-jogo, notas do pós-jogo, ficha do clube, busca; clubes em Partidas e na ficha do clube abrem a ficha do clube. | FR-18 | |
+| P2 | Ficha de técnico e de competição a partir de qualquer menção | FR-18 | Regra dos 2 cliques (story 8-10). Na busca, técnico abre o ranking e competição abre a aba dela em Competições (só as do seu clube). |
+| P2 | "Observar" jogador na ficha do clube | story 8-4 | Falta o comando no core (`AlternarObservado` não existe). |
 | P3 | Botão "Voltar" e histórico de navegação | protótipo | |
 
 ### Novo jogo (assistente)
 
 | Pri | Item | Ref. |
 |---|---|---|
-| P1 | Assistente em etapas, como no protótipo: técnico, atributos, escolha do clube, resumo | FR-1, FR-2 |
-| P1 | Idade, licença, estilo e nacionalidade escolhidos pelo jogador | FR-1 |
 | P2 | Dificuldade (presets) e países ativos no assistente | AD-24, AD-19, stories 20-3, 18-1 |
 
-Hoje idade, licença e estilo são fixos em `game/src/career.rs` (`new_with`).
+O modo livre (escolher qualquer clube, sem propostas) ainda não está no assistente; o motor já aceita `ModoJogo::Livre`.
 
 ### Partida ao vivo e pós-jogo
 
 | Pri | Item | Ref. |
 |---|---|---|
-| P1 | Pós-jogo com **notas por jogador** e o cálculo explicado | FR-14, story 7-9 |
 | P2 | Discos posicionados pela **formação e postura escolhidas**, não por um molde genérico de setor | FR-49, AD-27 |
 | P2 | Gol: pausa de 3 s com confete (pulável em "Pular") | FR-49, AD-27 |
 | P2 | Amarelo indicado no disco; banners para os eventos relevantes | FR-49, AD-27 |
@@ -84,7 +88,6 @@ Hoje idade, licença e estilo são fixos em `game/src/career.rs` (`new_with`).
 
 | Pri | Item | Ref. |
 |---|---|---|
-| P1 | Opções fixas do PRD: VAR por competição, nível de caos, interrupções e prioridade por tipo de evento | FR-36 (`OpcaoAjustavel` já existe no core) |
 | P2 | Tema, tamanho de fonte, redução de movimento | FR-36, NFR-5 |
 | P3 | Idioma (pt-BR, en, es), com o catálogo de textos portado do `app/ui/src/i18n` | AD-26, story 21-4 |
 
@@ -94,8 +97,8 @@ Já funciona: a UI muda de escala e de arranjo no momento em que a janela muda, 
 
 | Pri | Item |
 |---|---|
-| P1 | Rodar o teste de aceitação do FR-50 em **todas** as telas (Início, Caixa, Tática, Partidas, Competições, Técnicos, Seleção, Carreira, Configurações, propostas, pós-jogo, fim de temporada). |
-| P1 | Arranjo para janelas abaixo de 960×600 e para celular (360×640): barra de navegação inferior, tabelas como cartões. Hoje a janela não encolhe abaixo de 960×600. |
+| P1 | Teste do FR-50 nas telas que faltam: propostas, pós-jogo e fim de temporada. As 13 telas da barra lateral (Início, Caixa, Calendário, Elenco, Tática, Partidas, Clubes, Competições, Técnicos, Seleção, Carreira, Configurações, Saves) foram conferidas em 1000×620 e 1900×1000 com `r:LxA` em 15/12/2026; o espaçamento da barra lateral foi reduzido para "Salvar e sair" caber. |
+| P1 | Arranjo para janelas abaixo de 960×600 e para celular (360×640): barra de navegação inferior, tabelas como cartões. Hoje a janela não encolhe abaixo de 960×600. **Aguarda a decisão da seção 4** (alvo web/celular com Bevy): o arranjo de celular só tem onde rodar depois dela. |
 | P2 | Troca de monitor com escala diferente: o código usa largura lógica e deve se adaptar, mas não foi testado com dois monitores reais. |
 | P2 | Ao vivo compacto: acesso à classificação ao vivo, e narração sem a última linha cortada pela borda do cartão. |
 
@@ -140,6 +143,8 @@ Hoje só são disputados os campeonatos estaduais, as Séries A a D, a Copa do B
 
 Ordem que o PRD implica: épico 13 → épico 11 → épico 18 → épicos 19 e 20.
 
+Caminho levantado para o épico 13 (não iniciado): gerar os clubes sul-americanos no core, no mesmo ponto e com o mesmo padrão de `generate_foreign_based_players` (chamado em `uaifoot_pack::instantiate_sim_state`, stream `SystemTag::GeracaoInicial`); criar em `uaifoot_rules::EntrySource` uma fonte para `world.vagas_continentais` (grupos, prévia, Sul-Americana) e outra para os estrangeiros sorteados na virada; declarar Libertadores, Sul-Americana e Recopa no pack com as fases `Groups` e mata-mata já existentes. Exige subir o `FORMAT_VERSION` do save e regenerar o dourado.
+
 ---
 
 ## 3. Dados e release
@@ -153,6 +158,36 @@ Ordem que o PRD implica: épico 13 → épico 11 → épico 18 → épicos 19 e 
 
 - **Alvo web e celular com Bevy** (AD-29, "Aberto"): wasm do Bevy ou manter o `uaifoot-web` só para o motor? O PRD (FR-17) pede web e celular.
 - **Protocolo `GameClient` (AD-5):** com o fim do `app/`, decidir se ele continua como contrato (para web) ou é aposentado.
+
+- **Vários técnicos humanos no mesmo save** (revezamento local, como no Brasfoot): incluir como requisito futuro ou registrar como não objetivo no PRD? O PRD só exclui multiplayer online.
+
+## 4.1 Vindo da comparação com o Brasfoot (`Docs/comparacao-referencias.md`)
+
+Já registrado no planejamento em 15/12/2026:
+- PRD v1.1.0: corrigido o número "224 países e 8.396 clubes" e criados os FR-51 a FR-56.
+- `epics.md`: critérios da 17.2 (hash da base, cadeia de patches, relatório de cobertura) e da 17.3 (formatos completos de `.cfg`/`.ces`, `vid`, `tid`, `hash`, força por divisão e país, todos os erros no resumo); 17.4 reescrita.
+
+Falta criar stories e implementar:
+
+| Pri | Item | Ref. | Encaixe |
+|---|---|---|---|
+| P1 | Importador de base: falta I1/I2 (mapear os 23 campos do `.cfg` e o `.ces` para `CompetitionDef`) e I5 (força pelos insumos divisão e força do país). I3, I4, I6 e I7 feitos. | story 17.3 | épico 17 |
+| P2 | Competições opcionais por save no Novo jogo | FR-51 | com a story 18.1 |
+| P2 | Empréstimo bancário | FR-52 | com a story 10.8 |
+| P2 | Candidatar-se a vagas abertas | FR-53 | épico 14 |
+| P2 | Histórico de confrontos no pré-jogo e ranking de assistências | FR-54 | UI + story 8.3 |
+| P3 | Áudio mínimo com volume e opção de desligar | FR-55 | Configurações |
+| P3 | Treino delegado ao auxiliar e renovação automática de contratos | FR-56 | épicos 10 e 11 |
+| P1 | Campo 2D fiel à escalação: discos pela formação e postura da Tática, lance no lugar coerente com a função (lateral não chuta do centro da área), passes por setores vizinhos até o autor, regras visíveis | FR-64, FR-49 | `game/src/pitch.rs` (+ assistência no evento de gol, opcional, no `core`) |
+| P2 | Patrimônio do técnico: salário e bônus creditados por mês; pagam cursos de licença (sempre o técnico), taxa anual da licença enquanto empregado e multa rescisória | FR-57 | épico 14 |
+| P2 | Ranking de seleções (potes dos sorteios) | FR-59 | épico 5 |
+| P3 | Pênalti interativo na disputa ao vivo | FR-58 | UI ao vivo |
+| P3 | Torneio amistoso criado pelo usuário | FR-60 | story 10.6 |
+| P3 | Multar jogador | FR-61 | épicos 10 e 11 (FR-26, FR-30) |
+| P3 | Aposentar jogador com sucessor | FR-62 | story 10.2 |
+| P3 | Status de estrela | FR-63 | épico 11 (FR-30) |
+
+Story 17.4 (save do Brasfoot) passou a experimental, depois do 1.0.0 (decisão de 15/12/2026).
 
 ## 5. Limpeza final
 

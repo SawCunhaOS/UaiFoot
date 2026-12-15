@@ -124,20 +124,20 @@ development_status:
   7-6-pré-jogo: done
   7-7-tela-da-rodada-ao-vivo: done
   7-8-substituições-intervalo-e-preleção: done
-  7-9-pós-jogo-com-notas-e-cálculo: ready-for-dev
+  7-9-pós-jogo-com-notas-e-cálculo: done
   7-10-jornada-uj-2-de-ponta-a-ponta: ready-for-dev
   epic-7-retrospective: optional
 
-  epic-8: backlog
+  epic-8: in-progress
   8-0-adequação-e-modernização-da-ui-ux: ready-for-dev
   8-1-tabela-de-dados-avançada: ready-for-dev
   8-2-competições-tabelas-zonas-e-artilharia: ready-for-dev
   8-3-competições-grupos-chaves-e-seleção-da-rodada: ready-for-dev
-  8-4-clubes-e-ficha-do-clube: ready-for-dev
+  8-4-clubes-e-ficha-do-clube: done
   8-5-técnicos-e-ranking: ready-for-dev
   8-6-carreira: ready-for-dev
   8-7-seleção-progresso-e-convocação: ready-for-dev
-  8-8-busca-global: ready-for-dev
+  8-8-busca-global: done
   8-9-feed-e-ticker: ready-for-dev
   8-10-jornada-uj-4-e-regra-dos-2-cliques: ready-for-dev
   epic-8-retrospective: optional
@@ -152,9 +152,9 @@ development_status:
   9-7-fechamento-do-marco-0-1: ready-for-dev
   epic-9-retrospective: optional
 
-  epic-10: backlog
-  10-1-evolução-por-idade-e-potencial: ready-for-dev
-  10-2-aposentadoria-e-regens: ready-for-dev
+  epic-10: in-progress
+  10-1-evolução-por-idade-e-potencial: done
+  10-2-aposentadoria-e-regens: done
   10-3-lesões-por-condição-e-sequência: ready-for-dev
   10-4-treinos: ready-for-dev
   10-5-base-sub-21: ready-for-dev
@@ -212,9 +212,9 @@ development_status:
   15-6-fechamento-do-1-0-0: ready-for-dev
   epic-15-retrospective: optional
 
-  epic-16: backlog
-  16-1-tela-inicial-unificada: ready-for-dev
-  16-2-gerenciador-de-saves-dedicado: ready-for-dev
+  epic-16: in-progress
+  16-1-tela-inicial-unificada: done
+  16-2-gerenciador-de-saves-dedicado: done
   16-3-seletor-de-packs-e-fechamento-do-marco-0-6: ready-for-dev
   epic-16-retrospective: optional
 
@@ -239,9 +239,9 @@ development_status:
   19-3-fechamento-da-v1-1-0: ready-for-dev
   epic-19-retrospective: optional
 
-  epic-20: backlog
+  epic-20: in-progress
   20-1-continentais-europa-e-demais-confederacoes: ready-for-dev
-  20-2-classificacao-ao-vivo-live-table: ready-for-dev
+  20-2-classificacao-ao-vivo-live-table: done
   20-3-presets-dificuldade-modo-overhaul: ready-for-dev
   20-4-rivalidades-e-classicos: ready-for-dev
   20-5-campo-2d-leve-ao-vivo: ready-for-dev

@@ -1,0 +1,798 @@
+//! Ponta a ponta do importador do Brasfoot com fixtures sinteticas: gera uma
+//! base falsa em Java serialization (`.ban`, `.cfg`, `.ces`, com casos de borda
+//! e arquivos corrompidos), importa pelo binario, valida o pack, aplica um patch
+//! de exemplo e valida de novo.
+//!
+//! Rodar: `cargo test -p data-builder --test brasfoot_fixtures`.
+//! As fixtures ficam em `target/tmp/brasfoot-fixtures/<teste>/base` para rodar
+//! `data-builder inspect --input ...` nelas a mao. Lacunas conhecidas (I1, I2,
+//! I5 e o resto da 17.2) estao em testes `#[ignore]` com o motivo.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use anyhow::{Context, Result, bail, ensure};
+use serde_json::Value;
+use uaifoot_pack::{Files, MAX_UNPACKED_BYTES, archive, build, load_bytes};
+
+// ---------------------------------------------------------------------------
+// Escritor minimo de Java Object Serialization v5 (o inverso de `java_ser.rs`)
+// ---------------------------------------------------------------------------
+
+enum J {
+    I(i32),
+    Z(bool),
+    S(String),
+    Bools(Vec<bool>),
+    Ints(Vec<i32>),
+    List(Vec<Obj>),
+}
+
+struct Obj {
+    class: &'static str,
+    fields: Vec<(&'static str, J)>,
+}
+
+fn s(v: &str) -> J {
+    J::S(v.to_owned())
+}
+
+struct Writer {
+    out: Vec<u8>,
+    next_handle: i32,
+    classes: BTreeMap<String, i32>,
+}
+
+impl Writer {
+    fn new() -> Self {
+        Self {
+            out: vec![0xAC, 0xED, 0x00, 0x05],
+            next_handle: 0,
+            classes: BTreeMap::new(),
+        }
+    }
+
+    fn handle(&mut self) -> i32 {
+        let h = 0x007E_0000 + self.next_handle;
+        self.next_handle += 1;
+        h
+    }
+
+    fn utf(&mut self, text: &str) {
+        let len = u16::try_from(text.len()).unwrap_or(u16::MAX);
+        self.out.extend_from_slice(&len.to_be_bytes());
+        self.out.extend_from_slice(text.as_bytes());
+    }
+
+    fn string(&mut self, text: &str) {
+        self.out.push(0x74);
+        self.utf(text);
+        self.handle();
+    }
+
+    /// Descritor novo na primeira vez, `TC_REFERENCE` nas seguintes (como o Java).
+    fn class_desc(&mut self, name: &str, flags: u8, fields: &[(char, &str, Option<&str>)]) {
+        if let Some(&h) = self.classes.get(name) {
+            self.out.push(0x71);
+            self.out.extend_from_slice(&h.to_be_bytes());
+            return;
+        }
+        self.out.push(0x72);
+        self.utf(name);
+        self.out.extend_from_slice(&[0; 8]); // serialVersionUID
+        let h = self.handle();
+        self.classes.insert(name.to_owned(), h);
+        self.out.push(flags);
+        let count = u16::try_from(fields.len()).unwrap_or(u16::MAX);
+        self.out.extend_from_slice(&count.to_be_bytes());
+        for &(code, fname, class_name) in fields {
+            self.out.push(code as u8);
+            self.utf(fname);
+            if let Some(cn) = class_name {
+                self.string(cn);
+            }
+        }
+        self.out.push(0x78); // fim das anotacoes
+        self.out.push(0x70); // sem superclasse serializavel
+    }
+
+    fn object(&mut self, obj: &Obj) {
+        // o Java ordena: primitivos antes, depois por nome
+        let mut fields: Vec<&(&str, J)> = obj.fields.iter().collect();
+        fields.sort_by_key(|(name, v)| (!matches!(v, J::I(_) | J::Z(_)), *name));
+        let descs: Vec<(char, &str, Option<&str>)> = fields
+            .iter()
+            .map(|(name, v)| match v {
+                J::I(_) => ('I', *name, None),
+                J::Z(_) => ('Z', *name, None),
+                J::S(_) => ('L', *name, Some("Ljava/lang/String;")),
+                J::List(_) => ('L', *name, Some("Ljava/util/ArrayList;")),
+                J::Bools(_) => ('[', *name, Some("[Z")),
+                J::Ints(_) => ('[', *name, Some("[I")),
+            })
+            .collect();
+        self.out.push(0x73);
+        self.class_desc(obj.class, 0x02, &descs);
+        self.handle();
+        for (_, v) in fields {
+            self.value(v);
+        }
+    }
+
+    fn value(&mut self, v: &J) {
+        match v {
+            J::I(n) => self.out.extend_from_slice(&n.to_be_bytes()),
+            J::Z(b) => self.out.push(u8::from(*b)),
+            J::S(text) => self.string(text),
+            J::Bools(items) => {
+                self.array_header("[Z", items.len());
+                self.out.extend(items.iter().map(|&b| u8::from(b)));
+            }
+            J::Ints(items) => {
+                self.array_header("[I", items.len());
+                for n in items {
+                    self.out.extend_from_slice(&n.to_be_bytes());
+                }
+            }
+            J::List(items) => {
+                // ArrayList: campo `size` e writeObject (capacidade em bloco + itens)
+                self.out.push(0x73);
+                self.class_desc("java.util.ArrayList", 0x03, &[('I', "size", None)]);
+                self.handle();
+                let len = i32::try_from(items.len()).unwrap_or(i32::MAX);
+                self.out.extend_from_slice(&len.to_be_bytes());
+                self.out.extend_from_slice(&[0x77, 4]);
+                self.out.extend_from_slice(&len.to_be_bytes());
+                for item in items {
+                    self.object(item);
+                }
+                self.out.push(0x78);
+            }
+        }
+    }
+
+    fn array_header(&mut self, class: &str, len: usize) {
+        self.out.push(0x75);
+        self.class_desc(class, 0x02, &[]);
+        self.handle();
+        let len = i32::try_from(len).unwrap_or(i32::MAX);
+        self.out.extend_from_slice(&len.to_be_bytes());
+    }
+}
+
+fn serialize(root: &Obj) -> Vec<u8> {
+    let mut w = Writer::new();
+    w.object(root);
+    w.out
+}
+
+// ---------------------------------------------------------------------------
+// Modelo da base sintetica
+// ---------------------------------------------------------------------------
+
+const BRA: i32 = 29;
+const SMR: i32 = 170;
+const MG: i32 = 11;
+const SP: i32 = 25;
+
+#[derive(Clone)]
+struct P {
+    nome: String,
+    pais: i32,
+    idade: i32,
+    posicao: i32,
+    status: i32,
+    estrela: bool,
+    hash: i32,
+    tid: i32,
+}
+
+struct T {
+    file: &'static str,
+    nome: &'static str,
+    pais: i32,
+    estado: i32,
+    nivel: i32,
+    vid: i32,
+    jogadores: Vec<P>,
+    juniores: Vec<P>,
+}
+
+fn player(p: &P) -> Obj {
+    Obj {
+        class: "e.g",
+        fields: vec![
+            ("a", s(&p.nome)),
+            ("aid", J::I(0)),
+            ("b", J::Z(p.estrela)),
+            ("c", J::I(p.pais)),
+            ("d", J::I(p.idade)),
+            ("e", J::I(p.posicao)),
+            ("f", J::I(p.status)),
+            ("g", J::I(if p.posicao == 0 { 2 } else { 11 })),
+            ("h", J::I(if p.posicao == 0 { 0 } else { 12 })),
+            ("hash", J::I(p.hash)),
+            ("i", J::I(0)),
+            ("j", J::Z(false)),
+            ("sid", J::I(0)),
+            ("tid", J::I(p.tid)),
+        ],
+    }
+}
+
+fn team(t: &T) -> Obj {
+    let valid = t.jogadores.iter().filter(|p| p.posicao == 0).count() >= 1
+        && t.jogadores.iter().filter(|p| p.posicao != 0).count() >= 11;
+    Obj {
+        class: "e.t",
+        fields: vec![
+            ("a", J::I(t.pais)),
+            ("aid", J::I(0)),
+            ("b", J::I(t.estado)),
+            ("c", J::I(t.nivel)),
+            ("g", J::I(20_000)),
+            ("i", J::I(t.pais)),
+            ("id", J::I(0)),
+            ("n", J::I(2)),
+            ("o", J::I(1)),
+            ("sid", J::I(0)),
+            ("tid", J::I(0)),
+            ("valid", J::Z(valid)),
+            ("vid", J::I(t.vid)),
+            ("cor1", s("#003366")),
+            ("cor2", s("#FFFFFF")),
+            ("d", s(t.file)),
+            ("e", s(t.nome)),
+            ("f", s(&format!("Estadio {}", t.nome))),
+            ("h", s("Tecnico Ficticio")),
+            ("l", J::List(t.jogadores.iter().map(player).collect())),
+            ("m", J::List(t.juniores.iter().map(player).collect())),
+        ],
+    }
+}
+
+/// Elenco minimo valido no Brasfoot: 1 goleiro e 11 de linha (2/4/3/2... por posicao).
+/// `tid` = `base + i`; `base` 0 deixa todos sem id.
+fn squad(pais: i32, base: i32) -> Vec<P> {
+    let positions = [0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4];
+    positions
+        .iter()
+        .zip(1..)
+        .map(|(&posicao, i)| P {
+            nome: format!("Jogador {base} {i}"),
+            pais,
+            idade: 30,
+            posicao,
+            status: 1,
+            estrela: false,
+            hash: 5,
+            tid: if base == 0 { 0 } else { base + i },
+        })
+        .collect()
+}
+
+fn juniors(pais: i32) -> Vec<P> {
+    squad(pais, 0)
+        .into_iter()
+        .take(3)
+        .map(|p| P { idade: 17, ..p })
+        .collect()
+}
+
+fn league(pais: i32, divisao: i32, nome: &str, n_times: i32, formula: i32, n_grupos: i32) -> Obj {
+    Obj {
+        class: "est.ConfigLigaType",
+        fields: vec![
+            ("classificaPeloGeral", J::Z(false)),
+            ("desempate", J::I(0)),
+            ("divisao", J::I(divisao)),
+            ("doisTurnos", J::Z(true)),
+            ("formula", J::I(formula)),
+            ("nGrupos", J::I(n_grupos)),
+            ("nRebaixados", J::I(1)),
+            ("nTimes", J::I(n_times)),
+            ("pais", J::I(pais)),
+            ("valido", J::Z(true)),
+            ("versaoArquivo", J::I(1)),
+            ("nome", s(nome)),
+            ("nomeDivisao", s(&format!("Divisao {divisao}"))),
+            ("duasVoltasMataMata", J::Bools(vec![true, false])),
+        ],
+    }
+}
+
+fn cfg(ligas: Vec<Obj>) -> Vec<u8> {
+    serialize(&Obj {
+        class: "est.ArrayLigaType",
+        fields: vec![("a", J::List(ligas))],
+    })
+}
+
+fn ces(id: i32) -> Vec<u8> {
+    serialize(&Obj {
+        class: "est.ArrayLigaEType",
+        fields: vec![(
+            "a",
+            J::List(vec![Obj {
+                class: "est.ConfigEstadualType",
+                fields: vec![
+                    ("desempate", J::I(0)),
+                    ("divisao", J::I(1)),
+                    ("formula", J::I(1)),
+                    ("id", J::I(id)),
+                    ("nRebaixados", J::I(2)),
+                    ("finaisIdaVolta", J::Ints(vec![1, 1])),
+                ],
+            }]),
+        )],
+    })
+}
+
+/// Escreve a base sintetica em `<dir>/base` e devolve esse caminho.
+///
+/// - BRA (2 divisoes de 4) e SMR (1 divisao de 2), com campos extras do `.cfg` (I1);
+/// - estaduais MG e SP (`.ces` com array de inteiros);
+/// - 8 clubes validos no BRA, 2 no SMR com o mesmo nivel do mais forte do BRA (I5);
+/// - bordas: `vid` 184, elenco sem goleiro, `tid` repetido/zero e `hash` 0;
+/// - corrompidos: assinatura errada, `.ban` truncado, raiz que nao e objeto,
+///   `.cfg` lixo e `.ces` truncado.
+fn write_base(dir: &Path) -> Result<PathBuf> {
+    let base = dir.join("base");
+    if base.exists() {
+        fs::remove_dir_all(&base)?;
+    }
+    for sub in ["teams", "conf_ligas_nacionais", "conf_estadual"] {
+        fs::create_dir_all(base.join(sub))?;
+    }
+    let ligas = base.join("conf_ligas_nacionais");
+    fs::write(
+        ligas.join("BRA.cfg"),
+        cfg(vec![
+            league(BRA, 1, "Brasil", 4, 0, 0),
+            league(BRA, 2, "Brasil", 4, 0, 0),
+        ]),
+    )?;
+    // formula de grupos + mata-mata: o importador ainda nao sabe representar (I1)
+    fs::write(
+        ligas.join("SMR.cfg"),
+        cfg(vec![league(SMR, 1, "San Marino", 2, 3, 2)]),
+    )?;
+    fs::write(ligas.join("XXX.cfg"), b"isto nao e java")?;
+    let estadual = base.join("conf_estadual");
+    fs::write(estadual.join("MG.ces"), ces(MG))?;
+    fs::write(estadual.join("SP.ces"), ces(SP))?;
+    let sp = ces(SP);
+    fs::write(estadual.join("ZZ.ces"), &sp[..sp.len() / 2])?;
+
+    const NOMES: [&str; 8] = [
+        "Atletico Ficticio",
+        "Cruzeiro Ficticio",
+        "Santos Ficticio",
+        "Gremio Ficticio",
+        "Bahia Ficticio",
+        "Ceara Ficticio",
+        "Goias Ficticio",
+        "Parana Ficticio",
+    ];
+    const FILES: [&str; 8] = [
+        "bra1", "bra2", "bra3", "bra4", "bra5", "bra6", "bra7", "bra8",
+    ];
+    let mut teams = Vec::new();
+    for (k, (file, nome)) in (1..).zip(FILES.iter().zip(NOMES)) {
+        let mut jogadores = squad(BRA, k * 100);
+        if k == 1 {
+            // I6: mesmo jogador com `hash` 10 e com `hash` 0 (desconhecido)
+            jogadores[10].hash = 10;
+            jogadores[11].hash = 0;
+            jogadores[1].estrela = true;
+        }
+        teams.push(T {
+            file,
+            nome,
+            pais: BRA,
+            estado: if k % 2 == 0 { SP } else { MG },
+            nivel: 21 - k,
+            vid: 185,
+            jogadores,
+            juniores: juniors(BRA),
+        });
+    }
+    for (k, file) in [(1, "smr1"), (2, "smr2")] {
+        let mut jogadores = squad(SMR, 9000 + k * 100);
+        jogadores[1].estrela = k == 1;
+        teams.push(T {
+            file,
+            nome: if k == 1 {
+                "Tre Fiori Ficticio"
+            } else {
+                "Murata Ficticio"
+            },
+            pais: SMR,
+            estado: 0,
+            nivel: 20,
+            vid: 185,
+            jogadores,
+            juniores: juniors(SMR),
+        });
+    }
+    teams.push(T {
+        file: "versao_velha",
+        nome: "Versao Velha FC",
+        pais: BRA,
+        estado: MG,
+        nivel: 5,
+        vid: 184,
+        jogadores: squad(BRA, 2000),
+        juniores: juniors(BRA),
+    });
+    teams.push(T {
+        file: "sem_goleiro",
+        nome: "Sem Goleiro FC",
+        pais: BRA,
+        estado: SP,
+        nivel: 4,
+        vid: 185,
+        jogadores: squad(BRA, 3000)
+            .into_iter()
+            .filter(|p| p.posicao != 0)
+            .take(9)
+            .collect(),
+        juniores: Vec::new(),
+    });
+    // `tid` repetidos do bra1 e `tid` 0: caem na sequencia `j<n>`
+    let mut repetidos = squad(BRA, 100);
+    repetidos[0].tid = 0;
+    for p in &mut repetidos {
+        p.hash = 0;
+    }
+    teams.push(T {
+        file: "tid_repetido",
+        nome: "Tid Repetido FC",
+        pais: BRA,
+        estado: MG,
+        nivel: 3,
+        vid: 185,
+        jogadores: repetidos,
+        juniores: juniors(BRA),
+    });
+
+    let dir_teams = base.join("teams");
+    for t in &teams {
+        fs::write(
+            dir_teams.join(format!("{}.ban", t.file)),
+            serialize(&team(t)),
+        )?;
+    }
+    let valid = serialize(&team(&teams[0]));
+    fs::write(dir_teams.join("truncado.ban"), &valid[..valid.len() / 2])?;
+    fs::write(dir_teams.join("assinatura.ban"), b"\xE8\xCC\x00\x05lixo")?;
+    let mut raiz_string = Writer::new();
+    raiz_string.string("nao sou um time");
+    fs::write(dir_teams.join("raiz_string.ban"), raiz_string.out)?;
+    Ok(base)
+}
+
+// ---------------------------------------------------------------------------
+// Utilitarios
+// ---------------------------------------------------------------------------
+
+fn workdir(name: &str) -> Result<PathBuf> {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("brasfoot-fixtures")
+        .join(name);
+    fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
+fn data_builder(args: &[&str]) -> Result<String> {
+    let out = Command::new(env!("CARGO_BIN_EXE_data-builder"))
+        .args(args)
+        .output()?;
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    if !out.status.success() {
+        bail!(
+            "data-builder {args:?} falhou:\n{stdout}\n{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    Ok(stdout)
+}
+
+fn path_str(p: &Path) -> Result<&str> {
+    p.to_str().context("caminho nao e UTF-8")
+}
+
+/// Gera a base, importa (com `--dump-dir`) e devolve `(saida do import, .uaipack, dump)`.
+fn import(name: &str) -> Result<(String, Vec<u8>, PathBuf)> {
+    let dir = workdir(name)?;
+    let base = write_base(&dir)?;
+    let pack = dir.join("base.uaipack");
+    let dump = dir.join("dump");
+    if dump.exists() {
+        fs::remove_dir_all(&dump)?;
+    }
+    let out = data_builder(&[
+        "brasfoot",
+        "--input",
+        path_str(&base)?,
+        "--output",
+        path_str(&pack)?,
+        "--dump-dir",
+        path_str(&dump)?,
+    ])?;
+    Ok((out, fs::read(&pack)?, dump))
+}
+
+fn club_json(files: &Files, id: &str) -> Result<Value> {
+    let raw = files
+        .get(&format!("clubes/{id}.json"))
+        .with_context(|| format!("clube {id} ausente"))?;
+    Ok(serde_json::from_slice(raw)?)
+}
+
+fn players(club: &Value) -> Vec<&Value> {
+    club["profissionais"]
+        .as_array()
+        .map(|v| v.iter().collect())
+        .unwrap_or_default()
+}
+
+fn find_player<'a>(club: &'a Value, id: &str) -> Option<&'a Value> {
+    players(club).into_iter().find(|p| p["id"] == id)
+}
+
+fn attr_sum(v: &Value) -> i64 {
+    match v {
+        Value::Number(n) => n.as_i64().unwrap_or(0),
+        Value::Object(m) => m.values().map(attr_sum).sum(),
+        Value::Array(a) => a.iter().map(attr_sum).sum(),
+        _ => 0,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Ponta a ponta: gerar -> importar -> validar -> patch -> validar
+// ---------------------------------------------------------------------------
+
+#[test]
+fn inspect_reporta_corrompidos_e_avisos() -> Result<()> {
+    let dir = workdir("inspect")?;
+    let base = write_base(&dir)?;
+    let out = data_builder(&["inspect", "--input", path_str(&base)?])?;
+    ensure!(out.contains("Paises (.cfg):      2"), "{out}");
+    ensure!(out.contains("Estados (.ces):     2"), "{out}");
+    ensure!(out.contains("Clubes (.ban):      13"), "{out}");
+    // I3: `.ban`, `.cfg` e `.ces` com erro aparecem no relatorio
+    ensure!(out.contains("Arquivos ignorados: 5"), "{out}");
+    for file in [
+        "assinatura.ban",
+        "truncado.ban",
+        "raiz_string.ban",
+        "XXX.cfg",
+        "ZZ.ces",
+    ] {
+        ensure!(
+            out.contains(&format!("{file}:")),
+            "{file} fora do relatorio:\n{out}"
+        );
+    }
+    // I4: `vid` != 185 e elenco invalido geram aviso
+    ensure!(out.contains("versao_velha.ban: versao 184"), "{out}");
+    ensure!(
+        out.contains("sem_goleiro.ban: elenco invalido: 0 goleiro(s) e 9 de linha"),
+        "{out}"
+    );
+    ensure!(!out.contains("bra1.ban: elenco invalido"), "{out}");
+    Ok(())
+}
+
+#[test]
+fn importa_valida_e_aplica_patch() -> Result<()> {
+    let (out, base_bytes, _) = import("e2e")?;
+    // I3/I4 tambem no resumo da importacao
+    ensure!(out.contains("Arquivos ignorados: 5"), "{out}");
+    ensure!(out.contains("Avisos:             2"), "{out}");
+
+    // Validar: o pack carrega e passa no validador
+    let pack = load_bytes(&base_bytes)?;
+    ensure!(pack.competicoes.len() == 3, "{:?}", pack.competicoes.keys());
+    ensure!(pack.competicoes.contains_key("bra-div-1"));
+    ensure!(pack.competicoes.contains_key("bra-div-2"));
+    ensure!(pack.competicoes.contains_key("smr-div-1"));
+    // I10: sem PNG na base, escudo e camisa padrao sao gerados
+    ensure!(pack.escudo("bra1").is_some() && pack.camisa("bra1", 1).is_some());
+
+    let files = archive::read(&base_bytes, MAX_UNPACKED_BYTES)?;
+    let clubes = files.keys().filter(|k| k.starts_with("clubes/")).count();
+    ensure!(clubes == 13, "clubes: {clubes}");
+
+    // I7: `tid` vira id estavel; repetido ou 0 cai na sequencia
+    let bra1 = club_json(&files, "bra1")?;
+    ensure!(find_player(&bra1, "bf101").is_some(), "bf101 ausente");
+    let repetido = club_json(&files, "tid-repetido")?;
+    ensure!(
+        players(&repetido)
+            .iter()
+            .filter(|p| p["id"].as_str().is_some_and(|id| id.starts_with('j')))
+            .count()
+            >= 12,
+        "tid repetido/0 deveria virar j<seq>"
+    );
+
+    // I6: `hash` 10 eleva o potencial; `hash` 0 fica so na estimativa
+    let alto = find_player(&bra1, "bf111").context("bf111")?["potencial"]
+        .as_i64()
+        .unwrap_or(0);
+    let zero = find_player(&bra1, "bf112").context("bf112")?["potencial"]
+        .as_i64()
+        .unwrap_or(0);
+    ensure!(
+        alto >= 95 && zero < alto,
+        "potencial hash10={alto} hash0={zero}"
+    );
+
+    // I4: elenco sem goleiro e completado e o pack segue valido
+    let sem_gol = club_json(&files, "sem-goleiro")?;
+    ensure!(players(&sem_gol).len() >= 23);
+
+    // Deterministico: importar de novo da os mesmos bytes
+    let (_, again, _) = import("e2e-bis")?;
+    ensure!(again == base_bytes, "importacao nao deterministica");
+
+    // Patch de exemplo (referencia da 17.2): troca dos goleiros bf101 <-> bf201
+    let patched = apply_swap_patch(&base_bytes, ("bra1", "bf101"), ("bra2", "bf201"))?;
+    let novo = load_bytes(&patched)?;
+    ensure!(
+        novo.manifest.pack_id != pack.manifest.pack_id,
+        "pack_id igual"
+    );
+    let pfiles = archive::read(&patched, MAX_UNPACKED_BYTES)?;
+    ensure!(find_player(&club_json(&pfiles, "bra2")?, "bf101").is_some());
+    ensure!(find_player(&club_json(&pfiles, "bra1")?, "bf201").is_some());
+    ensure!(find_player(&club_json(&pfiles, "bra1")?, "bf101").is_none());
+    // base intacta e patch deterministico
+    ensure!(load_bytes(&base_bytes)?.manifest.pack_id == pack.manifest.pack_id);
+    ensure!(apply_swap_patch(&base_bytes, ("bra1", "bf101"), ("bra2", "bf201"))? == patched);
+    Ok(())
+}
+
+/// Patch minimo feito a mao: desempacota, troca dois jogadores de clube e
+/// reempacota pelo `build` (que valida e recalcula o `pack_id`).
+fn apply_swap_patch(base: &[u8], a: (&str, &str), b: (&str, &str)) -> Result<Vec<u8>> {
+    let mut files = archive::read(base, MAX_UNPACKED_BYTES)?;
+    let mut club_a = club_json(&files, a.0)?;
+    let mut club_b = club_json(&files, b.0)?;
+    let pa = take_player(&mut club_a, a.1)?;
+    let pb = take_player(&mut club_b, b.1)?;
+    push_player(&mut club_a, pb)?;
+    push_player(&mut club_b, pa)?;
+    files.insert(format!("clubes/{}.json", a.0), serde_json::to_vec(&club_a)?);
+    files.insert(format!("clubes/{}.json", b.0), serde_json::to_vec(&club_b)?);
+    let (bytes, _) = build(&files)?;
+    Ok(bytes)
+}
+
+fn take_player(club: &mut Value, id: &str) -> Result<Value> {
+    let list = club["profissionais"]
+        .as_array_mut()
+        .context("sem profissionais")?;
+    let at = list
+        .iter()
+        .position(|p| p["id"] == id)
+        .with_context(|| format!("{id} nao esta no clube"))?;
+    Ok(list.remove(at))
+}
+
+fn push_player(club: &mut Value, p: Value) -> Result<()> {
+    club["profissionais"]
+        .as_array_mut()
+        .context("sem profissionais")?
+        .push(p);
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Lacunas conhecidas (Docs/comparacao-referencias.md §4 e story 17.2)
+// ---------------------------------------------------------------------------
+
+#[test]
+#[ignore = "I1: so 7 dos 23 campos do .cfg sao lidos; formula/grupos/mata-mata nao viram fases nem aviso de 'formato simplificado'"]
+fn i1_cfg_completo_vira_fases_ou_aviso() -> Result<()> {
+    let (out, bytes, _) = import("i1")?;
+    let pack = load_bytes(&bytes)?;
+    let smr = pack.competicoes.get("smr-div-1").context("smr-div-1")?;
+    ensure!(
+        !smr.fases.is_empty() || out.contains("formato simplificado"),
+        "formula de grupos do SMR.cfg foi descartada em silencio"
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "I2: o .ces so vira id -> UF; nenhum estadual e gerado"]
+fn i2_ces_gera_estaduais() -> Result<()> {
+    let (_, bytes, _) = import("i2")?;
+    let pack = load_bytes(&bytes)?;
+    ensure!(
+        pack.competicoes.values().any(|c| c.estado.is_some()),
+        "nenhuma competicao estadual a partir de MG.ces/SP.ces"
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "I5: a forca usa so o nivel do clube; divisao e forca do pais nao entram"]
+fn i5_forca_do_pais_pesa() -> Result<()> {
+    let (_, bytes, _) = import("i5")?;
+    let files = archive::read(&bytes, MAX_UNPACKED_BYTES)?;
+    // bra1 e smr1 tem o mesmo nivel (20) e o mesmo jogador estrela na posicao 1
+    let bra =
+        attr_sum(&find_player(&club_json(&files, "bra1")?, "bf102").context("bf102")?["atributos"]);
+    let smr = attr_sum(
+        &find_player(&club_json(&files, "smr1")?, "bf9102").context("bf9102")?["atributos"],
+    );
+    ensure!(
+        bra > smr,
+        "mesmo nivel em pais fraco deveria sair mais fraco: bra={bra} smr={smr}"
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "17.2: `data-builder patch` nao existe (sem hash da base, cadeia nem report.json)"]
+fn patch_pelo_data_builder() -> Result<()> {
+    let (_, _, dump) = import("patch-cli")?;
+    let base = workdir("patch-cli")?.join("base.uaipack");
+    let out = workdir("patch-cli")?.join("patched.uaipack");
+    data_builder(&[
+        "patch",
+        "--base",
+        path_str(&base)?,
+        "--patch",
+        path_str(&dump)?,
+        "--output",
+        path_str(&out)?,
+    ])?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "17.2: `export-csv`/`import-csv` (e `uaifoot pack unpack`) nao existem"]
+fn csv_ida_e_volta() -> Result<()> {
+    import("csv")?;
+    let dir = workdir("csv")?;
+    let pack = dir.join("base.uaipack");
+    let csv = dir.join("csv");
+    data_builder(&["export-csv", path_str(&pack)?, path_str(&csv)?])?;
+    data_builder(&[
+        "import-csv",
+        path_str(&csv)?,
+        path_str(&dir.join("csv.uaipack"))?,
+    ])?;
+    Ok(())
+}
+
+/// Base real do usuario: `UAIFOOT_BRASFOOT_DIR=~/Downloads/AP cargo test -p
+/// data-builder --test brasfoot_fixtures -- --ignored base_real`.
+#[test]
+#[ignore = "precisa de uma instalacao do Brasfoot em UAIFOOT_BRASFOOT_DIR"]
+fn base_real_do_usuario() -> Result<()> {
+    let input = std::env::var("UAIFOOT_BRASFOOT_DIR").context("defina UAIFOOT_BRASFOOT_DIR")?;
+    let paises = std::env::var("UAIFOOT_BRASFOOT_PAISES").unwrap_or_else(|_| "BRA".to_owned());
+    let out = workdir("real")?.join("real.uaipack");
+    data_builder(&["inspect", "--input", &input])?;
+    data_builder(&[
+        "brasfoot",
+        "--input",
+        &input,
+        "--output",
+        path_str(&out)?,
+        "--countries",
+        &paises,
+        "--no-assets",
+    ])?;
+    load_bytes(&fs::read(&out)?)?;
+    Ok(())
+}

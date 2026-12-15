@@ -1,0 +1,463 @@
+//! Telas de navegacao pelo mundo e pelos arquivos: Saves (FR-20).
+
+use bevy::prelude::*;
+
+use super::{P, card_node, centered, kv, sized_card, spaced, title_mono};
+use crate::career;
+use crate::ui::{self, Fonts, Kind, body, button, label, overline, row, strong};
+use crate::{Action, Game, Screen};
+
+/// Saves: carregar, exportar, importar e excluir (story 16-2).
+pub fn saves(p: P, g: &Game, f: &Fonts) {
+    let list = career::list_saves();
+    let open = g.career.as_ref().map(|c| c.slot.as_str());
+    p.spawn(spaced(10)).with_children(|p| {
+        p.spawn(super::col_node(2)).with_children(|p| {
+            title_mono(p, f, "Saves");
+            label(
+                p,
+                f,
+                format!("{} save(s) em {}", list.len(), career::data_dir().display()),
+            );
+        });
+        p.spawn(row(8)).with_children(|p| {
+            button(p, f, Kind::Secondary, "Importar", Action::ImportSaves, None);
+            if g.career.is_none() {
+                let esc = Some((KeyCode::Escape, "Esc"));
+                button(p, f, Kind::Ghost, "Voltar", Action::Go(Screen::Title), esc);
+            }
+        });
+    });
+    label(
+        p,
+        f,
+        format!(
+            "Importar lê os arquivos .uaifoot de {} (cada um é validado antes de entrar na lista). \
+             Exportar copia o save para a mesma pasta. Cada save guarda uma cópia .bak do \
+             anterior, aberta sozinha se o arquivo principal estragar.",
+            career::exchange_dir().display()
+        ),
+    );
+    sized_card(p, card_node()).with_children(|p| {
+        if list.is_empty() {
+            label(p, f, "Nenhum save ainda. Comece um novo jogo.");
+        }
+        for (i, s) in list.iter().enumerate() {
+            let here = open == Some(s.slot.as_str());
+            p.spawn((
+                Node {
+                    padding: UiRect::axes(px(8), px(8)),
+                    border: UiRect::top(px(1)),
+                    ..spaced(10)
+                },
+                BorderColor::all(ui::BORDER.with_alpha(0.6)),
+            ))
+            .with_children(|p| {
+                p.spawn(Node {
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    ..super::col_node(2)
+                })
+                .with_children(|p| {
+                    p.spawn(row(8)).with_children(|p| {
+                        strong(p, f, format!("{} — {}", s.coach, s.club));
+                        if here {
+                            super::pill(p, f, "Aberto", ui::ACCENT);
+                        }
+                    });
+                    label(
+                        p,
+                        f,
+                        format!(
+                            "{} · pack {} · arquivo {}",
+                            s.date,
+                            s.pack.split('+').next().unwrap_or_default(),
+                            s.slot
+                        ),
+                    );
+                });
+                p.spawn(Node {
+                    flex_shrink: 0.0,
+                    ..row(6)
+                })
+                .with_children(|p| {
+                    if !here {
+                        let load = Action::LoadSave(s.slot.clone());
+                        let enter = (i == 0).then_some((KeyCode::Enter, "Enter"));
+                        button(p, f, Kind::Primary, "Carregar", load, enter);
+                    }
+                    let exp = Action::ExportSave(s.slot.clone());
+                    button(p, f, Kind::Chip, "Exportar", exp, None);
+                    if !here {
+                        let del = Action::AskDelete(s.slot.clone());
+                        button(p, f, Kind::Chip, "Excluir", del, None);
+                    }
+                });
+            });
+        }
+    });
+}
+
+/// Saves sem carreira aberta: a mesma lista, centrada, a partir do titulo.
+pub fn saves_standalone(p: P, g: &Game, f: &Fonts) {
+    centered(p).with_children(|p| {
+        p.spawn(Node {
+            width: px(900),
+            max_height: Val::Percent(92.0),
+            overflow: Overflow::scroll_y(),
+            ..super::col_node(14)
+        })
+        .insert(super::Scrollable)
+        .with_children(|p| saves(p, g, f));
+    });
+}
+
+/// Confirmacao antes de excluir: nome, clube e data do save.
+pub fn delete_dialog(p: P, f: &Fonts, slot: &str) {
+    let Some(s) = career::list_saves().into_iter().find(|s| s.slot == slot) else {
+        return;
+    };
+    p.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            width: Val::Percent(100.0),
+            height: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        BackgroundColor(Color::BLACK.with_alpha(0.6)),
+        GlobalZIndex(20),
+    ))
+    .with_children(|p| {
+        sized_card(
+            p,
+            Node {
+                width: px(460),
+                ..card_node()
+            },
+        )
+        .with_children(|p| {
+            overline(p, f, "Excluir save");
+            kv(p, f, "Técnico", s.coach.clone());
+            kv(p, f, "Clube", s.club.clone());
+            kv(p, f, "Data no jogo", s.date.clone());
+            body(p, f, "O arquivo some do disco. Não dá para desfazer.");
+            p.spawn(Node {
+                justify_content: JustifyContent::End,
+                ..row(10)
+            })
+            .with_children(|p| {
+                let esc = Some((KeyCode::Escape, "Esc"));
+                button(p, f, Kind::Ghost, "Cancelar", Action::Dismiss, esc);
+                let enter = Some((KeyCode::Enter, "Enter"));
+                let del = Action::DeleteSave(s.slot.clone());
+                button(p, f, Kind::Warn, "Excluir", del, enter);
+            });
+        });
+    });
+}
+
+/// Clubes por divisao (story 8-4): clique abre a ficha.
+pub fn clubs(p: P, g: &Game, f: &Fonts) {
+    let Some(c) = &g.career else { return };
+    let list = c.clubs(g.club_division);
+    title_mono(p, f, "Clubes");
+    let mut divs: Vec<u8> = c.clubs(None).iter().map(|r| r.division).collect();
+    divs.dedup();
+    let mut items: Vec<(Option<u8>, String, bool)> = divs
+        .into_iter()
+        .map(|d| (Some(d), super::division_name(d), g.club_division == Some(d)))
+        .collect();
+    items.push((None, "Todas".into(), g.club_division.is_none()));
+    let items: Vec<_> = items
+        .iter()
+        .map(|(v, n, on)| (*v, n.as_str(), *on))
+        .collect();
+    super::chips(p, f, &items, |d, _| Action::ClubDivision(d));
+    label(
+        p,
+        f,
+        format!("{} clube(s) · Ctrl+K busca qualquer nome", list.len()),
+    );
+    sized_card(
+        p,
+        Node {
+            padding: UiRect::all(px(8)),
+            row_gap: px(2),
+            ..card_node()
+        },
+    )
+    .with_children(|p| {
+        p.spawn(Node {
+            padding: UiRect::axes(px(10), px(6)),
+            ..row(10)
+        })
+        .with_children(|p| {
+            for (t, w) in [
+                ("CLUBE", 0.0),
+                ("DIVISÃO", 90.0),
+                ("UF", 40.0),
+                ("TÉCNICO", 200.0),
+                ("ESTÁDIO", 200.0),
+                ("FORÇA", 58.0),
+            ] {
+                p.spawn(super::cell(w))
+                    .with_children(|p| crate::ui::txt(p, &f.bold, 11.0, ui::MUTED, t));
+            }
+        });
+        for r in &list {
+            p.spawn((
+                Node {
+                    padding: UiRect::axes(px(10), px(5)),
+                    border: UiRect::top(px(1)),
+                    ..row(10)
+                },
+                BorderColor::all(ui::BORDER.with_alpha(0.6)),
+            ))
+            .with_children(|p| {
+                p.spawn(Node {
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    ..row(8)
+                })
+                .with_children(|p| {
+                    crate::ui::crest(p, f, &r.name, &c.club_colors(r.id.0), 24.0);
+                    club_link(p, f, r.id.0, &r.name);
+                });
+                for (t, w) in [
+                    (super::division_name(r.division), 90.0),
+                    (r.state.clone().unwrap_or_default(), 40.0),
+                    (
+                        r.coach
+                            .as_ref()
+                            .map_or("Sem técnico".into(), |c| c.1.clone()),
+                        200.0,
+                    ),
+                    (r.stadium.clone(), 200.0),
+                ] {
+                    p.spawn(super::cell(w)).with_children(|p| body(p, f, t));
+                }
+                p.spawn(super::cell(58.0))
+                    .with_children(|p| super::badge(p, f, r.strength));
+            });
+        }
+    });
+}
+
+/// Nome de clube que abre a ficha (FR-18).
+pub fn club_link(p: P, f: &Fonts, id: u32, name: &str) {
+    p.spawn((
+        Node {
+            padding: UiRect::axes(px(4), px(1)),
+            border_radius: BorderRadius::all(px(6)),
+            ..default()
+        },
+        BackgroundColor(Color::NONE),
+        ui::BtnStyle {
+            idle: Color::NONE,
+            hover: ui::ELEVATED,
+        },
+        bevy::picking::hover::Hovered::default(),
+        Action::OpenClub(id),
+    ))
+    .with_children(|p| strong(p, f, name.to_owned()));
+}
+
+/// A ficha do clube: fatos, competicoes, ultimos jogos e elenco.
+pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
+    let Some(c) = &g.career else { return };
+    let Some(v) = g.club.and_then(|id| c.club_sheet(id)) else {
+        body(p, f, "Clube não encontrado.");
+        button(
+            p,
+            f,
+            Kind::Secondary,
+            "Voltar à lista",
+            Action::Go(Screen::Clubs),
+            None,
+        );
+        return;
+    };
+    let r = &v.row;
+    p.spawn(spaced(10)).with_children(|p| {
+        p.spawn(row(14)).with_children(|p| {
+            crate::ui::crest(p, f, &r.name, &v.colors, 52.0);
+            p.spawn(super::col_node(2)).with_children(|p| {
+                title_mono(p, f, r.name.clone());
+                label(
+                    p,
+                    f,
+                    format!(
+                        "{} · {}",
+                        super::division_name(r.division),
+                        r.state.clone().unwrap_or_default()
+                    ),
+                );
+            });
+        });
+        let esc = Some((KeyCode::Escape, "Esc"));
+        button(
+            p,
+            f,
+            Kind::Ghost,
+            "Todos os clubes",
+            Action::Go(Screen::Clubs),
+            esc,
+        );
+    });
+    p.spawn(Node {
+        align_items: AlignItems::Start,
+        ..row(18)
+    })
+    .with_children(|p| {
+        sized_card(
+            p,
+            Node {
+                width: px(380),
+                ..card_node()
+            },
+        )
+        .with_children(|p| {
+            overline(p, f, "Fatos");
+            let coach = r
+                .coach
+                .as_ref()
+                .map_or("Sem técnico".into(), |c| c.1.clone());
+            kv(p, f, "Técnico", coach);
+            kv(p, f, "Estádio", r.stadium.clone());
+            kv(p, f, "Capacidade", format!("{} lugares", v.capacity));
+            kv(p, f, "Força média", r.strength.to_string());
+            overline(p, f, "Competições na temporada");
+            for (_, n) in &v.competitions {
+                body(p, f, n.clone());
+            }
+            overline(p, f, "Últimos jogos");
+            if v.last_matches.is_empty() {
+                label(p, f, "Nenhum jogo nesta temporada ainda.");
+            }
+            for m in &v.last_matches {
+                let (a, b) = m.score;
+                let color = match a.cmp(&b) {
+                    std::cmp::Ordering::Greater => ui::ACCENT,
+                    std::cmp::Ordering::Less => ui::DANGER,
+                    std::cmp::Ordering::Equal => ui::MUTED,
+                };
+                let res = match a.cmp(&b) {
+                    std::cmp::Ordering::Greater => "V",
+                    std::cmp::Ordering::Less => "D",
+                    std::cmp::Ordering::Equal => "E",
+                };
+                p.spawn(row(8)).with_children(|p| {
+                    crate::ui::txt(p, &f.mono, 13.0, color, format!("{res} {a}x{b}"));
+                    let side = if m.home { "vs" } else { "@" };
+                    club_link(p, f, m.opponent.0.0, &format!("{side} {}", m.opponent.1));
+                });
+            }
+        });
+        sized_card(p, super::grow()).with_children(|p| {
+            overline(p, f, format!("Elenco ({})", v.squad.professionals.len()));
+            for pl in &v.squad.professionals {
+                p.spawn(spaced(8)).with_children(|p| {
+                    p.spawn(row(8)).with_children(|p| {
+                        p.spawn(super::cell(44.0))
+                            .with_children(|p| super::pill(p, f, pl.pos.clone(), ui::MUTED));
+                        super::player_link(p, f, pl.id, &pl.name);
+                        label(p, f, format!("{} anos", pl.age));
+                    });
+                    super::badge(p, f, pl.overall);
+                });
+            }
+        });
+    });
+}
+
+/// Ctrl+K: a busca global sobre qualquer tela.
+pub fn search_overlay(p: P, g: &Game, f: &Fonts, q: &str) {
+    use uaifoot_engine::views::SearchHit as H;
+    let Some(c) = &g.career else { return };
+    let hits = c.search(q);
+    p.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            width: Val::Percent(100.0),
+            height: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Start,
+            padding: UiRect::top(px(80)),
+            ..default()
+        },
+        BackgroundColor(Color::BLACK.with_alpha(0.6)),
+        GlobalZIndex(25),
+        Action::Search,
+    ))
+    .with_children(|p| {
+        sized_card(
+            p,
+            Node {
+                width: px(620),
+                max_height: Val::Percent(80.0),
+                overflow: Overflow::scroll_y(),
+                ..card_node()
+            },
+        )
+        // clicar dentro nao fecha
+        .insert((super::Scrollable, Action::Noop))
+        .with_children(|p| {
+            p.spawn(spaced(8)).with_children(|p| {
+                overline(p, f, "Buscar jogadores, clubes, técnicos e competições");
+                label(p, f, "Esc fecha · Enter abre o primeiro");
+            });
+            p.spawn((
+                Node {
+                    padding: UiRect::axes(px(12), px(9)),
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(8)),
+                    ..row(2)
+                },
+                BackgroundColor(ui::BG),
+                BorderColor::all(ui::ACCENT),
+            ))
+            .with_children(|p| {
+                crate::ui::txt(p, &f.regular, 16.0, ui::TEXT, q.to_owned());
+                crate::ui::txt(p, &f.regular, 16.0, ui::ACCENT, "|");
+            });
+            if q.trim().chars().count() < 2 {
+                label(p, f, "Digite pelo menos 2 letras.");
+            } else if hits.is_empty() {
+                label(p, f, "Nada encontrado.");
+            }
+            for (i, h) in hits.iter().enumerate() {
+                let (kind, name, sub) = match h {
+                    H::Player { name, club, .. } => ("Jogador", name, club.clone()),
+                    H::Club { name, .. } => ("Clube", name, None),
+                    H::Coach { name, club, .. } => ("Técnico", name, club.clone()),
+                    H::Competition { name, .. } => ("Competição", name, None),
+                };
+                p.spawn((
+                    Node {
+                        padding: UiRect::axes(px(10), px(6)),
+                        border_radius: BorderRadius::all(px(6)),
+                        ..spaced(8)
+                    },
+                    BackgroundColor(Color::NONE),
+                    ui::BtnStyle {
+                        idle: Color::NONE,
+                        hover: ui::ELEVATED,
+                    },
+                    bevy::picking::hover::Hovered::default(),
+                    Action::SearchPick(i),
+                ))
+                .with_children(|p| {
+                    p.spawn(row(8)).with_children(|p| {
+                        strong(p, f, name.clone());
+                        if let Some(s) = sub {
+                            label(p, f, s);
+                        }
+                    });
+                    super::pill(p, f, kind, ui::INFO);
+                });
+            }
+        });
+    });
+}

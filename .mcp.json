@@ -1,0 +1,93 @@
+{
+  "mcpServers": {
+    "photocraft": {
+      "command": "/usr/bin/photocraft-cli",
+      "args": [
+        "mcp",
+        "--automation-read-root",
+        "/home/sawcunha/Projetos/UaiFoot/Docs",
+        "--automation-read-root",
+        "/home/sawcunha/Projetos/UaiFoot/game/assets",
+        "--automation-write-root",
+        "/home/sawcunha/Projetos/UaiFoot/game/assets"
+      ]
+    },
+    "vectorcraft": {
+      "command": "/usr/bin/vectorcraft-cli",
+      "args": [
+        "mcp",
+        "--automation-read-root",
+        "/home/sawcunha/Projetos/UaiFoot/Docs",
+        "--automation-read-root",
+        "/home/sawcunha/Projetos/UaiFoot/game/assets",
+        "--automation-write-root",
+        "/home/sawcunha/Projetos/UaiFoot/game/assets"
+      ]
+    },
+    "anicraft": {
+      "command": "/usr/bin/anicraft-cli",
+      "args": [
+        "mcp",
+        "--automation-read-root",
+        "/home/sawcunha/Projetos/UaiFoot/Docs",
+        "--automation-read-root",
+        "/home/sawcunha/Projetos/UaiFoot/game/assets",
+        "--automation-write-root",
+        "/home/sawcunha/Projetos/UaiFoot/game/assets"
+      ]
+    },
+    "effectcraft": {
+      "command": "/usr/bin/effectcraft-cli",
+      "args": [
+        "mcp",
+        "--automation-read-root",
+        "/home/sawcunha/Projetos/UaiFoot/Docs",
+        "--automation-read-root",
+        "/home/sawcunha/Projetos/UaiFoot/game/assets",
+        "--automation-write-root",
+        "/home/sawcunha/Projetos/UaiFoot/game/assets"
+      ]
+    },
+    "soundcraft": {
+      "command": "/usr/bin/soundcraft-cli",
+      "args": [
+        "mcp",
+        "--automation-read-root",
+        "/home/sawcunha/Projetos/UaiFoot/Docs",
+        "--automation-read-root",
+        "/home/sawcunha/Projetos/UaiFoot/game/assets",
+        "--automation-write-root",
+        "/home/sawcunha/Projetos/UaiFoot/game/assets/sfx"
+      ]
+    },
+    "obs": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "obs-mcp@1.1.0"
+      ],
+      "env": {
+        "OBS_WEBSOCKET_URL": "ws://localhost:4455",
+        "OBS_WEBSOCKET_PASSWORD": "${OBS_WEBSOCKET_PASSWORD:-}"
+      }
+    },
+    "figcraft": {
+      "command": "/usr/bin/figcraft-cli",
+      "args": [
+        "mcp",
+        "--automation-read-root",
+        "/home/sawcunha/Projetos/UaiFoot/Docs",
+        "--automation-read-root",
+        "/home/sawcunha/Projetos/UaiFoot/game/assets",
+        "--automation-write-root",
+        "/home/sawcunha/Projetos/UaiFoot/game/assets"
+      ]
+    },
+    "filmcraft": {
+      "command": "/usr/bin/filmcraft-cli",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}
