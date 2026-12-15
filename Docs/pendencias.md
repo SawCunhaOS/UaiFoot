@@ -164,7 +164,7 @@ Disputados hoje: estaduais, Séries A a D, Copa do Brasil, copas regionais, Supe
 
 - ~~Alvo web e celular~~ e ~~protocolo `GameClient`~~: **decididos em 15/12/2026** (AD-29). Web = Bevy em wasm no GitHub Pages; celular só pelo navegador (PWA); saves no IndexedDB com exportar e importar; `uaifoot-web` e `GameClient` aposentados com o `app/`. Itens em "Web e celular" abaixo.
 
-- **Vários técnicos humanos no mesmo save** (revezamento local, como no Brasfoot): incluir como requisito futuro ou registrar como não objetivo no PRD? O PRD só exclui multiplayer online.
+- ~~Vários técnicos humanos no mesmo save~~: **não objetivo** (15/12/2026), registrado em "Fora de Escopo" do PRD v1.1.0.
 
 ## 4.0 Web e celular (AD-29)
 

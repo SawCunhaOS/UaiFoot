@@ -140,6 +140,7 @@ A **v1.1.0** desbloqueia o potencial completo dessas bases multi-país e incorpo
 
 ## 4. Fora de Escopo da v1.1.0
 - Multiplayer online ou servidor remoto.
+- Vários técnicos humanos no mesmo save (revezamento local, como no Brasfoot): não objetivo (decisão de 15/12/2026). Cada save tem um único técnico do usuário.
 - Simulação física 2D/3D no motor (o Campo 2D da FR-49 é puramente visual na camada UI, guiado pelos `GameEvent` do motor minuto a minuto).
 - Monetização ou telemetria.
 - Mecânicas não realistas de morte de atleta com perda de pontos (mantém-se apenas aposentadoria e lesões).
