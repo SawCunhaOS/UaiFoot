@@ -208,7 +208,17 @@ Story 17.4 (save do Brasfoot) passou a experimental, depois do 1.0.0 (decisão d
 
 ## 5. Refinamento final de UI/UX (depois de tudo pronto)
 
-- Revisão completa da UI/UX do `game/`, tela por tela, contra o protótipo e o PRD: hierarquia visual, espaçamentos, tipografia, cores, estados vazios, feedback de ação, transições, acessibilidade (NFR-5) e consistência entre telas. Usar as skills `game-ui-ux` e `ui-ux-pro-max`, com screenshots do roteiro de teste em 1900×1000, 1000×620 e 360×640.
+Objetivo: o melhor fluxo de uso, com cada clique levando direto à ação esperada, e uma interface moderna. Feito com as skills `game-ui-ux` e `ui-ux-pro-max`, com screenshots do roteiro de teste em 1900×1000, 1000×620 e 360×640.
+
+1. **Mapa de fluxos e cliques.** Levantar as jornadas do PRD (UJ-1 a UJ-5) e as tarefas do dia a dia (avançar, escalar, substituir, responder a Caixa, contratar, renovar, ver tabela) e contar os cliques de cada uma. Registrar o caminho atual e o ideal.
+2. **Cada clique, uma ação previsível.**
+   - Todo elemento clicável mostra o que faz (estado de hover, cursor, rótulo ou dica) e dá retorno visível na hora (toast, mudança de estado, animação curta).
+   - Nada clicável que não faz nada; nada que parece texto e é clicável sem indicação.
+   - Ações destrutivas ou caras pedem confirmação; o resto não.
+   - Atalho de teclado para toda ação frequente, listado no `?`.
+3. **Encurtar os caminhos.** Meta: tarefa frequente em até 2 cliques a partir do Início (regra da story 8-10). Ações em contexto (agir na própria linha da tabela, na ficha, na Caixa) em vez de navegar até outra tela; menos modais em sequência.
+4. **Modernização visual.** Hierarquia clara, espaçamento e tipografia consistentes, cores e contraste (NFR-5), estados vazios e de carregamento, transições suaves com redução de movimento, componentes padronizados entre telas.
+5. **Validação.** Repetir a contagem de cliques do item 1 depois das mudanças e comparar; screenshots antes e depois de cada tela.
 
 ## 6. Limpeza final
 
