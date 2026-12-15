@@ -5,8 +5,8 @@
 //!
 //! Rodar: `cargo test -p data-builder --test brasfoot_fixtures`.
 //! As fixtures ficam em `target/tmp/brasfoot-fixtures/<teste>/base` para rodar
-//! `data-builder inspect --input ...` nelas a mao. Lacunas conhecidas (I1, I2,
-//! I5 e o resto da 17.2) estao em testes `#[ignore]` com o motivo.
+//! `data-builder inspect --input ...` nelas a mao. So o teste da base real do
+//! usuario fica `#[ignore]`.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -696,7 +696,7 @@ fn push_player(club: &mut Value, p: Value) -> Result<()> {
 }
 
 // ---------------------------------------------------------------------------
-// Lacunas conhecidas (Docs/comparacao-referencias.md §4 e story 17.2)
+// Itens do Docs/comparacao-referencias.md §4 e da story 17.2
 // ---------------------------------------------------------------------------
 
 #[test]
