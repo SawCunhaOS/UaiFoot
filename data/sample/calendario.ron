@@ -1,7 +1,9 @@
 (
     competicoes: [
         "supercopa-rei",
+        "recopa",
         "libertadores",
+        "sul-americana",
         "estadual-sp",
         "estadual-rj",
         "estadual-mg",

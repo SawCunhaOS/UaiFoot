@@ -135,6 +135,8 @@ struct Destino {
     /// Quem tem de estar na Serie D.
     na_serie_d: BTreeSet<ClubId>,
     supercopa: BTreeSet<ClubId>,
+    /// Os campeoes da Libertadores e da Sul-Americana.
+    recopa: BTreeSet<ClubId>,
 }
 
 fn destino(world: &World, t: u16) -> Result<Destino, Box<dyn Error>> {
@@ -174,10 +176,13 @@ fn destino(world: &World, t: u16) -> Result<Destino, Box<dyn Error>> {
     } else {
         lideres
     });
+    let (_, mut recopa) = rodada(world, ("libertadores", 2), t, 2)?;
+    recopa.extend(rodada(world, ("sul-americana", 1), t, 2)?.1);
     Ok(Destino {
         divisoes: [("serie-a", a), ("serie-b", b), ("serie-c", c)],
         na_serie_d,
         supercopa,
+        recopa,
     })
 }
 
@@ -204,7 +209,7 @@ fn nacionais(temporada: u16) -> usize {
 
 /// As continentais de clubes da temporada (Epico 13).
 fn continentais(_temporada: u16) -> usize {
-    1
+    3
 }
 
 /// As tabelas de cada fase de pontos, uma por grupo.
@@ -281,6 +286,11 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
         assert_eq!(grupos.len(), 16);
         assert!((9..=11).contains(&estrangeiros(grupos)), "{temporada}");
         assert_eq!(de("libertadores", 2)?.len(), 8);
+        // Sul-Americana: 8 brasileiros e 8 estrangeiros, sem ninguem da Libertadores
+        let sula = de("sul-americana", 0)?;
+        assert_eq!((sula.len(), estrangeiros(sula)), (16, 8));
+        assert!(sula.iter().all(|c| !grupos.contains(c)), "{temporada}");
+        assert_eq!(de("recopa", 0)?.len(), 2);
         let nova = temporada > 2027;
         assert_eq!(de("copa-do-brasil", 4)?.len(), 32);
         assert_eq!(de("copa-do-brasil", 0)?.len(), if nova { 34 } else { 28 });
@@ -311,6 +321,7 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
                 "{temporada} serie-d"
             );
             assert_eq!(jogaram("supercopa-rei")?, esperado.supercopa, "{temporada}");
+            assert_eq!(jogaram("recopa")?, esperado.recopa, "{temporada}");
         }
         anterior = Some(destino(world, temporada)?);
         let na_copa = de("copa-do-brasil", 4)?;

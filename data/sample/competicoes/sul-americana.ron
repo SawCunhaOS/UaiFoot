@@ -1,0 +1,131 @@
+(
+    id: "sul-americana",
+    nome: "Copa Sul-Americana",
+    regras: "padrao",
+    participantes: [],
+    estado: None,
+    serie: None,
+    renovacao: None,
+    valid_from: 2027,
+    valid_until: None,
+    var_disponivel: false,
+    var_padrao_ativo: false,
+    impedimento_semiautomatico: false,
+    var_revisa_escanteio: false,
+    window: None,
+    world_cup_pause: false,
+    exclude_continental: false,
+    fases: [
+        Groups((
+            liga: (
+                entrada: Combined([
+                    ContinentalQualifiers(
+                        from_pos: 8,
+                        to_pos: 15,
+                    ),
+                    ForeignDraw(
+                        confederacao: Conmebol,
+                        from_rank: 12,
+                        count: 8,
+                    ),
+                ]),
+                turnos: TurnoEReturno,
+                datas: [
+                    (
+                        mes: 4,
+                        dia: 7,
+                    ),
+                    (
+                        mes: 4,
+                        dia: 28,
+                    ),
+                    (
+                        mes: 5,
+                        dia: 6,
+                    ),
+                    (
+                        mes: 5,
+                        dia: 20,
+                    ),
+                    (
+                        mes: 5,
+                        dia: 27,
+                    ),
+                    (
+                        mes: 6,
+                        dia: 3,
+                    ),
+                ],
+                pontos: (
+                    vitoria: 3,
+                    empate: 1,
+                    derrota: 0,
+                ),
+                desempates: [
+                    Points,
+                    Wins,
+                    GoalDiff,
+                    GoalsFor,
+                    HeadToHead,
+                    FewestRedCards,
+                    FewestYellowCards,
+                    DrawLot,
+                ],
+                zonas: [
+                    (
+                        from_pos: 1,
+                        to_pos: 2,
+                        label: "Quartas de final",
+                        kind: Qualification,
+                    ),
+                ],
+                premios: [],
+                folga_prevista: false,
+                zera_pontos: true,
+            ),
+            grupos: 4,
+            restricao: (
+                max_per_state: None,
+                regional: false,
+            ),
+            pareamento: IntraGroup,
+        )),
+        Knockout((
+            entrada: FromOutcome(
+                comp_id: "sul-americana",
+                stage_idx: 0,
+                from_rank: 1,
+                to_rank: 8,
+            ),
+            jogos: TwoLegs,
+            mando: BetterSeed,
+            sorteio: Seeded,
+            datas: [
+                (
+                    mes: 8,
+                    dia: 12,
+                ),
+                (
+                    mes: 8,
+                    dia: 19,
+                ),
+                (
+                    mes: 9,
+                    dia: 16,
+                ),
+                (
+                    mes: 9,
+                    dia: 23,
+                ),
+                (
+                    mes: 10,
+                    dia: 21,
+                ),
+                (
+                    mes: 10,
+                    dia: 28,
+                ),
+            ],
+        )),
+    ],
+)

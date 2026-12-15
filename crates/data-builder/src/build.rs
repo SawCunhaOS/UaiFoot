@@ -607,7 +607,12 @@ fn competicoes(
     ids: &[String],
     ano: u16,
 ) -> Result<Vec<CompetitionDef>, BuilderError> {
-    let mut defs = vec![supercopa(ids, ano)?, libertadores(ano)];
+    let mut defs = vec![
+        supercopa(ids, ano)?,
+        recopa(ids, ano)?,
+        libertadores(ano),
+        sul_americana(ano),
+    ];
     for (uf, _) in UFS {
         defs.push(estadual(mundo, uf, ano));
     }
@@ -685,6 +690,52 @@ fn libertadores(ano: u16) -> CompetitionDef {
             StageDef::Knockout(mata_mata),
         ],
     )
+}
+
+/// 16 clubes (8 brasileiros e 8 estrangeiros) em 4 grupos e mata-mata de 8, nas
+/// datas da Libertadores: os classificados das duas nunca se cruzam.
+fn sul_americana(ano: u16) -> CompetitionDef {
+    let id = "sul-americana";
+    let mut tabela = liga(
+        EntrySource::Combined(vec![
+            brasileiros(8, 15),
+            estrangeiros(Confederation::Conmebol, 12, 8),
+        ]),
+        Turnos::TurnoEReturno,
+        &[(1, 2, "Quartas de final", ZoneKind::Qualification)],
+    );
+    tabela.datas = datas(&GRUPOS_CONTINENTAIS);
+    let mut mata_mata = chave(de(id, 0, 1, 8), LegMode::TwoLegs);
+    mata_mata.datas = datas(&MATA_MATA_CONTINENTAL);
+    definicao(
+        id,
+        "Copa Sul-Americana",
+        ano,
+        &[],
+        vec![
+            grupos(4, tabela, Pairing::IntraGroup),
+            StageDef::Knockout(mata_mata),
+        ],
+    )
+}
+
+/// Os campeoes da Libertadores e da Sul-Americana do ano anterior, em ida e
+/// volta; no ano-base, os dois primeiros do ranking.
+fn recopa(ids: &[String], ano: u16) -> Result<CompetitionDef, BuilderError> {
+    let mut decisao = chave(EntrySource::Fixed(2), LegMode::TwoLegs);
+    decisao.datas = datas(&[(2, 3), (2, 24)]);
+    let mut def = definicao(
+        "recopa",
+        "Recopa Sul-Americana",
+        ano,
+        faixa(ids, 0, 2)?,
+        vec![StageDef::Final(decisao)],
+    );
+    def.renovacao = Some(EntrySource::Combined(vec![
+        de("libertadores", 2, 1, 1),
+        de("sul-americana", 1, 1, 1),
+    ]));
+    Ok(def)
 }
 
 /// Formato generico: turno unico com 8 e mata-mata dos 4 (11 datas).

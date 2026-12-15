@@ -1,0 +1,52 @@
+(
+    id: "recopa",
+    nome: "Recopa Sul-Americana",
+    regras: "padrao",
+    participantes: [
+        "mirim-sp",
+        "zimtires-rj",
+    ],
+    estado: None,
+    serie: None,
+    renovacao: Some(Combined([
+        FromOutcome(
+            comp_id: "libertadores",
+            stage_idx: 2,
+            from_rank: 1,
+            to_rank: 1,
+        ),
+        FromOutcome(
+            comp_id: "sul-americana",
+            stage_idx: 1,
+            from_rank: 1,
+            to_rank: 1,
+        ),
+    ])),
+    valid_from: 2027,
+    valid_until: None,
+    var_disponivel: false,
+    var_padrao_ativo: false,
+    impedimento_semiautomatico: false,
+    var_revisa_escanteio: false,
+    window: None,
+    world_cup_pause: false,
+    exclude_continental: false,
+    fases: [
+        Final((
+            entrada: Fixed(2),
+            jogos: TwoLegs,
+            mando: BetterSeed,
+            sorteio: Seeded,
+            datas: [
+                (
+                    mes: 2,
+                    dia: 3,
+                ),
+                (
+                    mes: 2,
+                    dia: 24,
+                ),
+            ],
+        )),
+    ],
+)
