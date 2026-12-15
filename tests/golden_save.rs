@@ -376,6 +376,9 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 43 (FR-53): `CandidaturaRules`, `UserCommand::Candidatar` e
+/// `InboxKind::CandidaturaRecusada`; o dourado foi regenerado de proposito.
+///
 /// Versao 42 (Story 14.4): `World::historico_carreira` e
 /// `Command::RegistrarTemporadaCarreira`; o dourado foi regenerado de
 /// proposito.
