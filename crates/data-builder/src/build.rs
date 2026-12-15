@@ -612,6 +612,7 @@ fn competicoes(
         recopa(ids, ano)?,
         libertadores(ano),
         sul_americana(ano),
+        mundial(ano),
     ];
     for (uf, _) in UFS {
         defs.push(estadual(mundo, uf, ano));
@@ -622,6 +623,7 @@ fn competicoes(
     defs.extend(series_c(ids, ano)?);
     defs.extend(series_d(ids, ano)?);
     defs.extend(competicoes_de_selecoes(ano));
+    defs.extend(super_mundial(ano));
     Ok(defs)
 }
 
@@ -717,6 +719,85 @@ fn sul_americana(ano: u16) -> CompetitionDef {
             StageDef::Knockout(mata_mata),
         ],
     )
+}
+
+/// Chave em campo neutro, cruzada pela ordem de entrada.
+fn neutra(entrada: EntrySource, datas_: &[(u8, u8)]) -> EliminationDef {
+    EliminationDef {
+        entrada,
+        jogos: LegMode::Single,
+        mando: HomeRule::NeutralVenue {
+            stadium: SEDE_NEUTRA.to_owned(),
+        },
+        sorteio: DrawConstraint::Seeded,
+        datas: datas(datas_),
+    }
+}
+
+/// Anual, em dezembro: os campeoes da Concacaf, Caf, Afc e Ofc se enfrentam e
+/// os 2 vencedores pegam o da Libertadores e o da Uefa, que so se cruzam na
+/// final.
+fn mundial(ano: u16) -> CompetitionDef {
+    use Confederation::{Afc, Caf, Concacaf, Ofc, Uefa};
+    let id = "mundial-de-clubes";
+    let repescagem = neutra(
+        EntrySource::Combined(
+            [Concacaf, Caf, Afc, Ofc]
+                .map(|c| estrangeiros(c, 1, 1))
+                .into(),
+        ),
+        &[(12, 9)],
+    );
+    let decisao = neutra(
+        EntrySource::Combined(vec![
+            de("libertadores", 2, 1, 1),
+            estrangeiros(Uefa, 1, 1),
+            de(id, 0, 1, 2),
+        ]),
+        &[(12, 12), (12, 16)],
+    );
+    definicao(
+        id,
+        "Mundial de Clubes",
+        ano,
+        &[],
+        vec![StageDef::Playoff(repescagem), StageDef::Knockout(decisao)],
+    )
+}
+
+/// Quadrienal, em novembro: os dois finalistas da Libertadores, 3 da Uefa e os
+/// campeoes da Concacaf, Caf e Afc em mata-mata de 8.
+fn super_mundial(ano: u16) -> Vec<CompetitionDef> {
+    use Confederation::{Afc, Caf, Concacaf, Uefa};
+    let serie = "super-mundial";
+    ciclo(ano, &[2029, 2033, 2037])
+        .into_iter()
+        .map(|(de_ano, ate, joga)| {
+            let fases = if joga {
+                let entrada = EntrySource::Combined(vec![
+                    de("libertadores", 2, 1, 2),
+                    estrangeiros(Uefa, 1, 3),
+                    estrangeiros(Concacaf, 1, 1),
+                    estrangeiros(Caf, 1, 1),
+                    estrangeiros(Afc, 1, 1),
+                ]);
+                vec![StageDef::Knockout(neutra(
+                    entrada,
+                    &[(11, 18), (11, 21), (11, 25)],
+                ))]
+            } else {
+                Vec::new()
+            };
+            let def = definicao(
+                &format!("{serie}-{de_ano}"),
+                "Super Mundial de Clubes",
+                de_ano,
+                &[],
+                fases,
+            );
+            formato(def, serie, de_ano, ate)
+        })
+        .collect()
 }
 
 /// Os campeoes da Libertadores e da Sul-Americana do ano anterior, em ida e

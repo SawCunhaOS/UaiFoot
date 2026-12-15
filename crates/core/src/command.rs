@@ -355,6 +355,8 @@ pub enum Command {
     },
     /// Sobe um junior ao elenco profissional.
     PromoverJunior { clube: ClubId, jogador: PlayerId },
+    /// Story 13.5: um titulo continental no ranking do tecnico campeao.
+    CreditarTitulo { coach: CoachId, temporada: u16 },
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -427,6 +429,7 @@ pub enum CommandKindTag {
     AposentarJogador,
     CriarRegen,
     PromoverJunior,
+    CreditarTitulo,
 }
 
 impl Command {
@@ -498,6 +501,7 @@ impl Command {
             Self::AposentarJogador { .. } => CommandKindTag::AposentarJogador,
             Self::CriarRegen { .. } => CommandKindTag::CriarRegen,
             Self::PromoverJunior { .. } => CommandKindTag::PromoverJunior,
+            Self::CreditarTitulo { .. } => CommandKindTag::CreditarTitulo,
         }
     }
 
@@ -537,7 +541,8 @@ impl Command {
             Self::RegistrarRelatorioTemporada { coach, .. }
             | Self::RegistrarRankingTecnico { coach, .. }
             | Self::DeltaReputacaoTecnico { coach, .. }
-            | Self::DeltaSalarioMercado { coach, .. } => coach.0,
+            | Self::DeltaSalarioMercado { coach, .. }
+            | Self::CreditarTitulo { coach, .. } => coach.0,
             Self::DefinirConfiancaDiretoria { contrato, .. } => contrato.0,
             Self::AbrirVagaSelecao { nacao, .. }
             | Self::ContratarTecnicoSelecao { nacao, .. }

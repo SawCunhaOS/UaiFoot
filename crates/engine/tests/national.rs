@@ -217,7 +217,9 @@ fn continentais_nas_datas_reservadas(
     for (_, f) in world.partidas.iter() {
         let Some(fase) = f.fase else { continue };
         let def = &world.competicoes.get(fase.competicao)?.def;
-        if f.data.year() == i32::from(temporada) && def.continental() {
+        // o Mundial e o Super Mundial tem datas proprias, fora da reserva
+        let reservada = ["libertadores", "sul-americana"].contains(&def.id.as_str());
+        if f.data.year() == i32::from(temporada) && reservada {
             assert!(reservadas.contains(&f.data), "{} {:?}", def.id, f.data);
         }
     }
@@ -244,8 +246,9 @@ fn nacionais(temporada: u16) -> usize {
 }
 
 /// As continentais de clubes da temporada (Epico 13).
-fn continentais(_temporada: u16) -> usize {
-    3
+fn continentais(temporada: u16) -> usize {
+    // Libertadores, Sul-Americana, Recopa, Mundial e, em 2029, o Super Mundial
+    if temporada == 2029 { 5 } else { 4 }
 }
 
 /// As tabelas de cada fase de pontos, uma por grupo.
@@ -327,6 +330,25 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
         assert_eq!((sula.len(), estrangeiros(sula)), (16, 8));
         assert!(sula.iter().all(|c| !grupos.contains(c)), "{temporada}");
         assert_eq!(de("recopa", 0)?.len(), 2);
+        // Mundial: 4 na repescagem e o campeao da Libertadores na chave final
+        let (_, campeao) = rodada(world, ("libertadores", 2), temporada, 2)?;
+        assert_eq!(estrangeiros(de("mundial-de-clubes", 0)?), 4);
+        let chave = de("mundial-de-clubes", 1)?;
+        assert!(campeao.iter().all(|c| chave.contains(c)), "{temporada}");
+        if temporada == 2029 {
+            assert_eq!(de("super-mundial", 0)?.len(), 8);
+        }
+        // o titulo continental entra no ranking do tecnico do campeao
+        for &c in &campeao {
+            let tecnico = world.tecnicos.get(world.clubes.get(c)?.tecnico)?;
+            let titulos = tecnico
+                .ranking
+                .historico
+                .iter()
+                .find(|d| d.temporada == temporada)
+                .map_or(0, |d| d.titulos);
+            assert!(titulos >= 1, "{temporada}");
+        }
         let nova = temporada > 2027;
         assert_eq!(de("copa-do-brasil", 4)?.len(), 32);
         assert_eq!(de("copa-do-brasil", 0)?.len(), if nova { 34 } else { 28 });

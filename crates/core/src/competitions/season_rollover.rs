@@ -409,6 +409,29 @@ fn relatorios_metas(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
     Ok(commands)
 }
 
+/// Story 13.5: cada continental encerrada credita um titulo ao tecnico do
+/// campeao no ranking (a Recopa, sem fonte continental, nao conta).
+fn titulos_continentais(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
+    let mut commands = Vec::new();
+    for (id, def) in agendadas(ctx.world) {
+        if !def.vigente(ctx.atual) || !def.continental() {
+            continue;
+        }
+        let ordem = classificacao_da_competicao(ctx.world, ctx.seed, id, ctx.atual)
+            .map_err(|e| sem_origem(&def.id, e))?;
+        let Some(&campeao) = ordem.as_ref().and_then(|o| o.first()) else {
+            continue;
+        };
+        if let Ok(clube) = ctx.world.clubes.get(campeao) {
+            commands.push(Command::CreditarTitulo {
+                coach: clube.tecnico,
+                temporada: ctx.atual,
+            });
+        }
+    }
+    Ok(commands)
+}
+
 /// Define quem disputa (com o ranking e os barrados do `calendario` novo), poe
 /// em vigor o formato de cada serie e passa a temporada.
 fn novas_competition_def(
@@ -464,7 +487,11 @@ pub fn run_virada(world: &World, seed: u64) -> Result<Vec<Command>, RolloverErro
             RolloverStep::RankingCbf => ranking_cbf(&ctx, &mut calendario)?,
             RolloverStep::NovasCompetitionDef => novas_competition_def(&ctx, &calendario)?,
             RolloverStep::CompactacaoHistorico => compactacao_historico(&ctx)?,
-            RolloverStep::RelatoriosMetas => relatorios_metas(&ctx)?,
+            RolloverStep::RelatoriosMetas => {
+                let mut c = relatorios_metas(&ctx)?;
+                c.extend(titulos_continentais(&ctx)?);
+                c
+            }
             RolloverStep::AposentadoriaRegens => {
                 crate::living_world::aging::envelhecer(world, seed)
                     .map_err(|e| sem_origem("aposentadoria", e))?
