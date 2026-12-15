@@ -376,6 +376,11 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 39 (Epico 13): `World::clubes_estrangeiros`, `EntrySource` com as
+/// fontes continentais, `Confederation` em `uaifoot-rules`,
+/// `Command::CreditarTitulo` e as continentais no pack; o dourado e o hash da
+/// sessao com virada foram regenerados de proposito.
+///
 /// Versao 37 (Story 7.5): `World::dia_aberto` e `MatchState` serializavel; o
 /// dourado foi regenerado de proposito.
 ///
