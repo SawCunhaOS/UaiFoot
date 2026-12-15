@@ -376,6 +376,10 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 44 (Story 14.2): `LicencaRules::curso_ausencia_dias`,
+/// `DelegationReason::CursoDeLicenca` e a licenca minima e a espera de
+/// candidatura nos packs; o dourado foi regenerado de proposito.
+///
 /// Versao 43 (FR-53): `CandidaturaRules`, `UserCommand::Candidatar` e
 /// `InboxKind::CandidaturaRecusada`; o dourado foi regenerado de proposito.
 ///
