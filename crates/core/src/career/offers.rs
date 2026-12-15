@@ -394,7 +394,25 @@ pub fn comandos_carreira(world: &World, seed: u64) -> Result<Vec<Command>, CoreE
     }
     comandos.extend(propostas_a_empregado(world, seed, coach_id, r)?);
     comandos.extend(super::confidence::comandos_confianca(world)?);
+    renumerar_itens(&mut comandos);
     Ok(comandos)
+}
+
+/// Cada produtor acima numera seus itens da caixa de entrada a partir de 0;
+/// juntos no mesmo lote, o `TmpRef` repetiria (vaga aberta e alerta da
+/// diretoria no mesmo dia). Nenhum comando da carreira referencia esses
+/// `TmpRef`, e o ID nasce pela ordem do lote: renumerar nao muda o mundo.
+pub(super) fn renumerar_itens(comandos: &mut [Command]) {
+    let itens = comandos.iter_mut().filter_map(|c| match c {
+        Command::Create {
+            tmp,
+            entity: NewEntity::Inbox(_),
+        } => Some(tmp),
+        _ => None,
+    });
+    for (n, tmp) in (0..).zip(itens) {
+        *tmp = TmpRef(n);
+    }
 }
 
 /// O contrato de clube vigente do tecnico.

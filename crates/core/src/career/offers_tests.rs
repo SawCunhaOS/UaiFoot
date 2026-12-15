@@ -1187,3 +1187,38 @@ fn fidelidade_para_em_zero_apos_trocas_repetidas() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn itens_de_produtores_diferentes_nao_repetem_tmp_no_lote() -> Result<(), CoreError> {
+    let dia = Date::new(2027, 4, 10)?;
+    let item = |tipo| InboxItem {
+        id: InboxItemId(0),
+        tipo,
+        criado_em: dia,
+        prazo: dia,
+        urgente: true,
+        estado: InboxStatus::Pendente,
+        opcoes: Vec::new(),
+        proposta: None,
+    };
+    let criar = |tmp, tipo| Command::Create {
+        tmp: TmpRef(tmp),
+        entity: NewEntity::Inbox(item(tipo)),
+    };
+    // proposta a empregado e alerta da diretoria, ambos com `TmpRef(0)`
+    let mut lote = vec![
+        criar(0, InboxKind::Proposta),
+        Command::ZerarDiasDesdeAutosave,
+        criar(0, InboxKind::Diretoria),
+    ];
+    super::renumerar_itens(&mut lote);
+    let tmps: Vec<u32> = lote
+        .iter()
+        .filter_map(|c| match c {
+            Command::Create { tmp, .. } => Some(tmp.0),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tmps, [0, 1]);
+    Ok(())
+}

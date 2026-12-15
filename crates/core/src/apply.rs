@@ -182,6 +182,59 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
         }
         Command::EncerrarPosJogo => world.pos_jogo.clear(),
         Command::GravarDiaAberto(dia) => world.dia_aberto = dia,
+        Command::EvoluirJogador { jogador, atributos } => {
+            world.jogadores.get_mut(jogador)?.atributos = *atributos;
+        }
+        Command::AposentarJogador { jogador } => {
+            world.jogadores.get_mut(jogador)?.aposentado = true;
+            let clubes: Vec<ClubId> = world
+                .clubes
+                .iter()
+                .filter(|(_, c)| {
+                    c.profissionais.contains(&jogador) || c.juniores.contains(&jogador)
+                })
+                .map(|(id, _)| id)
+                .collect();
+            for id in clubes {
+                let clube = world.clubes.get_mut(id)?;
+                clube.profissionais.retain(|&p| p != jogador);
+                clube.juniores.retain(|&p| p != jogador);
+                clube.numeracao.remove(&jogador);
+                // ponytail: a tatica inteira volta ao automatico; trocar so o titular
+                // quando o usuario reclamar de refazer a escalacao
+                if clube.escalacao.as_ref().is_some_and(|e| e.usa(jogador)) {
+                    clube.escalacao = None;
+                }
+            }
+        }
+        Command::CriarRegen {
+            clube,
+            profissional,
+            nome,
+            jogador,
+        } => {
+            let mut player = *jogador;
+            player.nome = world.nomes.intern(&nome)?;
+            let id = PlayerId(world.ids.player);
+            let next = following(id)?;
+            world.jogadores.insert(id, player)?;
+            world.ids.player = next;
+            if let Some(c) = clube {
+                let clube = world.clubes.get_mut(c)?;
+                if profissional {
+                    clube.profissionais.push(id);
+                } else {
+                    clube.juniores.push(id);
+                }
+            }
+        }
+        Command::PromoverJunior { clube, jogador } => {
+            let clube = world.clubes.get_mut(clube)?;
+            if let Some(i) = clube.juniores.iter().position(|&p| p == jogador) {
+                clube.juniores.remove(i);
+                clube.profissionais.push(jogador);
+            }
+        }
         Command::Intervir { seed, comando } => {
             let dia = world.dia_aberto.as_ref().ok_or(FORA_DE_PARTIDA)?;
             let novo = dia.intervir(world, seed, &comando)?;

@@ -79,10 +79,10 @@ const TERMINACOES: [&str; 10] = [
     "ra", "lia", "nto", "res", "vel", "ssu", "rim", "dal", "ne", "xi",
 ];
 const PREFIXOS: [&str; 6] = [
-    "Atletico",
+    "Atlético",
     "Esporte Clube",
-    "Gremio",
-    "Uniao",
+    "Grêmio",
+    "União",
     "Sociedade",
     "Clube",
 ];
@@ -146,7 +146,7 @@ pub fn gerar(seed: u64, ano: u16, catalogo: &[TraitId]) -> Result<Mundo, Builder
     let data = Date::new(i32::from(ano), 1, 1)?;
     let mut estadios = vec![Estadio {
         id: SEDE_NEUTRA.to_owned(),
-        nome: "Estadio Nacional do Planalto".to_owned(),
+        nome: "Estádio Nacional do Planalto".to_owned(),
         capacidade: 70_000,
     }];
     let mut clubes = Vec::with_capacity(UFS.len() * CLUBES_POR_UF);
@@ -181,7 +181,7 @@ pub fn gerar(seed: u64, ano: u16, catalogo: &[TraitId]) -> Result<Mundo, Builder
         };
         let estadio = Estadio {
             id: format!("estadio-{slug}"),
-            nome: format!("Estadio {}", d.palavra()?),
+            nome: format!("Estádio {}", d.palavra()?),
             capacidade: u32::try_from((forca - 35) * 1_000 + d.entre(0, 40)? * 100).unwrap_or(0),
         };
         let tecnico = Pessoa {

@@ -477,3 +477,75 @@ fn competicao_encerrada(
             .collect(),
     })
 }
+
+/// FR-42: a tabela do jogo do usuario durante a rodada ao vivo, antes dela e
+/// com os placares do momento valendo como finais.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LiveTableView {
+    pub antes: Vec<StandingView>,
+    pub agora: Vec<StandingView>,
+}
+
+/// A tabela (ou o grupo) da fase de pontos do jogo ao vivo do usuario; `None`
+/// fora de partida ou em mata-mata.
+pub fn live_table_view(session: &crate::GameSession) -> Result<Option<LiveTableView>, EngineError> {
+    use crate::dto::MatchPhaseDto;
+    let Some(live) = crate::views::match_live::match_live_dto(Some(session))? else {
+        return Ok(None);
+    };
+    let state = session.sim_state();
+    let world = &state.world;
+    let Some(fase) = world.partidas.get(MatchId(live.match_id))?.fase else {
+        return Ok(None);
+    };
+    let Some(liga) = world.ligas.get(&fase) else {
+        return Ok(None);
+    };
+    let grupos = !liga.grupos.is_empty();
+    let meu = if live.user_match.home.is_user {
+        live.user_match.home.club.id
+    } else {
+        live.user_match.away.club.id
+    };
+    let tabela = |s: &SimState| -> Result<Vec<StandingView>, EngineError> {
+        if !grupos {
+            return Ok(league_table_view(s, fase)?.tabela);
+        }
+        Ok(group_tables_view(s, fase)?
+            .grupos
+            .into_iter()
+            .find(|g| g.iter().any(|r| r.clube.0 == meu))
+            .unwrap_or_default())
+    };
+    let antes = tabela(state)?;
+    let mut agora = state.clone();
+    let registro = &mut agora
+        .world
+        .ligas
+        .get_mut(&fase)
+        .ok_or(CoreError::NotFound {
+            kind: "Liga",
+            id: fase.competicao.0,
+        })?
+        .registro;
+    for m in std::iter::once(&live.user_match).chain(&live.parallel_matches) {
+        if m.phase == MatchPhaseDto::NotPlayed {
+            continue;
+        }
+        let f = world.partidas.get(MatchId(m.match_id))?;
+        if f.fase != Some(fase) || f.resultado.is_some() {
+            continue;
+        }
+        let vermelhos = |s: &crate::dto::LiveSideDto| u16::try_from(s.sent_off.len()).unwrap_or(0);
+        registro.partidas.push(uaifoot_core::PartidaLiga {
+            mandante: f.mandante,
+            visitante: f.visitante,
+            gols_mandante: m.home.goals,
+            gols_visitante: m.away.goals,
+            vermelhos: [vermelhos(&m.home), vermelhos(&m.away)],
+            amarelos: [0; 2],
+        });
+    }
+    let agora = tabela(&agora)?;
+    Ok(Some(LiveTableView { antes, agora }))
+}

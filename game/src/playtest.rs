@@ -1,0 +1,172 @@
+//! Roteiro de playtest: `UAIFOOT_SCRIPT="w:1 k:Enter w:2 s:titulo q"` aperta os
+//! mesmos atalhos dos botoes e grava screenshots em `target/shots/`.
+//! `k:<tecla>` aperta, `w:<seg>` espera, `s:<nome>` fotografa, `q` sai.
+//! `u:<tecla>:<seg>` aperta a tecla a cada 0,3 s ate `seg` segundos.
+//! `f` abre a ficha do primeiro jogador do elenco.
+//! `r:<L>x<A>` redimensiona a janela no meio do jogo.
+
+use bevy::prelude::*;
+use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+
+use crate::ui::Hotkey;
+use crate::{Action, Game};
+
+#[derive(Resource)]
+pub struct Script {
+    steps: Vec<String>,
+    wait: f32,
+    repeat: Option<(KeyCode, f32, f32)>,
+}
+
+pub fn plugin(app: &mut App) {
+    if let Ok(s) = std::env::var("UAIFOOT_SCRIPT") {
+        app.insert_resource(Script {
+            steps: s.split_whitespace().rev().map(str::to_owned).collect(),
+            wait: 1.0,
+            repeat: None,
+        })
+        .add_systems(Update, run);
+    }
+}
+
+fn key(name: &str) -> Option<KeyCode> {
+    Some(match name {
+        "Enter" => KeyCode::Enter,
+        "Space" => KeyCode::Space,
+        "Esc" => KeyCode::Escape,
+        "Tab" => KeyCode::Tab,
+        "?" => KeyCode::Slash,
+        "1" => KeyCode::Digit1,
+        "2" => KeyCode::Digit2,
+        "3" => KeyCode::Digit3,
+        s if s.len() == 1 => match s.chars().next()? {
+            c @ 'A'..='Z' => {
+                const K: [KeyCode; 26] = [
+                    KeyCode::KeyA,
+                    KeyCode::KeyB,
+                    KeyCode::KeyC,
+                    KeyCode::KeyD,
+                    KeyCode::KeyE,
+                    KeyCode::KeyF,
+                    KeyCode::KeyG,
+                    KeyCode::KeyH,
+                    KeyCode::KeyI,
+                    KeyCode::KeyJ,
+                    KeyCode::KeyK,
+                    KeyCode::KeyL,
+                    KeyCode::KeyM,
+                    KeyCode::KeyN,
+                    KeyCode::KeyO,
+                    KeyCode::KeyP,
+                    KeyCode::KeyQ,
+                    KeyCode::KeyR,
+                    KeyCode::KeyS,
+                    KeyCode::KeyT,
+                    KeyCode::KeyU,
+                    KeyCode::KeyV,
+                    KeyCode::KeyW,
+                    KeyCode::KeyX,
+                    KeyCode::KeyY,
+                    KeyCode::KeyZ,
+                ];
+                K[(c as u8 - b'A') as usize]
+            }
+            _ => return None,
+        },
+        _ => return None,
+    })
+}
+
+fn press(code: KeyCode, buttons: &Query<(&Hotkey, &Action)>, game: &mut Game) -> bool {
+    let modal = game.confirm.is_some() || game.drawer.is_some() || game.help;
+    match buttons
+        .iter()
+        .find(|(h, a)| h.0 == code && (!modal || matches!(a, Action::Accept(_) | Action::Dismiss)))
+    {
+        Some((_, a)) => {
+            game.handle(a.clone());
+            true
+        }
+        None => false,
+    }
+}
+
+fn run(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut script: ResMut<Script>,
+    buttons: Query<(&Hotkey, &Action)>,
+    mut game: ResMut<Game>,
+    mut windows: Query<&mut Window, With<bevy::window::PrimaryWindow>>,
+) {
+    let dt = time.delta_secs();
+    if let Some((code, left, tick)) = &mut script.repeat {
+        *left -= dt;
+        *tick -= dt;
+        if *tick <= 0.0 {
+            *tick = 0.3;
+            press(*code, &buttons, &mut game);
+        }
+        if *left > 0.0 {
+            return;
+        }
+        script.repeat = None;
+    }
+    script.wait -= dt;
+    if script.wait > 0.0 {
+        return;
+    }
+    let Some(step) = script.steps.pop() else {
+        return;
+    };
+    info!("playtest: {step} (tela {:?})", game.screen);
+    let (cmd, arg) = step.split_once(':').unwrap_or((step.as_str(), ""));
+    match cmd {
+        "k" => match key(arg) {
+            Some(code) if press(code, &buttons, &mut game) => {}
+            _ => warn!(
+                "playtest: nenhum botao com a tecla {arg} na tela {:?}",
+                game.screen
+            ),
+        },
+        "w" => script.wait = arg.parse().unwrap_or(1.0),
+        "s" => {
+            let path = format!("{}/target/shots/{arg}.png", env!("CARGO_MANIFEST_DIR"));
+            let _ = std::fs::create_dir_all(format!("{}/target/shots", env!("CARGO_MANIFEST_DIR")));
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk(path));
+            script.wait = 0.4;
+        }
+        "u" => {
+            let (k, secs) = arg.split_once(':').unwrap_or((arg, "5"));
+            if let Some(code) = key(k) {
+                script.repeat = Some((code, secs.parse().unwrap_or(5.0), 0.0));
+            }
+        }
+        // `f`: abre a ficha do primeiro jogador do elenco (o clique que o roteiro nao faz)
+        "f" => {
+            let first = game
+                .career
+                .as_ref()
+                .and_then(|c| c.squad())
+                .and_then(|v| v.professionals.first().map(|p| p.id));
+            if let Some(id) = first {
+                game.handle(Action::OpenPlayer(id));
+            }
+        }
+        // `r:LxA`: redimensiona a janela no meio do jogo (adaptacao em tempo real)
+        "r" => {
+            let size = arg
+                .split_once('x')
+                .and_then(|(w, h)| Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?)));
+            match (size, windows.single_mut()) {
+                (Some((w, h)), Ok(mut win)) => win.resolution.set(w, h),
+                _ => warn!("playtest: tamanho invalido {arg}"),
+            }
+            script.wait = 0.5;
+        }
+        "q" => game.quit = true,
+        _ => warn!("playtest: passo desconhecido {step}"),
+    }
+}

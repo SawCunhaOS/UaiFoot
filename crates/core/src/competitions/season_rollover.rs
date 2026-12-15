@@ -463,8 +463,10 @@ pub fn run_virada(world: &World, seed: u64) -> Result<Vec<Command>, RolloverErro
             RolloverStep::NovasCompetitionDef => novas_competition_def(&ctx, &calendario)?,
             RolloverStep::CompactacaoHistorico => compactacao_historico(&ctx)?,
             RolloverStep::RelatoriosMetas => relatorios_metas(&ctx)?,
-            // slot vazio, preenchido pela Story 10.2
-            RolloverStep::AposentadoriaRegens => Vec::new(),
+            RolloverStep::AposentadoriaRegens => {
+                crate::living_world::aging::envelhecer(world, seed)
+                    .map_err(|e| sem_origem("aposentadoria", e))?
+            }
         });
     }
     Ok(commands)

@@ -4,12 +4,12 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Atuacao, BoardPressureState, CallupAssignment, ClubId, Coach, CoachId, ComandoAoVivo,
-    CompetitionId, ContractId, CoreError, Date, Delegacoes, DiaAberto, EntityId, Escalacao,
-    EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent, GameEventKind, InboxItem,
-    InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult, Money, NationId, Negociacao,
-    OpcaoAjustavel, Player, PlayerId, PlayerMatchRating, SeasonReport, Stadium, StadiumId,
-    SystemTag, Termos, TmpRef, VacancyReason, VagasContinentais, World,
+    Attributes, Atuacao, BoardPressureState, CallupAssignment, ClubId, Coach, CoachId,
+    ComandoAoVivo, CompetitionId, ContractId, CoreError, Date, Delegacoes, DiaAberto, EntityId,
+    Escalacao, EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent, GameEventKind,
+    InboxItem, InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult, Money, NationId,
+    Negociacao, OpcaoAjustavel, Player, PlayerId, PlayerMatchRating, SeasonReport, Stadium,
+    StadiumId, SystemTag, Termos, TmpRef, VacancyReason, VagasContinentais, World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -338,6 +338,23 @@ pub enum Command {
     GravarDiaAberto(Option<Box<DiaAberto>>),
     /// Aplica a intervencao do usuario na partida aberta.
     Intervir { seed: u64, comando: ComandoAoVivo },
+    /// Story 10.1: os atributos do atleta depois da evolucao anual.
+    EvoluirJogador {
+        jogador: PlayerId,
+        atributos: Box<Attributes>,
+    },
+    /// Story 10.2: tira o atleta de clubes e convocacoes para sempre.
+    AposentarJogador { jogador: PlayerId },
+    /// Story 10.2: cria o jovem que repoe um aposentado; `clube` `None` =
+    /// no exterior. O nome e internado na aplicacao.
+    CriarRegen {
+        clube: Option<ClubId>,
+        profissional: bool,
+        nome: String,
+        jogador: Box<Player>,
+    },
+    /// Sobe um junior ao elenco profissional.
+    PromoverJunior { clube: ClubId, jogador: PlayerId },
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -406,6 +423,10 @@ pub enum CommandKindTag {
     RegistrarConvocacao,
     GravarDiaAberto,
     Intervir,
+    EvoluirJogador,
+    AposentarJogador,
+    CriarRegen,
+    PromoverJunior,
 }
 
 impl Command {
@@ -473,6 +494,10 @@ impl Command {
             Self::RegistrarConvocacao(_) => CommandKindTag::RegistrarConvocacao,
             Self::GravarDiaAberto(_) => CommandKindTag::GravarDiaAberto,
             Self::Intervir { .. } => CommandKindTag::Intervir,
+            Self::EvoluirJogador { .. } => CommandKindTag::EvoluirJogador,
+            Self::AposentarJogador { .. } => CommandKindTag::AposentarJogador,
+            Self::CriarRegen { .. } => CommandKindTag::CriarRegen,
+            Self::PromoverJunior { .. } => CommandKindTag::PromoverJunior,
         }
     }
 
@@ -518,6 +543,10 @@ impl Command {
             | Self::ContratarTecnicoSelecao { nacao, .. }
             | Self::RegistrarResfriamento { nacao, .. } => nacao.0,
             Self::EscolherClube { clube } => clube.0,
+            Self::EvoluirJogador { jogador, .. }
+            | Self::AposentarJogador { jogador }
+            | Self::PromoverJunior { jogador, .. } => jogador.0,
+            Self::CriarRegen { clube, .. } => clube.map_or(0, |c| c.0),
             Self::RegistrarConvocacao(a) => a.nation.0,
             Self::DefinirOpcao(_)
             | Self::DefinirDelegacoes(_)

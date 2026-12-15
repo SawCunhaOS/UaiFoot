@@ -10,7 +10,7 @@ use uaifoot_core::{
     ClubId, CoreError, DiaAberto, Escalacao, GameEventKind, JogoAoVivo, Lance, MatchId, MatchPhase,
     PlayCall, PlayerId, PlayerMatchRating, RatingBreakdownItem, RatingItemKind,
     SACRIFICIO_PERDA_BPS, ShootoutKickOutcome, SimState, Team, World, autoescalar, elegivel,
-    forca_efetiva_posicao, numeracao_prevista, pode_substituir,
+    forca_efetiva_posicao, pode_substituir,
 };
 
 use crate::dto::{
@@ -122,7 +122,7 @@ fn projetar_clube(
     escalacao: Option<&Escalacao>,
 ) -> Result<PreMatchClubDto, EngineError> {
     let world = &state.world;
-    let numeracao = numeracao_prevista(world, id)?;
+    let numeracao = crate::views::squad::numeros_exibidos(world, id)?;
     let mut slots: Vec<_> = escalacao.map_or_else(Vec::new, |e| e.starters.iter().collect());
     slots.sort_by_key(|s| s.celula.map(|c| (c.row, c.col)));
     let mut lineup = Vec::with_capacity(slots.len());
@@ -365,7 +365,7 @@ fn time_do_usuario(state: &SimState, dia: &DiaAberto) -> Result<Option<LiveTeamD
     };
     let regras = world.conjunto(&world.partidas.get(dia.partida)?.regras)?;
     let escalacao = inscritos.tatica.as_ref();
-    let numeracao = numeracao_prevista(world, time.clube)?;
+    let numeracao = crate::views::squad::numeros_exibidos(world, time.clube)?;
     let mapa = celulas(regras, escalacao, jogo, time);
     let base =
         |id: PlayerId, slot: Option<TacticsSlotDto>| -> Result<TacticsPlayerDto, EngineError> {

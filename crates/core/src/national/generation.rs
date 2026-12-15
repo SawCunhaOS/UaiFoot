@@ -153,6 +153,7 @@ pub fn generate_foreign_based_players(
                     },
                     notas_temporada: SeasonRatingStats::default(),
                     no_exterior: true,
+                    aposentado: false,
                 };
                 world.jogadores.insert(id, player)?;
                 world.ids.player = world

@@ -17,6 +17,7 @@ cargo test --workspace
 cargo deny check        # install: cargo install cargo-deny --version 0.22.2 --locked
 ```
 
+- UI host (Bevy, own workspace in `game/`, AD-29): `cargo fmt --manifest-path game/Cargo.toml --check`, `cargo clippy --manifest-path game/Cargo.toml --all-targets -- -D warnings`, `cargo test --manifest-path game/Cargo.toml`; run with `cargo run --manifest-path game/Cargo.toml`.
 - Build: `cargo build --workspace`; run the CLI: `cargo run -p uaifoot-cli` (binary `uaifoot`).
 - Architecture gates only: `cargo test -p uaifoot-cli --test architecture_lints`.
 

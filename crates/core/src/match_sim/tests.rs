@@ -238,6 +238,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
                 },
                 notas_temporada: crate::SeasonRatingStats::default(),
                 no_exterior: false,
+                aposentado: false,
             };
             world.jogadores.insert(id, player)?;
         }

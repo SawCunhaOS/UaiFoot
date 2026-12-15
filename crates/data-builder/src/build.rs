@@ -690,7 +690,7 @@ fn serie_a(ids: &[String], ano: u16) -> Result<CompetitionDef, BuilderError> {
     let fase = liga(EntrySource::Fixed(20), Turnos::TurnoEReturno, &zonas);
     let mut def = com_var(definicao(
         "serie-a",
-        "Serie A",
+        "Série A",
         ano,
         faixa(ids, 0, 20)?,
         vec![StageDef::League(fase)],
@@ -713,7 +713,7 @@ fn serie_b(ids: &[String], ano: u16) -> Result<CompetitionDef, BuilderError> {
     let playoff = chave(de("serie-b", 0, 3, 6), LegMode::TwoLegs);
     let mut def = com_var(definicao(
         "serie-b",
-        "Serie B",
+        "Série B",
         ano,
         faixa(ids, 20, 40)?,
         vec![StageDef::League(fase), StageDef::Playoff(playoff)],
@@ -736,7 +736,7 @@ fn series_c(ids: &[String], ano: u16) -> Result<[CompetitionDef; 2], BuilderErro
         );
         let mut def = definicao(
             id,
-            "Serie C",
+            "Série C",
             ano,
             participantes,
             vec![
@@ -794,7 +794,7 @@ fn series_d(ids: &[String], ano: u16) -> Result<[CompetitionDef; 3], BuilderErro
         };
         let mut def = definicao(
             id,
-            "Serie D",
+            "Série D",
             ano,
             participantes,
             vec![

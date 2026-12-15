@@ -1,6 +1,6 @@
 (
     id: "serie-a",
-    nome: "Serie A",
+    nome: "Série A",
     regras: "padrao",
     participantes: [
         "mirim-sp",

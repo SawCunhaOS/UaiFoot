@@ -1,6 +1,6 @@
 (
     id: "serie-c",
-    nome: "Serie C",
+    nome: "Série C",
     regras: "padrao",
     participantes: [
         "zimladal-es",

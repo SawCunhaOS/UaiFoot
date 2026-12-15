@@ -96,7 +96,9 @@ pub fn melhor_lista(world: &World, nacao: NationId) -> Option<Vec<PlayerId>> {
     let mut candidatos: Vec<(Reverse<u16>, PlayerId, bool)> = world
         .jogadores
         .iter()
-        .filter(|(_, p)| p.pais == nacao && p.estado.lesao <= r.convocacao_lesao_max_dias)
+        .filter(|(_, p)| {
+            p.pais == nacao && !p.aposentado && p.estado.lesao <= r.convocacao_lesao_max_dias
+        })
         .filter_map(|(id, p)| {
             let (&posicao, _) = p
                 .posicoes

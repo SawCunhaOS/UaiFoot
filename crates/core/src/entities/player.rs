@@ -209,6 +209,8 @@ pub struct Player {
     pub notas_temporada: SeasonRatingStats,
     /// Atua fora do pais (gerado no `new_game`, sem clube do jogo).
     pub no_exterior: bool,
+    /// Pendurou as chuteiras na virada: fora de clubes, convocacoes e evolucao.
+    pub aposentado: bool,
 }
 
 impl Player {

@@ -1,0 +1,347 @@
+//! Stories 10.1 e 10.2, na versao anual: na virada cada atleta evolui (ou
+//! declina) pela idade rumo ao potencial oculto, os veteranos penduram as
+//! chuteiras, um jovem repoe cada um e os juniores maduros sobem.
+//!
+//! ponytail: um passo por temporada, com a curva e as chances fixas aqui; passo
+//! periodico no estagio `Club` e tabela no `RuleSet` quando o balanceamento pedir.
+
+use std::collections::BTreeMap;
+
+use uaifoot_rules::Familiarity;
+
+use crate::rng::Sampling;
+use crate::rng::SeedTree;
+use crate::{
+    Attributes, ClubId, Command, CoreError, Date, NameId, NationId, Player, PlayerId, PlayerState,
+    SeasonRatingStats, Setor, SystemTag, World,
+};
+
+const PROPOSITO_EVOLUCAO: u32 = 1;
+const PROPOSITO_APOSENTADORIA: u32 = 2;
+const PROPOSITO_REGEN: u32 = 3;
+
+/// Idade a partir da qual o junior sobe ao profissional.
+pub const IDADE_PROMOCAO: u8 = 19;
+/// Com menos profissionais que isso, o jovem que repoe ja sobe direto.
+pub const ELENCO_MINIMO: usize = 22;
+
+/// Delta anual `(tecnico e mental, fisico)` por idade.
+pub fn delta_por_idade(idade: u8) -> (i32, i32) {
+    match idade {
+        0..=19 => (3, 3),
+        20..=21 => (2, 2),
+        22..=24 => (1, 1),
+        25..=29 => (0, 0),
+        30..=31 => (0, -1),
+        32..=33 => (-1, -2),
+        _ => (-1, -3),
+    }
+}
+
+/// Chance de aposentar, em pontos-base. Goleiro joga dois anos a mais.
+pub fn chance_aposentar_bps(idade: u8, goleiro: bool) -> u16 {
+    let idade = if goleiro {
+        idade.saturating_sub(2)
+    } else {
+        idade
+    };
+    match idade {
+        0..=32 => 0,
+        33 => 1_500,
+        34 => 3_000,
+        35 => 5_000,
+        36 => 7_000,
+        _ => 10_000,
+    }
+}
+
+fn atributo(valor: u8, delta: i32, teto: u8) -> u8 {
+    let novo = i32::from(valor) + delta;
+    // ganho nao passa do potencial (nem rebaixa quem ja esta acima dele)
+    let novo = if delta > 0 {
+        novo.min(i32::from(teto.max(valor)))
+    } else {
+        novo
+    };
+    novo.clamp(1, 99) as u8
+}
+
+/// Os atributos de `p` depois de um ano, aos `idade` anos.
+pub fn evoluir(p: &Player, idade: u8, rng: &mut impl Sampling) -> Result<Attributes, CoreError> {
+    let (mut base, fisico) = delta_por_idade(idade);
+    if idade <= 23 {
+        // jogar e jogar bem aceleram o jovem
+        base += i32::from(p.notas_temporada.jogos_avaliados >= 10);
+        base += i32::from(
+            p.notas_temporada
+                .media_centesimos(5)
+                .is_some_and(|m| m >= 700),
+        );
+    }
+    let goleiro = delta_por_idade(idade.saturating_sub(2)).0;
+    let teto = p.potencial;
+    let mut a = p.atributos;
+    let mut passo = |v: &mut u8, d: i32| -> Result<(), CoreError> {
+        *v = atributo(*v, d + rng.range_inclusive(-1, 1)?, teto);
+        Ok(())
+    };
+    let t = &mut a.tecnicos;
+    for v in [
+        &mut t.finalizacao,
+        &mut t.passe,
+        &mut t.drible,
+        &mut t.cruzamento,
+        &mut t.desarme,
+        &mut t.cabeceio,
+    ] {
+        passo(v, base)?;
+    }
+    let m = &mut a.mentais;
+    // experiencia: a cabeca nao declina com a idade
+    for v in [
+        &mut m.posicionamento,
+        &mut m.decisao,
+        &mut m.lideranca,
+        &mut m.temperamento,
+    ] {
+        passo(v, base.max(0))?;
+    }
+    let f = &mut a.fisicos;
+    for v in [&mut f.velocidade, &mut f.resistencia, &mut f.forca] {
+        passo(v, fisico)?;
+    }
+    let g = &mut a.goleiro;
+    for v in [&mut g.reflexo, &mut g.posicionamento, &mut g.saida_do_gol] {
+        passo(v, goleiro)?;
+    }
+    Ok(a)
+}
+
+/// Os sobrenomes e prenomes ja usados por atletas de cada nacao.
+fn nomes_por_nacao(world: &World) -> BTreeMap<NationId, Vec<NameId>> {
+    let mut m: BTreeMap<NationId, Vec<NameId>> = BTreeMap::new();
+    for (_, p) in world.jogadores.iter() {
+        m.entry(p.pais).or_default().push(p.nome);
+    }
+    m
+}
+
+fn nome_novo(
+    world: &World,
+    nomes: &[NameId],
+    rng: &mut impl Sampling,
+) -> Result<String, CoreError> {
+    let mut parte = |primeiro: bool| -> Result<String, CoreError> {
+        let n = u32::try_from(nomes.len()).map_err(|_| CoreError::InvalidRange)?;
+        let id = *nomes
+            .get(rng.below(n)? as usize)
+            .ok_or(CoreError::InvalidRange)?;
+        let nome = world.nomes.get(id)?;
+        let mut tokens = nome.split_whitespace();
+        let t = if primeiro {
+            tokens.next()
+        } else {
+            tokens.last()
+        };
+        Ok(t.unwrap_or(nome).to_owned())
+    };
+    Ok(format!("{} {}", parte(true)?, parte(false)?))
+}
+
+/// O jovem de 16 ou 17 anos que repoe `velho`: mesma nacao e posicoes,
+/// atributos modestos e um potencial perto do dele.
+fn regen(
+    world: &World,
+    velho: &Player,
+    nomes: &[NameId],
+    rng: &mut impl Sampling,
+) -> Result<(String, Player), CoreError> {
+    let nome = nome_novo(world, nomes, rng)?;
+    let idade = rng.range_inclusive(16, 17)?;
+    let nascimento = Date::new(
+        world.data.year() - idade,
+        rng.range_inclusive(1, 12)? as u8,
+        rng.range_inclusive(1, 28)? as u8,
+    )?;
+    let potencial = (i32::from(velho.potencial) + rng.range_inclusive(-15, 10)?).clamp(30, 95);
+    // o jovem comeca em ~55% do potencial
+    let base = potencial * 55 / 100;
+    let goleiro = velho.setor() == Some(Setor::Goleiro);
+    let mut a = velho.atributos;
+    let mut sortear = |v: &mut u8, b: i32| -> Result<(), CoreError> {
+        *v = (b + rng.range_inclusive(-6, 6)?).clamp(1, 99) as u8;
+        Ok(())
+    };
+    let (tec, gol) = if goleiro {
+        (base / 3, base)
+    } else {
+        (base, base / 4)
+    };
+    let t = &mut a.tecnicos;
+    for v in [
+        &mut t.finalizacao,
+        &mut t.passe,
+        &mut t.drible,
+        &mut t.cruzamento,
+        &mut t.desarme,
+        &mut t.cabeceio,
+    ] {
+        sortear(v, tec)?;
+    }
+    let m = &mut a.mentais;
+    for v in [
+        &mut m.posicionamento,
+        &mut m.decisao,
+        &mut m.lideranca,
+        &mut m.temperamento,
+    ] {
+        sortear(v, base)?;
+    }
+    let f = &mut a.fisicos;
+    for v in [&mut f.velocidade, &mut f.resistencia, &mut f.forca] {
+        sortear(v, base)?;
+    }
+    let g = &mut a.goleiro;
+    for v in [&mut g.reflexo, &mut g.posicionamento, &mut g.saida_do_gol] {
+        sortear(v, gol)?;
+    }
+    let posicoes = velho
+        .posicoes
+        .iter()
+        .filter(|&(_, &f)| f == Familiarity::Natural)
+        .map(|(&p, &f)| (p, f))
+        .collect();
+    let player = Player {
+        origem: None,
+        nome: velho.nome,
+        pais: velho.pais,
+        nascimento,
+        atributos: a,
+        potencial: potencial as u8,
+        caracteristicas: Vec::new(),
+        posicoes,
+        estado: PlayerState {
+            moral: rng.range_inclusive(55, 75)? as u8,
+            condicao: 100,
+            forma: 50,
+            lesao: 0,
+            suspensao: 0,
+            amarelos: 0,
+            lesao_desde: None,
+            suspensao_desde: None,
+            craque_bicho_dobrado: false,
+            atuou_no_dia: None,
+        },
+        notas_temporada: SeasonRatingStats::default(),
+        no_exterior: velho.no_exterior,
+        aposentado: false,
+    };
+    Ok((nome, player))
+}
+
+/// Os comandos da virada: evolucao, aposentadorias, reposicoes e promocoes.
+pub fn envelhecer(world: &World, seed: u64) -> Result<Vec<Command>, CoreError> {
+    let mut clube_de: BTreeMap<PlayerId, (ClubId, bool)> = BTreeMap::new();
+    for (id, c) in world.clubes.iter() {
+        if c.selecao.is_some() {
+            continue;
+        }
+        clube_de.extend(c.profissionais.iter().map(|&p| (p, (id, true))));
+        clube_de.extend(c.juniores.iter().map(|&p| (p, (id, false))));
+    }
+    let mut profissionais: BTreeMap<ClubId, usize> = world
+        .clubes
+        .iter()
+        .map(|(id, c)| (id, c.profissionais.len()))
+        .collect();
+    let nomes = nomes_por_nacao(world);
+    let stream = |proposito, id: PlayerId| {
+        SeedTree::stream(seed, SystemTag::Clube, proposito, world.data, id.0, None)
+    };
+    let mut commands = Vec::new();
+    for (id, p) in world.jogadores.iter() {
+        if p.aposentado {
+            continue;
+        }
+        let clube = clube_de.get(&id).copied();
+        // sem clube e sem ser do exterior: agente livre do pack, fica como esta
+        if clube.is_none() && !p.no_exterior {
+            continue;
+        }
+        let idade = p.idade_em(world.data);
+        let goleiro = p.setor() == Some(Setor::Goleiro);
+        let mut rng = stream(PROPOSITO_APOSENTADORIA, id);
+        if rng.chance_bps(chance_aposentar_bps(idade, goleiro))? {
+            commands.push(Command::AposentarJogador { jogador: id });
+            let Some(nomes) = nomes.get(&p.pais) else {
+                continue;
+            };
+            let mut rng = stream(PROPOSITO_REGEN, id);
+            let (nome, jogador) = regen(world, p, nomes, &mut rng)?;
+            let profissional = match clube {
+                Some((c, era_pro)) => {
+                    let n = profissionais.entry(c).or_default();
+                    if era_pro {
+                        *n = n.saturating_sub(1);
+                    }
+                    let sobe = *n < ELENCO_MINIMO;
+                    *n += usize::from(sobe);
+                    sobe
+                }
+                None => false,
+            };
+            commands.push(Command::CriarRegen {
+                clube: clube.map(|(c, _)| c),
+                profissional,
+                nome,
+                jogador: Box::new(jogador),
+            });
+            continue;
+        }
+        let mut rng = stream(PROPOSITO_EVOLUCAO, id);
+        let atributos = evoluir(p, idade, &mut rng)?;
+        if atributos != p.atributos {
+            commands.push(Command::EvoluirJogador {
+                jogador: id,
+                atributos: Box::new(atributos),
+            });
+        }
+        if let Some((c, false)) = clube
+            && idade >= IDADE_PROMOCAO
+        {
+            commands.push(Command::PromoverJunior {
+                clube: c,
+                jogador: id,
+            });
+        }
+    }
+    Ok(commands)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn curva_sobe_estabiliza_e_cai() {
+        assert!(delta_por_idade(18).0 > delta_por_idade(23).0);
+        assert_eq!(delta_por_idade(27), (0, 0));
+        assert!(delta_por_idade(35).1 < 0);
+    }
+
+    #[test]
+    fn ganho_respeita_o_potencial_e_a_escala() {
+        assert_eq!(atributo(60, 3, 61), 61);
+        // acima do potencial nao rebaixa, so nao cresce
+        assert_eq!(atributo(70, 3, 61), 70);
+        assert_eq!(atributo(2, -5, 50), 1);
+        assert_eq!(atributo(98, 5, 99), 99);
+    }
+
+    #[test]
+    fn veterano_aposenta_e_goleiro_dura_mais() {
+        assert_eq!(chance_aposentar_bps(30, false), 0);
+        assert_eq!(chance_aposentar_bps(37, false), 10_000);
+        assert!(chance_aposentar_bps(35, true) < chance_aposentar_bps(35, false));
+    }
+}

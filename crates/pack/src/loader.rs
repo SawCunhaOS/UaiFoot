@@ -372,6 +372,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
             },
             notas_temporada: uaifoot_core::SeasonRatingStats::default(),
             no_exterior: false,
+            aposentado: false,
         };
         jogadores.insert(id, player)?;
     }

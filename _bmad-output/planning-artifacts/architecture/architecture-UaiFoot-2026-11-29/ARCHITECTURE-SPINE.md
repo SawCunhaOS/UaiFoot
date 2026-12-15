@@ -233,7 +233,9 @@ sequenceDiagram
   - `format_version` é incrementado em **toda** mudança de layout do `SimState` ou de versão de crate fixado no AD-3. Um teste de save dourado (sessão de `data/sample` → bytes e hash commitados) falha se o layout mudar sem incremento. `schema_version` do pack segue a mesma regra para o schema do pack.
   - Desktop (`.msi`, `.AppImage`, `.deb`) e web de um release saem do mesmo commit e do mesmo `.uaipack`. A tela "Sobre" mostra a versão e o `pack_id`.
 
-### AD-28 — Uma UI adaptativa, paridade entre alvos [ADOPTED 2026-12-03]
+### AD-28 — Uma UI adaptativa, paridade entre alvos [ADOPTED 2026-12-03, SUPERSEDED em parte pelo AD-29]
+
+> A partir de 2026-12-15 a UI é o host Bevy do AD-29. Valem daqui só os objetivos (sem segunda base de UI, tela que cabe em qualquer janela, nada escondido por `overflow`); as regras sobre `app/ui`, CSS, `nav/sections.ts`, `capabilities` e Tauri ficam suspensas até o `app/` ser removido.
 
 - **Binds:** UI, hosts, testes; FR-17, FR-18, FR-50, NFR-5, NFR-6
 - **Prevents:** uma segunda base de UI para celular, telas que só funcionam numa largura, desktop que difere da web e testes verdes com conteúdo cortado.
@@ -245,6 +247,25 @@ sequenceDiagram
   - Diferenças entre hosts passam por `capabilities` do `GameClient`, nunca por detecção de plataforma na tela.
   - O pack distribuído vai junto de cada host: precache na web e recurso empacotado no Tauri. `UAIFOOT_PACKS_DIR` é só um override.
   - Ícones são SVG locais; movimento respeita `prefers-reduced-motion`.
+
+### AD-29 — A UI é um host Bevy nativo (`game/`) [ADOPTED 2026-12-15]
+
+- **Binds:** UI, hosts, CI; FR-17, FR-18, FR-49, FR-50, NFR-5, NFR-6; substitui o AD-28 em parte e a camada visual do AD-27 (v1.1.0)
+- **Prevents:** duas UIs vivas divergindo, um host que fura o grafo AD-1 e uma UI sem portão no CI.
+- **Rule:**
+  - A UI é o binário `uaifoot-game` em `game/`, com Bevy 0.20, num workspace próprio. Assim o Bevy fica fora do `cargo deny` e do grafo de `crates/`. Ele depende só de `uaifoot-engine`, como o `cli`, e é um host: lê Views do engine e manda comandos, sem regra nem texto de domínio próprio além dos rótulos de tela.
+  - O contrato visual é `Docs/prototipo-final-uaifoot.html`. As telas seguem o protótipo em layout, cores, tipografia e atalhos.
+  - Toda ação tem botão e atalho: o componente `Hotkey` liga a tecla ao mesmo `Action` do botão, e `?` lista os atalhos.
+  - Qualquer janela a partir de 960×600 mostra tudo sem corte:
+    - A UI se reescala por `UiScale = min(w/1366, h/800)`, com piso para que o texto nunca fique abaixo de 12 px efetivos.
+    - Abaixo de 1240 px lógicos de largura entra o arranjo compacto: barra lateral só com ícones e painéis empilhados.
+    - A raiz usa `Vw`/`Vh` com `overflow: clip`, e o conteúdo rola em vez de ser escondido.
+  - O campo 2D ao vivo do AD-27 é desenhado no Bevy (`game/src/pitch.rs`), sobre a mesma telemetria efêmera. A bola segue o portador.
+  - O host pode usar relógio e `std::time` (AD-1 só proíbe isso no core); por isso `game/clippy.toml` não herda as proibições do `clippy.toml` da raiz.
+  - Portões do CI (job `game`, Linux e Windows): `cargo fmt --manifest-path game/Cargo.toml --check`, `cargo clippy --manifest-path game/Cargo.toml --locked --all-targets -- -D warnings` e `cargo test --manifest-path game/Cargo.toml --locked`.
+  - Verificação visual: o roteiro `UAIFOOT_SCRIPT` (teclas, esperas e capturas em `game/target/shots/`) e o tamanho de janela `UAIFOOT_SIZE`.
+  - O `app/` (React/Tauri) continua no repositório até a paridade terminar e depois é removido inteiro.
+- **Aberto:** o alvo web (Bevy em wasm) e o celular ainda não foram decididos. Enquanto isso, o `uaifoot-web` e o protocolo `GameClient` do AD-5 continuam valendo só para o `app/`.
 
 ## Consistency Conventions
 

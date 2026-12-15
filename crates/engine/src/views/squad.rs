@@ -25,7 +25,7 @@ pub fn squad_dto(state: Option<&SimState>) -> Result<SquadView, EngineError> {
 /// Projeta o elenco do clube na data atual do mundo.
 pub fn squad_view(world: &World, clube: ClubId) -> Result<SquadView, EngineError> {
     let club = world.clubes.get(clube)?;
-    let numeracao = numeracao_prevista(world, clube)?;
+    let numeracao = numeros_exibidos(world, clube)?;
     let regras = world
         .regras
         .get("padrao")
@@ -113,6 +113,36 @@ pub(crate) fn potential_band(world: &World, player: &Player) -> PotentialBandDto
 }
 
 /// A primeira posicao natural; sem nenhuma, a de maior forca.
+/// A numeracao para mostrar: a gravada (com a fila) e, para quem nao tem
+/// camisa, a menor livre, profissionais por posicao principal e depois os
+/// juniores. So apresentacao: nada disso vai para o estado.
+pub(crate) fn numeros_exibidos(
+    world: &World,
+    clube: ClubId,
+) -> Result<BTreeMap<PlayerId, u8>, EngineError> {
+    let club = world.clubes.get(clube)?;
+    let mut numeros = numeracao_prevista(world, clube)?;
+    let mut sem: Vec<(bool, Position, PlayerId)> = Vec::new();
+    for (junior, ids) in [(false, &club.profissionais), (true, &club.juniores)] {
+        for &id in ids {
+            if !numeros.contains_key(&id) {
+                let pos = posicao_principal(world, world.jogadores.get(id)?);
+                sem.push((junior, pos, id));
+            }
+        }
+    }
+    sem.sort();
+    let mut livres = (1..=99u8)
+        .filter(|n| !numeros.values().any(|v| v == n))
+        .collect::<Vec<_>>();
+    livres.reverse();
+    for (_, _, id) in sem {
+        let Some(n) = livres.pop() else { break };
+        numeros.insert(id, n);
+    }
+    Ok(numeros)
+}
+
 pub(crate) fn posicao_principal(world: &World, player: &Player) -> Position {
     player
         .posicoes
@@ -374,6 +404,28 @@ mod tests {
             .map(|p| (p.sector as u8, Reverse(p.overall), p.id))
             .collect();
         assert!(chaves.is_sorted(), "{chaves:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn todo_jogador_tem_numero_unico_e_o_gravado_vale() -> Result<(), Box<dyn Error>> {
+        let mut world = sample_game()?.sim_state().world.clone();
+        let clube = ClubId(0);
+        let primeiro = world.clubes.get(clube)?.profissionais[0];
+        world.clubes.get_mut(clube)?.numeracao.insert(primeiro, 1);
+        let view = squad_view(&world, clube)?;
+        let mut nums: Vec<u8> = view
+            .professionals
+            .iter()
+            .chain(&view.youth)
+            .map(|p| p.shirt_number.ok_or("sem numero"))
+            .collect::<Result<_, _>>()?;
+        let total = nums.len();
+        nums.sort_unstable();
+        nums.dedup();
+        assert_eq!(nums.len(), total, "numero repetido");
+        let gravado = view.professionals.iter().find(|p| p.id == primeiro.0);
+        assert_eq!(gravado.and_then(|p| p.shirt_number), Some(1));
         Ok(())
     }
 

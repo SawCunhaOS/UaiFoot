@@ -1415,7 +1415,10 @@ fn post_match_writes_wear_bans_and_injuries_from_the_next_day() -> TestResult {
             }
         }
         for (id, player) in world.jogadores.iter() {
-            let old = before.jogadores.get(id)?.estado;
+            // regens da virada nao existiam na vespera
+            let Ok(old) = before.jogadores.get(id).map(|p| p.estado) else {
+                continue;
+            };
             if player.estado.atuou_no_dia == Some(before.data) {
                 tired += u32::from(player.estado.condicao < old.condicao);
                 assert!(player.estado.condicao <= old.condicao);

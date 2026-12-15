@@ -44,6 +44,17 @@ pub struct GridSlotAssignment {
     pub instrucoes: Vec<Instrucao>,
 }
 
+impl Escalacao {
+    /// O atleta e titular, capitao ou cobrador?
+    pub fn usa(&self, jogador: PlayerId) -> bool {
+        self.captain == jogador
+            || self.starters.iter().any(|s| s.jogador == jogador)
+            || self.takers.penaltis.contains(&jogador)
+            || self.takers.falta == Some(jogador)
+            || self.takers.escanteio == Some(jogador)
+    }
+}
+
 impl GridSlotAssignment {
     pub(crate) fn novo(jogador: PlayerId, celula: Option<Celula>) -> Self {
         Self {

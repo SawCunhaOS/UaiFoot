@@ -1,6 +1,6 @@
 (
     id: "serie-b",
-    nome: "Serie B",
+    nome: "Série B",
     regras: "padrao",
     participantes: [
         "lazanto-pi",

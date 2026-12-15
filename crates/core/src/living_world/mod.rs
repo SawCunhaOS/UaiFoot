@@ -1,5 +1,6 @@
 //! O que acontece com os atletas alem do placar.
 
+pub mod aging;
 pub mod injuries;
 pub mod recovery;
 

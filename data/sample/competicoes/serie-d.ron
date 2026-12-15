@@ -1,6 +1,6 @@
 (
     id: "serie-d",
-    nome: "Serie D",
+    nome: "Série D",
     regras: "padrao",
     participantes: [
         "mirim-sp",
