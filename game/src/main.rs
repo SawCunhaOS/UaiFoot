@@ -128,6 +128,8 @@ pub enum Action {
     ImportSaves,
     /// Abre ou fecha o detalhe de uma linha (o extrato da nota).
     Expand(u32),
+    /// Tatica: escolhe um jogador; o segundo clique troca os dois (FR-16).
+    TacticPick(u32),
 }
 
 /// Campo de texto do assistente.
@@ -335,12 +337,15 @@ pub struct Game {
     pub club_division: Option<u8>,
     /// Texto da busca global aberta.
     pub search: Option<String>,
+    /// Jogador escolhido na Tatica, esperando o segundo clique.
+    pub tactic_pick: Option<u32>,
 }
 
 impl Game {
     fn go(&mut self, s: Screen) {
         self.drawer = None;
         if self.screen != s {
+            self.tactic_pick = None;
             self.scroll = 0.0;
             self.cal_offset = 0;
             self.cal_day = 0;
@@ -416,6 +421,27 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// Troca dois jogadores da Tatica: titular com titular permuta as
+    /// celulas; reserva toma a vaga do titular. Dois reservas: fica o segundo.
+    fn swap_lineup(&mut self, a: u32, b: u32) {
+        let Some(t) = self.career.as_ref().and_then(Career::tactics) else {
+            return;
+        };
+        let cell = |id: u32| {
+            let p = t.players.iter().find(|p| p.id == id)?;
+            p.slot.as_ref().map(|s| s.cell)
+        };
+        let (player_id, cell) = match (cell(a), cell(b)) {
+            (_, Some(c)) => (a, c),
+            (Some(c), None) => (b, c),
+            (None, None) => {
+                self.tactic_pick = Some(b);
+                return;
+            }
+        };
+        self.cmd(UserCommandDto::DefinirEscalacao { player_id, cell });
     }
 
     fn handle(&mut self, a: Action) {
@@ -524,6 +550,11 @@ impl Game {
                 self.live.paused = self.live.subs.is_some();
             }
             Action::PickOut(id) => self.live.subs = Some(Some(id)),
+            Action::TacticPick(id) => match self.tactic_pick.take() {
+                None => self.tactic_pick = Some(id),
+                Some(a) if a == id => {}
+                Some(a) => self.swap_lineup(a, id),
+            },
             Action::Tactic(change) => self.cmd(UserCommandDto::DefinirTatica { change }),
             Action::AutoLineup => self.cmd(UserCommandDto::AplicarEscalacaoAutomatica),
             Action::Rotation => self.cmd(UserCommandDto::AplicarRodizio),
@@ -846,6 +877,7 @@ fn main() {
             club: None,
             club_division: Some(1),
             search: None,
+            tactic_pick: None,
         })
         .add_plugins(playtest::plugin)
         .add_systems(Startup, setup)

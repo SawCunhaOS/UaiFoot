@@ -5,8 +5,8 @@
 
 use bevy::prelude::*;
 use uaifoot_engine::dto::{
-    LiveSideDto, MatchEventDto, MatchLiveDto, PlayStyleDto, PostureDto, SquadStatusDto,
-    TacticChangeDto,
+    LiveSideDto, MatchEventDto, MatchLiveDto, PlayStyleDto, PostureDto, RoleDto, SquadStatusDto,
+    StanceDto, TacticChangeDto, TacticsStarterDto,
 };
 use uaifoot_engine::views::career::PlayerSectorDto;
 use uaifoot_engine::views::inbox::{InboxItemDto, InboxKindDto, InboxStatusDto};
@@ -2472,6 +2472,11 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                     s.overall, s.defense, s.midfield, s.attack
                 ),
             );
+            label(
+                p,
+                f,
+                "Clique num jogador e depois em outro (titular ou reserva) para trocar.",
+            );
         });
         p.spawn(row(8)).with_children(|p| {
             button(
@@ -2535,16 +2540,25 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                     ),
                     None => (50.0, (rows + 0.5) / (rows + 1.0) * 100.0),
                 };
-                p.spawn(Node {
-                    position_type: PositionType::Absolute,
-                    left: Val::Percent(x),
-                    top: Val::Percent(y),
-                    width: px(120),
-                    margin: UiRect::new(px(-60), px(0), px(-26), px(0)),
-                    align_items: AlignItems::Center,
-                    ..col(3)
-                })
+                let picked = g.tactic_pick == Some(pl.id);
+                p.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Percent(x),
+                        top: Val::Percent(y),
+                        width: px(120),
+                        margin: UiRect::new(px(-60), px(0), px(-26), px(0)),
+                        align_items: AlignItems::Center,
+                        ..col(3)
+                    },
+                    Action::TacticPick(pl.id),
+                ))
                 .with_children(|p| {
+                    let (ring, w) = if picked {
+                        (ui::WARN, 4)
+                    } else {
+                        (Color::WHITE.with_alpha(0.85), 2)
+                    };
                     p.spawn((
                         Node {
                             width: px(30),
@@ -2552,11 +2566,11 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                             justify_content: JustifyContent::Center,
                             align_items: AlignItems::Center,
                             border_radius: BorderRadius::all(px(15)),
-                            border: UiRect::all(px(2)),
+                            border: UiRect::all(px(w)),
                             ..default()
                         },
                         BackgroundColor(kit),
-                        BorderColor::all(Color::WHITE.with_alpha(0.85)),
+                        BorderColor::all(ring),
                     ))
                     .with_children(|p| {
                         let n = pl.shirt_number.map(|n| n.to_string()).unwrap_or_default();
@@ -2619,12 +2633,6 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                     .find(|p| p.id == id)
                     .map_or("—".to_owned(), |p| format!("{} ({})", p.name, p.pos))
             };
-            let first_pen = panel.penalty_order.first().copied();
-            let pen_order = |id: u32| {
-                let mut v = vec![id];
-                v.extend(panel.penalty_order.iter().copied().filter(|&x| x != id));
-                Action::Tactic(TacticChangeDto::Penaltis { player_ids: v })
-            };
             key_role(
                 p,
                 f,
@@ -2660,10 +2668,35 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                     })
                 },
             );
-            key_role(p, f, "1º pênalti", first_pen, &starters, &name, &pen_order);
+            if let Some(id) = g.tactic_pick
+                && let Some(st) = panel.starters.iter().find(|s| s.player_id == id)
+            {
+                starter_orders(p, f, st, &name(id), &panel.mark_targets);
+            }
+            penalty_order(p, f, &panel.penalty_order, &name);
             overline(p, f, "Reservas");
             for pl in t.players.iter().filter(|p| p.slot.is_none()).take(12) {
-                p.spawn(spaced(8)).with_children(|p| {
+                let picked = g.tactic_pick == Some(pl.id);
+                let bg = if picked {
+                    ui::WARN.with_alpha(0.18)
+                } else {
+                    Color::NONE
+                };
+                p.spawn((
+                    Node {
+                        padding: UiRect::axes(px(6), px(3)),
+                        border_radius: BorderRadius::all(px(8)),
+                        ..spaced(8)
+                    },
+                    BackgroundColor(bg),
+                    ui::BtnStyle {
+                        idle: bg,
+                        hover: ui::ELEVATED,
+                    },
+                    bevy::picking::hover::Hovered::default(),
+                    Action::TacticPick(pl.id),
+                ))
+                .with_children(|p| {
                     p.spawn(row(8)).with_children(|p| {
                         p.spawn(cell(40.0))
                             .with_children(|p| pill(p, f, pl.pos.clone(), ui::MUTED));
@@ -2680,6 +2713,116 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
             }
         });
     });
+}
+
+const ROLES: [(RoleDto, &str); 4] = [
+    (RoleDto::Padrao, "Padrão"),
+    (RoleDto::Marcador, "Marcador"),
+    (RoleDto::Armador, "Armador"),
+    (RoleDto::Finalizador, "Finalizador"),
+];
+
+const STANCES: [(Option<StanceDto>, &str); 3] = [
+    (None, "Livre"),
+    (Some(StanceDto::SubirAoAtaque), "Subir ao ataque"),
+    (Some(StanceDto::FicarNaDefesa), "Ficar na defesa"),
+];
+
+/// Funcao e instrucoes do titular escolhido no campo (FR-16).
+fn starter_orders(
+    p: P,
+    f: &Fonts,
+    st: &TacticsStarterDto,
+    name: &str,
+    targets: &[uaifoot_engine::dto::MarkTargetDto],
+) {
+    let id = st.player_id;
+    p.spawn((
+        Node {
+            padding: UiRect::all(px(10)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(10)),
+            ..col(8)
+        },
+        BorderColor::all(ui::WARN.with_alpha(0.6)),
+    ))
+    .with_children(|p| {
+        overline(p, f, "Jogador escolhido");
+        strong(p, f, name.to_owned());
+        label(p, f, "Função");
+        let roles: Vec<_> = ROLES.iter().map(|(r, n)| (*r, *n, st.role == *r)).collect();
+        chips(p, f, &roles, |role, _| {
+            Action::Tactic(TacticChangeDto::Funcao {
+                player_id: id,
+                role,
+            })
+        });
+        label(p, f, "Postura individual");
+        let stances: Vec<_> = STANCES
+            .iter()
+            .map(|(s, n)| (*s, *n, st.stance == *s))
+            .collect();
+        let mark_id = st.mark_id;
+        chips(p, f, &stances, |stance, _| {
+            Action::Tactic(TacticChangeDto::Instrucoes {
+                player_id: id,
+                stance,
+                mark_id,
+            })
+        });
+        label(p, f, "Marcar um adversário");
+        if targets.is_empty() {
+            label(p, f, "Sem próximo adversário definido.");
+        }
+        let mut marks = vec![(None, "Ninguém".to_owned(), st.mark_id.is_none())];
+        marks.extend(targets.iter().map(|t| {
+            (
+                Some(t.id),
+                format!("{} {}", t.pos, t.name),
+                st.mark_id == Some(t.id),
+            )
+        }));
+        let marks: Vec<_> = marks
+            .iter()
+            .map(|(v, n, on)| (*v, n.as_str(), *on))
+            .collect();
+        let stance = st.stance;
+        chips(p, f, &marks, |mark_id, _| {
+            Action::Tactic(TacticChangeDto::Instrucoes {
+                player_id: id,
+                stance,
+                mark_id,
+            })
+        });
+        label(p, f, "Clique em outro jogador para trocar os dois.");
+    });
+}
+
+/// A ordem completa dos cobradores de penalti, com setas para subir e descer.
+fn penalty_order(p: P, f: &Fonts, order: &[u32], name: &dyn Fn(u32) -> String) {
+    overline(p, f, "Ordem dos pênaltis");
+    let moved = |i: usize, j: usize| {
+        let mut v = order.to_vec();
+        v.swap(i, j);
+        Action::Tactic(TacticChangeDto::Penaltis { player_ids: v })
+    };
+    for (i, &id) in order.iter().enumerate() {
+        p.spawn(spaced(6)).with_children(|p| {
+            p.spawn(row(6)).with_children(|p| {
+                p.spawn(cell(22.0))
+                    .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED, format!("{}", i + 1)));
+                label(p, f, name(id));
+            });
+            p.spawn(row(4)).with_children(|p| {
+                if i > 0 {
+                    button(p, f, Kind::Chip, "↑", moved(i, i - 1), None);
+                }
+                if i + 1 < order.len() {
+                    button(p, f, Kind::Chip, "↓", moved(i, i + 1), None);
+                }
+            });
+        });
+    }
 }
 
 /// Uma funcao-chave: quem a tem e as setas que passam ao titular vizinho.

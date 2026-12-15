@@ -4,6 +4,7 @@
 //! `u:<tecla>:<seg>` aperta a tecla a cada 0,3 s ate `seg` segundos.
 //! `f` abre a ficha do primeiro jogador do elenco; `x` abre o extrato de uma nota.
 //! `r:<L>x<A>` redimensiona a janela no meio do jogo; `b:<texto>` busca (Ctrl+K).
+//! `p:<n>` clica no n-esimo jogador da Tatica (titulares primeiro, depois reservas).
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
@@ -170,6 +171,17 @@ fn run(
             });
             if let Some(id) = first {
                 game.handle(Action::Expand(id));
+            }
+        }
+        // `p:<n>`: o clique num jogador da Tatica (escolher ou trocar)
+        "p" => {
+            let id = game.career.as_ref().and_then(|c| {
+                let t = c.tactics()?;
+                t.players.get(arg.parse::<usize>().ok()?).map(|p| p.id)
+            });
+            match id {
+                Some(id) => game.handle(Action::TacticPick(id)),
+                None => warn!("playtest: jogador {arg} fora da Tatica"),
             }
         }
         // `b:<texto>`: abre a busca global (Ctrl+K) ja com o texto
