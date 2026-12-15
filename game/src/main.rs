@@ -666,19 +666,14 @@ impl Game {
                 self.live = LiveState::new();
                 self.live.pitch = self.career.as_ref().and_then(|c| c.pre_match()).map(|m| {
                     let side = |s: &uaifoot_engine::dto::PreMatchClubDto| {
-                        s.lineup
-                            .iter()
-                            .map(|p| {
-                                let num = p
-                                    .player
-                                    .shirt_number
-                                    .map(|n| n.to_string())
-                                    .unwrap_or_default();
-                                (p.player.id, p.player.pos.clone(), num)
-                            })
-                            .collect()
+                        s.lineup.iter().map(|p| pitch::member(&p.player)).collect()
                     };
-                    pitch::Pitch::new([side(&m.home), side(&m.away)])
+                    let rows = u8::try_from(m.grid.len()).unwrap_or(u8::MAX);
+                    let cols = m
+                        .grid
+                        .first()
+                        .map_or(0, |r| u8::try_from(r.len()).unwrap_or(u8::MAX));
+                    pitch::Pitch::new([side(&m.home), side(&m.away)], (rows, cols))
                 });
                 self.last_match = self
                     .career
