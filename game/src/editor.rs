@@ -47,6 +47,8 @@ pub enum Ed {
     Edit(String, Op),
     /// Outro clube candidato a participante.
     Cand(i8),
+    /// Grava o `.uaipack` com `pack_id` novo entre os instalados.
+    Export,
 }
 
 impl Game {
@@ -139,6 +141,23 @@ impl Game {
                 };
                 if let Some(e) = edit {
                     self.apply_edit(e);
+                }
+            }
+            Ed::Export => {
+                let Some(ed) = &st.ed else { return };
+                // o motor recusa enquanto houver erro de validacao
+                let r = ed
+                    .exportar()
+                    .map_err(|e| format!("Exportação recusada: {e}"))
+                    .and_then(|(bytes, id)| career::install_pack(&bytes).map(|_| id));
+                match r {
+                    Ok(id) => {
+                        st.packs = career::installed_packs();
+                        self.wizard.packs.clone_from(&st.packs);
+                        self.toast =
+                            Some((format!("Exportado {id}. Já aparece no Novo jogo."), 6.0));
+                    }
+                    Err(e) => self.fail(e),
                 }
             }
             Ed::Cand(d) => st.cand = st.cand.wrapping_add_signed(isize::from(d)),

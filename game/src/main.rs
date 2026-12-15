@@ -126,6 +126,8 @@ pub enum Action {
     WizAutosave(u16),
     /// Preset de dificuldade (FR-43); o personalizado leva os multiplicadores.
     WizDificuldade(uaifoot_engine::DifficultyPreset),
+    /// Assistente: o pack de `Wizard::packs`.
+    WizPack(usize),
     StartCareer,
     CalMonth(i32),
     Tactic(TacticChangeDto),
@@ -230,6 +232,9 @@ pub struct Wizard {
     /// O pack montado uma vez por assistente, e as selecoes dele.
     pub pack: Option<(Vec<u8>, String)>,
     pub nations: Vec<(NationId, String)>,
+    /// Os packs instalados (story 15.4) e o escolhido.
+    pub packs: Vec<String>,
+    pub pack_idx: usize,
 }
 
 impl Wizard {
@@ -252,6 +257,8 @@ impl Wizard {
             livre: false,
             pack: None,
             nations: Vec::new(),
+            packs: career::installed_packs(),
+            pack_idx: 0,
         }
     }
 
@@ -260,7 +267,16 @@ impl Wizard {
         if self.pack.is_some() {
             return Ok(());
         }
-        let pack = career::sample_pack()?;
+        let pack = match self.packs.get(self.pack_idx).filter(|n| !n.is_empty()) {
+            Some(name) => {
+                let bytes = career::read_pack(name)?;
+                let id = uaifoot_engine::validate_pack(&bytes)
+                    .map_err(|e| format!("Pack recusado: {e}"))?
+                    .pack_id;
+                (bytes, id)
+            }
+            None => career::sample_pack()?,
+        };
         self.nations =
             uaifoot_engine::novo_jogo::pack_nations(&pack.0).map_err(|e| e.to_string())?;
         self.nation = self
@@ -788,6 +804,15 @@ impl Game {
             Action::WizCaos(v) => self.wizard.caos = v,
             Action::WizAutosave(v) => self.wizard.autosave = v,
             Action::WizDificuldade(d) => self.wizard.dificuldade = d,
+            Action::WizPack(i) => {
+                let antes = (self.wizard.pack_idx, self.wizard.pack.take());
+                self.wizard.pack_idx = i;
+                if let Err(e) = self.wizard.load_pack() {
+                    // fica com o pack de antes
+                    (self.wizard.pack_idx, self.wizard.pack) = antes;
+                    self.fail(e);
+                }
+            }
             Action::WizLivre(v) => self.wizard.livre = v,
             Action::ChooseClub(club_id) => {
                 self.cmd(

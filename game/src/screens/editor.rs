@@ -24,6 +24,10 @@ pub fn editor(p: P, g: &Game, f: &Fonts) {
         p.spawn(super::spaced(10)).with_children(|p| {
             title_mono(p, f, "Editor de packs");
             p.spawn(row(8)).with_children(|p| {
+                if g.editor.ed.is_some() {
+                    let x = Some((KeyCode::KeyX, "X"));
+                    button(p, f, Kind::Primary, "Exportar", Action::Ed(Ed::Export), x);
+                }
                 let esc = Some((KeyCode::Escape, "Esc"));
                 button(
                     p,
@@ -96,19 +100,17 @@ pub fn editor(p: P, g: &Game, f: &Fonts) {
     });
 }
 
+/// Nome curto de um pack instalado: o nome e o começo do hash.
+pub fn pack_label(file: &str) -> String {
+    if file.is_empty() {
+        return "Exemplo (embutido)".to_owned();
+    }
+    let stem = file.trim_end_matches(".uaipack");
+    stem.chars().take(36).collect()
+}
+
 fn packs(p: P, g: &Game, f: &Fonts) {
-    let names: Vec<String> = g
-        .editor
-        .packs
-        .iter()
-        .map(|n| {
-            if n.is_empty() {
-                "Exemplo (embutido)".to_owned()
-            } else {
-                n.trim_end_matches(".uaipack").to_owned()
-            }
-        })
-        .collect();
+    let names: Vec<String> = g.editor.packs.iter().map(|n| pack_label(n)).collect();
     let items: Vec<_> = names
         .iter()
         .enumerate()

@@ -1543,6 +1543,16 @@ fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
         "Pack",
         w.pack.as_ref().map_or("—".into(), |(_, id)| id.clone()),
     );
+    // story 15.4: os exportados pelo editor de packs tambem servem
+    if w.packs.len() > 1 {
+        let names: Vec<String> = w.packs.iter().map(|n| editor::pack_label(n)).collect();
+        let items: Vec<_> = names
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (i, n.as_str(), i == w.pack_idx))
+            .collect();
+        chips(p, f, &items, |i, _| Action::WizPack(i));
+    }
     label(p, f, "Seed (clique para digitar)");
     p.spawn(row(6)).with_children(|p| {
         p.spawn(Node {
