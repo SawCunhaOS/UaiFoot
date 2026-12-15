@@ -265,7 +265,12 @@ sequenceDiagram
   - Portões do CI (job `game`, Linux e Windows): `cargo fmt --manifest-path game/Cargo.toml --check`, `cargo clippy --manifest-path game/Cargo.toml --locked --all-targets -- -D warnings` e `cargo test --manifest-path game/Cargo.toml --locked`.
   - Verificação visual: o roteiro `UAIFOOT_SCRIPT` (teclas, esperas e capturas em `game/target/shots/`) e o tamanho de janela `UAIFOOT_SIZE`.
   - O `app/` (React/Tauri) continua no repositório até a paridade terminar e depois é removido inteiro.
-- **Aberto:** o alvo web (Bevy em wasm) e o celular ainda não foram decididos. Enquanto isso, o `uaifoot-web` e o protocolo `GameClient` do AD-5 continuam valendo só para o `app/`.
+- **Web e celular (decidido em 2026-12-15):**
+  - A versão web é o mesmo `game/` compilado para `wasm32-unknown-unknown` e publicada como site estático no GitHub Pages, por um job de CI.
+  - O celular usa só o navegador, com o mesmo build: arranjo para 360×640 (NFR-6) e instalação como PWA. Não há app de loja.
+  - Na web, os saves ficam no IndexedDB do navegador, com exportar e importar arquivo para backup e para levar ao desktop. O acesso a arquivo (`std::fs`) do engine e do host passa por uma interface de armazenamento com uma implementação por alvo; o core não muda.
+  - O pack publicado no site é só um pack com dados redistribuíveis (exemplo ou real com fonte, FR-21 a FR-23). Packs gerados pelo importador do Brasfoot nunca são publicados; o usuário importa o próprio `.uaipack`.
+  - O `uaifoot-web` e o protocolo `GameClient` do AD-5 são aposentados e removidos junto com o `app/`. Isso tira a aresta `web -> engine` do AD-1.
 
 ## Consistency Conventions
 

@@ -98,7 +98,7 @@ Já funciona: a UI muda de escala e de arranjo no momento em que a janela muda, 
 | Pri | Item |
 |---|---|
 | P1 | Teste do FR-50 nas telas que faltam: propostas, pós-jogo e fim de temporada. As 13 telas da barra lateral (Início, Caixa, Calendário, Elenco, Tática, Partidas, Clubes, Competições, Técnicos, Seleção, Carreira, Configurações, Saves) foram conferidas em 1000×620 e 1900×1000 com `r:LxA` em 15/12/2026; o espaçamento da barra lateral foi reduzido para "Salvar e sair" caber. |
-| P1 | Arranjo para janelas abaixo de 960×600 e para celular (360×640): barra de navegação inferior, tabelas como cartões. Hoje a janela não encolhe abaixo de 960×600. **Aguarda a decisão da seção 4** (alvo web/celular com Bevy): o arranjo de celular só tem onde rodar depois dela. |
+| P1 | Arranjo para janelas abaixo de 960×600 e para celular (360×640): barra de navegação inferior, tabelas como cartões. Hoje a janela não encolhe abaixo de 960×600. Desbloqueado: roda no build web (seção 4.0). |
 | P2 | Troca de monitor com escala diferente: o código usa largura lógica e deve se adaptar, mas não foi testado com dois monitores reais. |
 | P2 | Ao vivo compacto: acesso à classificação ao vivo, e narração sem a última linha cortada pela borda do cartão. |
 
@@ -156,10 +156,21 @@ Caminho levantado para o épico 13 (não iniciado): gerar os clubes sul-american
 
 ## 4. Decisões em aberto
 
-- **Alvo web e celular com Bevy** (AD-29, "Aberto"): wasm do Bevy ou manter o `uaifoot-web` só para o motor? O PRD (FR-17) pede web e celular.
-- **Protocolo `GameClient` (AD-5):** com o fim do `app/`, decidir se ele continua como contrato (para web) ou é aposentado.
+- ~~Alvo web e celular~~ e ~~protocolo `GameClient`~~: **decididos em 15/12/2026** (AD-29). Web = Bevy em wasm no GitHub Pages; celular só pelo navegador (PWA); saves no IndexedDB com exportar e importar; `uaifoot-web` e `GameClient` aposentados com o `app/`. Itens em "Web e celular" abaixo.
 
 - **Vários técnicos humanos no mesmo save** (revezamento local, como no Brasfoot): incluir como requisito futuro ou registrar como não objetivo no PRD? O PRD só exclui multiplayer online.
+
+## 4.0 Web e celular (AD-29)
+
+| Pri | Item |
+|---|---|
+| P1 | Build wasm do `game/` (`wasm32-unknown-unknown` + `wasm-bindgen`), rodando no navegador com WebGL2 |
+| P1 | Interface de armazenamento por alvo: arquivos no desktop, IndexedDB na web. Hoje usam `std::fs` direto: `crates/engine/src/lib.rs`, `novo_jogo.rs`, `views/inbox.rs` e `game/src/career.rs` |
+| P1 | Job de CI que gera o build web e publica no GitHub Pages, com um pack redistribuível embutido (nunca um pack vindo do Brasfoot) |
+| P1 | Arranjo para 360×640 (já listado na seção 1), agora desbloqueado |
+| P2 | PWA: manifest e service worker para instalar na tela inicial e abrir sem rede |
+| P2 | Tamanho do download: `wasm-opt`, compressão e carregamento do pack sob demanda |
+| P3 | Remover `crates/web` e o `GameClient` junto com o `app/` (seção 5) |
 
 ## 4.1 Vindo da comparação com o Brasfoot (`Docs/comparacao-referencias.md`)
 
