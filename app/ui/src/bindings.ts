@@ -795,6 +795,11 @@ export type PreMatchDto = {
 	derby: boolean,
 	/**  Publico estimado no estadio do mandante. */
 	attendance: number,
+	/**
+	 *  FR-54: confrontos anteriores do ponto de vista do mandante, do mais
+	 *  recente.
+	 */
+	headToHead: FormResultDto[],
 };
 
 /**  Um atleta do XI no pre-jogo. */

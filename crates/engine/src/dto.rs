@@ -706,6 +706,9 @@ pub struct PreMatchDto {
     pub derby: bool,
     /// Publico estimado no estadio do mandante.
     pub attendance: u32,
+    /// FR-54: confrontos anteriores do ponto de vista do mandante, do mais
+    /// recente.
+    pub head_to_head: Vec<FormResultDto>,
 }
 
 /// A fase de uma partida ao vivo.

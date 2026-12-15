@@ -3867,7 +3867,7 @@ fn table(p: P, g: &Game, f: &Fonts) {
             button(p, f, kind, name, Action::CompTab(i), None);
         }
     });
-    let (name, rows, scorers) = &tables[tab];
+    let (name, rows, scorers, assists) = &tables[tab];
     p.spawn(row(10)).with_children(|p| {
         filter_box(p, g, f, "Filtrar por clube");
         label(p, f, "Clique no título de uma coluna para ordenar.");
@@ -3898,35 +3898,51 @@ fn table(p: P, g: &Game, f: &Fonts) {
             });
             standings(p, g, f, &rows, me, true);
         });
-        sized_card(
-            p,
-            Node {
-                width: px(300),
-                max_width: Val::Percent(100.0),
-                ..card_node()
-            },
-        )
-        .with_children(|p| {
-            overline(p, f, "Artilharia");
-            if scorers.is_empty() {
-                label(p, f, "Ninguém marcou ainda. Jogue a primeira rodada.");
-            }
-            for (i, s) in scorers.iter().take(10).enumerate() {
-                p.spawn(row(10)).with_children(|p| {
-                    p.spawn(cell(22.0))
-                        .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED(), (i + 1).to_string()));
-                    p.spawn(Node {
-                        flex_grow: 1.0,
-                        ..col(0)
-                    })
-                    .with_children(|p| {
-                        player_link(p, f, s.jogador.0, &s.nome);
-                        label(p, f, s.nome_clube.clone());
-                    });
-                    txt(p, &f.mono, 15.0, ui::ACCENT(), s.gols.to_string());
-                });
-            }
+        p.spawn(col(18)).with_children(|p| {
+            let empty = "Ninguém marcou ainda. Jogue a primeira rodada.";
+            ranking_card(p, f, "Artilharia", empty, scorers);
+            ranking_card(p, f, "Assistências", "Nenhuma assistência ainda.", assists);
         });
+    });
+}
+
+/// Os dez primeiros de um ranking de jogadores (gols ou assistencias),
+/// clicaveis e com o clube.
+pub fn ranking_card(
+    p: P,
+    f: &Fonts,
+    title: &str,
+    empty: &str,
+    list: &[uaifoot_engine::views::ScorerView],
+) {
+    sized_card(
+        p,
+        Node {
+            width: px(300),
+            max_width: Val::Percent(100.0),
+            ..card_node()
+        },
+    )
+    .with_children(|p| {
+        overline(p, f, title);
+        if list.is_empty() {
+            label(p, f, empty);
+        }
+        for (i, s) in list.iter().take(10).enumerate() {
+            p.spawn(row(10)).with_children(|p| {
+                p.spawn(cell(22.0))
+                    .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED(), (i + 1).to_string()));
+                p.spawn(Node {
+                    flex_grow: 1.0,
+                    ..col(0)
+                })
+                .with_children(|p| {
+                    player_link(p, f, s.jogador.0, &s.nome);
+                    label(p, f, s.nome_clube.clone());
+                });
+                txt(p, &f.mono, 15.0, ui::ACCENT(), s.gols.to_string());
+            });
+        }
     });
 }
 
@@ -4397,6 +4413,50 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
                     });
                 }
             });
+        }
+    });
+    head_to_head(p, f, &m);
+}
+
+/// FR-54: o retrospecto do confronto, do ponto de vista do mandante.
+fn head_to_head(p: P, f: &Fonts, m: &uaifoot_engine::dto::PreMatchDto) {
+    use uaifoot_engine::dto::FormOutcomeDto as O;
+    let h = &m.head_to_head;
+    let count = |o: O| h.iter().filter(|r| r.outcome == o).count();
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, "Histórico do confronto");
+        if h.is_empty() {
+            label(
+                p,
+                f,
+                "Primeiro encontro entre os dois nas temporadas guardadas.",
+            );
+            return;
+        }
+        let home = &m.home.club.name;
+        label(
+            p,
+            f,
+            format!(
+                "{} jogos · {home} {} vitórias · {} empates · {} derrotas",
+                h.len(),
+                count(O::Win),
+                count(O::Draw),
+                count(O::Loss)
+            ),
+        );
+        for r in h.iter().take(5) {
+            let (a, b) = if r.home {
+                (home.as_str(), r.opponent.as_str())
+            } else {
+                (r.opponent.as_str(), home.as_str())
+            };
+            let (x, y) = if r.home {
+                (r.goals_for, r.goals_against)
+            } else {
+                (r.goals_against, r.goals_for)
+            };
+            label(p, f, format!("{} · {a} {x} × {y} {b}", fmt_date(&r.date)));
         }
     });
 }
@@ -5739,7 +5799,7 @@ fn post_table(p: P, g: &Game, c: &Career, f: &Fonts) {
         return;
     };
     let me = c.my_club();
-    let Some((name, rows, _)) = c.my_tables().into_iter().find(|t| t.0 == comp.def.nome) else {
+    let Some((name, rows, ..)) = c.my_tables().into_iter().find(|t| t.0 == comp.def.nome) else {
         return;
     };
     sized_card(p, card_node()).with_children(|p| {

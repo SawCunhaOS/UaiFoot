@@ -113,6 +113,7 @@ pub fn pre_match_dto(session: Option<&GameSession>) -> Result<Option<PreMatchDto
         lineup_block_reason: bloqueada.map(|_| "ineligibleStarter".to_owned()),
         derby: world.classico(fixture),
         attendance: world.publico(fixture),
+        head_to_head: confrontos(world, fixture.mandante, fixture.visitante),
     }))
 }
 
@@ -178,20 +179,39 @@ fn projetar_clube(
 
 /// Os ultimos [`SEQUENCIA`] jogos do clube na temporada, do mais recente.
 fn sequencia(world: &World, clube: ClubId) -> ClubFormSummaryDto {
+    let ano = world.data.year();
+    let results = jogos_do_clube(world, clube, |f| f.data.year() == ano)
+        .into_iter()
+        .take(SEQUENCIA)
+        .collect();
+    ClubFormSummaryDto { results }
+}
+
+/// FR-54: os confrontos com `rival` ainda guardados no mundo (as temporadas
+/// completas do historico), do ponto de vista de `clube`, do mais recente.
+fn confrontos(world: &World, clube: ClubId, rival: ClubId) -> Vec<FormResultDto> {
+    jogos_do_clube(world, clube, |f| {
+        f.mandante == rival || f.visitante == rival
+    })
+}
+
+/// Os jogos encerrados de `clube` que passam em `filtro`, do mais recente.
+fn jogos_do_clube(
+    world: &World,
+    clube: ClubId,
+    filtro: impl Fn(&uaifoot_core::Fixture) -> bool,
+) -> Vec<FormResultDto> {
     let mut jogos: Vec<_> = world
         .partidas
         .iter()
         .filter(|(_, f)| {
-            f.data.year() == world.data.year()
-                && f.data <= world.data
-                && (f.mandante == clube || f.visitante == clube)
+            f.data <= world.data && (f.mandante == clube || f.visitante == clube) && filtro(f)
         })
         .filter_map(|(id, f)| Some((id, f, f.resultado?)))
         .collect();
     jogos.sort_by_key(|(id, f, _)| std::cmp::Reverse((f.data, id.0)));
-    let results = jogos
+    jogos
         .into_iter()
-        .take(SEQUENCIA)
         .map(|(id, f, r)| {
             let home = f.mandante == clube;
             let (goals_for, goals_against, adversario) = if home {
@@ -213,8 +233,7 @@ fn sequencia(world: &World, clube: ClubId) -> ClubFormSummaryDto {
                 },
             }
         })
-        .collect();
-    ClubFormSummaryDto { results }
+        .collect()
 }
 
 /// A rodada do dia aberto, ou do ultimo encerrado ao vivo; `None` sem nenhum

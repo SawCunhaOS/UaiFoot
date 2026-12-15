@@ -61,6 +61,9 @@ impl From<uaifoot_engine::EngineError> for SaveError {
 }
 
 /// Uma linha do ranking de tecnicos.
+/// Nome, tabela, artilharia e assistencias de uma competicao do clube.
+pub type MyTable = (String, Vec<StandingView>, Vec<ScorerView>, Vec<ScorerView>);
+
 pub struct CoachRow {
     pub id: u32,
     /// `0` antes do primeiro calculo.
@@ -553,8 +556,8 @@ impl Career {
     /// As tabelas abertas em que o clube do usuario joga: `(competicao, linhas)`;
     /// numa fase de grupos, so o grupo dele.
     /// As tabelas das competicoes do clube: nome, a tabela (o grupo do clube,
-    /// numa fase de grupos) e a artilharia.
-    pub fn my_tables(&self) -> Vec<(String, Vec<StandingView>, Vec<ScorerView>)> {
+    /// numa fase de grupos), a artilharia e as assistencias (FR-54).
+    pub fn my_tables(&self) -> Vec<MyTable> {
         let st = self.session.sim_state();
         let w = &st.world;
         let Some(club) = self.my_club() else {
@@ -572,7 +575,7 @@ impl Career {
             .filter_map(|(&fase, _)| {
                 let nome = w.competicoes.get(fase.competicao).ok()?.def.nome.clone();
                 if let Ok(t) = league_table_view(st, fase) {
-                    return Some((nome, t.tabela, t.artilharia));
+                    return Some((nome, t.tabela, t.artilharia, t.assistencias));
                 }
                 let g = group_tables_view(st, fase).ok()?;
                 let mut grupos = g.grupos.into_iter();
@@ -584,7 +587,7 @@ impl Career {
                         .find(|g| g.iter().any(|r| r.clube == club))
                         .unwrap_or(primeiro)
                 };
-                Some((nome, grupo, g.artilharia))
+                Some((nome, grupo, g.artilharia, g.assistencias))
             })
             .collect()
     }

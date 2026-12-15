@@ -155,6 +155,10 @@ fn season_opens_plays_every_round_and_fills_table_and_scorers() -> TestResult {
     assert!(artilheiros > 0 && artilheiros <= gols);
     assert!(view.artilharia.windows(2).all(|w| w[0].gols >= w[1].gols));
     assert!(view.artilharia.iter().all(|a| !a.nome.starts_with('#')));
+    // FR-54: cada assistencia e de um gol
+    let garcons: u32 = view.assistencias.iter().map(|a| a.gols).sum();
+    assert!(garcons > 0 && garcons <= gols);
+    assert!(view.assistencias.windows(2).all(|w| w[0].gols >= w[1].gols));
 
     // o ano seguinte abre uma temporada nova, com a classificacao zerada
     advance(&mut session, 20)?;
