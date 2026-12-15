@@ -391,3 +391,31 @@ fn a_convocacao_exige_a_selecao_e_o_prazo_aberto() -> TestResult {
     assert!(comandos_de_convocacao(&w).is_empty());
     Ok(())
 }
+
+/// A virada de 2039 do pack de exemplo travava: as selecoes da IA nao
+/// convocam, e cada aposentadoria encolhia o elenco ate ele nao fechar o
+/// minimo das Leis; as partidas ficavam sem resultado.
+#[test]
+fn a_selecao_repoe_quem_se_aposenta() -> TestResult {
+    let mut w = mundo()?;
+    w.clubes.get_mut(SELECAO)?.profissionais = ids(0, 18);
+    // o goleiro 0 sai; 22 e o melhor goleiro de fora
+    apply(
+        &mut w,
+        Command::AposentarJogador {
+            jogador: PlayerId(0),
+        },
+    )?;
+    let elenco = &w.clubes.get(SELECAO)?.profissionais;
+    assert_eq!(elenco.len(), 18);
+    assert!(!elenco.contains(&PlayerId(0)));
+    assert!(elenco.contains(&PlayerId(22)));
+    // o clube perde o atleta sem reposicao
+    assert!(
+        !w.clubes
+            .get(ClubId(0))?
+            .profissionais
+            .contains(&PlayerId(0))
+    );
+    Ok(())
+}
