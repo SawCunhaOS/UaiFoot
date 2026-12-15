@@ -98,6 +98,7 @@ pub fn saves_standalone(p: P, g: &Game, f: &Fonts) {
     centered(p).with_children(|p| {
         p.spawn(Node {
             width: px(900),
+            max_width: Val::Percent(100.0),
             max_height: Val::Percent(92.0),
             overflow: Overflow::scroll_y(),
             ..super::col_node(14)
@@ -129,6 +130,7 @@ pub fn delete_dialog(p: P, f: &Fonts, slot: &str) {
             p,
             Node {
                 width: px(460),
+                max_width: Val::Percent(100.0),
                 ..card_node()
             },
         )
@@ -350,6 +352,7 @@ pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
             p,
             Node {
                 width: px(380),
+                max_width: Val::Percent(100.0),
                 ..card_node()
             },
         )
@@ -450,6 +453,7 @@ pub fn search_overlay(p: P, g: &Game, f: &Fonts, q: &str) {
             p,
             Node {
                 width: px(620),
+                max_width: Val::Percent(100.0),
                 max_height: Val::Percent(80.0),
                 overflow: Overflow::scroll_y(),
                 ..card_node()
@@ -546,6 +550,7 @@ pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
             p,
             Node {
                 width: px(380),
+                max_width: Val::Percent(100.0),
                 ..card_node()
             },
         )
@@ -588,7 +593,7 @@ pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
                 ("Acessos", 80.0),
                 ("Superações", 100.0),
             ];
-            super::standing_row(p, f, false, &head.map(|(a, b)| (a.to_owned(), b)), None);
+            super::table_head(p, f, &head);
             for d in v.historico.iter().rev() {
                 let vp = d.vitorias_ponderadas;
                 let cols = [
@@ -704,6 +709,7 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
                             p,
                             Node {
                                 width: px(520),
+                                max_width: Val::Percent(100.0),
                                 ..card_node()
                             },
                         )
@@ -729,6 +735,7 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
                             p,
                             Node {
                                 width: px(300),
+                                max_width: Val::Percent(100.0),
                                 ..card_node()
                             },
                         )
@@ -751,6 +758,7 @@ fn scorers(p: P, f: &Fonts, list: &[uaifoot_engine::views::ScorerView]) {
         p,
         Node {
             width: px(300),
+            max_width: Val::Percent(100.0),
             ..card_node()
         },
     )

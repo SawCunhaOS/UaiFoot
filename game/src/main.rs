@@ -157,6 +157,8 @@ pub enum Action {
     ApplyVacancy(u32),
     /// Épico 10: pedido à gestão do clube.
     Clube(uaifoot_core::PedidoClube),
+    /// Celular: abre ou fecha o menu completo (a barra de baixo so tem 5 telas).
+    Menu,
 }
 
 /// Campo de texto do assistente.
@@ -352,6 +354,10 @@ pub struct Game {
     pub confirm: Option<u32>,
     /// Janela estreita: o menu vira um trilho de icones.
     pub compact: bool,
+    /// Tela de celular (largura logica < 720): barra de baixo, tabelas em cartoes.
+    pub phone: bool,
+    /// Celular: o menu completo aberto por cima da tela.
+    pub menu: bool,
     pub inbox_tab: u8,
     /// Jogador com a ficha aberta.
     pub drawer: Option<u32>,
@@ -411,6 +417,7 @@ impl Screen {
 impl Game {
     fn go(&mut self, s: Screen) {
         self.drawer = None;
+        self.menu = false;
         if self.screen != s {
             self.tactic_pick = None;
             self.sort = None;
@@ -839,6 +846,10 @@ impl Game {
             }
             Action::ToggleAdvance => self.auto = !self.auto,
             Action::Go(s) => self.go(s),
+            Action::Menu => {
+                self.menu = !self.menu;
+                self.scroll = 0.0;
+            }
             Action::Clube(pedido) => {
                 if let Some(c) = &mut self.career
                     && let Err(e) = c.session.send(uaifoot_engine::UserCommand::Clube(pedido))
@@ -998,10 +1009,10 @@ fn main() {
                         resolution: window_size(),
                         canvas: Some("#uaifoot".into()),
                         fit_canvas_to_parent: true,
-                        // abaixo disso o layout nao cabe sem cortar (NFR-6)
+                        // abaixo de 960 de largura o arranjo vira o de celular
                         resize_constraints: bevy::window::WindowResizeConstraints {
-                            min_width: 960.0,
-                            min_height: 600.0,
+                            min_width: 320.0,
+                            min_height: 480.0,
                             ..default()
                         },
                         ..default()
@@ -1036,6 +1047,8 @@ fn main() {
             last_match: None,
             confirm: None,
             compact: false,
+            phone: false,
+            menu: false,
             inbox_tab: 0,
             drawer: None,
             help: false,
@@ -1053,6 +1066,7 @@ fn main() {
             competition: None,
             history: Vec::new(),
         })
+        .init_resource::<TouchDrag>()
         .add_plugins(playtest::plugin)
         .add_plugins(host_plugin)
         .add_systems(Startup, setup)
@@ -1097,7 +1111,16 @@ fn setup(mut commands: Commands, assets: Res<AssetServer>) {
     });
 }
 
-fn on_click(mut click: On<PointerClick>, actions: Query<&Action>, mut game: ResMut<Game>) {
+fn on_click(
+    mut click: On<PointerClick>,
+    actions: Query<&Action>,
+    mut game: ResMut<Game>,
+    drag: Res<TouchDrag>,
+) {
+    // o dedo que arrastou para rolar nao clica no que soltou em cima
+    if drag.0 > 12.0 {
+        return;
+    }
     if let Ok(a) = actions.get(click.event_target()) {
         click.propagate(false);
         game.handle(a.clone());
@@ -1165,19 +1188,32 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
     }
 }
 
-/// Roda do mouse rola o conteudo marcado com `Scrollable`.
+/// Quanto o dedo andou desde que tocou a tela (px logicos).
+#[derive(Resource, Default)]
+pub struct TouchDrag(f32);
+
+/// Roda do mouse, ou dedo arrastado na tela, rola o conteudo `Scrollable`.
 fn wheel(
     mut ev: MessageReader<MouseWheel>,
+    touches: Res<Touches>,
+    scale: Res<UiScale>,
+    mut drag: ResMut<TouchDrag>,
     mut game: ResMut<Game>,
     mut q: Query<(&mut ScrollPosition, &ComputedNode), With<screens::Scrollable>>,
 ) {
+    if touches.any_just_pressed() {
+        drag.0 = 0.0;
+    }
+    let finger: f32 = touches.iter().map(|t| t.delta().y).sum::<f32>() / scale.0;
+    drag.0 += touches.iter().map(|t| t.delta().length()).sum::<f32>() / scale.0;
     let dy: f32 = ev
         .read()
         .map(|e| match e.unit {
             MouseScrollUnit::Line => e.y * 40.0,
             MouseScrollUnit::Pixel => e.y,
         })
-        .sum();
+        .sum::<f32>()
+        + finger;
     if dy == 0.0 {
         return;
     }
@@ -1410,8 +1446,12 @@ fn fit_ui(
         );
     }
     let compact = w.width() / s < 1240.0;
-    if game.compact != compact {
+    let phone = w.width() / s < 720.0;
+    if game.compact != compact || game.phone != phone {
         game.compact = compact;
+        game.phone = phone;
+        game.menu &= phone;
+        screens::PHONE.store(phone, std::sync::atomic::Ordering::Relaxed);
         game.dirty = true;
     }
 }
