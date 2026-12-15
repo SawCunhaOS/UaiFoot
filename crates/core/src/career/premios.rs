@@ -127,6 +127,9 @@ pub fn tecnico_do_mes(world: &World) -> Vec<Command> {
     })]
 }
 
+/// Ordem dos jogadores: media, jogos avaliados, forca e, por fim, menor ID.
+type Chave = (u16, u16, u16, Reverse<PlayerId>);
+
 /// A posicao natural do atleta: a primeira [`Familiarity::Natural`].
 fn posicao_natural(p: &crate::Player) -> Option<Position> {
     p.posicoes
@@ -233,7 +236,7 @@ pub fn premios_anuais(
                 .map(move |&j| (j, id))
         })
         .collect();
-    let mut candidatos: Vec<((u16, u16, u16, Reverse<PlayerId>), Position)> = world
+    let mut candidatos: Vec<(Chave, Position)> = world
         .jogadores
         .iter()
         .filter(|(_, p)| !p.aposentado)
@@ -245,7 +248,7 @@ pub fn premios_anuais(
             Some(((media, jogos, forca, Reverse(id)), pos))
         })
         .collect();
-    candidatos.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+    candidatos.sort_unstable_by_key(|a| Reverse(a.0));
     let vinculo = |j: PlayerId| elencos.get(&j).map(|&k| Premiado::Clube(k));
     let mut premiados = Vec::new();
     if let Some(&((media, _, _, Reverse(j)), _)) = candidatos.first() {

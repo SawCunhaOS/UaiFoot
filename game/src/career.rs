@@ -642,6 +642,11 @@ impl Career {
         uaifoot_engine::views::premios_view(w, quem, None)
     }
 
+    /// O historico de carreira por decadas e os recordes (Story 14.4).
+    pub fn career_history(&self) -> uaifoot_engine::views::HistoricoCarreiraView {
+        uaifoot_engine::views::historico_carreira_view(&self.session.sim_state().world)
+    }
+
     /// Os seis atributos da ficha do tecnico do usuario (Story 14.1).
     pub fn coach_attrs(&self) -> Option<[(&'static str, u8); 6]> {
         let w = &self.session.sim_state().world;

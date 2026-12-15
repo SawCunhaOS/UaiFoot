@@ -54,6 +54,7 @@
 //! | `patrimonio`               | etapa `Career` (a multa da demissao sai com a rescisao) |
 //! | `premiacoes` (anuais e Craques) | etapa `Virada`                               |
 //! | `premiacoes` (tecnico do mes) | etapa `MonthStart`                             |
+//! | `historico_carreira`       | etapa `Virada`                                    |
 //! | `tecnicos[].ficha.atributos` e `.tatica` (evolucao) | etapa `Virada`          |
 
 use std::collections::BTreeMap;
@@ -70,7 +71,7 @@ use crate::{
     CoreError, Date, Delegacoes, DiaAberto, FaseId, FixedSaveOptions, Fixture, GameEvent,
     InboxItem, InboxItemId, InboxKind, InboxStatus, Liga, MatchId, ModoJogo, NameTable, NationId,
     Patrimonio, PlayerId, Premiacoes, RefereeId, SaveOptions, SeasonArchive, SeasonReport, Slug,
-    StadiumId, Stage, Sumula, UserCommand, VagasContinentais,
+    StadiumId, Stage, Sumula, TemporadaCarreira, UserCommand, VagasContinentais,
 };
 
 /// Uma competicao embutida no mundo. `def` referencia regras e clubes pelo
@@ -154,6 +155,10 @@ pub struct World {
     /// grava.
     #[serde(default)]
     pub premiacoes: Premiacoes,
+    /// Historico de carreira do tecnico do usuario, uma linha por temporada
+    /// (Story 14.4); nunca podado.
+    #[serde(default)]
+    pub historico_carreira: Vec<TemporadaCarreira>,
 }
 
 impl World {
@@ -320,10 +325,12 @@ pub enum Campo {
     Premiacoes,
     /// O premio de tecnico do mes no historico de premios.
     PremioDoMes,
+    /// O historico de carreira do tecnico do usuario.
+    HistoricoCarreira,
 }
 
 impl Campo {
-    pub const ALL: [Self; 45] = [
+    pub const ALL: [Self; 46] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -369,6 +376,7 @@ impl Campo {
         Self::Patrimonio,
         Self::Premiacoes,
         Self::PremioDoMes,
+        Self::HistoricoCarreira,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -415,7 +423,8 @@ impl Campo {
             | Self::RankingCbf
             | Self::RelatorioTemporada
             | Self::Historico
-            | Self::Premiacoes => Dono::Etapa(Stage::Virada),
+            | Self::Premiacoes
+            | Self::HistoricoCarreira => Dono::Etapa(Stage::Virada),
             Self::PremioDoMes => Dono::Etapa(Stage::MonthStart),
         }
     }

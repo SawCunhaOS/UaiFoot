@@ -3,6 +3,7 @@
 pub mod ai_coaches;
 pub mod confidence;
 pub mod experiencia;
+pub mod historico;
 pub mod offers;
 pub mod patrimonio;
 pub mod premios;
@@ -13,6 +14,7 @@ pub mod season_eval;
 pub use ai_coaches::{generate_replacement_coach, run_ai_coach_carousel};
 pub use confidence::{OPCAO_CIENTE, comandos_confianca};
 pub use experiencia::{Campanha, campanha, campanhas, comandos_evolucao};
+pub use historico::TemporadaCarreira;
 pub use offers::{
     Career, Contraoferta, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Proposta,
     ResignResult, comandos_carreira, contraproposta, data_fim, divisao_do_clube, faixa,

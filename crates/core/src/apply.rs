@@ -245,6 +245,7 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
         Command::IniciarCurso => iniciar_curso(world)?,
         Command::ConcluirCurso => concluir_curso(world)?,
         Command::EvoluirTecnico { coach, pontos } => evoluir_tecnico(world, coach, pontos)?,
+        Command::RegistrarTemporadaCarreira(t) => world.historico_carreira.push(*t),
         Command::RegistrarPremio(p) => {
             world.premiacoes.historico.push(p);
             return Ok(Applied::Event {

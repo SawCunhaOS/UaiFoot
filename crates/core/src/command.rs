@@ -9,8 +9,8 @@ use crate::{
     Escalacao, EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent, GameEventKind,
     InboxItem, InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult, Money, NationId,
     Negociacao, OpcaoAjustavel, OrigemLancamento, Player, PlayerId, PlayerMatchRating, Premio,
-    SeasonReport, Stadium, StadiumId, SystemTag, TaxaPendente, Termos, TmpRef, VacancyReason,
-    VagasContinentais, World,
+    SeasonReport, Stadium, StadiumId, SystemTag, TaxaPendente, TemporadaCarreira, Termos, TmpRef,
+    VacancyReason, VagasContinentais, World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -378,6 +378,8 @@ pub enum Command {
     RegistrarPremio(Premio),
     /// Story 14.3: o titulo permanente de Craque.
     ConcederCraque { jogador: PlayerId },
+    /// Story 14.4: o resumo da temporada no historico de carreira.
+    RegistrarTemporadaCarreira(Box<TemporadaCarreira>),
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -457,6 +459,7 @@ pub enum CommandKindTag {
     EvoluirTecnico,
     RegistrarPremio,
     ConcederCraque,
+    RegistrarTemporadaCarreira,
 }
 
 impl Command {
@@ -535,6 +538,7 @@ impl Command {
             Self::EvoluirTecnico { .. } => CommandKindTag::EvoluirTecnico,
             Self::RegistrarPremio(_) => CommandKindTag::RegistrarPremio,
             Self::ConcederCraque { .. } => CommandKindTag::ConcederCraque,
+            Self::RegistrarTemporadaCarreira(_) => CommandKindTag::RegistrarTemporadaCarreira,
         }
     }
 
@@ -610,7 +614,8 @@ impl Command {
             | Self::SuspenderLicenca(_)
             | Self::IniciarCurso
             | Self::ConcluirCurso
-            | Self::RegistrarPremio(_) => 0,
+            | Self::RegistrarPremio(_)
+            | Self::RegistrarTemporadaCarreira(_) => 0,
         }
     }
 }

@@ -3214,8 +3214,77 @@ fn career(p: P, g: &Game, f: &Fonts) {
     });
     attrs_card(p, c, f);
     awards_card(p, c, f);
+    history_card(p, c, f);
     license_card(p, c, f);
     wealth_card(p, c, f);
+}
+
+/// Story 14.4: a carreira por decadas, temporada a temporada, e os recordes.
+fn history_card(p: P, c: &Career, f: &Fonts) {
+    let h = c.career_history();
+    sized_card(p, grow()).with_children(|p| {
+        overline(p, f, "Histórico de carreira");
+        if h.decadas.is_empty() {
+            label(
+                p,
+                f,
+                "Cada temporada encerrada entra aqui: clubes, campanha, títulos e prêmios.",
+            );
+            return;
+        }
+        for (k, v) in &h.recordes {
+            let nome = match *k {
+                "melhorAproveitamento" => "Melhor aproveitamento",
+                "melhorRanking" => "Melhor posição no ranking",
+                "maisTitulosNumAno" => "Mais títulos num ano",
+                "jogos" => "Jogos na carreira",
+                "titulos" => "Títulos na carreira",
+                _ => "Prêmios na carreira",
+            };
+            kv(p, f, nome, v.clone());
+        }
+        for d in &h.decadas {
+            overline(
+                p,
+                f,
+                format!(
+                    "Década de {} · {} jogos · {}% · {} título(s)",
+                    d.inicio,
+                    d.jogos,
+                    d.aproveitamento_bps / 100,
+                    d.titulos
+                ),
+            );
+            for t in d.temporadas.iter().take(10) {
+                let mut linha = format!(
+                    "{} · {}V {}E {}D · {}%",
+                    if t.vinculos.is_empty() {
+                        "Sem clube".to_owned()
+                    } else {
+                        t.vinculos.join(" / ")
+                    },
+                    t.vitorias,
+                    t.empates,
+                    t.derrotas,
+                    t.aproveitamento_bps / 100
+                );
+                if t.nota_media > 0 {
+                    linha += &format!(" · nota {},{:02}", t.nota_media / 100, t.nota_media % 100);
+                }
+                if t.posicao_ranking > 0 {
+                    linha += &format!(" · {}º no ranking", t.posicao_ranking);
+                }
+                kv(p, f, &t.temporada.to_string(), linha);
+                if !t.titulos.is_empty() {
+                    label(p, f, format!("Títulos: {}", t.titulos.join(", ")));
+                }
+                if !t.premios.is_empty() {
+                    let nomes: Vec<String> = t.premios.iter().map(award_line).collect();
+                    label(p, f, format!("Prêmios: {}", nomes.join(", ")));
+                }
+            }
+        }
+    });
 }
 
 /// O texto de um premio: tipo, posicao ou competicao e mes.
@@ -3252,6 +3321,16 @@ fn awards_card(p: P, c: &Career, f: &Fonts) {
                     f,
                     "Nenhum prêmio ainda. Técnico do mês sai todo dia 1; os anuais, na virada.",
                 );
+            }
+            // os titulos da carreira antes dos premios
+            let h = c.career_history();
+            for t in h.decadas.iter().flat_map(|d| &d.temporadas) {
+                for nome in &t.titulos {
+                    p.spawn(row(8)).with_children(|p| {
+                        pill(p, f, "Título", ui::ACCENT);
+                        strong(p, f, format!("{nome} {}", t.temporada));
+                    });
+                }
             }
             for a in meus.iter().take(12) {
                 p.spawn(row(8)).with_children(|p| {

@@ -26,7 +26,10 @@ pub use career::{
     VarCompetitionOptionView, carreira_view, dismissal_view, offers_view, relatorio_temporada_view,
     season_end_view, settings_view,
 };
-pub use career::{PremioView, premios_view};
+pub use career::{
+    DecadaView, HistoricoCarreiraView, PremioView, TemporadaCarreiraView, historico_carreira_view,
+    premios_view,
+};
 pub use clubs::{
     ClubMatchView, ClubRowView, ClubSheetView, SearchHit, club_sheet_view, clubs_view, search_view,
 };

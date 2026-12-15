@@ -836,6 +836,7 @@ mod tests {
             dia_aberto: None,
             patrimonio: Default::default(),
             premiacoes: Default::default(),
+            historico_carreira: Default::default(),
             dias_desde_autosave: 4,
         };
         Ok(SimState {

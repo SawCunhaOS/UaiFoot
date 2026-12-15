@@ -160,6 +160,16 @@ pub fn comandos_da_virada(world: &World, seed: u64) -> Result<Vec<Command>, Core
         .filter_map(|c| c.campeao);
     let titulos = titulos_por_tecnico(world, campeoes);
     let mut comandos = comandos_evolucao(world, &titulos);
+    let usuario = world
+        .tecnico_do_usuario()
+        .map(|k| campanhas(world, |d| d.year() == i32::from(world.season)).remove(&k));
+    if let Some(c) = usuario {
+        comandos.extend(super::historico::registrar_temporada(
+            world,
+            &resumo.summary,
+            c.unwrap_or_default(),
+        ));
+    }
     comandos.extend(super::premios::premios_anuais(
         world,
         &resumo.summary,
