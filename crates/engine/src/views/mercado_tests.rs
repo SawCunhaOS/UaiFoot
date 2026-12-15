@@ -227,3 +227,44 @@ fn a_junior_from_another_club_costs_the_training_compensation() -> TestResult {
 
     Ok(())
 }
+
+#[test]
+fn contratacoes_views_filter_the_search_and_list_the_open_negotiations() -> TestResult {
+    use crate::views::{BuscaFiltro, busca_view, observados_view, propostas_view};
+    let mut s = mercado_aberto()?;
+    let w = &s.sim_state().world;
+    let (todos, total) = busca_view(w, &BuscaFiltro::default(), 10);
+    assert!(total > 10 && todos.len() == 10);
+    // nenhum do próprio elenco e da maior força para a menor
+    assert!(
+        todos
+            .iter()
+            .all(|l| l.clube.as_ref().map(|c| c.0) != Some(ClubId(0)))
+    );
+    assert!(todos.windows(2).all(|p| p[0].forca >= p[1].forca));
+    let filtro = BuscaFiltro {
+        setor: Some(0),
+        idade_max: Some(25),
+        ..BuscaFiltro::default()
+    };
+    let (gols, _) = busca_view(w, &filtro, 50);
+    assert!(gols.iter().all(|l| l.pos == "GOL" && l.idade <= 25));
+    let alvo = todos[0].jogador;
+    s.send(UserCommand::Clube(
+        uaifoot_core::PedidoClube::AlternarObservado { jogador: alvo },
+    ))?;
+    assert_eq!(observados_view(&s.sim_state().world)[0].jogador, alvo);
+    let valor = ofertas::pedido_do_clube(&s.sim_state().world, alvo);
+    s.send(UserCommand::Mercado(PedidoMercado::Propor {
+        jogador: alvo,
+        tipo: TipoOferta::Compra,
+        valor,
+        parcelas: 1,
+        revenda_bps: 0,
+        bonus: Money::ZERO,
+    }))?;
+    dia(&mut s)?;
+    let p = propostas_view(&s.sim_state().world);
+    assert!(p.iter().any(|x| x.jogador == alvo && !x.recebida));
+    Ok(())
+}

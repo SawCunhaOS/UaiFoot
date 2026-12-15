@@ -11,6 +11,8 @@
 //! `F:<n>` poe o foco do teclado no n-esimo botao.
 //! `m:<n>` marca o n-esimo do elenco para comparar.
 //! `O:<n>` escolhe o n-esimo titular para sair na troca ao vivo.
+//! `T:<n>` abre a aba `n` de Contratações; `E:<n>` abre o menu de mercado do
+//! n-esimo do elenco.
 //! No navegador o roteiro vem do endereco (`index.html#script=w:1+k:Enter`) e
 //! `s:` baixa o PNG pelo navegador.
 
@@ -270,6 +272,18 @@ fn run(
             });
             if let Some(id) = id {
                 game.handle(Action::OpenCompetition(id));
+            }
+        }
+        "T" => game.handle(Action::MktTab(arg.parse().unwrap_or(0))),
+        "E" => {
+            let id = game.career.as_ref().and_then(|c| {
+                let v = c.squad()?;
+                v.professionals
+                    .get(arg.parse::<usize>().ok()?)
+                    .map(|p| p.id)
+            });
+            if let Some(id) = id {
+                game.handle(Action::Expand(id));
             }
         }
         "t" => {
