@@ -3,11 +3,18 @@
 //! Tudo fica em [`Gestao`], um único campo do [`World`](crate::World), para que
 //! a fusão com outras trilhas mexa no mínimo de tipos existentes.
 
+pub mod treino;
+
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{PlayerId, World};
+pub use treino::{
+    Atividade, AvisoTreino, GrupoTreino, Intensidade, PlanoTreino, PontosTreino, Previsao, Treinos,
+    bonus_de_treino, plano_do_clube, prever,
+};
+
+use crate::{ClubId, Command, CoreError, PlayerId, World};
 
 /// Estado de gestão do mundo.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -16,6 +23,136 @@ pub struct Gestao {
     /// cada um a no máximo `janela_dias` do anterior. Dono: etapa `PostMatch`.
     #[serde(default)]
     pub sequencia: BTreeMap<PlayerId, u8>,
+    /// Story 10.4: o plano de treino definido pelo clube; ausente = padrão.
+    /// Dono: etapa `ComandosDoUsuario`.
+    #[serde(default)]
+    pub treinos: BTreeMap<ClubId, PlanoTreino>,
+    /// Story 10.4: pontos de treino da temporada de cada atleta. Dono: etapa
+    /// `PostMatch` (o treino do dia).
+    #[serde(default)]
+    pub treino_pontos: BTreeMap<PlayerId, PontosTreino>,
+}
+
+/// Pedido do usuário à gestão do clube, dentro de `UserCommand::Clube`.
+///
+/// O `postcard` grava o índice da variante no log de replay: só acrescente no fim.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum PedidoClube {
+    /// Story 10.4: grava o plano de treino; `None` volta ao padrão.
+    DefinirTreino {
+        clube: ClubId,
+        plano: Option<PlanoTreino>,
+    },
+}
+
+/// Escritas da gestão (AD-2), aplicadas só por [`aplicar`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ComandoGestao {
+    DefinirTreino {
+        clube: ClubId,
+        plano: Option<PlanoTreino>,
+    },
+    /// Soma os pontos de treino do dia na temporada corrente.
+    Treinar { jogador: PlayerId, pontos: [u16; 3] },
+}
+
+impl ComandoGestao {
+    /// O ID da entidade alvo, para a chave de ordenação.
+    pub fn entidade(&self) -> u32 {
+        match self {
+            Self::DefinirTreino { clube, .. } => clube.0,
+            Self::Treinar { jogador, .. } => jogador.0,
+        }
+    }
+}
+
+/// Confere o pedido ao entrar na fila: um inválido travaria o dia.
+pub fn validar(world: &World, pedido: &PedidoClube) -> Result<(), CoreError> {
+    match pedido {
+        PedidoClube::DefinirTreino { clube, plano } => {
+            let c = world.clubes.get(*clube)?;
+            let fora = plano
+                .iter()
+                .flat_map(|p| p.individuais.keys())
+                .any(|j| !c.profissionais.contains(j) && !c.juniores.contains(j));
+            if fora {
+                return Err(CoreError::AcaoInvalida {
+                    motivo: "treino individual de atleta de outro clube",
+                });
+            }
+            Ok(())
+        }
+    }
+}
+
+/// Os comandos que cumprem o pedido na etapa `ComandosDoUsuario`.
+pub fn comandos_do_pedido(world: &World, pedido: &PedidoClube) -> Vec<Command> {
+    if validar(world, pedido).is_err() {
+        return Vec::new();
+    }
+    match pedido {
+        PedidoClube::DefinirTreino { clube, plano } => {
+            vec![Command::Gestao(ComandoGestao::DefinirTreino {
+                clube: *clube,
+                plano: plano.clone(),
+            })]
+        }
+    }
+}
+
+/// A única escrita nos campos de [`Gestao`].
+pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), CoreError> {
+    match comando {
+        ComandoGestao::DefinirTreino { clube, plano } => {
+            world.clubes.get(clube)?;
+            match plano {
+                Some(p) => world.gestao.treinos.insert(clube, p),
+                None => world.gestao.treinos.remove(&clube),
+            };
+        }
+        ComandoGestao::Treinar { jogador, pontos } => {
+            let temporada = world.season;
+            let t = world.gestao.treino_pontos.entry(jogador).or_default();
+            if t.temporada != temporada {
+                *t = PontosTreino {
+                    temporada,
+                    pontos: [0; 3],
+                };
+            }
+            for (acc, p) in t.pontos.iter_mut().zip(pontos) {
+                *acc = acc.saturating_add(p);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// O clube e o atleta de um evento da gestão; `None` nos demais eventos.
+pub fn sujeitos_do_evento(kind: crate::GameEventKind) -> Option<(ClubId, Option<PlayerId>)> {
+    use crate::GameEventKind as K;
+    match kind {
+        K::LesaoEmTreino { clube, jogador, .. } => Some((clube, Some(jogador))),
+        _ => None,
+    }
+}
+
+/// O clube (não seleção) treinado pelo técnico do usuário.
+pub fn clube_do_usuario(world: &World) -> Option<ClubId> {
+    let tecnico = world.tecnico_do_usuario()?;
+    world
+        .clubes
+        .iter()
+        .find(|(_, c)| c.tecnico == tecnico && c.selecao.is_none())
+        .map(|(id, _)| id)
+}
+
+/// Feed para o clube do usuário; silêncio para o resto do mundo.
+pub fn prioridade_do_clube(world: &World, clube: ClubId) -> crate::EventPriority {
+    if clube_do_usuario(world) == Some(clube) {
+        crate::EventPriority::Feed
+    } else {
+        crate::EventPriority::Silencioso
+    }
 }
 
 /// Story 10.3: jogos seguidos que o atleta já traz para uma partida em `world.data`;

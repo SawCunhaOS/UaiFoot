@@ -330,6 +330,11 @@ fn lower_first(s: &str) -> String {
 
 fn feed_item(world: &World, e: &GameEvent) -> FeedItemDto {
     let partida = e.kind.partida();
+    let gestao = uaifoot_core::sujeitos_do_evento(e.kind).map(|(c, j)| {
+        let mut v = vec![nome_clube(world, c)];
+        v.extend(j.map(|j| super::match_live::nome_jogador(world, j)));
+        v
+    });
     let subjects = match (
         e.kind.lance(),
         partida.and_then(|p| world.partidas.get(p).ok()),
@@ -341,6 +346,7 @@ fn feed_item(world: &World, e: &GameEvent) -> FeedItemDto {
         ],
         (None, None) => Vec::new(),
     };
+    let subjects = gestao.unwrap_or(subjects);
     FeedItemDto {
         id: format!("{}-{}", format_date(e.date), e.seq),
         date: format_date(e.date),

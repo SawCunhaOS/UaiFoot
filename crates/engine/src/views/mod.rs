@@ -6,6 +6,7 @@ pub mod clubs;
 pub mod coaches;
 pub mod competitions;
 pub mod feed;
+pub mod gestao;
 pub mod home;
 pub mod inbox;
 pub mod match_live;
@@ -40,6 +41,7 @@ pub use competitions::{
     group_tables_view, history_seasons, league_table_view, live_table_view, season_history_view,
 };
 pub use feed::{FeedRequest, FeedView, feed_view};
+pub use gestao::{TreinoView, treino_view};
 pub use inbox::{InboxItemView, InboxView, inbox_view};
 pub use match_live::{
     MatchRatingsView, PlayerRatingView, RatingItemView, match_ratings_view, project_match_ratings,

@@ -433,7 +433,8 @@ impl GameSession {
         let abertura = AberturaDeLigas { seed };
         let virada = Virada { seed };
         let carreira = Career { seed };
-        let systems = default_systems(&partidas, &abertura, &virada, &carreira);
+        let treinos = uaifoot_core::Treinos { seed };
+        let systems = default_systems(&partidas, &abertura, &virada, &carreira, &treinos);
         Ok(run_stages(world, &systems, etapas, eventos)?)
     }
 
@@ -1011,7 +1012,7 @@ impl ReferenceSessionSpec {
 }
 
 /// O tecnico das sessoes de referencia com usuario.
-fn ficha_de_referencia() -> FichaDto {
+pub(crate) fn ficha_de_referencia() -> FichaDto {
     FichaDto {
         nome: "Tecnico de Referencia".to_owned(),
         idade: 45,

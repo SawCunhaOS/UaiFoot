@@ -72,6 +72,8 @@ pub enum UserCommand {
     /// Intervencao na partida aberta, aplicada no minuto atual; nunca entra na
     /// fila.
     AoVivo(ComandoAoVivo),
+    /// Épico 10: pedido à gestão do clube (treino, base, finanças).
+    Clube(crate::gestao::PedidoClube),
 }
 
 /// Entidade existente ou criada antes no mesmo lote pelo mesmo [`SystemTag`].
@@ -355,6 +357,8 @@ pub enum Command {
     },
     /// Sobe um junior ao elenco profissional.
     PromoverJunior { clube: ClubId, jogador: PlayerId },
+    /// Épico 10: escrita nos campos de gestão do mundo.
+    Gestao(crate::gestao::ComandoGestao),
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -427,6 +431,7 @@ pub enum CommandKindTag {
     AposentarJogador,
     CriarRegen,
     PromoverJunior,
+    Gestao,
 }
 
 impl Command {
@@ -498,6 +503,7 @@ impl Command {
             Self::AposentarJogador { .. } => CommandKindTag::AposentarJogador,
             Self::CriarRegen { .. } => CommandKindTag::CriarRegen,
             Self::PromoverJunior { .. } => CommandKindTag::PromoverJunior,
+            Self::Gestao(_) => CommandKindTag::Gestao,
         }
     }
 
@@ -548,6 +554,7 @@ impl Command {
             | Self::PromoverJunior { jogador, .. } => jogador.0,
             Self::CriarRegen { clube, .. } => clube.map_or(0, |c| c.0),
             Self::RegistrarConvocacao(a) => a.nation.0,
+            Self::Gestao(g) => g.entidade(),
             Self::DefinirOpcao(_)
             | Self::DefinirDelegacoes(_)
             | Self::Enqueue(_)

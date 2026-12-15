@@ -56,7 +56,11 @@ pub use entities::{
 };
 pub use error::{CoreError, FichaError, RolloverError};
 pub use events::{EventKind, EventPriority, GameEvent, GameEventKind, Lance, LanceComissao};
-pub use gestao::{Gestao, sequencia_ativa};
+pub use gestao::{
+    Atividade, AvisoTreino, ComandoGestao, Gestao, GrupoTreino, Intensidade, PedidoClube,
+    PlanoTreino, PontosTreino, Previsao, Treinos, bonus_de_treino, clube_do_usuario,
+    plano_do_clube, prever, prioridade_do_clube, sequencia_ativa, sujeitos_do_evento,
+};
 pub use ids::{
     ClubId, CoachId, CompetitionId, ContractId, EntityId, InboxItemId, MatchId, NationId, PlayerId,
     RefereeId, StadiumId, TmpRef,

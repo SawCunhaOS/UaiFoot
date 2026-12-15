@@ -183,6 +183,12 @@ pub enum GameEventKind {
         lance: Lance,
         reacao: Reacao,
     },
+    /// Story 10.4: lesão no treino, valendo a partir de amanhã.
+    LesaoEmTreino {
+        clube: ClubId,
+        jogador: PlayerId,
+        dias: u16,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -233,6 +239,7 @@ pub enum EventKind {
     ConviteDeSelecao,
     JanelaDeConvocacao,
     PrelecaoOuvida,
+    LesaoEmTreino,
 }
 
 impl GameEventKind {
@@ -282,7 +289,8 @@ impl GameEventKind {
             | Self::TecnicoDemitido { .. }
             | Self::TecnicoContratado { .. }
             | Self::ConviteDeSelecao { .. }
-            | Self::JanelaDeConvocacao { .. } => None,
+            | Self::JanelaDeConvocacao { .. }
+            | Self::LesaoEmTreino { .. } => None,
         }
     }
 
@@ -361,6 +369,7 @@ impl GameEventKind {
             Self::ConviteDeSelecao { .. } => EventKind::ConviteDeSelecao,
             Self::JanelaDeConvocacao { .. } => EventKind::JanelaDeConvocacao,
             Self::PrelecaoOuvida { .. } => EventKind::PrelecaoOuvida,
+            Self::LesaoEmTreino { .. } => EventKind::LesaoEmTreino,
         }
     }
 }

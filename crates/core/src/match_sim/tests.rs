@@ -775,6 +775,7 @@ fn match_day_is_identical_with_one_or_many_threads() -> TestResult {
                     &crate::AberturaDeLigas { seed: 42 },
                     &crate::Virada { seed: 42 },
                     &crate::Career { seed: 42 },
+                    &crate::Treinos { seed: 42 },
                 ),
             )
         })?;

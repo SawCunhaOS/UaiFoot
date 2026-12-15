@@ -52,6 +52,8 @@
 //! | `contratos[].board_confidence` (so `Set`) | etapa `Virada` (alem dos deltas da `Career`) |
 //! | `historico` e a poda de `partidas`, `ligas` e `chaves` | etapa `Virada`        |
 //! | `gestao.sequencia`         | etapa `PostMatch`                                 |
+//! | `gestao.treinos`           | etapa `ComandosDoUsuario`                         |
+//! | `gestao.treino_pontos`     | etapa `PostMatch` (o treino do dia)               |
 
 use std::collections::BTreeMap;
 
@@ -310,10 +312,14 @@ pub enum Campo {
     DiaAberto,
     /// Story 10.3: jogos seguidos de cada atleta.
     GestaoSequencia,
+    /// Story 10.4: planos de treino dos clubes.
+    GestaoTreinos,
+    /// Story 10.4: pontos de treino da temporada.
+    GestaoTreinoPontos,
 }
 
 impl Campo {
-    pub const ALL: [Self; 43] = [
+    pub const ALL: [Self; 45] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -357,6 +363,8 @@ impl Campo {
         Self::Convocacoes,
         Self::DiaAberto,
         Self::GestaoSequencia,
+        Self::GestaoTreinos,
+        Self::GestaoTreinoPontos,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -375,7 +383,8 @@ impl Campo {
             | Self::JogadorAtuacaoDia
             | Self::LigaRegistro
             | Self::ChaveVencedor
-            | Self::GestaoSequencia => Dono::Etapa(Stage::PostMatch),
+            | Self::GestaoSequencia
+            | Self::GestaoTreinoPontos => Dono::Etapa(Stage::PostMatch),
             Self::ComandosDoUsuario
             | Self::Opcoes
             | Self::ClubeEscalacao
@@ -384,7 +393,8 @@ impl Campo {
             | Self::Partidas
             | Self::Ligas
             | Self::Chaves
-            | Self::Convocacoes => Dono::Etapa(Stage::ComandosDoUsuario),
+            | Self::Convocacoes
+            | Self::GestaoTreinos => Dono::Etapa(Stage::ComandosDoUsuario),
             Self::Jogadores
             | Self::JogadorMoral
             | Self::JogadorForma

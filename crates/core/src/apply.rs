@@ -234,6 +234,7 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
                 }
             }
         }
+        Command::Gestao(g) => crate::gestao::aplicar(world, g)?,
         Command::PromoverJunior { clube, jogador } => {
             let clube = world.clubes.get_mut(clube)?;
             if let Some(i) = clube.juniores.iter().position(|&p| p == jogador) {
@@ -577,6 +578,7 @@ fn check_user_command(
 ) -> Result<(), CoreError> {
     match comando {
         UserCommand::Registrar { .. } => Ok(()),
+        UserCommand::Clube(pedido) => crate::gestao::validar(world, pedido),
         UserCommand::AoVivo(_) => Err(FORA_DE_PARTIDA),
         UserCommand::DefinirOpcao(opcao) => check_option(world, opcao),
         UserCommand::Responder {
