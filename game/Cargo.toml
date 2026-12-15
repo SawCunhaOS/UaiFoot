@@ -82,3 +82,9 @@ unsafe_code = "forbid"
 [lints.clippy]
 # queries do Bevy com filtros Without<> sao o idioma da engine
 type_complexity = "allow"
+
+# O build web baixa o wasm inteiro: LTO e sem simbolos encolhem o download.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

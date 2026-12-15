@@ -65,8 +65,13 @@ fi
 
 cp -r game/assets "${OUT}/assets"
 cp game/web/* "${OUT}/"
+# a versao do cache do service worker muda a cada build
+version="$(sha256sum "${OUT}/uaifoot_bg.wasm" | cut -c1-12)"
+sed -i "s/__VERSION__/${version}/" "${OUT}/sw.js"
 
-echo "pronto: ${OUT} (wasm: $(du -h "${OUT}/uaifoot_bg.wasm" | cut -f1))"
+# o GitHub Pages serve com gzip: e isso que o jogador baixa
+gz="$(gzip -9 -c "${OUT}/uaifoot_bg.wasm" | wc -c)"
+echo "pronto: ${OUT} (wasm: $(du -h "${OUT}/uaifoot_bg.wasm" | cut -f1), com gzip: $((gz / 1048576)) MB)"
 
 if [ "${SERVE}" = 1 ]; then
   echo "servindo em http://localhost:8000"

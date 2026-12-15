@@ -85,4 +85,6 @@ cd game/target/web && python3 -m http.server 8000
 - Só o pack fictício de `data/sample` entra no build. Nunca embuta um pack derivado de dados de terceiros.
 - Os saves ficam no IndexedDB do navegador. Em Saves, "Exportar" baixa o `.uaifoot` e "Importar" abre o seletor de arquivos.
 - O roteiro de playtest também roda no navegador, pelo endereço: `http://localhost:8000/#script=w:3+k:Enter+w:1`.
+- PWA: `manifest.webmanifest` e `sw.js` (em `game/web/`) deixam instalar no celular e abrir sem rede; cada build troca a versão do cache.
+- Tamanho (15/12/2026, sem `wasm-opt`): `uaifoot_bg.wasm` com 46 MB, 10 MB com gzip (o que o GitHub Pages entrega). O pack de exemplo embutido responde por ~4 MB do wasm.
 - No CI (`.github/workflows/web.yml`), o PR só compila; o push na `main` publica no GitHub Pages.
