@@ -24,10 +24,13 @@ const TETO_CRISE_BPS: usize = 500;
 /// temporadas (ver `relatorio_meu_clube`): bilheteria 18/21/19/11/6% e
 /// patrocínio 23/20/19/19/20%. Nas divisões de baixo o estádio é pequeno e
 /// vazio, a bilheteria pesa pouco; o patrocínio escala com a TV da divisão.
+/// Com o mercado da IA girando de novo (frente I), as 20 temporadas dão na
+/// divisão 3 de 8 a 11%: as vendas entram na receita e os 28 clubes que caem
+/// nela mudam a cada rodada; o piso dela desceu ao da divisão 4.
 const FAIXA_BILHETERIA_BPS: [(i64, i64); 5] = [
     (1_000, 3_000),
     (1_000, 3_000),
-    (1_000, 3_000),
+    (500, 3_000),
     (500, 2_000),
     (200, 1_500),
 ];
@@ -44,6 +47,11 @@ const FAIXA_PATROCINIO_BPS: [(i64, i64); 5] = [(1_200, 3_500); 5];
 /// afundavam a divisão 4. Com o teto de folha da IA, o teto dos juros, o
 /// empréstimo que cabe na receita e a venda forçada até 13 atletas: 9 de 250.
 /// A story 11.11 confere o mercado no mesmo mundo (`mercado_plausivel`).
+/// Depois o mercado parou (0 compras nas 2 últimas temporadas): o liberado
+/// nunca se aposentava, os elencos encolhiam até o mínimo de venda e os
+/// livres eram veteranos. Com o livre envelhecendo e a promoção da base
+/// limitada ao elenco máximo: 294 compras, 282 livres contratados e 8 de 250
+/// no vermelho (5 em crise).
 #[test]
 #[ignore = "20 temporadas: rodado à mão ou pelo job semanal"]
 fn ai_clubs_do_not_go_broke_across_twenty_seasons() -> Result<(), Box<dyn Error>> {
