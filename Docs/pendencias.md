@@ -265,15 +265,14 @@ Cada frente é um agente em worktree próprio, com a skill `game-loop`, rodando 
 
 ### Achados na junção da sexta rodada
 
-- **UJ-3 sensível à seed (pós 20.1):** com a seed 42 a temporada fecha sem demissão; com a 7, depois da demissão chegam só 2 propostas (o PRD pede 3 a 5). O teste passou a usar a seed 13 e aceita a demissão no meio do avanço. Falta conferir se as 2 propostas são um bug do motor (pool de clubes depois da 20.1) e tornar a demissão da UJ-3 determinística (piorar o time de propósito, não só trocar posições).
+- ~~**UJ-3 sensível à seed (pós 20.1):**~~ (resolvido pela frente N) com a seed 42 a temporada fecha sem demissão; com a 7, depois da demissão chegam só 2 propostas (o PRD pede 3 a 5). O teste passou a usar a seed 13 e aceita a demissão no meio do avanço. Falta conferir se as 2 propostas são um bug do motor (pool de clubes depois da 20.1) e tornar a demissão da UJ-3 determinística (piorar o time de propósito, não só trocar posições).
 
-- **Testes ainda ignorados em `game/src/jornadas.rs`:** a UJ-4 (os botões da frente L existem; falta escrever os cliques de seleção-alvo, convite, convocação e choque de agenda) e renovar contrato de jogador em 2 cliques (falta Renovar na linha do Elenco).
 
 ### Sétima rodada (em andamento, 16/12/2026)
 
 | Frente | Escopo |
 |---|---|
-| **N. Jornadas e bugs** | UJ-3 determinística e a causa das só 2 propostas; UJ-4 por cliques; Renovar na linha do Elenco (2 cliques) |
+| **N. Jornadas e bugs** (feito: UJ-1 a UJ-5 e os 2 cliques passam sem `#[ignore]`; bugs corrigidos: proposta encerrada ficava pendente, amistoso FIFA criado no dia do jogo, convocação confirmada seguia pendente na Caixa) | UJ-3 determinística e a causa das só 2 propostas; UJ-4 por cliques; Renovar na linha do Elenco (2 cliques) |
 | **O. Parciais** | 10.10, 16.1, 16.2, 17.1, 17.3 e 17.5 |
 | **P. Táticas portáveis** (feito) | 21.3; falta: download e seletor de arquivo na web, escolher entre vários arquivos; o arquivo guarda os `PlayerId` como preferência (o AD-26 diz "sem IDs": decidir) |
 
