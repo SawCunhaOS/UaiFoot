@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use uaifoot_rules::{FaixaDivisao, IaRules, OfertasRules};
 
-use super::confidence::confianca_do_contrato;
+use super::confidence::{confianca_do_contrato, jogos_por_clube};
 use super::offers::{contrato_clube, item_de, proposta_aberta};
 use crate::rng::Sampling;
 use crate::{
@@ -42,6 +42,7 @@ pub fn run_ai_coach_carousel(world: &World, seed: u64) -> Result<Vec<Command>, C
     let hoje = world.data;
     let mut comandos = Vec::new();
     let mut vagas = Vec::new();
+    let indice = jogos_por_clube(world);
 
     for (clube_id, clube) in world.clubes.iter() {
         // o cargo de selecao e da Story 5.3; os estrangeiros ficam fora do mercado
@@ -63,7 +64,7 @@ pub fn run_ai_coach_carousel(world: &World, seed: u64) -> Result<Vec<Command>, C
             {
                 continue;
             }
-            let regras = confianca_do_contrato(world, id, c, clube_id, true)?;
+            let regras = confianca_do_contrato(world, &indice, id, c, clube_id, true)?;
             if regras
                 .iter()
                 .any(|c| matches!(c, Command::SackCoach { .. }))

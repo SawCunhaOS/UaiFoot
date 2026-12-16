@@ -1,6 +1,8 @@
 //! Confianca da diretoria e da torcida: deltas pos-jogo, alerta, ultimato e
 //! demissao (marco 0.1: sem financas). Puro e inteiro; so `apply` grava.
 
+use std::collections::BTreeMap;
+
 use uaifoot_rules::{BoardProfile, ConfiancaRules};
 
 use crate::{
@@ -30,13 +32,33 @@ struct Jogo {
     adversario: ClubId,
 }
 
+/// Os jogos encerrados ate hoje de cada clube, em ordem de `MatchId`: uma
+/// passada so por `world.partidas` para todos os contratos avaliados no dia
+/// (o carrossel da IA varria todos os jogos para cada clube).
+pub(crate) type JogosPorClube = BTreeMap<ClubId, Vec<MatchId>>;
+
+/// Monta o [`JogosPorClube`] de hoje.
+pub(crate) fn jogos_por_clube(world: &World) -> JogosPorClube {
+    let mut indice = JogosPorClube::new();
+    for (id, f) in world.partidas.iter() {
+        if f.data <= world.data && f.resultado.is_some() {
+            indice.entry(f.mandante).or_default().push(id);
+            if f.visitante != f.mandante {
+                indice.entry(f.visitante).or_default().push(id);
+            }
+        }
+    }
+    indice
+}
+
 /// Os jogos encerrados do clube desde `desde`, em ordem de data e `MatchId`.
-fn jogos_do_clube(world: &World, clube: ClubId, desde: Date) -> Vec<Jogo> {
-    let mut jogos: Vec<(Date, MatchId, Jogo)> = world
-        .partidas
-        .iter()
-        .filter(|(_, f)| f.data >= desde && f.data <= world.data)
-        .filter(|(_, f)| f.mandante == clube || f.visitante == clube)
+fn jogos_do_clube(world: &World, indice: &JogosPorClube, clube: ClubId, desde: Date) -> Vec<Jogo> {
+    let mut jogos: Vec<(Date, MatchId, Jogo)> = indice
+        .get(&clube)
+        .into_iter()
+        .flatten()
+        .filter_map(|&id| Some((id, world.partidas.get(id).ok()?)))
+        .filter(|(_, f)| f.data >= desde)
         .filter_map(|(id, f)| {
             let r = f.resultado.as_ref()?;
             let (pro, contra, adversario) = if f.mandante == clube {
@@ -283,8 +305,11 @@ fn contratos_ativos(world: &World) -> Vec<(ContractId, Contract, ClubId)> {
 /// cargo: confianca, metas e demissao nao se misturam entre clube e selecao.
 pub fn comandos_confianca(world: &World) -> Result<Vec<Command>, CoreError> {
     let mut comandos = Vec::new();
+    let indice = jogos_por_clube(world);
     for (contrato, c, clube) in contratos_ativos(world) {
-        comandos.extend(confianca_do_contrato(world, contrato, &c, clube, false)?);
+        comandos.extend(confianca_do_contrato(
+            world, &indice, contrato, &c, clube, false,
+        )?);
     }
     Ok(comandos)
 }
@@ -295,6 +320,7 @@ pub fn comandos_confianca(world: &World) -> Result<Vec<Command>, CoreError> {
 /// na lista devolvida.
 pub(crate) fn confianca_do_contrato(
     world: &World,
+    indice: &JogosPorClube,
     contrato: ContractId,
     c: &Contract,
     clube: ClubId,
@@ -303,7 +329,7 @@ pub(crate) fn confianca_do_contrato(
     let r = &world.regras_carreira()?.confianca;
     let perfil = BoardProfile::do_clube(clube.0);
     let titulo = campeao_recente(world, clube);
-    let jogos = jogos_do_clube(world, clube, c.start_date);
+    let jogos = jogos_do_clube(world, indice, clube, c.start_date);
     let prioridade = if ia {
         EventPriority::Feed
     } else {
