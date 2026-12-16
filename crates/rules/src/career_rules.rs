@@ -607,6 +607,11 @@ pub struct OfertasRules {
     /// Reputacao de fidelidade (pontos-base) perdida ao trocar de clube
     /// empregado.
     pub fidelidade_reducao_bps: u16,
+    /// Reputacao (pontos-base) que o tecnico perde ao pedir demissao (tela
+    /// 71). `200` = duas vezes o `passo_reputacao_max` do ranking (100 por
+    /// mes): o 1,7 → 1,5 do desenho; o ranking volta a puxa-la para a da
+    /// pontuacao no ritmo de sempre.
+    pub reputacao_demissao_bps: u16,
     /// Desconto da multa de troca a cada contraproposta.
     pub desconto_multa_bps: u16,
     /// Quanto a reputacao do tecnico pode ficar abaixo da do clube que o
@@ -675,6 +680,7 @@ impl Default for OfertasRules {
             clausula_saida_a_partir_divisao: 5,
             multa_teto_bps: 5_000,
             fidelidade_reducao_bps: 1_500,
+            reputacao_demissao_bps: 200,
             desconto_multa_bps: 2_000,
             empregado_folga_reputacao: 1_500,
             renovacao_confianca_min: 50,

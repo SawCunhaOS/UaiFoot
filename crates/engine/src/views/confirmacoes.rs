@@ -121,9 +121,10 @@ pub struct DemissaoPedidaView {
     pub pode_pagar: bool,
     /// O salario mensal que deixa de entrar.
     pub salario: Money,
-    /// Reputacao do tecnico hoje, em pontos-base. A saida no meio do contrato
-    /// nao muda a reputacao no core: a tela mostra so o valor atual.
+    /// Reputacao do tecnico hoje e logo depois da saida, em pontos-base (o
+    /// "1,7 → 1,5"): a queda e `OfertasRules::reputacao_demissao_bps`.
     pub reputacao: u16,
+    pub reputacao_depois: u16,
 }
 
 /// O pedido de demissao de hoje; `None` sem contrato de clube.
@@ -131,7 +132,9 @@ pub fn demissao_pedida_view(world: &World) -> Result<Option<DemissaoPedidaView>,
     let Some((clube, c)) = contrato_de_clube(world) else {
         return Ok(None);
     };
-    let multa = multa_de_demissao(&c, world.data, &world.regras_carreira()?.ofertas);
+    let r = &world.regras_carreira()?.ofertas;
+    let multa = multa_de_demissao(&c, world.data, r);
+    let reputacao = world.tecnicos.get(c.coach_id)?.reputacao;
     Ok(Some(DemissaoPedidaView {
         clube,
         multa,
@@ -139,7 +142,8 @@ pub fn demissao_pedida_view(world: &World) -> Result<Option<DemissaoPedidaView>,
         saldo: world.patrimonio.saldo,
         pode_pagar: exigir_saldo(world, multa).is_ok(),
         salario: c.salary,
-        reputacao: world.tecnicos.get(c.coach_id)?.reputacao,
+        reputacao,
+        reputacao_depois: reputacao.saturating_sub(r.reputacao_demissao_bps),
     }))
 }
 
@@ -352,6 +356,7 @@ mod tests {
         let world = &s.sim_state().world;
         let d = demissao_pedida_view(world)?.ok_or("sem contrato")?;
         assert_eq!(d.pode_pagar, d.saldo >= d.multa);
+        assert_eq!(d.reputacao_depois, d.reputacao.saturating_sub(200));
         for cota in Cota::ALL {
             if let Some(r) = recusa_patrocinio_view(world, cota) {
                 assert_eq!(r.proposta.cota, cota);
