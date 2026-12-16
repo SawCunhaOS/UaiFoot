@@ -10,6 +10,7 @@ use uaifoot_rules::{
     Calendario, CompetitionDef, DiaDoAno, EntrySource, PreferredWeekday, ScheduleWindow, StageDef,
 };
 
+use super::data_na_temporada;
 use crate::{
     ClubId, CoreError, Date, FaseId, MatchId, MatchResult, PlayerMatchRating, Weekday, World,
 };
@@ -159,6 +160,13 @@ pub fn agendar<'a>(
                 // ponytail: os estrangeiros so jogam continentais, de faixas
                 // disjuntas; Recopa e Mundial tem datas proprias no pack
                 EntrySource::ForeignDraw { .. } => {}
+                // FR-51: sem o estadual, a vaga sai do ranking (sem a UF aqui,
+                // todos os do ranking podem vir)
+                EntrySource::StateQualifiers { state, .. }
+                    if !vigentes.values().any(|d| d.estado.as_ref() == Some(state)) =>
+                {
+                    possiveis.extend(calendario.ranking_cbf.iter().map(String::as_str));
+                }
                 _ => {
                     for origem in origens(&vigentes, fonte) {
                         possiveis.extend(clubes.get(&origem).into_iter().flatten());
@@ -172,12 +180,13 @@ pub fn agendar<'a>(
         clubes.insert(no, possiveis);
     }
 
+    // Story 18.2: as datas de cada competicao na propria temporada
+    let dia_de = |def: &CompetitionDef, d: DiaDoAno| data_na_temporada(def, temporada, d).ok();
     let pausada = |def: &CompetitionDef, data: Date| {
         def.world_cup_pause
             && calendario.world_cup_windows.iter().any(|j| {
-                j.year == temporada
-                    && dia(j.start).is_some_and(|d| d <= data)
-                    && dia(j.end).is_some_and(|d| data <= d)
+                let d = |x: DiaDoAno| Date::new(i32::from(j.year), x.mes, x.dia).ok();
+                d(j.start).is_some_and(|d| d <= data) && d(j.end).is_some_and(|d| data <= d)
             })
     };
     let mut datas: BTreeMap<No, Vec<Date>> = BTreeMap::new();
@@ -187,7 +196,7 @@ pub fn agendar<'a>(
         }
         let mut fixas = Vec::with_capacity(stage.datas().len());
         for (i, &d) in stage.datas().iter().enumerate() {
-            let data = dia(d)
+            let data = dia_de(def, d)
                 .filter(|&data| !pausada(def, data))
                 .filter(|&data| {
                     clubes.get(&no).is_some_and(|c| {
@@ -217,7 +226,7 @@ pub fn agendar<'a>(
                     preferred,
                     ..janela
                 },
-                (dia(janela.start), dia(janela.end)),
+                (dia_de(def, janela.start), dia_de(def, janela.end)),
                 piso,
                 stage.total_datas(),
                 |data| {
@@ -403,6 +412,16 @@ fn ordenar<'a>(
 
 /// [`agendar`] sobre o que o save embutiu do pack.
 pub fn agenda_do_mundo(world: &World, temporada: u16) -> Result<Agenda, CalendarError> {
+    agenda_filtrada(world, temporada, |_| true)
+}
+
+/// [`agenda_do_mundo`] so com as competicoes que `inclui` aceita (Story 18.2:
+/// as que estao na `temporada` hoje).
+pub fn agenda_filtrada(
+    world: &World,
+    temporada: u16,
+    inclui: impl Fn(&CompetitionDef) -> bool,
+) -> Result<Agenda, CalendarError> {
     let origem = |c: ClubId| Some(world.clubes.get(c).ok()?.origem.as_ref()?.as_str());
     let amistosos = world
         .partidas
@@ -411,7 +430,11 @@ pub fn agenda_do_mundo(world: &World, temporada: u16) -> Result<Agenda, Calendar
         .filter_map(|(_, f)| Some((f.data, [origem(f.mandante)?, origem(f.visitante)?])));
     agendar(
         &world.calendario,
-        world.competicoes.iter().map(|(_, c)| &c.def),
+        world
+            .competicoes
+            .iter()
+            .map(|(_, c)| &c.def)
+            .filter(|d| inclui(d)),
         amistosos,
         temporada,
     )
@@ -430,10 +453,11 @@ pub(crate) fn datas_da_fase(
         let fase = agenda.get(&(id, usize::from(fase.fase)));
         return Ok(fase.map_or_else(Vec::new, |f| f.datas.clone()));
     }
+    let def = &world.competicoes.get(fase.competicao)?.def;
     stage
         .datas()
         .iter()
-        .map(|d| Date::new(i32::from(temporada), d.mes, d.dia))
+        .map(|&d| super::data_na_temporada(def, temporada, d))
         .collect()
 }
 

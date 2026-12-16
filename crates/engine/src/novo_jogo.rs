@@ -170,6 +170,79 @@ pub fn pack_nations(pack_bytes: &[u8]) -> Result<Vec<(NationId, String)>, Engine
         .collect())
 }
 
+/// Acima disto o Novo jogo avisa do desempenho (FR-37): no PC e na web.
+pub const PAISES_ATIVOS_PC: usize = 8;
+pub const PAISES_ATIVOS_WEB: usize = 4;
+
+/// Um pais do pack com clubes, para a escolha dos paises ativos (Story 18.1).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PaisDoPack {
+    pub id: NationId,
+    pub nome: String,
+    pub clubes: usize,
+    /// Competicoes nacionais (nem continentais nem de selecoes) so com clubes
+    /// do pais.
+    pub competicoes: usize,
+}
+
+/// Os paises com clubes no pack, do que tem mais clubes ao que tem menos (o
+/// primeiro e o padrao do Novo jogo).
+pub fn pack_countries(pack_bytes: &[u8]) -> Result<Vec<PaisDoPack>, EngineError> {
+    let pack = uaifoot_pack::load_bytes(pack_bytes)?;
+    let mut paises: std::collections::BTreeMap<NationId, PaisDoPack> = Default::default();
+    let mut pais_do_clube = std::collections::BTreeMap::new();
+    for (_, c) in pack.clubes.iter() {
+        pais_do_clube.insert(c.id.as_str(), c.pais);
+        let nome = pack.selecoes.get(c.pais).map(|s| s.nome.clone())?;
+        paises
+            .entry(c.pais)
+            .or_insert(PaisDoPack {
+                id: c.pais,
+                nome,
+                clubes: 0,
+                competicoes: 0,
+            })
+            .clubes += 1;
+    }
+    for def in pack.competicoes.values() {
+        let mut donos = def
+            .participantes
+            .iter()
+            .map(|p| pais_do_clube.get(p.as_str()));
+        if let Some(Some(&pais)) = donos.next()
+            && donos.all(|d| d == Some(&pais))
+            && let Some(p) = paises.get_mut(&pais)
+        {
+            p.competicoes += 1;
+        }
+    }
+    let mut lista: Vec<PaisDoPack> = paises.into_values().collect();
+    lista.sort_by(|a, b| b.clubes.cmp(&a.clubes).then(a.id.cmp(&b.id)));
+    Ok(lista)
+}
+
+/// Os grupos de competicoes de FR-51 que o pack tem, com os nomes de cada um.
+pub fn pack_groups(
+    pack_bytes: &[u8],
+) -> Result<Vec<(uaifoot_core::GrupoCompeticao, Vec<String>)>, EngineError> {
+    let pack = uaifoot_pack::load_bytes(pack_bytes)?;
+    let selecoes: std::collections::BTreeSet<&str> =
+        pack.selecoes.iter().map(|(_, s)| s.id.as_str()).collect();
+    let mut grupos: std::collections::BTreeMap<_, Vec<String>> = Default::default();
+    for def in pack.competicoes.values() {
+        if !pack.calendario.competicoes.contains(&def.id) {
+            continue;
+        }
+        if let Some(g) = uaifoot_pack::grupo_da_competicao(def, |p| selecoes.contains(p)) {
+            let nomes = grupos.entry(g).or_default();
+            if !nomes.contains(&def.nome) {
+                nomes.push(def.nome.clone());
+            }
+        }
+    }
+    Ok(grupos.into_iter().collect())
+}
+
 /// Reputacao inicial que a ficha completa (com passado e licenca) teria.
 pub fn preview_ficha(pack_bytes: &[u8], ficha: &FichaDto) -> Result<u16, EngineError> {
     let pack = uaifoot_pack::load_bytes(pack_bytes)?;

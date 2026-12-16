@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 use uaifoot_core::{
     Arena, Club, ClubId, Coach, CoachId, Competition, CompetitionId, Date, EntityId,
     FixedSaveOptions, Fixture, IdCounters, MatchId, ModoJogo, NameTable, Nation, NationDef,
-    NationId, Player, PlayerId, PlayerState, Referee, RefereeId, Sampling, SaveOptions, SeedTree,
-    SimState, Slug, Stadium, StadiumId, SystemTag, TipoPartida, World,
+    NationId, Player, PlayerId, PlayerState, Recorte, Referee, RefereeId, Sampling, SaveOptions,
+    SeedTree, SimState, Slug, Stadium, StadiumId, SystemTag, TipoPartida, World,
 };
 use uaifoot_rules::{Calendario, CompetitionDef, PlayerRulesDef, RuleSet};
 
@@ -243,14 +243,26 @@ pub fn instantiate_sim_state(
     seed: u64,
     opcoes_fixas: FixedSaveOptions,
 ) -> Result<SimState, PackError> {
-    let pack = load_bytes(pack_bytes)?;
+    instantiate_recortado(pack_bytes, seed, opcoes_fixas, &Recorte::default())
+}
+
+/// Como [`instantiate_sim_state`], so com os paises ativos e os grupos de
+/// competicoes ligados do `recorte` (Story 18.1, FR-51).
+pub fn instantiate_recortado(
+    pack_bytes: &[u8],
+    seed: u64,
+    opcoes_fixas: FixedSaveOptions,
+    recorte: &Recorte,
+) -> Result<SimState, PackError> {
+    let pack = crate::recorte::recortar(load_bytes(pack_bytes)?, recorte)?;
     let data = schema::parse_date(&pack.manifest.date).ok_or_else(|| PackError::InvalidRecord {
         caminho: crate::manifest::MANIFEST_PATH.to_owned(),
         registro: pack.manifest.name.clone(),
         motivo: "date invalida".to_owned(),
     })?;
     let pack_id = pack.manifest.pack_id.clone();
-    let world = world(pack, seed, data, opcoes_fixas.modo)?;
+    let mut world = world(pack, seed, data, opcoes_fixas.modo)?;
+    world.recorte = recorte.clone();
     if let Some(selecao) = opcoes_fixas.selecao_alvo {
         world.selecoes.get(selecao)?;
     }
@@ -501,6 +513,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
         historico_carreira: Default::default(),
         gestao: Default::default(),
         mercado: Default::default(),
+        recorte: Default::default(),
     };
     uaifoot_core::generate_foreign_based_players(&mut world, &defs, seed)?;
     uaifoot_core::register_national_teams(&mut world, &defs, seed)?;

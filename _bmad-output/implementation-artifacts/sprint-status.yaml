@@ -227,9 +227,9 @@ development_status:
   epic-17-retrospective: optional
 
   epic-18: in-progress
-  18-1-selecao-de-paises-ativos: in-progress
-  18-2-virada-por-competicao: in-progress
-  18-3-carreira-e-mercado-internacional: in-progress
+  18-1-selecao-de-paises-ativos: done
+  18-2-virada-por-competicao: done
+  18-3-carreira-e-mercado-internacional: done
   18-4-desempenho-e-migracao-1-1-0: in-progress
   epic-18-retrospective: optional
 

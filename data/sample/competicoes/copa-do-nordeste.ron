@@ -84,6 +84,8 @@
     )),
     world_cup_pause: false,
     exclude_continental: true,
+    virada: None,
+    divisao: None,
     fases: [
         Groups((
             liga: (

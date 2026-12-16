@@ -864,7 +864,29 @@ pub fn new_game_com_dificuldade(
     ficha: FichaDto,
     dificuldade: DifficultyPreset,
 ) -> Result<GameSession, EngineError> {
-    let mut state = uaifoot_pack::instantiate_sim_state(pack_bytes, seed, opcoes_fixas)?;
+    new_game_recortado(
+        pack_bytes,
+        seed,
+        opcoes_fixas,
+        regras,
+        ficha,
+        dificuldade,
+        &uaifoot_core::Recorte::default(),
+    )
+}
+
+/// Como [`new_game_com_dificuldade`], so com os paises ativos e os grupos de
+/// competicoes ligados do `recorte` (Story 18.1, FR-51).
+pub fn new_game_recortado(
+    pack_bytes: &[u8],
+    seed: u64,
+    opcoes_fixas: FixedSaveOptions,
+    regras: &str,
+    ficha: FichaDto,
+    dificuldade: DifficultyPreset,
+    recorte: &uaifoot_core::Recorte,
+) -> Result<GameSession, EngineError> {
+    let mut state = uaifoot_pack::instantiate_recortado(pack_bytes, seed, opcoes_fixas, recorte)?;
     let d = dificuldade.dificuldade();
     for conjunto in state.world.regras.values_mut() {
         conjunto.aplicar_dificuldade(d);

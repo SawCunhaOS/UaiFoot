@@ -76,6 +76,8 @@ pub(in crate::competitions) fn def(
         window: None,
         world_cup_pause: false,
         exclude_continental: false,
+        virada: None,
+        divisao: None,
         fases,
     }
 }
@@ -675,7 +677,7 @@ fn divisao_sem_classificacao_final_nao_gera_relatorio() -> R {
     let mut w = continental(0, 8)?;
     contratar(&mut w)?;
     w.ligas.clear();
-    let ctx = Contexto::new(&w, 7)?;
+    let ctx = Contexto::new(&w, 7, None)?;
     assert!(relatorios_metas(&ctx)?.is_empty());
     Ok(())
 }
@@ -854,7 +856,7 @@ fn titulos_internacionais_e_artilharia_pagam_premio() -> R {
         },
     )?;
     // o ranking do tecnico conta a Libertadores e a Recopa, nao a copa
-    let titulos = titulos_continentais(&Contexto::new(&w, 7)?)?;
+    let titulos = titulos_continentais(&Contexto::new(&w, 7, None)?)?;
     let creditos = titulos
         .iter()
         .filter(|c| matches!(c, Command::CreditarTitulo { .. }))

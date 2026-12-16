@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::{ContratoJogador, Mercado, novo_contrato, regras, salario_de_mercado};
 use crate::gestao::{clube_do_usuario, financas};
 use crate::{ClubId, CoreError, Date, Money, PlayerId, World};
+use uaifoot_rules::RegrasMercado;
 
 /// O que o comprador oferece ao clube.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -98,16 +99,51 @@ fn mes_dia(d: Date) -> (u8, u8) {
 
 /// Story 11.2: a janela de transferências está aberta em `data`?
 pub fn janela_aberta(world: &World, data: Date) -> bool {
+    aberta(&regras(world), data)
+}
+
+fn aberta(r: &RegrasMercado, data: Date) -> bool {
     let hoje = mes_dia(data);
-    regras(world)
-        .janelas
+    r.janelas
         .iter()
         .any(|&(ini, fim)| ini <= hoje && hoje <= fim)
 }
 
+/// Story 18.3 (AD-20): as regras de mercado da liga do clube (a primeira
+/// competição nacional do calendário que o tem); sem liga, as do mundo.
+pub fn regras_do_clube(world: &World, clube: ClubId) -> RegrasMercado {
+    let Some(origem) = world.clubes.get(clube).ok().and_then(|c| c.origem.as_ref()) else {
+        return regras(world);
+    };
+    world
+        .competicoes
+        .iter()
+        .map(|(_, c)| &c.def)
+        .find(|d| {
+            !d.continental()
+                && world.calendario.competicoes.contains(&d.id)
+                && d.participantes.iter().any(|p| p == origem.as_str())
+        })
+        .and_then(|d| world.regras.get(&d.regras))
+        .map_or_else(|| regras(world), |r| r.mercado.clone())
+}
+
+/// Story 18.3: a janela do país do clube está aberta em `data`?
+pub fn janela_do_clube(world: &World, clube: ClubId, data: Date) -> bool {
+    aberta(&regras_do_clube(world, clube), data)
+}
+
 /// A próxima data com a janela aberta (hoje, se aberta).
 pub fn proxima_janela(world: &World, data: Date) -> Date {
-    let r = regras(world);
+    proxima(&regras(world), data)
+}
+
+/// Story 18.3: [`proxima_janela`] na janela do país do clube.
+pub fn proxima_janela_do_clube(world: &World, clube: ClubId, data: Date) -> Date {
+    proxima(&regras_do_clube(world, clube), data)
+}
+
+fn proxima(r: &RegrasMercado, data: Date) -> Date {
     let mut candidatas: Vec<Date> = [data.year(), data.year() + 1]
         .into_iter()
         .flat_map(|ano| {
@@ -117,7 +153,7 @@ pub fn proxima_janela(world: &World, data: Date) -> Date {
         })
         .filter(|&d| d >= data)
         .collect();
-    if janela_aberta(world, data) {
+    if aberta(r, data) {
         return data;
     }
     candidatas.sort_unstable();
@@ -338,7 +374,7 @@ pub fn validar_contratacao(
     if transfer_ban(world, comprador) {
         return invalido("a diretoria vetou contratações (caixa em crise)");
     }
-    if vendedor.is_some() && !pre_contrato && !janela_aberta(world, world.data) {
+    if vendedor.is_some() && !pre_contrato && !janela_do_clube(world, comprador, world.data) {
         return invalido("janela fechada: só atletas sem contrato");
     }
     let c = world.clubes.get(comprador)?;
@@ -361,7 +397,7 @@ pub fn data_da_mudanca(world: &World, o: &Oferta) -> Date {
             .get(&o.jogador)
             .map_or(world.data, |k| k.fim),
         (_, None) => world.data,
-        _ => proxima_janela(world, world.data),
+        _ => proxima_janela_do_clube(world, o.comprador, world.data),
     }
 }
 

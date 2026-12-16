@@ -35,6 +35,8 @@
     )),
     world_cup_pause: false,
     exclude_continental: false,
+    virada: None,
+    divisao: None,
     fases: [
         League((
             entrada: Fixed(8),

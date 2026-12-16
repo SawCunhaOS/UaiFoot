@@ -22,8 +22,8 @@ pub use session::{
     AdvanceOutcome, CALIBRATION_MIN_XI_DIFF_BPS, CalibrationBands, CalibrationMetric,
     CalibrationReport, CalibrationViolation, GameSession, MatchReport, MatchStepOutcome,
     ModoAvanco, Progresso, ReferenceSessionSpec, ReferenceStep, load, new_game,
-    new_game_com_dificuldade, new_game_com_ficha, replay, run_reference_session, run_until,
-    simulate_match_batch,
+    new_game_com_dificuldade, new_game_com_ficha, new_game_recortado, replay,
+    run_reference_session, run_until, simulate_match_batch,
 };
 pub use uaifoot_core::mercado;
 pub use uaifoot_core::rules::{
@@ -37,11 +37,12 @@ pub use uaifoot_core::{
 };
 pub use uaifoot_core::{
     Attributes, CalendarError, ClubId, ClubStats, CompetitionId, CoreError, Date, EventKind,
-    FaseId, FixedSaveOptions, GameEvent, GameEventKind, GoalkeeperAttrs, Lance, LanceComissao,
-    MatchId, MatchResult, MentalAttrs, ModoJogo, NationId, OpcaoAjustavel, OpcaoFixa,
-    PhysicalAttrs, PlayCall, PlayerId, PlayerMatchRating, PlayerState, RatingBreakdownItem,
-    RatingItemKind, SeasonRatingStats, ShootoutKickOutcome, ShootoutKickRecord, Slug, Stage,
-    TechnicalAttrs, TiebreakMode, TipoPartida, UserCommand, VarReviewMode, World,
+    FaseId, FixedSaveOptions, GameEvent, GameEventKind, GoalkeeperAttrs, GrupoCompeticao, Lance,
+    LanceComissao, MatchId, MatchResult, MentalAttrs, ModoJogo, NationId, OpcaoAjustavel,
+    OpcaoFixa, PhysicalAttrs, PlayCall, PlayerId, PlayerMatchRating, PlayerState,
+    RatingBreakdownItem, RatingItemKind, Recorte, SeasonRatingStats, ShootoutKickOutcome,
+    ShootoutKickRecord, Slug, Stage, TechnicalAttrs, TiebreakMode, TipoPartida, UserCommand,
+    VarReviewMode, World,
 };
 pub use uaifoot_core::{BoardPressureState, EventPriority, OPCAO_CIENTE, Premiado, vagas_abertas};
 pub use uaifoot_core::{ComandoAoVivo, DiaAberto, MatchPause, MatchStepUntil, Prelecao, Reacao};

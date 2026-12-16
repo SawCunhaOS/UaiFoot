@@ -174,6 +174,31 @@ fn estado_natal_poe_o_clube_na_frente() -> TestResult {
     Ok(())
 }
 
+/// Story 18.3 (AD-20): o clube do pais do tecnico vem na frente.
+#[test]
+fn pais_natal_poe_o_clube_na_frente() -> TestResult {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    let r = &mut w
+        .regras
+        .get_mut("padrao")
+        .ok_or(CoreError::InvalidRange)?
+        .carreira
+        .ofertas;
+    r.afinidade_igual = 0;
+    r.afinidade_familia = 0;
+    if let Some(f) = w.tecnicos.get_mut(USUARIO)?.ficha.as_mut() {
+        f.nacionalidade = NationId(1);
+    }
+    w.clubes.get_mut(ClubId(5))?.pais = NationId(1);
+    dia(&mut w, 7)?;
+    let primeiro = propostas(&w)
+        .first()
+        .and_then(|(_, i)| i.proposta)
+        .map(|p| p.clube);
+    assert_eq!(primeiro, Some(ClubId(5)));
+    Ok(())
+}
+
 #[test]
 fn aceite_firma_contrato_expira_as_outras_e_assume_em_d_mais_1() -> TestResult {
     let mut w = mundo(true, ModoJogo::Carreira)?;
@@ -535,6 +560,8 @@ fn divisao_do_clube_usa_as_competicoes_vigentes() -> TestResult {
             window: None,
             world_cup_pause: false,
             exclude_continental: false,
+            virada: None,
+            divisao: None,
             fases: Vec::new(),
         }
     };

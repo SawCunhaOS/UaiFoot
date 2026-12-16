@@ -578,6 +578,10 @@ pub struct OfertasRules {
     pub peso_estilo: u16,
     pub peso_salario: u16,
     pub bonus_estado_natal: u16,
+    /// Story 18.3 (AD-20): clube do pais do tecnico e, fora dele, da mesma
+    /// confederacao.
+    pub bonus_pais_natal: u16,
+    pub bonus_continente: u16,
     pub afinidade_igual: u16,
     pub afinidade_familia: u16,
     /// Descontada do clube pior que a `divisao_minima` da ficha.
@@ -653,6 +657,8 @@ impl Default for OfertasRules {
             peso_estilo: 1_500,
             peso_salario: 3_000,
             bonus_estado_natal: 1_000,
+            bonus_pais_natal: 1_000,
+            bonus_continente: 400,
             afinidade_igual: 1_500,
             afinidade_familia: 700,
             penalidade_divisao: 2_000,

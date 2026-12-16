@@ -1180,16 +1180,43 @@ fn definir_vagas(world: &mut World, vagas: VagasContinentais) -> Result<(), Core
 /// So entra uma temporada ja encerrada e ainda fora do arquivo.
 fn arquivar(world: &mut World, arquivo: FullSeasonHistory) -> Result<(), CoreError> {
     let temporada = arquivo.summary.year;
+    let propria = !arquivo.summary.competitions.is_empty()
+        && arquivo.summary.competitions.keys().all(|&c| {
+            world
+                .competicoes
+                .get(c)
+                .is_ok_and(|c| c.def.virada.is_some())
+        });
     let historico = &mut world.historico;
-    if temporada >= world.season
-        || historico.recent_seasons.contains_key(&temporada)
+    let recusa = Err(CoreError::InvalidCompetition {
+        motivo: "temporada em curso ou ja arquivada",
+    });
+    // Story 18.2: a virada propria arquiva antes, no ano da temporada que
+    // termina; a do calendario junta as demais competicoes no mesmo ano
+    if temporada > world.season
+        || (temporada == world.season && !propria)
         || historico.archived_seasons.contains_key(&temporada)
     {
-        return Err(CoreError::InvalidCompetition {
-            motivo: "temporada em curso ou ja arquivada",
-        });
+        return recusa;
     }
-    historico.recent_seasons.insert(temporada, arquivo);
+    let Some(existente) = historico.recent_seasons.get_mut(&temporada) else {
+        historico.recent_seasons.insert(temporada, arquivo);
+        return Ok(());
+    };
+    let repetida = arquivo
+        .summary
+        .competitions
+        .keys()
+        .any(|c| existente.summary.competitions.contains_key(c));
+    if repetida {
+        return recusa;
+    }
+    existente
+        .summary
+        .competitions
+        .extend(arquivo.summary.competitions);
+    existente.ligas.extend(arquivo.ligas);
+    existente.chaves.extend(arquivo.chaves);
     Ok(())
 }
 
@@ -1216,9 +1243,19 @@ fn compactar(world: &mut World, temporada: u16) -> Result<(), CoreError> {
         .historico
         .archived_seasons
         .insert(temporada, completa.summary);
-    world
-        .partidas
-        .retain(|f| f.data.year() > i32::from(temporada));
+    // Story 18.2: o jogo de liga europeia de agosto ja e da temporada seguinte
+    let defs: BTreeMap<CompetitionId, uaifoot_rules::CompetitionDef> = world
+        .competicoes
+        .iter()
+        .filter(|(_, c)| c.def.virada.is_some())
+        .map(|(id, c)| (id, c.def.clone()))
+        .collect();
+    world.partidas.retain(
+        |f| match f.fase.and_then(|fase| defs.get(&fase.competicao)) {
+            Some(def) => crate::competitions::temporada_em(def, f.data) > temporada,
+            None => f.data.year() > i32::from(temporada),
+        },
+    );
     world.ligas.retain(|_, l| l.temporada > temporada);
     world.chaves.retain(|_, c| c.temporada > temporada);
     Ok(())

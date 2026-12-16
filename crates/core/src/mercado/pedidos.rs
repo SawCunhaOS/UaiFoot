@@ -4,8 +4,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::ofertas::{
-    Etapa, Oferta, TermosJogador, TipoOferta, clube_usuario, janela_aberta, negociando,
-    validar_contratacao, valor_de_mercado,
+    Etapa, Oferta, TermosJogador, TipoOferta, clube_usuario, negociando, validar_contratacao,
+    valor_de_mercado,
 };
 use super::{ComandoMercado, Fase, Listagem, Transferencia, regras};
 use crate::{ClubId, Command, CoreError, Date, Money, PlayerId, World};
@@ -213,7 +213,7 @@ pub fn validar(world: &World, pedido: &PedidoMercado) -> Result<(), CoreError> {
         PedidoMercado::Listar { jogador, .. } => do_usuario(world, *jogador).map(|_| ()),
         PedidoMercado::VenderAgora { jogador } => {
             let clube = do_usuario(world, *jogador)?;
-            if !janela_aberta(world, world.data) {
+            if !super::ofertas::janela_do_clube(world, clube, world.data) {
                 return invalido("janela fechada");
             }
             if world.clubes.get(clube)?.profissionais.len() <= usize::from(r.elenco_minimo) {

@@ -148,6 +148,12 @@ fn bps(valor: i64, bps: u16) -> i64 {
     valor.saturating_mul(i64::from(bps)) / 10_000
 }
 
+/// A divisao de uma liga: a do pack (Story 18.3) ou a da serie nas regras.
+pub fn divisao_da_competicao(def: &uaifoot_rules::CompetitionDef, r: &OfertasRules) -> Option<u8> {
+    def.divisao
+        .or_else(|| r.divisao_por_serie.get(def.serie_id()).copied())
+}
+
 /// Pior divisao do clube nas competicoes que valem na temporada; `1` = elite.
 pub fn divisao_do_clube(world: &World, clube: &Club, r: &OfertasRules) -> u8 {
     let Some(origem) = clube.origem.as_ref() else {
@@ -163,10 +169,7 @@ pub fn divisao_do_clube(world: &World, clube: &Club, r: &OfertasRules) -> u8 {
             if !vale || !d.participantes.iter().any(|p| p == origem.as_str()) {
                 return None;
             }
-            r.divisao_por_serie
-                .get(d.serie.as_deref().unwrap_or(&d.id))
-                .copied()
-                .or_else(|| d.estado.as_ref().map(|_| r.divisao_estadual))
+            divisao_da_competicao(d, r).or_else(|| d.estado.as_ref().map(|_| r.divisao_estadual))
         })
         .min()
         .unwrap_or(r.divisao_padrao)
@@ -229,26 +232,41 @@ fn escore(
     r: &OfertasRules,
     rep: u16,
     ficha: &Ficha,
-    clube: &Club,
     perfil: PlayStyle,
     divisao: u8,
     f: &FaixaDivisao,
+    origem: u16,
 ) -> i64 {
     let dist = i64::from(rep.abs_diff(f.reputacao)).min(10_000);
     let p_rep = i64::from(r.peso_reputacao) * (10_000 - dist) / 10_000;
     let razao = ficha.pretensoes.salario.0.saturating_mul(10_000) / f.orcamento_salarial.max(1);
     let p_sal = i64::from(r.peso_salario) * (20_000 - razao).clamp(0, 10_000) / 10_000;
-    let estado = if clube.estado.as_deref() == Some(ficha.estado_natal.as_str()) {
-        i64::from(r.bonus_estado_natal)
-    } else {
-        0
-    };
     let penal = if divisao > ficha.pretensoes.divisao_minima {
         i64::from(r.penalidade_divisao)
     } else {
         0
     };
-    p_rep + afinidade(r, ficha.estilo, perfil) + p_sal + estado - penal
+    p_rep + afinidade(r, ficha.estilo, perfil) + p_sal + i64::from(origem) - penal
+}
+
+/// Story 18.3 (AD-20): o bonus do estado natal mais o do clube do pais do
+/// tecnico ou, fora dele, da mesma confederacao.
+fn bonus_de_origem(world: &World, r: &OfertasRules, ficha: &Ficha, clube: &Club) -> u16 {
+    let confederacao = |n| world.selecoes.get(n).ok().and_then(|s| s.confederacao);
+    let estado = if clube.estado.as_deref() == Some(ficha.estado_natal.as_str()) {
+        r.bonus_estado_natal
+    } else {
+        0
+    };
+    estado.saturating_add(if clube.pais == ficha.nacionalidade {
+        r.bonus_pais_natal
+    } else if confederacao(clube.pais).is_some()
+        && confederacao(clube.pais) == confederacao(ficha.nacionalidade)
+    {
+        r.bonus_continente
+    } else {
+        0
+    })
 }
 
 /// A diretoria cede ate a tolerancia; alem da ruptura, retira a proposta.
@@ -745,7 +763,8 @@ fn nova_leva(
             .get(perfil as usize)
             .copied()
             .unwrap_or(ficha.estilo);
-        let pontos = escore(r, coach.reputacao, ficha, clube, perfil, divisao, f);
+        let origem = bonus_de_origem(world, r, ficha, clube);
+        let pontos = escore(r, coach.reputacao, ficha, perfil, divisao, f, origem);
         let mut desempate = SeedTree::stream(
             seed,
             SystemTag::Carreira,

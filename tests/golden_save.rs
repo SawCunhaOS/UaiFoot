@@ -376,6 +376,15 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 50 (Epico 18, junto com a v49 da frente H): `World::recorte` (paises ativos e grupos de
+/// competicoes desligados, FR-51), `CompetitionDef::virada` (Story 18.2) e
+/// `CompetitionDef::divisao` (Story 18.3); o dourado e o hash da sessao com
+/// virada foram regenerados de proposito.
+///
+/// Versao 49 (frente H): `Gestao::torneios` (FR-60) e o sorteio com potes
+/// pelo ranking de selecoes (FR-59); o dourado e o hash da sessao com virada
+/// foram regenerados de proposito.
+///
 /// Versao 48 (Epico 11 completo, junto com a v47): sai `Mercado::observados`
 /// (a lista e so a `Gestao::observados`), rumores, promessas, estrelas,
 /// renovacao automatica, multas e as `RegrasFinancas` do balanceamento; o

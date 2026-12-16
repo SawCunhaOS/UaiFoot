@@ -143,6 +143,8 @@ pub enum Action {
     Noop,
     OpenClub(u32),
     ClubDivision(Option<u8>),
+    /// Story 18.3: filtro por país da lista de clubes.
+    ClubCountry(Option<String>),
     /// Abre (ou fecha) a busca global, Ctrl+K.
     Search,
     /// Abre o resultado `i` da busca.
@@ -179,6 +181,11 @@ pub enum Action {
     Prefs(career::Prefs),
     /// Assistente: modo livre ligado ou nao.
     WizLivre(bool),
+    /// Assistente: o pack (`None` = o de exemplo).
+    /// Assistente: liga ou desliga o pais ativo.
+    WizPais(NationId),
+    /// Assistente: liga ou desliga o grupo de competicoes (FR-51).
+    WizGrupo(uaifoot_engine::GrupoCompeticao),
     /// Modo livre: assume o clube.
     ChooseClub(u32),
     /// Celular: abre ou fecha o menu completo (a barra de baixo so tem 5 telas).
@@ -240,6 +247,12 @@ pub struct Wizard {
     /// Os packs instalados (story 15.4) e o escolhido.
     pub packs: Vec<String>,
     pub pack_idx: usize,
+    /// Os paises com clubes no pack, do maior ao menor, e os ativos.
+    pub paises: Vec<uaifoot_engine::novo_jogo::PaisDoPack>,
+    pub ativos: Vec<NationId>,
+    /// FR-51: os grupos de competicoes do pack e os desligados.
+    pub grupos: Vec<(uaifoot_engine::GrupoCompeticao, Vec<String>)>,
+    pub desligados: Vec<uaifoot_engine::GrupoCompeticao>,
 }
 
 impl Wizard {
@@ -264,10 +277,15 @@ impl Wizard {
             nations: Vec::new(),
             packs: career::installed_packs(),
             pack_idx: 0,
+            paises: Vec::new(),
+            ativos: Vec::new(),
+            grupos: Vec::new(),
+            desligados: Vec::new(),
         }
     }
 
-    /// Monta o pack e lista as selecoes (a nacionalidade comeca no Brasil).
+    /// Monta o pack e lista as selecoes (a nacionalidade comeca no Brasil), os
+    /// paises (so o maior ativo) e os grupos de competicoes (todos ligados).
     fn load_pack(&mut self) -> Result<(), String> {
         if self.pack.is_some() {
             return Ok(());
@@ -282,8 +300,12 @@ impl Wizard {
             }
             None => career::sample_pack()?,
         };
-        self.nations =
-            uaifoot_engine::novo_jogo::pack_nations(&pack.0).map_err(|e| e.to_string())?;
+        let e = |e: uaifoot_engine::EngineError| e.to_string();
+        self.nations = uaifoot_engine::novo_jogo::pack_nations(&pack.0).map_err(e)?;
+        self.paises = uaifoot_engine::novo_jogo::pack_countries(&pack.0).map_err(e)?;
+        self.ativos = self.paises.first().map(|p| p.id).into_iter().collect();
+        self.grupos = uaifoot_engine::novo_jogo::pack_groups(&pack.0).map_err(e)?;
+        self.desligados.clear();
         self.nation = self
             .nations
             .iter()
@@ -291,6 +313,30 @@ impl Wizard {
             .unwrap_or(0);
         self.pack = Some(pack);
         Ok(())
+    }
+
+    /// O recorte do Novo jogo; com todos os paises ativos, a lista vai vazia.
+    pub fn recorte(&self) -> uaifoot_engine::Recorte {
+        let todos = self.paises.iter().all(|p| self.ativos.contains(&p.id));
+        let mut paises_ativos = if todos {
+            Vec::new()
+        } else {
+            self.ativos.clone()
+        };
+        paises_ativos.sort();
+        uaifoot_engine::Recorte {
+            paises_ativos,
+            grupos_desligados: self.desligados.clone(),
+        }
+    }
+
+    /// Acima disto o desempenho cai (FR-37): 8 paises no PC, 4 na web.
+    pub fn limite_paises() -> usize {
+        if cfg!(target_arch = "wasm32") {
+            uaifoot_engine::novo_jogo::PAISES_ATIVOS_WEB
+        } else {
+            uaifoot_engine::novo_jogo::PAISES_ATIVOS_PC
+        }
     }
 
     pub fn points_left(&self) -> i32 {
@@ -452,6 +498,7 @@ pub struct Game {
     /// Clube da ficha aberta e o filtro de divisao da lista.
     pub club: Option<u32>,
     pub club_division: Option<u8>,
+    pub club_country: Option<String>,
     /// Texto da busca global aberta.
     pub search: Option<String>,
     /// Jogador escolhido na Tatica, esperando o segundo clique.
@@ -785,8 +832,17 @@ impl Game {
                     uaifoot_engine::OpcaoAjustavel::AutosaveDias(w.autosave),
                 ];
                 let livre = w.livre;
-                match Career::new_with(pack, pack_id, seed, w.ficha(), w.dificuldade, livre, &opts)
-                {
+                let recorte = w.recorte();
+                match Career::new_with(
+                    pack,
+                    pack_id,
+                    seed,
+                    w.ficha(),
+                    w.dificuldade,
+                    livre,
+                    &opts,
+                    &recorte,
+                ) {
                     Ok(c) => {
                         self.career = Some(c);
                         self.wizard.focus = None;
@@ -823,6 +879,26 @@ impl Game {
                 }
             }
             Action::WizLivre(v) => self.wizard.livre = v,
+            Action::WizPais(id) => {
+                let a = &mut self.wizard.ativos;
+                match a.iter().position(|&x| x == id) {
+                    // ao menos um pais fica ativo
+                    Some(i) if a.len() > 1 => {
+                        a.remove(i);
+                    }
+                    Some(_) => {}
+                    None => a.push(id),
+                }
+            }
+            Action::WizGrupo(g) => {
+                let d = &mut self.wizard.desligados;
+                match d.iter().position(|&x| x == g) {
+                    Some(i) => {
+                        d.remove(i);
+                    }
+                    None => d.push(g),
+                }
+            }
             Action::ChooseClub(club_id) => {
                 self.cmd(
                     UserCommandDto::EscolherClube { club_id },
@@ -981,6 +1057,7 @@ impl Game {
                 }
             }
             Action::ClubDivision(d) => self.club_division = d,
+            Action::ClubCountry(p) => self.club_country = p,
             Action::Search => {
                 if self.search.take().is_none() {
                     self.search = Some(String::new());
@@ -1366,6 +1443,7 @@ fn main() {
             retire_ask: None,
             club: None,
             club_division: Some(1),
+            club_country: None,
             search: None,
             tactic_pick: None,
             sort: None,

@@ -157,7 +157,7 @@ Esses épicos precisam do core antes da UI.
 | ~~15.1–15.5~~ | ~~editor de pack, exportar e jogar o pack editado, cadeia de migração em `crates/save/src/migration.rs`~~ | feito (frente G) | Editor |
 | 15.6 | fechamento do 1.0.0 (formato congelado, release estável, tela Sobre) | falta | — |
 | 17.1, 17.3, 17.5 | o pack já expõe os PNGs e o importador roda pela linha de comando; falta a UI mostrar os PNGs, o "Importar do Brasfoot" no `game/` desktop e o teste do editor e do jogo importado | parcial | — |
-| 18.x | países ativos, mercado internacional, migração 1.0.0→1.1.0 | em andamento (frente F) | — |
+| 18.x | ~~países ativos, virada por competição, carreira e mercado internacional, desempenho~~ (feito, frente F); falta a migração 1.0.0→1.1.0 (frente K), a virada europeia automática nas ligas importadas, nomes das divisões estrangeiras e filtro por país na busca de Contratações | parcial | — |
 | 19.x | leilão, peneiras, fechamento da v1.1.0 | falta | aba Leilão em Contratações |
 | 20.1 | Champions e continentais de outras confederações (depende do épico 18) | falta | — |
 | 21.3, 21.4 | exportar e importar táticas; idioma (os textos do `game/` estão fixos no código, sem catálogo) | falta | — |
@@ -169,8 +169,8 @@ Disputados hoje: estaduais, Séries A a D, Copa do Brasil, copas regionais, Supe
 
 | Item | PRD | Estado |
 |---|---|---|
-| Países ativos no Novo jogo, virada de temporada por país | FR-37, stories 18-1, 18-2 | Em andamento (frente F). |
-| Carreira e mercado entre países | FR-38, story 18-3 | Em andamento (frente F); o épico 11 já está pronto. |
+| Países ativos no Novo jogo, virada de temporada por país | FR-37, stories 18-1, 18-2 | Feito (frente F). |
+| Carreira e mercado entre países | FR-38, story 18-3 | Feito (frente F); o épico 11 já está pronto. |
 | Champions, Europa League e outras continentais | FR-41, story 20-1 | **Falta.** Depende do épico 18. |
 | Tabela ao vivo na janela compacta | FR-42, story 20-2 | Falta um acesso a ela nesse arranjo. |
 | Leilão, peneiras | stories 19-1, 19-2 | **Falta.** |
@@ -224,7 +224,7 @@ Falta criar stories e implementar:
 | Pri | Item | Ref. | Encaixe |
 |---|---|---|---|
 | ~~P1~~ | ~~Importador de base I1 a I7~~ (feito) | story 17.3 | épico 17 |
-| P2 | Competições opcionais por save no Novo jogo (em andamento, frente F) | FR-51 | com a story 18.1 |
+| ~~P2~~ | ~~Competições opcionais por save no Novo jogo (feito, frente F)~~ | FR-51 | com a story 18.1 |
 | ~~P2~~ | ~~Empréstimo bancário~~ (feito) | FR-52 | story 10.8 |
 | ~~P2~~ | ~~Candidatar-se a vagas abertas~~ (feito) | FR-53 | épico 14 |
 | ~~P2~~ | ~~Histórico de confrontos no pré-jogo e ranking de assistências (feito, frente H)~~ | FR-54 | UI + story 8.3 |

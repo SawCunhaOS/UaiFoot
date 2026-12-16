@@ -488,6 +488,7 @@ impl Career {
     }
 
     /// Carreira com a ficha do assistente e as opcoes escolhidas nele.
+    #[allow(clippy::too_many_arguments)]
     pub fn new_with(
         pack: &[u8],
         pack_id: &str,
@@ -496,6 +497,7 @@ impl Career {
         dificuldade: uaifoot_engine::DifficultyPreset,
         livre: bool,
         opts: &[uaifoot_engine::OpcaoAjustavel],
+        recorte: &uaifoot_engine::Recorte,
     ) -> Res<Self> {
         let fixas = FixedSaveOptions {
             pack_id: pack_id.to_owned(),
@@ -508,13 +510,14 @@ impl Career {
             selecao_alvo: None,
         };
         let ficha_nome = ficha.nome.clone();
-        let session = uaifoot_engine::new_game_com_dificuldade(
+        let session = uaifoot_engine::new_game_recortado(
             pack,
             seed,
             fixas,
             "padrao",
             ficha,
             dificuldade,
+            recorte,
         )
         .map_err(|e| {
             let s = e.to_string();
@@ -1035,6 +1038,18 @@ impl Career {
         o.sort_unstable_by(|a, b| b.cmp(a));
         let top: Vec<u32> = o.into_iter().take(11).collect();
         u8::try_from(top.iter().sum::<u32>() / top.len().max(1) as u32).unwrap_or(0)
+    }
+
+    /// Story 18.3: o nome do país do clube.
+    pub fn club_country(&self, club: u32) -> String {
+        let w = &self.session.sim_state().world;
+        w.clubes
+            .get(ClubId(club))
+            .ok()
+            .and_then(|c| w.selecoes.get(c.pais).ok())
+            .and_then(|n| w.nomes.get(n.nome).ok())
+            .map(str::to_owned)
+            .unwrap_or_default()
     }
 
     /// `(primaria, secundaria)` em `#rrggbb`.

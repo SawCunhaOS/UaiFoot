@@ -184,6 +184,10 @@ pub struct World {
     /// Épico 11: contratos de atletas, propostas e o mercado.
     #[serde(default)]
     pub mercado: crate::mercado::Mercado,
+    /// Story 18.1: paises ativos e grupos desligados no Novo jogo. Imutavel
+    /// depois da criacao.
+    #[serde(default)]
+    pub recorte: crate::Recorte,
 }
 
 impl World {

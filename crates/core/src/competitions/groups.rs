@@ -564,9 +564,15 @@ fn resolver(
                     .collect()
             }
             EntrySource::StateQualifiers { state, .. } => {
-                let (id, _) = competicao(world, temporada, |d| d.estado.as_ref() == Some(state))?;
-                let Some(ordem) = classificacao_da_competicao(world, seed, id, temporada)? else {
-                    return Ok(None);
+                let ordem = match competicao(world, temporada, |d| d.estado.as_ref() == Some(state))
+                {
+                    Ok((id, _)) => match classificacao_da_competicao(world, seed, id, temporada)? {
+                        Some(ordem) => ordem,
+                        None => return Ok(None),
+                    },
+                    // FR-51: estadual desligado, a vaga vai aos melhores do estado
+                    // no ranking
+                    Err(_) => redistribuicao_estadual(world, calendario, state),
                 };
                 ordem
                     .into_iter()
@@ -643,6 +649,32 @@ fn resolver(
         clubes.extend(novos);
     }
     Ok(Some(clubes))
+}
+
+/// FR-51: sem o estadual no calendario, os clubes do estado na ordem do
+/// ranking; os de fora dele depois, por ID.
+fn redistribuicao_estadual(world: &World, calendario: &Calendario, uf: &str) -> Vec<ClubId> {
+    let ids = por_origem(world);
+    let do_estado = |c: &ClubId| {
+        world
+            .clubes
+            .get(*c)
+            .is_ok_and(|k| k.estado.as_deref() == Some(uf))
+    };
+    let mut ordem: Vec<ClubId> = calendario
+        .ranking_cbf
+        .iter()
+        .filter_map(|id| ids.get(id.as_str()).copied())
+        .filter(do_estado)
+        .collect();
+    let resto: Vec<ClubId> = world
+        .clubes
+        .iter()
+        .map(|(id, _)| id)
+        .filter(|c| do_estado(c) && !ordem.contains(c) && !world.clubes_estrangeiros.contains(c))
+        .collect();
+    ordem.extend(resto);
+    ordem
 }
 
 /// A campanha que `clubes` trazem das fases de origem; vazia se a fase zera os
