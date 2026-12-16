@@ -584,6 +584,11 @@ pub struct TacticsPlayerDto {
     pub block: Option<BlockReasonDto>,
     /// `None`: no banco.
     pub slot: Option<TacticsSlotDto>,
+    /// Amarelos acumulados desde a ultima suspensao por amarelos.
+    pub yellow_cards: u8,
+    /// Mais um amarelo e fica fora do jogo seguinte (o limite vem das regras,
+    /// `leis.amarelos_suspensao`).
+    pub hanging: bool,
 }
 
 /// O campo tatico do clube do usuario, vazio sem sessao ou sem clube.

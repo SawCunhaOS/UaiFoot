@@ -563,6 +563,20 @@ fn token(
     });
 }
 
+/// O cartao ambar do pendurado nas listas e na legenda (8 x 12, como no
+/// prototipo).
+pub fn card_mark(p: P) {
+    p.spawn((
+        Node {
+            width: px(8),
+            height: px(12),
+            border_radius: BorderRadius::all(px(2)),
+            ..default()
+        },
+        BackgroundColor(ui::WARN()),
+    ));
+}
+
 /// O card "Auxiliar sugere": uma troca por linha, cada uma um clique.
 pub fn suggestion_card(
     p: P,

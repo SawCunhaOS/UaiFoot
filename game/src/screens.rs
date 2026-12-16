@@ -4750,21 +4750,30 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                 g.tactic_pick,
                 &|id| Action::TacticPick(id),
                 &|pl| lineup::Mark {
+                    // o cartao ambar na camisa e o pendurado (`08-tatica`)
+                    yellow: pl.hanging,
                     roles: roles(pl.id),
                     fit: lineup::fit_of(pl, &t.problems),
                     ..default()
                 },
             );
+            // a legenda do prototipo, com o cartao ambar desenhado (a fonte
+            // nao tem o glifo do retangulo)
             p.spawn(Node {
                 width: Val::Percent(100.0),
+                flex_wrap: FlexWrap::Wrap,
+                align_items: AlignItems::Center,
+                column_gap: px(5),
                 ..default()
             })
             .with_children(|p| {
                 label(
                     p,
                     f,
-                    tr!("-N% perda por jogar fora da posição · C F P E funções · + lesionado"),
+                    tr!("-N% perda por jogar fora da posição · C F P E funções ·"),
                 );
+                lineup::card_mark(p);
+                label(p, f, tr!("pendurado · + lesionado"));
             });
         });
         sized_card(
@@ -4906,6 +4915,9 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                         p.spawn(cell(40.0))
                             .with_children(|p| pill(p, f, crate::i18n::td(&pl.pos), ui::MUTED()));
                         player_link(p, f, pl.id, &pl.name);
+                        if pl.hanging {
+                            lineup::card_mark(p);
+                        }
                     });
                     txt(
                         p,

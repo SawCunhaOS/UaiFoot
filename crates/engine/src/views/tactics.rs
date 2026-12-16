@@ -125,6 +125,10 @@ fn tactics_board(world: &World, clube: ClubId) -> Result<TacticsBoardView, Engin
     // nao tem camisa (o pack nao traz numeracao; so `DefinirNumero` grava),
     // a atribuicao deterministica, para o numero existir desde o dia 1
     let numeracao = crate::views::squad::numeros_exibidos(world, clube)?;
+    let limite = world
+        .conjunto(regras_da_tela(world))?
+        .leis
+        .amarelos_suspensao;
     let linha = |id: PlayerId, slot| -> Result<TacticsPlayerDto, EngineError> {
         let player = world.jogadores.get(id)?;
         let estado = &player.estado;
@@ -137,6 +141,8 @@ fn tactics_board(world: &World, clube: ClubId) -> Result<TacticsBoardView, Engin
             condition: estado.condicao,
             block,
             slot,
+            yellow_cards: estado.amarelos,
+            hanging: crate::views::squad::pendurado(estado.amarelos, limite),
         })
     };
     let mut players = Vec::new();
@@ -990,6 +996,35 @@ mod tests {
         for p in &board.players {
             assert_eq!(p.shirt_number, elenco.get(&PlayerId(p.id)).copied());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn tactics_board_marks_hanging_by_the_rules_limit() -> Result<(), Box<dyn Error>> {
+        let session = crate::tests::sample_game()?;
+        let mut world = session.sim_state().world.clone();
+        let clube = ClubId(0);
+        let limite = world
+            .conjunto(regras_da_tela(&world))?
+            .leis
+            .amarelos_suspensao;
+        let elenco = world.clubes.get(clube)?.profissionais.clone();
+        let [pendurado, um, ..] = elenco[..] else {
+            return Err("elenco curto".into());
+        };
+        world.jogadores.get_mut(pendurado)?.estado.amarelos = limite - 1;
+        world.jogadores.get_mut(um)?.estado.amarelos = 1;
+        let board = tactics_board(&world, clube)?;
+        let linha = |id: PlayerId| board.players.iter().find(|p| p.id == id.0);
+        let p = linha(pendurado).ok_or("sem atleta")?;
+        assert_eq!((p.yellow_cards, p.hanging), (limite - 1, true));
+        // com limite 3, um amarelo so ainda nao pendura
+        assert_eq!(linha(um).map(|p| p.hanging), Some(limite <= 2));
+        let resto = board
+            .players
+            .iter()
+            .filter(|p| ![pendurado.0, um.0].contains(&p.id));
+        assert!(resto.clone().all(|p| !p.hanging && p.yellow_cards == 0));
         Ok(())
     }
 

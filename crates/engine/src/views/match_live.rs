@@ -273,6 +273,11 @@ fn projetar_clube(
                     familiarity: familiaridade_dto(familiaridade),
                     loss_percent: percentual(perda),
                 }),
+                yellow_cards: player.estado.amarelos,
+                hanging: crate::views::squad::pendurado(
+                    player.estado.amarelos,
+                    regras.leis.amarelos_suspensao,
+                ),
             },
         });
     }
@@ -518,6 +523,12 @@ fn time_do_usuario(state: &SimState, dia: &DiaAberto) -> Result<Option<LiveTeamD
                 condition: estado.condicao_em_jogo(world, id),
                 block: None,
                 slot,
+                // o acumulado antes do jogo; o cartao da partida vem a parte
+                yellow_cards: player.estado.amarelos,
+                hanging: crate::views::squad::pendurado(
+                    player.estado.amarelos,
+                    regras.leis.amarelos_suspensao,
+                ),
             })
         };
     let encaixe = |id: PlayerId, posicao: Position, cell| -> Result<TacticsSlotDto, EngineError> {
