@@ -77,6 +77,9 @@ jobs:
       TAG: ${{ needs.release-please.outputs.tag }}
       VERSION: ${{ needs.release-please.outputs.version }}
       GH_TOKEN: ${{ github.token }}
+      # sem simbolos no desktop: o binario do jogo cai de 91 para 65 MB. O
+      # `strip = false` do Cargo.toml e so pelo wasm-bindgen do build web.
+      CARGO_PROFILE_RELEASE_STRIP: symbols
     steps:
       - uses: actions/checkout@v4
         with:
