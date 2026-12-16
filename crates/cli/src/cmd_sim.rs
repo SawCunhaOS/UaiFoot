@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use uaifoot_engine::{
     AdvanceOutcome, ClubId, CoreError, Date, EngineError, FixedSaveOptions, GameEventKind,
     GameSession, MAX_PACK_BYTES, MAX_SAVE_BYTES, MatchReport, ModoAvanco, ModoJogo, PlayerId, Slug,
-    TiebreakMode, World, check_size_budget, load, new_game, run_until,
+    TiebreakMode, World, check_size_budget, load, migrar_save, new_game, run_until, versao_save,
 };
 
 use crate::cmd_validate::{CmdResult, canonical_location, context, pack_bytes, read_capped};
@@ -528,7 +528,21 @@ fn sim_save(
     until: Option<&OsString>,
 ) -> CmdResult {
     let bytes = read_capped(save, MAX_SAVE_BYTES)?;
-    let mut session = load(&bytes).map_err(|e| format!("{}: {e}", save.display()))?;
+    let erro = |e: &dyn std::fmt::Display| format!("{}: {e}", save.display());
+    // save de formato anterior (desde o 1.0.0): o original fica em
+    // `<save>.v<N>.bak`, como no jogo, e o migrado e gravado no fim da simulacao
+    let bytes = match migrar_save(&bytes).map_err(|e| erro(&e))? {
+        None => bytes,
+        Some(migrado) => {
+            let versao = versao_save(&bytes).map_err(|e| erro(&e))?;
+            let mut bak = save.as_os_str().to_owned();
+            bak.push(format!(".v{versao}.bak"));
+            let bak = PathBuf::from(bak);
+            gravar_atomico(&bak, &bytes, None).map_err(|e| context(&bak, e))?;
+            migrado
+        }
+    };
+    let mut session = load(&bytes).map_err(|e| erro(&e))?;
     let today = session.sim_state().world.data;
     let target = match (days, until) {
         (Some(text), _) => parsed::<i32>(text)

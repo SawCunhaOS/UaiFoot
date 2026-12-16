@@ -650,6 +650,26 @@ fn golden_1_1_0_is_frozen_and_still_plays() -> TestResult {
     Ok(())
 }
 
+/// Story 18.4 na CLI: `sim` sobre um save `1.0.0` guarda o original em
+/// `.v54.bak` e grava o save migrado e simulado.
+#[test]
+fn cli_sim_migrates_a_1_0_0_save_with_backup() -> TestResult {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("migra-1.0.0");
+    if dir.exists() {
+        fs::remove_dir_all(&dir)?;
+    }
+    fs::create_dir_all(&dir)?;
+    let original = fs::read(root().join("tests/golden/save-1.0.0.uaifoot"))?;
+    fs::write(dir.join("velho.uaifoot"), &original)?;
+    let output = sim(&dir, "velho.uaifoot", "2")?;
+    assert!(output.status.success(), "{output:?}");
+    let bak = format!("velho.uaifoot.v{FORMAT_1_0_0}.bak");
+    assert_eq!(fs::read(dir.join(bak))?, original);
+    let novo = load(&fs::read(dir.join("velho.uaifoot"))?)?;
+    assert_eq!(novo.sim_state().formatos_anteriores, [FORMAT_1_0_0]);
+    Ok(())
+}
+
 #[test]
 fn old_golden_saves_are_refused() -> TestResult {
     for version in 1..FORMAT_1_0_0 {

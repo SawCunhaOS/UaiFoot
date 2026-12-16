@@ -901,6 +901,33 @@ fn sobre_mostra_versoes_e_pack_id() {
     }
 }
 
+// ---------------------------------------------------------------- comparador
+
+/// Story 21.1 (fechamento 19.3): marcar dois jogadores no elenco abre o
+/// quadro de comparação; desmarcar um fecha.
+#[test]
+fn comparador_abre_com_dois_marcados() {
+    let mut ui = Ui::new();
+    ui.new_career(9, "Comparar");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    click!(ui, Action::Go(Screen::Squad));
+    let marcados = |a: &Action| match a {
+        Action::Compare(id) => Some(*id),
+        _ => None,
+    };
+    let ids: Vec<u32> = ui.actions().iter().filter_map(marcados).collect();
+    let (a, b) = (ids[0], ids[1]);
+    assert_ne!(a, b);
+    click!(ui, Action::Compare(x) if *x == a);
+    assert!(!texts(&ui.g).contains(&"COMPARAR JOGADORES".to_owned()));
+    click!(ui, Action::Compare(x) if *x == b);
+    assert_eq!(ui.g.compare, [a, b]);
+    assert!(texts(&ui.g).contains(&"COMPARAR JOGADORES".to_owned()));
+    ui.g.handle(Action::Compare(a));
+    assert!(!texts(&ui.g).contains(&"COMPARAR JOGADORES".to_owned()));
+}
+
 // ---------------------------------------------------------------- idioma
 
 /// Story 21.4: em inglês e espanhol as telas do clube montam e os textos
