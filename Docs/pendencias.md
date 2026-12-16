@@ -284,6 +284,15 @@ Depois, uma frente só, em sequência: 21.4 (idioma: mexe em todos os textos do 
 - **Importar do Brasfoot no `game/`:** chama o binário `data-builder` (o AD-29 não deixa o `game/` depender dele); num jogo distribuído ele precisa estar ao lado do executável, no PATH ou em `UAIFOOT_DATA_BUILDER`. Sem barra de progresso real nem Cancelar.
 - **PNGs por nome de clube:** dois clubes com o mesmo nome dividem o escudo; na tela inicial, antes de abrir um save, o escudo sai só com as cores.
 
+### Oitava rodada (em andamento, 16/12/2026)
+
+| Frente | Escopo |
+|---|---|
+| **Q. Idioma** | 21.4: catálogo de textos do `game/`, opção de idioma |
+| **R. Nível das ligas** | 10.10: achar e corrigir a queda de nível em 20 temporadas |
+
+Depois, uma frente só, em sequência: 15.6 (congela o formato 1.0.0) → K (migração 1.0.0→1.1.0) → 19.3.
+
 ### Fechamentos
 
 - **15.6:** formato do save congelado no 1.0.0, cadeia de migração a partir dele, pack editado jogável, tela Sobre com versão e `pack_id`, release estável.
