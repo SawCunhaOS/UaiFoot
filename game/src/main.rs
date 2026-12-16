@@ -742,7 +742,7 @@ impl Game {
             (true, true) => {
                 #[cfg(not(target_arch = "wasm32"))]
                 let msg = trf!(
-                    "Nada para importar. Coloque arquivos .uaifoot em {}",
+                    "Nada para importar. Coloque arquivos .uaifoot ou .uaipack em {}",
                     career::exchange_dir().display()
                 );
                 #[cfg(target_arch = "wasm32")]
@@ -2323,6 +2323,21 @@ fn rebuild(
         });
 }
 
+/// Decodifica um PNG do pack (entrada nao confiavel: `None` se estragado).
+fn decode_png(bytes: &[u8]) -> Option<Image> {
+    use bevy::asset::RenderAssetUsages;
+    use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
+    Image::from_buffer(
+        bytes,
+        ImageType::Extension("png"),
+        CompressedImageFormats::NONE,
+        true,
+        ImageSampler::Default,
+        RenderAssetUsages::default(),
+    )
+    .ok()
+}
+
 /// Story 17.1: troca os PNGs do pack quando o save aberto muda de pack.
 fn load_pngs(game: &Game, fonts: &mut Fonts, images: &mut Assets<Image>) {
     let key = game
@@ -2335,20 +2350,7 @@ fn load_pngs(game: &Game, fonts: &mut Fonts, images: &mut Assets<Image>) {
     fonts.escudos.clear();
     fonts.camisas.clear();
     if let Some(c) = &game.career {
-        let mut image = |bytes: &[u8]| {
-            use bevy::asset::RenderAssetUsages;
-            use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
-            Image::from_buffer(
-                bytes,
-                ImageType::Extension("png"),
-                CompressedImageFormats::NONE,
-                true,
-                ImageSampler::Default,
-                RenderAssetUsages::default(),
-            )
-            .ok()
-            .map(|i| images.add(i))
-        };
+        let mut image = |bytes: &[u8]| decode_png(bytes).map(|i| images.add(i));
         for (club, pngs) in c.pack_pngs() {
             if let Some(h) = pngs.escudo.as_deref().and_then(&mut image) {
                 fonts.escudos.insert(club.clone(), h);

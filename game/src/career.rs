@@ -568,17 +568,55 @@ pub fn install_pack(bytes: &[u8]) -> Res<String> {
 }
 
 /// Story 17.3: o `data-builder` que converte a base do Brasfoot. Ordem:
-/// `UAIFOOT_DATA_BUILDER`, ao lado do executavel do jogo, no `PATH`.
+/// `UAIFOOT_DATA_BUILDER`, ao lado do executavel do jogo, o build do
+/// workspace do motor (`target/release` ou `target/debug` do repositorio), no
+/// `PATH`. O do repositorio vale para o jogo rodado com `cargo run`: ele mora
+/// em `game/target/`, e o `data-builder` no `target/` da raiz (era o "nao
+/// achei o data-builder" de 16/12/2026).
 #[cfg(not(target_arch = "wasm32"))]
 fn data_builder_exe() -> std::path::PathBuf {
     let name = format!("data-builder{}", std::env::consts::EXE_SUFFIX);
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../target");
     std::env::var_os("UAIFOOT_DATA_BUILDER")
         .map(std::path::PathBuf::from)
         .or_else(|| {
             let irmao = std::env::current_exe().ok()?.parent()?.join(&name);
-            irmao.is_file().then_some(irmao)
+            let candidatos = [
+                irmao,
+                repo.join("release").join(&name),
+                repo.join("debug").join(&name),
+            ];
+            candidatos.into_iter().find(|c| c.is_file())
         })
         .unwrap_or_else(|| name.into())
+}
+
+/// O caminho digitado como o usuario cola: sem aspas em volta e com `~/`
+/// no lugar da pasta pessoal.
+#[cfg(not(target_arch = "wasm32"))]
+fn caminho_digitado(dir: &std::path::Path) -> std::path::PathBuf {
+    let s = dir.to_string_lossy();
+    let s = s.trim().trim_matches(|c| c == '"' || c == '\'');
+    match (s.strip_prefix("~/"), std::env::var_os("HOME")) {
+        (Some(resto), Some(home)) => std::path::Path::new(&home).join(resto),
+        _ => s.into(),
+    }
+}
+
+/// A pasta da base: a dada, ou a unica subpasta dela com `teams/` (o campo
+/// vem com `~/Downloads/Brasfoot`, e a base costuma estar numa subpasta).
+#[cfg(not(target_arch = "wasm32"))]
+fn pasta_da_base(dir: &std::path::Path) -> Option<std::path::PathBuf> {
+    if dir.join("teams").is_dir() {
+        return Some(dir.to_owned());
+    }
+    let mut achadas = std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.join("teams").is_dir());
+    let unica = achadas.next()?;
+    achadas.next().is_none().then_some(unica)
 }
 
 /// Story 17.3: converte a pasta do Brasfoot (so lida) num `.uaipack`, valida
@@ -597,6 +635,7 @@ fn import_brasfoot_com(
     dir: &std::path::Path,
     todos: bool,
 ) -> Res<(String, String)> {
+    let dir = &caminho_digitado(dir);
     // um .uaipack ja convertido (ex.: por `data-builder brasfoot`) so e
     // validado e instalado, sem passar pelo importador
     if dir.is_file() && dir.extension().is_some_and(|e| e == "uaipack") {
@@ -607,18 +646,18 @@ fn import_brasfoot_com(
         let name = install_pack(&std::fs::read(dir).map_err(err)?)?;
         return Ok((trf!("Importado(s): {}", &name), name));
     }
-    if !dir.join("teams").is_dir() {
+    let Some(dir) = pasta_da_base(dir) else {
         return Err(trf!(
-            "{} não parece a base do Brasfoot: falta a pasta teams/ (e conf_ligas_nacionais/).",
+            "{} não parece a base do Brasfoot: escolha a pasta com teams/ (e conf_ligas_nacionais/) ou um arquivo .uaipack.",
             dir.display()
         ));
-    }
+    };
     let tmp = data_dir().join("brasfoot-importando.uaipack");
     std::fs::create_dir_all(data_dir()).map_err(err)?;
     let mut cmd = std::process::Command::new(exe);
     cmd.arg("brasfoot")
         .arg("--input")
-        .arg(dir)
+        .arg(&dir)
         .arg("--output")
         .arg(&tmp);
     if !todos {
@@ -626,7 +665,8 @@ fn import_brasfoot_com(
     }
     let out = cmd.output().map_err(|e| {
         trf!(
-            "não achei o data-builder ({}); defina UAIFOOT_DATA_BUILDER",
+            "não achei o data-builder ({}: {}). Compile com `cargo build --release -p data-builder` ou defina UAIFOOT_DATA_BUILDER.",
+            exe.display(),
             e
         )
     })?;
@@ -1740,6 +1780,137 @@ mod tests {
 mod side_tests {
     use super::*;
 
+    /// Pico de RSS do processo em MB desde o ultimo [`zera_pico`] (Linux).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn pico_mb() -> u64 {
+        std::fs::read_to_string("/proc/self/status")
+            .ok()
+            .and_then(|s| {
+                s.lines()
+                    .find_map(|l| l.strip_prefix("VmHWM:"))
+                    .and_then(|v| v.trim().trim_end_matches("kB").trim().parse::<u64>().ok())
+            })
+            .map_or(0, |kb| kb / 1024)
+    }
+
+    /// Zera o pico de RSS (`clear_refs` = 5), para medir cada etapa.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn zera_pico() {
+        let _ = std::fs::write("/proc/self/clear_refs", "5");
+    }
+
+    /// Roda `f`, imprime o tempo e o pico de RSS da etapa.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[allow(clippy::print_stderr)]
+    fn etapa<T>(nome: &str, f: impl FnOnce() -> T) -> T {
+        zera_pico();
+        let t = std::time::Instant::now();
+        let r = f();
+        eprintln!(
+            "[medida] {nome}: {} ms, pico {} MB",
+            t.elapsed().as_millis(),
+            pico_mb()
+        );
+        r
+    }
+
+    /// Validacao das importacoes com os packs reais (`Docs/pendencias.md`,
+    /// secao 3), pelo mesmo caminho do jogo: "Importar do Brasfoot" com o
+    /// `.uaipack`, "Importar .uaipack" por `troca/`, o assistente (lista,
+    /// `load_pack`, reputacao), `new_with`, salvar, abrir o save, os PNGs e
+    /// alguns dias. `UAIFOOT_PACK_REAL` escolhe o pack; com `UAIFOOT_BASE_AP`
+    /// (pasta da base) e `UAIFOOT_DATA_BUILDER`, converte a base antes.
+    /// Rodar com `--test-threads=1` para o pico ser so desta etapa.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    #[ignore = "packs reais fora do repo"]
+    fn importacao_real_vira_jogo() -> Res<()> {
+        use std::path::PathBuf;
+        let exe = data_builder_exe();
+        let pack = match std::env::var_os("UAIFOOT_BASE_AP") {
+            Some(base) => {
+                let todos = std::env::var_os("UAIFOOT_BASE_TODOS").is_some();
+                let (msg, nome) = etapa("data-builder da base AP", || {
+                    import_brasfoot_com(&exe, std::path::Path::new(&base), todos)
+                })?;
+                assert!(msg.contains("Importado"), "{msg}");
+                data_dir().join(nome)
+            }
+            None => PathBuf::from(
+                std::env::var_os("UAIFOOT_PACK_REAL").ok_or("defina UAIFOOT_PACK_REAL")?,
+            ),
+        };
+        // rota 1: "Importar do Brasfoot" com o .uaipack
+        let (_, nome) = etapa("importar do Brasfoot (.uaipack)", || {
+            import_brasfoot_com(&exe, &pack, false)
+        })?;
+        // rota 2: "Importar .uaipack" (Saves), lendo de troca/
+        std::fs::create_dir_all(exchange_dir()).map_err(err)?;
+        std::fs::copy(&pack, exchange_dir().join("real.uaipack")).map_err(err)?;
+        let (ok, bad) = etapa("importar .uaipack (troca/)", import_saves)?.ok_or("sem retorno")?;
+        assert!(bad.is_empty(), "{bad:?}");
+        assert_eq!(ok, std::slice::from_ref(&nome));
+
+        // o assistente: lista, escolhe o pack e monta a ficha
+        let mut w = crate::Wizard::new();
+        w.pack_idx = w
+            .packs
+            .iter()
+            .position(|p| *p == nome)
+            .ok_or("pack fora da lista")?;
+        etapa("assistente: load_pack", || w.load_pack())?;
+        w.name = "importacao_real_vira_jogo".into();
+        w.attrs = [5; 6];
+        assert!(w.reputation().is_some(), "reputacao sem previa");
+        let (bytes, id) = w.pack.take().ok_or("sem pack")?;
+        let mut c = etapa("novo jogo (new_with)", || {
+            Career::new_with(
+                &bytes,
+                &id,
+                5,
+                w.ficha(),
+                uaifoot_engine::DifficultyPreset::Classico,
+                false,
+                &[],
+                &w.recorte(),
+            )
+        })?;
+        drop(bytes);
+        etapa("salvar", || c.save())?;
+        let slot = c.slot.clone();
+        drop(c);
+        let mut c = etapa("abrir o save", || Career::load(&slot))?;
+        let n = etapa("PNGs do pack (pack_pngs + decodificar)", || {
+            let pngs = c.pack_pngs();
+            pngs.values()
+                .flat_map(|p| p.escudo.iter().chain(&p.camisas))
+                .filter_map(|b| crate::decode_png(b))
+                .collect::<Vec<_>>()
+        })
+        .len();
+        eprintln!("[medida] {n} imagens decodificadas");
+        etapa("5 dias", || -> Res<()> {
+            for _ in 0..5 {
+                match c.advance_day()? {
+                    Stop::Offers => {
+                        let oferta = c.offers().offers[0].item_id;
+                        c.accept_offer(oferta)?;
+                    }
+                    Stop::Blocked => {
+                        for i in c.blocking() {
+                            let a = i.actions.iter().find(|a| a.is_default).ok_or("padrão")?;
+                            c.respond(i.item_id, a.action_id)?;
+                        }
+                    }
+                    Stop::PreMatch => while c.play_minute()?.0 != Live::Finished {},
+                    _ => {}
+                }
+            }
+            Ok(())
+        })?;
+        c.save()
+    }
+
     /// Story 17.5: a base sintética do Brasfoot (`tests/fixtures/brasfoot-mini`,
     /// a mesma que `write_base` de `crates/data-builder/tests/brasfoot_fixtures.rs`
     /// gera) vira pack pelo `data-builder`, é editada no editor, exportada e
@@ -1778,6 +1949,15 @@ mod side_tests {
         assert!(
             matches!(import_brasfoot_com(&exe, root, false), Err(e) if e.contains("não parece a base do Brasfoot"))
         );
+        // a pasta de cima (o campo vem com ~/Downloads/Brasfoot) acha a base
+        // na subpasta; aspas e `~/` de um caminho colado saem
+        let fixtures = base.parent().ok_or("sem pasta de cima")?;
+        assert_eq!(
+            pasta_da_base(fixtures),
+            Some(fixtures.join("brasfoot-mini"))
+        );
+        let colado = format!("'{}'", base.display());
+        assert_eq!(caminho_digitado(Path::new(&colado)), base);
         let (msg, nome) = import_brasfoot_com(&exe, &base, false)?;
         assert!(msg.contains("5 arquivo(s) ignorado(s)"), "{msg}");
         assert!(installed_packs().contains(&nome));
