@@ -22,19 +22,67 @@
 //! o passo daquela versao tambem precisa le-lo (aqui a cadeia ainda nao cobre
 //! isso).
 //!
-//! Antes do `1.0.0` nao havia migracao: saves `0.x` continuam recusados com
+//! A cadeia comeca no formato congelado do `1.0.0` ([`FORMAT_1_0_0`], story
+//! 15.6): o primeiro passo de [`PASSOS`] sai dele. Antes do `1.0.0` nao havia
+//! migracao: saves `0.x` continuam recusados com
 //! [`SaveError::VersaoIncompativel`].
 
-use crate::format::{self, MAGIC};
-use crate::{FORMAT_VERSION, SaveError, SaveFile, SaveHeader};
+use crate::format::{self, FORMAT_1_0_0, MAGIC};
+use crate::{FORMAT_VERSION, ReplayLog, SaveError, SaveFile, SaveHeader};
 
 /// Um degrau da cadeia: o corpo descomprimido da versao `N` vira o da `N+1`.
 pub type Passo = fn(Vec<u8>) -> Result<Vec<u8>, SaveError>;
 
 /// `(versao de origem, passo)`, em ordem crescente e sem buracos. A primeira
-/// versao daqui e a mais antiga que ainda abre. Vazia enquanto o formato nao
-/// mudar depois do `1.0.0`.
-pub const PASSOS: &[(u32, Passo)] = &[];
+/// versao daqui e a mais antiga que ainda abre: [`FORMAT_1_0_0`].
+pub const PASSOS: &[(u32, Passo)] = &[(FORMAT_1_0_0, v54_para_v55)];
+
+/// Os tipos do formato 54 (`1.0.0`) que mudaram na 55 (`1.1.0`), congelados.
+/// O `World` e as opcoes fixas sao os de hoje: se mudarem, copie-os para ca
+/// como estavam na 54.
+mod v54 {
+    use serde::Deserialize;
+    use uaifoot_core::{FixedSaveOptions, World};
+
+    use crate::ReplayEntry;
+
+    #[derive(Deserialize)]
+    pub struct SimState {
+        pub world: World,
+        pub opcoes_fixas: FixedSaveOptions,
+    }
+
+    #[derive(Deserialize)]
+    pub struct ReplayLog {
+        pub base: Option<SimState>,
+        pub entries: Vec<ReplayEntry>,
+    }
+}
+
+/// `1.0.0 -> 1.1.0` (story 18.4): o `SimState` ganha `formatos_anteriores`,
+/// que guarda a 54. O mundo nao muda: o recorte de paises ativos ja existia no
+/// `1.0.0` (vazio = todos os do pack) e segue o mesmo, entao a carreira
+/// continua deterministica a partir dali.
+fn v54_para_v55(corpo: Vec<u8>) -> Result<Vec<u8>, SaveError> {
+    let (state, resto): (v54::SimState, _) = postcard::take_from_bytes(&corpo)?;
+    let (log, resto): (v54::ReplayLog, _) = postcard::take_from_bytes(resto)?;
+    if !resto.is_empty() {
+        let extra = format!("sobram {} bytes", resto.len());
+        return Err(SaveError::Decodificacao(extra));
+    }
+    let novo = |s: v54::SimState| uaifoot_core::SimState {
+        world: s.world,
+        opcoes_fixas: s.opcoes_fixas,
+        formatos_anteriores: vec![FORMAT_1_0_0],
+    };
+    let log = ReplayLog {
+        base: log.base.map(novo),
+        entries: log.entries,
+    };
+    let mut saida = postcard::to_allocvec(&novo(state))?;
+    saida.extend(postcard::to_allocvec(&log)?);
+    Ok(saida)
+}
 
 pub fn checar_versao(versao: u32) -> Result<(), SaveError> {
     if versao > FORMAT_VERSION {
@@ -172,6 +220,20 @@ mod tests {
         let (bytes, _) = antigo(ATUAL - 1, &[0xA1])?;
         assert!(migrar_com(&bytes, PASSOS_TESTE, ATUAL)?.is_some());
         Ok(())
+    }
+
+    /// A cadeia real sai do `1.0.0`, nao tem buracos, chega na atual, e toda
+    /// versao desde o `1.0.0` tem versao semantica.
+    #[test]
+    fn cadeia_real_vai_do_1_0_0_ate_a_atual() {
+        use crate::format::{FORMAT_1_0_0, FORMATOS, formato_semver};
+        let origens: Vec<u32> = PASSOS.iter().map(|p| p.0).collect();
+        let esperadas: Vec<u32> = (FORMAT_1_0_0..FORMAT_VERSION).collect();
+        assert_eq!(origens, esperadas);
+        let versoes: Vec<u32> = FORMATOS.iter().map(|f| f.0).collect();
+        assert_eq!(versoes, (FORMAT_1_0_0..=FORMAT_VERSION).collect::<Vec<_>>());
+        assert_eq!(formato_semver(FORMAT_1_0_0), Some("1.0.0"));
+        assert_eq!(formato_semver(FORMAT_1_0_0 - 1), None);
     }
 
     #[test]

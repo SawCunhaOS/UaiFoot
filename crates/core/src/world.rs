@@ -589,4 +589,9 @@ pub struct SimState {
     pub world: World,
     /// Fora do [`World`]: nenhum comando as alcanca.
     pub opcoes_fixas: FixedSaveOptions,
+    /// Formatos de save (`FORMAT_VERSION`) por que esta carreira passou antes
+    /// do atual, em ordem; vazio se foi criada no formato atual. Cada passo de
+    /// migracao acrescenta a versao de origem (story 18.4). Fora do [`World`]
+    /// como as opcoes fixas: so a migracao o muda.
+    pub formatos_anteriores: Vec<u32>,
 }

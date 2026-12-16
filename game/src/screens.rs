@@ -7155,6 +7155,35 @@ const EVENT_KINDS: [(EventKind, &str); 10] = [
     (EventKind::ViradaDeTemporada, k!("Virada de temporada")),
 ];
 
+/// Sobre (story 15.6, AD-18): versao do jogo, do formato do save e o
+/// `pack_id` do pack da carreira aberta.
+fn about(p: P, g: &Game, f: &Fonts) {
+    use uaifoot_engine::{FORMAT_VERSION, formato_semver};
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, tr!("Sobre o UaiFoot"));
+        label(p, f, trf!("Versão do jogo: {}", env!("CARGO_PKG_VERSION")));
+        let formato = formato_semver(FORMAT_VERSION).unwrap_or("?");
+        label(
+            p,
+            f,
+            trf!("Formato do save: {} ({})", formato, FORMAT_VERSION),
+        );
+        let pack = g
+            .career
+            .as_ref()
+            .map(|c| c.session.sim_state().opcoes_fixas.pack_id.clone())
+            .filter(|id| !id.is_empty());
+        label(
+            p,
+            f,
+            match pack {
+                Some(id) => trf!("Pack carregado: {}", id),
+                None => tr!("Nenhuma carreira aberta: sem pack carregado.").to_owned(),
+            },
+        );
+    });
+}
+
 fn settings(p: P, g: &Game, f: &Fonts) {
     use uaifoot_engine::OpcaoAjustavel as O;
     title_mono(p, f, tr!("Configurações"));
@@ -7213,6 +7242,7 @@ fn settings(p: P, g: &Game, f: &Fonts) {
             Action::Prefs(crate::career::Prefs { volume, ..pr })
         });
     });
+    about(p, g, f);
     let Some(c) = &g.career else { return };
     let Some(o) = c.settings() else { return };
     sized_card(p, card_node()).with_children(|p| {

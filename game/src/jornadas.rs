@@ -38,6 +38,27 @@ macro_rules! click {
 
 /// As acoes dos botoes que `screens::build` poe na tela agora.
 fn buttons(g: &Game) -> Vec<Action> {
+    let mut world = render(g);
+    world
+        .query::<&Action>()
+        .iter(&world)
+        .filter(|a| !matches!(a, Action::Noop))
+        .cloned()
+        .collect()
+}
+
+/// Os textos da tela atual, na ordem em que foram montados.
+fn texts(g: &Game) -> Vec<String> {
+    let mut world = render(g);
+    world
+        .query::<&Text>()
+        .iter(&world)
+        .map(|t| t.0.clone())
+        .collect()
+}
+
+/// A tela atual montada num `World` de teste.
+fn render(g: &Game) -> World {
     let mut world = World::new();
     let mut queue = CommandQueue::default();
     let fonts = Fonts {
@@ -53,11 +74,6 @@ fn buttons(g: &Game) -> Vec<Action> {
         .with_children(|p| screens::build(p, g, &fonts));
     queue.apply(&mut world);
     world
-        .query::<&Action>()
-        .iter(&world)
-        .filter(|a| !matches!(a, Action::Noop))
-        .cloned()
-        .collect()
 }
 
 impl Ui {
@@ -851,6 +867,65 @@ fn regra_dos_dois_cliques_renovar() {
     click!(ui, Action::Mercado(Pm::Renovar { .. }));
     let (msg, _) = ui.g.toast.as_ref().expect("renovar sem toast");
     assert!(msg.contains("Renovação"), "{msg}");
+}
+
+// ---------------------------------------------------------------- sobre
+
+/// Story 15.6: a tela Sobre (em Configurações) mostra a versão do jogo, a do
+/// formato do save e o `pack_id` da carreira aberta.
+#[test]
+fn sobre_mostra_versoes_e_pack_id() {
+    let mut ui = Ui::new();
+    ui.g.handle(Action::Go(Screen::Settings));
+    let sem = texts(&ui.g);
+    assert!(
+        sem.iter().any(|t| t.contains("sem pack carregado")),
+        "{sem:?}"
+    );
+    ui.g.handle(Action::Go(Screen::Title));
+    ui.new_career(5, "Sobre");
+    ui.g.handle(Action::Go(Screen::Settings));
+    let all = texts(&ui.g);
+    let formato = uaifoot_engine::formato_semver(uaifoot_engine::FORMAT_VERSION);
+    let pack = ui.career().session.sim_state().opcoes_fixas.pack_id.clone();
+    for esperado in [
+        format!("Versão do jogo: {}", env!("CARGO_PKG_VERSION")),
+        format!(
+            "Formato do save: {} ({})",
+            formato.expect("formato sem versão semântica"),
+            uaifoot_engine::FORMAT_VERSION
+        ),
+        format!("Pack carregado: {pack}"),
+    ] {
+        assert!(all.contains(&esperado), "{esperado} ausente: {all:?}");
+    }
+}
+
+// ---------------------------------------------------------------- comparador
+
+/// Story 21.1 (fechamento 19.3): marcar dois jogadores no elenco abre o
+/// quadro de comparação; desmarcar um fecha.
+#[test]
+fn comparador_abre_com_dois_marcados() {
+    let mut ui = Ui::new();
+    ui.new_career(9, "Comparar");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    click!(ui, Action::Go(Screen::Squad));
+    let marcados = |a: &Action| match a {
+        Action::Compare(id) => Some(*id),
+        _ => None,
+    };
+    let ids: Vec<u32> = ui.actions().iter().filter_map(marcados).collect();
+    let (a, b) = (ids[0], ids[1]);
+    assert_ne!(a, b);
+    click!(ui, Action::Compare(x) if *x == a);
+    assert!(!texts(&ui.g).contains(&"COMPARAR JOGADORES".to_owned()));
+    click!(ui, Action::Compare(x) if *x == b);
+    assert_eq!(ui.g.compare, [a, b]);
+    assert!(texts(&ui.g).contains(&"COMPARAR JOGADORES".to_owned()));
+    ui.g.handle(Action::Compare(a));
+    assert!(!texts(&ui.g).contains(&"COMPARAR JOGADORES".to_owned()));
 }
 
 // ---------------------------------------------------------------- idioma
