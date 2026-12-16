@@ -187,7 +187,7 @@ Disputados hoje: estaduais, Séries A a D, Copa do Brasil, copas regionais, Supe
 | P2 | Prêmio por torneio (hoje um valor único para todo título internacional); orçamento fixado na virada. |
 | P3 | Torneios de pré-temporada por convite. |
 | P3 | `minima_por_divisao` dos packs reais; cotas no `import-csv`; teste do `pack unpack`. |
-| P3 | Licença mínima nos packs: um jogo novo começa com licença C, então propostas das Séries A e B só chegam depois dos cursos. Confirmar se é a experiência desejada. |
+| P3 | Licença mínima nos packs: um jogo novo começa com licença C, então propostas das Séries A e B só chegam depois dos cursos. **Decidido em 16/12/2026: é a experiência desejada.** |
 
 ## 3. Dados e release
 
@@ -293,7 +293,7 @@ Depois, uma frente só, em sequência: 21.4 (idioma: mexe em todos os textos do 
 
 | Frente | Escopo |
 |---|---|
-| **Q. Idioma** (feito: pt-BR, inglês e espanhol, 1.308 textos; falta: erros do motor e do IndexedDB em pt-BR, datas e moeda fixas, revisão das traduções por falante nativo) | 21.4: catálogo de textos do `game/`, opção de idioma |
+| **Q. Idioma** (feito: pt-BR, inglês e espanhol, 1.308 textos; falta: erros do motor e do IndexedDB em pt-BR, datas e moeda fixas, sem revisão por falante nativo, decidido em 16/12/2026) | 21.4: catálogo de textos do `game/`, opção de idioma |
 | **R. Nível das ligas** (feito, save v54: regen começa em 72% do potencial, treino só soma até os 23 anos, livre aposentado não é reposto, IA busca reforço até 2 acima da média; seed 42 passa com +4 nas divisões 1, 2 e 5; seeds 1 e 7 deixam a divisão 5 a +5. Decidido em 16/12/2026: o limite de treino aos 23 vale também para o clube do usuário, **mas jogar faz o atleta subir de nível até se aposentar, se ainda tiver espaço até o potencial** (falta implementar, e depois rodar de novo o teste de 20 temporadas); a divisão 5 conta como liga na spec; o mínimo de 5% de bilheteria na divisão 3 fica.) | 10.10: achar e corrigir a queda de nível em 20 temporadas |
 
 Depois, uma frente só, em sequência: ~~15.6 (congela o formato 1.0.0) → K (migração 1.0.0→1.1.0) → 19.3~~ (feito em 16/12/2026, save v55: o formato 54 é o 1.0.0 e o 55 é o 1.1.0, que acrescenta `formatos_anteriores`; dourados `save-1.0.0` e `save-1.1.0` congelados; tela Sobre é um cartão em Configurações; `uaifoot sim` migra saves antigos. Falta: o `replay` da CLI não migra; a migração não confere o `content_hash` do save antigo; o benchmark de 8 países segue `#[ignore]` fora do CI; a versão do jogo segue 0.1.0 até o release do Épico 9. **Decidido em 16/12/2026: o 1.0.0 é a primeira versão liberada** (o formato que sair no release do Épico 9); como nada foi liberado ainda, o par 54 = 1.0.0 / 55 = 1.1.0 é artificial e deve ser revisto. Decidir: a migração 1.0.0→1.1.0 deve preencher `active_nations` com o país principal? Hoje mantém vazio = todos os países do pack.)
@@ -398,6 +398,22 @@ A worktree `.claude/worktrees/agent-aec6250b12a4dad41` (branch `worktree-agent-a
 
 **Para o dia cheio passar com folga** (perf da worktree, temporada com 1 thread): `memmove` 16,6% (hipótese: a ordenação de `(OrderKey, Command)` move o enum `Command` inteiro a cada troca; confirmar com frame pointers), `forca_efetiva_posicao`, `MercadoDia` e `apply_stage_batch` com ~4,6% cada, `exigencia` 4,4%, `Treinos` 3,7%, ordenação dos comandos 3,7%. Candidatos: T3, a ordenação mais barata (ordenar índices, ou `Box` nas variantes grandes do `Command`) e o T9 no `MercadoDia` e no `Treinos`.
 
+### Plano a partir da nona rodada (16/12/2026)
+
+Decisões de 16/12/2026: a licença C no começo é a experiência desejada; o teto da escala sai da medição com screenshots (fase 3 da seção 5.2); navegação de pastas pelo diálogo nativo (`rfd`); o `app/` pode ser removido na limpeza; as traduções não precisam de revisão por falante nativo. Em aberto: a migração 1.0.0→1.1.0 preencher `active_nations` com o país principal (a frente Z traz a recomendação).
+
+> A tabela da seção 1 ainda lista P1 que a frente L marcou como feitos (negociar e recusar propostas, convocação, ficha completa, número de camisa, treino delegado): conferir no código antes da fase 4.
+
+| Fase | Conteúdo |
+|---|---|
+| **1. Em andamento (Core)** | **T2** (correções da T, `--check-budgets` 3 vezes seguidas), **W** (erro de importação e fase 0d), **X** (packs e importador: virada europeia, divisões estrangeiras, `minima_por_divisao`, cotas, `unpack`, acentos), **Z** (`replay` migrando, `content_hash` na migração, motivo do "contra si mesmo") |
+| **2. Depois da T2 (Core; mudam os dourados, uma por vez)** | **R2**: evolução por jogo até a aposentadoria e o teste de 20 temporadas. **G**: seed 0 em clima, shows e patrocínio; IA faz obras; prêmio por torneio; orçamento na virada; torneios de pré-temporada. **M2**: peneira da IA, reputação real na chance de estrangeiro, IA contrata livres, fase de grupos e ordem por coeficiente, continentais no pack importado, folha do pack mini. Sem dono ainda: as 2 propostas da UJ-3, escudo por id do clube (não pelo nome), erros do motor e do IndexedDB e datas/moeda por idioma |
+| **3. Épico 9 (Core e build)** | dados reais (`fetch`/`build`, escudos com fallback, exclusão); pack embutido e `data-builder` ao lado do executável; conferir os instaladores do CI; CSP, `wasm-opt`, pack sob demanda e `[profile.web]` se o celular pesar; relatório de erro e `tracing` (o botão vai para a fase 4); ativar o GitHub Pages (ação do usuário) |
+| **4. Seção 5: UI/UX** (com a `/game-ui-ux`) | fases 1 a 7 da seção 5.2, mais: diálogo nativo para importar e exportar, Cancelar e progresso no Brasfoot, erro das views na tela, texto do dinheiro no feed, Ranking CBF, colunas e filtros salvos (8.1), regulamento e Estaduais (8.2/8.3), amistosos com data e mando, competições sem participação, comparar 3, táticas na web, partida ao vivo (força do reserva, gol contra, IA tática, linha do passe, tabela compacta), celular ao vivo, FR-50 restante, foco nos diálogos, tecla M, filtros de gols/lesões/cartões no feed, dividir o `screens.rs` |
+| **5. Seção 6: limpeza** | remover `app/`, `crates/web`, `bindings` e os jobs de web/E2E/Tauri; AD-27, AD-28 e o mapa do SPINE |
+| **6. Seção 7: Brasfoot local** | importar a `AP`, jogar 2 temporadas por pack, `data-builder patch`, ler o Mega-Patch antes, registrar os testes |
+| **7. Por último** | o formato 1.0.0 de verdade (tirar o 1.1.0 artificial e congelar no release) |
+
 ### Fechamentos
 
 - **15.6** (feito, menos o release estável, que é do Épico 9)**:** formato do save congelado no 1.0.0, cadeia de migração a partir dele, pack editado jogável, tela Sobre com versão e `pack_id`, release estável.
@@ -432,7 +448,7 @@ Objetivo: toda visualização simples, prática e rápida, com a mesma ideia do 
    - **Layout que se adapta, não só escala.** Em tela grande a interface não pode só aumentar o texto: manter o mesmo padrão de visualização (densidade, proporções, largura de conteúdo) em telas pequenas e grandes.
    - **Sons e ícones gerados por MCP** (ex.: `soundcraft` para sons, `vectorcraft`/`figcraft` para ícones), e criar **um ícone para o jogo** (janela, favicon do wasm e atalho).
    - **Rolagem visível.** Toda tela com conteúdo maior que a janela deve rolar e indicar que há mais para ver (barra de rolagem, sombra ou degradê na borda); hoje parece página única sem indicação.
-   - **Importar e exportar com navegação de pastas** (pedido de 16/12/2026). No PC, toda tela que importa ou exporta abre uma tela para navegar nas pastas. Ao importar, escolhe-se o arquivo ou a pasta; ao exportar, o destino e o nome. Vale para a base do Brasfoot, o `.uaipack` (Novo jogo e Saves), os saves (hoje pela pasta `troca/`, sem aviso de onde fica), as táticas e o pack exportado pelo Editor. Pode ser o diálogo nativo do sistema (crate `rfd`, dependência nova) ou uma tela própria em Bevy; decidir na fase. Na web continua o seletor de arquivo do navegador.
+   - **Importar e exportar com navegação de pastas** (pedido de 16/12/2026). No PC, toda tela que importa ou exporta abre uma tela para navegar nas pastas. Ao importar, escolhe-se o arquivo ou a pasta; ao exportar, o destino e o nome. Vale para a base do Brasfoot, o `.uaipack` (Novo jogo e Saves), os saves (hoje pela pasta `troca/`, sem aviso de onde fica), as táticas e o pack exportado pelo Editor. **Decidido em 16/12/2026: diálogo nativo do sistema** (crate `rfd`, dependência nova). Na web continua o seletor de arquivo do navegador.
    - **Nenhuma tela chapada.** Toda tela tem indicação visual de estrutura (cartões, separadores, profundidade, destaque do que está ativo), nada de blocos planos sem hierarquia.
 
 ### 5.1 Revisão do código Rust (junto da seção 5)
@@ -479,7 +495,7 @@ Sobras dos relatórios Rust para depois das fases: erros das views que viram tel
 
 - **(auditoria)** Antes de remover `crates/web`: levar o teste de determinismo no navegador (`crates/web/src/lib.rs`, job wasm do `ci.yml`) para outro lugar, senão o NFR-2 perde a conferência no wasm. E ter as jornadas e2e no `game/` (frente M), porque as do `app/ui/e2e/` somem junto.
 - Junto com `app/`, remover `crates/web` (`uaifoot-web`), o `bindings` da CLI e os jobs de web/E2E/Tauri no CI; o `scripts/gates.sh` já não roda `uaifoot-web` nem `bindings --check`.
-- Remover `app/` (React/Tauri) inteiro **depois** que a paridade acima estiver concluída e o usuário confirmar.
+- Remover `app/` (React/Tauri) inteiro **depois** que a paridade acima estiver concluída (**confirmado pelo usuário em 16/12/2026**).
 - Retirar do AD-28 e do AD-27 as regras suspensas e atualizar a tabela "Capability → Architecture Map" do SPINE.
 - ~~Atualizar o `sprint-status.yaml` com o que já foi entregue~~ (feito na auditoria de 15/12/2026; manter a cada junção).
 
