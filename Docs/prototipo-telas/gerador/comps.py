@@ -343,11 +343,27 @@ def pitch_h(w, h, players, crests=()):
     return Abs(w, h, [(0, 0, Shape("rect", w, h, PITCH, r=8))] + it)
 
 
+def cond_color(pct, injured=False):
+    """Cor da condição física (%), a mesma nas listas e nas camisas: ≥ 86 verde, 66 a 85 âmbar, ≤ 65 ou lesionado vermelho."""
+    if injured or pct <= 65:
+        return RED_T
+    return ACC if pct >= 86 else AMBER
+
+
+def stats_pill(cond, force_, injured=False):
+    """Segunda linha da camisa (pedido do usuário, 16/12/2026): condição e força, "92% · 74", sempre em fundo escuro
+    para a cor da condição ler igual no gramado, na etiqueta verde do escolhido e na vermelha do lesionado."""
+    c = Text("lesão" if injured else f"{cond}%", 11, 700, cond_color(cond, injured))
+    return Box(c, Text("·", 11, 700, MUTED), Text(str(force_), 11, 700, TEXT), d="h", gap=3, h=15, pad=(0, 6), fill="#0f1512e6", r=7, align="center")
+
+
 def player_token(num, name, color=HOME, stroke="#ffffff", gk=False, badges=(), status=None, sel=False, s=40,
-                 name_fill=None, name_color=TEXT, show_name=True, fit=None):
+                 name_fill=None, name_color=TEXT, show_name=True, fit=None, stats=None, tw=None):
     """Camisa com número, nome numa etiqueta e marcadores (C, F, P, E, pendurado, lesão).
-    fit: (classe, perda%) de quem joga fora da posição natural; desenha a perda num selo sob o nome (fit_badge)."""
-    tw = 92
+    fit: (classe, perda%) de quem joga fora da posição natural; desenha a perda num selo sob o nome (fit_badge).
+    stats: (condição %, força) desenha a segunda linha "92% · 74" sob o nome (stats_pill); a força é a efetiva.
+    tw: largura da etiqueta + 12; o padrão (92) é o da Tática em 1440, os campos menores passam um valor menor."""
+    tw = tw or 92
     c = GK if gk else color
     st = color if gk else stroke
     if status == "lesao":
@@ -364,10 +380,16 @@ def player_token(num, name, color=HOME, stroke="#ffffff", gk=False, badges=(), s
     if show_name or sel:
         items.append((6, s + 4, Box(Text(name, 11, 700, lc), d="h", w=tw - 12, h=18, fill=lf, r=9,
                                     justify="center", align="center")))
+    below = s + (24 if (show_name or sel) else 4)
+    if stats:
+        sp_ = stats_pill(*stats, injured=status == "lesao")
+        pw, _ = size_of(sp_)
+        items.append(((tw - pw) / 2, below, sp_))
+        below += 17
     if fit and fit[0] != "natural":
         fb = fit_badge(*fit)
         fw, _ = size_of(fb)
-        items.append(((tw - fw) / 2, s + (24 if (show_name or sel) else 4), fb))
+        items.append(((tw - fw) / 2, below, fb))
     bx = (tw - sw) / 2 - 8
     for b in badges:
         colr = AMBER if b == "C" else BLUE
@@ -379,7 +401,7 @@ def player_token(num, name, color=HOME, stroke="#ffffff", gk=False, badges=(), s
     if status == "lesao":
         items.append(((tw + sw) / 2 - 2, -6, Box(Text("+", 11, 800, BG, w=10, align="c"), d="h", pad=(1, 3),
                                                   fill=RED, r=8)))
-    return Abs(tw, s + 24, items)
+    return Abs(tw, s + 24 + (17 if stats else 0), items)
 
 
 def disc(color, stroke="#ffffff", s=26, num=None, numc="#ffffff", gk_of=None, card=None):
@@ -478,6 +500,8 @@ class Recolor(Node):
         s_ = "\n".join(tmp)
         # número escuro sobre a camisa ou o disco do goleiro (GK, que não muda de cor): fica escuro nos dois temas
         s_ = self.re.sub(r'(fill="%s"[^\n]*\n<text[^>]*fill=")%s' % (GK, BG), r"\1#0F1512", s_)
+        # idem para o número escuro no disco amarelo do visitante (AWAY também não muda de cor)
+        s_ = self.re.sub(r'(<circle[^>]*fill="%s"[^\n]*\n<text[^>]*fill=")%s' % (AWAY, BG), r"\1#0F1512", s_)
         s_ = self.re.sub(r"#[0-9a-f]{6}\b", lambda m: self.map.get(m.group(0), m.group(0)), s_)
         s_ = s_.replace('fill="#000000" fill-opacity="0.35"', 'fill="#000000" fill-opacity="0.10"')  # sombra mais leve no claro
         out.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" fill="{self.map[BG.lower()]}"/>')

@@ -34,82 +34,188 @@
 <rect x="136.3" y="74.0" width="87.4" height="23.6" rx="0" fill="none" stroke-opacity="0.35" stroke="#ffffff" stroke-width="2"/>
 <rect x="136.3" y="460.4" width="87.4" height="23.6" rx="0" fill="none" stroke-opacity="0.35" stroke="#ffffff" stroke-width="2"/>
 <g>
-<path d="M174.9 425.6 L167.9 428.8 L164.7 435.8 L170.5 438.4 L171.7 435.8 L171.7 453.0 L188.3 453.0 L188.3 435.8 L189.5 438.4 L195.3 435.8 L192.1 428.8 L185.1 425.6 C183.2 428.8 176.8 428.8 174.9 425.6 Z" fill="#d1d5db" stroke="#2563eb" stroke-width="3" stroke-linejoin="round"/>
-<text x="180.0" y="444.5" font-family="Inter" font-size="11" font-weight="800" fill="#0f1512" text-anchor="middle">1</text>
+<path d="M174.9 417.1 L167.9 420.3 L164.7 427.3 L170.5 429.9 L171.7 427.3 L171.7 444.5 L188.3 444.5 L188.3 427.3 L189.5 429.9 L195.3 427.3 L192.1 420.3 L185.1 417.1 C183.2 420.3 176.8 420.3 174.9 417.1 Z" fill="#d1d5db" stroke="#2563eb" stroke-width="3" stroke-linejoin="round"/>
+<text x="180.0" y="436.0" font-family="Inter" font-size="11" font-weight="800" fill="#0f1512" text-anchor="middle">1</text>
+<g>
+<rect x="149.0" y="448.5" width="62.0" height="18.0" rx="9" fill="#0f1512" fill-opacity="0.85"/>
+<text x="157.3" y="461.1" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">Timassu</text>
 </g>
 <g>
-<path d="M57.3 356.8 L50.3 360.0 L47.1 367.0 L52.9 369.6 L54.1 367.0 L54.1 384.2 L70.7 384.2 L70.7 367.0 L71.9 369.6 L77.7 367.0 L74.5 360.0 L67.5 356.8 C65.6 360.0 59.2 360.0 57.3 356.8 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
-<text x="62.4" y="375.7" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">2</text>
-</g>
-<g>
-<path d="M134.6 374.0 L127.6 377.2 L124.4 384.2 L130.1 386.8 L131.4 384.2 L131.4 401.4 L148.0 401.4 L148.0 384.2 L149.2 386.8 L155.0 384.2 L151.8 377.2 L144.8 374.0 C142.9 377.2 136.5 377.2 134.6 374.0 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
-<text x="139.7" y="392.9" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">3</text>
-<g>
-<rect x="116.4" y="368.4" width="16.0" height="16.9" rx="8" fill="#f5b841" stroke="#0f1512" stroke-width="1.5"/>
-<text x="124.4" y="380.4" font-family="Inter" font-size="11" font-weight="800" fill="#0f1512" text-anchor="middle">C</text>
+<rect x="149.5" y="468.5" width="61.0" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="155.5" y="479.6" font-family="Inter" font-size="11" font-weight="700" fill="#4ade80" text-anchor="start">100%</text>
+<text x="185.0" y="479.6" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="191.0" y="479.6" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">59</text>
 </g>
 </g>
 <g>
-<path d="M215.2 374.0 L208.2 377.2 L205.0 384.2 L210.8 386.8 L212.0 384.2 L212.0 401.4 L228.6 401.4 L228.6 384.2 L229.9 386.8 L235.6 384.2 L232.4 377.2 L225.4 374.0 C223.5 377.2 217.1 377.2 215.2 374.0 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
-<text x="220.3" y="392.9" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">4</text>
-<rect x="236.6" y="369.4" width="10.0" height="14.0" rx="2" fill="#f5b841" stroke="#0f1512" stroke-width="1.5"/>
+<path d="M57.3 348.3 L50.3 351.5 L47.1 358.5 L52.9 361.1 L54.1 358.5 L54.1 375.7 L70.7 375.7 L70.7 358.5 L71.9 361.1 L77.7 358.5 L74.5 351.5 L67.5 348.3 C65.6 351.5 59.2 351.5 57.3 348.3 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+<text x="62.4" y="367.2" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">2</text>
+<g>
+<rect x="31.4" y="379.7" width="62.0" height="18.0" rx="9" fill="#0f1512" fill-opacity="0.85"/>
+<text x="50.9" y="392.3" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">Laxi</text>
 </g>
 <g>
-<path d="M292.5 356.8 L285.5 360.0 L282.3 367.0 L288.1 369.6 L289.3 367.0 L289.3 384.2 L305.9 384.2 L305.9 367.0 L307.1 369.6 L312.9 367.0 L309.7 360.0 L302.7 356.8 C300.8 360.0 294.4 360.0 292.5 356.8 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
-<text x="297.6" y="375.7" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">5</text>
-<g>
-<rect x="278.7" y="388.2" width="37.9" height="16.9" rx="8" fill="#0f1512" fill-opacity="0.90" stroke="#f5b841" stroke-width="1.5"/>
-<text x="284.7" y="400.2" font-family="Inter" font-size="11" font-weight="800" fill="#f5b841" text-anchor="start">−15%</text>
-</g>
-</g>
-<g>
-<path d="M174.9 296.6 L167.9 299.8 L164.7 306.8 L170.5 309.4 L171.7 306.8 L171.7 324.0 L188.3 324.0 L188.3 306.8 L189.5 309.4 L195.3 306.8 L192.1 299.8 L185.1 296.6 C183.2 299.8 176.8 299.8 174.9 296.6 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
-<text x="180.0" y="315.5" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">6</text>
-</g>
-<g>
-<path d="M97.6 240.7 L90.6 243.9 L87.4 250.9 L93.2 253.5 L94.4 250.9 L94.4 268.1 L111.0 268.1 L111.0 250.9 L112.3 253.5 L118.0 250.9 L114.8 243.9 L107.8 240.7 C105.9 243.9 99.5 243.9 97.6 240.7 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
-<text x="102.7" y="259.6" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">7</text>
-<g>
-<rect x="83.8" y="272.1" width="37.9" height="16.9" rx="8" fill="#0f1512" fill-opacity="0.90" stroke="#4ade80" stroke-width="1.5"/>
-<text x="89.8" y="284.1" font-family="Inter" font-size="11" font-weight="800" fill="#4ade80" text-anchor="start">−10%</text>
+<rect x="31.9" y="399.7" width="61.0" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="37.9" y="410.8" font-family="Inter" font-size="11" font-weight="700" fill="#4ade80" text-anchor="start">100%</text>
+<text x="67.4" y="410.8" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="73.4" y="410.8" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">64</text>
 </g>
 </g>
 <g>
-<rect x="236.0" y="234.1" width="42.5" height="40.0" rx="10" fill="none" stroke="#4ade80" stroke-width="3"/>
-<path d="M252.2 240.7 L245.2 243.9 L242.0 250.9 L247.7 253.5 L249.0 250.9 L249.0 268.1 L265.6 268.1 L265.6 250.9 L266.8 253.5 L272.6 250.9 L269.4 243.9 L262.4 240.7 C260.5 243.9 254.1 243.9 252.2 240.7 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
-<text x="257.3" y="259.6" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">8</text>
+<path d="M134.6 365.5 L127.6 368.7 L124.4 375.7 L130.1 378.3 L131.4 375.7 L131.4 392.9 L148.0 392.9 L148.0 375.7 L149.2 378.3 L155.0 375.7 L151.8 368.7 L144.8 365.5 C142.9 368.7 136.5 368.7 134.6 365.5 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+<text x="139.7" y="384.4" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">3</text>
 <g>
-<rect x="217.3" y="272.1" width="80.0" height="18.0" rx="9" fill="#4ade80"/>
-<text x="231.8" y="284.7" font-family="Inter" font-size="11" font-weight="700" fill="#0f1512" text-anchor="start">Brubassu</text>
+<rect x="108.7" y="396.9" width="62.0" height="18.0" rx="9" fill="#0f1512" fill-opacity="0.85"/>
+<text x="126.6" y="409.5" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">Tivel</text>
 </g>
 <g>
-<rect x="238.3" y="292.1" width="37.9" height="16.9" rx="8" fill="#f87171" stroke="#f87171" stroke-width="1.5"/>
-<text x="244.3" y="304.1" font-family="Inter" font-size="11" font-weight="800" fill="#0f1512" text-anchor="start">−30%</text>
-</g>
-</g>
-<g>
-<path d="M57.3 150.4 L50.3 153.6 L47.1 160.6 L52.9 163.2 L54.1 160.6 L54.1 177.8 L70.7 177.8 L70.7 160.6 L71.9 163.2 L77.7 160.6 L74.5 153.6 L67.5 150.4 C65.6 153.6 59.2 153.6 57.3 150.4 Z" fill="#2563eb" stroke="#f87171" stroke-width="3" stroke-linejoin="round"/>
-<text x="62.4" y="169.3" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">9</text>
-<g>
-<rect x="39.1" y="144.8" width="16.0" height="16.9" rx="8" fill="#93c5fd" stroke="#0f1512" stroke-width="1.5"/>
-<text x="47.1" y="156.8" font-family="Inter" font-size="11" font-weight="800" fill="#0f1512" text-anchor="middle">E</text>
+<rect x="109.2" y="416.9" width="61.0" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="115.2" y="428.0" font-family="Inter" font-size="11" font-weight="700" fill="#4ade80" text-anchor="start">100%</text>
+<text x="144.6" y="428.0" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="150.7" y="428.0" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">64</text>
 </g>
 <g>
-<rect x="75.7" y="143.8" width="16.0" height="16.9" rx="8" fill="#f87171"/>
-<text x="83.7" y="155.8" font-family="Inter" font-size="11" font-weight="800" fill="#0f1512" text-anchor="middle">+</text>
+<rect x="116.4" y="359.9" width="16.0" height="16.9" rx="8" fill="#f5b841" stroke="#0f1512" stroke-width="1.5"/>
+<text x="124.4" y="371.9" font-family="Inter" font-size="11" font-weight="800" fill="#0f1512" text-anchor="middle">C</text>
 </g>
 </g>
 <g>
-<path d="M174.9 124.6 L167.9 127.8 L164.7 134.8 L170.5 137.4 L171.7 134.8 L171.7 152.0 L188.3 152.0 L188.3 134.8 L189.5 137.4 L195.3 134.8 L192.1 127.8 L185.1 124.6 C183.2 127.8 176.8 127.8 174.9 124.6 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
-<text x="180.0" y="143.5" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">10</text>
+<path d="M215.2 365.5 L208.2 368.7 L205.0 375.7 L210.8 378.3 L212.0 375.7 L212.0 392.9 L228.6 392.9 L228.6 375.7 L229.9 378.3 L235.6 375.7 L232.4 368.7 L225.4 365.5 C223.5 368.7 217.1 368.7 215.2 365.5 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+<text x="220.3" y="384.4" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">4</text>
 <g>
-<rect x="156.7" y="119.0" width="16.0" height="16.9" rx="8" fill="#93c5fd" stroke="#0f1512" stroke-width="1.5"/>
-<text x="164.7" y="131.0" font-family="Inter" font-size="11" font-weight="800" fill="#0f1512" text-anchor="middle">P</text>
+<rect x="189.3" y="396.9" width="62.0" height="18.0" rx="9" fill="#0f1512" fill-opacity="0.85"/>
+<text x="200.7" y="409.5" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">Zimres</text>
+</g>
+<g>
+<rect x="193.2" y="416.9" width="54.3" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="199.2" y="428.0" font-family="Inter" font-size="11" font-weight="700" fill="#4ade80" text-anchor="start">90%</text>
+<text x="221.9" y="428.0" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="227.9" y="428.0" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">62</text>
+</g>
+<rect x="236.6" y="360.9" width="10.0" height="14.0" rx="2" fill="#f5b841" stroke="#0f1512" stroke-width="1.5"/>
+</g>
+<g>
+<path d="M292.5 348.3 L285.5 351.5 L282.3 358.5 L288.1 361.1 L289.3 358.5 L289.3 375.7 L305.9 375.7 L305.9 358.5 L307.1 361.1 L312.9 358.5 L309.7 351.5 L302.7 348.3 C300.8 351.5 294.4 351.5 292.5 348.3 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+<text x="297.6" y="367.2" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">5</text>
+<g>
+<rect x="266.6" y="379.7" width="62.0" height="18.0" rx="9" fill="#0f1512" fill-opacity="0.85"/>
+<text x="273.7" y="392.3" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">Henrique</text>
+</g>
+<g>
+<rect x="267.1" y="399.7" width="61.0" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="273.1" y="410.8" font-family="Inter" font-size="11" font-weight="700" fill="#4ade80" text-anchor="start">100%</text>
+<text x="302.6" y="410.8" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="308.6" y="410.8" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">50</text>
+</g>
+<g>
+<rect x="278.7" y="416.7" width="37.9" height="16.9" rx="8" fill="#0f1512" fill-opacity="0.90" stroke="#f5b841" stroke-width="1.5"/>
+<text x="284.7" y="428.7" font-family="Inter" font-size="11" font-weight="800" fill="#f5b841" text-anchor="start">−15%</text>
 </g>
 </g>
 <g>
-<path d="M292.5 150.4 L285.5 153.6 L282.3 160.6 L288.1 163.2 L289.3 160.6 L289.3 177.8 L305.9 177.8 L305.9 160.6 L307.1 163.2 L312.9 160.6 L309.7 153.6 L302.7 150.4 C300.8 153.6 294.4 153.6 292.5 150.4 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
-<text x="297.6" y="169.3" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">11</text>
+<path d="M174.9 288.1 L167.9 291.3 L164.7 298.3 L170.5 300.9 L171.7 298.3 L171.7 315.5 L188.3 315.5 L188.3 298.3 L189.5 300.9 L195.3 298.3 L192.1 291.3 L185.1 288.1 C183.2 291.3 176.8 291.3 174.9 288.1 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+<text x="180.0" y="307.0" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">6</text>
+<g>
+<rect x="149.0" y="319.5" width="62.0" height="18.0" rx="9" fill="#0f1512" fill-opacity="0.85"/>
+<text x="163.9" y="332.1" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">Ravixi</text>
+</g>
+<g>
+<rect x="149.5" y="339.5" width="61.0" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="155.5" y="350.6" font-family="Inter" font-size="11" font-weight="700" fill="#4ade80" text-anchor="start">100%</text>
+<text x="185.0" y="350.6" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="191.0" y="350.6" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">65</text>
+</g>
+</g>
+<g>
+<path d="M97.6 232.2 L90.6 235.4 L87.4 242.4 L93.2 245.0 L94.4 242.4 L94.4 259.6 L111.0 259.6 L111.0 242.4 L112.3 245.0 L118.0 242.4 L114.8 235.4 L107.8 232.2 C105.9 235.4 99.5 235.4 97.6 232.2 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+<text x="102.7" y="251.1" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">7</text>
+<g>
+<rect x="71.7" y="263.6" width="62.0" height="18.0" rx="9" fill="#0f1512" fill-opacity="0.85"/>
+<text x="88.6" y="276.2" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">Mivel</text>
+</g>
+<g>
+<rect x="72.2" y="283.6" width="61.0" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="78.2" y="294.7" font-family="Inter" font-size="11" font-weight="700" fill="#4ade80" text-anchor="start">100%</text>
+<text x="107.7" y="294.7" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="113.7" y="294.7" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">57</text>
+</g>
+<g>
+<rect x="83.8" y="300.6" width="37.9" height="16.9" rx="8" fill="#0f1512" fill-opacity="0.90" stroke="#4ade80" stroke-width="1.5"/>
+<text x="89.8" y="312.6" font-family="Inter" font-size="11" font-weight="800" fill="#4ade80" text-anchor="start">−10%</text>
+</g>
+</g>
+<g>
+<rect x="236.0" y="225.6" width="42.5" height="40.0" rx="10" fill="none" stroke="#4ade80" stroke-width="3"/>
+<path d="M252.2 232.2 L245.2 235.4 L242.0 242.4 L247.7 245.0 L249.0 242.4 L249.0 259.6 L265.6 259.6 L265.6 242.4 L266.8 245.0 L272.6 242.4 L269.4 235.4 L262.4 232.2 C260.5 235.4 254.1 235.4 252.2 232.2 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+<text x="257.3" y="251.1" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">8</text>
+<g>
+<rect x="226.3" y="263.6" width="62.0" height="18.0" rx="9" fill="#4ade80"/>
+<text x="231.8" y="276.2" font-family="Inter" font-size="11" font-weight="700" fill="#0f1512" text-anchor="start">Brubassu</text>
+</g>
+<g>
+<rect x="226.8" y="283.6" width="61.0" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="232.8" y="294.7" font-family="Inter" font-size="11" font-weight="700" fill="#4ade80" text-anchor="start">100%</text>
+<text x="262.2" y="294.7" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="268.3" y="294.7" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">39</text>
+</g>
+<g>
+<rect x="238.3" y="300.6" width="37.9" height="16.9" rx="8" fill="#f87171" stroke="#f87171" stroke-width="1.5"/>
+<text x="244.3" y="312.6" font-family="Inter" font-size="11" font-weight="800" fill="#0f1512" text-anchor="start">−30%</text>
+</g>
+</g>
+<g>
+<path d="M57.3 141.9 L50.3 145.1 L47.1 152.1 L52.9 154.7 L54.1 152.1 L54.1 169.3 L70.7 169.3 L70.7 152.1 L71.9 154.7 L77.7 152.1 L74.5 145.1 L67.5 141.9 C65.6 145.1 59.2 145.1 57.3 141.9 Z" fill="#2563eb" stroke="#f87171" stroke-width="3" stroke-linejoin="round"/>
+<text x="62.4" y="160.8" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">9</text>
+<g>
+<rect x="31.4" y="173.3" width="62.0" height="18.0" rx="9" fill="#f87171"/>
+<text x="44.7" y="185.9" font-family="Inter" font-size="11" font-weight="700" fill="#0f1512" text-anchor="start">Velres</text>
+</g>
+<g>
+<rect x="31.2" y="193.3" width="62.3" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="37.2" y="204.4" font-family="Inter" font-size="11" font-weight="700" fill="#fca5a5" text-anchor="start">lesão</text>
+<text x="68.0" y="204.4" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="74.0" y="204.4" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">61</text>
+</g>
+<g>
+<rect x="39.1" y="136.3" width="16.0" height="16.9" rx="8" fill="#93c5fd" stroke="#0f1512" stroke-width="1.5"/>
+<text x="47.1" y="148.3" font-family="Inter" font-size="11" font-weight="800" fill="#0f1512" text-anchor="middle">E</text>
+</g>
+<g>
+<rect x="75.7" y="135.3" width="16.0" height="16.9" rx="8" fill="#f87171"/>
+<text x="83.7" y="147.3" font-family="Inter" font-size="11" font-weight="800" fill="#0f1512" text-anchor="middle">+</text>
+</g>
+</g>
+<g>
+<path d="M174.9 116.1 L167.9 119.3 L164.7 126.3 L170.5 128.9 L171.7 126.3 L171.7 143.5 L188.3 143.5 L188.3 126.3 L189.5 128.9 L195.3 126.3 L192.1 119.3 L185.1 116.1 C183.2 119.3 176.8 119.3 174.9 116.1 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+<text x="180.0" y="135.0" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">10</text>
+<g>
+<rect x="149.0" y="147.5" width="62.0" height="18.0" rx="9" fill="#0f1512" fill-opacity="0.85"/>
+<text x="163.8" y="160.1" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">Canto</text>
+</g>
+<g>
+<rect x="152.9" y="167.5" width="54.3" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="158.9" y="178.6" font-family="Inter" font-size="11" font-weight="700" fill="#4ade80" text-anchor="start">95%</text>
+<text x="181.6" y="178.6" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="187.6" y="178.6" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">61</text>
+</g>
+<g>
+<rect x="156.7" y="110.5" width="16.0" height="16.9" rx="8" fill="#93c5fd" stroke="#0f1512" stroke-width="1.5"/>
+<text x="164.7" y="122.5" font-family="Inter" font-size="11" font-weight="800" fill="#0f1512" text-anchor="middle">P</text>
+</g>
+</g>
+<g>
+<path d="M292.5 141.9 L285.5 145.1 L282.3 152.1 L288.1 154.7 L289.3 152.1 L289.3 169.3 L305.9 169.3 L305.9 152.1 L307.1 154.7 L312.9 152.1 L309.7 145.1 L302.7 141.9 C300.8 145.1 294.4 145.1 292.5 141.9 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+<text x="297.6" y="160.8" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">11</text>
+<g>
+<rect x="266.6" y="173.3" width="62.0" height="18.0" rx="9" fill="#0f1512" fill-opacity="0.85"/>
+<text x="271.8" y="185.9" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">Brimnara</text>
+</g>
+<g>
+<rect x="267.1" y="193.3" width="61.0" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="273.1" y="204.4" font-family="Inter" font-size="11" font-weight="700" fill="#4ade80" text-anchor="start">100%</text>
+<text x="302.6" y="204.4" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="308.6" y="204.4" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">57</text>
+</g>
 </g>
 </g>
 </g>
@@ -158,7 +264,7 @@
 <rect x="160.0" y="400.6" width="40.0" height="4.0" rx="2" fill="#9fb0a5"/>
 </g>
 <g>
-<text x="14.0" y="429.9" font-family="Inter" font-size="15" font-weight="700" fill="#e8efea" text-anchor="start">Trocar Brubassu (MEI)</text>
+<text x="14.0" y="429.9" font-family="Inter" font-size="15" font-weight="700" fill="#e8efea" text-anchor="start">Trocar Brubassu (MC)</text>
 <g>
 </g>
 <g>
@@ -180,13 +286,13 @@
 </g>
 </g>
 <g>
-<rect x="60.0" y="470.3" width="71.3" height="20.9" rx="5" fill="#4ade80" fill-opacity="0.15"/>
-<text x="68.0" y="484.3" font-family="Inter" font-size="11" font-weight="700" fill="#4ade80" text-anchor="start">Boa · −10%</text>
+<rect x="60.0" y="470.3" width="57.6" height="20.9" rx="5" fill="#4ade80" fill-opacity="0.15"/>
+<text x="68.0" y="484.3" font-family="Inter" font-size="11" font-weight="700" fill="#4ade80" text-anchor="start">Natural</text>
 </g>
 </g>
 <g>
 <rect x="235.9" y="458.2" width="30.0" height="20.2" rx="4" fill="none" stroke="#2a3830" stroke-width="1"/>
-<text x="250.9" y="472.2" font-family="Inter" font-size="12" font-weight="800" fill="#e8efea" text-anchor="middle">56</text>
+<text x="250.9" y="472.2" font-family="Inter" font-size="12" font-weight="800" fill="#e8efea" text-anchor="middle">62</text>
 </g>
 <g>
 <rect x="275.9" y="446.3" width="70.1" height="44.0" rx="7" fill="#4ade80"/>
@@ -195,16 +301,16 @@
 </g>
 <g>
 <g>
-<rect x="14.0" y="513.7" width="36.0" height="18.9" rx="4" fill="#fca5a5" fill-opacity="0.14"/>
-<text x="32.0" y="526.7" font-family="Inter" font-size="11" font-weight="800" fill="#fca5a5" text-anchor="middle">PE</text>
+<rect x="14.0" y="513.7" width="36.0" height="18.9" rx="4" fill="#4ade80" fill-opacity="0.14"/>
+<text x="32.0" y="526.7" font-family="Inter" font-size="11" font-weight="800" fill="#4ade80" text-anchor="middle">VOL</text>
 </g>
 <g>
 <g>
-<text x="60.0" y="515.3" font-family="Inter" font-size="14" font-weight="600" fill="#e8efea" text-anchor="start">Gorlan Vixe</text>
+<text x="60.0" y="515.3" font-family="Inter" font-size="14" font-weight="600" fill="#e8efea" text-anchor="start">Faro Quintel</text>
 </g>
 <g>
-<rect x="60.0" y="524.2" width="102.1" height="20.9" rx="5" fill="#f5b841" fill-opacity="0.15"/>
-<text x="68.0" y="538.2" font-family="Inter" font-size="11" font-weight="700" fill="#f5b841" text-anchor="start">Aceitável · −15%</text>
+<rect x="60.0" y="524.2" width="71.3" height="20.9" rx="5" fill="#4ade80" fill-opacity="0.15"/>
+<text x="68.0" y="538.2" font-family="Inter" font-size="11" font-weight="700" fill="#4ade80" text-anchor="start">Boa · −10%</text>
 </g>
 </g>
 <g>

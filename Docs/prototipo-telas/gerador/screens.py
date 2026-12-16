@@ -41,11 +41,7 @@ def titulo():
 
 # ============================================================ 01 Novo jogo
 @scr("01-novo-jogo")
-def novo_jogo():
-    steps = ["Mundo", "Técnico", "Clube", "Resumo"]
-    stepper = row(*[row(Box(Text(str(i + 1), 12, 800, BG if i == 0 else MUTED, w=14, align="c"), d="h", pad=(4, 5), fill=ACC if i == 0 else SURF3, r=12),
-                        Text(s, 13, 700 if i == 0 else 500, TEXT if i == 0 else MUTED), gap=8,
-                        ) for i, s in enumerate(steps)], gap=34)
+def novo_jogo(shell=None):
     pack = card(row(Box(Text("BR", 14, 800, ACC, w=30, align="c"), d="h", pad=(10, 4), fill=dim(ACC, .15), r=8),
                     col(B("Brasfoot BRA 2027", 15), M("830 clubes · 27.181 jogadores · com escudos e camisas"), gap=2), hsp(), chip("Válido", ACC), gap=12, w="fill"),
                 row(btn("Trocar pack…", "sec", size=12), M("abre o seletor de arquivos do sistema", 12), gap=10), title=None, gap=14, fill=SURF2)
@@ -57,12 +53,8 @@ def novo_jogo():
         return row(Abs(34, 20, [(0, 0, Shape("rect", 34, 20, ACC if on else SURF3, r=10)), (16 if on else 2, 2, Shape("circle", 16, 16, "#ffffff"))]),
                    col(T(n, 13, 600), M(c, 11), gap=0), gap=10)
     comps = col(label("Competições"), row(toggle("Estaduais", "27 torneios"), toggle("Copas regionais", "3"), toggle("Continentais", "8"), toggle("Seleções", "12", False), gap=30), gap=10)
-    wiz = Box(col(label("Novo jogo", ACC), stepper, gap=14), Box(w="fill", h=1, fill=BORDER),
-              col(Text("Mundo", 22, 800, TEXT), M("Escolha o pack de dados e como o mundo vai ser gerado.", 13), gap=4),
-              pack, seed, paises, comps, vsp(),
-              row(btn("Voltar", "ghost", "Esc"), hsp(), M("Passo 1 de 4", 12), btn("Próximo: técnico", "pri", "Enter"), gap=12, w="fill"),
-              d="v", w=860, h=760, pad=28, gap=22, fill=SURF, stroke=BORDER, r=12, shadow=True)
-    return Box(wiz, d="v", w=W, h=H, align="center", justify="center")
+    # o passo 1 usa o mesmo molde dos passos 2 a 4 (wizard, logo abaixo); o compacto (101) passa wizard_c
+    return (shell or wizard)(0, "Mundo", "Escolha o pack de dados e como o mundo vai ser gerado.", pack, seed, paises, comps, next_lbl="Próximo: técnico")
 
 
 # ============================================================ 02 Propostas (sem clube)
@@ -282,14 +274,22 @@ def ficha_jogador():
     return Box(sidebar("Elenco"), Box(topbar(), row(left, drawer, gap=24, w="fill", h="fill", align="start"), d="v", w="fill", h="fill"), d="h", w=W, h=H)
 
 
+# condição (%) e força de cada titular nas camisas da Tática (pedido do usuário, 16/12/2026), as mesmas do SQUAD;
+# LIVE_ST é o mesmo time aos 71' (tela 37/49), com o cansaço do jogo e Gorlan no lugar de Velres
+ST = {"Timassu": (100, 59), "Laxi": (100, 64), "Tivel": (100, 64), "Zimres": (90, 62), "Brubassu": (100, 55), "Ravixi": (100, 65),
+      "Dassu": (80, 62), "Mivel": (100, 63), "Velres": (0, 61), "Canto": (95, 61), "Brimnara": (100, 57), "Gorlan": (100, 60), "Henrique": (100, 58)}
+LIVE_ST = {"Timassu": (92, 59), "Laxi": (74, 64), "Tivel": (81, 64), "Zimres": (79, 62), "Brubassu": (76, 55), "Ravixi": (70, 65),
+           "Dassu": (58, 62), "Mivel": (77, 63), "Gorlan": (96, 60), "Canto": (66, 61), "Brimnara": (72, 57), "Henrique": (88, 58)}
+
+
 # ============================================================ 08 Tática
 @scr("08-tatica")
 def tatica():
-    P = [(.5, .9, player_token(1, "Timassu", gk=True)), (.15, .74, player_token(3, "Laxi")), (.38, .78, player_token(4, "Tivel", badges=("C",))),
-         (.62, .78, player_token(5, "Zimres", status="pendurado")), (.85, .74, player_token(2, "Brubassu")), (.5, .6, player_token(8, "Ravixi")),
-         (.27, .47, player_token(6, "Dassu", badges=("F",), sel=True)), (.73, .47, player_token(10, "Mivel")),
-         (.15, .26, player_token(11, "Velres", status="lesao", badges=("E",))), (.5, .2, player_token(9, "Canto", badges=("P",))), (.85, .26, player_token(7, "Brimnara"))]
-    field = card(pitch_v(470, 680, P), M("C capitão · F faltas · P pênaltis · E escanteios · ▮ pendurado · + lesionado", 11), w="hug", gap=8, pad=14, align="center")
+    P = [(.5, .9, player_token(1, "Timassu", gk=True, stats=ST["Timassu"])), (.15, .74, player_token(3, "Laxi", stats=ST["Laxi"])), (.38, .78, player_token(4, "Tivel", badges=("C",), stats=ST["Tivel"])),
+         (.62, .78, player_token(5, "Zimres", status="pendurado", stats=ST["Zimres"])), (.85, .74, player_token(2, "Brubassu", stats=ST["Brubassu"])), (.5, .6, player_token(8, "Ravixi", stats=ST["Ravixi"])),
+         (.27, .47, player_token(6, "Dassu", badges=("F",), sel=True, stats=ST["Dassu"])), (.73, .47, player_token(10, "Mivel", stats=ST["Mivel"])),
+         (.15, .26, player_token(11, "Velres", status="lesao", badges=("E",), stats=ST["Velres"])), (.5, .2, player_token(9, "Canto", badges=("P",), stats=ST["Canto"])), (.85, .26, player_token(7, "Brimnara", stats=ST["Brimnara"]))]
+    field = card(pitch_v(470, 680, P), M("92% · 74 = condição · força · C capitão · F faltas · P pênaltis · E escanteios · ▮ pendurado · + lesão", 11), w="hug", gap=8, pad=14, align="center")
     field.w = None
 
     def cond_cell(cond, st):
@@ -892,6 +892,21 @@ def ao_vivo_expulsao():
     return over(live_base("62'", ("1", "1")), card_)
 
 
+MINI_W, MINI_H = 270, 400  # minicampo da gaveta "Editar time": cresceu de 240×340 para caber nome, condição e força
+
+
+def live_tokens(status=None, fits=None, lb="Brubassu", sel="Dassu", s_=26, tw=66):
+    """Os 11 titulares aos 71' no minicampo da gaveta, cada um com nome e a linha "condição · força" (LIVE_ST)."""
+    status, fits = status or {}, fits or {}
+    # linhas mais juntas que na Tática (campo menor, camisa com 3 linhas): mesma ordem e corredores, sem sobreposição
+    xi = [(.5, .91, 1, "Timassu"), (.15, .69, 3, "Laxi"), (.38, .73, 4, "Tivel"), (.62, .73, 5, "Zimres"), (.85, .69, 2, lb), (.5, .55, 8, "Ravixi"),
+          (.27, .43, 6, "Dassu"), (.73, .43, 10, "Mivel"), (.15, .24, 11, "Gorlan"), (.5, .18, 9, "Canto"), (.85, .24, 7, "Brimnara")]
+    def st_(nm):
+        c, f = LIVE_ST[nm]
+        return c, f - f * fits[nm][1] // 100 if nm in fits else f  # força efetiva, como na coluna Força
+    return [(x, y, player_token(n, nm, gk=n == 1, s=s_, tw=tw, sel=nm == sel, status=status.get(nm), fit=fits.get(nm), stats=st_(nm))) for x, y, n, nm in xi]
+
+
 def live_drawer(tab, body):
     tabs_ = tabs(["Substituições", "Tática", "Funções"], tab)
     return Box(row(label("Editar time · jogo pausado", ACC), hsp(), btn("Fechar e voltar ao jogo", "ghost", "Esc", size=11, h=28), w="fill"), tabs_, *body,
@@ -904,15 +919,12 @@ def with_drawer(base, drawer):
 
 @scr("37-ao-vivo-substituicao")
 def ao_vivo_sub():
-    # só o escolhido mostra o nome no minicampo; o resto aparece no hover (P29)
-    P = [(.5, .9, player_token(1, "Timassu", gk=True, s=30, show_name=False)), (.15, .74, player_token(3, "Laxi", s=30, show_name=False)), (.38, .78, player_token(4, "Tivel", s=30, status="pendurado", show_name=False)),
-         (.62, .78, player_token(5, "Zimres", s=30, show_name=False)), (.85, .74, player_token(2, "Brubassu", s=30, show_name=False)), (.5, .6, player_token(8, "Ravixi", s=30, show_name=False)),
-         (.27, .47, player_token(6, "Dassu", s=30, sel=True)), (.73, .47, player_token(10, "Mivel", s=30, show_name=False)), (.15, .26, player_token(11, "Gorlan", s=30, show_name=False)),
-         (.5, .2, player_token(9, "Canto", s=30, show_name=False)), (.85, .26, player_token(7, "Brimnara", s=30, show_name=False))]
-    mini = pitch_v(240, 340, P)
+    # minicampo da gaveta: todo titular com nome, condição e força (pedido do usuário, 16/12/2026; antes só o escolhido)
+    P = live_tokens({"Tivel": "pendurado"})
+    mini = pitch_v(MINI_W, MINI_H, P)
 
     def cnd(c):
-        return row(bar(c, ACC if c > .8 else (AMBER if c > .65 else RED), 30, 6), Text(f"{int(c*100)}%", 11, 600, TEXT), gap=5)
+        return row(bar(c, ACC if c > .8 else (AMBER if c > .65 else RED), 30, 6), Text(f"{round(c*100)}%", 11, 600, TEXT), gap=5)
     out = table([("Sai", 40, "l"), ("", None, "l"), ("Cond.", 70, "l")],
                 [[pos_chip(p), T(n, 12, 600), cnd(c)] for p, n, c in
                  [("MC", "Dassu Rilura", .58), ("ZAG", "Tivel Rovelra", .81), ("VOL", "Ravixi Virim", .7), ("CA", "Canto Brimdal", .66)]], sel=0, row_h=30)
@@ -1008,10 +1020,8 @@ def estados():
 
 
 # ============================================================ 41 Proposta de contratação
-@scr("41-proposta-contratacao")
-def proposta_contratacao():
-    base = contratacoes()
-
+def proposta_modal(w=640):
+    """Modal de proposta de contratação (41); o compacto (141) usa o mesmo."""
     def stepper(v, sub):
         return col(row(Box(Text("−", 14, 700, TEXT, w=10, align="c"), d="h", pad=(6, 9), fill=SURF3, r=6), Text(v, 16, 800, TEXT, w=130, align="c"),
                        Box(Text("+", 14, 700, TEXT, w=10, align="c"), d="h", pad=(6, 9), fill=SURF3, r=6), gap=8), M(sub, 11), gap=4)
@@ -1022,15 +1032,18 @@ def proposta_contratacao():
                      row(M("Folha passa de R$ 382 mil para R$ 400 mil (100% do teto)", 12), hsp(), chip("no limite", AMBER), w="fill"), gap=10, fill=SURF2, pad=16),
                 Box(row(Shape("circle", 8, 8, AMBER), M("Janela fechada: se aceitarem, ele chega em 05/01.", 12), gap=8), d="v", w="fill", pad=10, fill=dim(AMBER, .1), stroke=dim(AMBER, .35), r=8),
                 row(btn("Cancelar", "ghost", "Esc"), hsp(), btn("Enviar proposta", "pri", "Enter"), gap=10, w="fill"),
-                d="v", w=640, pad=26, gap=16, fill=SURF, stroke=BORDER, r=14, shadow=True)
-    return over(base, modal)
+                d="v", w=w, pad=26, gap=16, fill=SURF, stroke=BORDER, r=14, shadow=True)
+    return modal
+
+
+@scr("41-proposta-contratacao")
+def proposta_contratacao():
+    return over(contratacoes(), proposta_modal())
 
 
 # ============================================================ 42 Busca Ctrl+K
-@scr("42-busca")
-def busca():
-    base = inicio(False)
-
+def busca_paleta(w=620):
+    """Paleta do Ctrl+K (42); o compacto (142) usa a mesma."""
     def res(ic, t, sub, k=None, sel=False):
         return row(ic, col(T(t, 13, 600), M(sub, 11), gap=0, w="fill"), M(k, 11) if k else None, gap=12, w="fill", h=44, pad=(0, 12), r=8, fill=dim(ACC, .13) if sel else None)
 
@@ -1041,8 +1054,13 @@ def busca():
               grp("Clubes", res(crest("#b91c1c", "#fff", 22, "MO"), "Mozerra FC", "Série C · Estádio Mozerrão")),
               grp("Telas e ações", res(icon("Contratações"), "Contratações", "abrir a tela", "J"), res(icon("Partidas"), "Avançar até o próximo jogo", "ação", "Espaço")),
               row(M("↑ ↓ escolhe · Enter abre · Tab troca de grupo", 11), hsp(), M("Ctrl+K em qualquer tela", 11), w="fill", pad=(4, 4)),
-              d="v", w=620, pad=12, gap=12, fill=SURF, stroke=BORDER, r=14, shadow=True)
-    return over(base, pal, y=120)
+              d="v", w=w, pad=12, gap=12, fill=SURF, stroke=BORDER, r=14, shadow=True)
+    return pal
+
+
+@scr("42-busca")
+def busca():
+    return over(inicio(False), busca_paleta(), y=120)
 
 
 # ============================================================ 43 Atalhos ("?")
@@ -1161,10 +1179,10 @@ def c_elenco():
 
 @scr("53-c-tatica")
 def c_tatica():
-    P = [(.5, .9, player_token(1, "Timassu", gk=True, s=30)), (.15, .74, player_token(3, "Laxi", s=30)), (.38, .78, player_token(4, "Tivel", badges=("C",), s=30)),
-         (.62, .78, player_token(5, "Zimres", status="pendurado", s=30)), (.85, .74, player_token(2, "Brubassu", s=30)), (.5, .6, player_token(8, "Ravixi", s=30)),
-         (.27, .47, player_token(6, "Dassu", badges=("F",), sel=True, s=30)), (.73, .47, player_token(10, "Mivel", s=30)),
-         (.15, .26, player_token(11, "Gorlan", s=30)), (.5, .2, player_token(9, "Canto", badges=("P",), s=30)), (.85, .26, player_token(7, "Brimnara", s=30))]
+    P = [(.5, .9, player_token(1, "Timassu", gk=True, s=30, tw=80, stats=ST["Timassu"])), (.15, .74, player_token(3, "Laxi", s=30, tw=80, stats=ST["Laxi"])), (.38, .78, player_token(4, "Tivel", badges=("C",), s=30, tw=80, stats=ST["Tivel"])),
+         (.62, .78, player_token(5, "Zimres", status="pendurado", s=30, tw=80, stats=ST["Zimres"])), (.85, .74, player_token(2, "Brubassu", s=30, tw=80, stats=ST["Brubassu"])), (.5, .6, player_token(8, "Ravixi", s=30, tw=80, stats=ST["Ravixi"])),
+         (.27, .47, player_token(6, "Dassu", badges=("F",), sel=True, s=30, tw=80, stats=ST["Dassu"])), (.73, .47, player_token(10, "Mivel", s=30, tw=80, stats=ST["Mivel"])),
+         (.15, .26, player_token(11, "Gorlan", s=30, tw=80, stats=ST["Gorlan"])), (.5, .2, player_token(9, "Canto", badges=("P",), s=30, tw=80, stats=ST["Canto"])), (.85, .26, player_token(7, "Brimnara", s=30, tw=80, stats=ST["Brimnara"]))]
     field = Box(pitch_v(330, 470, P), d="v", pad=8, fill=SURF, stroke=BORDER, r=10)
     res = table([("Pos", 36, "l"), ("Reservas para MC", None, "l"), ("For.", 34, "c"), ("Cond.", 50, "c")],
                 [[pos_chip(p), T(n, 13, 600), force(f), Text("100%", 11, 600)] for p, n, f in [("MC", "Jonas Prado", 58), ("VOL", "Faro Quintel", 56), ("MEI", "Ruan Pexil", 55), ("ZAG", "Henrique Lomba", 58)]], row_h=34)
@@ -1277,10 +1295,11 @@ def m_elenco():
 
 @scr("63-m-tatica")
 def m_tatica():
-    P = [(.5, .9, player_token(1, "Timassu", gk=True, s=28, show_name=False)), (.15, .74, player_token(3, "Laxi", s=28, show_name=False)), (.38, .78, player_token(4, "Tivel", badges=("C",), s=28, show_name=False)),
-         (.62, .78, player_token(5, "Zimres", status="pendurado", s=28, show_name=False)), (.85, .74, player_token(2, "Brubassu", s=28, show_name=False)), (.5, .6, player_token(8, "Ravixi", s=28, show_name=False)),
-         (.27, .47, player_token(6, "Dassu", sel=True, s=28)), (.73, .47, player_token(10, "Mivel", s=28, show_name=False)),
-         (.15, .26, player_token(11, "Gorlan", s=28, show_name=False)), (.5, .2, player_token(9, "Canto", badges=("P",), s=28, show_name=False)), (.85, .26, player_token(7, "Brimnara", s=28, show_name=False))]
+    # nome, condição e força em todas as camisas (pedido do usuário, 16/12/2026); antes só o escolhido tinha nome
+    P = [(.5, .9, player_token(1, "Timassu", gk=True, s=28, tw=74, stats=ST["Timassu"])), (.15, .74, player_token(3, "Laxi", s=28, tw=74, stats=ST["Laxi"])), (.38, .78, player_token(4, "Tivel", badges=("C",), s=28, tw=74, stats=ST["Tivel"])),
+         (.62, .78, player_token(5, "Zimres", status="pendurado", s=28, tw=74, stats=ST["Zimres"])), (.85, .74, player_token(2, "Brubassu", s=28, tw=74, stats=ST["Brubassu"])), (.5, .6, player_token(8, "Ravixi", s=28, tw=74, stats=ST["Ravixi"])),
+         (.27, .47, player_token(6, "Dassu", sel=True, s=28, tw=74, stats=ST["Dassu"])), (.73, .47, player_token(10, "Mivel", s=28, tw=74, stats=ST["Mivel"])),
+         (.15, .26, player_token(11, "Gorlan", s=28, tw=74, stats=ST["Gorlan"])), (.5, .2, player_token(9, "Canto", badges=("P",), s=28, tw=74, stats=ST["Canto"])), (.85, .26, player_token(7, "Brimnara", s=28, tw=74, stats=ST["Brimnara"]))]
     field = pitch_v(MW - 24, 430, P)
     page = screen_m("Tática", "Tática · 4-3-3", field, cta=("Avançar", None), scroll=False)
     sheet = Box(Box(w=40, h=4, fill=MUTED, r=2), row(B("Trocar Dassu (MC)", 15), hsp(), M("cond. 80%", 12), w="fill"),
@@ -1391,22 +1410,26 @@ def eff_force(base, loss):
 FIT_XI = [("GOL", "Timassu Rubadal", "GOL", 59, "natural", 0, None, ()), ("LE", "Laxi Tidranxi", "LE", 64, "natural", 0, None, ()),
           ("ZAG", "Tivel Rovelra", "ZAG", 64, "natural", 0, None, ("C",)), ("ZAG", "Zimres Gadarim", "ZAG", 62, "natural", 0, "pendurado", ()),
           ("LD", "Henrique Lomba", "ZAG", 58, "aceitavel", 15, None, ()), ("VOL", "Ravixi Virim", "VOL", 65, "natural", 0, None, ()),
-          ("MC", "Mivel Davadal", "MEI", 63, "boa", 10, None, ()), ("MEI", "Brubassu Pevel", "LD", 55, "ruim", 30, None, ()),
+          ("MC", "Mivel Davadal", "MEI", 63, "boa", 10, None, ()), ("MC", "Brubassu Pevel", "LD", 55, "ruim", 30, None, ()),
           ("PE", "Velres Mixi", "PE", 61, "natural", 0, "lesao", ("E",)), ("CA", "Canto Brimdal", "CA", 61, "natural", 0, None, ("P",)),
           ("PD", "Brimnara Josedal", "PD", 57, "natural", 0, None, ())]
 FIT_POS = {"GOL": (.5, .9), "LE": (.15, .74), "ZAG": (.38, .78), "ZAG2": (.62, .78), "LD": (.85, .74), "VOL": (.5, .6), "MC": (.27, .47),
-           "MEI": (.73, .47), "PE": (.15, .26), "CA": (.5, .2), "PD": (.85, .26)}
+           "MC2": (.73, .47), "PE": (.15, .26), "CA": (.5, .2), "PD": (.85, .26)}
+# a vaga escolhida no cenário: o MC da direita, onde Brubassu (LD) joga fora de posição (4-3-3 clássico desde a frente F)
+FIT_SEL = "MC2"
 
 
-def fit_tokens(s=40, names=True, sel="MEI"):
+def fit_tokens(s=40, tw=None):
+    """Camisas do cenário de encaixe: nome, "condição · força efetiva" e a perda (−N%) de quem joga fora da posição."""
     out = []
     seen = set()
     for i, (v, n, nat, f, cls, loss, st, tags) in enumerate(FIT_XI):
         key = v + "2" if v in seen else v
         seen.add(v)
         x, y = FIT_POS[key]
-        out.append((x, y, player_token(i + 1, n.split()[0], gk=v == "GOL", badges=tags, status=st, sel=v == sel, s=s,
-                                       show_name=names, fit=(cls, loss))))
+        first = n.split()[0]
+        out.append((x, y, player_token(i + 1, first, gk=v == "GOL", badges=tags, status=st, sel=key == FIT_SEL, s=s, tw=tw,
+                                       fit=(cls, loss), stats=(ST.get(first, (100, f))[0], f - f * loss // 100))))
     return out
 
 
@@ -1420,19 +1443,19 @@ def fit_row(v, n, nat, f, cls, loss, st, tags, mini=False):
 
 @scr("47-tatica-encaixe")
 def tatica_encaixe():
-    field = card(pitch_v(470, 680, fit_tokens()), M("−N% perda por jogar fora da posição · C F P E funções · ▮ pendurado · + lesionado", 11), gap=8, pad=14, align="center")
+    field = card(pitch_v(470, 680, fit_tokens()), M("92% · 74 condição · força efetiva · −N% perda fora da posição · C F P E funções · ▮ pendurado · + lesionado", 11), gap=8, pad=14, align="center")
     tit = table([("Vaga", 40, "l"), ("Titulares", None, "l"), ("Encaixe", 130, "l"), ("Força", 86, "l")],
                 [fit_row(*p) for p in FIT_XI], sel=7, row_h=33)
-    res = table([("Pos", 40, "l"), ("Reservas para o MEI", None, "l"), ("Encaixe", 130, "l"), ("Força", 86, "l")],
-                [[pos_chip("MC"), row(T("Dassu Rilura", 13, 600), chip("sugerido", ACC), gap=8), fit_chip("boa", 10), eff_force(62, 10)],
-                 [pos_chip("PE"), T("Gorlan Vixe", 13, 600), fit_chip("aceitavel", 15), eff_force(60, 15)],
+    res = table([("Pos", 40, "l"), ("Reservas para o MC", None, "l"), ("Encaixe", 130, "l"), ("Força", 86, "l")],
+                [[pos_chip("MC"), row(T("Dassu Rilura", 13, 600), chip("sugerido", ACC), gap=8), M("Natural", 12), eff_force(62, 0)],
+                 [pos_chip("VOL"), T("Faro Quintel", 13, 600), fit_chip("boa", 10), eff_force(56, 10)],
                  [pos_chip("ATA"), T("Igor Sabre", 13, 600), fit_chip("aceitavel", 25), eff_force(57, 25)]], row_h=34)
     lineup = card(tit, h="fill", gap=0, pad=(8, 14))
     invalid = notice_box("Escalação inválida", "Velres Mixi (PE) está lesionado: o Apito inicial fica travado.",
                          btn("Trocar por Gorlan (PE)", "sec", size=12, h=30))
     fitw = aux_card("Brubassu fora de posição (−30%)",
-                    [("Sai", "MEI", "Brubassu Pevel", fit_chip("ruim", 30)), ("Muda", "MEI", "Mivel Davadal, do MC para o MEI", M("Natural", 12)),
-                     ("Entra", "MC", "Dassu Rilura, no lugar de Mivel", M("Natural", 12))],
+                    [("Sai", "LD", "Henrique Lomba", fit_chip("aceitavel", 15)), ("Muda", "LD", "Brubassu Pevel, do MC para o LD", M("Natural", 12)),
+                     ("Entra", "MC", "Dassu Rilura, no lugar de Brubassu", M("Natural", 12))],
                     "Força 59 → 62 · os três ficam na posição natural")
     right = col(invalid, fitw, lineup, M(FIT_LEGEND, 11), gap=10, w="fill", h="fill")
     head_right = row(seg(["4-3-3", "4-4-2", "4-2-3-1", "3-5-2"]), btn("Escalar melhores", "sec"), btn("⋯", "sec"), gap=10)
@@ -1480,18 +1503,17 @@ def pre_jogo_invalido():
 
 @scr("49-ao-vivo-sub-encaixe")
 def ao_vivo_sub_encaixe():
-    P = [(.5, .9, player_token(1, "Timassu", gk=True, s=30, show_name=False)), (.15, .74, player_token(3, "Laxi", s=30, show_name=False)),
-         (.38, .78, player_token(4, "Tivel", s=30, show_name=False)), (.62, .78, player_token(5, "Zimres", s=30, show_name=False)),
-         (.85, .74, player_token(2, "Henrique", s=30, show_name=False, fit=("aceitavel", 15))), (.5, .6, player_token(8, "Ravixi", s=30, show_name=False)),
-         (.27, .47, player_token(6, "Dassu", s=30, sel=True)), (.73, .47, player_token(10, "Mivel", s=30, show_name=False, fit=("boa", 10))),
-         (.15, .26, player_token(11, "Gorlan", s=30, show_name=False)), (.5, .2, player_token(9, "Canto", s=30, show_name=False)), (.85, .26, player_token(7, "Brimnara", s=30, show_name=False))]
-    mini = pitch_v(240, 340, P)
-    inn = table([("Entra no MC", 40, "l"), ("", None, "l"), ("Encaixe", 124, "l"), ("For.", 34, "c")],
-                [[pos_chip("MC"), T("Jonas Prado", 12, 600), M("Natural", 12), force(58)],
-                 [pos_chip("VOL"), T("Faro Quintel", 12, 600), fit_chip("boa", 10), force(50)],
-                 [pos_chip("ATA"), T("Igor Sabre", 12, 600), fit_chip("ruim", 30), force(40)]], sel=2, row_h=32)
+    P = live_tokens(fits={"Henrique": ("aceitavel", 15), "Mivel": ("boa", 10)}, lb="Henrique")
+    mini = pitch_v(MINI_W, MINI_H, P)
+    # o minicampo cresceu (camisas com condição e força): o encaixe desce para baixo do nome, na mesma célula
+    def who(n, enc):
+        return col(T(n, 12, 600), enc, gap=2)
+    inn = table([("", 40, "l"), ("Entra no MC · encaixe", None, "l"), ("For.", 34, "c")],
+                [[pos_chip("MC"), who("Jonas Prado", M("Natural", 11)), force(58)],
+                 [pos_chip("VOL"), who("Faro Quintel", fit_chip("boa", 10)), force(50)],
+                 [pos_chip("ATA"), who("Igor Sabre", fit_chip("ruim", 30)), force(40)]], sel=2, row_h=46)
     # troca travada (LiveSwapBlockDto): a linha fica a 40% e sem clique; o motivo fica abaixo, legível (não herda a opacidade)
-    locked = col(Box(row(pos_chip("GOL"), T("Madores Fine", 12, 600, w="fill"), fit_chip("emergencia", 60), M("—", 12, w=34, align="c"), gap=12, w="fill", h=32, pad=(0, 10)), d="v", w="fill", op=0.4),
+    locked = col(Box(row(pos_chip("GOL"), who("Madores Fine", fit_chip("emergencia", 60)), hsp(), M("—", 12, w=34, align="c"), gap=12, w="fill", h=46, pad=(0, 10)), d="v", w="fill", op=0.4),
                  row(Text("!", 12, 800, RED_T), M("Troca travada: goleiro escalado na linha", 11), gap=6, pad=(0, 10)), gap=0, w="fill")
     warn = notice_box("Igor Sabre perde 30% como MC (Ruim)", "Entra com força 40. Jonas Prado é natural na vaga.",
                       btn("Pôr Jonas", "sec", size=12, h=28), btn("Manter Igor", "ghost", size=12, h=28), color=AMBER, mark="▲")
@@ -1509,12 +1531,12 @@ def ao_vivo_sub_encaixe():
 # ---- encaixe no compacto (1000×620) e no celular (360×640): variações das telas 53, 54, 63 e 65
 @scr("53b-c-tatica-encaixe")
 def c_tatica_encaixe():
-    field = Box(pitch_v(330, 470, fit_tokens(s=30)), d="v", pad=8, fill=SURF, stroke=BORDER, r=10)
-    res = table([("Pos", 36, "l"), ("Reservas para o MEI", None, "l"), ("Encaixe", 116, "l"), ("For.", 34, "c")],
-                [[pos_chip("MC"), T("Dassu Rilura", 13, 600), fit_chip("boa", 10), force(56)], [pos_chip("PE"), T("Gorlan Vixe", 13, 600), fit_chip("aceitavel", 15), force(51)],
+    field = Box(pitch_v(330, 470, fit_tokens(s=30, tw=80)), d="v", pad=8, fill=SURF, stroke=BORDER, r=10)
+    res = table([("Pos", 36, "l"), ("Reservas para o MC", None, "l"), ("Encaixe", 116, "l"), ("For.", 34, "c")],
+                [[pos_chip("MC"), T("Dassu Rilura", 13, 600), M("Natural", 12), force(62)], [pos_chip("VOL"), T("Faro Quintel", 13, 600), fit_chip("boa", 10), force(51)],
                  [pos_chip("ATA"), T("Igor Sabre", 13, 600), fit_chip("aceitavel", 25), force(43)]], row_h=34)
     right = card(notice_box("Escalação inválida", "Velres (PE) lesionado é titular.", btn("Trocar", "sec", size=12, h=28)),
-                 tabs(["Titulares", "Reservas", "Funções"], 1), M("Brubassu (LD) no MEI: Ruim, −30%. Escolha quem entra.", 12), res,
+                 tabs(["Titulares", "Reservas", "Funções"], 1), M("Brubassu (LD) no MC: Ruim, −30%. Escolha quem entra.", 12), res,
                  vsp(), M(FIT_LEGEND, 11), h="fill", gap=10, pad=14)
     head = row(seg(["4-3-3", "4-4-2", "4-2-3-1"], 0, 11), btn("⋯", "sec", size=12, h=30), gap=8)
     return screen_c("Tática", row(field, right, gap=14, w="fill", h="fill", align="start"), title="Tática · força 59", right=head)
@@ -1536,14 +1558,14 @@ def c_pre_jogo_invalido():
 
 @scr("63b-m-tatica-encaixe")
 def m_tatica_encaixe():
-    field = pitch_v(MW - 24, 430, fit_tokens(s=28, names=False))
+    field = pitch_v(MW - 24, 430, fit_tokens(s=28, tw=74))
     page = screen_m("Tática", "Tática · força 59", field, cta=("Avançar", None), scroll=False)
 
     def opt(p, n, cls, loss, f, rec=False):
         return row(pos_chip(p), col(row(T(n, 14, 600), chip("sugerido", ACC) if rec else None, gap=6), fit_chip(cls, loss), gap=4, w="fill"), force(f),
                    btn("Entrar", "pri" if rec else "sec", size=12, h=44), gap=10, w="fill")
-    sheet = Box(Box(w=40, h=4, fill=MUTED, r=2), row(B("Trocar Brubassu (MEI)", 15), hsp(), fit_chip("ruim", 30), w="fill"),
-                opt("MC", "Dassu Rilura", "boa", 10, 56, True), opt("PE", "Gorlan Vixe", "aceitavel", 15, 51), opt("ATA", "Igor Sabre", "aceitavel", 25, 43),
+    sheet = Box(Box(w=40, h=4, fill=MUTED, r=2), row(B("Trocar Brubassu (MC)", 15), hsp(), fit_chip("ruim", 30), w="fill"),
+                opt("MC", "Dassu Rilura", "natural", 0, 62, True), opt("VOL", "Faro Quintel", "boa", 10, 51), opt("ATA", "Igor Sabre", "aceitavel", 25, 43),
                 M("−N% = perda por jogar fora da posição natural", 11, w="fill"),
                 d="v", w=MW, pad=(10, 14, 16, 14), gap=10, fill=SURF2, r=16, stroke=BORDER, shadow=True, align="center")
     nw, nh = size_of(sheet)
@@ -1658,12 +1680,12 @@ def ao_vivo_penaltis():
     return over(live_base("Pênaltis", ("2", "2")), modal)
 
 
-def var_scene(w=548, h=150):
+def var_scene(w=548, h=150, tag="linha do penúltimo defensor"):
     """Quadro do lance revisado: faixa do gramado, linha de impedimento tracejada e os dois discos."""
     it = [(0, 0, Shape("rect", w, h, PITCH, r=8))]
     for i in range(0, 6, 2):
         it.append((w * i / 6, 0, Shape("rect", w / 6, h, STRIPE)))
-    it += [(w * .62, 8, Shape("rect", 2, h - 16, AMBER)), (w * .62 + 6, 8, Box(Text("linha do penúltimo defensor", 11, 700, BG), d="h", pad=(1, 6), fill=AMBER, r=4)),
+    it += [(w * .62, 8, Shape("rect", 2, h - 16, AMBER)), (w * .62 + 6, 8, Box(Text(tag, 11, 700, BG), d="h", pad=(1, 6), fill=AMBER, r=4)),
            (w * .6 - 13, h * .55, disc(AWAY, "#111", 26, 4, BG)), (w * .64 - 13, h * .4, disc(HOME, "#fff", 26, 9)),
            (w * .64 + 18, h * .4 + 2, Box(Text("Canto", 11, 700, BG), d="h", pad=(1, 6), fill=ACC, r=8)),
            (w * .22, h * .62, disc(HOME, "#fff", 26, 7)), (w * .22 - 4, h * .62 + 30, M("lançamento de Brimnara", 11))]
@@ -1749,23 +1771,30 @@ def field_(k, v, w="fill", hint=None, focus=False):
 
 
 @scr("77-novo-jogo-tecnico")
-def novo_jogo_tecnico():
-    def plus(on=True):
-        return Box(Text("+", 13, 800, BG if on else MUTED, w=10, align="c"), d="h", pad=(3, 6), fill=ACC if on else None, stroke=None if on else BORDER, r=6)
+def novo_jogo_tecnico(shell=None):
+    # PackDoAssistente::limites_da_ficha (frente S): idade de 18 a 80, cada atributo de 1 a 20 e a soma exata dos seis
+    # (30 no pack padrão). Começa em 5 em tudo; o técnico tira de um para pôr em outro, sem pontos sobrando.
+    def step(sym, on=True):
+        return Box(Text(sym, 13, 800, TEXT if on else MUTED, w=10, align="c"), d="h", pad=(3, 6), fill=SURF3 if on else None, stroke=None if on else BORDER, r=6)
     ident = row(Abs(72, 72, [(0, 0, Shape("circle", 72, 72, dim(ACC, .15), dim(ACC, .5), 1.5)), (0, 22, Text("S", 24, 800, ACC, w=72, align="c", h=28))]),
                 col(row(field_("Nome do técnico", "Samuel", focus=True), field_("Nacionalidade", "Brasil ▾", w=200), gap=12, w="fill"),
-                    row(field_("Idade", "38 anos", w=200, hint="entre 30 e 70"), field_("Formação preferida", "4-3-3 ▾", w=200, hint="o auxiliar escala nela"), gap=12, w="fill"), gap=12, w="fill"),
+                    row(field_("Idade", "38 anos", w=200, hint="entre 18 e 80"), field_("Formação preferida", "4-3-3 ▾", w=200, hint="o auxiliar escala nela"), gap=12, w="fill"), gap=12, w="fill"),
                 gap=18, w="fill", align="start")
-    attrs = card(row(*[col(*[row(M(k, 12, w=130), bar(v / 20, ACC, 110, 6), T(f"{v}/20", 12, 700, ACC if add else TEXT), Text(f"+{add}", 12, 800, ACC) if add else Box(w=18), plus(False), gap=10) for k, v, add in grp], gap=12) for grp in
-                       [[("Tática", 6, 1), ("Leitura de jogo", 5, 0), ("Motivação", 6, 1)], [("Gestão de elenco", 5, 0), ("Desenvolvimento", 5, 0), ("Negociação", 6, 1)]]], gap=40),
-                 M("Todo técnico começa com 5 em cada atributo. Jogos e títulos dão mais pontos na virada da temporada.", 12),
-                 title="Atributos iniciais", action=chip("0 de 3 pontos restantes", MUTED), gap=14, fill=SURF2)
+
+    def attr(k, v):
+        d = v - 5
+        tag_ = Text(f"{d:+d}".replace("-", "−"), 12, 800, ACC if d > 0 else RED_T) if d else Box(w=18)
+        return row(M(k, 12, w=124), step("−", v > 1), bar(v / 20, ACC, 100, 6), T(f"{v}", 12, 700, w=16, align="r"), step("+", v < 20), tag_, gap=8)
+    attrs = card(row(*[col(*[attr(k, v) for k, v in grp], gap=12) for grp in
+                       [[("Tática", 7), ("Leitura de jogo", 5), ("Motivação", 6)], [("Gestão de elenco", 4), ("Desenvolvimento", 4), ("Negociação", 4)]]], gap=40),
+                 M("Cada atributo vai de 1 a 20 e a soma fica sempre em 30: tire de um para pôr em outro.\nJogos e títulos dão mais pontos depois, na virada da temporada.", 12),
+                 title="Atributos iniciais", action=chip("soma 30 de 30", ACC), gap=14, fill=SURF2)
     rep = row(chip("Reputação inicial 1,0", AMBER), M("começa sem nome: clubes pequenos chamam primeiro", 12), gap=10)
-    return wizard(1, "Técnico", "Quem é você no mundo do UaiFoot.", ident, attrs, rep, next_lbl="Próximo: clube")
+    return (shell or wizard)(1, "Técnico", "Quem é você no mundo do UaiFoot.", ident, attrs, rep, next_lbl="Próximo: clube")
 
 
 @scr("78-novo-jogo-clube")
-def novo_jogo_clube():
+def novo_jogo_clube(shell=None):
     mode = row(seg(["Escolher um clube", "Começar sem clube"], 0), M("sem clube: as propostas de emprego chegam pela Caixa", 12), gap=12)
     filt = row(seg(["Série A", "Série B", "Série C", "Série D", "Sem divisão"], 3, 12), Box(Text("Buscar clube ou estado", 12, 400, MUTED), d="h", w="fill", h=34, pad=(0, 12), align="center", stroke=BORDER, r=7, fill=BG), gap=10, w="fill")
     diff = {"Fácil": ACC, "Médio": AMBER, "Difícil": RED}
@@ -1774,27 +1803,27 @@ def novo_jogo_clube():
     rows = [[row(crest(c, "#fff", 24, t), T(n, 13, 600), gap=10), M(u, 12), force(f), M(s_, 12), chip(d, diff[d])] for t, c, n, u, f, s_, d in data]
     tbl = table([("Clube", None, "l"), ("UF", 30, "c"), ("Força", 44, "c"), ("Saldo", 80, "r"), ("Dificuldade", 84, "c")], rows, sel=0, row_h=40, sort=2, scroll=(5, 64))
     det = card(row(crest(HOME, "#fff", 40, "GB"), col(B("Grêmio Bagadal", 15), M("Série D · Estadual RR"), gap=2), gap=10),
-               kv("Estádio", "26,7 mil"), kv("Folha", "R$ 382 mil"), kv("Teto", "R$ 400 mil"),
+               kv("Estádio", "26,7 mil"), kv("Folha", "R$ 382 mil"), kv("Teto", "R$ 400 mil"), kv("1º jogo", "11/01 · União Zanto"),
                col(label("Meta da diretoria"), T("Estadual: semifinal", 13, 600), T("Série D: 1ª fase", 13, 600), gap=4), gap=10, w=240, fill=SURF2)
-    return wizard(2, "Clube", "Onde a carreira começa. A dificuldade junta força, saldo e meta.", mode, filt, row(col(tbl, w="fill"), det, gap=16, w="fill", align="start"), next_lbl="Próximo: resumo")
+    return (shell or wizard)(2, "Clube", "Onde a carreira começa. A dificuldade junta força, saldo e meta.", mode, filt, row(col(tbl, w="fill"), det, gap=16, w="fill", align="start"), next_lbl="Próximo: resumo")
 
 
 @scr("79-novo-jogo-resumo")
-def novo_jogo_resumo():
+def novo_jogo_resumo(shell=None):
     def blk(t, *kvs):
         return card(row(B(t, 15), hsp(), Text("Editar", 12, 600, ACC), w="fill"), *[kv(k, v) for k, v in kvs], gap=8, fill=SURF2, w="fill")
     grid = col(row(blk("Mundo", ("Pack", "Brasfoot BRA 2027"), ("Seed", "138904477"), ("Liga simulada", "Brasil"), ("Competições", "todas menos seleções")),
-                   blk("Técnico", ("Nome", "Samuel · 38 anos"), ("Formação", "4-3-3"), ("Pontos", "Tát., Mot., Neg."), ("Reputação", "1,0")), gap=14, w="fill"),
+                   blk("Técnico", ("Nome", "Samuel · 38 anos"), ("Formação", "4-3-3"), ("Atributos", "Tática 7 · Motivação 6"), ("Reputação", "1,0")), gap=14, w="fill"),
                row(blk("Clube", ("Clube", "Grêmio Bagadal"), ("Divisão", "Série D"), ("Dificuldade", "Médio"), ("1º jogo", "11/01 · União Zanto")),
                    card(row(B("Save", 15), w="fill"), field_("Nome do save", "Grêmio Bagadal · Samuel"), row(M("Autosave", 12), seg(["Todo dia", "Semana", "Desligado"], 1, 11), gap=10),
                         gap=10, fill=SURF2, w="fill"), gap=14, w="fill"), gap=14, w="fill")
     note = Box(row(Shape("circle", 8, 8, ACC), M("Mesmo pack + mesma seed + mesmas decisões = o mesmo mundo. Gerar leva uns 3 s.", 12), gap=8), d="v", w="fill", pad=10, fill=dim(ACC, .08), stroke=dim(ACC, .3), r=8)
-    return wizard(3, "Resumo", "Confira antes de gerar o mundo. Cada bloco volta ao passo dele.", grid, note, next_lbl="Começar carreira")
+    return (shell or wizard)(3, "Resumo", "Confira antes de gerar o mundo. Cada bloco volta ao passo dele.", grid, note, next_lbl="Começar carreira")
 
 
 # ============================================================ 80 Comparar jogadores (X)
-@scr("80-comparar")
-def comparar():
+def comparar_modal(w=960, lab=150, barw=120, row_h=30, empty_w=200, empty_h=420, pad=26):
+    """Modal do Comparar (X). Os padrões dão a 80; o compacto (180) passa medidas menores."""
     ps = [("TR", "Timassu Rubadal", "GOL", 21, 59, "R$ 1,1 mi", "R$ 11 mil", "2029", [14, 12, 9, 11, 8, 13, 10, 6]),
           ("MF", "Madores Fine", "GOL", 19, 58, "R$ 900 mil", "R$ 10 mil", "2027", [12, 13, 11, 9, 10, 12, 9, 8])]
     attrs = ["Reflexos", "Posicionamento", "Saída do gol", "Jogo aéreo", "Velocidade", "Resistência", "Decisão", "Liderança"]
@@ -1805,20 +1834,25 @@ def comparar():
 
     def cell(v, best, maxv=20, fmt=None):
         c = ACC if best else TEXT
-        return row(bar(v / maxv, ACC if best else MUTED, 120, 6), Text((fmt or str)(v) + (" ▲" if best else ""), 12, 800 if best else 600, c), gap=8, w="fill")
+        return row(bar(v / maxv, ACC if best else MUTED, barw, 6), Text((fmt or str)(v) + (" ▲" if best else ""), 12, 800 if best else 600, c), gap=8, w="fill")
     empty = Box(Text("+", 18, 700, MUTED), M("Escolha mais um no Elenco\ne aperte X", 12, align="c"), d="v", gap=4, w="fill", h="fill", align="center", justify="center", stroke=BORDER, dash=True, r=10)
-    lines = [row(Box(w=150), *[head(i, n, p, a, f) for i, n, p, a, f, *_ in ps], gap=16, w="fill")]
+    lines = [row(Box(w=lab), *[head(i, n, p, a, f) for i, n, p, a, f, *_ in ps], gap=16, w="fill")]
     for k, i in [("Valor", 5), ("Salário", 6), ("Contrato até", 7)]:
-        lines.append(row(M(k, 13, w=150), *[T(p_[i], 13, 600, w="fill") for p_ in ps], gap=16, w="fill", h=30, sides="b", stroke=SOFT))
+        lines.append(row(M(k, 13, w=lab), *[T(p_[i], 13, 600, w="fill") for p_ in ps], gap=16, w="fill", h=row_h, sides="b", stroke=SOFT))
     for j, a in enumerate(attrs):
         va, vb = ps[0][8][j], ps[1][8][j]
-        lines.append(row(M(a, 13, w=150), cell(va, va > vb), cell(vb, vb > va), gap=16, w="fill", h=30))
+        lines.append(row(M(a, 13, w=lab), cell(va, va > vb), cell(vb, vb > va), gap=16, w="fill", h=row_h))
     table_ = col(*lines, gap=4, w="fill")
     modal = Box(row(Text("Comparar jogadores", 22, 800), chip("2 de 3", MUTED), hsp(), btn("Limpar", "ghost", size=12, h=30), kbd("Esc"), gap=10, w="fill"),
-                row(table_, Box(empty, d="v", w=200, h=420), gap=16, w="fill", align="start"),
+                row(table_, Box(empty, d="v", w=empty_w, h=empty_h), gap=16, w="fill", align="start"),
                 row(M("▲ verde = melhor entre os comparados. X na Ficha ou no Elenco adiciona o jogador; até 3.", 12), hsp(), btn("Abrir ficha de Madores", "sec"), gap=10, w="fill"),
-                d="v", w=960, pad=26, gap=18, fill=SURF, stroke=BORDER, r=14, shadow=True)
-    return over(elenco(), modal)
+                d="v", w=w, pad=pad, gap=18, fill=SURF, stroke=BORDER, r=14, shadow=True)
+    return modal
+
+
+@scr("80-comparar")
+def comparar():
+    return over(elenco(), comparar_modal())
 
 
 # ============================================================ 81-82 Fases e chaves (Liga dos Campeões)
@@ -2155,6 +2189,1216 @@ def tema_claro_inicio():
 def tema_claro_tatica():
     return Recolor(tatica())
 
+
+# as outras telas-chave no claro (frente D3): mesma troca de tokens, nada redesenhado
+@scr("89-tema-claro-caixa")
+def tema_claro_caixa():
+    return Recolor(caixa())
+
+
+@scr("89b-tema-claro-elenco")
+def tema_claro_elenco():
+    return Recolor(elenco())
+
+
+@scr("89c-tema-claro-pre-jogo")
+def tema_claro_pre_jogo():
+    return Recolor(pre_jogo())
+
+
+@scr("89d-tema-claro-ao-vivo")
+def tema_claro_ao_vivo():
+    return Recolor(ao_vivo())
+
+
+@scr("89e-tema-claro-avanco")
+def tema_claro_avanco():
+    return Recolor(avanco())
+
+
+# ============================================================ 70b-73b Outras confirmações (frente D3)
+# Ações destrutivas ou caras do motor que ainda não tinham desenho (PedidoMercado, PedidoClube, UserCommand):
+# vender já (80% do valor), aposentar um veterano, rescindir patrocínio (multa), iniciar obra (sai do caixa no dia),
+# inscrever no curso de licença (patrimônio), aceitar emprego com contrato vigente e sair ao título sem salvar.
+# Mesmo molde das 70 a 73. Cada uma vira um CONF, para o compacto e o celular saírem do mesmo texto.
+def note_box(title, text, color=RED):
+    return Box(col(T(title, 13, 700), M(text, 12), gap=6), d="v", w="fill", pad=12, fill=dim(color, .08), stroke=dim(color, .35), r=8)
+
+
+def warn_line(text):
+    return Box(row(Shape("circle", 8, 8, AMBER), M(text, 12), gap=8), d="v", w="fill", pad=10, fill=dim(AMBER, .1), stroke=dim(AMBER, .35), r=8)
+
+
+# chave: (base, rótulo, título, sub, termos [(k, v, sub, cor)], nota (título, texto) ou None, aviso âmbar ou None, cor, ações [(texto, tipo, tecla)])
+CONF = {
+    "70b-confirmar-vender-agora": (lambda: elenco(), "Mercado", "Vender Zimres Gadarim (ZAG) agora?", "Ao clube da IA que mais paga · 80% do valor de mercado",
+        [("Entra no saldo", "R$ 344 mil", "hoje, de uma vez", ACC), ("Abaixo do valor", "R$ 86 mil", "valor de mercado R$ 430 mil", RED_T), ("Folha", "− R$ 17,2 mil", "por mês", TEXT)],
+        ("O que acontece", "· Ele sai do elenco hoje; quem fica na posição é Henrique Lomba (58).\n· Pôr à venda espera propostas pelo valor cheio.\n· Não dá para desfazer."), None, RED,
+        [("Cancelar", "ghost", "Esc"), None, ("Pôr à venda", "sec", None), ("Vender por R$ 344 mil", "danger", None)]),
+    "70c-confirmar-aposentar": (lambda: elenco(), "Elenco", "Encerrar a carreira de Jorvan Saldi (ZAG)?", "35 anos · força 54 · contrato até 2028 · pode se aposentar a partir dos 33",
+        [("Folha", "− R$ 9 mil", "por mês, a partir de hoje", ACC), ("Sucessor", "Toni Vadral", "ZAG, 17 anos · +20 de moral", TEXT), ("Depois", "vira técnico", "técnico da IA no mundo", TEXT)],
+        ("Não dá para desfazer", "· Ele sai do elenco e não volta a jogar.\n· O sucessor precisa ter até 21 anos; troque na lista do Elenco."), None, RED,
+        [("Cancelar", "ghost", "Esc"), None, ("Trocar sucessor", "sec", None), ("Aposentar Jorvan", "danger", None)]),
+    "71b-confirmar-aceitar-emprego": (lambda: caixa().items[0][2], "Proposta de emprego", "Trocar o Grêmio Bagadal pelo Clube Cassu?", "Série B · meta: meio de tabela · contrato de 2 anos",
+        [("Salário", "R$ 45 mil/mês", "hoje R$ 22,6 mil · +99%", ACC), ("Multa ao Bagadal", "R$ 67,6 mil", "o Clube Cassu paga", TEXT), ("Reputação", "1,7 → 1,9", "subir de divisão", ACC)],
+        ("O que acontece", "· Você sai do Bagadal hoje e assume o Cassu amanhã.\n· O Bagadal fica com o auxiliar até contratar outro técnico.\n· Não dá para voltar atrás."), None, AMBER,
+        [("Cancelar", "ghost", "Esc"), None, ("Contrapropor", "sec", None), ("Aceitar o Clube Cassu", "warn", "Enter")]),
+    "71c-confirmar-curso": (lambda: carreira(), "Licença de técnico", "Inscrever no curso da Licença B?", "Do nível C para o B · 3 meses · taxa anual passa a R$ 1,5 mil",
+        [("Custo", "R$ 15 mil", "sai do seu patrimônio hoje", OUT_), ("Ao concluir", "+1 em tudo", "cada atributo do técnico", ACC), ("Ausências", "1 jogo por mês", "o auxiliar comanda", AMBER)],
+        None, "Seu patrimônio: R$ 41,3 mil → R$ 26,3 mil. Licença B abre propostas da Série C.", AMBER,
+        [("Cancelar", "ghost", "Esc"), None, ("Inscrever · R$ 15 mil", "warn", "Enter")]),
+    "71d-confirmar-sair-sem-salvar": (lambda: inicio(False), "Sair ao título", "Sair sem salvar?", "O último save é de quinta, 01/01 · 1 dia de jogo atrás",
+        [("Perde", "1 dia de jogo", "o que aconteceu em 02/01", RED_T), ("Autosave", "toda semana", "muda em Configurações", TEXT)],
+        None, None, AMBER,
+        [("Cancelar", "ghost", "Esc"), None, ("Sair sem salvar", "danger", None), ("Salvar e sair", "pri", "Enter")]),
+    "72b-confirmar-obra": (lambda: meu_clube(), "Obras", "Iniciar Melhorar CT (nível 1)?", "90 dias de obra · termina em 02/04/2027",
+        [("Custo", "R$ 600 mil", "sai do caixa hoje", OUT_), ("Saldo depois", "R$ 127 mil", "hoje R$ 727 mil", AMBER), ("Ao terminar", "CT 1/3", "treinos rendem mais", ACC)],
+        None, "Saldo baixo deixa a diretoria em alerta. A obra não pode ser cancelada depois de começar.", AMBER,
+        [("Cancelar", "ghost", "Esc"), None, ("Iniciar · R$ 600 mil", "warn", "Enter")]),
+    "73b-confirmar-rescindir-patrocinio": (lambda: financas(), "Patrocínio master", "Rescindir com a Pequi Telecom?", "R$ 40 mil/mês até 01/2029 · 22 meses restantes",
+        [("Multa", "R$ 120 mil", "3 meses de contrato, hoje", RED_T), ("Deixa de receber", "R$ 880 mil", "no resto do contrato", RED_T), ("Cota vaga", "novas ofertas", "no dia 1 do mês", TEXT)],
+        ("Depois de rescindir", "· A Pequi Telecom não volta nesta temporada.\n· A diretoria vê a multa no balanço do mês.\n· Não dá para desfazer."), None, RED,
+        [("Cancelar", "ghost", "Esc"), None, ("Rescindir · pagar R$ 120 mil", "danger", None)]),
+}
+
+
+def conf_actions(acts, size=13, h=34):
+    return [hsp() if a is None else btn(a[0], a[1], a[2], size=size, h=h) for a in acts]
+
+
+def conf_desktop(key):
+    base, lbl, title, sub, kvs, note, warn, color, acts = CONF[key]
+    body = [terms(*kvs)]
+    if note:
+        body.append(note_box(*note, color=color))
+    if warn:
+        body.append(warn_line(warn))
+    return over(base(), confirm_modal(lbl, title, sub, *body, color=color, actions=conf_actions(acts), w=640))
+
+
+for _k in CONF:
+    scr(_k)(lambda _k=_k: conf_desktop(_k))
+
+
+# ============================================================ 04b Caixa: várias ofertas por cota (modelo da frente S)
+@scr("04b-caixa-ofertas-patrocinio")
+def caixa_ofertas():
+    # InboxView::patrocinios: de 2 a 4 ofertas por cota vaga, a melhor primeiro (melhor_da_cota); a resposta vale para a
+    # oferta escolhida, não só para a melhor. Pede a marca no PedidoClube::ResponderPatrocinio (pendente no motor).
+    # Mesma duração, meta, bônus (6 meses) e multa nas ofertas de uma cota; só a marca e o valor mudam (RegrasPatrocinio).
+    cotas = [("Master", "3 ofertas · melhor R$ 40 mil/mês", True), ("Material esportivo", "2 ofertas · melhor R$ 20 mil/mês", False),
+             ("Secundária", "4 ofertas · melhor R$ 7,5 mil/mês", False), ("Naming rights", "2 ofertas · melhor R$ 12,5 mil/mês", False)]
+    lst = [Box(row(chip("PATROCÍNIO", AMBER, size=10), hsp(), M("até 16/01", 11), w="fill"), T(n, 14, 600), M(sb), d="v", gap=5, w="fill", pad=14,
+               fill=SURF2 if on else None, stroke=dim(ACC, .5) if on else None, r=8, sides=None if on else "b") for n, sb, on in cotas]
+    lst.append(Box(row(chip("CONTRATO", BLUE, size=10), hsp(), M("até 31/01", 11), w="fill"), T("Madores (GOL) quer renovar", 14, 600), M("Pede R$ 14,7 mil/mês"), d="v", gap=5, w="fill", pad=14, sides="b"))
+    left = card(row(seg([f"Pendentes {INBOX_PENDING}", "Urgentes 0", "Todas 6"]), w="fill"), *lst, vsp(), M("Uma linha por cota; as ofertas ficam no detalhe.", 11), w=430, h="fill", gap=6, pad=14)
+    offer = patro_offer
+    detail = card(row(chip("PATROCÍNIO MASTER", AMBER), M("3 ofertas para a mesma cota · escolha uma", 12), hsp(), M("Responder até 16/01/2027 · faltam 14 dias"), gap=10, w="fill"),
+                  *[offer(*o) for o in PATRO_OFFERS], patro_note(), h="fill", gap=14, pad=24)
+    return screen("Caixa de entrada", row(left, detail, gap=18, w="fill", h="fill"), title="Caixa de entrada",
+                  sub="Itens urgentes travam o Avançar. Sem resposta no prazo, vale a política padrão.")
+
+
+PATRO_OFFERS = [("PT", "#7c3aed", "Pequi Telecom", "R$ 40 mil/mês", "R$ 960 mil no total", "24 meses", "R$ 240 mil", True, False),
+                ("BV", "#0891b2", "Banco Vixe", "R$ 28 mil/mês", "R$ 672 mil no total", "24 meses", "R$ 168 mil", False, True),
+                ("MG", "#ea580c", "Mercado Gorlan", "R$ 20 mil/mês", "R$ 480 mil no total", "24 meses", "R$ 120 mil", False, False)]
+
+
+def patro_note():
+    return Box(row(Shape("circle", 8, 8, BLUE), M("Aceitar uma oferta fecha a cota: as outras saem da Caixa.\nRecusar tira só aquela marca, que não volta nesta temporada.\nSem resposta até 16/01, a diretoria assina a melhor da cota.", 12), gap=8),
+               d="v", w="fill", pad=10, fill=dim(BLUE, .08), stroke=dim(BLUE, .3), r=8)
+
+
+def patro_offer(ini, c, marca, val, total, dur, bonus, best=False, sel=False):
+    """Uma oferta de patrocínio no detalhe da cota (04b): marca, valor, total, bônus e as três respostas."""
+    return Box(row(Box(Text(ini, 14, 800, "#fff", w=28, align="c"), d="h", pad=(10, 6), fill=c, r=8), col(row(B(marca, 15), chip("melhor da cota", ACC) if best else None, gap=8), M(f"{dur} · bônus {bonus}", 12), gap=2, w="fill"),
+                   col(B(val, 16, ACC if best else TEXT), M(total, 11), gap=0, align="end"), gap=12, w="fill"),
+               row(Text("Recusar", 12, 600, RED_T), hsp(), btn("Contrapropor", "ghost", size=12, h=30), btn("Aceitar", "pri" if sel else "sec", "Enter" if sel else None, size=12, h=30), gap=8, w="fill"),
+               d="v", gap=10, w="fill", pad=14, fill=SURF2, stroke=dim(ACC, .5) if sel else BORDER, sw=1.5 if sel else 1, r=10)
+
+
+# ============================================================ 1xx compacto e 2xx celular das demais telas (frente D3)
+# Número = 100 (compacto, 1000×620) ou 200 (celular, 360×640) + o número da tela de 1440. Mesmo conteúdo, cortado ao
+# que ajuda a decidir em cada tamanho (P: mostrar melhor, não mais). Sem desenho próprio, de propósito:
+# 107 (a ficha no compacto é a gaveta da 52), 132/232 e 283 (editor e troca de atalhos só com teclado, a partir de 1000 px),
+# 243 (atalhos: o celular não tem teclado) e as pranchas 40 e 86.
+def crumb_c(*parts):
+    return row(*sum([[Text(c, 12, 600, MUTED if i < len(parts) - 1 else TEXT), Text("›", 12, 600, MUTED) if i < len(parts) - 1 else None] for i, c in enumerate(parts)], []), gap=6)
+
+
+def back_m(to):
+    return row(Text("‹", 18, 400, ACC), Text(to, 13, 600, ACC), gap=6, h=32)
+
+
+def over_c(base, node, dimc="#000000a6"):
+    nw, nh = size_of(node)
+    return Abs(CW, CH, [(0, 0, base), (0, 0, Shape("rect", CW, CH, dimc)), ((CW - nw) / 2, (CH - nh) / 2, node)])
+
+
+def modal_c(*kids, w=560, color=None, gap=12):
+    return Box(*kids, d="v", w=w, pad=20, gap=gap, fill=SURF, stroke=dim(color, .5) if color else BORDER, sw=1.5 if color else 1, r=12, shadow=True)
+
+
+def sheet_m(base, *kids, over_nav=False, dimc="#000000a6", gap=10):
+    """Folha que sobe de baixo (padrão das 63 e 66): alça, conteúdo e ações de 44+ px."""
+    sh = Box(Box(w=40, h=4, fill=MUTED, r=2), *kids, d="v", w=MW, pad=(10, 14, 16, 14), gap=gap, fill=SURF2, r=16, stroke=BORDER, shadow=True, align="center")
+    _, nh = size_of(sh)
+    items = [(0, 0, base), (0, 0, Shape("rect", MW, MH, dimc)), (0, MH - nh - (60 if over_nav else 0) + (8 if over_nav else 0), sh)]
+    if over_nav:
+        items.append((0, MH - 60, bottom_nav("Mais")))
+    return Abs(MW, MH, items)
+
+
+def mbtn(s_, kind="sec", w="fill"):
+    return btn(s_, kind, size=13, h=44, w=w)
+
+
+def mcard(*kids, gap=6, pad=(10, 12), fill=SURF, accent=None):
+    return Box(*kids, d="v", gap=gap, w="fill", pad=pad, fill=fill, stroke=accent or BORDER, r=8)
+
+
+def blank_m(*content, top=None):
+    """Tela de celular sem a barra do jogo (título, novo jogo, saves antes de abrir)."""
+    return Box(top, *content, d="v", w=MW, h=MH, pad=(16, 14), gap=12)
+
+
+# ---- 100/200 Título
+@scr("100-c-titulo")
+def c_titulo():
+    left = col(chip("Motor em Rust · 100% offline", AMBER), row(Text("UaiFoot", 40, 800), Text("1.0", 40, 800, ACC), gap=10, align="end"),
+               M("Futebol brasileiro em que o mundo vive sozinho.", 13), sp(h=6),
+               Box(row(crest(HOME, "#fff", 34, "GB"), col(B("Continuar carreira", 14, BG), Text("Grêmio Bagadal · 02/01/2027", 11, 500, BG), gap=1), hsp(), Box(Text("Enter", 11, 700, BG), d="h", pad=(1, 5), stroke=dim(BG, .4), r=4), gap=10, w="fill"),
+                   d="v", w=360, pad=(12, 14), fill=ACC, r=10),
+               btn("Novo jogo", "sec", "N", w=360, h=40), btn("Carregar jogo", "sec", "L", w=360, h=40),
+               row(btn("Editor de packs", "ghost", "E", w="fill", h=36, size=12), btn("Configurações", "ghost", "G", w="fill", h=36, size=12), w=360), gap=10, w=380)
+    saves_ = card(*[row(crest(c, "#fff", 28, t), col(B(n, 13), M(d, 11), gap=1), hsp(), M(when, 11), gap=10, w="fill", pad=(8, 10), fill=SURF2 if i == 0 else None, r=8)
+                    for i, (c, t, n, d, when) in enumerate([(HOME, "GB", "Grêmio Bagadal", "Série D · 02/01/2027", "há 5 min"), ("#b91c1c", "FM", "Ferroviária MG", "Série B · 14/08/2029", "ontem"),
+                                                          ("#7c3aed", "AN", "Atlético Nara", "Série A · 03/03/2031", "12/12")])], title="Saves recentes", action=Text("Ver todos ›", 12, 600, ACC), w=380, gap=4, pad=14)
+    return Box(row(left, saves_, gap=48, align="center", h="fill", justify="center", w="fill"), row(M("Espaço avança · letras abrem as telas · ? atalhos", 11), justify="center", w="fill", pad=(0, 0, 14, 0)), d="v", w=CW, h=CH)
+
+
+@scr("200-m-titulo")
+def m_titulo():
+    cont = Box(row(crest(HOME, "#fff", 34, "GB"), col(B("Continuar carreira", 15, BG), Text("Grêmio Bagadal · 02/01/2027", 11, 500, BG), gap=1), gap=10, w="fill"), d="v", w="fill", pad=(12, 14), fill=ACC, r=10)
+    recent = [mcard(row(crest(c, "#fff", 26, t), col(B(n, 13), M(d, 11), gap=0, w="fill"), M(when, 11), gap=10, w="fill")) for c, t, n, d, when in
+              [("#b91c1c", "FM", "Ferroviária MG", "Série B · 14/08/2029", "ontem"), ("#7c3aed", "AN", "Atlético Nara", "Série A · 03/03/2031", "12/12")]]
+    return blank_m(sp(h=30), row(Text("UaiFoot", 34, 800), Text("1.0", 34, 800, ACC), gap=8, align="end"), M("Futebol brasileiro em que o mundo vive sozinho.", 13), sp(h=10),
+                   cont, mbtn("Novo jogo"), mbtn("Carregar jogo"), mbtn("Configurações", "ghost"), sp(h=6), label("Saves recentes"), *recent)
+
+
+# ---- 102/202 Propostas de emprego (sem clube)
+OFFERS = [("#7c3aed", "SR", "Sociedade Ruvinto", "Série D · Estadual RR", "Escapar do rebaixamento", "R$ 18 mil/mês", "1 ano", .35, "−10% da média"),
+          (HOME, "GB", "Grêmio Bagadal", "Série D · Estadual RR", "Meio de tabela no estadual", "R$ 22 mil/mês", "2 anos", .55, "+10% da média"),
+          ("#0891b2", "EL", "Esporte Clube Lidal", "Sem divisão · Estadual RR", "Brigar pelo acesso", "R$ 12 mil/mês", "1 ano", .2, "−40% da média")]
+
+
+def avg_chip(avg):
+    # E25: salário contra a média da divisão, com selo de cor e texto (nunca só a cor)
+    return chip(avg, ACC if avg.startswith("+") else AMBER)
+
+
+@scr("102-c-propostas")
+def c_propostas():
+    def oc(c, t, n, d, meta, sal, dur, f, avg, best=False):
+        return card(row(crest(c, "#fff", 36, t), col(B(n, 14), M(d, 11), gap=1), gap=10), chip("★ melhor para a sua reputação", ACC) if best else Box(h=21),
+                    col(label("Meta da diretoria"), T(meta, 13, 600), gap=3), row(col(label("Salário"), B(sal, 14), avg_chip(avg), gap=4), col(label("Contrato"), B(dur, 14), gap=4), gap=22, align="start"),
+                    col(row(label("Força do elenco"), hsp(), M(f"{int(f*100)}", 11), w="fill"), bar(f, ACC if f > .4 else AMBER, 250, 6), gap=5),
+                    vsp(), row(btn("Ver clube", "ghost", size=12, h=30), hsp(), btn("Aceitar", "pri", size=12, h=30), w="fill"), h="fill", gap=12, pad=16)
+    tip_ = card(row(M("Sem clube: novas propostas chegam pela Caixa conforme a reputação (1,7 de 10).", 12), hsp(), btn("Avançar 7 dias", "sec", size=12, h=30), w="fill"), pad=12)
+    return screen_c(None, row(*[oc(*o, best=i == 1) for i, o in enumerate(OFFERS)], gap=12, w="fill", h="fill"), tip_, title="Propostas de emprego · até 09/01")
+
+
+@scr("202-m-propostas")
+def m_propostas():
+    def oc(c, t, n, d, meta, sal, dur, f, avg, best=False):
+        return mcard(row(crest(c, "#fff", 30, t), col(B(n, 14), M(d, 11), gap=0, w="fill"), chip("★ melhor", ACC) if best else None, gap=10, w="fill"),
+                     M(f"Meta: {meta}", 12), row(B(sal, 14), avg_chip(avg), hsp(), M(dur, 12), gap=8, w="fill"), row(mbtn("Ver clube", "ghost"), mbtn("Aceitar", "pri"), gap=8, w="fill"), gap=8, accent=dim(ACC, .5) if best else None)
+    return screen_m("Início", "Propostas · 3", *[oc(*o, best=i == 1) for i, o in enumerate(OFFERS)], cta=("Avançar 7 dias", "chegam mais pela Caixa"))
+
+
+# ---- 109/209 Partidas
+UPC = [("11/01", "Estadual", "C", "União Zanto", "16h"), ("14/01", "Estadual", "F", "Grêmio Maxi", "19h"), ("17/01", "Estadual", "C", "Esporte Clube Nessu", "16h"),
+       ("20/01", "Estadual", "F", "Grêmio Vafilia", "21h"), ("23/01", "Estadual", "C", "União Malures", "16h"), ("10/04", "Série D", "F", "Grêmio Sabrimssu", "16h")]
+
+
+def res_chip_(r):
+    return Box(Text(r, 11, 800, BG, w=12, align="c"), d="h", pad=(3, 5), fill={"V": ACC, "E": MUTED, "D": RED}[r], r=5)
+
+
+@scr("109-c-partidas")
+def c_partidas():
+    rows = [[M(d, 12), chip(c, BLUE if c == "Série D" else ACC), chip(h, ACC if h == "C" else BLUE), T(o, 13, 600), M(t, 12)] for d, c, h, o, t in UPC]
+    left = card(tabs(["Resultados 0", "Próximos 14", "Todos 14"], 1), table([("Data", 44, "l"), ("Comp.", 70, "l"), ("", 24, "c"), ("Adversário", None, "l"), ("Hora", 40, "c")], rows, highlight=0, row_h=38, scroll=(6, 14)), h="fill", gap=8, pad=14)
+    form = card(row(*[res_chip_(r) for r in "VED"], gap=6), M("Últimos 3 de 2026 · 4 de 9 pontos", 12), row(stat("Marcados", "3"), stat("Sofridos", "3"), gap=8, w="fill"), title="Forma", gap=10, w=280, pad=14)
+    return screen_c("Partidas", row(left, form, gap=14, w="fill", h="fill", align="start"), title="Partidas")
+
+
+@scr("209-m-partidas")
+def m_partidas():
+    items = [mcard(row(col(B(d, 14), M(c, 11), gap=0, w=60), Shape("rect", 3, 30, ACC if h == "C" else BLUE, r=2), col(T(o, 14, 600), M(f"{t} · {'casa' if h == 'C' else 'fora'}", 12), gap=1, w="fill"), Text("›", 18, 400, MUTED), gap=10, w="fill"))
+             for d, c, h, o, t in UPC[:5]]
+    return screen_m("Mais", "Partidas", seg(["Próximos 14", "Resultados 0"], 0, 12), row(label("Forma"), *[res_chip_(r) for r in "VED"], M("4 de 9", 12), gap=8), *items)
+
+
+# ---- 110/210 Treinos & Base
+KINDS = {"Físico": RED, "Tático": ACC, "Técnico": BLUE, "Bolas paradas": PURPLE, "Recuperação": AMBER}
+PLAN = list(zip(["Seg 05", "Ter 06", "Qua 07", "Qui 08", "Sex 09", "Sáb 10", "Dom 11"], ["Recuperação", "Físico", "Tático", "Técnico", "Bolas paradas", "Tático", "Jogo"]))
+
+
+def plan_chip(p, w="fill"):
+    if p == "Jogo":
+        return Box(Text("JOGO", 11, 800, BG), d="h", w=w, pad=(5, 0), fill=ACC, r=6, justify="center")
+    c = KINDS[p]
+    return Box(Text(p, 11, 700, RED_T if c == RED else c), d="h", w=w, pad=(5, 0), fill=dim(c, .15), r=6, justify="center")
+
+
+@scr("110-c-treinos")
+def c_treinos():
+    week = card(row(seg(["Leve", "Normal", "Forte"], 1, 11), btn("Delegar ao auxiliar", "ghost", size=12, h=30), hsp(), M("clique num dia para trocar", 11), gap=8, w="fill"),
+                row(*[Box(M(d, 11), plan_chip(p), d="v", w="fill", gap=8, pad=8, fill=SURF2 if p != "Jogo" else dim(ACC, .1), stroke=ACC if p == "Jogo" else None, r=8) for d, p in PLAN], gap=6, w="fill"),
+                title="Semana · 05 a 11/01", gap=10, pad=14)
+    eff = row(stat("Condição no jogo", "98%", "prevista para 11/01"), stat("Moral", "+3", "", ACC), stat("Risco de lesão", "Baixo", "", ACC), gap=10, w="fill")
+    base = card(table([("Pos", 36, "l"), ("Base sub-21", None, "l"), ("Id.", 28, "c"), ("For.", 40, "c"), ("Potencial", 80, "l"), ("", 90, "r")],
+                      [[pos_chip(p), T(n, 13, 600), str(a), force(f), bar(pt, ACC, 70, 6), btn("Promover", "sec", size=11, h=26)] for p, n, a, f, pt in
+                       [("MEI", "Ruan Pexil", 19, 55, .9), ("ATA", "Kelvin Duro", 18, 52, .6)]], row_h=36), gap=6, pad=(10, 14), h="fill")
+    return screen_c("Mais", week, eff, base, title="Treinos & Base", gap=10)
+
+
+@scr("210-m-treinos")
+def m_treinos():
+    days = [mcard(row(M(d, 12, w=54), plan_chip(p, w="fill"), Text("trocar ▾", 12, 600, ACC) if p != "Jogo" else M("dia fixo", 11), gap=10, w="fill"), pad=(8, 12)) for d, p in PLAN]
+    return screen_m("Mais", "Treinos · semana", row(seg(["Leve", "Normal", "Forte"], 1, 12), hsp(), M("cond. 98%", 12), w="fill"), *days)
+
+
+# ---- 112/212 Meu clube
+@scr("112-c-meu-clube")
+def c_meu_clube():
+    kpis = row(stat("Público projetado", "6.513", "24% do estádio"), stat("Renda por jogo", "R$ 124 mil"), stat("Fator casa", "+2,9%", "", ACC), gap=10, w="fill")
+    sect = card(table([("Setor", None, "l"), ("Lugares", 60, "r"), ("Ocup.", 50, "r"), ("Preço", 110, "c")],
+                      [[T(s_, 13, 600), l, M(o, 12), row(btn("−", "ghost", size=12, h=24), T(pr, 12, 700, w=40, align="c"), btn("+", "ghost", size=12, h=24), gap=4)] for s_, l, o, pr in
+                       [("Arquibancada", "16.020", "23%", "R$ 12"), ("Cadeiras", "6.675", "23%", "R$ 27"), ("Camarotes", "1.335", "20%", "R$ 90"), ("Visitante", "2.670", "30%", "R$ 18")]], row_h=38),
+                title="Estádio Donto · próximo jogo", gap=8, pad=14, w="fill")
+    obras = card(*[row(col(T(n, 13, 600), M(c, 11), gap=0, w="fill"), btn("Iniciar", "sec", size=11, h=26) if ok else chip("sem saldo", MUTED), gap=8, w="fill", h=42, sides="b", stroke=SOFT) for n, c, ok in
+                   [("Ampliar arquibancada", "R$ 9,5 mi · 180 dias", False), ("Novos camarotes", "R$ 5,0 mi · 120 dias", False), ("Melhorar CT (nível 1)", "R$ 600 mil · 90 dias", True)]],
+                 title="Obras", gap=0, w=300, pad=14)
+    return screen_c("Mais", kpis, row(sect, obras, gap=14, w="fill", align="start"), title="Meu clube", scroll=True)
+
+
+@scr("212-m-meu-clube")
+def m_meu_clube():
+    sect = [mcard(row(T(s_, 14, 600, w="fill"), btn("−", "ghost", size=13, h=44), T(pr, 13, 700, w=44, align="c"), btn("+", "ghost", size=13, h=44), gap=6, w="fill"), M(f"{l} lugares · ocupação {o}", 12), gap=4) for s_, l, o, pr in
+            [("Arquibancada", "16.020", "23%", "R$ 12"), ("Cadeiras", "6.675", "23%", "R$ 27"), ("Camarotes", "1.335", "20%", "R$ 90")]]
+    return screen_m("Mais", "Meu clube", row(stat("Público", "6.513"), stat("Renda", "R$ 124 mil"), gap=8, w="fill"), label("Preços · próximo jogo"), *sect)
+
+
+# ---- 114/214 Clubes e 131/231 ficha do clube
+CLUBS = [("AF", "#dc2626", "Atlético Ferfernto", "BA", 72), ("AM", "#ca8a04", "Atlético Mirim", "SP", 73), ("AN", "#7c3aed", "Atlético Nara", "SE", 70), ("CC", "#2563eb", "Clube Cassu", "PA", 72),
+         ("EB", "#16a34a", "EC Bruquassu", "GO", 75), ("EN", "#0891b2", "EC Nane", "AM", 71), ("EZ", "#b91c1c", "EC Zimtires", "RJ", 75), ("GQ", "#9333ea", "Grêmio Quarim", "RS", 71)]
+
+
+@scr("114-c-clubes")
+def c_clubes():
+    rows = [[row(crest(c, "#fff", 22, t), T(n, 13, 600), gap=10), M(u, 12), force(f), Text("›", 16, 400, MUTED)] for t, c, n, u, f in CLUBS]
+    return screen_c("Mais", row(seg(["Série A", "Série B", "Série C", "Série D", "Todas"], 0, 11), Box(Text("Filtrar clube ou técnico", 12, 400, MUTED), d="h", w=240, h=32, pad=(0, 12), align="center", stroke=BORDER, r=7, fill=BG), gap=10),
+                    card(table([("Clube", None, "l"), ("UF", 34, "c"), ("Força", 44, "c"), ("", 16, "c")], rows, row_h=38, sort=2, scroll=(8, 20)), h="fill", pad=(6, 14), gap=0), title="Clubes")
+
+
+@scr("214-m-clubes")
+def m_clubes():
+    items = [mcard(row(crest(c, "#fff", 28, t), col(T(n, 14, 600), M(f"{u} · Série A", 12), gap=0, w="fill"), force(f), Text("›", 18, 400, MUTED), gap=10, w="fill"), pad=(8, 12)) for t, c, n, u, f in CLUBS[:6]]
+    return screen_m("Mais", "Clubes", Box(Text("Buscar clube ou técnico", 13, 400, MUTED), d="h", w="fill", h=44, pad=(0, 12), align="center", stroke=BORDER, r=8, fill=BG), seg(["A", "B", "C", "D", "Todas"], 0, 12), *items)
+
+
+@scr("131-c-ficha-clube")
+def c_ficha_clube():
+    head = card(row(crest(AWAY, "#111", 52, "UZ"), col(Text("União Zanto", 20, 800), M("Estadual RR · fundado em 1921", 12), row(chip("3º no estadual", ACC), chip("Técnico: Vaxi Dorral", BLUE), gap=6), gap=3), hsp(),
+                    stat("Força", "74", "", ACC, w=110), stat("Saldo", "R$ 1,9 mi", "", w=130), gap=14, w="fill"), pad=14)
+    squad = card(table([("Pos", 36, "l"), ("Jogador", None, "l"), ("Id.", 28, "c"), ("For.", 40, "c"), ("", 130, "r")],
+                       [[pos_chip(p), T(n, 13, 600), str(a), force(f), row(btn("Observar", "ghost", size=11, h=26), btn("Propor", "sec", size=11, h=26), gap=6)] for p, n, a, f in
+                        [("GOL", "Darim Cares", 28, 76), ("ZAG", "Cabrulia Ronto", 26, 75), ("VOL", "Dabavel Lanto", 24, 76), ("CA", "Rurim Nerora", 29, 76)]], row_h=38),
+                 tabs(["Visão geral", "Elenco", "Sala de troféus", "Histórico"], 1), h="fill", gap=8, pad=14)
+    squad.children = squad.children[::-1]
+    return screen_c("Mais", crumb_c("Clubes", "União Zanto"), head, squad, gap=10)
+
+
+@scr("231-m-ficha-clube")
+def m_ficha_clube():
+    head = mcard(row(crest(AWAY, "#111", 44, "UZ"), col(B("União Zanto", 17), M("Estadual RR · 1921", 12), gap=1, w="fill"), force(74), gap=10, w="fill"), row(chip("3º no estadual", ACC), chip("Vaxi Dorral", BLUE), gap=6), gap=8)
+    sq = [mcard(row(pos_chip(p), T(n, 14, 600, w="fill"), force(f), btn("Propor", "sec", size=12, h=44), gap=8, w="fill"), pad=(6, 12)) for p, n, f in [("GOL", "Darim Cares", 76), ("ZAG", "Cabrulia Ronto", 75), ("CA", "Rurim Nerora", 76)]]
+    return screen_m("Mais", "Ficha do clube", back_m("Clubes"), head, seg(["Geral", "Elenco", "Troféus"], 1, 12), *sq)
+
+
+# ---- 115/215 Feed
+FEED = [("CLUBE", ACC, "Diretoria aprova o orçamento da temporada", "Teto da folha em R$ 400 mil.", "Hoje"), ("PATROCÍNIO", AMBER, "Quatro marcas querem o Bagadal", "Pequi Telecom lidera com R$ 40 mil/mês.", "Ontem"),
+        ("MERCADO", BLUE, "Atlético Ferjone compra Litinto Neltine", "R$ 540 mil ao Clube Dovel.", "Ontem"), ("FINANÇAS", PURPLE, "Balanço de dezembro fechado", "+R$ 38 mil no mês.", "Ontem")]
+
+
+def feed_item(t, c, s_, sub, size=13):
+    return row(Shape("rect", 3, 36, c, r=2), col(row(Box(Text(t, 11, 800, c), d="h", pad=(1, 6), fill=dim(c, .15), r=4), T(s_, size, 600), gap=8), M(sub, 12), gap=3, w="fill"), gap=10, w="fill", pad=(10, 12), fill=SURF2, r=8)
+
+
+@scr("115-c-feed")
+def c_feed():
+    return screen_c("Mais", row(seg(["Todos os clubes", "Meu clube"], 0, 11), Box(Text("Tipo: todos ▾", 12, 600), d="h", pad=(7, 10), stroke=BORDER, r=7), hsp(), M("6 eventos", 12), gap=10, w="fill"),
+                    card(label("Hoje · 02/01"), feed_item(*FEED[0][:4]), label("Ontem · 01/01"), *[feed_item(*f[:4]) for f in FEED[1:]], gap=8, pad=14, h="fill"), title="Feed do mundo")
+
+
+@scr("215-m-feed")
+def m_feed():
+    items = [mcard(row(Box(Text(t, 11, 800, c), d="h", pad=(1, 6), fill=dim(c, .15), r=4), hsp(), M(d, 11), w="fill"), T(s_, 14, 600), M(sub, 12), gap=4) for t, c, s_, sub, d in FEED]
+    return screen_m("Mais", "Feed", seg(["Todos", "Meu clube"], 0, 12), *items)
+
+
+# ---- 117/217 ficha da competição (fase de grupos), 181/281 grupos, 182/282 chave
+def mini_group(n, clubs, hl=None, w="fill"):
+    return card(*[row(T(str(i + 1), 12, 700, ACC if i < 2 else MUTED, w=12), T(c, 12, 700 if c == hl else 500, w="fill"), M(p, 12), gap=8, w="fill", h=26) for i, (c, p) in enumerate(clubs)], title=n, gap=2, pad=12, w=w)
+
+
+GROUPS_D = [("Grupo A", [("Sociedade Ruvinto", "0"), ("EC Jozelia", "0"), ("Grêmio Velnene", "0"), ("Sociedade Gornelia", "0")]),
+            ("Grupo B", [("EC Dranvel", "0"), ("EC Lidal", "0"), ("Atlético Mores", "0"), ("Grêmio Nelssu", "0")]),
+            ("Grupo C", [("Grêmio Bagadal", "0"), ("União Lires", "0"), ("EC Baladal", "0"), ("Clube Rixi", "0")]),
+            ("Grupo D", [("Sociedade Brimlira", "0"), ("União Toral", "0"), ("Grêmio Peixal", "0"), ("EC Vanor", "0")])]
+GROUPS_LC = [("Grupo A", [("Real Iberia", "10"), ("Porto Lusitano", "7"), ("Celtic Alba", "4"), ("Dínamo Varsa", "2")]),
+             ("Grupo B", [("Bávaro FC", "12"), ("Argental Juniors", "6"), ("Ajax Batavo", "5"), ("Galata Istan", "0")]),
+             ("Grupo C", [("Atlético Mirim", "9"), ("Juventa Turim", "8"), ("Paris Sena", "4"), ("Sporting Lisa", "1")]),
+             ("Grupo D", [("Mancúnia Red", "10"), ("Inter Milão", "7"), ("Fiorentia", "4"), ("Basel Suíço", "1")])]
+
+
+@scr("117-c-ficha-competicao")
+def c_ficha_comp():
+    g = [mini_group(n, c, "Grêmio Bagadal") for n, c in GROUPS_D]
+    return screen_c("Competições", crumb_c("Competições", "Série D"), tabs(["Grupos", "16 avos", "Oitavas", "Quartas", "Semifinal", "Final"], 0),
+                    row(g[0], g[1], gap=12, w="fill"), row(g[2], g[3], gap=12, w="fill"), row(M("Fase 1 · começa em 10/04 · 4 sobem para a Série C", 11), hsp(), M("Mostrando 4 de 16 grupos", 11), w="fill"), gap=10, scroll=True)
+
+
+@scr("217-m-ficha-competicao")
+def m_ficha_comp():
+    return screen_m("Mais", "Série D", back_m("Competições"), seg(["Grupos", "Mata-mata"], 0, 12), mini_group(*GROUPS_D[2], hl="Grêmio Bagadal"), mini_group(*GROUPS_D[0]),
+                    M("Começa em 10/04 · os 2 primeiros passam", 12))
+
+
+@scr("181-c-ficha-competicao-grupos")
+def c_ficha_comp_grupos():
+    g = [mini_group(n, c, "Atlético Mirim") for n, c in GROUPS_LC]
+    return screen_c("Competições", crumb_c("Competições", "Liga dos Campeões"), tabs(LC_TABS, 0), row(g[0], g[1], gap=12, w="fill"), row(g[2], g[3], gap=12, w="fill"),
+                    row(chip("Oitavas", ACC), M("os 2 primeiros", 11), chip("Liga Europa", AMBER), M("o 3º", 11), hsp(), M("rodada 4 de 6 · 4 de 8 grupos", 11), gap=8, w="fill"), gap=10, scroll=True)
+
+
+@scr("281-m-ficha-competicao-grupos")
+def m_ficha_comp_grupos():
+    return screen_m("Mais", "Liga dos Campeões", back_m("Competições"), seg(LC_TABS, 0, 12), mini_group(*GROUPS_LC[2], hl="Atlético Mirim"), mini_group(*GROUPS_LC[0]),
+                    row(chip("Oitavas", ACC), M("os 2 primeiros · rodada 4 de 6", 12), gap=8))
+
+
+@scr("182-c-ficha-competicao-chaves")
+def c_ficha_comp_chaves():
+    # no compacto a chave mostra duas fases por vez (a atual e a seguinte), com setas para as outras
+    QF = [(("#7c3aed", "Bávaro FC"), ("#ca8a04", "Atlético Mirim"), "1", "2"), (("#dc2626", "Real Iberia"), ("#111827", "Juventa Turim"), None, None),
+          (("#dc2626", "Mancúnia Red"), ("#0891b2", "Ajax Batavo"), None, None), (("#b91c1c", "Galata Istan"), (None, "A definir"), None, None)]
+    left = col(row(Text("Quartas", 13, 800), M("ida 08/04 · volta 15/04", 11), gap=8), *[tie(a, b, ga, gb, None, None, 300) for a, b, ga, gb in QF], gap=10)
+    right = col(row(Text("Semifinal", 13, 800), M("29/04 e 06/05", 11), gap=8), sp(h=30), tie((None, "A definir"), (None, "A definir"), w=300), sp(h=70), tie((None, "A definir"), (None, "A definir"), w=300),
+                row(Text("Final", 13, 800), M("29/05 · jogo único", 11), gap=8), tie((None, "A definir"), (None, "A definir"), w=300), gap=10)
+    nav = row(btn("‹ Oitavas", "ghost", size=12, h=28), hsp(), M("quartas: placar da ida · datas das fases já marcadas", 11), hsp(), btn("Final ›", "ghost", size=12, h=28), w="fill")
+    return screen_c("Competições", crumb_c("Competições", "Liga dos Campeões"), tabs(LC_TABS, 1), card(nav, row(left, right, gap=60, w="fill", align="start"), gap=12, pad=14, h="fill"), gap=10)
+
+
+@scr("282-m-ficha-competicao-chaves")
+def m_ficha_comp_chaves():
+    phases = row(*[Box(Text(t, 12, 700 if i == 1 else 500, BG if i == 1 else MUTED), d="h", h=36, pad=(0, 12), align="center", fill=ACC if i == 1 else SURF, stroke=None if i == 1 else BORDER, r=18)
+                   for i, t in enumerate(["Oitavas", "Quartas", "Semi", "Final"])], gap=6)
+    ties = [tie(("#7c3aed", "Bávaro FC"), ("#ca8a04", "Atlético Mirim"), "1", "2", None, "volta 15/04", w=MW - 24), tie(("#dc2626", "Real Iberia"), ("#111827", "Juventa Turim"), None, None, None, "ida 08/04", w=MW - 24),
+            tie(("#dc2626", "Mancúnia Red"), ("#0891b2", "Ajax Batavo"), None, None, None, "ida 08/04", w=MW - 24)]
+    return screen_m("Mais", "Liga dos Campeões", back_m("Competições"), seg(LC_TABS, 1, 12), phases, *ties)
+
+
+# ---- 118/218 Técnicos e 119/219 ficha do técnico
+COACHES = [("Finto Zabrimne", "Atlético Mirim", 8.2), ("Lirara Mozimra", "EC Zimtires", 7.9), ("Nelbrimlia Tane", "União Nadal", 7.6), ("Tilia Dojora", "Grêmio Quarim", 7.4)]
+
+
+def avatar(ini, s_=28, you=False):
+    return Abs(s_, s_, [(0, 0, Shape("circle", s_, s_, dim(ACC, .2) if you else SURF3, ACC if you else None, 1.5)), (0, s_ * .25, Text(ini, 11, 800, ACC if you else MUTED, w=s_, align="c", h=s_ * .5))])
+
+
+@scr("118-c-tecnicos")
+def c_tecnicos():
+    rows = [[T(str(i + 1), 13, 700, ACC if i < 3 else MUTED), row(avatar(n[0] + n.split()[1][0]), T(n, 13, 600), gap=10), M(c, 12), row(bar(r / 10, ACC, 70, 6), T(f"{r:.1f}".replace(".", ","), 12, 700), gap=8)] for i, (n, c, r) in enumerate(COACHES)]
+    rows.append([M("⋯", 14), M("209 técnicos", 12), "", ""])
+    rows.append([T("214", 13, 700, ACC), row(avatar("SC", you=True), T("Samuel (você)", 13, 700), gap=10), M("Grêmio Bagadal", 12), row(bar(.17, AMBER, 70, 6), T("1,7", 12, 700), gap=8)])
+    return screen_c("Mais", card(table([("#", 36, "l"), ("Técnico", None, "l"), ("Clube", 170, "l"), ("Reputação", 110, "l")], rows, highlight=5, row_h=40), h="fill", pad=(6, 14), gap=0), title="Técnicos · ranking nacional")
+
+
+@scr("218-m-tecnicos")
+def m_tecnicos():
+    items = [mcard(row(T(str(i + 1), 14, 700, ACC, w=20), avatar(n[0] + n.split()[1][0]), col(T(n, 14, 600), M(c, 12), gap=0, w="fill"), B(f"{r:.1f}".replace(".", ","), 14), gap=10, w="fill"), pad=(8, 12)) for i, (n, c, r) in enumerate(COACHES)]
+    me = mcard(row(T("214", 14, 700, ACC, w=30), avatar("SC", you=True), col(T("Samuel (você)", 14, 700), M("Grêmio Bagadal", 12), gap=0, w="fill"), B("1,7", 14, AMBER), gap=10, w="fill"), pad=(8, 12), fill=dim(ACC, .1), accent=dim(ACC, .4))
+    return screen_m("Mais", "Técnicos", *items, M("⋯ 209 técnicos", 12), me)
+
+
+@scr("119-c-ficha-tecnico")
+def c_ficha_tecnico():
+    head = card(row(avatar("FZ", 56), col(Text("Finto Zabrimne", 20, 800), M("Brasil · 48 anos · Atlético Mirim", 12), chip("1º no ranking", ACC), gap=3), hsp(), stat("Reputação", "8,2", "de 10", ACC, w=120), stat("Títulos", "4", "", w=100), gap=14, w="fill"), pad=14)
+    hist = card(table([("Ano", 44, "l"), ("Clube", None, "l"), ("Div.", 60, "l"), ("Pos.", 40, "c")], [["2026", "Atlético Mirim", "Série A", "2º"], ["2025", "Atlético Mirim", "Série A", "5º"], ["2024", "Clube Cassu", "Série B", "1º"]], row_h=34), title="Carreira", gap=6, pad=14, h="fill")
+    attrs = card(*[row(M(k, 12, w=110), bar(v / 20, ACC if v >= 12 else AMBER, 100, 6), T(str(v), 12, 700), gap=8) for k, v in [("Tática", 14), ("Leitura de jogo", 13), ("Motivação", 15), ("Gestão de elenco", 12), ("Negociação", 11)]],
+                 title="Atributos", gap=8, w=300, pad=14)
+    return screen_c("Mais", crumb_c("Técnicos", "Finto Zabrimne"), head, row(hist, attrs, gap=14, w="fill", h="fill", align="start"), gap=10)
+
+
+@scr("219-m-ficha-tecnico")
+def m_ficha_tecnico():
+    head = mcard(row(avatar("FZ", 48), col(B("Finto Zabrimne", 17), M("48 anos · Atlético Mirim", 12), gap=1), gap=12), row(stat("Reputação", "8,2", None, ACC), stat("Títulos", "4"), gap=8, w="fill"), gap=10)
+    attrs = mcard(*[row(M(k, 12, w=110), bar(v / 20, ACC if v >= 12 else AMBER, 130, 6), T(str(v), 12, 700), gap=8) for k, v in [("Tática", 14), ("Leitura de jogo", 13), ("Motivação", 15), ("Negociação", 11)]], gap=8)
+    return screen_m("Mais", "Técnico", back_m("Técnicos"), head, label("Atributos"), attrs, row(Text("Carreira e troféus ›", 13, 600, ACC), w="fill"))
+
+
+# ---- 120/220 Seleção
+@scr("120-c-selecao")
+def c_selecao():
+    empty = card(row(Abs(48, 48, [(0, 0, Shape("circle", 48, 48, dim(ACC, .12), dim(ACC, .4), 1.5)), (0, 13, Text("BR", 16, 800, ACC, w=48, align="c", h=22))]),
+                     col(B("Você ainda não treina uma seleção", 15), M("Convites chegam pela Caixa com reputação acima de 6,0. Hoje: 1,7.", 12), bar(.28, AMBER, 300, 6), gap=5), gap=14), pad=14)
+    data = [("Brasil", 800), ("Franconia", 790), ("Argental", 780), ("Germania", 770), ("Iberia", 740), ("Estadana", 700)]
+    tbl = card(table([("#", 30, "l"), ("Seleção", None, "l"), ("Pontos", 200, "l")], [[T(str(i + 1), 13, 700, ACC if i < 3 else MUTED), T(n, 13, 600), row(bar(p / 800, ACC, 140, 6), T(str(p), 12, 700), gap=8)] for i, (n, p) in enumerate(data)], row_h=36),
+               title="Ranking mundial", gap=6, pad=14, h="fill")
+    return screen_c("Mais", empty, tbl, title="Seleção", gap=10)
+
+
+@scr("220-m-selecao")
+def m_selecao():
+    empty = mcard(B("Sem seleção por enquanto", 15), M("Convites chegam pela Caixa com reputação\nacima de 6,0. Hoje: 1,7.", 12), bar(.28, AMBER, 300, 6), gap=8, pad=14)
+    rows = [mcard(row(T(str(i + 1), 14, 700, ACC if i < 3 else MUTED, w=20), T(n, 14, 600, w="fill"), B(str(p), 13), gap=10, w="fill"), pad=(10, 12)) for i, (n, p) in enumerate([("Brasil", 800), ("Franconia", 790), ("Argental", 780), ("Germania", 770)])]
+    return screen_m("Mais", "Seleção", empty, label("Ranking mundial"), *rows)
+
+
+# ---- 121/221 Carreira
+def coach_attr(k, v, add, w=110):
+    plus = Box(Text("+", 13, 800, BG, w=10, align="c"), d="h", pad=(3, 6), fill=ACC, r=6)
+    return row(M(k, 12, w=w), bar(v / 20, ACC, 90, 6), T(f"{v}/20", 12, 700, ACC if add else TEXT), Text(f"+{add}", 12, 800, ACC) if add else Box(w=18), plus, gap=8)
+
+
+@scr("121-c-carreira")
+def c_carreira():
+    rep = card(row(Text("1,7", 34, 800, AMBER), M("de 10", 13), gap=6, align="end"), bar(.17, AMBER, 260, 8), title="Reputação", gap=8, w=300, pad=14)
+    ct = card(row(crest(HOME, "#fff", 32, "GB"), col(B("Grêmio Bagadal", 14), M("até 31/12/2028 · R$ 22,6 mil/mês", 12), gap=1), gap=10), row(btn("Pedir +10%", "sec", size=12, h=30), hsp(), btn("Pedir demissão", "danger", size=12, h=30), gap=8, w="fill"),
+              title="Contrato", gap=10, w="fill", pad=14)
+    attrs = card(row(col(coach_attr("Tática", 6, 1), coach_attr("Leitura de jogo", 5, 0), coach_attr("Motivação", 5, 0), gap=10), col(coach_attr("Gestão de elenco", 5, 0), coach_attr("Desenvolvimento", 5, 0), coach_attr("Negociação", 5, 0), gap=10), gap=24),
+                 row(hsp(), btn("Desfazer", "ghost", size=12, h=30), btn("Aplicar 1 ponto", "pri", size=12, h=30), gap=8, w="fill"), title="Atributos do técnico", action=chip("2 de 3 pontos restantes", ACC), gap=12, pad=14)
+    return screen_c("Mais", row(rep, ct, gap=14, w="fill", align="start"), attrs, title="Carreira", gap=12)
+
+
+@scr("221-m-carreira")
+def m_carreira():
+    rep = mcard(row(label("Reputação"), hsp(), Text("1,7", 22, 800, AMBER), M("de 10", 12), gap=6, w="fill"), bar(.17, AMBER, 308, 8), gap=8, pad=12)
+    attrs = mcard(row(B("Atributos", 14), hsp(), chip("2 pontos", ACC), w="fill"), *[coach_attr(k, v, a, w=96) for k, v, a in [("Tática", 6, 1), ("Motivação", 5, 0), ("Negociação", 5, 0)]], M("+ 3 atributos ↓", 11), gap=10, pad=12)
+    ct = mcard(row(crest(HOME, "#fff", 28, "GB"), col(B("Grêmio Bagadal", 14), M("até 2028 · R$ 22,6 mil/mês", 12), gap=0, w="fill"), gap=10, w="fill"), row(mbtn("Pedir +10%"), mbtn("Demissão", "danger"), gap=8, w="fill"), gap=10)
+    return screen_m("Mais", "Carreira", rep, attrs, ct, cta=("Aplicar 1 ponto", "Desfazer no ⋯"))
+
+
+# ---- 122/222 Saves
+def save_row(c, t, n, d, when, auto=False):
+    return row(crest(c, "#fff", 32, t), col(B(n, 13), M(f"{d} · {when}", 11), gap=1, w="fill"), chip("autosave", MUTED) if auto else None, gap=10, w="fill")
+
+
+@scr("122-c-saves")
+def c_saves():
+    sv = [(HOME, "GB", "Grêmio Bagadal", "Série D · 02/01/2027", "há 5 min"), (HOME, "GB", "Grêmio Bagadal", "Série D · 01/01/2027", "há 12 min", True), ("#7c3aed", "AN", "Atlético Nara", "Série A · 03/03/2031", "12/12")]
+    lst = card(*[Box(save_row(*x), row(btn("Carregar", "pri", size=12, h=28), btn("Exportar…", "ghost", size=12, h=28), hsp(), btn("Excluir", "danger", size=12, h=28), gap=8, w="fill"), d="v", gap=10, w="fill", pad=12, fill=SURF2, r=8) for x in sv], gap=8, pad=12, h="fill")
+    info = Box(row(M("~/.local/share/uaifoot/saves · cada save guarda um .bak", 12), hsp(), Text("Abrir pasta", 12, 600, ACC), w="fill"), d="v", w="fill", pad=(8, 12), fill=SURF, stroke=BORDER, r=8)
+    return screen_c("Saves", info, lst, title="Saves · 4", right=btn("Importar…", "sec", size=12, h=30), gap=10)
+
+
+@scr("222-m-saves")
+def m_saves():
+    sv = [(HOME, "GB", "Grêmio Bagadal", "02/01/2027", "há 5 min"), (HOME, "GB", "Grêmio Bagadal", "01/01/2027", "há 12 min", True), ("#7c3aed", "AN", "Atlético Nara", "03/03/2031", "12/12")]
+    items = [mcard(save_row(*x), row(mbtn("Carregar", "pri"), mbtn("⋯", "ghost", w=56), gap=8, w="fill"), gap=10) for x in sv]
+    return screen_m("Mais", "Saves", *items, M("Exportar e excluir ficam no ⋯.\nNa web os saves ficam no navegador.", 12), cta=("Salvar agora", "último: há 5 min"))
+
+
+# ---- 123/223 Configurações
+def setting_c(n, sub, ctl):
+    return row(col(T(n, 13, 600), M(sub, 11) if sub else None, gap=1, w="fill"), ctl, gap=12, w="fill", h=48, sides="b", stroke=SOFT)
+
+
+@scr("123-c-config")
+def c_config():
+    a = card(setting_c("Tema", None, seg(["Escuro", "Claro", "Sistema"], 0, 11)), setting_c("Tamanho da fonte", None, seg(["P", "Normal", "G", "GG"], 1, 11)), setting_c("Movimento", None, seg(["Normal", "Reduzido"], 0, 11)),
+             setting_c("Sons da interface", None, seg(["Desl.", "Baixo", "Médio", "Alto"], 2, 11)), title="Aparência e som", gap=0, w="fill", pad=14)
+    b = card(setting_c("Ritmo do avanço", None, seg(["Lento", "Normal", "Rápido", "Instant."], 1, 11)), setting_c("Pausar a partida em", None, row(toggle_chip("Gol"), toggle_chip("Expulsão"), gap=6)),
+             setting_c("Velocidade do ao vivo", None, seg(["1×", "2×", "4×"], 0, 11)), setting_c("Atalhos do teclado", "trocar teclas", Text("Abrir ›", 12, 600, ACC)), title="Jogo", gap=0, w="fill", pad=14)
+    return screen_c("Mais", row(a, b, gap=14, w="fill", align="start"), row(M("UaiFoot 1.0.0 · formato do save 61 · 18 de 24 threads", 11), w="fill"), title="Configurações")
+
+
+@scr("223-m-config")
+def m_config():
+    def st_(n, ctl):
+        return mcard(T(n, 13, 600), ctl, gap=8, pad=(10, 12))
+    return screen_m("Mais", "Configurações", st_("Tema", seg(["Escuro", "Claro", "Sistema"], 0, 12)), st_("Tamanho da fonte", seg(["P", "Normal", "G", "GG"], 1, 12)),
+                    st_("Ritmo do avanço", seg(["Lento", "Normal", "Rápido"], 1, 12)), st_("Pausar a partida em", row(toggle_chip("Gol"), toggle_chip("Expulsão"), gap=6)),
+                    M("Sem teclado no celular: a troca de atalhos\nfica no computador.", 12))
+
+
+# ---- 144/244 estado vazio e 145-146/245-246 troféus
+@scr("144-c-estado-vazio")
+def c_estado_vazio():
+    box = Box(Abs(56, 56, [(0, 0, Shape("circle", 56, 56, SURF3)), (16, 16, icon("Contratações", MUTED, 24))]), B("Nenhum jogador observado", 16), M("Marque jogadores na Busca para acompanhar valor e situação.", 12),
+              btn("Ir para a Busca", "sec", size=12, h=30), d="v", gap=10, w="fill", h="fill", align="center", justify="center", fill=SURF, stroke=BORDER, r=10)
+    return screen_c("Contratações", tabs(["Busca", "Observados 0", "Propostas 0", "Contratos", "Leilão 0"], 1), box, title="Contratações")
+
+
+@scr("244-m-estado-vazio")
+def m_estado_vazio():
+    box = Box(Abs(56, 56, [(0, 0, Shape("circle", 56, 56, SURF3)), (16, 16, icon("Contratações", MUTED, 24))]), B("Nenhum jogador observado", 15), M("Marque jogadores na Busca\npara acompanhar valor e situação.", 12, align="c"),
+              mbtn("Ir para a Busca", w=200), d="v", gap=10, w="fill", h=360, align="center", justify="center")
+    return screen_m("Mais", "Observados", seg(["Busca", "Observados 0", "Propostas"], 1, 12), box, scroll=False)
+
+
+@scr("145-c-trofeus-clube")
+def c_trofeus_clube():
+    shelves = col(row(shelf(GOLD, "Estadual RR", 9, ["2026", "2021", "2019", "2014", "2008", "1999", "1987"]), shelf(GOLD, "Copa Norte", 2, ["2017", "2003"]), gap=12, w="fill"),
+                  row(shelf(GOLD, "Série D", 1, ["2012"]), shelf(SILVER, "Taça Cidade de Zanto", 1, ["1998"]), gap=12, w="fill"), gap=12, w="fill")
+    return screen_c("Mais", crumb_c("Clubes", "União Zanto", "Sala de troféus"), row(crest(AWAY, "#111", 36, "UZ"), B("União Zanto", 16), chip("13 títulos", GOLD), chip("11 vices", MUTED), gap=10), shelves, gap=10, scroll=True)
+
+
+@scr("245-m-trofeus-clube")
+def m_trofeus_clube():
+    items = [mcard(row(trophy(c, n, 44), col(B(comp, 14), M(f"{n}× · último {y}", 12), gap=1, w="fill"), gap=12, w="fill"), pad=(8, 12)) for c, comp, n, y in
+             [(GOLD, "Estadual RR", 9, "2026"), (GOLD, "Copa Norte", 2, "2017"), (GOLD, "Série D", 1, "2012"), (SILVER, "Taça Cidade de Zanto", 1, "1998")]]
+    return screen_m("Mais", "Troféus", back_m("União Zanto"), row(chip("13 títulos", GOLD), chip("11 vices", MUTED), gap=6), *items)
+
+
+@scr("146-c-trofeus-tecnico")
+def c_trofeus_tecnico():
+    def cb(c, t, n, years, titles):
+        return card(row(crest(c, "#fff", 30, t), col(B(n, 13), M(years, 11), gap=0, w="fill"), Text(str(len(titles)), 16, 800, GOLD), gap=8, w="fill"), row(*[chip(x, GOLD) for x in titles], gap=5) if titles else M("Sem títulos", 12), gap=8, pad=12, fill=SURF2)
+    return screen_c("Mais", crumb_c("Técnicos", "Finto Zabrimne", "Sala de troféus"), row(avatar("FZ", 36), B("Finto Zabrimne", 16), chip("6 títulos", GOLD), chip("3 prêmios", MUTED), gap=10),
+                    row(cb("#ca8a04", "AM", "Atlético Mirim", "2025 – hoje", ["Paulista 2026", "Paulista 2025"]), cb("#2563eb", "CC", "Clube Cassu", "2022 – 2024", ["Série B 2024", "Copa Norte 2023"]), gap=12, w="fill"),
+                    row(cb("#16a34a", "EB", "EC Bruquassu", "2019 – 2021", ["Série C 2021", "Goiano 2020"]), cb("#64748b", "UT", "União Tires", "2016 – 2018", []), gap=12, w="fill"), gap=10)
+
+
+@scr("246-m-trofeus-tecnico")
+def m_trofeus_tecnico():
+    items = [mcard(row(crest(c, "#fff", 30, t), col(B(n, 14), M(" · ".join(ti) if ti else "sem títulos", 12), gap=1, w="fill"), Text(str(len(ti)), 16, 800, GOLD), gap=10, w="fill"), pad=(8, 12)) for c, t, n, ti in
+             [("#ca8a04", "AM", "Atlético Mirim", ["Paulista 26", "Paulista 25"]), ("#2563eb", "CC", "Clube Cassu", ["Série B 24", "Copa Norte 23"]), ("#16a34a", "EB", "EC Bruquassu", ["Série C 21", "Goiano 20"])]]
+    return screen_m("Mais", "Troféus", back_m("Finto Zabrimne"), row(chip("6 títulos", GOLD), chip("3 prêmios", MUTED), gap=6), *items)
+
+
+# ---- 207/m ficha do jogador (no compacto ela é a gaveta da 52)
+@scr("207-m-ficha-jogador")
+def m_ficha_jogador():
+    head = mcard(row(avatar("TR", 48), col(row(B("Timassu Rubadal", 16), force(59), gap=8), M("GOL · 21 anos · camisa 2", 12), gap=2), gap=12), row(chip("Apto", ACC), chip("Observado por 2", BLUE), gap=6), gap=10)
+    est = mcard(*[row(M(k, 12, w=80), bar(v, ACC if v > .7 else AMBER, 170, 6), T(f"{round(v*100)}%", 12, 700), gap=10) for k, v in [("Condição", 1), ("Moral", .57), ("Forma", .55)]], gap=8)
+    attrs = mcard(*[row(M(k, 12, w=110), bar(v / 20, ACC if v >= 15 else TEXT, 140, 6), T(str(v), 12, 700), gap=8) for k, v in [("Reflexos", 14), ("Posicionamento", 12), ("Saída do gol", 9)]], gap=8)
+    return screen_m("Elenco", "Ficha", back_m("Elenco"), head, row(stat("Valor", "R$ 1,1 mi"), stat("Contrato", "2029"), gap=8, w="fill"), est, attrs, cta=("Renovar · R$ 14,7 mil/mês", "⋯ emprestar, vender, comparar"))
+
+# ---- 127-139b, 149 e 174-176: partida (compacto sobre o live_c, celular sobre a 64)
+def live_m():
+    return m_ao_vivo()
+
+
+def score_line(a="1", b_="0", size=36):
+    return row(crest(HOME, "#fff", size, "GB"), Box(Text(a, size * .9, 800), Text("×", size * .5, 400, MUTED), Text(b_, size * .9, 800), d="h", gap=10, align="center"), crest(AWAY, "#111", size, "UZ"), gap=16, w="fill", justify="center")
+
+
+def countdown_c(txt, w=520, frac=.6):
+    return col(row(chip("Pausa curta", BLUE), M(txt, 12), gap=8), bar(frac, BLUE, w, 4), gap=6, w="fill")
+
+
+@scr("127-c-intervalo")
+def c_intervalo():
+    m = modal_c(label("Intervalo", ACC), Text("Grêmio Bagadal 1 × 0 União Zanto", 18, 800), M("Na frente, mas o adversário cresceu nos últimos 15 minutos.", 12), label("Preleção · escolha uma"),
+                row(btn("Elogiar", "sec", "1", w="fill", h=36, size=12), btn("Cobrar intensidade", "sec", "2", w="fill", h=36, size=12), btn("Pedir calma", "sec", "3", w="fill", h=36, size=12), gap=8, w="fill"),
+                row(hsp(), btn("Substituir", "ghost", "T", size=12, h=30), btn("Começar 2º tempo", "pri", "Enter", size=12, h=30), gap=8, w="fill"))
+    return over_c(live_c(), m)
+
+
+@scr("227-m-intervalo")
+def m_intervalo():
+    return sheet_m(live_m(), row(label("Intervalo", ACC), hsp(), B("1 × 0", 15), w="fill"), M("Na frente, mas o adversário cresceu no fim.", 12, w="fill"), label("Preleção"),
+                   *[mbtn(t) for t in ["Elogiar", "Cobrar intensidade", "Pedir calma"]], row(mbtn("Substituir", "ghost"), mbtn("2º tempo", "pri"), gap=8, w="fill"))
+
+
+@scr("128-c-pos-jogo")
+def c_pos_jogo():
+    head = card(row(hsp(), col(crest(HOME, "#fff", 40, "GB"), B("Grêmio Bagadal", 13), gap=4, align="center"), col(Text("2 × 1", 34, 800), chip("VITÓRIA", ACC, True), gap=4, align="center"),
+                    col(crest(AWAY, "#111", 40, "UZ"), B("União Zanto", 13), gap=4, align="center"), hsp(), gap=36, w="fill", align="center"), M("18' Canto · 63' Mivel  ·  71' Rurim", 12, w="fill", align="c"), gap=8, pad=14, fill=SURF2, accent=dim(ACC, .4))
+    notes = card(table([("", 32, "l"), ("Jogador", None, "l"), ("Nota", 44, "c")], [[pos_chip(p), row(T(n, 13, 600), chip("Craque", AMBER) if n == "Canto Brimdal" else None, gap=8), Box(Text(v, 12, 800, BG), d="h", pad=(2, 6), fill=c, r=4)] for p, n, v, c in
+                                                                           [("CA", "Canto Brimdal", "8,4", ACC), ("MEI", "Mivel Davadal", "7,6", ACC), ("ZAG", "Tivel Rovelra", "7,0", ACC), ("LD", "Brubassu Pevel", "5,6", RED)]], row_h=34),
+                 title="Notas", action=Text("Ver todas ›", 12, 600, ACC), gap=6, pad=14, h="fill")
+    eff = card(kv("Torcida", "▲ +4", ACC), kv("Diretoria", "▲ +2", ACC), kv("Bilheteria", "R$ 124 mil", ACC), kv("Lesões", "nenhuma"), title="Efeitos", gap=8, w=280, pad=14)
+    return screen_c("Início", head, row(notes, eff, gap=14, w="fill", h="fill", align="start"), adv="Continuar", gap=10)
+
+
+@scr("228-m-pos-jogo")
+def m_pos_jogo():
+    head = mcard(score_line("2", "1", 34), row(hsp(), chip("VITÓRIA", ACC, True), hsp(), w="fill"), M("18' Canto · 63' Mivel · 71' Rurim", 12, w="fill", align="c"), gap=8, pad=12, fill=SURF2, accent=dim(ACC, .4))
+    notes = mcard(*[row(pos_chip(p), T(n, 13, 600, w="fill"), Box(Text(v, 12, 800, BG), d="h", pad=(2, 6), fill=c, r=4), gap=8, w="fill", h=28) for p, n, v, c in
+                    [("CA", "Canto Brimdal", "8,4", ACC), ("MEI", "Mivel Davadal", "7,6", ACC), ("LD", "Brubassu Pevel", "5,6", RED)]], gap=2)
+    eff = row(stat("Torcida", "▲ 4", None, ACC), stat("Diretoria", "▲ 2", None, ACC), gap=8, w="fill")
+    return screen_m("Início", "Fim de jogo", head, label("Notas"), notes, eff, cta=("Continuar", "próximo: Grêmio Maxi · 14/01"))
+
+
+@scr("129-c-fim-temporada")
+def c_fim_temporada():
+    head = card(row(col(label("Temporada 2027 encerrada", ACC), Text("Acesso à Série C!", 24, 800), M("3º na Série D", 12), gap=4), hsp(), stat("Série D", "3º", "acesso", ACC, w=120), stat("Estadual", "Vice", "", AMBER, w=120), gap=10, w="fill", align="center"), pad=16, fill=SURF2, accent=dim(ACC, .4))
+    goals = card(*[row(Shape("circle", 9, 9, c), T(m, 13, w="fill"), Text(r, 12, 700, c), w="fill") for m, r, c in [("Estadual: semifinal", "cumprida", ACC), ("Série D: 1ª fase", "superada", ACC), ("Folha ≤ R$ 400 mil", "falhou", RED_T)]],
+                 kv("Reputação", "1,7 → 2,9", ACC), title="Metas", gap=8, w="fill", pad=14)
+    nxt = card(*[kv(k, v) for k, v in [("Contratos que acabam", "5"), ("Aposentadorias", "Tivel (31)"), ("Orçamento 2028", "R$ 4,1 mi")]], title="Antes da próxima", gap=8, w="fill", pad=14)
+    return screen_c("Início", head, row(goals, nxt, gap=14, w="fill", align="start"), title="Fim de temporada", adv="Começar 2028", gap=10)
+
+
+@scr("229-m-fim-temporada")
+def m_fim_temporada():
+    head = mcard(label("Temporada 2027 encerrada", ACC), Text("Acesso à Série C!", 22, 800), row(chip("Série D 3º", ACC), chip("Estadual vice", AMBER), gap=6), gap=6, pad=14, fill=SURF2, accent=dim(ACC, .4))
+    goals = mcard(*[row(Shape("circle", 9, 9, c), T(m, 13, w="fill"), Text(r, 12, 700, c), w="fill", h=26) for m, r, c in [("Estadual: semifinal", "cumprida", ACC), ("Série D: 1ª fase", "superada", ACC), ("Folha ≤ R$ 400 mil", "falhou", RED_T)]], gap=2)
+    return screen_m("Início", "Fim de temporada", head, label("Metas"), goals, row(stat("Reputação", "2,9", "era 1,7", ACC), stat("Pontos", "+3", "de atributo", ACC), gap=8, w="fill"),
+                    cta=("Começar 2028", "5 contratos acabam"))
+
+
+@scr("130-c-demissao")
+def c_demissao():
+    m = modal_c(row(Abs(40, 40, [(0, 0, Shape("circle", 40, 40, dim(RED, .15), dim(RED, .5), 1.5)), (0, 9, Text("!", 18, 800, RED, w=40, align="c", h=22))]), col(label("Diretoria", RED_T), Text("Você foi demitido", 20, 800), gap=2), gap=12),
+                M("Cinco derrotas seguidas e a confiança da diretoria abaixo de 20%.", 12), row(stat("Jogos", "24", "8V 4E 12D"), stat("Multa recebida", "R$ 67 mil"), stat("Reputação", "2,9 → 2,4", None, RED_T), gap=8, w="fill"),
+                row(btn("Ver carreira", "ghost", size=12, h=30), hsp(), btn("Procurar clube", "pri", "Enter", size=12, h=30), gap=8, w="fill"), color=RED)
+    return over_c(c_inicio(), m, "#000000b3")
+
+
+@scr("230-m-demissao")
+def m_demissao():
+    return sheet_m(m_inicio(), row(label("Diretoria", RED_T), w="fill"), Text("Você foi demitido", 20, 800, w="fill"), M("Cinco derrotas seguidas e a confiança\nda diretoria abaixo de 20%.", 12, w="fill"),
+                   row(stat("Multa", "R$ 67 mil"), stat("Reputação", "2,4", "era 2,9", RED_T), gap=8, w="fill"), row(mbtn("Ver carreira", "ghost"), mbtn("Procurar clube", "pri"), gap=8, w="fill"), dimc="#000000b3")
+
+
+# alertas ao vivo
+def goal_c(ours=True):
+    acc = ACC if ours else AWAY
+    who = ("Canto Brimdal", "18' · de cabeça · assistência de Brimnara") if ours else ("Rurim Nerora", "52' · chute de fora da área")
+    m = modal_c(Text("GOL!" if ours else "GOL do União Zanto", 44 if ours else 30, 800, acc, w="fill", align="c"), score_line("1", "0" if ours else "1"),
+                row(Abs(46, 42, [(0, 0, shirt(HOME if ours else AWAY, 42, "#fff" if ours else "#111", 2)), (0, 13, Text("9", 16, 800, "#fff" if ours else BG, w=46, align="c", h=20))]), col(B(who[0], 16), M(who[1], 12), gap=2), gap=12, w="fill", pad=12, fill=SURF2, r=10),
+                countdown_c("o jogo continua em 3 s"),
+                row(btn("Esperar", "ghost", "Esc", size=12, h=30), hsp(), btn("Substituir" if ours else "Ajustar tática", "sec", "T" if ours else "A", size=12, h=30), btn("Continuar", "pri", "Espaço", size=12, h=30), gap=8, w="fill"),
+                color=acc, w=520)
+    return over_c(live_c(), m)
+
+
+def goal_m(ours=True):
+    acc = ACC if ours else AWAY
+    who = ("Canto Brimdal", "18' · de cabeça") if ours else ("Rurim Nerora", "52' · de fora da área")
+    return sheet_m(live_m(), Text("GOL!" if ours else "GOL do União Zanto", 30 if ours else 22, 800, acc, w="fill", align="c"), score_line("1", "0" if ours else "1", 30),
+                   row(B(who[0], 15), M(who[1], 12), gap=8, w="fill", justify="center"), countdown_c("continua em 3 s", MW - 28), row(mbtn("Esperar", "ghost"), mbtn("Continuar", "pri"), gap=8, w="fill"))
+
+
+scr("133-c-ao-vivo-gol")(lambda: goal_c(True))
+scr("133b-c-ao-vivo-gol-adversario")(lambda: goal_c(False))
+scr("233-m-ao-vivo-gol")(lambda: goal_m(True))
+scr("233b-m-ao-vivo-gol-adversario")(lambda: goal_m(False))
+
+
+def pick_row(p, n, sub, right, on=False, size=13, h=None):
+    return row(pos_chip(p), col(T(n, size, 600), M(sub, 11), gap=0, w="fill"), right, gap=10, w="fill", h=h, pad=(8, 10), fill=dim(ACC, .1) if on else SURF2, r=8, stroke=dim(ACC, .4) if on else None)
+
+
+@scr("134-c-ao-vivo-lesao")
+def c_ao_vivo_lesao():
+    m = modal_c(row(Text("+", 22, 800, RED_T, w=20, align="c"), col(label("Lesão · 34'", RED_T), Text("Velres Mixi não pode continuar", 17, 800), M("previsão: 2 semanas fora", 12), gap=2), gap=12), paused(),
+                pick_row("PE", "Gorlan Vixe", "mesma posição · 100% · 60", btn("Entrar", "pri", "Enter", size=12, h=28), True), pick_row("ATA", "Igor Sabre", "muda para 4-4-2 · 100% · 57", btn("Entrar", "sec", size=12, h=28)),
+                row(btn("Decidir depois (fica com 10)", "ghost", "Esc", size=12, h=30), hsp(), btn("Ver todo o banco", "sec", "T", size=12, h=30), gap=8, w="fill"), color=RED)
+    return over_c(live_c(), m)
+
+
+@scr("234-m-ao-vivo-lesao")
+def m_ao_vivo_lesao():
+    return sheet_m(live_m(), row(label("Lesão · 34'", RED_T), hsp(), chip("⏸ pausado", AMBER), w="fill"), Text("Velres Mixi não pode continuar", 16, 800, w="fill"),
+                   pick_row("PE", "Gorlan Vixe", "mesma posição · 100% · 60", btn("Entrar", "pri", size=12, h=44), True), pick_row("ATA", "Igor Sabre", "muda para 4-4-2 · 100% · 57", btn("Entrar", "sec", size=12, h=44)),
+                   row(mbtn("Decidir depois", "ghost"), mbtn("Ver banco"), gap=8, w="fill"))
+
+
+@scr("135-c-ao-vivo-penalti")
+def c_ao_vivo_penalti():
+    rows = [pick_row(p, n, s_, Text(str(i + 1), 12, 700, MUTED), on) for i, (p, n, s_, on) in enumerate([("CA", "Canto Brimdal", "1º da ordem · 95% · 61", True), ("MEI", "Mivel Davadal", "2º da ordem · 100% · 63", False), ("MC", "Dassu Rilura", "3º da ordem · 80% · 62", False)])]
+    m = modal_c(row(label("Pênalti · 57'", ACC), hsp(), w="fill"), Text("Pênalti para o Grêmio Bagadal!", 18, 800), countdown_c("bate o 1º da ordem em 5 s"), label("Quem bate? · teclas 1 2 3"), *rows,
+                row(hsp(), btn("Esperar", "ghost", "Esc", size=12, h=30), btn("Cobrar", "pri", "Enter", size=12, h=30), gap=8, w="fill"), color=ACC)
+    return over_c(live_c(), m)
+
+
+@scr("235-m-ao-vivo-penalti")
+def m_ao_vivo_penalti():
+    return sheet_m(live_m(), row(label("Pênalti · 57'", ACC), hsp(), w="fill"), Text("Pênalti para o Bagadal!", 17, 800, w="fill"), countdown_c("bate o 1º em 5 s", MW - 28),
+                   *[pick_row(p, n, s_, Text("●" if on else "○", 14, 700, ACC if on else MUTED), on, h=52) for p, n, s_, on in [("CA", "Canto Brimdal", "1º · 95% · 61", True), ("MEI", "Mivel Davadal", "2º · 100% · 63", False)]],
+                   row(mbtn("Esperar", "ghost"), mbtn("Cobrar", "pri"), gap=8, w="fill"))
+
+
+EXP_OPTS = [("Manter a formação", "4-3-2 · Brimnara recua", False), ("Recompor a defesa", "Sai Mivel, entra Henrique · 4-4-1", True), ("Ir para o ataque", "3-4-3 arriscado", False)]
+
+
+@scr("136-c-ao-vivo-expulsao")
+def c_ao_vivo_expulsao():
+    rows = [row(Text("●" if on else "○", 14, 700, ACC if on else MUTED), col(T(n, 13, 600), M(s_, 11), gap=0, w="fill"), chip("sugerido", ACC) if on else None, Text(str(i + 1), 12, 700, MUTED), gap=10, w="fill", pad=(8, 10),
+                fill=dim(ACC, .1) if on else SURF2, r=8, stroke=dim(ACC, .4) if on else None) for i, (n, s_, on) in enumerate(EXP_OPTS)]
+    m = modal_c(row(Shape("rect", 22, 30, RED, BG, 2, r=3), col(label("Expulsão · 62'", RED_T), Text("Tivel Rovelra (ZAG) expulso", 17, 800), gap=2), gap=12), paused(), *rows,
+                row(btn("Decidir depois", "ghost", "Esc", size=12, h=30), hsp(), btn("Abrir tática", "sec", "A", size=12, h=30), btn("Aplicar", "pri", "Enter", size=12, h=30), gap=8, w="fill"), color=RED)
+    return over_c(live_c(), m)
+
+
+@scr("236-m-ao-vivo-expulsao")
+def m_ao_vivo_expulsao():
+    rows = [row(Text("●" if on else "○", 14, 700, ACC if on else MUTED), col(T(n, 13, 600), M(s_, 11), gap=0, w="fill"), gap=10, w="fill", h=52, pad=(0, 12), fill=dim(ACC, .1) if on else SURF, r=8, stroke=dim(ACC, .4) if on else BORDER) for n, s_, on in EXP_OPTS]
+    return sheet_m(live_m(), row(label("Expulsão · 62'", RED_T), hsp(), chip("⏸ pausado", AMBER), w="fill"), Text("Tivel Rovelra (ZAG) expulso", 16, 800, w="fill"), *rows, row(mbtn("Depois", "ghost"), mbtn("Aplicar", "pri"), gap=8, w="fill"))
+
+
+# gaveta "Editar time" no compacto: 620 px à direita, sob o placar; minicampo com nome, condição e força
+def drawer_c(tab, body):
+    d = Box(row(label("Editar time · pausado", ACC), hsp(), btn("Fechar", "ghost", "Esc", size=11, h=26), w="fill"), tabs(["Substituições", "Tática", "Funções"], tab), *body,
+            d="v", w=620, h=CH - 60, pad=14, gap=10, fill=SURF, stroke=BORDER, r=10)
+    return Abs(CW, CH, [(0, 0, live_c()), (0, 56, Shape("rect", CW, CH - 56, "#00000080")), (CW - 620 - 4, 56, d)])
+
+
+@scr("137-c-ao-vivo-substituicao")
+def c_ao_vivo_sub():
+    mini = pitch_v(MINI_W, MINI_H, live_tokens({"Tivel": "pendurado"}))
+    lst = col(table([("Entra no MC", 40, "l"), ("", None, "l"), ("For.", 34, "c")], [[pos_chip(p), T(n, 12, 600), force(f)] for p, n, f in [("MC", "Jonas Prado", 58), ("ZAG", "Henrique Lomba", 58), ("ATA", "Igor Sabre", 57)]], row_h=30),
+              card(label("Fila de trocas"), row(chip("1", ACC, True), T("Dassu → Jonas", 12, 600), hsp(), Text("Desfazer", 12, 700, ACC), gap=6, w="fill"), M("entra na próxima bola parada", 11), gap=6, fill=SURF2, pad=10),
+              row(stat("Trocas", "2 de 5"), stat("Janelas", "1 de 3"), gap=8, w="fill"), gap=10, w="fill")
+    return drawer_c(0, [row(mini, lst, gap=12, w="fill", align="start")])
+
+
+@scr("149-c-ao-vivo-sub-encaixe")
+def c_ao_vivo_sub_encaixe():
+    mini = pitch_v(MINI_W, MINI_H, live_tokens(fits={"Henrique": ("aceitavel", 15), "Mivel": ("boa", 10)}, lb="Henrique"))
+    def who(n, enc):
+        return col(T(n, 12, 600), enc, gap=2)
+    lst = col(table([("", 40, "l"), ("Entra no MC · encaixe", None, "l"), ("For.", 34, "c")], [[pos_chip("MC"), who("Jonas Prado", M("Natural", 11)), force(58)], [pos_chip("VOL"), who("Faro Quintel", fit_chip("boa", 10)), force(50)],
+                                                                                         [pos_chip("ATA"), who("Igor Sabre", fit_chip("ruim", 30)), force(40)]], sel=2, row_h=46),
+              notice_box("Igor perde 30% como MC", "Jonas Prado é natural na vaga.", color=AMBER, mark="▲"), row(hsp(), btn("Pôr Jonas", "sec", size=12, h=28), gap=8, w="fill"), gap=10, w="fill")
+    return drawer_c(0, [row(mini, lst, gap=12, w="fill", align="start")])
+
+
+@scr("138-c-ao-vivo-tatica")
+def c_ao_vivo_tatica():
+    body = [col(label("Formação"), seg(["4-3-3", "4-4-2", "4-2-3-1", "3-5-2", "5-3-2"], 0, 11), gap=6), col(label("Postura · sem gastar janela"), seg(["Retranca", "Defensiva", "Equilibrada", "Ofensiva", "Ataque"], 3, 11, keys=list("QWERY")), gap=6),
+            col(label("Estilo"), row(toggle_chip("Marcação alta"), toggle_chip("Toque curto", False), toggle_chip("Contra-ataque"), gap=6), gap=6),
+            card(label("O que muda"), row(M("Ataque", 12, w=60), bar(.68, ACC, 200, 6), T("64 → 68", 12, 700, ACC), gap=10), row(M("Defesa", 12, w=60), bar(.6, AMBER, 200, 6), T("65 → 60", 12, 700, AMBER), gap=10), gap=8, fill=SURF2, pad=12),
+            vsp(), row(btn("Voltar ao que estava", "ghost", size=12, h=30), hsp(), btn("Aplicar", "pri", "Enter", size=12, h=30), gap=8, w="fill")]
+    return drawer_c(1, body)
+
+
+@scr("176-c-ao-vivo-funcoes")
+def c_ao_vivo_funcoes():
+    def role(k, p, n, warn=False):
+        return row(M(k, 12, w=80), pos_chip(p), T(n, 13, 600, w="fill", color=AMBER if warn else TEXT), Text("trocar ▾", 12, 600, ACC), gap=8, w="fill", h=38, pad=(0, 10), fill=dim(AMBER, .1) if warn else SURF2, r=8)
+    pens = card(label("Ordem dos pênaltis"), *[row(Box(Text(str(i + 1), 11, 800, BG, w=8, align="c"), d="h", pad=(1, 4), fill=BLUE, r=8), pos_chip(p), T(n, 12, 600, w="fill"), M("⋮⋮", 12), gap=8, w="fill", h=26) for i, (p, n) in enumerate([("CA", "Canto Brimdal"), ("MEI", "Mivel Davadal"), ("MC", "Jonas Prado")])],
+                gap=4, fill=SURF2, pad=10)
+    body = [M("Valem na hora e não gastam janela.", 12), role("Capitão", "ZAG", "Tivel Rovelra"), role("Faltas", "MC", "Jonas Prado"), role("Escanteios", "PE", "Gorlan Vixe ⚠", True), pens]
+    return drawer_c(2, body)
+
+
+# celular: o mesmo campo da 63 com os 11 titulares do jogo (nome, condição e força) e a folha de quem entra
+def m_live_field(**k):
+    field = pitch_v(MW - 24, 420, live_tokens(s_=28, tw=74, **k))
+    score = row(crest(HOME, "#fff", 24, "GB"), B("2 × 1", 18), crest(AWAY, "#111", 24, "UZ"), hsp(), Text("71'", 15, 800, ACC), chip("⏸ editar time", AMBER), gap=10, w=MW, h=52, pad=(0, 14), fill=SURF, sides="b", stroke=BORDER)
+    return Box(score, Box(seg(["Substituições", "Tática", "Funções"], 0, 12), field, d="v", w=MW, pad=12, gap=10), d="v", w=MW, h=MH)
+
+
+@scr("237-m-ao-vivo-substituicao")
+def m_ao_vivo_sub():
+    return sheet_m(m_live_field(status={"Tivel": "pendurado"}), row(B("Trocar Dassu (MC)", 15), hsp(), Text("58% · 62", 12, 700, RED_T), w="fill"),
+                   *[row(pos_chip(p), T(n, 14, 600, w="fill"), M("100%", 12), force(f), btn("Entrar", "sec", size=12, h=44), gap=8, w="fill") for p, n, f in [("MC", "Jonas Prado", 58), ("ZAG", "Henrique Lomba", 58)]],
+                   M("Entra na próxima bola parada · trocas 2 de 5", 12, w="fill"), dimc="#00000066")
+
+
+@scr("249-m-ao-vivo-sub-encaixe")
+def m_ao_vivo_sub_encaixe():
+    return sheet_m(m_live_field(fits={"Henrique": ("aceitavel", 15), "Mivel": ("boa", 10)}, lb="Henrique"), row(B("Trocar Dassu (MC)", 15), hsp(), Text("58% · 62", 12, 700, RED_T), w="fill"),
+                   *[row(pos_chip(p), col(T(n, 14, 600), enc, gap=2, w="fill"), force(f), btn("Entrar", "pri" if i == 0 else "sec", size=12, h=44), gap=8, w="fill") for i, (p, n, enc, f) in
+                     enumerate([("MC", "Jonas Prado", M("Natural", 11), 58), ("ATA", "Igor Sabre", fit_chip("ruim", 30), 40)])], dimc="#00000066")
+
+
+@scr("238-m-ao-vivo-tatica")
+def m_ao_vivo_tatica():
+    return sheet_m(live_m(), row(B("Tática ao vivo", 15), hsp(), M("sem gastar janela", 11), w="fill"), seg(["4-3-3", "4-4-2", "4-2-3-1"], 0, 12),
+                   row(*[Box(Text(p, 12, 700 if i == 3 else 500, BG if i == 3 else MUTED), d="h", h=44, pad=(0, 10), fill=ACC if i == 3 else SURF, r=8, align="center", stroke=None if i == 3 else BORDER) for i, p in enumerate(["Retr.", "Def.", "Equil.", "Ofens.", "Ataq."])], gap=4),
+                   card(row(M("Ataque", 12, w=60), bar(.68, ACC, 170, 6), T("64 → 68", 12, 700, ACC), gap=8), row(M("Defesa", 12, w=60), bar(.6, AMBER, 170, 6), T("65 → 60", 12, 700, AMBER), gap=8), gap=8, fill=SURF, pad=12),
+                   row(mbtn("Voltar", "ghost"), mbtn("Aplicar", "pri"), gap=8, w="fill"))
+
+
+@scr("276-m-ao-vivo-funcoes")
+def m_ao_vivo_funcoes():
+    rows = [row(M(k, 12, w=80), T(n, 14, 600, w="fill", color=AMBER if w_ else TEXT), Text("trocar ▾", 12, 600, ACC), gap=8, w="fill", h=48, pad=(0, 12), fill=dim(AMBER, .1) if w_ else SURF, r=8, stroke=None if w_ else BORDER)
+            for k, n, w_ in [("Capitão", "Tivel Rovelra", False), ("Faltas", "Jonas Prado", False), ("Escanteios", "Gorlan Vixe ⚠", True), ("Pênaltis", "Canto, Mivel, Jonas", False)]]
+    return sheet_m(live_m(), row(B("Funções", 15), hsp(), M("valem na hora", 11), w="fill"), *rows)
+
+
+@scr("139-c-ao-vivo-avisos")
+def c_ao_vivo_avisos():
+    strip = Box(row(Box(Text("FÍSICO", 11, 800, BG), d="h", pad=(1, 6), fill=AMBER, r=4), T("Dassu Rilura (MC) cansado · 58%", 12, 700), hsp(), btn("Trocar", "sec", "T", size=11, h=26), M("+3 · Tab", 11), Text("✕", 12, 700, MUTED), gap=8, w="fill"),
+                d="v", w=CW - 32, pad=(6, 10), fill=SURF2, stroke=dim(AMBER, .5), r=8)
+    return Abs(CW, CH, [(0, 0, live_c()), (16, 60, strip)])
+
+
+@scr("139b-c-ao-vivo-aviso-sugestao")
+def c_ao_vivo_aviso_sugestao():
+    strip = Box(row(Box(Text("FÍSICO", 11, 800, BG), d="h", pad=(1, 6), fill=AMBER, r=4), T("Dassu (MC) 58%", 12, 700), Text("Auxiliar:", 12, 700, ACC), M("Jonas entra no MC", 12), hsp(), btn("Trocar", "pri", "T", size=11, h=26), btn("Ver opções", "ghost", size=11, h=26), Text("✕", 12, 700, MUTED), gap=8, w="fill"),
+                d="v", w=CW - 32, pad=(6, 10), fill=SURF2, stroke=dim(AMBER, .5), r=8)
+    return Abs(CW, CH, [(0, 0, live_c()), (16, 60, strip)])
+
+
+@scr("239b-m-ao-vivo-aviso-sugestao")
+def m_ao_vivo_aviso_sugestao():
+    # a faixa da 64 com a sugestão do auxiliar: Trocar põe na fila num toque
+    n = Box(row(Box(Text("FÍSICO", 11, 800, BG), d="h", pad=(1, 6), fill=AMBER, r=4), T("Dassu 58%", 12, 600, w="fill"), btn("Trocar", "pri", size=12, h=36), gap=8, w="fill"), M("Auxiliar: Jonas Prado entra no MC (natural)", 11),
+            d="v", gap=6, w=MW - 24, pad=(8, 10), fill=SURF2, stroke=dim(AMBER, .5), r=8)
+    return Abs(MW, MH, [(0, 0, live_m()), (12, 62, n)])
+
+
+@scr("174-c-ao-vivo-penaltis")
+def c_ao_vivo_penaltis():
+    def team(c, cs, t, marks, total):
+        return row(crest(c, cs, 30, t), row(*[kick(k, 22) for k in marks], gap=8), hsp(), Text(str(total), 26, 800), gap=12, w="fill")
+    m = modal_c(row(label("Disputa de pênaltis · 2 × 2", ACC), hsp(), M("5ª cobrança", 12), w="fill"), team(HOME, "#fff", "GB", ["ok", "ok", "x", "ok", "next"], 3), team(AWAY, "#111", "UZ", ["ok", "x", "ok", "ok", "ok"], 4),
+                Box(row(B("Brimnara Josedal precisa marcar", 14), hsp(), Text("100% · 57", 12, 700, ACC), gap=8, w="fill"), M("Se perder, o União Zanto passa.", 12), d="v", gap=4, w="fill", pad=12, fill=dim(AMBER, .1), stroke=dim(AMBER, .4), r=8),
+                countdown_c("bate em 2 s"), row(hsp(), btn("Pular para o fim", "ghost", "S", size=12, h=30), btn("Cobrar", "pri", "Espaço", size=12, h=30), gap=8, w="fill"), color=ACC)
+    return over_c(live_c(), m)
+
+
+@scr("274-m-ao-vivo-penaltis")
+def m_ao_vivo_penaltis():
+    def team(c, cs, t, marks, total):
+        return row(crest(c, cs, 26, t), row(*[kick(k, 22) for k in marks], gap=6), hsp(), Text(str(total), 22, 800), gap=8, w="fill")
+    return sheet_m(live_m(), row(label("Pênaltis · 2 × 2", ACC), hsp(), M("5ª cobrança", 12), w="fill"), team(HOME, "#fff", "GB", ["ok", "ok", "x", "ok", "next"], 3), team(AWAY, "#111", "UZ", ["ok", "x", "ok", "ok", "ok"], 4),
+                   mcard(B("Brimnara precisa marcar", 14), M("100% · 57 · se perder, o Zanto passa", 12), gap=2, fill=dim(AMBER, .1), accent=dim(AMBER, .4)), row(mbtn("Pular", "ghost"), mbtn("Cobrar", "pri"), gap=8, w="fill"))
+
+
+@scr("175-c-ao-vivo-var")
+def c_ao_vivo_var():
+    m = modal_c(row(label("Revisão do VAR · 63'", BLUE), hsp(), M("até 20 s", 11), w="fill"), Text("Gol do Bagadal em revisão", 18, 800), var_scene(480, 120),
+                row(card(label("Se confirmar"), B("2 × 0", 15, ACC), gap=3, pad=10, fill=SURF2), card(label("Se anular"), B("Segue 1 × 0", 15), gap=3, pad=10, fill=SURF2), gap=8, w="fill"),
+                countdown_c("o árbitro decide · você só acompanha", frac=.45), row(hsp(), btn("Esperar", "sec", "Esc", size=12, h=30), w="fill"), color=BLUE)
+    return over_c(live_c(), m)
+
+
+@scr("275-m-ao-vivo-var")
+def m_ao_vivo_var():
+    return sheet_m(live_m(), row(label("VAR · 63'", BLUE), hsp(), M("até 20 s", 11), w="fill"), Text("Gol do Bagadal em revisão", 16, 800, w="fill"), var_scene(MW - 28, 110, "linha do impedimento"),
+                   row(stat("Confirma", "2 × 0", None, ACC), stat("Anula", "1 × 0"), gap=8, w="fill"), countdown_c("o árbitro decide", MW - 28, .45))
+
+
+@scr("175b-c-ao-vivo-var-decisao")
+def c_ao_vivo_var_decisao():
+    strip = Box(row(Box(Text("VAR", 11, 800, BG), d="h", pad=(1, 6), fill=BLUE, r=4), T("Gol anulado: Canto estava impedido", 12, 700), M("tiro livre para o Zanto", 11), hsp(), M("some em 6 s", 11), Text("✕", 12, 700, MUTED), gap=8, w="fill"),
+                d="v", w=CW - 32, pad=(6, 10), fill=SURF2, stroke=dim(BLUE, .5), r=8)
+    return Abs(CW, CH, [(0, 0, live_c()), (16, 60, strip)])
+
+
+@scr("275b-m-ao-vivo-var-decisao")
+def m_ao_vivo_var_decisao():
+    n = Box(row(Box(Text("VAR", 11, 800, BG), d="h", pad=(1, 6), fill=BLUE, r=4), T("Gol anulado: impedimento", 12, 600, w="fill"), Text("✕", 12, 700, MUTED), gap=8, w="fill"), d="v", w=MW - 24, pad=(8, 10), fill=SURF2, stroke=dim(BLUE, .5), r=8)
+    return Abs(MW, MH, [(0, 0, live_m()), (12, 62, n)])
+
+
+# ---- 170-173 e 170b-173b: confirmações no compacto (modal) e no celular (folha), do mesmo texto
+import textwrap
+
+
+def wrap_m(t, n=50):
+    """Quebra o texto para a largura do celular (o gerador não quebra linha sozinho); bullets seguem recuados."""
+    out = []
+    for ln in t.split("\n"):
+        ind = "  " if ln.startswith("· ") else ""
+        out += textwrap.wrap(ln, n, subsequent_indent=ind) or [""]
+    return "\n".join(out)
+
+
+# as 70 a 73 resumidas no molde do CONF (no compacto e no celular os ajustes de valor ficam no −/+ dos termos)
+CONF_BASE = {
+    "70-confirmar-renovar": ("Renovar contrato", "Renovar com Madores Fine (GOL)?", "19 anos · força 58 · contrato atual acaba em 31/12/2027",
+        [("Salário", "R$ 14,7 mil/mês", "pediu isso · hoje R$ 10 mil", TEXT), ("Duração", "2 anos", "até 31/12/2029", TEXT), ("Chance", "Alta", "folha a 97% do teto", ACC)],
+        None, "Se ele recusar, só volta a negociar daqui a 30 dias.", ACC, [("Cancelar", "ghost", "Esc"), None, ("Renovar · R$ 14,7 mil/mês", "pri", "Enter")]),
+    "71-confirmar-demissao": ("Carreira", "Pedir demissão do Grêmio Bagadal?", "Você sai hoje e fica sem clube.",
+        [("Multa", "R$ 67,6 mil", "sai do seu bolso", RED_T), ("Reputação", "1,7 → 1,5", "saída no meio do contrato", RED_T), ("Salário", "R$ 0", "até achar outro clube", TEXT)],
+        ("O que acontece depois", "· Novas propostas chegam pela Caixa conforme a sua reputação.\n· Não dá para desfazer."), None, RED,
+        [("Cancelar", "ghost", "Esc"), None, ("Pedir demissão · R$ 67,6 mil", "danger", None)]),
+    "72-confirmar-emprestimo": ("Empréstimo bancário", "Pegar R$ 690 mil emprestados?", "Juros de 24% ao ano · 12 parcelas",
+        [("Entra no saldo", "R$ 690 mil", "hoje", ACC), ("Parcela", "R$ 71,3 mil", "por mês, a partir de 01/02", OUT_), ("Total", "R$ 855,6 mil", "R$ 165,6 mil de juros", TEXT)],
+        None, "Atrasar parcela derruba a confiança da diretoria. Quitar antes não tem multa.", AMBER, [("Cancelar", "ghost", "Esc"), None, ("Pegar R$ 690 mil", "warn", "Enter")]),
+    "73-confirmar-recusar-patrocinio": ("Patrocínio master", "Recusar a Pequi Telecom?", "R$ 40 mil/mês por 24 meses · a maior das ofertas",
+        [("Deixa de ganhar", "R$ 960 mil", "no contrato inteiro", RED_T), ("Ofertas que ficam", "2", "melhor: R$ 28 mil/mês", TEXT)],
+        ("Depois de recusar", "· A marca sai da Caixa e não volta nesta temporada.\n· Sem master até 16/01, a diretoria aceita a melhor."), None, RED,
+        [("Cancelar", "ghost", "Esc"), None, ("Contrapropor", "sec", None), ("Recusar", "danger", None)]),
+}
+CONF_ALL = {**CONF_BASE, **{k: v[1:] for k, v in CONF.items()}}
+# fundo de cada confirmação: (compacto, celular)
+CONF_BG = {"70": (lambda: c_elenco(), lambda: m_elenco()), "71": (lambda: c_carreira(), lambda: m_carreira()), "72": (lambda: c_financas(), lambda: m_financas()),
+           "73": (lambda: c_caixa(), lambda: m_caixa()), "70b": (lambda: c_elenco(), lambda: m_elenco()), "70c": (lambda: c_elenco(), lambda: m_elenco()),
+           "71b": (lambda: c_caixa(), lambda: m_caixa()), "71c": (lambda: c_carreira(), lambda: m_carreira()), "71d": (lambda: c_inicio(), lambda: m_inicio()),
+           "72b": (lambda: c_meu_clube(), lambda: m_meu_clube()), "73b": (lambda: c_financas(), lambda: m_financas())}
+
+
+def conf_c(key):
+    lbl, title, sub, kvs, note, warn, color, acts = CONF_ALL[key]
+    body = [terms(*kvs), note_box(*note, color=color) if note else None, warn_line(warn) if warn else None]
+    return over_c(CONF_BG[key.split("-")[0]][0](), confirm_modal(lbl, title, sub, *[b_ for b_ in body if b_], color=color, actions=conf_actions(acts, 12, 30), w=600))
+
+
+def conf_m(key):
+    lbl, title, sub, kvs, note, warn, color, acts = CONF_ALL[key]
+    tc = RED_T if color == RED else color
+    tl = [row(M(k, 12, w=118), col(B(v, 14, c), M(s_, 11) if s_ else None, gap=0, w="fill"), gap=8, w="fill") for k, v, s_, c in kvs]
+    kids = [label(lbl, tc), Text(wrap_m(title, 32), 17, 800, w="fill"), M(wrap_m(sub, 50), 12, w="fill"), mcard(*tl, gap=8, fill=SURF)]
+    if note:
+        kids.append(Box(M(wrap_m(note[1], 48), 12), d="v", w="fill", pad=(8, 10), fill=dim(color, .08), stroke=dim(color, .35), r=8))
+    if warn:
+        kids.append(Box(M(wrap_m(warn, 48), 12), d="v", w="fill", pad=(8, 10), fill=dim(AMBER, .1), stroke=dim(AMBER, .35), r=8))
+    a = [x for x in acts if x]
+    main = btn(a[-1][0], a[-1][1], size=13, h=44, w="fill")
+    rest = [mbtn(x[0], x[1]) for x in a[:-1]]
+    # a ação principal sempre na largura toda (o verbo com o valor não cabe em meia largura); as outras embaixo
+    kids += [main, row(*rest, gap=8, w="fill")]
+    return sheet_m(CONF_BG[key.split("-")[0]][1](), *[Box(k_, d="v", w="fill") if i < 3 else k_ for i, k_ in enumerate(kids)], gap=8)
+
+
+for _k in CONF_ALL:
+    scr("1" + _k.replace("-", "-c-", 1))(lambda _k=_k: conf_c(_k))
+    scr("2" + _k.replace("-", "-m-", 1))(lambda _k=_k: conf_m(_k))
+
+
+# ---- 104b/204b Caixa: ofertas de patrocínio por cota
+@scr("104b-c-caixa-ofertas-patrocinio")
+def c_caixa_ofertas():
+    cotas = [("Master", "3 ofertas · melhor R$ 40 mil", True), ("Material esportivo", "2 ofertas · R$ 20 mil", False), ("Secundária", "4 ofertas · R$ 7,5 mil", False)]
+    lst = card(*[Box(T(n, 13, 600), M(sb, 11), d="v", gap=3, w="fill", pad=10, fill=SURF2 if on else None, stroke=dim(ACC, .5) if on else None, r=8, sides=None if on else "b") for n, sb, on in cotas],
+               vsp(), M("Uma linha por cota.", 11), w=250, h="fill", gap=4, pad=12)
+    det = card(row(chip("PATROCÍNIO MASTER", AMBER), M("escolha uma · até 16/01", 12), gap=10), *[patro_offer(*o) for o in PATRO_OFFERS], h="fill", gap=10, pad=14)
+    return screen_c("Caixa", row(lst, det, gap=12, w="fill", h="fill"), title="Caixa de entrada", gap=10)
+
+
+@scr("204b-m-caixa-ofertas-patrocinio")
+def m_caixa_ofertas():
+    def off(ini, c, marca, val, total, dur, bonus, best=False, sel=False):
+        return mcard(row(Box(Text(ini, 13, 800, "#fff", w=24, align="c"), d="h", pad=(8, 5), fill=c, r=8), col(B(marca, 14), M(f"{total} · bônus {bonus}", 11), gap=0, w="fill"), B(val.replace("/mês", ""), 14, ACC if best else TEXT), gap=10, w="fill"),
+                     chip("melhor da cota", ACC) if best else None, row(mbtn("Recusar", "ghost"), mbtn("Aceitar", "pri" if sel else "sec"), gap=8, w="fill"), gap=8, accent=dim(ACC, .5) if sel else None)
+    return screen_m("Caixa", "Patrocínio master", back_m("Caixa"), M("3 ofertas · 24 meses · por mês · até 16/01", 12), *[off(*o) for o in PATRO_OFFERS],
+                    M(wrap_m("Aceitar uma fecha a cota: as outras saem da Caixa. Contrapropor fica no ⋯ de cada oferta.", 50), 11))
+
+
+# ---- 141/241 proposta, 142/242 busca, 143 atalhos (só compacto), 180/280 comparar
+@scr("141-c-proposta-contratacao")
+def c_proposta():
+    return over_c(c_contratacoes(), proposta_modal())
+
+
+@scr("241-m-proposta-contratacao")
+def m_proposta():
+    def stp(k, v, sub):
+        return mcard(row(label(k), hsp(), M(sub, 11), w="fill"), row(btn("−", "sec", size=15, h=44, w=52), Text(v, 16, 800, w="fill", align="c"), btn("+", "sec", size=15, h=44, w=52), gap=8, w="fill"), gap=6)
+    return sheet_m(m_contratacoes(), row(pos_chip("ZAG"), col(B("Propor a Mozerim Gorseres", 15), M("20 anos · força 71 · EC Bruquassu", 11), gap=0), gap=10, w="fill"),
+                   stp("Ao clube", "R$ 480 mil", "à vista"), stp("Ao jogador", "R$ 18 mil/mês", "3 anos"),
+                   row(label("Chance de aceitar"), hsp(), T("clube alta · jogador média", 11, 700), w="fill"), bar(.62, ACC, MW - 28, 6), M("Folha vai a 100% do teto · chega em 05/01", 11, w="fill"),
+                   row(mbtn("Cancelar", "ghost"), mbtn("Enviar proposta", "pri"), gap=8, w="fill"))
+
+
+@scr("142-c-busca")
+def c_busca():
+    pal = busca_paleta()
+    nw, _ = size_of(pal)
+    return Abs(CW, CH, [(0, 0, c_inicio()), (0, 0, Shape("rect", CW, CH, "#000000a6")), ((CW - nw) / 2, 70, pal)])
+
+
+@scr("242-m-busca")
+def m_busca():
+    def res(ic, t, sub, sel=False):
+        return row(ic, col(T(t, 14, 600), M(sub, 11), gap=0, w="fill"), gap=12, w="fill", h=52, pad=(0, 12), r=8, fill=dim(ACC, .13) if sel else None)
+    top = row(Box(icon("Buscar", MUTED, 18), Text("mozer", 15, 600), Box(w=2, h=18, fill=ACC), d="h", gap=8, w="fill", h=44, pad=(0, 12), align="center", stroke=ACC, sw=2, r=8, fill=BG), Text("Cancelar", 13, 600, ACC), gap=10, w="fill")
+    return Box(top, label("Jogadores"), res(pos_chip("ZAG"), "Mozerim Gorseres", "EC Bruquassu · 20 anos · força 71", True), res(pos_chip("MEI"), "Mozer Talin", "Sem clube · 29 anos · força 58"),
+               label("Clubes"), res(crest("#b91c1c", "#fff", 24, "MO"), "Mozerra FC", "Série C"), label("Telas"), res(icon("Contratações"), "Contratações", "abrir a tela"),
+               d="v", w=MW, h=MH, pad=(14, 12), gap=8)
+
+
+@scr("143-c-atalhos")
+def c_atalhos():
+    def sc(k, t):
+        return row(kbd(k), M(t, 12), gap=8)
+
+    def grp(n, *items):
+        return col(label(n), *items, gap=7, w="fill")
+    flat = [(n, k) for g, items in NAV for n, k in items]
+    nav = grp("Telas", *[sc(k, n) for n, k in flat[:9]])
+    nav2 = grp("", *[sc(k, n) for n, k in flat[9:]])
+    act = grp("Ações", sc("Espaço", "botão principal"), sc("D", "+1 dia"), sc("F5", "salvar"), sc("Ctrl+K", "buscar"), sc("Esc", "voltar ou fechar"), sc("X", "comparar"), sc("Ctrl+Q", "sair ao título"))
+    live = grp("Ao vivo", sc("Q W E R Y", "postura"), sc("Espaço", "pausar"), sc("1 2 3", "velocidade"), sc("T", "substituir"), sc("F", "formações"), sc("S", "pular ao fim"), sc("Tab", "avisos"))
+    m = modal_c(row(Text("Atalhos", 20, 800), hsp(), kbd("Esc"), w="fill"), row(nav, nav2, act, live, gap=18, w="fill", align="start"),
+                Box(M("Com um modal aberto, só os atalhos dele valem. Troque as teclas em Configurações › Atalhos.", 12), d="v", w="fill", pad=10, fill=SURF2, r=8), w=900, gap=14)
+    return over_c(c_inicio(), m)
+
+
+@scr("180-c-comparar")
+def c_comparar():
+    return over_c(c_elenco(), comparar_modal(w=900, lab=120, barw=90, row_h=26, empty_w=150, empty_h=330, pad=18))
+
+
+@scr("280-m-comparar")
+def m_comparar():
+    ps = [("TR", "Timassu", 59, [14, 12, 9, 11, 8, 13, 10, 6]), ("MF", "Madores", 58, [12, 13, 11, 9, 10, 12, 9, 8])]
+    attrs = ["Reflexos", "Posicionamento", "Saída do gol", "Jogo aéreo", "Velocidade", "Resistência", "Decisão", "Liderança"]
+
+    def v(x, best, right=False):
+        return Text((("▲ " if best and right else "") + str(x) + (" ▲" if best and not right else "")), 14, 800 if best else 600, ACC if best else TEXT, w=60, align="r" if right else "l")
+    head = row(*[col(avatar(i, 40), B(n, 14), force(f), gap=4, align="center", w="fill") for i, n, f, _ in ps], gap=8, w="fill")
+    rows = [row(v(a, a > b_), M(k, 12, w="fill", align="c"), v(b_, b_ > a, True), gap=6, w="fill", h=30, sides="b", stroke=SOFT) for k, a, b_ in zip(attrs, ps[0][3], ps[1][3])]
+    money = [row(T(a, 13, 600, w=90), M(k, 12, w="fill", align="c"), T(b_, 13, 600, w=90, align="r"), gap=6, w="fill", h=30, sides="b", stroke=SOFT) for k, a, b_ in [("Valor", "R$ 1,1 mi", "R$ 900 mil"), ("Contrato", "2029", "2027")]]
+    return screen_m("Elenco", "Comparar · 2 de 3", head, mcard(*money, *rows, gap=0, pad=(4, 12)), cta=("Adicionar o 3º", "X na ficha de um jogador"))
+
+
+# ---- 183 troca de atalhos (só compacto)
+@scr("183-c-config-atalhos")
+def c_config_atalhos():
+    def sc_row(act, key, st=None):
+        if st == "capturando":
+            k, right = Box(Text("Aperte a nova tecla…", 12, 700, ACC), d="h", pad=(4, 10), stroke=ACC, sw=2, r=6), M("Esc cancela", 11)
+        elif st == "conflito":
+            k, right = Box(Text("M", 12, 700, AMBER), d="h", pad=(2, 8), stroke=AMBER, r=4), Text("em conflito", 11, 700, AMBER)
+        else:
+            k, right = kbd(key), (Text("Trocar", 12, 600, ACC) if st != "fixo" else M("fixa", 11))
+        return row(T(act, 13, w="fill"), k, Box(right, d="h", w=90, justify="end"), gap=10, w="fill", h=36, pad=(0, 10), r=6,
+                   fill=dim(ACC, .08) if st == "capturando" else (dim(AMBER, .08) if st == "conflito" else None), sides=None if st else "b", stroke=SOFT if not st else None)
+    left = card(Box(Text("Filtrar ação ou tecla", 12, 400, MUTED), d="h", w="fill", h=32, pad=(0, 12), align="center", stroke=BORDER, r=7, fill=BG),
+                label("Telas"), sc_row("Início", "H"), sc_row("Caixa de entrada", "I"), sc_row("Elenco", "E"), sc_row("Contratações", "J", "conflito"),
+                notice_box("M já abre Meu clube", "Trocar os dois: Contratações com M, Meu clube com J?", btn("Trocar", "sec", size=12, h=28), color=AMBER, mark="▲"),
+                sc_row("Comparar jogadores", "X"), row(M("mostrando 5 de 16 telas", 11), hsp(), M("role ↓", 11), w="fill"), gap=6, w="fill", h="fill", pad=14)
+    right = card(label("Ações"), sc_row("Avançar · botão principal", "Espaço", "fixo"), sc_row("Voltar ou fechar", "Esc", "fixo"), sc_row("+1 dia", "D", "capturando"), sc_row("Salvar", "F5"),
+                 label("Ao vivo"), sc_row("Postura", "Q W E R Y"), sc_row("Substituir", "T"), sc_row("Fila de avisos", "Tab", "fixo"), gap=4, w=420, h="fill", pad=14)
+    return screen_c("Mais", crumb_c("Configurações", "Atalhos do teclado"), row(left, right, gap=12, w="fill", h="fill", align="start"),
+                    right=btn("Restaurar padrões", "ghost", size=12, h=30), gap=10)
+
+
+# ---- 184-185b erros e carregamento do save
+def autosave_err(w=400, short=False):
+    return Box(row(Abs(22, 22, [(0, 0, Shape("circle", 22, 22, dim(RED, .2), RED, 1.5)), (0, 3, Text("!", 12, 800, RED_T, w=22, align="c", h=16))]),
+                   col(T("O autosave falhou", 14, 700), M("Disco cheio" if short else "Disco cheio em ~/.local/share/uaifoot/saves", 12), gap=2, w="fill"), gap=10, w="fill"),
+               Box(row(M("Último save bom", 12), hsp(), T("01/01 · 1 dia atrás", 12, 600), w="fill"), d="v", w="fill", pad=(8, 10), fill=SURF2, r=6),
+               M("Avançar continua, mas o que houve depois de 01/01\nsó fica na memória até um save dar certo.", 12),
+               row(btn("Salvar em outro lugar…", "ghost", size=12, h=44 if short else 30, w="fill" if short else None), hsp() if not short else None, btn("Tentar de novo", "pri", None if short else "F5", size=12, h=44 if short else 30, w="fill" if short else None), gap=8, w="fill"),
+               d="v", w=w, pad=(12, 14), gap=10, fill=SURF3, stroke=dim(RED, .5), r=10, shadow=True)
+
+
+@scr("184-c-erro-autosave")
+def c_erro_autosave():
+    e = autosave_err()
+    _, eh = size_of(e)
+    return Abs(CW, CH, [(0, 0, c_inicio()), (CW - 400 - 16, CH - eh - 16, e)])
+
+
+@scr("284-m-erro-autosave")
+def m_erro_autosave():
+    # no celular fica no topo, sob a barra, até resolver (a área de baixo é do botão principal)
+    return Abs(MW, MH, [(0, 0, m_inicio()), (10, 58, autosave_err(MW - 20, True))])
+
+
+def load_err_modal(w):
+    return confirm_modal("Saves", "Não deu para abrir o save", "Grêmio Bagadal · Série D · 02/01/2027",
+                         Box(row(M("Motivo", 12, w=60), T("o arquivo está danificado (a conferência não bate)", 12, 600, w="fill"), gap=10, w="fill"), d="v", w="fill", pad=(10, 12), fill=dim(RED, .08), stroke=dim(RED, .35), r=8),
+                         card(row(crest(HOME, "#fff", 32, "GB"), col(B("Cópia .bak", 14), M("01/01/2027 · 1 dia antes · confere", 12), gap=2, w="fill"), chip("íntegra", ACC), gap=10, w="fill"),
+                              M("Abrir a cópia perde só o que aconteceu em 02/01.", 12), gap=10, fill=SURF2, pad=12),
+                         color=RED, actions=(btn("Cancelar", "ghost", "Esc", size=12, h=30), btn("Abrir pasta", "ghost", size=12, h=30), hsp(), btn("Abrir a cópia .bak", "pri", "Enter", size=12, h=30)), w=w)
+
+
+@scr("185-c-erro-carregar-save")
+def c_erro_carregar():
+    return over_c(c_saves(), load_err_modal(600))
+
+
+@scr("285-m-erro-carregar-save")
+def m_erro_carregar():
+    return sheet_m(m_saves(), label("Saves", RED_T), Text("Não deu para abrir o save", 17, 800, w="fill"), M("Motivo: o arquivo está danificado\n(a conferência do conteúdo não bate).", 12, w="fill"),
+                   mcard(row(B("Cópia .bak", 14), hsp(), chip("íntegra", ACC), w="fill"), M("01/01/2027 · perde só o dia 02/01", 12), gap=4),
+                   mbtn("Abrir a cópia .bak", "pri"), mbtn("Cancelar", "ghost"))
+
+
+def loading_box(w):
+    steps = [("Lendo o save", "4,2 MB", "ok"), ("Conferindo o pack", "34 MB", "ok"), ("Montando o mundo", "830 clubes", "now"), ("Abrindo o Início", "", "todo")]
+
+    def st(n, sub, s_):
+        mark = {"ok": Text("✓", 13, 800, ACC, w=16, align="c"), "now": Shape("circle", 14, 14, None, ACC, 2), "todo": Shape("circle", 14, 14, None, BORDER, 1.5)}[s_]
+        return row(Box(mark, d="h", w=18, justify="center"), T(n, 13, 600 if s_ != "todo" else 400, color=TEXT if s_ != "todo" else MUTED), M(sub, 12), gap=10, h=26)
+    return Box(row(crest(HOME, "#fff", 40, "GB"), col(B("Abrindo Grêmio Bagadal", 16), M("Série D · 02/01/2027", 12), gap=2), gap=12), bar(.62, ACC, w - 44, 8), *[st(*x) for x in steps],
+               row(M("Leva uns 3 s.", 12), hsp(), btn("Cancelar", "ghost", size=12, h=36), w="fill"), d="v", w=w, pad=22, gap=10, fill=SURF, stroke=BORDER, r=14, shadow=True)
+
+
+@scr("185b-c-carregando-save")
+def c_carregando():
+    return over_c(c_titulo(), loading_box(460))
+
+
+@scr("285b-m-carregando-save")
+def m_carregando():
+    b_ = loading_box(320)
+    _, bh = size_of(b_)
+    return Abs(MW, MH, [(0, 0, m_titulo()), (0, 0, Shape("rect", MW, MH, "#000000a6")), (20, (MH - bh) / 2, b_)])
+
+
+# ---- 101 e 177-179: Novo jogo no compacto (mesmo conteúdo, moldura menor); 201 e 277-279 no celular
+def wizard_c(step, title, sub, *content, next_lbl):
+    def dot(i):
+        if i < step:
+            return Box(Text("✓", 12, 800, ACC, w=14, align="c"), d="h", pad=(4, 5), fill=dim(ACC, .18), r=12)
+        return Box(Text(str(i + 1), 12, 800, BG if i == step else MUTED, w=14, align="c"), d="h", pad=(4, 5), fill=ACC if i == step else SURF3, r=12)
+    stepper = row(label("Novo jogo", ACC), *[row(dot(i), Text(s_, 13, 700 if i == step else 500, TEXT if i <= step else MUTED), gap=8) for i, s_ in enumerate(NG_STEPS)], gap=26)
+    wiz = Box(stepper, Box(w="fill", h=1, fill=BORDER), col(Text(title, 20, 800), M(sub, 12), gap=3), *content, vsp(),
+              row(btn("Voltar", "ghost", "Esc", size=12, h=32), hsp(), M(f"Passo {step + 1} de 4", 12), btn(next_lbl, "pri", "Enter", size=12, h=32), gap=12, w="fill"),
+              d="v", w=CW - 40, h=CH - 24, pad=(14, 22), gap=10, fill=SURF, stroke=BORDER, r=12, shadow=True)
+    return Box(wiz, d="v", w=CW, h=CH, align="center", justify="center")
+
+
+scr("101-c-novo-jogo")(lambda: novo_jogo(wizard_c))
+scr("177-c-novo-jogo-tecnico")(lambda: novo_jogo_tecnico(wizard_c))
+scr("178-c-novo-jogo-clube")(lambda: novo_jogo_clube(wizard_c))
+scr("179-c-novo-jogo-resumo")(lambda: novo_jogo_resumo(wizard_c))
+
+
+def wizard_m(step, title, sub, *content, next_lbl):
+    prog = row(*[Box(w="fill", h=4, fill=ACC if i <= step else SURF3, r=2) for i in range(4)], gap=6, w="fill")
+    return Box(row(label("Novo jogo", ACC), hsp(), M(f"{step + 1} de 4 · {NG_STEPS[step]}", 12), w="fill"), prog, col(Text(title, 20, 800), M(sub, 12), gap=3), *content, vsp(),
+               row(mbtn("Voltar", "ghost", w=96), mbtn(next_lbl, "pri"), gap=8, w="fill"), d="v", w=MW, h=MH, pad=(14, 14), gap=12)
+
+
+def ng_toggle(n, on=True):
+    return row(Abs(34, 20, [(0, 0, Shape("rect", 34, 20, ACC if on else SURF3, r=10)), (16 if on else 2, 2, Shape("circle", 16, 16, "#ffffff"))]), T(n, 13, 600), gap=10, w="fill", h=36)
+
+
+@scr("201-m-novo-jogo")
+def m_novo_jogo():
+    pack = mcard(row(Box(Text("BR", 13, 800, ACC, w=26, align="c"), d="h", pad=(8, 4), fill=dim(ACC, .15), r=8), col(B("Brasfoot BRA 2027", 14), M("830 clubes · 27.181 jogadores", 11), gap=0, w="fill"), chip("Válido", ACC), gap=10, w="fill"),
+                 Text("Trocar pack…", 13, 600, ACC), gap=8)
+    seed = col(label("Seed do mundo"), row(Box(Text("138904477", 14, 600), d="h", w="fill", h=44, pad=(0, 12), align="center", stroke=BORDER, r=8, fill=BG), mbtn("Sortear", w=96), gap=8, w="fill"), gap=6, w="fill")
+    paises = col(label("Ligas simuladas"), row(chip("Brasil · 216 clubes", ACC), chip("Argental", MUTED), chip("+ 14", MUTED), gap=6), gap=6)
+    comps = mcard(row(ng_toggle("Estaduais"), ng_toggle("Continentais"), gap=8, w="fill"), row(ng_toggle("Copas regionais"), ng_toggle("Seleções", False), gap=8, w="fill"), gap=0)
+    return wizard_m(0, "Mundo", "O pack de dados e como o mundo é gerado.", pack, seed, paises, label("Competições"), comps, next_lbl="Próximo: técnico")
+
+
+@scr("277-m-novo-jogo-tecnico")
+def m_novo_jogo_tecnico():
+    def attr(k, v_):
+        d = v_ - 5
+        return row(M(k, 12, w="fill"), btn("−", "sec", size=14, h=36, w=40, off=v_ <= 1), T(str(v_), 14, 800, w=22, align="c"), btn("+", "sec", size=14, h=36, w=40, off=v_ >= 20),
+                   Text(f"{d:+d}".replace("-", "−") if d else "", 12, 800, ACC if d > 0 else RED_T, w=22, align="r"), gap=8, w="fill")
+    ident = row(field_("Nome", "Samuel", focus=True), field_("Idade", "38", w=80, hint="18 a 80"), gap=10, w="fill", align="start")
+    attrs = mcard(row(B("Atributos", 14), hsp(), chip("soma 30 de 30", ACC), w="fill"), *[attr(k, v_) for k, v_ in [("Tática", 7), ("Leitura de jogo", 5), ("Motivação", 6), ("Gestão de elenco", 4), ("Desenvolvimento", 4), ("Negociação", 4)]],
+                  M("Cada um de 1 a 20; tire de um para pôr em outro.", 11), gap=4)
+    return wizard_m(1, "Técnico", "Quem é você no mundo do UaiFoot.", ident, attrs, next_lbl="Próximo: clube")
+
+
+@scr("278-m-novo-jogo-clube")
+def m_novo_jogo_clube():
+    diff = {"Fácil": ACC, "Médio": AMBER, "Difícil": RED}
+    data = [("GB", HOME, "Grêmio Bagadal", "RR", 63, "Médio", True), ("SR", "#7c3aed", "Sociedade Ruvinto", "RR", 58, "Difícil", False), ("EB", "#16a34a", "EC Bruquassu", "GO", 66, "Fácil", False)]
+    items = [mcard(row(crest(c, "#fff", 28, t), col(T(n, 14, 600), M(f"{u} · força {f}", 11), gap=0, w="fill"), chip(d, diff[d]), gap=10, w="fill"),
+                   M("Meta: Estadual semifinal · 1º jogo 11/01", 11) if on else None, gap=6, fill=dim(ACC, .08) if on else SURF, accent=dim(ACC, .5) if on else None, pad=(8, 12)) for t, c, n, u, f, d, on in data]
+    return wizard_m(2, "Clube", "Onde a carreira começa.", seg(["Escolher clube", "Sem clube"], 0, 12), seg(["A", "B", "C", "D", "Sem div."], 3, 12), *items, next_lbl="Próximo: resumo")
+
+
+@scr("279-m-novo-jogo-resumo")
+def m_novo_jogo_resumo():
+    def blk(t, *kvs):
+        return mcard(row(B(t, 14), hsp(), Text("Editar", 12, 600, ACC), w="fill"), *[kv(k, v_) for k, v_ in kvs], gap=6)
+    return wizard_m(3, "Resumo", "Confira antes de gerar o mundo.", blk("Mundo", ("Pack", "Brasfoot BRA 2027"), ("Seed", "138904477")),
+                    blk("Técnico", ("Nome", "Samuel · 38 anos"), ("Atributos", "Tática 7 · Motivação 6")), blk("Clube", ("Clube", "Grêmio Bagadal"), ("1º jogo", "11/01 · União Zanto")),
+                    row(M("Autosave", 12), seg(["Dia", "Semana", "Desl."], 1, 12), gap=10), next_lbl="Começar")
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
