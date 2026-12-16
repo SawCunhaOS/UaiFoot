@@ -1782,6 +1782,113 @@ def novo_jogo_resumo():
     return wizard(3, "Resumo", "Confira antes de gerar o mundo. Cada bloco volta ao passo dele.", grid, note, next_lbl="Começar carreira")
 
 
+# ============================================================ 80 Comparar jogadores (X)
+@scr("80-comparar")
+def comparar():
+    ps = [("TR", "Timassu Rubadal", "GOL", 21, 59, "R$ 1,1 mi", "R$ 11 mil", "2029", [14, 12, 9, 11, 8, 13, 10, 6]),
+          ("MF", "Madores Fine", "GOL", 19, 58, "R$ 900 mil", "R$ 10 mil", "2027", [12, 13, 11, 9, 10, 12, 9, 8])]
+    attrs = ["Reflexos", "Posicionamento", "Saída do gol", "Jogo aéreo", "Velocidade", "Resistência", "Decisão", "Liderança"]
+
+    def head(ini, n, p, a, f):
+        return col(row(Abs(44, 44, [(0, 0, Shape("circle", 44, 44, SURF3, BORDER, 1)), (0, 12, Text(ini, 15, 800, MUTED, w=44, align="c", h=20))]),
+                       col(row(B(n, 15), force(f), gap=8), row(pos_chip(p), M(f"{a} anos", 12), gap=6), gap=3), gap=10), gap=0, w="fill")
+
+    def cell(v, best, maxv=20, fmt=None):
+        c = ACC if best else TEXT
+        return row(bar(v / maxv, ACC if best else MUTED, 120, 6), Text((fmt or str)(v) + (" ▲" if best else ""), 12, 800 if best else 600, c), gap=8, w="fill")
+    empty = Box(Text("+", 18, 700, MUTED), M("Escolha mais um no Elenco\ne aperte X", 12, align="c"), d="v", gap=4, w="fill", h="fill", align="center", justify="center", stroke=BORDER, dash=True, r=10)
+    lines = [row(Box(w=150), *[head(i, n, p, a, f) for i, n, p, a, f, *_ in ps], gap=16, w="fill")]
+    for k, i in [("Valor", 5), ("Salário", 6), ("Contrato até", 7)]:
+        lines.append(row(M(k, 13, w=150), *[T(p_[i], 13, 600, w="fill") for p_ in ps], gap=16, w="fill", h=30, sides="b", stroke=SOFT))
+    for j, a in enumerate(attrs):
+        va, vb = ps[0][8][j], ps[1][8][j]
+        lines.append(row(M(a, 13, w=150), cell(va, va > vb), cell(vb, vb > va), gap=16, w="fill", h=30))
+    table_ = col(*lines, gap=4, w="fill")
+    modal = Box(row(Text("Comparar jogadores", 22, 800), chip("2 de 3", MUTED), hsp(), btn("Limpar", "ghost", size=12, h=30), kbd("Esc"), gap=10, w="fill"),
+                row(table_, Box(empty, d="v", w=200, h=420), gap=16, w="fill", align="start"),
+                row(M("▲ verde = melhor entre os comparados. X na Ficha ou no Elenco adiciona o jogador; até 3.", 12), hsp(), btn("Abrir ficha de Madores", "sec"), gap=10, w="fill"),
+                d="v", w=960, pad=26, gap=18, fill=SURF, stroke=BORDER, r=14, shadow=True)
+    return over(elenco(), modal)
+
+
+# ============================================================ 81-82 Fases e chaves (Liga dos Campeões)
+LC_CRUMB = ["Competições", "Liga dos Campeões"]
+LC_TABS = ["Grupos", "Mata-mata"]  # duas vistas: a chave mostra todas as fases de uma vez
+
+
+@scr("81-ficha-competicao-grupos")
+def ficha_comp_grupos():
+    def group(n, clubs):
+        rows = []
+        for i, (c, nm, j, sg, p) in enumerate(clubs):
+            zone = ACC if i < 2 else (AMBER if i == 2 else "#00000000")
+            rows.append([row(Shape("rect", 3, 20, zone, r=2), T(str(i + 1), 13, 700, ACC if i < 2 else MUTED), gap=6), row(crest(c, "#fff", 18), T(nm, 13, 700 if nm == "Atlético Mirim" else 500), gap=8),
+                         str(j), sg, B(str(p))])
+        return card(table([("#", 26, "l"), ("Clube", None, "l"), ("J", 22, "c"), ("SG", 30, "c"), ("P", 24, "c")], rows, row_h=32, zebra=False, highlight=0 if n == "Grupo C" else None),
+                    title=n, action=M("rodada 4 de 6", 11), gap=6, pad=(14, 14))
+    G = {"Grupo A": [("#dc2626", "Real Iberia", 4, "+6", 10), ("#2563eb", "Porto Lusitano", 4, "+2", 7), ("#16a34a", "Celtic Alba", 4, "−3", 4), ("#64748b", "Dínamo Varsa", 4, "−5", 2)],
+         "Grupo B": [("#7c3aed", "Bávaro FC", 4, "+8", 12), ("#ca8a04", "Argental Juniors", 4, "+1", 6), ("#0891b2", "Ajax Batavo", 4, "0", 5), ("#b91c1c", "Galata Istan", 4, "−9", 0)],
+         "Grupo C": [("#ca8a04", "Atlético Mirim", 4, "+4", 9), ("#111827", "Juventa Turim", 4, "+3", 8), ("#1d4ed8", "Paris Sena", 4, "−1", 4), ("#15803d", "Sporting Lisa", 4, "−6", 1)],
+         "Grupo D": [("#dc2626", "Mancúnia Red", 4, "+5", 10), ("#0e7490", "Inter Milão", 4, "+2", 7), ("#9333ea", "Fiorentia", 4, "−2", 4), ("#64748b", "Basel Suíço", 4, "−5", 1)]}
+    body = col(tabs(LC_TABS, 0), row(group("Grupo A", G["Grupo A"]), group("Grupo B", G["Grupo B"]), gap=16, w="fill"),
+               row(group("Grupo C", G["Grupo C"]), group("Grupo D", G["Grupo D"]), gap=16, w="fill"),
+               row(chip("Oitavas", ACC), M("os 2 primeiros", 12), chip("Liga Europa", AMBER), M("o 3º", 12), hsp(), M("Mostrando 4 de 8 grupos", 11), Text("Ver os 8 grupos ↓", 12, 600, ACC), gap=8, w="fill"),
+               gap=16, w="fill")
+    side = col(card(*[kv(k, v) for k, v in [("Formato", "32 clubes · 8 grupos de 4"), ("Classificam", "2 por grupo"), ("Mata-mata", "ida e volta; final única"), ("Final", "29/05/2027")]], title="Sobre", gap=8),
+               card(row(crest("#ca8a04", "#fff", 28, "AM"), col(B("Atlético Mirim", 13), M("único brasileiro vivo", 11), gap=0), gap=10), kv("Grupo C", "1º · 9 pontos"), kv("Próximo", "Juventa Turim · 03/11"),
+                    title="Seu país", gap=8), gap=18, w=320)
+    return screen("Competições", row(body, side, gap=18, w="fill", h="fill", align="start"), title="Liga dos Campeões", sub="Fase de grupos · rodada 4 de 6",
+                  crumb=LC_CRUMB)
+
+
+def tie(a, b, ga=None, gb=None, win=None, sub=None, w=230):
+    """Um confronto da chave: dois clubes, placar agregado e quem passou (borda e nome em destaque)."""
+    def side(c, n, g, won):
+        return row(crest(c, "#fff", 18) if c else Shape("circle", 18, 18, SURF3), T(n, 12, 700 if won else 500, TEXT if (won or win is None) else MUTED, w="fill"),
+                   T(g if g is not None else "", 13, 800 if won else 600, ACC if won else TEXT), gap=8, w="fill", h=22)
+    return Box(side(*a, ga, win == 0), side(*b, gb, win == 1), M(sub, 11) if sub else None, d="v", w=w, pad=(6, 10), gap=2, fill=SURF2,
+               stroke=dim(ACC, .45) if win is not None else BORDER, r=8)
+
+
+@scr("82-ficha-competicao-chaves")
+def ficha_comp_chaves():
+    TBD = (None, "A definir")
+    R16 = [(("#7c3aed", "Bávaro FC"), ("#0e7490", "Inter Milão"), "4", "2", 0), (("#ca8a04", "Atlético Mirim"), ("#ca8a04", "Argental Juniors"), "3 (4)", "3 (3)", 0),
+           (("#dc2626", "Real Iberia"), ("#9333ea", "Fiorentia"), "5", "1", 0), (("#111827", "Juventa Turim"), ("#2563eb", "Porto Lusitano"), "2", "1", 0),
+           (("#dc2626", "Mancúnia Red"), ("#16a34a", "Celtic Alba"), "3", "0", 0), (("#1d4ed8", "Paris Sena"), ("#0891b2", "Ajax Batavo"), "1", "2", 1),
+           (("#15803d", "Sporting Lisa"), ("#b91c1c", "Galata Istan"), "2", "4", 1), (("#64748b", "Basel Suíço"), ("#64748b", "Dínamo Varsa"), "1", "1", None)]
+    QF = [(("#7c3aed", "Bávaro FC"), ("#ca8a04", "Atlético Mirim"), "1", "2", None), (("#dc2626", "Real Iberia"), ("#111827", "Juventa Turim"), None, None, None),
+          (("#dc2626", "Mancúnia Red"), ("#0891b2", "Ajax Batavo"), None, None, None), (("#b91c1c", "Galata Istan"), TBD, None, None, None)]
+    colw, gapx, top, step = 230, 62, 32, 68
+    items = []
+    heads = [("Oitavas", "ida 18/02 · volta 11/03"), ("Quartas", "ida 08/04 · volta 15/04"), ("Semifinal", "29/04 e 06/05"), ("Final", "29/05 · jogo único")]
+    for k, (h, s_) in enumerate(heads):
+        items.append((k * (colw + gapx), 0, row(Text(h, 13, 800), M(s_, 11), gap=8)))
+
+    def ys(n):
+        span = step * 8 / n
+        return [top + span * i + (span - step) / 2 for i in range(n)]
+    for k, (data, n) in enumerate([(R16, 8), (QF, 4), (None, 2), (None, 1)]):
+        x = k * (colw + gapx)
+        for i, y in enumerate(ys(n)):
+            if data:
+                a, b, ga, gb, win = data[i]
+                node = tie(a, b, ga, gb, win, None, colw)
+            else:
+                node = tie(TBD, TBD, w=colw)
+            items.append((x, y, node))
+            if k < 3:  # conector até o confronto da fase seguinte
+                ny = ys(n // 2)[i // 2]
+                items.append((x + colw, y + 29, Shape("rect", gapx / 2, 1.5, BORDER)))
+                if i % 2 == 0:
+                    items.append((x + colw + gapx / 2, y + 29, Shape("rect", 1.5, step * 8 / n, BORDER)))
+                    items.append((x + colw + gapx / 2, ny + 29, Shape("rect", gapx / 2, 1.5, BORDER)))
+    bracket = Abs(4 * colw + 3 * gapx, top + step * 8, items)
+    legend = row(Box(w=14, h=10, stroke=dim(ACC, .45), r=3), M("passou de fase", 12), M("·  placar agregado; (n) = pênaltis; quartas: placar da ida  ·  clique para ver os jogos", 12), hsp(),
+                 M("Atlético Mirim é o único brasileiro vivo", 12), gap=8, w="fill")
+    return screen("Competições", tabs(LC_TABS, 1), card(bracket, legend, gap=14, h="fill"), title="Liga dos Campeões", sub="Quartas de final · ida em 08/04", crumb=LC_CRUMB, gap=14)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     flt = sys.argv[1] if len(sys.argv) > 1 else ""

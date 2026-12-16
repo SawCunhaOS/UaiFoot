@@ -485,6 +485,8 @@ O protótipo em `Docs/prototipo-telas/` é a referência visual e de interação
 | 70 a 73 | confirmações: renovar contrato, pedir demissão, empréstimo bancário e recusar patrocínio |
 | 74 a 76 | ao vivo: disputa de pênaltis, revisão do VAR (75b com a decisão na faixa de avisos) e aba "Funções" da gaveta |
 | 77 a 79 | Novo jogo, passos 2 a 4: técnico, clube e resumo (mesma moldura do passo 1) |
+| 80 | comparar jogadores (atalho `X`), até 3 lado a lado |
+| 81 e 82 | ficha da competição com fases: fase de grupos e chave do mata-mata da Liga dos Campeões |
 | 50 a 56 | compacto 1000×620 |
 | 60 a 66 | celular 360×640 |
 
