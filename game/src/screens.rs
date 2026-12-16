@@ -2449,7 +2449,7 @@ fn wiz_coach(p: P, w: &crate::Wizard, f: &Fonts) {
             let color = if left == 0 { ui::ACCENT() } else { ui::WARN() };
             txt(p, &f.bold, 15.0, color, trf!("{} ponto(s) livres", left));
             if let Some(r) = w.reputation() {
-                let t = trf!("Reputação inicial: {},{}", r / 1000, (r % 1000) / 100);
+                let t = trf!("Reputação inicial: {}", ui::decimal(r, 3, 1));
                 pill(p, f, t, ui::INFO());
             }
         });
@@ -2664,7 +2664,7 @@ fn wiz_summary(p: P, w: &crate::Wizard, f: &Fonts) {
             p,
             f,
             tr!("Reputação inicial"),
-            trf!("{},{} de 10", r / 1000, (r % 1000) / 100),
+            trf!("{} de 10", ui::decimal(r, 3, 1)),
         ),
         None => txt(
             p,
@@ -4166,7 +4166,7 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
                 }
                 let media = v
                     .avg_rating_tenths
-                    .map_or("s/n".into(), |t| format!("{},{}", t / 10, t % 10));
+                    .map_or("s/n".into(), |t| ui::decimal(t, 1, 1));
                 kv(
                     p,
                     f,
@@ -5125,7 +5125,7 @@ fn career(p: P, g: &Game, f: &Fonts) {
         .with_children(|p| {
             overline(p, f, tr!("Reputação"));
             p.spawn(row(10)).with_children(|p| {
-                let r = format!("{},{}", rep / 1000, (rep % 1000) / 100);
+                let r = ui::decimal(rep, 3, 1);
                 txt(p, &f.mono, 40.0, ui::TEXT(), r);
                 label(p, f, tr!("de 10"));
             });
@@ -5286,11 +5286,7 @@ fn history_card(p: P, c: &Career, f: &Fonts) {
                     t.aproveitamento_bps / 100
                 );
                 if t.nota_media > 0 {
-                    linha += &trf!(
-                        " · nota {},{}",
-                        t.nota_media / 100,
-                        format!("{:02}", t.nota_media % 100)
-                    );
+                    linha += &trf!(" · nota {}", ui::decimal(t.nota_media, 2, 2));
                 }
                 if t.posicao_ranking > 0 {
                     linha += &trf!(" · {}º no ranking", t.posicao_ranking);
@@ -7143,7 +7139,7 @@ fn halftime(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
 
 /// Nota de 0 a 10 em meios pontos.
 fn stars(half: u8) -> String {
-    format!("{},{}", half / 2, if half % 2 == 1 { 5 } else { 0 })
+    ui::decimal(u16::from(half) * 5, 1, 1)
 }
 
 fn post_match(p: P, g: &Game, f: &Fonts) {
@@ -7305,7 +7301,7 @@ fn rating_item_name(k: uaifoot_engine::RatingItemKind) -> &'static str {
 fn signed_cents(c: i16) -> String {
     let sign = if c < 0 { '-' } else { '+' };
     let a = c.unsigned_abs();
-    format!("{sign}{},{:02}", a / 100, a % 100)
+    format!("{sign}{}", ui::decimal(a, 2, 2))
 }
 
 /// Uma linha de nota: nome (abre a ficha), selos e a nota, que abre o extrato.
@@ -7457,7 +7453,11 @@ fn season_end(p: P, g: &Game, f: &Fonts) {
                         &c.club_colors(b.club.id),
                         50.0,
                     );
-                    let grade = format!("{},{}", b.grade_whole, b.grade_decimal);
+                    let grade = ui::decimal(
+                        u16::from(b.grade_whole) * 10 + u16::from(b.grade_decimal),
+                        1,
+                        1,
+                    );
                     txt(p, &f.mono, 52.0, tone(b.grade_whole * 10), grade);
                 });
                 for k in &b.comment_keys {
@@ -7639,7 +7639,7 @@ fn coaches(p: P, g: &Game, f: &Fonts) {
                     let rep = if x.rep == 0 {
                         "—".into()
                     } else {
-                        format!("{},{}", x.rep / 1000, (x.rep % 1000) / 100)
+                        ui::decimal(x.rep, 3, 1)
                     };
                     let sal = if x.salary == 0 {
                         "—".into()

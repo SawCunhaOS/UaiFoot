@@ -694,11 +694,7 @@ pub fn my_club(p: P, g: &Game, f: &Fonts) {
             ),
             (
                 tr!("Fator casa"),
-                format!(
-                    "+{},{}%",
-                    (v.fator_casa_bps - 10_000) / 100,
-                    (v.fator_casa_bps % 100) / 10
-                ),
+                format!("+{}%", ui::decimal(v.fator_casa_bps - 10_000, 2, 1)),
                 ui::WARN(),
             ),
         ];

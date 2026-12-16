@@ -181,7 +181,7 @@ Nenhuma	None	Ninguna
 Apresentação (opcional, clique para digitar)	Introduction (optional, click to type)	Presentación (opcional, haz clic para escribir)
 Atributos (1 a 20, soma 30)	Attributes (1 to 20, sum 30)	Atributos (1 a 20, suma 30)
 {} ponto(s) livres	{} point(s) left	{} punto(s) libres
-Reputação inicial: {},{}	Starting reputation: {}.{}	Reputación inicial: {},{}
+Reputação inicial: {}	Starting reputation: {}	Reputación inicial: {}
 Opções	Options	Opciones
 Tudo aqui muda depois em Configurações, inclusive o VAR por competição.	Everything here can be changed later in Settings, including VAR by competition.	Todo aquí se cambia después en Ajustes, incluido el VAR por competición.
 Modo de jogo	Game mode	Modo de juego
@@ -212,7 +212,7 @@ Caos · autosave	Chaos · autosave	Caos · autoguardado
 Livre	Free	Libre
 Modo	Mode	Modo
 Reputação inicial	Starting reputation	Reputación inicial
-{},{} de 10	{}.{} of 10	{},{} de 10
+{} de 10	{} of 10	{} de 10
 Ficha incompleta: confira o nome e distribua os 30 pontos.	Incomplete profile: check the name and distribute the 30 points.	Ficha incompleta: revisa el nombre y distribuye los 30 puntos.
 Depois de começar, as propostas dos clubes chegam nos primeiros dias.	After you start, club offers arrive in the first few days.	Después de empezar, las ofertas de los clubes llegan en los primeros días.
 Divisão {} · {}	Division {} · {}	División {} · {}
@@ -433,7 +433,7 @@ Jogos na carreira	Career matches	Partidos en la carrera
 Títulos na carreira	Career titles	Títulos en la carrera
 Prêmios na carreira	Career awards	Premios en la carrera
 Década de {} · {} jogos · {}% · {} título(s)	{}s · {} matches · {}% · {} title(s)	Década de {} · {} partidos · {}% · {} título(s)
- · nota {},{}	 · rating {}.{}	 · nota {},{}
+ · nota {}	 · rating {}	 · nota {}
  · {}º no ranking	 · #{} in the ranking	 · {}.º en el ranking
 Títulos: {}	Titles: {}	Títulos: {}
 Prêmios: {}	Awards: {}	Premios: {}

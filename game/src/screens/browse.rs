@@ -685,7 +685,7 @@ pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
                 format!("{}º", v.posicao)
             };
             kv(p, f, tr!("Ranking nacional"), pos);
-            let rep = format!("{},{}", v.reputacao / 1000, (v.reputacao % 1000) / 100);
+            let rep = ui::decimal(v.reputacao, 3, 1);
             kv(p, f, tr!("Reputação"), rep);
             kv(p, f, tr!("Tática"), v.tatica.to_string());
             kv(
@@ -713,7 +713,7 @@ pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
                 let vp = d.vitorias_ponderadas;
                 let cols = [
                     (d.temporada.to_string(), 0.0),
-                    (format!("{},{:03}", vp / 1000, (vp % 1000).abs()), 170.0),
+                    (ui::decimal(vp, 3, 3), 170.0),
                     (d.titulos.to_string(), 80.0),
                     (d.acessos.to_string(), 80.0),
                     (d.superacoes.to_string(), 100.0),

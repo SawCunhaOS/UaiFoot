@@ -1020,6 +1020,32 @@ pub fn toggle_chip(
     });
 }
 
+/// O formatador decimal unico (D7): `v / 10^scale` com `places` casas,
+/// virgula decimal (ponto em ingles) e truncado, como o motor arredonda. `decimal(7850, 3, 1)`
+/// e "7,8"; `decimal(-500, 3, 3)` e "-0,500".
+pub fn decimal(v: impl Into<i64>, scale: u32, places: u32) -> String {
+    let v: i64 = v.into();
+    let sign = if v < 0 { "-" } else { "" };
+    let a = v.unsigned_abs();
+    let unit = 10u64.pow(scale);
+    let (int, frac) = (a / unit, a % unit);
+    if places == 0 {
+        return format!("{sign}{int}");
+    }
+    // as casas pedidas, cortando (ou completando) a fracao de `scale` digitos
+    let frac = if places <= scale {
+        frac / 10u64.pow(scale - places)
+    } else {
+        frac * 10u64.pow(places - scale)
+    };
+    let sep = if crate::i18n::lang() == crate::i18n::Lang::En {
+        '.'
+    } else {
+        ','
+    };
+    format!("{sign}{int}{sep}{frac:0w$}", w = places as usize)
+}
+
 /// `MoneyCents` em reais, curto: "R$ 270,9 mil".
 pub fn money(cents: i64) -> String {
     money_short(cents, false)
@@ -1061,6 +1087,15 @@ fn money_short(cents: i64, feed: bool) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn decimal_usa_virgula_e_trunca() {
+        assert_eq!(super::decimal(7850, 3, 1), "7,8");
+        assert_eq!(super::decimal(-500, 3, 3), "-0,500");
+        assert_eq!(super::decimal(73, 1, 1), "7,3");
+        assert_eq!(super::decimal(150, 2, 2), "1,50");
+        assert_eq!(super::decimal(7, 0, 1), "7,0");
+    }
+
     #[test]
     fn iniciais_repetidas_ganham_terceira_letra() {
         use super::{initials, letters_for};
