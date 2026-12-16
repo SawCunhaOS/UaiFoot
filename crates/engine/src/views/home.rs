@@ -156,7 +156,9 @@ pub struct BestOfferDto {
 }
 
 /// V3: a melhor proposta de patrocinio pendente (o maior fixo do contrato
-/// inteiro), para o "Aceitar a melhor" das Decisoes pendentes.
+/// inteiro), para o "Aceitar a melhor" das Decisoes pendentes. Cada cota tem
+/// varias ofertas abertas; esta e sempre a melhor da sua cota, a que o
+/// `PedidoClube::ResponderPatrocinio` da cota atinge.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct BestSponsorshipDto {
@@ -168,7 +170,7 @@ pub struct BestSponsorshipDto {
     pub months: u8,
     /// `AAAA-MM-DD`.
     pub deadline: String,
-    /// Propostas de patrocinio pendentes, esta inclusa.
+    /// Ofertas de patrocinio pendentes de todas as cotas, esta inclusa.
     pub offers_count: u32,
 }
 
@@ -554,16 +556,20 @@ fn best_offer(state: &SimState) -> Option<BestOfferDto> {
     })
 }
 
-/// V3: a proposta de patrocinio de maior fixo total (mensal vezes meses).
+/// V3: a proposta de patrocinio de maior fixo total (mensal vezes meses):
+/// a melhor entre as melhores de cada cota (empate: a primeira cota).
 fn best_sponsorship(world: &World, club: ClubId) -> Option<BestSponsorshipDto> {
     use uaifoot_core::gestao::patrocinio;
     let p = patrocinio::do_clube(world, club);
-    let o = p.ofertas.iter().max_by_key(|o| {
-        (
-            o.termos.mensal.0.saturating_mul(i64::from(o.termos.meses)),
-            std::cmp::Reverse(o.termos.cota),
-        )
-    })?;
+    let o = patrocinio::Cota::ALL
+        .into_iter()
+        .filter_map(|c| p.oferta(c))
+        .max_by_key(|o| {
+            (
+                patrocinio::valor_total(&o.termos),
+                std::cmp::Reverse(o.termos.cota),
+            )
+        })?;
     Some(BestSponsorshipDto {
         cota_index: u8::try_from(o.termos.cota.indice()).unwrap_or(0),
         brand: patrocinio::nome_marca(o.termos.cota, o.termos.marca),
@@ -1048,10 +1054,16 @@ mod tests {
             prazo: w.data,
         };
         // 30 x 24 = 720 vence 40 x 12 = 480
-        let ofertas = vec![oferta(Cota::Master, 40, 12), oferta(Cota::Material, 30, 24)];
+        // varias ofertas por cota: todas contam, so a melhor de cada concorre
+        let ofertas = vec![
+            oferta(Cota::Master, 40, 12),
+            oferta(Cota::Material, 30, 24),
+            oferta(Cota::Material, 20, 24),
+        ];
         w.gestao.patrocinios.entry(ClubId(0)).or_default().ofertas = ofertas;
         let b = best_sponsorship(&w, ClubId(0)).ok_or("sem proposta")?;
-        assert_eq!((b.cota_index, b.months, b.offers_count), (1, 24, 2));
+        assert_eq!((b.cota_index, b.months, b.offers_count), (1, 24, 3));
+        assert_eq!(b.monthly.0, 30);
         Ok(())
     }
 
