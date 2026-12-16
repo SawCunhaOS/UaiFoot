@@ -120,34 +120,81 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         advancing_overlay(p, g, f, a);
     }
     if let Some((msg, left)) = &g.toast {
-        let error = left.is_infinite();
-        p.spawn((
-            Toast,
+        toast(p, g, f, msg, left.is_infinite());
+    }
+}
+
+/// O retorno de uma acao (D4, prancha 40): canto inferior direito, acima de
+/// qualquer modal, com o icone (✓ sucesso, ! erro) e, quando ha, a acao
+/// "Desfazer" ou "Tentar de novo". Clicar no corpo fecha.
+fn toast(p: P, g: &Game, f: &Fonts, msg: &str, error: bool) {
+    let c = if error { ui::DANGER() } else { ui::ACCENT() };
+    p.spawn((
+        Toast,
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: px(if g.phone { 66 } else { 24 }),
+            right: px(if g.phone { 8 } else { 24 }),
+            left: if g.phone { px(8) } else { Val::Auto },
+            width: if g.phone { Val::Auto } else { px(420) },
+            padding: UiRect::axes(px(14), px(12)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(10)),
+            align_items: AlignItems::Center,
+            column_gap: px(10),
+            ..default()
+        },
+        BackgroundColor(ui::SUBTLE()),
+        BorderColor::all(c.with_alpha(0.5)),
+        BoxShadow::new(Color::BLACK.with_alpha(0.35), px(0), px(6), px(0), px(14)),
+        GlobalZIndex(40),
+        bevy::picking::hover::Hovered::default(),
+        Action::Dismiss,
+    ))
+    .with_children(|t| {
+        t.spawn((
             Node {
-                position_type: PositionType::Absolute,
-                bottom: px(if g.phone { 66 } else { 52 }),
-                right: px(if g.phone { 8 } else { 24 }),
-                left: if g.phone { px(8) } else { Val::Auto },
-                max_width: px(520),
-                padding: UiRect::all(px(14)),
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(10)),
+                width: px(22),
+                height: px(22),
+                flex_shrink: 0.0,
+                border: UiRect::all(px(1.5)),
+                border_radius: BorderRadius::all(px(11)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(ui::ELEVATED()),
-            BorderColor::all(if error { ui::DANGER() } else { ui::ACCENT() }),
-            GlobalZIndex(10),
-            Action::Dismiss,
+            BackgroundColor(c.with_alpha(0.2)),
+            BorderColor::all(c),
         ))
+        .with_children(|i| txt(i, &f.mono, 12.0, c, if error { "!" } else { "✓" }));
+        t.spawn(Node {
+            flex_grow: 1.0,
+            ..col(2)
+        })
         .with_children(|t| {
-            t.spawn(col(4)).with_children(|t| {
-                body(t, f, msg.clone());
-                if error {
-                    label(t, f, tr!("Clique para fechar"));
-                }
-            });
+            txt(t, &f.bold, 14.0, ui::TEXT(), msg);
+            if error && g.toast_action.is_none() {
+                txt(t, &f.regular, 12.0, ui::MUTED(), tr!("Clique para fechar"));
+            }
         });
-    }
+        if let Some((label, action)) = &g.toast_action {
+            t.spawn((
+                Node {
+                    padding: UiRect::axes(px(6), px(4)),
+                    border_radius: BorderRadius::all(px(6)),
+                    ..default()
+                },
+                BackgroundColor(Color::NONE),
+                ui::BtnStyle {
+                    idle: Color::NONE,
+                    hover: ui::ELEVATED(),
+                },
+                bevy::picking::hover::Hovered::default(),
+                action.clone(),
+            ))
+            .with_children(|b| txt(b, &f.bold, 13.0, ui::ACCENT(), *label));
+        }
+    });
 }
 
 fn centered<'a>(p: &'a mut ChildSpawnerCommands<'_>) -> EntityCommands<'a> {
@@ -1003,7 +1050,14 @@ fn topbar(p: P, g: &Game, f: &Fonts) {
         });
         p.spawn(row(10)).with_children(|p| {
             let space = Some((KeyCode::Space, tr!("Espaço")));
+            // C7: o "+1 dia" fica a vista, desabilitado com o motivo, quando o
+            // dia nao pode virar (pre-jogo, jogo do dia, fim da temporada)
+            let day_off = |p: P, why: &str| {
+                let hint = Some("D");
+                ui::button_off(p, f, Kind::Secondary, tr!("+1 dia"), hint, why, "");
+            };
             if blocking > 0 && g.screen != Screen::Inbox {
+                day_off(p, tr!("Responda as decisões pendentes antes"));
                 let t = trf!("Decisões pendentes ({})", blocking);
                 button(p, f, Kind::Warn, &t, Action::Go(Screen::Inbox), space);
             } else if g.screen == Screen::PreMatch
@@ -1017,6 +1071,7 @@ fn topbar(p: P, g: &Game, f: &Fonts) {
                 // trava de escalacao: o motor recusaria o apito
                 lineup::blocked_button(p, f, tr!("Apito inicial"), &why);
             } else if g.screen == Screen::PreMatch {
+                day_off(p, tr!("Dia de jogo: comece a partida"));
                 button(
                     p,
                     f,
@@ -1026,9 +1081,11 @@ fn topbar(p: P, g: &Game, f: &Fonts) {
                     space,
                 );
             } else if c.pre_match().shown().flatten().is_some() {
+                day_off(p, tr!("Dia de jogo: comece a partida"));
                 let go = Action::Go(Screen::PreMatch);
                 button(p, f, Kind::Primary, tr!("Ir para o jogo"), go, space);
             } else if g.screen == Screen::SeasonEnd {
+                day_off(p, tr!("A temporada acabou"));
                 button(
                     p,
                     f,
@@ -1038,6 +1095,7 @@ fn topbar(p: P, g: &Game, f: &Fonts) {
                     space,
                 );
             } else if g.auto {
+                day_off(p, tr!("O avanço já está rodando"));
                 button(
                     p,
                     f,
@@ -1906,7 +1964,7 @@ fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
         .zip(&nomes)
         .map(|(c, n)| (c.id, n.as_str(), w.ativos.contains(&c.id)))
         .collect();
-    chips(p, f, &items, |v, _| Action::WizPais(v));
+    toggles(p, f, &items, |v, _| Action::WizPais(v));
     let limite = crate::Wizard::limite_paises();
     if w.ativos.len() > limite {
         txt(
@@ -1945,7 +2003,7 @@ fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
         .zip(&nomes)
         .map(|((g, _), n)| (*g, n.as_str(), !w.desligados.contains(g)))
         .collect();
-    chips(p, f, &items, |v, _| Action::WizGrupo(v));
+    toggles(p, f, &items, |v, _| Action::WizGrupo(v));
 }
 
 /// FR-51: o nome do grupo de competicoes no assistente.
@@ -3133,27 +3191,20 @@ fn inbox(p: P, g: &Game, f: &Fonts) {
     let is_pending = |i: &&InboxItemDto| i.status == InboxStatusDto::Pending;
     let pending_n = items.iter().filter(is_pending).count();
     let urgent_n = items.iter().filter(is_pending).filter(|i| i.urgent).count();
-    p.spawn(row(8)).with_children(|p| {
-        for (t, name, n) in [
-            (0, tr!("Todas"), items.len()),
-            (1, tr!("Pendentes"), pending_n),
-            (2, tr!("Urgentes"), urgent_n),
-        ] {
-            let kind = if g.inbox_tab == t {
-                Kind::ChipOn
-            } else {
-                Kind::Chip
-            };
-            button(
-                p,
-                f,
-                kind,
-                &format!("{name} ({n})"),
-                Action::InboxTab(t),
-                None,
-            );
-        }
-    });
+    // D5: filtro da lista e segmentado
+    let tabs: Vec<(String, u8)> = [
+        (0, tr!("Todas"), items.len()),
+        (1, tr!("Pendentes"), pending_n),
+        (2, tr!("Urgentes"), urgent_n),
+    ]
+    .into_iter()
+    .map(|(t, name, n)| (format!("{name} {n}"), t))
+    .collect();
+    let items_seg: Vec<_> = tabs
+        .iter()
+        .map(|(s, t)| (s.as_str(), Action::InboxTab(*t), g.inbox_tab == *t))
+        .collect();
+    ui::segmented(p, f, &items_seg);
     gestao::sponsor_offers(p, g, f);
     // levas de proposta em que o tecnico assinou com alguem
     let signed: Vec<String> = items
@@ -3914,41 +3965,24 @@ fn squad(p: P, g: &Game, f: &Fonts) {
         let go = Action::Go(Screen::Tactics);
         button(p, f, Kind::Secondary, tr!("Ir para Tática"), go, None);
     });
-    p.spawn(row(8)).with_children(|p| {
-        let k = |on| if on { Kind::ChipOn } else { Kind::Chip };
-        let pro = trf!("Profissionais ({})", v.professionals.len());
-        button(
+    // D5: os dois filtros do elenco sao segmentados
+    p.spawn(row(10)).with_children(|p| {
+        let pro = trf!("Profissionais {}", v.professionals.len());
+        let base = trf!("Sub-21 {}", v.youth.len());
+        ui::segmented(
             p,
             f,
-            k(!g.squad_youth),
-            &pro,
-            Action::SquadYouth(false),
-            None,
+            &[
+                (&pro, Action::SquadYouth(false), !g.squad_youth),
+                (&base, Action::SquadYouth(true), g.squad_youth),
+            ],
         );
-        let base = trf!("Base Sub-21 ({})", v.youth.len());
-        button(
-            p,
-            f,
-            k(g.squad_youth),
-            &base,
-            Action::SquadYouth(true),
-            None,
-        );
-        p.spawn(cell(18.0));
-        for (i, name) in [tr!("Todas"), tr!("GOL"), tr!("DEF"), tr!("MEI"), tr!("ATA")]
-            .iter()
-            .enumerate()
-        {
-            let i = i as u8;
-            button(
-                p,
-                f,
-                k(g.squad_filter == i),
-                name,
-                Action::SquadFilter(i),
-                None,
-            );
-        }
+        let names = [tr!("Todas"), tr!("GOL"), tr!("DEF"), tr!("MEI"), tr!("ATA")];
+        let items: Vec<_> = (0u8..)
+            .zip(names)
+            .map(|(i, n)| (n, Action::SquadFilter(i), g.squad_filter == i))
+            .collect();
+        ui::segmented(p, f, &items);
     });
     p.spawn(row(10)).with_children(|p| {
         filter_box(p, g, f, tr!("Filtrar por nome ou posição"));
@@ -4154,6 +4188,21 @@ fn chips<T: Clone>(p: P, f: &Fonts, items: &[(T, &str, bool)], act: impl Fn(T, b
     });
 }
 
+/// Opcoes liga/desliga (varias ao mesmo tempo), com o chip de ✓ (D9). Para
+/// escolher uma entre varias fica o [`chips`].
+fn toggles<T: Clone>(p: P, f: &Fonts, items: &[(T, &str, bool)], act: impl Fn(T, bool) -> Action) {
+    p.spawn(Node {
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(6),
+        ..row(6)
+    })
+    .with_children(|p| {
+        for (v, name, on) in items {
+            ui::toggle_chip(p, f, name, *on, act(v.clone(), *on));
+        }
+    });
+}
+
 fn tactics(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let Some(t) = c.tactics().shown() else { return };
@@ -4276,7 +4325,7 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                 .iter()
                 .map(|(dto, name)| (*dto, *name, panel.styles.contains(dto)))
                 .collect();
-            chips(p, f, &st, |style, on| {
+            toggles(p, f, &st, |style, on| {
                 Action::Tactic(TacticChangeDto::Estilo { style, active: !on })
             });
             overline(p, f, tr!("Funções-chave"));
@@ -4573,17 +4622,13 @@ fn table(p: P, g: &Game, f: &Fonts) {
         return;
     }
     let tab = g.comp_tab.min(tables.len() - 1);
-    p.spawn(Node {
-        flex_wrap: FlexWrap::Wrap,
-        row_gap: px(8),
-        ..row(8)
-    })
-    .with_children(|p| {
-        for (i, (name, ..)) in tables.iter().enumerate() {
-            let kind = if i == tab { Kind::ChipOn } else { Kind::Chip };
-            button(p, f, kind, name, Action::CompTab(i), None);
-        }
-    });
+    // D5: cada competicao e uma vista: abas sublinhadas
+    let items: Vec<_> = tables
+        .iter()
+        .enumerate()
+        .map(|(i, (name, ..))| (name.as_str(), Action::CompTab(i), i == tab))
+        .collect();
+    ui::tabs(p, f, &items);
     let (name, rows, scorers, assists) = &tables[tab];
     p.spawn(row(10)).with_children(|p| {
         filter_box(p, g, f, tr!("Filtrar por clube"));

@@ -784,13 +784,12 @@ fn busca(p: P, g: &Game, c: &Career, f: &Fonts) {
     label(
         p,
         f,
-        trf!(
-            "{} atleta(s) nos filtros; os {} mais fortes abaixo. Clique no nome para a ficha.",
-            total,
-            linhas.len()
-        ),
+        tr!("Os mais fortes primeiro. Clique no nome para a ficha."),
     );
+    let shown = linhas.len();
     tabela(p, g, c, f, linhas);
+    // D2: a lista e cortada nos mais fortes; o rodape diz quanto falta
+    ui::showing(p, f, shown, total);
 }
 
 fn etapa(e: Etapa) -> String {
@@ -1155,31 +1154,19 @@ pub fn contratacoes(p: P, g: &Game, f: &Fonts) {
     let observados = w.gestao.observados.len();
     let props = v::propostas_view(w).len();
     let leiloes_n = w.mercado.leiloes.len();
-    p.spawn(Node {
-        flex_wrap: FlexWrap::Wrap,
-        row_gap: px(6),
-        ..row(8)
-    })
-    .with_children(|p| {
-        for (i, t) in [
-            tr!("Busca").to_owned(),
-            trf!("Observados ({})", observados),
-            trf!("Propostas ({})", props),
-            tr!("Central de contratos").to_owned(),
-            trf!("Leilão ({})", leiloes_n),
-        ]
-        .iter()
-        .enumerate()
-        {
-            let i = i as u8;
-            let kind = if g.mkt_tab == i {
-                Kind::ChipOn
-            } else {
-                Kind::Chip
-            };
-            button(p, f, kind, t, Action::MktTab(i), None);
-        }
-    });
+    // D5: Busca, Observados... sao vistas: abas sublinhadas
+    let nomes = [
+        tr!("Busca").to_owned(),
+        trf!("Observados {}", observados),
+        trf!("Propostas {}", props),
+        tr!("Central de contratos").to_owned(),
+        trf!("Leilão {}", leiloes_n),
+    ];
+    let items: Vec<_> = (0u8..)
+        .zip(&nomes)
+        .map(|(i, t)| (t.as_str(), Action::MktTab(i), g.mkt_tab == i))
+        .collect();
+    ui::tabs(p, f, &items);
     match g.mkt_tab {
         1 => {
             let linhas = v::observados_view(w);

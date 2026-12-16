@@ -543,6 +543,8 @@ pub struct Advancing {
 }
 
 const ADV_DAYS: usize = 30;
+/// Quanto o toast de sucesso fica na tela (prancha 40: 5 s).
+const TOAST_SECS: f32 = 5.0;
 /// Quanto o modal fica na tela depois que o avanco para.
 const ADV_LINGER: f32 = 1.2;
 
@@ -555,6 +557,9 @@ pub struct Game {
     pub auto: bool,
     pub live: LiveState,
     pub toast: Option<(String, f32)>,
+    /// A acao do toast (D4): "Desfazer" depois de um sucesso que tem volta,
+    /// "Tentar de novo" depois de um erro de disco. Some com o toast.
+    pub toast_action: Option<(&'static str, Action)>,
     pub quit: bool,
     pub has_save: bool,
     pub wizard: Wizard,
@@ -701,6 +706,7 @@ impl Game {
             competition: None,
             history: Vec::new(),
             advancing: None,
+            toast_action: None,
             compare: Vec::new(),
             peneira: Vec::new(),
             focus: None,
@@ -736,6 +742,7 @@ impl Game {
 
     /// Erro nao some sozinho: fica ate a proxima acao do jogador.
     fn fail(&mut self, e: String) {
+        self.toast_action = None;
         self.auto = false;
         self.advancing = None;
         self.toast = Some((e, f32::INFINITY));
@@ -782,7 +789,9 @@ impl Game {
 
     /// Aviso curto de que a acao deu certo.
     fn ok(&mut self, msg: impl Into<String>) {
-        self.toast = Some((msg.into(), 2.5));
+        self.toast_action = None;
+        // prancha 40: o toast some em 5 s (ou fica enquanto o mouse estiver em cima)
+        self.toast = Some((msg.into(), TOAST_SECS));
         self.dirty = true;
     }
 
@@ -930,7 +939,23 @@ impl Game {
     fn handle(&mut self, a: Action) {
         let before = self.place();
         let back = matches!(a, Action::Back);
+        // D4: erro de disco oferece "Tentar de novo" com a mesma acao
+        let retry = matches!(
+            a,
+            Action::Save
+                | Action::SaveAndExit
+                | Action::ExportSave(_)
+                | Action::LoadSave(_)
+                | Action::Continue
+                | Action::ImportSaves
+        )
+        .then(|| a.clone());
         self.act(a);
+        if let Some(r) = retry
+            && self.toast.as_ref().is_some_and(|t| t.1.is_infinite())
+        {
+            self.toast_action = Some((tr!("Tentar de novo"), r));
+        }
         let now = self.place();
         if back || now == before {
             return;
@@ -948,6 +973,7 @@ impl Game {
 
     fn act(&mut self, a: Action) {
         self.dirty = true;
+        self.toast_action = None;
         if self.toast.as_ref().is_some_and(|t| t.1.is_infinite()) {
             self.toast = None;
         }
@@ -1599,12 +1625,19 @@ impl Game {
                     }
                     Pc::ResponderConvite { .. } => tr!("Resposta ao convite enviada."),
                 };
+                // marcar ou desmarcar o observado se desfaz com o mesmo pedido
+                let undo = matches!(pedido, Pc::AlternarObservado { .. })
+                    .then(|| Action::Clube(pedido.clone()));
                 if let Some(c) = &mut self.career {
                     let r = c
                         .session
                         .send(uaifoot_engine::UserCommand::Clube(pedido))
                         .map_err(|e| e.to_string());
+                    let ok_now = r.is_ok();
                     self.done(r, ok);
+                    if ok_now && let Some(u) = undo {
+                        self.toast_action = Some((tr!("Desfazer"), u));
+                    }
                 }
             }
             Action::Mercado(pedido) => {
@@ -1915,7 +1948,10 @@ fn main() {
                 play_live,
                 |mut g: ResMut<Game>| g.bf_poll(),
                 rebuild,
-                ui::hover_buttons,
+                ui::button_states,
+                ui::hand_cursor,
+                ui::scrollbars,
+                ui::show_tips,
                 animate,
                 quit,
             )
@@ -2141,6 +2177,7 @@ fn focus_nav(
         &bevy::ui::UiGlobalTransform,
         &InheritedVisibility,
         Option<&Hotkey>,
+        Has<ui::Disabled>,
     )>,
     outlined: Query<Entity, With<Outline>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
@@ -2152,16 +2189,17 @@ fn focus_nav(
     let full = Vec2::new(win.physical_width() as f32, win.physical_height() as f32);
     let mut list: Vec<_> = nodes
         .iter()
-        .filter(|(_, a, n, _, v, _)| {
+        .filter(|(_, a, n, _, v, _, off)| {
             let s = n.size();
             v.get()
                 && s.x > 1.0
                 && s.y > 1.0
-                && !matches!(a, Action::Noop)
+                // o desabilitado recebe o foco para mostrar o motivo (D3)
+                && (*off || !matches!(a, Action::Noop))
                 // fundos de dialogo ocupam a tela toda: nao sao alvo
                 && (s.x < full.x * 0.8 || s.y < full.y * 0.8)
         })
-        .map(|(e, a, n, t, _, _)| {
+        .map(|(e, a, n, t, ..)| {
             let top_left = t.translation - n.size() / 2.0;
             (
                 (top_left.y / 8.0).round() as i32,
@@ -2174,7 +2212,7 @@ fn focus_nav(
     list.sort_by_key(|(y, x, _, _)| (*y, *x));
     let tab_bound = nodes
         .iter()
-        .any(|(.., h)| h.is_some_and(|h| h.0 == KeyCode::Tab));
+        .any(|(.., h, _)| h.is_some_and(|h| h.0 == KeyCode::Tab));
     let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let tab = keys.just_pressed(KeyCode::Tab) && !tab_bound;
     let next = (tab && !shift) || keys.just_pressed(KeyCode::ArrowDown);
@@ -2210,7 +2248,8 @@ fn focus_nav(
     if let Some(e) = target {
         commands
             .entity(e)
-            .insert(Outline::new(px(3), px(2), ui::WARN()));
+            // D3: anel `ACCENT` de 2 px com 2 px de afastamento
+            .insert(Outline::new(px(2), px(2), ui::ACCENT()));
     }
 }
 
@@ -2358,7 +2397,10 @@ fn animate(
     mut game: ResMut<Game>,
     mut ball: Query<&mut Node, (With<Ball>, Without<GoalFlash>)>,
     mut flash: Query<(&mut Node, &mut BackgroundColor), (With<GoalFlash>, Without<Ball>)>,
-    mut toast: Query<&mut Node, (With<Toast>, Without<Ball>, Without<GoalFlash>)>,
+    mut toast: Query<
+        (&mut Node, &bevy::picking::hover::Hovered),
+        (With<Toast>, Without<Ball>, Without<GoalFlash>),
+    >,
     mut discs: Query<(&Disc, &mut Node), (Without<Toast>, Without<Ball>, Without<GoalFlash>)>,
     mut confetti: Query<
         (&Confetti, &mut Node),
@@ -2450,11 +2492,16 @@ fn animate(
             g.dirty = true;
         }
     }
-    if let Some((_, left)) = &mut g.toast {
+    // o toast nao some enquanto o mouse estiver em cima (prancha 40)
+    let held = toast.iter().any(|(_, h)| h.get());
+    if let Some((_, left)) = &mut g.toast
+        && !held
+    {
         *left -= dt;
         if *left <= 0.0 {
             g.toast = None;
-            for mut n in &mut toast {
+            g.toast_action = None;
+            for (mut n, _) in &mut toast {
                 n.display = Display::None;
             }
         }
