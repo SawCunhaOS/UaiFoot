@@ -5843,6 +5843,8 @@ pub fn follow_ball(g: &mut Game) {
                 g.live.banner = Some((t, color, 2.5));
             }
             g.live.goal_side = side;
+            let own = e.kind == "golContraMarcado";
+            g.live.goal_by = e.player_name.clone().map(|n| (n, e.minute, own));
             g.live.kickoff = Some((1 - side, 2.6));
         } else if e.kind == "cartaoVermelho"
             && side_of(&m, e) == Some(user_side)
@@ -6062,10 +6064,14 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
             for (side, kit) in [(0, &hc), (1, &ac)] {
                 let (fill, edge) = (ui::hex(&kit.0), ui::hex(&kit.1));
                 for (idx, pos) in pt.pos[side].iter().enumerate() {
-                    let (bg, ink) = if pt.is_keeper((side, idx)) {
-                        (ui::WARN(), Color::BLACK)
+                    // B5: goleiro cinza-claro (#d1d5db) com contorno duplo na cor
+                    // do time; o amarelo confundia com o cartao
+                    let keeper = pt.is_keeper((side, idx));
+                    let (bg, ink, ring) = if keeper {
+                        let gk = ui::hex("#d1d5db");
+                        (gk, Color::BLACK, fill)
                     } else {
-                        (fill, ui::ink_on(fill))
+                        (fill, ui::ink_on(fill), edge)
                     };
                     let gone = pt.gone.contains(&(side, idx));
                     let num = pt.label[side].get(idx).cloned().unwrap_or_default();
@@ -6086,8 +6092,9 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
                             ..default()
                         },
                         BackgroundColor(bg),
-                        BorderColor::all(edge),
+                        BorderColor::all(ring),
                     ))
+                    .insert_if(Outline::new(px(1.5), px(1.5), ring), || keeper)
                     .with_children(|p| {
                         txt(p, &f.bold, 10.0, ink, num);
                         // amarelo: o cartao no canto do disco (cor e forma)
@@ -6170,20 +6177,6 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
                     BackgroundColor(color),
                 ));
             }
-            p.spawn(col(8))
-                .insert(Node {
-                    align_items: AlignItems::Center,
-                    ..col(8)
-                })
-                .with_children(|p| {
-                    p.spawn((
-                        Text::new(tr!("GOL!")),
-                        TextFont::from(f.display.clone()).with_font_size(FontSize::Px(110.0)),
-                        TextColor(ui::ink_on(goal_color)),
-                    ));
-                    let enter = Some((KeyCode::Enter, tr!("Enter")));
-                    button(p, f, Kind::Secondary, tr!("Pular"), Action::SkipGoal, enter);
-                });
         });
         if let Some((t, color, _)) = &g.live.banner {
             p.spawn((
@@ -6416,6 +6409,9 @@ fn live(p: P, g: &Game, f: &Fonts) {
     if g.live.halftime {
         halftime(p, g, f, &m);
     }
+    if g.live.goal_flash > 0.0 {
+        goal_modal(p, g, c, f, &m);
+    }
     // lesao, expulsao, intervalo ou a troca pedida: a mesma tela com o campo
     if let Some(t) = team {
         if let Some(player) = g.live.injury {
@@ -6424,6 +6420,145 @@ fn live(p: P, g: &Game, f: &Fonts) {
             lineup::live_board(p, g, f, t, out);
         }
     }
+}
+
+/// O modal do gol (A1, telas 33 e 33b): "GOL!" (ou "GOL do <adversario>"),
+/// o placar com os escudos, quem marcou, a contagem de 3 s ate o jogo seguir
+/// e Esperar / Substituir ou Ajustar tatica / Continuar. Some sozinho quando a
+/// contagem acaba.
+fn goal_modal(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
+    let u = &m.user_match;
+    let (home, away) = (&u.home, &u.away);
+    let scorer = if g.live.goal_side == 0 { home } else { away };
+    let ours = scorer.is_user;
+    let acc = if ours {
+        ui::ACCENT()
+    } else {
+        ui::hex(&c.club_colors(scorer.club.id).0)
+    };
+    overlay(p).with_children(|p| {
+        sized_card(
+            p,
+            Node {
+                width: px(600),
+                max_width: Val::Percent(96.0),
+                padding: UiRect::all(px(28)),
+                row_gap: px(18),
+                border: UiRect::all(px(2)),
+                align_items: AlignItems::Stretch,
+                ..card_node()
+            },
+        )
+        .insert((BorderColor::all(acc.with_alpha(0.6)), modal_shadow()))
+        .with_children(|p| {
+            let (title, size) = if ours {
+                (tr!("GOL!").to_owned(), 64.0)
+            } else {
+                (trf!("GOL do {}", scorer.club.name), 40.0)
+            };
+            p.spawn(Node {
+                justify_content: JustifyContent::Center,
+                ..row(0)
+            })
+            .with_children(|p| {
+                txt(p, &f.display, size, acc, title);
+            });
+            p.spawn(Node {
+                justify_content: JustifyContent::Center,
+                ..row(22)
+            })
+            .with_children(|p| {
+                crest(
+                    p,
+                    f,
+                    &home.club.name,
+                    Some(home.club.id),
+                    &c.club_colors(home.club.id),
+                    40.0,
+                );
+                txt(p, &f.display, 40.0, ui::TEXT(), home.goals.to_string());
+                txt(p, &f.regular, 22.0, ui::MUTED(), "×");
+                txt(p, &f.display, 40.0, ui::TEXT(), away.goals.to_string());
+                crest(
+                    p,
+                    f,
+                    &away.club.name,
+                    Some(away.club.id),
+                    &c.club_colors(away.club.id),
+                    40.0,
+                );
+            });
+            if let Some((name, minute, own)) = &g.live.goal_by {
+                p.spawn((
+                    Node {
+                        padding: UiRect::all(px(14)),
+                        border_radius: BorderRadius::all(px(10)),
+                        ..col(4)
+                    },
+                    BackgroundColor(ui::ELEVATED()),
+                ))
+                .with_children(|p| {
+                    txt(p, &f.bold, 18.0, ui::TEXT(), name.clone());
+                    let mut t = minute.map(|m| format!("{m}'")).unwrap_or_default();
+                    if *own {
+                        t = format!("{t} · {}", tr!("gol contra"));
+                    }
+                    txt(p, &f.regular, 13.0, ui::MUTED(), t);
+                });
+            }
+            p.spawn(col(8)).with_children(|p| {
+                p.spawn(spaced(10)).with_children(|p| {
+                    p.spawn(row(8)).with_children(|p| {
+                        pill(p, f, tr!("Pausa curta"), ui::INFO());
+                        let left = g.live.goal_flash.ceil() as u8;
+                        let t = trf!("o jogo continua em {} s", left);
+                        txt(p, &f.regular, 13.0, ui::TEXT(), t);
+                    });
+                    let t = tr!("muda em Configurações › Pausar a partida em");
+                    txt(p, &f.regular, 12.0, ui::MUTED(), t);
+                });
+                let done = 100.0 * (1.0 - g.live.goal_flash / GOAL_PAUSE);
+                ui::meter(p, done.clamp(0.0, 100.0) as u8, ui::INFO());
+            });
+            p.spawn(Node {
+                flex_wrap: FlexWrap::Wrap,
+                row_gap: px(8),
+                ..row(10)
+            })
+            .with_children(|p| {
+                let esc = Some((KeyCode::Escape, tr!("Esc")));
+                button(p, f, Kind::Ghost, tr!("Esperar"), Action::HoldGoal, esc);
+                p.spawn(Node {
+                    flex_grow: 1.0,
+                    ..default()
+                });
+                if ours {
+                    let t = Some((KeyCode::KeyT, "T"));
+                    button(
+                        p,
+                        f,
+                        Kind::Secondary,
+                        tr!("Substituir"),
+                        Action::OpenSubs,
+                        t,
+                    );
+                } else {
+                    // a tatica do ao vivo fica na propria tela: o jogo espera nela
+                    let a = Some((KeyCode::KeyA, "A"));
+                    button(
+                        p,
+                        f,
+                        Kind::Secondary,
+                        tr!("Ajustar tática"),
+                        Action::HoldGoal,
+                        a,
+                    );
+                }
+                let sp = Some((KeyCode::Space, tr!("Espaço")));
+                button(p, f, Kind::Primary, tr!("Continuar"), Action::SkipGoal, sp);
+            });
+        });
+    });
 }
 
 fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
@@ -6653,7 +6788,7 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
             let (t, k) = if g.live.more_formations {
                 (tr!("Menos"), Kind::ChipOn)
             } else {
-                (tr!("Outras ···"), Kind::Ghost)
+                (tr!("Outras ···"), Kind::Chip)
             };
             let fk = Some((KeyCode::KeyF, "F"));
             button(p, f, k, t, Action::MoreFormations, fk);

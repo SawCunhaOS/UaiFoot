@@ -220,6 +220,8 @@ pub enum Action {
     Clube(uaifoot_core::PedidoClube),
     /// Pula a comemoracao do gol e o jogo segue.
     SkipGoal,
+    /// Modal do gol (tela 33): "Esperar" fecha o modal e deixa o jogo pausado.
+    HoldGoal,
     /// Uma troca da escalacao indicada pelo auxiliar (sai, entra e, no
     /// remanejamento, o titular que desce para a vaga de quem sai).
     SwapLineup(u32, u32, Option<u32>),
@@ -502,6 +504,8 @@ pub struct LiveState {
     /// Segundos restantes do "GOL!" na tela e o lado que marcou (0 casa, 1 fora).
     pub goal_flash: f32,
     pub goal_side: usize,
+    /// Quem marcou o ultimo gol, o minuto e se foi contra (modal da tela 33).
+    pub goal_by: Option<(String, Option<u8>, bool)>,
     /// Nome do expulso do usuario: a tela de troca abre para reorganizar.
     pub red: Option<String>,
     /// Faixa de um lance relevante (FR-49): texto, cor e segundos restantes.
@@ -1092,7 +1096,8 @@ impl Game {
             | Action::LiveFormation(..)
             | Action::LiveTaker(..)
             | Action::LiveTab(..)
-            | Action::SkipGoal => self.act_live(a),
+            | Action::SkipGoal
+            | Action::HoldGoal => self.act_live(a),
             Action::Dismiss => {
                 if self.advancing.take().is_some() {
                     self.auto = false;
@@ -1785,12 +1790,18 @@ impl Game {
                     Some(None)
                 };
                 self.live.red = None;
+                // "Substituir" do modal do gol: o modal da lugar a troca
+                self.live.goal_flash = 0.0;
                 if !self.live.halftime {
                     self.live.paused = self.live.subs.is_some();
                 }
             }
             Action::PickOut(id) => self.live.subs = Some(Some(id)),
             Action::SkipGoal => self.live.goal_flash = 0.0,
+            Action::HoldGoal => {
+                self.live.goal_flash = 0.0;
+                self.live.paused = true;
+            }
             Action::StartMatch => {
                 self.live = LiveState::new(self.prefs.speed);
                 self.live.pitch = self
@@ -2249,7 +2260,8 @@ fn focus_nav(
         Option<&Hotkey>,
         Has<ui::Disabled>,
     )>,
-    outlined: Query<Entity, With<Outline>>,
+    // so o anel do foco: o contorno do goleiro (B5) nao tem `Action`
+    outlined: Query<Entity, (With<Outline>, With<Action>)>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     parents: Query<&ChildOf>,
     modals: Query<(), With<screens::Modal>>,
@@ -2538,7 +2550,12 @@ fn animate(
         }
     }
     if l.goal_flash > 0.0 {
+        let before = l.goal_flash.ceil();
         l.goal_flash = (l.goal_flash - dt).max(0.0);
+        // o modal do gol conta os segundos e some no fim (tela 33)
+        if l.goal_flash.ceil() != before {
+            g.dirty = true;
+        }
     }
     // confete: cada papel cai do topo numa coluna propria, balancando
     let since = screens::GOAL_PAUSE - l.goal_flash;
