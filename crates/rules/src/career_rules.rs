@@ -619,6 +619,10 @@ pub struct OfertasRules {
     pub empregado_folga_reputacao: u16,
     /// Confianca minima da diretoria para sequer ouvir um pedido de renovacao.
     pub renovacao_confianca_min: u8,
+    /// Ruido sorteado (`0..=ruido_escore`) somado ao escore de cada clube na
+    /// leva de propostas, por seed e data: sem ele a leva era so a ordem do
+    /// escore, e o mesmo punhado de clubes voltava a cada demissao.
+    pub ruido_escore: u16,
 }
 
 impl Default for OfertasRules {
@@ -684,6 +688,9 @@ impl Default for OfertasRules {
             desconto_multa_bps: 2_000,
             empregado_folga_reputacao: 1_500,
             renovacao_confianca_min: 50,
+            // da ordem do bonus de estado natal mais o de pais: embaralha os
+            // degraus vizinhos do escore sem trazer a divisao errada
+            ruido_escore: 2_000,
         }
     }
 }

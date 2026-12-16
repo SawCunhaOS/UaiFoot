@@ -2,6 +2,7 @@
 //! inteiro; so `apply` grava o que estes comandos pedem.
 
 use std::cmp::Reverse;
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 use uaifoot_rules::{FaixaDivisao, OfertasRules, PlayStyle};
@@ -731,6 +732,14 @@ fn nova_leva(
     let Some(ficha) = coach.ficha.as_ref() else {
         return Ok(Vec::new());
     };
+    // historico: clube que ja fez proposta ao usuario vai para o fim da fila,
+    // e uma nova leva (outra demissao, outra data) traz clubes novos enquanto
+    // houver elegiveis
+    let ja_ofertou: BTreeSet<ClubId> = world
+        .inbox
+        .iter()
+        .filter_map(|(_, i)| i.proposta.map(|p| p.clube))
+        .collect();
     let mut candidatos = Vec::new();
     for (id, clube) in world.clubes.iter() {
         if clube.selecao.is_some() || world.clubes_estrangeiros.contains(&id) {
@@ -766,8 +775,8 @@ fn nova_leva(
             .copied()
             .unwrap_or(ficha.estilo);
         let origem = bonus_de_origem(world, r, ficha, clube);
-        let pontos = escore(r, coach.reputacao, ficha, perfil, divisao, f, origem);
-        let mut desempate = SeedTree::stream(
+        // o sorteio do dia: ruido do escore e desempate
+        let mut sorteio = SeedTree::stream(
             seed,
             SystemTag::Carreira,
             PROPOSITO_DESEMPATE,
@@ -775,9 +784,18 @@ fn nova_leva(
             id.0,
             None,
         );
-        candidatos.push((Reverse(pontos), desempate.next_u32(), id, divisao, f));
+        let ruido = i64::from(sorteio.below(u32::from(r.ruido_escore) + 1)?);
+        let pontos = escore(r, coach.reputacao, ficha, perfil, divisao, f, origem) + ruido;
+        candidatos.push((
+            ja_ofertou.contains(&id),
+            Reverse(pontos),
+            sorteio.next_u32(),
+            id,
+            divisao,
+            f,
+        ));
     }
-    candidatos.sort_by_key(|&(p, d, id, ..)| (p, d, id));
+    candidatos.sort_by_key(|&(h, p, d, id, ..)| (h, p, d, id));
     let faixa_n = u32::from(r.propostas_max.saturating_sub(r.propostas_min)) + 1;
     let n = u32::from(r.propostas_min)
         + SeedTree::stream(
@@ -790,7 +808,7 @@ fn nova_leva(
         )
         .below(faixa_n)?;
     let mut comandos = Vec::new();
-    for (tmp, (_, _, clube, divisao, f)) in (0..).zip(candidatos.into_iter().take(n as usize)) {
+    for (tmp, (_, _, _, clube, divisao, f)) in (0..).zip(candidatos.into_iter().take(n as usize)) {
         let faixa_d = u32::from(r.duracao_max.saturating_sub(r.duracao_min)) + 1;
         let duracao = r.duracao_min
             + u8::try_from(
