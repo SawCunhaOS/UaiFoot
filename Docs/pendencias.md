@@ -363,6 +363,10 @@ As frentes S, V e U já entraram (`80cac56`, `f5d38a0`, `3ddcef0`). Falta a T. O
 
 **Como rodar:** T1 a T6 e T8/T9 mexem no core e na engine, então vão em sequência numa worktree. A T7 só mexe no `game/` e pode ir em paralelo numa segunda worktree, criada da mesma base. A junção é T7 → resto; se o T4 ou o T8 mudarem o formato, o `FORMAT_VERSION` sobe uma vez na junção.
 
+#### Frente T2 feita (16/12/2026): a frente T está concluída
+
+Juntada em `1547575`. `uaifoot bench --pack brasfoot-bra.uaipack --check-budgets` passa 3 vezes seguidas com o padrão de 75% das threads (18): dia cheio 49–51 ms, temporada 9,5–9,7 s, RSS 396–406 MiB (conferido de novo na junção: 50 ms, 9,7 s, 406 MiB). Com 1 thread: 135 ms e 13,7 s. `--wasm --check-budgets`: 134 ms, 13,6 s, 188 MiB. Dourados e golden saves iguais em todo commit. Corrigidos os 3 problemas do `9a25493` (cópia nas ações do usuário, volta ao último save se o replay falhar com `EngineError::DesfazerPeloSave`, teste `erro_com_log_cheio_devolve_o_estado_de_antes`); `threads_do_motor()` com 75% no `game/` e na CLI; `lembrar` fora do `Mutex`; T3; ordenação por chave (`memmove` 16,9% → 7,3%); T9 no `MercadoDia` e no `Treinos`. O item do `JanelasDoDia` já era montado uma vez por dia (leitura errada do diff). Falta: `Box` nas variantes grandes do `Command` (~7%); T10, porque o pior dia ainda leva ~49 ms com 18 threads (acima de 2 quadros), mas o p95 não foi medido.
+
 #### Validação da worktree da frente T (16/12/2026)
 
 A worktree `.claude/worktrees/agent-aec6250b12a4dad41` (branch `worktree-agent-aec6250b12a4dad41`, 7 commits sobre `3ddcef0`, sem nada pendente) foi conferida contra o plano acima. `./scripts/gates.sh` passa com o toolchain 1.100.1: fmt, clippy, 783 testes, 362 no core sem `parallel` e 40 no `game`. **Ainda não foi juntada.**
