@@ -258,7 +258,9 @@ pub fn convert_to_pack(
             profissionais.push(convert_player(
                 p,
                 forca,
-                &player_id(p.tid, player_seq, &mut used_tids),
+                &p.id_fonte
+                    .clone()
+                    .unwrap_or_else(|| player_id(p.tid, player_seq, &mut used_tids)),
                 p_pais,
                 base_year,
                 false,
@@ -275,7 +277,9 @@ pub fn convert_to_pack(
             juniores.push(convert_player(
                 p,
                 forca,
-                &player_id(p.tid, player_seq, &mut used_tids),
+                &p.id_fonte
+                    .clone()
+                    .unwrap_or_else(|| player_id(p.tid, player_seq, &mut used_tids)),
                 p_pais,
                 base_year,
                 true,
@@ -329,8 +333,9 @@ pub fn convert_to_pack(
                 .flatten(),
             regiao: None,
             rivais: Vec::new(),
-            // o `.ban` do Brasfoot nao traz fundacao nem titulos
-            fundacao: None,
+            // o `.ban` do Brasfoot nao traz fundacao nem titulos; os dados
+            // reais trazem a fundacao
+            fundacao: team.fundacao,
             titulos: Vec::new(),
         };
         files.insert(
@@ -672,6 +677,9 @@ fn confederacao_brasfoot(code: &str) -> Option<Confederation> {
 /// (log2 dos clubes mais as divisoes configuradas). Muitos clubes em varias
 /// divisoes indicam um futebol mais forte.
 fn country_strength(dataset: &BrasfootDataset, pais: i32) -> i32 {
+    if let Some(f) = dataset.countries.get(&pais).and_then(|c| c.forca) {
+        return f.clamp(0, 10);
+    }
     let clubes = dataset.teams.iter().filter(|t| t.pais == pais).count();
     let log = i32::try_from(clubes.checked_ilog2().unwrap_or(0)).unwrap_or(0);
     let divisoes = dataset
@@ -730,7 +738,10 @@ fn jogador_de(p: &BfPlayer, base_ovr: i32, id: &str, pais: String, base_year: u1
     let caracteristicas = map_traits(p.posicao, p.cr1, p.cr2);
     let atributos = synthesize_attributes(base_ovr, p.posicao, p.cr1, p.cr2, p.hash);
     let potencial = compute_potential(base_ovr, p.idade, p.estrela, p.top_mundial, p.hash);
-    let nascimento = synthesize_birthdate(base_year, p.idade, p.hash, id);
+    let nascimento = p
+        .nascimento
+        .clone()
+        .unwrap_or_else(|| synthesize_birthdate(base_year, p.idade, p.hash, id));
 
     Jogador {
         id: id.to_owned(),
@@ -1058,6 +1069,7 @@ fn ensure_squad_quotas(
                 cr2: if bf_pos == 0 { 0 } else { 12 },
                 hash: i32::try_from((*player_seq % 10) + 1).unwrap_or(5),
                 tid: 0,
+                ..BfPlayer::default()
             };
             profissionais.push(gerar(&synth, *player_seq, false));
             added += 1;
@@ -1079,6 +1091,7 @@ fn ensure_squad_quotas(
             cr2: 12,
             hash: i32::try_from((*player_seq % 10) + 1).unwrap_or(5),
             tid: 0,
+            ..BfPlayer::default()
         };
         profissionais.push(gerar(&synth, *player_seq, false));
         added += 1;
@@ -1101,6 +1114,7 @@ fn ensure_squad_quotas(
             cr2: if pos == 0 { 0 } else { 11 },
             hash: i32::try_from((*player_seq % 10) + 1).unwrap_or(5),
             tid: 0,
+            ..BfPlayer::default()
         };
         juniores.push(gerar(&synth, *player_seq, true));
         added += 1;

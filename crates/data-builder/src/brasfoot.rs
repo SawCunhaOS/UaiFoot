@@ -9,7 +9,7 @@ use anyhow::{Context, Result};
 
 use crate::java_ser::{JObject, JValue, parse_stream};
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct BfPlayer {
     pub nome: String,
     pub pais: i32,
@@ -29,6 +29,10 @@ pub struct BfPlayer {
     pub hash: i32,
     /// Id estavel do jogador na base; `0` = sem id.
     pub tid: i32,
+    /// Id ja pronto no pack (dados reais: `wd<QID>`); tem precedencia sobre `tid`.
+    pub id_fonte: Option<String>,
+    /// Data de nascimento real `AAAA-MM-DD`; sem ela, sai sintetizada da idade.
+    pub nascimento: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -53,6 +57,8 @@ pub struct BfTeam {
     pub vid: i32,
     pub jogadores: Vec<BfPlayer>,
     pub juniores: Vec<BfPlayer>,
+    /// Ano de fundacao (o `.ban` nao traz; os dados reais sim).
+    pub fundacao: Option<u16>,
 }
 
 /// Uma divisao do `.cfg` (`est.ConfigLigaType`): os 23 campos do arquivo.
@@ -108,6 +114,9 @@ pub struct BfCountry {
     pub code: String,
     pub nome: String,
     pub ligas: Vec<BfLeagueConfig>,
+    /// Forca do pais `0..=10` fixada pela fonte; `None` = estimada pela
+    /// piramide (`convert::country_strength`).
+    pub forca: Option<i32>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -268,6 +277,7 @@ fn load_countries(
                     code,
                     nome,
                     ligas,
+                    forca: None,
                 },
             );
         }
@@ -412,6 +422,7 @@ fn parse_team(bytes: &[u8], fallback_ref: &str) -> Result<BfTeam> {
         vid: obj.i32_field("vid"),
         jogadores,
         juniores,
+        fundacao: None,
     })
 }
 
@@ -442,6 +453,7 @@ fn parse_player(obj: &JObject) -> BfPlayer {
         cr2: obj.i32_field("h"),
         hash: obj.i32_field("hash").clamp(0, 100),
         tid: obj.i32_field("tid"),
+        ..BfPlayer::default()
     }
 }
 
