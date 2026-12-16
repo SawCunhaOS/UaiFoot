@@ -5,13 +5,15 @@
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use uaifoot_core::career::metas::competicoes_do_clube;
 use uaifoot_core::rules::{StageDef, ZoneKind};
 use uaifoot_core::{
-    BoardPressureState, ClubId, Contract, Date, EmployerKind, FaseId, Fixture, GameEvent,
-    GameEventKind, MatchId, SimState, World,
+    AlvoMeta, BoardPressureState, ClubId, CompetitionId, Contract, Date, EmployerKind, EstadoMeta,
+    FaseId, Fixture, GameEvent, GameEventKind, InboxItemId, MatchId, Meta, SimState, World,
+    situacao_metas, situacao_na_competicao,
 };
 
-use crate::dto::{Escudo, EscudoCores, PadraoVisual, event_kind_to_key, format_date};
+use crate::dto::{Escudo, EscudoCores, MoneyCents, PadraoVisual, event_kind_to_key, format_date};
 use crate::views::competitions::{chave_premio, nome_clube, nome_premiado};
 use crate::views::league_table_view;
 
@@ -68,6 +70,130 @@ pub struct ConfidenceSummary {
     pub board: u8,
     pub fans: u8,
     pub goal: Option<ShortGoalDto>,
+    /// K4/V8: a da diretoria 7 dias atras (a seta e o "+2 na semana" saem da
+    /// diferenca); `None` sem historico.
+    pub board_week_ago: Option<u8>,
+    /// K4/V8: a da torcida 7 dias atras.
+    pub fans_week_ago: Option<u8>,
+}
+
+/// K5/V8: o estado de uma meta.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum GoalStateDto {
+    OnTrack,
+    AtRisk,
+    Achieved,
+    Failed,
+}
+
+/// K5/V8: o que a meta mede.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum GoalKindDto {
+    /// Terminar ate a colocacao `target`; `current` e a colocacao hoje.
+    Position,
+    /// Passar de `target` fases ou confrontos; `current` e quantos ja passou.
+    Advances,
+}
+
+/// K5/V8: a meta da temporada numa competicao.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CompetitionGoalDto {
+    pub competition_id: u32,
+    pub competition: String,
+    pub kind: GoalKindDto,
+    pub target: u16,
+    pub current: Option<u16>,
+    /// A da divisao, que a avaliacao do fim da temporada usa.
+    pub main: bool,
+    pub state: GoalStateDto,
+}
+
+/// K5/V8: a meta da folha mensal contra o teto do orcamento.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WageGoalDto {
+    pub current: MoneyCents,
+    pub cap: MoneyCents,
+    pub state: GoalStateDto,
+}
+
+/// V3: uma competicao em que o clube esta na temporada.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeCompetitionDto {
+    pub competition_id: u32,
+    pub name: String,
+    /// Indice da fase mais adiantada em que o clube entrou (`0` = primeira).
+    pub phase: u16,
+    pub phase_count: u16,
+    /// A fase e de mata-mata (sem tabela).
+    pub knockout: bool,
+    /// Colocacao na liga ou no grupo; `None` no mata-mata.
+    pub position: Option<u16>,
+    /// Clubes na liga ou no grupo.
+    pub total: u16,
+    pub eliminated: bool,
+    pub next_match: Option<NextMatchSummary>,
+}
+
+/// V3: a melhor proposta recebida por um atleta do clube, para o "Aceitar a
+/// melhor" das Decisoes pendentes.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BestOfferDto {
+    pub item_id: u32,
+    /// A opcao que aceita (`InboxActionDto::action_id`).
+    pub accept_action_id: u8,
+    pub player_id: u32,
+    pub player: String,
+    pub buyer: HomeClubDto,
+    pub value: MoneyCents,
+    /// Propostas recebidas pendentes, esta inclusa.
+    pub offers_count: u32,
+}
+
+/// V3: a melhor proposta de patrocinio pendente (o maior fixo do contrato
+/// inteiro), para o "Aceitar a melhor" das Decisoes pendentes.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BestSponsorshipDto {
+    /// Indice em `Cota::ALL` (master, material, secundaria, naming rights):
+    /// o `PedidoClube::ResponderPatrocinio` leva a cota.
+    pub cota_index: u8,
+    pub brand: String,
+    pub monthly: MoneyCents,
+    pub months: u8,
+    /// `AAAA-MM-DD`.
+    pub deadline: String,
+    /// Propostas de patrocinio pendentes, esta inclusa.
+    pub offers_count: u32,
+}
+
+/// V3: o que o aviso do time diz do atleta.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum TeamAlertKindDto {
+    /// Um amarelo da suspensao.
+    HangingYellow,
+    /// `amount` = jogos a cumprir.
+    Suspended,
+    /// `amount` = dias para sarar.
+    Injured,
+    /// Condicao abaixo da de rodizio; `amount` = condicao.
+    Tired,
+}
+
+/// V3: um aviso do time (pendurado, suspenso, lesionado, cansado).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamAlertDto {
+    pub player_id: u32,
+    pub player: String,
+    pub kind: TeamAlertKindDto,
+    pub amount: u16,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
@@ -132,6 +258,19 @@ pub struct HomeView {
     pub confidence: Option<ConfidenceSummary>,
     pub main_standings: Option<MiniStandingsView>,
     pub feed: Vec<FeedItemDto>,
+    /// V3: as competicoes em disputa, a principal primeiro.
+    pub competitions: Vec<HomeCompetitionDto>,
+    /// V3: a melhor proposta pendente por um atleta do clube.
+    pub best_offer: Option<BestOfferDto>,
+    /// V3: a melhor proposta de patrocinio pendente.
+    pub best_sponsorship: Option<BestSponsorshipDto>,
+    /// V3: avisos do time, por gravidade (suspenso, lesionado, pendurado,
+    /// cansado) e nome.
+    pub team_alerts: Vec<TeamAlertDto>,
+    /// K5/V8: metas da temporada por competicao, a principal primeiro.
+    pub goals: Vec<CompetitionGoalDto>,
+    /// K5/V8: a meta da folha.
+    pub wage_goal: Option<WageGoalDto>,
 }
 
 fn escudo(state: &SimState, club: ClubId) -> Escudo {
@@ -202,8 +341,14 @@ pub(crate) fn proxima_partida(world: &World, club: ClubId) -> Option<(MatchId, &
 }
 
 fn next_match(state: &SimState, club: ClubId) -> Option<NextMatchSummary> {
+    let (id, _) = proxima_partida(&state.world, club)?;
+    match_summary(state, club, id)
+}
+
+/// O resumo da partida `id` do ponto de vista do `club`.
+fn match_summary(state: &SimState, club: ClubId, id: MatchId) -> Option<NextMatchSummary> {
     let world = &state.world;
-    let (id, f) = proxima_partida(world, club)?;
+    let f = world.partidas.get(id).ok()?;
     let home = f.mandante == club;
     let opponent = if home { f.visitante } else { f.mandante };
     let stadium = estadio(world, f.mandante);
@@ -258,7 +403,222 @@ pub(crate) fn confidence(c: &Contract) -> ConfidenceSummary {
             min_points,
             games_remaining,
         }),
+        board_week_ago: None,
+        fans_week_ago: None,
     }
+}
+
+/// [`confidence`] com a de 7 dias atras (K4/V8).
+fn confidence_com_semana(world: &World, c: &Contract) -> ConfidenceSummary {
+    let semana = uaifoot_core::confianca_ha_uma_semana(world, c.id);
+    ConfidenceSummary {
+        board_week_ago: semana.map(|s| s.0),
+        fans_week_ago: semana.map(|s| s.1),
+        ..confidence(c)
+    }
+}
+
+fn goal_state(e: EstadoMeta) -> GoalStateDto {
+    match e {
+        EstadoMeta::NoCaminho => GoalStateDto::OnTrack,
+        EstadoMeta::EmRisco => GoalStateDto::AtRisk,
+        EstadoMeta::Cumprida => GoalStateDto::Achieved,
+        EstadoMeta::Falhou => GoalStateDto::Failed,
+    }
+}
+
+/// K5/V8: as metas de competicao e a da folha.
+fn goals(state: &SimState) -> (Vec<CompetitionGoalDto>, Option<WageGoalDto>) {
+    let world = &state.world;
+    let mut out = Vec::new();
+    let mut folha = None;
+    for s in situacao_metas(world, state.opcoes_fixas.seed) {
+        match s.meta {
+            Meta::Competicao {
+                meta,
+                atual,
+                principal,
+            } => {
+                let (kind, target) = match meta.alvo {
+                    AlvoMeta::Posicao(p) => (GoalKindDto::Position, u16::from(p)),
+                    AlvoMeta::Avancos(a) => (GoalKindDto::Advances, u16::from(a)),
+                };
+                out.push(CompetitionGoalDto {
+                    competition_id: meta.competicao.0,
+                    competition: nome_competicao(world, meta.competicao),
+                    kind,
+                    target,
+                    current: atual,
+                    main: principal,
+                    state: goal_state(s.estado),
+                });
+            }
+            Meta::Folha { atual, teto } => {
+                folha = Some(WageGoalDto {
+                    current: MoneyCents(atual.0),
+                    cap: MoneyCents(teto.0),
+                    state: goal_state(s.estado),
+                });
+            }
+        }
+    }
+    (out, folha)
+}
+
+fn nome_competicao(world: &World, c: CompetitionId) -> String {
+    world
+        .competicoes
+        .get(c)
+        .map(|k| k.def.nome.clone())
+        .unwrap_or_default()
+}
+
+/// V3: as competicoes do clube na temporada com a fase, a posicao e o
+/// proximo jogo de cada uma; a principal (a da mini-tabela) primeiro, depois
+/// pela data do proximo jogo.
+fn competitions(state: &SimState, club: ClubId) -> Vec<HomeCompetitionDto> {
+    let world = &state.world;
+    let principal = main_standings_fase(state, club).map(|f| f.competicao);
+    let mut out: Vec<(bool, Option<Date>, HomeCompetitionDto)> = competicoes_do_clube(world, club)
+        .into_iter()
+        .map(|c| {
+            let s = situacao_na_competicao(world, state.opcoes_fixas.seed, club, c);
+            let proxima = world
+                .partidas
+                .iter()
+                .filter(|(_, f)| {
+                    f.resultado.is_none()
+                        && f.data >= world.data
+                        && f.fase.is_some_and(|x| x.competicao == c)
+                        && (f.mandante == club || f.visitante == club)
+                })
+                .min_by_key(|(id, f)| (f.data, id.0));
+            let phase_count = world
+                .competicoes
+                .get(c)
+                .map_or(0, |k| u16::try_from(k.def.fases.len()).unwrap_or(u16::MAX));
+            let dto = HomeCompetitionDto {
+                competition_id: c.0,
+                name: nome_competicao(world, c),
+                phase: s.fase.map_or(0, |f| f.fase),
+                phase_count,
+                knockout: s.fase.is_some_and(|f| world.chaves.contains_key(&f)),
+                position: s.posicao,
+                total: s.total,
+                eliminated: s.eliminado,
+                next_match: proxima.and_then(|(id, _)| match_summary(state, club, id)),
+            };
+            (Some(c) != principal, proxima.map(|(_, f)| f.data), dto)
+        })
+        .collect();
+    // sem proximo jogo vai para o fim
+    out.sort_by_key(|(nao_principal, data, d)| {
+        (*nao_principal, data.is_none(), *data, d.competition_id)
+    });
+    out.into_iter().map(|(_, _, d)| d).collect()
+}
+
+/// V3: a proposta recebida pendente de maior valor por um atleta do clube.
+fn best_offer(state: &SimState) -> Option<BestOfferDto> {
+    use uaifoot_core::mercado::{Assunto, Fase};
+    let world = &state.world;
+    let recebidas: Vec<(InboxItemId, &uaifoot_core::mercado::Oferta)> = world
+        .mercado
+        .itens
+        .iter()
+        .filter(|(id, _)| {
+            world
+                .inbox
+                .get(**id)
+                .is_ok_and(|i| i.estado == uaifoot_core::InboxStatus::Pendente)
+        })
+        .filter_map(|(&id, a)| match a {
+            Assunto::Oferta {
+                oferta,
+                fase: Fase::Recebida,
+            } => Some((id, world.mercado.ofertas.get(oferta)?)),
+            _ => None,
+        })
+        .collect();
+    let &(item, o) = recebidas
+        .iter()
+        .max_by_key(|(id, o)| (o.valor, std::cmp::Reverse(id.0)))?;
+    Some(BestOfferDto {
+        item_id: item.0,
+        accept_action_id: uaifoot_core::OPCAO_ACEITAR.0,
+        player_id: o.jogador.0,
+        player: super::match_live::nome_jogador(world, o.jogador),
+        buyer: club_dto(state, o.comprador),
+        value: MoneyCents(o.valor.0),
+        offers_count: u32::try_from(recebidas.len()).unwrap_or(u32::MAX),
+    })
+}
+
+/// V3: a proposta de patrocinio de maior fixo total (mensal vezes meses).
+fn best_sponsorship(world: &World, club: ClubId) -> Option<BestSponsorshipDto> {
+    use uaifoot_core::gestao::patrocinio;
+    let p = patrocinio::do_clube(world, club);
+    let o = p.ofertas.iter().max_by_key(|o| {
+        (
+            o.termos.mensal.0.saturating_mul(i64::from(o.termos.meses)),
+            std::cmp::Reverse(o.termos.cota),
+        )
+    })?;
+    Some(BestSponsorshipDto {
+        cota_index: u8::try_from(o.termos.cota.indice()).unwrap_or(0),
+        brand: patrocinio::nome_marca(o.termos.cota, o.termos.marca),
+        monthly: MoneyCents(o.termos.mensal.0),
+        months: o.termos.meses,
+        deadline: format_date(o.prazo),
+        offers_count: u32::try_from(p.ofertas.len()).unwrap_or(u32::MAX),
+    })
+}
+
+/// V3: os avisos do elenco profissional: suspensos, lesionados, pendurados e
+/// cansados (abaixo da condicao de rodizio).
+fn team_alerts(world: &World, club: ClubId) -> Vec<TeamAlertDto> {
+    let Ok(c) = world.clubes.get(club) else {
+        return Vec::new();
+    };
+    let regras = world
+        .regras
+        .get("padrao")
+        .or_else(|| world.regras.values().next());
+    let limite = regras.map_or(0, |r| r.leis.amarelos_suspensao);
+    let rodizio = regras.map_or(0, |r| r.tatica.condicao_rodizio);
+    let mut out: Vec<TeamAlertDto> = c
+        .profissionais
+        .iter()
+        .filter_map(|&id| {
+            let p = world.jogadores.get(id).ok()?;
+            let e = &p.estado;
+            let (kind, amount) = if e.suspensao > 0 {
+                (TeamAlertKindDto::Suspended, u16::from(e.suspensao))
+            } else if e.lesao > 0 {
+                (TeamAlertKindDto::Injured, e.lesao)
+            } else if limite > 0 && e.amarelos + 1 == limite {
+                (TeamAlertKindDto::HangingYellow, u16::from(e.amarelos))
+            } else if e.condicao < rodizio {
+                (TeamAlertKindDto::Tired, u16::from(e.condicao))
+            } else {
+                return None;
+            };
+            Some(TeamAlertDto {
+                player_id: id.0,
+                player: super::match_live::nome_jogador(world, id),
+                kind,
+                amount,
+            })
+        })
+        .collect();
+    let ordem = |k: TeamAlertKindDto| match k {
+        TeamAlertKindDto::Suspended => 0,
+        TeamAlertKindDto::Injured => 1,
+        TeamAlertKindDto::HangingYellow => 2,
+        TeamAlertKindDto::Tired => 3,
+    };
+    out.sort_by(|a, b| (ordem(a.kind), &a.player).cmp(&(ordem(b.kind), &b.player)));
+    out
 }
 
 /// Primeira linha da janela de `MINI_ROWS` centrada em `idx`, sem sair da tabela.
@@ -276,16 +636,25 @@ fn zone_tone(z: ZoneKind) -> ZoneToneDto {
     }
 }
 
+/// A fase da mini-tabela: a primeira liga aberta (sem grupos) do clube.
 // ponytail: "principal" = a liga aberta de menor id de competicao em que o
 // clube joga; ranquear por divisao se um pack tiver estadual e nacional juntos
+fn main_standings_fase(state: &SimState, club: ClubId) -> Option<FaseId> {
+    let world = &state.world;
+    world
+        .ligas
+        .iter()
+        .find(|(fase, liga)| {
+            liga.clubes.contains(&club)
+                && !matches!(world.fase_def(**fase), Ok(StageDef::Groups(_)) | Err(_))
+        })
+        .map(|(f, _)| *f)
+}
+
 fn main_standings(state: &SimState, club: ClubId) -> Option<MiniStandingsView> {
     let world = &state.world;
-    state.world.ligas.iter().find_map(|(&fase, liga)| {
-        if !liga.clubes.contains(&club)
-            || matches!(world.fase_def(fase), Ok(StageDef::Groups(_)) | Err(_))
-        {
-            return None;
-        }
+    let fase = main_standings_fase(state, club)?;
+    {
         let table = league_table_view(state, fase).ok()?.tabela;
         let idx = table.iter().position(|r| r.clube == club)?;
         let start = mini_start(idx, table.len());
@@ -317,7 +686,7 @@ fn main_standings(state: &SimState, club: ClubId) -> Option<MiniStandingsView> {
             total: u16::try_from(table.len()).unwrap_or(u16::MAX),
             rows,
         })
-    })
+    }
 }
 
 /// `GolMarcado` -> `golMarcado`: a UI so conhece chaves `camelCase`.
@@ -463,6 +832,12 @@ pub fn home_view(state: Option<&SimState>) -> HomeView {
             confidence: None,
             main_standings: None,
             feed: Vec::new(),
+            competitions: Vec::new(),
+            best_offer: None,
+            best_sponsorship: None,
+            team_alerts: Vec::new(),
+            goals: Vec::new(),
+            wage_goal: None,
         };
     };
     let world = &state.world;
@@ -477,13 +852,20 @@ pub fn home_view(state: Option<&SimState>) -> HomeView {
         .take(FEED_LIMIT)
         .map(|e| feed_item(world, e))
         .collect();
+    let (metas, folha) = goals(state);
     HomeView {
         current_date: Some(format_date(world.data)),
         club: contrato.map(|(c, _)| club_dto(state, c)),
         next_match: contrato.and_then(|(c, _)| next_match(state, c)),
-        confidence: contrato.map(|(_, c)| confidence(&c)),
+        confidence: contrato.map(|(_, c)| confidence_com_semana(world, &c)),
         main_standings: contrato.and_then(|(c, _)| main_standings(state, c)),
         feed,
+        competitions: meu.map(|c| competitions(state, c)).unwrap_or_default(),
+        best_offer: meu.and(best_offer(state)),
+        best_sponsorship: meu.and_then(|c| best_sponsorship(world, c)),
+        team_alerts: meu.map(|c| team_alerts(world, c)).unwrap_or_default(),
+        goals: metas,
+        wage_goal: folha,
     }
 }
 
@@ -589,6 +971,87 @@ mod tests {
                 .results
                 .is_empty()
         );
+        Ok(())
+    }
+
+    #[test]
+    fn inicio_traz_competicoes_metas_avisos_e_confianca_da_semana()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use uaifoot_core::{Chave, Command, PlayerId, apply};
+        let mut session = crate::views::gestao::tests::jogo()?;
+        session.advance()?;
+        let mut state = session.sim_state().clone();
+        let w = &mut state.world;
+        // o pack minimo nao agenda a liga: uma chave dela com o clube 0
+        let (comp, _) = w.competicoes.iter().next().ok_or("sem competicao")?;
+        let fase = FaseId {
+            competicao: comp,
+            fase: 0,
+        };
+        let clubes: Vec<ClubId> = w.clubes.iter().map(|(k, _)| k).take(4).collect();
+        w.chaves.insert(
+            fase,
+            Chave {
+                temporada: w.season,
+                clubes,
+                rodadas: Vec::new(),
+            },
+        );
+        for c in uaifoot_core::career::metas::comandos_metas(w) {
+            apply(w, c)?;
+        }
+        let elenco = w.clubes.get(ClubId(0))?.profissionais.clone();
+        let suspenso: PlayerId = *elenco.first().ok_or("sem elenco")?;
+        w.jogadores.get_mut(suspenso)?.estado.suspensao = 2;
+        apply(w, Command::AdvanceDate)?;
+        let v = home_view(Some(&state));
+        let c = v.competitions.first().ok_or("sem competicao em disputa")?;
+        assert_eq!(
+            (c.competition_id, c.knockout, c.eliminated),
+            (comp.0, true, false)
+        );
+        let g = v.goals.first().ok_or("sem meta")?;
+        assert_eq!((g.competition_id, g.kind), (comp.0, GoalKindDto::Advances));
+        assert!(v.wage_goal.is_some());
+        assert!(
+            v.team_alerts
+                .first()
+                .is_some_and(|a| a.player_id == suspenso.0
+                    && a.kind == TeamAlertKindDto::Suspended
+                    && a.amount == 2)
+        );
+        // a amostra de ontem e a mais antiga do contrato: vale como a da semana
+        let conf = v.confidence.ok_or("sem confianca")?;
+        assert!(conf.board_week_ago.is_some() && conf.fans_week_ago.is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn melhor_patrocinio_e_o_de_maior_fixo_total() -> Result<(), Box<dyn std::error::Error>> {
+        use uaifoot_core::Money;
+        use uaifoot_core::gestao::patrocinio::{Cota, Oferta, Termos};
+        let mut w = crate::views::gestao::tests::jogo()?
+            .sim_state()
+            .world
+            .clone();
+        let oferta = |cota, mensal, meses| Oferta {
+            termos: Termos {
+                cota,
+                marca: 1,
+                mensal: Money(mensal),
+                meses,
+                meta_posicao: 4,
+                bonus: Money(0),
+                multa: Money(0),
+                divisao: 1,
+            },
+            prazo: w.data,
+        };
+        // 30 x 24 = 720 vence 40 x 12 = 480
+        let ofertas = vec![oferta(Cota::Master, 40, 12), oferta(Cota::Material, 30, 24)];
+        w.gestao.patrocinios.entry(ClubId(0)).or_default().ofertas = ofertas;
+        let b = best_sponsorship(&w, ClubId(0)).ok_or("sem proposta")?;
+        assert_eq!((b.cota_index, b.months, b.offers_count), (1, 24, 2));
         Ok(())
     }
 

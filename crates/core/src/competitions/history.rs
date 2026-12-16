@@ -22,6 +22,29 @@ pub struct SeasonArchive {
     /// No maximo [`TEMPORADAS_COMPLETAS`] temporadas encerradas.
     pub recent_seasons: BTreeMap<u16, FullSeasonHistory>,
     pub archived_seasons: BTreeMap<u16, SeasonSummary>,
+    /// K7 (auditoria 16/12, telas 31 e 45): o que o pack conta de cada clube
+    /// antes do inicio do save. Imutavel depois da criacao; a compactacao nao
+    /// o toca. So os clubes com algum dado entram.
+    #[serde(default)]
+    pub anteriores: BTreeMap<ClubId, HistoricoAnterior>,
+}
+
+/// K7: fundacao e titulos de um clube anteriores ao save, vindos do pack.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct HistoricoAnterior {
+    /// Ano de fundacao.
+    pub fundacao: Option<u16>,
+    /// Um por titulo, em ordem de `(temporada, competicao)`.
+    pub titulos: Vec<TituloAnterior>,
+}
+
+/// K7: um titulo anterior ao save.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub struct TituloAnterior {
+    pub temporada: u16,
+    /// O `id` da competicao no pack, quando ela existe nele; senao, o nome
+    /// que o pack deu (torneios extintos).
+    pub competicao: String,
 }
 
 /// Uma temporada completa: o resumo ja apurado no encerramento, mais as ligas e

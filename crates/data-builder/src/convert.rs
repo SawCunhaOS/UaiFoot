@@ -329,6 +329,9 @@ pub fn convert_to_pack(
                 .flatten(),
             regiao: None,
             rivais: Vec::new(),
+            // o `.ban` do Brasfoot nao traz fundacao nem titulos
+            fundacao: None,
+            titulos: Vec::new(),
         };
         files.insert(
             format!("clubes/{club_id}.json"),

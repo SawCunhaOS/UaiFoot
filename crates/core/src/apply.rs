@@ -138,6 +138,7 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
         }
         Command::Mercado(m) => crate::mercado::aplicar(world, m)?,
         Command::Gestao(g) => crate::gestao::aplicar(world, g)?,
+        Command::Carreira(c) => crate::career::painel::aplicar(world, c)?,
     }
     Ok(Applied::Nothing)
 }
@@ -785,6 +786,17 @@ fn check_user_command(
             crate::mercado::pedidos::validar(world, pedido)
         }
         UserCommand::AoVivo(_) => Err(FORA_DE_PARTIDA),
+        UserCommand::Carreira(pedido) => {
+            // as distribuicoes ja na fila gastam o mesmo saldo de pontos
+            let na_fila: Vec<[u8; 6]> = anteriores
+                .iter()
+                .filter_map(|c| match c {
+                    UserCommand::Carreira(p) => Some(p.pontos),
+                    _ => None,
+                })
+                .collect();
+            crate::career::painel::validar(world, &pedido.pontos, &na_fila)
+        }
         UserCommand::DefinirOpcao(opcao) => check_option(world, opcao),
         UserCommand::Responder {
             id,

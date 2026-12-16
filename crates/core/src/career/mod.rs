@@ -5,7 +5,9 @@ pub mod candidatura;
 pub mod confidence;
 pub mod experiencia;
 pub mod historico;
+pub mod metas;
 pub mod offers;
+pub mod painel;
 pub mod patrimonio;
 pub mod premios;
 pub mod profile;
@@ -17,12 +19,19 @@ pub use candidatura::{VagaAberta, candidatura, vagas_abertas};
 pub use confidence::{OPCAO_CIENTE, comandos_confianca};
 pub use experiencia::{Campanha, campanha, campanhas, comandos_evolucao};
 pub use historico::TemporadaCarreira;
+pub use metas::{
+    AlvoMeta, EstadoMeta, Meta, MetaCompeticao, MetasTemporada, SituacaoCompeticao, SituacaoMeta,
+    situacao_metas, situacao_na_competicao,
+};
 pub use offers::{
     Career, Contraoferta, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Proposta,
     ResignResult, comandos_carreira, contraproposta, data_fim, divisao_do_clube, faixa,
     multa_de_demissao, opcoes_da_proposta, remuneracao_anual, renovacao_aberta,
     request_contract_renewal, request_resignation, resignation, salario_de, termos_de,
     validar_vinculo,
+};
+pub use painel::{
+    AmostraConfianca, CarreiraUsuario, ComandoCarreira, PedidoCarreira, confianca_ha_uma_semana,
 };
 pub use patrimonio::{
     CursoLicenca, Lancamento, OrigemLancamento, Patrimonio, TaxaPendente, comandos_patrimonio,

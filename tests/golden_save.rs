@@ -381,6 +381,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 60 (frente K, Inicio e carreira): `Patrimonio::carreira`
+/// (`pontos_livres`, `pontos_ganhos`, `confianca`, `metas`),
+/// `DesempenhoTemporada::conquistas`, `SeasonArchive::anteriores` e a variante
+/// `UserCommand::Carreira`; a frente V2 entrou na mesma versao. O dourado e o
+/// hash da sessao com virada foram regenerados de proposito.
+///
 /// Versao 59 (frente P2, regras de posicao e tatica): `PlayerRulesDef`
 /// ganha `compatibilidade` e `perda_emergencia_bps`; `TaticaEmJogo` ganha
 /// `encaixe`, `estilos`, `posturas`, `postura` e `postura_base`; variante nova

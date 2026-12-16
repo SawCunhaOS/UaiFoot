@@ -219,6 +219,9 @@ impl System for UserCommands {
             UserCommand::Mercado(pedido) => {
                 crate::mercado::pedidos::comandos_do_pedido(world, pedido)
             }
+            UserCommand::Carreira(pedido) => {
+                crate::career::painel::comandos_do_pedido(world, pedido)
+            }
         });
         let dequeue = Command::Dequeue {
             quantidade: queue.len(),

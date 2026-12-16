@@ -46,6 +46,23 @@ pub struct CarreiraView {
     pub exclusividade_ativa: bool,
     pub pode_pedir_demissao: bool,
     pub pode_pedir_renovacao: bool,
+    /// K3/V9: pontos de atributo livres.
+    pub pontos_livres: u16,
+    /// K3/V9: pontos ganhos desde o inicio do save.
+    pub pontos_ganhos: u16,
+    /// K3/V9: o teto de cada atributo; o "+" para nele.
+    pub teto_atributo: u8,
+}
+
+/// K3/V9: confere o pedido do Aplicar da tela de Carreira, com os "+"
+/// acumulados na ordem de [`uaifoot_core::AtributosTecnico::lista`]: recusa o
+/// que passa do saldo livre ou do teto. O Desfazer e da tela, antes de mandar.
+pub fn pedido_distribuir_pontos(
+    world: &World,
+    pontos: [u8; 6],
+) -> Result<uaifoot_core::PedidoCarreira, CoreError> {
+    uaifoot_core::career::painel::validar(world, &pontos, &[])?;
+    Ok(uaifoot_core::PedidoCarreira { pontos })
 }
 
 /// Projecao pura do `World`; sem RNG nem mutacao.
@@ -94,6 +111,9 @@ pub fn carreira_view(world: &World) -> CarreiraView {
         pode_pedir_demissao: multa_saida.is_some(),
         pode_pedir_renovacao: multa_saida.is_some()
             && coach.is_some_and(|c| !renovacao_aberta(world, c)),
+        pontos_livres: world.patrimonio.carreira.pontos_livres,
+        pontos_ganhos: world.patrimonio.carreira.pontos_ganhos,
+        teto_atributo: world.regras_carreira().map_or(20, |r| r.evolucao.teto),
     }
 }
 
@@ -424,6 +444,34 @@ pub struct ClubOfferDto {
     /// `AAAA-MM-DD`.
     pub deadline: String,
     pub negotiable: bool,
+    /// V11 (E25): o salario anual medio dos tecnicos empregados em clubes da
+    /// mesma divisao; `None` sem nenhum.
+    pub division_avg_salary: Option<MoneyCents>,
+}
+
+/// V11 (E25): o salario anual medio dos contratos de clube vigentes, por
+/// divisao do clube.
+pub fn media_salarial_por_divisao(world: &World) -> BTreeMap<u8, Money> {
+    let Ok(regras) = world.regras_carreira() else {
+        return BTreeMap::new();
+    };
+    let mut somas: BTreeMap<u8, (i64, i64)> = BTreeMap::new();
+    for (_, c) in world.contratos.iter().filter(|(_, c)| c.ativo(world.data)) {
+        let EmployerKind::Clube(k) = c.employer else {
+            continue;
+        };
+        let Ok(clube) = world.clubes.get(k) else {
+            continue;
+        };
+        let s = somas
+            .entry(divisao_do_clube(world, clube, &regras.ofertas))
+            .or_default();
+        *s = (s.0.saturating_add(c.salary.0), s.1 + 1);
+    }
+    somas
+        .into_iter()
+        .map(|(d, (soma, n))| (d, Money(soma / n.max(1))))
+        .collect()
 }
 
 /// Um clube do catalogo do modo livre.
@@ -494,6 +542,7 @@ pub fn offers_view(state: Option<&SimState>) -> Result<OffersView, CoreError> {
         matches!(c, UserCommand::Responder { opcao, .. } if *opcao != uaifoot_core::OPCAO_RECUSAR)
     });
     let cents = |m: Money| MoneyCents(m.0);
+    let medias = media_salarial_por_divisao(world);
     let offers: Vec<ClubOfferDto> = carreira_view(world)
         .propostas
         .into_iter()
@@ -513,6 +562,7 @@ pub fn offers_view(state: Option<&SimState>) -> Result<OffersView, CoreError> {
             round: p.rodada,
             deadline: format_date(p.prazo),
             negotiable: p.negociavel,
+            division_avg_salary: medias.get(&p.divisao).copied().map(cents),
         })
         .collect();
     let livre = world.modo == ModoJogo::Livre;
@@ -1432,6 +1482,69 @@ mod tests {
                 options: None,
             },
         )?)
+    }
+
+    #[test]
+    fn media_salarial_da_divisao_so_conta_contratos_de_clube_vigentes()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut w = sample_game()?.sim_state().world.clone();
+        let hoje = w.data;
+        let fim = hoje.add_days(300)?;
+        let antes = hoje.add_days(-300)?;
+        let coach = w
+            .tecnicos
+            .iter()
+            .next()
+            .map(|(k, _)| k)
+            .ok_or("sem tecnico")?;
+        w.contratos = uaifoot_core::Arena::new();
+        for (id, clube, salario, de, ate) in [
+            (0, 0, 1_000, hoje, fim),
+            (1, 1, 3_000, hoje, fim),
+            // encerrado: fica de fora
+            (2, 2, 99_000, antes, hoje.add_days(-1)?),
+        ] {
+            let mut c = contrato(id, coach, clube, de, ate);
+            c.salary = Money(salario);
+            w.contratos.insert(ContractId(id), c)?;
+        }
+        let regras = w.regras_carreira()?.ofertas.clone();
+        let div = |k: u32| -> Result<u8, Box<dyn std::error::Error>> {
+            Ok(divisao_do_clube(&w, w.clubes.get(ClubId(k))?, &regras))
+        };
+        let m = media_salarial_por_divisao(&w);
+        if div(0)? == div(1)? {
+            assert_eq!(m.get(&div(0)?), Some(&Money(2_000)));
+        } else {
+            assert_eq!(m.get(&div(0)?), Some(&Money(1_000)));
+        }
+        assert!(m.values().all(|v| v.0 < 99_000));
+        Ok(())
+    }
+
+    #[test]
+    fn pontos_livres_e_o_pedido_respeitam_o_saldo() -> Result<(), Box<dyn std::error::Error>> {
+        let mut w = jogo(crate::dto::ModoJogoDto::Carreira)?
+            .sim_state()
+            .world
+            .clone();
+        apply(
+            &mut w,
+            Command::Carreira(uaifoot_core::ComandoCarreira::GanharPontos { pontos: 3 }),
+        )?;
+        assert!(pedido_distribuir_pontos(&w, [2, 2, 0, 0, 0, 0]).is_err());
+        let pedido = pedido_distribuir_pontos(&w, [2, 0, 0, 0, 0, 0])?;
+        let coach = w.tecnico_do_usuario().ok_or("sem tecnico")?;
+        apply(
+            &mut w,
+            Command::Carreira(uaifoot_core::ComandoCarreira::DistribuirPontos {
+                coach,
+                pontos: pedido.pontos,
+            }),
+        )?;
+        let v = carreira_view(&w);
+        assert_eq!((v.pontos_livres, v.pontos_ganhos), (1, 3));
+        Ok(())
     }
 
     #[test]

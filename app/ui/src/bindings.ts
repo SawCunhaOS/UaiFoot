@@ -77,6 +77,41 @@ export type AttributeGroupDto = {
 /**  O grupo de atributos da ficha. */
 export type AttributeGroupKey = "tecnicos" | "fisicos" | "mentais" | "goleiro";
 
+/**
+ *  V3: a melhor proposta recebida por um atleta do clube, para o "Aceitar a
+ *  melhor" das Decisoes pendentes.
+ */
+export type BestOfferDto = {
+	itemId: number,
+	/**  A opcao que aceita (`InboxActionDto::action_id`). */
+	acceptActionId: number,
+	playerId: number,
+	player: string,
+	buyer: HomeClubDto,
+	value: MoneyCents,
+	/**  Propostas recebidas pendentes, esta inclusa. */
+	offersCount: number,
+};
+
+/**
+ *  V3: a melhor proposta de patrocinio pendente (o maior fixo do contrato
+ *  inteiro), para o "Aceitar a melhor" das Decisoes pendentes.
+ */
+export type BestSponsorshipDto = {
+	/**
+	 *  Indice em `Cota::ALL` (master, material, secundaria, naming rights):
+	 *  o `PedidoClube::ResponderPatrocinio` leva a cota.
+	 */
+	cotaIndex: number,
+	brand: string,
+	monthly: MoneyCents,
+	months: number,
+	/**  `AAAA-MM-DD`. */
+	deadline: string,
+	/**  Propostas de patrocinio pendentes, esta inclusa. */
+	offersCount: number,
+};
+
 /**  Por que o atleta nao pode ir a campo. A frase e montada na UI. */
 export type BlockReasonDto = { type: "lesionado"; data: {
 	dias: number,
@@ -165,6 +200,11 @@ export type ClubOfferDto = {
 	/**  `AAAA-MM-DD`. */
 	deadline: string,
 	negotiable: boolean,
+	/**
+	 *  V11 (E25): o salario anual medio dos tecnicos empregados em clubes da
+	 *  mesma divisao; `None` sem nenhum.
+	 */
+	divisionAvgSalary: MoneyCents | null,
 };
 
 /**  Parte da ficha que o assistente coleta (nome e atributos). */
@@ -186,11 +226,30 @@ export type CommitmentKind =
 /**  Data que o clube do usuario so joga se classificar. */
 "conditionalMatch" | "fifaDate" | "boardDeadline";
 
+/**  K5/V8: a meta da temporada numa competicao. */
+export type CompetitionGoalDto = {
+	competitionId: number,
+	competition: string,
+	kind: GoalKindDto,
+	target: number,
+	current: number | null,
+	/**  A da divisao, que a avaliacao do fim da temporada usa. */
+	main: boolean,
+	state: GoalStateDto,
+};
+
 /**  Confianca da diretoria e da torcida, `0..=100`. */
 export type ConfidenceSummary = {
 	board: number,
 	fans: number,
 	goal: ShortGoalDto | null,
+	/**
+	 *  K4/V8: a da diretoria 7 dias atras (a seta e o "+2 na semana" saem da
+	 *  diferenca); `None` sem historico.
+	 */
+	boardWeekAgo: number | null,
+	/**  K4/V8: a da torcida 7 dias atras. */
+	fansWeekAgo: number | null,
 };
 
 /**  Data civil `camelCase` para a UI. */
@@ -286,6 +345,16 @@ export type FreeModeClubDto = {
 	state: string | null,
 };
 
+/**  K5/V8: o que a meta mede. */
+export type GoalKindDto = 
+/**  Terminar ate a colocacao `target`; `current` e a colocacao hoje. */
+"position" | 
+/**  Passar de `target` fases ou confrontos; `current` e quantos ja passou. */
+"advances";
+
+/**  K5/V8: o estado de uma meta. */
+export type GoalStateDto = "onTrack" | "atRisk" | "achieved" | "failed";
+
 /**  Celula da grade: `col` da esquerda, `row` a partir do proprio gol. */
 export type GridCellDto = {
 	col: number,
@@ -305,6 +374,23 @@ export type HomeClubDto = {
 	escudo: Escudo,
 };
 
+/**  V3: uma competicao em que o clube esta na temporada. */
+export type HomeCompetitionDto = {
+	competitionId: number,
+	name: string,
+	/**  Indice da fase mais adiantada em que o clube entrou (`0` = primeira). */
+	phase: number,
+	phaseCount: number,
+	/**  A fase e de mata-mata (sem tabela). */
+	knockout: boolean,
+	/**  Colocacao na liga ou no grupo; `None` no mata-mata. */
+	position: number | null,
+	/**  Clubes na liga ou no grupo. */
+	total: number,
+	eliminated: boolean,
+	nextMatch: NextMatchSummary | null,
+};
+
 /**  View da tela Inicial. */
 export type HomeView = {
 	/**  `None` sem sessao. */
@@ -315,6 +401,21 @@ export type HomeView = {
 	confidence: ConfidenceSummary | null,
 	mainStandings: MiniStandingsView | null,
 	feed: FeedItemDto[],
+	/**  V3: as competicoes em disputa, a principal primeiro. */
+	competitions: HomeCompetitionDto[],
+	/**  V3: a melhor proposta pendente por um atleta do clube. */
+	bestOffer: BestOfferDto | null,
+	/**  V3: a melhor proposta de patrocinio pendente. */
+	bestSponsorship: BestSponsorshipDto | null,
+	/**
+	 *  V3: avisos do time, por gravidade (suspenso, lesionado, pendurado,
+	 *  cansado) e nome.
+	 */
+	teamAlerts: TeamAlertDto[],
+	/**  K5/V8: metas da temporada por competicao, a principal primeiro. */
+	goals: CompetitionGoalDto[],
+	/**  K5/V8: a meta da folha. */
+	wageGoal: WageGoalDto | null,
 };
 
 /**  Plataforma em que o host do motor esta rodando. */
@@ -1220,6 +1321,25 @@ export type TalkReactionDto = {
 	effectPercent: number,
 };
 
+/**  V3: um aviso do time (pendurado, suspenso, lesionado, cansado). */
+export type TeamAlertDto = {
+	playerId: number,
+	player: string,
+	kind: TeamAlertKindDto,
+	amount: number,
+};
+
+/**  V3: o que o aviso do time diz do atleta. */
+export type TeamAlertKindDto = 
+/**  Um amarelo da suspensao. */
+"hangingYellow" | 
+/**  `amount` = jogos a cumprir. */
+"suspended" | 
+/**  `amount` = dias para sarar. */
+"injured" | 
+/**  Condicao abaixo da de rodizio; `amount` = condicao. */
+"tired";
+
 /**  A forca com que o time iria a campo, `0..=100`. */
 export type TeamStrengthDto = {
 	overall: number,
@@ -1351,6 +1471,13 @@ export type ViewMap = {
 	preMatch: PreMatchDto | null,
 	/**  `null` sem dia de jogo aberto nem recem-encerrado. */
 	matchLive: MatchLiveDto | null,
+};
+
+/**  K5/V8: a meta da folha mensal contra o teto do orcamento. */
+export type WageGoalDto = {
+	current: MoneyCents,
+	cap: MoneyCents,
+	state: GoalStateDto,
 };
 
 /**  Uma linha do extrato do tecnico; `amount` positivo e credito. */

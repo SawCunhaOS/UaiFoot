@@ -729,3 +729,45 @@ fn ai_clubs_hold_tryouts_and_reputation_brings_foreigners() -> TestResult {
     assert!(algum, "nenhum clube da IA peneirou");
     Ok(())
 }
+
+/// V6: a estimativa segue as faixas da resposta do clube: recusa abaixo de
+/// 70% do pedido, contraproposta ate ele, aceite no pedido e na multa.
+#[test]
+fn the_acceptance_estimate_follows_the_club_answer_bands() -> TestResult {
+    use super::{RespostaEstimada, chance_de_aceite};
+    let mut st = jogo()?.sim_state().clone();
+    let alvo = st.world.clubes.get(ClubId(1))?.profissionais[0];
+    // elenco folgado: o corte do elenco curto nao interfere
+    for r in st.world.regras.values_mut() {
+        r.mercado.elenco_minimo = 1;
+    }
+    let w = &st.world;
+    let pedido = ofertas::pedido_do_clube(w, alvo).0;
+    let estimar =
+        |valor: i64| chance_de_aceite(w, alvo, TipoOferta::Compra, Money(valor), Money::ZERO);
+    let baixa = estimar(pedido * 60 / 100).ok_or("sem estimativa")?;
+    assert_eq!(
+        (baixa.resposta, baixa.chance_pct),
+        (RespostaEstimada::Recusa, 0)
+    );
+    let meio = estimar(pedido * 85 / 100).ok_or("sem estimativa")?;
+    assert_eq!(meio.resposta, RespostaEstimada::Contraproposta);
+    assert!((30..90).contains(&meio.chance_pct));
+    let cheia = estimar(pedido).ok_or("sem estimativa")?;
+    assert_eq!(
+        (cheia.resposta, cheia.chance_pct),
+        (RespostaEstimada::Aceita, 100)
+    );
+    // emprestimo nao se estima pelo valor
+    assert!(
+        chance_de_aceite(
+            w,
+            alvo,
+            TipoOferta::Emprestimo { opcao: None },
+            Money(1),
+            Money::ZERO
+        )
+        .is_none()
+    );
+    Ok(())
+}

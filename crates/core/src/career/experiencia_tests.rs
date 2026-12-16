@@ -137,22 +137,30 @@ fn atributos_sobem_por_jogos_e_titulos_com_teto() -> TestResult {
                 coach: IA,
                 pontos: 1
             },
-            Command::EvoluirTecnico {
-                coach: USUARIO,
-                pontos: 2
-            },
+            // K3: os do usuario vao para o saldo livre
+            Command::Carreira(crate::ComandoCarreira::GanharPontos { pontos: 2 }),
         ]
     );
     for c in comandos {
         apply(&mut w, c)?;
     }
-    let t = w.tecnicos.get(USUARIO)?;
-    let a = t.ficha.as_ref().ok_or(CoreError::InvalidRange)?.atributos;
-    // o mais baixo primeiro (leitura 4 -> 5), depois o primeiro dos empatados
-    assert_eq!((a.leitura_de_jogo, a.tatica, a.desenvolvimento), (5, 6, 20));
-    assert_eq!(t.tatica, 6);
+    assert_eq!(w.patrimonio.carreira.pontos_livres, 2);
     // a IA sem ficha sobe a Tatica
     assert_eq!(w.tecnicos.get(IA)?.tatica, 6);
+
+    // aplicado direto, o ponto vai para o mais baixo (leitura 4 -> 5), depois
+    // para o primeiro dos empatados
+    apply(
+        &mut w,
+        Command::EvoluirTecnico {
+            coach: USUARIO,
+            pontos: 2,
+        },
+    )?;
+    let t = w.tecnicos.get(USUARIO)?;
+    let a = t.ficha.as_ref().ok_or(CoreError::InvalidRange)?.atributos;
+    assert_eq!((a.leitura_de_jogo, a.tatica, a.desenvolvimento), (5, 6, 20));
+    assert_eq!(t.tatica, 6);
 
     // no teto, nada passa de 20
     apply(
@@ -170,5 +178,46 @@ fn atributos_sobem_por_jogos_e_titulos_com_teto() -> TestResult {
         .ok_or(CoreError::InvalidRange)?
         .atributos;
     assert!(a.lista().iter().all(|(_, v)| *v == 20));
+    Ok(())
+}
+
+#[test]
+fn titulo_do_tecnico_da_ia_guarda_clube_e_competicao() -> TestResult {
+    use crate::competitions::{CompetitionSummary, SeasonSummary};
+    use crate::{CompetitionId, TituloTecnico};
+    let mut w = mundo()?;
+    let comp = CompetitionId(3);
+    let resumo = SeasonSummary {
+        year: w.season,
+        competitions: [(
+            comp,
+            CompetitionSummary {
+                campeao: Some(ClubId(2)),
+                ..Default::default()
+            },
+        )]
+        .into(),
+    };
+    for c in comandos_conquistas(&w, &resumo) {
+        apply(&mut w, c.clone())?;
+        // repetir o comando nao duplica o titulo
+        apply(&mut w, c)?;
+    }
+    let linha = w
+        .tecnicos
+        .get(IA)?
+        .ranking
+        .historico
+        .iter()
+        .find(|d| d.temporada == w.season)
+        .cloned()
+        .ok_or(CoreError::InvalidRange)?;
+    assert_eq!(
+        linha.conquistas,
+        vec![TituloTecnico {
+            competicao: comp,
+            clube: ClubId(2)
+        }]
+    );
     Ok(())
 }

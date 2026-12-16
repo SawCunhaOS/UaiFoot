@@ -12,7 +12,7 @@ pub mod stadium;
 pub use club::{Club, Cores, Uniforme};
 pub use coach::{
     AtributosTecnico, Coach, Controle, DesempenhoTemporada, Ficha, Licenca, NivelPassado,
-    PassadoAtleta, Pretensoes, RankingTecnico,
+    PassadoAtleta, Pretensoes, RankingTecnico, TituloTecnico,
 };
 pub use contract::{BoardPressureState, Contract, EmployerKind, Termos};
 pub use nation::{

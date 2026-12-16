@@ -86,6 +86,9 @@ pub enum UserCommand {
     Clube(crate::gestao::PedidoClube),
     /// Épico 11: pedido ao mercado de jogadores.
     Mercado(crate::mercado::PedidoMercado),
+    /// K3: distribui os pontos livres do tecnico do usuario (o Aplicar da tela
+    /// de Carreira).
+    Carreira(crate::career::painel::PedidoCarreira),
 }
 
 /// Entidade existente ou criada antes no mesmo lote pelo mesmo [`SystemTag`].
@@ -402,6 +405,8 @@ pub enum Command {
     Gestao(crate::gestao::ComandoGestao),
     /// Épico 11: escrita nos campos do mercado.
     Mercado(crate::mercado::ComandoMercado),
+    /// Auditoria 16/12: escrita na carreira do usuario (K3 a K6).
+    Carreira(crate::ComandoCarreira),
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -487,6 +492,7 @@ pub enum CommandKindTag {
     RegistrarTemporadaCarreira,
     Gestao,
     Mercado,
+    Carreira,
 }
 
 impl Command {
@@ -571,6 +577,7 @@ impl Command {
             Self::RegistrarTemporadaCarreira(_) => CommandKindTag::RegistrarTemporadaCarreira,
             Self::Gestao(_) => CommandKindTag::Gestao,
             Self::Mercado(_) => CommandKindTag::Mercado,
+            Self::Carreira(_) => CommandKindTag::Carreira,
         }
     }
 
@@ -626,6 +633,7 @@ impl Command {
             Self::RegistrarConvocacao(a) => a.nation.0,
             Self::Gestao(g) => g.entidade(),
             Self::Mercado(m) => m.entidade(),
+            Self::Carreira(c) => c.entidade(),
             Self::DefinirOpcao(_)
             | Self::DefinirDelegacoes(_)
             | Self::Enqueue(_)

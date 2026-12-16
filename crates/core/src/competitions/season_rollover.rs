@@ -464,9 +464,16 @@ fn relatorios_metas(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
         let forca = |k| forca_do_clube(world, k);
         let propria = forca(clube);
         let esperada = 1 + ordem.iter().filter(|&&k| forca(k) > propria).count();
-        // a meta que o relatorio anterior deste clube deixou vale; senao, a da faixa
-        let meta = match world.relatorios_temporada.get(&c.coach_id) {
-            Some(anterior) if anterior.club_id == clube => anterior.next_season_goal.posicao,
+        // K5: a meta gravada no inicio da temporada (a que o Inicio mostrou)
+        // vale; senao, a que o relatorio anterior deste clube deixou ou a da faixa
+        let gravada = (Some(c.coach_id) == world.tecnico_do_usuario())
+            .then(|| crate::career::metas::meta_gravada(world, ctx.atual, clube, comp))
+            .flatten();
+        let meta = match (gravada, world.relatorios_temporada.get(&c.coach_id)) {
+            (Some(m), _) => m,
+            (None, Some(anterior)) if anterior.club_id == clube => {
+                anterior.next_season_goal.posicao
+            }
             _ => faixa(&r.ofertas, divisao).map_or(1, |f| f.meta_posicao),
         };
         let desempenho = Desempenho {

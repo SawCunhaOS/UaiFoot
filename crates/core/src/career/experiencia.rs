@@ -130,13 +130,42 @@ pub(crate) fn titulos_por_tecnico(
     t
 }
 
+/// K6: cada titulo da temporada `resumo` no historico do tecnico do campeao
+/// na virada, com o clube e a competicao.
+pub(crate) fn comandos_conquistas(
+    world: &World,
+    resumo: &crate::competitions::SeasonSummary,
+) -> Vec<Command> {
+    resumo
+        .competitions
+        .iter()
+        .filter_map(|(&competicao, c)| {
+            let clube = c.campeao?;
+            let coach = world.clubes.get(clube).ok()?.tecnico;
+            world.tecnicos.get(coach).ok()?;
+            Some(Command::Carreira(
+                super::painel::ComandoCarreira::RegistrarTitulo {
+                    coach,
+                    temporada: resumo.year,
+                    titulo: crate::TituloTecnico { competicao, clube },
+                },
+            ))
+        })
+        .collect()
+}
+
 /// Os pontos de atributo de cada tecnico na virada: jogos e titulos da
-/// temporada pelas regras. Tecnico sem ponto fica de fora.
+/// temporada pelas regras. Tecnico sem ponto fica de fora. Os do tecnico do
+/// usuario com ficha vao para o saldo livre (K3), que ele distribui na tela de
+/// Carreira; os da IA sobem sozinhos.
 pub fn comandos_evolucao(world: &World, titulos: &BTreeMap<CoachId, u16>) -> Vec<Command> {
     let Ok(r) = world.regras_carreira() else {
         return Vec::new();
     };
     let temporada = campanhas(world, |d| d.year() == i32::from(world.season));
+    let usuario = world
+        .tecnico_do_usuario()
+        .filter(|&k| world.tecnicos.get(k).is_ok_and(|t| t.ficha.is_some()));
     world
         .tecnicos
         .iter()
@@ -144,7 +173,13 @@ pub fn comandos_evolucao(world: &World, titulos: &BTreeMap<CoachId, u16>) -> Vec
             let jogos = temporada.get(&coach).map_or(0, |c| c.jogos);
             let t = titulos.get(&coach).copied().unwrap_or(0);
             let pontos = r.evolucao.pontos(jogos, t);
-            (pontos > 0).then_some(Command::EvoluirTecnico { coach, pontos })
+            (pontos > 0).then(|| {
+                if Some(coach) == usuario {
+                    Command::Carreira(super::painel::ComandoCarreira::GanharPontos { pontos })
+                } else {
+                    Command::EvoluirTecnico { coach, pontos }
+                }
+            })
         })
         .collect()
 }
@@ -160,6 +195,7 @@ pub fn comandos_da_virada(world: &World, seed: u64) -> Result<Vec<Command>, Core
         .filter_map(|c| c.campeao);
     let titulos = titulos_por_tecnico(world, campeoes);
     let mut comandos = comandos_evolucao(world, &titulos);
+    comandos.extend(comandos_conquistas(world, &resumo.summary));
     let usuario = world
         .tecnico_do_usuario()
         .map(|k| campanhas(world, |d| d.year() == i32::from(world.season)).remove(&k));

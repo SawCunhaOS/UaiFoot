@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use uaifoot_rules::{FormationId, PlayStyle, Position};
 
-use crate::{Money, NameId, NationId, Slug};
+use crate::{ClubId, CompetitionId, Money, NameId, NationId, Slug};
 
 /// Quem comanda o tecnico.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -145,6 +145,18 @@ pub struct DesempenhoTemporada {
     pub titulos: u16,
     pub acessos: u16,
     pub superacoes: u16,
+    /// K6 (auditoria 16/12, tela 46): cada competicao ganha na temporada e o
+    /// clube que o tecnico dirigia na virada, para usuario e IA. Em ordem de
+    /// competicao. `titulos` segue a contagem do ranking.
+    #[serde(default)]
+    pub conquistas: Vec<TituloTecnico>,
+}
+
+/// K6: um titulo do tecnico.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub struct TituloTecnico {
+    pub competicao: CompetitionId,
+    pub clube: ClubId,
 }
 
 /// Posicao no ranking nacional de tecnicos e historico por temporada.

@@ -28,6 +28,13 @@ pub mod world;
 pub use apply::{AllocatedId, Applied, apply, apply_stage_batch, check_options};
 pub use arena::Arena;
 pub use career::{
+    AlvoMeta, EstadoMeta, Meta, MetaCompeticao, MetasTemporada, SituacaoCompeticao, SituacaoMeta,
+    situacao_metas, situacao_na_competicao,
+};
+pub use career::{
+    AmostraConfianca, CarreiraUsuario, ComandoCarreira, PedidoCarreira, confianca_ha_uma_semana,
+};
+pub use career::{
     BoardCommentCode, Career, ClubGoal, CoachRanking, CoachRankingEntry, Contraoferta, Desempenho,
     Negociacao, OPCAO_ACEITAR, OPCAO_CIENTE, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Proposta, ResignResult,
     SeasonReport, avaliar, comandos_carreira, comandos_confianca, comandos_do_contrato,
@@ -49,13 +56,13 @@ pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, Syst
 pub use competitions::{
     AberturaDeLigas, Agenda, Artilheiro, CalendarError, Candidato, Chave, ClubStats,
     CompetitionSummary, Confronto, Desempate, FaseAgendada, FaseId, Fixture, FullSeasonHistory,
-    LeagueRecord, Liga, Linha, PartidaLiga, ROLLOVER_ORDER, RegistroDeLigas, Rodada, RolloverStep,
-    SeasonArchive, SeasonSummary, TEMPORADAS_COMPLETAS, TipoPartida, VagasContinentais, Virada,
-    agenda_do_mundo, agendar, agregado, artilharia, classificacao_estrangeira, classificar,
-    classificar_fase, comandos_da_rodada, comandos_de_calendario, desempate_da_partida,
-    formar_grupos, gerar_rodadas, gerar_rodadas_de_grupos, ligas_continentais, partidas_do_dia,
-    plan_compaction, pontos_ponderados, resolve_tie, run_virada, select_def, sortear_chave,
-    tabelas_iniciais,
+    HistoricoAnterior, LeagueRecord, Liga, Linha, PartidaLiga, ROLLOVER_ORDER, RegistroDeLigas,
+    Rodada, RolloverStep, SeasonArchive, SeasonSummary, TEMPORADAS_COMPLETAS, TipoPartida,
+    TituloAnterior, VagasContinentais, Virada, agenda_do_mundo, agendar, agregado, artilharia,
+    classificacao_estrangeira, classificar, classificar_fase, comandos_da_rodada,
+    comandos_de_calendario, desempate_da_partida, formar_grupos, gerar_rodadas,
+    gerar_rodadas_de_grupos, ligas_continentais, partidas_do_dia, plan_compaction,
+    pontos_ponderados, resolve_tie, run_virada, select_def, sortear_chave, tabelas_iniciais,
 };
 pub use cycle::{MatchDay, PostMatch, close_day, default_systems, run_day, run_stages};
 pub use entities::{
@@ -63,8 +70,9 @@ pub use entities::{
     Controle, Cores, DesempenhoTemporada, EmployerKind, Ficha, GoalkeeperAttrs, Licenca,
     MAX_HISTORICO_NOTAS, MAX_JANELA_FORMA, MentalAttrs, Nation, NationDef, NationalCooldown,
     NationalVacancy, NivelPassado, PassadoAtleta, PhysicalAttrs, Player, PlayerState, Pretensoes,
-    RankingTecnico, Referee, SeasonRatingStats, Setor, Stadium, TechnicalAttrs, Termos, Uniforme,
-    VacancyReason, VarEfetivo, escalar_arbitro, forca_efetiva_posicao, var_efetivo,
+    RankingTecnico, Referee, SeasonRatingStats, Setor, Stadium, TechnicalAttrs, Termos,
+    TituloTecnico, Uniforme, VacancyReason, VarEfetivo, escalar_arbitro, forca_efetiva_posicao,
+    var_efetivo,
 };
 pub use error::{CoreError, FichaError, RolloverError};
 pub use events::{EventKind, EventPriority, GameEvent, GameEventKind, Lance, LanceComissao};

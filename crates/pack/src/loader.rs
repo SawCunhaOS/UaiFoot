@@ -180,6 +180,8 @@ fn index(manifest: PackManifest, records: Records) -> Result<Pack, PackError> {
             estado: clube.estado,
             regiao: clube.regiao,
             rivais: clube.rivais,
+            fundacao: clube.fundacao,
+            titulos: clube.titulos,
         };
         insert(&mut clubes, ClubId(n), loaded)?;
     }
@@ -519,6 +521,33 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
         mercado: Default::default(),
         recorte: Default::default(),
     };
+    // K7: fundacao e titulos anteriores ao save
+    for (id, c) in pack.clubes.iter() {
+        if c.fundacao.is_none() && c.titulos.is_empty() {
+            continue;
+        }
+        let mut titulos: Vec<uaifoot_core::TituloAnterior> = c
+            .titulos
+            .iter()
+            .flat_map(|t| {
+                t.temporadas
+                    .iter()
+                    .map(|&temporada| uaifoot_core::TituloAnterior {
+                        temporada,
+                        competicao: t.competicao.clone(),
+                    })
+            })
+            .collect();
+        titulos.sort();
+        titulos.dedup();
+        world.historico.anteriores.insert(
+            id,
+            uaifoot_core::HistoricoAnterior {
+                fundacao: c.fundacao,
+                titulos,
+            },
+        );
+    }
     uaifoot_core::generate_foreign_based_players(&mut world, &defs, seed)?;
     uaifoot_core::register_national_teams(&mut world, &defs, seed)?;
     // depois das selecoes: os IDs anteriores nao mudam

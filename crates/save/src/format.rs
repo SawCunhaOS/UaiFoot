@@ -19,7 +19,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 59;
+pub const FORMAT_VERSION: u32 = 60;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 /// Teto do arquivo com 30 temporadas jogadas (NFR-4).
@@ -334,6 +334,17 @@ pub(crate) mod tests {
         SeasonArchive {
             recent_seasons: [(2026, completa)].into(),
             archived_seasons: [(2025, resumo(2025))].into(),
+            anteriores: [(
+                clube,
+                uaifoot_core::HistoricoAnterior {
+                    fundacao: Some(1908),
+                    titulos: vec![uaifoot_core::TituloAnterior {
+                        temporada: 1971,
+                        competicao: "liga-a".to_owned(),
+                    }],
+                },
+            )]
+            .into(),
         }
     }
 

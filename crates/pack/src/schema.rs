@@ -108,6 +108,21 @@ pub struct Clube<N = String, T = Pessoa, J = Jogador> {
     /// `id`s dos clubes rivais: o jogo entre eles e classico (FR-44).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rivais: Vec<String>,
+    /// K7: ano de fundacao; opcional, o pack antigo segue valido.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fundacao: Option<u16>,
+    /// K7: titulos anteriores ao inicio do save; opcional.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub titulos: Vec<TitulosAnteriores>,
+}
+
+/// K7: os anos em que o clube ganhou uma competicao antes do save.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TitulosAnteriores {
+    /// `id` da competicao no pack ou, se ela nao existe nele, o nome.
+    pub competicao: String,
+    pub temporadas: Vec<u16>,
 }
 
 /// `estadios/<id>.json`.
