@@ -403,6 +403,34 @@ fn feed_item(world: &World, e: &GameEvent) -> FeedItemDto {
     }
 }
 
+/// Story 8.9: a pagina `req` do feed ja como itens de tela e o total que passa
+/// nos filtros. Sem filtro de tipo, so o que vale noticia (como no Inicio);
+/// com ele, todos os eventos daquele tipo.
+pub fn feed_page(world: &World, req: &super::FeedRequest) -> (Vec<FeedItemDto>, usize) {
+    let todos = super::feed_view(
+        world,
+        &super::FeedRequest {
+            offset: 0,
+            limit: usize::MAX,
+            ..*req
+        },
+    );
+    let meu = contrato_de_clube(world).map(|(c, _)| c);
+    let lista: Vec<&GameEvent> = todos
+        .eventos
+        .iter()
+        .filter(|e| req.filtro_tipo.is_some() || noticia(meu, e))
+        .collect();
+    let total = lista.len();
+    let itens = lista
+        .into_iter()
+        .skip(req.offset)
+        .take(req.limit)
+        .map(|e| feed_item(world, e))
+        .collect();
+    (itens, total)
+}
+
 /// O que vale noticia: nada silencioso, nenhum lance de partida alheia nem o
 /// miudo de cada jogo (craque, selecao da rodada, penaltis). Do clube do
 /// usuario entram a lesao e a expulsao. Tipos novos entram por padrao.

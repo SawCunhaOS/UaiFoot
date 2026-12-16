@@ -1397,6 +1397,53 @@ mod side_tests {
         Ok(())
     }
 
+    /// Story 8.9: o filtro de tipo traz só aquele tipo; o de clube, um recorte.
+    #[test]
+    fn feed_filtra_por_tipo_e_clube() -> Res<()> {
+        use uaifoot_engine::views::{FeedRequest, feed_page};
+        let mut c = Career::new(2, "Teste")?;
+        for _ in 0..50 {
+            match c.advance_day()? {
+                Stop::Offers => {
+                    let id = c.offers().offers[0].item_id;
+                    c.accept_offer(id)?;
+                }
+                Stop::PreMatch => {
+                    c.finish_match()?;
+                }
+                Stop::Blocked => {
+                    for i in c.blocking() {
+                        c.respond(i.item_id, 0)?;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let w = &c.session.sim_state().world;
+        let todos = FeedRequest {
+            limit: 1000,
+            ..Default::default()
+        };
+        let mercado = FeedRequest {
+            filtro_tipo: Some(uaifoot_engine::EventKind::Mercado),
+            ..todos
+        };
+        let (itens, total) = feed_page(w, &mercado);
+        assert!(total > 0 && itens.iter().all(|e| e.kind == "mercado"));
+        let meus = FeedRequest {
+            filtro_clube: c.my_club(),
+            ..mercado
+        };
+        assert!(feed_page(w, &meus).1 <= total);
+        let pagina = FeedRequest {
+            offset: 1,
+            limit: 2,
+            ..mercado
+        };
+        assert_eq!(feed_page(w, &pagina).0, itens[1..3].to_vec());
+        Ok(())
+    }
+
     /// Story 8.6: o diálogo de demissão mostra a multa que o motor cobra.
     #[test]
     fn pedir_demissao_mostra_a_multa() -> Res<()> {

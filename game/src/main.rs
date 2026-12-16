@@ -69,6 +69,8 @@ pub enum Screen {
     Contratacoes,
     /// Épico 15: editor de packs.
     PackEditor,
+    /// Story 8.9: o feed do mundo com filtros.
+    Feed,
 }
 
 #[derive(Component, Clone, Debug)]
@@ -99,6 +101,8 @@ pub enum Action {
     CallupSend,
     /// Story 8.7: no choque de agenda, a partida que o técnico dirige ao vivo.
     ChooseMatch(u32),
+    /// Story 8.9: novos filtros (e página) do feed.
+    Feed(FeedFiltro),
     /// Fecha dialogo ou aviso de erro.
     Dismiss,
     /// Aba da Caixa: 0 todas, 1 pendentes, 2 urgentes.
@@ -225,6 +229,16 @@ pub enum Action {
     MktFiltro(uaifoot_engine::views::BuscaFiltro),
     /// Épico 15: ação do editor de packs.
     Ed(editor::Ed),
+}
+
+/// Story 8.9: os filtros do feed (todos valem juntos) e a página.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FeedFiltro {
+    /// Só os eventos do clube do usuário.
+    pub meu_clube: bool,
+    pub competicao: Option<u32>,
+    pub tipo: Option<uaifoot_engine::EventKind>,
+    pub pagina: usize,
 }
 
 /// Campo de texto do assistente.
@@ -543,6 +557,8 @@ pub struct Game {
     pub expanded: Option<u32>,
     /// Save esperando confirmacao de exclusao.
     pub confirm_delete: Option<String>,
+    /// Story 8.9: os filtros da tela Feed.
+    pub feed: FeedFiltro,
     /// Story 8.7: a convocação em montagem (`None` = a sugestão do auxiliar).
     pub callup: Option<Vec<u32>>,
     /// Pedido de demissão esperando confirmação.
@@ -1248,6 +1264,10 @@ impl Game {
                 }
             }
             Action::CallupReset => self.callup = None,
+            Action::Feed(filtro) => {
+                self.feed = filtro;
+                self.scroll = 0.0;
+            }
             Action::CallupSend => {
                 let Some(c) = &mut self.career else { return };
                 let list = self.callup.clone().unwrap_or_else(|| c.callup_suggestion());
@@ -1612,6 +1632,7 @@ fn main() {
             confirm_delete: None,
             confirm_resign: false,
             callup: None,
+            feed: FeedFiltro::default(),
             retire_ask: None,
             club: None,
             club_division: Some(1),

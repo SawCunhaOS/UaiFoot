@@ -92,6 +92,7 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         Screen::MeuClube => shell(p, g, f, gestao::my_club),
         Screen::Contratacoes => shell(p, g, f, mercado::contratacoes),
         Screen::PackEditor => editor::editor(p, g, f),
+        Screen::Feed => shell(p, g, f, feed),
     }
     if let Some(q) = &g.search {
         browse::search_overlay(p, g, f, q);
@@ -838,6 +839,16 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
                 p,
                 g,
                 f,
+                ("▤", "Feed"),
+                Screen::Feed,
+                k(KeyCode::KeyN),
+                "N",
+                0,
+            );
+            nav(
+                p,
+                g,
+                f,
                 ("♛", "Competições"),
                 Screen::Table,
                 k(KeyCode::KeyT),
@@ -1290,6 +1301,117 @@ fn world_feed(c: &Career) -> Vec<(String, &'static str, String)> {
     }
     out.sort_by(|a, b| b.0.cmp(&a.0));
     out.into_iter().map(|(_, d, tag, t)| (d, tag, t)).collect()
+}
+
+/// Tipos que o filtro do feed oferece (um por vez).
+const FEED_TIPOS: [(EventKind, &str); 7] = [
+    (EventKind::Mercado, "Mercado"),
+    (EventKind::ClassicoDisputado, "Clássicos"),
+    (EventKind::CraqueDoJogoEleito, "Craque do jogo"),
+    (EventKind::TecnicoDemitido, "Demissões"),
+    (EventKind::TecnicoContratado, "Técnicos contratados"),
+    (EventKind::PremioConcedido, "Prêmios"),
+    (EventKind::RecordeDeGoleada, "Recordes"),
+];
+
+const FEED_POR_PAGINA: usize = 40;
+
+/// Story 8.9: o feed do mundo inteiro, filtrado por clube, competição e tipo.
+fn feed(p: P, g: &Game, f: &Fonts) {
+    let Some(c) = &g.career else { return };
+    let w = &c.session.sim_state().world;
+    let fl = g.feed;
+    let base = crate::FeedFiltro { pagina: 0, ..fl };
+    let req = uaifoot_engine::views::FeedRequest {
+        filtro_clube: if fl.meu_clube { c.my_club() } else { None },
+        filtro_competicao: fl.competicao.map(uaifoot_engine::CompetitionId),
+        filtro_tipo: fl.tipo,
+        offset: fl.pagina * FEED_POR_PAGINA,
+        limit: FEED_POR_PAGINA,
+    };
+    let (itens, total) = uaifoot_engine::views::feed_page(w, &req);
+    title_mono(p, f, "Feed do mundo");
+    sized_card(p, card_node()).with_children(|p| {
+        let items = [
+            (false, "Todos os clubes", !fl.meu_clube),
+            (true, "Meu clube", fl.meu_clube),
+        ];
+        chips(p, f, &items, |v, _| {
+            Action::Feed(crate::FeedFiltro {
+                meu_clube: v,
+                ..base
+            })
+        });
+        let comps: Vec<(Option<u32>, String)> = std::iter::once((None, "Todas".to_owned()))
+            .chain(
+                c.my_tables()
+                    .into_iter()
+                    .filter_map(|t| Some((Some(c.competition_id(&t.0)?), t.0))),
+            )
+            .collect();
+        let items: Vec<_> = comps
+            .iter()
+            .map(|(id, n)| (*id, n.as_str(), *id == fl.competicao))
+            .collect();
+        chips(p, f, &items, |v, _| {
+            Action::Feed(crate::FeedFiltro {
+                competicao: v,
+                ..base
+            })
+        });
+        let mut items = vec![(None, "Notícias", fl.tipo.is_none())];
+        items.extend(
+            FEED_TIPOS
+                .iter()
+                .map(|(k, n)| (Some(*k), *n, fl.tipo == Some(*k))),
+        );
+        chips(p, f, &items, |v, _| {
+            Action::Feed(crate::FeedFiltro { tipo: v, ..base })
+        });
+    });
+    sized_card(p, card_node()).with_children(|p| {
+        let ate = (req.offset + itens.len()).min(total);
+        label(
+            p,
+            f,
+            format!(
+                "{} evento(s) · {} a {ate}",
+                total,
+                (req.offset + 1).min(total)
+            ),
+        );
+        if itens.is_empty() {
+            label(
+                p,
+                f,
+                "Nada com esses filtros nesta temporada nem na anterior.",
+            );
+        }
+        for e in &itens {
+            let (tag, t) = world_event(&e.kind, &e.subjects).unwrap_or(("Evento", e.kind.clone()));
+            p.spawn(row(12)).with_children(|p| {
+                txt(p, &f.mono, 12.0, ui::MUTED(), short_date(&e.date));
+                pill(p, f, tag, ui::INFO());
+                body(p, f, t);
+            });
+        }
+        p.spawn(row(8)).with_children(|p| {
+            if fl.pagina > 0 {
+                let a = Action::Feed(crate::FeedFiltro {
+                    pagina: fl.pagina - 1,
+                    ..fl
+                });
+                button(p, f, Kind::Chip, "Mais novos", a, None);
+            }
+            if ate < total {
+                let a = Action::Feed(crate::FeedFiltro {
+                    pagina: fl.pagina + 1,
+                    ..fl
+                });
+                button(p, f, Kind::Chip, "Mais antigos", a, None);
+            }
+        });
+    });
 }
 
 // ================================================================ titulo e assistente
@@ -2406,7 +2528,11 @@ fn hub(p: P, g: &Game, f: &Fonts) {
                 let items = world_feed(c);
                 p.spawn(spaced(8)).with_children(|p| {
                     overline(p, f, "Feed do mundo");
-                    label(p, f, format!("{} evento(s)", items.len()));
+                    p.spawn(row(8)).with_children(|p| {
+                        label(p, f, format!("{} evento(s)", items.len()));
+                        let go = Action::Go(Screen::Feed);
+                        button(p, f, Kind::Chip, "Ver tudo e filtrar", go, None);
+                    });
                 });
                 if items.is_empty() {
                     label(p, f, "Nada rolou ainda. Avance o calendário.");
