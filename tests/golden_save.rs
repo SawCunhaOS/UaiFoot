@@ -229,7 +229,7 @@ fn cli_replay_prints_the_saved_hash_and_logs() -> TestResult {
     let truncated = before.get(..before.len() / 2).ok_or("curto")?;
     for (bytes, expected) in [
         (truncated, "save"),
-        (&other_version[..], "versao de formato incompativel"),
+        (&other_version[..], "versão mais nova do jogo"),
     ] {
         fs::write(dir.join("ruim.uaifoot"), bytes)?;
         assert_rejected(run("ruim.uaifoot")?, expected)?;
@@ -547,6 +547,21 @@ fn old_golden_saves_are_refused() -> TestResult {
             "{result:?}"
         );
     }
+    Ok(())
+}
+
+/// Story 15.5: a cadeia de migracao deixa o save dourado atual como esta e
+/// ainda nao cobre os formatos `0.x` (ela comeca no 1.0.0).
+#[test]
+fn migration_keeps_the_current_golden_and_refuses_pre_1_0() -> TestResult {
+    let dir = root().join("tests/golden");
+    let atual = fs::read(dir.join(format!("save-v{FORMAT_VERSION}.uaifoot")))?;
+    assert_eq!(uaifoot_engine::migrar_save(&atual)?, None);
+    let antigo = fs::read(dir.join(format!("save-v{}.uaifoot", FORMAT_VERSION - 1)))?;
+    assert!(matches!(
+        uaifoot_engine::migrar_save(&antigo),
+        Err(SaveError::VersaoIncompativel { .. })
+    ));
     Ok(())
 }
 

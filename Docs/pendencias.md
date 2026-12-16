@@ -123,7 +123,7 @@ Esses épicos precisam do core antes da UI.
 
 | Épico | Conteúdo | Telas que libera |
 |---|---|---|
-| 15.x | editor de pack, migração de saves | Editor |
+| 15.6 | fechamento do 1.0.0 (15.1 a 15.5 feitas: editor de packs, exportar e jogar o pack editado, cadeia de migração de saves em `crates/save/src/migration.rs`) | Sobre |
 | 17.1, 17.5 | assets PNG no pack; fixture e testes de ponta a ponta do importador | — |
 | 18.x / 19.x | países ativos, mercado internacional, leilão, peneiras | — |
 | 20.1 | Champions e continentais de outras confederações (depende de ligas estrangeiras jogáveis, épico 18) | — |

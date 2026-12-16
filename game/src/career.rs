@@ -255,8 +255,22 @@ fn slug(base: &str) -> String {
 }
 
 /// Le e valida um save (entrada nao confiavel: teto de tamanho, hash e versao).
+/// Save de formato anterior passa pela cadeia de migracao (story 15.5): o
+/// original fica em `<nome>.v<N>.bak` antes de o migrado o substituir; se a
+/// migracao falha, nada e gravado.
 fn read_save(store: &dyn Storage, name: &str) -> Res<GameSession> {
     let bytes = store.read(name, MAX_FILE_BYTES).map_err(err)?;
+    let bytes = match uaifoot_engine::migrar_save(&bytes).map_err(err)? {
+        None => bytes,
+        Some(migrado) => {
+            let versao = uaifoot_engine::versao_save(&bytes).map_err(err)?;
+            store
+                .write(&format!("{name}.v{versao}.bak"), &bytes)
+                .map_err(|e| format!("backup do save antes da migração: {e}"))?;
+            store.write(name, &migrado).map_err(err)?;
+            migrado
+        }
+    };
     uaifoot_engine::load(&bytes).map_err(err)
 }
 
@@ -284,7 +298,10 @@ pub fn import_files(files: Vec<(String, Vec<u8>)>) -> (Vec<String>, Vec<String>)
         let session = if bytes.len() as u64 > MAX_FILE_BYTES {
             Err(format!("arquivo grande demais ({} bytes)", bytes.len()))
         } else {
-            uaifoot_engine::load(&bytes).map_err(err)
+            // um save antigo entra ja migrado; o arquivo de fora nao muda
+            uaifoot_engine::migrar_save(&bytes)
+                .map_err(err)
+                .and_then(|m| uaifoot_engine::load(m.as_deref().unwrap_or(&bytes)).map_err(err))
         };
         match session.and_then(|session| {
             let mut c = Career {
