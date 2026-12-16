@@ -603,25 +603,25 @@ As lacunas vêm em ordem de dependência: primeiro o que falta calcular ou grava
 
 - **K1 (A).** Fila de trocas ao vivo, aplicada na próxima bola parada, com desfazer enquanto estiver na fila (A2). Arquivo: `crates/core/src/match_sim/live.rs`. Gravar a fila só se a partida puder ser salva no meio.
 - **K2 (M).** Sugestões de reorganização na expulsão (B2) e batedor escolhido no pênalti durante o jogo (B3). Arquivos: `core/match_sim/live.rs` e `core/tactics.rs`.
-- **K3 (M, save).** Pontos de atributo livres do técnico e o comando de distribuí-los (E14). Arquivos: `core/career/experiencia.rs`, `core/apply.rs` e a ficha do técnico.
-- **K4 (M, save).** Histórico curto da confiança, com o valor de 7 dias atrás (E5). Arquivo: `core/career/confidence.rs`.
-- **K5 (M, save).** Metas da temporada por competição e meta da folha, com estado (E4). Arquivo: `core/career/season_eval.rs`, onde hoje só existe `ClubGoal { posicao }`.
-- **K6 (B, save).** Clube e competições de cada título do técnico da IA (E18). Arquivo: `core/entities/coach.rs` (`DesempenhoTemporada`).
-- **K7 (B, save e schema do pack).** Ano de fundação e títulos anteriores ao save (E17, E19). Arquivos: `crates/pack`, `core/entities/club.rs` e o importador do Brasfoot.
+- ~~**K3 (M, save).** Pontos de atributo livres do técnico e o comando de distribuí-los (E14).~~ Feito na frente K: `patrimonio.carreira.pontos_livres`/`pontos_ganhos`, `ComandoCarreira::DistribuirPontos`, `PedidoCarreira` e `career::painel::{validar, comandos_do_pedido}`. **Falta na junção:** a variante `UserCommand::Carreira(PedidoCarreira)` e o braço dela no `UserCommands` de `core/cycle.rs` (da P2), que chama `painel::comandos_do_pedido`.
+- ~~**K4 (M, save).** Histórico curto da confiança, com o valor de 7 dias atrás (E5).~~ Feito na frente K: `patrimonio.carreira.confianca` (8 dias, só o contrato de clube atual) e `confianca_ha_uma_semana`.
+- ~~**K5 (M, save).** Metas da temporada por competição e meta da folha, com estado (E4).~~ Feito na frente K: `career/metas.rs` (`MetasTemporada` em `patrimonio.carreira.metas`, `situacao_metas`, `EstadoMeta`); a avaliação da virada usa a meta gravada da principal.
+- ~~**K6 (B, save).** Clube e competições de cada título do técnico da IA (E18).~~ Feito na frente K: `DesempenhoTemporada::conquistas` (`TituloTecnico`).
+- ~~**K7 (B, save e schema do pack).** Ano de fundação e títulos anteriores ao save (E17, E19).~~ Feito na frente K: `fundacao` e `titulos` opcionais no clube do pack, em `SeasonArchive::anteriores` no mundo (fora do `Club`, para não mexer nos literais do `match_sim`). O `.ban` do Brasfoot não traz esses dados.
 
 **2. Engine e view (expor)**
 
 - **V1 (A).** Comandos de fila e de desfazer a troca no `LiveCommandDto` (`crates/engine/src/dto.rs:339`). Depende de K1.
 - **V2 (A).** Avisos do ao vivo classificados: cansaço, pendurado, lesão leve, gol em outro campo (A3). Arquivo: `engine/views/match_live.rs`.
-- **V3 (A).** `HomeView` com as competições em disputa (posição ou fase e próximo jogo), a "melhor" proposta da Caixa e os avisos do time (E2, E3). Arquivo: `engine/views/home.rs`.
+- ~~**V3 (A).** `HomeView` com as competições em disputa (posição ou fase e próximo jogo), a "melhor" proposta da Caixa e os avisos do time (E2, E3).~~ Feito na frente K: `competitions`, `best_offer`, `best_sponsorship` e `team_alerts`.
 - **V4 (M).** `PreMatchDto` com a força por setor, a chance V/E/D e o banco (E10). Arquivo: `dto.rs:726`.
 - **V5 (M).** Efeitos da partida: delta de torcida e diretoria, bilheteria e lesões (E11). Arquivo: `engine/views/match_live.rs`.
-- **V6 (M).** Estimativa de chance de aceite da proposta de contratação (E15). Arquivo: `engine/views/mercado.rs`.
+- ~~**V6 (M).** Estimativa de chance de aceite da proposta de contratação (E15).~~ Feito na frente K: `views::mercado::chance_de_aceite`.
 - **V7 (M).** Prévia "O que muda" de uma mudança tática ao vivo (B8). Arquivo: `engine/views/tactics.rs`.
-- **V8 (M).** Metas e confiança com tendência no `HomeView` (E4, E5). Depende de K4 e K5.
-- **V9 (M).** Pontos livres e comando de distribuir na view da carreira (E14). Depende de K3.
-- **V10 (B).** Salas de troféus do clube e do técnico (E17, E18) e ficha do clube com o rival, o histórico por ano e o saldo (E19). Arquivos: `engine/views/records.rs` e `clubs.rs`. Depende de K6 e K7 para o histórico anterior ao save. O resto já sai do `SeasonArchive`.
-- **V11 (B).** Média salarial da divisão nas propostas de emprego (E25), "melhor que o titular" para a borda da força (D6) e telas e ações na busca Ctrl+K (C14).
+- ~~**V8 (M).** Metas e confiança com tendência no `HomeView` (E4, E5).~~ Feito na frente K: `goals`, `wage_goal` e `ConfidenceSummary::{board_week_ago, fans_week_ago}`.
+- ~~**V9 (M).** Pontos livres e comando de distribuir na view da carreira (E14).~~ Feito na frente K: `CarreiraView::{pontos_livres, pontos_ganhos, teto_atributo}` e `views::career::pedido_distribuir_pontos` (a fila depende da variante de K3).
+- ~~**V10 (B).** Salas de troféus do clube e do técnico (E17, E18) e ficha do clube com o rival, o histórico por ano e o saldo (E19).~~ Feito na frente K: `club_trophy_room_view`, `coach_trophy_room_view`, `club_seasons_view` e `ClubSheetView::{rival, founded, balance, history}`.
+- **V11 (B).** ~~Média salarial da divisão nas propostas de emprego (E25)~~, "melhor que o titular" para a borda da força (D6) e ~~telas e ações na busca Ctrl+K (C14)~~. Feitos na frente K: `ClubOfferDto::division_avg_salary` e `views::search_screens_actions`. Falta o D6.
 
 **3. `game/` (desenhar)**
 
