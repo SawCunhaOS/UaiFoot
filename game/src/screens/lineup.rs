@@ -401,6 +401,10 @@ fn token(
             ..default()
         },
         act,
+        // a caixa tem 92 px e, no campo estreito (gaveta ao vivo), cobre a
+        // camisa do vizinho: so o que se ve recebe o clique, que sobe ate
+        // aqui (bug 5 de 16/12)
+        bevy::picking::Pickable::IGNORE,
     ))
     .with_children(|p| {
         if picked {
@@ -460,11 +464,14 @@ fn token(
             };
             // a etiqueta abraca o nome (ate 80 px, como no prototipo): no
             // campo estreito dois vizinhos nao se cobrem
-            p.spawn(Node {
-                width: px(TOKEN_W),
-                justify_content: JustifyContent::Center,
-                ..abs(0.0, y)
-            })
+            p.spawn((
+                Node {
+                    width: px(TOKEN_W),
+                    justify_content: JustifyContent::Center,
+                    ..abs(0.0, y)
+                },
+                bevy::picking::Pickable::IGNORE,
+            ))
             .with_children(|p| {
                 p.spawn((
                     Node {
@@ -487,14 +494,17 @@ fn token(
             y += 20.0;
         }
         // encaixe e nota, centrados abaixo do nome
-        p.spawn(Node {
-            position_type: PositionType::Absolute,
-            left: px(0),
-            top: px(y),
-            width: px(TOKEN_W),
-            align_items: AlignItems::Center,
-            ..col(2)
-        })
+        p.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                top: px(y),
+                width: px(TOKEN_W),
+                align_items: AlignItems::Center,
+                ..col(2)
+            },
+            bevy::picking::Pickable::IGNORE,
+        ))
         .with_children(|p| {
             if let Some((class, loss)) = m.fit {
                 fit_badge(p, f, class, loss);

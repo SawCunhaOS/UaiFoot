@@ -24,6 +24,9 @@ pub enum Edit {
     Enqueue(u32, u32),
     /// Tira da fila a troca de quem sai.
     Unqueue(u32),
+    /// Dois titulares trocam de vaga (no campo da gaveta, um clique em cada);
+    /// nao gasta troca nem janela.
+    Swap(u32, u32),
     /// Aba da gaveta: 0 Substituicoes, 1 Tatica.
     Tab(u8),
     DraftFormation(String),
@@ -389,6 +392,12 @@ pub fn act(g: &mut Game, e: Edit) {
                     g.live.subs = Some(None);
                 }
                 g.toast_action = Some((tr!("Desfazer"), Action::Ao(Edit::Unqueue(out_id))));
+            }
+        }
+        Edit::Swap(a_id, b_id) => {
+            let command = LiveCommandDto::TrocarPosicoes { a_id, b_id };
+            if live_cmd(g, command, tr!("Posições trocadas.")) && g.live.subs.is_some() {
+                g.live.subs = Some(None);
             }
         }
         Edit::Unqueue(out_id) => {

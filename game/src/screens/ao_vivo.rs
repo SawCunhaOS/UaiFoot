@@ -739,6 +739,11 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
         .into(),
     };
     body(p, f, hint);
+    if out_pl.is_some() {
+        let t =
+            tr!("Ou clique em outro titular no campo: os dois trocam de vaga, sem gastar troca.");
+        txt(p, &f.regular, 12.0, ui::MUTED(), t);
+    }
     if let Some(w) = &motivo {
         txt(p, &f.bold, 13.0, ui::WARN(), w.clone());
     }
@@ -782,7 +787,12 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
                 kit,
                 look,
                 out,
-                &|id| Action::PickOut(id),
+                // com um titular escolhido, clicar em outro troca as vagas dos
+                // dois (bug 5); a lista ao lado so escolhe quem sai
+                &|id| match out {
+                    Some(o) if o != id && team.can_queue => ao(Edit::Swap(o, id)),
+                    _ => Action::PickOut(id),
+                },
                 &|pl| Mark {
                     yellow: team
                         .players
