@@ -275,7 +275,7 @@ Cada frente é um agente em worktree próprio, com a skill `game-loop`, rodando 
 |---|---|
 | **N. Jornadas e bugs** | UJ-3 determinística e a causa das só 2 propostas; UJ-4 por cliques; Renovar na linha do Elenco (2 cliques) |
 | **O. Parciais** | 10.10, 16.1, 16.2, 17.1, 17.3 e 17.5 |
-| **P. Táticas portáveis** | 21.3 |
+| **P. Táticas portáveis** (feito) | 21.3; falta: download e seletor de arquivo na web, escolher entre vários arquivos; o arquivo guarda os `PlayerId` como preferência (o AD-26 diz "sem IDs": decidir) |
 
 Depois, uma frente só, em sequência: 21.4 (idioma: mexe em todos os textos do `game/`) → 15.6 (congela o formato 1.0.0) → K (migração 1.0.0→1.1.0) → 19.3.
 

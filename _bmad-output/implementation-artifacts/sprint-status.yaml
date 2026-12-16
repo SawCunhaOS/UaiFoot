@@ -250,7 +250,7 @@ development_status:
   epic-21: in-progress
   21-1-comparador-de-jogadores: done
   21-2-recordes-historicos: done
-  21-3-exportar-e-importar-taticas: ready-for-dev
+  21-3-exportar-e-importar-taticas: done
   21-4-suporte-multi-idioma: ready-for-dev
   epic-21-retrospective: optional
 
