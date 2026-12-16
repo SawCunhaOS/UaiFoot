@@ -267,7 +267,7 @@ pub fn decisoes(c: &Career) -> usize {
     let w = &c.session.sim_state().world;
     v::propostas_view(w)
         .iter()
-        .filter(|p| p.item.is_some())
+        .filter(|p| p.item.is_some() && p.resposta_na_fila.is_none())
         .count()
 }
 
@@ -293,6 +293,14 @@ fn propor(jogador: PlayerId, tipo: TipoOferta, valor: Money) -> Action {
 /// O pedido já está na fila do dia?
 fn na_fila(w: &World, f: impl Fn(&PedidoMercado) -> bool) -> bool {
     pedidos::na_fila(w).any(f)
+}
+
+/// Algum pedido na fila mexe na negociação `oferta` (desistir, contrato)?
+fn oferta_na_fila(w: &World, oferta: u32) -> bool {
+    na_fila(
+        w,
+        |q| matches!(q, PedidoMercado::Desistir { oferta: o } | PedidoMercado::OferecerContrato { oferta: o, .. } if *o == oferta),
+    )
 }
 
 fn do_pedido(p: &PedidoMercado) -> Option<PlayerId> {
@@ -440,6 +448,16 @@ pub fn acoes(p: P, c: &Career, f: &Fonts, id: u32, compacto: bool) {
             return;
         }
         if let Some((oferta, _)) = w.mercado.ofertas.iter().find(|(_, o)| o.jogador == jogador) {
+            // a resposta (aceitar a venda, por exemplo) ja esta na fila do dia
+            let respondida = w.mercado.itens.iter().any(|(&i, a)| {
+                matches!(a, Assunto::Oferta { oferta: o, .. } if o == oferta)
+                    && v::resposta_na_fila(w, i).is_some()
+            });
+            if respondida || oferta_na_fila(w, *oferta) {
+                let t = tr!("pedido enviado: vale no próximo dia");
+                txt(p, &f.bold, 13.0, ui::ACCENT(), t);
+                return;
+            }
             txt(p, &f.bold, 13.0, ui::WARN(), tr!("em negociação"));
             let act = mercado(PedidoMercado::Desistir { oferta: *oferta });
             button(p, f, kd(Kind::Ghost), tr!("Desistir"), act, None);
@@ -838,11 +856,26 @@ fn rotulo(chave: &str) -> &'static str {
 fn propostas(p: P, g: &Game, c: &Career, f: &Fonts) {
     let w = &c.session.sim_state().world;
     let todas = v::propostas_view(w);
+    // as propostas enviadas hoje so abrem a negociacao quando o dia virar
+    let fila: Vec<String> = pedidos::na_fila(w)
+        .filter_map(|q| match q {
+            PedidoMercado::Propor { jogador, valor, .. } => Some(trf!(
+                "Na fila: proposta por {} ({}), sai no próximo dia",
+                nome(w, *jogador),
+                ui::money(valor.0)
+            )),
+            _ => None,
+        })
+        .collect();
     for (recebidas, titulo) in [(false, tr!("Enviadas")), (true, tr!("Recebidas"))] {
         let lista: Vec<_> = todas.iter().filter(|x| x.recebida == recebidas).collect();
+        let fila: &[String] = if recebidas { &[] } else { &fila };
         sized_card(p, card_node()).with_children(|p| {
-            ui::overline(p, f, format!("{titulo} ({})", lista.len()));
-            if lista.is_empty() {
+            ui::overline(p, f, format!("{titulo} ({})", lista.len() + fila.len()));
+            for t in fila {
+                txt(p, &f.bold, 13.0, ui::ACCENT(), t.clone());
+            }
+            if lista.is_empty() && fila.is_empty() {
                 ui::empty_state(
                     p,
                     f,
@@ -900,6 +933,17 @@ fn propostas(p: P, g: &Game, c: &Career, f: &Fonts) {
                     p.spawn(cell(260.0))
                         .with_children(|p| txt(p, &f.bold, 13.0, cor, etapa(x.etapa)));
                     p.spawn(row(6)).with_children(|p| match x.item {
+                        // bug 16/12: a resposta vale quando o dia virar; sem
+                        // isto a linha parecia nao ter mudado
+                        Some((item, _)) if let Some(o) = x.resposta_na_fila => {
+                            let chave = uaifoot_core::mercado::rotulo_opcao(w, item, o);
+                            let t = trf!("Na fila: {}, vale no próximo dia", rotulo(chave));
+                            txt(p, &f.bold, 13.0, ui::ACCENT(), t);
+                        }
+                        None if oferta_na_fila(w, x.oferta) => {
+                            let t = tr!("pedido enviado: vale no próximo dia");
+                            txt(p, &f.bold, 13.0, ui::ACCENT(), t);
+                        }
                         Some((item, _)) => {
                             let a = Assunto::Oferta {
                                 oferta: x.oferta,

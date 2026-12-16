@@ -136,3 +136,5 @@ Nenhum leilão aberto	No open auctions	Ninguna subasta abierta
 Nenhuma negociação aberta	No open negotiations	Ninguna negociación abierta
 Observe jogadores na Busca para acompanhar força, pedido e contrato sem procurar de novo.	Watch players from the Search to follow rating, asking price and contract without searching again.	Observa jugadores en la Búsqueda para seguir fuerza, pedido y contrato sin buscar de nuevo.
 Você ainda não observa ninguém	You are not watching anyone yet	Aún no observas a nadie
+Na fila: {}, vale no próximo dia	Queued: {}, valid on the next day	En cola: {}, vale al día siguiente
+Na fila: proposta por {} ({}), sai no próximo dia	Queued: offer for {} ({}), sent on the next day	En cola: propuesta por {} ({}), sale al día siguiente

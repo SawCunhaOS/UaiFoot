@@ -251,7 +251,11 @@ impl Ui {
                 Screen::PreMatch => return true,
                 // a demissao pode chegar no meio do avanco (UJ-3)
                 Screen::SeasonEnd | Screen::Dismissal => return false,
-                Screen::Inbox => self.answer_inbox(),
+                // responder nao tira da Caixa (prancha 04): volta ao Início
+                Screen::Inbox => {
+                    self.answer_inbox();
+                    click!(self, Action::Go(Screen::Hub));
+                }
                 Screen::Hub if !self.career().blocking().is_empty() => {
                     click!(self, Action::Go(Screen::Inbox));
                 }
@@ -1119,4 +1123,140 @@ fn menu_da_tatica_fecha_ao_escolher() {
     assert!(ui.g.tactic_menu);
     ui.g.handle(Action::Rotation);
     assert!(!ui.g.tactic_menu);
+}
+
+// ---------------------------------------------------------------- bugs 16/12
+
+impl Ui {
+    /// Carreira com clube, janela do mercado aberta o ano todo e caixa de
+    /// sobra (como `mercado_aberto` nos testes do motor).
+    fn com_mercado(seed: u64, name: &str) -> Self {
+        let mut ui = Self::new();
+        ui.new_career(seed, name);
+        let id = ui.wait_offers()[0];
+        ui.sign(id);
+        let c = ui.g.career.as_mut().expect("sem carreira aberta");
+        let mut st = c.session.sim_state().clone();
+        for r in st.world.regras.values_mut() {
+            r.mercado.janelas = [((1, 1), (12, 31)); 2];
+        }
+        let meu = c.my_club().expect("sem clube");
+        if let Some(f) = st.world.gestao.financas.get_mut(&meu) {
+            f.caixa = uaifoot_core::Money(1_000_000_000_000);
+            // sem o orcamento da virada, a verba e o caixa acima de 3 folhas
+            f.orcamento = None;
+        }
+        c.session = uaifoot_engine::GameSession::from_sim_state(st);
+        ui
+    }
+
+    /// Um clube da IA propoe comprar um atleta do usuario; devolve o item
+    /// da Caixa que decide a venda e o atleta.
+    fn proposta_recebida(&mut self) -> (u32, u32) {
+        use uaifoot_core::mercado::{Assunto, ComandoMercado, Etapa, Fase, Oferta, TipoOferta};
+        let meu = self.career().my_club().expect("sem clube");
+        let w = &self.career().session.sim_state().world;
+        let jogador = w.clubes.get(meu).expect("clube").profissionais[0];
+        self.roteiro(|w| {
+            let comprador = w
+                .clubes
+                .iter()
+                .find(|(id, c)| *id != meu && c.selecao.is_none())
+                .map(|(id, _)| id)
+                .expect("sem outro clube");
+            vec![uaifoot_core::Command::Mercado(ComandoMercado::NovaOferta {
+                oferta: Box::new(Oferta {
+                    jogador,
+                    vendedor: Some(meu),
+                    comprador,
+                    tipo: TipoOferta::Compra,
+                    valor: uaifoot_core::Money(100_000_000),
+                    parcelas: 1,
+                    revenda_bps: 0,
+                    bonus: uaifoot_core::Money::ZERO,
+                    etapa: Etapa::Recebida,
+                }),
+                item: Some(Fase::Recebida),
+            })]
+        });
+        let w = &self.career().session.sim_state().world;
+        w.mercado
+            .itens
+            .iter()
+            .find(|(_, a)| {
+                matches!(
+                    a,
+                    Assunto::Oferta {
+                        fase: Fase::Recebida,
+                        ..
+                    }
+                )
+            })
+            .map(|(id, _)| (id.0, jogador.0))
+            .expect("sem item da proposta recebida")
+    }
+}
+
+/// Bug 16/12: responder um item da Caixa deixa o jogador na Caixa, com o
+/// item marcado como respondido (antes, sem urgente sobrando, ia ao Início).
+#[test]
+fn responder_a_caixa_mantem_a_tela() {
+    use uaifoot_engine::views::inbox::InboxStatusDto;
+    let mut ui = Ui::com_mercado(21, "Caixa");
+    let (item, _) = ui.proposta_recebida();
+    click!(ui, Action::Go(Screen::Inbox));
+    click!(ui, Action::Respond(i, 0) if *i == item);
+    assert_eq!(ui.g.screen, Screen::Inbox);
+    // nada urgente sobrou: era o caso que levava ao Início
+    assert!(ui.career().blocking().is_empty());
+    let status = ui
+        .career()
+        .inbox()
+        .into_iter()
+        .find(|i| i.item_id == item)
+        .map(|i| i.status);
+    assert_eq!(status, Some(InboxStatusDto::Queued));
+}
+
+/// Bug 16/12 (venda): aceitar a proposta recebida na Contratações fica na
+/// tela e troca os botões pelo pendente; o Elenco mostra o pedido enviado.
+#[test]
+fn aceitar_a_venda_mostra_o_pendente_na_contratacoes() {
+    let mut ui = Ui::com_mercado(22, "Venda");
+    let (item, jogador) = ui.proposta_recebida();
+    click!(ui, Action::Go(Screen::Contratacoes));
+    click!(ui, Action::MktTab(2));
+    click!(ui, Action::Respond(i, 0) if *i == item);
+    assert_eq!(ui.g.screen, Screen::Contratacoes);
+    assert!(!ui.has(|a| matches!(a, Action::Respond(i, _) if *i == item)));
+    assert!(
+        texts(&ui.g).iter().any(|t| t.starts_with("Na fila: ")),
+        "sem o pendente na aba Propostas"
+    );
+    click!(ui, Action::Go(Screen::Squad));
+    click!(ui, Action::Expand(x) if *x == jogador);
+    assert!(
+        texts(&ui.g)
+            .iter()
+            .any(|t| t == "pedido enviado: vale no próximo dia"),
+        "Elenco sem o pedido enviado"
+    );
+}
+
+/// Bug 16/12 (compra): a proposta enviada aparece na aba Propostas na hora,
+/// como pendente, antes de a negociação abrir no dia seguinte.
+#[test]
+fn propor_mostra_o_pendente_na_aba_propostas() {
+    use uaifoot_core::mercado::PedidoMercado as Pm;
+    let mut ui = Ui::com_mercado(23, "Compra");
+    click!(ui, Action::Go(Screen::Contratacoes));
+    click!(ui, Action::Mercado(Pm::Propor { .. }));
+    assert_eq!(ui.g.screen, Screen::Contratacoes);
+    click!(ui, Action::MktTab(2));
+    assert!(
+        texts(&ui.g)
+            .iter()
+            .any(|t| t.starts_with("Na fila: proposta por")),
+        "sem a proposta na fila"
+    );
 }
