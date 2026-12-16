@@ -237,20 +237,11 @@ Atalhos	Shortcuts	Atajos
 Confirmar proposta	Confirm offer	Confirmar oferta
 Ao assinar, as outras propostas são recusadas e a posse sai no dia seguinte.	On signing, the other offers are declined and you take charge the next day.	Al firmar, las demás ofertas se rechazan y asumes el cargo al día siguiente.
 Assinar	Sign	Firmar
-Painel do Técnico — {}	Manager Dashboard — {}	Panel del Entrenador — {}
-Avanço pausado: {} decisão(ões) urgente(s) na Caixa de entrada.	Advance paused: {} urgent decision(s) in the Inbox.	Avance en pausa: {} decisión(es) urgente(s) en el Buzón.
-Ir para a Caixa de entrada	Go to the Inbox	Ir al Buzón
 Convocação aberta: escolha a lista da seleção.	Call-up open: choose the national team squad.	Convocatoria abierta: elige la lista de la selección.
 Convocar	Call up	Convocar
-Confiança	Confidence	Confianza
 Sob meta curta da diretoria.	Under a short-term board target.	Bajo meta corta de la directiva.
-Sua posição	Your position	Tu posición
-de {}	of {}	de {}
-{} evento(s)	{} event(s)	{} evento(s)
-Ver tudo e filtrar	See all and filter	Ver todo y filtrar
 Nada rolou ainda. Avance o calendário.	Nothing has happened yet. Advance the calendar.	No ha pasado nada aún. Avanza el calendario.
 Ver todas	See all	Ver todas
-Próximo compromisso	Next fixture	Próximo compromiso
 Sem jogo marcado por enquanto.	No match scheduled for now.	Sin partido programado por ahora.
  · rodada {}	 · round {}	 · jornada {}
 Ajustar tática	Adjust tactics	Ajustar táctica
@@ -813,3 +804,56 @@ a confiança dela em você é {}, e ela exige {}.	its confidence in you is {}, a
 sua reputação é {}, e ela exige {}.	your reputation is {}, and it requires {}.	tu reputación es {}, y exige {}.
 Clássico: público {}% maior e o resultado mexe {}% na moral.	Derby: {}% bigger crowd and the result moves morale by {}%.	Clásico: público {}% mayor y el resultado mueve la moral un {}%.
 Pedido enviado: a diretoria responde amanhã na Caixa de entrada.	Request sent: the board replies tomorrow in the Inbox.	Pedido enviado: la directiva responde mañana en la Bandeja de entrada.
+Dia tranquilo: nada de novo no clube.	Quiet day: nothing new at the club.	Día tranquilo: nada nuevo en el club.
+Ver no Feed	See in Feed	Ver en el Feed
+Ver	View	Ver
+Decisões pendentes	Pending decisions	Decisiones pendientes
+Aceitar a melhor	Accept the best	Aceptar la mejor
+Nenhuma decisão pendente. Tudo respondido por enquanto.	No pending decisions. Everything answered for now.	Ninguna decisión pendiente. Todo respondido por ahora.
+Mais um amarelo e fica fora do jogo seguinte	One more yellow and he misses the next match	Una amarilla más y se pierde el siguiente partido
+Ver ›	View ›	Ver ›
+Metas da temporada	Season goals	Metas de la temporada
+A diretoria ainda não definiu as metas.	The board has not set the goals yet.	La directiva aún no definió las metas.
+Escalação	Lineup	Alineación
+válida	valid	válida
+no caminho	on track	en camino
+em risco	at risk	en riesgo
+cumprida	achieved	cumplida
+perdida	missed	perdida
+Metas	Goals	Metas
+Próximo jogo	Next match	Próximo partido
+em casa	at home	en casa
+fora	away	fuera
+Escalação válida	Valid lineup	Alineación válida
+Ver adversário	View opponent	Ver rival
+Competições em disputa	Competitions in play	Competiciones en disputa
+eliminado	eliminated	eliminado
+Fora da disputa nesta temporada	Out of contention this season	Fuera de la disputa esta temporada
+Sem jogo marcado	No match scheduled	Sin partido programado
+Tabela	Table	Tabla
+{}{} · técnico {}	{}{} · coach {}	{}{} · entrenador {}
+Ontem · {}	Yesterday · {}	Ayer · {}
+{} propostas de patrocínio · até {}	{} sponsorship offers · until {}	{} ofertas de patrocinio · hasta {}
+Melhor: {}, {}/mês por {} meses	Best: {}, {}/month for {} months	Mejor: {}, {}/mes por {} meses
+{} propostas por {}	{} offers for {}	{} ofertas por {}
+Melhor: {}, {}	Best: {}, {}	Mejor: {}, {}
+{} · até {}	{} · until {}	{} · hasta {}
+{} está pendurado	{} is one booking away	{} está al límite de amarillas
+{} está suspenso	{} is suspended	{} está suspendido
+Cumpre {} jogo(s)	Serves {} match(es)	Cumple {} partido(s)
+{} está lesionado	{} is injured	{} está lesionado
+Volta em {} dias	Back in {} days	Vuelve en {} días
+{} está cansado	{} is tired	{} está cansado
+Condição {}%	Condition {}%	Condición {}%
+{}: até {}º	{}: top {}	{}: hasta {}º
+{}: passar {} fase(s)	{}: get through {} round(s)	{}: pasar {} fase(s)
+Folha até {}/mês	Wages up to {}/month	Planilla hasta {}/mes
+{} · +{} na semana	{} · +{} this week	{} · +{} en la semana
+{} · {} na semana	{} · {} this week	{} · {} en la semana
+{} · estável na semana	{} · steady this week	{} · estable en la semana
+{} em risco	{} at risk	{} en riesgo
+Próximo jogo · {}	Next match · {}	Próximo partido · {}
+força {}{}	strength {}{}	fuerza {}{}
+{}º de {}	{} of {}	{}º de {}
+{}ª fase	round {}	{}ª fase
+Próx.: {} ({}) · {}	Next: {} ({}) · {}	Próx.: {} ({}) · {}

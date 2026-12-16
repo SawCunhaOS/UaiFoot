@@ -25,6 +25,7 @@ mod ao_vivo;
 mod browse;
 mod editor;
 mod gestao;
+mod inicio;
 mod lineup;
 mod mercado;
 mod trofeu;
@@ -100,7 +101,7 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         Screen::Title => title(p, g, f),
         Screen::NewGame => new_game(p, g, f),
         Screen::Offers => shell(p, g, f, offers),
-        Screen::Hub => shell(p, g, f, hub),
+        Screen::Hub => shell(p, g, f, inicio::hub),
         Screen::Inbox => shell(p, g, f, inbox),
         Screen::Calendar => shell(p, g, f, calendar),
         Screen::Squad => shell(p, g, f, squad),
@@ -625,11 +626,8 @@ struct NavItem {
 /// sistema.
 fn nav_groups(c: &Career) -> Vec<(&'static str, Vec<NavItem>)> {
     let has_club = c.my_club().is_some();
-    let pending = c
-        .inbox()
-        .iter()
-        .filter(|i| i.status == InboxStatusDto::Pending)
-        .count();
+    // C11: o mesmo numero do Inicio e da aba "Pendentes" da Caixa
+    let pending = c.pending_count();
     let it = |icon, name, screen, key, hint, count| NavItem {
         icon,
         name,
@@ -789,11 +787,8 @@ fn amber_badge(p: P, f: &Fonts, n: usize) {
 fn bottom_bar(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let has_club = c.my_club().is_some();
-    let pending = c
-        .inbox()
-        .iter()
-        .filter(|i| i.status == InboxStatusDto::Pending)
-        .count();
+    // C11: o mesmo numero do Inicio e da aba "Pendentes" da Caixa
+    let pending = c.pending_count();
     let on = |s: Screen| g.screen == s && !g.menu;
     let mut items: Vec<(&str, &str, Action, bool)> = vec![if has_club {
         (
@@ -3448,261 +3443,6 @@ fn accept_dialog(p: P, g: &Game, f: &Fonts, id: u32) {
 }
 
 // ================================================================ inicio
-
-fn hub(p: P, g: &Game, f: &Fonts) {
-    let Some(c) = &g.career else { return };
-    let home = c.home();
-    let club_name = home
-        .club
-        .as_ref()
-        .map(|c| c.name.clone())
-        .unwrap_or_default();
-    p.spawn(col(2)).with_children(|p| {
-        title_mono(p, f, trf!("Painel do Técnico — {}", club_name));
-        let (coach, _) = c.coach().unwrap_or_default();
-        label(p, f, coach);
-    });
-    let blocking = c.blocking().len();
-    if blocking > 0 {
-        p.spawn((
-            Node {
-                padding: UiRect::axes(px(16), px(12)),
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(12)),
-                ..spaced(10)
-            },
-            BackgroundColor(ui::WARN().with_alpha(0.1)),
-            BorderColor::all(ui::WARN().with_alpha(0.45)),
-        ))
-        .with_children(|p| {
-            body(
-                p,
-                f,
-                trf!(
-                    "Avanço pausado: {} decisão(ões) urgente(s) na Caixa de entrada.",
-                    blocking
-                ),
-            );
-            let go = Action::Go(Screen::Inbox);
-            button(
-                p,
-                f,
-                Kind::Warn,
-                tr!("Ir para a Caixa de entrada"),
-                go,
-                None,
-            );
-        });
-    }
-    // story 8.7: o choque de agenda e a convocacao aberta, a um clique
-    clash_card(p, c, f);
-    if c.callup_open() && c.my_nation().is_some() {
-        p.spawn(spaced(10)).with_children(|p| {
-            body(p, f, tr!("Convocação aberta: escolha a lista da seleção."));
-            let go = Action::Go(Screen::National);
-            button(p, f, Kind::Secondary, tr!("Convocar"), go, None);
-        });
-    }
-    p.spawn(Node {
-        align_items: AlignItems::Start,
-        ..row(18)
-    })
-    .with_children(|p| {
-        p.spawn(Node {
-            flex_grow: 1.0,
-            flex_basis: px(0),
-            ..col(18)
-        })
-        .with_children(|p| {
-            next_match_card(p, c, f);
-            p.spawn(Node {
-                align_items: AlignItems::Stretch,
-                ..row(18)
-            })
-            .with_children(|p| {
-                if let Some(conf) = &home.confidence {
-                    sized_card(p, grow()).with_children(|p| {
-                        overline(p, f, tr!("Confiança"));
-                        for (name, v) in
-                            [(tr!("Diretoria"), conf.board), (tr!("Torcida"), conf.fans)]
-                        {
-                            p.spawn(spaced(8)).with_children(|p| {
-                                label(p, f, name);
-                                // a palavra junto do numero: nada so pela cor
-                                let t = format!("{v} · {}", tone_word(v));
-                                txt(p, &f.mono, 14.0, tone(v), t);
-                            });
-                            ui::meter(p, v, tone(v));
-                        }
-                        if conf.goal.is_some() {
-                            txt(
-                                p,
-                                &f.bold,
-                                14.0,
-                                ui::WARN(),
-                                tr!("Sob meta curta da diretoria."),
-                            );
-                        }
-                        let world = &c.session.sim_state().world;
-                        for (marca, metas) in uaifoot_engine::views::metas_de_patrocinio(world) {
-                            for m in &metas {
-                                let t = trf!("Meta {}: {}", marca, gestao::texto_meta(m));
-                                label(p, f, t);
-                            }
-                        }
-                    });
-                }
-                if let Some(st) = &home.main_standings {
-                    sized_card(p, grow()).with_children(|p| {
-                        overline(p, f, tr!("Sua posição"));
-                        p.spawn(row(10)).with_children(|p| {
-                            let pos = format!("{}º", st.my_position);
-                            txt(p, &f.mono, 40.0, ui::TEXT(), pos);
-                            label(p, f, trf!("de {}", st.total));
-                        });
-                        label(p, f, st.competition_name.clone());
-                    });
-                }
-            });
-            sized_card(p, card_node()).with_children(|p| {
-                let items = world_feed(c);
-                p.spawn(spaced(8)).with_children(|p| {
-                    overline(p, f, tr!("Feed do mundo"));
-                    p.spawn(row(8)).with_children(|p| {
-                        label(p, f, trf!("{} evento(s)", items.len()));
-                        let go = Action::Go(Screen::Feed);
-                        button(p, f, Kind::Chip, tr!("Ver tudo e filtrar"), go, None);
-                    });
-                });
-                if items.is_empty() {
-                    label(p, f, tr!("Nada rolou ainda. Avance o calendário."));
-                }
-                for (d, tag, t) in items.into_iter().take(6) {
-                    p.spawn(row(12)).with_children(|p| {
-                        txt(p, &f.mono, 12.0, ui::MUTED(), d);
-                        pill(p, f, tag, ui::INFO());
-                        body(p, f, t);
-                    });
-                }
-            });
-        });
-        if let Some(st) = &home.main_standings {
-            sized_card(
-                p,
-                Node {
-                    width: px(380),
-                    max_width: Val::Percent(100.0),
-                    ..card_node()
-                },
-            )
-            .with_children(|p| {
-                p.spawn(spaced(8)).with_children(|p| {
-                    overline(p, f, st.competition_name.clone());
-                    button(
-                        p,
-                        f,
-                        Kind::Chip,
-                        tr!("Ver todas"),
-                        Action::Go(Screen::Table),
-                        None,
-                    );
-                });
-                let head = [("#", 30.0), (tr!("Clube"), 0.0), ("J", 34.0), ("P", 34.0)];
-                table_head(p, f, &head);
-                for r in &st.rows {
-                    let cols = [
-                        (r.position.to_string(), 30.0),
-                        (r.name.clone(), 0.0),
-                        (r.played.to_string(), 34.0),
-                        (r.points.to_string(), 34.0),
-                    ];
-                    standing_row_l(
-                        p,
-                        f,
-                        r.club_id == st.my_club_id,
-                        &cols,
-                        zone_color(r.zone_tone),
-                        3,
-                        Some((1, Action::OpenClub(r.club_id))),
-                    );
-                }
-            });
-        }
-    });
-}
-
-fn next_match_card(p: P, c: &Career, f: &Fonts) {
-    let home = c.home();
-    sized_card(p, card_node()).with_children(|p| {
-        p.spawn(spaced(8)).with_children(|p| {
-            overline(p, f, tr!("Próximo compromisso"));
-            if let Some(m) = &home.next_match {
-                p.spawn(row(8)).with_children(|p| {
-                    if m.derby {
-                        pill(p, f, tr!("CLÁSSICO"), ui::ACCENT());
-                    }
-                    txt(p, &f.mono, 13.0, ui::MUTED(), fmt_date(&m.date));
-                });
-            }
-        });
-        let Some(m) = &home.next_match else {
-            label(p, f, tr!("Sem jogo marcado por enquanto."));
-            return;
-        };
-        let mine = home.club.as_ref().map(|c| (c.id, c.name.clone()));
-        let opp = Some((m.opponent.id, m.opponent.name.clone()));
-        let letters = ui::letters_for(mine.as_ref().map_or("", |x| x.1.as_str()), &m.opponent.name);
-        let (a, b) = if m.home { (mine, opp) } else { (opp, mine) };
-        p.spawn(Node {
-            justify_content: JustifyContent::Center,
-            ..row(18)
-        })
-        .with_children(|p| {
-            for (i, side) in [a, b].into_iter().enumerate() {
-                if i == 1 {
-                    txt(p, &f.mono, 18.0, ui::MUTED(), "vs");
-                }
-                let Some((id, name)) = side else { continue };
-                p.spawn(Node {
-                    width: px(170),
-                    align_items: AlignItems::Center,
-                    ..col(6)
-                })
-                .with_children(|p| {
-                    ui::crest_n(p, f, &name, Some(id), &c.club_colors(id), 50.0, letters);
-                    p.spawn((
-                        Text::new(name),
-                        TextFont::from(f.bold.clone()).with_font_size(FontSize::Px(15.0)),
-                        TextColor(ui::TEXT()),
-                        TextLayout {
-                            justify: Justify::Center,
-                            ..default()
-                        },
-                    ));
-                    label(p, f, trf!("força {}", c.club_strength(id)));
-                });
-            }
-        });
-        let round = m.round.map(|r| trf!(" · rodada {}", r)).unwrap_or_default();
-        p.spawn(spaced(8)).with_children(|p| {
-            p.spawn(col(2)).with_children(|p| {
-                body(
-                    p,
-                    f,
-                    format!(
-                        "{}{round}",
-                        m.competition
-                            .clone()
-                            .unwrap_or_else(|| tr!("Amistoso").into())
-                    ),
-                );
-                label(p, f, m.stadium.clone().unwrap_or_default());
-            });
-            let go = Action::Go(Screen::Tactics);
-            button(p, f, Kind::Secondary, tr!("Ajustar tática"), go, None);
-        });
-    });
-}
 
 fn zone_color(z: Option<uaifoot_engine::views::home::ZoneToneDto>) -> Option<Color> {
     use uaifoot_engine::views::home::ZoneToneDto as Z;

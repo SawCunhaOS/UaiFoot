@@ -1290,6 +1290,30 @@ impl Career {
         inbox_dto(Some(self.session.sim_state())).items
     }
 
+    /// Tela 04: as ofertas de patrocinio abertas do clube, por cota e da
+    /// melhor para a pior (`InboxView::patrocinios`).
+    pub fn sponsor_offers(&self) -> Vec<uaifoot_engine::views::inbox::PatrocinioPendenteView> {
+        uaifoot_engine::views::inbox::inbox_view(&self.session.sim_state().world).patrocinios
+    }
+
+    /// C11: as decisoes pendentes, de uma fonte so (o selo da barra, a aba
+    /// "Pendentes" da Caixa e o Inicio mostram este numero): os itens
+    /// pendentes da Caixa mais uma linha por cota de patrocinio que ainda tem
+    /// oferta aberta sem resposta na fila (prancha 04b: uma linha por cota).
+    pub fn pending_count(&self) -> usize {
+        let itens = self
+            .inbox()
+            .iter()
+            .filter(|i| i.status == InboxStatusDto::Pending)
+            .count();
+        let ofertas = self.sponsor_offers();
+        let cotas = uaifoot_core::gestao::patrocinio::Cota::ALL
+            .into_iter()
+            .filter(|&k| ofertas.iter().any(|o| o.termos.cota == k && !o.na_fila))
+            .count();
+        itens + cotas
+    }
+
     /// O mes `offset` meses depois do atual.
     pub fn calendar(&self, offset: i32) -> Res<uaifoot_engine::CalendarView> {
         let d = self.session.sim_state().world.data;

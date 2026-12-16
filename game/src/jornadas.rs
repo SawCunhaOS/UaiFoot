@@ -1563,3 +1563,97 @@ fn opened_from(ui: &Ui) -> Game {
     g.go(Screen::Hub);
     g
 }
+// ------------------------------------------------- frente M: telas do protótipo
+
+impl Ui {
+    /// `n` ofertas de patrocínio da cota master, da maior para a menor
+    /// (R$ 30 mil, 20 mil, ...); devolve as marcas na mesma ordem.
+    fn ofertas_master(&mut self, n: u16) -> Vec<u16> {
+        use uaifoot_core::gestao::patrocinio::{AcaoPatrocinio, Cota, Oferta, termos};
+        use uaifoot_core::{ComandoGestao, Command, Money};
+        let clube = self.career().my_club().expect("sem clube");
+        let mut marcas = Vec::new();
+        self.roteiro(|w| {
+            let base = termos(w, 0, clube, Cota::Master);
+            let prazo = w.data.add_days(15).expect("prazo");
+            (0..n)
+                .map(|i| {
+                    let t = uaifoot_core::gestao::patrocinio::Termos {
+                        marca: base.marca.wrapping_add(i),
+                        mensal: Money(3_000_000 - i64::from(i) * 1_000_000),
+                        ..base
+                    };
+                    marcas.push(t.marca);
+                    Command::Gestao(ComandoGestao::Patrocinio {
+                        clube,
+                        acao: AcaoPatrocinio::Ofertar(Oferta { termos: t, prazo }),
+                    })
+                })
+                .collect()
+        });
+        marcas
+    }
+
+    /// Os textos da tela atual.
+    fn texts(&self) -> Vec<String> {
+        texts(&self.g)
+    }
+
+    /// A tela tem um texto igual a `t`.
+    fn shows(&self, t: &str) -> bool {
+        self.texts().iter().any(|x| x == t)
+    }
+}
+
+/// G5 (telas 03, 50 e 60): o Início tem a faixa "Ontem", as Decisões
+/// pendentes com o mesmo número do selo da Caixa (C11), Competições em
+/// disputa que abrem a ficha, e "Aceitar a melhor" põe o aceite da melhor
+/// oferta de patrocínio na fila sem sair do Início.
+#[test]
+fn inicio_segue_o_prototipo() {
+    use uaifoot_core::gestao::patrocinio::RespostaPatrocinio;
+    use uaifoot_core::{PedidoClube, UserCommand};
+    for (compact, phone) in [(false, false), (true, false), (true, true)] {
+        let mut ui = Ui::com_mercado(24, "Inicio");
+        ui.g.compact = compact;
+        ui.g.phone = phone;
+        let melhor = ui.ofertas_master(2)[0];
+        click!(ui, Action::Go(Screen::Hub));
+        assert!(ui.shows("Decisões pendentes"), "sem Decisões pendentes");
+        let n = ui.career().pending_count();
+        assert!(n >= 1, "a cota master pendente conta");
+        assert!(
+            ui.shows(&n.to_string()),
+            "o selo do Início não é o da Caixa"
+        );
+        if !compact {
+            assert!(
+                ui.texts().iter().any(|t| t.starts_with("ONTEM · ")),
+                "sem a faixa Ontem"
+            );
+            assert!(ui.shows("Competições em disputa"));
+            assert!(ui.shows("Metas da temporada".to_uppercase().as_str()));
+        }
+        click!(ui, Action::OpenCompetition(_));
+        assert_eq!(ui.g.screen, Screen::Competition);
+        click!(ui, Action::Go(Screen::Hub));
+        click!(
+            ui,
+            Action::Clube(PedidoClube::ResponderPatrocinio {
+                resposta: RespostaPatrocinio::Aceitar,
+                ..
+            })
+        );
+        assert_eq!(ui.g.screen, Screen::Hub);
+        let fila = &ui.career().session.sim_state().world.comandos_do_usuario;
+        assert!(fila.iter().any(|c| matches!(
+            c,
+            UserCommand::Clube(PedidoClube::ResponderPatrocinio { marca, .. }) if *marca == melhor
+        )));
+        assert_eq!(
+            ui.career().pending_count(),
+            n - 1,
+            "a cota respondida sai da contagem"
+        );
+    }
+}
