@@ -50,7 +50,7 @@ wasm-bindgen --target web --no-typescript --out-name uaifoot --out-dir "${OUT}" 
   game/target/wasm32-unknown-unknown/release/uaifoot-game.wasm
 
 if command -v wasm-opt >/dev/null; then
-  echo "wasm-opt -Oz"
+  echo "wasm-opt -Oz (antes: $(du -h "${OUT}/uaifoot_bg.wasm" | cut -f1))"
   # os recursos que o rustc liga por padrao no wasm32
   wasm-opt -Oz --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext \
     --enable-mutable-globals --enable-reference-types --enable-multivalue \
