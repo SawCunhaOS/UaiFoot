@@ -84,6 +84,51 @@ fn a_full_negotiation_club_then_player_moves_the_player_and_the_money() -> TestR
     Ok(())
 }
 
+/// Bug da Contratações (16/12): a resposta a uma fase vai para a fila do dia;
+/// a aba Propostas mostra o pendente na hora, e não os botões de novo.
+#[test]
+fn the_proposals_view_shows_the_queued_answer_until_the_day_turns() -> TestResult {
+    use crate::views::propostas_view;
+    let mut s = mercado_aberto()?;
+    let w = &s.sim_state().world;
+    let alvo: PlayerId = w.clubes.get(ClubId(1))?.profissionais[0];
+    let valor = ofertas::pedido_do_clube(w, alvo);
+    s.send(UserCommand::Mercado(PedidoMercado::Propor {
+        jogador: alvo,
+        tipo: TipoOferta::Compra,
+        valor,
+        parcelas: 1,
+        revenda_bps: 0,
+        bonus: Money::ZERO,
+    }))?;
+    let mut pessoal = None;
+    for _ in 0..4 {
+        dia(&mut s)?;
+        pessoal = item_da_fase(&s, Fase::Pessoal);
+        if pessoal.is_some() {
+            break;
+        }
+    }
+    let pessoal = pessoal.ok_or("o clube não aceitou")?;
+    let linha = |s: &GameSession| {
+        propostas_view(&s.sim_state().world)
+            .into_iter()
+            .find(|x| x.jogador == alvo)
+    };
+    assert_eq!(linha(&s).ok_or("sem a linha")?.resposta_na_fila, None);
+    s.send(UserCommand::Responder {
+        id: pessoal,
+        opcao: InboxOptionId(0),
+        negociacao: None,
+    })?;
+    let l = linha(&s).ok_or("sem a linha")?;
+    assert_eq!(
+        (l.item.map(|i| i.0), l.resposta_na_fila),
+        (Some(pessoal), Some(InboxOptionId(0)))
+    );
+    Ok(())
+}
+
 #[test]
 fn a_low_bid_is_refused_and_the_window_and_budget_are_checked() -> TestResult {
     let mut s = mercado_aberto()?;

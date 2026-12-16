@@ -3,7 +3,10 @@
 
 use uaifoot_core::gestao::{clube_do_usuario, financas};
 use uaifoot_core::mercado::{self, Etapa, EventoMercado, Fase, Listagem, TipoOferta, ofertas};
-use uaifoot_core::{ClubId, ContratoJogador, Date, InboxItemId, Money, NationId, PlayerId, World};
+use uaifoot_core::{
+    ClubId, ContratoJogador, Date, InboxItemId, InboxOptionId, Money, NationId, PlayerId,
+    UserCommand, World,
+};
 
 use super::competitions::nome_clube;
 use super::match_live::nome_jogador;
@@ -214,6 +217,22 @@ pub struct PropostaLinha {
     pub etapa: Etapa,
     /// O item da Caixa que decide esta fase, se houver.
     pub item: Option<(InboxItemId, Fase)>,
+    /// A resposta ao `item` já na fila do usuário: vale quando o dia virar,
+    /// e a tela mostra o pendente no lugar dos botões.
+    pub resposta_na_fila: Option<InboxOptionId>,
+}
+
+/// A resposta ao item `item` da Caixa na fila do usuário; o último
+/// `Responder` enfileirado é o que vale (como na Caixa de entrada).
+pub fn resposta_na_fila(world: &World, item: InboxItemId) -> Option<InboxOptionId> {
+    world
+        .comandos_do_usuario
+        .iter()
+        .rev()
+        .find_map(|c| match c {
+            UserCommand::Responder { id, opcao, .. } if *id == item => Some(*opcao),
+            _ => None,
+        })
 }
 
 /// Story 11.6: as negociações abertas do usuário, enviadas e recebidas.
@@ -247,6 +266,7 @@ pub fn propostas_view(world: &World) -> Vec<PropostaLinha> {
                 valor: o.valor,
                 etapa: o.etapa,
                 item,
+                resposta_na_fila: item.and_then(|(i, _)| resposta_na_fila(world, i)),
             }
         })
         .collect()
