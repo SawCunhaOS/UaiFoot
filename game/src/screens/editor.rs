@@ -22,7 +22,15 @@ pub fn editor(p: P, g: &Game, f: &Fonts) {
     .insert(super::Scrollable)
     .with_children(|p| {
         p.spawn(super::spaced(10)).with_children(|p| {
-            title_mono(p, f, tr!("Editor de packs"));
+            p.spawn(row(12)).with_children(|p| {
+                title_mono(p, f, tr!("Editor de packs"));
+                // E24 (tela 32): o que se perde se sair sem exportar
+                match g.editor.changes {
+                    0 => {}
+                    1 => super::pill(p, f, tr!("1 alteração não salva"), ui::WARN()),
+                    n => super::pill(p, f, trf!("{} alterações não salvas", n), ui::WARN()),
+                }
+            });
             p.spawn(row(8)).with_children(|p| {
                 if g.editor.ed.is_some() {
                     let x = Some((KeyCode::KeyX, "X"));
@@ -40,7 +48,7 @@ pub fn editor(p: P, g: &Game, f: &Fonts) {
                     p,
                     f,
                     Kind::Ghost,
-                    tr!("Voltar"),
+                    tr!("‹ Título"),
                     Action::Go(crate::Screen::Title),
                     esc,
                 );
