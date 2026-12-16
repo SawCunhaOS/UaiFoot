@@ -377,8 +377,10 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// Versao 51 (frente I): `Mercado::leiloes` e `prox_leilao`, os eventos e
-/// avisos do leilao e os parametros dele em `RegrasMercado` (Story 19.1); o
-/// dourado e o hash da sessao com virada foram regenerados de proposito.
+/// avisos do leilao e os parametros dele em `RegrasMercado` (Story 19.1);
+/// `Mercado::peneira`, `Assunto::Peneira`, `SystemTag::Peneira` e
+/// `RegrasPeneira` em `RegrasClube` (Story 19.2); o dourado e o hash da
+/// sessao com virada foram regenerados de proposito.
 ///
 /// Versao 50 (Epico 18, junto com a v49 da frente H): `World::recorte` (paises ativos e grupos de
 /// competicoes desligados, FR-51), `CompetitionDef::virada` (Story 18.2) e

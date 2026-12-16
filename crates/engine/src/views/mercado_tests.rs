@@ -546,3 +546,67 @@ fn story_19_1_the_highest_bid_at_the_deadline_wins_the_auction() -> TestResult {
     assert!(lances > 0, "a IA não deu lance");
     Ok(())
 }
+
+/// Story 19.2: a peneira abre no dia das regras com 3 a 5 jovens de 16 a 20
+/// anos; o usuário aprova um e ele entra nos juniores; sem resposta, a
+/// política padrão aprova os de maior potencial até o teto da academia.
+#[test]
+fn story_19_2_the_yearly_tryout_brings_youngsters_to_the_academy() -> TestResult {
+    use uaifoot_core::living_world::peneira;
+    let abrir = |estrangeiros: u16| -> Result<GameSession, Box<dyn std::error::Error>> {
+        let mut st = jogo()?.sim_state().clone();
+        let hoje = st.world.data;
+        for r in st.world.regras.values_mut() {
+            r.clubes.peneira.dia = (hoje.month(), hoje.day());
+            r.clubes.peneira.estrangeiro_bps = estrangeiros;
+        }
+        // o pack mínimo tem um país só: um segundo país ativo (épico 18)
+        let pais = st.world.clubes.get(ClubId(0))?.pais;
+        st.world.recorte.paises_ativos = vec![pais, uaifoot_core::NationId(77)];
+        let mut s = GameSession::from_sim_state(st);
+        dia(&mut s)?;
+        Ok(s)
+    };
+    let mut s = abrir(10_000)?;
+    let w = &s.sim_state().world;
+    let p = w.mercado.peneira.as_ref().ok_or("a peneira não abriu")?;
+    assert!((3..=5).contains(&p.candidatos.len()));
+    let pais = w.clubes.get(ClubId(0))?.pais;
+    for c in &p.candidatos {
+        assert!((16..=20).contains(&c.jogador.idade_em(w.data)));
+        assert_eq!(
+            c.jogador.pais,
+            uaifoot_core::NationId(77),
+            "estrangeiros com 100%"
+        );
+    }
+    assert!(w.mercado.itens.values().any(|a| *a == Assunto::Peneira));
+    let juniores = w.clubes.get(ClubId(0))?.juniores.len();
+    // índice repetido ou fora da lista é recusado
+    let pedido = |v: Vec<u8>| UserCommand::Mercado(PedidoMercado::Peneira { escolhidos: v });
+    assert!(s.send(pedido(vec![0, 0])).is_err());
+    assert!(s.send(pedido(vec![9])).is_err());
+    s.send(pedido(vec![1]))?;
+    dia(&mut s)?;
+    let w = &s.sim_state().world;
+    assert!(w.mercado.peneira.is_none());
+    assert_eq!(w.clubes.get(ClubId(0))?.juniores.len(), juniores + 1);
+    assert!(!w.mercado.itens.values().any(|a| *a == Assunto::Peneira));
+
+    // sem resposta: a política padrão no vencimento do item
+    let mut s = abrir(0)?;
+    let w = &s.sim_state().world;
+    let p = w.mercado.peneira.as_ref().ok_or("a peneira não abriu")?;
+    let esperados = peneira::escolha_padrao(w, p).len();
+    assert!(p.candidatos.iter().all(|c| c.jogador.pais == pais));
+    let juniores = w.clubes.get(ClubId(0))?.juniores.len();
+    for _ in 0..8 {
+        dia(&mut s)?;
+    }
+    let w = &s.sim_state().world;
+    assert!(w.mercado.peneira.is_none());
+    assert!(esperados > 0);
+    assert!(w.clubes.get(ClubId(0))?.juniores.len() >= juniores + esperados);
+    assert!(w.clubes.get(ClubId(0))?.juniores.len() <= peneira::teto(w, ClubId(0)).max(juniores));
+    Ok(())
+}

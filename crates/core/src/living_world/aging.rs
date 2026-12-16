@@ -120,7 +120,7 @@ pub fn evoluir(p: &Player, idade: u8, rng: &mut impl Sampling) -> Result<Attribu
 }
 
 /// Os sobrenomes e prenomes ja usados por atletas de cada nacao.
-fn nomes_por_nacao(world: &World) -> BTreeMap<NationId, Vec<NameId>> {
+pub(crate) fn nomes_por_nacao(world: &World) -> BTreeMap<NationId, Vec<NameId>> {
     let mut m: BTreeMap<NationId, Vec<NameId>> = BTreeMap::new();
     for (_, p) in world.jogadores.iter() {
         m.entry(p.pais).or_default().push(p.nome);
@@ -128,7 +128,7 @@ fn nomes_por_nacao(world: &World) -> BTreeMap<NationId, Vec<NameId>> {
     m
 }
 
-fn nome_novo(
+pub(crate) fn nome_novo(
     world: &World,
     nomes: &[NameId],
     rng: &mut impl Sampling,
@@ -152,7 +152,7 @@ fn nome_novo(
 
 /// O jovem de 16 ou 17 anos que repoe `velho`: mesma nacao e posicoes,
 /// atributos modestos e um potencial perto do dele.
-fn regen(
+pub(crate) fn regen(
     world: &World,
     velho: &Player,
     nomes: &[NameId],
@@ -327,7 +327,7 @@ pub fn envelhecer(world: &World, seed: u64) -> Result<Vec<Command>, CoreError> {
 }
 
 /// Story 12.2: a base melhora o potencial dos jovens do clube.
-fn potencial_da_base(world: &World, clube: ClubId, potencial: u8) -> u8 {
+pub(crate) fn potencial_da_base(world: &World, clube: ClubId, potencial: u8) -> u8 {
     let r = crate::gestao::estadio::regras(world);
     let nivel = crate::gestao::estadio::estadio(world, clube).base;
     potencial

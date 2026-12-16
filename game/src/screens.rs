@@ -2597,6 +2597,8 @@ fn action_name(key: &str) -> &'static str {
         "withdraw" => "Desistir",
         "callup" => "Convocar",
         "grant" => "Atender",
+        "tryoutDefault" => "Aprovar os melhores",
+        "tryoutNone" => "Dispensar todos",
         _ => "Responder",
     }
 }

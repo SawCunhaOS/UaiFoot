@@ -60,6 +60,9 @@ pub enum PedidoMercado {
     },
     /// Story 19.1: lance no leilão, de ao menos o próximo lance aceito.
     Lance { leilao: u32, valor: Money },
+    /// Story 19.2: os candidatos da peneira aprovados (índices; vazio
+    /// dispensa todos). Fecha a peneira e responde o item da Caixa.
+    Peneira { escolhidos: Vec<u8> },
 }
 
 /// FR-62: idade mínima para o usuário aposentar um atleta.
@@ -270,6 +273,9 @@ pub fn validar(world: &World, pedido: &PedidoMercado) -> Result<(), CoreError> {
         PedidoMercado::Lance { leilao, valor } => {
             super::leilao::validar_lance(world, *leilao, clube_usuario(world)?, *valor)
         }
+        PedidoMercado::Peneira { escolhidos } => {
+            crate::living_world::peneira::validar(world, escolhidos)
+        }
         PedidoMercado::ExercerOpcao { jogador } => {
             let clube = do_usuario(world, *jogador)?;
             let opcao = world
@@ -300,6 +306,24 @@ pub fn comandos_do_pedido(world: &World, pedido: &PedidoMercado) -> Vec<Command>
     }
     let r = regras(world);
     let c = |m| Command::Mercado(m);
+    if let PedidoMercado::Peneira { escolhidos } = pedido {
+        let mut out = crate::living_world::peneira::comandos(world, escolhidos);
+        let item = world.mercado.itens.iter().find_map(|(&id, a)| {
+            let pendente = world
+                .inbox
+                .get(id)
+                .is_ok_and(|i| i.estado == crate::InboxStatus::Pendente);
+            (*a == super::Assunto::Peneira && pendente).then_some(id)
+        });
+        if let Some(id) = item {
+            out.push(Command::ResponderInbox {
+                id,
+                opcao: crate::InboxOptionId(0),
+                negociacao: None,
+            });
+        }
+        return out;
+    }
     match *pedido {
         // a lista é uma só, a da gestão (story 8-4): só alterna se mudar
         PedidoMercado::Observar { jogador, sim } => {
@@ -452,6 +476,7 @@ pub fn comandos_do_pedido(world: &World, pedido: &PedidoMercado) -> Vec<Command>
             out
         }
         PedidoMercado::Aposentar { jogador, sucessor } => aposentar(world, jogador, sucessor),
+        PedidoMercado::Peneira { .. } => Vec::new(),
         PedidoMercado::Lance { leilao, valor } => {
             let Ok(clube) = clube_usuario(world) else {
                 return Vec::new();

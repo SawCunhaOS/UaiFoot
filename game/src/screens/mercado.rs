@@ -145,6 +145,19 @@ pub fn inbox_text(world: &World, item: u32) -> (&'static str, String) {
                 _ => ("Mercado", format!("Negociação de {j} já avançou.")),
             }
         }
+        Some(Assunto::Peneira) => {
+            let n = world
+                .mercado
+                .peneira
+                .as_ref()
+                .map_or(0, |p| p.candidatos.len());
+            (
+                "Peneira da base",
+                format!(
+                    "{n} jovem(ns) esperam avaliação. Escolha quem entra nos juniores em Treinos & Base; sem decisão, aprovam-se os de maior potencial que couberem."
+                ),
+            )
+        }
         None => ("Mercado", "Assunto do mercado encerrado.".into()),
     }
 }
@@ -261,7 +274,8 @@ fn do_pedido(p: &PedidoMercado) -> Option<PlayerId> {
         PedidoMercado::OferecerContrato { .. }
         | PedidoMercado::Desistir { .. }
         | PedidoMercado::RenovacaoAutomatica { .. }
-        | PedidoMercado::Lance { .. } => None,
+        | PedidoMercado::Lance { .. }
+        | PedidoMercado::Peneira { .. } => None,
     }
 }
 

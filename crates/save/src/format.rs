@@ -424,6 +424,7 @@ pub(crate) mod tests {
                 classico: Default::default(),
                 estadio: Default::default(),
                 patrocinio: Default::default(),
+                peneira: Default::default(),
             },
             leis,
             tatica: RegrasTatica {

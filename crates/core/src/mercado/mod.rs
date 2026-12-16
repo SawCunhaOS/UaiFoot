@@ -139,6 +139,8 @@ pub enum Assunto {
         jogador: PlayerId,
         pedido: TipoPedido,
     },
+    /// Story 19.2: a peneira da base (os candidatos em `Mercado::peneira`).
+    Peneira,
 }
 
 impl Assunto {
@@ -152,6 +154,8 @@ impl Assunto {
             } => (3, 1),
             Self::Oferta { .. } => (2, 1),
             Self::Pedido { .. } => satisfacao::OPCOES_PEDIDO,
+            // aprovar pela política padrão ou dispensar todos
+            Self::Peneira => (2, 0),
         }
     }
 }
@@ -286,6 +290,10 @@ pub struct Mercado {
     pub leiloes: Vec<Leilao>,
     #[serde(default)]
     pub prox_leilao: u32,
+    /// Story 19.2: a peneira aberta da base do usuário. Dono: etapa `Market`
+    /// (a escolha do usuário, na `ComandosDoUsuario`).
+    #[serde(default)]
+    pub peneira: Option<Box<crate::living_world::peneira::Peneira>>,
 }
 
 /// Como o usuário ofereceu o atleta ao mercado.
@@ -372,6 +380,10 @@ pub enum ComandoMercado {
     },
     /// O leilão acabou (com ou sem venda).
     FecharLeilao { leilao: u32 },
+    /// Story 19.2: abre a peneira da base.
+    AbrirPeneira(Box<crate::living_world::peneira::Peneira>),
+    /// A peneira acabou (os aprovados saem em `CriarRegen`).
+    FecharPeneira,
 }
 
 impl ComandoMercado {
@@ -385,6 +397,7 @@ impl ComandoMercado {
                 | Assunto::Aviso { jogador, .. }
                 | Assunto::Pedido { jogador, .. } => jogador.0,
                 Assunto::Oferta { oferta, .. } => *oferta,
+                Assunto::Peneira => 0,
             },
             Self::FecharItem { item, .. } => item.0,
             Self::NovaOferta { oferta, .. } => oferta.jogador.0,
@@ -403,6 +416,8 @@ impl ComandoMercado {
             Self::Prometer(p) => p.jogador.0,
             Self::AbrirLeilao(l) => l.jogador.0,
             Self::Lance { leilao, .. } | Self::FecharLeilao { leilao } => *leilao,
+            Self::AbrirPeneira(p) => p.clube.0,
+            Self::FecharPeneira => 0,
         }
     }
 }
@@ -536,6 +551,8 @@ pub fn rotulo_opcao(world: &World, item: InboxItemId, opcao: InboxOptionId) -> &
         (Some(Assunto::Pedido { .. }), 0) => "grant",
         (Some(Assunto::Pedido { .. }), 1) => "promise",
         (Some(Assunto::Pedido { .. }), _) => "decline",
+        (Some(Assunto::Peneira), 0) => "tryoutDefault",
+        (Some(Assunto::Peneira), _) => "tryoutNone",
         (Some(Assunto::Alerta { .. } | Assunto::Aviso { .. }) | None, _) => "acknowledge",
     }
 }
@@ -694,6 +711,8 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoMercado) -> Result<(), 
         ComandoMercado::FecharLeilao { leilao } => {
             world.mercado.leiloes.retain(|l| l.id != leilao);
         }
+        ComandoMercado::AbrirPeneira(p) => world.mercado.peneira = Some(p),
+        ComandoMercado::FecharPeneira => world.mercado.peneira = None,
         ComandoMercado::Listar { jogador, listagem } => match listagem {
             Some(l) => {
                 world.mercado.listados.insert(jogador, l);
