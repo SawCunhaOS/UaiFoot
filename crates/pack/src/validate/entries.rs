@@ -217,7 +217,30 @@ fn arestas<'a>(
                     .values()
                     .filter_map(|s| s.geracao.as_ref())
                     .any(|g| g.confederacao == *confederacao);
-                if *from_rank == 0 || *count == 0 || !gera {
+                // sem gerar clubes (o pack importado), as ligas enchem as vagas
+                let das_ligas = || match fonte {
+                    EntrySource::ConfederationQualifiers {
+                        from_pos, to_pos, ..
+                    } => {
+                        let confederacao_do_clube = |id: &str| {
+                            let pais = &r.clubes.get(id)?.pais;
+                            let s = r.selecoes.get(pais)?;
+                            s.geracao
+                                .as_ref()
+                                .map(|g| g.confederacao)
+                                .or(s.confederacao)
+                        };
+                        crate::recorte::vagas_das_ligas(
+                            r.competicoes.values(),
+                            &r.calendario,
+                            confederacao_do_clube,
+                            *confederacao,
+                            (*from_pos, *to_pos),
+                        )
+                    }
+                    _ => 0,
+                };
+                if *from_rank == 0 || *count == 0 || !(gera || das_ligas() >= usize::from(*count)) {
                     return Err(recusa("a confederacao nao gera clubes para as vagas"));
                 }
             }

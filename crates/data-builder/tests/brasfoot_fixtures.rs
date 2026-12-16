@@ -597,7 +597,13 @@ fn importa_valida_e_aplica_patch() -> Result<()> {
 
     // Validar: o pack carrega e passa no validador
     let pack = load_bytes(&base_bytes)?;
-    ensure!(pack.competicoes.len() == 5, "{:?}", pack.competicoes.keys());
+    ensure!(pack.competicoes.len() == 6, "{:?}", pack.competicoes.keys());
+    // frente M2: a copa da Conmebol com as 4 vagas da liga de elite do BRA
+    // (semifinal e final), antes das ligas no calendario; o SMR (2 clubes,
+    // fora das siglas da Uefa) nao tem copa
+    let copa = &pack.competicoes["libertadores"];
+    ensure!(copa.fases.len() == 2 && copa.fases[0].clubes() == 4);
+    ensure!(pack.calendario.competicoes.first().map(String::as_str) == Some("libertadores"));
     ensure!(pack.competicoes.contains_key("estadual-mg"));
     ensure!(pack.competicoes.contains_key("estadual-sp"));
     ensure!(pack.competicoes.contains_key("bra-div-1"));

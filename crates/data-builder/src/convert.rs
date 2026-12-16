@@ -6,7 +6,7 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use uaifoot_pack::rules::{Calendario, Confederation, DiaDoAno};
+use uaifoot_pack::rules::{Calendario, Confederation, DiaDoAno, HomeRule};
 use uaifoot_pack::schema::{
     Attributes, Clube, Cores, Estadio, Estado, Familiarity, GoalkeeperAttrs, Jogador, MentalAttrs,
     Pessoa, PhysicalAttrs, Position, Selecao, Setor, TechnicalAttrs, TraitId, Uniforme,
@@ -14,6 +14,7 @@ use uaifoot_pack::schema::{
 use uaifoot_pack::{Files, Pack, PackManifest, SCHEMA_VERSION, build};
 
 use crate::brasfoot::{BfAssetIndex, BfLeagueConfig, BfPlayer, BfTeam, BrasfootDataset};
+use crate::build::copa_continental;
 use crate::competitions::{
     CLUBES_ESTADUAL, MIN_ESTADUAL, Simplified, VIRADA_EUROPEIA, definicao, estadual,
     janela_estadual, janela_europeia, janela_nacional, national, renovacoes,
@@ -363,6 +364,8 @@ pub fn convert_to_pack(
     let mut comp_ids = Vec::new();
     let mut used_comp_slugs = BTreeSet::new();
     let mut simplified = Simplified::new();
+    // vagas das ligas de elite de cada confederacao nas copas continentais
+    let mut vagas_continentais: BTreeMap<Confederation, usize> = BTreeMap::new();
     let mut inicio = 0;
     while inicio < plano.len() {
         let pais_id = plano[inicio].0;
@@ -441,11 +444,40 @@ pub fn convert_to_pack(
             }
             comp.renovacao = renovacao.as_ref().map(|r| r[k].clone());
             comp.divisao = u8::try_from(liga.divisao.max(1)).ok();
+            let confederacao = dataset
+                .countries
+                .get(&pais_id)
+                .and_then(|c| confederacao_brasfoot(&c.code));
+            if let (Some(conf), Some(1)) = (confederacao, comp.divisao) {
+                *vagas_continentais.entry(conf).or_default() += idxs.len().min(VAGAS_POR_LIGA);
+            }
             insert_competition(&mut files, &comp)?;
             comp_ids.push(comp_id.clone());
             stats.competitions += 1;
         }
     }
+
+    // 4a. Story 20.1 (frente M2): uma copa continental por confederacao com
+    // ligas de elite no pack, do tamanho que as vagas delas enchem (16, 8, 4
+    // ou 2). A base nao gera clubes (as selecoes vem sem `geracao`), entao
+    // todos vem das ligas. Antes das ligas no calendario, como no pack de
+    // exemplo.
+    let mut continentais = Vec::new();
+    for (conf, base_id, nome) in COPAS_CONTINENTAIS {
+        let vagas = vagas_continentais.get(&conf).copied().unwrap_or(0);
+        let Some(n) = [16u16, 8, 4, 2]
+            .into_iter()
+            .find(|&n| usize::from(n) <= vagas)
+        else {
+            continue;
+        };
+        let id = unique_slug(base_id, &mut used_comp_slugs);
+        let comp = copa_continental(&id, nome, conf, n, base_year, HomeRule::BetterSeed);
+        insert_competition(&mut files, &comp)?;
+        continentais.push(id);
+        stats.competitions += 1;
+    }
+    comp_ids.splice(0..0, continentais);
 
     // 4b. Estaduais a partir dos `.ces` (I2): os clubes do estado, do mais
     // forte ao mais fraco, em divisoes de ate `CLUBES_ESTADUAL`.
@@ -519,6 +551,28 @@ fn insert_competition(files: &mut Files, comp: &uaifoot_pack::rules::Competition
     files.insert(format!("competicoes/{}.ron", comp.id), ron_str.into_bytes());
     Ok(())
 }
+
+/// Posicoes de cada liga de elite que disputam a copa continental.
+const VAGAS_POR_LIGA: usize = 4;
+
+/// Story 20.1 (frente M2): a copa continental de cada confederacao no pack
+/// importado, `(confederacao, id, nome)`.
+const COPAS_CONTINENTAIS: [(Confederation, &str, &str); 6] = [
+    (
+        Confederation::Uefa,
+        "liga-dos-campeoes",
+        "Liga dos Campeões",
+    ),
+    (Confederation::Conmebol, "libertadores", "Copa Libertadores"),
+    (
+        Confederation::Concacaf,
+        "liga-concacaf",
+        "Liga dos Campeões da Concacaf",
+    ),
+    (Confederation::Caf, "liga-caf", "Liga dos Campeões da CAF"),
+    (Confederation::Afc, "liga-afc", "Liga dos Campeões da AFC"),
+    (Confederation::Ofc, "liga-ofc", "Liga dos Campeões da OFC"),
+];
 
 /// Story 20.1: a confederacao de cada sigla de pais do Brasfoot, que a base
 /// nao traz.
