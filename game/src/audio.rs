@@ -121,11 +121,11 @@ mod plataforma {
             let Some(ctx) = ctx else { return };
             // o navegador so libera o som depois de um gesto do usuario
             let _ = ctx.resume();
-            let mut a = som.amostras(volume);
+            let a = som.amostras(volume);
             let Ok(buf) = ctx.create_buffer(1, a.len() as u32, TAXA as f32) else {
                 return;
             };
-            if buf.copy_to_channel(&mut a, 0).is_err() {
+            if buf.copy_to_channel(&a, 0).is_err() {
                 return;
             }
             let Ok(src) = ctx.create_buffer_source() else {

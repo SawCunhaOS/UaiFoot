@@ -252,16 +252,10 @@ pub fn propostas_view(world: &World) -> Vec<PropostaLinha> {
         .collect()
 }
 
-/// O valor em texto curto (`R$ 2,5 mi`), para o feed.
-fn reais(v: uaifoot_core::Money) -> String {
-    let r = v.0 / 100;
-    if r >= 1_000_000 {
-        format!("R$ {},{} mi", r / 1_000_000, (r % 1_000_000) / 100_000)
-    } else if r >= 1_000 {
-        format!("R$ {} mil", r / 1_000)
-    } else {
-        format!("R$ {r}")
-    }
+/// O valor em centavos, como texto: quem mostra formata (`ui::money_feed`
+/// no `game/`), para haver um formatador de dinheiro so.
+fn centavos(v: uaifoot_core::Money) -> String {
+    v.0.to_string()
 }
 
 /// Os sujeitos de um evento do mercado para o feed: a chave do subtipo,
@@ -292,11 +286,13 @@ pub fn sujeitos_evento(world: &World, e: EventoMercado) -> Vec<String> {
             },
             vec![
                 de.map_or_else(|| "livre".to_owned(), |c| nome_clube(world, c)),
-                reais(valor),
+                centavos(valor),
             ],
         ),
-        EventoMercado::PropostaRecusada { valor, .. } => ("propostaRecusada", vec![reais(valor)]),
-        EventoMercado::RecordeTransferencia { valor, .. } => ("recorde", vec![reais(valor)]),
+        EventoMercado::PropostaRecusada { valor, .. } => {
+            ("propostaRecusada", vec![centavos(valor)])
+        }
+        EventoMercado::RecordeTransferencia { valor, .. } => ("recorde", vec![centavos(valor)]),
         EventoMercado::Rumor { .. } => ("rumor", vec![]),
         EventoMercado::RumorDesmentido { .. } => ("rumorDesmentido", vec![]),
         EventoMercado::Pedido { .. } => ("pedido", vec![]),

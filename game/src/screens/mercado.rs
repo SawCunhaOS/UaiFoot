@@ -180,6 +180,11 @@ pub fn inbox_text(world: &World, item: u32) -> (&'static str, String) {
 pub fn feed_text(subjects: &[String]) -> Option<(&'static str, String)> {
     let s = |i: usize| subjects.get(i).map_or("", String::as_str);
     let (clube, jogador) = (s(1), s(2));
+    // os valores chegam em centavos (`sujeitos_evento` no motor)
+    let rs = |i: usize| {
+        s(i).parse()
+            .map_or_else(|_| s(i).to_owned(), crate::ui::money_feed)
+    };
     Some(match s(0) {
         "contratoVencendo" => (
             tr!("Contratos"),
@@ -204,7 +209,7 @@ pub fn feed_text(subjects: &[String]) -> Option<(&'static str, String)> {
         ),
         "transferencia" => (
             tr!("Mercado"),
-            trf!("{} compra {} do {} por {}.", clube, jogador, s(3), s(4)),
+            trf!("{} compra {} do {} por {}.", clube, jogador, s(3), rs(4)),
         ),
         "emprestimo" => (
             tr!("Mercado"),
@@ -212,14 +217,14 @@ pub fn feed_text(subjects: &[String]) -> Option<(&'static str, String)> {
         ),
         "propostaRecusada" => (
             tr!("Mercado"),
-            trf!("{} recusa {} por {}.", clube, s(3), jogador),
+            trf!("{} recusa {} por {}.", clube, rs(3), jogador),
         ),
         "recorde" => (
             tr!("Recorde"),
             trf!(
                 "{} é a maior venda da história: {} ao {}.",
                 jogador,
-                s(3),
+                rs(3),
                 clube
             ),
         ),

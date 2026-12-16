@@ -23,6 +23,7 @@ mod ui;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
+use crate::career::Shown;
 use std::time::Duration;
 
 // `std::time` entra em panico no wasm; `web_time` e o `std` fora do navegador
@@ -885,7 +886,7 @@ impl Game {
     /// Troca dois jogadores da Tatica: titular com titular permuta as
     /// celulas; reserva toma a vaga do titular. Dois reservas: fica o segundo.
     fn swap_lineup(&mut self, a: u32, b: u32) {
-        let Some(t) = self.career.as_ref().and_then(Career::tactics) else {
+        let Some(t) = self.career.as_ref().and_then(|c| c.tactics().shown()) else {
             return;
         };
         let cell = |id: u32| {
@@ -940,6 +941,79 @@ impl Game {
             self.toast = None;
         }
         match a {
+            Action::NewGame
+            | Action::StartCareer
+            | Action::WizStep(..)
+            | Action::WizAge(..)
+            | Action::WizNation(..)
+            | Action::WizUf(..)
+            | Action::WizLicense(..)
+            | Action::WizStyle(..)
+            | Action::WizCaos(..)
+            | Action::WizAutosave(..)
+            | Action::WizDificuldade(..)
+            | Action::WizPack(..)
+            | Action::WizLivre(..)
+            | Action::WizPais(..)
+            | Action::WizGrupo(..)
+            | Action::WizAttr(..)
+            | Action::WizPast(..)
+            | Action::WizPastPos(..)
+            | Action::WizFormation(..)
+            | Action::WizSalario(..)
+            | Action::WizDivMin(..)
+            | Action::WizAlvo(..)
+            | Action::WizFocus(..)
+            | Action::WizSeed => self.act_wizard(a),
+            Action::Save
+            | Action::LoadSave(..)
+            | Action::AskDelete(..)
+            | Action::DeleteSave(..)
+            | Action::ExportSave(..)
+            | Action::ImportSaves
+            | Action::Continue
+            | Action::Quit
+            | Action::SaveAndExit => self.act_saves(a),
+            Action::ChooseClub(..)
+            | Action::Accept(..)
+            | Action::Negotiate(..)
+            | Action::AskRaise(..)
+            | Action::AskResign(..)
+            | Action::Resign
+            | Action::Refuse(..)
+            | Action::Respond(..)
+            | Action::CallupToggle(..)
+            | Action::CallupReset
+            | Action::CallupSend
+            | Action::ChooseMatch(..)
+            | Action::EnrollCourse
+            | Action::ApplyVacancy(..) => self.act_career(a),
+            Action::TacticPick(..)
+            | Action::Tactic(..)
+            | Action::AutoLineup
+            | Action::Rotation
+            | Action::ExportTactic
+            | Action::ImportTactic
+            | Action::SwapLineup(..)
+            | Action::Shirt(..)
+            | Action::Clube(..)
+            | Action::Mercado(..)
+            | Action::PeneiraMarcar(..) => self.act_club(a),
+            Action::StartMatch
+            | Action::Speed(..)
+            | Action::TogglePause
+            | Action::Talk(..)
+            | Action::Posture(..)
+            | Action::Sub(..)
+            | Action::PlayHurt(..)
+            | Action::SkipMatch
+            | Action::AfterMatch
+            | Action::OpenSubs
+            | Action::PickOut(..)
+            | Action::LiveFormation(..)
+            | Action::LiveTaker(..)
+            | Action::LiveTab(..)
+            | Action::SkipGoal => self.act_live(a),
             Action::Dismiss => {
                 if self.advancing.take().is_some() {
                     self.auto = false;
@@ -969,6 +1043,131 @@ impl Game {
             Action::OpenPlayer(id) => self.drawer = Some(id),
             Action::InboxTab(t) => self.inbox_tab = t,
             Action::AskAccept(id) => self.confirm = Some(id),
+            Action::CalMonth(d) => {
+                self.cal_offset += d;
+                self.cal_day = 0;
+            }
+            Action::CalDay(d) => self.cal_day = d,
+            Action::CompTab(t) => self.comp_tab = t,
+            Action::Opt(opts) => {
+                let Some(c) = &mut self.career else { return };
+                let r = opts.into_iter().try_for_each(|o| c.set_option(o));
+                self.done(r, tr!("Configuração salva."));
+            }
+            Action::Sort(col) => {
+                self.sort = match self.sort {
+                    Some((c, desc)) if c == col => Some((c, !desc)),
+                    _ => Some((col, false)),
+                };
+            }
+            Action::SquadFilter(f) => self.squad_filter = f,
+            Action::SquadYouth(y) => self.squad_youth = y,
+            Action::Expand(id) => {
+                self.expanded = (self.expanded != Some(id)).then_some(id);
+            }
+            Action::OpenClub(id) => {
+                self.search = None;
+                self.wizard.focus = None;
+                self.club = Some(id);
+                self.go(Screen::Club);
+            }
+            Action::OpenCoach(id) => {
+                self.search = None;
+                self.wizard.focus = None;
+                self.coach = Some(id);
+                self.go(Screen::Coach);
+            }
+            Action::OpenCompetition(id) => {
+                self.search = None;
+                self.wizard.focus = None;
+                self.competition = Some(id);
+                self.go(Screen::Competition);
+            }
+            Action::Back => {
+                if let Some(p) = self.history.pop() {
+                    self.club = p.club;
+                    self.coach = p.coach;
+                    self.competition = p.competition;
+                    self.go(p.screen);
+                }
+            }
+            Action::Noop => {}
+            Action::Ed(e) => self.editor_act(e),
+            Action::Prefs(p) => {
+                // o apito de amostra confirma o volume novo
+                if p.volume != self.prefs.volume {
+                    audio::tocar(audio::Sfx::Apito, p.volume);
+                }
+                self.prefs = p;
+                ui::set_light(p.light);
+                ui::set_font_pct(p.font_pct);
+                i18n::set_lang(p.lang);
+                self.done(p.save(), tr!("Preferência salva."));
+            }
+            Action::Compare(id) => {
+                if let Some(i) = self.compare.iter().position(|&x| x == id) {
+                    self.compare.remove(i);
+                } else {
+                    // ponytail: dois por vez, como pede a story; o mais antigo sai
+                    if self.compare.len() == 2 {
+                        self.compare.remove(0);
+                    }
+                    self.compare.push(id);
+                }
+                if self.compare.len() == 2 {
+                    self.drawer = None;
+                } else if self.compare.len() == 1 {
+                    self.ok(tr!("Marcado. Escolha o segundo jogador para comparar."));
+                }
+            }
+            Action::ClubDivision(d) => self.club_division = d,
+            Action::ClubCountry(p) => self.club_country = p,
+            Action::Search => {
+                if self.search.take().is_none() {
+                    self.search = Some(String::new());
+                    self.wizard.focus = Some(Field::Search);
+                } else {
+                    self.wizard.focus = None;
+                }
+            }
+            Action::SearchPick(i) => self.search_pick(i),
+            Action::AskRetire(id) => self.retire_ask = id,
+            Action::Feed(filtro) => {
+                self.feed = filtro;
+                self.scroll = 0.0;
+            }
+            Action::ToggleAdvance => {
+                self.auto = !self.auto;
+                if self.auto {
+                    self.open_advance();
+                } else {
+                    self.advancing = None;
+                }
+            }
+            Action::Go(s) => self.go(s),
+            Action::Menu => {
+                self.menu = !self.menu;
+                self.scroll = 0.0;
+            }
+            Action::MktTab(t) => {
+                self.mkt_tab = t;
+                self.sort = None;
+                self.scroll = 0.0;
+            }
+            Action::MktFiltro(f) => self.mkt = f,
+            Action::AfterSeason => {
+                let s = self.rest_screen();
+                self.go(s);
+                // sem clube: as propostas chegam com os dias
+                self.auto = s == Screen::Offers;
+            }
+        }
+    }
+
+    /// Assistente de novo jogo: os campos e o inicio da carreira.
+    /// So recebe as acoes deste grupo (o `act` filtra); o resto e ignorado.
+    fn act_wizard(&mut self, a: Action) {
+        match a {
             Action::NewGame => {
                 self.wizard = Wizard::new();
                 if let Err(e) = self.wizard.load_pack() {
@@ -1005,6 +1204,9 @@ impl Game {
                     Ok(c) => {
                         self.career = Some(c);
                         self.wizard.focus = None;
+                        // o pack inteiro saiu de uso (o NewGame monta outro
+                        // assistente): solta a copia, que ficava a carreira toda
+                        self.wizard.pack = None;
                         // as propostas chegam com o primeiro dia; no livre,
                         // a escolha e no dia zero
                         self.auto = !livre;
@@ -1059,14 +1261,6 @@ impl Game {
                     None => d.push(g),
                 }
             }
-            Action::ChooseClub(club_id) => {
-                self.cmd(
-                    UserCommandDto::EscolherClube { club_id },
-                    tr!("Clube escolhido: a posse sai no próximo dia."),
-                );
-                // a posse sai quando o dia virar
-                self.auto = self.toast.as_ref().is_some_and(|t| t.1.is_finite());
-            }
             Action::WizAttr(i, d) => {
                 let w = &mut self.wizard;
                 let v = i32::from(w.attrs[i]) + i32::from(d);
@@ -1082,176 +1276,20 @@ impl Game {
             Action::WizAlvo(a) => self.wizard.alvo = a,
             Action::WizFocus(f) => self.wizard.focus = Some(f),
             Action::WizSeed => self.wizard.seed = random_seed().to_string(),
-            Action::CalMonth(d) => {
-                self.cal_offset += d;
-                self.cal_day = 0;
-            }
-            Action::CalDay(d) => self.cal_day = d,
-            Action::CompTab(t) => self.comp_tab = t,
-            Action::LiveTab(all) => self.live.all_games = all,
-            Action::Opt(opts) => {
-                let Some(c) = &mut self.career else { return };
-                let r = opts.into_iter().try_for_each(|o| c.set_option(o));
-                self.done(r, tr!("Configuração salva."));
-            }
-            Action::LiveFormation(formation_id) => {
-                let ok = trf!("Formação {} em campo.", formation_id);
-                let command = uaifoot_engine::dto::LiveCommandDto::Formacao { formation_id };
-                self.cmd(UserCommandDto::AoVivo { command }, &ok);
-            }
-            Action::LiveTaker(player_id) => {
-                let command = uaifoot_engine::dto::LiveCommandDto::Batedor { player_id };
-                self.cmd(
-                    UserCommandDto::AoVivo { command },
-                    tr!("Batedor escolhido."),
-                );
-            }
-            Action::OpenSubs => {
-                // abre ou fecha a tela de substituicao; o jogo espera nela
-                self.live.subs = if self.live.subs.is_some() {
-                    None
-                } else {
-                    Some(None)
-                };
-                self.live.red = None;
-                if !self.live.halftime {
-                    self.live.paused = self.live.subs.is_some();
-                }
-            }
-            Action::PickOut(id) => self.live.subs = Some(Some(id)),
-            Action::Sort(col) => {
-                self.sort = match self.sort {
-                    Some((c, desc)) if c == col => Some((c, !desc)),
-                    _ => Some((col, false)),
-                };
-            }
-            Action::TacticPick(id) => match self.tactic_pick.take() {
-                None => self.tactic_pick = Some(id),
-                Some(a) if a == id => {}
-                Some(a) => self.swap_lineup(a, id),
-            },
-            Action::Tactic(change) => {
-                self.cmd(
-                    UserCommandDto::DefinirTatica { change },
-                    tr!("Tática atualizada."),
-                );
-            }
-            Action::AutoLineup => self.cmd(
-                UserCommandDto::AplicarEscalacaoAutomatica,
-                tr!("Escalação automática aplicada."),
-            ),
-            Action::EnrollCourse => {
-                if let Some(r) = self.career.as_mut().map(Career::enroll_course) {
-                    self.done(r, tr!("Inscrição feita: o curso começa no próximo dia."));
-                }
-            }
-            Action::ApplyVacancy(clube) => {
-                if let Some(r) = self.career.as_mut().map(|c| c.apply_vacancy(clube)) {
-                    self.done(
-                        r,
-                        tr!("Candidatura enviada: a resposta chega na Caixa de entrada."),
-                    );
-                }
-            }
-            Action::Rotation => self.cmd(
-                UserCommandDto::AplicarRodizio,
-                tr!("Rodízio aplicado: os mais cansados descansam."),
-            ),
-            Action::ExportTactic => {
-                if let Some(r) = self.career.as_ref().map(Career::export_tactic) {
-                    match r {
-                        Ok(name) => self.ok(trf!("Tática exportada: {}", name)),
-                        Err(e) => self.fail(e),
-                    }
-                }
-            }
-            Action::ImportTactic => {
-                if let Some(r) = self.career.as_mut().map(Career::import_tactic) {
-                    match r {
-                        Ok(name) => self.ok(trf!("Tática importada de {}; quem não está no elenco virou escolha automática.", name)),
-                        Err(e) => self.fail(e),
-                    }
-                }
-            }
-            Action::SquadFilter(f) => self.squad_filter = f,
-            Action::SquadYouth(y) => self.squad_youth = y,
-            Action::Expand(id) => {
-                self.expanded = (self.expanded != Some(id)).then_some(id);
-            }
+            _ => {}
+        }
+    }
+
+    /// Saves: gravar, abrir, excluir, exportar, importar e sair.
+    /// So recebe as acoes deste grupo (o `act` filtra); o resto e ignorado.
+    fn act_saves(&mut self, a: Action) {
+        match a {
             Action::Save => {
                 if let Some(c) = &mut self.career {
                     let r = c.save();
                     self.done(r, tr!("Carreira salva."));
                 }
             }
-            Action::OpenClub(id) => {
-                self.search = None;
-                self.wizard.focus = None;
-                self.club = Some(id);
-                self.go(Screen::Club);
-            }
-            Action::OpenCoach(id) => {
-                self.search = None;
-                self.wizard.focus = None;
-                self.coach = Some(id);
-                self.go(Screen::Coach);
-            }
-            Action::OpenCompetition(id) => {
-                self.search = None;
-                self.wizard.focus = None;
-                self.competition = Some(id);
-                self.go(Screen::Competition);
-            }
-            Action::Back => {
-                if let Some(p) = self.history.pop() {
-                    self.club = p.club;
-                    self.coach = p.coach;
-                    self.competition = p.competition;
-                    self.go(p.screen);
-                }
-            }
-            Action::Noop => {}
-            Action::Ed(e) => self.editor_act(e),
-            Action::SkipGoal => self.live.goal_flash = 0.0,
-            Action::SwapLineup(a, b) => self.swap_lineup(a, b),
-            Action::Prefs(p) => {
-                // o apito de amostra confirma o volume novo
-                if p.volume != self.prefs.volume {
-                    audio::tocar(audio::Sfx::Apito, p.volume);
-                }
-                self.prefs = p;
-                ui::set_light(p.light);
-                ui::set_font_pct(p.font_pct);
-                i18n::set_lang(p.lang);
-                self.done(p.save(), tr!("Preferência salva."));
-            }
-            Action::Compare(id) => {
-                if let Some(i) = self.compare.iter().position(|&x| x == id) {
-                    self.compare.remove(i);
-                } else {
-                    // ponytail: dois por vez, como pede a story; o mais antigo sai
-                    if self.compare.len() == 2 {
-                        self.compare.remove(0);
-                    }
-                    self.compare.push(id);
-                }
-                if self.compare.len() == 2 {
-                    self.drawer = None;
-                } else if self.compare.len() == 1 {
-                    self.ok(tr!("Marcado. Escolha o segundo jogador para comparar."));
-                }
-            }
-            Action::ClubDivision(d) => self.club_division = d,
-            Action::ClubCountry(p) => self.club_country = p,
-            Action::Search => {
-                if self.search.take().is_none() {
-                    self.search = Some(String::new());
-                    self.wizard.focus = Some(Field::Search);
-                } else {
-                    self.wizard.focus = None;
-                }
-            }
-            Action::SearchPick(i) => self.search_pick(i),
             Action::LoadSave(slot) => {
                 // a carreira aberta grava antes de dar lugar a outra
                 if let Some(c) = &mut self.career
@@ -1270,7 +1308,6 @@ impl Game {
                 }
             }
             Action::AskDelete(slot) => self.confirm_delete = Some(slot),
-            Action::AskRetire(id) => self.retire_ask = id,
             Action::DeleteSave(slot) => {
                 self.confirm_delete = None;
                 if self.career.as_ref().is_some_and(|c| c.slot == slot) {
@@ -1311,6 +1348,35 @@ impl Game {
                 self.auto = false;
                 self.has_save = career::has_save();
                 self.go(Screen::Title);
+            }
+            _ => {}
+        }
+    }
+
+    /// Carreira do tecnico: propostas, contrato, Caixa, selecao e cursos.
+    /// So recebe as acoes deste grupo (o `act` filtra); o resto e ignorado.
+    fn act_career(&mut self, a: Action) {
+        match a {
+            Action::ChooseClub(club_id) => {
+                self.cmd(
+                    UserCommandDto::EscolherClube { club_id },
+                    tr!("Clube escolhido: a posse sai no próximo dia."),
+                );
+                // a posse sai quando o dia virar
+                self.auto = self.toast.as_ref().is_some_and(|t| t.1.is_finite());
+            }
+            Action::EnrollCourse => {
+                if let Some(r) = self.career.as_mut().map(Career::enroll_course) {
+                    self.done(r, tr!("Inscrição feita: o curso começa no próximo dia."));
+                }
+            }
+            Action::ApplyVacancy(clube) => {
+                if let Some(r) = self.career.as_mut().map(|c| c.apply_vacancy(clube)) {
+                    self.done(
+                        r,
+                        tr!("Candidatura enviada: a resposta chega na Caixa de entrada."),
+                    );
+                }
             }
             Action::Accept(id) => {
                 self.confirm = None;
@@ -1371,14 +1437,6 @@ impl Game {
                 }
             }
             Action::CallupReset => self.callup = None,
-            Action::Shirt(player_id, numero) => self.cmd(
-                UserCommandDto::DefinirNumero { player_id, numero },
-                &trf!("Camisa {} anotada: vale a partir do próximo dia.", numero),
-            ),
-            Action::Feed(filtro) => {
-                self.feed = filtro;
-                self.scroll = 0.0;
-            }
             Action::CallupSend => {
                 let Some(c) = &mut self.career else { return };
                 let list = self.callup.clone().unwrap_or_else(|| c.callup_suggestion());
@@ -1431,19 +1489,66 @@ impl Game {
                 UserCommandDto::RecusarProposta { item_id },
                 tr!("Proposta recusada."),
             ),
-            Action::ToggleAdvance => {
-                self.auto = !self.auto;
-                if self.auto {
-                    self.open_advance();
-                } else {
-                    self.advancing = None;
+            Action::Respond(item, opt) => {
+                let Some(c) = &mut self.career else { return };
+                if let Err(e) = c.respond(item, opt) {
+                    return self.fail(e);
+                }
+                let free = c.blocking().is_empty();
+                self.ok(tr!("Resposta enviada."));
+                if free {
+                    let s = self.rest_screen();
+                    self.go(s);
                 }
             }
-            Action::Go(s) => self.go(s),
-            Action::Menu => {
-                self.menu = !self.menu;
-                self.scroll = 0.0;
+            _ => {}
+        }
+    }
+
+    /// Clube: tatica, camisas, pedidos ao clube e ao mercado, peneira.
+    /// So recebe as acoes deste grupo (o `act` filtra); o resto e ignorado.
+    fn act_club(&mut self, a: Action) {
+        match a {
+            Action::TacticPick(id) => match self.tactic_pick.take() {
+                None => self.tactic_pick = Some(id),
+                Some(a) if a == id => {}
+                Some(a) => self.swap_lineup(a, id),
+            },
+            Action::Tactic(change) => {
+                self.cmd(
+                    UserCommandDto::DefinirTatica { change },
+                    tr!("Tática atualizada."),
+                );
             }
+            Action::AutoLineup => self.cmd(
+                UserCommandDto::AplicarEscalacaoAutomatica,
+                tr!("Escalação automática aplicada."),
+            ),
+            Action::Rotation => self.cmd(
+                UserCommandDto::AplicarRodizio,
+                tr!("Rodízio aplicado: os mais cansados descansam."),
+            ),
+            Action::ExportTactic => {
+                if let Some(r) = self.career.as_ref().map(Career::export_tactic) {
+                    match r {
+                        Ok(name) => self.ok(trf!("Tática exportada: {}", name)),
+                        Err(e) => self.fail(e),
+                    }
+                }
+            }
+            Action::ImportTactic => {
+                if let Some(r) = self.career.as_mut().map(Career::import_tactic) {
+                    match r {
+                        Ok(name) => self.ok(trf!("Tática importada de {}; quem não está no elenco virou escolha automática.", name)),
+                        Err(e) => self.fail(e),
+                    }
+                }
+            }
+            Action::SwapLineup(a, b) => self.swap_lineup(a, b),
+            Action::Shirt(player_id, numero) => self.cmd(
+                UserCommandDto::DefinirNumero { player_id, numero },
+                &trf!("Camisa {} anotada: vale a partir do próximo dia.", numero),
+            ),
             Action::Clube(pedido) => {
                 use uaifoot_core::PedidoClube as Pc;
                 let ok = match &pedido {
@@ -1544,12 +1649,6 @@ impl Game {
                     self.done(r, ok);
                 }
             }
-            Action::MktTab(t) => {
-                self.mkt_tab = t;
-                self.sort = None;
-                self.scroll = 0.0;
-            }
-            Action::MktFiltro(f) => self.mkt = f,
             Action::PeneiraMarcar(i) => {
                 if let Some(k) = self.peneira.iter().position(|&x| x == i) {
                     self.peneira.remove(k);
@@ -1557,35 +1656,62 @@ impl Game {
                     self.peneira.push(i);
                 }
             }
-            Action::Respond(item, opt) => {
-                let Some(c) = &mut self.career else { return };
-                if let Err(e) = c.respond(item, opt) {
-                    return self.fail(e);
-                }
-                let free = c.blocking().is_empty();
-                self.ok(tr!("Resposta enviada."));
-                if free {
-                    let s = self.rest_screen();
-                    self.go(s);
+            _ => {}
+        }
+    }
+
+    /// Partida: pre-jogo, ao vivo (substituicoes, intervalo, prelecao) e pos-jogo.
+    /// So recebe as acoes deste grupo (o `act` filtra); o resto e ignorado.
+    fn act_live(&mut self, a: Action) {
+        match a {
+            Action::LiveTab(all) => self.live.all_games = all,
+            Action::LiveFormation(formation_id) => {
+                let ok = trf!("Formação {} em campo.", formation_id);
+                let command = uaifoot_engine::dto::LiveCommandDto::Formacao { formation_id };
+                self.cmd(UserCommandDto::AoVivo { command }, &ok);
+            }
+            Action::LiveTaker(player_id) => {
+                let command = uaifoot_engine::dto::LiveCommandDto::Batedor { player_id };
+                self.cmd(
+                    UserCommandDto::AoVivo { command },
+                    tr!("Batedor escolhido."),
+                );
+            }
+            Action::OpenSubs => {
+                // abre ou fecha a tela de substituicao; o jogo espera nela
+                self.live.subs = if self.live.subs.is_some() {
+                    None
+                } else {
+                    Some(None)
+                };
+                self.live.red = None;
+                if !self.live.halftime {
+                    self.live.paused = self.live.subs.is_some();
                 }
             }
+            Action::PickOut(id) => self.live.subs = Some(Some(id)),
+            Action::SkipGoal => self.live.goal_flash = 0.0,
             Action::StartMatch => {
                 self.live = LiveState::new();
-                self.live.pitch = self.career.as_ref().and_then(|c| c.pre_match()).map(|m| {
-                    let side = |s: &uaifoot_engine::dto::PreMatchClubDto| {
-                        s.lineup.iter().map(|p| pitch::member(&p.player)).collect()
-                    };
-                    let rows = u8::try_from(m.grid.len()).unwrap_or(u8::MAX);
-                    let cols = m
-                        .grid
-                        .first()
-                        .map_or(0, |r| u8::try_from(r.len()).unwrap_or(u8::MAX));
-                    pitch::Pitch::new([side(&m.home), side(&m.away)], (rows, cols))
-                });
+                self.live.pitch = self
+                    .career
+                    .as_ref()
+                    .and_then(|c| c.pre_match().shown().flatten())
+                    .map(|m| {
+                        let side = |s: &uaifoot_engine::dto::PreMatchClubDto| {
+                            s.lineup.iter().map(|p| pitch::member(&p.player)).collect()
+                        };
+                        let rows = u8::try_from(m.grid.len()).unwrap_or(u8::MAX);
+                        let cols = m
+                            .grid
+                            .first()
+                            .map_or(0, |r| u8::try_from(r.len()).unwrap_or(u8::MAX));
+                        pitch::Pitch::new([side(&m.home), side(&m.away)], (rows, cols))
+                    });
                 self.last_match = self
                     .career
                     .as_ref()
-                    .and_then(|c| c.pre_match())
+                    .and_then(|c| c.pre_match().shown().flatten())
                     .map(|m| m.match_id);
                 self.go(Screen::Live);
             }
@@ -1647,10 +1773,11 @@ impl Game {
             }
             Action::SkipMatch => {
                 let Some(c) = &mut self.career else { return };
-                if let Some(m) = c
-                    .pre_match()
-                    .map(|m| m.match_id)
-                    .or(c.live().map(|m| m.match_id))
+                if let Some(m) = c.pre_match().shown().flatten().map(|m| m.match_id).or(c
+                    .live()
+                    .shown()
+                    .flatten()
+                    .map(|m| m.match_id))
                 {
                     self.last_match = Some(m);
                 }
@@ -1675,12 +1802,7 @@ impl Game {
                     }
                 }
             }
-            Action::AfterSeason => {
-                let s = self.rest_screen();
-                self.go(s);
-                // sem clube: as propostas chegam com os dias
-                self.auto = s == Screen::Offers;
-            }
+            _ => {}
         }
     }
 }

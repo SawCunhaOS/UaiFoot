@@ -17,6 +17,7 @@
 //! `s:` baixa o PNG pelo navegador.
 //! `S:<px>` rola a tela ate a altura dada.
 
+use crate::career::Shown;
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 
@@ -180,7 +181,7 @@ fn run(
             let first = game
                 .career
                 .as_ref()
-                .and_then(|c| c.squad())
+                .and_then(|c| c.squad().shown())
                 .and_then(|v| v.professionals.first().map(|p| p.id));
             if let Some(id) = first {
                 game.handle(Action::OpenPlayer(id));
@@ -189,8 +190,8 @@ fn run(
         // `x`: abre o extrato da nota do primeiro jogador que jogou a ultima partida
         "x" => {
             let first = game.career.as_ref().and_then(|c| {
-                let r = c.ratings(game.last_match?)?;
-                let mine = c.squad()?;
+                let r = c.ratings(game.last_match?).shown()?;
+                let mine = c.squad().shown()?;
                 r.notas
                     .iter()
                     .find(|n| {
@@ -206,7 +207,7 @@ fn run(
         // `p:<n>`: o clique num jogador da Tatica (escolher ou trocar)
         "p" => {
             let id = game.career.as_ref().and_then(|c| {
-                let t = c.tactics()?;
+                let t = c.tactics().shown()?;
                 t.players.get(arg.parse::<usize>().ok()?).map(|p| p.id)
             });
             match id {
@@ -232,7 +233,7 @@ fn run(
         // `m:<n>`: marca o n-esimo profissional do elenco para comparar
         "m" => {
             let id = game.career.as_ref().and_then(|c| {
-                let v = c.squad()?;
+                let v = c.squad().shown()?;
                 v.professionals
                     .get(arg.parse::<usize>().ok()?)
                     .map(|p| p.id)
@@ -244,7 +245,7 @@ fn run(
         // `O:<n>`: na troca ao vivo, escolhe o n-esimo titular para sair
         "O" => {
             let id = game.career.as_ref().and_then(|c| {
-                let t = c.live()?.user_team?;
+                let t = c.live().shown().flatten()?.user_team?;
                 let on: Vec<u32> = t
                     .players
                     .iter()
@@ -278,7 +279,7 @@ fn run(
         "T" => game.handle(Action::MktTab(arg.parse().unwrap_or(0))),
         "E" => {
             let id = game.career.as_ref().and_then(|c| {
-                let v = c.squad()?;
+                let v = c.squad().shown()?;
                 v.professionals
                     .get(arg.parse::<usize>().ok()?)
                     .map(|p| p.id)

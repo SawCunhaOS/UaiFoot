@@ -26,6 +26,22 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
+/// Leva o resultado de uma view para a tela: o erro vira `None` (a tela fica
+/// como estava antes; mostrar o motivo e da secao 5 de UI) e vai para o log
+/// com o ponto que pediu a view, para o bug nao sumir em silencio.
+pub trait Shown<T> {
+    fn shown(self) -> Option<T>;
+}
+
+impl<T> Shown<T> for Res<T> {
+    #[track_caller]
+    fn shown(self) -> Option<T> {
+        let onde = std::panic::Location::caller();
+        self.map_err(|e| bevy::log::warn!("view falhou em {onde}: {e}"))
+            .ok()
+    }
+}
+
 /// Por que o avanco automatico parou.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Stop {
@@ -832,7 +848,10 @@ impl Career {
     }
 
     pub fn offers(&self) -> OffersView {
-        offers_view(Some(self.session.sim_state())).unwrap_or(OffersView {
+        let v = offers_view(Some(self.session.sim_state()))
+            .map_err(err)
+            .shown();
+        v.unwrap_or(OffersView {
             mode: None,
             current_date: None,
             has_club: false,
@@ -902,8 +921,8 @@ impl Career {
             .collect()
     }
 
-    pub fn squad(&self) -> Option<uaifoot_engine::SquadView> {
-        uaifoot_engine::squad_dto(Some(self.session.sim_state())).ok()
+    pub fn squad(&self) -> Res<uaifoot_engine::SquadView> {
+        uaifoot_engine::squad_dto(Some(self.session.sim_state())).map_err(err)
     }
 
     /// A ficha em gaveta de qualquer atleta do mundo.
@@ -936,12 +955,12 @@ impl Career {
             .collect()
     }
 
-    pub fn player(&self, id: u32) -> Option<uaifoot_engine::dto::PlayerDrawerView> {
+    pub fn player(&self, id: u32) -> Res<uaifoot_engine::dto::PlayerDrawerView> {
         uaifoot_engine::player_drawer_view(
             &self.session.sim_state().world,
             uaifoot_engine::PlayerId(id),
         )
-        .ok()
+        .map_err(err)
     }
 
     pub fn inbox(&self) -> Vec<InboxItemDto> {
@@ -949,7 +968,7 @@ impl Career {
     }
 
     /// O mes `offset` meses depois do atual.
-    pub fn calendar(&self, offset: i32) -> Option<uaifoot_engine::CalendarView> {
+    pub fn calendar(&self, offset: i32) -> Res<uaifoot_engine::CalendarView> {
         let d = self.session.sim_state().world.data;
         let m0 = d.year() * 12 + i32::from(d.month()) - 1 + offset;
         let req = uaifoot_engine::CalendarRequest {
@@ -957,11 +976,12 @@ impl Career {
             month: u8::try_from(m0.rem_euclid(12) + 1).ok(),
             ..Default::default()
         };
-        uaifoot_engine::calendar_view(Some(self.session.sim_state()), req).ok()
+        uaifoot_engine::calendar_view(Some(self.session.sim_state()), req).map_err(err)
     }
 
-    pub fn tactics(&self) -> Option<uaifoot_engine::dto::TacticsBoardView> {
-        uaifoot_engine::views::tactics::tactics_board_dto(Some(self.session.sim_state())).ok()
+    pub fn tactics(&self) -> Res<uaifoot_engine::dto::TacticsBoardView> {
+        uaifoot_engine::views::tactics::tactics_board_dto(Some(self.session.sim_state()))
+            .map_err(err)
     }
 
     /// Grava a tatica em vigor como `<clube>.uaitactic.json`; diz onde.
@@ -995,12 +1015,12 @@ impl Career {
     }
 
     /// Notas do jogo encerrado `match_id`.
-    pub fn ratings(&self, match_id: u32) -> Option<uaifoot_engine::MatchRatingsView> {
+    pub fn ratings(&self, match_id: u32) -> Res<uaifoot_engine::MatchRatingsView> {
         uaifoot_engine::match_ratings_view(
             &self.session.sim_state().world,
             uaifoot_engine::MatchId(match_id),
         )
-        .ok()
+        .map_err(err)
     }
 
     /// A competicao de uma partida marcada.
@@ -1022,44 +1042,42 @@ impl Career {
 
     pub fn clubs(&self, division: Option<u8>) -> Vec<uaifoot_engine::views::ClubRowView> {
         uaifoot_engine::views::clubs_view(&self.session.sim_state().world, division, "")
+            .map_err(err)
+            .shown()
             .unwrap_or_default()
     }
 
-    pub fn club_sheet(&self, id: u32) -> Option<uaifoot_engine::views::ClubSheetView> {
-        uaifoot_engine::views::club_sheet_view(&self.session.sim_state().world, ClubId(id)).ok()
+    pub fn club_sheet(&self, id: u32) -> Res<uaifoot_engine::views::ClubSheetView> {
+        uaifoot_engine::views::club_sheet_view(&self.session.sim_state().world, ClubId(id))
+            .map_err(err)
     }
 
     pub fn search(&self, q: &str) -> Vec<uaifoot_engine::views::SearchHit> {
         uaifoot_engine::views::search_view(&self.session.sim_state().world, q, 0, 30)
     }
 
-    pub fn live_table(&self) -> Option<uaifoot_engine::views::LiveTableView> {
-        uaifoot_engine::views::live_table_view(&self.session)
-            .ok()
-            .flatten()
+    /// `None` fora da partida ao vivo de liga.
+    pub fn live_table(&self) -> Res<Option<uaifoot_engine::views::LiveTableView>> {
+        uaifoot_engine::views::live_table_view(&self.session).map_err(err)
     }
 
-    pub fn coach_sheet(&self, id: u32) -> Option<uaifoot_engine::views::CoachSheetView> {
+    pub fn coach_sheet(&self, id: u32) -> Res<uaifoot_engine::views::CoachSheetView> {
         let w = &self.session.sim_state().world;
-        uaifoot_engine::views::coach_sheet_view(w, uaifoot_engine::CoachId(id)).ok()
+        uaifoot_engine::views::coach_sheet_view(w, uaifoot_engine::CoachId(id)).map_err(err)
     }
 
-    pub fn competition_sheet(
-        &self,
-        id: u32,
-    ) -> Option<uaifoot_engine::views::CompetitionSheetView> {
+    pub fn competition_sheet(&self, id: u32) -> Res<uaifoot_engine::views::CompetitionSheetView> {
         uaifoot_engine::views::competition_sheet_view(
             self.session.sim_state(),
             uaifoot_engine::CompetitionId(id),
         )
-        .ok()
+        .map_err(err)
     }
 
-    pub fn round_team(&self, id: u32) -> Option<uaifoot_engine::views::RoundTeamView> {
+    /// `None` enquanto a competicao nao tem rodada fechada.
+    pub fn round_team(&self, id: u32) -> Res<Option<uaifoot_engine::views::RoundTeamView>> {
         let w = &self.session.sim_state().world;
-        uaifoot_engine::views::round_team_view(w, uaifoot_engine::CompetitionId(id))
-            .ok()
-            .flatten()
+        uaifoot_engine::views::round_team_view(w, uaifoot_engine::CompetitionId(id)).map_err(err)
     }
 
     /// A edicao em andamento da competicao chamada `name` (a de fase aberta,
@@ -1411,12 +1429,14 @@ impl Career {
         season_end_view(Some(self.session.sim_state()))
     }
 
-    pub fn pre_match(&self) -> Option<PreMatchDto> {
-        pre_match_dto(Some(&self.session)).ok().flatten()
+    /// `None` fora do dia de jogo do usuario.
+    pub fn pre_match(&self) -> Res<Option<PreMatchDto>> {
+        pre_match_dto(Some(&self.session)).map_err(err)
     }
 
-    pub fn live(&self) -> Option<MatchLiveDto> {
-        match_live_dto(Some(&self.session)).ok().flatten()
+    /// `None` sem partida ao vivo.
+    pub fn live(&self) -> Res<Option<MatchLiveDto>> {
+        match_live_dto(Some(&self.session)).map_err(err)
     }
 
     /// O que aconteceu no dia `day` (FR-19): resultados e eventos nao silenciosos.
@@ -1549,7 +1569,7 @@ impl Career {
     /// O reserva mais forte que pode entrar no lugar de `sai`, preferindo a
     /// mesma posicao.
     pub fn best_sub_for(&self, sai: u32) -> Option<u32> {
-        let team = self.live()?.user_team?;
+        let team = self.live().shown()??.user_team?;
         let pos = team
             .players
             .iter()
@@ -1602,7 +1622,7 @@ mod tests {
                     c.accept_offer(id)?;
                 }
                 Stop::PreMatch => {
-                    assert!(c.pre_match().is_some());
+                    assert!(c.pre_match()?.is_some());
                     let mut minutes = 0;
                     loop {
                         minutes += 1;
@@ -1812,7 +1832,7 @@ mod side_tests {
         for _ in 0..30 {
             c.play_minute()?;
         }
-        let t = c.live_table().ok_or("sem tabela ao vivo")?;
+        let t = c.live_table()?.ok_or("sem tabela ao vivo")?;
         let jogos = |v: &[uaifoot_engine::views::StandingView]| {
             v.iter().find(|r| r.clube == me).map(|r| r.jogos)
         };
@@ -1950,9 +1970,9 @@ mod side_tests {
                 break;
             }
         }
-        let elenco = c.squad().ok_or("sem elenco")?.professionals;
+        let elenco = c.squad()?.professionals;
         let (a, b) = (elenco[0].id, elenco[1].id);
-        let num = |c: &Career, id| c.player(id).and_then(|p| p.shirt_number);
+        let num = |c: &Career, id| c.player(id).ok().and_then(|p| p.shirt_number);
         let (na, nb) = (
             num(&c, a).ok_or("sem camisa")?,
             num(&c, b).ok_or("sem camisa")?,
@@ -2203,13 +2223,13 @@ mod side_tests {
                     _ => {}
                 }
             }
-            let pre = c.pre_match().ok_or("sem pre-jogo")?;
+            let pre = c.pre_match()?.ok_or("sem pre-jogo")?;
             for _ in 0..200 {
                 let (r, _) = c.play_minute()?;
                 if r == Live::Finished {
                     break;
                 }
-                let live = c.live().ok_or("sem ao vivo")?;
+                let live = c.live()?.ok_or("sem ao vivo")?;
                 let u = &live.user_match;
                 assert_eq!(
                     (pre.home.is_user, pre.away.is_user),

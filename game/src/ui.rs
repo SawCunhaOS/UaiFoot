@@ -465,20 +465,40 @@ pub fn hover_buttons(mut q: Query<(&Hovered, &BtnStyle, &mut BackgroundColor), C
 
 /// `MoneyCents` em reais, curto: "R$ 270,9 mil".
 pub fn money(cents: i64) -> String {
-    if cents < 0 {
+    money_short(cents, false)
+}
+
+/// O dinheiro do feed do mercado, como o motor o escrevia: "R$ 270 mil", sem a
+/// casa decimal no "mil" e sem traducao. Igualar ao [`money`] muda o texto
+/// visivel, e isso fica para a secao 5 (UI).
+pub fn money_feed(cents: i64) -> String {
+    money_short(cents, true)
+}
+
+/// O formatador de dinheiro unico (o `reais` do motor foi apagado): mesmas
+/// faixas e mesmo arredondamento (trunca) nas duas formas.
+fn money_short(cents: i64, feed: bool) -> String {
+    // o feed nunca tratou o sinal (valores de transferencia sao >= 0)
+    if cents < 0 && !feed {
         return format!("-{}", money(cents.saturating_neg()));
     }
-    let reais = cents / 100;
-    if reais >= 1_000_000 {
-        trf!(
-            "R$ {},{} mi",
-            reais / 1_000_000,
-            (reais % 1_000_000) / 100_000
-        )
-    } else if reais >= 1_000 {
-        trf!("R$ {},{} mil", reais / 1_000, (reais % 1_000) / 100)
+    let r = cents / 100;
+    if r >= 1_000_000 {
+        let (int, dec) = (r / 1_000_000, (r % 1_000_000) / 100_000);
+        if feed {
+            format!("R$ {int},{dec} mi")
+        } else {
+            trf!("R$ {},{} mi", int, dec)
+        }
+    } else if r >= 1_000 {
+        let (int, dec) = (r / 1_000, (r % 1_000) / 100);
+        if feed {
+            format!("R$ {int} mil")
+        } else {
+            trf!("R$ {},{} mil", int, dec)
+        }
     } else {
-        format!("R$ {reais}")
+        format!("R$ {r}")
     }
 }
 
@@ -502,5 +522,25 @@ mod tests {
         assert_eq!(money(27_090_000), "R$ 270,9 mil");
         assert_eq!(money(600_000_000), "R$ 6,0 mi");
         assert_eq!(money(50_000), "R$ 500");
+    }
+
+    /// Os casos dos dois formatadores de antes (`ui::money` e o `reais` do
+    /// motor), com a saida de cada um.
+    #[test]
+    fn um_formatador_com_a_saida_dos_dois() {
+        for (c, tela, feed) in [
+            (0, "R$ 0", "R$ 0"),
+            (99_900, "R$ 999", "R$ 999"),
+            (100_000, "R$ 1,0 mil", "R$ 1 mil"),
+            (27_090_000, "R$ 270,9 mil", "R$ 270 mil"),
+            (99_999_999, "R$ 999,9 mil", "R$ 999 mil"),
+            (100_000_000, "R$ 1,0 mi", "R$ 1,0 mi"),
+            (250_000_000, "R$ 2,5 mi", "R$ 2,5 mi"),
+            (600_000_000, "R$ 6,0 mi", "R$ 6,0 mi"),
+            (-27_090_000, "-R$ 270,9 mil", "R$ -270900"),
+        ] {
+            assert_eq!(money(c), tela, "{c}");
+            assert_eq!(money_feed(c), feed, "{c}");
+        }
     }
 }

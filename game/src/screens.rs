@@ -3,6 +3,7 @@
 //! `Docs/prototipo-final-uaifoot.html`: barra lateral, topo com o Avancar,
 //! conteudo rolavel e ticker no rodape.
 
+use crate::career::Shown;
 use bevy::prelude::*;
 use uaifoot_engine::dto::{
     LiveSideDto, MatchEventDto, MatchLiveDto, PlayStyleDto, PostureDto, RoleDto, SquadStatusDto,
@@ -1007,7 +1008,7 @@ fn topbar(p: P, g: &Game, f: &Fonts) {
                     Action::StartMatch,
                     space,
                 );
-            } else if c.pre_match().is_some() {
+            } else if c.pre_match().shown().flatten().is_some() {
                 let go = Action::Go(Screen::PreMatch);
                 button(p, f, Kind::Primary, tr!("Ir para o jogo"), go, space);
             } else if g.screen == Screen::SeasonEnd {
@@ -3244,7 +3245,7 @@ fn months() -> [&'static str; 12] {
 
 fn calendar(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
-    let Some(v) = c.calendar(g.cal_offset) else {
+    let Some(v) = c.calendar(g.cal_offset).shown() else {
         label(p, f, tr!("Calendário indisponível."));
         return;
     };
@@ -3561,7 +3562,9 @@ fn attr_name(key: &str) -> &str {
 fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
     use uaifoot_engine::dto::AttributeGroupKey as K;
     let Some(c) = &g.career else { return };
-    let Some(v) = c.player(id) else { return };
+    let Some(v) = c.player(id).shown() else {
+        return;
+    };
     p.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -3729,7 +3732,7 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
 /// destaque e com seta, para nao depender so da cor.
 fn compare_overlay(p: P, g: &Game, f: &Fonts, a: u32, b: u32) {
     let Some(c) = &g.career else { return };
-    let (Some(x), Some(y)) = (c.player(a), c.player(b)) else {
+    let (Some(x), Some(y)) = (c.player(a).shown(), c.player(b).shown()) else {
         return;
     };
     p.spawn((
@@ -3856,7 +3859,7 @@ fn compare_overlay(p: P, g: &Game, f: &Fonts, a: u32, b: u32) {
 
 fn squad(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
-    let Some(v) = c.squad() else { return };
+    let Some(v) = c.squad().shown() else { return };
     let list = if g.squad_youth {
         &v.youth
     } else {
@@ -4114,7 +4117,7 @@ fn chips<T: Clone>(p: P, f: &Fonts, items: &[(T, &str, bool)], act: impl Fn(T, b
 
 fn tactics(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
-    let Some(t) = c.tactics() else { return };
+    let Some(t) = c.tactics().shown() else { return };
     let Some(panel) = &t.panel else {
         label(p, f, tr!("Sem clube, sem tática."));
         return;
@@ -5067,7 +5070,7 @@ fn wealth_kind(kind: &str) -> &'static str {
 
 fn pre_match(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
-    let Some(m) = c.pre_match() else {
+    let Some(m) = c.pre_match().shown().flatten() else {
         button(
             p,
             f,
@@ -5119,7 +5122,7 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
         );
     }
     // o auxiliar indica trocas antes do apito; cada uma e um clique
-    if let Some(t) = c.tactics() {
+    if let Some(t) = c.tactics().shown() {
         let starters: Vec<_> = t.players.iter().filter(|p| p.slot.is_some()).collect();
         let bench: Vec<_> = t.players.iter().filter(|p| p.slot.is_none()).collect();
         let sugs = lineup::suggestions(&starters, &bench, &|_| 0, &|_| false);
@@ -5259,7 +5262,7 @@ pub const GOAL_PAUSE: f32 = 3.0;
 
 /// Passa ao campo os lances novos do motor: a bola vai ao jogador do lance.
 pub fn follow_ball(g: &mut Game) {
-    let Some(m) = g.career.as_ref().and_then(|c| c.live()) else {
+    let Some(m) = g.career.as_ref().and_then(|c| c.live().shown().flatten()) else {
         return;
     };
     let new: Vec<&MatchEventDto> = m
@@ -5788,7 +5791,7 @@ fn round_scores(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto, n: usize) {
 
 fn live(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
-    let Some(m) = c.live() else {
+    let Some(m) = c.live().shown().flatten() else {
         centered(p).with_children(|p| label(p, f, tr!("Sem partida aberta.")));
         return;
     };
@@ -6251,7 +6254,9 @@ fn all_games(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto) {
 }
 
 fn live_table(p: P, c: &Career, f: &Fonts) {
-    let Some(t) = c.live_table() else { return };
+    let Some(t) = c.live_table().shown().flatten() else {
+        return;
+    };
     let me = c.my_club();
     sized_card(p, card_node()).with_children(|p| {
         p.spawn(spaced(8)).with_children(|p| {
@@ -6439,7 +6444,7 @@ fn stars(half: u8) -> String {
 fn post_match(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let space = Some((KeyCode::Space, tr!("Espaço")));
-    let Some(m) = c.live() else {
+    let Some(m) = c.live().shown().flatten() else {
         centered(p).with_children(|p| {
             button(
                 p,
@@ -6461,9 +6466,10 @@ fn post_match(p: P, g: &Game, f: &Fonts) {
     };
     let mine_ids: Vec<u32> = c
         .squad()
+        .shown()
         .map(|s| s.professionals.iter().map(|p| p.id).collect())
         .unwrap_or_default();
-    let ratings = g.last_match.and_then(|id| c.ratings(id));
+    let ratings = g.last_match.and_then(|id| c.ratings(id).shown());
     scoreboard(p, c, f, &m, tr!("Fim de jogo").into());
     p.spawn((
         Node {
@@ -6798,7 +6804,9 @@ fn matches(p: P, g: &Game, f: &Fonts) {
     let (mut v, mut e, mut d) = (0, 0, 0);
     let mut rows = Vec::new();
     for off in -12..=12 {
-        let Some(cal) = c.calendar(off) else { continue };
+        let Some(cal) = c.calendar(off).shown() else {
+            continue;
+        };
         if cal.year != year {
             continue;
         }
@@ -6985,7 +6993,7 @@ fn national(p: P, g: &Game, f: &Fonts) {
                     );
                 }
                 if let Some(o) = n.ocupante.filter(|o| !o.usuario)
-                    && let Some(v) = c.coach_sheet(o.tecnico)
+                    && let Some(v) = c.coach_sheet(o.tecnico).shown()
                 {
                     p.spawn(row(6)).with_children(|p| {
                         label(p, f, tr!("Técnico atual:"));

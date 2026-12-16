@@ -7,6 +7,7 @@
 //! sistemas do Bevy marcam (avanco automatico, minuto ao vivo) e dado por
 //! [`Ui::frame`], que chama as mesmas funcoes deles.
 
+use crate::career::Shown;
 use std::time::Duration;
 
 use bevy::ecs::world::CommandQueue;
@@ -266,6 +267,7 @@ impl Ui {
         let forca = |ui: &Self, id: u32| {
             ui.career()
                 .squad()
+                .shown()
                 .and_then(|s| {
                     s.professionals
                         .iter()
@@ -448,6 +450,7 @@ fn uj1_novo_jogo_ate_o_inicio_do_clube() {
     assert!(
         ui.career()
             .squad()
+            .shown()
             .is_some_and(|s| s.professionals.len() >= 16)
     );
 }
@@ -847,7 +850,11 @@ fn regra_dos_dois_cliques() {
     assert!(
         ui.has(|a| matches!(a, Action::Sub(..))),
         "substituir a mais de 2 cliques da partida: {:?}",
-        ui.career().live().map(|m| m.user_match.minute)
+        ui.career()
+            .live()
+            .shown()
+            .flatten()
+            .map(|m| m.user_match.minute)
     );
 }
 

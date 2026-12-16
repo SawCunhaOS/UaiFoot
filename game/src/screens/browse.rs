@@ -1,5 +1,6 @@
 //! Telas de navegacao pelo mundo e pelos arquivos: Saves (FR-20).
 
+use crate::career::Shown;
 use bevy::prelude::*;
 
 use super::{P, card_node, centered, kv, sized_card, spaced, title_mono};
@@ -376,7 +377,7 @@ pub fn comp_link(p: P, c: &Career, f: &Fonts, name: &str) {
 /// A ficha do clube: fatos, competicoes, ultimos jogos e elenco.
 pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
-    let Some(v) = g.club.and_then(|id| c.club_sheet(id)) else {
+    let Some(v) = g.club.and_then(|id| c.club_sheet(id).shown()) else {
         body(p, f, tr!("Clube não encontrado."));
         button(
             p,
@@ -614,7 +615,7 @@ pub fn search_overlay(p: P, g: &Game, f: &Fonts, q: &str) {
 /// A ficha do tecnico (FR-18, story 8-10).
 pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
-    let Some(v) = g.coach.and_then(|id| c.coach_sheet(id)) else {
+    let Some(v) = g.coach.and_then(|id| c.coach_sheet(id).shown()) else {
         body(p, f, tr!("Técnico não encontrado."));
         return;
     };
@@ -756,7 +757,7 @@ fn tie_row(p: P, f: &Fonts, t: &uaifoot_engine::views::TieView) {
 pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
     use uaifoot_engine::views::PhaseSheetView as F;
     let Some(c) = &g.career else { return };
-    let Some(v) = g.competition.and_then(|id| c.competition_sheet(id)) else {
+    let Some(v) = g.competition.and_then(|id| c.competition_sheet(id).shown()) else {
         body(p, f, tr!("Competição não encontrada."));
         return;
     };
@@ -771,7 +772,7 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
         label(p, f, tr!("Nenhuma fase em andamento agora."));
     }
     competition_records(p, f, &v.recordes);
-    if let Some(t) = c.round_team(v.competicao.0) {
+    if let Some(t) = c.round_team(v.competicao.0).shown().flatten() {
         round_team(p, f, &t);
     }
     let wrap = || Node {
