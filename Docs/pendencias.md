@@ -268,15 +268,21 @@ Cada frente é um agente em worktree próprio, com a skill `game-loop`, rodando 
 - ~~**UJ-3 sensível à seed (pós 20.1):**~~ (resolvido pela frente N) com a seed 42 a temporada fecha sem demissão; com a 7, depois da demissão chegam só 2 propostas (o PRD pede 3 a 5). O teste passou a usar a seed 13 e aceita a demissão no meio do avanço. Falta conferir se as 2 propostas são um bug do motor (pool de clubes depois da 20.1) e tornar a demissão da UJ-3 determinística (piorar o time de propósito, não só trocar posições).
 
 
-### Sétima rodada (em andamento, 16/12/2026)
+### Sétima rodada (feita, 16/12/2026, save v53)
 
 | Frente | Escopo |
 |---|---|
 | **N. Jornadas e bugs** (feito: UJ-1 a UJ-5 e os 2 cliques passam sem `#[ignore]`; bugs corrigidos: proposta encerrada ficava pendente, amistoso FIFA criado no dia do jogo, convocação confirmada seguia pendente na Caixa) | UJ-3 determinística e a causa das só 2 propostas; UJ-4 por cliques; Renovar na linha do Elenco (2 cliques) |
-| **O. Parciais** | 10.10, 16.1, 16.2, 17.1, 17.3 e 17.5 |
+| **O. Parciais** (feito: 16.1, 16.2, 17.1, 17.3, 17.5; 10.10 com a medida pronta, mas reprovada) | 10.10, 16.1, 16.2, 17.1, 17.3 e 17.5 |
 | **P. Táticas portáveis** (feito) | 21.3; falta: download e seletor de arquivo na web, escolher entre vários arquivos; o arquivo guarda os `PlayerId` como preferência (o AD-26 diz "sem IDs": decidir) |
 
 Depois, uma frente só, em sequência: 21.4 (idioma: mexe em todos os textos do `game/`) → 15.6 (congela o formato 1.0.0) → K (migração 1.0.0→1.1.0) → 19.3.
+
+### Achados da sétima rodada
+
+- **Nível das ligas cai com o tempo (10.10):** no pack de amostra (seed 42) as divisões 1 a 3 vão de 69/66/64 em 2027 para 58/56/52 em 2047, fora da faixa de ±4 da spec. O `financas_vinte_temporadas` (ignorado) fica vermelho até calibrar evolução e regens nas regras (mexe nos dourados de determinismo).
+- **Importar do Brasfoot no `game/`:** chama o binário `data-builder` (o AD-29 não deixa o `game/` depender dele); num jogo distribuído ele precisa estar ao lado do executável, no PATH ou em `UAIFOOT_DATA_BUILDER`. Sem barra de progresso real nem Cancelar.
+- **PNGs por nome de clube:** dois clubes com o mesmo nome dividem o escudo; na tela inicial, antes de abrir um save, o escudo sai só com as cores.
 
 ### Fechamentos
 
