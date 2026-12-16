@@ -101,6 +101,8 @@ pub enum Action {
     CallupSend,
     /// Story 8.7: no choque de agenda, a partida que o técnico dirige ao vivo.
     ChooseMatch(u32),
+    /// Story 11.10: dá a camisa ao atleta do clube (o dono dela troca com ele).
+    Shirt(u32, u8),
     /// Story 8.9: novos filtros (e página) do feed.
     Feed(FeedFiltro),
     /// Fecha dialogo ou aviso de erro.
@@ -1264,6 +1266,10 @@ impl Game {
                 }
             }
             Action::CallupReset => self.callup = None,
+            Action::Shirt(player_id, numero) => self.cmd(
+                UserCommandDto::DefinirNumero { player_id, numero },
+                &format!("Camisa {numero} anotada: vale a partir do próximo dia."),
+            ),
             Action::Feed(filtro) => {
                 self.feed = filtro;
                 self.scroll = 0.0;

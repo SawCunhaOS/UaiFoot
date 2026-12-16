@@ -3410,6 +3410,34 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
                     pill(p, f, trait_name(t), ui::INFO());
                 }
             });
+            let meu = v.club.as_ref().map(|k| k.id) == c.my_club().map(|k| k.0);
+            if meu && let Some(n) = v.shirt_number {
+                // story 11.10: a camisa; quem ja a usa fica com a deste
+                let (fila, pede) = c.shirt(id);
+                p.spawn(Node {
+                    flex_wrap: FlexWrap::Wrap,
+                    row_gap: px(6),
+                    ..row(8)
+                })
+                .with_children(|p| {
+                    label(p, f, "Camisa");
+                    let atual = fila.unwrap_or(n);
+                    if atual > 1 {
+                        button(p, f, Kind::Chip, "-", Action::Shirt(id, atual - 1), None);
+                    }
+                    txt(p, &f.mono, 16.0, ui::TEXT(), atual.to_string());
+                    if atual < 99 {
+                        button(p, f, Kind::Chip, "+", Action::Shirt(id, atual + 1), None);
+                    }
+                    if let Some(q) = pede.filter(|&q| q != atual) {
+                        let t = format!("Dar a {q} (a do setor)");
+                        button(p, f, Kind::Secondary, &t, Action::Shirt(id, q), None);
+                    }
+                    if fila.is_some_and(|x| x != n) {
+                        label(p, f, "muda no próximo dia");
+                    }
+                });
+            }
             if c.my_club().is_some() {
                 sized_card(p, card_node()).with_children(|p| {
                     overline(p, f, "Mercado");

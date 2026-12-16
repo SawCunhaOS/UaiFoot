@@ -935,6 +935,20 @@ impl Career {
             })
     }
 
+    /// Story 11.10: `(camisa na fila, camisa que a estrela pede)` do atleta.
+    pub fn shirt(&self, id: u32) -> (Option<u8>, Option<u8>) {
+        let w = &self.session.sim_state().world;
+        let jogador = uaifoot_engine::PlayerId(id);
+        let fila = w.comandos_do_usuario.iter().rev().find_map(|c| match c {
+            UserCommand::DefinirNumero {
+                jogador: j, numero, ..
+            } if *j == jogador => Some(*numero),
+            _ => None,
+        });
+        let pede = uaifoot_core::mercado::satisfacao::numero_desejado(w, jogador);
+        (fila, pede)
+    }
+
     /// Story 8.7: a selecao que o tecnico do usuario dirige hoje.
     pub fn my_nation(&self) -> Option<uaifoot_engine::NationId> {
         let w = &self.session.sim_state().world;
@@ -1441,6 +1455,39 @@ mod side_tests {
             ..mercado
         };
         assert_eq!(feed_page(w, &pagina).0, itens[1..3].to_vec());
+        Ok(())
+    }
+
+    /// Story 11.10: a camisa pedida entra no dia seguinte e o dono dela troca.
+    #[test]
+    fn trocar_camisa_permuta() -> Res<()> {
+        let mut c = Career::new(6, "Teste")?;
+        for _ in 0..30 {
+            if c.advance_day()? == Stop::Offers {
+                let id = c.offers().offers[0].item_id;
+                c.accept_offer(id)?;
+            }
+            if c.my_club().is_some() {
+                break;
+            }
+        }
+        let elenco = c.squad().ok_or("sem elenco")?.professionals;
+        let (a, b) = (elenco[0].id, elenco[1].id);
+        let num = |c: &Career, id| c.player(id).and_then(|p| p.shirt_number);
+        let (na, nb) = (
+            num(&c, a).ok_or("sem camisa")?,
+            num(&c, b).ok_or("sem camisa")?,
+        );
+        c.command(UserCommandDto::DefinirNumero {
+            player_id: a,
+            numero: nb,
+        })?;
+        assert_eq!(c.shirt(a).0, Some(nb));
+        // num dia de jogo o dia so fecha depois da partida
+        if c.advance_day()? == Stop::PreMatch {
+            c.finish_match()?;
+        }
+        assert_eq!((num(&c, a), num(&c, b)), (Some(nb), Some(na)));
         Ok(())
     }
 
