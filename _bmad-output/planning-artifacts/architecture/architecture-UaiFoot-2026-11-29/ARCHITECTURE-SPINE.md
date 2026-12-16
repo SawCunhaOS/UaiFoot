@@ -184,7 +184,7 @@ sequenceDiagram
 - **Binds:** hosts, UI, deploy; NFR-3, FR-17, FR-20
 - **Prevents:** conteúdo remoto em tempo de jogo, permissões excessivas no desktop, site que não abre offline e deploy web que inutiliza carreiras salvas.
 - **Rule:**
-  - Nenhum `fetch` para fora da origem em tempo de jogo; fontes, ícones, escudos e pack são locais. O core não tem rede e o data-builder não entra na distribuição.
+  - Nenhum `fetch` para fora da origem em tempo de jogo; fontes, ícones, escudos e pack são locais. O core não tem rede. O `data-builder` entra na distribuição desktop (ao lado do executável, em `/usr/lib/uaifoot` no `.deb`) só como importador local do Brasfoot, chamado pelo `game/` (AD-29 não deixa o `game/` depender dele); ele não busca nada na rede em tempo de jogo, e a web não o inclui. (Emenda de 16/12/2026, frente E9, aprovada pelo usuário.)
   - **Tauri 2:** capabilities mínimas (comandos do jogo + diálogo de arquivo para exportar/importar + pasta de saves/config). A CSP do Tauri é `script-src 'self' 'wasm-unsafe-eval'`, sem `unsafe-inline` para script.
   - **Web:** a mesma CSP vai por `<meta>`, porque a hospedagem estática não define cabeçalhos (GitHub Pages). O Worker é servido da mesma origem e roda sem CSP própria (limitação aceita). Um Service Worker faz precache, por versão, de HTML/JS/WASM/`.uaipack`/fontes, e uma versão nova só ativa num reload confirmado pelo usuário. Cada release fica em `/vX.Y.Z/` na mesma origem, e a raiz redireciona para a última. Assim um save 0.x antigo continua jogável na versão dele. Vite com `base` relativo.
 
