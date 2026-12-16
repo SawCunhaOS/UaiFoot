@@ -10,6 +10,9 @@ use uaifoot_core::{
     validar_ficha,
 };
 
+use uaifoot_core::rules::ReputacaoInicialRules;
+use uaifoot_pack::Pack;
+
 use crate::dto::{ModoJogoDto, NewGameRequest, UserCommandDto, apply_user_command_dto};
 use crate::{
     EngineError, FichaDto, FixedSaveOptions, GameSession, ModoJogo, new_game, new_game_com_ficha,
@@ -162,22 +165,26 @@ pub fn preview_new_game(
 /// Selecoes do pack, `(id, nome)` na ordem dos `NationId`: a nacionalidade
 /// e a selecao-alvo do assistente.
 pub fn pack_nations(pack_bytes: &[u8]) -> Result<Vec<(NationId, String)>, EngineError> {
-    let pack = uaifoot_pack::load_bytes(pack_bytes)?;
-    Ok(pack
-        .selecoes
+    Ok(pack_do_assistente(pack_bytes)?.nations)
+}
+
+fn nations_de(pack: &Pack) -> Vec<(NationId, String)> {
+    pack.selecoes
         .iter()
         .map(|(id, s)| (id, s.nome.clone()))
-        .collect())
+        .collect()
 }
 
 /// As formacoes das regras padrao do pack: a formacao preferida da ficha.
 pub fn pack_formations(pack_bytes: &[u8]) -> Result<Vec<String>, EngineError> {
-    let pack = uaifoot_pack::load_bytes(pack_bytes)?;
-    Ok(pack
-        .regras
+    Ok(pack_do_assistente(pack_bytes)?.formations)
+}
+
+fn formations_de(pack: &Pack) -> Vec<String> {
+    pack.regras
         .get(REGRAS_PADRAO)
         .map(|r| r.tatica.formacoes.iter().map(|f| f.id.0.clone()).collect())
-        .unwrap_or_default())
+        .unwrap_or_default()
 }
 
 /// Acima disto o Novo jogo avisa do desempenho (FR-37): no PC e na web.
@@ -198,7 +205,10 @@ pub struct PaisDoPack {
 /// Os paises com clubes no pack, do que tem mais clubes ao que tem menos (o
 /// primeiro e o padrao do Novo jogo).
 pub fn pack_countries(pack_bytes: &[u8]) -> Result<Vec<PaisDoPack>, EngineError> {
-    let pack = uaifoot_pack::load_bytes(pack_bytes)?;
+    Ok(pack_do_assistente(pack_bytes)?.countries)
+}
+
+fn countries_de(pack: &Pack) -> Result<Vec<PaisDoPack>, EngineError> {
     let mut paises: std::collections::BTreeMap<NationId, PaisDoPack> = Default::default();
     let mut pais_do_clube = std::collections::BTreeMap::new();
     for (_, c) in pack.clubes.iter() {
@@ -235,7 +245,10 @@ pub fn pack_countries(pack_bytes: &[u8]) -> Result<Vec<PaisDoPack>, EngineError>
 pub fn pack_groups(
     pack_bytes: &[u8],
 ) -> Result<Vec<(uaifoot_core::GrupoCompeticao, Vec<String>)>, EngineError> {
-    let pack = uaifoot_pack::load_bytes(pack_bytes)?;
+    Ok(pack_do_assistente(pack_bytes)?.groups)
+}
+
+fn groups_de(pack: &Pack) -> Vec<(uaifoot_core::GrupoCompeticao, Vec<String>)> {
     let selecoes: std::collections::BTreeSet<&str> =
         pack.selecoes.iter().map(|(_, s)| s.id.as_str()).collect();
     let mut grupos: std::collections::BTreeMap<_, Vec<String>> = Default::default();
@@ -250,23 +263,54 @@ pub fn pack_groups(
             }
         }
     }
-    Ok(grupos.into_iter().collect())
+    grupos.into_iter().collect()
 }
 
 /// Reputacao inicial que a ficha completa (com passado e licenca) teria.
 pub fn preview_ficha(pack_bytes: &[u8], ficha: &FichaDto) -> Result<u16, EngineError> {
-    let pack = uaifoot_pack::load_bytes(pack_bytes)?;
-    let regras = &pack
-        .regras
-        .get(REGRAS_PADRAO)
-        .ok_or(CoreError::NotFound {
+    pack_do_assistente(pack_bytes)?.reputacao(ficha)
+}
+
+/// Tudo o que o assistente le do pack, numa leitura so: ler o pack custa ~2 s
+/// com o `brasfoot-full` (16/12/2026), e eram cinco leituras ao escolher o
+/// pack e mais uma a cada redesenho da ficha (a previa da reputacao).
+#[derive(Clone, Debug)]
+pub struct PackDoAssistente {
+    pub pack_id: String,
+    pub nations: Vec<(NationId, String)>,
+    pub countries: Vec<PaisDoPack>,
+    pub groups: Vec<(uaifoot_core::GrupoCompeticao, Vec<String>)>,
+    pub formations: Vec<String>,
+    /// Regras da reputacao inicial (`None` sem as regras padrao).
+    regras_reputacao: Option<ReputacaoInicialRules>,
+}
+
+impl PackDoAssistente {
+    /// [`preview_ficha`] sem ler o pack de novo.
+    pub fn reputacao(&self, ficha: &FichaDto) -> Result<u16, EngineError> {
+        let regras = self.regras_reputacao.as_ref().ok_or(CoreError::NotFound {
             kind: "regras",
             id: 0,
-        })?
-        .carreira
-        .reputacao_inicial;
-    crate::views::coaches::previsao_reputacao(ficha, regras)
-        .map_err(|e| EngineError::from(CoreError::from(e)))
+        })?;
+        crate::views::coaches::previsao_reputacao(ficha, regras)
+            .map_err(|e| EngineError::from(CoreError::from(e)))
+    }
+}
+
+/// Le e valida o pack uma vez e monta o [`PackDoAssistente`].
+pub fn pack_do_assistente(pack_bytes: &[u8]) -> Result<PackDoAssistente, EngineError> {
+    let pack = uaifoot_pack::load_bytes(pack_bytes)?;
+    Ok(PackDoAssistente {
+        nations: nations_de(&pack),
+        countries: countries_de(&pack)?,
+        groups: groups_de(&pack),
+        formations: formations_de(&pack),
+        regras_reputacao: pack
+            .regras
+            .get(REGRAS_PADRAO)
+            .map(|r| r.carreira.reputacao_inicial.clone()),
+        pack_id: pack.manifest.pack_id,
+    })
 }
 
 /// Cria o mundo do pedido: ficha (so carreira) e opcoes ajustaveis validadas

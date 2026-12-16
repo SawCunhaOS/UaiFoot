@@ -1814,6 +1814,45 @@ mod side_tests {
         r
     }
 
+    /// Abrir um save de pack real num processo novo (fase 0d): copia o pack
+    /// e o save de `UAIFOOT_SAVE_REAL` para a pasta de saves do teste, abre o
+    /// save e carrega os PNGs como o `load_pngs`. Mede tempo e o pico do
+    /// processo inteiro.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    #[ignore = "packs reais fora do repo"]
+    #[allow(clippy::print_stderr)]
+    fn abrir_save_real() -> Res<()> {
+        let dir = std::env::var_os("UAIFOOT_SAVE_REAL").ok_or("defina UAIFOOT_SAVE_REAL")?;
+        let mut slot = None;
+        std::fs::create_dir_all(data_dir()).map_err(err)?;
+        for e in std::fs::read_dir(dir).map_err(err)?.filter_map(Result::ok) {
+            let nome = e.file_name().to_string_lossy().into_owned();
+            if let Some(s) = nome.strip_suffix(".uaifoot") {
+                slot = Some(s.to_owned());
+            }
+            if e.path().is_file() {
+                std::fs::copy(e.path(), data_dir().join(&nome)).map_err(err)?;
+            }
+        }
+        let antes = pico_mb();
+        let t = std::time::Instant::now();
+        let c = Career::load(&slot.ok_or("sem .uaifoot")?)?;
+        let n = c
+            .pack_pngs()
+            .values()
+            .flat_map(|p| p.escudo.iter().chain(&p.camisas))
+            .filter_map(|b| crate::decode_png(b))
+            .collect::<Vec<_>>()
+            .len();
+        eprintln!(
+            "[medida] abrir o save + PNGs: {} ms, {n} imagens, pico {} MB (antes {antes} MB)",
+            t.elapsed().as_millis(),
+            pico_mb()
+        );
+        Ok(())
+    }
+
     /// Validacao das importacoes com os packs reais (`Docs/pendencias.md`,
     /// secao 3), pelo mesmo caminho do jogo: "Importar do Brasfoot" com o
     /// `.uaipack`, "Importar .uaipack" por `troca/`, o assistente (lista,
