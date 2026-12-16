@@ -112,13 +112,14 @@ fn load_all(db: IdbDatabase) -> Result<(), String> {
                 let Some(name) = keys.get(i).as_string() else {
                     continue;
                 };
-                let raw = Uint8Array::new(&vals.get(i)).to_vec();
-                if raw.len() < 8 {
+                let mut raw = Uint8Array::new(&vals.get(i)).to_vec();
+                let Some(stamp) = raw.first_chunk::<8>() else {
                     continue;
-                }
-                let (stamp, bytes) = raw.split_at(8);
-                let stamp = u64::from_le_bytes(stamp.try_into().unwrap_or_default());
-                c.insert(name, (stamp, bytes.to_vec()));
+                };
+                let stamp = u64::from_le_bytes(*stamp);
+                // tira o carimbo no lugar: um pack de 40 MB nao ganha 2a copia
+                raw.drain(..8);
+                c.insert(name, (stamp, raw));
             }
             bevy::log::info!("IndexedDB: {} arquivo(s) de save", c.len());
         });
@@ -194,6 +195,10 @@ impl Storage for IdbStorage {
                 io::ErrorKind::InvalidData,
                 format!("arquivo grande demais ({} bytes)", b.len()),
             )),
+            // ponytail: a trait devolve `Vec`, entao cada leitura copia; quem le
+            // o pack solta a copia logo depois (o assistente ao comecar a
+            // carreira, `pack_pngs` ao fim). Ler sem copiar pede `Storage`
+            // com fatia emprestada ou `Rc<[u8]>`.
             Some((_, b)) => Ok(b.clone()),
             None => Err(io::ErrorKind::NotFound.into()),
         })
@@ -204,10 +209,10 @@ impl Storage for IdbStorage {
         let mut raw = stamp.to_le_bytes().to_vec();
         raw.extend_from_slice(bytes);
         persist(name, Some(&raw))?;
-        CACHE.with(|c| {
-            c.borrow_mut()
-                .insert(name.to_owned(), (stamp, bytes.to_vec()))
-        });
+        // o cache fica com o mesmo buffer, sem o carimbo: uma copia a menos
+        // no pico (o pack importado tem dezenas de MB)
+        raw.drain(..8);
+        CACHE.with(|c| c.borrow_mut().insert(name.to_owned(), (stamp, raw)));
         Ok(())
     }
 

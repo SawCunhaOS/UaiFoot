@@ -1197,6 +1197,9 @@ impl Game {
                     Ok(c) => {
                         self.career = Some(c);
                         self.wizard.focus = None;
+                        // o pack inteiro saiu de uso (o NewGame monta outro
+                        // assistente): solta a copia, que ficava a carreira toda
+                        self.wizard.pack = None;
                         // as propostas chegam com o primeiro dia; no livre,
                         // a escolha e no dia zero
                         self.auto = !livre;
