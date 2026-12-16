@@ -527,6 +527,12 @@ fn the_sample_pack_plays_a_world_cup_cycle() -> TestResult {
             assert_eq!(de_serie("serie-a"), 0);
             assert!(de_serie("serie-b") > 0);
         }
+        // FR-59: todas no ranking, em ordem, com os jogos da temporada contados
+        let ranking = uaifoot_core::ranking_selecoes(world);
+        assert_eq!(ranking.len(), 24);
+        assert!(ranking.windows(2).all(|w| w[0].pontos >= w[1].pontos));
+        assert!(ranking.iter().all(|r| r.pontos <= 1_000));
+        assert!(ranking.iter().any(|r| r.jogos > 0));
     }
     Ok(())
 }

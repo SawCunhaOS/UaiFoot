@@ -132,6 +132,7 @@ pub fn training(p: P, g: &Game, f: &Fonts) {
     });
     base(p, g, f, v.clube);
     amistosos(p, g, f);
+    torneio(p, g, f);
 }
 
 /// A base sub-21: juniores e o botão Promover (story 10.5).
@@ -186,6 +187,72 @@ fn base(p: P, g: &Game, f: &Fonts, clube: uaifoot_core::ClubId) {
                 }
             });
         }
+    });
+}
+
+/// FR-60: o torneio amistoso do clube (tabela, jogos e campeão) ou, sem um em
+/// andamento, a criação em um clique: convidados que aceitam e a primeira data
+/// que serve a todos.
+fn torneio(p: P, g: &Game, f: &Fonts) {
+    let Some(c) = &g.career else { return };
+    let w = &c.session.sim_state().world;
+    let atual = uaifoot_engine::views::torneio_view(w);
+    let dd = |d: uaifoot_core::Date| format!("{:02}/{:02}", d.day(), d.month());
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, "Torneio amistoso");
+        if let Some(t) = &atual {
+            let formula = if t.mata_mata {
+                "mata-mata"
+            } else {
+                "pontos corridos"
+            };
+            ui::txt(p, &f.bold, 14.0, ui::TEXT(), format!("{} · {formula}", t.nome));
+            if let Some(campeao) = &t.campeao {
+                ui::txt(p, &f.bold, 14.0, ui::ACCENT(), format!("Campeão: {campeao}"));
+            }
+            if !t.mata_mata {
+                for (i, (_, nome, pts, j, saldo)) in t.tabela.iter().enumerate() {
+                    label(p, f, format!("{}. {nome} · {pts} pts · {j} J · saldo {saldo}", i + 1));
+                }
+            }
+            for j in &t.jogos {
+                let placar = j
+                    .placar
+                    .map_or("×".to_owned(), |[a, b]| format!("{a} × {b}"));
+                label(
+                    p,
+                    f,
+                    format!("{} · {} {placar} {}", dd(j.data), j.mandante, j.visitante),
+                );
+            }
+        }
+        if atual.as_ref().is_some_and(|t| t.campeao.is_none()) {
+            return;
+        }
+        label(
+            p,
+            f,
+            "Na pré-temporada: a sede é o seu estádio, os jogos rendem bilheteria e o campeão ganha moral.",
+        );
+        p.spawn(row(6)).with_children(|p| {
+            for (n, mata_mata, nome) in [
+                (4, false, "Quadrangular (pontos corridos)"),
+                (4, true, "Quadrangular (mata-mata)"),
+                (3, false, "Triangular"),
+            ] {
+                match uaifoot_engine::views::proposta_torneio(w, n, mata_mata) {
+                    Some(pedido) => {
+                        let inicio = match &pedido {
+                            PedidoClube::CriarTorneio { inicio, .. } => dd(*inicio),
+                            _ => String::new(),
+                        };
+                        let t = format!("{nome} · {inicio}");
+                        button(p, f, Kind::Chip, &t, Action::Clube(pedido), None);
+                    }
+                    None => label(p, f, format!("{nome}: sem data ou convidados")),
+                }
+            }
+        });
     });
 }
 
@@ -866,7 +933,7 @@ fn diretoria(p: P, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
                 label(p, f, "Nenhum título ainda.");
             }
             for (ano, nome) in &v.trofeus {
-                body(p, f, format!("★ {ano} · {nome}"));
+                body(p, f, format!("{ano} · {nome}"));
             }
         });
     });

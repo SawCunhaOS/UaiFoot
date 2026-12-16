@@ -71,6 +71,7 @@ const team = (): LiveTeamDto => ({
   canIntervene: true,
   injury: null,
   halfTime: null,
+  shootoutTakers: [],
 });
 
 let current: MatchLiveDto;

@@ -416,6 +416,10 @@ export type LiveCommandDto =
 /**  O lesionado sai sem reposicao. */
 { type: "sairSemReposicao"; data: {
 	playerId: number,
+} } | 
+/**  FR-58: quem cobra o proximo penalti da disputa. */
+{ type: "batedor"; data: {
+	playerId: number,
 } };
 
 /**  Um gol ou uma expulsao no placar de um jogo da rodada. */
@@ -507,6 +511,11 @@ export type LiveTeamDto = {
 	injury: LiveInjuryDto | null,
 	/**  So no intervalo. */
 	halfTime: HalfTimeDto | null,
+	/**
+	 *  FR-58: na disputa de penaltis, quem ainda pode cobrar o proximo do
+	 *  usuario, o da ordem primeiro.
+	 */
+	shootoutTakers: number[],
 };
 
 /**  Um adversario que pode ser marcado. */
@@ -795,6 +804,11 @@ export type PreMatchDto = {
 	derby: boolean,
 	/**  Publico estimado no estadio do mandante. */
 	attendance: number,
+	/**
+	 *  FR-54: confrontos anteriores do ponto de vista do mandante, do mais
+	 *  recente.
+	 */
+	headToHead: FormResultDto[],
 };
 
 /**  Um atleta do XI no pre-jogo. */

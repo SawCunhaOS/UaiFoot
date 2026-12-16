@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use uaifoot_core::rules::{EntrySource, HomeRule, LeagueDef, StageDef, ZoneKind};
 use uaifoot_core::{
     Artilheiro, ClubId, ClubStats, CompetitionId, CompetitionSummary, Confronto, CoreError, Date,
-    FaseId, Liga, Linha, MatchId, NameId, PlayerId, SeasonSummary, Setor, SimState, World,
-    agregado, artilharia, classificar_fase, pontos_ponderados,
+    FaseId, Liga, Linha, MatchId, NameId, PlayerId, RatingItemKind, SeasonSummary, Setor, SimState,
+    World, agregado, artilharia, classificar_fase, pontos_ponderados,
 };
 
 use crate::EngineError;
@@ -51,6 +51,8 @@ pub struct LeagueTableView {
     pub entrada: EntrySource,
     pub tabela: Vec<StandingView>,
     pub artilharia: Vec<ScorerView>,
+    /// FR-54: ranking de assistencias; `gols` conta as assistencias.
+    pub assistencias: Vec<ScorerView>,
 }
 
 /// Tabelas por grupo e artilharia de uma fase de grupos.
@@ -62,6 +64,8 @@ pub struct GroupTablesView {
     /// Uma tabela por grupo, na ordem dos grupos.
     pub grupos: Vec<Vec<StandingView>>,
     pub artilharia: Vec<ScorerView>,
+    /// FR-54: ranking de assistencias; `gols` conta as assistencias.
+    pub assistencias: Vec<ScorerView>,
 }
 
 /// Um jogo de um confronto.
@@ -276,6 +280,7 @@ pub fn league_table_view(state: &SimState, fase: FaseId) -> Result<LeagueTableVi
         entrada: def.entrada.clone(),
         tabela,
         artilharia: goleadores(&state.world, liga),
+        assistencias: garcons(&state.world, fase, liga.temporada),
     })
 }
 
@@ -289,6 +294,7 @@ pub fn group_tables_view(state: &SimState, fase: FaseId) -> Result<GroupTablesVi
         entrada: def.entrada.clone(),
         grupos: tabelas(state, def, liga, fase)?,
         artilharia: goleadores(&state.world, liga),
+        assistencias: garcons(&state.world, fase, liga.temporada),
     })
 }
 
@@ -352,6 +358,52 @@ fn projetar(world: &World, def: &LeagueDef, tabelas: &[Vec<Linha>]) -> Vec<Vec<S
 
 fn goleadores(world: &World, liga: &Liga) -> Vec<ScorerView> {
     nomear(world, &artilharia(&liga.registro))
+}
+
+/// FR-54: as assistencias da fase, contadas no extrato das notas dos jogos.
+fn garcons(world: &World, fase: FaseId, temporada: u16) -> Vec<ScorerView> {
+    let mut total: BTreeMap<PlayerId, (ClubId, u32)> = BTreeMap::new();
+    let no_elenco = |c: ClubId, j: PlayerId| {
+        world
+            .clubes
+            .get(c)
+            .is_ok_and(|x| x.profissionais.contains(&j) || x.juniores.contains(&j))
+    };
+    for (_, f) in world.partidas.iter() {
+        if f.fase != Some(fase) || f.data.year() != i32::from(temporada) {
+            continue;
+        }
+        for nota in &f.notas {
+            let n: u32 = nota
+                .items
+                .iter()
+                .filter(|i| i.kind == RatingItemKind::Assistencia)
+                .map(|i| u32::from(i.count))
+                .sum();
+            if n == 0 {
+                continue;
+            }
+            let j = nota.player_id;
+            // o lado do jogo cujo elenco o lista; transferido depois, o mandante
+            let clube = if no_elenco(f.visitante, j) {
+                f.visitante
+            } else {
+                f.mandante
+            };
+            let t = &mut total.entry(j).or_insert((clube, 0)).1;
+            *t = t.saturating_add(n);
+        }
+    }
+    let mut v: Vec<Artilheiro> = total
+        .into_iter()
+        .map(|(jogador, (clube, gols))| Artilheiro {
+            jogador,
+            clube,
+            gols,
+        })
+        .collect();
+    v.sort_by(|a, b| b.gols.cmp(&a.gols).then(a.jogador.cmp(&b.jogador)));
+    nomear(world, &v)
 }
 
 fn nomear(world: &World, goleadores: &[Artilheiro]) -> Vec<ScorerView> {

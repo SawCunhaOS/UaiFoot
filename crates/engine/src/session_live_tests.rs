@@ -507,6 +507,7 @@ fn pre_match_view_is_a_deterministic_read_only_projection() -> TestResult {
     }
     // o primeiro jogo da temporada nao tem historico
     assert!(view.home.form.results.is_empty() && view.away.form.results.is_empty());
+    assert!(view.head_to_head.is_empty());
     let json = dto::serialize_view(Some(&s), dto::ViewKey::PreMatch)?;
     assert!(json.contains("\"averageStrength\""));
     let fora = GameSession::from_sim_state(antes);

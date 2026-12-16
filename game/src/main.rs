@@ -1,6 +1,7 @@
 //! UaiFoot em Bevy: o motor (`uaifoot-engine`) simula; este host desenha as
 //! telas, le mouse e teclado e marca o ritmo da partida ao vivo.
 
+mod audio;
 mod career;
 mod editor;
 mod pitch;
@@ -110,6 +111,8 @@ pub enum Action {
     /// Uma opcao ajustavel do save (FR-36).
     Opt(Vec<uaifoot_engine::OpcaoAjustavel>),
     LiveFormation(String),
+    /// FR-58: quem cobra o proximo penalti da disputa.
+    LiveTaker(u32),
     OpenSubs,
     PickOut(u32),
     WizAttr(usize, i8),
@@ -182,6 +185,8 @@ pub enum Action {
     Menu,
     /// Épico 11: pedido ao mercado.
     Mercado(uaifoot_core::mercado::PedidoMercado),
+    /// FR-62: abre (ou fecha, `None`) a escolha do sucessor de quem se aposenta.
+    AskRetire(Option<u32>),
     /// Aba de Contratações: 0 busca, 1 observados, 2 propostas, 3 contratos.
     MktTab(u8),
     /// Novos filtros da busca de Contratações.
@@ -364,6 +369,8 @@ pub struct LiveState {
     /// Faixa de um lance relevante (FR-49): texto, cor e segundos restantes.
     pub banner: Option<(String, Color, f32)>,
     pub transition: Option<AdvanceTransitionDto>,
+    /// FR-55: a ultima fase vista da partida, para os apitos.
+    pub phase: Option<uaifoot_engine::dto::MatchPhaseDto>,
 }
 
 impl LiveState {
@@ -440,6 +447,8 @@ pub struct Game {
     pub expanded: Option<u32>,
     /// Save esperando confirmacao de exclusao.
     pub confirm_delete: Option<String>,
+    /// FR-62: atleta esperando a escolha do sucessor para se aposentar.
+    pub retire_ask: Option<u32>,
     /// Clube da ficha aberta e o filtro de divisao da lista.
     pub club: Option<u32>,
     pub club_division: Option<u8>,
@@ -849,6 +858,10 @@ impl Game {
                 let command = uaifoot_engine::dto::LiveCommandDto::Formacao { formation_id };
                 self.cmd(UserCommandDto::AoVivo { command }, &ok);
             }
+            Action::LiveTaker(player_id) => {
+                let command = uaifoot_engine::dto::LiveCommandDto::Batedor { player_id };
+                self.cmd(UserCommandDto::AoVivo { command }, "Batedor escolhido.");
+            }
             Action::OpenSubs => {
                 // abre ou fecha a tela de substituicao; o jogo espera nela
                 self.live.subs = if self.live.subs.is_some() {
@@ -942,6 +955,10 @@ impl Game {
             Action::SkipGoal => self.live.goal_flash = 0.0,
             Action::SwapLineup(a, b) => self.swap_lineup(a, b),
             Action::Prefs(p) => {
+                // o apito de amostra confirma o volume novo
+                if p.volume != self.prefs.volume {
+                    audio::tocar(audio::Sfx::Apito, p.volume);
+                }
                 self.prefs = p;
                 ui::set_light(p.light);
                 ui::set_font_pct(p.font_pct);
@@ -991,6 +1008,7 @@ impl Game {
                 }
             }
             Action::AskDelete(slot) => self.confirm_delete = Some(slot),
+            Action::AskRetire(id) => self.retire_ask = id,
             Action::DeleteSave(slot) => {
                 self.confirm_delete = None;
                 if self.career.as_ref().is_some_and(|c| c.slot == slot) {
@@ -1077,6 +1095,9 @@ impl Game {
                     Pc::IniciarObra { .. } => "Obra pedida: começa no mesmo dia.",
                     Pc::ResponderPatrocinio { .. } => "Resposta ao patrocinador enviada.",
                     Pc::RescindirPatrocinio { .. } => "Rescisão pedida: a multa sai do caixa.",
+                    Pc::CriarTorneio { .. } => {
+                        "Torneio criado: os convidados aceitaram e os jogos entram no calendário."
+                    }
                 };
                 if let Some(c) = &mut self.career {
                     let r = c
@@ -1112,7 +1133,11 @@ impl Game {
                     }
                     Pm::RenovacaoAutomatica { teto: None } => "Renovação automática desligada.",
                     Pm::Multar { .. } => "Multa aplicada: o valor entra no caixa no próximo dia.",
+                    Pm::Aposentar { .. } => {
+                        "Aposentadoria anunciada: o atleta se despede no próximo dia."
+                    }
                 };
+                self.retire_ask = None;
                 if let Some(c) = &mut self.career {
                     let r = c
                         .session
@@ -1338,6 +1363,7 @@ fn main() {
             comp_tab: 0,
             expanded: None,
             confirm_delete: None,
+            retire_ask: None,
             club: None,
             club_division: Some(1),
             search: None,

@@ -221,3 +221,30 @@ mod tests {
         Ok(())
     }
 }
+
+/// FR-59: uma selecao no ranking mundial.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RankingSelecaoView {
+    pub posicao: u32,
+    /// O clube da selecao (abre a ficha).
+    pub clube: uaifoot_core::ClubId,
+    pub nome: String,
+    /// `0..=1000`.
+    pub pontos: u32,
+    /// Jogos que entraram na conta.
+    pub jogos: u32,
+}
+
+/// FR-59: o ranking mundial de selecoes, do melhor ao pior.
+pub fn ranking_selecoes_view(world: &World) -> Vec<RankingSelecaoView> {
+    (1..)
+        .zip(uaifoot_core::ranking_selecoes(world))
+        .map(|(posicao, r)| RankingSelecaoView {
+            posicao,
+            clube: r.selecao,
+            nome: super::competitions::nome_clube(world, r.selecao),
+            pontos: r.pontos,
+            jogos: r.jogos,
+        })
+        .collect()
+}

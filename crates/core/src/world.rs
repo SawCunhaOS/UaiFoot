@@ -428,10 +428,13 @@ pub enum Campo {
     GestaoPedidos,
     /// Story 12.4: contratos e propostas de patrocínio.
     GestaoPatrocinios,
+    /// FR-60: os torneios amistosos (criados pelo pedido do usuario; final e
+    /// campeao na etapa `Club`).
+    GestaoTorneios,
 }
 
 impl Campo {
-    pub const ALL: [Self; 59] = [
+    pub const ALL: [Self; 60] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -491,6 +494,7 @@ impl Campo {
         Self::GestaoEstadios,
         Self::GestaoPedidos,
         Self::GestaoPatrocinios,
+        Self::GestaoTorneios,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -535,7 +539,8 @@ impl Campo {
             | Self::EstadioCapacidade
             | Self::GestaoFinancas
             | Self::GestaoEstadios
-            | Self::GestaoPatrocinios => Dono::Etapa(Stage::Club),
+            | Self::GestaoPatrocinios
+            | Self::GestaoTorneios => Dono::Etapa(Stage::Club),
             Self::InboxExpiracao => Dono::Etapa(Stage::DayReport),
             Self::Contratos
             | Self::ClubeTecnico

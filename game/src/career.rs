@@ -61,6 +61,9 @@ impl From<uaifoot_engine::EngineError> for SaveError {
 }
 
 /// Uma linha do ranking de tecnicos.
+/// Nome, tabela, artilharia e assistencias de uma competicao do clube.
+pub type MyTable = (String, Vec<StandingView>, Vec<ScorerView>, Vec<ScorerView>);
+
 pub struct CoachRow {
     pub id: u32,
     /// `0` antes do primeiro calculo.
@@ -165,13 +168,15 @@ pub fn list_saves() -> Vec<SaveSlot> {
     out
 }
 
-/// Preferencias do aparelho (nao do save): tema claro, fonte em % e menos
-/// movimento. Arquivo `prefs.txt` em [`data_dir`], uma `chave=valor` por linha.
+/// Preferencias do aparelho (nao do save): tema claro, fonte em %, menos
+/// movimento e o volume dos sons (FR-55; 0 = sem som). Arquivo `prefs.txt` em [`data_dir`], uma `chave=valor` por linha.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Prefs {
     pub light: bool,
     pub font_pct: u32,
     pub reduce_motion: bool,
+    /// `0..=100`.
+    pub volume: u32,
 }
 
 impl Default for Prefs {
@@ -180,6 +185,7 @@ impl Default for Prefs {
             light: false,
             font_pct: 100,
             reduce_motion: false,
+            volume: 60,
         }
     }
 }
@@ -194,6 +200,7 @@ impl Prefs {
                 "tema" => p.light = v.trim() == "claro",
                 "fonte" => p.font_pct = v.trim().parse().unwrap_or(100),
                 "movimento" => p.reduce_motion = v.trim() == "reduzido",
+                "volume" => p.volume = v.trim().parse::<u32>().unwrap_or(60).min(100),
                 _ => {}
             }
         }
@@ -210,14 +217,15 @@ impl Prefs {
 
     pub fn save(&self) -> Res<()> {
         let text = format!(
-            "tema={}\nfonte={}\nmovimento={}\n",
+            "tema={}\nfonte={}\nmovimento={}\nvolume={}\n",
             if self.light { "claro" } else { "escuro" },
             self.font_pct,
             if self.reduce_motion {
                 "reduzido"
             } else {
                 "normal"
-            }
+            },
+            self.volume
         );
         store().write(Self::NAME, text.as_bytes()).map_err(err)
     }
@@ -609,8 +617,8 @@ impl Career {
     /// As tabelas abertas em que o clube do usuario joga: `(competicao, linhas)`;
     /// numa fase de grupos, so o grupo dele.
     /// As tabelas das competicoes do clube: nome, a tabela (o grupo do clube,
-    /// numa fase de grupos) e a artilharia.
-    pub fn my_tables(&self) -> Vec<(String, Vec<StandingView>, Vec<ScorerView>)> {
+    /// numa fase de grupos), a artilharia e as assistencias (FR-54).
+    pub fn my_tables(&self) -> Vec<MyTable> {
         let st = self.session.sim_state();
         let w = &st.world;
         let Some(club) = self.my_club() else {
@@ -628,7 +636,7 @@ impl Career {
             .filter_map(|(&fase, _)| {
                 let nome = w.competicoes.get(fase.competicao).ok()?.def.nome.clone();
                 if let Ok(t) = league_table_view(st, fase) {
-                    return Some((nome, t.tabela, t.artilharia));
+                    return Some((nome, t.tabela, t.artilharia, t.assistencias));
                 }
                 let g = group_tables_view(st, fase).ok()?;
                 let mut grupos = g.grupos.into_iter();
@@ -640,7 +648,7 @@ impl Career {
                         .find(|g| g.iter().any(|r| r.clube == club))
                         .unwrap_or(primeiro)
                 };
-                Some((nome, grupo, g.artilharia))
+                Some((nome, grupo, g.artilharia, g.assistencias))
             })
             .collect()
     }
@@ -1130,15 +1138,17 @@ mod tests {
 
     #[test]
     fn preferencias_leem_o_que_gravam_e_ignoram_lixo() {
-        let p = Prefs::parse("tema=claro\nfonte=115\nmovimento=reduzido\nlixo\n");
+        let p = Prefs::parse("tema=claro\nfonte=115\nmovimento=reduzido\nvolume=0\nlixo\n");
         assert_eq!(
             p,
             Prefs {
                 light: true,
                 font_pct: 115,
-                reduce_motion: true
+                reduce_motion: true,
+                volume: 0,
             }
         );
+        assert_eq!(Prefs::parse("volume=300").volume, 100);
         assert_eq!(Prefs::parse(""), Prefs::default());
     }
 

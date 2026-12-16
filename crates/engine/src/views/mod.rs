@@ -53,6 +53,7 @@ pub use gestao::{
     AmistosoView, AmistososView, CotaView, FinancasView, MeuClubeView, ObraView, SetorView,
     TreinoView, amistosos_view, financas_view, metas_de_patrocinio, meu_clube_view, treino_view,
 };
+pub use gestao::{JogoTorneioView, TorneioView, proposta_torneio, torneio_view};
 pub use inbox::{InboxItemView, InboxView, inbox_view};
 pub use match_live::{
     MatchRatingsView, PlayerRatingView, RatingItemView, match_ratings_view, project_match_ratings,
@@ -61,7 +62,7 @@ pub use mercado::{
     BuscaFiltro, ContratoLinha, MercadoLinha, PropostaLinha, busca_view, contratos_view,
     observados_view, paises_view, propostas_view,
 };
-pub use national::progresso_selecao_view;
+pub use national::{RankingSelecaoView, progresso_selecao_view, ranking_selecoes_view};
 pub use player::{player_drawer_dto, player_drawer_view, player_view};
 pub use records::{
     ClubRecordsView, CompetitionRecordsView, club_records_view, competition_records_view,

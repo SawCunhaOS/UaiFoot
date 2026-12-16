@@ -364,6 +364,11 @@ pub enum LiveCommandDto {
     SairSemReposicao {
         player_id: u32,
     },
+    /// FR-58: quem cobra o proximo penalti da disputa.
+    #[serde(rename_all = "camelCase")]
+    Batedor {
+        player_id: u32,
+    },
 }
 
 macro_rules! espelho {
@@ -706,6 +711,9 @@ pub struct PreMatchDto {
     pub derby: bool,
     /// Publico estimado no estadio do mandante.
     pub attendance: u32,
+    /// FR-54: confrontos anteriores do ponto de vista do mandante, do mais
+    /// recente.
+    pub head_to_head: Vec<FormResultDto>,
 }
 
 /// A fase de uma partida ao vivo.
@@ -933,6 +941,9 @@ pub struct LiveTeamDto {
     pub injury: Option<LiveInjuryDto>,
     /// So no intervalo.
     pub half_time: Option<HalfTimeDto>,
+    /// FR-58: na disputa de penaltis, quem ainda pode cobrar o proximo do
+    /// usuario, o da ordem primeiro.
+    pub shootout_takers: Vec<u32>,
 }
 
 /// Por que o avanco parou depois de um passo (`None`: o dia fechou normalmente).
@@ -1919,6 +1930,9 @@ fn comando_ao_vivo(
             jogador: PlayerId(player_id),
         },
         LiveCommandDto::SairSemReposicao { player_id } => ComandoAoVivo::SairSemReposicao {
+            jogador: PlayerId(player_id),
+        },
+        LiveCommandDto::Batedor { player_id } => ComandoAoVivo::Batedor {
             jogador: PlayerId(player_id),
         },
     })

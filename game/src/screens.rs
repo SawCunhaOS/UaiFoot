@@ -1328,7 +1328,7 @@ fn title(p: P, g: &Game, f: &Fonts) {
                         p,
                         f,
                         Kind::Primary,
-                        "▶ Continuar carreira",
+                        "Continuar carreira",
                         Action::Continue,
                         enter,
                     );
@@ -1570,7 +1570,7 @@ fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
             p,
             f,
             Kind::ChipOn,
-            "✓ Brasil (Séries A–D)",
+            "Brasil (Séries A–D)",
             Action::WizStep(0),
             None,
         );
@@ -3080,6 +3080,7 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
                 sized_card(p, card_node()).with_children(|p| {
                     overline(p, f, "Mercado");
                     mercado::acoes(p, c, f, id, false);
+                    mercado::aposentar(p, g, c, f, id);
                 });
             }
             sized_card(p, card_node()).with_children(|p| {
@@ -3887,7 +3888,7 @@ fn table(p: P, g: &Game, f: &Fonts) {
             button(p, f, kind, name, Action::CompTab(i), None);
         }
     });
-    let (name, rows, scorers) = &tables[tab];
+    let (name, rows, scorers, assists) = &tables[tab];
     p.spawn(row(10)).with_children(|p| {
         filter_box(p, g, f, "Filtrar por clube");
         label(p, f, "Clique no título de uma coluna para ordenar.");
@@ -3918,35 +3919,51 @@ fn table(p: P, g: &Game, f: &Fonts) {
             });
             standings(p, g, f, &rows, me, true);
         });
-        sized_card(
-            p,
-            Node {
-                width: px(300),
-                max_width: Val::Percent(100.0),
-                ..card_node()
-            },
-        )
-        .with_children(|p| {
-            overline(p, f, "Artilharia");
-            if scorers.is_empty() {
-                label(p, f, "Ninguém marcou ainda. Jogue a primeira rodada.");
-            }
-            for (i, s) in scorers.iter().take(10).enumerate() {
-                p.spawn(row(10)).with_children(|p| {
-                    p.spawn(cell(22.0))
-                        .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED(), (i + 1).to_string()));
-                    p.spawn(Node {
-                        flex_grow: 1.0,
-                        ..col(0)
-                    })
-                    .with_children(|p| {
-                        player_link(p, f, s.jogador.0, &s.nome);
-                        label(p, f, s.nome_clube.clone());
-                    });
-                    txt(p, &f.mono, 15.0, ui::ACCENT(), s.gols.to_string());
-                });
-            }
+        p.spawn(col(18)).with_children(|p| {
+            let empty = "Ninguém marcou ainda. Jogue a primeira rodada.";
+            ranking_card(p, f, "Artilharia", empty, scorers);
+            ranking_card(p, f, "Assistências", "Nenhuma assistência ainda.", assists);
         });
+    });
+}
+
+/// Os dez primeiros de um ranking de jogadores (gols ou assistencias),
+/// clicaveis e com o clube.
+pub fn ranking_card(
+    p: P,
+    f: &Fonts,
+    title: &str,
+    empty: &str,
+    list: &[uaifoot_engine::views::ScorerView],
+) {
+    sized_card(
+        p,
+        Node {
+            width: px(300),
+            max_width: Val::Percent(100.0),
+            ..card_node()
+        },
+    )
+    .with_children(|p| {
+        overline(p, f, title);
+        if list.is_empty() {
+            label(p, f, empty);
+        }
+        for (i, s) in list.iter().take(10).enumerate() {
+            p.spawn(row(10)).with_children(|p| {
+                p.spawn(cell(22.0))
+                    .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED(), (i + 1).to_string()));
+                p.spawn(Node {
+                    flex_grow: 1.0,
+                    ..col(0)
+                })
+                .with_children(|p| {
+                    player_link(p, f, s.jogador.0, &s.nome);
+                    label(p, f, s.nome_clube.clone());
+                });
+                txt(p, &f.mono, 15.0, ui::ACCENT(), s.gols.to_string());
+            });
+        }
     });
 }
 
@@ -4419,6 +4436,50 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
             });
         }
     });
+    head_to_head(p, f, &m);
+}
+
+/// FR-54: o retrospecto do confronto, do ponto de vista do mandante.
+fn head_to_head(p: P, f: &Fonts, m: &uaifoot_engine::dto::PreMatchDto) {
+    use uaifoot_engine::dto::FormOutcomeDto as O;
+    let h = &m.head_to_head;
+    let count = |o: O| h.iter().filter(|r| r.outcome == o).count();
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, "Histórico do confronto");
+        if h.is_empty() {
+            label(
+                p,
+                f,
+                "Primeiro encontro entre os dois nas temporadas guardadas.",
+            );
+            return;
+        }
+        let home = &m.home.club.name;
+        label(
+            p,
+            f,
+            format!(
+                "{} jogos · {home} {} vitórias · {} empates · {} derrotas",
+                h.len(),
+                count(O::Win),
+                count(O::Draw),
+                count(O::Loss)
+            ),
+        );
+        for r in h.iter().take(5) {
+            let (a, b) = if r.home {
+                (home.as_str(), r.opponent.as_str())
+            } else {
+                (r.opponent.as_str(), home.as_str())
+            };
+            let (x, y) = if r.home {
+                (r.goals_for, r.goals_against)
+            } else {
+                (r.goals_against, r.goals_for)
+            };
+            label(p, f, format!("{} · {a} {x} × {y} {b}", fmt_date(&r.date)));
+        }
+    });
 }
 
 // ================================================================ ao vivo
@@ -4459,12 +4520,41 @@ pub fn follow_ball(g: &mut Game) {
             .collect();
         p.set_team(side, &team, crate::pitch::posture_shift(&t.posture));
     }
+    // FR-55: apito no inicio de cada tempo, no intervalo e no fim
+    {
+        use crate::audio::{Sfx, tocar};
+        use uaifoot_engine::dto::MatchPhaseDto as F;
+        let fase = m.user_match.phase;
+        if g.live.phase != Some(fase) {
+            let antes = g.live.phase.replace(fase);
+            let som = match fase {
+                F::HalfTime | F::ExtraHalfTime => Some(Sfx::Intervalo),
+                F::Finished => antes.map(|_| Sfx::Fim),
+                F::FirstHalf | F::SecondHalf | F::ExtraFirstHalf | F::ExtraSecondHalf => {
+                    Some(Sfx::Apito)
+                }
+                F::Penalties | F::NotPlayed => None,
+            };
+            if let Some(s) = som {
+                tocar(s, g.prefs.volume);
+            }
+        }
+    }
     let Some(last) = new.last() else { return };
     g.live.last_seq = Some(last.seq);
     let user_side = usize::from(!m.user_match.home.is_user);
     for e in &new {
         if let Some(p) = &mut g.live.pitch {
             p.on_event(&e.kind, e.player_id, e.other_id, e.sent_off);
+        }
+        match e.kind.as_str() {
+            "golMarcado" | "golContraMarcado" => {
+                crate::audio::tocar(crate::audio::Sfx::Gol, g.prefs.volume);
+            }
+            "cartaoAmarelo" | "cartaoVermelho" => {
+                crate::audio::tocar(crate::audio::Sfx::Cartao, g.prefs.volume);
+            }
+            _ => {}
         }
         if e.kind == "golMarcado" || e.kind == "golContraMarcado" {
             let side = side_of(&m, e).unwrap_or(0);
@@ -5198,6 +5288,10 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
         return;
     };
     let _ = g;
+    if !team.shootout_takers.is_empty() {
+        shootout_takers(p, f, team);
+        return;
+    }
     p.spawn(Node {
         flex_wrap: FlexWrap::Wrap,
         row_gap: px(6),
@@ -5253,6 +5347,28 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
             );
         } else {
             pill(p, f, t, ui::MUTED());
+        }
+    });
+}
+
+/// FR-58: na disputa de penaltis, quem cobra o proximo; sem clique, vale a
+/// ordem da Tatica (o primeiro, marcado).
+fn shootout_takers(p: P, f: &Fonts, team: &uaifoot_engine::dto::LiveTeamDto) {
+    p.spawn(Node {
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(6),
+        ..row(6)
+    })
+    .with_children(|p| {
+        txt(p, &f.bold, 11.0, ui::MUTED(), "PRÓXIMO BATEDOR:");
+        for (i, &id) in team.shootout_takers.iter().enumerate() {
+            let name = team
+                .players
+                .iter()
+                .find(|lp| lp.player.id == id)
+                .map_or_else(|| format!("#{id}"), |lp| lp.player.name.clone());
+            let kind = if i == 0 { Kind::ChipOn } else { Kind::Chip };
+            button(p, f, kind, &name, Action::LiveTaker(id), None);
         }
     });
 }
@@ -5759,7 +5875,7 @@ fn post_table(p: P, g: &Game, c: &Career, f: &Fonts) {
         return;
     };
     let me = c.my_club();
-    let Some((name, rows, _)) = c.my_tables().into_iter().find(|t| t.0 == comp.def.nome) else {
+    let Some((name, rows, ..)) = c.my_tables().into_iter().find(|t| t.0 == comp.def.nome) else {
         return;
     };
     sized_card(p, card_node()).with_children(|p| {
@@ -6076,6 +6192,38 @@ fn national(p: P, g: &Game, f: &Fonts) {
             });
         }
     }
+    national_ranking(p, c, f);
+}
+
+/// FR-59: o ranking mundial de selecoes, que tambem monta os potes dos sorteios.
+fn national_ranking(p: P, c: &Career, f: &Fonts) {
+    let w = &c.session.sim_state().world;
+    let ranking = uaifoot_engine::views::ranking_selecoes_view(w);
+    if ranking.is_empty() {
+        return;
+    }
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, "Ranking mundial de seleções");
+        label(
+            p,
+            f,
+            "Resultados ponderados pela força do adversário e pelo peso do jogo; define os potes dos sorteios.",
+        );
+        // ponytail: so as 30 primeiras; paginar se um pack grande pedir
+        for r in ranking.iter().take(30) {
+            p.spawn(row(10)).with_children(|p| {
+                p.spawn(cell(30.0))
+                    .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED(), r.posicao.to_string()));
+                p.spawn(Node {
+                    flex_grow: 1.0,
+                    ..default()
+                })
+                .with_children(|p| browse::club_link(p, f, r.clube.0, &r.nome));
+                label(p, f, format!("{} jogos", r.jogos));
+                txt(p, &f.mono, 15.0, ui::ACCENT(), r.pontos.to_string());
+            });
+        }
+    });
 }
 
 /// Tipos de evento que o jogador pode mandar parar o avanco, ir ao feed ou calar.
@@ -6129,6 +6277,17 @@ fn settings(p: P, g: &Game, f: &Fonts) {
                 reduce_motion,
                 ..pr
             })
+        });
+        body(p, f, "Som da partida (apito, gol e cartão)");
+        let items = [
+            (0, "Desligado"),
+            (30, "Baixo"),
+            (60, "Médio"),
+            (100, "Alto"),
+        ]
+        .map(|(v, n)| (v, n, pr.volume == v));
+        chips(p, f, &items, |volume, _| {
+            Action::Prefs(crate::career::Prefs { volume, ..pr })
         });
     });
     let Some(c) = &g.career else { return };

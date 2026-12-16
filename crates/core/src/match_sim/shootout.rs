@@ -114,6 +114,65 @@ impl MatchState {
         })
     }
 
+    /// FR-58: os cobradores de `lado` que ainda nao bateram nesta volta da
+    /// fila, o proximo primeiro; vazio fora da disputa.
+    pub fn proximos_cobradores(&self, world: &World, lado: usize) -> Vec<PlayerId> {
+        if self.fase != MatchPhase::PenaltyShootout || lado > 1 {
+            return Vec::new();
+        }
+        let (fila, feitas) = match &self.penaltis {
+            Some(d) => (d.filas[lado].clone(), self.batidas(d, lado)),
+            None => {
+                let [casa, fora] = &self.times;
+                let menor = casa.jogadores.len().min(fora.jogadores.len());
+                let fila = fila_de_cobradores(world, &self.times[lado], menor).unwrap_or_default();
+                (fila, 0)
+            }
+        };
+        match feitas.checked_rem(fila.len()) {
+            Some(p) => fila[p..].to_vec(),
+            None => Vec::new(),
+        }
+    }
+
+    /// Cobrancas ja feitas por `lado`.
+    fn batidas(&self, d: &Shootout, lado: usize) -> usize {
+        let clube = self.times[lado].clube;
+        d.cobrancas.iter().filter(|c| c.club == clube).count()
+    }
+
+    /// FR-58: `jogador`, que ainda nao bateu nesta volta, cobra o proximo
+    /// penalti de `lado`; os outros seguem na ordem.
+    pub(super) fn escolher_batedor(
+        &mut self,
+        world: &World,
+        seed: u64,
+        lado: usize,
+        jogador: PlayerId,
+    ) -> Result<(), CoreError> {
+        let recusa = |motivo| CoreError::AcaoInvalida { motivo };
+        if self.fase != MatchPhase::PenaltyShootout || lado > 1 {
+            return Err(recusa("fora da disputa de penaltis"));
+        }
+        let mut disputa = match self.penaltis.take() {
+            Some(d) => d,
+            None => self.abrir_disputa(world, seed)?,
+        };
+        let feitas = self.batidas(&disputa, lado);
+        let fila = &mut disputa.filas[lado];
+        let proximo = feitas.checked_rem(fila.len()).unwrap_or(0);
+        let r = match fila.iter().position(|&j| j == jogador) {
+            Some(i) if i >= proximo => {
+                let j = fila.remove(i);
+                fila.insert(proximo, j);
+                Ok(())
+            }
+            _ => Err(recusa("o jogador ja bateu ou nao esta em campo")),
+        };
+        self.penaltis = Some(disputa);
+        r
+    }
+
     /// A proxima cobranca da disputa; a que decide encerra a partida.
     pub(super) fn cobrar_penalti_da_disputa(
         &mut self,

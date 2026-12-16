@@ -7,6 +7,7 @@ pub mod amistosos;
 pub mod estadio;
 pub mod financas;
 pub mod patrocinio;
+pub mod torneio;
 pub mod treino;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -61,6 +62,10 @@ pub struct Gestao {
     /// Story 12.4: contratos e propostas de patrocínio. Dono: etapa `Club`.
     #[serde(default)]
     pub patrocinios: BTreeMap<ClubId, patrocinio::Patrocinios>,
+    /// FR-60: os torneios amistosos do usuário. Dono: etapas
+    /// `ComandosDoUsuario` (criação) e `Club` (final e campeão).
+    #[serde(default)]
+    pub torneios: Vec<torneio::TorneioAmistoso>,
 }
 
 /// Pedido do usuário à gestão do clube, dentro de `UserCommand::Clube`.
@@ -113,6 +118,14 @@ pub enum PedidoClube {
     RescindirPatrocinio {
         clube: ClubId,
         cota: patrocinio::Cota,
+    },
+    /// FR-60: cria um torneio amistoso com convidados e fórmula.
+    CriarTorneio {
+        clube: ClubId,
+        nome: String,
+        convidados: Vec<ClubId>,
+        mata_mata: bool,
+        inicio: crate::Date,
     },
 }
 
@@ -199,6 +212,18 @@ pub enum ComandoGestao {
         clube: ClubId,
         acao: patrocinio::AcaoPatrocinio,
     },
+    /// FR-60: o torneio nasce com as partidas da primeira fase.
+    CriarTorneio(Box<(torneio::TorneioAmistoso, Vec<crate::Fixture>)>),
+    /// FR-60: uma partida nova do torneio (a final do mata-mata).
+    TorneioPartida {
+        torneio: usize,
+        partida: Box<crate::Fixture>,
+    },
+    /// FR-60: o torneio termina com o campeão.
+    TorneioCampeao {
+        torneio: usize,
+        campeao: ClubId,
+    },
 }
 
 impl ComandoGestao {
@@ -222,6 +247,10 @@ impl ComandoGestao {
             Self::Agendar(p) => p.clube().0,
             Self::VendaForcada { vendedor, .. } => vendedor.0,
             Self::AlternarObservado { jogador } => jogador.0,
+            Self::CriarTorneio(t) => t.0.sede.0,
+            Self::TorneioPartida { torneio, .. } | Self::TorneioCampeao { torneio, .. } => {
+                u32::try_from(*torneio).unwrap_or(u32::MAX)
+            }
         }
     }
 }
@@ -296,6 +325,26 @@ fn validar_com(world: &World, pedido: &PedidoClube, na_entrada: bool) -> Result<
             }
             patrocinio::validar(world, pedido)
         }
+        PedidoClube::CriarTorneio {
+            clube,
+            nome,
+            convidados,
+            mata_mata,
+            inicio,
+        } => {
+            let na_fila = world.comandos_do_usuario.iter().any(|c| {
+                matches!(
+                    c,
+                    crate::UserCommand::Clube(PedidoClube::CriarTorneio { .. })
+                )
+            });
+            if na_entrada && na_fila {
+                return Err(CoreError::AcaoInvalida {
+                    motivo: "torneio já pedido na fila",
+                });
+            }
+            torneio::validar(world, *clube, nome, convidados, *mata_mata, *inicio)
+        }
     }
 }
 
@@ -321,7 +370,8 @@ impl PedidoClube {
             | Self::DefinirEstadio { clube, .. }
             | Self::IniciarObra { clube, .. }
             | Self::ResponderPatrocinio { clube, .. }
-            | Self::RescindirPatrocinio { clube, .. } => *clube,
+            | Self::RescindirPatrocinio { clube, .. }
+            | Self::CriarTorneio { clube, .. } => *clube,
             // a lista de observados é do usuário, não de um clube; o pedido é
             // aplicado na hora e nunca passa pela fila de `Agendar`
             Self::AlternarObservado { .. } => ClubId(0),
@@ -400,6 +450,15 @@ pub fn comandos_do_pedido(world: &World, pedido: &PedidoClube) -> Vec<Command> {
                 config: config.clone(),
             })]
         }
+        PedidoClube::CriarTorneio {
+            clube,
+            nome,
+            convidados,
+            mata_mata,
+            inicio,
+        } => torneio::criar(world, *clube, nome, convidados, *mata_mata, *inicio)
+            .map(|t| vec![Command::Gestao(ComandoGestao::CriarTorneio(Box::new(t)))])
+            .unwrap_or_default(),
         PedidoClube::IniciarObra { .. }
         | PedidoClube::ResponderPatrocinio { .. }
         | PedidoClube::RescindirPatrocinio { .. } => {
@@ -433,6 +492,19 @@ pub fn promocoes_pendentes(world: &World) -> Vec<PlayerId> {
         .collect()
 }
 
+/// Cria a partida e devolve o `MatchId` que ela recebeu.
+fn criar_partida(world: &mut World, f: crate::Fixture) -> Result<crate::MatchId, CoreError> {
+    let id = crate::MatchId(world.ids.match_);
+    crate::apply(
+        world,
+        Command::Create {
+            tmp: crate::TmpRef(0),
+            entity: crate::NewEntity::Fixture(f),
+        },
+    )?;
+    Ok(id)
+}
+
 /// A única escrita nos campos de [`Gestao`].
 pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), CoreError> {
     match comando {
@@ -457,6 +529,31 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), C
                     entity: crate::NewEntity::Fixture(*f),
                 },
             )?;
+        }
+        ComandoGestao::CriarTorneio(t) => {
+            let (mut t, jogos) = *t;
+            for f in jogos {
+                t.partidas.push(criar_partida(world, f)?);
+            }
+            world.gestao.torneios.push(t);
+        }
+        ComandoGestao::TorneioPartida { torneio, partida } => {
+            let id = criar_partida(world, *partida)?;
+            world
+                .gestao
+                .torneios
+                .get_mut(torneio)
+                .ok_or(CoreError::InvalidRange)?
+                .partidas
+                .push(id);
+        }
+        ComandoGestao::TorneioCampeao { torneio, campeao } => {
+            world
+                .gestao
+                .torneios
+                .get_mut(torneio)
+                .ok_or(CoreError::InvalidRange)?
+                .campeao = Some(campeao);
         }
         ComandoGestao::CancelarAmistoso { partida } => {
             let f = world.partidas.get(partida)?;

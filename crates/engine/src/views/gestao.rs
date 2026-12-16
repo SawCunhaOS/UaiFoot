@@ -144,6 +144,96 @@ pub fn amistosos_view(world: &World) -> Option<AmistososView> {
     })
 }
 
+/// FR-60: um jogo do torneio amistoso.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct JogoTorneioView {
+    pub data: Date,
+    pub mandante: String,
+    pub visitante: String,
+    pub placar: Option<[u8; 2]>,
+}
+
+/// FR-60: o torneio amistoso do usuário (o mais recente).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TorneioView {
+    pub nome: String,
+    pub mata_mata: bool,
+    /// `(clube, nome, pontos, jogos, saldo)`, do primeiro ao último.
+    pub tabela: Vec<(ClubId, String, u16, u16, i32)>,
+    pub jogos: Vec<JogoTorneioView>,
+    pub campeao: Option<String>,
+}
+
+/// FR-60: o torneio mais recente do clube do usuário.
+pub fn torneio_view(world: &World) -> Option<TorneioView> {
+    let clube = clube_do_usuario(world)?;
+    let t = world
+        .gestao
+        .torneios
+        .iter()
+        .rev()
+        .find(|t| t.clubes.contains(&clube))?;
+    let nome = |c| super::competitions::nome_clube(world, c);
+    let tabela = uaifoot_core::gestao::torneio::classificacao(world, t)
+        .into_iter()
+        .map(|l| (l.clube, nome(l.clube), l.pontos, l.jogos, l.saldo))
+        .collect();
+    let jogos = t
+        .partidas
+        .iter()
+        .filter_map(|&id| world.partidas.get(id).ok())
+        .map(|f| JogoTorneioView {
+            data: f.data,
+            mandante: nome(f.mandante),
+            visitante: nome(f.visitante),
+            placar: f.resultado.map(|r| [r.gols_mandante, r.gols_visitante]),
+        })
+        .collect();
+    Some(TorneioView {
+        nome: t.nome.clone(),
+        mata_mata: t.mata_mata,
+        tabela,
+        jogos,
+        campeao: t.campeao.map(nome),
+    })
+}
+
+/// FR-60: um torneio pronto para pedir, com os convidados que aceitam (os mais
+/// próximos da divisão) e a primeira data que serve a todos; `None` se nada
+/// serve. `clubes` é 3 ou 4.
+pub fn proposta_torneio(
+    world: &World,
+    clubes: usize,
+    mata_mata: bool,
+) -> Option<uaifoot_core::gestao::PedidoClube> {
+    use uaifoot_core::gestao::torneio::aceita;
+    let v = amistosos_view(world)?;
+    let convidados: Vec<ClubId> = v
+        .adversarios
+        .iter()
+        .map(|a| a.0)
+        .filter(|&c| aceita(world, v.clube, c))
+        .take(clubes.saturating_sub(1))
+        .collect();
+    let nome = format!(
+        "Taça {} {}",
+        super::competitions::nome_clube(world, v.clube),
+        world.season
+    );
+    v.datas_livres.iter().find_map(|&inicio| {
+        let pedido = uaifoot_core::gestao::PedidoClube::CriarTorneio {
+            clube: v.clube,
+            nome: nome.clone(),
+            convidados: convidados.clone(),
+            mata_mata,
+            inicio,
+        };
+        uaifoot_core::gestao::validar(world, &pedido)
+            .is_ok()
+            .then_some(pedido)
+    })
+}
+
 /// Story 10.7: as contas do clube do usuário.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FinancasView {

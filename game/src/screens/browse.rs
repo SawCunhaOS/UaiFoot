@@ -721,7 +721,7 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
                         let rows: Vec<_> = t.tabela.iter().collect();
                         super::standings(p, g, f, &rows, me, false);
                     });
-                    scorers(p, f, &t.artilharia);
+                    scorers(p, f, &t.artilharia, &t.assistencias);
                 });
             }
             F::Grupos(gr) => {
@@ -743,7 +743,7 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
                             super::standings(p, g, f, &rows, me, false);
                         });
                     }
-                    scorers(p, f, &gr.artilharia);
+                    scorers(p, f, &gr.artilharia, &gr.assistencias);
                 });
             }
             F::Chave(b) => {
@@ -818,30 +818,16 @@ fn competition_records(p: P, f: &Fonts, r: &uaifoot_engine::views::CompetitionRe
     });
 }
 
-/// Os dez primeiros da artilharia, clicaveis.
-fn scorers(p: P, f: &Fonts, list: &[uaifoot_engine::views::ScorerView]) {
-    sized_card(
-        p,
-        Node {
-            width: px(300),
-            max_width: Val::Percent(100.0),
-            ..card_node()
-        },
-    )
-    .with_children(|p| {
-        overline(p, f, "Artilharia");
-        if list.is_empty() {
-            label(p, f, "Ninguém marcou ainda.");
-        }
-        for (i, s) in list.iter().take(10).enumerate() {
-            p.spawn(spaced(8)).with_children(|p| {
-                p.spawn(row(6)).with_children(|p| {
-                    crate::ui::txt(p, &f.mono, 13.0, ui::MUTED(), format!("{}", i + 1));
-                    super::player_link(p, f, s.jogador.0, &s.nome);
-                });
-                crate::ui::txt(p, &f.mono, 15.0, ui::ACCENT(), s.gols.to_string());
-            });
-        }
+/// A artilharia e as assistencias (FR-54), dez de cada, clicaveis.
+fn scorers(
+    p: P,
+    f: &Fonts,
+    gols: &[uaifoot_engine::views::ScorerView],
+    assists: &[uaifoot_engine::views::ScorerView],
+) {
+    p.spawn(super::col_node(14)).with_children(|p| {
+        super::ranking_card(p, f, "Artilharia", "Ninguém marcou ainda.", gols);
+        super::ranking_card(p, f, "Assistências", "Nenhuma assistência ainda.", assists);
     });
 }
 

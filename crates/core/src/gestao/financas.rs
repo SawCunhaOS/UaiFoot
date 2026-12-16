@@ -461,6 +461,7 @@ impl System for Financas {
         pedidos(world, &mut out);
         super::estadio::diario(world, &mut out);
         super::patrocinio::diario(world, &mut out);
+        super::torneio::diario(world, &mut out);
         out
     }
 }
