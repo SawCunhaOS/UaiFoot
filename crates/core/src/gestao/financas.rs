@@ -515,6 +515,7 @@ impl System for Financas {
         if dia_seguinte_a_virada(world) {
             premios_da_virada(world, &r, &mut out);
             orcamentos(world, &mut out);
+            convite(world, self.seed, &mut out);
         }
         pedidos(world, &mut out);
         super::estadio::diario(world, self.seed, &mut out);
@@ -556,6 +557,25 @@ pub(crate) fn dia_seguinte_a_virada(world: &World) -> bool {
     let ontem = world.data.add_days(-1);
     matches!((world.calendario.virada, ontem), (Some(v), Ok(d))
         if (v.mes, v.dia) == (d.month(), d.day()))
+}
+
+/// FR-60: o convite para o torneio de pré-temporada, quando sai, e o aviso
+/// no feed.
+fn convite(world: &World, seed: u64, out: &mut Vec<Command>) {
+    let Some(c) = super::torneio::convite(world, seed) else {
+        return;
+    };
+    out.push(Command::Emit {
+        priority: crate::EventPriority::Feed,
+        kind: GameEventKind::ConviteTorneio {
+            clube: c.convidado,
+            sede: c.sede,
+        },
+    });
+    out.push(Command::Gestao(ComandoGestao::Convite {
+        clube: c.convidado,
+        convite: Some(Box::new(c)),
+    }));
 }
 
 /// Story 10.8: a diretoria de cada clube fixa o orçamento da temporada.

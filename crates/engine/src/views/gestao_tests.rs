@@ -419,3 +419,48 @@ fn fr60_a_friendly_knockout_tournament_runs_to_a_champion() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn fr60_an_ai_club_invites_the_user_to_its_preseason_tournament() -> TestResult {
+    use uaifoot_core::gestao::torneio::{ConviteTorneio, convite};
+    use uaifoot_core::{Command, ComandoGestao};
+    let s = jogo()?;
+    let mut state = s.sim_state().clone();
+    let w = &state.world;
+    let clube = clube_do_usuario(w).ok_or("sem clube")?;
+    // metade das seeds convida; a mesma seed, o mesmo convite
+    let convites: Vec<ConviteTorneio> = (0..20).filter_map(|seed| convite(w, seed)).collect();
+    assert!((4..=16).contains(&convites.len()), "{}", convites.len());
+    let c = convites[0].clone();
+    assert_eq!(c.convidado, clube);
+    assert_eq!(c.convidados.len(), 3);
+    assert!(c.convidados.contains(&clube) && c.sede != clube);
+    assert!(c.inicio > w.data && c.prazo < c.inicio);
+    uaifoot_core::apply(
+        &mut state.world,
+        Command::Gestao(ComandoGestao::Convite {
+            clube,
+            convite: Some(Box::new(c.clone())),
+        }),
+    )?;
+    let mut s = GameSession::from_sim_state(state);
+    s.send(UserCommand::Clube(PedidoClube::ResponderConvite {
+        clube,
+        aceitar: true,
+    }))?;
+    s.advance()?;
+    let w = &s.sim_state().world;
+    assert!(w.gestao.convite.is_none());
+    let t = w.gestao.torneios.last().ok_or("sem torneio")?;
+    assert_eq!((t.sede, t.inicio, t.mata_mata), (c.sede, c.inicio, true));
+    assert!(t.clubes.contains(&clube) && t.partidas.len() == 2);
+    // sem convite, a resposta é recusada na entrada
+    assert!(
+        s.send(UserCommand::Clube(PedidoClube::ResponderConvite {
+            clube,
+            aceitar: false,
+        }))
+        .is_err()
+    );
+    Ok(())
+}

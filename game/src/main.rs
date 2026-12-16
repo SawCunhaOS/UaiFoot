@@ -1588,6 +1588,7 @@ impl Game {
                             "Torneio criado: os convidados aceitaram e os jogos entram no calendário."
                         )
                     }
+                    Pc::ResponderConvite { .. } => tr!("Resposta ao convite enviada."),
                 };
                 if let Some(c) = &mut self.career {
                     let r = c

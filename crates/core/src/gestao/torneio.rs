@@ -3,11 +3,16 @@
 //! Três ou quatro clubes, em pontos corridos (turno único) ou mata-mata
 //! (semifinais e final). Os jogos são amistosos comuns: rendem bilheteria ao
 //! mandante e não contam em tabela nem ranking. O campeão ganha moral.
+//!
+//! Também o convite ([`ConviteTorneio`]): depois da virada um clube da IA
+//! de força parecida pode chamar o clube do usuário para o seu torneio de
+//! pré-temporada; aceito, vira um torneio como os do usuário, com a sede.
 
 use serde::{Deserialize, Serialize};
 
 use super::ComandoGestao;
-use crate::{ClubId, Command, CoreError, Date, MatchId, Ref, World};
+use crate::rng::{Sampling, SeedTree};
+use crate::{ClubId, Command, CoreError, Date, MatchId, Ref, SystemTag, World};
 
 /// Dias entre as rodadas.
 pub const INTERVALO_DIAS: i32 = 3;
@@ -16,6 +21,32 @@ pub const INTERVALO_DIAS: i32 = 3;
 pub const FOLGA_DE_FORCA: u8 = 8;
 /// Moral do elenco campeão.
 const MORAL_CAMPEAO: i64 = 5;
+/// Chance, por temporada, de o clube do usuário ser convidado, em
+/// pontos-base: metade das pré-temporadas tem um convite.
+pub const CONVITE_BPS: u16 = 5_000;
+/// O início do torneio do convite: o primeiro dia que serve entre tantos
+/// dias depois do convite (a semana para responder) e o limite.
+const CONVITE_DIAS: (i32, i32) = (7, 45);
+/// Os convidados saem dos clubes de força mais próxima da do usuário.
+const CONVITE_CANDIDATOS: usize = 8;
+/// O sorteio do convite sob `SystemTag::Financas`, com id = `ClubId` do
+/// usuário (1 a 4 são do estádio e do patrocínio).
+const PROPOSITO_CONVITE: u32 = 5;
+
+/// Um convite de um clube da IA para o seu torneio de pré-temporada: quatro
+/// clubes, em mata-mata, na casa da sede.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct ConviteTorneio {
+    /// O clube do usuário.
+    pub convidado: ClubId,
+    pub nome: String,
+    pub sede: ClubId,
+    /// Os três clubes além da sede, o do usuário inclusive.
+    pub convidados: Vec<ClubId>,
+    pub inicio: Date,
+    /// Último dia para aceitar.
+    pub prazo: Date,
+}
 
 /// Um torneio amistoso.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -166,6 +197,121 @@ fn jogo(world: &World, sede: ClubId, a: ClubId, b: ClubId, data: Date) -> crate:
     super::amistosos::partida(world, m, v, data)
 }
 
+/// Story FR-60: no dia seguinte à virada, talvez um clube da IA do país do
+/// usuário, de força parecida, o convide para o seu torneio. Os outros dois
+/// convidados saem dos [`CONVITE_CANDIDATOS`] mais próximos em força; a sede
+/// é a mais forte dos três, e o torneio termina antes do primeiro jogo
+/// oficial do usuário e da sede.
+pub fn convite(world: &World, seed: u64) -> Option<ConviteTorneio> {
+    let clube = super::clube_do_usuario(world)?;
+    let mut rng = SeedTree::stream(
+        seed,
+        SystemTag::Financas,
+        PROPOSITO_CONVITE,
+        world.data,
+        clube.0,
+        None,
+    );
+    if !rng.chance_bps(CONVITE_BPS).ok()? {
+        return None;
+    }
+    let forca = crate::mercado::sistema::forca_media;
+    let (pais, minha) = (world.clubes.get(clube).ok()?.pais, forca(world, clube));
+    let mut perto: Vec<(u8, ClubId)> = world
+        .gestao
+        .financas
+        .keys()
+        .filter(|&&c| c != clube)
+        .filter(|&&c| {
+            world
+                .clubes
+                .get(c)
+                .is_ok_and(|k| k.selecao.is_none() && k.pais == pais)
+        })
+        .map(|&c| (forca(world, c).abs_diff(minha), c))
+        .filter(|&(d, _)| d <= FOLGA_DE_FORCA)
+        .collect();
+    perto.sort_unstable();
+    perto.truncate(CONVITE_CANDIDATOS);
+    let mut outros = Vec::new();
+    for _ in 0..3 {
+        let n = u32::try_from(perto.len()).ok()?;
+        let i = rng.below(n).ok()? as usize;
+        outros.push(perto.remove(i).1);
+    }
+    // a sede é a mais forte: assim todos aceitam o convite dela
+    outros.sort_by_key(|&c| (std::cmp::Reverse(forca(world, c)), c));
+    let sede = outros.remove(0);
+    let mut convidados = outros;
+    convidados.push(clube);
+    let nome_sede = world
+        .clubes
+        .get(sede)
+        .ok()
+        .and_then(|k| world.nomes.get(k.nome).ok())
+        .unwrap_or_default();
+    let nome = format!("Torneio {nome_sede} {}", world.season);
+    let oficial = world
+        .partidas
+        .iter()
+        .filter(|(_, f)| f.fase.is_some() && f.resultado.is_none())
+        .filter(|(_, f)| f.mandante == clube || f.visitante == clube)
+        .map(|(_, f)| f.data)
+        .min();
+    (CONVITE_DIAS.0..=CONVITE_DIAS.1).find_map(|dias| {
+        let inicio = world.data.add_days(dias).ok()?;
+        let fim = data_da_rodada(inicio, 1).ok()?;
+        let serve = oficial.is_none_or(|d| fim < d)
+            && validar(world, sede, &nome, &convidados, true, inicio).is_ok();
+        serve.then(|| ConviteTorneio {
+            convidado: clube,
+            nome: nome.clone(),
+            sede,
+            convidados: convidados.clone(),
+            inicio,
+            prazo: inicio.add_days(-1).unwrap_or(inicio),
+        })
+    })
+}
+
+/// O convite em aberto para `clube` hoje (dentro do prazo).
+pub fn convite_aberto(world: &World, clube: ClubId) -> Option<&ConviteTorneio> {
+    world
+        .gestao
+        .convite
+        .as_ref()
+        .filter(|c| c.convidado == clube && c.prazo >= world.data)
+}
+
+/// Confere a resposta: há convite em aberto e, para aceitar, o torneio
+/// ainda cabe nas datas de todos.
+pub fn validar_resposta(world: &World, clube: ClubId, aceitar: bool) -> Result<(), CoreError> {
+    let Some(c) = convite_aberto(world, clube) else {
+        return invalido("sem convite em aberto");
+    };
+    if aceitar {
+        validar(world, c.sede, &c.nome, &c.convidados, true, c.inicio)?;
+    }
+    Ok(())
+}
+
+/// Os comandos da resposta: aceito, nasce o torneio da sede; nos dois casos
+/// o convite sai.
+pub fn responder(world: &World, clube: ClubId, aceitar: bool) -> Vec<Command> {
+    let Some(c) = convite_aberto(world, clube) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    if aceitar && let Ok(t) = criar(world, c.sede, &c.nome, &c.convidados, true, c.inicio) {
+        out.push(Command::Gestao(ComandoGestao::CriarTorneio(Box::new(t))));
+    }
+    out.push(Command::Gestao(ComandoGestao::Convite {
+        clube,
+        convite: None,
+    }));
+    out
+}
+
 /// Uma linha da classificação do torneio.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LinhaTorneio {
@@ -229,9 +375,17 @@ fn vencedor(world: &World, id: MatchId) -> Option<ClubId> {
     })
 }
 
-/// Todo dia, na etapa `Club`: abre a final do mata-mata e fecha o torneio
-/// encerrado, com a moral do campeão.
+/// Todo dia, na etapa `Club`: tira o convite vencido, abre a final do
+/// mata-mata e fecha o torneio encerrado, com a moral do campeão.
 pub fn diario(world: &World, out: &mut Vec<Command>) {
+    if let Some(c) = &world.gestao.convite
+        && c.prazo < world.data
+    {
+        out.push(Command::Gestao(ComandoGestao::Convite {
+            clube: c.convidado,
+            convite: None,
+        }));
+    }
     for (i, t) in world.gestao.torneios.iter().enumerate() {
         if t.campeao.is_some() || t.partidas.is_empty() {
             continue;
