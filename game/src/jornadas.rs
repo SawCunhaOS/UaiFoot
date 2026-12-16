@@ -233,6 +233,63 @@ impl Ui {
         click!(self, Action::AfterMatch);
     }
 
+    /// Pela Tatica: os reservas mais fracos no lugar dos titulares mais
+    /// fortes, cada titular no lugar do seguinte e tudo ao ataque.
+    fn piora_o_time(&mut self) {
+        use uaifoot_engine::dto::{PostureDto, TacticChangeDto};
+        let forca = |ui: &Self, id: u32| {
+            ui.career()
+                .squad()
+                .and_then(|s| {
+                    s.professionals
+                        .iter()
+                        .find(|p| p.id == id)
+                        .map(|p| p.overall)
+                })
+                .unwrap_or(0)
+        };
+        for _ in 0..11 {
+            let t = self.career().tactics().expect("sem Tatica");
+            let titular = t
+                .players
+                .iter()
+                .filter(|p| p.slot.is_some() && p.block.is_none())
+                .max_by_key(|p| forca(self, p.id))
+                .map(|p| p.id);
+            let botoes = self.actions();
+            let reserva = t
+                .players
+                .iter()
+                .filter(|p| p.slot.is_none() && p.block.is_none())
+                .filter(|p| {
+                    botoes
+                        .iter()
+                        .any(|a| matches!(a, Action::TacticPick(x) if *x == p.id))
+                })
+                .min_by_key(|p| forca(self, p.id))
+                .map(|p| p.id);
+            let (Some(a), Some(b)) = (titular, reserva) else {
+                break;
+            };
+            if forca(self, b) >= forca(self, a) {
+                break;
+            }
+            click!(self, Action::TacticPick(x) if *x == a);
+            click!(self, Action::TacticPick(x) if *x == b);
+        }
+        let ids = self.starters();
+        for &b in &ids[1..] {
+            click!(self, Action::TacticPick(x) if *x == ids[0]);
+            click!(self, Action::TacticPick(x) if *x == b);
+        }
+        click!(
+            self,
+            Action::Tactic(TacticChangeDto::Postura {
+                posture: PostureDto::TudoAoAtaque
+            })
+        );
+    }
+
     /// Os ids dos titulares na Tatica, na ordem da Tatica.
     fn starters(&self) -> Vec<u32> {
         let t = self.career().tactics().expect("sem Tatica");
@@ -363,12 +420,12 @@ fn uj2_uma_semana_com_jogo_ao_vivo() {
 
 // ---------------------------------------------------------------- UJ-3
 
-/// UJ-3 (6.18): sequencia ruim (titulares fora de lugar, pela Tatica) ->
-/// alerta e ultimato na Caixa -> demissao -> novas propostas.
-#[test]
-fn uj3_diretoria_demite_e_chegam_novas_propostas() {
+/// UJ-3 (6.18): sequencia ruim de proposito (reservas fracos, fora de lugar,
+/// tudo ao ataque, pela Tatica) -> alerta e ultimato na Caixa -> demissao
+/// -> novas propostas. Nao depende da seed escolhida a dedo.
+fn uj3(seed: u64) {
     let mut ui = Ui::new();
-    ui.new_career(13, "UJ3");
+    ui.new_career(seed, &format!("UJ3-{seed}"));
     ui.wait_offers();
     // a Serie D joga o ano todo; um estadual pode acabar antes da demissao
     let offers = ui.career().offers().offers;
@@ -385,23 +442,30 @@ fn uj3_diretoria_demite_e_chegam_novas_propostas() {
         if !ui.ate_o_jogo() {
             break;
         }
-        // roda os titulares: cada um vai para o lugar do seguinte
         click!(ui, Action::Go(Screen::Tactics));
-        let ids = ui.starters();
-        for &b in &ids[1..] {
-            click!(ui, Action::TacticPick(x) if *x == ids[0]);
-            click!(ui, Action::TacticPick(x) if *x == b);
-        }
+        ui.piora_o_time();
         click!(ui, Action::Go(Screen::PreMatch));
         click!(ui, Action::SkipMatch);
         click!(ui, Action::AfterMatch);
     }
-    assert_eq!(ui.g.screen, Screen::Dismissal, "nao foi demitido");
+    assert_eq!(
+        ui.g.screen,
+        Screen::Dismissal,
+        "seed {seed}: nao foi demitido"
+    );
     assert!(ui.answered > 0, "a diretoria nao chamou antes de demitir");
     assert!(ui.career().my_club().is_none());
     click!(ui, Action::AfterSeason);
     let novas = ui.wait_offers();
-    assert!((3..=5).contains(&novas.len()), "{novas:?}");
+    assert!((3..=5).contains(&novas.len()), "seed {seed}: {novas:?}");
+}
+
+/// A seed 42 fechava a temporada sem demissao; a 7 trazia so 2 propostas.
+#[test]
+fn uj3_diretoria_demite_e_chegam_novas_propostas() {
+    for seed in [42, 7, 13, 99, 2026] {
+        uj3(seed);
+    }
 }
 
 // ---------------------------------------------------------------- UJ-4
