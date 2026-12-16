@@ -7,8 +7,8 @@ use uaifoot_core::tactics::{Instrucao, posicao_na_grade};
 use uaifoot_core::{
     Classe, Gravidade, Impedimento, MotivoProblema, MotivoSugestao, Problema, SimState, Sugestao,
     World, aplicar_rodizio, autoescalar, elegivel, escalacao_automatica, escalacao_prevista,
-    forca_do_time, impedimento, ordem_penaltis, perda_bps, sugestao_rodizio, sugestoes,
-    validar_escalacao,
+    forca_do_time, forca_efetiva_posicao, impedimento, ordem_penaltis, perda_bps, sugestao_rodizio,
+    sugestoes, validar_escalacao,
 };
 
 use crate::dto::{
@@ -129,10 +129,16 @@ fn tactics_board(world: &World, clube: ClubId) -> Result<TacticsBoardView, Engin
         .conjunto(regras_da_tela(world))?
         .leis
         .amarelos_suspensao;
-    let linha = |id: PlayerId, slot| -> Result<TacticsPlayerDto, EngineError> {
+    let linha = |id: PlayerId,
+                 slot: Option<TacticsSlotDto>,
+                 vaga: Option<Position>|
+     -> Result<TacticsPlayerDto, EngineError> {
         let player = world.jogadores.get(id)?;
         let estado = &player.estado;
         let block = bloqueio(world, clube, id)?;
+        // a forca na vaga, com a perda de encaixe; no banco, na natural
+        let vaga = vaga.unwrap_or_else(|| posicao_principal(world, player));
+        let strength = percentual(forca_efetiva_posicao(player, vaga, &world.regras_jogadores));
         Ok(TacticsPlayerDto {
             id: id.0,
             name: world.nomes.get(player.nome)?.to_owned(),
@@ -143,6 +149,7 @@ fn tactics_board(world: &World, clube: ClubId) -> Result<TacticsBoardView, Engin
             slot,
             yellow_cards: estado.amarelos,
             hanging: crate::views::squad::pendurado(estado.amarelos, limite),
+            strength,
         })
     };
     let mut players = Vec::new();
@@ -167,11 +174,12 @@ fn tactics_board(world: &World, clube: ClubId) -> Result<TacticsBoardView, Engin
                     loss_percent: percentual(bps),
                 }
             });
-        players.push(linha(titular.lugar.jogador, slot)?);
+        let vaga = slot.as_ref().and(titular.posicao);
+        players.push(linha(titular.lugar.jogador, slot, vaga)?);
     }
     for &id in club.profissionais.iter().chain(&club.juniores) {
         if view.titulares.iter().all(|t| t.lugar.jogador != id) {
-            players.push(linha(id, None)?);
+            players.push(linha(id, None, None)?);
         }
     }
     let regras = world.conjunto(regras_da_tela(world))?;
@@ -1025,6 +1033,29 @@ mod tests {
             .iter()
             .filter(|p| ![pendurado.0, um.0].contains(&p.id));
         assert!(resto.clone().all(|p| !p.hanging && p.yellow_cards == 0));
+        Ok(())
+    }
+
+    #[test]
+    fn tactics_board_strength_is_the_one_in_the_slot() -> Result<(), Box<dyn Error>> {
+        let session = crate::tests::sample_game()?;
+        let world = &session.sim_state().world;
+        let board = tactics_board(world, ClubId(0))?;
+        let regras = &world.regras_jogadores;
+        for p in &board.players {
+            let player = world.jogadores.get(PlayerId(p.id))?;
+            // titular: na vaga, ja com a perda; banco: na posicao natural
+            let vaga = match &p.slot {
+                Some(s) => Position::ALL
+                    .into_iter()
+                    .find(|x| codigo(*x) == s.pos)
+                    .ok_or("vaga sem posicao")?,
+                None => posicao_principal(world, player),
+            };
+            let esperado = percentual(forca_efetiva_posicao(player, vaga, regras));
+            assert_eq!(p.strength, esperado, "{}", p.name);
+            assert!(p.strength > 0, "{}", p.name);
+        }
         Ok(())
     }
 

@@ -7,7 +7,7 @@ use uaifoot_engine::dto::{
     SuggestionReasonDto, TacticsPlayerDto,
 };
 
-use super::{P, card_node, sized_card, spaced};
+use super::{P, card_node, sized_card, spaced, tone};
 use crate::Action;
 use crate::ui::{self, Fonts, Kind, button, col, label, overline, row, txt};
 
@@ -24,13 +24,13 @@ pub struct Mark {
     pub fit: Option<(PositionClassDto, u8)>,
 }
 
-/// Tamanho do campo em pe: altura maxima, lado da camisa e se os nomes
-/// aparecem (no celular so o do escolhido, como em `63-m-tatica`).
+/// Tamanho do campo em pe: altura maxima e lado da camisa. O nome, a
+/// condicao e a forca aparecem sempre (pedido do usuario de 16/12/2026, que
+/// vale mais que o `63-m-tatica`, onde o celular so mostrava o escolhido).
 #[derive(Clone, Copy)]
 pub struct Look {
     pub height: f32,
     pub shirt: f32,
-    pub names: bool,
 }
 
 impl Look {
@@ -40,16 +40,36 @@ impl Look {
         Self {
             height,
             shirt: if height >= 600.0 { 40.0 } else { 30.0 },
-            names: true,
         }
     }
 
-    /// Celular: camisa de 28 px e so o nome do escolhido.
+    /// Celular: camisa de 28 px e etiquetas mais estreitas.
     pub const fn phone(height: f32) -> Self {
         Self {
             height,
             shirt: 28.0,
-            names: false,
+        }
+    }
+
+    /// Campo compacto (camisa abaixo de 40: celular, Tatica a 1000 px, gaveta
+    /// ao vivo): ~300 px de largura, vizinhos a ~50 px.
+    const fn compact(self) -> bool {
+        self.shirt < 40.0
+    }
+
+    /// Largura maxima da etiqueta do nome e da linha de condicao e forca.
+    const fn tag_width(self) -> f32 {
+        if self.compact() { 46.0 } else { TOKEN_W - 12.0 }
+    }
+
+    /// Distancia da camisa ao nome, altura do nome e da linha de condicao e
+    /// forca. No campo compacto ficam juntas para a pilha caber entre duas
+    /// linhas da grade; conferido em `tatica_corredor_ordem_e_sem_sobreposicao`.
+    const fn tag_rows(self) -> (f32, f32, f32) {
+        if self.compact() {
+            (1.0, 15.0, 13.0)
+        } else {
+            (4.0, 18.0, 15.0)
         }
     }
 }
@@ -350,6 +370,24 @@ pub fn pitch(
     });
 }
 
+/// O nome na camisa: o primeiro nome do pack (o "apelido" curto), nunca so
+/// o numero.
+pub fn short_name(name: &str) -> String {
+    name.split_whitespace().next().unwrap_or(name).to_owned()
+}
+
+/// A linha sob o nome: a condicao (`"92%"`, na cor da classe) e a forca na
+/// vaga (`"· 74"`), a efetiva quando joga fora da posicao, coerente com o selo
+/// de encaixe. No campo compacto a linha encolhe sem sumir: `"100 62"` cabe
+/// nos 46 px com a fonte minima de 12 px, `"100% · 62"` nao.
+pub fn stats(pl: &TacticsPlayerDto, compact: bool) -> (String, String) {
+    if compact {
+        (pl.condition.to_string(), pl.strength.to_string())
+    } else {
+        (format!("{}%", pl.condition), format!("· {}", pl.strength))
+    }
+}
+
 /// Largura da camisa com o nome (`player_token`, `tw`).
 const TOKEN_W: f32 = 92.0;
 
@@ -453,8 +491,10 @@ fn token(
             let n = pl.shirt_number.map(|n| n.to_string()).unwrap_or_default();
             txt(p, &f.bold, (s * 0.36).max(11.0), ink, n);
         });
-        let mut y = s + 4.0;
-        if look.names || picked {
+        let (gap, name_h, stats_h) = look.tag_rows();
+        let phone = look.compact();
+        let y = s + gap;
+        {
             let (bg, color) = if injured {
                 (ui::DANGER(), INK)
             } else if picked {
@@ -475,9 +515,9 @@ fn token(
             .with_children(|p| {
                 p.spawn((
                     Node {
-                        max_width: px(TOKEN_W - 12.0),
-                        height: px(18),
-                        padding: UiRect::horizontal(px(8)),
+                        max_width: px(look.tag_width()),
+                        height: px(name_h),
+                        padding: UiRect::horizontal(px(if look.compact() { 4.0 } else { 8.0 })),
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
                         border_radius: BorderRadius::all(px(9)),
@@ -487,18 +527,17 @@ fn token(
                     BackgroundColor(bg),
                 ))
                 .with_children(|p| {
-                    let short = pl.name.split_whitespace().next().unwrap_or_default();
-                    txt(p, &f.bold, 11.0, color, short.to_owned());
+                    txt(p, &f.bold, 11.0, color, short_name(&pl.name));
                 });
             });
-            y += 20.0;
         }
+        // condicao (na cor da classe, como no Elenco) e forca na vaga, depois
         // encaixe e nota, centrados abaixo do nome
         p.spawn((
             Node {
                 position_type: PositionType::Absolute,
                 left: px(0),
-                top: px(y),
+                top: px(y + name_h),
                 width: px(TOKEN_W),
                 align_items: AlignItems::Center,
                 ..col(2)
@@ -506,6 +545,24 @@ fn token(
             bevy::picking::Pickable::IGNORE,
         ))
         .with_children(|p| {
+            p.spawn((
+                Node {
+                    max_width: px(look.tag_width()),
+                    height: px(stats_h),
+                    padding: UiRect::horizontal(px(if phone { 1.0 } else { 5.0 })),
+                    column_gap: px(if phone { 2.0 } else { 3.0 }),
+                    align_items: AlignItems::Center,
+                    border_radius: BorderRadius::all(px(7)),
+                    overflow: Overflow::clip(),
+                    ..default()
+                },
+                BackgroundColor(INK.with_alpha(0.85)),
+            ))
+            .with_children(|p| {
+                let (cond, strength) = stats(pl, phone);
+                txt(p, &f.bold, 11.0, tone(pl.condition), cond);
+                txt(p, &f.bold, 11.0, Color::WHITE, strength);
+            });
             if let Some((class, loss)) = m.fit {
                 fit_badge(p, f, class, loss);
             }
@@ -613,4 +670,100 @@ pub fn suggestion_card(
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::ecs::world::CommandQueue;
+    use uaifoot_engine::dto::{FamiliarityDto, GridCellDto, TacticsSlotDto};
+
+    fn player(
+        id: u32,
+        name: &str,
+        pos: &str,
+        cell: (u8, u8),
+        cond: u8,
+        strength: u8,
+    ) -> TacticsPlayerDto {
+        TacticsPlayerDto {
+            id,
+            name: name.to_owned(),
+            shirt_number: Some(u8::try_from(id).unwrap_or(0)),
+            pos: pos.to_owned(),
+            condition: cond,
+            block: None,
+            slot: Some(TacticsSlotDto {
+                cell: Some(GridCellDto {
+                    col: cell.1,
+                    row: cell.0,
+                }),
+                pos: pos.to_owned(),
+                familiarity: FamiliarityDto::Natural,
+                loss_percent: 0,
+            }),
+            yellow_cards: 0,
+            hanging: false,
+            strength,
+        }
+    }
+
+    /// Os textos do campo montado com `look`, na ordem de montagem.
+    fn texts(look: Look, starters: &[&TacticsPlayerDto]) -> Vec<String> {
+        let mut world = World::new();
+        let mut queue = CommandQueue::default();
+        let grid = vec![vec!["ZAG".to_owned(); 5]; 6];
+        Commands::new(&mut queue, &world)
+            .spawn(Node::default())
+            .with_children(|p| {
+                pitch(
+                    p,
+                    &Fonts::default(),
+                    starters,
+                    &grid,
+                    Color::WHITE,
+                    look,
+                    None,
+                    &|_| Action::Noop,
+                    &|_| Mark::default(),
+                );
+            });
+        queue.apply(&mut world);
+        world
+            .query::<&Text>()
+            .iter(&world)
+            .map(|t| t.0.clone())
+            .collect()
+    }
+
+    /// Pedido de 16/12/2026: em todo campo de Tatica (Tatica, gaveta ao vivo,
+    /// celular) cada camisa mostra o nome, a condicao e a forca, sem depender
+    /// de selecao.
+    #[test]
+    fn toda_camisa_mostra_nome_condicao_e_forca() {
+        let a = player(4, "Tivel Rovelra", "ZAG", (1, 1), 92, 74);
+        let b = player(8, "Mivel Davadal", "MC", (3, 3), 41, 57);
+        for look in [
+            Look::for_height(680.0),
+            Look::for_height(470.0),
+            Look::phone(480.0),
+        ] {
+            let t = texts(look, &[&a, &b]);
+            let phone = look.compact();
+            for (name, cond, strength) in [("Tivel", "92", "74"), ("Mivel", "41", "57")] {
+                let at = t
+                    .iter()
+                    .position(|x| x == name)
+                    .unwrap_or_else(|| panic!("{name} em {t:?}"));
+                // a linha de baixo vem logo depois do nome
+                let (c, s) = if phone {
+                    (cond.to_owned(), strength.to_owned())
+                } else {
+                    (format!("{cond}%"), format!("· {strength}"))
+                };
+                assert_eq!(t.get(at + 1), Some(&c), "{t:?}");
+                assert_eq!(t.get(at + 2), Some(&s), "{t:?}");
+            }
+        }
+    }
 }

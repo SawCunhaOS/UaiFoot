@@ -4775,6 +4775,8 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                 );
                 lineup::card_mark(p);
                 label(p, f, tr!("pendurado · + lesionado"));
+                // a linha sob o nome (pedido de 16/12/2026)
+                label(p, f, tr!("· sob o nome: condição % e força na vaga"));
             });
         });
         sized_card(
@@ -4920,12 +4922,13 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                             lineup::card_mark(p);
                         }
                     });
+                    // condicao (cor da classe) e forca, como na camisa
                     txt(
                         p,
                         &f.mono,
                         12.0,
                         tone(pl.condition),
-                        format!("{}%", pl.condition),
+                        format!("{}% · {}", pl.condition, pl.strength),
                     );
                     if let Some(s) = star {
                         let t = trf!(
@@ -5796,7 +5799,12 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
                             });
                             player_link(p, f, pl.player.id, &pl.player.name);
                         });
-                        badge(p, f, pl.overall);
+                        // condicao na cor da classe e a forca na vaga
+                        p.spawn(row(8)).with_children(|p| {
+                            let c = pl.player.condition;
+                            txt(p, &f.mono, 12.0, tone(c), format!("{c}%"));
+                            badge(p, f, pl.overall);
+                        });
                     });
                 }
             });

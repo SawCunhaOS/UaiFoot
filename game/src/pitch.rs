@@ -1435,23 +1435,47 @@ mod tests {
                 }
                 prev = Some(hi);
             }
-            // camisa de 44 x 40 e nome de ate 68 x 18 px (8 letras; a
-            // etiqueta abraca o nome) a 4 px dela
-            let rects = |v: Vec2| {
+            // campo grande (470 x 680): camisa de 44 x 40, nome de ate 68 x
+            // 18 px (8 letras; a etiqueta abraca o nome) a 4 px dela e a
+            // linha "92% · 74" (ate 64 x 15) logo abaixo.
+            let desktop = |v: Vec2| {
                 let (cx, top) = (v.x * 4.7, (100.0 - v.y) * 6.8 - 32.0);
                 [
                     (cx - 22.0, top, cx + 22.0, top + 40.0),
                     (cx - 34.0, top + 44.0, cx + 34.0, top + 62.0),
+                    (cx - 32.0, top + 62.0, cx + 32.0, top + 77.0),
                 ]
             };
+            // campo compacto (Tatica a 1000 px, 325 x 470, camisa de 30) e
+            // celular/gaveta ao vivo no celular (312 x 452, camisa de 28): etiquetas de
+            // ate 46 px, o nome 1 px abaixo da camisa e a linha logo depois
+            let compact = |w: f32, h: f32, s: f32| {
+                move |v: Vec2| {
+                    let half = s * 48.0 / 44.0 / 2.0;
+                    let (cx, top) = (
+                        v.x * w / 100.0,
+                        (100.0 - v.y) * h / 100.0 - (s + 24.0) / 2.0,
+                    );
+                    [
+                        (cx - half, top, cx + half, top + s),
+                        (cx - 23.0, top + s + 1.0, cx + 23.0, top + s + 16.0),
+                        (cx - 23.0, top + s + 16.0, cx + 23.0, top + s + 29.0),
+                    ]
+                }
+            };
+            let (c1000, phone) = (compact(325.0, 470.0, 30.0), compact(312.0, 452.0, 28.0));
             let hit = |a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)| {
                 a.0 < b.2 && b.0 < a.2 && a.1 < b.3 && b.1 < a.3
             };
-            for (i, (pa, a)) in spots.iter().enumerate() {
-                for (pb, b) in &spots[i + 1..] {
-                    for ra in rects(*a) {
-                        for rb in rects(*b) {
-                            assert!(!hit(ra, rb), "{id}: {pa} e {pb} se cobrem");
+            let looks: [(&str, &dyn Fn(Vec2) -> [(f32, f32, f32, f32); 3]); 3] =
+                [("1440", &desktop), ("1000", &c1000), ("360", &phone)];
+            for (tela, rects) in looks {
+                for (i, (pa, a)) in spots.iter().enumerate() {
+                    for (pb, b) in &spots[i + 1..] {
+                        for ra in rects(*a) {
+                            for rb in rects(*b) {
+                                assert!(!hit(ra, rb), "{id} ({tela}): {pa} e {pb} se cobrem");
+                            }
                         }
                     }
                 }

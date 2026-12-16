@@ -772,7 +772,9 @@ Feitos em 16/12/2026 (frente D3). Numeração nova: 1NN = compacto (1000×620) e
 - ~~várias ofertas de patrocínio por cota na Caixa~~ (04b, 104b, 204b): uma linha por cota e as ofertas no detalhe. Falta no motor a marca no `PedidoClube::ResponderPatrocinio`;
 - ~~selo e salário contra a média nas propostas de emprego (E25)~~: já estava na 02; repetido na 102 e na 202.
 
-Para decidir: a cor da condição no protótipo (86/66) difere do `tone()` do jogo (55/35).
+Para decidir: a cor da condição no protótipo (86/66) difere do `tone()` do jogo (55/35); o jogo segue o `tone()`, como pediu o usuário.
+
+No jogo (frente F2, item 8): a camisa mostra sempre nome, condição e força. No campo compacto (celular, Tática a 1000 px, gaveta ao vivo) a etiqueta tem 46 px e a linha vira "100 62", sem o % e o ponto, porque a fonte mínima é 12 px; a legenda da Tática explica. A gaveta ao vivo usa o campo de 325 px (312 no celular), não o de 270×400 do protótipo. Desenhar a linha compacta nas 53, 63 e na gaveta da 237.
 
 A lista completa está no relatório.
 

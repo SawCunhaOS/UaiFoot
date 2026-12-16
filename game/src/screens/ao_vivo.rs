@@ -765,8 +765,10 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
         ..row(14)
     })
     .with_children(|p| {
+        // o campo compacto de 325 px (312 no celular), o mesmo da Tatica a
+        // 1000 px: cabe a etiqueta com nome, condicao e forca sem sobrepor
         p.spawn(Node {
-            width: px(300),
+            width: px(if g.phone { 312 } else { 330 }),
             flex_shrink: 0.0,
             ..default()
         })
@@ -775,7 +777,11 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
             let sugs = &team.suggestions;
             // o nome de cada titular sempre a vista (telas 31, 32 e 49; bug 1
             // de 16/12: so o escolhido mostrava o nome)
-            let look = Look::for_height(360.0);
+            let look = if g.phone {
+                Look::phone(452.0)
+            } else {
+                Look::for_height(470.0)
+            };
             pitch(
                 p,
                 f,
@@ -795,10 +801,12 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
                         .players
                         .iter()
                         .any(|x| x.player.id == pl.id && x.yellow_cards > 0),
+                    // a condicao ja vem na linha da camisa; a nota so marca
+                    // quem o auxiliar sugere trocar
                     note: sugs
                         .iter()
                         .any(|s| s.out == pl.id)
-                        .then(|| (format!("{}%", pl.condition), tone(pl.condition))),
+                        .then(|| (tr!("trocar?").to_owned(), ui::WARN())),
                     ..default()
                 },
             );
@@ -810,7 +818,7 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
         .with_children(|p| {
             p.spawn(spaced(8)).with_children(|p| {
                 overline(p, f, tr!("Sai"));
-                overline(p, f, tr!("Cond."));
+                overline(p, f, tr!("Cond. · For."));
             });
             for x in &on {
                 let id = x.player.id;
@@ -825,7 +833,8 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
                 } else {
                     Linha::Normal
                 };
-                list_row(p, f, x, (format!("{c}%"), tone(c)), None, act, linha);
+                let right = (format!("{c}% · {}", x.strength), tone(c));
+                list_row(p, f, x, right, None, act, linha);
             }
             // quem ja saiu fica na lista, apagado e sem clique (bug 3)
             for x in team.players.iter().filter(|x| x.left.is_some()) {
@@ -859,7 +868,7 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
             })
             .with_children(|p| {
                 overline(p, f, trf!("Entra no {}", crate::i18n::td(&vaga)));
-                overline(p, f, tr!("Encaixe · For."));
+                overline(p, f, tr!("Cond. · Encaixe · For."));
             });
             let name = |id: u32| name_of(team, id);
             // o melhor encaixe primeiro; as travadas por ultimo
@@ -888,7 +897,10 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
                     Some(l) => (format!("−{l}%"), ui::WARN()),
                     None => (String::new(), ui::MUTED()),
                 };
-                let right = (format!("{encaixe} · {}", x.strength), cor);
+                let right = (
+                    format!("{}% · {encaixe} · {}", x.player.condition, x.strength),
+                    cor,
+                );
                 let why = trava.map(|b| trf!("Troca travada: {}", problem_text(&b.problem, &name)));
                 let act = match injured {
                     _ if !can || x.player.block.is_some() || trava.is_some() => Action::Noop,
