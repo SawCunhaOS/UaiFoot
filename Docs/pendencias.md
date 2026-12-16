@@ -342,6 +342,7 @@ Objetivo: toda visualização simples, prática e rápida, com a mesma ideia do 
    - **Layout que se adapta, não só escala.** Em tela grande a interface não pode só aumentar o texto: manter o mesmo padrão de visualização (densidade, proporções, largura de conteúdo) em telas pequenas e grandes.
    - **Sons e ícones gerados por MCP** (ex.: `soundcraft` para sons, `vectorcraft`/`figcraft` para ícones), e criar **um ícone para o jogo** (janela, favicon do wasm e atalho).
    - **Rolagem visível.** Toda tela com conteúdo maior que a janela deve rolar e indicar que há mais para ver (barra de rolagem, sombra ou degradê na borda); hoje parece página única sem indicação.
+   - **Importar com navegação de pastas** (pedido de 16/12/2026). Toda importação no PC abre uma tela para navegar nas pastas e escolher o arquivo ou a pasta. Vale para a base do Brasfoot, o `.uaipack`, os saves (hoje pela pasta `troca/`) e as táticas. Pode ser o diálogo nativo do sistema (crate `rfd`, dependência nova) ou uma tela própria em Bevy; decidir na fase. Na web continua o seletor de arquivo do navegador.
    - **Nenhuma tela chapada.** Toda tela tem indicação visual de estrutura (cartões, separadores, profundidade, destaque do que está ativo), nada de blocos planos sem hierarquia.
 
 ### 5.1 Revisão do código Rust (junto da seção 5)
