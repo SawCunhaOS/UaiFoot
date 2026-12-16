@@ -192,7 +192,7 @@ pub fn list_saves() -> Vec<SaveSlot> {
 }
 
 /// Preferencias do aparelho (nao do save): tema claro, fonte em %, menos
-/// movimento e o volume dos sons (FR-55; 0 = sem som). Arquivo `prefs.txt` em [`data_dir`], uma `chave=valor` por linha.
+/// movimento, o volume dos sons (FR-55; 0 = sem som) e o idioma (FR-48). Arquivo `prefs.txt` em [`data_dir`], uma `chave=valor` por linha.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Prefs {
     pub light: bool,
@@ -200,6 +200,7 @@ pub struct Prefs {
     pub reduce_motion: bool,
     /// `0..=100`.
     pub volume: u32,
+    pub lang: crate::i18n::Lang,
 }
 
 impl Default for Prefs {
@@ -209,6 +210,7 @@ impl Default for Prefs {
             font_pct: 100,
             reduce_motion: false,
             volume: 60,
+            lang: crate::i18n::Lang::Pt,
         }
     }
 }
@@ -224,6 +226,7 @@ impl Prefs {
                 "fonte" => p.font_pct = v.trim().parse().unwrap_or(100),
                 "movimento" => p.reduce_motion = v.trim() == "reduzido",
                 "volume" => p.volume = v.trim().parse::<u32>().unwrap_or(60).min(100),
+                "idioma" => p.lang = crate::i18n::Lang::from_code(v.trim()).unwrap_or_default(),
                 _ => {}
             }
         }
@@ -240,7 +243,7 @@ impl Prefs {
 
     pub fn save(&self) -> Res<()> {
         let text = format!(
-            "tema={}\nfonte={}\nmovimento={}\nvolume={}\n",
+            "tema={}\nfonte={}\nmovimento={}\nvolume={}\nidioma={}\n",
             if self.light { "claro" } else { "escuro" },
             self.font_pct,
             if self.reduce_motion {
@@ -248,7 +251,8 @@ impl Prefs {
             } else {
                 "normal"
             },
-            self.volume
+            self.volume,
+            self.lang.code()
         );
         store().write(Self::NAME, text.as_bytes()).map_err(err)
     }
@@ -1490,7 +1494,8 @@ mod tests {
 
     #[test]
     fn preferencias_leem_o_que_gravam_e_ignoram_lixo() {
-        let p = Prefs::parse("tema=claro\nfonte=115\nmovimento=reduzido\nvolume=0\nlixo\n");
+        let p =
+            Prefs::parse("tema=claro\nfonte=115\nmovimento=reduzido\nvolume=0\nidioma=es\nlixo\n");
         assert_eq!(
             p,
             Prefs {
@@ -1498,6 +1503,7 @@ mod tests {
                 font_pct: 115,
                 reduce_motion: true,
                 volume: 0,
+                lang: crate::i18n::Lang::Es,
             }
         );
         assert_eq!(Prefs::parse("volume=300").volume, 100);

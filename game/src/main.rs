@@ -1,6 +1,9 @@
 //! UaiFoot em Bevy: o motor (`uaifoot-engine`) simula; este host desenha as
 //! telas, le mouse e teclado e marca o ritmo da partida ao vivo.
 
+// os macros `tr!`, `trf!` e `k!` valem para os modulos abaixo
+#[macro_use]
+mod i18n;
 mod audio;
 mod career;
 mod editor;
@@ -693,6 +696,7 @@ impl Game {
                 let p = career::Prefs::load();
                 ui::set_light(p.light);
                 ui::set_font_pct(p.font_pct);
+                i18n::set_lang(p.lang);
                 p
             },
         }
@@ -1205,7 +1209,8 @@ impl Game {
                 self.prefs = p;
                 ui::set_light(p.light);
                 ui::set_font_pct(p.font_pct);
-                self.done(p.save(), "Preferência salva.");
+                i18n::set_lang(p.lang);
+                self.done(p.save(), tr!("Preferência salva."));
             }
             Action::Compare(id) => {
                 if let Some(i) = self.compare.iter().position(|&x| x == id) {

@@ -6850,47 +6850,55 @@ fn national_ranking(p: P, c: &Career, f: &Fonts) {
 
 /// Tipos de evento que o jogador pode mandar parar o avanco, ir ao feed ou calar.
 const EVENT_KINDS: [(EventKind, &str); 10] = [
-    (EventKind::JogadorLesionado, "Lesão no elenco"),
-    (EventKind::CartaoVermelho, "Expulsão"),
-    (EventKind::TecnicoDemitido, "Técnico demitido"),
-    (EventKind::TecnicoContratado, "Técnico contratado"),
-    (EventKind::ReuniaoDeAlerta, "Reunião de alerta"),
-    (EventKind::UltimatoDado, "Ultimato da diretoria"),
-    (EventKind::ProtestoDaTorcida, "Protesto da torcida"),
-    (EventKind::ConviteDeSelecao, "Convite de seleção"),
-    (EventKind::JanelaDeConvocacao, "Janela de convocação"),
-    (EventKind::ViradaDeTemporada, "Virada de temporada"),
+    (EventKind::JogadorLesionado, k!("Lesão no elenco")),
+    (EventKind::CartaoVermelho, k!("Expulsão")),
+    (EventKind::TecnicoDemitido, k!("Técnico demitido")),
+    (EventKind::TecnicoContratado, k!("Técnico contratado")),
+    (EventKind::ReuniaoDeAlerta, k!("Reunião de alerta")),
+    (EventKind::UltimatoDado, k!("Ultimato da diretoria")),
+    (EventKind::ProtestoDaTorcida, k!("Protesto da torcida")),
+    (EventKind::ConviteDeSelecao, k!("Convite de seleção")),
+    (EventKind::JanelaDeConvocacao, k!("Janela de convocação")),
+    (EventKind::ViradaDeTemporada, k!("Virada de temporada")),
 ];
 
 fn settings(p: P, g: &Game, f: &Fonts) {
     use uaifoot_engine::OpcaoAjustavel as O;
-    title_mono(p, f, "Configurações");
+    title_mono(p, f, tr!("Configurações"));
     let pr = g.prefs;
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, "Aparência e acessibilidade");
-        label(p, f, "Valem para este aparelho, em qualquer carreira.");
-        body(p, f, "Tema");
-        let items = [(false, "Escuro", !pr.light), (true, "Claro", pr.light)];
+        overline(p, f, tr!("Aparência e acessibilidade"));
+        label(p, f, tr!("Valem para este aparelho, em qualquer carreira."));
+        body(p, f, tr!("Idioma"));
+        let items = crate::i18n::Lang::ALL.map(|l| (l, l.name(), pr.lang == l));
+        chips(p, f, &items, |lang, _| {
+            Action::Prefs(crate::career::Prefs { lang, ..pr })
+        });
+        body(p, f, tr!("Tema"));
+        let items = [
+            (false, tr!("Escuro"), !pr.light),
+            (true, tr!("Claro"), pr.light),
+        ];
         chips(p, f, &items, |light, _| {
             Action::Prefs(crate::career::Prefs { light, ..pr })
         });
-        body(p, f, "Tamanho da fonte");
+        body(p, f, tr!("Tamanho da fonte"));
         let items = [
-            (90, "Pequena"),
-            (100, "Normal"),
-            (115, "Grande"),
-            (130, "Muito grande"),
+            (90, tr!("Pequena")),
+            (100, tr!("Normal")),
+            (115, tr!("Grande")),
+            (130, tr!("Muito grande")),
         ]
         .map(|(v, n)| (v, n, pr.font_pct == v));
         chips(p, f, &items, |font_pct, _| {
             Action::Prefs(crate::career::Prefs { font_pct, ..pr })
         });
-        body(p, f, "Movimento");
+        body(p, f, tr!("Movimento"));
         let items = [
-            (false, "Normal", !pr.reduce_motion),
+            (false, tr!("Normal"), !pr.reduce_motion),
             (
                 true,
-                "Reduzido (sem confete nem transições)",
+                tr!("Reduzido (sem confete nem transições)"),
                 pr.reduce_motion,
             ),
         ];
@@ -6900,12 +6908,12 @@ fn settings(p: P, g: &Game, f: &Fonts) {
                 ..pr
             })
         });
-        body(p, f, "Som da partida (apito, gol e cartão)");
+        body(p, f, tr!("Som da partida (apito, gol e cartão)"));
         let items = [
-            (0, "Desligado"),
-            (30, "Baixo"),
-            (60, "Médio"),
-            (100, "Alto"),
+            (0, tr!("Desligado")),
+            (30, tr!("Baixo")),
+            (60, tr!("Médio")),
+            (100, tr!("Alto")),
         ]
         .map(|(v, n)| (v, n, pr.volume == v));
         chips(p, f, &items, |volume, _| {
@@ -6915,29 +6923,29 @@ fn settings(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let Some(o) = c.settings() else { return };
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, "Nível de caos");
+        overline(p, f, tr!("Nível de caos"));
         label(
             p,
             f,
-            "Quanto o imprevisível pesa: zebras, lesões e decisões polêmicas.",
+            tr!("Quanto o imprevisível pesa: zebras, lesões e decisões polêmicas."),
         );
         let items: Vec<_> = [
-            (0, "Calmo"),
-            (25, "Baixo"),
-            (50, "Padrão"),
-            (75, "Alto"),
-            (100, "Máximo"),
+            (0, tr!("Calmo")),
+            (25, tr!("Baixo")),
+            (50, tr!("Padrão")),
+            (75, tr!("Alto")),
+            (100, tr!("Máximo")),
         ]
         .into_iter()
         .map(|(v, n)| (v, n, o.caos == v))
         .collect();
         chips(p, f, &items, |v, _| Action::Opt(vec![O::NivelCaos(v)]));
-        overline(p, f, "Autosave");
+        overline(p, f, tr!("Autosave"));
         let items: Vec<_> = [
-            (1, "Todo dia"),
-            (7, "Semanal"),
-            (15, "Quinzenal"),
-            (30, "Mensal"),
+            (1, tr!("Todo dia")),
+            (7, tr!("Semanal")),
+            (15, tr!("Quinzenal")),
+            (30, tr!("Mensal")),
         ]
         .into_iter()
         .map(|(v, n)| (v, n, o.autosave_dias == v))
@@ -6946,15 +6954,15 @@ fn settings(p: P, g: &Game, f: &Fonts) {
         label(
             p,
             f,
-            format!("Seed do mundo: {}", c.session.sim_state().opcoes_fixas.seed),
+            trf!("Seed do mundo: {}", c.session.sim_state().opcoes_fixas.seed),
         );
     });
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, "VAR por competição");
+        overline(p, f, tr!("VAR por competição"));
         label(
             p,
             f,
-            "Só as competições cujo regulamento prevê VAR podem ligá-lo.",
+            tr!("Só as competições cujo regulamento prevê VAR podem ligá-lo."),
         );
         // uma linha por nome: a escolha vale para todas as edicoes
         let mut names: Vec<&str> = Vec::new();
@@ -6972,8 +6980,8 @@ fn settings(p: P, g: &Game, f: &Fonts) {
             p.spawn(spaced(8)).with_children(|p| {
                 body(p, f, v.name.clone());
                 let items = [
-                    (true, "Ligado", v.enabled),
-                    (false, "Desligado", !v.enabled),
+                    (true, tr!("Ligado"), v.enabled),
+                    (false, tr!("Desligado"), !v.enabled),
                 ];
                 chips(p, f, &items, |ativo, _| {
                     Action::Opt(
@@ -6994,17 +7002,19 @@ fn settings(p: P, g: &Game, f: &Fonts) {
             label(
                 p,
                 f,
-                format!("{without} competição(ões) sem VAR no regulamento."),
+                trf!("{} competição(ões) sem VAR no regulamento.", without),
             );
         }
     });
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, "Interrupções e prioridade dos eventos");
+        overline(p, f, tr!("Interrupções e prioridade dos eventos"));
         label(
             p,
             f,
-            "Interrompe: para o avanço automático. Feed: aparece no feed do mundo. \
-             Silencioso: não aparece. Sem escolha, vale o padrão do jogo.",
+            tr!(
+                "Interrompe: para o avanço automático. Feed: aparece no feed do mundo. \
+             Silencioso: não aparece. Sem escolha, vale o padrão do jogo."
+            ),
         );
         for (kind, name) in EVENT_KINDS {
             let set = o
@@ -7019,15 +7029,15 @@ fn settings(p: P, g: &Game, f: &Fonts) {
                 });
             p.spawn(spaced(8)).with_children(|p| {
                 p.spawn(row(8)).with_children(|p| {
-                    body(p, f, name);
+                    body(p, f, crate::i18n::t(name));
                     if set.is_none() {
-                        label(p, f, "(padrão)");
+                        label(p, f, tr!("(padrão)"));
                     }
                 });
                 let items = [
-                    (EventPriority::Interrompe, "Interrompe", false),
-                    (EventPriority::Feed, "Feed", false),
-                    (EventPriority::Silencioso, "Silencioso", false),
+                    (EventPriority::Interrompe, tr!("Interrompe"), false),
+                    (EventPriority::Feed, tr!("Feed"), false),
+                    (EventPriority::Silencioso, tr!("Silencioso"), false),
                 ]
                 .map(|(v, n, _)| (v, n, set == Some(v)));
                 chips(p, f, &items, |prioridade, _| {
