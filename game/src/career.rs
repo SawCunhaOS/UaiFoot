@@ -453,10 +453,22 @@ pub fn read_pack(name: &str) -> Res<Vec<u8>> {
         .map_err(err)
 }
 
+/// Nome do arquivo de um pack instalado, pelo `pack_id`.
+fn pack_file(id: &str) -> String {
+    format!("{}.uaipack", slug(id).chars().take(60).collect::<String>())
+}
+
+/// Story 17.1: PNGs opcionais de um clube no pack (escudo e camisas 1 a 3).
+#[derive(Clone, Debug, Default)]
+pub struct ClubPngs {
+    pub escudo: Option<Vec<u8>>,
+    pub camisas: Vec<Vec<u8>>,
+}
+
 /// Valida o `.uaipack` (entrada nao confiavel) e o guarda; devolve o nome.
 pub fn install_pack(bytes: &[u8]) -> Res<String> {
     let id = uaifoot_engine::validate_pack(bytes).map_err(err)?.pack_id;
-    let name = format!("{}.uaipack", slug(&id).chars().take(60).collect::<String>());
+    let name = pack_file(&id);
     store().write(&name, bytes).map_err(err)?;
     Ok(name)
 }
@@ -617,6 +629,38 @@ impl Career {
         store()
             .write(&meta_name(&self.slot), meta.to_string().as_bytes())
             .map_err(err)
+    }
+
+    /// Story 17.1: os PNGs do pack do save, pelo nome do clube. Vazio se o
+    /// pack nao esta instalado (o de exemplo nao traz PNG).
+    pub fn pack_pngs(&self) -> std::collections::BTreeMap<String, ClubPngs> {
+        let mut out = std::collections::BTreeMap::new();
+        let id = &self.session.sim_state().opcoes_fixas.pack_id;
+        let Some(files) = store()
+            .read(&pack_file(id), uaifoot_engine::MAX_PACK_BYTES)
+            .ok()
+            .and_then(|b| uaifoot_engine::unpack_pack(&b).ok())
+        else {
+            return out;
+        };
+        let w = &self.session.sim_state().world;
+        for (_, c) in w.clubes.iter() {
+            let (Some(slug), Ok(nome)) = (&c.origem, w.nomes.get(c.nome)) else {
+                continue;
+            };
+            let s = slug.as_str();
+            let png = |path: String| files.get(&path).cloned();
+            let pngs = ClubPngs {
+                escudo: png(format!("assets/escudos/{s}.png")),
+                camisas: (1..=3)
+                    .filter_map(|n| png(format!("assets/camisas/{s}-{n}.png")))
+                    .collect(),
+            };
+            if pngs.escudo.is_some() || !pngs.camisas.is_empty() {
+                out.insert(nome.to_owned(), pngs);
+            }
+        }
+        out
     }
 
     pub fn home(&self) -> HomeView {

@@ -42,6 +42,7 @@ fn buttons(g: &Game) -> Vec<Action> {
         display: default(),
         mono: default(),
         icons: default(),
+        ..default()
     };
     Commands::new(&mut queue, &world)
         .spawn(Node::default())
