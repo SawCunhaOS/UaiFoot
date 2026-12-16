@@ -120,6 +120,9 @@ pub struct GameSession {
     /// O ultimo dia jogado ao vivo, ja encerrado, para o pos-jogo; fora do
     /// `SimState` e descartado no proximo avanco.
     ultimo_dia: Option<Box<DiaAberto>>,
+    /// A confianca `[torcida, diretoria]` do usuario antes de fechar o
+    /// `ultimo_dia`: o pos-jogo mostra a diferenca. Fora do `SimState`.
+    confianca_antes: Option<[u8; 2]>,
 }
 
 impl GameSession {
@@ -130,6 +133,7 @@ impl GameSession {
             state,
             log,
             ultimo_dia: None,
+            confianca_antes: None,
         }
     }
 
@@ -156,6 +160,12 @@ impl GameSession {
     /// avanco.
     pub fn dia_encerrado(&self) -> Option<&DiaAberto> {
         self.ultimo_dia.as_deref()
+    }
+
+    /// A confianca `[torcida, diretoria]` do contrato de clube do usuario antes
+    /// do fechamento do [`Self::dia_encerrado`]; `None` sem contrato de clube.
+    pub fn confianca_antes_do_jogo(&self) -> Option<[u8; 2]> {
+        self.confianca_antes
     }
 
     /// O dia aberto enquanto a bola nao rolou: o pre-jogo.
@@ -490,6 +500,7 @@ impl GameSession {
             return Ok(MatchStepOutcome::Pausa { motivo, eventos });
         }
         let base = self.new_base();
+        let confianca = crate::views::partida_extras::confianca_do_usuario(&self.state.world);
         let do_dia = self.no_lugar(&base, Desfazer::Replay, |world| {
             apply(world, gravar)?;
             let mut do_dia = do_dia;
@@ -499,6 +510,7 @@ impl GameSession {
         })?;
         let fim = self.fechar(base, do_dia, stamp, action);
         self.ultimo_dia = final_do_dia;
+        self.confianca_antes = confianca;
         Ok(MatchStepOutcome::Fechado(fim))
     }
 
@@ -1031,6 +1043,7 @@ pub fn load(save_bytes: &[u8]) -> Result<GameSession, EngineError> {
         state: save.state,
         log: save.log,
         ultimo_dia: None,
+        confianca_antes: None,
     })
 }
 

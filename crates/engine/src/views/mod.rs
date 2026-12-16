@@ -12,6 +12,7 @@ pub mod inbox;
 pub mod match_live;
 pub mod mercado;
 pub mod national;
+pub mod partida_extras;
 pub mod player;
 pub mod records;
 pub mod squad;
