@@ -276,7 +276,9 @@ fn pais_sem_clubes_e_recusado() -> TestResult {
         paises_ativos: vec![pais(&pack, "Iberia")?, NationId(999)],
         grupos_desligados: Vec::new(),
     };
-    assert!(jogo(&pack, &recorte).is_err());
+    assert!(
+        matches!(jogo(&pack, &recorte), Err(e) if e.to_string().contains("pais ativo fora do pack"))
+    );
     Ok(())
 }
 

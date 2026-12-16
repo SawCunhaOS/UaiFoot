@@ -450,7 +450,13 @@ mod tests {
         assert!(w.jogadores.get(velho)?.aposentado);
         assert!(!w.mercado.livres.contains(&velho));
         assert!(
-            w.jogadores.get(PlayerId(1_000)).is_err(),
+            matches!(
+                w.jogadores.get(PlayerId(1_000)),
+                Err(crate::CoreError::NotFound {
+                    kind: "PlayerId",
+                    id: 1_000
+                })
+            ),
             "ninguém repõe o livre"
         );
         assert!(w.clubes.get(ClubId(1))?.juniores.contains(&junior));

@@ -241,6 +241,9 @@ mod tests {
             Err(FichaError::IdadeInvalida { idade: 17 })
         );
         f.idade = 81;
-        assert!(validar_ficha(&f, &r).is_err());
+        assert!(matches!(
+            validar_ficha(&f, &r),
+            Err(FichaError::IdadeInvalida { idade: 81 })
+        ));
     }
 }

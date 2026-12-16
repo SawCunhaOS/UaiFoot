@@ -335,7 +335,12 @@ fn reference_session_matches_a_run_without_save_load() -> TestResult {
         ..spec.clone()
     };
     assert_ne!(hash, run_reference_session(&pack, &other_seed)?);
-    assert!(run_reference_session(b"lixo", &spec).is_err());
+    assert!(matches!(
+        run_reference_session(b"lixo", &spec),
+        Err(uaifoot_engine::EngineError::Pack(
+            uaifoot_pack::PackError::Archive { .. }
+        ))
+    ));
     Ok(())
 }
 
@@ -851,7 +856,12 @@ fn a_failed_day_leaves_the_state_untouched() -> TestResult {
     let before = session.sim_state().clone();
     let log = session.replay_entries().to_vec();
     assert_eq!(log.len(), 1);
-    assert!(session.advance().is_err());
+    assert!(matches!(
+        session.advance(),
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_engine::CoreError::DateOutOfRange
+        ))
+    ));
     assert_eq!(session.sim_state(), &before);
     assert_eq!(session.replay_entries(), log);
     Ok(())
@@ -1294,7 +1304,15 @@ fn player_view_shows_only_the_potential_band_of_juniors() -> TestResult {
     assert_eq!(view.atributos, player.atributos);
     assert_eq!(view.posicoes, player.posicoes);
     assert_eq!(view.estado, player.estado);
-    assert!(player_view(&world, PlayerId(u32::MAX)).is_err());
+    assert!(matches!(
+        player_view(&world, PlayerId(u32::MAX)),
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_engine::CoreError::NotFound {
+                kind: "PlayerId",
+                ..
+            }
+        ))
+    ));
     Ok(())
 }
 
@@ -2472,7 +2490,13 @@ fn half_time_interventions_and_the_stoppage_limit_replay() -> TestResult {
         }
         s.match_step(MatchStepUntil::Minutes(5))?;
         let antes = s.content_hash()?;
-        assert!(troca(&mut s).is_err(), "sem paradas");
+        assert!(
+            matches!(
+                troca(&mut s),
+                Err(e) if e.to_string().contains("limite_atingido")
+            ),
+            "sem paradas"
+        );
         assert_eq!(s.content_hash()?, antes);
         // ate o intervalo, sem passar de um tempo de passos
         for passo in 0.. {

@@ -318,7 +318,9 @@ fn fixed_dates_conflict_and_chained_stages_wait_for_their_origin() -> TestResult
 
     // amistoso no mesmo dia do jogo marcado
     let amistoso = (Date::new(2027, 1, 5)?, ["c000", "c009"]);
-    assert!(agendar(&calendario, [&a, &b], [amistoso], 2027).is_err());
+    assert!(
+        matches!(agendar(&calendario, [&a, &b], [amistoso], 2027), Err(CalendarError::NoAvailableSlot { competition, round: 1, .. }) if competition == "a")
+    );
 
     // duas datas fixas no mesmo dia para os mesmos clubes
     let mut c = a.clone();
@@ -522,6 +524,8 @@ fn continental_cups_fill_the_reserved_dates() -> TestResult {
     )];
     domestica.participantes = clubes(0, 4);
     defs[0] = domestica;
-    assert!(montar(&calendario, &defs, 2027).is_err());
+    assert!(
+        matches!(montar(&calendario, &defs, 2027), Err(CalendarError::NoAvailableSlot { competition, .. }) if competition == "libertadores")
+    );
     Ok(())
 }

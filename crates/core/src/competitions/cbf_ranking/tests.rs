@@ -139,7 +139,12 @@ fn sem_calculo_no_calendario_o_ranking_do_pack_permanece() -> R {
             .iter()
             .any(|c| matches!(c, Command::SetCbfRanking(_)))
     );
-    assert!(apply(&mut w, Command::SetCbfRanking(Vec::new())).is_err());
+    assert!(matches!(
+        apply(&mut w, Command::SetCbfRanking(Vec::new())),
+        Err(crate::CoreError::InvalidCompetition {
+            motivo: "o calendario nao calcula o ranking"
+        })
+    ));
     virar(&mut w)?;
     assert_eq!(participantes(&w, "vagas")?, [1, 0]);
     Ok(())

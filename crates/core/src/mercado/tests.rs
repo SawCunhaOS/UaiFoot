@@ -76,7 +76,12 @@ fn closed_window_only_allows_free_agents_and_pre_contracts() -> Result<(), CoreE
         .ok_or(CoreError::InvalidRange)?;
     w.data = Date::new(2027, 5, 10)?;
     assert!(!ofertas::janela_aberta(&w, w.data));
-    assert!(ofertas::validar_contratacao(&w, outro, alvo, false).is_err());
+    assert!(matches!(
+        ofertas::validar_contratacao(&w, outro, alvo, false),
+        Err(crate::CoreError::AcaoInvalida {
+            motivo: "janela fechada: só atletas sem contrato"
+        })
+    ));
     assert!(ofertas::validar_contratacao(&w, outro, alvo, true).is_ok());
     w.data = Date::new(2027, 7, 1)?;
     assert!(ofertas::janela_aberta(&w, w.data));
@@ -85,5 +90,59 @@ fn closed_window_only_allows_free_agents_and_pre_contracts() -> Result<(), CoreE
         ofertas::proxima_janela(&w, Date::new(2027, 9, 1)?),
         Date::new(2028, 1, 5)?
     );
+    Ok(())
+}
+
+/// `leilao::proximo_lance` (achado 5 da revisão de testes): sem lance, é o
+/// mínimo; com lance, é o líder mais o passo (ao menos 100), igual à conta
+/// exata sempre que ela cabe em `i64` e saturada quando não cabe.
+#[test]
+fn proximo_lance_e_a_conta_exata_ou_satura() -> Result<(), CoreError> {
+    use proptest::prelude::*;
+    use proptest::strategy::ValueTree;
+    use proptest::test_runner::TestRunner;
+
+    use super::leilao::Leilao;
+    use crate::ClubId;
+
+    // um mundo só para todos os casos (montar um por caso é caro): só o
+    // `leilao_incremento_bps` muda; por isso o laço à mão, sem `proptest!`
+    let mut w = world()?;
+    let valor = prop_oneof![0i64..1_000_000_000_000, any::<i64>(), Just(i64::MAX)];
+    let caso = (valor.clone(), proptest::option::of(valor), any::<u16>());
+    let mut runner = TestRunner::deterministic();
+    for _ in 0..1_024 {
+        let (minimo, lider, bps) = caso
+            .new_tree(&mut runner)
+            .map_err(|_| CoreError::InvalidRange)?
+            .current();
+        for r in w.regras.values_mut() {
+            r.mercado.leilao_incremento_bps = bps;
+        }
+        let l = Leilao {
+            id: 1,
+            jogador: PlayerId(1),
+            vendedor: ClubId(1),
+            lance_minimo: Money(minimo),
+            lider: lider.map(|v| (ClubId(2), Money(v))),
+            prazo: w.data,
+        };
+        let lance = l.proximo_lance(&w).0;
+        let produto = i128::from(minimo) * i128::from(bps);
+        let exato = lider.map_or(i128::from(minimo), |v| {
+            i128::from(v) + (produto / 10_000).max(100)
+        });
+        let caso = format!("minimo {minimo}, lider {lider:?}, bps {bps}");
+        if i64::try_from(produto).is_ok()
+            && let Ok(e) = i64::try_from(exato)
+        {
+            assert_eq!(lance, e, "{caso}");
+        }
+        if let Some(v) = lider {
+            assert!(lance > v || lance == i64::MAX, "{caso}");
+        } else {
+            assert_eq!(lance, minimo, "{caso}");
+        }
+    }
     Ok(())
 }

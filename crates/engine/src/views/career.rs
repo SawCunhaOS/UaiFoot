@@ -1554,7 +1554,14 @@ mod tests {
                     orcamento: MoneyCents(orcamento),
                 },
             );
-            assert!(r.is_err());
+            assert!(matches!(
+                r,
+                Err(crate::EngineError::Core(
+                    uaifoot_core::CoreError::NegociacaoInvalida {
+                        motivo: "valores fora da faixa"
+                    }
+                ))
+            ));
         }
         assert!(s.sim_state().world.comandos_do_usuario.is_empty());
         Ok(())
@@ -1568,16 +1575,27 @@ mod tests {
         s.advance()?;
         let v = offers_view(Some(s.sim_state()))?;
         // um id que nao e proposta de clube (nao existe) e escolher clube em carreira
-        assert!(
-            apply_user_command_dto(&mut s, UserCommandDto::AceitarProposta { item_id: 9_999 })
-                .is_err()
-        );
-        assert!(
-            apply_user_command_dto(&mut s, UserCommandDto::RecusarProposta { item_id: 9_999 })
-                .is_err()
-        );
+        assert!(matches!(
+            apply_user_command_dto(&mut s, UserCommandDto::AceitarProposta { item_id: 9_999 }),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::InboxRespostaInvalida { item: 9_999 }
+            ))
+        ));
+        assert!(matches!(
+            apply_user_command_dto(&mut s, UserCommandDto::RecusarProposta { item_id: 9_999 }),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::InboxRespostaInvalida { item: 9_999 }
+            ))
+        ));
         let club_id = v.offers[0].club.id;
-        assert!(apply_user_command_dto(&mut s, UserCommandDto::EscolherClube { club_id }).is_err());
+        assert!(matches!(
+            apply_user_command_dto(&mut s, UserCommandDto::EscolherClube { club_id }),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::EscolhaClubeInvalida {
+                    motivo: "so no modo livre"
+                }
+            ))
+        ));
         assert!(s.sim_state().world.comandos_do_usuario.is_empty());
         Ok(())
     }
@@ -1588,7 +1606,10 @@ mod tests {
         let s = jogo(crate::dto::ModoJogoDto::Livre)?;
         let mut st = s.sim_state().clone();
         st.world.regras.clear();
-        assert!(offers_view(Some(&st)).is_err());
+        assert!(matches!(
+            offers_view(Some(&st)),
+            Err(uaifoot_core::CoreError::UnknownRuleSet(_))
+        ));
         Ok(())
     }
 }

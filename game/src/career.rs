@@ -1703,7 +1703,9 @@ mod side_tests {
         let antes = std::fs::read_dir(base.join("teams")).map_err(err)?.count();
 
         // pasta errada: recusa antes de rodar
-        assert!(import_brasfoot_com(&exe, root, false).is_err());
+        assert!(
+            matches!(import_brasfoot_com(&exe, root, false), Err(e) if e.contains("não parece a base do Brasfoot"))
+        );
         let (msg, nome) = import_brasfoot_com(&exe, &base, false)?;
         assert!(msg.contains("5 arquivo(s) ignorado(s)"), "{msg}");
         assert!(installed_packs().contains(&nome));
@@ -1781,7 +1783,7 @@ mod side_tests {
         s.write("x.uaifoot", b"isto nao e um save").map_err(err)?;
         let r = read_save(&s, "x.uaifoot");
         let _ = std::fs::remove_dir_all(&dir);
-        assert!(r.is_err());
+        assert!(matches!(r, Err(e) if e.contains("nao e um save .uaifoot")));
         let (ok, bad) = import_files(vec![("x.uaifoot".into(), b"lixo".to_vec())]);
         assert!(ok.is_empty() && bad.len() == 1);
         Ok(())

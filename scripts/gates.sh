@@ -76,6 +76,9 @@ step "fmt"                cargo fmt --all -- --check
 step "fmt game"           cargo fmt --manifest-path game/Cargo.toml --check
 step "clippy"             cargo clippy --workspace --exclude uaifoot-web --all-targets -- -D warnings
 step "test"               cargo test --workspace --exclude uaifoot-web
+# no workspace a feature `parallel` do core fica unificada: o ramo sequencial
+# (o do wasm) so e testado com o core sozinho, como no CI
+step "test core seq"      cargo test -p uaifoot-core
 step "clippy game"        cargo clippy --manifest-path game/Cargo.toml --all-targets -- -D warnings
 step "test game"          cargo test --manifest-path game/Cargo.toml
 

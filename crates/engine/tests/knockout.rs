@@ -160,7 +160,12 @@ fn knockout_plays_every_round_up_to_the_champion() -> TestResult {
     let decisao = &view.rodadas[2][0];
     assert!(decisao.agregado.is_some() && decisao.vencedor.is_some());
     assert!(decisao.nomes.iter().all(|n| !n.starts_with('#')));
-    assert!(league_table_view(session.sim_state(), FASE).is_err());
+    assert!(matches!(
+        league_table_view(session.sim_state(), FASE),
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_core::CoreError::NotFound { kind: "Liga", .. }
+        ))
+    ));
 
     // o ano seguinte abre uma chave nova
     advance(&mut session, 365)?;
@@ -247,12 +252,22 @@ fn apply_refuses_incoherent_bracket_commands() -> TestResult {
     let mut aberto = before.clone();
     aberto.chaves.get_mut(&FASE).ok_or("sem chave")?.rodadas[0][0].vencedor = None;
     let mut world = aberto.clone();
-    assert!(apply(&mut world, avancar(perdedor)).is_err());
+    assert!(matches!(
+        apply(&mut world, avancar(perdedor)),
+        Err(uaifoot_core::CoreError::InvalidBracket {
+            motivo: "o vencedor difere do apurado nas partidas"
+        })
+    ));
     assert_eq!(world, aberto);
     apply(&mut world, avancar(vencedor))?;
     assert_eq!(world, before);
     // duas vezes
-    assert!(apply(&mut world, avancar(vencedor)).is_err());
+    assert!(matches!(
+        apply(&mut world, avancar(vencedor)),
+        Err(uaifoot_core::CoreError::InvalidBracket {
+            motivo: "a partida nao decide um confronto aberto"
+        })
+    ));
 
     let rodada = |temporada, clubes, confrontos| Command::AbrirRodada {
         fase: FASE,

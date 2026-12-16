@@ -142,9 +142,14 @@ fn only_accepted_inputs_are_logged_and_a_failed_autosave_keeps_them() -> TestRes
     let (_, mut session) = session_after_autosave()?;
     let before = session.save()?;
     let refused = OpcaoAjustavel::AutosaveDias(0);
-    assert!(session.send(UserCommand::DefinirOpcao(refused)).is_err());
+    assert!(matches!(
+        session.send(UserCommand::DefinirOpcao(refused)),
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_engine::CoreError::InvalidOptionValue
+        ))
+    ));
     let failed = session.autosave(|_| Err::<(), Box<dyn Error>>("disco cheio".into()));
-    assert!(failed.is_err());
+    assert!(matches!(failed, Err(e) if e.to_string() == "disco cheio"));
     assert_eq!(session.save()?, before);
     session.autosave(|_| Ok::<(), Box<dyn Error>>(()))?;
     assert!(session.replay_entries().is_empty());

@@ -391,7 +391,14 @@ mod tests {
         let mover = |s: &mut crate::GameSession, player_id, cell| {
             apply_user_command_dto(s, UserCommandDto::DefinirEscalacao { player_id, cell })
         };
-        assert!(mover(&mut session, 0, None).is_err());
+        assert!(matches!(
+            mover(&mut session, 0, None),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::AcaoInvalida {
+                    motivo: "sem clube"
+                }
+            ))
+        ));
         apply_user_command_dto(&mut session, UserCommandDto::EscolherClube { club_id: 0 })?;
         session.advance()?;
 
@@ -514,7 +521,12 @@ mod tests {
             bloqueio.and_then(|p| p.block),
             Some(BlockReasonDto::Suspenso { jogos: 2 })
         );
-        assert!(mover_titular(&world, clube, id, destino).is_err());
+        assert!(matches!(
+            mover_titular(&world, clube, id, destino),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::PlayerIneligible { .. }
+            ))
+        ));
         Ok(())
     }
 
@@ -650,12 +662,21 @@ mod tests {
             posture: PostureDto::Ofensiva,
         };
         apply_user_command_dto(&mut session, UserCommandDto::DefinirTatica { change })?;
-        for ruim in [
-            &b"{}"[..],
-            b"lixo",
-            &vec![b' '; crate::MAX_TATICA_BYTES + 1],
+        for (ruim, motivo) in [
+            (&b"{}"[..], "missing field `versao`"),
+            (b"lixo", "expected value"),
+            (
+                &vec![b' '; crate::MAX_TATICA_BYTES + 1],
+                "arquivo grande demais",
+            ),
         ] {
-            assert!(crate::importar_tatica(&mut session, ruim).is_err());
+            assert!(
+                matches!(
+                    crate::importar_tatica(&mut session, ruim),
+                    Err(crate::EngineError::TaticaInvalida(m)) if m.contains(motivo)
+                ),
+                "{motivo}"
+            );
         }
         assert_eq!(postura(&session)?, PostureDto::Ofensiva);
         let fila = session.sim_state().world.comandos_do_usuario.len();

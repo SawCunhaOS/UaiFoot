@@ -107,8 +107,9 @@ fn a_low_bid_is_refused_and_the_window_and_budget_are_checked() -> TestResult {
             .values()
             .any(|a| matches!(a, Assunto::Aviso { .. }))
     );
-    // orçamento estourado é recusado na entrada
-    let mut j = jogo()?;
+    // orçamento estourado é recusado na entrada (com a janela aberta: fechada,
+    // a recusa viria da janela e não provaria o orçamento)
+    let mut j = mercado_aberto()?;
     let r = j.send(UserCommand::Mercado(PedidoMercado::Propor {
         jogador: alvo,
         tipo: TipoOferta::Compra,
@@ -117,7 +118,14 @@ fn a_low_bid_is_refused_and_the_window_and_budget_are_checked() -> TestResult {
         revenda_bps: 0,
         bonus: Money::ZERO,
     }));
-    assert!(r.is_err());
+    assert!(matches!(
+        r,
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "acima do orçamento de reforços"
+            }
+        ))
+    ));
     Ok(())
 }
 
@@ -136,11 +144,14 @@ fn pre_contract_only_in_the_last_months_and_the_player_arrives_at_the_end() -> T
             bonus: Money::ZERO,
         })
     };
-    assert!(
-        GameSession::from_sim_state(st.clone())
-            .send(pedido(alvo))
-            .is_err()
-    );
+    assert!(matches!(
+        GameSession::from_sim_state(st.clone()).send(pedido(alvo)),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "pré-contrato só nos últimos 6 meses de contrato"
+            }
+        ))
+    ));
     let fim = st.world.data.add_days(60)?;
     st.world
         .mercado
@@ -390,13 +401,17 @@ fn auto_renewal_under_the_ceiling_and_a_fine_for_a_suspended_player() -> TestRes
     let w = &s.sim_state().world;
     let teto = multa_possivel(w, multado).ok_or("não pode multar")?;
     // acima do teto a fila recusa
-    assert!(
+    assert!(matches!(
         s.send(UserCommand::Mercado(PedidoMercado::Multar {
             jogador: multado,
             valor: Money(teto.0 + 1),
-        }))
-        .is_err()
-    );
+        })),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "multa acima do teto do salário"
+            }
+        ))
+    ));
     s.send(UserCommand::Mercado(PedidoMercado::Multar {
         jogador: multado,
         valor: teto,
@@ -431,19 +446,34 @@ fn fr62_retiring_a_veteran_boosts_the_successor_and_makes_a_coach() -> TestResul
     let s = mercado_aberto()?;
     let mut st = s.sim_state().clone();
     let elenco = st.world.clubes.get(ClubId(0))?.profissionais.clone();
-    let (velho, jovem) = (elenco[0], elenco[1]);
+    let (velho, jovem, maduro) = (elenco[0], elenco[1], elenco[2]);
     let hoje = st.world.data;
     let nascido = |anos: u8| uaifoot_core::Date::new(hoje.year() - i32::from(anos) - 1, 1, 1);
     st.world.jogadores.get_mut(velho)?.nascimento = nascido(IDADE_APOSENTAR)?;
     st.world.jogadores.get_mut(jovem)?.nascimento = nascido(IDADE_SUCESSOR - 3)?;
     st.world.jogadores.get_mut(jovem)?.estado.moral = 50;
+    st.world.jogadores.get_mut(maduro)?.nascimento = nascido(IDADE_SUCESSOR + 1)?;
     let tecnicos = st.world.tecnicos.len();
     let mut s = GameSession::from_sim_state(st);
-    // o jovem nao se aposenta, e o veterano nao sucede ninguem
+    // o jovem nao se aposenta, e quem passou da idade de sucessor nao sucede
     let pedido =
         |jogador, sucessor| UserCommand::Mercado(PedidoMercado::Aposentar { jogador, sucessor });
-    assert!(s.send(pedido(jovem, None)).is_err());
-    assert!(s.send(pedido(jovem, Some(velho))).is_err());
+    assert!(matches!(
+        s.send(pedido(jovem, None)),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "o atleta ainda não tem idade para se aposentar"
+            }
+        ))
+    ));
+    assert!(matches!(
+        s.send(pedido(velho, Some(maduro))),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "o sucessor precisa ser jovem"
+            }
+        ))
+    ));
     s.send(pedido(velho, Some(jovem)))?;
     dia(&mut s)?;
     let w = &s.sim_state().world;
@@ -483,7 +513,14 @@ fn story_19_1_the_highest_bid_at_the_deadline_wins_the_auction() -> TestResult {
     let mut s = GameSession::from_sim_state(st);
     let lance = |valor| UserCommand::Mercado(PedidoMercado::Lance { leilao: 0, valor });
     // abaixo do mínimo e proposta direta pelo atleta em leilão: recusados
-    assert!(s.send(lance(Money(999_999))).is_err());
+    assert!(matches!(
+        s.send(lance(Money(999_999))),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "lance abaixo do mínimo"
+            }
+        ))
+    ));
     let propor = PedidoMercado::Propor {
         jogador: alvo,
         tipo: TipoOferta::Compra,
@@ -492,7 +529,14 @@ fn story_19_1_the_highest_bid_at_the_deadline_wins_the_auction() -> TestResult {
         revenda_bps: 0,
         bonus: Money::ZERO,
     };
-    assert!(s.send(UserCommand::Mercado(propor)).is_err());
+    assert!(matches!(
+        s.send(UserCommand::Mercado(propor)),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "já há negociação por este atleta"
+            }
+        ))
+    ));
     s.send(lance(Money(1_000_000)))?;
     dia(&mut s)?;
     let w = &s.sim_state().world;
@@ -501,7 +545,14 @@ fn story_19_1_the_highest_bid_at_the_deadline_wins_the_auction() -> TestResult {
         Some((ClubId(0), Money(1_000_000)))
     );
     // quem lidera não cobre o próprio lance
-    assert!(s.send(lance(Money(5_000_000))).is_err());
+    assert!(matches!(
+        s.send(lance(Money(5_000_000))),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "seu lance já lidera"
+            }
+        ))
+    ));
     for _ in 0..3 {
         dia(&mut s)?;
     }
@@ -584,8 +635,22 @@ fn story_19_2_the_yearly_tryout_brings_youngsters_to_the_academy() -> TestResult
     let juniores = w.clubes.get(ClubId(0))?.juniores.len();
     // índice repetido ou fora da lista é recusado
     let pedido = |v: Vec<u8>| UserCommand::Mercado(PedidoMercado::Peneira { escolhidos: v });
-    assert!(s.send(pedido(vec![0, 0])).is_err());
-    assert!(s.send(pedido(vec![9])).is_err());
+    assert!(matches!(
+        s.send(pedido(vec![0, 0])),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "candidato inválido"
+            }
+        ))
+    ));
+    assert!(matches!(
+        s.send(pedido(vec![9])),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "candidato inválido"
+            }
+        ))
+    ));
     s.send(pedido(vec![1]))?;
     dia(&mut s)?;
     let w = &s.sim_state().world;

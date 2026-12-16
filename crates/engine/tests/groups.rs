@@ -185,7 +185,15 @@ fn competition_sheet_shows_the_open_phases_in_order() -> TestResult {
     let v = competition_sheet_view(session.sim_state(), CompetitionId(0))?;
     assert!(v.fases.len() >= 2, "{:?}", v.fases);
     assert!(matches!(v.fases[0], PhaseSheetView::Grupos(_)));
-    assert!(competition_sheet_view(session.sim_state(), CompetitionId(u32::MAX)).is_err());
+    assert!(matches!(
+        competition_sheet_view(session.sim_state(), CompetitionId(u32::MAX)),
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_core::CoreError::NotFound {
+                kind: "CompetitionId",
+                ..
+            }
+        ))
+    ));
     Ok(())
 }
 
@@ -258,7 +266,12 @@ fn chained_stages_open_in_order_and_zero_or_carry_points() -> TestResult {
 
     advance(&mut session, 2)?;
     let tabelas = group_tables_view(session.sim_state(), fase(0, 0))?;
-    assert!(league_table_view(session.sim_state(), fase(0, 0)).is_err());
+    assert!(matches!(
+        league_table_view(session.sim_state(), fase(0, 0)),
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_core::CoreError::NotFound { kind: "Liga", .. }
+        ))
+    ));
     assert!(
         tabelas
             .grupos

@@ -128,7 +128,7 @@ mod tests {
         s.write("a.uaifoot", b"um")?;
         s.write("a.uaifoot", b"dois")?;
         assert_eq!(s.read("a.uaifoot", 10)?, b"dois");
-        assert!(s.read("a.uaifoot", 3).is_err());
+        assert!(matches!(s.read("a.uaifoot", 3), Err(e) if e.kind() == io::ErrorKind::InvalidData));
         assert!(s.exists("a.uaifoot") && !s.exists("b.uaifoot"));
         let names: Vec<_> = s.list().into_iter().map(|(n, _)| n).collect();
         assert_eq!(names, ["a.uaifoot"]);

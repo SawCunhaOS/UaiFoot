@@ -566,11 +566,25 @@ mod tests {
     #[test]
     fn recusa_pack_malformado_ou_grande() -> R {
         let (bytes, _) = build_pack(&crate::tests::sample_files()?)?;
-        assert!(PackEditor::open(&bytes[..bytes.len() / 2]).is_err());
-        assert!(PackEditor::open(b"lixo").is_err());
+        assert!(matches!(
+            PackEditor::open(&bytes[..bytes.len() / 2]),
+            Err(crate::EngineError::Pack(uaifoot_pack::PackError::Archive {
+                motivo: "conteudo truncado",
+                ..
+            }))
+        ));
+        assert!(matches!(
+            PackEditor::open(b"lixo"),
+            Err(crate::EngineError::Pack(uaifoot_pack::PackError::Archive {
+                motivo: "arquivo truncado",
+                ..
+            }))
+        ));
         let mut files = crate::tests::sample_files()?;
         files.insert("clubes/monte-farol.json".into(), b"{".to_vec());
-        assert!(build_pack(&files).is_err());
+        assert!(
+            matches!(build_pack(&files), Err(crate::EngineError::Pack(uaifoot_pack::PackError::Parse { caminho, .. })) if caminho == "clubes/monte-farol.json")
+        );
         // Cabeçalho que declara 8 GiB, com checksum válido: o editor tem de
         // recusar pelo teto, sem alocar um buffer do tamanho do teto (1 GB).
         let mut bomba = uaifoot_pack::archive::write(&[("a".to_owned(), vec![])].into())?;
@@ -620,7 +634,9 @@ mod tests {
         };
         ed.edit(edit(j.clone()))?;
         assert!(ed.problema().is_some_and(|e| e.contains(&id)));
-        assert!(ed.exportar().is_err());
+        assert!(
+            matches!(ed.exportar(), Err(crate::EngineError::Pack(uaifoot_pack::PackError::InvalidPlayer { campo, .. })) if campo == "atributos.tecnicos.passe")
+        );
         j.atributos.tecnicos.passe = 50;
         // 3 caracteristicas: o maximo e 2
         let catalogo = ed.caracteristicas();
@@ -635,7 +651,9 @@ mod tests {
         let fantasma = PackEdit::RemoverJogador {
             id: "nao-existe".into(),
         };
-        assert!(ed.edit(fantasma).is_err());
+        assert!(
+            matches!(ed.edit(fantasma), Err(crate::EngineError::NotFound(id)) if id == "nao-existe")
+        );
         Ok(())
     }
 
@@ -660,7 +678,9 @@ mod tests {
             erro.contains("monte-farol") && erro.contains("GOL"),
             "{erro}"
         );
-        assert!(ed.exportar().is_err());
+        assert!(
+            matches!(ed.exportar(), Err(crate::EngineError::Pack(uaifoot_pack::PackError::InvalidSquadComposition { clube, .. })) if clube == "monte-farol")
+        );
         Ok(())
     }
 
@@ -687,7 +707,9 @@ mod tests {
         };
         assert_eq!(ed.edit(novo("Zé Gol"))?, "jog-ze-gol");
         assert_eq!(ed.edit(novo("Ze Gol"))?, "jog-ze-gol-2");
-        assert!(ed.edit(novo("  ")).is_err());
+        assert!(
+            matches!(ed.edit(novo("  ")), Err(crate::EngineError::InvalidState(m)) if m.contains("ao menos uma letra"))
+        );
         assert_eq!(ed.problema(), None);
         let (_, j, _) = ed.jogador("jog-ze-gol").ok_or("criado")?;
         assert_eq!(natural(j), Some(Position::Ca));
@@ -776,7 +798,9 @@ mod tests {
     #[test]
     fn slug_estavel_sem_acento_e_sem_colisao() -> R {
         assert_eq!(slug("  São João  da Barra! ")?, "sao-joao-da-barra");
-        assert!(slug("!!!").is_err());
+        assert!(
+            matches!(slug("!!!"), Err(crate::EngineError::InvalidState(m)) if m.contains("ao menos uma letra"))
+        );
         assert_eq!(livre("a", |x| x == "a" || x == "a-2"), "a-3");
         Ok(())
     }

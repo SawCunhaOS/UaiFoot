@@ -849,3 +849,33 @@ fn the_goalkeeper_is_never_marked() -> TestResult {
     }
     Ok(())
 }
+
+proptest::proptest! {
+    /// `aplicar_dificuldade` (achado 4 da revisão de testes): o padrão não muda
+    /// nada, e qualquer preset grava os multiplicadores sem pânico e sem zerar
+    /// a espera da IA de quem tinha espera.
+    #[test]
+    fn aplicar_dificuldade_padrao_e_neutro_e_nada_estoura(
+        derrota in proptest::prelude::any::<i32>(),
+        vitoria in proptest::prelude::any::<i32>(),
+        espera in proptest::prelude::any::<u8>(),
+        bps in proptest::prelude::any::<[u16; 4]>(),
+    ) {
+        let mut r = regras();
+        r.carreira.confianca.derrota_diretoria = derrota;
+        r.carreira.confianca.vitoria_diretoria = vitoria;
+        r.carreira.ia.espera_proposta_dias = espera;
+        let mut neutro = r.clone();
+        neutro.aplicar_dificuldade(uaifoot_rules::Dificuldade::default());
+        proptest::prop_assert_eq!(&neutro, &r);
+        let d = uaifoot_rules::Dificuldade {
+            fadiga_bps: bps[0],
+            lesao_bps: bps[1],
+            ia_mercado_bps: bps[2],
+            diretoria_bps: bps[3],
+        };
+        r.aplicar_dificuldade(d);
+        proptest::prop_assert_eq!(r.dificuldade, d);
+        proptest::prop_assert!(r.carreira.ia.espera_proposta_dias >= espera.min(1));
+    }
+}

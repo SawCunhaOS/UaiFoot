@@ -1146,9 +1146,21 @@ fn portable_tactic_round_trips_and_falls_back_to_the_squad() -> TestResult {
 
     let mut ruim = t.clone();
     ruim.formacao = FormationId("9-0-1".into());
-    assert!(aplicar_tatica_portavel(&world, CASA, &regras, &ruim).is_err());
+    assert!(matches!(
+        aplicar_tatica_portavel(&world, CASA, &regras, &ruim),
+        Err(crate::CoreError::InvalidLineup {
+            motivo: "formacao desconhecida",
+            ..
+        })
+    ));
     let mut ruim = t;
     ruim.lugares.pop();
-    assert!(aplicar_tatica_portavel(&world, CASA, &regras, &ruim).is_err());
+    assert!(matches!(
+        aplicar_tatica_portavel(&world, CASA, &regras, &ruim),
+        Err(crate::CoreError::InvalidLineup {
+            motivo: "sao 11 titulares",
+            ..
+        })
+    ));
     Ok(())
 }

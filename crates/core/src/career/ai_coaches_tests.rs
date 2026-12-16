@@ -479,7 +479,13 @@ fn criar_tecnico_com_nome_fora_da_tabela_e_erro() -> TestResult {
             entity: NewEntity::Coach(c),
         },
     );
-    assert!(r.is_err());
+    assert!(matches!(
+        r,
+        Err(crate::CoreError::NotFound {
+            kind: "NameId",
+            id: 9_999
+        })
+    ));
     assert_eq!(w.ids.coach, 8);
     Ok(())
 }
