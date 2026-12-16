@@ -6,7 +6,7 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use uaifoot_pack::rules::{Calendario, Confederation, DiaDoAno, HomeRule};
+use uaifoot_pack::rules::{Calendario, Confederation, DiaDoAno, HomeRule, StageDef, ZoneKind};
 use uaifoot_pack::schema::{
     Attributes, Clube, Cores, Estadio, Estado, Familiarity, GoalkeeperAttrs, Jogador, MentalAttrs,
     Pessoa, PhysicalAttrs, Position, Selecao, Setor, TechnicalAttrs, TraitId, Uniforme,
@@ -16,10 +16,12 @@ use uaifoot_pack::{Files, Pack, PackManifest, SCHEMA_VERSION, build};
 use crate::brasfoot::{BfAssetIndex, BfLeagueConfig, BfPlayer, BfTeam, BrasfootDataset};
 use crate::build::copa_continental;
 use crate::competitions::{
-    CLUBES_ESTADUAL, MIN_ESTADUAL, Simplified, VIRADA_EUROPEIA, definicao, estadual,
-    janela_estadual, janela_europeia, janela_nacional, national, renovacoes,
+    Simplified, VIRADA_EUROPEIA, definicao, janela_estadual, janela_europeia, janela_nacional,
 };
 use crate::fallback_png::{generate_jersey_png, generate_shield_png};
+use crate::formulas::{
+    MIN_ESTADUAL, clubes_do_estadual, estadual, formula_real, national, nome_estadual, renovacoes,
+};
 
 const DEFAULT_RULES_PADRAO: &[u8] = include_bytes!("../../../data/mini/regras/padrao.ron");
 const DEFAULT_RULES_JOGADORES: &[u8] = include_bytes!("../../../data/mini/regras/jogadores.ron");
@@ -53,6 +55,11 @@ pub struct ConvertStats {
     pub assets_escudos_mini: usize,
     pub assets_camisas: usize,
     pub assets_generated: usize,
+    /// Frente BF: competicoes com a taca do Brasfoot (`assets/trofeus/`), as
+    /// que ficam com o trofeu padrao do jogo e os bytes das tacas no pack.
+    pub trofeus_brasfoot: usize,
+    pub trofeus_padrao: usize,
+    pub trofeus_bytes: usize,
     pub pack_bytes: usize,
     pub pack_id: String,
     /// Regulamentos do Brasfoot sem equivalente: motivo -> competicoes.
@@ -391,7 +398,9 @@ pub fn convert_to_pack(
             .countries
             .get(&pais_id)
             .is_some_and(|c| temporada_cruza_o_ano(&c.code));
-        let divs: Vec<(String, u16, u16)> = grupo
+        // a ordem final de cada divisao (que decide acesso e rebaixamento)
+        // nao depende das vagas: sai de uma traducao de rascunho
+        let divs: Vec<_> = grupo
             .iter()
             .map(|(_, liga, idxs)| {
                 let base_id = format!("{pais_slug}-div-{}", liga.divisao.max(1));
@@ -400,11 +409,10 @@ pub fn convert_to_pack(
                 } else {
                     liga.n_rebaixados
                 };
-                (
-                    unique_slug(&base_id, &mut used_comp_slugs),
-                    u16::try_from(idxs.len()).unwrap_or(0),
-                    u16::try_from(descem).unwrap_or(0),
-                )
+                let id = unique_slug(&base_id, &mut used_comp_slugs);
+                let n = u16::try_from(idxs.len()).unwrap_or(0);
+                let ordem = national(&id, n, liga, 0, 0, &mut Simplified::new()).ordem;
+                (id, n, u16::try_from(descem).unwrap_or(0), ordem)
             })
             .collect();
         let renovacao = if divs.len() > 1 {
@@ -424,7 +432,7 @@ pub fn convert_to_pack(
         } else {
             None
         };
-        for (k, ((_, liga, idxs), (comp_id, n, _))) in grupo.iter().zip(&divs).enumerate() {
+        for (k, ((_, liga, idxs), (comp_id, n, ..))) in grupo.iter().zip(&divs).enumerate() {
             let (sobem, descem) = match &renovacao {
                 Some(_) => (
                     if k > 0 { divs[k - 1].2 } else { 0 },
@@ -432,7 +440,7 @@ pub fn convert_to_pack(
                 ),
                 None => (0, 0),
             };
-            let fases = national(comp_id, *n, liga, sobem, descem, &mut simplified);
+            let fases = national(comp_id, *n, liga, sobem, descem, &mut simplified).fases;
             let pais = dataset.countries.get(&pais_id);
             let (nome, aviso) = nome_nacional(
                 pais.map_or("", |c| c.code.as_str()),
@@ -466,6 +474,15 @@ pub fn convert_to_pack(
                 *vagas_continentais.entry(conf).or_default() += idxs.len().min(VAGAS_POR_LIGA);
             }
             insert_competition(&mut files, &comp)?;
+            if options.with_assets {
+                let code = pais.map(|c| c.code.to_lowercase()).unwrap_or_default();
+                let d = liga.divisao.max(1);
+                let mut chaves = vec![format!("tr_nacional_{code}_d{d}")];
+                if d == 1 {
+                    chaves.push(format!("tr_nacional_{code}"));
+                }
+                add_trofeu(&mut files, &mut stats, &dataset.assets, comp_id, &chaves)?;
+            }
             comp_ids.push(comp_id.clone());
             stats.competitions += 1;
         }
@@ -477,7 +494,7 @@ pub fn convert_to_pack(
     // todos vem das ligas. Antes das ligas no calendario, como no pack de
     // exemplo.
     let mut continentais = Vec::new();
-    for (conf, base_id, nome) in COPAS_CONTINENTAIS {
+    for (conf, base_id, nome, taca) in COPAS_CONTINENTAIS {
         let vagas = vagas_continentais.get(&conf).copied().unwrap_or(0);
         let Some(n) = [16u16, 8, 4, 2]
             .into_iter()
@@ -488,13 +505,24 @@ pub fn convert_to_pack(
         let id = unique_slug(base_id, &mut used_comp_slugs);
         let comp = copa_continental(&id, nome, conf, n, base_year, HomeRule::BetterSeed);
         insert_competition(&mut files, &comp)?;
+        if options.with_assets {
+            add_trofeu(
+                &mut files,
+                &mut stats,
+                &dataset.assets,
+                &id,
+                &[taca.to_owned()],
+            )?;
+        }
         continentais.push(id);
         stats.competitions += 1;
     }
     comp_ids.splice(0..0, continentais);
 
-    // 4b. Estaduais a partir dos `.ces` (I2): os clubes do estado, do mais
-    // forte ao mais fraco, em divisoes de ate `CLUBES_ESTADUAL`.
+    // 4b. Estaduais a partir dos `.ces` (I2, frente BF): os clubes do
+    // estado, do mais forte ao mais fraco, enchem as divisoes na ordem, cada
+    // uma com os clubes da sua formula; o Brasfoot so monta a divisao com ao
+    // menos 6 clubes sobrando. Acesso e rebaixamento entre as divisoes.
     if let Some(bra) = bra_id {
         for (&sid, st) in &dataset.states {
             let idxs: Vec<usize> = (0..selected_teams.len())
@@ -502,37 +530,81 @@ pub fn convert_to_pack(
                 .collect();
             let uf = st.uf.to_lowercase();
             let mut cursor = 0;
+            let mut divs = Vec::new();
             for div in &st.divisoes {
-                let take = (idxs.len() - cursor).min(CLUBES_ESTADUAL);
-                if take < MIN_ESTADUAL {
+                let sobram = idxs.len() - cursor;
+                if sobram < MIN_ESTADUAL {
                     break;
                 }
                 let d = div.divisao.max(1);
+                let div = &formula_real(&st.uf, div);
+                let take = sobram.min(clubes_do_estadual(div.formula));
                 let base_id = if d == 1 {
                     format!("estadual-{uf}")
                 } else {
                     format!("estadual-{uf}-{d}")
                 };
                 let comp_id = unique_slug(&base_id, &mut used_comp_slugs);
-                let participantes = idxs[cursor..cursor + take]
+                let participantes: Vec<String> = idxs[cursor..cursor + take]
                     .iter()
                     .map(|&i| club_ids[i].clone())
                     .collect();
                 cursor += take;
                 let n = u16::try_from(take).unwrap_or(0);
-                let fases = estadual(&comp_id, n, div, &mut simplified);
-                // a 1a divisao com o nome do pack de exemplo
-                let nome = if d == 1 {
-                    format!("Campeonato Estadual {}", st.uf)
-                } else {
-                    format!("Campeonato Estadual {} - {d}ª Divisão", st.uf)
-                };
-                let mut comp = definicao(&comp_id, nome, base_year, participantes, fases);
+                let divisao = estadual(&comp_id, n, div.formula, div, &mut simplified);
+                divs.push((comp_id, d, participantes, divisao));
+            }
+            let pecas: Vec<_> = divs
+                .iter()
+                .map(|(id, _, p, dv)| {
+                    let n = u16::try_from(p.len()).unwrap_or(0);
+                    let descem = dv
+                        .fases
+                        .first()
+                        .and_then(StageDef::liga)
+                        .and_then(|l| {
+                            l.zonas
+                                .iter()
+                                .find(|z| z.kind == ZoneKind::Relegation)
+                                .map(|z| z.to_pos + 1 - z.from_pos)
+                        })
+                        .unwrap_or(2);
+                    (id.clone(), n, descem, dv.ordem.clone())
+                })
+                .collect();
+            let renovacao = if pecas.len() > 1 {
+                let r = renovacoes(&pecas);
+                if r.is_none() {
+                    for (id, ..) in &pecas {
+                        simplified
+                            .entry(
+                                "acesso e rebaixamento do estadual nao fecham as contas".to_owned(),
+                            )
+                            .or_default()
+                            .push(id.clone());
+                    }
+                }
+                r
+            } else {
+                None
+            };
+            for (k, (comp_id, d, participantes, divisao)) in divs.into_iter().enumerate() {
+                let nome = nome_estadual(&st.uf, d);
+                let mut comp = definicao(&comp_id, nome, base_year, participantes, divisao.fases);
                 if d == 1 {
                     comp.estado = Some(st.uf.clone());
                 }
+                comp.renovacao = renovacao.as_ref().map(|r| r[k].clone());
                 comp.window = Some(janela_estadual(&comp.fases));
                 insert_competition(&mut files, &comp)?;
+                if options.with_assets {
+                    let uf = st.uf.to_lowercase();
+                    let mut chaves = vec![format!("tr_estadual_{uf}_d{d}")];
+                    if d == 1 {
+                        chaves.push(format!("tr_estadual_{uf}"));
+                    }
+                    add_trofeu(&mut files, &mut stats, &dataset.assets, &comp.id, &chaves)?;
+                }
                 comp_ids.push(comp_id);
                 stats.competitions += 1;
             }
@@ -570,22 +642,44 @@ fn insert_competition(files: &mut Files, comp: &uaifoot_pack::rules::Competition
 const VAGAS_POR_LIGA: usize = 4;
 
 /// Story 20.1 (frente M2): a copa continental de cada confederacao no pack
-/// importado, `(confederacao, id, nome)`.
-const COPAS_CONTINENTAIS: [(Confederation, &str, &str); 6] = [
+/// importado, `(confederacao, id, nome, taca do Brasfoot em trofeus/)`.
+const COPAS_CONTINENTAIS: [(Confederation, &str, &str, &str); 6] = [
     (
         Confederation::Uefa,
         "liga-dos-campeoes",
         "Liga dos Campeões",
+        "tr_ligacampeoes",
     ),
-    (Confederation::Conmebol, "libertadores", "Copa Libertadores"),
+    (
+        Confederation::Conmebol,
+        "libertadores",
+        "Copa Libertadores",
+        "tr_libertadores",
+    ),
     (
         Confederation::Concacaf,
         "liga-concacaf",
         "Liga dos Campeões da Concacaf",
+        "tr_ligaconcacaf",
     ),
-    (Confederation::Caf, "liga-caf", "Liga dos Campeões da CAF"),
-    (Confederation::Afc, "liga-afc", "Liga dos Campeões da AFC"),
-    (Confederation::Ofc, "liga-ofc", "Liga dos Campeões da OFC"),
+    (
+        Confederation::Caf,
+        "liga-caf",
+        "Liga dos Campeões da CAF",
+        "tr_ligacaf",
+    ),
+    (
+        Confederation::Afc,
+        "liga-afc",
+        "Liga dos Campeões da AFC",
+        "tr_ligaafc",
+    ),
+    (
+        Confederation::Ofc,
+        "liga-ofc",
+        "Liga dos Campeões da OFC",
+        "tr_ligaofc",
+    ),
 ];
 
 /// Story 20.1: a confederacao de cada sigla de pais do Brasfoot, que a base
@@ -1342,6 +1436,29 @@ fn add_club_assets(
             stats.assets_generated += 1;
         }
     }
+    Ok(())
+}
+
+/// Frente BF: a taca do Brasfoot da competicao `comp_id`, pela primeira das
+/// `chaves` (nomes de `trofeus/` em minusculas) que existir, em
+/// `assets/trofeus/<comp_id>.png`. Sem ela, a competicao fica com o trofeu
+/// padrao do jogo (as tacas genericas do Brasfoot nao entram).
+fn add_trofeu(
+    files: &mut Files,
+    stats: &mut ConvertStats,
+    assets: &BfAssetIndex,
+    comp_id: &str,
+    chaves: &[String],
+) -> Result<()> {
+    for chave in chaves {
+        if let Some(bytes) = read_valid_png(assets.trofeus.get(chave))? {
+            stats.trofeus_brasfoot += 1;
+            stats.trofeus_bytes += bytes.len();
+            files.insert(format!("assets/trofeus/{comp_id}.png"), bytes);
+            return Ok(());
+        }
+    }
+    stats.trofeus_padrao += 1;
     Ok(())
 }
 

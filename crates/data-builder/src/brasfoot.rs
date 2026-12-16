@@ -61,8 +61,11 @@ pub struct BfTeam {
     pub fundacao: Option<u16>,
 }
 
-/// Uma divisao do `.cfg` (`est.ConfigLigaType`): os 23 campos do arquivo.
-/// `valido` e `versaoArquivo` sao metadados do editor e nao entram aqui.
+/// Uma divisao do `.cfg` (`est.ConfigLigaType`). Ficam de fora `valido` e
+/// `versaoArquivo` (metadados do editor), `doisTurnos` (o Brasfoot o ignora
+/// nas ligas nacionais: os turnos saem do tamanho e da `formula`) e a ida e
+/// volta do acesso e do playoff de rebaixamento, que o UaiFoot nao joga
+/// (`Docs/brasfoot-formulas.md`).
 #[derive(Clone, Debug, Default)]
 pub struct BfLeagueConfig {
     pub pais: i32,
@@ -72,7 +75,8 @@ pub struct BfLeagueConfig {
     pub n_times: i32,
     pub n_rebaixados: i32,
     pub rebaixados_direto: i32,
-    pub dois_turnos: bool,
+    /// Numero de turnos das ligas de 10, 12 e 14 clubes (`numeroTurnos` em
+    /// `best.Z`); veja `formulas::turnos_nacionais`.
     pub formula: i32,
     pub desempate: i32,
     pub n_grupos: i32,
@@ -84,9 +88,7 @@ pub struct BfLeagueConfig {
     /// Ida e volta por rodada do mata-mata.
     pub ida_volta_mata_mata: Vec<bool>,
     pub vagas_sobem_mata_mata: i32,
-    pub ida_volta_sobe: Vec<bool>,
     pub playoff_rebaixamento: i32,
-    pub ida_volta_playoff_reb: Vec<bool>,
 }
 
 /// Uma divisao do estadual (`est.ConfigEstadualType`, no `.ces`).
@@ -130,6 +132,9 @@ pub struct BfAssetIndex {
     pub selecao_escudos: BTreeMap<String, PathBuf>,
     pub selecao_camisas1: BTreeMap<String, PathBuf>,
     pub selecao_camisas2: BTreeMap<String, PathBuf>,
+    /// Frente BF: tacas de `trofeus/` (`tr_nacional_bra_d2`, `tr_estadual_mg`,
+    /// `tr_libertadores`...), pelo nome em minusculas.
+    pub trofeus: BTreeMap<String, PathBuf>,
 }
 
 #[derive(Clone, Debug)]
@@ -246,7 +251,6 @@ fn load_countries(
                 n_times: cfg.i32_field("nTimes"),
                 n_rebaixados: cfg.i32_field("nRebaixados"),
                 rebaixados_direto: cfg.i32_field("rebaixadosDireto"),
-                dois_turnos: cfg.bool_field("doisTurnos"),
                 formula: cfg.i32_field("formula"),
                 desempate: cfg.i32_field("desempate"),
                 n_grupos: cfg.i32_field("nGrupos"),
@@ -257,9 +261,7 @@ fn load_countries(
                 times_mata_mata: cfg.i32_field("numeroTimesMataMata"),
                 ida_volta_mata_mata: array(cfg, "duasVoltasMataMata", JValue::as_bool),
                 vagas_sobem_mata_mata: cfg.i32_field("vagasSobemPeloMataMata"),
-                ida_volta_sobe: array(cfg, "duasVoltasMataMataSobe", JValue::as_bool),
                 playoff_rebaixamento: cfg.i32_field("playoffRebaixamento"),
-                ida_volta_playoff_reb: array(cfg, "duasVoltasplayoffReb", JValue::as_bool),
             });
         }
         ligas.sort_by_key(|l| l.divisao);
@@ -482,6 +484,7 @@ fn index_assets(root: &Path) -> Result<BfAssetIndex> {
         selecao_escudos: index_png_dir(&selecoes.join("escudos"))?,
         selecao_camisas1: index_png_dir(&selecoes.join("camisas"))?,
         selecao_camisas2: index_png_dir(&selecoes.join("camisas2"))?,
+        trofeus: index_png_dir(&root.join("trofeus"))?,
     })
 }
 
