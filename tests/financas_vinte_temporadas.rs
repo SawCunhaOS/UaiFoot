@@ -57,8 +57,8 @@ const FAIXA_NIVEL: i64 = 4;
 /// limitada ao elenco máximo: 294 compras, 282 livres contratados e 8 de 250
 /// no vermelho (5 em crise). Com a frente M2 (peneira da IA, livres, fase de
 /// grupos com clubes gerados): 262 clubes, 14 no vermelho e 9 em crise.
-/// Fica ignorado com o ganho por jogar (16/12/2026): leva ~2,5 min em
-/// `--release`.
+/// Fica ignorado mesmo passando (16/12/2026, seed 42): leva ~2,5 min em
+/// `--release` e o CI roda em debug.
 #[test]
 #[ignore = "20 temporadas: rodado à mão ou pelo job semanal"]
 fn ai_clubs_do_not_go_broke_across_twenty_seasons() -> Result<(), Box<dyn Error>> {
@@ -217,9 +217,12 @@ fn niveis_por_temporada(stdout: &str) -> Vec<(u16, Vec<(u8, i64)>)> {
 /// entre 2032 e 2040, quando os clubes da Série D e do estadual se misturam.
 /// Na base com a frente G as três seeds deixavam a divisão 5 a +5 (50) por
 /// 6 a 8 temporadas. Com o ganho por jogar do atleta formado (decisão de
-/// 16/12/2026; a idade forma só até os 23, como o treino): seeds 42 e 1
-/// passam (42: 69/64/61/56/48 em 2047); a seed 7 deixa a divisão 5 a +5
-/// (50) em 2037 e 2039.
+/// 16/12/2026; a idade forma só até os 23, como o treino) e a frente M2, a
+/// divisão 5 ficava em 50-51 de 2036 a 2047 nas três seeds: o regen começava
+/// a 72% do potencial e o de potencial baixo chegava ao teto aos 23. Com o
+/// regen 22 pontos abaixo do potencial: seed 42 passa (72/66/62/55/47 em
+/// 2047); a seed 1 deixa a divisão 1 a +5 (74) em 2036 e a seed 7 a deixa a
+/// +5 em 2036-2037 e a divisão 5 a +5 (50) em 2041.
 fn nivel_estavel(niveis: &[(u16, Vec<(u8, i64)>)]) {
     assert!(!niveis.is_empty(), "a CLI não imprimiu o nível das ligas");
     let base = &niveis[0].1;

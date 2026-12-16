@@ -81,7 +81,8 @@ pub const JOGOS_NOTA_EVOLUCAO: u16 = 5;
 /// em pontos-base. Calibrada no teste de 20 temporadas (pack de amostra,
 /// seeds 42, 1 e 7, 16/12/2026, base com a frente G): com 50% a divisão 1
 /// passava 5 pontos do nível inicial por volta de 2035 (seeds 42 e 7), quando
-/// o elenco do pack chega perto do potencial; com 30% fica em +4 nas três.
+/// o elenco do pack chega perto do potencial; com 30% fica em +4 a +5. Com
+/// 20% ou 25%, ou somando no máximo +1 ao formado, a faixa não melhora.
 // ponytail: constante aqui como a curva de idade; vai para o `RuleSet` (campo
 // novo no save, com passo de migração) quando o balanceamento pedir
 pub const CHANCE_JOGAR_FORMADO_BPS: u16 = 3_000;
@@ -103,8 +104,8 @@ pub fn ganho_por_jogar(
 ) -> Result<i32, CoreError> {
     let n = &p.notas_temporada;
     let formado = idade > crate::gestao::treino::IDADE_MAX_BONUS;
-    let jogou = n.jogos_avaliados >= min_jogos
-        && (!formado || rng.chance_bps(CHANCE_JOGAR_FORMADO_BPS)?);
+    let jogou =
+        n.jogos_avaliados >= min_jogos && (!formado || rng.chance_bps(CHANCE_JOGAR_FORMADO_BPS)?);
     let bem = n
         .media_centesimos(JOGOS_NOTA_EVOLUCAO)
         .is_some_and(|m| m >= NOTA_EVOLUCAO);
@@ -210,7 +211,9 @@ pub(crate) fn regen(
     let (menos, mais) = r.regen_potencial;
     let sorteio = rng.range_inclusive(i32::from(menos), i32::from(mais))?;
     let potencial = (i32::from(velho.potencial) + sorteio).clamp(30, 95);
-    let base = potencial * i32::from(r.regen_inicio_pct) / 100;
+    // distância fixa, não fração: a idade soma o mesmo em todos, e com 72%
+    // o regen de potencial baixo chegava ao teto aos 23 e o de alto não
+    let base = potencial - i32::from(r.regen_inicio_abaixo);
     let goleiro = velho.setor() == Some(Setor::Goleiro);
     let mut a = velho.atributos;
     let mut sortear = |v: &mut u8, b: i32| -> Result<(), CoreError> {
@@ -470,8 +473,7 @@ mod tests {
     fn jogar_faz_subir_ate_a_aposentadoria() -> Result<(), CoreError> {
         let w = crate::match_sim::tests::world()?;
         let mut p = w.jogadores.get(PlayerId(0))?.clone();
-        let rng =
-            |i| SeedTree::stream(1, SystemTag::Clube, PROPOSITO_EVOLUCAO, w.data, i, None);
+        let rng = |i| SeedTree::stream(1, SystemTag::Clube, PROPOSITO_EVOLUCAO, w.data, i, None);
         assert_eq!(ganho_por_jogar(&p, 20, 10, &mut rng(0))?, 0);
         // dez jogos com média 6,00
         p.notas_temporada.jogos_avaliados = 10;
