@@ -7,9 +7,11 @@ mod competitions;
 mod convert;
 mod csv;
 mod fallback_png;
+mod fontes;
 mod generate;
 mod java_ser;
 mod patch;
+mod reais;
 
 use std::collections::BTreeSet;
 use std::env;
@@ -46,6 +48,8 @@ fn run() -> Result<()> {
         "sample" => run_sample(&args[1..]),
         "patch" => run_patch(&args[1..]),
         "hash" => run_hash(&args[1..]),
+        "fetch" => run_fetch(&args[1..]),
+        "build" => run_build(&args[1..]),
         "export-csv" => run_export_csv(&args[1..]),
         "import-csv" => run_import_csv(&args[1..]),
         "-h" | "--help" | "help" => {
@@ -68,7 +72,13 @@ fn print_usage() {
          data-builder hash <ARQUIVO.uaipack>   (pack_id e SHA-256 para o patch.ron)\n  \
          data-builder export-csv <ARQUIVO.uaipack> <DIR>   (clubes, jogadores e transferencias)\n  \
          data-builder import-csv <DIR> <SAIDA.uaipack> [--completar-cotas]\n  \
-           (--completar-cotas: elenco abaixo das cotas ganha atletas gerados)\n\n\
+           (--completar-cotas: elenco abaixo das cotas ganha atletas gerados)\n  \
+         data-builder fetch --cache <DIR> [--data AAAA-MM-DD] [--paises BRA,ARG] \
+         [--ano 2027] [--forcar]\n  \
+           (baixa Wikidata e football.json para <DIR>/<data>/, com SHA-256 no fetch.json)\n  \
+         data-builder build --cache <DIR>/<data> --output <SAIDA.uaipack> [--paises ...] \
+         [--date 2027-01-01] [--exclusao <ARQ>] [--relatorio <cobertura.json>]\n  \
+           (offline, so do cache; ver Docs/dados-reais.md)\n\n\
          Opcoes de `brasfoot`:\n  \
            --countries <SIGLAS>   Ex.: BRA ou BRA,ARG,POR (padrao: todos os paises)\n  \
            --name <SLUG>          Nome do pack no manifest (padrao: brasfoot)\n  \
@@ -380,6 +390,126 @@ fn run_patch(args: &[String]) -> Result<()> {
         output.display(),
         report.display()
     );
+    Ok(())
+}
+
+/// Data base padrao do pack de dados reais: a temporada seguinte ao cache de
+/// 16/12/2026.
+const DATA_REAIS: &str = "2027-01-01";
+/// A lista de exclusao versionada; `--exclusao` soma outra a ela.
+const EXCLUSAO: &str = include_str!("../../../data/reais/exclusao.txt");
+
+/// `fetch`: baixa as fontes dos dados reais para o cache por data.
+#[allow(clippy::print_stdout)]
+fn run_fetch(args: &[String]) -> Result<()> {
+    let (mut cache, mut data, mut paises, mut ano, mut forcar) =
+        (None, fontes::hoje(), String::new(), 2027, false);
+    let mut i = 0;
+    while i < args.len() {
+        let valor = || {
+            args.get(i + 1)
+                .cloned()
+                .with_context(|| format!("falta valor de {}", args[i]))
+        };
+        match args[i].as_str() {
+            "--cache" => cache = Some(PathBuf::from(valor()?)),
+            "--data" => data = valor()?,
+            "--paises" => paises = valor()?,
+            "--ano" => ano = valor()?.parse().context("--ano: esperado um ano")?,
+            "--forcar" => {
+                forcar = true;
+                i += 1;
+                continue;
+            }
+            other => bail!("argumento desconhecido: {other}"),
+        }
+        i += 2;
+    }
+    let opcoes = fontes::OpcoesFetch {
+        cache: cache.context("informe --cache <DIR>")?,
+        data,
+        paises: fontes::paises(&paises)?,
+        ano,
+        forcar,
+    };
+    let dir = fontes::fetch(&opcoes, &mut |linha| println!("{linha}"))?;
+    println!(
+        "Cache pronto em {} (fetch.json com os SHA-256)",
+        dir.display()
+    );
+    Ok(())
+}
+
+/// `build`: o `.uaipack` de dados reais a partir do cache, mais o relatorio
+/// de cobertura.
+#[allow(clippy::print_stdout)]
+fn run_build(args: &[String]) -> Result<()> {
+    let (mut cache, mut output, mut relatorio) = (None, None, None);
+    let (mut paises, mut data, mut exclusao) =
+        (String::new(), DATA_REAIS.to_owned(), EXCLUSAO.to_owned());
+    let mut i = 0;
+    while i < args.len() {
+        let valor = || {
+            args.get(i + 1)
+                .cloned()
+                .with_context(|| format!("falta valor de {}", args[i]))
+        };
+        match args[i].as_str() {
+            "--cache" => cache = Some(PathBuf::from(valor()?)),
+            "--output" | "-o" => output = Some(PathBuf::from(valor()?)),
+            "--relatorio" => relatorio = Some(PathBuf::from(valor()?)),
+            "--paises" => paises = valor()?,
+            "--date" => data = valor()?,
+            "--exclusao" => {
+                let arq = valor()?;
+                exclusao.push('\n');
+                exclusao
+                    .push_str(&fs::read_to_string(&arq).with_context(|| format!("lendo {arq}"))?);
+            }
+            other => bail!("argumento desconhecido: {other}"),
+        }
+        i += 2;
+    }
+    let cache = cache.context("informe --cache <DIR>/<data>")?;
+    let output = output.context("informe --output <SAIDA.uaipack>")?;
+    let opcoes = reais::OpcoesBuild {
+        paises: fontes::paises(&paises)?,
+        data,
+        exclusao: &exclusao,
+    };
+    let (bytes, cob) = reais::build_pack(&cache, &opcoes)?;
+    if let Some(parent) = output.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(&output, &bytes).with_context(|| format!("gravando {}", output.display()))?;
+    let relatorio = relatorio.unwrap_or_else(|| output.with_extension("cobertura.json"));
+    fs::write(&relatorio, serde_json::to_vec_pretty(&cob)?)
+        .with_context(|| format!("gravando {}", relatorio.display()))?;
+    println!(
+        "Pack de dados reais: {} ({} bytes)",
+        output.display(),
+        cob.bytes
+    );
+    println!("  pack_id: {}", cob.pack_id);
+    for p in &cob.paises {
+        println!(
+            "  {}: {} clubes {:?}, {} com elenco real, {} atletas reais, {} gerados, {} so no football.json",
+            p.pais,
+            p.clubes,
+            p.clubes_por_divisao,
+            p.com_elenco_real,
+            p.atletas_reais,
+            p.atletas_gerados,
+            p.so_no_openfootball.len()
+        );
+    }
+    println!(
+        "  Excluidos pela lista: {}  Menores de idade fora: {}",
+        cob.excluidos_pela_lista, cob.menores_de_idade
+    );
+    println!("  Relatorio: {}", relatorio.display());
     Ok(())
 }
 

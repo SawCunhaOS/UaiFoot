@@ -1,0 +1,1187 @@
+//! `data-builder build`: junta o cache do `fetch` (Wikidata e football.json)
+//! num `.uaipack` de dados reais.
+//!
+//! O caminho reusa a importacao do Brasfoot: as fontes viram um
+//! [`BrasfootDataset`] em memoria (clubes, divisoes, estaduais e elencos) e o
+//! [`convert_to_pack`] monta competicoes, copas continentais, calendario,
+//! escudos pelas cores e completa os elencos com jogadores gerados.
+//!
+//! Atributos: nenhum vem de fonte. O clube recebe um `nivel` pela divisao em
+//! que joga e pela posicao na tabela do football.json ([`nivel_do_clube`]);
+//! o `convert` tira dele, da forca do pais ([`PaisReal::forca`]) e da
+//! divisao a forca base de cada atleta (`compute_base_overall`), e dai os
+//! atributos pela posicao real (`synthesize_attributes`) e o potencial pela
+//! idade real (`compute_potential`).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
+
+use anyhow::{Context, Result, ensure};
+use serde::Serialize;
+use serde_json::Value;
+use uaifoot_pack::rules::CompetitionDef;
+use uaifoot_pack::schema::Clube;
+use uaifoot_pack::validate::ATRIBUICAO_PATH;
+use uaifoot_pack::{Files, build};
+
+use crate::brasfoot::{
+    BAN_VERSION, BfAssetIndex, BfCountry, BfLeagueConfig, BfPlayer, BfState, BfStateDivision,
+    BfTeam, BrasfootDataset,
+};
+use crate::convert::{ConvertOptions, convert_to_pack, slugify};
+use crate::fontes::{Manifesto, PaisReal, arquivo_openfootball, linhas_sparql};
+
+/// Idade minima de um atleta real no pack: menor de idade nao entra (a vaga
+/// fica para um gerado), mesmo sem pedido na lista de exclusao.
+pub const IDADE_MINIMA: i32 = 18;
+/// Teto de atletas reais por clube: os de vinculo mais recente ficam.
+const MAX_REAIS: usize = 32;
+/// Nivel (escala `1..=25` do `.ban`) do melhor clube de cada divisao; a
+/// partir da 5a (clubes so de estadual) vale o ultimo.
+const TOPO_DA_DIVISAO: [i32; 5] = [25, 18, 13, 9, 6];
+/// Quanto o nivel cai do primeiro ao ultimo da divisao.
+const ESPALHAMENTO: i32 = 6;
+/// As 27 UFs; o id do estado no dataset e o indice + 1.
+const UFS: [&str; 27] = [
+    "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR",
+    "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO",
+];
+/// Pares de cores para o clube sem cor no Wikidata (o escudo e as camisas
+/// gerados saem delas).
+const PALETA: [(&str, &str); 8] = [
+    ("#b91c1c", "#ffffff"),
+    ("#1d4ed8", "#ffffff"),
+    ("#15803d", "#ffffff"),
+    ("#0f172a", "#ffffff"),
+    ("#eab308", "#0f172a"),
+    ("#7c2d12", "#f8fafc"),
+    ("#6d28d9", "#ffffff"),
+    ("#b91c1c", "#0f172a"),
+];
+/// Palavras que so dizem o tipo de clube: ficam fora da comparacao de nomes.
+const GENERICAS: &str = "fc cf sc ec ac ca cr se cd ud sd rc afc club clube futebol football \
+     futbol esporte esportes sport de do da dos das del la el e y and the of regatas \
+     associacao sociedade";
+
+/// Texto da atribuicao gravado no pack (`licencas.txt`).
+pub const ATRIBUICAO: &str = "\
+Dados reais do UaiFoot
+
+Clubes, estadios, cores, tecnicos e elencos (nome, nascimento, nacionalidade
+e posicao): Wikidata (https://www.wikidata.org), sob CC0 1.0.
+Divisoes por temporada e jogos: OpenFootball / football.json
+(https://github.com/openfootball/football.json), dominio publico (CC0).
+Atributos, potencial e os jogadores que completam os elencos sao gerados pelo
+UaiFoot a partir do nivel da liga; nenhum dado vem de fonte proprietaria.
+Escudos e camisas sao gerados pelas cores do clube; nenhum logotipo real.
+";
+
+/// Um clube das fontes, antes de virar [`BfTeam`].
+#[derive(Clone, Debug, Default)]
+pub struct ClubeFonte {
+    /// QID do Wikidata; `None` = so no football.json.
+    pub qid: Option<String>,
+    pub nome: String,
+    /// Todas as grafias (rotulos e apelidos), para reconciliar.
+    pub grafias: Vec<String>,
+    pub ligas: Vec<String>,
+    pub uf: Option<String>,
+    pub fundacao: Option<u16>,
+    pub estadio: Option<String>,
+    pub capacidade: Option<i32>,
+    pub cores: Vec<String>,
+    pub tecnico: Option<String>,
+}
+
+/// Clubes da consulta `clubes-<pais>`.
+pub fn clubes_wikidata(bytes: &[u8]) -> Result<Vec<ClubeFonte>> {
+    let mut out = Vec::new();
+    for l in linhas_sparql(bytes)? {
+        let campo = |k: &str| l.get(k).filter(|s| !s.is_empty()).cloned();
+        let lista = |k: &str| -> Vec<String> {
+            campo(k)
+                .map(|s| s.split('|').map(str::to_owned).collect())
+                .unwrap_or_default()
+        };
+        let Some(qid) = campo("c") else { continue };
+        let Some(nome) = campo("nome").or_else(|| campo("nome_en")) else {
+            continue;
+        };
+        let mut grafias = vec![nome.clone()];
+        // as duas primeiras grafias sao os rotulos: `reconciliar` as prefere
+        grafias.push(campo("nome_en").unwrap_or_else(|| nome.clone()));
+        grafias.extend(lista("apelidos"));
+        // time feminino, de base ou de praia que escapou do filtro da consulta
+        let t = nome.to_lowercase();
+        if [
+            "femin", "women", "sub-", "u-2", "u-1", "beach", "praia", "futsal",
+        ]
+        .iter()
+        .any(|w| t.contains(w))
+        {
+            continue;
+        }
+        out.push(ClubeFonte {
+            qid: Some(qid),
+            nome,
+            grafias,
+            ligas: lista("ligas"),
+            uf: campo("uf").and_then(|u| u.strip_prefix("BR-").map(str::to_owned)),
+            fundacao: campo("fundacao").and_then(|a| a.parse().ok()),
+            estadio: campo("estadio"),
+            capacidade: campo("capacidade")
+                .and_then(|c| c.split('.').next().and_then(|n| n.parse().ok())),
+            cores: lista("cores"),
+            tecnico: campo("tecnico"),
+        });
+    }
+    Ok(out)
+}
+
+/// As palavras que distinguem um nome de clube (sem acento, sem as genericas).
+pub fn palavras(nome: &str) -> BTreeSet<String> {
+    let genericas: BTreeSet<&str> = GENERICAS.split_whitespace().collect();
+    slugify(nome, "", 200)
+        .split('-')
+        .filter(|p| !p.is_empty() && !genericas.contains(p))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// O indice em `clubes` do clube do football.json chamado `nome`: o de grafia
+/// que contem todas as palavras dele (ou e contida nelas) com mais palavras em
+/// comum relativas ao tamanho; o rotulo vale um pouco mais que o apelido (o
+/// Wikidata tem apelido errado copiado em varios clubes).
+///
+/// Empate entre clubes diferentes fica com o que joga uma liga da divisao
+/// `atual`, depois com o da divisao mais alta de `divisoes` (as ligas de cada
+/// uma); se continuar empatado, nenhum: melhor um clube so do football.json
+/// do que juntar dois clubes de mesmo nome.
+pub fn reconciliar(
+    nome: &str,
+    clubes: &[ClubeFonte],
+    atual: usize,
+    divisoes: &[&[&str]],
+) -> Option<usize> {
+    let alvo = palavras(nome);
+    if alvo.is_empty() {
+        return None;
+    }
+    let mut melhores: Vec<(usize, u32)> = Vec::new();
+    for (i, c) in clubes.iter().enumerate() {
+        let nota = c
+            .grafias
+            .iter()
+            .enumerate()
+            .map(|(k, g)| {
+                let p = palavras(g);
+                let comum = alvo.intersection(&p).count() as u32;
+                let base = if p.is_empty() || comum == 0 {
+                    0
+                } else if alvo.is_subset(&p) {
+                    // 2000 = grafia identica
+                    2000 * comum / p.len() as u32
+                } else if p.is_subset(&alvo) {
+                    1000 * comum / alvo.len() as u32
+                } else {
+                    0
+                };
+                // as duas primeiras grafias sao os rotulos (pt e en)
+                if base > 0 && k < 2 { base + 1 } else { base }
+            })
+            .max()
+            .unwrap_or(0);
+        if nota > 0 {
+            melhores.push((i, nota));
+        }
+    }
+    let topo = melhores.iter().map(|m| m.1).max()?;
+    let empate: Vec<usize> = melhores
+        .iter()
+        .filter(|m| m.1 == topo)
+        .map(|m| m.0)
+        .collect();
+    // a divisao atual primeiro (`0`), depois a mais alta das outras
+    let posto = |i: usize| {
+        let joga = |d: usize| {
+            clubes[i]
+                .ligas
+                .iter()
+                .any(|l| divisoes.get(d).is_some_and(|ls| ls.contains(&l.as_str())))
+        };
+        if joga(atual) {
+            0
+        } else {
+            (0..divisoes.len())
+                .find(|&d| joga(d))
+                .map_or(usize::MAX, |d| d + 1)
+        }
+    };
+    let melhor = empate.iter().map(|&i| posto(i)).min()?;
+    let finalistas: Vec<usize> = empate.into_iter().filter(|&i| posto(i) == melhor).collect();
+    (finalistas.len() == 1).then(|| finalistas[0])
+}
+
+/// Os clubes de um arquivo do football.json com `(pontos, jogos)` dos jogos
+/// ja disputados, na ordem em que aparecem.
+pub fn tabela_openfootball(bytes: &[u8]) -> Result<Vec<(String, i32, i32)>> {
+    let v: Value = serde_json::from_slice(bytes).context("football.json invalido")?;
+    let jogos = v
+        .get("matches")
+        .and_then(Value::as_array)
+        .context("football.json sem matches")?;
+    let mut tabela: Vec<(String, i32, i32)> = Vec::new();
+    let mut somar = |nome: &str, pts: i32, jogou: bool| {
+        let i = match tabela.iter().position(|t| t.0 == nome) {
+            Some(i) => i,
+            None => {
+                tabela.push((nome.to_owned(), 0, 0));
+                tabela.len() - 1
+            }
+        };
+        if jogou {
+            tabela[i].1 += pts;
+            tabela[i].2 += 1;
+        }
+    };
+    for j in jogos {
+        let (Some(a), Some(b)) = (
+            j.get("team1").and_then(Value::as_str),
+            j.get("team2").and_then(Value::as_str),
+        ) else {
+            continue;
+        };
+        // `score` e `[a, b]` ou `{ "ft": [a, b], ... }`; sem placar = nao jogado
+        let placar = j
+            .get("score")
+            .and_then(|s| s.get("ft").or(Some(s)))
+            .and_then(Value::as_array)
+            .and_then(|p| Some((p.first()?.as_i64()?, p.get(1)?.as_i64()?)));
+        let (pa, pb) = match placar {
+            Some((x, y)) if x > y => (3, 0),
+            Some((x, y)) if x < y => (0, 3),
+            Some(_) => (1, 1),
+            None => (0, 0),
+        };
+        somar(a, pa, placar.is_some());
+        somar(b, pb, placar.is_some());
+    }
+    Ok(tabela)
+}
+
+/// O nivel do clube (`1..=25`, a escala do `.ban`) na divisao `divisao`
+/// (0 = elite), sendo o `posicao`-esimo (0 = melhor) de `n`: o
+/// [`TOPO_DA_DIVISAO`] menos ate [`ESPALHAMENTO`] pontos, linear na posicao.
+pub fn nivel_do_clube(divisao: usize, posicao: usize, n: usize) -> i32 {
+    let topo = TOPO_DA_DIVISAO[divisao.min(TOPO_DA_DIVISAO.len() - 1)];
+    let queda = i32::try_from(posicao * ESPALHAMENTO as usize / n.max(1)).unwrap_or(0);
+    (topo - queda).clamp(1, 25)
+}
+
+/// `(posicao, lado, cr1, cr2)` do `.ban` pelo rotulo em ingles da posicao no
+/// Wikidata (P413). As caracteristicas saem da propria posicao (ponta = veloz,
+/// volante = marcador), nunca de nota de fonte. `None` = posicao desconhecida.
+pub fn posicao_real(rotulo: &str) -> Option<(i32, i32, i32, i32)> {
+    let r = rotulo.to_lowercase();
+    let esquerda = i32::from(r.contains("left"));
+    let tem = |ws: &[&str]| ws.iter().any(|w| r.contains(w));
+    Some(if tem(&["goalkeeper", "goalie"]) {
+        (0, 0, 2, -1)
+    } else if tem(&["back", "wingback"]) && !tem(&["centre-back", "center-back", "centre back"]) {
+        (1, esquerda, -1, -1)
+    } else if tem(&[
+        "defender",
+        "centre-back",
+        "center-back",
+        "centre back",
+        "sweeper",
+        "libero",
+    ]) {
+        (2, 0, -1, -1)
+    } else if tem(&["defensive midfield", "holding"]) {
+        (3, 0, 7, -1)
+    } else if tem(&["attacking midfield", "playmaker", "number 10"]) {
+        (3, 0, 4, -1)
+    } else if tem(&["midfield", "half"]) {
+        (3, 0, -1, -1)
+    } else if tem(&["winger", "wide"]) {
+        (4, esquerda, 13, -1)
+    } else if tem(&["forward", "striker", "attacker", "centre forward"]) {
+        (4, 0, 9, -1)
+    } else {
+        return None;
+    })
+}
+
+/// A lista de exclusao (`data/reais/exclusao.txt`): uma entrada por linha, um
+/// QID (`Q123`) ou um nome exato; `#` comeca comentario.
+#[derive(Clone, Debug, Default)]
+pub struct Exclusao {
+    pub qids: BTreeSet<String>,
+    pub nomes: BTreeSet<String>,
+}
+
+impl Exclusao {
+    pub fn ler(texto: &str) -> Self {
+        let mut e = Self::default();
+        for linha in texto.lines() {
+            let item = linha.split('#').next().unwrap_or_default().trim();
+            if item.is_empty() {
+                continue;
+            }
+            let qid = item.len() > 1
+                && item.starts_with('Q')
+                && item[1..].bytes().all(|b| b.is_ascii_digit());
+            if qid {
+                e.qids.insert(item.to_owned());
+            } else {
+                e.nomes.insert(item.to_lowercase());
+            }
+        }
+        e
+    }
+
+    /// O QID ou o nome estao na lista.
+    pub fn exclui(&self, qid: Option<&str>, nome: &str) -> bool {
+        qid.is_some_and(|q| self.qids.contains(q)) || self.nomes.contains(&nome.to_lowercase())
+    }
+}
+
+/// Um atleta real, antes de virar [`BfPlayer`].
+#[derive(Clone, Debug, Default)]
+pub struct AtletaFonte {
+    pub qid: String,
+    pub clube: String,
+    pub nome: String,
+    /// `AAAA-MM-DD`.
+    pub nascimento: String,
+    /// `AAAA-MM-DD` do inicio do vinculo.
+    pub inicio: String,
+    pub posicao: Option<String>,
+    pub iso: Option<String>,
+    pub nacionalidade: Option<String>,
+}
+
+/// Os atletas das consultas `elencos-*`, um por QID: as linhas repetidas
+/// (varias posicoes ou nacionalidades) ficam com a primeira de cada campo, e
+/// o atleta em dois clubes fica no de vinculo mais recente.
+pub fn atletas_wikidata(arquivos: &[Vec<u8>]) -> Result<BTreeMap<String, AtletaFonte>> {
+    let mut out: BTreeMap<String, AtletaFonte> = BTreeMap::new();
+    for bytes in arquivos {
+        for l in linhas_sparql(bytes)? {
+            let campo = |k: &str| l.get(k).filter(|s| !s.is_empty()).cloned();
+            let (Some(qid), Some(clube), Some(nasc), Some(inicio)) =
+                (campo("p"), campo("c"), campo("nasc"), campo("inicio"))
+            else {
+                continue;
+            };
+            let Some(nome) = campo("nome").or_else(|| campo("nome_en")) else {
+                continue;
+            };
+            let dia = |s: &str| s.get(..10).unwrap_or_default().to_owned();
+            let novo = AtletaFonte {
+                qid: qid.clone(),
+                clube,
+                nome,
+                nascimento: dia(&nasc),
+                inicio: dia(&inicio),
+                posicao: campo("posicao").filter(|p| posicao_real(p).is_some()),
+                iso: campo("iso"),
+                nacionalidade: campo("nac"),
+            };
+            match out.get_mut(&qid) {
+                Some(a) if (a.inicio.as_str(), &a.clube) < (novo.inicio.as_str(), &novo.clube) => {
+                    *a = novo;
+                }
+                Some(a) if a.clube == novo.clube => {
+                    if a.posicao.is_none() {
+                        a.posicao = novo.posicao;
+                    }
+                    if a.iso.is_none() {
+                        a.iso = novo.iso;
+                        a.nacionalidade = novo.nacionalidade.or(a.nacionalidade.take());
+                    }
+                }
+                Some(_) => {}
+                None => {
+                    out.insert(qid, novo);
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Idade completa em `data` (`AAAA-MM-DD`) de quem nasceu em `nascimento`.
+pub fn idade(nascimento: &str, data: &str) -> i32 {
+    let ano = |s: &str| s.get(..4).and_then(|a| a.parse::<i32>().ok()).unwrap_or(0);
+    let mes_dia = |s: &str| s.get(5..10).unwrap_or_default().to_owned();
+    ano(data) - ano(nascimento) - i32::from(mes_dia(nascimento) > mes_dia(data))
+}
+
+/// Sigla de pais do Brasfoot (a que o `convert` conhece) pelo ISO 3166-1
+/// alfa-3 do Wikidata, onde as duas diferem; o resto usa o proprio ISO.
+const ISO_PARA_SIGLA: [(&str, &str); 40] = [
+    ("DEU", "ALE"),
+    ("NLD", "HOL"),
+    ("CHE", "SUI"),
+    ("USA", "EUA"),
+    ("GBR", "ING"),
+    ("JPN", "JAP"),
+    ("CHL", "CHI"),
+    ("ECU", "EQU"),
+    ("PRY", "PAR"),
+    ("URY", "URU"),
+    ("CRI", "CSR"),
+    ("HND", "HON"),
+    ("GTM", "GUA"),
+    ("SLV", "ELS"),
+    ("HTI", "HAI"),
+    ("DNK", "DIN"),
+    ("SWE", "SUE"),
+    ("CZE", "RTC"),
+    ("SVK", "ESV"),
+    ("HRV", "CRO"),
+    ("SRB", "SER"),
+    ("BIH", "BOS"),
+    ("GRC", "GRE"),
+    ("UKR", "UCR"),
+    ("ROU", "ROM"),
+    ("BGR", "BUL"),
+    ("MKD", "MCD"),
+    ("KAZ", "CAZ"),
+    ("DZA", "ALG"),
+    ("EGY", "EGI"),
+    ("NGA", "NIG"),
+    ("GHA", "GAN"),
+    ("CMR", "CAM"),
+    ("GIN", "GUI"),
+    ("ZAF", "AFS"),
+    ("KOR", "CRS"),
+    ("SAU", "ARS"),
+    ("QAT", "CAT"),
+    ("IRN", "IRA"),
+    ("PRT", "POR"),
+];
+
+/// A sigla da nacionalidade: pelo ISO ou, sem ele (Inglaterra, Escocia...),
+/// pelo nome em portugues.
+fn sigla_da_nacionalidade(iso: Option<&str>, nome: Option<&str>) -> Option<String> {
+    if let Some(iso) = iso {
+        let sigla = ISO_PARA_SIGLA
+            .iter()
+            .find(|(i, _)| *i == iso)
+            .map_or(iso, |(_, s)| s);
+        return Some(sigla.to_owned());
+    }
+    match nome? {
+        "Inglaterra" => Some("ING".to_owned()),
+        "Escócia" => Some("ESC".to_owned()),
+        "País de Gales" => Some("PGA".to_owned()),
+        "Irlanda do Norte" => Some("IRN".to_owned()),
+        _ => None,
+    }
+}
+
+/// A cor `#rrggbb` do Wikidata (P465 vem sem `#`).
+fn cor(hex: &str) -> Option<String> {
+    let h = hex.trim().trim_start_matches('#');
+    (h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+        .then(|| format!("#{}", h.to_ascii_lowercase()))
+}
+
+/// Uma semente estavel `11..=100` do QID: varia os atributos entre atletas da
+/// mesma forca (o `jitter` do `convert`) sem cair na faixa `1..=10`, que la
+/// quer dizer potencial vindo da base.
+fn semente(qid: &str) -> i32 {
+    let n: u64 = qid.trim_start_matches('Q').parse().unwrap_or(0);
+    i32::try_from((n.wrapping_mul(2_654_435_761) >> 7) & 0xffff).unwrap_or(0) % 90 + 11
+}
+
+/// Cobertura de um pais, para o relatorio.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct CoberturaPais {
+    pub pais: String,
+    /// Divisao do pack (`1` = elite; a ultima+1 = so estadual) -> clubes.
+    pub clubes_por_divisao: BTreeMap<String, usize>,
+    pub clubes: usize,
+    pub com_elenco_real: usize,
+    pub atletas_reais: usize,
+    pub atletas_gerados: usize,
+    /// Nomes do football.json sem clube no Wikidata (entram sem dados extras).
+    pub so_no_openfootball: Vec<String>,
+    /// `nome do football.json -> QID` reconciliados.
+    pub reconciliados: usize,
+    pub sem_estadio: usize,
+    pub sem_capacidade: usize,
+    pub sem_cores: usize,
+    pub sem_fundacao: usize,
+    pub sem_tecnico: usize,
+    pub sem_uf: usize,
+    pub atletas_sem_posicao: usize,
+    pub atletas_sem_nacionalidade: usize,
+}
+
+/// O relatorio de cobertura do `build` (`cobertura.json`).
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Cobertura {
+    pub data_do_cache: String,
+    pub data_do_pack: String,
+    pub pack_id: String,
+    pub bytes: usize,
+    pub paises: Vec<CoberturaPais>,
+    /// Competicao -> clubes.
+    pub competicoes: BTreeMap<String, usize>,
+    pub excluidos_pela_lista: usize,
+    pub menores_de_idade: usize,
+}
+
+/// Monta o dataset dos `paises` a partir do cache em `dir`.
+pub fn montar(
+    dir: &Path,
+    manifesto: &Manifesto,
+    paises: &[&PaisReal],
+    data: &str,
+    exclusao: &Exclusao,
+    cobertura: &mut Cobertura,
+) -> Result<BrasfootDataset> {
+    let ler = |caminho: &str| -> Result<Vec<u8>> {
+        ensure!(
+            manifesto.tem(caminho),
+            "{caminho} nao esta no cache: rode o fetch com esse pais"
+        );
+        fs::read(dir.join(caminho)).with_context(|| format!("lendo {caminho}"))
+    };
+    let mut ds = BrasfootDataset {
+        countries: BTreeMap::new(),
+        states: BTreeMap::new(),
+        teams: Vec::new(),
+        assets: BfAssetIndex::default(),
+        skipped_files: Vec::new(),
+        warnings: Vec::new(),
+    };
+    for (i, uf) in (1..).zip(UFS) {
+        ds.states.insert(
+            i,
+            BfState {
+                uf: uf.to_owned(),
+                // duas divisoes de ate 12 clubes: os mais fortes da UF na 1a
+                divisoes: (1..=2)
+                    .map(|divisao| BfStateDivision {
+                        divisao,
+                        formula: 0,
+                        desempate: 0,
+                        n_rebaixados: 0,
+                        finais_ida_volta: vec![1, 2],
+                    })
+                    .collect(),
+            },
+        );
+    }
+    // ids de pais: os do pack primeiro (1..), as outras nacionalidades depois
+    let mut ids_por_sigla: BTreeMap<String, i32> = BTreeMap::new();
+    for (id, p) in (1..).zip(paises) {
+        ids_por_sigla.insert(p.code.to_owned(), id);
+        ds.countries.insert(
+            id,
+            BfCountry {
+                id,
+                code: p.code.to_owned(),
+                nome: p.nome.to_owned(),
+                forca: Some(p.forca),
+                ligas: (1..)
+                    .zip(p.divisoes)
+                    .map(|(n, d)| BfLeagueConfig {
+                        pais: id,
+                        divisao: n,
+                        nome: p.nome.to_owned(),
+                        nome_divisao: d.nome.to_owned(),
+                        n_times: d.clubes,
+                        n_rebaixados: d.descem,
+                        formula: d.formula,
+                        n_grupos: d.grupos,
+                        jogos_dentro_grupo: d.grupos > 0,
+                        rebaixado_pelo_grupo: true,
+                        ..BfLeagueConfig::default()
+                    })
+                    .collect(),
+            },
+        );
+    }
+
+    let mut team_id = 0;
+    for pais in paises {
+        let pais_id = ids_por_sigla[pais.code];
+        let mut cob = CoberturaPais {
+            pais: pais.code.to_owned(),
+            ..CoberturaPais::default()
+        };
+        let mut clubes = clubes_wikidata(&ler(&format!("wikidata/clubes-{}.json", pais.code))?)?;
+        clubes.retain(|c| !exclusao.exclui(c.qid.as_deref(), &c.nome));
+        let n_wikidata = clubes.len();
+
+        // divisao de cada clube: football.json de cima para baixo; a divisao
+        // sem football.json pega os clubes das ligas dela no Wikidata
+        let ligas: Vec<&[&str]> = pais.divisoes.iter().map(|d| d.wikidata).collect();
+        // o mesmo nome em outro arquivo do football.json e o mesmo clube
+        let mut ja_visto: BTreeMap<String, usize> = BTreeMap::new();
+        let mut divisao: BTreeMap<usize, usize> = BTreeMap::new();
+        let mut aproveitamento: BTreeMap<usize, i32> = BTreeMap::new();
+        for (d, div) in pais.divisoes.iter().enumerate() {
+            for liga in div.openfootball {
+                let tabela = tabela_openfootball(&ler(&arquivo_openfootball(liga))?)?;
+                for (nome, pts, jogos) in tabela {
+                    let i = if let Some(&i) = ja_visto.get(&nome) {
+                        i
+                    } else {
+                        // dois nomes podem casar com o mesmo clube (grafias
+                        // diferentes entre temporadas): a divisao e a do primeiro
+                        let i = match reconciliar(&nome, &clubes[..n_wikidata], d, &ligas) {
+                            Some(i) => {
+                                cob.reconciliados += 1;
+                                i
+                            }
+                            None => {
+                                cob.so_no_openfootball.push(nome.clone());
+                                clubes.push(ClubeFonte {
+                                    nome: nome.clone(),
+                                    grafias: vec![nome.clone()],
+                                    ..ClubeFonte::default()
+                                });
+                                clubes.len() - 1
+                            }
+                        };
+                        ja_visto.insert(nome.clone(), i);
+                        i
+                    };
+                    if exclusao.exclui(clubes[i].qid.as_deref(), &clubes[i].nome) {
+                        continue;
+                    }
+                    if let std::collections::btree_map::Entry::Vacant(v) = divisao.entry(i) {
+                        v.insert(d);
+                        // pontos por jogo x 1000; sem jogo, no fim da divisao
+                        aproveitamento.insert(i, if jogos > 0 { pts * 1000 / jogos } else { -1 });
+                    }
+                }
+            }
+            if div.openfootball.is_empty() {
+                for (i, c) in clubes[..n_wikidata].iter().enumerate() {
+                    if !divisao.contains_key(&i)
+                        && c.ligas.iter().any(|l| div.wikidata.contains(&l.as_str()))
+                    {
+                        divisao.insert(i, d);
+                    }
+                }
+            }
+        }
+        // o resto (clubes so de estadual) fica abaixo da ultima divisao
+        if pais.todas_as_ligas.is_some() {
+            for i in 0..n_wikidata {
+                divisao.entry(i).or_insert(pais.divisoes.len());
+            }
+        }
+
+        // ordem dentro da divisao: aproveitamento no football.json, depois a
+        // capacidade do estadio, depois o nome
+        let mut ordem: Vec<usize> = divisao.keys().copied().collect();
+        ordem.sort_by(|&a, &b| {
+            let chave = |i: usize| {
+                (
+                    divisao[&i],
+                    std::cmp::Reverse(aproveitamento.get(&i).copied().unwrap_or(-1)),
+                    std::cmp::Reverse(clubes[i].capacidade.unwrap_or(0)),
+                )
+            };
+            chave(a)
+                .cmp(&chave(b))
+                .then_with(|| clubes[a].nome.cmp(&clubes[b].nome))
+        });
+        let mut por_divisao: BTreeMap<usize, usize> = BTreeMap::new();
+        for &i in &ordem {
+            *por_divisao.entry(divisao[&i]).or_default() += 1;
+        }
+
+        // elencos
+        let mut arquivos = Vec::new();
+        for k in 0.. {
+            let caminho = format!("wikidata/elencos-{}-{k}.json", pais.code);
+            if !manifesto.tem(&caminho) {
+                break;
+            }
+            arquivos.push(ler(&caminho)?);
+        }
+        let mut elencos: BTreeMap<String, Vec<AtletaFonte>> = BTreeMap::new();
+        for a in atletas_wikidata(&arquivos)?.into_values() {
+            if exclusao.exclui(Some(&a.qid), &a.nome) {
+                cobertura.excluidos_pela_lista += 1;
+            } else if idade(&a.nascimento, data) < IDADE_MINIMA {
+                cobertura.menores_de_idade += 1;
+            } else {
+                elencos.entry(a.clube.clone()).or_default().push(a);
+            }
+        }
+
+        let mut na_divisao = 0;
+        let mut divisao_atual = usize::MAX;
+        for &i in &ordem {
+            let c = &clubes[i];
+            let d = divisao[&i];
+            if d != divisao_atual {
+                (divisao_atual, na_divisao) = (d, 0);
+            }
+            let nivel = nivel_do_clube(d, na_divisao, por_divisao[&d]);
+            na_divisao += 1;
+
+            let mut reais = c
+                .qid
+                .as_ref()
+                .and_then(|q| elencos.remove(q))
+                .unwrap_or_default();
+            reais.sort_by(|a, b| b.inicio.cmp(&a.inicio).then_with(|| a.qid.cmp(&b.qid)));
+            reais.truncate(MAX_REAIS);
+            let mut jogadores = Vec::with_capacity(reais.len());
+            for a in &reais {
+                let (posicao, lado, cr1, cr2) = a
+                    .posicao
+                    .as_deref()
+                    .and_then(posicao_real)
+                    .unwrap_or((3, 0, -1, -1));
+                if a.posicao.is_none() {
+                    cob.atletas_sem_posicao += 1;
+                }
+                let sigla = sigla_da_nacionalidade(a.iso.as_deref(), a.nacionalidade.as_deref());
+                let nac = match sigla {
+                    Some(s) => {
+                        let novo = 1000 + i32::try_from(ids_por_sigla.len()).unwrap_or(0);
+                        let id = *ids_por_sigla.entry(s.clone()).or_insert(novo);
+                        ds.countries.entry(id).or_insert_with(|| BfCountry {
+                            id,
+                            code: s.clone(),
+                            nome: a.nacionalidade.clone().unwrap_or(s),
+                            ligas: Vec::new(),
+                            forca: None,
+                        });
+                        id
+                    }
+                    None => {
+                        cob.atletas_sem_nacionalidade += 1;
+                        pais_id
+                    }
+                };
+                jogadores.push(BfPlayer {
+                    nome: a.nome.clone(),
+                    pais: nac,
+                    idade: idade(&a.nascimento, data),
+                    posicao,
+                    lado,
+                    cr1,
+                    cr2,
+                    hash: semente(&a.qid),
+                    id_fonte: Some(format!("wd{}", a.qid.trim_start_matches('Q'))),
+                    nascimento: Some(a.nascimento.clone()),
+                    ..BfPlayer::default()
+                });
+            }
+            cob.clubes += 1;
+            cob.atletas_reais += jogadores.len();
+            cob.com_elenco_real += usize::from(!jogadores.is_empty());
+            cob.sem_estadio += usize::from(c.estadio.is_none());
+            cob.sem_capacidade += usize::from(c.capacidade.is_none());
+            cob.sem_cores += usize::from(c.cores.is_empty());
+            cob.sem_fundacao += usize::from(c.fundacao.is_none());
+            cob.sem_tecnico += usize::from(c.tecnico.is_none());
+            cob.sem_uf += usize::from(pais.code == "BRA" && c.uf.is_none());
+
+            let mut cores: Vec<String> = c.cores.iter().filter_map(|h| cor(h)).collect();
+            if cores.len() < 2 {
+                // sem as duas cores no Wikidata: um par da paleta, fixo pelo nome
+                let k = c.nome.bytes().fold(0usize, |h, b| {
+                    h.wrapping_mul(31).wrapping_add(usize::from(b))
+                });
+                let (p1, p2) = PALETA[k % PALETA.len()];
+                if cores.is_empty() {
+                    cores.push(p1.to_owned());
+                }
+                cores.push(if cores[0] == p2 { p1 } else { p2 }.to_owned());
+            }
+            team_id += 1;
+            ds.teams.push(BfTeam {
+                id: team_id,
+                file_ref: slugify(&c.nome, &format!("clube-{team_id}"), 40),
+                nome: c.nome.clone(),
+                pais: pais_id,
+                estado: c
+                    .uf
+                    .as_deref()
+                    .and_then(|uf| UFS.iter().position(|u| *u == uf))
+                    .map_or(0, |k| i32::try_from(k + 1).unwrap_or(0)),
+                nivel,
+                reputacao: 5 - i32::try_from(d.min(5)).unwrap_or(5),
+                estadio: c
+                    .estadio
+                    .clone()
+                    .unwrap_or_else(|| format!("Estádio do {}", c.nome)),
+                capacidade: c.capacidade.unwrap_or(5_000).max(1_000),
+                tecnico: c
+                    .tecnico
+                    .clone()
+                    .unwrap_or_else(|| "Técnico interino".to_owned()),
+                tec_nac: pais_id,
+                cor1: cores[0].clone(),
+                cor2: cores[1].clone(),
+                cor_base: 0,
+                vid: BAN_VERSION,
+                jogadores,
+                juniores: Vec::new(),
+                fundacao: c.fundacao,
+            });
+        }
+        cob.clubes_por_divisao = por_divisao
+            .into_iter()
+            .map(|(d, n)| (format!("{}", d + 1), n))
+            .collect();
+        cobertura.paises.push(cob);
+    }
+    Ok(ds)
+}
+
+/// Opcoes do `build`.
+pub struct OpcoesBuild<'a> {
+    pub paises: Vec<&'static PaisReal>,
+    /// Data base do pack `AAAA-MM-DD`.
+    pub data: String,
+    pub exclusao: &'a str,
+}
+
+/// `data-builder build`: o pack validado (bytes) e o relatorio de cobertura.
+pub fn build_pack(dir: &Path, o: &OpcoesBuild<'_>) -> Result<(Vec<u8>, Cobertura)> {
+    let manifesto = Manifesto::ler_e_conferir(dir)?;
+    let exclusao = Exclusao::ler(o.exclusao);
+    let mut cob = Cobertura {
+        data_do_cache: manifesto.data.clone(),
+        data_do_pack: o.data.clone(),
+        ..Cobertura::default()
+    };
+    let ds = montar(dir, &manifesto, &o.paises, &o.data, &exclusao, &mut cob)?;
+    let opcoes = ConvertOptions {
+        pack_name: "dados-reais".to_owned(),
+        pack_date: o.data.clone(),
+        countries: BTreeSet::new(),
+        with_assets: true,
+        with_mini_escudos: false,
+        generate_missing_assets: true,
+    };
+    let (mut files, _, _, _) = convert_to_pack(&ds, &opcoes)?;
+    files.insert(
+        ATRIBUICAO_PATH.to_owned(),
+        format!("{ATRIBUICAO}\nCache das fontes: {}\n", manifesto.data).into_bytes(),
+    );
+    let (bytes, pack) = build(&files).context("validando o pack de dados reais")?;
+    cob.pack_id = pack.manifest.pack_id.clone();
+    cob.bytes = bytes.len();
+    contar_elencos(&files, &ds, &mut cob)?;
+    Ok((bytes, cob))
+}
+
+/// Atletas gerados por pais e clubes por competicao, lidos do pack pronto.
+fn contar_elencos(files: &Files, ds: &BrasfootDataset, cob: &mut Cobertura) -> Result<()> {
+    let siglas: BTreeMap<String, String> = ds
+        .countries
+        .values()
+        .map(|c| (slugify(&c.code, "", 24), c.code.clone()))
+        .collect();
+    for (path, raw) in files {
+        if path.starts_with("clubes/") {
+            let c: Clube = serde_json::from_slice(raw)?;
+            let gerados = c
+                .profissionais
+                .iter()
+                .chain(&c.juniores)
+                .filter(|j| !j.id.starts_with("wd"))
+                .count();
+            let sigla = siglas.get(&c.pais).cloned().unwrap_or_default();
+            if let Some(p) = cob.paises.iter_mut().find(|p| p.pais == sigla) {
+                p.atletas_gerados += gerados;
+            }
+        } else if path.starts_with("competicoes/") {
+            let comp: CompetitionDef = ron::de::from_bytes(raw)?;
+            cob.competicoes
+                .insert(comp.nome.clone(), comp.participantes.len());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn clube(qid: &str, nomes: &[&str], ligas: &[&str]) -> ClubeFonte {
+        ClubeFonte {
+            qid: Some(qid.to_owned()),
+            nome: nomes[0].to_owned(),
+            grafias: nomes.iter().map(|&n| n.to_owned()).collect(),
+            ligas: ligas.iter().map(|&l| l.to_owned()).collect(),
+            ..ClubeFonte::default()
+        }
+    }
+
+    fn base() -> Vec<ClubeFonte> {
+        vec![
+            clube("Q1", &["Sport Club do Recife", "Sport Recife"], &["QA"]),
+            clube("Q2", &["Clube Náutico Capibaribe", "Náutico"], &["QC"]),
+            clube("Q3", &["Clube Atlético Mineiro", "Atlético-MG"], &["QA"]),
+            clube("Q4", &["Atlético Clube Goianiense"], &["QB"]),
+            clube("Q5", &["São Paulo Futebol Clube"], &["QA"]),
+        ]
+    }
+
+    #[test]
+    fn reconcilia_nome_abreviado_do_openfootball() {
+        let c = base();
+        let divs: [&[&str]; 3] = [&["QA"], &["QB"], &["QC"]];
+        assert_eq!(reconciliar("SC Recife", &c, 0, &divs), Some(0));
+        assert_eq!(reconciliar("CA Mineiro", &c, 0, &divs), Some(2));
+        assert_eq!(reconciliar("São Paulo FC", &c, 0, &divs), Some(4));
+    }
+
+    #[test]
+    fn rotulo_vale_mais_que_apelido_copiado() {
+        let mut c = base();
+        // apelido errado copiado no Nautico
+        c[1].grafias.push("Sport Club do Recife".to_owned());
+        let divs: [&[&str]; 1] = [&["QA"]];
+        assert_eq!(reconciliar("SC Recife", &c, 0, &divs), Some(0));
+    }
+
+    #[test]
+    fn empate_desfaz_pela_liga_ou_nao_reconcilia() {
+        let c = base();
+        let divs: [&[&str]; 2] = [&["QA"], &["QB"]];
+        // "Atlético" sozinho casa com o Mineiro (QA) e o Goianiense (QB)
+        assert_eq!(reconciliar("Atlético", &c, 1, &divs), Some(3));
+        // fora das duas divisoes: fica o da divisao mais alta
+        assert_eq!(reconciliar("Atlético", &c, 5, &divs), Some(2));
+        assert_eq!(reconciliar("Atlético", &c, 0, &[&["QB"], &["QB"]]), Some(3));
+        assert_eq!(reconciliar("Fluminense FC", &c, 0, &divs), None);
+    }
+
+    #[test]
+    fn nivel_cai_dentro_da_divisao_e_entre_divisoes() {
+        assert_eq!(nivel_do_clube(0, 0, 20), 25);
+        assert_eq!(nivel_do_clube(0, 19, 20), 20);
+        assert_eq!(nivel_do_clube(1, 0, 20), 18);
+        // o ultimo da elite ainda e mais forte que o primeiro da segunda
+        assert!(nivel_do_clube(0, 19, 20) > nivel_do_clube(1, 0, 20));
+        assert_eq!(nivel_do_clube(9, 0, 5), 6);
+    }
+
+    #[test]
+    fn posicao_real_pelo_rotulo() {
+        assert_eq!(posicao_real("goalkeeper").map(|p| p.0), Some(0));
+        assert_eq!(posicao_real("left-back"), Some((1, 1, -1, -1)));
+        assert_eq!(posicao_real("centre-back").map(|p| p.0), Some(2));
+        assert_eq!(posicao_real("defensive midfielder").map(|p| p.2), Some(7));
+        assert_eq!(posicao_real("wing half").map(|p| p.0), Some(3));
+        assert_eq!(posicao_real("left winger"), Some((4, 1, 13, -1)));
+        assert_eq!(posicao_real("forward").map(|p| p.2), Some(9));
+        assert_eq!(posicao_real("outside hitter"), None);
+    }
+
+    #[test]
+    fn exclusao_por_qid_e_por_nome() {
+        let e = Exclusao::ler("# pedidos\nQ42  # remocao\nFulano de Tal\n\n");
+        assert!(e.exclui(Some("Q42"), "Outro"));
+        assert!(e.exclui(None, "fulano de tal"));
+        assert!(!e.exclui(Some("Q43"), "Beltrano"));
+    }
+
+    #[test]
+    fn idade_conta_o_aniversario() {
+        assert_eq!(idade("2009-01-02", "2027-01-01"), 17);
+        assert_eq!(idade("2009-01-01", "2027-01-01"), 18);
+    }
+
+    #[test]
+    fn tabela_soma_pontos_so_dos_jogos_disputados() {
+        let json = br#"{"matches":[
+            {"team1":"A","team2":"B","score":{"ft":[2,1]}},
+            {"team1":"B","team2":"C","score":[0,0]},
+            {"team1":"C","team2":"A"}]}"#;
+        let t = tabela_openfootball(json).unwrap_or_default();
+        assert_eq!(
+            t,
+            vec![
+                ("A".to_owned(), 3, 1),
+                ("B".to_owned(), 1, 2),
+                ("C".to_owned(), 1, 1)
+            ]
+        );
+    }
+
+    #[test]
+    fn atleta_em_dois_clubes_fica_no_vinculo_mais_recente() {
+        let linha = |c: &str, inicio: &str, pos: &str| {
+            format!(
+                r#"{{"p":{{"value":"http://www.wikidata.org/entity/Q9"}},"c":{{"value":"http://www.wikidata.org/entity/{c}"}},"nome":{{"value":"Fulano"}},"nasc":{{"value":"2000-05-01T00:00:00Z"}},"inicio":{{"value":"{inicio}T00:00:00Z"}},"posicao":{{"value":"{pos}"}}}}"#
+            )
+        };
+        let json = format!(
+            r#"{{"results":{{"bindings":[{},{},{}]}}}}"#,
+            linha("Q1", "2023-01-01", "goalkeeper"),
+            linha("Q2", "2025-07-01", ""),
+            linha("Q2", "2025-07-01", "forward"),
+        );
+        let a = atletas_wikidata(&[json.into_bytes()]).unwrap_or_default();
+        assert_eq!(a["Q9"].clube, "Q2");
+        assert_eq!(a["Q9"].posicao.as_deref(), Some("forward"));
+    }
+
+    /// Uma resposta SPARQL com as `linhas` (`variavel -> valor`).
+    fn sparql(linhas: &[&[(&str, &str)]]) -> Vec<u8> {
+        let b: Vec<Value> = linhas
+            .iter()
+            .map(|l| {
+                Value::Object(
+                    l.iter()
+                        .map(|(k, v)| ((*k).to_owned(), serde_json::json!({ "value": v })))
+                        .collect(),
+                )
+            })
+            .collect();
+        serde_json::to_vec(&serde_json::json!({ "results": { "bindings": b } })).unwrap_or_default()
+    }
+
+    const TESTE: PaisReal = PaisReal {
+        code: "BRA",
+        nome: "Brasil",
+        forca: 9,
+        todas_as_ligas: Some("Q155"),
+        divisoes: &[crate::fontes::Divisao {
+            nome: "Série Teste",
+            openfootball: &["t/x.1"],
+            wikidata: &["QA"],
+            clubes: 5,
+            descem: 0,
+            formula: 0,
+            grupos: 0,
+        }],
+    };
+
+    /// Ponta a ponta sem rede: cache de fixture -> pack validado, com
+    /// reconciliacao, exclusao, menor de idade fora e elenco completado.
+    #[test]
+    fn build_do_cache_de_fixture_completa_elencos_e_exclui() {
+        let dir = std::env::temp_dir().join(format!("uaifoot-reais-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mut arquivos: Vec<(String, Vec<u8>)> = Vec::new();
+        let nomes = [
+            "Esporte Clube Alfa",
+            "Sociedade Beta",
+            "Clube Gama",
+            "Delta Futebol Clube",
+            "Épsilon",
+            "Zeta",
+            "Eta",
+            "Teta",
+        ];
+        let qids: Vec<String> = (1..=8).map(|n| format!("Q{n}")).collect();
+        let linhas: Vec<Vec<(&str, &str)>> = qids
+            .iter()
+            .zip(nomes)
+            .map(|(q, n)| {
+                vec![
+                    ("c", q.as_str()),
+                    ("nome", n),
+                    ("ligas", "QA"),
+                    ("uf", "BR-MG"),
+                    ("cores", "FF0000|000000"),
+                    ("capacidade", "20000.0"),
+                ]
+            })
+            .collect();
+        let refs: Vec<&[(&str, &str)]> = linhas.iter().map(Vec::as_slice).collect();
+        arquivos.push(("wikidata/clubes-BRA.json".to_owned(), sparql(&refs)));
+        let atleta = |p: &'static str, nome: &'static str, nasc: &'static str| {
+            vec![
+                ("p", p),
+                ("c", "Q1"),
+                ("nome", nome),
+                ("nasc", nasc),
+                ("inicio", "2025-01-01T00:00:00Z"),
+                ("posicao", "goalkeeper"),
+                ("iso", "ARG"),
+                ("nac", "Argentina"),
+            ]
+        };
+        let elenco = [
+            atleta("Q101", "Adulto Real", "1995-03-01T00:00:00Z"),
+            atleta("Q102", "Menor Real", "2012-03-01T00:00:00Z"),
+            atleta("Q103", "Pediu Remocao", "1990-03-01T00:00:00Z"),
+        ];
+        let refs: Vec<&[(&str, &str)]> = elenco.iter().map(Vec::as_slice).collect();
+        arquivos.push(("wikidata/elencos-BRA-0.json".to_owned(), sparql(&refs)));
+        let jogo = |a: &str, b: &str| serde_json::json!({"team1": a, "team2": b, "score": [1, 0]});
+        let of = serde_json::json!({ "matches": [
+            jogo("EC Alfa", "Beta"), jogo("Gama", "Delta FC"), jogo("Novo FC", "EC Alfa")
+        ]});
+        arquivos.push((
+            arquivo_openfootball("t/x.1"),
+            serde_json::to_vec(&of).unwrap_or_default(),
+        ));
+        let mut m = Manifesto {
+            data: "2026-12-16".to_owned(),
+            ..Manifesto::default()
+        };
+        for (caminho, bytes) in &arquivos {
+            let path = dir.join(caminho);
+            if let Some(pai) = path.parent() {
+                assert!(fs::create_dir_all(pai).is_ok());
+            }
+            assert!(fs::write(&path, bytes).is_ok());
+            m.arquivos.push(crate::fontes::Baixado {
+                caminho: caminho.clone(),
+                fonte: "teste".to_owned(),
+                origem: String::new(),
+                sha256: crate::patch::sha256_hex(bytes),
+                bytes: bytes.len(),
+            });
+        }
+        assert!(
+            fs::write(
+                dir.join("fetch.json"),
+                serde_json::to_vec(&m).unwrap_or_default()
+            )
+            .is_ok()
+        );
+
+        let opcoes = OpcoesBuild {
+            paises: vec![&TESTE],
+            data: "2027-01-01".to_owned(),
+            exclusao: "Q103 # pedido de remocao\n",
+        };
+        let resultado = build_pack(&dir, &opcoes);
+        let _ = fs::remove_dir_all(&dir);
+        let (bytes, cob) = match resultado {
+            Ok(r) => r,
+            Err(e) => panic!("build falhou: {e:#}"),
+        };
+        let pack = match uaifoot_pack::load_bytes(&bytes) {
+            Ok(p) => p,
+            Err(e) => panic!("pack invalido: {e}"),
+        };
+        let p = &cob.paises[0];
+        assert_eq!(p.clubes, 9);
+        assert_eq!(p.so_no_openfootball, vec!["Novo FC".to_owned()]);
+        assert_eq!(p.reconciliados, 4);
+        assert_eq!((cob.menores_de_idade, cob.excluidos_pela_lista), (1, 1));
+        assert_eq!(p.atletas_reais, 1);
+        let ids: Vec<&str> = pack.jogadores.iter().map(|(_, j)| j.id.as_str()).collect();
+        assert!(ids.contains(&"wd101"));
+        assert!(!ids.contains(&"wd102") && !ids.contains(&"wd103"));
+        for (_, c) in pack.clubes.iter() {
+            assert!(c.profissionais.len() >= 23, "{} incompleto", c.id);
+        }
+    }
+}
