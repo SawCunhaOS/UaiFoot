@@ -1646,3 +1646,91 @@ fn erro_com_log_cheio_devolve_o_estado_de_antes() -> TestResult {
     assert!(s.replay_entries().is_empty() && s.log.base.is_none());
     Ok(())
 }
+
+/// Secao 5: a camisa da partida. O usuario escolhe no pre-jogo, o adversario
+/// foge dela pelas cores do pack, a escolha sobrevive a troca de escalacao e
+/// ao replay, e nao muda com a bola rolando.
+#[test]
+fn pre_match_kit_choice_sets_both_kits_and_replays() -> TestResult {
+    let (mut s, _) = em_pre_jogo(42)?;
+    let lado = estado(&s)?.usuario.as_ref().ok_or("sem usuario")?.lado;
+    let kits = |v: &dto::PreMatchDto| [v.home.kit.clone(), v.away.kit.clone()];
+    let view = pre_jogo_view(&s)?;
+    let [meu, rival] = {
+        let [casa, fora] = kits(&view);
+        if lado == 0 {
+            [casa, fora]
+        } else {
+            [fora, casa]
+        }
+    };
+    assert_eq!(meu.number, 1, "o usuario comeca com a camisa 1");
+    let world = &s.sim_state().world;
+    let inscritos = &s.dia_aberto().ok_or("sem dia")?.inscritos;
+    let clube_rival = world.clubes.get(inscritos[1 - lado].clube)?;
+    assert_eq!(
+        rival.number,
+        uaifoot_core::camisa_distinta(clube_rival, &meu.shirt)
+    );
+    assert!(
+        meu.available >= 2,
+        "o pack de exemplo tem ao menos duas camisas"
+    );
+
+    // camisa que o clube nao tem: recusada sem mudar nada
+    let hash = s.content_hash()?;
+    for numero in [0, meu.available + 1] {
+        let fora = dto::apply_user_command_dto(
+            &mut s,
+            UserCommandDto::AoVivo {
+                command: dto::LiveCommandDto::Camisa { number: numero },
+            },
+        );
+        assert!(fora.is_err(), "camisa {numero}");
+        assert_eq!(s.content_hash()?, hash);
+    }
+
+    dto::apply_user_command_dto(
+        &mut s,
+        UserCommandDto::AoVivo {
+            command: dto::LiveCommandDto::Camisa { number: 2 },
+        },
+    )?;
+    assert!(s.pre_jogo().is_some(), "a camisa nao tira do pre-jogo");
+    let view = pre_jogo_view(&s)?;
+    let [casa, fora] = kits(&view);
+    let (meu, rival) = if lado == 0 {
+        (casa, fora)
+    } else {
+        (fora, casa)
+    };
+    assert_eq!(meu.number, 2);
+    let world = &s.sim_state().world;
+    let clube_rival = world.clubes.get(inscritos_do(&s, 1 - lado)?)?;
+    assert_eq!(
+        rival.number,
+        uaifoot_core::camisa_distinta(clube_rival, &meu.shirt)
+    );
+    // a rodada ao vivo mostra as mesmas camisas
+    let live = ao_vivo_view(&s)?;
+    assert_eq!([live.home_kit, live.away_kit], kits(&view));
+
+    // reabrir o dia pela escalacao guarda a escolha
+    dto::apply_user_command_dto(&mut s, UserCommandDto::AplicarEscalacaoAutomatica)?;
+    assert_eq!(kits(&pre_jogo_view(&s)?), kits(&view));
+    // o log reproduz a escolha (com o dia aberto nao ha save)
+    let base = s.replay_log().base.clone().ok_or("log sem base")?;
+    let refeita = reaplicar(base, s.replay_entries().to_vec())?;
+    assert_eq!(refeita.content_hash()?, s.content_hash()?);
+
+    // com a bola rolando, nao se troca mais
+    s.iniciar_partida()?;
+    let tarde = ao_vivo(&mut s, ComandoAoVivo::Camisa(1));
+    assert!(tarde.is_err());
+    assert_eq!(ao_vivo_view(&s)?.home_kit, kits(&view)[0]);
+    Ok(())
+}
+
+fn inscritos_do(s: &GameSession, lado: usize) -> Result<ClubId, Box<dyn Error>> {
+    Ok(s.dia_aberto().ok_or("sem dia")?.inscritos[lado].clube)
+}

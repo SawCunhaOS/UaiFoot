@@ -383,6 +383,14 @@ export type IrreversibleConfirmDto = {
 	buyout: MoneyCents,
 };
 
+/**  Um titular que impede o apito. */
+export type LineupIssueDto = {
+	playerId: number,
+	reason: BlockReasonDto,
+	/**  O texto do motor, o mesmo do erro do apito recusado. */
+	message: string,
+};
+
 /**  Uma linha da previa de escalacao automatica ou rodizio. */
 export type LineupSwapDto = {
 	outId: number,
@@ -420,6 +428,13 @@ export type LiveCommandDto =
 /**  FR-58: quem cobra o proximo penalti da disputa. */
 { type: "batedor"; data: {
 	playerId: number,
+} } | 
+/**
+ *  So no pre-jogo: a camisa (`1..=3`, ver [`MatchKitDto::available`]) com
+ *  que o usuario joga; o adversario troca para uma que nao se confunda.
+ */
+{ type: "camisa"; data: {
+	number: number,
 } };
 
 /**  Um gol ou uma expulsao no placar de um jogo da rodada. */
@@ -554,6 +569,21 @@ export type MatchEventDto = {
 	shootout: [number, number] | null,
 };
 
+/**
+ *  A camisa de um time na partida do usuario, com as cores do pack
+ *  (`#rrggbb`).
+ */
+export type MatchKitDto = {
+	/**  `1..=3`. */
+	number: number,
+	/**  Quantas camisas o clube tem no pack: as escolhas do seletor. */
+	available: number,
+	shirt: string,
+	/**  Vazio sem esse uniforme no pack (a camisa e a cor primaria). */
+	shorts: string,
+	socks: string,
+};
+
 /**  A rodada ao vivo vista da partida do usuario. */
 export type MatchLiveDto = {
 	matchId: number,
@@ -571,6 +601,9 @@ export type MatchLiveDto = {
 	parallelMatches: LiveMatchSummaryDto[],
 	/**  O time do usuario enquanto a partida dele esta aberta, com a bola rolada. */
 	userTeam: LiveTeamDto | null,
+	/**  A camisa de mandante e visitante na partida do usuario. */
+	homeKit: MatchKitDto,
+	awayKit: MatchKitDto,
 };
 
 /**  A fase de uma partida ao vivo. */
@@ -775,6 +808,8 @@ export type PotentialBandDto = "medio" | "alto" | "muitoAlto";
 export type PreMatchClubDto = {
 	club: HomeClubDto,
 	isUser: boolean,
+	/**  A camisa da partida. */
+	kit: MatchKitDto,
 	formationId: string,
 	/**  Media da forca do XI na posicao, `0..=100`. */
 	averageStrength: number,
@@ -800,6 +835,12 @@ export type PreMatchDto = {
 	canStart: boolean,
 	/**  `ineligibleStarter` quando a escalacao definida barra o apito. */
 	lineupBlockReason: string | null,
+	/**
+	 *  Por que a escalacao definida barra o apito, um item por titular
+	 *  impedido; vazio quando o apito esta liberado. A mesma regra que recusa
+	 *  o [`UserCommandDto::IniciarPartida`].
+	 */
+	lineupIssues: LineupIssueDto[],
 	/**  Jogo entre rivais: selo Classico (FR-44). */
 	derby: boolean,
 	/**  Publico estimado no estadio do mandante. */

@@ -10,15 +10,15 @@ use uaifoot_core::{
     ClubId, CoreError, DiaAberto, Escalacao, GameEventKind, Impedimento, JogoAoVivo, Lance,
     MatchId, MatchPhase, PlayCall, PlayerId, PlayerMatchRating, RatingBreakdownItem,
     RatingItemKind, SACRIFICIO_PERDA_BPS, ShootoutKickOutcome, SimState, Team, World, autoescalar,
-    forca_efetiva_posicao, impedimento, pode_substituir,
+    camisas_do_clube, cor_da_camisa, forca_efetiva_posicao, impedimento, pode_substituir,
 };
 
 use crate::dto::{
     ClubFormSummaryDto, FormOutcomeDto, FormResultDto, GridCellDto, HalfTimeDto, LineupIssueDto,
     LiveIncidentDto, LiveInjuryDto, LiveMatchSummaryDto, LivePlayerDto, LiveSideDto,
-    LiveSubstitutionsDto, LiveTeamDto, MatchEventDto, MatchLiveDto, MatchPhaseDto, MatchStatsDto,
-    MatchTeamStatsDto, PreMatchClubDto, PreMatchDto, PreMatchPlayerDto, TacticsPlayerDto,
-    TacticsSlotDto, TalkReactionDto, VarCallDto, VarReviewDto, format_date,
+    LiveSubstitutionsDto, LiveTeamDto, MatchEventDto, MatchKitDto, MatchLiveDto, MatchPhaseDto,
+    MatchStatsDto, MatchTeamStatsDto, PreMatchClubDto, PreMatchDto, PreMatchPlayerDto,
+    TacticsPlayerDto, TacticsSlotDto, TalkReactionDto, VarCallDto, VarReviewDto, format_date,
 };
 use crate::views::competitions::nome_clube;
 use crate::views::home::{club_dto, contrato_de_clube};
@@ -71,6 +71,23 @@ pub(crate) fn escalacao_bloqueada<'a>(
     Ok(corrigivel.then_some((definida, impedidos)))
 }
 
+/// A camisa do lado `l` (`0` mandante) no dia; clube sumido, so o numero.
+pub(crate) fn camisa(world: &World, dia: &DiaAberto, l: usize) -> MatchKitDto {
+    let number = dia.camisas[l];
+    let clube = dia
+        .inscritos
+        .get(l)
+        .and_then(|i| world.clubes.get(i.clube).ok());
+    let uniforme = clube.and_then(|c| c.uniformes.get(usize::from(number).checked_sub(1)?));
+    MatchKitDto {
+        number,
+        available: clube.map_or(1, camisas_do_clube),
+        shirt: clube.map_or_else(String::new, |c| cor_da_camisa(c, number).to_owned()),
+        shorts: uniforme.map_or_else(String::new, |u| u.calcao.clone()),
+        socks: uniforme.map_or_else(String::new, |u| u.meiao.clone()),
+    }
+}
+
 /// O motivo de [`EngineError::InvalidLineup`] quando o apito e barrado por um
 /// titular impedido.
 pub fn motivo_do_bloqueio(motivo: Impedimento) -> &'static str {
@@ -117,7 +134,8 @@ pub fn pre_match_dto(session: Option<&GameSession>) -> Result<Option<PreMatchDto
             .filter(|_| usuario)
             .map(|(e, _)| *e)
             .or(inscritos.tatica.as_ref());
-        projetar_clube(state, inscritos.clube, usuario, regras, escalacao)
+        let kit = camisa(world, dia, l);
+        projetar_clube(state, inscritos.clube, usuario, regras, escalacao, kit)
     };
     let competicao = fixture
         .fase
@@ -154,6 +172,7 @@ fn projetar_clube(
     usuario: bool,
     regras: &RuleSet,
     escalacao: Option<&Escalacao>,
+    kit: MatchKitDto,
 ) -> Result<PreMatchClubDto, EngineError> {
     let world = &state.world;
     let numeracao = crate::views::squad::numeros_exibidos(world, id)?;
@@ -201,6 +220,7 @@ fn projetar_clube(
     Ok(PreMatchClubDto {
         club: club_dto(state, id),
         is_user: usuario,
+        kit,
         formation_id: escalacao.map_or_else(String::new, |e| e.formation.0.clone()),
         average_strength: percentual(u16::try_from(soma / n).unwrap_or(u16::MAX)),
         form: sequencia(world, id),
@@ -330,6 +350,8 @@ pub fn match_live_dto(session: Option<&GameSession>) -> Result<Option<MatchLiveD
         stats,
         parallel_matches,
         user_team,
+        home_kit: camisa(world, dia, 0),
+        away_kit: camisa(world, dia, 1),
     }))
 }
 

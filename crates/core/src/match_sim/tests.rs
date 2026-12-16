@@ -879,3 +879,32 @@ proptest::proptest! {
         proptest::prop_assert!(r.carreira.ia.espera_proposta_dias >= espera.min(1));
     }
 }
+
+/// A camisa do adversario: a primeira que nao se confunde com a do usuario;
+/// todas parecidas, a mais distante; sem uniformes, a 1 com a cor primaria.
+#[test]
+fn camisa_distinta_escolhe_a_primeira_que_nao_se_confunde() -> Result<(), CoreError> {
+    let world = world()?;
+    let mut clube = world.clubes.get(ClubId(0))?.clone();
+    let kit = |camisa: &str| crate::entities::Uniforme {
+        camisa: camisa.to_owned(),
+        calcao: "#000000".to_owned(),
+        meiao: "#000000".to_owned(),
+    };
+    clube.cores.primaria = "#00ff00".to_owned();
+    assert_eq!(camisas_do_clube(&clube), 1);
+    assert_eq!(cor_da_camisa(&clube, 1), "#00ff00");
+    assert_eq!(camisa_distinta(&clube, "#00ff00"), 1);
+    clube.uniformes = vec![kit("#ffffff"), kit("#000000"), kit("#ff0000")];
+    assert_eq!(camisas_do_clube(&clube), 3);
+    // branco contra preto: a 1 serve
+    assert_eq!(camisa_distinta(&clube, "#000000"), 1);
+    // branco contra branco: a 2
+    assert_eq!(camisa_distinta(&clube, "#ffffff"), 2);
+    // branco e preto contra quase preto: a 1 de novo
+    assert_eq!(camisa_distinta(&clube, "#101010"), 1);
+    // tons da mesma cor se confundem: vermelho escuro foge do vermelho
+    clube.uniformes = vec![kit("#cc0000"), kit("#ff0000")];
+    assert_eq!(camisa_distinta(&clube, "#ff0000"), 1, "a mais distante");
+    Ok(())
+}

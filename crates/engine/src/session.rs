@@ -207,15 +207,19 @@ impl GameSession {
                 escalacao: escalacao.clone(),
             };
             let (partida, eventos) = (dia.partida, dia.eventos_do_dia.clone());
+            // reabrir o dia nao desfaz a camisa ja escolhida
+            let camisa = dia.camisa_do_usuario();
             let seed = self.state.opcoes_fixas.seed;
             let base = self.new_base();
             // acao rara do usuario: com copia, para um erro nunca custar o
             // replay do log inteiro (que pode ser de meses, ~150 ms por dia)
             self.no_lugar(&base, Desfazer::Copia, |world| {
                 apply(world, escrita)?;
-                let dia = DiaAberto::abrir(world, seed, partida, eventos)?.ok_or(
-                    EngineError::InvalidLineup("a partida nao comeca com esta escalacao"),
-                )?;
+                let dia = DiaAberto::abrir(world, seed, partida, eventos)?
+                    .ok_or(EngineError::InvalidLineup(
+                        "a partida nao comeca com esta escalacao",
+                    ))?
+                    .com_camisa(world, camisa)?;
                 Ok(apply(world, Command::GravarDiaAberto(Some(Box::new(dia))))?)
             })?;
             self.commit(base, stamp, ReplayAction::Send(comando));

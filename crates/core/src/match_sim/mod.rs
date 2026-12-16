@@ -16,7 +16,8 @@ pub mod var;
 
 pub use laws::{SACRIFICIO_PERDA_BPS, pode_substituir};
 pub use live::{
-    ComandoAoVivo, DiaAberto, JogoAoVivo, MatchPause, MatchStepUntil, Prelecao, Reacao, Usuario,
+    ComandoAoVivo, DISTANCIA_CAMISAS, DiaAberto, JogoAoVivo, MatchPause, MatchStepUntil, Prelecao,
+    Reacao, Usuario, camisa_distinta, camisas_do_clube, cor_da_camisa,
 };
 pub use minute::step_minute;
 pub use ratings::{

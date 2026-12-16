@@ -597,6 +597,7 @@ fn dia_ao_vivo(input: &MatchInput, mut estado: MatchState) -> DiaAberto {
         }],
         eventos_do_dia: Vec::new(),
         passos: 0,
+        camisas: [1, 2],
     }
 }
 

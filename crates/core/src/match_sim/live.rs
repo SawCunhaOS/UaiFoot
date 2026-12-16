@@ -14,8 +14,8 @@ use crate::cycle::{comandos_da_partida, entrada_da_partida};
 use crate::inbox::{Resposta, vinculos_do_usuario};
 use crate::tactics::{GridSlotAssignment, TaticaEmJogo, grupo_do_estilo, posicao_na_grade};
 use crate::{
-    ClubId, Command, CoreError, Escalacao, GameEvent, GameEventKind, MatchId, PlayerId, Sampling,
-    World, forca_efetiva_posicao, par_map_sorted, partidas_do_dia,
+    Club, ClubId, Command, CoreError, Escalacao, GameEvent, GameEventKind, MatchId, PlayerId,
+    Sampling, World, forca_efetiva_posicao, par_map_sorted, partidas_do_dia,
 };
 
 // Chances da prelecao, em pontos-base; a calibragem fina fica para depois.
@@ -100,6 +100,9 @@ pub enum ComandoAoVivo {
     Batedor {
         jogador: PlayerId,
     },
+    /// So no pre-jogo: a camisa (`1..=3`, entre as do clube no pack) com que o
+    /// usuario joga; o adversario troca para uma que nao se confunda.
+    Camisa(u8),
 }
 
 /// O que o usuario decidiu na sua partida.
@@ -164,6 +167,9 @@ pub struct DiaAberto {
     pub eventos_do_dia: Vec<GameEvent>,
     /// Passos jogados; o carimbo do log de replay.
     pub passos: u16,
+    /// A camisa (`1..=3`) de mandante e visitante na partida do usuario: a
+    /// escolhida por ele e a do adversario por [`camisa_distinta`].
+    pub camisas: [u8; 2],
 }
 
 impl DiaAberto {
@@ -202,13 +208,41 @@ impl DiaAberto {
                 eventos: Vec::new(),
             }
         });
-        Ok(Some(Self {
+        let dia = Self {
             partida,
             inscritos: [input.mandante, input.visitante],
             jogos,
             eventos_do_dia,
             passos: 0,
-        }))
+            camisas: [1, 1],
+        };
+        // o usuario entra com a camisa 1 ate escolher outra
+        Ok(Some(dia.com_camisa(world, 1)?))
+    }
+
+    /// O dia com o usuario de camisa `numero` e o adversario na primeira que
+    /// nao se confunde com ela ([`camisa_distinta`]).
+    pub fn com_camisa(mut self, world: &World, numero: u8) -> Result<Self, CoreError> {
+        let lado = self
+            .do_usuario()
+            .and_then(|s| s.usuario.as_ref())
+            .map(|u| u.lado)
+            .ok_or(recusa("sem lado do usuario"))?;
+        let meu = world.clubes.get(self.inscritos[lado].clube)?;
+        if !(1..=camisas_do_clube(meu)).contains(&numero) {
+            return Err(recusa("o clube nao tem essa camisa"));
+        }
+        let rival = world.clubes.get(self.inscritos[1 - lado].clube)?;
+        self.camisas[lado] = numero;
+        self.camisas[1 - lado] = camisa_distinta(rival, cor_da_camisa(meu, numero));
+        Ok(self)
+    }
+
+    /// A camisa do usuario no dia (`1` fora da partida dele).
+    pub fn camisa_do_usuario(&self) -> u8 {
+        self.do_usuario()
+            .and_then(|s| s.usuario.as_ref())
+            .map_or(1, |u| self.camisas[u.lado])
     }
 
     pub fn encerrado(&self) -> bool {
@@ -298,6 +332,12 @@ impl DiaAberto {
         seed: u64,
         comando: &ComandoAoVivo,
     ) -> Result<Self, CoreError> {
+        if let ComandoAoVivo::Camisa(numero) = comando {
+            if self.passos > 0 {
+                return Err(recusa("a camisa se escolhe antes do apito"));
+            }
+            return self.clone().com_camisa(world, *numero);
+        }
         let mut novo = self.clone();
         let inscritos = &mut novo.inscritos;
         let partida = self.partida;
@@ -369,6 +409,8 @@ impl DiaAberto {
             ComandoAoVivo::Batedor { jogador } => {
                 estado.escolher_batedor(world, seed, lado, *jogador)?;
             }
+            // tratada no inicio, so no pre-jogo
+            ComandoAoVivo::Camisa(_) => return Err(recusa("a camisa se escolhe antes do apito")),
         }
         Ok(novo)
     }
@@ -387,6 +429,63 @@ impl DiaAberto {
             .chain([Command::GravarDiaAberto(None)])
             .collect()
     }
+}
+
+/// Quanto duas camisas precisam distar para nao se confundirem: o quadrado da
+/// distancia "redmean" (RGB ponderado pela media do vermelho, aproximacao
+/// barata da diferenca percebida) entre as cores. 250 separa branco de
+/// amarelo (~360) e preto de branco, e junta tons da mesma cor (verde e verde
+/// escuro, ~130). Calibragem a olho; refinar se a UI mostrar confusao.
+pub const DISTANCIA_CAMISAS: u32 = 250 * 250;
+
+/// Quantas camisas o clube tem no pack (`1..=3`); sem uniformes, so a 1.
+pub fn camisas_do_clube(clube: &Club) -> u8 {
+    u8::try_from(clube.uniformes.len().clamp(1, 3)).unwrap_or(1)
+}
+
+/// A cor (`#rrggbb`) da camisa `numero` do clube; sem esse uniforme no pack,
+/// a cor primaria.
+pub fn cor_da_camisa(clube: &Club, numero: u8) -> &str {
+    usize::from(numero)
+        .checked_sub(1)
+        .and_then(|i| clube.uniformes.get(i))
+        .map_or(&clube.cores.primaria, |u| &u.camisa)
+}
+
+/// A camisa de `clube` contra a cor `outra`: a primeira (1, 2, 3) a pelo
+/// menos [`DISTANCIA_CAMISAS`] dela; se nenhuma, a mais distante (empate, a
+/// de menor numero). Deterministica: so le as cores do pack.
+pub fn camisa_distinta(clube: &Club, outra: &str) -> u8 {
+    let distancias =
+        (1..=camisas_do_clube(clube)).map(|n| (n, distancia(cor_da_camisa(clube, n), outra)));
+    let mut mais_distante = (1, 0);
+    for (n, d) in distancias {
+        if d >= DISTANCIA_CAMISAS {
+            return n;
+        }
+        if d > mais_distante.1 {
+            mais_distante = (n, d);
+        }
+    }
+    mais_distante.0
+}
+
+/// O quadrado da distancia "redmean" entre duas cores `#rrggbb`; cor
+/// ilegivel conta como preto.
+fn distancia(a: &str, b: &str) -> u32 {
+    let rgb = |c: &str| -> [i64; 3] {
+        let canal = |i: usize| {
+            c.get(1 + 2 * i..3 + 2 * i)
+                .and_then(|h| i64::from_str_radix(h, 16).ok())
+                .unwrap_or(0)
+        };
+        [canal(0), canal(1), canal(2)]
+    };
+    let ([r1, g1, b1], [r2, g2, b2]) = (rgb(a), rgb(b));
+    let media_r = (r1 + r2) / 2;
+    let (dr, dg, db) = (r1 - r2, g1 - g2, b1 - b2);
+    let d = (((512 + media_r) * dr * dr) >> 8) + 4 * dg * dg + (((767 - media_r) * db * db) >> 8);
+    u32::try_from(d).unwrap_or(u32::MAX)
 }
 
 fn recusa(motivo: &'static str) -> CoreError {
