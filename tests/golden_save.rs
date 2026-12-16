@@ -574,6 +574,9 @@ fn golden_save_is_frozen() -> TestResult {
     Ok(())
 }
 
+/// `content_hash` do dourado `1.0.0` (`save-1.0.0.hash`), fixo.
+const HASH_1_0_0: &str = "c28eb5c3fe272e3b75e043905c3f414835fe8500b4f252fad26ffb69fc8a822c";
+
 /// Story 15.6: o dourado do formato `1.0.0`, congelado. Nunca e regenerado:
 /// o arquivo e o mesmo `save-v{FORMAT_1_0_0}`, o hash do estado e fixo aqui, e
 /// ele abre na versao atual pela cadeia de migracao e segue jogavel.
@@ -585,7 +588,7 @@ fn golden_1_0_0_is_frozen_and_still_plays() -> TestResult {
         golden,
         fs::read(dir.join(format!("save-v{FORMAT_1_0_0}.uaifoot")))?
     );
-    let hash = "c28eb5c3fe272e3b75e043905c3f414835fe8500b4f252fad26ffb69fc8a822c";
+    let hash = HASH_1_0_0;
     assert_eq!(
         fs::read_to_string(dir.join("save-1.0.0.hash"))?.trim_end(),
         hash
@@ -673,6 +676,67 @@ fn cli_sim_migrates_a_1_0_0_save_with_backup() -> TestResult {
     let novo = load(&fs::read(dir.join("velho.uaifoot"))?)?;
     assert_eq!(novo.sim_state().formatos_anteriores, [FORMAT_1_0_0]);
     Ok(())
+}
+
+/// Frente Z: `replay` sobre um save `1.0.0` migra em memoria, confere o log e
+/// nao toca no arquivo; o save adulterado e recusado com o erro do hash.
+#[test]
+fn cli_replay_migrates_a_1_0_0_save_without_writing() -> TestResult {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("replay-1.0.0");
+    if dir.exists() {
+        fs::remove_dir_all(&dir)?;
+    }
+    fs::create_dir_all(&dir)?;
+    let original = fs::read(root().join("tests/golden/save-1.0.0.uaifoot"))?;
+    let save = dir.join("velho.uaifoot");
+    fs::write(&save, &original)?;
+    let output = uaifoot().arg("replay").arg(&save).output()?;
+    assert!(output.status.success(), "{output:?}");
+    // o hash do estado migrado, o mesmo que o replay do log reproduz
+    let migrado = decode_save(&uaifoot_engine::migrar_save(&original)?.ok_or("nao migrou")?)?;
+    let stdout = String::from_utf8(output.stdout)?;
+    assert!(
+        stdout.contains(&hex(&migrado.header.content_hash)),
+        "{stdout}"
+    );
+    assert_eq!(fs::read(&save)?, original);
+    let bak = dir.join(format!("velho.uaifoot.v{FORMAT_1_0_0}.bak"));
+    assert!(!bak.exists(), "replay nao grava backup");
+
+    fs::write(&save, adulterar_hash_1_0_0(original)?)?;
+    let output = uaifoot().arg("replay").arg(&save).output()?;
+    assert!(!output.status.success(), "{output:?}");
+    let stderr = String::from_utf8(output.stderr)?;
+    assert!(stderr.contains("content_hash"), "{stderr}");
+    Ok(())
+}
+
+/// Frente Z: a migracao confere o `content_hash` do save `1.0.0` antes de
+/// migrar. O dourado com um byte do hash trocado e recusado, sem virar um save
+/// novo com o hash recalculado.
+#[test]
+fn migration_refuses_a_tampered_1_0_0_save() -> TestResult {
+    let golden = fs::read(root().join("tests/golden/save-1.0.0.uaifoot"))?;
+    let result = uaifoot_engine::migrar_save(&adulterar_hash_1_0_0(golden)?);
+    assert!(
+        matches!(result, Err(SaveError::HashDivergente)),
+        "{result:?}"
+    );
+    Ok(())
+}
+
+/// O dourado `1.0.0` com um bit do `content_hash` do cabecalho trocado.
+fn adulterar_hash_1_0_0(mut golden: Vec<u8>) -> Result<Vec<u8>, Box<dyn Error>> {
+    let hash: Vec<u8> = (0..HASH_1_0_0.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(HASH_1_0_0.get(i..i + 2).unwrap_or(""), 16))
+        .collect::<Result<_, _>>()?;
+    let posicao = golden
+        .windows(hash.len())
+        .position(|w| w == hash.as_slice())
+        .ok_or("hash fora do cabecalho")?;
+    golden[posicao] ^= 1;
+    Ok(golden)
 }
 
 #[test]
