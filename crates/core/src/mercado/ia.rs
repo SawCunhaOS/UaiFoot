@@ -203,20 +203,20 @@ impl Cobertura {
         Some(cob)
     }
 
-    /// O grupo mais carente: o de maior falta para o mínimo ou, sem nenhum
-    /// abaixo do mínimo, para o ideal; empate pela ordem de [`GRUPOS`].
-    fn carencia(&self) -> Option<usize> {
-        let falta = |alvo: fn(&Grupo) -> u16| {
-            GRUPOS
-                .iter()
-                .zip(self.meios)
-                .enumerate()
-                .map(|(i, (g, m))| (alvo(g).saturating_sub(m), std::cmp::Reverse(i)))
-                .filter(|&(f, _)| f > 0)
-                .max()
-                .map(|(_, std::cmp::Reverse(i))| i)
-        };
-        falta(|g| g.minimo).or_else(|| falta(|g| g.ideal))
+    /// Os grupos abaixo do ideal, do mais carente ao menos: maior falta para
+    /// o mínimo, depois para o ideal, empate pela ordem de [`GRUPOS`]. O
+    /// primeiro é a carência da 3.4; os outros, a vez seguinte quando o
+    /// mercado não tem alvo para ele.
+    fn carencias(&self) -> Vec<usize> {
+        let mut v: Vec<(u16, u16, usize)> = GRUPOS
+            .iter()
+            .zip(self.meios)
+            .enumerate()
+            .map(|(i, (g, m))| (g.minimo.saturating_sub(m), g.ideal.saturating_sub(m), i))
+            .filter(|&(_, ideal, _)| ideal > 0)
+            .collect();
+        v.sort_by_key(|&(min, ideal, i)| (std::cmp::Reverse(min), std::cmp::Reverse(ideal), i));
+        v.into_iter().map(|(_, _, i)| i).collect()
     }
 
     /// A saída de `p` deixa algum grupo que ele cobre abaixo do mínimo.
@@ -282,12 +282,15 @@ fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &[Alvo]) -> Option<I
     // 3.4: o alvo é natural do grupo carente; sem carência, de qualquer
     // grupo, desde que mais forte que o pior natural do grupo no elenco
     let cob = Cobertura::do_clube(world, clube)?;
-    let carente = cob.carencia();
-    let serve = |a: &Alvo| match carente {
+    let carencias = cob.carencias();
+    let serve = |a: &Alvo, grupo: Option<usize>| match grupo {
         Some(i) => a.grupos & 1 << i != 0,
         None => (0..GRUPOS.len())
             .any(|i| a.grupos & 1 << i != 0 && cob.pior[i].is_none_or(|f| a.forca > f)),
     };
+    // os grupos carentes em ordem e, por último (ou sem carência nenhuma), o
+    // reforço de qualquer grupo que supere o pior natural dele
+    let grupos: Vec<Option<usize>> = carencias.into_iter().map(Some).chain([None]).collect();
     let media = forca_media(world, clube);
     let verba = if transfer_ban(world, clube) {
         Money::ZERO
@@ -301,7 +304,7 @@ fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &[Alvo]) -> Option<I
     let idade_livre = r.idade_veterano.saturating_add(2);
     let mut candidatos: Vec<&Alvo> = alvos
         .iter()
-        .filter(|a| serve(a) && a.clube != Some(clube))
+        .filter(|a| grupos.iter().any(|&g| serve(a, g)) && a.clube != Some(clube))
         // o livre veterano assina por um ano e só pelo salário: vale até
         // dois anos depois da idade de veterano
         .filter(|a| a.idade <= if a.clube.is_none() { idade_livre } else { 31 })
@@ -337,14 +340,20 @@ fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &[Alvo]) -> Option<I
     // filtro e por atleta e a chave e unica): a `exigencia` de cada candidato
     // era ~7% da temporada
     candidatos.sort_by_key(|a| (std::cmp::Reverse(a.forca), a.valor, a.id));
-    let candidatos: Vec<&Alvo> = candidatos
-        .into_iter()
-        .filter(|a| curto || folha + exigencia(world, a.id, clube).salario.0 <= teto)
-        // 3.4: o vendedor (ou quem empresta) não fica com um grupo abaixo do
-        // mínimo
-        .filter(|a| a.clube.is_none_or(|v| !saida_protegida(world, v, a.id)))
-        .take(5)
-        .collect();
+    // o grupo mais carente primeiro; sem alvo nele, o seguinte
+    let candidatos: Vec<&Alvo> = grupos.iter().find_map(|&g| {
+        let v: Vec<&Alvo> = candidatos
+            .iter()
+            .copied()
+            .filter(|a| serve(a, g))
+            .filter(|a| curto || folha + exigencia(world, a.id, clube).salario.0 <= teto)
+            // 3.4: o vendedor (ou quem empresta) não fica com um grupo abaixo
+            // do mínimo
+            .filter(|a| a.clube.is_none_or(|v| !saida_protegida(world, v, a.id)))
+            .take(5)
+            .collect();
+        (!v.is_empty()).then_some(v)
+    })?;
     let n = u32::try_from(candidatos.len()).ok()?;
     let a = candidatos.get(rng.below(n).ok()? as usize)?;
     let emprestimo = a.valor > verba;
@@ -687,11 +696,9 @@ mod tests {
     fn ai_with_no_left_back_buys_left_back() -> Result<(), CoreError> {
         let mut w = world()?;
         elenco(&mut w, &SEM_LE)?;
-        assert_eq!(
-            Cobertura::do_clube(&w, ClubId(0)).and_then(|c| c.carencia()),
-            Some(3)
-        );
-        // um alvo por grupo; só o lateral esquerdo (grupo 3) serve
+        let carencias = Cobertura::do_clube(&w, ClubId(0)).map(|c| c.carencias());
+        assert_eq!(carencias.and_then(|c| c.first().copied()), Some(3));
+        // um alvo por grupo: o lateral esquerdo (grupo 3) vem primeiro
         let alvos: Vec<Alvo> = (0..GRUPOS.len())
             .map(|i| alvo(9_000 + i as u32, i))
             .collect();
@@ -699,6 +706,14 @@ mod tests {
             let i = intencao(&w, seed, ClubId(0), &alvos).ok_or(CoreError::InvalidRange)?;
             assert_eq!(i.jogador, PlayerId(9_003), "seed {seed}");
         }
+        // sem lateral esquerdo no mercado, vai ao grupo seguinte (o meio,
+        // com 8 de 8 meios, não está entre eles)
+        let sem_le: Vec<Alvo> = alvos
+            .into_iter()
+            .filter(|a| a.id != PlayerId(9_003))
+            .collect();
+        let i = intencao(&w, 0, ClubId(0), &sem_le).ok_or(CoreError::InvalidRange)?;
+        assert_ne!(i.jogador, PlayerId(9_005));
         Ok(())
     }
 
