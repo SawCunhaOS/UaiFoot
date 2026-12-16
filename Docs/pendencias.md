@@ -579,6 +579,108 @@ Feita em 16/12/2026. Relatórios: `Docs/revisao-ui-ux-2026-12-16.md`, `Docs/revi
 
 Sobras dos relatórios Rust para depois das fases: erros das views que viram tela vazia (`.ok()` em `career.rs`), clone do `SimState` a cada redesenho da tabela ao vivo (`engine/src/views/competitions.rs:599`), funções e arquivos enormes (`act`, `apply`, `screens.rs`), dois formatadores de dinheiro, importação do Brasfoot sem cancelar. Dos testes: 114 `assert!(x.is_err())` que aceitam qualquer erro (trocar por `matches!` com o motivo); proptest para `uaifoot-rules` (sem nenhum teste), livro-caixa (`core/src/gestao/financas.rs:129-197`) e `leilao::proximo_lance` (sem `checked_*`); teclado e foco do `game/` sem teste; `gates.sh` não testa o `core` sem a feature `parallel`. Do desempenho (`Docs/revisao-rust-desempenho-2026-12-16.md`): tamanho do wasm: **não adotar `opt-level = "s"` no build todo** (publicado 40,7 → 29,8 MB, 11,1 → 8,6 MB com gzip, mas o motor fica 13 a 16% mais lento e o service worker já guarda o download); se o download no celular pesar, testar um `[profile.web]` misto (dependências em `"s"`, `uaifoot-*` e o jogo em 3: 9,5 MB com gzip, de 0 a 9% mais lento); `strip = false` já pode entrar (mesmo tamanho publicado e some o aviso do `wasm-bindgen`). No wasm o motor roda na mesma velocidade do nativo com 1 thread; 13 laços que percorrem todos os jogos todo dia para indexar por data (~10% da CPU); agenda recalculada todo dia (~1 ms); no wasm, packs e saves copiados inteiros a cada leitura (o pack bra vai de 40 MiB na tela inicial a 204 MiB depois de importado, com várias cópias; ~380 MiB estimados no fim da 2ª temporada; o pack full chega a 1,2 GiB em 20 dias e não cabe nos 512 MB, e o seletor de arquivo da web já recusa acima de 64 MiB, `game/src/web.rs:29`); nomes guardados duas vezes. Os packs do Brasfoot em `data/generated` estavam no schema 11, que esta versão não lê. Foram regenerados em 16/12/2026 em `~/Downloads/Brasfoot/uaipacks/`, e os dois passam no `pack validate`: `brasfoot-bra.uaipack` com 34 MB, 830 clubes e 27.181 jogadores; `brasfoot-full.uaipack` com 171 MB, 8.396 clubes e 290.123 jogadores, gerado com `--no-assets`. O limite do pack subiu de 256 MB para 1 GB (`MAX_UNPACKED_BYTES`, 16/12/2026), e o `brasfoot-full-assets.uaipack`, com imagens, tem 367 MB e passa no `pack validate` (pico de 1,1 GB de RAM ao validar). No wasm um pack desse tamanho não cabe no teto de 512 MB: na web, usar só o pack sem imagens ou carregar as imagens sob demanda.
 
+### 5.3 Lacunas do `game/` frente ao protótipo (auditoria 16/12/2026)
+
+Relatório completo: `Docs/auditoria-ui-ux-2026-12-16.md`. Lá estão 65 ajustes, cada um com o status em quatro camadas (tela, motor, core, save) e a evidência `arquivo:linha`. Os códigos entre parênteses (A1, E14…) são as linhas do relatório.
+
+As lacunas vêm em ordem de dependência: primeiro o que falta calcular ou gravar, depois o que falta expor, por fim o que falta desenhar. Cada item diz a prioridade (A/M/B) e de qual outro depende. Os itens marcados com **save** mudam o formato. Na junção, eles sobem o `FORMAT_VERSION` 57 → 58 uma vez e regeneram os saves dourados.
+
+**1. Core e save (calcular ou persistir)**
+
+- **K1 (A).** Fila de trocas ao vivo, aplicada na próxima bola parada, com desfazer enquanto estiver na fila (A2). Arquivo: `crates/core/src/match_sim/live.rs`. Gravar a fila só se a partida puder ser salva no meio.
+- **K2 (M).** Sugestões de reorganização na expulsão (B2) e batedor escolhido no pênalti durante o jogo (B3). Arquivos: `core/match_sim/live.rs` e `core/tactics.rs`.
+- **K3 (M, save).** Pontos de atributo livres do técnico e o comando de distribuí-los (E14). Arquivos: `core/career/experiencia.rs`, `core/apply.rs` e a ficha do técnico.
+- **K4 (M, save).** Histórico curto da confiança, com o valor de 7 dias atrás (E5). Arquivo: `core/career/confidence.rs`.
+- **K5 (M, save).** Metas da temporada por competição e meta da folha, com estado (E4). Arquivo: `core/career/season_eval.rs`, onde hoje só existe `ClubGoal { posicao }`.
+- **K6 (B, save).** Clube e competições de cada título do técnico da IA (E18). Arquivo: `core/entities/coach.rs` (`DesempenhoTemporada`).
+- **K7 (B, save e schema do pack).** Ano de fundação e títulos anteriores ao save (E17, E19). Arquivos: `crates/pack`, `core/entities/club.rs` e o importador do Brasfoot.
+
+**2. Engine e view (expor)**
+
+- **V1 (A).** Comandos de fila e de desfazer a troca no `LiveCommandDto` (`crates/engine/src/dto.rs:339`). Depende de K1.
+- **V2 (A).** Avisos do ao vivo classificados: cansaço, pendurado, lesão leve, gol em outro campo (A3). Arquivo: `engine/views/match_live.rs`.
+- **V3 (A).** `HomeView` com as competições em disputa (posição ou fase e próximo jogo), a "melhor" proposta da Caixa e os avisos do time (E2, E3). Arquivo: `engine/views/home.rs`.
+- **V4 (M).** `PreMatchDto` com a força por setor, a chance V/E/D e o banco (E10). Arquivo: `dto.rs:726`.
+- **V5 (M).** Efeitos da partida: delta de torcida e diretoria, bilheteria e lesões (E11). Arquivo: `engine/views/match_live.rs`.
+- **V6 (M).** Estimativa de chance de aceite da proposta de contratação (E15). Arquivo: `engine/views/mercado.rs`.
+- **V7 (M).** Prévia "O que muda" de uma mudança tática ao vivo (B8). Arquivo: `engine/views/tactics.rs`.
+- **V8 (M).** Metas e confiança com tendência no `HomeView` (E4, E5). Depende de K4 e K5.
+- **V9 (M).** Pontos livres e comando de distribuir na view da carreira (E14). Depende de K3.
+- **V10 (B).** Salas de troféus do clube e do técnico (E17, E18) e ficha do clube com o rival, o histórico por ano e o saldo (E19). Arquivos: `engine/views/records.rs` e `clubs.rs`. Depende de K6 e K7 para o histórico anterior ao save. O resto já sai do `SeasonArchive`.
+- **V11 (B).** Média salarial da divisão nas propostas de emprego (E25), "melhor que o titular" para a borda da força (D6) e telas e ações na busca Ctrl+K (C14).
+
+**3. `game/` (desenhar)**
+
+Impacto A:
+
+- **G1 (A).** Componentes de base, que valem para todas as telas.
+  - Rolagem visível: barra de 6 px, degradê e "mostrando N de M" (D2).
+  - Cinco estados: pressionado, desabilitado com motivo, anel de foco `ACC` de 2 px e cursor (D3).
+  - Contraste: texto sem alfa e token `#fca5a5` (D1).
+  - Toast com ícone e Desfazer (D4).
+  - Aba sublinhada separada do segmentado (D5).
+  - Arquivos: `game/src/ui.rs` e `main.rs` (`focus_nav`).
+- **G2 (A).** Ao vivo.
+  - Modal de gol de 3 s (A1).
+  - Faixa de avisos sob o placar, que some em 6 s, com a fila no Tab, que hoje abre "Todas as partidas" (A3). Depende de V2.
+  - Lesão e expulsão com o selo "Jogo pausado" e "Decidir depois", usando `SairSemReposicao` (B1, B2). Pênalti a favor como pausa curta (B3). Dependem de K2.
+  - Goleiro `#d1d5db` com contorno duplo (B5).
+  - Arquivos: `screens.rs` (`live`, `pitch`, `follow_ball`) e `main.rs` (`LiveState`).
+- **G3 (A).** Substituição.
+  - Gaveta "Editar time" sob o placar, com fila e Desfazer, sem Confirmar, Esc mantendo a fila (A2, B8).
+  - Depende de V1, e de V7 para a prévia.
+  - Arquivos: `screens/lineup.rs` (`live_board`) e `main.rs:1753`.
+- **G4 (A).** Casca.
+  - Tirar a faixa "AO VIVO" (A4).
+  - "Sair ao título · Ctrl+Q" (C2).
+  - Barra lateral de 210 px com os ícones do protótipo e a barra `ACC` no item ativo (C1, C5).
+  - Trilho de 60 px com "Mais" (C3). Barra inferior do celular com Tática e Mais, e o botão principal fixo (C4).
+  - "+1 dia" desabilitado com dica (C7). Saldo na barra de cima (C6, C10).
+  - Arquivo: `screens.rs` (`shell`, `sidebar`, `topbar`, `bottom_bar`).
+- **G5 (A).** Início: faixa "Ontem" (já sai de `day_digest_view`), "Competições em disputa" e "Decisões pendentes" com "Aceitar a melhor" (E1 a E3). Arquivo: `screens.rs` (`hub`). Depende de V3, menos a faixa "Ontem".
+- **G6 (A).** Avanço: um dia por vez com ritmo, "falta N dias" e "Ir para o jogo", fechando só ao confirmar (E8). Entra também a preferência "Ritmo do avanço". Arquivos: `main.rs` (`advance_frame`, `ADV_LINGER`) e `screens.rs` (`advancing_overlay`).
+
+Impacto M:
+
+- **G7 (M).** Pré-jogo: escolher a camisa, que o motor já tem (E9). Força por setor, chance e "Banco (7)" (E10, depende de V4). Ao vivo e Tática pintados com o `kit` escolhido. Arquivo: `screens.rs` (`pre_match`, `pitch`).
+- **G8 (M).** Atalhos.
+  - Comparar passa para `X` (C12). Preleção com `1 2 3` (B10).
+  - Com um modal aberto, só os atalhos dele valem (C12).
+  - Atualizar a lista do `?` (C13). Formações: 3 à vista e "Outras ⋯ F" (B7).
+- **G9 (M).** Configurações: ritmo do avanço, "Pausar a partida em", velocidade padrão, som da interface separado, tema Sistema e as threads em "Sobre" (E22, B4). Os campos novos ficam em `Prefs` (`prefs.txt`), fora do save.
+- **G10 (M).** Pós-jogo com "Efeitos" e escudos nas estatísticas (E11, depende de V5). Fim de temporada com destaques e "Antes da próxima temporada" (E12). Demissão como modal com os números (E13).
+- **G11 (M).** Proposta de contratação no modal da tela 41 (E15). Depende de V6.
+- **G12 (M).** Carreira: "+" por atributo, Aplicar e Desfazer (E14). Depende de V9.
+- **G13 (M).** Caixa em mestre-detalhe com termos e comparação (E7). Contagem de pendentes de uma fonte só (C11).
+- **G14 (M).** Fichas com rastro e sem o segundo Voltar (C9).
+
+Impacto B:
+
+- **G15 (B).** Salas de troféus do clube e do técnico (telas 45 e 46). Depende de V10.
+- **G16 (B).** Acabamento.
+  - Estado vazio padrão (E27) e sombra nos modais (D8).
+  - Chips liga/desliga com ✓ (D9). Vírgula decimal por um formatador único (D7).
+  - Calendário com sigla e Data FIFA (E21). Separador nos Técnicos (E20).
+  - Saves com a pasta e "Abrir pasta" (E23). Contador de alterações no Editor (E24).
+  - Propostas de emprego com selo e salário em relação à média (E25, depende de V11).
+  - Menu "⋯" da Tática (E26).
+
+**Desenhos que faltam no protótipo** (criar pelo MCP antes de implementar):
+
+- compacto e celular das telas fora das 7 telas-chave;
+- Novo jogo, passos 2 a 4;
+- Comparar jogadores;
+- fases e chaves;
+- tema claro;
+- as demais confirmações;
+- disputa de pênaltis e VAR ao vivo;
+- aba "Funções" da gaveta;
+- menu "Mais" aberto;
+- troca de atalhos;
+- erro de autosave.
+
+A lista completa está no relatório.
+
 ## 6. Limpeza final
 
 - **(auditoria)** Antes de remover `crates/web`: levar o teste de determinismo no navegador (`crates/web/src/lib.rs`, job wasm do `ci.yml`) para outro lugar, senão o NFR-2 perde a conferência no wasm. E ter as jornadas e2e no `game/` (frente M), porque as do `app/ui/e2e/` somem junto.
