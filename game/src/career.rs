@@ -1789,6 +1789,24 @@ impl Career {
             .unwrap_or_else(|_| ("#556b5e".into(), "#e8efea".into()))
     }
 
+    /// As cores que o clube pode vestir no gramado, na ordem de preferencia:
+    /// `first` (a camisa da partida; sem ela, a cor primaria), a secundaria e
+    /// as camisas do pack. Para [`crate::ui::shirt_on_grass`].
+    pub fn shirt_options(&self, club: u32, first: Option<&str>) -> Vec<String> {
+        let (primaria, secundaria) = self.club_colors(club);
+        let mut v = vec![first.map_or(primaria, str::to_owned), secundaria];
+        if let Ok(c) = self.session.sim_state().world.clubes.get(ClubId(club)) {
+            v.extend(c.uniformes.iter().map(|u| u.camisa.clone()));
+        }
+        v
+    }
+
+    /// A camisa do clube no campo da Tatica e da substituicao: a primaria, ou
+    /// a alternativa quando ela se perde no gramado.
+    pub fn shirt_on_grass(&self, club: u32) -> bevy::color::Color {
+        crate::ui::shirt_on_grass(&self.shirt_options(club, None), None)
+    }
+
     /// Um dia. Com proposta a escolher nao avanca (a politica padrao recusaria).
     /// Autosave que falha nao para o dia: o erro fica em
     /// [`Career::autosave_err`] para o host avisar.

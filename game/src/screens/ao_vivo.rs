@@ -761,7 +761,7 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
     let kit = g
         .career
         .as_ref()
-        .and_then(|c| c.my_club().map(|id| ui::hex(&c.club_colors(id.0).0)))
+        .and_then(|c| c.my_club().map(|id| c.shirt_on_grass(id.0)))
         .unwrap_or(ui::ACCENT());
     p.spawn(Node {
         align_items: AlignItems::Start,

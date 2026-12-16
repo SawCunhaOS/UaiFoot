@@ -651,8 +651,8 @@ pub fn cor_da_camisa(clube: &Club, numero: u8) -> &str {
 /// menos [`DISTANCIA_CAMISAS`] dela; se nenhuma, a mais distante (empate, a
 /// de menor numero). Deterministica: so le as cores do pack.
 pub fn camisa_distinta(clube: &Club, outra: &str) -> u8 {
-    let distancias =
-        (1..=camisas_do_clube(clube)).map(|n| (n, distancia(cor_da_camisa(clube, n), outra)));
+    let distancias = (1..=camisas_do_clube(clube))
+        .map(|n| (n, distancia_camisas(cor_da_camisa(clube, n), outra)));
     let mut mais_distante = (1, 0);
     for (n, d) in distancias {
         if d >= DISTANCIA_CAMISAS {
@@ -666,8 +666,9 @@ pub fn camisa_distinta(clube: &Club, outra: &str) -> u8 {
 }
 
 /// O quadrado da distancia "redmean" entre duas cores `#rrggbb`; cor
-/// ilegivel conta como preto.
-fn distancia(a: &str, b: &str) -> u32 {
+/// ilegivel conta como preto. Abaixo de [`DISTANCIA_CAMISAS`], as camisas se
+/// confundem (a UI usa a mesma regra no gramado).
+pub fn distancia_camisas(a: &str, b: &str) -> u32 {
     let rgb = |c: &str| -> [i64; 3] {
         let canal = |i: usize| {
             c.get(1 + 2 * i..3 + 2 * i)

@@ -4691,9 +4691,10 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
             });
         });
     });
+    // camisa verde no gramado verde vira a alternativa do kit
     let kit = c
         .my_club()
-        .map_or(ui::ACCENT(), |id| ui::hex(&c.club_colors(id.0).0));
+        .map_or(ui::ACCENT(), |id| c.shirt_on_grass(id.0));
     let starters: Vec<_> = t.players.iter().filter(|p| p.slot.is_some()).collect();
     // o motor decide as trocas (goleiro so por goleiro); a tela so desenha
     let sugs = &t.suggestions;
