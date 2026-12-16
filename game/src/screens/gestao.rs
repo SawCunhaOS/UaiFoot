@@ -667,9 +667,10 @@ fn linha_cols(p: P, f: &Fonts, cols: &[(String, f32)], botoes: impl FnOnce(P)) {
 /// Story 12.5: estádio, obras, patrocínios, diretoria e troféus.
 pub fn my_club(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
-    let world = &c.session.sim_state().world;
+    let state = c.session.sim_state();
+    let world = &state.world;
     title_mono(p, f, tr!("Meu clube"));
-    let Some(v) = uaifoot_engine::views::meu_clube_view(world) else {
+    let Some(v) = uaifoot_engine::views::meu_clube_view(world, state.opcoes_fixas.seed) else {
         label(p, f, tr!("Sem clube no momento."));
         return;
     };
@@ -905,7 +906,8 @@ fn obras(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
 /// Recusar (também na Caixa de entrada).
 pub fn sponsor_offers(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
-    let Some(v) = uaifoot_engine::views::meu_clube_view(&c.session.sim_state().world) else {
+    let state = c.session.sim_state();
+    let Some(v) = uaifoot_engine::views::meu_clube_view(&state.world, state.opcoes_fixas.seed) else {
         return;
     };
     let ofertas: Vec<_> = v.cotas.iter().filter(|k| k.prazo.is_some()).collect();

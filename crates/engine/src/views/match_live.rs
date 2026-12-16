@@ -112,7 +112,7 @@ pub fn pre_match_dto(session: Option<&GameSession>) -> Result<Option<PreMatchDto
         can_start: session.pre_jogo().is_some() && bloqueada.is_none(),
         lineup_block_reason: bloqueada.map(|_| "ineligibleStarter".to_owned()),
         derby: world.classico(fixture),
-        attendance: world.publico(fixture),
+        attendance: world.publico(state.opcoes_fixas.seed, fixture),
         head_to_head: confrontos(world, fixture.mandante, fixture.visitante),
     }))
 }

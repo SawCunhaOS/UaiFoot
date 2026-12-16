@@ -796,6 +796,8 @@ fn match_day_is_identical_with_one_or_many_threads() -> TestResult {
                     &crate::Career { seed: 42 },
                     &crate::Treinos { seed: 42 },
                     &crate::MercadoDia { seed: 42 },
+                    &crate::PostMatch { seed: 42 },
+                    &crate::gestao::financas::Financas { seed: 42 },
                 ),
             )
         })?;

@@ -440,10 +440,10 @@ impl MatchState {
             .ok()
             .filter(|f| f.mandante == casa.clube);
         let fator_casa = fixture
-            .and_then(|f| crate::gestao::estadio::fator_casa_bps(world, f))
+            .and_then(|f| crate::gestao::estadio::fator_casa_bps(world, seed, f))
             .unwrap_or(FATOR_CASA_BPS);
         let ambiente = fixture.map_or(crate::gestao::estadio::Ambiente::NEUTRO, |f| {
-            crate::gestao::estadio::ambiente(world, f)
+            crate::gestao::estadio::ambiente(world, seed, f)
         });
         let (rendimento, variancia) = crate::gestao::estadio::efeito_em_campo(world, &ambiente);
         state.ambiente = ambiente;

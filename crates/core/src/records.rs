@@ -219,7 +219,7 @@ mod tests {
                 .into_iter()
                 .collect(),
         }];
-        run_day(w, &[&PostMatch]).map(drop)
+        run_day(w, &[&PostMatch { seed: 0 }]).map(drop)
     }
 
     #[test]
@@ -252,7 +252,7 @@ mod tests {
             partida: MatchId(0),
             atuacoes: Vec::new(),
         }];
-        run_day(&mut w, &[&PostMatch])?;
+        run_day(&mut w, &[&PostMatch { seed: 0 }])?;
         assert_eq!(w.recordes, antes);
         Ok(())
     }

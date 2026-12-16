@@ -362,7 +362,7 @@ fn relatorio_meu_clube(world: &uaifoot_engine::World) {
                 ..estadio::config(world, clube)
             };
             w.gestao.config_estadio.insert(clube, config);
-            let p = estadio::publico(&w, f);
+            let p = estadio::publico(&w, 0, f);
             preco[d][i].0 += u64::from(p.total());
             preco[d][i].1 += 1;
             if pct == 100 {

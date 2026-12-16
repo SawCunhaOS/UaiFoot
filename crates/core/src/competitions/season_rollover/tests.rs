@@ -877,7 +877,7 @@ fn titulos_internacionais_e_artilharia_pagam_premio() -> R {
         metrica: 9,
     });
     w.data = Date::new(2028, 1, 1)?;
-    for comando in crate::gestao::financas::Financas.run(&w) {
+    for comando in (crate::gestao::financas::Financas { seed: 0 }).run(&w) {
         apply(&mut w, comando)?;
     }
     let r = regras(&w);
@@ -894,7 +894,7 @@ fn titulos_internacionais_e_artilharia_pagam_premio() -> R {
     // fora do dia seguinte à virada, nada
     w.data = Date::new(2028, 1, 2)?;
     assert!(
-        crate::gestao::financas::Financas
+        crate::gestao::financas::Financas { seed: 0 }
             .run(&w)
             .iter()
             .all(|c| !matches!(c, Command::Gestao(_)))

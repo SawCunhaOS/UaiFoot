@@ -439,7 +439,10 @@ fn lancar(clube: ClubId, categoria: Categoria, valor: Money) -> Option<Command> 
 /// O dinheiro do clube, na etapa Club: no dia 1 fecha o mês anterior e lança
 /// TV, folha, manutenção e juros; todo dia, bilheteria do mandante e, de quem
 /// venceu, premiação (só jogo oficial) e bicho (o do craque do jogo em dobro).
-pub struct Financas;
+/// A `seed` é a do save: clima, shows e patrocínio sorteiam com ela.
+pub struct Financas {
+    pub seed: u64,
+}
 
 impl System for Financas {
     fn stage(&self) -> Stage {
@@ -456,11 +459,11 @@ impl System for Financas {
         if world.data.day() == 1 {
             mes(world, &r, &mut out);
         }
-        jogos(world, &r, &mut out);
+        jogos(world, self.seed, &r, &mut out);
         premios_da_virada(world, &r, &mut out);
         pedidos(world, &mut out);
-        super::estadio::diario(world, &mut out);
-        super::patrocinio::diario(world, &mut out);
+        super::estadio::diario(world, self.seed, &mut out);
+        super::patrocinio::diario(world, self.seed, &mut out);
         super::torneio::diario(world, &mut out);
         out
     }
@@ -716,7 +719,7 @@ fn crise(
     }
 }
 
-fn jogos(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) {
+fn jogos(world: &World, seed: u64, r: &RegrasFinancas, out: &mut Vec<Command>) {
     let estadio = &super::estadio::regras(world);
     let fases = super::estadio::fases_antes(world, estadio, world.data);
     for (_, f) in world.partidas.iter() {
@@ -726,7 +729,7 @@ fn jogos(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) {
         if world.gestao.financas.contains_key(&f.mandante) {
             let fase = fases.get(&f.mandante).copied();
             let fase = fase.unwrap_or(super::estadio::FASE_NEUTRA_BPS);
-            let renda = super::estadio::publico_com_fase(world, f, fase).renda;
+            let renda = super::estadio::publico_com_fase(world, seed, f, fase).renda;
             out.extend(lancar(f.mandante, Categoria::Bilheteria, renda));
         }
         let vencedor = match res.gols_mandante.cmp(&res.gols_visitante) {

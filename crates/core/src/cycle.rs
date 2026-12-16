@@ -389,7 +389,10 @@ pub(crate) fn comandos_da_partida(
 
 /// Suspensoes, lesoes (ambas a partir de D+1), desgaste, notas e moral das
 /// partidas do dia.
-pub struct PostMatch;
+pub struct PostMatch {
+    /// A seed do save: o clima do jogo (story 12.3) sai dela.
+    pub seed: u64,
+}
 
 impl System for PostMatch {
     fn stage(&self) -> Stage {
@@ -426,7 +429,7 @@ impl System for PostMatch {
             }
             // story 12.3: calor e altitude cansam mais
             let extra = [fixture.mandante, fixture.visitante]
-                .map(|c| crate::gestao::estadio::desgaste_extra_pct(world, fixture, c));
+                .map(|c| crate::gestao::estadio::desgaste_extra_pct(world, self.seed, fixture, c));
             for atuacao in &sumula.atuacoes {
                 let extra = extra[usize::from(atuacao.clube != fixture.mandante)];
                 pos_jogo(
@@ -550,18 +553,20 @@ pub fn default_systems<'a>(
     carreira: &'a Career,
     treinos: &'a crate::Treinos,
     mercado: &'a crate::MercadoDia,
+    pos_jogo: &'a PostMatch,
+    financas: &'a crate::gestao::financas::Financas,
 ) -> [&'a dyn System; 16] {
     [
         &UserCommands,
         abertura,
         partidas,
-        &PostMatch,
+        pos_jogo,
         &RegistroDeLigas,
         &PostMatchRecovery,
         treinos,
         &DailyRecovery,
         mercado,
-        &crate::gestao::financas::Financas,
+        financas,
         carreira,
         &ExpiracaoInbox,
         &Milestone(

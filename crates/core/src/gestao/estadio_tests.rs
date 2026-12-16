@@ -47,16 +47,16 @@ fn sectors_split_the_pack_capacity() -> Result<(), CoreError> {
 fn higher_prices_empty_the_stands_but_members_still_come() -> Result<(), CoreError> {
     let mut w = mundo()?;
     let f = jogo(&w)?;
-    let normal = publico(&w, &f);
+    let normal = publico(&w, 0, &f);
     com_precos(&mut w, 300);
-    let caro = publico(&w, &f);
+    let caro = publico(&w, 0, &f);
     com_precos(&mut w, 50);
-    let barato = publico(&w, &f);
+    let barato = publico(&w, 0, &f);
     assert!(barato.total() > normal.total() && normal.total() > caro.total());
     assert!(caro.total() >= caro.socios && caro.socios > 0);
     assert!(normal.total() <= normal.capacidade);
     // fator casa cresce com o público
-    let fator = |w: &World| fator_casa_bps(w, &f).unwrap_or(0);
+    let fator = |w: &World| fator_casa_bps(w, 0, &f).unwrap_or(0);
     let barato_fc = fator(&w);
     com_precos(&mut w, 300);
     assert!(barato_fc > fator(&w));
@@ -71,7 +71,7 @@ fn higher_prices_empty_the_stands_but_members_still_come() -> Result<(), CoreErr
 fn good_form_and_rivalry_fill_the_stadium() -> Result<(), CoreError> {
     let mut w = mundo()?;
     let f = jogo(&w)?;
-    let base = publico(&w, &f).total();
+    let base = publico(&w, 0, &f).total();
     let passado = |w: &mut World, id: u32, gols: (u8, u8)| -> Result<(), CoreError> {
         let mut p = f.clone();
         p.data = f.data.add_days(-(id as i32))?;
@@ -90,11 +90,11 @@ fn good_form_and_rivalry_fill_the_stadium() -> Result<(), CoreError> {
         passado(&mut vencendo, i, (2, 0))?;
         passado(&mut w, i, (0, 2))?;
     }
-    let (bem, mal) = (publico(&vencendo, &f).total(), publico(&w, &f).total());
+    let (bem, mal) = (publico(&vencendo, 0, &f).total(), publico(&w, 0, &f).total());
     assert!(bem > base && base > mal, "{bem} {base} {mal}");
     let mut classico = mundo()?;
     classico.clubes.get_mut(ClubId(0))?.rivais.push(ClubId(1));
-    assert!(publico(&classico, &f).total() > base);
+    assert!(publico(&classico, 0, &f).total() > base);
     Ok(())
 }
 
@@ -164,8 +164,8 @@ fn weather_follows_the_season_and_is_deterministic() -> Result<(), CoreError> {
             for clube in 0..10 {
                 f.data = Date::new(2027, mes, dia)?;
                 f.mandante = ClubId(clube);
-                let c = clima(&w, &f);
-                assert_eq!(c, clima(&w, &f));
+                let c = clima(&w, 0, &f);
+                assert_eq!(c, clima(&w, 0, &f));
                 chuva[i] += u32::from(c == Clima::ChuvaForte || c == Clima::Chuva);
             }
         }
@@ -177,7 +177,7 @@ fn weather_follows_the_season_and_is_deterministic() -> Result<(), CoreError> {
 #[test]
 fn a_bad_pitch_and_altitude_hurt_the_game() -> Result<(), CoreError> {
     let w = mundo()?;
-    let mut a = ambiente(&w, &jogo(&w)?);
+    let mut a = ambiente(&w, 0, &jogo(&w)?);
     assert_eq!(efeito_em_campo(&w, &Ambiente::NEUTRO), ([10_000; 2], 0));
     a.clima = Clima::Normal;
     let (bom, _) = efeito_em_campo(&w, &a);
@@ -216,7 +216,7 @@ fn home_games_wear_the_pitch_and_shows_pay_rent() -> Result<(), CoreError> {
         },
     );
     let mut out = Vec::new();
-    gramado_e_shows(&w, &mut out);
+    gramado_e_shows(&w, 0, &mut out);
     let teto = regras(&w).gramado_teto;
     let gastou = out.iter().any(|c| {
         matches!(c, Command::Gestao(crate::ComandoGestao::Gramado { clube: ClubId(0), valor }) if *valor < teto)
