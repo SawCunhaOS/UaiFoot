@@ -184,9 +184,9 @@ Disputados hoje: estaduais, Séries A a D, Copa do Brasil, copas regionais, Supe
 | P2 | **(auditoria)** Delegar o treino ao auxiliar (a renovação automática da FR-56 já existe; do treino só há o plano padrão). |
 | P2 | Pack mini com folha ~13 vezes a cota de TV: com o teto de folha, a IA não contrataria ninguém nele. |
 | P3 | Tecla M usada por três ações: Meu clube na barra lateral, menu no celular e Comparar na ficha do jogador. |
-| P3 | IA não faz obras; clima, shows e negociação de patrocínio sorteiam com seed 0; meta do patrocinador aparece no Início ao lado da tabela do estadual. |
-| P2 | Prêmio por torneio (hoje um valor único para todo título internacional); orçamento fixado na virada. |
-| P3 | Torneios de pré-temporada por convite. |
+| ~~P3~~ | ~~IA não faz obras; clima, shows e negociação de patrocínio sorteiam com seed 0~~ (feito, frente G: a seed do save chega por parâmetro; a IA faz as obras de estádio que faltam para as exigências e amplia a arquibancada cheia, CT e base ficam com o usuário). Sobra (UI, fase 4): a meta do patrocinador no Início fica ao lado da tabela do estadual, mas é a colocação na liga nacional; o dado do motor está certo, falta dizer a competição. |
+| ~~P2~~ | ~~Prêmio por torneio; orçamento fixado na virada~~ (feito, frente G: `RegrasFinancas::premio_titulo` por competição; `FinancasClube::orcamento` com verba e teto da folha fixados no dia seguinte à virada). Sobra: a verba mínima do contrato do técnico (FR-27) ainda não vale. |
+| ~~P3~~ | ~~Torneios de pré-temporada por convite~~ (feito no core, frente G: `Gestao::convite` e `PedidoClube::ResponderConvite`). Sobra (UI, fase 4): texto do `ConviteTorneio` no feed e os botões Aceitar e Recusar. |
 | ~~P3~~ | ~~`minima_por_divisao` dos packs reais; cotas no `import-csv`; teste do `pack unpack`~~ (feito, frente X: o pack importado já levava a licença mínima, agora conferida no teste; `import-csv --completar-cotas`; `unpack_and_build_round_trip`). |
 | P3 | Licença mínima nos packs: um jogo novo começa com licença C, então propostas das Séries A e B só chegam depois dos cursos. **Decidido em 16/12/2026: é a experiência desejada.** |
 

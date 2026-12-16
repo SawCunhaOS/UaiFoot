@@ -374,7 +374,10 @@ mod tests {
                 ..Atuacao::nova(id)
             }],
         }];
-        run_day(&mut w, &[&PostMatch { seed: 0 }, &PostMatchRecovery, &DailyRecovery])?;
+        run_day(
+            &mut w,
+            &[&PostMatch { seed: 0 }, &PostMatchRecovery, &DailyRecovery],
+        )?;
         let p = w.jogadores.get(id)?;
         // Nao descontou em D pois lesao_desde == D+1.
         assert_eq!(p.estado.lesao, 3);

@@ -261,7 +261,10 @@ pub enum GameEventKind {
     },
     /// FR-60: `sede` convida o clube do usuário para o seu torneio de
     /// pré-temporada (o convite fica em `gestao.convite`).
-    ConviteTorneio { clube: ClubId, sede: ClubId },
+    ConviteTorneio {
+        clube: ClubId,
+        sede: ClubId,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas

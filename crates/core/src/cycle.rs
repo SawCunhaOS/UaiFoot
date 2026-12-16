@@ -545,7 +545,9 @@ fn pos_jogo(world: &World, a: &Atuacao, limite: u8, extra_pct: u16, commands: &m
     }
 }
 
-/// Os sistemas do jogo.
+/// Os sistemas do jogo. Quem sorteia vem de fora, já com a seed do save.
+// um parâmetro por sistema com seed: agrupar só esconderia a lista
+#[allow(clippy::too_many_arguments)]
 pub fn default_systems<'a>(
     partidas: &'a MatchDay,
     abertura: &'a AberturaDeLigas,

@@ -7,9 +7,10 @@ use uaifoot_core::{
     AberturaDeLigas, Career, ClubId, ComandoAoVivo, Command, Date, DiaAberto, EventPriority,
     FixedSaveOptions, GameEvent, GameEventKind, InboxItemId, LimiteTrocas, Lineup, MatchDay,
     MatchId, MatchInput, MatchPause, MatchResult, MatchStepUntil, ModoJogo, OpcaoAjustavel,
-    PlayerMatchRating, PostMatch, SimState, Stage, TiebreakMode, TipoPartida, UserCommand, Virada, World,
-    apply, check_options, close_day, compute_match_ratings_for_result, default_systems, escalar,
-    escalar_arbitro, forca_efetiva_posicao, par_map_sorted, partida_ao_vivo, run_stages, simular,
+    PlayerMatchRating, PostMatch, SimState, Stage, TiebreakMode, TipoPartida, UserCommand, Virada,
+    World, apply, check_options, close_day, compute_match_ratings_for_result, default_systems,
+    escalar, escalar_arbitro, forca_efetiva_posicao, par_map_sorted, partida_ao_vivo, run_stages,
+    simular,
 };
 use uaifoot_core::{AtributosTecnico, Licenca, Money, NationId, Prelecao, Pretensoes};
 use uaifoot_core::{ComandoGestao, PedidoClube};

@@ -80,7 +80,10 @@ fn game_with(vigencia: &str, datas: &str, calendario: &str) -> Result<GameSessio
         "clubes: (estrangeiros_por_partida: 5, estadio: (chuva_bps: {zero}, \
          chuva_forte_bps: {zero}, calor_bps: {zero}))"
     );
-    files.insert(REGRAS.to_owned(), regras.replace(clubes, &sem_clima).into_bytes());
+    files.insert(
+        REGRAS.to_owned(),
+        regras.replace(clubes, &sem_clima).into_bytes(),
+    );
     files.insert(
         "calendario.ron".to_owned(),
         format!("(competicoes: [{calendario}])").into_bytes(),

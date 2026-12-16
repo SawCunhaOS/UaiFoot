@@ -298,7 +298,8 @@ fn watching_a_player_toggles_at_once_and_survives_the_save() -> TestResult {
 /// Avança até chegar proposta de patrocínio (no dia 1), em até dois meses.
 fn ate_proposta(s: &mut GameSession) -> Result<CotaView, Box<dyn Error>> {
     for _ in 0..62 {
-        let v = meu_clube_view(&s.sim_state().world, s.sim_state().opcoes_fixas.seed).ok_or("sem clube")?;
+        let v = meu_clube_view(&s.sim_state().world, s.sim_state().opcoes_fixas.seed)
+            .ok_or("sem clube")?;
         if let Some(k) = v.cotas.into_iter().find(|k| k.prazo.is_some()) {
             return Ok(k);
         }
@@ -311,7 +312,8 @@ fn ate_proposta(s: &mut GameSession) -> Result<CotaView, Box<dyn Error>> {
 fn my_club_prices_works_and_sponsors_end_to_end() -> TestResult {
     use uaifoot_core::gestao::patrocinio::RespostaPatrocinio;
     let mut s = jogo()?;
-    let v = meu_clube_view(&s.sim_state().world, s.sim_state().opcoes_fixas.seed).ok_or("sem clube")?;
+    let v =
+        meu_clube_view(&s.sim_state().world, s.sim_state().opcoes_fixas.seed).ok_or("sem clube")?;
     assert_eq!(v.setores.len(), 4);
     let publico = v.publico.total();
     assert!(publico > 0 && v.publico.renda.0 > 0);
@@ -322,7 +324,8 @@ fn my_club_prices_works_and_sponsors_end_to_end() -> TestResult {
         clube: v.clube,
         config,
     }))?;
-    let caro = meu_clube_view(&s.sim_state().world, s.sim_state().opcoes_fixas.seed).ok_or("sem clube")?;
+    let caro =
+        meu_clube_view(&s.sim_state().world, s.sim_state().opcoes_fixas.seed).ok_or("sem clube")?;
     assert!(caro.publico.total() < publico);
     // o clube pequeno não paga obra: sem caixa, o pedido é recusado na entrada
     let obra = |tipo| {
@@ -353,7 +356,8 @@ fn my_club_prices_works_and_sponsors_end_to_end() -> TestResult {
     let caixa = s.sim_state().world.gestao.financas[&v.clube].caixa;
     s.send(obra(tipo))?;
     s.advance()?;
-    let v = meu_clube_view(&s.sim_state().world, s.sim_state().opcoes_fixas.seed).ok_or("sem clube")?;
+    let v =
+        meu_clube_view(&s.sim_state().world, s.sim_state().opcoes_fixas.seed).ok_or("sem clube")?;
     let obra = v.obras.iter().find(|o| o.tipo == tipo).ok_or("sem obra")?;
     assert!(obra.fim.is_some());
     assert!(s.sim_state().world.gestao.financas[&v.clube].caixa < caixa);
@@ -365,7 +369,8 @@ fn my_club_prices_works_and_sponsors_end_to_end() -> TestResult {
         resposta: RespostaPatrocinio::Aceitar,
     }))?;
     s.advance()?;
-    let v = meu_clube_view(&s.sim_state().world, s.sim_state().opcoes_fixas.seed).ok_or("sem clube")?;
+    let v =
+        meu_clube_view(&s.sim_state().world, s.sim_state().opcoes_fixas.seed).ok_or("sem clube")?;
     assert!(
         v.cotas
             .iter()
@@ -423,7 +428,7 @@ fn fr60_a_friendly_knockout_tournament_runs_to_a_champion() -> TestResult {
 #[test]
 fn fr60_an_ai_club_invites_the_user_to_its_preseason_tournament() -> TestResult {
     use uaifoot_core::gestao::torneio::{ConviteTorneio, convite};
-    use uaifoot_core::{Command, ComandoGestao};
+    use uaifoot_core::{ComandoGestao, Command};
     let s = jogo()?;
     let mut state = s.sim_state().clone();
     let w = &state.world;

@@ -907,7 +907,8 @@ fn obras(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
 pub fn sponsor_offers(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let state = c.session.sim_state();
-    let Some(v) = uaifoot_engine::views::meu_clube_view(&state.world, state.opcoes_fixas.seed) else {
+    let Some(v) = uaifoot_engine::views::meu_clube_view(&state.world, state.opcoes_fixas.seed)
+    else {
         return;
     };
     let ofertas: Vec<_> = v.cotas.iter().filter(|k| k.prazo.is_some()).collect();

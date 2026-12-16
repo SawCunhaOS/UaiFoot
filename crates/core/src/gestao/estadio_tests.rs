@@ -90,7 +90,10 @@ fn good_form_and_rivalry_fill_the_stadium() -> Result<(), CoreError> {
         passado(&mut vencendo, i, (2, 0))?;
         passado(&mut w, i, (0, 2))?;
     }
-    let (bem, mal) = (publico(&vencendo, 0, &f).total(), publico(&w, 0, &f).total());
+    let (bem, mal) = (
+        publico(&vencendo, 0, &f).total(),
+        publico(&w, 0, &f).total(),
+    );
     assert!(bem > base && base > mal, "{bem} {base} {mal}");
     let mut classico = mundo()?;
     classico.clubes.get_mut(ClubId(0))?.rivais.push(ClubId(1));
@@ -275,8 +278,11 @@ fn the_ai_builds_only_with_cash_beyond_the_reserve() -> Result<(), CoreError> {
     caixa(&mut w, custo.0 + reserva);
     assert_eq!(obra(&w), Some(TipoObra::AmpliacaoArquibancada));
     // com dívida no banco, nada
-    w.gestao.financas.get_mut(&ClubId(0)).ok_or(CoreError::InvalidRange)?.emprestimo =
-        Some(super::financas::Emprestimo::default());
+    w.gestao
+        .financas
+        .get_mut(&ClubId(0))
+        .ok_or(CoreError::InvalidRange)?
+        .emprestimo = Some(super::financas::Emprestimo::default());
     assert_eq!(obra(&w), None);
     Ok(())
 }

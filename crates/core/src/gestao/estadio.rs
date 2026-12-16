@@ -807,7 +807,10 @@ fn obras_da_ia(world: &World, seed: u64, out: &mut Vec<Command>) {
                 && fin.caixa.0 - custo_obra(&r, &e, tipo).0 >= reserva
         });
         if let Some(tipo) = obra {
-            out.push(Command::Gestao(super::ComandoGestao::IniciarObra { clube, tipo }));
+            out.push(Command::Gestao(super::ComandoGestao::IniciarObra {
+                clube,
+                tipo,
+            }));
         }
     }
 }
@@ -862,8 +865,14 @@ fn gramado_e_shows(world: &World, seed: u64, out: &mut Vec<Command>) {
             } else {
                 r.show_diretoria_bps
             };
-            let mut rng =
-                SeedTree::stream(seed, SystemTag::Financas, PROPOSITO_SHOW, hoje, clube.0, None);
+            let mut rng = SeedTree::stream(
+                seed,
+                SystemTag::Financas,
+                PROPOSITO_SHOW,
+                hoje,
+                clube.0,
+                None,
+            );
             if rng.chance_bps(chance).unwrap_or(false) {
                 let valor = Money(i64::from(e.capacidade()).saturating_mul(r.show_por_lugar));
                 g -= i32::from(r.gramado_show);
