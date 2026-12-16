@@ -57,10 +57,96 @@ pub enum Applied {
 /// aqui e erro. Em caso de erro o mundo nao muda.
 pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> {
     match command {
+        Command::DeltaMoral { .. }
+        | Command::DeltaCondicao { .. }
+        | Command::DeltaCapacidade { .. }
+        | Command::Suspender { .. }
+        | Command::DefinirAmarelos { .. }
+        | Command::Lesionar { .. }
+        | Command::DecrementarLesao { .. }
+        | Command::DecrementarSuspensao { .. }
+        | Command::AtualizarForma { .. }
+        | Command::RegistrarAtuacaoDia { .. }
+        | Command::EvoluirJogador { .. }
+        | Command::AposentarJogador { .. }
+        | Command::CriarRegen { .. }
+        | Command::PromoverJunior { .. }
+        | Command::ConcederCraque { .. }
+        | Command::DefinirEscalacao { .. }
+        | Command::DefinirNumero { .. }
+        | Command::RegistrarNotaJogador { .. }
+        | Command::DeltaPublico { .. } => return aplicar_elenco(world, command),
+        Command::DefinirOpcao(..)
+        | Command::Enqueue(..)
+        | Command::Dequeue { .. }
+        | Command::Emit { .. }
+        | Command::GravarEventos(..)
+        | Command::AdvanceDate
+        | Command::ZerarDiasDesdeAutosave
+        | Command::EncerrarPosJogo
+        | Command::GravarDiaAberto(..)
+        | Command::DefinirRecordes(..)
+        | Command::Intervir { .. }
+        | Command::RegistrarPremio(..) => return aplicar_dia(world, command),
+        Command::RegistrarResultado { .. }
+        | Command::RegistrarNotasPartida { .. }
+        | Command::AbrirFase { .. }
+        | Command::RegistrarJogoLiga { .. }
+        | Command::AbrirRodada { .. }
+        | Command::AvancarVencedor { .. }
+        | Command::SetSeasonParticipants { .. }
+        | Command::SetContinentalSlots(..)
+        | Command::SetCbfRanking(..)
+        | Command::SetTabelasContinentais(..)
+        | Command::ActivateCompetitionDef { .. }
+        | Command::AdvanceSeason { .. }
+        | Command::ArquivarTemporada(..)
+        | Command::CompactarTemporada { .. }
+        | Command::DefinirDelegacoes(..) => return aplicar_competicao(world, command),
+        Command::LancarPatrimonio { .. }
+        | Command::SuspenderLicenca(..)
+        | Command::IniciarCurso
+        | Command::ConcluirCurso
+        | Command::EvoluirTecnico { .. }
+        | Command::RegistrarTemporadaCarreira(..)
+        | Command::ResponderInbox { .. }
+        | Command::ExpirarInbox { .. }
+        | Command::EscolherClube { .. }
+        | Command::AceitarProposta { .. }
+        | Command::EncerrarProposta { .. }
+        | Command::EfetivarContrato { .. }
+        | Command::DeltaBoardConfidence { .. }
+        | Command::DeltaFanConfidence { .. }
+        | Command::SetBoardPressure { .. }
+        | Command::TriggerBoardUltimatum { .. }
+        | Command::SackCoach { .. }
+        | Command::RescindirContrato { .. }
+        | Command::ContratarTecnicoIa { .. }
+        | Command::DefinirConfiancaDiretoria { .. }
+        | Command::CreditarTitulo { .. }
+        | Command::RegistrarRelatorioTemporada { .. }
+        | Command::RegistrarRankingTecnico { .. }
+        | Command::DeltaReputacaoTecnico { .. }
+        | Command::DeltaSalarioMercado { .. }
+        | Command::AbrirVagaSelecao { .. }
+        | Command::ContratarTecnicoSelecao { .. }
+        | Command::RegistrarResfriamento { .. }
+        | Command::RegistrarConvocacao(..) => return aplicar_carreira(world, command),
         Command::Create { entity, .. } => return create(world, entity).map(Applied::Created),
         Command::CriarTecnico { regras, ficha } => {
             return criar_tecnico(world, &regras, *ficha).map(Applied::Created);
         }
+        Command::Mercado(m) => crate::mercado::aplicar(world, m)?,
+        Command::Gestao(g) => crate::gestao::aplicar(world, g)?,
+    }
+    Ok(Applied::Nothing)
+}
+
+/// Jogadores e clubes: estado fisico e disciplinar, evolucao, aposentadoria,
+/// regens, juniores, notas, escalacao, camisas, estadio e publico.
+/// So recebe os comandos do grupo ([`apply`] filtra).
+fn aplicar_elenco(world: &mut World, command: Command) -> Result<Applied, CoreError> {
+    match command {
         Command::DeltaMoral { jogador, delta } => {
             let player = world.jogadores.get_mut(existing(jogador)?)?;
             let moral = i64::from(player.estado.moral).saturating_add(delta);
@@ -78,62 +164,6 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             let capacidade = i64::from(stadium.capacidade).saturating_add(delta);
             // o clamp garante que cabe em u32
             stadium.capacidade = capacidade.clamp(0, i64::from(u32::MAX)) as u32;
-        }
-        Command::DefinirOpcao(opcao) => {
-            check_option(world, &opcao)?;
-            let opcoes = &mut world.opcoes;
-            match opcao {
-                OpcaoAjustavel::VarCompeticao { comp, ativo } => {
-                    opcoes.var_por_competicao.insert(comp, ativo);
-                }
-                OpcaoAjustavel::NivelCaos(caos) => opcoes.caos = caos,
-                OpcaoAjustavel::Interrupcoes(tipos) => {
-                    opcoes.interrupcoes = tipos.into_iter().collect();
-                }
-                OpcaoAjustavel::Prioridade { tipo, prioridade } => {
-                    opcoes.prioridades.insert(tipo, prioridade);
-                }
-                OpcaoAjustavel::AutosaveDias(dias) => opcoes.autosave_dias = dias,
-                OpcaoAjustavel::Fixa(_) => return Err(CoreError::ImmutableOption),
-            }
-        }
-        Command::Enqueue(comando) => {
-            // recusar na entrada: um comando invalido na fila travaria o dia
-            check_user_command(world, &comando, &world.comandos_do_usuario)?;
-            world.comandos_do_usuario.push(comando);
-        }
-        Command::Dequeue { quantidade } => {
-            let n = quantidade.min(world.comandos_do_usuario.len());
-            world.comandos_do_usuario.drain(..n);
-        }
-        Command::Emit { priority, kind } => return Ok(Applied::Event { priority, kind }),
-        Command::GravarEventos(eventos) => {
-            for e in eventos {
-                if e.kind == GameEventKind::ViradaDeTemporada {
-                    world.eventos_anterior = std::mem::take(&mut world.eventos);
-                }
-                // Silencioso e ruido (todo lance de partida): nao entra no save
-                if e.priority != EventPriority::Silencioso {
-                    world.eventos.push(e);
-                }
-            }
-        }
-        Command::AdvanceDate => {
-            world.data = world.data.add_days(1)?;
-            world.dias_desde_autosave = world.dias_desde_autosave.saturating_add(1);
-        }
-        Command::ZerarDiasDesdeAutosave => world.dias_desde_autosave = 0,
-        Command::RegistrarResultado {
-            partida,
-            resultado,
-            atuacoes,
-        } => {
-            let fixture = world.partidas.get_mut(partida)?;
-            if fixture.resultado.is_some() {
-                return Err(CoreError::PartidaJaRealizada { partida: partida.0 });
-            }
-            fixture.resultado = Some(resultado);
-            world.pos_jogo.push(Sumula { partida, atuacoes });
         }
         Command::Suspender {
             jogador,
@@ -186,8 +216,6 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             let jogos = world.gestao.sequencia.entry(id).or_insert(0);
             *jogos = if seguido { jogos.saturating_add(1) } else { 1 };
         }
-        Command::EncerrarPosJogo => world.pos_jogo.clear(),
-        Command::GravarDiaAberto(dia) => world.dia_aberto = dia,
         Command::EvoluirJogador { jogador, atributos } => {
             world.jogadores.get_mut(jogador)?.atributos = *atributos;
         }
@@ -251,33 +279,12 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
                 }
             }
         }
-        Command::DefinirRecordes(livro) => world.recordes = *livro,
-        Command::Mercado(m) => crate::mercado::aplicar(world, m)?,
-        Command::Gestao(g) => crate::gestao::aplicar(world, g)?,
         Command::PromoverJunior { clube, jogador } => {
             let clube = world.clubes.get_mut(clube)?;
             if let Some(i) = clube.juniores.iter().position(|&p| p == jogador) {
                 clube.juniores.remove(i);
                 clube.profissionais.push(jogador);
             }
-        }
-        Command::Intervir { seed, comando } => {
-            let dia = world.dia_aberto.as_ref().ok_or(FORA_DE_PARTIDA)?;
-            let novo = dia.intervir(world, seed, &comando)?;
-            world.dia_aberto = Some(Box::new(novo));
-        }
-        Command::LancarPatrimonio { origem, valor } => lancar(world, origem, valor)?,
-        Command::SuspenderLicenca(t) => world.patrimonio.taxa_pendente = Some(t),
-        Command::IniciarCurso => iniciar_curso(world)?,
-        Command::ConcluirCurso => concluir_curso(world)?,
-        Command::EvoluirTecnico { coach, pontos } => evoluir_tecnico(world, coach, pontos)?,
-        Command::RegistrarTemporadaCarreira(t) => world.historico_carreira.push(*t),
-        Command::RegistrarPremio(p) => {
-            world.premiacoes.historico.push(p);
-            return Ok(Applied::Event {
-                priority: EventPriority::Feed,
-                kind: GameEventKind::PremioConcedido(p),
-            });
         }
         Command::ConcederCraque { jogador } => {
             world.jogadores.get(jogador)?;
@@ -303,13 +310,6 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             let numeracao = &mut world.clubes.get_mut(clube)?.numeracao;
             permutar_numero(numeracao, jogador, numero);
         }
-        Command::RegistrarNotasPartida { partida, notas } => {
-            let fixture = world.partidas.get_mut(partida)?;
-            if fixture.resultado.is_none() {
-                return Err(CoreError::MatchNotFinished);
-            }
-            fixture.notas = notas;
-        }
         Command::RegistrarNotaJogador {
             jogador,
             half_stars,
@@ -318,6 +318,118 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             let player = world.jogadores.get_mut(existing(jogador)?)?;
             player.notas_temporada.registrar(half_stars);
             player.estado.craque_bicho_dobrado = craque;
+        }
+        Command::DeltaPublico { clube, delta } => {
+            let club = world.clubes.get_mut(clube)?;
+            let fator = i64::from(club.fator_publico_bps).saturating_add(delta);
+            // o clamp garante que cabe em i32
+            club.fator_publico_bps = fator.clamp(-10_000, 0) as i32;
+        }
+        _ => {
+            return Err(CoreError::AcaoInvalida {
+                motivo: "comando fora do grupo de aplicar_elenco",
+            });
+        }
+    }
+    Ok(Applied::Nothing)
+}
+
+/// O dia e a fila: opcoes, comandos do usuario, eventos, data, autosave,
+/// dia aberto, intervencao ao vivo, recordes e premios.
+/// So recebe os comandos do grupo ([`apply`] filtra).
+fn aplicar_dia(world: &mut World, command: Command) -> Result<Applied, CoreError> {
+    match command {
+        Command::DefinirOpcao(opcao) => {
+            check_option(world, &opcao)?;
+            let opcoes = &mut world.opcoes;
+            match opcao {
+                OpcaoAjustavel::VarCompeticao { comp, ativo } => {
+                    opcoes.var_por_competicao.insert(comp, ativo);
+                }
+                OpcaoAjustavel::NivelCaos(caos) => opcoes.caos = caos,
+                OpcaoAjustavel::Interrupcoes(tipos) => {
+                    opcoes.interrupcoes = tipos.into_iter().collect();
+                }
+                OpcaoAjustavel::Prioridade { tipo, prioridade } => {
+                    opcoes.prioridades.insert(tipo, prioridade);
+                }
+                OpcaoAjustavel::AutosaveDias(dias) => opcoes.autosave_dias = dias,
+                OpcaoAjustavel::Fixa(_) => return Err(CoreError::ImmutableOption),
+            }
+        }
+        Command::Enqueue(comando) => {
+            // recusar na entrada: um comando invalido na fila travaria o dia
+            check_user_command(world, &comando, &world.comandos_do_usuario)?;
+            world.comandos_do_usuario.push(comando);
+        }
+        Command::Dequeue { quantidade } => {
+            let n = quantidade.min(world.comandos_do_usuario.len());
+            world.comandos_do_usuario.drain(..n);
+        }
+        Command::Emit { priority, kind } => return Ok(Applied::Event { priority, kind }),
+        Command::GravarEventos(eventos) => {
+            for e in eventos {
+                if e.kind == GameEventKind::ViradaDeTemporada {
+                    world.eventos_anterior = std::mem::take(&mut world.eventos);
+                }
+                // Silencioso e ruido (todo lance de partida): nao entra no save
+                if e.priority != EventPriority::Silencioso {
+                    world.eventos.push(e);
+                }
+            }
+        }
+        Command::AdvanceDate => {
+            world.data = world.data.add_days(1)?;
+            world.dias_desde_autosave = world.dias_desde_autosave.saturating_add(1);
+        }
+        Command::ZerarDiasDesdeAutosave => world.dias_desde_autosave = 0,
+        Command::EncerrarPosJogo => world.pos_jogo.clear(),
+        Command::GravarDiaAberto(dia) => world.dia_aberto = dia,
+        Command::DefinirRecordes(livro) => world.recordes = *livro,
+        Command::Intervir { seed, comando } => {
+            let dia = world.dia_aberto.as_ref().ok_or(FORA_DE_PARTIDA)?;
+            let novo = dia.intervir(world, seed, &comando)?;
+            world.dia_aberto = Some(Box::new(novo));
+        }
+        Command::RegistrarPremio(p) => {
+            world.premiacoes.historico.push(p);
+            return Ok(Applied::Event {
+                priority: EventPriority::Feed,
+                kind: GameEventKind::PremioConcedido(p),
+            });
+        }
+        _ => {
+            return Err(CoreError::AcaoInvalida {
+                motivo: "comando fora do grupo de aplicar_dia",
+            });
+        }
+    }
+    Ok(Applied::Nothing)
+}
+
+/// Competicoes e temporada: resultados, fases, rodadas, vagas, ranking,
+/// virada e arquivo, delegacoes.
+/// So recebe os comandos do grupo ([`apply`] filtra).
+fn aplicar_competicao(world: &mut World, command: Command) -> Result<Applied, CoreError> {
+    match command {
+        Command::RegistrarResultado {
+            partida,
+            resultado,
+            atuacoes,
+        } => {
+            let fixture = world.partidas.get_mut(partida)?;
+            if fixture.resultado.is_some() {
+                return Err(CoreError::PartidaJaRealizada { partida: partida.0 });
+            }
+            fixture.resultado = Some(resultado);
+            world.pos_jogo.push(Sumula { partida, atuacoes });
+        }
+        Command::RegistrarNotasPartida { partida, notas } => {
+            let fixture = world.partidas.get_mut(partida)?;
+            if fixture.resultado.is_none() {
+                return Err(CoreError::MatchNotFinished);
+            }
+            fixture.notas = notas;
         }
         Command::AbrirFase {
             fase,
@@ -421,6 +533,32 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
         }
         Command::ArquivarTemporada(arquivo) => arquivar(world, *arquivo)?,
         Command::CompactarTemporada { temporada } => compactar(world, temporada)?,
+        Command::DefinirDelegacoes(delegacoes) => {
+            for &m in &delegacoes.escolhas {
+                world.partidas.get(m)?;
+            }
+            world.delegacoes = delegacoes;
+        }
+        _ => {
+            return Err(CoreError::AcaoInvalida {
+                motivo: "comando fora do grupo de aplicar_competicao",
+            });
+        }
+    }
+    Ok(Applied::Nothing)
+}
+
+/// Carreira dos tecnicos: patrimonio e cursos, Caixa e propostas, contratos e
+/// confianca, ranking, selecoes e convocacao.
+/// So recebe os comandos do grupo ([`apply`] filtra).
+fn aplicar_carreira(world: &mut World, command: Command) -> Result<Applied, CoreError> {
+    match command {
+        Command::LancarPatrimonio { origem, valor } => lancar(world, origem, valor)?,
+        Command::SuspenderLicenca(t) => world.patrimonio.taxa_pendente = Some(t),
+        Command::IniciarCurso => iniciar_curso(world)?,
+        Command::ConcluirCurso => concluir_curso(world)?,
+        Command::EvoluirTecnico { coach, pontos } => evoluir_tecnico(world, coach, pontos)?,
+        Command::RegistrarTemporadaCarreira(t) => world.historico_carreira.push(*t),
         Command::ResponderInbox {
             id,
             opcao,
@@ -569,18 +707,11 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
                 penalty_bps,
             });
         }
-        Command::DefinirDelegacoes(delegacoes) => {
-            for &m in &delegacoes.escolhas {
-                world.partidas.get(m)?;
-            }
-            world.delegacoes = delegacoes;
-        }
         Command::RegistrarConvocacao(convocacao) => registrar_convocacao(world, convocacao)?,
-        Command::DeltaPublico { clube, delta } => {
-            let club = world.clubes.get_mut(clube)?;
-            let fator = i64::from(club.fator_publico_bps).saturating_add(delta);
-            // o clamp garante que cabe em i32
-            club.fator_publico_bps = fator.clamp(-10_000, 0) as i32;
+        _ => {
+            return Err(CoreError::AcaoInvalida {
+                motivo: "comando fora do grupo de aplicar_carreira",
+            });
         }
     }
     Ok(Applied::Nothing)
