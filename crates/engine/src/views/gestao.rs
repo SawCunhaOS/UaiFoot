@@ -2,7 +2,7 @@
 
 use uaifoot_core::{
     Atividade, ClubId, Date, PedidoClube, PlanoTreino, Previsao, UserCommand, World,
-    clube_do_usuario, plano_do_clube, prever,
+    clube_do_usuario, plano_do_auxiliar, plano_do_clube, prever,
 };
 
 /// As contas do core, para hosts e testes que não dependem dele.
@@ -15,6 +15,8 @@ pub struct TreinoView {
     pub plano: PlanoTreino,
     /// O clube segue o plano padrão (nunca definiu um).
     pub padrao: bool,
+    /// FR-56: o auxiliar planeja o treino (`plano` é o dele).
+    pub delegado: bool,
     /// Os próximos sete dias a partir de hoje: data, atividade do plano e se há
     /// jogo do clube (dia fixo, sem treino).
     pub semana: Vec<(Date, Atividade, bool)>,
@@ -35,7 +37,23 @@ pub fn treino_view(world: &World) -> Option<TreinoView> {
             }
             _ => None,
         });
+    // a delegacao na fila tambem vale ja na tela; a ultima palavra ganha
+    let delegado = world
+        .comandos_do_usuario
+        .iter()
+        .rev()
+        .find_map(|c| match c {
+            UserCommand::Clube(PedidoClube::DelegarTreino { clube: c, delegar }) if *c == clube => {
+                Some(*delegar)
+            }
+            UserCommand::Clube(PedidoClube::DefinirTreino { clube: c, .. }) if *c == clube => {
+                Some(false)
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| world.gestao.treino_delegado.contains(&clube));
     let plano = match &pendente {
+        _ if delegado => plano_do_auxiliar(world, clube),
         Some(p) => p.clone().unwrap_or_default(),
         None => plano_do_clube(world, clube),
     };
@@ -51,10 +69,12 @@ pub fn treino_view(world: &World) -> Option<TreinoView> {
         .collect();
     Some(TreinoView {
         clube,
-        padrao: match &pendente {
-            Some(p) => p.is_none(),
-            None => !world.gestao.treinos.contains_key(&clube),
-        },
+        delegado,
+        padrao: !delegado
+            && match &pendente {
+                Some(p) => p.is_none(),
+                None => !world.gestao.treinos.contains_key(&clube),
+            },
         previsao: prever(world, clube, &plano),
         semana,
         plano,

@@ -54,6 +54,7 @@ pub use gestao::{
     TreinoView, amistosos_view, financas_view, metas_de_patrocinio, meu_clube_view, treino_view,
 };
 pub use gestao::{JogoTorneioView, TorneioView, proposta_torneio, torneio_view};
+pub use home::feed_page;
 pub use inbox::{InboxItemView, InboxView, inbox_view};
 pub use match_live::{
     MatchRatingsView, PlayerRatingView, RatingItemView, match_ratings_view, project_match_ratings,

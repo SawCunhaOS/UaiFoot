@@ -170,6 +170,16 @@ pub fn pack_nations(pack_bytes: &[u8]) -> Result<Vec<(NationId, String)>, Engine
         .collect())
 }
 
+/// As formacoes das regras padrao do pack: a formacao preferida da ficha.
+pub fn pack_formations(pack_bytes: &[u8]) -> Result<Vec<String>, EngineError> {
+    let pack = uaifoot_pack::load_bytes(pack_bytes)?;
+    Ok(pack
+        .regras
+        .get(REGRAS_PADRAO)
+        .map(|r| r.tatica.formacoes.iter().map(|f| f.id.0.clone()).collect())
+        .unwrap_or_default())
+}
+
 /// Acima disto o Novo jogo avisa do desempenho (FR-37): no PC e na web.
 pub const PAISES_ATIVOS_PC: usize = 8;
 pub const PAISES_ATIVOS_WEB: usize = 4;

@@ -253,14 +253,14 @@ Cada frente é um agente em worktree próprio, com a skill `game-loop`, rodando 
 | **G. Editor e migração** | épico 15, stories 15.1 a 15.5: abrir, editar clubes, jogadores e competições, exportar e criar save; migração de saves com backup | engine (`pack_editor`), save (`migration`), game (tela Editor) | sim; quase não toca o core |
 | **H. FRs avulsos** (feito, save v49) | FR-54 (confrontos no pré-jogo e assistências), FR-55 (áudio), FR-58 (pênalti interativo), FR-59 (ranking de seleções), FR-60 (torneio amistoso do usuário), FR-62 (aposentar com sucessor) | core (`national`, `gestao`), engine, game | sim; conflitos só de acréscimo |
 
-### Sexta rodada (em andamento: I, J, L e M; a K vai para os fechamentos, depois da 15.6)
+### Sexta rodada (feita, save v53; a K vai para os fechamentos, depois da 15.6)
 
 | Frente | Escopo |
 |---|---|
 | **I. Mercado estendido** (feito, save v52) | épico 19 (19.1 leilão, 19.2 peneiras) e o mercado parado da IA (causa: o livre não envelhecia nem se aposentava; `financas_vinte_temporadas` passa, com o piso da bilheteria da divisão 3 baixado de 10% para 5%); falta: o usuário leiloar os próprios jogadores, peneira nos clubes da IA, reputação real do clube na chance de estrangeiro |
 | **J. Continentais globais** (feito, save v51) | story 20.1 (Champions e demais confederações), depois do épico 18; falta: continentais no pack importado (épico 9 ou seção 7), fase de grupos (mais clubes gerados), ordem das ligas por coeficiente |
 | **K. Migração 1.0.0→1.1.0** | a parte da 18.4 que sobrar da frente F, com teste de save 1.0.0 aberto na 1.1.0 |
-| **L. Lacunas da UI (auditoria)** | P1 da seção 1: ficha completa no assistente (seleção-alvo, formação, pretensões, apresentação, posição); escolher e importar pack (16.3) e pack embutido no desktop; negociar e recusar propostas; renovação, aumento e demissão na Carreira; convocação própria e escolha da partida; feed com filtros (8.9); número de camisa; treino delegado (FR-56) |
+| **L. Lacunas da UI (auditoria)** (feito, save v53; falta: gols, lesões e cartões como filtro do Feed, pois não ficam em `world.eventos`) | P1 da seção 1: ficha completa no assistente (seleção-alvo, formação, pretensões, apresentação, posição); escolher e importar pack (16.3) e pack embutido no desktop; negociar e recusar propostas; renovação, aumento e demissão na Carreira; convocação própria e escolha da partida; feed com filtros (8.9); número de camisa; treino delegado (FR-56) |
 | **M. Jornadas no `game/` (auditoria)** (feito: UJ-1, 2, 3 e 5 passam; UJ-4 e renovar em 2 cliques ignorados à espera da frente L; teste wasm em `game/tests/determinismo_wasm.rs`) | e2e das UJ-1 a UJ-5 e regra dos 2 cliques no host Bevy (6.18, 7.10, 8.10); mover o teste wasm de determinismo de `crates/web` para o `game/` ou para um crate de teste (1.9, AD-15) |
 
 ### Achados na junção da sexta rodada

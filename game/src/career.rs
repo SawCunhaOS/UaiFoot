@@ -442,14 +442,15 @@ pub fn install_pack(bytes: &[u8]) -> Res<String> {
     Ok(name)
 }
 
-/// O pack ficticio nacional, montado das fontes em `data/sample`.
-// ponytail: le o pack do repositorio; um build distribuivel deve embutir o
-// `.uaipack` pronto (como o build web faz)
+/// O pack ficticio nacional, montado das fontes de `data/sample` embutidas no
+/// binario pelo `build.rs` (um binario distribuido nao acha o repositorio).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn sample_pack() -> Res<(Vec<u8>, String)> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/sample");
-    let files = uaifoot_engine::storage::read_pack_dir(&dir)
-        .map_err(|e| format!("{}: {e}", dir.display()))?;
+    const FILES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/sample_pack.rs"));
+    let files = FILES
+        .iter()
+        .map(|(n, b)| ((*n).to_owned(), b.to_vec()))
+        .collect();
     let (pack, summary) = uaifoot_engine::build_pack(&files).map_err(err)?;
     Ok((pack, summary.pack_id))
 }
@@ -511,7 +512,7 @@ impl Career {
             } else {
                 ModoJogo::Carreira
             },
-            selecao_alvo: None,
+            selecao_alvo: ficha.selecao_alvo,
         };
         let ficha_nome = ficha.nome.clone();
         let session = uaifoot_engine::new_game_recortado(
@@ -946,6 +947,138 @@ impl Career {
             })
     }
 
+    /// Story 11.10: `(camisa na fila, camisa que a estrela pede)` do atleta.
+    pub fn shirt(&self, id: u32) -> (Option<u8>, Option<u8>) {
+        let w = &self.session.sim_state().world;
+        let jogador = uaifoot_engine::PlayerId(id);
+        let fila = w.comandos_do_usuario.iter().rev().find_map(|c| match c {
+            UserCommand::DefinirNumero {
+                jogador: j, numero, ..
+            } if *j == jogador => Some(*numero),
+            _ => None,
+        });
+        let pede = uaifoot_core::mercado::satisfacao::numero_desejado(w, jogador);
+        (fila, pede)
+    }
+
+    /// Story 8.7: a selecao que o tecnico do usuario dirige hoje.
+    pub fn my_nation(&self) -> Option<uaifoot_engine::NationId> {
+        let w = &self.session.sim_state().world;
+        let me = w.tecnico_do_usuario()?;
+        w.contratos.iter().find_map(|(_, k)| match k.employer {
+            uaifoot_engine::EmployerKind::Selecao(n) if k.coach_id == me && k.ativo(w.data) => {
+                Some(n)
+            }
+            _ => None,
+        })
+    }
+
+    /// Story 8.7: o prazo de convocacao esta aberto na Caixa de entrada.
+    pub fn callup_open(&self) -> bool {
+        let w = &self.session.sim_state().world;
+        w.inbox.iter().any(|(_, i)| {
+            i.tipo == uaifoot_core::InboxKind::Convocacao
+                && i.estado == uaifoot_core::InboxStatus::Pendente
+        })
+    }
+
+    /// A lista que o auxiliar convocaria (a politica padrao).
+    pub fn callup_suggestion(&self) -> Vec<u32> {
+        let w = &self.session.sim_state().world;
+        self.my_nation()
+            .and_then(|n| uaifoot_core::melhor_lista(w, n))
+            .map(|l| l.into_iter().map(|p| p.0).collect())
+            .unwrap_or_default()
+    }
+
+    /// `(minimo, maximo, goleiros)` da convocacao nas regras.
+    pub fn callup_limits(&self) -> (u8, u8, u8) {
+        let w = &self.session.sim_state().world;
+        w.regras_carreira().map_or((18, 23, 2), |r| {
+            let s = &r.selecao;
+            (
+                s.convocacao_min,
+                s.convocacao_max,
+                s.convocacao_goleiros_min,
+            )
+        })
+    }
+
+    /// Story 8.7: os convocaveis da selecao `n`, do mais forte: `(id, nome,
+    /// posicao, clube, forca, goleiro)`; lesionado alem do teto fica de fora.
+    pub fn eligible(
+        &self,
+        n: uaifoot_engine::NationId,
+    ) -> Vec<(u32, String, String, String, u16, bool)> {
+        let w = &self.session.sim_state().world;
+        let max_lesao = w
+            .regras_carreira()
+            .map_or(0, |r| r.selecao.convocacao_lesao_max_dias);
+        let mut out: Vec<_> = w
+            .jogadores
+            .iter()
+            .filter(|(_, p)| p.pais == n && !p.aposentado && p.estado.lesao <= max_lesao)
+            .filter_map(|(id, p)| {
+                let (&pos, _) = p
+                    .posicoes
+                    .iter()
+                    .find(|&(_, &f)| f == uaifoot_engine::Familiarity::Natural)?;
+                let forca = uaifoot_core::forca_efetiva_posicao(p, pos, &w.regras_jogadores);
+                let clube = w
+                    .clubes
+                    .iter()
+                    .find(|(_, c)| c.selecao.is_none() && c.profissionais.contains(&id))
+                    .and_then(|(_, c)| w.nomes.get(c.nome).ok())
+                    .unwrap_or("Sem clube")
+                    .to_owned();
+                let nome = w.nomes.get(p.nome).ok()?.to_owned();
+                let gol = p.setor() == Some(uaifoot_core::Setor::Goleiro);
+                Some((
+                    id.0,
+                    nome,
+                    format!("{pos:?}").to_uppercase(),
+                    clube,
+                    forca,
+                    gol,
+                ))
+            })
+            .collect();
+        out.sort_by(|a, b| b.4.cmp(&a.4).then(a.0.cmp(&b.0)));
+        out
+    }
+
+    /// Story 8.7: o choque de agenda de hoje ou de amanha: `(dia, jogo do
+    /// clube, jogo da selecao, escolhido)`, cada jogo `(id, "A x B")`.
+    pub fn clash(&self) -> Option<(String, (u32, String), (u32, String), Option<u32>)> {
+        let w = &self.session.sim_state().world;
+        let jogo = |id: uaifoot_engine::MatchId| {
+            let f = w.partidas.get(id).ok()?;
+            let nome = |c| {
+                w.clubes
+                    .get(c)
+                    .ok()
+                    .and_then(|k| w.nomes.get(k.nome).ok())
+                    .unwrap_or("?")
+            };
+            Some((
+                id.0,
+                format!("{} x {}", nome(f.mandante), nome(f.visitante)),
+            ))
+        };
+        [0, 1].into_iter().find_map(|n| {
+            let d = w.data.add_days(n).ok()?;
+            let (Some(a), Some(b)) = uaifoot_core::partidas_do_usuario(w, d) else {
+                return None;
+            };
+            let escolha = [a, b]
+                .into_iter()
+                .find(|m| w.delegacoes.escolhas.contains(m))
+                .map(|m| m.0);
+            let dia = if n == 0 { "Hoje" } else { "Amanhã" };
+            Some((dia.to_owned(), jogo(a)?, jogo(b)?, escolha))
+        })
+    }
+
     /// Os seis atributos da ficha do tecnico do usuario (Story 14.1).
     pub fn coach_attrs(&self) -> Option<[(&'static str, u8); 6]> {
         let w = &self.session.sim_state().world;
@@ -1287,6 +1420,346 @@ mod side_tests {
             v.iter().find(|r| r.clube == me).map(|r| r.jogos)
         };
         assert_eq!(jogos(&t.agora), jogos(&t.antes).map(|j| j + 1));
+        Ok(())
+    }
+
+    /// Story 8.9: o filtro de tipo traz só aquele tipo; o de clube, um recorte.
+    #[test]
+    fn feed_filtra_por_tipo_e_clube() -> Res<()> {
+        use uaifoot_engine::views::{FeedRequest, feed_page};
+        let mut c = Career::new(2, "Teste")?;
+        for _ in 0..50 {
+            match c.advance_day()? {
+                Stop::Offers => {
+                    let id = c.offers().offers[0].item_id;
+                    c.accept_offer(id)?;
+                }
+                Stop::PreMatch => {
+                    c.finish_match()?;
+                }
+                Stop::Blocked => {
+                    for i in c.blocking() {
+                        c.respond(i.item_id, 0)?;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let w = &c.session.sim_state().world;
+        let todos = FeedRequest {
+            limit: 1000,
+            ..Default::default()
+        };
+        let mercado = FeedRequest {
+            filtro_tipo: Some(uaifoot_engine::EventKind::Mercado),
+            ..todos
+        };
+        let (itens, total) = feed_page(w, &mercado);
+        assert!(total > 0 && itens.iter().all(|e| e.kind == "mercado"));
+        let meus = FeedRequest {
+            filtro_clube: c.my_club(),
+            ..mercado
+        };
+        assert!(feed_page(w, &meus).1 <= total);
+        let pagina = FeedRequest {
+            offset: 1,
+            limit: 2,
+            ..mercado
+        };
+        assert_eq!(feed_page(w, &pagina).0, itens[1..3].to_vec());
+        Ok(())
+    }
+
+    /// FR-56: delegado, o treino segue o plano do auxiliar (recuperação no dia
+    /// seguinte a um jogo); mexer no plano o retoma.
+    #[test]
+    fn treino_delegado_ao_auxiliar() -> Res<()> {
+        use uaifoot_core::{Atividade, PedidoClube};
+        let mut c = Career::new(8, "Teste")?;
+        for _ in 0..30 {
+            if c.advance_day()? == Stop::Offers {
+                let id = c.offers().offers[0].item_id;
+                c.accept_offer(id)?;
+            }
+            if c.my_club().is_some() {
+                break;
+            }
+        }
+        let clube = c.my_club().ok_or("sem clube")?;
+        let pedido = |delegar| UserCommand::Clube(PedidoClube::DelegarTreino { clube, delegar });
+        c.session.send(pedido(true)).map_err(err)?;
+        let w = &c.session.sim_state().world;
+        let v = uaifoot_engine::views::treino_view(w).ok_or("sem treino")?;
+        assert!(v.delegado && !v.padrao);
+        for (d, a, _) in &v.semana {
+            let ontem = d.add_days(-1).map_err(err)?;
+            let jogou = w
+                .partidas
+                .iter()
+                .any(|(_, f)| f.data == ontem && (f.mandante == clube || f.visitante == clube));
+            if jogou {
+                assert_eq!(*a, Atividade::Recuperacao, "{d:?}");
+            }
+        }
+        // num dia de jogo o dia so fecha depois da partida
+        if c.advance_day()? == Stop::PreMatch {
+            c.finish_match()?;
+        }
+        let w = &c.session.sim_state().world;
+        assert!(w.gestao.treino_delegado.contains(&clube));
+        c.session
+            .send(UserCommand::Clube(PedidoClube::DefinirTreino {
+                clube,
+                plano: None,
+            }))
+            .map_err(err)?;
+        let v =
+            uaifoot_engine::views::treino_view(&c.session.sim_state().world).ok_or("sem treino")?;
+        assert!(!v.delegado);
+        Ok(())
+    }
+
+    /// Story 11.10: a camisa pedida entra no dia seguinte e o dono dela troca.
+    #[test]
+    fn trocar_camisa_permuta() -> Res<()> {
+        let mut c = Career::new(6, "Teste")?;
+        for _ in 0..30 {
+            if c.advance_day()? == Stop::Offers {
+                let id = c.offers().offers[0].item_id;
+                c.accept_offer(id)?;
+            }
+            if c.my_club().is_some() {
+                break;
+            }
+        }
+        let elenco = c.squad().ok_or("sem elenco")?.professionals;
+        let (a, b) = (elenco[0].id, elenco[1].id);
+        let num = |c: &Career, id| c.player(id).and_then(|p| p.shirt_number);
+        let (na, nb) = (
+            num(&c, a).ok_or("sem camisa")?,
+            num(&c, b).ok_or("sem camisa")?,
+        );
+        c.command(UserCommandDto::DefinirNumero {
+            player_id: a,
+            numero: nb,
+        })?;
+        assert_eq!(c.shirt(a).0, Some(nb));
+        // num dia de jogo o dia so fecha depois da partida
+        if c.advance_day()? == Stop::PreMatch {
+            c.finish_match()?;
+        }
+        assert_eq!((num(&c, a), num(&c, b)), (Some(nb), Some(na)));
+        Ok(())
+    }
+
+    /// Story 8.6: o diálogo de demissão mostra a multa que o motor cobra.
+    #[test]
+    fn pedir_demissao_mostra_a_multa() -> Res<()> {
+        let mut c = Career::new(4, "Teste")?;
+        for _ in 0..60 {
+            match c.advance_day()? {
+                Stop::Offers => {
+                    let id = c.offers().offers[0].item_id;
+                    c.accept_offer(id)?;
+                }
+                Stop::PreMatch => {
+                    c.finish_match()?;
+                }
+                Stop::Blocked => {
+                    for i in c.blocking() {
+                        c.respond(i.item_id, 0)?;
+                    }
+                }
+                _ => {}
+            }
+            if c.my_club().is_some() {
+                break;
+            }
+        }
+        let v = c.career_view();
+        assert!(v.pode_pedir_demissao && v.pode_pedir_renovacao);
+        // sem confirmar, o motor devolve a mesma multa que o dialogo mostra
+        let r = c
+            .session
+            .send(UserCommand::PedirDemissao { confirmado: false });
+        match r {
+            Err(uaifoot_engine::EngineError::Core(
+                uaifoot_engine::CoreError::ConfirmacaoNecessaria { multa },
+            )) => assert_eq!(Some(multa), v.multa_saida),
+            r => return Err(format!("esperava a confirmação: {r:?}")),
+        }
+        Ok(())
+    }
+
+    /// Story 8.7: técnico de seleção, a convocação parte da sugestão do
+    /// auxiliar, só com elegíveis, e a lista montada na tela é aceita.
+    #[test]
+    fn convocacao_propria() -> Res<()> {
+        use uaifoot_core::{Command, InboxKind, InboxStatus, VacancyReason};
+        let mut c = Career::new(9, "Teste")?;
+        for _ in 0..30 {
+            if c.advance_day()? == Stop::Offers {
+                let id = c.offers().offers[0].item_id;
+                c.accept_offer(id)?;
+            }
+            if c.my_club().is_some() {
+                break;
+            }
+        }
+        // a reputacao sobe e uma selecao fraca abre vaga (como na UJ-4)
+        let mut st = c.session.sim_state().clone();
+        let me = st.world.tecnico_do_usuario().ok_or("sem tecnico")?;
+        let fraca = st
+            .world
+            .selecoes
+            .iter()
+            .min_by_key(|(_, n)| n.forca)
+            .map(|(id, _)| id)
+            .ok_or("sem selecoes")?;
+        for cmd in [
+            Command::DeltaReputacaoTecnico {
+                coach: me,
+                delta: 2_000,
+            },
+            Command::AbrirVagaSelecao {
+                nacao: fraca,
+                motivo: VacancyReason::FimDeCiclo,
+            },
+        ] {
+            uaifoot_core::apply(&mut st.world, cmd).map_err(err)?;
+        }
+        c.session = GameSession::from_sim_state(st);
+        let pendente = |c: &Career, k: InboxKind| {
+            c.session
+                .sim_state()
+                .world
+                .inbox
+                .iter()
+                .find(|(_, i)| i.tipo == k && i.estado == InboxStatus::Pendente)
+                .map(|(id, _)| id.0)
+        };
+        let mut dias = 0;
+        while c.my_nation().is_none() || !c.callup_open() {
+            dias += 1;
+            assert!(dias < 200, "sem selecao ou sem prazo de convocacao");
+            if let Some(id) = pendente(&c, InboxKind::ConviteSelecao) {
+                c.respond(id, 0)?;
+            }
+            match c.advance_day()? {
+                Stop::PreMatch => {
+                    c.finish_match()?;
+                }
+                Stop::Blocked => {
+                    for i in c.blocking() {
+                        if i.kind != uaifoot_engine::views::inbox::InboxKindDto::Convocacao {
+                            c.respond(i.item_id, 0)?;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        let nacao = c.my_nation().ok_or("sem selecao")?;
+        let sugestao = c.callup_suggestion();
+        let elegiveis: Vec<u32> = c.eligible(nacao).iter().map(|e| e.0).collect();
+        let (min, max, _) = c.callup_limits();
+        assert!((usize::from(min)..=usize::from(max)).contains(&sugestao.len()));
+        assert!(sugestao.iter().all(|id| elegiveis.contains(id)));
+        // tira o ultimo da sugestao: a lista montada ainda vale
+        let lista: Vec<_> = sugestao[..sugestao.len() - 1]
+            .iter()
+            .map(|&id| uaifoot_engine::PlayerId(id))
+            .collect();
+        c.session.send(UserCommand::Convocar(lista)).map_err(err)?;
+        Ok(())
+    }
+
+    /// FR-3: negociar troca a proposta por uma contraproposta do mesmo clube
+    /// no dia seguinte; recusar a tira da mesa.
+    #[test]
+    fn negociar_e_recusar_proposta() -> Res<()> {
+        let mut c = Career::new(11, "Teste")?;
+        for _ in 0..30 {
+            if c.advance_day()? == Stop::Offers {
+                break;
+            }
+        }
+        let ofertas = c.offers().offers;
+        assert!(ofertas.len() >= 2, "{} proposta(s)", ofertas.len());
+        let (a, b) = (&ofertas[0], &ofertas[1]);
+        assert!(a.negotiable);
+        c.command(UserCommandDto::RecusarProposta { item_id: b.item_id })?;
+        c.command(UserCommandDto::NegociarProposta {
+            item_id: a.item_id,
+            salario: uaifoot_engine::dto::MoneyCents(a.salary.0 * 115 / 100),
+            duracao_anos: a.duration_years,
+            orcamento: a.transfer_budget,
+        })?;
+        assert!(c.offers().pending_response);
+        assert!(!c.offers().offers.iter().any(|o| o.item_id == b.item_id));
+        c.advance_day()?;
+        let contra = c
+            .offers()
+            .offers
+            .into_iter()
+            .find(|o| o.club.id == a.club.id && o.round == 1)
+            .ok_or("sem contraproposta")?;
+        assert!(contra.salary.0 > a.salary.0);
+        Ok(())
+    }
+
+    /// A ficha do assistente chega inteira ao motor: com a seleção-alvo, a
+    /// tela Seleção tem o caminho (UJ-4).
+    #[test]
+    fn ficha_do_assistente_chega_inteira() -> Res<()> {
+        let mut w = crate::Wizard::new();
+        w.packs = vec![String::new()];
+        w.load_pack()?;
+        w.attrs = [5; 6];
+        w.past = Some(uaifoot_engine::NivelPassado::Profissional);
+        w.past_pos = uaifoot_engine::Position::Ca;
+        w.formation = w.formations.last().cloned().ok_or("sem formacoes")?;
+        w.salario = 30_000_000;
+        w.div_min = 2;
+        w.bio = "  Um técnico mineiro.  ".into();
+        let alvo = w
+            .nations
+            .iter()
+            .find(|n| n.1 != "Brasil")
+            .ok_or("uma selecao")?
+            .0;
+        w.alvo = Some(alvo);
+        let (pack, id) = w.pack.clone().ok_or("sem pack")?;
+        let c = Career::new_with(
+            &pack,
+            &id,
+            5,
+            w.ficha(),
+            uaifoot_engine::DifficultyPreset::Classico,
+            false,
+            &[],
+            &uaifoot_engine::Recorte::default(),
+        )?;
+        let st = c.session.sim_state();
+        let me = st.world.tecnico_do_usuario().ok_or("sem tecnico")?;
+        let ficha = st
+            .world
+            .tecnicos
+            .get(me)
+            .map_err(err)?
+            .ficha
+            .clone()
+            .ok_or("sem ficha")?;
+        assert_eq!(ficha.selecao_alvo, Some(alvo));
+        assert_eq!(ficha.formacao_preferida.0, w.formation);
+        assert_eq!(ficha.pretensoes.divisao_minima, 2);
+        assert_eq!(ficha.apresentacao, "Um técnico mineiro.");
+        assert_eq!(
+            ficha.passado.map(|p| p.posicao),
+            Some(uaifoot_engine::Position::Ca)
+        );
+        assert_eq!(st.opcoes_fixas.selecao_alvo, Some(alvo));
+        assert_eq!(c.national().map(|n| n.alvo.id), Ok(alvo.0));
         Ok(())
     }
 

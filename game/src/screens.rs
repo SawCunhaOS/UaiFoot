@@ -11,7 +11,7 @@ use uaifoot_engine::dto::{
 use uaifoot_engine::views::career::PlayerSectorDto;
 use uaifoot_engine::views::inbox::{InboxItemDto, InboxKindDto, InboxStatusDto};
 use uaifoot_engine::{
-    EventKind, EventPriority, Licenca, NivelPassado, PlayStyle, Posture, Prelecao,
+    EventKind, EventPriority, Licenca, NivelPassado, PlayStyle, Position, Posture, Prelecao,
 };
 
 use crate::career::Career;
@@ -92,12 +92,16 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         Screen::MeuClube => shell(p, g, f, gestao::my_club),
         Screen::Contratacoes => shell(p, g, f, mercado::contratacoes),
         Screen::PackEditor => editor::editor(p, g, f),
+        Screen::Feed => shell(p, g, f, feed),
     }
     if let Some(q) = &g.search {
         browse::search_overlay(p, g, f, q);
     }
     if let Some(slot) = &g.confirm_delete {
         browse::delete_dialog(p, f, slot);
+    }
+    if g.confirm_resign {
+        resign_dialog(p, g, f);
     }
     if let (Screen::Offers, Some(id)) = (g.screen, g.confirm) {
         accept_dialog(p, g, f, id);
@@ -835,6 +839,16 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
                 p,
                 g,
                 f,
+                ("▤", "Feed"),
+                Screen::Feed,
+                k(KeyCode::KeyN),
+                "N",
+                0,
+            );
+            nav(
+                p,
+                g,
+                f,
                 ("♛", "Competições"),
                 Screen::Table,
                 k(KeyCode::KeyT),
@@ -1289,6 +1303,117 @@ fn world_feed(c: &Career) -> Vec<(String, &'static str, String)> {
     out.into_iter().map(|(_, d, tag, t)| (d, tag, t)).collect()
 }
 
+/// Tipos que o filtro do feed oferece (um por vez).
+const FEED_TIPOS: [(EventKind, &str); 7] = [
+    (EventKind::Mercado, "Mercado"),
+    (EventKind::ClassicoDisputado, "Clássicos"),
+    (EventKind::CraqueDoJogoEleito, "Craque do jogo"),
+    (EventKind::TecnicoDemitido, "Demissões"),
+    (EventKind::TecnicoContratado, "Técnicos contratados"),
+    (EventKind::PremioConcedido, "Prêmios"),
+    (EventKind::RecordeDeGoleada, "Recordes"),
+];
+
+const FEED_POR_PAGINA: usize = 40;
+
+/// Story 8.9: o feed do mundo inteiro, filtrado por clube, competição e tipo.
+fn feed(p: P, g: &Game, f: &Fonts) {
+    let Some(c) = &g.career else { return };
+    let w = &c.session.sim_state().world;
+    let fl = g.feed;
+    let base = crate::FeedFiltro { pagina: 0, ..fl };
+    let req = uaifoot_engine::views::FeedRequest {
+        filtro_clube: if fl.meu_clube { c.my_club() } else { None },
+        filtro_competicao: fl.competicao.map(uaifoot_engine::CompetitionId),
+        filtro_tipo: fl.tipo,
+        offset: fl.pagina * FEED_POR_PAGINA,
+        limit: FEED_POR_PAGINA,
+    };
+    let (itens, total) = uaifoot_engine::views::feed_page(w, &req);
+    title_mono(p, f, "Feed do mundo");
+    sized_card(p, card_node()).with_children(|p| {
+        let items = [
+            (false, "Todos os clubes", !fl.meu_clube),
+            (true, "Meu clube", fl.meu_clube),
+        ];
+        chips(p, f, &items, |v, _| {
+            Action::Feed(crate::FeedFiltro {
+                meu_clube: v,
+                ..base
+            })
+        });
+        let comps: Vec<(Option<u32>, String)> = std::iter::once((None, "Todas".to_owned()))
+            .chain(
+                c.my_tables()
+                    .into_iter()
+                    .filter_map(|t| Some((Some(c.competition_id(&t.0)?), t.0))),
+            )
+            .collect();
+        let items: Vec<_> = comps
+            .iter()
+            .map(|(id, n)| (*id, n.as_str(), *id == fl.competicao))
+            .collect();
+        chips(p, f, &items, |v, _| {
+            Action::Feed(crate::FeedFiltro {
+                competicao: v,
+                ..base
+            })
+        });
+        let mut items = vec![(None, "Notícias", fl.tipo.is_none())];
+        items.extend(
+            FEED_TIPOS
+                .iter()
+                .map(|(k, n)| (Some(*k), *n, fl.tipo == Some(*k))),
+        );
+        chips(p, f, &items, |v, _| {
+            Action::Feed(crate::FeedFiltro { tipo: v, ..base })
+        });
+    });
+    sized_card(p, card_node()).with_children(|p| {
+        let ate = (req.offset + itens.len()).min(total);
+        label(
+            p,
+            f,
+            format!(
+                "{} evento(s) · {} a {ate}",
+                total,
+                (req.offset + 1).min(total)
+            ),
+        );
+        if itens.is_empty() {
+            label(
+                p,
+                f,
+                "Nada com esses filtros nesta temporada nem na anterior.",
+            );
+        }
+        for e in &itens {
+            let (tag, t) = world_event(&e.kind, &e.subjects).unwrap_or(("Evento", e.kind.clone()));
+            p.spawn(row(12)).with_children(|p| {
+                txt(p, &f.mono, 12.0, ui::MUTED(), short_date(&e.date));
+                pill(p, f, tag, ui::INFO());
+                body(p, f, t);
+            });
+        }
+        p.spawn(row(8)).with_children(|p| {
+            if fl.pagina > 0 {
+                let a = Action::Feed(crate::FeedFiltro {
+                    pagina: fl.pagina - 1,
+                    ..fl
+                });
+                button(p, f, Kind::Chip, "Mais novos", a, None);
+            }
+            if ate < total {
+                let a = Action::Feed(crate::FeedFiltro {
+                    pagina: fl.pagina + 1,
+                    ..fl
+                });
+                button(p, f, Kind::Chip, "Mais antigos", a, None);
+            }
+        });
+    });
+}
+
 // ================================================================ titulo e assistente
 
 fn title(p: P, g: &Game, f: &Fonts) {
@@ -1454,6 +1579,33 @@ const PASTS: [(Option<NivelPassado>, &str); 4] = [
     (Some(NivelPassado::Internacional), "Internacional"),
 ];
 
+const PAST_POS: [(Position, &str); 12] = [
+    (Position::Gol, "GOL"),
+    (Position::Zag, "ZAG"),
+    (Position::Ld, "LD"),
+    (Position::Le, "LE"),
+    (Position::Ala, "ALA"),
+    (Position::Vol, "VOL"),
+    (Position::Mc, "MC"),
+    (Position::Mei, "MEI"),
+    (Position::Pd, "PD"),
+    (Position::Pe, "PE"),
+    (Position::Sa, "SA"),
+    (Position::Ca, "CA"),
+];
+
+/// Pretensão salarial anual, em centavos (as faixas das divisões vão de
+/// R$ 180 mil na estadual a R$ 6 mi na Série A).
+const SALARIOS: [(i64, &str); 5] = [
+    (0, "Sem exigência"),
+    (30_000_000, "R$ 300 mil"),
+    (100_000_000, "R$ 1 mi"),
+    (250_000_000, "R$ 2,5 mi"),
+    (500_000_000, "R$ 5 mi"),
+];
+
+const DIVS: [&str; 5] = ["Série A", "Série B", "Série C", "Série D", "Estaduais"];
+
 fn name_of<T: PartialEq + Copy>(list: &[(T, &'static str)], v: T) -> &'static str {
     list.iter().find(|(x, _)| *x == v).map_or("", |(_, n)| n)
 }
@@ -1472,7 +1624,8 @@ fn new_game(p: P, g: &Game, f: &Fonts) {
                 ..card_node()
             },
         )
-        .insert(Scrollable)
+        // a rolagem sobrevive a reconstrucao de cada clique
+        .insert((Scrollable, ScrollPosition(Vec2::new(0.0, g.scroll))))
         .with_children(|p| {
             overline(p, f, "Novo jogo");
             p.spawn(Node {
@@ -1543,6 +1696,23 @@ fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
         "Pack",
         w.pack.as_ref().map_or("—".into(), |(_, id)| id.clone()),
     );
+    // story 16.3: um .uaipack de fora entra pela mesma importacao dos saves
+    p.spawn(row(8)).with_children(|p| {
+        button(
+            p,
+            f,
+            Kind::Chip,
+            "Importar .uaipack",
+            Action::ImportSaves,
+            None,
+        );
+        #[cfg(not(target_arch = "wasm32"))]
+        label(
+            p,
+            f,
+            format!("lê de {}", crate::career::exchange_dir().display()),
+        );
+    });
     // story 15.4: os exportados pelo editor de packs tambem servem
     if w.packs.len() > 1 {
         let names: Vec<String> = w.packs.iter().map(|n| editor::pack_label(n)).collect();
@@ -1675,6 +1845,44 @@ fn wiz_coach(p: P, w: &crate::Wizard, f: &Fonts) {
     );
     let items = PASTS.map(|(v, n)| (v, n, v == w.past));
     chips(p, f, &items, |v, _| Action::WizPast(v));
+    if w.past.is_some() {
+        label(p, f, "Posição em que jogou");
+        let items = PAST_POS.map(|(v, n)| (v, n, v == w.past_pos));
+        chips(p, f, &items, |v, _| Action::WizPastPos(v));
+    }
+    label(p, f, "Formação preferida");
+    let items: Vec<_> = w
+        .formations
+        .iter()
+        .map(|fm| (fm.clone(), fm.as_str(), *fm == w.formation))
+        .collect();
+    chips(p, f, &items, |v, _| Action::WizFormation(v));
+    label(
+        p,
+        f,
+        "Pretensão salarial por ano (quanto mais alta, menos clubes pequenos ligam)",
+    );
+    let items = SALARIOS.map(|(v, n)| (v, n, v == w.salario));
+    chips(p, f, &items, |v, _| Action::WizSalario(v));
+    label(p, f, "Divisão mais baixa que aceita treinar");
+    let items = [1u8, 2, 3, 4, 5].map(|d| (d, DIVS[usize::from(d - 1)], d == w.div_min));
+    chips(p, f, &items, |v, _| Action::WizDivMin(v));
+    label(
+        p,
+        f,
+        "Seleção-alvo (o sonho: a tela Seleção mostra o caminho até ela)",
+    );
+    let mut items: Vec<_> = vec![(None, "Nenhuma", w.alvo.is_none())];
+    items.extend(
+        w.nations
+            .iter()
+            .map(|(id, n)| (Some(*id), n.as_str(), w.alvo == Some(*id))),
+    );
+    chips(p, f, &items, |v, _| Action::WizAlvo(v));
+    label(p, f, "Apresentação (opcional, clique para digitar)");
+    // vazio, um espaco mantem a altura da caixa
+    let bio = if w.bio.is_empty() { " " } else { &w.bio };
+    input_box(p, f, bio, w.focus == Some(Field::Bio), Field::Bio);
     p.spawn(spaced(8)).with_children(|p| {
         label(p, f, "Atributos (1 a 20, soma 30)");
         p.spawn(row(10)).with_children(|p| {
@@ -1820,7 +2028,34 @@ fn wiz_summary(p: P, w: &crate::Wizard, f: &Fonts) {
     );
     kv(p, f, "Licença", name_of(&LICENSES, w.license).into());
     kv(p, f, "Estilo", name_of(&COACH_STYLES, w.style).into());
-    kv(p, f, "Passado", name_of(&PASTS, w.past).into());
+    let passado = match w.past {
+        Some(_) => format!(
+            "{} · {}",
+            name_of(&PASTS, w.past),
+            name_of(&PAST_POS, w.past_pos)
+        ),
+        None => name_of(&PASTS, w.past).into(),
+    };
+    kv(p, f, "Passado", passado);
+    kv(p, f, "Formação preferida", w.formation.clone());
+    kv(
+        p,
+        f,
+        "Pretensões",
+        format!(
+            "{} · até a {}",
+            name_of(&SALARIOS, w.salario),
+            DIVS[usize::from(w.div_min.clamp(1, 5) - 1)]
+        ),
+    );
+    let alvo = w
+        .alvo
+        .and_then(|a| w.nations.iter().find(|n| n.0 == a))
+        .map_or("Nenhuma".into(), |n| n.1.clone());
+    kv(p, f, "Seleção-alvo", alvo);
+    if !w.bio.trim().is_empty() {
+        kv(p, f, "Apresentação", w.bio.trim().to_owned());
+    }
     let attrs = ATTRS
         .iter()
         .zip(w.attrs)
@@ -1966,7 +2201,7 @@ fn offers(p: P, g: &Game, f: &Fonts) {
         body(
             p,
             f,
-            "Proposta aceita. A posse acontece quando o dia virar.",
+            "Resposta enviada. A posse (ou a resposta da diretoria) sai quando o dia virar.",
         );
         return;
     }
@@ -2019,6 +2254,9 @@ fn offers(p: P, g: &Game, f: &Fonts) {
                         label(p, f, division_of(offer.division, &pais));
                     });
                 });
+                if offer.round > 0 {
+                    pill(p, f, "Contraproposta da diretoria", ui::INFO());
+                }
                 kv(
                     p,
                     f,
@@ -2043,6 +2281,27 @@ fn offers(p: P, g: &Game, f: &Fonts) {
                     Action::AskAccept(offer.item_id),
                     key,
                 );
+                p.spawn(row(8)).with_children(|p| {
+                    if offer.negotiable {
+                        let id = offer.item_id;
+                        button(
+                            p,
+                            f,
+                            Kind::Secondary,
+                            "Negociar",
+                            Action::Negotiate(id),
+                            None,
+                        );
+                    }
+                    button(
+                        p,
+                        f,
+                        Kind::Ghost,
+                        "Recusar",
+                        Action::Refuse(offer.item_id),
+                        None,
+                    );
+                });
             });
         }
     });
@@ -2204,6 +2463,15 @@ fn hub(p: P, g: &Game, f: &Fonts) {
             button(p, f, Kind::Warn, "Ir para a Caixa de entrada", go, None);
         });
     }
+    // story 8.7: o choque de agenda e a convocacao aberta, a um clique
+    clash_card(p, c, f);
+    if c.callup_open() && c.my_nation().is_some() {
+        p.spawn(spaced(10)).with_children(|p| {
+            body(p, f, "Convocação aberta: escolha a lista da seleção.");
+            let go = Action::Go(Screen::National);
+            button(p, f, Kind::Secondary, "Convocar", go, None);
+        });
+    }
     p.spawn(Node {
         align_items: AlignItems::Start,
         ..row(18)
@@ -2260,7 +2528,11 @@ fn hub(p: P, g: &Game, f: &Fonts) {
                 let items = world_feed(c);
                 p.spawn(spaced(8)).with_children(|p| {
                     overline(p, f, "Feed do mundo");
-                    label(p, f, format!("{} evento(s)", items.len()));
+                    p.spawn(row(8)).with_children(|p| {
+                        label(p, f, format!("{} evento(s)", items.len()));
+                        let go = Action::Go(Screen::Feed);
+                        button(p, f, Kind::Chip, "Ver tudo e filtrar", go, None);
+                    });
                 });
                 if items.is_empty() {
                     label(p, f, "Nada rolou ainda. Avance o calendário.");
@@ -3140,6 +3412,34 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
                     pill(p, f, trait_name(t), ui::INFO());
                 }
             });
+            let meu = v.club.as_ref().map(|k| k.id) == c.my_club().map(|k| k.0);
+            if meu && let Some(n) = v.shirt_number {
+                // story 11.10: a camisa; quem ja a usa fica com a deste
+                let (fila, pede) = c.shirt(id);
+                p.spawn(Node {
+                    flex_wrap: FlexWrap::Wrap,
+                    row_gap: px(6),
+                    ..row(8)
+                })
+                .with_children(|p| {
+                    label(p, f, "Camisa");
+                    let atual = fila.unwrap_or(n);
+                    if atual > 1 {
+                        button(p, f, Kind::Chip, "-", Action::Shirt(id, atual - 1), None);
+                    }
+                    txt(p, &f.mono, 16.0, ui::TEXT(), atual.to_string());
+                    if atual < 99 {
+                        button(p, f, Kind::Chip, "+", Action::Shirt(id, atual + 1), None);
+                    }
+                    if let Some(q) = pede.filter(|&q| q != atual) {
+                        let t = format!("Dar a {q} (a do setor)");
+                        button(p, f, Kind::Secondary, &t, Action::Shirt(id, q), None);
+                    }
+                    if fila.is_some_and(|x| x != n) {
+                        label(p, f, "muda no próximo dia");
+                    }
+                });
+            }
             if c.my_club().is_some() {
                 sized_card(p, card_node()).with_children(|p| {
                     overline(p, f, "Mercado");
@@ -4101,6 +4401,25 @@ fn career(p: P, g: &Game, f: &Fonts) {
             if v.exclusividade_ativa {
                 pill(p, f, "Exclusividade", ui::WARN());
             }
+            // story 8.6: renovar, pedir aumento ou sair
+            p.spawn(Node {
+                flex_wrap: FlexWrap::Wrap,
+                row_gap: px(6),
+                ..row(8)
+            })
+            .with_children(|p| {
+                if v.pode_pedir_renovacao {
+                    let (a, b) = (Action::AskRaise(10), Action::AskRaise(25));
+                    button(p, f, Kind::Chip, "Renovar com +10%", a, None);
+                    button(p, f, Kind::Chip, "Renovar com +25%", b, None);
+                } else {
+                    label(p, f, "Renovação já pedida ou a diretoria não quer conversar agora.");
+                }
+                if v.pode_pedir_demissao {
+                    let a = Action::AskResign(true);
+                    button(p, f, Kind::Warn, "Pedir demissão", a, None);
+                }
+            });
         });
     });
     attrs_card(p, c, f);
@@ -4109,6 +4428,57 @@ fn career(p: P, g: &Game, f: &Fonts) {
     history_card(p, c, f);
     license_card(p, c, f);
     wealth_card(p, c, f);
+}
+
+/// Story 8.6: confirma o pedido de demissão, com a multa que sai do patrimônio.
+fn resign_dialog(p: P, g: &Game, f: &Fonts) {
+    let Some(c) = &g.career else { return };
+    let v = c.career_view();
+    overlay(p).with_children(|p| {
+        sized_card(
+            p,
+            Node {
+                width: px(460),
+                max_width: Val::Percent(100.0),
+                ..card_node()
+            },
+        )
+        .with_children(|p| {
+            overline(p, f, "Pedir demissão");
+            let multa = v.multa_saida.map_or(0, |m| m.0);
+            kv(
+                p,
+                f,
+                "Multa",
+                if multa == 0 {
+                    "Sem multa (cláusula de saída)".into()
+                } else {
+                    ui::money(multa)
+                },
+            );
+            let saldo = c.wealth().balance.0;
+            kv(p, f, "Patrimônio", ui::money(saldo));
+            if saldo < multa {
+                let t = format!("Faltam {} para pagar a multa.", ui::money(multa - saldo));
+                txt(p, &f.bold, 14.0, ui::WARN(), t);
+            }
+            body(
+                p,
+                f,
+                "O contrato acaba no próximo dia e as propostas voltam a chegar. A multa sai do seu patrimônio.",
+            );
+            p.spawn(Node {
+                justify_content: JustifyContent::End,
+                ..row(10)
+            })
+            .with_children(|p| {
+                let esc = Some((KeyCode::Escape, "Esc"));
+                button(p, f, Kind::Ghost, "Cancelar", Action::Dismiss, esc);
+                let enter = Some((KeyCode::Enter, "Enter"));
+                button(p, f, Kind::Warn, "Pedir demissão", Action::Resign, enter);
+            });
+        });
+    });
 }
 
 /// Story 14.4: a carreira por decadas, temporada a temporada, e os recordes.
@@ -6214,6 +6584,8 @@ fn coaches(p: P, g: &Game, f: &Fonts) {
 fn national(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     title_mono(p, f, "Seleção");
+    clash_card(p, c, f);
+    callup_card(p, g, c, f);
     match c.national() {
         Ok(n) => {
             sized_card(p, card_node()).with_children(|p| {
@@ -6273,6 +6645,113 @@ fn national(p: P, g: &Game, f: &Fonts) {
         }
     }
     national_ranking(p, c, f);
+}
+
+/// Story 8.7: clube e selecao no mesmo dia: o tecnico escolhe qual dirige ao
+/// vivo; a outra fica com o auxiliar.
+fn clash_card(p: P, c: &Career, f: &Fonts) {
+    let Some((dia, clube, selecao, escolha)) = c.clash() else {
+        return;
+    };
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, format!("Choque de agenda · {dia}"));
+        label(
+            p,
+            f,
+            "Clube e seleção jogam no mesmo dia. Escolha a partida que você dirige; o auxiliar comanda a outra (sem escolha, vale a da seleção).",
+        );
+        p.spawn(Node {
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: px(6),
+            ..row(8)
+        })
+        .with_children(|p| {
+            for (tag, (id, nome)) in [("Clube", clube), ("Seleção", selecao)] {
+                let k = if escolha == Some(id) {
+                    Kind::ChipOn
+                } else {
+                    Kind::Chip
+                };
+                button(p, f, k, &format!("{tag}: {nome}"), Action::ChooseMatch(id), None);
+            }
+        });
+    });
+}
+
+/// Story 8.7: a convocacao propria numa tabela dos elegiveis; a lista comeca
+/// pela sugestao do auxiliar.
+fn callup_card(p: P, g: &Game, c: &Career, f: &Fonts) {
+    let Some(n) = c.my_nation() else { return };
+    let aberta = c.callup_open();
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, "Convocação");
+        if !aberta {
+            label(
+                p,
+                f,
+                "A lista abre na Caixa de entrada antes de cada data FIFA; aqui você escolhe os nomes.",
+            );
+            return;
+        }
+        let lista = g.callup.clone().unwrap_or_else(|| c.callup_suggestion());
+        let elegiveis = c.eligible(n);
+        let (min, max, gol_min) = c.callup_limits();
+        let gols = elegiveis
+            .iter()
+            .filter(|e| e.5 && lista.contains(&e.0))
+            .count();
+        let ok = (usize::from(min)..=usize::from(max)).contains(&lista.len())
+            && gols >= usize::from(gol_min);
+        p.spawn(spaced(8)).with_children(|p| {
+            let t = format!(
+                "{} de {min} a {max} · {gols} goleiro(s), mínimo {gol_min}",
+                lista.len()
+            );
+            txt(p, &f.bold, 14.0, if ok { ui::ACCENT() } else { ui::WARN() }, t);
+            p.spawn(row(8)).with_children(|p| {
+                if g.callup.is_some() {
+                    button(p, f, Kind::Ghost, "Sugestão do auxiliar", Action::CallupReset, None);
+                }
+                let k = if ok { Kind::Primary } else { Kind::Secondary };
+                button(p, f, k, "Confirmar convocação", Action::CallupSend, None);
+            });
+        });
+        table_head(
+            p,
+            f,
+            &[("", 34.0), ("Atleta", 0.0), ("Pos", 46.0), ("Clube", 160.0), ("Força", 50.0)],
+        );
+        // "-" tira da lista, "+" poe; a forca vai de 0 a 100
+        // ponytail: os 60 mais fortes e os ja escolhidos; filtro por nome se
+        // um pack real trouxer milhares
+        let mostrar = elegiveis
+            .iter()
+            .enumerate()
+            .filter(|(i, e)| *i < 60 || lista.contains(&e.0))
+            .map(|(_, e)| e);
+        for (id, nome, pos, clube, forca, _) in mostrar {
+            let dentro = lista.contains(id);
+            p.spawn(row(8)).with_children(|p| {
+                p.spawn(cell(34.0)).with_children(|p| {
+                    let k = if dentro { Kind::ChipOn } else { Kind::Chip };
+                    let marca = if dentro { "-" } else { "+" };
+                    button(p, f, k, marca, Action::CallupToggle(*id), None);
+                });
+                p.spawn(Node {
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    ..default()
+                })
+                .with_children(|p| player_link(p, f, *id, nome));
+                p.spawn(cell(46.0))
+                    .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED(), pos.clone()));
+                p.spawn(cell(160.0))
+                    .with_children(|p| label(p, f, clube.clone()));
+                p.spawn(cell(50.0))
+                    .with_children(|p| txt(p, &f.mono, 13.0, ui::TEXT(), (forca / 100).to_string()));
+            });
+        }
+    });
 }
 
 /// FR-59: o ranking mundial de selecoes, que tambem monta os potes dos sorteios.

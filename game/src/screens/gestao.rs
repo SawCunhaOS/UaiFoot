@@ -69,7 +69,21 @@ pub fn training(p: P, g: &Game, f: &Fonts) {
             }
             let kind = if v.padrao { Kind::ChipOn } else { Kind::Ghost };
             button(p, f, kind, "Plano padrão", definir(v.clube, None), None);
+            // FR-56: o auxiliar planeja; mexer no plano o retoma
+            let kind = if v.delegado { Kind::ChipOn } else { Kind::Ghost };
+            let delegar = Action::Clube(PedidoClube::DelegarTreino {
+                clube: v.clube,
+                delegar: !v.delegado,
+            });
+            button(p, f, kind, "Delegar ao auxiliar", delegar, None);
         });
+        if v.delegado {
+            label(
+                p,
+                f,
+                "O auxiliar planeja a semana: recuperação depois do jogo, bolas paradas na véspera e carga leve com o elenco cansado. Mudar um dia retoma o treino.",
+            );
+        }
         overline(p, f, "Plano por dia (dia de jogo é fixo)");
         for (d, nome_dia) in DIAS.iter().enumerate() {
             let jogo = v

@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 pub use treino::{
     Atividade, AvisoTreino, GrupoTreino, Intensidade, PlanoTreino, PontosTreino, Previsao, Treinos,
-    bonus_de_treino, plano_do_clube, prever,
+    bonus_de_treino, plano_do_auxiliar, plano_do_clube, prever,
 };
 
 use crate::{ClubId, Command, CoreError, PlayerId, World};
@@ -32,6 +32,10 @@ pub struct Gestao {
     /// Dono: etapa `ComandosDoUsuario`.
     #[serde(default)]
     pub treinos: BTreeMap<ClubId, PlanoTreino>,
+    /// FR-56: os clubes cujo treino o auxiliar planeja ([`plano_do_auxiliar`]).
+    /// Dono: etapa `ComandosDoUsuario`.
+    #[serde(default)]
+    pub treino_delegado: BTreeSet<ClubId>,
     /// Story 10.4: pontos de treino da temporada de cada atleta. Dono: etapa
     /// `PostMatch` (o treino do dia).
     #[serde(default)]
@@ -127,6 +131,8 @@ pub enum PedidoClube {
         mata_mata: bool,
         inicio: crate::Date,
     },
+    /// FR-56: entrega (ou retoma) o planejamento do treino ao auxiliar.
+    DelegarTreino { clube: ClubId, delegar: bool },
 }
 
 /// Escritas da gestão (AD-2), aplicadas só por [`aplicar`].
@@ -135,6 +141,10 @@ pub enum ComandoGestao {
     DefinirTreino {
         clube: ClubId,
         plano: Option<PlanoTreino>,
+    },
+    DelegarTreino {
+        clube: ClubId,
+        delegar: bool,
     },
     /// Soma os pontos de treino do dia na temporada corrente.
     Treinar {
@@ -230,7 +240,7 @@ impl ComandoGestao {
     /// O ID da entidade alvo, para a chave de ordenação.
     pub fn entidade(&self) -> u32 {
         match self {
-            Self::DefinirTreino { clube, .. } => clube.0,
+            Self::DefinirTreino { clube, .. } | Self::DelegarTreino { clube, .. } => clube.0,
             Self::Treinar { jogador, .. } => jogador.0,
             Self::CriarAmistoso(f) => f.mandante.0,
             Self::CancelarAmistoso { partida } => partida.0,
@@ -262,6 +272,7 @@ pub fn validar(world: &World, pedido: &PedidoClube) -> Result<(), CoreError> {
 
 fn validar_com(world: &World, pedido: &PedidoClube, na_entrada: bool) -> Result<(), CoreError> {
     match pedido {
+        PedidoClube::DelegarTreino { clube, .. } => world.clubes.get(*clube).map(drop),
         PedidoClube::DefinirTreino { clube, plano } => {
             let c = world.clubes.get(*clube)?;
             let fora = plano
@@ -362,6 +373,7 @@ impl PedidoClube {
     pub fn clube(&self) -> ClubId {
         match self {
             Self::DefinirTreino { clube, .. }
+            | Self::DelegarTreino { clube, .. }
             | Self::PromoverJunior { clube, .. }
             | Self::MarcarAmistoso { clube, .. }
             | Self::CancelarAmistoso { clube, .. }
@@ -402,6 +414,12 @@ pub fn comandos_do_pedido(world: &World, pedido: &PedidoClube) -> Vec<Command> {
             vec![Command::Gestao(ComandoGestao::DefinirTreino {
                 clube: *clube,
                 plano: plano.clone(),
+            })]
+        }
+        PedidoClube::DelegarTreino { clube, delegar } => {
+            vec![Command::Gestao(ComandoGestao::DelegarTreino {
+                clube: *clube,
+                delegar: *delegar,
             })]
         }
         PedidoClube::PromoverJunior { clube, jogador } => vec![Command::PromoverJunior {
@@ -508,8 +526,18 @@ fn criar_partida(world: &mut World, f: crate::Fixture) -> Result<crate::MatchId,
 /// A única escrita nos campos de [`Gestao`].
 pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), CoreError> {
     match comando {
+        ComandoGestao::DelegarTreino { clube, delegar } => {
+            world.clubes.get(clube)?;
+            if delegar {
+                world.gestao.treino_delegado.insert(clube);
+            } else {
+                world.gestao.treino_delegado.remove(&clube);
+            }
+        }
         ComandoGestao::DefinirTreino { clube, plano } => {
             world.clubes.get(clube)?;
+            // o plano do técnico tira o treino das mãos do auxiliar
+            world.gestao.treino_delegado.remove(&clube);
             match plano {
                 Some(p) => world.gestao.treinos.insert(clube, p),
                 None => world.gestao.treinos.remove(&clube),

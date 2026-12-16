@@ -23,7 +23,7 @@ use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::picking::events::PointerClick;
 use bevy::prelude::*;
 use bevy::window::WindowResolution;
-use uaifoot_engine::dto::{AdvanceTransitionDto, TacticChangeDto, UserCommandDto};
+use uaifoot_engine::dto::{AdvanceTransitionDto, MoneyCents, TacticChangeDto, UserCommandDto};
 use uaifoot_engine::{
     AtributosTecnico, FichaDto, FormationId, Licenca, Money, NationId, NivelPassado, PassadoAtleta,
     PlayStyle, Position, Posture, Prelecao, Pretensoes,
@@ -71,6 +71,8 @@ pub enum Screen {
     Contratacoes,
     /// Épico 15: editor de packs.
     PackEditor,
+    /// Story 8.9: o feed do mundo com filtros.
+    Feed,
 }
 
 #[derive(Component, Clone, Debug)]
@@ -82,6 +84,29 @@ pub enum Action {
     Accept(u32),
     /// Abre o dialogo que confirma a proposta.
     AskAccept(u32),
+    /// FR-3: pede à diretoria o teto que ela costuma ceder (salário +15%,
+    /// verba +25%, mesma duração); a resposta chega no próximo dia.
+    Negotiate(u32),
+    /// FR-3: recusa a proposta.
+    Refuse(u32),
+    /// Story 8.6: pede renovação ou aumento de `pct`% sobre o salário atual.
+    AskRaise(u8),
+    /// Story 8.6: abre (ou fecha) a confirmação do pedido de demissão.
+    AskResign(bool),
+    /// Story 8.6: pede demissão já confirmada (a multa sai do patrimônio).
+    Resign,
+    /// Story 8.7: põe ou tira o atleta da convocação em montagem.
+    CallupToggle(u32),
+    /// Story 8.7: volta a lista em montagem à sugestão do auxiliar.
+    CallupReset,
+    /// Story 8.7: confirma a convocação (a montada ou a do auxiliar).
+    CallupSend,
+    /// Story 8.7: no choque de agenda, a partida que o técnico dirige ao vivo.
+    ChooseMatch(u32),
+    /// Story 11.10: dá a camisa ao atleta do clube (o dono dela troca com ele).
+    Shirt(u32, u8),
+    /// Story 8.9: novos filtros (e página) do feed.
+    Feed(FeedFiltro),
     /// Fecha dialogo ou aviso de erro.
     Dismiss,
     /// Aba da Caixa: 0 todas, 1 pendentes, 2 urgentes.
@@ -119,6 +144,12 @@ pub enum Action {
     PickOut(u32),
     WizAttr(usize, i8),
     WizPast(Option<NivelPassado>),
+    /// Assistente: posição do passado, formação, pretensões e seleção-alvo.
+    WizPastPos(Position),
+    WizFormation(String),
+    WizSalario(i64),
+    WizDivMin(u8),
+    WizAlvo(Option<NationId>),
     WizFocus(Field),
     WizSeed,
     WizStep(u8),
@@ -206,6 +237,16 @@ pub enum Action {
     Ed(editor::Ed),
 }
 
+/// Story 8.9: os filtros do feed (todos valem juntos) e a página.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FeedFiltro {
+    /// Só os eventos do clube do usuário.
+    pub meu_clube: bool,
+    pub competicao: Option<u32>,
+    pub tipo: Option<uaifoot_engine::EventKind>,
+    pub pagina: usize,
+}
+
 /// Campo de texto do assistente.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Field {
@@ -216,6 +257,8 @@ pub enum Field {
     Filter,
     /// Nome no editor de packs.
     EdName,
+    /// Apresentação do técnico no assistente.
+    Bio,
 }
 
 /// As 27 UFs: o estado natal do tecnico pesa nas propostas.
@@ -257,6 +300,17 @@ pub struct Wizard {
     /// FR-51: os grupos de competicoes do pack e os desligados.
     pub grupos: Vec<(uaifoot_engine::GrupoCompeticao, Vec<String>)>,
     pub desligados: Vec<uaifoot_engine::GrupoCompeticao>,
+    /// Posição do passado como atleta (vale com algum passado).
+    pub past_pos: Position,
+    /// A formação preferida, entre as do pack.
+    pub formation: String,
+    pub formations: Vec<String>,
+    /// Pretensões: salário anual mínimo (centavos) e a divisão mais baixa aceita.
+    pub salario: i64,
+    pub div_min: u8,
+    pub bio: String,
+    /// A seleção que o técnico quer dirigir um dia (UJ-4).
+    pub alvo: Option<NationId>,
 }
 
 impl Wizard {
@@ -285,6 +339,13 @@ impl Wizard {
             ativos: Vec::new(),
             grupos: Vec::new(),
             desligados: Vec::new(),
+            past_pos: Position::Mc,
+            formation: "4-3-3".into(),
+            formations: Vec::new(),
+            salario: 0,
+            div_min: 4,
+            bio: String::new(),
+            alvo: None,
         }
     }
 
@@ -310,6 +371,11 @@ impl Wizard {
         self.ativos = self.paises.first().map(|p| p.id).into_iter().collect();
         self.grupos = uaifoot_engine::novo_jogo::pack_groups(&pack.0).map_err(e)?;
         self.desligados.clear();
+        self.formations = uaifoot_engine::novo_jogo::pack_formations(&pack.0).map_err(e)?;
+        if !self.formations.contains(&self.formation) {
+            self.formation = self.formations.first().cloned().unwrap_or_default();
+        }
+        self.alvo = self.alvo.filter(|a| self.nations.iter().any(|n| n.0 == *a));
         self.nation = self
             .nations
             .iter()
@@ -356,18 +422,18 @@ impl Wizard {
             nacionalidade: self.nations.get(self.nation).map_or(NationId(0), |n| n.0),
             estado_natal: UFS[self.uf].to_owned(),
             passado: self.past.map(|nivel| PassadoAtleta {
-                posicao: Position::Mc,
+                posicao: self.past_pos,
                 nivel,
             }),
             licenca: self.license,
             estilo: self.style,
-            formacao_preferida: FormationId("4-3-3".to_owned()),
+            formacao_preferida: FormationId(self.formation.clone()),
             pretensoes: Pretensoes {
-                salario: Money(0),
-                divisao_minima: 4,
+                salario: Money(self.salario),
+                divisao_minima: self.div_min,
             },
-            apresentacao: String::new(),
-            selecao_alvo: None,
+            apresentacao: self.bio.trim().to_owned(),
+            selecao_alvo: self.alvo,
             atributos: AtributosTecnico {
                 tatica: a[0],
                 leitura_de_jogo: a[1],
@@ -497,6 +563,12 @@ pub struct Game {
     pub expanded: Option<u32>,
     /// Save esperando confirmacao de exclusao.
     pub confirm_delete: Option<String>,
+    /// Story 8.9: os filtros da tela Feed.
+    pub feed: FeedFiltro,
+    /// Story 8.7: a convocação em montagem (`None` = a sugestão do auxiliar).
+    pub callup: Option<Vec<u32>>,
+    /// Pedido de demissão esperando confirmação.
+    pub confirm_resign: bool,
     /// FR-62: atleta esperando a escolha do sucessor para se aposentar.
     pub retire_ask: Option<u32>,
     /// Clube da ficha aberta e o filtro de divisao da lista.
@@ -594,6 +666,9 @@ impl Game {
             comp_tab: 0,
             expanded: None,
             confirm_delete: None,
+            confirm_resign: false,
+            callup: None,
+            feed: FeedFiltro::default(),
             retire_ask: None,
             club: None,
             club_division: Some(1),
@@ -671,6 +746,7 @@ impl Game {
         }
         self.has_save = career::has_save();
         self.editor.packs = career::installed_packs();
+        self.wizard.packs = career::installed_packs();
         self.dirty = true;
     }
 
@@ -853,6 +929,7 @@ impl Game {
                 }
                 self.confirm = None;
                 self.confirm_delete = None;
+                self.confirm_resign = false;
                 self.drawer = None;
                 self.help = false;
             }
@@ -919,6 +996,7 @@ impl Game {
             Action::WizStep(s) => {
                 self.wizard.focus = None;
                 self.wizard.step = s;
+                self.scroll = 0.0;
             }
             Action::WizAge(d) => {
                 let a = i16::from(self.wizard.age) + i16::from(d);
@@ -977,6 +1055,11 @@ impl Game {
                 }
             }
             Action::WizPast(p) => self.wizard.past = p,
+            Action::WizPastPos(p) => self.wizard.past_pos = p,
+            Action::WizFormation(fm) => self.wizard.formation = fm,
+            Action::WizSalario(v) => self.wizard.salario = v,
+            Action::WizDivMin(d) => self.wizard.div_min = d,
+            Action::WizAlvo(a) => self.wizard.alvo = a,
             Action::WizFocus(f) => self.wizard.focus = Some(f),
             Action::WizSeed => self.wizard.seed = random_seed().to_string(),
             Action::CalMonth(d) => {
@@ -1197,6 +1280,114 @@ impl Game {
                 self.auto = r.is_ok();
                 self.done(r, "Proposta aceita: a posse sai no próximo dia.");
             }
+            Action::Negotiate(item_id) => {
+                let Some(c) = &mut self.career else { return };
+                let Some(o) = c.offers().offers.into_iter().find(|o| o.item_id == item_id) else {
+                    return;
+                };
+                let r = c.command(UserCommandDto::NegociarProposta {
+                    item_id,
+                    salario: MoneyCents(o.salary.0.saturating_add(o.salary.0 * 15 / 100)),
+                    duracao_anos: o.duration_years,
+                    orcamento: MoneyCents(
+                        o.transfer_budget.0.saturating_add(o.transfer_budget.0 / 4),
+                    ),
+                });
+                // a resposta da diretoria sai quando o dia rodar
+                self.auto = r.is_ok();
+                self.done(
+                    r,
+                    "Pedido de salário +15% e verba +25% enviado: a diretoria responde no próximo dia.",
+                );
+            }
+            Action::AskRaise(pct) => {
+                let Some(c) = &mut self.career else { return };
+                let Some(k) = c.career_view().contrato else {
+                    return self.fail("Sem contrato de clube para renovar.".into());
+                };
+                let salario = Money(k.salary.0.saturating_add(k.salary.0 * i64::from(pct) / 100));
+                let r = c
+                    .session
+                    .send(uaifoot_engine::UserCommand::PedirRenovacaoOuAumento { salario })
+                    .map(drop)
+                    .map_err(|e| e.to_string());
+                self.done(
+                    r,
+                    format!(
+                        "Pedido de {} por ano enviado: a diretoria responde na Caixa de entrada.",
+                        ui::money(salario.0)
+                    ),
+                );
+            }
+            Action::AskResign(open) => self.confirm_resign = open,
+            Action::CallupToggle(id) => {
+                let Some(c) = &self.career else { return };
+                let list = self.callup.get_or_insert_with(|| c.callup_suggestion());
+                match list.iter().position(|&x| x == id) {
+                    Some(i) => {
+                        list.remove(i);
+                    }
+                    None => list.push(id),
+                }
+            }
+            Action::CallupReset => self.callup = None,
+            Action::Shirt(player_id, numero) => self.cmd(
+                UserCommandDto::DefinirNumero { player_id, numero },
+                &format!("Camisa {numero} anotada: vale a partir do próximo dia."),
+            ),
+            Action::Feed(filtro) => {
+                self.feed = filtro;
+                self.scroll = 0.0;
+            }
+            Action::CallupSend => {
+                let Some(c) = &mut self.career else { return };
+                let list = self.callup.clone().unwrap_or_else(|| c.callup_suggestion());
+                let n = list.len();
+                let r = c
+                    .session
+                    .send(uaifoot_engine::UserCommand::Convocar(
+                        list.into_iter().map(uaifoot_engine::PlayerId).collect(),
+                    ))
+                    .map(drop)
+                    .map_err(|e| format!("Convocação recusada: {e}"));
+                if r.is_ok() {
+                    self.callup = None;
+                }
+                self.done(r, format!("Convocação confirmada: {n} atletas na lista."));
+            }
+            Action::ChooseMatch(id) => {
+                let Some(c) = &mut self.career else { return };
+                let r = c
+                    .session
+                    .send(uaifoot_engine::UserCommand::EscolherPartida(
+                        uaifoot_engine::MatchId(id),
+                    ))
+                    .map(drop)
+                    .map_err(|e| e.to_string());
+                self.done(r, "Escolha anotada: o auxiliar dirige a outra partida.");
+            }
+            Action::Resign => {
+                self.confirm_resign = false;
+                let Some(c) = &mut self.career else { return };
+                let r = c
+                    .session
+                    .send(uaifoot_engine::UserCommand::PedirDemissao { confirmado: true })
+                    .map(drop)
+                    .map_err(|e| match e {
+                        uaifoot_engine::EngineError::Core(
+                            uaifoot_engine::CoreError::SaldoInsuficiente { falta },
+                        ) => format!(
+                            "Patrimônio insuficiente para a multa: faltam {}.",
+                            ui::money(falta.0)
+                        ),
+                        e => e.to_string(),
+                    });
+                self.done(r, "Demissão pedida: o contrato acaba no próximo dia.");
+            }
+            Action::Refuse(item_id) => self.cmd(
+                UserCommandDto::RecusarProposta { item_id },
+                "Proposta recusada.",
+            ),
             Action::ToggleAdvance => {
                 self.auto = !self.auto;
                 if self.auto {
@@ -1216,6 +1407,10 @@ impl Game {
                     Pc::DefinirTreino { .. } => {
                         "Plano de treino anotado: vale a partir do próximo dia."
                     }
+                    Pc::DelegarTreino { delegar: true, .. } => {
+                        "Treino entregue ao auxiliar: ele planeja a semana a partir do próximo dia."
+                    }
+                    Pc::DelegarTreino { .. } => "Treino de volta com você: vale o seu plano.",
                     Pc::PromoverJunior { .. } => "Promoção anotada: o júnior sobe no próximo dia.",
                     Pc::MarcarAmistoso { .. } => {
                         "Amistoso pedido: entra no calendário no próximo dia."
@@ -1477,11 +1672,19 @@ fn main() {
                     ..default()
                 })
                 .set(AssetPlugin {
-                    // no navegador, `assets/` ao lado do `index.html`
+                    // no navegador, `assets/` ao lado do `index.html`; no
+                    // desktop, ao lado do binario distribuido ou no repositorio
                     file_path: if cfg!(target_arch = "wasm32") {
                         "assets".into()
                     } else {
-                        concat!(env!("CARGO_MANIFEST_DIR"), "/assets").into()
+                        std::env::current_exe()
+                            .ok()
+                            .and_then(|e| Some(e.parent()?.join("assets")))
+                            .filter(|d| d.is_dir())
+                            .map_or_else(
+                                || concat!(env!("CARGO_MANIFEST_DIR"), "/assets").into(),
+                                |d| d.display().to_string(),
+                            )
                     },
                     ..default()
                 }),
@@ -1589,6 +1792,7 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
             Field::Seed => &mut w.seed,
             Field::Filter => &mut g.filter,
             Field::EdName => &mut g.editor.text,
+            Field::Bio => &mut w.bio,
             Field::Search => continue,
         };
         match &ev.logical_key {
@@ -1604,6 +1808,7 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
                 let ok = match field {
                     Field::Name | Field::Filter => text.chars().count() < 28,
                     Field::EdName => text.chars().count() < 40,
+                    Field::Bio => text.chars().count() < 140,
                     Field::Seed => c.chars().all(|x| x.is_ascii_digit()) && text.len() < 18,
                     Field::Search => false,
                 };
@@ -1611,7 +1816,12 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
                     text.push_str(c);
                 }
             }
-            Key::Space if matches!(field, Field::Name | Field::Filter | Field::EdName) => {
+            Key::Space
+                if matches!(
+                    field,
+                    Field::Name | Field::Filter | Field::EdName | Field::Bio
+                ) =>
+            {
                 text.push(' ');
             }
             _ => {}
@@ -1679,6 +1889,7 @@ fn hotkeys(
     // com dialogo aberto, so os botoes dele respondem
     let modal = game.confirm.is_some()
         || game.confirm_delete.is_some()
+        || game.confirm_resign
         || game.drawer.is_some()
         || game.search.is_some()
         || game.help
@@ -1691,6 +1902,7 @@ fn hotkeys(
                     a,
                     Action::Accept(_)
                         | Action::DeleteSave(_)
+                        | Action::Resign
                         | Action::Dismiss
                         | Action::Help
                         | Action::ToggleAdvance

@@ -376,6 +376,10 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 53 (frente L, junto com a v51 e a v52): `Gestao::treino_delegado` (FR-56, o treino
+/// planejado pelo auxiliar) e o pedido `PedidoClube::DelegarTreino`; o dourado
+/// e o hash da sessao com virada foram regenerados de proposito.
+///
 /// Versao 52 (frente I, junto com a v51 da 20.1): `Mercado::leiloes` e `prox_leilao`, os eventos e
 /// avisos do leilao e os parametros dele em `RegrasMercado` (Story 19.1);
 /// `Mercado::peneira`, `Assunto::Peneira`, `SystemTag::Peneira` e
