@@ -737,6 +737,7 @@ Impacto B:
 
 **Desenhos que faltam no protótipo** (criar pelo MCP antes de implementar):
 
+- telas 47 e 49 (encaixe): o cenário usa o 4-3-3 antigo, com a vaga "MEI" e o remanejamento "do MC para o MEI". Desde a frente F (16/12/2026) o 4-3-3 é o clássico, com VOL e dois MC. Refazer o cenário (`FIT_XI` em `gerador/screens.py`) com um caso de encaixe numa das vagas de MC;
 - compacto e celular das telas fora das 7 telas-chave;
 - Novo jogo, passos 2 a 4;
 - Comparar jogadores;
