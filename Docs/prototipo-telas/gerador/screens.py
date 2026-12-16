@@ -903,7 +903,7 @@ def ao_vivo_expulsao():
 MINI_W, MINI_H = 270, 400  # minicampo da gaveta "Editar time": cresceu de 240×340 para caber nome, condição e força
 
 
-def live_tokens(status=None, fits=None, lb="Brubassu", sel="Dassu"):
+def live_tokens(status=None, fits=None, lb="Brubassu", sel="Dassu", s_=26, tw=66):
     """Os 11 titulares aos 71' no minicampo da gaveta, cada um com nome e a linha "condição · força" (LIVE_ST)."""
     status, fits = status or {}, fits or {}
     # linhas mais juntas que na Tática (campo menor, camisa com 3 linhas): mesma ordem e corredores, sem sobreposição
@@ -912,7 +912,7 @@ def live_tokens(status=None, fits=None, lb="Brubassu", sel="Dassu"):
     def st_(nm):
         c, f = LIVE_ST[nm]
         return c, f - f * fits[nm][1] // 100 if nm in fits else f  # força efetiva, como na coluna Força
-    return [(x, y, player_token(n, nm, gk=n == 1, s=26, tw=66, sel=nm == sel, status=status.get(nm), fit=fits.get(nm), stats=st_(nm))) for x, y, n, nm in xi]
+    return [(x, y, player_token(n, nm, gk=n == 1, s=s_, tw=tw, sel=nm == sel, status=status.get(nm), fit=fits.get(nm), stats=st_(nm))) for x, y, n, nm in xi]
 
 
 def live_drawer(tab, body):
@@ -1682,12 +1682,12 @@ def ao_vivo_penaltis():
     return over(live_base("Pênaltis", ("2", "2")), modal)
 
 
-def var_scene(w=548, h=150):
+def var_scene(w=548, h=150, tag="linha do penúltimo defensor"):
     """Quadro do lance revisado: faixa do gramado, linha de impedimento tracejada e os dois discos."""
     it = [(0, 0, Shape("rect", w, h, PITCH, r=8))]
     for i in range(0, 6, 2):
         it.append((w * i / 6, 0, Shape("rect", w / 6, h, STRIPE)))
-    it += [(w * .62, 8, Shape("rect", 2, h - 16, AMBER)), (w * .62 + 6, 8, Box(Text("linha do penúltimo defensor", 11, 700, BG), d="h", pad=(1, 6), fill=AMBER, r=4)),
+    it += [(w * .62, 8, Shape("rect", 2, h - 16, AMBER)), (w * .62 + 6, 8, Box(Text(tag, 11, 700, BG), d="h", pad=(1, 6), fill=AMBER, r=4)),
            (w * .6 - 13, h * .55, disc(AWAY, "#111", 26, 4, BG)), (w * .64 - 13, h * .4, disc(HOME, "#fff", 26, 9)),
            (w * .64 + 18, h * .4 + 2, Box(Text("Canto", 11, 700, BG), d="h", pad=(1, 6), fill=ACC, r=8)),
            (w * .22, h * .62, disc(HOME, "#fff", 26, 7)), (w * .22 - 4, h * .62 + 30, M("lançamento de Brimnara", 11))]
@@ -2775,6 +2775,309 @@ def m_ficha_jogador():
     est = mcard(*[row(M(k, 12, w=80), bar(v, ACC if v > .7 else AMBER, 170, 6), T(f"{round(v*100)}%", 12, 700), gap=10) for k, v in [("Condição", 1), ("Moral", .57), ("Forma", .55)]], gap=8)
     attrs = mcard(*[row(M(k, 12, w=110), bar(v / 20, ACC if v >= 15 else TEXT, 140, 6), T(str(v), 12, 700), gap=8) for k, v in [("Reflexos", 14), ("Posicionamento", 12), ("Saída do gol", 9)]], gap=8)
     return screen_m("Elenco", "Ficha", back_m("Elenco"), head, row(stat("Valor", "R$ 1,1 mi"), stat("Contrato", "2029"), gap=8, w="fill"), est, attrs, cta=("Renovar · R$ 14,7 mil/mês", "⋯ emprestar, vender, comparar"))
+
+# ---- 127-139b, 149 e 174-176: partida (compacto sobre o live_c, celular sobre a 64)
+def live_m():
+    return m_ao_vivo()
+
+
+def score_line(a="1", b_="0", size=36):
+    return row(crest(HOME, "#fff", size, "GB"), Box(Text(a, size * .9, 800), Text("×", size * .5, 400, MUTED), Text(b_, size * .9, 800), d="h", gap=10, align="center"), crest(AWAY, "#111", size, "UZ"), gap=16, w="fill", justify="center")
+
+
+def countdown_c(txt, w=520, frac=.6):
+    return col(row(chip("Pausa curta", BLUE), M(txt, 12), gap=8), bar(frac, BLUE, w, 4), gap=6, w="fill")
+
+
+@scr("127-c-intervalo")
+def c_intervalo():
+    m = modal_c(label("Intervalo", ACC), Text("Grêmio Bagadal 1 × 0 União Zanto", 18, 800), M("Na frente, mas o adversário cresceu nos últimos 15 minutos.", 12), label("Preleção · escolha uma"),
+                row(btn("Elogiar", "sec", "1", w="fill", h=36, size=12), btn("Cobrar intensidade", "sec", "2", w="fill", h=36, size=12), btn("Pedir calma", "sec", "3", w="fill", h=36, size=12), gap=8, w="fill"),
+                row(hsp(), btn("Substituir", "ghost", "T", size=12, h=30), btn("Começar 2º tempo", "pri", "Enter", size=12, h=30), gap=8, w="fill"))
+    return over_c(live_c(), m)
+
+
+@scr("227-m-intervalo")
+def m_intervalo():
+    return sheet_m(live_m(), row(label("Intervalo", ACC), hsp(), B("1 × 0", 15), w="fill"), M("Na frente, mas o adversário cresceu no fim.", 12, w="fill"), label("Preleção"),
+                   *[mbtn(t) for t in ["Elogiar", "Cobrar intensidade", "Pedir calma"]], row(mbtn("Substituir", "ghost"), mbtn("2º tempo", "pri"), gap=8, w="fill"))
+
+
+@scr("128-c-pos-jogo")
+def c_pos_jogo():
+    head = card(row(hsp(), col(crest(HOME, "#fff", 40, "GB"), B("Grêmio Bagadal", 13), gap=4, align="center"), col(Text("2 × 1", 34, 800), chip("VITÓRIA", ACC, True), gap=4, align="center"),
+                    col(crest(AWAY, "#111", 40, "UZ"), B("União Zanto", 13), gap=4, align="center"), hsp(), gap=36, w="fill", align="center"), M("18' Canto · 63' Mivel  ·  71' Rurim", 12, w="fill", align="c"), gap=8, pad=14, fill=SURF2, accent=dim(ACC, .4))
+    notes = card(table([("", 32, "l"), ("Jogador", None, "l"), ("Nota", 44, "c")], [[pos_chip(p), row(T(n, 13, 600), chip("Craque", AMBER) if n == "Canto Brimdal" else None, gap=8), Box(Text(v, 12, 800, BG), d="h", pad=(2, 6), fill=c, r=4)] for p, n, v, c in
+                                                                           [("CA", "Canto Brimdal", "8,4", ACC), ("MEI", "Mivel Davadal", "7,6", ACC), ("ZAG", "Tivel Rovelra", "7,0", ACC), ("LD", "Brubassu Pevel", "5,6", RED)]], row_h=34),
+                 title="Notas", action=Text("Ver todas ›", 12, 600, ACC), gap=6, pad=14, h="fill")
+    eff = card(kv("Torcida", "▲ +4", ACC), kv("Diretoria", "▲ +2", ACC), kv("Bilheteria", "R$ 124 mil", ACC), kv("Lesões", "nenhuma"), title="Efeitos", gap=8, w=280, pad=14)
+    return screen_c("Início", head, row(notes, eff, gap=14, w="fill", h="fill", align="start"), adv="Continuar", gap=10)
+
+
+@scr("228-m-pos-jogo")
+def m_pos_jogo():
+    head = mcard(score_line("2", "1", 34), row(hsp(), chip("VITÓRIA", ACC, True), hsp(), w="fill"), M("18' Canto · 63' Mivel · 71' Rurim", 12, w="fill", align="c"), gap=8, pad=12, fill=SURF2, accent=dim(ACC, .4))
+    notes = mcard(*[row(pos_chip(p), T(n, 13, 600, w="fill"), Box(Text(v, 12, 800, BG), d="h", pad=(2, 6), fill=c, r=4), gap=8, w="fill", h=28) for p, n, v, c in
+                    [("CA", "Canto Brimdal", "8,4", ACC), ("MEI", "Mivel Davadal", "7,6", ACC), ("LD", "Brubassu Pevel", "5,6", RED)]], gap=2)
+    eff = row(stat("Torcida", "▲ 4", None, ACC), stat("Diretoria", "▲ 2", None, ACC), gap=8, w="fill")
+    return screen_m("Início", "Fim de jogo", head, label("Notas"), notes, eff, cta=("Continuar", "próximo: Grêmio Maxi · 14/01"))
+
+
+@scr("129-c-fim-temporada")
+def c_fim_temporada():
+    head = card(row(col(label("Temporada 2027 encerrada", ACC), Text("Acesso à Série C!", 24, 800), M("3º na Série D", 12), gap=4), hsp(), stat("Série D", "3º", "acesso", ACC, w=120), stat("Estadual", "Vice", "", AMBER, w=120), gap=10, w="fill", align="center"), pad=16, fill=SURF2, accent=dim(ACC, .4))
+    goals = card(*[row(Shape("circle", 9, 9, c), T(m, 13, w="fill"), Text(r, 12, 700, c), w="fill") for m, r, c in [("Estadual: semifinal", "cumprida", ACC), ("Série D: 1ª fase", "superada", ACC), ("Folha ≤ R$ 400 mil", "falhou", RED_T)]],
+                 kv("Reputação", "1,7 → 2,9", ACC), title="Metas", gap=8, w="fill", pad=14)
+    nxt = card(*[kv(k, v) for k, v in [("Contratos que acabam", "5"), ("Aposentadorias", "Tivel (31)"), ("Orçamento 2028", "R$ 4,1 mi")]], title="Antes da próxima", gap=8, w="fill", pad=14)
+    return screen_c("Início", head, row(goals, nxt, gap=14, w="fill", align="start"), title="Fim de temporada", adv="Começar 2028", gap=10)
+
+
+@scr("229-m-fim-temporada")
+def m_fim_temporada():
+    head = mcard(label("Temporada 2027 encerrada", ACC), Text("Acesso à Série C!", 22, 800), row(chip("Série D 3º", ACC), chip("Estadual vice", AMBER), gap=6), gap=6, pad=14, fill=SURF2, accent=dim(ACC, .4))
+    goals = mcard(*[row(Shape("circle", 9, 9, c), T(m, 13, w="fill"), Text(r, 12, 700, c), w="fill", h=26) for m, r, c in [("Estadual: semifinal", "cumprida", ACC), ("Série D: 1ª fase", "superada", ACC), ("Folha ≤ R$ 400 mil", "falhou", RED_T)]], gap=2)
+    return screen_m("Início", "Fim de temporada", head, label("Metas"), goals, row(stat("Reputação", "2,9", "era 1,7", ACC), stat("Pontos", "+3", "de atributo", ACC), gap=8, w="fill"),
+                    cta=("Começar 2028", "5 contratos acabam"))
+
+
+@scr("130-c-demissao")
+def c_demissao():
+    m = modal_c(row(Abs(40, 40, [(0, 0, Shape("circle", 40, 40, dim(RED, .15), dim(RED, .5), 1.5)), (0, 9, Text("!", 18, 800, RED, w=40, align="c", h=22))]), col(label("Diretoria", RED_T), Text("Você foi demitido", 20, 800), gap=2), gap=12),
+                M("Cinco derrotas seguidas e a confiança da diretoria abaixo de 20%.", 12), row(stat("Jogos", "24", "8V 4E 12D"), stat("Multa recebida", "R$ 67 mil"), stat("Reputação", "2,9 → 2,4", None, RED_T), gap=8, w="fill"),
+                row(btn("Ver carreira", "ghost", size=12, h=30), hsp(), btn("Procurar clube", "pri", "Enter", size=12, h=30), gap=8, w="fill"), color=RED)
+    return over_c(c_inicio(), m, "#000000b3")
+
+
+@scr("230-m-demissao")
+def m_demissao():
+    return sheet_m(m_inicio(), row(label("Diretoria", RED_T), w="fill"), Text("Você foi demitido", 20, 800, w="fill"), M("Cinco derrotas seguidas e a confiança\nda diretoria abaixo de 20%.", 12, w="fill"),
+                   row(stat("Multa", "R$ 67 mil"), stat("Reputação", "2,4", "era 2,9", RED_T), gap=8, w="fill"), row(mbtn("Ver carreira", "ghost"), mbtn("Procurar clube", "pri"), gap=8, w="fill"), dimc="#000000b3")
+
+
+# alertas ao vivo
+def goal_c(ours=True):
+    acc = ACC if ours else AWAY
+    who = ("Canto Brimdal", "18' · de cabeça · assistência de Brimnara") if ours else ("Rurim Nerora", "52' · chute de fora da área")
+    m = modal_c(Text("GOL!" if ours else "GOL do União Zanto", 44 if ours else 30, 800, acc, w="fill", align="c"), score_line("1", "0" if ours else "1"),
+                row(Abs(46, 42, [(0, 0, shirt(HOME if ours else AWAY, 42, "#fff" if ours else "#111", 2)), (0, 13, Text("9", 16, 800, "#fff" if ours else BG, w=46, align="c", h=20))]), col(B(who[0], 16), M(who[1], 12), gap=2), gap=12, w="fill", pad=12, fill=SURF2, r=10),
+                countdown_c("o jogo continua em 3 s"),
+                row(btn("Esperar", "ghost", "Esc", size=12, h=30), hsp(), btn("Substituir" if ours else "Ajustar tática", "sec", "T" if ours else "A", size=12, h=30), btn("Continuar", "pri", "Espaço", size=12, h=30), gap=8, w="fill"),
+                color=acc, w=520)
+    return over_c(live_c(), m)
+
+
+def goal_m(ours=True):
+    acc = ACC if ours else AWAY
+    who = ("Canto Brimdal", "18' · de cabeça") if ours else ("Rurim Nerora", "52' · de fora da área")
+    return sheet_m(live_m(), Text("GOL!" if ours else "GOL do União Zanto", 30 if ours else 22, 800, acc, w="fill", align="c"), score_line("1", "0" if ours else "1", 30),
+                   row(B(who[0], 15), M(who[1], 12), gap=8, w="fill", justify="center"), countdown_c("continua em 3 s", MW - 28), row(mbtn("Esperar", "ghost"), mbtn("Continuar", "pri"), gap=8, w="fill"))
+
+
+scr("133-c-ao-vivo-gol")(lambda: goal_c(True))
+scr("133b-c-ao-vivo-gol-adversario")(lambda: goal_c(False))
+scr("233-m-ao-vivo-gol")(lambda: goal_m(True))
+scr("233b-m-ao-vivo-gol-adversario")(lambda: goal_m(False))
+
+
+def pick_row(p, n, sub, right, on=False, size=13, h=None):
+    return row(pos_chip(p), col(T(n, size, 600), M(sub, 11), gap=0, w="fill"), right, gap=10, w="fill", h=h, pad=(8, 10), fill=dim(ACC, .1) if on else SURF2, r=8, stroke=dim(ACC, .4) if on else None)
+
+
+@scr("134-c-ao-vivo-lesao")
+def c_ao_vivo_lesao():
+    m = modal_c(row(Text("+", 22, 800, RED_T, w=20, align="c"), col(label("Lesão · 34'", RED_T), Text("Velres Mixi não pode continuar", 17, 800), M("previsão: 2 semanas fora", 12), gap=2), gap=12), paused(),
+                pick_row("PE", "Gorlan Vixe", "mesma posição · 100% · 60", btn("Entrar", "pri", "Enter", size=12, h=28), True), pick_row("ATA", "Igor Sabre", "muda para 4-4-2 · 100% · 57", btn("Entrar", "sec", size=12, h=28)),
+                row(btn("Decidir depois (fica com 10)", "ghost", "Esc", size=12, h=30), hsp(), btn("Ver todo o banco", "sec", "T", size=12, h=30), gap=8, w="fill"), color=RED)
+    return over_c(live_c(), m)
+
+
+@scr("234-m-ao-vivo-lesao")
+def m_ao_vivo_lesao():
+    return sheet_m(live_m(), row(label("Lesão · 34'", RED_T), hsp(), chip("⏸ pausado", AMBER), w="fill"), Text("Velres Mixi não pode continuar", 16, 800, w="fill"),
+                   pick_row("PE", "Gorlan Vixe", "mesma posição · 100% · 60", btn("Entrar", "pri", size=12, h=44), True), pick_row("ATA", "Igor Sabre", "muda para 4-4-2 · 100% · 57", btn("Entrar", "sec", size=12, h=44)),
+                   row(mbtn("Decidir depois", "ghost"), mbtn("Ver banco"), gap=8, w="fill"))
+
+
+@scr("135-c-ao-vivo-penalti")
+def c_ao_vivo_penalti():
+    rows = [pick_row(p, n, s_, Text(str(i + 1), 12, 700, MUTED), on) for i, (p, n, s_, on) in enumerate([("CA", "Canto Brimdal", "1º da ordem · 95% · 61", True), ("MEI", "Mivel Davadal", "2º da ordem · 100% · 63", False), ("MC", "Dassu Rilura", "3º da ordem · 80% · 62", False)])]
+    m = modal_c(row(label("Pênalti · 57'", ACC), hsp(), w="fill"), Text("Pênalti para o Grêmio Bagadal!", 18, 800), countdown_c("bate o 1º da ordem em 5 s"), label("Quem bate? · teclas 1 2 3"), *rows,
+                row(hsp(), btn("Esperar", "ghost", "Esc", size=12, h=30), btn("Cobrar", "pri", "Enter", size=12, h=30), gap=8, w="fill"), color=ACC)
+    return over_c(live_c(), m)
+
+
+@scr("235-m-ao-vivo-penalti")
+def m_ao_vivo_penalti():
+    return sheet_m(live_m(), row(label("Pênalti · 57'", ACC), hsp(), w="fill"), Text("Pênalti para o Bagadal!", 17, 800, w="fill"), countdown_c("bate o 1º em 5 s", MW - 28),
+                   *[pick_row(p, n, s_, Text("●" if on else "○", 14, 700, ACC if on else MUTED), on, h=52) for p, n, s_, on in [("CA", "Canto Brimdal", "1º · 95% · 61", True), ("MEI", "Mivel Davadal", "2º · 100% · 63", False)]],
+                   row(mbtn("Esperar", "ghost"), mbtn("Cobrar", "pri"), gap=8, w="fill"))
+
+
+EXP_OPTS = [("Manter a formação", "4-3-2 · Brimnara recua", False), ("Recompor a defesa", "Sai Mivel, entra Henrique · 4-4-1", True), ("Ir para o ataque", "3-4-3 arriscado", False)]
+
+
+@scr("136-c-ao-vivo-expulsao")
+def c_ao_vivo_expulsao():
+    rows = [row(Text("●" if on else "○", 14, 700, ACC if on else MUTED), col(T(n, 13, 600), M(s_, 11), gap=0, w="fill"), chip("sugerido", ACC) if on else None, Text(str(i + 1), 12, 700, MUTED), gap=10, w="fill", pad=(8, 10),
+                fill=dim(ACC, .1) if on else SURF2, r=8, stroke=dim(ACC, .4) if on else None) for i, (n, s_, on) in enumerate(EXP_OPTS)]
+    m = modal_c(row(Shape("rect", 22, 30, RED, BG, 2, r=3), col(label("Expulsão · 62'", RED_T), Text("Tivel Rovelra (ZAG) expulso", 17, 800), gap=2), gap=12), paused(), *rows,
+                row(btn("Decidir depois", "ghost", "Esc", size=12, h=30), hsp(), btn("Abrir tática", "sec", "A", size=12, h=30), btn("Aplicar", "pri", "Enter", size=12, h=30), gap=8, w="fill"), color=RED)
+    return over_c(live_c(), m)
+
+
+@scr("236-m-ao-vivo-expulsao")
+def m_ao_vivo_expulsao():
+    rows = [row(Text("●" if on else "○", 14, 700, ACC if on else MUTED), col(T(n, 13, 600), M(s_, 11), gap=0, w="fill"), gap=10, w="fill", h=52, pad=(0, 12), fill=dim(ACC, .1) if on else SURF, r=8, stroke=dim(ACC, .4) if on else BORDER) for n, s_, on in EXP_OPTS]
+    return sheet_m(live_m(), row(label("Expulsão · 62'", RED_T), hsp(), chip("⏸ pausado", AMBER), w="fill"), Text("Tivel Rovelra (ZAG) expulso", 16, 800, w="fill"), *rows, row(mbtn("Depois", "ghost"), mbtn("Aplicar", "pri"), gap=8, w="fill"))
+
+
+# gaveta "Editar time" no compacto: 620 px à direita, sob o placar; minicampo com nome, condição e força
+def drawer_c(tab, body):
+    d = Box(row(label("Editar time · pausado", ACC), hsp(), btn("Fechar", "ghost", "Esc", size=11, h=26), w="fill"), tabs(["Substituições", "Tática", "Funções"], tab), *body,
+            d="v", w=620, h=CH - 60, pad=14, gap=10, fill=SURF, stroke=BORDER, r=10)
+    return Abs(CW, CH, [(0, 0, live_c()), (0, 56, Shape("rect", CW, CH - 56, "#00000080")), (CW - 620 - 4, 56, d)])
+
+
+@scr("137-c-ao-vivo-substituicao")
+def c_ao_vivo_sub():
+    mini = pitch_v(MINI_W, MINI_H, live_tokens({"Tivel": "pendurado"}))
+    lst = col(table([("Entra no MC", 40, "l"), ("", None, "l"), ("For.", 34, "c")], [[pos_chip(p), T(n, 12, 600), force(f)] for p, n, f in [("MC", "Jonas Prado", 58), ("ZAG", "Henrique Lomba", 58), ("ATA", "Igor Sabre", 57)]], row_h=30),
+              card(label("Fila de trocas"), row(chip("1", ACC, True), T("Dassu → Jonas", 12, 600), hsp(), Text("Desfazer", 12, 700, ACC), gap=6, w="fill"), M("entra na próxima bola parada", 11), gap=6, fill=SURF2, pad=10),
+              row(stat("Trocas", "2 de 5"), stat("Janelas", "1 de 3"), gap=8, w="fill"), gap=10, w="fill")
+    return drawer_c(0, [row(mini, lst, gap=12, w="fill", align="start")])
+
+
+@scr("149-c-ao-vivo-sub-encaixe")
+def c_ao_vivo_sub_encaixe():
+    mini = pitch_v(MINI_W, MINI_H, live_tokens(fits={"Henrique": ("aceitavel", 15), "Mivel": ("boa", 10)}, lb="Henrique"))
+    def who(n, enc):
+        return col(T(n, 12, 600), enc, gap=2)
+    lst = col(table([("", 40, "l"), ("Entra no MC · encaixe", None, "l"), ("For.", 34, "c")], [[pos_chip("MC"), who("Jonas Prado", M("Natural", 11)), force(58)], [pos_chip("VOL"), who("Faro Quintel", fit_chip("boa", 10)), force(50)],
+                                                                                         [pos_chip("ATA"), who("Igor Sabre", fit_chip("ruim", 30)), force(40)]], sel=2, row_h=46),
+              notice_box("Igor perde 30% como MC", "Jonas Prado é natural na vaga.", color=AMBER, mark="▲"), row(hsp(), btn("Pôr Jonas", "sec", size=12, h=28), gap=8, w="fill"), gap=10, w="fill")
+    return drawer_c(0, [row(mini, lst, gap=12, w="fill", align="start")])
+
+
+@scr("138-c-ao-vivo-tatica")
+def c_ao_vivo_tatica():
+    body = [col(label("Formação"), seg(["4-3-3", "4-4-2", "4-2-3-1", "3-5-2", "5-3-2"], 0, 11), gap=6), col(label("Postura · sem gastar janela"), seg(["Retranca", "Defensiva", "Equilibrada", "Ofensiva", "Ataque"], 3, 11, keys=list("QWERY")), gap=6),
+            col(label("Estilo"), row(toggle_chip("Marcação alta"), toggle_chip("Toque curto", False), toggle_chip("Contra-ataque"), gap=6), gap=6),
+            card(label("O que muda"), row(M("Ataque", 12, w=60), bar(.68, ACC, 200, 6), T("64 → 68", 12, 700, ACC), gap=10), row(M("Defesa", 12, w=60), bar(.6, AMBER, 200, 6), T("65 → 60", 12, 700, AMBER), gap=10), gap=8, fill=SURF2, pad=12),
+            vsp(), row(btn("Voltar ao que estava", "ghost", size=12, h=30), hsp(), btn("Aplicar", "pri", "Enter", size=12, h=30), gap=8, w="fill")]
+    return drawer_c(1, body)
+
+
+@scr("176-c-ao-vivo-funcoes")
+def c_ao_vivo_funcoes():
+    def role(k, p, n, warn=False):
+        return row(M(k, 12, w=80), pos_chip(p), T(n, 13, 600, w="fill", color=AMBER if warn else TEXT), Text("trocar ▾", 12, 600, ACC), gap=8, w="fill", h=38, pad=(0, 10), fill=dim(AMBER, .1) if warn else SURF2, r=8)
+    pens = card(label("Ordem dos pênaltis"), *[row(Box(Text(str(i + 1), 11, 800, BG, w=8, align="c"), d="h", pad=(1, 4), fill=BLUE, r=8), pos_chip(p), T(n, 12, 600, w="fill"), M("⋮⋮", 12), gap=8, w="fill", h=26) for i, (p, n) in enumerate([("CA", "Canto Brimdal"), ("MEI", "Mivel Davadal"), ("MC", "Jonas Prado")])],
+                gap=4, fill=SURF2, pad=10)
+    body = [M("Valem na hora e não gastam janela.", 12), role("Capitão", "ZAG", "Tivel Rovelra"), role("Faltas", "MC", "Jonas Prado"), role("Escanteios", "PE", "Gorlan Vixe ⚠", True), pens]
+    return drawer_c(2, body)
+
+
+# celular: o mesmo campo da 63 com os 11 titulares do jogo (nome, condição e força) e a folha de quem entra
+def m_live_field(**k):
+    field = pitch_v(MW - 24, 420, live_tokens(s_=28, tw=74, **k))
+    score = row(crest(HOME, "#fff", 24, "GB"), B("2 × 1", 18), crest(AWAY, "#111", 24, "UZ"), hsp(), Text("71'", 15, 800, ACC), chip("⏸ editar time", AMBER), gap=10, w=MW, h=52, pad=(0, 14), fill=SURF, sides="b", stroke=BORDER)
+    return Box(score, Box(seg(["Substituições", "Tática", "Funções"], 0, 12), field, d="v", w=MW, pad=12, gap=10), d="v", w=MW, h=MH)
+
+
+@scr("237-m-ao-vivo-substituicao")
+def m_ao_vivo_sub():
+    return sheet_m(m_live_field(status={"Tivel": "pendurado"}), row(B("Trocar Dassu (MC)", 15), hsp(), Text("58% · 62", 12, 700, RED_T), w="fill"),
+                   *[row(pos_chip(p), T(n, 14, 600, w="fill"), M("100%", 12), force(f), btn("Entrar", "sec", size=12, h=44), gap=8, w="fill") for p, n, f in [("MC", "Jonas Prado", 58), ("ZAG", "Henrique Lomba", 58)]],
+                   M("Entra na próxima bola parada · trocas 2 de 5", 12, w="fill"), dimc="#00000066")
+
+
+@scr("249-m-ao-vivo-sub-encaixe")
+def m_ao_vivo_sub_encaixe():
+    return sheet_m(m_live_field(fits={"Henrique": ("aceitavel", 15), "Mivel": ("boa", 10)}, lb="Henrique"), row(B("Trocar Dassu (MC)", 15), hsp(), Text("58% · 62", 12, 700, RED_T), w="fill"),
+                   *[row(pos_chip(p), col(T(n, 14, 600), enc, gap=2, w="fill"), force(f), btn("Entrar", "pri" if i == 0 else "sec", size=12, h=44), gap=8, w="fill") for i, (p, n, enc, f) in
+                     enumerate([("MC", "Jonas Prado", M("Natural", 11), 58), ("ATA", "Igor Sabre", fit_chip("ruim", 30), 40)])], dimc="#00000066")
+
+
+@scr("238-m-ao-vivo-tatica")
+def m_ao_vivo_tatica():
+    return sheet_m(live_m(), row(B("Tática ao vivo", 15), hsp(), M("sem gastar janela", 11), w="fill"), seg(["4-3-3", "4-4-2", "4-2-3-1"], 0, 12),
+                   row(*[Box(Text(p, 12, 700 if i == 3 else 500, BG if i == 3 else MUTED), d="h", h=44, pad=(0, 10), fill=ACC if i == 3 else SURF, r=8, align="center", stroke=None if i == 3 else BORDER) for i, p in enumerate(["Retr.", "Def.", "Equil.", "Ofens.", "Ataq."])], gap=4),
+                   card(row(M("Ataque", 12, w=60), bar(.68, ACC, 170, 6), T("64 → 68", 12, 700, ACC), gap=8), row(M("Defesa", 12, w=60), bar(.6, AMBER, 170, 6), T("65 → 60", 12, 700, AMBER), gap=8), gap=8, fill=SURF, pad=12),
+                   row(mbtn("Voltar", "ghost"), mbtn("Aplicar", "pri"), gap=8, w="fill"))
+
+
+@scr("276-m-ao-vivo-funcoes")
+def m_ao_vivo_funcoes():
+    rows = [row(M(k, 12, w=80), T(n, 14, 600, w="fill", color=AMBER if w_ else TEXT), Text("trocar ▾", 12, 600, ACC), gap=8, w="fill", h=48, pad=(0, 12), fill=dim(AMBER, .1) if w_ else SURF, r=8, stroke=None if w_ else BORDER)
+            for k, n, w_ in [("Capitão", "Tivel Rovelra", False), ("Faltas", "Jonas Prado", False), ("Escanteios", "Gorlan Vixe ⚠", True), ("Pênaltis", "Canto, Mivel, Jonas", False)]]
+    return sheet_m(live_m(), row(B("Funções", 15), hsp(), M("valem na hora", 11), w="fill"), *rows)
+
+
+@scr("139-c-ao-vivo-avisos")
+def c_ao_vivo_avisos():
+    strip = Box(row(Box(Text("FÍSICO", 11, 800, BG), d="h", pad=(1, 6), fill=AMBER, r=4), T("Dassu Rilura (MC) cansado · 58%", 12, 700), hsp(), btn("Trocar", "sec", "T", size=11, h=26), M("+3 · Tab", 11), Text("✕", 12, 700, MUTED), gap=8, w="fill"),
+                d="v", w=CW - 32, pad=(6, 10), fill=SURF2, stroke=dim(AMBER, .5), r=8)
+    return Abs(CW, CH, [(0, 0, live_c()), (16, 60, strip)])
+
+
+@scr("139b-c-ao-vivo-aviso-sugestao")
+def c_ao_vivo_aviso_sugestao():
+    strip = Box(row(Box(Text("FÍSICO", 11, 800, BG), d="h", pad=(1, 6), fill=AMBER, r=4), T("Dassu (MC) 58%", 12, 700), Text("Auxiliar:", 12, 700, ACC), M("Jonas entra no MC", 12), hsp(), btn("Trocar", "pri", "T", size=11, h=26), btn("Ver opções", "ghost", size=11, h=26), Text("✕", 12, 700, MUTED), gap=8, w="fill"),
+                d="v", w=CW - 32, pad=(6, 10), fill=SURF2, stroke=dim(AMBER, .5), r=8)
+    return Abs(CW, CH, [(0, 0, live_c()), (16, 60, strip)])
+
+
+@scr("239b-m-ao-vivo-aviso-sugestao")
+def m_ao_vivo_aviso_sugestao():
+    # a faixa da 64 com a sugestão do auxiliar: Trocar põe na fila num toque
+    n = Box(row(Box(Text("FÍSICO", 11, 800, BG), d="h", pad=(1, 6), fill=AMBER, r=4), T("Dassu 58%", 12, 600, w="fill"), btn("Trocar", "pri", size=12, h=36), gap=8, w="fill"), M("Auxiliar: Jonas Prado entra no MC (natural)", 11),
+            d="v", gap=6, w=MW - 24, pad=(8, 10), fill=SURF2, stroke=dim(AMBER, .5), r=8)
+    return Abs(MW, MH, [(0, 0, live_m()), (12, 62, n)])
+
+
+@scr("174-c-ao-vivo-penaltis")
+def c_ao_vivo_penaltis():
+    def team(c, cs, t, marks, total):
+        return row(crest(c, cs, 30, t), row(*[kick(k, 22) for k in marks], gap=8), hsp(), Text(str(total), 26, 800), gap=12, w="fill")
+    m = modal_c(row(label("Disputa de pênaltis · 2 × 2", ACC), hsp(), M("5ª cobrança", 12), w="fill"), team(HOME, "#fff", "GB", ["ok", "ok", "x", "ok", "next"], 3), team(AWAY, "#111", "UZ", ["ok", "x", "ok", "ok", "ok"], 4),
+                Box(row(B("Brimnara Josedal precisa marcar", 14), hsp(), Text("100% · 57", 12, 700, ACC), gap=8, w="fill"), M("Se perder, o União Zanto passa.", 12), d="v", gap=4, w="fill", pad=12, fill=dim(AMBER, .1), stroke=dim(AMBER, .4), r=8),
+                countdown_c("bate em 2 s"), row(hsp(), btn("Pular para o fim", "ghost", "S", size=12, h=30), btn("Cobrar", "pri", "Espaço", size=12, h=30), gap=8, w="fill"), color=ACC)
+    return over_c(live_c(), m)
+
+
+@scr("274-m-ao-vivo-penaltis")
+def m_ao_vivo_penaltis():
+    def team(c, cs, t, marks, total):
+        return row(crest(c, cs, 26, t), row(*[kick(k, 22) for k in marks], gap=6), hsp(), Text(str(total), 22, 800), gap=8, w="fill")
+    return sheet_m(live_m(), row(label("Pênaltis · 2 × 2", ACC), hsp(), M("5ª cobrança", 12), w="fill"), team(HOME, "#fff", "GB", ["ok", "ok", "x", "ok", "next"], 3), team(AWAY, "#111", "UZ", ["ok", "x", "ok", "ok", "ok"], 4),
+                   mcard(B("Brimnara precisa marcar", 14), M("100% · 57 · se perder, o Zanto passa", 12), gap=2, fill=dim(AMBER, .1), accent=dim(AMBER, .4)), row(mbtn("Pular", "ghost"), mbtn("Cobrar", "pri"), gap=8, w="fill"))
+
+
+@scr("175-c-ao-vivo-var")
+def c_ao_vivo_var():
+    m = modal_c(row(label("Revisão do VAR · 63'", BLUE), hsp(), M("até 20 s", 11), w="fill"), Text("Gol do Bagadal em revisão", 18, 800), var_scene(480, 120),
+                row(card(label("Se confirmar"), B("2 × 0", 15, ACC), gap=3, pad=10, fill=SURF2), card(label("Se anular"), B("Segue 1 × 0", 15), gap=3, pad=10, fill=SURF2), gap=8, w="fill"),
+                countdown_c("o árbitro decide · você só acompanha", frac=.45), row(hsp(), btn("Esperar", "sec", "Esc", size=12, h=30), w="fill"), color=BLUE)
+    return over_c(live_c(), m)
+
+
+@scr("275-m-ao-vivo-var")
+def m_ao_vivo_var():
+    return sheet_m(live_m(), row(label("VAR · 63'", BLUE), hsp(), M("até 20 s", 11), w="fill"), Text("Gol do Bagadal em revisão", 16, 800, w="fill"), var_scene(MW - 28, 110, "linha do impedimento"),
+                   row(stat("Confirma", "2 × 0", None, ACC), stat("Anula", "1 × 0"), gap=8, w="fill"), countdown_c("o árbitro decide", MW - 28, .45))
+
+
+@scr("175b-c-ao-vivo-var-decisao")
+def c_ao_vivo_var_decisao():
+    strip = Box(row(Box(Text("VAR", 11, 800, BG), d="h", pad=(1, 6), fill=BLUE, r=4), T("Gol anulado: Canto estava impedido", 12, 700), M("tiro livre para o Zanto", 11), hsp(), M("some em 6 s", 11), Text("✕", 12, 700, MUTED), gap=8, w="fill"),
+                d="v", w=CW - 32, pad=(6, 10), fill=SURF2, stroke=dim(BLUE, .5), r=8)
+    return Abs(CW, CH, [(0, 0, live_c()), (16, 60, strip)])
+
+
+@scr("275b-m-ao-vivo-var-decisao")
+def m_ao_vivo_var_decisao():
+    n = Box(row(Box(Text("VAR", 11, 800, BG), d="h", pad=(1, 6), fill=BLUE, r=4), T("Gol anulado: impedimento", 12, 600, w="fill"), Text("✕", 12, 700, MUTED), gap=8, w="fill"), d="v", w=MW - 24, pad=(8, 10), fill=SURF2, stroke=dim(BLUE, .5), r=8)
+    return Abs(MW, MH, [(0, 0, live_m()), (12, 62, n)])
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
