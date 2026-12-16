@@ -4,7 +4,6 @@
 //! mercado no marco `0.1`.
 
 use serde::{Deserialize, Serialize};
-use specta::Type;
 use uaifoot_core::career::metas::competicoes_do_clube;
 use uaifoot_core::rules::{StageDef, ZoneKind};
 use uaifoot_core::{
@@ -23,7 +22,7 @@ const FEED_LIMIT: usize = 12;
 const MINI_ROWS: usize = 5;
 
 /// O clube do usuario ou o adversario, com escudo.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HomeClubDto {
     pub id: u32,
@@ -32,7 +31,7 @@ pub struct HomeClubDto {
 }
 
 /// O proximo jogo do clube do usuario.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NextMatchSummary {
     pub match_id: u32,
@@ -48,14 +47,14 @@ pub struct NextMatchSummary {
 }
 
 /// A meta curta da diretoria, quando ha alerta ou ultimato.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum PressureKindDto {
     Alert,
     Ultimatum,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ShortGoalDto {
     pub kind: PressureKindDto,
@@ -64,7 +63,7 @@ pub struct ShortGoalDto {
 }
 
 /// Confianca da diretoria e da torcida, `0..=100`.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfidenceSummary {
     pub board: u8,
@@ -78,7 +77,7 @@ pub struct ConfidenceSummary {
 }
 
 /// K5/V8: o estado de uma meta.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum GoalStateDto {
     OnTrack,
@@ -88,7 +87,7 @@ pub enum GoalStateDto {
 }
 
 /// K5/V8: o que a meta mede.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum GoalKindDto {
     /// Terminar ate a colocacao `target`; `current` e a colocacao hoje.
@@ -98,7 +97,7 @@ pub enum GoalKindDto {
 }
 
 /// K5/V8: a meta da temporada numa competicao.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompetitionGoalDto {
     pub competition_id: u32,
@@ -112,7 +111,7 @@ pub struct CompetitionGoalDto {
 }
 
 /// K5/V8: a meta da folha mensal contra o teto do orcamento.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WageGoalDto {
     pub current: MoneyCents,
@@ -121,7 +120,7 @@ pub struct WageGoalDto {
 }
 
 /// V3: uma competicao em que o clube esta na temporada.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HomeCompetitionDto {
     pub competition_id: u32,
@@ -141,7 +140,7 @@ pub struct HomeCompetitionDto {
 
 /// V3: a melhor proposta recebida por um atleta do clube, para o "Aceitar a
 /// melhor" das Decisoes pendentes.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BestOfferDto {
     pub item_id: u32,
@@ -159,7 +158,7 @@ pub struct BestOfferDto {
 /// inteiro), para o "Aceitar a melhor" das Decisoes pendentes. Cada cota tem
 /// varias ofertas abertas; esta e sempre a melhor da sua cota, a que o
 /// `PedidoClube::ResponderPatrocinio` da cota atinge.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BestSponsorshipDto {
     /// Indice em `Cota::ALL` (master, material, secundaria, naming rights):
@@ -175,7 +174,7 @@ pub struct BestSponsorshipDto {
 }
 
 /// V3: o que o aviso do time diz do atleta.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum TeamAlertKindDto {
     /// Um amarelo da suspensao.
@@ -189,7 +188,7 @@ pub enum TeamAlertKindDto {
 }
 
 /// V3: um aviso do time (pendurado, suspenso, lesionado, cansado).
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamAlertDto {
     pub player_id: u32,
@@ -198,7 +197,7 @@ pub struct TeamAlertDto {
     pub amount: u16,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ZoneToneDto {
     Promotion,
@@ -207,7 +206,7 @@ pub enum ZoneToneDto {
     Relegation,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MiniStandingRowDto {
     pub position: u16,
@@ -220,7 +219,7 @@ pub struct MiniStandingRowDto {
 }
 
 /// Recorte da tabela da competicao principal em torno do clube.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MiniStandingsView {
     pub competition_id: u32,
@@ -233,7 +232,7 @@ pub struct MiniStandingsView {
 
 /// Um evento do mundo; o texto e montado na UI a partir de `kind`, `seed` e
 /// `subjects`.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeedItemDto {
     /// `AAAA-MM-DD-seq`, unico.
@@ -249,7 +248,7 @@ pub struct FeedItemDto {
 }
 
 /// View da tela Inicial.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HomeView {
     /// `None` sem sessao.
@@ -876,7 +875,7 @@ pub fn home_view(state: Option<&SimState>) -> HomeView {
 }
 
 /// Um resultado do dia no resumo do avanco.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DigestResultDto {
     pub match_id: u32,
@@ -889,7 +888,7 @@ pub struct DigestResultDto {
 }
 
 /// O que aconteceu num dia, para o modal "Avançando…" (FR-19).
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DayDigestView {
     pub date: String,

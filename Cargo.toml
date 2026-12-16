@@ -7,7 +7,6 @@ members = [
     "crates/save",
     "crates/engine",
     "crates/cli",
-    "crates/web",
     "crates/data-builder",
 ]
 
@@ -30,17 +29,12 @@ uaifoot-engine = { path = "crates/engine" }
 postcard = { version = "=1.2.0", default-features = false, features = ["alloc"] }
 lz4_flex = { version = "=0.14.0", default-features = false, features = ["std", "safe-encode", "safe-decode"] }
 ron = "=0.12.3"
-# o `wasm-bindgen-cli` do CI usa exatamente a mesma versao
-wasm-bindgen = "=0.2.130"
 rand_chacha = { version = "=0.10.0", default-features = false }
 blake3 = "=1.8.8"
 
 # Bibliotecas comuns: nao sao pins de formato.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-specta = { version = "=2.0.0-rc.28", features = ["derive"] }
-specta-serde = "=0.0.15"
-specta-typescript = { version = "=0.0.15", features = ["serde"] }
 # So pela feature `parallel` do core e pelo pool dos hosts nativos (AD-10).
 rayon = "1"
 thiserror = "2"
@@ -52,7 +46,6 @@ tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
 
 # Somente testes.
-wasm-bindgen-test = "=0.3.80"
 proptest = { version = "1", default-features = false, features = ["std"] }
 toml = "1.2.3"
 

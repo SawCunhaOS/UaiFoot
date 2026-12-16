@@ -14,7 +14,6 @@ use anyhow::Context;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
 
 mod cmd_bench;
-mod cmd_bindings;
 mod cmd_calibrate;
 mod cmd_replay;
 mod cmd_sim;
@@ -49,9 +48,7 @@ const USAGE: &str = "uso:
       ver as bandas e tolerancias ativas)
   uaifoot replay <save>
       (reaplica o log do save e confere o content_hash; o log da execucao fica
-      em logs/, ao lado do save)
-  uaifoot bindings [--out <arquivo.ts>] [--check]
-      (gera ou verifica app/ui/src/bindings.ts a partir dos DTOs do motor)";
+      em logs/, ao lado do save)";
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
@@ -108,10 +105,6 @@ fn main() -> ExitCode {
             // `{:#}` mantem a cadeia de contexto do anyhow
             cmd_replay::replay(save).map_err(|e| format!("{e:#}").into())
         }
-        [bindings, rest @ ..] if bindings == "bindings" => match cmd_bindings::parse(rest) {
-            Some(args) => cmd_bindings::run(args),
-            None => return usage(),
-        },
         _ => return usage(),
     };
     match result {

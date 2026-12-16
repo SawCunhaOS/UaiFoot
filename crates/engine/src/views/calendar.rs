@@ -5,7 +5,6 @@
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
-use specta::Type;
 use uaifoot_core::rules::EntrySource;
 use uaifoot_core::{
     Agenda, ClubId, CompetitionId, Contract, CoreError, Date, FaseId, MatchId, SimState, Weekday,
@@ -228,7 +227,7 @@ fn fora(world: &World, fase: FaseId, temporada: u16, clube: ClubId) -> bool {
 }
 
 /// O recorte da tela Calendario.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CalendarScope {
     #[default]
@@ -236,7 +235,7 @@ pub enum CalendarScope {
     AllCompetitions,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CommitmentKind {
     /// Jogo marcado, ou data certa ainda sem confronto (`matchup` ausente).
@@ -248,7 +247,7 @@ pub enum CommitmentKind {
 }
 
 /// O mes pedido; sem `year`/`month`, o da data atual do jogo.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CalendarRequest {
     pub year: Option<i32>,
@@ -258,7 +257,7 @@ pub struct CalendarRequest {
 }
 
 /// Os dois lados de um jogo marcado.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CalendarMatchDto {
     pub match_id: u32,
@@ -272,7 +271,7 @@ pub struct CalendarMatchDto {
 }
 
 /// Um compromisso num dia.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpcomingCommitment {
     pub kind: CommitmentKind,
@@ -287,7 +286,7 @@ pub struct UpcomingCommitment {
     pub goal: Option<ShortGoalDto>,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CalendarDayEntry {
     /// `AAAA-MM-DD`.
@@ -299,7 +298,7 @@ pub struct CalendarDayEntry {
 }
 
 /// A grade de um mes e os proximos compromissos a partir de hoje.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CalendarView {
     /// `None` sem sessao (e entao `days` vem vazio).

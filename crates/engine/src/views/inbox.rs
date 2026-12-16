@@ -1,7 +1,6 @@
 //! A caixa de entrada: as decisoes do usuario, em ordem de ID.
 
 use serde::{Deserialize, Serialize};
-use specta::Type;
 use uaifoot_core::{
     Date, InboxItem, InboxItemId, InboxKind, InboxOption, InboxStatus, OPCAO_ACEITAR,
     OPCAO_NEGOCIAR, SimState, UserCommand, World, politica_padrao_item,
@@ -100,7 +99,7 @@ pub fn inbox_view(world: &World) -> InboxView {
 }
 
 /// Que decisao o item pede (a UI so traduz).
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum InboxKindDto {
     Proposta,
@@ -116,7 +115,7 @@ pub enum InboxKindDto {
 }
 
 /// Estado do item; `Queued` = resposta ja na fila, so falta o dia rodar.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum InboxStatusDto {
     Pending,
@@ -126,7 +125,7 @@ pub enum InboxStatusDto {
 }
 
 /// Efeitos de uma acao irreversivel, ja calculados pelo motor.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IrreversibleConfirmDto {
     pub club: HomeClubDto,
@@ -135,7 +134,7 @@ pub struct IrreversibleConfirmDto {
     pub buyout: MoneyCents,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InboxActionDto {
     pub action_id: u8,
@@ -148,7 +147,7 @@ pub struct InboxActionDto {
 }
 
 /// Proposta carregada pelo item.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InboxOfferDto {
     pub club: HomeClubDto,
@@ -157,7 +156,7 @@ pub struct InboxOfferDto {
     pub club_buyout: MoneyCents,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InboxItemDto {
     pub item_id: u32,
@@ -177,7 +176,7 @@ pub struct InboxItemDto {
 }
 
 /// View da Caixa de entrada: itens em ordem de ID e as contagens.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InboxViewDto {
     pub has_session: bool,
@@ -613,42 +612,6 @@ mod tests {
         assert!(v["items"].is_array());
         for k in ["pendingCount", "urgentCount", "blockingCount"] {
             assert!(v[k].is_u64(), "{k}");
-        }
-        Ok(())
-    }
-
-    /// Todo `label_key`, `kind` e `status` que o motor emite existe no pt-BR.
-    #[test]
-    fn chaves_emitidas_existem_no_i18n() -> Result<(), Box<dyn std::error::Error>> {
-        use crate::storage::{FileStorage, Storage};
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../app/ui/src/i18n/pt-BR");
-        let json: serde_json::Value =
-            serde_json::from_slice(&FileStorage::new(dir).read("inbox.json", 1 << 20)?)?;
-        let has = |ns: &str, k: &str| json[ns][k].is_string();
-        let kinds = [
-            (InboxKind::Proposta, InboxKindDto::Proposta),
-            (InboxKind::Contrato, InboxKindDto::Contrato),
-            (InboxKind::Diretoria, InboxKindDto::Diretoria),
-            (InboxKind::Delegacao, InboxKindDto::Delegacao),
-            (InboxKind::ConviteSelecao, InboxKindDto::ConviteSelecao),
-            (InboxKind::Convocacao, InboxKindDto::Convocacao),
-        ];
-        for (tipo, dto) in kinds {
-            let name = serde_json::to_value(dto)?;
-            let name = name.as_str().ok_or("kind")?;
-            assert!(has("kind", name) && has("title_by_kind", name), "{name}");
-            for opcao in 0..=2 {
-                let k = label_key(tipo, opcao);
-                assert!(has("action", k), "{name}/{opcao}: {k}");
-            }
-        }
-        for s in [
-            InboxStatusDto::Queued,
-            InboxStatusDto::Answered,
-            InboxStatusDto::Expired,
-        ] {
-            let name = serde_json::to_value(s)?;
-            assert!(has("result", name.as_str().ok_or("status")?));
         }
         Ok(())
     }

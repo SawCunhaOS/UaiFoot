@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 
 use serde::{Deserialize, Serialize};
-use specta::{Type, Types};
 use uaifoot_core::rules::{
     Familiarity, FormationId, Funcao, PlayStyle, Position, Posture, PotentialBand, RuleSet, TraitId,
 };
@@ -18,10 +17,7 @@ use uaifoot_core::{
 };
 use uaifoot_core::{ComandoAoVivo, MatchPause, MatchStepUntil, Prelecao, Reacao};
 
-use crate::novo_jogo::{
-    AtributosTecnicoDto, CoachDraftDto, NewGameOptionsDto, NewGamePreview, PackCompetitionDto,
-    PrevisaoReputacao, VarChoiceDto,
-};
+use crate::novo_jogo::{CoachDraftDto, NewGameOptionsDto};
 use crate::session::{AdvanceOutcome, MatchStepOutcome, ModoAvanco, run_until};
 use crate::views::calendar::CalendarRequest;
 use crate::{EngineError, GameSession};
@@ -33,8 +29,8 @@ pub use uaifoot_core::Ficha as FichaDto;
 pub const MAX_SAFE_CENTS: i64 = (1_i64 << 53) - 1;
 
 /// Valor monetario em centavos (`|v| < 2^53`), seguro como `number` em JS.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Type)]
-pub struct MoneyCents(#[specta(type = i32)] pub i64);
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct MoneyCents(pub i64);
 
 impl Serialize for MoneyCents {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
@@ -114,7 +110,7 @@ mod option_u64_as_string {
 }
 
 /// Plataforma em que o host do motor esta rodando.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum HostPlatform {
     Desktop,
@@ -122,7 +118,7 @@ pub enum HostPlatform {
 }
 
 /// Metadados basicos do aplicativo exibidos na rota Sobre.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppInfo {
     pub app_version: String,
@@ -131,7 +127,7 @@ pub struct AppInfo {
 }
 
 /// Preferencia de tema visual.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ThemePreference {
     #[default]
@@ -151,8 +147,8 @@ const fn default_live_speed() -> u8 {
     1
 }
 
-/// Configuracoes globais do aplicativo gerenciadas por `GameClient.settings`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
+/// Configuracoes globais do aplicativo do host.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     #[serde(default = "default_language")]
@@ -183,7 +179,7 @@ impl Default for AppSettings {
 }
 
 /// Status de integridade/compatibilidade de um slot listado.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SaveSlotStatus {
     #[default]
@@ -192,8 +188,8 @@ pub enum SaveSlotStatus {
     Corrupted,
 }
 
-/// Metadados de um slot de save listado por `GameClient.saves.list()`.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+/// Metadados de um slot de save listado pelo host.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SaveSlotMeta {
     pub id: String,
@@ -209,7 +205,7 @@ pub struct SaveSlotMeta {
 }
 
 /// Padrao visual de camisa/escudo gerado.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum PadraoVisual {
     Lisa,
@@ -220,7 +216,7 @@ pub enum PadraoVisual {
 }
 
 /// Par de cores de um escudo ou uniforme.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EscudoCores {
     pub primaria: String,
@@ -228,7 +224,7 @@ pub struct EscudoCores {
 }
 
 /// Representacao de escudo de clube/selecao (pack ou gerado).
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "data", rename_all = "camelCase")]
 pub enum Escudo {
     #[serde(rename_all = "camelCase")]
@@ -241,20 +237,19 @@ pub enum Escudo {
 }
 
 /// Modo de jogo enviado na criacao de uma nova carreira.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ModoJogoDto {
     Carreira,
     Livre,
 }
 
-/// Pedido de novo jogo enviado via `GameClient.jogo.newGame`.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+/// Pedido de novo jogo enviado pelo host.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewGameRequest {
     pub pack_id: String,
     #[serde(with = "u64_as_string")]
-    #[specta(type = String)]
     pub seed: u64,
     pub modo: ModoJogoDto,
     /// Ficha (nome e atributos); so vale no modo carreira.
@@ -265,8 +260,8 @@ pub struct NewGameRequest {
     pub options: Option<NewGameOptionsDto>,
 }
 
-/// Comandos do usuario trafegados via `GameClient.jogo.send`.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+/// Comandos do usuario enviados pelo host ao motor.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "data", rename_all = "camelCase")]
 pub enum UserCommandDto {
     #[serde(rename_all = "camelCase")]
@@ -333,7 +328,7 @@ pub enum UserCommandDto {
 }
 
 /// O que o tecnico faz com a bola rolando ou no intervalo.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "data", rename_all = "camelCase")]
 pub enum LiveCommandDto {
     /// Troca comum ou a resposta a uma lesao pendente.
@@ -401,7 +396,7 @@ pub enum LiveCommandDto {
 macro_rules! espelho {
     ($(#[$doc:meta])* $dto:ident <=> $core:ident { $($v:ident),+ }) => {
         $(#[$doc])*
-        #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+        #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
         #[serde(rename_all = "camelCase")]
         pub enum $dto {
             $($v),+
@@ -444,7 +439,7 @@ espelho!(
 );
 
 /// Para onde o titular se projeta.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum StanceDto {
     SubirAoAtaque,
@@ -452,7 +447,7 @@ pub enum StanceDto {
 }
 
 /// Uma mudanca na tatica.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "data", rename_all = "camelCase")]
 pub enum TacticChangeDto {
     #[serde(rename_all = "camelCase")]
@@ -537,7 +532,7 @@ impl From<TacticChangeDto> for AjusteTatico {
 }
 
 /// Celula da grade: `col` da esquerda, `row` a partir do proprio gol.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GridCellDto {
     pub col: u8,
@@ -545,7 +540,7 @@ pub struct GridCellDto {
 }
 
 /// Quanto o atleta conhece a posicao da celula.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum FamiliarityDto {
     Natural,
@@ -554,7 +549,7 @@ pub enum FamiliarityDto {
 }
 
 /// Por que o atleta nao pode ir a campo. A frase e montada na UI.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "data", rename_all = "camelCase")]
 pub enum BlockReasonDto {
     Lesionado { dias: u16 },
@@ -564,7 +559,7 @@ pub enum BlockReasonDto {
 }
 
 /// O lugar de um titular.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TacticsSlotDto {
     /// `None`: o gol.
@@ -577,7 +572,7 @@ pub struct TacticsSlotDto {
 }
 
 /// Um atleta no campo tatico.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TacticsPlayerDto {
     pub id: u32,
@@ -592,7 +587,7 @@ pub struct TacticsPlayerDto {
 }
 
 /// O campo tatico do clube do usuario, vazio sem sessao ou sem clube.
-#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TacticsBoardView {
     pub club_id: Option<u32>,
@@ -612,7 +607,7 @@ pub struct TacticsBoardView {
 
 /// Quanto um atleta serve numa posicao (`Docs/regras-posicoes-taticas.md`,
 /// 3.1).
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum PositionClassDto {
     Natural,
@@ -623,7 +618,7 @@ pub enum PositionClassDto {
 }
 
 /// Por que o auxiliar indica tirar o titular. A frase e montada na UI.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "data", rename_all = "camelCase")]
 pub enum SuggestionReasonDto {
     Unavailable,
@@ -638,7 +633,7 @@ pub enum SuggestionReasonDto {
 }
 
 /// Uma troca indicada pelo auxiliar.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SuggestionDto {
     pub out: u32,
@@ -651,7 +646,7 @@ pub struct SuggestionDto {
 }
 
 /// Trava o comando ou so avisa.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SeverityDto {
     Block,
@@ -659,7 +654,7 @@ pub enum SeverityDto {
 }
 
 /// O que ha de errado na escalacao ou na troca.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "data", rename_all = "camelCase")]
 pub enum ProblemReasonDto {
     Unavailable,
@@ -671,7 +666,7 @@ pub enum ProblemReasonDto {
 }
 
 /// Uma trava ou um aviso, com a perda de forca em %.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProblemDto {
     pub severity: SeverityDto,
@@ -683,7 +678,7 @@ pub struct ProblemDto {
 }
 
 /// Uma troca ao vivo que o motor recusaria.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveSwapBlockDto {
     pub out: u32,
@@ -692,7 +687,7 @@ pub struct LiveSwapBlockDto {
 }
 
 /// A forca com que o time iria a campo, `0..=100`.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamStrengthDto {
     pub overall: u8,
@@ -701,7 +696,7 @@ pub struct TeamStrengthDto {
     pub attack: u8,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TacticsStarterDto {
     pub player_id: u32,
@@ -711,7 +706,7 @@ pub struct TacticsStarterDto {
 }
 
 /// Um adversario que pode ser marcado.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MarkTargetDto {
     pub id: u32,
@@ -720,7 +715,7 @@ pub struct MarkTargetDto {
 }
 
 /// Uma linha da previa de escalacao automatica ou rodizio.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LineupSwapDto {
     pub out_id: u32,
@@ -731,7 +726,7 @@ pub struct LineupSwapDto {
 }
 
 /// Os controles da tatica em vigor (a da fila, a gravada ou a automatica).
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TacticsPanelDto {
     pub formation_id: String,
@@ -752,7 +747,7 @@ pub struct TacticsPanelDto {
 }
 
 /// Um atleta do XI no pre-jogo.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PreMatchPlayerDto {
     pub player: TacticsPlayerDto,
@@ -760,7 +755,7 @@ pub struct PreMatchPlayerDto {
     pub overall: u8,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum FormOutcomeDto {
     Win,
@@ -769,7 +764,7 @@ pub enum FormOutcomeDto {
 }
 
 /// Um jogo encerrado, do ponto de vista do clube.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FormResultDto {
     pub match_id: u32,
@@ -782,7 +777,7 @@ pub struct FormResultDto {
 }
 
 /// A sequencia recente na temporada, do jogo mais novo ao mais antigo.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClubFormSummaryDto {
     pub results: Vec<FormResultDto>,
@@ -790,7 +785,7 @@ pub struct ClubFormSummaryDto {
 
 /// A camisa de um time na partida do usuario, com as cores do pack
 /// (`#rrggbb`).
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MatchKitDto {
     /// `1..=3`.
@@ -804,7 +799,7 @@ pub struct MatchKitDto {
 }
 
 /// Um lado do confronto.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PreMatchClubDto {
     pub club: crate::views::home::HomeClubDto,
@@ -820,7 +815,7 @@ pub struct PreMatchClubDto {
 }
 
 /// Um titular que impede o apito.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LineupIssueDto {
     pub player_id: u32,
@@ -830,7 +825,7 @@ pub struct LineupIssueDto {
 }
 
 /// O confronto da partida aberta do usuario.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PreMatchDto {
     pub match_id: u32,
@@ -865,7 +860,7 @@ pub struct PreMatchDto {
 }
 
 /// A fase de uma partida ao vivo.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum MatchPhaseDto {
     FirstHalf,
@@ -880,7 +875,7 @@ pub enum MatchPhaseDto {
 }
 
 /// Um gol ou uma expulsao no placar de um jogo da rodada.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveIncidentDto {
     pub player_id: u32,
@@ -891,7 +886,7 @@ pub struct LiveIncidentDto {
     pub own_goal: bool,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveSideDto {
     pub club: crate::views::home::HomeClubDto,
@@ -903,7 +898,7 @@ pub struct LiveSideDto {
 }
 
 /// O placar de um jogo da rodada.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveMatchSummaryDto {
     pub match_id: u32,
@@ -919,7 +914,7 @@ pub struct LiveMatchSummaryDto {
     pub derby: bool,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MatchTeamStatsDto {
     /// `0..=100`; os dois lados somam 100.
@@ -932,7 +927,7 @@ pub struct MatchTeamStatsDto {
     pub red_cards: u16,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MatchStatsDto {
     pub home: MatchTeamStatsDto,
@@ -940,7 +935,7 @@ pub struct MatchStatsDto {
 }
 
 /// Uma marcacao do apito ou do VAR; o rotulo e da UI.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VarCallDto {
     pub code: String,
@@ -948,7 +943,7 @@ pub struct VarCallDto {
     pub player_name: Option<String>,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VarReviewDto {
     pub play: String,
@@ -960,7 +955,7 @@ pub struct VarReviewDto {
 
 /// Um lance da partida do usuario, so tipos, IDs, nomes proprios e numeros: a
 /// frase e da UI (AD-6).
-#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MatchEventDto {
     /// Posicao do lance na partida; semente estavel da narracao.
@@ -988,7 +983,7 @@ pub struct MatchEventDto {
 }
 
 /// A rodada ao vivo vista da partida do usuario.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MatchLiveDto {
     pub match_id: u32,
@@ -1015,7 +1010,7 @@ pub struct MatchLiveDto {
 }
 
 /// Um atleta do time do usuario durante a partida.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LivePlayerDto {
     /// Condicao de agora; com `slot`, esta na partida.
@@ -1038,7 +1033,7 @@ pub struct LivePlayerDto {
 }
 
 /// Por que o atleta saiu da partida. A frase e montada na UI.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum LiveLeftDto {
     SentOff,
@@ -1047,7 +1042,7 @@ pub enum LiveLeftDto {
 }
 
 /// As trocas e paradas pelas Leis desta partida, agora.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveSubstitutionsDto {
     pub used: u8,
@@ -1064,7 +1059,7 @@ pub struct LiveSubstitutionsDto {
 }
 
 /// A lesao do usuario a espera de resposta.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveInjuryDto {
     pub player_id: u32,
@@ -1075,7 +1070,7 @@ pub struct LiveInjuryDto {
     pub sacrifice_loss_percent: u8,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TalkReactionDto {
     pub player_id: u32,
@@ -1086,14 +1081,14 @@ pub struct TalkReactionDto {
 }
 
 /// O vestiario: o que ja foi dito e como cada um recebeu.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HalfTimeDto {
     pub talk: Option<TeamTalkDto>,
     pub reactions: Vec<TalkReactionDto>,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveTeamDto {
     /// `grid[row][col]` das regras da partida.
@@ -1133,7 +1128,7 @@ pub struct LiveTeamDto {
 }
 
 /// Por que o avanco parou depois de um passo (`None`: o dia fechou normalmente).
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AdvanceStopDto {
     /// Ha item urgente pendente: nada foi simulado.
@@ -1145,15 +1140,15 @@ pub enum AdvanceStopDto {
 }
 
 /// Transicao de carreira disparada no dia fechado, quando a UI deve abrir uma rota dedicada.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AdvanceTransitionDto {
     SeasonEnd,
     Dismissal,
 }
 
-/// Resultado de um passo de avanco (um dia) devolvido a `GameClient.jogo.advanceStep`.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+/// Resultado de um passo de avanco (um dia) devolvido ao host.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AdvanceStepDto {
     /// Data do mundo depois do passo, `AAAA-MM-DD`.
@@ -1170,7 +1165,7 @@ pub struct AdvanceStepDto {
 }
 
 /// Ate onde um passo ao vivo vai.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "data", rename_all = "camelCase")]
 pub enum MatchStepUntilDto {
     /// Para antes no intervalo e numa lesao do usuario.
@@ -1180,7 +1175,7 @@ pub enum MatchStepUntilDto {
 }
 
 /// Como um passo ao vivo terminou.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "data", rename_all = "camelCase")]
 pub enum MatchStepOutcomeDto {
     /// Os passos pedidos foram jogados.
@@ -1303,8 +1298,8 @@ fn passo_do_dia(session: &GameSession, resultado: Option<AdvanceOutcome>) -> Adv
     }
 }
 
-/// Chaves de `View` suportadas por `GameClient.jogo.view(key)`.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+/// Chaves de `View` suportadas por `serialize_view`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ViewKey {
     About,
@@ -1323,7 +1318,7 @@ pub enum ViewKey {
 }
 
 /// View pura de metadados do motor/sessao (identica no desktop e na web).
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AboutView {
     pub app_version: String,
@@ -1331,12 +1326,11 @@ pub struct AboutView {
     pub has_session: bool,
     pub current_date: Option<String>,
     #[serde(with = "option_u64_as_string")]
-    #[specta(type = Option<String>)]
     pub seed: Option<u64>,
 }
 
 /// View resumida da Carreira.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CareerSummaryView {
     pub has_session: bool,
@@ -1347,7 +1341,7 @@ pub struct CareerSummaryView {
 }
 
 /// Opcao de VAR por competicao na tela de configuracoes.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VarCompetitionOptionDto {
     pub competition_id: u32,
@@ -1357,19 +1351,18 @@ pub struct VarCompetitionOptionDto {
 }
 
 /// Opcoes fixas do save atual (somente leitura apos `new_game`).
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FixedSaveOptionsDto {
     pub pack_id: String,
     #[serde(with = "u64_as_string")]
-    #[specta(type = String)]
     pub seed: u64,
     pub modo: ModoJogoDto,
     pub selecao_alvo: Option<String>,
 }
 
 /// Opcoes ajustaveis do save atual (enviadas por `UserCommand::DefinirOpcao`).
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SaveOptionsDto {
     pub var_por_competicao: Vec<VarCompetitionOptionDto>,
@@ -1379,7 +1372,7 @@ pub struct SaveOptionsDto {
 }
 
 /// View das configuracoes do save atual (fixas de leitura + ajustaveis).
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsView {
     pub has_session: bool,
@@ -1387,8 +1380,8 @@ pub struct SettingsView {
     pub adjustable: Option<SaveOptionsDto>,
 }
 
-/// Mapa de chaves `ViewKey` para os respectivos DTOs retornados por `GameClient.jogo.view`.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+/// Mapa de chaves `ViewKey` para os respectivos DTOs retornados por `serialize_view`.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ViewMap {
     pub about: AboutView,
@@ -1410,7 +1403,7 @@ pub struct ViewMap {
 }
 
 /// A situacao de um atleta; a mais grave vence. A frase e montada na UI.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "data", rename_all = "camelCase")]
 pub enum SquadStatusDto {
     Apto,
@@ -1427,7 +1420,7 @@ pub enum SquadStatusDto {
 }
 
 /// A faixa qualitativa de potencial de um junior.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum PotentialBandDto {
     Medio,
@@ -1436,7 +1429,7 @@ pub enum PotentialBandDto {
 }
 
 /// Uma linha da tela Elenco.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SquadPlayerDto {
     pub id: u32,
@@ -1472,7 +1465,7 @@ pub struct SquadPlayerDto {
 }
 
 /// A tela Elenco: o clube do usuario, vazia sem sessao ou sem clube.
-#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SquadView {
     pub club_id: Option<u32>,
@@ -1483,7 +1476,7 @@ pub struct SquadView {
 }
 
 /// O grupo de atributos da ficha.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AttributeGroupKey {
     Tecnicos,
@@ -1493,14 +1486,14 @@ pub enum AttributeGroupKey {
 }
 
 /// Um atributo (`1..=99`); o rotulo e da UI.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AttributeDto {
     pub key: String,
     pub value: u8,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AttributeGroupDto {
     pub group: AttributeGroupKey,
@@ -1508,7 +1501,7 @@ pub struct AttributeGroupDto {
 }
 
 /// O clube do atleta na ficha, com as cores do uniforme.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerDrawerClubDto {
     pub id: u32,
@@ -1520,7 +1513,7 @@ pub struct PlayerDrawerClubDto {
 }
 
 /// A ficha em gaveta. Sem contrato, salario, valor nem satisfacao no `0.1`.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerDrawerView {
     pub id: u32,
@@ -1555,7 +1548,7 @@ pub struct PlayerDrawerView {
 }
 
 /// Data civil `camelCase` para a UI.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DateDto {
     pub year: i32,
@@ -1574,14 +1567,14 @@ impl From<Date> for DateDto {
 }
 
 /// Referencia a uma selecao pelo id.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NationRefDto {
     pub id: u32,
 }
 
 /// Quem comanda a selecao-alvo hoje.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OcupacaoCargoDto {
     pub tecnico: u32,
@@ -1591,7 +1584,7 @@ pub struct OcupacaoCargoDto {
 
 /// Selecao que observa o tecnico: sua reputacao (com o bonus de
 /// nacionalidade) alcanca a exigida.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SelecaoObservadoraDto {
     pub nacao: NationRefDto,
@@ -1600,7 +1593,7 @@ pub struct SelecaoObservadoraDto {
 
 /// `ViewRequest::ProgressoSelecao`: reputacao do tecnico x exigida pela
 /// selecao-alvo, situacao do cargo e quem o observa.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProgressoSelecaoDto {
     pub alvo: NationRefDto,
@@ -1616,132 +1609,6 @@ pub struct ProgressoSelecaoDto {
     pub ocupado_ate: Option<DateDto>,
     /// Por `(reputacao_exigida, nacao)`.
     pub observadoras: Vec<SelecaoObservadoraDto>,
-}
-
-/// Registra todos os DTOs do protocolo para exportacao TypeScript via `specta`.
-pub fn export_types() -> Types {
-    Types::default()
-        .register::<HostPlatform>()
-        .register::<AppInfo>()
-        .register::<ThemePreference>()
-        .register::<AppSettings>()
-        .register::<SaveSlotStatus>()
-        .register::<SaveSlotMeta>()
-        .register::<PadraoVisual>()
-        .register::<EscudoCores>()
-        .register::<Escudo>()
-        .register::<MoneyCents>()
-        .register::<ModoJogoDto>()
-        .register::<AtributosTecnicoDto>()
-        .register::<CoachDraftDto>()
-        .register::<VarChoiceDto>()
-        .register::<NewGameOptionsDto>()
-        .register::<PrevisaoReputacao>()
-        .register::<PackCompetitionDto>()
-        .register::<NewGamePreview>()
-        .register::<NewGameRequest>()
-        .register::<UserCommandDto>()
-        .register::<PreMatchPlayerDto>()
-        .register::<FormOutcomeDto>()
-        .register::<FormResultDto>()
-        .register::<ClubFormSummaryDto>()
-        .register::<PreMatchClubDto>()
-        .register::<PreMatchDto>()
-        .register::<AdvanceStopDto>()
-        .register::<AdvanceTransitionDto>()
-        .register::<AdvanceStepDto>()
-        .register::<MatchStepUntilDto>()
-        .register::<MatchStepOutcomeDto>()
-        .register::<MatchPhaseDto>()
-        .register::<LiveIncidentDto>()
-        .register::<LiveSideDto>()
-        .register::<LiveMatchSummaryDto>()
-        .register::<MatchTeamStatsDto>()
-        .register::<MatchStatsDto>()
-        .register::<VarCallDto>()
-        .register::<VarReviewDto>()
-        .register::<MatchEventDto>()
-        .register::<TeamTalkDto>()
-        .register::<ReactionDto>()
-        .register::<LiveCommandDto>()
-        .register::<LivePlayerDto>()
-        .register::<LiveSubstitutionsDto>()
-        .register::<LiveInjuryDto>()
-        .register::<TalkReactionDto>()
-        .register::<HalfTimeDto>()
-        .register::<LiveTeamDto>()
-        .register::<MatchLiveDto>()
-        .register::<ViewKey>()
-        .register::<AboutView>()
-        .register::<crate::views::home::HomeClubDto>()
-        .register::<crate::views::home::NextMatchSummary>()
-        .register::<crate::views::home::PressureKindDto>()
-        .register::<crate::views::home::ShortGoalDto>()
-        .register::<crate::views::home::ConfidenceSummary>()
-        .register::<crate::views::home::ZoneToneDto>()
-        .register::<crate::views::home::MiniStandingRowDto>()
-        .register::<crate::views::home::MiniStandingsView>()
-        .register::<crate::views::home::FeedItemDto>()
-        .register::<crate::views::home::HomeView>()
-        .register::<crate::views::inbox::InboxKindDto>()
-        .register::<crate::views::inbox::InboxStatusDto>()
-        .register::<crate::views::inbox::IrreversibleConfirmDto>()
-        .register::<crate::views::inbox::InboxActionDto>()
-        .register::<crate::views::inbox::InboxOfferDto>()
-        .register::<crate::views::inbox::InboxItemDto>()
-        .register::<crate::views::inbox::InboxViewDto>()
-        .register::<crate::views::calendar::CalendarScope>()
-        .register::<crate::views::calendar::CommitmentKind>()
-        .register::<crate::views::calendar::CalendarRequest>()
-        .register::<crate::views::calendar::CalendarMatchDto>()
-        .register::<crate::views::calendar::UpcomingCommitment>()
-        .register::<crate::views::calendar::CalendarDayEntry>()
-        .register::<crate::views::calendar::CalendarView>()
-        .register::<CareerSummaryView>()
-        .register::<crate::views::career::ClubOfferDto>()
-        .register::<crate::views::career::FreeModeClubDto>()
-        .register::<crate::views::career::OffersView>()
-        .register::<crate::views::career::PlayerSectorDto>()
-        .register::<crate::views::career::SeasonBoardEvaluationDto>()
-        .register::<crate::views::career::SeasonCompetitionSummaryDto>()
-        .register::<crate::views::career::SeasonAwardPlayerDto>()
-        .register::<crate::views::career::SeasonEndView>()
-        .register::<crate::views::career::DismissalView>()
-        .register::<VarCompetitionOptionDto>()
-        .register::<FixedSaveOptionsDto>()
-        .register::<SaveOptionsDto>()
-        .register::<SettingsView>()
-        .register::<SquadStatusDto>()
-        .register::<PotentialBandDto>()
-        .register::<SquadPlayerDto>()
-        .register::<SquadView>()
-        .register::<GridCellDto>()
-        .register::<FamiliarityDto>()
-        .register::<BlockReasonDto>()
-        .register::<TacticsSlotDto>()
-        .register::<TacticsPlayerDto>()
-        .register::<PostureDto>()
-        .register::<PlayStyleDto>()
-        .register::<RoleDto>()
-        .register::<StanceDto>()
-        .register::<TacticChangeDto>()
-        .register::<TeamStrengthDto>()
-        .register::<TacticsStarterDto>()
-        .register::<MarkTargetDto>()
-        .register::<LineupSwapDto>()
-        .register::<TacticsPanelDto>()
-        .register::<TacticsBoardView>()
-        .register::<AttributeGroupKey>()
-        .register::<AttributeDto>()
-        .register::<AttributeGroupDto>()
-        .register::<PlayerDrawerClubDto>()
-        .register::<PlayerDrawerView>()
-        .register::<ViewMap>()
-        .register::<DateDto>()
-        .register::<NationRefDto>()
-        .register::<OcupacaoCargoDto>()
-        .register::<SelecaoObservadoraDto>()
-        .register::<ProgressoSelecaoDto>()
 }
 
 pub(crate) fn format_date(date: Date) -> String {
@@ -2280,7 +2147,7 @@ pub struct PlayerView {
 }
 
 /// K1: uma troca na fila do ao vivo.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveQueuedSubDto {
     pub out_id: u32,
@@ -2292,7 +2159,7 @@ pub struct LiveQueuedSubDto {
 }
 
 /// K2 (B3, tela 35): um candidato a bater o penalti.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LivePenaltyTakerDto {
     pub player_id: u32,
@@ -2303,7 +2170,7 @@ pub struct LivePenaltyTakerDto {
 }
 
 /// K2: o penalti a favor a espera de quem bate.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LivePenaltyDto {
     pub minute: u8,
@@ -2315,7 +2182,7 @@ pub struct LivePenaltyDto {
 }
 
 /// K2 (B2, tela 36): o tipo de uma reorganizacao depois da expulsao.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ReorganizeKindDto {
     /// Segue na formacao, com um a menos.
@@ -2327,7 +2194,7 @@ pub enum ReorganizeKindDto {
 }
 
 /// K2: uma opcao de reorganizacao.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReorganizeOptionDto {
     pub kind: ReorganizeKindDto,
@@ -2343,7 +2210,7 @@ pub struct ReorganizeOptionDto {
 }
 
 /// K2: a ultima expulsao do usuario.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveSentOffDto {
     /// Posicao do lance na partida (o mesmo `seq` de [`MatchEventDto`]).
@@ -2356,7 +2223,7 @@ pub struct LiveSentOffDto {
 }
 
 /// V2 (A3): a classe de um aviso do ao vivo que nao pausa.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum LiveAlertKindDto {
     /// Titular abaixo da condicao de rodizio.
@@ -2370,7 +2237,7 @@ pub enum LiveAlertKindDto {
 }
 
 /// V2: um aviso do ao vivo; a frase e da UI (AD-6).
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveAlertDto {
     pub kind: LiveAlertKindDto,
@@ -2397,7 +2264,7 @@ pub struct LiveAlertDto {
 }
 
 /// V7 (B8): a forca de um setor antes e depois de uma mudanca tatica ao vivo.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StrengthChangeDto {
     pub before: u8,
@@ -2406,7 +2273,7 @@ pub struct StrengthChangeDto {
 
 /// V7: a previa "O que muda" de uma mudanca tatica ao vivo, pelas mesmas
 /// contas do jogo (com o encaixe contra o adversario).
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveTacticPreviewDto {
     pub attack: StrengthChangeDto,

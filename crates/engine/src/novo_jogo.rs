@@ -3,7 +3,6 @@
 //! regras da ficha: tudo passa por `uaifoot-core`.
 
 use serde::{Deserialize, Serialize};
-use specta::Type;
 use std::collections::BTreeMap;
 use uaifoot_core::rules::{FormationId, PlayStyle};
 
@@ -24,7 +23,7 @@ use crate::{
 const REGRAS_PADRAO: &str = "padrao";
 
 /// Os seis atributos da ficha, como a UI os envia.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AtributosTecnicoDto {
     pub tatica: u8,
@@ -36,7 +35,7 @@ pub struct AtributosTecnicoDto {
 }
 
 /// Parte da ficha que o assistente coleta (nome e atributos).
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CoachDraftDto {
     pub nome: String,
@@ -44,7 +43,7 @@ pub struct CoachDraftDto {
 }
 
 /// VAR ligado/desligado numa competicao, pelo `id` textual do pack.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VarChoiceDto {
     pub competicao_id: String,
@@ -52,7 +51,7 @@ pub struct VarChoiceDto {
 }
 
 /// Opcoes ajustaveis escolhidas no assistente (viram `DefinirOpcao`).
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewGameOptionsDto {
     pub var_por_competicao: Vec<VarChoiceDto>,
@@ -62,7 +61,7 @@ pub struct NewGameOptionsDto {
 }
 
 /// `PrevisaoReputacao`: reputacao inicial que o motor daria a ficha.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrevisaoReputacao {
     /// Pontos-base `0..=10_000`.
@@ -72,7 +71,7 @@ pub struct PrevisaoReputacao {
 }
 
 /// Competicao do pack com a informacao de VAR, para a etapa de opcoes.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PackCompetitionDto {
     pub id: String,
@@ -81,7 +80,7 @@ pub struct PackCompetitionDto {
 }
 
 /// Resposta da previa: nao cria o mundo nem usa RNG.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewGamePreview {
     /// `None` no modo livre (sem ficha).

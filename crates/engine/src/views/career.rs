@@ -4,7 +4,6 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
-use specta::Type;
 use uaifoot_core::rules::{StageDef, ZoneKind};
 use uaifoot_core::{
     BoardCommentCode, ClubGoal, ClubId, CoachId, Contract, CoreError, Date, EmployerKind,
@@ -335,7 +334,7 @@ pub fn historico_carreira_view(world: &World) -> HistoricoCarreiraView {
 }
 
 /// Uma linha do extrato do tecnico; `amount` positivo e credito.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WealthEntryDto {
     /// `AAAA-MM-DD`.
@@ -350,7 +349,7 @@ pub struct WealthEntryDto {
 }
 
 /// O extrato de uma temporada.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WealthSeasonDto {
     pub season: u16,
@@ -361,7 +360,7 @@ pub struct WealthSeasonDto {
 }
 
 /// Patrimonio pessoal do tecnico do usuario (FR-57), sem o caixa do clube.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CoachWealthDto {
     pub balance: MoneyCents,
@@ -421,7 +420,7 @@ pub fn wealth_view(world: &World) -> CoachWealthDto {
 }
 
 /// Uma proposta de clube pronta para a comparacao lado a lado.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClubOfferDto {
     pub item_id: u32,
@@ -475,7 +474,7 @@ pub fn media_salarial_por_divisao(world: &World) -> BTreeMap<u8, Money> {
 }
 
 /// Um clube do catalogo do modo livre.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FreeModeClubDto {
     pub club: HomeClubDto,
@@ -485,7 +484,7 @@ pub struct FreeModeClubDto {
 }
 
 /// View da tela Propostas: comparacao (carreira) ou catalogo (modo livre).
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OffersView {
     /// `None` sem sessao.
@@ -780,7 +779,7 @@ pub fn settings_view(state: Option<&SimState>) -> SettingsView {
 }
 
 /// Setor de campo de um atleta nos premios de fim de temporada.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum PlayerSectorDto {
     Goleiro,
@@ -790,7 +789,7 @@ pub enum PlayerSectorDto {
 }
 
 /// Avaliacao da diretoria emitida na `Virada` para o clube do usuario.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SeasonBoardEvaluationDto {
     pub club: HomeClubDto,
@@ -810,7 +809,7 @@ pub struct SeasonBoardEvaluationDto {
 }
 
 /// Resumo de uma competicao na `Virada`: campeao, acessos e rebaixamentos.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SeasonCompetitionSummaryDto {
     pub competition_id: u32,
@@ -821,7 +820,7 @@ pub struct SeasonCompetitionSummaryDto {
 }
 
 /// Atleta premiado (craque ou membro da selecao do campeonato).
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SeasonAwardPlayerDto {
     pub player_id: u32,
@@ -834,7 +833,7 @@ pub struct SeasonAwardPlayerDto {
 }
 
 /// View da tela de fim de temporada (`fim-temporada/`), projetada apos a `Virada`.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SeasonEndView {
     /// `false` quando nao ha sessao ou nenhuma temporada foi encerrada ainda.
@@ -849,7 +848,7 @@ pub struct SeasonEndView {
 }
 
 /// View da tela de demissao (`demissao/`), projetada a partir do evento `TecnicoDemitido`.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DismissalView {
     /// `false` quando nao ha demissao ativa pendente para o tecnico do usuario.
