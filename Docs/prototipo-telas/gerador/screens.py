@@ -2,7 +2,7 @@
 import sys, os
 from comps import *
 
-OUT = "/home/sawcunha/Projetos/UaiFoot/Docs/prototipo-telas/svg"
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "svg")  # relativo ao gerador: funciona em qualquer worktree
 SCREENS = {}
 
 
@@ -1084,16 +1084,16 @@ def rail(active):
     return Box(*kids, d="v", w=60, h="fill", pad=(10, 8), gap=1, fill=SURF, sides="r", stroke=BORDER, align="center")
 
 
-def topbar_c(adv="Avançar"):
+def topbar_c(adv="Avançar", adv_off=False):
     return row(btn("‹", "ghost", size=13, h=30), crest(HOME, "#fff", 26, "GB"), col(B("Grêmio Bagadal", 13), M("Sex, 02/01/2027", 11), gap=0), hsp(),
-               btn("+1 dia", "sec", "D", size=12, h=30, off=adv != "Avançar"), btn(adv, "pri", "Espaço", size=12, h=30), Box(Text("?", 12, 700, MUTED, w=10, align="c"), d="h", pad=(7, 8), r=7, stroke=BORDER),
+               btn("+1 dia", "sec", "D", size=12, h=30, off=adv != "Avançar"), btn(adv, "pri", "Espaço", size=12, h=30, off=adv_off), Box(Text("?", 12, 700, MUTED, w=10, align="c"), d="h", pad=(7, 8), r=7, stroke=BORDER),
                gap=10, w="fill", h=52, pad=(0, 16), fill=SURF, sides="b", stroke=BORDER)
 
 
-def screen_c(active, *content, title=None, right=None, adv="Avançar", gap=14, scroll=False):
+def screen_c(active, *content, title=None, right=None, adv="Avançar", gap=14, scroll=False, adv_off=False):
     head = row(Text(title, 20, 800), hsp(), right, w="fill") if title else None
     main = Box(head, *content, d="v", w="fill", h="fill", pad=(16, 18), gap=gap)
-    sh = Box(rail(active), Box(topbar_c(adv), main, d="v", w="fill", h="fill"), d="h", w=CW, h=CH)
+    sh = Box(rail(active), Box(topbar_c(adv, adv_off), main, d="v", w="fill", h="fill"), d="h", w=CW, h=CH)
     if not scroll:
         return Abs(CW, CH, [(0, 0, sh)])
     track = Box(Box(w=5, h=200, fill=MUTED, r=3), d="v", w=5, h=CH - 60, fill=SURF3, r=3)
@@ -1221,9 +1221,11 @@ def topbar_m(title):
     return row(crest(HOME, "#fff", 26, "GB"), col(B(title, 14), M("Sex, 02/01/2027", 11), gap=0), hsp(), Box(Text("?", 13, 700, MUTED, w=12, align="c"), d="h", pad=(10, 12), r=8, stroke=BORDER), gap=10, w=MW, h=52, pad=(0, 14), fill=SURF, sides="b", stroke=BORDER)
 
 
-def screen_m(active, title, *content, cta=("Avançar", "até o jogo · 11/01"), scroll=True):
+def screen_m(active, title, *content, cta=("Avançar", "até o jogo · 11/01"), scroll=True, cta_off=False):
+    """cta_off: botão principal desabilitado (40%), com o motivo no próprio subtítulo do botão."""
     body = Box(*content, d="v", w=MW, h="fill", pad=(12, 12), gap=10)
-    cta_b = Box(Text(cta[0], 15, 800, BG), Text(cta[1], 11, 600, dim(BG, .8)) if cta[1] else None, d="v", w=MW - 24, h=48, fill=ACC, r=10, align="center", justify="center")
+    cta_b = Box(Text(cta[0], 15, 800, BG), Text(cta[1], 11, 600, dim(BG, .8)) if cta[1] else None, d="v", w=MW - 24, h=48, fill=ACC, r=10, align="center", justify="center",
+                op=0.4 if cta_off else None)
     page = Box(topbar_m(title), body, d="v", w=MW, h=MH)
     items = [(0, 0, page)]
     if scroll:
@@ -1360,6 +1362,182 @@ def trofeus_tecnico():
                     [(GOLD, "Técnico do ano 2026", "Série A · Atlético Mirim"), (SILVER, "Técnico do ano 2024", "Série B · Clube Cassu"), (SILVER, "Melhor campanha 2021", "Série C · 81% de aproveitamento")]],
                   title="Prêmios individuais", gap=12, w=400)
     return screen("Técnicos", head, row(clubs, awards, gap=18, w="fill", h="fill", align="start"), title=None, crumb=["Técnicos", "Finto Zabrimne", "Sala de troféus"], gap=14)
+
+
+# ============================================================ 47-49 Encaixe de posição e escalação inválida
+# Classes da matriz de Docs/regras-posicoes-taticas.md §3.1: Natural 0 · Boa 1-10% · Aceitável 11-25% · Ruim 26-59% · Emergência 60%.
+# A força mostrada é a efetiva (já com a perda); a original fica ao lado, em cinza.
+FIT_LEGEND = "Natural 0 · Boa até −10% · Aceitável até −25% · Ruim até −59% · Emergência −60%"
+
+
+def eff_force(base, loss):
+    """Força efetiva com a original riscada ao lado: "50 de 63"."""
+    if not loss:
+        return force(base)
+    return row(force(base - base * loss // 100), M(f"de {base}", 11), gap=4)
+
+
+# titulares do cenário: (vaga, nome, natural, força, classe, perda, status, marcas)
+FIT_XI = [("GOL", "Timassu Rubadal", "GOL", 59, "natural", 0, None, ()), ("LE", "Laxi Tidranxi", "LE", 64, "natural", 0, None, ()),
+          ("ZAG", "Tivel Rovelra", "ZAG", 64, "natural", 0, None, ("C",)), ("ZAG", "Zimres Gadarim", "ZAG", 62, "natural", 0, "pendurado", ()),
+          ("LD", "Henrique Lomba", "ZAG", 58, "aceitavel", 15, None, ()), ("VOL", "Ravixi Virim", "VOL", 65, "natural", 0, None, ()),
+          ("MC", "Mivel Davadal", "MEI", 63, "boa", 10, None, ()), ("MEI", "Brubassu Pevel", "LD", 55, "ruim", 30, None, ()),
+          ("PE", "Velres Mixi", "PE", 61, "natural", 0, "lesao", ("E",)), ("CA", "Canto Brimdal", "CA", 61, "natural", 0, None, ("P",)),
+          ("PD", "Brimnara Josedal", "PD", 57, "natural", 0, None, ())]
+FIT_POS = {"GOL": (.5, .9), "LE": (.15, .74), "ZAG": (.38, .78), "ZAG2": (.62, .78), "LD": (.85, .74), "VOL": (.5, .6), "MC": (.27, .47),
+           "MEI": (.73, .47), "PE": (.15, .26), "CA": (.5, .2), "PD": (.85, .26)}
+
+
+def fit_tokens(s=40, names=True, sel="MEI"):
+    out = []
+    seen = set()
+    for i, (v, n, nat, f, cls, loss, st, tags) in enumerate(FIT_XI):
+        key = v + "2" if v in seen else v
+        seen.add(v)
+        x, y = FIT_POS[key]
+        out.append((x, y, player_token(i + 1, n.split()[0], gk=v == "GOL", badges=tags, status=st, sel=v == sel, s=s,
+                                       show_name=names, fit=(cls, loss))))
+    return out
+
+
+def fit_row(v, n, nat, f, cls, loss, st, tags, mini=False):
+    name = row(T(n, 13, 600, color=RED_T if st == "lesao" else TEXT), *[tag(t, AMBER if t == "C" else BLUE) for t in tags],
+               Shape("rect", 8, 12, AMBER, r=2) if st == "pendurado" else None, chip("lesionado", RED) if st == "lesao" else None, gap=6)
+    nm = col(name, M(f"natural: {nat}", 11), gap=0) if nat != v and not mini else name
+    enc = M("—", 12) if cls == "natural" else fit_chip(cls, loss)
+    return [pos_chip(v), nm, enc, eff_force(f, loss)]
+
+
+@scr("47-tatica-encaixe")
+def tatica_encaixe():
+    field = card(pitch_v(470, 680, fit_tokens()), M("−N% perda por jogar fora da posição · C F P E funções · ▮ pendurado · + lesionado", 11), gap=8, pad=14, align="center")
+    tit = table([("Vaga", 40, "l"), ("Titulares", None, "l"), ("Encaixe", 130, "l"), ("Força", 86, "l")],
+                [fit_row(*p) for p in FIT_XI], sel=7, row_h=34)
+    res = table([("Pos", 40, "l"), ("Reservas para o MEI", None, "l"), ("Encaixe", 130, "l"), ("Força", 86, "l")],
+                [[pos_chip("MC"), row(T("Dassu Rilura", 13, 600), chip("sugerido", ACC), gap=8), fit_chip("boa", 10), eff_force(62, 10)],
+                 [pos_chip("PE"), T("Gorlan Vixe", 13, 600), fit_chip("aceitavel", 15), eff_force(60, 15)],
+                 [pos_chip("ATA"), T("Igor Sabre", 13, 600), fit_chip("aceitavel", 25), eff_force(57, 25)]], row_h=34)
+    lineup = card(tit, Box(w="fill", h=6), res, h="fill", gap=0, pad=(8, 14))
+    invalid = notice_box("Escalação inválida", "Velres Mixi (PE) está lesionado: o Apito inicial fica travado.",
+                         btn("Trocar por Gorlan (PE)", "sec", size=12, h=30))
+    fitw = notice_box("3 fora da posição: −4 de força no time", "Brubassu (LD) de MEI é Ruim. Dassu (MC) ali seria Boa.",
+                      btn("Pôr Dassu no MEI", "ghost", size=12, h=30), color=AMBER, mark="▲")
+    right = col(invalid, fitw, lineup, M(FIT_LEGEND, 11), gap=10, w="fill", h="fill")
+    head_right = row(seg(["4-3-3", "4-4-2", "4-2-3-1", "3-5-2"]), btn("Escalar melhores", "sec"), btn("⋯", "sec"), gap=10)
+    return screen("Tática", row(field, right, gap=18, w="fill", h="fill", align="start"), title="Tática",
+                  sub="Força 59 (63 sem as perdas de encaixe) · defesa 62 · meio 58 · ataque 62", right=head_right)
+
+
+@scr("48-pre-jogo-invalido")
+def pre_jogo_invalido():
+    xi = [(v, n, nat, f, cls, loss, st) for v, n, nat, f, cls, loss, st, _ in FIT_XI]
+
+    def prow(v, n, nat, f, cls, loss, st):
+        nm = row(shirt(HOME, 14, "#fff", 1), T(n, 13, 600, color=RED_T if st == "lesao" else TEXT), chip("lesionado", RED) if st == "lesao" else None,
+                 fit_badge(cls, loss) if cls != "natural" else None, gap=8)
+        return [pos_chip(v), nm, eff_force(f, loss)]
+    mine = card(row(crest(HOME, "#fff", 44, "GB"), col(row(B("Grêmio Bagadal", 16), chip("Você", ACC), gap=8), M("4-3-3 · força dos titulares 59"), gap=2), gap=12, w="fill"),
+                table([("", 32, "l"), ("", None, "l"), ("", 86, "l")], [prow(*p) for p in xi], head=False, row_h=30, zebra=True),
+                row(M("−N% = fora da posição natural · passe o mouse para ver a classe", 11), w="fill"), w="fill", gap=10)
+    away = [("GOL", "Darim Cares", 76), ("LE", "Dovirim Ferxi", 63), ("ZAG", "Cabrulia Ronto", 75), ("ZAG", "Nexi Jone", 74), ("LD", "Torbrimdal Velpalia", 61), ("VOL", "Dabavel Lanto", 76),
+            ("MC", "Gagorra Danto", 74), ("MEI", "Luxi Nelcane", 73), ("PE", "Cares Quaquassu", 74), ("CA", "Rurim Nerora", 76), ("PD", "Gornto Brulixi", 73)]
+    theirs = card(row(crest(AWAY, "#111", 44, "UZ"), col(B("União Zanto", 16), M("4-3-3 · força dos titulares 72"), gap=2), gap=12, w="fill"),
+                  table([("", 32, "l"), ("", None, "l"), ("", 40, "c")], [[pos_chip(p), row(shirt(AWAY, 14, "#111", 1), T(n, 13, 600), gap=8), force(f)] for p, n, f in away], head=False, row_h=30, zebra=True),
+                  w="fill", gap=10)
+    mid = col(card(Text("59 × 72", 26, 800, TEXT, w="fill", align="c"), M("força dos titulares", 11, w="fill", align="c"), Box(w="fill", h=1, fill=BORDER),
+                   *[col(row(M(k, 12), hsp(), w="fill"), row(T(a, 12, 700, w=30), bar(fa, HOME, 70, 6), bar(fb, AWAY, 70, 6), T(b, 12, 700, w=30, align="r"), gap=6), gap=4) for k, a, b, fa, fb in
+                     [("Defesa", "62", "73", .62, .73), ("Meio", "58", "74", .58, .74), ("Ataque", "62", "75", .62, .75)]], gap=10, pad=14),
+              card(M("Perda de encaixe", 11), row(T("Brubassu", 12, 600), hsp(), fit_chip("ruim", 30), w="fill"), row(T("Henrique", 12, 600), hsp(), fit_chip("aceitavel", 15), w="fill"),
+                   row(T("Mivel", 12, 600), hsp(), fit_chip("boa", 10), w="fill"), gap=8, pad=14),
+              gap=14, w=250)
+    banner = notice_box("Não dá para começar com esta escalação", "Velres Mixi (PE) está lesionado e é titular. Apito inicial e Simular direto ficam travados até corrigir.",
+                        btn("Trocar por Gorlan Vixe (PE, natural)", "sec", size=12, h=30), btn("Corrigir na Tática", "ghost", "A", size=12, h=30))
+    page = screen("Início", banner, row(mine, mid, theirs, gap=16, w="fill", h="fill", align="start"), gap=14,
+                  title="Dia de jogo", sub="Campeonato Estadual RR · rodada 1 · Estádio Donto · público estimado 7.657",
+                  right=row(btn("Simular direto", "ghost", "S", off=True), btn("Ajustar tática", "sec", "A"), gap=10), adv="Apito inicial", adv_off=True,
+                  date="Dom, 11/01/2027", next_txt="Hoje: Casa vs União Zanto · 16h")
+    t = tip("Escalação inválida", "Velres Mixi está lesionado entre os titulares · A corrige")
+    tw, _ = size_of(t)
+    return Abs(W, H, [(0, 0, page), (W - 24 - 46 - tw + 60, 58, t)])
+
+
+@scr("49-ao-vivo-sub-encaixe")
+def ao_vivo_sub_encaixe():
+    P = [(.5, .9, player_token(1, "Timassu", gk=True, s=30, show_name=False)), (.15, .74, player_token(3, "Laxi", s=30, show_name=False)),
+         (.38, .78, player_token(4, "Tivel", s=30, show_name=False)), (.62, .78, player_token(5, "Zimres", s=30, show_name=False)),
+         (.85, .74, player_token(2, "Henrique", s=30, show_name=False, fit=("aceitavel", 15))), (.5, .6, player_token(8, "Ravixi", s=30, show_name=False)),
+         (.27, .47, player_token(6, "Dassu", s=30, sel=True)), (.73, .47, player_token(10, "Mivel", s=30, show_name=False, fit=("boa", 10))),
+         (.15, .26, player_token(11, "Gorlan", s=30, show_name=False)), (.5, .2, player_token(9, "Canto", s=30, show_name=False)), (.85, .26, player_token(7, "Brimnara", s=30, show_name=False))]
+    mini = pitch_v(240, 340, P)
+    inn = table([("Entra no MC", 40, "l"), ("", None, "l"), ("Encaixe", 124, "l"), ("For.", 34, "c")],
+                [[pos_chip("MC"), T("Jonas Prado", 12, 600), M("Natural", 12), force(58)],
+                 [pos_chip("VOL"), T("Faro Quintel", 12, 600), fit_chip("boa", 10), force(50)],
+                 [pos_chip("ATA"), T("Igor Sabre", 12, 600), fit_chip("ruim", 30), force(40)],
+                 [pos_chip("GOL"), M("Madores Fine", 12), fit_chip("emergencia", 60), M("—", 12)]], sel=2, row_h=32)
+    warn = notice_box("Igor Sabre perde 30% como MC (Ruim)", "Entra com força 40. Jonas Prado é natural na vaga.",
+                      btn("Pôr Jonas", "sec", size=12, h=28), btn("Manter Igor", "ghost", size=12, h=28), color=AMBER, mark="▲")
+    gk = row(M("Goleiro reserva não vai para a linha:\nEmergência só quando o gol fica vazio.", 11), gap=6)
+    body = [M("Quem sai: Dassu Rilura (MC, cond. 58%). A coluna Encaixe diz quanto cada reserva perde na vaga dele.", 12),
+            row(mini, col(inn, gk, gap=8, w="fill"), gap=14, w="fill", align="start"),
+            warn,
+            row(stat("Trocas", "1 de 5", "nenhuma na fila", w="fill"), stat("Janelas", "1 de 3", "intervalo não conta", w="fill"), gap=10, w="fill"),
+            vsp(), row(M("Encaixe · " + FIT_LEGEND, 11), w="fill")]
+    return with_drawer(live_base("71'", ("2", "1")), live_drawer(0, body))
+
+
+# ---- encaixe no compacto (1000×620) e no celular (360×640): variações das telas 53, 54, 63 e 65
+@scr("53b-c-tatica-encaixe")
+def c_tatica_encaixe():
+    field = Box(pitch_v(330, 470, fit_tokens(s=30)), d="v", pad=8, fill=SURF, stroke=BORDER, r=10)
+    res = table([("Pos", 36, "l"), ("Reservas para o MEI", None, "l"), ("Encaixe", 116, "l"), ("For.", 34, "c")],
+                [[pos_chip("MC"), T("Dassu Rilura", 13, 600), fit_chip("boa", 10), force(56)], [pos_chip("PE"), T("Gorlan Vixe", 13, 600), fit_chip("aceitavel", 15), force(51)],
+                 [pos_chip("ATA"), T("Igor Sabre", 13, 600), fit_chip("aceitavel", 25), force(43)]], row_h=34)
+    right = card(notice_box("Escalação inválida", "Velres (PE) lesionado é titular.", btn("Trocar", "sec", size=12, h=28)),
+                 tabs(["Titulares", "Reservas", "Funções"], 1), M("Brubassu (LD) no MEI: Ruim, −30%. Escolha quem entra.", 12), res,
+                 vsp(), M(FIT_LEGEND, 11), h="fill", gap=10, pad=14)
+    head = row(seg(["4-3-3", "4-4-2", "4-2-3-1"], 0, 11), btn("⋯", "sec", size=12, h=30), gap=8)
+    return screen_c("Tática", row(field, right, gap=14, w="fill", h="fill", align="start"), title="Tática · força 59", right=head)
+
+
+@scr("54b-c-pre-jogo-invalido")
+def c_pre_jogo_invalido():
+    xi = [(v, n, f, cls, loss, st) for v, n, nat, f, cls, loss, st, _ in FIT_XI]
+    rows = [[pos_chip(v), row(shirt(HOME, 13, "#fff", 1), T(n, 13, 600, color=RED_T if st == "lesao" else TEXT), chip("lesionado", RED) if st == "lesao" else None,
+                              fit_badge(cls, loss) if cls != "natural" else None, gap=8), eff_force(f, loss)] for v, n, f, cls, loss, st in xi[4:11]]
+    team = card(tabs(["Grêmio Bagadal (você)", "União Zanto"], 0), table([("", 36, "l"), ("", None, "l"), ("", 80, "l")], rows, head=False, row_h=30, scroll=(7, 18)), h="fill", gap=8, pad=14)
+    banner = notice_box("Escalação inválida: Velres Mixi (PE) lesionado", "Apito inicial e Simular travados até corrigir.",
+                        btn("Trocar por Gorlan", "sec", size=12, h=28), btn("Tática", "ghost", "A", size=12, h=28))
+    page = screen_c("Início", banner, team, title="Dia de jogo · Estadual RR", adv="Apito inicial", adv_off=True, right=btn("Simular", "ghost", "S", size=12, h=30, off=True))
+    t = tip("Escalação inválida", "Velres está lesionado entre os titulares")
+    tw, _ = size_of(t)
+    return Abs(CW, CH, [(0, 0, page), (CW - tw - 16, 50, t)])
+
+
+@scr("63b-m-tatica-encaixe")
+def m_tatica_encaixe():
+    field = pitch_v(MW - 24, 430, fit_tokens(s=28, names=False))
+    page = screen_m("Tática", "Tática · força 59", field, cta=("Avançar", None), scroll=False)
+
+    def opt(p, n, cls, loss, f, rec=False):
+        return row(pos_chip(p), col(row(T(n, 14, 600), chip("sugerido", ACC) if rec else None, gap=6), fit_chip(cls, loss), gap=4, w="fill"), force(f),
+                   btn("Entrar", "pri" if rec else "sec", size=12, h=44), gap=10, w="fill")
+    sheet = Box(Box(w=40, h=4, fill=MUTED, r=2), row(B("Trocar Brubassu (MEI)", 15), hsp(), fit_chip("ruim", 30), w="fill"),
+                opt("MC", "Dassu Rilura", "boa", 10, 56, True), opt("PE", "Gorlan Vixe", "aceitavel", 15, 51), opt("ATA", "Igor Sabre", "aceitavel", 25, 43),
+                M("−N% = perda por jogar fora da posição natural", 11, w="fill"),
+                d="v", w=MW, pad=(10, 14, 16, 14), gap=10, fill=SURF2, r=16, stroke=BORDER, shadow=True, align="center")
+    nw, nh = size_of(sheet)
+    return Abs(MW, MH, [(0, 0, page), (0, 0, Shape("rect", MW, MH, "#00000066")), (0, MH - nh, sheet)])
+
+
+@scr("65b-m-pre-jogo-invalido")
+def m_pre_jogo_invalido():
+    warn = Box(row(Text("!", 14, 800, RED_T, w=10, align="c"), col(T("Escalação inválida", 13, 700), M("Velres (PE) lesionado é titular.\nO Apito inicial fica travado.", 12), gap=2, w="fill"), gap=10, w="fill"),
+               row(btn("Trocar por Gorlan", "sec", size=12, h=44, w="fill"), btn("Tática", "ghost", size=12, h=44), gap=8, w="fill"),
+               d="v", gap=10, w="fill", pad=(10, 12), fill=dim(RED, .1), stroke=dim(RED, .4), r=8)
+    rows = [Box(row(pos_chip(v), T(n, 14, 600, w="fill", color=RED_T if st == "lesao" else TEXT), chip("lesão", RED) if st == "lesao" else None,
+                    fit_badge(cls, loss) if cls != "natural" else None, force(f - f * loss // 100), gap=8, w="fill"), d="v", w="fill", pad=(8, 10), fill=SURF, r=8)
+            for v, n, nat, f, cls, loss, st, _ in FIT_XI[4:9]]
+    return screen_m("Início", "Dia de jogo", warn, tabs(["Bagadal (você)", "Zanto"], 0), *rows, cta=("Apito inicial", "corrija a escalação"), cta_off=True)
 
 
 if __name__ == "__main__":

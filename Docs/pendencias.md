@@ -480,6 +480,7 @@ O protótipo em `Docs/prototipo-telas/` é a referência visual e de interação
 | 40 | a prancha de estados |
 | 41 a 44 | proposta de contratação, busca Ctrl+K, atalhos do `?` e estado vazio |
 | 45 e 46 | salas de troféus do clube e do técnico |
+| 47 a 49 | encaixe de posição (Natural, Boa, Aceitável, Ruim, Emergência, §3.1 de `Docs/regras-posicoes-taticas.md`) e escalação inválida: Tática, pré-jogo com o Apito travado e substituição; variações 53b, 54b, 63b e 65b no compacto e no celular |
 | 50 a 56 | compacto 1000×620 |
 | 60 a 66 | celular 360×640 |
 
