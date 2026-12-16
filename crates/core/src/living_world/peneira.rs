@@ -1,17 +1,20 @@
 //! Story 19.2 (AD-22): a peneira anual da base. Na data das regras, o clube
 //! do usuário avalia de 3 a 5 jovens de 16 a 20 anos (alguns estrangeiros,
-//! mais quanto melhor a base, o CT e a divisão) e escolhe quem entra nos
-//! juniores, até o teto da academia. Sem resposta no prazo, a política padrão
-//! aprova os de maior potencial que couberem.
+//! mais quanto melhor a base, o CT e a reputação do clube) e escolhe quem
+//! entra nos juniores, até o teto da academia. Sem resposta no prazo, a
+//! política padrão aprova os de maior potencial que couberem. Os clubes da IA
+//! peneiram no mesmo dia e aprovam pela política padrão.
 
 use serde::{Deserialize, Serialize};
 use uaifoot_rules::RegrasPeneira;
 
 use super::aging::{evoluir, nomes_por_nacao, potencial_da_base, regen};
-use crate::gestao::{clube_do_usuario, estadio, financas};
+use crate::gestao::{clube_do_usuario, estadio};
 use crate::mercado::{Assunto, ComandoMercado};
 use crate::rng::{Sampling, SeedTree};
-use crate::{ClubId, Command, CoreError, Date, NationId, Player, SystemTag, World};
+use crate::{
+    ClubId, Command, CoreError, Date, NameId, NationId, Player, SystemTag, World, par_map_sorted,
+};
 
 const PROPOSITO_CANDIDATOS: u32 = 1;
 
@@ -52,51 +55,96 @@ pub fn vagas(world: &World, clube: ClubId) -> usize {
     teto(world, clube).saturating_sub(juniores)
 }
 
-/// A chance de cada candidato ser estrangeiro, em pontos-base.
+/// Pontos de [`World::reputacao`] por degrau de reputação na peneira; o
+/// clube soma até [`DEGRAUS_REPUTACAO`] degraus. Uma vaga na Libertadores
+/// vale 200 pontos no pack de exemplo: duas campanhas enchem a escala.
+const PONTOS_POR_DEGRAU: u32 = 100;
+const DEGRAUS_REPUTACAO: u32 = 4;
+
+/// A chance de cada candidato ser estrangeiro, em pontos-base: o fixo, mais
+/// por nível de base e de CT, mais pela reputação real do clube (a acumulada
+/// nas vagas continentais). Antes a divisão fazia as vezes da reputação.
 pub fn chance_estrangeiro_bps(world: &World, clube: ClubId) -> u16 {
     let r = regras(world);
     let e = estadio::estadio(world, clube);
     let niveis = u32::from(e.base) + u32::from(e.ct);
-    let acima = u32::from(5u8.saturating_sub(financas::divisao(world, clube)));
+    let reputacao = world.reputacao.get(&clube).copied().unwrap_or(0);
+    let degraus = (reputacao / PONTOS_POR_DEGRAU).min(DEGRAUS_REPUTACAO);
     let bps = u32::from(r.estrangeiro_bps)
         + niveis * u32::from(r.estrangeiro_nivel_bps)
-        + acima * u32::from(r.estrangeiro_divisao_bps);
+        + degraus * u32::from(r.estrangeiro_reputacao_bps);
     bps.min(10_000) as u16
 }
 
-/// Abre a peneira no dia das regras, com o item na Caixa.
+/// No dia das regras: abre a peneira do usuário, com o item na Caixa, e a
+/// dos clubes da IA, já aprovada pela [`escolha_padrao`].
 pub(crate) fn dia(world: &World, seed: u64, out: &mut Vec<Command>) {
     let r = regras(world);
-    let Some(clube) = clube_do_usuario(world) else {
-        return;
-    };
     let hoje = (world.data.month(), world.data.day());
-    if !r.ativa || hoje != r.dia || world.mercado.peneira.is_some() {
+    if !r.ativa || hoje != r.dia {
         return;
     }
-    let Ok(candidatos) = candidatos(world, seed, clube) else {
-        return;
-    };
-    if candidatos.is_empty() {
-        return;
+    let nomes = nomes_por_nacao(world);
+    let usuario = clube_do_usuario(world);
+    if let Some(clube) = usuario
+        && world.mercado.peneira.is_none()
+        && let Ok(candidatos) = candidatos(world, seed, clube, &nomes)
+        && !candidatos.is_empty()
+    {
+        out.push(Command::Mercado(ComandoMercado::AbrirPeneira(Box::new(
+            Peneira { clube, candidatos },
+        ))));
+        out.push(Command::Mercado(ComandoMercado::AbrirItem {
+            assunto: Assunto::Peneira,
+            opcoes: Assunto::Peneira.opcoes().0,
+            padrao: Assunto::Peneira.opcoes().1,
+            urgente: false,
+        }));
     }
-    out.push(Command::Mercado(ComandoMercado::AbrirPeneira(Box::new(
-        Peneira { clube, candidatos },
-    ))));
-    out.push(Command::Mercado(ComandoMercado::AbrirItem {
-        assunto: Assunto::Peneira,
-        opcoes: Assunto::Peneira.opcoes().0,
-        padrao: Assunto::Peneira.opcoes().1,
-        urgente: false,
-    }));
+    // os da IA (sem os estrangeiros gerados, que não têm base), em paralelo
+    // e na ordem de `ClubId` (AD-10); cada clube tem o próprio stream
+    let clubes: Vec<ClubId> = world
+        .gestao
+        .financas
+        .keys()
+        .copied()
+        .filter(|&c| Some(c) != usuario && !world.clubes_estrangeiros.contains(&c))
+        .filter(|&c| vagas(world, c) > 0)
+        .collect();
+    let aprovados = par_map_sorted(&clubes, |&clube| {
+        let Ok(candidatos) = candidatos(world, seed, clube, &nomes) else {
+            return Vec::new();
+        };
+        let p = Peneira { clube, candidatos };
+        escolha_padrao(world, &p)
+            .into_iter()
+            .filter_map(|i| p.candidatos.get(usize::from(i)))
+            .map(|c| criar(clube, c))
+            .collect()
+    });
+    out.extend(aprovados.into_iter().flatten());
+}
+
+/// O candidato aprovado entra nos juniores do `clube`.
+fn criar(clube: ClubId, c: &Candidato) -> Command {
+    Command::CriarRegen {
+        clube: Some(clube),
+        profissional: false,
+        nome: c.nome.clone(),
+        jogador: Box::new(c.jogador.clone()),
+    }
 }
 
 /// Os jovens da peneira: moldados num atleta do elenco (posições), com o
 /// potencial da base do clube e os anos a mais já evoluídos.
-fn candidatos(world: &World, seed: u64, clube: ClubId) -> Result<Vec<Candidato>, CoreError> {
+fn candidatos(
+    world: &World,
+    seed: u64,
+    clube: ClubId,
+    nomes: &std::collections::BTreeMap<NationId, Vec<NameId>>,
+) -> Result<Vec<Candidato>, CoreError> {
     let r = regras(world);
     let c = world.clubes.get(clube)?;
-    let nomes = nomes_por_nacao(world);
     // os estrangeiros vêm dos outros países ativos (épico 18); sem outro
     // ativo, de qualquer seleção do pack. País sem atletas no mundo empresta
     // os nomes do país do clube.
@@ -216,12 +264,7 @@ pub fn comandos(world: &World, escolhidos: &[u8]) -> Vec<Command> {
     let mut out: Vec<Command> = escolhidos
         .iter()
         .filter_map(|&i| p.candidatos.get(usize::from(i)))
-        .map(|c| Command::CriarRegen {
-            clube: Some(p.clube),
-            profissional: false,
-            nome: c.nome.clone(),
-            jogador: Box::new(c.jogador.clone()),
-        })
+        .map(|c| criar(p.clube, c))
         .collect();
     out.push(Command::Mercado(ComandoMercado::FecharPeneira));
     out

@@ -133,8 +133,8 @@ pub struct World {
     pub season: u16,
     /// Os classificados continentais apurados na ultima virada.
     pub vagas_continentais: VagasContinentais,
-    /// Reputacao acumulada de cada clube que ja teve vaga continental.
-    // ponytail: nada a le ainda; vira atributo do clube quando alguem precisar
+    /// Reputacao acumulada de cada clube que ja teve vaga continental; a
+    /// leem o patrocinio (story 12.4) e a peneira (story 19.2).
     pub reputacao: BTreeMap<ClubId, u32>,
     /// As temporadas encerradas: completas as ultimas, resumidas as demais.
     pub historico: SeasonArchive,

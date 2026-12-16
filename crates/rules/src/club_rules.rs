@@ -34,10 +34,13 @@ pub struct RegrasPeneira {
     /// Idade dos candidatos, de `min` a `max`.
     pub idade: (u8, u8),
     /// Chance de cada candidato ser estrangeiro: o fixo, mais por nível de
-    /// base e de CT, mais por divisão acima da 5ª (a projeção do clube).
+    /// base e de CT, mais por degrau de reputação do clube (100 pontos da
+    /// acumulada nas vagas continentais, até 4 degraus). O campo antes valia
+    /// por divisão acima da 5ª; o nome antigo segue aceito no pack.
     pub estrangeiro_bps: u16,
     pub estrangeiro_nivel_bps: u16,
-    pub estrangeiro_divisao_bps: u16,
+    #[serde(alias = "estrangeiro_divisao_bps")]
+    pub estrangeiro_reputacao_bps: u16,
     /// Teto de juniores da academia: o fixo mais por nível de base.
     pub teto_juniores: u8,
     pub teto_por_nivel: u8,
@@ -52,7 +55,7 @@ impl Default for RegrasPeneira {
             idade: (16, 20),
             estrangeiro_bps: 500,
             estrangeiro_nivel_bps: 750,
-            estrangeiro_divisao_bps: 250,
+            estrangeiro_reputacao_bps: 250,
             teto_juniores: 10,
             teto_por_nivel: 2,
         }
