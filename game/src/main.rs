@@ -91,6 +91,14 @@ pub enum Action {
     AskResign(bool),
     /// Story 8.6: pede demissão já confirmada (a multa sai do patrimônio).
     Resign,
+    /// Story 8.7: põe ou tira o atleta da convocação em montagem.
+    CallupToggle(u32),
+    /// Story 8.7: volta a lista em montagem à sugestão do auxiliar.
+    CallupReset,
+    /// Story 8.7: confirma a convocação (a montada ou a do auxiliar).
+    CallupSend,
+    /// Story 8.7: no choque de agenda, a partida que o técnico dirige ao vivo.
+    ChooseMatch(u32),
     /// Fecha dialogo ou aviso de erro.
     Dismiss,
     /// Aba da Caixa: 0 todas, 1 pendentes, 2 urgentes.
@@ -535,6 +543,8 @@ pub struct Game {
     pub expanded: Option<u32>,
     /// Save esperando confirmacao de exclusao.
     pub confirm_delete: Option<String>,
+    /// Story 8.7: a convocação em montagem (`None` = a sugestão do auxiliar).
+    pub callup: Option<Vec<u32>>,
     /// Pedido de demissão esperando confirmação.
     pub confirm_resign: bool,
     /// FR-62: atleta esperando a escolha do sucessor para se aposentar.
@@ -1227,6 +1237,44 @@ impl Game {
                 );
             }
             Action::AskResign(open) => self.confirm_resign = open,
+            Action::CallupToggle(id) => {
+                let Some(c) = &self.career else { return };
+                let list = self.callup.get_or_insert_with(|| c.callup_suggestion());
+                match list.iter().position(|&x| x == id) {
+                    Some(i) => {
+                        list.remove(i);
+                    }
+                    None => list.push(id),
+                }
+            }
+            Action::CallupReset => self.callup = None,
+            Action::CallupSend => {
+                let Some(c) = &mut self.career else { return };
+                let list = self.callup.clone().unwrap_or_else(|| c.callup_suggestion());
+                let n = list.len();
+                let r = c
+                    .session
+                    .send(uaifoot_engine::UserCommand::Convocar(
+                        list.into_iter().map(uaifoot_engine::PlayerId).collect(),
+                    ))
+                    .map(drop)
+                    .map_err(|e| format!("Convocação recusada: {e}"));
+                if r.is_ok() {
+                    self.callup = None;
+                }
+                self.done(r, format!("Convocação confirmada: {n} atletas na lista."));
+            }
+            Action::ChooseMatch(id) => {
+                let Some(c) = &mut self.career else { return };
+                let r = c
+                    .session
+                    .send(uaifoot_engine::UserCommand::EscolherPartida(
+                        uaifoot_engine::MatchId(id),
+                    ))
+                    .map(drop)
+                    .map_err(|e| e.to_string());
+                self.done(r, "Escolha anotada: o auxiliar dirige a outra partida.");
+            }
             Action::Resign => {
                 self.confirm_resign = false;
                 let Some(c) = &mut self.career else { return };
@@ -1563,6 +1611,7 @@ fn main() {
             expanded: None,
             confirm_delete: None,
             confirm_resign: false,
+            callup: None,
             retire_ask: None,
             club: None,
             club_division: Some(1),

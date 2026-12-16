@@ -2341,6 +2341,15 @@ fn hub(p: P, g: &Game, f: &Fonts) {
             button(p, f, Kind::Warn, "Ir para a Caixa de entrada", go, None);
         });
     }
+    // story 8.7: o choque de agenda e a convocacao aberta, a um clique
+    clash_card(p, c, f);
+    if c.callup_open() && c.my_nation().is_some() {
+        p.spawn(spaced(10)).with_children(|p| {
+            body(p, f, "Convocação aberta: escolha a lista da seleção.");
+            let go = Action::Go(Screen::National);
+            button(p, f, Kind::Secondary, "Convocar", go, None);
+        });
+    }
     p.spawn(Node {
         align_items: AlignItems::Start,
         ..row(18)
@@ -6403,6 +6412,8 @@ fn coaches(p: P, g: &Game, f: &Fonts) {
 fn national(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     title_mono(p, f, "Seleção");
+    clash_card(p, c, f);
+    callup_card(p, g, c, f);
     match c.national() {
         Ok(n) => {
             sized_card(p, card_node()).with_children(|p| {
@@ -6462,6 +6473,113 @@ fn national(p: P, g: &Game, f: &Fonts) {
         }
     }
     national_ranking(p, c, f);
+}
+
+/// Story 8.7: clube e selecao no mesmo dia: o tecnico escolhe qual dirige ao
+/// vivo; a outra fica com o auxiliar.
+fn clash_card(p: P, c: &Career, f: &Fonts) {
+    let Some((dia, clube, selecao, escolha)) = c.clash() else {
+        return;
+    };
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, format!("Choque de agenda · {dia}"));
+        label(
+            p,
+            f,
+            "Clube e seleção jogam no mesmo dia. Escolha a partida que você dirige; o auxiliar comanda a outra (sem escolha, vale a da seleção).",
+        );
+        p.spawn(Node {
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: px(6),
+            ..row(8)
+        })
+        .with_children(|p| {
+            for (tag, (id, nome)) in [("Clube", clube), ("Seleção", selecao)] {
+                let k = if escolha == Some(id) {
+                    Kind::ChipOn
+                } else {
+                    Kind::Chip
+                };
+                button(p, f, k, &format!("{tag}: {nome}"), Action::ChooseMatch(id), None);
+            }
+        });
+    });
+}
+
+/// Story 8.7: a convocacao propria numa tabela dos elegiveis; a lista comeca
+/// pela sugestao do auxiliar.
+fn callup_card(p: P, g: &Game, c: &Career, f: &Fonts) {
+    let Some(n) = c.my_nation() else { return };
+    let aberta = c.callup_open();
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, "Convocação");
+        if !aberta {
+            label(
+                p,
+                f,
+                "A lista abre na Caixa de entrada antes de cada data FIFA; aqui você escolhe os nomes.",
+            );
+            return;
+        }
+        let lista = g.callup.clone().unwrap_or_else(|| c.callup_suggestion());
+        let elegiveis = c.eligible(n);
+        let (min, max, gol_min) = c.callup_limits();
+        let gols = elegiveis
+            .iter()
+            .filter(|e| e.5 && lista.contains(&e.0))
+            .count();
+        let ok = (usize::from(min)..=usize::from(max)).contains(&lista.len())
+            && gols >= usize::from(gol_min);
+        p.spawn(spaced(8)).with_children(|p| {
+            let t = format!(
+                "{} de {min} a {max} · {gols} goleiro(s), mínimo {gol_min}",
+                lista.len()
+            );
+            txt(p, &f.bold, 14.0, if ok { ui::ACCENT() } else { ui::WARN() }, t);
+            p.spawn(row(8)).with_children(|p| {
+                if g.callup.is_some() {
+                    button(p, f, Kind::Ghost, "Sugestão do auxiliar", Action::CallupReset, None);
+                }
+                let k = if ok { Kind::Primary } else { Kind::Secondary };
+                button(p, f, k, "Confirmar convocação", Action::CallupSend, None);
+            });
+        });
+        table_head(
+            p,
+            f,
+            &[("", 34.0), ("Atleta", 0.0), ("Pos", 46.0), ("Clube", 160.0), ("Força", 50.0)],
+        );
+        // "-" tira da lista, "+" poe; a forca vai de 0 a 100
+        // ponytail: os 60 mais fortes e os ja escolhidos; filtro por nome se
+        // um pack real trouxer milhares
+        let mostrar = elegiveis
+            .iter()
+            .enumerate()
+            .filter(|(i, e)| *i < 60 || lista.contains(&e.0))
+            .map(|(_, e)| e);
+        for (id, nome, pos, clube, forca, _) in mostrar {
+            let dentro = lista.contains(id);
+            p.spawn(row(8)).with_children(|p| {
+                p.spawn(cell(34.0)).with_children(|p| {
+                    let k = if dentro { Kind::ChipOn } else { Kind::Chip };
+                    let marca = if dentro { "-" } else { "+" };
+                    button(p, f, k, marca, Action::CallupToggle(*id), None);
+                });
+                p.spawn(Node {
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    ..default()
+                })
+                .with_children(|p| player_link(p, f, *id, nome));
+                p.spawn(cell(46.0))
+                    .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED(), pos.clone()));
+                p.spawn(cell(160.0))
+                    .with_children(|p| label(p, f, clube.clone()));
+                p.spawn(cell(50.0))
+                    .with_children(|p| txt(p, &f.mono, 13.0, ui::TEXT(), (forca / 100).to_string()));
+            });
+        }
+    });
 }
 
 /// FR-59: o ranking mundial de selecoes, que tambem monta os potes dos sorteios.
