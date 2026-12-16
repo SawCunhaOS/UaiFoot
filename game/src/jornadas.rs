@@ -67,7 +67,6 @@ fn render(g: &Game) -> World {
         bold: default(),
         display: default(),
         mono: default(),
-        icons: default(),
         ..default()
     };
     Commands::new(&mut queue, &world)

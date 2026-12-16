@@ -8,8 +8,6 @@ Líder	Leader	Líder
 Início	Home	Inicio
 Propostas	Offers	Ofertas
 Caixa	Inbox	Buzón
-Tabelas	Tables	Tablas
-Menu	Menu	Menú
 Temporada {}	Season {}	Temporada {}
 PRINCIPAL	MAIN	PRINCIPAL
 Caixa de entrada	Inbox	Buzón
@@ -25,10 +23,7 @@ Carreira	Career	Carrera
 SISTEMA	SYSTEM	SISTEMA
 Salvar	Save	Guardar
 Sair	Quit	Salir
-Salvar e sair	Save and quit	Guardar y salir
 ‹ Voltar	‹ Back	‹ Volver
-Próximo:	Next:	Próximo:
-{} vs {} ({})	{} vs {} ({})	{} vs {} ({})
 Espaço	Space	Espacio
 Decisões pendentes ({})	Pending decisions ({})	Decisiones pendientes ({})
 Apito inicial	Kick-off	Pitido inicial
@@ -37,7 +32,6 @@ Próxima temporada	Next season	Próxima temporada
 Parar	Stop	Parar
 +1 dia	+1 day	+1 día
 Avançar	Advance	Avanzar
-AO VIVO	LIVE	EN VIVO
 Um jogador	A player	Un jugador
 o treinador	the manager	el entrenador
 O jogo	The match	El partido
@@ -635,7 +629,6 @@ Ranking mundial de seleções	World national team ranking	Ranking mundial de sel
 Resultados ponderados pela força do adversário e pelo peso do jogo; define os potes dos sorteios.	Results weighted by opponent strength and match importance; it sets the draw pots.	Resultados ponderados por la fuerza del rival y el peso del partido; define los bombos de los sorteos.
 nenhum save	no save	ninguna partida
 A vaga já foi preenchida.	The position has already been filled.	La vacante ya fue ocupada.
-O mundo segue: avance para ver o que acontece.	The world goes on: advance to see what happens.	El mundo sigue: avanza para ver qué pasa.
 pendurado com amarelo	one booking from a ban	apercibido de sanción
 competição	competition	competición
 A formação não tem quem encaixe em todas as posições	The formation has no one to fill every position	La formación no tiene a nadie para todas las posiciones

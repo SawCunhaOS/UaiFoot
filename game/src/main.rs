@@ -1977,7 +1977,10 @@ fn setup(mut commands: Commands, assets: Res<AssetServer>) {
         bold: assets.load("fonts/NotoSans-Bold.ttf"),
         display: assets.load("fonts/NotoSansDisplay-Bold.ttf"),
         mono: assets.load("fonts/NotoSansMono-Bold.ttf"),
-        icons: assets.load("fonts/NotoSansSymbols2-Regular.ttf"),
+        nav_icons: ui::ICONS
+            .iter()
+            .map(|n| (*n, assets.load(format!("icons/{n}.png"))))
+            .collect(),
         ..default()
     });
 }
@@ -2127,6 +2130,15 @@ fn hotkeys(
     let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
     if ctrl && keys.just_pressed(KeyCode::KeyK) && game.career.is_some() {
         game.handle(Action::Search);
+        return;
+    }
+    // C2: "Sair ao título · Ctrl+Q" (salva antes, como o antigo "Salvar e sair")
+    if ctrl && keys.just_pressed(KeyCode::KeyQ) && game.career.is_some() {
+        game.handle(Action::SaveAndExit);
+        return;
+    }
+    if ctrl {
+        // Ctrl+letra nunca dispara o atalho da letra sozinha
         return;
     }
     if game.wizard.focus.is_some() {
@@ -2537,7 +2549,7 @@ fn fit_ui(
     if game.compact != compact || game.phone != phone {
         game.compact = compact;
         game.phone = phone;
-        game.menu &= phone;
+        game.menu &= phone || compact;
         screens::PHONE.store(phone, std::sync::atomic::Ordering::Relaxed);
         game.dirty = true;
     }

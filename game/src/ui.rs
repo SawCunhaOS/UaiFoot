@@ -118,8 +118,9 @@ pub struct Fonts {
     pub display: Handle<Font>,
     /// Titulos e numeros, como no prototipo.
     pub mono: Handle<Font>,
-    /// Glifos da barra lateral (Noto Sans Symbols 2).
-    pub icons: Handle<Font>,
+    /// G4 (C1): os icones da interface, de `assets/icons` (rasterizados dos
+    /// `ICONS` do prototipo), pelo nome do arquivo sem `.png`.
+    pub nav_icons: std::collections::BTreeMap<&'static str, Handle<Image>>,
     /// Story 17.1: escudos e camisas em PNG do pack do save aberto, pelo
     /// nome do clube, lidos sob demanda (fase 0d; sem PNG, o escudo e
     /// desenhado com as cores).
@@ -318,7 +319,8 @@ fn kind_colors(kind: Kind) -> (Color, Color, Color, Color) {
     match kind {
         Kind::Primary | Kind::ChipOn => (ACCENT(), ACCENT_HOVER, ON_ACCENT(), ACCENT()),
         Kind::Secondary | Kind::Chip => (ELEVATED(), SUBTLE(), TEXT(), BORDER()),
-        Kind::Ghost => (Color::NONE, ELEVATED(), MUTED(), Color::NONE),
+        // prototipo: o fantasma tem a borda `BORDER`
+        Kind::Ghost => (Color::NONE, ELEVATED(), MUTED(), BORDER()),
         Kind::Warn => (
             WARN().with_alpha(0.14),
             WARN().with_alpha(0.26),
@@ -361,6 +363,8 @@ fn button_label(
         Kind::Chip | Kind::ChipOn => 14.0,
         _ => 16.0,
     };
+    // o "⋯" nao existe nas fontes do jogo: tres pontos medios desenham o mesmo
+    let text = if text == "⋯" { "···" } else { text };
     // setas como ↑ e ↓ so existem na fonte mono
     let glyph = text.chars().count() == 1 && !text.chars().all(char::is_alphanumeric);
     let font = if glyph { &fonts.mono } else { &fonts.bold };
@@ -377,6 +381,62 @@ fn button_label(
         ))
         .with_children(|k| txt(k, &fonts.regular, 12.0, ink, hint));
     }
+}
+
+/// Os icones de `assets/icons` que o jogo carrega no inicio.
+pub const ICONS: [&str; 22] = [
+    "check",
+    "inicio",
+    "caixa",
+    "calendario",
+    "elenco",
+    "tatica",
+    "partidas",
+    "treinos",
+    "financas",
+    "meu-clube",
+    "contratacoes",
+    "clubes",
+    "feed",
+    "competicoes",
+    "tecnicos",
+    "selecao",
+    "carreira",
+    "saves",
+    "configuracoes",
+    "sair",
+    "mais",
+    "buscar",
+];
+
+/// Um icone da interface (branco no PNG) pintado com `color`, `size` px de lado.
+pub fn icon(p: &mut ChildSpawnerCommands, fonts: &Fonts, name: &str, color: Color, size: f32) {
+    let Some(h) = fonts.nav_icons.get(name) else {
+        return;
+    };
+    p.spawn((
+        Node {
+            width: px(size),
+            height: px(size),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        ImageNode::new(h.clone()).with_color(color),
+    ));
+}
+
+/// A tecla de um atalho numa caixinha de borda (prototipo: `kbd`).
+pub fn kbd(p: &mut ChildSpawnerCommands, fonts: &Fonts, key: &str) {
+    p.spawn((
+        Node {
+            padding: UiRect::axes(px(5), px(1)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(4)),
+            ..default()
+        },
+        BorderColor::all(BORDER()),
+    ))
+    .with_children(|k| txt(k, &fonts.bold, 11.0, MUTED(), key));
 }
 
 pub fn card() -> impl Bundle {
@@ -676,7 +736,6 @@ pub fn scrollbars(
                 Node {
                     display: Display::None,
                     position_type: PositionType::Absolute,
-                    right: px(2),
                     width: px(SCROLL_W),
                     border_radius: BorderRadius::all(px(SCROLL_W / 2.0)),
                     ..default()
@@ -703,7 +762,6 @@ pub fn scrollbars(
                     display: Display::None,
                     position_type: PositionType::Absolute,
                     left: px(0),
-                    right: px(SCROLL_W + 4.0),
                     height: px(FADE_H),
                     ..default()
                 },
@@ -719,6 +777,9 @@ pub fn scrollbars(
     for (node, scroll, kids) in &areas {
         let k = node.inverse_scale_factor();
         let view = node.size().y * k;
+        // `right` num filho absoluto de area rolavel conta da largura do
+        // conteudo, nao da vista: a posicao sai da largura visivel
+        let width = node.size().x * k;
         let content = node.content_size().y * k;
         let over = content - view;
         let show = over > 1.0;
@@ -730,6 +791,7 @@ pub fn scrollbars(
                 }
                 // o trilho ocupa a altura visivel, com 4 px de folga em cima e embaixo
                 bar.top = px(scroll.y + 4.0);
+                bar.left = px(scroll.x + width - SCROLL_W - 2.0);
                 bar.height = px((view - 8.0).max(0.0));
                 let frac = (view / content).clamp(0.12, 1.0);
                 let pos = (scroll.y / over).clamp(0.0, 1.0) * (1.0 - frac);
@@ -743,6 +805,8 @@ pub fn scrollbars(
                 let more = show && scroll.y < over - 1.0;
                 fade.display = if more { Display::Flex } else { Display::None };
                 fade.top = px(scroll.y + view - FADE_H);
+                fade.left = px(scroll.x);
+                fade.width = px((width - SCROLL_W - 4.0).max(0.0));
             }
         }
     }
@@ -766,13 +830,11 @@ pub fn showing(p: &mut ChildSpawnerCommands, fonts: &Fonts, shown: usize, total:
             trf!("mostrando {} de {}", shown, total),
         );
         if shown < total {
-            txt(
-                p,
-                &fonts.regular,
-                12.0,
-                MUTED(),
-                tr!("role para ver mais ↓"),
-            );
+            p.spawn(row(4)).with_children(|p| {
+                txt(p, &fonts.regular, 12.0, MUTED(), tr!("role para ver mais"));
+                // a seta so existe na fonte mono
+                txt(p, &fonts.mono, 12.0, MUTED(), "↓");
+            });
         }
     });
 }
@@ -832,7 +894,7 @@ pub fn segmented(p: &mut ChildSpawnerCommands, fonts: &Fonts, items: &[(&str, Ac
             border: UiRect::all(px(1)),
             border_radius: BorderRadius::all(px(8)),
             align_items: AlignItems::Center,
-            flex_wrap: FlexWrap::Wrap,
+            flex_shrink: 0.0,
             ..default()
         },
         BackgroundColor(SURFACE()),
@@ -901,7 +963,8 @@ pub fn toggle_chip(
     ))
     .with_children(|t| {
         if on {
-            txt(t, &fonts.bold, 13.0, ACCENT(), format!("✓ {label}"));
+            icon(t, fonts, "check", ACCENT(), 13.0);
+            txt(t, &fonts.bold, 13.0, ACCENT(), label);
         } else {
             txt(t, &fonts.regular, 13.0, MUTED(), label);
         }
