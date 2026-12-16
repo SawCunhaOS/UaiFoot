@@ -887,8 +887,10 @@ fn titulos_internacionais_e_artilharia_pagam_premio() -> R {
             .get(&Categoria::Premiacao)
             .map_or(0, |m| m.0)
     };
+    // "lib" não está na tabela: vale o prêmio internacional; a Recopa tem o seu
     assert_eq!(premio(0), r.premio_titulo_internacional);
-    assert_eq!(premio(3), r.premio_titulo_internacional);
+    assert_eq!(premio(3), r.premio_titulo["recopa"]);
+    assert_ne!(r.premio_titulo["recopa"], r.premio_titulo_internacional);
     assert_eq!(premio(4), 0);
     assert_eq!(premio(6), r.premio_artilharia);
     // fora do dia seguinte à virada, nada

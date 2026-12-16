@@ -469,8 +469,9 @@ impl System for Financas {
     }
 }
 
-/// No dia seguinte à virada: o prêmio de cada título internacional (13.5) e o
-/// do artilheiro de cada competição (14.3) da temporada que acabou.
+/// No dia seguinte à virada: o prêmio de cada título com valor nas regras
+/// ([`premio_do_titulo`]; 13.5) e o do artilheiro de cada competição (14.3)
+/// da temporada que acabou.
 fn premios_da_virada(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) {
     let ontem = world.data.add_days(-1);
     let virou = matches!((world.calendario.virada, ontem), (Some(v), Ok(d))
@@ -481,16 +482,12 @@ fn premios_da_virada(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) 
     };
     let com_caixa = |k: &ClubId| world.gestao.financas.contains_key(k);
     for (&comp, c) in &h.summary.competitions {
-        let Some(campeao) = c.campeao.filter(com_caixa) else {
+        let (Some(campeao), Ok(d)) = (c.campeao.filter(com_caixa), world.competicoes.get(comp))
+        else {
             continue;
         };
-        if world
-            .competicoes
-            .get(comp)
-            .is_ok_and(|d| crate::competitions::season_rollover::internacional(world, &d.def))
-        {
-            let v = Money(r.premio_titulo_internacional);
-            out.extend(lancar(campeao, Categoria::Premiacao, v));
+        if let Some(v) = premio_do_titulo(world, r, &d.def) {
+            out.extend(lancar(campeao, Categoria::Premiacao, Money(v)));
         }
     }
     for p in world.premiacoes.do_ano(ano) {
@@ -500,6 +497,23 @@ fn premios_da_virada(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) 
             out.extend(lancar(k, Categoria::Premiacao, Money(r.premio_artilharia)));
         }
     }
+}
+
+/// O prêmio ao campeão de `def`: o da tabela `premio_titulo` pelo `id`
+/// lógico ou pelo próprio `id`; fora dela, o de título internacional.
+pub fn premio_do_titulo(
+    world: &World,
+    r: &RegrasFinancas,
+    def: &uaifoot_rules::CompetitionDef,
+) -> Option<i64> {
+    r.premio_titulo
+        .get(def.serie_id())
+        .or_else(|| r.premio_titulo.get(&def.id))
+        .copied()
+        .or_else(|| {
+            crate::competitions::season_rollover::internacional(world, def)
+                .then_some(r.premio_titulo_internacional)
+        })
 }
 
 fn mes(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) {

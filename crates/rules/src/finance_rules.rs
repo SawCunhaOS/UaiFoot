@@ -1,6 +1,8 @@
 //! Regras de finanças dos clubes (épico 10, FR-26): cotas, preços, salários,
 //! crise e empréstimo. O pack que não traz a seção usa o padrão.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// Valores por divisão (`1` = Série A ... `5` = só estadual), em centavos.
@@ -58,10 +60,19 @@ pub struct RegrasFinancas {
     /// Story 10.8: o valor de venda, em meses do salário do atleta.
     pub meses_salario_venda: u8,
     /// Story 13.5: prêmio ao campeão de um torneio internacional de clubes
-    /// (Libertadores, Sul-Americana, Recopa, Mundial).
-    // ponytail: um valor para todos os torneios; vira tabela por competição
-    // quando o pack real trouxer as cotas de cada um
+    /// que não está em `premio_titulo`.
     pub premio_titulo_internacional: i64,
+    /// Prêmio ao campeão de cada competição, pelo `id` lógico (a `serie` da
+    /// definição, ou o `id`). Competição fora da tabela: o internacional
+    /// recebe `premio_titulo_internacional` e o nacional, nada a mais que a
+    /// premiação por vitória.
+    ///
+    /// Origem do padrão: a proporção entre os prêmios de campeão de 2024
+    /// (CONMEBOL para Libertadores, Sul-Americana e Recopa; CBF para a Copa
+    /// do Brasil e o Brasileirão), em ordem de grandeza, ancorada nos R$ 25
+    /// mi da Libertadores que o jogo já pagava. O Mundial fica abaixo da
+    /// Libertadores porque o jogo é uma final curta, não o torneio de 2025.
+    pub premio_titulo: BTreeMap<String, i64>,
     /// Story 14.3: prêmio ao clube do artilheiro de cada competição.
     pub premio_artilharia: i64,
     /// Teto da dívida que rende juros, em meses da cota de TV da divisão: o
@@ -128,6 +139,17 @@ impl Default for RegrasFinancas {
             jovens_base: 3,
             meses_salario_venda: 24,
             premio_titulo_internacional: 25_000 * MIL,
+            premio_titulo: [
+                ("libertadores", 25_000 * MIL),
+                ("mundial-de-clubes", 20_000 * MIL),
+                ("copa-do-brasil", 15_000 * MIL),
+                ("serie-a", 9_000 * MIL),
+                ("sul-americana", 7_000 * MIL),
+                ("recopa", 2_500 * MIL),
+            ]
+            .into_iter()
+            .map(|(id, v)| (id.to_owned(), v))
+            .collect(),
             premio_artilharia: 300 * MIL,
             juros_teto_meses_tv: 3,
             emprestimo_ia_parcela_tv_bps: 2_500,
