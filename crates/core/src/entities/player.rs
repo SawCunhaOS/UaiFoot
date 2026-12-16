@@ -178,6 +178,15 @@ impl SeasonRatingStats {
         Some(((soma + n_u32 / 2) / n_u32).clamp(1, 20) as u8)
     }
 
+    /// Zera a conta da temporada na virada (story 10.10): o ganho por jogar
+    /// da virada seguinte olha só os jogos dela. Antes nada zerava e os jogos
+    /// e a média eram os da carreira. A forma e o histórico atravessam a
+    /// virada.
+    pub fn nova_temporada(&mut self) {
+        self.jogos_avaliados = 0;
+        self.soma_meias_estrelas = 0;
+    }
+
     /// Media da temporada em centesimos de ponto (`800` = `8,00`), ou `None` se
     /// houver menos de `min_jogos` jogos avaliados.
     pub fn media_centesimos(&self, min_jogos: u16) -> Option<u16> {
