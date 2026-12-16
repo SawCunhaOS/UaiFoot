@@ -20,6 +20,10 @@ struct Ui {
     g: Game,
     /// Itens urgentes respondidos na Caixa.
     answered: usize,
+    /// O assistente escolhe uma seleção-alvo (UJ-4).
+    alvo: bool,
+    /// `ate` anda um dia por clique ("+1 dia"), sem pular a véspera.
+    dia_a_dia: bool,
 }
 
 /// Clica no primeiro botao da tela cuja acao casa com o padrao.
@@ -60,6 +64,8 @@ impl Ui {
         Self {
             g: Game::new(),
             answered: 0,
+            alvo: false,
+            dia_a_dia: false,
         }
     }
 
@@ -139,6 +145,9 @@ impl Ui {
                 seeded = true;
             }
             self.g.wizard.focus = None;
+            if self.alvo && self.has(|a| matches!(a, Action::WizAlvo(Some(_)))) {
+                click!(self, Action::WizAlvo(Some(_)));
+            }
             if self.has(|a| matches!(a, Action::StartCareer)) {
                 break;
             }
@@ -287,6 +296,74 @@ impl Ui {
             Action::Tactic(TacticChangeDto::Postura {
                 posture: PostureDto::TudoAoAtaque
             })
+        );
+    }
+
+    /// O roteiro do mundo (o que nao e clique: reputacao, vaga, amistoso),
+    /// aplicado direto no estado, como em `tests/uj_core.rs`.
+    fn roteiro(&mut self, f: impl FnOnce(&uaifoot_core::World) -> Vec<uaifoot_core::Command>) {
+        let c = self.g.career.as_mut().expect("sem carreira aberta");
+        let mut st = c.session.sim_state().clone();
+        for cmd in f(&st.world) {
+            uaifoot_core::apply(&mut st.world, cmd).expect("roteiro");
+        }
+        c.session = uaifoot_engine::GameSession::from_sim_state(st);
+    }
+
+    /// Avança (jogos simulados, Caixa no padrão) ate `done` valer, no maximo
+    /// `n` paradas. O convite da selecao fica para o teste; a convocacao
+    /// so entra na conta depois que o teste convocou a primeira.
+    fn ate(&mut self, n: u32, what: &str, done: impl Fn(&Game) -> bool) {
+        use uaifoot_engine::views::inbox::InboxKindDto as K;
+        for _ in 0..n {
+            if done(&self.g) {
+                return;
+            }
+            if self.g.screen == Screen::PreMatch {
+                self.skip_match();
+                continue;
+            }
+            let urgente = self
+                .career()
+                .blocking()
+                .into_iter()
+                .find(|i| !matches!(i.kind, K::ConviteSelecao));
+            match urgente {
+                // outra data FIFA: confirma a lista do auxiliar na tela Seleção
+                Some(item) if matches!(item.kind, K::Convocacao) => {
+                    click!(self, Action::Go(Screen::National));
+                    click!(self, Action::CallupSend);
+                }
+                Some(item) => {
+                    if self.g.screen != Screen::Inbox {
+                        click!(self, Action::Go(Screen::Inbox));
+                    }
+                    let opt = item
+                        .actions
+                        .iter()
+                        .find(|a| a.is_default)
+                        .or(item.actions.first())
+                        .expect("item sem acao")
+                        .action_id;
+                    let id = item.item_id;
+                    click!(self, Action::Respond(i, o) if *i == id && *o == opt);
+                }
+                None => {
+                    if !self.has(|a| matches!(a, Action::ToggleAdvance)) {
+                        click!(self, Action::Go(Screen::Hub));
+                    }
+                    if self.dia_a_dia {
+                        click!(self, Action::StepDay);
+                        self.frame();
+                    } else {
+                        self.advance();
+                    }
+                }
+            }
+        }
+        panic!(
+            "{what}: nao chegou em {n} paradas (tela {:?})",
+            self.g.screen
         );
     }
 
@@ -470,19 +547,140 @@ fn uj3_diretoria_demite_e_chegam_novas_propostas() {
 
 // ---------------------------------------------------------------- UJ-4
 
-/// UJ-4 (8.10): seleção-alvo na ficha -> convite -> convocação em data FIFA
-/// -> auxiliar assume o clube no conflito.
+/// UJ-4 (8.10): seleção-alvo na ficha -> convite -> convocação própria na
+/// tela Seleção -> choque de agenda na data FIFA: o técnico escolhe a partida
+/// e o auxiliar assume o clube. A reputação e a vaga são o roteiro do mundo
+/// (como em `tests/uj_core.rs`); o resto é clique.
 #[test]
-#[ignore = "os botões já existem (frente L); falta escrever os cliques: seleção-alvo, convite, convocação e choque de agenda"]
 fn uj4_convite_da_selecao_e_dupla_funcao() {
+    use uaifoot_core::{
+        Command, DelegationReason, InboxKind, InboxStatus, OPCAO_ACEITAR, VacancyReason,
+    };
     let mut ui = Ui::new();
+    ui.alvo = true;
     ui.new_career(42, "UJ4");
-    // o assistente grava `selecao_alvo: None` (Wizard::ficha): sem o botao,
-    // o convite nao tem alvo e a tela Seleção nao convoca
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    let alvo = {
+        let w = &ui.career().session.sim_state().world;
+        let me = w.tecnico_do_usuario().expect("sem técnico");
+        w.tecnicos
+            .get(me)
+            .ok()
+            .and_then(|t| t.ficha.as_ref()?.selecao_alvo)
+    };
+    assert!(alvo.is_some(), "a ficha saiu sem a seleção-alvo");
+    click!(ui, Action::Go(Screen::National));
     assert!(
-        ui.g.wizard.ficha().selecao_alvo.is_some(),
-        "o assistente nao tem a seleção-alvo"
+        ui.career().national().is_ok(),
+        "a Seleção não mostra o caminho"
     );
+    // o mundo: a reputação sobe e a seleção mais fraca abre vaga
+    let clube = ui.career().my_club().expect("sem clube");
+    ui.roteiro(|w| {
+        let me = w.tecnico_do_usuario().expect("sem técnico");
+        let fraca = w
+            .selecoes
+            .iter()
+            .min_by_key(|(_, n)| n.forca)
+            .map(|(id, _)| id)
+            .expect("sem seleções");
+        vec![
+            Command::DeltaReputacaoTecnico {
+                coach: me,
+                delta: 2_000,
+            },
+            Command::AbrirVagaSelecao {
+                nacao: fraca,
+                motivo: VacancyReason::FimDeCiclo,
+            },
+        ]
+    });
+    // o convite chega na Caixa e o técnico aceita
+    let pendente = |g: &Game, k: InboxKind| {
+        g.career.as_ref().and_then(|c| {
+            let w = &c.session.sim_state().world;
+            w.inbox
+                .iter()
+                .find(|(_, i)| i.tipo == k && i.estado == InboxStatus::Pendente)
+                .map(|(id, _)| id.0)
+        })
+    };
+    click!(ui, Action::Go(Screen::Hub));
+    ui.ate(60, "convite", |g| {
+        pendente(g, InboxKind::ConviteSelecao).is_some()
+    });
+    let convite = pendente(&ui.g, InboxKind::ConviteSelecao).expect("convite");
+    click!(ui, Action::Go(Screen::Inbox));
+    let aceitar = OPCAO_ACEITAR.0;
+    click!(ui, Action::Respond(i, o) if *i == convite && *o == aceitar);
+    ui.ate(10, "contrato da seleção", |g| {
+        g.career.as_ref().is_some_and(|c| c.my_nation().is_some())
+    });
+    let nacao = ui.career().my_nation().expect("sem seleção");
+    // a data FIFA: a convocação própria na tela Seleção (tira o último da
+    // sugestão do auxiliar e confirma)
+    ui.ate(200, "prazo de convocação", |g| {
+        g.career.as_ref().is_some_and(|c| c.callup_open())
+    });
+    click!(ui, Action::Go(Screen::National));
+    let fora = *ui.career().callup_suggestion().last().expect("lista vazia");
+    click!(ui, Action::CallupToggle(x) if *x == fora);
+    click!(ui, Action::CallupSend);
+    // dia a dia daqui em diante: o choque precisa ser visto na véspera
+    ui.dia_a_dia = true;
+    ui.ate(5, "convocação gravada", |g| {
+        g.career.as_ref().is_some_and(|c| {
+            let w = &c.session.sim_state().world;
+            w.convocacoes.iter().any(|k| k.nation == nacao)
+        })
+    });
+    let w = &ui.career().session.sim_state().world;
+    let lista = &w
+        .convocacoes
+        .iter()
+        .find(|k| k.nation == nacao)
+        .expect("convocação")
+        .players;
+    assert!(!lista.is_empty() && !lista.iter().any(|p| p.0 == fora));
+    // a data FIFA cai no dia de um jogo do clube: na véspera a tela Seleção
+    // mostra o choque
+    ui.ate(200, "choque de agenda", |g| {
+        g.career
+            .as_ref()
+            .is_some_and(|c| c.clash().is_some_and(|x| x.0 == "Amanhã"))
+    });
+    click!(ui, Action::Go(Screen::National));
+    let (_, (jogo_clube, _), (jogo_selecao, _), _) = ui.career().clash().expect("choque");
+    click!(ui, Action::ChooseMatch(m) if *m == jogo_clube);
+    click!(ui, Action::ChooseMatch(m) if *m == jogo_selecao);
+    let dia = ui
+        .career()
+        .session
+        .sim_state()
+        .world
+        .data
+        .add_days(1)
+        .expect("data");
+    ui.ate(10, "auxiliar no clube", |g| {
+        g.career.as_ref().is_some_and(|c| {
+            let w = &c.session.sim_state().world;
+            w.delegacoes.ativas.iter().any(|(d, x)| {
+                *d == dia && x.clube == clube && x.motivo == DelegationReason::ConflitoDeAgenda
+            })
+        })
+    });
+    // e as duas partidas acontecem no dia
+    ui.ate(20, "dia do choque", |g| {
+        g.career
+            .as_ref()
+            .is_some_and(|c| c.session.sim_state().world.data > dia)
+    });
+    let w = &ui.career().session.sim_state().world;
+    for m in [jogo_clube, jogo_selecao] {
+        let f = w.partidas.get(uaifoot_engine::MatchId(m)).expect("partida");
+        assert!(f.resultado.is_some(), "partida {m} sem resultado");
+    }
 }
 
 // ---------------------------------------------------------------- UJ-5
