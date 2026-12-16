@@ -21,7 +21,7 @@ use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::picking::events::PointerClick;
 use bevy::prelude::*;
 use bevy::window::WindowResolution;
-use uaifoot_engine::dto::{AdvanceTransitionDto, TacticChangeDto, UserCommandDto};
+use uaifoot_engine::dto::{AdvanceTransitionDto, MoneyCents, TacticChangeDto, UserCommandDto};
 use uaifoot_engine::{
     AtributosTecnico, FichaDto, FormationId, Licenca, Money, NationId, NivelPassado, PassadoAtleta,
     PlayStyle, Position, Posture, Prelecao, Pretensoes,
@@ -80,6 +80,11 @@ pub enum Action {
     Accept(u32),
     /// Abre o dialogo que confirma a proposta.
     AskAccept(u32),
+    /// FR-3: pede à diretoria o teto que ela costuma ceder (salário +15%,
+    /// verba +25%, mesma duração); a resposta chega no próximo dia.
+    Negotiate(u32),
+    /// FR-3: recusa a proposta.
+    Refuse(u32),
     /// Fecha dialogo ou aviso de erro.
     Dismiss,
     /// Aba da Caixa: 0 todas, 1 pendentes, 2 urgentes.
@@ -1173,6 +1178,30 @@ impl Game {
                 self.auto = r.is_ok();
                 self.done(r, "Proposta aceita: a posse sai no próximo dia.");
             }
+            Action::Negotiate(item_id) => {
+                let Some(c) = &mut self.career else { return };
+                let Some(o) = c.offers().offers.into_iter().find(|o| o.item_id == item_id) else {
+                    return;
+                };
+                let r = c.command(UserCommandDto::NegociarProposta {
+                    item_id,
+                    salario: MoneyCents(o.salary.0.saturating_add(o.salary.0 * 15 / 100)),
+                    duracao_anos: o.duration_years,
+                    orcamento: MoneyCents(
+                        o.transfer_budget.0.saturating_add(o.transfer_budget.0 / 4),
+                    ),
+                });
+                // a resposta da diretoria sai quando o dia rodar
+                self.auto = r.is_ok();
+                self.done(
+                    r,
+                    "Pedido de salário +15% e verba +25% enviado: a diretoria responde no próximo dia.",
+                );
+            }
+            Action::Refuse(item_id) => self.cmd(
+                UserCommandDto::RecusarProposta { item_id },
+                "Proposta recusada.",
+            ),
             Action::ToggleAdvance => {
                 self.auto = !self.auto;
                 if self.auto {

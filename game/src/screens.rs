@@ -2076,7 +2076,7 @@ fn offers(p: P, g: &Game, f: &Fonts) {
         body(
             p,
             f,
-            "Proposta aceita. A posse acontece quando o dia virar.",
+            "Resposta enviada. A posse (ou a resposta da diretoria) sai quando o dia virar.",
         );
         return;
     }
@@ -2129,6 +2129,9 @@ fn offers(p: P, g: &Game, f: &Fonts) {
                         label(p, f, division_of(offer.division, &pais));
                     });
                 });
+                if offer.round > 0 {
+                    pill(p, f, "Contraproposta da diretoria", ui::INFO());
+                }
                 kv(
                     p,
                     f,
@@ -2153,6 +2156,27 @@ fn offers(p: P, g: &Game, f: &Fonts) {
                     Action::AskAccept(offer.item_id),
                     key,
                 );
+                p.spawn(row(8)).with_children(|p| {
+                    if offer.negotiable {
+                        let id = offer.item_id;
+                        button(
+                            p,
+                            f,
+                            Kind::Secondary,
+                            "Negociar",
+                            Action::Negotiate(id),
+                            None,
+                        );
+                    }
+                    button(
+                        p,
+                        f,
+                        Kind::Ghost,
+                        "Recusar",
+                        Action::Refuse(offer.item_id),
+                        None,
+                    );
+                });
             });
         }
     });

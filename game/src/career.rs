@@ -1279,6 +1279,40 @@ mod side_tests {
         Ok(())
     }
 
+    /// FR-3: negociar troca a proposta por uma contraproposta do mesmo clube
+    /// no dia seguinte; recusar a tira da mesa.
+    #[test]
+    fn negociar_e_recusar_proposta() -> Res<()> {
+        let mut c = Career::new(11, "Teste")?;
+        for _ in 0..30 {
+            if c.advance_day()? == Stop::Offers {
+                break;
+            }
+        }
+        let ofertas = c.offers().offers;
+        assert!(ofertas.len() >= 2, "{} proposta(s)", ofertas.len());
+        let (a, b) = (&ofertas[0], &ofertas[1]);
+        assert!(a.negotiable);
+        c.command(UserCommandDto::RecusarProposta { item_id: b.item_id })?;
+        c.command(UserCommandDto::NegociarProposta {
+            item_id: a.item_id,
+            salario: uaifoot_engine::dto::MoneyCents(a.salary.0 * 115 / 100),
+            duracao_anos: a.duration_years,
+            orcamento: a.transfer_budget,
+        })?;
+        assert!(c.offers().pending_response);
+        assert!(!c.offers().offers.iter().any(|o| o.item_id == b.item_id));
+        c.advance_day()?;
+        let contra = c
+            .offers()
+            .offers
+            .into_iter()
+            .find(|o| o.club.id == a.club.id && o.round == 1)
+            .ok_or("sem contraproposta")?;
+        assert!(contra.salary.0 > a.salary.0);
+        Ok(())
+    }
+
     /// A ficha do assistente chega inteira ao motor: com a seleção-alvo, a
     /// tela Seleção tem o caminho (UJ-4).
     #[test]
