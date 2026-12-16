@@ -376,6 +376,11 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 54 (story 10.10, frente R): `regen_inicio_pct` e `regen_potencial`
+/// em `RegrasEstadio` e `ia_faixa_acima` em `RegrasMercado`, que calibram o
+/// nivel das ligas em 20 temporadas; o dourado e o hash da sessao com virada
+/// foram regenerados de proposito.
+///
 /// Versao 53 (frente L, junto com a v51 e a v52): `Gestao::treino_delegado` (FR-56, o treino
 /// planejado pelo auxiliar) e o pedido `PedidoClube::DelegarTreino`; o dourado
 /// e o hash da sessao com virada foram regenerados de proposito.

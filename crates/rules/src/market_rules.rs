@@ -43,6 +43,11 @@ pub struct RegrasMercado {
     pub elenco_minimo: u8,
     pub elenco_ideal: u8,
     pub elenco_maximo: u8,
+    /// Story 10.10: a IA busca reforço com força até a média do elenco mais
+    /// isto (o piso é a média menos 2, ou menos 10 para o livre). Com 8 cada
+    /// reforço puxava o elenco para cima, e a divisão 5, que leva os reservas
+    /// e os dispensados das de cima, passava 2 pontos da faixa do nível.
+    pub ia_faixa_acima: u8,
     /// Idade a partir da qual a IA não renova quem rende pouco.
     pub idade_veterano: u8,
     /// Satisfação inicial e limiares dos pedidos (`0..=100`).
@@ -95,6 +100,7 @@ impl Default for RegrasMercado {
             elenco_minimo: 20,
             elenco_ideal: 26,
             elenco_maximo: 34,
+            ia_faixa_acima: 2,
             idade_veterano: 33,
             satisfacao_inicial: 70,
             satisfacao_pedido: 35,

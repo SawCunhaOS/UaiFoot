@@ -329,8 +329,14 @@ fn treinar(
     }
 }
 
+/// Até esta idade o treino soma ao ano (story 10.10): depois o atleta já
+/// formado só mantém. Antes todo o elenco subia +1 por grupo ao ano até o
+/// potencial, e o nível das divisões crescia sem parar.
+pub const IDADE_MAX_BONUS: u8 = 23;
+
 /// Os atributos de `p` com o bônus do treino da temporada: +1 em cada grupo
-/// que juntou [`PONTOS_POR_EVOLUCAO`], sem passar do potencial.
+/// que juntou [`PONTOS_POR_EVOLUCAO`], sem passar do potencial, até os
+/// [`IDADE_MAX_BONUS`] anos.
 pub fn bonus_de_treino(
     world: &World,
     id: PlayerId,
@@ -340,7 +346,7 @@ pub fn bonus_de_treino(
     let Some(t) = world.gestao.treino_pontos.get(&id) else {
         return a;
     };
-    if t.temporada != world.season {
+    if t.temporada != world.season || p.idade_em(world.data) > IDADE_MAX_BONUS {
         return a;
     }
     let teto = p.potencial.max(1);
@@ -555,9 +561,15 @@ mod tests {
         assert_eq!(a, p.atributos);
         let mut jovem = p.clone();
         jovem.potencial = 90;
+        jovem.nascimento = Date::new(w.data.year() - 20, 1, 1)?;
         let a = bonus_de_treino(&w, PlayerId(0), &jovem, p.atributos);
         assert_eq!(a.fisicos.velocidade, 61);
         assert_eq!(a.tecnicos.passe, 60);
+        // o formado só mantém
+        let mut formado = jovem.clone();
+        formado.nascimento = Date::new(w.data.year() - 27, 1, 1)?;
+        let a = bonus_de_treino(&w, PlayerId(0), &formado, p.atributos);
+        assert_eq!(a, p.atributos);
         Ok(())
     }
 
