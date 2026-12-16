@@ -617,6 +617,14 @@ fn importa_valida_e_aplica_patch() -> Result<()> {
         "{licenca:?}"
     );
     ensure!(pack.competicoes["bra-div-2"].divisao == Some(2));
+    // regra do usuario (16/12/2026): o nacional do Brasil sai "Brasileiro",
+    // nunca o nome do pais que a base traz, e o relatorio avisa a correcao
+    ensure!(pack.competicoes["bra-div-1"].nome == "Brasileiro Série A");
+    ensure!(pack.competicoes["bra-div-2"].nome == "Brasileiro Série B");
+    ensure!(
+        out.contains("nome do campeonato nacional corrigido"),
+        "{out}"
+    );
     // I10: sem PNG na base, escudo e camisa padrao sao gerados
     ensure!(pack.escudo("bra1").is_some() && pack.camisa("bra1", 1).is_some());
 

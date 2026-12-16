@@ -433,11 +433,17 @@ pub fn convert_to_pack(
                 None => (0, 0),
             };
             let fases = national(comp_id, *n, liga, sobem, descem, &mut simplified);
-            let nome = format!(
-                "{} - {}",
-                liga.nome,
-                nome_da_divisao(&liga.nome_divisao, liga.divisao)
+            let pais = dataset.countries.get(&pais_id);
+            let (nome, aviso) = nome_nacional(
+                pais.map_or("", |c| c.code.as_str()),
+                pais.map_or("", |c| c.nome.as_str()),
+                &liga.nome,
+                &nome_da_divisao(&liga.nome_divisao, liga.divisao),
+                liga.divisao,
             );
+            if let Some(aviso) = aviso {
+                note_simplified(&mut simplified, comp_id, aviso);
+            }
             let participantes = idxs.iter().map(|&i| club_ids[i].clone()).collect();
             let mut comp = definicao(comp_id, nome, base_year, participantes, fases);
             comp.var_disponivel = liga.divisao == 1;
@@ -617,6 +623,63 @@ const CONFEDERACOES: [(Confederation, &str); 6] = [
         "FIJ ICO ISA NOZ PNG SAM TTI TON VAN MIC IMA NAU PLU KIR TUV SME NCA",
     ),
 ];
+
+fn note_simplified(out: &mut Simplified, comp: &str, why: String) {
+    out.entry(why).or_default().push(comp.to_owned());
+}
+
+/// O nome de uma liga nacional no pack (regra do usuario, 16/12/2026): no
+/// Brasil, "Brasileiro Série X"; nos outros paises, o nome do campeonato e
+/// nunca so o do pais. `liga` vazio = a base so traz o nome da divisao. Com o
+/// nome, o aviso para o relatorio de importacao quando o da base veio errado
+/// (e foi corrigido) ou quando so ha o do pais.
+fn nome_nacional(
+    code: &str,
+    pais: &str,
+    liga: &str,
+    divisao: &str,
+    numero: i32,
+) -> (String, Option<String>) {
+    let liga = liga.trim();
+    let original = if liga.is_empty() {
+        divisao.to_owned()
+    } else {
+        format!("{liga} - {divisao}")
+    };
+    if code == "BRA" {
+        let serie = divisao
+            .find("Série ")
+            .map(|i| divisao[i..].to_owned())
+            .or_else(|| {
+                let letra = ["A", "B", "C", "D"].get(usize::try_from(numero - 1).ok()?)?;
+                Some(format!("Série {letra}"))
+            })
+            .unwrap_or_else(|| divisao.to_owned());
+        let nome = format!("Brasileiro {serie}");
+        let certo = liga.starts_with("Brasileiro") || liga.starts_with("Campeonato Brasileiro");
+        let aviso = (!certo)
+            .then(|| format!("nome do campeonato nacional corrigido: {original:?} -> {nome:?}"));
+        return (nome, aviso);
+    }
+    let so_o_pais = liga.is_empty() || liga.eq_ignore_ascii_case(pais.trim());
+    // "1ª Divisão", "Divisao 2": o numero da divisao, nao o nome da liga
+    let generica = divisao.to_lowercase().contains("divis");
+    match (so_o_pais, generica) {
+        (false, _) => (original, None),
+        (true, false) => {
+            let aviso = (!liga.is_empty()).then(|| {
+                format!("nome do campeonato nacional corrigido: {original:?} -> {divisao:?}")
+            });
+            (divisao.to_owned(), aviso)
+        }
+        // sem o nome do campeonato na base: fica o do pais, com o aviso
+        (true, true) => {
+            let nome = format!("{pais} - {divisao}");
+            let aviso = format!("campeonato nacional sem nome na base: {nome:?}");
+            (nome, Some(aviso))
+        }
+    }
+}
 
 /// O nome da divisao no pack: o `nomeDivisao` do `.cfg` ou, quando ele falta
 /// ou e so o numero ("1º Divisão", "2° DIvisão", "4ª divisão"), "Nª Divisão",
@@ -1438,6 +1501,38 @@ mod importer_tests {
     }
 
     /// Nome generico vira "Nª Divisão"; nome proprio fica.
+    #[test]
+    fn nome_do_brasileiro_sai_certo_e_avisa_o_errado() {
+        let (nome, aviso) = nome_nacional("BRA", "Brasil", "Brasil", "Série A", 1);
+        assert_eq!(nome, "Brasileiro Série A");
+        assert!(aviso.is_some_and(|a| a.contains("\"Brasil - Série A\"")));
+        let (nome, aviso) = nome_nacional("BRA", "Brasil", "Liga Brasil", "2ª Divisão", 2);
+        assert_eq!(
+            (nome.as_str(), aviso.is_some()),
+            ("Brasileiro Série B", true)
+        );
+        let (nome, aviso) = nome_nacional("BRA", "Brasil", "Brasileirão", "Série C", 3);
+        assert_eq!(
+            (nome.as_str(), aviso.is_some()),
+            ("Brasileiro Série C", true)
+        );
+        let (nome, aviso) = nome_nacional("BRA", "Brasil", "Brasileiro", "Série D", 4);
+        assert_eq!((nome.as_str(), aviso), ("Brasileiro Série D", None));
+    }
+
+    #[test]
+    fn liga_estrangeira_usa_o_nome_do_campeonato_e_nao_o_do_pais() {
+        let (nome, aviso) = nome_nacional("ALE", "Alemanha", "Alemanha", "Bundesliga", 1);
+        assert_eq!((nome.as_str(), aviso.is_some()), ("Bundesliga", true));
+        let (nome, aviso) = nome_nacional("ALE", "Alemanha", "", "Bundesliga", 1);
+        assert_eq!((nome.as_str(), aviso), ("Bundesliga", None));
+        let (nome, aviso) = nome_nacional("ING", "Inglaterra", "Premier", "1ª Divisão", 1);
+        assert_eq!((nome.as_str(), aviso), ("Premier - 1ª Divisão", None));
+        // sem o nome do campeonato na base: fica o do pais, mas o relatorio avisa
+        let (_, aviso) = nome_nacional("SMR", "San Marino", "San Marino", "1ª Divisão", 1);
+        assert!(aviso.is_some());
+    }
+
     #[test]
     fn nomes_das_divisoes() {
         assert_eq!(nome_da_divisao("1º Divisão", 1), "1ª Divisão");
