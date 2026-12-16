@@ -1473,14 +1473,51 @@ pub fn day_log(c: &Career, day: uaifoot_engine::Date) -> crate::DayLog {
         lines.push((tag, format!("{title}. {text}")));
     }
     crate::DayLog {
-        date: fmt_date(&d.date),
+        date: short_date(&d.date),
+        weekday: weekday(day, true),
         lines,
     }
 }
 
-/// O modal "Avançando…": os ultimos dias, do mais novo, e o botao de parar.
+/// O dia da semana de `d`, curto ("Sex") ou inteiro ("Sexta-feira").
+pub fn weekday(d: uaifoot_engine::Date, short: bool) -> &'static str {
+    use uaifoot_core::Weekday as W;
+    match (d.weekday(), short) {
+        (W::Segunda, true) => tr!("Seg"),
+        (W::Terca, true) => tr!("Ter"),
+        (W::Quarta, true) => tr!("Qua"),
+        (W::Quinta, true) => tr!("Qui"),
+        (W::Sexta, true) => tr!("Sex"),
+        (W::Sabado, true) => tr!("Sáb"),
+        (W::Domingo, true) => tr!("Dom"),
+        (W::Segunda, false) => tr!("Segunda-feira"),
+        (W::Terca, false) => tr!("Terça-feira"),
+        (W::Quarta, false) => tr!("Quarta-feira"),
+        (W::Quinta, false) => tr!("Quinta-feira"),
+        (W::Sexta, false) => tr!("Sexta-feira"),
+        (W::Sabado, false) => tr!("Sábado"),
+        (W::Domingo, false) => tr!("Domingo"),
+    }
+}
+
+/// Quantos dias faltam para o proximo jogo do clube (`None` sem jogo marcado).
+fn days_to_match(c: &Career) -> Option<i32> {
+    let m = c.home().next_match?;
+    let mut it = m.date.split('-').map(|x| x.parse::<i32>().ok());
+    let (y, mo, d) = (it.next()??, it.next()??, it.next()??);
+    let date = uaifoot_engine::Date::new(y, u8::try_from(mo).ok()?, u8::try_from(d).ok()?).ok()?;
+    Some(date.days_since(c.today()).max(0))
+}
+
+/// O modal "Avançando…" (tela 24, E8): a data de hoje, quanto falta para o
+/// jogo, os ultimos dias do mais novo e o resumo; "Parar" e "Ir para o jogo"
+/// enquanto corre, "Fechar" e "Ir para o jogo" quando para. Clicar fora nao
+/// fecha: so a confirmacao.
 fn advancing_overlay(p: P, g: &Game, f: &Fonts, a: &crate::Advancing) {
-    const SHOWN: usize = 6;
+    const SHOWN: usize = 5;
+    // linhas por dia; o resto fica no Feed
+    const DAY_LINES: usize = 3;
+    let Some(c) = &g.career else { return };
     p.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -1490,84 +1527,205 @@ fn advancing_overlay(p: P, g: &Game, f: &Fonts, a: &crate::Advancing) {
             align_items: AlignItems::Center,
             ..default()
         },
-        BackgroundColor(Color::BLACK.with_alpha(0.55)),
+        BackgroundColor(Color::BLACK.with_alpha(0.65)),
         GlobalZIndex(15),
-        // clicar fora fecha (e para): o modal nunca segura o jogo
-        Action::Dismiss,
+        Action::Noop,
     ))
     .with_children(|p| {
         sized_card(
             p,
             Node {
-                width: px(600),
-                max_height: Val::Percent(86.0),
+                width: px(if g.phone { 340 } else { 640 }),
+                max_width: Val::Percent(96.0),
+                min_height: px(if g.phone { 0 } else { 520 }),
+                max_height: Val::Percent(90.0),
+                padding: UiRect::all(px(26)),
+                row_gap: px(14),
                 overflow: Overflow::clip(),
                 ..card_node()
             },
         )
-        .insert(Action::Noop)
+        .insert((Action::Noop, modal_shadow()))
         .with_children(|p| {
             p.spawn(spaced(12)).with_children(|p| {
-                let title = if a.closing.is_some() {
-                    tr!("Avanço parado")
+                let t = if a.stopped {
+                    tr!("AVANÇO PARADO")
                 } else {
-                    tr!("Avançando…")
+                    tr!("AVANÇANDO")
                 };
-                heading(p, f, title);
-                if let Some(c) = &g.career {
-                    txt(p, &f.mono, 16.0, ui::ACCENT(), c.date());
+                txt(p, &f.bold, 12.0, ui::ACCENT(), t);
+                let names = [
+                    tr!("Lento"),
+                    tr!("Normal"),
+                    tr!("Rápido"),
+                    tr!("Instantâneo"),
+                ];
+                let i = crate::career::Ritmo::ALL
+                    .iter()
+                    .position(|r| *r == g.prefs.ritmo)
+                    .unwrap_or(1);
+                txt(
+                    p,
+                    &f.regular,
+                    13.0,
+                    ui::MUTED(),
+                    trf!("Ritmo: {}", names[i]),
+                );
+            });
+            p.spawn(Node {
+                align_items: AlignItems::End,
+                flex_wrap: FlexWrap::Wrap,
+                row_gap: px(8),
+                ..spaced(12)
+            })
+            .with_children(|p| {
+                let today = c.today();
+                let d = format!(
+                    "{}, {:02}/{:02}",
+                    weekday(today, false),
+                    today.day(),
+                    today.month()
+                );
+                txt(p, &f.display, 30.0, ui::TEXT(), d);
+                if let Some(n) = days_to_match(c) {
+                    p.spawn(Node {
+                        width: px(200),
+                        align_items: AlignItems::End,
+                        ..col(6)
+                    })
+                    .with_children(|p| {
+                        let t = match n {
+                            0 => tr!("hoje tem jogo").to_owned(),
+                            1 => tr!("falta 1 dia para o jogo").to_owned(),
+                            _ => trf!("faltam {} dias para o jogo", n),
+                        };
+                        txt(p, &f.regular, 12.0, ui::MUTED(), t);
+                        // quanto do caminho ate o jogo ja passou neste avanco
+                        let done = a.days.len() as f32;
+                        let frac = done / (done + n as f32).max(1.0);
+                        ui::meter(p, (frac * 100.0) as u8, ui::ACCENT());
+                    });
                 }
             });
-            if a.days.is_empty() {
-                label(p, f, tr!("Simulando o dia…"));
-            }
-            for d in a.days.iter().rev().take(SHOWN) {
-                p.spawn(col(4)).with_children(|p| {
-                    txt(p, &f.bold, 14.0, ui::MUTED(), d.date.clone());
-                    if d.lines.is_empty() {
-                        label(p, f, tr!("Dia tranquilo, nada de novo."));
-                    }
-                    for (tag, t) in &d.lines {
-                        p.spawn(row(8)).with_children(|p| {
-                            // as tags ja vem traduzidas
-                            let is = |keys: &[&str]| keys.contains(tag);
-                            let color = if is(&[tr!("Seu jogo"), tr!("Proposta")]) {
-                                ui::ACCENT()
-                            } else if is(&[tr!("Lesão"), tr!("Expulsão"), tr!("Técnicos")]) {
-                                ui::DANGER()
-                            } else if is(&[tr!("Caixa")]) {
-                                ui::WARN()
-                            } else {
-                                ui::INFO()
-                            };
-                            pill(p, f, *tag, color);
-                            txt(p, &f.regular, 14.0, ui::TEXT(), t.clone());
-                        });
-                    }
-                });
-            }
+            // os dias encolhem e cortam; o rodape com os botoes fica sempre a vista
             p.spawn(Node {
-                justify_content: JustifyContent::End,
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                min_height: px(0),
+                overflow: Overflow::clip(),
+                ..col(0)
+            })
+            .with_children(|p| {
+                if a.days.is_empty() {
+                    label(p, f, tr!("Simulando o dia…"));
+                }
+                for d in a.days.iter().rev().take(SHOWN) {
+                    p.spawn((
+                        Node {
+                            width: Val::Percent(100.0),
+                            padding: UiRect::vertical(px(12)),
+                            border: UiRect::bottom(px(1)),
+                            align_items: AlignItems::Start,
+                            ..row(14)
+                        },
+                        BorderColor::all(ui::BORDER()),
+                    ))
+                    .with_children(|p| {
+                        p.spawn(Node {
+                            width: px(50),
+                            flex_shrink: 0.0,
+                            ..col(0)
+                        })
+                        .with_children(|p| {
+                            txt(p, &f.bold, 15.0, ui::TEXT(), d.date.clone());
+                            txt(p, &f.regular, 12.0, ui::MUTED(), d.weekday);
+                        });
+                        p.spawn(Node {
+                            flex_grow: 1.0,
+                            flex_shrink: 1.0,
+                            ..col(6)
+                        })
+                        .with_children(|p| {
+                            if d.lines.is_empty() {
+                                label(p, f, tr!("Dia tranquilo, nada de novo."));
+                            }
+                            for (tag, t) in d.lines.iter().take(DAY_LINES) {
+                                p.spawn(row(8)).with_children(|p| {
+                                    pill(p, f, *tag, day_tag_color(tag));
+                                    txt(p, &f.regular, 14.0, ui::TEXT(), t.clone());
+                                });
+                            }
+                            if d.lines.len() > DAY_LINES {
+                                let more = d.lines.len() - DAY_LINES;
+                                label(p, f, trf!("e mais {} no Feed", more));
+                            }
+                        });
+                    });
+                }
+            });
+            p.spawn(Node {
+                width: Val::Percent(100.0),
+                flex_wrap: FlexWrap::Wrap,
+                flex_shrink: 0.0,
+                row_gap: px(8),
                 ..row(10)
             })
             .with_children(|p| {
-                if g.auto {
-                    let space = Some((KeyCode::Space, tr!("Espaço")));
-                    button(
-                        p,
-                        f,
-                        Kind::Primary,
-                        tr!("Parar"),
-                        Action::ToggleAdvance,
-                        space,
-                    );
+                p.spawn(Node {
+                    flex_grow: 1.0,
+                    ..default()
+                })
+                .with_children(|p| {
+                    txt(p, &f.regular, 13.0, ui::MUTED(), advance_summary(a));
+                });
+                let esc = Some((KeyCode::Escape, tr!("Esc")));
+                if a.stopped {
+                    button(p, f, Kind::Ghost, tr!("Fechar"), Action::Dismiss, esc);
                 } else {
-                    let esc = Some((KeyCode::Escape, tr!("Esc")));
-                    button(p, f, Kind::Secondary, tr!("Fechar"), Action::Dismiss, esc);
+                    button(p, f, Kind::Ghost, tr!("Parar"), Action::ToggleAdvance, esc);
+                }
+                if a.arrived || (!a.stopped && days_to_match(c).is_some()) {
+                    let enter = Some((KeyCode::Enter, tr!("Enter")));
+                    let t = tr!("Ir para o jogo");
+                    button(p, f, Kind::Primary, t, Action::AdvanceGo, enter);
                 }
             });
         });
     });
+}
+
+/// A cor da etiqueta de um dia do avanco (as tags ja vem traduzidas).
+fn day_tag_color(tag: &str) -> Color {
+    let is = |keys: &[&str]| keys.contains(&tag);
+    if is(&[tr!("Seu jogo"), tr!("Proposta")]) {
+        ui::ACCENT()
+    } else if is(&[tr!("Lesão"), tr!("Expulsão"), tr!("Técnicos")]) {
+        ui::DANGER()
+    } else if is(&[tr!("Caixa")]) {
+        ui::WARN()
+    } else {
+        ui::INFO()
+    }
+}
+
+/// "Resumo: N dias · 2 Seu jogo · 1 Lesão": o que os dias do avanco
+/// trouxeram, contado por etiqueta.
+fn advance_summary(a: &crate::Advancing) -> String {
+    let mut counts: Vec<(&str, usize)> = Vec::new();
+    for (tag, _) in a.days.iter().flat_map(|d| &d.lines) {
+        match counts.iter_mut().find(|(t, _)| t == tag) {
+            Some((_, n)) => *n += 1,
+            None => counts.push((tag, 1)),
+        }
+    }
+    let mut parts = vec![trf!("{} dia(s)", a.days.len())];
+    parts.extend(counts.iter().take(4).map(|(t, n)| format!("{n} {t}")));
+    trf!("Resumo: {}", parts.join(" · "))
+}
+
+/// A sombra dos modais (D8: o nivel mais alto de elevacao).
+pub fn modal_shadow() -> BoxShadow {
+    BoxShadow::new(Color::BLACK.with_alpha(0.45), px(0), px(10), px(0), px(30))
 }
 
 /// `(dd/mm, etiqueta, texto)`: seus resultados e os fatos do mundo, do mais novo.

@@ -238,6 +238,8 @@ pub enum Action {
     ChooseClub(u32),
     /// Celular: abre ou fecha o menu completo (a barra de baixo so tem 5 telas).
     Menu,
+    /// Modal de avanco (E8): "Ir para o jogo".
+    AdvanceGo,
     /// Épico 11: pedido ao mercado.
     Mercado(uaifoot_core::mercado::PedidoMercado),
     /// Story 19.2: marca ou desmarca um candidato da peneira.
@@ -530,24 +532,47 @@ impl LiveState {
 
 /// Um dia no modal "Avançando…": `(etiqueta, texto)` do que aconteceu.
 pub struct DayLog {
+    /// "dd/mm" e o dia da semana curto ("Sex").
     pub date: String,
+    pub weekday: &'static str,
     pub lines: Vec<(&'static str, String)>,
 }
 
-/// O modal "Avançando…" (FR-19): o resumo de cada dia que passou.
+impl DayLog {
+    /// Quanto o dia fica no modal no ritmo Normal (5.2, decisao 3): 1,0 s com
+    /// resultados (rodada), 0,6 s com outro evento do clube, 0,25 s se nada.
+    fn secs(&self) -> f32 {
+        let round = [tr!("Seu jogo"), tr!("Resultado")];
+        if self.lines.iter().any(|(t, _)| round.contains(t)) {
+            1.0
+        } else if self.lines.is_empty() {
+            0.25
+        } else {
+            0.6
+        }
+    }
+}
+
+/// O modal "Avançando…" (FR-19, E8): um dia por vez no ritmo das
+/// Configuracoes; so fecha quando o jogador confirma.
 #[derive(Default)]
 pub struct Advancing {
     /// Do mais antigo ao mais novo; so os ultimos [`ADV_DAYS`].
     pub days: Vec<DayLog>,
-    /// Segundos ate fechar sozinho, depois que o avanco parou.
-    pub closing: Option<f32>,
+    /// O avanco parou (pedido, evento que interrompe ou dia de jogo): o modal
+    /// espera "Fechar" ou "Ir para o jogo".
+    pub stopped: bool,
+    /// Parou porque chegou o dia do jogo.
+    pub arrived: bool,
+    /// "Ir para o jogo" no meio do avanco: os dias que faltam correm sem ritmo.
+    pub rush: bool,
+    /// Segundos ate o proximo dia.
+    pub wait: f32,
 }
 
 const ADV_DAYS: usize = 30;
 /// Quanto o toast de sucesso fica na tela (prancha 40: 5 s).
 const TOAST_SECS: f32 = 5.0;
-/// Quanto o modal fica na tela depois que o avanco para.
-const ADV_LINGER: f32 = 1.2;
 
 #[derive(Resource)]
 pub struct Game {
@@ -822,6 +847,15 @@ impl Game {
             }
             Stop::PreMatch => {
                 self.live = LiveState::new(self.prefs.speed);
+                // E8: o avanco chegou no dia do jogo e espera o "Ir para o jogo"
+                if let Some(a) = &mut self.advancing
+                    && !a.rush
+                {
+                    self.auto = false;
+                    a.stopped = true;
+                    a.arrived = true;
+                    return;
+                }
                 Screen::PreMatch
             }
             Stop::Offers => Screen::Offers,
@@ -838,7 +872,10 @@ impl Game {
     /// Abre o modal "Avançando…" (ou o mantem, se ja aberto) e vai ao Início.
     fn open_advance(&mut self) {
         match &mut self.advancing {
-            Some(a) => a.closing = None,
+            Some(a) => {
+                a.stopped = false;
+                a.arrived = false;
+            }
             None => self.advancing = Some(Advancing::default()),
         }
         if self.screen.browsable() {
@@ -847,10 +884,10 @@ impl Game {
         }
     }
 
-    /// O avanco parou: o modal fica um instante e fecha sozinho (FR-19).
+    /// O avanco parou: o modal fica com o resumo ate o jogador fechar (E8).
     fn advance_stopped(&mut self) {
         if let Some(a) = &mut self.advancing {
-            a.closing.get_or_insert(ADV_LINGER);
+            a.stopped = true;
         }
     }
 
@@ -1066,17 +1103,29 @@ impl Game {
                 self.help = false;
             }
             Action::Help => self.help = !self.help,
+            // 5.2 decisao 3: o "+1 dia" vira o dia sem o modal (o resumo e do Inicio)
             Action::StepDay => {
                 if self.career.is_none() {
                     return;
                 }
                 self.auto = false;
-                self.open_advance();
+                self.advancing = None;
                 match self.step_day() {
                     Ok(stop) => self.route(stop),
                     Err(e) => self.fail(e),
                 }
-                self.advance_stopped();
+            }
+            // E8: "Ir para o jogo": ja no dia, abre o pre-jogo; no meio do
+            // avanco, os dias que faltam correm sem ritmo
+            Action::AdvanceGo => {
+                if self.advancing.as_ref().is_some_and(|a| a.arrived) {
+                    self.advancing = None;
+                    self.go(Screen::PreMatch);
+                } else if let Some(a) = &mut self.advancing {
+                    a.rush = true;
+                    a.wait = 0.0;
+                    self.auto = true;
+                }
             }
             Action::OpenPlayer(id) => self.drawer = Some(id),
             Action::InboxTab(t) => self.inbox_tab = t,
@@ -2167,7 +2216,7 @@ fn hotkeys(
                         | Action::Dismiss
                         | Action::Help
                         | Action::ToggleAdvance
-                        | Action::StepDay
+                        | Action::AdvanceGo
                         | Action::Clube(uaifoot_core::PedidoClube::AlternarObservado { .. })
                 ))
     }) {
@@ -2268,22 +2317,30 @@ fn focus_nav(
 }
 
 /// Avanca dias enquanto o automatico esta ligado, ate ~12 ms por quadro.
-fn advance_days(mut game: ResMut<Game>) {
-    advance_frame(&mut game, Duration::from_millis(12));
+fn advance_days(time: Res<Time>, mut game: ResMut<Game>) {
+    advance_frame(&mut game, time.delta_secs(), Duration::from_millis(12));
 }
 
-/// Um quadro do avanco automatico: dias ate parar ou gastar `budget`.
-fn advance_frame(game: &mut Game, budget: Duration) {
+/// Um quadro do avanco automatico (E8): no ritmo das Configuracoes, um dia
+/// quando a espera do anterior acaba; no Instantaneo (ou depois de "Ir para o
+/// jogo"), dias ate parar ou gastar `budget`. `dt` e o tempo do quadro.
+fn advance_frame(game: &mut Game, dt: f32, budget: Duration) {
     if !game.auto || !matches!(game.screen, Screen::Hub | Screen::Table | Screen::Offers) {
         return;
     }
     // o avanco que outra tela ligou (novo jogo, posse) tambem mostra o modal
-    if game.advancing.is_none() {
-        game.advancing = Some(Advancing::default());
+    let pct = game.prefs.ritmo.pct();
+    let a = game.advancing.get_or_insert_with(Advancing::default);
+    let paced = pct > 0 && !a.rush;
+    if paced {
+        a.wait -= dt;
+        if a.wait > 0.0 {
+            return;
+        }
     }
     let start = Instant::now();
     // `fail` (autosave que falhou) desliga o automatico no meio do quadro
-    while game.auto && start.elapsed() < budget {
+    while game.auto && (paced || start.elapsed() < budget) {
         match game.step_day() {
             Ok(Stop::None) => {
                 // a posse saiu: apresenta o clube
@@ -2303,6 +2360,13 @@ fn advance_frame(game: &mut Game, budget: Duration) {
                 game.fail(e);
                 break;
             }
+        }
+        if paced {
+            if let Some(a) = &mut game.advancing {
+                let secs = a.days.last().map_or(0.25, DayLog::secs);
+                a.wait = secs * pct as f32 / 100.0;
+            }
+            break;
         }
     }
     game.dirty = true;
@@ -2496,15 +2560,6 @@ fn animate(
             Display::None
         };
         bg.0 = bg.0.with_alpha(a * 0.85);
-    }
-    if let Some(a) = &mut g.advancing
-        && let Some(left) = &mut a.closing
-    {
-        *left -= dt;
-        if *left <= 0.0 {
-            g.advancing = None;
-            g.dirty = true;
-        }
     }
     // o toast nao some enquanto o mouse estiver em cima (prancha 40)
     let held = toast.iter().any(|(_, h)| h.get());
