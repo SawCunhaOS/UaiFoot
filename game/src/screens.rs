@@ -6073,6 +6073,28 @@ fn scoreboard(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto, minute: String) {
     });
 }
 
+/// As camisas dos dois times no gramado ao vivo: a camisa da partida (a
+/// regra do pre-jogo ja separa uma da outra) e, se ela se perde no gramado,
+/// a secundaria ou uma reserva que nao se confunda com a do rival
+/// ([`ui::shirt_on_grass`]). O time do usuario escolhe primeiro.
+fn live_kits(g: &Game, m: &MatchLiveDto) -> [Color; 2] {
+    let Some(c) = g.career.as_ref() else {
+        return [ui::ACCENT(), ui::MUTED()];
+    };
+    let kit = [&m.home_kit.shirt, &m.away_kit.shirt];
+    let club = [m.user_match.home.club.id, m.user_match.away.club.id];
+    let first = usize::from(!m.user_match.home.is_user);
+    let opts = |i: usize| c.shirt_options(club[i], Some(kit[i].as_str()).filter(|k| !k.is_empty()));
+    let (a, b) = (opts(first), opts(1 - first));
+    let mine = ui::pick_shirt(&a, Some(kit[1 - first]));
+    let theirs = ui::pick_shirt(&b, mine.map(String::as_str));
+    let mut out = [mine, theirs].map(|k| k.map_or(ui::MUTED(), |k| ui::hex(k)));
+    if first == 1 {
+        out.swap(0, 1);
+    }
+    out
+}
+
 fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
     let colors = |s: &LiveSideDto| {
         g.career
@@ -6081,7 +6103,8 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
             .unwrap_or_default()
     };
     let (hc, ac) = (colors(&m.user_match.home), colors(&m.user_match.away));
-    let goal_color = ui::hex(if g.live.goal_side == 0 { &hc.0 } else { &ac.0 });
+    let kits = live_kits(g, m);
+    let goal_color = kits[g.live.goal_side.min(1)];
     // celular: em pe, como `64-m-ao-vivo` (336 x 300); o resto deitado
     let vertical = g.phone;
     p.spawn((
@@ -6119,13 +6142,13 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
             ..default()
         };
         lineup::turf(p, vertical);
-        // os titulares nas cores dos uniformes; `animate` move cada um
+        // os titulares nas camisas da partida; `animate` move cada um
         if let Some(pt) = &g.live.pitch {
-            for (side, kit) in [(0, &hc), (1, &ac)] {
+            for (side, fill) in kits.into_iter().enumerate() {
                 // contorno claro no uniforme escuro e escuro no claro, como o
-                // `disc` do prototipo (branco no azul, preto no amarelo)
-                let fill = ui::hex(&kit.0);
-                let edge = ui::ink_on(fill);
+                // `disc` do prototipo (branco no azul, preto no amarelo); e
+                // branco quando o recheio nao tem 3:1 com o gramado
+                let edge = ui::edge_on_grass(fill);
                 for (idx, pos) in pt.pos[side].iter().enumerate() {
                     let pos = crate::pitch::on_screen(*pos, vertical);
                     // B5: goleiro cinza-claro (#d1d5db) com contorno duplo na cor

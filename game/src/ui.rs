@@ -184,7 +184,7 @@ pub const PITCH_HEX: &str = "#2a6338";
 /// [`MIN_GRAPHIC_CONTRAST`] e a mesma cor para a regra do pre-jogo
 /// ([`uaifoot_core::match_sim::live::distancia_camisas`]). Azul ou vermelho
 /// tem pouco contraste de luminancia com o verde, mas o matiz os separa; o
-/// contorno branco da camisa da o 3:1.
+/// contorno de [`edge_on_grass`] da o 3:1.
 pub fn lost_on_grass(shirt: &str) -> bool {
     use uaifoot_core::match_sim::live::{DISTANCIA_CAMISAS, distancia_camisas};
     contrast(hex(shirt), PITCH) < MIN_GRAPHIC_CONTRAST
@@ -198,6 +198,12 @@ pub fn lost_on_grass(shirt: &str) -> bool {
 /// [`uaifoot_core::match_sim::live::camisa_distinta`]). Sem nenhuma assim,
 /// fica a primeira, e o contorno claro a separa do gramado.
 pub fn shirt_on_grass(options: &[String], avoid: Option<&str>) -> Color {
+    pick_shirt(options, avoid).map_or(MUTED(), |o| hex(o))
+}
+
+/// Como [`shirt_on_grass`], devolvendo a cor escolhida em `#rrggbb` (para o
+/// outro time evitar); `None` so sem opcoes.
+pub fn pick_shirt<'a>(options: &'a [String], avoid: Option<&str>) -> Option<&'a String> {
     use uaifoot_core::match_sim::live::{DISTANCIA_CAMISAS, distancia_camisas};
     options
         .iter()
@@ -205,7 +211,17 @@ pub fn shirt_on_grass(options: &[String], avoid: Option<&str>) -> Color {
             !lost_on_grass(o) && avoid.is_none_or(|a| distancia_camisas(o, a) >= DISTANCIA_CAMISAS)
         })
         .or(options.first())
-        .map_or(MUTED(), |o| hex(o))
+}
+
+/// O contorno da camisa ou do disco: o do prototipo (claro no escuro, escuro
+/// no claro) quando o recheio ja tem 3:1 com o gramado; senao branco, que
+/// tem 7:1 e da sozinho o contraste do elemento (WCAG 1.4.11).
+pub fn edge_on_grass(fill: Color) -> Color {
+    if contrast(fill, PITCH) >= MIN_GRAPHIC_CONTRAST {
+        ink_on(fill)
+    } else {
+        Color::WHITE
+    }
 }
 
 /// Luminancia aproximada: escolhe texto claro ou escuro sobre `c`.
@@ -1199,6 +1215,15 @@ mod tests {
         assert_eq!(shirt_on_grass(&verde, Some("#f8f8f8")), hex("#facc15"));
         // nenhuma serve: a primeira, com o contorno branco
         assert_eq!(shirt_on_grass(&s(&["#1f7a3a"]), None), hex("#1f7a3a"));
+        assert_eq!(edge_on_grass(hex("#2563eb")), Color::WHITE);
+        // o elemento sempre fecha 3:1 com o gramado, pelo recheio ou pelo contorno
+        for c in [
+            "#2563eb", "#ffffff", "#facc15", "#1f7a3a", "#dc2626", "#111111",
+        ] {
+            let fill = hex(c);
+            let best = contrast(fill, PITCH).max(contrast(edge_on_grass(fill), PITCH));
+            assert!(best >= MIN_GRAPHIC_CONTRAST, "{c}: {best}");
+        }
     }
 
     #[test]
