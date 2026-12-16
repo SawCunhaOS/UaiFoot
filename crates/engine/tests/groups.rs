@@ -266,6 +266,8 @@ fn chained_stages_open_in_order_and_zero_or_carry_points() -> TestResult {
 
     advance(&mut session, 2)?;
     let tabelas = group_tables_view(session.sim_state(), fase(0, 0))?;
+    // tela 81: grupos de 4 em turno unico, todos jogados
+    assert_eq!((tabelas.rodadas_jogadas, tabelas.rodadas_total), (3, 3));
     assert!(matches!(
         league_table_view(session.sim_state(), fase(0, 0)),
         Err(uaifoot_engine::EngineError::Core(

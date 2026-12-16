@@ -63,6 +63,10 @@ pub struct GroupTablesView {
     pub entrada: EntrySource,
     /// Uma tabela por grupo, na ordem dos grupos.
     pub grupos: Vec<Vec<StandingView>>,
+    /// Tela 81, "rodada N de M": o maximo de jogos de um clube e as rodadas
+    /// da fase pela definicao do pack.
+    pub rodadas_jogadas: u16,
+    pub rodadas_total: u16,
     pub artilharia: Vec<ScorerView>,
     /// FR-54: ranking de assistencias; `gols` conta as assistencias.
     pub assistencias: Vec<ScorerView>,
@@ -105,6 +109,9 @@ pub struct BracketView {
     /// As rodadas ja abertas, cada uma em ordem de chave: o vencedor dos
     /// confrontos `2i` e `2i + 1` se enfrentam no confronto `i` da seguinte.
     pub rodadas: Vec<Vec<TieView>>,
+    /// Tela 82: quantas rodadas a chave tera ate a final (as ainda fechadas
+    /// aparecem como "A definir").
+    pub rodadas_total: u16,
 }
 
 /// Um clube no Ranking CBF.
@@ -233,6 +240,12 @@ fn confronto(world: &World, c: &Confronto) -> Result<TieView, EngineError> {
     })
 }
 
+/// Rodadas de uma chave com `clubes` (com folgas, a potencia de 2 acima).
+fn rodadas_da_chave(clubes: usize) -> u16 {
+    // ate 2^16 clubes: trailing_zeros cabe em u16
+    clubes.max(1).next_power_of_two().trailing_zeros() as u16
+}
+
 /// Projeta a chave de uma fase eliminatoria aberta.
 pub fn bracket_view(state: &SimState, fase: FaseId) -> Result<BracketView, EngineError> {
     let world = &state.world;
@@ -263,6 +276,7 @@ pub fn bracket_view(state: &SimState, fase: FaseId) -> Result<BracketView, Engin
         entrada: def.entrada.clone(),
         sede,
         rodadas,
+        rodadas_total: rodadas_da_chave(chave.clubes.len()),
     })
 }
 
@@ -288,11 +302,19 @@ pub fn league_table_view(state: &SimState, fase: FaseId) -> Result<LeagueTableVi
 /// zonas do pack valendo dentro de cada um.
 pub fn group_tables_view(state: &SimState, fase: FaseId) -> Result<GroupTablesView, EngineError> {
     let (def, liga) = fase_de_pontos(state, fase, true)?;
+    let grupos = tabelas(state, def, liga, fase)?;
+    let rodadas_jogadas = grupos.iter().flatten().map(|l| l.jogos).max().unwrap_or(0);
+    let rodadas_total = match state.world.fase_def(fase)? {
+        StageDef::Groups(g) => u16::try_from(g.rodadas()).unwrap_or(u16::MAX),
+        _ => 0,
+    };
     Ok(GroupTablesView {
         fase,
         temporada: liga.temporada,
         entrada: def.entrada.clone(),
-        grupos: tabelas(state, def, liga, fase)?,
+        grupos,
+        rodadas_jogadas,
+        rodadas_total,
         artilharia: goleadores(&state.world, liga),
         assistencias: garcons(&state.world, fase, liga.temporada),
     })
