@@ -663,14 +663,37 @@ pub fn drawer(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, o
             button(p, f, Kind::Ghost, t, Action::OpenSubs, esc);
         });
         let tab = g.live.ext.tab;
-        tabs(
-            p,
-            f,
-            &[
-                (tr!("Substituições"), ao(Edit::Tab(0)), tab == 0),
-                (tr!("Tática"), ao(Edit::Tab(1)), tab == 1),
-            ],
-        );
+        p.spawn(Node {
+            align_items: AlignItems::End,
+            ..row(12)
+        })
+        .with_children(|p| {
+            p.spawn(Node {
+                flex_grow: 1.0,
+                ..default()
+            })
+            .with_children(|p| {
+                tabs(
+                    p,
+                    f,
+                    &[
+                        (tr!("Substituições"), ao(Edit::Tab(0)), tab == 0),
+                        (tr!("Tática"), ao(Edit::Tab(1)), tab == 1),
+                    ],
+                );
+            });
+            // tela 76: capitao e cobradores no meio do jogo nao tem comando no
+            // motor ao vivo; a aba fica visivel e desabilitada com o motivo
+            ui::button_off(
+                p,
+                f,
+                Kind::Ghost,
+                tr!("Funções"),
+                None,
+                tr!("Capitão e cobradores mudam na Tática, antes do jogo"),
+                "",
+            );
+        });
         if tab == 1 {
             tactic_tab(p, g, f, team);
         } else {

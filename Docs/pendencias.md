@@ -735,6 +735,23 @@ Impacto B:
   - caos com 5 níveis (o protótipo tem 3);
   - chip desligado com borda cheia (o Bevy não desenha borda tracejada).
 
+**Feito na frente L (16/12, ao vivo: core, engine e tela):**
+
+- **K1, feito.** `ComandoAoVivo::EnfileirarTroca` e `DesfazerTroca` em `core/match_sim/live.rs`. Cada troca da fila é ensaiada por `validar_troca` e `substituir` (janelas, limite, nunca sem goleiro) e entra no começo do passo seguinte a uma bola parada (lance que para o jogo, intervalo ou parada livre; `bola_parada`). A fila não vai para o save: o jogo não salva com partida aberta (`MatchInProgress`), então o formato não mudou.
+- **K2, feito.** `reorganizar_na_expulsao` (Manter, Recompor com a troca do motor, Atacar; uma sugerida). Pênalti a favor pausa o passo (`MatchPause::Penalti`, mesmo ensaio da lesão) e aceita só `Batedor` até a cobrança. `validar_troca` passa a aceitar o goleiro reserva no gol vazio depois da expulsão do titular.
+- **V1, feito.** `LiveCommandDto::EnfileirarTroca`, `DesfazerTroca` e `Estilos`; `LiveTeamDto` com `queue`, `dead_ball`, `penalty`, `sent_off` e `styles`; `MatchStepOutcomeDto::Penalty`.
+- **V2, feito.** `MatchLiveDto.alerts`: físico, pendurado (com "fora do próximo"), lesão leve e gol em outro campo, com chave estável.
+- **V7, feito.** `views::tactics::live_tactic_preview`: ataque, meio e defesa antes e depois, ensaiados num clone do dia.
+- **G2, resto feito.** Faixa de avisos sob o placar (39, 39b, 75b): um por vez, 6 s, "+N na fila", fila no Tab; a sugestão do auxiliar com "Trocar" (fila) e "Ver opções"; decisão do VAR e gol sem pausa também entram. Substitui o `banner` provisório. "Todas as partidas" saiu do Tab e fica só no clique (a lista do `?` não dá tecla para ela). Lesão (34) com "Entrar", "Decidir depois (fica com 10)" via `SairSemReposicao` e "Ver todo o banco"; pênalti (35) como pausa curta de 5 s com 1 2 3, Esperar e Cobrar; expulsão (36) com as três opções, "Abrir tática" e Aplicar.
+- **G3, feito.** Gaveta "Editar time" sob o placar (37, 38, 49): fila com Desfazer e ×, sem Confirmar, Esc mantém a fila; encaixe de cada reserva e a linha travada apagada com o motivo; card do auxiliar; aba Tática com rascunho, "O que muda" e "Voltar ao que estava". "Ajustar tática" do gol abre a gaveta na Tática. O `live_board` antigo saiu.
+- **Fica para depois:**
+  - aba "Funções" (76): o motor ao vivo não tem comando de capitão nem de cobradores; a aba aparece desabilitada com o motivo;
+  - disputa de pênaltis (74): o motor tem os batedores, mas a disputa corre dentro do passo, sem pausa por cobrança;
+  - revisão do VAR (75): o motor só dá a decisão (`decisaoRevisada`), sem pausa antes dela; a decisão vai para a faixa;
+  - "Desgaste" na prévia tática (38): o motor não liga a tática ao cansaço;
+  - aproveitamento do batedor e do goleiro no pênalti ("4 de 5", "defendeu 3 de 11"): sem o dado;
+  - o texto do lance que gerou o pênalti e a lesão ("Nexi derruba Canto"): sem o dado no DTO.
+
 **Desenhos que faltam no protótipo** (criar pelo MCP antes de implementar):
 
 - telas 47 e 49 (encaixe): o cenário usa o 4-3-3 antigo, com a vaga "MEI" e o remanejamento "do MC para o MEI". Desde a frente F (16/12/2026) o 4-3-3 é o clássico, com VOL e dois MC. Refazer o cenário (`FIT_XI` em `gerador/screens.py`) com um caso de encaixe numa das vagas de MC;

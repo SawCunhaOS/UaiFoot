@@ -762,3 +762,5 @@ Auxiliar: entra {}	Assistant: bring on {}	Ayudante: entra {}
 VAR revisou o lance de {}	VAR reviewed {}'s play	El VAR revisó la jugada de {}
 Gol de {} ({})	Goal by {} ({})	Gol de {} ({})
 {} expulso	{} sent off	{} expulsado
+Funções	Roles	Funciones
+Capitão e cobradores mudam na Tática, antes do jogo	Captain and takers change in Tactics, before the match	Capitán y lanzadores cambian en la Táctica, antes del partido
