@@ -112,7 +112,10 @@ pub const PAISES: [PaisReal; 10] = [
                 wikidata: &["Q931513"],
                 clubes: 64,
                 descem: 0,
-                formula: 1,
+                // turno e returno nos 8 grupos: 14 rodadas semanais de abril a
+                // julho, como a fase de grupos da Serie D de 2025 (CBF). Em
+                // turno unico eram 7 e o clube parava em maio
+                formula: 0,
                 grupos: 8,
             },
         ],

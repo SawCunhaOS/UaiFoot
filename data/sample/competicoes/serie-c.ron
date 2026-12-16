@@ -1,6 +1,6 @@
 (
     id: "serie-c",
-    nome: "Série C",
+    nome: "Brasileiro Série C",
     regras: "padrao",
     participantes: [
         "zimladal-es",
@@ -87,7 +87,7 @@
     world_cup_pause: false,
     exclude_continental: false,
     virada: None,
-    divisao: None,
+    divisao: Some(3),
     fases: [
         Groups((
             liga: (

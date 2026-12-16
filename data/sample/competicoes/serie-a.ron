@@ -1,6 +1,6 @@
 (
     id: "serie-a",
-    nome: "Série A",
+    nome: "Brasileiro Série A",
     regras: "padrao",
     participantes: [
         "mirim-sp",
@@ -54,7 +54,7 @@
     var_revisa_escanteio: false,
     window: Some((
         start: (
-            mes: 1,
+            mes: 3,
             dia: 28,
         ),
         end: (
@@ -67,7 +67,7 @@
     world_cup_pause: true,
     exclude_continental: false,
     virada: None,
-    divisao: None,
+    divisao: Some(1),
     fases: [
         League((
             entrada: Fixed(20),

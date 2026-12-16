@@ -1,6 +1,6 @@
 (
     id: "serie-d",
-    nome: "Série D",
+    nome: "Brasileiro Série D",
     regras: "padrao",
     participantes: [
         "mirim-sp",
@@ -396,7 +396,7 @@
     world_cup_pause: false,
     exclude_continental: false,
     virada: None,
-    divisao: None,
+    divisao: Some(4),
     fases: [
         Groups((
             liga: (

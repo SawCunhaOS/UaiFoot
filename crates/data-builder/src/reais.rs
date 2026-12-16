@@ -591,7 +591,10 @@ pub fn montar(
                     .map(|(n, d)| BfLeagueConfig {
                         pais: id,
                         divisao: n,
-                        nome: p.nome.to_owned(),
+                        // o nome do campeonato, nunca o do pais (regra do
+                        // usuario, 16/12/2026): fora do Brasil a divisao ja
+                        // traz o nome da liga
+                        nome: if p.code == "BRA" { "Brasileiro" } else { "" }.to_owned(),
                         nome_divisao: d.nome.to_owned(),
                         n_times: d.clubes,
                         n_rebaixados: d.descem,
@@ -1181,5 +1184,11 @@ mod tests {
         for (_, c) in pack.clubes.iter() {
             assert!(c.profissionais.len() >= 23, "{} incompleto", c.id);
         }
+        // regra do usuario (16/12/2026): o nacional do Brasil e o Brasileiro
+        let nomes: Vec<&str> = (pack.competicoes.values())
+            .filter(|c| c.divisao.is_some())
+            .map(|c| c.nome.as_str())
+            .collect();
+        assert_eq!(nomes, ["Brasileiro Série Teste"]);
     }
 }

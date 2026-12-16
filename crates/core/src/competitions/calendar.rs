@@ -61,11 +61,18 @@ pub(crate) fn barrados<'a>(calendario: &'a Calendario, def: &CompetitionDef) -> 
 ///
 /// Primeiro entram os compromissos fixos (datas continentais, amistosos e fases
 /// com `datas` no pack); depois as fases sem `datas`, na ordem de
-/// [`Calendario::competicoes`] (uma origem sempre antes de quem depende dela),
-/// cada rodada no primeiro dia livre da janela. Duas fases so dividem um dia se
-/// nenhum clube puder estar nas duas.
+/// [`Calendario::competicoes`] (uma origem sempre antes de quem depende dela).
+/// As rodadas de cada fase se espalham pela fatia dela na janela (a parte
+/// proporcional as datas da fase, entre as fases sem `datas` da competicao),
+/// cada uma no primeiro dia livre a partir do alvo; se nao couberem assim, no
+/// primeiro dia livre da janela. Duas fases so dividem um dia se nenhum clube
+/// puder estar nas duas.
+///
+/// Frente CA (16/12/2026): a alocacao era so gulosa e 38 rodadas a cada 3
+/// dias numa janela de abril a dezembro acabavam em julho, deixando o clube
+/// cinco meses sem jogo.
 // ponytail: os clubes de uma fase encadeada sao todos os que a origem permite, e
-// a alocacao e gulosa (sem retrocesso): a prioridade do pack resolve o aperto
+// a alocacao nao retrocede: a prioridade do pack resolve o aperto
 pub fn agendar<'a>(
     calendario: &'a Calendario,
     competicoes: impl IntoIterator<Item = &'a CompetitionDef>,
@@ -229,18 +236,38 @@ pub fn agendar<'a>(
             return Err(falta(no, 1));
         };
         // depois do ultimo jogo de cada origem
-        let piso = dependencias(&vigentes, stage)
+        let piso = antes_de(&vigentes, def, stage)
             .filter_map(|origem| datas.get(&origem)?.last().copied())
             .max()
             .and_then(|ultima| ultima.add_days(1).ok());
-        let tentar = |preferred| {
+        let (inicio, fim) = (dia_de(def, janela.start), dia_de(def, janela.end));
+        // a fatia da fase: termina na proporcao das datas ate ela entre as
+        // fases sem `datas` da competicao, para as seguintes caberem depois
+        let sem_datas = def.fases.iter().filter(|f| f.datas().is_empty());
+        let total: usize = sem_datas.clone().map(StageDef::total_datas).sum();
+        let ate_aqui: usize = (def.fases.iter().take(no.1 + 1))
+            .filter(|f| f.datas().is_empty())
+            .map(StageDef::total_datas)
+            .sum();
+        let fim_da_fatia = inicio.zip(fim).and_then(|(i, f)| {
+            let dias = i64::from(f.days_since(i)) * i64::try_from(ate_aqui).ok()?
+                / i64::try_from(total).ok()?.max(1);
+            i.add_days(i32::try_from(dias).ok()?).ok()
+        });
+        let tentar = |preferred, espalhar: bool| {
             alocar(
                 ScheduleWindow {
                     preferred,
                     ..janela
                 },
-                (dia_de(def, janela.start), dia_de(def, janela.end)),
+                (inicio, fim),
                 piso,
+                // o estadual curto joga no fim da janela, colado no Brasileiro
+                fim_da_fatia
+                    .filter(|_| espalhar)
+                    .map(|f| (f, estadual(def))),
+                // os jogos de uma rodada eliminatoria (ida e volta) ficam juntos
+                stage.eliminatoria().map_or(1, |(e, _)| e.jogos.jogos()),
                 stage.total_datas(),
                 |data| {
                     !pausada(def, data)
@@ -249,8 +276,12 @@ pub fn agendar<'a>(
                 },
             )
         };
-        let alocadas = tentar(janela.preferred)
-            .or_else(|_| tentar(PreferredWeekday::Any))
+        // o dia preferido vale mais que o espalhamento: a copa de meio de
+        // semana nao invade o fim de semana do Brasileiro
+        let alocadas = tentar(janela.preferred, true)
+            .or_else(|_| tentar(janela.preferred, false))
+            .or_else(|_| tentar(PreferredWeekday::Any, true))
+            .or_else(|_| tentar(PreferredWeekday::Any, false))
             .map_err(|rodada| falta(no, rodada))?;
         for &data in &alocadas {
             ocupacao.entry(data).or_default().extend(possiveis);
@@ -258,11 +289,11 @@ pub fn agendar<'a>(
         datas.insert(no, alocadas);
     }
     // uma fase de data fixa tambem so abre depois das origens alocadas
-    for &(no, _, stage) in &ordem {
+    for &(no, def, stage) in &ordem {
         let Some(&abertura) = datas.get(&no).and_then(|d| d.first()) else {
             continue;
         };
-        let tarde = dependencias(&vigentes, stage)
+        let tarde = antes_de(&vigentes, def, stage)
             .any(|o| datas.get(&o).and_then(|d| d.last()) >= Some(&abertura));
         if tarde {
             return Err(falta(no, 1));
@@ -304,44 +335,88 @@ fn ocupar<'a>(ocupacao: &mut Ocupacao<'a>, data: Date, clubes: &BTreeSet<&'a str
     livre
 }
 
-/// As `n` primeiras datas aceitas da janela, espacadas pelo intervalo minimo; no
-/// erro, a rodada (1-based) que ficou sem data.
+/// Teto do espacamento entre rodadas de liga ou grupos ao espalhar: uma por
+/// semana, o ritmo dos estaduais e das Series C e D (tabelas da CBF de 2025).
+const MAX_DIAS_ENTRE_RODADAS: i64 = 7;
+/// Teto entre rodadas eliminatorias de ida e volta ao espalhar: a ida e a
+/// volta numa semana e uma semana de folga, como no mata-mata da Serie D.
+const MAX_DIAS_ENTRE_RODADAS_ELIMINATORIAS: i64 = 14;
+
+/// `n` datas aceitas da janela, espacadas pelo intervalo minimo; no erro, a
+/// data (1-based) que ficou sem lugar. As datas vem em blocos de `bloco` (os
+/// jogos de uma rodada eliminatoria). Com `alvo_final`, o bloco `b` de `k`
+/// busca a partir do seu alvo, `b/(k-1)` do caminho entre o inicio e
+/// `alvo_final` (rodadas espalhadas), e os outros jogos do bloco logo depois;
+/// sem ele, todas a partir do inicio (as primeiras datas livres). Quando o
+/// teto de ritmo encurta o caminho, ele comeca no inicio ou, com o `bool` de
+/// `alvo_final`, termina no alvo final.
 fn alocar(
     janela: ScheduleWindow,
     (inicio, fim): (Option<Date>, Option<Date>),
     piso: Option<Date>,
+    alvo_final: Option<(Date, bool)>,
+    bloco: usize,
     n: usize,
     livre: impl Fn(Date) -> bool,
 ) -> Result<Vec<Date>, usize> {
-    let mut datas = Vec::new();
-    let mut candidata = inicio.map(|i| piso.map_or(i, |p| p.max(i)));
-    while let (Some(data), Some(fim)) = (candidata, fim)
-        && data <= fim
-        && datas.len() < n
-    {
-        let preferida = match janela.preferred {
-            PreferredWeekday::Any => true,
-            PreferredWeekday::Weekend => {
-                matches!(data.weekday(), Weekday::Sabado | Weekday::Domingo)
-            }
-            PreferredWeekday::Midweek => matches!(
-                data.weekday(),
-                Weekday::Terca | Weekday::Quarta | Weekday::Quinta
-            ),
-        };
-        let salto = if preferida && livre(data) {
-            datas.push(data);
-            janela.min_gap_days.max(1)
-        } else {
-            1
-        };
-        candidata = data.add_days(i32::from(salto)).ok();
-    }
-    if datas.len() == n {
-        Ok(datas)
+    let falhou = |datas: &[Date]| datas.len() + 1;
+    let (Some(inicio), Some(fim)) = (inicio.map(|i| piso.map_or(i, |p| p.max(i))), fim) else {
+        return Err(1);
+    };
+    let bloco = bloco.max(1);
+    let passos = i64::try_from(n.div_ceil(bloco).saturating_sub(1).max(1)).unwrap_or(1);
+    // o espalhamento para no ritmo real: rodada de liga semanal, rodada
+    // eliminatoria (ida e volta) a cada duas semanas; uma fase curta numa
+    // janela longa joga nesse ritmo desde o inicio, sem semanas vazias
+    let teto = if bloco == 1 {
+        MAX_DIAS_ENTRE_RODADAS
     } else {
-        Err(datas.len() + 1)
+        MAX_DIAS_ENTRE_RODADAS_ELIMINATORIAS
+    };
+    // so inteiros: o alvo cai no dia inteiro abaixo da fracao
+    let caminho = i64::from(alvo_final.map_or(0, |(a, _)| a.days_since(inicio).max(0)));
+    let vao = caminho.min(teto * passos);
+    let inicio = match alvo_final {
+        Some((_, true)) => inicio
+            .add_days(i32::try_from(caminho - vao).unwrap_or(0))
+            .unwrap_or(inicio),
+        _ => inicio,
+    };
+    let mut datas: Vec<Date> = Vec::with_capacity(n);
+    for i in 0..n {
+        let alvo = i64::try_from(i / bloco).map_or(0, |b| vao * b / passos);
+        let alvo = inicio
+            .add_days(i32::try_from(alvo).unwrap_or(0))
+            .unwrap_or(inicio);
+        let mut candidata = match datas.last() {
+            Some(&u) => u
+                .add_days(i32::from(janela.min_gap_days.max(1)))
+                .map_err(|_| falhou(&datas))?
+                .max(alvo),
+            None => alvo,
+        };
+        loop {
+            if candidata > fim {
+                return Err(falhou(&datas));
+            }
+            let preferida = match janela.preferred {
+                PreferredWeekday::Any => true,
+                PreferredWeekday::Weekend => {
+                    matches!(candidata.weekday(), Weekday::Sabado | Weekday::Domingo)
+                }
+                PreferredWeekday::Midweek => matches!(
+                    candidata.weekday(),
+                    Weekday::Terca | Weekday::Quarta | Weekday::Quinta
+                ),
+            };
+            if preferida && livre(candidata) {
+                datas.push(candidata);
+                break;
+            }
+            candidata = candidata.add_days(1).map_err(|_| falhou(&datas))?;
+        }
     }
+    Ok(datas)
 }
 
 /// As fases cujo resultado traz clubes por `fonte`.
@@ -394,6 +469,45 @@ fn dependencias<'a>(
         })
 }
 
+/// Regra do usuario (16/12/2026): o estadual vem sempre antes do Brasileiro.
+/// Uma divisao nacional (com `divisao` e sem `estado`) que divide clubes com
+/// algum estadual e do mesmo pais que eles: so abre depois de todos.
+fn brasileiro(vigentes: &BTreeMap<&str, &CompetitionDef>, def: &CompetitionDef) -> bool {
+    def.estado.is_none()
+        && def.divisao.is_some()
+        && vigentes.values().any(|e| {
+            estadual(e)
+                && e.participantes
+                    .iter()
+                    .any(|c| def.participantes.contains(c))
+        })
+}
+
+/// O campeonato de uma UF. As copas regionais tambem tem `estado` (a regiao,
+/// como "NORDESTE"), mas correm junto com os estaduais e nao entram na regra.
+fn estadual(def: &CompetitionDef) -> bool {
+    def.estado.as_ref().is_some_and(|uf| uf.len() == 2)
+}
+
+/// [`dependencias`] mais, numa divisao do [`brasileiro`], todas as fases dos
+/// estaduais.
+fn antes_de<'a>(
+    vigentes: &BTreeMap<&'a str, &'a CompetitionDef>,
+    def: &'a CompetitionDef,
+    stage: &'a StageDef,
+) -> impl Iterator<Item = No<'a>> {
+    let estaduais: Vec<No<'a>> = if brasileiro(vigentes, def) {
+        vigentes
+            .iter()
+            .filter(|(_, e)| estadual(e))
+            .flat_map(|(&id, e)| (0..e.fases.len()).map(move |f| (id, f)))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    dependencias(vigentes, stage).chain(estaduais)
+}
+
 /// As fases em ordem de prioridade, cada uma depois das suas origens; no erro, a
 /// primeira presa num ciclo.
 #[allow(clippy::type_complexity)]
@@ -415,7 +529,7 @@ fn ordenar<'a>(
     while let Some(&(primeiro, ..)) = pendentes.first() {
         let pronta = pendentes
             .iter()
-            .position(|p| !dependencias(vigentes, p.2).any(|o| faltam.contains(&o)))
+            .position(|p| !antes_de(vigentes, p.1, p.2).any(|o| faltam.contains(&o)))
             .ok_or(primeiro)?;
         let fase = pendentes.remove(pronta);
         faltam.remove(&fase.0);
