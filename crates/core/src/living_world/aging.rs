@@ -79,10 +79,9 @@ pub const JOGOS_NOTA_EVOLUCAO: u16 = 5;
 /// Chance de o atleta já formado (acima de
 /// [`crate::gestao::treino::IDADE_MAX_BONUS`]) que jogou a temporada subir +1,
 /// em pontos-base. Calibrada no teste de 20 temporadas (pack de amostra,
-/// seeds 42, 1 e 7, 16/12/2026): com +1 em toda temporada jogada a divisão 1
-/// passava 5 pontos do nível inicial por volta de 2035, quando o elenco do
-/// pack chega perto do potencial; com 50% a seed 7 ainda passava; com 30% a
-/// divisão 1 fica em +4 nas três.
+/// seeds 42, 1 e 7, 16/12/2026, base com a frente G): com 50% a divisão 1
+/// passava 5 pontos do nível inicial por volta de 2035 (seeds 42 e 7), quando
+/// o elenco do pack chega perto do potencial; com 30% fica em +4 nas três.
 // ponytail: constante aqui como a curva de idade; vai para o `RuleSet` (campo
 // novo no save, com passo de migração) quando o balanceamento pedir
 pub const CHANCE_JOGAR_FORMADO_BPS: u16 = 3_000;

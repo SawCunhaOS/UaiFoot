@@ -215,10 +215,11 @@ fn niveis_por_temporada(stdout: &str) -> Vec<(u16, Vec<(u8, i64)>)> {
 /// do livre, treino até os 23, reforço até 2 acima): 69/65/61/56/48 em 2047,
 /// desvio máximo de 4 pontos. Com as seeds 1 e 7 a divisão 5 chega a +5
 /// entre 2032 e 2040, quando os clubes da Série D e do estadual se misturam.
-/// Com o ganho por jogar do atleta formado (decisão de 16/12/2026; a idade
-/// forma só até os 23, como o treino; reforço da IA até 1 acima): seed 42
-/// passa (68/65/61/56/48 em 2047, +4 nas divisões 1 e 5); seed 7 passa; a
-/// seed 1 deixa a divisão 5 a +5 (50) em 2037 e 2038.
+/// Na base com a frente G as três seeds deixavam a divisão 5 a +5 (50) por
+/// 6 a 8 temporadas. Com o ganho por jogar do atleta formado (decisão de
+/// 16/12/2026; a idade forma só até os 23, como o treino): seeds 42 e 1
+/// passam (42: 69/64/61/56/48 em 2047); a seed 7 deixa a divisão 5 a +5
+/// (50) em 2037 e 2039.
 fn nivel_estavel(niveis: &[(u16, Vec<(u8, i64)>)]) {
     assert!(!niveis.is_empty(), "a CLI não imprimiu o nível das ligas");
     let base = &niveis[0].1;

@@ -46,10 +46,7 @@ pub struct RegrasMercado {
     /// Story 10.10: a IA busca reforço com força até a média do elenco mais
     /// isto (o piso é a média menos 2; o livre tem regra própria na IA). Com 8 cada
     /// reforço puxava o elenco para cima, e a divisão 5, que leva os reservas
-    /// e os dispensados das de cima, passava 2 pontos da faixa do nível. Com
-    /// o ganho por jogar do atleta formado (16/12/2026), 2 deixava a divisão
-    /// 5 a +5 nas seeds 42 e 1; com 1 só a seed 1 (+5). Com 0 o mercado
-    /// parava (4 compras em 2 temporadas).
+    /// e os dispensados das de cima, passava 2 pontos da faixa do nível.
     pub ia_faixa_acima: u8,
     /// Idade a partir da qual a IA não renova quem rende pouco.
     pub idade_veterano: u8,
@@ -103,7 +100,7 @@ impl Default for RegrasMercado {
             elenco_minimo: 20,
             elenco_ideal: 26,
             elenco_maximo: 34,
-            ia_faixa_acima: 1,
+            ia_faixa_acima: 2,
             idade_veterano: 33,
             satisfacao_inicial: 70,
             satisfacao_pedido: 35,
