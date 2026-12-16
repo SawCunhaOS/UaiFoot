@@ -3,19 +3,226 @@
 
 use bevy::prelude::*;
 use uaifoot_engine::dto::{
-    LiveTeamDto, ProblemDto, ProblemReasonDto, SeverityDto, SuggestionDto, SuggestionReasonDto,
-    TacticsPlayerDto,
+    BlockReasonDto, LiveTeamDto, PositionClassDto, ProblemDto, ProblemReasonDto, SeverityDto,
+    SuggestionDto, SuggestionReasonDto, TacticsPlayerDto,
 };
 
 use super::{P, card_node, cell, overlay, pill, sized_card, spaced, tone};
 use crate::ui::{self, Fonts, Kind, body, button, col, heading, label, overline, row, txt};
 use crate::{Action, Game};
 
-/// O que o disco mostra alem do nome: cartao e uma linha de nota.
+/// O que a camisa mostra alem do numero e do nome: funcoes, cartao, lesao,
+/// encaixe e uma linha de nota.
 #[derive(Default)]
 pub struct Mark {
     pub yellow: bool,
     pub note: Option<(String, Color)>,
+    /// Letras das funcoes-chave (`C` capitao, `F` faltas, `P` penaltis,
+    /// `E` escanteios), na ordem do prototipo.
+    pub roles: Vec<&'static str>,
+    /// Classe e perda de quem joga fora da posicao natural (`fit_badge`).
+    pub fit: Option<(PositionClassDto, u8)>,
+}
+
+/// Tamanho do campo em pe: altura maxima, lado da camisa e se os nomes
+/// aparecem (no celular so o do escolhido, como em `63-m-tatica`).
+#[derive(Clone, Copy)]
+pub struct Look {
+    pub height: f32,
+    pub shirt: f32,
+    pub names: bool,
+}
+
+impl Look {
+    /// Camisa de 40 px no campo grande (`08-tatica`), 30 px no compacto e na
+    /// substituicao (`53-c-tatica`).
+    pub fn for_height(height: f32) -> Self {
+        Self {
+            height,
+            shirt: if height >= 600.0 { 40.0 } else { 30.0 },
+            names: true,
+        }
+    }
+
+    /// Celular: camisa de 28 px e so o nome do escolhido.
+    pub const fn phone(height: f32) -> Self {
+        Self {
+            height,
+            shirt: 28.0,
+            names: false,
+        }
+    }
+}
+
+/// Tinta escura das marcas sobre o gramado (`BG` do prototipo): o campo e
+/// verde nos dois temas.
+const INK: Color = Color::srgb(0.059, 0.082, 0.071);
+
+/// A classe de encaixe do titular na vaga: a do aviso do motor, quando ha;
+/// sem aviso, perda ate 10% e `Boa` (o motor so avisa de `Aceitavel` para
+/// baixo); `None` na posicao natural.
+pub fn fit_of(pl: &TacticsPlayerDto, problems: &[ProblemDto]) -> Option<(PositionClassDto, u8)> {
+    let slot = pl.slot.as_ref()?;
+    if slot.loss_percent == 0 {
+        return None;
+    }
+    let class = problems
+        .iter()
+        .filter(|pr| pr.player_id == Some(pl.id))
+        .find_map(|pr| match pr.reason {
+            ProblemReasonDto::OutOfPosition { class } => Some(class),
+            ProblemReasonDto::KeeperOnTheLine | ProblemReasonDto::OutfieldInGoal => {
+                Some(PositionClassDto::Emergency)
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| class_by_loss(slot.loss_percent));
+    Some((class, slot.loss_percent))
+}
+
+/// A classe pela perda, na legenda da Tatica ("Boa ate −10% · Aceitavel ate
+/// −25% · Ruim ate −59% · Emergencia −60%"); so quando a view nao traz aviso.
+fn class_by_loss(loss: u8) -> PositionClassDto {
+    match loss {
+        0 => PositionClassDto::Natural,
+        1..=10 => PositionClassDto::Good,
+        11..=25 => PositionClassDto::Acceptable,
+        26..=59 => PositionClassDto::Poor,
+        _ => PositionClassDto::Emergency,
+    }
+}
+
+/// O selo da perda sob o nome (`fit_badge`): contorno na cor da classe,
+/// cheio em `Ruim` e `Emergencia`.
+fn fit_badge(p: P, f: &Fonts, class: PositionClassDto, loss: u8) {
+    let c = match class {
+        PositionClassDto::Natural | PositionClassDto::Good => ui::ACCENT(),
+        PositionClassDto::Acceptable => ui::WARN(),
+        PositionClassDto::Poor | PositionClassDto::Emergency => ui::DANGER(),
+    };
+    let solid = matches!(class, PositionClassDto::Poor | PositionClassDto::Emergency);
+    p.spawn((
+        Node {
+            padding: UiRect::axes(px(6), px(1)),
+            border: UiRect::all(px(1.5)),
+            border_radius: BorderRadius::all(px(8)),
+            ..default()
+        },
+        BackgroundColor(if solid { c } else { INK.with_alpha(0.9) }),
+        BorderColor::all(c),
+    ))
+    .with_children(|p| {
+        txt(
+            p,
+            &f.bold,
+            11.0,
+            if solid { INK } else { c },
+            format!("-{loss}%"),
+        )
+    });
+}
+
+/// As marcacoes do gramado, como `pitch_v` (em pe) e `pitch_h` (deitado) de
+/// `gerador/comps.py`: faixas, linhas a 10 px da borda, circulo central
+/// redondo, grandes areas e pequenas areas. O pai e o retangulo do campo.
+pub fn turf(p: P, vertical: bool) {
+    let abs = |l: Val, t: Val, w: Val, h: Val| Node {
+        position_type: PositionType::Absolute,
+        left: l,
+        top: t,
+        width: w,
+        height: h,
+        ..default()
+    };
+    let pc = Val::Percent;
+    let line = BorderColor::all(ui::LINE);
+    let framed = |n: Node| Node {
+        border: UiRect::all(px(2)),
+        ..n
+    };
+    let stripes = if vertical { 7 } else { 8 };
+    for i in (0..stripes).step_by(2) {
+        let (a, b) = (i as f32 * 100.0 / stripes as f32, 100.0 / stripes as f32);
+        let n = if vertical {
+            abs(pc(0.0), pc(a), pc(100.0), pc(b))
+        } else {
+            abs(pc(a), pc(0.0), pc(b), pc(100.0))
+        };
+        p.spawn((n, BackgroundColor(ui::PITCH_STRIPE)));
+    }
+    // a moldura a 10 px da borda
+    p.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(10),
+            right: px(10),
+            top: px(10),
+            bottom: px(10),
+            border: UiRect::all(px(2)),
+            ..default()
+        },
+        line,
+    ));
+    // meio de campo
+    let half = if vertical {
+        Node {
+            left: px(10),
+            right: px(10),
+            top: pc(50.0),
+            height: px(2),
+            margin: UiRect::top(px(-1)),
+            ..abs(Val::Auto, Val::Auto, Val::Auto, Val::Auto)
+        }
+    } else {
+        Node {
+            top: px(10),
+            bottom: px(10),
+            left: pc(50.0),
+            width: px(2),
+            margin: UiRect::left(px(-1)),
+            ..abs(Val::Auto, Val::Auto, Val::Auto, Val::Auto)
+        }
+    };
+    p.spawn((half, BackgroundColor(ui::LINE)));
+    // circulo central: diametro de 17% (em pe) ou 22% (deitado) da altura
+    p.spawn(Node {
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        ..abs(pc(0.0), pc(0.0), pc(100.0), pc(100.0))
+    })
+    .with_children(|p| {
+        p.spawn((
+            framed(Node {
+                height: pc(if vertical { 17.0 } else { 22.0 }),
+                aspect_ratio: Some(1.0),
+                border_radius: BorderRadius::all(pc(50.0)),
+                ..default()
+            }),
+            line,
+        ));
+    });
+    // grandes e pequenas areas, encostadas na moldura
+    for (big, far) in [(true, false), (true, true), (false, false), (false, true)] {
+        let (across, deep) = match (vertical, big) {
+            (true, true) => (58.0, 14.0),
+            (true, false) => (26.0, 5.5),
+            (false, true) => (50.0, 13.0),
+            (false, false) => (25.0, 5.0),
+        };
+        let side = (100.0 - across) / 2.0;
+        let mut n = if vertical {
+            abs(pc(side), Val::Auto, pc(across), pc(deep))
+        } else {
+            abs(Val::Auto, pc(side), pc(deep), pc(across))
+        };
+        match (vertical, far) {
+            (true, false) => n.top = px(10),
+            (true, true) => n.bottom = px(10),
+            (false, false) => n.left = px(10),
+            (false, true) => n.right = px(10),
+        }
+        p.spawn((framed(n), line));
+    }
 }
 
 /// A frase do motivo de uma sugestao do auxiliar (o motor decide a troca).
@@ -87,7 +294,10 @@ pub fn problems_card(p: P, f: &Fonts, problems: &[ProblemDto], name: &dyn Fn(u32
     });
 }
 
-/// O campo com os titulares na formacao. `act` e o clique em cada um.
+/// O campo em pe com os titulares na formacao (Tatica e substituicao, como
+/// `08-tatica` e `47-tatica-encaixe`): cada um e uma camisa com o numero, o
+/// nome numa etiqueta e as marcas; o lugar vem de [`pitch::TACTICS`]. `act`
+/// e o clique em cada um.
 #[allow(clippy::too_many_arguments)]
 pub fn pitch(
     p: P,
@@ -95,118 +305,250 @@ pub fn pitch(
     starters: &[&TacticsPlayerDto],
     grid: &[Vec<String>],
     kit: Color,
-    height: f32,
+    look: Look,
     picked: Option<u32>,
     act: &dyn Fn(u32) -> Action,
     mark: &dyn Fn(&TacticsPlayerDto) -> Mark,
 ) {
-    let rows = grid.len().max(1) as f32;
-    let cols = grid.first().map_or(5, Vec::len).max(1) as f32;
+    let dims = (
+        u8::try_from(grid.len()).unwrap_or(u8::MAX),
+        u8::try_from(grid.first().map_or(5, Vec::len)).unwrap_or(u8::MAX),
+    );
+    // proporcao do prototipo (470 x 680); no celular a largura manda
+    const RATIO: f32 = 470.0 / 680.0;
     p.spawn((
         Node {
-            flex_grow: 1.0,
-            height: px(height),
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(12)),
+            width: px(look.height * RATIO),
+            max_width: Val::Percent(100.0),
+            aspect_ratio: Some(RATIO),
+            flex_shrink: 0.0,
+            border_radius: BorderRadius::all(px(8)),
             overflow: Overflow::clip(),
             ..default()
         },
         BackgroundColor(ui::PITCH),
-        BorderColor::all(ui::LINE),
     ))
     .with_children(|p| {
-        p.spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                top: Val::Percent(50.0),
-                width: Val::Percent(100.0),
-                height: px(2),
-                ..default()
-            },
-            BackgroundColor(ui::LINE),
-        ));
+        turf(p, true);
         for pl in starters {
             let Some(slot) = &pl.slot else { continue };
-            // linha 0 = ataque, em cima; sem celula = o gol, embaixo
-            let (x, y) = match &slot.cell {
-                Some(cl) => (
-                    (f32::from(cl.col) + 0.5) / cols * 100.0,
-                    (rows - 0.5 - f32::from(cl.row)) / (rows + 1.0) * 100.0,
-                ),
-                None => (50.0, (rows + 0.5) / (rows + 1.0) * 100.0),
-            };
-            let m = mark(pl);
-            let is_picked = picked == Some(pl.id);
+            let cell = slot.cell.as_ref().map(|c| (c.row, c.col));
+            let v = crate::pitch::TACTICS.spot(&slot.pos, cell, dims);
+            token(
+                p,
+                f,
+                pl,
+                (v.x, 100.0 - v.y),
+                kit,
+                look,
+                picked == Some(pl.id),
+                cell.is_none(),
+                &mark(pl),
+                act(pl.id),
+            );
+        }
+    });
+}
+
+/// Largura da camisa com o nome (`player_token`, `tw`).
+const TOKEN_W: f32 = 92.0;
+
+/// Uma camisa do campo da Tatica (`player_token` de `comps.py`), centrada em
+/// `at` (% do campo).
+#[allow(clippy::too_many_arguments)]
+fn token(
+    p: P,
+    f: &Fonts,
+    pl: &TacticsPlayerDto,
+    at: (f32, f32),
+    kit: Color,
+    look: Look,
+    picked: bool,
+    keeper: bool,
+    m: &Mark,
+    act: Action,
+) {
+    let s = look.shirt;
+    // a camisa tem 48 x 44 unidades; a imagem traz 1 unidade de folga em volta
+    let (sw, u) = (s * 48.0 / 44.0, s / 44.0);
+    let x0 = (TOKEN_W - sw) / 2.0;
+    let injured = matches!(pl.block, Some(BlockReasonDto::Lesionado { .. }));
+    let out = pl.block.is_some();
+    let (fill, edge, ink) = if keeper {
+        (ui::KEEPER, INK, INK)
+    } else {
+        (
+            kit,
+            if out { ui::DANGER() } else { Color::WHITE },
+            ui::ink_on(kit),
+        )
+    };
+    let abs = |l: f32, t: f32| Node {
+        position_type: PositionType::Absolute,
+        left: px(l),
+        top: px(t),
+        ..default()
+    };
+    let h = s + 24.0;
+    p.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Percent(at.0),
+            top: Val::Percent(at.1),
+            width: px(TOKEN_W),
+            height: px(h),
+            margin: UiRect::new(px(-TOKEN_W / 2.0), px(0), px(-h / 2.0), px(0)),
+            ..default()
+        },
+        act,
+    ))
+    .with_children(|p| {
+        if picked {
             p.spawn((
                 Node {
-                    position_type: PositionType::Absolute,
-                    left: Val::Percent(x),
-                    top: Val::Percent(y),
-                    width: px(120),
-                    margin: UiRect::new(px(-60), px(0), px(-26), px(0)),
-                    align_items: AlignItems::Center,
-                    ..col(2)
+                    width: px(sw + 12.0),
+                    height: px(s + 12.0),
+                    border: UiRect::all(px(3)),
+                    border_radius: BorderRadius::all(px(10)),
+                    ..abs(x0 - 6.0, -6.0)
                 },
-                act(pl.id),
-            ))
+                BorderColor::all(ui::ACCENT()),
+            ));
+        }
+        // goleiro: o segundo contorno, na cor do time, por fora (como o
+        // disco ao vivo)
+        if keeper {
+            p.spawn((
+                Node {
+                    width: px(sw + 8.0 * u),
+                    height: px(s + 8.0 * u),
+                    ..abs(x0 - 4.0 * u, -4.0 * u)
+                },
+                ImageNode::new(f.shirt_line.clone()).with_color(kit),
+            ));
+        }
+        for (img, color) in [(&f.shirt, fill), (&f.shirt_line, edge)] {
+            p.spawn((
+                Node {
+                    width: px(sw + 2.0 * u),
+                    height: px(s + 2.0 * u),
+                    ..abs(x0 - u, -u)
+                },
+                ImageNode::new(img.clone()).with_color(color),
+            ));
+        }
+        // numero: 36% da camisa, nunca abaixo de 11 px em negrito (NFR-5)
+        p.spawn(Node {
+            width: px(sw),
+            height: px(s * 0.6),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..abs(x0, s * 0.25)
+        })
+        .with_children(|p| {
+            let n = pl.shirt_number.map(|n| n.to_string()).unwrap_or_default();
+            txt(p, &f.bold, (s * 0.36).max(11.0), ink, n);
+        });
+        let mut y = s + 4.0;
+        if look.names || picked {
+            let (bg, color) = if injured {
+                (ui::DANGER(), INK)
+            } else if picked {
+                (ui::ACCENT(), INK)
+            } else {
+                (INK.with_alpha(0.85), Color::WHITE)
+            };
+            // a etiqueta abraca o nome (ate 80 px, como no prototipo): no
+            // campo estreito dois vizinhos nao se cobrem
+            p.spawn(Node {
+                width: px(TOKEN_W),
+                justify_content: JustifyContent::Center,
+                ..abs(0.0, y)
+            })
             .with_children(|p| {
-                let (ring, w) = if is_picked {
-                    (ui::WARN(), 4)
-                } else {
-                    (Color::WHITE.with_alpha(0.85), 2)
-                };
                 p.spawn((
                     Node {
-                        width: px(30),
-                        height: px(30),
+                        max_width: px(TOKEN_W - 12.0),
+                        height: px(18),
+                        padding: UiRect::horizontal(px(8)),
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
-                        border_radius: BorderRadius::all(px(15)),
-                        border: UiRect::all(px(w)),
+                        border_radius: BorderRadius::all(px(9)),
+                        overflow: Overflow::clip(),
                         ..default()
                     },
-                    BackgroundColor(kit),
-                    BorderColor::all(ring),
+                    BackgroundColor(bg),
                 ))
                 .with_children(|p| {
-                    let n = pl.shirt_number.map(|n| n.to_string()).unwrap_or_default();
-                    txt(p, &f.mono, 12.0, ui::ink_on(kit), n);
-                    if m.yellow {
-                        p.spawn((
-                            Node {
-                                position_type: PositionType::Absolute,
-                                right: px(-7),
-                                top: px(-7),
-                                width: px(8),
-                                height: px(11),
-                                border: UiRect::all(px(1)),
-                                ..default()
-                            },
-                            BackgroundColor(Color::srgb(1.0, 0.85, 0.1)),
-                            BorderColor::all(Color::BLACK),
-                        ));
-                    }
+                    let short = pl.name.split_whitespace().next().unwrap_or_default();
+                    txt(p, &f.bold, 11.0, color, short.to_owned());
                 });
-                let short = pl
-                    .name
-                    .split_whitespace()
-                    .next()
-                    .unwrap_or_default()
-                    .to_owned();
-                txt(p, &f.bold, 13.0, Color::WHITE, short);
-                let (s, color) = if slot.loss_percent > 0 {
-                    (
-                        format!("{} −{}%", crate::i18n::td(&slot.pos), slot.loss_percent),
-                        ui::WARN(),
-                    )
-                } else {
-                    (crate::i18n::td(&slot.pos).to_owned(), ui::TEXT())
-                };
-                txt(p, &f.mono, 11.0, color, s);
-                if let Some((t, c)) = m.note {
-                    txt(p, &f.bold, 11.0, c, t);
-                }
             });
+            y += 20.0;
+        }
+        // encaixe e nota, centrados abaixo do nome
+        p.spawn(Node {
+            position_type: PositionType::Absolute,
+            left: px(0),
+            top: px(y),
+            width: px(TOKEN_W),
+            align_items: AlignItems::Center,
+            ..col(2)
+        })
+        .with_children(|p| {
+            if let Some((class, loss)) = m.fit {
+                fit_badge(p, f, class, loss);
+            }
+            if let Some((t, c)) = &m.note {
+                txt(p, &f.bold, 11.0, *c, t.clone());
+            }
+        });
+        // funcoes-chave a esquerda da gola, de dentro para fora
+        let mut bx = x0 - 8.0;
+        for r in &m.roles {
+            let c = if *r == "C" { ui::WARN() } else { ui::INFO() };
+            p.spawn((
+                Node {
+                    width: px(16),
+                    height: px(16),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(1.5)),
+                    border_radius: BorderRadius::all(px(8)),
+                    ..abs(bx, -5.0)
+                },
+                BackgroundColor(c),
+                BorderColor::all(INK),
+            ))
+            .with_children(|p| txt(p, &f.bold, 11.0, INK, *r));
+            bx -= 17.0;
+        }
+        if m.yellow {
+            p.spawn((
+                Node {
+                    width: px(10),
+                    height: px(14),
+                    border: UiRect::all(px(1.5)),
+                    border_radius: BorderRadius::all(px(2)),
+                    ..abs(x0 + sw + 1.0, -4.0)
+                },
+                BackgroundColor(ui::WARN()),
+                BorderColor::all(INK),
+            ));
+        }
+        if injured {
+            p.spawn((
+                Node {
+                    width: px(16),
+                    height: px(16),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    border_radius: BorderRadius::all(px(8)),
+                    ..abs(x0 + sw - 2.0, -6.0)
+                },
+                BackgroundColor(ui::DANGER()),
+            ))
+            .with_children(|p| txt(p, &f.bold, 11.0, INK, "+"));
         }
     });
 }
@@ -400,7 +742,12 @@ pub fn live_board(p: P, g: &Game, f: &Fonts, team: &LiveTeamDto, out: Option<u32
                     &starters,
                     &team.grid,
                     kit,
-                    400.0,
+                    // o campo pequeno da troca: nomes so no escolhido
+                    // (`37-ao-vivo-substituicao`)
+                    Look {
+                        names: false,
+                        ..Look::for_height(400.0)
+                    },
                     out,
                     &|id| Action::PickOut(id),
                     &|pl| {
@@ -413,6 +760,8 @@ pub fn live_board(p: P, g: &Game, f: &Fonts, team: &LiveTeamDto, out: Option<u32
                         Mark {
                             yellow: yellow(pl.id),
                             note: Some(note),
+                            fit: fit_of(pl, &[]),
+                            ..default()
                         }
                     },
                 );

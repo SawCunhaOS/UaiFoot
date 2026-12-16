@@ -107,9 +107,14 @@ token!(
     DANGER_TEXT => danger_text,
     INFO => info,
 );
-pub const PITCH: Color = Color::srgb(0.106, 0.369, 0.200);
-pub const PITCH_DARK: Color = Color::srgb(0.090, 0.330, 0.178);
-pub const LINE: Color = Color::srgba(1.0, 1.0, 1.0, 0.55);
+/// Gramado, faixa clara e linhas do campo (`PITCH`, `STRIPE` e `LINE` de
+/// `gerador/comps.py`): iguais nos dois temas.
+pub const PITCH: Color = Color::srgb(0.165, 0.388, 0.220);
+pub const PITCH_STRIPE: Color = Color::srgb(0.176, 0.420, 0.235);
+pub const LINE: Color = Color::srgba(1.0, 1.0, 1.0, 0.35);
+/// Goleiro no campo: cinza-claro (`#d1d5db`, `GK` de `comps.py`) com contorno
+/// duplo na cor do time (P3); o amarelo confundia com o cartao.
+pub const KEEPER: Color = Color::srgb(0.820, 0.835, 0.859);
 
 #[derive(Resource, Default)]
 pub struct Fonts {
@@ -125,6 +130,10 @@ pub struct Fonts {
     /// nome do clube, lidos sob demanda (fase 0d; sem PNG, o escudo e
     /// desenhado com as cores).
     pub imagens: crate::imagens::Imagens,
+    /// Camisa do campo da Tatica, branca para tingir com a cor do time, e o
+    /// contorno dela (`game/assets/campo/`).
+    pub shirt: Handle<Image>,
+    pub shirt_line: Handle<Image>,
 }
 
 /// Estilo do botao: as cores de repouso e de hover.

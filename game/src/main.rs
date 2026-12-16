@@ -2076,6 +2076,8 @@ fn setup(mut commands: Commands, assets: Res<AssetServer>) {
             .iter()
             .map(|n| (*n, assets.load(format!("icons/{n}.png"))))
             .collect(),
+        shirt: assets.load("campo/camisa.png"),
+        shirt_line: assets.load("campo/camisa-contorno.png"),
         ..default()
     });
 }

@@ -102,6 +102,116 @@ fn dir(side: usize) -> f32 {
     if side == 0 { 1.0 } else { -1.0 }
 }
 
+/// Como uma tela espalha a formacao no campo, em %: `x` e o corredor (0 = a
+/// lateral esquerda de quem ataca), `y` a profundidade (0 = o proprio gol).
+/// A linha da grade do pack (`row` 0 junto ao gol) da a profundidade, e a
+/// funcao da o corredor; o lado direito (colunas acima do meio) e o espelho.
+/// Valores conferidos com as faixas reais de `Docs/formacoes-referencia.md`
+/// (§6 e §7, StatsBomb, 708 jogos).
+#[derive(Clone, Copy, Debug)]
+pub struct Spread {
+    /// Profundidade do goleiro.
+    pub keeper: f32,
+    /// Profundidade da linha 0 e da ultima linha da grade.
+    pub rows: (f32, f32),
+    /// Quanto LE e LD sobem sobre a linha deles.
+    pub backs_up: f32,
+    /// Quanto MC e ALA da linha 3 sobem.
+    pub mids_up: (f32, f32),
+    /// Quanto PE e PD da ultima linha recuam (ficam atras do CA).
+    pub wings_back: f32,
+    /// Quanto o zagueiro do eixo (linha de 3) recua.
+    pub center_back_down: f32,
+    /// Corredor do MC e do CA fora do eixo (o resto e igual nas telas).
+    pub inner: (f32, f32),
+}
+
+/// Campo em pe da Tatica e da substituicao, como o `pitch_v` do prototipo
+/// (`08-tatica`): goleiro a 0,9 da altura, zaga perto de 0,73 com os laterais
+/// 4 acima, CA a 0,2 e pontas 6 atras dele. MC a 35/65 (dentro de todas as
+/// faixas) para dois nomes vizinhos do 5-3-2 caberem; CA a 40/60.
+pub const TACTICS: Spread = Spread {
+    keeper: 10.0,
+    rows: (14.0, 80.0),
+    backs_up: 4.0,
+    mids_up: (0.0, 0.0),
+    wings_back: 6.0,
+    center_back_down: 0.0,
+    inner: (35.0, 40.0),
+};
+
+/// Campo deitado ao vivo, como o `LIVE_433` do prototipo: linhas em
+/// `25 + 8,5 * row`, goleiro a 8, laterais 10 acima da zaga (o prototipo
+/// usa 12; com 10 o LE nao toca o ALA espelhado do 4-4-2) e pontas 4 atras
+/// do CA. O MC e o ALA da linha 3 sobem 2,5 e 2 (o prototipo usa 55 no MC;
+/// 53 cabe tambem nas faixas do 4-4-2 e do 5-3-2) para nao cair em cima do
+/// MC espelhado do rival.
+pub const LIVE: Spread = Spread {
+    keeper: 8.0,
+    rows: (25.0, 67.5),
+    backs_up: 10.0,
+    mids_up: (2.5, 2.0),
+    wings_back: 4.0,
+    // o ZAG do eixo a 28 (faixa 21-40) nao toca o CA rival, que fica a 32,5
+    center_back_down: 5.5,
+    inner: (38.0, 42.0),
+};
+
+impl Spread {
+    /// `(corredor, profundidade)` da funcao `pos` na celula `(row, col)` de
+    /// uma grade `(linhas, colunas)`; `None` e o gol.
+    pub fn spot(&self, pos: &str, cell: Option<(u8, u8)>, grid: (u8, u8)) -> Vec2 {
+        match cell {
+            Some((r, c)) => self.at(pos, f32::from(r), f32::from(c), grid),
+            None => Vec2::new(50.0, self.keeper),
+        }
+    }
+
+    /// Como [`Spread::spot`], com linha e coluna fracionarias.
+    fn at(&self, pos: &str, row: f32, col: f32, grid: (u8, u8)) -> Vec2 {
+        let last_row = f32::from(grid.0.max(2) - 1);
+        let last_col = f32::from(grid.1.max(1) - 1);
+        let row = row.min(last_row);
+        let center = (col * 2.0 - last_col).abs() < 0.01;
+        let mut d = self.rows.0 + row * (self.rows.1 - self.rows.0) / last_row;
+        d += match pos {
+            "LE" | "LD" => self.backs_up,
+            "MC" if row == 3.0 => self.mids_up.0,
+            "ALA" if row == 3.0 => self.mids_up.1,
+            "PE" | "PD" if row == last_row => -self.wings_back,
+            "ZAG" if center => -self.center_back_down,
+            _ => 0.0,
+        };
+        // o corredor do lado esquerdo; a direita e o espelho
+        let edge = col == 0.0 || col == last_col;
+        let left = match pos {
+            _ if center => 50.0,
+            "LE" | "LD" => 14.0,
+            "ALA" => 17.0,
+            // o prototipo ao vivo usa 20; 21 cabe na faixa do 3-4-3
+            "PE" | "PD" => 21.0,
+            "ZAG" => 29.0,
+            "VOL" => 40.0,
+            "CA" => self.inner.1,
+            _ if edge => 17.0,
+            _ => self.inner.0,
+        };
+        let lane = if col * 2.0 > last_col {
+            100.0 - left
+        } else {
+            left
+        };
+        Vec2::new(lane, d)
+    }
+}
+
+/// Altura sobre largura do campo ao vivo do prototipo (720 x 410 px).
+pub const ASPECT: f32 = 410.0 / 720.0;
+
+/// Distancia minima entre dois discos do mesmo time, em % da largura: 4% de
+/// 720 px = 29 px, acima do disco de 26 px.
+const GAP: f32 = 4.0;
+
 /// A grande area: `d` ate 15, `y` entre 22 e 78 (como desenhada na tela).
 const AREA_D: f32 = 15.0;
 
@@ -227,12 +337,13 @@ impl Pitch {
         }
     }
 
-    /// O lugar de base do disco: a celula, a profundidade da linha mais a postura.
+    /// O lugar de base do disco: a funcao espalhada por [`LIVE`], mais a
+    /// postura.
     fn place(&mut self, side: usize, i: usize, cell: Option<(u8, u8)>, pos: &str) {
         let (rows, cols) = (f32::from(self.grid.0), f32::from(self.grid.1));
         let role = self.role[side][i];
-        let (d, y) = if role == Role::Gk {
-            (5.0, 50.0)
+        let v = if role == Role::Gk {
+            LIVE.spot(pos, None, self.grid)
         } else {
             // sem celula: a linha do setor e o corredor da posicao
             let (row, col) = cell.map_or_else(
@@ -247,12 +358,12 @@ impl Pitch {
                 },
                 |(r, c)| (f32::from(r), f32::from(c)),
             );
-            (
-                14.0 + row * 45.0 / (rows - 1.0) + self.posture[side],
-                (col + 0.5) / cols * 100.0,
-            )
+            let v = LIVE.at(pos, row, col, self.grid);
+            Vec2::new(v.x, v.y + self.posture[side])
         };
-        self.shape[side][i] = Vec2::new(depth(side, d), if side == 0 { y } else { 100.0 - y });
+        // a esquerda de quem ataca para a direita e o alto da tela
+        let lane = if side == 0 { v.x } else { 100.0 - v.x };
+        self.shape[side][i] = Vec2::new(depth(side, v.y), lane);
     }
 
     pub fn is_keeper(&self, s: Slot) -> bool {
@@ -699,20 +810,22 @@ impl Pitch {
         }
     }
 
-    /// Anti-sobreposicao: discos do mesmo time a menos de 3,5% se afastam.
+    /// Anti-sobreposicao: discos do mesmo time a menos de [`GAP`] se afastam.
+    /// A distancia e medida em px do campo de referencia ([`ASPECT`]): 1% da
+    /// altura vale menos que 1% da largura.
     fn separate(&mut self) {
-        const MIN: f32 = 3.5;
+        let scale = Vec2::new(1.0, ASPECT);
         for side in 0..2 {
             let n = self.pos[side].len();
             for a in 0..n {
                 for b in a + 1..n {
-                    let delta = self.pos[side][b] - self.pos[side][a];
+                    let delta = (self.pos[side][b] - self.pos[side][a]) * scale;
                     let dist = delta.length();
-                    if dist >= MIN {
+                    if dist >= GAP {
                         continue;
                     }
                     let away = if dist > 1e-3 { delta / dist } else { Vec2::Y };
-                    let push = away * (MIN - dist) * 0.5;
+                    let push = away * (GAP - dist) * 0.5 / scale;
                     // o portador manda: so o outro sai
                     if (side, a) == self.carrier {
                         self.pos[side][b] += push * 2.0;
@@ -770,7 +883,7 @@ mod tests {
 
     const DT: f32 = 1.0 / 60.0;
 
-    /// 4-3-3 da grade do pack (`row`, `col`).
+    /// 4-3-3 classico da grade do pack (`row`, `col`).
     const F433: [(&str, (u8, u8)); 10] = [
         ("ZAG", (1, 1)),
         ("ZAG", (1, 3)),
@@ -778,7 +891,7 @@ mod tests {
         ("LE", (1, 0)),
         ("VOL", (2, 2)),
         ("MC", (3, 1)),
-        ("MEI", (4, 2)),
+        ("MC", (3, 3)),
         ("PD", (5, 4)),
         ("PE", (5, 0)),
         ("CA", (5, 2)),
@@ -851,17 +964,17 @@ mod tests {
         let p = Pitch::new([team(100, &F433), team(200, &F442)], (6, 5));
         // mandante: LD embaixo (direita de quem ataca para a direita), na defesa
         let ld = p.shape[0][slot(&p, 103).1];
-        assert!(ld.y > 80.0 && ld.x < 30.0, "{ld:?}");
+        assert!(ld.y > 80.0 && ld.x < 50.0, "{ld:?}");
         // o CA do 4-3-3 no centro, a frente do meio
         let ca = p.shape[0][slot(&p, 110).1];
         assert!((ca.y - 50.0).abs() < 1.0 && ca.x > 55.0, "{ca:?}");
         // visitante espelhado: o LD dele fica em cima, perto do gol da direita
         let ld2 = p.shape[1][slot(&p, 203).1];
-        assert!(ld2.y < 20.0 && ld2.x > 70.0, "{ld2:?}");
+        assert!(ld2.y <= 21.0 && ld2.x > 50.0, "{ld2:?}");
         // 4-4-2: dois centroavantes fora do corredor central
         for id in [209, 210] {
             let y = p.shape[1][slot(&p, id).1].y;
-            assert!((y - 50.0).abs() > 10.0, "{y}");
+            assert!((y - 50.0).abs() > 5.0, "{y}");
         }
         // a postura ofensiva adianta o bloco
         let mut q = pitch();
@@ -877,7 +990,10 @@ mod tests {
         p.set_team(0, &team(100, &F442), 0.0);
         // o 105 era VOL no 4-3-3 e virou ALA esquerdo
         let depois = p.shape[0][slot(&p, 105).1];
-        assert!(depois.y < 20.0 && antes.y > 40.0, "{antes:?} -> {depois:?}");
+        assert!(
+            depois.y <= 21.0 && antes.y > 40.0,
+            "{antes:?} -> {depois:?}"
+        );
         assert_eq!(p.role[0][slot(&p, 105).1], Role::Back);
     }
 
@@ -1019,5 +1135,336 @@ mod tests {
         t[5].id = 299;
         p.set_team(1, &t, 0.0);
         assert_eq!(slot(&p, 299), s);
+    }
+
+    /// Cada formacao do pack de exemplo, como a grade a ve: `(posicao,
+    /// (row, col))` dos 10 de linha, mais o tamanho da grade.
+    fn pack_formations() -> Vec<(String, Vec<(String, (u8, u8))>, (u8, u8))> {
+        let c = crate::career::Career::new(1, "campo").unwrap();
+        let w = &c.session.sim_state().world;
+        let mut out = Vec::new();
+        for rs in w.regras.values() {
+            let t = &rs.tatica;
+            let grid = (t.grade.len() as u8, t.grade[0].len() as u8);
+            for f in &t.formacoes {
+                let cells = f
+                    .celulas
+                    .iter()
+                    .map(|c| {
+                        let pos = t.grade[usize::from(c.row)][usize::from(c.col)];
+                        (format!("{pos:?}").to_uppercase(), (c.row, c.col))
+                    })
+                    .collect();
+                out.push((f.id.0.clone(), cells, grid));
+            }
+        }
+        assert!(out.len() >= 8, "o pack de exemplo tem 8 formacoes");
+        out
+    }
+
+    /// Faixa real (p10-p90) de uma funcao numa formacao, em % do campo no
+    /// referencial de quem ataca: `x` 0 = propria linha de fundo, `y` 0 =
+    /// lateral esquerda (o contrario de [`Spread`]). Fonte: StatsBomb, 708
+    /// jogos (`Docs/formacoes-referencia.md`, §7).
+    struct Faixa {
+        pos: &'static str,
+        /// `(row, col)` da grade do pack; `None` = goleiro.
+        cel: Option<(u8, u8)>,
+        x: (u8, u8),
+        y: (u8, u8),
+    }
+
+    const fn fx(pos: &'static str, cel: Option<(u8, u8)>, x: (u8, u8), y: (u8, u8)) -> Faixa {
+        Faixa { pos, cel, x, y }
+    }
+
+    const GOL: Faixa = fx("GOL", None, (5, 11), (47, 55));
+
+    /// A §7 do documento. O 4-3-3 e o classico: o MC de `(3, 3)` leva a faixa
+    /// do MC de `(3, 1)` espelhada (o documento media o 4-3-3 antigo, com MEI).
+    const REFERENCIA: &[(&str, &[Faixa])] = &[
+        (
+            "4-3-3",
+            &[
+                GOL,
+                fx("ZAG", Some((1, 1)), (26, 42), (25, 38)),
+                fx("ZAG", Some((1, 3)), (26, 41), (59, 74)),
+                fx("LD", Some((1, 4)), (39, 61), (81, 91)),
+                fx("LE", Some((1, 0)), (38, 62), (9, 18)),
+                fx("VOL", Some((2, 2)), (37, 53), (41, 59)),
+                fx("MC", Some((3, 1)), (45, 61), (25, 46)),
+                fx("MC", Some((3, 3)), (45, 61), (54, 75)),
+                fx("PD", Some((5, 4)), (50, 71), (59, 86)),
+                fx("PE", Some((5, 0)), (53, 71), (16, 45)),
+                fx("CA", Some((5, 2)), (57, 73), (38, 59)),
+            ],
+        ),
+        (
+            "4-4-2",
+            &[
+                GOL,
+                fx("ZAG", Some((1, 1)), (25, 41), (27, 41)),
+                fx("ZAG", Some((1, 3)), (27, 40), (58, 73)),
+                fx("LD", Some((1, 4)), (38, 56), (81, 91)),
+                fx("LE", Some((1, 0)), (36, 55), (10, 19)),
+                fx("ALA", Some((3, 0)), (48, 65), (15, 39)),
+                fx("MC", Some((3, 1)), (39, 54), (35, 58)),
+                fx("MC", Some((3, 3)), (41, 54), (44, 68)),
+                fx("ALA", Some((3, 4)), (49, 67), (65, 84)),
+                fx("CA", Some((5, 1)), (57, 72), (38, 59)),
+                fx("CA", Some((5, 3)), (57, 71), (41, 63)),
+            ],
+        ),
+        (
+            "4-2-3-1",
+            &[
+                GOL,
+                fx("ZAG", Some((1, 1)), (27, 40), (26, 41)),
+                fx("ZAG", Some((1, 3)), (27, 41), (60, 75)),
+                fx("LD", Some((1, 4)), (40, 58), (81, 91)),
+                fx("LE", Some((1, 0)), (40, 59), (10, 19)),
+                fx("VOL", Some((2, 1)), (41, 55), (33, 55)),
+                fx("VOL", Some((2, 3)), (41, 56), (44, 67)),
+                fx("PE", Some((4, 0)), (53, 69), (15, 41)),
+                fx("MEI", Some((4, 2)), (52, 67), (35, 62)),
+                fx("PD", Some((4, 4)), (53, 69), (60, 85)),
+                fx("CA", Some((5, 2)), (59, 74), (39, 61)),
+            ],
+        ),
+        (
+            "3-5-2",
+            &[
+                GOL,
+                fx("ZAG", Some((1, 1)), (26, 44), (16, 32)),
+                fx("ZAG", Some((1, 2)), (21, 39), (42, 59)),
+                fx("ZAG", Some((1, 3)), (27, 45), (69, 86)),
+                fx("ALA", Some((2, 0)), (37, 63), (9, 19)),
+                fx("ALA", Some((2, 4)), (39, 63), (83, 91)),
+                fx("VOL", Some((2, 2)), (36, 53), (41, 59)),
+                fx("MC", Some((3, 1)), (41, 60), (25, 48)),
+                fx("MC", Some((3, 3)), (43, 62), (52, 77)),
+                fx("CA", Some((5, 1)), (51, 70), (29, 55)),
+                fx("CA", Some((5, 3)), (51, 72), (40, 69)),
+            ],
+        ),
+        (
+            "5-3-2",
+            &[
+                GOL,
+                fx("LE", Some((1, 0)), (37, 63), (9, 19)),
+                fx("ZAG", Some((1, 1)), (26, 44), (16, 32)),
+                fx("ZAG", Some((1, 2)), (21, 39), (42, 59)),
+                fx("ZAG", Some((1, 3)), (27, 45), (69, 86)),
+                fx("LD", Some((1, 4)), (39, 63), (83, 91)),
+                fx("MC", Some((3, 1)), (41, 60), (25, 48)),
+                fx("MC", Some((3, 2)), (36, 53), (41, 59)),
+                fx("MC", Some((3, 3)), (43, 62), (52, 77)),
+                fx("CA", Some((5, 1)), (51, 70), (29, 55)),
+                fx("CA", Some((5, 3)), (51, 72), (40, 69)),
+            ],
+        ),
+        (
+            "4-5-1",
+            &[
+                GOL,
+                fx("ZAG", Some((1, 1)), (23, 37), (26, 39)),
+                fx("ZAG", Some((1, 3)), (23, 38), (60, 76)),
+                fx("LD", Some((1, 4)), (34, 58), (79, 91)),
+                fx("LE", Some((1, 0)), (37, 57), (10, 21)),
+                fx("VOL", Some((2, 2)), (36, 51), (41, 59)),
+                fx("ALA", Some((3, 0)), (50, 67), (15, 40)),
+                fx("MC", Some((3, 1)), (44, 60), (30, 50)),
+                fx("MC", Some((3, 3)), (43, 62), (44, 72)),
+                fx("ALA", Some((3, 4)), (51, 70), (60, 85)),
+                fx("CA", Some((5, 2)), (57, 73), (39, 59)),
+            ],
+        ),
+        (
+            "4-1-4-1",
+            &[
+                GOL,
+                fx("ZAG", Some((1, 1)), (24, 37), (26, 39)),
+                fx("ZAG", Some((1, 3)), (23, 38), (60, 76)),
+                fx("LD", Some((1, 4)), (35, 58), (80, 91)),
+                fx("LE", Some((1, 0)), (37, 56), (10, 21)),
+                fx("VOL", Some((2, 2)), (36, 51), (42, 59)),
+                fx("PE", Some((4, 0)), (49, 68), (15, 40)),
+                fx("MC", Some((3, 1)), (46, 60), (29, 50)),
+                fx("MC", Some((3, 3)), (43, 62), (46, 72)),
+                fx("PD", Some((4, 4)), (51, 70), (63, 86)),
+                fx("CA", Some((5, 2)), (57, 74), (39, 58)),
+            ],
+        ),
+        (
+            "3-4-3",
+            &[
+                GOL,
+                fx("ZAG", Some((1, 1)), (27, 46), (16, 32)),
+                fx("ZAG", Some((1, 2)), (24, 40), (39, 63)),
+                fx("ZAG", Some((1, 3)), (26, 49), (69, 83)),
+                fx("ALA", Some((3, 0)), (39, 61), (8, 20)),
+                fx("MC", Some((3, 1)), (42, 57), (35, 58)),
+                fx("MC", Some((3, 3)), (40, 57), (44, 69)),
+                fx("ALA", Some((3, 4)), (40, 65), (80, 91)),
+                fx("PE", Some((5, 0)), (49, 71), (21, 49)),
+                fx("CA", Some((5, 2)), (54, 73), (41, 61)),
+                fx("PD", Some((5, 4)), (50, 67), (54, 80)),
+            ],
+        ),
+    ];
+
+    fn inside(v: f32, (a, b): (u8, u8)) -> bool {
+        (f32::from(a)..=f32::from(b)).contains(&v)
+    }
+
+    /// A tabela casa com o pack: mesmas formacoes, celulas e funcoes.
+    #[test]
+    fn referencia_e_a_do_pack() {
+        let pack = pack_formations();
+        assert_eq!(pack.len(), REFERENCIA.len());
+        for (id, faixas) in REFERENCIA {
+            let (_, cells, _) = pack
+                .iter()
+                .find(|(f, _, _)| f == id)
+                .unwrap_or_else(|| panic!("{id} fora do pack"));
+            let mut a: Vec<_> = cells.iter().map(|(p, c)| (p.as_str(), *c)).collect();
+            let mut b: Vec<_> = faixas
+                .iter()
+                .filter_map(|f| f.cel.map(|c| (f.pos, c)))
+                .collect();
+            a.sort_unstable();
+            b.sort_unstable();
+            assert_eq!(a, b, "{id}");
+        }
+    }
+
+    /// Ao vivo (postura 0), cada funcao fica dentro da faixa real em
+    /// profundidade e corredor.
+    #[test]
+    fn ao_vivo_cada_funcao_na_faixa_real() {
+        for (id, faixas) in REFERENCIA {
+            for f in *faixas {
+                let v = LIVE.spot(f.pos, f.cel, (6, 5));
+                assert!(inside(v.y, f.x), "{id} {} prof. {}", f.pos, v.y);
+                assert!(inside(v.x, f.y), "{id} {} corredor {}", f.pos, v.x);
+            }
+        }
+    }
+
+    /// Na Tatica (campo em pe, 470 x 680 px como no prototipo): o corredor
+    /// de cada funcao na faixa real, as linhas na ordem GOL < zaga <=
+    /// laterais < volante < meias <= pontas <= CA, e nenhuma camisa ou nome
+    /// cobre outro.
+    #[test]
+    fn tatica_corredor_ordem_e_sem_sobreposicao() {
+        for (id, faixas) in REFERENCIA {
+            let spots: Vec<(&str, Vec2)> = faixas
+                .iter()
+                .map(|f| (f.pos, TACTICS.spot(f.pos, f.cel, (6, 5))))
+                .collect();
+            for (f, (_, v)) in faixas.iter().zip(&spots) {
+                assert!(inside(v.x, f.y), "{id} {} corredor {}", f.pos, v.x);
+            }
+            let line = |set: &[&str]| -> Option<(f32, f32)> {
+                let d: Vec<f32> = spots
+                    .iter()
+                    .filter(|(p, _)| set.contains(p))
+                    .map(|(_, v)| v.y)
+                    .collect();
+                (!d.is_empty()).then(|| {
+                    let lo = d.iter().copied().fold(f32::MAX, f32::min);
+                    let hi = d.iter().copied().fold(f32::MIN, f32::max);
+                    (lo, hi)
+                })
+            };
+            // `true`: a linha seguinte pode empatar com a anterior
+            let order: [(&[&str], bool); 7] = [
+                (&["GOL"], false),
+                (&["ZAG"], false),
+                (&["LE", "LD"], true),
+                (&["VOL"], false),
+                (&["MC", "MEI"], false),
+                (&["PE", "PD"], true),
+                (&["CA", "SA"], true),
+            ];
+            let mut prev: Option<f32> = None;
+            for (set, tie) in order {
+                let Some((lo, hi)) = line(set) else { continue };
+                if let Some(p) = prev {
+                    assert!(
+                        if tie { lo >= p } else { lo > p },
+                        "{id}: {set:?} fora de ordem"
+                    );
+                }
+                prev = Some(hi);
+            }
+            // camisa de 44 x 40 e nome de ate 68 x 18 px (8 letras; a
+            // etiqueta abraca o nome) a 4 px dela
+            let rects = |v: Vec2| {
+                let (cx, top) = (v.x * 4.7, (100.0 - v.y) * 6.8 - 32.0);
+                [
+                    (cx - 22.0, top, cx + 22.0, top + 40.0),
+                    (cx - 34.0, top + 44.0, cx + 34.0, top + 62.0),
+                ]
+            };
+            let hit = |a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)| {
+                a.0 < b.2 && b.0 < a.2 && a.1 < b.3 && b.1 < a.3
+            };
+            for (i, (pa, a)) in spots.iter().enumerate() {
+                for (pb, b) in &spots[i + 1..] {
+                    for ra in rects(*a) {
+                        for rb in rects(*b) {
+                            assert!(!hit(ra, rb), "{id}: {pa} e {pb} se cobrem");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Ao vivo (720 x 410 px), o mesmo esquema dos dois lados: os 22 discos
+    /// de 26 px nao se tocam, e cada lado fica no lugar certo.
+    #[test]
+    fn ao_vivo_dois_times_sem_sobreposicao_e_lados() {
+        for (id, cells, grid) in pack_formations() {
+            let p = Pitch::new(
+                [team(100, &as_ref(&cells)), team(200, &as_ref(&cells))],
+                grid,
+            );
+            let all: Vec<(usize, Vec2)> = (0..2)
+                .flat_map(|side| p.shape[side].iter().map(move |v| (side, *v)))
+                .collect();
+            for side in 0..2 {
+                for (i, v) in p.shape[side].iter().enumerate() {
+                    let k = p.ids[side][i] - (side as u32 + 1) * 100;
+                    let pos = if k == 0 {
+                        "GOL"
+                    } else {
+                        cells[k as usize - 1].0.as_str()
+                    };
+                    // a esquerda de quem ataca: em cima no mandante, embaixo no visitante
+                    let top = v.y < 50.0;
+                    match pos {
+                        "LE" | "PE" => assert_eq!(top, side == 0, "{id}: {pos} lado {side}"),
+                        "LD" | "PD" => assert_eq!(top, side == 1, "{id}: {pos} lado {side}"),
+                        "GOL" => assert!(Pitch::d_of(side, *v) < AREA_D, "{id}: goleiro"),
+                        _ => {}
+                    }
+                }
+            }
+            for (i, (sa, a)) in all.iter().enumerate() {
+                for (sb, b) in &all[i + 1..] {
+                    let px = ((*a - *b) * Vec2::new(1.0, ASPECT)).length() * 7.2;
+                    assert!(
+                        px >= 28.0,
+                        "{id}: discos {sa}/{sb} a {px:.0} px em {a:?} {b:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    fn as_ref(cells: &[(String, (u8, u8))]) -> Vec<(&str, (u8, u8))> {
+        cells.iter().map(|(p, c)| (p.as_str(), *c)).collect()
     }
 }

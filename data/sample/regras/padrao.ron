@@ -88,11 +88,13 @@
             [PE, SA, MEI, SA, PD],
             [PE, CA, CA, CA, PD],
         ],
-        // so os 10 de linha; a primeira e a da escalacao automatica
+        // so os 10 de linha; a primeira e a da escalacao automatica. O 4-3-3
+        // e o classico (4-1-2-3): um volante e dois MC simetricos
+        // (Docs/formacoes-referencia.md, §5.1)
         formacoes: [
             (id: "4-3-3", celulas: [
                 (col: 1, row: 1), (col: 3, row: 1), (col: 4, row: 1), (col: 0, row: 1),
-                (col: 2, row: 2), (col: 1, row: 3), (col: 2, row: 4),
+                (col: 2, row: 2), (col: 1, row: 3), (col: 3, row: 3),
                 (col: 4, row: 5), (col: 0, row: 5), (col: 2, row: 5),
             ]),
             (id: "4-4-2", celulas: [
