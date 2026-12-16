@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use super::ofertas::{
-    Etapa, Oferta, TipoOferta, exigencia, janela_do_clube, orcamento, pedido_do_clube, transfer_ban,
+    Etapa, JanelasDoDia, Oferta, TipoOferta, exigencia, orcamento, pedido_do_clube, transfer_ban,
 };
 use super::sistema::{cmd, evento, forca_media};
 use super::{ComandoMercado, EventoMercado, regras};
@@ -201,7 +201,8 @@ fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &[Alvo]) -> Option<I
 pub(crate) fn dia(world: &World, seed: u64, out: &mut Vec<Command>) {
     let r = regras(world);
     // Story 18.3: cada comprador na janela do próprio país
-    let aberta = |c: ClubId| janela_do_clube(world, c, world.data);
+    let janelas = JanelasDoDia::new(world);
+    let aberta = |c: ClubId| janelas.aberta(c, world.data);
     let usuario = clube_do_usuario(world);
     let mut ocupados: BTreeSet<PlayerId> = world
         .mercado
