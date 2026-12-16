@@ -2206,6 +2206,98 @@ def tema_claro_avanco():
     return Recolor(avanco())
 
 
+# ============================================================ 70b-73b Outras confirmações (frente D3)
+# Ações destrutivas ou caras do motor que ainda não tinham desenho (PedidoMercado, PedidoClube, UserCommand):
+# vender já (80% do valor), aposentar um veterano, rescindir patrocínio (multa), iniciar obra (sai do caixa no dia),
+# inscrever no curso de licença (patrimônio), aceitar emprego com contrato vigente e sair ao título sem salvar.
+# Mesmo molde das 70 a 73. Cada uma vira um CONF, para o compacto e o celular saírem do mesmo texto.
+def note_box(title, text, color=RED):
+    return Box(col(T(title, 13, 700), M(text, 12), gap=6), d="v", w="fill", pad=12, fill=dim(color, .08), stroke=dim(color, .35), r=8)
+
+
+def warn_line(text):
+    return Box(row(Shape("circle", 8, 8, AMBER), M(text, 12), gap=8), d="v", w="fill", pad=10, fill=dim(AMBER, .1), stroke=dim(AMBER, .35), r=8)
+
+
+# chave: (base, rótulo, título, sub, termos [(k, v, sub, cor)], nota (título, texto) ou None, aviso âmbar ou None, cor, ações [(texto, tipo, tecla)])
+CONF = {
+    "70b-confirmar-vender-agora": (lambda: elenco(), "Mercado", "Vender Zimres Gadarim (ZAG) agora?", "Ao clube da IA que mais paga · 80% do valor de mercado",
+        [("Entra no saldo", "R$ 344 mil", "hoje, de uma vez", ACC), ("Abaixo do valor", "R$ 86 mil", "valor de mercado R$ 430 mil", RED_T), ("Folha", "− R$ 17,2 mil", "por mês", TEXT)],
+        ("O que acontece", "· Ele sai do elenco hoje; quem fica na posição é Henrique Lomba (58).\n· Pôr à venda espera propostas pelo valor cheio.\n· Não dá para desfazer."), None, RED,
+        [("Cancelar", "ghost", "Esc"), None, ("Pôr à venda", "sec", None), ("Vender por R$ 344 mil", "danger", None)]),
+    "70c-confirmar-aposentar": (lambda: elenco(), "Elenco", "Encerrar a carreira de Jorvan Saldi (ZAG)?", "35 anos · força 54 · contrato até 2028 · pode se aposentar a partir dos 33",
+        [("Folha", "− R$ 9 mil", "por mês, a partir de hoje", ACC), ("Sucessor", "Toni Vadral", "ZAG, 17 anos · +20 de moral", TEXT), ("Depois", "vira técnico", "técnico da IA no mundo", TEXT)],
+        ("Não dá para desfazer", "· Ele sai do elenco e não volta a jogar.\n· O sucessor precisa ter até 21 anos; troque na lista do Elenco."), None, RED,
+        [("Cancelar", "ghost", "Esc"), None, ("Trocar sucessor", "sec", None), ("Aposentar Jorvan", "danger", None)]),
+    "71b-confirmar-aceitar-emprego": (lambda: caixa().items[0][2], "Proposta de emprego", "Trocar o Grêmio Bagadal pelo Clube Cassu?", "Série B · meta: meio de tabela · contrato de 2 anos",
+        [("Salário", "R$ 45 mil/mês", "hoje R$ 22,6 mil · +99%", ACC), ("Multa ao Bagadal", "R$ 67,6 mil", "o Clube Cassu paga", TEXT), ("Reputação", "1,7 → 1,9", "subir de divisão", ACC)],
+        ("O que acontece", "· Você sai do Bagadal hoje e assume o Cassu amanhã.\n· O Bagadal fica com o auxiliar até contratar outro técnico.\n· Não dá para voltar atrás."), None, AMBER,
+        [("Cancelar", "ghost", "Esc"), None, ("Contrapropor", "sec", None), ("Aceitar o Clube Cassu", "warn", "Enter")]),
+    "71c-confirmar-curso": (lambda: carreira(), "Licença de técnico", "Inscrever no curso da Licença B?", "Do nível C para o B · 3 meses · taxa anual passa a R$ 1,5 mil",
+        [("Custo", "R$ 15 mil", "sai do seu patrimônio hoje", OUT_), ("Ao concluir", "+1 em tudo", "cada atributo do técnico", ACC), ("Ausências", "1 jogo por mês", "o auxiliar comanda", AMBER)],
+        None, "Seu patrimônio: R$ 41,3 mil → R$ 26,3 mil. Licença B abre propostas da Série C.", AMBER,
+        [("Cancelar", "ghost", "Esc"), None, ("Inscrever · R$ 15 mil", "warn", "Enter")]),
+    "71d-confirmar-sair-sem-salvar": (lambda: inicio(False), "Sair ao título", "Sair sem salvar?", "O último save é de quinta, 01/01 · 1 dia de jogo atrás",
+        [("Perde", "1 dia de jogo", "o que aconteceu em 02/01", RED_T), ("Autosave", "toda semana", "muda em Configurações", TEXT)],
+        None, None, AMBER,
+        [("Cancelar", "ghost", "Esc"), None, ("Sair sem salvar", "danger", None), ("Salvar e sair", "pri", "Enter")]),
+    "72b-confirmar-obra": (lambda: meu_clube(), "Obras", "Iniciar Melhorar CT (nível 1)?", "90 dias de obra · termina em 02/04/2027",
+        [("Custo", "R$ 600 mil", "sai do caixa hoje", OUT_), ("Saldo depois", "R$ 127 mil", "hoje R$ 727 mil", AMBER), ("Ao terminar", "CT 1/3", "treinos rendem mais", ACC)],
+        None, "Saldo baixo deixa a diretoria em alerta. A obra não pode ser cancelada depois de começar.", AMBER,
+        [("Cancelar", "ghost", "Esc"), None, ("Iniciar · R$ 600 mil", "warn", "Enter")]),
+    "73b-confirmar-rescindir-patrocinio": (lambda: financas(), "Patrocínio master", "Rescindir com a Pequi Telecom?", "R$ 40 mil/mês até 01/2029 · 22 meses restantes",
+        [("Multa", "R$ 120 mil", "3 meses de contrato, hoje", RED_T), ("Deixa de receber", "R$ 880 mil", "no resto do contrato", RED_T), ("Cota vaga", "novas ofertas", "no dia 1 do mês", TEXT)],
+        ("Depois de rescindir", "· A Pequi Telecom não volta nesta temporada.\n· A diretoria vê a multa no balanço do mês.\n· Não dá para desfazer."), None, RED,
+        [("Cancelar", "ghost", "Esc"), None, ("Rescindir · pagar R$ 120 mil", "danger", None)]),
+}
+
+
+def conf_actions(acts, size=13, h=34):
+    return [hsp() if a is None else btn(a[0], a[1], a[2], size=size, h=h) for a in acts]
+
+
+def conf_desktop(key):
+    base, lbl, title, sub, kvs, note, warn, color, acts = CONF[key]
+    body = [terms(*kvs)]
+    if note:
+        body.append(note_box(*note, color=color))
+    if warn:
+        body.append(warn_line(warn))
+    return over(base(), confirm_modal(lbl, title, sub, *body, color=color, actions=conf_actions(acts), w=640))
+
+
+for _k in CONF:
+    scr(_k)(lambda _k=_k: conf_desktop(_k))
+
+
+# ============================================================ 04b Caixa: várias ofertas por cota (modelo da frente S)
+@scr("04b-caixa-ofertas-patrocinio")
+def caixa_ofertas():
+    # InboxView::patrocinios: de 2 a 4 ofertas por cota vaga, a melhor primeiro (melhor_da_cota); a resposta vale para a
+    # oferta escolhida, não só para a melhor. Pede a marca no PedidoClube::ResponderPatrocinio (pendente no motor).
+    # Mesma duração, meta, bônus (6 meses) e multa nas ofertas de uma cota; só a marca e o valor mudam (RegrasPatrocinio).
+    cotas = [("Master", "3 ofertas · melhor R$ 40 mil/mês", True), ("Material esportivo", "2 ofertas · melhor R$ 20 mil/mês", False),
+             ("Secundária", "4 ofertas · melhor R$ 7,5 mil/mês", False), ("Naming rights", "2 ofertas · melhor R$ 12,5 mil/mês", False)]
+    lst = [Box(row(chip("PATROCÍNIO", AMBER, size=10), hsp(), M("até 16/01", 11), w="fill"), T(n, 14, 600), M(sb), d="v", gap=5, w="fill", pad=14,
+               fill=SURF2 if on else None, stroke=dim(ACC, .5) if on else None, r=8, sides=None if on else "b") for n, sb, on in cotas]
+    lst.append(Box(row(chip("CONTRATO", BLUE, size=10), hsp(), M("até 31/01", 11), w="fill"), T("Madores (GOL) quer renovar", 14, 600), M("Pede R$ 14,7 mil/mês"), d="v", gap=5, w="fill", pad=14, sides="b"))
+    left = card(row(seg([f"Pendentes {INBOX_PENDING}", "Urgentes 0", "Todas 6"]), w="fill"), *lst, vsp(), M("Uma linha por cota; as ofertas ficam no detalhe.", 11), w=430, h="fill", gap=6, pad=14)
+
+    def offer(ini, c, marca, val, total, dur, bonus, best=False, sel=False):
+        return Box(row(Box(Text(ini, 14, 800, "#fff", w=28, align="c"), d="h", pad=(10, 6), fill=c, r=8), col(row(B(marca, 15), chip("melhor da cota", ACC) if best else None, gap=8), M(f"{dur} · bônus {bonus}", 12), gap=2, w="fill"),
+                       col(B(val, 16, ACC if best else TEXT), M(total, 11), gap=0, align="end"), gap=12, w="fill"),
+                   row(Text("Recusar", 12, 600, RED_T), hsp(), btn("Contrapropor", "ghost", size=12, h=30), btn("Aceitar", "pri" if sel else "sec", "Enter" if sel else None, size=12, h=30), gap=8, w="fill"),
+                   d="v", gap=10, w="fill", pad=14, fill=SURF2, stroke=dim(ACC, .5) if sel else BORDER, sw=1.5 if sel else 1, r=10)
+    detail = card(row(chip("PATROCÍNIO MASTER", AMBER), M("3 ofertas para a mesma cota · escolha uma", 12), hsp(), M("Responder até 16/01/2027 · faltam 14 dias"), gap=10, w="fill"),
+                  offer("PT", "#7c3aed", "Pequi Telecom", "R$ 40 mil/mês", "R$ 960 mil no total", "24 meses", "R$ 240 mil", best=True),
+                  offer("BV", "#0891b2", "Banco Vixe", "R$ 28 mil/mês", "R$ 672 mil no total", "24 meses", "R$ 168 mil", sel=True),
+                  offer("MG", "#ea580c", "Mercado Gorlan", "R$ 20 mil/mês", "R$ 480 mil no total", "24 meses", "R$ 120 mil"),
+                  Box(row(Shape("circle", 8, 8, BLUE), M("Aceitar uma oferta fecha a cota: as outras saem da Caixa.\nRecusar tira só aquela marca, que não volta nesta temporada.\nSem resposta até 16/01, a diretoria assina a melhor da cota.", 12), gap=8),
+                      d="v", w="fill", pad=10, fill=dim(BLUE, .08), stroke=dim(BLUE, .3), r=8),
+                  h="fill", gap=14, pad=24)
+    return screen("Caixa de entrada", row(left, detail, gap=18, w="fill", h="fill"), title="Caixa de entrada",
+                  sub="Itens urgentes travam o Avançar. Sem resposta no prazo, vale a política padrão.")
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     flt = sys.argv[1] if len(sys.argv) > 1 else ""
