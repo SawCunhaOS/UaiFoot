@@ -317,3 +317,24 @@ pub fn pick_files() -> Result<(), String> {
     input.click();
     Ok(())
 }
+
+/// `true` uma vez, quando o service worker de uma versao nova ficou pronto
+/// (`window.uaifootNovaVersao`, posto pelo `main.js`).
+pub fn take_nova_versao() -> bool {
+    thread_local!(static SEEN: Cell<bool> = const { Cell::new(false) });
+    let Some(w) = web_sys::window() else {
+        return false;
+    };
+    let nova = js_sys::Reflect::get(&w, &"uaifootNovaVersao".into()).is_ok_and(|v| v.is_truthy());
+    nova && !SEEN.replace(true)
+}
+
+/// O jogador confirmou: ativa a versao nova e recarrega (`main.js`).
+pub fn recarregar() {
+    let f = web_sys::window()
+        .and_then(|w| js_sys::Reflect::get(&w, &"uaifootRecarregar".into()).ok())
+        .and_then(|f| f.dyn_into::<js_sys::Function>().ok());
+    if let Some(f) = f {
+        let _ = f.call0(&JsValue::NULL);
+    }
+}

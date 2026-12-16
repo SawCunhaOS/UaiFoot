@@ -1,36 +1,58 @@
-//! Embute as fontes do pack de exemplo (`data/sample`) no binario desktop:
-//! um binario distribuido nao acha a pasta do repositorio (story 16.3). O
-//! wasm segue com o `.uaipack` que `scripts/build-web.sh` gera.
+//! Embute o `.uaipack` padrao no binario, no desktop e no wasm: o mesmo pack
+//! nos dois alvos (AD-18), e um binario distribuido nao acha o repositorio
+//! (story 16.3).
+//!
+//! `UAIFOOT_PACK=<arquivo.uaipack>` embute um pack pronto (o pack da release,
+//! AD-12), validado aqui. Sem a variavel, ou se o arquivo faltar, o pack
+//! ficticio e montado de `data/sample`, como o `uaifoot pack build` faria.
+// ponytail: o pack inteiro vai no binario; um pack real com PNGs (centenas de
+// MB) deve ir ao lado do executavel e ser lido sob demanda, nao embutido.
 
+use std::error::Error;
 use std::path::{Path, PathBuf};
-use std::{env, fs, io};
+use std::{env, fs};
 
-fn walk(dir: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>) -> io::Result<()> {
+/// Junta as fontes com caminhos relativos usando `/` (ocultos ficam de fora,
+/// como no `read_dir` do `uaifoot-cli`).
+fn walk(dir: &Path, prefix: &str, out: &mut uaifoot_pack::Files) -> Result<(), Box<dyn Error>> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
-        let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let name = format!("{prefix}{name}");
         if entry.file_type()?.is_dir() {
             walk(&entry.path(), &format!("{name}/"), out)?;
         } else {
-            out.push((name, entry.path()));
+            out.insert(name, fs::read(entry.path())?);
         }
     }
     Ok(())
 }
 
-fn main() -> io::Result<()> {
+fn main() -> Result<(), Box<dyn Error>> {
+    println!("cargo:rerun-if-env-changed=UAIFOOT_PACK");
+    let out = PathBuf::from(env::var_os("OUT_DIR").ok_or("sem OUT_DIR")?).join("padrao.uaipack");
+    if let Some(pack) = env::var_os("UAIFOOT_PACK").map(PathBuf::from) {
+        println!("cargo:rerun-if-changed={}", pack.display());
+        if pack.is_file() {
+            let bytes = fs::read(&pack)?;
+            uaifoot_pack::load_bytes(&bytes).map_err(|e| format!("{}: {e}", pack.display()))?;
+            fs::write(&out, bytes)?;
+            return Ok(());
+        }
+        println!(
+            "cargo:warning=UAIFOOT_PACK={} nao existe; embutindo o pack de exemplo",
+            pack.display()
+        );
+    }
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/sample");
     // uma pasta: o Cargo confere todo arquivo dentro dela
     println!("cargo:rerun-if-changed={}", root.display());
-    let mut files = Vec::new();
+    let mut files = uaifoot_pack::Files::new();
     walk(&root, "", &mut files)?;
-    files.sort();
-    let mut src = String::from("&[\n");
-    for (name, path) in files {
-        let path = path.canonicalize()?;
-        src += &format!("    ({name:?}, include_bytes!({path:?}).as_slice()),\n");
-    }
-    src += "]\n";
-    let out = PathBuf::from(env::var_os("OUT_DIR").ok_or(io::ErrorKind::NotFound)?);
-    fs::write(out.join("sample_pack.rs"), src)
+    let (bytes, _) = uaifoot_pack::build(&files)?;
+    fs::write(&out, bytes)?;
+    Ok(())
 }

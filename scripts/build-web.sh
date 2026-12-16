@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Gera o build web do jogo Bevy (game/, AD-29): wasm32 + wasm-bindgen + WebGL2,
-# com o pack ficticio de data/sample embutido. A pasta de saida e estatica:
+# com o pack ficticio de data/sample embutido (game/build.rs; UAIFOOT_PACK troca
+# pelo pack da release). A pasta de saida e estatica:
 # basta servir (GitHub Pages, `python3 -m http.server`).
 #
 # Exemplos:
@@ -40,10 +41,6 @@ if [ "${have}" != "${want}" ]; then
   exit 1
 fi
 
-echo "pack de exemplo -> game/target/sample.uaipack"
-mkdir -p game/target
-cargo run --quiet -p uaifoot-cli -- pack build data/sample -o game/target/sample.uaipack
-
 echo "compilando game/ para wasm32"
 cargo build --release --manifest-path game/Cargo.toml --target wasm32-unknown-unknown
 
@@ -53,7 +50,7 @@ wasm-bindgen --target web --no-typescript --out-name uaifoot --out-dir "${OUT}" 
   game/target/wasm32-unknown-unknown/release/uaifoot-game.wasm
 
 if command -v wasm-opt >/dev/null; then
-  echo "wasm-opt -Oz"
+  echo "wasm-opt -Oz (antes: $(du -h "${OUT}/uaifoot_bg.wasm" | cut -f1))"
   # os recursos que o rustc liga por padrao no wasm32
   wasm-opt -Oz --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext \
     --enable-mutable-globals --enable-reference-types --enable-multivalue \

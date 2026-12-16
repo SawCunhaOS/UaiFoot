@@ -193,14 +193,14 @@ Disputados hoje: estaduais, Séries A a D, Copa do Brasil, copas regionais, Supe
 
 ## 3. Dados e release
 
-- 9.x: levantamento dos dados reais, `data-builder fetch/build`, escudos reais com fallback, lista de exclusão, pipeline de release (AD-12, AD-18). Nada feito ainda; só o gerador de escudo pelas cores (`crates/data-builder/src/fallback_png.rs`) existe.
+- 9.x: levantamento dos dados reais, `data-builder fetch/build`, escudos reais com fallback, lista de exclusão (AD-12). **Falta a decisão da fonte (usuário).** Opções levantadas pela frente E9: Wikidata (CC0: clubes, estádios, cores e elencos com nascimento e posição, sem atributos), OpenFootball/`football.json` (domínio público: ligas, clubes e calendários, sem jogadores), ou nomes de clubes reais com jogadores gerados; atributos sempre derivados do nível da liga. Transfermarkt, FBref e Sofifa não servem (termos de uso e direitos). Escudo real é marca: o padrão segue o gerador pelas cores (`crates/data-builder/src/fallback_png.rs`). O pipeline de release já aceita o pack pronto: `UAIFOOT_PACK=<arquivo>` no build do `game/` embute e valida.
 - **Validar as duas importações no `game/`** (pedido de 16/12/2026), da UI até um jogo novo jogável, com os packs reais (`brasfoot-bra`, `brasfoot-full` e `brasfoot-full-assets`):
   - a base do Brasfoot (pasta com `teams/`), por "Importar do Brasfoot";
   - o `.uaipack` já convertido, por "Importar do Brasfoot" e por "Importar .uaipack" (Novo jogo e Saves).
   
   Conferir o erro claro quando falha, o pico de RAM (teto de 8 GB no PC) e o tempo. Até 16/12/2026 o `.uaipack` era recusado: o limite dos saves (64 MB) valia também para o pack, e "Importar do Brasfoot" exigia a pasta `teams/`. As duas coisas foram corrigidas. **Frente W (16/12/2026, feito):** as duas rotas chegam a um jogo novo com os 3 packs (pico 1,13 GB com o full-assets, ao validar na instalação); corrigidos o `data-builder` não achado no `cargo run`, a base `AP` numa subpasta, aspas e `~/` no caminho, e o assistente lendo o pack 5 vezes (10,4 → 2,0 s). Testes ignorados com packs reais: `importacao_real_vira_jogo`, `abrir_save_real`, `importacao_real_pelos_botoes`. Falta: instalar e validar o pack sem ler o arquivo inteiro (apertado num PC de 2 GB); escolher o pack e criar o jogo fora da thread da tela (~2 s com os packs full); na web o pack segue inteiro no cache do IndexedDB.
-- **(auditoria)** Release do `game/` desktop: embutir o `.uaipack` no binário (como o build web faz) e gerar instaladores para Windows e Linux (NFR-9).
-- **(auditoria)** Site web: CSP por `<meta>` e aviso de versão nova com recarga confirmada (AD-13); hoje o service worker troca de versão sozinho.
+- ~~**(auditoria)** Release do `game/` desktop: embutir o `.uaipack` e gerar instaladores (NFR-9)~~ (feito, frente E9, 16/12/2026): o `game/build.rs` monta o pack de `data/sample` (ou valida o de `UAIFOOT_PACK`, com volta ao de exemplo se o arquivo faltar) e o desktop e o wasm embutem o mesmo arquivo; o `data-builder` vai ao lado do executável no `.tar.gz`, no `.deb`, no `.zip` e no instalador Windows, e o erro de não encontrado diz onde procurou; release desktop sem símbolos (jogo 91 → 65 MB). Rodados localmente: o build de release, o `.tar.gz` e o `.deb` (20 MB, abre a partir da pasta extraída). Só o CI confirma: o `.zip` e o instalador Inno Setup do Windows e o upload no GitHub Release. Registro e relatório de erro: `uaifoot.log` na pasta de dados (desktop), últimas 300 linhas em memória (desktop e web), relatório gravado no pânico; `relatorio::gravar()` é a API do botão "Enviar relatório" (fase 4). Nota: o AD-13 diz que o `data-builder` não entra na distribuição; o "Importar do Brasfoot" pediu o contrário, e o AD precisa ser atualizado.
+- ~~**(auditoria)** Site web: CSP por `<meta>` e aviso de versão nova com recarga confirmada (AD-13)~~ (feito, frente E9): CSP `script-src 'self' 'wasm-unsafe-eval'` (o arranque saiu para `game/web/main.js`), conferida no Chrome sem bloqueio; o service worker novo espera e o jogo mostra o aviso no toast fixo, cujo clique ativa a versão e recarrega. Falta ainda do AD-13: cada release em `/vX.Y.Z/` com a raiz redirecionando.
 - ~~Nomes de competição no pack real: confirmar acentos ("Série D" e outros)~~ (feito, frente X: as Séries já vinham com acento; "Divisao" e "1º Divisão" viraram "Nª Divisão"). Sobra: o pack de exemplo ainda diz "Eliminatorias" (mudar muda o `pack_id` e os dourados).
 
 ---
@@ -217,7 +217,7 @@ Disputados hoje: estaduais, Séries A a D, Copa do Brasil, copas regionais, Supe
 |---|---|
 | ~~P1~~ | (feito) Build wasm, armazenamento por alvo, CI do Pages, arranjo de celular, PWA |
 | P1 | Ativar o GitHub Pages no repositório (Settings → Pages → fonte "GitHub Actions") antes do primeiro push na `main` |
-| P2 | `wasm-opt` localmente (instalar `binaryen`); o CI já instala. Carregar o pack sob demanda para baixar menos |
+| ~~P2~~ | (feito, frente E9) `wasm-opt -Oz` no `scripts/build-web.sh`: wasm 72 → 39 MB (41,0 MB em bytes), download do site 12,0 MB com gzip. O pack de exemplo embutido é 4,3 MB (0,4 MB com gzip): carregar sob demanda não compensa; voltar a isso com o pack real ou se o celular pesar (`[profile.web]`) |
 | P3 | Remover `crates/web` e o `GameClient` junto com o `app/` (seção 6) |
 
 ## 4.1 Vindo da comparação com o Brasfoot (`Docs/comparacao-referencias.md`)

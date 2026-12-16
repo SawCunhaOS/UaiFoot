@@ -177,6 +177,11 @@ fn store() -> &'static dyn Storage {
     &crate::web::IdbStorage
 }
 
+/// Grava um arquivo avulso ao lado dos saves (o relatorio de erro).
+pub fn gravar_arquivo(name: &str, bytes: &[u8]) -> Res<()> {
+    store().write(name, bytes).map_err(err)
+}
+
 fn save_name(slot: &str) -> String {
     format!("{slot}.uaifoot")
 }
@@ -814,11 +819,20 @@ fn import_brasfoot_com(
         cmd.args(["--countries", "BRA"]);
     }
     let out = cmd.output().map_err(|e| {
-        trf!(
-            "não achei o data-builder ({}: {}). Compile com `cargo build --release -p data-builder` ou defina UAIFOOT_DATA_BUILDER.",
-            exe.display(),
-            e
-        )
+        // o pacote de release traz o data-builder ao lado do jogo: faltar e
+        // instalacao incompleta, nao erro do jogador
+        if e.kind() == std::io::ErrorKind::NotFound {
+            trf!(
+                "Não achei o importador do Brasfoot (data-builder, procurado em {}). Ele vem ao lado do executável do jogo: reinstale o UaiFoot ou indique o caminho em UAIFOOT_DATA_BUILDER.",
+                exe.display()
+            )
+        } else {
+            trf!(
+                "Não deu para rodar o importador do Brasfoot ({}): {}",
+                exe.display(),
+                e
+            )
+        }
     })?;
     if !out.status.success() {
         let _ = std::fs::remove_file(&tmp);
@@ -845,28 +859,12 @@ fn import_brasfoot_com(
     Ok((msg, name))
 }
 
-/// O pack ficticio nacional, montado das fontes de `data/sample` embutidas no
-/// binario pelo `build.rs` (um binario distribuido nao acha o repositorio).
-#[cfg(not(target_arch = "wasm32"))]
+/// O pack padrao, embutido no binario pelo `build.rs` (o de exemplo, ou o
+/// da release com `UAIFOOT_PACK`): o mesmo no desktop e no wasm.
 pub fn sample_pack() -> Res<(Vec<u8>, String)> {
-    const FILES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/sample_pack.rs"));
-    let files = FILES
-        .iter()
-        .map(|(n, b)| ((*n).to_owned(), b.to_vec()))
-        .collect();
-    let (pack, summary) = uaifoot_engine::build_pack(&files).map_err(err)?;
-    Ok((pack, summary.pack_id))
-}
-
-/// O pack ficticio, gerado por `scripts/build-web.sh` e embutido no wasm.
-#[cfg(target_arch = "wasm32")]
-pub fn sample_pack() -> Res<(Vec<u8>, String)> {
-    let pack = include_bytes!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/target/sample.uaipack"
-    ));
-    let id = uaifoot_engine::validate_pack(pack).map_err(err)?.pack_id;
-    Ok((pack.to_vec(), id))
+    const PACK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/padrao.uaipack"));
+    let id = uaifoot_engine::validate_pack(PACK).map_err(err)?.pack_id;
+    Ok((PACK.to_vec(), id))
 }
 
 impl Career {
@@ -2153,6 +2151,19 @@ mod side_tests {
         // o /tmp costuma ser tmpfs (RAM): o pack real nao fica para tras
         let _ = std::fs::remove_file(data_dir().join(&nome));
         Ok(())
+    }
+
+    /// Épico 9: sem o `data-builder`, o erro diz o que falta e onde procurar.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn data_builder_ausente_da_erro_claro() {
+        let base =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/brasfoot-mini");
+        let exe = std::path::Path::new("/nao/existe/data-builder");
+        let e = import_brasfoot_com(exe, &base, false)
+            .err()
+            .unwrap_or_default();
+        assert!(e.contains("Não achei o importador do Brasfoot"), "{e}");
     }
 
     /// Story 17.5: a base sintética do Brasfoot (`tests/fixtures/brasfoot-mini`,

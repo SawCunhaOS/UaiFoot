@@ -19,6 +19,7 @@ mod imagens;
 mod jornadas;
 mod pitch;
 mod playtest;
+mod relatorio;
 mod screens;
 mod ui;
 #[cfg(target_arch = "wasm32")]
@@ -121,6 +122,8 @@ pub enum Action {
     Feed(FeedFiltro),
     /// Fecha dialogo ou aviso de erro.
     Dismiss,
+    /// Web (AD-13): ativa a versao nova do site e recarrega a pagina.
+    Recarregar,
     /// Aba da Caixa: 0 todas, 1 pendentes, 2 urgentes.
     InboxTab(u8),
     /// Abre a ficha do jogador em gaveta.
@@ -599,7 +602,8 @@ pub struct Game {
     pub live: LiveState,
     pub toast: Option<(String, f32)>,
     /// A acao do toast (D4): "Desfazer" depois de um sucesso que tem volta,
-    /// "Tentar de novo" depois de um erro de disco. Some com o toast.
+    /// "Tentar de novo" depois de um erro de disco, "Recarregar" na versao
+    /// nova do site. Some com o toast.
     pub toast_action: Option<(&'static str, Action)>,
     pub quit: bool,
     pub has_save: bool,
@@ -1117,6 +1121,10 @@ impl Game {
             | Action::LiveTab(..)
             | Action::SkipGoal
             | Action::HoldGoal => self.act_live(a),
+            Action::Recarregar => {
+                #[cfg(target_arch = "wasm32")]
+                web::recarregar();
+            }
             Action::Dismiss => {
                 if self.advancing.take().is_some() {
                     self.auto = false;
@@ -2005,6 +2013,10 @@ fn main() {
                     }),
                     ..default()
                 })
+                .set(bevy::log::LogPlugin {
+                    custom_layer: relatorio::camada,
+                    ..default()
+                })
                 .set(AssetPlugin {
                     // no navegador, `assets/` ao lado do `index.html`; no
                     // desktop, ao lado do binario distribuido ou no repositorio
@@ -2026,6 +2038,7 @@ fn main() {
         .insert_resource(ClearColor(ui::BG()))
         .insert_resource(Game::new())
         .init_resource::<TouchDrag>()
+        .add_plugins(relatorio::plugin)
         .add_plugins(playtest::plugin)
         .add_plugins(host_plugin)
         .add_systems(Startup, setup)
@@ -2696,6 +2709,11 @@ fn host_plugin(app: &mut App) {
         let errors = web::take_errors();
         if !errors.is_empty() {
             game.fail(errors.join("; "));
+        }
+        // a versao nova so entra com o clique no aviso (AD-13)
+        if web::take_nova_versao() {
+            game.fail(tr!("Versão nova do UaiFoot pronta.").to_owned());
+            game.toast_action = Some((tr!("Recarregar"), Action::Recarregar));
         }
         if web::take_ready() {
             game.has_save = career::has_save();

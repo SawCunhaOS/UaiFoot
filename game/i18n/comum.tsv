@@ -76,7 +76,8 @@ Importar abre o seletor de arquivos .uaifoot e .uaipack (cada um é validado ant
 Exportado para {}	Exported to {}	Exportado a {}
 Baixando {}	Downloading {}	Descargando {}
 {} não parece a base do Brasfoot: escolha a pasta com teams/ (e conf_ligas_nacionais/) ou um arquivo .uaipack.	{} does not look like the Brasfoot database: choose the folder with teams/ (and conf_ligas_nacionais/) or a .uaipack file.	{} no parece la base de Brasfoot: elige la carpeta con teams/ (y conf_ligas_nacionais/) o un archivo .uaipack.
-não achei o data-builder ({}: {}). Compile com `cargo build --release -p data-builder` ou defina UAIFOOT_DATA_BUILDER.	could not find the data-builder ({}: {}). Build it with `cargo build --release -p data-builder` or set UAIFOOT_DATA_BUILDER.	no encontré el data-builder ({}: {}). Compílalo con `cargo build --release -p data-builder` o define UAIFOOT_DATA_BUILDER.
+Não achei o importador do Brasfoot (data-builder, procurado em {}). Ele vem ao lado do executável do jogo: reinstale o UaiFoot ou indique o caminho em UAIFOOT_DATA_BUILDER.	Could not find the Brasfoot importer (data-builder, looked for {}). It ships next to the game executable: reinstall UaiFoot or set its path in UAIFOOT_DATA_BUILDER.	No encontré el importador de Brasfoot (data-builder, buscado en {}). Viene junto al ejecutable del juego: reinstala UaiFoot o indica la ruta en UAIFOOT_DATA_BUILDER.
+Não deu para rodar o importador do Brasfoot ({}): {}	Could not run the Brasfoot importer ({}): {}	No se pudo ejecutar el importador de Brasfoot ({}): {}
 Importado {}: {} clubes, {} competições, {} arquivo(s) ignorado(s).	Imported {}: {} clubs, {} competitions, {} file(s) ignored.	Importado {}: {} clubes, {} competiciones, {} archivo(s) ignorado(s).
 Distribua exatamente 30 pontos entre os atributos.	Distribute exactly 30 points among the attributes.	Distribuye exactamente 30 puntos entre los atributos.
 Ficha recusada: {}	Profile rejected: {}	Ficha rechazada: {}
@@ -117,3 +118,5 @@ Mais	More	Más
 Próximo: {} vs {} · {}	Next: {} vs {} · {}	Próximo: {} vs {} · {}
 Sair ao título	Back to title	Volver al título
 Saldo {}	Balance {}	Saldo {}
+Versão nova do UaiFoot pronta.	A new UaiFoot version is ready.	Hay una versión nueva de UaiFoot lista.
+Recarregar	Reload	Recargar

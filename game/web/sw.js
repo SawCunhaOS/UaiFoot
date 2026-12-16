@@ -1,9 +1,11 @@
 // Service worker do UaiFoot: guarda o jogo para abrir sem rede. Cada build
 // troca a versao (scripts/build-web.sh), o que joga fora o cache anterior.
+// Um worker novo espera ate o jogador confirmar a recarga (AD-13, main.js).
 const CACHE = "uaifoot-__VERSION__";
 const FILES = [
   "./",
   "index.html",
+  "main.js",
   "uaifoot.js",
   "uaifoot_bg.wasm",
   "manifest.webmanifest",
@@ -38,7 +40,12 @@ const FILES = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));
+});
+
+// o jogador confirmou a recarga (main.js)
+self.addEventListener("message", (e) => {
+  if (e.data === "ativar") self.skipWaiting();
 });
 
 self.addEventListener("activate", (e) => {
