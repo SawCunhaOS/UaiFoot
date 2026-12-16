@@ -333,9 +333,12 @@ pub(crate) fn entrada_da_partida(
     let competicao = fixture.fase.map(|f| f.competicao);
     let regras = world.conjunto(&fixture.regras)?;
     let desempate = desempate_da_partida(world, partida, fixture)?;
-    // a IA monta o time contra o adversario; campo neutro nao tem mando
-    let contra = |adversario, mando: i8| {
-        Some(Contra {
+    // a IA monta o time contra o adversario; campo neutro nao tem mando. O
+    // clube do usuario sem escalacao gravada joga a automatica que a Tatica
+    // mostra, nunca o plano da IA.
+    let usuario = crate::gestao::clube_do_usuario(world);
+    let contra = |clube, adversario, mando: i8| {
+        (usuario != Some(clube)).then_some(Contra {
             adversario,
             mando: if desempate.campo_neutro { 0 } else { mando },
         })
@@ -348,13 +351,13 @@ pub(crate) fn entrada_da_partida(
             world,
             fixture.mandante,
             regras,
-            contra(fixture.visitante, 1),
+            contra(fixture.mandante, fixture.visitante, 1),
         )?,
         visitante: escalar_contra(
             world,
             fixture.visitante,
             regras,
-            contra(fixture.mandante, -1),
+            contra(fixture.visitante, fixture.mandante, -1),
         )?,
         caos: world.opcoes.caos,
         regras: fixture.regras.clone(),
