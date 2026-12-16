@@ -6082,16 +6082,30 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
     };
     let (hc, ac) = (colors(&m.user_match.home), colors(&m.user_match.away));
     let goal_color = ui::hex(if g.live.goal_side == 0 { &hc.0 } else { &ac.0 });
+    // celular: em pe, como `64-m-ao-vivo` (336 x 300); o resto deitado
+    let vertical = g.phone;
     p.spawn((
-        Node {
-            width: Val::Percent(100.0),
-            flex_grow: 1.0,
-            // base 0: o campo ocupa so a sobra e nunca empurra os controles
-            flex_basis: px(0),
-            min_height: px(140),
-            border_radius: BorderRadius::all(px(8)),
-            overflow: Overflow::clip(),
-            ..default()
+        crate::LiveField,
+        if vertical {
+            Node {
+                width: Val::Percent(100.0),
+                aspect_ratio: Some(336.0 / 300.0),
+                flex_shrink: 0.0,
+                border_radius: BorderRadius::all(px(8)),
+                overflow: Overflow::clip(),
+                ..default()
+            }
+        } else {
+            Node {
+                width: Val::Percent(100.0),
+                flex_grow: 1.0,
+                // base 0: o campo ocupa so a sobra e nunca empurra os controles
+                flex_basis: px(0),
+                min_height: px(140),
+                border_radius: BorderRadius::all(px(8)),
+                overflow: Overflow::clip(),
+                ..default()
+            }
         },
         BackgroundColor(ui::PITCH),
     ))
@@ -6104,7 +6118,7 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
             height: Val::Percent(h),
             ..default()
         };
-        lineup::turf(p, false);
+        lineup::turf(p, vertical);
         // os titulares nas cores dos uniformes; `animate` move cada um
         if let Some(pt) = &g.live.pitch {
             for (side, kit) in [(0, &hc), (1, &ac)] {
@@ -6113,6 +6127,7 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
                 let fill = ui::hex(&kit.0);
                 let edge = ui::ink_on(fill);
                 for (idx, pos) in pt.pos[side].iter().enumerate() {
+                    let pos = crate::pitch::on_screen(*pos, vertical);
                     // B5: goleiro cinza-claro (#d1d5db) com contorno duplo na cor
                     // do time; o amarelo confundia com o cartao
                     let keeper = pt.is_keeper((side, idx));
@@ -6167,11 +6182,9 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
                 }
             }
         }
-        let ball = g
-            .live
-            .pitch
-            .as_ref()
-            .map_or(Vec2::new(50.0, 50.0), |p| p.ball);
+        let ball = g.live.pitch.as_ref().map_or(Vec2::new(50.0, 50.0), |p| {
+            crate::pitch::on_screen(p.ball, vertical)
+        });
         p.spawn((
             Ball,
             Node {
@@ -6391,16 +6404,22 @@ fn live(p: P, g: &Game, f: &Fonts) {
                     if g.live.all_games {
                         all_games(p, c, f, &m);
                     } else {
-                        sized_card(
-                            p,
+                        // celular: o campo em pe dita a altura do cartao (a
+                        // proporcao de `64-m-ao-vivo`), e os controles descem
+                        let card = if g.phone {
+                            Node {
+                                flex_shrink: 0.0,
+                                ..card_node()
+                            }
+                        } else {
                             Node {
                                 flex_grow: 1.0,
                                 flex_basis: px(0),
                                 min_height: px(0),
                                 ..card_node()
-                            },
-                        )
-                        .with_children(|p| {
+                            }
+                        };
+                        sized_card(p, card).with_children(|p| {
                             p.spawn(spaced(8)).with_children(|p| {
                                 overline(p, f, tr!("Visualizador 2D"));
                                 let local = c

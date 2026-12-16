@@ -209,6 +209,18 @@ impl Spread {
 /// tela: o disco de 26 px e 2 px de folga (era 4% da largura de 720 px).
 pub const GAP_PX: f32 = 28.0;
 
+/// Um ponto do modelo (deitado: `x` de gol a gol, `y` do alto da tela) no
+/// campo desenhado. Em pe (celular, `64-m-ao-vivo`) os eixos trocam: o
+/// mandante ataca para cima e a esquerda dele fica a esquerda da tela
+/// (`live_xy(vertical=True)` do prototipo).
+pub fn on_screen(v: Vec2, vertical: bool) -> Vec2 {
+    if vertical {
+        Vec2::new(v.y, 100.0 - v.x)
+    } else {
+        v
+    }
+}
+
 /// O campo de referencia do prototipo ao vivo, em px (720 x 410).
 const VIEW: Vec2 = Vec2::new(720.0, 410.0);
 
