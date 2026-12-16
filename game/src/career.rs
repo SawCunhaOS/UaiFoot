@@ -1874,7 +1874,7 @@ impl Career {
             .map(|p| p.player.pos.clone())?;
         team.players
             .iter()
-            .filter(|p| p.player.slot.is_none() && p.player.block.is_none())
+            .filter(|p| p.player.slot.is_none() && p.player.block.is_none() && p.left.is_none())
             .max_by_key(|p| (p.player.pos == pos, p.strength, p.player.condition))
             .map(|p| p.player.id)
     }

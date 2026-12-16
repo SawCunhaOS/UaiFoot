@@ -761,6 +761,12 @@ Outro jogo: {} {} × {} {}	Other match: {} {} × {} {}	Otro partido: {} {} × {}
 Auxiliar: entra {}	Assistant: bring on {}	Ayudante: entra {}
 VAR revisou o lance de {}	VAR reviewed {}'s play	El VAR revisó la jugada de {}
 Gol de {} ({})	Goal by {} ({})	Gol de {} ({})
-{} expulso	{} sent off	{} expulsado
 Funções	Roles	Funciones
 Capitão e cobradores mudam na Tática, antes do jogo	Captain and takers change in Tactics, before the match	Capitán y lanzadores cambian en la Táctica, antes del partido
+expulso	sent off	expulsado
+lesionado	injured	lesionado
+substituído	subbed off	sustituido
+■ cartão vermelho	■ red card	■ tarjeta roja
+A bola ainda não rolou ou há uma lesão a responder	The ball has not rolled yet or there is an injury to answer	El balón aún no rodó o hay una lesión por responder
+As {} trocas já foram usadas (contando a fila)	All {} substitutions are used (counting the queue)	Los {} cambios ya se usaron (contando la cola)
+As {} paradas para trocar já foram usadas; só no intervalo ou na prorrogação	All {} substitution windows are used; only at half-time or in extra time	Las {} ventanas de cambio ya se usaron; solo en el descanso o en la prórroga

@@ -5,8 +5,8 @@
 
 use bevy::prelude::*;
 use uaifoot_engine::dto::{
-    LiveAlertDto, LiveAlertKindDto, LiveCommandDto, MatchLiveDto, PlayStyleDto, PostureDto,
-    ReorganizeKindDto, SuggestionReasonDto, UserCommandDto,
+    LiveAlertDto, LiveAlertKindDto, LiveCommandDto, LiveSubstitutionsDto, LiveTeamDto,
+    MatchLiveDto, PlayStyleDto, PostureDto, ReorganizeKindDto, SuggestionReasonDto, UserCommandDto,
 };
 
 use crate::career::Shown;
@@ -238,27 +238,30 @@ pub fn ingest(g: &mut Game, m: &MatchLiveDto, new: &[uaifoot_engine::dto::MatchE
                 };
                 g.live.ext.push(format!("gol:{}", e.seq), a);
             }
-            "cartaoVermelho" if e.club_name.as_ref() == Some(user_club) => {
+            "cartaoVermelho" => {
+                // a expulsao vai sempre para a faixa, dos dois lados: o
+                // expulso nao some sem aviso (bug 3 de 16/12)
+                let club = e.club_name.clone().unwrap_or_default();
+                let a = Alert {
+                    tag: tr!("EXPULSÃO"),
+                    color: ui::DANGER(),
+                    title: trf!("{} ({}) expulso", who, club),
+                    detail: e.minute.map(|x| format!("{x}'")).unwrap_or_default(),
+                    swap: None,
+                };
+                g.live.ext.push(format!("red:{}", e.seq), a);
                 let open = m
                     .user_team
                     .as_ref()
                     .and_then(|t| t.sent_off.as_ref())
                     .filter(|s| s.seq == e.seq);
-                if g.prefs.pause_red
+                if e.club_name.as_ref() == Some(user_club)
+                    && g.prefs.pause_red
                     && let Some(s) = open
                 {
                     let pick = s.options.iter().position(|o| o.suggested).unwrap_or(0);
                     g.live.ext.red = Some((s.seq, pick));
                     g.live.paused = true;
-                } else {
-                    let a = Alert {
-                        tag: tr!("EXPULSÃO"),
-                        color: ui::DANGER(),
-                        title: trf!("{} expulso", who),
-                        detail: e.minute.map(|x| format!("{x}'")).unwrap_or_default(),
-                        swap: None,
-                    };
-                    g.live.ext.push(format!("red:{}", e.seq), a);
                 }
             }
             _ => {}
@@ -291,9 +294,49 @@ pub fn tick(g: &mut Game, dt: f32) -> bool {
     false
 }
 
+/// Por que nao cabe mais troca agora, com o motivo real (bug 2 de 16/12: a
+/// tela dizia so "sem trocas ou paradas" e mostrava "3/5" com as 3 janelas
+/// gastas). `None`: cabe.
+pub fn motivo_sem_troca(t: &LiveTeamDto) -> Option<String> {
+    motivo(t.can_queue, &t.substitutions, t.queue.len())
+}
+
+fn motivo(can_queue: bool, s: &LiveSubstitutionsDto, fila: usize) -> Option<String> {
+    if !can_queue {
+        return Some(tr!("A bola ainda não rolou ou há uma lesão a responder").into());
+    }
+    if usize::from(s.used) + fila >= usize::from(s.max) {
+        return Some(trf!(
+            "As {} trocas já foram usadas (contando a fila)",
+            s.max
+        ));
+    }
+    // a fila entra numa janela so; com ela cheia, a janela ja esta contada
+    if fila == 0 && !s.free_window && s.windows_used >= s.windows_max {
+        return Some(trf!(
+            "As {} paradas para trocar já foram usadas; só no intervalo ou na prorrogação",
+            s.windows_max
+        ));
+    }
+    None
+}
+
 fn live_cmd(g: &mut Game, command: LiveCommandDto, ok: &str) -> bool {
     let Some(c) = &mut g.career else { return false };
-    let r = c.command(UserCommandDto::AoVivo { command });
+    // a recusa do motor vira o motivo real, com os numeros desta partida
+    let motivo = c
+        .live()
+        .shown()
+        .flatten()
+        .and_then(|m| m.user_team)
+        .and_then(|t| motivo_sem_troca(&t));
+    let r = c.command(UserCommandDto::AoVivo { command }).map_err(|e| {
+        if e.starts_with("substituicao.limite_atingido") {
+            motivo.clone().unwrap_or(e)
+        } else {
+            e
+        }
+    });
     let feito = r.is_ok();
     g.done(r, ok);
     feito
@@ -546,5 +589,31 @@ mod tests {
                 posture: PostureDto::Ofensiva
             }]
         ));
+    }
+
+    /// Bug 2 (16/12): com 3 de 5 trocas e as 3 janelas gastas a tela so dizia
+    /// "sem trocas ou paradas"; o motivo agora e o real, e a fila numa janela
+    /// ja aberta nao trava.
+    #[test]
+    fn o_motivo_sem_troca_e_o_real() {
+        let mut s = LiveSubstitutionsDto {
+            used: 3,
+            max: 5,
+            windows_used: 3,
+            windows_max: 3,
+            free_window: false,
+            can_substitute: false,
+            extra_time_subs: 1,
+            extra_time_windows: 1,
+            half_time_counts_window: false,
+            min_players: 7,
+        };
+        assert!(motivo(true, &s, 0).is_some_and(|m| m.contains("paradas")));
+        // o intervalo isento abre a troca de novo
+        s.free_window = true;
+        assert_eq!(motivo(true, &s, 0), None);
+        // a fila conta no limite de trocas
+        assert!(motivo(true, &s, 2).is_some_and(|m| m.contains("trocas")));
+        assert!(motivo(false, &s, 0).is_some());
     }
 }

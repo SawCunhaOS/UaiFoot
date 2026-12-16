@@ -6444,7 +6444,8 @@ fn live(p: P, g: &Game, f: &Fonts) {
     if g.live.halftime {
         halftime(p, g, f, &m);
     }
-    if g.live.goal_flash > 0.0 {
+    // uma camada modal por vez: com a gaveta aberta o gol fica so na faixa
+    if g.live.goal_flash > 0.0 && g.live.subs.is_none() {
         goal_modal(p, g, c, f, &m);
     }
     // as pausas que esperam o tecnico: lesao (34), penalti (35) e expulsao (36)
@@ -6836,8 +6837,9 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
         p.spawn(cell(10.0));
         let s = &team.substitutions;
         let t = trf!("Substituição ({}/{})", s.used, s.max);
-        let enabled = team.can_intervene && s.used < s.max;
-        if enabled {
+        // a gaveta abre sempre que a bola rolou: com as trocas esgotadas ela
+        // mostra quem saiu e o motivo; o botao diz o motivo real (bug 2)
+        if team.can_queue {
             button(
                 p,
                 f,
@@ -6847,7 +6849,8 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
                 Some((KeyCode::KeyT, "T")),
             );
         } else {
-            pill(p, f, t, ui::MUTED());
+            let why = crate::ao_vivo::motivo_sem_troca(team).unwrap_or_default();
+            ui::button_off(p, f, Kind::Secondary, &t, Some("T"), &why, "");
         }
     });
 }

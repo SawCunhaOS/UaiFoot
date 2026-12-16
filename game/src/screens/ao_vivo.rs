@@ -5,7 +5,7 @@
 
 use bevy::prelude::*;
 use uaifoot_engine::dto::{
-    LivePlayerDto, LiveTeamDto, MatchLiveDto, ReorganizeKindDto, ReorganizeOptionDto,
+    LiveLeftDto, LivePlayerDto, LiveTeamDto, MatchLiveDto, ReorganizeKindDto, ReorganizeOptionDto,
 };
 
 use super::lineup::{Look, Mark, pitch, problem_text, reason};
@@ -40,7 +40,7 @@ fn pos_chip(p: P, f: &Fonts, pos: &str) {
 pub fn strip(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
     let e = &g.live.ext;
     let Some(a) = e.alerts.first() else { return };
-    let can = m.user_team.as_ref().is_some_and(|t| t.can_intervene);
+    let can = m.user_team.as_ref().is_some_and(|t| t.can_queue);
     p.spawn((
         Node {
             margin: UiRect::new(px(22), px(22), px(10), px(0)),
@@ -297,7 +297,7 @@ pub fn injury_modal(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeam
     let mut bench: Vec<&LivePlayerDto> = team
         .players
         .iter()
-        .filter(|x| x.player.slot.is_none() && x.player.block.is_none())
+        .filter(|x| x.player.slot.is_none() && x.player.block.is_none() && x.left.is_none())
         .filter(|x| {
             !team
                 .blocked_swaps
@@ -708,7 +708,9 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
     let s = &team.substitutions;
     let injured = g.live.injury;
     let queued = |id: u32| team.queue.iter().any(|q| q.out_id == id || q.in_id == id);
-    let can = team.can_intervene || injured.is_some();
+    // a fila cabe mesmo com o penalti ou a lesao ja respondida (bug 2)
+    let motivo = crate::ao_vivo::motivo_sem_troca(team).filter(|_| injured.is_none());
+    let can = motivo.is_none() || injured.is_some();
     let on: Vec<&LivePlayerDto> = team
         .players
         .iter()
@@ -717,7 +719,7 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
     let bench: Vec<&LivePlayerDto> = team
         .players
         .iter()
-        .filter(|x| x.player.slot.is_none() && !queued(x.player.id))
+        .filter(|x| x.player.slot.is_none() && x.left.is_none() && !queued(x.player.id))
         .collect();
     let out_pl = out.and_then(|o| on.iter().find(|x| x.player.id == o).copied());
     let hint = match out_pl {
@@ -737,6 +739,9 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
         .into(),
     };
     body(p, f, hint);
+    if let Some(w) = &motivo {
+        txt(p, &f.bold, 13.0, ui::WARN(), w.clone());
+    }
     if let Some(i) = team.injury.as_ref().filter(|_| injured.is_some()) {
         body(
             p,
@@ -759,18 +764,16 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
     })
     .with_children(|p| {
         p.spawn(Node {
-            width: px(240),
+            width: px(300),
             flex_shrink: 0.0,
             ..default()
         })
         .with_children(|p| {
             let starters: Vec<_> = on.iter().map(|x| &x.player).collect();
             let sugs = &team.suggestions;
-            // minicampo da tela 37: so o escolhido mostra o nome (P29)
-            let look = Look {
-                names: false,
-                ..Look::for_height(330.0)
-            };
+            // o nome de cada titular sempre a vista (telas 31, 32 e 49; bug 1
+            // de 16/12: so o escolhido mostrava o nome)
+            let look = Look::for_height(360.0);
             pitch(
                 p,
                 f,
@@ -816,6 +819,25 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
                     Linha::Normal
                 };
                 list_row(p, f, x, (format!("{c}%"), tone(c)), None, act, linha);
+            }
+            // quem ja saiu fica na lista, apagado e sem clique (bug 3)
+            for x in team.players.iter().filter(|x| x.left.is_some()) {
+                let (t, cor) = match x.left {
+                    Some(LiveLeftDto::SentOff) => (tr!("expulso"), ui::DANGER()),
+                    Some(LiveLeftDto::Injured) => (tr!("lesionado"), ui::DANGER()),
+                    _ => (tr!("substituído"), ui::MUTED()),
+                };
+                let why = (x.left == Some(LiveLeftDto::SentOff))
+                    .then(|| tr!("■ cartão vermelho").to_owned());
+                list_row(
+                    p,
+                    f,
+                    x,
+                    (t.to_owned(), cor),
+                    why,
+                    Action::Noop,
+                    Linha::Travada,
+                );
             }
             let Some(o) = out_pl else { return };
             let vaga = o
