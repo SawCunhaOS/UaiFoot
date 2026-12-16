@@ -244,3 +244,39 @@ fn a_small_stadium_misses_the_requirements() -> Result<(), CoreError> {
     assert!(!cumpre_exigencias(&w, ClubId(0)));
     Ok(())
 }
+
+#[test]
+fn the_ai_builds_only_with_cash_beyond_the_reserve() -> Result<(), CoreError> {
+    let mut w = mundo()?;
+    // o estádio abaixo das exigências: a IA amplia a arquibancada
+    regras_mut(&mut w)?.exigencia_capacidade = [50_000; 5];
+    let obra = |w: &World| {
+        let mut out = Vec::new();
+        obras_da_ia(w, 0, &mut out);
+        out.iter().find_map(|c| match c {
+            Command::Gestao(crate::ComandoGestao::IniciarObra {
+                clube: ClubId(0),
+                tipo,
+            }) => Some(*tipo),
+            _ => None,
+        })
+    };
+    let r = regras(&w);
+    let custo = custo_obra(&r, &estadio(&w, ClubId(0)), TipoObra::AmpliacaoArquibancada);
+    let folha = super::financas::folha(&w, &super::financas::regras(&w), ClubId(0));
+    let reserva = folha.0 * i64::from(r.ia_obra_reserva_meses);
+    let caixa = |w: &mut World, v: i64| {
+        w.gestao
+            .financas
+            .insert(ClubId(0), super::financas::FinancasClube::novo(Money(v)));
+    };
+    caixa(&mut w, custo.0 + reserva - 1);
+    assert_eq!(obra(&w), Some(TipoObra::Ct), "sem caixa para ampliar: o CT, mais barato");
+    caixa(&mut w, custo.0 + reserva);
+    assert_eq!(obra(&w), Some(TipoObra::AmpliacaoArquibancada));
+    // com dívida no banco, nada
+    w.gestao.financas.get_mut(&ClubId(0)).ok_or(CoreError::InvalidRange)?.emprestimo =
+        Some(super::financas::Emprestimo::default());
+    assert_eq!(obra(&w), None);
+    Ok(())
+}

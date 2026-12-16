@@ -753,7 +753,65 @@ pub(crate) fn diario(world: &World, seed: u64, out: &mut Vec<Command>) {
     for (clube, tipo) in obras_prontas(world) {
         out.push(Command::Gestao(G::ConcluirObra { clube, tipo }));
     }
+    if world.data.day() == 1 {
+        obras_da_ia(world, seed, out);
+    }
     gramado_e_shows(world, seed, out);
+}
+
+/// No dia 1, a obra que cada clube da IA começa (uma por vez), na ordem: o
+/// que falta para as exigências da divisão, arquibancada com o estádio cheio,
+/// e CT e base, o de nível menor primeiro. Só sem dívida no banco e com o
+/// caixa depois da obra pagando `ia_obra_reserva_meses` folhas.
+fn obras_da_ia(world: &World, seed: u64, out: &mut Vec<Command>) {
+    let (r, rf) = (regras(world), financas::regras(world));
+    let usuario = super::clube_do_usuario(world);
+    // o último jogo oficial em casa de cada clube, numa passada
+    let mut ultimo: BTreeMap<ClubId, &Fixture> = BTreeMap::new();
+    for (_, f) in world.partidas.iter() {
+        if f.fase.is_some() && f.resultado.is_some() && f.data < world.data {
+            let atual = ultimo.entry(f.mandante).or_insert(f);
+            if f.data > atual.data {
+                *atual = f;
+            }
+        }
+    }
+    for (&clube, fin) in &world.gestao.financas {
+        let e = estadio(world, clube);
+        if Some(clube) == usuario
+            || fin.emprestimo.is_some()
+            || !e.obras.is_empty()
+            || e.capacidade() == 0
+        {
+            continue;
+        }
+        let d = financas::divisao(world, clube);
+        let mut candidatas = Vec::new();
+        if !cumpre_exigencias(world, clube) {
+            if RegrasFinancas::por_divisao(&r.exigencia_iluminacao, d) && !e.iluminacao {
+                candidatas.push(TipoObra::Iluminacao);
+            }
+            candidatas.push(TipoObra::AmpliacaoArquibancada);
+        } else if ultimo.get(&clube).is_some_and(|f| {
+            publico(world, seed, f).lotacao_bps() >= u32::from(r.ia_obra_lotacao_bps)
+        }) {
+            candidatas.push(TipoObra::AmpliacaoArquibancada);
+        }
+        if e.ct <= e.base {
+            candidatas.extend([TipoObra::Ct, TipoObra::Base]);
+        } else {
+            candidatas.extend([TipoObra::Base, TipoObra::Ct]);
+        }
+        let folha = financas::folha(world, &rf, clube);
+        let reserva = folha.0.saturating_mul(i64::from(r.ia_obra_reserva_meses));
+        let obra = candidatas.into_iter().find(|&tipo| {
+            pode_obra(world, clube, tipo).is_ok()
+                && fin.caixa.0 - custo_obra(&r, &e, tipo).0 >= reserva
+        });
+        if let Some(tipo) = obra {
+            out.push(Command::Gestao(super::ComandoGestao::IniciarObra { clube, tipo }));
+        }
+    }
 }
 
 /// Story 12.3: o gramado do dia (desgaste dos jogos em casa, recuperação pela
