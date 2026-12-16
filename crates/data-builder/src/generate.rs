@@ -224,6 +224,8 @@ pub fn gerar(seed: u64, ano: u16, catalogo: &[TraitId]) -> Result<Mundo, Builder
             estado: Some(uf.to_owned()),
             regiao: Some(regiao.to_owned()),
             rivais: Vec::new(),
+            fundacao: None,
+            titulos: Vec::new(),
         });
         estadios.push(estadio);
     }

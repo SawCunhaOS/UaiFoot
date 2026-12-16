@@ -24,8 +24,8 @@ pub use continental::{classificacao_estrangeira, ligas_continentais, tabelas_ini
 pub use groups::{Candidato, formar_grupos, gerar_rodadas_de_grupos};
 pub(crate) use groups::{conferir_grupos, herdar_campanha, resolver_entrada};
 pub use history::{
-    ClubStats, CompetitionSummary, FullSeasonHistory, SeasonArchive, SeasonSummary,
-    TEMPORADAS_COMPLETAS, plan_compaction,
+    ClubStats, CompetitionSummary, FullSeasonHistory, HistoricoAnterior, SeasonArchive,
+    SeasonSummary, TEMPORADAS_COMPLETAS, TituloAnterior, plan_compaction,
 };
 pub use knockout::{
     Chave, Confronto, Desempate, agregado, comandos_da_rodada, desempate_da_partida, resolve_tie,

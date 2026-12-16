@@ -334,6 +334,17 @@ pub(crate) mod tests {
         SeasonArchive {
             recent_seasons: [(2026, completa)].into(),
             archived_seasons: [(2025, resumo(2025))].into(),
+            anteriores: [(
+                clube,
+                uaifoot_core::HistoricoAnterior {
+                    fundacao: Some(1908),
+                    titulos: vec![uaifoot_core::TituloAnterior {
+                        temporada: 1971,
+                        competicao: "liga-a".to_owned(),
+                    }],
+                },
+            )]
+            .into(),
         }
     }
 

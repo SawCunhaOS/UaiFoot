@@ -1088,6 +1088,43 @@ fn the_coach_tactic_reaches_the_world() -> TestResult {
     Ok(())
 }
 
+/// K7: fundacao e titulos anteriores do pack chegam ao historico do mundo;
+/// o clube sem eles (e o pack antigo) segue carregando.
+#[test]
+fn club_history_before_the_save_reaches_the_world() -> TestResult {
+    let options = || FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 0,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    // o pack sem os campos novos
+    let (bytes, _) = build(&sample()?)?;
+    let world = instantiate_sim_state(&bytes, 0, options())?.world;
+    assert!(world.historico.anteriores.is_empty());
+
+    let mut files = sample()?;
+    let mut club: Value = serde_json::from_slice(files.get(CLUB).ok_or("sem clube")?)?;
+    club["fundacao"] = json!(1908);
+    club["titulos"] = json!([
+        {"competicao": "liga-valdoria", "temporadas": [1999, 1971]},
+        {"competicao": "Taça Antiga", "temporadas": [1950]},
+    ]);
+    files.insert(CLUB.to_owned(), serde_json::to_vec(&club)?);
+    let (bytes, _) = build(&files)?;
+    let world = instantiate_sim_state(&bytes, 0, options())?.world;
+    let h = world
+        .historico
+        .anteriores
+        .get(&ClubId(0))
+        .ok_or("sem historico")?;
+    assert_eq!(h.fundacao, Some(1908));
+    let anos: Vec<u16> = h.titulos.iter().map(|t| t.temporada).collect();
+    assert_eq!(anos, [1950, 1971, 1999]);
+    assert_eq!(world.historico.anteriores.len(), 1);
+    Ok(())
+}
+
 /// `data/mini` mais `regras/curto.ron`, copia de `padrao` que nenhuma
 /// competicao aponta.
 fn sample_with_second_rules() -> Result<Files, Box<dyn Error>> {
