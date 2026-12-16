@@ -614,14 +614,27 @@ As lacunas vêm em ordem de dependência: primeiro o que falta calcular ou grava
 - **V1 (A).** Comandos de fila e de desfazer a troca no `LiveCommandDto` (`crates/engine/src/dto.rs:339`). Depende de K1.
 - **V2 (A).** Avisos do ao vivo classificados: cansaço, pendurado, lesão leve, gol em outro campo (A3). Arquivo: `engine/views/match_live.rs`.
 - **V3 (A).** `HomeView` com as competições em disputa (posição ou fase e próximo jogo), a "melhor" proposta da Caixa e os avisos do time (E2, E3). Arquivo: `engine/views/home.rs`.
-- **V4 (M).** `PreMatchDto` com a força por setor, a chance V/E/D e o banco (E10). Arquivo: `dto.rs:726`.
-- **V5 (M).** Efeitos da partida: delta de torcida e diretoria, bilheteria e lesões (E11). Arquivo: `engine/views/match_live.rs`.
+- **V4 (M), feito (frente V2).** Força por setor, chance V/E/D pelo motor (50 simulações da partida aberta) e banco dos dois lados em `views::partida_extras::pre_jogo_extras_view`, lida ao lado do `PreMatchDto` (que não mudou, para não mexer em `match_live.rs`).
+- **V5 (M), feito (frente V2).** `views::partida_extras::efeitos_da_partida_view`: delta de torcida e diretoria (a sessão guarda a confiança de antes do fechamento; num dia 1 inclui a revisão mensal), bilheteria quando em casa e lesões da partida.
 - **V6 (M).** Estimativa de chance de aceite da proposta de contratação (E15). Arquivo: `engine/views/mercado.rs`.
 - **V7 (M).** Prévia "O que muda" de uma mudança tática ao vivo (B8). Arquivo: `engine/views/tactics.rs`.
 - **V8 (M).** Metas e confiança com tendência no `HomeView` (E4, E5). Depende de K4 e K5.
 - **V9 (M).** Pontos livres e comando de distribuir na view da carreira (E14). Depende de K3.
 - **V10 (B).** Salas de troféus do clube e do técnico (E17, E18) e ficha do clube com o rival, o histórico por ano e o saldo (E19). Arquivos: `engine/views/records.rs` e `clubs.rs`. Depende de K6 e K7 para o histórico anterior ao save. O resto já sai do `SeasonArchive`.
-- **V11 (B).** Média salarial da divisão nas propostas de emprego (E25), "melhor que o titular" para a borda da força (D6) e telas e ações na busca Ctrl+K (C14).
+- **V11 (B).** Média salarial da divisão nas propostas de emprego (E25), "melhor que o titular" para a borda da força (D6, feito: `views::comparar::melhores_que_o_titular`) e telas e ações na busca Ctrl+K (C14).
+- **V12, feito (frente V2): dados das telas novas 70 a 85.**
+  - 70 a 73: `views::confirmacoes::{renovacao_view, demissao_pedida_view, emprestimo_view, recusa_patrocinio_view}`.
+  - 77 a 79: `PackDoAssistente::limites_da_ficha` e `novo_jogo::clubes_para_escolha` (divisão, força, caixa, estádio, folha, teto, dificuldade e 1º jogo).
+  - 80: `views::comparar::comparar_view` (até 3, atributos da posição, o único melhor).
+  - 81 e 82: `GroupTablesView::{rodadas_jogadas, rodadas_total}` e `BracketView::rodadas_total`.
+  - 84 e 85: `EngineError::motivo_save`, `conferir_pack_do_save` e `motivo_falha_gravacao`. "Último save bom" sai de `World::dias_desde_autosave`; a 85b usa as chamadas que já existem (ler, `load`, pack).
+- **V13 (pendente, fora da frente V2).** O que as telas novas pedem e o core não tem:
+  - Renovação recusada só volta a negociar em 30 dias (tela 70): regra nova em `core/mercado` (frente P3), com campo de save.
+  - Reputação que cai ao pedir demissão (tela 71, "1,7 → 1,5"): regra nova em `core/career` (frente K).
+  - Várias propostas por cota de patrocínio e a diretoria aceitando a melhor no prazo (tela 73): hoje há uma proposta por cota e ela sai sozinha no prazo (`gestao/patrocinio.rs`). Decidir se o desenho ou o core muda.
+  - Faixa de valores de cada atributo da ficha (tela 77): `ATRIBUTO_MIN`/`MAX` são privados em `core/career/profile.rs` (frente K).
+  - Meta da diretoria por clube no Novo jogo (tela 78): depende de K5.
+  - Datas das fases ainda fechadas da chave (tela 82, "ida 08/04"): o calendário da competição não as expõe.
 
 **3. `game/` (desenhar)**
 

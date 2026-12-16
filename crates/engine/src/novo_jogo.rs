@@ -4,10 +4,12 @@
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use std::collections::BTreeMap;
 use uaifoot_core::rules::{FormationId, PlayStyle};
+
 use uaifoot_core::{
-    AtributosTecnico, CoreError, Licenca, Money, NationId, Pretensoes, reputacao_inicial,
-    validar_ficha,
+    AtributosTecnico, ClubId, CoreError, Date, Licenca, MatchId, Money, NationId, Pretensoes,
+    World, forca_efetiva_posicao, reputacao_inicial, validar_ficha,
 };
 
 use uaifoot_core::rules::ReputacaoInicialRules;
@@ -285,7 +287,26 @@ pub struct PackDoAssistente {
     regras_reputacao: Option<ReputacaoInicialRules>,
 }
 
+/// Tela 77: o que a ficha do tecnico aceita, das regras padrao do pack.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LimitesDaFicha {
+    pub idade_minima: u8,
+    pub idade_maxima: u8,
+    /// A soma exata dos seis atributos; `soma_atributos - 6 * base` sao os
+    /// pontos livres que a tela distribui.
+    pub soma_atributos: u8,
+}
+
 impl PackDoAssistente {
+    /// Os limites da ficha; `None` sem as regras padrao no pack.
+    pub fn limites_da_ficha(&self) -> Option<LimitesDaFicha> {
+        self.regras_reputacao.as_ref().map(|r| LimitesDaFicha {
+            idade_minima: r.idade_minima,
+            idade_maxima: r.idade_maxima,
+            soma_atributos: r.soma_atributos,
+        })
+    }
+
     /// [`preview_ficha`] sem ler o pack de novo.
     pub fn reputacao(&self, ficha: &FichaDto) -> Result<u16, EngineError> {
         let regras = self.regras_reputacao.as_ref().ok_or(CoreError::NotFound {
@@ -386,6 +407,130 @@ pub fn new_game_from_request(
     Ok(session)
 }
 
+/// Quao dificil e comecar num clube (tela 78).
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum Dificuldade {
+    Facil,
+    Medio,
+    Dificil,
+}
+
+/// Um clube na escolha do Novo jogo (tela 78) e no resumo (tela 79).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ClubeParaEscolha {
+    pub clube: ClubId,
+    pub nome: String,
+    /// UF, quando o pack informa.
+    pub estado: Option<String>,
+    /// `1` = primeira divisao do pais.
+    pub divisao: u8,
+    /// Media dos 11 mais fortes, cada um na sua melhor posicao, `0..=100`.
+    pub forca: u8,
+    pub caixa: Money,
+    pub capacidade: u32,
+    /// Folha mensal dos atletas e o teto que a diretoria cobra.
+    pub folha: Money,
+    pub teto_folha: Money,
+    pub dificuldade: Dificuldade,
+    /// O primeiro jogo do clube: data e adversario.
+    pub primeiro_jogo: Option<(Date, ClubId, String)>,
+}
+
+/// A dificuldade pela posicao da forca dentro da divisao (terco de cima
+/// facil, do meio medio, de baixo dificil), um degrau mais dificil com o
+/// caixa negativo.
+// ponytail: so forca e caixa; a meta da diretoria por clube (K5) entra aqui
+// quando existir
+fn dificuldade(indice: usize, total: usize, caixa: Money) -> Dificuldade {
+    let terco = (indice * 3) / total.max(1);
+    let base = match terco {
+        0 => Dificuldade::Facil,
+        1 => Dificuldade::Medio,
+        _ => Dificuldade::Dificil,
+    };
+    match (base, caixa.0 < 0) {
+        (Dificuldade::Facil, true) => Dificuldade::Medio,
+        (_, true) => Dificuldade::Dificil,
+        (b, false) => b,
+    }
+}
+
+/// Os clubes que o usuario pode assumir no mundo recem-criado, por divisao e
+/// da maior forca para a menor (empate: o menor id). So os clubes com
+/// financas (os do pais simulado).
+pub fn clubes_para_escolha(world: &World) -> Result<Vec<ClubeParaEscolha>, EngineError> {
+    use uaifoot_core::gestao::{estadio, financas};
+    // o primeiro jogo de cada clube numa passada so pelas partidas
+    let mut primeiro: BTreeMap<ClubId, (Date, MatchId, ClubId)> = BTreeMap::new();
+    for (id, f) in world.partidas.iter() {
+        if f.resultado.is_some() || f.data < world.data {
+            continue;
+        }
+        for (c, adv) in [(f.mandante, f.visitante), (f.visitante, f.mandante)] {
+            let novo = (f.data, id, adv);
+            primeiro
+                .entry(c)
+                .and_modify(|v| *v = (*v).min(novo))
+                .or_insert(novo);
+        }
+    }
+    let mut lista = Vec::new();
+    for (&clube, fin) in &world.gestao.financas {
+        let c = world.clubes.get(clube)?;
+        let mut forcas: Vec<u16> = Vec::with_capacity(c.profissionais.len());
+        for &id in &c.profissionais {
+            let p = world.jogadores.get(id)?;
+            let melhor = p
+                .posicoes
+                .keys()
+                .map(|&pos| forca_efetiva_posicao(p, pos, &world.regras_jogadores))
+                .max()
+                .unwrap_or(0);
+            forcas.push(melhor);
+        }
+        forcas.sort_unstable_by(|a, b| b.cmp(a));
+        forcas.truncate(11);
+        let media = forcas.iter().map(|&f| u32::from(f)).sum::<u32>() / forcas.len().max(1) as u32;
+        let primeiro_jogo = primeiro.get(&clube).map(|&(data, _, adv)| {
+            (
+                data,
+                adv,
+                crate::views::competitions::nome_clube(world, adv),
+            )
+        });
+        lista.push(ClubeParaEscolha {
+            clube,
+            nome: world.nomes.get(c.nome)?.to_owned(),
+            estado: c.estado.clone(),
+            divisao: financas::divisao(world, clube),
+            // media de valores ate 10_000: cabe em u16
+            forca: crate::views::tactics::percentual(media as u16),
+            caixa: fin.caixa,
+            capacidade: estadio::estadio(world, clube).capacidade(),
+            folha: uaifoot_core::mercado::folha_atletas(world, clube).unwrap_or(Money::ZERO),
+            teto_folha: financas::teto_folha(world, clube),
+            dificuldade: Dificuldade::Medio,
+            primeiro_jogo,
+        });
+    }
+    lista.sort_by_key(|c| (c.divisao, std::cmp::Reverse(c.forca), c.clube));
+    // a dificuldade compara com a divisao: a lista ja esta agrupada por ela
+    let mut i = 0;
+    while i < lista.len() {
+        let d = lista[i].divisao;
+        let fim = lista[i..]
+            .iter()
+            .position(|c| c.divisao != d)
+            .map_or(lista.len(), |n| i + n);
+        let total = fim - i;
+        for (k, c) in lista[i..fim].iter_mut().enumerate() {
+            c.dificuldade = dificuldade(k, total, c.caixa);
+        }
+        i = fim;
+    }
+    Ok(lista)
+}
+
 #[cfg(test)]
 mod tests {
     use std::error::Error;
@@ -395,6 +540,51 @@ mod tests {
     use crate::build_pack;
 
     type TestResult = Result<(), Box<dyn Error>>;
+
+    #[test]
+    fn difficulty_goes_by_thirds_and_a_negative_cash_makes_it_harder() {
+        let zero = Money::ZERO;
+        assert_eq!(dificuldade(0, 9, zero), Dificuldade::Facil);
+        assert_eq!(dificuldade(4, 9, zero), Dificuldade::Medio);
+        assert_eq!(dificuldade(8, 9, zero), Dificuldade::Dificil);
+        assert_eq!(dificuldade(0, 9, Money(-1)), Dificuldade::Medio);
+        assert_eq!(dificuldade(4, 9, Money(-1)), Dificuldade::Dificil);
+    }
+
+    #[test]
+    fn clubs_to_pick_are_sorted_by_division_then_strength() -> TestResult {
+        let s = new_game(
+            &pack()?,
+            42,
+            FixedSaveOptions {
+                pack_id: String::new(),
+                seed: 42,
+                modo: ModoJogo::Livre,
+                selecao_alvo: None,
+            },
+        )?;
+        let lista = clubes_para_escolha(&s.sim_state().world)?;
+        assert!(!lista.is_empty());
+        for par in lista.windows(2) {
+            assert!(
+                (par[0].divisao, std::cmp::Reverse(par[0].forca))
+                    <= (par[1].divisao, std::cmp::Reverse(par[1].forca))
+            );
+        }
+        assert!(lista.iter().all(|c| c.forca > 0 && c.forca <= 100));
+        assert!(lista.iter().any(|c| c.primeiro_jogo.is_some()));
+        Ok(())
+    }
+
+    #[test]
+    fn profile_limits_come_from_the_pack_rules() -> TestResult {
+        let l = pack_do_assistente(&pack()?)?
+            .limites_da_ficha()
+            .ok_or("sem regras")?;
+        assert!(l.idade_minima < l.idade_maxima);
+        assert!(l.soma_atributos >= 6);
+        Ok(())
+    }
 
     /// A licenca e o passado entram na previa; a lista de selecoes vem do pack.
     #[test]

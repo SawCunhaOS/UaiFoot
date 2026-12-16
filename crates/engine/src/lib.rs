@@ -22,7 +22,10 @@ pub use dto::{
     PlayerDrawerClubDto, PlayerDrawerView, PlayerView, PotentialBandDto, SquadPlayerDto,
     SquadStatusDto, SquadView, exportar_tatica, importar_tatica,
 };
-pub use error::EngineError;
+pub use error::{
+    EngineError, MotivoFalhaGravacao, MotivoSaveIlegivel, conferir_pack_do_save,
+    motivo_falha_gravacao,
+};
 pub use pack_editor::{
     ClubeFonte, ClubeLinha, CompeticaoLinha, CompetitionDef, EntrySource, JogadorFonte,
     JogadorLinha, LeagueDef, MAX_PACK_BYTES, PackEdit, PackEditor, PackFiles, PackSummary, Pagina,
