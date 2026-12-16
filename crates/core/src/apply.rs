@@ -445,12 +445,18 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
         Command::EscolherClube { clube } => escolher_clube(world, clube)?,
         Command::AceitarProposta { item } => aceitar_proposta(world, item)?,
         Command::EncerrarProposta { item } => {
-            let proposta = world.inbox.get_mut(item)?.proposta.as_mut();
-            proposta
+            let i = world.inbox.get_mut(item)?;
+            i.proposta
+                .as_mut()
                 .ok_or(CoreError::PropostaInvalida {
                     motivo: "item sem proposta",
                 })?
                 .processada = true;
+            // a vaga foi preenchida antes da resposta: a proposta sai da mesa
+            // (pendente, ficava na tela sem poder ser aceita)
+            if i.estado == InboxStatus::Pendente {
+                i.estado = InboxStatus::Expirado(OPCAO_RECUSAR);
+            }
         }
         Command::EfetivarContrato { contrato } => efetivar_contrato(world, contrato)?,
         Command::DeltaBoardConfidence { contrato, delta } => {

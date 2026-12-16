@@ -371,6 +371,10 @@ fn contratar_encerra_a_proposta_ainda_aberta() -> TestResult {
     rodar(&mut w, 1)?;
     assert!(ativo(&w, ClubId(0)).is_some());
     assert!(!aberta(&w));
+    // e sai da mesa: pendente, ficava na tela sem poder ser aceita
+    assert!(!w.inbox.iter().any(|(_, i)| {
+        i.proposta.is_some_and(|p| p.clube == ClubId(0)) && i.estado == InboxStatus::Pendente
+    }));
     Ok(())
 }
 

@@ -131,10 +131,18 @@ impl System for AberturaDeLigas {
         }
         let vazia = Agenda::new();
         let mut commands = Vec::new();
-        // as selecoes sem jogo ganham amistosos no primeiro dia de cada janela FIFA
+        // as selecoes sem jogo ganham amistosos quando o prazo de convocacao
+        // da janela FIFA abre: o choque com o clube aparece na vespera (e na
+        // convocacao), e nao so no dia do jogo, ja aberto
+        let antecedencia = world
+            .regras_carreira()
+            .map_or(0, |r| i32::from(r.selecao.convocacao_antecedencia_dias));
+        let alvo = world.data.add_days(antecedencia).unwrap_or(world.data);
         for &janela in &world.calendario.fifa_windows {
-            let abre = Date::new(world.data.year(), janela.start.mes, janela.start.dia);
-            if abre.is_ok_and(|d| d == world.data) {
+            // ponytail: a temporada dos amistosos e a do mundo hoje; janela
+            // que abre nos primeiros dias de janeiro cairia no ano errado
+            let abre = Date::new(alvo.year(), janela.start.mes, janela.start.dia);
+            if abre.is_ok_and(|d| d == alvo) {
                 commands.extend(schedule_fifa_window_fixtures(world, janela, self.seed));
             }
         }

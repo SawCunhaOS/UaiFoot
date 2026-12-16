@@ -191,10 +191,18 @@ pub fn inbox_dto(state: Option<&SimState>) -> InboxViewDto {
                     UserCommand::Responder { id: r, opcao, .. } if *r == id => Some(opcao.0),
                     _ => None,
                 });
+            // a lista confirmada na tela Seleção responde a convocação (como
+            // em `World::inbox_bloqueante`)
+            let convocou = i.tipo == InboxKind::Convocacao
+                && world
+                    .comandos_do_usuario
+                    .iter()
+                    .any(|c| matches!(c, UserCommand::Convocar(_)));
             let (status, chosen) = match (i.estado, queued) {
                 (InboxStatus::Respondido(o), _) => (InboxStatusDto::Answered, Some(o.0)),
                 (InboxStatus::Expirado(o), _) => (InboxStatusDto::Expired, Some(o.0)),
                 (InboxStatus::Pendente, Some(o)) => (InboxStatusDto::Queued, Some(o)),
+                (InboxStatus::Pendente, None) if convocou => (InboxStatusDto::Queued, None),
                 (InboxStatus::Pendente, None) => (InboxStatusDto::Pending, None),
             };
             let offer = i.proposta.map(|p| InboxOfferDto {
@@ -381,6 +389,24 @@ mod tests {
         assert_eq!(item.actions.len(), 2);
         assert!(item.actions[1].is_default && item.actions[1].confirm.is_none());
         assert_eq!(item.actions[1].label_key, "decline");
+        Ok(())
+    }
+
+    #[test]
+    fn convocacao_confirmada_na_fila_libera_o_bloqueio() -> Result<(), Box<dyn std::error::Error>> {
+        let (mut state, id) = com_item(true, InboxKind::Convocacao)?;
+        state
+            .world
+            .comandos_do_usuario
+            .push(UserCommand::Convocar(Vec::new()));
+        let v = inbox_dto(Some(&state));
+        let item = v
+            .items
+            .iter()
+            .find(|i| i.item_id == id.0)
+            .ok_or("sem item")?;
+        assert_eq!(item.status, InboxStatusDto::Queued);
+        assert_eq!(v.blocking_count, 0);
         Ok(())
     }
 

@@ -348,6 +348,25 @@ pub fn aposentar(p: P, g: &Game, c: &Career, f: &Fonts, id: u32) {
     });
 }
 
+/// Renovar na linha do Elenco (2 cliques do Início): o chip com o salário
+/// que o atleta pede; some quando o pedido já está na fila.
+pub fn renovar_chip(p: P, c: &Career, f: &Fonts, id: u32) {
+    let w = &c.session.sim_state().world;
+    let jogador = PlayerId(id);
+    let Some(meu) = c.my_club() else { return };
+    let do_clube = w
+        .mercado
+        .contratos
+        .get(&jogador)
+        .is_some_and(|k| k.clube == meu);
+    if !do_clube || na_fila(w, |q| do_pedido(q) == Some(jogador)) {
+        return;
+    }
+    let termos = ofertas::exigencia(w, jogador, meu);
+    let act = mercado(PedidoMercado::Renovar { jogador, termos });
+    button(p, f, Kind::Chip, "Renovar", act, None);
+}
+
 /// O menu de ações de mercado de um atleta: os botões que cabem à situação
 /// dele (do elenco, de outro clube ou livre). Usado na Contratações, no
 /// Elenco e na ficha do jogador. `compacto` (linha de tabela): só chips e,
