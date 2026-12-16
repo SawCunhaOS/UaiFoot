@@ -644,19 +644,30 @@ def pre_jogo():
 # ============================================================ 26 Ao vivo
 SCORE_Y = 108  # topo da área abaixo do placar: gavetas e avisos nunca cobrem o placar (P29)
 
+# 4-3-3 clássico (4-1-2-3) ao vivo, postura Equilibrada: (número, x, y) em % no referencial de quem ataca
+# (x 0 = própria linha de fundo, y 0 = lateral esquerda). Alturas e corredores de Docs/formacoes-referencia.md
+# §6 (linhas em 25 + 8,5·row, GOL em 8, LE/LD +12, PE/PD −4); todos caem na faixa real da §7. Dois desvios para
+# os discos dos dois times não se sobreporem: os MC em 55 (na linha 3, 50,5, ficam em cima dos MC do adversário)
+# e PE/PD no corredor 20/80 (em 24/76 encostam no zagueiro adversário no celular).
+LIVE_433 = [(1, 8, 50), (3, 45.5, 14), (4, 33.5, 29), (5, 33.5, 71), (2, 45.5, 86), (8, 42, 50),
+            (6, 55, 38), (10, 55, 62), (11, 63.5, 20), (9, 67.5, 50), (7, 63.5, 80)]
+
+
+def live_xy(home, vertical=False):
+    """[(cx, cy, número)] do LIVE_433 no campo. Horizontal: o mandante ataca para a direita (esquerda dele em cima);
+    vertical (celular): o mandante ataca para cima. O visitante é o espelho nos dois eixos."""
+    out = []
+    for n, x, y in LIVE_433:
+        cx, cy = (y / 100, 1 - x / 100) if vertical else (x / 100, y / 100)
+        out.append((cx, cy, n) if home else (1 - cx, 1 - cy, n))
+    return out
+
 
 def live_base(minute="21'", score=("1", "0"), modal=None, notice=None):
-    home_p = [(.06, .5, 1, True), (.2, .2, 3), (.18, .42, 4), (.18, .6, 5), (.2, .82, 2), (.32, .5, 8), (.42, .32, 6), (.42, .68, 10), (.6, .2, 11), (.66, .5, 9), (.6, .8, 7)]
-    away_p = [(.94, .5, 1, True), (.8, .2, 2), (.82, .4, 4), (.82, .6, 5), (.8, .8, 3), (.7, .3, 6), (.7, .5, 8), (.7, .7, 10), (.54, .36, 9), (.54, .64, 11)]
-    pl = []
-    for p in home_p:
-        gk = len(p) == 4
-        pl.append((p[0], p[1], disc(HOME, "#ffffff", 26, p[2], "#fff", gk_of=HOME if gk else None, card="CA" if p[2] == 4 else None)))
-    for p in away_p:
-        gk = len(p) == 4
-        pl.append((p[0], p[1], disc(AWAY, "#111111", 26, p[2], BG, gk_of=AWAY if gk else None)))
-    pl.append((.685, .47, Shape("circle", 11, 11, "#ffffff", BG, 1)))
-    pl.append((.66, .4, Box(Text("9 · Canto", 11, 700, BG), d="h", pad=(3, 8), fill=ACC, r=9)))
+    pl = [(x, y, disc(HOME, "#ffffff", 26, n, "#fff", gk_of=HOME if n == 1 else None, card="CA" if n == 4 else None)) for x, y, n in live_xy(True)]
+    pl += [(x, y, disc(AWAY, "#111111", 26, n, BG, gk_of=AWAY if n == 1 else None)) for x, y, n in live_xy(False)]
+    pl.append((.70, .47, Shape("circle", 11, 11, "#ffffff", BG, 1)))
+    pl.append((.675, .4, Box(Text("9 · Canto", 11, 700, BG), d="h", pad=(3, 8), fill=ACC, r=9)))
     ph = 380 if notice else 410
     controls = col(row(M("Postura", 12, w=64), seg(["Retranca", "Defensiva", "Equilibrada", "Ofensiva", "Ataque"], 2, 11, keys=list("QWERY")), hsp(),
                        btn("Substituir · 5", "pri", "T", size=12), gap=10, w="fill"),
@@ -1173,8 +1184,8 @@ def c_pre_jogo():
 
 
 def live_c(tab=0):
-    pl = [(x, y, disc(HOME, "#fff", 22, n, gk_of=HOME if n == 1 else None)) for x, y, n in [(.06, .5, 1), (.2, .2, 3), (.18, .42, 4), (.18, .6, 5), (.2, .82, 2), (.32, .5, 8), (.42, .32, 6), (.42, .68, 10), (.6, .2, 11), (.66, .5, 9), (.6, .8, 7)]]
-    pl += [(x, y, disc(AWAY, "#111", 22, n, BG, gk_of=AWAY if n == 1 else None)) for x, y, n in [(.94, .5, 1), (.8, .2, 2), (.82, .4, 4), (.82, .6, 5), (.8, .8, 3), (.7, .3, 6), (.7, .5, 8), (.7, .7, 10), (.54, .36, 9), (.54, .64, 11)]]
+    pl = [(x, y, disc(HOME, "#fff", 22, n, gk_of=HOME if n == 1 else None)) for x, y, n in live_xy(True)]
+    pl += [(x, y, disc(AWAY, "#111", 22, n, BG, gk_of=AWAY if n == 1 else None)) for x, y, n in live_xy(False)]
     score = row(M("Estadual RR", 11), hsp(), chip("Você", ACC), B("Bagadal", 14), crest(HOME, "#fff", 26, "GB"), Box(Text("1 × 0", 22, 800), d="h", pad=(2, 12), fill=BG, r=6), crest(AWAY, "#111", 26, "UZ"), B("Zanto", 14), hsp(),
                 Text("21'", 15, 800, ACC), seg(["❚❚", "1×", "2×", "4×"], 1, 11), gap=10, w="fill", h=56, pad=(0, 16), fill=SURF, sides="b", stroke=BORDER)
     field = pitch_h(CW - 32, 300, pl)
@@ -1281,9 +1292,8 @@ def m_tatica():
 
 @scr("64-m-ao-vivo")
 def m_ao_vivo():
-    hp = [(.5, .94, 1), (.2, .8, 3), (.4, .82, 4), (.6, .82, 5), (.8, .8, 2), (.5, .68, 8), (.32, .58, 6), (.68, .58, 10), (.2, .42, 11), (.5, .4, 9), (.8, .42, 7)]
-    ap = [(.5, .06, 1), (.2, .2, 2), (.4, .18, 4), (.6, .18, 5), (.8, .2, 3), (.3, .3, 6), (.5, .3, 8), (.7, .3, 10), (.36, .54, 9), (.64, .54, 11)]
-    pl = [(x, y, disc(HOME, "#fff", 26, n, gk_of=HOME if n == 1 else None)) for x, y, n in hp] + [(x, y, disc(AWAY, "#111", 26, n, BG, gk_of=AWAY if n == 1 else None)) for x, y, n in ap]
+    pl = [(x, y, disc(HOME, "#fff", 26, n, gk_of=HOME if n == 1 else None)) for x, y, n in live_xy(True, True)]
+    pl += [(x, y, disc(AWAY, "#111", 26, n, BG, gk_of=AWAY if n == 1 else None)) for x, y, n in live_xy(False, True)]
     field = pitch_v(MW - 24, 300, pl)
     score = row(crest(HOME, "#fff", 24, "GB"), B("1 × 0", 18), crest(AWAY, "#111", 24, "UZ"), hsp(), Text("21'", 15, 800, ACC), Box(Text("❚❚", 12, 700, TEXT, w=14, align="c"), d="h", pad=(12, 14), fill=SURF3, r=8), gap=10, w=MW, h=52, pad=(0, 14), fill=SURF, sides="b", stroke=BORDER)
     notice = Box(row(Box(Text("FÍSICO", 11, 800, BG), d="h", pad=(1, 6), fill=AMBER, r=4), T("Dassu cansado · 58%", 12, 600, w="fill"), Text("Trocar", 12, 700, ACC), gap=8, w="fill"), d="v", w=MW - 24, pad=(8, 10), fill=SURF2, stroke=dim(AMBER, .5), r=8)

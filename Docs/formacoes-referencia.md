@@ -229,7 +229,8 @@ Não há lado trocado em nenhuma fonte. Os times não trocam de campo no interva
 ### 5.4 Protótipo
 
 - **Tática (08 e 47):** correto. O `y` do PE em 15 fica a 1 do limite, o que é irrelevante. Ele já põe os laterais 4 acima dos zagueiros e as pontas atrás do CA, e serve de modelo.
-- **Ao vivo (26 e 64): precisa de correção em dois pontos.**
+- **Ao vivo: corrigido em 16/12/2026** (frente D2). As telas 26, 27, 33 a 39b, 49, 55 (compacto), 64 (celular) e 74 a 76 têm agora 11 jogadores nos dois times, no 4-3-3 clássico (4-1-2-3) decidido pelo usuário, nas alturas e corredores da §6 (`LIVE_433` em `gerador/screens.py`). As 11 funções caem na faixa da §7. Há dois desvios da regra da §6, para os discos dos dois times não se sobreporem: os MC ficam em `x` 55, e não em 50,5, onde ficariam em cima dos MC do adversário; PE e PD ficam no corredor 20/80, e não em 24/76, onde encostam no zagueiro adversário no celular. No celular, LE contra LD e VOL contra CA adversários ficam encostados, de 1 a 3 px.
+- **Ao vivo (26 e 64), antes da correção: precisava de correção em dois pontos.**
   1. **O visitante tem só 10 jogadores** (GOL, 4 defensores, 3 meias e 2 atacantes, `away_p` e `ap`), mas o pré-jogo (tela 25) diz que ele joga 4-3-3, com PE, CA e PD. Falta um ponta, e o desenho é um 4-3-2.
   2. **Os dois blocos jogam fundo demais** para um jogo de verdade. Mandante: zaga 18 (−8), laterais 20 (−18), volante 32 (−5), meias 42 (−3). Visitante: zaga 18, laterais 20, meias 30 (−7 a −15) e atacantes 46 (−11 a −19). O efeito é cada time no seu campo. Ajuda a ler, mas não é como um jogo se distribui.
 - Só há desenho do 4-3-3. As outras 7 formações não têm protótipo: a tabela de referência (§6) serve de especificação. Se o usuário quiser uma tela por formação, é desenhar pelo MCP antes (regra do protótipo fiel).
