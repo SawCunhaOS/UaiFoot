@@ -7,7 +7,7 @@ paradigm: 'functional core / imperative shell (ports & adapters) com escrita ún
 scope: 'UaiFoot inteiro do 0.1 ao 1.0.0: core Rust determinístico, engine, pack/save, UI web + desktop, CLI de ferramenta, data-builder, release e deploy'
 status: final
 created: '2026-11-29'
-updated: '2026-12-03'
+updated: '2026-12-16'
 binds: [FR-1..FR-36, FR-50, NFR-1..NFR-8]
 sources:
   - _bmad-output/planning-artifacts/prds/prd-UaiFoot-2026-11-29/prd.md
@@ -22,7 +22,7 @@ companions: []
 
 ## Design Paradigm
 
-**Functional core / imperative shell** (ports & adapters). O **core** é uma função pura e determinística `(World, entradas, seed) → (World', eventos)`. Ele não sabe nada de arquivo, rede, relógio, thread nem UI. Tudo que tem efeito colateral fica na **casca**: host nativo (Tauri, CLI), host web (Web Worker) e a UI.
+**Functional core / imperative shell** (ports & adapters). O **core** é uma função pura e determinística `(World, entradas, seed) → (World', eventos)`. Ele não sabe nada de arquivo, rede, relógio, thread nem UI. Tudo que tem efeito colateral fica na **casca**: os hosts (CLI e o jogo Bevy em `game/`, no desktop e no wasm).
 
 | Camada | Crates / pastas | Pode fazer | Não pode fazer |
 | --- | --- | --- | --- |
@@ -30,8 +30,8 @@ companions: []
 | Core | `crates/core` | mundo, sistemas, partida, competições, política padrão | I/O, relógio, thread, texto, float |
 | Formatos | `crates/pack`, `crates/save` | `.uaipack` → `World`, `SimState` ↔ bytes | tocar disco/IndexedDB (só bytes) |
 | Engine | `crates/engine` | passos do dia, partida ao vivo, Views, protocolo, laço `run_until` | criar thread, canal ou timer |
-| Hosts | `crates/cli`, `app/src-tauri`, `crates/web` | I/O, threads, armazenamento, configurações globais | regra de jogo, calcular View |
-| UI | `app/ui` | apresentação, i18n, montar texto | calcular regra, tocar `World`, IndexedDB/localStorage de dados |
+| Hosts | `crates/cli`, `game/` (AD-29) | I/O, threads, armazenamento, configurações globais | regra de jogo, calcular View |
+| UI | `game/` (Bevy, AD-29) | apresentação, i18n, montar texto | calcular regra, tocar `World` |
 
 ## Invariants & Rules
 
@@ -46,11 +46,8 @@ graph LR
   engine --> pack
   engine --> save
   cli[uaifoot-cli] --> engine
-  tauri[app/src-tauri] --> engine
-  web[uaifoot-web wasm] --> engine
   db[data-builder] --> pack
-  ui[app/ui React] -. GameClient JSON .-> tauri
-  ui -. GameClient JSON .-> web
+  game[game/ host Bevy, workspace próprio] --> engine
 ```
 
 ```mermaid
@@ -79,6 +76,7 @@ sequenceDiagram
 - **Binds:** all
 - **Prevents:** a lógica de jogo vazar para hosts/UI, ou o core puxar I/O e deixar de compilar para `wasm32` ou de ser determinístico.
 - **Rule:** o grafo acima é fechado: nenhuma seta nova sem mudar este AD. `uaifoot-core` depende só de `rules` dentro do projeto. Os lints `disallowed_methods`/`disallowed_types` do `clippy.toml` do core banem `std::fs`, `std::net`, `std::time`, `std::thread` e crates de I/O. Onde um lint não cobrir um módulo inteiro, um teste de grep no CI cobre. Hosts e UI só falam com o `engine`.
+- **Emenda 2026-12-16** (decisão do usuário de 16/12/2026: adiantar a remoção do `app/`): saíram as arestas `web -> engine` (crate `uaifoot-web`) e `app/src-tauri -> engine`, junto com o `app/`. A UI é o host `game/` do AD-29, fora do workspace de `crates/`, que depende só de `uaifoot-engine`.
 
 ### AD-2 — Escrita única por `Command`/`apply`, em etapas-barreira [ADOPTED, endurecido]
 
@@ -124,6 +122,7 @@ sequenceDiagram
   - **Toda View é calculada só em `uaifoot-engine::view`,** como função pura de `(&World, ViewRequest)`. O host só transporta. Listas grandes (jogadores, busca Ctrl+K) são paginadas/filtradas no engine (`offset`, `limit`, `filtro`, `ordem`).
   - Eventos de jogo voltam só no retorno de `advance`/`match_step` (pull). Push fica restrito a progresso. O feed é histórico do `World` (temporada atual + anterior), lido por `ViewRequest::Feed`.
   - Tipos TS gerados por `specta` + `specta-typescript` em `app/ui/src/bindings.ts` (gerado, nunca editado). O CI falha se o arquivo estiver desatualizado.
+  - **Emenda 2026-12-16** (decisão do usuário de 16/12/2026: adiantar a remoção do `app/`): o `GameClient`, os dois transportes, o `bindings.ts` e o `specta` saíram junto com o `app/` e o `uaifoot-web`. O host `game/` chama o engine direto em Rust; continuam valendo as Views só no engine e os DTOs serializados por `serde_json` (`serialize_view`).
 
 ### AD-6 — Core emite eventos estruturados; texto e regra nunca na UI [ADOPTED]
 
@@ -165,13 +164,13 @@ sequenceDiagram
 
 - **Binds:** core, engine, hosts; NFR-1, NFR-2
 - **Prevents:** build web dependendo de nightly e cross-origin isolation, e código paralelo que só compila numa plataforma.
-- **Rule:** `rayon` fica atrás da feature `parallel` (opcional, ligada só nos hosts nativos), usado por um único helper do core (`par_map_sorted`) que cai em iteração sequencial sem a feature. Nenhum sistema chama `rayon` direto. O build `wasm32` compila só `-p uaifoot-web` (nunca `--workspace`, por causa da unificação de features), com o toolchain estável fixado, em uma thread só. O nº de threads é configuração global do host nativo.
+- **Rule:** `rayon` fica atrás da feature `parallel` (opcional, ligada só nos hosts nativos), usado por um único helper do core (`par_map_sorted`) que cai em iteração sequencial sem a feature. Nenhum sistema chama `rayon` direto. O build `wasm32` compila só o `game/` (workspace próprio) ou `-p uaifoot-engine` (nunca `--workspace`, por causa da unificação de features; antes da emenda de 2026-12-16 era `-p uaifoot-web`), com o toolchain estável fixado, em uma thread só. O nº de threads é configuração global do host nativo.
 
 ### AD-11 — Nome UaiFoot no código
 
 - **Binds:** all
 - **Prevents:** metade do código `prancheta-*` e metade `uaifoot-*`.
-- **Rule:** crates `uaifoot-{rules,core,pack,save,engine,cli,web}` + `data-builder`; binário `uaifoot`; save `.uaifoot`; pack `.uaipack`. "Prancheta" não aparece em código novo.
+- **Rule:** crates `uaifoot-{rules,core,pack,save,engine,cli}` + `data-builder` (o `uaifoot-web` saiu na emenda de 2026-12-16) e o host `uaifoot-game` em `game/`; binário `uaifoot`; save `.uaifoot`; pack `.uaipack`. "Prancheta" não aparece em código novo.
 
 ### AD-12 — Pack real só em artefatos de release
 
@@ -205,6 +204,7 @@ sequenceDiagram
   - **Semanal e antes de release:** `criterion` + `uaifoot bench` contra NFR-1, tamanho de save de 30 temporadas (NFR-4) e memória (desktop ≤ 1 GB; Worker web ≤ 512 MB [ASSUMPTION]), além de 10 temporadas sem erro (critério do 0.1).
   - Telas passam em 360×800, 844×390, 768×1024 e 1366×768: nenhum elemento interativo fora de alcance (medido pelos retângulos, não só por `scrollWidth`) e screenshot comparado. O e2e do desktop roda um novo jogo sem `UAIFOOT_PACKS_DIR`.
   - Playwright e2e roda em Chromium, Firefox e WebKit; tauri-driver roda no WebView2 (Windows) e no WebKitGTK (Linux).
+  - **Emenda 2026-12-16** (decisão do usuário de 16/12/2026: adiantar a remoção do `app/`): saem do CI o build do app Tauri, o `bindings.ts`, os jobs `ui` e `desktop` (pnpm, Playwright, tauri-driver) e o crate `uaifoot-web`. O job wasm roda o mesmo teste de determinismo em Chrome e Firefox a partir do `game/` (`game/tests/determinismo_wasm.rs`, `wasm-bindgen-test` num Web Worker); o job `wasm-budgets` do `perf.yml` compila `-p uaifoot-engine` para `wasm32`. As jornadas e2e são as do `game/` (frente M), com o roteiro `UAIFOOT_SCRIPT`.
 
 ### AD-16 — Decisões do usuário: entidades, controle e política padrão
 
@@ -235,7 +235,9 @@ sequenceDiagram
 
 ### AD-28 — Uma UI adaptativa, paridade entre alvos [ADOPTED 2026-12-03, SUPERSEDED em parte pelo AD-29]
 
-> A partir de 2026-12-15 a UI é o host Bevy do AD-29. Valem daqui só os objetivos (sem segunda base de UI, tela que cabe em qualquer janela, nada escondido por `overflow`); as regras sobre `app/ui`, CSS, `nav/sections.ts`, `capabilities` e Tauri ficam suspensas até o `app/` ser removido.
+> A partir de 2026-12-15 a UI é o host Bevy do AD-29. Valem daqui só os objetivos (sem segunda base de UI, tela que cabe em qualquer janela, nada escondido por `overflow`).
+>
+> **Emenda 2026-12-16** (decisão do usuário de 16/12/2026: adiantar a remoção do `app/`): o `app/` saiu do repositório, e as regras abaixo sobre `app/ui`, CSS, `nav/sections.ts`, `capabilities` do `GameClient` e Tauri deixam de valer; ficam só como histórico. As faixas de tela e o arranjo compacto valem como o AD-29 os define, e o pack vai embutido no build web do `game/` (`scripts/build-web.sh`) e junto do executável no desktop.
 
 - **Binds:** UI, hosts, testes; FR-17, FR-18, FR-50, NFR-5, NFR-6
 - **Prevents:** uma segunda base de UI para celular, telas que só funcionam numa largura, desktop que difere da web e testes verdes com conteúdo cortado.
@@ -264,13 +266,13 @@ sequenceDiagram
   - O host pode usar relógio e `std::time` (AD-1 só proíbe isso no core); por isso `game/clippy.toml` não herda as proibições do `clippy.toml` da raiz.
   - Portões do CI (job `game`, Linux e Windows): `cargo fmt --manifest-path game/Cargo.toml --check`, `cargo clippy --manifest-path game/Cargo.toml --locked --all-targets -- -D warnings` e `cargo test --manifest-path game/Cargo.toml --locked`.
   - Verificação visual: o roteiro `UAIFOOT_SCRIPT` (teclas, esperas e capturas em `game/target/shots/`) e o tamanho de janela `UAIFOOT_SIZE`.
-  - O `app/` (React/Tauri) continua no repositório até a paridade terminar e depois é removido inteiro.
+  - O `app/` (React/Tauri) continua no repositório até a paridade terminar e depois é removido inteiro. *(Feito na **Emenda 2026-12-16** (decisão do usuário de 16/12/2026: adiantar a remoção do `app/`).)*
 - **Web e celular (decidido em 2026-12-15):**
   - A versão web é o mesmo `game/` compilado para `wasm32-unknown-unknown` e publicada como site estático no GitHub Pages, por um job de CI.
   - O celular usa só o navegador, com o mesmo build: arranjo para 360×640 (NFR-6) e instalação como PWA. Não há app de loja.
   - Na web, os saves ficam no IndexedDB do navegador, com exportar e importar arquivo para backup e para levar ao desktop. O acesso a arquivo (`std::fs`) do engine e do host passa por uma interface de armazenamento com uma implementação por alvo; o core não muda.
   - O pack publicado no site é só um pack com dados redistribuíveis (exemplo ou real com fonte, FR-21 a FR-23). Packs gerados pelo importador do Brasfoot nunca são publicados; o usuário importa o próprio `.uaipack`.
-  - O `uaifoot-web` e o protocolo `GameClient` do AD-5 são aposentados e removidos junto com o `app/`. Isso tira a aresta `web -> engine` do AD-1.
+  - O `uaifoot-web` e o protocolo `GameClient` do AD-5 são aposentados e removidos junto com o `app/`. Isso tira a aresta `web -> engine` do AD-1. *(Feito na **Emenda 2026-12-16** (decisão do usuário de 16/12/2026: adiantar a remoção do `app/`); o teste de determinismo no navegador mora em `game/tests/determinismo_wasm.rs`.)*
 
 ## Consistency Conventions
 
@@ -284,10 +286,10 @@ sequenceDiagram
 | Eventos | Um `GameEventKind` por fato de domínio, no passado (`GolMarcado`, `TecnicoDemitido`); chave i18n `events.<kind>.<variante>`. |
 | Erros | Um `enum Error` por crate com `thiserror`; erros mostrados ao usuário viram chave i18n na UI. |
 | Pack em disco (fonte) | `.ron` para regras, competições e calendário; `.json` para clubes (com elenco), estádios e seleções; nome de arquivo = `id`; empacotado em `.uaipack` (AD-8). |
-| UI | Uma pasta por rota em `screens/`; tela nunca importa outra tela; dados via hooks `api/` (TanStack Query) sobre `GameClient`; Zustand só para estado efêmero de UI; atalhos num registro único `shortcuts.ts`; tokens em `theme/tokens.ts`; listas longas com TanStack Virtual; toda entidade tem rota/deep link; contrato visual e de comportamento em `ux-designs/ux-UaiFoot-2026-12-03/`; faixas e paridade pelo AD-28. |
-| Navegadores | As 2 últimas versões de Chrome, Firefox e Safari; WebView2 (Windows 10+) e WebKitGTK 4.1 (Linux). |
+| UI | *(Até a emenda de 2026-12-16, para o `app/ui`; hoje vale o AD-29.)* Uma pasta por rota em `screens/`; tela nunca importa outra tela; dados via hooks `api/` (TanStack Query) sobre `GameClient`; Zustand só para estado efêmero de UI; atalhos num registro único `shortcuts.ts`; tokens em `theme/tokens.ts`; listas longas com TanStack Virtual; toda entidade tem rota/deep link; contrato visual e de comportamento em `ux-designs/ux-UaiFoot-2026-12-03/`; faixas e paridade pelo AD-28. |
+| Navegadores | As 2 últimas versões de Chrome, Firefox e Safari (build wasm do `game/`). |
 | Testes | Fixtures só de `data/sample`; `proptest` para invariantes (dinheiro conservado, elenco mínimo, 3/1/0); `insta` para Views; pack real só no job de release. |
-| Mudança de formato | Mudança em tipo público do core atualiza, na mesma mudança, os DTOs, `bindings.ts`, o schema do pack e o `format_version` (AD-18); a partir do 1.0.0, também a migração com teste. |
+| Mudança de formato | Mudança em tipo público do core atualiza, na mesma mudança, os DTOs, o schema do pack e o `format_version` (AD-18); a partir do 1.0.0, também a migração com teste. |
 
 ## Stack
 
@@ -301,31 +303,23 @@ sequenceDiagram
 | postcard | =1.2.0 |
 | lz4_flex (features safe) | =0.14.0 |
 | blake3 | =1.x (fixar exata no 0.1) |
-| wasm-bindgen / wasm-bindgen-cli | =0.2.130 |
-| specta / specta-typescript | 2.0.0-rc (exata) / =0.0.15 |
+| wasm-bindgen / wasm-bindgen-cli (pin em `game/Cargo.toml`) | =0.2.130 |
 | thiserror / anyhow / tracing | 2.x / 1.x / 0.1.x |
-| Tauri (crate + `@tauri-apps/api` + `@tauri-apps/cli`, mesma minor) | 2.13.0 |
-| React | 19.3 |
-| TypeScript (`strict`) | 7.0 para `tsc`; alias `typescript@6` para ESLint até a 7.1 |
-| Vite | 8.x |
-| TanStack Router / Query / Table / Virtual | 1.x / 5.x / 9.x / 3.x |
-| Zustand, i18next | versão do lockfile no 0.1 |
-| Testes | cargo test, proptest, insta, criterion, wasm-bindgen-test, Vitest, Playwright, tauri-driver |
+| UI | Bevy 0.20 (`game/`, AD-29); a pilha React/Tauri/Vite saiu na emenda de 2026-12-16 |
+| Testes | cargo test, proptest, insta, criterion, wasm-bindgen-test |
 | CI / hospedagem | GitHub Actions; GitHub Pages |
 
 ## Structural Seed
 
 ```mermaid
 graph TB
-  subgraph Desktop["Desktop (.msi / .AppImage / .deb)"]
-    UI1[UI React - webview] -->|invoke JSON| TH[Host Tauri]
-    TH --> EN1[thread do engine + rayon]
-    TH --> IO1[thread de I/O]
-    IO1 --> FS[(saves + config<br/>sync_all + rename)]
+  subgraph Desktop["Desktop (instalador Windows / .deb / executáveis)"]
+    G1[game/ Bevy] --> EN1[engine + rayon]
+    G1 --> FS[(saves + config<br/>sync_all + rename)]
   end
-  subgraph Browser["Navegador - /vX.Y.Z/ estático + Service Worker"]
-    UI2[UI React] -->|postMessage JSON| WW[Web Worker: uaifoot-web wasm]
-    WW --> IDB[(IndexedDB: saves + settings<br/>Web Locks + persist)]
+  subgraph Browser["Navegador - GitHub Pages + Service Worker (PWA)"]
+    G2[game/ Bevy wasm32] --> EN2[engine, uma thread]
+    G2 --> IDB[(IndexedDB: saves)]
   end
   CLI[uaifoot CLI: calibrate, pack validate, replay, bench] --> EN3[engine]
   subgraph Release["Release (tag vX.Y.Z, GitHub Actions)"]
@@ -355,11 +349,8 @@ uaifoot/
   crates/
     rules/  core/  pack/  save/  engine/   # AD-1
     cli/                                   # calibrate, validate, replay, bench
-    web/                                   # wasm-bindgen + entrada do Web Worker
     data-builder/                          # fetch | build; curated/, exclusoes.ron
-  app/
-    src-tauri/                             # host desktop
-    ui/src/{bindings.ts, client/, api/, screens/, components/, layouts/, i18n/pt-BR/, theme/}
+  game/                                    # UI: host Bevy, desktop e wasm (AD-29)
   data/sample/                             # pack fictício (Git)
   data/generated/                          # pack real (.gitignore)
   tests/                                   # integração, determinismo, save dourado
@@ -367,29 +358,31 @@ uaifoot/
 
 ## Capability → Architecture Map
 
+**Emenda 2026-12-16** (decisão do usuário de 16/12/2026: adiantar a remoção do `app/`): `app/ui` e `GameClient` saíram do mapa; a UI de cada linha é o host `game/`.
+
 | Capability / Area | Lives in | Governed by |
 | --- | --- | --- |
-| FR-1, FR-2, FR-36 Novo jogo, ficha, configurações | engine `new_game`; globais no host via `GameClient.settings` | AD-4, AD-5, AD-9, AD-16 |
+| FR-1, FR-2, FR-36 Novo jogo, ficha, configurações | engine `new_game`; globais no host `game/` | AD-4, AD-5, AD-9, AD-16 |
 | FR-3..FR-6 Carreira, propostas, confiança, ranking, seleção | core etapa `Career` / `MonthStart` | AD-2, AD-16 |
 | FR-7, FR-33 Convocação, estrangeiros, continentais | core (`new_game` gera estrangeiros) + `CompetitionDef` | AD-7, AD-8, AD-17 |
 | FR-8 Avanço, interruptores, urgentes | engine `advance` / `run_until` | AD-4, AD-16 |
 | FR-9, FR-10 Competições, Ranking CBF | core motor genérico; `Virada` | AD-2, AD-7 |
 | FR-11, FR-12, FR-14 Partida, Leis/VAR, notas | core `match` (máquina de estados, `Truth` × decisão do árbitro) | AD-3, AD-7, AD-15 |
-| FR-13 Rodada ao vivo | engine `match_step` + UI | AD-4, AD-6, AD-16 |
-| FR-15, FR-16 Jogadores, tática | core + UI `screens/tatica` | AD-2, AD-6 |
-| FR-17, FR-18 Mesma UI, telas, listas, deep links | `app/ui` + `GameClient` + `engine::view` | AD-5, AD-13 |
-| FR-19 Feed | core eventos + histórico + UI i18n | AD-5, AD-6 |
+| FR-13 Rodada ao vivo | engine `match_step` + `game/` | AD-4, AD-6, AD-16 |
+| FR-15, FR-16 Jogadores, tática | core + `game/` | AD-2, AD-6 |
+| FR-17, FR-18 Mesma UI, telas, listas, deep links | `game/` + `engine::view` | AD-5, AD-13, AD-29 |
+| FR-19 Feed | core eventos + histórico + i18n do `game/` | AD-5, AD-6 |
 | FR-20 Salvar/carregar/exportar | save + hosts | AD-9, AD-13, AD-18 |
 | FR-21..FR-23 Pack real, data-builder, remoção | data-builder + release | AD-8, AD-12 |
 | FR-24..FR-32 Mundo vivo, mercado, clube | core: etapas existentes + `Virada` | AD-2, AD-3, AD-17 |
 | FR-34 Cursos, prêmios, histórico | core `Career` + resumos no `SimState` | AD-2, AD-9 |
-| FR-35 Editor de packs | `GameClient.pack` → engine → `uaifoot-pack` | AD-5, AD-8 |
+| FR-35 Editor de packs | `game/` → engine → `uaifoot-pack` | AD-5, AD-8 |
 | NFR-1 Desempenho e memória | hosts + CLI `bench` | AD-4, AD-10, AD-15 |
 | NFR-2 Determinismo | todo o core | AD-3, AD-9, AD-15 |
-| NFR-3 Offline/segurança | hosts, Service Worker | AD-13 |
+| NFR-3 Offline/segurança | `game/` (desktop e wasm), Service Worker | AD-13 |
 | NFR-4 Tamanho do save | `Virada` (compactação) + save | AD-2, AD-9, AD-15 |
-| NFR-5..NFR-7 Acessibilidade, tela, idioma | UI | AD-6, AD-28, convenções de UI |
-| FR-50 Interface adaptável | `app/ui` (`layouts/`, `theme/`, `nav/`) + recurso de pack no Tauri | AD-5, AD-13, AD-28 |
+| NFR-5..NFR-7 Acessibilidade, tela, idioma | `game/` | AD-6, AD-28, AD-29 |
+| FR-50 Interface adaptável | `game/` (`UiScale`, arranjo compacto) + pack embutido no build | AD-13, AD-29 |
 | NFR-8 Reproduzir bugs | log de replay + CLI `replay` | AD-9, AD-14 |
 
 ## Deferred

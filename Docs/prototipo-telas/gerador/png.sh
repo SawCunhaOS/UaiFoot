@@ -2,11 +2,10 @@
 # Renderiza um SVG do protótipo em PNG com a Inter, pelo Chrome headless.
 # Uso: png.sh arquivo.svg saida.png
 # A Inter vem de UAIFOOT_INTER_DIR (pasta com os .woff2 da Inter variável);
-# o padrão é a cópia do app/ui, que some quando o app/ for removido.
+# o padrão é a cópia em fonts/Inter, ao lado deste script (licença OFL junto).
 set -euo pipefail
 svg="$1"; out="$2"
-raiz="$(cd "$(dirname "$0")/../../.." && pwd)"
-F="${UAIFOOT_INTER_DIR:-$raiz/app/ui/dist/fonts/Inter}"
+F="${UAIFOOT_INTER_DIR:-$(cd "$(dirname "$0")" && pwd)/fonts/Inter}"
 w=$(grep -o 'width="[0-9.]*"' "$svg" | head -1 | grep -o '[0-9.]*')
 h=$(grep -o 'height="[0-9.]*"' "$svg" | head -1 | grep -o '[0-9.]*')
 html="$(mktemp --suffix=.html)"

@@ -1,4 +1,4 @@
-# Host de jogo em Bevy. Workspace proprio (como app/src-tauri): o Bevy fica fora
+# Host de jogo em Bevy. Workspace proprio: o Bevy fica fora
 # do `cargo deny` e do CI do motor, e o grafo AD-1 de crates/ nao muda.
 [workspace]
 members = ["."]

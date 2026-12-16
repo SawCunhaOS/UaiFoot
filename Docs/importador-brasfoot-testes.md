@@ -169,4 +169,4 @@ O `jogadores.csv` é a fonte completa dos elencos: uma linha apagada é um atlet
 | 17.2: novo `pack_id`, base intacta, saída determinística | Validado no patch feito à mão do teste | idem |
 | 17.2: `data-builder patch`, hash da base, cadeia e `report.json` | Validado | `patch_pelo_data_builder` |
 | 17.2: `export-csv`, `import-csv` e `uaifoot pack unpack` | Validado, com o preenchimento opcional de cotas (`--completar-cotas`) | `csv_ida_e_volta`; `unpack_and_build_round_trip` (`crates/cli/tests/pack_cli.rs`): unpack e `pack build` dão os mesmos bytes |
-| 17.2: `GameClient.pack.applyPatch` (editor) | **Falta**. Só existe o caminho pelo `data-builder` | — |
+| 17.2: aplicar patch pelo editor de packs | **Falta**. Só existe o caminho pelo `data-builder` | — |

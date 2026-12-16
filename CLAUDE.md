@@ -8,7 +8,7 @@ UaiFoot is a Cargo workspace (Rust `1.100.1`, edition 2024, pinned in `rust-tool
 
 ## Commands
 
-Run the gates locally with `./scripts/gates.sh` (summary per gate; errors only on failure). It runs fmt, clippy and tests for the workspace (minus `uaifoot-web`) and `game/`; `uaifoot-web` and `bindings --check` are left to CI until `app/` is removed (section 6 of `Docs/pendencias.md`). It runs with `CARGO_INCREMENTAL=0`, and wipes `target/` and `game/target/` first when together they exceed `UAIFOOT_TARGET_MAX_GB` (default 25). `--clean` cleans before running, `--clean-only` only cleans. Prefer it over calling cargo by hand: Cargo never deletes stale artifacts, and the build folders reached 60+ GB.
+Run the gates locally with `./scripts/gates.sh` (summary per gate; errors only on failure). It runs fmt, clippy and tests for the workspace and `game/`; the browser determinism test (`game/tests/determinismo_wasm.rs`) is left to the CI `wasm` job. It runs with `CARGO_INCREMENTAL=0`, and wipes `target/` and `game/target/` first when together they exceed `UAIFOOT_TARGET_MAX_GB` (default 25). `--clean` cleans before running, `--clean-only` only cleans. Prefer it over calling cargo by hand: Cargo never deletes stale artifacts, and the build folders reached 60+ GB.
 
 CI (`.github/workflows/ci.yml`, Linux and Windows) runs these four gates; all must pass locally too:
 
@@ -40,9 +40,9 @@ cargo deny check        # install: cargo install cargo-deny --version 0.22.2 --l
 
 ## Architecture
 
-- Closed dependency graph (AD-1), under `crates/`: `core -> rules`; `pack -> core, rules`; `save -> core`; `engine -> core, pack, save`; `cli -> engine`; `web -> engine`; `data-builder -> pack`. A new internal edge requires changing the architecture decision first.
+- Closed dependency graph (AD-1), under `crates/`: `core -> rules`; `pack -> core, rules`; `save -> core`; `engine -> core, pack, save`; `cli -> engine`; `data-builder -> pack`. A new internal edge requires changing the architecture decision first.
 - Determinism: no floats, `std::{fs,net,time,thread}`, `Rc`/`RefCell`/`Mutex`/`RwLock` or clocks in `uaifoot-core`; no `HashMap`/`HashSet`/`hashbrown`/`ahash` in `core`, `pack`, `save`, `engine`. Enforced by `clippy.toml`, `[workspace.lints]` and `tests/architecture_lints.rs`.
-- Hosts (`cli`, `web`, `data-builder`) that need an API banned by `clippy.toml` or terminal output opt out with a narrow `#[allow]` at the imperative edge.
+- Hosts (`cli`, `data-builder`) that need an API banned by `clippy.toml` or terminal output opt out with a narrow `#[allow]` at the imperative edge.
 - Full design: `_bmad-output/planning-artifacts/architecture/`.
 
 ## Code comments

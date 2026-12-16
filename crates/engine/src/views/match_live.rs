@@ -1333,8 +1333,8 @@ mod tests {
 
     use uaifoot_core::rules::ReviewablePlay;
     use uaifoot_core::{
-        CoachId, CoreError, EventKind, LanceComissao, MatchId, PlayerId, ShootoutKickRecord,
-        TiebreakMode, VarReviewMode,
+        CoachId, CoreError, LanceComissao, MatchId, PlayerId, ShootoutKickRecord, TiebreakMode,
+        VarReviewMode,
     };
 
     use super::*;
@@ -1471,65 +1471,6 @@ mod tests {
                 ..com_lance("penaltyShootoutKick")
             }
         );
-        Ok(())
-    }
-
-    #[test]
-    fn match_live_every_match_event_kind_has_a_narration() -> TestResult {
-        // os tipos que nao saem de uma partida ao vivo; todo outro precisa de frase
-        const FORA: [&str; 32] = [
-            "ComandoRecebido",
-            "DiaEncerrado",
-            "MesIniciado",
-            "ViradaDeTemporada",
-            "CraqueDoJogoEleito",
-            "SelecaoDaRodadaEleito",
-            "InboxRespondido",
-            "InboxExpirado",
-            "ReuniaoDeAlerta",
-            "UltimatoDado",
-            "SondagensNoUltimato",
-            "ProtestoDaTorcida",
-            "TecnicoDemitido",
-            "TecnicoContratado",
-            "ConviteDeSelecao",
-            "JanelaDeConvocacao",
-            "ClassicoDisputado",
-            "RecordeDeGoleada",
-            "RecordeDeArtilheiro",
-            "RecordeDeInvencibilidade",
-            "PremioConcedido",
-            "CraqueConquistado",
-            "LesaoEmTreino",
-            "RelatorioFinanceiro",
-            "SalariosAtrasados",
-            "VendaForcada",
-            "Mercado",
-            "EstadioAlugado",
-            "PropostaPatrocinio",
-            "MetaDePatrocinio",
-            "PatrocinioEncerrado",
-            "ConviteTorneio",
-        ];
-        // o erro do serde lista todas as variantes, inclusive as novas
-        let erro = serde_json::from_str::<EventKind>("\"?\"")
-            .err()
-            .ok_or("`?` virou um tipo")?
-            .to_string();
-        let tipos: Vec<_> = erro.split('`').skip(3).step_by(2).collect();
-        assert!(tipos.contains(&"GolMarcado") && tipos.contains(&"PrelecaoOuvida"));
-        let textos: serde_json::Value =
-            serde_json::from_str(include_str!("../../../../app/ui/src/i18n/pt-BR/match.json"))?;
-        let extras = ["CartaoComissaoVermelho", "PenaltyShootoutMiss", "Default"];
-        for tipo in tipos.iter().filter(|t| !FORA.contains(t)).chain(&extras) {
-            let mut chave = (*tipo).to_owned();
-            chave[..1].make_ascii_lowercase();
-            let frases = textos["live"]["narration"][&chave].as_array();
-            assert!(
-                frases.is_some_and(|f| !f.is_empty()),
-                "sem narracao: {chave}"
-            );
-        }
         Ok(())
     }
 

@@ -74,7 +74,7 @@ gh api -X PUT "repos/${REPO}/actions/permissions/fork-pr-contributor-approval" \
   -f approval_policy=all_external_contributors
 gh api -X PUT "repos/${REPO}/actions/permissions" -F enabled=true -f allowed_actions=selected
 jq -n '{ github_owned_allowed: true, verified_allowed: false, patterns_allowed: [
-  "googleapis/release-please-action@*", "taiki-e/install-action@*", "pnpm/action-setup@*" ] }' \
+  "googleapis/release-please-action@*", "taiki-e/install-action@*" ] }' \
   | gh api -X PUT "repos/${REPO}/actions/permissions/selected-actions" --input -
 
 # Pages publicado pelo Actions (release.yml), não por branch

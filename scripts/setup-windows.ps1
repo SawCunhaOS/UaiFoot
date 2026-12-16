@@ -2,22 +2,14 @@
 <#
 .SYNOPSIS
     Configura uma maquina Windows 10/11 nova para desenvolver o UaiFoot
-    (Rust/WASM, ferramentas do CI, Node/pnpm, Tauri 2 e opcionalmente E2E).
+    (Rust/WASM, ferramentas do CI e o host Bevy em game/).
 
 .PARAMETER SkipWinget
-    Pula a instalacao de pre-requisitos via winget (Rustup, Node LTS, VS Build Tools, WebView2).
-
-.PARAMETER WithE2E
-    Instala tambem tauri-driver e browsers do Playwright (quando app/ui existir).
-
-.PARAMETER WithTauriCli
-    Instala globalmente o cargo-tauri (tauri-cli v2).
+    Pula a instalacao de pre-requisitos via winget (Rustup).
 #>
 [CmdletBinding()]
 param(
-    [switch]$SkipWinget,
-    [switch]$WithE2E,
-    [switch]$WithTauriCli
+    [switch]$SkipWinget
 )
 
 $ErrorActionPreference = 'Stop'
@@ -36,7 +28,7 @@ function Get-PinnedVersion {
     return $Fallback
 }
 
-$ExpectedWasmBindgen = Get-PinnedVersion (Join-Path $RepoRoot 'Cargo.toml') 'wasm-bindgen\s*=\s*"=([^"]+)"' '0.2.130'
+$ExpectedWasmBindgen = Get-PinnedVersion (Join-Path $RepoRoot 'game/Cargo.toml') 'wasm-bindgen\s*=\s*"=([^"]+)"' '0.2.130'
 $ExpectedCargoDeny   = Get-PinnedVersion (Join-Path $RepoRoot '.github/workflows/ci.yml') 'cargo-deny@([0-9.]+)' '0.22.2'
 
 function Write-Step([string]$Msg) {
@@ -50,12 +42,9 @@ if (-not $SkipWinget) {
         if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) {
             winget install --id Rustlang.Rustup -e --accept-source-agreements --accept-package-agreements
         }
-        if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-            winget install --id OpenJS.NodeJS.LTS -e --accept-source-agreements --accept-package-agreements
-        }
-        Write-Host "Nota: Tauri 2 no Windows requer Microsoft C++ Build Tools (Desktop development with C++) e Edge WebView2 Runtime." -ForegroundColor Yellow
+        Write-Host "Nota: o Rust no Windows requer Microsoft C++ Build Tools (Desktop development with C++)." -ForegroundColor Yellow
     } else {
-        Write-Warning "winget nao encontrado. Instale manualmente Rustup, Node 22 LTS, VS C++ Build Tools e WebView2."
+        Write-Warning "winget nao encontrado. Instale manualmente Rustup e VS C++ Build Tools."
     }
 }
 
@@ -78,35 +67,6 @@ try {
 Write-Step "Instalando cargo-deny ($ExpectedCargoDeny) e wasm-bindgen-cli ($ExpectedWasmBindgen)"
 cargo install cargo-deny --version "=$ExpectedCargoDeny" --locked
 cargo install wasm-bindgen-cli --version "=$ExpectedWasmBindgen" --locked
-
-if ($WithTauriCli) {
-    Write-Step "Instalando tauri-cli v2"
-    cargo install tauri-cli --version "^2" --locked
-}
-
-if ($WithE2E) {
-    Write-Step "Instalando tauri-driver"
-    cargo install tauri-driver --locked
-}
-
-# 4. pnpm
-Write-Step "Verificando pnpm"
-if (-not (Get-Command pnpm -ErrorAction SilentlyContinue)) {
-    npm install -g pnpm
-} else {
-    Write-Host "pnpm $(pnpm --version) ja instalado."
-}
-
-# 5. Dependencias da UI (quando app/ui existir)
-$UiPkg = Join-Path $RepoRoot 'app\ui\package.json'
-if (Test-Path $UiPkg) {
-    Write-Step "Instalando dependencias de app/ui com pnpm"
-    pnpm --dir (Join-Path $RepoRoot 'app\ui') install
-    if ($WithE2E) {
-        Write-Step "Instalando browsers do Playwright"
-        pnpm --dir (Join-Path $RepoRoot 'app\ui') exec playwright install
-    }
-}
 
 Write-Step "Concluido! Rode os portoes basicos para validar:"
 Write-Host "  cargo fmt --all -- --check"
