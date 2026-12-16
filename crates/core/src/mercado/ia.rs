@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use super::ofertas::{
-    Etapa, Oferta, TipoOferta, exigencia, janela_aberta, orcamento, pedido_do_clube, transfer_ban,
+    Etapa, Oferta, TipoOferta, exigencia, janela_do_clube, orcamento, pedido_do_clube, transfer_ban,
 };
 use super::sistema::{cmd, evento, forca_media};
 use super::{ComandoMercado, EventoMercado, regras};
@@ -200,7 +200,8 @@ fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &[Alvo]) -> Option<I
 /// rumores vencidos se confirmam ou caem.
 pub(crate) fn dia(world: &World, seed: u64, out: &mut Vec<Command>) {
     let r = regras(world);
-    let janela = janela_aberta(world, world.data);
+    // Story 18.3: cada comprador na janela do próprio país
+    let aberta = |c: ClubId| janela_do_clube(world, c, world.data);
     let usuario = clube_do_usuario(world);
     let mut ocupados: BTreeSet<PlayerId> = world
         .mercado
@@ -238,10 +239,11 @@ pub(crate) fn dia(world: &World, seed: u64, out: &mut Vec<Command>) {
                 .is_ok_and(|k| k.profissionais.len() < usize::from(r.elenco_minimo))
     });
     if algum {
-        let alvos = alvos(world, janela);
+        let alvos = alvos(world, clubes.iter().any(|&c| aberta(c)));
         let intencoes = par_map_sorted(&clubes, |&c| intencao(world, seed, c, &alvos));
         for i in intencoes.into_iter().flatten() {
-            if compradores.contains(&i.comprador) {
+            if compradores.contains(&i.comprador) || (i.vendedor.is_some() && !aberta(i.comprador))
+            {
                 continue;
             }
             if !ocupados.insert(i.jogador) || i.vendedor.is_some_and(|v| !vendas.insert(v)) {
@@ -292,7 +294,8 @@ pub(crate) fn dia(world: &World, seed: u64, out: &mut Vec<Command>) {
             fechar(world, i, out);
         }
     }
-    excesso(world, &clubes, janela, &ocupados, out);
+    let abertos: Vec<ClubId> = clubes.iter().copied().filter(|&c| aberta(c)).collect();
+    excesso(world, &abertos, &ocupados, out);
 }
 
 /// O negócio da IA sai: o atleta aceita o que pede.
@@ -406,13 +409,9 @@ fn rumores_vencidos(
 fn excesso(
     world: &World,
     clubes: &[ClubId],
-    janela: bool,
     ocupados: &BTreeSet<PlayerId>,
     out: &mut Vec<Command>,
 ) {
-    if !janela {
-        return;
-    }
     let r = regras(world);
     for &clube in clubes {
         let Ok(c) = world.clubes.get(clube) else {

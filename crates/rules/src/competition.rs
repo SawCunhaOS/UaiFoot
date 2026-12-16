@@ -59,6 +59,11 @@ pub struct CompetitionDef {
     /// calendario.
     #[serde(default)]
     pub virada: Option<DiaDoAno>,
+    /// Story 18.3: a divisao da liga no pais (`1` = elite), para as propostas
+    /// e as faixas de salario; `None` = a de
+    /// `OfertasRules::divisao_por_serie`.
+    #[serde(default)]
+    pub divisao: Option<u8>,
     /// Fases na ordem de disputa; sem fases a competicao nao gera jogos.
     #[serde(default)]
     pub fases: Vec<StageDef>,

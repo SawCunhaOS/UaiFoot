@@ -172,6 +172,27 @@ pub fn clubs(p: P, g: &Game, f: &Fonts) {
         .map(|(v, n, on)| (*v, n.as_str(), *on))
         .collect();
     super::chips(p, f, &items, |d, _| Action::ClubDivision(d));
+    // Story 18.3: com mais de um país ativo, filtra pelo país
+    let mut paises: Vec<String> = c.clubs(None).into_iter().map(|r| r.country).collect();
+    paises.sort();
+    paises.dedup();
+    if paises.len() > 1 {
+        let mut items: Vec<(Option<String>, &str, bool)> = paises
+            .iter()
+            .map(|n| {
+                (
+                    Some(n.clone()),
+                    n.as_str(),
+                    g.club_country.as_ref() == Some(n),
+                )
+            })
+            .collect();
+        items.push((None, "Todos os países", g.club_country.is_none()));
+        super::chips(p, f, &items, |n, _| Action::ClubCountry(n));
+        if let Some(n) = &g.club_country {
+            list.retain(|r| &r.country == n);
+        }
+    }
     label(
         p,
         f,
@@ -257,7 +278,7 @@ pub fn clubs(p: P, g: &Game, f: &Fonts) {
                     club_link(p, f, r.id.0, &r.name);
                 });
                 for (t, w) in [
-                    (super::division_name(r.division), 90.0),
+                    (super::division_of(r.division, &r.country), 90.0),
                     (r.state.clone().unwrap_or_default(), 40.0),
                 ] {
                     p.spawn(super::cell(w)).with_children(|p| body(p, f, t));
@@ -347,7 +368,7 @@ pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
                     f,
                     format!(
                         "{} · {}",
-                        super::division_name(r.division),
+                        super::division_of(r.division, &r.country),
                         r.state.clone().unwrap_or_default()
                     ),
                 );

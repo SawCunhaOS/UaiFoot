@@ -6,56 +6,83 @@
 use std::error::Error;
 use std::path::Path;
 
+use uaifoot_core::gestao::financas::divisao;
+use uaifoot_core::mercado::ofertas::janela_do_clube;
 use uaifoot_engine::novo_jogo::{pack_countries, pack_groups};
 
 use uaifoot_engine::{
-    AtributosTecnico, CompetitionId, Date, DifficultyPreset, FichaDto, FixedSaveOptions,
-    FormationId, GameSession, GrupoCompeticao, Licenca, ModoJogo, Money, NationId, PlayStyle,
-    Pretensoes, Recorte, build_pack, new_game_recortado,
+    AtributosTecnico, ClubId, CompetitionId, Date, DifficultyPreset, FichaDto, FixedSaveOptions,
+    FormationId, GameSession, GrupoCompeticao, Licenca, ModoJogo, Money, NationId, NivelPassado,
+    PassadoAtleta, PlayStyle, Position, Pretensoes, Recorte, build_pack, new_game_recortado,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
 
 const CLUBES_IBERIA: usize = 20;
 
+/// Um país a mais no pack: duas divisões com clubes copiados da amostra.
+struct Liga {
+    pais: &'static str,
+    prefixo: &'static str,
+    id: &'static str,
+    nome: &'static str,
+}
+
+const IBERIA: Liga = Liga {
+    pais: "iberia",
+    prefixo: "ib",
+    id: "liga-iberica",
+    nome: "Liga Ibérica",
+};
+
 /// O pack de amostra com a "Liga Ibérica".
 fn pack_multi() -> Result<Vec<u8>, Box<dyn Error>> {
+    pack_com(&[IBERIA], CLUBES_IBERIA / 2)
+}
+
+/// O pack de amostra com as `ligas`, cada uma em duas divisões de
+/// `por_divisao` clubes no calendário europeu.
+fn pack_com(ligas: &[Liga], por_divisao: usize) -> Result<Vec<u8>, Box<dyn Error>> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
     let mut files = uaifoot_engine::storage::read_pack_dir(&dir)?;
     let modelos: Vec<String> = files
         .keys()
         .filter(|k| k.starts_with("clubes/"))
-        .take(CLUBES_IBERIA)
+        .take(2 * por_divisao)
         .cloned()
         .collect();
-    let mut ids = Vec::new();
-    for (i, k) in modelos.iter().enumerate() {
-        let mut v: serde_json::Value = serde_json::from_slice(&files[k])?;
-        let id = format!("ib-{i:02}");
-        v["id"] = id.clone().into();
-        v["nome"] = format!("Ibérico {i}").into();
-        v["pais"] = "iberia".into();
-        v["estado"] = serde_json::Value::Null;
-        v["regiao"] = serde_json::Value::Null;
-        v["rivais"] = serde_json::json!([]);
-        v["tecnico"]["id"] = format!("tec-{id}").into();
-        v["tecnico"]["pais"] = "iberia".into();
-        for elenco in ["profissionais", "juniores"] {
-            for j in v[elenco].as_array_mut().into_iter().flatten() {
-                let novo = format!("{id}-{}", j["id"].as_str().unwrap_or_default());
-                j["id"] = novo.into();
-                j["pais"] = "iberia".into();
+    let mut agendadas = String::new();
+    for liga in ligas {
+        let mut ids = Vec::new();
+        for (i, k) in modelos.iter().enumerate() {
+            let mut v: serde_json::Value = serde_json::from_slice(&files[k])?;
+            let id = format!("{}-{i:02}", liga.prefixo);
+            v["id"] = id.clone().into();
+            v["nome"] = format!("{} {i}", liga.nome).into();
+            v["pais"] = liga.pais.into();
+            v["estado"] = serde_json::Value::Null;
+            v["regiao"] = serde_json::Value::Null;
+            v["rivais"] = serde_json::json!([]);
+            v["tecnico"]["id"] = format!("tec-{id}").into();
+            v["tecnico"]["pais"] = liga.pais.into();
+            for elenco in ["profissionais", "juniores"] {
+                for j in v[elenco].as_array_mut().into_iter().flatten() {
+                    let novo = format!("{id}-{}", j["id"].as_str().unwrap_or_default());
+                    j["id"] = novo.into();
+                    j["pais"] = liga.pais.into();
+                }
             }
+            files.insert(format!("clubes/{id}.json"), serde_json::to_vec(&v)?);
+            ids.push(format!("{id:?}"));
         }
-        files.insert(format!("clubes/{id}.json"), serde_json::to_vec(&v)?);
-        ids.push(format!("{id:?}"));
-    }
-    let divisao = |id: &str, nome: &str, clubes: &[String], renovacao: &str| {
-        format!(
-            r#"(
+        let n = por_divisao;
+        let divisao = |id: &str, nome: &str, d: u8, clubes: &[String], renovacao: &str| {
+            format!(
+                r#"(
     id: "{id}",
     nome: "{nome}",
-    regras: "padrao",
+    regras: "iberia",
+    divisao: Some({d}),
     participantes: [{}],
     renovacao: Some(Combined([{renovacao}])),
     valid_from: 2027,
@@ -63,43 +90,44 @@ fn pack_multi() -> Result<Vec<u8>, Box<dyn Error>> {
     virada: Some((mes: 6, dia: 30)),
     window: Some((start: (mes: 8, dia: 10), end: (mes: 5, dia: 25), preferred: Weekend, min_gap_days: 3)),
     fases: [League((
-        entrada: Fixed(10),
+        entrada: Fixed({n}),
         turnos: TurnoEReturno,
         desempates: [Points, Wins, GoalDiff, DrawLot],
-        zonas: [(from_pos: 9, to_pos: 10, label: "Rebaixamento", kind: Relegation)],
+        zonas: [(from_pos: {}, to_pos: {n}, label: "Rebaixamento", kind: Relegation)],
     ))],
 )"#,
-            clubes.join(", ")
-        )
-    };
-    let origem = |comp: &str, de: u16, ate: u16| {
-        format!("FromOutcome(comp_id: \"{comp}\", stage_idx: 0, from_rank: {de}, to_rank: {ate})")
-    };
-    let (d1, d2) = ids.split_at(10);
-    let r1 = format!(
-        "{}, {}",
-        origem("liga-iberica", 1, 8),
-        origem("liga-iberica-2", 1, 2)
-    );
-    let r2 = format!(
-        "{}, {}",
-        origem("liga-iberica", 9, 10),
-        origem("liga-iberica-2", 3, 10)
-    );
-    files.insert(
-        "competicoes/liga-iberica.ron".to_owned(),
-        divisao("liga-iberica", "Liga Ibérica", d1, &r1).into_bytes(),
-    );
-    files.insert(
-        "competicoes/liga-iberica-2.ron".to_owned(),
-        divisao("liga-iberica-2", "Liga Ibérica 2", d2, &r2).into_bytes(),
-    );
-    let cal = String::from_utf8(files["calendario.ron"].clone())?;
-    let cal = cal.replacen(
-        "competicoes: [",
-        "competicoes: [\n        \"liga-iberica\",\n        \"liga-iberica-2\",",
+                clubes.join(", "),
+                n - 1
+            )
+        };
+        let origem = |comp: &str, de: usize, ate: usize| {
+            format!(
+                "FromOutcome(comp_id: \"{comp}\", stage_idx: 0, from_rank: {de}, to_rank: {ate})"
+            )
+        };
+        let segunda = format!("{}-2", liga.id);
+        let (d1, d2) = ids.split_at(n);
+        let r1 = format!("{}, {}", origem(liga.id, 1, n - 2), origem(&segunda, 1, 2));
+        let r2 = format!("{}, {}", origem(liga.id, n - 1, n), origem(&segunda, 3, n));
+        files.insert(
+            format!("competicoes/{}.ron", liga.id),
+            divisao(liga.id, liga.nome, 1, d1, &r1).into_bytes(),
+        );
+        files.insert(
+            format!("competicoes/{segunda}.ron"),
+            divisao(&segunda, &format!("{} 2", liga.nome), 2, d2, &r2).into_bytes(),
+        );
+        agendadas.push_str(&format!("\n        {:?},\n        {segunda:?},", liga.id));
+    }
+    // Story 18.3: o mercado europeu abre no meio do ano e em janeiro
+    let regras = String::from_utf8(files["regras/padrao.ron"].clone())?.replacen(
+        "id: \"padrao\",",
+        "id: \"iberia\",\n    mercado: (janelas: (((6, 10), (9, 1)), ((1, 2), (1, 31)))),",
         1,
     );
+    files.insert("regras/iberia.ron".to_owned(), regras.into_bytes());
+    let cal = String::from_utf8(files["calendario.ron"].clone())?;
+    let cal = cal.replacen("competicoes: [", &format!("competicoes: [{agendadas}"), 1);
     files.insert("calendario.ron".to_owned(), cal.into_bytes());
     Ok(build_pack(&files)?.0)
 }
@@ -110,7 +138,11 @@ fn ficha(nacionalidade: NationId) -> FichaDto {
         idade: 45,
         nacionalidade,
         estado_natal: "MG".to_owned(),
-        passado: None,
+        // com passado, as propostas chegam a elite (as das duas ligas)
+        passado: Some(PassadoAtleta {
+            posicao: Position::Vol,
+            nivel: NivelPassado::Internacional,
+        }),
         licenca: Licenca::Pro,
         estilo: PlayStyle::ToqueCurto,
         formacao_preferida: FormationId("4-3-3".to_owned()),
@@ -132,6 +164,14 @@ fn ficha(nacionalidade: NationId) -> FichaDto {
 }
 
 fn jogo(pack: &[u8], recorte: &Recorte) -> Result<GameSession, Box<dyn Error>> {
+    jogo_com(pack, recorte, NationId(0))
+}
+
+fn jogo_com(
+    pack: &[u8],
+    recorte: &Recorte,
+    nacionalidade: NationId,
+) -> Result<GameSession, Box<dyn Error>> {
     let fixas = FixedSaveOptions {
         pack_id: String::new(),
         seed: 7,
@@ -143,7 +183,7 @@ fn jogo(pack: &[u8], recorte: &Recorte) -> Result<GameSession, Box<dyn Error>> {
         7,
         fixas,
         "padrao",
-        ficha(NationId(0)),
+        ficha(nacionalidade),
         DifficultyPreset::Classico,
         recorte,
     )?)
@@ -411,4 +451,35 @@ fn brasil_e_iberia_viram_cada_um_na_sua_data() -> TestResult {
 #[ignore = "5 temporadas: rodado à mão"]
 fn cinco_temporadas_com_viradas_diferentes() -> TestResult {
     viradas_por_competicao(5)
+}
+
+fn clube(s: &GameSession, origem: &str) -> Result<ClubId, Box<dyn Error>> {
+    s.sim_state()
+        .world
+        .clubes
+        .iter()
+        .find(|(_, c)| c.origem.as_ref().is_some_and(|o| o.as_str() == origem))
+        .map(|(id, _)| id)
+        .ok_or_else(|| format!("sem {origem}").into())
+}
+
+/// Story 18.3: a divisão vem da liga do país e cada clube compra na janela
+/// do próprio país.
+#[test]
+fn divisao_e_janela_de_cada_pais() -> TestResult {
+    let pack = pack_multi()?;
+    let s = jogo(&pack, &Recorte::default())?;
+    let w = &s.sim_state().world;
+    let (ib1, ib2, br) = (
+        clube(&s, "ib-00")?,
+        clube(&s, "ib-10")?,
+        clube(&s, "bagadal-rr")?,
+    );
+    assert_eq!(divisao(w, ib1), 1);
+    assert_eq!(divisao(w, ib2), 2);
+    let fevereiro = Date::new(2027, 2, 15)?;
+    let junho = Date::new(2027, 6, 20)?;
+    assert!(janela_do_clube(w, br, fevereiro) && !janela_do_clube(w, br, junho));
+    assert!(!janela_do_clube(w, ib1, fevereiro) && janela_do_clube(w, ib1, junho));
+    Ok(())
 }

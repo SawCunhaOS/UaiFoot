@@ -135,6 +135,8 @@ pub enum Action {
     Noop,
     OpenClub(u32),
     ClubDivision(Option<u8>),
+    /// Story 18.3: filtro por país da lista de clubes.
+    ClubCountry(Option<String>),
     /// Abre (ou fecha) a busca global, Ctrl+K.
     Search,
     /// Abre o resultado `i` da busca.
@@ -473,6 +475,7 @@ pub struct Game {
     /// Clube da ficha aberta e o filtro de divisao da lista.
     pub club: Option<u32>,
     pub club_division: Option<u8>,
+    pub club_country: Option<String>,
     /// Texto da busca global aberta.
     pub search: Option<String>,
     /// Jogador escolhido na Tatica, esperando o segundo clique.
@@ -1021,6 +1024,7 @@ impl Game {
                 }
             }
             Action::ClubDivision(d) => self.club_division = d,
+            Action::ClubCountry(p) => self.club_country = p,
             Action::Search => {
                 if self.search.take().is_none() {
                     self.search = Some(String::new());
@@ -1396,6 +1400,7 @@ fn main() {
             confirm_delete: None,
             club: None,
             club_division: Some(1),
+            club_country: None,
             search: None,
             tactic_pick: None,
             sort: None,

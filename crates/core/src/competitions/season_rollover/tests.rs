@@ -77,6 +77,7 @@ pub(in crate::competitions) fn def(
         world_cup_pause: false,
         exclude_continental: false,
         virada: None,
+        divisao: None,
         fases,
     }
 }

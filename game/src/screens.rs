@@ -1867,6 +1867,16 @@ fn wiz_summary(p: P, w: &crate::Wizard, f: &Fonts) {
 
 // ================================================================ propostas
 
+/// Story 18.3: a divisão no país do clube; fora do Brasil, pelo número.
+// ponytail: o Brasil pelo nome do pack; um nome de divisão por liga quando
+// outro pack trouxer séries próprias
+fn division_of(d: u8, country: &str) -> String {
+    match country {
+        "Brasil" | "" => division_name(d),
+        _ => format!("Divisão {d} · {country}"),
+    }
+}
+
 fn division_name(d: u8) -> String {
     match d {
         1..=4 => format!("Série {}", ["A", "B", "C", "D"][usize::from(d - 1)]),
@@ -1994,7 +2004,8 @@ fn offers(p: P, g: &Game, f: &Fonts) {
                     })
                     .with_children(|p| {
                         strong(p, f, offer.club.name.clone());
-                        label(p, f, division_name(offer.division));
+                        let pais = c.club_country(offer.club.id);
+                        label(p, f, division_of(offer.division, &pais));
                     });
                 });
                 kv(
@@ -2120,7 +2131,7 @@ fn accept_dialog(p: P, g: &Game, f: &Fonts, id: u32) {
                 crest(p, f, &o.club.name, &c.club_colors(o.club.id), 40.0);
                 p.spawn(col(2)).with_children(|p| {
                     strong(p, f, o.club.name.clone());
-                    label(p, f, division_name(o.division));
+                    label(p, f, division_of(o.division, &c.club_country(o.club.id)));
                 });
             });
             kv(p, f, "Meta", format!("Terminar até {}º", o.goal_position));

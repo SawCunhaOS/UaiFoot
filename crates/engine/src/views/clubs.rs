@@ -17,6 +17,8 @@ pub struct ClubRowView {
     /// `1` = Serie A; o maior numero e estadual ou sem divisao.
     pub division: u8,
     pub state: Option<String>,
+    /// Story 18.3: o pais do clube.
+    pub country: String,
     /// `None` = cargo vago.
     pub coach: Option<(CoachId, String)>,
     pub stadium: String,
@@ -86,6 +88,11 @@ fn club_row(world: &World, id: ClubId) -> Result<ClubRowView, EngineError> {
         name: nome(world, c.nome),
         division: divisao_do_clube(world, c, &regras.ofertas),
         state: c.estado.clone(),
+        country: world
+            .selecoes
+            .get(c.pais)
+            .map(|n| nome(world, n.nome))
+            .unwrap_or_default(),
         coach,
         stadium,
         strength: strength(world, id),

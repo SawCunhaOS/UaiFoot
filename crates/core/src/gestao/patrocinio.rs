@@ -180,7 +180,7 @@ pub fn posicao_final(world: &World, clube: ClubId, temporada: u16) -> Option<(us
         .iter()
         .filter_map(|(id, c)| {
             let def = &world.competicoes.get(*id).ok()?.def;
-            let d = r.ofertas.divisao_por_serie.get(def.serie_id()).copied()?;
+            let d = crate::career::offers::divisao_da_competicao(def, &r.ofertas)?;
             let pos = c.classificacao.iter().position(|&k| k == clube)?;
             Some((d, pos + 1, c.classificacao.len()))
         })

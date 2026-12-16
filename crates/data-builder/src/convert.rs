@@ -427,6 +427,7 @@ pub fn convert_to_pack(
             comp.var_padrao_ativo = liga.divisao == 1;
             comp.window = Some(janela_nacional(&comp.fases));
             comp.renovacao = renovacao.as_ref().map(|r| r[k].clone());
+            comp.divisao = u8::try_from(liga.divisao.max(1)).ok();
             insert_competition(&mut files, &comp)?;
             comp_ids.push(comp_id.clone());
             stats.competitions += 1;

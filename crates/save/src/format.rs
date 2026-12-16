@@ -459,6 +459,7 @@ mod tests {
                 world_cup_pause: true,
                 exclude_continental: true,
                 virada: None,
+                divisao: None,
                 fases: vec![
                     StageDef::League(LeagueDef {
                         entrada: EntrySource::Fixed(2),

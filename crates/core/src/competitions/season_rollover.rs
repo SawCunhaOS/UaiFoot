@@ -402,11 +402,7 @@ fn relatorios_metas(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
                 d.vigente(ctx.atual) && d.participantes.iter().any(|p| p == origem.as_str())
             })
             .filter_map(|(comp, def)| {
-                let divisao = r
-                    .ofertas
-                    .divisao_por_serie
-                    .get(def.serie_id())
-                    .copied()
+                let divisao = crate::career::offers::divisao_da_competicao(def, &r.ofertas)
                     .or_else(|| def.estado.as_ref().map(|_| r.ofertas.divisao_estadual))?;
                 Some((divisao, comp))
             })

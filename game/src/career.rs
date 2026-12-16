@@ -1017,6 +1017,18 @@ impl Career {
         u8::try_from(top.iter().sum::<u32>() / top.len().max(1) as u32).unwrap_or(0)
     }
 
+    /// Story 18.3: o nome do país do clube.
+    pub fn club_country(&self, club: u32) -> String {
+        let w = &self.session.sim_state().world;
+        w.clubes
+            .get(ClubId(club))
+            .ok()
+            .and_then(|c| w.selecoes.get(c.pais).ok())
+            .and_then(|n| w.nomes.get(n.nome).ok())
+            .map(str::to_owned)
+            .unwrap_or_default()
+    }
+
     /// `(primaria, secundaria)` em `#rrggbb`.
     pub fn club_colors(&self, club: u32) -> (String, String) {
         self.session
