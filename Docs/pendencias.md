@@ -504,6 +504,7 @@ O protótipo em `Docs/prototipo-telas/` é a referência visual e de interação
 2. **Substituição.** A troca vai direto para a fila, com Desfazer e sem "Confirmar trocas": o aviso "Trocar" mais quem entra somam 2 cliques.
 3. **Avisos do ao vivo que não pausam.** Aparecem numa faixa sob o placar, um por vez, e somem em 6 s. Nunca cobrem o campo nem a narração; a fila de avisos abre com Tab.
 4. **Faixa "AO VIVO" do mundo no rodapé.** Sai. O cartão "Ontem" no Início e o Feed cobrem esse conteúdo.
+5. **Tema claro.** Entra no jogo, com o escuro como padrão. A referência é a prancha de tokens e as telas 86 a 88. Nas Configurações, as opções são Escuro (padrão), Claro e Sistema.
 
 **Regras que viram componente no `game/`:**
 
