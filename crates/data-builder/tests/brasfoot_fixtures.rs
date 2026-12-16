@@ -603,6 +603,14 @@ fn importa_valida_e_aplica_patch() -> Result<()> {
     ensure!(pack.competicoes.contains_key("bra-div-1"));
     ensure!(pack.competicoes.contains_key("bra-div-2"));
     ensure!(pack.competicoes.contains_key("smr-div-1"));
+    // a licenca minima por divisao vale no pack importado: Serie A pede A e
+    // Serie B pede B, e cada liga diz a sua divisao
+    let licenca = &pack.regras["padrao"].carreira.licenca.minima_por_divisao;
+    ensure!(
+        licenca.get(&1) == Some(&2) && licenca.get(&2) == Some(&1),
+        "{licenca:?}"
+    );
+    ensure!(pack.competicoes["bra-div-2"].divisao == Some(2));
     // I10: sem PNG na base, escudo e camisa padrao sao gerados
     ensure!(pack.escudo("bra1").is_some() && pack.camisa("bra1", 1).is_some());
 
