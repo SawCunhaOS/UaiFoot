@@ -18,6 +18,7 @@ pub fn saves(p: P, g: &Game, f: &Fonts) {
             label(p, f, format!("{} save(s) em {place}", list.len()));
         });
         p.spawn(row(8)).with_children(|p| {
+            super::filter_box(p, g, f, "Buscar técnico, clube ou pack");
             button(p, f, Kind::Secondary, "Importar", Action::ImportSaves, None);
             if g.career.is_none() {
                 let esc = Some((KeyCode::Escape, "Esc"));
@@ -37,7 +38,14 @@ pub fn saves(p: P, g: &Game, f: &Fonts) {
         if list.is_empty() {
             label(p, f, "Nenhum save ainda. Comece um novo jogo.");
         }
-        for (i, s) in list.iter().enumerate() {
+        let shown: Vec<_> = list
+            .iter()
+            .filter(|s| super::passes(g, &[&s.coach, &s.club, &s.pack, &s.slot]))
+            .collect();
+        if shown.is_empty() && !list.is_empty() {
+            label(p, f, "Nenhum save com essa busca.");
+        }
+        for (i, s) in shown.into_iter().enumerate() {
             let here = open == Some(s.slot.as_str());
             p.spawn((
                 Node {
@@ -55,6 +63,7 @@ pub fn saves(p: P, g: &Game, f: &Fonts) {
                 })
                 .with_children(|p| {
                     p.spawn(row(8)).with_children(|p| {
+                        super::save_crest(p, f, s, 24.0);
                         strong(p, f, format!("{} — {}", s.coach, s.club));
                         if here {
                             super::pill(p, f, "Aberto", ui::ACCENT());
@@ -64,10 +73,17 @@ pub fn saves(p: P, g: &Game, f: &Fonts) {
                         p,
                         f,
                         format!(
-                            "{} · pack {} · arquivo {}",
+                            "Temporada {} · {} · pack {} · formato {} · arquivo {}{}",
+                            s.season,
                             s.date,
                             s.pack.split('+').next().unwrap_or_default(),
-                            s.slot
+                            if s.format == 0 {
+                                "—".to_owned()
+                            } else {
+                                format!("v{}", s.format)
+                            },
+                            s.slot,
+                            super::auto_tag(s)
                         ),
                     );
                 });
@@ -361,6 +377,17 @@ pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
     p.spawn(spaced(10)).with_children(|p| {
         p.spawn(row(14)).with_children(|p| {
             crate::ui::crest(p, f, &r.name, &v.colors, 52.0);
+            // story 17.1: as camisas do pack, quando ele traz PNG
+            for img in f.camisas.get(&r.name).into_iter().flatten() {
+                p.spawn((
+                    Node {
+                        width: px(40),
+                        height: px(40),
+                        ..default()
+                    },
+                    ImageNode::new(img.clone()),
+                ));
+            }
             p.spawn(super::col_node(2)).with_children(|p| {
                 title_mono(p, f, r.name.clone());
                 label(

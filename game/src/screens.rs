@@ -1449,6 +1449,10 @@ fn title(p: P, g: &Game, f: &Fonts) {
             .with_children(|p| {
                 let enter = Some((KeyCode::Enter, "Enter"));
                 if g.has_save {
+                    // story 16.1: o save mais recente, lido do `.meta`
+                    if let Some(s) = crate::career::list_saves().first() {
+                        continue_card(p, f, s);
+                    }
                     button(
                         p,
                         f,
@@ -1505,6 +1509,44 @@ fn title(p: P, g: &Game, f: &Fonts) {
             "Espaço (Avançar) · letras abrem as telas · Esc (Voltar)",
         );
     });
+}
+
+/// O que "Continuar" abre: escudo, técnico, clube, temporada e data.
+fn continue_card(p: P, f: &Fonts, s: &crate::career::SaveSlot) {
+    sized_card(
+        p,
+        Node {
+            width: Val::Percent(100.0),
+            ..card_node()
+        },
+    )
+    .with_children(|p| {
+        p.spawn(row(12)).with_children(|p| {
+            save_crest(p, f, s, 40.0);
+            p.spawn(col(2)).with_children(|p| {
+                strong(p, f, format!("{} — {}", s.coach, s.club));
+                label(
+                    p,
+                    f,
+                    format!("Temporada {} · {}{}", s.season, s.date, auto_tag(s)),
+                );
+            });
+        });
+    });
+}
+
+/// Escudo do clube do save; as cores vêm do `.meta`.
+pub fn save_crest(p: P, f: &Fonts, s: &crate::career::SaveSlot, size: f32) {
+    let colors = s
+        .colors
+        .clone()
+        .unwrap_or_else(|| ("#556b5e".into(), "#e8efea".into()));
+    crest(p, f, &s.club, &colors, size);
+}
+
+/// ` · autosave` quando o último a gravar foi o autosave.
+pub fn auto_tag(s: &crate::career::SaveSlot) -> &'static str {
+    if s.auto { " · autosave" } else { "" }
 }
 
 fn input_box(p: P, f: &Fonts, value: &str, focused: bool, field: Field) {

@@ -261,6 +261,8 @@ pub enum Field {
     EdName,
     /// Apresentação do técnico no assistente.
     Bio,
+    /// Pasta da base do Brasfoot no editor (story 17.3).
+    BfDir,
 }
 
 /// As 27 UFs: o estado natal do tecnico pesa nas propostas.
@@ -1726,6 +1728,7 @@ fn main() {
                 wheel,
                 advance_days,
                 play_live,
+                |mut g: ResMut<Game>| g.bf_poll(),
                 rebuild,
                 ui::hover_buttons,
                 animate,
@@ -1754,6 +1757,7 @@ fn setup(mut commands: Commands, assets: Res<AssetServer>) {
         display: assets.load("fonts/NotoSansDisplay-Bold.ttf"),
         mono: assets.load("fonts/NotoSansMono-Bold.ttf"),
         icons: assets.load("fonts/NotoSansSymbols2-Regular.ttf"),
+        ..default()
     });
 }
 
@@ -1813,6 +1817,7 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
             Field::Filter => &mut g.filter,
             Field::EdName => &mut g.editor.text,
             Field::Bio => &mut w.bio,
+            Field::BfDir => &mut g.editor.bf_dir,
             Field::Search => continue,
         };
         match &ev.logical_key {
@@ -1829,6 +1834,7 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
                     Field::Name | Field::Filter => text.chars().count() < 28,
                     Field::EdName => text.chars().count() < 40,
                     Field::Bio => text.chars().count() < 140,
+                    Field::BfDir => text.chars().count() < 200,
                     Field::Seed => c.chars().all(|x| x.is_ascii_digit()) && text.len() < 18,
                     Field::Search => false,
                 };
@@ -1839,7 +1845,7 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
             Key::Space
                 if matches!(
                     field,
-                    Field::Name | Field::Filter | Field::EdName | Field::Bio
+                    Field::Name | Field::Filter | Field::EdName | Field::Bio | Field::BfDir
                 ) =>
             {
                 text.push(' ');
@@ -2108,13 +2114,15 @@ fn rebuild(
     mut commands: Commands,
     mut game: ResMut<Game>,
     roots: Query<Entity, With<Root>>,
-    fonts: Option<Res<Fonts>>,
+    fonts: Option<ResMut<Fonts>>,
+    mut images: ResMut<Assets<Image>>,
     mut clear: ResMut<ClearColor>,
 ) {
     if !game.dirty {
         return;
     }
-    let Some(fonts) = fonts else { return };
+    let Some(mut fonts) = fonts else { return };
+    load_pngs(&game, &mut fonts, &mut images);
     game.dirty = false;
     clear.0 = ui::BG();
     for e in &roots {
@@ -2134,6 +2142,45 @@ fn rebuild(
             BackgroundColor(ui::BG()),
         ))
         .with_children(|p| screens::build(p, &game, &fonts));
+}
+
+/// Story 17.1: troca os PNGs do pack quando o save aberto muda de pack.
+fn load_pngs(game: &Game, fonts: &mut Fonts, images: &mut Assets<Image>) {
+    let key = game
+        .career
+        .as_ref()
+        .map(|c| c.session.sim_state().opcoes_fixas.pack_id.clone());
+    if key == fonts.pngs_of {
+        return;
+    }
+    fonts.escudos.clear();
+    fonts.camisas.clear();
+    if let Some(c) = &game.career {
+        let mut image = |bytes: &[u8]| {
+            use bevy::asset::RenderAssetUsages;
+            use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
+            Image::from_buffer(
+                bytes,
+                ImageType::Extension("png"),
+                CompressedImageFormats::NONE,
+                true,
+                ImageSampler::Default,
+                RenderAssetUsages::default(),
+            )
+            .ok()
+            .map(|i| images.add(i))
+        };
+        for (club, pngs) in c.pack_pngs() {
+            if let Some(h) = pngs.escudo.as_deref().and_then(&mut image) {
+                fonts.escudos.insert(club.clone(), h);
+            }
+            let camisas: Vec<_> = pngs.camisas.iter().filter_map(|b| image(b)).collect();
+            if !camisas.is_empty() {
+                fonts.camisas.insert(club, camisas);
+            }
+        }
+    }
+    fonts.pngs_of = key;
 }
 
 fn animate(

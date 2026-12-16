@@ -121,6 +121,53 @@ fn packs(p: P, g: &Game, f: &Fonts) {
         button(p, f, Kind::Chip, "Importar", Action::ImportSaves, None);
     });
     super::chips(p, f, &items, |i, _| Action::Ed(Ed::Open(i)));
+    if !cfg!(target_arch = "wasm32") {
+        brasfoot(p, g, f);
+    }
+}
+
+/// Story 17.3: a base do Brasfoot (só lida) vira um pack instalado.
+fn brasfoot(p: P, g: &Game, f: &Fonts) {
+    let st = &g.editor;
+    p.spawn(Node {
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(6),
+        ..row(8)
+    })
+    .with_children(|p| {
+        label(p, f, "Base do Brasfoot");
+        let focused = g.wizard.focus == Some(crate::Field::BfDir);
+        let hint = crate::editor::bf_default_dir();
+        let value = if st.bf_dir.is_empty() && !focused {
+            hint.as_str()
+        } else {
+            st.bf_dir.as_str()
+        };
+        p.spawn(Node {
+            width: px(340),
+            max_width: Val::Percent(100.0),
+            ..default()
+        })
+        .with_children(|p| super::input_box_act(p, f, value, focused, Action::Ed(Ed::BfFocus)));
+        match &st.bf_job {
+            Some(job) => label(
+                p,
+                f,
+                format!("Importando… {} s (pode levar minutos)", job.shown),
+            ),
+            None => {
+                let (kind, txt) = if st.bf_all {
+                    (Kind::ChipOn, "Todos os países")
+                } else {
+                    (Kind::Chip, "Só o Brasil")
+                };
+                button(p, f, kind, txt, Action::Ed(Ed::BfAll), None);
+                let imp = Action::Ed(Ed::BfImport);
+                let i = Some((KeyCode::KeyI, "I"));
+                button(p, f, Kind::Secondary, "Importar do Brasfoot", imp, i);
+            }
+        }
+    });
 }
 
 /// Válido ou o erro exato do `pack validate`, com ícone além da cor.

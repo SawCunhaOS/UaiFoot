@@ -27,6 +27,34 @@ pub struct EditorState {
     pub renaming: Option<String>,
     /// Clube a acrescentar numa competição, índice na lista de clubes.
     pub cand: usize,
+    /// Story 17.3: pasta da base do Brasfoot (vazio = a padrão) e se traz
+    /// todos os países em vez de só o Brasil.
+    pub bf_dir: String,
+    pub bf_all: bool,
+    /// A importação rodando: o resultado chega por aqui.
+    pub bf_job: Option<BfJob>,
+}
+
+/// Story 17.3: a importação do Brasfoot numa thread e quando começou.
+pub struct BfJob {
+    pub job: std::thread::JoinHandle<Result<String, String>>,
+    pub start: web_time::Instant,
+    /// Segundos já mostrados na tela.
+    pub shown: u64,
+}
+
+/// A pasta padrão da base do Brasfoot: `~/Downloads/Brasfoot`.
+pub fn bf_default_dir() -> String {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(|h| {
+            std::path::Path::new(&h)
+                .join("Downloads")
+                .join("Brasfoot")
+                .display()
+                .to_string()
+        })
+        .unwrap_or_default()
 }
 
 #[derive(Clone, Debug)]
@@ -49,9 +77,71 @@ pub enum Ed {
     Cand(i8),
     /// Grava o `.uaipack` com `pack_id` novo entre os instalados.
     Export,
+    /// Story 17.3: digitar a pasta do Brasfoot, trocar Brasil/todos, importar.
+    BfFocus,
+    BfAll,
+    BfImport,
 }
 
 impl Game {
+    /// Story 17.3: começa a importação numa thread (a tela segue viva).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn bf_start(&mut self) {
+        let st = &mut self.editor;
+        if st.bf_job.is_some() {
+            return;
+        }
+        if st.bf_dir.trim().is_empty() {
+            st.bf_dir = bf_default_dir();
+        }
+        let dir = std::path::PathBuf::from(st.bf_dir.trim());
+        let todos = st.bf_all;
+        let job = std::thread::spawn(move || career::import_brasfoot(&dir, todos));
+        st.bf_job = Some(BfJob {
+            job,
+            start: web_time::Instant::now(),
+            shown: 0,
+        });
+        self.ok("Importando a base do Brasfoot…");
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn bf_start(&mut self) {
+        self.fail("No navegador, importe o .uaipack gerado no PC.".to_owned());
+    }
+
+    /// Story 17.3: confere a importação a cada quadro; no fim, relista os
+    /// packs e avisa. A cada segundo redesenha o tempo decorrido.
+    pub fn bf_poll(&mut self) {
+        let Some(job) = &mut self.editor.bf_job else {
+            return;
+        };
+        if !job.job.is_finished() {
+            let s = job.start.elapsed().as_secs();
+            if s != job.shown {
+                job.shown = s;
+                self.dirty = true;
+            }
+            return;
+        }
+        let Some(job) = self.editor.bf_job.take() else {
+            return;
+        };
+        let r = job
+            .job
+            .join()
+            .unwrap_or_else(|_| Err("a importação parou sem resposta".to_owned()));
+        match r {
+            Ok(msg) => {
+                self.editor.packs = career::installed_packs();
+                self.wizard.packs.clone_from(&self.editor.packs);
+                self.toast = Some((format!("{msg} Já aparece no Novo jogo."), 8.0));
+                self.dirty = true;
+            }
+            Err(e) => self.fail(format!("Importação recusada: {e}")),
+        }
+    }
+
     /// Manda a edição ao motor; o erro do pack aparece na tela, a recusa no aviso.
     fn apply_edit(&mut self, e: PackEdit) -> Option<String> {
         let ed = self.editor.ed.as_mut()?;
@@ -160,6 +250,14 @@ impl Game {
                     Err(e) => self.fail(e),
                 }
             }
+            Ed::BfFocus => {
+                if st.bf_dir.is_empty() {
+                    st.bf_dir = bf_default_dir();
+                }
+                self.wizard.focus = Some(Field::BfDir);
+            }
+            Ed::BfAll => st.bf_all = !st.bf_all,
+            Ed::BfImport => self.bf_start(),
             Ed::Cand(d) => st.cand = st.cand.wrapping_add_signed(isize::from(d)),
             Ed::NewClub => {
                 if let Some(id) = self.apply_edit(PackEdit::NovoClube {

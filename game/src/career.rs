@@ -134,6 +134,14 @@ pub struct SaveSlot {
     pub club: String,
     pub date: String,
     pub pack: String,
+    /// Temporada do jogo (`—` num `.meta` antigo).
+    pub season: String,
+    /// Cores do clube para o escudo; `None` sem clube ou `.meta` antigo.
+    pub colors: Option<(String, String)>,
+    /// Versao do formato com que o save foi gravado (`0` = `.meta` antigo).
+    pub format: u64,
+    /// Gravado pelo autosave, nao por "Salvar".
+    pub auto: bool,
     /// Segundos desde 1970 da ultima gravacao (ordena a lista).
     pub modified: u64,
 }
@@ -150,7 +158,7 @@ pub fn list_saves() -> Vec<SaveSlot> {
             if !store.exists(&meta_name(&slot))
                 && let Ok(c) = Career::load(&slot)
             {
-                let _ = c.write_meta();
+                let _ = c.write_meta(false);
             }
             let meta: serde_json::Value = store
                 .read(&meta_name(&slot), 1 << 16)
@@ -163,6 +171,17 @@ pub fn list_saves() -> Vec<SaveSlot> {
                 club: field("club"),
                 date: field("date"),
                 pack: field("pack"),
+                season: meta["season"]
+                    .as_u64()
+                    .map_or_else(|| "—".to_owned(), |s| s.to_string()),
+                colors: meta["colors"].as_array().and_then(|c| {
+                    Some((
+                        c.first()?.as_str()?.to_owned(),
+                        c.get(1)?.as_str()?.to_owned(),
+                    ))
+                }),
+                format: meta["format"].as_u64().unwrap_or(0),
+                auto: meta["auto"].as_bool().unwrap_or(false),
                 slot,
                 modified,
             })
@@ -449,12 +468,98 @@ pub fn read_pack(name: &str) -> Res<Vec<u8>> {
         .map_err(err)
 }
 
+/// Nome do arquivo de um pack instalado, pelo `pack_id`.
+fn pack_file(id: &str) -> String {
+    format!("{}.uaipack", slug(id).chars().take(60).collect::<String>())
+}
+
+/// Story 17.1: PNGs opcionais de um clube no pack (escudo e camisas 1 a 3).
+#[derive(Clone, Debug, Default)]
+pub struct ClubPngs {
+    pub escudo: Option<Vec<u8>>,
+    pub camisas: Vec<Vec<u8>>,
+}
+
 /// Valida o `.uaipack` (entrada nao confiavel) e o guarda; devolve o nome.
 pub fn install_pack(bytes: &[u8]) -> Res<String> {
     let id = uaifoot_engine::validate_pack(bytes).map_err(err)?.pack_id;
-    let name = format!("{}.uaipack", slug(&id).chars().take(60).collect::<String>());
+    let name = pack_file(&id);
     store().write(&name, bytes).map_err(err)?;
     Ok(name)
+}
+
+/// Story 17.3: o `data-builder` que converte a base do Brasfoot. Ordem:
+/// `UAIFOOT_DATA_BUILDER`, ao lado do executavel do jogo, no `PATH`.
+#[cfg(not(target_arch = "wasm32"))]
+fn data_builder_exe() -> std::path::PathBuf {
+    let name = format!("data-builder{}", std::env::consts::EXE_SUFFIX);
+    std::env::var_os("UAIFOOT_DATA_BUILDER")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            let irmao = std::env::current_exe().ok()?.parent()?.join(&name);
+            irmao.is_file().then_some(irmao)
+        })
+        .unwrap_or_else(|| name.into())
+}
+
+/// Story 17.3: converte a pasta do Brasfoot (so lida) num `.uaipack`, valida
+/// e instala; devolve o resumo para o aviso. `todos` = todos os paises, senao
+/// so o Brasil. Lento: roda fora da thread da tela.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn import_brasfoot(dir: &std::path::Path, todos: bool) -> Res<String> {
+    import_brasfoot_com(&data_builder_exe(), dir, todos).map(|(msg, _)| msg)
+}
+
+/// [`import_brasfoot`] com o `data-builder` dado; devolve tambem o nome do
+/// pack instalado.
+#[cfg(not(target_arch = "wasm32"))]
+fn import_brasfoot_com(
+    exe: &std::path::Path,
+    dir: &std::path::Path,
+    todos: bool,
+) -> Res<(String, String)> {
+    if !dir.join("teams").is_dir() {
+        return Err(format!(
+            "{} não parece a base do Brasfoot: falta a pasta teams/ (e conf_ligas_nacionais/).",
+            dir.display()
+        ));
+    }
+    let tmp = data_dir().join("brasfoot-importando.uaipack");
+    std::fs::create_dir_all(data_dir()).map_err(err)?;
+    let mut cmd = std::process::Command::new(exe);
+    cmd.arg("brasfoot")
+        .arg("--input")
+        .arg(dir)
+        .arg("--output")
+        .arg(&tmp);
+    if !todos {
+        cmd.args(["--countries", "BRA"]);
+    }
+    let out = cmd
+        .output()
+        .map_err(|e| format!("não achei o data-builder ({e}); defina UAIFOOT_DATA_BUILDER"))?;
+    if !out.status.success() {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+    }
+    let bytes = std::fs::read(&tmp).map_err(err);
+    let _ = std::fs::remove_file(&tmp);
+    let name = install_pack(&bytes?)?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let linha = |k: &str| {
+        stdout
+            .lines()
+            .find_map(|l| l.trim().strip_prefix(k))
+            .map_or("?", str::trim)
+            .to_owned()
+    };
+    let msg = format!(
+        "Importado {name}: {} clubes, {} competições, {} arquivo(s) ignorado(s).",
+        linha("Clubes:"),
+        linha("Competicoes:"),
+        linha("Arquivos ignorados:")
+    );
+    Ok((msg, name))
 }
 
 /// O pack ficticio nacional, montado das fontes de `data/sample` embutidas no
@@ -573,6 +678,11 @@ impl Career {
     /// substitui o anterior. Recusado com partida aberta. O `.meta` ao lado
     /// guarda o que a lista de saves mostra sem decodificar o mundo.
     pub fn save(&mut self) -> Res<()> {
+        self.write(false)
+    }
+
+    /// [`Career::save`]; `auto` marca na lista de saves que veio do autosave.
+    fn write(&mut self, auto: bool) -> Res<()> {
         let store = store();
         let name = save_name(&self.slot);
         // o save anterior foi gravado inteiro: vira a copia de seguranca
@@ -586,19 +696,60 @@ impl Career {
                     .map_err(|e| SaveError(e.to_string()))
             })
             .map_err(|e| e.0)?;
-        self.write_meta()
+        self.write_meta(auto)
     }
 
-    fn write_meta(&self) -> Res<()> {
+    fn write_meta(&self, auto: bool) -> Res<()> {
+        let club = self.home().club;
+        let colors = club.as_ref().map(|c| {
+            let (a, b) = self.club_colors(c.id);
+            [a, b]
+        });
         let meta = serde_json::json!({
             "coach": self.coach().map(|c| c.0).unwrap_or_default(),
-            "club": self.home().club.map_or("Sem clube".into(), |c| c.name),
+            "club": club.map_or("Sem clube".into(), |c| c.name),
             "date": self.date(),
+            "season": self.session.sim_state().world.season,
+            "colors": colors,
+            "format": uaifoot_engine::FORMAT_VERSION,
+            "auto": auto,
             "pack": self.session.sim_state().opcoes_fixas.pack_id,
         });
         store()
             .write(&meta_name(&self.slot), meta.to_string().as_bytes())
             .map_err(err)
+    }
+
+    /// Story 17.1: os PNGs do pack do save, pelo nome do clube. Vazio se o
+    /// pack nao esta instalado (o de exemplo nao traz PNG).
+    pub fn pack_pngs(&self) -> std::collections::BTreeMap<String, ClubPngs> {
+        let mut out = std::collections::BTreeMap::new();
+        let id = &self.session.sim_state().opcoes_fixas.pack_id;
+        let Some(files) = store()
+            .read(&pack_file(id), uaifoot_engine::MAX_PACK_BYTES)
+            .ok()
+            .and_then(|b| uaifoot_engine::unpack_pack(&b).ok())
+        else {
+            return out;
+        };
+        let w = &self.session.sim_state().world;
+        for (_, c) in w.clubes.iter() {
+            let (Some(slug), Ok(nome)) = (&c.origem, w.nomes.get(c.nome)) else {
+                continue;
+            };
+            let s = slug.as_str();
+            let png = |path: String| files.get(&path).cloned();
+            let pngs = ClubPngs {
+                escudo: png(format!("assets/escudos/{s}.png")),
+                camisas: (1..=3)
+                    .filter_map(|n| png(format!("assets/camisas/{s}-{n}.png")))
+                    .collect(),
+            };
+            if pngs.escudo.is_some() || !pngs.camisas.is_empty() {
+                out.insert(nome.to_owned(), pngs);
+            }
+        }
+        out
     }
 
     pub fn home(&self) -> HomeView {
@@ -1257,7 +1408,7 @@ impl Career {
         let step = advance_step(&mut self.session).map_err(err)?;
         if step.autosave_due {
             // ponytail: autosave sincrono no frame; mover para uma thread se pesar
-            let _ = self.save();
+            let _ = self.write(true);
         }
         Ok(match (step.transition, step.stop) {
             (Some(AdvanceTransitionDto::Dismissal), _) => Stop::Dismissal,
@@ -1415,6 +1566,96 @@ mod tests {
 #[cfg(test)]
 mod side_tests {
     use super::*;
+
+    /// Story 17.5: a base sintética do Brasfoot (`tests/fixtures/brasfoot-mini`,
+    /// a mesma que `write_base` de `crates/data-builder/tests/brasfoot_fixtures.rs`
+    /// gera) vira pack pelo `data-builder`, é editada no editor, exportada e
+    /// jogada: novo jogo, PNGs do pack, proposta aceita, um mês e o save
+    /// carregado de volta.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn brasfoot_importado_e_editado_vira_jogo() -> Res<()> {
+        use std::path::Path;
+        use uaifoot_engine::{PackEdit, PackEditor};
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .ok_or("sem raiz")?;
+        // o importador e um binario do workspace do motor
+        let ok = std::process::Command::new(env!("CARGO"))
+            .args(["build", "-q", "-p", "data-builder", "--manifest-path"])
+            .arg(root.join("Cargo.toml"))
+            .status()
+            .map_err(err)?
+            .success();
+        assert!(ok, "cargo build -p data-builder falhou");
+        let exe = root
+            .join("target/debug")
+            .join(format!("data-builder{}", std::env::consts::EXE_SUFFIX));
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/brasfoot-mini");
+        let antes = std::fs::read_dir(base.join("teams")).map_err(err)?.count();
+
+        // pasta errada: recusa antes de rodar
+        assert!(import_brasfoot_com(&exe, root, false).is_err());
+        let (msg, nome) = import_brasfoot_com(&exe, &base, false)?;
+        assert!(msg.contains("5 arquivo(s) ignorado(s)"), "{msg}");
+        assert!(installed_packs().contains(&nome));
+        // a base e so lida
+        let depois = std::fs::read_dir(base.join("teams")).map_err(err)?.count();
+        assert_eq!(antes, depois);
+
+        // editado: renomeia um clube e exporta como pack novo
+        let mut ed = PackEditor::open(&read_pack(&nome)?).map_err(err)?;
+        let mut clube = ed.clube("bra1").cloned().ok_or("bra1")?;
+        clube.nome = "Editado FC".into();
+        ed.edit(PackEdit::Clube(clube)).map_err(err)?;
+        let (bytes, id) = ed.exportar().map_err(err)?;
+        install_pack(&bytes)?;
+
+        let mut w = crate::Wizard::new();
+        w.attrs = [5; 6];
+        let mut c = Career::new_with(
+            &bytes,
+            &id,
+            3,
+            w.ficha(),
+            uaifoot_engine::DifficultyPreset::Classico,
+            false,
+            &[],
+            &uaifoot_engine::Recorte::default(),
+        )?;
+        let pngs = c.pack_pngs();
+        let editado = pngs.get("Editado FC").ok_or("escudo do clube editado")?;
+        // sem PNG na base, o importador gera o escudo e as camisas 1 e 2
+        assert!(editado.escudo.is_some() && editado.camisas.len() == 2);
+        // aceita a primeira proposta e joga a primeira partida inteira
+        let mut jogou = false;
+        for _ in 0..120 {
+            match c.advance_day()? {
+                Stop::Offers => {
+                    let oferta = c.offers().offers[0].item_id;
+                    c.accept_offer(oferta)?;
+                }
+                Stop::PreMatch => {
+                    while c.play_minute()?.0 != Live::Finished {}
+                    jogou = true;
+                    break;
+                }
+                Stop::Blocked => {
+                    for i in c.blocking() {
+                        let a = i.actions.iter().find(|a| a.is_default).ok_or("padrão")?;
+                        c.respond(i.item_id, a.action_id)?;
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!(jogou, "nenhuma partida do usuário no pack importado");
+        c.save()?;
+        let lido = Career::load(&c.slot)?;
+        assert_eq!(lido.date(), c.date());
+        assert!(lido.home().club.is_some());
+        Ok(())
+    }
 
     /// O nome do slot nunca sai da pasta e um arquivo estragado e recusado.
     #[test]

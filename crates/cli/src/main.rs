@@ -30,7 +30,8 @@ const USAGE: &str = "uso:
       save, grava <nome>.autosave-1.<ext> e guarda o anterior em autosave-2)
   uaifoot sim --pack <arquivo.uaipack|diretorio> --seasons <n> [--save-out <save>]
       [--seed <n>] [--threads <k>]
-      (joga <n> temporadas de um jogo novo, confere ao fim de cada uma que nao
+      (joga <n> temporadas de um jogo novo, imprime o nivel medio de cada
+      divisao a cada temporada, confere ao fim de cada uma que nao
       sobra partida sem resultado, grava o save se pedido e falha se ele passa
       de 50 MB; seed padrao 42)
   uaifoot bench --pack <arquivo.uaipack|diretorio> [--threads <k>] [--wasm]
