@@ -487,6 +487,9 @@ O protótipo em `Docs/prototipo-telas/` é a referência visual e de interação
 | 77 a 79 | Novo jogo, passos 2 a 4: técnico, clube e resumo (mesma moldura do passo 1) |
 | 80 | comparar jogadores (atalho `X`), até 3 lado a lado |
 | 81 e 82 | ficha da competição com fases: fase de grupos e chave do mata-mata da Liga dos Campeões |
+| 57 e 67 | menu "Mais" aberto no compacto (popover do trilho) e no celular (folha inferior) |
+| 83 | Configurações › Atalhos do teclado: troca, captura da tecla e conflito |
+| 84, 85 e 85b | erro de autosave (aviso fixo até resolver), erro ao abrir o save (com a cópia .bak) e o carregamento do save |
 | 50 a 56 | compacto 1000×620 |
 | 60 a 66 | celular 360×640 |
 

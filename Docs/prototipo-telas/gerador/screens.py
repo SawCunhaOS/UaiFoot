@@ -1889,6 +1889,110 @@ def ficha_comp_chaves():
     return screen("Competições", tabs(LC_TABS, 1), card(bracket, legend, gap=14, h="fill"), title="Liga dos Campeões", sub="Quartas de final · ida em 08/04", crumb=LC_CRUMB, gap=14)
 
 
+# ============================================================ 57 e 67 Menu "Mais" aberto (compacto e celular)
+MORE_ITEMS = [("Treinos & Base", "R"), ("Meu clube", "M"), ("Clubes", "B"), ("Feed", "N"), ("Técnicos", "O"), ("Seleção", "L"), ("Carreira", "K"),
+              ("Saves", "V"), ("Configurações", "G")]
+
+
+@scr("57-c-mais")
+def c_mais():
+    base = c_inicio()
+    pop = Box(row(label("Mais telas"), hsp(), kbd("Esc"), w="fill", pad=(2, 4)),
+              *[Box(icon(n, MUTED), Text(n, 13, 500, TEXT), hsp(), Text(k, 11, 600, MUTED), d="h", gap=8, w="fill", h=32, pad=(0, 10), align="center", r=6,
+                    fill=SURF3 if i == 0 else None) for i, (n, k) in enumerate(MORE_ITEMS)],
+              Box(w="fill", h=1, fill=BORDER), row(M("↑ ↓ escolhe · Enter abre · a letra abre direto", 11), pad=(2, 4)),
+              d="v", w=260, pad=8, gap=2, fill=SURF2, stroke=BORDER, r=10, shadow=True)
+    _, ph = size_of(pop)
+    rail_on = rail("Mais")
+    return Abs(CW, CH, [(0, 0, base), (60, 0, Shape("rect", CW - 60, CH, "#00000066")), (0, 0, Box(rail_on, d="v", w=60, h=CH)), (68, min(CH - ph - 8, 300), pop)])
+
+
+@scr("67-m-mais")
+def m_mais():
+    base = m_inicio()
+    tiles = [Box(Abs(24, 24, [(0, 0, icon(n, TEXT, 24))]), Text(n.replace(" & Base", ""), 12, 600, TEXT, w=96, align="c"), d="v", gap=6, w=104, h=74, pad=(12, 4), align="center", fill=SURF, stroke=BORDER, r=10)
+             for n, _ in MORE_ITEMS]
+    grid = col(*[row(*tiles[i:i + 3], gap=8) for i in range(0, 9, 3)], gap=8)
+    sheet = Box(Box(w=40, h=4, fill=MUTED, r=2), row(B("Mais telas", 15), hsp(), M("arraste para baixo fecha", 11), w="fill"), grid,
+                d="v", w=MW, pad=(10, 14, 14, 14), gap=12, fill=SURF2, r=16, stroke=BORDER, shadow=True, align="center")
+    _, nh = size_of(sheet)
+    return Abs(MW, MH, [(0, 0, base), (0, 0, Shape("rect", MW, MH, "#000000a6")), (0, MH - 60 - nh + 8, sheet), (0, MH - 60, bottom_nav("Mais"))])
+
+
+# ============================================================ 83 Configurações: troca de atalhos
+@scr("83-config-atalhos")
+def config_atalhos():
+    def sc_row(act, key, st=None):
+        if st == "capturando":
+            k = Box(Text("Aperte a nova tecla…", 12, 700, ACC), d="h", pad=(4, 10), stroke=ACC, sw=2, r=6)
+            right = M("Esc cancela", 11)
+        elif st == "conflito":
+            k = Box(Text("M", 12, 700, AMBER), d="h", pad=(2, 8), stroke=AMBER, r=4)
+            right = Text("em conflito", 11, 700, AMBER)
+        else:
+            k = kbd(key)
+            right = Text("Trocar", 12, 600, ACC) if st != "fixo" else M("fixa", 11)
+        return row(T(act, 13, w="fill"), k, Box(right, d="h", w=110, justify="end"), gap=12, w="fill", h=40, pad=(0, 12), r=6,
+                   fill=dim(ACC, .08) if st == "capturando" else (dim(AMBER, .08) if st == "conflito" else None), sides=None if st else "b", stroke=SOFT if not st else None)
+
+    def grp(n, *rs):
+        return col(label(n), *rs, gap=0, w="fill")
+    telas = grp("Telas", sc_row("Início", "H"), sc_row("Caixa de entrada", "I"), sc_row("Elenco", "E"), sc_row("Tática", "A"), sc_row("Comparar jogadores", "X"),
+                sc_row("Contratações", "J", "conflito"))
+    conflict = notice_box("M já abre Meu clube", "Trocar os dois: Contratações fica com M e Meu clube com J?",
+                          btn("Trocar os dois", "sec", size=12, h=28), btn("Cancelar", "ghost", size=12, h=28), color=AMBER, mark="▲")
+    acoes = grp("Ações", sc_row("Avançar · botão principal", "Espaço", "fixo"), sc_row("Voltar ou fechar", "Esc", "fixo"), sc_row("+1 dia", "D", "capturando"), sc_row("Salvar", "F5"), sc_row("Buscar", "Ctrl+K"))
+    vivo = grp("Ao vivo", sc_row("Postura", "Q W E R Y"), sc_row("Velocidade", "1 2 3"), sc_row("Substituir", "T"), sc_row("Fila de avisos", "Tab", "fixo"))
+    left = card(row(Box(Text("Filtrar ação ou tecla", 12, 400, MUTED), d="h", w=280, h=34, pad=(0, 12), align="center", stroke=BORDER, r=7, fill=BG), hsp(), btn("Restaurar padrões", "ghost", size=12, h=30), gap=10, w="fill"),
+                telas, conflict, col(sc_row("Meu clube", "M"), sc_row("Calendário", "C"), sc_row("Partidas", "P"), gap=0, w="fill"),
+                row(M("mostrando 9 de 16 telas", 11), hsp(), M("role para ver mais ↓", 11), w="fill"), gap=12, w="fill", h="fill")
+    right = col(card(acoes, gap=0), card(vivo, gap=0), card(M("· Espaço, Esc e Tab são fixos: o jogo depende deles.\n· Com um modal aberto, só os atalhos dele valem.\n· Atalhos ficam no aparelho, fora do save.", 12), title="Regras", gap=8), gap=18, w=460)
+    # aberta pelo "Trocar atalhos" das Configurações e pelo rodapé do "?" (43); rastro como nas fichas
+    return screen("Configurações", row(left, right, gap=18, w="fill", h="fill", align="start"), title="Atalhos do teclado",
+                  sub="Clique em Trocar e aperte a nova tecla. Vale na hora.", crumb=["Configurações", "Atalhos do teclado"], gap=14)
+
+
+# ============================================================ 84-85 Erros de save: autosave e carregamento
+@scr("84-erro-autosave")
+def erro_autosave():
+    page = inicio(False)
+    err = Box(row(Abs(22, 22, [(0, 0, Shape("circle", 22, 22, dim(RED, .2), RED, 1.5)), (0, 3, Text("!", 12, 800, RED_T, w=22, align="c", h=16))]),
+                  col(T("O autosave falhou", 14, 700), M("Disco cheio em ~/.local/share/uaifoot/saves", 12), gap=2, w="fill"), gap=10, w="fill"),
+              Box(row(M("Último save bom", 12), hsp(), T("Qui, 01/01 · 1 dia de jogo atrás", 12, 600), w="fill"), d="v", w="fill", pad=(8, 10), fill=SURF2, r=6),
+              M("Avançar continua, mas o que aconteceu depois de 01/01\nsó fica na memória até um save dar certo.", 12),
+              row(btn("Salvar em outro lugar…", "ghost", size=12, h=30), hsp(), btn("Tentar de novo", "pri", "F5", size=12, h=30), gap=8, w="fill"),
+              d="v", w=420, pad=(14, 16), gap=10, fill=SURF3, stroke=dim(RED, .5), r=10, shadow=True)
+    # fica até resolver (não some em 5 s como os toasts comuns), no canto dos toasts e acima de qualquer modal
+    _, eh = size_of(err)
+    return Abs(W, H, [(0, 0, page), (W - 420 - 24, H - eh - 24, err)])
+
+
+@scr("85-erro-carregar-save")
+def erro_carregar_save():
+    # os outros motivos usam o mesmo modal, trocando o Motivo e a ação principal: formato mais novo que o jogo
+    # ("Atualize o UaiFoot", sem .bak) ou pack diferente do save ("Apontar o pack…", com o seletor do sistema)
+    m = confirm_modal("Saves", "Não deu para abrir o save", "Grêmio Bagadal · Série D · 02/01/2027",
+                      Box(row(M("Motivo", 12, w=80), T("o arquivo está danificado (a conferência do conteúdo não bate)", 12, 600, w="fill"), gap=10, w="fill"), d="v", w="fill", pad=(10, 12), fill=dim(RED, .08), stroke=dim(RED, .35), r=8),
+                      card(row(crest(HOME, "#fff", 36, "GB"), col(B("Cópia .bak", 14), M("01/01/2027 · 1 dia de jogo antes · confere", 12), gap=2, w="fill"), chip("íntegra", ACC), gap=12, w="fill"),
+                           M("Abrir a cópia perde só o que aconteceu em 02/01.", 12), gap=10, fill=SURF2, pad=14),
+                      color=RED, actions=(btn("Cancelar", "ghost", "Esc"), btn("Abrir pasta", "ghost"), hsp(), btn("Abrir a cópia .bak", "pri", "Enter")), w=620)
+    return over(saves(), m)
+
+
+@scr("85b-carregando-save")
+def carregando_save():
+    steps = [("Lendo o save", "4,2 MB", "ok"), ("Conferindo o pack", "Brasfoot BRA 2027 · 34 MB", "ok"), ("Montando o mundo", "830 clubes · 27.181 jogadores", "now"), ("Abrindo o Início", "", "todo")]
+
+    def st(n, sub, s_):
+        mark = {"ok": Text("✓", 13, 800, ACC, w=16, align="c"), "now": Shape("circle", 14, 14, None, ACC, 2), "todo": Shape("circle", 14, 14, None, BORDER, 1.5)}[s_]
+        return row(Box(mark, d="h", w=18, justify="center"), T(n, 13, 600 if s_ != "todo" else 400, color=TEXT if s_ != "todo" else MUTED), M(sub, 12), gap=10, h=28)
+    box = Box(row(crest(HOME, "#fff", 44, "GB"), col(B("Abrindo Grêmio Bagadal", 17), M("Série D · 02/01/2027 · Samuel", 12), gap=2), gap=12),
+              bar(.62, ACC, 432, 8), *[st(*x) for x in steps],
+              row(M("Leva uns 3 s. Esc volta ao título sem abrir.", 12), hsp(), btn("Cancelar", "ghost", "Esc", size=12, h=30), w="fill"),
+              d="v", w=480, pad=24, gap=12, fill=SURF, stroke=BORDER, r=14, shadow=True)
+    return over(titulo(), box)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     flt = sys.argv[1] if len(sys.argv) > 1 else ""
