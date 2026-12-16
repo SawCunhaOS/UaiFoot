@@ -57,6 +57,8 @@ const FAIXA_NIVEL: i64 = 4;
 /// limitada ao elenco máximo: 294 compras, 282 livres contratados e 8 de 250
 /// no vermelho (5 em crise). Com a frente M2 (peneira da IA, livres, fase de
 /// grupos com clubes gerados): 262 clubes, 14 no vermelho e 9 em crise.
+/// Fica ignorado com o ganho por jogar (16/12/2026): leva ~2,5 min em
+/// `--release`.
 #[test]
 #[ignore = "20 temporadas: rodado à mão ou pelo job semanal"]
 fn ai_clubs_do_not_go_broke_across_twenty_seasons() -> Result<(), Box<dyn Error>> {
@@ -213,6 +215,10 @@ fn niveis_por_temporada(stdout: &str) -> Vec<(u16, Vec<(u8, i64)>)> {
 /// do livre, treino até os 23, reforço até 2 acima): 69/65/61/56/48 em 2047,
 /// desvio máximo de 4 pontos. Com as seeds 1 e 7 a divisão 5 chega a +5
 /// entre 2032 e 2040, quando os clubes da Série D e do estadual se misturam.
+/// Com o ganho por jogar do atleta formado (decisão de 16/12/2026; a idade
+/// forma só até os 23, como o treino; reforço da IA até 1 acima): seed 42
+/// passa (68/65/61/56/48 em 2047, +4 nas divisões 1 e 5); seed 7 passa; a
+/// seed 1 deixa a divisão 5 a +5 (50) em 2037 e 2038.
 fn nivel_estavel(niveis: &[(u16, Vec<(u8, i64)>)]) {
     assert!(!niveis.is_empty(), "a CLI não imprimiu o nível das ligas");
     let base = &niveis[0].1;

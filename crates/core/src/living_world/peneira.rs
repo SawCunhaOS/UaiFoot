@@ -227,9 +227,10 @@ fn candidatos(
         jogador.no_exterior = false;
         jogador.nascimento = Date::new(world.data.year() - idade, 1, 1)?;
         jogador.potencial = potencial_da_base(world, clube, jogador.potencial);
-        // o regen nasce com 16: cada ano a mais já vem evoluído
+        // o regen nasce com 16: cada ano a mais já vem evoluído (sem jogos,
+        // sem o ganho por jogar)
         for a in 16..idade {
-            jogador.atributos = evoluir(&jogador, a as u8, &mut rng)?;
+            jogador.atributos = evoluir(&jogador, a as u8, u16::MAX, &mut rng)?;
         }
         out.push(Candidato { nome, jogador });
     }

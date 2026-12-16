@@ -27,13 +27,16 @@ pub const IDADE_PROMOCAO: u8 = 19;
 /// Com menos profissionais que isso, o jovem que repoe ja sobe direto.
 pub const ELENCO_MINIMO: usize = 22;
 
-/// Delta anual `(tecnico e mental, fisico)` por idade.
+/// Delta anual `(tecnico e mental, fisico)` por idade. A formação acaba aos
+/// 23, como o treino ([`crate::gestao::treino::IDADE_MAX_BONUS`]); depois só
+/// jogar faz subir ([`ganho_por_jogar`]). Até 16/12/2026 os 24 anos ainda
+/// davam +1, e com o ganho por jogar a divisão 1 passava da faixa de ±4.
 pub fn delta_por_idade(idade: u8) -> (i32, i32) {
     match idade {
         0..=19 => (3, 3),
         20..=21 => (2, 2),
-        22..=24 => (1, 1),
-        25..=29 => (0, 0),
+        22..=23 => (1, 1),
+        24..=29 => (0, 0),
         30..=31 => (0, -1),
         32..=33 => (-1, -2),
         _ => (-1, -3),
@@ -68,18 +71,57 @@ fn atributo(valor: u8, delta: i32, teto: u8) -> u8 {
     novo.clamp(1, 99) as u8
 }
 
-/// Os atributos de `p` depois de um ano, aos `idade` anos.
-pub fn evoluir(p: &Player, idade: u8, rng: &mut impl Sampling) -> Result<Attributes, CoreError> {
+/// Média da temporada (em centésimos) a partir da qual jogar bem rende +1 a
+/// mais na virada: 7,00 (a nota base de um jogo é 5,50, `notas.base`).
+pub const NOTA_EVOLUCAO: u16 = 700;
+/// Jogos avaliados mínimos para a média de [`NOTA_EVOLUCAO`] contar.
+pub const JOGOS_NOTA_EVOLUCAO: u16 = 5;
+/// Chance de o atleta já formado (acima de
+/// [`crate::gestao::treino::IDADE_MAX_BONUS`]) que jogou a temporada subir +1,
+/// em pontos-base. Calibrada no teste de 20 temporadas (pack de amostra,
+/// seeds 42, 1 e 7, 16/12/2026): com +1 em toda temporada jogada a divisão 1
+/// passava 5 pontos do nível inicial por volta de 2035, quando o elenco do
+/// pack chega perto do potencial; com 50% a seed 7 ainda passava; com 30% a
+/// divisão 1 fica em +4 nas três.
+// ponytail: constante aqui como a curva de idade; vai para o `RuleSet` (campo
+// novo no save, com passo de migração) quando o balanceamento pedir
+pub const CHANCE_JOGAR_FORMADO_BPS: u16 = 3_000;
+
+/// O ganho por jogar na temporada (story 10.10, decisão de 16/12/2026), somado
+/// ao delta da idade nos atributos técnicos e mentais: +1 com ao menos
+/// `min_jogos` jogos avaliados (o `notas.min_jogos_media_temporada` do
+/// `RuleSet`, 10 no pack de amostra) e +1 com média de [`NOTA_EVOLUCAO`].
+/// Vale em qualquer idade até a aposentadoria: o treino e a idade só formam
+/// até os 23 ([`crate::gestao::treino::IDADE_MAX_BONUS`]); depois, quem joga
+/// segue subindo (em [`CHANCE_JOGAR_FORMADO_BPS`] das temporadas) enquanto
+/// tiver espaço até o potencial, o teto de [`atributo`]. No veterano o ganho
+/// compensa parte do declínio da idade.
+pub fn ganho_por_jogar(
+    p: &Player,
+    idade: u8,
+    min_jogos: u16,
+    rng: &mut impl Sampling,
+) -> Result<i32, CoreError> {
+    let n = &p.notas_temporada;
+    let formado = idade > crate::gestao::treino::IDADE_MAX_BONUS;
+    let jogou = n.jogos_avaliados >= min_jogos
+        && (!formado || rng.chance_bps(CHANCE_JOGAR_FORMADO_BPS)?);
+    let bem = n
+        .media_centesimos(JOGOS_NOTA_EVOLUCAO)
+        .is_some_and(|m| m >= NOTA_EVOLUCAO);
+    Ok(i32::from(jogou) + i32::from(bem))
+}
+
+/// Os atributos de `p` depois de um ano, aos `idade` anos; `min_jogos` é o de
+/// [`ganho_por_jogar`].
+pub fn evoluir(
+    p: &Player,
+    idade: u8,
+    min_jogos: u16,
+    rng: &mut impl Sampling,
+) -> Result<Attributes, CoreError> {
     let (mut base, fisico) = delta_por_idade(idade);
-    if idade <= 23 {
-        // jogar e jogar bem aceleram o jovem
-        base += i32::from(p.notas_temporada.jogos_avaliados >= 10);
-        base += i32::from(
-            p.notas_temporada
-                .media_centesimos(5)
-                .is_some_and(|m| m >= 700),
-        );
-    }
+    base += ganho_por_jogar(p, idade, min_jogos, rng)?;
     let goleiro = delta_por_idade(idade.saturating_sub(2)).0;
     let teto = p.potencial;
     let mut a = p.atributos;
@@ -263,6 +305,7 @@ pub fn envelhecer(world: &World, seed: u64) -> Result<Vec<Command>, CoreError> {
     let stream = |proposito, id: PlayerId| {
         SeedTree::stream(seed, SystemTag::Clube, proposito, world.data, id.0, None)
     };
+    let min_jogos = world.conjunto("padrao")?.notas.min_jogos_media_temporada;
     let mut commands = Vec::new();
     for (id, p) in world.jogadores.iter() {
         if p.aposentado {
@@ -316,7 +359,7 @@ pub fn envelhecer(world: &World, seed: u64) -> Result<Vec<Command>, CoreError> {
             continue;
         }
         let mut rng = stream(PROPOSITO_EVOLUCAO, id);
-        let atributos = evoluir(p, idade, &mut rng)?;
+        let atributos = evoluir(p, idade, min_jogos, &mut rng)?;
         // story 10.4: o treino da temporada soma ao ano
         let atributos = crate::bonus_de_treino(world, id, p, atributos);
         if atributos != p.atributos {
@@ -407,6 +450,9 @@ mod tests {
     fn curva_sobe_estabiliza_e_cai() {
         assert!(delta_por_idade(18).0 > delta_por_idade(23).0);
         assert_eq!(delta_por_idade(27), (0, 0));
+        // a formação acaba aos 23, como o treino
+        assert_eq!(delta_por_idade(23), (1, 1));
+        assert_eq!(delta_por_idade(24), (0, 0));
         assert!(delta_por_idade(35).1 < 0);
     }
 
@@ -417,6 +463,48 @@ mod tests {
         assert_eq!(atributo(70, 3, 61), 70);
         assert_eq!(atributo(2, -5, 50), 1);
         assert_eq!(atributo(98, 5, 99), 99);
+    }
+
+    /// Story 10.10: jogar faz subir em qualquer idade; o formado sobe em
+    /// 30% das temporadas jogadas, e jogar bem soma sempre.
+    #[test]
+    fn jogar_faz_subir_ate_a_aposentadoria() -> Result<(), CoreError> {
+        let w = crate::match_sim::tests::world()?;
+        let mut p = w.jogadores.get(PlayerId(0))?.clone();
+        let rng =
+            |i| SeedTree::stream(1, SystemTag::Clube, PROPOSITO_EVOLUCAO, w.data, i, None);
+        assert_eq!(ganho_por_jogar(&p, 20, 10, &mut rng(0))?, 0);
+        // dez jogos com média 6,00
+        p.notas_temporada.jogos_avaliados = 10;
+        p.notas_temporada.soma_meias_estrelas = 10 * 12;
+        assert_eq!(ganho_por_jogar(&p, 20, 10, &mut rng(0))?, 1);
+        assert_eq!(ganho_por_jogar(&p, 20, 11, &mut rng(0))?, 0);
+        let mut sobe = 0;
+        for i in 0..1_000 {
+            sobe += ganho_por_jogar(&p, 34, 10, &mut rng(i))?;
+        }
+        assert!((200..=400).contains(&sobe), "{sobe} de 1000");
+        // média 7,00: +1 a mais, também no veterano
+        p.notas_temporada.soma_meias_estrelas = 10 * 14;
+        assert_eq!(ganho_por_jogar(&p, 20, 10, &mut rng(0))?, 2);
+        assert!(ganho_por_jogar(&p, 34, 10, &mut rng(0))? >= 1);
+        Ok(())
+    }
+
+    /// A virada zera os jogos e a média da temporada, e mantém a forma.
+    #[test]
+    fn a_virada_zera_a_conta_da_temporada() -> Result<(), CoreError> {
+        let mut w = crate::match_sim::tests::world()?;
+        let id = PlayerId(0);
+        for _ in 0..3 {
+            w.jogadores.get_mut(id)?.notas_temporada.registrar(Some(14));
+        }
+        let temporada = w.season + 1;
+        crate::apply(&mut w, Command::AdvanceSeason { temporada })?;
+        let n = &w.jogadores.get(id)?.notas_temporada;
+        assert_eq!((n.jogos_avaliados, n.soma_meias_estrelas), (0, 0));
+        assert_eq!(n.ultimas_notas_validas, vec![14; 3]);
+        Ok(())
     }
 
     /// O liberado do mercado envelhece e se aposenta, sem jovem que o reponha
