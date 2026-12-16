@@ -156,6 +156,7 @@ pub fn delete_dialog(p: P, f: &Fonts, slot: &str) {
         },
         BackgroundColor(Color::BLACK.with_alpha(0.6)),
         GlobalZIndex(20),
+        super::Modal,
     ))
     .with_children(|p| {
         sized_card(
@@ -534,6 +535,7 @@ pub fn search_overlay(p: P, g: &Game, f: &Fonts, q: &str) {
         },
         BackgroundColor(Color::BLACK.with_alpha(0.6)),
         GlobalZIndex(25),
+        super::Modal,
         Action::Search,
     ))
     .with_children(|p| {

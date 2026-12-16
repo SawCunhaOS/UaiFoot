@@ -57,6 +57,11 @@ fn col_node(gap: u16) -> Node {
     col(gap)
 }
 
+/// Raiz de uma camada modal (dialogo, gaveta, busca, avanco, gol): com uma
+/// aberta, so os atalhos e o foco dentro dela valem (C12, NFR-5).
+#[derive(Component)]
+pub struct Modal;
+
 /// O conteudo que a roda do mouse rola.
 #[derive(Component)]
 pub struct Scrollable;
@@ -1529,6 +1534,7 @@ fn advancing_overlay(p: P, g: &Game, f: &Fonts, a: &crate::Advancing) {
         },
         BackgroundColor(Color::BLACK.with_alpha(0.65)),
         GlobalZIndex(15),
+        Modal,
         Action::Noop,
     ))
     .with_children(|p| {
@@ -2905,57 +2911,109 @@ fn help_overlay(p: P, f: &Fonts) {
         },
         BackgroundColor(Color::BLACK.with_alpha(0.6)),
         GlobalZIndex(20),
+        Modal,
         Action::Dismiss,
     ))
     .with_children(|p| {
         sized_card(
             p,
             Node {
-                width: px(520),
-                max_width: Val::Percent(100.0),
+                width: px(1060),
+                max_width: Val::Percent(96.0),
+                max_height: Val::Percent(92.0),
+                padding: UiRect::all(px(26)),
+                row_gap: px(18),
                 ..card_node()
             },
         )
+        .insert((Action::Noop, modal_shadow()))
         .with_children(|p| {
-            overline(p, f, tr!("Atalhos"));
-            for (k, v) in [
+            p.spawn(spaced(12)).with_children(|p| {
+                txt(p, &f.display, 24.0, ui::TEXT(), tr!("Atalhos"));
+                let esc = Some((KeyCode::Escape, tr!("Esc")));
+                button(p, f, Kind::Ghost, tr!("Fechar"), Action::Dismiss, esc);
+            });
+            let telas: [(&str, &str); 18] = [
+                ("H", tr!("Início")),
+                ("I", tr!("Caixa de entrada")),
+                ("C", tr!("Calendário")),
+                ("E", tr!("Elenco")),
+                ("A", tr!("Tática")),
+                ("P", tr!("Partidas")),
+                ("R", tr!("Treinos & Base")),
+                ("F", tr!("Finanças")),
+                ("M", tr!("Meu clube")),
+                ("J", tr!("Contratações")),
+                ("B", tr!("Clubes")),
+                ("N", tr!("Feed")),
+                ("T", tr!("Competições")),
+                ("O", tr!("Técnicos")),
+                ("L", tr!("Seleção")),
+                ("K", tr!("Carreira")),
+                ("V", tr!("Saves")),
+                ("G", tr!("Configurações")),
+            ];
+            let acoes = [
                 (
                     tr!("Espaço"),
-                    tr!("Avançar até o próximo compromisso / parar"),
+                    tr!("botão principal (Avançar, Apito, Continuar)"),
                 ),
-                ("D", tr!("Avançar um dia")),
-                ("H I C", tr!("Início, Caixa de entrada, Calendário")),
-                ("E A P", tr!("Elenco, Tática, Partidas")),
-                ("B T O", tr!("Clubes, Competições, Técnicos")),
-                (
-                    tr!("Ctrl+K"),
-                    tr!("Buscar jogador, clube, técnico ou competição"),
-                ),
-                (
-                    tr!("Tab ↑ ↓"),
-                    tr!("Andar pelos botões e listas; Enter aciona"),
-                ),
-                ("L K G V", tr!("Seleção, Carreira, Configurações, Saves")),
-                ("W", tr!("Observar o jogador da ficha aberta")),
-                ("F5", tr!("Salvar")),
-                (tr!("Backspace"), tr!("Voltar à tela anterior")),
-                (tr!("Esc"), tr!("Fechar janela / salvar e sair")),
-                ("1 2 3", tr!("Velocidade da partida ao vivo")),
-                ("?", tr!("Mostrar ou esconder esta lista")),
-            ] {
-                p.spawn(row(14)).with_children(|p| {
-                    p.spawn(cell(90.0))
-                        .with_children(|p| txt(p, &f.mono, 14.0, ui::ACCENT(), k));
-                    body(p, f, v);
+                ("D", tr!("+1 dia")),
+                ("F5", tr!("salvar")),
+                ("Ctrl+K", tr!("buscar qualquer nome")),
+                (tr!("Esc"), tr!("voltar ou fechar")),
+                ("X", tr!("comparar jogadores")),
+                ("Ctrl+Q", tr!("sair ao título")),
+            ];
+            let ao_vivo = [
+                ("Q W E R Y", tr!("postura")),
+                (tr!("Espaço"), tr!("pausar")),
+                ("1 2 3", tr!("velocidade")),
+                ("T", tr!("substituir")),
+                ("F", tr!("outras formações")),
+                ("S", tr!("pular para o fim")),
+            ];
+            let column = |p: P, title: Option<&str>, items: &[(&str, &str)]| {
+                p.spawn(Node {
+                    min_width: px(220),
+                    flex_grow: 1.0,
+                    ..col(8)
+                })
+                .with_children(|p| {
+                    // a coluna sem titulo continua a anterior (Telas em duas)
+                    txt(p, &f.bold, 12.0, ui::MUTED(), title.unwrap_or(" "));
+                    for (k, v) in items {
+                        p.spawn(row(10)).with_children(|p| {
+                            ui::kbd(p, f, k);
+                            txt(p, &f.regular, 14.0, ui::TEXT(), *v);
+                        });
+                    }
                 });
-            }
+            };
             p.spawn(Node {
-                justify_content: JustifyContent::End,
-                ..row(10)
+                flex_wrap: FlexWrap::Wrap,
+                row_gap: px(16),
+                align_items: AlignItems::Start,
+                ..row(24)
             })
             .with_children(|p| {
-                let esc = Some((KeyCode::Escape, tr!("Esc")));
-                button(p, f, Kind::Primary, tr!("Fechar"), Action::Dismiss, esc);
+                column(p, Some(tr!("TELAS")), &telas[..9]);
+                column(p, None, &telas[9..]);
+                column(p, Some(tr!("AÇÕES")), &acoes);
+                column(p, Some(tr!("AO VIVO")), &ao_vivo);
+            });
+            p.spawn((
+                Node {
+                    padding: UiRect::axes(px(12), px(10)),
+                    border_radius: BorderRadius::all(px(8)),
+                    ..default()
+                },
+                BackgroundColor(ui::ELEVATED()),
+            ))
+            .with_children(|p| {
+                let t =
+                    tr!("Com um modal aberto, só os atalhos dele valem (ex.: 1 2 3 na preleção).");
+                txt(p, &f.regular, 13.0, ui::TEXT(), t);
             });
         });
     });
@@ -2979,6 +3037,7 @@ fn accept_dialog(p: P, g: &Game, f: &Fonts, id: u32) {
         },
         BackgroundColor(Color::BLACK.with_alpha(0.6)),
         GlobalZIndex(20),
+        Modal,
     ))
     .with_children(|p| {
         sized_card(
@@ -3985,6 +4044,7 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
         },
         BackgroundColor(Color::BLACK.with_alpha(0.5)),
         GlobalZIndex(20),
+        Modal,
         Action::Dismiss,
     ))
     .with_children(|p| {
@@ -4017,7 +4077,7 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
                     } else {
                         (tr!("Comparar com o marcado"), Kind::Chip)
                     };
-                    button(p, f, k, t, Action::Compare(id), Some((KeyCode::KeyM, "M")));
+                    button(p, f, k, t, Action::Compare(id), Some((KeyCode::KeyX, "X")));
                     let esc = Some((KeyCode::Escape, tr!("Esc")));
                     button(p, f, Kind::Chip, tr!("Fechar"), Action::Dismiss, esc);
                 });
@@ -4156,6 +4216,7 @@ fn compare_overlay(p: P, g: &Game, f: &Fonts, a: u32, b: u32) {
         },
         BackgroundColor(Color::BLACK.with_alpha(0.6)),
         GlobalZIndex(21),
+        Modal,
         Action::Dismiss,
     ))
     .with_children(|p| {
@@ -6565,13 +6626,37 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
         }
         p.spawn(cell(10.0));
         txt(p, &f.bold, 11.0, ui::MUTED(), tr!("FORMAÇÃO:"));
-        for fm in team.formations.iter().take(5) {
+        // B7: tres formacoes a vista (a atual sempre entre elas) e "Outras ⋯ F"
+        // abre as demais na mesma linha
+        let current = team
+            .formations
+            .iter()
+            .filter(|fm| **fm == team.formation_id);
+        let others = team
+            .formations
+            .iter()
+            .filter(|fm| **fm != team.formation_id);
+        let shown: Vec<&String> = if g.live.more_formations {
+            team.formations.iter().collect()
+        } else {
+            current.chain(others).take(3).collect()
+        };
+        for fm in shown {
             let kind = if *fm == team.formation_id {
                 Kind::ChipOn
             } else {
                 Kind::Chip
             };
             button(p, f, kind, fm, Action::LiveFormation(fm.clone()), None);
+        }
+        if team.formations.len() > 3 {
+            let (t, k) = if g.live.more_formations {
+                (tr!("Menos"), Kind::ChipOn)
+            } else {
+                (tr!("Outras ···"), Kind::Ghost)
+            };
+            let fk = Some((KeyCode::KeyF, "F"));
+            button(p, f, k, t, Action::MoreFormations, fk);
         }
         p.spawn(cell(10.0));
         let s = &team.substitutions;
@@ -6776,6 +6861,7 @@ fn overlay<'a>(p: &'a mut ChildSpawnerCommands<'_>) -> EntityCommands<'a> {
         },
         BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.62)),
         GlobalZIndex(5),
+        Modal,
     ))
 }
 
@@ -6857,14 +6943,20 @@ fn halftime(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
                 label(p, f, tr!("Preleção (uma vez):"));
                 p.spawn(row(8)).with_children(|p| {
                     for (t, pr, key, hint) in [
-                        (tr!("Elogiar"), Prelecao::Elogiar, KeyCode::KeyA, "A"),
+                        // B10: 1 2 3 (A, B e C eram Tatica, Clubes e Calendario)
+                        (tr!("Elogiar"), Prelecao::Elogiar, KeyCode::Digit1, "1"),
                         (
                             tr!("Cobrar intensidade"),
                             Prelecao::CobrarIntensidade,
-                            KeyCode::KeyB,
-                            "B",
+                            KeyCode::Digit2,
+                            "2",
                         ),
-                        (tr!("Pedir calma"), Prelecao::PedirCalma, KeyCode::KeyC, "C"),
+                        (
+                            tr!("Pedir calma"),
+                            Prelecao::PedirCalma,
+                            KeyCode::Digit3,
+                            "3",
+                        ),
                     ] {
                         button(
                             p,

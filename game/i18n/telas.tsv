@@ -234,22 +234,6 @@ Contrato	Contract	Contrato
 Verba	Budget	Presupuesto
 Negociar	Negotiate	Negociar
 Atalhos	Shortcuts	Atajos
-Avançar até o próximo compromisso / parar	Advance to the next fixture / stop	Avanzar hasta el próximo compromiso / parar
-Avançar um dia	Advance one day	Avanzar un día
-Início, Caixa de entrada, Calendário	Home, Inbox, Calendar	Inicio, Buzón, Calendario
-Elenco, Tática, Partidas	Squad, Tactics, Matches	Plantilla, Táctica, Partidos
-Clubes, Competições, Técnicos	Clubs, Competitions, Managers	Clubes, Competiciones, Entrenadores
-Ctrl+K	Ctrl+K	Ctrl+K
-Buscar jogador, clube, técnico ou competição	Search player, club, manager or competition	Buscar jugador, club, entrenador o competición
-Tab ↑ ↓	Tab ↑ ↓	Tab ↑ ↓
-Andar pelos botões e listas; Enter aciona	Move through buttons and lists; Enter activates	Moverse por botones y listas; Enter activa
-Seleção, Carreira, Configurações, Saves	National team, Career, Settings, Saves	Selección, Carrera, Ajustes, Partidas
-Observar o jogador da ficha aberta	Watch the player in the open profile	Seguir al jugador de la ficha abierta
-Backspace	Backspace	Retroceso
-Voltar à tela anterior	Back to the previous screen	Volver a la pantalla anterior
-Fechar janela / salvar e sair	Close window / save and quit	Cerrar ventana / guardar y salir
-Velocidade da partida ao vivo	Live match speed	Velocidad del partido en vivo
-Mostrar ou esconder esta lista	Show or hide this list	Mostrar u ocultar esta lista
 Confirmar proposta	Confirm offer	Confirmar oferta
 Ao assinar, as outras propostas são recusadas e a posse sai no dia seguinte.	On signing, the other offers are declined and you take charge the next day.	Al firmar, las demás ofertas se rechazan y asumes el cargo al día siguiente.
 Assinar	Sign	Firmar
@@ -654,3 +638,20 @@ falta 1 dia para o jogo	1 day to the match	falta 1 día para el partido
 faltam {} dias para o jogo	{} days to the match	faltan {} días para el partido
 hoje tem jogo	match day today	hoy hay partido
 e mais {} no Feed	and {} more in the Feed	y {} más en el Feed
+AO VIVO	LIVE	EN VIVO
+Com um modal aberto, só os atalhos dele valem (ex.: 1 2 3 na preleção).	With a dialog open, only its shortcuts work (e.g. 1 2 3 in the team talk).	Con un diálogo abierto, solo valen sus atajos (ej.: 1 2 3 en la charla).
+Menos	Fewer	Menos
+Outras ···	Others ···	Otras ···
+TELAS	SCREENS	PANTALLAS
+botão principal (Avançar, Apito, Continuar)	main button (Advance, Kick-off, Continue)	botón principal (Avanzar, Pitido, Continuar)
+buscar qualquer nome	search any name	buscar cualquier nombre
+comparar jogadores	compare players	comparar jugadores
+outras formações	other formations	otras formaciones
+pausar	pause	pausar
+postura	stance	postura
+pular para o fim	skip to the end	saltar al final
+sair ao título	back to title	volver al título
+salvar	save	guardar
+substituir	substitute	sustituir
+velocidade	speed	velocidad
+voltar ou fechar	back or close	volver o cerrar

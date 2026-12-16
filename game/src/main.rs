@@ -240,6 +240,8 @@ pub enum Action {
     Menu,
     /// Modal de avanco (E8): "Ir para o jogo".
     AdvanceGo,
+    /// Ao vivo (B7): mostra ou esconde as outras formacoes.
+    MoreFormations,
     /// Épico 11: pedido ao mercado.
     Mercado(uaifoot_core::mercado::PedidoMercado),
     /// Story 19.2: marca ou desmarca um candidato da peneira.
@@ -505,6 +507,8 @@ pub struct LiveState {
     /// Faixa de um lance relevante (FR-49): texto, cor e segundos restantes.
     pub banner: Option<(String, Color, f32)>,
     pub transition: Option<AdvanceTransitionDto>,
+    /// B7: as formacoes alem das tres a vista estao abertas.
+    pub more_formations: bool,
     /// FR-55: a ultima fase vista da partida, para os apitos.
     pub phase: Option<uaifoot_engine::dto::MatchPhaseDto>,
     /// As sugestoes do auxiliar (sai, entra) ja mostradas na faixa.
@@ -1117,6 +1121,7 @@ impl Game {
             }
             // E8: "Ir para o jogo": ja no dia, abre o pre-jogo; no meio do
             // avanco, os dias que faltam correm sem ritmo
+            Action::MoreFormations => self.live.more_formations = !self.live.more_formations,
             Action::AdvanceGo => {
                 if self.advancing.as_ref().is_some_and(|a| a.arrived) {
                     self.advancing = None;
@@ -2170,9 +2175,27 @@ fn wheel(
     }
 }
 
+/// `e` esta dentro de uma camada [`screens::Modal`].
+fn in_modal(
+    e: Entity,
+    parents: &Query<&ChildOf>,
+    modals: &Query<(), With<screens::Modal>>,
+) -> bool {
+    let mut cur = Some(e);
+    while let Some(x) = cur {
+        if modals.contains(x) {
+            return true;
+        }
+        cur = parents.get(x).ok().map(ChildOf::parent);
+    }
+    false
+}
+
 fn hotkeys(
     keys: Res<ButtonInput<KeyCode>>,
-    buttons: Query<(&Hotkey, &Action)>,
+    buttons: Query<(Entity, &Hotkey, &Action)>,
+    parents: Query<&ChildOf>,
+    modals: Query<(), With<screens::Modal>>,
     mut game: ResMut<Game>,
 ) {
     if std::mem::take(&mut game.key_eaten) {
@@ -2195,30 +2218,12 @@ fn hotkeys(
     if game.wizard.focus.is_some() {
         return;
     }
-    // um atalho por quadro: a tela muda com a acao
-    // com dialogo aberto, so os botoes dele respondem
-    let modal = game.confirm.is_some()
-        || game.confirm_delete.is_some()
-        || game.confirm_resign
-        || game.drawer.is_some()
-        || game.search.is_some()
-        || game.help
-        || game.advancing.is_some()
-        || game.compare.len() == 2;
-    if let Some((_, a)) = buttons.iter().find(|(h, a)| {
+    // um atalho por quadro: a tela muda com a acao. C12: com uma camada
+    // modal aberta, so os atalhos dela valem (e o "?", que abre a ajuda)
+    let modal = !modals.is_empty();
+    if let Some((.., a)) = buttons.iter().find(|(e, h, a)| {
         keys.just_pressed(h.0)
-            && (!modal
-                || matches!(
-                    a,
-                    Action::Accept(_)
-                        | Action::DeleteSave(_)
-                        | Action::Resign
-                        | Action::Dismiss
-                        | Action::Help
-                        | Action::ToggleAdvance
-                        | Action::AdvanceGo
-                        | Action::Clube(uaifoot_core::PedidoClube::AlternarObservado { .. })
-                ))
+            && (!modal || in_modal(*e, &parents, &modals) || matches!(a, Action::Help))
     }) {
         game.handle(a.clone());
     }
@@ -2227,8 +2232,10 @@ fn hotkeys(
 /// Navegacao so pelo teclado (NFR-5): Tab e Shift+Tab (ou as setas para cima
 /// e para baixo) andam pelos botoes e linhas clicaveis em ordem de leitura,
 /// Enter aciona o do foco e Esc solta o foco. O foco ganha um contorno.
-// ponytail: com dialogo aberto o foco ainda passa pelos botoes de tras e nao
-// rola a lista ate o item; restringir a camada de cima se incomodar
+// Com uma camada modal aberta o foco fica preso nela (C12).
+// ponytail: o foco nao rola a lista ate o item
+// sistema do Bevy: cada parametro e um acesso declarado
+#[allow(clippy::too_many_arguments)]
 fn focus_nav(
     mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
@@ -2244,6 +2251,8 @@ fn focus_nav(
     )>,
     outlined: Query<Entity, With<Outline>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    parents: Query<&ChildOf>,
+    modals: Query<(), With<screens::Modal>>,
 ) {
     if game.wizard.focus.is_some() {
         return;
@@ -2262,6 +2271,7 @@ fn focus_nav(
                 // fundos de dialogo ocupam a tela toda: nao sao alvo
                 && (s.x < full.x * 0.8 || s.y < full.y * 0.8)
         })
+        .filter(|(e, ..)| modals.is_empty() || in_modal(*e, &parents, &modals))
         .map(|(e, a, n, t, ..)| {
             let top_left = t.translation - n.size() / 2.0;
             (
@@ -2348,7 +2358,8 @@ fn advance_frame(game: &mut Game, dt: f32, budget: Duration) {
                 if game.screen == Screen::Offers && hired {
                     game.auto = false;
                     game.go(Screen::Hub);
-                    game.advance_stopped();
+                    // o clube novo e a noticia: o modal sai da frente
+                    game.advancing = None;
                     break;
                 }
             }
