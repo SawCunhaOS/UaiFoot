@@ -24,12 +24,17 @@ if ("serviceWorker" in navigator) {
     reg.addEventListener("updatefound", () => {
       reg.installing?.addEventListener("statechange", avisar);
     });
-    window.uaifootRecarregar = () => reg.waiting?.postMessage("ativar");
+    window.uaifootRecarregar = () => {
+      pediu = true;
+      reg.waiting?.postMessage("ativar");
+    };
   });
-  let recarregou = false;
+  // so recarrega a pedido: na primeira instalacao o `clients.claim` tambem
+  // troca o controller, e ali nao ha o que recarregar
+  let pediu = false;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (!recarregou) {
-      recarregou = true;
+    if (pediu) {
+      pediu = false;
       location.reload();
     }
   });
