@@ -66,7 +66,9 @@ pub use mercado::{
 pub use national::{RankingSelecaoView, progresso_selecao_view, ranking_selecoes_view};
 pub use player::{player_drawer_dto, player_drawer_view, player_view};
 pub use records::{
-    ClubRecordsView, CompetitionRecordsView, club_records_view, competition_records_view,
+    ClubRecordsView, ClubSeasonView, ClubTrophyRoomView, CoachClubTitlesView, CoachTrophyRoomView,
+    CompetitionRecordsView, TrophyKind, TrophyShelfView, TrophyTimelineView, club_records_view,
+    club_seasons_view, club_trophy_room_view, coach_trophy_room_view, competition_records_view,
 };
 pub use squad::{squad_dto, squad_view};
 pub use tactics::{TacticsView, TitularView, tactics_view};
