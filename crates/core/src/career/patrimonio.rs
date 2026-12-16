@@ -54,7 +54,8 @@ pub struct Lancamento {
     pub valor: Money,
 }
 
-/// Saldo e extrato do tecnico do usuario. So `apply` os muda.
+/// Saldo e extrato do tecnico do usuario, e o resto do que e so dele. So
+/// `apply` os muda.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Patrimonio {
     pub saldo: Money,
@@ -63,6 +64,9 @@ pub struct Patrimonio {
     pub curso: Option<CursoLicenca>,
     /// Taxa em atraso; enquanto houver, a licenca vale um nivel abaixo.
     pub taxa_pendente: Option<TaxaPendente>,
+    /// Auditoria 16/12 (K3 a K5): pontos livres, confianca recente e metas.
+    #[serde(default)]
+    pub carreira: super::painel::CarreiraUsuario,
 }
 
 impl Patrimonio {

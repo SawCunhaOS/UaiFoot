@@ -46,6 +46,23 @@ pub struct CarreiraView {
     pub exclusividade_ativa: bool,
     pub pode_pedir_demissao: bool,
     pub pode_pedir_renovacao: bool,
+    /// K3/V9: pontos de atributo livres.
+    pub pontos_livres: u16,
+    /// K3/V9: pontos ganhos desde o inicio do save.
+    pub pontos_ganhos: u16,
+    /// K3/V9: o teto de cada atributo; o "+" para nele.
+    pub teto_atributo: u8,
+}
+
+/// K3/V9: confere o pedido do Aplicar da tela de Carreira, com os "+"
+/// acumulados na ordem de [`uaifoot_core::AtributosTecnico::lista`]: recusa o
+/// que passa do saldo livre ou do teto. O Desfazer e da tela, antes de mandar.
+pub fn pedido_distribuir_pontos(
+    world: &World,
+    pontos: [u8; 6],
+) -> Result<uaifoot_core::PedidoCarreira, CoreError> {
+    uaifoot_core::career::painel::validar(world, &pontos, &[])?;
+    Ok(uaifoot_core::PedidoCarreira { pontos })
 }
 
 /// Projecao pura do `World`; sem RNG nem mutacao.
@@ -94,6 +111,9 @@ pub fn carreira_view(world: &World) -> CarreiraView {
         pode_pedir_demissao: multa_saida.is_some(),
         pode_pedir_renovacao: multa_saida.is_some()
             && coach.is_some_and(|c| !renovacao_aberta(world, c)),
+        pontos_livres: world.patrimonio.carreira.pontos_livres,
+        pontos_ganhos: world.patrimonio.carreira.pontos_ganhos,
+        teto_atributo: world.regras_carreira().map_or(20, |r| r.evolucao.teto),
     }
 }
 
@@ -1432,6 +1452,31 @@ mod tests {
                 options: None,
             },
         )?)
+    }
+
+    #[test]
+    fn pontos_livres_e_o_pedido_respeitam_o_saldo() -> Result<(), Box<dyn std::error::Error>> {
+        let mut w = jogo(crate::dto::ModoJogoDto::Carreira)?
+            .sim_state()
+            .world
+            .clone();
+        apply(
+            &mut w,
+            Command::Carreira(uaifoot_core::ComandoCarreira::GanharPontos { pontos: 3 }),
+        )?;
+        assert!(pedido_distribuir_pontos(&w, [2, 2, 0, 0, 0, 0]).is_err());
+        let pedido = pedido_distribuir_pontos(&w, [2, 0, 0, 0, 0, 0])?;
+        let coach = w.tecnico_do_usuario().ok_or("sem tecnico")?;
+        apply(
+            &mut w,
+            Command::Carreira(uaifoot_core::ComandoCarreira::DistribuirPontos {
+                coach,
+                pontos: pedido.pontos,
+            }),
+        )?;
+        let v = carreira_view(&w);
+        assert_eq!((v.pontos_livres, v.pontos_ganhos), (1, 3));
+        Ok(())
     }
 
     #[test]

@@ -6,6 +6,7 @@ pub mod confidence;
 pub mod experiencia;
 pub mod historico;
 pub mod offers;
+pub mod painel;
 pub mod patrimonio;
 pub mod premios;
 pub mod profile;
@@ -23,6 +24,9 @@ pub use offers::{
     multa_de_demissao, opcoes_da_proposta, remuneracao_anual, renovacao_aberta,
     request_contract_renewal, request_resignation, resignation, salario_de, termos_de,
     validar_vinculo,
+};
+pub use painel::{
+    AmostraConfianca, CarreiraUsuario, ComandoCarreira, PedidoCarreira, confianca_ha_uma_semana,
 };
 pub use patrimonio::{
     CursoLicenca, Lancamento, OrigemLancamento, Patrimonio, TaxaPendente, comandos_patrimonio,

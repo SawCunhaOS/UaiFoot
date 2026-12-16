@@ -138,6 +138,7 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
         }
         Command::Mercado(m) => crate::mercado::aplicar(world, m)?,
         Command::Gestao(g) => crate::gestao::aplicar(world, g)?,
+        Command::Carreira(c) => crate::career::painel::aplicar(world, c)?,
     }
     Ok(Applied::Nothing)
 }

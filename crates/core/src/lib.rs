@@ -28,6 +28,9 @@ pub mod world;
 pub use apply::{AllocatedId, Applied, apply, apply_stage_batch, check_options};
 pub use arena::Arena;
 pub use career::{
+    AmostraConfianca, CarreiraUsuario, ComandoCarreira, PedidoCarreira, confianca_ha_uma_semana,
+};
+pub use career::{
     BoardCommentCode, Career, ClubGoal, CoachRanking, CoachRankingEntry, Contraoferta, Desempenho,
     Negociacao, OPCAO_ACEITAR, OPCAO_CIENTE, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Proposta, ResignResult,
     SeasonReport, avaliar, comandos_carreira, comandos_confianca, comandos_do_contrato,
