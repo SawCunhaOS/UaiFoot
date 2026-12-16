@@ -26,6 +26,9 @@ const CALENDAR_PATH: &str = "calendario.ron";
 const PLAYER_RULES_PATH: &str = "regras/jogadores.ron";
 /// Opcional: sem ele o quadro fica vazio.
 const REFEREES_PATH: &str = "arbitros.json";
+/// Opcional: a atribuicao das fontes e licencas dos dados (pack de dados
+/// reais, AD-12), em texto UTF-8. O motor nao le; so viaja com o pack.
+pub const ATRIBUICAO_PATH: &str = "licencas.txt";
 /// A regra do W.O. nao deixa uma partida seguir com menos.
 const MIN_EM_CAMPO: u8 = 7;
 /// Celulas de uma formacao: o time menos o goleiro.
@@ -126,6 +129,13 @@ fn parse(files: &Files) -> Result<Records, PackError> {
             caminho: path.clone(),
             motivo: "arquivo fora do formato do pack",
         };
+        if path == ATRIBUICAO_PATH {
+            std::str::from_utf8(bytes).map_err(|_| PackError::InvalidPath {
+                caminho: path.clone(),
+                motivo: "a atribuicao precisa ser texto UTF-8",
+            })?;
+            continue;
+        }
         if let Some(ano) = calendar_year(path) {
             let calendario: CalendarioAno = from_ron(path, bytes)?;
             r.amistosos.insert(ano, calendario.amistosos);
