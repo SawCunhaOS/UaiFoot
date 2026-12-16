@@ -285,11 +285,12 @@ pub fn convert_to_pack(
         let generated = ensure_squad_quotas(
             &mut profissionais,
             &mut juniores,
-            team,
-            forca,
-            &pais_slug,
-            base_year,
+            &team.nome,
             &mut player_seq,
+            |p, seq, junior| {
+                let id = format!("j{seq}");
+                convert_player(p, forca, &id, pais_slug.clone(), base_year, junior)
+            },
         );
         stats.players_generated += generated;
         stats.players_prof += profissionais.len();
@@ -657,9 +658,19 @@ fn convert_player(
     base_year: u16,
     is_junior: bool,
 ) -> Jogador {
+    jogador_de(
+        p,
+        compute_base_overall(forca, p, is_junior),
+        id,
+        pais,
+        base_year,
+    )
+}
+
+/// O [`Jogador`] de `p` com a forca base `base_ovr` ja calculada.
+fn jogador_de(p: &BfPlayer, base_ovr: i32, id: &str, pais: String, base_year: u16) -> Jogador {
     let posicoes = map_positions(p.posicao, p.lado, p.cr1, p.cr2);
     let caracteristicas = map_traits(p.posicao, p.cr1, p.cr2);
-    let base_ovr = compute_base_overall(forca, p, is_junior);
     let atributos = synthesize_attributes(base_ovr, p.posicao, p.cr1, p.cr2, p.hash);
     let potencial = compute_potential(base_ovr, p.idade, p.estrela, p.top_mundial, p.hash);
     let nascimento = synthesize_birthdate(base_year, p.idade, p.hash, id);
@@ -952,14 +963,15 @@ fn synthesize_attributes(ovr: i32, posicao: i32, cr1: i32, cr2: i32, hash: i32) 
     }
 }
 
+/// Completa as cotas do validador (>= 23 profissionais com 3/8/7/5 por setor
+/// e >= 7 juniores) com atletas gerados por `gerar(modelo, seq, junior)`;
+/// devolve quantos entraram.
 fn ensure_squad_quotas(
     profissionais: &mut Vec<Jogador>,
     juniores: &mut Vec<Jogador>,
-    team: &BfTeam,
-    forca: ClubStrength,
-    pais_slug: &str,
-    base_year: u16,
+    clube: &str,
     player_seq: &mut u32,
+    mut gerar: impl FnMut(&BfPlayer, u32, bool) -> Jogador,
 ) -> usize {
     let mut added = 0usize;
     let quotas = [
@@ -977,8 +989,8 @@ fn ensure_squad_quotas(
         for k in count..min_count {
             *player_seq += 1;
             let synth = BfPlayer {
-                nome: format!("Base {} {}", team.nome, *player_seq),
-                pais: team.pais,
+                nome: format!("Base {clube} {}", *player_seq),
+                pais: 0,
                 idade: 21 + i32::try_from(k % 6).unwrap_or(0),
                 posicao: bf_pos,
                 lado: i32::try_from(k % 2).unwrap_or(0),
@@ -990,14 +1002,7 @@ fn ensure_squad_quotas(
                 hash: i32::try_from((*player_seq % 10) + 1).unwrap_or(5),
                 tid: 0,
             };
-            profissionais.push(convert_player(
-                &synth,
-                forca,
-                &format!("j{}", *player_seq),
-                pais_slug.to_owned(),
-                base_year,
-                false,
-            ));
+            profissionais.push(gerar(&synth, *player_seq, false));
             added += 1;
         }
     }
@@ -1005,8 +1010,8 @@ fn ensure_squad_quotas(
     while profissionais.len() < 23 {
         *player_seq += 1;
         let synth = BfPlayer {
-            nome: format!("Reserva {} {}", team.nome, *player_seq),
-            pais: team.pais,
+            nome: format!("Reserva {clube} {}", *player_seq),
+            pais: 0,
             idade: 22,
             posicao: 3,
             lado: 0,
@@ -1018,14 +1023,7 @@ fn ensure_squad_quotas(
             hash: i32::try_from((*player_seq % 10) + 1).unwrap_or(5),
             tid: 0,
         };
-        profissionais.push(convert_player(
-            &synth,
-            forca,
-            &format!("j{}", *player_seq),
-            pais_slug.to_owned(),
-            base_year,
-            false,
-        ));
+        profissionais.push(gerar(&synth, *player_seq, false));
         added += 1;
     }
 
@@ -1034,8 +1032,8 @@ fn ensure_squad_quotas(
         let pos = jun_positions[juniores.len() % jun_positions.len()];
         *player_seq += 1;
         let synth = BfPlayer {
-            nome: format!("Junior {} {}", team.nome, *player_seq),
-            pais: team.pais,
+            nome: format!("Junior {clube} {}", *player_seq),
+            pais: 0,
             idade: 17 + i32::try_from(juniores.len() % 3).unwrap_or(0),
             posicao: pos,
             lado: i32::try_from(juniores.len() % 2).unwrap_or(0),
@@ -1047,18 +1045,72 @@ fn ensure_squad_quotas(
             hash: i32::try_from((*player_seq % 10) + 1).unwrap_or(5),
             tid: 0,
         };
-        juniores.push(convert_player(
-            &synth,
-            forca,
-            &format!("j{}", *player_seq),
-            pais_slug.to_owned(),
-            base_year,
-            true,
-        ));
+        juniores.push(gerar(&synth, *player_seq, true));
         added += 1;
     }
 
     added
+}
+
+/// `import-csv --completar-cotas`: completa as cotas de `clube` com atletas
+/// gerados como os da importacao do Brasfoot, na forca estimada do elenco
+/// ([`forca_do_elenco`]). Os ids sao `<clube>-cota<n>`; devolve quantos
+/// entraram.
+pub fn completar_cotas(clube: &mut Clube, base_year: u16) -> usize {
+    let ovr = forca_do_elenco(&clube.profissionais);
+    let (id, pais) = (clube.id.clone(), clube.pais.clone());
+    let mut seq = 0;
+    ensure_squad_quotas(
+        &mut clube.profissionais,
+        &mut clube.juniores,
+        &clube.nome,
+        &mut seq,
+        |p, n, junior| {
+            // o junior sai 10 pontos abaixo, como em `compute_base_overall`
+            let base = if junior { ovr - 10 } else { ovr };
+            jogador_de(
+                p,
+                base.clamp(25, 94),
+                &format!("{id}-cota{n}"),
+                pais.clone(),
+                base_year,
+            )
+        },
+    )
+}
+
+/// A forca base que gerou cada atleta (a media dos atributos de linha, ou dos
+/// de goleiro, o que for maior); a mediana do elenco, ou 50 sem ninguem.
+// ponytail: estimativa pelo inverso aproximado de `synthesize_attributes`;
+// trocar pela forca do core se o data-builder um dia puder usa-la
+fn forca_do_elenco(elenco: &[Jogador]) -> i32 {
+    let mut forcas: Vec<i32> = elenco
+        .iter()
+        .map(|j| {
+            let a = &j.atributos;
+            let (t, f, m, g) = (&a.tecnicos, &a.fisicos, &a.mentais, &a.goleiro);
+            let linha = [
+                t.finalizacao,
+                t.passe,
+                t.drible,
+                t.cruzamento,
+                t.desarme,
+                t.cabeceio,
+                f.velocidade,
+                f.resistencia,
+                f.forca,
+                m.posicionamento,
+                m.decisao,
+                m.lideranca,
+                m.temperamento,
+            ];
+            let gol = [g.reflexo, g.posicionamento, g.saida_do_gol];
+            let media = |v: &[u8]| v.iter().map(|&x| i32::from(x)).sum::<i32>() / v.len() as i32;
+            media(&linha).max(media(&gol) - 2)
+        })
+        .collect();
+    forcas.sort_unstable();
+    forcas.get(forcas.len() / 2).copied().unwrap_or(50)
 }
 
 fn build_uniforms(cor1: &str, cor2: &str, cor_base: i32, has_third: bool) -> Vec<Uniforme> {

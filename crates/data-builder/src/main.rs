@@ -67,7 +67,8 @@ fn print_usage() {
          --output <SAIDA.uaipack> [--report <report.json>]\n  \
          data-builder hash <ARQUIVO.uaipack>   (pack_id e SHA-256 para o patch.ron)\n  \
          data-builder export-csv <ARQUIVO.uaipack> <DIR>   (clubes, jogadores e transferencias)\n  \
-         data-builder import-csv <DIR> <SAIDA.uaipack>\n\n\
+         data-builder import-csv <DIR> <SAIDA.uaipack> [--completar-cotas]\n  \
+           (--completar-cotas: elenco abaixo das cotas ganha atletas gerados)\n\n\
          Opcoes de `brasfoot`:\n  \
            --countries <SIGLAS>   Ex.: BRA ou BRA,ARG,POR (padrao: todos os paises)\n  \
            --name <SLUG>          Nome do pack no manifest (padrao: brasfoot)\n  \
@@ -285,15 +286,21 @@ fn run_export_csv(args: &[String]) -> Result<()> {
 
 #[allow(clippy::print_stdout)]
 fn run_import_csv(args: &[String]) -> Result<()> {
-    let [dir, out] = args else {
-        bail!("uso: data-builder import-csv <DIR> <SAIDA.uaipack>");
+    let (completar, args) = match args {
+        [dir, out, flag] if flag == "--completar-cotas" => (true, [dir, out]),
+        [dir, out] => (false, [dir, out]),
+        _ => bail!("uso: data-builder import-csv <DIR> <SAIDA.uaipack> [--completar-cotas]"),
     };
+    let [dir, out] = args;
     if !out.ends_with(".uaipack") {
         bail!("a saida precisa ser um .uaipack");
     }
-    let pack = csv::import(dir.as_ref(), out.as_ref())?;
+    let (pack, gerados) = csv::import(dir.as_ref(), out.as_ref(), completar)?;
     println!("Pack gerado: {out}");
     println!("  pack_id: {}", pack.manifest.pack_id);
+    if completar {
+        println!("  gerados para as cotas: {gerados}");
+    }
     Ok(())
 }
 

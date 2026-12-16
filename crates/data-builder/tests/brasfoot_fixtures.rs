@@ -935,6 +935,37 @@ fn csv_ida_e_volta() -> Result<()> {
     ensure!(find_player(&bra1, "bf102").context("bf102")?["nome"] == "Renomeado na Planilha");
     ensure!(find_player(&bra1, "bf101").is_none());
     ensure!(find_player(&club_json(&files, "bra2")?, "bf101").is_some());
+
+    // elenco abaixo das cotas: recusado, ou completado com --completar-cotas
+    let jogadores = fs::read_to_string(csv.join("jogadores.csv"))?;
+    let mut cortados = 0;
+    let menos: String = jogadores
+        .lines()
+        .filter(|l| {
+            let corta = l.starts_with("bra1,profissional,") && cortados < 5;
+            cortados += usize::from(corta);
+            !corta
+        })
+        .map(|l| format!("{l}\n"))
+        .collect();
+    ensure!(cortados == 5, "bra1 sem 5 profissionais na planilha");
+    fs::write(csv.join("jogadores.csv"), menos)?;
+    fs::write(csv.join("transferencias.csv"), "jogador,para\n")?;
+    let curto = dir.join("curto.uaipack");
+    ensure!(
+        data_builder(&["import-csv", path_str(&csv)?, path_str(&curto)?]).is_err(),
+        "elenco abaixo das cotas passou sem --completar-cotas"
+    );
+    let saida = data_builder(&[
+        "import-csv",
+        path_str(&csv)?,
+        path_str(&curto)?,
+        "--completar-cotas",
+    ])?;
+    ensure!(saida.contains("gerados para as cotas: 5"), "{saida}");
+    let files = archive::read(&fs::read(&curto)?, MAX_UNPACKED_BYTES)?;
+    let bra1 = club_json(&files, "bra1")?;
+    ensure!(find_player(&bra1, "bra1-cota1").is_some(), "gerado ausente");
     Ok(())
 }
 

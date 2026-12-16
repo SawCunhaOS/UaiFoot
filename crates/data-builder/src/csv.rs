@@ -6,7 +6,9 @@
 //! e `transferencias.csv` (`jogador,para`). Na volta, o `jogadores.csv` e a
 //! fonte completa dos elencos: linha apagada e atleta que sai. Clube fora do
 //! `clubes.csv` fica como estava. Campos que nao sao escalares (`posicoes`,
-//! `caracteristicas`, `uniformes`) vao como JSON na celula.
+//! `caracteristicas`, `uniformes`) vao como JSON na celula. Com
+//! `--completar-cotas`, o elenco abaixo das cotas e completado com atletas
+//! gerados em vez de recusado.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -15,9 +17,9 @@ use std::path::Path;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Map, Value};
 use uaifoot_pack::schema::Clube;
-use uaifoot_pack::{Files, MAX_UNPACKED_BYTES, Pack, archive, build};
+use uaifoot_pack::{Files, MAX_UNPACKED_BYTES, Pack, PackManifest, archive, build};
 
-use crate::convert::write_files_dir;
+use crate::convert::{completar_cotas, write_files_dir};
 use crate::patch::read_tree;
 
 const ELENCOS: [(&str, &str); 2] = [("profissionais", "profissional"), ("juniores", "junior")];
@@ -209,10 +211,18 @@ fn apply_row(
     Ok(())
 }
 
-/// `data-builder import-csv <dir> <saida.uaipack>`: devolve o pack validado.
-pub fn import(dir: &Path, output: &Path) -> Result<Pack> {
+/// `data-builder import-csv <dir> <saida.uaipack> [--completar-cotas]`: devolve
+/// o pack validado e quantos atletas foram gerados para fechar as cotas.
+pub fn import(dir: &Path, output: &Path, completar: bool) -> Result<(Pack, usize)> {
     let mut files: Files = read_tree(&dir.join("pack"))?;
     ensure!(!files.is_empty(), "{}/pack esta vazio", dir.display());
+    // os gerados nascem pela data do pack
+    let ano: u16 = PackManifest::read(&files)?
+        .date
+        .get(..4)
+        .and_then(|a| a.parse().ok())
+        .context("manifest.ron sem data AAAA-MM-DD")?;
+    let mut gerados = 0;
     let mut clubes: BTreeMap<String, Map<String, Value>> = BTreeMap::new();
     let mut jogadores: BTreeMap<String, Map<String, Value>> = BTreeMap::new();
     for (path, raw) in &files {
@@ -306,13 +316,16 @@ pub fn import(dir: &Path, output: &Path) -> Result<Pack> {
         }
     }
     for (id, c) in clubes {
-        let clube: Clube = serde_json::from_value(Value::Object(c))
+        let mut clube: Clube = serde_json::from_value(Value::Object(c))
             .with_context(|| format!("clube {id} invalido"))?;
+        if completar {
+            gerados += completar_cotas(&mut clube, ano);
+        }
         files.insert(format!("clubes/{id}.json"), serde_json::to_vec(&clube)?);
     }
     let (bytes, pack) = build(&files).context("validando o pack")?;
     fs::write(output, bytes).with_context(|| format!("gravando {}", output.display()))?;
-    Ok(pack)
+    Ok((pack, gerados))
 }
 
 #[cfg(test)]
