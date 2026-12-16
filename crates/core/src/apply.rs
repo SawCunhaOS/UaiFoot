@@ -530,6 +530,11 @@ fn aplicar_competicao(world: &mut World, command: Command) -> Result<Applied, Co
                 });
             }
             world.season = temporada;
+            // a evolucao da virada (calculada antes, no mesmo lote) ja leu a
+            // temporada que acabou
+            for (_, p) in world.jogadores.iter_mut() {
+                p.notas_temporada.nova_temporada();
+            }
         }
         Command::ArquivarTemporada(arquivo) => arquivar(world, *arquivo)?,
         Command::CompactarTemporada { temporada } => compactar(world, temporada)?,
