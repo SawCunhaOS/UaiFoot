@@ -1088,7 +1088,15 @@ fn match_live_view_projects_stats_and_parallel_scores() -> TestResult {
     );
     assert!(pre.user_match.home.is_user != pre.user_match.away.is_user);
 
-    s.match_step(MatchStepUntil::Minutes(30))?;
+    // um penalti a favor pausa o salto (K2): o passo seguinte cobra com o
+    // batedor da ordem e o salto continua ate o minuto 30
+    for _ in 0..5 {
+        let falta = 30 - ao_vivo_view(&s)?.user_match.minute;
+        if falta == 0 {
+            break;
+        }
+        s.match_step(MatchStepUntil::Minutes(u16::from(falta)))?;
+    }
     let hash = s.content_hash()?;
     let meio = ao_vivo_view(&s)?;
     assert_eq!(meio, ao_vivo_view(&s)?);
