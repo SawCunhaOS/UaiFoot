@@ -248,6 +248,12 @@ fn meta_nova(
     competicao: CompetitionId,
     principal: bool,
 ) -> Option<AlvoMeta> {
+    let primeira = primeira_fase(world, clube, competicao)?;
+    Some(alvo(world, clube, competicao, principal, primeira))
+}
+
+/// Os clubes da primeira fase aberta de `competicao` em que `clube` entrou.
+fn primeira_fase(world: &World, clube: ClubId, competicao: CompetitionId) -> Option<&[ClubId]> {
     let primeira = world
         .ligas
         .iter()
@@ -262,6 +268,17 @@ fn meta_nova(
         )
         .min_by_key(|(f, _)| *f)?
         .1;
+    Some(primeira)
+}
+
+/// O alvo de [`meta_nova`] contra os clubes da `primeira` fase.
+fn alvo(
+    world: &World,
+    clube: ClubId,
+    competicao: CompetitionId,
+    principal: bool,
+    primeira: &[ClubId],
+) -> AlvoMeta {
     let forca = |k| super::confidence::forca_do_clube(world, k);
     let propria = forca(clube);
     let ranking = 1 + primeira.iter().filter(|&&k| forca(k) > propria).count();
@@ -271,12 +288,67 @@ fn meta_nova(
             Some(d) => meta_de_posicao(world, clube, d),
             None => u8::try_from(ranking).unwrap_or(u8::MAX),
         };
-        return Some(AlvoMeta::Posicao(posicao));
+        return AlvoMeta::Posicao(posicao);
     }
     // ponytail: sem teto pelo numero de fases do formato; limitar pela
     // estrutura da competicao se uma meta sair impossivel
     let avancos = (n / ranking).max(1).ilog2();
-    Some(AlvoMeta::Avancos(u8::try_from(avancos).unwrap_or(u8::MAX)))
+    AlvoMeta::Avancos(u8::try_from(avancos).unwrap_or(u8::MAX))
+}
+
+/// Tela 78: as metas que a diretoria de `clube` pede hoje, uma por
+/// competicao da temporada, em ordem de [`CompetitionId`]. As mesmas regras
+/// de [`comandos_metas`], sem gravar e para qualquer clube. Uma competicao
+/// que ainda nao abriu entra se o pack lista o clube entre os participantes,
+/// e a meta sai contra a lista inteira.
+// ponytail: a forca de cada adversario e recalculada por competicao; guardar
+// por clube se a tela 78 pesar com packs grandes
+pub fn metas_do_clube(world: &World, clube: ClubId) -> Vec<MetaCompeticao> {
+    let mut comps = competicoes_do_clube(world, clube);
+    let origem = |k: ClubId| world.clubes.get(k).ok()?.origem.clone();
+    let listadas: BTreeMap<CompetitionId, Vec<ClubId>> = match origem(clube) {
+        Some(minha) => world
+            .competicoes
+            .iter()
+            .filter(|(id, c)| {
+                !comps.contains(id)
+                    && c.def
+                        .vigente(crate::competitions::temporada_em(&c.def, world.data))
+                    && world.calendario.competicoes.contains(&c.def.id)
+                    && c.def.participantes.iter().any(|x| x == minha.as_str())
+            })
+            .map(|(id, c)| {
+                let clubes = world
+                    .clubes
+                    .iter()
+                    .filter(|(_, k)| {
+                        k.origem
+                            .as_ref()
+                            .is_some_and(|o| c.def.participantes.iter().any(|x| x == o.as_str()))
+                    })
+                    .map(|(k, _)| k)
+                    .collect();
+                (id, clubes)
+            })
+            .collect(),
+        None => BTreeMap::new(),
+    };
+    comps.extend(listadas.keys().copied());
+    let principal = principal(world, &comps);
+    comps
+        .iter()
+        .filter_map(|&c| {
+            let p = Some(c) == principal;
+            let alvo = match listadas.get(&c) {
+                Some(clubes) => alvo(world, clube, c, p, clubes),
+                None => meta_nova(world, clube, c, p)?,
+            };
+            Some(MetaCompeticao {
+                competicao: c,
+                alvo,
+            })
+        })
+        .collect()
 }
 
 /// K5: as metas da temporada para gravar hoje: as de uma temporada ou clube
