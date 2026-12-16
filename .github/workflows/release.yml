@@ -87,17 +87,21 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev
-      # o pack de exemplo vai embutido no binário (game/build.rs); assets/ fica ao lado
+      # o pack padrão vai embutido no binário (game/build.rs; UAIFOOT_PACK troca
+      # pelo pack da release, AD-12); assets/ e o data-builder ficam ao lado
       - run: cargo build --locked --release --manifest-path game/Cargo.toml
+      # "Importar do Brasfoot" roda o data-builder ao lado do executável
+      - run: cargo build --locked --release -p data-builder
       - name: Empacotar (Linux)
         if: runner.os == 'Linux'
         run: |
           dir="uaifoot-$VERSION-linux-x86_64"
           mkdir "$dir"
           cp game/target/release/uaifoot-game "$dir/uaifoot"
+          cp target/release/data-builder "$dir/data-builder"
           cp -r game/assets "$dir/assets"
           tar -czf "$dir.tar.gz" "$dir"
-          # .deb: binario e assets/ juntos em /usr/lib/uaifoot (o jogo acha
+          # .deb: binario, data-builder e assets/ juntos em /usr/lib/uaifoot (o jogo acha
           # assets/ ao lado do executavel real; /proc/self/exe resolve o link)
           deb="uaifoot_${VERSION}_amd64"
           mkdir -p "$deb/DEBIAN" "$deb/usr/lib/uaifoot" "$deb/usr/bin" \
@@ -124,6 +128,7 @@ jobs:
           $dir = "uaifoot-$env:VERSION-windows-x86_64"
           New-Item -ItemType Directory $dir | Out-Null
           Copy-Item game/target/release/uaifoot-game.exe "$dir/uaifoot.exe"
+          Copy-Item target/release/data-builder.exe "$dir/data-builder.exe"
           Copy-Item -Recurse game/assets "$dir/assets"
           Compress-Archive -Path $dir -DestinationPath "$dir.zip"
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"

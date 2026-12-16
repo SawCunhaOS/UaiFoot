@@ -814,11 +814,20 @@ fn import_brasfoot_com(
         cmd.args(["--countries", "BRA"]);
     }
     let out = cmd.output().map_err(|e| {
-        trf!(
-            "não achei o data-builder ({}: {}). Compile com `cargo build --release -p data-builder` ou defina UAIFOOT_DATA_BUILDER.",
-            exe.display(),
-            e
-        )
+        // o pacote de release traz o data-builder ao lado do jogo: faltar e
+        // instalacao incompleta, nao erro do jogador
+        if e.kind() == std::io::ErrorKind::NotFound {
+            trf!(
+                "Não achei o importador do Brasfoot (data-builder, procurado em {}). Ele vem ao lado do executável do jogo: reinstale o UaiFoot ou indique o caminho em UAIFOOT_DATA_BUILDER.",
+                exe.display()
+            )
+        } else {
+            trf!(
+                "Não deu para rodar o importador do Brasfoot ({}): {}",
+                exe.display(),
+                e
+            )
+        }
     })?;
     if !out.status.success() {
         let _ = std::fs::remove_file(&tmp);
@@ -2137,6 +2146,17 @@ mod side_tests {
         // o /tmp costuma ser tmpfs (RAM): o pack real nao fica para tras
         let _ = std::fs::remove_file(data_dir().join(&nome));
         Ok(())
+    }
+
+    /// Épico 9: sem o `data-builder`, o erro diz o que falta e onde procurar.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn data_builder_ausente_da_erro_claro() {
+        let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/brasfoot-mini");
+        let exe = std::path::Path::new("/nao/existe/data-builder");
+        let e = import_brasfoot_com(exe, &base, false).err().unwrap_or_default();
+        assert!(e.contains("Não achei o importador do Brasfoot"), "{e}");
     }
 
     /// Story 17.5: a base sintética do Brasfoot (`tests/fixtures/brasfoot-mini`,

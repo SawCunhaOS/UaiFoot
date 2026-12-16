@@ -1,5 +1,5 @@
 ; Instalador Windows do jogo (Inno Setup 6), gerado pelo workflow release.
-; O workflow passa /DAppVersion=X.Y.Z e /DSourceDir=<pasta com uaifoot.exe e assets\>.
+; O workflow passa /DAppVersion=X.Y.Z e /DSourceDir=<pasta com uaifoot.exe, data-builder.exe e assets\>.
 #ifndef AppVersion
   #error Passe /DAppVersion=X.Y.Z
 #endif
@@ -35,6 +35,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#SourceDir}\uaifoot.exe"; DestDir: "{app}"; Flags: ignoreversion
+; o importador do Brasfoot, que o jogo procura ao lado do executável
+Source: "{#SourceDir}\data-builder.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\assets\*"; DestDir: "{app}\assets"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
