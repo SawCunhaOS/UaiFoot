@@ -227,16 +227,16 @@ Falta criar stories e implementar:
 | P2 | Competições opcionais por save no Novo jogo (em andamento, frente F) | FR-51 | com a story 18.1 |
 | ~~P2~~ | ~~Empréstimo bancário~~ (feito) | FR-52 | story 10.8 |
 | ~~P2~~ | ~~Candidatar-se a vagas abertas~~ (feito) | FR-53 | épico 14 |
-| P2 | Histórico de confrontos no pré-jogo e ranking de assistências (em andamento, frente H) | FR-54 | UI + story 8.3 |
-| P3 | Áudio mínimo com volume e opção de desligar (em andamento, frente H) | FR-55 | Configurações |
+| ~~P2~~ | ~~Histórico de confrontos no pré-jogo e ranking de assistências (feito, frente H)~~ | FR-54 | UI + story 8.3 |
+| ~~P3~~ | ~~Áudio mínimo com volume e opção de desligar (feito, frente H)~~ | FR-55 | Configurações |
 | P3 | Treino delegado ao auxiliar (falta); ~~renovação automática de contratos~~ (feita) | FR-56 | épicos 10 e 11 |
 | ~~P1~~ | (feito) Campo 2D fiel à escalação: discos pela formação e postura da Tática, lance no lugar coerente com a função (lateral não chuta do centro da área), passes por setores vizinhos até o autor, regras visíveis | FR-64, FR-49 | `game/src/pitch.rs` (+ assistência no evento de gol, opcional, no `core`) |
 | ~~P2~~ | (feito) Patrimônio do técnico: salário e bônus creditados por mês; pagam cursos de licença (sempre o técnico), taxa anual da licença enquanto empregado e multa rescisória | FR-57 | épico 14 |
-| P2 | Ranking de seleções (potes dos sorteios) (em andamento, frente H) | FR-59 | épico 5 |
-| P3 | Pênalti interativo na disputa ao vivo (em andamento, frente H) | FR-58 | UI ao vivo |
-| P3 | Torneio amistoso criado pelo usuário (em andamento, frente H; os amistosos avulsos da 10.6 já existem) | FR-60 | story 10.6 |
+| ~~P2~~ | ~~Ranking de seleções (potes dos sorteios) (feito, frente H)~~ | FR-59 | épico 5 |
+| ~~P3~~ | ~~Pênalti interativo na disputa ao vivo (feito, frente H)~~ | FR-58 | UI ao vivo |
+| ~~P3~~ | ~~Torneio amistoso criado pelo usuário (feito, frente H; os amistosos avulsos da 10.6 já existem)~~ | FR-60 | story 10.6 |
 | ~~P3~~ | ~~Multar jogador~~ (feito) | FR-61 | épicos 10 e 11 (FR-26, FR-30) |
-| P3 | Aposentar jogador com sucessor (em andamento, frente H) | FR-62 | story 10.2 |
+| ~~P3~~ | ~~Aposentar jogador com sucessor (feito, frente H)~~ | FR-62 | story 10.2 |
 | ~~P3~~ | ~~Status de estrela~~ (feito) | FR-63 | épico 11 (FR-30) |
 
 Story 17.4 (save do Brasfoot) passou a experimental, depois do 1.0.0 (decisão de 15/12/2026).
@@ -251,7 +251,7 @@ Cada frente é um agente em worktree próprio, com a skill `game-loop`, rodando 
 |---|---|---|---|
 | **F. Países ativos** | épico 18 (18.1 a 18.4: países ativos no Novo jogo e no `World`, virada por competição, carreira e mercado entre países, desempenho e migração 1.0.0→1.1.0) e FR-51 (competições opcionais por save) | core (`world`, `competitions`, `mercado`), engine, game (assistente) | sim; junta por último, é a maior |
 | **G. Editor e migração** | épico 15, stories 15.1 a 15.5: abrir, editar clubes, jogadores e competições, exportar e criar save; migração de saves com backup | engine (`pack_editor`), save (`migration`), game (tela Editor) | sim; quase não toca o core |
-| **H. FRs avulsos** | FR-54 (confrontos no pré-jogo e assistências), FR-55 (áudio), FR-58 (pênalti interativo), FR-59 (ranking de seleções), FR-60 (torneio amistoso do usuário), FR-62 (aposentar com sucessor) | core (`national`, `gestao`), engine, game | sim; conflitos só de acréscimo |
+| **H. FRs avulsos** (feito, save v49) | FR-54 (confrontos no pré-jogo e assistências), FR-55 (áudio), FR-58 (pênalti interativo), FR-59 (ranking de seleções), FR-60 (torneio amistoso do usuário), FR-62 (aposentar com sucessor) | core (`national`, `gestao`), engine, game | sim; conflitos só de acréscimo |
 
 ### Sexta rodada
 
