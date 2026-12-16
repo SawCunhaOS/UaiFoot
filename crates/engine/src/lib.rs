@@ -69,10 +69,9 @@ pub use uaifoot_core::{Escalacao, GridSlotAssignment, Instrucao, Rodizio, SetPie
 pub use uaifoot_pack::archive::{Indice as PackIndex, index as index_pack};
 pub use uaifoot_save::LIMITE_DESCOMPRIMIDO as MAX_SAVE_BYTES;
 pub use uaifoot_save::{
-    FORMAT_1_0_0, FORMAT_VERSION, FORMATOS, ReplayAction, ReplayEntry, ReplayLog, ReplayStamp,
-    SaveError, SaveFile, SaveHeader, check_size_budget, decode as decode_save,
-    decode_header as decode_save_header, encode as encode_save, formato_semver,
-    migrar as migrar_save, versao as versao_save,
+    FORMAT_VERSION, ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveError, SaveFile,
+    SaveHeader, check_size_budget, decode as decode_save, decode_header as decode_save_header,
+    encode as encode_save, migrar as migrar_save, versao as versao_save,
 };
 pub use views::{
     AgendaView, BracketView, CalendarDayEntry, CalendarEntryKind, CalendarEntryView,

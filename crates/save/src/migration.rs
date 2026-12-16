@@ -24,13 +24,17 @@
 //! o passo daquela versao tambem precisa le-lo (aqui a cadeia ainda nao cobre
 //! isso).
 //!
-//! A cadeia comeca no formato congelado do `1.0.0` ([`FORMAT_1_0_0`], story
-//! 15.6): o primeiro passo de [`PASSOS`] sai dele. Antes do `1.0.0` nao havia
-//! migracao: saves `0.x` continuam recusados com
-//! [`SaveError::VersaoIncompativel`].
+//! A cadeia real comeca no formato do release (o `1.0.0` e a primeira versao
+//! liberada, a do Epico 9; decisao de 16/12/2026). Ate la [`PASSOS`] fica
+//! vazio: cada mudanca de formato so sobe [`FORMAT_VERSION`] e regenera os
+//! dourados, e saves de formatos anteriores sao recusados com
+//! [`SaveError::VersaoIncompativel`]. No release, congele o dourado daquele
+//! formato; o primeiro passo sai dele, na primeira mudanca de formato depois.
+//! A infraestrutura (cadeia, conferencia do hash, backup no host) e coberta
+//! pelos testes abaixo com uma cadeia sintetica.
 
-use crate::format::{self, FORMAT_1_0_0, MAGIC};
-use crate::{FORMAT_VERSION, ReplayLog, SaveError, SaveFile, SaveHeader};
+use crate::format::{self, MAGIC};
+use crate::{FORMAT_VERSION, SaveError, SaveFile, SaveHeader};
 
 /// Saida de um passo: o corpo da `N+1` e quantos bytes do inicio do corpo da
 /// `N` eram o `SimState` dela, que o `content_hash` da `N` cobre.
@@ -39,57 +43,10 @@ pub type Degrau = (Vec<u8>, usize);
 /// Um degrau da cadeia: o corpo descomprimido da versao `N` vira o da `N+1`.
 pub type Passo = fn(&[u8]) -> Result<Degrau, SaveError>;
 
-/// `(versao de origem, passo)`, em ordem crescente e sem buracos. A primeira
-/// versao daqui e a mais antiga que ainda abre: [`FORMAT_1_0_0`].
-pub const PASSOS: &[(u32, Passo)] = &[(FORMAT_1_0_0, v54_para_v55)];
-
-/// Os tipos do formato 54 (`1.0.0`) que mudaram na 55 (`1.1.0`), congelados.
-/// O `World` e as opcoes fixas sao os de hoje: se mudarem, copie-os para ca
-/// como estavam na 54.
-mod v54 {
-    use serde::Deserialize;
-    use uaifoot_core::{FixedSaveOptions, World};
-
-    use crate::ReplayEntry;
-
-    #[derive(Deserialize)]
-    pub struct SimState {
-        pub world: World,
-        pub opcoes_fixas: FixedSaveOptions,
-    }
-
-    #[derive(Deserialize)]
-    pub struct ReplayLog {
-        pub base: Option<SimState>,
-        pub entries: Vec<ReplayEntry>,
-    }
-}
-
-/// `1.0.0 -> 1.1.0` (story 18.4): o `SimState` ganha `formatos_anteriores`,
-/// que guarda a 54. O mundo nao muda: o recorte de paises ativos ja existia no
-/// `1.0.0` (vazio = todos os do pack) e segue o mesmo, entao a carreira
-/// continua deterministica a partir dali.
-fn v54_para_v55(corpo: &[u8]) -> Result<Degrau, SaveError> {
-    let (state, resto): (v54::SimState, _) = postcard::take_from_bytes(corpo)?;
-    let tamanho_estado = corpo.len() - resto.len();
-    let (log, resto): (v54::ReplayLog, _) = postcard::take_from_bytes(resto)?;
-    if !resto.is_empty() {
-        let extra = format!("sobram {} bytes", resto.len());
-        return Err(SaveError::Decodificacao(extra));
-    }
-    let novo = |s: v54::SimState| uaifoot_core::SimState {
-        world: s.world,
-        opcoes_fixas: s.opcoes_fixas,
-        formatos_anteriores: vec![FORMAT_1_0_0],
-    };
-    let log = ReplayLog {
-        base: log.base.map(novo),
-        entries: log.entries,
-    };
-    let mut saida = postcard::to_allocvec(&novo(state))?;
-    saida.extend(postcard::to_allocvec(&log)?);
-    Ok((saida, tamanho_estado))
-}
+/// `(versao de origem, passo)`, em ordem crescente e sem buracos; a ultima
+/// sai da `FORMAT_VERSION - 1`. A primeira versao daqui e a mais antiga que
+/// ainda abre. Vazia ate o release (veja o modulo).
+pub const PASSOS: &[(u32, Passo)] = &[];
 
 pub fn checar_versao(versao: u32) -> Result<(), SaveError> {
     if versao > FORMAT_VERSION {
@@ -264,18 +221,13 @@ mod tests {
         Ok(())
     }
 
-    /// A cadeia real sai do `1.0.0`, nao tem buracos, chega na atual, e toda
-    /// versao desde o `1.0.0` tem versao semantica.
+    /// A cadeia real e crescente, sem buracos e chega na atual (vazia ate o
+    /// release).
     #[test]
-    fn cadeia_real_vai_do_1_0_0_ate_a_atual() {
-        use crate::format::{FORMAT_1_0_0, FORMATOS, formato_semver};
+    fn cadeia_real_sem_buracos_ate_a_atual() {
         let origens: Vec<u32> = PASSOS.iter().map(|p| p.0).collect();
-        let esperadas: Vec<u32> = (FORMAT_1_0_0..FORMAT_VERSION).collect();
-        assert_eq!(origens, esperadas);
-        let versoes: Vec<u32> = FORMATOS.iter().map(|f| f.0).collect();
-        assert_eq!(versoes, (FORMAT_1_0_0..=FORMAT_VERSION).collect::<Vec<_>>());
-        assert_eq!(formato_semver(FORMAT_1_0_0), Some("1.0.0"));
-        assert_eq!(formato_semver(FORMAT_1_0_0 - 1), None);
+        let primeira = origens.first().copied().unwrap_or(FORMAT_VERSION);
+        assert_eq!(origens, (primeira..FORMAT_VERSION).collect::<Vec<_>>());
     }
 
     #[test]
@@ -305,7 +257,7 @@ mod tests {
     #[test]
     fn save_antigo_adulterado_e_recusado() -> TestResult {
         let (bytes, _) = antigo_com(ATUAL - 2, &[0xA2, 0xA1], |save| {
-            save.state.formatos_anteriores.push(1);
+            save.state.opcoes_fixas.seed ^= 1;
         })?;
         let erro = migrar_com(&bytes, PASSOS_TESTE, ATUAL);
         assert!(matches!(erro, Err(SaveError::HashDivergente)), "{erro:?}");

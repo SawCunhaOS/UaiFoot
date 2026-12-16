@@ -7169,16 +7169,12 @@ const EVENT_KINDS: [(EventKind, &str); 10] = [
 /// Sobre (story 15.6, AD-18): versao do jogo, do formato do save e o
 /// `pack_id` do pack da carreira aberta.
 fn about(p: P, g: &Game, f: &Fonts) {
-    use uaifoot_engine::{FORMAT_VERSION, formato_semver};
+    use uaifoot_engine::FORMAT_VERSION;
     sized_card(p, card_node()).with_children(|p| {
         overline(p, f, tr!("Sobre o UaiFoot"));
         label(p, f, trf!("Versão do jogo: {}", env!("CARGO_PKG_VERSION")));
-        let formato = formato_semver(FORMAT_VERSION).unwrap_or("?");
-        label(
-            p,
-            f,
-            trf!("Formato do save: {} ({})", formato, FORMAT_VERSION),
-        );
+        // so o numero: a versao semantica do formato nasce no release (1.0.0)
+        label(p, f, trf!("Formato do save: {}", FORMAT_VERSION));
         let pack = g
             .career
             .as_ref()

@@ -898,15 +898,10 @@ fn sobre_mostra_versoes_e_pack_id() {
     ui.new_career(5, "Sobre");
     ui.g.handle(Action::Go(Screen::Settings));
     let all = texts(&ui.g);
-    let formato = uaifoot_engine::formato_semver(uaifoot_engine::FORMAT_VERSION);
     let pack = ui.career().session.sim_state().opcoes_fixas.pack_id.clone();
     for esperado in [
         format!("Versão do jogo: {}", env!("CARGO_PKG_VERSION")),
-        format!(
-            "Formato do save: {} ({})",
-            formato.expect("formato sem versão semântica"),
-            uaifoot_engine::FORMAT_VERSION
-        ),
+        format!("Formato do save: {}", uaifoot_engine::FORMAT_VERSION),
         format!("Pack carregado: {pack}"),
     ] {
         assert!(all.contains(&esperado), "{esperado} ausente: {all:?}");

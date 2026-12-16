@@ -8,9 +8,9 @@
 //! O `content_hash` cobre so o `SimState`; o log e conferido pelo replay.
 //!
 //! Mudou o layout do cabecalho, do `SimState` ou do log: incremente
-//! [`FORMAT_VERSION`], de a ela uma versao semantica em [`FORMATOS`], escreva o
-//! passo de migracao (`migration.rs`) e gere um novo save dourado
-//! (`tests/golden_save.rs`).
+//! [`FORMAT_VERSION`] e gere um novo save dourado (`tests/golden_save.rs`).
+//! Ate o release do `1.0.0` nao ha passo de migracao; depois dele, escreva
+//! tambem o passo (`migration.rs`).
 
 use serde::{Deserialize, Serialize};
 use uaifoot_core::SimState;
@@ -20,18 +20,6 @@ use crate::{ReplayLog, SaveError, checar_versao};
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
 pub const FORMAT_VERSION: u32 = 55;
-/// O formato do `1.0.0` (story 15.6), congelado: a cadeia de migracao comeca
-/// nele, o dourado `tests/golden/save-1.0.0.uaifoot` nunca muda e saves
-/// anteriores (`0.x`) seguem recusados.
-pub const FORMAT_1_0_0: u32 = 54;
-/// `(FORMAT_VERSION, versao semantica)` de cada formato desde o `1.0.0`, em
-/// ordem; o ultimo e o atual. O cabecalho grava so o numero.
-pub const FORMATOS: &[(u32, &str)] = &[(FORMAT_1_0_0, "1.0.0"), (55, "1.1.0")];
-
-/// A versao semantica do formato `versao`; `None` antes do `1.0.0`.
-pub fn formato_semver(versao: u32) -> Option<&'static str> {
-    FORMATOS.iter().find(|(v, _)| *v == versao).map(|(_, s)| *s)
-}
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 /// Teto do arquivo com 30 temporadas jogadas (NFR-4).
@@ -926,7 +914,6 @@ pub(crate) mod tests {
                 modo: ModoJogo::Livre,
                 selecao_alvo: Some(pais),
             },
-            formatos_anteriores: vec![FORMAT_1_0_0],
         })
     }
 

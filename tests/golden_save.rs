@@ -11,10 +11,10 @@ use std::process::{Command, Output};
 use uaifoot_engine::dto::{ModoJogoDto, NewGameRequest};
 use uaifoot_engine::novo_jogo::new_game_from_request;
 use uaifoot_engine::{
-    AdvanceOutcome, ClubId, EngineError, EventKind, FORMAT_1_0_0, FORMAT_VERSION, FixedSaveOptions,
-    GameSession, MatchResult, ModoJogo, OpcaoAjustavel, PackFiles, ReplayAction, SaveError,
-    SaveFile, Stage, TipoPartida, UserCommand, build_pack, cbf_ranking_view, decode_save,
-    encode_save, formato_semver, load, new_game, replay,
+    AdvanceOutcome, ClubId, EngineError, EventKind, FORMAT_VERSION, FixedSaveOptions, GameSession,
+    MatchResult, ModoJogo, OpcaoAjustavel, PackFiles, ReplayAction, SaveError, SaveFile, Stage,
+    TipoPartida, UserCommand, build_pack, cbf_ranking_view, decode_save, encode_save, load,
+    new_game, replay,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -348,7 +348,6 @@ fn golden_session() -> Result<GameSession, Box<dyn Error>> {
         .interrupcoes
         .insert(EventKind::ViradaDeTemporada);
     state.opcoes_fixas.selecao_alvo = Some(nation);
-    state.formatos_anteriores = vec![FORMAT_1_0_0];
     let (clube, _) = state.world.clubes.iter().next().ok_or("sem clube")?;
     state.world.vagas_continentais.sul_americana = vec![clube];
     state.world.reputacao.insert(clube, 3);
@@ -378,17 +377,15 @@ fn golden_session() -> Result<GameSession, Box<dyn Error>> {
     Ok(session)
 }
 
-/// O hash do estado do dourado `1.1.0`, fixo.
-const HASH_1_1_0: &str = "d949abbe15a2be063192e5e68a91dcb29ce9bb3d202fe79e10a87194f35fbd1f";
-
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Versao 55 (frente K, story 18.4): formato `1.1.0`. `SimState` ganha
-/// `formatos_anteriores`, e o passo `54 -> 55` migra o `1.0.0` congelado;
-/// o dourado e o hash da sessao com virada foram regenerados de proposito, e
-/// `save-1.1.0` e a copia congelada do `save-v55`.
+/// Versao 55 (16/12/2026): sai o par artificial `1.0.0`/`1.1.0` da frente K
+/// (o `1.0.0` e o formato do release do Epico 9): o `SimState` perde
+/// `formatos_anteriores`, a cadeia de migracao fica vazia e os dourados
+/// `save-1.0.0` e `save-1.1.0` saem; o dourado e o hash da sessao com virada
+/// foram regenerados de proposito.
 ///
 /// Versao 54 (story 10.10, frente R): `regen_inicio_pct` e `regen_potencial`
 /// em `RegrasEstadio` e `ia_faixa_acima` em `RegrasMercado`, que calibram o
@@ -574,174 +571,15 @@ fn golden_save_is_frozen() -> TestResult {
     Ok(())
 }
 
-/// `content_hash` do dourado `1.0.0` (`save-1.0.0.hash`), fixo.
-const HASH_1_0_0: &str = "c28eb5c3fe272e3b75e043905c3f414835fe8500b4f252fad26ffb69fc8a822c";
+/// Ultimo dourado antigo versionado. Os de 1 a 54 seguem para a recusa; o 55
+/// da frente K (o `1.1.0` artificial) saiu.
+const ULTIMO_DOURADO_ANTIGO: u32 = 54;
 
-/// Story 15.6: o dourado do formato `1.0.0`, congelado. Nunca e regenerado:
-/// o arquivo e o mesmo `save-v{FORMAT_1_0_0}`, o hash do estado e fixo aqui, e
-/// ele abre na versao atual pela cadeia de migracao e segue jogavel.
-#[test]
-fn golden_1_0_0_is_frozen_and_still_plays() -> TestResult {
-    let dir = root().join("tests/golden");
-    let golden = fs::read(dir.join("save-1.0.0.uaifoot"))?;
-    assert_eq!(
-        golden,
-        fs::read(dir.join(format!("save-v{FORMAT_1_0_0}.uaifoot")))?
-    );
-    let hash = HASH_1_0_0;
-    assert_eq!(
-        fs::read_to_string(dir.join("save-1.0.0.hash"))?.trim_end(),
-        hash
-    );
-    // o cabecalho de um formato anterior so se le pela migracao
-    assert_eq!(uaifoot_engine::versao_save(&golden)?, FORMAT_1_0_0);
-    assert_eq!(formato_semver(FORMAT_1_0_0), Some("1.0.0"));
-
-    // story 18.4: o 1.0.0 migra para o atual, mesma data, log e versao do app
-    let atual = uaifoot_engine::migrar_save(&golden)?.ok_or("1.0.0 nao migrou")?;
-    assert_eq!(uaifoot_engine::migrar_save(&golden)?, Some(atual.clone()));
-    let migrado = decode_save(&atual)?;
-    assert_eq!(migrado.header.format_version, FORMAT_VERSION);
-    assert_eq!(migrado.header.app_version, "0.1.0");
-    assert_eq!(migrado.state.formatos_anteriores, [FORMAT_1_0_0]);
-    let base = migrado.log.base.as_ref().ok_or("o dourado tem log")?;
-    assert_eq!(base.formatos_anteriores, [FORMAT_1_0_0]);
-    // o log do 1.0.0 reproduz o estado migrado
-    let replayed = replay(migrado.clone())?;
-    assert_eq!(
-        hex(&replayed.content_hash()?),
-        hex(&migrado.header.content_hash)
-    );
-
-    // joga dias, salva e recarrega; duas vezes da o mesmo save
-    let jogar = || -> Result<Vec<u8>, Box<dyn Error>> {
-        let mut session = load(&atual)?;
-        advance(&mut session, 5)?;
-        Ok(session.save()?)
-    };
-    let salvo = jogar()?;
-    assert_eq!(salvo, jogar()?);
-    let reloaded = load(&salvo)?;
-    let data = migrado.state.world.data;
-    assert_eq!(reloaded.sim_state().world.data, data.add_days(5)?);
-    assert_eq!(reloaded.sim_state().formatos_anteriores, [FORMAT_1_0_0]);
-    Ok(())
-}
-
-/// Frente K: o dourado do formato `1.1.0`, congelado como o do `1.0.0`. Abre
-/// pela cadeia (vazia enquanto ele for o atual) e segue jogavel.
-#[test]
-fn golden_1_1_0_is_frozen_and_still_plays() -> TestResult {
-    const FORMAT_1_1_0: u32 = 55;
-    let dir = root().join("tests/golden");
-    let golden = fs::read(dir.join("save-1.1.0.uaifoot"))?;
-    assert_eq!(
-        golden,
-        fs::read(dir.join(format!("save-v{FORMAT_1_1_0}.uaifoot")))?
-    );
-    let hash = HASH_1_1_0;
-    assert_eq!(
-        fs::read_to_string(dir.join("save-1.1.0.hash"))?.trim_end(),
-        hash
-    );
-    let header = uaifoot_engine::decode_save_header(&golden)?;
-    assert_eq!(header.format_version, FORMAT_1_1_0);
-    assert_eq!(hex(&header.content_hash), hash);
-    assert_eq!(formato_semver(FORMAT_1_1_0), Some("1.1.0"));
-
-    let atual = uaifoot_engine::migrar_save(&golden)?.unwrap_or(golden);
-    let mut session = load(&atual)?;
-    let data = session.sim_state().world.data;
-    advance(&mut session, 5)?;
-    let reloaded = load(&session.save()?)?;
-    assert_eq!(reloaded.sim_state().world.data, data.add_days(5)?);
-    Ok(())
-}
-
-/// Story 18.4 na CLI: `sim` sobre um save `1.0.0` guarda o original em
-/// `.v54.bak` e grava o save migrado e simulado.
-#[test]
-fn cli_sim_migrates_a_1_0_0_save_with_backup() -> TestResult {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("migra-1.0.0");
-    if dir.exists() {
-        fs::remove_dir_all(&dir)?;
-    }
-    fs::create_dir_all(&dir)?;
-    let original = fs::read(root().join("tests/golden/save-1.0.0.uaifoot"))?;
-    fs::write(dir.join("velho.uaifoot"), &original)?;
-    let output = sim(&dir, "velho.uaifoot", "2")?;
-    assert!(output.status.success(), "{output:?}");
-    let bak = format!("velho.uaifoot.v{FORMAT_1_0_0}.bak");
-    assert_eq!(fs::read(dir.join(bak))?, original);
-    let novo = load(&fs::read(dir.join("velho.uaifoot"))?)?;
-    assert_eq!(novo.sim_state().formatos_anteriores, [FORMAT_1_0_0]);
-    Ok(())
-}
-
-/// Frente Z: `replay` sobre um save `1.0.0` migra em memoria, confere o log e
-/// nao toca no arquivo; o save adulterado e recusado com o erro do hash.
-#[test]
-fn cli_replay_migrates_a_1_0_0_save_without_writing() -> TestResult {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("replay-1.0.0");
-    if dir.exists() {
-        fs::remove_dir_all(&dir)?;
-    }
-    fs::create_dir_all(&dir)?;
-    let original = fs::read(root().join("tests/golden/save-1.0.0.uaifoot"))?;
-    let save = dir.join("velho.uaifoot");
-    fs::write(&save, &original)?;
-    let output = uaifoot().arg("replay").arg(&save).output()?;
-    assert!(output.status.success(), "{output:?}");
-    // o hash do estado migrado, o mesmo que o replay do log reproduz
-    let migrado = decode_save(&uaifoot_engine::migrar_save(&original)?.ok_or("nao migrou")?)?;
-    let stdout = String::from_utf8(output.stdout)?;
-    assert!(
-        stdout.contains(&hex(&migrado.header.content_hash)),
-        "{stdout}"
-    );
-    assert_eq!(fs::read(&save)?, original);
-    let bak = dir.join(format!("velho.uaifoot.v{FORMAT_1_0_0}.bak"));
-    assert!(!bak.exists(), "replay nao grava backup");
-
-    fs::write(&save, adulterar_hash_1_0_0(original)?)?;
-    let output = uaifoot().arg("replay").arg(&save).output()?;
-    assert!(!output.status.success(), "{output:?}");
-    let stderr = String::from_utf8(output.stderr)?;
-    assert!(stderr.contains("content_hash"), "{stderr}");
-    Ok(())
-}
-
-/// Frente Z: a migracao confere o `content_hash` do save `1.0.0` antes de
-/// migrar. O dourado com um byte do hash trocado e recusado, sem virar um save
-/// novo com o hash recalculado.
-#[test]
-fn migration_refuses_a_tampered_1_0_0_save() -> TestResult {
-    let golden = fs::read(root().join("tests/golden/save-1.0.0.uaifoot"))?;
-    let result = uaifoot_engine::migrar_save(&adulterar_hash_1_0_0(golden)?);
-    assert!(
-        matches!(result, Err(SaveError::HashDivergente)),
-        "{result:?}"
-    );
-    Ok(())
-}
-
-/// O dourado `1.0.0` com um bit do `content_hash` do cabecalho trocado.
-fn adulterar_hash_1_0_0(mut golden: Vec<u8>) -> Result<Vec<u8>, Box<dyn Error>> {
-    let hash: Vec<u8> = (0..HASH_1_0_0.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(HASH_1_0_0.get(i..i + 2).unwrap_or(""), 16))
-        .collect::<Result<_, _>>()?;
-    let posicao = golden
-        .windows(hash.len())
-        .position(|w| w == hash.as_slice())
-        .ok_or("hash fora do cabecalho")?;
-    golden[posicao] ^= 1;
-    Ok(golden)
-}
-
+/// Ate o release a cadeia de migracao e vazia: todo formato anterior e
+/// recusado.
 #[test]
 fn old_golden_saves_are_refused() -> TestResult {
-    for version in 1..FORMAT_1_0_0 {
+    for version in 1..=ULTIMO_DOURADO_ANTIGO {
         let bytes = fs::read(root().join(format!("tests/golden/save-v{version}.uaifoot")))?;
         let result = load(&bytes);
         assert!(
@@ -759,13 +597,13 @@ fn old_golden_saves_are_refused() -> TestResult {
 }
 
 /// Story 15.5: a cadeia de migracao deixa o save dourado atual como esta e
-/// nao cobre os formatos `0.x` (ela comeca no 1.0.0).
+/// nao cobre os formatos anteriores ao release (ela comeca nele).
 #[test]
 fn migration_keeps_the_current_golden_and_refuses_pre_1_0() -> TestResult {
     let dir = root().join("tests/golden");
     let atual = fs::read(dir.join(format!("save-v{FORMAT_VERSION}.uaifoot")))?;
     assert_eq!(uaifoot_engine::migrar_save(&atual)?, None);
-    let antigo = fs::read(dir.join(format!("save-v{}.uaifoot", FORMAT_1_0_0 - 1)))?;
+    let antigo = fs::read(dir.join(format!("save-v{ULTIMO_DOURADO_ANTIGO}.uaifoot")))?;
     assert!(matches!(
         uaifoot_engine::migrar_save(&antigo),
         Err(SaveError::VersaoIncompativel { .. })

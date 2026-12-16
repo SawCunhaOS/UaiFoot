@@ -273,7 +273,6 @@ pub fn instantiate_recortado(
             ..opcoes_fixas
         },
         world,
-        formatos_anteriores: Vec::new(),
     })
 }
 
