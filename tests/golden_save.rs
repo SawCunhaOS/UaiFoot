@@ -381,6 +381,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 58 (frente R2, story 10.10): `regen_inicio_pct` vira
+/// `regen_inicio_abaixo` (mesmo `u8`, outro significado: pontos abaixo do
+/// potencial) e jogar faz o atleta evoluir ate a aposentadoria; a frente M2
+/// (peneira da IA, livres, continentais) entrou na mesma versao. O dourado e o
+/// hash da sessao com virada foram regenerados de proposito.
+///
 /// Versao 56 (frente G, sobras de gestao): `FinancasClube::orcamento`,
 /// `Gestao::convite`, `RegrasFinancas::premio_titulo`, `RegrasEstadio::ia_obra_*`
 /// e variantes novas no fim de enums; o dourado e o hash da sessao com virada

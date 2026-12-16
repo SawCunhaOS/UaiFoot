@@ -287,7 +287,7 @@ Depois, uma frente só, em sequência: 21.4 (idioma: mexe em todos os textos do 
 
 ### Achados da sétima rodada
 
-- **Nível das ligas cai com o tempo (10.10):** no pack de amostra (seed 42) as divisões 1 a 3 vão de 69/66/64 em 2027 para 58/56/52 em 2047, fora da faixa de ±4 da spec. O `financas_vinte_temporadas` (ignorado) fica vermelho até calibrar evolução e regens nas regras (mexe nos dourados de determinismo).
+- **Nível das ligas cai com o tempo (10.10):** no pack de amostra (seed 42) as divisões 1 a 3 vão de 69/66/64 em 2027 para 58/56/52 em 2047, fora da faixa de ±4 da spec. **Resolvido em 16/12/2026** (frente R2): a idade e o treino formam só até os 23, jogar faz o atleta subir até a aposentadoria e o regen começa 22 pontos abaixo do potencial; a faixa passou a ±5 por decisão do usuário (os desvios que sobravam eram de +5 nas seeds 1 e 7). O `financas_vinte_temporadas` continua ignorado no CI (143 s em release).
 - **Importar do Brasfoot no `game/`:** chama o binário `data-builder` (o AD-29 não deixa o `game/` depender dele); num jogo distribuído ele precisa estar ao lado do executável, no PATH ou em `UAIFOOT_DATA_BUILDER`. Sem barra de progresso real nem Cancelar.
 - **PNGs por nome de clube:** dois clubes com o mesmo nome dividem o escudo; na tela inicial, antes de abrir um save, o escudo sai só com as cores.
 

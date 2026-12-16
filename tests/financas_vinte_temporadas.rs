@@ -37,8 +37,11 @@ const FAIXA_BILHETERIA_BPS: [(i64, i64); 5] = [
 const FAIXA_PATROCINIO_BPS: [(i64, i64); 5] = [(1_200, 3_500); 5];
 
 /// Story 10.10: o nível médio de cada divisão (força média dos profissionais)
-/// fica a até 4 pontos do da primeira temporada em todas as 20.
-const FAIXA_NIVEL: i64 = 4;
+/// fica a até 5 pontos do da primeira temporada em todas as 20. Era 4;
+/// ampliada para 5 por decisão do usuário em 16/12/2026, depois da frente R2:
+/// os desvios que sobravam eram todos de +5, nas seeds 1 e 7, e seis
+/// calibrações alternativas ficaram piores.
+const FAIXA_NIVEL: i64 = 5;
 
 /// Lento (minutos em `--release`): `cargo test --release -p uaifoot-cli --test
 /// financas_vinte_temporadas -- --ignored`. `UAIFOOT_TEMPORADAS` encurta.
@@ -222,7 +225,8 @@ fn niveis_por_temporada(stdout: &str) -> Vec<(u16, Vec<(u8, i64)>)> {
 /// a 72% do potencial e o de potencial baixo chegava ao teto aos 23. Com o
 /// regen 22 pontos abaixo do potencial: seed 42 passa (72/66/62/55/47 em
 /// 2047); a seed 1 deixa a divisão 1 a +5 (74) em 2036 e a seed 7 a deixa a
-/// +5 em 2036-2037 e a divisão 5 a +5 (50) em 2041.
+/// +5 em 2036-2037 e a divisão 5 a +5 (50) em 2041. Com a faixa em 5
+/// (decisão de 16/12/2026) as três seeds passam.
 fn nivel_estavel(niveis: &[(u16, Vec<(u8, i64)>)]) {
     assert!(!niveis.is_empty(), "a CLI não imprimiu o nível das ligas");
     let base = &niveis[0].1;
