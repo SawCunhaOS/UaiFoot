@@ -6,6 +6,7 @@
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
+use uaifoot_rules::{PlayerRulesDef, Position};
 
 use super::ofertas::{
     Etapa, JanelasDoDia, Oferta, TipoOferta, exigencia, orcamento, pedido_do_clube, transfer_ban,
@@ -13,8 +14,9 @@ use super::ofertas::{
 use super::sistema::{cmd, evento, forca_media};
 use super::{ComandoMercado, EventoMercado, regras};
 use crate::gestao::{clube_do_usuario, financas};
+use crate::tactics::posicoes::{self, Classe};
 use crate::{
-    ClubId, Command, Date, EventPriority, Money, PlayerId, Sampling, SeedTree, Setor, SystemTag,
+    ClubId, Command, Date, EventPriority, Money, Player, PlayerId, Sampling, SeedTree, SystemTag,
     World, par_map_sorted,
 };
 
@@ -51,7 +53,8 @@ struct Intencao {
 /// Um atleta no mercado, lido uma vez por dia.
 struct Alvo {
     id: PlayerId,
-    setor: Setor,
+    /// Os grupos (bit `i` = `GRUPOS[i]`) em que o atleta é natural.
+    grupos: u8,
     forca: u8,
     idade: u8,
     clube: Option<ClubId>,
@@ -78,7 +81,7 @@ fn alvos(world: &World, janela: bool) -> Vec<Alvo> {
         }
         Some(Alvo {
             id,
-            setor: p.setor()?,
+            grupos: grupos_naturais(p, &world.regras_jogadores)?,
             forca: financas::forca(world, p),
             idade: p.idade_em(world.data),
             clube,
@@ -90,31 +93,160 @@ fn alvos(world: &World, janela: bool) -> Vec<Alvo> {
     .collect()
 }
 
-/// Quantos de cada setor o elenco quer: 3 goleiros, 8 defensores, 8 meias e 6
-/// atacantes.
-const IDEAL: [(Setor, usize); 4] = [
-    (Setor::Goleiro, 3),
-    (Setor::Defesa, 8),
-    (Setor::Meio, 8),
-    (Setor::Ataque, 6),
+/// Um grupo de posição (`Docs/regras-posicoes-taticas.md`, 3.4): as posições
+/// que ele junta e a cobertura mínima e a ideal do elenco, em meios jogadores
+/// (`Natural` vale 2, `Boa` vale 1).
+struct Grupo {
+    posicoes: &'static [Position],
+    minimo: u16,
+    ideal: u16,
+}
+
+/// Os grupos na ordem de desempate da carência (goleiro primeiro). O `ALA`
+/// cobre os dois lados.
+const GRUPOS: [Grupo; 8] = [
+    Grupo {
+        posicoes: &[Position::Gol],
+        minimo: 4,
+        ideal: 6,
+    },
+    Grupo {
+        posicoes: &[Position::Zag],
+        minimo: 6,
+        ideal: 8,
+    },
+    Grupo {
+        posicoes: &[Position::Ld, Position::Ala],
+        minimo: 2,
+        ideal: 4,
+    },
+    Grupo {
+        posicoes: &[Position::Le, Position::Ala],
+        minimo: 2,
+        ideal: 4,
+    },
+    Grupo {
+        posicoes: &[Position::Vol],
+        minimo: 3,
+        ideal: 4,
+    },
+    Grupo {
+        posicoes: &[Position::Mc, Position::Mei],
+        minimo: 5,
+        ideal: 8,
+    },
+    Grupo {
+        posicoes: &[Position::Pd, Position::Pe],
+        minimo: 3,
+        ideal: 6,
+    },
+    Grupo {
+        posicoes: &[Position::Ca, Position::Sa],
+        minimo: 3,
+        ideal: 6,
+    },
 ];
 
-/// O setor mais carente do clube, se algum está abaixo do ideal.
-fn carencia(world: &World, clube: ClubId) -> Option<Setor> {
-    let c = world.clubes.get(clube).ok()?;
-    IDEAL
+/// Quantos meios jogadores `p` vale no grupo `g`: a melhor [`Classe`] dele
+/// nas posições do grupo (cada atleta conta uma vez por grupo).
+fn meios(p: &Player, g: &Grupo, rules: &PlayerRulesDef) -> u16 {
+    g.posicoes
         .iter()
-        .map(|&(s, ideal)| {
-            let n = c
-                .profissionais
-                .iter()
-                .filter(|&&id| world.jogadores.get(id).is_ok_and(|p| p.setor() == Some(s)))
-                .count();
-            (ideal.saturating_sub(n), s)
+        .map(|&pos| match posicoes::classe(p, pos, rules) {
+            Classe::Natural => 2,
+            Classe::Boa => 1,
+            _ => 0,
         })
-        .filter(|&(falta, _)| falta > 0)
-        .max_by_key(|&(falta, s)| (falta, std::cmp::Reverse(s as u8)))
-        .map(|(_, s)| s)
+        .max()
+        .unwrap_or(0)
+}
+
+/// Os grupos em que `p` é natural, como máscara de bits; `None` sem nenhum.
+fn grupos_naturais(p: &Player, rules: &PlayerRulesDef) -> Option<u8> {
+    let mascara = GRUPOS
+        .iter()
+        .enumerate()
+        .filter(|(_, g)| meios(p, g, rules) == 2)
+        .fold(0u8, |m, (i, _)| m | 1 << i);
+    (mascara != 0).then_some(mascara)
+}
+
+/// A cobertura de um elenco por grupo e, em cada grupo, a força do pior
+/// atleta natural dele.
+struct Cobertura {
+    meios: [u16; GRUPOS.len()],
+    pior: [Option<u8>; GRUPOS.len()],
+}
+
+impl Cobertura {
+    fn do_clube(world: &World, clube: ClubId) -> Option<Self> {
+        let c = world.clubes.get(clube).ok()?;
+        let rules = &world.regras_jogadores;
+        let mut cob = Cobertura {
+            meios: [0; GRUPOS.len()],
+            pior: [None; GRUPOS.len()],
+        };
+        for p in c
+            .profissionais
+            .iter()
+            .filter_map(|&id| world.jogadores.get(id).ok())
+        {
+            let forca = financas::forca(world, p);
+            for (i, g) in GRUPOS.iter().enumerate() {
+                let m = meios(p, g, rules);
+                cob.meios[i] += m;
+                if m == 2 {
+                    cob.pior[i] = Some(cob.pior[i].map_or(forca, |f| f.min(forca)));
+                }
+            }
+        }
+        Some(cob)
+    }
+
+    /// O grupo mais carente: o de maior falta para o mínimo ou, sem nenhum
+    /// abaixo do mínimo, para o ideal; empate pela ordem de [`GRUPOS`].
+    fn carencia(&self) -> Option<usize> {
+        let falta = |alvo: fn(&Grupo) -> u16| {
+            GRUPOS
+                .iter()
+                .zip(self.meios)
+                .enumerate()
+                .map(|(i, (g, m))| (alvo(g).saturating_sub(m), std::cmp::Reverse(i)))
+                .filter(|&(f, _)| f > 0)
+                .max()
+                .map(|(_, std::cmp::Reverse(i))| i)
+        };
+        falta(|g| g.minimo).or_else(|| falta(|g| g.ideal))
+    }
+
+    /// A saída de `p` deixa algum grupo que ele cobre abaixo do mínimo.
+    fn protege(&self, p: &Player, rules: &PlayerRulesDef) -> bool {
+        GRUPOS.iter().zip(self.meios).any(|(g, total)| {
+            let m = meios(p, g, rules);
+            m > 0 && total - m < g.minimo
+        })
+    }
+}
+
+/// Quantos grupos de posição do clube estão abaixo do mínimo (3.4); 0 para
+/// clube que não existe.
+pub fn grupos_abaixo_do_minimo(world: &World, clube: ClubId) -> usize {
+    Cobertura::do_clube(world, clube).map_or(0, |c| {
+        GRUPOS
+            .iter()
+            .zip(c.meios)
+            .filter(|(g, m)| *m < g.minimo)
+            .count()
+    })
+}
+
+/// A saída de `jogador` deixaria um grupo do `clube` abaixo do mínimo: a IA
+/// não o vende, não o empresta e não o dispensa (3.4).
+pub(crate) fn saida_protegida(world: &World, clube: ClubId, jogador: PlayerId) -> bool {
+    let Ok(p) = world.jogadores.get(jogador) else {
+        return false;
+    };
+    Cobertura::do_clube(world, clube).is_some_and(|c| c.protege(p, &world.regras_jogadores))
 }
 
 fn clubes_da_ia(world: &World) -> Vec<ClubId> {
@@ -147,10 +279,15 @@ fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &[Alvo]) -> Option<I
     if !(quer || curto) || c.profissionais.len() >= usize::from(r.elenco_maximo) {
         return None;
     }
-    let setor = carencia(world, clube).or_else(|| {
-        let i = rng.below(4).ok()?;
-        IDEAL.get(i as usize).map(|&(s, _)| s)
-    })?;
+    // 3.4: o alvo é natural do grupo carente; sem carência, de qualquer
+    // grupo, desde que mais forte que o pior natural do grupo no elenco
+    let cob = Cobertura::do_clube(world, clube)?;
+    let carente = cob.carencia();
+    let serve = |a: &Alvo| match carente {
+        Some(i) => a.grupos & 1 << i != 0,
+        None => (0..GRUPOS.len())
+            .any(|i| a.grupos & 1 << i != 0 && cob.pior[i].is_none_or(|f| a.forca > f)),
+    };
     let media = forca_media(world, clube);
     let verba = if transfer_ban(world, clube) {
         Money::ZERO
@@ -164,7 +301,7 @@ fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &[Alvo]) -> Option<I
     let idade_livre = r.idade_veterano.saturating_add(2);
     let mut candidatos: Vec<&Alvo> = alvos
         .iter()
-        .filter(|a| a.setor == setor && a.clube != Some(clube))
+        .filter(|a| serve(a) && a.clube != Some(clube))
         // o livre veterano assina por um ano e só pelo salário: vale até
         // dois anos depois da idade de veterano
         .filter(|a| a.idade <= if a.clube.is_none() { idade_livre } else { 31 })
@@ -203,6 +340,9 @@ fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &[Alvo]) -> Option<I
     let candidatos: Vec<&Alvo> = candidatos
         .into_iter()
         .filter(|a| curto || folha + exigencia(world, a.id, clube).salario.0 <= teto)
+        // 3.4: o vendedor (ou quem empresta) não fica com um grupo abaixo do
+        // mínimo
+        .filter(|a| a.clube.is_none_or(|v| !saida_protegida(world, v, a.id)))
         .take(5)
         .collect();
     let n = u32::try_from(candidatos.len()).ok()?;
@@ -376,6 +516,7 @@ fn rumores_vencidos(
             && super::ofertas::validar_contratacao(world, rm.interessado, rm.jogador, false)
                 .is_ok()
             && orcamento(world, rm.interessado) >= rm.valor
+            && vendedor.is_some_and(|v| !saida_protegida(world, v, rm.jogador))
             && !compradores.contains(&rm.interessado);
         if !valido {
             evento(
@@ -432,7 +573,8 @@ fn rumores_vencidos(
 }
 
 /// Elenco acima do máximo: com a janela aberta, a IA dispensa o mais fraco
-/// dos veteranos (ou o mais fraco de todos).
+/// dos veteranos (ou o mais fraco de todos), pulando quem deixaria um grupo
+/// de posição abaixo do mínimo (3.4).
 fn excesso(
     world: &World,
     clubes: &[ClubId],
@@ -447,12 +589,18 @@ fn excesso(
         if c.profissionais.len() <= usize::from(r.elenco_maximo) {
             continue;
         }
+        let Some(cob) = Cobertura::do_clube(world, clube) else {
+            continue;
+        };
         let pior = c
             .profissionais
             .iter()
             .filter(|id| !ocupados.contains(id))
             .filter_map(|&id| {
                 let p = world.jogadores.get(id).ok()?;
+                if cob.protege(p, &world.regras_jogadores) {
+                    return None;
+                }
                 let veterano = p.idade_em(world.data) >= r.idade_veterano;
                 Some((!veterano, financas::forca(world, p), id))
             })
@@ -465,5 +613,135 @@ fn excesso(
                 EventoMercado::Liberado { clube, jogador },
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::CoreError;
+    use crate::match_sim::tests::world;
+    use uaifoot_rules::Familiarity;
+
+    /// O clube 0 com um natural por posição da lista, nos IDs 0, 1, ... (o
+    /// fixture tem 11 meias por clube; do 12º em diante, IDs novos a partir
+    /// de 1_011).
+    fn elenco(w: &mut World, posicoes: &[Position]) -> Result<Vec<PlayerId>, CoreError> {
+        // a perda do motor (`jogadores.ron`): sem ela, todos cobrem tudo
+        w.regras_jogadores.perdas_bps = uaifoot_rules::FamiliarityLoss {
+            natural: 0,
+            adaptado: 1_000,
+            improvisado: 2_500,
+        };
+        let modelo = w.jogadores.get(PlayerId(0))?.clone();
+        let ids: Vec<PlayerId> = (0..posicoes.len())
+            .map(|n| PlayerId(if n < 11 { n as u32 } else { 1_000 + n as u32 }))
+            .collect();
+        for (&id, &pos) in ids.iter().zip(posicoes) {
+            let mut p = modelo.clone();
+            p.posicoes = [(pos, Familiarity::Natural)].into();
+            if w.jogadores.get(id).is_ok() {
+                *w.jogadores.get_mut(id)? = p;
+            } else {
+                w.jogadores.insert(id, p)?;
+            }
+        }
+        w.clubes.get_mut(ClubId(0))?.profissionais = ids.clone();
+        Ok(ids)
+    }
+
+    /// Um alvo do clube 1, de graça, natural do grupo `i`.
+    fn alvo(id: u32, i: usize) -> Alvo {
+        Alvo {
+            id: PlayerId(id),
+            grupos: 1 << i,
+            forca: 60,
+            idade: 25,
+            clube: Some(ClubId(1)),
+            valor: Money::ZERO,
+        }
+    }
+
+    /// Todos os grupos no mínimo, menos o lateral esquerdo, e um meia que
+    /// sobra no fim (16 atletas: o elenco fica curto e a IA vai ao mercado).
+    const SEM_LE: [Position; 16] = [
+        Position::Gol,
+        Position::Gol,
+        Position::Zag,
+        Position::Zag,
+        Position::Zag,
+        Position::Ld,
+        Position::Vol,
+        Position::Vol,
+        Position::Mc,
+        Position::Mc,
+        Position::Mei,
+        Position::Pd,
+        Position::Pe,
+        Position::Ca,
+        Position::Ca,
+        Position::Mc,
+    ];
+
+    #[test]
+    fn ai_with_no_left_back_buys_left_back() -> Result<(), CoreError> {
+        let mut w = world()?;
+        elenco(&mut w, &SEM_LE)?;
+        assert_eq!(
+            Cobertura::do_clube(&w, ClubId(0)).and_then(|c| c.carencia()),
+            Some(3)
+        );
+        // um alvo por grupo; só o lateral esquerdo (grupo 3) serve
+        let alvos: Vec<Alvo> = (0..GRUPOS.len())
+            .map(|i| alvo(9_000 + i as u32, i))
+            .collect();
+        for seed in 0..20 {
+            let i = intencao(&w, seed, ClubId(0), &alvos).ok_or(CoreError::InvalidRange)?;
+            assert_eq!(i.jogador, PlayerId(9_003), "seed {seed}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn ai_never_sells_its_last_keeper() -> Result<(), CoreError> {
+        let mut w = world()?;
+        let ids = elenco(&mut w, &SEM_LE)?;
+        // com 2 goleiros (o mínimo) nenhum sai; um meia sobra
+        assert!(saida_protegida(&w, ClubId(0), ids[0]));
+        assert!(!saida_protegida(&w, ClubId(0), ids[15]));
+        // o clube 1 só tem meias; o único à venda é o goleiro do clube 0
+        let mut so_goleiro = alvo(ids[0].0, 0);
+        so_goleiro.clube = Some(ClubId(0));
+        // a carência do clube 1 (zaga, antes do gol) não importa aqui
+        so_goleiro.grupos = u8::MAX;
+        for seed in 0..20 {
+            assert!(intencao(&w, seed, ClubId(1), std::slice::from_ref(&so_goleiro)).is_none());
+        }
+        // com um terceiro goleiro o clube 0 já vende
+        w.jogadores.get_mut(ids[15])?.posicoes = [(Position::Gol, Familiarity::Natural)].into();
+        assert!(intencao(&w, 0, ClubId(1), std::slice::from_ref(&so_goleiro)).is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn excess_release_skips_minimum_groups() -> Result<(), CoreError> {
+        let mut w = world()?;
+        let ids = elenco(&mut w, &SEM_LE)?;
+        for r in w.regras.values_mut() {
+            r.mercado.elenco_maximo = 11;
+        }
+        // o goleiro e o zagueiro são os mais fracos, mas sem eles o grupo cai
+        // abaixo do mínimo: sai o meia que sobra
+        w.jogadores.get_mut(ids[0])?.atributos.tecnicos.passe = 10;
+        w.jogadores.get_mut(ids[2])?.atributos.tecnicos.passe = 20;
+        w.jogadores.get_mut(ids[15])?.atributos.tecnicos.passe = 30;
+        let mut out = Vec::new();
+        excesso(&w, &[ClubId(0)], &BTreeSet::new(), &mut out);
+        let liberado = out.iter().find_map(|c| match c {
+            Command::Mercado(ComandoMercado::Liberar { jogador }) => Some(*jogador),
+            _ => None,
+        });
+        assert_eq!(liberado, Some(ids[15]));
+        Ok(())
     }
 }
