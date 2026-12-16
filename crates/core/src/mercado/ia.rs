@@ -130,7 +130,7 @@ fn clubes_da_ia(world: &World) -> Vec<ClubId> {
 
 /// A intenção do clube hoje: o melhor alvo do setor carente na faixa de força
 /// do elenco que cabe no orçamento e na folha (o livre não custa
-/// transferência e não tem teto de força).
+/// transferência e tem a faixa logo abaixo da compra).
 fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &[Alvo]) -> Option<Intencao> {
     let r = regras(world);
     let c = world.clubes.get(clube).ok()?;
@@ -174,13 +174,14 @@ fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &[Alvo]) -> Option<I
         .filter(|a| a.valor <= verba || (abaixo && !sonda && a.clube.is_some() && a.idade <= 23))
         .filter(|a| {
             // o livre não custa transferência: entra se não pesa no elenco
-            // (até `LIVRE_ABAIXO` sob a média) e, acima da média, quem decide
-            // é o teto de folha (o craque livre só cabe na folha de cima).
-            // Antes o livre tinha a faixa da compra: o banco de livres (quase
-            // todo veterano dispensado, mais alguns craques do pack) ficava
-            // fora dela e a IA quase não o contratava.
+            // (até `LIVRE_ABAIXO` sob a média) e fica logo abaixo da faixa da
+            // compra (até 2 sob a média). Antes o livre tinha a faixa da
+            // compra: o banco de livres (quase todo veterano dispensado)
+            // ficava fora dela e a IA quase não o contratava. Sem teto, o
+            // craque livre subia o nível das divisões de baixo
+            // (`financas_vinte_temporadas`).
             let (piso, teto) = if a.clube.is_none() {
-                (media.saturating_sub(LIVRE_ABAIXO), u8::MAX)
+                (media.saturating_sub(LIVRE_ABAIXO), media.saturating_sub(2))
             } else {
                 (
                     media.saturating_sub(2),

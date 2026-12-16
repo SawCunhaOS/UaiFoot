@@ -55,7 +55,8 @@ const FAIXA_NIVEL: i64 = 4;
 /// nunca se aposentava, os elencos encolhiam até o mínimo de venda e os
 /// livres eram veteranos. Com o livre envelhecendo e a promoção da base
 /// limitada ao elenco máximo: 294 compras, 282 livres contratados e 8 de 250
-/// no vermelho (5 em crise).
+/// no vermelho (5 em crise). Com a frente M2 (peneira da IA, livres, fase de
+/// grupos com clubes gerados): 262 clubes, 14 no vermelho e 9 em crise.
 #[test]
 #[ignore = "20 temporadas: rodado à mão ou pelo job semanal"]
 fn ai_clubs_do_not_go_broke_across_twenty_seasons() -> Result<(), Box<dyn Error>> {
@@ -266,8 +267,9 @@ fn mercado_plausivel(world: &uaifoot_engine::World) -> Result<(), Box<dyn Error>
     let negocios = compras + emprestimos + assinados;
     // ponytail: piso baixo (um negócio a cada 25 clubes)
     assert!(compras > 0 && negocios >= clubes / 25, "mercado parado");
-    // M2: o livre sem teto de força e o veterano até 35 anos: a IA contrata
-    // do banco de livres (antes eram 3 em 2 temporadas, com 26 no banco)
+    // M2: o livre de até 5 pontos sob a média e o veterano até 35 anos: a IA
+    // contrata do banco de livres (antes eram 0 a 3 em 2 temporadas, com 25
+    // no banco; em 16/12/2026, 282 com 158 no banco)
     assert!(
         assinados >= clubes / 25,
         "a IA não contrata livres: {assinados}"

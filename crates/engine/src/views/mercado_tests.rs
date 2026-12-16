@@ -677,8 +677,9 @@ fn story_19_2_the_yearly_tryout_brings_youngsters_to_the_academy() -> TestResult
 }
 
 /// Frente M2: os clubes da IA peneiram no mesmo dia e aprovam pela política
-/// padrão, até o teto da academia; a reputação do clube (a das vagas
-/// continentais) sobe a chance de estrangeiro, até 4 degraus.
+/// padrão só para repor o elenco mínimo, com folga na folha; a reputação do
+/// clube (a das vagas continentais) sobe a chance de estrangeiro, até 4
+/// degraus.
 #[test]
 fn ai_clubs_hold_tryouts_and_reputation_brings_foreigners() -> TestResult {
     use uaifoot_core::living_world::peneira;
@@ -700,6 +701,10 @@ fn ai_clubs_hold_tryouts_and_reputation_brings_foreigners() -> TestResult {
         peneira::chance_estrangeiro_bps(&st.world, ia),
         base + 4 * r.estrangeiro_reputacao_bps
     );
+    // a IA peneira para repor e com folga na folha: o clube 1 fica com o
+    // elenco curto, e a liga (a elite, de 2027) já vale para a cota de TV
+    st.world.season = 2027;
+    st.world.clubes.get_mut(ia)?.profissionais.truncate(12);
     let antes: Vec<usize> = st
         .world
         .clubes
@@ -716,6 +721,10 @@ fn ai_clubs_hold_tryouts_and_reputation_brings_foreigners() -> TestResult {
         }
         algum |= c.juniores.len() > n;
         assert!(c.juniores.len() <= peneira::teto(w, id).max(n));
+        // só repõe: não passa do mínimo do elenco
+        if c.juniores.len() > n {
+            assert!(c.profissionais.len() + c.juniores.len() <= 22, "{id:?}");
+        }
     }
     assert!(algum, "nenhum clube da IA peneirou");
     Ok(())

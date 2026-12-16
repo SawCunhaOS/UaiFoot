@@ -8,8 +8,8 @@
 use serde::{Deserialize, Serialize};
 use uaifoot_rules::RegrasPeneira;
 
-use super::aging::{evoluir, nomes_por_nacao, potencial_da_base, regen};
-use crate::gestao::{clube_do_usuario, estadio};
+use super::aging::{ELENCO_MINIMO, evoluir, nomes_por_nacao, potencial_da_base, regen};
+use crate::gestao::{clube_do_usuario, estadio, financas};
 use crate::mercado::{Assunto, ComandoMercado};
 use crate::rng::{Sampling, SeedTree};
 use crate::{
@@ -111,14 +111,37 @@ pub(crate) fn dia(world: &World, seed: u64, out: &mut Vec<Command>) {
         .filter(|&c| Some(c) != usuario && !world.clubes_estrangeiros.contains(&c))
         .filter(|&c| vagas(world, c) > 0)
         .collect();
+    let rf = financas::regras(world);
     let aprovados = par_map_sorted(&clubes, |&clube| {
         let Ok(candidatos) = candidatos(world, seed, clube, &nomes) else {
             return Vec::new();
         };
+        // a IA peneira para repor: só aprova o júnior que leva o elenco
+        // (profissionais e juniores somados) ao mínimo e cujo salário cabe no
+        // teto de folha. Aprovando até o teto da academia, os 3 a 5 por ano
+        // somavam aos regens que repõem os aposentados: em 20 temporadas a
+        // folha passava a receita de 261 de 262 clubes; só com o elenco
+        // máximo, o nível da divisão 5 subia 8 pontos
+        // (`financas_vinte_temporadas`)
+        let elenco = world
+            .clubes
+            .get(clube)
+            .map_or(usize::MAX, |c| c.profissionais.len() + c.juniores.len());
+        let cabem = ELENCO_MINIMO.saturating_sub(elenco);
+        let mut folga = financas::teto_folha(world, clube).0 - financas::folha(world, &rf, clube).0;
         let p = Peneira { clube, candidatos };
         escolha_padrao(world, &p)
             .into_iter()
+            .take(cabem)
             .filter_map(|i| p.candidatos.get(usize::from(i)))
+            // na ordem da escolha, para no primeiro que estoura a folha
+            .take_while(|c| {
+                let salario = rf.salario(financas::forca(world, &c.jogador))
+                    * i64::from(rf.salario_junior_bps)
+                    / 10_000;
+                folga -= salario;
+                folga >= 0
+            })
             .map(|c| criar(clube, c))
             .collect()
     });
