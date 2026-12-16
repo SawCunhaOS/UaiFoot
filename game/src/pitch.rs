@@ -102,6 +102,69 @@ fn dir(side: usize) -> f32 {
     if side == 0 { 1.0 } else { -1.0 }
 }
 
+/// Como uma tela espalha a formacao no campo, em %: `x` e a faixa (0 = a
+/// esquerda de quem ataca), `y` a profundidade (0 = o proprio gol). A grade
+/// do pack (`row` 0 junto ao gol, `col` 0 a esquerda) vira linhas e
+/// corredores igualmente espacados entre os limites.
+#[derive(Clone, Copy, Debug)]
+pub struct Spread {
+    /// Profundidade do goleiro.
+    pub keeper: f32,
+    /// Profundidade da linha 0 e da ultima linha da grade.
+    pub rows: (f32, f32),
+    /// Faixa da coluna 0 e da ultima coluna.
+    pub lanes: (f32, f32),
+}
+
+/// Campo em pe da Tatica e da substituicao, como o `pitch_v` do prototipo
+/// (`gerador/screens.py`, tela 08): goleiro a 0,9 da altura, defesa perto de
+/// 0,73, ataque a 0,2 e pontas a 0,15/0,85. Corredores de 17,5%: dois nomes
+/// vizinhos (80 px) cabem lado a lado no campo de 470 px.
+pub const TACTICS: Spread = Spread {
+    keeper: 10.0,
+    rows: (14.0, 80.0),
+    lanes: (15.0, 85.0),
+};
+
+/// Campo deitado ao vivo, cada time no seu bloco, como o `live_base` do
+/// prototipo (tela 26): goleiro a 0,06, defesa perto de 0,2, ataque perto de
+/// 0,62 e corredores entre 0,2 e 0,8.
+pub const LIVE: Spread = Spread {
+    keeper: 5.0,
+    rows: (12.0, 64.0),
+    lanes: (20.0, 80.0),
+};
+
+impl Spread {
+    /// `(faixa, profundidade)` da celula `(row, col)` numa grade `(linhas,
+    /// colunas)`; `None` e o gol.
+    pub fn spot(&self, cell: Option<(u8, u8)>, grid: (u8, u8)) -> Vec2 {
+        match cell {
+            Some((r, c)) => self.at(f32::from(r), f32::from(c), grid),
+            None => Vec2::new(50.0, self.keeper),
+        }
+    }
+
+    /// Como [`Spread::spot`], com linha e coluna fracionarias.
+    fn at(&self, row: f32, col: f32, grid: (u8, u8)) -> Vec2 {
+        let t = |i: f32, n: u8, (a, b): (f32, f32)| {
+            if n <= 1 {
+                (a + b) / 2.0
+            } else {
+                a + i.min(f32::from(n - 1)) * (b - a) / f32::from(n - 1)
+            }
+        };
+        Vec2::new(t(col, grid.1, self.lanes), t(row, grid.0, self.rows))
+    }
+}
+
+/// Altura sobre largura do campo ao vivo do prototipo (720 x 410 px).
+pub const ASPECT: f32 = 410.0 / 720.0;
+
+/// Distancia minima entre dois discos do mesmo time, em % da largura: 4% de
+/// 720 px = 29 px, acima do disco de 26 px.
+const GAP: f32 = 4.0;
+
 /// A grande area: `d` ate 15, `y` entre 22 e 78 (como desenhada na tela).
 const AREA_D: f32 = 15.0;
 
@@ -227,12 +290,12 @@ impl Pitch {
         }
     }
 
-    /// O lugar de base do disco: a celula, a profundidade da linha mais a postura.
+    /// O lugar de base do disco: a celula espalhada por [`LIVE`], mais a postura.
     fn place(&mut self, side: usize, i: usize, cell: Option<(u8, u8)>, pos: &str) {
         let (rows, cols) = (f32::from(self.grid.0), f32::from(self.grid.1));
         let role = self.role[side][i];
-        let (d, y) = if role == Role::Gk {
-            (5.0, 50.0)
+        let v = if role == Role::Gk {
+            LIVE.spot(None, self.grid)
         } else {
             // sem celula: a linha do setor e o corredor da posicao
             let (row, col) = cell.map_or_else(
@@ -247,12 +310,12 @@ impl Pitch {
                 },
                 |(r, c)| (f32::from(r), f32::from(c)),
             );
-            (
-                14.0 + row * 45.0 / (rows - 1.0) + self.posture[side],
-                (col + 0.5) / cols * 100.0,
-            )
+            let v = LIVE.at(row, col, self.grid);
+            Vec2::new(v.x, v.y + self.posture[side])
         };
-        self.shape[side][i] = Vec2::new(depth(side, d), if side == 0 { y } else { 100.0 - y });
+        // a esquerda de quem ataca para a direita e o alto da tela
+        let lane = if side == 0 { v.x } else { 100.0 - v.x };
+        self.shape[side][i] = Vec2::new(depth(side, v.y), lane);
     }
 
     pub fn is_keeper(&self, s: Slot) -> bool {
@@ -699,20 +762,22 @@ impl Pitch {
         }
     }
 
-    /// Anti-sobreposicao: discos do mesmo time a menos de 3,5% se afastam.
+    /// Anti-sobreposicao: discos do mesmo time a menos de [`GAP`] se afastam.
+    /// A distancia e medida em px do campo de referencia ([`ASPECT`]): 1% da
+    /// altura vale menos que 1% da largura.
     fn separate(&mut self) {
-        const MIN: f32 = 3.5;
+        let scale = Vec2::new(1.0, ASPECT);
         for side in 0..2 {
             let n = self.pos[side].len();
             for a in 0..n {
                 for b in a + 1..n {
-                    let delta = self.pos[side][b] - self.pos[side][a];
+                    let delta = (self.pos[side][b] - self.pos[side][a]) * scale;
                     let dist = delta.length();
-                    if dist >= MIN {
+                    if dist >= GAP {
                         continue;
                     }
                     let away = if dist > 1e-3 { delta / dist } else { Vec2::Y };
-                    let push = away * (MIN - dist) * 0.5;
+                    let push = away * (GAP - dist) * 0.5 / scale;
                     // o portador manda: so o outro sai
                     if (side, a) == self.carrier {
                         self.pos[side][b] += push * 2.0;
@@ -851,13 +916,13 @@ mod tests {
         let p = Pitch::new([team(100, &F433), team(200, &F442)], (6, 5));
         // mandante: LD embaixo (direita de quem ataca para a direita), na defesa
         let ld = p.shape[0][slot(&p, 103).1];
-        assert!(ld.y > 80.0 && ld.x < 30.0, "{ld:?}");
+        assert!(ld.y >= 79.0 && ld.x < 30.0, "{ld:?}");
         // o CA do 4-3-3 no centro, a frente do meio
         let ca = p.shape[0][slot(&p, 110).1];
         assert!((ca.y - 50.0).abs() < 1.0 && ca.x > 55.0, "{ca:?}");
         // visitante espelhado: o LD dele fica em cima, perto do gol da direita
         let ld2 = p.shape[1][slot(&p, 203).1];
-        assert!(ld2.y < 20.0 && ld2.x > 70.0, "{ld2:?}");
+        assert!(ld2.y <= 21.0 && ld2.x > 70.0, "{ld2:?}");
         // 4-4-2: dois centroavantes fora do corredor central
         for id in [209, 210] {
             let y = p.shape[1][slot(&p, id).1].y;
@@ -877,7 +942,7 @@ mod tests {
         p.set_team(0, &team(100, &F442), 0.0);
         // o 105 era VOL no 4-3-3 e virou ALA esquerdo
         let depois = p.shape[0][slot(&p, 105).1];
-        assert!(depois.y < 20.0 && antes.y > 40.0, "{antes:?} -> {depois:?}");
+        assert!(depois.y <= 21.0 && antes.y > 40.0, "{antes:?} -> {depois:?}");
         assert_eq!(p.role[0][slot(&p, 105).1], Role::Back);
     }
 
@@ -1019,5 +1084,120 @@ mod tests {
         t[5].id = 299;
         p.set_team(1, &t, 0.0);
         assert_eq!(slot(&p, 299), s);
+    }
+
+    /// Cada formacao do pack de exemplo, como a grade a ve: `(posicao,
+    /// (row, col))` dos 10 de linha, mais o tamanho da grade.
+    fn pack_formations() -> Vec<(String, Vec<(String, (u8, u8))>, (u8, u8))> {
+        let c = crate::career::Career::new(1, "campo").unwrap();
+        let w = &c.session.sim_state().world;
+        let mut out = Vec::new();
+        for rs in w.regras.values() {
+            let t = &rs.tatica;
+            let grid = (t.grade.len() as u8, t.grade[0].len() as u8);
+            for f in &t.formacoes {
+                let cells = f
+                    .celulas
+                    .iter()
+                    .map(|c| {
+                        let pos = t.grade[usize::from(c.row)][usize::from(c.col)];
+                        (format!("{pos:?}").to_uppercase(), (c.row, c.col))
+                    })
+                    .collect();
+                out.push((f.id.0.clone(), cells, grid));
+            }
+        }
+        assert!(out.len() >= 8, "o pack de exemplo tem 8 formacoes");
+        out
+    }
+
+    /// Na Tatica (campo em pe, 470 x 680 px como no prototipo) cada funcao cai
+    /// no lado e na linha certos, e nenhuma camisa com nome (80 x 62 px) cobre
+    /// outra; ao vivo (720 x 410 px) os discos de 26 px nao se tocam e cada
+    /// lado fica espelhado.
+    #[test]
+    fn cada_funcao_no_lugar_certo_em_toda_formacao_do_pack() {
+        for (id, cells, grid) in pack_formations() {
+            // Tatica: x = faixa, y = 100 - profundidade (o proprio gol embaixo)
+            let mut spots = vec![("GOL".to_owned(), TACTICS.spot(None, grid))];
+            spots.extend(
+                cells
+                    .iter()
+                    .map(|(p, c)| (p.clone(), TACTICS.spot(Some(*c), grid))),
+            );
+            let depth_of = |set: &[&str]| -> Vec<f32> {
+                spots
+                    .iter()
+                    .filter(|(p, _)| set.contains(&p.as_str()))
+                    .map(|(_, v)| v.y)
+                    .collect()
+            };
+            for (p, v) in &spots {
+                match p.as_str() {
+                    "LE" | "PE" => assert!(v.x < 30.0, "{id}: {p} fora da esquerda {v:?}"),
+                    "LD" | "PD" => assert!(v.x > 70.0, "{id}: {p} fora da direita {v:?}"),
+                    "ALA" => assert!((v.x - 50.0).abs() > 30.0, "{id}: ALA no meio {v:?}"),
+                    "GOL" | "ZAG" | "VOL" | "MEI" | "CA" => {
+                        assert!((v.x - 50.0).abs() < 25.0, "{id}: {p} no corredor {v:?}")
+                    }
+                    _ => {}
+                }
+            }
+            // linhas: goleiro < defesa < volante/meio < ataque
+            let max = |v: Vec<f32>| v.into_iter().fold(f32::MIN, f32::max);
+            let min = |v: Vec<f32>| v.into_iter().fold(f32::MAX, f32::min);
+            let gk = depth_of(&["GOL"])[0];
+            let def = depth_of(&["ZAG", "LE", "LD"]);
+            let mid = depth_of(&["VOL", "MC", "MEI"]);
+            let att = depth_of(&["CA", "SA", "PE", "PD"]);
+            assert!(gk < min(def.clone()), "{id}: goleiro a frente da defesa");
+            if !mid.is_empty() {
+                assert!(max(def) < min(mid.clone()), "{id}: defesa a frente do meio");
+                assert!(min(att) > min(mid), "{id}: ataque atras do meio");
+            }
+            for (i, (pa, a)) in spots.iter().enumerate() {
+                for (pb, b) in &spots[i + 1..] {
+                    let (dx, dy) = ((a.x - b.x).abs() * 4.7, (a.y - b.y).abs() * 6.8);
+                    assert!(
+                        dx >= 80.0 || dy >= 62.0,
+                        "{id}: {pa} e {pb} se cobrem ({dx:.0} x {dy:.0} px)"
+                    );
+                }
+            }
+
+            // ao vivo: o mandante ataca para a direita, o visitante espelhado
+            let p = Pitch::new(
+                [team(100, &as_ref(&cells)), team(200, &as_ref(&cells))],
+                grid,
+            );
+            for side in 0..2 {
+                for (i, v) in p.shape[side].iter().enumerate() {
+                    let pos = cells
+                        .iter()
+                        .zip(1..)
+                        .find(|(_, k)| p.ids[side][i] == side as u32 * 100 + 100 + k)
+                        .map_or("GOL", |((pos, _), _)| pos.as_str());
+                    // a esquerda de quem ataca: em cima no mandante, embaixo no visitante
+                    let top = v.y < 50.0;
+                    match pos {
+                        "LE" | "PE" => assert_eq!(top, side == 0, "{id}: {pos} lado {side}"),
+                        "LD" | "PD" => assert_eq!(top, side == 1, "{id}: {pos} lado {side}"),
+                        _ => {}
+                    }
+                    // o goleiro fica na propria area
+                    if pos == "GOL" {
+                        assert!(Pitch::d_of(side, *v) < AREA_D, "{id}: goleiro fora da area");
+                    }
+                    for w in &p.shape[side][i + 1..] {
+                        let px = ((*v - *w) * Vec2::new(1.0, ASPECT)).length() * 7.2;
+                        assert!(px >= 28.0, "{id}: discos a {px:.0} px");
+                    }
+                }
+            }
+        }
+    }
+
+    fn as_ref(cells: &[(String, (u8, u8))]) -> Vec<(&str, (u8, u8))> {
+        cells.iter().map(|(p, c)| (p.as_str(), *c)).collect()
     }
 }
