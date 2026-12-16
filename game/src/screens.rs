@@ -142,7 +142,7 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
             t.spawn(col(4)).with_children(|t| {
                 body(t, f, msg.clone());
                 if error {
-                    label(t, f, "Clique para fechar");
+                    label(t, f, tr!("Clique para fechar"));
                 }
             });
         });
@@ -240,8 +240,8 @@ fn ovr_color(v: u8) -> Color {
 /// A faixa de [`tone`] em palavra, para nao depender so da cor (NFR-5).
 fn tone_word(v: u8) -> &'static str {
     match v {
-        0..=34 => "crítica",
-        35..=54 => "atenção",
+        0..=34 => tr!("crítica"),
+        35..=54 => tr!("atenção"),
         _ => "boa",
     }
 }
@@ -257,9 +257,9 @@ fn tone(v: u8) -> Color {
 /// Nome de tela de uma caracteristica do pack (`PegadorDePenalti`).
 pub fn trait_name(id: &str) -> String {
     match id {
-        "PegadorDePenalti" => "Pegador de pênalti".into(),
-        "CobradorDeFalta" => "Cobrador de falta".into(),
-        "Lider" => "Líder".into(),
+        "PegadorDePenalti" => tr!("Pegador de pênalti").into(),
+        "CobradorDeFalta" => tr!("Cobrador de falta").into(),
+        "Lider" => tr!("Líder").into(),
         _ => {
             // CamelCase -> "Camel case"
             let mut out = String::new();
@@ -496,23 +496,23 @@ fn bottom_bar(p: P, g: &Game, f: &Fonts) {
     let mut items: Vec<(&str, &str, Action, bool)> = vec![if has_club {
         (
             "☖",
-            "Início",
+            tr!("Início"),
             Action::Go(Screen::Hub),
             g.screen == Screen::Hub,
         )
     } else {
         let on = g.screen == Screen::Offers;
-        ("☖", "Propostas", Action::Go(Screen::Offers), on)
+        ("☖", tr!("Propostas"), Action::Go(Screen::Offers), on)
     }];
     let on = g.screen == Screen::Inbox;
-    items.push(("✉", "Caixa", Action::Go(Screen::Inbox), on));
+    items.push(("✉", tr!("Caixa"), Action::Go(Screen::Inbox), on));
     if has_club {
         let on = g.screen == Screen::Squad;
-        items.push(("⚇", "Elenco", Action::Go(Screen::Squad), on));
+        items.push(("⚇", tr!("Elenco"), Action::Go(Screen::Squad), on));
         let on = g.screen == Screen::Table;
-        items.push(("♛", "Tabelas", Action::Go(Screen::Table), on));
+        items.push(("♛", tr!("Tabelas"), Action::Go(Screen::Table), on));
     }
-    items.push(("☰", "Menu", Action::Menu, g.menu));
+    items.push(("☰", tr!("Menu"), Action::Menu, g.menu));
     p.spawn((
         Node {
             width: Val::Percent(100.0),
@@ -526,7 +526,7 @@ fn bottom_bar(p: P, g: &Game, f: &Fonts) {
     .with_children(|p| {
         for (icon, name, action, on) in items {
             let color = if on { ui::ACCENT() } else { ui::MUTED() };
-            let badge = name == "Caixa" && pending > 0;
+            let badge = matches!(action, Action::Go(Screen::Inbox)) && pending > 0;
             let mut e = p.spawn((
                 Node {
                     flex_grow: 1.0,
@@ -697,7 +697,7 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
         })
         .with_children(|p| {
             if rail(g) {
-                txt(p, &f.mono, 20.0, ui::ACCENT(), "UF");
+                txt(p, &f.mono, 20.0, ui::ACCENT(), tr!("UF"));
                 return;
             }
             p.spawn(row(6)).with_children(|p| {
@@ -705,16 +705,16 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
                 txt(p, &f.mono, 20.0, ui::ACCENT(), "1.0");
             });
             let year = c.date().rsplit('/').next().unwrap_or_default().to_owned();
-            label(p, f, format!("Temporada {year}"));
+            label(p, f, trf!("Temporada {}", year));
         });
         let k = Some;
-        group(p, g, f, "PRINCIPAL");
+        group(p, g, f, tr!("PRINCIPAL"));
         if has_club {
             nav(
                 p,
                 g,
                 f,
-                ("☖", "Início"),
+                ("☖", tr!("Início")),
                 Screen::Hub,
                 k(KeyCode::KeyH),
                 "H",
@@ -725,7 +725,7 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
                 p,
                 g,
                 f,
-                ("☖", "Propostas"),
+                ("☖", tr!("Propostas")),
                 Screen::Offers,
                 k(KeyCode::KeyH),
                 "H",
@@ -736,7 +736,7 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
             p,
             g,
             f,
-            ("✉", "Caixa de entrada"),
+            ("✉", tr!("Caixa de entrada")),
             Screen::Inbox,
             k(KeyCode::KeyI),
             "I",
@@ -747,18 +747,18 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
                 p,
                 g,
                 f,
-                ("▦", "Calendário"),
+                ("▦", tr!("Calendário")),
                 Screen::Calendar,
                 k(KeyCode::KeyC),
                 "C",
                 0,
             );
-            group(p, g, f, "TIME");
+            group(p, g, f, tr!("TIME"));
             nav(
                 p,
                 g,
                 f,
-                ("⚇", "Elenco"),
+                ("⚇", tr!("Elenco")),
                 Screen::Squad,
                 k(KeyCode::KeyE),
                 "E",
@@ -768,7 +768,7 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
                 p,
                 g,
                 f,
-                ("◫", "Tática"),
+                ("◫", tr!("Tática")),
                 Screen::Tactics,
                 k(KeyCode::KeyA),
                 "A",
@@ -778,7 +778,7 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
                 p,
                 g,
                 f,
-                ("⚽", "Partidas"),
+                ("⚽", tr!("Partidas")),
                 Screen::Matches,
                 k(KeyCode::KeyP),
                 "P",
@@ -788,7 +788,7 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
                 p,
                 g,
                 f,
-                ("⚡", "Treinos & Base"),
+                ("⚡", tr!("Treinos & Base")),
                 Screen::Training,
                 k(KeyCode::KeyR),
                 "R",
@@ -798,7 +798,7 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
                 p,
                 g,
                 f,
-                ("⛃", "Finanças"),
+                ("⛃", tr!("Finanças")),
                 Screen::Finance,
                 k(KeyCode::KeyF),
                 "F",
@@ -808,7 +808,7 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
                 p,
                 g,
                 f,
-                ("♖", "Meu clube"),
+                ("♖", tr!("Meu clube")),
                 Screen::MeuClube,
                 k(KeyCode::KeyM),
                 "M",
@@ -818,18 +818,18 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
                 p,
                 g,
                 f,
-                ("⮂", "Contratações"),
+                ("⮂", tr!("Contratações")),
                 Screen::Contratacoes,
                 k(KeyCode::KeyJ),
                 "J",
                 mercado::decisoes(c),
             );
-            group(p, g, f, "MUNDO");
+            group(p, g, f, tr!("MUNDO"));
             nav(
                 p,
                 g,
                 f,
-                ("♜", "Clubes"),
+                ("♜", tr!("Clubes")),
                 Screen::Clubs,
                 k(KeyCode::KeyB),
                 "B",
@@ -839,7 +839,7 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
                 p,
                 g,
                 f,
-                ("▤", "Feed"),
+                ("▤", tr!("Feed")),
                 Screen::Feed,
                 k(KeyCode::KeyN),
                 "N",
@@ -849,31 +849,31 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
                 p,
                 g,
                 f,
-                ("♛", "Competições"),
+                ("♛", tr!("Competições")),
                 Screen::Table,
                 k(KeyCode::KeyT),
                 "T",
                 0,
             );
         } else {
-            group(p, g, f, "MUNDO");
+            group(p, g, f, tr!("MUNDO"));
         }
         nav(
             p,
             g,
             f,
-            ("♟", "Técnicos"),
+            ("♟", tr!("Técnicos")),
             Screen::Coaches,
             k(KeyCode::KeyO),
             "O",
             0,
         );
-        group(p, g, f, "GESTÃO");
+        group(p, g, f, tr!("GESTÃO"));
         nav(
             p,
             g,
             f,
-            ("★", "Seleção"),
+            ("★", tr!("Seleção")),
             Screen::National,
             k(KeyCode::KeyL),
             "L",
@@ -883,18 +883,18 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
             p,
             g,
             f,
-            ("⬈", "Carreira"),
+            ("⬈", tr!("Carreira")),
             Screen::Career,
             k(KeyCode::KeyK),
             "K",
             0,
         );
-        group(p, g, f, "SISTEMA");
+        group(p, g, f, tr!("SISTEMA"));
         nav(
             p,
             g,
             f,
-            ("⛁", "Saves"),
+            ("⛁", tr!("Saves")),
             Screen::Saves,
             k(KeyCode::KeyV),
             "V",
@@ -904,7 +904,7 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
             p,
             g,
             f,
-            ("☰", "Configurações"),
+            ("☰", tr!("Configurações")),
             Screen::Settings,
             k(KeyCode::KeyG),
             "G",
@@ -916,9 +916,15 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
         });
         // no trilho os rotulos encolhem e o atalho fica sem a dica
         let (kind, save, exit, f5, esc) = if rail(g) {
-            (Kind::Chip, "Salvar", "Sair", "", "")
+            (Kind::Chip, tr!("Salvar"), tr!("Sair"), "", "")
         } else {
-            (Kind::Ghost, "Salvar", "Salvar e sair", "F5", "Esc")
+            (
+                Kind::Ghost,
+                tr!("Salvar"),
+                tr!("Salvar e sair"),
+                "F5",
+                tr!("Esc"),
+            )
         };
         button(p, f, kind, save, Action::Save, Some((KeyCode::F5, f5)));
         button(
@@ -954,7 +960,7 @@ fn topbar(p: P, g: &Game, f: &Fonts) {
             if !g.history.is_empty() {
                 let bs = Some((KeyCode::Backspace, ""));
                 // janela estreita: so a seta, para o topo caber
-                let t = if g.compact { "‹" } else { "‹ Voltar" };
+                let t = if g.compact { "‹" } else { tr!("‹ Voltar") };
                 button(p, f, Kind::Ghost, t, Action::Back, bs);
             }
             if let Some(club) = &home.club {
@@ -964,7 +970,7 @@ fn topbar(p: P, g: &Game, f: &Fonts) {
                 let name = home
                     .club
                     .as_ref()
-                    .map_or("Sem clube".into(), |c| c.name.clone());
+                    .map_or(tr!("Sem clube").into(), |c| c.name.clone());
                 strong(p, f, name);
                 txt(p, &f.mono, 12.0, ui::MUTED(), c.date());
             });
@@ -980,46 +986,60 @@ fn topbar(p: P, g: &Game, f: &Fonts) {
                     BackgroundColor(ui::BG()),
                 ))
                 .with_children(|p| {
-                    label(p, f, "Próximo:");
-                    let side = if m.home { "Casa" } else { "Fora" };
+                    label(p, f, tr!("Próximo:"));
+                    let side = if m.home { tr!("Casa") } else { tr!("Fora") };
                     let when = short_date(&m.date);
-                    strong(p, f, format!("{side} vs {} ({when})", m.opponent.name));
+                    strong(p, f, trf!("{} vs {} ({})", side, m.opponent.name, when));
                 });
             }
         });
         p.spawn(row(10)).with_children(|p| {
-            let space = Some((KeyCode::Space, "Espaço"));
+            let space = Some((KeyCode::Space, tr!("Espaço")));
             if blocking > 0 && g.screen != Screen::Inbox {
-                let t = format!("Decisões pendentes ({blocking})");
+                let t = trf!("Decisões pendentes ({})", blocking);
                 button(p, f, Kind::Warn, &t, Action::Go(Screen::Inbox), space);
             } else if g.screen == Screen::PreMatch {
                 button(
                     p,
                     f,
                     Kind::Primary,
-                    "Apito inicial",
+                    tr!("Apito inicial"),
                     Action::StartMatch,
                     space,
                 );
             } else if c.pre_match().is_some() {
                 let go = Action::Go(Screen::PreMatch);
-                button(p, f, Kind::Primary, "Ir para o jogo", go, space);
+                button(p, f, Kind::Primary, tr!("Ir para o jogo"), go, space);
             } else if g.screen == Screen::SeasonEnd {
                 button(
                     p,
                     f,
                     Kind::Primary,
-                    "Próxima temporada",
+                    tr!("Próxima temporada"),
                     Action::AfterSeason,
                     space,
                 );
             } else if g.auto {
-                button(p, f, Kind::Secondary, "Parar", Action::ToggleAdvance, space);
+                button(
+                    p,
+                    f,
+                    Kind::Secondary,
+                    tr!("Parar"),
+                    Action::ToggleAdvance,
+                    space,
+                );
             } else if !c.must_choose_offer() && c.offers().free_clubs.is_empty() {
                 // modo livre: a escolha so vale no dia zero, entao nada de avancar antes
                 let d = Some((KeyCode::KeyD, "D"));
-                button(p, f, Kind::Secondary, "+1 dia", Action::StepDay, d);
-                button(p, f, Kind::Primary, "Avançar", Action::ToggleAdvance, space);
+                button(p, f, Kind::Secondary, tr!("+1 dia"), Action::StepDay, d);
+                button(
+                    p,
+                    f,
+                    Kind::Primary,
+                    tr!("Avançar"),
+                    Action::ToggleAdvance,
+                    space,
+                );
             }
             let help = Some((KeyCode::Slash, ""));
             button(p, f, Kind::Chip, "?", Action::Help, help);
@@ -1033,7 +1053,7 @@ fn ticker(p: P, g: &Game, f: &Fonts) {
         .into_iter()
         .next()
         .map(|(d, tag, t)| format!("{d} · [{tag}] {t}"))
-        .unwrap_or_else(|| "O mundo segue: avance para ver o que acontece.".into());
+        .unwrap_or_else(|| tr!("O mundo segue: avance para ver o que acontece.").into());
     p.spawn((
         Node {
             width: Val::Percent(100.0),
@@ -1045,7 +1065,7 @@ fn ticker(p: P, g: &Game, f: &Fonts) {
         BorderColor::all(ui::BORDER()),
     ))
     .with_children(|p| {
-        pill(p, f, "AO VIVO", ui::ACCENT());
+        pill(p, f, tr!("AO VIVO"), ui::ACCENT());
         txt(p, &f.regular, 13.0, ui::MUTED(), line);
     });
 }
@@ -1055,91 +1075,112 @@ fn ticker(p: P, g: &Game, f: &Fonts) {
 /// frentes vierem a emitir) aparece com um texto generico, nunca some.
 fn world_event(kind: &str, subjects: &[String]) -> Option<(&'static str, String)> {
     let club = subjects.first().map_or("clube", String::as_str);
-    let who = || subjects.get(1).map_or("Um jogador", String::as_str);
+    let who = || subjects.get(1).map_or(tr!("Um jogador"), String::as_str);
     let coach = || {
         subjects
             .get(1)
             .filter(|n| !n.is_empty())
-            .map_or("o treinador".to_owned(), |n| n.clone())
+            .map_or(tr!("o treinador").to_owned(), |n| n.clone())
     };
     let pair = || match subjects {
         [a, b, ..] => format!("{a} x {b}"),
-        _ => "O jogo".into(),
+        _ => tr!("O jogo").into(),
     };
     Some(match kind {
-        "partidaNaoRealizada" => ("Jogo", format!("{} não aconteceu.", pair())),
-        "vitoriaPorWo" => ("Jogo", format!("{} termina em W.O.", pair())),
-        "tecnicoDemitido" => ("Técnicos", format!("{club} demite {}.", coach())),
+        "partidaNaoRealizada" => (tr!("Jogo"), trf!("{} não aconteceu.", pair())),
+        "vitoriaPorWo" => (tr!("Jogo"), trf!("{} termina em W.O.", pair())),
+        "tecnicoDemitido" => (tr!("Técnicos"), trf!("{} demite {}.", club, coach())),
         "tecnicoContratado" => (
-            "Técnicos",
-            format!("{club} anuncia {} como técnico.", coach()),
+            tr!("Técnicos"),
+            trf!("{} anuncia {} como técnico.", club, coach()),
         ),
         "ultimatoDado" => (
-            "Técnicos",
-            format!("Diretoria do {club} dá ultimato ao treinador."),
+            tr!("Técnicos"),
+            trf!("Diretoria do {} dá ultimato ao treinador.", club),
         ),
         "reuniaoDeAlerta" => (
-            "Técnicos",
-            format!("Diretoria do {club} chama o treinador para uma conversa."),
+            tr!("Técnicos"),
+            trf!("Diretoria do {} chama o treinador para uma conversa.", club),
         ),
         "sondagensNoUltimato" => (
-            "Técnicos",
-            format!("{club} já sonda outros treinadores no mercado."),
+            tr!("Técnicos"),
+            trf!("{} já sonda outros treinadores no mercado.", club),
         ),
         "protestoDaTorcida" => (
-            "Torcida",
-            format!("Torcida do {club} protesta contra o time."),
+            tr!("Torcida"),
+            trf!("Torcida do {} protesta contra o time.", club),
         ),
-        "conviteDeSelecao" => ("Seleção", format!("{club} convida um treinador.")),
-        "janelaDeConvocacao" => ("Seleção", format!("{club}: abriu a janela de convocação.")),
-        "recordeDeGoleada" => ("Recorde", format!("{club} aplica goleada histórica.")),
+        "conviteDeSelecao" => (tr!("Seleção"), trf!("{} convida um treinador.", club)),
+        "janelaDeConvocacao" => (
+            tr!("Seleção"),
+            trf!("{}: abriu a janela de convocação.", club),
+        ),
+        "recordeDeGoleada" => (tr!("Recorde"), trf!("{} aplica goleada histórica.", club)),
         "recordeDeArtilheiro" => (
-            "Recorde",
-            format!("{} vira o artilheiro histórico do {club}.", who()),
+            tr!("Recorde"),
+            trf!("{} vira o artilheiro histórico do {}.", who(), club),
         ),
         "recordeDeInvencibilidade" => (
-            "Recorde",
-            format!("{club} bate o recorde de invencibilidade."),
+            tr!("Recorde"),
+            trf!("{} bate o recorde de invencibilidade.", club),
         ),
-        "classicoDisputado" => ("Clássico", format!("Clássico encerrado: {}.", pair())),
+        "classicoDisputado" => (tr!("Clássico"), trf!("Clássico encerrado: {}.", pair())),
         "premioConcedido" => (
-            "Prêmios",
-            format!(
-                "{club} leva o prêmio de {}.",
+            tr!("Prêmios"),
+            trf!(
+                "{} leva o prêmio de {}.",
+                club,
                 premio_nome(subjects.get(1).map_or("", String::as_str))
             ),
         ),
-        "craqueConquistado" => ("Prêmios", format!("{club} conquista o título de Craque.")),
-        "mercado" => return mercado::feed_text(subjects),
-        "estadioAlugado" => ("Estádio", format!("Estádio do {club} recebe um show.")),
-        "propostaPatrocinio" => ("Patrocínio", format!("Marca faz proposta ao {club}.")),
-        "metaDePatrocinio" => ("Patrocínio", format!("{club} bate a meta e ganha bônus.")),
-        "patrocinioEncerrado" => ("Patrocínio", format!("Patrocínio do {club} chega ao fim.")),
-        "viradaDeTemporada" => (
-            "Temporada",
-            "Temporada encerrada. Bola rolando em um novo ciclo.".into(),
+        "craqueConquistado" => (
+            tr!("Prêmios"),
+            trf!("{} conquista o título de Craque.", club),
         ),
-        "mesIniciado" => ("Calendário", "Começa um novo mês.".into()),
-        "jogadorLesionado" => ("Lesão", format!("{} se machuca ({club}).", who())),
-        "lesaoEmTreino" => ("Lesão", format!("{} se lesiona no treino ({club}).", who())),
-        "cartaoVermelho" => ("Expulsão", format!("{} é expulso ({club}).", who())),
-        "relatorioFinanceiro" => ("Finanças", format!("Balanço do mês do {club} fechado.")),
-        "salariosAtrasados" => ("Finanças", format!("{club} atrasa os salários.")),
+        "mercado" => return mercado::feed_text(subjects),
+        "estadioAlugado" => (tr!("Estádio"), trf!("Estádio do {} recebe um show.", club)),
+        "propostaPatrocinio" => (tr!("Patrocínio"), trf!("Marca faz proposta ao {}.", club)),
+        "metaDePatrocinio" => (
+            tr!("Patrocínio"),
+            trf!("{} bate a meta e ganha bônus.", club),
+        ),
+        "patrocinioEncerrado" => (
+            tr!("Patrocínio"),
+            trf!("Patrocínio do {} chega ao fim.", club),
+        ),
+        "viradaDeTemporada" => (
+            tr!("Temporada"),
+            tr!("Temporada encerrada. Bola rolando em um novo ciclo.").into(),
+        ),
+        "mesIniciado" => (tr!("Calendário"), tr!("Começa um novo mês.").into()),
+        "jogadorLesionado" => (tr!("Lesão"), trf!("{} se machuca ({}).", who(), club)),
+        "lesaoEmTreino" => (
+            tr!("Lesão"),
+            trf!("{} se lesiona no treino ({}).", who(), club),
+        ),
+        "cartaoVermelho" => (tr!("Expulsão"), trf!("{} é expulso ({}).", who(), club)),
+        "relatorioFinanceiro" => (tr!("Finanças"), trf!("Balanço do mês do {} fechado.", club)),
+        "salariosAtrasados" => (tr!("Finanças"), trf!("{} atrasa os salários.", club)),
         "vendaForcada" => (
-            "Finanças",
-            format!(
-                "{club} é obrigado a vender {} para fechar as contas.",
+            tr!("Finanças"),
+            trf!(
+                "{} é obrigado a vender {} para fechar as contas.",
+                club,
                 who()
             ),
         ),
         // tipo novo (mercado, rumores...): texto generico com os envolvidos
         other => {
             let title = trait_name(other);
-            let mut t = title[..1].to_uppercase() + &title[1..];
+            let mut chars = title.chars();
+            let mut t: String = chars
+                .next()
+                .map(|c| c.to_uppercase().chain(chars).collect())
+                .unwrap_or_default();
             if !subjects.is_empty() {
                 t = format!("{t}: {}", subjects.join(", "));
             }
-            ("Mundo", format!("{t}."))
+            (tr!("Mundo"), format!("{t}."))
         }
     })
 }
@@ -1147,15 +1188,15 @@ fn world_event(kind: &str, subjects: &[String]) -> Option<(&'static str, String)
 /// O nome de um tipo de premio (Story 14.3).
 fn premio_nome(chave: &str) -> &'static str {
     match chave {
-        "tecnicoDoMes" => "Técnico do Mês",
-        "tecnicoDoAno" => "Melhor Técnico",
-        "tecnicoRevelacao" => "Técnico Revelação",
-        "melhorClube" => "Melhor Clube",
-        "melhorPais" => "Melhor País",
-        "melhorDaPosicao" => "Melhor da Posição",
-        "bolaDeOuro" => "Bola de Ouro",
-        "artilheiro" => "Artilharia",
-        _ => "Prêmio",
+        "tecnicoDoMes" => tr!("Técnico do Mês"),
+        "tecnicoDoAno" => tr!("Melhor Técnico"),
+        "tecnicoRevelacao" => tr!("Técnico Revelação"),
+        "melhorClube" => tr!("Melhor Clube"),
+        "melhorPais" => tr!("Melhor País"),
+        "melhorDaPosicao" => tr!("Melhor da Posição"),
+        "bolaDeOuro" => tr!("Bola de Ouro"),
+        "artilheiro" => tr!("Artilharia"),
+        _ => tr!("Prêmio"),
     }
 }
 
@@ -1166,15 +1207,19 @@ pub fn day_log(c: &Career, day: uaifoot_engine::Date) -> crate::DayLog {
     let d = c.day_digest(day);
     let mut lines = Vec::new();
     for r in d.results.iter().take(MAX_RESULTS) {
-        let tag = if r.mine { "Seu jogo" } else { "Resultado" };
+        let tag = if r.mine {
+            tr!("Seu jogo")
+        } else {
+            tr!("Resultado")
+        };
         let t = format!("{} {} x {} {}", r.home, r.score[0], r.score[1], r.away);
         lines.push((tag, t));
     }
     if d.results.len() > MAX_RESULTS {
         let more = d.results.len() - MAX_RESULTS;
         lines.push((
-            "Resultado",
-            format!("e mais {more} jogo(s) nas suas competições"),
+            tr!("Resultado"),
+            trf!("e mais {} jogo(s) nas suas competições", more),
         ));
     }
     for e in &d.events {
@@ -1183,9 +1228,9 @@ pub fn day_log(c: &Career, day: uaifoot_engine::Date) -> crate::DayLog {
     for i in c.inbox().iter().filter(|i| i.created_on == d.date) {
         let (title, text) = inbox_text(c, i);
         let tag = if i.kind == InboxKindDto::Proposta {
-            "Proposta"
+            tr!("Proposta")
         } else {
-            "Caixa"
+            tr!("Caixa")
         };
         lines.push((tag, format!("{title}. {text}")));
     }
@@ -1226,9 +1271,9 @@ fn advancing_overlay(p: P, g: &Game, f: &Fonts, a: &crate::Advancing) {
         .with_children(|p| {
             p.spawn(spaced(12)).with_children(|p| {
                 let title = if a.closing.is_some() {
-                    "Avanço parado"
+                    tr!("Avanço parado")
                 } else {
-                    "Avançando…"
+                    tr!("Avançando…")
                 };
                 heading(p, f, title);
                 if let Some(c) = &g.career {
@@ -1236,21 +1281,26 @@ fn advancing_overlay(p: P, g: &Game, f: &Fonts, a: &crate::Advancing) {
                 }
             });
             if a.days.is_empty() {
-                label(p, f, "Simulando o dia…");
+                label(p, f, tr!("Simulando o dia…"));
             }
             for d in a.days.iter().rev().take(SHOWN) {
                 p.spawn(col(4)).with_children(|p| {
                     txt(p, &f.bold, 14.0, ui::MUTED(), d.date.clone());
                     if d.lines.is_empty() {
-                        label(p, f, "Dia tranquilo, nada de novo.");
+                        label(p, f, tr!("Dia tranquilo, nada de novo."));
                     }
                     for (tag, t) in &d.lines {
                         p.spawn(row(8)).with_children(|p| {
-                            let color = match *tag {
-                                "Seu jogo" | "Proposta" => ui::ACCENT(),
-                                "Lesão" | "Expulsão" | "Técnicos" => ui::DANGER(),
-                                "Caixa" => ui::WARN(),
-                                _ => ui::INFO(),
+                            // as tags ja vem traduzidas
+                            let is = |keys: &[&str]| keys.contains(tag);
+                            let color = if is(&[tr!("Seu jogo"), tr!("Proposta")]) {
+                                ui::ACCENT()
+                            } else if is(&[tr!("Lesão"), tr!("Expulsão"), tr!("Técnicos")]) {
+                                ui::DANGER()
+                            } else if is(&[tr!("Caixa")]) {
+                                ui::WARN()
+                            } else {
+                                ui::INFO()
                             };
                             pill(p, f, *tag, color);
                             txt(p, &f.regular, 14.0, ui::TEXT(), t.clone());
@@ -1264,11 +1314,18 @@ fn advancing_overlay(p: P, g: &Game, f: &Fonts, a: &crate::Advancing) {
             })
             .with_children(|p| {
                 if g.auto {
-                    let space = Some((KeyCode::Space, "Espaço"));
-                    button(p, f, Kind::Primary, "Parar", Action::ToggleAdvance, space);
+                    let space = Some((KeyCode::Space, tr!("Espaço")));
+                    button(
+                        p,
+                        f,
+                        Kind::Primary,
+                        tr!("Parar"),
+                        Action::ToggleAdvance,
+                        space,
+                    );
                 } else {
-                    let esc = Some((KeyCode::Escape, "Esc"));
-                    button(p, f, Kind::Secondary, "Fechar", Action::Dismiss, esc);
+                    let esc = Some((KeyCode::Escape, tr!("Esc")));
+                    button(p, f, Kind::Secondary, tr!("Fechar"), Action::Dismiss, esc);
                 }
             });
         });
@@ -1294,7 +1351,11 @@ fn world_feed(c: &Career) -> Vec<(String, &'static str, String)> {
         let d = c.day_digest(day);
         let others = d.results.iter().filter(|r| !r.mine).take(3);
         for r in d.results.iter().filter(|r| r.mine).chain(others) {
-            let tag = if r.mine { "Seu jogo" } else { "Resultado" };
+            let tag = if r.mine {
+                tr!("Seu jogo")
+            } else {
+                tr!("Resultado")
+            };
             let t = format!("{} {} x {} {}", r.home, r.score[0], r.score[1], r.away);
             out.push((d.date.clone(), short_date(&d.date), tag, t));
         }
@@ -1304,15 +1365,17 @@ fn world_feed(c: &Career) -> Vec<(String, &'static str, String)> {
 }
 
 /// Tipos que o filtro do feed oferece (um por vez).
-const FEED_TIPOS: [(EventKind, &str); 7] = [
-    (EventKind::Mercado, "Mercado"),
-    (EventKind::ClassicoDisputado, "Clássicos"),
-    (EventKind::CraqueDoJogoEleito, "Craque do jogo"),
-    (EventKind::TecnicoDemitido, "Demissões"),
-    (EventKind::TecnicoContratado, "Técnicos contratados"),
-    (EventKind::PremioConcedido, "Prêmios"),
-    (EventKind::RecordeDeGoleada, "Recordes"),
-];
+fn feed_tipos() -> [(EventKind, &'static str); 7] {
+    [
+        (EventKind::Mercado, tr!("Mercado")),
+        (EventKind::ClassicoDisputado, tr!("Clássicos")),
+        (EventKind::CraqueDoJogoEleito, tr!("Craque do jogo")),
+        (EventKind::TecnicoDemitido, tr!("Demissões")),
+        (EventKind::TecnicoContratado, tr!("Técnicos contratados")),
+        (EventKind::PremioConcedido, tr!("Prêmios")),
+        (EventKind::RecordeDeGoleada, tr!("Recordes")),
+    ]
+}
 
 const FEED_POR_PAGINA: usize = 40;
 
@@ -1330,11 +1393,11 @@ fn feed(p: P, g: &Game, f: &Fonts) {
         limit: FEED_POR_PAGINA,
     };
     let (itens, total) = uaifoot_engine::views::feed_page(w, &req);
-    title_mono(p, f, "Feed do mundo");
+    title_mono(p, f, tr!("Feed do mundo"));
     sized_card(p, card_node()).with_children(|p| {
         let items = [
-            (false, "Todos os clubes", !fl.meu_clube),
-            (true, "Meu clube", fl.meu_clube),
+            (false, tr!("Todos os clubes"), !fl.meu_clube),
+            (true, tr!("Meu clube"), fl.meu_clube),
         ];
         chips(p, f, &items, |v, _| {
             Action::Feed(crate::FeedFiltro {
@@ -1342,7 +1405,7 @@ fn feed(p: P, g: &Game, f: &Fonts) {
                 ..base
             })
         });
-        let comps: Vec<(Option<u32>, String)> = std::iter::once((None, "Todas".to_owned()))
+        let comps: Vec<(Option<u32>, String)> = std::iter::once((None, tr!("Todas").to_owned()))
             .chain(
                 c.my_tables()
                     .into_iter()
@@ -1359,9 +1422,9 @@ fn feed(p: P, g: &Game, f: &Fonts) {
                 ..base
             })
         });
-        let mut items = vec![(None, "Notícias", fl.tipo.is_none())];
+        let mut items = vec![(None, tr!("Notícias"), fl.tipo.is_none())];
         items.extend(
-            FEED_TIPOS
+            feed_tipos()
                 .iter()
                 .map(|(k, n)| (Some(*k), *n, fl.tipo == Some(*k))),
         );
@@ -1374,21 +1437,23 @@ fn feed(p: P, g: &Game, f: &Fonts) {
         label(
             p,
             f,
-            format!(
-                "{} evento(s) · {} a {ate}",
+            trf!(
+                "{} evento(s) · {} a {}",
                 total,
-                (req.offset + 1).min(total)
+                (req.offset + 1).min(total),
+                ate
             ),
         );
         if itens.is_empty() {
             label(
                 p,
                 f,
-                "Nada com esses filtros nesta temporada nem na anterior.",
+                tr!("Nada com esses filtros nesta temporada nem na anterior."),
             );
         }
         for e in &itens {
-            let (tag, t) = world_event(&e.kind, &e.subjects).unwrap_or(("Evento", e.kind.clone()));
+            let (tag, t) =
+                world_event(&e.kind, &e.subjects).unwrap_or((tr!("Evento"), e.kind.clone()));
             p.spawn(row(12)).with_children(|p| {
                 txt(p, &f.mono, 12.0, ui::MUTED(), short_date(&e.date));
                 pill(p, f, tag, ui::INFO());
@@ -1401,14 +1466,14 @@ fn feed(p: P, g: &Game, f: &Fonts) {
                     pagina: fl.pagina - 1,
                     ..fl
                 });
-                button(p, f, Kind::Chip, "Mais novos", a, None);
+                button(p, f, Kind::Chip, tr!("Mais novos"), a, None);
             }
             if ate < total {
                 let a = Action::Feed(crate::FeedFiltro {
                     pagina: fl.pagina + 1,
                     ..fl
                 });
-                button(p, f, Kind::Chip, "Mais antigos", a, None);
+                button(p, f, Kind::Chip, tr!("Mais antigos"), a, None);
             }
         });
     });
@@ -1425,7 +1490,7 @@ fn title(p: P, g: &Game, f: &Fonts) {
             ..col(14)
         })
         .with_children(|p| {
-            pill(p, f, "Motor em Rust · 100% offline", ui::WARN());
+            pill(p, f, tr!("Motor em Rust · 100% offline"), ui::WARN());
             p.spawn(row(14)).with_children(|p| {
                 txt(p, &f.mono, 64.0, ui::TEXT(), "UaiFoot");
                 txt(p, &f.mono, 64.0, ui::ACCENT(), "1.0");
@@ -1435,8 +1500,10 @@ fn title(p: P, g: &Game, f: &Fonts) {
                 &f.regular,
                 17.0,
                 ui::MUTED(),
-                "Futebol brasileiro em que o mundo vive sozinho. Você é o técnico: \
-                 comece de baixo e construa uma carreira de décadas.",
+                tr!(
+                    "Futebol brasileiro em que o mundo vive sozinho. Você é o técnico: \
+                 comece de baixo e construa uma carreira de décadas."
+                ),
             );
             p.spawn(Node {
                 height: px(8),
@@ -1447,7 +1514,7 @@ fn title(p: P, g: &Game, f: &Fonts) {
                 ..col(10)
             })
             .with_children(|p| {
-                let enter = Some((KeyCode::Enter, "Enter"));
+                let enter = Some((KeyCode::Enter, tr!("Enter")));
                 if g.has_save {
                     // story 16.1: o save mais recente, lido do `.meta`
                     if let Some(s) = crate::career::list_saves().first() {
@@ -1457,7 +1524,7 @@ fn title(p: P, g: &Game, f: &Fonts) {
                         p,
                         f,
                         Kind::Primary,
-                        "Continuar carreira",
+                        tr!("Continuar carreira"),
                         Action::Continue,
                         enter,
                     );
@@ -1466,7 +1533,7 @@ fn title(p: P, g: &Game, f: &Fonts) {
                         p,
                         f,
                         Kind::Secondary,
-                        "Novo jogo (assistente)",
+                        tr!("Novo jogo (assistente)"),
                         Action::NewGame,
                         n,
                     );
@@ -1475,26 +1542,26 @@ fn title(p: P, g: &Game, f: &Fonts) {
                         p,
                         f,
                         Kind::Primary,
-                        "Novo jogo (assistente)",
+                        tr!("Novo jogo (assistente)"),
                         Action::NewGame,
                         enter,
                     );
                 }
                 let l = Some((KeyCode::KeyL, "L"));
                 let go = Action::Go(Screen::Saves);
-                button(p, f, Kind::Secondary, "Carregar jogo", go, l);
+                button(p, f, Kind::Secondary, tr!("Carregar jogo"), go, l);
                 let e = Some((KeyCode::KeyE, "E"));
                 let ed = Action::Ed(crate::editor::Ed::Start);
-                button(p, f, Kind::Secondary, "Editor de packs", ed, e);
+                button(p, f, Kind::Secondary, tr!("Editor de packs"), ed, e);
                 // no navegador quem fecha e a aba
                 if !cfg!(target_arch = "wasm32") {
                     button(
                         p,
                         f,
                         Kind::Ghost,
-                        "Sair",
+                        tr!("Sair"),
                         Action::Quit,
-                        Some((KeyCode::Escape, "Esc")),
+                        Some((KeyCode::Escape, tr!("Esc"))),
                     );
                 }
             });
@@ -1506,7 +1573,7 @@ fn title(p: P, g: &Game, f: &Fonts) {
         label(
             p,
             f,
-            "Espaço (Avançar) · letras abrem as telas · Esc (Voltar)",
+            tr!("Espaço (Avançar) · letras abrem as telas · Esc (Voltar)"),
         );
     });
 }
@@ -1528,7 +1595,7 @@ fn continue_card(p: P, f: &Fonts, s: &crate::career::SaveSlot) {
                 label(
                     p,
                     f,
-                    format!("Temporada {} · {}{}", s.season, s.date, auto_tag(s)),
+                    trf!("Temporada {} · {}{}", s.season, s.date, auto_tag(s)),
                 );
             });
         });
@@ -1546,7 +1613,7 @@ pub fn save_crest(p: P, f: &Fonts, s: &crate::career::SaveSlot, size: f32) {
 
 /// ` · autosave` quando o último a gravar foi o autosave.
 pub fn auto_tag(s: &crate::career::SaveSlot) -> &'static str {
-    if s.auto { " · autosave" } else { "" }
+    if s.auto { tr!(" · autosave") } else { "" }
 }
 
 fn input_box(p: P, f: &Fonts, value: &str, focused: bool, field: Field) {
@@ -1580,73 +1647,95 @@ fn input_box_act(p: P, f: &Fonts, value: &str, focused: bool, action: Action) {
     });
 }
 
-const ATTRS: [&str; 6] = [
-    "Tática",
-    "Leitura de jogo",
-    "Motivação",
-    "Gestão de elenco",
-    "Desenvolvimento",
-    "Negociação",
-];
+fn attrs() -> [&'static str; 6] {
+    [
+        tr!("Tática"),
+        tr!("Leitura de jogo"),
+        tr!("Motivação"),
+        tr!("Gestão de elenco"),
+        tr!("Desenvolvimento"),
+        tr!("Negociação"),
+    ]
+}
 
-const WIZ_STEPS: [&str; 4] = [
-    "1. Mundo e seed",
-    "2. Ficha do técnico",
-    "3. Opções",
-    "4. Resumo",
-];
+fn wiz_steps() -> [&'static str; 4] {
+    [
+        tr!("1. Mundo e seed"),
+        tr!("2. Ficha do técnico"),
+        tr!("3. Opções"),
+        tr!("4. Resumo"),
+    ]
+}
 
-const LICENSES: [(Licenca, &str); 4] = [
-    (Licenca::C, "CBF C"),
-    (Licenca::B, "CBF B"),
-    (Licenca::A, "CBF A"),
-    (Licenca::Pro, "CBF Pro"),
-];
+fn licenses() -> [(Licenca, &'static str); 4] {
+    [
+        (Licenca::C, tr!("CBF C")),
+        (Licenca::B, tr!("CBF B")),
+        (Licenca::A, tr!("CBF A")),
+        (Licenca::Pro, tr!("CBF Pro")),
+    ]
+}
 
-const COACH_STYLES: [(PlayStyle, &str); 8] = [
-    (PlayStyle::MarcacaoAlta, "Marcação alta"),
-    (PlayStyle::MarcacaoMedia, "Marcação média"),
-    (PlayStyle::MarcacaoBaixa, "Marcação baixa"),
-    (PlayStyle::ToqueCurto, "Toque curto"),
-    (PlayStyle::BolaLonga, "Bola longa"),
-    (PlayStyle::ContraAtaque, "Contra-ataque"),
-    (PlayStyle::AtacarPeloMeio, "Pelo meio"),
-    (PlayStyle::AtacarPelasLaterais, "Pelas laterais"),
-];
+fn coach_styles() -> [(PlayStyle, &'static str); 8] {
+    [
+        (PlayStyle::MarcacaoAlta, tr!("Marcação alta")),
+        (PlayStyle::MarcacaoMedia, tr!("Marcação média")),
+        (PlayStyle::MarcacaoBaixa, tr!("Marcação baixa")),
+        (PlayStyle::ToqueCurto, tr!("Toque curto")),
+        (PlayStyle::BolaLonga, tr!("Bola longa")),
+        (PlayStyle::ContraAtaque, tr!("Contra-ataque")),
+        (PlayStyle::AtacarPeloMeio, tr!("Pelo meio")),
+        (PlayStyle::AtacarPelasLaterais, tr!("Pelas laterais")),
+    ]
+}
 
-const PASTS: [(Option<NivelPassado>, &str); 4] = [
-    (None, "Nenhum"),
-    (Some(NivelPassado::Amador), "Amador"),
-    (Some(NivelPassado::Profissional), "Profissional"),
-    (Some(NivelPassado::Internacional), "Internacional"),
-];
+fn pasts() -> [(Option<NivelPassado>, &'static str); 4] {
+    [
+        (None, tr!("Nenhum")),
+        (Some(NivelPassado::Amador), tr!("Amador")),
+        (Some(NivelPassado::Profissional), tr!("Profissional")),
+        (Some(NivelPassado::Internacional), tr!("Internacional")),
+    ]
+}
 
-const PAST_POS: [(Position, &str); 12] = [
-    (Position::Gol, "GOL"),
-    (Position::Zag, "ZAG"),
-    (Position::Ld, "LD"),
-    (Position::Le, "LE"),
-    (Position::Ala, "ALA"),
-    (Position::Vol, "VOL"),
-    (Position::Mc, "MC"),
-    (Position::Mei, "MEI"),
-    (Position::Pd, "PD"),
-    (Position::Pe, "PE"),
-    (Position::Sa, "SA"),
-    (Position::Ca, "CA"),
-];
+fn past_pos() -> [(Position, &'static str); 12] {
+    [
+        (Position::Gol, tr!("GOL")),
+        (Position::Zag, tr!("ZAG")),
+        (Position::Ld, tr!("LD")),
+        (Position::Le, tr!("LE")),
+        (Position::Ala, tr!("ALA")),
+        (Position::Vol, tr!("VOL")),
+        (Position::Mc, tr!("MC")),
+        (Position::Mei, tr!("MEI")),
+        (Position::Pd, tr!("PD")),
+        (Position::Pe, tr!("PE")),
+        (Position::Sa, tr!("SA")),
+        (Position::Ca, tr!("CA")),
+    ]
+}
 
 /// Pretensão salarial anual, em centavos (as faixas das divisões vão de
 /// R$ 180 mil na estadual a R$ 6 mi na Série A).
-const SALARIOS: [(i64, &str); 5] = [
-    (0, "Sem exigência"),
-    (30_000_000, "R$ 300 mil"),
-    (100_000_000, "R$ 1 mi"),
-    (250_000_000, "R$ 2,5 mi"),
-    (500_000_000, "R$ 5 mi"),
-];
+fn salarios() -> [(i64, &'static str); 5] {
+    [
+        (0, tr!("Sem exigência")),
+        (30_000_000, tr!("R$ 300 mil")),
+        (100_000_000, tr!("R$ 1 mi")),
+        (250_000_000, tr!("R$ 2,5 mi")),
+        (500_000_000, tr!("R$ 5 mi")),
+    ]
+}
 
-const DIVS: [&str; 5] = ["Série A", "Série B", "Série C", "Série D", "Estaduais"];
+fn divs() -> [&'static str; 5] {
+    [
+        tr!("Série A"),
+        tr!("Série B"),
+        tr!("Série C"),
+        tr!("Série D"),
+        tr!("Estaduais"),
+    ]
+}
 
 fn name_of<T: PartialEq + Copy>(list: &[(T, &'static str)], v: T) -> &'static str {
     list.iter().find(|(x, _)| *x == v).map_or("", |(_, n)| n)
@@ -1669,13 +1758,13 @@ fn new_game(p: P, g: &Game, f: &Fonts) {
         // a rolagem sobrevive a reconstrucao de cada clique
         .insert((Scrollable, ScrollPosition(Vec2::new(0.0, g.scroll))))
         .with_children(|p| {
-            overline(p, f, "Novo jogo");
+            overline(p, f, tr!("Novo jogo"));
             p.spawn(Node {
                 flex_wrap: FlexWrap::Wrap,
                 ..row(8)
             })
             .with_children(|p| {
-                for (i, s) in WIZ_STEPS.iter().enumerate() {
+                for (i, s) in wiz_steps().iter().enumerate() {
                     let i = i as u8;
                     let color = match i.cmp(&w.step) {
                         std::cmp::Ordering::Equal => ui::ACCENT(),
@@ -1697,16 +1786,16 @@ fn new_game(p: P, g: &Game, f: &Fonts) {
                 ..row(10)
             })
             .with_children(|p| {
-                let esc = Some((KeyCode::Escape, "Esc"));
+                let esc = Some((KeyCode::Escape, tr!("Esc")));
                 let back = if w.step == 0 {
                     Action::Go(Screen::Title)
                 } else {
                     Action::WizStep(w.step - 1)
                 };
-                button(p, f, Kind::Ghost, "Voltar", back, esc);
-                let enter = Some((KeyCode::Enter, "Enter"));
+                button(p, f, Kind::Ghost, tr!("Voltar"), back, esc);
+                let enter = Some((KeyCode::Enter, tr!("Enter")));
                 if w.step < 3 {
-                    let next = format!("Próximo: {}", &WIZ_STEPS[usize::from(w.step) + 1][3..]);
+                    let next = trf!("Próximo: {}", &wiz_steps()[usize::from(w.step) + 1][3..]);
                     button(
                         p,
                         f,
@@ -1718,7 +1807,14 @@ fn new_game(p: P, g: &Game, f: &Fonts) {
                 } else {
                     let ok = w.points_left() == 0;
                     let kind = if ok { Kind::Primary } else { Kind::Secondary };
-                    button(p, f, kind, "Começar carreira", Action::StartCareer, enter);
+                    button(
+                        p,
+                        f,
+                        kind,
+                        tr!("Começar carreira"),
+                        Action::StartCareer,
+                        enter,
+                    );
                 }
             });
         });
@@ -1726,16 +1822,16 @@ fn new_game(p: P, g: &Game, f: &Fonts) {
 }
 
 fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
-    title_mono(p, f, "Mundo e seed");
+    title_mono(p, f, tr!("Mundo e seed"));
     label(
         p,
         f,
-        "Mesmo pack + mesma seed + mesmas decisões = o mesmo mundo.",
+        tr!("Mesmo pack + mesma seed + mesmas decisões = o mesmo mundo."),
     );
     kv(
         p,
         f,
-        "Pack",
+        tr!("Pack"),
         w.pack.as_ref().map_or("—".into(), |(_, id)| id.clone()),
     );
     // story 16.3: um .uaipack de fora entra pela mesma importacao dos saves
@@ -1744,7 +1840,7 @@ fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
             p,
             f,
             Kind::Chip,
-            "Importar .uaipack",
+            tr!("Importar .uaipack"),
             Action::ImportSaves,
             None,
         );
@@ -1752,7 +1848,7 @@ fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
         label(
             p,
             f,
-            format!("lê de {}", crate::career::exchange_dir().display()),
+            trf!("lê de {}", crate::career::exchange_dir().display()),
         );
     });
     // story 15.4: os exportados pelo editor de packs tambem servem
@@ -1765,7 +1861,7 @@ fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
             .collect();
         chips(p, f, &items, |i, _| Action::WizPack(i));
     }
-    label(p, f, "Seed (clique para digitar)");
+    label(p, f, tr!("Seed (clique para digitar)"));
     p.spawn(row(6)).with_children(|p| {
         p.spawn(Node {
             flex_grow: 1.0,
@@ -1774,13 +1870,13 @@ fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
         .with_children(|p| {
             input_box(p, f, &w.seed, w.focus == Some(Field::Seed), Field::Seed);
         });
-        button(p, f, Kind::Chip, "Sortear", Action::WizSeed, None);
+        button(p, f, Kind::Chip, tr!("Sortear"), Action::WizSeed, None);
     });
-    overline(p, f, "Países ativos (ligas simuladas)");
+    overline(p, f, tr!("Países ativos (ligas simuladas)"));
     let nomes: Vec<String> = w
         .paises
         .iter()
-        .map(|c| format!("{} · {} clubes", c.nome, c.clubes))
+        .map(|c| trf!("{} · {} clubes", c.nome, c.clubes))
         .collect();
     let items: Vec<_> = w
         .paises
@@ -1796,19 +1892,26 @@ fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
             &f.bold,
             14.0,
             ui::WARN(),
-            format!("Mais de {limite} países ativos: os dias ficam mais lentos e o save maior."),
+            trf!(
+                "Mais de {} países ativos: os dias ficam mais lentos e o save maior.",
+                limite
+            ),
         );
     } else {
         label(
             p,
             f,
-            "Os outros países seguem como seleções e adversários continentais, sem liga.",
+            tr!("Os outros países seguem como seleções e adversários continentais, sem liga."),
         );
     }
     if w.grupos.is_empty() {
         return;
     }
-    overline(p, f, "Competições (desligadas não geram jogos nem vagas)");
+    overline(
+        p,
+        f,
+        tr!("Competições (desligadas não geram jogos nem vagas)"),
+    );
     let nomes: Vec<String> = w
         .grupos
         .iter()
@@ -1827,15 +1930,15 @@ fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
 fn grupo_nome(g: uaifoot_engine::GrupoCompeticao) -> &'static str {
     use uaifoot_engine::GrupoCompeticao as G;
     match g {
-        G::Estaduais => "Estaduais",
-        G::CopasRegionais => "Copas regionais",
-        G::Continentais => "Continentais",
-        G::Selecoes => "Seleções",
+        G::Estaduais => tr!("Estaduais"),
+        G::CopasRegionais => tr!("Copas regionais"),
+        G::Continentais => tr!("Continentais"),
+        G::Selecoes => tr!("Seleções"),
     }
 }
 
 fn wiz_coach(p: P, w: &crate::Wizard, f: &Fonts) {
-    title_mono(p, f, "Ficha do técnico");
+    title_mono(p, f, tr!("Ficha do técnico"));
     p.spawn(Node {
         align_items: AlignItems::Start,
         ..row(16)
@@ -1847,11 +1950,11 @@ fn wiz_coach(p: P, w: &crate::Wizard, f: &Fonts) {
             ..col(6)
         })
         .with_children(|p| {
-            label(p, f, "Nome (clique para digitar)");
+            label(p, f, tr!("Nome (clique para digitar)"));
             input_box(p, f, &w.name, w.focus == Some(Field::Name), Field::Name);
         });
         p.spawn(col(6)).with_children(|p| {
-            label(p, f, "Idade (25 a 75)");
+            label(p, f, tr!("Idade (25 a 75)"));
             p.spawn(row(8)).with_children(|p| {
                 button(p, f, Kind::Chip, "-", Action::WizAge(-1), None);
                 txt(p, &f.mono, 17.0, ui::TEXT(), w.age.to_string());
@@ -1859,7 +1962,7 @@ fn wiz_coach(p: P, w: &crate::Wizard, f: &Fonts) {
             });
         });
     });
-    label(p, f, "Nacionalidade");
+    label(p, f, tr!("Nacionalidade"));
     let items: Vec<_> = w
         .nations
         .iter()
@@ -1867,32 +1970,40 @@ fn wiz_coach(p: P, w: &crate::Wizard, f: &Fonts) {
         .map(|(i, (_, n))| (i, n.as_str(), i == w.nation))
         .collect();
     chips(p, f, &items, |i, _| Action::WizNation(i));
-    label(p, f, "Estado natal (clubes do seu estado preferem você)");
+    label(
+        p,
+        f,
+        tr!("Estado natal (clubes do seu estado preferem você)"),
+    );
     let items: Vec<_> = crate::UFS
         .iter()
         .enumerate()
         .map(|(i, u)| (i, *u, i == w.uf))
         .collect();
     chips(p, f, &items, |i, _| Action::WizUf(i));
-    label(p, f, "Licença");
-    let items = LICENSES.map(|(l, n)| (l, n, l == w.license));
+    label(p, f, tr!("Licença"));
+    let items = licenses().map(|(l, n)| (l, n, l == w.license));
     chips(p, f, &items, |l, _| Action::WizLicense(l));
-    label(p, f, "Estilo de jogo (pesa na afinidade com os clubes)");
-    let items = COACH_STYLES.map(|(s, n)| (s, n, s == w.style));
+    label(
+        p,
+        f,
+        tr!("Estilo de jogo (pesa na afinidade com os clubes)"),
+    );
+    let items = coach_styles().map(|(s, n)| (s, n, s == w.style));
     chips(p, f, &items, |s, _| Action::WizStyle(s));
     label(
         p,
         f,
-        "Passado como atleta (sem passado, só Série D e estaduais fazem proposta)",
+        tr!("Passado como atleta (sem passado, só Série D e estaduais fazem proposta)"),
     );
-    let items = PASTS.map(|(v, n)| (v, n, v == w.past));
+    let items = pasts().map(|(v, n)| (v, n, v == w.past));
     chips(p, f, &items, |v, _| Action::WizPast(v));
     if w.past.is_some() {
-        label(p, f, "Posição em que jogou");
-        let items = PAST_POS.map(|(v, n)| (v, n, v == w.past_pos));
+        label(p, f, tr!("Posição em que jogou"));
+        let items = past_pos().map(|(v, n)| (v, n, v == w.past_pos));
         chips(p, f, &items, |v, _| Action::WizPastPos(v));
     }
-    label(p, f, "Formação preferida");
+    label(p, f, tr!("Formação preferida"));
     let items: Vec<_> = w
         .formations
         .iter()
@@ -1902,37 +2013,37 @@ fn wiz_coach(p: P, w: &crate::Wizard, f: &Fonts) {
     label(
         p,
         f,
-        "Pretensão salarial por ano (quanto mais alta, menos clubes pequenos ligam)",
+        tr!("Pretensão salarial por ano (quanto mais alta, menos clubes pequenos ligam)"),
     );
-    let items = SALARIOS.map(|(v, n)| (v, n, v == w.salario));
+    let items = salarios().map(|(v, n)| (v, n, v == w.salario));
     chips(p, f, &items, |v, _| Action::WizSalario(v));
-    label(p, f, "Divisão mais baixa que aceita treinar");
-    let items = [1u8, 2, 3, 4, 5].map(|d| (d, DIVS[usize::from(d - 1)], d == w.div_min));
+    label(p, f, tr!("Divisão mais baixa que aceita treinar"));
+    let items = [1u8, 2, 3, 4, 5].map(|d| (d, divs()[usize::from(d - 1)], d == w.div_min));
     chips(p, f, &items, |v, _| Action::WizDivMin(v));
     label(
         p,
         f,
-        "Seleção-alvo (o sonho: a tela Seleção mostra o caminho até ela)",
+        tr!("Seleção-alvo (o sonho: a tela Seleção mostra o caminho até ela)"),
     );
-    let mut items: Vec<_> = vec![(None, "Nenhuma", w.alvo.is_none())];
+    let mut items: Vec<_> = vec![(None, tr!("Nenhuma"), w.alvo.is_none())];
     items.extend(
         w.nations
             .iter()
             .map(|(id, n)| (Some(*id), n.as_str(), w.alvo == Some(*id))),
     );
     chips(p, f, &items, |v, _| Action::WizAlvo(v));
-    label(p, f, "Apresentação (opcional, clique para digitar)");
+    label(p, f, tr!("Apresentação (opcional, clique para digitar)"));
     // vazio, um espaco mantem a altura da caixa
     let bio = if w.bio.is_empty() { " " } else { &w.bio };
     input_box(p, f, bio, w.focus == Some(Field::Bio), Field::Bio);
     p.spawn(spaced(8)).with_children(|p| {
-        label(p, f, "Atributos (1 a 20, soma 30)");
+        label(p, f, tr!("Atributos (1 a 20, soma 30)"));
         p.spawn(row(10)).with_children(|p| {
             let left = w.points_left();
             let color = if left == 0 { ui::ACCENT() } else { ui::WARN() };
-            txt(p, &f.bold, 15.0, color, format!("{left} ponto(s) livres"));
+            txt(p, &f.bold, 15.0, color, trf!("{} ponto(s) livres", left));
             if let Some(r) = w.reputation() {
-                let t = format!("Reputação inicial: {},{}", r / 1000, (r % 1000) / 100);
+                let t = trf!("Reputação inicial: {},{}", r / 1000, (r % 1000) / 100);
                 pill(p, f, t, ui::INFO());
             }
         });
@@ -1943,7 +2054,7 @@ fn wiz_coach(p: P, w: &crate::Wizard, f: &Fonts) {
         ..row(12)
     })
     .with_children(|p| {
-        for (i, name) in ATTRS.iter().enumerate() {
+        for (i, name) in attrs().iter().enumerate() {
             p.spawn((
                 Node {
                     width: px(370),
@@ -1974,28 +2085,28 @@ fn wiz_coach(p: P, w: &crate::Wizard, f: &Fonts) {
 }
 
 fn wiz_options(p: P, w: &crate::Wizard, f: &Fonts) {
-    title_mono(p, f, "Opções");
+    title_mono(p, f, tr!("Opções"));
     label(
         p,
         f,
-        "Tudo aqui muda depois em Configurações, inclusive o VAR por competição.",
+        tr!("Tudo aqui muda depois em Configurações, inclusive o VAR por competição."),
     );
-    overline(p, f, "Nível de caos");
+    overline(p, f, tr!("Nível de caos"));
     let items = [
-        (0, "Calmo"),
-        (25, "Baixo"),
-        (50, "Padrão"),
-        (75, "Alto"),
-        (100, "Máximo"),
+        (0, tr!("Calmo")),
+        (25, tr!("Baixo")),
+        (50, tr!("Padrão")),
+        (75, tr!("Alto")),
+        (100, tr!("Máximo")),
     ]
     .map(|(v, n)| (v, n, w.caos == v));
     chips(p, f, &items, |v, _| Action::WizCaos(v));
-    overline(p, f, "Autosave");
+    overline(p, f, tr!("Autosave"));
     let items = [
-        (1, "Todo dia"),
-        (7, "Semanal"),
-        (15, "Quinzenal"),
-        (30, "Mensal"),
+        (1, tr!("Todo dia")),
+        (7, tr!("Semanal")),
+        (15, tr!("Quinzenal")),
+        (30, tr!("Mensal")),
     ]
     .map(|(v, n)| (v, n, w.autosave == v));
     chips(p, f, &items, |v, _| Action::WizAutosave(v));
@@ -2006,19 +2117,19 @@ fn wiz_options(p: P, w: &crate::Wizard, f: &Fonts) {
 /// 50% a 200%.
 fn wiz_difficulty(p: P, w: &crate::Wizard, f: &Fonts) {
     use uaifoot_engine::{DifficultyPreset as D, Dificuldade};
-    overline(p, f, "Modo de jogo");
+    overline(p, f, tr!("Modo de jogo"));
     let items = [
-        (false, "Carreira (propostas)", !w.livre),
-        (true, "Livre (escolha qualquer clube)", w.livre),
+        (false, tr!("Carreira (propostas)"), !w.livre),
+        (true, tr!("Livre (escolha qualquer clube)"), w.livre),
     ];
     chips(p, f, &items, |v, _| Action::WizLivre(v));
-    overline(p, f, "Dificuldade");
+    overline(p, f, tr!("Dificuldade"));
     let cur = w.dificuldade;
     let custom = D::Personalizado(cur.dificuldade());
     let items = [
-        (D::Classico, "Clássico"),
-        (D::Desafiador, "Desafiador (Overhaul)"),
-        (custom, "Personalizado"),
+        (D::Classico, tr!("Clássico")),
+        (D::Desafiador, tr!("Desafiador (Overhaul)")),
+        (custom, tr!("Personalizado")),
     ]
     .map(|(v, n)| {
         (
@@ -2033,10 +2144,12 @@ fn wiz_difficulty(p: P, w: &crate::Wizard, f: &Fonts) {
     };
     type Campo = fn(&mut Dificuldade) -> &mut u16;
     let campos: [(&str, Campo); 4] = [
-        ("Fadiga", |d| &mut d.fadiga_bps),
-        ("Duração das lesões", |d| &mut d.lesao_bps),
-        ("Agressividade da IA no mercado", |d| &mut d.ia_mercado_bps),
-        ("Rigor da diretoria", |d| &mut d.diretoria_bps),
+        (tr!("Fadiga"), |d| &mut d.fadiga_bps),
+        (tr!("Duração das lesões"), |d| &mut d.lesao_bps),
+        (tr!("Agressividade da IA no mercado"), |d| {
+            &mut d.ia_mercado_bps
+        }),
+        (tr!("Rigor da diretoria"), |d| &mut d.diretoria_bps),
     ];
     for (nome, campo) in campos {
         overline(p, f, nome);
@@ -2059,97 +2172,106 @@ fn wiz_difficulty(p: P, w: &crate::Wizard, f: &Fonts) {
 }
 
 fn wiz_summary(p: P, w: &crate::Wizard, f: &Fonts) {
-    title_mono(p, f, "Resumo");
+    title_mono(p, f, tr!("Resumo"));
     let nation = w.nations.get(w.nation).map_or("—", |n| n.1.as_str());
-    kv(p, f, "Técnico", w.name.trim().to_owned());
+    kv(p, f, tr!("Técnico"), w.name.trim().to_owned());
     kv(
         p,
         f,
-        "Idade · nacionalidade · estado",
-        format!("{} anos · {nation} · {}", w.age, crate::UFS[w.uf]),
+        tr!("Idade · nacionalidade · estado"),
+        trf!("{} anos · {} · {}", w.age, nation, crate::UFS[w.uf]),
     );
-    kv(p, f, "Licença", name_of(&LICENSES, w.license).into());
-    kv(p, f, "Estilo", name_of(&COACH_STYLES, w.style).into());
+    kv(p, f, tr!("Licença"), name_of(&licenses(), w.license).into());
+    kv(
+        p,
+        f,
+        tr!("Estilo"),
+        name_of(&coach_styles(), w.style).into(),
+    );
     let passado = match w.past {
         Some(_) => format!(
             "{} · {}",
-            name_of(&PASTS, w.past),
-            name_of(&PAST_POS, w.past_pos)
+            name_of(&pasts(), w.past),
+            name_of(&past_pos(), w.past_pos)
         ),
-        None => name_of(&PASTS, w.past).into(),
+        None => name_of(&pasts(), w.past).into(),
     };
-    kv(p, f, "Passado", passado);
-    kv(p, f, "Formação preferida", w.formation.clone());
+    kv(p, f, tr!("Passado"), passado);
+    kv(p, f, tr!("Formação preferida"), w.formation.clone());
     kv(
         p,
         f,
-        "Pretensões",
-        format!(
+        tr!("Pretensões"),
+        trf!(
             "{} · até a {}",
-            name_of(&SALARIOS, w.salario),
-            DIVS[usize::from(w.div_min.clamp(1, 5) - 1)]
+            name_of(&salarios(), w.salario),
+            divs()[usize::from(w.div_min.clamp(1, 5) - 1)]
         ),
     );
     let alvo = w
         .alvo
         .and_then(|a| w.nations.iter().find(|n| n.0 == a))
-        .map_or("Nenhuma".into(), |n| n.1.clone());
-    kv(p, f, "Seleção-alvo", alvo);
+        .map_or(tr!("Nenhuma").into(), |n| n.1.clone());
+    kv(p, f, tr!("Seleção-alvo"), alvo);
     if !w.bio.trim().is_empty() {
-        kv(p, f, "Apresentação", w.bio.trim().to_owned());
+        kv(p, f, tr!("Apresentação"), w.bio.trim().to_owned());
     }
-    let attrs = ATTRS
+    let attrs = attrs()
         .iter()
         .zip(w.attrs)
         .map(|(n, v)| format!("{n} {v}"))
         .collect::<Vec<_>>()
         .join(" · ");
-    kv(p, f, "Atributos", attrs);
-    kv(p, f, "Seed", w.seed.clone());
+    kv(p, f, tr!("Atributos"), attrs);
+    kv(p, f, tr!("Seed"), w.seed.clone());
     let ativos: Vec<&str> = w
         .paises
         .iter()
         .filter(|c| w.ativos.contains(&c.id))
         .map(|c| c.nome.as_str())
         .collect();
-    kv(p, f, "Países ativos", ativos.join(", "));
+    kv(p, f, tr!("Países ativos"), ativos.join(", "));
     if !w.desligados.is_empty() {
         let fora: Vec<&str> = w.desligados.iter().map(|&g| grupo_nome(g)).collect();
-        kv(p, f, "Competições desligadas", fora.join(", "));
+        kv(p, f, tr!("Competições desligadas"), fora.join(", "));
     }
     kv(
         p,
         f,
-        "Caos · autosave",
-        format!("{} · a cada {} dia(s)", w.caos, w.autosave),
+        tr!("Caos · autosave"),
+        trf!("{} · a cada {} dia(s)", w.caos, w.autosave),
     );
     let dif = match w.dificuldade {
-        uaifoot_engine::DifficultyPreset::Classico => "Clássico",
-        uaifoot_engine::DifficultyPreset::Desafiador => "Desafiador (Overhaul)",
-        uaifoot_engine::DifficultyPreset::Personalizado(_) => "Personalizado",
+        uaifoot_engine::DifficultyPreset::Classico => tr!("Clássico"),
+        uaifoot_engine::DifficultyPreset::Desafiador => tr!("Desafiador (Overhaul)"),
+        uaifoot_engine::DifficultyPreset::Personalizado(_) => tr!("Personalizado"),
     };
-    kv(p, f, "Dificuldade", dif.into());
-    let modo = if w.livre { "Livre" } else { "Carreira" };
-    kv(p, f, "Modo", modo.into());
+    kv(p, f, tr!("Dificuldade"), dif.into());
+    let modo = if w.livre {
+        tr!("Livre")
+    } else {
+        tr!("Carreira")
+    };
+    kv(p, f, tr!("Modo"), modo.into());
     match w.reputation() {
         Some(r) => kv(
             p,
             f,
-            "Reputação inicial",
-            format!("{},{} de 10", r / 1000, (r % 1000) / 100),
+            tr!("Reputação inicial"),
+            trf!("{},{} de 10", r / 1000, (r % 1000) / 100),
         ),
         None => txt(
             p,
             &f.bold,
             14.0,
             ui::WARN(),
-            "Ficha incompleta: confira o nome e distribua os 30 pontos.",
+            tr!("Ficha incompleta: confira o nome e distribua os 30 pontos."),
         ),
     }
     label(
         p,
         f,
-        "Depois de começar, as propostas dos clubes chegam nos primeiros dias.",
+        tr!("Depois de começar, as propostas dos clubes chegam nos primeiros dias."),
     );
 }
 
@@ -2161,14 +2283,14 @@ fn wiz_summary(p: P, w: &crate::Wizard, f: &Fonts) {
 fn division_of(d: u8, country: &str) -> String {
     match country {
         "Brasil" | "" => division_name(d),
-        _ => format!("Divisão {d} · {country}"),
+        _ => trf!("Divisão {} · {}", d, country),
     }
 }
 
 fn division_name(d: u8) -> String {
     match d {
-        1..=4 => format!("Série {}", ["A", "B", "C", "D"][usize::from(d - 1)]),
-        _ => "Estadual".into(),
+        1..=4 => trf!("Série {}", ["A", "B", "C", "D"][usize::from(d - 1)]),
+        _ => tr!("Estadual").into(),
     }
 }
 
@@ -2185,7 +2307,7 @@ fn free_clubs(p: P, g: &Game, f: &Fonts, o: &uaifoot_engine::views::OffersView) 
     label(
         p,
         f,
-        "Modo livre: escolha qualquer clube para começar. Sem propostas nem disputa.",
+        tr!("Modo livre: escolha qualquer clube para começar. Sem propostas nem disputa."),
     );
     let div = g
         .club_division
@@ -2223,7 +2345,7 @@ fn free_clubs(p: P, g: &Game, f: &Fonts, o: &uaifoot_engine::views::OffersView) 
                     p,
                     f,
                     Kind::Primary,
-                    "Assumir",
+                    tr!("Assumir"),
                     Action::ChooseClub(fc.club.id),
                     None,
                 );
@@ -2235,7 +2357,7 @@ fn free_clubs(p: P, g: &Game, f: &Fonts, o: &uaifoot_engine::views::OffersView) 
 fn offers(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let o = c.offers();
-    title_mono(p, f, "Mercado de técnicos");
+    title_mono(p, f, tr!("Mercado de técnicos"));
     if !o.free_clubs.is_empty() {
         return free_clubs(p, g, f, &o);
     }
@@ -2243,7 +2365,7 @@ fn offers(p: P, g: &Game, f: &Fonts) {
         body(
             p,
             f,
-            "Resposta enviada. A posse (ou a resposta da diretoria) sai quando o dia virar.",
+            tr!("Resposta enviada. A posse (ou a resposta da diretoria) sai quando o dia virar."),
         );
         return;
     }
@@ -2251,14 +2373,16 @@ fn offers(p: P, g: &Game, f: &Fonts) {
         body(
             p,
             f,
-            "Nenhuma proposta na mesa. Avance os dias: os clubes ligam quando há vaga.",
+            tr!("Nenhuma proposta na mesa. Avance os dias: os clubes ligam quando há vaga."),
         );
         return;
     }
     label(
         p,
         f,
-        "Escolha onde começar. Compare a força do elenco com a meta: a diretoria cobra o que prometeu.",
+        tr!(
+            "Escolha onde começar. Compare a força do elenco com a meta: a diretoria cobra o que prometeu."
+        ),
     );
     p.spawn(Node {
         flex_wrap: FlexWrap::Wrap,
@@ -2297,29 +2421,34 @@ fn offers(p: P, g: &Game, f: &Fonts) {
                     });
                 });
                 if offer.round > 0 {
-                    pill(p, f, "Contraproposta da diretoria", ui::INFO());
+                    pill(p, f, tr!("Contraproposta da diretoria"), ui::INFO());
                 }
                 kv(
                     p,
                     f,
-                    "Força do elenco",
+                    tr!("Força do elenco"),
                     c.club_strength(offer.club.id).to_string(),
                 );
                 kv(
                     p,
                     f,
-                    "Meta",
-                    format!("Terminar até {}º", offer.goal_position),
+                    tr!("Meta"),
+                    trf!("Terminar até {}º", offer.goal_position),
                 );
-                kv(p, f, "Salário", ui::money(offer.salary.0));
-                kv(p, f, "Contrato", format!("{} ano(s)", offer.duration_years));
-                kv(p, f, "Verba", ui::money(offer.transfer_budget.0));
+                kv(p, f, tr!("Salário"), ui::money(offer.salary.0));
+                kv(
+                    p,
+                    f,
+                    tr!("Contrato"),
+                    trf!("{} ano(s)", offer.duration_years),
+                );
+                kv(p, f, tr!("Verba"), ui::money(offer.transfer_budget.0));
                 let key = keys.get(i).map(|k| (*k, hints[i]));
                 button(
                     p,
                     f,
                     Kind::Primary,
-                    "Aceitar",
+                    tr!("Aceitar"),
                     Action::AskAccept(offer.item_id),
                     key,
                 );
@@ -2330,7 +2459,7 @@ fn offers(p: P, g: &Game, f: &Fonts) {
                             p,
                             f,
                             Kind::Secondary,
-                            "Negociar",
+                            tr!("Negociar"),
                             Action::Negotiate(id),
                             None,
                         );
@@ -2339,7 +2468,7 @@ fn offers(p: P, g: &Game, f: &Fonts) {
                         p,
                         f,
                         Kind::Ghost,
-                        "Recusar",
+                        tr!("Recusar"),
                         Action::Refuse(offer.item_id),
                         None,
                     );
@@ -2374,22 +2503,31 @@ fn help_overlay(p: P, f: &Fonts) {
             },
         )
         .with_children(|p| {
-            overline(p, f, "Atalhos");
+            overline(p, f, tr!("Atalhos"));
             for (k, v) in [
-                ("Espaço", "Avançar até o próximo compromisso / parar"),
-                ("D", "Avançar um dia"),
-                ("H I C", "Início, Caixa de entrada, Calendário"),
-                ("E A P", "Elenco, Tática, Partidas"),
-                ("B T O", "Clubes, Competições, Técnicos"),
-                ("Ctrl+K", "Buscar jogador, clube, técnico ou competição"),
-                ("Tab ↑ ↓", "Andar pelos botões e listas; Enter aciona"),
-                ("L K G V", "Seleção, Carreira, Configurações, Saves"),
-                ("W", "Observar o jogador da ficha aberta"),
-                ("F5", "Salvar"),
-                ("Backspace", "Voltar à tela anterior"),
-                ("Esc", "Fechar janela / salvar e sair"),
-                ("1 2 3", "Velocidade da partida ao vivo"),
-                ("?", "Mostrar ou esconder esta lista"),
+                (
+                    tr!("Espaço"),
+                    tr!("Avançar até o próximo compromisso / parar"),
+                ),
+                ("D", tr!("Avançar um dia")),
+                ("H I C", tr!("Início, Caixa de entrada, Calendário")),
+                ("E A P", tr!("Elenco, Tática, Partidas")),
+                ("B T O", tr!("Clubes, Competições, Técnicos")),
+                (
+                    tr!("Ctrl+K"),
+                    tr!("Buscar jogador, clube, técnico ou competição"),
+                ),
+                (
+                    tr!("Tab ↑ ↓"),
+                    tr!("Andar pelos botões e listas; Enter aciona"),
+                ),
+                ("L K G V", tr!("Seleção, Carreira, Configurações, Saves")),
+                ("W", tr!("Observar o jogador da ficha aberta")),
+                ("F5", tr!("Salvar")),
+                (tr!("Backspace"), tr!("Voltar à tela anterior")),
+                (tr!("Esc"), tr!("Fechar janela / salvar e sair")),
+                ("1 2 3", tr!("Velocidade da partida ao vivo")),
+                ("?", tr!("Mostrar ou esconder esta lista")),
             ] {
                 p.spawn(row(14)).with_children(|p| {
                     p.spawn(cell(90.0))
@@ -2402,8 +2540,8 @@ fn help_overlay(p: P, f: &Fonts) {
                 ..row(10)
             })
             .with_children(|p| {
-                let esc = Some((KeyCode::Escape, "Esc"));
-                button(p, f, Kind::Primary, "Fechar", Action::Dismiss, esc);
+                let esc = Some((KeyCode::Escape, tr!("Esc")));
+                button(p, f, Kind::Primary, tr!("Fechar"), Action::Dismiss, esc);
             });
         });
     });
@@ -2438,7 +2576,7 @@ fn accept_dialog(p: P, g: &Game, f: &Fonts, id: u32) {
             },
         )
         .with_children(|p| {
-            overline(p, f, "Confirmar proposta");
+            overline(p, f, tr!("Confirmar proposta"));
             p.spawn(row(12)).with_children(|p| {
                 crest(p, f, &o.club.name, &c.club_colors(o.club.id), 40.0);
                 p.spawn(col(2)).with_children(|p| {
@@ -2446,23 +2584,30 @@ fn accept_dialog(p: P, g: &Game, f: &Fonts, id: u32) {
                     label(p, f, division_of(o.division, &c.club_country(o.club.id)));
                 });
             });
-            kv(p, f, "Meta", format!("Terminar até {}º", o.goal_position));
-            kv(p, f, "Salário", ui::money(o.salary.0));
-            kv(p, f, "Contrato", format!("{} ano(s)", o.duration_years));
+            kv(p, f, tr!("Meta"), trf!("Terminar até {}º", o.goal_position));
+            kv(p, f, tr!("Salário"), ui::money(o.salary.0));
+            kv(p, f, tr!("Contrato"), trf!("{} ano(s)", o.duration_years));
             body(
                 p,
                 f,
-                "Ao assinar, as outras propostas são recusadas e a posse sai no dia seguinte.",
+                tr!("Ao assinar, as outras propostas são recusadas e a posse sai no dia seguinte."),
             );
             p.spawn(Node {
                 justify_content: JustifyContent::End,
                 ..row(10)
             })
             .with_children(|p| {
-                let esc = Some((KeyCode::Escape, "Esc"));
-                button(p, f, Kind::Ghost, "Cancelar", Action::Dismiss, esc);
-                let enter = Some((KeyCode::Enter, "Enter"));
-                button(p, f, Kind::Primary, "Assinar", Action::Accept(id), enter);
+                let esc = Some((KeyCode::Escape, tr!("Esc")));
+                button(p, f, Kind::Ghost, tr!("Cancelar"), Action::Dismiss, esc);
+                let enter = Some((KeyCode::Enter, tr!("Enter")));
+                button(
+                    p,
+                    f,
+                    Kind::Primary,
+                    tr!("Assinar"),
+                    Action::Accept(id),
+                    enter,
+                );
             });
         });
     });
@@ -2479,7 +2624,7 @@ fn hub(p: P, g: &Game, f: &Fonts) {
         .map(|c| c.name.clone())
         .unwrap_or_default();
     p.spawn(col(2)).with_children(|p| {
-        title_mono(p, f, format!("Painel do Técnico — {club_name}"));
+        title_mono(p, f, trf!("Painel do Técnico — {}", club_name));
         let (coach, _) = c.coach().unwrap_or_default();
         label(p, f, coach);
     });
@@ -2499,19 +2644,29 @@ fn hub(p: P, g: &Game, f: &Fonts) {
             body(
                 p,
                 f,
-                format!("Avanço pausado: {blocking} decisão(ões) urgente(s) na Caixa de entrada."),
+                trf!(
+                    "Avanço pausado: {} decisão(ões) urgente(s) na Caixa de entrada.",
+                    blocking
+                ),
             );
             let go = Action::Go(Screen::Inbox);
-            button(p, f, Kind::Warn, "Ir para a Caixa de entrada", go, None);
+            button(
+                p,
+                f,
+                Kind::Warn,
+                tr!("Ir para a Caixa de entrada"),
+                go,
+                None,
+            );
         });
     }
     // story 8.7: o choque de agenda e a convocacao aberta, a um clique
     clash_card(p, c, f);
     if c.callup_open() && c.my_nation().is_some() {
         p.spawn(spaced(10)).with_children(|p| {
-            body(p, f, "Convocação aberta: escolha a lista da seleção.");
+            body(p, f, tr!("Convocação aberta: escolha a lista da seleção."));
             let go = Action::Go(Screen::National);
-            button(p, f, Kind::Secondary, "Convocar", go, None);
+            button(p, f, Kind::Secondary, tr!("Convocar"), go, None);
         });
     }
     p.spawn(Node {
@@ -2533,8 +2688,10 @@ fn hub(p: P, g: &Game, f: &Fonts) {
             .with_children(|p| {
                 if let Some(conf) = &home.confidence {
                     sized_card(p, grow()).with_children(|p| {
-                        overline(p, f, "Confiança");
-                        for (name, v) in [("Diretoria", conf.board), ("Torcida", conf.fans)] {
+                        overline(p, f, tr!("Confiança"));
+                        for (name, v) in
+                            [(tr!("Diretoria"), conf.board), (tr!("Torcida"), conf.fans)]
+                        {
                             p.spawn(spaced(8)).with_children(|p| {
                                 label(p, f, name);
                                 // a palavra junto do numero: nada so pela cor
@@ -2544,23 +2701,29 @@ fn hub(p: P, g: &Game, f: &Fonts) {
                             ui::meter(p, v, tone(v));
                         }
                         if conf.goal.is_some() {
-                            txt(p, &f.bold, 14.0, ui::WARN(), "Sob meta curta da diretoria.");
+                            txt(
+                                p,
+                                &f.bold,
+                                14.0,
+                                ui::WARN(),
+                                tr!("Sob meta curta da diretoria."),
+                            );
                         }
                         let world = &c.session.sim_state().world;
                         for (marca, pos, bonus) in uaifoot_engine::views::metas_de_patrocinio(world)
                         {
-                            let t = format!("Meta {marca}: até {pos}º ({})", ui::money(bonus.0));
+                            let t = trf!("Meta {}: até {}º ({})", marca, pos, ui::money(bonus.0));
                             label(p, f, t);
                         }
                     });
                 }
                 if let Some(st) = &home.main_standings {
                     sized_card(p, grow()).with_children(|p| {
-                        overline(p, f, "Sua posição");
+                        overline(p, f, tr!("Sua posição"));
                         p.spawn(row(10)).with_children(|p| {
                             let pos = format!("{}º", st.my_position);
                             txt(p, &f.mono, 40.0, ui::TEXT(), pos);
-                            label(p, f, format!("de {}", st.total));
+                            label(p, f, trf!("de {}", st.total));
                         });
                         label(p, f, st.competition_name.clone());
                     });
@@ -2569,15 +2732,15 @@ fn hub(p: P, g: &Game, f: &Fonts) {
             sized_card(p, card_node()).with_children(|p| {
                 let items = world_feed(c);
                 p.spawn(spaced(8)).with_children(|p| {
-                    overline(p, f, "Feed do mundo");
+                    overline(p, f, tr!("Feed do mundo"));
                     p.spawn(row(8)).with_children(|p| {
-                        label(p, f, format!("{} evento(s)", items.len()));
+                        label(p, f, trf!("{} evento(s)", items.len()));
                         let go = Action::Go(Screen::Feed);
-                        button(p, f, Kind::Chip, "Ver tudo e filtrar", go, None);
+                        button(p, f, Kind::Chip, tr!("Ver tudo e filtrar"), go, None);
                     });
                 });
                 if items.is_empty() {
-                    label(p, f, "Nada rolou ainda. Avance o calendário.");
+                    label(p, f, tr!("Nada rolou ainda. Avance o calendário."));
                 }
                 for (d, tag, t) in items.into_iter().take(6) {
                     p.spawn(row(12)).with_children(|p| {
@@ -2604,12 +2767,12 @@ fn hub(p: P, g: &Game, f: &Fonts) {
                         p,
                         f,
                         Kind::Chip,
-                        "Ver todas",
+                        tr!("Ver todas"),
                         Action::Go(Screen::Table),
                         None,
                     );
                 });
-                let head = [("#", 30.0), ("Clube", 0.0), ("J", 34.0), ("P", 34.0)];
+                let head = [("#", 30.0), (tr!("Clube"), 0.0), ("J", 34.0), ("P", 34.0)];
                 table_head(p, f, &head);
                 for r in &st.rows {
                     let cols = [
@@ -2637,13 +2800,13 @@ fn next_match_card(p: P, c: &Career, f: &Fonts) {
     let home = c.home();
     sized_card(p, card_node()).with_children(|p| {
         p.spawn(spaced(8)).with_children(|p| {
-            overline(p, f, "Próximo compromisso");
+            overline(p, f, tr!("Próximo compromisso"));
             if let Some(m) = &home.next_match {
                 txt(p, &f.mono, 13.0, ui::MUTED(), fmt_date(&m.date));
             }
         });
         let Some(m) = &home.next_match else {
-            label(p, f, "Sem jogo marcado por enquanto.");
+            label(p, f, tr!("Sem jogo marcado por enquanto."));
             return;
         };
         let mine = home.club.as_ref().map(|c| (c.id, c.name.clone()));
@@ -2676,14 +2839,11 @@ fn next_match_card(p: P, c: &Career, f: &Fonts) {
                             ..default()
                         },
                     ));
-                    label(p, f, format!("força {}", c.club_strength(id)));
+                    label(p, f, trf!("força {}", c.club_strength(id)));
                 });
             }
         });
-        let round = m
-            .round
-            .map(|r| format!(" · rodada {r}"))
-            .unwrap_or_default();
+        let round = m.round.map(|r| trf!(" · rodada {}", r)).unwrap_or_default();
         p.spawn(spaced(8)).with_children(|p| {
             p.spawn(col(2)).with_children(|p| {
                 body(
@@ -2694,7 +2854,7 @@ fn next_match_card(p: P, c: &Career, f: &Fonts) {
                 label(p, f, m.stadium.clone().unwrap_or_default());
             });
             let go = Action::Go(Screen::Tactics);
-            button(p, f, Kind::Secondary, "Ajustar tática", go, None);
+            button(p, f, Kind::Secondary, tr!("Ajustar tática"), go, None);
         });
     });
 }
@@ -2727,14 +2887,14 @@ fn standings(
 ) {
     let head = [
         ("#", 30.0, sortable),
-        ("Clube", 0.0, sortable),
+        (tr!("Clube"), 0.0, sortable),
         ("J", 30.0, sortable),
         ("V", 30.0, sortable),
         ("E", 30.0, sortable),
         ("D", 30.0, sortable),
-        ("SG", 40.0, sortable),
+        (tr!("SG"), 40.0, sortable),
         ("P", 34.0, sortable),
-        ("Zona", 130.0, false),
+        (tr!("Zona"), 130.0, false),
     ];
     sort_head(p, g, f, standing_node(), &head);
     for r in rows {
@@ -2845,19 +3005,19 @@ fn standing_row_l(
 fn inbox_text(c: &Career, item: &InboxItemDto) -> (&'static str, String) {
     match item.kind {
         InboxKindDto::Diretoria => (
-            "A diretoria quer falar com você",
+            tr!("A diretoria quer falar com você"),
             if c.home().confidence.is_some_and(|x| x.goal.is_some()) {
-                "A paciência acabou: cumpra a meta curta de pontos ou será demitido.".into()
+                tr!("A paciência acabou: cumpra a meta curta de pontos ou será demitido.").into()
             } else {
-                "Os resultados preocupam. A diretoria cobra reação.".into()
+                tr!("Os resultados preocupam. A diretoria cobra reação.").into()
             },
         ),
         InboxKindDto::Proposta => (
-            "Proposta de clube",
+            tr!("Proposta de clube"),
             item.offer
                 .as_ref()
                 .map(|o| {
-                    format!(
+                    trf!(
                         "{} oferece {} por {} ano(s).",
                         o.club.name,
                         ui::money(o.salary.0),
@@ -2867,26 +3027,26 @@ fn inbox_text(c: &Career, item: &InboxItemDto) -> (&'static str, String) {
                 .unwrap_or_default(),
         ),
         InboxKindDto::ConviteSelecao => (
-            "Convite da seleção",
-            "A federação quer você no comando da seleção.".into(),
+            tr!("Convite da seleção"),
+            tr!("A federação quer você no comando da seleção.").into(),
         ),
         InboxKindDto::Convocacao => (
-            "Data FIFA",
-            "Hora de convocar. O auxiliar sugere a lista padrão.".into(),
+            tr!("Data FIFA"),
+            tr!("Hora de convocar. O auxiliar sugere a lista padrão.").into(),
         ),
         InboxKindDto::TaxaLicenca => (
-            "Licença suspensa",
-            format!(
+            tr!("Licença suspensa"),
+            trf!(
                 "Sem patrimônio para a taxa anual da licença: até {} pague, ou as propostas seguem vendo o nível abaixo. O pagamento sai assim que houver saldo.",
                 fmt_date(&item.deadline)
             ),
         ),
         InboxKindDto::CandidaturaRecusada => (
-            "Candidatura recusada",
+            tr!("Candidatura recusada"),
             item.offer
                 .as_ref()
                 .map(|o| {
-                    format!(
+                    trf!(
                         "{} preferiu outro nome. Reputação, licença e títulos pesam na escolha.",
                         o.club.name
                     )
@@ -2895,25 +3055,25 @@ fn inbox_text(c: &Career, item: &InboxItemDto) -> (&'static str, String) {
         ),
         InboxKindDto::Mercado => mercado::inbox_text(&c.session.sim_state().world, item.item_id),
         #[allow(unreachable_patterns)]
-        _ => ("Aviso", "Há uma novidade para você.".into()),
+        _ => (tr!("Aviso"), tr!("Há uma novidade para você.").into()),
     }
 }
 
 fn action_name(key: &str) -> &'static str {
     match key {
-        "accept" => "Aceitar",
-        "decline" => "Recusar",
-        "acknowledge" => "Ciente",
-        "counter" => "Contrapropor",
-        "promise" => "Prometer",
-        "sell" => "Colocar à venda",
-        "offerDemand" => "Aceitar o pedido",
-        "withdraw" => "Desistir",
-        "callup" => "Convocar",
-        "grant" => "Atender",
-        "tryoutDefault" => "Aprovar os melhores",
-        "tryoutNone" => "Dispensar todos",
-        _ => "Responder",
+        "accept" => tr!("Aceitar"),
+        "decline" => tr!("Recusar"),
+        "acknowledge" => tr!("Ciente"),
+        "counter" => tr!("Contrapropor"),
+        "promise" => tr!("Prometer"),
+        "sell" => tr!("Colocar à venda"),
+        "offerDemand" => tr!("Aceitar o pedido"),
+        "withdraw" => tr!("Desistir"),
+        "callup" => tr!("Convocar"),
+        "grant" => tr!("Atender"),
+        "tryoutDefault" => tr!("Aprovar os melhores"),
+        "tryoutNone" => tr!("Dispensar todos"),
+        _ => tr!("Responder"),
     }
 }
 
@@ -2921,20 +3081,20 @@ fn inbox(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let mut items = c.inbox();
     items.reverse();
-    title_mono(p, f, "Caixa de entrada");
+    title_mono(p, f, tr!("Caixa de entrada"));
     label(
         p,
         f,
-        "Itens urgentes travam o Avançar. Sem resposta até o prazo, vale a política padrão.",
+        tr!("Itens urgentes travam o Avançar. Sem resposta até o prazo, vale a política padrão."),
     );
     let is_pending = |i: &&InboxItemDto| i.status == InboxStatusDto::Pending;
     let pending_n = items.iter().filter(is_pending).count();
     let urgent_n = items.iter().filter(is_pending).filter(|i| i.urgent).count();
     p.spawn(row(8)).with_children(|p| {
         for (t, name, n) in [
-            (0, "Todas", items.len()),
-            (1, "Pendentes", pending_n),
-            (2, "Urgentes", urgent_n),
+            (0, tr!("Todas"), items.len()),
+            (1, tr!("Pendentes"), pending_n),
+            (2, tr!("Urgentes"), urgent_n),
         ] {
             let kind = if g.inbox_tab == t {
                 Kind::ChipOn
@@ -2971,9 +3131,9 @@ fn inbox(p: P, g: &Game, f: &Fonts) {
             p,
             f,
             if g.inbox_tab == 0 {
-                "Nada por aqui ainda."
+                tr!("Nada por aqui ainda.")
             } else {
-                "Nenhuma decisão pendente."
+                tr!("Nenhuma decisão pendente.")
             },
         );
     }
@@ -2989,14 +3149,14 @@ fn inbox(p: P, g: &Game, f: &Fonts) {
                 p.spawn(spaced(8)).with_children(|p| {
                     p.spawn(row(10)).with_children(|p| {
                         match (pending, urgent) {
-                            (true, true) => pill(p, f, "Urgente", ui::WARN()),
-                            (true, false) => pill(p, f, "Pendente", ui::INFO()),
-                            _ => pill(p, f, "Resolvido", ui::MUTED()),
+                            (true, true) => pill(p, f, tr!("Urgente"), ui::WARN()),
+                            (true, false) => pill(p, f, tr!("Pendente"), ui::INFO()),
+                            _ => pill(p, f, tr!("Resolvido"), ui::MUTED()),
                         }
                         strong(p, f, head);
                     });
                     let when = if pending {
-                        format!("prazo {}", short_date(&item.deadline))
+                        trf!("prazo {}", short_date(&item.deadline))
                     } else {
                         short_date(&item.created_on)
                     };
@@ -3011,21 +3171,21 @@ fn inbox(p: P, g: &Game, f: &Fonts) {
                         .map(|a| action_name(&a.label_key));
                     let why = match (item.status, chosen) {
                         (InboxStatusDto::Queued, Some(a)) => {
-                            format!("Resposta enviada: {a}. Vale quando o dia virar.")
+                            trf!("Resposta enviada: {}. Vale quando o dia virar.", a)
                         }
                         // fechado antes do prazo: outra escolha encerrou o item
                         (InboxStatusDto::Expired, _)
                             if item.kind == InboxKindDto::Proposta
                                 && signed.contains(&item.created_on) =>
                         {
-                            "Recusada ao assinar com outro clube.".into()
+                            tr!("Recusada ao assinar com outro clube.").into()
                         }
                         (InboxStatusDto::Expired, Some(a)) => {
-                            format!("O prazo venceu e o auxiliar decidiu: {a}.")
+                            trf!("O prazo venceu e o auxiliar decidiu: {}.", a)
                         }
-                        (InboxStatusDto::Expired, None) => "O prazo venceu.".into(),
-                        (_, Some(a)) => format!("Decisão: {a}."),
-                        _ => "Resolvido.".into(),
+                        (InboxStatusDto::Expired, None) => tr!("O prazo venceu.").into(),
+                        (_, Some(a)) => trf!("Decisão: {}.", a),
+                        _ => tr!("Resolvido.").into(),
                     };
                     label(p, f, why);
                     return;
@@ -3038,8 +3198,8 @@ fn inbox(p: P, g: &Game, f: &Fonts) {
                         } else {
                             Kind::Secondary
                         };
-                        let key =
-                            (a.is_default && first_default).then_some((KeyCode::Enter, "Enter"));
+                        let key = (a.is_default && first_default)
+                            .then_some((KeyCode::Enter, tr!("Enter")));
                         if key.is_some() {
                             first_default = false;
                         }
@@ -3059,45 +3219,63 @@ fn inbox(p: P, g: &Game, f: &Fonts) {
 
 // ================================================================ calendario
 
-const WEEKDAYS: [&str; 7] = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
-const MONTHS: [&str; 12] = [
-    "Janeiro",
-    "Fevereiro",
-    "Março",
-    "Abril",
-    "Maio",
-    "Junho",
-    "Julho",
-    "Agosto",
-    "Setembro",
-    "Outubro",
-    "Novembro",
-    "Dezembro",
-];
+fn weekdays() -> [&'static str; 7] {
+    ["dom", "seg", "ter", "qua", "qui", "sex", tr!("sáb")]
+}
+fn months() -> [&'static str; 12] {
+    [
+        tr!("Janeiro"),
+        tr!("Fevereiro"),
+        tr!("Março"),
+        tr!("Abril"),
+        tr!("Maio"),
+        tr!("Junho"),
+        tr!("Julho"),
+        tr!("Agosto"),
+        tr!("Setembro"),
+        tr!("Outubro"),
+        tr!("Novembro"),
+        tr!("Dezembro"),
+    ]
+}
 
 fn calendar(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let Some(v) = c.calendar(g.cal_offset) else {
-        label(p, f, "Calendário indisponível.");
+        label(p, f, tr!("Calendário indisponível."));
         return;
     };
     let me = c.my_club();
     p.spawn(spaced(10)).with_children(|p| {
-        let month = MONTHS[usize::from(v.month.clamp(1, 12) - 1)];
-        title_mono(p, f, format!("Calendário — {month} {}", v.year));
+        let month = months()[usize::from(v.month.clamp(1, 12) - 1)];
+        title_mono(p, f, trf!("Calendário — {} {}", month, v.year));
         p.spawn(row(8)).with_children(|p| {
             let l = Some((KeyCode::ArrowLeft, "<"));
-            button(p, f, Kind::Chip, "‹ Mês anterior", Action::CalMonth(-1), l);
             button(
                 p,
                 f,
                 Kind::Chip,
-                "Hoje",
+                tr!("‹ Mês anterior"),
+                Action::CalMonth(-1),
+                l,
+            );
+            button(
+                p,
+                f,
+                Kind::Chip,
+                tr!("Hoje"),
                 Action::CalMonth(-g.cal_offset),
                 None,
             );
             let r = Some((KeyCode::ArrowRight, ">"));
-            button(p, f, Kind::Chip, "Próximo mês ›", Action::CalMonth(1), r);
+            button(
+                p,
+                f,
+                Kind::Chip,
+                tr!("Próximo mês ›"),
+                Action::CalMonth(1),
+                r,
+            );
         });
     });
     let today_day = v
@@ -3116,9 +3294,9 @@ fn calendar(p: P, g: &Game, f: &Fonts) {
     })
     .with_children(|p| {
         sized_card(p, grow()).with_children(|p| {
-            label(p, f, "Borda grossa: o dia aberto no detalhe ao lado.");
+            label(p, f, tr!("Borda grossa: o dia aberto no detalhe ao lado."));
             p.spawn(row(6)).with_children(|p| {
-                for wd in WEEKDAYS {
+                for wd in weekdays() {
                     p.spawn(Node {
                         flex_grow: 1.0,
                         flex_basis: px(0),
@@ -3143,9 +3321,9 @@ fn calendar(p: P, g: &Game, f: &Fonts) {
             }
             p.spawn(row(14)).with_children(|p| {
                 for (name, color) in [
-                    ("Jogo em casa", ui::ACCENT()),
-                    ("Fora", ui::INFO()),
-                    ("Data FIFA / prazo", ui::WARN()),
+                    (tr!("Jogo em casa"), ui::ACCENT()),
+                    (tr!("Fora"), ui::INFO()),
+                    (tr!("Data FIFA / prazo"), ui::WARN()),
                 ] {
                     pill(p, f, name, color);
                 }
@@ -3160,9 +3338,9 @@ fn calendar(p: P, g: &Game, f: &Fonts) {
             sized_card(p, card_node()).with_children(|p| {
                 let day = v.days.iter().find(|d| d.day == sel);
                 p.spawn(spaced(8)).with_children(|p| {
-                    overline(p, f, "Detalhe do dia");
+                    overline(p, f, tr!("Detalhe do dia"));
                     if let Some(d) = day {
-                        let wd = WEEKDAYS[usize::from(d.weekday % 7)];
+                        let wd = weekdays()[usize::from(d.weekday % 7)];
                         txt(
                             p,
                             &f.mono,
@@ -3173,7 +3351,7 @@ fn calendar(p: P, g: &Game, f: &Fonts) {
                     }
                 });
                 match day.filter(|d| !d.events.is_empty()) {
-                    None => label(p, f, "Nenhum compromisso oficial neste dia."),
+                    None => label(p, f, tr!("Nenhum compromisso oficial neste dia.")),
                     Some(d) => {
                         for e in &d.events {
                             commitment(p, c, f, e, me);
@@ -3183,11 +3361,11 @@ fn calendar(p: P, g: &Game, f: &Fonts) {
             });
             sized_card(p, card_node()).with_children(|p| {
                 p.spawn(spaced(8)).with_children(|p| {
-                    overline(p, f, "Próximos compromissos");
+                    overline(p, f, tr!("Próximos compromissos"));
                     label(p, f, format!("{}", v.upcoming.len()));
                 });
                 if v.upcoming.is_empty() {
-                    label(p, f, "Nada marcado por enquanto.");
+                    label(p, f, tr!("Nada marcado por enquanto."));
                 }
                 for e in v.upcoming.iter().take(5) {
                     p.spawn(row(10)).with_children(|p| {
@@ -3207,8 +3385,8 @@ fn commitment_label(
 ) -> (String, Color) {
     use uaifoot_engine::views::calendar::CommitmentKind as K;
     match (&e.kind, &e.matchup) {
-        (K::FifaDate, _) => ("Data FIFA".into(), ui::WARN()),
-        (K::BoardDeadline, _) => ("Prazo da diretoria".into(), ui::WARN()),
+        (K::FifaDate, _) => (tr!("Data FIFA").into(), ui::WARN()),
+        (K::BoardDeadline, _) => (tr!("Prazo da diretoria").into(), ui::WARN()),
         (_, Some(m)) => {
             let home = Some(m.home.id) == me.map(|x| x.0);
             let rival = if home { &m.away.name } else { &m.home.name };
@@ -3219,8 +3397,8 @@ fn commitment_label(
                 None => (format!("({side}) {rival}"), color),
             }
         }
-        (K::ConditionalMatch, None) => ("Se classificar".into(), ui::MUTED()),
-        (_, None) => ("A definir".into(), ui::MUTED()),
+        (K::ConditionalMatch, None) => (tr!("Se classificar").into(), ui::MUTED()),
+        (_, None) => (tr!("A definir").into(), ui::MUTED()),
     }
 }
 
@@ -3304,7 +3482,7 @@ fn cal_cell(
         p.spawn(spaced(4)).with_children(|p| {
             txt(p, &f.bold, 13.0, ui::TEXT(), d.day.to_string());
             if today == Some(d.day) {
-                txt(p, &f.bold, 12.0, ui::ACCENT(), "HOJE");
+                txt(p, &f.bold, 12.0, ui::ACCENT(), tr!("HOJE"));
             }
         });
         for e in d.events.iter().take(2) {
@@ -3328,13 +3506,11 @@ fn cal_cell(
 
 fn status_pill(p: P, f: &Fonts, s: &SquadStatusDto) {
     match s {
-        SquadStatusDto::Apto => pill(p, f, "Apto", ui::MUTED()),
-        SquadStatusDto::Pendurado => pill(p, f, "Pendurado", ui::WARN()),
-        SquadStatusDto::Duvida => pill(p, f, "Dúvida", ui::WARN()),
-        SquadStatusDto::Suspenso { jogos } => {
-            pill(p, f, format!("Suspenso {jogos}j"), ui::DANGER())
-        }
-        SquadStatusDto::Lesionado { dias } => pill(p, f, format!("Lesão {dias}d"), ui::DANGER()),
+        SquadStatusDto::Apto => pill(p, f, tr!("Apto"), ui::MUTED()),
+        SquadStatusDto::Pendurado => pill(p, f, tr!("Pendurado"), ui::WARN()),
+        SquadStatusDto::Duvida => pill(p, f, tr!("Dúvida"), ui::WARN()),
+        SquadStatusDto::Suspenso { jogos } => pill(p, f, trf!("Suspenso {}j", jogos), ui::DANGER()),
+        SquadStatusDto::Lesionado { dias } => pill(p, f, trf!("Lesão {}d", dias), ui::DANGER()),
     }
 }
 
@@ -3359,21 +3535,21 @@ fn player_link(p: P, f: &Fonts, id: u32, name: &str) {
 
 fn attr_name(key: &str) -> &str {
     match key {
-        "finalizacao" => "Finalização",
-        "passe" => "Passe",
-        "drible" => "Drible",
-        "cruzamento" => "Cruzamento",
-        "desarme" => "Desarme",
-        "cabeceio" => "Cabeceio",
-        "velocidade" => "Velocidade",
-        "resistencia" => "Resistência",
-        "forca" => "Força",
-        "posicionamento" => "Posicionamento",
-        "decisao" => "Decisão",
-        "lideranca" => "Liderança",
-        "temperamento" => "Temperamento",
-        "reflexo" => "Reflexo",
-        "saida_do_gol" | "saidaDoGol" => "Saída do gol",
+        "finalizacao" => tr!("Finalização"),
+        "passe" => tr!("Passe"),
+        "drible" => tr!("Drible"),
+        "cruzamento" => tr!("Cruzamento"),
+        "desarme" => tr!("Desarme"),
+        "cabeceio" => tr!("Cabeceio"),
+        "velocidade" => tr!("Velocidade"),
+        "resistencia" => tr!("Resistência"),
+        "forca" => tr!("Força"),
+        "posicionamento" => tr!("Posicionamento"),
+        "decisao" => tr!("Decisão"),
+        "lideranca" => tr!("Liderança"),
+        "temperamento" => tr!("Temperamento"),
+        "reflexo" => tr!("Reflexo"),
+        "saida_do_gol" | "saidaDoGol" => tr!("Saída do gol"),
         k => k,
     }
 }
@@ -3416,18 +3592,18 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
         ))
         .with_children(|p| {
             p.spawn(spaced(8)).with_children(|p| {
-                overline(p, f, "Ficha do jogador");
+                overline(p, f, tr!("Ficha do jogador"));
                 p.spawn(row(6)).with_children(|p| {
                     let (t, k) = if g.compare.contains(&id) {
-                        ("Comparando", Kind::ChipOn)
+                        (tr!("Comparando"), Kind::ChipOn)
                     } else if g.compare.is_empty() {
-                        ("Comparar", Kind::Chip)
+                        (tr!("Comparar"), Kind::Chip)
                     } else {
-                        ("Comparar com o marcado", Kind::Chip)
+                        (tr!("Comparar com o marcado"), Kind::Chip)
                     };
                     button(p, f, k, t, Action::Compare(id), Some((KeyCode::KeyM, "M")));
-                    let esc = Some((KeyCode::Escape, "Esc"));
-                    button(p, f, Kind::Chip, "Fechar", Action::Dismiss, esc);
+                    let esc = Some((KeyCode::Escape, tr!("Esc")));
+                    button(p, f, Kind::Chip, tr!("Fechar"), Action::Dismiss, esc);
                 });
             });
             p.spawn(row(12)).with_children(|p| {
@@ -3438,11 +3614,17 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
                     let club = v
                         .club
                         .as_ref()
-                        .map_or("Sem clube".into(), |c| c.name.clone());
+                        .map_or(tr!("Sem clube").into(), |c| c.name.clone());
                     label(
                         p,
                         f,
-                        format!("{} · {} · {} anos · {}", v.pos, club, v.age, v.nation_name),
+                        trf!(
+                            "{} · {} · {} anos · {}",
+                            crate::i18n::td(&v.pos),
+                            club,
+                            v.age,
+                            v.nation_name
+                        ),
                     );
                 });
             });
@@ -3464,7 +3646,7 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
                     ..row(8)
                 })
                 .with_children(|p| {
-                    label(p, f, "Camisa");
+                    label(p, f, tr!("Camisa"));
                     let atual = fila.unwrap_or(n);
                     if atual > 1 {
                         button(p, f, Kind::Chip, "-", Action::Shirt(id, atual - 1), None);
@@ -3474,27 +3656,27 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
                         button(p, f, Kind::Chip, "+", Action::Shirt(id, atual + 1), None);
                     }
                     if let Some(q) = pede.filter(|&q| q != atual) {
-                        let t = format!("Dar a {q} (a do setor)");
+                        let t = trf!("Dar a {} (a do setor)", q);
                         button(p, f, Kind::Secondary, &t, Action::Shirt(id, q), None);
                     }
                     if fila.is_some_and(|x| x != n) {
-                        label(p, f, "muda no próximo dia");
+                        label(p, f, tr!("muda no próximo dia"));
                     }
                 });
             }
             if c.my_club().is_some() {
                 sized_card(p, card_node()).with_children(|p| {
-                    overline(p, f, "Mercado");
+                    overline(p, f, tr!("Mercado"));
                     mercado::acoes(p, c, f, id, false);
                     mercado::aposentar(p, g, c, f, id);
                 });
             }
             sized_card(p, card_node()).with_children(|p| {
-                overline(p, f, "Estado");
+                overline(p, f, tr!("Estado"));
                 for (k, x) in [
-                    ("Condição", v.condition),
-                    ("Moral", v.morale),
-                    ("Forma", v.form),
+                    (tr!("Condição"), v.condition),
+                    (tr!("Moral"), v.morale),
+                    (tr!("Forma"), v.form),
                 ] {
                     p.spawn(spaced(8)).with_children(|p| {
                         label(p, f, k);
@@ -3507,24 +3689,24 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
                 kv(
                     p,
                     f,
-                    "Média na temporada",
-                    format!("{media} ({} jogo(s))", v.matches_played),
+                    tr!("Média na temporada"),
+                    trf!("{} ({} jogo(s))", media, v.matches_played),
                 );
                 if let Some(b) = &v.potential_band {
                     let s = match b {
-                        uaifoot_engine::dto::PotentialBandDto::Medio => "Médio",
-                        uaifoot_engine::dto::PotentialBandDto::Alto => "Alto",
-                        uaifoot_engine::dto::PotentialBandDto::MuitoAlto => "Muito alto",
+                        uaifoot_engine::dto::PotentialBandDto::Medio => tr!("Médio"),
+                        uaifoot_engine::dto::PotentialBandDto::Alto => tr!("Alto"),
+                        uaifoot_engine::dto::PotentialBandDto::MuitoAlto => tr!("Muito alto"),
                     };
-                    kv(p, f, "Potencial", s.into());
+                    kv(p, f, tr!("Potencial"), s.into());
                 }
             });
             for grp in &v.attribute_groups {
                 let name = match grp.group {
-                    K::Tecnicos => "Técnicos",
-                    K::Fisicos => "Físicos",
-                    K::Mentais => "Mentais",
-                    K::Goleiro => "Goleiro",
+                    K::Tecnicos => tr!("Técnicos"),
+                    K::Fisicos => tr!("Físicos"),
+                    K::Mentais => tr!("Mentais"),
+                    K::Goleiro => tr!("Goleiro"),
                 };
                 sized_card(p, card_node()).with_children(|p| {
                     overline(p, f, name);
@@ -3578,9 +3760,9 @@ fn compare_overlay(p: P, g: &Game, f: &Fonts, a: u32, b: u32) {
         ))
         .with_children(|p| {
             p.spawn(spaced(8)).with_children(|p| {
-                overline(p, f, "Comparar jogadores");
-                let esc = Some((KeyCode::Escape, "Esc"));
-                button(p, f, Kind::Chip, "Fechar", Action::Dismiss, esc);
+                overline(p, f, tr!("Comparar jogadores"));
+                let esc = Some((KeyCode::Escape, tr!("Esc")));
+                button(p, f, Kind::Chip, tr!("Fechar"), Action::Dismiss, esc);
             });
             let line = |p: P, k: &str, va: String, vb: String, na: i32, nb: i32, bold: bool| {
                 p.spawn((
@@ -3620,15 +3802,15 @@ fn compare_overlay(p: P, g: &Game, f: &Fonts, a: u32, b: u32) {
                         let club = v
                             .club
                             .as_ref()
-                            .map_or("Sem clube".into(), |c| c.name.clone());
-                        label(p, f, format!("{} · {club}", v.pos));
+                            .map_or(tr!("Sem clube").into(), |c| c.name.clone());
+                        label(p, f, format!("{} · {club}", crate::i18n::td(&v.pos)));
                     });
                 }
             });
             let n = |v: u8| v.to_string();
             line(
                 p,
-                "Força",
+                tr!("Força"),
                 n(x.overall),
                 n(y.overall),
                 x.overall.into(),
@@ -3636,11 +3818,11 @@ fn compare_overlay(p: P, g: &Game, f: &Fonts, a: u32, b: u32) {
                 true,
             );
             // mais novo nao e "melhor": sem destaque na idade
-            line(p, "Idade", n(x.age), n(y.age), 0, 0, false);
+            line(p, tr!("Idade"), n(x.age), n(y.age), 0, 0, false);
             for (k, va, vb) in [
-                ("Condição", x.condition, y.condition),
-                ("Moral", x.morale, y.morale),
-                ("Forma", x.form, y.form),
+                (tr!("Condição"), x.condition, y.condition),
+                (tr!("Moral"), x.morale, y.morale),
+                (tr!("Forma"), x.form, y.form),
             ] {
                 line(
                     p,
@@ -3680,20 +3862,16 @@ fn squad(p: P, g: &Game, f: &Fonts) {
     p.spawn(spaced(10)).with_children(|p| {
         p.spawn(col(2)).with_children(|p| {
             let club = c.home().club.map(|c| c.name).unwrap_or_default();
-            title_mono(p, f, format!("Elenco — {club}"));
+            title_mono(p, f, trf!("Elenco — {}", club));
             let n = (v.professionals.len(), v.youth.len());
-            label(
-                p,
-                f,
-                format!("{} profissionais · {} na base sub-21", n.0, n.1),
-            );
+            label(p, f, trf!("{} profissionais · {} na base sub-21", n.0, n.1));
         });
         let go = Action::Go(Screen::Tactics);
-        button(p, f, Kind::Secondary, "Ir para Tática", go, None);
+        button(p, f, Kind::Secondary, tr!("Ir para Tática"), go, None);
     });
     p.spawn(row(8)).with_children(|p| {
         let k = |on| if on { Kind::ChipOn } else { Kind::Chip };
-        let pro = format!("Profissionais ({})", v.professionals.len());
+        let pro = trf!("Profissionais ({})", v.professionals.len());
         button(
             p,
             f,
@@ -3702,7 +3880,7 @@ fn squad(p: P, g: &Game, f: &Fonts) {
             Action::SquadYouth(false),
             None,
         );
-        let base = format!("Base Sub-21 ({})", v.youth.len());
+        let base = trf!("Base Sub-21 ({})", v.youth.len());
         button(
             p,
             f,
@@ -3712,7 +3890,10 @@ fn squad(p: P, g: &Game, f: &Fonts) {
             None,
         );
         p.spawn(cell(18.0));
-        for (i, name) in ["Todas", "GOL", "DEF", "MEI", "ATA"].iter().enumerate() {
+        for (i, name) in [tr!("Todas"), tr!("GOL"), tr!("DEF"), tr!("MEI"), tr!("ATA")]
+            .iter()
+            .enumerate()
+        {
             let i = i as u8;
             button(
                 p,
@@ -3725,8 +3906,8 @@ fn squad(p: P, g: &Game, f: &Fonts) {
         }
     });
     p.spawn(row(10)).with_children(|p| {
-        filter_box(p, g, f, "Filtrar por nome ou posição");
-        label(p, f, "Clique no título de uma coluna para ordenar.");
+        filter_box(p, g, f, tr!("Filtrar por nome ou posição"));
+        label(p, f, tr!("Clique no título de uma coluna para ordenar."));
     });
     let sector_ok = |s: &PlayerSectorDto| match g.squad_filter {
         1 => matches!(s, PlayerSectorDto::Goleiro),
@@ -3767,21 +3948,21 @@ fn squad(p: P, g: &Game, f: &Fonts) {
             head,
             &[
                 ("Nº", 34.0, true),
-                ("POS", 52.0, true),
-                ("JOGADOR", 0.0, true),
-                ("IDADE", 52.0, true),
-                ("FORÇA", 58.0, true),
-                ("CONDIÇÃO", 120.0, true),
-                ("MORAL", 60.0, true),
-                ("SALÁRIO", 96.0, true),
-                ("CONTRATO", 70.0, true),
-                ("SITUAÇÃO", 110.0, false),
-                ("COMPARAR", 86.0, false),
-                ("MERCADO", 130.0, false),
+                (tr!("POS"), 52.0, true),
+                (tr!("JOGADOR"), 0.0, true),
+                (tr!("IDADE"), 52.0, true),
+                (tr!("FORÇA"), 58.0, true),
+                (tr!("CONDIÇÃO"), 120.0, true),
+                (tr!("MORAL"), 60.0, true),
+                (tr!("SALÁRIO"), 96.0, true),
+                (tr!("CONTRATO"), 70.0, true),
+                (tr!("SITUAÇÃO"), 110.0, false),
+                (tr!("COMPARAR"), 86.0, false),
+                (tr!("MERCADO"), 130.0, false),
             ],
         );
         if rows.is_empty() {
-            label(p, f, "Ninguém com esse filtro.");
+            label(p, f, tr!("Ninguém com esse filtro."));
         }
         for pl in rows {
             p.spawn((
@@ -3800,7 +3981,7 @@ fn squad(p: P, g: &Game, f: &Fonts) {
                 p.spawn(cell(34.0))
                     .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED(), num));
                 p.spawn(cell(52.0))
-                    .with_children(|p| pill(p, f, pl.pos.clone(), ui::MUTED()));
+                    .with_children(|p| pill(p, f, crate::i18n::td(&pl.pos), ui::MUTED()));
                 p.spawn(Node {
                     flex_grow: 1.0,
                     width: if g.phone {
@@ -3843,7 +4024,7 @@ fn squad(p: P, g: &Game, f: &Fonts) {
                     .contract_end
                     .as_deref()
                     .and_then(|d| d.get(..4)?.parse::<i32>().ok())
-                    .map(|a| format!("até {}", a - 1))
+                    .map(|a| trf!("até {}", a - 1))
                     .unwrap_or_default();
                 p.spawn(cell(70.0))
                     .with_children(|p| txt(p, &f.mono, 12.0, ui::MUTED(), ate));
@@ -3883,28 +4064,36 @@ fn squad(p: P, g: &Game, f: &Fonts) {
 
 // ================================================================ tatica
 
-const STYLES: [(PlayStyleDto, &str); 8] = [
-    (PlayStyleDto::MarcacaoAlta, "Marcação alta"),
-    (PlayStyleDto::MarcacaoMedia, "Marcação média"),
-    (PlayStyleDto::MarcacaoBaixa, "Marcação baixa"),
-    (PlayStyleDto::ToqueCurto, "Toque curto"),
-    (PlayStyleDto::BolaLonga, "Bola longa"),
-    (PlayStyleDto::ContraAtaque, "Contra-ataque"),
-    (PlayStyleDto::AtacarPeloMeio, "Pelo meio"),
-    (PlayStyleDto::AtacarPelasLaterais, "Pelas laterais"),
-];
+fn styles() -> [(PlayStyleDto, &'static str); 8] {
+    [
+        (PlayStyleDto::MarcacaoAlta, tr!("Marcação alta")),
+        (PlayStyleDto::MarcacaoMedia, tr!("Marcação média")),
+        (PlayStyleDto::MarcacaoBaixa, tr!("Marcação baixa")),
+        (PlayStyleDto::ToqueCurto, tr!("Toque curto")),
+        (PlayStyleDto::BolaLonga, tr!("Bola longa")),
+        (PlayStyleDto::ContraAtaque, tr!("Contra-ataque")),
+        (PlayStyleDto::AtacarPeloMeio, tr!("Pelo meio")),
+        (PlayStyleDto::AtacarPelasLaterais, tr!("Pelas laterais")),
+    ]
+}
 
-const POSTURES: [(Posture, PostureDto, &str); 5] = [
-    (Posture::Retranca, PostureDto::Retranca, "Retranca"),
-    (Posture::Defensiva, PostureDto::Defensiva, "Defensiva"),
-    (Posture::Equilibrada, PostureDto::Equilibrada, "Equilibrada"),
-    (Posture::Ofensiva, PostureDto::Ofensiva, "Ofensiva"),
-    (
-        Posture::TudoAoAtaque,
-        PostureDto::TudoAoAtaque,
-        "Tudo ao ataque",
-    ),
-];
+fn postures() -> [(Posture, PostureDto, &'static str); 5] {
+    [
+        (Posture::Retranca, PostureDto::Retranca, tr!("Retranca")),
+        (Posture::Defensiva, PostureDto::Defensiva, tr!("Defensiva")),
+        (
+            Posture::Equilibrada,
+            PostureDto::Equilibrada,
+            tr!("Equilibrada"),
+        ),
+        (Posture::Ofensiva, PostureDto::Ofensiva, tr!("Ofensiva")),
+        (
+            Posture::TudoAoAtaque,
+            PostureDto::TudoAoAtaque,
+            tr!("Tudo ao ataque"),
+        ),
+    ]
+}
 
 fn chips<T: Clone>(p: P, f: &Fonts, items: &[(T, &str, bool)], act: impl Fn(T, bool) -> Action) {
     p.spawn(Node {
@@ -3924,25 +4113,28 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let Some(t) = c.tactics() else { return };
     let Some(panel) = &t.panel else {
-        label(p, f, "Sem clube, sem tática.");
+        label(p, f, tr!("Sem clube, sem tática."));
         return;
     };
     p.spawn(spaced(10)).with_children(|p| {
         p.spawn(col(2)).with_children(|p| {
-            title_mono(p, f, format!("Tática — {}", panel.formation_id));
+            title_mono(p, f, trf!("Tática — {}", panel.formation_id));
             let s = &panel.strength;
             label(
                 p,
                 f,
-                format!(
+                trf!(
                     "Força {} · defesa {} · meio {} · ataque {}",
-                    s.overall, s.defense, s.midfield, s.attack
+                    s.overall,
+                    s.defense,
+                    s.midfield,
+                    s.attack
                 ),
             );
             label(
                 p,
                 f,
-                "Clique num jogador e depois em outro (titular ou reserva) para trocar.",
+                tr!("Clique num jogador e depois em outro (titular ou reserva) para trocar."),
             );
         });
         p.spawn(row(8)).with_children(|p| {
@@ -3950,7 +4142,7 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                 p,
                 f,
                 Kind::Secondary,
-                "Escalação automática",
+                tr!("Escalação automática"),
                 Action::AutoLineup,
                 None,
             );
@@ -3958,7 +4150,7 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                 p,
                 f,
                 Kind::Secondary,
-                "Sugestão de rodízio",
+                tr!("Sugestão de rodízio"),
                 Action::Rotation,
                 None,
             );
@@ -3966,7 +4158,7 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                 p,
                 f,
                 Kind::Secondary,
-                "Exportar tática",
+                tr!("Exportar tática"),
                 Action::ExportTactic,
                 None,
             );
@@ -3974,7 +4166,7 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                 p,
                 f,
                 Kind::Secondary,
-                "Importar tática",
+                tr!("Importar tática"),
                 Action::ImportTactic,
                 None,
             );
@@ -4019,7 +4211,7 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
             },
         )
         .with_children(|p| {
-            overline(p, f, "Formação");
+            overline(p, f, tr!("Formação"));
             let fm: Vec<_> = panel
                 .formations
                 .iter()
@@ -4028,34 +4220,36 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
             chips(p, f, &fm, |id, _| {
                 Action::Tactic(TacticChangeDto::Formacao { formation_id: id })
             });
-            overline(p, f, "Postura");
-            let ps: Vec<_> = POSTURES
+            overline(p, f, tr!("Postura"));
+            let ps: Vec<_> = postures()
                 .iter()
                 .map(|(_, dto, name)| (*dto, *name, panel.posture == *dto))
                 .collect();
             chips(p, f, &ps, |posture, _| {
                 Action::Tactic(TacticChangeDto::Postura { posture })
             });
-            overline(p, f, "Estilos");
-            let st: Vec<_> = STYLES
+            overline(p, f, tr!("Estilos"));
+            let st: Vec<_> = styles()
                 .iter()
                 .map(|(dto, name)| (*dto, *name, panel.styles.contains(dto)))
                 .collect();
             chips(p, f, &st, |style, on| {
                 Action::Tactic(TacticChangeDto::Estilo { style, active: !on })
             });
-            overline(p, f, "Funções-chave");
+            overline(p, f, tr!("Funções-chave"));
             let starters: Vec<u32> = panel.starters.iter().map(|s| s.player_id).collect();
             let name = |id: u32| {
                 t.players
                     .iter()
                     .find(|p| p.id == id)
-                    .map_or("—".to_owned(), |p| format!("{} ({})", p.name, p.pos))
+                    .map_or("—".to_owned(), |p| {
+                        format!("{} ({})", p.name, crate::i18n::td(&p.pos))
+                    })
             };
             key_role(
                 p,
                 f,
-                "Capitão",
+                tr!("Capitão"),
                 Some(panel.captain_id),
                 &starters,
                 &name,
@@ -4064,7 +4258,7 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
             key_role(
                 p,
                 f,
-                "Faltas",
+                tr!("Faltas"),
                 panel.free_kick_taker_id,
                 &starters,
                 &name,
@@ -4077,7 +4271,7 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
             key_role(
                 p,
                 f,
-                "Escanteios",
+                tr!("Escanteios"),
                 panel.corner_taker_id,
                 &starters,
                 &name,
@@ -4097,10 +4291,12 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                 t.players
                     .iter()
                     .find(|p| p.id == id)
-                    .map_or_else(String::new, |p| format!("{} ({})", p.name, p.pos))
+                    .map_or_else(String::new, |p| {
+                        format!("{} ({})", p.name, crate::i18n::td(&p.pos))
+                    })
             };
             lineup::suggestion_card(p, f, &sugs, &short, &|s| Action::SwapLineup(s.out, s.inn));
-            overline(p, f, "Reservas");
+            overline(p, f, tr!("Reservas"));
             for pl in t.players.iter().filter(|p| p.slot.is_none()).take(12) {
                 let picked = g.tactic_pick == Some(pl.id);
                 let star = sugs.iter().find(|s| s.inn == pl.id);
@@ -4129,7 +4325,7 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                 .with_children(|p| {
                     p.spawn(row(8)).with_children(|p| {
                         p.spawn(cell(40.0))
-                            .with_children(|p| pill(p, f, pl.pos.clone(), ui::MUTED()));
+                            .with_children(|p| pill(p, f, crate::i18n::td(&pl.pos), ui::MUTED()));
                         player_link(p, f, pl.id, &pl.name);
                     });
                     txt(
@@ -4140,7 +4336,7 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                         format!("{}%", pl.condition),
                     );
                     if let Some(s) = star {
-                        let t = format!("Auxiliar: no lugar de {}: {}", short(s.out), s.reason);
+                        let t = trf!("Auxiliar: no lugar de {}: {}", short(s.out), s.reason);
                         txt(p, &f.bold, 12.0, ui::ACCENT(), t);
                     }
                 });
@@ -4149,18 +4345,22 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
     });
 }
 
-const ROLES: [(RoleDto, &str); 4] = [
-    (RoleDto::Padrao, "Padrão"),
-    (RoleDto::Marcador, "Marcador"),
-    (RoleDto::Armador, "Armador"),
-    (RoleDto::Finalizador, "Finalizador"),
-];
+fn roles() -> [(RoleDto, &'static str); 4] {
+    [
+        (RoleDto::Padrao, tr!("Padrão")),
+        (RoleDto::Marcador, tr!("Marcador")),
+        (RoleDto::Armador, tr!("Armador")),
+        (RoleDto::Finalizador, tr!("Finalizador")),
+    ]
+}
 
-const STANCES: [(Option<StanceDto>, &str); 3] = [
-    (None, "Livre"),
-    (Some(StanceDto::SubirAoAtaque), "Subir ao ataque"),
-    (Some(StanceDto::FicarNaDefesa), "Ficar na defesa"),
-];
+fn stances() -> [(Option<StanceDto>, &'static str); 3] {
+    [
+        (None, tr!("Livre")),
+        (Some(StanceDto::SubirAoAtaque), tr!("Subir ao ataque")),
+        (Some(StanceDto::FicarNaDefesa), tr!("Ficar na defesa")),
+    ]
+}
 
 /// Funcao e instrucoes do titular escolhido no campo (FR-16).
 fn starter_orders(
@@ -4181,18 +4381,21 @@ fn starter_orders(
         BorderColor::all(ui::WARN().with_alpha(0.6)),
     ))
     .with_children(|p| {
-        overline(p, f, "Jogador escolhido");
+        overline(p, f, tr!("Jogador escolhido"));
         strong(p, f, name.to_owned());
-        label(p, f, "Função");
-        let roles: Vec<_> = ROLES.iter().map(|(r, n)| (*r, *n, st.role == *r)).collect();
+        label(p, f, tr!("Função"));
+        let roles: Vec<_> = roles()
+            .iter()
+            .map(|(r, n)| (*r, *n, st.role == *r))
+            .collect();
         chips(p, f, &roles, |role, _| {
             Action::Tactic(TacticChangeDto::Funcao {
                 player_id: id,
                 role,
             })
         });
-        label(p, f, "Postura individual");
-        let stances: Vec<_> = STANCES
+        label(p, f, tr!("Postura individual"));
+        let stances: Vec<_> = stances()
             .iter()
             .map(|(s, n)| (*s, *n, st.stance == *s))
             .collect();
@@ -4204,15 +4407,15 @@ fn starter_orders(
                 mark_id,
             })
         });
-        label(p, f, "Marcar um adversário");
+        label(p, f, tr!("Marcar um adversário"));
         if targets.is_empty() {
-            label(p, f, "Sem próximo adversário definido.");
+            label(p, f, tr!("Sem próximo adversário definido."));
         }
-        let mut marks = vec![(None, "Ninguém".to_owned(), st.mark_id.is_none())];
+        let mut marks = vec![(None, tr!("Ninguém").to_owned(), st.mark_id.is_none())];
         marks.extend(targets.iter().map(|t| {
             (
                 Some(t.id),
-                format!("{} {}", t.pos, t.name),
+                format!("{} {}", crate::i18n::td(&t.pos), t.name),
                 st.mark_id == Some(t.id),
             )
         }));
@@ -4228,13 +4431,13 @@ fn starter_orders(
                 mark_id,
             })
         });
-        label(p, f, "Clique em outro jogador para trocar os dois.");
+        label(p, f, tr!("Clique em outro jogador para trocar os dois."));
     });
 }
 
 /// A ordem completa dos cobradores de penalti, com setas para subir e descer.
 fn penalty_order(p: P, f: &Fonts, order: &[u32], name: &dyn Fn(u32) -> String) {
-    overline(p, f, "Ordem dos pênaltis");
+    overline(p, f, tr!("Ordem dos pênaltis"));
     let moved = |i: usize, j: usize| {
         let mut v = order.to_vec();
         v.swap(i, j);
@@ -4278,7 +4481,7 @@ fn key_role(
         })
         .with_children(|p| {
             label(p, f, role);
-            strong(p, f, current.map_or("Ninguém".into(), name));
+            strong(p, f, current.map_or(tr!("Ninguém").into(), name));
         });
         if n == 0 {
             return;
@@ -4297,7 +4500,7 @@ fn key_role(
 fn table(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let me = c.my_club();
-    title_mono(p, f, "Competições");
+    title_mono(p, f, tr!("Competições"));
     // Story 20.1: as continentais de todas as confederacoes, com ou sem tabela
     let continentais = c.continental_competitions();
     if !continentais.is_empty() {
@@ -4308,7 +4511,7 @@ fn table(p: P, g: &Game, f: &Fonts) {
             ..row(8)
         })
         .with_children(|p| {
-            label(p, f, "Continentais:");
+            label(p, f, tr!("Continentais:"));
             for (id, nome) in continentais {
                 button(p, f, Kind::Chip, &nome, Action::OpenCompetition(id), None);
             }
@@ -4316,7 +4519,7 @@ fn table(p: P, g: &Game, f: &Fonts) {
     }
     let tables = c.my_tables();
     if tables.is_empty() {
-        label(p, f, "Nenhuma tabela em andamento agora.");
+        label(p, f, tr!("Nenhuma tabela em andamento agora."));
         return;
     }
     let tab = g.comp_tab.min(tables.len() - 1);
@@ -4333,8 +4536,8 @@ fn table(p: P, g: &Game, f: &Fonts) {
     });
     let (name, rows, scorers, assists) = &tables[tab];
     p.spawn(row(10)).with_children(|p| {
-        filter_box(p, g, f, "Filtrar por clube");
-        label(p, f, "Clique no título de uma coluna para ordenar.");
+        filter_box(p, g, f, tr!("Filtrar por clube"));
+        label(p, f, tr!("Clique no título de uma coluna para ordenar."));
     });
     let mut rows: Vec<_> = rows.iter().filter(|r| passes(g, &[&r.nome])).collect();
     sort_rows(g, &mut rows, |r, col| match col {
@@ -4357,15 +4560,21 @@ fn table(p: P, g: &Game, f: &Fonts) {
                 overline(p, f, name.clone());
                 if let Some(id) = c.competition_id(name) {
                     let a = Action::OpenCompetition(id);
-                    button(p, f, Kind::Chip, "Todas as fases e chaves", a, None);
+                    button(p, f, Kind::Chip, tr!("Todas as fases e chaves"), a, None);
                 }
             });
             standings(p, g, f, &rows, me, true);
         });
         p.spawn(col(18)).with_children(|p| {
-            let empty = "Ninguém marcou ainda. Jogue a primeira rodada.";
-            ranking_card(p, f, "Artilharia", empty, scorers);
-            ranking_card(p, f, "Assistências", "Nenhuma assistência ainda.", assists);
+            let empty = tr!("Ninguém marcou ainda. Jogue a primeira rodada.");
+            ranking_card(p, f, tr!("Artilharia"), empty, scorers);
+            ranking_card(
+                p,
+                f,
+                tr!("Assistências"),
+                tr!("Nenhuma assistência ainda."),
+                assists,
+            );
         });
     });
 }
@@ -4417,7 +4626,7 @@ fn career(p: P, g: &Game, f: &Fonts) {
     let (name, rep) = c.coach().unwrap_or_default();
     let v = c.career_view();
     let home = c.home();
-    title_mono(p, f, format!("Carreira — {name}"));
+    title_mono(p, f, trf!("Carreira — {}", name));
     p.spawn(Node {
         align_items: AlignItems::Start,
         ..row(18)
@@ -4432,37 +4641,37 @@ fn career(p: P, g: &Game, f: &Fonts) {
             },
         )
         .with_children(|p| {
-            overline(p, f, "Reputação");
+            overline(p, f, tr!("Reputação"));
             p.spawn(row(10)).with_children(|p| {
                 let r = format!("{},{}", rep / 1000, (rep % 1000) / 100);
                 txt(p, &f.mono, 40.0, ui::TEXT(), r);
-                label(p, f, "de 10");
+                label(p, f, tr!("de 10"));
             });
             ui::meter(p, (rep / 100).min(100) as u8, ui::ACCENT());
             label(
                 p,
                 f,
-                "Resultados acima do esperado, títulos e acessos sobem a reputação e trazem propostas melhores.",
+                tr!("Resultados acima do esperado, títulos e acessos sobem a reputação e trazem propostas melhores."),
             );
         });
         sized_card(p, grow()).with_children(|p| {
-            overline(p, f, "Contrato");
+            overline(p, f, tr!("Contrato"));
             let (Some(k), Some(club)) = (&v.contrato, &home.club) else {
-                label(p, f, "Sem contrato. As propostas chegam na Caixa de entrada.");
+                label(p, f, tr!("Sem contrato. As propostas chegam na Caixa de entrada."));
                 return;
             };
             p.spawn(row(12)).with_children(|p| {
                 crest(p, f, &club.name, &c.club_colors(club.id), 40.0);
                 strong(p, f, club.name.clone());
             });
-            kv(p, f, "Salário", ui::money(k.salary.0));
+            kv(p, f, tr!("Salário"), ui::money(k.salary.0));
             let d = k.end_date;
-            kv(p, f, "Até", format!("{:02}/{:02}/{}", d.day(), d.month(), d.year()));
+            kv(p, f, tr!("Até"), format!("{:02}/{:02}/{}", d.day(), d.month(), d.year()));
             if let Some(m) = v.multa_saida {
-                kv(p, f, "Multa para sair", ui::money(m.0));
+                kv(p, f, tr!("Multa para sair"), ui::money(m.0));
             }
             if v.exclusividade_ativa {
-                pill(p, f, "Exclusividade", ui::WARN());
+                pill(p, f, tr!("Exclusividade"), ui::WARN());
             }
             // story 8.6: renovar, pedir aumento ou sair
             p.spawn(Node {
@@ -4473,14 +4682,14 @@ fn career(p: P, g: &Game, f: &Fonts) {
             .with_children(|p| {
                 if v.pode_pedir_renovacao {
                     let (a, b) = (Action::AskRaise(10), Action::AskRaise(25));
-                    button(p, f, Kind::Chip, "Renovar com +10%", a, None);
-                    button(p, f, Kind::Chip, "Renovar com +25%", b, None);
+                    button(p, f, Kind::Chip, tr!("Renovar com +10%"), a, None);
+                    button(p, f, Kind::Chip, tr!("Renovar com +25%"), b, None);
                 } else {
-                    label(p, f, "Renovação já pedida ou a diretoria não quer conversar agora.");
+                    label(p, f, tr!("Renovação já pedida ou a diretoria não quer conversar agora."));
                 }
                 if v.pode_pedir_demissao {
                     let a = Action::AskResign(true);
-                    button(p, f, Kind::Warn, "Pedir demissão", a, None);
+                    button(p, f, Kind::Warn, tr!("Pedir demissão"), a, None);
                 }
             });
         });
@@ -4507,38 +4716,38 @@ fn resign_dialog(p: P, g: &Game, f: &Fonts) {
             },
         )
         .with_children(|p| {
-            overline(p, f, "Pedir demissão");
+            overline(p, f, tr!("Pedir demissão"));
             let multa = v.multa_saida.map_or(0, |m| m.0);
             kv(
                 p,
                 f,
-                "Multa",
+                tr!("Multa"),
                 if multa == 0 {
-                    "Sem multa (cláusula de saída)".into()
+                    tr!("Sem multa (cláusula de saída)").into()
                 } else {
                     ui::money(multa)
                 },
             );
             let saldo = c.wealth().balance.0;
-            kv(p, f, "Patrimônio", ui::money(saldo));
+            kv(p, f, tr!("Patrimônio"), ui::money(saldo));
             if saldo < multa {
-                let t = format!("Faltam {} para pagar a multa.", ui::money(multa - saldo));
+                let t = trf!("Faltam {} para pagar a multa.", ui::money(multa - saldo));
                 txt(p, &f.bold, 14.0, ui::WARN(), t);
             }
             body(
                 p,
                 f,
-                "O contrato acaba no próximo dia e as propostas voltam a chegar. A multa sai do seu patrimônio.",
+                tr!("O contrato acaba no próximo dia e as propostas voltam a chegar. A multa sai do seu patrimônio."),
             );
             p.spawn(Node {
                 justify_content: JustifyContent::End,
                 ..row(10)
             })
             .with_children(|p| {
-                let esc = Some((KeyCode::Escape, "Esc"));
-                button(p, f, Kind::Ghost, "Cancelar", Action::Dismiss, esc);
-                let enter = Some((KeyCode::Enter, "Enter"));
-                button(p, f, Kind::Warn, "Pedir demissão", Action::Resign, enter);
+                let esc = Some((KeyCode::Escape, tr!("Esc")));
+                button(p, f, Kind::Ghost, tr!("Cancelar"), Action::Dismiss, esc);
+                let enter = Some((KeyCode::Enter, tr!("Enter")));
+                button(p, f, Kind::Warn, tr!("Pedir demissão"), Action::Resign, enter);
             });
         });
     });
@@ -4548,23 +4757,23 @@ fn resign_dialog(p: P, g: &Game, f: &Fonts) {
 fn history_card(p: P, c: &Career, f: &Fonts) {
     let h = c.career_history();
     sized_card(p, grow()).with_children(|p| {
-        overline(p, f, "Histórico de carreira");
+        overline(p, f, tr!("Histórico de carreira"));
         if h.decadas.is_empty() {
             label(
                 p,
                 f,
-                "Cada temporada encerrada entra aqui: clubes, campanha, títulos e prêmios.",
+                tr!("Cada temporada encerrada entra aqui: clubes, campanha, títulos e prêmios."),
             );
             return;
         }
         for (k, v) in &h.recordes {
             let nome = match *k {
-                "melhorAproveitamento" => "Melhor aproveitamento",
-                "melhorRanking" => "Melhor posição no ranking",
-                "maisTitulosNumAno" => "Mais títulos num ano",
-                "jogos" => "Jogos na carreira",
-                "titulos" => "Títulos na carreira",
-                _ => "Prêmios na carreira",
+                "melhorAproveitamento" => tr!("Melhor aproveitamento"),
+                "melhorRanking" => tr!("Melhor posição no ranking"),
+                "maisTitulosNumAno" => tr!("Mais títulos num ano"),
+                "jogos" => tr!("Jogos na carreira"),
+                "titulos" => tr!("Títulos na carreira"),
+                _ => tr!("Prêmios na carreira"),
             };
             kv(p, f, nome, v.clone());
         }
@@ -4572,7 +4781,7 @@ fn history_card(p: P, c: &Career, f: &Fonts) {
             overline(
                 p,
                 f,
-                format!(
+                trf!(
                     "Década de {} · {} jogos · {}% · {} título(s)",
                     d.inicio,
                     d.jogos,
@@ -4584,7 +4793,7 @@ fn history_card(p: P, c: &Career, f: &Fonts) {
                 let mut linha = format!(
                     "{} · {}V {}E {}D · {}%",
                     if t.vinculos.is_empty() {
-                        "Sem clube".to_owned()
+                        tr!("Sem clube").to_owned()
                     } else {
                         t.vinculos.join(" / ")
                     },
@@ -4594,18 +4803,22 @@ fn history_card(p: P, c: &Career, f: &Fonts) {
                     t.aproveitamento_bps / 100
                 );
                 if t.nota_media > 0 {
-                    linha += &format!(" · nota {},{:02}", t.nota_media / 100, t.nota_media % 100);
+                    linha += &trf!(
+                        " · nota {},{}",
+                        t.nota_media / 100,
+                        format!("{:02}", t.nota_media % 100)
+                    );
                 }
                 if t.posicao_ranking > 0 {
-                    linha += &format!(" · {}º no ranking", t.posicao_ranking);
+                    linha += &trf!(" · {}º no ranking", t.posicao_ranking);
                 }
                 kv(p, f, &t.temporada.to_string(), linha);
                 if !t.titulos.is_empty() {
-                    label(p, f, format!("Títulos: {}", t.titulos.join(", ")));
+                    label(p, f, trf!("Títulos: {}", t.titulos.join(", ")));
                 }
                 if !t.premios.is_empty() {
                     let nomes: Vec<String> = t.premios.iter().map(award_line).collect();
-                    label(p, f, format!("Prêmios: {}", nomes.join(", ")));
+                    label(p, f, trf!("Prêmios: {}", nomes.join(", ")));
                 }
             }
         }
@@ -4616,32 +4829,32 @@ fn history_card(p: P, c: &Career, f: &Fonts) {
 fn vacancies_card(p: P, c: &Career, f: &Fonts) {
     let vagas = c.vacancies();
     sized_card(p, grow()).with_children(|p| {
-        overline(p, f, "Vagas abertas");
+        overline(p, f, tr!("Vagas abertas"));
         if vagas.is_empty() {
             label(
                 p,
                 f,
-                "Nenhum cargo vago agora. Demissões abrem vagas ao longo da temporada.",
+                tr!("Nenhum cargo vago agora. Demissões abrem vagas ao longo da temporada."),
             );
             return;
         }
         label(
             p,
             f,
-            "A resposta depende da sua reputação, da licença e do histórico de títulos e prêmios.",
+            tr!("A resposta depende da sua reputação, da licença e do histórico de títulos e prêmios."),
         );
         for (id, nome, selecao, desde) in vagas.iter().take(10) {
             p.spawn(row(10)).with_children(|p| {
                 if *selecao {
-                    pill(p, f, "Seleção", ui::WARN());
+                    pill(p, f, tr!("Seleção"), ui::WARN());
                 }
                 browse::club_link(p, f, *id, nome);
-                label(p, f, format!("vaga desde {desde}"));
+                label(p, f, trf!("vaga desde {}", desde));
                 button(
                     p,
                     f,
                     Kind::Chip,
-                    "Candidatar-se",
+                    tr!("Candidatar-se"),
                     Action::ApplyVacancy(*id),
                     None,
                 );
@@ -4654,7 +4867,7 @@ fn vacancies_card(p: P, c: &Career, f: &Fonts) {
 fn award_line(a: &uaifoot_engine::views::PremioView) -> String {
     let mut t = premio_nome(a.tipo).to_owned();
     if let Some(pos) = a.posicao {
-        t = format!("Melhor {pos:?}");
+        t = trf!("Melhor {}", format!("{:?}", pos));
     }
     if let Some(c) = &a.competicao {
         t = format!("{t} · {c}");
@@ -4677,12 +4890,14 @@ fn awards_card(p: P, c: &Career, f: &Fonts) {
     })
     .with_children(|p| {
         sized_card(p, grow()).with_children(|p| {
-            overline(p, f, "Galeria de troféus");
+            overline(p, f, tr!("Galeria de troféus"));
             if meus.is_empty() {
                 label(
                     p,
                     f,
-                    "Nenhum prêmio ainda. Técnico do mês sai todo dia 1; os anuais, na virada.",
+                    tr!(
+                        "Nenhum prêmio ainda. Técnico do mês sai todo dia 1; os anuais, na virada."
+                    ),
                 );
             }
             // os titulos da carreira antes dos premios
@@ -4690,25 +4905,25 @@ fn awards_card(p: P, c: &Career, f: &Fonts) {
             for t in h.decadas.iter().flat_map(|d| &d.temporadas) {
                 for nome in &t.titulos {
                     p.spawn(row(8)).with_children(|p| {
-                        pill(p, f, "Título", ui::ACCENT());
+                        pill(p, f, tr!("Título"), ui::ACCENT());
                         strong(p, f, format!("{nome} {}", t.temporada));
                     });
                 }
             }
             for a in meus.iter().take(12) {
                 p.spawn(row(8)).with_children(|p| {
-                    pill(p, f, "Troféu", ui::WARN());
+                    pill(p, f, tr!("Troféu"), ui::WARN());
                     strong(p, f, award_line(a));
                 });
             }
         });
         sized_card(p, grow()).with_children(|p| {
-            overline(p, f, "Prêmios do futebol");
+            overline(p, f, tr!("Prêmios do futebol"));
             if todos.is_empty() {
                 label(
                     p,
                     f,
-                    "O histórico de premiações começa no fim do primeiro mês.",
+                    tr!("O histórico de premiações começa no fim do primeiro mês."),
                 );
             }
             for a in todos.iter().take(14) {
@@ -4726,15 +4941,15 @@ fn awards_card(p: P, c: &Career, f: &Fonts) {
 fn attrs_card(p: P, c: &Career, f: &Fonts) {
     let Some(attrs) = c.coach_attrs() else { return };
     sized_card(p, grow()).with_children(|p| {
-        overline(p, f, "Atributos do técnico");
+        overline(p, f, tr!("Atributos do técnico"));
         for (k, v) in attrs {
             let nome = match k {
-                "tatica" => "Tática",
-                "leitura_de_jogo" => "Leitura de jogo",
-                "motivacao" => "Motivação",
-                "gestao_de_elenco" => "Gestão de elenco",
-                "desenvolvimento" => "Desenvolvimento",
-                _ => "Negociação",
+                "tatica" => tr!("Tática"),
+                "leitura_de_jogo" => tr!("Leitura de jogo"),
+                "motivacao" => tr!("Motivação"),
+                "gestao_de_elenco" => tr!("Gestão de elenco"),
+                "desenvolvimento" => tr!("Desenvolvimento"),
+                _ => tr!("Negociação"),
             };
             kv(p, f, nome, format!("{v} / 20"));
             ui::meter(p, v.saturating_mul(5), ui::ACCENT());
@@ -4742,7 +4957,9 @@ fn attrs_card(p: P, c: &Career, f: &Fonts) {
         label(
             p,
             f,
-            "Jogos e títulos da temporada viram pontos na virada; cursos de licença somam mais.",
+            tr!(
+                "Jogos e títulos da temporada viram pontos na virada; cursos de licença somam mais."
+            ),
         );
     });
 }
@@ -4756,29 +4973,42 @@ fn license_card(p: P, c: &Career, f: &Fonts) {
         Licenca::C => "C",
         Licenca::B => "B",
         Licenca::A => "A",
-        Licenca::Pro => "Pro",
+        Licenca::Pro => tr!("Pro"),
     };
     sized_card(p, grow()).with_children(|p| {
-        overline(p, f, "Licença");
-        kv(p, f, "Nível", nome(l).to_owned());
+        overline(p, f, tr!("Licença"));
+        kv(p, f, tr!("Nível"), nome(l).to_owned());
         if suspensa {
-            pill(p, f, "Suspensa: taxa anual em atraso", ui::WARN());
-            label(p, f, "Até pagar, as propostas consideram o nível abaixo.");
+            pill(p, f, tr!("Suspensa: taxa anual em atraso"), ui::WARN());
+            label(
+                p,
+                f,
+                tr!("Até pagar, as propostas consideram o nível abaixo."),
+            );
         }
         match (curso, l.proxima()) {
             (Some((d, fim)), _) => {
-                kv(p, f, "Curso em andamento", format!("{} até {fim}", nome(d)));
-                label(p, f, "Em dia de aula, o auxiliar comanda o jogo do clube.");
+                kv(
+                    p,
+                    f,
+                    tr!("Curso em andamento"),
+                    trf!("{} até {}", nome(d), fim),
+                );
+                label(
+                    p,
+                    f,
+                    tr!("Em dia de aula, o auxiliar comanda o jogo do clube."),
+                );
             }
             (None, Some(prox)) => button(
                 p,
                 f,
                 Kind::Secondary,
-                &format!("Fazer curso da licença {}", nome(prox)),
+                &trf!("Fazer curso da licença {}", nome(prox)),
                 Action::EnrollCourse,
                 None,
             ),
-            (None, None) => label(p, f, "Licença máxima."),
+            (None, None) => label(p, f, tr!("Licença máxima.")),
         }
     });
 }
@@ -4787,20 +5017,20 @@ fn license_card(p: P, c: &Career, f: &Fonts) {
 fn wealth_card(p: P, c: &Career, f: &Fonts) {
     let w = c.wealth();
     sized_card(p, grow()).with_children(|p| {
-        overline(p, f, "Patrimônio");
+        overline(p, f, tr!("Patrimônio"));
         txt(p, &f.mono, 28.0, ui::TEXT(), ui::money(w.balance.0));
         if w.seasons.is_empty() {
             label(
                 p,
                 f,
-                "Salário e bônus entram todo mês; cursos e multas saem daqui.",
+                tr!("Salário e bônus entram todo mês; cursos e multas saem daqui."),
             );
         }
         for (i, t) in w.seasons.iter().take(5).enumerate() {
             kv(
                 p,
                 f,
-                &format!("Temporada {}", t.season),
+                &trf!("Temporada {}", t.season),
                 format!("+{} / {}", ui::money(t.credits.0), ui::money(t.debits.0)),
             );
             // o extrato completo so da temporada corrente
@@ -4820,13 +5050,13 @@ fn wealth_card(p: P, c: &Career, f: &Fonts) {
 
 fn wealth_kind(kind: &str) -> &'static str {
     match kind {
-        "salarioClube" => "Salário do clube",
-        "salarioSelecao" => "Salário da seleção",
-        "bonusMeta" => "Bônus por meta",
-        "multaRescisoria" => "Multa rescisória",
-        "cursoLicenca" => "Curso de licença",
-        "taxaLicenca" => "Taxa anual da licença",
-        _ => "Lançamento",
+        "salarioClube" => tr!("Salário do clube"),
+        "salarioSelecao" => tr!("Salário da seleção"),
+        "bonusMeta" => tr!("Bônus por meta"),
+        "multaRescisoria" => tr!("Multa rescisória"),
+        "cursoLicenca" => tr!("Curso de licença"),
+        "taxaLicenca" => tr!("Taxa anual da licença"),
+        _ => tr!("Lançamento"),
     }
 }
 
@@ -4839,7 +5069,7 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
             p,
             f,
             Kind::Primary,
-            "Ir para a partida",
+            tr!("Ir para a partida"),
             Action::StartMatch,
             None,
         );
@@ -4847,11 +5077,11 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
     };
     p.spawn(spaced(10)).with_children(|p| {
         p.spawn(col(2)).with_children(|p| {
-            title_mono(p, f, "Dia de jogo");
+            title_mono(p, f, tr!("Dia de jogo"));
             label(
                 p,
                 f,
-                format!(
+                trf!(
                     "{} · {} · público estimado {}",
                     m.competition_name,
                     fmt_date(&m.date),
@@ -4859,14 +5089,21 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
                 ),
             );
             if m.derby {
-                pill(p, f, "CLÁSSICO", ui::ACCENT());
+                pill(p, f, tr!("CLÁSSICO"), ui::ACCENT());
             }
         });
         p.spawn(row(8)).with_children(|p| {
             let s = Some((KeyCode::KeyS, "S"));
-            button(p, f, Kind::Ghost, "Simular direto", Action::SkipMatch, s);
+            button(
+                p,
+                f,
+                Kind::Ghost,
+                tr!("Simular direto"),
+                Action::SkipMatch,
+                s,
+            );
             let go = Action::Go(Screen::Tactics);
-            button(p, f, Kind::Secondary, "Ajustar tática", go, None);
+            button(p, f, Kind::Secondary, tr!("Ajustar tática"), go, None);
         });
     });
     if let Some(reason) = &m.lineup_block_reason {
@@ -4875,7 +5112,7 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
             &f.bold,
             15.0,
             ui::WARN(),
-            format!("Escalação inválida: {reason}"),
+            trf!("Escalação inválida: {}", reason),
         );
     }
     // o auxiliar indica trocas antes do apito; cada uma e um clique
@@ -4887,7 +5124,9 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
             t.players
                 .iter()
                 .find(|p| p.id == id)
-                .map_or_else(String::new, |p| format!("{} ({})", p.name, p.pos))
+                .map_or_else(String::new, |p| {
+                    format!("{} ({})", p.name, crate::i18n::td(&p.pos))
+                })
         };
         lineup::suggestion_card(p, f, &sugs, &name, &|s| Action::SwapLineup(s.out, s.inn));
     }
@@ -4911,18 +5150,19 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
                         p.spawn(row(8)).with_children(|p| {
                             strong(p, f, side.club.name.clone());
                             if side.is_user {
-                                pill(p, f, "Você", ui::ACCENT());
+                                pill(p, f, tr!("Você"), ui::ACCENT());
                             }
                         });
-                        let info = format!(
+                        let info = trf!(
                             "{} · força média {}",
-                            side.formation_id, side.average_strength
+                            side.formation_id,
+                            side.average_strength
                         );
                         label(p, f, info);
                     });
                 });
                 p.spawn(row(6)).with_children(|p| {
-                    label(p, f, "Forma:");
+                    label(p, f, tr!("Forma:"));
                     if side.form.results.is_empty() {
                         label(p, f, "—");
                     }
@@ -4939,8 +5179,9 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
                 for pl in &side.lineup {
                     p.spawn(spaced(8)).with_children(|p| {
                         p.spawn(row(8)).with_children(|p| {
-                            p.spawn(cell(44.0))
-                                .with_children(|p| pill(p, f, pl.player.pos.clone(), ui::MUTED()));
+                            p.spawn(cell(44.0)).with_children(|p| {
+                                pill(p, f, crate::i18n::td(&pl.player.pos), ui::MUTED())
+                            });
                             player_link(p, f, pl.player.id, &pl.player.name);
                         });
                         badge(p, f, pl.overall);
@@ -4958,12 +5199,12 @@ fn head_to_head(p: P, f: &Fonts, m: &uaifoot_engine::dto::PreMatchDto) {
     let h = &m.head_to_head;
     let count = |o: O| h.iter().filter(|r| r.outcome == o).count();
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, "Histórico do confronto");
+        overline(p, f, tr!("Histórico do confronto"));
         if h.is_empty() {
             label(
                 p,
                 f,
-                "Primeiro encontro entre os dois nas temporadas guardadas.",
+                tr!("Primeiro encontro entre os dois nas temporadas guardadas."),
             );
             return;
         }
@@ -4971,9 +5212,10 @@ fn head_to_head(p: P, f: &Fonts, m: &uaifoot_engine::dto::PreMatchDto) {
         label(
             p,
             f,
-            format!(
-                "{} jogos · {home} {} vitórias · {} empates · {} derrotas",
+            trf!(
+                "{} jogos · {} {} vitórias · {} empates · {} derrotas",
                 h.len(),
+                home,
                 count(O::Win),
                 count(O::Draw),
                 count(O::Loss)
@@ -5098,30 +5340,30 @@ fn event_text(e: &MatchEventDto) -> Option<(String, Color)> {
     Some(match e.kind.as_str() {
         "golMarcado" => (
             match &e.other_name {
-                Some(a) => format!("GOL! {who} ({club}), assistência de {a}"),
-                None => format!("GOL! {who} ({club})"),
+                Some(a) => trf!("GOL! {} ({}), assistência de {}", who, club, a),
+                None => trf!("GOL! {} ({})", who, club),
             },
             ui::ACCENT(),
         ),
-        "golContraMarcado" => (format!("Gol contra de {who} ({club})"), ui::ACCENT()),
-        "chuteDado" => (format!("{who} finaliza ({club})"), ui::TEXT()),
-        "defesaDificilFeita" => (format!("Defesaça de {who}!"), ui::INFO()),
-        "cartaoAmarelo" => (format!("Amarelo para {who} ({club})"), ui::WARN()),
-        "cartaoVermelho" => (format!("Vermelho! {who} ({club}) expulso"), ui::DANGER()),
-        "escanteioConquistado" => (format!("Escanteio para o {club}"), ui::MUTED()),
-        "impedimentoMarcado" => (format!("Impedimento de {who}"), ui::MUTED()),
-        "atendimentoMedico" => (format!("{who} recebe atendimento"), ui::WARN()),
-        "jogadorLesionado" => (format!("{who} se machuca ({club})"), ui::DANGER()),
-        "decisaoRevisada" => (format!("VAR revisa o lance de {who}"), ui::INFO()),
+        "golContraMarcado" => (trf!("Gol contra de {} ({})", who, club), ui::ACCENT()),
+        "chuteDado" => (trf!("{} finaliza ({})", who, club), ui::TEXT()),
+        "defesaDificilFeita" => (trf!("Defesaça de {}!", who), ui::INFO()),
+        "cartaoAmarelo" => (trf!("Amarelo para {} ({})", who, club), ui::WARN()),
+        "cartaoVermelho" => (trf!("Vermelho! {} ({}) expulso", who, club), ui::DANGER()),
+        "escanteioConquistado" => (trf!("Escanteio para o {}", club), ui::MUTED()),
+        "impedimentoMarcado" => (trf!("Impedimento de {}", who), ui::MUTED()),
+        "atendimentoMedico" => (trf!("{} recebe atendimento", who), ui::WARN()),
+        "jogadorLesionado" => (trf!("{} se machuca ({})", who, club), ui::DANGER()),
+        "decisaoRevisada" => (trf!("VAR revisa o lance de {}", who), ui::INFO()),
         "substituicaoFeita" => {
             let entra = e
                 .other_name
                 .as_ref()
-                .map(|o| format!(", entra {o}"))
+                .map(|o| trf!(", entra {}", o))
                 .unwrap_or_default();
-            (format!("Troca no {club}: sai {who}{entra}"), ui::INFO())
+            (trf!("Troca no {}: sai {}{}", club, who, entra), ui::INFO())
         }
-        "penaltiMarcado" => (format!("Pênalti para o {club}!"), ui::WARN()),
+        "penaltiMarcado" => (trf!("Pênalti para o {}!", club), ui::WARN()),
         _ => return None,
     })
 }
@@ -5130,8 +5372,8 @@ fn minute_text(m: &MatchLiveDto) -> String {
     use uaifoot_engine::dto::MatchPhaseDto as Ph;
     let u = &m.user_match;
     match u.phase {
-        Ph::HalfTime => "Intervalo".into(),
-        Ph::Finished => "Fim de jogo".into(),
+        Ph::HalfTime => tr!("Intervalo").into(),
+        Ph::Finished => tr!("Fim de jogo").into(),
         _ => format!("{}'", u.minute),
     }
 }
@@ -5186,10 +5428,10 @@ fn scoreboard(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto, minute: String) {
                     let color = if s.is_user { ui::ACCENT() } else { ui::TEXT() };
                     txt(p, &f.display, 20.0, color, s.club.name.clone());
                     if s.is_user {
-                        txt(p, &f.bold, 11.0, ui::ACCENT(), "VOCÊ");
+                        txt(p, &f.bold, 11.0, ui::ACCENT(), tr!("VOCÊ"));
                     }
                     if !s.sent_off.is_empty() {
-                        let t = format!("{} expulso(s)", s.sent_off.len());
+                        let t = trf!("{} expulso(s)", s.sent_off.len());
                         txt(p, &f.bold, 11.0, ui::DANGER(), t);
                     }
                 });
@@ -5402,12 +5644,12 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
                 })
                 .with_children(|p| {
                     p.spawn((
-                        Text::new("GOL!"),
+                        Text::new(tr!("GOL!")),
                         TextFont::from(f.display.clone()).with_font_size(FontSize::Px(110.0)),
                         TextColor(ui::ink_on(goal_color)),
                     ));
-                    let enter = Some((KeyCode::Enter, "Enter"));
-                    button(p, f, Kind::Secondary, "Pular", Action::SkipGoal, enter);
+                    let enter = Some((KeyCode::Enter, tr!("Enter")));
+                    button(p, f, Kind::Secondary, tr!("Pular"), Action::SkipGoal, enter);
                 });
         });
         if let Some((t, color, _)) = &g.live.banner {
@@ -5439,17 +5681,29 @@ fn stats(p: P, f: &Fonts, m: &MatchLiveDto) {
         ..card_node()
     };
     sized_card(p, node).with_children(|p| {
-        overline(p, f, "Estatísticas");
+        overline(p, f, tr!("Estatísticas"));
         for (k, x, y) in [
             (
-                "Posse",
+                tr!("Posse"),
                 format!("{}%", h.possession),
                 format!("{}%", a.possession),
             ),
-            ("Finalizações", h.shots.to_string(), a.shots.to_string()),
-            ("No alvo", h.on_target.to_string(), a.on_target.to_string()),
-            ("Escanteios", h.corners.to_string(), a.corners.to_string()),
-            ("Faltas", h.fouls.to_string(), a.fouls.to_string()),
+            (
+                tr!("Finalizações"),
+                h.shots.to_string(),
+                a.shots.to_string(),
+            ),
+            (
+                tr!("No alvo"),
+                h.on_target.to_string(),
+                a.on_target.to_string(),
+            ),
+            (
+                tr!("Escanteios"),
+                h.corners.to_string(),
+                a.corners.to_string(),
+            ),
+            (tr!("Faltas"), h.fouls.to_string(), a.fouls.to_string()),
         ] {
             p.spawn(spaced(8)).with_children(|p| {
                 txt(p, &f.mono, 14.0, ui::TEXT(), x);
@@ -5467,7 +5721,7 @@ fn ticker_live(p: P, f: &Fonts, m: &MatchLiveDto, n: usize) {
         ..card_node()
     };
     sized_card(p, node).with_children(|p| {
-        overline(p, f, "Narração");
+        overline(p, f, tr!("Narração"));
         let lines: Vec<(String, Color, String)> = m
             .events
             .iter()
@@ -5479,7 +5733,7 @@ fn ticker_live(p: P, f: &Fonts, m: &MatchLiveDto, n: usize) {
             .take(n)
             .collect();
         if lines.is_empty() {
-            label(p, f, "A bola vai rolar.");
+            label(p, f, tr!("A bola vai rolar."));
         }
         for (i, (t, color, min)) in lines.into_iter().enumerate() {
             let alpha = 1.0 - i as f32 * 0.1;
@@ -5503,9 +5757,9 @@ fn round_scores(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto, n: usize) {
         ..card_node()
     };
     sized_card(p, node).with_children(|p| {
-        overline(p, f, "Rodada");
+        overline(p, f, tr!("Rodada"));
         if games.is_empty() {
-            label(p, f, "Nenhum outro jogo agora.");
+            label(p, f, tr!("Nenhum outro jogo agora."));
         }
         for o in games.into_iter().take(n) {
             p.spawn(spaced(6)).with_children(|p| {
@@ -5532,7 +5786,7 @@ fn round_scores(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto, n: usize) {
 fn live(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let Some(m) = c.live() else {
-        centered(p).with_children(|p| label(p, f, "Sem partida aberta."));
+        centered(p).with_children(|p| label(p, f, tr!("Sem partida aberta.")));
         return;
     };
     let team = m.user_team.as_ref();
@@ -5581,7 +5835,7 @@ fn live(p: P, g: &Game, f: &Fonts) {
                     )
                     .with_children(|p| {
                         p.spawn(spaced(8)).with_children(|p| {
-                            overline(p, f, "Visualizador 2D");
+                            overline(p, f, tr!("Visualizador 2D"));
                             let local = c
                                 .home()
                                 .next_match
@@ -5662,7 +5916,7 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                 txt(p, &f.mono, 18.0, ui::TEXT(), "UaiFoot");
                 pill(p, f, m.competition_name.clone(), ui::MUTED());
                 if m.user_match.derby {
-                    pill(p, f, "CLÁSSICO", ui::ACCENT());
+                    pill(p, f, tr!("CLÁSSICO"), ui::ACCENT());
                 }
             }
         });
@@ -5694,7 +5948,7 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                         let color = if s.is_user { ui::ACCENT() } else { ui::TEXT() };
                         txt(p, &f.bold, 16.0, color, s.club.name.clone());
                         if s.is_user {
-                            txt(p, &f.bold, 10.0, ui::ACCENT(), "VOCÊ");
+                            txt(p, &f.bold, 10.0, ui::ACCENT(), tr!("VOCÊ"));
                         }
                     });
                 };
@@ -5730,13 +5984,13 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
         })
         .with_children(|p| {
             let (pause, kind) = if g.live.paused {
-                ("Continuar", Kind::Primary)
+                (tr!("Continuar"), Kind::Primary)
             } else {
-                ("Pausar", Kind::Secondary)
+                (tr!("Pausar"), Kind::Secondary)
             };
             // janela estreita: os atalhos seguem valendo, sem a dica na tela
             let hint = |h: &'static str| if g.compact { "" } else { h };
-            let space = Some((KeyCode::Space, hint("Espaço")));
+            let space = Some((KeyCode::Space, hint(tr!("Espaço"))));
             button(p, f, kind, pause, Action::TogglePause, space);
             for (s, name, key, h) in [
                 (1, "1×", KeyCode::Digit1, "1"),
@@ -5754,7 +6008,7 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                 p,
                 f,
                 Kind::Chip,
-                "Pular",
+                tr!("Pular"),
                 Action::SkipMatch,
                 Some((KeyCode::KeyS, hint("S"))),
             );
@@ -5774,17 +6028,17 @@ fn live_tabs(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
     ))
     .with_children(|p| {
         let k = |on| if on { Kind::ChipOn } else { Kind::Chip };
-        let tab = Some((KeyCode::Tab, "Tab"));
+        let tab = Some((KeyCode::Tab, tr!("Tab")));
         button(
             p,
             f,
             k(!g.live.all_games),
-            "Campo 2D (Minha partida)",
+            tr!("Campo 2D (Minha partida)"),
             Action::LiveTab(false),
             None,
         );
         let n = m.parallel_matches.len() + 1;
-        let t = format!("Todas as partidas simultâneas ({n} jogos)");
+        let t = trf!("Todas as partidas simultâneas ({} jogos)", n);
         button(
             p,
             f,
@@ -5811,7 +6065,7 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
         ..row(6)
     })
     .with_children(|p| {
-        txt(p, &f.bold, 11.0, ui::MUTED(), "POSTURA:");
+        txt(p, &f.bold, 11.0, ui::MUTED(), tr!("POSTURA:"));
         let keys = [
             KeyCode::KeyQ,
             KeyCode::KeyW,
@@ -5820,7 +6074,7 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
             KeyCode::KeyY,
         ];
         let hints = ["Q", "W", "E", "R", "Y"];
-        for (i, (posture, dto, name)) in POSTURES.iter().enumerate() {
+        for (i, (posture, dto, name)) in postures().iter().enumerate() {
             let kind = if team.posture == *dto {
                 Kind::ChipOn
             } else {
@@ -5836,7 +6090,7 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
             );
         }
         p.spawn(cell(10.0));
-        txt(p, &f.bold, 11.0, ui::MUTED(), "FORMAÇÃO:");
+        txt(p, &f.bold, 11.0, ui::MUTED(), tr!("FORMAÇÃO:"));
         for fm in team.formations.iter().take(5) {
             let kind = if *fm == team.formation_id {
                 Kind::ChipOn
@@ -5847,7 +6101,7 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
         }
         p.spawn(cell(10.0));
         let s = &team.substitutions;
-        let t = format!("Substituição ({}/{})", s.used, s.max);
+        let t = trf!("Substituição ({}/{})", s.used, s.max);
         let enabled = team.can_intervene && s.used < s.max;
         if enabled {
             button(
@@ -5873,7 +6127,7 @@ fn shootout_takers(p: P, f: &Fonts, team: &uaifoot_engine::dto::LiveTeamDto) {
         ..row(6)
     })
     .with_children(|p| {
-        txt(p, &f.bold, 11.0, ui::MUTED(), "PRÓXIMO BATEDOR:");
+        txt(p, &f.bold, 11.0, ui::MUTED(), tr!("PRÓXIMO BATEDOR:"));
         for (i, &id) in team.shootout_takers.iter().enumerate() {
             let name = team
                 .players
@@ -5890,11 +6144,15 @@ fn stat_boxes(p: P, f: &Fonts, m: &MatchLiveDto) {
     let (h, a) = (&m.stats.home, &m.stats.away);
     p.spawn(row(10)).with_children(|p| {
         for (k, x, y) in [
-            ("Posse %", u16::from(h.possession), u16::from(a.possession)),
-            ("Finalizações", h.shots, a.shots),
-            ("No alvo", h.on_target, a.on_target),
-            ("Escanteios", h.corners, a.corners),
-            ("Faltas", h.fouls, a.fouls),
+            (
+                tr!("Posse %"),
+                u16::from(h.possession),
+                u16::from(a.possession),
+            ),
+            (tr!("Finalizações"), h.shots, a.shots),
+            (tr!("No alvo"), h.on_target, a.on_target),
+            (tr!("Escanteios"), h.corners, a.corners),
+            (tr!("Faltas"), h.fouls, a.fouls),
         ] {
             sized_card(
                 p,
@@ -5926,7 +6184,7 @@ fn all_games(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto) {
         },
     )
     .with_children(|p| {
-        overline(p, f, "Todas as partidas simultâneas");
+        overline(p, f, tr!("Todas as partidas simultâneas"));
         for o in std::iter::once(&m.user_match).chain(&m.parallel_matches) {
             let mine = o.match_id == m.match_id;
             p.spawn((
@@ -5994,15 +6252,15 @@ fn live_table(p: P, c: &Career, f: &Fonts) {
     let me = c.my_club();
     sized_card(p, card_node()).with_children(|p| {
         p.spawn(spaced(8)).with_children(|p| {
-            overline(p, f, "Classificação ao vivo");
-            txt(p, &f.bold, 11.0, ui::ACCENT(), "EM TEMPO REAL");
+            overline(p, f, tr!("Classificação ao vivo"));
+            txt(p, &f.bold, 11.0, ui::ACCENT(), tr!("EM TEMPO REAL"));
         });
         let head = [
             ("#", 26.0),
             ("Δ", 26.0),
-            ("Clube", 0.0),
+            (tr!("Clube"), 0.0),
             ("P", 30.0),
-            ("SG", 36.0),
+            (tr!("SG"), 36.0),
         ];
         table_head(p, f, &head);
         for r in &t.agora {
@@ -6056,9 +6314,9 @@ fn halftime(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
     let u = &m.user_match;
     let (mine, theirs) = user_goals(m);
     let mood = match mine.cmp(&theirs) {
-        std::cmp::Ordering::Greater => "Na frente. Segurar ou matar o jogo?",
-        std::cmp::Ordering::Equal => "Tudo igual. A conversa no vestiário decide.",
-        std::cmp::Ordering::Less => "Atrás no placar. O time precisa de uma reação.",
+        std::cmp::Ordering::Greater => tr!("Na frente. Segurar ou matar o jogo?"),
+        std::cmp::Ordering::Equal => tr!("Tudo igual. A conversa no vestiário decide."),
+        std::cmp::Ordering::Less => tr!("Atrás no placar. O time precisa de uma reação."),
     };
     let reactions = m.user_team.as_ref().and_then(|t| t.half_time.as_ref());
     overlay(p).with_children(|p| {
@@ -6073,7 +6331,7 @@ fn halftime(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
             },
         )
         .with_children(|p| {
-            overline(p, f, "Intervalo");
+            overline(p, f, tr!("Intervalo"));
             let score = format!(
                 "{} {} x {} {}",
                 u.home.club.name, u.home.goals, u.away.goals, u.away.club.name
@@ -6085,7 +6343,12 @@ fn halftime(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
                     let up = h.reactions.iter().filter(|r| r.effect_percent > 0).count();
                     let down = h.reactions.iter().filter(|r| r.effect_percent < 0).count();
                     let flat = h.reactions.len() - up - down;
-                    let t = format!("Reação: {up} animados, {flat} indiferentes, {down} abalados.");
+                    let t = trf!(
+                        "Reação: {} animados, {} indiferentes, {} abalados.",
+                        up,
+                        flat,
+                        down
+                    );
                     strong(p, f, t);
                     for r in h.reactions.iter().filter(|r| r.effect_percent != 0).take(4) {
                         let color = if r.effect_percent > 0 {
@@ -6100,30 +6363,30 @@ fn halftime(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
                 if let Some(team) = m.user_team.as_ref() {
                     let s = &team.substitutions;
                     p.spawn(row(10)).with_children(|p| {
-                        label(p, f, format!("Substituições ({}/{})", s.used, s.max));
+                        label(p, f, trf!("Substituições ({}/{})", s.used, s.max));
                         let t = Some((KeyCode::KeyT, "T"));
                         button(
                             p,
                             f,
                             Kind::Secondary,
-                            "Fazer substituições",
+                            tr!("Fazer substituições"),
                             Action::OpenSubs,
                             t,
                         );
                     });
                 }
             } else {
-                label(p, f, "Preleção (uma vez):");
+                label(p, f, tr!("Preleção (uma vez):"));
                 p.spawn(row(8)).with_children(|p| {
                     for (t, pr, key, hint) in [
-                        ("Elogiar", Prelecao::Elogiar, KeyCode::KeyA, "A"),
+                        (tr!("Elogiar"), Prelecao::Elogiar, KeyCode::KeyA, "A"),
                         (
-                            "Cobrar intensidade",
+                            tr!("Cobrar intensidade"),
                             Prelecao::CobrarIntensidade,
                             KeyCode::KeyB,
                             "B",
                         ),
-                        ("Pedir calma", Prelecao::PedirCalma, KeyCode::KeyC, "C"),
+                        (tr!("Pedir calma"), Prelecao::PedirCalma, KeyCode::KeyC, "C"),
                     ] {
                         button(
                             p,
@@ -6139,20 +6402,25 @@ fn halftime(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
             label(
                 p,
                 f,
-                "A postura do 2º tempo muda nos botões da partida (Q W E R Y).",
+                tr!("A postura do 2º tempo muda nos botões da partida (Q W E R Y)."),
             );
             if g.live.talked {
-                let space = Some((KeyCode::Space, "Espaço"));
+                let space = Some((KeyCode::Space, tr!("Espaço")));
                 button(
                     p,
                     f,
                     Kind::Primary,
-                    "Voltar para o 2º tempo",
+                    tr!("Voltar para o 2º tempo"),
                     Action::TogglePause,
                     space,
                 );
             } else {
-                pill(p, f, "Dê a preleção para seguir ao 2º tempo", ui::MUTED());
+                pill(
+                    p,
+                    f,
+                    tr!("Dê a preleção para seguir ao 2º tempo"),
+                    ui::MUTED(),
+                );
             }
         });
     });
@@ -6167,26 +6435,33 @@ fn stars(half: u8) -> String {
 
 fn post_match(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
-    let space = Some((KeyCode::Space, "Espaço"));
+    let space = Some((KeyCode::Space, tr!("Espaço")));
     let Some(m) = c.live() else {
         centered(p).with_children(|p| {
-            button(p, f, Kind::Primary, "Continuar", Action::AfterMatch, space);
+            button(
+                p,
+                f,
+                Kind::Primary,
+                tr!("Continuar"),
+                Action::AfterMatch,
+                space,
+            );
         });
         return;
     };
     let u = &m.user_match;
     let (mine, theirs) = user_goals(&m);
     let (verdict, color) = match mine.cmp(&theirs) {
-        std::cmp::Ordering::Greater => ("Vitória", ui::ACCENT()),
-        std::cmp::Ordering::Less => ("Derrota", ui::DANGER()),
-        std::cmp::Ordering::Equal => ("Empate", ui::MUTED()),
+        std::cmp::Ordering::Greater => (tr!("Vitória"), ui::ACCENT()),
+        std::cmp::Ordering::Less => (tr!("Derrota"), ui::DANGER()),
+        std::cmp::Ordering::Equal => (tr!("Empate"), ui::MUTED()),
     };
     let mine_ids: Vec<u32> = c
         .squad()
         .map(|s| s.professionals.iter().map(|p| p.id).collect())
         .unwrap_or_default();
     let ratings = g.last_match.and_then(|id| c.ratings(id));
-    scoreboard(p, c, f, &m, "Fim de jogo".into());
+    scoreboard(p, c, f, &m, tr!("Fim de jogo").into());
     p.spawn((
         Node {
             flex_grow: 1.0,
@@ -6214,9 +6489,9 @@ fn post_match(p: P, g: &Game, f: &Fonts) {
                 },
             )
             .with_children(|p| {
-                overline(p, f, "Notas do seu time");
+                overline(p, f, tr!("Notas do seu time"));
                 let Some(r) = &ratings else {
-                    label(p, f, "Notas indisponíveis.");
+                    label(p, f, tr!("Notas indisponíveis."));
                     return;
                 };
                 let mut notas: Vec<_> = r
@@ -6225,7 +6500,7 @@ fn post_match(p: P, g: &Game, f: &Fonts) {
                     .filter(|n| mine_ids.contains(&n.player_id.0))
                     .collect();
                 notas.sort_by_key(|n| std::cmp::Reverse(n.half_stars.unwrap_or(0)));
-                label(p, f, "Clique na nota para ver o cálculo.");
+                label(p, f, tr!("Clique na nota para ver o cálculo."));
                 for n in notas.iter().take(16) {
                     rating_row(p, f, n, g.expanded == Some(n.player_id.0));
                 }
@@ -6236,7 +6511,7 @@ fn post_match(p: P, g: &Game, f: &Fonts) {
             })
             .with_children(|p| {
                 sized_card(p, card_node()).with_children(|p| {
-                    overline(p, f, "Gols");
+                    overline(p, f, tr!("Gols"));
                     let mut any = false;
                     let mut gols: Vec<_> = [&u.home, &u.away]
                         .into_iter()
@@ -6245,7 +6520,7 @@ fn post_match(p: P, g: &Game, f: &Fonts) {
                     gols.sort_by_key(|(_, g)| g.minute);
                     for (s, gl) in gols {
                         any = true;
-                        let og = if gl.own_goal { " (contra)" } else { "" };
+                        let og = if gl.own_goal { tr!(" (contra)") } else { "" };
                         p.spawn(row(6)).with_children(|p| {
                             txt(p, &f.mono, 14.0, ui::ACCENT(), format!("{}'", gl.minute));
                             player_link(p, f, gl.player_id, &gl.player_name);
@@ -6253,7 +6528,7 @@ fn post_match(p: P, g: &Game, f: &Fonts) {
                         });
                     }
                     if !any {
-                        label(p, f, "Ninguém balançou a rede.");
+                        label(p, f, tr!("Ninguém balançou a rede."));
                     }
                 });
                 stats(p, f, &m);
@@ -6273,33 +6548,42 @@ fn post_match(p: P, g: &Game, f: &Fonts) {
         BackgroundColor(ui::SURFACE()),
         BorderColor::all(ui::BORDER()),
     ))
-    .with_children(|p| button(p, f, Kind::Primary, "Continuar", Action::AfterMatch, space));
+    .with_children(|p| {
+        button(
+            p,
+            f,
+            Kind::Primary,
+            tr!("Continuar"),
+            Action::AfterMatch,
+            space,
+        )
+    });
 }
 
 /// Item do extrato da nota (FR-14): o nome do que somou ou tirou.
 fn rating_item_name(k: uaifoot_engine::RatingItemKind) -> &'static str {
     use uaifoot_engine::RatingItemKind as R;
     match k {
-        R::Base => "Base pela força do time",
-        R::Gol => "Gols",
-        R::Assistencia => "Assistências",
-        R::PenaltiSofrido => "Pênalti sofrido",
-        R::FinalizacaoNoAlvo => "Finalizações no alvo",
-        R::Desarme => "Desarmes",
-        R::Corte => "Cortes",
-        R::PasseChave => "Passes decisivos",
-        R::Cruzamento => "Cruzamentos",
-        R::FaltaSofrida => "Faltas sofridas",
-        R::DefesaGoleiro => "Defesas",
-        R::GolSofridoGoleiro | R::GolSofridoDefensor => "Gols sofridos",
-        R::PenaltiPerdido => "Pênalti perdido",
-        R::FaltaCometida => "Faltas cometidas",
-        R::CartaoAmarelo => "Cartão amarelo",
-        R::Expulsao => "Expulsão",
-        R::GolContra => "Gol contra",
-        R::Vitoria => "Vitória",
-        R::Derrota => "Derrota",
-        R::CondicaoBaixa => "Condição física baixa",
+        R::Base => tr!("Base pela força do time"),
+        R::Gol => tr!("Gols"),
+        R::Assistencia => tr!("Assistências"),
+        R::PenaltiSofrido => tr!("Pênalti sofrido"),
+        R::FinalizacaoNoAlvo => tr!("Finalizações no alvo"),
+        R::Desarme => tr!("Desarmes"),
+        R::Corte => tr!("Cortes"),
+        R::PasseChave => tr!("Passes decisivos"),
+        R::Cruzamento => tr!("Cruzamentos"),
+        R::FaltaSofrida => tr!("Faltas sofridas"),
+        R::DefesaGoleiro => tr!("Defesas"),
+        R::GolSofridoGoleiro | R::GolSofridoDefensor => tr!("Gols sofridos"),
+        R::PenaltiPerdido => tr!("Pênalti perdido"),
+        R::FaltaCometida => tr!("Faltas cometidas"),
+        R::CartaoAmarelo => tr!("Cartão amarelo"),
+        R::Expulsao => tr!("Expulsão"),
+        R::GolContra => tr!("Gol contra"),
+        R::Vitoria => tr!("Vitória"),
+        R::Derrota => tr!("Derrota"),
+        R::CondicaoBaixa => tr!("Condição física baixa"),
     }
 }
 
@@ -6317,9 +6601,9 @@ fn rating_row(p: P, f: &Fonts, n: &uaifoot_engine::PlayerRatingView, open: bool)
         p.spawn(row(6)).with_children(|p| {
             player_link(p, f, id, &n.nome);
             if n.is_man_of_the_match {
-                pill(p, f, "Craque do jogo", ui::WARN());
+                pill(p, f, tr!("Craque do jogo"), ui::WARN());
             } else if n.half_stars.is_some_and(|h| h >= 16) {
-                pill(p, f, "Seleção da rodada", ui::INFO());
+                pill(p, f, tr!("Seleção da rodada"), ui::INFO());
             }
         });
         let s = n.half_stars.map_or("s/n".into(), stars);
@@ -6342,7 +6626,7 @@ fn rating_row(p: P, f: &Fonts, n: &uaifoot_engine::PlayerRatingView, open: bool)
             label(
                 p,
                 f,
-                "Sem nota: jogou menos de 15 minutos e não participou de lance decisivo.",
+                tr!("Sem nota: jogou menos de 15 minutos e não participou de lance decisivo."),
             );
             return;
         }
@@ -6369,7 +6653,7 @@ fn rating_row(p: P, f: &Fonts, n: &uaifoot_engine::PlayerRatingView, open: bool)
         label(
             p,
             f,
-            format!(
+            trf!(
                 "Soma {}: a nota é arredondada para a meia estrela mais próxima (0,5 a 10).",
                 signed_cents(total).trim_start_matches('+')
             ),
@@ -6392,7 +6676,7 @@ fn post_table(p: P, g: &Game, c: &Career, f: &Fonts) {
         return;
     };
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, format!("Classificação — {name}"));
+        overline(p, f, trf!("Classificação — {}", name));
         let pos = rows.iter().position(|r| Some(r.clube) == me).unwrap_or(0);
         let from = pos.saturating_sub(3).min(rows.len().saturating_sub(7));
         for r in rows.iter().skip(from).take(7) {
@@ -6412,15 +6696,15 @@ fn post_table(p: P, g: &Game, c: &Career, f: &Fonts) {
 
 fn comment(k: &str) -> &str {
     match k {
-        "metaNaoCumprida" => "A meta não foi cumprida.",
-        "metaCumprida" => "A meta foi cumprida.",
-        "metaSuperada" => "A meta foi superada!",
-        "titulo" | "campeao" => "Teve título na temporada!",
-        "rebaixamento" | "rebaixado" => "O clube caiu de divisão.",
-        "acesso" | "promovido" => "O clube subiu de divisão!",
-        "financasSaudaveis" => "As contas fecharam no azul.",
-        "financasEmCrise" => "O clube termina o ano no vermelho.",
-        "baseRevelada" => "A base revelou jogadores para o elenco.",
+        "metaNaoCumprida" => tr!("A meta não foi cumprida."),
+        "metaCumprida" => tr!("A meta foi cumprida."),
+        "metaSuperada" => tr!("A meta foi superada!"),
+        "titulo" | "campeao" => tr!("Teve título na temporada!"),
+        "rebaixamento" | "rebaixado" => tr!("O clube caiu de divisão."),
+        "acesso" | "promovido" => tr!("O clube subiu de divisão!"),
+        "financasSaudaveis" => tr!("As contas fecharam no azul."),
+        "financasEmCrise" => tr!("O clube termina o ano no vermelho."),
+        "baseRevelada" => tr!("A base revelou jogadores para o elenco."),
         _ => k,
     }
 }
@@ -6432,7 +6716,7 @@ fn season_end(p: P, g: &Game, f: &Fonts) {
     title_mono(
         p,
         f,
-        format!("Temporada {} encerrada", v.season_year.unwrap_or_default()),
+        trf!("Temporada {} encerrada", v.season_year.unwrap_or_default()),
     );
     p.spawn(Node {
         align_items: AlignItems::Start,
@@ -6449,7 +6733,7 @@ fn season_end(p: P, g: &Game, f: &Fonts) {
                 },
             )
             .with_children(|p| {
-                overline(p, f, "Avaliação da diretoria");
+                overline(p, f, tr!("Avaliação da diretoria"));
                 p.spawn(row(14)).with_children(|p| {
                     crest(p, f, &b.club.name, &c.club_colors(b.club.id), 50.0);
                     let grade = format!("{},{}", b.grade_whole, b.grade_decimal);
@@ -6460,11 +6744,11 @@ fn season_end(p: P, g: &Game, f: &Fonts) {
                 }
                 let next = v.next_season_year.unwrap_or_default();
                 let goal = b.next_season_goal_position;
-                label(p, f, format!("Meta para {next}: terminar até {goal}º."));
+                label(p, f, trf!("Meta para {}: terminar até {}º.", next, goal));
             });
         }
         sized_card(p, grow()).with_children(|p| {
-            overline(p, f, "Campeões");
+            overline(p, f, tr!("Campeões"));
             let shown = v.competitions.iter().filter(|x| {
                 mine.contains(&x.name) || x.name.starts_with("Serie") || x.name.starts_with("Série")
             });
@@ -6477,7 +6761,7 @@ fn season_end(p: P, g: &Game, f: &Fonts) {
                 });
             }
             if let Some(b) = &v.best_player {
-                overline(p, f, "Craque da temporada");
+                overline(p, f, tr!("Craque da temporada"));
                 p.spawn(row(6)).with_children(|p| {
                     player_link(p, f, b.player_id, &b.name);
                     browse::club_link(p, f, b.club.id, &b.club.name);
@@ -6489,15 +6773,15 @@ fn season_end(p: P, g: &Game, f: &Fonts) {
 
 fn dismissal(p: P, _g: &Game, f: &Fonts) {
     centered(p).with_children(|p| {
-        overline(p, f, "Fim da linha");
-        txt(p, &f.mono, 48.0, ui::DANGER(), "Você foi demitido");
+        overline(p, f, tr!("Fim da linha"));
+        txt(p, &f.mono, 48.0, ui::DANGER(), tr!("Você foi demitido"));
         body(
             p,
             f,
-            "A diretoria perdeu a paciência. O mercado não esquece, mas sempre há um clube precisando de alguém.",
+            tr!("A diretoria perdeu a paciência. O mercado não esquece, mas sempre há um clube precisando de alguém."),
         );
-        let space = Some((KeyCode::Space, "Espaço"));
-        button(p, f, Kind::Primary, "Procurar emprego", Action::AfterSeason, space);
+        let space = Some((KeyCode::Space, tr!("Espaço")));
+        button(p, f, Kind::Primary, tr!("Procurar emprego"), Action::AfterSeason, space);
     });
 }
 
@@ -6507,7 +6791,7 @@ fn matches(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let me = c.my_club().map(|x| x.0);
     let year = c.session.sim_state().world.data.year();
-    title_mono(p, f, format!("Partidas — temporada {year}"));
+    title_mono(p, f, trf!("Partidas — temporada {}", year));
     let (mut v, mut e, mut d) = (0, 0, 0);
     let mut rows = Vec::new();
     for off in -12..=12 {
@@ -6534,12 +6818,12 @@ fn matches(p: P, g: &Game, f: &Fonts) {
             }
         }
     }
-    label(p, f, format!("{} jogos · {v}V {e}E {d}D", rows.len()));
-    filter_box(p, g, f, "Filtrar por clube ou competição");
+    label(p, f, trf!("{} jogos · {}V {}E {}D", rows.len(), v, e, d));
+    filter_box(p, g, f, tr!("Filtrar por clube ou competição"));
     rows.retain(|(_, comp, m)| passes(g, &[comp, &m.home.name, &m.away.name]));
     sized_card(p, card_node()).with_children(|p| {
         if rows.is_empty() {
-            label(p, f, "Nenhuma partida marcada nesta temporada.");
+            label(p, f, tr!("Nenhuma partida marcada nesta temporada."));
         }
         for (date, comp, m) in rows {
             p.spawn(row(14)).with_children(|p| {
@@ -6564,15 +6848,19 @@ fn matches(p: P, g: &Game, f: &Fonts) {
 
 fn coaches(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
-    title_mono(p, f, "Técnicos — ranking nacional");
+    title_mono(p, f, tr!("Técnicos — ranking nacional"));
     label(
         p,
         f,
-        "Atualizado no início de cada mês pelos resultados e pela reputação.",
+        tr!("Atualizado no início de cada mês pelos resultados e pela reputação."),
     );
-    filter_box(p, g, f, "Filtrar por técnico ou clube");
-    let club_name =
-        |x: &crate::career::CoachRow| x.club.as_ref().map_or("Sem clube", |c| &c.1).to_owned();
+    filter_box(p, g, f, tr!("Filtrar por técnico ou clube"));
+    let club_name = |x: &crate::career::CoachRow| {
+        x.club
+            .as_ref()
+            .map_or(tr!("Sem clube"), |c| &c.1)
+            .to_owned()
+    };
     let mut list: Vec<_> = c
         .coaches()
         .into_iter()
@@ -6591,10 +6879,10 @@ fn coaches(p: P, g: &Game, f: &Fonts) {
         let head = [
             ("#", 34.0, true),
             ("Δ", 34.0, true),
-            ("Técnico", 0.0, true),
-            ("Clube", 220.0, true),
-            ("Rep.", 54.0, true),
-            ("Salário", 120.0, true),
+            (tr!("Técnico"), 0.0, true),
+            (tr!("Clube"), 220.0, true),
+            (tr!("Rep."), 54.0, true),
+            (tr!("Salário"), 120.0, true),
         ];
         sort_head(p, g, f, standing_node(), &head);
         for x in list {
@@ -6623,7 +6911,7 @@ fn coaches(p: P, g: &Game, f: &Fonts) {
                     });
                     p.spawn(cell(220.0)).with_children(|p| match &x.club {
                         Some((id, n)) => browse::small_link(p, f, n, Action::OpenClub(*id)),
-                        None => label(p, f, "Sem clube"),
+                        None => label(p, f, tr!("Sem clube")),
                     });
                     let rep = if x.rep == 0 {
                         "—".into()
@@ -6646,13 +6934,13 @@ fn coaches(p: P, g: &Game, f: &Fonts) {
 
 fn national(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
-    title_mono(p, f, "Seleção");
+    title_mono(p, f, tr!("Seleção"));
     clash_card(p, c, f);
     callup_card(p, g, c, f);
     match c.national() {
         Ok(n) => {
             sized_card(p, card_node()).with_children(|p| {
-                overline(p, f, "Caminho até a seleção-alvo");
+                overline(p, f, tr!("Caminho até a seleção-alvo"));
                 let w = &c.session.sim_state().world;
                 let nome = w
                     .selecoes
@@ -6677,19 +6965,27 @@ fn national(p: P, g: &Game, f: &Fonts) {
                 label(
                     p,
                     f,
-                    format!(
+                    trf!(
                         "Reputação {} de {} exigidos · faltam {}",
-                        n.reputacao_atual, n.reputacao_exigida, n.faltante
+                        n.reputacao_atual,
+                        n.reputacao_exigida,
+                        n.faltante
                     ),
                 );
                 if n.cargo_ocupado {
-                    txt(p, &f.bold, 14.0, ui::WARN(), "O cargo está ocupado agora.");
+                    txt(
+                        p,
+                        &f.bold,
+                        14.0,
+                        ui::WARN(),
+                        tr!("O cargo está ocupado agora."),
+                    );
                 }
                 if let Some(o) = n.ocupante.filter(|o| !o.usuario)
                     && let Some(v) = c.coach_sheet(o.tecnico)
                 {
                     p.spawn(row(6)).with_children(|p| {
-                        label(p, f, "Técnico atual:");
+                        label(p, f, tr!("Técnico atual:"));
                         browse::coach_link(p, f, o.tecnico, &v.nome);
                     });
                 }
@@ -6697,12 +6993,12 @@ fn national(p: P, g: &Game, f: &Fonts) {
         }
         Err(_) => {
             sized_card(p, card_node()).with_children(|p| {
-                body(p, f, "Você ainda não tem uma seleção-alvo.");
+                body(p, f, tr!("Você ainda não tem uma seleção-alvo."));
                 label(
                     p,
                     f,
-                    "Os convites de seleção chegam pela Caixa de entrada quando a sua reputação cresce. \
-                     Aceitar exige contrato sem exclusividade com o clube.",
+                    tr!("Os convites de seleção chegam pela Caixa de entrada quando a sua reputação cresce. \
+                     Aceitar exige contrato sem exclusividade com o clube."),
                 );
             });
         }
@@ -6717,11 +7013,11 @@ fn clash_card(p: P, c: &Career, f: &Fonts) {
         return;
     };
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, format!("Choque de agenda · {dia}"));
+        overline(p, f, trf!("Choque de agenda · {}", dia));
         label(
             p,
             f,
-            "Clube e seleção jogam no mesmo dia. Escolha a partida que você dirige; o auxiliar comanda a outra (sem escolha, vale a da seleção).",
+            tr!("Clube e seleção jogam no mesmo dia. Escolha a partida que você dirige; o auxiliar comanda a outra (sem escolha, vale a da seleção)."),
         );
         p.spawn(Node {
             flex_wrap: FlexWrap::Wrap,
@@ -6729,7 +7025,7 @@ fn clash_card(p: P, c: &Career, f: &Fonts) {
             ..row(8)
         })
         .with_children(|p| {
-            for (tag, (id, nome)) in [("Clube", clube), ("Seleção", selecao)] {
+            for (tag, (id, nome)) in [(tr!("Clube"), clube), (tr!("Seleção"), selecao)] {
                 let k = if escolha == Some(id) {
                     Kind::ChipOn
                 } else {
@@ -6747,12 +7043,12 @@ fn callup_card(p: P, g: &Game, c: &Career, f: &Fonts) {
     let Some(n) = c.my_nation() else { return };
     let aberta = c.callup_open();
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, "Convocação");
+        overline(p, f, tr!("Convocação"));
         if !aberta {
             label(
                 p,
                 f,
-                "A lista abre na Caixa de entrada antes de cada data FIFA; aqui você escolhe os nomes.",
+                tr!("A lista abre na Caixa de entrada antes de cada data FIFA; aqui você escolhe os nomes."),
             );
             return;
         }
@@ -6766,23 +7062,20 @@ fn callup_card(p: P, g: &Game, c: &Career, f: &Fonts) {
         let ok = (usize::from(min)..=usize::from(max)).contains(&lista.len())
             && gols >= usize::from(gol_min);
         p.spawn(spaced(8)).with_children(|p| {
-            let t = format!(
-                "{} de {min} a {max} · {gols} goleiro(s), mínimo {gol_min}",
-                lista.len()
-            );
+            let t = trf!("{} de {} a {} · {} goleiro(s), mínimo {}", lista.len(), min, max, gols, gol_min);
             txt(p, &f.bold, 14.0, if ok { ui::ACCENT() } else { ui::WARN() }, t);
             p.spawn(row(8)).with_children(|p| {
                 if g.callup.is_some() {
-                    button(p, f, Kind::Ghost, "Sugestão do auxiliar", Action::CallupReset, None);
+                    button(p, f, Kind::Ghost, tr!("Sugestão do auxiliar"), Action::CallupReset, None);
                 }
                 let k = if ok { Kind::Primary } else { Kind::Secondary };
-                button(p, f, k, "Confirmar convocação", Action::CallupSend, None);
+                button(p, f, k, tr!("Confirmar convocação"), Action::CallupSend, None);
             });
         });
         table_head(
             p,
             f,
-            &[("", 34.0), ("Atleta", 0.0), ("Pos", 46.0), ("Clube", 160.0), ("Força", 50.0)],
+            &[("", 34.0), (tr!("Atleta"), 0.0), (tr!("Pos"), 46.0), (tr!("Clube"), 160.0), (tr!("Força"), 50.0)],
         );
         // "-" tira da lista, "+" poe; a forca vai de 0 a 100
         // ponytail: os 60 mais fortes e os ja escolhidos; filtro por nome se
@@ -6825,11 +7118,11 @@ fn national_ranking(p: P, c: &Career, f: &Fonts) {
         return;
     }
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, "Ranking mundial de seleções");
+        overline(p, f, tr!("Ranking mundial de seleções"));
         label(
             p,
             f,
-            "Resultados ponderados pela força do adversário e pelo peso do jogo; define os potes dos sorteios.",
+            tr!("Resultados ponderados pela força do adversário e pelo peso do jogo; define os potes dos sorteios."),
         );
         // ponytail: so as 30 primeiras; paginar se um pack grande pedir
         for r in ranking.iter().take(30) {
@@ -6841,7 +7134,7 @@ fn national_ranking(p: P, c: &Career, f: &Fonts) {
                     ..default()
                 })
                 .with_children(|p| browse::club_link(p, f, r.clube.0, &r.nome));
-                label(p, f, format!("{} jogos", r.jogos));
+                label(p, f, trf!("{} jogos", r.jogos));
                 txt(p, &f.mono, 15.0, ui::ACCENT(), r.pontos.to_string());
             });
         }

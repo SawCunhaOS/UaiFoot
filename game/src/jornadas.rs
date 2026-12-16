@@ -852,3 +852,45 @@ fn regra_dos_dois_cliques_renovar() {
     let (msg, _) = ui.g.toast.as_ref().expect("renovar sem toast");
     assert!(msg.contains("Renovação"), "{msg}");
 }
+
+// ---------------------------------------------------------------- idioma
+
+/// Story 21.4: em inglês e espanhol as telas do clube montam e os textos
+/// saem do catálogo (o idioma dos testes é da thread, as outras jornadas
+/// seguem em pt-BR).
+#[test]
+fn telas_montam_em_ingles_e_espanhol() {
+    use crate::i18n::{Lang, set_lang, t};
+    for (lang, settings) in [(Lang::En, "Settings"), (Lang::Es, "Ajustes")] {
+        set_lang(lang);
+        assert_eq!(t("Configurações"), settings);
+        let mut ui = Ui::new();
+        ui.new_career(11, "UJI");
+        let id = ui.wait_offers()[0];
+        ui.sign(id);
+        for s in [
+            Screen::Hub,
+            Screen::Inbox,
+            Screen::Calendar,
+            Screen::Squad,
+            Screen::Tactics,
+            Screen::Table,
+            Screen::Career,
+            Screen::Matches,
+            Screen::Coaches,
+            Screen::National,
+            Screen::Settings,
+            Screen::Clubs,
+            Screen::Training,
+            Screen::Finance,
+            Screen::MeuClube,
+            Screen::Contratacoes,
+            Screen::Feed,
+            Screen::Saves,
+        ] {
+            ui.g.handle(Action::Go(s));
+            assert!(!ui.actions().is_empty(), "{s:?} sem botões em {lang:?}");
+        }
+    }
+    set_lang(Lang::Pt);
+}

@@ -18,7 +18,16 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 /// Os arquivos do catálogo, por grupo de telas.
-const FILES: &[&str] = &[include_str!("../i18n/configuracoes.tsv")];
+const FILES: &[&str] = &[
+    include_str!("../i18n/configuracoes.tsv"),
+    include_str!("../i18n/comum.tsv"),
+    include_str!("../i18n/telas.tsv"),
+    include_str!("../i18n/lineup.tsv"),
+    include_str!("../i18n/browse.tsv"),
+    include_str!("../i18n/gestao.tsv"),
+    include_str!("../i18n/mercado.tsv"),
+    include_str!("../i18n/editor.tsv"),
+];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Lang {
@@ -54,14 +63,32 @@ impl Lang {
     }
 }
 
+#[cfg(not(test))]
 static LANG: AtomicU8 = AtomicU8::new(0);
 
+// nos testes o idioma e de cada thread: uma jornada em ingles nao muda o
+// texto que as outras (em pt-BR) conferem
+#[cfg(test)]
+thread_local! {
+    static LANG: AtomicU8 = const { AtomicU8::new(0) };
+}
+
+#[cfg(not(test))]
+fn with_lang<R>(f: impl FnOnce(&AtomicU8) -> R) -> R {
+    f(&LANG)
+}
+
+#[cfg(test)]
+fn with_lang<R>(f: impl FnOnce(&AtomicU8) -> R) -> R {
+    LANG.with(f)
+}
+
 pub fn set_lang(l: Lang) {
-    LANG.store(l as u8, Ordering::Relaxed);
+    with_lang(|x| x.store(l as u8, Ordering::Relaxed));
 }
 
 pub fn lang() -> Lang {
-    match LANG.load(Ordering::Relaxed) {
+    match with_lang(|x| x.load(Ordering::Relaxed)) {
         1 => Lang::En,
         2 => Lang::Es,
         _ => Lang::Pt,
@@ -95,7 +122,13 @@ pub fn t(key: &'static str) -> &'static str {
     t_in(lang(), key)
 }
 
-fn t_in(l: Lang, key: &'static str) -> &'static str {
+/// [`t`] para um texto que só existe em tempo de execução, como a posição
+/// (`ZAG`, `LD`...) que vem pronta do motor; fora do catálogo, ele mesmo.
+pub fn td(key: &str) -> &str {
+    t_in(lang(), key)
+}
+
+fn t_in(l: Lang, key: &str) -> &str {
     let i = match l {
         Lang::Pt => return key.split_once('§').map_or(key, |(pt, _)| pt),
         Lang::En => 0,

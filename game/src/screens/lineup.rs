@@ -44,16 +44,16 @@ pub fn best_for(
 /// O motivo para tirar o titular, ou `None` se ele esta bem.
 fn problem(pl: &TacticsPlayerDto, yellow: bool) -> Option<String> {
     if pl.block.is_some() {
-        return Some("indisponível".into());
+        return Some(tr!("indisponível").into());
     }
     if pl.condition < TIRED {
-        return Some(format!("cansado ({}%)", pl.condition));
+        return Some(trf!("cansado ({}%)", pl.condition));
     }
     let loss = pl.slot.as_ref().map_or(0, |s| s.loss_percent);
     if loss >= 10 {
-        return Some(format!("fora de posição (−{loss}%)"));
+        return Some(trf!("fora de posição (−{}%)", loss));
     }
-    yellow.then(|| "pendurado com amarelo".into())
+    yellow.then(|| tr!("pendurado com amarelo").into())
 }
 
 /// Ate 3 trocas: titulares com problema e o melhor reserva de cada vaga, se
@@ -203,9 +203,12 @@ pub fn pitch(
                     .to_owned();
                 txt(p, &f.bold, 13.0, Color::WHITE, short);
                 let (s, color) = if slot.loss_percent > 0 {
-                    (format!("{} −{}%", slot.pos, slot.loss_percent), ui::WARN())
+                    (
+                        format!("{} −{}%", crate::i18n::td(&slot.pos), slot.loss_percent),
+                        ui::WARN(),
+                    )
                 } else {
-                    (slot.pos.clone(), ui::TEXT())
+                    (crate::i18n::td(&slot.pos).to_owned(), ui::TEXT())
                 };
                 txt(p, &f.mono, 11.0, color, s);
                 if let Some((t, c)) = m.note {
@@ -252,16 +255,16 @@ pub fn bench_row(
         p.spawn(spaced(8)).with_children(|p| {
             p.spawn(row(8)).with_children(|p| {
                 p.spawn(cell(40.0))
-                    .with_children(|p| pill(p, f, pl.pos.clone(), ui::MUTED()));
+                    .with_children(|p| pill(p, f, crate::i18n::td(&pl.pos), ui::MUTED()));
                 txt(p, &f.regular, 15.0, ui::TEXT(), pl.name.clone());
                 if pl.block.is_some() {
-                    txt(p, &f.bold, 11.0, ui::DANGER(), "indisponível");
+                    txt(p, &f.bold, 11.0, ui::DANGER(), tr!("indisponível"));
                 }
             });
             txt(p, &f.mono, 12.0, tone(pl.condition), right);
         });
         if let Some(s) = star {
-            txt(p, &f.bold, 12.0, ui::ACCENT(), format!("Auxiliar: {s}"));
+            txt(p, &f.bold, 12.0, ui::ACCENT(), trf!("Auxiliar: {}", s));
         }
     });
 }
@@ -278,8 +281,8 @@ pub fn suggestion_card(
         return;
     }
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, "Auxiliar sugere");
-        label(p, f, "Só indica: a troca acontece quando você clica.");
+        overline(p, f, tr!("Auxiliar sugere"));
+        label(p, f, tr!("Só indica: a troca acontece quando você clica."));
         for s in sugs {
             p.spawn(spaced(8)).with_children(|p| {
                 p.spawn(col(0)).with_children(|p| {
@@ -292,7 +295,7 @@ pub fn suggestion_card(
                     );
                     txt(p, &f.regular, 13.0, ui::WARN(), s.reason.clone());
                 });
-                button(p, f, Kind::Chip, "Trocar", act(s), None);
+                button(p, f, Kind::Chip, tr!("Trocar"), act(s), None);
             });
         }
     });
@@ -363,23 +366,23 @@ pub fn live_board(p: P, g: &Game, f: &Fonts, team: &LiveTeamDto, out: Option<u32
             p.spawn(spaced(10)).with_children(|p| {
                 p.spawn(col(2)).with_children(|p| {
                     let title = if injured.is_some() {
-                        format!("Lesão: {} sentiu", name(injured.unwrap_or_default()))
+                        trf!("Lesão: {} sentiu", name(injured.unwrap_or_default()))
                     } else if let Some(r) = &g.live.red {
-                        format!("{r} expulso: reorganize o time")
+                        trf!("{} expulso: reorganize o time", r)
                     } else {
-                        "Substituições".into()
+                        tr!("Substituições").into()
                     };
                     heading(p, f, title);
                     let hint = match out {
-                        Some(o) => format!("Sai {}. Clique no reserva que entra.", name(o)),
-                        None => "Clique em quem sai no campo e depois no reserva.".into(),
+                        Some(o) => trf!("Sai {}. Clique no reserva que entra.", name(o)),
+                        None => tr!("Clique em quem sai no campo e depois no reserva.").into(),
                     };
                     label(p, f, hint);
                 });
                 pill(
                     p,
                     f,
-                    format!("Trocas {}/{}", s.used, s.max),
+                    trf!("Trocas {}/{}", s.used, s.max),
                     if can { ui::ACCENT() } else { ui::DANGER() },
                 );
             });
@@ -387,9 +390,10 @@ pub fn live_board(p: P, g: &Game, f: &Fonts, team: &LiveTeamDto, out: Option<u32
                 body(
                     p,
                     f,
-                    format!(
+                    trf!(
                         "Fica fora cerca de {} dia(s). Em campo, rende {}% menos.",
-                        i.days, i.sacrifice_loss_percent
+                        i.days,
+                        i.sacrifice_loss_percent
                     ),
                 );
             }
@@ -410,7 +414,7 @@ pub fn live_board(p: P, g: &Game, f: &Fonts, team: &LiveTeamDto, out: Option<u32
                     &|pl| {
                         let cond = pl.condition;
                         let note = if sugs.iter().any(|s| s.out == pl.id) {
-                            (format!("{cond}% · trocar?"), ui::WARN())
+                            (trf!("{}% · trocar?", cond), ui::WARN())
                         } else {
                             (format!("{cond}%"), tone(cond))
                         };
@@ -426,15 +430,15 @@ pub fn live_board(p: P, g: &Game, f: &Fonts, team: &LiveTeamDto, out: Option<u32
                     ..col(4)
                 })
                 .with_children(|p| {
-                    overline(p, f, "Reservas");
+                    overline(p, f, tr!("Reservas"));
                     for pl in &bench {
                         let id = pl.player.id;
                         let star = if best == Some(id) {
-                            Some("melhor opção para a vaga".to_owned())
+                            Some(tr!("melhor opção para a vaga").to_owned())
                         } else {
                             sugs.iter()
                                 .find(|s| s.inn == id)
-                                .map(|s| format!("no lugar de {}: {}", name(s.out), s.reason))
+                                .map(|s| trf!("no lugar de {}: {}", name(s.out), s.reason))
                         };
                         let act = match out {
                             Some(o) if can && pl.player.block.is_none() => Action::Sub(o, id),
@@ -448,7 +452,7 @@ pub fn live_board(p: P, g: &Game, f: &Fonts, team: &LiveTeamDto, out: Option<u32
             if can {
                 suggestion_card(p, f, &sugs, &name, &|s| Action::Sub(s.out, s.inn));
             } else {
-                label(p, f, "Sem trocas disponíveis agora.");
+                label(p, f, tr!("Sem trocas disponíveis agora."));
             }
             p.spawn(Node {
                 justify_content: JustifyContent::End,
@@ -457,12 +461,12 @@ pub fn live_board(p: P, g: &Game, f: &Fonts, team: &LiveTeamDto, out: Option<u32
             .with_children(|p| match injured {
                 Some(pl) => {
                     let x = Some((KeyCode::KeyX, "X"));
-                    let t = "Seguir no sacrifício";
+                    let t = tr!("Seguir no sacrifício");
                     button(p, f, Kind::Secondary, t, Action::PlayHurt(pl), x);
                 }
                 None => {
-                    let esc = Some((KeyCode::Escape, "Esc"));
-                    button(p, f, Kind::Primary, "Fechar", Action::OpenSubs, esc);
+                    let esc = Some((KeyCode::Escape, tr!("Esc")));
+                    button(p, f, Kind::Primary, tr!("Fechar"), Action::OpenSubs, esc);
                 }
             });
         });

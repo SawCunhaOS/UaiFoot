@@ -470,13 +470,13 @@ pub fn money(cents: i64) -> String {
     }
     let reais = cents / 100;
     if reais >= 1_000_000 {
-        format!(
+        trf!(
             "R$ {},{} mi",
             reais / 1_000_000,
             (reais % 1_000_000) / 100_000
         )
     } else if reais >= 1_000 {
-        format!("R$ {},{} mil", reais / 1_000, (reais % 1_000) / 100)
+        trf!("R$ {},{} mil", reais / 1_000, (reais % 1_000) / 100)
     } else {
         format!("R$ {reais}")
     }
