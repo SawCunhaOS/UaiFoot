@@ -100,6 +100,12 @@ Competições com até 80 datas jogam com 3 dias entre rodadas (no máximo 36 da
 
 Cada `.ces` (`id`, e por divisão `formula`, `desempate`, `nRebaixados` e `finaisIdaVolta`) gera os estaduais do Brasil: os clubes do estado, do mais forte ao mais fraco, em divisões de até 12 (mínimo de 4). Cada divisão tem turno único e mata-mata dos 4 primeiros (ou final dos 2), com ida e volta quando `finaisIdaVolta` vale 2, de janeiro a março. A 1ª divisão recebe `estado` = UF, e os clubes do Brasil recebem a UF no `estado`. A `formula` do `.ces` sempre gera nota: o formato é o padrão.
 
+## Calendário e nomes das ligas
+
+- **Virada por país:** as ligas da Uefa jogam de agosto a maio (virada em 30/06), menos as que jogam no ano civil (Escandinávia, Bálticos, Irlanda, Islândia, Ilhas Faroe, Bielorrússia, Cazaquistão e Geórgia). Fora da Uefa, seguem o calendário europeu o Golfo e o Oriente Médio, Índia, Austrália, Tailândia, Malásia, o norte da África e parte da África Ocidental e Oriental, México e América Central. A lista fica em `temporada_cruza_o_ano` (`convert.rs`).
+- **Nomes:** o nome genérico do `.cfg` ("1º Divisão", "2° DIvisão", "4ª divisão") e a divisão sem nome viram "Nª Divisão"; o nome próprio fica como veio. Os estaduais saem como "Campeonato Estadual SP" e "Campeonato Estadual SP - 2ª Divisão".
+- **Licença mínima:** o pack importado leva as regras padrão de `data/mini`, com `minima_por_divisao` (Série A pede A, Série B pede B) e a `divisao` de cada liga.
+
 ## Força dos jogadores (I5)
 
 Fórmula própria em `compute_base_overall` (`convert.rs`), sem fórmula nem constante do Brasfoot:
@@ -144,7 +150,7 @@ cargo run -p data-builder -- import-csv planilhas/ editado.uaipack
 cargo run -p uaifoot-cli -- pack unpack base.uaipack pasta-vazia/
 ```
 
-O `jogadores.csv` é a fonte completa dos elencos: uma linha apagada é um atleta que sai. Campos que não são escalares (`posicoes`, `caracteristicas` e `uniformes`) vão como JSON na célula. O `import-csv` valida tudo e recusa um elenco abaixo das cotas, com uma mensagem que diz qual cota faltou.
+O `jogadores.csv` é a fonte completa dos elencos: uma linha apagada é um atleta que sai. Campos que não são escalares (`posicoes`, `caracteristicas` e `uniformes`) vão como JSON na célula. O `import-csv` valida tudo e recusa um elenco abaixo das cotas, com uma mensagem que diz qual cota faltou. Com `--completar-cotas`, esse elenco ganha atletas gerados como os da importação, na força estimada do elenco (ids `<clube>-cota<n>`), e o comando diz quantos entraram.
 
 ## O que está validado e o que falta
 
@@ -162,5 +168,5 @@ O `jogadores.csv` é a fonte completa dos elencos: uma linha apagada é um atlet
 | I10: escudos e camisas de reserva | Validado: sem PNG, gera escudo e camisa padrão | `importa_valida_e_aplica_patch` |
 | 17.2: novo `pack_id`, base intacta, saída determinística | Validado no patch feito à mão do teste | idem |
 | 17.2: `data-builder patch`, hash da base, cadeia e `report.json` | Validado | `patch_pelo_data_builder` |
-| 17.2: `export-csv`, `import-csv` e `uaifoot pack unpack` | Validado. **Falta** o preenchimento opcional de cotas no `import-csv` | `csv_ida_e_volta`; o `pack unpack` foi conferido à mão (unpack, `pack build` e o mesmo `pack_id`) |
+| 17.2: `export-csv`, `import-csv` e `uaifoot pack unpack` | Validado, com o preenchimento opcional de cotas (`--completar-cotas`) | `csv_ida_e_volta`; `unpack_and_build_round_trip` (`crates/cli/tests/pack_cli.rs`): unpack e `pack build` dão os mesmos bytes |
 | 17.2: `GameClient.pack.applyPatch` (editor) | **Falta**. Só existe o caminho pelo `data-builder` | — |

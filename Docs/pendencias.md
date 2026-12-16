@@ -157,7 +157,7 @@ Esses épicos precisam do core antes da UI.
 | ~~15.1–15.5~~ | ~~editor de pack, exportar e jogar o pack editado, cadeia de migração em `crates/save/src/migration.rs`~~ | feito (frente G) | Editor |
 | 15.6 | fechamento do 1.0.0 (formato congelado, release estável, tela Sobre) | falta | — |
 | 17.1, 17.3, 17.5 | o pack já expõe os PNGs e o importador roda pela linha de comando; falta a UI mostrar os PNGs, o "Importar do Brasfoot" no `game/` desktop e o teste do editor e do jogo importado | parcial | — |
-| 18.x | ~~países ativos, virada por competição, carreira e mercado internacional, desempenho~~ (feito, frente F); falta a migração 1.0.0→1.1.0 (frente K), a virada europeia automática nas ligas importadas, nomes das divisões estrangeiras e filtro por país na busca de Contratações | parcial | — |
+| 18.x | ~~países ativos, virada por competição, carreira e mercado internacional, desempenho~~ (feito, frente F); falta a migração 1.0.0→1.1.0 (frente K), o `game/` mostrar o nome da liga estrangeira (hoje "Divisão N · País" em `division_of`; o pack já traz o nome e a `divisao` de cada liga) e filtro por país na busca de Contratações; ~~virada europeia por país nas ligas importadas, nomes das divisões no pack~~ (feito, frente X) | parcial | — |
 | 19.x | leilão, peneiras, fechamento da v1.1.0 | falta | aba Leilão em Contratações |
 | 20.1 | Champions e continentais de outras confederações (depende do épico 18) | falta | — |
 | 21.3, 21.4 | exportar e importar táticas; idioma (os textos do `game/` estão fixos no código, sem catálogo) | falta | — |
@@ -186,7 +186,7 @@ Disputados hoje: estaduais, Séries A a D, Copa do Brasil, copas regionais, Supe
 | P3 | IA não faz obras; clima, shows e negociação de patrocínio sorteiam com seed 0; meta do patrocinador aparece no Início ao lado da tabela do estadual. |
 | P2 | Prêmio por torneio (hoje um valor único para todo título internacional); orçamento fixado na virada. |
 | P3 | Torneios de pré-temporada por convite. |
-| P3 | `minima_por_divisao` dos packs reais; cotas no `import-csv`; teste do `pack unpack`. |
+| ~~P3~~ | ~~`minima_por_divisao` dos packs reais; cotas no `import-csv`; teste do `pack unpack`~~ (feito, frente X: o pack importado já levava a licença mínima, agora conferida no teste; `import-csv --completar-cotas`; `unpack_and_build_round_trip`). |
 | P3 | Licença mínima nos packs: um jogo novo começa com licença C, então propostas das Séries A e B só chegam depois dos cursos. **Decidido em 16/12/2026: é a experiência desejada.** |
 
 ## 3. Dados e release
@@ -199,7 +199,7 @@ Disputados hoje: estaduais, Séries A a D, Copa do Brasil, copas regionais, Supe
   Conferir o erro claro quando falha, o pico de RAM (teto de 8 GB no PC) e o tempo. Até 16/12/2026 o `.uaipack` era recusado: o limite dos saves (64 MB) valia também para o pack, e "Importar do Brasfoot" exigia a pasta `teams/`. As duas coisas foram corrigidas, mas a importação ainda dá erro.
 - **(auditoria)** Release do `game/` desktop: embutir o `.uaipack` no binário (como o build web faz) e gerar instaladores para Windows e Linux (NFR-9).
 - **(auditoria)** Site web: CSP por `<meta>` e aviso de versão nova com recarga confirmada (AD-13); hoje o service worker troca de versão sozinho.
-- Nomes de competição no pack real: confirmar acentos ("Série D" e outros). O pack de exemplo já foi corrigido.
+- ~~Nomes de competição no pack real: confirmar acentos ("Série D" e outros)~~ (feito, frente X: as Séries já vinham com acento; "Divisao" e "1º Divisão" viraram "Nª Divisão"). Sobra: o pack de exemplo ainda diz "Eliminatorias" (mudar muda o `pack_id` e os dourados).
 
 ---
 
