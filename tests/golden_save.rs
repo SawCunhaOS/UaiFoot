@@ -381,6 +381,11 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 62 (frente J, variedade das propostas de emprego): a regra
+/// `OfertasRules::ruido_escore` (com `serde(default)`). As frentes A, B, D3 e R
+/// entraram antes sem mudar o formato. O dourado e o hash da sessao com virada
+/// foram regenerados de proposito.
+///
 /// Versao 61 (frente S, patrocinio com varias ofertas): `Patrocinios::recusadas`
 /// e as regras `RegrasPatrocinio::{ofertas, variacao_bps}` e
 /// `OfertasRules::reputacao_demissao_bps`; a frente L entrou antes sem mudar o
