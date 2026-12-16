@@ -374,6 +374,23 @@ pub enum LiveCommandDto {
     Camisa {
         number: u8,
     },
+    /// K1: poe a troca na fila; entra na proxima bola parada
+    /// ([`LiveTeamDto::queue`]). Recusada se, com a fila, quebra limite,
+    /// janela ou regra de posicao.
+    #[serde(rename_all = "camelCase")]
+    EnfileirarTroca {
+        out_id: u32,
+        in_id: u32,
+    },
+    /// K1: tira da fila a troca de quem sai, enquanto ela nao entrou.
+    #[serde(rename_all = "camelCase")]
+    DesfazerTroca {
+        out_id: u32,
+    },
+    /// Os estilos de jogo ao vivo; formacao e postura ficam.
+    Estilos {
+        styles: Vec<PlayStyleDto>,
+    },
 }
 
 macro_rules! espelho {
@@ -987,6 +1004,9 @@ pub struct MatchLiveDto {
     /// A camisa de mandante e visitante na partida do usuario.
     pub home_kit: MatchKitDto,
     pub away_kit: MatchKitDto,
+    /// V2: os avisos que nao pausam (faixa sob o placar), do mais antigo ao
+    /// mais novo.
+    pub alerts: Vec<LiveAlertDto>,
 }
 
 /// Um atleta do time do usuario durante a partida.
@@ -1079,6 +1099,16 @@ pub struct LiveTeamDto {
     pub suggestions: Vec<SuggestionDto>,
     /// As trocas (quem sai, quem entra) que o motor recusaria agora.
     pub blocked_swaps: Vec<LiveSwapBlockDto>,
+    /// K1: as trocas na fila, na ordem em que entram.
+    pub queue: Vec<LiveQueuedSubDto>,
+    /// A bola esta parada: a fila entra ja no proximo passo.
+    pub dead_ball: bool,
+    /// K2: o penalti a favor a espera de quem bate.
+    pub penalty: Option<LivePenaltyDto>,
+    /// K2: a ultima expulsao do usuario e como reorganizar o time.
+    pub sent_off: Option<LiveSentOffDto>,
+    /// Os estilos de jogo de agora.
+    pub styles: Vec<PlayStyleDto>,
 }
 
 /// Por que o avanco parou depois de um passo (`None`: o dia fechou normalmente).
@@ -1142,6 +1172,12 @@ pub enum MatchStepOutcomeDto {
     },
     /// Todas as partidas acabaram e o dia fechou.
     DayClosed(AdvanceStepDto),
+    /// K2: penalti a favor do usuario; nada andou. `player_id` e o 1o da
+    /// ordem; [`LiveCommandDto::Batedor`] troca antes da cobranca.
+    #[serde(rename_all = "camelCase")]
+    Penalty {
+        player_id: u32,
+    },
 }
 
 /// [`GameSession::match_step`] no protocolo do host.
@@ -1163,6 +1199,9 @@ pub fn match_step(
             MatchPause::Lesao { jogador, dias } => MatchStepOutcomeDto::Injury {
                 player_id: jogador.0,
                 days: dias,
+            },
+            MatchPause::Penalti { batedor } => MatchStepOutcomeDto::Penalty {
+                player_id: batedor.0,
             },
         },
         MatchStepOutcome::Fechado(fim) => {
@@ -2039,6 +2078,15 @@ fn comando_ao_vivo(
     session: &GameSession,
     command: LiveCommandDto,
 ) -> Result<ComandoAoVivo, EngineError> {
+    comando_no_dia(session.dia_aberto(), command)
+}
+
+/// O comando ao vivo do host no `dia` aberto (formacao e estilos completam o
+/// que fica com o de agora dele).
+pub(crate) fn comando_no_dia(
+    dia: Option<&uaifoot_core::DiaAberto>,
+    command: LiveCommandDto,
+) -> Result<ComandoAoVivo, EngineError> {
     Ok(match command {
         LiveCommandDto::Substituir { out_id, in_id } => ComandoAoVivo::Substituir {
             sai: PlayerId(out_id),
@@ -2046,7 +2094,7 @@ fn comando_ao_vivo(
         },
         LiveCommandDto::Postura { posture } => ComandoAoVivo::Postura(posture.into()),
         LiveCommandDto::Formacao { formation_id } => {
-            let dia = session.dia_aberto().ok_or(EngineError::NoOpenMatch)?;
+            let dia = dia.ok_or(EngineError::NoOpenMatch)?;
             let lado = dia
                 .do_usuario()
                 .and_then(|s| s.usuario.as_ref())
@@ -2071,6 +2119,26 @@ fn comando_ao_vivo(
             jogador: PlayerId(player_id),
         },
         LiveCommandDto::Camisa { number } => ComandoAoVivo::Camisa(number),
+        LiveCommandDto::EnfileirarTroca { out_id, in_id } => ComandoAoVivo::EnfileirarTroca {
+            sai: PlayerId(out_id),
+            entra: PlayerId(in_id),
+        },
+        LiveCommandDto::DesfazerTroca { out_id } => ComandoAoVivo::DesfazerTroca {
+            sai: PlayerId(out_id),
+        },
+        LiveCommandDto::Estilos { styles } => {
+            let dia = dia.ok_or(EngineError::NoOpenMatch)?;
+            let formacao = dia
+                .do_usuario()
+                .and_then(|s| s.usuario.as_ref())
+                .and_then(|u| dia.inscritos.get(u.lado)?.tatica.as_ref())
+                .map(|e| e.formation.clone())
+                .ok_or(EngineError::NoOpenMatch)?;
+            ComandoAoVivo::Tatica {
+                formacao,
+                estilos: styles.into_iter().map(Into::into).collect(),
+            }
+        }
     })
 }
 
@@ -2184,6 +2252,141 @@ pub struct PlayerView {
     pub forma_estrelas: Option<f32>,
     /// Disponivel para jogar na data atual do mundo (sem lesao/suspensao vigente).
     pub disponivel: bool,
+}
+
+/// K1: uma troca na fila do ao vivo.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveQueuedSubDto {
+    pub out_id: u32,
+    pub out_name: String,
+    pub in_id: u32,
+    pub in_name: String,
+    /// A posicao natural de quem entra (`MC`, `ZAG`, ...).
+    pub in_pos: String,
+}
+
+/// K2 (B3, tela 35): um candidato a bater o penalti.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LivePenaltyTakerDto {
+    pub player_id: u32,
+    pub name: String,
+    pub pos: String,
+    /// `1..`: o lugar na ordem de cobradores; `None` fora dela.
+    pub order: Option<u8>,
+}
+
+/// K2: o penalti a favor a espera de quem bate.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LivePenaltyDto {
+    pub minute: u8,
+    /// Quem bate se ninguem escolher: o 1o de `takers`.
+    pub taker_id: u32,
+    /// Os tres primeiros da ordem em campo (teclas 1 2 3).
+    pub takers: Vec<LivePenaltyTakerDto>,
+    pub keeper_name: String,
+}
+
+/// K2 (B2, tela 36): o tipo de uma reorganizacao depois da expulsao.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ReorganizeKindDto {
+    /// Segue na formacao, com um a menos.
+    Keep,
+    /// Troca para recompor a vaga do expulso (vai para a fila).
+    Recompose,
+    /// Postura ofensiva.
+    Attack,
+}
+
+/// K2: uma opcao de reorganizacao.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ReorganizeOptionDto {
+    pub kind: ReorganizeKindDto,
+    /// Na recomposicao: quem sai e quem entra.
+    pub out_id: Option<u32>,
+    pub out_name: Option<String>,
+    pub out_pos: Option<String>,
+    pub in_id: Option<u32>,
+    pub in_name: Option<String>,
+    pub in_pos: Option<String>,
+    /// A sugestao do auxiliar.
+    pub suggested: bool,
+}
+
+/// K2: a ultima expulsao do usuario.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveSentOffDto {
+    /// Posicao do lance na partida (o mesmo `seq` de [`MatchEventDto`]).
+    pub seq: u32,
+    pub player_id: u32,
+    pub player_name: String,
+    pub pos: String,
+    pub minute: u8,
+    pub options: Vec<ReorganizeOptionDto>,
+}
+
+/// V2 (A3): a classe de um aviso do ao vivo que nao pausa.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum LiveAlertKindDto {
+    /// Titular abaixo da condicao de rodizio.
+    Physical,
+    /// Titular com amarelo no jogo (pendurado para o vermelho).
+    Booked,
+    /// Atendido em campo e segue (lesao leve).
+    Knock,
+    /// Gol num jogo da mesma data.
+    OtherGoal,
+}
+
+/// V2: um aviso do ao vivo; a frase e da UI (AD-6).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveAlertDto {
+    pub kind: LiveAlertKindDto,
+    /// Unica por aviso: a UI mostra cada chave uma vez.
+    pub key: String,
+    pub minute: u8,
+    /// O atleta do usuario (fisico, amarelo, lesao leve) ou o autor do gol.
+    pub player_id: Option<u32>,
+    pub player_name: Option<String>,
+    pub pos: Option<String>,
+    /// Fisico: a condicao de agora.
+    pub condition: Option<u8>,
+    /// Amarelo: os acumulados, com o deste jogo.
+    pub yellows: Option<u8>,
+    /// Amarelo: com este, cumpre suspensao no proximo jogo.
+    pub suspended_next: bool,
+    /// Outro jogo: o placar de agora.
+    pub home_name: Option<String>,
+    pub away_name: Option<String>,
+    pub home_goals: Option<u8>,
+    pub away_goals: Option<u8>,
+    /// Fisico, amarelo e lesao leve: o titular pode ser trocado (acao "Trocar").
+    pub can_swap: bool,
+}
+
+/// V7 (B8): a forca de um setor antes e depois de uma mudanca tatica ao vivo.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct StrengthChangeDto {
+    pub before: u8,
+    pub after: u8,
+}
+
+/// V7: a previa "O que muda" de uma mudanca tatica ao vivo, pelas mesmas
+/// contas do jogo (com o encaixe contra o adversario).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveTacticPreviewDto {
+    pub attack: StrengthChangeDto,
+    pub midfield: StrengthChangeDto,
+    pub defense: StrengthChangeDto,
 }
 
 #[cfg(test)]
