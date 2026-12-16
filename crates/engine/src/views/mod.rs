@@ -4,6 +4,7 @@ pub mod calendar;
 pub mod career;
 pub mod clubs;
 pub mod coaches;
+pub mod comparar;
 pub mod competitions;
 pub mod feed;
 pub mod gestao;
