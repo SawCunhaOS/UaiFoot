@@ -469,7 +469,7 @@ Objetivo: toda visualização simples, prática e rápida, com a mesma ideia do 
 O protótipo em `Docs/prototipo-telas/` é a referência visual e de interação da seção 5, no lugar do `Docs/prototipo-final-uaifoot.html`. Ele foi feito no figcraft a partir das telas atuais do jogo (capturas em `atual/`).
 
 **Arquivos:**
-- 62 PNGs, mais o `prototipo-telas.figcraft`;
+- 101 PNGs, mais o `prototipo-telas.figcraft` (os PNGs das telas novas da frente D, 16/12/2026, saem do SVG pelo Chrome headless com a fonte Inter);
 - os SVGs, e o gerador em Python (`gerador/`, com `python3 gerador/screens.py`).
 
 **Telas:**
@@ -480,8 +480,21 @@ O protótipo em `Docs/prototipo-telas/` é a referência visual e de interação
 | 40 | a prancha de estados |
 | 41 a 44 | proposta de contratação, busca Ctrl+K, atalhos do `?` e estado vazio |
 | 45 e 46 | salas de troféus do clube e do técnico |
+| 47 a 49 | encaixe de posição (Natural, Boa, Aceitável, Ruim, Emergência, §3.1 de `Docs/regras-posicoes-taticas.md`) e escalação inválida: Tática, pré-jogo com o Apito travado e substituição; variações 53b, 54b, 63b e 65b no compacto e no celular. Na 47, o cartão "Auxiliar sugere" com remanejamento (sai, muda de vaga, entra) e a dica do Apito travado; na 49, o reserva com troca travada a 40% e o motivo legível |
+| 39b | faixa de aviso do ao vivo com a sugestão do auxiliar e "Trocar" num clique |
+| 70 a 73 | confirmações: renovar contrato, pedir demissão, empréstimo bancário e recusar patrocínio |
+| 74 a 76 | ao vivo: disputa de pênaltis, revisão do VAR (75b com a decisão na faixa de avisos) e aba "Funções" da gaveta |
+| 77 a 79 | Novo jogo, passos 2 a 4: técnico, clube e resumo (mesma moldura do passo 1) |
+| 80 | comparar jogadores (atalho `X`), até 3 lado a lado |
+| 81 e 82 | ficha da competição com fases: fase de grupos e chave do mata-mata da Liga dos Campeões |
+| 57 e 67 | menu "Mais" aberto no compacto (popover do trilho) e no celular (folha inferior) |
+| 83 | Configurações › Atalhos do teclado: troca, captura da tecla e conflito |
+| 84, 85 e 85b | erro de autosave (aviso fixo até resolver), erro ao abrir o save (com a cópia .bak) e o carregamento do save |
+| 86 a 88 | tema claro, só para decisão: prancha de tokens com o contraste calculado, Início e Tática no claro |
 | 50 a 56 | compacto 1000×620 |
+| 90 a 93 | compacto 1000×620 de Contratações, Calendário (mês + agenda), Classificação e Finanças |
 | 60 a 66 | celular 360×640 |
+| 94 a 97 | celular 360×640 de Contratações, Calendário (semana + agenda), Classificação e Finanças |
 
 **Validação.** Foi validado com a `/game-ui-ux` em `Docs/revisao-prototipo-ui-ux-2026-12-16.md`: aprovado com ressalvas, com 38 achados (8 A, 17 M e 13 B). **Os 38 achados já foram corrigidos no próprio protótipo**, tanto os de impacto A quanto os de M e B. A tabela de correspondência está no fim do relatório.
 

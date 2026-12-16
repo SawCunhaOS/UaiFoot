@@ -250,7 +250,8 @@ def sidebar(active, focus=None):
     return Box(*kids, d="v", w=210, h="fill", pad=(16, 10), fill=SURF, sides="r", stroke=BORDER, gap=0)
 
 
-def topbar(next_txt="Próximo: Casa vs União Zanto · 11/01", adv="Avançar", back=True, date="Sex, 02/01/2027", noclub=False):
+def topbar(next_txt="Próximo: Casa vs União Zanto · 11/01", adv="Avançar", back=True, date="Sex, 02/01/2027", noclub=False, adv_off=False):
+    """adv_off: botão principal desabilitado (ex.: escalação inválida trava o Apito inicial); o motivo vai numa dica."""
     day_off = adv in ("Apito inicial", "Continuar", "Começar 2028")
     if noclub:
         ident = [Abs(30, 30, [(0, 0, Shape("circle", 30, 30, SURF3, BORDER, 1)), (0, 8, Text("S", 12, 800, MUTED, w=30, align="c", h=14))]),
@@ -266,7 +267,7 @@ def topbar(next_txt="Próximo: Casa vs União Zanto · 11/01", adv="Avançar", b
         hsp(),
         money,
         btn("+1 dia", "sec", "D", size=12, off=day_off),
-        btn(adv, "pri", "Espaço"),
+        btn(adv, "pri", "Espaço", off=adv_off),
         Box(Text("?", 13, 700, MUTED, w=12, align="c"), d="h", pad=(8, 9), r=7, stroke=BORDER),
         gap=12, w="fill", h=60, pad=(0, 24), fill=SURF, sides="b", stroke=BORDER)
 
@@ -277,7 +278,7 @@ def page_head(title, sub=None, right=None):
 
 
 def screen(active, *content, gap=18, title=None, sub=None, right=None, adv="Avançar", next_txt=None, h=H, date=None,
-           noclub=False, crumb=None):
+           noclub=False, crumb=None, adv_off=False):
     head = page_head(title, sub, right) if title else None
     cr = row(*sum([[Text(c, 12, 600, MUTED if i < len(crumb) - 1 else TEXT), Text("›", 12, 600, MUTED) if i < len(crumb) - 1 else None]
                    for i, c in enumerate(crumb)], []), gap=6) if crumb else None
@@ -285,7 +286,7 @@ def screen(active, *content, gap=18, title=None, sub=None, right=None, adv="Avan
     kw = {"next_txt": next_txt} if next_txt is not None else {}
     if date:
         kw["date"] = date
-    tb = topbar(adv=adv, noclub=noclub, **kw)
+    tb = topbar(adv=adv, noclub=noclub, adv_off=adv_off, **kw)
     return Box(sidebar(active), Box(tb, main, d="v", w="fill", h="fill"), d="h", w=W, h=h)
 
 
@@ -343,8 +344,9 @@ def pitch_h(w, h, players, crests=()):
 
 
 def player_token(num, name, color=HOME, stroke="#ffffff", gk=False, badges=(), status=None, sel=False, s=40,
-                 name_fill=None, name_color=TEXT, show_name=True):
-    """Camisa com número, nome numa etiqueta e marcadores (C, F, P, E, pendurado, lesão)."""
+                 name_fill=None, name_color=TEXT, show_name=True, fit=None):
+    """Camisa com número, nome numa etiqueta e marcadores (C, F, P, E, pendurado, lesão).
+    fit: (classe, perda%) de quem joga fora da posição natural; desenha a perda num selo sob o nome (fit_badge)."""
     tw = 92
     c = GK if gk else color
     st = color if gk else stroke
@@ -362,6 +364,10 @@ def player_token(num, name, color=HOME, stroke="#ffffff", gk=False, badges=(), s
     if show_name or sel:
         items.append((6, s + 4, Box(Text(name, 11, 700, lc), d="h", w=tw - 12, h=18, fill=lf, r=9,
                                     justify="center", align="center")))
+    if fit and fit[0] != "natural":
+        fb = fit_badge(*fit)
+        fw, _ = size_of(fb)
+        items.append(((tw - fw) / 2, s + (24 if (show_name or sel) else 4), fb))
     bx = (tw - sw) / 2 - 8
     for b in badges:
         colr = AMBER if b == "C" else BLUE
@@ -399,3 +405,90 @@ def toast(title, sub=None, kind="ok", undo=True):
                col(T(title, 13, 700), M(sub, 12) if sub else None, gap=2, w="fill"),
                Text("Desfazer", 12, 700, ACC) if undo else Text("Tentar de novo", 12, 700, ACC),
                d="h", gap=10, w=380, pad=(12, 14), fill=SURF3, stroke=dim(c, .5), r=10, shadow=True, align="center")
+
+
+# ---------------------------------------------------------------- encaixe de posição (telas 47 a 49)
+# Componente novo (frente D, 16/12/2026): a classe de encaixe da matriz de Docs/regras-posicoes-taticas.md §3.1.
+# Cor + nome da classe + perda: a cor nunca é o único sinal. Natural não ganha selo (o normal não chama atenção).
+FIT = {"natural": ("Natural", ACC), "boa": ("Boa", ACC), "aceitavel": ("Aceitável", AMBER),
+       "ruim": ("Ruim", RED), "emergencia": ("Emergência", RED)}
+
+
+def fit_chip(cls, loss=0):
+    """Chip da classe de encaixe para tabelas: "Boa · −10%". Emergência é sólido (proibido fora do gol vazio)."""
+    name, c = FIT[cls]
+    return chip(name if not loss else f"{name} · −{loss}%", c, solid=cls == "emergencia")
+
+
+def fit_badge(cls, loss):
+    """Selo curto para o campo: só a perda ("−15%"), na cor da classe, com contorno escuro para ler sobre o gramado."""
+    _, c = FIT[cls]
+    solid = cls in ("ruim", "emergencia")
+    tc = BG if solid else (RED_T if c == RED else c)
+    return Box(Text(f"−{loss}%", 11, 800, tc), d="h", pad=(1, 6), fill=c if solid else "#0f1512e6", stroke=c, sw=1.5, r=8)
+
+
+def notice_box(title, sub=None, *actions, color=RED, mark="!"):
+    """Aviso em linha (mesmo desenho da confirmação do "Excluir save", tela 22): ícone, título, motivo e ações."""
+    tc = RED_T if color == RED else color
+    return Box(row(Text(mark, 14, 800, tc, w=10, align="c"), col(T(title, 13, 700), M(sub, 12) if sub else None, gap=2, w="fill"), *actions, gap=10, w="fill"),
+               d="v", w="fill", pad=(10, 12), fill=dim(color, .1), stroke=dim(color, .4), r=8)
+
+
+def tip(title, sub=None):
+    """Dica de botão desabilitado (prancha 40): o motivo sempre à vista ao passar o mouse ou focar."""
+    return Box(T(title, 12, 700), M(sub, 11) if sub else None, d="v", gap=2, pad=(6, 10), fill=SURF3, stroke=BORDER, r=6, shadow=True)
+
+
+def aux_card(reason, steps, result, key=None, w="fill"):
+    """Cartão "Auxiliar sugere" (frente D, 16/12/2026; SuggestionDto da frente P2): o motivo, os passos da troca numerados
+    e o resultado. Remanejamento (`moved`) vira 3 passos: sai o titular, outro titular muda de vaga, o reserva entra no
+    lugar dele. Só indica: a troca acontece no clique em "Trocar" (no ao vivo, vai para a fila).
+    steps: [(verbo, pos, nome, nó da classe ou None)]."""
+    def step(i, verb, p, n, cls):
+        num = Box(Text(str(i + 1), 11, 800, BG, w=8, align="c"), d="h", pad=(1, 4), fill=ACC, r=8)
+        return row(num, M(verb, 12, w=58), pos_chip(p), T(n, 13, 600), cls, gap=8, h=26)
+    return card(row(label("Auxiliar sugere", ACC), hsp(), M(reason, 12), w="fill"),
+                *[step(i, *s_) for i, s_ in enumerate(steps)],
+                row(M(result, 12), hsp(), btn("Trocar", "pri", key, size=12, h=30), w="fill"),
+                gap=8, pad=14, fill=SURF2, accent=dim(ACC, .4), w=w)
+
+
+# ---------------------------------------------------------------- tema claro (proposta, telas 86 a 88)
+# Componente novo (frente D, 16/12/2026): em vez de duplicar cada componente, a tela escura é desenhada e as cores
+# dos tokens são trocadas no SVG pelo par claro. Só para a decisão do usuário; o pitch e as cores dos clubes não mudam.
+LIGHT = {BG: "#f3f6f4", SURF: "#ffffff", SURF2: "#eef3ef", SURF3: "#e2e9e4", BORDER: "#cfd9d2", SOFT: "#e3eae5",
+         TEXT: "#14201a", MUTED: "#56665c", ACC: "#15803d", AMBER: "#b45309", RED: "#dc2626", RED_T: "#b91c1c",
+         BLUE: "#1d4ed8", PURPLE: "#6d28d9", OUT_: "#c2410c"}
+
+
+class Recolor(Node):
+    """Desenha o filho e troca cada cor de token pelo par de `mapping` (hex de 6 dígitos, minúsculo)."""
+    def __init__(self, child, mapping=LIGHT):
+        import re
+        self.child, self.map, self.re = child, {k.lower(): v for k, v in mapping.items()}, re
+        self.w, self.h = size_of(child)
+
+    def measure(self):
+        return self.w, self.h
+
+    def svg(self, x, y, w, h, out):
+        tmp = []
+        self.child.svg(x, y, w, h, tmp)
+        s_ = "\n".join(tmp)
+        # número escuro sobre a camisa ou o disco do goleiro (GK, que não muda de cor): fica escuro nos dois temas
+        s_ = self.re.sub(r'(fill="%s"[^\n]*\n<text[^>]*fill=")%s' % (GK, BG), r"\1#0F1512", s_)
+        s_ = self.re.sub(r"#[0-9a-f]{6}\b", lambda m: self.map.get(m.group(0), m.group(0)), s_)
+        s_ = s_.replace('fill="#000000" fill-opacity="0.35"', 'fill="#000000" fill-opacity="0.10"')  # sombra mais leve no claro
+        out.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" fill="{self.map[BG.lower()]}"/>')
+        out.append(s_)
+
+
+def contrast(a, b):
+    """Razão de contraste WCAG 2 entre duas cores hex."""
+    def lum(c):
+        v = [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        v = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in v]
+        return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
+    la, lb = sorted((lum(a), lum(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
