@@ -136,6 +136,10 @@ pub struct Selecao {
     /// Geracao de atletas no exterior; ausente = a selecao nao gera atletas.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub geracao: Option<GeracaoSelecao>,
+    /// Story 20.1: a confederacao do pais sem [`Self::geracao`] (packs
+    /// importados); com as duas, vale a da geracao.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confederacao: Option<Confederation>,
 }
 
 /// Forca, confederacao e nomes ficticios para gerar atletas no exterior.

@@ -25,8 +25,10 @@
                         from_pos: 8,
                         to_pos: 15,
                     ),
-                    ForeignDraw(
+                    ConfederationQualifiers(
                         confederacao: Conmebol,
+                        from_pos: 5,
+                        to_pos: 8,
                         from_rank: 12,
                         count: 8,
                     ),

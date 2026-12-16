@@ -53,8 +53,9 @@ pub use competitions::{
     SeasonArchive, SeasonSummary, TEMPORADAS_COMPLETAS, TipoPartida, VagasContinentais, Virada,
     agenda_do_mundo, agendar, agregado, artilharia, classificacao_estrangeira, classificar,
     classificar_fase, comandos_da_rodada, comandos_de_calendario, desempate_da_partida,
-    formar_grupos, gerar_rodadas, gerar_rodadas_de_grupos, partidas_do_dia, plan_compaction,
-    pontos_ponderados, resolve_tie, run_virada, select_def, sortear_chave,
+    formar_grupos, gerar_rodadas, gerar_rodadas_de_grupos, ligas_continentais, partidas_do_dia,
+    plan_compaction, pontos_ponderados, resolve_tie, run_virada, select_def, sortear_chave,
+    tabelas_iniciais,
 };
 pub use cycle::{MatchDay, PostMatch, close_day, default_systems, run_day, run_stages};
 pub use entities::{

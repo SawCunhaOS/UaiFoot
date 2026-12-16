@@ -20,7 +20,7 @@ pub use calendar::{
 };
 pub(crate) use calendar::{barrados, datas_da_fase, fatia};
 pub use cbf_ranking::pontos_ponderados;
-pub use continental::classificacao_estrangeira;
+pub use continental::{classificacao_estrangeira, ligas_continentais, tabelas_iniciais};
 pub use groups::{Candidato, formar_grupos, gerar_rodadas_de_grupos};
 pub(crate) use groups::{conferir_grupos, herdar_campanha, resolver_entrada};
 pub use history::{

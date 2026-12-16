@@ -376,6 +376,11 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 51 (Story 20.1): `Calendario::tabelas_continentais` (as tabelas das
+/// ligas de elite que dao as vagas `EntrySource::ConfederationQualifiers`) e
+/// as continentais das outras confederacoes no pack de amostra; o dourado e o
+/// hash da sessao com virada foram regenerados de proposito.
+///
 /// Versao 50 (Epico 18, junto com a v49 da frente H): `World::recorte` (paises ativos e grupos de
 /// competicoes desligados, FR-51), `CompetitionDef::virada` (Story 18.2) e
 /// `CompetitionDef::divisao` (Story 18.3); o dourado e o hash da sessao com

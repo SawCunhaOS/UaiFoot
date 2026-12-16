@@ -26,25 +26,35 @@
                     from_rank: 1,
                     to_rank: 2,
                 ),
-                ForeignDraw(
-                    confederacao: Uefa,
+                FromOutcome(
+                    comp_id: "liga-dos-campeoes",
+                    stage_idx: 1,
                     from_rank: 1,
-                    count: 3,
+                    to_rank: 2,
                 ),
-                ForeignDraw(
-                    confederacao: Concacaf,
+                FromOutcome(
+                    comp_id: "liga-europa",
+                    stage_idx: 0,
                     from_rank: 1,
-                    count: 1,
+                    to_rank: 1,
                 ),
-                ForeignDraw(
-                    confederacao: Caf,
+                FromOutcome(
+                    comp_id: "liga-concacaf",
+                    stage_idx: 0,
                     from_rank: 1,
-                    count: 1,
+                    to_rank: 1,
                 ),
-                ForeignDraw(
-                    confederacao: Afc,
+                FromOutcome(
+                    comp_id: "liga-caf",
+                    stage_idx: 0,
                     from_rank: 1,
-                    count: 1,
+                    to_rank: 1,
+                ),
+                FromOutcome(
+                    comp_id: "liga-afc",
+                    stage_idx: 0,
+                    from_rank: 1,
+                    to_rank: 1,
                 ),
             ]),
             jogos: Single,

@@ -796,6 +796,14 @@ impl Career {
 
     /// A edicao em andamento da competicao chamada `name` (a de fase aberta,
     /// senao a ultima): as mencoes trazem so o nome.
+    /// Story 20.1: as continentais da temporada, `(id, nome)`.
+    pub fn continental_competitions(&self) -> Vec<(u32, String)> {
+        uaifoot_engine::views::competitions::continental_competitions_view(self.session.sim_state())
+            .into_iter()
+            .map(|(id, nome)| (id.0, nome))
+            .collect()
+    }
+
     pub fn competition_id(&self, name: &str) -> Option<u32> {
         let w = &self.session.sim_state().world;
         let open = |id| {

@@ -1,0 +1,42 @@
+(
+    id: "liga-afc",
+    nome: "Liga dos Campeões da AFC",
+    regras: "padrao",
+    participantes: [],
+    estado: None,
+    serie: None,
+    renovacao: None,
+    valid_from: 2027,
+    valid_until: None,
+    var_disponivel: false,
+    var_padrao_ativo: false,
+    impedimento_semiautomatico: false,
+    var_revisa_escanteio: false,
+    window: None,
+    world_cup_pause: false,
+    exclude_continental: false,
+    virada: None,
+    divisao: None,
+    fases: [
+        Final((
+            entrada: ConfederationQualifiers(
+                confederacao: Afc,
+                from_pos: 1,
+                to_pos: 1,
+                from_rank: 1,
+                count: 2,
+            ),
+            jogos: Single,
+            mando: NeutralVenue(
+                stadium: "estadio-neutro",
+            ),
+            sorteio: Open,
+            datas: [
+                (
+                    mes: 10,
+                    dia: 31,
+                ),
+            ],
+        )),
+    ],
+)

@@ -455,6 +455,95 @@ fn cinco_temporadas_com_viradas_diferentes() -> TestResult {
     viradas_por_competicao(5)
 }
 
+/// Os clubes (por `id` textual) da chave da fase `fase` de `id` na `temporada`.
+fn na_chave(
+    s: &GameSession,
+    id: &str,
+    fase: u16,
+    temporada: u16,
+) -> Result<Vec<String>, Box<dyn Error>> {
+    let (competicao, _) = competicao(s, id)?;
+    let w = &s.sim_state().world;
+    let chave = w
+        .chaves
+        .get(&uaifoot_engine::FaseId { competicao, fase })
+        .filter(|c| c.temporada == temporada)
+        .ok_or_else(|| format!("{id} sem chave em {temporada}"))?;
+    Ok(chave
+        .clubes
+        .iter()
+        .filter_map(|&c| Some(w.clubes.get(c).ok()?.origem.as_ref()?.as_str().to_owned()))
+        .collect())
+}
+
+/// Story 20.1: com a Ibéria ativa, a Liga dos Campeões e a Liga Europa recebem
+/// os classificados da liga ibérica (no primeiro ano, os participantes na
+/// ordem do pack; depois, a tabela final que vira em 30 de junho) e completam
+/// as vagas com os clubes gerados. As datas não se chocam com as da liga.
+#[test]
+fn continentais_europeias_recebem_a_liga_iberica() -> TestResult {
+    let pack = pack_multi()?;
+    let recorte = Recorte {
+        paises_ativos: vec![pais(&pack, "Iberia")?],
+        grupos_desligados: Vec::new(),
+    };
+    let mut s = jogo(&pack, &recorte)?;
+    let (_, participantes) = competicao(&s, "liga-iberica")?;
+    let tabela = |s: &GameSession| -> Result<Vec<String>, Box<dyn Error>> {
+        let t = s
+            .sim_state()
+            .world
+            .calendario
+            .tabelas_continentais
+            .get("liga-iberica")
+            .ok_or("sem tabela")?;
+        assert_eq!(t.confederacao, uaifoot_core::Confederation::Uefa);
+        Ok(t.clubes.clone())
+    };
+    assert_eq!(tabela(&s)?, participantes);
+    // a segunda divisao nao da vaga
+    let w = &s.sim_state().world;
+    assert_eq!(w.calendario.tabelas_continentais.len(), 1);
+    ate(&mut s, 2027, 5, 30)?;
+    let ldc = na_chave(&s, "liga-dos-campeoes", 0, 2027)?;
+    assert_eq!(ldc.len(), 4);
+    assert!(ldc.contains(&participantes[0]) && ldc.contains(&participantes[1]));
+    assert_eq!(ldc.iter().filter(|c| c.starts_with("ext-")).count(), 2);
+    let europa = na_chave(&s, "liga-europa", 0, 2027)?;
+    assert!(europa.contains(&participantes[2]));
+    // a temporada 2027/28 da liga vira em 30/06/2028 e passa a dar as vagas
+    ate(&mut s, 2028, 7, 2)?;
+    let final_2028 = tabela(&s)?;
+    let w = &s.sim_state().world;
+    let (ib, _) = competicao(&s, "liga-iberica")?;
+    let arquivo = &w
+        .historico
+        .recent_seasons
+        .get(&2028)
+        .ok_or("sem arquivo")?
+        .summary
+        .competitions[&ib];
+    let esperado: Vec<String> = arquivo
+        .classificacao
+        .iter()
+        .filter_map(|&c| Some(w.clubes.get(c).ok()?.origem.as_ref()?.as_str().to_owned()))
+        .collect();
+    assert_eq!(final_2028, esperado);
+    ate(&mut s, 2029, 5, 30)?;
+    let ldc = na_chave(&s, "liga-dos-campeoes", 0, 2029)?;
+    assert!(ldc.contains(&final_2028[0]) && ldc.contains(&final_2028[1]));
+    assert!(na_chave(&s, "liga-europa", 0, 2029)?.contains(&final_2028[2]));
+    // nenhum clube com dois jogos no mesmo dia
+    let w = &s.sim_state().world;
+    let mut vistos = std::collections::BTreeSet::new();
+    for (_, f) in w.partidas.iter() {
+        for c in [f.mandante, f.visitante] {
+            assert!(vistos.insert((f.data, c)), "{:?} {c:?}", f.data);
+        }
+    }
+    Ok(())
+}
+
 fn clube(s: &GameSession, origem: &str) -> Result<ClubId, Box<dyn Error>> {
     s.sim_state()
         .world

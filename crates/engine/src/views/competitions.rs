@@ -762,3 +762,23 @@ pub fn round_team_view(
     }
     Ok(Some(RoundTeamView { data, time }))
 }
+
+/// Story 20.1: as continentais do calendario vigentes na propria temporada, na
+/// ordem do calendario, para a tela de Competicoes levar a ficha de cada uma.
+pub fn continental_competitions_view(state: &SimState) -> Vec<(CompetitionId, String)> {
+    let world = &state.world;
+    world
+        .calendario
+        .competicoes
+        .iter()
+        .filter_map(|id| {
+            world.competicoes.iter().find(|(_, c)| {
+                &c.def.id == id
+                    && c.def.continental()
+                    && c.def
+                        .vigente(uaifoot_core::competitions::temporada_em(&c.def, world.data))
+            })
+        })
+        .map(|(id, c)| (id, c.def.nome.clone()))
+        .collect()
+}

@@ -24,8 +24,10 @@
                     from_pos: 6,
                     to_pos: 7,
                 ),
-                ForeignDraw(
+                ConfederationQualifiers(
                     confederacao: Conmebol,
+                    from_pos: 4,
+                    to_pos: 4,
                     from_rank: 10,
                     count: 2,
                 ),
@@ -51,8 +53,10 @@
                         from_pos: 1,
                         to_pos: 5,
                     ),
-                    ForeignDraw(
+                    ConfederationQualifiers(
                         confederacao: Conmebol,
+                        from_pos: 1,
+                        to_pos: 3,
                         from_rank: 1,
                         count: 9,
                     ),

@@ -245,10 +245,11 @@ fn nacionais(temporada: u16) -> usize {
     if temporada == 2028 { 12 } else { 6 }
 }
 
-/// As continentais de clubes da temporada (Epico 13).
+/// As continentais de clubes da temporada (Epico 13 e Story 20.1).
 fn continentais(temporada: u16) -> usize {
-    // Libertadores, Sul-Americana, Recopa, Mundial e, em 2029, o Super Mundial
-    if temporada == 2029 { 5 } else { 4 }
+    // Libertadores, Sul-Americana, Recopa, Mundial, Liga dos Campeoes, Liga
+    // Europa, as 3 finais das outras confederacoes e, em 2029, o Super Mundial
+    if temporada == 2029 { 10 } else { 9 }
 }
 
 /// As tabelas de cada fase de pontos, uma por grupo.
@@ -335,6 +336,15 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
         assert_eq!(estrangeiros(de("mundial-de-clubes", 0)?), 4);
         let chave = de("mundial-de-clubes", 1)?;
         assert!(campeao.iter().all(|c| chave.contains(c)), "{temporada}");
+        // Story 20.1: sem liga ativa da Uefa, a Liga dos Campeoes e dos gerados,
+        // e o campeao dela vai ao Mundial
+        let ldc = de("liga-dos-campeoes", 0)?;
+        assert_eq!((ldc.len(), estrangeiros(ldc)), (4, 4), "{temporada}");
+        let (_, europeu) = rodada(world, ("liga-dos-campeoes", 1), temporada, 0)?;
+        assert!(europeu.iter().all(|c| chave.contains(c)), "{temporada}");
+        for final_ in ["liga-europa", "liga-concacaf", "liga-caf", "liga-afc"] {
+            assert_eq!(de(final_, 0)?.len(), 2, "{temporada} {final_}");
+        }
         if temporada == 2029 {
             assert_eq!(de("super-mundial", 0)?.len(), 8);
         }
