@@ -311,7 +311,12 @@ pub(crate) fn diario(world: &World, out: &mut Vec<Command>) {
     }
     for &clube in world.gestao.financas.keys() {
         let p = do_clube(world, clube);
-        let prioridade = super::prioridade_do_clube(world, clube);
+        // o mesmo que `prioridade_do_clube`, sem varrer tecnicos e contratos por clube
+        let prioridade = if usuario == Some(clube) {
+            crate::EventPriority::Feed
+        } else {
+            crate::EventPriority::Silencioso
+        };
         for o in p.ofertas.iter().filter(|o| o.prazo < world.data) {
             out.push(cmd(clube, AcaoPatrocinio::RetirarOferta(o.termos.cota)));
         }
