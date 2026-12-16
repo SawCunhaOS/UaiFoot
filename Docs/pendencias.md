@@ -491,7 +491,9 @@ O protótipo em `Docs/prototipo-telas/` é a referência visual e de interação
 | 83 | Configurações › Atalhos do teclado: troca, captura da tecla e conflito |
 | 84, 85 e 85b | erro de autosave (aviso fixo até resolver), erro ao abrir o save (com a cópia .bak) e o carregamento do save |
 | 50 a 56 | compacto 1000×620 |
+| 90 a 93 | compacto 1000×620 de Contratações, Calendário (mês + agenda), Classificação e Finanças |
 | 60 a 66 | celular 360×640 |
+| 94 a 97 | celular 360×640 de Contratações, Calendário (semana + agenda), Classificação e Finanças |
 
 **Validação.** Foi validado com a `/game-ui-ux` em `Docs/revisao-prototipo-ui-ux-2026-12-16.md`: aprovado com ressalvas, com 38 achados (8 A, 17 M e 13 B). **Os 38 achados já foram corrigidos no próprio protótipo**, tanto os de impacto A quanto os de M e B. A tabela de correspondência está no fim do relatório.
 

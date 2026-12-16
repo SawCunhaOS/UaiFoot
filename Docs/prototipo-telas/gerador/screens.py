@@ -1993,6 +1993,122 @@ def carregando_save():
     return over(titulo(), box)
 
 
+# ============================================================ 90-93 Compacto e 94-97 celular das telas mais usadas
+# Mesmo conteúdo das telas 13, 05, 16 e 11, cortado ao que ajuda a decidir em cada tamanho (P: mostrar melhor, não mais).
+MKT = [("ZAG", "Mozerim Gorseres", "EC Bruquassu", 20, 71, 64, "R$ 480 mil"), ("MEI", "Lupe Danvira", "Sem clube", 27, 66, 63, "livre"),
+       ("ATA", "Rumalia Jozimrim", "União Zezera", 21, 69, 61, "R$ 450 mil"), ("LD", "Teco Brandal", "Clube Cassu", 24, 64, 55, "R$ 300 mil"),
+       ("GOL", "Tanto Torrim", "União Jofidal", 33, 68, 59, "R$ 200 mil"), ("VOL", "Faro Quintel", "Sem clube", 30, 62, 65, "livre"),
+       ("PE", "Diel Marrano", "Atlético Nara", 19, 63, 61, "R$ 420 mil")]
+CAL = [("11/01", "Dom", "C", "União Zanto", "Estadual · rodada 1", "16h"), ("14/01", "Qua", "F", "Grêmio Maxi", "Estadual · rodada 2", "19h"),
+       ("17/01", "Sáb", "C", "Esporte Clube Nessu", "Estadual · rodada 3", "16h"), ("20/01", "Ter", "F", "Grêmio Vafilia", "Estadual · rodada 4", "21h"),
+       ("23/01", "Sex", "C", "União Malures", "Estadual · rodada 5", "16h"), ("26/01", "Seg", "F", "Grêmio Mominto", "Estadual · rodada 6", "16h")]
+TAB = [("Grêmio Maxi", "#16a34a", 2, 2, 0, 0, "+4", 6), ("União Zanto", AWAY, 2, 1, 1, 0, "+2", 4), ("Grêmio Bagadal", HOME, 2, 1, 0, 1, "+1", 3),
+       ("Grêmio Mominto", "#0891b2", 2, 1, 0, 1, "0", 3), ("União Malures", "#b91c1c", 2, 0, 2, 0, "0", 2), ("EC Nessu", "#64748b", 2, 0, 1, 1, "−1", 1),
+       ("Sociedade Saxi", "#7c3aed", 2, 0, 1, 1, "−2", 1), ("Grêmio Vafilia", "#ea580c", 2, 0, 1, 1, "−4", 1)]
+
+
+def window_note(short=False):
+    t = "Janela fechada até 05/01 · verba R$ 0" if short else "Janela fechada — abre em 05/01. Dá para observar e negociar. Verba: R$ 0"
+    return Box(row(Shape("circle", 8, 8, AMBER), M(t, 12), gap=8), d="v", w="fill", pad=(8, 12), fill=dim(AMBER, .1), stroke=dim(AMBER, .35), r=8)
+
+
+@scr("90-c-contratacoes")
+def c_contratacoes():
+    rows = [[pos_chip(p), col(T(n, 13, 600), M(c, 11), gap=0), str(a), force(f, f > st), M(v, 12), btn("Propor", "sec", size=11, h=26)] for p, n, c, a, f, st, v in MKT[:6]]
+    tbl = card(row(Box(Text("Buscar nome ou clube", 12, 400, MUTED), d="h", w=220, h=32, pad=(0, 12), align="center", stroke=BORDER, r=7, fill=BG), seg(["Todas", "GOL", "DEF", "MEI", "ATA"], 0, 11),
+                   hsp(), btn("Filtros · 1", "ghost", size=12, h=30), gap=10, w="fill"),
+               table([("Pos", 36, "l"), ("Jogador", None, "l"), ("Id.", 28, "c"), ("For.", 40, "c"), ("Pedido", 80, "l"), ("", 70, "r")], rows, row_h=40, sort=3, scroll=(50, 1204)),
+               h="fill", gap=10, pad=(10, 14))
+    return screen_c("Contratações", tabs(["Busca", "Observados 2", "Propostas 0", "Contratos", "Leilão 0"]), window_note(), tbl, title="Contratações", gap=10)
+
+
+@scr("91-c-calendario")
+def c_calendario():
+    games = {11: ACC, 14: BLUE, 17: ACC, 20: BLUE, 23: ACC, 26: BLUE, 29: ACC}
+    head = row(*[Text(d, 11, 700, MUTED, w=40, align="c") for d in "DSTQQSS"], gap=4)
+    weeks, day = [], -4
+    for _ in range(5):
+        cells = []
+        for _ in range(7):
+            day += 1
+            if day < 1 or day > 31:
+                cells.append(Box(w=40, h=40)); continue
+            g = games.get(day)
+            today = day == 2
+            cells.append(Box(Text(str(day), 12, 700 if today else 500, ACC if today else TEXT, w=36, align="c"), Shape("circle", 6, 6, g) if g else (Box(w=14, h=3, fill=AMBER, r=1) if day in (27, 28) else None),
+                             d="v", w=40, h=40, gap=3, align="center", justify="center", fill=dim(ACC, .1) if today else SURF2, stroke=ACC if today else None, r=6))
+        weeks.append(row(*cells, gap=4))
+    grid = card(row(Text("Janeiro 2027", 15, 800), hsp(), btn("‹", "ghost", size=12, h=26), btn("›", "ghost", size=12, h=26), gap=6, w="fill"), head, *weeks,
+                row(Shape("circle", 6, 6, ACC), M("casa", 11), Shape("circle", 6, 6, BLUE), M("fora", 11), Box(w=14, h=3, fill=AMBER, r=1), M("Data FIFA", 11), gap=6), gap=6, w=330, pad=14)
+    agenda = card(*[row(col(B(d, 13), M(wd, 11), gap=0, w=44), chip(h, ACC if h == "C" else BLUE), col(T(o, 13, 600), M(c, 11), gap=0, w="fill"), M(t, 12), gap=10, w="fill", h=44, sides="b", stroke=SOFT)
+                    for d, wd, h, o, c, t in CAL], title="Agenda", action=M("hoje: treino tático", 12), gap=0, h="fill", pad=(14, 16, 6, 16))
+    return screen_c("Calendário", row(grid, agenda, gap=14, w="fill", h="fill", align="start"), title="Calendário")
+
+
+@scr("92-c-classificacao")
+def c_classificacao():
+    rows = [[row(Shape("rect", 3, 18, ACC if i < 4 else "#00000000", r=2), T(str(i + 1), 13, 700, ACC if i < 4 else MUTED), gap=6), row(crest(c, "#fff", 20), T(n, 13, 700 if n == "Grêmio Bagadal" else 500), gap=8),
+             str(j), str(v), str(e), str(d), sg, B(str(p))] for i, (n, c, j, v, e, d, sg, p) in enumerate(TAB)]
+    tbl = card(row(B("Campeonato Estadual RR", 14), chip("rodada 2 de 7", MUTED), hsp(), btn("Fases e chaves", "ghost", size=11, h=26), gap=8, w="fill"),
+               table([("#", 34, "l"), ("Clube", None, "l"), ("J", 24, "c"), ("V", 24, "c"), ("E", 24, "c"), ("D", 24, "c"), ("SG", 30, "c"), ("P", 26, "c")], rows, highlight=2, row_h=34, sort=7),
+               row(chip("Semifinal", ACC), M("os 4 primeiros", 11), gap=8), h="fill", gap=8, pad=(12, 14))
+    return screen_c("Competições", tabs(["Estadual RR", "Série D", "Copa do Brasil"], 0), tbl, title="Competições", gap=10)
+
+
+@scr("93-c-financas")
+def c_financas():
+    kpis = row(stat("Saldo", "R$ 727 mil", "▲ R$ 38 mil no mês", ACC), stat("Folha mensal", "R$ 382 mil", "96% do teto", AMBER), stat("Verba", "R$ 0", "libera em 05/01", MUTED), gap=10, w="fill")
+    inc = [.62, .55, .7, .66, .74, .6, .58, .8, .72, .69, .77, .7]; exp = [.58, .6, .61, .64, .6, .62, .66, .63, .65, .64, .66, .62]
+    bars = [col(Abs(26, 120, [(2, 120 - 120 * a, Shape("rect", 10, 120 * a, BLUE, r=2)), (13, 120 - 120 * b, Shape("rect", 10, 120 * b, OUT_, r=2))]), M(m[0], 11), gap=4, align="center")
+            for m, a, b in zip(["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"], inc, exp)]
+    chart = card(row(*bars, gap=0, w="fill", justify="between"), row(Shape("rect", 10, 10, BLUE, r=2), M("Receitas", 11), Shape("rect", 10, 10, OUT_, r=2), M("Despesas", 11), hsp(), M("toque numa barra para ver os valores", 11), gap=6, w="fill"),
+                 title="Últimos 12 meses", gap=10, w="fill", pad=14)
+    month = card(*[kv(k, v, c) for k, v, c in [("Cota de TV", "+ R$ 230 mil", ACC), ("Bilheteria", "+ R$ 48 mil", ACC), ("Folha", "− R$ 382 mil", RED_T), ("Estádio", "− R$ 40 mil", RED_T)]],
+                 Box(w="fill", h=1, fill=BORDER), kv("Resultado", "− R$ 144 mil", RED_T), title="Janeiro", gap=8, w=300, pad=14)
+    return screen_c("Finanças", kpis, row(chart, month, gap=14, w="fill", align="start"), title="Finanças", right=btn("Empréstimo…", "ghost", size=12, h=30), scroll=True)
+
+
+@scr("94-m-contratacoes")
+def m_contratacoes():
+    def pc(p, n, c, a, f, st, v):
+        return Box(row(pos_chip(p), col(T(n, 14, 600), M(f"{c} · {a} anos", 12), gap=1, w="fill"), force(f, f > st), gap=8, w="fill"),
+                   row(M(f"Pedido: {v}", 12), hsp(), btn("Propor", "sec", size=12, h=44), gap=8, w="fill"), d="v", gap=6, w="fill", pad=(10, 12), fill=SURF, stroke=BORDER, r=8)
+    search = row(Box(Text("Buscar nome ou clube", 13, 400, MUTED), d="h", w="fill", h=44, pad=(0, 12), align="center", stroke=BORDER, r=8, fill=BG),
+                 Box(Text("Filtros", 13, 600, TEXT), d="h", h=44, pad=(0, 12), align="center", stroke=BORDER, r=8), gap=8, w="fill")
+    return screen_m("Mais", "Contratações", search, window_note(True), *[pc(*x) for x in MKT[:3]])
+
+
+@scr("95-m-calendario")
+def m_calendario():
+    week = row(*[Box(M(d, 11, align="c", w=38), Text(str(n), 14, 800 if n == 2 else 500, ACC if n == 2 else TEXT, w=38, align="c"), Shape("circle", 5, 5, "#00000000"),
+                     d="v", w=42, gap=2, pad=(6, 2), align="center", fill=dim(ACC, .12) if n == 2 else None, stroke=ACC if n == 2 else None, r=8)
+                 for d, n in zip("QSSDSTQ", [1, 2, 3, 4, 5, 6, 7])], gap=4, w="fill", justify="between")
+
+    def item(d, wd, h, o, c, t):
+        return Box(row(col(B(d, 14), M(wd, 11), gap=0, w=46), Shape("rect", 3, 34, ACC if h == "C" else BLUE, r=2), col(T(o, 14, 600), M(f"{c} · {t} · {'casa' if h == 'C' else 'fora'}", 12), gap=1, w="fill"), gap=10, w="fill"),
+                   d="v", w="fill", pad=(10, 12), fill=SURF, r=8)
+    today = Box(row(label("Hoje · sex 02/01", ACC), hsp(), M("treino tático", 12), w="fill"), d="v", w="fill", pad=(8, 12), fill=dim(ACC, .1), stroke=dim(ACC, .35), r=8)
+    return screen_m("Mais", "Calendário", row(Text("Janeiro 2027", 15, 800), hsp(), M("‹  semana  ›", 12), w="fill"), week, today, *[item(*x) for x in CAL[:4]])
+
+
+@scr("96-m-classificacao")
+def m_classificacao():
+    comps = row(*[Box(Text(t, 12, 700 if i == 0 else 500, BG if i == 0 else MUTED), d="h", h=36, pad=(0, 12), align="center", fill=ACC if i == 0 else SURF, stroke=None if i == 0 else BORDER, r=18)
+                  for i, t in enumerate(["Estadual RR", "Série D", "Copa do Brasil"])], gap=6)
+    rows = [[T(str(i + 1), 13, 700, ACC if i < 4 else MUTED), row(crest(c, "#fff", 18), T(n, 13, 700 if n == "Grêmio Bagadal" else 500), gap=8), str(j), sg, B(str(p))] for i, (n, c, j, v, e, d, sg, p) in enumerate(TAB)]
+    tbl = table([("#", 20, "l"), ("Clube", None, "l"), ("J", 18, "c"), ("SG", 26, "c"), ("P", 20, "c")], rows, highlight=2, row_h=36, sort=4)
+    return screen_m("Mais", "Classificação", comps, tbl, row(chip("Semifinal", ACC), M("os 4 primeiros", 12), gap=8))
+
+
+@scr("97-m-financas")
+def m_financas():
+    saldo = card(label("Saldo"), Text("R$ 727 mil", 28, 800, ACC), M("▲ R$ 38 mil no mês · verba para reforços R$ 0", 12), gap=4, pad=14)
+    nums = row(stat("Folha", "R$ 382 mil", "96% do teto", AMBER), stat("Receita 12 m", "R$ 2,9 mi"), gap=8, w="fill")
+    month = card(*[kv(k, v, c) for k, v, c in [("Cota de TV", "+ R$ 230 mil", ACC), ("Bilheteria", "+ R$ 48 mil", ACC), ("Folha", "− R$ 382 mil", RED_T), ("Estádio", "− R$ 40 mil", RED_T)]],
+                 Box(w="fill", h=1, fill=BORDER), kv("Resultado", "− R$ 144 mil", RED_T), title="Janeiro", gap=8, pad=14)
+    return screen_m("Mais", "Finanças", saldo, nums, month)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     flt = sys.argv[1] if len(sys.argv) > 1 else ""
