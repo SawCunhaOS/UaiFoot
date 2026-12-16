@@ -67,19 +67,24 @@ jobs:
       - name: rayon fora do grafo wasm
         run: |
           cargo tree --locked -p uaifoot-web --target wasm32-unknown-unknown --prefix none > tree.txt
+          cargo tree --locked --manifest-path game/Cargo.toml --target wasm32-unknown-unknown --prefix none >> tree.txt
           if grep -E '^(rayon|rayon-core|wasm-bindgen-rayon) ' tree.txt; then exit 1; fi
       # sempre `-p uaifoot-web`: `--workspace` unificaria a feature `parallel`
       - run: cargo build --locked -p uaifoot-web --target wasm32-unknown-unknown --release
       - run: cargo run --locked -p uaifoot-cli -- pack build data/mini -o target/sample.uaipack
+      # o binario do jogo embute o pack de exemplo no wasm
+      - run: cargo run --locked -p uaifoot-cli -- pack build data/sample -o game/target/sample.uaipack
       - run: cargo clippy --locked -p uaifoot-web --target wasm32-unknown-unknown --all-targets -- -D warnings
       # o runner usa o navegador cujo driver estiver na variavel de ambiente
       - run: echo "CHROMEDRIVER=$CHROMEWEBDRIVER/chromedriver" >> "$GITHUB_ENV"
         if: matrix.browser == 'chrome'
       - run: echo "GECKODRIVER=$GECKOWEBDRIVER/geckodriver" >> "$GITHUB_ENV"
         if: matrix.browser == 'firefox'
+      - run: cargo test --locked -p uaifoot-web --target wasm32-unknown-unknown --release
+      # o hash do navegador vem do game/ (story 1.9), que fica depois da limpeza de crates/web
       - shell: bash
         run: |
-          cargo test --locked -p uaifoot-web --target wasm32-unknown-unknown --release -- --nocapture 2>&1 | tee wasm.log
+          cargo test --locked --manifest-path game/Cargo.toml --target wasm32-unknown-unknown --test determinismo_wasm -- --nocapture 2>&1 | tee wasm.log
           grep -i "user-agent .*${{ matrix.browser }}/" wasm.log
           mkdir hashes
           grep -oP "reference-hash wasm \K[0-9a-f]{64}" wasm.log > "hashes/wasm-${{ matrix.browser }}.hash"
