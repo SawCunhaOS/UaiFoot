@@ -505,6 +505,10 @@ O protótipo em `Docs/prototipo-telas/` é a referência visual e de interação
 3. **Avisos do ao vivo que não pausam.** Aparecem numa faixa sob o placar, um por vez, e somem em 6 s. Nunca cobrem o campo nem a narração; a fila de avisos abre com Tab.
 4. **Faixa "AO VIVO" do mundo no rodapé.** Sai. O cartão "Ontem" no Início e o Feed cobrem esse conteúdo.
 5. **Tema claro.** Entra no jogo, com o escuro como padrão. A referência é a prancha de tokens e as telas 86 a 88. Nas Configurações, as opções são Escuro (padrão), Claro e Sistema.
+6. **Cores da condição** (16/12/2026). Cortes do protótipo em todo o jogo: verde a partir de 86%, âmbar de 66 a 85%, vermelho em 65% ou menos ou lesionado. O `tone()` do `game/` deixa os cortes 55 e 35.
+7. **Padrões da frente D3 aprovados** (16/12/2026): ficha do técnico novo com soma fixa de 30, todos os atributos começando em 5 e ajustados com − e +; no celular, alertas e confirmações em folha que sobe de baixo, com a ação principal em largura total, e no compacto em modal sobre a partida; renovar e emprestar com termos fixos no compacto e no celular, com − e + só no desktop; mini-campo da gaveta ao vivo de 270×400 com os 11 nomes e a força já com a perda por posição.
+8. **Patrocínio** (16/12/2026): na Caixa, o usuário escolhe qualquer oferta da cota, com Aceitar e Recusar em cada uma.
+9. **Propostas de emprego ao desempregado** (16/12/2026): vagas reais primeiro (clube sem técnico ou com o técnico ameaçado); convites de clubes com técnico empregado só completam a lista.
 
 **Regras que viram componente no `game/`:**
 
