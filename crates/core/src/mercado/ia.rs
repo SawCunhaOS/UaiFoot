@@ -182,7 +182,10 @@ fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &[Alvo]) -> Option<I
             let (piso, teto) = if a.clube.is_none() {
                 (media.saturating_sub(LIVRE_ABAIXO), u8::MAX)
             } else {
-                (media.saturating_sub(2), media.saturating_add(r.ia_faixa_acima))
+                (
+                    media.saturating_sub(2),
+                    media.saturating_add(r.ia_faixa_acima),
+                )
             };
             a.forca >= piso && a.forca <= teto
         })

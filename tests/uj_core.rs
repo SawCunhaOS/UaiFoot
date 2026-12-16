@@ -65,7 +65,7 @@ fn ficha() -> FichaDto {
             posicao: Position::Zag,
             nivel: NivelPassado::Profissional,
         }),
-        licenca: Licenca::B,
+        licenca: Licenca::A,
         estilo: PlayStyle::ToqueCurto,
         formacao_preferida: FormationId("4-3-3".to_owned()),
         pretensoes: Pretensoes {
@@ -1029,7 +1029,10 @@ fn pack_mini_folha_cabe_no_teto_da_ia() -> TestResult {
     for &clube in world.gestao.financas.keys() {
         let folha = financas::folha(world, &r, clube);
         let teto = financas::teto_folha(world, clube);
-        assert!(folha <= teto, "{clube:?}: folha {folha:?} acima do teto {teto:?}");
+        assert!(
+            folha <= teto,
+            "{clube:?}: folha {folha:?} acima do teto {teto:?}"
+        );
     }
     Ok(())
 }

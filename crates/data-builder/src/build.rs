@@ -677,6 +677,8 @@ fn classificados(
 
 const LIGA_DOS_CAMPEOES: &str = "liga-dos-campeoes";
 const LIGA_EUROPA: &str = "liga-europa";
+/// A fase da final da Liga dos Campeoes (grupos, quartas, semifinal, final).
+const FINAL_CAMPEOES: u8 = 3;
 /// As finais dos campeoes das outras confederacoes, com a data.
 const FINAIS_CONTINENTAIS: [(Confederation, &str, &str, (u8, u8)); 3] = [
     (
@@ -699,15 +701,28 @@ const FINAIS_CONTINENTAIS: [(Confederation, &str, &str, (u8, u8)); 3] = [
     ),
 ];
 
+/// Terças de fevereiro e março da fase de grupos da Liga dos Campeões, antes
+/// da Data FIFA de março.
+const GRUPOS_CAMPEOES: [(u8, u8); 6] = [(2, 2), (2, 9), (2, 16), (2, 23), (3, 2), (3, 9)];
+
 /// Story 20.1: as continentais das outras confederacoes, no ano civil e em
 /// datas de meio de semana fora das da Libertadores. A Uefa tem a Liga dos
-/// Campeoes (os 2 primeiros de cada liga ativa, semifinal em ida e volta e
-/// final em abril e maio, antes do fim das ligas europeias) e a Liga Europa (os
-/// terceiros, final unica); as demais, uma final entre os campeoes. Sem liga
-/// ativa, entram os clubes gerados.
+/// Campeoes (16 clubes: os 4 primeiros de cada liga ativa, pela ordem do
+/// coeficiente; 4 grupos em fevereiro e março, quartas e semifinal em ida e
+/// volta e final em maio, antes do fim das ligas europeias) e a Liga Europa
+/// (os quintos, final unica); as demais, uma final entre os campeoes. Sem
+/// liga ativa, entram os clubes gerados (o `new_game` gera os que faltam).
 fn continentais_globais(ano: u16) -> Vec<CompetitionDef> {
     let uefa = Confederation::Uefa;
-    let mut semifinal = chave(classificados(uefa, (1, 2), 1, 4), LegMode::TwoLegs);
+    let mut tabela = liga(
+        classificados(uefa, (1, 4), 1, 16),
+        Turnos::TurnoEReturno,
+        &[(1, 2, "Quartas de final", ZoneKind::Qualification)],
+    );
+    tabela.datas = datas(&GRUPOS_CAMPEOES);
+    let mut quartas = chave(de(LIGA_DOS_CAMPEOES, 0, 1, 8), LegMode::TwoLegs);
+    quartas.datas = datas(&[(3, 30), (4, 6)]);
+    let mut semifinal = chave(de(LIGA_DOS_CAMPEOES, 1, 1, 4), LegMode::TwoLegs);
     semifinal.datas = datas(&[(4, 13), (4, 20)]);
     let mut defs = vec![
         definicao(
@@ -716,8 +731,10 @@ fn continentais_globais(ano: u16) -> Vec<CompetitionDef> {
             ano,
             &[],
             vec![
+                grupos(4, tabela, Pairing::IntraGroup),
+                StageDef::Playoff(quartas),
                 StageDef::Playoff(semifinal),
-                final_neutra(de(LIGA_DOS_CAMPEOES, 0, 1, 2), dia(5, 29)),
+                final_neutra(de(LIGA_DOS_CAMPEOES, 2, 1, 2), dia(5, 29)),
             ],
         ),
         definicao(
@@ -725,7 +742,7 @@ fn continentais_globais(ano: u16) -> Vec<CompetitionDef> {
             "Liga Europa",
             ano,
             &[],
-            vec![final_neutra(classificados(uefa, (3, 3), 5, 2), dia(5, 22))],
+            vec![final_neutra(classificados(uefa, (5, 5), 17, 2), dia(5, 22))],
         ),
     ];
     for (confederacao, id, nome, (m, d)) in FINAIS_CONTINENTAIS {
@@ -846,7 +863,7 @@ fn mundial(ano: u16) -> CompetitionDef {
     let decisao = neutra(
         EntrySource::Combined(vec![
             de("libertadores", 2, 1, 1),
-            de(LIGA_DOS_CAMPEOES, 1, 1, 1),
+            de(LIGA_DOS_CAMPEOES, FINAL_CAMPEOES, 1, 1),
             de(id, 0, 1, 2),
         ]),
         &[(12, 12), (12, 16)],
@@ -872,7 +889,7 @@ fn super_mundial(ano: u16) -> Vec<CompetitionDef> {
                 let entrada = EntrySource::Combined(
                     [
                         de("libertadores", 2, 1, 2),
-                        de(LIGA_DOS_CAMPEOES, 1, 1, 2),
+                        de(LIGA_DOS_CAMPEOES, FINAL_CAMPEOES, 1, 2),
                         de(LIGA_EUROPA, 0, 1, 1),
                     ]
                     .into_iter()

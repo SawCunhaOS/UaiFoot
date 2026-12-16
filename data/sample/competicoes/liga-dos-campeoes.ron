@@ -18,13 +18,103 @@
     virada: None,
     divisao: None,
     fases: [
+        Groups((
+            liga: (
+                entrada: ConfederationQualifiers(
+                    confederacao: Uefa,
+                    from_pos: 1,
+                    to_pos: 4,
+                    from_rank: 1,
+                    count: 16,
+                ),
+                turnos: TurnoEReturno,
+                datas: [
+                    (
+                        mes: 2,
+                        dia: 2,
+                    ),
+                    (
+                        mes: 2,
+                        dia: 9,
+                    ),
+                    (
+                        mes: 2,
+                        dia: 16,
+                    ),
+                    (
+                        mes: 2,
+                        dia: 23,
+                    ),
+                    (
+                        mes: 3,
+                        dia: 2,
+                    ),
+                    (
+                        mes: 3,
+                        dia: 9,
+                    ),
+                ],
+                pontos: (
+                    vitoria: 3,
+                    empate: 1,
+                    derrota: 0,
+                ),
+                desempates: [
+                    Points,
+                    Wins,
+                    GoalDiff,
+                    GoalsFor,
+                    HeadToHead,
+                    FewestRedCards,
+                    FewestYellowCards,
+                    DrawLot,
+                ],
+                zonas: [
+                    (
+                        from_pos: 1,
+                        to_pos: 2,
+                        label: "Quartas de final",
+                        kind: Qualification,
+                    ),
+                ],
+                premios: [],
+                folga_prevista: false,
+                zera_pontos: true,
+            ),
+            grupos: 4,
+            restricao: (
+                max_per_state: None,
+                regional: false,
+            ),
+            pareamento: IntraGroup,
+        )),
         Playoff((
-            entrada: ConfederationQualifiers(
-                confederacao: Uefa,
-                from_pos: 1,
-                to_pos: 2,
+            entrada: FromOutcome(
+                comp_id: "liga-dos-campeoes",
+                stage_idx: 0,
                 from_rank: 1,
-                count: 4,
+                to_rank: 8,
+            ),
+            jogos: TwoLegs,
+            mando: BetterSeed,
+            sorteio: Seeded,
+            datas: [
+                (
+                    mes: 3,
+                    dia: 30,
+                ),
+                (
+                    mes: 4,
+                    dia: 6,
+                ),
+            ],
+        )),
+        Playoff((
+            entrada: FromOutcome(
+                comp_id: "liga-dos-campeoes",
+                stage_idx: 1,
+                from_rank: 1,
+                to_rank: 4,
             ),
             jogos: TwoLegs,
             mando: BetterSeed,
@@ -43,7 +133,7 @@
         Final((
             entrada: FromOutcome(
                 comp_id: "liga-dos-campeoes",
-                stage_idx: 0,
+                stage_idx: 2,
                 from_rank: 1,
                 to_rank: 2,
             ),

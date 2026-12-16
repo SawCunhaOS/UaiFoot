@@ -457,6 +457,26 @@ fn cinco_temporadas_com_viradas_diferentes() -> TestResult {
     viradas_por_competicao(5)
 }
 
+/// Os clubes (por `id` textual) da fase de grupos (a primeira) de `id` na
+/// `temporada`.
+fn nos_grupos(s: &GameSession, id: &str, temporada: u16) -> Result<Vec<String>, Box<dyn Error>> {
+    let (competicao, _) = competicao(s, id)?;
+    let w = &s.sim_state().world;
+    let liga = w
+        .ligas
+        .get(&uaifoot_engine::FaseId {
+            competicao,
+            fase: 0,
+        })
+        .filter(|l| l.temporada == temporada)
+        .ok_or_else(|| format!("{id} sem grupos em {temporada}"))?;
+    Ok(liga
+        .clubes
+        .iter()
+        .filter_map(|&c| Some(w.clubes.get(c).ok()?.origem.as_ref()?.as_str().to_owned()))
+        .collect())
+}
+
 /// Os clubes (por `id` textual) da chave da fase `fase` de `id` na `temporada`.
 fn na_chave(
     s: &GameSession,
@@ -507,12 +527,12 @@ fn continentais_europeias_recebem_a_liga_iberica() -> TestResult {
     let w = &s.sim_state().world;
     assert_eq!(w.calendario.tabelas_continentais.len(), 1);
     ate(&mut s, 2027, 5, 30)?;
-    let ldc = na_chave(&s, "liga-dos-campeoes", 0, 2027)?;
-    assert_eq!(ldc.len(), 4);
-    assert!(ldc.contains(&participantes[0]) && ldc.contains(&participantes[1]));
-    assert_eq!(ldc.iter().filter(|c| c.starts_with("ext-")).count(), 2);
+    let ldc = nos_grupos(&s, "liga-dos-campeoes", 2027)?;
+    assert_eq!(ldc.len(), 16);
+    assert!(participantes[..4].iter().all(|c| ldc.contains(c)));
+    assert_eq!(ldc.iter().filter(|c| c.starts_with("ext-")).count(), 12);
     let europa = na_chave(&s, "liga-europa", 0, 2027)?;
-    assert!(europa.contains(&participantes[2]));
+    assert!(europa.contains(&participantes[4]));
     // a temporada 2027/28 da liga vira em 30/06/2028 e passa a dar as vagas
     ate(&mut s, 2028, 7, 2)?;
     let final_2028 = tabela(&s)?;
@@ -532,9 +552,9 @@ fn continentais_europeias_recebem_a_liga_iberica() -> TestResult {
         .collect();
     assert_eq!(final_2028, esperado);
     ate(&mut s, 2029, 5, 30)?;
-    let ldc = na_chave(&s, "liga-dos-campeoes", 0, 2029)?;
-    assert!(ldc.contains(&final_2028[0]) && ldc.contains(&final_2028[1]));
-    assert!(na_chave(&s, "liga-europa", 0, 2029)?.contains(&final_2028[2]));
+    let ldc = nos_grupos(&s, "liga-dos-campeoes", 2029)?;
+    assert!(final_2028[..4].iter().all(|c| ldc.contains(c)));
+    assert!(na_chave(&s, "liga-europa", 0, 2029)?.contains(&final_2028[4]));
     // nenhum clube com dois jogos no mesmo dia
     let w = &s.sim_state().world;
     let mut vistos = std::collections::BTreeSet::new();

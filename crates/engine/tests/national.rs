@@ -336,11 +336,13 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
         assert_eq!(estrangeiros(de("mundial-de-clubes", 0)?), 4);
         let chave = de("mundial-de-clubes", 1)?;
         assert!(campeao.iter().all(|c| chave.contains(c)), "{temporada}");
-        // Story 20.1: sem liga ativa da Uefa, a Liga dos Campeoes e dos gerados,
-        // e o campeao dela vai ao Mundial
+        // Story 20.1: sem liga ativa da Uefa, a Liga dos Campeoes e dos gerados
+        // (16 nos grupos: o `new_game` gera os que o pack nao traz), quartas
+        // de 8, e o campeao dela vai ao Mundial
         let ldc = de("liga-dos-campeoes", 0)?;
-        assert_eq!((ldc.len(), estrangeiros(ldc)), (4, 4), "{temporada}");
-        let (_, europeu) = rodada(world, ("liga-dos-campeoes", 1), temporada, 0)?;
+        assert_eq!((ldc.len(), estrangeiros(ldc)), (16, 16), "{temporada}");
+        assert_eq!(de("liga-dos-campeoes", 1)?.len(), 8);
+        let (_, europeu) = rodada(world, ("liga-dos-campeoes", 3), temporada, 0)?;
         assert!(europeu.iter().all(|c| chave.contains(c)), "{temporada}");
         for final_ in ["liga-europa", "liga-concacaf", "liga-caf", "liga-afc"] {
             assert_eq!(de(final_, 0)?.len(), 2, "{temporada} {final_}");

@@ -268,7 +268,10 @@ fn mercado_plausivel(world: &uaifoot_engine::World) -> Result<(), Box<dyn Error>
     assert!(compras > 0 && negocios >= clubes / 25, "mercado parado");
     // M2: o livre sem teto de força e o veterano até 35 anos: a IA contrata
     // do banco de livres (antes eram 3 em 2 temporadas, com 26 no banco)
-    assert!(assinados >= clubes / 25, "a IA não contrata livres: {assinados}");
+    assert!(
+        assinados >= clubes / 25,
+        "a IA não contrata livres: {assinados}"
+    );
     assert!(negocios <= clubes * 20, "mercado em frenesi");
     assert!(rumores > 0, "nenhum rumor");
     // o banco de livres (gerados e liberados) não engole os contratados
