@@ -122,7 +122,14 @@ pub const PAISES: [PaisReal; 10] = [
         nome: "Argentina",
         forca: 8,
         todas_as_ligas: None,
-        divisoes: &[div("Primera División", &["2025/ar.1"], &["Q223170"], 30, 0)],
+        // a Liga Profesional (Q97832807) e o nome atual da Primera Division
+        divisoes: &[div(
+            "Primera División",
+            &["2025/ar.1"],
+            &["Q223170", "Q97832807"],
+            30,
+            0,
+        )],
     },
     PaisReal {
         code: "COL",
@@ -466,11 +473,13 @@ pub fn fetch(o: &OpcoesFetch, log: &mut dyn FnMut(&str)) -> Result<PathBuf> {
     let dir = o.cache.join(&o.data);
     fs::create_dir_all(dir.join("wikidata"))?;
     fs::create_dir_all(dir.join("openfootball"))?;
-    let mut m = Manifesto {
-        data: o.data.clone(),
-        user_agent: USER_AGENT.to_owned(),
-        arquivos: Vec::new(),
-    };
+    // o fetch de outros paises no mesmo cache continua no manifesto
+    let mut m: Manifesto = fs::read(dir.join("fetch.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    m.data.clone_from(&o.data);
+    m.user_agent = USER_AGENT.to_owned();
     let registrar = |m: &mut Manifesto, caminho: String, fonte: &str, origem: String| {
         let bytes = fs::read(dir.join(&caminho))?;
         m.arquivos.push(Baixado {
@@ -501,6 +510,16 @@ pub fn fetch(o: &OpcoesFetch, log: &mut dyn FnMut(&str)) -> Result<PathBuf> {
     };
     for pais in &o.paises {
         log(&format!("{} ({})", pais.nome, pais.code));
+        let deste = |c: &str| {
+            c == format!("wikidata/clubes-{}.json", pais.code)
+                || c.starts_with(&format!("wikidata/elencos-{}-", pais.code))
+                || pais
+                    .divisoes
+                    .iter()
+                    .flat_map(|d| d.openfootball)
+                    .any(|l| c == arquivo_openfootball(l))
+        };
+        m.arquivos.retain(|a| !deste(&a.caminho));
         let nome = format!("clubes-{}", pais.code);
         sparql(&nome, &consulta_clubes(pais), log)?;
         registrar(

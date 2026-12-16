@@ -151,8 +151,8 @@ pub fn palavras(nome: &str) -> BTreeSet<String> {
 
 /// O indice em `clubes` do clube do football.json chamado `nome`: o de grafia
 /// que contem todas as palavras dele (ou e contida nelas) com mais palavras em
-/// comum relativas ao tamanho; o rotulo vale um pouco mais que o apelido (o
-/// Wikidata tem apelido errado copiado em varios clubes).
+/// comum relativas ao tamanho; no empate, o de rotulo (pt ou en) mais
+/// parecido, porque o Wikidata tem apelido errado copiado em varios clubes.
 ///
 /// Empate entre clubes diferentes fica com o que joga uma liga da divisao
 /// `atual`, depois com o da divisao mais alta de `divisoes` (as ligas de cada
@@ -168,32 +168,28 @@ pub fn reconciliar(
     if alvo.is_empty() {
         return None;
     }
-    let mut melhores: Vec<(usize, u32)> = Vec::new();
+    let nota = |g: &String| {
+        let p = palavras(g);
+        let comum = alvo.intersection(&p).count() as u32;
+        if p.is_empty() || comum == 0 {
+            0
+        } else if alvo.is_subset(&p) {
+            // 2000 = grafia identica
+            2000 * comum / p.len() as u32
+        } else if p.is_subset(&alvo) {
+            1000 * comum / alvo.len() as u32
+        } else {
+            0
+        }
+    };
+    // `(melhor grafia, melhor rotulo)`: as duas primeiras grafias sao os
+    // rotulos (pt e en), que desempatam
+    let mut melhores: Vec<(usize, (u32, u32))> = Vec::new();
     for (i, c) in clubes.iter().enumerate() {
-        let nota = c
-            .grafias
-            .iter()
-            .enumerate()
-            .map(|(k, g)| {
-                let p = palavras(g);
-                let comum = alvo.intersection(&p).count() as u32;
-                let base = if p.is_empty() || comum == 0 {
-                    0
-                } else if alvo.is_subset(&p) {
-                    // 2000 = grafia identica
-                    2000 * comum / p.len() as u32
-                } else if p.is_subset(&alvo) {
-                    1000 * comum / alvo.len() as u32
-                } else {
-                    0
-                };
-                // as duas primeiras grafias sao os rotulos (pt e en)
-                if base > 0 && k < 2 { base + 1 } else { base }
-            })
-            .max()
-            .unwrap_or(0);
-        if nota > 0 {
-            melhores.push((i, nota));
+        let geral = c.grafias.iter().map(nota).max().unwrap_or(0);
+        let rotulo = c.grafias.iter().take(2).map(nota).max().unwrap_or(0);
+        if geral > 0 {
+            melhores.push((i, (geral, rotulo)));
         }
     }
     let topo = melhores.iter().map(|m| m.1).max()?;
@@ -610,6 +606,29 @@ pub fn montar(
         );
     }
 
+    // elencos de todos os paises juntos: o atleta que aparece em dois paises
+    // fica so no vinculo mais recente
+    let mut arquivos = Vec::new();
+    for pais in paises {
+        for k in 0.. {
+            let caminho = format!("wikidata/elencos-{}-{k}.json", pais.code);
+            if !manifesto.tem(&caminho) {
+                break;
+            }
+            arquivos.push(ler(&caminho)?);
+        }
+    }
+    let mut elencos: BTreeMap<String, Vec<AtletaFonte>> = BTreeMap::new();
+    for a in atletas_wikidata(&arquivos)?.into_values() {
+        if exclusao.exclui(Some(&a.qid), &a.nome) {
+            cobertura.excluidos_pela_lista += 1;
+        } else if idade(&a.nascimento, data) < IDADE_MINIMA {
+            cobertura.menores_de_idade += 1;
+        } else {
+            elencos.entry(a.clube.clone()).or_default().push(a);
+        }
+    }
+
     let mut team_id = 0;
     for pais in paises {
         let pais_id = ids_por_sigla[pais.code];
@@ -700,26 +719,6 @@ pub fn montar(
         let mut por_divisao: BTreeMap<usize, usize> = BTreeMap::new();
         for &i in &ordem {
             *por_divisao.entry(divisao[&i]).or_default() += 1;
-        }
-
-        // elencos
-        let mut arquivos = Vec::new();
-        for k in 0.. {
-            let caminho = format!("wikidata/elencos-{}-{k}.json", pais.code);
-            if !manifesto.tem(&caminho) {
-                break;
-            }
-            arquivos.push(ler(&caminho)?);
-        }
-        let mut elencos: BTreeMap<String, Vec<AtletaFonte>> = BTreeMap::new();
-        for a in atletas_wikidata(&arquivos)?.into_values() {
-            if exclusao.exclui(Some(&a.qid), &a.nome) {
-                cobertura.excluidos_pela_lista += 1;
-            } else if idade(&a.nascimento, data) < IDADE_MINIMA {
-                cobertura.menores_de_idade += 1;
-            } else {
-                elencos.entry(a.clube.clone()).or_default().push(a);
-            }
         }
 
         let mut na_divisao = 0;
@@ -949,8 +948,10 @@ mod tests {
     #[test]
     fn rotulo_vale_mais_que_apelido_copiado() {
         let mut c = base();
-        // apelido errado copiado no Nautico
+        // apelido errado copiado no Nautico, na mesma liga
         c[1].grafias.push("Sport Club do Recife".to_owned());
+        c[1].ligas = vec!["QA".to_owned()];
+        c[0].grafias.push("Recife".to_owned());
         let divs: [&[&str]; 1] = [&["QA"]];
         assert_eq!(reconciliar("SC Recife", &c, 0, &divs), Some(0));
     }
@@ -1163,14 +1164,11 @@ mod tests {
         };
         let resultado = build_pack(&dir, &opcoes);
         let _ = fs::remove_dir_all(&dir);
-        let (bytes, cob) = match resultado {
-            Ok(r) => r,
-            Err(e) => panic!("build falhou: {e:#}"),
-        };
-        let pack = match uaifoot_pack::load_bytes(&bytes) {
-            Ok(p) => p,
-            Err(e) => panic!("pack invalido: {e}"),
-        };
+        assert!(resultado.is_ok(), "build falhou: {resultado:?}");
+        let Ok((bytes, cob)) = resultado else { return };
+        let pack = uaifoot_pack::load_bytes(&bytes);
+        assert!(pack.is_ok(), "pack invalido");
+        let Ok(pack) = pack else { return };
         let p = &cob.paises[0];
         assert_eq!(p.clubes, 9);
         assert_eq!(p.so_no_openfootball, vec!["Novo FC".to_owned()]);
