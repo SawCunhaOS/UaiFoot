@@ -16,6 +16,7 @@ mod ui;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
+use crate::career::Shown;
 use std::time::Duration;
 
 // `std::time` entra em panico no wasm; `web_time` e o `std` fora do navegador
@@ -878,7 +879,7 @@ impl Game {
     /// Troca dois jogadores da Tatica: titular com titular permuta as
     /// celulas; reserva toma a vaga do titular. Dois reservas: fica o segundo.
     fn swap_lineup(&mut self, a: u32, b: u32) {
-        let Some(t) = self.career.as_ref().and_then(Career::tactics) else {
+        let Some(t) = self.career.as_ref().and_then(|c| c.tactics().shown()) else {
             return;
         };
         let cell = |id: u32| {
@@ -1564,21 +1565,25 @@ impl Game {
             }
             Action::StartMatch => {
                 self.live = LiveState::new();
-                self.live.pitch = self.career.as_ref().and_then(|c| c.pre_match()).map(|m| {
-                    let side = |s: &uaifoot_engine::dto::PreMatchClubDto| {
-                        s.lineup.iter().map(|p| pitch::member(&p.player)).collect()
-                    };
-                    let rows = u8::try_from(m.grid.len()).unwrap_or(u8::MAX);
-                    let cols = m
-                        .grid
-                        .first()
-                        .map_or(0, |r| u8::try_from(r.len()).unwrap_or(u8::MAX));
-                    pitch::Pitch::new([side(&m.home), side(&m.away)], (rows, cols))
-                });
+                self.live.pitch = self
+                    .career
+                    .as_ref()
+                    .and_then(|c| c.pre_match().shown().flatten())
+                    .map(|m| {
+                        let side = |s: &uaifoot_engine::dto::PreMatchClubDto| {
+                            s.lineup.iter().map(|p| pitch::member(&p.player)).collect()
+                        };
+                        let rows = u8::try_from(m.grid.len()).unwrap_or(u8::MAX);
+                        let cols = m
+                            .grid
+                            .first()
+                            .map_or(0, |r| u8::try_from(r.len()).unwrap_or(u8::MAX));
+                        pitch::Pitch::new([side(&m.home), side(&m.away)], (rows, cols))
+                    });
                 self.last_match = self
                     .career
                     .as_ref()
-                    .and_then(|c| c.pre_match())
+                    .and_then(|c| c.pre_match().shown().flatten())
                     .map(|m| m.match_id);
                 self.go(Screen::Live);
             }
@@ -1640,10 +1645,11 @@ impl Game {
             }
             Action::SkipMatch => {
                 let Some(c) = &mut self.career else { return };
-                if let Some(m) = c
-                    .pre_match()
-                    .map(|m| m.match_id)
-                    .or(c.live().map(|m| m.match_id))
+                if let Some(m) = c.pre_match().shown().flatten().map(|m| m.match_id).or(c
+                    .live()
+                    .shown()
+                    .flatten()
+                    .map(|m| m.match_id))
                 {
                     self.last_match = Some(m);
                 }

@@ -1,5 +1,6 @@
 //! Épico 10: Treinos & Base. Só lê as Views do motor e manda pedidos.
 
+use crate::career::Shown;
 use bevy::prelude::*;
 use uaifoot_core::{Atividade, AvisoTreino, Intensidade, PedidoClube, PlanoTreino};
 use uaifoot_engine::dto::PotentialBandDto;
@@ -269,7 +270,7 @@ fn base(p: P, g: &Game, f: &Fonts, clube: uaifoot_core::ClubId) {
     let Some(c) = &g.career else { return };
     let world = &c.session.sim_state().world;
     let pendentes = uaifoot_core::promocoes_pendentes(world);
-    let youth = c.squad().map(|s| s.youth).unwrap_or_default();
+    let youth = c.squad().shown().map(|s| s.youth).unwrap_or_default();
     sized_card(p, card_node()).with_children(|p| {
         overline(p, f, trf!("Elenco sub-21 ({})", youth.len()));
         label(
