@@ -1444,3 +1444,58 @@ fn curso_de_licenca_pago_pelo_tecnico_sobe_a_licenca() -> TestResult {
     assert!(w.patrimonio.curso.is_none());
     Ok(())
 }
+
+// ---- vagas reais primeiro (decisao de 16/12/2026, item 9) ----
+
+/// Os clubes da leva que a `Career` pediria hoje, na ordem da caixa.
+fn leva_de(w: &World, seed: u64) -> Result<Vec<ClubId>, CoreError> {
+    Ok(comandos_carreira(w, seed)?
+        .into_iter()
+        .filter_map(|c| match c {
+            Command::Create {
+                entity: NewEntity::Inbox(i),
+                ..
+            } => i.proposta.map(|p| p.clube),
+            _ => None,
+        })
+        .collect())
+}
+
+/// O tecnico da IA do clube `k` com a diretoria abaixo do limiar de alerta.
+fn ameacado(w: &mut World, k: u32) -> TestResult {
+    let c = contrato_de(w, IA, EmployerKind::Clube(ClubId(k)), 365, 36_000_000)?;
+    w.contratos.get_mut(c)?.board_confidence = 10;
+    Ok(())
+}
+
+#[test]
+fn com_vagas_reais_suficientes_a_leva_so_tem_vagas_reais() -> TestResult {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    for k in 2..8 {
+        ameacado(&mut w, k)?;
+    }
+    let reais = clubes_com_vaga_real(&w);
+    assert_eq!(reais.len(), 6);
+    let leva = leva_de(&w, 7)?;
+    assert!((3..=5).contains(&leva.len()), "{leva:?}");
+    assert!(leva.iter().all(|k| reais.contains(k)), "{leva:?}");
+    // a mesma seed repete a leva
+    assert_eq!(leva, leva_de(&w, 7)?);
+    Ok(())
+}
+
+#[test]
+fn com_poucas_vagas_reais_os_convites_completam() -> TestResult {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    // clube 7 sem tecnico (o contrato acabou hoje) e clube 6 ameacado
+    contrato_de(&mut w, IA, EmployerKind::Clube(ClubId(7)), 0, 36_000_000)?;
+    ameacado(&mut w, 6)?;
+    let reais = clubes_com_vaga_real(&w);
+    assert_eq!(reais, [ClubId(6), ClubId(7)].into());
+    let leva = leva_de(&w, 7)?;
+    assert!((3..=5).contains(&leva.len()), "{leva:?}");
+    let (primeiros, convites) = leva.split_at(2);
+    assert!(primeiros.iter().all(|k| reais.contains(k)), "{leva:?}");
+    assert!(convites.iter().all(|k| !reais.contains(k)), "{leva:?}");
+    Ok(())
+}

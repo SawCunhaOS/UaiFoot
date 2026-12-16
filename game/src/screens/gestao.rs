@@ -708,6 +708,7 @@ pub fn my_club(p: P, g: &Game, f: &Fonts) {
     estadio(p, g, f, &v);
     obras(p, g, f, &v);
     patrocinios(p, g, f, &v);
+    sponsor_offers(p, g, f);
     diretoria(p, f, &v);
 }
 
@@ -898,103 +899,238 @@ fn obras(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
     });
 }
 
-/// As propostas de patrocínio do clube do usuário, com Aceitar, Negociar e
-/// Recusar (também na Caixa de entrada).
+/// Decisão de 16/12/2026 (item 8), prancha 04b/104b/204b: as ofertas de
+/// patrocínio abertas do clube do usuário, um cartão por cota, cada oferta
+/// com Recusar, Contrapropor e Aceitar. O pedido leva a marca da oferta
+/// escolhida, não só a melhor. Na Caixa e no Meu clube.
 pub fn sponsor_offers(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
-    let state = c.session.sim_state();
-    let Some(v) = uaifoot_engine::views::meu_clube_view(&state.world, state.opcoes_fixas.seed)
-    else {
+    let w = &c.session.sim_state().world;
+    let Some(clube) = uaifoot_core::gestao::clube_do_usuario(w) else {
         return;
     };
-    let ofertas: Vec<_> = v.cotas.iter().filter(|k| k.prazo.is_some()).collect();
-    if ofertas.is_empty() {
-        return;
+    let ofertas = uaifoot_engine::views::inbox::inbox_view(w).patrocinios;
+    for cota in Cota::ALL {
+        let da_cota: Vec<_> = ofertas.iter().filter(|o| o.termos.cota == cota).collect();
+        let Some(prazo) = da_cota.first().map(|o| o.prazo) else {
+            continue;
+        };
+        sized_card(p, card_node()).with_children(|p| {
+            p.spawn(Node {
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                flex_wrap: FlexWrap::Wrap,
+                ..row(10)
+            })
+            .with_children(|p| {
+                p.spawn(Node {
+                    align_items: AlignItems::Center,
+                    ..row(10)
+                })
+                .with_children(|p| {
+                    let cota_txt = trf!("Patrocínio {}", nome_cota(cota)).to_uppercase();
+                    super::pill(p, f, cota_txt, ui::WARN());
+                    label(
+                        p,
+                        f,
+                        trf!("{} ofertas para a mesma cota · escolha uma", da_cota.len()),
+                    );
+                });
+                let faltam = prazo.days_since(w.data).max(0);
+                label(
+                    p,
+                    f,
+                    trf!("Responder até {} · faltam {} dias", dd(prazo), faltam),
+                );
+            });
+            for o in &da_cota {
+                oferta(p, f, clube, o);
+            }
+            label(
+                p,
+                f,
+                trf!(
+                    "Aceitar uma oferta fecha a cota: as outras saem da Caixa. Recusar tira só aquela marca, que não volta nesta temporada. Sem resposta até {}, a diretoria assina a melhor da cota.",
+                    dd(prazo)
+                ),
+            );
+        });
     }
-    sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, tr!("Propostas de patrocínio"));
-        for k in ofertas {
-            oferta(p, f, v.clube, k);
-        }
-    });
 }
 
-fn oferta(p: P, f: &Fonts, clube: uaifoot_core::ClubId, k: &uaifoot_engine::views::CotaView) {
-    let t = &k.termos;
-    body(
-        p,
-        f,
-        trf!(
-            "{} · {}: {}/mês por {} meses; terminar até o {}º lugar rende bônus de {}; multa de rescisão {}. Responder até {}.",
-            nome_cota(k.cota),
-            k.marca,
-            ui::money(t.mensal.0),
-            t.meses,
-            t.meta_posicao,
-            ui::money(t.bonus.0),
-            ui::money(t.multa.0),
-            k.prazo.map(dd).unwrap_or_default()
-        ),
-    );
-    if k.pedido {
-        ui::txt(
-            p,
-            &f.bold,
-            13.0,
-            ui::ACCENT(),
-            tr!("Resposta enviada: vale no próximo avanço."),
-        );
-        return;
-    }
-    p.spawn(row(6)).with_children(|p| {
+/// O quadrado com as iniciais da marca (prancha 04b), numa cor fixa por marca.
+fn selo_marca(p: P, f: &Fonts, nome: &str, marca: u16) {
+    const CORES: [&str; 6] = [
+        "#7c3aed", "#0891b2", "#ea580c", "#16a34a", "#db2777", "#2563eb",
+    ];
+    let cor = ui::hex(CORES[usize::from(marca) % CORES.len()]);
+    p.spawn((
+        Node {
+            width: px(40),
+            height: px(40),
+            border_radius: BorderRadius::all(px(6)),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        BackgroundColor(cor),
+    ))
+    .with_children(|p| ui::txt(p, &f.bold, 15.0, ui::ink_on(cor), ui::initials(nome, 2)));
+}
+
+/// Uma oferta da cota: marca, termos, valor e as três respostas.
+fn oferta(
+    p: P,
+    f: &Fonts,
+    clube: uaifoot_core::ClubId,
+    o: &uaifoot_engine::views::inbox::PatrocinioPendenteView,
+) {
+    let t = &o.termos;
+    let borda = if o.melhor_da_cota {
+        ui::ACCENT()
+    } else {
+        ui::BORDER()
+    };
+    p.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(8),
+            padding: UiRect::all(px(12)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(8)),
+            ..default()
+        },
+        BorderColor::all(borda),
+    ))
+    .with_children(|p| {
+        p.spawn(Node {
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Start,
+            ..row(10)
+        })
+        .with_children(|p| {
+            p.spawn(Node {
+                align_items: AlignItems::Center,
+                ..row(10)
+            })
+            .with_children(|p| {
+                selo_marca(p, f, &o.marca, t.marca);
+                p.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(2),
+                    ..default()
+                })
+                .with_children(|p| {
+                    p.spawn(Node {
+                        align_items: AlignItems::Center,
+                        ..row(8)
+                    })
+                    .with_children(|p| {
+                        ui::txt(p, &f.bold, 15.0, ui::TEXT(), o.marca.clone());
+                        if o.melhor_da_cota {
+                            super::pill(p, f, tr!("melhor da cota"), ui::ACCENT());
+                        }
+                    });
+                    label(
+                        p,
+                        f,
+                        trf!("{} meses · bônus {}", t.meses, ui::money(t.bonus.0)),
+                    );
+                });
+            });
+            p.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::End,
+                ..default()
+            })
+            .with_children(|p| {
+                let cor = if o.melhor_da_cota {
+                    ui::ACCENT()
+                } else {
+                    ui::TEXT()
+                };
+                ui::txt(p, &f.bold, 15.0, cor, trf!("{}/mês", ui::money(t.mensal.0)));
+                let total = uaifoot_core::gestao::patrocinio::valor_total(t);
+                label(p, f, trf!("{} no total", ui::money(total)));
+            });
+        });
+        if o.na_fila {
+            ui::txt(
+                p,
+                &f.bold,
+                13.0,
+                ui::ACCENT(),
+                tr!("Na fila: vale no próximo dia"),
+            );
+            return;
+        }
         let responder = |resposta| {
             Action::Clube(PedidoClube::ResponderPatrocinio {
                 clube,
-                cota: k.cota,
+                cota: t.cota,
+                marca: t.marca,
                 resposta,
             })
         };
-        button(
-            p,
-            f,
-            Kind::Primary,
-            tr!("Aceitar"),
-            responder(RespostaPatrocinio::Aceitar),
-            None,
-        );
-        let pedir = uaifoot_core::Money(t.mensal.0 * 11 / 10);
-        let neg = RespostaPatrocinio::Negociar {
-            mensal: pedir,
-            meses: t.meses,
-        };
-        let tn = trf!("Pedir {}/mês", ui::money(pedir.0));
-        button(p, f, Kind::Secondary, &tn, responder(neg), None);
-        let longo = RespostaPatrocinio::Negociar {
-            mensal: t.mensal,
-            meses: t.meses.saturating_mul(2).min(60),
-        };
-        let tl = trf!("Pedir {} meses", t.meses.saturating_mul(2).min(60));
-        button(p, f, Kind::Secondary, &tl, responder(longo), None);
-        button(
-            p,
-            f,
-            Kind::Ghost,
-            tr!("Recusar"),
-            responder(RespostaPatrocinio::Recusar),
-            None,
-        );
+        p.spawn(Node {
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            ..row(8)
+        })
+        .with_children(|p| {
+            button(
+                p,
+                f,
+                Kind::Ghost,
+                tr!("Recusar"),
+                responder(RespostaPatrocinio::Recusar),
+                None,
+            );
+            p.spawn(row(8)).with_children(|p| {
+                // contrapropor: 10% a mais no fixo, mesma duração
+                let neg = RespostaPatrocinio::Negociar {
+                    mensal: uaifoot_core::Money(t.mensal.0 * 11 / 10),
+                    meses: t.meses,
+                };
+                button(
+                    p,
+                    f,
+                    Kind::Secondary,
+                    tr!("Contrapropor"),
+                    responder(neg),
+                    None,
+                );
+                let kind = if o.melhor_da_cota {
+                    Kind::Primary
+                } else {
+                    Kind::Secondary
+                };
+                button(
+                    p,
+                    f,
+                    kind,
+                    tr!("Aceitar"),
+                    responder(RespostaPatrocinio::Aceitar),
+                    None,
+                );
+            });
+        });
     });
 }
 
 fn patrocinios(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
     sized_card(p, card_node()).with_children(|p| {
         overline(p, f, tr!("Patrocínios"));
-        if v.cotas.is_empty() {
+        if v.cotas.iter().all(|k| k.contrato.is_none()) {
             label(p, f, tr!("Nenhuma cota. As marcas fazem propostas no dia 1 de cada mês."));
         }
         for (i, k) in v.cotas.iter().enumerate() {
+            // as ofertas abertas vêm logo abaixo, por cota (`sponsor_offers`)
             let Some((meses, pago, falta)) = k.contrato else {
-                oferta(p, f, v.clube, k);
                 continue;
             };
             let t = &k.termos;

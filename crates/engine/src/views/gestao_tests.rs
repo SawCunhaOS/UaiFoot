@@ -308,6 +308,45 @@ fn ate_proposta(s: &mut GameSession) -> Result<CotaView, Box<dyn Error>> {
     Err("sem proposta".into())
 }
 
+/// Decisao de 16/12/2026 (item 8): a fila aceita recusas de marcas
+/// diferentes da mesma cota, mas aceitar nao convive com outro pedido da
+/// cota, e marca sem oferta aberta e recusada.
+#[test]
+fn sponsor_queue_takes_any_offer_by_brand() -> TestResult {
+    use uaifoot_core::gestao::patrocinio::{self, RespostaPatrocinio as R};
+    let mut s = jogo()?;
+    let cota = ate_proposta(&mut s)?.cota;
+    let w = &s.sim_state().world;
+    let clube = uaifoot_core::gestao::clube_do_usuario(w).ok_or("sem clube")?;
+    let marcas: Vec<u16> = patrocinio::do_clube(w, clube)
+        .ofertas_da_cota(cota)
+        .map(|o| o.termos.marca)
+        .collect();
+    let [a, b, ..] = marcas[..] else {
+        return Err("menos de duas ofertas".into());
+    };
+    let pedido = |marca, resposta| {
+        UserCommand::Clube(PedidoClube::ResponderPatrocinio {
+            clube,
+            cota,
+            marca,
+            resposta,
+        })
+    };
+    assert!(s.send(pedido(u16::MAX, R::Recusar)).is_err());
+    s.send(pedido(a, R::Recusar))?;
+    s.send(pedido(b, R::Recusar))?;
+    assert!(s.send(pedido(a, R::Recusar)).is_err());
+    let terceira = marcas.get(2).copied().unwrap_or(a);
+    assert!(s.send(pedido(terceira, R::Aceitar)).is_err());
+    s.advance()?;
+    let abertas = patrocinio::do_clube(&s.sim_state().world, clube)
+        .ofertas_da_cota(cota)
+        .count();
+    assert_eq!(abertas, marcas.len() - 2);
+    Ok(())
+}
+
 #[test]
 fn my_club_prices_works_and_sponsors_end_to_end() -> TestResult {
     use uaifoot_core::gestao::patrocinio::RespostaPatrocinio;
@@ -365,8 +404,12 @@ fn my_club_prices_works_and_sponsors_end_to_end() -> TestResult {
     let oferta = ate_proposta(&mut s)?;
     // tela 73 e Caixa: várias ofertas por cota; a resposta vale para a melhor
     let w = &s.sim_state().world;
-    let recusa =
-        crate::views::confirmacoes::recusa_patrocinio_view(w, oferta.cota).ok_or("sem oferta")?;
+    let melhor = uaifoot_core::gestao::patrocinio::do_clube(w, v.clube)
+        .oferta(oferta.cota)
+        .map(|o| o.termos.marca)
+        .ok_or("sem oferta")?;
+    let recusa = crate::views::confirmacoes::recusa_patrocinio_view(w, oferta.cota, melhor)
+        .ok_or("sem oferta")?;
     assert!(!recusa.ficam.is_empty());
     let caixa = crate::views::inbox::inbox_view(w).patrocinios;
     let da_cota: Vec<_> = caixa
@@ -378,6 +421,7 @@ fn my_club_prices_works_and_sponsors_end_to_end() -> TestResult {
     s.send(UserCommand::Clube(PedidoClube::ResponderPatrocinio {
         clube: v.clube,
         cota: oferta.cota,
+        marca: melhor,
         resposta: RespostaPatrocinio::Aceitar,
     }))?;
     s.advance()?;

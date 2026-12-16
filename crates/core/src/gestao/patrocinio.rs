@@ -5,10 +5,11 @@
 //! No dia 1, cada cota vaga recebe de 2 a 4 ofertas de marcas diferentes
 //! (`RegrasPatrocinio::ofertas`): a líder com o valor da cota e as outras
 //! abaixo dela (`variacao_bps`). O clube da IA assina a melhor na hora; o do
-//! usuário responde à melhor aberta (aceita, recusa ou negocia valor e
-//! duração) até o prazo. Recusar uma não fecha as outras, e a marca recusada
-//! não volta à cota na temporada. No prazo, sem resposta, a diretoria aceita
-//! a melhor que sobrou (tela 73). Os pagamentos entram no caixa na categoria
+//! usuário escolhe qualquer oferta aberta da cota pela marca (decisão de
+//! 16/12/2026, item 8) e a aceita, recusa ou negocia valor e duração até o
+//! prazo. Aceitar fecha a cota; recusar fecha só a oferta escolhida, e a
+//! marca recusada não volta à cota na temporada. No prazo, sem resposta, a
+//! diretoria aceita a melhor que sobrou (tela 73). Os pagamentos entram no caixa na categoria
 //! `Patrocinio`.
 //!
 //! As marcas são fictícias, montadas de partes neutras.
@@ -137,10 +138,15 @@ impl Patrocinios {
         self.contratos.iter().find(|c| c.termos.cota == cota)
     }
 
-    /// A melhor oferta aberta da cota (a que a resposta do usuário atinge e
-    /// a que a diretoria aceita no prazo).
+    /// A melhor oferta aberta da cota: a que a diretoria aceita no prazo.
     pub fn oferta(&self, cota: Cota) -> Option<&Oferta> {
         melhor(self.ofertas_da_cota(cota))
+    }
+
+    /// A oferta aberta da `marca` na cota: a que o
+    /// `PedidoClube::ResponderPatrocinio` escolhe.
+    pub fn oferta_da_marca(&self, cota: Cota, marca: u16) -> Option<&Oferta> {
+        self.ofertas_da_cota(cota).find(|o| o.termos.marca == marca)
     }
 
     /// As ofertas abertas da cota, na ordem em que chegaram.
@@ -371,10 +377,14 @@ pub fn validar(world: &World, pedido: &PedidoClube) -> Result<(), CoreError> {
     }
     let p = do_clube(world, clube);
     match *pedido {
-        PedidoClube::ResponderPatrocinio { cota, resposta, .. } => {
-            // a resposta vale para a melhor oferta aberta da cota
-            if p.oferta(cota).is_none() {
-                return invalido("sem proposta para a cota");
+        PedidoClube::ResponderPatrocinio {
+            cota,
+            marca,
+            resposta,
+            ..
+        } => {
+            if p.oferta_da_marca(cota, marca).is_none() {
+                return invalido("sem proposta dessa marca para a cota");
             }
             let r = regras(world);
             if let RespostaPatrocinio::Negociar { mensal, meses } = resposta
@@ -417,10 +427,11 @@ pub(crate) fn diario(world: &World, seed: u64, out: &mut Vec<Command>) {
             PedidoClube::ResponderPatrocinio {
                 clube,
                 cota,
+                marca,
                 resposta,
             } => {
                 respondidas.push((clube, cota));
-                responder(world, seed, &r, clube, cota, resposta, out);
+                responder(world, seed, &r, clube, cota, marca, resposta, out);
             }
             PedidoClube::RescindirPatrocinio { clube, cota } => {
                 if let Some(c) = do_clube(world, clube).contrato(cota) {
@@ -520,20 +531,26 @@ pub(crate) fn diario(world: &World, seed: u64, out: &mut Vec<Command>) {
     }
 }
 
+/// A resposta do usuário à oferta da `marca` na cota; sem a oferta (a marca
+/// a retirou ou outra resposta do dia fechou a cota), nada.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "o pedido desmontado, sem struct só para isto"
+)]
 fn responder(
     world: &World,
     seed: u64,
     r: &RegrasPatrocinio,
     clube: ClubId,
     cota: Cota,
+    marca: u16,
     resposta: RespostaPatrocinio,
     out: &mut Vec<Command>,
 ) {
-    let Some(o) = do_clube(world, clube).oferta(cota).copied() else {
+    let Some(o) = do_clube(world, clube).oferta_da_marca(cota, marca).copied() else {
         return;
     };
     let t = o.termos;
-    let marca = t.marca;
     match resposta {
         RespostaPatrocinio::Aceitar => out.push(cmd(clube, AcaoPatrocinio::Assinar(t))),
         RespostaPatrocinio::Recusar => {

@@ -156,8 +156,8 @@ pub struct BestOfferDto {
 
 /// V3: a melhor proposta de patrocinio pendente (o maior fixo do contrato
 /// inteiro), para o "Aceitar a melhor" das Decisoes pendentes. Cada cota tem
-/// varias ofertas abertas; esta e sempre a melhor da sua cota, a que o
-/// `PedidoClube::ResponderPatrocinio` da cota atinge.
+/// varias ofertas abertas; esta e sempre a melhor da sua cota. O
+/// `PedidoClube::ResponderPatrocinio` leva a cota e a marca (`brand_id`).
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BestSponsorshipDto {
@@ -165,6 +165,8 @@ pub struct BestSponsorshipDto {
     /// o `PedidoClube::ResponderPatrocinio` leva a cota.
     pub cota_index: u8,
     pub brand: String,
+    /// `Termos::marca`: identifica a oferta no `ResponderPatrocinio`.
+    pub brand_id: u16,
     pub monthly: MoneyCents,
     pub months: u8,
     /// `AAAA-MM-DD`.
@@ -572,6 +574,7 @@ fn best_sponsorship(world: &World, club: ClubId) -> Option<BestSponsorshipDto> {
     Some(BestSponsorshipDto {
         cota_index: u8::try_from(o.termos.cota.indice()).unwrap_or(0),
         brand: patrocinio::nome_marca(o.termos.cota, o.termos.marca),
+        brand_id: o.termos.marca,
         monthly: MoneyCents(o.termos.mensal.0),
         months: o.termos.meses,
         deadline: format_date(o.prazo),

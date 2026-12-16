@@ -117,10 +117,13 @@ pub enum PedidoClube {
         clube: ClubId,
         tipo: estadio::TipoObra,
     },
-    /// Story 12.4: aceita, recusa ou negocia a proposta de uma cota.
+    /// Story 12.4: aceita, recusa ou negocia uma oferta aberta da cota. A
+    /// decisao de 16/12/2026 (item 8) deixa o usuario escolher qualquer
+    /// oferta: `marca` (`Termos::marca`) a identifica dentro da cota.
     ResponderPatrocinio {
         clube: ClubId,
         cota: patrocinio::Cota,
+        marca: u16,
         resposta: patrocinio::RespostaPatrocinio,
     },
     /// Story 12.4: rompe o contrato da cota, pagando a multa.
@@ -345,8 +348,12 @@ fn validar_com(world: &World, pedido: &PedidoClube, na_entrada: bool) -> Result<
             estadio::validar_obra(world, *clube, *tipo)
         }
         PedidoClube::ResponderPatrocinio { .. } | PedidoClube::RescindirPatrocinio { .. } => {
+            // um pedido por cota na fila, salvo recusas de marcas diferentes:
+            // aceitar, negociar ou rescindir decidem a cota inteira
             let repetido = world.comandos_do_usuario.iter().any(|c| {
-                matches!(c, crate::UserCommand::Clube(p) if patrocinio_da_cota(p) == patrocinio_da_cota(pedido))
+                matches!(c, crate::UserCommand::Clube(p)
+                    if patrocinio_da_cota(p) == patrocinio_da_cota(pedido)
+                        && !recusas_distintas(p, pedido))
             });
             if na_entrada && repetido {
                 return Err(CoreError::AcaoInvalida {
@@ -379,6 +386,18 @@ fn validar_com(world: &World, pedido: &PedidoClube, na_entrada: bool) -> Result<
             torneio::validar_resposta(world, *clube, *aceitar)
         }
     }
+}
+
+/// Dois pedidos que recusam marcas diferentes da mesma cota convivem na fila.
+fn recusas_distintas(a: &PedidoClube, b: &PedidoClube) -> bool {
+    use patrocinio::RespostaPatrocinio::Recusar;
+    matches!(
+        (a, b),
+        (
+            PedidoClube::ResponderPatrocinio { marca: x, resposta: Recusar, .. },
+            PedidoClube::ResponderPatrocinio { marca: y, resposta: Recusar, .. },
+        ) if x != y
+    )
 }
 
 /// O clube e a cota de um pedido de patrocínio.

@@ -446,6 +446,11 @@ pub struct ClubOfferDto {
     /// V11 (E25): o salario anual medio dos tecnicos empregados em clubes da
     /// mesma divisao; `None` sem nenhum.
     pub division_avg_salary: Option<MoneyCents>,
+    /// Decisao de 16/12/2026 (item 9): `true` se o clube tem vaga real hoje
+    /// (sem tecnico ou com o tecnico ameacado); `false` e convite de clube
+    /// com tecnico empregado. Lido na hora, por
+    /// `career::clubes_com_vaga_real`, sem campo no save.
+    pub real_vacancy: bool,
 }
 
 /// V11 (E25): o salario anual medio dos contratos de clube vigentes, por
@@ -542,6 +547,7 @@ pub fn offers_view(state: Option<&SimState>) -> Result<OffersView, CoreError> {
     });
     let cents = |m: Money| MoneyCents(m.0);
     let medias = media_salarial_por_divisao(world);
+    let vagas_reais = uaifoot_core::career::clubes_com_vaga_real(world);
     let offers: Vec<ClubOfferDto> = carreira_view(world)
         .propostas
         .into_iter()
@@ -562,6 +568,7 @@ pub fn offers_view(state: Option<&SimState>) -> Result<OffersView, CoreError> {
             deadline: format_date(p.prazo),
             negotiable: p.negociavel,
             division_avg_salary: medias.get(&p.divisao).copied().map(cents),
+            real_vacancy: vagas_reais.contains(&p.clube),
         })
         .collect();
     let livre = world.modo == ModoJogo::Livre;

@@ -96,6 +96,7 @@ fn negotiation_accepts_within_the_margin_and_drops_greedy_asks() -> Result<(), C
         &r,
         ClubId(0),
         Cota::Material,
+        t.marca,
         pedir(t.mensal.0),
         &mut out,
     );
@@ -113,6 +114,7 @@ fn negotiation_accepts_within_the_margin_and_drops_greedy_asks() -> Result<(), C
         &r,
         ClubId(0),
         Cota::Material,
+        t.marca,
         pedir(t.mensal.0 * 2),
         &mut out,
     );
@@ -236,6 +238,7 @@ fn refusing_one_offer_keeps_the_others_open() -> Result<(), CoreError> {
         &r,
         ClubId(0),
         Cota::Master,
+        leva[0].marca,
         RespostaPatrocinio::Recusar,
         &mut out,
     );
@@ -260,5 +263,59 @@ fn refusing_one_offer_keeps_the_others_open() -> Result<(), CoreError> {
             .iter()
             .all(|t| nome_marca(t.cota, t.marca) != recusada)
     );
+    Ok(())
+}
+
+/// Responde à oferta `i` da leva da cota Master do clube 0 e aplica o dia.
+fn responder_a(
+    w: &mut World,
+    leva: &[Termos],
+    i: usize,
+    resposta: RespostaPatrocinio,
+) -> Result<(), CoreError> {
+    let r = regras(w);
+    let mut out = Vec::new();
+    let marca = leva.get(i).ok_or(CoreError::InvalidRange)?.marca;
+    responder(w, 0, &r, ClubId(0), Cota::Master, marca, resposta, &mut out);
+    aplicar_tudo(w, out)
+}
+
+/// Uma leva de 3 ofertas na cota Master do clube 0.
+fn leva_de_3(w: &mut World) -> Result<Vec<Termos>, CoreError> {
+    w.gestao
+        .financas
+        .insert(ClubId(0), financas::FinancasClube::novo(Money::ZERO));
+    let mut r = regras(w);
+    r.ofertas = (3, 3);
+    for regras in w.regras.values_mut() {
+        regras.clubes.patrocinio = r.clone();
+    }
+    abrir_leva(w, Cota::Master, 15)
+}
+
+#[test]
+fn accepting_the_second_offer_signs_it_and_closes_the_others() -> Result<(), CoreError> {
+    let mut w = mundo()?;
+    let leva = leva_de_3(&mut w)?;
+    assert_eq!(leva.len(), 3);
+    responder_a(&mut w, &leva, 1, RespostaPatrocinio::Aceitar)?;
+    let p = do_clube(&w, ClubId(0));
+    assert_eq!(p.contrato(Cota::Master).map(|c| c.termos), Some(leva[1]));
+    assert_eq!(p.ofertas_da_cota(Cota::Master).count(), 0);
+    Ok(())
+}
+
+#[test]
+fn refusing_the_second_offer_keeps_the_first_and_third() -> Result<(), CoreError> {
+    let mut w = mundo()?;
+    let leva = leva_de_3(&mut w)?;
+    responder_a(&mut w, &leva, 1, RespostaPatrocinio::Recusar)?;
+    let p = do_clube(&w, ClubId(0));
+    let abertas: Vec<u16> = p
+        .ofertas_da_cota(Cota::Master)
+        .map(|o| o.termos.marca)
+        .collect();
+    assert_eq!(abertas, vec![leva[0].marca, leva[2].marca]);
+    assert!(p.contrato(Cota::Master).is_none());
     Ok(())
 }
