@@ -241,11 +241,12 @@ pub struct PropostaCotaView {
     pub meses: u8,
 }
 
-/// Tela 73: recusar a melhor oferta aberta de uma cota.
+/// Tela 73: recusar uma oferta aberta de uma cota (qualquer uma, pela
+/// marca: decisao de 16/12/2026, item 8).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RecusaPatrocinioView {
-    /// A oferta recusada: a melhor aberta da cota, a que o
-    /// `PedidoClube::ResponderPatrocinio` atinge.
+    /// A oferta recusada: a da marca escolhida no
+    /// `PedidoClube::ResponderPatrocinio`.
     pub proposta: PropostaCotaView,
     /// O fixo do contrato inteiro (`mensal * meses`), sem o bonus da meta.
     pub deixa_de_ganhar: Money,
@@ -264,8 +265,13 @@ pub struct RecusaPatrocinioView {
     pub proxima_proposta: Option<Date>,
 }
 
-/// A recusa da melhor oferta aberta da `cota`; `None` sem oferta.
-pub fn recusa_patrocinio_view(world: &World, cota: Cota) -> Option<RecusaPatrocinioView> {
+/// A recusa da oferta aberta da `marca` (`Termos::marca`) na `cota`; `None`
+/// sem essa oferta.
+pub fn recusa_patrocinio_view(
+    world: &World,
+    cota: Cota,
+    marca: u16,
+) -> Option<RecusaPatrocinioView> {
     let clube = uaifoot_core::gestao::clube_do_usuario(world)?;
     let p = patrocinio::do_clube(world, clube);
     let proposta = |o: &patrocinio::Oferta| PropostaCotaView {
@@ -274,7 +280,7 @@ pub fn recusa_patrocinio_view(world: &World, cota: Cota) -> Option<RecusaPatroci
         mensal: o.termos.mensal,
         meses: o.termos.meses,
     };
-    let o = p.oferta(cota)?;
+    let o = p.oferta_da_marca(cota, marca)?;
     let mut ficam: Vec<&patrocinio::Oferta> = p
         .ofertas_da_cota(cota)
         .filter(|x| x.termos.marca != o.termos.marca)
@@ -365,8 +371,13 @@ mod tests {
         let d = demissao_pedida_view(world)?.ok_or("sem contrato")?;
         assert_eq!(d.pode_pagar, d.saldo >= d.multa);
         assert_eq!(d.reputacao_depois, d.reputacao.saturating_sub(200));
+        let clube = uaifoot_core::gestao::clube_do_usuario(world).ok_or("sem clube")?;
+        let p = patrocinio::do_clube(world, clube);
         for cota in Cota::ALL {
-            if let Some(r) = recusa_patrocinio_view(world, cota) {
+            let Some(melhor) = p.oferta(cota) else {
+                continue;
+            };
+            if let Some(r) = recusa_patrocinio_view(world, cota, melhor.termos.marca) {
                 assert_eq!(r.proposta.cota, cota);
                 assert!(r.ficam.iter().all(|o| o.cota == cota));
                 assert!(r.ficam.iter().all(|o| o.mensal <= r.proposta.mensal));

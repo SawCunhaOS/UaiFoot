@@ -40,10 +40,12 @@ pub struct PatrocinioPendenteView {
     /// Cota, valor, duracao, meta, bonus e multa.
     pub termos: uaifoot_core::gestao::patrocinio::Termos,
     pub prazo: Date,
-    /// A melhor da cota: a que a resposta (`PedidoClube::ResponderPatrocinio`)
-    /// atinge e a que a diretoria aceita no prazo.
+    /// A melhor da cota: a que a diretoria aceita no prazo. A resposta
+    /// (`PedidoClube::ResponderPatrocinio`) vale para qualquer uma, pela
+    /// marca (`termos.marca`).
     pub melhor_da_cota: bool,
-    /// Ja ha resposta do usuario na fila para a cota.
+    /// Ja ha resposta do usuario na fila que decide esta oferta: a recusa
+    /// dela, ou aceitar ou negociar qualquer oferta da cota (fecha a cota).
     pub na_fila: bool,
 }
 
@@ -57,10 +59,14 @@ fn patrocinios(world: &World) -> Vec<PatrocinioPendenteView> {
     let mut out = Vec::new();
     for cota in patrocinio::Cota::ALL {
         let melhor = p.oferta(cota).map(|o| o.termos.marca);
-        let na_fila = world.comandos_do_usuario.iter().any(|c| {
-            matches!(c, UserCommand::Clube(PedidoClube::ResponderPatrocinio { clube: k, cota: q, .. })
-                if *k == clube && *q == cota)
-        });
+        // a recusa fecha so a marca dela; aceitar ou negociar, a cota toda
+        let na_fila = |marca: u16| {
+            world.comandos_do_usuario.iter().any(|c| {
+                matches!(c, UserCommand::Clube(PedidoClube::ResponderPatrocinio { clube: k, cota: q, marca: m, resposta })
+                    if *k == clube && *q == cota
+                        && (*m == marca || *resposta != patrocinio::RespostaPatrocinio::Recusar))
+            })
+        };
         let mut da_cota: Vec<_> = p.ofertas_da_cota(cota).collect();
         // estavel: no empate fica a que chegou antes, como em `patrocinio::melhor`
         da_cota.sort_by_key(|o| std::cmp::Reverse(patrocinio::valor_total(&o.termos)));
@@ -69,7 +75,7 @@ fn patrocinios(world: &World) -> Vec<PatrocinioPendenteView> {
             termos: o.termos,
             prazo: o.prazo,
             melhor_da_cota: Some(o.termos.marca) == melhor,
-            na_fila,
+            na_fila: na_fila(o.termos.marca),
         }));
     }
     out
