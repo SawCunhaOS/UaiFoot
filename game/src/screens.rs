@@ -3048,6 +3048,7 @@ fn accept_dialog(p: P, g: &Game, f: &Fonts, id: u32) {
                 ..card_node()
             },
         )
+        .insert(modal_shadow())
         .with_children(|p| {
             overline(p, f, tr!("Confirmar proposta"));
             p.spawn(row(12)).with_children(|p| {
@@ -3600,15 +3601,18 @@ fn inbox(p: P, g: &Game, f: &Fonts) {
         _ => true,
     });
     if items.is_empty() {
-        label(
-            p,
-            f,
-            if g.inbox_tab == 0 {
-                tr!("Nada por aqui ainda.")
-            } else {
-                tr!("Nenhuma decisão pendente.")
-            },
-        );
+        let (title, text) = if g.inbox_tab == 0 {
+            (
+                tr!("Nada por aqui ainda"),
+                tr!("Propostas, avisos e decisões chegam aqui conforme os dias passam."),
+            )
+        } else {
+            (
+                tr!("Nenhuma decisão pendente"),
+                tr!("Tudo respondido por enquanto."),
+            )
+        };
+        ui::empty_state(p, f, "caixa", title, text, None);
     }
     let mut first_default = true;
     for item in items.iter().take(30) {
@@ -4065,6 +4069,7 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
             BorderColor::all(ui::BORDER()),
             // clicar dentro nao fecha
             Action::OpenPlayer(id),
+            modal_shadow(),
         ))
         .with_children(|p| {
             p.spawn(spaced(8)).with_children(|p| {
@@ -4234,6 +4239,7 @@ fn compare_overlay(p: P, g: &Game, f: &Fonts, a: u32, b: u32) {
             Scrollable,
             ScrollPosition(Vec2::new(0.0, g.scroll)),
             Action::Noop,
+            modal_shadow(),
         ))
         .with_children(|p| {
             p.spawn(spaced(8)).with_children(|p| {
@@ -5191,6 +5197,7 @@ fn resign_dialog(p: P, g: &Game, f: &Fonts) {
                 ..card_node()
             },
         )
+        .insert(modal_shadow())
         .with_children(|p| {
             overline(p, f, tr!("Pedir demissão"));
             let multa = v.multa_saida.map_or(0, |m| m.0);
@@ -7029,6 +7036,7 @@ fn halftime(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
                 ..card_node()
             },
         )
+        .insert(modal_shadow())
         .with_children(|p| {
             overline(p, f, tr!("Intervalo"));
             let score = format!(

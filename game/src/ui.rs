@@ -409,6 +409,55 @@ pub const ICONS: [&str; 22] = [
     "buscar",
 ];
 
+/// O estado vazio padrao (E27, tela 44): circulo com o icone, titulo, texto e,
+/// se houver, a chamada para a acao. Centrado, ocupa a sobra do pai.
+/// `cta`: rotulo, acao e atalho do botao principal.
+pub fn empty_state(
+    p: &mut ChildSpawnerCommands,
+    fonts: &Fonts,
+    icon_name: &str,
+    title: &str,
+    text: &str,
+    cta: Option<(&str, Action, Option<(KeyCode, &str)>)>,
+) {
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        flex_grow: 1.0,
+        flex_direction: FlexDirection::Column,
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        padding: UiRect::axes(px(24), px(48)),
+        row_gap: px(12),
+        ..default()
+    })
+    .with_children(|p| {
+        p.spawn((
+            Node {
+                width: px(72),
+                height: px(72),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(36)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                margin: UiRect::bottom(px(4)),
+                ..default()
+            },
+            BackgroundColor(ACCENT().with_alpha(0.12)),
+            BorderColor::all(ACCENT().with_alpha(0.4)),
+        ))
+        .with_children(|p| icon(p, fonts, icon_name, ACCENT(), 28.0));
+        txt(p, &fonts.bold, 18.0, TEXT(), title.to_owned());
+        txt(p, &fonts.regular, 14.0, MUTED(), text.to_owned());
+        if let Some((label, action, key)) = cta {
+            p.spawn(Node {
+                margin: UiRect::top(px(6)),
+                ..default()
+            })
+            .with_children(|p| button(p, fonts, Kind::Primary, label, action, key));
+        }
+    });
+}
+
 /// Um icone da interface (branco no PNG) pintado com `color`, `size` px de lado.
 pub fn icon(p: &mut ChildSpawnerCommands, fonts: &Fonts, name: &str, color: Color, size: f32) {
     let Some(h) = fonts.nav_icons.get(name) else {

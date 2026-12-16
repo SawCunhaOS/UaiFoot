@@ -843,7 +843,14 @@ fn propostas(p: P, g: &Game, c: &Career, f: &Fonts) {
         sized_card(p, card_node()).with_children(|p| {
             ui::overline(p, f, format!("{titulo} ({})", lista.len()));
             if lista.is_empty() {
-                label(p, f, tr!("Nenhuma negociação aberta."));
+                ui::empty_state(
+                    p,
+                    f,
+                    "contratacoes",
+                    tr!("Nenhuma negociação aberta"),
+                    tr!("Faça uma proposta pela Busca ou pela ficha do jogador."),
+                    Some((tr!("Ir para a Busca"), Action::MktTab(0), None)),
+                );
             }
             for x in lista {
                 p.spawn((
@@ -1041,7 +1048,14 @@ fn leiloes(p: P, g: &Game, c: &Career, f: &Fonts) {
     );
     sized_card(p, card_node()).with_children(|p| {
         if w.mercado.leiloes.is_empty() {
-            label(p, f, tr!("Nenhum leilão aberto."));
+            ui::empty_state(
+                p,
+                f,
+                "contratacoes",
+                tr!("Nenhum leilão aberto"),
+                tr!("Os leilões abertos pelos clubes aparecem aqui."),
+                None,
+            );
         }
         for l in &w.mercado.leiloes {
             let forca = w
@@ -1171,13 +1185,19 @@ pub fn contratacoes(p: P, g: &Game, f: &Fonts) {
         1 => {
             let linhas = v::observados_view(w);
             if linhas.is_empty() {
-                label(
+                ui::empty_state(
                     p,
                     f,
-                    tr!("Ninguém observado. Use \"Observar\" na ficha do jogador (W)."),
+                    "buscar",
+                    tr!("Você ainda não observa ninguém"),
+                    tr!(
+                        "Observe jogadores na Busca para acompanhar força, pedido e contrato sem procurar de novo."
+                    ),
+                    Some((tr!("Ir para a Busca"), Action::MktTab(0), None)),
                 );
+            } else {
+                tabela(p, g, c, f, linhas);
             }
-            tabela(p, g, c, f, linhas);
         }
         2 => propostas(p, g, c, f),
         3 => contratos(p, g, c, f),

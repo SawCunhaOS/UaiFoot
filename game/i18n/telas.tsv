@@ -281,8 +281,6 @@ Responder	Reply	Responder
 Itens urgentes travam o Avançar. Sem resposta até o prazo, vale a política padrão.	Urgent items block Advance. With no reply by the deadline, the default policy applies.	Los asuntos urgentes bloquean Avanzar. Sin respuesta en el plazo, vale la política predeterminada.
 Pendentes	Pending	Pendientes
 Urgentes	Urgent	Urgentes
-Nada por aqui ainda.	Nothing here yet.	Nada por aquí aún.
-Nenhuma decisão pendente.	No pending decisions.	Ninguna decisión pendiente.
 Urgente	Urgent	Urgente
 Pendente	Pending	Pendiente
 Resolvido	Resolved	Resuelto
@@ -662,3 +660,7 @@ Substituir	Substitute	Sustituir
 gol contra	own goal	gol en contra
 muda em Configurações › Pausar a partida em	change it in Settings › Pause the match on	cámbialo en Configuración › Pausar el partido en
 o jogo continua em {} s	the match resumes in {} s	el partido sigue en {} s
+Nada por aqui ainda	Nothing here yet	Nada por aquí todavía
+Nenhuma decisão pendente	No pending decisions	Ninguna decisión pendiente
+Propostas, avisos e decisões chegam aqui conforme os dias passam.	Offers, notices and decisions arrive here as the days go by.	Ofertas, avisos y decisiones llegan aquí a medida que pasan los días.
+Tudo respondido por enquanto.	All answered for now.	Todo respondido por ahora.

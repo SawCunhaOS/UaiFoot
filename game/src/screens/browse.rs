@@ -167,6 +167,7 @@ pub fn delete_dialog(p: P, f: &Fonts, slot: &str) {
                 ..card_node()
             },
         )
+        .insert(super::modal_shadow())
         .with_children(|p| {
             overline(p, f, tr!("Excluir save"));
             kv(p, f, tr!("Técnico"), s.coach.clone());
@@ -567,7 +568,7 @@ pub fn search_overlay(p: P, g: &Game, f: &Fonts, q: &str) {
             },
         )
         // clicar dentro nao fecha
-        .insert((super::Scrollable, Action::Noop))
+        .insert((super::Scrollable, Action::Noop, super::modal_shadow()))
         .with_children(|p| {
             p.spawn(spaced(8)).with_children(|p| {
                 overline(
