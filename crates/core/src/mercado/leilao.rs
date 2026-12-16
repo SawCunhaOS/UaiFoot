@@ -34,10 +34,16 @@ pub struct Leilao {
 impl Leilao {
     /// O menor lance aceito agora: o mínimo ou o líder mais o incremento.
     pub fn proximo_lance(&self, world: &World) -> Money {
-        let passo = (self.lance_minimo.0 * i64::from(regras(world).leilao_incremento_bps) / 10_000)
+        // saturado: so muda o resultado onde a conta exata estouraria o i64
+        // (antes, panico em debug e volta em release); lances reais nao chegam la
+        let passo = (self
+            .lance_minimo
+            .0
+            .saturating_mul(i64::from(regras(world).leilao_incremento_bps))
+            / 10_000)
             .max(100);
         self.lider
-            .map_or(self.lance_minimo, |(_, v)| Money(v.0 + passo))
+            .map_or(self.lance_minimo, |(_, v)| Money(v.0.saturating_add(passo)))
     }
 
     /// Dias até o fechamento (`0`: fecha hoje).
