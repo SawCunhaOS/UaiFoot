@@ -205,12 +205,12 @@ impl Spread {
     }
 }
 
-/// Altura sobre largura do campo ao vivo do prototipo (720 x 410 px).
-pub const ASPECT: f32 = 410.0 / 720.0;
+/// Distancia minima entre os centros de dois discos do mesmo time, em px da
+/// tela: o disco de 26 px e 2 px de folga (era 4% da largura de 720 px).
+pub const GAP_PX: f32 = 28.0;
 
-/// Distancia minima entre dois discos do mesmo time, em % da largura: 4% de
-/// 720 px = 29 px, acima do disco de 26 px.
-const GAP: f32 = 4.0;
+/// O campo de referencia do prototipo ao vivo, em px (720 x 410).
+const VIEW: Vec2 = Vec2::new(720.0, 410.0);
 
 /// A grande area: `d` ate 15, `y` entre 22 e 78 (como desenhada na tela).
 const AREA_D: f32 = 15.0;
@@ -267,6 +267,9 @@ pub struct Pitch {
     set_piece: bool,
     pass_in: f32,
     rolls: u32,
+    /// Tamanho do campo na tela, em px, nos eixos do modelo (`x` o
+    /// comprimento): a folga entre discos e medida nele.
+    view: Vec2,
 }
 
 impl Pitch {
@@ -295,6 +298,7 @@ impl Pitch {
             set_piece: false,
             pass_in: 0.8,
             rolls: 7,
+            view: VIEW,
         };
         for (side, mut team) in teams.into_iter().enumerate() {
             // goleiro primeiro: a tela pinta o disco 0 de outra cor
@@ -364,6 +368,16 @@ impl Pitch {
         // a esquerda de quem ataca para a direita e o alto da tela
         let lane = if side == 0 { v.x } else { 100.0 - v.x };
         self.shape[side][i] = Vec2::new(depth(side, v.y), lane);
+    }
+
+    /// O tamanho do campo desenhado, em px, nos eixos do modelo (`x` o
+    /// comprimento, de gol a gol; no campo em pe e a altura da tela). Os
+    /// discos tem tamanho fixo em px: num campo menor que o de referencia, a
+    /// mesma distancia em % os encostaria.
+    pub fn set_view(&mut self, view: Vec2) {
+        if view.x > 1.0 && view.y > 1.0 {
+            self.view = view;
+        }
     }
 
     pub fn is_keeper(&self, s: Slot) -> bool {
@@ -783,11 +797,6 @@ impl Pitch {
             }
         }
         self.separate();
-        for side in 0..2 {
-            for i in 0..self.pos[side].len() {
-                self.pos[side][i] = self.keep_in_area((side, i), self.pos[side][i]);
-            }
-        }
         let foot = self.at(self.carrier) + Vec2::new(dir(cs) * 1.8, 1.2);
         let (target, speed) = match self.shot {
             Some((goal, delay)) if delay <= 0.0 && self.plan.is_empty() => (goal, 7.0),
@@ -810,32 +819,48 @@ impl Pitch {
         }
     }
 
-    /// Anti-sobreposicao: discos do mesmo time a menos de [`GAP`] se afastam.
-    /// A distancia e medida em px do campo de referencia ([`ASPECT`]): 1% da
-    /// altura vale menos que 1% da largura.
+    /// Anti-sobreposicao: discos vivos do mesmo time a menos de [`GAP_PX`]
+    /// se afastam, medidos em px do campo desenhado ([`Pitch::set_view`]).
+    /// Repete ate nenhum par ficar perto: um passe so, um empurrao recriava
+    /// outro encontro com um terceiro disco; e o goleiro volta para a area a
+    /// cada passe, para a trava da area nao o jogar de novo sobre o zagueiro.
     fn separate(&mut self) {
-        let scale = Vec2::new(1.0, ASPECT);
-        for side in 0..2 {
-            let n = self.pos[side].len();
-            for a in 0..n {
-                for b in a + 1..n {
-                    let delta = (self.pos[side][b] - self.pos[side][a]) * scale;
-                    let dist = delta.length();
-                    if dist >= GAP {
-                        continue;
-                    }
-                    let away = if dist > 1e-3 { delta / dist } else { Vec2::Y };
-                    let push = away * (GAP - dist) * 0.5 / scale;
-                    // o portador manda: so o outro sai
-                    if (side, a) == self.carrier {
-                        self.pos[side][b] += push * 2.0;
-                    } else if (side, b) == self.carrier {
-                        self.pos[side][a] -= push * 2.0;
-                    } else {
-                        self.pos[side][a] -= push;
-                        self.pos[side][b] += push;
+        // % do campo para px da tela
+        let scale = self.view / 100.0;
+        for _ in 0..24 {
+            let mut worst = 0.0f32;
+            for side in 0..2 {
+                let alive: Vec<usize> = self.alive(side).collect();
+                for (k, &a) in alive.iter().enumerate() {
+                    for &b in &alive[k + 1..] {
+                        let delta = (self.pos[side][b] - self.pos[side][a]) * scale;
+                        let dist = delta.length();
+                        if dist >= GAP_PX {
+                            continue;
+                        }
+                        worst = worst.max(GAP_PX - dist);
+                        // empate exato: um para cada lado do corredor
+                        let away = if dist > 1e-3 { delta / dist } else { Vec2::Y };
+                        // um pouco alem da folga, para o passe seguinte fechar
+                        let push = away * (GAP_PX + 0.1 - dist) * 0.5 / scale;
+                        // o portador e o goleiro mandam: so o outro sai
+                        let fixed = |s: Slot| s == self.carrier || self.is_keeper(s);
+                        if fixed((side, a)) {
+                            self.pos[side][b] += push * 2.0;
+                        } else if fixed((side, b)) {
+                            self.pos[side][a] -= push * 2.0;
+                        } else {
+                            self.pos[side][a] -= push;
+                            self.pos[side][b] += push;
+                        }
                     }
                 }
+                for i in alive {
+                    self.pos[side][i] = self.keep_in_area((side, i), self.pos[side][i]);
+                }
+            }
+            if worst < 0.01 {
+                break;
             }
         }
     }
@@ -1454,10 +1479,82 @@ mod tests {
             }
             for (i, (sa, a)) in all.iter().enumerate() {
                 for (sb, b) in &all[i + 1..] {
-                    let px = ((*a - *b) * Vec2::new(1.0, ASPECT)).length() * 7.2;
+                    let px = ((*a - *b) * VIEW / 100.0).length();
                     assert!(
                         px >= 28.0,
                         "{id}: discos {sa}/{sb} a {px:.0} px em {a:?} {b:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// A menor distancia, em px do campo `view`, entre dois discos vivos do
+    /// mesmo time, com o par.
+    fn closest(p: &Pitch, view: Vec2) -> (f32, Slot, Slot) {
+        let mut best = (f32::MAX, (0, 0), (0, 0));
+        for side in 0..2 {
+            let alive: Vec<_> = p.alive(side).collect();
+            for (k, &a) in alive.iter().enumerate() {
+                for &b in &alive[k + 1..] {
+                    let d = ((p.pos[side][a] - p.pos[side][b]) * view / 100.0).length();
+                    if d < best.0 {
+                        best = (d, (side, a), (side, b));
+                    }
+                }
+            }
+        }
+        best
+    }
+
+    /// Uma partida inteira de lances sorteados (gols, chutes, escanteios,
+    /// faltas, laterais, impedimentos, defesas, cartoes e trocas), cada
+    /// quadro conferido: nenhum par do mesmo time se toca em movimento, no
+    /// campo de referencia nem nos campos menores do compacto e do celular.
+    #[test]
+    fn discos_do_mesmo_time_nunca_se_tocam_em_movimento() {
+        const KINDS: [&str; 9] = [
+            "golMarcado",
+            "chuteDado",
+            "escanteioConquistado",
+            "faltaCometida",
+            "lateralRevertido",
+            "impedimentoMarcado",
+            "defesaDificilFeita",
+            "desarmeFeito",
+            "penaltiMarcado",
+        ];
+        for view in [
+            Vec2::new(720.0, 410.0),
+            Vec2::new(560.0, 300.0),
+            Vec2::new(340.0, 200.0),
+        ] {
+            for seed in 0..6u32 {
+                let mut p = Pitch::new([team(100, &F433), team(200, &F442)], (6, 5));
+                p.set_view(view);
+                let mut r = seed.wrapping_mul(2_654_435_761).wrapping_add(1);
+                let mut roll = |n: u32| {
+                    r = r.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                    (r >> 16) % n
+                };
+                // 90 minutos a 1,5 s cada, a 30 quadros por segundo
+                let dt = 1.0 / 30.0;
+                for frame in 0..(135.0 / dt) as usize {
+                    if frame % 20 == 0 {
+                        let side = roll(2);
+                        let id = 100 * (side + 1) + roll(11);
+                        let other = 100 * (side + 1) + roll(11);
+                        let kind = KINDS[roll(KINDS.len() as u32) as usize];
+                        p.on_event(kind, Some(id), Some(other), false);
+                        if kind == "golMarcado" && roll(2) == 0 {
+                            p.kickoff(1 - side as usize);
+                        }
+                    }
+                    p.tick(dt, frame as f32 * dt, 0.8);
+                    let (d, a, b) = closest(&p, view);
+                    assert!(
+                        d >= GAP_PX - 0.05,
+                        "{view}: seed {seed}, quadro {frame}: {a:?} e {b:?} a {d:.1} px"
                     );
                 }
             }
