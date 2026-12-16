@@ -119,7 +119,10 @@ fn negotiation_accepts_within_the_margin_and_drops_greedy_asks() -> Result<(), C
     assert!(matches!(
         out[..],
         [Command::Gestao(ComandoGestao::Patrocinio {
-            acao: AcaoPatrocinio::RetirarOferta(Cota::Material),
+            acao: AcaoPatrocinio::RetirarOferta {
+                cota: Cota::Material,
+                ..
+            },
             ..
         })]
     ));
@@ -147,5 +150,115 @@ fn relegation_ends_the_contract_without_a_fine() -> Result<(), CoreError> {
             ..
         })
     )));
+    Ok(())
+}
+
+/// Abre a leva de ofertas da `cota` no clube 0 com prazo em `dias`.
+fn abrir_leva(w: &mut World, cota: Cota, dias: i32) -> Result<Vec<Termos>, CoreError> {
+    let leva = ofertas(w, 0, ClubId(0), cota);
+    let prazo = w.data.add_days(dias)?;
+    for &termos in &leva {
+        aplicar(
+            w,
+            ClubId(0),
+            AcaoPatrocinio::Ofertar(Oferta { termos, prazo }),
+        )?;
+    }
+    Ok(leva)
+}
+
+#[test]
+fn a_vacant_quota_gets_several_offers_led_by_the_quota_value() -> Result<(), CoreError> {
+    let mut w = mundo()?;
+    w.gestao
+        .financas
+        .insert(ClubId(0), financas::FinancasClube::novo(Money::ZERO));
+    let r = regras(&w);
+    let leva = abrir_leva(&mut w, Cota::Master, 15)?;
+    assert!((usize::from(r.ofertas.0)..=usize::from(r.ofertas.1)).contains(&leva.len()));
+    // a líder tem o valor da cota; as outras ficam até `variacao_bps` abaixo
+    let lider = termos(&w, 0, ClubId(0), Cota::Master);
+    assert_eq!(leva[0], lider);
+    let piso = lider.mensal.0 * (10_000 - i64::from(r.variacao_bps)) / 10_000;
+    assert!(
+        leva[1..]
+            .iter()
+            .all(|t| (piso..=lider.mensal.0).contains(&t.mensal.0))
+    );
+    let nomes: std::collections::BTreeSet<_> =
+        leva.iter().map(|t| nome_marca(t.cota, t.marca)).collect();
+    assert_eq!(nomes.len(), leva.len());
+    let p = do_clube(&w, ClubId(0));
+    assert_eq!(p.ofertas_da_cota(Cota::Master).count(), leva.len());
+    assert_eq!(p.oferta(Cota::Master).map(|o| o.termos), Some(lider));
+    Ok(())
+}
+
+#[test]
+fn the_board_signs_the_best_offer_when_the_deadline_passes() -> Result<(), CoreError> {
+    let mut w = mundo()?;
+    w.gestao
+        .financas
+        .insert(ClubId(0), financas::FinancasClube::novo(Money::ZERO));
+    let leva = abrir_leva(&mut w, Cota::Secundaria, 0)?;
+    // no dia do prazo ainda dá para responder
+    assert!(dia(&w).iter().all(|c| !matches!(
+        c,
+        Command::Gestao(ComandoGestao::Patrocinio {
+            acao: AcaoPatrocinio::Assinar(_),
+            ..
+        })
+    )));
+    w.data = w.data.add_days(1)?;
+    let out = dia(&w);
+    aplicar_tudo(&mut w, out)?;
+    let p = do_clube(&w, ClubId(0));
+    let c = p
+        .contrato(Cota::Secundaria)
+        .ok_or(CoreError::InvalidRange)?;
+    assert_eq!(c.termos, leva[0]);
+    assert_eq!(p.ofertas_da_cota(Cota::Secundaria).count(), 0);
+    Ok(())
+}
+
+#[test]
+fn refusing_one_offer_keeps_the_others_open() -> Result<(), CoreError> {
+    let mut w = mundo()?;
+    w.gestao
+        .financas
+        .insert(ClubId(0), financas::FinancasClube::novo(Money::ZERO));
+    let leva = abrir_leva(&mut w, Cota::Master, 15)?;
+    let r = regras(&w);
+    let mut out = Vec::new();
+    responder(
+        &w,
+        0,
+        &r,
+        ClubId(0),
+        Cota::Master,
+        RespostaPatrocinio::Recusar,
+        &mut out,
+    );
+    aplicar_tudo(&mut w, out)?;
+    let p = do_clube(&w, ClubId(0));
+    assert_eq!(p.ofertas_da_cota(Cota::Master).count(), leva.len() - 1);
+    assert!(p.contrato(Cota::Master).is_none());
+    // a resposta seguinte vale para a melhor das que ficaram
+    let resto: Vec<Oferta> = leva[1..]
+        .iter()
+        .map(|&termos| Oferta {
+            termos,
+            prazo: w.data,
+        })
+        .collect();
+    let segunda = melhor(resto.iter()).map(|o| o.termos.marca);
+    assert_eq!(p.oferta(Cota::Master).map(|o| o.termos.marca), segunda);
+    // a marca recusada não volta à cota na temporada
+    let recusada = nome_marca(Cota::Master, leva[0].marca);
+    assert!(
+        ofertas(&w, 0, ClubId(0), Cota::Master)
+            .iter()
+            .all(|t| nome_marca(t.cota, t.marca) != recusada)
+    );
     Ok(())
 }
