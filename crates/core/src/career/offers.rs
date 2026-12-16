@@ -9,12 +9,12 @@ use uaifoot_rules::{FaixaDivisao, OfertasRules, PlayStyle};
 
 use crate::SeedTree;
 use crate::rng::{Rng, Sampling};
+use crate::{BoardPressureState, Contract, ContractId, EmployerKind};
 use crate::{
     Club, ClubId, CoachId, Command, Controle, CoreError, Date, Delegacoes, Ficha, InboxItem,
     InboxItemId, InboxKind, InboxOption, InboxOptionId, InboxStatus, MatchId, ModoJogo, Money,
     NewEntity, Stage, System, SystemTag, Termos, TmpRef, World, delegacoes_do_dia,
 };
-use crate::{Contract, ContractId, EmployerKind};
 
 pub const OPCAO_ACEITAR: InboxOptionId = InboxOptionId(0);
 pub const OPCAO_NEGOCIAR: InboxOptionId = InboxOptionId(1);
@@ -722,6 +722,37 @@ pub fn renovacao_aberta(world: &World, coach: CoachId) -> bool {
     contrato_clube(world, coach).is_some_and(|(_, _, clube)| proposta_aberta(world, clube))
 }
 
+/// Decisao de 16/12/2026 (secao 5.0 de `Docs/pendencias.md`, item 9): os
+/// clubes com vaga real para o tecnico desempregado. Vaga real e clube sem
+/// tecnico (as [`super::candidatura::vagas_abertas`] de clube) ou com o
+/// tecnico ameacado: diretoria abaixo do `limiar_alerta` da confianca, ou ja
+/// em alerta ou ultimato (`career/confidence.rs`). Os demais clubes so fazem
+/// convite.
+pub fn clubes_com_vaga_real(world: &World) -> BTreeSet<ClubId> {
+    let limiar = world
+        .regras_carreira()
+        .map_or(0, |r| r.confianca.limiar_alerta);
+    let ameacados = world
+        .contratos
+        .iter()
+        .filter_map(|(_, c)| match c.employer {
+            EmployerKind::Clube(k)
+                if c.ativo(world.data)
+                    && (c.board_confidence < limiar
+                        || c.pressure != BoardPressureState::Normal) =>
+            {
+                Some(k)
+            }
+            _ => None,
+        });
+    super::candidatura::vagas_abertas(world)
+        .into_iter()
+        .filter(|v| matches!(v.cargo, EmployerKind::Clube(_)))
+        .map(|v| v.clube)
+        .chain(ameacados)
+        .collect()
+}
+
 fn nova_leva(
     world: &World,
     seed: u64,
@@ -740,6 +771,7 @@ fn nova_leva(
         .iter()
         .filter_map(|(_, i)| i.proposta.map(|p| p.clube))
         .collect();
+    let vagas_reais = clubes_com_vaga_real(world);
     let mut candidatos = Vec::new();
     for (id, clube) in world.clubes.iter() {
         if clube.selecao.is_some() || world.clubes_estrangeiros.contains(&id) {
@@ -787,6 +819,7 @@ fn nova_leva(
         let ruido = i64::from(sorteio.below(u32::from(r.ruido_escore) + 1)?);
         let pontos = escore(r, coach.reputacao, ficha, perfil, divisao, f, origem) + ruido;
         candidatos.push((
+            !vagas_reais.contains(&id),
             ja_ofertou.contains(&id),
             Reverse(pontos),
             sorteio.next_u32(),
@@ -795,7 +828,9 @@ fn nova_leva(
             f,
         ));
     }
-    candidatos.sort_by_key(|&(h, p, d, id, ..)| (h, p, d, id));
+    // vagas reais primeiro; os convites (clube com tecnico empregado) so
+    // completam a leva. Em cada grupo, o historico e depois o escore com ruido
+    candidatos.sort_by_key(|&(c, h, p, d, id, ..)| (c, h, p, d, id));
     let faixa_n = u32::from(r.propostas_max.saturating_sub(r.propostas_min)) + 1;
     let n = u32::from(r.propostas_min)
         + SeedTree::stream(
@@ -808,7 +843,8 @@ fn nova_leva(
         )
         .below(faixa_n)?;
     let mut comandos = Vec::new();
-    for (tmp, (_, _, _, clube, divisao, f)) in (0..).zip(candidatos.into_iter().take(n as usize)) {
+    for (tmp, (_, _, _, _, clube, divisao, f)) in (0..).zip(candidatos.into_iter().take(n as usize))
+    {
         let faixa_d = u32::from(r.duracao_max.saturating_sub(r.duracao_min)) + 1;
         let duracao = r.duracao_min
             + u8::try_from(

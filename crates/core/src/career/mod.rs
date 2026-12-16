@@ -25,10 +25,10 @@ pub use metas::{
 };
 pub use offers::{
     Career, Contraoferta, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Proposta,
-    ResignResult, comandos_carreira, contraproposta, data_fim, divisao_do_clube, faixa,
-    multa_de_demissao, opcoes_da_proposta, remuneracao_anual, renovacao_aberta,
-    request_contract_renewal, request_resignation, resignation, salario_de, termos_de,
-    validar_vinculo,
+    ResignResult, clubes_com_vaga_real, comandos_carreira, contraproposta, data_fim,
+    divisao_do_clube, faixa, multa_de_demissao, opcoes_da_proposta, remuneracao_anual,
+    renovacao_aberta, request_contract_renewal, request_resignation, resignation, salario_de,
+    termos_de, validar_vinculo,
 };
 pub use painel::{
     AmostraConfianca, CarreiraUsuario, ComandoCarreira, PedidoCarreira, confianca_ha_uma_semana,
