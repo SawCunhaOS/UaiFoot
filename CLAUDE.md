@@ -33,6 +33,7 @@ cargo deny check        # install: cargo install cargo-deny --version 0.22.2 --l
 
 - Subagents run in git worktrees under `.claude/worktrees/agent-<id>` (branch `worktree-agent-<id>`). Each has its own `target/` and `game/target/` (10-15 GB each), so they are never left behind.
 - A worktree may be created from a stale `main`: check its base first and rebase onto the working branch before coding.
+- Every subagent loads the skills for its area (Skill tool) before coding: `rust-best-practices` and `rust-testing` for Rust in `crates/`; `bevy-ecs` for anything in `game/`; `game-ui-ux` for screens, HUD, menus and focus navigation. This file and `Docs/prototipo-telas/` win over a skill when they disagree. A prompt that dispatches a subagent names these skills.
 - Merge a finished worktree with `git merge --no-ff`. Until the release (Epic 9, the real `1.0.0` format), a merge that changes the save format bumps `FORMAT_VERSION` once and regenerates the golden saves (`UAIFOOT_GERAR_DOURADO=1`, with the old files removed), with no migration step; not once per story.
 - After the merge passes `./scripts/gates.sh` and is committed, remove the worktree (`git worktree remove`) and its branch (`git branch -d`). Remove only branches already merged and worktrees with no pending changes.
 - Packs derived from Brasfoot data stay outside the repository (e.g. `~/Downloads/Brasfoot/uaipacks/`); `target/` holds only throwaway builds.
