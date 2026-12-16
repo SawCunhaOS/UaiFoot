@@ -381,6 +381,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 59 (frente P2, regras de posicao e tatica): `PlayerRulesDef`
+/// ganha `compatibilidade` e `perda_emergencia_bps`; `TaticaEmJogo` ganha
+/// `encaixe`, `estilos`, `posturas`, `postura` e `postura_base`; variante nova
+/// `Resposta::SubstituirEm`. O dourado e o hash da sessao com virada foram
+/// regenerados de proposito.
+///
 /// Versao 58 (frente R2, story 10.10): `regen_inicio_pct` vira
 /// `regen_inicio_abaixo` (mesmo `u8`, outro significado: pontos abaixo do
 /// potencial) e jogar faz o atleta evoluir ate a aposentadoria; a frente M2
