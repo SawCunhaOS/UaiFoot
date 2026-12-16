@@ -98,12 +98,13 @@ pub use living_world::{
 pub use match_sim::{
     AdjudicationResult, Arbitro, Atuacao, ComandoAoVivo, DISTANCIA_CAMISAS, DiaAberto, EmCampo,
     JogoAoVivo, LimiteTrocas, Lineup, MatchInput, MatchPause, MatchPhase, MatchResult, MatchState,
-    MatchStepUntil, PlayCall, PlayTruth, PlayerMatchRating, Prelecao, RatingBreakdownItem,
-    RatingItemKind, Reacao, Reserva, SACRIFICIO_PERDA_BPS, Shootout, ShootoutKickOutcome,
-    ShootoutKickRecord, Sumula, Team, TeamOutcome, TiebreakMode, Usuario, VarAtivo, VarReviewMode,
-    adjudicate_play, apto, assign_man_of_the_match, camisa_distinta, camisas_do_clube,
-    compute_match_ratings, compute_match_ratings_for_result, compute_match_ratings_from_state,
-    compute_player_rating, cor_da_camisa, pode_substituir, simular, step_minute, team_outcome,
+    MatchStepUntil, OpcaoExpulsao, PlayCall, PlayTruth, PlayerMatchRating, Prelecao,
+    RatingBreakdownItem, RatingItemKind, Reacao, Reorganizacao, Reserva, SACRIFICIO_PERDA_BPS,
+    Shootout, ShootoutKickOutcome, ShootoutKickRecord, Sumula, Team, TeamOutcome, TiebreakMode,
+    Usuario, VarAtivo, VarReviewMode, adjudicate_play, apto, assign_man_of_the_match, bola_parada,
+    camisa_distinta, camisas_do_clube, compute_match_ratings, compute_match_ratings_for_result,
+    compute_match_ratings_from_state, compute_player_rating, cor_da_camisa, pode_substituir,
+    reorganizar_na_expulsao, simular, step_minute, team_outcome,
 };
 pub use mercado::{Assunto, ComandoMercado, ContratoJogador, EventoMercado, Mercado, MercadoDia};
 pub use names::{NameId, NameTable};

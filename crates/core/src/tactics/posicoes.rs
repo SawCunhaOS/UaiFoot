@@ -729,6 +729,14 @@ pub fn validar_troca(
     ) else {
         return out;
     };
+    // sem goleiro em campo (expulso), o goleiro que entra vai para o gol, como
+    // em `MatchState::substituir`
+    let sem_goleiro = !time.jogadores.iter().any(|j| j.posicao == Position::Gol);
+    let vaga = if sem_goleiro && eh_goleiro(p) {
+        Position::Gol
+    } else {
+        vaga
+    };
     let banco = || {
         time.banco
             .iter()
