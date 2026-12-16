@@ -559,6 +559,48 @@ pub struct ClubPngs {
     pub camisas: Vec<Vec<u8>>,
 }
 
+/// Teto de um PNG lido do pack (entrada nao confiavel); os do Brasfoot tem
+/// de 3 a 12 KB.
+const MAX_PNG_BYTES: u64 = 4 * 1024 * 1024;
+
+/// Fase 0d: os PNGs do pack de um save, lidos um clube por vez do
+/// `.uaipack` instalado (veja [`Career::pack_pngs`]).
+pub struct PackPngs {
+    pack: String,
+    indice: uaifoot_engine::PackIndex,
+    /// Nome do clube -> `origem` (o id textual dos caminhos `assets/`).
+    slugs: std::collections::BTreeMap<String, String>,
+}
+
+impl PackPngs {
+    /// O clube tem escudo ou camisa no pack.
+    pub fn tem(&self, nome: &str) -> bool {
+        self.slugs.contains_key(nome)
+    }
+
+    /// Le do disco (ou do IndexedDB) so os PNGs do clube.
+    pub fn ler(&self, nome: &str) -> ClubPngs {
+        let Some(s) = self.slugs.get(nome) else {
+            return ClubPngs::default();
+        };
+        let png = |path: String| {
+            let &(pos, len) = self.indice.get(&path)?;
+            if len > MAX_PNG_BYTES {
+                return None;
+            }
+            let mut buf = vec![0; usize::try_from(len).ok()?];
+            store().read_at(&self.pack, pos, &mut buf).ok()?;
+            Some(buf)
+        };
+        ClubPngs {
+            escudo: png(format!("assets/escudos/{s}.png")),
+            camisas: (1..=3)
+                .filter_map(|n| png(format!("assets/camisas/{s}-{n}.png")))
+                .collect(),
+        }
+    }
+}
+
 /// Valida o `.uaipack` (entrada nao confiavel) e o guarda; devolve o nome.
 pub fn install_pack(bytes: &[u8]) -> Res<String> {
     let id = uaifoot_engine::validate_pack(bytes).map_err(err)?.pack_id;
@@ -568,17 +610,55 @@ pub fn install_pack(bytes: &[u8]) -> Res<String> {
 }
 
 /// Story 17.3: o `data-builder` que converte a base do Brasfoot. Ordem:
-/// `UAIFOOT_DATA_BUILDER`, ao lado do executavel do jogo, no `PATH`.
+/// `UAIFOOT_DATA_BUILDER`, ao lado do executavel do jogo, o build do
+/// workspace do motor (`target/release` ou `target/debug` do repositorio), no
+/// `PATH`. O do repositorio vale para o jogo rodado com `cargo run`: ele mora
+/// em `game/target/`, e o `data-builder` no `target/` da raiz (era o "nao
+/// achei o data-builder" de 16/12/2026).
 #[cfg(not(target_arch = "wasm32"))]
 fn data_builder_exe() -> std::path::PathBuf {
     let name = format!("data-builder{}", std::env::consts::EXE_SUFFIX);
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../target");
     std::env::var_os("UAIFOOT_DATA_BUILDER")
         .map(std::path::PathBuf::from)
         .or_else(|| {
             let irmao = std::env::current_exe().ok()?.parent()?.join(&name);
-            irmao.is_file().then_some(irmao)
+            let candidatos = [
+                irmao,
+                repo.join("release").join(&name),
+                repo.join("debug").join(&name),
+            ];
+            candidatos.into_iter().find(|c| c.is_file())
         })
         .unwrap_or_else(|| name.into())
+}
+
+/// O caminho digitado como o usuario cola: sem aspas em volta e com `~/`
+/// no lugar da pasta pessoal.
+#[cfg(not(target_arch = "wasm32"))]
+fn caminho_digitado(dir: &std::path::Path) -> std::path::PathBuf {
+    let s = dir.to_string_lossy();
+    let s = s.trim().trim_matches(|c| c == '"' || c == '\'');
+    match (s.strip_prefix("~/"), std::env::var_os("HOME")) {
+        (Some(resto), Some(home)) => std::path::Path::new(&home).join(resto),
+        _ => s.into(),
+    }
+}
+
+/// A pasta da base: a dada, ou a unica subpasta dela com `teams/` (o campo
+/// vem com `~/Downloads/Brasfoot`, e a base costuma estar numa subpasta).
+#[cfg(not(target_arch = "wasm32"))]
+fn pasta_da_base(dir: &std::path::Path) -> Option<std::path::PathBuf> {
+    if dir.join("teams").is_dir() {
+        return Some(dir.to_owned());
+    }
+    let mut achadas = std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.join("teams").is_dir());
+    let unica = achadas.next()?;
+    achadas.next().is_none().then_some(unica)
 }
 
 /// Story 17.3: converte a pasta do Brasfoot (so lida) num `.uaipack`, valida
@@ -597,6 +677,7 @@ fn import_brasfoot_com(
     dir: &std::path::Path,
     todos: bool,
 ) -> Res<(String, String)> {
+    let dir = &caminho_digitado(dir);
     // um .uaipack ja convertido (ex.: por `data-builder brasfoot`) so e
     // validado e instalado, sem passar pelo importador
     if dir.is_file() && dir.extension().is_some_and(|e| e == "uaipack") {
@@ -607,18 +688,18 @@ fn import_brasfoot_com(
         let name = install_pack(&std::fs::read(dir).map_err(err)?)?;
         return Ok((trf!("Importado(s): {}", &name), name));
     }
-    if !dir.join("teams").is_dir() {
+    let Some(dir) = pasta_da_base(dir) else {
         return Err(trf!(
-            "{} não parece a base do Brasfoot: falta a pasta teams/ (e conf_ligas_nacionais/).",
+            "{} não parece a base do Brasfoot: escolha a pasta com teams/ (e conf_ligas_nacionais/) ou um arquivo .uaipack.",
             dir.display()
         ));
-    }
+    };
     let tmp = data_dir().join("brasfoot-importando.uaipack");
     std::fs::create_dir_all(data_dir()).map_err(err)?;
     let mut cmd = std::process::Command::new(exe);
     cmd.arg("brasfoot")
         .arg("--input")
-        .arg(dir)
+        .arg(&dir)
         .arg("--output")
         .arg(&tmp);
     if !todos {
@@ -626,7 +707,8 @@ fn import_brasfoot_com(
     }
     let out = cmd.output().map_err(|e| {
         trf!(
-            "não achei o data-builder ({}); defina UAIFOOT_DATA_BUILDER",
+            "não achei o data-builder ({}: {}). Compile com `cargo build --release -p data-builder` ou defina UAIFOOT_DATA_BUILDER.",
+            exe.display(),
             e
         )
     })?;
@@ -832,36 +914,55 @@ impl Career {
             .map_err(err)
     }
 
-    /// Story 17.1: os PNGs do pack do save, pelo nome do clube. Vazio se o
-    /// pack nao esta instalado (o de exemplo nao traz PNG).
-    pub fn pack_pngs(&self) -> std::collections::BTreeMap<String, ClubPngs> {
-        let mut out = std::collections::BTreeMap::new();
-        let id = &self.session.sim_state().opcoes_fixas.pack_id;
-        let Some(files) = store()
-            .read(&pack_file(id), uaifoot_engine::MAX_PACK_BYTES)
-            .ok()
-            .and_then(|b| uaifoot_engine::unpack_pack(&b).ok())
-        else {
-            return out;
-        };
+    /// Fase 0d: de onde vem os PNGs do pack do save, sem ler o pack: o
+    /// indice dos cabecalhos e o clube de cada nome que tem PNG. `None` se o
+    /// pack nao esta instalado ou nao traz PNG (o de exemplo nao traz).
+    pub fn pack_pngs(&self) -> Option<PackPngs> {
+        let pack = pack_file(&self.session.sim_state().opcoes_fixas.pack_id);
+        let store = store();
+        let len = store.len(&pack).ok()?;
+        // le em janelas de 64 KB: cada leitura abre o arquivo, e os cabecalhos
+        // de PNGs pequenos caem varios na mesma janela (50 mil entradas no
+        // pack full: ~200 ms lendo um cabecalho por vez)
+        let mut janela = (0u64, Vec::new());
+        let indice = uaifoot_engine::index_pack(len, |pos, bloco| {
+            let dentro = |j: &(u64, Vec<u8>)| {
+                let fim = pos + bloco.len() as u64;
+                pos >= j.0 && fim <= j.0 + j.1.len() as u64
+            };
+            if !dentro(&janela) {
+                let n = (len - pos).min(64 * 1024) as usize;
+                janela = (pos, vec![0; n]);
+                if store.read_at(&pack, pos, &mut janela.1).is_err() {
+                    return false;
+                }
+            }
+            let ini = (pos - janela.0) as usize;
+            janela.1.get(ini..ini + bloco.len()).is_some_and(|s| {
+                bloco.copy_from_slice(s);
+                true
+            })
+        })
+        .ok()?;
         let w = &self.session.sim_state().world;
+        let mut slugs = std::collections::BTreeMap::new();
         for (_, c) in w.clubes.iter() {
             let (Some(slug), Ok(nome)) = (&c.origem, w.nomes.get(c.nome)) else {
                 continue;
             };
             let s = slug.as_str();
-            let png = |path: String| files.get(&path).cloned();
-            let pngs = ClubPngs {
-                escudo: png(format!("assets/escudos/{s}.png")),
-                camisas: (1..=3)
-                    .filter_map(|n| png(format!("assets/camisas/{s}-{n}.png")))
-                    .collect(),
-            };
-            if pngs.escudo.is_some() || !pngs.camisas.is_empty() {
-                out.insert(nome.to_owned(), pngs);
+            let tem = |p: String| indice.contains_key(&p);
+            if tem(format!("assets/escudos/{s}.png")) || tem(format!("assets/camisas/{s}-1.png")) {
+                // ponytail: homonimos dividem o PNG (o primeiro fica); chavear
+                // por id se um pack real tiver clubes de mesmo nome
+                slugs.entry(nome.to_owned()).or_insert_with(|| s.to_owned());
             }
         }
-        out
+        (!slugs.is_empty()).then_some(PackPngs {
+            pack,
+            indice,
+            slugs,
+        })
     }
 
     pub fn home(&self) -> HomeView {
@@ -1740,6 +1841,188 @@ mod tests {
 mod side_tests {
     use super::*;
 
+    /// Pico de RSS do processo em MB desde o ultimo [`zera_pico`] (Linux).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn pico_mb() -> u64 {
+        std::fs::read_to_string("/proc/self/status")
+            .ok()
+            .and_then(|s| {
+                s.lines()
+                    .find_map(|l| l.strip_prefix("VmHWM:"))
+                    .and_then(|v| v.trim().trim_end_matches("kB").trim().parse::<u64>().ok())
+            })
+            .map_or(0, |kb| kb / 1024)
+    }
+
+    /// Zera o pico de RSS (`clear_refs` = 5), para medir cada etapa.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn zera_pico() {
+        let _ = std::fs::write("/proc/self/clear_refs", "5");
+    }
+
+    /// Roda `f`, imprime o tempo e o pico de RSS da etapa.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[allow(clippy::print_stderr)]
+    fn etapa<T>(nome: &str, f: impl FnOnce() -> T) -> T {
+        zera_pico();
+        let t = std::time::Instant::now();
+        let r = f();
+        eprintln!(
+            "[medida] {nome}: {} ms, pico {} MB",
+            t.elapsed().as_millis(),
+            pico_mb()
+        );
+        r
+    }
+
+    /// O que uma tela cheia pede: o indice e os PNGs decodificados de 40
+    /// clubes (a tela le so os clubes que aparecem, `imagens.rs`). Devolve quantas
+    /// imagens decodificou.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn pngs_de_uma_tela(c: &Career) -> usize {
+        let Some(pngs) = c.pack_pngs() else { return 0 };
+        let w = &c.session.sim_state().world;
+        w.clubes
+            .iter()
+            .filter_map(|(_, cl)| w.nomes.get(cl.nome).ok())
+            .filter(|n| pngs.tem(n))
+            .take(40)
+            .map(|n| pngs.ler(n))
+            .flat_map(|p| p.escudo.into_iter().chain(p.camisas))
+            .filter_map(|b| crate::decode_png(&b))
+            .count()
+    }
+
+    /// Abrir um save de pack real num processo novo (fase 0d): copia o pack
+    /// e o save de `UAIFOOT_SAVE_REAL` para a pasta de saves do teste, abre o
+    /// save e le os PNGs de uma tela, como o `imagens.rs`. Mede tempo e o pico do
+    /// processo inteiro.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    #[ignore = "packs reais fora do repo"]
+    #[allow(clippy::print_stderr)]
+    fn abrir_save_real() -> Res<()> {
+        let dir = std::env::var_os("UAIFOOT_SAVE_REAL").ok_or("defina UAIFOOT_SAVE_REAL")?;
+        let (mut slot, mut copiados) = (None, Vec::new());
+        std::fs::create_dir_all(data_dir()).map_err(err)?;
+        for e in std::fs::read_dir(dir).map_err(err)?.filter_map(Result::ok) {
+            let nome = e.file_name().to_string_lossy().into_owned();
+            if let Some(s) = nome.strip_suffix(".uaifoot") {
+                slot = Some(s.to_owned());
+            }
+            if e.path().is_file() {
+                std::fs::copy(e.path(), data_dir().join(&nome)).map_err(err)?;
+                copiados.push(nome);
+            }
+        }
+        let antes = pico_mb();
+        let t = std::time::Instant::now();
+        let c = Career::load(&slot.ok_or("sem .uaifoot")?)?;
+        let n = pngs_de_uma_tela(&c);
+        eprintln!(
+            "[medida] abrir o save + PNGs: {} ms, {n} imagens, pico {} MB (antes {antes} MB)",
+            t.elapsed().as_millis(),
+            pico_mb()
+        );
+        // o /tmp costuma ser tmpfs (RAM): as copias nao ficam para tras
+        for nome in copiados {
+            let _ = std::fs::remove_file(data_dir().join(nome));
+        }
+        Ok(())
+    }
+
+    /// Validacao das importacoes com os packs reais (`Docs/pendencias.md`,
+    /// secao 3), pelo mesmo caminho do jogo: "Importar do Brasfoot" com o
+    /// `.uaipack`, "Importar .uaipack" por `troca/`, o assistente (lista,
+    /// `load_pack`, reputacao), `new_with`, salvar, abrir o save, os PNGs e
+    /// alguns dias. `UAIFOOT_PACK_REAL` escolhe o pack; com `UAIFOOT_BASE_AP`
+    /// (pasta da base) e `UAIFOOT_DATA_BUILDER`, converte a base antes.
+    /// Rodar com `--test-threads=1` para o pico ser so desta etapa.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    #[ignore = "packs reais fora do repo"]
+    fn importacao_real_vira_jogo() -> Res<()> {
+        use std::path::PathBuf;
+        let exe = data_builder_exe();
+        let pack = match std::env::var_os("UAIFOOT_BASE_AP") {
+            Some(base) => {
+                let todos = std::env::var_os("UAIFOOT_BASE_TODOS").is_some();
+                let (msg, nome) = etapa("data-builder da base AP", || {
+                    import_brasfoot_com(&exe, std::path::Path::new(&base), todos)
+                })?;
+                assert!(msg.contains("Importado"), "{msg}");
+                data_dir().join(nome)
+            }
+            None => PathBuf::from(
+                std::env::var_os("UAIFOOT_PACK_REAL").ok_or("defina UAIFOOT_PACK_REAL")?,
+            ),
+        };
+        // rota 1: "Importar do Brasfoot" com o .uaipack
+        let (_, nome) = etapa("importar do Brasfoot (.uaipack)", || {
+            import_brasfoot_com(&exe, &pack, false)
+        })?;
+        // rota 2: "Importar .uaipack" (Saves), lendo de troca/
+        std::fs::create_dir_all(exchange_dir()).map_err(err)?;
+        std::fs::copy(&pack, exchange_dir().join("real.uaipack")).map_err(err)?;
+        let (ok, bad) = etapa("importar .uaipack (troca/)", import_saves)?.ok_or("sem retorno")?;
+        assert!(bad.is_empty(), "{bad:?}");
+        assert_eq!(ok, std::slice::from_ref(&nome));
+
+        // o assistente: lista, escolhe o pack e monta a ficha
+        let mut w = crate::Wizard::new();
+        w.pack_idx = w
+            .packs
+            .iter()
+            .position(|p| *p == nome)
+            .ok_or("pack fora da lista")?;
+        etapa("assistente: load_pack", || w.load_pack())?;
+        w.name = "importacao_real_vira_jogo".into();
+        w.attrs = [5; 6];
+        assert!(w.reputation().is_some(), "reputacao sem previa");
+        let (bytes, id) = w.pack.take().ok_or("sem pack")?;
+        let mut c = etapa("novo jogo (new_with)", || {
+            Career::new_with(
+                &bytes,
+                &id,
+                5,
+                w.ficha(),
+                uaifoot_engine::DifficultyPreset::Classico,
+                false,
+                &[],
+                &w.recorte(),
+            )
+        })?;
+        drop(bytes);
+        etapa("salvar", || c.save())?;
+        let slot = c.slot.clone();
+        drop(c);
+        let mut c = etapa("abrir o save", || Career::load(&slot))?;
+        etapa("PNGs do pack (indice + 40 clubes)", || pngs_de_uma_tela(&c));
+        etapa("5 dias", || -> Res<()> {
+            for _ in 0..5 {
+                match c.advance_day()? {
+                    Stop::Offers => {
+                        let oferta = c.offers().offers[0].item_id;
+                        c.accept_offer(oferta)?;
+                    }
+                    Stop::Blocked => {
+                        for i in c.blocking() {
+                            let a = i.actions.iter().find(|a| a.is_default).ok_or("padrão")?;
+                            c.respond(i.item_id, a.action_id)?;
+                        }
+                    }
+                    Stop::PreMatch => while c.play_minute()?.0 != Live::Finished {},
+                    _ => {}
+                }
+            }
+            Ok(())
+        })?;
+        c.save()?;
+        // o /tmp costuma ser tmpfs (RAM): o pack real nao fica para tras
+        let _ = std::fs::remove_file(data_dir().join(&nome));
+        Ok(())
+    }
+
     /// Story 17.5: a base sintética do Brasfoot (`tests/fixtures/brasfoot-mini`,
     /// a mesma que `write_base` de `crates/data-builder/tests/brasfoot_fixtures.rs`
     /// gera) vira pack pelo `data-builder`, é editada no editor, exportada e
@@ -1778,6 +2061,15 @@ mod side_tests {
         assert!(
             matches!(import_brasfoot_com(&exe, root, false), Err(e) if e.contains("não parece a base do Brasfoot"))
         );
+        // a pasta de cima (o campo vem com ~/Downloads/Brasfoot) acha a base
+        // na subpasta; aspas e `~/` de um caminho colado saem
+        let fixtures = base.parent().ok_or("sem pasta de cima")?;
+        assert_eq!(
+            pasta_da_base(fixtures),
+            Some(fixtures.join("brasfoot-mini"))
+        );
+        let colado = format!("'{}'", base.display());
+        assert_eq!(caminho_digitado(Path::new(&colado)), base);
         let (msg, nome) = import_brasfoot_com(&exe, &base, false)?;
         assert!(msg.contains("5 arquivo(s) ignorado(s)"), "{msg}");
         assert!(installed_packs().contains(&nome));
@@ -1811,10 +2103,23 @@ mod side_tests {
             &[],
             &uaifoot_engine::Recorte::default(),
         )?;
-        let pngs = c.pack_pngs();
-        let editado = pngs.get("Editado FC").ok_or("escudo do clube editado")?;
+        let pngs = c.pack_pngs().ok_or("sem PNGs no pack")?;
+        assert!(pngs.tem("Editado FC"));
+        let editado = pngs.ler("Editado FC");
         // sem PNG na base, o importador gera o escudo e as camisas 1 e 2
         assert!(editado.escudo.is_some() && editado.camisas.len() == 2);
+        // fase 0d: a tela pede, o PNG chega no redesenho seguinte e sai ao
+        // trocar para uma tela sem ele
+        let mut imgs = crate::imagens::Imagens::default();
+        let mut assets = bevy::asset::Assets::<bevy::image::Image>::default();
+        imgs.preparar(Some(&c));
+        assert!(imgs.escudo("Editado FC").is_none());
+        assert!(imgs.carregar(&mut assets, crate::Screen::Hub));
+        assert!(imgs.escudo("Editado FC").is_some());
+        assert_eq!(imgs.camisas("Editado FC").len(), 2);
+        assert!(!imgs.carregar(&mut assets, crate::Screen::Hub));
+        assert!(!imgs.carregar(&mut assets, crate::Screen::Squad));
+        assert!(imgs.escudo("Editado FC").is_none());
         // aceita a primeira proposta e joga a primeira partida inteira
         let mut jogou = false;
         for _ in 0..120 {

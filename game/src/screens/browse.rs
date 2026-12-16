@@ -394,14 +394,14 @@ pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
         p.spawn(row(14)).with_children(|p| {
             crate::ui::crest(p, f, &r.name, &v.colors, 52.0);
             // story 17.1: as camisas do pack, quando ele traz PNG
-            for img in f.camisas.get(&r.name).into_iter().flatten() {
+            for img in f.imagens.camisas(&r.name) {
                 p.spawn((
                     Node {
                         width: px(40),
                         height: px(40),
                         ..default()
                     },
-                    ImageNode::new(img.clone()),
+                    ImageNode::new(img),
                 ));
             }
             p.spawn(super::col_node(2)).with_children(|p| {

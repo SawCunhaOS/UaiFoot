@@ -4,6 +4,7 @@
 //! ponytail: sem o campo `prefix` do ustar, entao caminhos vao ate 100 bytes;
 //! implementar se algum asset precisar de mais.
 
+use std::collections::BTreeMap;
 use std::ops::Range;
 
 use crate::{Files, PackError};
@@ -79,33 +80,20 @@ pub fn read(bytes: &[u8], limit: u64) -> Result<Files, PackError> {
             .get(at..)
             .and_then(|tail| tail.split_first_chunk::<BLOCK>())
             .ok_or_else(|| bad("arquivo truncado"))?;
-        if header.iter().all(|&b| b == 0) {
+        let Some((name, size)) = entry(header, at)? else {
             // fim: pelo menos mais um bloco, e so zeros
             return if rest.len() >= BLOCK && rest.iter().all(|&b| b == 0) {
                 Ok(files)
             } else {
                 Err(bad("marcador de fim invalido"))
             };
-        }
-        if &header[MAGIC] != b"ustar\0" {
-            return Err(bad("cabecalho nao e ustar"));
-        }
-        if octal(&header[CHECKSUM]) != Some(checksum(header)) {
-            return Err(bad("checksum do cabecalho nao confere"));
-        }
-        if !matches!(header[TYPE], b'0' | 0) || header[PREFIX].iter().any(|&b| b != 0) {
-            return Err(bad("so arquivos regulares de caminho curto sao aceitos"));
-        }
-        let name = header[NAME].split(|&b| b == 0).next().unwrap_or_default();
-        let name = std::str::from_utf8(name).map_err(|_| bad("caminho nao e UTF-8"))?;
-        check_path(name)?;
+        };
         if files
             .last_key_value()
             .is_some_and(|(last, _)| **last >= *name)
         {
             return Err(bad("entradas repetidas ou fora de ordem"));
         }
-        let size = octal(&header[SIZE]).ok_or_else(|| bad("tamanho invalido"))?;
         if size > limit {
             return Err(too_large(limit));
         }
@@ -113,6 +101,66 @@ pub fn read(bytes: &[u8], limit: u64) -> Result<Files, PackError> {
         let content = rest.get(..size).ok_or_else(|| bad("conteudo truncado"))?;
         files.insert(name.to_owned(), content.to_vec());
         at += BLOCK + size.next_multiple_of(BLOCK);
+    }
+}
+
+/// O cabecalho em `at`: `None` no bloco de zeros do fim, senao o caminho
+/// (ja conferido) e o tamanho do conteudo.
+fn entry(header: &[u8; BLOCK], at: usize) -> Result<Option<(&str, u64)>, PackError> {
+    let bad = |motivo| PackError::Archive {
+        posicao: at,
+        motivo,
+    };
+    if header.iter().all(|&b| b == 0) {
+        return Ok(None);
+    }
+    if &header[MAGIC] != b"ustar\0" {
+        return Err(bad("cabecalho nao e ustar"));
+    }
+    if octal(&header[CHECKSUM]) != Some(checksum(header)) {
+        return Err(bad("checksum do cabecalho nao confere"));
+    }
+    if !matches!(header[TYPE], b'0' | 0) || header[PREFIX].iter().any(|&b| b != 0) {
+        return Err(bad("so arquivos regulares de caminho curto sao aceitos"));
+    }
+    let name = header[NAME].split(|&b| b == 0).next().unwrap_or_default();
+    let name = std::str::from_utf8(name).map_err(|_| bad("caminho nao e UTF-8"))?;
+    check_path(name)?;
+    let size = octal(&header[SIZE]).ok_or_else(|| bad("tamanho invalido"))?;
+    Ok(Some((name, size)))
+}
+
+/// Caminho -> (posicao do conteudo no `.uaipack`, tamanho em bytes).
+pub type Indice = BTreeMap<String, (u64, u64)>;
+
+/// Monta o [`Indice`] lendo so os cabecalhos de 512 bytes, sem carregar o
+/// conteudo: o jogo le cada PNG sob demanda (fase 0d), em vez de desempacotar
+/// o pack inteiro (367 MB no `brasfoot-full-assets`). `len` e o tamanho do
+/// arquivo; `ler(pos, bloco)` preenche o bloco a partir de `pos` e devolve
+/// `false` se nao conseguiu. Para no bloco de zeros do fim; um conteudo que
+/// passa do fim do arquivo e recusado.
+pub fn index(
+    len: u64,
+    mut ler: impl FnMut(u64, &mut [u8; BLOCK]) -> bool,
+) -> Result<Indice, PackError> {
+    let mut indice = Indice::new();
+    let mut at = 0u64;
+    let mut header = [0; BLOCK];
+    loop {
+        let posicao = usize::try_from(at).unwrap_or(usize::MAX);
+        let bad = |motivo| PackError::Archive { posicao, motivo };
+        if at + BLOCK as u64 > len || !ler(at, &mut header) {
+            return Err(bad("arquivo truncado"));
+        }
+        let Some((name, size)) = entry(&header, posicao)? else {
+            return Ok(indice);
+        };
+        let inicio = at + BLOCK as u64;
+        if size > len.saturating_sub(inicio) {
+            return Err(bad("conteudo truncado"));
+        }
+        indice.insert(name.to_owned(), (inicio, size));
+        at = inicio + size.next_multiple_of(BLOCK as u64);
     }
 }
 
@@ -145,4 +193,42 @@ fn octal(field: &[u8]) -> Option<u64> {
         b'0'..=b'7' => n.checked_mul(8)?.checked_add(u64::from(b - b'0')),
         _ => None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// O indice aponta para o mesmo conteudo que o `read` desempacota, e um
+    /// arquivo cortado e recusado.
+    #[test]
+    fn indice_aponta_para_o_conteudo() -> Result<(), PackError> {
+        let mut files = Files::new();
+        files.insert("a.json".into(), b"{}".to_vec());
+        files.insert("assets/escudos/x.png".into(), vec![7; 700]);
+        let bytes = write(&files)?;
+        let ler = |b: &[u8]| {
+            let b = b.to_vec();
+            move |pos: u64, bloco: &mut [u8; BLOCK]| {
+                let pos = pos as usize;
+                b.get(pos..pos + BLOCK)
+                    .map(|s| bloco.copy_from_slice(s))
+                    .is_some()
+            }
+        };
+        let indice = index(bytes.len() as u64, ler(&bytes))?;
+        assert_eq!(indice.len(), 2);
+        for (path, &(pos, len)) in &indice {
+            assert_eq!(&bytes[pos as usize..(pos + len) as usize], &files[path][..]);
+        }
+        let cortado = &bytes[..BLOCK * 3 + 100];
+        assert!(matches!(
+            index(cortado.len() as u64, ler(cortado)),
+            Err(PackError::Archive {
+                motivo: "conteudo truncado",
+                ..
+            })
+        ));
+        Ok(())
+    }
 }

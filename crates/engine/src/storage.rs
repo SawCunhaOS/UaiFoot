@@ -23,6 +23,28 @@ pub trait Storage {
     fn exists(&self, name: &str) -> bool {
         self.list().iter().any(|(n, _)| n == name)
     }
+
+    /// Tamanho em bytes, sem ler o conteudo (o padrao le tudo).
+    fn len(&self, name: &str) -> io::Result<u64> {
+        Ok(self.read(name, u64::MAX)?.len() as u64)
+    }
+
+    /// Preenche `buf` a partir do byte `pos`: os PNGs do pack sob demanda
+    /// (fase 0d), sem ler o pack inteiro. O padrao le tudo e recorta; o
+    /// disco e o IndexedDB leem so o pedaco.
+    fn read_at(&self, name: &str, pos: u64, buf: &mut [u8]) -> io::Result<()> {
+        let all = self.read(name, u64::MAX)?;
+        buf.copy_from_slice(slice_at(&all, pos, buf.len())?);
+        Ok(())
+    }
+}
+
+/// `bytes[pos..pos + len]`, ou `UnexpectedEof` se passa do fim.
+pub fn slice_at(bytes: &[u8], pos: u64, len: usize) -> io::Result<&[u8]> {
+    usize::try_from(pos)
+        .ok()
+        .and_then(|p| bytes.get(p..p.checked_add(len)?))
+        .ok_or_else(|| io::ErrorKind::UnexpectedEof.into())
 }
 
 /// Uma pasta do disco.
@@ -95,6 +117,17 @@ impl Storage for FileStorage {
     fn exists(&self, name: &str) -> bool {
         self.dir.join(name).is_file()
     }
+
+    fn len(&self, name: &str) -> io::Result<u64> {
+        Ok(fs::metadata(self.dir.join(name))?.len())
+    }
+
+    fn read_at(&self, name: &str, pos: u64, buf: &mut [u8]) -> io::Result<()> {
+        use std::io::{Read, Seek, SeekFrom};
+        let mut file = fs::File::open(self.dir.join(name))?;
+        file.seek(SeekFrom::Start(pos))?;
+        file.read_exact(buf)
+    }
 }
 
 /// Os fontes de um pack numa pasta (`clubes/x.json` -> bytes), para `build_pack`.
@@ -130,6 +163,10 @@ mod tests {
         assert_eq!(s.read("a.uaifoot", 10)?, b"dois");
         assert!(matches!(s.read("a.uaifoot", 3), Err(e) if e.kind() == io::ErrorKind::InvalidData));
         assert!(s.exists("a.uaifoot") && !s.exists("b.uaifoot"));
+        let mut buf = [0; 3];
+        s.read_at("a.uaifoot", 1, &mut buf)?;
+        assert_eq!((&buf, s.len("a.uaifoot")?), (b"ois", 4));
+        assert!(s.read_at("a.uaifoot", 2, &mut buf).is_err());
         let names: Vec<_> = s.list().into_iter().map(|(n, _)| n).collect();
         assert_eq!(names, ["a.uaifoot"]);
         s.remove("a.uaifoot")?;

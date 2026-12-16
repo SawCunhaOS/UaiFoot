@@ -148,6 +148,11 @@ impl Ui {
     fn new_career(&mut self, seed: u64, name: &str) {
         assert_eq!(self.g.screen, Screen::Title);
         click!(self, Action::NewGame);
+        self.fill_wizard(seed, name);
+    }
+
+    /// No assistente aberto: nome, seed, passos e Começar carreira.
+    fn fill_wizard(&mut self, seed: u64, name: &str) {
         assert_eq!(self.g.screen, Screen::NewGame);
         // os campos de texto: o clique da o foco e o teclado digita
         let (mut named, mut seeded) = (false, false);
@@ -975,4 +980,47 @@ fn telas_montam_em_ingles_e_espanhol() {
         }
     }
     set_lang(Lang::Pt);
+}
+
+// ------------------------------------------------- importação com pack real
+
+/// Validação das importações (`Docs/pendencias.md`, seção 3) pelos botões:
+/// Editor -> "Importar do Brasfoot" com `UAIFOOT_PACK_REAL` (um `.uaipack` ou
+/// a pasta da base, com `UAIFOOT_DATA_BUILDER`) -> abre o pack no editor ->
+/// Novo jogo com ele -> proposta aceita -> alguns avanços, montando cada tela.
+#[test]
+#[ignore = "packs reais fora do repo"]
+fn importacao_real_pelos_botoes() {
+    use crate::editor::Ed;
+    let alvo = std::env::var("UAIFOOT_PACK_REAL").expect("defina UAIFOOT_PACK_REAL");
+    let mut ui = Ui::new();
+    click!(ui, Action::Ed(Ed::Start));
+    ui.g.editor.bf_dir = alvo;
+    ui.g.editor.bf_all = std::env::var_os("UAIFOOT_BASE_TODOS").is_some();
+    click!(ui, Action::Ed(Ed::BfImport));
+    while ui.g.editor.bf_job.is_some() {
+        std::thread::sleep(Duration::from_millis(50));
+        ui.g.bf_poll();
+    }
+    let toast = ui.g.toast.clone().expect("sem aviso");
+    assert!(toast.1.is_finite(), "importação falhou: {}", toast.0);
+    let i = ui.g.editor.packs.len() - 1;
+    click!(ui, Action::Ed(Ed::Open(x)) if *x == i);
+    assert!(ui.g.toast.as_ref().is_some_and(|t| t.1.is_finite()));
+    click!(ui, Action::Go(Screen::Title));
+    click!(ui, Action::NewGame);
+    let i = ui.g.wizard.packs.len() - 1;
+    click!(ui, Action::WizPack(x) if *x == i);
+    assert_eq!(ui.g.wizard.pack_idx, i, "{:?}", ui.g.toast);
+    ui.fill_wizard(5, "Real");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    for s in [Screen::Squad, Screen::Tactics, Screen::Inbox, Screen::Hub] {
+        click!(ui, Action::Go(x) if *x == s);
+    }
+    assert!(ui.ate_o_jogo());
+    ui.skip_match();
+    // o /tmp costuma ser tmpfs (RAM): o pack real nao fica para tras
+    let pack = ui.g.wizard.packs.last().cloned().unwrap_or_default();
+    let _ = std::fs::remove_file(crate::career::data_dir().join(pack));
 }

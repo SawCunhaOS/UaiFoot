@@ -1,7 +1,7 @@
 # pt-BR	en	es
 Técnico	Manager	Entrenador
 Pack recusado: {}	Pack rejected: {}	Pack rechazado: {}
-Nada para importar. Coloque arquivos .uaifoot em {}	Nothing to import. Put .uaifoot files in {}	Nada para importar. Coloca archivos .uaifoot en {}
+Nada para importar. Coloque arquivos .uaifoot ou .uaipack em {}	Nothing to import. Put .uaifoot or .uaipack files in {}	Nada para importar. Coloca archivos .uaifoot o .uaipack en {}
 Nada para importar.	Nothing to import.	Nada para importar.
 Importado(s): {}	Imported: {}	Importado(s): {}
 Importado(s): {}. Recusado(s): {}	Imported: {}. Rejected: {}	Importado(s): {}. Rechazado(s): {}
@@ -74,8 +74,8 @@ este navegador	this browser	este navegador
 Importar abre o seletor de arquivos .uaifoot e .uaipack (cada um é validado antes de entrar na lista). Exportar baixa o save como arquivo.	Import opens the .uaifoot and .uaipack file picker (each one is validated before entering the list). Export downloads the save as a file.	Importar abre el selector de archivos .uaifoot y .uaipack (cada uno se valida antes de entrar en la lista). Exportar descarga la partida como archivo.
 Exportado para {}	Exported to {}	Exportado a {}
 Baixando {}	Downloading {}	Descargando {}
-{} não parece a base do Brasfoot: falta a pasta teams/ (e conf_ligas_nacionais/).	{} does not look like the Brasfoot database: the teams/ folder (and conf_ligas_nacionais/) is missing.	{} no parece la base de Brasfoot: falta la carpeta teams/ (y conf_ligas_nacionais/).
-não achei o data-builder ({}); defina UAIFOOT_DATA_BUILDER	could not find the data-builder ({}); set UAIFOOT_DATA_BUILDER	no encontré el data-builder ({}); define UAIFOOT_DATA_BUILDER
+{} não parece a base do Brasfoot: escolha a pasta com teams/ (e conf_ligas_nacionais/) ou um arquivo .uaipack.	{} does not look like the Brasfoot database: choose the folder with teams/ (and conf_ligas_nacionais/) or a .uaipack file.	{} no parece la base de Brasfoot: elige la carpeta con teams/ (y conf_ligas_nacionais/) o un archivo .uaipack.
+não achei o data-builder ({}: {}). Compile com `cargo build --release -p data-builder` ou defina UAIFOOT_DATA_BUILDER.	could not find the data-builder ({}: {}). Build it with `cargo build --release -p data-builder` or set UAIFOOT_DATA_BUILDER.	no encontré el data-builder ({}: {}). Compílalo con `cargo build --release -p data-builder` o define UAIFOOT_DATA_BUILDER.
 Importado {}: {} clubes, {} competições, {} arquivo(s) ignorado(s).	Imported {}: {} clubs, {} competitions, {} file(s) ignored.	Importado {}: {} clubes, {} competiciones, {} archivo(s) ignorado(s).
 Distribua exatamente 30 pontos entre os atributos.	Distribute exactly 30 points among the attributes.	Distribuye exactamente 30 puntos entre los atributos.
 Ficha recusada: {}	Profile rejected: {}	Ficha rechazada: {}

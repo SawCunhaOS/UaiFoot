@@ -14,6 +14,7 @@ mod i18n;
 mod audio;
 mod career;
 mod editor;
+mod imagens;
 #[cfg(test)]
 mod jornadas;
 mod pitch;
@@ -305,6 +306,9 @@ pub struct Wizard {
     pub livre: bool,
     /// O pack montado uma vez por assistente, e as selecoes dele.
     pub pack: Option<(Vec<u8>, String)>,
+    /// O que o assistente leu do pack (a previa da reputacao vem dele, sem
+    /// ler o pack a cada redesenho).
+    pub info: Option<uaifoot_engine::novo_jogo::PackDoAssistente>,
     pub nations: Vec<(NationId, String)>,
     /// Os packs instalados (story 15.4) e o escolhido.
     pub packs: Vec<String>,
@@ -347,6 +351,7 @@ impl Wizard {
             dificuldade: uaifoot_engine::DifficultyPreset::Classico,
             livre: false,
             pack: None,
+            info: None,
             nations: Vec::new(),
             packs: career::installed_packs(),
             pack_idx: 0,
@@ -370,23 +375,21 @@ impl Wizard {
         if self.pack.is_some() {
             return Ok(());
         }
-        let pack = match self.packs.get(self.pack_idx).filter(|n| !n.is_empty()) {
-            Some(name) => {
-                let bytes = career::read_pack(name)?;
-                let id = uaifoot_engine::validate_pack(&bytes)
-                    .map_err(|e| trf!("Pack recusado: {}", e))?
-                    .pack_id;
-                (bytes, id)
-            }
-            None => career::sample_pack()?,
+        let bytes = match self.packs.get(self.pack_idx).filter(|n| !n.is_empty()) {
+            Some(name) => career::read_pack(name)?,
+            None => career::sample_pack()?.0,
         };
-        let e = |e: uaifoot_engine::EngineError| e.to_string();
-        self.nations = uaifoot_engine::novo_jogo::pack_nations(&pack.0).map_err(e)?;
-        self.paises = uaifoot_engine::novo_jogo::pack_countries(&pack.0).map_err(e)?;
+        // uma leitura so do pack (ela tambem valida): ~2 s com o pack full
+        let info = uaifoot_engine::novo_jogo::pack_do_assistente(&bytes)
+            .map_err(|e| trf!("Pack recusado: {}", e))?;
+        let pack = (bytes, info.pack_id.clone());
+        self.nations.clone_from(&info.nations);
+        self.paises.clone_from(&info.countries);
         self.ativos = self.paises.first().map(|p| p.id).into_iter().collect();
-        self.grupos = uaifoot_engine::novo_jogo::pack_groups(&pack.0).map_err(e)?;
+        self.grupos.clone_from(&info.groups);
         self.desligados.clear();
-        self.formations = uaifoot_engine::novo_jogo::pack_formations(&pack.0).map_err(e)?;
+        self.formations.clone_from(&info.formations);
+        self.info = Some(info);
         if !self.formations.contains(&self.formation) {
             self.formation = self.formations.first().cloned().unwrap_or_default();
         }
@@ -462,8 +465,7 @@ impl Wizard {
 
     /// Reputacao inicial prevista pelo motor (`None` com a ficha invalida).
     pub fn reputation(&self) -> Option<u16> {
-        let (pack, _) = self.pack.as_ref()?;
-        uaifoot_engine::novo_jogo::preview_ficha(pack, &self.ficha()).ok()
+        self.info.as_ref()?.reputacao(&self.ficha()).ok()
     }
 }
 
@@ -742,7 +744,7 @@ impl Game {
             (true, true) => {
                 #[cfg(not(target_arch = "wasm32"))]
                 let msg = trf!(
-                    "Nada para importar. Coloque arquivos .uaifoot em {}",
+                    "Nada para importar. Coloque arquivos .uaifoot ou .uaipack em {}",
                     career::exchange_dir().display()
                 );
                 #[cfg(target_arch = "wasm32")]
@@ -2297,7 +2299,7 @@ fn rebuild(
         return;
     }
     let Some(mut fonts) = fonts else { return };
-    load_pngs(&game, &mut fonts, &mut images);
+    fonts.imagens.preparar(game.career.as_ref());
     game.dirty = false;
     clear.0 = ui::BG();
     for e in &roots {
@@ -2321,45 +2323,25 @@ fn rebuild(
             Some(c) => c.redesenho(|| screens::build(p, &game, &fonts)),
             None => screens::build(p, &game, &fonts),
         });
+    // os PNGs que a tela pediu chegam no proximo redesenho
+    if fonts.imagens.carregar(&mut images, game.screen) {
+        game.dirty = true;
+    }
 }
 
-/// Story 17.1: troca os PNGs do pack quando o save aberto muda de pack.
-fn load_pngs(game: &Game, fonts: &mut Fonts, images: &mut Assets<Image>) {
-    let key = game
-        .career
-        .as_ref()
-        .map(|c| c.session.sim_state().opcoes_fixas.pack_id.clone());
-    if key == fonts.pngs_of {
-        return;
-    }
-    fonts.escudos.clear();
-    fonts.camisas.clear();
-    if let Some(c) = &game.career {
-        let mut image = |bytes: &[u8]| {
-            use bevy::asset::RenderAssetUsages;
-            use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
-            Image::from_buffer(
-                bytes,
-                ImageType::Extension("png"),
-                CompressedImageFormats::NONE,
-                true,
-                ImageSampler::Default,
-                RenderAssetUsages::default(),
-            )
-            .ok()
-            .map(|i| images.add(i))
-        };
-        for (club, pngs) in c.pack_pngs() {
-            if let Some(h) = pngs.escudo.as_deref().and_then(&mut image) {
-                fonts.escudos.insert(club.clone(), h);
-            }
-            let camisas: Vec<_> = pngs.camisas.iter().filter_map(|b| image(b)).collect();
-            if !camisas.is_empty() {
-                fonts.camisas.insert(club, camisas);
-            }
-        }
-    }
-    fonts.pngs_of = key;
+/// Decodifica um PNG do pack (entrada nao confiavel: `None` se estragado).
+fn decode_png(bytes: &[u8]) -> Option<Image> {
+    use bevy::asset::RenderAssetUsages;
+    use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
+    Image::from_buffer(
+        bytes,
+        ImageType::Extension("png"),
+        CompressedImageFormats::NONE,
+        true,
+        ImageSampler::Default,
+        RenderAssetUsages::default(),
+    )
+    .ok()
 }
 
 fn animate(
