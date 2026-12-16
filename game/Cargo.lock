@@ -5303,6 +5303,7 @@ dependencies = [
  "serde_json",
  "uaifoot-core",
  "uaifoot-engine",
+ "uaifoot-pack",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "wasm-bindgen-test",

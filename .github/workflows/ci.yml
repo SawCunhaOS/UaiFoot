@@ -72,8 +72,6 @@ jobs:
       # sempre `-p uaifoot-web`: `--workspace` unificaria a feature `parallel`
       - run: cargo build --locked -p uaifoot-web --target wasm32-unknown-unknown --release
       - run: cargo run --locked -p uaifoot-cli -- pack build data/mini -o target/sample.uaipack
-      # o binario do jogo embute o pack de exemplo no wasm
-      - run: cargo run --locked -p uaifoot-cli -- pack build data/sample -o game/target/sample.uaipack
       - run: cargo clippy --locked -p uaifoot-web --target wasm32-unknown-unknown --all-targets -- -D warnings
       # o runner usa o navegador cujo driver estiver na variavel de ambiente
       - run: echo "CHROMEDRIVER=$CHROMEWEBDRIVER/chromedriver" >> "$GITHUB_ENV"

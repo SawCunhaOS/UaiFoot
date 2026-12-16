@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Gera o build web do jogo Bevy (game/, AD-29): wasm32 + wasm-bindgen + WebGL2,
-# com o pack ficticio de data/sample embutido. A pasta de saida e estatica:
+# com o pack ficticio de data/sample embutido (game/build.rs; UAIFOOT_PACK troca
+# pelo pack da release). A pasta de saida e estatica:
 # basta servir (GitHub Pages, `python3 -m http.server`).
 #
 # Exemplos:
@@ -39,10 +40,6 @@ if [ "${have}" != "${want}" ]; then
   echo "  cargo install wasm-bindgen-cli --version ${want} --locked" >&2
   exit 1
 fi
-
-echo "pack de exemplo -> game/target/sample.uaipack"
-mkdir -p game/target
-cargo run --quiet -p uaifoot-cli -- pack build data/sample -o game/target/sample.uaipack
 
 echo "compilando game/ para wasm32"
 cargo build --release --manifest-path game/Cargo.toml --target wasm32-unknown-unknown

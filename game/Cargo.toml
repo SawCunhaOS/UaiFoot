@@ -39,6 +39,10 @@ bevy = { version = "0.20", default-features = false, features = [
     "png",
 ] }
 
+# O build.rs monta o `.uaipack` padrao embutido (desktop e wasm)
+[build-dependencies]
+uaifoot-pack = { path = "../crates/pack" }
+
 # Desktop: as partidas e os sistemas do dia em paralelo (dia cheio do pack de
 # exemplo 62 -> 40 ms). A pool do rayon fica com 75% das threads no `main`
 # (`uaifoot_engine::threads_do_motor`). O wasm segue sem threads.

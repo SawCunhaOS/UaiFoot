@@ -845,28 +845,12 @@ fn import_brasfoot_com(
     Ok((msg, name))
 }
 
-/// O pack ficticio nacional, montado das fontes de `data/sample` embutidas no
-/// binario pelo `build.rs` (um binario distribuido nao acha o repositorio).
-#[cfg(not(target_arch = "wasm32"))]
+/// O pack padrao, embutido no binario pelo `build.rs` (o de exemplo, ou o
+/// da release com `UAIFOOT_PACK`): o mesmo no desktop e no wasm.
 pub fn sample_pack() -> Res<(Vec<u8>, String)> {
-    const FILES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/sample_pack.rs"));
-    let files = FILES
-        .iter()
-        .map(|(n, b)| ((*n).to_owned(), b.to_vec()))
-        .collect();
-    let (pack, summary) = uaifoot_engine::build_pack(&files).map_err(err)?;
-    Ok((pack, summary.pack_id))
-}
-
-/// O pack ficticio, gerado por `scripts/build-web.sh` e embutido no wasm.
-#[cfg(target_arch = "wasm32")]
-pub fn sample_pack() -> Res<(Vec<u8>, String)> {
-    let pack = include_bytes!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/target/sample.uaipack"
-    ));
-    let id = uaifoot_engine::validate_pack(pack).map_err(err)?.pack_id;
-    Ok((pack.to_vec(), id))
+    const PACK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/padrao.uaipack"));
+    let id = uaifoot_engine::validate_pack(PACK).map_err(err)?.pack_id;
+    Ok((PACK.to_vec(), id))
 }
 
 impl Career {
