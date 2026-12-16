@@ -2,6 +2,8 @@
 //! ibérica, duas divisões de 10 clubes (cópias de clubes brasileiros com outro
 //! país) no calendário europeu (agosto a maio, virada em 30 de junho), e o
 //! Novo jogo escolhe os países ativos e os grupos de competições ligados.
+//! Story 18.4: o teste ignorado `oito_paises_um_dia_em_ate_150_ms` mede o
+//! avanço de uma temporada com 8 países ativos.
 
 use std::error::Error;
 use std::path::Path;
@@ -481,5 +483,67 @@ fn divisao_e_janela_de_cada_pais() -> TestResult {
     let junho = Date::new(2027, 6, 20)?;
     assert!(janela_do_clube(w, br, fevereiro) && !janela_do_clube(w, br, junho));
     assert!(!janela_do_clube(w, ib1, fevereiro) && janela_do_clube(w, ib1, junho));
+    Ok(())
+}
+
+/// Story 18.4 (AD-19): 8 países ativos (o Brasil e 7 ligas europeias de 2
+/// divisões de 20) avançam uma temporada em até 150 ms por dia, e o save de
+/// 30 temporadas fica em até 65 MB (o da quinta mais 25 vezes o crescimento
+/// dela, com o histórico já compactando). Rode com
+/// `cargo test --release -p uaifoot-engine --test multi_pais -- --ignored oito`.
+#[test]
+#[ignore = "desempenho: so em release"]
+#[allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    clippy::print_stderr
+)]
+fn oito_paises_um_dia_em_ate_150_ms() -> TestResult {
+    let liga = |pais, prefixo, id, nome| Liga {
+        pais,
+        prefixo,
+        id,
+        nome,
+    };
+    let ligas = [
+        IBERIA,
+        liga("franconia", "fr", "liga-franconia", "Liga Franconia"),
+        liga("germania", "ge", "liga-germania", "Liga Germania"),
+        liga("lusitana", "lu", "liga-lusitana", "Liga Lusitana"),
+        liga("argental", "ar", "liga-argental", "Liga Argental"),
+        liga("uruvia", "ur", "liga-uruvia", "Liga Uruvia"),
+        liga("mexara", "me", "liga-mexara", "Liga Mexara"),
+    ];
+    let pack = pack_com(&ligas, 20)?;
+    assert_eq!(pack_countries(&pack)?.len(), 8);
+    let mut s = jogo(&pack, &Recorte::default())?;
+    let inicio = s.sim_state().world.data;
+    let relogio = std::time::Instant::now();
+    ate(&mut s, 2028, 1, 1)?;
+    let dias = u64::try_from(s.sim_state().world.data.days_since(inicio))?;
+    let ms_por_dia = relogio.elapsed().as_millis() / u128::from(dias.max(1));
+    // o histórico guarda duas temporadas completas: o crescimento estável
+    // vem depois da quarta
+    let mut saves = vec![s.save()?.len()];
+    for ano in 2029..=2032 {
+        ate(&mut s, ano, 1, 1)?;
+        saves.push(s.save()?.len());
+    }
+    let ultimo = saves.last().copied().unwrap_or(0);
+    let passo = ultimo.saturating_sub(saves.iter().rev().nth(1).copied().unwrap_or(0));
+    let trinta = ultimo + 25 * passo;
+    eprintln!(
+        "8 países, {} clubes de liga: {dias} dias, {ms_por_dia} ms/dia; saves por \
+         temporada {:?} KB, {} MB projetados em 30",
+        clubes_de_liga(&s),
+        saves.iter().map(|b| b / 1024).collect::<Vec<_>>(),
+        trinta / (1024 * 1024)
+    );
+    assert!(ms_por_dia <= 150, "{ms_por_dia} ms/dia");
+    assert!(
+        trinta <= 65 * 1024 * 1024,
+        "{} MB em 30 temporadas",
+        trinta / (1024 * 1024)
+    );
     Ok(())
 }
