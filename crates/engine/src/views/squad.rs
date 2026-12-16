@@ -101,11 +101,17 @@ pub(crate) fn status_tag(
         }
     } else if estado.condicao < rodizio && apto(player, world.data) {
         SquadStatusDto::Duvida
-    } else if estado.amarelos > 0 && estado.amarelos.saturating_add(1) >= amarelos {
+    } else if pendurado(estado.amarelos, amarelos) {
         SquadStatusDto::Pendurado
     } else {
         SquadStatusDto::Apto
     }
+}
+
+/// Pendurado: tem amarelo e mais um o leva ao `limite` das regras
+/// (`leis.amarelos_suspensao`).
+pub(crate) const fn pendurado(amarelos: u8, limite: u8) -> bool {
+    amarelos > 0 && amarelos.saturating_add(1) >= limite
 }
 
 /// A faixa qualitativa; o potencial numerico nao sai do motor.

@@ -1960,6 +1960,11 @@ pub struct Root;
 #[derive(Component)]
 pub struct Ball;
 
+/// O retangulo do campo ao vivo: `animate` le o tamanho dele para medir a
+/// folga entre discos ([`pitch::Pitch::set_view`]).
+#[derive(Component)]
+pub struct LiveField;
+
 /// Um dos 22 discos do campo 2D: lado (0 casa, 1 fora) e posicao na formacao.
 #[derive(Component)]
 pub struct Disc {
@@ -2554,6 +2559,8 @@ fn decode_png(bytes: &[u8]) -> Option<Image> {
     .ok()
 }
 
+// um sistema Bevy: cada parametro e uma consulta disjunta do mundo
+#[allow(clippy::too_many_arguments)]
 fn animate(
     time: Res<Time>,
     mut game: ResMut<Game>,
@@ -2573,9 +2580,12 @@ fn animate(
             Without<GoalFlash>,
         ),
     >,
+    field: Query<&ComputedNode, With<LiveField>>,
 ) {
     let dt = time.delta_secs();
     let g = &mut *game;
+    // em pe no celular (`64-m-ao-vivo`): os eixos do modelo giram
+    let vertical = g.phone;
     let l = &mut g.live;
     let t = time.elapsed_secs();
     let running = !l.paused && !l.halftime && l.injury.is_none();
@@ -2591,12 +2601,18 @@ fn animate(
     }
     let pass_every = l.minute_secs() * 0.55;
     if let Some(p) = &mut l.pitch {
+        // a folga entre discos e medida no campo desenhado, nos eixos do modelo
+        if let Some(n) = field.iter().next() {
+            let s = n.size() * n.inverse_scale_factor();
+            p.set_view(if vertical { Vec2::new(s.y, s.x) } else { s });
+        }
         if running {
             p.tick(dt, t, pass_every.max(0.12));
         }
         for mut n in &mut ball {
-            n.left = Val::Percent(p.ball.x.clamp(0.5, 99.5));
-            n.top = Val::Percent(p.ball.y.clamp(1.0, 99.0));
+            let b = pitch::on_screen(p.ball, vertical);
+            n.left = Val::Percent(b.x.clamp(0.5, 99.5));
+            n.top = Val::Percent(b.y.clamp(1.0, 99.0));
         }
         for (d, mut n) in &mut discs {
             n.display = if p.gone.contains(&(d.side, d.idx)) {
@@ -2605,6 +2621,7 @@ fn animate(
                 Display::Flex
             };
             if let Some(v) = p.pos[d.side].get(d.idx) {
+                let v = pitch::on_screen(*v, vertical);
                 n.left = Val::Percent(v.x);
                 n.top = Val::Percent(v.y);
             }

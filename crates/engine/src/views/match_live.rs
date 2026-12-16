@@ -273,6 +273,12 @@ fn projetar_clube(
                     familiarity: familiaridade_dto(familiaridade),
                     loss_percent: percentual(perda),
                 }),
+                strength: percentual(forca),
+                yellow_cards: player.estado.amarelos,
+                hanging: crate::views::squad::pendurado(
+                    player.estado.amarelos,
+                    regras.leis.amarelos_suspensao,
+                ),
             },
         });
     }
@@ -518,6 +524,15 @@ fn time_do_usuario(state: &SimState, dia: &DiaAberto) -> Result<Option<LiveTeamD
                 condition: estado.condicao_em_jogo(world, id),
                 block: None,
                 slot,
+                // a forca em jogo vem do motor; o laco abaixo a copia de
+                // `LivePlayerDto::strength`
+                strength: 0,
+                // o acumulado antes do jogo; o cartao da partida vem a parte
+                yellow_cards: player.estado.amarelos,
+                hanging: crate::views::squad::pendurado(
+                    player.estado.amarelos,
+                    regras.leis.amarelos_suspensao,
+                ),
             })
         };
     let encaixe = |id: PlayerId, posicao: Position, cell| -> Result<TacticsSlotDto, EngineError> {
@@ -622,6 +637,10 @@ fn time_do_usuario(state: &SimState, dia: &DiaAberto) -> Result<Option<LiveTeamD
     }
     banco.sort_by_key(|(posicao, p)| (*posicao, std::cmp::Reverse(p.strength), p.player.id));
     players.extend(banco.into_iter().map(|(_, p)| p));
+    // a camisa mostra a mesma forca da lista
+    for p in &mut players {
+        p.player.strength = p.strength;
+    }
 
     let leis = &estado.leis;
     let injury = match usuario.pendente {

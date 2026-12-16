@@ -7,7 +7,7 @@ use uaifoot_core::tactics::{Instrucao, posicao_na_grade};
 use uaifoot_core::{
     Classe, Gravidade, Impedimento, MotivoProblema, MotivoSugestao, Problema, SimState, Sugestao,
     World, aplicar_rodizio, autoescalar, elegivel, escalacao_automatica, escalacao_prevista,
-    forca_do_time, impedimento, numeracao_prevista, ordem_penaltis, perda_bps, sugestao_rodizio,
+    forca_do_time, forca_efetiva_posicao, impedimento, ordem_penaltis, perda_bps, sugestao_rodizio,
     sugestoes, validar_escalacao,
 };
 
@@ -121,11 +121,24 @@ pub(crate) fn regras_da_tela(world: &World) -> &str {
 fn tactics_board(world: &World, clube: ClubId) -> Result<TacticsBoardView, EngineError> {
     let view = tactics_view(world, clube, regras_da_tela(world), None)?;
     let club = world.clubes.get(clube)?;
-    let numeracao = numeracao_prevista(world, clube)?;
-    let linha = |id: PlayerId, slot| -> Result<TacticsPlayerDto, EngineError> {
+    // a mesma numeracao do Elenco e do ao vivo: a gravada e, para quem ainda
+    // nao tem camisa (o pack nao traz numeracao; so `DefinirNumero` grava),
+    // a atribuicao deterministica, para o numero existir desde o dia 1
+    let numeracao = crate::views::squad::numeros_exibidos(world, clube)?;
+    let limite = world
+        .conjunto(regras_da_tela(world))?
+        .leis
+        .amarelos_suspensao;
+    let linha = |id: PlayerId,
+                 slot: Option<TacticsSlotDto>,
+                 vaga: Option<Position>|
+     -> Result<TacticsPlayerDto, EngineError> {
         let player = world.jogadores.get(id)?;
         let estado = &player.estado;
         let block = bloqueio(world, clube, id)?;
+        // a forca na vaga, com a perda de encaixe; no banco, na natural
+        let vaga = vaga.unwrap_or_else(|| posicao_principal(world, player));
+        let strength = percentual(forca_efetiva_posicao(player, vaga, &world.regras_jogadores));
         Ok(TacticsPlayerDto {
             id: id.0,
             name: world.nomes.get(player.nome)?.to_owned(),
@@ -134,6 +147,9 @@ fn tactics_board(world: &World, clube: ClubId) -> Result<TacticsBoardView, Engin
             condition: estado.condicao,
             block,
             slot,
+            yellow_cards: estado.amarelos,
+            hanging: crate::views::squad::pendurado(estado.amarelos, limite),
+            strength,
         })
     };
     let mut players = Vec::new();
@@ -158,11 +174,12 @@ fn tactics_board(world: &World, clube: ClubId) -> Result<TacticsBoardView, Engin
                     loss_percent: percentual(bps),
                 }
             });
-        players.push(linha(titular.lugar.jogador, slot)?);
+        let vaga = slot.as_ref().and(titular.posicao);
+        players.push(linha(titular.lugar.jogador, slot, vaga)?);
     }
     for &id in club.profissionais.iter().chain(&club.juniores) {
         if view.titulares.iter().all(|t| t.lugar.jogador != id) {
-            players.push(linha(id, None)?);
+            players.push(linha(id, None, None)?);
         }
     }
     let regras = world.conjunto(regras_da_tela(world))?;
@@ -963,6 +980,82 @@ mod tests {
                 (antes.starters[b].jogador, Some(PlayerId(901))),
             ]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn tactics_board_has_shirt_numbers_from_day_one() -> Result<(), Box<dyn Error>> {
+        let session = crate::tests::sample_game()?;
+        let world = &session.sim_state().world;
+        let clube = ClubId(0);
+        // o pack nao traz numeracao e ninguem a gravou ainda
+        assert!(world.clubes.get(clube)?.numeracao.is_empty());
+        let board = tactics_board(world, clube)?;
+        let numeros: Vec<u8> = board
+            .players
+            .iter()
+            .filter_map(|p| p.shirt_number)
+            .collect();
+        assert_eq!(numeros.len(), board.players.len(), "todo atleta com camisa");
+        let unicos: std::collections::BTreeSet<_> = numeros.iter().collect();
+        assert_eq!(unicos.len(), numeros.len(), "camisas sem repeticao");
+        // o mesmo numero do Elenco
+        let elenco = crate::views::squad::numeros_exibidos(world, clube)?;
+        for p in &board.players {
+            assert_eq!(p.shirt_number, elenco.get(&PlayerId(p.id)).copied());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn tactics_board_marks_hanging_by_the_rules_limit() -> Result<(), Box<dyn Error>> {
+        let session = crate::tests::sample_game()?;
+        let mut world = session.sim_state().world.clone();
+        let clube = ClubId(0);
+        let limite = world
+            .conjunto(regras_da_tela(&world))?
+            .leis
+            .amarelos_suspensao;
+        let elenco = world.clubes.get(clube)?.profissionais.clone();
+        let [pendurado, um, ..] = elenco[..] else {
+            return Err("elenco curto".into());
+        };
+        world.jogadores.get_mut(pendurado)?.estado.amarelos = limite - 1;
+        world.jogadores.get_mut(um)?.estado.amarelos = 1;
+        let board = tactics_board(&world, clube)?;
+        let linha = |id: PlayerId| board.players.iter().find(|p| p.id == id.0);
+        let p = linha(pendurado).ok_or("sem atleta")?;
+        assert_eq!((p.yellow_cards, p.hanging), (limite - 1, true));
+        // com limite 3, um amarelo so ainda nao pendura
+        assert_eq!(linha(um).map(|p| p.hanging), Some(limite <= 2));
+        let resto = board
+            .players
+            .iter()
+            .filter(|p| ![pendurado.0, um.0].contains(&p.id));
+        assert!(resto.clone().all(|p| !p.hanging && p.yellow_cards == 0));
+        Ok(())
+    }
+
+    #[test]
+    fn tactics_board_strength_is_the_one_in_the_slot() -> Result<(), Box<dyn Error>> {
+        let session = crate::tests::sample_game()?;
+        let world = &session.sim_state().world;
+        let board = tactics_board(world, ClubId(0))?;
+        let regras = &world.regras_jogadores;
+        for p in &board.players {
+            let player = world.jogadores.get(PlayerId(p.id))?;
+            // titular: na vaga, ja com a perda; banco: na posicao natural
+            let vaga = match &p.slot {
+                Some(s) => Position::ALL
+                    .into_iter()
+                    .find(|x| codigo(*x) == s.pos)
+                    .ok_or("vaga sem posicao")?,
+                None => posicao_principal(world, player),
+            };
+            let esperado = percentual(forca_efetiva_posicao(player, vaga, regras));
+            assert_eq!(p.strength, esperado, "{}", p.name);
+            assert!(p.strength > 0, "{}", p.name);
+        }
         Ok(())
     }
 

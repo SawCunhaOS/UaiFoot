@@ -695,8 +695,9 @@ EDITAR TIME · JOGO PAUSADO	EDIT TEAM · MATCH PAUSED	EDITAR EQUIPO · PARTIDO E
 Fechar e voltar ao jogo	Close and back to the match	Cerrar y volver al partido
 Clique em quem sai no campo ou na lista. Clicar em quem entra põe a troca na fila.	Click who goes off on the pitch or in the list. Clicking who comes on queues the substitution.	Haz clic en quien sale en el campo o en la lista. Hacer clic en quien entra pone el cambio en la cola.
 Sai	Off	Sale
-Cond.	Cond.	Cond.
-Encaixe · For.	Fit · Str.	Encaje · Fue.
+Cond. · For.	Cond. · Str.	Cond. · Fue.
+trocar?	swap?	¿cambiar?
+Cond. · Encaixe · For.	Cond. · Fit · Str.	Cond. · Encaje · Fue.
 Natural	Natural	Natural
 AUXILIAR SUGERE	ASSISTANT SUGGESTS	EL AYUDANTE SUGIERE
 Entra	On	Entra

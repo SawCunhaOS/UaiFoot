@@ -308,6 +308,18 @@ fn tone_word(v: u8) -> &'static str {
     }
 }
 
+/// Cor da condicao fisica, a mesma nas camisas, listas, Elenco e ficha
+/// (decisao do usuario de 16/12/2026, `cond_color` do prototipo): verde de 86%
+/// para cima, ambar de 66 a 85%, vermelho de 65% para baixo. Lesionado e
+/// vermelho em quem chama.
+pub fn condition_tone(v: u8) -> Color {
+    match v {
+        0..=65 => ui::DANGER(),
+        66..=85 => ui::WARN(),
+        _ => ui::ACCENT(),
+    }
+}
+
 fn tone(v: u8) -> Color {
     match v {
         0..=34 => ui::DANGER(),
@@ -4204,14 +4216,14 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
             }
             sized_card(p, card_node()).with_children(|p| {
                 overline(p, f, tr!("Estado"));
-                for (k, x) in [
-                    (tr!("Condição"), v.condition),
-                    (tr!("Moral"), v.morale),
-                    (tr!("Forma"), v.form),
+                for (k, x, cor) in [
+                    (tr!("Condição"), v.condition, condition_tone(v.condition)),
+                    (tr!("Moral"), v.morale, tone(v.morale)),
+                    (tr!("Forma"), v.form, tone(v.form)),
                 ] {
                     p.spawn(spaced(8)).with_children(|p| {
                         label(p, f, k);
-                        txt(p, &f.mono, 14.0, tone(x), format!("{x}%"));
+                        txt(p, &f.mono, 14.0, cor, format!("{x}%"));
                     });
                 }
                 let media = v
@@ -4525,8 +4537,9 @@ fn squad(p: P, g: &Game, f: &Fonts) {
                     ..row(8)
                 })
                 .with_children(|p| {
-                    p.spawn(cell(64.0))
-                        .with_children(|p| ui::meter(p, pl.condition, tone(pl.condition)));
+                    p.spawn(cell(64.0)).with_children(|p| {
+                        ui::meter(p, pl.condition, condition_tone(pl.condition))
+                    });
                     txt(p, &f.mono, 12.0, ui::MUTED(), format!("{}%", pl.condition));
                 });
                 p.spawn(cell(60.0)).with_children(|p| {
@@ -4691,9 +4704,10 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
             });
         });
     });
+    // camisa verde no gramado verde vira a alternativa do kit
     let kit = c
         .my_club()
-        .map_or(ui::ACCENT(), |id| ui::hex(&c.club_colors(id.0).0));
+        .map_or(ui::ACCENT(), |id| c.shirt_on_grass(id.0));
     let starters: Vec<_> = t.players.iter().filter(|p| p.slot.is_some()).collect();
     // o motor decide as trocas (goleiro so por goleiro); a tela so desenha
     let sugs = &t.suggestions;
@@ -4750,21 +4764,32 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                 g.tactic_pick,
                 &|id| Action::TacticPick(id),
                 &|pl| lineup::Mark {
+                    // o cartao ambar na camisa e o pendurado (`08-tatica`)
+                    yellow: pl.hanging,
                     roles: roles(pl.id),
                     fit: lineup::fit_of(pl, &t.problems),
                     ..default()
                 },
             );
+            // a legenda do prototipo, com o cartao ambar desenhado (a fonte
+            // nao tem o glifo do retangulo)
             p.spawn(Node {
                 width: Val::Percent(100.0),
+                flex_wrap: FlexWrap::Wrap,
+                align_items: AlignItems::Center,
+                column_gap: px(5),
                 ..default()
             })
             .with_children(|p| {
                 label(
                     p,
                     f,
-                    tr!("-N% perda por jogar fora da posição · C F P E funções · + lesionado"),
+                    tr!("-N% perda por jogar fora da posição · C F P E funções ·"),
                 );
+                lineup::card_mark(p);
+                label(p, f, tr!("pendurado · + lesionado"));
+                // a linha sob o nome (pedido de 16/12/2026)
+                label(p, f, tr!("· sob o nome: condição % e força na vaga"));
             });
         });
         sized_card(
@@ -4906,13 +4931,17 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                         p.spawn(cell(40.0))
                             .with_children(|p| pill(p, f, crate::i18n::td(&pl.pos), ui::MUTED()));
                         player_link(p, f, pl.id, &pl.name);
+                        if pl.hanging {
+                            lineup::card_mark(p);
+                        }
                     });
+                    // condicao (cor da classe) e forca, como na camisa
                     txt(
                         p,
                         &f.mono,
                         12.0,
-                        tone(pl.condition),
-                        format!("{}%", pl.condition),
+                        condition_tone(pl.condition),
+                        format!("{}% · {}", pl.condition, pl.strength),
                     );
                     if let Some(s) = star {
                         let t = trf!(
@@ -5783,7 +5812,12 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
                             });
                             player_link(p, f, pl.player.id, &pl.player.name);
                         });
-                        badge(p, f, pl.overall);
+                        // condicao na cor da classe e a forca na vaga
+                        p.spawn(row(8)).with_children(|p| {
+                            let c = pl.player.condition;
+                            txt(p, &f.mono, 12.0, condition_tone(c), format!("{c}%"));
+                            badge(p, f, pl.overall);
+                        });
                     });
                 }
             });
@@ -6060,6 +6094,28 @@ fn scoreboard(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto, minute: String) {
     });
 }
 
+/// As camisas dos dois times no gramado ao vivo: a camisa da partida (a
+/// regra do pre-jogo ja separa uma da outra) e, se ela se perde no gramado,
+/// a secundaria ou uma reserva que nao se confunda com a do rival
+/// ([`ui::shirt_on_grass`]). O time do usuario escolhe primeiro.
+fn live_kits(g: &Game, m: &MatchLiveDto) -> [Color; 2] {
+    let Some(c) = g.career.as_ref() else {
+        return [ui::ACCENT(), ui::MUTED()];
+    };
+    let kit = [&m.home_kit.shirt, &m.away_kit.shirt];
+    let club = [m.user_match.home.club.id, m.user_match.away.club.id];
+    let first = usize::from(!m.user_match.home.is_user);
+    let opts = |i: usize| c.shirt_options(club[i], Some(kit[i].as_str()).filter(|k| !k.is_empty()));
+    let (a, b) = (opts(first), opts(1 - first));
+    let mine = ui::pick_shirt(&a, Some(kit[1 - first]));
+    let theirs = ui::pick_shirt(&b, mine.map(String::as_str));
+    let mut out = [mine, theirs].map(|k| k.map_or(ui::MUTED(), |k| ui::hex(k)));
+    if first == 1 {
+        out.swap(0, 1);
+    }
+    out
+}
+
 fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
     let colors = |s: &LiveSideDto| {
         g.career
@@ -6068,17 +6124,32 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
             .unwrap_or_default()
     };
     let (hc, ac) = (colors(&m.user_match.home), colors(&m.user_match.away));
-    let goal_color = ui::hex(if g.live.goal_side == 0 { &hc.0 } else { &ac.0 });
+    let kits = live_kits(g, m);
+    let goal_color = kits[g.live.goal_side.min(1)];
+    // celular: em pe, como `64-m-ao-vivo` (336 x 300); o resto deitado
+    let vertical = g.phone;
     p.spawn((
-        Node {
-            width: Val::Percent(100.0),
-            flex_grow: 1.0,
-            // base 0: o campo ocupa so a sobra e nunca empurra os controles
-            flex_basis: px(0),
-            min_height: px(140),
-            border_radius: BorderRadius::all(px(8)),
-            overflow: Overflow::clip(),
-            ..default()
+        crate::LiveField,
+        if vertical {
+            Node {
+                width: Val::Percent(100.0),
+                aspect_ratio: Some(336.0 / 300.0),
+                flex_shrink: 0.0,
+                border_radius: BorderRadius::all(px(8)),
+                overflow: Overflow::clip(),
+                ..default()
+            }
+        } else {
+            Node {
+                width: Val::Percent(100.0),
+                flex_grow: 1.0,
+                // base 0: o campo ocupa so a sobra e nunca empurra os controles
+                flex_basis: px(0),
+                min_height: px(140),
+                border_radius: BorderRadius::all(px(8)),
+                overflow: Overflow::clip(),
+                ..default()
+            }
         },
         BackgroundColor(ui::PITCH),
     ))
@@ -6091,15 +6162,16 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
             height: Val::Percent(h),
             ..default()
         };
-        lineup::turf(p, false);
-        // os titulares nas cores dos uniformes; `animate` move cada um
+        lineup::turf(p, vertical);
+        // os titulares nas camisas da partida; `animate` move cada um
         if let Some(pt) = &g.live.pitch {
-            for (side, kit) in [(0, &hc), (1, &ac)] {
+            for (side, fill) in kits.into_iter().enumerate() {
                 // contorno claro no uniforme escuro e escuro no claro, como o
-                // `disc` do prototipo (branco no azul, preto no amarelo)
-                let fill = ui::hex(&kit.0);
-                let edge = ui::ink_on(fill);
+                // `disc` do prototipo (branco no azul, preto no amarelo); e
+                // branco quando o recheio nao tem 3:1 com o gramado
+                let edge = ui::edge_on_grass(fill);
                 for (idx, pos) in pt.pos[side].iter().enumerate() {
+                    let pos = crate::pitch::on_screen(*pos, vertical);
                     // B5: goleiro cinza-claro (#d1d5db) com contorno duplo na cor
                     // do time; o amarelo confundia com o cartao
                     let keeper = pt.is_keeper((side, idx));
@@ -6154,11 +6226,9 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
                 }
             }
         }
-        let ball = g
-            .live
-            .pitch
-            .as_ref()
-            .map_or(Vec2::new(50.0, 50.0), |p| p.ball);
+        let ball = g.live.pitch.as_ref().map_or(Vec2::new(50.0, 50.0), |p| {
+            crate::pitch::on_screen(p.ball, vertical)
+        });
         p.spawn((
             Ball,
             Node {
@@ -6378,16 +6448,22 @@ fn live(p: P, g: &Game, f: &Fonts) {
                     if g.live.all_games {
                         all_games(p, c, f, &m);
                     } else {
-                        sized_card(
-                            p,
+                        // celular: o campo em pe dita a altura do cartao (a
+                        // proporcao de `64-m-ao-vivo`), e os controles descem
+                        let card = if g.phone {
+                            Node {
+                                flex_shrink: 0.0,
+                                ..card_node()
+                            }
+                        } else {
                             Node {
                                 flex_grow: 1.0,
                                 flex_basis: px(0),
                                 min_height: px(0),
                                 ..card_node()
-                            },
-                        )
-                        .with_children(|p| {
+                            }
+                        };
+                        sized_card(p, card).with_children(|p| {
                             p.spawn(spaced(8)).with_children(|p| {
                                 overline(p, f, tr!("Visualizador 2D"));
                                 let local = c
