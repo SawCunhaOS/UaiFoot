@@ -438,14 +438,15 @@ pub fn install_pack(bytes: &[u8]) -> Res<String> {
     Ok(name)
 }
 
-/// O pack ficticio nacional, montado das fontes em `data/sample`.
-// ponytail: le o pack do repositorio; um build distribuivel deve embutir o
-// `.uaipack` pronto (como o build web faz)
+/// O pack ficticio nacional, montado das fontes de `data/sample` embutidas no
+/// binario pelo `build.rs` (um binario distribuido nao acha o repositorio).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn sample_pack() -> Res<(Vec<u8>, String)> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/sample");
-    let files = uaifoot_engine::storage::read_pack_dir(&dir)
-        .map_err(|e| format!("{}: {e}", dir.display()))?;
+    const FILES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/sample_pack.rs"));
+    let files = FILES
+        .iter()
+        .map(|(n, b)| ((*n).to_owned(), b.to_vec()))
+        .collect();
     let (pack, summary) = uaifoot_engine::build_pack(&files).map_err(err)?;
     Ok((pack, summary.pack_id))
 }

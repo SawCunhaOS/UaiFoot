@@ -640,6 +640,7 @@ impl Game {
         }
         self.has_save = career::has_save();
         self.editor.packs = career::installed_packs();
+        self.wizard.packs = career::installed_packs();
         self.dirty = true;
     }
 
@@ -888,6 +889,7 @@ impl Game {
             Action::WizStep(s) => {
                 self.wizard.focus = None;
                 self.wizard.step = s;
+                self.scroll = 0.0;
             }
             Action::WizAge(d) => {
                 let a = i16::from(self.wizard.age) + i16::from(d);
@@ -1437,11 +1439,19 @@ fn main() {
                     ..default()
                 })
                 .set(AssetPlugin {
-                    // no navegador, `assets/` ao lado do `index.html`
+                    // no navegador, `assets/` ao lado do `index.html`; no
+                    // desktop, ao lado do binario distribuido ou no repositorio
                     file_path: if cfg!(target_arch = "wasm32") {
                         "assets".into()
                     } else {
-                        concat!(env!("CARGO_MANIFEST_DIR"), "/assets").into()
+                        std::env::current_exe()
+                            .ok()
+                            .and_then(|e| Some(e.parent()?.join("assets")))
+                            .filter(|d| d.is_dir())
+                            .map_or_else(
+                                || concat!(env!("CARGO_MANIFEST_DIR"), "/assets").into(),
+                                |d| d.display().to_string(),
+                            )
                     },
                     ..default()
                 }),

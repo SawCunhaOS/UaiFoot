@@ -1499,7 +1499,8 @@ fn new_game(p: P, g: &Game, f: &Fonts) {
                 ..card_node()
             },
         )
-        .insert(Scrollable)
+        // a rolagem sobrevive a reconstrucao de cada clique
+        .insert((Scrollable, ScrollPosition(Vec2::new(0.0, g.scroll))))
         .with_children(|p| {
             overline(p, f, "Novo jogo");
             p.spawn(Node {
@@ -1570,6 +1571,23 @@ fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
         "Pack",
         w.pack.as_ref().map_or("—".into(), |(_, id)| id.clone()),
     );
+    // story 16.3: um .uaipack de fora entra pela mesma importacao dos saves
+    p.spawn(row(8)).with_children(|p| {
+        button(
+            p,
+            f,
+            Kind::Chip,
+            "Importar .uaipack",
+            Action::ImportSaves,
+            None,
+        );
+        #[cfg(not(target_arch = "wasm32"))]
+        label(
+            p,
+            f,
+            format!("lê de {}", crate::career::exchange_dir().display()),
+        );
+    });
     // story 15.4: os exportados pelo editor de packs tambem servem
     if w.packs.len() > 1 {
         let names: Vec<String> = w.packs.iter().map(|n| editor::pack_label(n)).collect();
@@ -1737,7 +1755,9 @@ fn wiz_coach(p: P, w: &crate::Wizard, f: &Fonts) {
     );
     chips(p, f, &items, |v, _| Action::WizAlvo(v));
     label(p, f, "Apresentação (opcional, clique para digitar)");
-    input_box(p, f, &w.bio, w.focus == Some(Field::Bio), Field::Bio);
+    // vazio, um espaco mantem a altura da caixa
+    let bio = if w.bio.is_empty() { " " } else { &w.bio };
+    input_box(p, f, bio, w.focus == Some(Field::Bio), Field::Bio);
     p.spawn(spaced(8)).with_children(|p| {
         label(p, f, "Atributos (1 a 20, soma 30)");
         p.spawn(row(10)).with_children(|p| {
