@@ -198,7 +198,9 @@ fn arestas<'a>(
             } if *from_pos == 0 || from_pos > to_pos => {
                 return Err(recusa("posicoes da tabela fora de ordem"));
             }
-            // sem pais ativo, as vagas sao todas dos gerados
+            // sem pais ativo, as vagas sao todas dos gerados; o `new_game`
+            // gera os que faltam alem dos `clubes` do pack (frente M2), entao
+            // basta uma selecao da confederacao que gere clubes
             EntrySource::ForeignDraw {
                 confederacao,
                 from_rank,
@@ -210,15 +212,35 @@ fn arestas<'a>(
                 count,
                 ..
             } => {
-                let gerados: u32 = r
+                let gera = r
                     .selecoes
                     .values()
                     .filter_map(|s| s.geracao.as_ref())
-                    .filter(|g| g.confederacao == *confederacao)
-                    .map(|g| u32::from(g.clubes))
-                    .sum();
-                let ultima = u32::from(*from_rank) + u32::from(*count);
-                if *from_rank == 0 || *count == 0 || ultima.saturating_sub(1) > gerados {
+                    .any(|g| g.confederacao == *confederacao);
+                // sem gerar clubes (o pack importado), as ligas enchem as vagas
+                let das_ligas = || match fonte {
+                    EntrySource::ConfederationQualifiers {
+                        from_pos, to_pos, ..
+                    } => {
+                        let confederacao_do_clube = |id: &str| {
+                            let pais = &r.clubes.get(id)?.pais;
+                            let s = r.selecoes.get(pais)?;
+                            s.geracao
+                                .as_ref()
+                                .map(|g| g.confederacao)
+                                .or(s.confederacao)
+                        };
+                        crate::recorte::vagas_das_ligas(
+                            r.competicoes.values(),
+                            &r.calendario,
+                            confederacao_do_clube,
+                            *confederacao,
+                            (*from_pos, *to_pos),
+                        )
+                    }
+                    _ => 0,
+                };
+                if *from_rank == 0 || *count == 0 || !(gera || das_ligas() >= usize::from(*count)) {
                     return Err(recusa("a confederacao nao gera clubes para as vagas"));
                 }
             }

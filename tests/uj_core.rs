@@ -1014,3 +1014,29 @@ fn uj_4_selecao_alvo_convite_convocacao_e_delegacao() -> TestResult {
     assert_eq!(eventos, eventos_b);
     Ok(())
 }
+
+/// Pack mini: a folha de cada clube cabe no teto que a IA aceita. A liga de
+/// Valdória sem `divisao` caía na divisão padrão (4): a cota de TV da 4ª
+/// divisão contra elencos de elite dava folha de até ~10 vezes a cota, e com o teto
+/// de folha a IA não contratava ninguém.
+#[test]
+fn pack_mini_folha_cabe_no_teto_da_ia() -> TestResult {
+    use uaifoot_engine::views::gestao::financas;
+    let sessao = criar(ficha())?;
+    // a liga vale de 2027 em diante (o pack abre em 29/11/2026, fora dela):
+    // a conta e a da primeira temporada inteira
+    let mut world = sessao.sim_state().world.clone();
+    world.season = 2027;
+    let world = &world;
+    let r = financas::regras(world);
+    assert!(!world.gestao.financas.is_empty());
+    for &clube in world.gestao.financas.keys() {
+        let folha = financas::folha(world, &r, clube);
+        let teto = financas::teto_folha(world, clube);
+        assert!(
+            folha <= teto,
+            "{clube:?}: folha {folha:?} acima do teto {teto:?}"
+        );
+    }
+    Ok(())
+}

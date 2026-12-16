@@ -67,7 +67,10 @@ fn game_with(vigencia: &str, datas: &str, calendario: &str) -> Result<GameSessio
     let liga = String::from_utf8(files.get(LIGA).ok_or("sem liga")?.clone())?;
     let original = "valid_from: 2027,\n    valid_until: None,";
     assert!(liga.contains(original));
-    // sem `valid_until` na vigencia dada, o padrao e sem fim
+    // sem `valid_until` na vigencia dada, o padrao e sem fim. Sem a divisao:
+    // as 14 rodadas em 14 dias esgotam os elencos, e a elite (outra cota de
+    // TV, outro mercado) muda quem chega ao fim com o minimo em campo
+    let liga = liga.replace("divisao: Some(1),", "");
     files.insert(LIGA.to_owned(), liga.replace(original, &fases).into_bytes());
     // 14 rodadas em 14 dias de dezembro: com o clima da seed (story 12.3) o
     // calor e a chuva deixam elencos do pack mini abaixo do minimo, e estes

@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use uaifoot_rules::{Familiarity, Position};
+use uaifoot_rules::{Confederation, EntrySource, Familiarity, Position};
 
 use crate::{
     Attributes, Club, ClubId, Coach, CoachId, Controle, CoreError, Date, GoalkeeperAttrs,
@@ -100,15 +100,74 @@ pub fn generate_foreign_based_players(
     Ok(())
 }
 
+/// Quantos clubes gerados cada confederacao precisa: a maior faixa de
+/// classificacao sorteada (`from_rank - 1 + count`) que uma fase das
+/// competicoes pede a ela. Conta como se nenhuma liga ativa da confederacao
+/// cedesse vaga (o pior caso do [`EntrySource::ConfederationQualifiers`]).
+fn demanda_estrangeira(world: &World) -> BTreeMap<Confederation, u16> {
+    let mut demanda: BTreeMap<Confederation, u16> = BTreeMap::new();
+    let fontes = world
+        .competicoes
+        .iter()
+        .flat_map(|(_, c)| c.def.fases.iter())
+        .flat_map(|f| f.entrada().fontes());
+    for fonte in fontes {
+        let (EntrySource::ForeignDraw {
+            confederacao,
+            from_rank,
+            count,
+        }
+        | EntrySource::ConfederationQualifiers {
+            confederacao,
+            from_rank,
+            count,
+            ..
+        }) = fonte
+        else {
+            continue;
+        };
+        let ate = from_rank.saturating_sub(1).saturating_add(*count);
+        let d = demanda.entry(*confederacao).or_default();
+        *d = (*d).max(ate);
+    }
+    demanda
+}
+
+/// As `nations` com os clubes que faltam a cada confederacao para as vagas
+/// sorteadas das continentais (a fase de grupos pede mais do que o pack
+/// traz): um a um, da nacao mais forte para a mais fraca (empate, menor
+/// `NationId`), em rodizio.
+fn com_clubes_que_faltam(world: &World, nations: &[NationDef]) -> Vec<NationDef> {
+    let mut defs = nations.to_vec();
+    let confederacao = |n: NationId| world.selecoes.get(n).ok().and_then(|s| s.confederacao);
+    for (conf, demanda) in demanda_estrangeira(world) {
+        let mut da: Vec<usize> = (0..defs.len())
+            .filter(|&i| confederacao(defs[i].nacao) == Some(conf))
+            .collect();
+        da.sort_by_key(|&i| (std::cmp::Reverse(defs[i].forca), defs[i].nacao));
+        let tem: u16 = da.iter().map(|&i| defs[i].clubes).sum();
+        for k in 0..demanda.saturating_sub(tem) {
+            let Some(&i) = da.get(usize::from(k) % da.len().max(1)) else {
+                break;
+            };
+            defs[i].clubes += 1;
+        }
+    }
+    defs
+}
+
 /// Gera os [`NationDef::clubes`] de cada nacao, em ordem de `NationId`: estadio,
 /// tecnico da IA e elenco proprio, do mais forte para o mais fraco. O `id`
 /// textual e `ext-<nacao>-<n>`; os clubes entram em
-/// [`World::clubes_estrangeiros`] e so disputam as continentais.
+/// [`World::clubes_estrangeiros`] e so disputam as continentais. Se as
+/// competicoes pedem mais clubes sorteados de uma confederacao do que o pack
+/// traz, gera os que faltam (veja [`com_clubes_que_faltam`]).
 pub fn generate_foreign_clubs(
     world: &mut World,
     nations: &[NationDef],
     seed: u64,
 ) -> Result<(), CoreError> {
+    let nations = com_clubes_que_faltam(world, nations);
     let mut ordenadas: Vec<&NationDef> = nations.iter().filter(|n| n.clubes > 0).collect();
     ordenadas.sort_by_key(|n| n.nacao);
     for def in ordenadas {

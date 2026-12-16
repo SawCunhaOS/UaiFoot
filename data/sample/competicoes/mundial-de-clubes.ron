@@ -68,7 +68,7 @@
                 ),
                 FromOutcome(
                     comp_id: "liga-dos-campeoes",
-                    stage_idx: 1,
+                    stage_idx: 3,
                     from_rank: 1,
                     to_rank: 1,
                 ),

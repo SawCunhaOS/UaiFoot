@@ -20,6 +20,9 @@ use crate::{
 
 const PROPOSITO_IA: u32 = 1;
 const PROPOSITO_RUMOR: u32 = 2;
+/// O livre que a IA aceita fica até tantos pontos abaixo da força média do
+/// elenco (calibrado no `financas_vinte_temporadas`).
+const LIVRE_ABAIXO: u8 = 5;
 
 /// Uma negociação da IA que vazou antes (story 11.8).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -126,7 +129,8 @@ fn clubes_da_ia(world: &World) -> Vec<ClubId> {
 }
 
 /// A intenção do clube hoje: o melhor alvo do setor carente na faixa de força
-/// do elenco que cabe no orçamento (o livre não custa nada).
+/// do elenco que cabe no orçamento e na folha (o livre não custa
+/// transferência e tem a faixa logo abaixo da compra).
 fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &[Alvo]) -> Option<Intencao> {
     let r = regras(world);
     let c = world.clubes.get(clube).ok()?;
@@ -157,20 +161,34 @@ fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &[Alvo]) -> Option<I
     let usuario = clube_do_usuario(world);
     let abaixo = c.profissionais.len() < usize::from(r.elenco_ideal);
     let sonda = usuario.is_some() && rng.chance_bps(r.chance_sondagem_usuario_bps).ok()?;
+    let idade_livre = r.idade_veterano.saturating_add(2);
     let mut candidatos: Vec<&Alvo> = alvos
         .iter()
-        .filter(|a| a.setor == setor && a.clube != Some(clube) && a.idade <= 31)
+        .filter(|a| a.setor == setor && a.clube != Some(clube))
+        // o livre veterano assina por um ano e só pelo salário: vale até
+        // dois anos depois da idade de veterano
+        .filter(|a| a.idade <= if a.clube.is_none() { idade_livre } else { 31 })
         .filter(|a| (a.clube == usuario && a.clube.is_some()) == sonda)
         // elenco abaixo do ideal: o jovem que não cabe na verba vem emprestado
         // (taxa de 10%)
         .filter(|a| a.valor <= verba || (abaixo && !sonda && a.clube.is_some() && a.idade <= 23))
         .filter(|a| {
-            let piso = if a.clube.is_none() {
-                media.saturating_sub(10)
+            // o livre não custa transferência: entra se não pesa no elenco
+            // (até `LIVRE_ABAIXO` sob a média) e fica logo abaixo da faixa da
+            // compra (até 2 sob a média). Antes o livre tinha a faixa da
+            // compra: o banco de livres (quase todo veterano dispensado)
+            // ficava fora dela e a IA quase não o contratava. Sem teto, o
+            // craque livre subia o nível das divisões de baixo
+            // (`financas_vinte_temporadas`).
+            let (piso, teto) = if a.clube.is_none() {
+                (media.saturating_sub(LIVRE_ABAIXO), media.saturating_sub(2))
             } else {
-                media.saturating_sub(2)
+                (
+                    media.saturating_sub(2),
+                    media.saturating_add(r.ia_faixa_acima),
+                )
             };
-            a.forca >= piso && a.forca <= media.saturating_add(r.ia_faixa_acima)
+            a.forca >= piso && a.forca <= teto
         })
         .collect();
     // a folha com o novo salário cabe na receita mensal (o elenco curto

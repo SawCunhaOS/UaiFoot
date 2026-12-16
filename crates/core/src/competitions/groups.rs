@@ -649,13 +649,19 @@ fn resolver(
                 ..
             } => {
                 // um clube que saiu do mundo nao ocupa a vaga
-                let mut novos: Vec<ClubId> = calendario
-                    .classificados_de(*confederacao, *from_pos, *to_pos)
-                    .into_iter()
-                    .filter_map(|id| ids.get(id).copied())
-                    .filter(|c| !clubes.contains(c))
-                    .take(vagas)
-                    .collect();
+                let mut novos: Vec<ClubId> = super::continental::classificados_por_coeficiente(
+                    world,
+                    calendario,
+                    &ids,
+                    *confederacao,
+                    *from_pos,
+                    *to_pos,
+                )
+                .into_iter()
+                .filter_map(|id| ids.get(id).copied())
+                .filter(|c| !clubes.contains(c))
+                .take(vagas)
+                .collect();
                 let gerados = classificacao_estrangeira(world, seed, *confederacao, temporada)?;
                 let falta = vagas.saturating_sub(novos.len());
                 novos.extend(

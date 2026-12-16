@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use uaifoot_core::{Arena, ClubId, CoachId, GrupoCompeticao, NationId, PlayerId, Recorte};
-use uaifoot_rules::{CompetitionDef, EntrySource};
+use uaifoot_rules::{Calendario, CompetitionDef, Confederation, EntrySource};
 
 use crate::{Pack, PackError};
 
@@ -45,6 +45,38 @@ fn dependencias(def: &CompetitionDef) -> impl Iterator<Item = &str> {
             } => Some(id.as_str()),
             _ => None,
         })
+}
+
+/// Story 20.1 (frente M2): as vagas que as ligas de elite (`divisao` 1,
+/// agendadas, fora da liga da regra Conmebol, uma por serie) da
+/// `confederacao` dao nas posicoes `de..=ate`. A liga e da confederacao do
+/// primeiro participante, como no core (`ligas_continentais`);
+/// `confederacao_do_clube` a da pelo `id` textual do clube.
+pub(crate) fn vagas_das_ligas<'a>(
+    competicoes: impl Iterator<Item = &'a CompetitionDef>,
+    calendario: &Calendario,
+    confederacao_do_clube: impl Fn(&str) -> Option<Confederation>,
+    confederacao: Confederation,
+    (de, ate): (u16, u16),
+) -> usize {
+    let regra = calendario.continental.as_ref().map(|r| r.liga.as_str());
+    let de = usize::from(de.max(1));
+    let posicoes = usize::from(ate).saturating_sub(de) + 1;
+    let mut series = BTreeSet::new();
+    competicoes
+        .filter(|d| {
+            d.divisao == Some(1) && !d.continental() && calendario.competicoes.contains(&d.id)
+        })
+        .filter(|d| regra.is_none_or(|r| r != d.id && r != d.serie_id()))
+        .filter(|d| {
+            d.participantes
+                .first()
+                .and_then(|c| confederacao_do_clube(c))
+                == Some(confederacao)
+        })
+        .filter(|d| series.insert(d.serie_id()))
+        .map(|d| d.participantes.len().saturating_sub(de - 1).min(posicoes))
+        .sum()
 }
 
 /// Acrescenta a `saem` as series que dependem de uma que saiu, ate parar.
@@ -136,6 +168,64 @@ pub(crate) fn recortar(mut pack: Pack, recorte: &Recorte) -> Result<Pack, PackEr
                 })
                 .map(|d| d.serie_id().to_owned()),
         );
+        fechar(&pack, &mut saem);
+    }
+    // Story 20.1 (frente M2): sem clubes gerados da confederacao, a
+    // continental cujas vagas as ligas ativas nao enchem sai (o pack
+    // importado so tem as ligas)
+    let conf_do_clube: BTreeMap<&str, Confederation> = pack
+        .clubes
+        .iter()
+        .filter(|(_, c)| !fora.contains(&c.id))
+        .filter_map(|(_, c)| {
+            let s = pack.selecoes.get(c.pais).ok()?;
+            let conf = s
+                .geracao
+                .as_ref()
+                .map(|g| g.confederacao)
+                .or(s.confederacao)?;
+            Some((c.id.as_str(), conf))
+        })
+        .collect();
+    let gera = |conf: Confederation| {
+        pack.selecoes
+            .iter()
+            .any(|(_, s)| s.geracao.as_ref().is_some_and(|g| g.confederacao == conf))
+    };
+    let sem_vagas: Vec<String> = pack
+        .competicoes
+        .values()
+        .filter(|d| !saem.contains(d.serie_id()))
+        .filter(|d| {
+            d.fases.iter().flat_map(|f| f.entrada().fontes()).any(|f| {
+                let EntrySource::ConfederationQualifiers {
+                    confederacao,
+                    from_pos,
+                    to_pos,
+                    count,
+                    ..
+                } = f
+                else {
+                    return false;
+                };
+                let ligas = pack
+                    .competicoes
+                    .values()
+                    .filter(|d| !saem.contains(d.serie_id()));
+                !gera(*confederacao)
+                    && vagas_das_ligas(
+                        ligas,
+                        &pack.calendario,
+                        |c| conf_do_clube.get(c).copied(),
+                        *confederacao,
+                        (*from_pos, *to_pos),
+                    ) < usize::from(*count)
+            })
+        })
+        .map(|d| d.serie_id().to_owned())
+        .collect();
+    if !sem_vagas.is_empty() {
+        saem.extend(sem_vagas);
         fechar(&pack, &mut saem);
     }
     pack.competicoes.retain(|_, d| !saem.contains(d.serie_id()));

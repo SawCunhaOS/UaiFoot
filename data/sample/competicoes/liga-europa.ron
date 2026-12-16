@@ -21,9 +21,9 @@
         Final((
             entrada: ConfederationQualifiers(
                 confederacao: Uefa,
-                from_pos: 3,
-                to_pos: 3,
-                from_rank: 5,
+                from_pos: 5,
+                to_pos: 5,
+                from_rank: 17,
                 count: 2,
             ),
             jogos: Single,

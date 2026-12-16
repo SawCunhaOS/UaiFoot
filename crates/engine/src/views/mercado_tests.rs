@@ -675,3 +675,57 @@ fn story_19_2_the_yearly_tryout_brings_youngsters_to_the_academy() -> TestResult
     assert!(w.clubes.get(ClubId(0))?.juniores.len() <= peneira::teto(w, ClubId(0)).max(juniores));
     Ok(())
 }
+
+/// Frente M2: os clubes da IA peneiram no mesmo dia e aprovam pela política
+/// padrão só para repor o elenco mínimo, com folga na folha; a reputação do
+/// clube (a das vagas continentais) sobe a chance de estrangeiro, até 4
+/// degraus.
+#[test]
+fn ai_clubs_hold_tryouts_and_reputation_brings_foreigners() -> TestResult {
+    use uaifoot_core::living_world::peneira;
+    let mut st = jogo()?.sim_state().clone();
+    let hoje = st.world.data;
+    for r in st.world.regras.values_mut() {
+        r.clubes.peneira.dia = (hoje.month(), hoje.day());
+    }
+    let ia = ClubId(1);
+    let base = peneira::chance_estrangeiro_bps(&st.world, ia);
+    st.world.reputacao.insert(ia, 250);
+    let r = peneira::regras(&st.world);
+    assert_eq!(
+        peneira::chance_estrangeiro_bps(&st.world, ia),
+        base + 2 * r.estrangeiro_reputacao_bps
+    );
+    st.world.reputacao.insert(ia, 10_000);
+    assert_eq!(
+        peneira::chance_estrangeiro_bps(&st.world, ia),
+        base + 4 * r.estrangeiro_reputacao_bps
+    );
+    // a IA peneira para repor e com folga na folha: o clube 1 fica com o
+    // elenco curto, e a liga (a elite, de 2027) já vale para a cota de TV
+    st.world.season = 2027;
+    st.world.clubes.get_mut(ia)?.profissionais.truncate(12);
+    let antes: Vec<usize> = st
+        .world
+        .clubes
+        .iter()
+        .map(|(_, c)| c.juniores.len())
+        .collect();
+    let mut s = GameSession::from_sim_state(st);
+    dia(&mut s)?;
+    let w = &s.sim_state().world;
+    let mut algum = false;
+    for ((id, c), n) in w.clubes.iter().zip(antes) {
+        if id == ClubId(0) {
+            continue;
+        }
+        algum |= c.juniores.len() > n;
+        assert!(c.juniores.len() <= peneira::teto(w, id).max(n));
+        // só repõe: não passa do mínimo do elenco
+        if c.juniores.len() > n {
+            assert!(c.profissionais.len() + c.juniores.len() <= 22, "{id:?}");
+        }
+    }
+    assert!(algum, "nenhum clube da IA peneirou");
+    Ok(())
+}

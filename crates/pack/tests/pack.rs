@@ -50,9 +50,9 @@ fn pack_dir(nome: &str) -> Result<Files, Box<dyn Error>> {
 }
 
 /// Epico 13: as fontes continentais precisam de classificados na lista
-/// `conmebol` e de clubes gerados na confederacao.
+/// `conmebol` e de uma selecao da confederacao que gere clubes.
 #[test]
-fn continental_sources_need_qualifiers_and_generated_clubs() -> TestResult {
+fn continental_sources_need_qualifiers_and_a_nation_that_generates_clubs() -> TestResult {
     let files = pack_dir("sample")?;
     build(&files)?;
     let lib = "competicoes/libertadores.ron";
@@ -65,6 +65,8 @@ fn continental_sources_need_qualifiers_and_generated_clubs() -> TestResult {
     let error = rejected(&alterado)?;
     assert!(error.to_string().contains("conmebol"), "{error}");
 
+    // as selecoes que geram clubes sem nenhum clube proprio: o mundo gera os
+    // que as vagas pedem a partir delas, entao o pack continua valido
     let mut alterado = files.clone();
     for nacao in ["argental", "uruvia"] {
         let caminho = format!("selecoes/{nacao}.json");
@@ -72,8 +74,7 @@ fn continental_sources_need_qualifiers_and_generated_clubs() -> TestResult {
         json["geracao"]["clubes"] = json!(0);
         alterado.insert(caminho, serde_json::to_vec(&json)?);
     }
-    let error = rejected(&alterado)?;
-    assert!(error.to_string().contains("confederacao"), "{error}");
+    build(&alterado)?;
     Ok(())
 }
 

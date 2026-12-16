@@ -1128,8 +1128,10 @@ impl ReferenceSessionSpec {
             clube: None,
             steps: vec![
                 AdvanceDays(40),
+                // o clube 0 da IA vende um titular na janela de janeiro, e a
+                // escalacao gravada volta a automatica: a tatica nao pesaria
                 ApplyTactic {
-                    clube: ClubId(0),
+                    clube: ClubId(1),
                     posture: Posture::Ofensiva,
                 },
                 SendCommand(UserCommand::DefinirOpcao(OpcaoAjustavel::NivelCaos(50))),

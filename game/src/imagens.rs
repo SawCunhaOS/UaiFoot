@@ -5,6 +5,8 @@
 //! redesenho pede o clube que aparece na tela, que e lido e decodificado
 //! depois dele (o escudo pelas cores fica no lugar ate o proximo quadro); o
 //! cache tem teto e solta o que saiu da tela ao trocar de tela ou de save.
+//! Tudo e chaveado pelo id do clube (`ClubId`): dois clubes com o mesmo nome
+//! tem cada um o seu PNG.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
@@ -31,17 +33,18 @@ struct Entrada {
 /// estao no cache e os que faltam.
 #[derive(Default)]
 struct Anotado {
-    vistos: BTreeSet<String>,
-    pedidos: BTreeSet<String>,
+    vistos: BTreeSet<u32>,
+    pedidos: BTreeSet<u32>,
 }
 
 /// O cache de imagens do pack do save aberto.
 #[derive(Default)]
 pub struct Imagens {
-    /// `pack_id` do save de onde vem [`Imagens::fonte`].
-    de: Option<String>,
+    /// `pack_id` e slot do save de onde vem [`Imagens::fonte`]: o id do
+    /// clube so vale no mundo daquele save (o recorte de paises renumera).
+    de: Option<(String, String)>,
     fonte: Option<PackPngs>,
-    cache: BTreeMap<String, Entrada>,
+    cache: BTreeMap<u32, Entrada>,
     relogio: u64,
     tela: Option<Screen>,
     anotado: Mutex<Anotado>,
@@ -50,20 +53,20 @@ pub struct Imagens {
 impl Imagens {
     /// O escudo do clube, se ja foi lido; senao o pede para depois do
     /// redesenho (e quem chama desenha o escudo pelas cores).
-    pub fn escudo(&self, nome: &str) -> Option<Handle<Image>> {
-        self.olha(nome)?.escudo.clone()
+    pub fn escudo(&self, clube: u32) -> Option<Handle<Image>> {
+        self.olha(clube)?.escudo.clone()
     }
 
     /// As camisas do clube (vazio ate serem lidas; veja [`Imagens::escudo`]).
-    pub fn camisas(&self, nome: &str) -> Vec<Handle<Image>> {
-        self.olha(nome)
+    pub fn camisas(&self, clube: u32) -> Vec<Handle<Image>> {
+        self.olha(clube)
             .map(|e| e.camisas.clone())
             .unwrap_or_default()
     }
 
-    fn olha(&self, nome: &str) -> Option<&Entrada> {
-        let e = self.cache.get(nome);
-        if e.is_some() || self.fonte.as_ref().is_some_and(|f| f.tem(nome)) {
+    fn olha(&self, clube: u32) -> Option<&Entrada> {
+        let e = self.cache.get(&clube);
+        if e.is_some() || self.fonte.as_ref().is_some_and(|f| f.tem(clube)) {
             // um Mutex envenenado so perde a anotacao: o escudo sai pelas cores
             if let Ok(mut a) = self.anotado.lock() {
                 let lista = if e.is_some() {
@@ -71,7 +74,7 @@ impl Imagens {
                 } else {
                     &mut a.pedidos
                 };
-                lista.insert(nome.to_owned());
+                lista.insert(clube);
             }
         }
         e
@@ -80,7 +83,10 @@ impl Imagens {
     /// Antes do redesenho: outro save (ou pack) solta tudo e monta o indice
     /// do novo uma vez.
     pub fn preparar(&mut self, career: Option<&Career>) {
-        let de = career.map(|c| c.session.sim_state().opcoes_fixas.pack_id.clone());
+        let de = career.map(|c| {
+            let pack = c.session.sim_state().opcoes_fixas.pack_id.clone();
+            (pack, c.slot.clone())
+        });
         if de == self.de {
             return;
         }
@@ -114,14 +120,14 @@ impl Imagens {
             return false;
         };
         let mut decode = |b: &[u8]| crate::decode_png(b).map(|i| images.add(i));
-        for nome in &pedidos {
-            let pngs = fonte.ler(nome);
+        for &clube in &pedidos {
+            let pngs = fonte.ler(clube);
             let entrada = Entrada {
                 escudo: pngs.escudo.as_deref().and_then(&mut decode),
                 camisas: pngs.camisas.iter().filter_map(|b| decode(b)).collect(),
                 uso: agora,
             };
-            self.cache.insert(nome.clone(), entrada);
+            self.cache.insert(clube, entrada);
         }
         if self.cache.len() > LIMITE {
             let mut usos: Vec<u64> = self.cache.values().map(|e| e.uso).collect();

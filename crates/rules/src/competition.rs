@@ -173,7 +173,9 @@ impl Calendario {
     }
 
     /// As posicoes `de..=ate` das tabelas da `confederacao`, posicao por
-    /// posicao: as vagas [`EntrySource::ConfederationQualifiers`] das ligas.
+    /// posicao e na ordem dos `id`s: quem pode vir pelas vagas
+    /// [`EntrySource::ConfederationQualifiers`] das ligas (a ordem do sorteio
+    /// e a do coeficiente, no core).
     pub fn classificados_de(&self, confederacao: Confederation, de: u16, ate: u16) -> Vec<&str> {
         let tabelas: Vec<&[String]> = self.tabelas_de(confederacao).collect();
         (de.max(1)..=ate)
@@ -393,8 +395,8 @@ pub enum EntrySource {
     },
     /// Story 20.1: `count` clubes da `confederacao`. Primeiro as posicoes
     /// `from_pos..=to_pos` (1-based) de cada tabela de
-    /// [`Calendario::tabelas_continentais`] dela, posicao por posicao e na
-    /// ordem das ligas; as vagas que sobram vao aos estrangeiros gerados a
+    /// [`Calendario::tabelas_continentais`] dela, posicao por posicao e com as
+    /// ligas na ordem do coeficiente (o core a calcula); as vagas que sobram vao aos estrangeiros gerados a
     /// partir de `from_rank`, como em [`Self::ForeignDraw`]. Sem pais ativo da
     /// confederacao, fica igual a `ForeignDraw`.
     ConfederationQualifiers {
