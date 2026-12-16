@@ -376,6 +376,10 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 51 (frente I): `Mercado::leiloes` e `prox_leilao`, os eventos e
+/// avisos do leilao e os parametros dele em `RegrasMercado` (Story 19.1); o
+/// dourado e o hash da sessao com virada foram regenerados de proposito.
+///
 /// Versao 50 (Epico 18, junto com a v49 da frente H): `World::recorte` (paises ativos e grupos de
 /// competicoes desligados, FR-51), `CompetitionDef::virada` (Story 18.2) e
 /// `CompetitionDef::divisao` (Story 18.3); o dourado e o hash da sessao com

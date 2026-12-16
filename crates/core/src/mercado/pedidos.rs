@@ -58,6 +58,8 @@ pub enum PedidoMercado {
         jogador: PlayerId,
         sucessor: Option<PlayerId>,
     },
+    /// Story 19.1: lance no leilão, de ao menos o próximo lance aceito.
+    Lance { leilao: u32, valor: Money },
 }
 
 /// FR-62: idade mínima para o usuário aposentar um atleta.
@@ -265,6 +267,9 @@ pub fn validar(world: &World, pedido: &PedidoMercado) -> Result<(), CoreError> {
             }
             Ok(())
         }
+        PedidoMercado::Lance { leilao, valor } => {
+            super::leilao::validar_lance(world, *leilao, clube_usuario(world)?, *valor)
+        }
         PedidoMercado::ExercerOpcao { jogador } => {
             let clube = do_usuario(world, *jogador)?;
             let opcao = world
@@ -447,6 +452,16 @@ pub fn comandos_do_pedido(world: &World, pedido: &PedidoMercado) -> Vec<Command>
             out
         }
         PedidoMercado::Aposentar { jogador, sucessor } => aposentar(world, jogador, sucessor),
+        PedidoMercado::Lance { leilao, valor } => {
+            let Ok(clube) = clube_usuario(world) else {
+                return Vec::new();
+            };
+            vec![c(ComandoMercado::Lance {
+                leilao,
+                clube,
+                valor,
+            })]
+        }
         PedidoMercado::ExercerOpcao { jogador } => {
             let Some((k, e)) = world
                 .mercado

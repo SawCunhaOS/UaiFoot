@@ -58,6 +58,20 @@ pub struct RegrasMercado {
     pub estrela_forca: u8,
     /// FR-63: pretensão salarial da estrela, em pontos-base.
     pub estrela_salario_bps: u16,
+    /// Story 19.1 (AD-21): leilões de atletas da IA na janela.
+    pub leiloes: bool,
+    /// Chance diária de abrir um leilão com a janela aberta.
+    pub chance_leilao_bps: u16,
+    /// Leilões abertos ao mesmo tempo, no máximo.
+    pub leiloes_max: u8,
+    /// Dias entre a abertura e o fechamento.
+    pub leilao_dias: u8,
+    /// Lance mínimo, em pontos-base do valor de mercado.
+    pub leilao_minimo_bps: u16,
+    /// Cada lance cobre o anterior em ao menos isto do lance mínimo.
+    pub leilao_incremento_bps: u16,
+    /// Chance diária de um clube da IA interessado dar lance.
+    pub chance_lance_ia_bps: u16,
 }
 
 impl Default for RegrasMercado {
@@ -89,6 +103,13 @@ impl Default for RegrasMercado {
             multa_teto_bps: 4_000,
             estrela_forca: 72,
             estrela_salario_bps: 15_000,
+            leiloes: true,
+            chance_leilao_bps: 1_500,
+            leiloes_max: 3,
+            leilao_dias: 5,
+            leilao_minimo_bps: 7_000,
+            leilao_incremento_bps: 1_000,
+            chance_lance_ia_bps: 1_500,
         }
     }
 }

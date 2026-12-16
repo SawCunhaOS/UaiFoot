@@ -192,6 +192,7 @@ pub enum Action {
     Menu,
     /// Épico 11: pedido ao mercado.
     Mercado(uaifoot_core::mercado::PedidoMercado),
+
     /// FR-62: abre (ou fecha, `None`) a escolha do sucessor de quem se aposenta.
     AskRetire(Option<u32>),
     /// Aba de Contratações: 0 busca, 1 observados, 2 propostas, 3 contratos.
@@ -516,6 +517,7 @@ pub struct Game {
     pub advancing: Option<Advancing>,
     /// Jogadores marcados para comparar (story 21-1); com 2, abre o quadro.
     pub compare: Vec<u32>,
+
     /// Tema, fonte e movimento (FR-36, NFR-5).
     pub prefs: career::Prefs,
     /// Botao com o foco do teclado: a posicao na ordem de leitura (NFR-5).
@@ -1213,7 +1215,9 @@ impl Game {
                     Pm::Aposentar { .. } => {
                         "Aposentadoria anunciada: o atleta se despede no próximo dia."
                     }
+                    Pm::Lance { .. } => "Lance enviado: o maior lance no prazo leva o atleta.",
                 };
+
                 self.retire_ask = None;
                 if let Some(c) = &mut self.career {
                     let r = c
@@ -1229,6 +1233,7 @@ impl Game {
                 self.scroll = 0.0;
             }
             Action::MktFiltro(f) => self.mkt = f,
+
             Action::Respond(item, opt) => {
                 let Some(c) = &mut self.career else { return };
                 if let Err(e) = c.respond(item, opt) {
