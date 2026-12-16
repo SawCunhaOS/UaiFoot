@@ -755,18 +755,20 @@ Impacto B:
 
 **Desenhos que faltam no protótipo** (criar pelo MCP antes de implementar):
 
-- telas 47 e 49 (encaixe): o cenário usa o 4-3-3 antigo, com a vaga "MEI" e o remanejamento "do MC para o MEI". Desde a frente F (16/12/2026) o 4-3-3 é o clássico, com VOL e dois MC. Refazer o cenário (`FIT_XI` em `gerador/screens.py`) com um caso de encaixe numa das vagas de MC;
-- compacto e celular das telas fora das 7 telas-chave;
-- Novo jogo, passos 2 a 4;
-- Comparar jogadores;
-- fases e chaves;
-- tema claro;
-- as demais confirmações;
-- disputa de pênaltis e VAR ao vivo;
-- aba "Funções" da gaveta;
-- menu "Mais" aberto;
-- troca de atalhos;
-- erro de autosave.
+Feitos em 16/12/2026 (frente D3). Numeração nova: 1NN = compacto (1000×620) e 2NN = celular (360×640) da tela NN de 1440.
+
+- ~~telas 47 e 49 (encaixe) no 4-3-3 clássico~~: `FIT_XI` com VOL e dois MC; Brubassu (LD de origem) no 2º MC, ruim −30;
+- ~~compacto e celular das telas fora das 7 telas-chave~~: 100–185b e 200–285b. Sem desenho próprio, de propósito: 107 (no compacto a ficha é a gaveta da 52), 132 e 232 (editor de packs), 243 e 283 (atalhos e troca de atalhos no celular, que não tem teclado) e 239 (no celular a faixa de aviso já está na 64);
+- ~~Novo jogo, passos 2 a 4~~ (77 a 79 com `limites_da_ficha`: idade de 18 a 80, atributos de 1 a 20 com soma 30, −/+ por atributo; 1º jogo do clube na 78 e na 79);
+- ~~Comparar jogadores~~ (80, 180, 280); ~~fases e chaves~~ (81, 82, 117, 181, 182 e celular);
+- ~~tema claro~~ (86 a 89e, agora com Caixa, Elenco, pré-jogo, ao vivo e avanço);
+- ~~as demais confirmações~~: 70b vender agora (80% do valor), 70c aposentar, 71b aceitar emprego com contrato, 71c curso de licença, 71d sair sem salvar, 72b iniciar obra, 73b rescindir patrocínio. Lance de leilão e multar jogador ficaram sem confirmação própria;
+- ~~disputa de pênaltis e VAR ao vivo~~, ~~aba "Funções"~~, ~~menu "Mais" aberto~~, ~~troca de atalhos~~, ~~erro de autosave~~ (já existiam; ganharam compacto e celular);
+- ~~nome, condição e força nas camisas da Tática~~ (08, gaveta 37 e 49, 47, 53 e 63): segunda linha "92% · 74", cor pela condição (≥ 86 verde, 66 a 85 âmbar, ≤ 65 ou lesão vermelho), força já com a perda do encaixe;
+- ~~várias ofertas de patrocínio por cota na Caixa~~ (04b, 104b, 204b): uma linha por cota e as ofertas no detalhe. Falta no motor a marca no `PedidoClube::ResponderPatrocinio`;
+- ~~selo e salário contra a média nas propostas de emprego (E25)~~: já estava na 02; repetido na 102 e na 202.
+
+Para decidir: a cor da condição no protótipo (86/66) difere do `tone()` do jogo (55/35).
 
 A lista completa está no relatório.
 
