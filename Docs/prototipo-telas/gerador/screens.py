@@ -1540,6 +1540,68 @@ def m_pre_jogo_invalido():
     return screen_m("Início", "Dia de jogo", warn, tabs(["Bagadal (você)", "Zanto"], 0), *rows, cta=("Apito inicial", "corrija a escalação"), cta_off=True)
 
 
+# ============================================================ 70-73 Confirmações
+# Mesmo molde do "Excluir save" (22) e da proposta (41): o que acontece em números, o que não dá para desfazer,
+# Cancelar · Esc à esquerda e a ação no botão da direita com o verbo e o valor. Ação destrutiva: borda e botão danger.
+def confirm_modal(lbl, title, sub, *body, color=ACC, actions=(), w=600):
+    mark = "!" if color in (RED, AMBER) else "?"
+    tc = RED_T if color == RED else color
+    head = row(Abs(48, 48, [(0, 0, Shape("circle", 48, 48, dim(color, .15), dim(color, .5), 1.5)), (0, 11, Text(mark, 22, 800, tc, w=48, align="c", h=26))]),
+               col(label(lbl, tc), Text(title, 20, 800), M(sub, 13) if sub else None, gap=3), gap=14)
+    return Box(head, *body, row(*actions, gap=10, w="fill"), d="v", w=w, pad=26, gap=16, fill=SURF,
+               stroke=dim(RED, .5) if color == RED else BORDER, sw=1.5 if color == RED else 1, r=14, shadow=True)
+
+
+def terms(*kvs):
+    """Cartão de termos: pares rótulo/valor/sub em colunas (mesmo "term" da Caixa)."""
+    return row(*[card(label(k), B(v, 16, c), M(s_) if s_ else None, gap=4, pad=14, fill=SURF2) for k, v, s_, c in kvs], gap=10, w="fill")
+
+
+@scr("70-confirmar-renovar")
+def confirmar_renovar():
+    def stepper(v, sub):
+        return col(row(Box(Text("−", 14, 700, TEXT, w=10, align="c"), d="h", pad=(6, 9), fill=SURF3, r=6), Text(v, 16, 800, TEXT, w=130, align="c"),
+                       Box(Text("+", 14, 700, TEXT, w=10, align="c"), d="h", pad=(6, 9), fill=SURF3, r=6), gap=8), M(sub, 11), gap=4)
+    m = confirm_modal("Renovar contrato", "Renovar com Madores Fine (GOL)", "19 anos · força 58 · contrato atual acaba em 31/12/2027",
+                      row(card(label("Salário"), stepper("R$ 14,7 mil/mês", "pede R$ 14,7 mil · ganha hoje R$ 10 mil"), gap=12, fill=SURF2, pad=16),
+                          card(label("Duração"), seg(["1 ano", "2 anos", "3 anos"], 1, 12), M("até 31/12/2029", 11), gap=12, fill=SURF2, pad=16), gap=12, w="fill"),
+                      card(row(label("Chance de aceitar"), hsp(), T("Alta: é o que ele pediu", 12, 700, ACC), w="fill"), bar(.85, ACC, 548, 8),
+                           row(M("Folha passa de R$ 382 mil para R$ 386,7 mil (97% do teto)", 12), hsp(), chip("cabe", ACC), w="fill"), gap=10, fill=SURF2, pad=16),
+                      Box(row(Shape("circle", 8, 8, AMBER), M("Se ele recusar, só volta a negociar daqui a 30 dias.", 12), gap=8), d="v", w="fill", pad=10, fill=dim(AMBER, .1), stroke=dim(AMBER, .35), r=8),
+                      actions=(btn("Cancelar", "ghost", "Esc"), hsp(), btn("Renovar · R$ 14,7 mil/mês", "pri", "Enter")), w=620)
+    return over(elenco(), m)
+
+
+@scr("71-confirmar-demissao")
+def confirmar_demissao():
+    m = confirm_modal("Carreira", "Pedir demissão do Grêmio Bagadal?", "Você sai hoje e fica sem clube.",
+                      terms(("Multa", "R$ 67,6 mil", "sai do seu bolso", RED_T), ("Reputação", "1,7 → 1,5", "saída no meio do contrato", RED_T), ("Salário", "R$ 0", "até achar outro clube", TEXT)),
+                      Box(col(T("O que acontece depois", 13, 700), M("· Novas propostas chegam pela Caixa conforme a sua reputação.\n· O save continua: o mundo segue sem você no Bagadal.\n· Não dá para desfazer.", 12), gap=6), d="v", w="fill", pad=12, fill=dim(RED, .08), stroke=dim(RED, .35), r=8),
+                      color=RED, actions=(btn("Cancelar", "ghost", "Esc"), hsp(), btn("Pedir demissão · pagar R$ 67,6 mil", "danger")))
+    return over(carreira(), m)
+
+
+@scr("72-confirmar-emprestimo")
+def confirmar_emprestimo():
+    m = confirm_modal("Empréstimo bancário", "Pegar R$ 690 mil emprestados?", "Juros de 24% ao ano · 12 parcelas · teto do banco R$ 1,3 mi",
+                      terms(("Entra no saldo", "R$ 690 mil", "hoje", ACC), ("Parcela", "R$ 71,3 mil", "por mês, a partir de 01/02", OUT_), ("Total a pagar", "R$ 855,6 mil", "R$ 165,6 mil de juros", TEXT)),
+                      card(row(label("Mês corrente com a parcela"), w="fill"), kv("Resultado de janeiro", "− R$ 144 mil", RED_T), kv("Resultado com a parcela (fev.)", "− R$ 215,3 mil", RED_T),
+                           row(M("Saldo de R$ 727 mil vai a R$ 1,4 mi hoje", 12), hsp(), chip("diretoria vê", AMBER), w="fill"), gap=10, fill=SURF2, pad=16),
+                      Box(row(Shape("circle", 8, 8, AMBER), M("Atrasar parcela derruba a confiança da diretoria. Quitar antes não tem multa.", 12), gap=8), d="v", w="fill", pad=10, fill=dim(AMBER, .1), stroke=dim(AMBER, .35), r=8),
+                      color=AMBER, actions=(btn("Cancelar", "ghost", "Esc"), hsp(), btn("Pegar R$ 690 mil", "warn", "Enter")), w=640)
+    return over(financas(), m)
+
+
+@scr("73-confirmar-recusar-patrocinio")
+def confirmar_recusar_patrocinio():
+    m = confirm_modal("Patrocínio master", "Recusar a Pequi Telecom?", "R$ 40 mil/mês por 24 meses · a maior das 4 ofertas",
+                      terms(("Você deixa de ganhar", "R$ 960 mil", "no contrato inteiro", RED_T), ("Ofertas que ficam", "3", "melhor: R$ 20 mil/mês", TEXT)),
+                      Box(col(T("Depois de recusar", 13, 700), M("· A oferta sai da Caixa e a marca não volta nesta temporada.\n· Sem master até 16/01, vale a política padrão: a diretoria aceita a melhor.", 12), gap=6),
+                          d="v", w="fill", pad=12, fill=dim(RED, .08), stroke=dim(RED, .35), r=8),
+                      color=RED, actions=(btn("Cancelar", "ghost", "Esc"), hsp(), btn("Contrapropor", "sec"), btn("Recusar", "danger")))
+    return over(caixa().items[0][2], m)  # a Caixa sem o toast da tela 04
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     flt = sys.argv[1] if len(sys.argv) > 1 else ""
