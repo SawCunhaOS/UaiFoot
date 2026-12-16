@@ -124,6 +124,12 @@ fn load_all(db: IdbDatabase) -> Result<(), String> {
         });
         READY.set(true);
     })));
+    // leitura abortada: segue sem saves, com o mesmo aviso de quando o banco
+    // nao abre (a rodada nao cria texto novo)
+    tx.set_onabort(Some(&once(|| {
+        report("IndexedDB recusou abrir o banco".into());
+        READY.set(true);
+    })));
     DB_HANDLE.with(|h| *h.borrow_mut() = Some(db));
     Ok(())
 }
@@ -162,12 +168,14 @@ fn persist(name: &str, value: Option<&[u8]>) -> io::Result<()> {
             None => store.delete(&key),
         }
         .map_err(|e| fail(js_err(e)))?;
-        let name = name.to_owned();
-        tx.set_onerror(Some(&once(move || {
-            report(format!(
-                "Nao deu para gravar {name} no navegador (espaco cheio?)"
-            ));
-        })));
+        // um erro vira `abort` em seguida (e a cota cheia so chega como
+        // `abort`): os dois avisam, mas a mensagem sai uma vez so
+        let msg = std::rc::Rc::new(Cell::new(Some(format!(
+            "Nao deu para gravar {name} no navegador (espaco cheio?)"
+        ))));
+        let m = msg.clone();
+        tx.set_onerror(Some(&once(move || m.take().map_or((), report))));
+        tx.set_onabort(Some(&once(move || msg.take().map_or((), report))));
         Ok(())
     })
 }

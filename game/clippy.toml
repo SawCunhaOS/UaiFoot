@@ -1,2 +1,8 @@
 # Host de jogo: relogio e threads sao permitidos aqui (as proibicoes do
 # clippy.toml da raiz valem para o motor deterministico, nao para o host).
+# Os `deny` de unwrap/expect/panic/print (game/Cargo.toml) valem para o codigo
+# do jogo; nos testes um `unwrap` que estoura e a falha que se quer ver.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-print-in-tests = true

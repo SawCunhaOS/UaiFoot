@@ -80,22 +80,55 @@ pub struct Career {
     pub session: GameSession,
     /// Nome do arquivo do save, sem extensao (`<slot>.uaifoot`).
     pub slot: String,
+    /// Erro do ultimo autosave de [`Career::advance_day`], ate o host avisar
+    /// o jogador (o jogo segue; so o aviso fica pendente).
+    pub autosave_err: Option<String>,
+    /// Aberto da copia `.bak` porque o principal nao decodificou: a proxima
+    /// gravacao nao copia o principal estragado por cima do `.bak` bom.
+    from_bak: bool,
 }
 
 /// Onde moram os saves: `$XDG_DATA_HOME/uaifoot`, `~/.local/share/uaifoot` ou `%APPDATA%\uaifoot`.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(test), not(target_arch = "wasm32")))]
 pub fn data_dir() -> std::path::PathBuf {
     use std::path::PathBuf;
-    // os testes nunca tocam os saves de verdade
-    if cfg!(test) {
-        return std::env::temp_dir().join(format!("uaifoot-testes-{}", std::process::id()));
-    }
     let base = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("APPDATA").map(PathBuf::from))
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
         .unwrap_or_else(|| PathBuf::from("."));
     base.join("uaifoot")
+}
+
+/// Nos testes, [`data_dir`] nunca toca os saves de verdade: e uma pasta
+/// temporaria por processo. Na primeira chamada apaga
+/// as de rodadas anteriores: o libtest nao tem gancho de fim, e cada rodada
+/// deixava a sua (eram 65 pastas, ~250 MB). So apaga a que ficou parada por
+/// mais de uma hora, para nao pegar a de outra rodada em andamento (outro
+/// worktree rodando os testes ao mesmo tempo).
+#[cfg(all(test, not(target_arch = "wasm32")))]
+pub fn data_dir() -> std::path::PathBuf {
+    static LIMPA: std::sync::Once = std::sync::Once::new();
+    let tmp = std::env::temp_dir();
+    let mine = format!("uaifoot-testes-{}", std::process::id());
+    LIMPA.call_once(|| {
+        let Ok(dir) = std::fs::read_dir(&tmp) else {
+            return;
+        };
+        for e in dir.filter_map(Result::ok) {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let parada = e
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.elapsed().ok())
+                .is_some_and(|d| d.as_secs() > 3600);
+            if name.starts_with("uaifoot-testes-") && name != mine && parada {
+                let _ = std::fs::remove_dir_all(e.path());
+            }
+        }
+    });
+    tmp.join(mine)
 }
 
 /// Os saves: a pasta [`data_dir`] no desktop, o IndexedDB no navegador.
@@ -342,6 +375,8 @@ pub fn import_files(files: Vec<(String, Vec<u8>)>) -> (Vec<String>, Vec<String>)
             let mut c = Career {
                 session,
                 slot: free_slot(&name),
+                autosave_err: None,
+                from_bak: false,
             };
             c.save().map(|()| c.slot)
         }) {
@@ -633,6 +668,8 @@ impl Career {
         Ok(Self {
             session: new_game_from_request(&pack, &req).map_err(err)?,
             slot: free_slot(coach),
+            autosave_err: None,
+            from_bak: false,
         })
     }
 
@@ -679,7 +716,12 @@ impl Career {
             }
         })?;
         let slot = free_slot(&ficha_nome);
-        let mut c = Self { session, slot };
+        let mut c = Self {
+            session,
+            slot,
+            autosave_err: None,
+            from_bak: false,
+        };
         for o in opts {
             c.set_option(o.clone())?;
         }
@@ -690,11 +732,15 @@ impl Career {
     /// save bom (FR-20).
     pub fn load(slot: &str) -> Res<Self> {
         let store = store();
-        let session = read_save(store, &save_name(slot))
-            .or_else(|e| read_save(store, &bak_name(slot)).map_err(|_| e))?;
+        let (session, from_bak) = match read_save(store, &save_name(slot)) {
+            Ok(s) => (s, false),
+            Err(e) => (read_save(store, &bak_name(slot)).map_err(|_| e)?, true),
+        };
         Ok(Self {
             session,
             slot: slot.to_owned(),
+            autosave_err: None,
+            from_bak,
         })
     }
 
@@ -709,8 +755,11 @@ impl Career {
     fn write(&mut self, auto: bool) -> Res<()> {
         let store = store();
         let name = save_name(&self.slot);
-        // o save anterior foi gravado inteiro: vira a copia de seguranca
-        if let Ok(old) = store.read(&name, MAX_FILE_BYTES) {
+        // o save anterior foi gravado inteiro: vira a copia de seguranca.
+        // Aberto do `.bak`, o principal esta estragado e nao entra nela.
+        if !self.from_bak
+            && let Ok(old) = store.read(&name, MAX_FILE_BYTES)
+        {
             let _ = store.write(&bak_name(&self.slot), &old);
         }
         self.session
@@ -720,6 +769,8 @@ impl Career {
                     .map_err(|e| SaveError(e.to_string()))
             })
             .map_err(|e| e.0)?;
+        // o principal agora e bom: volta a ser a copia da proxima gravacao
+        self.from_bak = false;
         self.write_meta(auto)
     }
 
@@ -1425,6 +1476,8 @@ impl Career {
     }
 
     /// Um dia. Com proposta a escolher nao avanca (a politica padrao recusaria).
+    /// Autosave que falha nao para o dia: o erro fica em
+    /// [`Career::autosave_err`] para o host avisar.
     pub fn advance_day(&mut self) -> Res<Stop> {
         if self.must_choose_offer() {
             return Ok(Stop::Offers);
@@ -1432,7 +1485,9 @@ impl Career {
         let step = advance_step(&mut self.session).map_err(err)?;
         if step.autosave_due {
             // ponytail: autosave sincrono no frame; mover para uma thread se pesar
-            let _ = self.write(true);
+            if let Err(e) = self.write(true) {
+                self.autosave_err = Some(e);
+            }
         }
         Ok(match (step.transition, step.stop) {
             (Some(AdvanceTransitionDto::Dismissal), _) => Stop::Dismissal,
@@ -1535,7 +1590,7 @@ mod tests {
     /// e chega ao fim da temporada.
     #[test]
     fn plays_a_full_season() -> Res<()> {
-        let mut c = Career::new(7, "Teste")?;
+        let mut c = Career::new(7, "plays_a_full_season")?;
         let (mut days, mut matches, mut interrupts) = (0, 0, 0);
         loop {
             days += 1;
@@ -1608,7 +1663,14 @@ mod side_tests {
             .ok_or("sem raiz")?;
         // o importador e um binario do workspace do motor
         let ok = std::process::Command::new(env!("CARGO"))
-            .args(["build", "-q", "-p", "data-builder", "--manifest-path"])
+            .args([
+                "build",
+                "-q",
+                "--locked",
+                "-p",
+                "data-builder",
+                "--manifest-path",
+            ])
             .arg(root.join("Cargo.toml"))
             .status()
             .map_err(err)?
@@ -1642,6 +1704,8 @@ mod side_tests {
         install_pack(&bytes)?;
 
         let mut w = crate::Wizard::new();
+        // nome unico: os testes rodam juntos na mesma pasta de saves
+        w.name = "brasfoot_importado_e_editado_vira_jogo".into();
         w.attrs = [5; 6];
         let mut c = Career::new_with(
             &bytes,
@@ -1703,11 +1767,32 @@ mod side_tests {
         Ok(())
     }
 
+    /// Aberto do `.bak` (principal estragado), a gravacao seguinte nao copia o
+    /// principal estragado para o `.bak`; depois dela, volta a copiar.
+    #[test]
+    fn bak_so_recebe_save_bom() -> Res<()> {
+        let mut c = Career::new(5, "bak_so_recebe_save_bom")?;
+        c.save()?;
+        c.save()?; // o primeiro save vira o `.bak`
+        store()
+            .write(&save_name(&c.slot), b"estragado")
+            .map_err(err)?;
+        let mut c = Career::load(&c.slot)?;
+        assert!(c.from_bak);
+        c.save()?;
+        assert!(!c.from_bak);
+        read_save(store(), &bak_name(&c.slot))?;
+        // a proxima gravacao copia o principal bom
+        c.save()?;
+        read_save(store(), &bak_name(&c.slot))?;
+        delete_save(&c.slot)
+    }
+
     /// A classificacao ao vivo soma o placar do momento: depois de 90 minutos
     /// o usuario tem um jogo a mais que antes da rodada.
     #[test]
     fn live_table_counts_the_running_match() -> Res<()> {
-        let mut c = Career::new(3, "Teste")?;
+        let mut c = Career::new(3, "live_table_counts_the_running_match")?;
         for _ in 0..60 {
             match c.advance_day()? {
                 Stop::Offers => {
@@ -1739,7 +1824,7 @@ mod side_tests {
     #[test]
     fn feed_filtra_por_tipo_e_clube() -> Res<()> {
         use uaifoot_engine::views::{FeedRequest, feed_page};
-        let mut c = Career::new(2, "Teste")?;
+        let mut c = Career::new(2, "feed_filtra_por_tipo_e_clube")?;
         for _ in 0..50 {
             match c.advance_day()? {
                 Stop::Offers => {
@@ -1787,7 +1872,7 @@ mod side_tests {
     #[test]
     fn treino_delegado_ao_auxiliar() -> Res<()> {
         use uaifoot_core::{Atividade, PedidoClube};
-        let mut c = Career::new(8, "Teste")?;
+        let mut c = Career::new(8, "treino_delegado_ao_auxiliar")?;
         for _ in 0..30 {
             if c.advance_day()? == Stop::Offers {
                 let id = c.offers().offers[0].item_id;
@@ -1834,7 +1919,7 @@ mod side_tests {
     /// Story 21.3: a tatica vai para `troca/` e volta, noutro save tambem.
     #[test]
     fn tatica_exporta_e_importa() -> Res<()> {
-        let mut c = Career::new(6, "Teste")?;
+        let mut c = Career::new(6, "tatica_exporta_e_importa")?;
         for _ in 0..30 {
             if c.advance_day()? == Stop::Offers {
                 let id = c.offers().offers[0].item_id;
@@ -1855,7 +1940,7 @@ mod side_tests {
     /// Story 11.10: a camisa pedida entra no dia seguinte e o dono dela troca.
     #[test]
     fn trocar_camisa_permuta() -> Res<()> {
-        let mut c = Career::new(6, "Teste")?;
+        let mut c = Career::new(6, "trocar_camisa_permuta")?;
         for _ in 0..30 {
             if c.advance_day()? == Stop::Offers {
                 let id = c.offers().offers[0].item_id;
@@ -1888,7 +1973,7 @@ mod side_tests {
     /// Story 8.6: o diálogo de demissão mostra a multa que o motor cobra.
     #[test]
     fn pedir_demissao_mostra_a_multa() -> Res<()> {
-        let mut c = Career::new(4, "Teste")?;
+        let mut c = Career::new(4, "pedir_demissao_mostra_a_multa")?;
         for _ in 0..60 {
             match c.advance_day()? {
                 Stop::Offers => {
@@ -1929,7 +2014,7 @@ mod side_tests {
     #[test]
     fn convocacao_propria() -> Res<()> {
         use uaifoot_core::{Command, InboxKind, InboxStatus, VacancyReason};
-        let mut c = Career::new(9, "Teste")?;
+        let mut c = Career::new(9, "convocacao_propria")?;
         for _ in 0..30 {
             if c.advance_day()? == Stop::Offers {
                 let id = c.offers().offers[0].item_id;
@@ -2011,7 +2096,7 @@ mod side_tests {
     /// no dia seguinte; recusar a tira da mesa.
     #[test]
     fn negociar_e_recusar_proposta() -> Res<()> {
-        let mut c = Career::new(11, "Teste")?;
+        let mut c = Career::new(11, "negociar_e_recusar_proposta")?;
         for _ in 0..30 {
             if c.advance_day()? == Stop::Offers {
                 break;
@@ -2046,6 +2131,8 @@ mod side_tests {
     #[test]
     fn ficha_do_assistente_chega_inteira() -> Res<()> {
         let mut w = crate::Wizard::new();
+        // nome unico: os testes rodam juntos na mesma pasta de saves
+        w.name = "ficha_do_assistente_chega_inteira".into();
         w.packs = vec![String::new()];
         w.load_pack()?;
         w.attrs = [5; 6];
@@ -2100,7 +2187,7 @@ mod side_tests {
     #[test]
     fn live_user_side_matches_pre_match() -> Res<()> {
         for seed in 1..=12u64 {
-            let mut c = Career::new(seed, "Teste")?;
+            let mut c = Career::new(seed, "live_user_side_matches_pre_match")?;
             for _ in 0..60 {
                 match c.advance_day()? {
                     Stop::Offers => {

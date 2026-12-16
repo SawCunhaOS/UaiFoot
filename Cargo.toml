@@ -81,5 +81,14 @@ disallowed_methods = "deny"
 [profile.dev]
 debug = "line-tables-only"
 
+# Dependencias otimizadas (compiladas uma vez, quase nunca mudam) e o nosso
+# codigo em `opt-level = 1` nos testes: as temporadas simuladas rodam varias
+# vezes mais rapido sem perder backtrace. Os `overflow-checks` e
+# `debug-assertions` seguem ligados (o perfil test herda do dev) e o motor nao
+# usa float: o hash de determinismo e os dourados nao mudam.
 [profile.dev.package."*"]
+opt-level = 2
 debug = false
+
+[profile.test]
+opt-level = 1

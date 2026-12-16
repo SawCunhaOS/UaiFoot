@@ -94,6 +94,16 @@ unsafe_code = "forbid"
 [lints.clippy]
 # queries do Bevy com filtros Without<> sao o idioma da engine
 type_complexity = "allow"
+# os mesmos `deny` do workspace do motor (Cargo.toml da raiz); os
+# `disallowed_*` ficam de fora: o host e a borda imperativa (relogio, disco)
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+unimplemented = "deny"
 
 # O build web baixa o wasm inteiro: LTO e sem simbolos encolhem o download.
 [profile.release]
