@@ -572,9 +572,8 @@ fn regra_dos_dois_cliques() {
     );
 }
 
-/// Renovar (8.10): hoje fica a 3 cliques (Elenco -> "⋯" -> Renovar).
+/// Renovar (8.10): Elenco -> Renovar na linha do atleta, com o toast.
 #[test]
-#[ignore = "renovar contrato de jogador ainda a 3 cliques do Início: falta Renovar na linha do Elenco"]
 fn regra_dos_dois_cliques_renovar() {
     use uaifoot_core::mercado::PedidoMercado as Pm;
     let mut ui = Ui::new();
@@ -585,4 +584,8 @@ fn regra_dos_dois_cliques_renovar() {
     let slot = ui.career().slot.clone();
     let pick = |a: &Action| matches!(a, Action::Mercado(Pm::Renovar { .. }));
     assert!(clicks(&slot, Screen::Hub, &pick).is_some());
+    click!(ui, Action::Go(Screen::Squad));
+    click!(ui, Action::Mercado(Pm::Renovar { .. }));
+    let (msg, _) = ui.g.toast.as_ref().expect("renovar sem toast");
+    assert!(msg.contains("Renovação"), "{msg}");
 }

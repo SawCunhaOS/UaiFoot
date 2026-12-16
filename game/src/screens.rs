@@ -3735,7 +3735,7 @@ fn squad(p: P, g: &Game, f: &Fonts) {
                 ("CONTRATO", 70.0, true),
                 ("SITUAÇÃO", 110.0, false),
                 ("COMPARAR", 86.0, false),
-                ("MERCADO", 60.0, false),
+                ("MERCADO", 130.0, false),
             ],
         );
         if rows.is_empty() {
@@ -3816,7 +3816,12 @@ fn squad(p: P, g: &Game, f: &Fonts) {
                     };
                     button(p, f, k, t, Action::Compare(pl.id), None);
                 });
-                p.spawn(cell(60.0)).with_children(|p| {
+                p.spawn(Node {
+                    width: px(130),
+                    ..row(6)
+                })
+                .with_children(|p| {
+                    mercado::renovar_chip(p, c, f, pl.id);
                     let on = g.expanded == Some(pl.id);
                     let k = if on { Kind::ChipOn } else { Kind::Chip };
                     button(p, f, k, "⋯", Action::Expand(pl.id), None);
