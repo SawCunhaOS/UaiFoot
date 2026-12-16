@@ -1,12 +1,12 @@
 //! O ciclo fixo do dia: etapas-barreira sobre [`World`].
 
 use crate::{
-    AberturaDeLigas, Atuacao, Career, CoachRanking, Command, CoreError, DailyRecovery,
+    AberturaDeLigas, Atuacao, Career, CoachRanking, Command, Contra, CoreError, DailyRecovery,
     EventPriority, Fixture, GameEvent, GameEventKind, InboxStatus, MatchId, MatchInput,
     MatchResult, OrderKey, PostMatchRecovery, Ref, RegistroDeLigas, Stage, System, SystemTag,
     UserCommand, Virada, World, apply, apply_stage_batch, comandos_convocar,
     comandos_de_convocacao, compute_match_ratings, delegacoes_do_dia, desempate_da_partida,
-    escalar, escalar_arbitro, limite_de_trocas, par_map_sorted, partidas_do_dia,
+    escalar_arbitro, escalar_contra, limite_de_trocas, par_map_sorted, partidas_do_dia,
     politica_padrao_item, request_contract_renewal, request_resignation, simular,
 };
 
@@ -333,12 +333,32 @@ pub(crate) fn entrada_da_partida(
     let competicao = fixture.fase.map(|f| f.competicao);
     let regras = world.conjunto(&fixture.regras)?;
     let desempate = desempate_da_partida(world, partida, fixture)?;
+    // a IA monta o time contra o adversario; campo neutro nao tem mando. O
+    // clube do usuario sem escalacao gravada joga a automatica que a Tatica
+    // mostra, nunca o plano da IA.
+    let usuario = crate::gestao::clube_do_usuario(world);
+    let contra = |clube, adversario, mando: i8| {
+        (usuario != Some(clube)).then_some(Contra {
+            adversario,
+            mando: if desempate.campo_neutro { 0 } else { mando },
+        })
+    };
     Ok(MatchInput {
         partida,
         data: fixture.data,
         tipo: fixture.tipo,
-        mandante: escalar(world, fixture.mandante, regras)?,
-        visitante: escalar(world, fixture.visitante, regras)?,
+        mandante: escalar_contra(
+            world,
+            fixture.mandante,
+            regras,
+            contra(fixture.mandante, fixture.visitante, 1),
+        )?,
+        visitante: escalar_contra(
+            world,
+            fixture.visitante,
+            regras,
+            contra(fixture.visitante, fixture.mandante, -1),
+        )?,
         caos: world.opcoes.caos,
         regras: fixture.regras.clone(),
         limite_trocas: limite_de_trocas(fixture.tipo),

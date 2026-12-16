@@ -486,6 +486,8 @@ export type LivePlayerDto = {
 	playingHurt: boolean,
 	/**  No banco: o encaixe em cada posicao ocupada em campo. */
 	fits: TacticsSlotDto[],
+	/**  Em campo: o reserva que o auxiliar poria na vaga dele. */
+	bestReserve: number | null,
 };
 
 export type LiveSideDto = {
@@ -512,6 +514,13 @@ export type LiveSubstitutionsDto = {
 	minPlayers: number,
 };
 
+/**  Uma troca ao vivo que o motor recusaria. */
+export type LiveSwapBlockDto = {
+	out: number,
+	inn: number,
+	problem: ProblemDto,
+};
+
 export type LiveTeamDto = {
 	/**  `grid[row][col]` das regras da partida. */
 	grid: string[][],
@@ -531,6 +540,10 @@ export type LiveTeamDto = {
 	 *  usuario, o da ordem primeiro.
 	 */
 	shootoutTakers: number[],
+	/**  As trocas que o auxiliar indica agora. */
+	suggestions: SuggestionDto[],
+	/**  As trocas (quem sai, quem entra) que o motor recusaria agora. */
+	blockedSwaps: LiveSwapBlockDto[],
 };
 
 /**  Um adversario que pode ser marcado. */
@@ -799,6 +812,12 @@ export type PlayerDrawerView = {
 /**  Setor de campo de um atleta nos premios de fim de temporada. */
 export type PlayerSectorDto = "goleiro" | "defesa" | "meio" | "ataque";
 
+/**
+ *  Quanto um atleta serve numa posicao (`Docs/regras-posicoes-taticas.md`,
+ *  3.1).
+ */
+export type PositionClassDto = "natural" | "good" | "acceptable" | "poor" | "emergency";
+
 export type PostureDto = "retranca" | "defensiva" | "equilibrada" | "ofensiva" | "tudoAoAtaque";
 
 /**  A faixa qualitativa de potencial de um junior. */
@@ -841,6 +860,11 @@ export type PreMatchDto = {
 	 *  o [`UserCommandDto::IniciarPartida`].
 	 */
 	lineupIssues: LineupIssueDto[],
+	/**
+	 *  Travas e avisos de posicao da escalacao do usuario; com trava o apito
+	 *  e recusado.
+	 */
+	lineupProblems: ProblemDto[],
 	/**  Jogo entre rivais: selo Classico (FR-44). */
 	derby: boolean,
 	/**  Publico estimado no estadio do mandante. */
@@ -869,6 +893,21 @@ export type PrevisaoReputacao = {
 	/**  Soma atual dos atributos. */
 	soma: number,
 };
+
+/**  Uma trava ou um aviso, com a perda de forca em %. */
+export type ProblemDto = {
+	severity: SeverityDto,
+	playerId: number | null,
+	/**  A posicao (`GOL`, `ZAG`, ...), quando se aplica. */
+	pos: string | null,
+	reason: ProblemReasonDto,
+	lossPercent: number,
+};
+
+/**  O que ha de errado na escalacao ou na troca. */
+export type ProblemReasonDto = { type: "unavailable" } | { type: "keeperOnTheLine" } | { type: "outfieldInGoal" } | { type: "outOfPosition"; data: {
+	class: PositionClassDto,
+} } | { type: "formationMisfit" } | { type: "noSubstitution" };
 
 /**
  *  `ViewRequest::ProgressoSelecao`: reputacao do tecnico x exigida pela
@@ -988,6 +1027,9 @@ export type SettingsView = {
 	adjustable: SaveOptionsDto | null,
 };
 
+/**  Trava o comando ou so avisa. */
+export type SeverityDto = "block" | "warning";
+
 export type ShortGoalDto = {
 	kind: PressureKindDto,
 	minPoints: number,
@@ -1051,6 +1093,26 @@ export type SquadView = {
 /**  Para onde o titular se projeta. */
 export type StanceDto = "subirAoAtaque" | "ficarNaDefesa";
 
+/**  Uma troca indicada pelo auxiliar. */
+export type SuggestionDto = {
+	out: number,
+	inn: number,
+	/**  O titular que vai para a vaga de `out`; `inn` fica com o lugar dele. */
+	moved: number | null,
+	reason: SuggestionReasonDto,
+	/**  A classe de quem ocupa a vaga depois da troca. */
+	class: PositionClassDto,
+};
+
+/**  Por que o auxiliar indica tirar o titular. A frase e montada na UI. */
+export type SuggestionReasonDto = { type: "unavailable" } | { type: "tired"; data: {
+	condition: number,
+} } | { type: "outOfPosition"; data: {
+	loss_percent: number,
+} } | 
+/**  Defensor com amarelo na partida. */
+{ type: "booked" };
+
 /**  Uma mudanca na tatica. */
 export type TacticChangeDto = { type: "formacao"; data: {
 	formationId: string,
@@ -1088,6 +1150,16 @@ export type TacticsBoardView = {
 	players: TacticsPlayerDto[],
 	/**  `None` sem clube ou sem atletas aptos. */
 	panel: TacticsPanelDto | null,
+	/**
+	 *  As trocas que o auxiliar indica para a escalacao em vigor (o motor
+	 *  decide; a UI so desenha).
+	 */
+	suggestions: SuggestionDto[],
+	/**
+	 *  Travas e avisos da escalacao em vigor; com trava o motor recusa o
+	 *  comando que a grava.
+	 */
+	problems: ProblemDto[],
 };
 
 /**  Os controles da tatica em vigor (a da fila, a gravada ou a automatica). */

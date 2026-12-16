@@ -125,6 +125,7 @@ pub fn step_minute(
         if janela {
             state.trocas_por_cansaco(world, seed, &mut eventos)?;
         }
+        state.reagir_ao_placar(world, seed, &mut eventos)?;
     }
     if state.fase != MatchPhase::Encerrada
         && jogado

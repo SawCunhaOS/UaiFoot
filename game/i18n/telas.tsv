@@ -640,3 +640,13 @@ A vaga já foi preenchida.	The position has already been filled.	La vacante ya f
 O mundo segue: avance para ver o que acontece.	The world goes on: advance to see what happens.	El mundo sigue: avanza para ver qué pasa.
 pendurado com amarelo	one booking from a ban	apercibido de sanción
 competição	competition	competición
+A formação não tem quem encaixe em todas as posições	The formation has no one to fill every position	La formación no tiene a nadie para todas las posiciones
+Sem troca ou sem janela agora	No substitution or window left now	Sin cambio ni ventana ahora
+Avisos do time	Team warnings	Avisos del equipo
+Escalação inválida	Invalid line-up	Alineación no válida
+{} está impedido de jogar	{} is not allowed to play	{} no puede jugar
+{}, goleiro, escalado na linha ({})	{}, a goalkeeper, picked as an outfielder ({})	{}, portero, alineado en el campo ({})
+{} no gol com goleiro disponível	{} in goal while a goalkeeper is available	{} en la portería con un portero disponible
+{} improvisado no gol: não há goleiro (−{}%)	{} filling in as goalkeeper: no keeper left (−{}%)	{} improvisado en la portería: no hay portero (−{}%)
+{} fora de posição em {} (−{}%)	{} out of position at {} (−{}%)	{} fuera de posición en {} (−{}%)
+{}: {} · auxiliar sugere {}	{}: {} · assistant suggests {}	{}: {} · el ayudante sugiere {}

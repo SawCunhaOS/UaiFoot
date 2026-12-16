@@ -16,7 +16,7 @@ use uaifoot_core::{AtributosTecnico, Licenca, Money, NationId, Prelecao, Pretens
 use uaifoot_core::{ComandoGestao, PedidoClube};
 use uaifoot_save::{ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveFile};
 
-use crate::views::match_live::{escalacao_bloqueada, motivo_do_bloqueio};
+use crate::views::match_live::{escalacao_bloqueada, motivo_do_bloqueio, trava_de_posicao};
 use crate::views::tactics_view;
 use crate::{EngineError, FichaDto};
 
@@ -182,13 +182,20 @@ impl GameSession {
         self.match_step(MatchStepUntil::Minutes(1))
     }
 
-    /// No pre-jogo, recusa a escalacao definida que impede o apito.
+    /// No pre-jogo, recusa a escalacao definida que impede o apito: titular
+    /// impedido ou trava de posicao.
     pub(crate) fn exigir_escalacao(&self) -> Result<(), EngineError> {
         if let Some(dia) = self.pre_jogo()
             && let Some((_, impedidos)) = escalacao_bloqueada(&self.state.world, dia)?
             && let Some(&(_, motivo)) = impedidos.first()
         {
             return Err(EngineError::InvalidLineup(motivo_do_bloqueio(motivo)));
+        }
+        // goleiro na linha ou linha no gol com alternativa (regra de posicao)
+        if let Some(dia) = self.pre_jogo()
+            && let Some(motivo) = trava_de_posicao(&self.state.world, dia)?
+        {
+            return Err(EngineError::InvalidLineup(motivo));
         }
         Ok(())
     }

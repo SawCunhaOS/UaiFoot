@@ -661,6 +661,8 @@ pub(crate) mod tests {
             caracteristicas: vec![TraitId("Veloz".to_owned())],
             pesos: [(Position::Mc, [(Attribute::Passe, 10_000)].into())].into(),
             recuperacao: uaifoot_core::rules::RecoveryRules::default(),
+            compatibilidade: [(Position::Mc, [(Position::Mc, 0)].into())].into(),
+            perda_emergencia_bps: 6_000,
         };
         let world = World {
             data,

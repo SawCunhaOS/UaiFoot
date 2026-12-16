@@ -580,6 +580,93 @@ pub struct TacticsBoardView {
     pub players: Vec<TacticsPlayerDto>,
     /// `None` sem clube ou sem atletas aptos.
     pub panel: Option<TacticsPanelDto>,
+    /// As trocas que o auxiliar indica para a escalacao em vigor (o motor
+    /// decide; a UI so desenha).
+    pub suggestions: Vec<SuggestionDto>,
+    /// Travas e avisos da escalacao em vigor; com trava o motor recusa o
+    /// comando que a grava.
+    pub problems: Vec<ProblemDto>,
+}
+
+/// Quanto um atleta serve numa posicao (`Docs/regras-posicoes-taticas.md`,
+/// 3.1).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum PositionClassDto {
+    Natural,
+    Good,
+    Acceptable,
+    Poor,
+    Emergency,
+}
+
+/// Por que o auxiliar indica tirar o titular. A frase e montada na UI.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(tag = "type", content = "data", rename_all = "camelCase")]
+pub enum SuggestionReasonDto {
+    Unavailable,
+    Tired {
+        condition: u8,
+    },
+    OutOfPosition {
+        loss_percent: u8,
+    },
+    /// Defensor com amarelo na partida.
+    Booked,
+}
+
+/// Uma troca indicada pelo auxiliar.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SuggestionDto {
+    pub out: u32,
+    pub inn: u32,
+    /// O titular que vai para a vaga de `out`; `inn` fica com o lugar dele.
+    pub moved: Option<u32>,
+    pub reason: SuggestionReasonDto,
+    /// A classe de quem ocupa a vaga depois da troca.
+    pub class: PositionClassDto,
+}
+
+/// Trava o comando ou so avisa.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SeverityDto {
+    Block,
+    Warning,
+}
+
+/// O que ha de errado na escalacao ou na troca.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(tag = "type", content = "data", rename_all = "camelCase")]
+pub enum ProblemReasonDto {
+    Unavailable,
+    KeeperOnTheLine,
+    OutfieldInGoal,
+    OutOfPosition { class: PositionClassDto },
+    FormationMisfit,
+    NoSubstitution,
+}
+
+/// Uma trava ou um aviso, com a perda de forca em %.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProblemDto {
+    pub severity: SeverityDto,
+    pub player_id: Option<u32>,
+    /// A posicao (`GOL`, `ZAG`, ...), quando se aplica.
+    pub pos: Option<String>,
+    pub reason: ProblemReasonDto,
+    pub loss_percent: u8,
+}
+
+/// Uma troca ao vivo que o motor recusaria.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveSwapBlockDto {
+    pub out: u32,
+    pub inn: u32,
+    pub problem: ProblemDto,
 }
 
 /// A forca com que o time iria a campo, `0..=100`.
@@ -743,6 +830,9 @@ pub struct PreMatchDto {
     /// impedido; vazio quando o apito esta liberado. A mesma regra que recusa
     /// o [`UserCommandDto::IniciarPartida`].
     pub lineup_issues: Vec<LineupIssueDto>,
+    /// Travas e avisos de posicao da escalacao do usuario; com trava o apito
+    /// e recusado.
+    pub lineup_problems: Vec<ProblemDto>,
     /// Jogo entre rivais: selo Classico (FR-44).
     pub derby: bool,
     /// Publico estimado no estadio do mandante.
@@ -915,6 +1005,8 @@ pub struct LivePlayerDto {
     pub playing_hurt: bool,
     /// No banco: o encaixe em cada posicao ocupada em campo.
     pub fits: Vec<TacticsSlotDto>,
+    /// Em campo: o reserva que o auxiliar poria na vaga dele.
+    pub best_reserve: Option<u32>,
 }
 
 /// As trocas e paradas pelas Leis desta partida, agora.
@@ -983,6 +1075,10 @@ pub struct LiveTeamDto {
     /// FR-58: na disputa de penaltis, quem ainda pode cobrar o proximo do
     /// usuario, o da ordem primeiro.
     pub shootout_takers: Vec<u32>,
+    /// As trocas que o auxiliar indica agora.
+    pub suggestions: Vec<SuggestionDto>,
+    /// As trocas (quem sai, quem entra) que o motor recusaria agora.
+    pub blocked_swaps: Vec<LiveSwapBlockDto>,
 }
 
 /// Por que o avanco parou depois de um passo (`None`: o dia fechou normalmente).

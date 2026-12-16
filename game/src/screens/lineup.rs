@@ -2,21 +2,14 @@
 //! auxiliar. O auxiliar so indica: cada troca e um clique do tecnico.
 
 use bevy::prelude::*;
-use uaifoot_engine::dto::{LiveTeamDto, TacticsPlayerDto};
+use uaifoot_engine::dto::{
+    LiveTeamDto, ProblemDto, ProblemReasonDto, SeverityDto, SuggestionDto, SuggestionReasonDto,
+    TacticsPlayerDto,
+};
 
 use super::{P, card_node, cell, overlay, pill, sized_card, spaced, tone};
 use crate::ui::{self, Fonts, Kind, body, button, col, heading, label, overline, row, txt};
 use crate::{Action, Game};
-
-/// Condicao abaixo da qual o auxiliar pede a troca.
-const TIRED: u8 = 70;
-
-/// Uma troca indicada pelo auxiliar: quem sai, quem entra e por que.
-pub struct Suggestion {
-    pub out: u32,
-    pub inn: u32,
-    pub reason: String,
-}
 
 /// O que o disco mostra alem do nome: cartao e uma linha de nota.
 #[derive(Default)]
@@ -25,74 +18,97 @@ pub struct Mark {
     pub note: Option<(String, Color)>,
 }
 
-/// O melhor reserva para a vaga de `out`: mesma posicao da celula, depois
-/// forca e condicao.
-pub fn best_for(
-    out: &TacticsPlayerDto,
-    bench: &[&TacticsPlayerDto],
-    strength: &dyn Fn(u32) -> u8,
-    taken: &[u32],
-) -> Option<u32> {
-    let pos = out.slot.as_ref().map_or(&out.pos, |s| &s.pos);
-    bench
-        .iter()
-        .filter(|b| b.block.is_none() && !taken.contains(&b.id))
-        .max_by_key(|b| (b.pos == *pos, strength(b.id), b.condition))
-        .map(|b| b.id)
-}
-
-/// O motivo para tirar o titular, ou `None` se ele esta bem.
-fn problem(pl: &TacticsPlayerDto, yellow: bool) -> Option<String> {
-    if pl.block.is_some() {
-        return Some(tr!("indisponível").into());
-    }
-    if pl.condition < TIRED {
-        return Some(trf!("cansado ({}%)", pl.condition));
-    }
-    let loss = pl.slot.as_ref().map_or(0, |s| s.loss_percent);
-    if loss >= 10 {
-        return Some(trf!("fora de posição (−{}%)", loss));
-    }
-    yellow.then(|| tr!("pendurado com amarelo").into())
-}
-
-/// Ate 3 trocas: titulares com problema e o melhor reserva de cada vaga, se
-/// ele estiver mais inteiro.
-pub fn suggestions(
-    starters: &[&TacticsPlayerDto],
-    bench: &[&TacticsPlayerDto],
-    strength: &dyn Fn(u32) -> u8,
-    yellow: &dyn Fn(u32) -> bool,
-) -> Vec<Suggestion> {
-    let mut out = Vec::new();
-    let mut taken = Vec::new();
-    let mut worst: Vec<_> = starters
-        .iter()
-        .filter_map(|s| Some((*s, problem(s, yellow(s.id))?)))
-        .collect();
-    worst.sort_by_key(|(s, _)| s.condition);
-    for (s, reason) in worst {
-        let Some(inn) = best_for(s, bench, strength, &taken) else {
-            continue;
-        };
-        let fresh = bench
-            .iter()
-            .find(|b| b.id == inn)
-            .map_or(0, |b| b.condition);
-        if fresh < TIRED.max(s.condition) {
-            continue;
+/// A frase do motivo de uma sugestao do auxiliar (o motor decide a troca).
+pub fn reason(s: &SuggestionDto) -> String {
+    match s.reason {
+        SuggestionReasonDto::Unavailable => tr!("indisponível").into(),
+        SuggestionReasonDto::Tired { condition } => trf!("cansado ({}%)", condition),
+        SuggestionReasonDto::OutOfPosition { loss_percent } => {
+            trf!("fora de posição (−{}%)", loss_percent)
         }
-        taken.push(inn);
-        out.push(Suggestion {
-            out: s.id,
-            inn,
-            reason,
+        SuggestionReasonDto::Booked => tr!("pendurado com amarelo").into(),
+    }
+}
+
+/// A frase de uma trava ou de um aviso de posicao.
+pub fn problem_text(pr: &ProblemDto, name: &dyn Fn(u32) -> String) -> String {
+    let who = pr.player_id.map(name).unwrap_or_default();
+    let pos = pr.pos.as_deref().map(crate::i18n::td).unwrap_or_default();
+    match pr.reason {
+        ProblemReasonDto::Unavailable => trf!("{} está impedido de jogar", who),
+        ProblemReasonDto::KeeperOnTheLine => trf!("{}, goleiro, escalado na linha ({})", who, pos),
+        ProblemReasonDto::OutfieldInGoal if pr.severity == SeverityDto::Block => {
+            trf!("{} no gol com goleiro disponível", who)
+        }
+        ProblemReasonDto::OutfieldInGoal => {
+            trf!(
+                "{} improvisado no gol: não há goleiro (−{}%)",
+                who,
+                pr.loss_percent
+            )
+        }
+        ProblemReasonDto::OutOfPosition { .. } => {
+            trf!("{} fora de posição em {} (−{}%)", who, pos, pr.loss_percent)
+        }
+        ProblemReasonDto::FormationMisfit => {
+            tr!("A formação não tem quem encaixe em todas as posições").into()
+        }
+        ProblemReasonDto::NoSubstitution => tr!("Sem troca ou sem janela agora").into(),
+    }
+}
+
+/// O card "Avisos do time" (`screens.py`, painel inicial): travas em vermelho,
+/// avisos em ambar, uma linha cada.
+pub fn problems_card(p: P, f: &Fonts, problems: &[ProblemDto], name: &dyn Fn(u32) -> String) {
+    if problems.is_empty() {
+        return;
+    }
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, tr!("Avisos do time"));
+        for pr in problems {
+            let color = match pr.severity {
+                SeverityDto::Block => ui::DANGER(),
+                SeverityDto::Warning => ui::WARN(),
+            };
+            p.spawn(row(10)).with_children(|p| {
+                p.spawn((
+                    Node {
+                        width: px(9),
+                        height: px(13),
+                        flex_shrink: 0.0,
+                        border_radius: BorderRadius::all(px(2)),
+                        ..default()
+                    },
+                    BackgroundColor(color),
+                ));
+                txt(p, &f.bold, 13.0, ui::TEXT(), problem_text(pr, name));
+            });
+        }
+    });
+}
+
+/// O botao de confirmar com trava: 40% de opacidade, sem acao, e o motivo
+/// como dica ("Escalação inválida" e a razao), como em `40-estados`.
+// U2: trocar pelo botão desabilitado de ui.rs
+pub fn blocked_button(p: P, f: &Fonts, text: &str, why: &str) {
+    p.spawn(col(4)).with_children(|p| {
+        p.spawn((
+            Node {
+                padding: UiRect::axes(px(18), px(11)),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(10)),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            BackgroundColor(ui::ACCENT().with_alpha(0.4)),
+            BorderColor::all(ui::ACCENT().with_alpha(0.4)),
+        ))
+        .with_children(|p| txt(p, &f.bold, 14.0, ui::ON_ACCENT().with_alpha(0.4), text));
+        p.spawn(col(0)).with_children(|p| {
+            txt(p, &f.bold, 12.0, ui::TEXT(), tr!("Escalação inválida"));
+            txt(p, &f.regular, 11.0, ui::MUTED(), why);
         });
-        if out.len() == 3 {
-            break;
-        }
-    }
-    out
+    });
 }
 
 /// O campo com os titulares na formacao. `act` e o clique em cada um.
@@ -273,9 +289,9 @@ pub fn bench_row(
 pub fn suggestion_card(
     p: P,
     f: &Fonts,
-    sugs: &[Suggestion],
+    sugs: &[SuggestionDto],
     name: &dyn Fn(u32) -> String,
-    act: &dyn Fn(&Suggestion) -> Action,
+    act: &dyn Fn(&SuggestionDto) -> Action,
 ) {
     if sugs.is_empty() {
         return;
@@ -286,14 +302,20 @@ pub fn suggestion_card(
         for s in sugs {
             p.spawn(spaced(8)).with_children(|p| {
                 p.spawn(col(0)).with_children(|p| {
-                    txt(
-                        p,
-                        &f.bold,
-                        14.0,
-                        ui::TEXT(),
-                        format!("{} ⇄ {}", name(s.out), name(s.inn)),
-                    );
-                    txt(p, &f.regular, 13.0, ui::WARN(), s.reason.clone());
+                    let swap = match s.moved {
+                        // remanejamento: um titular desce para a vaga e o
+                        // reserva fica com o lugar dele
+                        Some(m) => format!(
+                            "{} ⇄ {} · {} ⇄ {}",
+                            name(s.out),
+                            name(m),
+                            name(m),
+                            name(s.inn)
+                        ),
+                        None => format!("{} ⇄ {}", name(s.out), name(s.inn)),
+                    };
+                    txt(p, &f.bold, 14.0, ui::TEXT(), swap);
+                    txt(p, &f.regular, 13.0, ui::WARN(), reason(s));
                 });
                 button(p, f, Kind::Chip, tr!("Trocar"), act(s), None);
             });
@@ -320,13 +342,6 @@ pub fn live_board(p: P, g: &Game, f: &Fonts, team: &LiveTeamDto, out: Option<u32
         .filter(|x| x.player.slot.is_none())
         .collect();
     let starters: Vec<_> = on.iter().map(|x| &x.player).collect();
-    let reserves: Vec<_> = bench.iter().map(|x| &x.player).collect();
-    let strength = |id: u32| {
-        team.players
-            .iter()
-            .find(|x| x.player.id == id)
-            .map_or(0, |x| x.strength)
-    };
     let yellow = |id: u32| {
         team.players
             .iter()
@@ -341,15 +356,16 @@ pub fn live_board(p: P, g: &Game, f: &Fonts, team: &LiveTeamDto, out: Option<u32
     let s = &team.substitutions;
     let can = team.can_intervene && s.can_substitute && s.used < s.max;
     let injured = g.live.injury;
-    let sugs = if can {
-        suggestions(&starters, &reserves, &strength, &yellow)
-    } else {
-        Vec::new()
+    // o motor ja calcula as trocas e o melhor reserva de cada vaga
+    let sugs: &[SuggestionDto] = if can { &team.suggestions } else { &[] };
+    let best = out.and_then(|o| on.iter().find(|x| x.player.id == o)?.best_reserve);
+    let blocked = |inn: u32| {
+        out.and_then(|o| {
+            team.blocked_swaps
+                .iter()
+                .find(|b| b.out == o && b.inn == inn)
+        })
     };
-    let best = out.and_then(|o| {
-        let pl = starters.iter().find(|x| x.id == o)?;
-        best_for(pl, &reserves, &strength, &[])
-    });
     overlay(p).insert(GlobalZIndex(8)).with_children(|p| {
         sized_card(
             p,
@@ -433,15 +449,21 @@ pub fn live_board(p: P, g: &Game, f: &Fonts, team: &LiveTeamDto, out: Option<u32
                     overline(p, f, tr!("Reservas"));
                     for pl in &bench {
                         let id = pl.player.id;
-                        let star = if best == Some(id) {
+                        let trava = blocked(id);
+                        let star = if let Some(b) = trava {
+                            Some(problem_text(&b.problem, &name))
+                        } else if best == Some(id) {
                             Some(tr!("melhor opção para a vaga").to_owned())
                         } else {
                             sugs.iter()
                                 .find(|s| s.inn == id)
-                                .map(|s| trf!("no lugar de {}: {}", name(s.out), s.reason))
+                                .map(|s| trf!("no lugar de {}: {}", name(s.out), reason(s)))
                         };
+                        // troca travada (goleiro na linha, linha no gol): sem clique
                         let act = match out {
-                            Some(o) if can && pl.player.block.is_none() => Action::Sub(o, id),
+                            Some(o) if can && pl.player.block.is_none() && trava.is_none() => {
+                                Action::Sub(o, id)
+                            }
                             _ => Action::Noop,
                         };
                         let right = format!("{}% · {}", pl.player.condition, pl.strength);
@@ -450,7 +472,7 @@ pub fn live_board(p: P, g: &Game, f: &Fonts, team: &LiveTeamDto, out: Option<u32
                 });
             });
             if can {
-                suggestion_card(p, f, &sugs, &name, &|s| Action::Sub(s.out, s.inn));
+                suggestion_card(p, f, sugs, &name, &|s| Action::Sub(s.out, s.inn));
             } else {
                 label(p, f, tr!("Sem trocas disponíveis agora."));
             }

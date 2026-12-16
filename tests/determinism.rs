@@ -248,6 +248,22 @@ fn ficha() -> FichaDto {
 
 /// `match_step(1)` x N e `match_step(Fim)` dao o mesmo hash, com 1 ou 8
 /// threads, e uma partida com intervencao reproduz pelo log.
+/// O primeiro reserva de linha do banco: a regra de posicao recusa goleiro
+/// entrando na linha.
+fn reserva_de_linha<'a>(
+    world: &uaifoot_core::World,
+    mut banco: impl Iterator<Item = &'a uaifoot_core::Reserva>,
+) -> Option<PlayerId> {
+    banco
+        .find(|r| {
+            world
+                .jogadores
+                .get(r.id)
+                .is_ok_and(|p| !uaifoot_core::eh_goleiro(p))
+        })
+        .map(|r| r.id)
+}
+
 #[test]
 fn live_match_steps_equal_the_jump_and_interventions_replay() -> TestResult {
     let jogar = |until, intervir: bool| -> Result<GameSession, Box<dyn Error>> {
@@ -260,7 +276,8 @@ fn live_match_steps_equal_the_jump_and_interventions_replay() -> TestResult {
                 .and_then(|e| e.usuario.as_ref().map(|u| &e.times[u.lado]))
                 .ok_or("sem partida")?;
             let sai = time.jogadores.last().ok_or("sem titular")?.id;
-            let entra = time.banco.first().ok_or("sem banco")?.id;
+            let entra =
+                reserva_de_linha(&s.sim_state().world, time.banco.iter()).ok_or("sem banco")?;
             s.send(UserCommand::AoVivo(ComandoAoVivo::Substituir {
                 sai,
                 entra,
@@ -1562,10 +1579,9 @@ fn single_matches_follow_the_saved_lineup() -> TestResult {
         .copied()
         .find(|&id| {
             escalacao.starters.iter().all(|s| s.jogador != id)
-                && world
-                    .jogadores
-                    .get(id)
-                    .is_ok_and(|p| p.estado.lesao == 0 && p.estado.suspensao == 0)
+                && world.jogadores.get(id).is_ok_and(|p| {
+                    p.estado.lesao == 0 && p.estado.suspensao == 0 && !uaifoot_core::eh_goleiro(p)
+                })
         })
         .ok_or("sem reserva")?;
     escalacao.starters.last_mut().ok_or("sem XI")?.jogador = reserva;
@@ -2484,7 +2500,8 @@ fn half_time_interventions_and_the_stoppage_limit_replay() -> TestResult {
         let troca = |s: &mut GameSession| -> Result<(), Box<dyn Error>> {
             let t = time(s)?;
             let sai = t.jogadores.last().ok_or("sem titular")?.id;
-            let entra = t.banco.last().ok_or("sem banco")?.id;
+            let entra =
+                reserva_de_linha(&s.sim_state().world, t.banco.iter().rev()).ok_or("sem banco")?;
             s.send(UserCommand::AoVivo(ComandoAoVivo::Substituir {
                 sai,
                 entra,

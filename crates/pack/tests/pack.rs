@@ -828,6 +828,49 @@ fn rejects_bad_player_rules() -> TestResult {
     Ok(())
 }
 
+/// Pedido de 16/12/2026: a matriz de posicoes e dado do pack; o validador
+/// confere diagonal 0, goleiro so com goleiro e os lados espelhados.
+#[test]
+fn compatibility_matrix_is_well_formed() -> TestResult {
+    let path = "regras/jogadores.ron";
+    let pack = build(&sample()?)?;
+    let matriz = &pack.1.regras_jogadores.compatibilidade;
+    assert_eq!(matriz.len(), 12);
+    for (from, to, expected) in [
+        ("ZAG: {ZAG: 0,", "ZAG: {ZAG: 100,", "diagonal"),
+        (
+            "GOL: {GOL: 0}",
+            "GOL: {GOL: 0, ZAG: 5000}",
+            "GOL so com GOL",
+        ),
+        (
+            "ZAG: {ZAG: 0,",
+            "ZAG: {GOL: 5000, ZAG: 0,",
+            "GOL so com GOL",
+        ),
+        ("LD: {ZAG: 1500,", "LD: {ZAG: 1400,", "espelhar"),
+        ("PD: 1500, PE: 2500", "PD: 1600, PE: 2500", "espelhar"),
+        ("CA: {ZAG: 3000, ", "CA: {", "sem CA em ZAG"),
+        (
+            "perda_emergencia_bps: 6000",
+            "perda_emergencia_bps: 3000",
+            "abaixo",
+        ),
+    ] {
+        let mut files = sample()?;
+        let text = String::from_utf8(files.get(path).ok_or("sem regras")?.clone())?;
+        assert!(text.contains(from), "{from}");
+        files.insert(path.to_owned(), text.replacen(from, to, 1).into_bytes());
+        let error = rejected(&files)?;
+        assert!(
+            matches!(&error, PackError::InvalidRecord { caminho, motivo, .. }
+                if caminho == path && motivo.contains(expected)),
+            "{to}: {error}"
+        );
+    }
+    Ok(())
+}
+
 #[test]
 fn rejects_invalid_recovery_rules_with_invalid_player_rules() -> TestResult {
     let path = "regras/jogadores.ron";

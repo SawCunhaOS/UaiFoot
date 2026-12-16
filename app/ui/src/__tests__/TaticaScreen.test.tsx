@@ -49,6 +49,8 @@ const view: TacticsBoardView = {
     rotationPreview: [{ outId: 1, inId: 3, tired: false }],
     rotationThreshold: 70,
   },
+  suggestions: [],
+  problems: [],
 };
 
 let sent: UserCommand[];

@@ -220,8 +220,9 @@ pub enum Action {
     Clube(uaifoot_core::PedidoClube),
     /// Pula a comemoracao do gol e o jogo segue.
     SkipGoal,
-    /// Uma troca da escalacao indicada pelo auxiliar (sai, entra).
-    SwapLineup(u32, u32),
+    /// Uma troca da escalacao indicada pelo auxiliar (sai, entra e, no
+    /// remanejamento, o titular que desce para a vaga de quem sai).
+    SwapLineup(u32, u32, Option<u32>),
     /// Marca (ou desmarca) o jogador para comparar.
     Compare(u32),
     /// Novas preferencias do aparelho.
@@ -504,6 +505,8 @@ pub struct LiveState {
     pub transition: Option<AdvanceTransitionDto>,
     /// FR-55: a ultima fase vista da partida, para os apitos.
     pub phase: Option<uaifoot_engine::dto::MatchPhaseDto>,
+    /// As sugestoes do auxiliar (sai, entra) ja mostradas na faixa.
+    pub announced: Vec<(u32, u32)>,
 }
 
 impl LiveState {
@@ -887,7 +890,7 @@ impl Game {
 
     /// Troca dois jogadores da Tatica: titular com titular permuta as
     /// celulas; reserva toma a vaga do titular. Dois reservas: fica o segundo.
-    fn swap_lineup(&mut self, a: u32, b: u32) {
+    fn swap_lineup(&mut self, a: u32, b: u32, moved: Option<u32>) {
         let Some(t) = self.career.as_ref().and_then(|c| c.tactics().shown()) else {
             return;
         };
@@ -903,10 +906,16 @@ impl Game {
                 return;
             }
         };
-        self.cmd(
-            UserCommandDto::DefinirEscalacao { player_id, cell },
-            tr!("Escalação alterada."),
-        );
+        let Some(c) = &mut self.career else { return };
+        let mut r = c.command(UserCommandDto::DefinirEscalacao { player_id, cell });
+        // remanejamento: quem entrou na vaga troca de lugar com o titular que
+        // desce para ela (a ordem nunca deixa a escalacao travada no meio)
+        if let Some(m) = moved
+            && r.is_ok()
+        {
+            r = c.command(UserCommandDto::DefinirEscalacao { player_id: m, cell });
+        }
+        self.done(r, tr!("Escalação alterada."));
     }
 
     fn place(&self) -> Place {
@@ -1514,7 +1523,7 @@ impl Game {
             Action::TacticPick(id) => match self.tactic_pick.take() {
                 None => self.tactic_pick = Some(id),
                 Some(a) if a == id => {}
-                Some(a) => self.swap_lineup(a, id),
+                Some(a) => self.swap_lineup(a, id, None),
             },
             Action::Tactic(change) => {
                 self.cmd(
@@ -1546,7 +1555,7 @@ impl Game {
                     }
                 }
             }
-            Action::SwapLineup(a, b) => self.swap_lineup(a, b),
+            Action::SwapLineup(a, b, moved) => self.swap_lineup(a, b, moved),
             Action::Shirt(player_id, numero) => self.cmd(
                 UserCommandDto::DefinirNumero { player_id, numero },
                 &trf!("Camisa {} anotada: vale a partir do próximo dia.", numero),

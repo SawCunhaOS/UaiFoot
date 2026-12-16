@@ -12,6 +12,7 @@ use super::state::em_campo;
 use super::{Lineup, MatchPhase, MatchState, PRELECAO, step_minute, stream};
 use crate::cycle::{comandos_da_partida, entrada_da_partida};
 use crate::inbox::{Resposta, vinculos_do_usuario};
+use crate::tactics::posicoes::{Gravidade, MotivoProblema, validar_troca};
 use crate::tactics::{GridSlotAssignment, TaticaEmJogo, grupo_do_estilo, posicao_na_grade};
 use crate::{
     Club, ClubId, Command, CoreError, Escalacao, GameEvent, GameEventKind, MatchId, PlayerId,
@@ -114,7 +115,8 @@ pub struct Usuario {
     pub pendente: Option<(PlayerId, u16)>,
     /// Respostas as lesoes do proximo passo; `None` = a politica padrao.
     pub decisoes: BTreeMap<PlayerId, Option<Resposta>>,
-    /// Ja trocou por conta propria: acabam as trocas automaticas por cansaco.
+    /// Ja trocou ou mexeu na tatica por conta propria: acabam as trocas
+    /// automaticas por cansaco e as reacoes da IA ao placar.
     pub trocou: bool,
     /// A fala ja feita no intervalo.
     pub prelecao: Option<Prelecao>,
@@ -370,6 +372,7 @@ impl DiaAberto {
         }
         match comando {
             ComandoAoVivo::Substituir { sai, entra } => {
+                travar_troca(world, estado, lado, *sai, *entra)?;
                 jogo.eventos
                     .extend(estado.substituir(world, seed, lado, *sai, *entra)?);
                 if let Some(usuario) = estado.usuario.as_mut() {
@@ -488,6 +491,26 @@ fn distancia(a: &str, b: &str) -> u32 {
     u32::try_from(d).unwrap_or(u32::MAX)
 }
 
+/// Recusa a troca do usuario que quebra uma regra de posicao (pedido de
+/// 16/12/2026): linha no gol com goleiro no banco ou goleiro na linha com
+/// jogador de linha no banco. A falta de troca ou de janela fica com o erro
+/// de [`MatchState::substituir`].
+fn travar_troca(
+    world: &World,
+    estado: &MatchState,
+    lado: usize,
+    sai: PlayerId,
+    entra: PlayerId,
+) -> Result<(), CoreError> {
+    match validar_troca(world, estado, lado, sai, entra)
+        .into_iter()
+        .find(|p| p.gravidade == Gravidade::Trava && p.motivo != MotivoProblema::SemTroca)
+    {
+        Some(trava) => Err(recusa(trava.motivo_da_trava())),
+        None => Ok(()),
+    }
+}
+
 fn recusa(motivo: &'static str) -> CoreError {
     CoreError::AcaoInvalida { motivo }
 }
@@ -507,6 +530,11 @@ fn responder(
     let Some((usuario, (lesionado, _))) = usuario.and_then(|u| u.pendente.map(|p| (u, p))) else {
         return Err(recusa("avance o minuto antes de nova intervencao"));
     };
+    let lado = usuario.lado;
+    if let ComandoAoVivo::Substituir { sai, entra } = *comando {
+        travar_troca(world, estado, lado, sai, entra)?;
+    }
+    let usuario = estado.usuario.as_mut().ok_or(recusa("sem usuario"))?;
     let resposta = match *comando {
         ComandoAoVivo::Substituir { sai, entra } if sai == lesionado => {
             Resposta::Substituir { sai, entra }
@@ -650,8 +678,19 @@ fn mudar_tatica(
     let regras = &world.conjunto(regras_da(world, estado.partida)?)?.tatica;
     let em_campo_max = estado.leis.jogadores_em_campo;
     for (i, time) in estado.times.iter_mut().enumerate() {
+        // a postura que a IA do outro lado ja mudou no jogo continua
+        let postura = time.tatica.postura;
         time.tatica = TaticaEmJogo::new(world, regras, &inscritos[i], &inscritos[1 - i]);
+        if i != lado
+            && let Some(postura) = postura
+        {
+            time.tatica.mudar_postura(postura);
+        }
         time.recalcular(em_campo_max);
+    }
+    // quem mexeu na tatica cuida dela: a IA para de reagir pelo usuario
+    if let Some(usuario) = estado.usuario.as_mut().filter(|u| u.lado == lado) {
+        usuario.trocou = true;
     }
     Ok(())
 }

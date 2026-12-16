@@ -11,7 +11,7 @@ use std::path::Path;
 use uaifoot_core::rules::ZoneKind;
 use uaifoot_core::{
     Command, CoreError, Fixture, LeagueRecord, LimiteTrocas, MatchInput, NewEntity, PartidaLiga,
-    PlayerId, SimState, TipoPartida, TmpRef, apply, classificar, escalar, escalar_arbitro,
+    PlayerId, SimState, TipoPartida, TmpRef, apply, classificar, escalar_arbitro, escalar_contra,
     partidas_do_dia, simular,
 };
 use uaifoot_engine::{
@@ -456,8 +456,26 @@ fn league_matches_carry_their_competition_to_referee_and_var() -> TestResult {
                 partida,
                 data: fixture.data,
                 tipo: fixture.tipo,
-                mandante: escalar(world, fixture.mandante, regras)?,
-                visitante: escalar(world, fixture.visitante, regras)?,
+                // a IA monta o time contra o adversario, com o mando (liga
+                // nunca tem campo neutro)
+                mandante: escalar_contra(
+                    world,
+                    fixture.mandante,
+                    regras,
+                    Some(uaifoot_core::Contra {
+                        adversario: fixture.visitante,
+                        mando: 1,
+                    }),
+                )?,
+                visitante: escalar_contra(
+                    world,
+                    fixture.visitante,
+                    regras,
+                    Some(uaifoot_core::Contra {
+                        adversario: fixture.mandante,
+                        mando: -1,
+                    }),
+                )?,
                 caos: world.opcoes.caos,
                 regras: fixture.regras.clone(),
                 limite_trocas: LimiteTrocas::Oficial,

@@ -326,7 +326,14 @@ export function fallbackViewJson(keyJson: string): string {
         seed: 0,
       });
     case 'tactics':
-      return JSON.stringify({ clubId: null, grid: [], players: [], panel: null });
+      return JSON.stringify({
+        clubId: null,
+        grid: [],
+        players: [],
+        panel: null,
+        suggestions: [],
+        problems: [],
+      });
     case 'preMatch':
     case 'matchLive':
       return 'null';
