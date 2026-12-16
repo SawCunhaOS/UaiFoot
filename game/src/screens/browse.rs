@@ -358,6 +358,31 @@ fn link_sized(p: P, f: &Fonts, name: &str, action: Action, size: f32) {
     .with_children(|p| crate::ui::txt(p, &f.bold, size, ui::TEXT(), name.to_owned()));
 }
 
+/// O rastro da ficha (C9, tela 31): "Clubes › União Zanto". A lista e um
+/// link e responde ao Esc; o Voltar do topo volta ao que veio antes.
+fn crumbs(p: P, f: &Fonts, list: &str, screen: Screen, name: &str) {
+    p.spawn(row(4)).with_children(|p| {
+        p.spawn((
+            Node {
+                padding: UiRect::axes(px(4), px(1)),
+                border_radius: BorderRadius::all(px(6)),
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+            ui::BtnStyle {
+                idle: Color::NONE,
+                hover: ui::ELEVATED(),
+            },
+            bevy::picking::hover::Hovered::default(),
+            crate::Hotkey(KeyCode::Escape),
+            Action::Go(screen),
+        ))
+        .with_children(|p| crate::ui::txt(p, &f.regular, 13.0, ui::MUTED(), list.to_owned()));
+        crate::ui::txt(p, &f.regular, 13.0, ui::MUTED(), "›");
+        crate::ui::txt(p, &f.bold, 13.0, ui::TEXT(), name.to_owned());
+    });
+}
+
 /// Nome de clube que abre a ficha (FR-18).
 pub fn club_link(p: P, f: &Fonts, id: u32, name: &str) {
     link(p, f, name, Action::OpenClub(id));
@@ -391,6 +416,7 @@ pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
         return;
     };
     let r = &v.row;
+    crumbs(p, f, tr!("Clubes"), Screen::Clubs, &r.name);
     p.spawn(spaced(10)).with_children(|p| {
         p.spawn(row(14)).with_children(|p| {
             crate::ui::crest(p, f, &r.name, Some(r.id.0), &v.colors, 52.0);
@@ -418,15 +444,6 @@ pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
                 );
             });
         });
-        let esc = Some((KeyCode::Escape, tr!("Esc")));
-        button(
-            p,
-            f,
-            Kind::Ghost,
-            tr!("Todos os clubes"),
-            Action::Go(Screen::Clubs),
-            esc,
-        );
     });
     p.spawn(Node {
         align_items: AlignItems::Start,
@@ -621,6 +638,7 @@ pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
         body(p, f, tr!("Técnico não encontrado."));
         return;
     };
+    crumbs(p, f, tr!("Técnicos"), Screen::Coaches, &v.nome);
     p.spawn(spaced(10)).with_children(|p| {
         p.spawn(super::col_node(2)).with_children(|p| {
             p.spawn(row(10)).with_children(|p| {
@@ -631,9 +649,6 @@ pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
             });
             label(p, f, trf!("Técnico · {}", v.pais));
         });
-        let esc = Some((KeyCode::Escape, tr!("Esc")));
-        let go = Action::Go(Screen::Coaches);
-        button(p, f, Kind::Ghost, tr!("Ranking de técnicos"), go, esc);
     });
     p.spawn(Node {
         align_items: AlignItems::Start,
@@ -764,12 +779,8 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
         return;
     };
     let me = c.my_club();
-    p.spawn(spaced(10)).with_children(|p| {
-        title_mono(p, f, v.nome.clone());
-        let esc = Some((KeyCode::Escape, tr!("Esc")));
-        let go = Action::Go(Screen::Table);
-        button(p, f, Kind::Ghost, tr!("Minhas competições"), go, esc);
-    });
+    crumbs(p, f, tr!("Competições"), Screen::Table, &v.nome);
+    title_mono(p, f, v.nome.clone());
     if v.fases.is_empty() {
         label(p, f, tr!("Nenhuma fase em andamento agora."));
     }

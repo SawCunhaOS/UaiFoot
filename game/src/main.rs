@@ -576,6 +576,9 @@ pub struct Advancing {
     pub rush: bool,
     /// Segundos ate o proximo dia.
     pub wait: f32,
+    /// O jogo ligou o avanco sozinho (novo jogo, posse): ao parar, o modal
+    /// sai sem pedir "Fechar".
+    pub system: bool,
 }
 
 const ADV_DAYS: usize = 30;
@@ -858,6 +861,7 @@ impl Game {
                 // E8: o avanco chegou no dia do jogo e espera o "Ir para o jogo"
                 if let Some(a) = &mut self.advancing
                     && !a.rush
+                    && !a.system
                 {
                     self.auto = false;
                     a.stopped = true;
@@ -883,6 +887,7 @@ impl Game {
             Some(a) => {
                 a.stopped = false;
                 a.arrived = false;
+                a.system = false;
             }
             None => self.advancing = Some(Advancing::default()),
         }
@@ -894,8 +899,10 @@ impl Game {
 
     /// O avanco parou: o modal fica com o resumo ate o jogador fechar (E8).
     fn advance_stopped(&mut self) {
-        if let Some(a) = &mut self.advancing {
-            a.stopped = true;
+        match &mut self.advancing {
+            Some(a) if a.system => self.advancing = None,
+            Some(a) => a.stopped = true,
+            None => {}
         }
     }
 
@@ -2352,7 +2359,10 @@ fn advance_frame(game: &mut Game, dt: f32, budget: Duration) {
     }
     // o avanco que outra tela ligou (novo jogo, posse) tambem mostra o modal
     let pct = game.prefs.ritmo.pct();
-    let a = game.advancing.get_or_insert_with(Advancing::default);
+    let a = game.advancing.get_or_insert_with(|| Advancing {
+        system: true,
+        ..default()
+    });
     let paced = pct > 0 && !a.rush;
     if paced {
         a.wait -= dt;
