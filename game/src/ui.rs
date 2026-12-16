@@ -356,15 +356,18 @@ pub fn letters_for(a: &str, b: &str) -> usize {
     }
 }
 
-/// Escudo gerado: as duas cores do clube em diagonal, com as iniciais.
+/// Escudo do clube: o PNG do pack do clube `club` (pelo id, não pelo nome:
+/// homônimos têm escudos próprios), se já foi lido; senão o gerado, as duas
+/// cores do clube em diagonal, com as iniciais.
 pub fn crest(
     p: &mut ChildSpawnerCommands,
     fonts: &Fonts,
     name: &str,
+    club: Option<u32>,
     colors: &(String, String),
     size: f32,
 ) {
-    crest_n(p, fonts, name, colors, size, 2);
+    crest_n(p, fonts, name, club, colors, size, 2);
 }
 
 /// [`crest`] com `letters` letras (veja [`letters_for`]).
@@ -372,11 +375,12 @@ pub fn crest_n(
     p: &mut ChildSpawnerCommands,
     fonts: &Fonts,
     name: &str,
+    club: Option<u32>,
     colors: &(String, String),
     size: f32,
     letters: usize,
 ) {
-    if let Some(img) = fonts.imagens.escudo(name) {
+    if let Some(img) = club.and_then(|id| fonts.imagens.escudo(id)) {
         p.spawn((
             Node {
                 width: px(size),

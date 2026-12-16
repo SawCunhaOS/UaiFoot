@@ -965,7 +965,14 @@ fn topbar(p: P, g: &Game, f: &Fonts) {
                 button(p, f, Kind::Ghost, t, Action::Back, bs);
             }
             if let Some(club) = &home.club {
-                crest(p, f, &club.name, &c.club_colors(club.id), 32.0);
+                crest(
+                    p,
+                    f,
+                    &club.name,
+                    Some(club.id),
+                    &c.club_colors(club.id),
+                    32.0,
+                );
             }
             p.spawn(col(0)).with_children(|p| {
                 let name = home
@@ -1609,7 +1616,8 @@ pub fn save_crest(p: P, f: &Fonts, s: &crate::career::SaveSlot, size: f32) {
         .colors
         .clone()
         .unwrap_or_else(|| ("#556b5e".into(), "#e8efea".into()));
-    crest(p, f, &s.club, &colors, size);
+    // antes de abrir o save nao ha PNGs: o escudo sai pelas cores
+    crest(p, f, &s.club, None, &colors, size);
 }
 
 /// ` · autosave` quando o último a gravar foi o autosave.
@@ -2338,7 +2346,14 @@ fn free_clubs(p: P, g: &Game, f: &Fonts, o: &uaifoot_engine::views::OffersView) 
             )
             .with_children(|p| {
                 p.spawn(row(10)).with_children(|p| {
-                    crest(p, f, &fc.club.name, &c.club_colors(fc.club.id), 36.0);
+                    crest(
+                        p,
+                        f,
+                        &fc.club.name,
+                        Some(fc.club.id),
+                        &c.club_colors(fc.club.id),
+                        36.0,
+                    );
                     p.spawn(col(0)).with_children(|p| {
                         txt(p, &f.bold, 15.0, ui::TEXT(), fc.club.name.clone());
                         let uf = fc.state.clone().unwrap_or_default();
@@ -2413,7 +2428,14 @@ fn offers(p: P, g: &Game, f: &Fonts) {
             )
             .with_children(|p| {
                 p.spawn(row(12)).with_children(|p| {
-                    crest(p, f, &offer.club.name, &c.club_colors(offer.club.id), 44.0);
+                    crest(
+                        p,
+                        f,
+                        &offer.club.name,
+                        Some(offer.club.id),
+                        &c.club_colors(offer.club.id),
+                        44.0,
+                    );
                     p.spawn(Node {
                         flex_shrink: 1.0,
                         ..col(2)
@@ -2582,7 +2604,14 @@ fn accept_dialog(p: P, g: &Game, f: &Fonts, id: u32) {
         .with_children(|p| {
             overline(p, f, tr!("Confirmar proposta"));
             p.spawn(row(12)).with_children(|p| {
-                crest(p, f, &o.club.name, &c.club_colors(o.club.id), 40.0);
+                crest(
+                    p,
+                    f,
+                    &o.club.name,
+                    Some(o.club.id),
+                    &c.club_colors(o.club.id),
+                    40.0,
+                );
                 p.spawn(col(2)).with_children(|p| {
                     strong(p, f, o.club.name.clone());
                     label(p, f, division_of(o.division, &c.club_country(o.club.id)));
@@ -2833,7 +2862,7 @@ fn next_match_card(p: P, c: &Career, f: &Fonts) {
                     ..col(6)
                 })
                 .with_children(|p| {
-                    ui::crest_n(p, f, &name, &c.club_colors(id), 50.0, letters);
+                    ui::crest_n(p, f, &name, Some(id), &c.club_colors(id), 50.0, letters);
                     p.spawn((
                         Text::new(name),
                         TextFont::from(f.bold.clone()).with_font_size(FontSize::Px(15.0)),
@@ -4667,7 +4696,7 @@ fn career(p: P, g: &Game, f: &Fonts) {
                 return;
             };
             p.spawn(row(12)).with_children(|p| {
-                crest(p, f, &club.name, &c.club_colors(club.id), 40.0);
+                crest(p, f, &club.name, Some(club.id), &c.club_colors(club.id), 40.0);
                 strong(p, f, club.name.clone());
             });
             kv(p, f, tr!("Salário"), ui::money(k.salary.0));
@@ -5148,6 +5177,7 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
                         p,
                         f,
                         &side.club.name,
+                        Some(side.club.id),
                         &c.club_colors(side.club.id),
                         46.0,
                         ui::letters_for(&m.home.club.name, &m.away.club.name),
@@ -5417,6 +5447,7 @@ fn scoreboard(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto, minute: String) {
                         p,
                         f,
                         &s.club.name,
+                        Some(s.club.id),
                         &c.club_colors(s.club.id),
                         42.0,
                         ui::letters_for(&u.home.club.name, &u.away.club.name),
@@ -5446,6 +5477,7 @@ fn scoreboard(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto, minute: String) {
                         p,
                         f,
                         &s.club.name,
+                        Some(s.club.id),
                         &c.club_colors(s.club.id),
                         42.0,
                         ui::letters_for(&u.home.club.name, &u.away.club.name),
@@ -5963,6 +5995,7 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                         p,
                         f,
                         &s.club.name,
+                        Some(s.club.id),
                         &c.club_colors(s.club.id),
                         30.0,
                         ui::letters_for(&u.home.club.name, &u.away.club.name),
@@ -5974,6 +6007,7 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                         p,
                         f,
                         &s.club.name,
+                        Some(s.club.id),
                         &c.club_colors(s.club.id),
                         30.0,
                         ui::letters_for(&u.home.club.name, &u.away.club.name),
@@ -6219,6 +6253,7 @@ fn all_games(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                         p,
                         f,
                         &o.home.club.name,
+                        Some(o.home.club.id),
                         &c.club_colors(o.home.club.id),
                         22.0,
                     );
@@ -6240,6 +6275,7 @@ fn all_games(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                         p,
                         f,
                         &o.away.club.name,
+                        Some(o.away.club.id),
                         &c.club_colors(o.away.club.id),
                         22.0,
                     );
@@ -6744,7 +6780,14 @@ fn season_end(p: P, g: &Game, f: &Fonts) {
             .with_children(|p| {
                 overline(p, f, tr!("Avaliação da diretoria"));
                 p.spawn(row(14)).with_children(|p| {
-                    crest(p, f, &b.club.name, &c.club_colors(b.club.id), 50.0);
+                    crest(
+                        p,
+                        f,
+                        &b.club.name,
+                        Some(b.club.id),
+                        &c.club_colors(b.club.id),
+                        50.0,
+                    );
                     let grade = format!("{},{}", b.grade_whole, b.grade_decimal);
                     txt(p, &f.mono, 52.0, tone(b.grade_whole * 10), grade);
                 });

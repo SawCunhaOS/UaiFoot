@@ -306,7 +306,7 @@ pub fn clubs(p: P, g: &Game, f: &Fonts) {
                     ..row(8)
                 })
                 .with_children(|p| {
-                    crate::ui::crest(p, f, &r.name, &c.club_colors(r.id.0), 24.0);
+                    crate::ui::crest(p, f, &r.name, Some(r.id.0), &c.club_colors(r.id.0), 24.0);
                     club_link(p, f, r.id.0, &r.name);
                 });
                 for (t, w) in [
@@ -392,9 +392,9 @@ pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
     let r = &v.row;
     p.spawn(spaced(10)).with_children(|p| {
         p.spawn(row(14)).with_children(|p| {
-            crate::ui::crest(p, f, &r.name, &v.colors, 52.0);
+            crate::ui::crest(p, f, &r.name, Some(r.id.0), &v.colors, 52.0);
             // story 17.1: as camisas do pack, quando ele traz PNG
-            for img in f.imagens.camisas(&r.name) {
+            for img in f.imagens.camisas(r.id.0) {
                 p.spawn((
                     Node {
                         width: px(40),

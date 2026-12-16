@@ -568,19 +568,20 @@ const MAX_PNG_BYTES: u64 = 4 * 1024 * 1024;
 pub struct PackPngs {
     pack: String,
     indice: uaifoot_engine::PackIndex,
-    /// Nome do clube -> `origem` (o id textual dos caminhos `assets/`).
-    slugs: std::collections::BTreeMap<String, String>,
+    /// `ClubId` -> `origem` (o id textual dos caminhos `assets/`). Pelo id,
+    /// nao pelo nome: dois clubes com o mesmo nome dividiam o PNG.
+    slugs: std::collections::BTreeMap<u32, String>,
 }
 
 impl PackPngs {
     /// O clube tem escudo ou camisa no pack.
-    pub fn tem(&self, nome: &str) -> bool {
-        self.slugs.contains_key(nome)
+    pub fn tem(&self, clube: u32) -> bool {
+        self.slugs.contains_key(&clube)
     }
 
     /// Le do disco (ou do IndexedDB) so os PNGs do clube.
-    pub fn ler(&self, nome: &str) -> ClubPngs {
-        let Some(s) = self.slugs.get(nome) else {
+    pub fn ler(&self, clube: u32) -> ClubPngs {
+        let Some(s) = self.slugs.get(&clube) else {
             return ClubPngs::default();
         };
         let png = |path: String| {
@@ -946,16 +947,14 @@ impl Career {
         .ok()?;
         let w = &self.session.sim_state().world;
         let mut slugs = std::collections::BTreeMap::new();
-        for (_, c) in w.clubes.iter() {
-            let (Some(slug), Ok(nome)) = (&c.origem, w.nomes.get(c.nome)) else {
+        for (id, c) in w.clubes.iter() {
+            let Some(slug) = &c.origem else {
                 continue;
             };
             let s = slug.as_str();
             let tem = |p: String| indice.contains_key(&p);
             if tem(format!("assets/escudos/{s}.png")) || tem(format!("assets/camisas/{s}-1.png")) {
-                // ponytail: homonimos dividem o PNG (o primeiro fica); chavear
-                // por id se um pack real tiver clubes de mesmo nome
-                slugs.entry(nome.to_owned()).or_insert_with(|| s.to_owned());
+                slugs.insert(id.0, s.to_owned());
             }
         }
         (!slugs.is_empty()).then_some(PackPngs {
@@ -1894,10 +1893,10 @@ mod side_tests {
         let w = &c.session.sim_state().world;
         w.clubes
             .iter()
-            .filter_map(|(_, cl)| w.nomes.get(cl.nome).ok())
-            .filter(|n| pngs.tem(n))
+            .map(|(id, _)| id.0)
+            .filter(|&id| pngs.tem(id))
             .take(40)
-            .map(|n| pngs.ler(n))
+            .map(|id| pngs.ler(id))
             .flat_map(|p| p.escudo.into_iter().chain(p.camisas))
             .filter_map(|b| crate::decode_png(&b))
             .count()
@@ -2114,8 +2113,15 @@ mod side_tests {
             &uaifoot_engine::Recorte::default(),
         )?;
         let pngs = c.pack_pngs().ok_or("sem PNGs no pack")?;
-        assert!(pngs.tem("Editado FC"));
-        let editado = pngs.ler("Editado FC");
+        let w = &c.session.sim_state().world;
+        let id = w
+            .clubes
+            .iter()
+            .find(|(_, k)| k.origem.as_ref().is_some_and(|o| o.as_str() == "bra1"))
+            .map(|(id, _)| id.0)
+            .ok_or("sem bra1")?;
+        assert!(pngs.tem(id));
+        let editado = pngs.ler(id);
         // sem PNG na base, o importador gera o escudo e as camisas 1 e 2
         assert!(editado.escudo.is_some() && editado.camisas.len() == 2);
         // fase 0d: a tela pede, o PNG chega no redesenho seguinte e sai ao
@@ -2123,13 +2129,13 @@ mod side_tests {
         let mut imgs = crate::imagens::Imagens::default();
         let mut assets = bevy::asset::Assets::<bevy::image::Image>::default();
         imgs.preparar(Some(&c));
-        assert!(imgs.escudo("Editado FC").is_none());
+        assert!(imgs.escudo(id).is_none());
         assert!(imgs.carregar(&mut assets, crate::Screen::Hub));
-        assert!(imgs.escudo("Editado FC").is_some());
-        assert_eq!(imgs.camisas("Editado FC").len(), 2);
+        assert!(imgs.escudo(id).is_some());
+        assert_eq!(imgs.camisas(id).len(), 2);
         assert!(!imgs.carregar(&mut assets, crate::Screen::Hub));
         assert!(!imgs.carregar(&mut assets, crate::Screen::Squad));
-        assert!(imgs.escudo("Editado FC").is_none());
+        assert!(imgs.escudo(id).is_none());
         // aceita a primeira proposta e joga a primeira partida inteira
         let mut jogou = false;
         for _ in 0..120 {
