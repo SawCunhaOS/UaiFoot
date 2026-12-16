@@ -181,6 +181,8 @@ pub enum Action {
     Tactic(TacticChangeDto),
     AutoLineup,
     Rotation,
+    /// E26: abre ou fecha o menu "···" da Tatica.
+    TacticMenu,
     ExportTactic,
     ImportTactic,
     SquadFilter(u8),
@@ -220,6 +222,10 @@ pub enum Action {
     Clube(uaifoot_core::PedidoClube),
     /// Pula a comemoracao do gol e o jogo segue.
     SkipGoal,
+    /// Saves (E23): abre a pasta no gerenciador de arquivos (so no desktop).
+    OpenSavesFolder,
+    /// Modal do gol (tela 33): "Esperar" fecha o modal e deixa o jogo pausado.
+    HoldGoal,
     /// Uma troca da escalacao indicada pelo auxiliar (sai, entra e, no
     /// remanejamento, o titular que desce para a vaga de quem sai).
     SwapLineup(u32, u32, Option<u32>),
@@ -238,6 +244,10 @@ pub enum Action {
     ChooseClub(u32),
     /// Celular: abre ou fecha o menu completo (a barra de baixo so tem 5 telas).
     Menu,
+    /// Modal de avanco (E8): "Ir para o jogo".
+    AdvanceGo,
+    /// Ao vivo (B7): mostra ou esconde as outras formacoes.
+    MoreFormations,
     /// Épico 11: pedido ao mercado.
     Mercado(uaifoot_core::mercado::PedidoMercado),
     /// Story 19.2: marca ou desmarca um candidato da peneira.
@@ -498,11 +508,15 @@ pub struct LiveState {
     /// Segundos restantes do "GOL!" na tela e o lado que marcou (0 casa, 1 fora).
     pub goal_flash: f32,
     pub goal_side: usize,
+    /// Quem marcou o ultimo gol, o minuto e se foi contra (modal da tela 33).
+    pub goal_by: Option<(String, Option<u8>, bool)>,
     /// Nome do expulso do usuario: a tela de troca abre para reorganizar.
     pub red: Option<String>,
     /// Faixa de um lance relevante (FR-49): texto, cor e segundos restantes.
     pub banner: Option<(String, Color, f32)>,
     pub transition: Option<AdvanceTransitionDto>,
+    /// B7: as formacoes alem das tres a vista estao abertas.
+    pub more_formations: bool,
     /// FR-55: a ultima fase vista da partida, para os apitos.
     pub phase: Option<uaifoot_engine::dto::MatchPhaseDto>,
     /// As sugestoes do auxiliar (sai, entra) ja mostradas na faixa.
@@ -510,9 +524,10 @@ pub struct LiveState {
 }
 
 impl LiveState {
-    fn new() -> Self {
+    /// A partida nasce na velocidade padrao das Configuracoes (G9).
+    fn new(speed: u8) -> Self {
         Self {
-            speed: 1,
+            speed: speed.clamp(1, 3),
             ..default()
         }
     }
@@ -529,22 +544,50 @@ impl LiveState {
 
 /// Um dia no modal "Avançando…": `(etiqueta, texto)` do que aconteceu.
 pub struct DayLog {
+    /// "dd/mm" e o dia da semana curto ("Sex").
     pub date: String,
+    pub weekday: &'static str,
     pub lines: Vec<(&'static str, String)>,
 }
 
-/// O modal "Avançando…" (FR-19): o resumo de cada dia que passou.
+impl DayLog {
+    /// Quanto o dia fica no modal no ritmo Normal (5.2, decisao 3): 1,0 s com
+    /// resultados (rodada), 0,6 s com outro evento do clube, 0,25 s se nada.
+    fn secs(&self) -> f32 {
+        let round = [tr!("Seu jogo"), tr!("Resultado")];
+        if self.lines.iter().any(|(t, _)| round.contains(t)) {
+            1.0
+        } else if self.lines.is_empty() {
+            0.25
+        } else {
+            0.6
+        }
+    }
+}
+
+/// O modal "Avançando…" (FR-19, E8): um dia por vez no ritmo das
+/// Configuracoes; so fecha quando o jogador confirma.
 #[derive(Default)]
 pub struct Advancing {
     /// Do mais antigo ao mais novo; so os ultimos [`ADV_DAYS`].
     pub days: Vec<DayLog>,
-    /// Segundos ate fechar sozinho, depois que o avanco parou.
-    pub closing: Option<f32>,
+    /// O avanco parou (pedido, evento que interrompe ou dia de jogo): o modal
+    /// espera "Fechar" ou "Ir para o jogo".
+    pub stopped: bool,
+    /// Parou porque chegou o dia do jogo.
+    pub arrived: bool,
+    /// "Ir para o jogo" no meio do avanco: os dias que faltam correm sem ritmo.
+    pub rush: bool,
+    /// Segundos ate o proximo dia.
+    pub wait: f32,
+    /// O jogo ligou o avanco sozinho (novo jogo, posse): ao parar, o modal
+    /// sai sem pedir "Fechar".
+    pub system: bool,
 }
 
 const ADV_DAYS: usize = 30;
-/// Quanto o modal fica na tela depois que o avanco para.
-const ADV_LINGER: f32 = 1.2;
+/// Quanto o toast de sucesso fica na tela (prancha 40: 5 s).
+const TOAST_SECS: f32 = 5.0;
 
 #[derive(Resource)]
 pub struct Game {
@@ -555,6 +598,9 @@ pub struct Game {
     pub auto: bool,
     pub live: LiveState,
     pub toast: Option<(String, f32)>,
+    /// A acao do toast (D4): "Desfazer" depois de um sucesso que tem volta,
+    /// "Tentar de novo" depois de um erro de disco. Some com o toast.
+    pub toast_action: Option<(&'static str, Action)>,
     pub quit: bool,
     pub has_save: bool,
     pub wizard: Wizard,
@@ -599,6 +645,8 @@ pub struct Game {
     pub search: Option<String>,
     /// Jogador escolhido na Tatica, esperando o segundo clique.
     pub tactic_pick: Option<u32>,
+    /// E26: o menu "···" da Tatica aberto.
+    pub tactic_menu: bool,
     /// Coluna da tabela ordenada e se e decrescente (FR-18).
     pub sort: Option<(u8, bool)>,
     /// Texto do filtro das tabelas.
@@ -662,7 +710,7 @@ impl Game {
             screen: Screen::Title,
             dirty: true,
             auto: false,
-            live: LiveState::new(),
+            live: LiveState::new(1),
             toast: None,
             quit: false,
             has_save: career::has_save(),
@@ -695,12 +743,14 @@ impl Game {
             club_country: None,
             search: None,
             tactic_pick: None,
+            tactic_menu: false,
             sort: None,
             filter: String::new(),
             coach: None,
             competition: None,
             history: Vec::new(),
             advancing: None,
+            toast_action: None,
             compare: Vec::new(),
             peneira: Vec::new(),
             focus: None,
@@ -736,6 +786,7 @@ impl Game {
 
     /// Erro nao some sozinho: fica ate a proxima acao do jogador.
     fn fail(&mut self, e: String) {
+        self.toast_action = None;
         self.auto = false;
         self.advancing = None;
         self.toast = Some((e, f32::INFINITY));
@@ -782,7 +833,9 @@ impl Game {
 
     /// Aviso curto de que a acao deu certo.
     fn ok(&mut self, msg: impl Into<String>) {
-        self.toast = Some((msg.into(), 2.5));
+        self.toast_action = None;
+        // prancha 40: o toast some em 5 s (ou fica enquanto o mouse estiver em cima)
+        self.toast = Some((msg.into(), TOAST_SECS));
         self.dirty = true;
     }
 
@@ -811,7 +864,17 @@ impl Game {
                 return self.advance_stopped();
             }
             Stop::PreMatch => {
-                self.live = LiveState::new();
+                self.live = LiveState::new(self.prefs.speed);
+                // E8: o avanco chegou no dia do jogo e espera o "Ir para o jogo"
+                if let Some(a) = &mut self.advancing
+                    && !a.rush
+                    && !a.system
+                {
+                    self.auto = false;
+                    a.stopped = true;
+                    a.arrived = true;
+                    return;
+                }
                 Screen::PreMatch
             }
             Stop::Offers => Screen::Offers,
@@ -828,7 +891,11 @@ impl Game {
     /// Abre o modal "Avançando…" (ou o mantem, se ja aberto) e vai ao Início.
     fn open_advance(&mut self) {
         match &mut self.advancing {
-            Some(a) => a.closing = None,
+            Some(a) => {
+                a.stopped = false;
+                a.arrived = false;
+                a.system = false;
+            }
             None => self.advancing = Some(Advancing::default()),
         }
         if self.screen.browsable() {
@@ -837,10 +904,12 @@ impl Game {
         }
     }
 
-    /// O avanco parou: o modal fica um instante e fecha sozinho (FR-19).
+    /// O avanco parou: o modal fica com o resumo ate o jogador fechar (E8).
     fn advance_stopped(&mut self) {
-        if let Some(a) = &mut self.advancing {
-            a.closing.get_or_insert(ADV_LINGER);
+        match &mut self.advancing {
+            Some(a) if a.system => self.advancing = None,
+            Some(a) => a.stopped = true,
+            None => {}
         }
     }
 
@@ -930,7 +999,23 @@ impl Game {
     fn handle(&mut self, a: Action) {
         let before = self.place();
         let back = matches!(a, Action::Back);
+        // D4: erro de disco oferece "Tentar de novo" com a mesma acao
+        let retry = matches!(
+            a,
+            Action::Save
+                | Action::SaveAndExit
+                | Action::ExportSave(_)
+                | Action::LoadSave(_)
+                | Action::Continue
+                | Action::ImportSaves
+        )
+        .then(|| a.clone());
         self.act(a);
+        if let Some(r) = retry
+            && self.toast.as_ref().is_some_and(|t| t.1.is_infinite())
+        {
+            self.toast_action = Some((tr!("Tentar de novo"), r));
+        }
         let now = self.place();
         if back || now == before {
             return;
@@ -948,8 +1033,13 @@ impl Game {
 
     fn act(&mut self, a: Action) {
         self.dirty = true;
+        self.toast_action = None;
         if self.toast.as_ref().is_some_and(|t| t.1.is_infinite()) {
             self.toast = None;
+        }
+        // E26: escolher um item (ou Esc) fecha o menu "···" da Tatica
+        if !matches!(a, Action::TacticMenu) {
+            self.tactic_menu = false;
         }
         match a {
             Action::NewGame
@@ -982,6 +1072,7 @@ impl Game {
             | Action::DeleteSave(..)
             | Action::ExportSave(..)
             | Action::ImportSaves
+            | Action::OpenSavesFolder
             | Action::Continue
             | Action::Quit
             | Action::SaveAndExit => self.act_saves(a),
@@ -1024,7 +1115,8 @@ impl Game {
             | Action::LiveFormation(..)
             | Action::LiveTaker(..)
             | Action::LiveTab(..)
-            | Action::SkipGoal => self.act_live(a),
+            | Action::SkipGoal
+            | Action::HoldGoal => self.act_live(a),
             Action::Dismiss => {
                 if self.advancing.take().is_some() {
                     self.auto = false;
@@ -1039,17 +1131,31 @@ impl Game {
                 self.help = false;
             }
             Action::Help => self.help = !self.help,
+            Action::TacticMenu => self.tactic_menu = !self.tactic_menu,
+            // 5.2 decisao 3: o "+1 dia" vira o dia sem o modal (o resumo e do Inicio)
             Action::StepDay => {
                 if self.career.is_none() {
                     return;
                 }
                 self.auto = false;
-                self.open_advance();
+                self.advancing = None;
                 match self.step_day() {
                     Ok(stop) => self.route(stop),
                     Err(e) => self.fail(e),
                 }
-                self.advance_stopped();
+            }
+            // E8: "Ir para o jogo": ja no dia, abre o pre-jogo; no meio do
+            // avanco, os dias que faltam correm sem ritmo
+            Action::MoreFormations => self.live.more_formations = !self.live.more_formations,
+            Action::AdvanceGo => {
+                if self.advancing.as_ref().is_some_and(|a| a.arrived) {
+                    self.advancing = None;
+                    self.go(Screen::PreMatch);
+                } else if let Some(a) = &mut self.advancing {
+                    a.rush = true;
+                    a.wait = 0.0;
+                    self.auto = true;
+                }
             }
             Action::OpenPlayer(id) => self.drawer = Some(id),
             Action::InboxTab(t) => self.inbox_tab = t,
@@ -1331,6 +1437,14 @@ impl Game {
                 Ok(msg) => self.toast = Some((msg, 6.0)),
                 Err(e) => self.fail(e),
             },
+            #[cfg(not(target_arch = "wasm32"))]
+            Action::OpenSavesFolder => {
+                if let Err(e) = career::open_saves_folder() {
+                    self.fail(e);
+                }
+            }
+            #[cfg(target_arch = "wasm32")]
+            Action::OpenSavesFolder => {}
             Action::ImportSaves => match career::import_saves() {
                 Ok(Some((ok, bad))) => self.imported(ok, bad),
                 Ok(None) => {}
@@ -1599,12 +1713,19 @@ impl Game {
                     }
                     Pc::ResponderConvite { .. } => tr!("Resposta ao convite enviada."),
                 };
+                // marcar ou desmarcar o observado se desfaz com o mesmo pedido
+                let undo = matches!(pedido, Pc::AlternarObservado { .. })
+                    .then(|| Action::Clube(pedido.clone()));
                 if let Some(c) = &mut self.career {
                     let r = c
                         .session
                         .send(uaifoot_engine::UserCommand::Clube(pedido))
                         .map_err(|e| e.to_string());
+                    let ok_now = r.is_ok();
                     self.done(r, ok);
+                    if ok_now && let Some(u) = undo {
+                        self.toast_action = Some((tr!("Desfazer"), u));
+                    }
                 }
             }
             Action::Mercado(pedido) => {
@@ -1697,14 +1818,20 @@ impl Game {
                     Some(None)
                 };
                 self.live.red = None;
+                // "Substituir" do modal do gol: o modal da lugar a troca
+                self.live.goal_flash = 0.0;
                 if !self.live.halftime {
                     self.live.paused = self.live.subs.is_some();
                 }
             }
             Action::PickOut(id) => self.live.subs = Some(Some(id)),
             Action::SkipGoal => self.live.goal_flash = 0.0,
+            Action::HoldGoal => {
+                self.live.goal_flash = 0.0;
+                self.live.paused = true;
+            }
             Action::StartMatch => {
-                self.live = LiveState::new();
+                self.live = LiveState::new(self.prefs.speed);
                 self.live.pitch = self
                     .career
                     .as_ref()
@@ -1902,6 +2029,7 @@ fn main() {
         .add_plugins(playtest::plugin)
         .add_plugins(host_plugin)
         .add_systems(Startup, setup)
+        .add_systems(Update, follow_system_theme)
         .add_observer(on_click)
         .add_systems(
             Update,
@@ -1915,7 +2043,10 @@ fn main() {
                 play_live,
                 |mut g: ResMut<Game>| g.bf_poll(),
                 rebuild,
-                ui::hover_buttons,
+                ui::button_states,
+                ui::hand_cursor,
+                ui::scrollbars,
+                ui::show_tips,
                 animate,
                 quit,
             )
@@ -1941,7 +2072,10 @@ fn setup(mut commands: Commands, assets: Res<AssetServer>) {
         bold: assets.load("fonts/NotoSans-Bold.ttf"),
         display: assets.load("fonts/NotoSansDisplay-Bold.ttf"),
         mono: assets.load("fonts/NotoSansMono-Bold.ttf"),
-        icons: assets.load("fonts/NotoSansSymbols2-Regular.ttf"),
+        nav_icons: ui::ICONS
+            .iter()
+            .map(|n| (*n, assets.load(format!("icons/{n}.png"))))
+            .collect(),
         ..default()
     });
 }
@@ -2080,9 +2214,27 @@ fn wheel(
     }
 }
 
+/// `e` esta dentro de uma camada [`screens::Modal`].
+fn in_modal(
+    e: Entity,
+    parents: &Query<&ChildOf>,
+    modals: &Query<(), With<screens::Modal>>,
+) -> bool {
+    let mut cur = Some(e);
+    while let Some(x) = cur {
+        if modals.contains(x) {
+            return true;
+        }
+        cur = parents.get(x).ok().map(ChildOf::parent);
+    }
+    false
+}
+
 fn hotkeys(
     keys: Res<ButtonInput<KeyCode>>,
-    buttons: Query<(&Hotkey, &Action)>,
+    buttons: Query<(Entity, &Hotkey, &Action)>,
+    parents: Query<&ChildOf>,
+    modals: Query<(), With<screens::Modal>>,
     mut game: ResMut<Game>,
 ) {
     if std::mem::take(&mut game.key_eaten) {
@@ -2093,33 +2245,24 @@ fn hotkeys(
         game.handle(Action::Search);
         return;
     }
+    // C2: "Sair ao título · Ctrl+Q" (salva antes, como o antigo "Salvar e sair")
+    if ctrl && keys.just_pressed(KeyCode::KeyQ) && game.career.is_some() {
+        game.handle(Action::SaveAndExit);
+        return;
+    }
+    if ctrl {
+        // Ctrl+letra nunca dispara o atalho da letra sozinha
+        return;
+    }
     if game.wizard.focus.is_some() {
         return;
     }
-    // um atalho por quadro: a tela muda com a acao
-    // com dialogo aberto, so os botoes dele respondem
-    let modal = game.confirm.is_some()
-        || game.confirm_delete.is_some()
-        || game.confirm_resign
-        || game.drawer.is_some()
-        || game.search.is_some()
-        || game.help
-        || game.advancing.is_some()
-        || game.compare.len() == 2;
-    if let Some((_, a)) = buttons.iter().find(|(h, a)| {
+    // um atalho por quadro: a tela muda com a acao. C12: com uma camada
+    // modal aberta, so os atalhos dela valem (e o "?", que abre a ajuda)
+    let modal = !modals.is_empty();
+    if let Some((.., a)) = buttons.iter().find(|(e, h, a)| {
         keys.just_pressed(h.0)
-            && (!modal
-                || matches!(
-                    a,
-                    Action::Accept(_)
-                        | Action::DeleteSave(_)
-                        | Action::Resign
-                        | Action::Dismiss
-                        | Action::Help
-                        | Action::ToggleAdvance
-                        | Action::StepDay
-                        | Action::Clube(uaifoot_core::PedidoClube::AlternarObservado { .. })
-                ))
+            && (!modal || in_modal(*e, &parents, &modals) || matches!(a, Action::Help))
     }) {
         game.handle(a.clone());
     }
@@ -2128,8 +2271,10 @@ fn hotkeys(
 /// Navegacao so pelo teclado (NFR-5): Tab e Shift+Tab (ou as setas para cima
 /// e para baixo) andam pelos botoes e linhas clicaveis em ordem de leitura,
 /// Enter aciona o do foco e Esc solta o foco. O foco ganha um contorno.
-// ponytail: com dialogo aberto o foco ainda passa pelos botoes de tras e nao
-// rola a lista ate o item; restringir a camada de cima se incomodar
+// Com uma camada modal aberta o foco fica preso nela (C12).
+// ponytail: o foco nao rola a lista ate o item
+// sistema do Bevy: cada parametro e um acesso declarado
+#[allow(clippy::too_many_arguments)]
 fn focus_nav(
     mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
@@ -2141,9 +2286,13 @@ fn focus_nav(
         &bevy::ui::UiGlobalTransform,
         &InheritedVisibility,
         Option<&Hotkey>,
+        Has<ui::Disabled>,
     )>,
-    outlined: Query<Entity, With<Outline>>,
+    // so o anel do foco: o contorno do goleiro (B5) nao tem `Action`
+    outlined: Query<Entity, (With<Outline>, With<Action>)>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    parents: Query<&ChildOf>,
+    modals: Query<(), With<screens::Modal>>,
 ) {
     if game.wizard.focus.is_some() {
         return;
@@ -2152,16 +2301,18 @@ fn focus_nav(
     let full = Vec2::new(win.physical_width() as f32, win.physical_height() as f32);
     let mut list: Vec<_> = nodes
         .iter()
-        .filter(|(_, a, n, _, v, _)| {
+        .filter(|(_, a, n, _, v, _, off)| {
             let s = n.size();
             v.get()
                 && s.x > 1.0
                 && s.y > 1.0
-                && !matches!(a, Action::Noop)
+                // o desabilitado recebe o foco para mostrar o motivo (D3)
+                && (*off || !matches!(a, Action::Noop))
                 // fundos de dialogo ocupam a tela toda: nao sao alvo
                 && (s.x < full.x * 0.8 || s.y < full.y * 0.8)
         })
-        .map(|(e, a, n, t, _, _)| {
+        .filter(|(e, ..)| modals.is_empty() || in_modal(*e, &parents, &modals))
+        .map(|(e, a, n, t, ..)| {
             let top_left = t.translation - n.size() / 2.0;
             (
                 (top_left.y / 8.0).round() as i32,
@@ -2174,7 +2325,7 @@ fn focus_nav(
     list.sort_by_key(|(y, x, _, _)| (*y, *x));
     let tab_bound = nodes
         .iter()
-        .any(|(.., h)| h.is_some_and(|h| h.0 == KeyCode::Tab));
+        .any(|(.., h, _)| h.is_some_and(|h| h.0 == KeyCode::Tab));
     let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let tab = keys.just_pressed(KeyCode::Tab) && !tab_bound;
     let next = (tab && !shift) || keys.just_pressed(KeyCode::ArrowDown);
@@ -2210,27 +2361,39 @@ fn focus_nav(
     if let Some(e) = target {
         commands
             .entity(e)
-            .insert(Outline::new(px(3), px(2), ui::WARN()));
+            // D3: anel `ACCENT` de 2 px com 2 px de afastamento
+            .insert(Outline::new(px(2), px(2), ui::ACCENT()));
     }
 }
 
 /// Avanca dias enquanto o automatico esta ligado, ate ~12 ms por quadro.
-fn advance_days(mut game: ResMut<Game>) {
-    advance_frame(&mut game, Duration::from_millis(12));
+fn advance_days(time: Res<Time>, mut game: ResMut<Game>) {
+    advance_frame(&mut game, time.delta_secs(), Duration::from_millis(12));
 }
 
-/// Um quadro do avanco automatico: dias ate parar ou gastar `budget`.
-fn advance_frame(game: &mut Game, budget: Duration) {
+/// Um quadro do avanco automatico (E8): no ritmo das Configuracoes, um dia
+/// quando a espera do anterior acaba; no Instantaneo (ou depois de "Ir para o
+/// jogo"), dias ate parar ou gastar `budget`. `dt` e o tempo do quadro.
+fn advance_frame(game: &mut Game, dt: f32, budget: Duration) {
     if !game.auto || !matches!(game.screen, Screen::Hub | Screen::Table | Screen::Offers) {
         return;
     }
     // o avanco que outra tela ligou (novo jogo, posse) tambem mostra o modal
-    if game.advancing.is_none() {
-        game.advancing = Some(Advancing::default());
+    let pct = game.prefs.ritmo.pct();
+    let a = game.advancing.get_or_insert_with(|| Advancing {
+        system: true,
+        ..default()
+    });
+    let paced = pct > 0 && !a.rush;
+    if paced {
+        a.wait -= dt;
+        if a.wait > 0.0 {
+            return;
+        }
     }
     let start = Instant::now();
     // `fail` (autosave que falhou) desliga o automatico no meio do quadro
-    while game.auto && start.elapsed() < budget {
+    while game.auto && (paced || start.elapsed() < budget) {
         match game.step_day() {
             Ok(Stop::None) => {
                 // a posse saiu: apresenta o clube
@@ -2238,7 +2401,8 @@ fn advance_frame(game: &mut Game, budget: Duration) {
                 if game.screen == Screen::Offers && hired {
                     game.auto = false;
                     game.go(Screen::Hub);
-                    game.advance_stopped();
+                    // o clube novo e a noticia: o modal sai da frente
+                    game.advancing = None;
                     break;
                 }
             }
@@ -2250,6 +2414,13 @@ fn advance_frame(game: &mut Game, budget: Duration) {
                 game.fail(e);
                 break;
             }
+        }
+        if paced {
+            if let Some(a) = &mut game.advancing {
+                let secs = a.days.last().map_or(0.25, DayLog::secs);
+                a.wait = secs * pct as f32 / 100.0;
+            }
+            break;
         }
     }
     game.dirty = true;
@@ -2358,7 +2529,10 @@ fn animate(
     mut game: ResMut<Game>,
     mut ball: Query<&mut Node, (With<Ball>, Without<GoalFlash>)>,
     mut flash: Query<(&mut Node, &mut BackgroundColor), (With<GoalFlash>, Without<Ball>)>,
-    mut toast: Query<&mut Node, (With<Toast>, Without<Ball>, Without<GoalFlash>)>,
+    mut toast: Query<
+        (&mut Node, &bevy::picking::hover::Hovered),
+        (With<Toast>, Without<Ball>, Without<GoalFlash>),
+    >,
     mut discs: Query<(&Disc, &mut Node), (Without<Toast>, Without<Ball>, Without<GoalFlash>)>,
     mut confetti: Query<
         (&Confetti, &mut Node),
@@ -2407,7 +2581,12 @@ fn animate(
         }
     }
     if l.goal_flash > 0.0 {
+        let before = l.goal_flash.ceil();
         l.goal_flash = (l.goal_flash - dt).max(0.0);
+        // o modal do gol conta os segundos e some no fim (tela 33)
+        if l.goal_flash.ceil() != before {
+            g.dirty = true;
+        }
     }
     // confete: cada papel cai do topo numa coluna propria, balancando
     let since = screens::GOAL_PAUSE - l.goal_flash;
@@ -2441,23 +2620,33 @@ fn animate(
         };
         bg.0 = bg.0.with_alpha(a * 0.85);
     }
-    if let Some(a) = &mut g.advancing
-        && let Some(left) = &mut a.closing
+    // o toast nao some enquanto o mouse estiver em cima (prancha 40)
+    let held = toast.iter().any(|(_, h)| h.get());
+    if let Some((_, left)) = &mut g.toast
+        && !held
     {
         *left -= dt;
         if *left <= 0.0 {
-            g.advancing = None;
-            g.dirty = true;
-        }
-    }
-    if let Some((_, left)) = &mut g.toast {
-        *left -= dt;
-        if *left <= 0.0 {
             g.toast = None;
-            for mut n in &mut toast {
+            g.toast_action = None;
+            for (mut n, _) in &mut toast {
                 n.display = Display::None;
             }
         }
+    }
+}
+
+/// Tema "Sistema" (G9): o claro ou o escuro que o sistema avisar.
+fn follow_system_theme(
+    mut ev: MessageReader<bevy::window::WindowThemeChanged>,
+    mut game: ResMut<Game>,
+) {
+    let Some(t) = ev.read().last() else { return };
+    let light = t.theme == bevy::window::WindowTheme::Light;
+    if game.prefs.system_theme && game.prefs.light != light {
+        game.prefs.light = light;
+        ui::set_light(light);
+        game.dirty = true;
     }
 }
 
@@ -2490,7 +2679,7 @@ fn fit_ui(
     if game.compact != compact || game.phone != phone {
         game.compact = compact;
         game.phone = phone;
-        game.menu &= phone;
+        game.menu &= phone || compact;
         screens::PHONE.store(phone, std::sync::atomic::Ordering::Relaxed);
         game.dirty = true;
     }

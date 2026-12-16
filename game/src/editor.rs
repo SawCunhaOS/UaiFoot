@@ -33,6 +33,8 @@ pub struct EditorState {
     pub bf_all: bool,
     /// A importação rodando: o resultado chega por aqui.
     pub bf_job: Option<BfJob>,
+    /// E24: edições aceitas desde que o pack abriu ou foi exportado.
+    pub changes: usize,
 }
 
 /// Story 17.3: a importação do Brasfoot numa thread e quando começou.
@@ -147,6 +149,7 @@ impl Game {
         let ed = self.editor.ed.as_mut()?;
         match ed.edit(e) {
             Ok(id) => {
+                self.editor.changes += 1;
                 self.dirty = true;
                 Some(id)
             }
@@ -242,6 +245,7 @@ impl Game {
                     .and_then(|(bytes, id)| career::install_pack(&bytes).map(|_| id));
                 match r {
                     Ok(id) => {
+                        st.changes = 0;
                         st.packs = career::installed_packs();
                         self.wizard.packs.clone_from(&st.packs);
                         self.toast =

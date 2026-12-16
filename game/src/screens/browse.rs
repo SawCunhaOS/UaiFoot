@@ -16,7 +16,7 @@ pub fn saves(p: P, g: &Game, f: &Fonts) {
     p.spawn(spaced(10)).with_children(|p| {
         p.spawn(super::col_node(2)).with_children(|p| {
             title_mono(p, f, tr!("Saves"));
-            label(p, f, trf!("{} save(s) em {}", list.len(), place));
+            label(p, f, trf!("{} save(s)", list.len()));
         });
         p.spawn(row(8)).with_children(|p| {
             super::filter_box(p, g, f, tr!("Buscar técnico, clube ou pack"));
@@ -41,15 +41,29 @@ pub fn saves(p: P, g: &Game, f: &Fonts) {
             }
         });
     });
-    label(
-        p,
-        f,
-        trf!(
-            "{} Cada save guarda uma cópia .bak do anterior, aberta sozinha se o arquivo \
-             principal estragar.",
-            help
-        ),
-    );
+    // E23 (tela 22): a pasta a vista e "Abrir pasta" (no navegador nao ha pasta)
+    p.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            padding: UiRect::axes(px(14), px(10)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(8)),
+            ..super::spaced(12)
+        },
+        BackgroundColor(ui::SURFACE()),
+        BorderColor::all(ui::BORDER()),
+    ))
+    .with_children(|p| {
+        let t = trf!(
+            "Pasta: {} · cada save guarda uma cópia .bak do anterior",
+            place
+        );
+        crate::ui::txt(p, &f.regular, 13.0, ui::MUTED(), t);
+        if cfg!(not(target_arch = "wasm32")) {
+            small_link(p, f, tr!("Abrir pasta"), Action::OpenSavesFolder);
+        }
+    });
+    label(p, f, help);
     sized_card(p, card_node()).with_children(|p| {
         if list.is_empty() {
             label(p, f, tr!("Nenhum save ainda. Comece um novo jogo."));
@@ -156,6 +170,7 @@ pub fn delete_dialog(p: P, f: &Fonts, slot: &str) {
         },
         BackgroundColor(Color::BLACK.with_alpha(0.6)),
         GlobalZIndex(20),
+        super::Modal,
     ))
     .with_children(|p| {
         sized_card(
@@ -166,6 +181,7 @@ pub fn delete_dialog(p: P, f: &Fonts, slot: &str) {
                 ..card_node()
             },
         )
+        .insert(super::modal_shadow())
         .with_children(|p| {
             overline(p, f, tr!("Excluir save"));
             kv(p, f, tr!("Técnico"), s.coach.clone());
@@ -357,6 +373,31 @@ fn link_sized(p: P, f: &Fonts, name: &str, action: Action, size: f32) {
     .with_children(|p| crate::ui::txt(p, &f.bold, size, ui::TEXT(), name.to_owned()));
 }
 
+/// O rastro da ficha (C9, tela 31): "Clubes › União Zanto". A lista e um
+/// link e responde ao Esc; o Voltar do topo volta ao que veio antes.
+fn crumbs(p: P, f: &Fonts, list: &str, screen: Screen, name: &str) {
+    p.spawn(row(4)).with_children(|p| {
+        p.spawn((
+            Node {
+                padding: UiRect::axes(px(4), px(1)),
+                border_radius: BorderRadius::all(px(6)),
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+            ui::BtnStyle {
+                idle: Color::NONE,
+                hover: ui::ELEVATED(),
+            },
+            bevy::picking::hover::Hovered::default(),
+            crate::Hotkey(KeyCode::Escape),
+            Action::Go(screen),
+        ))
+        .with_children(|p| crate::ui::txt(p, &f.regular, 13.0, ui::MUTED(), list.to_owned()));
+        crate::ui::txt(p, &f.regular, 13.0, ui::MUTED(), "›");
+        crate::ui::txt(p, &f.bold, 13.0, ui::TEXT(), name.to_owned());
+    });
+}
+
 /// Nome de clube que abre a ficha (FR-18).
 pub fn club_link(p: P, f: &Fonts, id: u32, name: &str) {
     link(p, f, name, Action::OpenClub(id));
@@ -390,6 +431,7 @@ pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
         return;
     };
     let r = &v.row;
+    crumbs(p, f, tr!("Clubes"), Screen::Clubs, &r.name);
     p.spawn(spaced(10)).with_children(|p| {
         p.spawn(row(14)).with_children(|p| {
             crate::ui::crest(p, f, &r.name, Some(r.id.0), &v.colors, 52.0);
@@ -417,15 +459,6 @@ pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
                 );
             });
         });
-        let esc = Some((KeyCode::Escape, tr!("Esc")));
-        button(
-            p,
-            f,
-            Kind::Ghost,
-            tr!("Todos os clubes"),
-            Action::Go(Screen::Clubs),
-            esc,
-        );
     });
     p.spawn(Node {
         align_items: AlignItems::Start,
@@ -534,6 +567,7 @@ pub fn search_overlay(p: P, g: &Game, f: &Fonts, q: &str) {
         },
         BackgroundColor(Color::BLACK.with_alpha(0.6)),
         GlobalZIndex(25),
+        super::Modal,
         Action::Search,
     ))
     .with_children(|p| {
@@ -548,7 +582,7 @@ pub fn search_overlay(p: P, g: &Game, f: &Fonts, q: &str) {
             },
         )
         // clicar dentro nao fecha
-        .insert((super::Scrollable, Action::Noop))
+        .insert((super::Scrollable, Action::Noop, super::modal_shadow()))
         .with_children(|p| {
             p.spawn(spaced(8)).with_children(|p| {
                 overline(
@@ -619,6 +653,7 @@ pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
         body(p, f, tr!("Técnico não encontrado."));
         return;
     };
+    crumbs(p, f, tr!("Técnicos"), Screen::Coaches, &v.nome);
     p.spawn(spaced(10)).with_children(|p| {
         p.spawn(super::col_node(2)).with_children(|p| {
             p.spawn(row(10)).with_children(|p| {
@@ -629,9 +664,6 @@ pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
             });
             label(p, f, trf!("Técnico · {}", v.pais));
         });
-        let esc = Some((KeyCode::Escape, tr!("Esc")));
-        let go = Action::Go(Screen::Coaches);
-        button(p, f, Kind::Ghost, tr!("Ranking de técnicos"), go, esc);
     });
     p.spawn(Node {
         align_items: AlignItems::Start,
@@ -667,7 +699,7 @@ pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
                 format!("{}º", v.posicao)
             };
             kv(p, f, tr!("Ranking nacional"), pos);
-            let rep = format!("{},{}", v.reputacao / 1000, (v.reputacao % 1000) / 100);
+            let rep = ui::decimal(v.reputacao, 3, 1);
             kv(p, f, tr!("Reputação"), rep);
             kv(p, f, tr!("Tática"), v.tatica.to_string());
             kv(
@@ -695,7 +727,7 @@ pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
                 let vp = d.vitorias_ponderadas;
                 let cols = [
                     (d.temporada.to_string(), 0.0),
-                    (format!("{},{:03}", vp / 1000, (vp % 1000).abs()), 170.0),
+                    (ui::decimal(vp, 3, 3), 170.0),
                     (d.titulos.to_string(), 80.0),
                     (d.acessos.to_string(), 80.0),
                     (d.superacoes.to_string(), 100.0),
@@ -762,12 +794,8 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
         return;
     };
     let me = c.my_club();
-    p.spawn(spaced(10)).with_children(|p| {
-        title_mono(p, f, v.nome.clone());
-        let esc = Some((KeyCode::Escape, tr!("Esc")));
-        let go = Action::Go(Screen::Table);
-        button(p, f, Kind::Ghost, tr!("Minhas competições"), go, esc);
-    });
+    crumbs(p, f, tr!("Competições"), Screen::Table, &v.nome);
+    title_mono(p, f, v.nome.clone());
     if v.fases.is_empty() {
         label(p, f, tr!("Nenhuma fase em andamento agora."));
     }

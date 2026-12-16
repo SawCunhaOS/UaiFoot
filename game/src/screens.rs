@@ -57,6 +57,11 @@ fn col_node(gap: u16) -> Node {
     col(gap)
 }
 
+/// Raiz de uma camada modal (dialogo, gaveta, busca, avanco, gol): com uma
+/// aberta, so os atalhos e o foco dentro dela valem (C12, NFR-5).
+#[derive(Component)]
+pub struct Modal;
+
 /// O conteudo que a roda do mouse rola.
 #[derive(Component)]
 pub struct Scrollable;
@@ -120,34 +125,87 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         advancing_overlay(p, g, f, a);
     }
     if let Some((msg, left)) = &g.toast {
-        let error = left.is_infinite();
-        p.spawn((
-            Toast,
+        toast(p, g, f, msg, left.is_infinite());
+    }
+}
+
+/// O retorno de uma acao (D4, prancha 40): canto inferior direito, acima de
+/// qualquer modal, com o icone (✓ sucesso, ! erro) e, quando ha, a acao
+/// "Desfazer" ou "Tentar de novo". Clicar no corpo fecha.
+fn toast(p: P, g: &Game, f: &Fonts, msg: &str, error: bool) {
+    let c = if error { ui::DANGER() } else { ui::ACCENT() };
+    p.spawn((
+        Toast,
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: px(if g.phone { 66 } else { 24 }),
+            right: px(if g.phone { 8 } else { 24 }),
+            left: if g.phone { px(8) } else { Val::Auto },
+            width: if g.phone { Val::Auto } else { px(420) },
+            padding: UiRect::axes(px(14), px(12)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(10)),
+            align_items: AlignItems::Center,
+            column_gap: px(10),
+            ..default()
+        },
+        BackgroundColor(ui::SUBTLE()),
+        BorderColor::all(c.with_alpha(0.5)),
+        BoxShadow::new(Color::BLACK.with_alpha(0.35), px(0), px(6), px(0), px(14)),
+        GlobalZIndex(40),
+        bevy::picking::hover::Hovered::default(),
+        Action::Dismiss,
+    ))
+    .with_children(|t| {
+        t.spawn((
             Node {
-                position_type: PositionType::Absolute,
-                bottom: px(if g.phone { 66 } else { 52 }),
-                right: px(if g.phone { 8 } else { 24 }),
-                left: if g.phone { px(8) } else { Val::Auto },
-                max_width: px(520),
-                padding: UiRect::all(px(14)),
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(10)),
+                width: px(22),
+                height: px(22),
+                flex_shrink: 0.0,
+                border: UiRect::all(px(1.5)),
+                border_radius: BorderRadius::all(px(11)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(ui::ELEVATED()),
-            BorderColor::all(if error { ui::DANGER() } else { ui::ACCENT() }),
-            GlobalZIndex(10),
-            Action::Dismiss,
+            BackgroundColor(c.with_alpha(0.2)),
+            BorderColor::all(c),
         ))
-        .with_children(|t| {
-            t.spawn(col(4)).with_children(|t| {
-                body(t, f, msg.clone());
-                if error {
-                    label(t, f, tr!("Clique para fechar"));
-                }
-            });
+        .with_children(|i| {
+            if error {
+                txt(i, &f.mono, 12.0, c, "!");
+            } else {
+                ui::icon(i, f, "check", c, 13.0);
+            }
         });
-    }
+        t.spawn(Node {
+            flex_grow: 1.0,
+            ..col(2)
+        })
+        .with_children(|t| {
+            txt(t, &f.bold, 14.0, ui::TEXT(), msg);
+            if error && g.toast_action.is_none() {
+                txt(t, &f.regular, 12.0, ui::MUTED(), tr!("Clique para fechar"));
+            }
+        });
+        if let Some((label, action)) = &g.toast_action {
+            t.spawn((
+                Node {
+                    padding: UiRect::axes(px(6), px(4)),
+                    border_radius: BorderRadius::all(px(6)),
+                    ..default()
+                },
+                BackgroundColor(Color::NONE),
+                ui::BtnStyle {
+                    idle: Color::NONE,
+                    hover: ui::ELEVATED(),
+                },
+                bevy::picking::hover::Hovered::default(),
+                action.clone(),
+            ))
+            .with_children(|b| txt(b, &f.bold, 13.0, ui::ACCENT(), *label));
+        }
+    });
 }
 
 fn centered<'a>(p: &'a mut ChildSpawnerCommands<'_>) -> EntityCommands<'a> {
@@ -435,8 +493,14 @@ fn shell(p: P, g: &Game, f: &Fonts, body_fn: fn(P, &Game, &Fonts)) {
                 },
                 ScrollPosition(Vec2::new(0.0, g.scroll)),
             ))
-            .with_children(|p| body_fn(p, g, f));
-            ticker(p, g, f);
+            .with_children(|p| {
+                // "Mais" do trilho: o menu inteiro no lugar do conteudo
+                if g.menu {
+                    full_sidebar(p, g, f);
+                } else {
+                    body_fn(p, g, f);
+                }
+            });
         });
     });
 }
@@ -473,6 +537,9 @@ fn phone_shell(p: P, g: &Game, f: &Fonts, body_fn: fn(P, &Game, &Fonts)) {
                 body_fn(p, g, f);
             }
         });
+        if !g.menu {
+            phone_cta(p, g, f);
+        }
         bottom_bar(p, g, f);
         if !g.menu {
             // escondido: so pelos atalhos de teclado
@@ -485,7 +552,183 @@ fn phone_shell(p: P, g: &Game, f: &Fonts, body_fn: fn(P, &Game, &Fonts)) {
     });
 }
 
-/// As telas mais usadas, com o dedo: icone em cima, nome embaixo.
+/// Um item do menu (G4, C1): o icone de `assets/icons`, o nome, a tela, a
+/// tecla e a contagem de pendencias (selo ambar).
+struct NavItem {
+    icon: &'static str,
+    name: &'static str,
+    screen: Screen,
+    key: KeyCode,
+    hint: &'static str,
+    count: usize,
+}
+
+/// Os grupos do menu na ordem do prototipo (`NAV` em `gerador/comps.py`).
+/// Sem clube ficam so Propostas, Caixa, Tecnicos, Selecao, Carreira e o
+/// sistema.
+fn nav_groups(c: &Career) -> Vec<(&'static str, Vec<NavItem>)> {
+    let has_club = c.my_club().is_some();
+    let pending = c
+        .inbox()
+        .iter()
+        .filter(|i| i.status == InboxStatusDto::Pending)
+        .count();
+    let it = |icon, name, screen, key, hint, count| NavItem {
+        icon,
+        name,
+        screen,
+        key,
+        hint,
+        count,
+    };
+    use KeyCode as K;
+    let mut main = vec![if has_club {
+        it("inicio", tr!("Início"), Screen::Hub, K::KeyH, "H", 0)
+    } else {
+        it("inicio", tr!("Propostas"), Screen::Offers, K::KeyH, "H", 0)
+    }];
+    main.push(it(
+        "caixa",
+        tr!("Caixa de entrada"),
+        Screen::Inbox,
+        K::KeyI,
+        "I",
+        pending,
+    ));
+    let mut out = Vec::new();
+    if has_club {
+        main.push(it(
+            "calendario",
+            tr!("Calendário"),
+            Screen::Calendar,
+            K::KeyC,
+            "C",
+            0,
+        ));
+        out.push((tr!("PRINCIPAL"), main));
+        out.push((
+            tr!("TIME"),
+            vec![
+                it("elenco", tr!("Elenco"), Screen::Squad, K::KeyE, "E", 0),
+                it("tatica", tr!("Tática"), Screen::Tactics, K::KeyA, "A", 0),
+                it(
+                    "partidas",
+                    tr!("Partidas"),
+                    Screen::Matches,
+                    K::KeyP,
+                    "P",
+                    0,
+                ),
+                it(
+                    "treinos",
+                    tr!("Treinos & Base"),
+                    Screen::Training,
+                    K::KeyR,
+                    "R",
+                    0,
+                ),
+                it(
+                    "financas",
+                    tr!("Finanças"),
+                    Screen::Finance,
+                    K::KeyF,
+                    "F",
+                    0,
+                ),
+                it(
+                    "meu-clube",
+                    tr!("Meu clube"),
+                    Screen::MeuClube,
+                    K::KeyM,
+                    "M",
+                    0,
+                ),
+                it(
+                    "contratacoes",
+                    tr!("Contratações"),
+                    Screen::Contratacoes,
+                    K::KeyJ,
+                    "J",
+                    mercado::decisoes(c),
+                ),
+            ],
+        ));
+        out.push((
+            tr!("MUNDO"),
+            vec![
+                it("clubes", tr!("Clubes"), Screen::Clubs, K::KeyB, "B", 0),
+                it("feed", tr!("Feed"), Screen::Feed, K::KeyN, "N", 0),
+                it(
+                    "competicoes",
+                    tr!("Competições"),
+                    Screen::Table,
+                    K::KeyT,
+                    "T",
+                    0,
+                ),
+                it(
+                    "tecnicos",
+                    tr!("Técnicos"),
+                    Screen::Coaches,
+                    K::KeyO,
+                    "O",
+                    0,
+                ),
+            ],
+        ));
+    } else {
+        out.push((tr!("PRINCIPAL"), main));
+        out.push((
+            tr!("MUNDO"),
+            vec![it(
+                "tecnicos",
+                tr!("Técnicos"),
+                Screen::Coaches,
+                K::KeyO,
+                "O",
+                0,
+            )],
+        ));
+    }
+    out.push((
+        tr!("GESTÃO"),
+        vec![
+            it("selecao", tr!("Seleção"), Screen::National, K::KeyL, "L", 0),
+            it("carreira", tr!("Carreira"), Screen::Career, K::KeyK, "K", 0),
+        ],
+    ));
+    out.push((
+        tr!("SISTEMA"),
+        vec![
+            it("saves", tr!("Saves"), Screen::Saves, K::KeyV, "V", 0),
+            it(
+                "configuracoes",
+                tr!("Configurações"),
+                Screen::Settings,
+                K::KeyG,
+                "G",
+                0,
+            ),
+        ],
+    ));
+    out
+}
+
+/// O selo ambar de pendencias (prototipo: `chip(.., AMBER, solid)`).
+fn amber_badge(p: P, f: &Fonts, n: usize) {
+    p.spawn((
+        Node {
+            padding: UiRect::axes(px(6), px(1)),
+            border_radius: BorderRadius::all(px(5)),
+            ..default()
+        },
+        BackgroundColor(ui::WARN()),
+    ))
+    .with_children(|p| txt(p, &f.bold, 11.0, ui::BG(), n.to_string()));
+}
+
+/// Celular (C4): barra de baixo com 5 itens (Inicio, Caixa, Elenco, Tatica e
+/// Mais), icone em cima e nome embaixo.
 fn bottom_bar(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let has_club = c.my_club().is_some();
@@ -494,26 +737,35 @@ fn bottom_bar(p: P, g: &Game, f: &Fonts) {
         .iter()
         .filter(|i| i.status == InboxStatusDto::Pending)
         .count();
+    let on = |s: Screen| g.screen == s && !g.menu;
     let mut items: Vec<(&str, &str, Action, bool)> = vec![if has_club {
         (
-            "☖",
+            "inicio",
             tr!("Início"),
             Action::Go(Screen::Hub),
-            g.screen == Screen::Hub,
+            on(Screen::Hub),
         )
     } else {
-        let on = g.screen == Screen::Offers;
-        ("☖", tr!("Propostas"), Action::Go(Screen::Offers), on)
+        let a = Action::Go(Screen::Offers);
+        ("inicio", tr!("Propostas"), a, on(Screen::Offers))
     }];
-    let on = g.screen == Screen::Inbox;
-    items.push(("✉", tr!("Caixa"), Action::Go(Screen::Inbox), on));
+    items.push((
+        "caixa",
+        tr!("Caixa"),
+        Action::Go(Screen::Inbox),
+        on(Screen::Inbox),
+    ));
     if has_club {
-        let on = g.screen == Screen::Squad;
-        items.push(("⚇", tr!("Elenco"), Action::Go(Screen::Squad), on));
-        let on = g.screen == Screen::Table;
-        items.push(("♛", tr!("Tabelas"), Action::Go(Screen::Table), on));
+        items.push((
+            "elenco",
+            tr!("Elenco"),
+            Action::Go(Screen::Squad),
+            on(Screen::Squad),
+        ));
+        let a = Action::Go(Screen::Tactics);
+        items.push(("tatica", tr!("Tática"), a, on(Screen::Tactics)));
     }
-    items.push(("☰", tr!("Menu"), Action::Menu, g.menu));
+    items.push(("mais", tr!("Mais"), Action::Menu, g.menu));
     p.spawn((
         Node {
             width: Val::Percent(100.0),
@@ -528,30 +780,38 @@ fn bottom_bar(p: P, g: &Game, f: &Fonts) {
         for (icon, name, action, on) in items {
             let color = if on { ui::ACCENT() } else { ui::MUTED() };
             let badge = matches!(action, Action::Go(Screen::Inbox)) && pending > 0;
-            let mut e = p.spawn((
+            p.spawn((
                 Node {
                     flex_grow: 1.0,
                     flex_basis: px(0),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
-                    row_gap: px(2),
+                    row_gap: px(3),
                     ..default()
                 },
                 BackgroundColor(Color::NONE),
-                action.clone(),
-            ));
-            if matches!(action, Action::Menu) {
-                e.insert(ui::Hotkey(KeyCode::KeyM));
-            }
-            e.with_children(|p| {
-                txt(p, &f.icons, 18.0, color, icon);
-                let label = if badge {
-                    format!("{name} ({pending})")
-                } else {
-                    name.to_owned()
-                };
-                txt(p, &f.bold, 11.0, color, label);
+                ui::BtnStyle {
+                    idle: Color::NONE,
+                    hover: ui::ELEVATED(),
+                },
+                bevy::picking::hover::Hovered::default(),
+                action,
+            ))
+            .with_children(|p| {
+                p.spawn(Node::default()).with_children(|p| {
+                    ui::icon(p, f, icon, color, 20.0);
+                    if badge {
+                        p.spawn(Node {
+                            position_type: PositionType::Absolute,
+                            left: px(14),
+                            top: px(-8),
+                            ..default()
+                        })
+                        .with_children(|p| amber_badge(p, f, pending));
+                    }
+                });
+                txt(p, &f.bold, 11.0, color, name);
             });
         }
     });
@@ -563,128 +823,236 @@ fn rail(g: &Game) -> bool {
     g.compact && !g.phone
 }
 
-#[allow(clippy::too_many_arguments)]
-fn nav(
-    p: P,
-    g: &Game,
-    f: &Fonts,
-    (icon, name): (&str, &str),
-    s: Screen,
-    key: Option<KeyCode>,
-    hint: &str,
-    count: usize,
-) {
-    let on = g.screen == s;
-    let idle = if on { ui::SUBTLE() } else { Color::NONE };
+/// Largura da barra lateral (C5: 210 px) e do trilho (C3: 60 px).
+const SIDEBAR_W: f32 = 210.0;
+const RAIL_W: f32 = 60.0;
+
+/// Um item da barra lateral (C5, prancha 40): icone, nome, selo e tecla; o
+/// ativo tem o fundo `ACCENT` 13% e a barra `ACCENT` de 3 px a esquerda.
+fn nav(p: P, g: &Game, f: &Fonts, it: &NavItem) {
+    let on = g.screen == it.screen && !g.menu;
+    let idle = if on {
+        ui::ACCENT().with_alpha(0.13)
+    } else {
+        Color::NONE
+    };
     p.spawn((
         Node {
-            padding: UiRect::axes(px(12), px(5)),
-            border_radius: BorderRadius::all(px(8)),
-            border: UiRect::all(px(1)),
-            ..spaced(8)
+            height: px(30),
+            padding: UiRect::axes(px(8), px(0)),
+            border: UiRect::left(px(3)),
+            border_radius: BorderRadius::all(px(6)),
+            flex_shrink: 0.0,
+            ..row(8)
         },
         BackgroundColor(idle),
-        BorderColor::all(if on { ui::BORDER() } else { Color::NONE }),
+        BorderColor::all(if on { ui::ACCENT() } else { Color::NONE }),
         ui::BtnStyle {
             idle,
             hover: ui::ELEVATED(),
         },
         bevy::picking::hover::Hovered::default(),
-        Action::Go(s),
+        ui::Hotkey(it.key),
+        Action::Go(it.screen),
     ))
-    .insert_if(ui::Hotkey(key.unwrap_or(KeyCode::F24)), || key.is_some())
     .with_children(|p| {
-        let (font, color) = if on {
-            (&f.bold, ui::TEXT())
+        let (font, color, icon) = if on {
+            (&f.bold, ui::TEXT(), ui::ACCENT())
         } else {
-            (&f.regular, ui::MUTED())
+            (&f.regular, ui::MUTED(), ui::MUTED())
         };
-        let line = Node {
-            flex_wrap: FlexWrap::NoWrap,
-            ..row(10)
-        };
-        p.spawn(line).with_children(|p| {
-            p.spawn(cell(18.0))
-                .with_children(|p| txt(p, &f.icons, 15.0, color, icon));
-            if !rail(g) {
-                txt(p, font, 15.0, color, name);
-            }
-        });
-        if rail(g) {
-            // trilho: so o icone; pendencias viram um ponto
-            if count > 0 {
-                p.spawn((
-                    Node {
-                        width: px(8),
-                        height: px(8),
-                        border_radius: BorderRadius::all(px(4)),
-                        ..default()
-                    },
-                    BackgroundColor(ui::DANGER()),
-                ));
-            }
-            return;
+        ui::icon(p, f, it.icon, icon, 16.0);
+        p.spawn(Node {
+            flex_grow: 1.0,
+            ..default()
+        })
+        .with_children(|p| txt(p, font, 14.0, color, it.name));
+        if it.count > 0 {
+            amber_badge(p, f, it.count);
         }
-        p.spawn(row(6)).with_children(|p| {
-            if count > 0 {
-                p.spawn((
-                    Node {
-                        padding: UiRect::axes(px(7), px(1)),
-                        border_radius: BorderRadius::all(px(10)),
-                        ..default()
-                    },
-                    BackgroundColor(ui::DANGER()),
-                ))
-                .with_children(|p| txt(p, &f.bold, 11.0, Color::WHITE, count.to_string()));
-            }
-            txt(p, &f.regular, 11.0, ui::MUTED().with_alpha(0.6), hint);
-        });
+        txt(p, &f.bold, 11.0, ui::MUTED(), it.hint);
     });
 }
 
-fn group(p: P, g: &Game, f: &Fonts, s: &str) {
-    if rail(g) {
-        p.spawn((
-            Node {
-                height: px(1),
-                margin: UiRect::vertical(px(8)),
-                ..default()
-            },
-            BackgroundColor(ui::BORDER()),
-        ));
-        return;
-    }
+fn group(p: P, f: &Fonts, s: &str) {
     p.spawn(Node {
-        margin: UiRect::new(px(12), px(0), px(8), px(2)),
+        margin: UiRect::new(px(10), px(0), px(8), px(3)),
+        flex_shrink: 0.0,
         ..default()
     })
-    .with_children(|p| txt(p, &f.bold, 11.0, ui::MUTED().with_alpha(0.75), s));
+    .with_children(|p| txt(p, &f.bold, 11.0, ui::MUTED(), s));
 }
 
+/// A barra lateral: no desktop a completa (C5), na janela estreita o
+/// trilho (C3). O celular a mostra inteira pelo "Mais".
 fn sidebar(p: P, g: &Game, f: &Fonts) {
+    if rail(g) {
+        return rail_bar(p, g, f);
+    }
+    full_sidebar(p, g, f);
+}
+
+fn full_sidebar(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
-    let has_club = c.my_club().is_some();
-    let pending = c
-        .inbox()
-        .iter()
-        .filter(|i| i.status == InboxStatusDto::Pending)
-        .count();
     p.spawn((
         Node {
-            width: if g.phone {
+            width: if g.phone || g.menu {
                 Val::Percent(100.0)
             } else {
-                px(if rail(g) { 76 } else { 220 })
+                px(SIDEBAR_W)
             },
-            // celular: dentro da area que rola, cresce com os itens
-            height: if g.phone {
+            // celular e "Mais": dentro da area que rola, cresce com os itens
+            height: if g.phone || g.menu {
                 Val::Auto
             } else {
                 Val::Percent(100.0)
             },
+            flex_shrink: 0.0,
             flex_direction: FlexDirection::Column,
-            padding: UiRect::axes(px(if rail(g) { 8 } else { 10 }), px(16)),
-            row_gap: px(2),
+            padding: UiRect::axes(px(10), px(16)),
+            row_gap: px(1),
+            border: UiRect::right(px(1)),
+            overflow: Overflow::clip(),
+            ..default()
+        },
+        BackgroundColor(ui::SURFACE()),
+        BorderColor::all(ui::BORDER()),
+    ))
+    .with_children(|p| {
+        p.spawn(Node {
+            padding: UiRect::new(px(8), px(0), px(0), px(12)),
+            ..col(2)
+        })
+        .with_children(|p| {
+            p.spawn(Node {
+                align_items: AlignItems::End,
+                ..row(6)
+            })
+            .with_children(|p| {
+                txt(p, &f.display, 20.0, ui::ACCENT(), "UaiFoot");
+                txt(p, &f.bold, 12.0, ui::MUTED(), "1.0");
+            });
+            let year = c.date().rsplit('/').next().unwrap_or_default().to_owned();
+            txt(p, &f.regular, 12.0, ui::MUTED(), trf!("Temporada {}", year));
+        });
+        for (name, items) in nav_groups(c) {
+            group(p, f, name);
+            for it in &items {
+                nav(p, g, f, it);
+            }
+        }
+        p.spawn(Node {
+            flex_grow: 1.0,
+            min_height: px(12),
+            ..default()
+        });
+        save_and_quit(p, f, false);
+    });
+}
+
+/// "Salvar F5" e "Sair ao título Ctrl+Q" (C2), no pe da barra; no trilho, so
+/// os icones.
+fn save_and_quit(p: P, f: &Fonts, icons_only: bool) {
+    let mut save = p.spawn((
+        Node {
+            height: px(32),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(7)),
+            justify_content: JustifyContent::Center,
+            flex_shrink: 0.0,
+            ..row(8)
+        },
+        BackgroundColor(Color::NONE),
+        BorderColor::all(if icons_only {
+            Color::NONE
+        } else {
+            ui::BORDER()
+        }),
+        ui::BtnStyle {
+            idle: Color::NONE,
+            hover: ui::ELEVATED(),
+        },
+        bevy::picking::hover::Hovered::default(),
+        ui::Hotkey(KeyCode::F5),
+        Action::Save,
+    ));
+    save.with_children(|p| {
+        if icons_only {
+            ui::icon(p, f, "saves", ui::MUTED(), 18.0);
+            return;
+        }
+        txt(p, &f.bold, 13.0, ui::MUTED(), tr!("Salvar"));
+        ui::kbd(p, f, "F5");
+    });
+    // Ctrl+Q sai pelo `hotkeys` (o `Hotkey` nao leva modificador)
+    p.spawn((
+        Node {
+            height: px(32),
+            padding: UiRect::axes(px(if icons_only { 0 } else { 10 }), px(0)),
+            margin: UiRect::top(px(4)),
+            border_radius: BorderRadius::all(px(6)),
+            justify_content: if icons_only {
+                JustifyContent::Center
+            } else {
+                JustifyContent::Start
+            },
+            flex_shrink: 0.0,
+            ..row(8)
+        },
+        BackgroundColor(Color::NONE),
+        ui::BtnStyle {
+            idle: Color::NONE,
+            hover: ui::ELEVATED(),
+        },
+        bevy::picking::hover::Hovered::default(),
+        Action::SaveAndExit,
+    ))
+    .with_children(|p| {
+        ui::icon(
+            p,
+            f,
+            "sair",
+            ui::MUTED(),
+            if icons_only { 18.0 } else { 14.0 },
+        );
+        if icons_only {
+            return;
+        }
+        p.spawn(Node {
+            flex_grow: 1.0,
+            ..default()
+        })
+        .with_children(|p| txt(p, &f.bold, 13.0, ui::MUTED(), tr!("Sair ao título")));
+        txt(p, &f.bold, 11.0, ui::MUTED(), "Ctrl+Q");
+    });
+}
+
+/// O trilho de 60 px da janela estreita (C3, tela 50): os itens mais usados
+/// so com o icone e "Mais" (⋯), que abre o menu inteiro no lugar do
+/// conteudo. O menu completo fica montado e escondido para as teclas.
+fn rail_bar(p: P, g: &Game, f: &Fonts) {
+    let Some(c) = &g.career else { return };
+    const SHOWN: [&[Screen]; 3] = [
+        &[Screen::Hub, Screen::Offers, Screen::Inbox, Screen::Calendar],
+        &[
+            Screen::Squad,
+            Screen::Tactics,
+            Screen::Matches,
+            Screen::Finance,
+            Screen::Contratacoes,
+        ],
+        &[Screen::Table],
+    ];
+    let all: Vec<NavItem> = nav_groups(c).into_iter().flat_map(|g| g.1).collect();
+    p.spawn((
+        Node {
+            width: px(RAIL_W),
+            height: Val::Percent(100.0),
+            flex_shrink: 0.0,
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            padding: UiRect::axes(px(8), px(14)),
+            row_gap: px(4),
             border: UiRect::right(px(1)),
             ..default()
         },
@@ -693,399 +1061,256 @@ fn sidebar(p: P, g: &Game, f: &Fonts) {
     ))
     .with_children(|p| {
         p.spawn(Node {
-            padding: UiRect::new(px(12), px(0), px(2), px(10)),
-            ..col(2)
+            margin: UiRect::bottom(px(8)),
+            ..default()
         })
-        .with_children(|p| {
-            if rail(g) {
-                txt(p, &f.mono, 20.0, ui::ACCENT(), tr!("UF"));
-                return;
+        .with_children(|p| txt(p, &f.display, 20.0, ui::ACCENT(), "U"));
+        for (i, group) in SHOWN.iter().enumerate() {
+            let items: Vec<&NavItem> = all.iter().filter(|it| group.contains(&it.screen)).collect();
+            if items.is_empty() {
+                continue;
             }
-            p.spawn(row(6)).with_children(|p| {
-                txt(p, &f.mono, 20.0, ui::TEXT(), "UaiFoot");
-                txt(p, &f.mono, 20.0, ui::ACCENT(), "1.0");
-            });
-            let year = c.date().rsplit('/').next().unwrap_or_default().to_owned();
-            label(p, f, trf!("Temporada {}", year));
-        });
-        let k = Some;
-        group(p, g, f, tr!("PRINCIPAL"));
-        if has_club {
-            nav(
-                p,
-                g,
-                f,
-                ("☖", tr!("Início")),
-                Screen::Hub,
-                k(KeyCode::KeyH),
-                "H",
-                0,
-            );
-        } else {
-            nav(
-                p,
-                g,
-                f,
-                ("☖", tr!("Propostas")),
-                Screen::Offers,
-                k(KeyCode::KeyH),
-                "H",
-                0,
-            );
+            if i > 0 {
+                rail_sep(p);
+            }
+            for it in items {
+                let on = g.screen == it.screen;
+                rail_item(p, f, it.icon, Action::Go(it.screen), on, it.count);
+            }
         }
-        nav(
-            p,
-            g,
-            f,
-            ("✉", tr!("Caixa de entrada")),
-            Screen::Inbox,
-            k(KeyCode::KeyI),
-            "I",
-            pending,
-        );
-        if has_club {
-            nav(
-                p,
-                g,
-                f,
-                ("▦", tr!("Calendário")),
-                Screen::Calendar,
-                k(KeyCode::KeyC),
-                "C",
-                0,
-            );
-            group(p, g, f, tr!("TIME"));
-            nav(
-                p,
-                g,
-                f,
-                ("⚇", tr!("Elenco")),
-                Screen::Squad,
-                k(KeyCode::KeyE),
-                "E",
-                0,
-            );
-            nav(
-                p,
-                g,
-                f,
-                ("◫", tr!("Tática")),
-                Screen::Tactics,
-                k(KeyCode::KeyA),
-                "A",
-                0,
-            );
-            nav(
-                p,
-                g,
-                f,
-                ("⚽", tr!("Partidas")),
-                Screen::Matches,
-                k(KeyCode::KeyP),
-                "P",
-                0,
-            );
-            nav(
-                p,
-                g,
-                f,
-                ("⚡", tr!("Treinos & Base")),
-                Screen::Training,
-                k(KeyCode::KeyR),
-                "R",
-                0,
-            );
-            nav(
-                p,
-                g,
-                f,
-                ("⛃", tr!("Finanças")),
-                Screen::Finance,
-                k(KeyCode::KeyF),
-                "F",
-                0,
-            );
-            nav(
-                p,
-                g,
-                f,
-                ("♖", tr!("Meu clube")),
-                Screen::MeuClube,
-                k(KeyCode::KeyM),
-                "M",
-                0,
-            );
-            nav(
-                p,
-                g,
-                f,
-                ("⮂", tr!("Contratações")),
-                Screen::Contratacoes,
-                k(KeyCode::KeyJ),
-                "J",
-                mercado::decisoes(c),
-            );
-            group(p, g, f, tr!("MUNDO"));
-            nav(
-                p,
-                g,
-                f,
-                ("♜", tr!("Clubes")),
-                Screen::Clubs,
-                k(KeyCode::KeyB),
-                "B",
-                0,
-            );
-            nav(
-                p,
-                g,
-                f,
-                ("▤", tr!("Feed")),
-                Screen::Feed,
-                k(KeyCode::KeyN),
-                "N",
-                0,
-            );
-            nav(
-                p,
-                g,
-                f,
-                ("♛", tr!("Competições")),
-                Screen::Table,
-                k(KeyCode::KeyT),
-                "T",
-                0,
-            );
-        } else {
-            group(p, g, f, tr!("MUNDO"));
-        }
-        nav(
-            p,
-            g,
-            f,
-            ("♟", tr!("Técnicos")),
-            Screen::Coaches,
-            k(KeyCode::KeyO),
-            "O",
-            0,
-        );
-        group(p, g, f, tr!("GESTÃO"));
-        nav(
-            p,
-            g,
-            f,
-            ("★", tr!("Seleção")),
-            Screen::National,
-            k(KeyCode::KeyL),
-            "L",
-            0,
-        );
-        nav(
-            p,
-            g,
-            f,
-            ("⬈", tr!("Carreira")),
-            Screen::Career,
-            k(KeyCode::KeyK),
-            "K",
-            0,
-        );
-        group(p, g, f, tr!("SISTEMA"));
-        nav(
-            p,
-            g,
-            f,
-            ("⛁", tr!("Saves")),
-            Screen::Saves,
-            k(KeyCode::KeyV),
-            "V",
-            0,
-        );
-        nav(
-            p,
-            g,
-            f,
-            ("☰", tr!("Configurações")),
-            Screen::Settings,
-            k(KeyCode::KeyG),
-            "G",
-            0,
-        );
+        rail_sep(p);
+        rail_item(p, f, "mais", Action::Menu, false, 0);
         p.spawn(Node {
             flex_grow: 1.0,
             ..default()
         });
-        // no trilho os rotulos encolhem e o atalho fica sem a dica
-        let (kind, save, exit, f5, esc) = if rail(g) {
-            (Kind::Chip, tr!("Salvar"), tr!("Sair"), "", "")
-        } else {
-            (
-                Kind::Ghost,
-                tr!("Salvar"),
-                tr!("Salvar e sair"),
-                "F5",
-                tr!("Esc"),
-            )
-        };
-        button(p, f, kind, save, Action::Save, Some((KeyCode::F5, f5)));
-        button(
-            p,
-            f,
-            kind,
-            exit,
-            Action::SaveAndExit,
-            Some((KeyCode::Escape, esc)),
-        );
+        p.spawn(Node {
+            width: Val::Percent(100.0),
+            ..col(0)
+        })
+        .with_children(|p| save_and_quit(p, f, true));
+        // escondido: as teclas de todas as telas continuam valendo
+        p.spawn(Node {
+            display: Display::None,
+            ..default()
+        })
+        .with_children(|p| {
+            for it in &all {
+                nav(p, g, f, it);
+            }
+        });
     });
 }
 
+fn rail_sep(p: P) {
+    p.spawn((
+        Node {
+            width: px(32),
+            height: px(1),
+            margin: UiRect::vertical(px(4)),
+            ..default()
+        },
+        BackgroundColor(ui::BORDER()),
+    ));
+}
+
+fn rail_item(p: P, f: &Fonts, icon: &str, action: Action, on: bool, count: usize) {
+    let idle = if on {
+        ui::ACCENT().with_alpha(0.13)
+    } else {
+        Color::NONE
+    };
+    p.spawn((
+        Node {
+            width: px(44),
+            height: px(40),
+            border_radius: BorderRadius::all(px(8)),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            flex_shrink: 0.0,
+            ..default()
+        },
+        BackgroundColor(idle),
+        ui::BtnStyle {
+            idle,
+            hover: ui::ELEVATED(),
+        },
+        bevy::picking::hover::Hovered::default(),
+        action,
+    ))
+    .with_children(|p| {
+        let color = if on { ui::ACCENT() } else { ui::MUTED() };
+        ui::icon(p, f, icon, color, 20.0);
+        if count > 0 {
+            p.spawn(Node {
+                position_type: PositionType::Absolute,
+                right: px(-2),
+                top: px(-4),
+                ..default()
+            })
+            .with_children(|p| amber_badge(p, f, count));
+        }
+    });
+}
+
+/// A barra de cima (C6): Voltar, escudo, nome e data, o proximo jogo e o
+/// saldo; a direita o "+1 dia", a acao principal e a ajuda. Na janela
+/// estreita somem o proximo jogo e o saldo; no celular a acao principal vai
+/// para o botao fixo acima da barra de baixo ([`phone_cta`]).
 fn topbar(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let home = c.home();
-    let blocking = c.blocking().len();
     p.spawn((
         Node {
             width: Val::Percent(100.0),
-            padding: UiRect::axes(px(if g.phone { 10 } else { 22 }), px(10)),
+            min_height: px(60),
+            padding: UiRect::axes(px(if g.phone { 12 } else { 22 }), px(8)),
             border: UiRect::bottom(px(1)),
-            // celular: os botoes descem para a segunda linha
-            flex_wrap: FlexWrap::Wrap,
-            row_gap: px(8),
-            ..spaced(12)
-        },
-        BackgroundColor(ui::SURFACE()),
-        BorderColor::all(ui::BORDER()),
-    ))
-    .with_children(|p| {
-        p.spawn(row(14)).with_children(|p| {
-            if !g.history.is_empty() {
-                let bs = Some((KeyCode::Backspace, ""));
-                // janela estreita: so a seta, para o topo caber
-                let t = if g.compact { "‹" } else { tr!("‹ Voltar") };
-                button(p, f, Kind::Ghost, t, Action::Back, bs);
-            }
-            if let Some(club) = &home.club {
-                crest(
-                    p,
-                    f,
-                    &club.name,
-                    Some(club.id),
-                    &c.club_colors(club.id),
-                    32.0,
-                );
-            }
-            p.spawn(col(0)).with_children(|p| {
-                let name = home
-                    .club
-                    .as_ref()
-                    .map_or(tr!("Sem clube").into(), |c| c.name.clone());
-                strong(p, f, name);
-                txt(p, &f.mono, 12.0, ui::MUTED(), c.date());
-            });
-            if let Some(m) = home.next_match.as_ref().filter(|_| !g.phone) {
-                p.spawn((
-                    Node {
-                        padding: UiRect::axes(px(12), px(6)),
-                        border: UiRect::all(px(1)),
-                        border_radius: BorderRadius::all(px(8)),
-                        ..row(6)
-                    },
-                    BorderColor::all(ui::BORDER()),
-                    BackgroundColor(ui::BG()),
-                ))
-                .with_children(|p| {
-                    label(p, f, tr!("Próximo:"));
-                    let side = if m.home { tr!("Casa") } else { tr!("Fora") };
-                    let when = short_date(&m.date);
-                    strong(p, f, trf!("{} vs {} ({})", side, m.opponent.name, when));
-                });
-            }
-        });
-        p.spawn(row(10)).with_children(|p| {
-            let space = Some((KeyCode::Space, tr!("Espaço")));
-            if blocking > 0 && g.screen != Screen::Inbox {
-                let t = trf!("Decisões pendentes ({})", blocking);
-                button(p, f, Kind::Warn, &t, Action::Go(Screen::Inbox), space);
-            } else if g.screen == Screen::PreMatch
-                && let Some(why) = c
-                    .pre_match()
-                    .shown()
-                    .flatten()
-                    .as_ref()
-                    .and_then(block_reason)
-            {
-                // trava de escalacao: o motor recusaria o apito
-                lineup::blocked_button(p, f, tr!("Apito inicial"), &why);
-            } else if g.screen == Screen::PreMatch {
-                button(
-                    p,
-                    f,
-                    Kind::Primary,
-                    tr!("Apito inicial"),
-                    Action::StartMatch,
-                    space,
-                );
-            } else if c.pre_match().shown().flatten().is_some() {
-                let go = Action::Go(Screen::PreMatch);
-                button(p, f, Kind::Primary, tr!("Ir para o jogo"), go, space);
-            } else if g.screen == Screen::SeasonEnd {
-                button(
-                    p,
-                    f,
-                    Kind::Primary,
-                    tr!("Próxima temporada"),
-                    Action::AfterSeason,
-                    space,
-                );
-            } else if g.auto {
-                button(
-                    p,
-                    f,
-                    Kind::Secondary,
-                    tr!("Parar"),
-                    Action::ToggleAdvance,
-                    space,
-                );
-            } else if !c.must_choose_offer() && c.offers().free_clubs.is_empty() {
-                // modo livre: a escolha so vale no dia zero, entao nada de avancar antes
-                let d = Some((KeyCode::KeyD, "D"));
-                button(p, f, Kind::Secondary, tr!("+1 dia"), Action::StepDay, d);
-                button(
-                    p,
-                    f,
-                    Kind::Primary,
-                    tr!("Avançar"),
-                    Action::ToggleAdvance,
-                    space,
-                );
-            }
-            let help = Some((KeyCode::Slash, ""));
-            button(p, f, Kind::Chip, "?", Action::Help, help);
-        });
-    });
-}
-
-fn ticker(p: P, g: &Game, f: &Fonts) {
-    let Some(c) = &g.career else { return };
-    let line = world_feed(c)
-        .into_iter()
-        .next()
-        .map(|(d, tag, t)| format!("{d} · [{tag}] {t}"))
-        .unwrap_or_else(|| tr!("O mundo segue: avance para ver o que acontece.").into());
-    p.spawn((
-        Node {
-            width: Val::Percent(100.0),
-            padding: UiRect::axes(px(16), px(7)),
-            border: UiRect::top(px(1)),
+            flex_shrink: 0.0,
             ..row(12)
         },
         BackgroundColor(ui::SURFACE()),
         BorderColor::all(ui::BORDER()),
     ))
     .with_children(|p| {
-        pill(p, f, tr!("AO VIVO"), ui::ACCENT());
-        txt(p, &f.regular, 13.0, ui::MUTED(), line);
+        if !g.history.is_empty() && !g.phone {
+            let bs = Some((KeyCode::Backspace, ""));
+            // janela estreita: so a seta, para o topo caber
+            let t = if g.compact { "‹" } else { tr!("‹ Voltar") };
+            button(p, f, Kind::Ghost, t, Action::Back, bs);
+        }
+        if let Some(club) = &home.club {
+            crest(
+                p,
+                f,
+                &club.name,
+                Some(club.id),
+                &c.club_colors(club.id),
+                30.0,
+            );
+        }
+        p.spawn(col(0)).with_children(|p| {
+            let name = home
+                .club
+                .as_ref()
+                .map_or(tr!("Sem clube").into(), |c| c.name.clone());
+            txt(p, &f.bold, 15.0, ui::TEXT(), name);
+            txt(p, &f.regular, 12.0, ui::MUTED(), c.date());
+        });
+        if let Some(m) = home.next_match.as_ref().filter(|_| !g.compact) {
+            p.spawn((
+                Node {
+                    padding: UiRect::axes(px(12), px(7)),
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(7)),
+                    ..row(6)
+                },
+                BorderColor::all(ui::BORDER()),
+                BackgroundColor(ui::ELEVATED()),
+            ))
+            .with_children(|p| {
+                let side = if m.home { tr!("Casa") } else { tr!("Fora") };
+                let when = short_date(&m.date);
+                let t = trf!("Próximo: {} vs {} · {}", side, m.opponent.name, when);
+                txt(p, &f.bold, 13.0, ui::TEXT(), t);
+            });
+        }
+        p.spawn(Node {
+            flex_grow: 1.0,
+            ..default()
+        });
+        // C6/C10: "Saldo" e o dinheiro do clube (Caixa e so a de entrada)
+        let saldo = uaifoot_engine::views::financas_view(&c.session.sim_state().world)
+            .map(|v| v.caixa.0)
+            .filter(|_| !g.compact && home.club.is_some());
+        if let Some(cents) = saldo {
+            p.spawn((
+                Node {
+                    padding: UiRect::axes(px(12), px(7)),
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(7)),
+                    ..default()
+                },
+                BorderColor::all(ui::BORDER()),
+            ))
+            .with_children(|p| {
+                let t = trf!("Saldo {}", ui::money(cents));
+                txt(p, &f.bold, 13.0, ui::TEXT(), t);
+            });
+        }
+        if !g.phone {
+            primary_actions(p, g, f, c, true);
+        }
+        let help = Some((KeyCode::Slash, ""));
+        button(p, f, Kind::Chip, "?", Action::Help, help);
     });
+}
+
+/// O "+1 dia" (`with_day`) e a acao principal do momento: Avancar, Parar, Ir
+/// para o jogo, Apito inicial, Proxima temporada ou as decisoes pendentes.
+fn primary_actions(p: P, g: &Game, f: &Fonts, c: &Career, with_day: bool) {
+    let blocking = c.blocking().len();
+    let space = Some((KeyCode::Space, tr!("Espaço")));
+    // C7: o "+1 dia" fica a vista, desabilitado com o motivo, quando o
+    // dia nao pode virar (pre-jogo, jogo do dia, fim da temporada)
+    let day_off = |p: P, why: &str| {
+        if with_day {
+            ui::button_off(p, f, Kind::Secondary, tr!("+1 dia"), Some("D"), why, "");
+        }
+    };
+    if blocking > 0 && g.screen != Screen::Inbox {
+        day_off(p, tr!("Responda as decisões pendentes antes"));
+        let t = trf!("Decisões pendentes ({})", blocking);
+        button(p, f, Kind::Warn, &t, Action::Go(Screen::Inbox), space);
+    } else if g.screen == Screen::PreMatch
+        && let Some(why) = c
+            .pre_match()
+            .shown()
+            .flatten()
+            .as_ref()
+            .and_then(block_reason)
+    {
+        // trava de escalacao: o motor recusaria o apito
+        lineup::blocked_button(p, f, tr!("Apito inicial"), &why);
+    } else if g.screen == Screen::PreMatch {
+        day_off(p, tr!("Dia de jogo: comece a partida"));
+        let a = Action::StartMatch;
+        button(p, f, Kind::Primary, tr!("Apito inicial"), a, space);
+    } else if c.pre_match().shown().flatten().is_some() {
+        day_off(p, tr!("Dia de jogo: comece a partida"));
+        let go = Action::Go(Screen::PreMatch);
+        button(p, f, Kind::Primary, tr!("Ir para o jogo"), go, space);
+    } else if g.screen == Screen::SeasonEnd {
+        day_off(p, tr!("A temporada acabou"));
+        let a = Action::AfterSeason;
+        button(p, f, Kind::Primary, tr!("Próxima temporada"), a, space);
+    } else if g.auto {
+        day_off(p, tr!("O avanço já está rodando"));
+        let a = Action::ToggleAdvance;
+        button(p, f, Kind::Secondary, tr!("Parar"), a, space);
+    } else if !c.must_choose_offer() && c.offers().free_clubs.is_empty() {
+        // modo livre: a escolha so vale no dia zero, entao nada de avancar antes
+        if with_day {
+            let d = Some((KeyCode::KeyD, "D"));
+            button(p, f, Kind::Secondary, tr!("+1 dia"), Action::StepDay, d);
+        }
+        let a = Action::ToggleAdvance;
+        button(p, f, Kind::Primary, tr!("Avançar"), a, space);
+    }
+}
+
+/// Celular (C4): a acao principal num botao fixo de largura cheia, acima da
+/// barra de baixo.
+fn phone_cta(p: P, g: &Game, f: &Fonts) {
+    let Some(c) = &g.career else { return };
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        padding: UiRect::new(px(12), px(12), px(6), px(8)),
+        flex_direction: FlexDirection::Column,
+        flex_shrink: 0.0,
+        ..default()
+    })
+    .with_children(|p| primary_actions(p, g, f, c, false));
 }
 
 /// `(etiqueta, texto)` de um evento do mundo. O motor ja filtra o que e
@@ -1253,14 +1478,51 @@ pub fn day_log(c: &Career, day: uaifoot_engine::Date) -> crate::DayLog {
         lines.push((tag, format!("{title}. {text}")));
     }
     crate::DayLog {
-        date: fmt_date(&d.date),
+        date: short_date(&d.date),
+        weekday: weekday(day, true),
         lines,
     }
 }
 
-/// O modal "Avançando…": os ultimos dias, do mais novo, e o botao de parar.
+/// O dia da semana de `d`, curto ("Sex") ou inteiro ("Sexta-feira").
+pub fn weekday(d: uaifoot_engine::Date, short: bool) -> &'static str {
+    use uaifoot_core::Weekday as W;
+    match (d.weekday(), short) {
+        (W::Segunda, true) => tr!("Seg"),
+        (W::Terca, true) => tr!("Ter"),
+        (W::Quarta, true) => tr!("Qua"),
+        (W::Quinta, true) => tr!("Qui"),
+        (W::Sexta, true) => tr!("Sex"),
+        (W::Sabado, true) => tr!("Sáb"),
+        (W::Domingo, true) => tr!("Dom"),
+        (W::Segunda, false) => tr!("Segunda-feira"),
+        (W::Terca, false) => tr!("Terça-feira"),
+        (W::Quarta, false) => tr!("Quarta-feira"),
+        (W::Quinta, false) => tr!("Quinta-feira"),
+        (W::Sexta, false) => tr!("Sexta-feira"),
+        (W::Sabado, false) => tr!("Sábado"),
+        (W::Domingo, false) => tr!("Domingo"),
+    }
+}
+
+/// Quantos dias faltam para o proximo jogo do clube (`None` sem jogo marcado).
+fn days_to_match(c: &Career) -> Option<i32> {
+    let m = c.home().next_match?;
+    let mut it = m.date.split('-').map(|x| x.parse::<i32>().ok());
+    let (y, mo, d) = (it.next()??, it.next()??, it.next()??);
+    let date = uaifoot_engine::Date::new(y, u8::try_from(mo).ok()?, u8::try_from(d).ok()?).ok()?;
+    Some(date.days_since(c.today()).max(0))
+}
+
+/// O modal "Avançando…" (tela 24, E8): a data de hoje, quanto falta para o
+/// jogo, os ultimos dias do mais novo e o resumo; "Parar" e "Ir para o jogo"
+/// enquanto corre, "Fechar" e "Ir para o jogo" quando para. Clicar fora nao
+/// fecha: so a confirmacao.
 fn advancing_overlay(p: P, g: &Game, f: &Fonts, a: &crate::Advancing) {
-    const SHOWN: usize = 6;
+    const SHOWN: usize = 5;
+    // linhas por dia; o resto fica no Feed
+    const DAY_LINES: usize = 3;
+    let Some(c) = &g.career else { return };
     p.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -1270,84 +1532,206 @@ fn advancing_overlay(p: P, g: &Game, f: &Fonts, a: &crate::Advancing) {
             align_items: AlignItems::Center,
             ..default()
         },
-        BackgroundColor(Color::BLACK.with_alpha(0.55)),
+        BackgroundColor(Color::BLACK.with_alpha(0.65)),
         GlobalZIndex(15),
-        // clicar fora fecha (e para): o modal nunca segura o jogo
-        Action::Dismiss,
+        Modal,
+        Action::Noop,
     ))
     .with_children(|p| {
         sized_card(
             p,
             Node {
-                width: px(600),
-                max_height: Val::Percent(86.0),
+                width: px(if g.phone { 340 } else { 640 }),
+                max_width: Val::Percent(96.0),
+                min_height: px(if g.phone { 0 } else { 520 }),
+                max_height: Val::Percent(90.0),
+                padding: UiRect::all(px(26)),
+                row_gap: px(14),
                 overflow: Overflow::clip(),
                 ..card_node()
             },
         )
-        .insert(Action::Noop)
+        .insert((Action::Noop, modal_shadow()))
         .with_children(|p| {
             p.spawn(spaced(12)).with_children(|p| {
-                let title = if a.closing.is_some() {
-                    tr!("Avanço parado")
+                let t = if a.stopped {
+                    tr!("AVANÇO PARADO")
                 } else {
-                    tr!("Avançando…")
+                    tr!("AVANÇANDO")
                 };
-                heading(p, f, title);
-                if let Some(c) = &g.career {
-                    txt(p, &f.mono, 16.0, ui::ACCENT(), c.date());
+                txt(p, &f.bold, 12.0, ui::ACCENT(), t);
+                let names = [
+                    tr!("Lento"),
+                    tr!("Normal"),
+                    tr!("Rápido"),
+                    tr!("Instantâneo"),
+                ];
+                let i = crate::career::Ritmo::ALL
+                    .iter()
+                    .position(|r| *r == g.prefs.ritmo)
+                    .unwrap_or(1);
+                txt(
+                    p,
+                    &f.regular,
+                    13.0,
+                    ui::MUTED(),
+                    trf!("Ritmo: {}", names[i]),
+                );
+            });
+            p.spawn(Node {
+                align_items: AlignItems::End,
+                flex_wrap: FlexWrap::Wrap,
+                row_gap: px(8),
+                ..spaced(12)
+            })
+            .with_children(|p| {
+                let today = c.today();
+                let d = format!(
+                    "{}, {:02}/{:02}",
+                    weekday(today, false),
+                    today.day(),
+                    today.month()
+                );
+                txt(p, &f.display, 30.0, ui::TEXT(), d);
+                if let Some(n) = days_to_match(c) {
+                    p.spawn(Node {
+                        width: px(200),
+                        align_items: AlignItems::End,
+                        ..col(6)
+                    })
+                    .with_children(|p| {
+                        let t = match n {
+                            0 => tr!("hoje tem jogo").to_owned(),
+                            1 => tr!("falta 1 dia para o jogo").to_owned(),
+                            _ => trf!("faltam {} dias para o jogo", n),
+                        };
+                        txt(p, &f.regular, 12.0, ui::MUTED(), t);
+                        // quanto do caminho ate o jogo ja passou neste avanco
+                        let done = a.days.len() as f32;
+                        let frac = done / (done + n as f32).max(1.0);
+                        ui::meter(p, (frac * 100.0) as u8, ui::ACCENT());
+                    });
                 }
             });
-            if a.days.is_empty() {
-                label(p, f, tr!("Simulando o dia…"));
-            }
-            for d in a.days.iter().rev().take(SHOWN) {
-                p.spawn(col(4)).with_children(|p| {
-                    txt(p, &f.bold, 14.0, ui::MUTED(), d.date.clone());
-                    if d.lines.is_empty() {
-                        label(p, f, tr!("Dia tranquilo, nada de novo."));
-                    }
-                    for (tag, t) in &d.lines {
-                        p.spawn(row(8)).with_children(|p| {
-                            // as tags ja vem traduzidas
-                            let is = |keys: &[&str]| keys.contains(tag);
-                            let color = if is(&[tr!("Seu jogo"), tr!("Proposta")]) {
-                                ui::ACCENT()
-                            } else if is(&[tr!("Lesão"), tr!("Expulsão"), tr!("Técnicos")]) {
-                                ui::DANGER()
-                            } else if is(&[tr!("Caixa")]) {
-                                ui::WARN()
-                            } else {
-                                ui::INFO()
-                            };
-                            pill(p, f, *tag, color);
-                            txt(p, &f.regular, 14.0, ui::TEXT(), t.clone());
-                        });
-                    }
-                });
-            }
+            // os dias encolhem e cortam; o rodape com os botoes fica sempre a vista
             p.spawn(Node {
-                justify_content: JustifyContent::End,
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                min_height: px(0),
+                overflow: Overflow::clip(),
+                ..col(0)
+            })
+            .with_children(|p| {
+                if a.days.is_empty() {
+                    label(p, f, tr!("Simulando o dia…"));
+                }
+                for d in a.days.iter().rev().take(SHOWN) {
+                    p.spawn((
+                        Node {
+                            width: Val::Percent(100.0),
+                            padding: UiRect::vertical(px(12)),
+                            border: UiRect::bottom(px(1)),
+                            align_items: AlignItems::Start,
+                            ..row(14)
+                        },
+                        BorderColor::all(ui::BORDER()),
+                    ))
+                    .with_children(|p| {
+                        p.spawn(Node {
+                            width: px(50),
+                            flex_shrink: 0.0,
+                            ..col(0)
+                        })
+                        .with_children(|p| {
+                            txt(p, &f.bold, 15.0, ui::TEXT(), d.date.clone());
+                            txt(p, &f.regular, 12.0, ui::MUTED(), d.weekday);
+                        });
+                        p.spawn(Node {
+                            flex_grow: 1.0,
+                            flex_shrink: 1.0,
+                            ..col(6)
+                        })
+                        .with_children(|p| {
+                            if d.lines.is_empty() {
+                                label(p, f, tr!("Dia tranquilo, nada de novo."));
+                            }
+                            for (tag, t) in d.lines.iter().take(DAY_LINES) {
+                                p.spawn(row(8)).with_children(|p| {
+                                    pill(p, f, *tag, day_tag_color(tag));
+                                    txt(p, &f.regular, 14.0, ui::TEXT(), t.clone());
+                                });
+                            }
+                            if d.lines.len() > DAY_LINES {
+                                let more = d.lines.len() - DAY_LINES;
+                                label(p, f, trf!("e mais {} no Feed", more));
+                            }
+                        });
+                    });
+                }
+            });
+            p.spawn(Node {
+                width: Val::Percent(100.0),
+                flex_wrap: FlexWrap::Wrap,
+                flex_shrink: 0.0,
+                row_gap: px(8),
                 ..row(10)
             })
             .with_children(|p| {
-                if g.auto {
-                    let space = Some((KeyCode::Space, tr!("Espaço")));
-                    button(
-                        p,
-                        f,
-                        Kind::Primary,
-                        tr!("Parar"),
-                        Action::ToggleAdvance,
-                        space,
-                    );
+                p.spawn(Node {
+                    flex_grow: 1.0,
+                    ..default()
+                })
+                .with_children(|p| {
+                    txt(p, &f.regular, 13.0, ui::MUTED(), advance_summary(a));
+                });
+                let esc = Some((KeyCode::Escape, tr!("Esc")));
+                if a.stopped {
+                    button(p, f, Kind::Ghost, tr!("Fechar"), Action::Dismiss, esc);
                 } else {
-                    let esc = Some((KeyCode::Escape, tr!("Esc")));
-                    button(p, f, Kind::Secondary, tr!("Fechar"), Action::Dismiss, esc);
+                    button(p, f, Kind::Ghost, tr!("Parar"), Action::ToggleAdvance, esc);
+                }
+                if a.arrived || (!a.stopped && days_to_match(c).is_some()) {
+                    let enter = Some((KeyCode::Enter, tr!("Enter")));
+                    let t = tr!("Ir para o jogo");
+                    button(p, f, Kind::Primary, t, Action::AdvanceGo, enter);
                 }
             });
         });
     });
+}
+
+/// A cor da etiqueta de um dia do avanco (as tags ja vem traduzidas).
+fn day_tag_color(tag: &str) -> Color {
+    let is = |keys: &[&str]| keys.contains(&tag);
+    if is(&[tr!("Seu jogo"), tr!("Proposta")]) {
+        ui::ACCENT()
+    } else if is(&[tr!("Lesão"), tr!("Expulsão"), tr!("Técnicos")]) {
+        ui::DANGER()
+    } else if is(&[tr!("Caixa")]) {
+        ui::WARN()
+    } else {
+        ui::INFO()
+    }
+}
+
+/// "Resumo: N dias · 2 Seu jogo · 1 Lesão": o que os dias do avanco
+/// trouxeram, contado por etiqueta.
+fn advance_summary(a: &crate::Advancing) -> String {
+    let mut counts: Vec<(&str, usize)> = Vec::new();
+    for (tag, _) in a.days.iter().flat_map(|d| &d.lines) {
+        match counts.iter_mut().find(|(t, _)| t == tag) {
+            Some((_, n)) => *n += 1,
+            None => counts.push((tag, 1)),
+        }
+    }
+    let mut parts = vec![trf!("{} dia(s)", a.days.len())];
+    parts.extend(counts.iter().take(4).map(|(t, n)| format!("{n} {t}")));
+    trf!("Resumo: {}", parts.join(" · "))
+}
+
+/// A sombra dos modais (D8: o nivel mais alto de elevacao).
+pub fn modal_shadow() -> BoxShadow {
+    BoxShadow::new(Color::BLACK.with_alpha(0.45), px(0), px(10), px(0), px(30))
 }
 
 /// `(dd/mm, etiqueta, texto)`: seus resultados e os fatos do mundo, do mais novo.
@@ -1906,7 +2290,7 @@ fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
         .zip(&nomes)
         .map(|(c, n)| (c.id, n.as_str(), w.ativos.contains(&c.id)))
         .collect();
-    chips(p, f, &items, |v, _| Action::WizPais(v));
+    toggles(p, f, &items, |v, _| Action::WizPais(v));
     let limite = crate::Wizard::limite_paises();
     if w.ativos.len() > limite {
         txt(
@@ -1945,7 +2329,7 @@ fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
         .zip(&nomes)
         .map(|((g, _), n)| (*g, n.as_str(), !w.desligados.contains(g)))
         .collect();
-    chips(p, f, &items, |v, _| Action::WizGrupo(v));
+    toggles(p, f, &items, |v, _| Action::WizGrupo(v));
 }
 
 /// FR-51: o nome do grupo de competicoes no assistente.
@@ -2065,7 +2449,7 @@ fn wiz_coach(p: P, w: &crate::Wizard, f: &Fonts) {
             let color = if left == 0 { ui::ACCENT() } else { ui::WARN() };
             txt(p, &f.bold, 15.0, color, trf!("{} ponto(s) livres", left));
             if let Some(r) = w.reputation() {
-                let t = trf!("Reputação inicial: {},{}", r / 1000, (r % 1000) / 100);
+                let t = trf!("Reputação inicial: {}", ui::decimal(r, 3, 1));
                 pill(p, f, t, ui::INFO());
             }
         });
@@ -2280,7 +2664,7 @@ fn wiz_summary(p: P, w: &crate::Wizard, f: &Fonts) {
             p,
             f,
             tr!("Reputação inicial"),
-            trf!("{},{} de 10", r / 1000, (r % 1000) / 100),
+            trf!("{} de 10", ui::decimal(r, 3, 1)),
         ),
         None => txt(
             p,
@@ -2527,57 +2911,109 @@ fn help_overlay(p: P, f: &Fonts) {
         },
         BackgroundColor(Color::BLACK.with_alpha(0.6)),
         GlobalZIndex(20),
+        Modal,
         Action::Dismiss,
     ))
     .with_children(|p| {
         sized_card(
             p,
             Node {
-                width: px(520),
-                max_width: Val::Percent(100.0),
+                width: px(1060),
+                max_width: Val::Percent(96.0),
+                max_height: Val::Percent(92.0),
+                padding: UiRect::all(px(26)),
+                row_gap: px(18),
                 ..card_node()
             },
         )
+        .insert((Action::Noop, modal_shadow()))
         .with_children(|p| {
-            overline(p, f, tr!("Atalhos"));
-            for (k, v) in [
+            p.spawn(spaced(12)).with_children(|p| {
+                txt(p, &f.display, 24.0, ui::TEXT(), tr!("Atalhos"));
+                let esc = Some((KeyCode::Escape, tr!("Esc")));
+                button(p, f, Kind::Ghost, tr!("Fechar"), Action::Dismiss, esc);
+            });
+            let telas: [(&str, &str); 18] = [
+                ("H", tr!("Início")),
+                ("I", tr!("Caixa de entrada")),
+                ("C", tr!("Calendário")),
+                ("E", tr!("Elenco")),
+                ("A", tr!("Tática")),
+                ("P", tr!("Partidas")),
+                ("R", tr!("Treinos & Base")),
+                ("F", tr!("Finanças")),
+                ("M", tr!("Meu clube")),
+                ("J", tr!("Contratações")),
+                ("B", tr!("Clubes")),
+                ("N", tr!("Feed")),
+                ("T", tr!("Competições")),
+                ("O", tr!("Técnicos")),
+                ("L", tr!("Seleção")),
+                ("K", tr!("Carreira")),
+                ("V", tr!("Saves")),
+                ("G", tr!("Configurações")),
+            ];
+            let acoes = [
                 (
                     tr!("Espaço"),
-                    tr!("Avançar até o próximo compromisso / parar"),
+                    tr!("botão principal (Avançar, Apito, Continuar)"),
                 ),
-                ("D", tr!("Avançar um dia")),
-                ("H I C", tr!("Início, Caixa de entrada, Calendário")),
-                ("E A P", tr!("Elenco, Tática, Partidas")),
-                ("B T O", tr!("Clubes, Competições, Técnicos")),
-                (
-                    tr!("Ctrl+K"),
-                    tr!("Buscar jogador, clube, técnico ou competição"),
-                ),
-                (
-                    tr!("Tab ↑ ↓"),
-                    tr!("Andar pelos botões e listas; Enter aciona"),
-                ),
-                ("L K G V", tr!("Seleção, Carreira, Configurações, Saves")),
-                ("W", tr!("Observar o jogador da ficha aberta")),
-                ("F5", tr!("Salvar")),
-                (tr!("Backspace"), tr!("Voltar à tela anterior")),
-                (tr!("Esc"), tr!("Fechar janela / salvar e sair")),
-                ("1 2 3", tr!("Velocidade da partida ao vivo")),
-                ("?", tr!("Mostrar ou esconder esta lista")),
-            ] {
-                p.spawn(row(14)).with_children(|p| {
-                    p.spawn(cell(90.0))
-                        .with_children(|p| txt(p, &f.mono, 14.0, ui::ACCENT(), k));
-                    body(p, f, v);
+                ("D", tr!("+1 dia")),
+                ("F5", tr!("salvar")),
+                ("Ctrl+K", tr!("buscar qualquer nome")),
+                (tr!("Esc"), tr!("voltar ou fechar")),
+                ("X", tr!("comparar jogadores")),
+                ("Ctrl+Q", tr!("sair ao título")),
+            ];
+            let ao_vivo = [
+                ("Q W E R Y", tr!("postura")),
+                (tr!("Espaço"), tr!("pausar")),
+                ("1 2 3", tr!("velocidade")),
+                ("T", tr!("substituir")),
+                ("F", tr!("outras formações")),
+                ("S", tr!("pular para o fim")),
+            ];
+            let column = |p: P, title: Option<&str>, items: &[(&str, &str)]| {
+                p.spawn(Node {
+                    min_width: px(220),
+                    flex_grow: 1.0,
+                    ..col(8)
+                })
+                .with_children(|p| {
+                    // a coluna sem titulo continua a anterior (Telas em duas)
+                    txt(p, &f.bold, 12.0, ui::MUTED(), title.unwrap_or(" "));
+                    for (k, v) in items {
+                        p.spawn(row(10)).with_children(|p| {
+                            ui::kbd(p, f, k);
+                            txt(p, &f.regular, 14.0, ui::TEXT(), *v);
+                        });
+                    }
                 });
-            }
+            };
             p.spawn(Node {
-                justify_content: JustifyContent::End,
-                ..row(10)
+                flex_wrap: FlexWrap::Wrap,
+                row_gap: px(16),
+                align_items: AlignItems::Start,
+                ..row(24)
             })
             .with_children(|p| {
-                let esc = Some((KeyCode::Escape, tr!("Esc")));
-                button(p, f, Kind::Primary, tr!("Fechar"), Action::Dismiss, esc);
+                column(p, Some(tr!("TELAS")), &telas[..9]);
+                column(p, None, &telas[9..]);
+                column(p, Some(tr!("AÇÕES")), &acoes);
+                column(p, Some(tr!("AO VIVO")), &ao_vivo);
+            });
+            p.spawn((
+                Node {
+                    padding: UiRect::axes(px(12), px(10)),
+                    border_radius: BorderRadius::all(px(8)),
+                    ..default()
+                },
+                BackgroundColor(ui::ELEVATED()),
+            ))
+            .with_children(|p| {
+                let t =
+                    tr!("Com um modal aberto, só os atalhos dele valem (ex.: 1 2 3 na preleção).");
+                txt(p, &f.regular, 13.0, ui::TEXT(), t);
             });
         });
     });
@@ -2601,6 +3037,7 @@ fn accept_dialog(p: P, g: &Game, f: &Fonts, id: u32) {
         },
         BackgroundColor(Color::BLACK.with_alpha(0.6)),
         GlobalZIndex(20),
+        Modal,
     ))
     .with_children(|p| {
         sized_card(
@@ -2611,6 +3048,7 @@ fn accept_dialog(p: P, g: &Game, f: &Fonts, id: u32) {
                 ..card_node()
             },
         )
+        .insert(modal_shadow())
         .with_children(|p| {
             overline(p, f, tr!("Confirmar proposta"));
             p.spawn(row(12)).with_children(|p| {
@@ -3133,27 +3571,20 @@ fn inbox(p: P, g: &Game, f: &Fonts) {
     let is_pending = |i: &&InboxItemDto| i.status == InboxStatusDto::Pending;
     let pending_n = items.iter().filter(is_pending).count();
     let urgent_n = items.iter().filter(is_pending).filter(|i| i.urgent).count();
-    p.spawn(row(8)).with_children(|p| {
-        for (t, name, n) in [
-            (0, tr!("Todas"), items.len()),
-            (1, tr!("Pendentes"), pending_n),
-            (2, tr!("Urgentes"), urgent_n),
-        ] {
-            let kind = if g.inbox_tab == t {
-                Kind::ChipOn
-            } else {
-                Kind::Chip
-            };
-            button(
-                p,
-                f,
-                kind,
-                &format!("{name} ({n})"),
-                Action::InboxTab(t),
-                None,
-            );
-        }
-    });
+    // D5: filtro da lista e segmentado
+    let tabs: Vec<(String, u8)> = [
+        (0, tr!("Todas"), items.len()),
+        (1, tr!("Pendentes"), pending_n),
+        (2, tr!("Urgentes"), urgent_n),
+    ]
+    .into_iter()
+    .map(|(t, name, n)| (format!("{name} {n}"), t))
+    .collect();
+    let items_seg: Vec<_> = tabs
+        .iter()
+        .map(|(s, t)| (s.as_str(), Action::InboxTab(*t), g.inbox_tab == *t))
+        .collect();
+    ui::segmented(p, f, &items_seg);
     gestao::sponsor_offers(p, g, f);
     // levas de proposta em que o tecnico assinou com alguem
     let signed: Vec<String> = items
@@ -3170,15 +3601,18 @@ fn inbox(p: P, g: &Game, f: &Fonts) {
         _ => true,
     });
     if items.is_empty() {
-        label(
-            p,
-            f,
-            if g.inbox_tab == 0 {
-                tr!("Nada por aqui ainda.")
-            } else {
-                tr!("Nenhuma decisão pendente.")
-            },
-        );
+        let (title, text) = if g.inbox_tab == 0 {
+            (
+                tr!("Nada por aqui ainda"),
+                tr!("Propostas, avisos e decisões chegam aqui conforme os dias passam."),
+            )
+        } else {
+            (
+                tr!("Nenhuma decisão pendente"),
+                tr!("Tudo respondido por enquanto."),
+            )
+        };
+        ui::empty_state(p, f, "caixa", title, text, None);
     }
     let mut first_default = true;
     for item in items.iter().take(30) {
@@ -3364,12 +3798,14 @@ fn calendar(p: P, g: &Game, f: &Fonts) {
             }
             p.spawn(row(14)).with_children(|p| {
                 for (name, color) in [
-                    (tr!("Jogo em casa"), ui::ACCENT()),
-                    (tr!("Fora"), ui::INFO()),
+                    (tr!("C em casa"), ui::ACCENT()),
+                    (tr!("F fora"), ui::INFO()),
                     (tr!("Data FIFA / prazo"), ui::WARN()),
                 ] {
                     pill(p, f, name, color);
                 }
+                let t = tr!("sigla do adversário · nome inteiro na dica");
+                txt(p, &f.regular, 12.0, ui::MUTED(), t);
             });
         });
         p.spawn(Node {
@@ -3528,19 +3964,55 @@ fn cal_cell(
                 txt(p, &f.bold, 12.0, ui::ACCENT(), tr!("HOJE"));
             }
         });
+        // E21: chip com C/F e a sigla do adversario; o nome inteiro fica na dica
         for e in d.events.iter().take(2) {
-            let (t, color) = commitment_label(e, me);
-            // so o comeco, conforme a largura da celula; o detalhe do dia tem o resto
-            let short: String = t.chars().take(if compact { 9 } else { 15 }).collect();
+            let (_, color) = commitment_label(e, me);
             p.spawn((
                 Node {
                     padding: UiRect::axes(px(4), px(1)),
                     border_radius: BorderRadius::all(px(4)),
+                    align_items: AlignItems::Center,
+                    column_gap: px(4),
+                    align_self: AlignSelf::Start,
                     ..default()
                 },
                 BackgroundColor(color.with_alpha(0.16)),
             ))
-            .with_children(|p| txt(p, &f.bold, 12.0, color, short));
+            .with_children(|p| match &e.matchup {
+                Some(m) => {
+                    let home = Some(m.home.id) == me.map(|x| x.0);
+                    let rival = if home { &m.away.name } else { &m.home.name };
+                    p.spawn((
+                        Node {
+                            width: px(14),
+                            height: px(14),
+                            border_radius: BorderRadius::all(px(3)),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        BackgroundColor(color),
+                    ))
+                    .with_children(|p| {
+                        let side = if home { tr!("C") } else { tr!("F") };
+                        txt(p, &f.bold, 10.0, ui::ink_on(color), side);
+                    });
+                    let mut t = ui::initials(rival, 3);
+                    if let Some([a, b]) = m.score {
+                        t = format!("{t} {a}x{b}");
+                    }
+                    txt(p, &f.bold, 12.0, color, t);
+                }
+                None => {
+                    let (t, color) = commitment_label(e, me);
+                    let short: String = t.chars().take(if compact { 9 } else { 15 }).collect();
+                    txt(p, &f.bold, 12.0, color, short);
+                }
+            });
+        }
+        let full: Vec<String> = d.events.iter().map(|e| commitment_label(e, me).0).collect();
+        if !full.is_empty() {
+            ui::tip_node(p, f, &full.join(" · "), "");
         }
     });
 }
@@ -3614,6 +4086,7 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
         },
         BackgroundColor(Color::BLACK.with_alpha(0.5)),
         GlobalZIndex(20),
+        Modal,
         Action::Dismiss,
     ))
     .with_children(|p| {
@@ -3634,6 +4107,7 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
             BorderColor::all(ui::BORDER()),
             // clicar dentro nao fecha
             Action::OpenPlayer(id),
+            modal_shadow(),
         ))
         .with_children(|p| {
             p.spawn(spaced(8)).with_children(|p| {
@@ -3646,7 +4120,7 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
                     } else {
                         (tr!("Comparar com o marcado"), Kind::Chip)
                     };
-                    button(p, f, k, t, Action::Compare(id), Some((KeyCode::KeyM, "M")));
+                    button(p, f, k, t, Action::Compare(id), Some((KeyCode::KeyX, "X")));
                     let esc = Some((KeyCode::Escape, tr!("Esc")));
                     button(p, f, Kind::Chip, tr!("Fechar"), Action::Dismiss, esc);
                 });
@@ -3730,7 +4204,7 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
                 }
                 let media = v
                     .avg_rating_tenths
-                    .map_or("s/n".into(), |t| format!("{},{}", t / 10, t % 10));
+                    .map_or("s/n".into(), |t| ui::decimal(t, 1, 1));
                 kv(
                     p,
                     f,
@@ -3785,6 +4259,7 @@ fn compare_overlay(p: P, g: &Game, f: &Fonts, a: u32, b: u32) {
         },
         BackgroundColor(Color::BLACK.with_alpha(0.6)),
         GlobalZIndex(21),
+        Modal,
         Action::Dismiss,
     ))
     .with_children(|p| {
@@ -3802,6 +4277,7 @@ fn compare_overlay(p: P, g: &Game, f: &Fonts, a: u32, b: u32) {
             Scrollable,
             ScrollPosition(Vec2::new(0.0, g.scroll)),
             Action::Noop,
+            modal_shadow(),
         ))
         .with_children(|p| {
             p.spawn(spaced(8)).with_children(|p| {
@@ -3914,41 +4390,24 @@ fn squad(p: P, g: &Game, f: &Fonts) {
         let go = Action::Go(Screen::Tactics);
         button(p, f, Kind::Secondary, tr!("Ir para Tática"), go, None);
     });
-    p.spawn(row(8)).with_children(|p| {
-        let k = |on| if on { Kind::ChipOn } else { Kind::Chip };
-        let pro = trf!("Profissionais ({})", v.professionals.len());
-        button(
+    // D5: os dois filtros do elenco sao segmentados
+    p.spawn(row(10)).with_children(|p| {
+        let pro = trf!("Profissionais {}", v.professionals.len());
+        let base = trf!("Sub-21 {}", v.youth.len());
+        ui::segmented(
             p,
             f,
-            k(!g.squad_youth),
-            &pro,
-            Action::SquadYouth(false),
-            None,
+            &[
+                (&pro, Action::SquadYouth(false), !g.squad_youth),
+                (&base, Action::SquadYouth(true), g.squad_youth),
+            ],
         );
-        let base = trf!("Base Sub-21 ({})", v.youth.len());
-        button(
-            p,
-            f,
-            k(g.squad_youth),
-            &base,
-            Action::SquadYouth(true),
-            None,
-        );
-        p.spawn(cell(18.0));
-        for (i, name) in [tr!("Todas"), tr!("GOL"), tr!("DEF"), tr!("MEI"), tr!("ATA")]
-            .iter()
-            .enumerate()
-        {
-            let i = i as u8;
-            button(
-                p,
-                f,
-                k(g.squad_filter == i),
-                name,
-                Action::SquadFilter(i),
-                None,
-            );
-        }
+        let names = [tr!("Todas"), tr!("GOL"), tr!("DEF"), tr!("MEI"), tr!("ATA")];
+        let items: Vec<_> = (0u8..)
+            .zip(names)
+            .map(|(i, n)| (n, Action::SquadFilter(i), g.squad_filter == i))
+            .collect();
+        ui::segmented(p, f, &items);
     });
     p.spawn(row(10)).with_children(|p| {
         filter_box(p, g, f, tr!("Filtrar por nome ou posição"));
@@ -4154,6 +4613,21 @@ fn chips<T: Clone>(p: P, f: &Fonts, items: &[(T, &str, bool)], act: impl Fn(T, b
     });
 }
 
+/// Opcoes liga/desliga (varias ao mesmo tempo), com o chip de ✓ (D9). Para
+/// escolher uma entre varias fica o [`chips`].
+fn toggles<T: Clone>(p: P, f: &Fonts, items: &[(T, &str, bool)], act: impl Fn(T, bool) -> Action) {
+    p.spawn(Node {
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(6),
+        ..row(6)
+    })
+    .with_children(|p| {
+        for (v, name, on) in items {
+            ui::toggle_chip(p, f, name, *on, act(v.clone(), *on));
+        }
+    });
+}
+
 fn tactics(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let Some(t) = c.tactics().shown() else { return };
@@ -4191,30 +4665,18 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                 Action::AutoLineup,
                 None,
             );
-            button(
-                p,
-                f,
-                Kind::Secondary,
-                tr!("Sugestão de rodízio"),
-                Action::Rotation,
-                None,
-            );
-            button(
-                p,
-                f,
-                Kind::Secondary,
-                tr!("Exportar tática"),
-                Action::ExportTactic,
-                None,
-            );
-            button(
-                p,
-                f,
-                Kind::Secondary,
-                tr!("Importar tática"),
-                Action::ImportTactic,
-                None,
-            );
+            // E26 (tela 08): o que e raro fica no menu "···"
+            p.spawn(Node::default()).with_children(|p| {
+                let kind = if g.tactic_menu {
+                    Kind::ChipOn
+                } else {
+                    Kind::Secondary
+                };
+                button(p, f, kind, "⋯", Action::TacticMenu, None);
+                if g.tactic_menu {
+                    tactic_menu(p, f);
+                }
+            });
         });
     });
     let kit = c
@@ -4276,7 +4738,7 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                 .iter()
                 .map(|(dto, name)| (*dto, *name, panel.styles.contains(dto)))
                 .collect();
-            chips(p, f, &st, |style, on| {
+            toggles(p, f, &st, |style, on| {
                 Action::Tactic(TacticChangeDto::Estilo { style, active: !on })
             });
             overline(p, f, tr!("Funções-chave"));
@@ -4573,17 +5035,13 @@ fn table(p: P, g: &Game, f: &Fonts) {
         return;
     }
     let tab = g.comp_tab.min(tables.len() - 1);
-    p.spawn(Node {
-        flex_wrap: FlexWrap::Wrap,
-        row_gap: px(8),
-        ..row(8)
-    })
-    .with_children(|p| {
-        for (i, (name, ..)) in tables.iter().enumerate() {
-            let kind = if i == tab { Kind::ChipOn } else { Kind::Chip };
-            button(p, f, kind, name, Action::CompTab(i), None);
-        }
-    });
+    // D5: cada competicao e uma vista: abas sublinhadas
+    let items: Vec<_> = tables
+        .iter()
+        .enumerate()
+        .map(|(i, (name, ..))| (name.as_str(), Action::CompTab(i), i == tab))
+        .collect();
+    ui::tabs(p, f, &items);
     let (name, rows, scorers, assists) = &tables[tab];
     p.spawn(row(10)).with_children(|p| {
         filter_box(p, g, f, tr!("Filtrar por clube"));
@@ -4693,7 +5151,7 @@ fn career(p: P, g: &Game, f: &Fonts) {
         .with_children(|p| {
             overline(p, f, tr!("Reputação"));
             p.spawn(row(10)).with_children(|p| {
-                let r = format!("{},{}", rep / 1000, (rep % 1000) / 100);
+                let r = ui::decimal(rep, 3, 1);
                 txt(p, &f.mono, 40.0, ui::TEXT(), r);
                 label(p, f, tr!("de 10"));
             });
@@ -4765,6 +5223,7 @@ fn resign_dialog(p: P, g: &Game, f: &Fonts) {
                 ..card_node()
             },
         )
+        .insert(modal_shadow())
         .with_children(|p| {
             overline(p, f, tr!("Pedir demissão"));
             let multa = v.multa_saida.map_or(0, |m| m.0);
@@ -4853,11 +5312,7 @@ fn history_card(p: P, c: &Career, f: &Fonts) {
                     t.aproveitamento_bps / 100
                 );
                 if t.nota_media > 0 {
-                    linha += &trf!(
-                        " · nota {},{}",
-                        t.nota_media / 100,
-                        format!("{:02}", t.nota_media % 100)
-                    );
+                    linha += &trf!(" · nota {}", ui::decimal(t.nota_media, 2, 2));
                 }
                 if t.posicao_ranking > 0 {
                     linha += &trf!(" · {}º no ranking", t.posicao_ranking);
@@ -5410,10 +5865,20 @@ pub fn follow_ball(g: &mut Game) {
         }
         if e.kind == "golMarcado" || e.kind == "golContraMarcado" {
             let side = side_of(&m, e).unwrap_or(0);
-            g.live.goal_flash = GOAL_PAUSE;
+            // G9 "Pausar a partida em": sem a pausa do gol, so a faixa
+            if g.prefs.pause_goal {
+                g.live.goal_flash = GOAL_PAUSE;
+            } else if let Some((t, color)) = event_text(e) {
+                g.live.banner = Some((t, color, 2.5));
+            }
             g.live.goal_side = side;
+            let own = e.kind == "golContraMarcado";
+            g.live.goal_by = e.player_name.clone().map(|n| (n, e.minute, own));
             g.live.kickoff = Some((1 - side, 2.6));
-        } else if e.kind == "cartaoVermelho" && side_of(&m, e) == Some(user_side) {
+        } else if e.kind == "cartaoVermelho"
+            && side_of(&m, e) == Some(user_side)
+            && g.prefs.pause_red
+        {
             // expulso do usuario: o jogo para na tela de troca
             g.live.red = e.player_name.clone();
             g.live.subs = Some(None);
@@ -5628,10 +6093,14 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
             for (side, kit) in [(0, &hc), (1, &ac)] {
                 let (fill, edge) = (ui::hex(&kit.0), ui::hex(&kit.1));
                 for (idx, pos) in pt.pos[side].iter().enumerate() {
-                    let (bg, ink) = if pt.is_keeper((side, idx)) {
-                        (ui::WARN(), Color::BLACK)
+                    // B5: goleiro cinza-claro (#d1d5db) com contorno duplo na cor
+                    // do time; o amarelo confundia com o cartao
+                    let keeper = pt.is_keeper((side, idx));
+                    let (bg, ink, ring) = if keeper {
+                        let gk = ui::hex("#d1d5db");
+                        (gk, Color::BLACK, fill)
                     } else {
-                        (fill, ui::ink_on(fill))
+                        (fill, ui::ink_on(fill), edge)
                     };
                     let gone = pt.gone.contains(&(side, idx));
                     let num = pt.label[side].get(idx).cloned().unwrap_or_default();
@@ -5652,8 +6121,9 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
                             ..default()
                         },
                         BackgroundColor(bg),
-                        BorderColor::all(edge),
+                        BorderColor::all(ring),
                     ))
+                    .insert_if(Outline::new(px(1.5), px(1.5), ring), || keeper)
                     .with_children(|p| {
                         txt(p, &f.bold, 10.0, ink, num);
                         // amarelo: o cartao no canto do disco (cor e forma)
@@ -5736,20 +6206,6 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
                     BackgroundColor(color),
                 ));
             }
-            p.spawn(col(8))
-                .insert(Node {
-                    align_items: AlignItems::Center,
-                    ..col(8)
-                })
-                .with_children(|p| {
-                    p.spawn((
-                        Text::new(tr!("GOL!")),
-                        TextFont::from(f.display.clone()).with_font_size(FontSize::Px(110.0)),
-                        TextColor(ui::ink_on(goal_color)),
-                    ));
-                    let enter = Some((KeyCode::Enter, tr!("Enter")));
-                    button(p, f, Kind::Secondary, tr!("Pular"), Action::SkipGoal, enter);
-                });
         });
         if let Some((t, color, _)) = &g.live.banner {
             p.spawn((
@@ -5982,6 +6438,9 @@ fn live(p: P, g: &Game, f: &Fonts) {
     if g.live.halftime {
         halftime(p, g, f, &m);
     }
+    if g.live.goal_flash > 0.0 {
+        goal_modal(p, g, c, f, &m);
+    }
     // lesao, expulsao, intervalo ou a troca pedida: a mesma tela com o campo
     if let Some(t) = team {
         if let Some(player) = g.live.injury {
@@ -5990,6 +6449,145 @@ fn live(p: P, g: &Game, f: &Fonts) {
             lineup::live_board(p, g, f, t, out);
         }
     }
+}
+
+/// O modal do gol (A1, telas 33 e 33b): "GOL!" (ou "GOL do <adversario>"),
+/// o placar com os escudos, quem marcou, a contagem de 3 s ate o jogo seguir
+/// e Esperar / Substituir ou Ajustar tatica / Continuar. Some sozinho quando a
+/// contagem acaba.
+fn goal_modal(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
+    let u = &m.user_match;
+    let (home, away) = (&u.home, &u.away);
+    let scorer = if g.live.goal_side == 0 { home } else { away };
+    let ours = scorer.is_user;
+    let acc = if ours {
+        ui::ACCENT()
+    } else {
+        ui::hex(&c.club_colors(scorer.club.id).0)
+    };
+    overlay(p).with_children(|p| {
+        sized_card(
+            p,
+            Node {
+                width: px(600),
+                max_width: Val::Percent(96.0),
+                padding: UiRect::all(px(28)),
+                row_gap: px(18),
+                border: UiRect::all(px(2)),
+                align_items: AlignItems::Stretch,
+                ..card_node()
+            },
+        )
+        .insert((BorderColor::all(acc.with_alpha(0.6)), modal_shadow()))
+        .with_children(|p| {
+            let (title, size) = if ours {
+                (tr!("GOL!").to_owned(), 64.0)
+            } else {
+                (trf!("GOL do {}", scorer.club.name), 40.0)
+            };
+            p.spawn(Node {
+                justify_content: JustifyContent::Center,
+                ..row(0)
+            })
+            .with_children(|p| {
+                txt(p, &f.display, size, acc, title);
+            });
+            p.spawn(Node {
+                justify_content: JustifyContent::Center,
+                ..row(22)
+            })
+            .with_children(|p| {
+                crest(
+                    p,
+                    f,
+                    &home.club.name,
+                    Some(home.club.id),
+                    &c.club_colors(home.club.id),
+                    40.0,
+                );
+                txt(p, &f.display, 40.0, ui::TEXT(), home.goals.to_string());
+                txt(p, &f.regular, 22.0, ui::MUTED(), "×");
+                txt(p, &f.display, 40.0, ui::TEXT(), away.goals.to_string());
+                crest(
+                    p,
+                    f,
+                    &away.club.name,
+                    Some(away.club.id),
+                    &c.club_colors(away.club.id),
+                    40.0,
+                );
+            });
+            if let Some((name, minute, own)) = &g.live.goal_by {
+                p.spawn((
+                    Node {
+                        padding: UiRect::all(px(14)),
+                        border_radius: BorderRadius::all(px(10)),
+                        ..col(4)
+                    },
+                    BackgroundColor(ui::ELEVATED()),
+                ))
+                .with_children(|p| {
+                    txt(p, &f.bold, 18.0, ui::TEXT(), name.clone());
+                    let mut t = minute.map(|m| format!("{m}'")).unwrap_or_default();
+                    if *own {
+                        t = format!("{t} · {}", tr!("gol contra"));
+                    }
+                    txt(p, &f.regular, 13.0, ui::MUTED(), t);
+                });
+            }
+            p.spawn(col(8)).with_children(|p| {
+                p.spawn(spaced(10)).with_children(|p| {
+                    p.spawn(row(8)).with_children(|p| {
+                        pill(p, f, tr!("Pausa curta"), ui::INFO());
+                        let left = g.live.goal_flash.ceil() as u8;
+                        let t = trf!("o jogo continua em {} s", left);
+                        txt(p, &f.regular, 13.0, ui::TEXT(), t);
+                    });
+                    let t = tr!("muda em Configurações › Pausar a partida em");
+                    txt(p, &f.regular, 12.0, ui::MUTED(), t);
+                });
+                let done = 100.0 * (1.0 - g.live.goal_flash / GOAL_PAUSE);
+                ui::meter(p, done.clamp(0.0, 100.0) as u8, ui::INFO());
+            });
+            p.spawn(Node {
+                flex_wrap: FlexWrap::Wrap,
+                row_gap: px(8),
+                ..row(10)
+            })
+            .with_children(|p| {
+                let esc = Some((KeyCode::Escape, tr!("Esc")));
+                button(p, f, Kind::Ghost, tr!("Esperar"), Action::HoldGoal, esc);
+                p.spawn(Node {
+                    flex_grow: 1.0,
+                    ..default()
+                });
+                if ours {
+                    let t = Some((KeyCode::KeyT, "T"));
+                    button(
+                        p,
+                        f,
+                        Kind::Secondary,
+                        tr!("Substituir"),
+                        Action::OpenSubs,
+                        t,
+                    );
+                } else {
+                    // a tatica do ao vivo fica na propria tela: o jogo espera nela
+                    let a = Some((KeyCode::KeyA, "A"));
+                    button(
+                        p,
+                        f,
+                        Kind::Secondary,
+                        tr!("Ajustar tática"),
+                        Action::HoldGoal,
+                        a,
+                    );
+                }
+                let sp = Some((KeyCode::Space, tr!("Espaço")));
+                button(p, f, Kind::Primary, tr!("Continuar"), Action::SkipGoal, sp);
+            });
+        });
+    });
 }
 
 fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
@@ -6192,13 +6790,37 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
         }
         p.spawn(cell(10.0));
         txt(p, &f.bold, 11.0, ui::MUTED(), tr!("FORMAÇÃO:"));
-        for fm in team.formations.iter().take(5) {
+        // B7: tres formacoes a vista (a atual sempre entre elas) e "Outras ⋯ F"
+        // abre as demais na mesma linha
+        let current = team
+            .formations
+            .iter()
+            .filter(|fm| **fm == team.formation_id);
+        let others = team
+            .formations
+            .iter()
+            .filter(|fm| **fm != team.formation_id);
+        let shown: Vec<&String> = if g.live.more_formations {
+            team.formations.iter().collect()
+        } else {
+            current.chain(others).take(3).collect()
+        };
+        for fm in shown {
             let kind = if *fm == team.formation_id {
                 Kind::ChipOn
             } else {
                 Kind::Chip
             };
             button(p, f, kind, fm, Action::LiveFormation(fm.clone()), None);
+        }
+        if team.formations.len() > 3 {
+            let (t, k) = if g.live.more_formations {
+                (tr!("Menos"), Kind::ChipOn)
+            } else {
+                (tr!("Outras ···"), Kind::Chip)
+            };
+            let fk = Some((KeyCode::KeyF, "F"));
+            button(p, f, k, t, Action::MoreFormations, fk);
         }
         p.spawn(cell(10.0));
         let s = &team.substitutions;
@@ -6403,6 +7025,7 @@ fn overlay<'a>(p: &'a mut ChildSpawnerCommands<'_>) -> EntityCommands<'a> {
         },
         BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.62)),
         GlobalZIndex(5),
+        Modal,
     ))
 }
 
@@ -6435,6 +7058,7 @@ fn halftime(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
                 ..card_node()
             },
         )
+        .insert(modal_shadow())
         .with_children(|p| {
             overline(p, f, tr!("Intervalo"));
             let score = format!(
@@ -6484,14 +7108,20 @@ fn halftime(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
                 label(p, f, tr!("Preleção (uma vez):"));
                 p.spawn(row(8)).with_children(|p| {
                     for (t, pr, key, hint) in [
-                        (tr!("Elogiar"), Prelecao::Elogiar, KeyCode::KeyA, "A"),
+                        // B10: 1 2 3 (A, B e C eram Tatica, Clubes e Calendario)
+                        (tr!("Elogiar"), Prelecao::Elogiar, KeyCode::Digit1, "1"),
                         (
                             tr!("Cobrar intensidade"),
                             Prelecao::CobrarIntensidade,
-                            KeyCode::KeyB,
-                            "B",
+                            KeyCode::Digit2,
+                            "2",
                         ),
-                        (tr!("Pedir calma"), Prelecao::PedirCalma, KeyCode::KeyC, "C"),
+                        (
+                            tr!("Pedir calma"),
+                            Prelecao::PedirCalma,
+                            KeyCode::Digit3,
+                            "3",
+                        ),
                     ] {
                         button(
                             p,
@@ -6535,7 +7165,7 @@ fn halftime(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
 
 /// Nota de 0 a 10 em meios pontos.
 fn stars(half: u8) -> String {
-    format!("{},{}", half / 2, if half % 2 == 1 { 5 } else { 0 })
+    ui::decimal(u16::from(half) * 5, 1, 1)
 }
 
 fn post_match(p: P, g: &Game, f: &Fonts) {
@@ -6697,7 +7327,7 @@ fn rating_item_name(k: uaifoot_engine::RatingItemKind) -> &'static str {
 fn signed_cents(c: i16) -> String {
     let sign = if c < 0 { '-' } else { '+' };
     let a = c.unsigned_abs();
-    format!("{sign}{},{:02}", a / 100, a % 100)
+    format!("{sign}{}", ui::decimal(a, 2, 2))
 }
 
 /// Uma linha de nota: nome (abre a ficha), selos e a nota, que abre o extrato.
@@ -6849,7 +7479,11 @@ fn season_end(p: P, g: &Game, f: &Fonts) {
                         &c.club_colors(b.club.id),
                         50.0,
                     );
-                    let grade = format!("{},{}", b.grade_whole, b.grade_decimal);
+                    let grade = ui::decimal(
+                        u16::from(b.grade_whole) * 10 + u16::from(b.grade_decimal),
+                        1,
+                        1,
+                    );
                     txt(p, &f.mono, 52.0, tone(b.grade_whole * 10), grade);
                 });
                 for k in &b.comment_keys {
@@ -7000,7 +7634,24 @@ fn coaches(p: P, g: &Game, f: &Fonts) {
             (tr!("Salário"), 120.0, true),
         ];
         sort_head(p, g, f, standing_node(), &head);
-        for x in list {
+        // E20 (tela 18): sem filtro nem ordem, os 5 primeiros, "··· N técnicos"
+        // e o seu entorno (2 acima e 2 abaixo); o resto pelo filtro
+        let mine = list.iter().position(|x| x.me);
+        let gap = match mine {
+            Some(i) if g.sort.is_none() && g.filter.trim().is_empty() && i > 7 => Some((5, i - 2)),
+            _ => None,
+        };
+        let hidden = gap.map_or(0, |(a, b)| b - a);
+        let around = mine.map_or(0, |i| i + 3);
+        for (i, x) in list.into_iter().enumerate() {
+            if let Some((a, b)) = gap {
+                if i == a {
+                    coach_gap(p, f, hidden);
+                }
+                if (a..b).contains(&i) || i >= around {
+                    continue;
+                }
+            }
             let bg = if x.me {
                 ui::ACCENT().with_alpha(0.13)
             } else {
@@ -7031,7 +7682,7 @@ fn coaches(p: P, g: &Game, f: &Fonts) {
                     let rep = if x.rep == 0 {
                         "—".into()
                     } else {
-                        format!("{},{}", x.rep / 1000, (x.rep % 1000) / 100)
+                        ui::decimal(x.rep, 3, 1)
                     };
                     let sal = if x.salary == 0 {
                         "—".into()
@@ -7045,6 +7696,83 @@ fn coaches(p: P, g: &Game, f: &Fonts) {
                 });
         }
     });
+}
+
+/// O menu "···" da Tatica (E26): exportar, importar e o rodizio, abaixo do
+/// botao, alinhado a direita. Esc ou um item fecha.
+fn tactic_menu(p: P, f: &Fonts) {
+    p.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Percent(100.0),
+            right: px(0),
+            width: px(260),
+            margin: UiRect::top(px(6)),
+            padding: UiRect::all(px(6)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(10)),
+            ..col(2)
+        },
+        BackgroundColor(ui::SUBTLE()),
+        BorderColor::all(ui::BORDER()),
+        GlobalZIndex(25),
+        Modal,
+        modal_shadow(),
+    ))
+    .with_children(|p| {
+        let r = Some((KeyCode::KeyR, "R"));
+        for (t, a, k) in [
+            (tr!("Exportar tática"), Action::ExportTactic, None),
+            (tr!("Importar tática"), Action::ImportTactic, None),
+            (tr!("Sugestão de rodízio"), Action::Rotation, r),
+        ] {
+            let mut e = p.spawn((
+                Node {
+                    padding: UiRect::axes(px(12), px(9)),
+                    border_radius: BorderRadius::all(px(6)),
+                    ..spaced(12)
+                },
+                BackgroundColor(Color::NONE),
+                ui::BtnStyle {
+                    idle: Color::NONE,
+                    hover: ui::ELEVATED(),
+                },
+                bevy::picking::hover::Hovered::default(),
+                a,
+            ));
+            if let Some((code, _)) = k {
+                e.insert(crate::Hotkey(code));
+            }
+            e.with_children(|p| {
+                txt(p, &f.regular, 14.0, ui::TEXT(), t);
+                if let Some((_, hint)) = k {
+                    ui::kbd(p, f, hint);
+                }
+            });
+        }
+        // Esc fecha sem escolher
+        p.spawn((
+            Node {
+                display: Display::None,
+                ..default()
+            },
+            crate::Hotkey(KeyCode::Escape),
+            Action::TacticMenu,
+        ));
+    });
+}
+
+/// A linha "··· N técnicos" entre o topo do ranking e o seu entorno.
+fn coach_gap(p: P, f: &Fonts, hidden: usize) {
+    p.spawn((standing_node(), BackgroundColor(ui::SURFACE())))
+        .with_children(|p| {
+            p.spawn(cell(68.0))
+                .with_children(|p| txt(p, &f.bold, 14.0, ui::MUTED(), "···"));
+            p.spawn(cell(0.0)).with_children(|p| {
+                let t = trf!("{} técnicos · filtre ou ordene para ver todos", hidden);
+                txt(p, &f.regular, 13.0, ui::MUTED(), t);
+            });
+        });
 }
 
 fn national(p: P, g: &Game, f: &Fonts) {
@@ -7274,107 +8002,302 @@ const EVENT_KINDS: [(EventKind, &str); 10] = [
 /// `pack_id` do pack da carreira aberta.
 fn about(p: P, g: &Game, f: &Fonts) {
     use uaifoot_engine::FORMAT_VERSION;
-    sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, tr!("Sobre o UaiFoot"));
-        label(p, f, trf!("Versão do jogo: {}", env!("CARGO_PKG_VERSION")));
-        // so o numero: a versao semantica do formato nasce no release (1.0.0)
-        label(p, f, trf!("Formato do save: {}", FORMAT_VERSION));
-        let pack = g
-            .career
-            .as_ref()
-            .map(|c| c.session.sim_state().opcoes_fixas.pack_id.clone())
-            .filter(|id| !id.is_empty());
-        label(
+    let pack = g
+        .career
+        .as_ref()
+        .map(|c| c.session.sim_state().opcoes_fixas.pack_id.clone())
+        .filter(|id| !id.is_empty());
+    settings_card(p, f, tr!("Sobre")).with_children(|p| {
+        let kv = |p: P, k: &str, v: String| {
+            p.spawn(Node {
+                padding: UiRect::vertical(px(5)),
+                ..spaced(12)
+            })
+            .with_children(|p| {
+                txt(p, &f.regular, 14.0, ui::MUTED(), k);
+                txt(p, &f.bold, 14.0, ui::TEXT(), v);
+            });
+        };
+        kv(
             p,
-            f,
-            match pack {
-                Some(id) => trf!("Pack carregado: {}", id),
-                None => tr!("Nenhuma carreira aberta: sem pack carregado.").to_owned(),
-            },
+            tr!("Versão do jogo"),
+            format!("UaiFoot {}", env!("CARGO_PKG_VERSION")),
         );
+        // so o numero: a versao semantica do formato nasce no release (1.0.0)
+        kv(p, tr!("Formato do save"), FORMAT_VERSION.to_string());
+        kv(
+            p,
+            tr!("Pack carregado"),
+            pack.unwrap_or_else(|| tr!("nenhum").to_owned()),
+        );
+        // E22: as threads do motor (75% das do aparelho; no navegador, 1)
+        let (motor, total) = engine_threads();
+        kv(p, tr!("Threads do motor"), trf!("{} de {}", motor, total));
+        label(p, f, tr!("Versão e formato lidos do próprio jogo."));
     });
 }
 
+/// `(threads do motor, threads do aparelho)`.
+#[cfg(not(target_arch = "wasm32"))]
+fn engine_threads() -> (usize, usize) {
+    let total = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    (uaifoot_engine::threads_do_motor(), total)
+}
+
+/// No navegador o motor roda sem threads.
+#[cfg(target_arch = "wasm32")]
+fn engine_threads() -> (usize, usize) {
+    (1, 1)
+}
+
+/// Uma linha das Configuracoes (tela 23): o nome e a explicacao a esquerda,
+/// o controle a direita.
+fn setting(p: P, f: &Fonts, name: &str, sub: &str, control: impl FnOnce(P)) {
+    p.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            padding: UiRect::vertical(px(10)),
+            border: UiRect::bottom(px(1)),
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: px(8),
+            ..spaced(16)
+        },
+        BorderColor::all(ui::BORDER()),
+    ))
+    .with_children(|p| {
+        p.spawn(col(2)).with_children(|p| {
+            txt(p, &f.bold, 15.0, ui::TEXT(), name);
+            if !sub.is_empty() {
+                txt(p, &f.regular, 12.0, ui::MUTED(), sub);
+            }
+        });
+        control(p);
+    });
+}
+
+/// O titulo de um cartao das Configuracoes.
+fn settings_card<'a>(
+    p: &'a mut ChildSpawnerCommands<'_>,
+    f: &Fonts,
+    title: &str,
+) -> EntityCommands<'a> {
+    let mut e = sized_card(
+        p,
+        Node {
+            row_gap: px(0),
+            ..card_node()
+        },
+    );
+    e.with_children(|p| txt(p, &f.bold, 16.0, ui::TEXT(), title));
+    e
+}
+
+/// Configuracoes (tela 23, G9): aparencia, jogo, som e "Sobre" com as
+/// preferencias do aparelho (`prefs.txt`, fora do save) e, abaixo, as opcoes
+/// ajustaveis do save.
 fn settings(p: P, g: &Game, f: &Fonts) {
-    use uaifoot_engine::OpcaoAjustavel as O;
+    use crate::career::{Prefs, Ritmo};
     title_mono(p, f, tr!("Configurações"));
     let pr = g.prefs;
-    sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, tr!("Aparência e acessibilidade"));
-        label(p, f, tr!("Valem para este aparelho, em qualquer carreira."));
-        body(p, f, tr!("Idioma"));
-        let items = crate::i18n::Lang::ALL.map(|l| (l, l.name(), pr.lang == l));
-        chips(p, f, &items, |lang, _| {
-            Action::Prefs(crate::career::Prefs { lang, ..pr })
+    let seg = |p: P, items: Vec<(&str, Prefs, bool)>| {
+        let items: Vec<_> = items
+            .into_iter()
+            .map(|(n, v, on)| (n, Action::Prefs(v), on))
+            .collect();
+        ui::segmented(p, f, &items);
+    };
+    let wide = !g.phone && !g.compact;
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        align_items: AlignItems::Start,
+        flex_direction: if wide {
+            FlexDirection::Row
+        } else {
+            FlexDirection::Column
+        },
+        column_gap: px(18),
+        row_gap: px(18),
+        ..default()
+    })
+    .with_children(|p| {
+        let half = || Node {
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            width: if wide { Val::Auto } else { Val::Percent(100.0) },
+            ..col(18)
+        };
+        p.spawn(Node {
+            flex_grow: 1.3,
+            ..half()
+        })
+        .with_children(|p| {
+            settings_card(p, f, tr!("Aparência e acessibilidade")).with_children(|p| {
+                setting(p, f, tr!("Idioma"), "", |p| {
+                    let items = crate::i18n::Lang::ALL
+                        .map(|lang| (lang.name(), Prefs { lang, ..pr }, pr.lang == lang));
+                    seg(p, items.into());
+                });
+                setting(p, f, tr!("Tema"), "", |p| {
+                    let t = |light, system_theme| Prefs {
+                        light,
+                        system_theme,
+                        ..pr
+                    };
+                    let sys = pr.system_theme;
+                    seg(
+                        p,
+                        vec![
+                            (tr!("Escuro"), t(false, false), !sys && !pr.light),
+                            (tr!("Claro"), t(true, false), !sys && pr.light),
+                            (tr!("Sistema"), t(pr.light, true), sys),
+                        ],
+                    );
+                });
+                setting(
+                    p,
+                    f,
+                    tr!("Tamanho da fonte"),
+                    tr!("ajusta toda a interface"),
+                    |p| {
+                        let items = [
+                            (90, tr!("Pequena")),
+                            (100, tr!("Normal")),
+                            (115, tr!("Grande")),
+                            (130, tr!("Muito grande")),
+                        ]
+                        .map(|(font_pct, n)| {
+                            (n, Prefs { font_pct, ..pr }, pr.font_pct == font_pct)
+                        });
+                        seg(p, items.into());
+                    },
+                );
+                setting(
+                    p,
+                    f,
+                    tr!("Movimento"),
+                    tr!("reduzido tira confete e transições"),
+                    |p| {
+                        let m = |reduce_motion| Prefs {
+                            reduce_motion,
+                            ..pr
+                        };
+                        seg(
+                            p,
+                            vec![
+                                (tr!("Normal"), m(false), !pr.reduce_motion),
+                                (tr!("Reduzido"), m(true), pr.reduce_motion),
+                            ],
+                        );
+                    },
+                );
+            });
+            settings_card(p, f, tr!("Jogo")).with_children(|p| {
+                setting(
+                    p,
+                    f,
+                    tr!("Ritmo do avanço"),
+                    tr!("tempo de cada dia no modal de avanço"),
+                    |p| {
+                        let names = [
+                            tr!("Lento"),
+                            tr!("Normal"),
+                            tr!("Rápido"),
+                            tr!("Instantâneo"),
+                        ];
+                        let items = Ritmo::ALL
+                            .into_iter()
+                            .zip(names)
+                            .map(|(ritmo, n)| (n, Prefs { ritmo, ..pr }, pr.ritmo == ritmo))
+                            .collect();
+                        seg(p, items);
+                    },
+                );
+                setting(
+                    p,
+                    f,
+                    tr!("Pausar a partida em"),
+                    tr!("o gol pausa 3 s; a expulsão espera você"),
+                    |p| {
+                        p.spawn(row(6)).with_children(|p| {
+                            let goal = Prefs {
+                                pause_goal: !pr.pause_goal,
+                                ..pr
+                            };
+                            ui::toggle_chip(p, f, tr!("Gol"), pr.pause_goal, Action::Prefs(goal));
+                            let red = Prefs {
+                                pause_red: !pr.pause_red,
+                                ..pr
+                            };
+                            let a = Action::Prefs(red);
+                            ui::toggle_chip(p, f, tr!("Expulsão"), pr.pause_red, a);
+                        });
+                    },
+                );
+                setting(p, f, tr!("Velocidade do ao vivo"), "", |p| {
+                    let items = [(1, "1×"), (2, "2×"), (3, "4×")]
+                        .map(|(speed, n)| (n, Prefs { speed, ..pr }, pr.speed == speed));
+                    seg(p, items.into());
+                });
+                game_options(p, g, f);
+            });
         });
-        body(p, f, tr!("Tema"));
-        let items = [
-            (false, tr!("Escuro"), !pr.light),
-            (true, tr!("Claro"), pr.light),
-        ];
-        chips(p, f, &items, |light, _| {
-            Action::Prefs(crate::career::Prefs { light, ..pr })
-        });
-        body(p, f, tr!("Tamanho da fonte"));
-        let items = [
-            (90, tr!("Pequena")),
-            (100, tr!("Normal")),
-            (115, tr!("Grande")),
-            (130, tr!("Muito grande")),
-        ]
-        .map(|(v, n)| (v, n, pr.font_pct == v));
-        chips(p, f, &items, |font_pct, _| {
-            Action::Prefs(crate::career::Prefs { font_pct, ..pr })
-        });
-        body(p, f, tr!("Movimento"));
-        let items = [
-            (false, tr!("Normal"), !pr.reduce_motion),
-            (
-                true,
-                tr!("Reduzido (sem confete nem transições)"),
-                pr.reduce_motion,
-            ),
-        ];
-        chips(p, f, &items, |reduce_motion, _| {
-            Action::Prefs(crate::career::Prefs {
-                reduce_motion,
-                ..pr
-            })
-        });
-        body(p, f, tr!("Som da partida (apito, gol e cartão)"));
-        let items = [
-            (0, tr!("Desligado")),
-            (30, tr!("Baixo")),
-            (60, tr!("Médio")),
-            (100, tr!("Alto")),
-        ]
-        .map(|(v, n)| (v, n, pr.volume == v));
-        chips(p, f, &items, |volume, _| {
-            Action::Prefs(crate::career::Prefs { volume, ..pr })
+        p.spawn(half()).with_children(|p| {
+            settings_card(p, f, tr!("Som")).with_children(|p| {
+                let levels = [
+                    (0, tr!("Desligado")),
+                    (30, tr!("Baixo")),
+                    (60, tr!("Médio")),
+                    (100, tr!("Alto")),
+                ];
+                setting(p, f, tr!("Sons da interface"), "", |p| {
+                    let items = levels.map(|(ui_volume, n)| {
+                        (n, Prefs { ui_volume, ..pr }, pr.ui_volume == ui_volume)
+                    });
+                    seg(p, items.into());
+                });
+                setting(
+                    p,
+                    f,
+                    tr!("Som da partida"),
+                    tr!("apito, gol e cartão"),
+                    |p| {
+                        let items = levels
+                            .map(|(volume, n)| (n, Prefs { volume, ..pr }, pr.volume == volume));
+                        seg(p, items.into());
+                    },
+                );
+            });
+            about(p, g, f);
         });
     });
-    about(p, g, f);
+    save_options(p, g, f);
+}
+
+/// Nivel de caos, autosave e seed: as opcoes do save no cartao "Jogo".
+fn game_options(p: P, g: &Game, f: &Fonts) {
+    use uaifoot_engine::OpcaoAjustavel as O;
     let Some(c) = &g.career else { return };
     let Some(o) = c.settings() else { return };
-    sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, tr!("Nível de caos"));
-        label(
-            p,
-            f,
-            tr!("Quanto o imprevisível pesa: zebras, lesões e decisões polêmicas."),
-        );
-        let items: Vec<_> = [
-            (0, tr!("Calmo")),
-            (25, tr!("Baixo")),
-            (50, tr!("Padrão")),
-            (75, tr!("Alto")),
-            (100, tr!("Máximo")),
-        ]
-        .into_iter()
-        .map(|(v, n)| (v, n, o.caos == v))
-        .collect();
-        chips(p, f, &items, |v, _| Action::Opt(vec![O::NivelCaos(v)]));
-        overline(p, f, tr!("Autosave"));
+    setting(
+        p,
+        f,
+        tr!("Nível de caos"),
+        tr!("zebras, lesões e viradas inesperadas"),
+        |p| {
+            let items: Vec<_> = [
+                (0, tr!("Calmo")),
+                (25, tr!("Baixo")),
+                (50, tr!("Padrão")),
+                (75, tr!("Alto")),
+                (100, tr!("Máximo")),
+            ]
+            .into_iter()
+            .map(|(v, n)| (n, Action::Opt(vec![O::NivelCaos(v)]), o.caos == v))
+            .collect();
+            ui::segmented(p, f, &items);
+        },
+    );
+    setting(p, f, tr!("Autosave"), "", |p| {
         let items: Vec<_> = [
             (1, tr!("Todo dia")),
             (7, tr!("Semanal")),
@@ -7382,15 +8305,28 @@ fn settings(p: P, g: &Game, f: &Fonts) {
             (30, tr!("Mensal")),
         ]
         .into_iter()
-        .map(|(v, n)| (v, n, o.autosave_dias == v))
+        .map(|(v, n)| {
+            (
+                n,
+                Action::Opt(vec![O::AutosaveDias(v)]),
+                o.autosave_dias == v,
+            )
+        })
         .collect();
-        chips(p, f, &items, |v, _| Action::Opt(vec![O::AutosaveDias(v)]));
-        label(
-            p,
-            f,
-            trf!("Seed do mundo: {}", c.session.sim_state().opcoes_fixas.seed),
-        );
+        ui::segmented(p, f, &items);
     });
+    label(
+        p,
+        f,
+        trf!("Seed do mundo: {}", c.session.sim_state().opcoes_fixas.seed),
+    );
+}
+
+/// O VAR e as prioridades dos eventos: opcoes do save fora da tela 23.
+fn save_options(p: P, g: &Game, f: &Fonts) {
+    use uaifoot_engine::OpcaoAjustavel as O;
+    let Some(c) = &g.career else { return };
+    let Some(o) = c.settings() else { return };
     sized_card(p, card_node()).with_children(|p| {
         overline(p, f, tr!("VAR por competição"));
         label(

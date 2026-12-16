@@ -91,7 +91,6 @@ VALOR	VALUE	VALOR
 Outro »	Next »	Otro »
 Só sem clube	Free agents only	Solo sin club
 Filtrar por nome ou clube	Filter by name or club	Filtrar por nombre o club
-{} atleta(s) nos filtros; os {} mais fortes abaixo. Clique no nome para a ficha.	{} player(s) match the filters; the {} strongest below. Click the name for the profile.	{} jugador(es) en los filtros; los {} más fuertes abajo. Haz clic en el nombre para la ficha.
 o clube responde até {}	the club answers by {}	el club responde antes del {}
 o clube pede {}	the club asks {}	el club pide {}
 espera a sua resposta	awaits your answer	espera tu respuesta
@@ -109,7 +108,6 @@ Prometer	Promise	Prometer
 Ok	OK	Ok
 Enviadas	Sent	Enviadas
 Recebidas	Received	Recibidas
-Nenhuma negociação aberta.	No open negotiations.	Ninguna negociación abierta.
 Renovação	Renewal	Renovación
 {} contrato(s), {} vencendo em até 12 meses. Do fim mais próximo ao mais distante.	{} contract(s), {} expiring within 12 months. From the nearest end to the furthest.	{} contrato(s), {} venciendo en hasta 12 meses. Del final más próximo al más lejano.
 RENOVAÇÃO AUTOMÁTICA	AUTOMATIC RENEWAL	RENOVACIÓN AUTOMÁTICA
@@ -119,7 +117,6 @@ satisfação {}% ({})	satisfaction {}% ({})	satisfacción {}% ({})
 {} mes(es)	{} month(s)	{} mes(es)
 Leilões desligados nas regras deste save.	Auctions are off in this save's rules.	Subastas desactivadas en las reglas de esta partida.
 Clubes da IA leiloam atletas na janela. O maior lance no prazo leva; o lance sai da verba só se vencer.	AI clubs auction players during the window. The highest bid within the deadline wins; the bid leaves the budget only if it wins.	Los clubes de la IA subastan jugadores en la ventana. La puja más alta en el plazo gana; la puja sale del presupuesto solo si gana.
-Nenhum leilão aberto.	No open auctions.	Ninguna subasta abierta.
 fecha hoje	closes today	cierra hoy
 {} dia(s)	{} day(s)	{} día(s)
 Você, {}	You, {}	Tú, {}
@@ -131,7 +128,11 @@ Janela aberta: negócios fecham na hora.	Window open: deals close immediately.	V
 Janela fechada: o acertado agora muda em {}.	Window closed: what is agreed now moves on {}.	Ventana cerrada: lo acordado ahora se hace efectivo el {}.
 {} Verba para reforços: {}.	{} Transfer budget: {}.	{} Presupuesto para fichajes: {}.
 Busca	Search	Búsqueda
-Propostas ({})	Offers ({})	Ofertas ({})
 Central de contratos	Contract centre	Central de contratos
-Leilão ({})	Auction ({})	Subasta ({})
-Ninguém observado. Use "Observar" na ficha do jogador (W).	Nobody watched. Use "Watch" on the player profile (W).	Nadie seguido. Usa "Seguir" en la ficha del jugador (W).
+Faça uma proposta pela Busca ou pela ficha do jogador.	Make an offer from the Search or the player sheet.	Haz una oferta desde la Búsqueda o la ficha del jugador.
+Ir para a Busca	Go to Search	Ir a la Búsqueda
+Os leilões abertos pelos clubes aparecem aqui.	Auctions opened by clubs show up here.	Las subastas abiertas por los clubes aparecen aquí.
+Nenhum leilão aberto	No open auctions	Ninguna subasta abierta
+Nenhuma negociação aberta	No open negotiations	Ninguna negociación abierta
+Observe jogadores na Busca para acompanhar força, pedido e contrato sem procurar de novo.	Watch players from the Search to follow rating, asking price and contract without searching again.	Observa jugadores en la Búsqueda para seguir fuerza, pedido y contrato sin buscar de nuevo.
+Você ainda não observa ninguém	You are not watching anyone yet	Aún no observas a nadie

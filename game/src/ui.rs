@@ -18,22 +18,26 @@ struct Palette {
     on_accent: Color,
     warn: Color,
     danger: Color,
+    /// Vermelho para texto e chips: o `danger` puro dá 4,3:1 sobre o fundo
+    /// elevado (P7); no claro, o proprio `danger` ja passa.
+    danger_text: Color,
     info: Color,
 }
 
 const DARK: Palette = Palette {
-    bg: Color::srgb(0.059, 0.082, 0.071),        // #0F1512
-    surface: Color::srgb(0.090, 0.125, 0.106),   // #17201B
-    elevated: Color::srgb(0.118, 0.165, 0.137),  // #1E2A23
-    subtle: Color::srgb(0.145, 0.204, 0.169),    // #25342B
-    border: Color::srgb(0.165, 0.220, 0.188),    // #2A3830
-    text: Color::srgb(0.910, 0.937, 0.918),      // #E8EFEA
-    muted: Color::srgb(0.624, 0.690, 0.647),     // #9FB0A5
-    accent: Color::srgb(0.290, 0.871, 0.502),    // #4ADE80
-    on_accent: Color::srgb(0.024, 0.129, 0.059), // #06210F
-    warn: Color::srgb(0.961, 0.722, 0.255),      // #F5B841
-    danger: Color::srgb(0.973, 0.443, 0.443),    // #F87171
-    info: Color::srgb(0.576, 0.773, 0.992),      // #93C5FD
+    bg: Color::srgb(0.059, 0.082, 0.071),          // #0F1512
+    surface: Color::srgb(0.090, 0.125, 0.106),     // #17201B
+    elevated: Color::srgb(0.118, 0.165, 0.137),    // #1E2A23
+    subtle: Color::srgb(0.145, 0.204, 0.169),      // #25342B
+    border: Color::srgb(0.165, 0.220, 0.188),      // #2A3830
+    text: Color::srgb(0.910, 0.937, 0.918),        // #E8EFEA
+    muted: Color::srgb(0.624, 0.690, 0.647),       // #9FB0A5
+    accent: Color::srgb(0.290, 0.871, 0.502),      // #4ADE80
+    on_accent: Color::srgb(0.024, 0.129, 0.059),   // #06210F
+    warn: Color::srgb(0.961, 0.722, 0.255),        // #F5B841
+    danger: Color::srgb(0.973, 0.443, 0.443),      // #F87171
+    danger_text: Color::srgb(0.988, 0.647, 0.647), // #FCA5A5 (RED_T do prototipo)
+    info: Color::srgb(0.576, 0.773, 0.992),        // #93C5FD
 };
 
 /// Tema claro: texto e destaques escurecidos para contraste AA sobre fundo claro.
@@ -49,7 +53,8 @@ const LIGHT: Palette = Palette {
     on_accent: Color::srgb(1.0, 1.0, 1.0),
     warn: Color::srgb(0.706, 0.325, 0.035),   // #B45309
     danger: Color::srgb(0.725, 0.110, 0.110), // #B91C1C
-    info: Color::srgb(0.114, 0.306, 0.847),   // #1D4ED8
+    danger_text: Color::srgb(0.725, 0.110, 0.110),
+    info: Color::srgb(0.114, 0.306, 0.847), // #1D4ED8
 };
 
 static LIGHT_THEME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -99,6 +104,7 @@ token!(
     ON_ACCENT => on_accent,
     WARN => warn,
     DANGER => danger,
+    DANGER_TEXT => danger_text,
     INFO => info,
 );
 pub const PITCH: Color = Color::srgb(0.106, 0.369, 0.200);
@@ -112,8 +118,9 @@ pub struct Fonts {
     pub display: Handle<Font>,
     /// Titulos e numeros, como no prototipo.
     pub mono: Handle<Font>,
-    /// Glifos da barra lateral (Noto Sans Symbols 2).
-    pub icons: Handle<Font>,
+    /// G4 (C1): os icones da interface, de `assets/icons` (rasterizados dos
+    /// `ICONS` do prototipo), pelo nome do arquivo sem `.png`.
+    pub nav_icons: std::collections::BTreeMap<&'static str, Handle<Image>>,
     /// Story 17.1: escudos e camisas em PNG do pack do save aberto, pelo
     /// nome do clube, lidos sob demanda (fase 0d; sem PNG, o escudo e
     /// desenhado com as cores).
@@ -164,6 +171,13 @@ pub fn txt(
     color: Color,
     s: impl Into<String>,
 ) {
+    // D1: texto nunca tem alfa, e o vermelho de texto e o `DANGER_TEXT`
+    // (aqui, e nao em cada tela, para valer em todas)
+    let color = if color == DANGER() {
+        DANGER_TEXT()
+    } else {
+        color.with_alpha(1.0)
+    };
     p.spawn((
         Text::new(s),
         // piso de 12 px: com a escala minima (0,92) nada fica abaixo de 11 px
@@ -205,43 +219,9 @@ pub fn button(
     action: Action,
     key: Option<(KeyCode, &str)>,
 ) {
-    let (idle, hover, ink, border) = match kind {
-        Kind::Primary => (
-            ACCENT(),
-            Color::srgb(0.45, 0.93, 0.62),
-            ON_ACCENT(),
-            ACCENT(),
-        ),
-        Kind::Secondary => (ELEVATED(), SUBTLE(), TEXT(), BORDER()),
-        Kind::Ghost => (Color::NONE, ELEVATED(), MUTED(), Color::NONE),
-        Kind::Chip => (ELEVATED(), SUBTLE(), TEXT(), BORDER()),
-        Kind::ChipOn => (
-            ACCENT(),
-            Color::srgb(0.45, 0.93, 0.62),
-            ON_ACCENT(),
-            ACCENT(),
-        ),
-        Kind::Warn => (
-            WARN().with_alpha(0.14),
-            WARN().with_alpha(0.26),
-            WARN(),
-            WARN().with_alpha(0.6),
-        ),
-    };
+    let (idle, hover, ink, border) = kind_colors(kind);
     let mut e = p.spawn((
-        Node {
-            padding: if matches!(kind, Kind::Chip | Kind::ChipOn) {
-                UiRect::axes(px(10), px(7))
-            } else {
-                UiRect::axes(px(18), px(11))
-            },
-            border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(10)),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            column_gap: px(10),
-            ..default()
-        },
+        button_node(kind),
         BackgroundColor(idle),
         BorderColor::all(border),
         BtnStyle { idle, hover },
@@ -251,29 +231,261 @@ pub fn button(
     if let Some((code, _)) = key {
         e.insert(Hotkey(code));
     }
+    e.with_children(|b| button_label(b, fonts, kind, ink, text, key.map(|k| k.1)));
+}
+
+/// O estado "desabilitado com motivo" (D3, prancha 40): o botao aparece a 40%,
+/// nao responde a clique nem a atalho, e mostra `why` numa dica ao passar o
+/// mouse ou ao receber o foco do teclado. `why` e o titulo da dica e
+/// `detail`, opcional, a linha de baixo.
+///
+/// Uso: no lugar de esconder um botao que nao vale agora, por exemplo
+/// `button_off(p, f, Kind::Primary, "Apito inicial", Some("Espaço"),
+/// "Escalação inválida", "Velres está lesionado entre os titulares")`.
+pub fn button_off(
+    p: &mut ChildSpawnerCommands,
+    fonts: &Fonts,
+    kind: Kind,
+    text: &str,
+    hint: Option<&str>,
+    why: &str,
+    detail: &str,
+) {
+    let (idle, _, ink, border) = kind_colors(kind);
+    let off = |c: Color| c.with_alpha(c.alpha() * DISABLED_ALPHA);
+    let mut e = p.spawn((
+        button_node(kind),
+        BackgroundColor(off(idle)),
+        BorderColor::all(off(border)),
+        Hovered::default(),
+        Disabled,
+        // `Noop`: o foco do teclado chega nele (para ler a dica), mas Enter nao faz nada
+        Action::Noop,
+    ));
     e.with_children(|b| {
-        let size = match kind {
-            Kind::Primary => 18.0,
-            Kind::Chip | Kind::ChipOn => 14.0,
-            _ => 16.0,
-        };
-        // setas como ↑ e ↓ so existem na fonte mono
-        let glyph = text.chars().count() == 1 && !text.chars().all(char::is_alphanumeric);
-        let font = if glyph { &fonts.mono } else { &fonts.bold };
-        txt(b, font, size, ink, text);
-        if let Some((_, hint)) = key.filter(|(_, h)| !h.is_empty()) {
-            b.spawn((
-                Node {
-                    padding: UiRect::axes(px(6), px(1)),
-                    border_radius: BorderRadius::all(px(5)),
-                    border: UiRect::all(px(1)),
-                    ..default()
-                },
-                BorderColor::all(ink.with_alpha(0.35)),
-            ))
-            .with_children(|k| txt(k, &fonts.regular, 12.0, ink.with_alpha(0.8), hint));
+        button_label(b, fonts, kind, off(ink), text, hint);
+        tip_node(b, fonts, why, detail);
+    });
+}
+
+/// Opacidade do botao desabilitado (prancha 40: 40%).
+const DISABLED_ALPHA: f32 = 0.4;
+
+/// Marca um botao desabilitado: sem hover, sem cursor de mao, sem atalho.
+#[derive(Component)]
+pub struct Disabled;
+
+/// A dica (tooltip) de um no: escondida ate o pai receber hover ou foco.
+#[derive(Component)]
+pub struct Tip;
+
+/// Poe uma dica com `why` (e `detail`, se nao vazio) num no qualquer, que
+/// precisa ter `Hovered` para ela aparecer. Fica abaixo do no, por cima do
+/// resto da tela.
+pub fn tip_node(p: &mut ChildSpawnerCommands, fonts: &Fonts, why: &str, detail: &str) {
+    p.spawn((
+        Tip,
+        Node {
+            display: Display::None,
+            position_type: PositionType::Absolute,
+            top: Val::Percent(100.0),
+            left: px(0),
+            margin: UiRect::top(px(6)),
+            min_width: px(220),
+            padding: UiRect::axes(px(10), px(7)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(7)),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(2),
+            ..default()
+        },
+        BackgroundColor(SUBTLE()),
+        BorderColor::all(BORDER()),
+        BoxShadow::new(Color::BLACK.with_alpha(0.35), px(0), px(6), px(0), px(12)),
+        GlobalZIndex(30),
+        // a dica nao rouba o hover do botao
+        Pickable::IGNORE,
+    ))
+    .with_children(|t| {
+        txt(t, &fonts.bold, 13.0, TEXT(), why);
+        if !detail.is_empty() {
+            txt(t, &fonts.regular, 12.0, MUTED(), detail);
         }
     });
+}
+
+/// `(repouso, hover, tinta, borda)` de cada tipo de botao.
+fn kind_colors(kind: Kind) -> (Color, Color, Color, Color) {
+    match kind {
+        Kind::Primary | Kind::ChipOn => (ACCENT(), ACCENT_HOVER, ON_ACCENT(), ACCENT()),
+        Kind::Secondary | Kind::Chip => (ELEVATED(), SUBTLE(), TEXT(), BORDER()),
+        // prototipo: o fantasma tem a borda `BORDER`
+        Kind::Ghost => (Color::NONE, ELEVATED(), MUTED(), BORDER()),
+        Kind::Warn => (
+            WARN().with_alpha(0.14),
+            WARN().with_alpha(0.26),
+            WARN(),
+            WARN().with_alpha(0.6),
+        ),
+    }
+}
+
+/// O verde do hover do botao principal (um nivel acima do `ACCENT`).
+const ACCENT_HOVER: Color = Color::srgb(0.45, 0.93, 0.62);
+
+fn button_node(kind: Kind) -> Node {
+    Node {
+        padding: if matches!(kind, Kind::Chip | Kind::ChipOn) {
+            UiRect::axes(px(10), px(7))
+        } else {
+            UiRect::axes(px(18), px(11))
+        },
+        border: UiRect::all(px(1)),
+        border_radius: BorderRadius::all(px(10)),
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        column_gap: px(10),
+        ..default()
+    }
+}
+
+/// O texto do botao e a tecla do atalho numa caixinha.
+fn button_label(
+    b: &mut ChildSpawnerCommands,
+    fonts: &Fonts,
+    kind: Kind,
+    ink: Color,
+    text: &str,
+    hint: Option<&str>,
+) {
+    let size = match kind {
+        Kind::Primary => 18.0,
+        Kind::Chip | Kind::ChipOn => 14.0,
+        _ => 16.0,
+    };
+    // o "⋯" nao existe nas fontes do jogo: tres pontos medios desenham o mesmo
+    let text = if text == "⋯" { "···" } else { text };
+    // setas como ↑ e ↓ so existem na fonte mono
+    let glyph = text.chars().count() == 1 && !text.chars().all(char::is_alphanumeric);
+    let font = if glyph { &fonts.mono } else { &fonts.bold };
+    txt(b, font, size, ink, text);
+    if let Some(hint) = hint.filter(|h| !h.is_empty()) {
+        b.spawn((
+            Node {
+                padding: UiRect::axes(px(6), px(1)),
+                border_radius: BorderRadius::all(px(5)),
+                border: UiRect::all(px(1)),
+                ..default()
+            },
+            BorderColor::all(ink.with_alpha(0.35 * ink.alpha())),
+        ))
+        .with_children(|k| txt(k, &fonts.regular, 12.0, ink, hint));
+    }
+}
+
+/// Os icones de `assets/icons` que o jogo carrega no inicio.
+pub const ICONS: [&str; 22] = [
+    "check",
+    "inicio",
+    "caixa",
+    "calendario",
+    "elenco",
+    "tatica",
+    "partidas",
+    "treinos",
+    "financas",
+    "meu-clube",
+    "contratacoes",
+    "clubes",
+    "feed",
+    "competicoes",
+    "tecnicos",
+    "selecao",
+    "carreira",
+    "saves",
+    "configuracoes",
+    "sair",
+    "mais",
+    "buscar",
+];
+
+/// O estado vazio padrao (E27, tela 44): circulo com o icone, titulo, texto e,
+/// se houver, a chamada para a acao. Centrado, ocupa a sobra do pai.
+/// `cta`: rotulo, acao e atalho do botao principal.
+pub fn empty_state(
+    p: &mut ChildSpawnerCommands,
+    fonts: &Fonts,
+    icon_name: &str,
+    title: &str,
+    text: &str,
+    cta: Option<(&str, Action, Option<(KeyCode, &str)>)>,
+) {
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        flex_grow: 1.0,
+        flex_direction: FlexDirection::Column,
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        padding: UiRect::axes(px(24), px(48)),
+        row_gap: px(12),
+        ..default()
+    })
+    .with_children(|p| {
+        p.spawn((
+            Node {
+                width: px(72),
+                height: px(72),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(36)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                margin: UiRect::bottom(px(4)),
+                ..default()
+            },
+            BackgroundColor(ACCENT().with_alpha(0.12)),
+            BorderColor::all(ACCENT().with_alpha(0.4)),
+        ))
+        .with_children(|p| icon(p, fonts, icon_name, ACCENT(), 28.0));
+        txt(p, &fonts.bold, 18.0, TEXT(), title.to_owned());
+        txt(p, &fonts.regular, 14.0, MUTED(), text.to_owned());
+        if let Some((label, action, key)) = cta {
+            p.spawn(Node {
+                margin: UiRect::top(px(6)),
+                ..default()
+            })
+            .with_children(|p| button(p, fonts, Kind::Primary, label, action, key));
+        }
+    });
+}
+
+/// Um icone da interface (branco no PNG) pintado com `color`, `size` px de lado.
+pub fn icon(p: &mut ChildSpawnerCommands, fonts: &Fonts, name: &str, color: Color, size: f32) {
+    let Some(h) = fonts.nav_icons.get(name) else {
+        return;
+    };
+    p.spawn((
+        Node {
+            width: px(size),
+            height: px(size),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        ImageNode::new(h.clone()).with_color(color),
+    ));
+}
+
+/// A tecla de um atalho numa caixinha de borda (prototipo: `kbd`).
+pub fn kbd(p: &mut ChildSpawnerCommands, fonts: &Fonts, key: &str) {
+    p.spawn((
+        Node {
+            padding: UiRect::axes(px(5), px(1)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(4)),
+            ..default()
+        },
+        BorderColor::all(BORDER()),
+    ))
+    .with_children(|k| txt(k, &fonts.bold, 11.0, MUTED(), key));
 }
 
 pub fn card() -> impl Bundle {
@@ -457,10 +669,381 @@ pub fn meter(p: &mut ChildSpawnerCommands, value: u8, color: Color) {
     });
 }
 
-pub fn hover_buttons(mut q: Query<(&Hovered, &BtnStyle, &mut BackgroundColor), Changed<Hovered>>) {
-    for (h, s, mut bg) in &mut q {
-        bg.0 = if h.get() { s.hover } else { s.idle };
+/// Os estados de hover e pressionado dos botoes (D3, prancha 40): o hover sobe
+/// o fundo um nivel; com o botao do mouse apertado em cima, o fundo desce um
+/// nivel e o botao desce 1 px.
+pub fn button_states(
+    mouse: Res<ButtonInput<MouseButton>>,
+    mut q: Query<(Ref<Hovered>, &BtnStyle, &mut BackgroundColor, &mut Node)>,
+) {
+    let mouse_changed =
+        mouse.just_pressed(MouseButton::Left) || mouse.just_released(MouseButton::Left);
+    let down = mouse.pressed(MouseButton::Left);
+    for (h, s, mut bg, mut node) in &mut q {
+        if !mouse_changed && !h.is_changed() {
+            continue;
+        }
+        let pressed = h.get() && down;
+        bg.0 = match (h.get(), pressed) {
+            (_, true) => pressed_color(s.idle),
+            (true, false) => s.hover,
+            _ => s.idle,
+        };
+        let top = if pressed { px(1) } else { Val::Auto };
+        if node.top != top {
+            node.top = top;
+        }
     }
+}
+
+/// O fundo do pressionado: um nivel abaixo do repouso. O botao sem fundo
+/// (fantasma) ganha o fundo da superficie.
+fn pressed_color(idle: Color) -> Color {
+    use bevy::color::Luminance;
+    if idle.alpha() == 0.0 {
+        SURFACE()
+    } else {
+        idle.darker(0.06)
+    }
+}
+
+/// Cursor de mao sobre o que e clicavel (D3); seta no resto e nos desabilitados.
+pub fn hand_cursor(
+    mut commands: Commands,
+    hovered: Query<&Hovered, (With<BtnStyle>, Without<Disabled>)>,
+    windows: Query<(Entity, Option<&bevy::window::CursorIcon>), With<bevy::window::PrimaryWindow>>,
+) {
+    use bevy::window::{CursorIcon, SystemCursorIcon};
+    let Ok((win, now)) = windows.single() else {
+        return;
+    };
+    let want: CursorIcon = if hovered.iter().any(Hovered::get) {
+        SystemCursorIcon::Pointer.into()
+    } else {
+        SystemCursorIcon::Default.into()
+    };
+    if now != Some(&want) {
+        commands.entity(win).insert(want);
+    }
+}
+
+/// Mostra a dica do no com hover ou com o foco do teclado (o foco e o
+/// `Outline` que `focus_nav` poe).
+pub fn show_tips(
+    owners: Query<(&Hovered, Has<Outline>, &Children)>,
+    mut tips: Query<&mut Node, With<Tip>>,
+) {
+    for (h, focus, kids) in &owners {
+        let display = if h.get() || focus {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        for k in kids.iter() {
+            if let Ok(mut n) = tips.get_mut(k)
+                && n.display != display
+            {
+                n.display = display;
+            }
+        }
+    }
+}
+
+/// A barra de rolagem visivel de uma area rolavel (D2): trilho de 6 px a
+/// direita, com o polegar do tamanho da parte a vista.
+#[derive(Component)]
+pub struct ScrollBar;
+
+/// O polegar da [`ScrollBar`].
+#[derive(Component)]
+pub struct ScrollThumb;
+
+/// O degrade de 24 px na borda de baixo, enquanto ha mais conteudo abaixo (D2).
+#[derive(Component)]
+pub struct ScrollFade;
+
+/// Largura do trilho da rolagem (prototipo: `scroll_wrap`, 6 px).
+const SCROLL_W: f32 = 6.0;
+/// Altura do degrade da borda (prototipo: 24 px).
+const FADE_H: f32 = 24.0;
+
+/// Toda area com `Scrollable` ganha a barra e o degrade sem mexer nas telas:
+/// eles nascem como filhos absolutos e acompanham a rolagem (o Bevy desloca
+/// os filhos pela `ScrollPosition`, entao o topo deles soma a rolagem).
+pub fn scrollbars(
+    mut commands: Commands,
+    added: Query<Entity, Added<crate::screens::Scrollable>>,
+    areas: Query<(&ComputedNode, &ScrollPosition, &Children), With<crate::screens::Scrollable>>,
+    mut bars: Query<(&mut Node, &Children), (With<ScrollBar>, Without<ScrollFade>)>,
+    mut thumbs: Query<&mut Node, (With<ScrollThumb>, Without<ScrollBar>, Without<ScrollFade>)>,
+    mut fades: Query<&mut Node, (With<ScrollFade>, Without<ScrollBar>)>,
+) {
+    for e in &added {
+        commands.entity(e).with_children(|p| {
+            p.spawn((
+                ScrollBar,
+                Node {
+                    display: Display::None,
+                    position_type: PositionType::Absolute,
+                    width: px(SCROLL_W),
+                    border_radius: BorderRadius::all(px(SCROLL_W / 2.0)),
+                    ..default()
+                },
+                BackgroundColor(SUBTLE()),
+                GlobalZIndex(5),
+                Pickable::IGNORE,
+            ))
+            .with_children(|t| {
+                t.spawn((
+                    ScrollThumb,
+                    Node {
+                        position_type: PositionType::Absolute,
+                        width: Val::Percent(100.0),
+                        border_radius: BorderRadius::all(px(SCROLL_W / 2.0)),
+                        ..default()
+                    },
+                    BackgroundColor(MUTED()),
+                ));
+            });
+            p.spawn((
+                ScrollFade,
+                Node {
+                    display: Display::None,
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    height: px(FADE_H),
+                    ..default()
+                },
+                bevy::ui::BackgroundGradient::from(bevy::ui::LinearGradient::to_bottom(vec![
+                    bevy::ui::ColorStop::new(BG().with_alpha(0.0), Val::Percent(0.0)),
+                    bevy::ui::ColorStop::new(BG(), Val::Percent(100.0)),
+                ])),
+                GlobalZIndex(4),
+                Pickable::IGNORE,
+            ));
+        });
+    }
+    for (node, scroll, kids) in &areas {
+        let k = node.inverse_scale_factor();
+        let view = node.size().y * k;
+        // `right` num filho absoluto de area rolavel conta da largura do
+        // conteudo, nao da vista: a posicao sai da largura visivel
+        let width = node.size().x * k;
+        let content = node.content_size().y * k;
+        let over = content - view;
+        let show = over > 1.0;
+        for kid in kids.iter() {
+            if let Ok((mut bar, thumb_kids)) = bars.get_mut(kid) {
+                bar.display = if show { Display::Flex } else { Display::None };
+                if !show {
+                    continue;
+                }
+                // o trilho ocupa a altura visivel, com 4 px de folga em cima e embaixo
+                bar.top = px(scroll.y + 4.0);
+                bar.left = px(scroll.x + width - SCROLL_W - 2.0);
+                bar.height = px((view - 8.0).max(0.0));
+                let frac = (view / content).clamp(0.12, 1.0);
+                let pos = (scroll.y / over).clamp(0.0, 1.0) * (1.0 - frac);
+                for t in thumb_kids.iter() {
+                    if let Ok(mut n) = thumbs.get_mut(t) {
+                        n.height = Val::Percent(frac * 100.0);
+                        n.top = Val::Percent(pos * 100.0);
+                    }
+                }
+            } else if let Ok(mut fade) = fades.get_mut(kid) {
+                let more = show && scroll.y < over - 1.0;
+                fade.display = if more { Display::Flex } else { Display::None };
+                fade.top = px(scroll.y + view - FADE_H);
+                fade.left = px(scroll.x);
+                fade.width = px((width - SCROLL_W - 4.0).max(0.0));
+            }
+        }
+    }
+}
+
+/// O rodape de uma lista cortada (D2, E16): "mostrando N de M" a esquerda e,
+/// enquanto falta mostrar, "role para ver mais ↓" a direita.
+pub fn showing(p: &mut ChildSpawnerCommands, fonts: &Fonts, shown: usize, total: usize) {
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        justify_content: JustifyContent::SpaceBetween,
+        padding: UiRect::axes(px(10), px(6)),
+        ..default()
+    })
+    .with_children(|p| {
+        txt(
+            p,
+            &fonts.regular,
+            12.0,
+            MUTED(),
+            trf!("mostrando {} de {}", shown, total),
+        );
+        if shown < total {
+            p.spawn(row(4)).with_children(|p| {
+                txt(p, &fonts.regular, 12.0, MUTED(), tr!("role para ver mais"));
+                // a seta so existe na fonte mono
+                txt(p, &fonts.mono, 12.0, MUTED(), "↓");
+            });
+        }
+    });
+}
+
+/// Abas sublinhadas (D5): trocam a vista da tela. A ativa fica em negrito com
+/// o sublinhado `ACCENT` de 2 px; a linha de baixo cobre a largura toda. Para
+/// filtrar uma lista use [`segmented`].
+pub fn tabs(p: &mut ChildSpawnerCommands, fonts: &Fonts, items: &[(&str, Action, bool)]) {
+    p.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            column_gap: px(22),
+            align_items: AlignItems::End,
+            border: UiRect::bottom(px(1)),
+            flex_wrap: FlexWrap::Wrap,
+            ..default()
+        },
+        BorderColor::all(BORDER()),
+    ))
+    .with_children(|p| {
+        for (label, action, on) in items {
+            p.spawn((
+                Node {
+                    padding: UiRect::axes(px(4), px(10)),
+                    border: UiRect::bottom(px(2)),
+                    margin: UiRect::bottom(px(-1)),
+                    ..default()
+                },
+                BackgroundColor(Color::NONE),
+                BorderColor::all(if *on { ACCENT() } else { Color::NONE }),
+                BtnStyle {
+                    idle: Color::NONE,
+                    hover: ELEVATED(),
+                },
+                Hovered::default(),
+                action.clone(),
+            ))
+            .with_children(|t| {
+                let (font, color) = if *on {
+                    (&fonts.bold, TEXT())
+                } else {
+                    (&fonts.regular, MUTED())
+                };
+                txt(t, font, 14.0, color, *label);
+            });
+        }
+    });
+}
+
+/// Controle segmentado (D5): filtra a lista ou escolhe uma opcao entre
+/// poucas. A opcao ativa tem o fundo `ACCENT` e o texto escuro.
+pub fn segmented(p: &mut ChildSpawnerCommands, fonts: &Fonts, items: &[(&str, Action, bool)]) {
+    p.spawn((
+        Node {
+            padding: UiRect::all(px(3)),
+            column_gap: px(2),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(8)),
+            align_items: AlignItems::Center,
+            flex_shrink: 0.0,
+            ..default()
+        },
+        BackgroundColor(SURFACE()),
+        BorderColor::all(BORDER()),
+    ))
+    .with_children(|p| {
+        for (label, action, on) in items {
+            let idle = if *on { ACCENT() } else { Color::NONE };
+            let hover = if *on { ACCENT_HOVER } else { ELEVATED() };
+            p.spawn((
+                Node {
+                    padding: UiRect::axes(px(12), px(6)),
+                    border_radius: BorderRadius::all(px(6)),
+                    ..default()
+                },
+                BackgroundColor(idle),
+                BtnStyle { idle, hover },
+                Hovered::default(),
+                action.clone(),
+            ))
+            .with_children(|t| {
+                let (font, color) = if *on {
+                    (&fonts.bold, ON_ACCENT())
+                } else {
+                    (&fonts.regular, MUTED())
+                };
+                txt(t, font, 13.0, color, *label);
+            });
+        }
+    });
+}
+
+/// Chip liga/desliga (D9): ligado tem ✓ e fundo `ACCENT` 15%; desligado, so a
+/// borda (o Bevy nao desenha borda tracejada; fica a borda cheia em `MUTED`).
+pub fn toggle_chip(
+    p: &mut ChildSpawnerCommands,
+    fonts: &Fonts,
+    label: &str,
+    on: bool,
+    action: Action,
+) {
+    let idle = if on {
+        ACCENT().with_alpha(0.15)
+    } else {
+        Color::NONE
+    };
+    p.spawn((
+        Node {
+            padding: UiRect::axes(px(9), px(4)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(6)),
+            ..default()
+        },
+        BackgroundColor(idle),
+        BorderColor::all(if on {
+            ACCENT().with_alpha(0.5)
+        } else {
+            MUTED()
+        }),
+        BtnStyle {
+            idle,
+            hover: ELEVATED(),
+        },
+        Hovered::default(),
+        action,
+    ))
+    .with_children(|t| {
+        if on {
+            icon(t, fonts, "check", ACCENT(), 13.0);
+            txt(t, &fonts.bold, 13.0, ACCENT(), label);
+        } else {
+            txt(t, &fonts.regular, 13.0, MUTED(), label);
+        }
+    });
+}
+
+/// O formatador decimal unico (D7): `v / 10^scale` com `places` casas,
+/// virgula decimal (ponto em ingles) e truncado, como o motor arredonda. `decimal(7850, 3, 1)`
+/// e "7,8"; `decimal(-500, 3, 3)` e "-0,500".
+pub fn decimal(v: impl Into<i64>, scale: u32, places: u32) -> String {
+    let v: i64 = v.into();
+    let sign = if v < 0 { "-" } else { "" };
+    let a = v.unsigned_abs();
+    let unit = 10u64.pow(scale);
+    let (int, frac) = (a / unit, a % unit);
+    if places == 0 {
+        return format!("{sign}{int}");
+    }
+    // as casas pedidas, cortando (ou completando) a fracao de `scale` digitos
+    let frac = if places <= scale {
+        frac / 10u64.pow(scale - places)
+    } else {
+        frac * 10u64.pow(places - scale)
+    };
+    let sep = if crate::i18n::lang() == crate::i18n::Lang::En {
+        '.'
+    } else {
+        ','
+    };
+    format!("{sign}{int}{sep}{frac:0w$}", w = places as usize)
 }
 
 /// `MoneyCents` em reais, curto: "R$ 270,9 mil".
@@ -504,6 +1087,15 @@ fn money_short(cents: i64, feed: bool) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn decimal_usa_virgula_e_trunca() {
+        assert_eq!(super::decimal(7850, 3, 1), "7,8");
+        assert_eq!(super::decimal(-500, 3, 3), "-0,500");
+        assert_eq!(super::decimal(73, 1, 1), "7,3");
+        assert_eq!(super::decimal(150, 2, 2), "1,50");
+        assert_eq!(super::decimal(7, 0, 1), "7,0");
+    }
+
     #[test]
     fn iniciais_repetidas_ganham_terceira_letra() {
         use super::{initials, letters_for};

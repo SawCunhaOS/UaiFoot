@@ -784,13 +784,12 @@ fn busca(p: P, g: &Game, c: &Career, f: &Fonts) {
     label(
         p,
         f,
-        trf!(
-            "{} atleta(s) nos filtros; os {} mais fortes abaixo. Clique no nome para a ficha.",
-            total,
-            linhas.len()
-        ),
+        tr!("Os mais fortes primeiro. Clique no nome para a ficha."),
     );
+    let shown = linhas.len();
     tabela(p, g, c, f, linhas);
+    // D2: a lista e cortada nos mais fortes; o rodape diz quanto falta
+    ui::showing(p, f, shown, total);
 }
 
 fn etapa(e: Etapa) -> String {
@@ -844,7 +843,14 @@ fn propostas(p: P, g: &Game, c: &Career, f: &Fonts) {
         sized_card(p, card_node()).with_children(|p| {
             ui::overline(p, f, format!("{titulo} ({})", lista.len()));
             if lista.is_empty() {
-                label(p, f, tr!("Nenhuma negociação aberta."));
+                ui::empty_state(
+                    p,
+                    f,
+                    "contratacoes",
+                    tr!("Nenhuma negociação aberta"),
+                    tr!("Faça uma proposta pela Busca ou pela ficha do jogador."),
+                    Some((tr!("Ir para a Busca"), Action::MktTab(0), None)),
+                );
             }
             for x in lista {
                 p.spawn((
@@ -1042,7 +1048,14 @@ fn leiloes(p: P, g: &Game, c: &Career, f: &Fonts) {
     );
     sized_card(p, card_node()).with_children(|p| {
         if w.mercado.leiloes.is_empty() {
-            label(p, f, tr!("Nenhum leilão aberto."));
+            ui::empty_state(
+                p,
+                f,
+                "contratacoes",
+                tr!("Nenhum leilão aberto"),
+                tr!("Os leilões abertos pelos clubes aparecem aqui."),
+                None,
+            );
         }
         for l in &w.mercado.leiloes {
             let forca = w
@@ -1155,42 +1168,36 @@ pub fn contratacoes(p: P, g: &Game, f: &Fonts) {
     let observados = w.gestao.observados.len();
     let props = v::propostas_view(w).len();
     let leiloes_n = w.mercado.leiloes.len();
-    p.spawn(Node {
-        flex_wrap: FlexWrap::Wrap,
-        row_gap: px(6),
-        ..row(8)
-    })
-    .with_children(|p| {
-        for (i, t) in [
-            tr!("Busca").to_owned(),
-            trf!("Observados ({})", observados),
-            trf!("Propostas ({})", props),
-            tr!("Central de contratos").to_owned(),
-            trf!("Leilão ({})", leiloes_n),
-        ]
-        .iter()
-        .enumerate()
-        {
-            let i = i as u8;
-            let kind = if g.mkt_tab == i {
-                Kind::ChipOn
-            } else {
-                Kind::Chip
-            };
-            button(p, f, kind, t, Action::MktTab(i), None);
-        }
-    });
+    // D5: Busca, Observados... sao vistas: abas sublinhadas
+    let nomes = [
+        tr!("Busca").to_owned(),
+        trf!("Observados {}", observados),
+        trf!("Propostas {}", props),
+        tr!("Central de contratos").to_owned(),
+        trf!("Leilão {}", leiloes_n),
+    ];
+    let items: Vec<_> = (0u8..)
+        .zip(&nomes)
+        .map(|(i, t)| (t.as_str(), Action::MktTab(i), g.mkt_tab == i))
+        .collect();
+    ui::tabs(p, f, &items);
     match g.mkt_tab {
         1 => {
             let linhas = v::observados_view(w);
             if linhas.is_empty() {
-                label(
+                ui::empty_state(
                     p,
                     f,
-                    tr!("Ninguém observado. Use \"Observar\" na ficha do jogador (W)."),
+                    "buscar",
+                    tr!("Você ainda não observa ninguém"),
+                    tr!(
+                        "Observe jogadores na Busca para acompanhar força, pedido e contrato sem procurar de novo."
+                    ),
+                    Some((tr!("Ir para a Busca"), Action::MktTab(0), None)),
                 );
+            } else {
+                tabela(p, g, c, f, linhas);
             }
-            tabela(p, g, c, f, linhas);
         }
         2 => propostas(p, g, c, f),
         3 => contratos(p, g, c, f),

@@ -8,8 +8,6 @@ Líder	Leader	Líder
 Início	Home	Inicio
 Propostas	Offers	Ofertas
 Caixa	Inbox	Buzón
-Tabelas	Tables	Tablas
-Menu	Menu	Menú
 Temporada {}	Season {}	Temporada {}
 PRINCIPAL	MAIN	PRINCIPAL
 Caixa de entrada	Inbox	Buzón
@@ -25,10 +23,7 @@ Carreira	Career	Carrera
 SISTEMA	SYSTEM	SISTEMA
 Salvar	Save	Guardar
 Sair	Quit	Salir
-Salvar e sair	Save and quit	Guardar y salir
 ‹ Voltar	‹ Back	‹ Volver
-Próximo:	Next:	Próximo:
-{} vs {} ({})	{} vs {} ({})	{} vs {} ({})
 Espaço	Space	Espacio
 Decisões pendentes ({})	Pending decisions ({})	Decisiones pendientes ({})
 Apito inicial	Kick-off	Pitido inicial
@@ -37,7 +32,6 @@ Próxima temporada	Next season	Próxima temporada
 Parar	Stop	Parar
 +1 dia	+1 day	+1 día
 Avançar	Advance	Avanzar
-AO VIVO	LIVE	EN VIVO
 Um jogador	A player	Un jugador
 o treinador	the manager	el entrenador
 O jogo	The match	El partido
@@ -87,8 +81,6 @@ Seu jogo	Your match	Tu partido
 Resultado	Result	Resultado
 e mais {} jogo(s) nas suas competições	and {} more match(es) in your competitions	y {} partido(s) más en tus competiciones
 Proposta	Offer	Oferta
-Avanço parado	Advance stopped	Avance detenido
-Avançando…	Advancing…	Avanzando…
 Simulando o dia…	Simulating the day…	Simulando el día…
 Dia tranquilo, nada de novo.	Quiet day, nothing new.	Día tranquilo, nada nuevo.
 Clássicos	Derbies	Clásicos
@@ -189,7 +181,7 @@ Nenhuma	None	Ninguna
 Apresentação (opcional, clique para digitar)	Introduction (optional, click to type)	Presentación (opcional, haz clic para escribir)
 Atributos (1 a 20, soma 30)	Attributes (1 to 20, sum 30)	Atributos (1 a 20, suma 30)
 {} ponto(s) livres	{} point(s) left	{} punto(s) libres
-Reputação inicial: {},{}	Starting reputation: {}.{}	Reputación inicial: {},{}
+Reputação inicial: {}	Starting reputation: {}	Reputación inicial: {}
 Opções	Options	Opciones
 Tudo aqui muda depois em Configurações, inclusive o VAR por competição.	Everything here can be changed later in Settings, including VAR by competition.	Todo aquí se cambia después en Ajustes, incluido el VAR por competición.
 Modo de jogo	Game mode	Modo de juego
@@ -220,7 +212,7 @@ Caos · autosave	Chaos · autosave	Caos · autoguardado
 Livre	Free	Libre
 Modo	Mode	Modo
 Reputação inicial	Starting reputation	Reputación inicial
-{},{} de 10	{}.{} of 10	{},{} de 10
+{} de 10	{} of 10	{} de 10
 Ficha incompleta: confira o nome e distribua os 30 pontos.	Incomplete profile: check the name and distribute the 30 points.	Ficha incompleta: revisa el nombre y distribuye los 30 puntos.
 Depois de começar, as propostas dos clubes chegam nos primeiros dias.	After you start, club offers arrive in the first few days.	Después de empezar, las ofertas de los clubes llegan en los primeros días.
 Divisão {} · {}	Division {} · {}	División {} · {}
@@ -242,22 +234,6 @@ Contrato	Contract	Contrato
 Verba	Budget	Presupuesto
 Negociar	Negotiate	Negociar
 Atalhos	Shortcuts	Atajos
-Avançar até o próximo compromisso / parar	Advance to the next fixture / stop	Avanzar hasta el próximo compromiso / parar
-Avançar um dia	Advance one day	Avanzar un día
-Início, Caixa de entrada, Calendário	Home, Inbox, Calendar	Inicio, Buzón, Calendario
-Elenco, Tática, Partidas	Squad, Tactics, Matches	Plantilla, Táctica, Partidos
-Clubes, Competições, Técnicos	Clubs, Competitions, Managers	Clubes, Competiciones, Entrenadores
-Ctrl+K	Ctrl+K	Ctrl+K
-Buscar jogador, clube, técnico ou competição	Search player, club, manager or competition	Buscar jugador, club, entrenador o competición
-Tab ↑ ↓	Tab ↑ ↓	Tab ↑ ↓
-Andar pelos botões e listas; Enter aciona	Move through buttons and lists; Enter activates	Moverse por botones y listas; Enter activa
-Seleção, Carreira, Configurações, Saves	National team, Career, Settings, Saves	Selección, Carrera, Ajustes, Partidas
-Observar o jogador da ficha aberta	Watch the player in the open profile	Seguir al jugador de la ficha abierta
-Backspace	Backspace	Retroceso
-Voltar à tela anterior	Back to the previous screen	Volver a la pantalla anterior
-Fechar janela / salvar e sair	Close window / save and quit	Cerrar ventana / guardar y salir
-Velocidade da partida ao vivo	Live match speed	Velocidad del partido en vivo
-Mostrar ou esconder esta lista	Show or hide this list	Mostrar u ocultar esta lista
 Confirmar proposta	Confirm offer	Confirmar oferta
 Ao assinar, as outras propostas são recusadas e a posse sai no dia seguinte.	On signing, the other offers are declined and you take charge the next day.	Al firmar, las demás ofertas se rechazan y asumes el cargo al día siguiente.
 Assinar	Sign	Firmar
@@ -305,8 +281,6 @@ Responder	Reply	Responder
 Itens urgentes travam o Avançar. Sem resposta até o prazo, vale a política padrão.	Urgent items block Advance. With no reply by the deadline, the default policy applies.	Los asuntos urgentes bloquean Avanzar. Sin respuesta en el plazo, vale la política predeterminada.
 Pendentes	Pending	Pendientes
 Urgentes	Urgent	Urgentes
-Nada por aqui ainda.	Nothing here yet.	Nada por aquí aún.
-Nenhuma decisão pendente.	No pending decisions.	Ninguna decisión pendiente.
 Urgente	Urgent	Urgente
 Pendente	Pending	Pendiente
 Resolvido	Resolved	Resuelto
@@ -335,7 +309,6 @@ Calendário — {} {}	Calendar — {} {}	Calendario — {} {}
 ‹ Mês anterior	‹ Previous month	‹ Mes anterior
 Próximo mês ›	Next month ›	Mes siguiente ›
 Borda grossa: o dia aberto no detalhe ao lado.	Thick border: the day open in the detail alongside.	Borde grueso: el día abierto en el detalle al lado.
-Jogo em casa	Home match	Partido en casa
 Data FIFA / prazo	FIFA date / deadline	Fecha FIFA / plazo
 Detalhe do dia	Day detail	Detalle del día
 Nenhum compromisso oficial neste dia.	No official fixture on this day.	Ningún compromiso oficial este día.
@@ -386,8 +359,6 @@ Comparar jogadores	Compare players	Comparar jugadores
 Elenco — {}	Squad — {}	Plantilla — {}
 {} profissionais · {} na base sub-21	{} professionals · {} in the U-21 academy	{} profesionales · {} en la cantera sub-21
 Ir para Tática	Go to Tactics	Ir a Táctica
-Profissionais ({})	Professionals ({})	Profesionales ({})
-Base Sub-21 ({})	U-21 Academy ({})	Cantera Sub-21 ({})
 Filtrar por nome ou posição	Filter by name or position	Filtrar por nombre o posición
 Clique no título de uma coluna para ordenar.	Click a column title to sort.	Haz clic en el título de una columna para ordenar.
 CONDIÇÃO	FITNESS	CONDICIÓN
@@ -461,7 +432,7 @@ Jogos na carreira	Career matches	Partidos en la carrera
 Títulos na carreira	Career titles	Títulos en la carrera
 Prêmios na carreira	Career awards	Premios en la carrera
 Década de {} · {} jogos · {}% · {} título(s)	{}s · {} matches · {}% · {} title(s)	Década de {} · {} partidos · {}% · {} título(s)
- · nota {},{}	 · rating {}.{}	 · nota {},{}
+ · nota {}	 · rating {}	 · nota {}
  · {}º no ranking	 · #{} in the ranking	 · {}.º en el ranking
 Títulos: {}	Titles: {}	Títulos: {}
 Prêmios: {}	Awards: {}	Premios: {}
@@ -637,7 +608,6 @@ Ranking mundial de seleções	World national team ranking	Ranking mundial de sel
 Resultados ponderados pela força do adversário e pelo peso do jogo; define os potes dos sorteios.	Results weighted by opponent strength and match importance; it sets the draw pots.	Resultados ponderados por la fuerza del rival y el peso del partido; define los bombos de los sorteos.
 nenhum save	no save	ninguna partida
 A vaga já foi preenchida.	The position has already been filled.	La vacante ya fue ocupada.
-O mundo segue: avance para ver o que acontece.	The world goes on: advance to see what happens.	El mundo sigue: avanza para ver qué pasa.
 pendurado com amarelo	one booking from a ban	apercibido de sanción
 competição	competition	competición
 A formação não tem quem encaixe em todas as posições	The formation has no one to fill every position	La formación no tiene a nadie para todas las posiciones
@@ -650,3 +620,52 @@ Escalação inválida	Invalid line-up	Alineación no válida
 {} improvisado no gol: não há goleiro (−{}%)	{} filling in as goalkeeper: no keeper left (−{}%)	{} improvisado en la portería: no hay portero (−{}%)
 {} fora de posição em {} (−{}%)	{} out of position at {} (−{}%)	{} fuera de posición en {} (−{}%)
 {}: {} · auxiliar sugere {}	{}: {} · assistant suggests {}	{}: {} · el ayudante sugiere {}
+AVANÇANDO	ADVANCING	AVANZANDO
+AVANÇO PARADO	ADVANCE STOPPED	AVANCE DETENIDO
+Domingo	Sunday	Domingo
+Segunda-feira	Monday	Lunes
+Terça-feira	Tuesday	Martes
+Quarta-feira	Wednesday	Miércoles
+Quinta-feira	Thursday	Jueves
+Sexta-feira	Friday	Viernes
+Sábado	Saturday	Sábado
+Resumo: {}	Summary: {}	Resumen: {}
+Ritmo: {}	Pace: {}	Ritmo: {}
+falta 1 dia para o jogo	1 day to the match	falta 1 día para el partido
+faltam {} dias para o jogo	{} days to the match	faltan {} días para el partido
+hoje tem jogo	match day today	hoy hay partido
+e mais {} no Feed	and {} more in the Feed	y {} más en el Feed
+AO VIVO	LIVE	EN VIVO
+Com um modal aberto, só os atalhos dele valem (ex.: 1 2 3 na preleção).	With a dialog open, only its shortcuts work (e.g. 1 2 3 in the team talk).	Con un diálogo abierto, solo valen sus atajos (ej.: 1 2 3 en la charla).
+Menos	Fewer	Menos
+Outras ···	Others ···	Otras ···
+TELAS	SCREENS	PANTALLAS
+botão principal (Avançar, Apito, Continuar)	main button (Advance, Kick-off, Continue)	botón principal (Avanzar, Pitido, Continuar)
+buscar qualquer nome	search any name	buscar cualquier nombre
+comparar jogadores	compare players	comparar jugadores
+outras formações	other formations	otras formaciones
+pausar	pause	pausar
+postura	stance	postura
+pular para o fim	skip to the end	saltar al final
+sair ao título	back to title	volver al título
+salvar	save	guardar
+substituir	substitute	sustituir
+velocidade	speed	velocidad
+voltar ou fechar	back or close	volver o cerrar
+Esperar	Wait	Esperar
+GOL do {}	{} SCORE	GOL de {}
+Pausa curta	Short pause	Pausa corta
+Substituir	Substitute	Sustituir
+gol contra	own goal	gol en contra
+muda em Configurações › Pausar a partida em	change it in Settings › Pause the match on	cámbialo en Configuración › Pausar el partido en
+o jogo continua em {} s	the match resumes in {} s	el partido sigue en {} s
+Nada por aqui ainda	Nothing here yet	Nada por aquí todavía
+Nenhuma decisão pendente	No pending decisions	Ninguna decisión pendiente
+Propostas, avisos e decisões chegam aqui conforme os dias passam.	Offers, notices and decisions arrive here as the days go by.	Ofertas, avisos y decisiones llegan aquí a medida que pasan los días.
+Tudo respondido por enquanto.	All answered for now.	Todo respondido por ahora.
+C	H	L
+F	A	V
+C em casa	H home	L local
+F fora	A away	V visitante
+sigla do adversário · nome inteiro na dica	opponent initials · full name on hover	sigla del rival · nombre completo en la pista
+{} técnicos · filtre ou ordene para ver todos	{} coaches · filter or sort to see all	{} técnicos · filtra u ordena para ver todos

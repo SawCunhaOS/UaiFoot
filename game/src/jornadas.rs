@@ -67,7 +67,6 @@ fn render(g: &Game) -> World {
         bold: default(),
         display: default(),
         mono: default(),
-        icons: default(),
         ..default()
     };
     Commands::new(&mut queue, &world)
@@ -79,8 +78,11 @@ fn render(g: &Game) -> World {
 
 impl Ui {
     fn new() -> Self {
+        let mut g = Game::new();
+        // os testes avancam sem o ritmo do modal (E8)
+        g.prefs.ritmo = crate::career::Ritmo::Instantaneo;
         Self {
-            g: Game::new(),
+            g,
             answered: 0,
             alvo: false,
             dia_a_dia: false,
@@ -115,9 +117,16 @@ impl Ui {
     /// minuto; modal "Avançando…" e comemoracao do gol fecham sozinhos.
     fn frame(&mut self) {
         let g = &mut self.g;
-        crate::advance_frame(g, Duration::from_secs(5));
-        if g.advancing.as_ref().is_some_and(|a| a.closing.is_some()) {
-            g.advancing = None;
+        crate::advance_frame(g, 0.0, Duration::from_secs(5));
+        // o modal so fecha ao confirmar (E8): no dia do jogo, "Ir para o jogo"
+        if let Some(a) = &g.advancing
+            && a.stopped
+        {
+            if a.arrived {
+                g.handle(Action::AdvanceGo);
+            } else {
+                g.advancing = None;
+            }
         }
         g.live.goal_flash = 0.0;
         if g.screen == Screen::Live && !g.live.paused && !g.live.halftime && g.live.injury.is_none()
@@ -938,19 +947,18 @@ fn sobre_mostra_versoes_e_pack_id() {
     let mut ui = Ui::new();
     ui.g.handle(Action::Go(Screen::Settings));
     let sem = texts(&ui.g);
-    assert!(
-        sem.iter().any(|t| t.contains("sem pack carregado")),
-        "{sem:?}"
-    );
+    // tela 23: sem carreira o pack aparece como "nenhum"
+    assert!(sem.iter().any(|t| t == "nenhum"), "{sem:?}");
     ui.g.handle(Action::Go(Screen::Title));
     ui.new_career(5, "Sobre");
     ui.g.handle(Action::Go(Screen::Settings));
     let all = texts(&ui.g);
     let pack = ui.career().session.sim_state().opcoes_fixas.pack_id.clone();
+    // tela 23: o rotulo e o valor sao textos separados na linha
     for esperado in [
-        format!("Versão do jogo: {}", env!("CARGO_PKG_VERSION")),
-        format!("Formato do save: {}", uaifoot_engine::FORMAT_VERSION),
-        format!("Pack carregado: {pack}"),
+        format!("UaiFoot {}", env!("CARGO_PKG_VERSION")),
+        uaifoot_engine::FORMAT_VERSION.to_string(),
+        pack,
     ] {
         assert!(all.contains(&esperado), "{esperado} ausente: {all:?}");
     }
@@ -1066,4 +1074,40 @@ fn importacao_real_pelos_botoes() {
     // o /tmp costuma ser tmpfs (RAM): o pack real nao fica para tras
     let pack = ui.g.wizard.packs.last().cloned().unwrap_or_default();
     let _ = std::fs::remove_file(crate::career::data_dir().join(pack));
+}
+
+// ---------------------------------------------------------------- avanço
+
+/// E8: no ritmo Normal o avanço anda um dia por vez e espera o tempo do dia
+/// (no mínimo 0,25 s) antes do próximo.
+#[test]
+fn avanco_no_ritmo_anda_um_dia_por_vez() {
+    let mut ui = Ui::new();
+    ui.new_career(11, "Ritmo");
+    let g = &mut ui.g;
+    g.prefs.ritmo = crate::career::Ritmo::Normal;
+    g.auto = true;
+    g.advancing = Some(crate::Advancing {
+        wait: 0.5,
+        ..Default::default()
+    });
+    let today = |g: &Game| g.career.as_ref().expect("carreira").today();
+    let d0 = today(g);
+    crate::advance_frame(g, 0.1, Duration::from_secs(5));
+    assert_eq!(today(g), d0, "antes do fim da espera o dia nao vira");
+    // um quadro longo vira um dia so: o ritmo nunca pula dias
+    crate::advance_frame(g, 5.0, Duration::from_secs(5));
+    assert_eq!(today(g).days_since(d0), 1);
+}
+
+/// E26: o menu "···" da Tática abre no botão e fecha ao escolher um item.
+#[test]
+fn menu_da_tatica_fecha_ao_escolher() {
+    let mut ui = Ui::new();
+    ui.new_career(12, "Menu");
+    ui.g.handle(Action::Go(Screen::Tactics));
+    ui.g.handle(Action::TacticMenu);
+    assert!(ui.g.tactic_menu);
+    ui.g.handle(Action::Rotation);
+    assert!(!ui.g.tactic_menu);
 }
