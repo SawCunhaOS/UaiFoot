@@ -379,6 +379,72 @@ fn check_player_rules(regras: &PlayerRulesDef) -> Result<(), PackError> {
         }
     }
     check_recovery_rules(&regras.recuperacao)?;
+    check_compatibilidade(regras).map_err(error)
+}
+
+/// A matriz de compatibilidade (vazia = desligada): goleiro so com goleiro,
+/// cada linha de campo com todas as posicoes de linha, diagonal 0, perdas
+/// abaixo da de emergencia e os lados espelhados (LD/LE, PD/PE).
+fn check_compatibilidade(regras: &PlayerRulesDef) -> Result<(), String> {
+    let matriz = &regras.compatibilidade;
+    if u32::from(regras.perda_emergencia_bps) > PESO_TOTAL_BPS {
+        return Err("perda_emergencia_bps deve ser 0..=10000".to_owned());
+    }
+    if matriz.is_empty() {
+        return Ok(());
+    }
+    let nome = |p: Position| format!("{p:?}").to_uppercase();
+    let espelho = |p| match p {
+        Position::Ld => Position::Le,
+        Position::Le => Position::Ld,
+        Position::Pd => Position::Pe,
+        Position::Pe => Position::Pd,
+        outra => outra,
+    };
+    let perda = |de: Position, em: Position| matriz.get(&de).and_then(|l| l.get(&em)).copied();
+    for de in Position::ALL {
+        if !matriz.contains_key(&de) {
+            return Err(format!("compatibilidade sem a linha {}", nome(de)));
+        }
+        for em in Position::ALL {
+            let goleiro = (de == Position::Gol) != (em == Position::Gol);
+            match perda(de, em) {
+                Some(_) if goleiro => {
+                    return Err(format!(
+                        "compatibilidade: GOL so com GOL ({} em {})",
+                        nome(de),
+                        nome(em)
+                    ));
+                }
+                None if !goleiro => {
+                    return Err(format!("compatibilidade sem {} em {}", nome(de), nome(em)));
+                }
+                Some(v) if de == em && v != 0 => {
+                    return Err(format!(
+                        "compatibilidade: diagonal de {} deve ser 0",
+                        nome(de)
+                    ));
+                }
+                Some(v) if v >= regras.perda_emergencia_bps => {
+                    return Err(format!(
+                        "compatibilidade de {} em {} deve ficar abaixo de perda_emergencia_bps",
+                        nome(de),
+                        nome(em)
+                    ));
+                }
+                _ => {}
+            }
+            if perda(de, em) != perda(espelho(de), espelho(em)) {
+                return Err(format!(
+                    "compatibilidade: {} em {} deve espelhar {} em {}",
+                    nome(de),
+                    nome(em),
+                    nome(espelho(de)),
+                    nome(espelho(em))
+                ));
+            }
+        }
+    }
     Ok(())
 }
 

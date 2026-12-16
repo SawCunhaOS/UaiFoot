@@ -233,6 +233,21 @@ pub struct PlayerRulesDef {
     pub pesos: BTreeMap<Position, BTreeMap<Attribute, u16>>,
     /// Tabela de recuperacao diaria, janela de forma e deltas de moral.
     pub recuperacao: RecoveryRules,
+    /// Perda, em pontos-base, de quem e natural da posicao da chave externa
+    /// jogando na da chave interna (`Docs/regras-posicoes-taticas.md`, 3.1).
+    /// Par ausente e proibido fora de emergencia; goleiro so com goleiro.
+    /// Vazia: a matriz fica desligada e vale so [`Self::perdas_bps`].
+    #[serde(default)]
+    pub compatibilidade: BTreeMap<Position, BTreeMap<Position, u16>>,
+    /// Perda de quem atravessa a fronteira goleiro/linha (ou um par ausente
+    /// da matriz): so para nao deixar o gol vazio.
+    #[serde(default = "perda_emergencia_padrao")]
+    pub perda_emergencia_bps: u16,
+}
+
+/// 60%: jogador de linha no gol ou goleiro na linha (3.1).
+fn perda_emergencia_padrao() -> u16 {
+    6_000
 }
 
 impl PlayerRulesDef {
