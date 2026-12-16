@@ -2,6 +2,11 @@
 
 use thiserror::Error;
 
+/// Motivo de [`CoreError::InvalidCompetition`] para uma partida de um clube
+/// contra ele mesmo: o mesmo texto no `apply` (fixture nova) e na liga
+/// (registro e apuracao), para o host nao confundir com clube fora da fase.
+pub const CONTRA_SI_MESMO: &str = "o clube nao joga contra si mesmo";
+
 /// Falhas recuperaveis do core.
 #[derive(Clone, Debug, Eq, PartialEq, Error)]
 pub enum CoreError {

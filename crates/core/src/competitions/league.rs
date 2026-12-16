@@ -227,7 +227,10 @@ impl LeagueRecord {
         atuacoes: &[Atuacao],
     ) -> Result<(), CoreError> {
         let lista = check_clubes(def, clubes)?;
-        if mandante == visitante || !lista.contains(&mandante) || !lista.contains(&visitante) {
+        if mandante == visitante {
+            return invalida(crate::error::CONTRA_SI_MESMO);
+        }
+        if !lista.contains(&mandante) || !lista.contains(&visitante) {
             return invalida("partida com clube fora da fase");
         }
         let mut jogo = Self::default();
@@ -509,7 +512,10 @@ fn apurar<'a>(
     let mut mandos = BTreeSet::new();
     for p in &rec.partidas {
         let (m, v) = (p.mandante, p.visitante);
-        if m == v || !ids.contains(&m) || !ids.contains(&v) {
+        if m == v {
+            return invalida(crate::error::CONTRA_SI_MESMO);
+        }
+        if !ids.contains(&m) || !ids.contains(&v) {
             return invalida("partida com clube fora da fase");
         }
         if !mandos.insert((m, v)) {
