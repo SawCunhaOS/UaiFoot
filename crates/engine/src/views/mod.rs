@@ -65,7 +65,7 @@ pub use match_live::{
 };
 pub use mercado::{
     BuscaFiltro, ContratoLinha, MercadoLinha, PropostaLinha, busca_view, contratos_view,
-    observados_view, paises_view, propostas_view,
+    observados_view, paises_view, propostas_view, resposta_na_fila,
 };
 pub use national::{RankingSelecaoView, progresso_selecao_view, ranking_selecoes_view};
 pub use player::{player_drawer_dto, player_drawer_view, player_view};

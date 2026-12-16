@@ -1532,8 +1532,10 @@ impl Game {
                         o.transfer_budget.0.saturating_add(o.transfer_budget.0 / 4),
                     ),
                 });
-                // a resposta da diretoria sai quando o dia rodar
-                self.auto = r.is_ok();
+                // desempregado, a resposta da diretoria sai quando o dia
+                // rodar; com clube, o jogador fica onde estava e avanca quando
+                // quiser (o automatico na tela de propostas o levaria ao Início)
+                self.auto = r.is_ok() && c.my_club().is_none();
                 self.done(
                     r,
                     tr!("Pedido de salário +15% e verba +25% enviado: a diretoria responde no próximo dia."),
@@ -1623,16 +1625,12 @@ impl Game {
                 tr!("Proposta recusada."),
             ),
             Action::Respond(item, opt) => {
+                // prancha 04: o jogador fica onde respondeu (Caixa,
+                // Contratações); o item mostra a resposta na fila e o foco
+                // posicional cai no item seguinte
                 let Some(c) = &mut self.career else { return };
-                if let Err(e) = c.respond(item, opt) {
-                    return self.fail(e);
-                }
-                let free = c.blocking().is_empty();
-                self.ok(tr!("Resposta enviada."));
-                if free {
-                    let s = self.rest_screen();
-                    self.go(s);
-                }
+                let r = c.respond(item, opt);
+                self.done(r, tr!("Resposta enviada."));
             }
             _ => {}
         }
