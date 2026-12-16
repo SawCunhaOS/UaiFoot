@@ -2109,6 +2109,43 @@ def m_financas():
     return screen_m("Mais", "Finanças", saldo, nums, month)
 
 
+# ============================================================ 86-88 Tema claro (proposta para decisão)
+@scr("86-tema-claro-tokens")
+def tema_claro_tokens():
+    names = [("BG", BG, "fundo da janela"), ("SURF", SURF, "cartões e barras"), ("SURF2", SURF2, "cartão dentro de cartão"), ("SURF3", SURF3, "botão secundário, trilhos"),
+             ("BORDER", BORDER, "bordas"), ("TEXT", TEXT, "texto"), ("MUTED", MUTED, "texto secundário"), ("ACC", ACC, "ação principal, sucesso"),
+             ("AMBER", AMBER, "atenção"), ("RED_T", RED_T, "erro em texto"), ("BLUE", BLUE, "informação, fora de casa"), ("PURPLE", PURPLE, "finanças no Feed")]
+
+    def sw(c):
+        return Box(w=44, h=24, fill=c, r=5, stroke=MUTED)  # contorno: o swatch escuro some no cartão escuro e vice-versa
+    rows = [row(T(n, 13, 700, w=80), M(u, 12, w="fill"), sw(c), M(c, 12, w=70), sw(LIGHT[c]), M(LIGHT[c], 12, w=70), gap=12, w="fill", h=36, sides="b", stroke=SOFT) for n, c, u in names]
+    tokens = card(row(T("Token", 11, 700, MUTED, w=80), M("Uso", 11, w="fill"), Text("ESCURO (ATUAL)", 11, 700, MUTED, w=126), Text("CLARO (PROPOSTA)", 11, 700, MUTED, w=126), gap=12, w="fill"), *rows,
+                  title="Tokens", gap=0, w="fill")
+    pairs = [("Texto no fundo", TEXT, BG), ("Texto no cartão", TEXT, SURF), ("Secundário no cartão", MUTED, SURF), ("Verde em texto", ACC, SURF), ("Texto no botão verde", BG, ACC),
+             ("Âmbar em texto", AMBER, SURF), ("Erro em texto", RED_T, SURF2)]
+
+    def ratio(a, b):
+        r_ = contrast(a, b)
+        return row(Text(f"{r_:.1f}:1".replace(".", ","), 13, 700, ACC if r_ >= 4.5 else AMBER, w=56), chip("passa" if r_ >= 4.5 else "só texto grande", ACC if r_ >= 4.5 else AMBER), gap=6, w=170)
+    crows = [row(M(n, 12, w="fill"), ratio(a, b), ratio(LIGHT.get(a, a), LIGHT.get(b, b)), gap=12, w="fill", h=36, sides="b", stroke=SOFT) for n, a, b in pairs]
+    contr = card(row(M("Par", 11, w="fill"), Text("ESCURO", 11, 700, MUTED, w=170), Text("CLARO", 11, 700, MUTED, w=170), gap=12, w="fill"), *crows,
+                 M("Piso: 4,5:1 para texto (NFR-5). Calculado pelo gerador (contrast()).", 11), title="Contraste", gap=0, w=520)
+    rules = card(M("· Mesmos componentes e espaçamentos; só os tokens mudam.\n· Gramado, camisas e escudos ficam iguais nos dois temas.\n· Sombras mais leves (10% em vez de 35%).\n"
+                   "· Verde, âmbar e vermelho escurecem para passar 4,5:1 sobre branco.\n· Configurações › Tema: Escuro, Claro, Sistema.", 12), title="Regras", gap=8, w=520)
+    return screen(None, row(tokens, col(contr, rules, gap=18), gap=18, w="fill", align="start"), title="Tema claro · proposta",
+                  sub="Para decidir: amostras nas telas 87 (Início) e 88 (Tática). O tema escuro continua o padrão.")
+
+
+@scr("87-tema-claro-inicio")
+def tema_claro_inicio():
+    return Recolor(inicio())
+
+
+@scr("88-tema-claro-tatica")
+def tema_claro_tatica():
+    return Recolor(tatica())
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     flt = sys.argv[1] if len(sys.argv) > 1 else ""

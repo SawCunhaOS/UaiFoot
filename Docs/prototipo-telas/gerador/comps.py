@@ -452,3 +452,43 @@ def aux_card(reason, steps, result, key=None, w="fill"):
                 *[step(i, *s_) for i, s_ in enumerate(steps)],
                 row(M(result, 12), hsp(), btn("Trocar", "pri", key, size=12, h=30), w="fill"),
                 gap=8, pad=14, fill=SURF2, accent=dim(ACC, .4), w=w)
+
+
+# ---------------------------------------------------------------- tema claro (proposta, telas 86 a 88)
+# Componente novo (frente D, 16/12/2026): em vez de duplicar cada componente, a tela escura é desenhada e as cores
+# dos tokens são trocadas no SVG pelo par claro. Só para a decisão do usuário; o pitch e as cores dos clubes não mudam.
+LIGHT = {BG: "#f3f6f4", SURF: "#ffffff", SURF2: "#eef3ef", SURF3: "#e2e9e4", BORDER: "#cfd9d2", SOFT: "#e3eae5",
+         TEXT: "#14201a", MUTED: "#56665c", ACC: "#15803d", AMBER: "#b45309", RED: "#dc2626", RED_T: "#b91c1c",
+         BLUE: "#1d4ed8", PURPLE: "#6d28d9", OUT_: "#c2410c"}
+
+
+class Recolor(Node):
+    """Desenha o filho e troca cada cor de token pelo par de `mapping` (hex de 6 dígitos, minúsculo)."""
+    def __init__(self, child, mapping=LIGHT):
+        import re
+        self.child, self.map, self.re = child, {k.lower(): v for k, v in mapping.items()}, re
+        self.w, self.h = size_of(child)
+
+    def measure(self):
+        return self.w, self.h
+
+    def svg(self, x, y, w, h, out):
+        tmp = []
+        self.child.svg(x, y, w, h, tmp)
+        s_ = "\n".join(tmp)
+        # número escuro sobre a camisa ou o disco do goleiro (GK, que não muda de cor): fica escuro nos dois temas
+        s_ = self.re.sub(r'(fill="%s"[^\n]*\n<text[^>]*fill=")%s' % (GK, BG), r"\1#0F1512", s_)
+        s_ = self.re.sub(r"#[0-9a-f]{6}\b", lambda m: self.map.get(m.group(0), m.group(0)), s_)
+        s_ = s_.replace('fill="#000000" fill-opacity="0.35"', 'fill="#000000" fill-opacity="0.10"')  # sombra mais leve no claro
+        out.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" fill="{self.map[BG.lower()]}"/>')
+        out.append(s_)
+
+
+def contrast(a, b):
+    """Razão de contraste WCAG 2 entre duas cores hex."""
+    def lum(c):
+        v = [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        v = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in v]
+        return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
+    la, lb = sorted((lum(a), lum(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)

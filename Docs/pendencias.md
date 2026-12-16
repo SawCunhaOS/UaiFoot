@@ -490,6 +490,7 @@ O protótipo em `Docs/prototipo-telas/` é a referência visual e de interação
 | 57 e 67 | menu "Mais" aberto no compacto (popover do trilho) e no celular (folha inferior) |
 | 83 | Configurações › Atalhos do teclado: troca, captura da tecla e conflito |
 | 84, 85 e 85b | erro de autosave (aviso fixo até resolver), erro ao abrir o save (com a cópia .bak) e o carregamento do save |
+| 86 a 88 | tema claro, só para decisão: prancha de tokens com o contraste calculado, Início e Tática no claro |
 | 50 a 56 | compacto 1000×620 |
 | 90 a 93 | compacto 1000×620 de Contratações, Calendário (mês + agenda), Classificação e Finanças |
 | 60 a 66 | celular 360×640 |
