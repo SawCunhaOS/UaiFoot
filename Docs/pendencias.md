@@ -665,6 +665,49 @@ Impacto B:
   - Propostas de emprego com selo e salário em relação à média (E25, depende de V11).
   - Menu "⋯" da Tática (E26).
 
+**Feito na frente U2 (16/12, só `game/`, sem dado novo):**
+
+- **G1, feito.** Em `ui.rs`:
+  - rolagem visível: barra, polegar e degradê em todo `Scrollable`; `showing` ("mostrando N de M");
+  - cinco estados: `button_states` (pressionado), `hand_cursor`, `focus_nav` com anel `ACCENT` de 2 px;
+  - `button_off(.., why, detail)`, desabilitado com motivo e com a dica no hover e no foco (`tip_node`);
+  - texto sempre opaco e `DANGER_TEXT`; toast com ícone, 5 s, preso no hover e com "Desfazer" ou "Tentar de novo";
+  - `tabs` sublinhadas, `segmented` e `toggle_chip` com o ✓ (D9). Ícones PNG em `assets/icons/`.
+- **G2, parcial.** Feitos o modal de gol de 3 s (telas 33/33b) e o goleiro `#d1d5db` com contorno duplo no campo ao vivo. Ficam de fora:
+  - os chips "Nº gol na temporada" e "nota", que não têm o dado;
+  - o goleiro da Tática, que está em `lineup.rs` (frente P2);
+  - A3, B1, B2 e B3, que dependem de V2 e de K2.
+- **G4, feito.** Barra lateral de 210 px e trilho de 60 px com "Mais". Barra do celular com Tática e Mais, e o botão principal fixo. Topo com o próximo jogo e o Saldo. "+1 dia" desabilitado com o motivo. "Sair ao título Ctrl+Q". Sem a faixa "AO VIVO".
+- **G6, feito.**
+  - Um dia por vez no ritmo das Configurações (Lento, Normal, Rápido, Instantâneo).
+  - Modal da tela 24: a data por extenso, "faltam N dias" com a barra, até 3 linhas por dia, o resumo, "Parar Esc" e "Ir para o jogo Enter".
+  - Só fecha ao confirmar. O avanço que o jogo liga sozinho (novo jogo, posse) fecha ao parar.
+- **G8, feito.**
+  - Componente `screens::Modal`: com uma camada aberta, só os atalhos dela valem e o Tab fica preso nela.
+  - Comparar em `X` e preleção com `1 2 3`.
+  - "?" pela tela 43.
+  - Ao vivo com 3 formações à vista e "Outras ··· F".
+- **G9, feito.**
+  - Aparência: tema Sistema e tamanho da fonte.
+  - Ritmo do avanço.
+  - "Pausar a partida em", só Gol e Expulsão.
+  - Velocidade padrão e volume da interface.
+  - "Sobre" com as threads.
+- **G14, feito.** Rastro "Clubes › Nome" (e Técnicos, Competições) com Esc. Sem o botão de voltar à lista.
+- **G16, quase todo.**
+  - Feitos: `empty_state` (E27), sombra nos modais (D8), `ui::decimal` (D7, ponto em inglês), chip do calendário com C/F e sigla (E21), "··· N técnicos" e o seu entorno (E20), pasta e "Abrir pasta" (E23), "N alterações não salvas" e "‹ Título" (E24), menu "···" da Tática (E26).
+  - Fica de fora o E25, que depende de V11.
+  - C10, "Saldo em caixa" → "Saldo": a chave "Saldo" já significa saldo de gols no catálogo e precisa de outra chave.
+- **Sobras sem desenho ou sem dado:**
+  - "Mais" aberto (hoje mostra a barra inteira no lugar do conteúdo);
+  - a sub-linha "até o jogo · 11/01" do botão do celular;
+  - C8 (técnico "sem clube");
+  - hora no chip do calendário (o DTO não tem);
+  - Pênalti e Lesão em "Pausar a partida em";
+  - sons da interface (a preferência já é gravada);
+  - caos com 5 níveis (o protótipo tem 3);
+  - chip desligado com borda cheia (o Bevy não desenha borda tracejada).
+
 **Desenhos que faltam no protótipo** (criar pelo MCP antes de implementar):
 
 - compacto e celular das telas fora das 7 telas-chave;
