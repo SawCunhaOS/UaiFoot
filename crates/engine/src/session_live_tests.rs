@@ -852,6 +852,90 @@ fn com_definida(seed: u64) -> Result<(SimState, usize), Box<dyn Error>> {
     Ok((state, lado))
 }
 
+/// P1 (secao 1 das pendencias): cada impedimento de um titular aparece na view
+/// do pre-jogo e recusa o apito com o mesmo motivo, sem mudar nada.
+#[test]
+fn pre_match_lists_every_lineup_issue_and_refuses_the_kickoff_with_it() -> TestResult {
+    let (base, lado) = com_definida(42)?;
+    let clube = base.world.dia_aberto.as_ref().ok_or("sem dia")?.inscritos[lado].clube;
+    let titular = base
+        .world
+        .clubes
+        .get(clube)?
+        .escalacao
+        .as_ref()
+        .ok_or("sem XI")?
+        .starters[1]
+        .jogador;
+    let hoje = base.world.data;
+    type Mudar = fn(&mut SimState, ClubId, PlayerId, Date) -> TestResult;
+    let casos: [(Mudar, dto::BlockReasonDto, &str); 4] = [
+        (
+            |s, _, id, _| lesionar(s, id),
+            dto::BlockReasonDto::Lesionado { dias: 5 },
+            "titular lesionado",
+        ),
+        (
+            |s, _, id, _| {
+                let e = &mut s.world.jogadores.get_mut(id)?.estado;
+                (e.suspensao, e.suspensao_desde) = (2, None);
+                Ok(())
+            },
+            dto::BlockReasonDto::Suspenso { jogos: 2 },
+            "titular suspenso",
+        ),
+        (
+            |s, _, id, data| {
+                s.world.convocacoes.push(uaifoot_core::CallupAssignment {
+                    nation: uaifoot_core::NationId(0),
+                    players: vec![id],
+                    from: data,
+                    until: data,
+                    confirmada_em: data,
+                });
+                Ok(())
+            },
+            dto::BlockReasonDto::Convocado,
+            "titular convocado",
+        ),
+        (
+            |s, clube, id, _| {
+                s.world
+                    .clubes
+                    .get_mut(clube)?
+                    .profissionais
+                    .retain(|&p| p != id);
+                Ok(())
+            },
+            dto::BlockReasonDto::ForaDoClube,
+            "titular fora do clube",
+        ),
+    ];
+    for (mudar, razao, motivo) in casos {
+        let mut state = base.clone();
+        mudar(&mut state, clube, titular, hoje)?;
+        let mut s = GameSession::from_sim_state(state);
+        let view = pre_jogo_view(&s)?;
+        assert!(!view.can_start, "{motivo}");
+        assert_eq!(
+            view.lineup_issues,
+            vec![dto::LineupIssueDto {
+                player_id: titular.0,
+                reason: razao,
+                message: motivo.to_owned(),
+            }]
+        );
+        let hash = s.content_hash()?;
+        let apito = dto::apply_user_command_dto(&mut s, UserCommandDto::IniciarPartida);
+        assert!(matches!(apito, Err(EngineError::InvalidLineup(m)) if m == motivo));
+        assert_eq!(s.content_hash()?, hash);
+    }
+    // sem impedimento, nada a listar e o apito liberado
+    let view = pre_jogo_view(&GameSession::from_sim_state(base))?;
+    assert!(view.can_start && view.lineup_issues.is_empty());
+    Ok(())
+}
+
 #[test]
 fn pre_match_first_minute_injury_answer_does_not_return_to_pre_match() -> TestResult {
     let (s, _) = em_pre_jogo(42)?;

@@ -109,10 +109,10 @@ pub use parallel::par_map_sorted;
 pub use records::{ClubRecords, CompetitionRecords, Placar, RecordsBook};
 pub use rng::{ChaCha8Rng, Rng, Sampling, SeedTree, SystemTag};
 pub use tactics::{
-    AjusteTatico, Escalacao, ForcaTime, GridSlotAssignment, Instrucao, LugarPortavel, Rodizio,
-    SetPieceTakers, TaticaEmJogo, TaticaPortavel, VERSAO_TATICA, aplicar_rodizio,
+    AjusteTatico, Escalacao, ForcaTime, GridSlotAssignment, Impedimento, Instrucao, LugarPortavel,
+    Rodizio, SetPieceTakers, TaticaEmJogo, TaticaPortavel, VERSAO_TATICA, aplicar_rodizio,
     aplicar_tatica_portavel, autoescalar, definir_tatica, elegivel, escalacao_automatica,
-    escalacao_prevista, escalar, escalar_automatico, forca_do_time, mover_na_grade,
+    escalacao_prevista, escalar, escalar_automatico, forca_do_time, impedimento, mover_na_grade,
     numeracao_prevista, ordem_penaltis, sugestao_rodizio,
 };
 pub use types::{

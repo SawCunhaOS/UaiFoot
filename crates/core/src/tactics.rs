@@ -295,10 +295,47 @@ impl TaticaEmJogo {
     }
 }
 
+/// Por que um titular nao pode jogar pelo clube hoje. E a regra unica da
+/// escalacao valida: [`check_escalacao`] (o comando que grava a escalacao), o
+/// apito do pre-jogo e as views leem dela.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Impedimento {
+    /// Saiu do clube (vendido, emprestado, dispensado).
+    ForaDoClube,
+    Lesionado,
+    Suspenso,
+    /// Servindo a selecao na data.
+    Convocado,
+}
+
+/// O que impede `jogador` de jogar por `clube` hoje; `None`: pode. Com mais de
+/// um motivo, vale o primeiro na ordem de [`Impedimento`].
+pub fn impedimento(
+    world: &World,
+    clube: ClubId,
+    jogador: PlayerId,
+) -> Result<Option<Impedimento>, CoreError> {
+    let club = world.clubes.get(clube)?;
+    let p = world.jogadores.get(jogador)?;
+    // lesao e suspensao valem a partir do seu `desde`, como em `apto`
+    let vale = |desde: Option<crate::Date>| desde.is_none_or(|d| d <= world.data);
+    let e = &p.estado;
+    Ok(if !do_clube(club, jogador) {
+        Some(Impedimento::ForaDoClube)
+    } else if e.lesao > 0 && vale(e.lesao_desde) {
+        Some(Impedimento::Lesionado)
+    } else if e.suspensao > 0 && vale(e.suspensao_desde) {
+        Some(Impedimento::Suspenso)
+    } else if !disponivel(world, club, jogador, p) {
+        Some(Impedimento::Convocado)
+    } else {
+        None
+    })
+}
+
 /// `jogador` e do clube e pode jogar por ele hoje?
 pub fn elegivel(world: &World, clube: ClubId, jogador: PlayerId) -> Result<bool, CoreError> {
-    let club = world.clubes.get(clube)?;
-    Ok(do_clube(club, jogador) && disponivel(world, club, jogador, world.jogadores.get(jogador)?))
+    Ok(impedimento(world, clube, jogador)?.is_none())
 }
 
 /// Pode jogar hoje pelo clube: apto e, fora da selecao, nao convocado.

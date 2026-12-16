@@ -688,6 +688,16 @@ pub struct PreMatchClubDto {
     pub lineup: Vec<PreMatchPlayerDto>,
 }
 
+/// Um titular que impede o apito.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LineupIssueDto {
+    pub player_id: u32,
+    pub reason: BlockReasonDto,
+    /// O texto do motor, o mesmo do erro do apito recusado.
+    pub message: String,
+}
+
 /// O confronto da partida aberta do usuario.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -707,6 +717,10 @@ pub struct PreMatchDto {
     pub can_start: bool,
     /// `ineligibleStarter` quando a escalacao definida barra o apito.
     pub lineup_block_reason: Option<String>,
+    /// Por que a escalacao definida barra o apito, um item por titular
+    /// impedido; vazio quando o apito esta liberado. A mesma regra que recusa
+    /// o [`UserCommandDto::IniciarPartida`].
+    pub lineup_issues: Vec<LineupIssueDto>,
     /// Jogo entre rivais: selo Classico (FR-44).
     pub derby: bool,
     /// Publico estimado no estadio do mandante.
