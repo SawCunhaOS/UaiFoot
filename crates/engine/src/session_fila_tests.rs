@@ -1,0 +1,437 @@
+//! K1, K2 e V2: a fila de trocas ao vivo, o penalti a favor e os avisos
+//! classificados.
+
+use uaifoot_core::rules::Position;
+use uaifoot_core::{CoreError, GameEventKind, Lance};
+
+use super::*;
+use crate::dto::LiveAlertKindDto;
+
+fn erro_de_acao(r: Result<(), EngineError>) -> Option<&'static str> {
+    match r {
+        Err(EngineError::Core(CoreError::AcaoInvalida { motivo })) => Some(motivo),
+        _ => None,
+    }
+}
+
+fn marcar_parada(s: &mut GameSession, parada: bool) -> TestResult {
+    forcar(s, |e| {
+        if let Some(u) = e.usuario.as_mut() {
+            u.bola_parada = parada;
+        }
+    })
+}
+
+/// Um jogo com a bola rolando, sem bola parada agora, e uma troca de linha
+/// valida (sai, entra).
+fn rolando() -> Result<(GameSession, PlayerId, PlayerId), Box<dyn Error>> {
+    let (mut s, _) = em_pre_jogo(42)?;
+    s.match_step(MatchStepUntil::Minutes(3))?;
+    marcar_parada(&mut s, false)?;
+    let lado = lado_de(&s)?;
+    let time = &estado(&s)?.times[lado];
+    let sai = time
+        .jogadores
+        .iter()
+        .rfind(|j| j.posicao != Position::Gol)
+        .ok_or("sem titular")?
+        .id;
+    let entra = reserva_para(&s, time, sai)?;
+    Ok((s, sai, entra))
+}
+
+fn em_campo(s: &GameSession, id: PlayerId) -> Result<bool, Box<dyn Error>> {
+    let lado = lado_de(s)?;
+    Ok(estado(s)?.times[lado].jogadores.iter().any(|j| j.id == id))
+}
+
+fn fila(s: &GameSession) -> Result<Vec<(PlayerId, PlayerId)>, Box<dyn Error>> {
+    Ok(estado(s)?
+        .usuario
+        .as_ref()
+        .ok_or("sem usuario")?
+        .fila
+        .clone())
+}
+
+#[test]
+fn fila_entra_so_na_proxima_bola_parada() -> TestResult {
+    let (mut s, sai, entra) = rolando()?;
+    ao_vivo(&mut s, ComandoAoVivo::EnfileirarTroca { sai, entra })?;
+    assert_eq!(fila(&s)?, vec![(sai, entra)]);
+    assert!(em_campo(&s, sai)?, "na fila, ainda nao trocou");
+    for _ in 0..60 {
+        if fila(&s)?.is_empty() {
+            break;
+        }
+        assert!(em_campo(&s, sai)?);
+        let parada = uaifoot_core::bola_parada(estado(&s)?);
+        s.match_step(MatchStepUntil::Minutes(1))?;
+        // com a bola parada antes do passo, a fila entra nele; sem, espera
+        assert_eq!(fila(&s)?.is_empty(), parada);
+    }
+    assert!(fila(&s)?.is_empty(), "a bola parou em 60 minutos");
+    assert!(!em_campo(&s, sai)? && em_campo(&s, entra)?);
+    s.pular_partida()?;
+    let reproduzida = replay(uaifoot_save::decode(&s.save()?)?)?;
+    assert_eq!(reproduzida.content_hash()?, s.content_hash()?);
+    Ok(())
+}
+
+#[test]
+fn fila_desfaz_antes_de_entrar() -> TestResult {
+    let (mut s, sai, entra) = rolando()?;
+    ao_vivo(&mut s, ComandoAoVivo::EnfileirarTroca { sai, entra })?;
+    ao_vivo(&mut s, ComandoAoVivo::DesfazerTroca { sai })?;
+    assert!(fila(&s)?.is_empty());
+    assert_eq!(
+        erro_de_acao(ao_vivo(&mut s, ComandoAoVivo::DesfazerTroca { sai })),
+        Some("a troca nao esta na fila")
+    );
+    marcar_parada(&mut s, true)?;
+    s.match_step(MatchStepUntil::Minutes(1))?;
+    assert!(em_campo(&s, sai)?, "desfeita, nao entra");
+    marcar_parada(&mut s, false)?;
+    // o mesmo jogador nao entra duas vezes na fila
+    ao_vivo(&mut s, ComandoAoVivo::EnfileirarTroca { sai, entra })?;
+    assert_eq!(
+        erro_de_acao(ao_vivo(
+            &mut s,
+            ComandoAoVivo::EnfileirarTroca { sai, entra }
+        )),
+        Some("o jogador ja esta na fila de trocas")
+    );
+    Ok(())
+}
+
+#[test]
+fn fila_respeita_o_limite_de_trocas() -> TestResult {
+    let (mut s, sai, entra) = rolando()?;
+    let lado = lado_de(&s)?;
+    let max = estado(&s)?.max_trocas();
+    forcar(&mut s, |e| e.times[lado].trocas_feitas = max - 1)?;
+    ao_vivo(&mut s, ComandoAoVivo::EnfileirarTroca { sai, entra })?;
+    let time = &estado(&s)?.times[lado];
+    let outro = time
+        .jogadores
+        .iter()
+        .find(|j| j.posicao != Position::Gol && j.id != sai)
+        .ok_or("sem titular")?
+        .id;
+    let world = &s.sim_state().world;
+    let reserva = time
+        .banco
+        .iter()
+        .find(|r| {
+            r.id != entra
+                && world
+                    .jogadores
+                    .get(r.id)
+                    .is_ok_and(|p| !uaifoot_core::eh_goleiro(p))
+        })
+        .ok_or("sem reserva de linha")?
+        .id;
+    // somada a da fila, a segunda passaria do limite
+    let r = ao_vivo(
+        &mut s,
+        ComandoAoVivo::EnfileirarTroca {
+            sai: outro,
+            entra: reserva,
+        },
+    );
+    assert!(
+        matches!(r, Err(EngineError::Core(CoreError::SubLimitReached))),
+        "{r:?}"
+    );
+    assert_eq!(fila(&s)?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn fila_respeita_as_janelas() -> TestResult {
+    let (mut s, sai, entra) = rolando()?;
+    let lado = lado_de(&s)?;
+    let paradas = estado(&s)?.max_paradas();
+    forcar(&mut s, |e| {
+        e.times[lado].paradas_usadas = paradas;
+        e.times[lado].parada_aberta = false;
+    })?;
+    let r = ao_vivo(&mut s, ComandoAoVivo::EnfileirarTroca { sai, entra });
+    assert!(matches!(
+        r,
+        Err(EngineError::Core(CoreError::SubLimitReached))
+    ));
+    assert!(fila(&s)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn fila_nunca_deixa_o_time_sem_goleiro() -> TestResult {
+    let (mut s, _, _) = rolando()?;
+    let lado = lado_de(&s)?;
+    let time = estado(&s)?.times[lado].clone();
+    let goleiro = time
+        .jogadores
+        .iter()
+        .find(|j| j.posicao == Position::Gol)
+        .ok_or("sem goleiro")?
+        .id;
+    let world = &s.sim_state().world;
+    let linha = time
+        .banco
+        .iter()
+        .find(|r| {
+            world
+                .jogadores
+                .get(r.id)
+                .is_ok_and(|p| !uaifoot_core::eh_goleiro(p))
+        })
+        .ok_or("sem reserva de linha")?
+        .id;
+    let reserva_do_gol = reserva_para(&s, &time, goleiro)?;
+    // linha no gol com goleiro no banco: trava
+    assert_eq!(
+        erro_de_acao(ao_vivo(
+            &mut s,
+            ComandoAoVivo::EnfileirarTroca {
+                sai: goleiro,
+                entra: linha,
+            },
+        )),
+        Some("jogador de linha no gol com goleiro disponivel")
+    );
+    ao_vivo(
+        &mut s,
+        ComandoAoVivo::EnfileirarTroca {
+            sai: goleiro,
+            entra: reserva_do_gol,
+        },
+    )?;
+    assert_eq!(fila(&s)?, vec![(goleiro, reserva_do_gol)]);
+    Ok(())
+}
+
+#[test]
+fn expulso_o_goleiro_o_reserva_do_gol_entra_pela_fila() -> TestResult {
+    let (mut s, _, _) = rolando()?;
+    let lado = lado_de(&s)?;
+    let world = s.sim_state().world.clone();
+    let seed = s.sim_state().opcoes_fixas.seed;
+    let goleiro = estado(&s)?.times[lado]
+        .jogadores
+        .iter()
+        .find(|j| j.posicao == Position::Gol)
+        .ok_or("sem goleiro")?
+        .id;
+    // o goleiro sai de campo, como num vermelho
+    forcar(&mut s, |e| {
+        e.times[lado].jogadores.retain(|j| j.id != goleiro)
+    })?;
+    let opcoes = uaifoot_core::reorganizar_na_expulsao(&world, seed, estado(&s)?, lado, goleiro);
+    assert_eq!(opcoes.len(), 3);
+    let (sai, entra, sugerida) = opcoes
+        .iter()
+        .find_map(|o| match o.reorganizacao {
+            uaifoot_core::Reorganizacao::Recompor { sai, entra } => Some((sai, entra, o.sugerida)),
+            _ => None,
+        })
+        .ok_or("sem recompor")?;
+    assert!(sugerida, "recompor o gol e a sugestao");
+    assert!(uaifoot_core::eh_goleiro(world.jogadores.get(entra)?));
+    ao_vivo(&mut s, ComandoAoVivo::EnfileirarTroca { sai, entra })?;
+    marcar_parada(&mut s, true)?;
+    s.match_step(MatchStepUntil::Minutes(1))?;
+    let no_gol = estado(&s)?.times[lado]
+        .jogadores
+        .iter()
+        .any(|j| j.id == entra && j.posicao == Position::Gol);
+    assert!(no_gol);
+    Ok(())
+}
+
+/// O primeiro penalti a favor do usuario, parado antes da cobranca.
+fn em_penalti() -> Result<(GameSession, PlayerId), Box<dyn Error>> {
+    for seed in 0..60 {
+        let (mut s, _) = em_pre_jogo(seed)?;
+        loop {
+            match s.match_step(MatchStepUntil::End)? {
+                MatchStepOutcome::Pausa {
+                    motivo: MatchPause::Penalti { batedor },
+                    ..
+                } => return Ok((s, batedor)),
+                MatchStepOutcome::Pausa { .. } => {}
+                MatchStepOutcome::Fechado(_) => break,
+            }
+        }
+    }
+    Err("nenhum penalti a favor em 60 jogos".into())
+}
+
+#[test]
+fn penalti_a_favor_pausa_e_bate_quem_o_tecnico_escolher() -> TestResult {
+    let (mut s, padrao) = em_penalti()?;
+    let passos = s.dia_aberto().ok_or("sem dia")?.passos;
+    let live = crate::views::match_live::match_live_dto(Some(&s))?.ok_or("sem rodada")?;
+    let time = live.user_team.ok_or("sem time")?;
+    let penalti = time.penalty.ok_or("sem penalti na view")?;
+    assert_eq!(penalti.taker_id, padrao.0);
+    assert!(!time.can_intervene);
+    let outro = penalti
+        .takers
+        .iter()
+        .map(|t| PlayerId(t.player_id))
+        .find(|&id| id != padrao)
+        .ok_or("so um batedor")?;
+    assert_eq!(
+        erro_de_acao(ao_vivo(&mut s, ComandoAoVivo::Postura(Posture::Defensiva))),
+        Some("ha um penalti a cobrar: escolha quem bate")
+    );
+    ao_vivo(&mut s, ComandoAoVivo::Batedor { jogador: outro })?;
+    let antes = s
+        .dia_aberto()
+        .and_then(|d| d.jogos.iter().find(|j| j.partida == d.partida))
+        .map_or(0, |j| j.eventos.len());
+    // o proximo passo cobra, sem parar de novo
+    let feito = s.match_step(MatchStepUntil::Minutes(1))?;
+    assert!(!matches!(
+        feito,
+        MatchStepOutcome::Pausa {
+            motivo: MatchPause::Penalti { .. },
+            ..
+        }
+    ));
+    let dia = s.dia_aberto().ok_or("sem dia")?;
+    assert_eq!(dia.passos, passos + 1);
+    let jogo = dia
+        .jogos
+        .iter()
+        .find(|j| j.partida == dia.partida)
+        .ok_or("sem jogo")?;
+    let bateu = jogo.eventos[antes..].iter().any(
+        |e| matches!(e, GameEventKind::PenaltiMarcado(Lance { jogador, .. }) if *jogador == outro),
+    );
+    assert!(bateu, "bate o escolhido");
+    s.pular_partida()?;
+    let reproduzida = replay(uaifoot_save::decode(&s.save()?)?)?;
+    assert_eq!(reproduzida.content_hash()?, s.content_hash()?);
+    Ok(())
+}
+
+/// Outra partida do dia aberto que conta nos avisos de `partida`: da mesma
+/// competicao ou, num amistoso, qualquer uma.
+fn outro_da_competicao(
+    world: &World,
+    partida: uaifoot_core::MatchId,
+) -> Option<uaifoot_core::MatchId> {
+    let competicao = world.partidas.get(partida).ok()?.fase.map(|f| f.competicao);
+    world
+        .dia_aberto
+        .as_ref()?
+        .jogos
+        .iter()
+        .map(|j| j.partida)
+        .find(|&id| {
+            id != partida
+                && world.partidas.get(id).is_ok_and(|f| {
+                    competicao.is_none() || f.fase.map(|x| x.competicao) == competicao
+                })
+        })
+}
+
+#[test]
+fn avisos_ao_vivo_sao_classificados() -> TestResult {
+    let (mut s, _) = em_rodada(42)?;
+    s.match_step(MatchStepUntil::Minutes(5))?;
+    let lado = lado_de(&s)?;
+    let time = &estado(&s)?.times[lado];
+    let clube = time.clube;
+    let ids: Vec<PlayerId> = time
+        .jogadores
+        .iter()
+        .skip(1)
+        .take(3)
+        .map(|j| j.id)
+        .collect();
+    let [a, b, c] = ids[..] else {
+        return Err("sem titulares".into());
+    };
+    let partida = s.dia_aberto().ok_or("sem dia")?.partida;
+    let outro = outro_da_competicao(&s.state.world, partida).ok_or("sem outro jogo")?;
+    assert_eq!(
+        s.state.world.partidas.get(partida)?.fase,
+        None,
+        "amistoso: todos contam"
+    );
+    let fixture = s.state.world.partidas.get(outro)?.clone();
+    let autor = s.state.world.clubes.get(fixture.mandante)?.profissionais[0];
+    let lance = |clube, jogador, partida| Lance {
+        partida,
+        clube,
+        jogador,
+        minuto: 4,
+        acrescimo: 0,
+    };
+    let dia = s.state.world.dia_aberto.as_mut().ok_or("sem dia")?;
+    for jogo in &mut dia.jogos {
+        if jogo.partida == partida {
+            // amarelo para `a`, atendimento de `b` e `c` exausto
+            jogo.eventos
+                .push(GameEventKind::CartaoAmarelo(lance(clube, a, partida)));
+            jogo.eventos
+                .push(GameEventKind::AtendimentoMedico(lance(clube, b, partida)));
+            let e = jogo.estado.as_mut().ok_or("sem estado")?;
+            e.atuacoes
+                .entry(a)
+                .or_insert_with(|| uaifoot_core::Atuacao::nova(a))
+                .amarelos = 1;
+            e.atuacoes
+                .entry(c)
+                .or_insert_with(|| uaifoot_core::Atuacao::nova(c))
+                .minutos = 250;
+        } else if jogo.partida == outro {
+            jogo.eventos.push(GameEventKind::GolMarcado(lance(
+                fixture.mandante,
+                autor,
+                outro,
+            )));
+        }
+    }
+    let live = crate::views::match_live::match_live_dto(Some(&s))?.ok_or("sem rodada")?;
+    let de = |kind: LiveAlertKindDto, id: PlayerId| {
+        live.alerts
+            .iter()
+            .find(|x| x.kind == kind && x.player_id == Some(id.0))
+    };
+    let amarelo = de(LiveAlertKindDto::Booked, a).ok_or("sem amarelo")?;
+    assert!(amarelo.yellows >= Some(1) && amarelo.can_swap);
+    assert!(de(LiveAlertKindDto::Knock, b).is_some(), "lesao leve");
+    let fisico = de(LiveAlertKindDto::Physical, c).ok_or("sem cansaco")?;
+    assert!(fisico.condition.is_some());
+    // o placar e o de logo depois do gol injetado (o ultimo daquele jogo)
+    let gol = live
+        .alerts
+        .iter()
+        .rfind(|x| x.kind == LiveAlertKindDto::OtherGoal && x.player_id == Some(autor.0))
+        .ok_or("sem gol de outro jogo")?;
+    assert!(gol.home_goals >= Some(1) && gol.home_name.is_some());
+    let mut chaves: Vec<_> = live.alerts.iter().map(|x| x.key.clone()).collect();
+    chaves.sort();
+    chaves.dedup();
+    assert_eq!(chaves.len(), live.alerts.len());
+    assert!(live.alerts.windows(2).all(|w| w[0].minute <= w[1].minute));
+    Ok(())
+}
+
+#[test]
+fn previa_tatica_ao_vivo_mostra_a_forca_antes_e_depois() -> TestResult {
+    let (s, _, _) = rolando()?;
+    let hash = s.content_hash()?;
+    let ataque = dto::LiveCommandDto::Postura {
+        posture: dto::PostureDto::TudoAoAtaque,
+    };
+    let previa = crate::views::tactics::live_tactic_preview(&s, &[ataque])?.ok_or("sem previa")?;
+    assert!(previa.attack.after > previa.attack.before, "{previa:?}");
+    assert!(previa.defense.after < previa.defense.before, "{previa:?}");
+    assert_eq!(s.content_hash()?, hash, "so ensaia");
+    Ok(())
+}

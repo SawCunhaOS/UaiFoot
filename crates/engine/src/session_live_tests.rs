@@ -1758,3 +1758,6 @@ fn pre_match_kit_choice_sets_both_kits_and_replays() -> TestResult {
 fn inscritos_do(s: &GameSession, lado: usize) -> Result<ClubId, Box<dyn Error>> {
     Ok(s.dia_aberto().ok_or("sem dia")?.inscritos[lado].clube)
 }
+
+#[path = "session_fila_tests.rs"]
+mod fila;
