@@ -668,8 +668,49 @@ fn uj4_convite_da_selecao_e_dupla_funcao() {
         .expect("convocação")
         .players;
     assert!(!lista.is_empty() && !lista.iter().any(|p| p.0 == fora));
-    // a data FIFA cai no dia de um jogo do clube: na véspera a tela Seleção
-    // mostra o choque
+    // o roteiro: a seleção marca um amistoso no dia do próximo jogo do clube
+    // (antes a jornada esperava a data FIFA cair num jogo do clube, o que
+    // dependia do calendário que o mundo sorteava)
+    ui.roteiro(|w| {
+        let (data, regras) = w
+            .partidas
+            .iter()
+            .filter(|(_, f)| {
+                (f.mandante == clube || f.visitante == clube)
+                    && f.resultado.is_none()
+                    && f.data > w.data
+            })
+            .map(|(_, f)| (f.data, f.regras.clone()))
+            .min()
+            .expect("clube sem próximo jogo");
+        let da = |n| {
+            w.clubes
+                .iter()
+                .find(|(_, c)| c.selecao == Some(n))
+                .map(|(id, _)| id)
+        };
+        let mandante = da(nacao).expect("sem clube da seleção");
+        let visitante = w
+            .selecoes
+            .iter()
+            .filter(|&(n, _)| n != nacao)
+            .find_map(|(n, _)| da(n))
+            .expect("sem adversário");
+        vec![Command::Create {
+            tmp: uaifoot_core::TmpRef(0),
+            entity: uaifoot_core::NewEntity::Fixture(uaifoot_core::Fixture {
+                data,
+                mandante,
+                visitante,
+                tipo: uaifoot_core::TipoPartida::AmistosoSelecao,
+                regras,
+                fase: None,
+                resultado: None,
+                notas: Vec::new(),
+            }),
+        }]
+    });
+    // na véspera a tela Seleção mostra o choque
     ui.ate(200, "choque de agenda", |g| {
         g.career
             .as_ref()
