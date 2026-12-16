@@ -1099,3 +1099,15 @@ fn avanco_no_ritmo_anda_um_dia_por_vez() {
     crate::advance_frame(g, 5.0, Duration::from_secs(5));
     assert_eq!(today(g).days_since(d0), 1);
 }
+
+/// E26: o menu "···" da Tática abre no botão e fecha ao escolher um item.
+#[test]
+fn menu_da_tatica_fecha_ao_escolher() {
+    let mut ui = Ui::new();
+    ui.new_career(12, "Menu");
+    ui.g.handle(Action::Go(Screen::Tactics));
+    ui.g.handle(Action::TacticMenu);
+    assert!(ui.g.tactic_menu);
+    ui.g.handle(Action::Rotation);
+    assert!(!ui.g.tactic_menu);
+}

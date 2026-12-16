@@ -4665,30 +4665,18 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                 Action::AutoLineup,
                 None,
             );
-            button(
-                p,
-                f,
-                Kind::Secondary,
-                tr!("Sugestão de rodízio"),
-                Action::Rotation,
-                None,
-            );
-            button(
-                p,
-                f,
-                Kind::Secondary,
-                tr!("Exportar tática"),
-                Action::ExportTactic,
-                None,
-            );
-            button(
-                p,
-                f,
-                Kind::Secondary,
-                tr!("Importar tática"),
-                Action::ImportTactic,
-                None,
-            );
+            // E26 (tela 08): o que e raro fica no menu "···"
+            p.spawn(Node::default()).with_children(|p| {
+                let kind = if g.tactic_menu {
+                    Kind::ChipOn
+                } else {
+                    Kind::Secondary
+                };
+                button(p, f, kind, "⋯", Action::TacticMenu, None);
+                if g.tactic_menu {
+                    tactic_menu(p, f);
+                }
+            });
         });
     });
     let kit = c
@@ -7707,6 +7695,70 @@ fn coaches(p: P, g: &Game, f: &Fonts) {
                     }
                 });
         }
+    });
+}
+
+/// O menu "···" da Tatica (E26): exportar, importar e o rodizio, abaixo do
+/// botao, alinhado a direita. Esc ou um item fecha.
+fn tactic_menu(p: P, f: &Fonts) {
+    p.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Percent(100.0),
+            right: px(0),
+            width: px(260),
+            margin: UiRect::top(px(6)),
+            padding: UiRect::all(px(6)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(10)),
+            ..col(2)
+        },
+        BackgroundColor(ui::SUBTLE()),
+        BorderColor::all(ui::BORDER()),
+        GlobalZIndex(25),
+        Modal,
+        modal_shadow(),
+    ))
+    .with_children(|p| {
+        let r = Some((KeyCode::KeyR, "R"));
+        for (t, a, k) in [
+            (tr!("Exportar tática"), Action::ExportTactic, None),
+            (tr!("Importar tática"), Action::ImportTactic, None),
+            (tr!("Sugestão de rodízio"), Action::Rotation, r),
+        ] {
+            let mut e = p.spawn((
+                Node {
+                    padding: UiRect::axes(px(12), px(9)),
+                    border_radius: BorderRadius::all(px(6)),
+                    ..spaced(12)
+                },
+                BackgroundColor(Color::NONE),
+                ui::BtnStyle {
+                    idle: Color::NONE,
+                    hover: ui::ELEVATED(),
+                },
+                bevy::picking::hover::Hovered::default(),
+                a,
+            ));
+            if let Some((code, _)) = k {
+                e.insert(crate::Hotkey(code));
+            }
+            e.with_children(|p| {
+                txt(p, &f.regular, 14.0, ui::TEXT(), t);
+                if let Some((_, hint)) = k {
+                    ui::kbd(p, f, hint);
+                }
+            });
+        }
+        // Esc fecha sem escolher
+        p.spawn((
+            Node {
+                display: Display::None,
+                ..default()
+            },
+            crate::Hotkey(KeyCode::Escape),
+            Action::TacticMenu,
+        ));
     });
 }
 
