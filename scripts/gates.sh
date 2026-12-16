@@ -2,9 +2,8 @@
 # Roda os portoes do CI (workspace e game/) com saida resumida e mantem as
 # pastas de build sob controle.
 #
-# Fica de fora o que sai na limpeza final (secao 6 de Docs/pendencias.md):
-# `uaifoot-web` e o `bindings --check` da UI React em app/. O CI ainda os
-# verifica ate essa limpeza.
+# O teste de determinismo no navegador (wasm, game/tests/determinismo_wasm.rs)
+# precisa de navegador e driver: fica no job `wasm` do CI.
 #
 # Exemplos:
 #   ./scripts/gates.sh                 # todos os portoes
@@ -74,8 +73,8 @@ step() {
 
 step "fmt"                cargo fmt --all -- --check
 step "fmt game"           cargo fmt --manifest-path game/Cargo.toml --check
-step "clippy"             cargo clippy --workspace --exclude uaifoot-web --all-targets -- -D warnings
-step "test"               cargo test --workspace --exclude uaifoot-web
+step "clippy"             cargo clippy --workspace --all-targets -- -D warnings
+step "test"               cargo test --workspace
 # no workspace a feature `parallel` do core fica unificada: o ramo sequencial
 # (o do wasm) so e testado com o core sozinho, como no CI
 step "test core seq"      cargo test -p uaifoot-core

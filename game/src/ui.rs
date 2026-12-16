@@ -1,4 +1,4 @@
-//! Tema (os tokens escuros do prototipo em `app/ui`) e os widgets de tela.
+//! Tema (os tokens escuros do prototipo em `Docs/prototipo-telas`) e os widgets de tela.
 
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
