@@ -138,6 +138,8 @@ pub struct SaveSlot {
     pub season: String,
     /// Cores do clube para o escudo; `None` sem clube ou `.meta` antigo.
     pub colors: Option<(String, String)>,
+    /// Versao do formato com que o save foi gravado (`0` = `.meta` antigo).
+    pub format: u64,
     /// Gravado pelo autosave, nao por "Salvar".
     pub auto: bool,
     /// Segundos desde 1970 da ultima gravacao (ordena a lista).
@@ -178,6 +180,7 @@ pub fn list_saves() -> Vec<SaveSlot> {
                         c.get(1)?.as_str()?.to_owned(),
                     ))
                 }),
+                format: meta["format"].as_u64().unwrap_or(0),
                 auto: meta["auto"].as_bool().unwrap_or(false),
                 slot,
                 modified,
