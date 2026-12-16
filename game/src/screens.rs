@@ -21,11 +21,14 @@ use crate::ui::{
 };
 use crate::{Action, Ball, Disc, Field, Game, GoalFlash, Screen, Toast};
 
+mod ao_vivo;
 mod browse;
 mod editor;
 mod gestao;
 mod lineup;
 mod mercado;
+
+pub(crate) use lineup::reason;
 
 /// Arranjo de celular, para os blocos sem `&Game` (linhas de tabela). Espelha
 /// `Game::phone`; quem muda e `fit_ui`.
@@ -2980,6 +2983,7 @@ fn help_overlay(p: P, f: &Fonts) {
                 ("T", tr!("substituir")),
                 ("F", tr!("outras formações")),
                 ("S", tr!("pular para o fim")),
+                ("Tab", tr!("fila de avisos")),
             ];
             let column = |p: P, title: Option<&str>, items: &[(&str, &str)]| {
                 p.spawn(Node {
@@ -5890,33 +5894,11 @@ pub fn follow_ball(g: &mut Game) {
             }
         }
     }
-    // aviso ao vivo (tela 39): cada troca nova do auxiliar vira uma faixa
-    // ambar, uma por vez; as ja mostradas nao voltam
-    if let Some(t) = &m.user_team
-        && g.live.banner.is_none()
-        && let Some(s) = t
-            .suggestions
-            .iter()
-            .find(|s| !g.live.announced.contains(&(s.out, s.inn)))
-    {
-        g.live.announced.push((s.out, s.inn));
-        let name = |id: u32| {
-            t.players
-                .iter()
-                .find(|x| x.player.id == id)
-                .map_or_else(String::new, |x| x.player.name.clone())
-        };
-        let text = trf!(
-            "{}: {} · auxiliar sugere {}",
-            name(s.out),
-            lineup::reason(s),
-            name(s.inn)
-        );
-        g.live.banner = Some((text, ui::WARN(), 6.0));
-    }
+    // G2: os avisos que nao pausam vao para a faixa sob o placar
+    let novos: Vec<MatchEventDto> = new.iter().map(|e| (*e).clone()).collect();
+    crate::ao_vivo::ingest(g, &m, &novos);
     let Some(last) = new.last() else { return };
     g.live.last_seq = Some(last.seq);
-    let user_side = usize::from(!m.user_match.home.is_user);
     for e in &new {
         if let Some(p) = &mut g.live.pitch {
             p.on_event(&e.kind, e.player_id, e.other_id, e.sent_off);
@@ -5932,33 +5914,14 @@ pub fn follow_ball(g: &mut Game) {
         }
         if e.kind == "golMarcado" || e.kind == "golContraMarcado" {
             let side = side_of(&m, e).unwrap_or(0);
-            // G9 "Pausar a partida em": sem a pausa do gol, so a faixa
+            // G9 "Pausar a partida em": sem a pausa do gol, so a faixa (`ingest`)
             if g.prefs.pause_goal {
                 g.live.goal_flash = GOAL_PAUSE;
-            } else if let Some((t, color)) = event_text(e) {
-                g.live.banner = Some((t, color, 2.5));
             }
             g.live.goal_side = side;
             let own = e.kind == "golContraMarcado";
             g.live.goal_by = e.player_name.clone().map(|n| (n, e.minute, own));
             g.live.kickoff = Some((1 - side, 2.6));
-        } else if e.kind == "cartaoVermelho"
-            && side_of(&m, e) == Some(user_side)
-            && g.prefs.pause_red
-        {
-            // expulso do usuario: o jogo para na tela de troca
-            g.live.red = e.player_name.clone();
-            g.live.subs = Some(None);
-            g.live.paused = true;
-            if let Some((t, color)) = event_text(e) {
-                g.live.banner = Some((t, color, 2.5));
-            }
-        } else if matches!(
-            e.kind.as_str(),
-            "cartaoVermelho" | "penaltiMarcado" | "decisaoRevisada" | "jogadorLesionado"
-        ) && let Some((t, color)) = event_text(e)
-        {
-            g.live.banner = Some((t, color, 2.5));
         }
     }
 }
@@ -6251,25 +6214,6 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
                 ));
             }
         });
-        if let Some((t, color, _)) = &g.live.banner {
-            p.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: px(10),
-                    left: Val::Percent(10.0),
-                    width: Val::Percent(80.0),
-                    padding: UiRect::axes(px(14), px(8)),
-                    justify_content: JustifyContent::Center,
-                    border: UiRect::all(px(2)),
-                    border_radius: BorderRadius::all(px(10)),
-                    ..default()
-                },
-                BackgroundColor(ui::BG().with_alpha(0.88)),
-                BorderColor::all(*color),
-                GlobalZIndex(3),
-            ))
-            .with_children(|p| txt(p, &f.bold, 18.0, *color, t.clone()));
-        }
     });
 }
 
@@ -6402,95 +6346,118 @@ fn live(p: P, g: &Game, f: &Fonts) {
     .with_children(|p| {
         live_topbar(p, g, c, f, &m);
         live_tabs(p, g, f, &m);
+        // G2: a faixa de avisos fica sob o placar, na propria linha
+        ao_vivo::strip(p, g, f, &m);
+        // a area do jogo: a gaveta "Editar time" abre aqui dentro, sob o placar
         p.spawn(Node {
             flex_grow: 1.0,
             flex_basis: px(0),
             min_height: px(0),
-            padding: UiRect::new(px(22), px(22), px(16), px(16)),
-            align_items: AlignItems::Stretch,
-            // a coluna rolavel nao pode ditar a altura: o campo fica com a sobra
-            overflow: Overflow::clip(),
-            ..row(18)
+            flex_direction: FlexDirection::Column,
+            ..default()
         })
         .with_children(|p| {
             p.spawn(Node {
                 flex_grow: 1.0,
                 flex_basis: px(0),
                 min_height: px(0),
-                ..col(12)
+                padding: UiRect::new(px(22), px(22), px(16), px(16)),
+                align_items: AlignItems::Stretch,
+                // a coluna rolavel nao pode ditar a altura: o campo fica com a sobra
+                overflow: Overflow::clip(),
+                ..row(18)
             })
             .with_children(|p| {
-                if g.live.all_games {
-                    all_games(p, c, f, &m);
-                } else {
-                    sized_card(
-                        p,
-                        Node {
-                            flex_grow: 1.0,
-                            flex_basis: px(0),
-                            min_height: px(0),
-                            ..card_node()
-                        },
-                    )
-                    .with_children(|p| {
-                        p.spawn(spaced(8)).with_children(|p| {
-                            overline(p, f, tr!("Visualizador 2D"));
-                            let local = c
-                                .home()
-                                .next_match
-                                .and_then(|n| n.stadium)
-                                .unwrap_or_default();
-                            txt(
-                                p,
-                                &f.mono,
-                                12.0,
-                                ui::MUTED(),
-                                format!("{} · {local}", minute_text(&m)),
-                            );
-                        });
-                        pitch(p, f, g, &m);
-                    });
-                }
-                live_controls(p, g, f, &m);
-                // janela estreita: as estatisticas descem para a coluna rolavel
-                if !g.compact {
-                    stat_boxes(p, f, &m);
-                }
-            });
-            p.spawn((
-                Scrollable,
-                Node {
-                    width: px(if g.compact { 300 } else { 380 }),
-                    flex_shrink: 0.0,
+                p.spawn(Node {
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
                     min_height: px(0),
-                    max_height: Val::Percent(100.0),
-                    overflow: Overflow::scroll_y(),
-                    ..col(14)
-                },
-                ScrollPosition(Vec2::new(0.0, g.scroll)),
-            ))
-            .with_children(|p| {
-                if g.compact {
-                    stats(p, f, &m);
-                }
-                ticker_live(p, f, &m, 6);
-                round_scores(p, c, f, &m, 8);
-                live_table(p, c, f);
+                    ..col(12)
+                })
+                .with_children(|p| {
+                    if g.live.all_games {
+                        all_games(p, c, f, &m);
+                    } else {
+                        sized_card(
+                            p,
+                            Node {
+                                flex_grow: 1.0,
+                                flex_basis: px(0),
+                                min_height: px(0),
+                                ..card_node()
+                            },
+                        )
+                        .with_children(|p| {
+                            p.spawn(spaced(8)).with_children(|p| {
+                                overline(p, f, tr!("Visualizador 2D"));
+                                let local = c
+                                    .home()
+                                    .next_match
+                                    .and_then(|n| n.stadium)
+                                    .unwrap_or_default();
+                                txt(
+                                    p,
+                                    &f.mono,
+                                    12.0,
+                                    ui::MUTED(),
+                                    format!("{} · {local}", minute_text(&m)),
+                                );
+                            });
+                            pitch(p, f, g, &m);
+                        });
+                    }
+                    live_controls(p, g, f, &m);
+                    // janela estreita: as estatisticas descem para a coluna rolavel
+                    if !g.compact {
+                        stat_boxes(p, f, &m);
+                    }
+                });
+                p.spawn((
+                    Scrollable,
+                    Node {
+                        width: px(if g.compact { 300 } else { 380 }),
+                        flex_shrink: 0.0,
+                        min_height: px(0),
+                        max_height: Val::Percent(100.0),
+                        overflow: Overflow::scroll_y(),
+                        ..col(14)
+                    },
+                    ScrollPosition(Vec2::new(0.0, g.scroll)),
+                ))
+                .with_children(|p| {
+                    if g.compact {
+                        stats(p, f, &m);
+                    }
+                    ticker_live(p, f, &m, 6);
+                    round_scores(p, c, f, &m, 8);
+                    live_table(p, c, f);
+                });
             });
+            // G3: a gaveta "Editar time" (trocas pedidas, intervalo, "Ver todo o banco")
+            if let (Some(t), Some(out)) = (team, g.live.subs) {
+                let out = out.or(g.live.injury);
+                ao_vivo::drawer(p, g, f, &m, t, out);
+            }
         });
     });
+    ao_vivo::alert_list(p, g, f);
     if g.live.halftime {
         halftime(p, g, f, &m);
     }
-    if g.live.goal_flash > 0.0 {
+    // uma camada modal por vez: com a gaveta aberta o gol fica so na faixa
+    if g.live.goal_flash > 0.0 && g.live.subs.is_none() {
         goal_modal(p, g, c, f, &m);
     }
-    // lesao, expulsao, intervalo ou a troca pedida: a mesma tela com o campo
-    if let Some(t) = team {
+    // as pausas que esperam o tecnico: lesao (34), penalti (35) e expulsao (36)
+    if let Some(t) = team
+        && g.live.subs.is_none()
+    {
         if let Some(player) = g.live.injury {
-            lineup::live_board(p, g, f, t, g.live.subs.flatten().or(Some(player)));
-        } else if let Some(out) = g.live.subs {
-            lineup::live_board(p, g, f, t, out);
+            ao_vivo::injury_modal(p, g, f, &m, t, player);
+        } else if g.live.ext.penalty.is_some() {
+            ao_vivo::penalty_modal(p, g, f, &m, t);
+        } else if g.live.ext.red.is_some() {
+            ao_vivo::red_modal(p, g, f, t);
         }
     }
 }
@@ -6623,7 +6590,7 @@ fn goal_modal(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                         f,
                         Kind::Secondary,
                         tr!("Ajustar tática"),
-                        Action::HoldGoal,
+                        Action::Ao(crate::ao_vivo::Edit::OpenTactic),
                         a,
                     );
                 }
@@ -6771,7 +6738,8 @@ fn live_tabs(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
     ))
     .with_children(|p| {
         let k = |on| if on { Kind::ChipOn } else { Kind::Chip };
-        let tab = Some((KeyCode::Tab, tr!("Tab")));
+        // o Tab do ao vivo e a fila de avisos (tela 43): "todas as partidas"
+        // fica so no clique
         button(
             p,
             f,
@@ -6788,7 +6756,7 @@ fn live_tabs(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
             k(g.live.all_games),
             &t,
             Action::LiveTab(!g.live.all_games),
-            tab,
+            None,
         );
     });
 }
@@ -6869,8 +6837,9 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
         p.spawn(cell(10.0));
         let s = &team.substitutions;
         let t = trf!("Substituição ({}/{})", s.used, s.max);
-        let enabled = team.can_intervene && s.used < s.max;
-        if enabled {
+        // a gaveta abre sempre que a bola rolou: com as trocas esgotadas ela
+        // mostra quem saiu e o motivo; o botao diz o motivo real (bug 2)
+        if team.can_queue {
             button(
                 p,
                 f,
@@ -6880,7 +6849,8 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
                 Some((KeyCode::KeyT, "T")),
             );
         } else {
-            pill(p, f, t, ui::MUTED());
+            let why = crate::ao_vivo::motivo_sem_troca(team).unwrap_or_default();
+            ui::button_off(p, f, Kind::Secondary, &t, Some("T"), &why, "");
         }
     });
 }

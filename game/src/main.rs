@@ -11,6 +11,7 @@
 // os macros `tr!`, `trf!` e `k!` valem para os modulos abaixo
 #[macro_use]
 mod i18n;
+mod ao_vivo;
 mod audio;
 mod career;
 mod editor;
@@ -157,6 +158,8 @@ pub enum Action {
     LiveTaker(u32),
     OpenSubs,
     PickOut(u32),
+    /// G2/G3: fila de trocas, gaveta, faixa de avisos e pausas do ao vivo.
+    Ao(ao_vivo::Edit),
     WizAttr(usize, i8),
     WizPast(Option<NivelPassado>),
     /// Assistente: posição do passado, formação, pretensões e seleção-alvo.
@@ -513,17 +516,13 @@ pub struct LiveState {
     pub goal_side: usize,
     /// Quem marcou o ultimo gol, o minuto e se foi contra (modal da tela 33).
     pub goal_by: Option<(String, Option<u8>, bool)>,
-    /// Nome do expulso do usuario: a tela de troca abre para reorganizar.
-    pub red: Option<String>,
-    /// Faixa de um lance relevante (FR-49): texto, cor e segundos restantes.
-    pub banner: Option<(String, Color, f32)>,
     pub transition: Option<AdvanceTransitionDto>,
     /// B7: as formacoes alem das tres a vista estao abertas.
     pub more_formations: bool,
     /// FR-55: a ultima fase vista da partida, para os apitos.
     pub phase: Option<uaifoot_engine::dto::MatchPhaseDto>,
-    /// As sugestoes do auxiliar (sai, entra) ja mostradas na faixa.
-    pub announced: Vec<(u32, u32)>,
+    /// G2/G3: gaveta, faixa de avisos e as pausas de penalti e expulsao.
+    pub ext: ao_vivo::Estado,
 }
 
 impl LiveState {
@@ -1125,6 +1124,7 @@ impl Game {
                 #[cfg(target_arch = "wasm32")]
                 web::recarregar();
             }
+            Action::Ao(e) => ao_vivo::act(self, e),
             Action::Dismiss => {
                 if self.advancing.take().is_some() {
                     self.auto = false;
@@ -1825,7 +1825,9 @@ impl Game {
                 } else {
                     Some(None)
                 };
-                self.live.red = None;
+                // a gaveta abre nas trocas; o rascunho de tatica nao aplicado se perde
+                self.live.ext.tab = 0;
+                self.live.ext.draft = None;
                 // "Substituir" do modal do gol: o modal da lugar a troca
                 self.live.goal_flash = 0.0;
                 if !self.live.halftime {
@@ -2446,9 +2448,14 @@ fn play_live(time: Res<Time>, mut game: ResMut<Game>) {
         return;
     }
     let g = &mut *game;
+    // a faixa de avisos e a pausa curta do penalti correm mesmo com o jogo parado
+    if ao_vivo::tick(g, time.delta_secs()) {
+        ao_vivo::kick(g);
+        return;
+    }
     let l = &mut g.live;
     // a comemoracao do gol segura o relogio (FR-49)
-    if l.paused || l.halftime || l.injury.is_some() || l.goal_flash > 0.0 {
+    if l.paused || l.halftime || l.injury.is_some() || l.goal_flash > 0.0 || l.ext.holds() {
         return;
     }
     l.acc += time.delta_secs();
@@ -2461,6 +2468,9 @@ fn play_live(time: Res<Time>, mut game: ResMut<Game>) {
 
 /// Um minuto da partida ao vivo e o que ele pede a tela.
 fn live_minute(g: &mut Game) {
+    // o passo decide o penalti pendente (com o batedor da ordem, se ninguem
+    // escolheu outro): o modal da pausa curta sai junto
+    g.live.ext.penalty = None;
     let Some(c) = g.career.as_mut() else { return };
     let result = c.play_minute();
     match result {
@@ -2469,6 +2479,13 @@ fn live_minute(g: &mut Game) {
                 Live::Played => {}
                 Live::HalfTime => g.live.halftime = true,
                 Live::Injury { player } => g.live.injury = Some(player),
+                Live::Penalty { player } => {
+                    g.live.ext.penalty = Some(ao_vivo::Penalty {
+                        pick: player,
+                        left: ao_vivo::PENALTY_SECS,
+                        hold: false,
+                    });
+                }
                 Live::Finished => {
                     g.live.transition = transition;
                     g.go(Screen::PostMatch);
@@ -2611,13 +2628,6 @@ fn animate(
         let y = -8.0 + since * (30.0 + (k * 13.0) % 25.0) - (k * 7.0) % 30.0;
         n.left = Val::Percent(x);
         n.top = Val::Percent(y);
-    }
-    if let Some((_, _, left)) = &mut l.banner {
-        *left -= dt;
-        if *left <= 0.0 {
-            l.banner = None;
-            g.dirty = true;
-        }
     }
     let reduce = g.prefs.reduce_motion;
     let l = &mut g.live;

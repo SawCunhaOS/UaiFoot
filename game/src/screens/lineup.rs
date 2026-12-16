@@ -3,13 +3,13 @@
 
 use bevy::prelude::*;
 use uaifoot_engine::dto::{
-    BlockReasonDto, LiveTeamDto, PositionClassDto, ProblemDto, ProblemReasonDto, SeverityDto,
-    SuggestionDto, SuggestionReasonDto, TacticsPlayerDto,
+    BlockReasonDto, PositionClassDto, ProblemDto, ProblemReasonDto, SeverityDto, SuggestionDto,
+    SuggestionReasonDto, TacticsPlayerDto,
 };
 
-use super::{P, card_node, cell, overlay, pill, sized_card, spaced, tone};
-use crate::ui::{self, Fonts, Kind, body, button, col, heading, label, overline, row, txt};
-use crate::{Action, Game};
+use super::{P, card_node, sized_card, spaced};
+use crate::Action;
+use crate::ui::{self, Fonts, Kind, button, col, label, overline, row, txt};
 
 /// O que a camisa mostra alem do numero e do nome: funcoes, cartao, lesao,
 /// encaixe e uma linha de nota.
@@ -401,6 +401,10 @@ fn token(
             ..default()
         },
         act,
+        // a caixa tem 92 px e, no campo estreito (gaveta ao vivo), cobre a
+        // camisa do vizinho: so o que se ve recebe o clique, que sobe ate
+        // aqui (bug 5 de 16/12)
+        bevy::picking::Pickable::IGNORE,
     ))
     .with_children(|p| {
         if picked {
@@ -460,11 +464,14 @@ fn token(
             };
             // a etiqueta abraca o nome (ate 80 px, como no prototipo): no
             // campo estreito dois vizinhos nao se cobrem
-            p.spawn(Node {
-                width: px(TOKEN_W),
-                justify_content: JustifyContent::Center,
-                ..abs(0.0, y)
-            })
+            p.spawn((
+                Node {
+                    width: px(TOKEN_W),
+                    justify_content: JustifyContent::Center,
+                    ..abs(0.0, y)
+                },
+                bevy::picking::Pickable::IGNORE,
+            ))
             .with_children(|p| {
                 p.spawn((
                     Node {
@@ -487,14 +494,17 @@ fn token(
             y += 20.0;
         }
         // encaixe e nota, centrados abaixo do nome
-        p.spawn(Node {
-            position_type: PositionType::Absolute,
-            left: px(0),
-            top: px(y),
-            width: px(TOKEN_W),
-            align_items: AlignItems::Center,
-            ..col(2)
-        })
+        p.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                top: px(y),
+                width: px(TOKEN_W),
+                align_items: AlignItems::Center,
+                ..col(2)
+            },
+            bevy::picking::Pickable::IGNORE,
+        ))
         .with_children(|p| {
             if let Some((class, loss)) = m.fit {
                 fit_badge(p, f, class, loss);
@@ -553,56 +563,6 @@ fn token(
     });
 }
 
-/// Uma linha de reserva: posicao, nome, condicao e, se houver, a dica do
-/// auxiliar ("Auxiliar:").
-pub fn bench_row(
-    p: P,
-    f: &Fonts,
-    pl: &TacticsPlayerDto,
-    picked: bool,
-    right: String,
-    star: Option<String>,
-    act: Action,
-) {
-    let bg = if picked {
-        ui::WARN().with_alpha(0.18)
-    } else if star.is_some() {
-        ui::ACCENT().with_alpha(0.10)
-    } else {
-        Color::NONE
-    };
-    p.spawn((
-        Node {
-            padding: UiRect::axes(px(6), px(3)),
-            border_radius: BorderRadius::all(px(8)),
-            ..col(1)
-        },
-        BackgroundColor(bg),
-        ui::BtnStyle {
-            idle: bg,
-            hover: ui::ELEVATED(),
-        },
-        bevy::picking::hover::Hovered::default(),
-        act,
-    ))
-    .with_children(|p| {
-        p.spawn(spaced(8)).with_children(|p| {
-            p.spawn(row(8)).with_children(|p| {
-                p.spawn(cell(40.0))
-                    .with_children(|p| pill(p, f, crate::i18n::td(&pl.pos), ui::MUTED()));
-                txt(p, &f.regular, 15.0, ui::TEXT(), pl.name.clone());
-                if pl.block.is_some() {
-                    txt(p, &f.bold, 11.0, ui::DANGER(), tr!("indisponível"));
-                }
-            });
-            txt(p, &f.mono, 12.0, tone(pl.condition), right);
-        });
-        if let Some(s) = star {
-            txt(p, &f.bold, 12.0, ui::ACCENT(), trf!("Auxiliar: {}", s));
-        }
-    });
-}
-
 /// O card "Auxiliar sugere": uma troca por linha, cada uma um clique.
 pub fn suggestion_card(
     p: P,
@@ -638,184 +598,5 @@ pub fn suggestion_card(
                 button(p, f, Kind::Chip, tr!("Trocar"), act(s), None);
             });
         }
-    });
-}
-
-/// A tela de substituicao ao vivo, no intervalo, na lesao e na expulsao:
-/// o campo com os titulares, os reservas ao lado e as dicas do auxiliar.
-pub fn live_board(p: P, g: &Game, f: &Fonts, team: &LiveTeamDto, out: Option<u32>) {
-    let kit = g
-        .career
-        .as_ref()
-        .and_then(|c| c.my_club().map(|id| ui::hex(&c.club_colors(id.0).0)))
-        .unwrap_or(ui::ACCENT());
-    let on: Vec<_> = team
-        .players
-        .iter()
-        .filter(|x| x.player.slot.is_some())
-        .collect();
-    let bench: Vec<_> = team
-        .players
-        .iter()
-        .filter(|x| x.player.slot.is_none())
-        .collect();
-    let starters: Vec<_> = on.iter().map(|x| &x.player).collect();
-    let yellow = |id: u32| {
-        team.players
-            .iter()
-            .any(|x| x.player.id == id && x.yellow_cards > 0)
-    };
-    let name = |id: u32| {
-        team.players
-            .iter()
-            .find(|x| x.player.id == id)
-            .map_or_else(String::new, |x| x.player.name.clone())
-    };
-    let s = &team.substitutions;
-    let can = team.can_intervene && s.can_substitute && s.used < s.max;
-    let injured = g.live.injury;
-    // o motor ja calcula as trocas e o melhor reserva de cada vaga
-    let sugs: &[SuggestionDto] = if can { &team.suggestions } else { &[] };
-    let best = out.and_then(|o| on.iter().find(|x| x.player.id == o)?.best_reserve);
-    let blocked = |inn: u32| {
-        out.and_then(|o| {
-            team.blocked_swaps
-                .iter()
-                .find(|b| b.out == o && b.inn == inn)
-        })
-    };
-    overlay(p).insert(GlobalZIndex(8)).with_children(|p| {
-        sized_card(
-            p,
-            Node {
-                width: px(980),
-                max_width: Val::Percent(96.0),
-                max_height: Val::Percent(94.0),
-                overflow: Overflow::scroll_y(),
-                ..card_node()
-            },
-        )
-        .insert(Action::Noop)
-        .with_children(|p| {
-            p.spawn(spaced(10)).with_children(|p| {
-                p.spawn(col(2)).with_children(|p| {
-                    let title = if injured.is_some() {
-                        trf!("Lesão: {} sentiu", name(injured.unwrap_or_default()))
-                    } else if let Some(r) = &g.live.red {
-                        trf!("{} expulso: reorganize o time", r)
-                    } else {
-                        tr!("Substituições").into()
-                    };
-                    heading(p, f, title);
-                    let hint = match out {
-                        Some(o) => trf!("Sai {}. Clique no reserva que entra.", name(o)),
-                        None => tr!("Clique em quem sai no campo e depois no reserva.").into(),
-                    };
-                    label(p, f, hint);
-                });
-                pill(
-                    p,
-                    f,
-                    trf!("Trocas {}/{}", s.used, s.max),
-                    if can { ui::ACCENT() } else { ui::DANGER() },
-                );
-            });
-            if let Some(i) = team.injury.as_ref().filter(|_| injured.is_some()) {
-                body(
-                    p,
-                    f,
-                    trf!(
-                        "Fica fora cerca de {} dia(s). Em campo, rende {}% menos.",
-                        i.days,
-                        i.sacrifice_loss_percent
-                    ),
-                );
-            }
-            p.spawn(Node {
-                align_items: AlignItems::Start,
-                ..row(16)
-            })
-            .with_children(|p| {
-                pitch(
-                    p,
-                    f,
-                    &starters,
-                    &team.grid,
-                    kit,
-                    // o campo pequeno da troca: nomes so no escolhido
-                    // (`37-ao-vivo-substituicao`)
-                    Look {
-                        names: false,
-                        ..Look::for_height(400.0)
-                    },
-                    out,
-                    &|id| Action::PickOut(id),
-                    &|pl| {
-                        let cond = pl.condition;
-                        let note = if sugs.iter().any(|s| s.out == pl.id) {
-                            (trf!("{}% · trocar?", cond), ui::WARN())
-                        } else {
-                            (format!("{cond}%"), tone(cond))
-                        };
-                        Mark {
-                            yellow: yellow(pl.id),
-                            note: Some(note),
-                            fit: fit_of(pl, &[]),
-                            ..default()
-                        }
-                    },
-                );
-                p.spawn(Node {
-                    width: px(340),
-                    flex_shrink: 0.0,
-                    ..col(4)
-                })
-                .with_children(|p| {
-                    overline(p, f, tr!("Reservas"));
-                    for pl in &bench {
-                        let id = pl.player.id;
-                        let trava = blocked(id);
-                        let star = if let Some(b) = trava {
-                            Some(problem_text(&b.problem, &name))
-                        } else if best == Some(id) {
-                            Some(tr!("melhor opção para a vaga").to_owned())
-                        } else {
-                            sugs.iter()
-                                .find(|s| s.inn == id)
-                                .map(|s| trf!("no lugar de {}: {}", name(s.out), reason(s)))
-                        };
-                        // troca travada (goleiro na linha, linha no gol): sem clique
-                        let act = match out {
-                            Some(o) if can && pl.player.block.is_none() && trava.is_none() => {
-                                Action::Sub(o, id)
-                            }
-                            _ => Action::Noop,
-                        };
-                        let right = format!("{}% · {}", pl.player.condition, pl.strength);
-                        bench_row(p, f, &pl.player, false, right, star, act);
-                    }
-                });
-            });
-            if can {
-                suggestion_card(p, f, sugs, &name, &|s| Action::Sub(s.out, s.inn));
-            } else {
-                label(p, f, tr!("Sem trocas disponíveis agora."));
-            }
-            p.spawn(Node {
-                justify_content: JustifyContent::End,
-                ..row(10)
-            })
-            .with_children(|p| match injured {
-                Some(pl) => {
-                    let x = Some((KeyCode::KeyX, "X"));
-                    let t = tr!("Seguir no sacrifício");
-                    button(p, f, Kind::Secondary, t, Action::PlayHurt(pl), x);
-                }
-                None => {
-                    let esc = Some((KeyCode::Escape, tr!("Esc")));
-                    button(p, f, Kind::Primary, tr!("Fechar"), Action::OpenSubs, esc);
-                }
-            });
-        });
     });
 }

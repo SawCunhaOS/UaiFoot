@@ -64,7 +64,13 @@ pub enum Stop {
 pub enum Live {
     Played,
     HalfTime,
-    Injury { player: u32 },
+    Injury {
+        player: u32,
+    },
+    /// K2: penalti a favor; nada andou e o jogo espera o batedor.
+    Penalty {
+        player: u32,
+    },
     Finished,
 }
 
@@ -1816,6 +1822,9 @@ impl Career {
                 (Live::Injury { player: player_id }, None)
             }
             MatchStepOutcomeDto::DayClosed(d) => (Live::Finished, d.transition),
+            MatchStepOutcomeDto::Penalty { player_id } => {
+                (Live::Penalty { player: player_id }, None)
+            }
         })
     }
 
@@ -1865,7 +1874,7 @@ impl Career {
             .map(|p| p.player.pos.clone())?;
         team.players
             .iter()
-            .filter(|p| p.player.slot.is_none() && p.player.block.is_none())
+            .filter(|p| p.player.slot.is_none() && p.player.block.is_none() && p.left.is_none())
             .max_by_key(|p| (p.player.pos == pos, p.strength, p.player.condition))
             .map(|p| p.player.id)
     }
@@ -1937,7 +1946,7 @@ mod tests {
                                 _ => c.play_hurt(player)?,
                             },
                             Live::Finished => break,
-                            Live::Played => {}
+                            Live::Penalty { .. } | Live::Played => {}
                         }
                     }
                     matches += 1;

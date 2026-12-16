@@ -435,7 +435,7 @@ fn session_live_match_injury_pauses_and_takes_the_answer() -> TestResult {
             ao_vivo(&mut s, outro),
             Err(crate::EngineError::Core(
                 uaifoot_core::CoreError::AcaoInvalida {
-                    motivo: "avance o minuto antes de nova intervencao"
+                    motivo: "a lesao ja foi respondida: o jogo segue no proximo minuto"
                 }
             ))
         ),
@@ -1088,7 +1088,15 @@ fn match_live_view_projects_stats_and_parallel_scores() -> TestResult {
     );
     assert!(pre.user_match.home.is_user != pre.user_match.away.is_user);
 
-    s.match_step(MatchStepUntil::Minutes(30))?;
+    // um penalti a favor pausa o salto (K2): o passo seguinte cobra com o
+    // batedor da ordem e o salto continua ate o minuto 30
+    for _ in 0..5 {
+        let falta = 30 - ao_vivo_view(&s)?.user_match.minute;
+        if falta == 0 {
+            break;
+        }
+        s.match_step(MatchStepUntil::Minutes(u16::from(falta)))?;
+    }
     let hash = s.content_hash()?;
     let meio = ao_vivo_view(&s)?;
     assert_eq!(meio, ao_vivo_view(&s)?);
@@ -1290,7 +1298,10 @@ fn session_live_team_view_follows_the_hosts_interventions() -> TestResult {
     );
     let chave = slot.cell.map(|c| (c.col, c.row));
     assert_eq!(celulas(&depois).get(&chave), Some(&entra));
-    assert!(depois.players.iter().all(|p| p.player.id != sai));
+    // quem saiu fica na lista, sem vaga e marcado como substituido
+    assert!(depois.players.iter().any(|p| p.player.id == sai
+        && p.player.slot.is_none()
+        && p.left == Some(dto::LiveLeftDto::SubbedOff)));
 
     // a formacao nova move quem esta em campo
     let nova = depois
@@ -1758,3 +1769,6 @@ fn pre_match_kit_choice_sets_both_kits_and_replays() -> TestResult {
 fn inscritos_do(s: &GameSession, lado: usize) -> Result<ClubId, Box<dyn Error>> {
     Ok(s.dia_aberto().ok_or("sem dia")?.inscritos[lado].clube)
 }
+
+#[path = "session_fila_tests.rs"]
+mod fila;

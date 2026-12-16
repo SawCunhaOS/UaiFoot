@@ -497,16 +497,21 @@ fn uj2_uma_semana_com_jogo_ao_vivo() {
             if ui.has(|a| matches!(a, Action::Sub(o, _) if *o == hurt)) {
                 click!(ui, Action::Sub(o, _) if *o == hurt);
             } else {
+                // sem troca: "Ver todo o banco" e "Seguir no sacrificio"
+                click!(ui, Action::PickOut(p) if *p == hurt);
                 click!(ui, Action::PlayHurt(p) if *p == hurt);
             }
+        } else if ui.g.live.ext.red.is_some() {
+            click!(ui, Action::Ao(crate::ao_vivo::Edit::RedLater));
         } else if ui.g.live.halftime {
             if !talked {
                 click!(ui, Action::Talk(_));
                 talked = true;
-                // a troca no intervalo: quem sai, depois quem entra
+                // a troca no intervalo: quem sai, depois quem entra (vai
+                // para a fila e entra no apito do 2o tempo)
                 click!(ui, Action::OpenSubs);
                 click!(ui, Action::PickOut(_));
-                click!(ui, Action::Sub(..));
+                click!(ui, Action::Ao(crate::ao_vivo::Edit::Enqueue(..)));
                 subbed = true;
                 click!(ui, Action::OpenSubs);
             }
@@ -903,14 +908,18 @@ fn regra_dos_dois_cliques() {
             click!(ui, Action::TogglePause);
         }
         if let Some(hurt) = ui.g.live.injury {
+            click!(ui, Action::PickOut(p) if *p == hurt);
             click!(ui, Action::PlayHurt(p) if *p == hurt);
+        }
+        if ui.g.live.ext.red.is_some() {
+            click!(ui, Action::Ao(crate::ao_vivo::Edit::RedLater));
         }
         ui.frame();
     }
     assert_eq!(ui.g.screen, Screen::Live);
     click!(ui, Action::OpenSubs);
     assert!(
-        ui.has(|a| matches!(a, Action::Sub(..))),
+        ui.has(|a| matches!(a, Action::Ao(crate::ao_vivo::Edit::Enqueue(..)))),
         "substituir a mais de 2 cliques da partida: {:?}",
         ui.career()
             .live()

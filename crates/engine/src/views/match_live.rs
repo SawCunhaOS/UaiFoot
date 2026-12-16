@@ -9,19 +9,20 @@ use uaifoot_core::tactics::posicao_na_grade;
 use uaifoot_core::{
     ClubId, CoreError, DiaAberto, Escalacao, GameEventKind, Gravidade, Impedimento, JogoAoVivo,
     Lance, MatchId, MatchPhase, MotivoProblema, PlayCall, PlayerId, PlayerMatchRating,
-    RatingBreakdownItem, RatingItemKind, SACRIFICIO_PERDA_BPS, ShootoutKickOutcome, SimState, Team,
-    Urgencia, World, autoescalar, camisas_do_clube, cor_da_camisa, forca_efetiva_posicao,
-    impedimento, melhor_para, perda_bps, pode_substituir, sugestoes_ao_vivo, validar_escalacao,
-    validar_troca,
+    RatingBreakdownItem, RatingItemKind, Reorganizacao, SACRIFICIO_PERDA_BPS, ShootoutKickOutcome,
+    SimState, Team, Urgencia, World, autoescalar, bola_parada, camisas_do_clube, cor_da_camisa,
+    forca_efetiva_posicao, impedimento, melhor_para, perda_bps, pode_substituir,
+    reorganizar_na_expulsao, sugestoes_ao_vivo, validar_escalacao, validar_troca,
 };
 
 use crate::dto::{
     ClubFormSummaryDto, FormOutcomeDto, FormResultDto, GridCellDto, HalfTimeDto, LineupIssueDto,
-    LiveIncidentDto, LiveInjuryDto, LiveMatchSummaryDto, LivePlayerDto, LiveSideDto,
-    LiveSubstitutionsDto, LiveSwapBlockDto, LiveTeamDto, MatchEventDto, MatchKitDto, MatchLiveDto,
-    MatchPhaseDto, MatchStatsDto, MatchTeamStatsDto, PreMatchClubDto, PreMatchDto,
-    PreMatchPlayerDto, TacticsPlayerDto, TacticsSlotDto, TalkReactionDto, VarCallDto, VarReviewDto,
-    format_date,
+    LiveAlertDto, LiveAlertKindDto, LiveIncidentDto, LiveInjuryDto, LiveLeftDto,
+    LiveMatchSummaryDto, LivePenaltyDto, LivePenaltyTakerDto, LivePlayerDto, LiveQueuedSubDto,
+    LiveSentOffDto, LiveSideDto, LiveSubstitutionsDto, LiveSwapBlockDto, LiveTeamDto,
+    MatchEventDto, MatchKitDto, MatchLiveDto, MatchPhaseDto, MatchStatsDto, MatchTeamStatsDto,
+    PreMatchClubDto, PreMatchDto, PreMatchPlayerDto, ReorganizeKindDto, ReorganizeOptionDto,
+    TacticsPlayerDto, TacticsSlotDto, TalkReactionDto, VarCallDto, VarReviewDto, format_date,
 };
 use crate::views::competitions::nome_clube;
 use crate::views::home::{club_dto, contrato_de_clube};
@@ -411,6 +412,11 @@ pub fn match_live_dto(session: Option<&GameSession>) -> Result<Option<MatchLiveD
         user_team,
         home_kit: camisa(world, dia, 0),
         away_kit: camisa(world, dia, 1),
+        alerts: if started && !finished {
+            avisos(state, dia)
+        } else {
+            Vec::new()
+        },
     }))
 }
 
@@ -552,6 +558,38 @@ fn time_do_usuario(state: &SimState, dia: &DiaAberto) -> Result<Option<LiveTeamD
             playing_hurt: j.no_sacrificio,
             fits: Vec::new(),
             best_reserve: melhor(j.posicao),
+            left: None,
+        });
+    }
+    // quem ja saiu (expulso, lesionado, substituido) continua na lista do
+    // time: o expulso nao pode sumir da tela
+    let presentes: BTreeSet<PlayerId> = time
+        .jogadores
+        .iter()
+        .map(|j| j.id)
+        .chain(time.fora.iter().map(|f| f.0.id))
+        .collect();
+    for a in estado.atuacoes.values() {
+        if a.clube != time.clube || presentes.contains(&a.jogador) {
+            continue;
+        }
+        let left = if a.vermelho {
+            LiveLeftDto::SentOff
+        } else if a.lesao_dias > 0 {
+            LiveLeftDto::Injured
+        } else {
+            LiveLeftDto::SubbedOff
+        };
+        players.push(LivePlayerDto {
+            player: base(a.jogador, None)?,
+            strength: a.forca,
+            goals: a.gols,
+            yellow_cards: a.amarelos,
+            in_treatment: false,
+            playing_hurt: false,
+            fits: Vec::new(),
+            best_reserve: None,
+            left: Some(left),
         });
     }
     let em_campo: BTreeSet<Position> = time.jogadores.iter().map(|j| j.posicao).collect();
@@ -578,6 +616,7 @@ fn time_do_usuario(state: &SimState, dia: &DiaAberto) -> Result<Option<LiveTeamD
                 playing_hurt: false,
                 fits,
                 best_reserve: None,
+                left: None,
             },
         ));
     }
@@ -644,6 +683,7 @@ fn time_do_usuario(state: &SimState, dia: &DiaAberto) -> Result<Option<LiveTeamD
         },
         can_intervene: dia.passos > 0
             && usuario.pendente.is_none()
+            && usuario.penalti.is_none()
             && usuario.decisoes.is_empty()
             && estado.fase != MatchPhase::PenaltyShootout,
         injury,
@@ -658,7 +698,289 @@ fn time_do_usuario(state: &SimState, dia: &DiaAberto) -> Result<Option<LiveTeamD
             .map(sugestao_dto)
             .collect(),
         blocked_swaps: trocas_travadas(world, estado, lado),
+        queue: usuario
+            .fila
+            .iter()
+            .map(|&(sai, entra)| LiveQueuedSubDto {
+                out_id: sai.0,
+                out_name: nome_jogador(world, sai),
+                in_id: entra.0,
+                in_name: nome_jogador(world, entra),
+                in_pos: posicao_de(world, entra),
+            })
+            .collect(),
+        dead_ball: bola_parada(estado),
+        penalty: usuario
+            .penalti
+            .map(|batedor| penalti(world, estado, lado, batedor)),
+        sent_off: expulsao(world, state.opcoes_fixas.seed, jogo, estado, lado),
+        styles: escalacao.map_or_else(Vec::new, |e| e.styles.iter().map(|&s| s.into()).collect()),
+        can_queue: dia.passos > 0
+            && usuario.pendente.is_none()
+            && !matches!(
+                estado.fase,
+                MatchPhase::PenaltyShootout | MatchPhase::Encerrada
+            ),
     }))
+}
+
+/// A posicao natural de `id`, em codigo (`MC`, `ZAG`, ...).
+fn posicao_de(world: &World, id: PlayerId) -> String {
+    world
+        .jogadores
+        .get(id)
+        .map(|p| codigo(posicao_principal(world, p)))
+        .unwrap_or_default()
+}
+
+/// K2: o penalti a favor do `lado`: `batedor` (o da ordem) e, depois, os
+/// outros da ordem em campo e os melhores finalizadores, tres ao todo.
+fn penalti(
+    world: &World,
+    estado: &uaifoot_core::MatchState,
+    lado: usize,
+    batedor: PlayerId,
+) -> LivePenaltyDto {
+    let time = &estado.times[lado];
+    let ordem = &time.tatica.penaltis;
+    let mut outros: Vec<_> = time
+        .jogadores
+        .iter()
+        .filter(|j| j.id != batedor && j.posicao != Position::Gol)
+        .collect();
+    outros.sort_by_key(|j| {
+        (
+            ordem
+                .iter()
+                .position(|&id| id == j.id)
+                .unwrap_or(usize::MAX),
+            std::cmp::Reverse(j.finalizacao),
+            j.id,
+        )
+    });
+    let takers = std::iter::once(batedor)
+        .chain(outros.into_iter().map(|j| j.id))
+        .take(3)
+        .map(|id| LivePenaltyTakerDto {
+            player_id: id.0,
+            name: nome_jogador(world, id),
+            pos: posicao_de(world, id),
+            order: ordem
+                .iter()
+                .position(|&o| o == id)
+                .and_then(|i| u8::try_from(i + 1).ok()),
+        })
+        .collect();
+    let goleiro = estado
+        .times
+        .get(1 - lado)
+        .and_then(|t| t.jogadores.iter().find(|j| j.posicao == Position::Gol));
+    LivePenaltyDto {
+        minute: estado.relogio().0,
+        taker_id: batedor.0,
+        takers,
+        keeper_name: goleiro.map_or_else(String::new, |g| nome_jogador(world, g.id)),
+    }
+}
+
+/// K2: a ultima expulsao do `lado` e as opcoes de reorganizacao de agora.
+fn expulsao(
+    world: &World,
+    seed: u64,
+    jogo: &JogoAoVivo,
+    estado: &uaifoot_core::MatchState,
+    lado: usize,
+) -> Option<LiveSentOffDto> {
+    let clube = estado.times.get(lado)?.clube;
+    let (seq, lance) = (0u32..)
+        .zip(&jogo.eventos)
+        .filter_map(|(seq, ev)| match ev {
+            GameEventKind::CartaoVermelho(l) if l.clube == clube => Some((seq, *l)),
+            _ => None,
+        })
+        .last()?;
+    let pos = estado
+        .atuacoes
+        .get(&lance.jogador)
+        .map_or_else(String::new, |a| codigo(a.posicao));
+    let nome = |id: PlayerId| Some(nome_jogador(world, id));
+    let options = reorganizar_na_expulsao(world, seed, estado, lado, lance.jogador)
+        .into_iter()
+        .map(|o| {
+            let (kind, troca) = match o.reorganizacao {
+                Reorganizacao::Manter => (ReorganizeKindDto::Keep, None),
+                Reorganizacao::Recompor { sai, entra } => {
+                    (ReorganizeKindDto::Recompose, Some((sai, entra)))
+                }
+                Reorganizacao::Atacar => (ReorganizeKindDto::Attack, None),
+            };
+            let em_campo = |id: PlayerId| {
+                estado.times[lado]
+                    .jogadores
+                    .iter()
+                    .find(|j| j.id == id)
+                    .map(|j| codigo(j.posicao))
+            };
+            ReorganizeOptionDto {
+                kind,
+                out_id: troca.map(|t| t.0.0),
+                out_name: troca.and_then(|t| nome(t.0)),
+                out_pos: troca.and_then(|t| em_campo(t.0)),
+                in_id: troca.map(|t| t.1.0),
+                in_name: troca.and_then(|t| nome(t.1)),
+                in_pos: troca.map(|t| posicao_de(world, t.1)),
+                suggested: o.sugerida,
+            }
+        })
+        .collect();
+    Some(LiveSentOffDto {
+        seq,
+        player_id: lance.jogador.0,
+        player_name: nome_jogador(world, lance.jogador),
+        pos,
+        minute: lance.minuto,
+        options,
+    })
+}
+
+/// V2 (A3): os avisos do ao vivo que nao pausam, classificados: titular
+/// cansado (abaixo da condicao de rodizio das regras da partida), titular
+/// com amarelo no jogo, lesao leve (atendido em campo) e gol em outro jogo da
+/// mesma competicao (num amistoso, de qualquer jogo do dia). Do mais antigo ao mais novo; a UI mostra cada chave uma
+/// vez.
+pub(crate) fn avisos(state: &SimState, dia: &DiaAberto) -> Vec<LiveAlertDto> {
+    let world = &state.world;
+    let (Some(estado), Some(lado)) = (dia.do_usuario(), lado_do_usuario(dia)) else {
+        return Vec::new();
+    };
+    let Some(jogo) = dia.jogos.iter().find(|j| j.partida == dia.partida) else {
+        return Vec::new();
+    };
+    let Ok(fixture) = world.partidas.get(dia.partida) else {
+        return Vec::new();
+    };
+    if estado.fase == MatchPhase::Encerrada {
+        return Vec::new();
+    }
+    let time = &estado.times[lado];
+    let em_campo = |id: PlayerId| time.jogadores.iter().any(|j| j.id == id);
+    let pode = pode_substituir(estado, time);
+    let vazio = |kind, key: String, minute| LiveAlertDto {
+        kind,
+        key,
+        minute,
+        player_id: None,
+        player_name: None,
+        pos: None,
+        condition: None,
+        yellows: None,
+        suspended_next: false,
+        home_name: None,
+        away_name: None,
+        home_goals: None,
+        away_goals: None,
+        can_swap: false,
+    };
+    let do_usuario = |kind, key, minute, id: PlayerId| LiveAlertDto {
+        player_id: Some(id.0),
+        player_name: Some(nome_jogador(world, id)),
+        pos: time
+            .jogadores
+            .iter()
+            .chain(time.fora.iter().map(|f| &f.0))
+            .find(|j| j.id == id)
+            .map(|j| codigo(j.posicao)),
+        can_swap: pode && em_campo(id),
+        ..vazio(kind, key, minute)
+    };
+    let mut out = Vec::new();
+    for (seq, ev) in (0u32..).zip(&jogo.eventos) {
+        match *ev {
+            GameEventKind::CartaoAmarelo(l) if l.clube == time.clube && em_campo(l.jogador) => {
+                let antes = world
+                    .jogadores
+                    .get(l.jogador)
+                    .map_or(0, |p| p.estado.amarelos);
+                let no_jogo = estado.atuacoes.get(&l.jogador).map_or(0, |a| a.amarelos);
+                let yellows = antes.saturating_add(no_jogo);
+                out.push(LiveAlertDto {
+                    yellows: Some(yellows),
+                    suspended_next: yellows >= estado.leis.amarelos_suspensao,
+                    ..do_usuario(
+                        LiveAlertKindDto::Booked,
+                        format!("amarelo:{}", l.jogador.0),
+                        l.minuto,
+                        l.jogador,
+                    )
+                });
+            }
+            GameEventKind::AtendimentoMedico(l) if l.clube == time.clube => {
+                out.push(do_usuario(
+                    LiveAlertKindDto::Knock,
+                    format!("leve:{seq}"),
+                    l.minuto,
+                    l.jogador,
+                ));
+            }
+            _ => {}
+        }
+    }
+    // o cansaco e de agora: entra com o minuto de agora
+    let agora = estado.relogio().0;
+    let limite = world
+        .conjunto(&fixture.regras)
+        .map_or(0, |r| r.tatica.condicao_rodizio);
+    for j in &time.jogadores {
+        let cond = estado.condicao_em_jogo(world, j.id);
+        if cond < limite {
+            out.push(LiveAlertDto {
+                condition: Some(cond),
+                ..do_usuario(
+                    LiveAlertKindDto::Physical,
+                    format!("fisico:{}", j.id.0),
+                    agora,
+                    j.id,
+                )
+            });
+        }
+    }
+    let competicao = fixture.fase.map(|f| f.competicao);
+    for outro in &dia.jogos {
+        let mesma = world
+            .partidas
+            .get(outro.partida)
+            .ok()
+            .filter(|f| competicao.is_none() || f.fase.map(|x| x.competicao) == competicao);
+        let Some(f) = mesma.filter(|_| outro.partida != dia.partida) else {
+            continue;
+        };
+        let mut placar = [0u8; 2];
+        for (i, ev) in outro.eventos.iter().enumerate() {
+            let (l, contra) = match *ev {
+                GameEventKind::GolMarcado(l) => (l, false),
+                GameEventKind::GolContraMarcado(l) => (l, true),
+                _ => continue,
+            };
+            // o gol contra vale para o adversario do clube do lance
+            let casa = (l.clube == f.mandante) != contra;
+            placar[usize::from(!casa)] = placar[usize::from(!casa)].saturating_add(1);
+            out.push(LiveAlertDto {
+                player_id: Some(l.jogador.0),
+                player_name: Some(nome_jogador(world, l.jogador)),
+                home_name: Some(nome_clube(world, f.mandante)),
+                away_name: Some(nome_clube(world, f.visitante)),
+                home_goals: Some(placar[0]),
+                away_goals: Some(placar[1]),
+                ..vazio(
+                    LiveAlertKindDto::OtherGoal,
+                    format!("gol:{}:{i}", outro.partida.0),
+                    l.minuto,
+                )
+            });
+        }
+    }
+    out.sort_by_key(|a| a.minute);
+    out
 }
 
 /// As trocas (quem sai, quem entra) que o motor recusaria agora por uma regra

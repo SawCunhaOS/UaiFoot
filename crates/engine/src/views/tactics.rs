@@ -12,16 +12,17 @@ use uaifoot_core::{
 };
 
 use crate::dto::{
-    BlockReasonDto, FamiliarityDto, GridCellDto, LineupSwapDto, MarkTargetDto, PositionClassDto,
-    ProblemDto, ProblemReasonDto, SeverityDto, StanceDto, SuggestionDto, SuggestionReasonDto,
+    BlockReasonDto, FamiliarityDto, GridCellDto, LineupSwapDto, LiveCommandDto,
+    LiveTacticPreviewDto, MarkTargetDto, PositionClassDto, ProblemDto, ProblemReasonDto,
+    SeverityDto, StanceDto, StrengthChangeDto, SuggestionDto, SuggestionReasonDto,
     TacticsBoardView, TacticsPanelDto, TacticsPlayerDto, TacticsSlotDto, TacticsStarterDto,
-    TeamStrengthDto,
+    TeamStrengthDto, comando_no_dia,
 };
 use crate::views::home::{contrato_de_clube, proxima_partida};
 use crate::views::squad::posicao_principal;
 use crate::{
-    ClubId, EngineError, Escalacao, Familiarity, FormationId, GridSlotAssignment, PlayerId,
-    Position, Rodizio,
+    ClubId, EngineError, Escalacao, Familiarity, FormationId, GameSession, GridSlotAssignment,
+    PlayerId, Position, Rodizio,
 };
 
 /// O estado tatico de um clube sob um conjunto de regras.
@@ -425,6 +426,50 @@ fn painel(
         rotation_preview,
         rotation_threshold: limite,
     })
+}
+
+/// V7 (B8): a previa "O que muda" de `mudancas` ao vivo (formacao, postura,
+/// estilos), ensaiadas na ordem numa copia do dia aberto: a forca de ataque,
+/// meio e defesa do time do usuario antes e depois, pelas mesmas contas do
+/// jogo (com o encaixe contra o adversario). `None` sem partida aberta; o
+/// erro e o mesmo que o comando daria.
+// ponytail: sem desgaste; o motor nao liga a tatica ao cansaco
+pub fn live_tactic_preview(
+    session: &GameSession,
+    mudancas: &[LiveCommandDto],
+) -> Result<Option<LiveTacticPreviewDto>, EngineError> {
+    let Some(dia) = session.dia_aberto() else {
+        return Ok(None);
+    };
+    let state = session.sim_state();
+    let seed = state.opcoes_fixas.seed;
+    let mut ensaio = dia.clone();
+    for mudanca in mudancas {
+        let comando = comando_no_dia(Some(&ensaio), mudanca.clone())?;
+        ensaio = ensaio.intervir(&state.world, seed, &comando)?;
+    }
+    let setores = |d: &uaifoot_core::DiaAberto| {
+        let estado = d.do_usuario()?;
+        let time = estado.times.get(estado.usuario.as_ref()?.lado)?;
+        let nota = |bps: u32| {
+            u8::try_from(bps.saturating_add(50) / 100)
+                .unwrap_or(100)
+                .min(100)
+        };
+        Some([nota(time.ataque), nota(time.meio), nota(time.defesa)])
+    };
+    let (Some(antes), Some(depois)) = (setores(dia), setores(&ensaio)) else {
+        return Ok(None);
+    };
+    let par = |i: usize| StrengthChangeDto {
+        before: antes[i],
+        after: depois[i],
+    };
+    Ok(Some(LiveTacticPreviewDto {
+        attack: par(0),
+        midfield: par(1),
+        defense: par(2),
+    }))
 }
 
 #[cfg(test)]

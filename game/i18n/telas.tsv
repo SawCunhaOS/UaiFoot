@@ -511,7 +511,6 @@ Sem partida aberta.	No open match.	Sin partido abierto.
 Visualizador 2D	2D viewer	Visor 2D
 Continuar	Continue	Continuar
 Pausar	Pause	Pausar
-Tab	Tab	Tab
 Campo 2D (Minha partida)	2D pitch (My match)	Campo 2D (Mi partido)
 Todas as partidas simultâneas ({} jogos)	All simultaneous matches ({} matches)	Todos los partidos simultáneos ({} partidos)
 POSTURA:	STANCE:	POSTURA:
@@ -619,7 +618,6 @@ Escalação inválida	Invalid line-up	Alineación no válida
 {} no gol com goleiro disponível	{} in goal while a goalkeeper is available	{} en la portería con un portero disponible
 {} improvisado no gol: não há goleiro (−{}%)	{} filling in as goalkeeper: no keeper left (−{}%)	{} improvisado en la portería: no hay portero (−{}%)
 {} fora de posição em {} (−{}%)	{} out of position at {} (−{}%)	{} fuera de posición en {} (−{}%)
-{}: {} · auxiliar sugere {}	{}: {} · assistant suggests {}	{}: {} · el ayudante sugiere {}
 AVANÇANDO	ADVANCING	AVANZANDO
 AVANÇO PARADO	ADVANCE STOPPED	AVANCE DETENIDO
 Domingo	Sunday	Domingo
@@ -669,3 +667,108 @@ C em casa	H home	L local
 F fora	A away	V visitante
 sigla do adversário · nome inteiro na dica	opponent initials · full name on hover	sigla del rival · nombre completo en la pista
 {} técnicos · filtre ou ordene para ver todos	{} coaches · filter or sort to see all	{} técnicos · filtra u ordena para ver todos
+# ao vivo: fila de trocas, gaveta, faixa de avisos e pausas (G2/G3)
+Ver opções	See options	Ver opciones
+Fila de avisos · Tab abre	Alert queue · Tab opens	Cola de avisos · Tab abre
+Jogo pausado	Match paused	Partido en pausa
+o jogo espera a sua decisão	the match waits for your call	el partido espera tu decisión
+Quem entra?	Who comes on?	¿Quién entra?
+mesma posição · entra no lugar direto	same position · straight swap	misma posición · entra directo
+Entrar	Bring on	Entrar
+Decidir depois (fica com 10)	Decide later (play with 10)	Decidir después (queda con 10)
+Ver todo o banco	See the whole bench	Ver todo el banquillo
+Manter a formação	Keep the formation	Mantener la formación
+Recompor o gol	Fill the goal	Recomponer el arco
+Recompor a defesa	Rebuild the defence	Recomponer la defensa
+Ir para o ataque	Go on the attack	Ir al ataque
+Postura ofensiva, sem troca	Attacking posture, no substitution	Postura ofensiva, sin cambio
+Como reorganizar? · teclas 1 2 3	How to reorganise? · keys 1 2 3	¿Cómo reorganizar? · teclas 1 2 3
+sugerido	suggested	sugerido
+Decidir depois	Decide later	Decidir después
+Abrir tática	Open tactics	Abrir táctica
+Aplicar	Apply	Aplicar
+esperando: cobre quando quiser	waiting: take it when you want	esperando: patea cuando quieras
+Quem bate? · teclas 1 2 3	Who takes it? · keys 1 2 3	¿Quién patea? · teclas 1 2 3
+fora da ordem	not in the order	fuera del orden
+Cobrar	Take it	Patear
+EDITAR TIME · JOGO PAUSADO	EDIT TEAM · MATCH PAUSED	EDITAR EQUIPO · PARTIDO EN PAUSA
+Fechar e voltar ao jogo	Close and back to the match	Cerrar y volver al partido
+Clique em quem sai no campo ou na lista. Clicar em quem entra põe a troca na fila.	Click who goes off on the pitch or in the list. Clicking who comes on queues the substitution.	Haz clic en quien sale en el campo o en la lista. Hacer clic en quien entra pone el cambio en la cola.
+Sai	Off	Sale
+Cond.	Cond.	Cond.
+Encaixe · For.	Fit · Str.	Encaje · Fue.
+Natural	Natural	Natural
+AUXILIAR SUGERE	ASSISTANT SUGGESTS	EL AYUDANTE SUGIERE
+Entra	On	Entra
+Vai para a fila: entra na próxima bola parada	Goes to the queue: comes on at the next stoppage	Va a la cola: entra en la próxima pelota parada
+Trocas	Substitutions	Cambios
+contando as da fila	counting the queued ones	contando los de la cola
+o intervalo conta	half-time counts	el descanso cuenta
+o intervalo não conta	half-time does not count	el descanso no cuenta
+Janelas	Windows	Ventanas
+Esc fecha e mantém a fila. Sem botão de confirmar.	Esc closes and keeps the queue. No confirm button.	Esc cierra y mantiene la cola. Sin botón de confirmar.
+Fila de trocas	Substitution queue	Cola de cambios
+a bola está parada: entram no próximo lance	the ball is dead: they come on at the next play	la pelota está parada: entran en la próxima jugada
+entram na próxima bola parada	they come on at the next stoppage	entran en la próxima pelota parada
+muda já, sem gastar janela	changes now, no window used	cambia ya, sin gastar ventana
+O que muda	What changes	Qué cambia
+Nada mudou ainda: escolha formação, postura ou estilo.	Nothing changed yet: pick a formation, posture or style.	Nada cambió aún: elige formación, postura o estilo.
+Ataque	Attack	Ataque
+Meio	Midfield	Medio
+Defesa	Defence	Defensa
+Voltar ao que estava	Back to what it was	Volver a lo que estaba
+Nada a aplicar	Nothing to apply	Nada que aplicar
++{} na fila · some em {} s	+{} queued · hides in {} s	+{} en la cola · se va en {} s
+some em {} s	hides in {} s	se va en {} s
+LESÃO · {}'	INJURY · {}'	LESIÓN · {}'
+{} não pode continuar	{} cannot go on	{} no puede seguir
+previsão: {} dia(s) fora	expected: {} day(s) out	previsión: {} día(s) fuera
+Trocas: {} de {} · janelas: {} de {}	Substitutions: {} of {} · windows: {} of {}	Cambios: {} de {} · ventanas: {} de {}
+perde {}% na vaga	loses {}% in the slot	pierde {}% en el puesto
+cond. {}%	cond. {}%	cond. {}%
+{} em campo, ninguém muda	{} on the pitch, nobody moves	{} en el campo, nadie cambia
+Sai {}, entra {} · vai para a fila	{} off, {} on · goes to the queue	Sale {}, entra {} · va a la cola
+EXPULSÃO · {}'	RED CARD · {}'	EXPULSIÓN · {}'
+{} ({}) expulso	{} ({}) sent off	{} ({}) expulsado
+o time fica com {} em campo	the team is down to {}	el equipo queda con {} en el campo
+PÊNALTI · {}'	PENALTY · {}'	PENAL · {}'
+bate o 1º da ordem em {} s	the first in the order takes it in {} s	patea el 1º del orden en {} s
+{}º da ordem	{} in the order	{}º del orden
+Goleiro deles: {}	Their keeper: {}	Su arquero: {}
+Quem sai: {} ({}, cond. {}%). A coluna Encaixe diz quanto cada reserva perde na vaga dele.	Going off: {} ({}, cond. {}%). The Fit column shows how much each sub loses in his slot.	Sale: {} ({}, cond. {}%). La columna Encaje dice cuánto pierde cada suplente en su puesto.
+Entra no {}	Comes on at {}	Entra en {}
+Troca travada: {}	Substitution locked: {}	Cambio bloqueado: {}
+atual {}	current {}	actual {}
+fila de avisos	alert queue	cola de avisos
+FÍSICO	PHYSICAL	FÍSICO
+rende menos e corre risco de lesão	plays worse and risks injury	rinde menos y arriesga lesión
+AMARELO	YELLOW	AMARILLA
+fora do próximo jogo	out of the next match	fuera del próximo partido
+pendurado: o segundo expulsa	on a booking: a second one sends him off	al límite: la segunda lo expulsa
+LESÃO LEVE	KNOCK	LESIÓN LEVE
+pode seguir	can carry on	puede seguir
+AUXILIAR	ASSISTANT	AYUDANTE
+VAR	VAR	VAR
+EXPULSÃO	RED CARD	EXPULSIÓN
+Troca na fila: entra na próxima bola parada.	Substitution queued: comes on at the next stoppage.	Cambio en la cola: entra en la próxima pelota parada.
+Troca tirada da fila.	Substitution removed from the queue.	Cambio quitado de la cola.
+Tática aplicada.	Tactic applied.	Táctica aplicada.
+Ele sai e o time fica com um a menos.	He goes off and the team is a man down.	Sale y el equipo queda con uno menos.
+{} cansado · condição {}%	{} tired · condition {}%	{} cansado · condición {}%
+{} · {}º amarelo	{} · yellow no. {}	{} · {}ª amarilla
+{} sentiu	{} took a knock	{} sintió un golpe
+Outro jogo: {} {} × {} {}	Other match: {} {} × {} {}	Otro partido: {} {} × {} {}
+Auxiliar: entra {}	Assistant: bring on {}	Ayudante: entra {}
+VAR revisou o lance de {}	VAR reviewed {}'s play	El VAR revisó la jugada de {}
+Gol de {} ({})	Goal by {} ({})	Gol de {} ({})
+Funções	Roles	Funciones
+Capitão e cobradores mudam na Tática, antes do jogo	Captain and takers change in Tactics, before the match	Capitán y lanzadores cambian en la Táctica, antes del partido
+expulso	sent off	expulsado
+lesionado	injured	lesionado
+substituído	subbed off	sustituido
+■ cartão vermelho	■ red card	■ tarjeta roja
+A bola ainda não rolou ou há uma lesão a responder	The ball has not rolled yet or there is an injury to answer	El balón aún no rodó o hay una lesión por responder
+As {} trocas já foram usadas (contando a fila)	All {} substitutions are used (counting the queue)	Los {} cambios ya se usaron (contando la cola)
+As {} paradas para trocar já foram usadas; só no intervalo ou na prorrogação	All {} substitution windows are used; only at half-time or in extra time	Las {} ventanas de cambio ya se usaron; solo en el descanso o en la prórroga
+Posições trocadas.	Positions swapped.	Posiciones cambiadas.
+Ou clique em outro titular no campo: os dois trocam de vaga, sem gastar troca.	Or click another starter on the pitch: the two swap places, no substitution used.	O haz clic en otro titular en el campo: los dos cambian de puesto, sin gastar cambio.

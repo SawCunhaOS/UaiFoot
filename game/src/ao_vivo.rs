@@ -1,0 +1,628 @@
+//! O ao vivo que nao e o campo: a fila de trocas e a gaveta "Editar time"
+//! (G3, telas 37, 38 e 49), a faixa de avisos sob o placar (G2, telas 39,
+//! 39b e 75b) e as pausas que esperam o tecnico: lesao (34), penalti a favor
+//! (35) e expulsao (36). O desenho fica em `screens/ao_vivo.rs`.
+
+use bevy::prelude::*;
+use uaifoot_engine::dto::{
+    LiveAlertDto, LiveAlertKindDto, LiveCommandDto, LiveSubstitutionsDto, LiveTeamDto,
+    MatchLiveDto, PlayStyleDto, PostureDto, ReorganizeKindDto, SuggestionReasonDto, UserCommandDto,
+};
+
+use crate::career::Shown;
+use crate::{Action, Game, ui};
+
+/// Segundos que cada aviso fica na faixa (decisao 3 de 16/12/2026).
+pub const ALERT_SECS: f32 = 6.0;
+/// Segundos da pausa curta do penalti a favor (tela 35).
+pub const PENALTY_SECS: f32 = 5.0;
+
+/// O que o tecnico faz na gaveta, na faixa e nas pausas.
+#[derive(Clone, Debug)]
+pub enum Edit {
+    /// Poe a troca (sai, entra) na fila; entra na proxima bola parada.
+    Enqueue(u32, u32),
+    /// Tira da fila a troca de quem sai.
+    Unqueue(u32),
+    /// Dois titulares trocam de vaga (no campo da gaveta, um clique em cada);
+    /// nao gasta troca nem janela.
+    Swap(u32, u32),
+    /// Aba da gaveta: 0 Substituicoes, 1 Tatica.
+    Tab(u8),
+    DraftFormation(String),
+    DraftPosture(PostureDto),
+    DraftStyle(PlayStyleDto),
+    /// Aplica o rascunho da aba Tatica.
+    ApplyDraft,
+    /// Volta o rascunho ao que esta em campo.
+    ResetDraft,
+    /// Fecha o aviso da faixa.
+    AlertClose,
+    /// Abre ou fecha a fila de avisos (Tab).
+    AlertList,
+    /// "Trocar" do aviso: abre a gaveta com quem sai escolhido.
+    AlertSwap(u32),
+    PenaltyPick(u32),
+    /// "Esperar": a contagem do penalti para.
+    PenaltyHold,
+    /// "Cobrar": vale o batedor marcado e o jogo segue.
+    PenaltyKick,
+    RedPick(usize),
+    RedApply,
+    /// "Decidir depois": fecha a expulsao e o jogo segue como esta.
+    RedLater,
+    /// "Abrir tatica" da expulsao e "Ajustar tatica" do gol: a gaveta abre
+    /// na aba Tatica, com o jogo parado.
+    OpenTactic,
+    /// "Decidir depois (fica com 10)" da lesao: sai sem reposicao.
+    InjuryLater(u32),
+}
+
+/// Um aviso na faixa: a etiqueta da classe, a cor, o texto e, se houver, o
+/// titular que "Trocar" tira (com o reserva do auxiliar).
+#[derive(Clone, Debug)]
+pub struct Alert {
+    pub tag: &'static str,
+    pub color: Color,
+    pub title: String,
+    pub detail: String,
+    pub swap: Option<(u32, Option<u32>)>,
+}
+
+/// A tatica em rascunho na aba Tatica: formacao, postura e estilos.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Draft {
+    pub formation: String,
+    pub posture: PostureDto,
+    pub styles: Vec<PlayStyleDto>,
+}
+
+/// O penalti a favor esperando o batedor.
+#[derive(Clone, Copy, Debug)]
+pub struct Penalty {
+    pub pick: u32,
+    pub left: f32,
+    pub hold: bool,
+}
+
+/// O estado da tela que vive so no host.
+#[derive(Default)]
+pub struct Estado {
+    pub tab: u8,
+    pub draft: Option<Draft>,
+    /// A fila de avisos; o primeiro esta na faixa.
+    pub alerts: Vec<Alert>,
+    pub alert_left: f32,
+    /// As chaves ja enfileiradas: cada aviso aparece uma vez.
+    pub seen: Vec<String>,
+    /// A fila de avisos aberta (Tab).
+    pub list: bool,
+    pub penalty: Option<Penalty>,
+    /// A expulsao aberta no modal: o `seq` do lance e a opcao marcada.
+    pub red: Option<(u32, usize)>,
+}
+
+impl Estado {
+    /// O jogo espera uma decisao num modal desta tela.
+    pub fn holds(&self) -> bool {
+        self.penalty.is_some() || self.red.is_some()
+    }
+
+    fn push(&mut self, key: String, a: Alert) {
+        if self.seen.contains(&key) {
+            return;
+        }
+        self.seen.push(key);
+        if self.alerts.is_empty() {
+            self.alert_left = ALERT_SECS;
+        }
+        self.alerts.push(a);
+    }
+}
+
+/// O texto de um aviso do motor (a frase e da UI, AD-6).
+fn alert_of(a: &LiveAlertDto) -> Alert {
+    let name = a.player_name.clone().unwrap_or_default();
+    let who = match &a.pos {
+        Some(pos) => format!("{name} ({})", crate::i18n::td(pos)),
+        None => name,
+    };
+    let swap = a
+        .can_swap
+        .then(|| a.player_id.map(|id| (id, None)))
+        .flatten();
+    match a.kind {
+        LiveAlertKindDto::Physical => Alert {
+            tag: tr!("FÍSICO"),
+            color: ui::WARN(),
+            title: trf!("{} cansado · condição {}%", who, a.condition.unwrap_or(0)),
+            detail: tr!("rende menos e corre risco de lesão").into(),
+            swap,
+        },
+        LiveAlertKindDto::Booked => Alert {
+            tag: tr!("AMARELO"),
+            color: ui::WARN(),
+            title: trf!("{} · {}º amarelo", who, a.yellows.unwrap_or(1)),
+            detail: if a.suspended_next {
+                tr!("fora do próximo jogo").into()
+            } else {
+                tr!("pendurado: o segundo expulsa").into()
+            },
+            swap,
+        },
+        LiveAlertKindDto::Knock => Alert {
+            tag: tr!("LESÃO LEVE"),
+            color: ui::DANGER(),
+            title: trf!("{} sentiu", who),
+            detail: tr!("pode seguir").into(),
+            swap,
+        },
+        LiveAlertKindDto::OtherGoal => Alert {
+            tag: tr!("GOL"),
+            color: ui::INFO(),
+            title: trf!(
+                "Outro jogo: {} {} × {} {}",
+                a.home_name.clone().unwrap_or_default(),
+                a.home_goals.unwrap_or(0),
+                a.away_goals.unwrap_or(0),
+                a.away_name.clone().unwrap_or_default()
+            ),
+            detail: format!("{}'", a.minute),
+            swap: None,
+        },
+    }
+}
+
+/// Passa a faixa e as pausas o que a rodada trouxe de novo: os avisos do
+/// motor, as trocas novas do auxiliar, as decisoes do VAR, o gol sem pausa e
+/// a expulsao do usuario (que abre o modal, se "Pausar a partida em" pede).
+pub fn ingest(g: &mut Game, m: &MatchLiveDto, new: &[uaifoot_engine::dto::MatchEventDto]) {
+    // a sugestao do auxiliar vem antes e cobre o aviso do mesmo atleta
+    // (tela 39b: o "Trocar" ja monta a troca)
+    if let Some(t) = &m.user_team {
+        let name = |id: u32| {
+            t.players
+                .iter()
+                .find(|x| x.player.id == id)
+                .map_or_else(String::new, |x| x.player.name.clone())
+        };
+        for s in &t.suggestions {
+            let (tag, color) = match s.reason {
+                SuggestionReasonDto::Tired { .. } => (tr!("FÍSICO"), ui::WARN()),
+                SuggestionReasonDto::Booked => (tr!("AMARELO"), ui::WARN()),
+                _ => (tr!("AUXILIAR"), ui::ACCENT()),
+            };
+            let a = Alert {
+                tag,
+                color,
+                title: format!("{}: {}", name(s.out), crate::screens::reason(s)),
+                detail: trf!("Auxiliar: entra {}", name(s.inn)),
+                swap: Some((s.out, Some(s.inn))),
+            };
+            g.live.ext.push(format!("sug:{}:{}", s.out, s.inn), a);
+            for k in ["fisico", "amarelo"] {
+                g.live.ext.seen.push(format!("{k}:{}", s.out));
+            }
+        }
+    }
+    for a in &m.alerts {
+        g.live.ext.push(a.key.clone(), alert_of(a));
+    }
+    let user_side = usize::from(!m.user_match.home.is_user);
+    let user_club = if user_side == 0 {
+        &m.user_match.home.club.name
+    } else {
+        &m.user_match.away.club.name
+    };
+    for e in new {
+        let who = e.player_name.clone().unwrap_or_default();
+        match e.kind.as_str() {
+            "decisaoRevisada" => {
+                let a = Alert {
+                    tag: tr!("VAR"),
+                    color: ui::INFO(),
+                    title: trf!("VAR revisou o lance de {}", who),
+                    detail: e.minute.map(|x| format!("{x}'")).unwrap_or_default(),
+                    swap: None,
+                };
+                g.live.ext.push(format!("var:{}", e.seq), a);
+            }
+            "golMarcado" | "golContraMarcado" if !g.prefs.pause_goal => {
+                let a = Alert {
+                    tag: tr!("GOL"),
+                    color: ui::ACCENT(),
+                    title: trf!(
+                        "Gol de {} ({})",
+                        who,
+                        e.club_name.clone().unwrap_or_default()
+                    ),
+                    detail: e.minute.map(|x| format!("{x}'")).unwrap_or_default(),
+                    swap: None,
+                };
+                g.live.ext.push(format!("gol:{}", e.seq), a);
+            }
+            "cartaoVermelho" => {
+                // a expulsao vai sempre para a faixa, dos dois lados: o
+                // expulso nao some sem aviso (bug 3 de 16/12)
+                let club = e.club_name.clone().unwrap_or_default();
+                let a = Alert {
+                    tag: tr!("EXPULSÃO"),
+                    color: ui::DANGER(),
+                    title: trf!("{} ({}) expulso", who, club),
+                    detail: e.minute.map(|x| format!("{x}'")).unwrap_or_default(),
+                    swap: None,
+                };
+                g.live.ext.push(format!("red:{}", e.seq), a);
+                let open = m
+                    .user_team
+                    .as_ref()
+                    .and_then(|t| t.sent_off.as_ref())
+                    .filter(|s| s.seq == e.seq);
+                if e.club_name.as_ref() == Some(user_club)
+                    && g.prefs.pause_red
+                    && let Some(s) = open
+                {
+                    let pick = s.options.iter().position(|o| o.suggested).unwrap_or(0);
+                    g.live.ext.red = Some((s.seq, pick));
+                    g.live.paused = true;
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// O relogio da faixa e da pausa curta do penalti. Devolve `true` quando a
+/// contagem do penalti acabou e o lance deve ser cobrado.
+pub fn tick(g: &mut Game, dt: f32) -> bool {
+    let e = &mut g.live.ext;
+    if !e.list && !e.alerts.is_empty() {
+        e.alert_left -= dt;
+        if e.alert_left <= 0.0 {
+            e.alerts.remove(0);
+            e.alert_left = ALERT_SECS;
+            g.dirty = true;
+        }
+    }
+    if let Some(p) = &mut e.penalty
+        && !p.hold
+    {
+        let antes = p.left.ceil();
+        p.left -= dt;
+        if p.left.ceil() != antes {
+            g.dirty = true;
+        }
+        return p.left <= 0.0;
+    }
+    false
+}
+
+/// Por que nao cabe mais troca agora, com o motivo real (bug 2 de 16/12: a
+/// tela dizia so "sem trocas ou paradas" e mostrava "3/5" com as 3 janelas
+/// gastas). `None`: cabe.
+pub fn motivo_sem_troca(t: &LiveTeamDto) -> Option<String> {
+    motivo(t.can_queue, &t.substitutions, t.queue.len())
+}
+
+fn motivo(can_queue: bool, s: &LiveSubstitutionsDto, fila: usize) -> Option<String> {
+    if !can_queue {
+        return Some(tr!("A bola ainda não rolou ou há uma lesão a responder").into());
+    }
+    if usize::from(s.used) + fila >= usize::from(s.max) {
+        return Some(trf!(
+            "As {} trocas já foram usadas (contando a fila)",
+            s.max
+        ));
+    }
+    // a fila entra numa janela so; com ela cheia, a janela ja esta contada
+    if fila == 0 && !s.free_window && s.windows_used >= s.windows_max {
+        return Some(trf!(
+            "As {} paradas para trocar já foram usadas; só no intervalo ou na prorrogação",
+            s.windows_max
+        ));
+    }
+    None
+}
+
+fn live_cmd(g: &mut Game, command: LiveCommandDto, ok: &str) -> bool {
+    let Some(c) = &mut g.career else { return false };
+    // a recusa do motor vira o motivo real, com os numeros desta partida
+    let motivo = c
+        .live()
+        .shown()
+        .flatten()
+        .and_then(|m| m.user_team)
+        .and_then(|t| motivo_sem_troca(&t));
+    let r = c.command(UserCommandDto::AoVivo { command }).map_err(|e| {
+        if e.starts_with("substituicao.limite_atingido") {
+            motivo.clone().unwrap_or(e)
+        } else {
+            e
+        }
+    });
+    let feito = r.is_ok();
+    g.done(r, ok);
+    feito
+}
+
+/// O rascunho da aba Tatica a partir do que esta em campo.
+pub fn draft_now(g: &Game) -> Option<Draft> {
+    let m = g.career.as_ref()?.live().shown().flatten()?;
+    let t = m.user_team?;
+    Some(Draft {
+        formation: t.formation_id,
+        posture: t.posture,
+        styles: t.styles,
+    })
+}
+
+/// Os comandos que levam o que esta em campo ao `draft`.
+pub fn draft_changes(now: &Draft, draft: &Draft) -> Vec<LiveCommandDto> {
+    let mut out = Vec::new();
+    if draft.formation != now.formation {
+        out.push(LiveCommandDto::Formacao {
+            formation_id: draft.formation.clone(),
+        });
+    }
+    if draft.posture != now.posture {
+        out.push(LiveCommandDto::Postura {
+            posture: draft.posture,
+        });
+    }
+    if draft.styles != now.styles {
+        out.push(LiveCommandDto::Estilos {
+            styles: draft.styles.clone(),
+        });
+    }
+    out
+}
+
+/// Executa uma acao desta tela.
+pub fn act(g: &mut Game, e: Edit) {
+    match e {
+        Edit::Enqueue(out_id, in_id) => {
+            let command = LiveCommandDto::EnfileirarTroca { out_id, in_id };
+            if live_cmd(
+                g,
+                command,
+                tr!("Troca na fila: entra na próxima bola parada."),
+            ) {
+                // a gaveta fica aberta para a proxima troca
+                if g.live.subs.is_some() {
+                    g.live.subs = Some(None);
+                }
+                g.toast_action = Some((tr!("Desfazer"), Action::Ao(Edit::Unqueue(out_id))));
+            }
+        }
+        Edit::Swap(a_id, b_id) => {
+            let command = LiveCommandDto::TrocarPosicoes { a_id, b_id };
+            if live_cmd(g, command, tr!("Posições trocadas.")) && g.live.subs.is_some() {
+                g.live.subs = Some(None);
+            }
+        }
+        Edit::Unqueue(out_id) => {
+            let command = LiveCommandDto::DesfazerTroca { out_id };
+            live_cmd(g, command, tr!("Troca tirada da fila."));
+        }
+        Edit::Tab(t) => {
+            g.live.ext.tab = t;
+            if t == 1 && g.live.ext.draft.is_none() {
+                g.live.ext.draft = draft_now(g);
+            }
+        }
+        Edit::DraftFormation(f) => edit_draft(g, |d| d.formation = f),
+        Edit::DraftPosture(p) => edit_draft(g, |d| d.posture = p),
+        Edit::DraftStyle(s) => edit_draft(g, |d| {
+            if let Some(i) = d.styles.iter().position(|x| *x == s) {
+                d.styles.remove(i);
+            } else {
+                d.styles.push(s);
+            }
+        }),
+        Edit::ApplyDraft => {
+            let (Some(now), Some(draft)) = (draft_now(g), g.live.ext.draft.clone()) else {
+                return;
+            };
+            let mut ok = true;
+            for c in draft_changes(&now, &draft) {
+                ok &= live_cmd(g, c, tr!("Tática aplicada."));
+                if !ok {
+                    break;
+                }
+            }
+            if ok {
+                g.live.ext.draft = None;
+            }
+        }
+        Edit::ResetDraft => g.live.ext.draft = draft_now(g),
+        Edit::AlertClose => {
+            if !g.live.ext.alerts.is_empty() {
+                g.live.ext.alerts.remove(0);
+                g.live.ext.alert_left = ALERT_SECS;
+            }
+        }
+        Edit::AlertList => g.live.ext.list = !g.live.ext.list,
+        Edit::AlertSwap(out) => {
+            g.live.ext.list = false;
+            g.live.ext.tab = 0;
+            g.live.subs = Some(Some(out));
+            g.live.paused = true;
+        }
+        Edit::PenaltyPick(id) => {
+            if let Some(p) = &mut g.live.ext.penalty {
+                p.pick = id;
+            }
+        }
+        Edit::PenaltyHold => {
+            if let Some(p) = &mut g.live.ext.penalty {
+                p.hold = true;
+            }
+        }
+        Edit::PenaltyKick => kick(g),
+        Edit::RedPick(i) => {
+            if let Some((_, pick)) = &mut g.live.ext.red {
+                *pick = i;
+            }
+        }
+        Edit::RedApply => red_apply(g),
+        Edit::RedLater => {
+            g.live.ext.red = None;
+            g.live.paused = false;
+        }
+        Edit::OpenTactic => {
+            g.live.ext.red = None;
+            g.live.goal_flash = 0.0;
+            g.live.ext.tab = 1;
+            g.live.ext.draft = draft_now(g);
+            g.live.subs = Some(None);
+            g.live.paused = true;
+        }
+        Edit::InjuryLater(player_id) => {
+            let command = LiveCommandDto::SairSemReposicao { player_id };
+            if live_cmd(g, command, tr!("Ele sai e o time fica com um a menos.")) {
+                g.live.injury = None;
+                g.live.subs = None;
+                g.live.paused = false;
+            }
+        }
+    }
+}
+
+fn edit_draft(g: &mut Game, f: impl FnOnce(&mut Draft)) {
+    if g.live.ext.draft.is_none() {
+        g.live.ext.draft = draft_now(g);
+    }
+    if let Some(d) = &mut g.live.ext.draft {
+        f(d);
+    }
+}
+
+/// Cobra o penalti a favor: o batedor marcado (se nao e o da ordem) e o
+/// minuto segue.
+pub fn kick(g: &mut Game) {
+    let Some(p) = g.live.ext.penalty.take() else {
+        return;
+    };
+    let padrao = g
+        .career
+        .as_ref()
+        .and_then(|c| c.live().shown().flatten())
+        .and_then(|m| m.user_team?.penalty)
+        .map(|x| x.taker_id);
+    if padrao != Some(p.pick) {
+        let command = LiveCommandDto::Batedor { player_id: p.pick };
+        if !live_cmd(g, command, tr!("Batedor escolhido.")) {
+            return;
+        }
+    }
+    crate::live_minute(g);
+}
+
+/// Aplica a reorganizacao marcada da expulsao e o jogo segue.
+fn red_apply(g: &mut Game) {
+    let Some((seq, pick)) = g.live.ext.red else {
+        return;
+    };
+    let opcao = g
+        .career
+        .as_ref()
+        .and_then(|c| c.live().shown().flatten())
+        .and_then(|m| m.user_team?.sent_off)
+        .filter(|s| s.seq == seq)
+        .and_then(|s| s.options.get(pick).cloned());
+    g.live.ext.red = None;
+    g.live.paused = false;
+    let Some(o) = opcao else { return };
+    match (o.kind, o.out_id, o.in_id) {
+        (ReorganizeKindDto::Recompose, Some(out), Some(inn)) => act(g, Edit::Enqueue(out, inn)),
+        (ReorganizeKindDto::Attack, ..) => {
+            let command = LiveCommandDto::Postura {
+                posture: PostureDto::Ofensiva,
+            };
+            live_cmd(g, command, tr!("Postura alterada."));
+        }
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn alerta(t: &str) -> Alert {
+        Alert {
+            tag: "X",
+            color: Color::WHITE,
+            title: t.into(),
+            detail: String::new(),
+            swap: None,
+        }
+    }
+
+    #[test]
+    fn cada_aviso_entra_uma_vez_e_a_faixa_anda_sozinha() {
+        let mut e = Estado::default();
+        e.push("a".into(), alerta("a"));
+        e.push("a".into(), alerta("a de novo"));
+        e.push("b".into(), alerta("b"));
+        assert_eq!(e.alerts.len(), 2);
+        assert_eq!(e.alert_left, ALERT_SECS);
+        // a fila aberta segura a faixa; fechada, o primeiro sai em 6 s
+        e.list = true;
+        e.alert_left = 0.1;
+        let mut g = Game::new();
+        g.live.ext = e;
+        tick(&mut g, 1.0);
+        assert_eq!(g.live.ext.alerts.len(), 2);
+        g.live.ext.list = false;
+        tick(&mut g, 1.0);
+        assert_eq!(g.live.ext.alerts[0].title, "b");
+    }
+
+    #[test]
+    fn o_rascunho_vira_so_os_comandos_do_que_mudou() {
+        let agora = Draft {
+            formation: "4-3-3".into(),
+            posture: PostureDto::Equilibrada,
+            styles: vec![PlayStyleDto::ToqueCurto],
+        };
+        assert!(draft_changes(&agora, &agora).is_empty());
+        let rascunho = Draft {
+            posture: PostureDto::Ofensiva,
+            ..agora.clone()
+        };
+        let c = draft_changes(&agora, &rascunho);
+        assert!(matches!(
+            c.as_slice(),
+            [LiveCommandDto::Postura {
+                posture: PostureDto::Ofensiva
+            }]
+        ));
+    }
+
+    /// Bug 2 (16/12): com 3 de 5 trocas e as 3 janelas gastas a tela so dizia
+    /// "sem trocas ou paradas"; o motivo agora e o real, e a fila numa janela
+    /// ja aberta nao trava.
+    #[test]
+    fn o_motivo_sem_troca_e_o_real() {
+        let mut s = LiveSubstitutionsDto {
+            used: 3,
+            max: 5,
+            windows_used: 3,
+            windows_max: 3,
+            free_window: false,
+            can_substitute: false,
+            extra_time_subs: 1,
+            extra_time_windows: 1,
+            half_time_counts_window: false,
+            min_players: 7,
+        };
+        assert!(motivo(true, &s, 0).is_some_and(|m| m.contains("paradas")));
+        // o intervalo isento abre a troca de novo
+        s.free_window = true;
+        assert_eq!(motivo(true, &s, 0), None);
+        // a fila conta no limite de trocas
+        assert!(motivo(true, &s, 2).is_some_and(|m| m.contains("trocas")));
+        assert!(motivo(false, &s, 0).is_some());
+    }
+}
