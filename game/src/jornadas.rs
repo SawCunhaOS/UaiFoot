@@ -1,0 +1,585 @@
+//! Jornadas do PRD (UJ-1 a UJ-5) de ponta a ponta no host Bevy, sem janela
+//! (stories 6.18, 7.10 e 8.10).
+//!
+//! A tela e montada por `screens::build` num `World` sem render e o teste so
+//! aciona uma [`Action`] que esteja num botao da tela, como um clique faria:
+//! botao que some (ou fica sem acao) faz a jornada falhar. O tempo que os
+//! sistemas do Bevy marcam (avanco automatico, minuto ao vivo) e dado por
+//! [`Ui::frame`], que chama as mesmas funcoes deles.
+
+use std::time::Duration;
+
+use bevy::ecs::world::CommandQueue;
+use bevy::prelude::*;
+
+use crate::ui::Fonts;
+use crate::{Action, Field, Game, Screen, screens};
+
+/// O jogo e a tela que ele monta.
+struct Ui {
+    g: Game,
+    /// Itens urgentes respondidos na Caixa.
+    answered: usize,
+}
+
+/// Clica no primeiro botao da tela cuja acao casa com o padrao.
+macro_rules! click {
+    ($ui:expr, $p:pat) => {
+        $ui.click(|a| matches!(a, $p), stringify!($p))
+    };
+    ($ui:expr, $p:pat if $c:expr) => {
+        $ui.click(|a| matches!(a, $p if $c), stringify!($p if $c))
+    };
+}
+
+/// As acoes dos botoes que `screens::build` poe na tela agora.
+fn buttons(g: &Game) -> Vec<Action> {
+    let mut world = World::new();
+    let mut queue = CommandQueue::default();
+    let fonts = Fonts {
+        regular: default(),
+        bold: default(),
+        display: default(),
+        mono: default(),
+        icons: default(),
+    };
+    Commands::new(&mut queue, &world)
+        .spawn(Node::default())
+        .with_children(|p| screens::build(p, g, &fonts));
+    queue.apply(&mut world);
+    world
+        .query::<&Action>()
+        .iter(&world)
+        .filter(|a| !matches!(a, Action::Noop))
+        .cloned()
+        .collect()
+}
+
+impl Ui {
+    fn new() -> Self {
+        Self {
+            g: Game::new(),
+            answered: 0,
+        }
+    }
+
+    fn actions(&self) -> Vec<Action> {
+        buttons(&self.g)
+    }
+
+    fn has(&self, pick: impl Fn(&Action) -> bool) -> bool {
+        self.actions().iter().any(pick)
+    }
+
+    /// O clique: so vale se o botao esta na tela.
+    fn click(&mut self, pick: impl Fn(&Action) -> bool, what: &str) {
+        let Some(a) = self.actions().into_iter().find(|a| pick(a)) else {
+            panic!(
+                "sem botao {what} na tela {:?} (aviso: {:?}); botoes: {:?}",
+                self.g.screen,
+                self.g.toast,
+                self.actions()
+            );
+        };
+        self.g.handle(a);
+        if let Some((msg, t)) = &self.g.toast {
+            assert!(t.is_finite(), "{what} falhou: {msg}");
+        }
+    }
+
+    /// Um quadro: o avanco automatico roda ate parar e o ao vivo anda um
+    /// minuto; modal "Avançando…" e comemoracao do gol fecham sozinhos.
+    fn frame(&mut self) {
+        let g = &mut self.g;
+        crate::advance_frame(g, Duration::from_secs(5));
+        if g.advancing.as_ref().is_some_and(|a| a.closing.is_some()) {
+            g.advancing = None;
+        }
+        g.live.goal_flash = 0.0;
+        if g.screen == Screen::Live && !g.live.paused && !g.live.halftime && g.live.injury.is_none()
+        {
+            crate::live_minute(g);
+        }
+    }
+
+    /// Quadros ate `done` valer (no maximo `n`).
+    fn until(&mut self, n: u32, what: &str, done: impl Fn(&Game) -> bool) {
+        for _ in 0..n {
+            if done(&self.g) {
+                return;
+            }
+            self.frame();
+        }
+        panic!(
+            "{what}: nao chegou em {n} quadros (tela {:?})",
+            self.g.screen
+        );
+    }
+
+    fn career(&self) -> &crate::career::Career {
+        self.g.career.as_ref().expect("sem carreira aberta")
+    }
+
+    /// Titulo -> assistente -> Começar carreira, com a seed digitada.
+    fn new_career(&mut self, seed: u64, name: &str) {
+        assert_eq!(self.g.screen, Screen::Title);
+        click!(self, Action::NewGame);
+        assert_eq!(self.g.screen, Screen::NewGame);
+        // os campos de texto: o clique da o foco e o teclado digita
+        let (mut named, mut seeded) = (false, false);
+        loop {
+            if self.has(|a| matches!(a, Action::WizFocus(Field::Name))) {
+                click!(self, Action::WizFocus(Field::Name));
+                self.g.wizard.name = name.into();
+                named = true;
+            }
+            if self.has(|a| matches!(a, Action::WizFocus(Field::Seed))) {
+                click!(self, Action::WizFocus(Field::Seed));
+                self.g.wizard.seed = seed.to_string();
+                seeded = true;
+            }
+            self.g.wizard.focus = None;
+            if self.has(|a| matches!(a, Action::StartCareer)) {
+                break;
+            }
+            let next = self.g.wizard.step + 1;
+            click!(self, Action::WizStep(s) if *s == next);
+        }
+        assert!(named && seeded, "assistente sem nome ou sem seed");
+        click!(self, Action::StartCareer);
+        assert_eq!(self.g.screen, Screen::Offers);
+    }
+
+    /// Espera a leva de propostas e devolve os itens que a tela oferece.
+    fn wait_offers(&mut self) -> Vec<u32> {
+        self.until(200, "propostas", |g| {
+            g.screen == Screen::Offers
+                && !g.auto
+                && g.career
+                    .as_ref()
+                    .is_some_and(|c| !c.offers().offers.is_empty())
+        });
+        self.actions()
+            .iter()
+            .filter_map(|a| match a {
+                Action::AskAccept(id) => Some(*id),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Aceita a proposta `id` no dialogo e espera a posse no Início.
+    fn sign(&mut self, id: u32) {
+        click!(self, Action::AskAccept(x) if *x == id);
+        click!(self, Action::Accept(x) if *x == id);
+        self.until(50, "posse", |g| g.screen == Screen::Hub);
+        assert!(self.career().my_club().is_some());
+    }
+
+    /// Responde a Caixa pelo padrao de cada item urgente.
+    fn answer_inbox(&mut self) {
+        while self.g.screen == Screen::Inbox && !self.career().blocking().is_empty() {
+            let item = &self.career().blocking()[0];
+            let (id, opt) = (
+                item.item_id,
+                item.actions
+                    .iter()
+                    .find(|a| a.is_default)
+                    .or(item.actions.first())
+                    .expect("item sem acao")
+                    .action_id,
+            );
+            click!(self, Action::Respond(i, o) if *i == id && *o == opt);
+            self.answered += 1;
+        }
+    }
+
+    /// O Avançar ate a proxima parada que pede o jogador; devolve a tela.
+    fn advance(&mut self) -> Screen {
+        click!(self, Action::ToggleAdvance);
+        self.until(400, "avanco", |g| !g.auto);
+        self.frame();
+        self.g.screen
+    }
+
+    /// Ate a proxima partida do usuario, respondendo a Caixa no caminho;
+    /// `false` se a temporada fechou antes.
+    fn ate_o_jogo(&mut self) -> bool {
+        for _ in 0..60 {
+            match self.g.screen {
+                Screen::PreMatch => return true,
+                Screen::SeasonEnd => return false,
+                Screen::Inbox => self.answer_inbox(),
+                Screen::Hub if !self.career().blocking().is_empty() => {
+                    click!(self, Action::Go(Screen::Inbox));
+                }
+                Screen::Hub if self.has(|a| matches!(a, Action::Go(Screen::PreMatch))) => {
+                    click!(self, Action::Go(Screen::PreMatch));
+                }
+                Screen::Hub => {
+                    self.advance();
+                }
+                s => panic!("parada inesperada a caminho do jogo: {s:?}"),
+            }
+        }
+        panic!("sem partida em 60 avancos");
+    }
+
+    /// Pre-jogo -> "Simular direto" -> pos-jogo -> Continuar.
+    fn skip_match(&mut self) {
+        click!(self, Action::SkipMatch);
+        assert_eq!(self.g.screen, Screen::PostMatch);
+        click!(self, Action::AfterMatch);
+    }
+
+    /// Os ids dos titulares na Tatica, na ordem da Tatica.
+    fn starters(&self) -> Vec<u32> {
+        let t = self.career().tactics().expect("sem Tatica");
+        t.players
+            .iter()
+            .filter(|p| p.slot.is_some() && p.block.is_none())
+            .map(|p| p.id)
+            .collect()
+    }
+}
+
+impl Drop for Ui {
+    /// O save da jornada sai da pasta dos testes.
+    fn drop(&mut self) {
+        if let Some(c) = &self.g.career {
+            let _ = crate::career::delete_save(&c.slot);
+        }
+    }
+}
+
+// ---------------------------------------------------------------- UJ-1
+
+/// UJ-1 (6.18): Novo jogo -> ficha -> 3 a 5 propostas -> recusa a leva na
+/// Caixa -> a leva seguinte chega -> assina -> Início do clube com proximo
+/// jogo, meta da diretoria e elenco.
+#[test]
+fn uj1_novo_jogo_ate_o_inicio_do_clube() {
+    let mut ui = Ui::new();
+    ui.new_career(42, "UJ1");
+    let primeira = ui.wait_offers();
+    assert!((3..=5).contains(&primeira.len()), "{primeira:?}");
+    // so Serie D e estaduais para quem nao teve passado
+    assert!(ui.career().offers().offers.iter().all(|o| o.division >= 4));
+    // caso-limite: recusa todas pela Caixa e o tempo traz a proxima leva
+    for id in &primeira {
+        if ui.g.screen != Screen::Inbox {
+            click!(ui, Action::Go(Screen::Inbox));
+        }
+        let recusar = ui
+            .career()
+            .inbox()
+            .iter()
+            .find(|i| i.item_id == *id)
+            .and_then(|i| i.actions.iter().find(|a| a.label_key == "decline"))
+            .map(|a| a.action_id)
+            .expect("proposta sem Recusar na Caixa");
+        click!(ui, Action::Respond(i, o) if *i == *id && *o == recusar);
+    }
+    if ui.g.screen != Screen::Offers {
+        click!(ui, Action::Go(Screen::Offers));
+    }
+    ui.advance();
+    let segunda = ui.wait_offers();
+    assert!((3..=5).contains(&segunda.len()), "{segunda:?}");
+    assert!(segunda.iter().all(|id| !primeira.contains(id)));
+    ui.sign(segunda[0]);
+    let home = ui.career().home();
+    assert!(home.club.is_some(), "Início sem clube");
+    assert!(home.next_match.is_some(), "Início sem proximo jogo");
+    assert!(home.confidence.is_some(), "Início sem meta da diretoria");
+    click!(ui, Action::Go(Screen::Squad));
+    assert!(
+        ui.career()
+            .squad()
+            .is_some_and(|s| s.professionals.len() >= 16)
+    );
+}
+
+// ---------------------------------------------------------------- UJ-2
+
+/// UJ-2 (7.10): do Início, Caixa -> escalacao -> Avançar ate o jogo ->
+/// rodada ao vivo com preleção e troca no intervalo -> notas -> tabela.
+#[test]
+fn uj2_uma_semana_com_jogo_ao_vivo() {
+    let mut ui = Ui::new();
+    ui.new_career(7, "UJ2");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    // escala pelo auxiliar na Tatica
+    click!(ui, Action::Go(Screen::Tactics));
+    click!(ui, Action::AutoLineup);
+    click!(ui, Action::Go(Screen::Hub));
+    assert!(ui.ate_o_jogo());
+    let me = ui.career().my_club().expect("sem clube");
+    click!(ui, Action::StartMatch);
+    assert_eq!(ui.g.screen, Screen::Live);
+    let (mut talked, mut subbed) = (false, false);
+    for _ in 0..400 {
+        if ui.g.screen != Screen::Live {
+            break;
+        }
+        if let Some(hurt) = ui.g.live.injury {
+            // lesao: troca, ou segue no sacrificio sem trocas
+            if ui.has(|a| matches!(a, Action::Sub(o, _) if *o == hurt)) {
+                click!(ui, Action::Sub(o, _) if *o == hurt);
+            } else {
+                click!(ui, Action::PlayHurt(p) if *p == hurt);
+            }
+        } else if ui.g.live.halftime {
+            if !talked {
+                click!(ui, Action::Talk(_));
+                talked = true;
+                // a troca no intervalo: quem sai, depois quem entra
+                click!(ui, Action::OpenSubs);
+                click!(ui, Action::PickOut(_));
+                click!(ui, Action::Sub(..));
+                subbed = true;
+                click!(ui, Action::OpenSubs);
+            }
+            click!(ui, Action::TogglePause);
+        }
+        ui.frame();
+    }
+    assert!(talked && subbed, "intervalo sem preleção ou troca");
+    assert_eq!(ui.g.screen, Screen::PostMatch);
+    let m = ui.g.last_match.expect("sem partida");
+    let notas = ui.career().ratings(m).expect("sem notas");
+    assert!(notas.notas.iter().any(|n| n.half_stars.is_some()));
+    click!(ui, Action::AfterMatch);
+    click!(ui, Action::Go(Screen::Table));
+    let jogou = ui
+        .career()
+        .my_tables()
+        .iter()
+        .any(|(_, t, ..)| t.iter().any(|r| r.clube == me && r.jogos >= 1));
+    assert!(jogou, "tabela sem o jogo do usuario");
+}
+
+// ---------------------------------------------------------------- UJ-3
+
+/// UJ-3 (6.18): sequencia ruim (titulares fora de lugar, pela Tatica) ->
+/// alerta e ultimato na Caixa -> demissao -> novas propostas.
+#[test]
+fn uj3_diretoria_demite_e_chegam_novas_propostas() {
+    let mut ui = Ui::new();
+    ui.new_career(42, "UJ3");
+    ui.wait_offers();
+    // a Serie D joga o ano todo; um estadual pode acabar antes da demissao
+    let offers = ui.career().offers().offers;
+    let id = offers
+        .iter()
+        .find(|o| o.division == 4)
+        .unwrap_or(&offers[0])
+        .item_id;
+    ui.sign(id);
+    for _ in 0..80 {
+        if ui.g.screen == Screen::Dismissal {
+            break;
+        }
+        assert!(ui.ate_o_jogo(), "a temporada fechou sem demissao");
+        // roda os titulares: cada um vai para o lugar do seguinte
+        click!(ui, Action::Go(Screen::Tactics));
+        let ids = ui.starters();
+        for &b in &ids[1..] {
+            click!(ui, Action::TacticPick(x) if *x == ids[0]);
+            click!(ui, Action::TacticPick(x) if *x == b);
+        }
+        click!(ui, Action::Go(Screen::PreMatch));
+        click!(ui, Action::SkipMatch);
+        click!(ui, Action::AfterMatch);
+    }
+    assert_eq!(ui.g.screen, Screen::Dismissal, "nao foi demitido");
+    assert!(ui.answered > 0, "a diretoria nao chamou antes de demitir");
+    assert!(ui.career().my_club().is_none());
+    click!(ui, Action::AfterSeason);
+    let novas = ui.wait_offers();
+    assert!((3..=5).contains(&novas.len()), "{novas:?}");
+}
+
+// ---------------------------------------------------------------- UJ-4
+
+/// UJ-4 (8.10): seleção-alvo na ficha -> convite -> convocação em data FIFA
+/// -> auxiliar assume o clube no conflito.
+#[test]
+#[ignore = "falta botão: seleção-alvo no assistente e convocação própria na tela Seleção (frente L)"]
+fn uj4_convite_da_selecao_e_dupla_funcao() {
+    let mut ui = Ui::new();
+    ui.new_career(42, "UJ4");
+    // o assistente grava `selecao_alvo: None` (Wizard::ficha): sem o botao,
+    // o convite nao tem alvo e a tela Seleção nao convoca
+    assert!(
+        ui.g.wizard.ficha().selecao_alvo.is_some(),
+        "o assistente nao tem a seleção-alvo"
+    );
+}
+
+// ---------------------------------------------------------------- UJ-5
+
+/// UJ-5 (6.18): Avançar ate o jogo e "Simular direto" ate fechar a
+/// temporada; salvar, exportar, sair, importar e continuar no mesmo ponto.
+#[test]
+fn uj5_fecha_a_temporada_salva_e_continua_pelo_save() {
+    let mut ui = Ui::new();
+    ui.new_career(11, "UJ5");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    let mut jogos = 0;
+    while ui.ate_o_jogo() {
+        assert!(jogos < 120, "a temporada nao fechou");
+        ui.skip_match();
+        jogos += 1;
+    }
+    assert!(jogos >= 10, "{jogos} jogos");
+    assert!(ui.career().season_end().has_season_end);
+    click!(ui, Action::AfterSeason);
+    // salva, exporta e sai para o titulo
+    click!(ui, Action::Save);
+    let hash = ui.career().session.content_hash().expect("hash");
+    let slot = ui.career().slot.clone();
+    click!(ui, Action::Go(Screen::Saves));
+    click!(ui, Action::ExportSave(s) if *s == slot);
+    click!(ui, Action::SaveAndExit);
+    assert_eq!(ui.g.screen, Screen::Title);
+    // "outro aparelho": o save some daqui e volta pelo Importar
+    click!(ui, Action::Go(Screen::Saves));
+    click!(ui, Action::AskDelete(s) if *s == slot);
+    click!(ui, Action::DeleteSave(s) if *s == slot);
+    click!(ui, Action::ImportSaves);
+    let novo = crate::career::list_saves()
+        .into_iter()
+        .find(|s| s.coach == "UJ5")
+        .expect("save importado")
+        .slot;
+    click!(ui, Action::LoadSave(s) if *s == novo);
+    assert_eq!(ui.career().session.content_hash().expect("hash"), hash);
+    assert!(matches!(ui.g.screen, Screen::Hub | Screen::Offers));
+    // e o jogo segue
+    assert!(ui.ate_o_jogo());
+    ui.skip_match();
+}
+
+// ---------------------------------------------------------------- 2 cliques
+
+/// A tela `screen` com a carreira lida do save `slot`.
+fn opened(slot: &str, screen: Screen) -> Game {
+    let mut g = Game::new();
+    g.career = Some(crate::career::Career::load(slot).expect("save"));
+    g.go(screen);
+    g
+}
+
+/// Quantos cliques de `screen` ate executar a tarefa (o botao que casa com
+/// `pick`): 1 se esta na tela, 2 se um clique o mostra, `None` se mais.
+fn clicks(slot: &str, screen: Screen, pick: &dyn Fn(&Action) -> bool) -> Option<u8> {
+    let first = buttons(&opened(slot, screen));
+    if first.iter().any(pick) {
+        return Some(1);
+    }
+    first.into_iter().find_map(|a| {
+        let mut g = opened(slot, screen);
+        g.handle(a);
+        buttons(&g).iter().any(pick).then_some(2)
+    })
+}
+
+/// Regra dos 2 cliques (8.10): as tarefas frequentes estao a ate 2 cliques
+/// do Início (a troca, a ate 2 cliques da partida ao vivo).
+#[test]
+fn regra_dos_dois_cliques() {
+    use uaifoot_core::mercado::PedidoMercado as Pm;
+    let mut ui = Ui::new();
+    ui.new_career(42, "Cliques");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    // um item da Caixa esperando resposta no Início
+    for _ in 0..40 {
+        let pendente = ui
+            .career()
+            .inbox()
+            .iter()
+            .any(|i| i.chosen_action_id.is_none() && i.actions.iter().any(|a| a.direct));
+        if pendente && ui.g.screen == Screen::Hub {
+            break;
+        }
+        match ui.g.screen {
+            Screen::PreMatch => ui.skip_match(),
+            Screen::Inbox => ui.answer_inbox(),
+            _ => {
+                ui.advance();
+            }
+        }
+    }
+    assert_eq!(ui.g.screen, Screen::Hub);
+    click!(ui, Action::Save);
+    let slot = ui.career().slot.clone();
+    let tasks: [(&str, &dyn Fn(&Action) -> bool); 7] = [
+        ("avançar", &|a| {
+            matches!(a, Action::ToggleAdvance | Action::StepDay)
+        }),
+        ("escalar", &|a| {
+            matches!(
+                a,
+                Action::AutoLineup | Action::TacticPick(_) | Action::SwapLineup(..)
+            )
+        }),
+        ("responder a Caixa", &|a| matches!(a, Action::Respond(..))),
+        ("contratar", &|a| {
+            matches!(
+                a,
+                Action::Mercado(Pm::Propor { .. } | Pm::OferecerContrato { .. })
+            )
+        }),
+        ("ver tabela", &|a| matches!(a, Action::Go(Screen::Table))),
+        ("abrir ficha", &|a| {
+            matches!(a, Action::OpenPlayer(_) | Action::OpenClub(_))
+        }),
+        ("salvar", &|a| matches!(a, Action::Save)),
+    ];
+    let far: Vec<_> = tasks
+        .iter()
+        .filter(|(_, pick)| clicks(&slot, Screen::Hub, pick).is_none())
+        .map(|(name, _)| *name)
+        .collect();
+    assert!(far.is_empty(), "a mais de 2 cliques do Início: {far:?}");
+    // substituir: na partida ao vivo, "Fazer substituições" e a sugestao
+    assert!(ui.ate_o_jogo());
+    click!(ui, Action::StartMatch);
+    // no 2o tempo, com o time cansado, o auxiliar sugere trocas
+    for _ in 0..75 {
+        if ui.g.live.halftime {
+            click!(ui, Action::Talk(_));
+            click!(ui, Action::TogglePause);
+        }
+        if let Some(hurt) = ui.g.live.injury {
+            click!(ui, Action::PlayHurt(p) if *p == hurt);
+        }
+        ui.frame();
+    }
+    assert_eq!(ui.g.screen, Screen::Live);
+    click!(ui, Action::OpenSubs);
+    assert!(
+        ui.has(|a| matches!(a, Action::Sub(..))),
+        "substituir a mais de 2 cliques da partida: {:?}",
+        ui.career().live().map(|m| m.user_match.minute)
+    );
+}
+
+/// Renovar (8.10): hoje fica a 3 cliques (Elenco -> "⋯" -> Renovar).
+#[test]
+#[ignore = "renovar a 3 cliques do Início: falta a renovação na Carreira ou na linha do Elenco (frente L)"]
+fn regra_dos_dois_cliques_renovar() {
+    use uaifoot_core::mercado::PedidoMercado as Pm;
+    let mut ui = Ui::new();
+    ui.new_career(42, "Renovar");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    click!(ui, Action::Save);
+    let slot = ui.career().slot.clone();
+    let pick = |a: &Action| matches!(a, Action::Mercado(Pm::Renovar { .. }));
+    assert!(clicks(&slot, Screen::Hub, &pick).is_some());
+}

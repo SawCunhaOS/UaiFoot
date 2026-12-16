@@ -4,6 +4,8 @@
 mod audio;
 mod career;
 mod editor;
+#[cfg(test)]
+mod jornadas;
 mod pitch;
 mod playtest;
 mod screens;
@@ -557,6 +559,61 @@ impl Screen {
 }
 
 impl Game {
+    /// O jogo na tela de titulo, com as preferencias do aparelho.
+    fn new() -> Self {
+        Self {
+            career: None,
+            screen: Screen::Title,
+            dirty: true,
+            auto: false,
+            live: LiveState::new(),
+            toast: None,
+            quit: false,
+            has_save: career::has_save(),
+            wizard: Wizard::new(),
+            cal_offset: 0,
+            scroll: 0.0,
+            squad_filter: 0,
+            squad_youth: false,
+            mkt_tab: 0,
+            mkt: Default::default(),
+            editor: Default::default(),
+            last_match: None,
+            confirm: None,
+            compact: false,
+            phone: false,
+            menu: false,
+            inbox_tab: 0,
+            drawer: None,
+            help: false,
+            cal_day: 0,
+            comp_tab: 0,
+            expanded: None,
+            confirm_delete: None,
+            retire_ask: None,
+            club: None,
+            club_division: Some(1),
+            club_country: None,
+            search: None,
+            tactic_pick: None,
+            sort: None,
+            filter: String::new(),
+            coach: None,
+            competition: None,
+            history: Vec::new(),
+            advancing: None,
+            compare: Vec::new(),
+            focus: None,
+            key_eaten: false,
+            prefs: {
+                let p = career::Prefs::load();
+                ui::set_light(p.light);
+                ui::set_font_pct(p.font_pct);
+                p
+            },
+        }
+    }
+
     fn go(&mut self, s: Screen) {
         self.drawer = None;
         self.focus = None;
@@ -1411,57 +1468,7 @@ fn main() {
                 }),
         )
         .insert_resource(ClearColor(ui::BG()))
-        .insert_resource(Game {
-            career: None,
-            screen: Screen::Title,
-            dirty: true,
-            auto: false,
-            live: LiveState::new(),
-            toast: None,
-            quit: false,
-            has_save: career::has_save(),
-            wizard: Wizard::new(),
-            cal_offset: 0,
-            scroll: 0.0,
-            squad_filter: 0,
-            squad_youth: false,
-            mkt_tab: 0,
-            mkt: Default::default(),
-            editor: Default::default(),
-            last_match: None,
-            confirm: None,
-            compact: false,
-            phone: false,
-            menu: false,
-            inbox_tab: 0,
-            drawer: None,
-            help: false,
-            cal_day: 0,
-            comp_tab: 0,
-            expanded: None,
-            confirm_delete: None,
-            retire_ask: None,
-            club: None,
-            club_division: Some(1),
-            club_country: None,
-            search: None,
-            tactic_pick: None,
-            sort: None,
-            filter: String::new(),
-            coach: None,
-            competition: None,
-            history: Vec::new(),
-            advancing: None,
-            compare: Vec::new(),
-            focus: None,
-            key_eaten: false,
-            prefs: {
-                let p = career::Prefs::load();
-                ui::set_light(p.light);
-                ui::set_font_pct(p.font_pct);
-                p
-            },
-        })
+        .insert_resource(Game::new())
         .init_resource::<TouchDrag>()
         .add_plugins(playtest::plugin)
         .add_plugins(host_plugin)
@@ -1767,6 +1774,11 @@ fn focus_nav(
 
 /// Avanca dias enquanto o automatico esta ligado, ate ~12 ms por quadro.
 fn advance_days(mut game: ResMut<Game>) {
+    advance_frame(&mut game, Duration::from_millis(12));
+}
+
+/// Um quadro do avanco automatico: dias ate parar ou gastar `budget`.
+fn advance_frame(game: &mut Game, budget: Duration) {
     if !game.auto || !matches!(game.screen, Screen::Hub | Screen::Table | Screen::Offers) {
         return;
     }
@@ -1775,7 +1787,7 @@ fn advance_days(mut game: ResMut<Game>) {
         game.advancing = Some(Advancing::default());
     }
     let start = Instant::now();
-    while start.elapsed() < Duration::from_millis(12) {
+    while start.elapsed() < budget {
         match game.step_day() {
             Ok(Stop::None) => {
                 // a posse saiu: apresenta o clube
@@ -1815,6 +1827,11 @@ fn play_live(time: Res<Time>, mut game: ResMut<Game>) {
         return;
     }
     l.acc = 0.0;
+    live_minute(g);
+}
+
+/// Um minuto da partida ao vivo e o que ele pede a tela.
+fn live_minute(g: &mut Game) {
     let Some(c) = g.career.as_mut() else { return };
     let result = c.play_minute();
     match result {

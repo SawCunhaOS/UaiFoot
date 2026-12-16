@@ -86,6 +86,10 @@ pub struct Career {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn data_dir() -> std::path::PathBuf {
     use std::path::PathBuf;
+    // os testes nunca tocam os saves de verdade
+    if cfg!(test) {
+        return std::env::temp_dir().join(format!("uaifoot-testes-{}", std::process::id()));
+    }
     let base = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("APPDATA").map(PathBuf::from))
