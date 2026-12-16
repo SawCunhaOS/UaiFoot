@@ -1,0 +1,8 @@
+# Lista de exclusao dos dados reais (data-builder build).
+#
+# Uma entrada por linha: o QID do Wikidata (ex.: Q123456) ou o nome exato do
+# atleta ou do clube. `#` comeca comentario; diga o motivo e a data do pedido.
+# Quem esta aqui nao entra no pack, mesmo que as fontes tragam.
+#
+# Menores de 18 anos ja ficam fora sem precisar de linha aqui
+# (reais::IDADE_MINIMA).
