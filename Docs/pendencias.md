@@ -509,6 +509,8 @@ O protótipo em `Docs/prototipo-telas/` é a referência visual e de interação
 7. **Padrões da frente D3 aprovados** (16/12/2026): ficha do técnico novo com soma fixa de 30, todos os atributos começando em 5 e ajustados com − e +; no celular, alertas e confirmações em folha que sobe de baixo, com a ação principal em largura total, e no compacto em modal sobre a partida; renovar e emprestar com termos fixos no compacto e no celular, com − e + só no desktop; mini-campo da gaveta ao vivo de 270×400 com os 11 nomes e a força já com a perda por posição.
 8. **Patrocínio** (16/12/2026): na Caixa, o usuário escolhe qualquer oferta da cota, com Aceitar e Recusar em cada uma.
 9. **Propostas de emprego ao desempregado** (16/12/2026): vagas reais primeiro (clube sem técnico ou com o técnico ameaçado); convites de clubes com técnico empregado só completam a lista.
+10. **Gaveta ao vivo** (16/12/2026): chega aos 270×400 do protótipo com posições próprias da gaveta (corredores mais estreitos que funcionem nas 8 formações), mantendo a fonte mínima de 12 px. Até lá fica em 325 px.
+11. **Camisa no campo pequeno** (16/12/2026): a linha "100 62" (condição colorida e força, sem % nem ponto) com a legenda da Tática fica aprovada para celular, Tática a 1000 px e gaveta.
 
 **Regras que viram componente no `game/`:**
 
