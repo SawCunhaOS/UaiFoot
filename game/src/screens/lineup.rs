@@ -333,7 +333,7 @@ pub fn pitch(
         for pl in starters {
             let Some(slot) = &pl.slot else { continue };
             let cell = slot.cell.as_ref().map(|c| (c.row, c.col));
-            let v = crate::pitch::TACTICS.spot(cell, dims);
+            let v = crate::pitch::TACTICS.spot(&slot.pos, cell, dims);
             token(
                 p,
                 f,
