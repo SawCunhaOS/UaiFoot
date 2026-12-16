@@ -155,6 +155,23 @@ pub struct BestOfferDto {
     pub offers_count: u32,
 }
 
+/// V3: a melhor proposta de patrocinio pendente (o maior fixo do contrato
+/// inteiro), para o "Aceitar a melhor" das Decisoes pendentes.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BestSponsorshipDto {
+    /// Indice em `Cota::ALL` (master, material, secundaria, naming rights):
+    /// o `PedidoClube::ResponderPatrocinio` leva a cota.
+    pub cota_index: u8,
+    pub brand: String,
+    pub monthly: MoneyCents,
+    pub months: u8,
+    /// `AAAA-MM-DD`.
+    pub deadline: String,
+    /// Propostas de patrocinio pendentes, esta inclusa.
+    pub offers_count: u32,
+}
+
 /// V3: o que o aviso do time diz do atleta.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -245,6 +262,8 @@ pub struct HomeView {
     pub competitions: Vec<HomeCompetitionDto>,
     /// V3: a melhor proposta pendente por um atleta do clube.
     pub best_offer: Option<BestOfferDto>,
+    /// V3: a melhor proposta de patrocinio pendente.
+    pub best_sponsorship: Option<BestSponsorshipDto>,
     /// V3: avisos do time, por gravidade (suspenso, lesionado, pendurado,
     /// cansado) e nome.
     pub team_alerts: Vec<TeamAlertDto>,
@@ -535,6 +554,26 @@ fn best_offer(state: &SimState) -> Option<BestOfferDto> {
     })
 }
 
+/// V3: a proposta de patrocinio de maior fixo total (mensal vezes meses).
+fn best_sponsorship(world: &World, club: ClubId) -> Option<BestSponsorshipDto> {
+    use uaifoot_core::gestao::patrocinio;
+    let p = patrocinio::do_clube(world, club);
+    let o = p.ofertas.iter().max_by_key(|o| {
+        (
+            o.termos.mensal.0.saturating_mul(i64::from(o.termos.meses)),
+            std::cmp::Reverse(o.termos.cota),
+        )
+    })?;
+    Some(BestSponsorshipDto {
+        cota_index: u8::try_from(o.termos.cota.indice()).unwrap_or(0),
+        brand: patrocinio::nome_marca(o.termos.cota, o.termos.marca),
+        monthly: MoneyCents(o.termos.mensal.0),
+        months: o.termos.meses,
+        deadline: format_date(o.prazo),
+        offers_count: u32::try_from(p.ofertas.len()).unwrap_or(u32::MAX),
+    })
+}
+
 /// V3: os avisos do elenco profissional: suspensos, lesionados, pendurados e
 /// cansados (abaixo da condicao de rodizio).
 fn team_alerts(world: &World, club: ClubId) -> Vec<TeamAlertDto> {
@@ -795,6 +834,7 @@ pub fn home_view(state: Option<&SimState>) -> HomeView {
             feed: Vec::new(),
             competitions: Vec::new(),
             best_offer: None,
+            best_sponsorship: None,
             team_alerts: Vec::new(),
             goals: Vec::new(),
             wage_goal: None,
@@ -822,6 +862,7 @@ pub fn home_view(state: Option<&SimState>) -> HomeView {
         feed,
         competitions: meu.map(|c| competitions(state, c)).unwrap_or_default(),
         best_offer: meu.and(best_offer(state)),
+        best_sponsorship: meu.and_then(|c| best_sponsorship(world, c)),
         team_alerts: meu.map(|c| team_alerts(world, c)).unwrap_or_default(),
         goals: metas,
         wage_goal: folha,
@@ -982,6 +1023,35 @@ mod tests {
         // a amostra de ontem e a mais antiga do contrato: vale como a da semana
         let conf = v.confidence.ok_or("sem confianca")?;
         assert!(conf.board_week_ago.is_some() && conf.fans_week_ago.is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn melhor_patrocinio_e_o_de_maior_fixo_total() -> Result<(), Box<dyn std::error::Error>> {
+        use uaifoot_core::Money;
+        use uaifoot_core::gestao::patrocinio::{Cota, Oferta, Termos};
+        let mut w = crate::views::gestao::tests::jogo()?
+            .sim_state()
+            .world
+            .clone();
+        let oferta = |cota, mensal, meses| Oferta {
+            termos: Termos {
+                cota,
+                marca: 1,
+                mensal: Money(mensal),
+                meses,
+                meta_posicao: 4,
+                bonus: Money(0),
+                multa: Money(0),
+                divisao: 1,
+            },
+            prazo: w.data,
+        };
+        // 30 x 24 = 720 vence 40 x 12 = 480
+        let ofertas = vec![oferta(Cota::Master, 40, 12), oferta(Cota::Material, 30, 24)];
+        w.gestao.patrocinios.entry(ClubId(0)).or_default().ofertas = ofertas;
+        let b = best_sponsorship(&w, ClubId(0)).ok_or("sem proposta")?;
+        assert_eq!((b.cota_index, b.months, b.offers_count), (1, 24, 2));
         Ok(())
     }
 
