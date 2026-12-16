@@ -9,8 +9,9 @@ pub mod storage;
 pub mod views;
 
 pub use dto::{
-    AttributeDto, AttributeGroupDto, AttributeGroupKey, FichaDto, PlayerDrawerClubDto,
-    PlayerDrawerView, PlayerView, PotentialBandDto, SquadPlayerDto, SquadStatusDto, SquadView,
+    AttributeDto, AttributeGroupDto, AttributeGroupKey, FichaDto, MAX_TATICA_BYTES,
+    PlayerDrawerClubDto, PlayerDrawerView, PlayerView, PotentialBandDto, SquadPlayerDto,
+    SquadStatusDto, SquadView, exportar_tatica, importar_tatica,
 };
 pub use error::EngineError;
 pub use pack_editor::{

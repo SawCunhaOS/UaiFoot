@@ -12,9 +12,9 @@ use uaifoot_core::tactics::{Celula, Escalacao, Instrucao};
 use uaifoot_core::{
     AjusteTatico, Attributes, ClubId, CompetitionId, CoreError, Date, EventKind, GameEventKind,
     InboxItemId, InboxOptionId, ModoJogo, Money, NationId, Negociacao, OPCAO_ACEITAR,
-    OPCAO_NEGOCIAR, OPCAO_RECUSAR, OpcaoAjustavel, OpcaoFixa, PlayerId, PlayerState, UserCommand,
-    World, aplicar_rodizio, autoescalar, definir_tatica, escalacao_automatica, escalacao_prevista,
-    mover_na_grade,
+    OPCAO_NEGOCIAR, OPCAO_RECUSAR, OpcaoAjustavel, OpcaoFixa, PlayerId, PlayerState,
+    TaticaPortavel, UserCommand, World, aplicar_rodizio, aplicar_tatica_portavel, autoescalar,
+    definir_tatica, escalacao_automatica, escalacao_prevista, mover_na_grade,
 };
 use uaifoot_core::{ComandoAoVivo, MatchPause, MatchStepUntil, Prelecao, Reacao};
 
@@ -1950,6 +1950,34 @@ fn enviar_tatica(
     let atual = escalacao_em_vigor(world, clube, regras)?;
     let escalacao = mudar(world, clube, regras, atual)?;
     session.send(UserCommand::DefinirEscalacao { clube, escalacao })
+}
+
+/// Teto do `.uaitactic.json` lido: a tatica tem menos de 2 KB.
+pub const MAX_TATICA_BYTES: usize = 16 * 1024;
+
+/// A tatica em vigor do clube do usuario como `.uaitactic.json` (story 21.3).
+pub fn exportar_tatica(session: &GameSession) -> Result<Vec<u8>, EngineError> {
+    let clube = clube_do_usuario(session)?;
+    let world = &session.sim_state().world;
+    let regras = world.conjunto(crate::views::tactics::regras_da_tela(world))?;
+    let tatica = TaticaPortavel::from(&escalacao_em_vigor(world, clube, regras)?);
+    serde_json::to_vec_pretty(&tatica).map_err(|e| EngineError::TaticaInvalida(e.to_string()))
+}
+
+/// Valida o `.uaitactic.json` (entrada nao confiavel) e o aplica ao clube do
+/// usuario num `UserCommand::DefinirEscalacao`, registrado no replay.
+pub fn importar_tatica(session: &mut GameSession, bytes: &[u8]) -> Result<(), EngineError> {
+    if bytes.len() > MAX_TATICA_BYTES {
+        return Err(EngineError::TaticaInvalida(format!(
+            "arquivo grande demais ({} bytes)",
+            bytes.len()
+        )));
+    }
+    let tatica: TaticaPortavel =
+        serde_json::from_slice(bytes).map_err(|e| EngineError::TaticaInvalida(e.to_string()))?;
+    enviar_tatica(session, |world, clube, regras, _| {
+        aplicar_tatica_portavel(world, clube, regras, &tatica)
+    })
 }
 
 /// A escalacao da fila, a gravada ou a automatica.

@@ -616,6 +616,60 @@ mod tests {
         Ok(())
     }
 
+    /// Story 21.3: exportar e importar a tatica; o arquivo invalido e
+    /// recusado sem mudar nada, o valido vira um comando do replay.
+    #[test]
+    fn tactic_file_exports_and_imports_through_the_replay() -> Result<(), Box<dyn Error>> {
+        use crate::dto::{PostureDto, TacticChangeDto};
+
+        let (pack, _) = crate::build_pack(&crate::tests::sample_files()?)?;
+        let mut session = new_game_from_request(
+            &pack,
+            &NewGameRequest {
+                pack_id: "mini".to_owned(),
+                seed: 7,
+                modo: ModoJogoDto::Livre,
+                coach: None,
+                options: None,
+            },
+        )?;
+        apply_user_command_dto(&mut session, UserCommandDto::EscolherClube { club_id: 0 })?;
+        session.advance()?;
+        let change = TacticChangeDto::Postura {
+            posture: PostureDto::Retranca,
+        };
+        apply_user_command_dto(&mut session, UserCommandDto::DefinirTatica { change })?;
+        let arquivo = crate::exportar_tatica(&session)?;
+        let postura = |s: &crate::GameSession| -> Result<_, Box<dyn Error>> {
+            let board = tactics_board(&s.sim_state().world, ClubId(0))?;
+            Ok(board.panel.ok_or("sem painel")?.posture)
+        };
+
+        apply_user_command_dto(&mut session, UserCommandDto::AplicarEscalacaoAutomatica)?;
+        let change = TacticChangeDto::Postura {
+            posture: PostureDto::Ofensiva,
+        };
+        apply_user_command_dto(&mut session, UserCommandDto::DefinirTatica { change })?;
+        for ruim in [
+            &b"{}"[..],
+            b"lixo",
+            &vec![b' '; crate::MAX_TATICA_BYTES + 1],
+        ] {
+            assert!(crate::importar_tatica(&mut session, ruim).is_err());
+        }
+        assert_eq!(postura(&session)?, PostureDto::Ofensiva);
+        let fila = session.sim_state().world.comandos_do_usuario.len();
+        crate::importar_tatica(&mut session, &arquivo)?;
+        assert_eq!(
+            session.sim_state().world.comandos_do_usuario.len(),
+            fila + 1
+        );
+        assert_eq!(postura(&session)?, PostureDto::Retranca);
+        assert_eq!(crate::exportar_tatica(&session)?, arquivo);
+        session.advance()?;
+        Ok(())
+    }
+
     #[test]
     fn tactics_panels_previews_match_what_the_commands_save() -> Result<(), Box<dyn Error>> {
         let clube = ClubId(0);

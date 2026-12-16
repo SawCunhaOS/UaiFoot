@@ -169,6 +169,8 @@ pub enum Action {
     Tactic(TacticChangeDto),
     AutoLineup,
     Rotation,
+    ExportTactic,
+    ImportTactic,
     SquadFilter(u8),
     SquadYouth(bool),
     Save,
@@ -1134,6 +1136,24 @@ impl Game {
                 UserCommandDto::AplicarRodizio,
                 "Rodízio aplicado: os mais cansados descansam.",
             ),
+            Action::ExportTactic => {
+                if let Some(r) = self.career.as_ref().map(Career::export_tactic) {
+                    match r {
+                        Ok(name) => self.ok(format!("Tática exportada: {name}")),
+                        Err(e) => self.fail(e),
+                    }
+                }
+            }
+            Action::ImportTactic => {
+                if let Some(r) = self.career.as_mut().map(Career::import_tactic) {
+                    match r {
+                        Ok(name) => self.ok(format!(
+                            "Tática importada de {name}; quem não está no elenco virou escolha automática."
+                        )),
+                        Err(e) => self.fail(e),
+                    }
+                }
+            }
             Action::SquadFilter(f) => self.squad_filter = f,
             Action::SquadYouth(y) => self.squad_youth = y,
             Action::Expand(id) => {
