@@ -269,6 +269,16 @@ Cada frente é um agente em worktree próprio, com a skill `game-loop`, rodando 
 
 - **Testes ainda ignorados em `game/src/jornadas.rs`:** a UJ-4 (os botões da frente L existem; falta escrever os cliques de seleção-alvo, convite, convocação e choque de agenda) e renovar contrato de jogador em 2 cliques (falta Renovar na linha do Elenco).
 
+### Sétima rodada (em andamento, 16/12/2026)
+
+| Frente | Escopo |
+|---|---|
+| **N. Jornadas e bugs** | UJ-3 determinística e a causa das só 2 propostas; UJ-4 por cliques; Renovar na linha do Elenco (2 cliques) |
+| **O. Parciais** | 10.10, 16.1, 16.2, 17.1, 17.3 e 17.5 |
+| **P. Táticas portáveis** | 21.3 |
+
+Depois, uma frente só, em sequência: 21.4 (idioma: mexe em todos os textos do `game/`) → 15.6 (congela o formato 1.0.0) → K (migração 1.0.0→1.1.0) → 19.3.
+
 ### Fechamentos
 
 - **15.6:** formato do save congelado no 1.0.0, cadeia de migração a partir dele, pack editado jogável, tela Sobre com versão e `pack_id`, release estável.
