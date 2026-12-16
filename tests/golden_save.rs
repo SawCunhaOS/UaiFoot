@@ -381,6 +381,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 61 (frente S, patrocinio com varias ofertas): `Patrocinios::recusadas`
+/// e as regras `RegrasPatrocinio::{ofertas, variacao_bps}` e
+/// `OfertasRules::reputacao_demissao_bps`; a frente L entrou antes sem mudar o
+/// formato. O dourado e o hash da sessao com virada foram regenerados de
+/// proposito.
+///
 /// Versao 60 (frente K, Inicio e carreira): `Patrimonio::carreira`
 /// (`pontos_livres`, `pontos_ganhos`, `confianca`, `metas`),
 /// `DesempenhoTemporada::conquistas`, `SeasonArchive::anteriores` e a variante
