@@ -438,3 +438,17 @@ def notice_box(title, sub=None, *actions, color=RED, mark="!"):
 def tip(title, sub=None):
     """Dica de botão desabilitado (prancha 40): o motivo sempre à vista ao passar o mouse ou focar."""
     return Box(T(title, 12, 700), M(sub, 11) if sub else None, d="v", gap=2, pad=(6, 10), fill=SURF3, stroke=BORDER, r=6, shadow=True)
+
+
+def aux_card(reason, steps, result, key=None, w="fill"):
+    """Cartão "Auxiliar sugere" (frente D, 16/12/2026; SuggestionDto da frente P2): o motivo, os passos da troca numerados
+    e o resultado. Remanejamento (`moved`) vira 3 passos: sai o titular, outro titular muda de vaga, o reserva entra no
+    lugar dele. Só indica: a troca acontece no clique em "Trocar" (no ao vivo, vai para a fila).
+    steps: [(verbo, pos, nome, nó da classe ou None)]."""
+    def step(i, verb, p, n, cls):
+        num = Box(Text(str(i + 1), 11, 800, BG, w=8, align="c"), d="h", pad=(1, 4), fill=ACC, r=8)
+        return row(num, M(verb, 12, w=58), pos_chip(p), T(n, 13, 600), cls, gap=8, h=26)
+    return card(row(label("Auxiliar sugere", ACC), hsp(), M(reason, 12), w="fill"),
+                *[step(i, *s_) for i, s_ in enumerate(steps)],
+                row(M(result, 12), hsp(), btn("Trocar", "pri", key, size=12, h=30), w="fill"),
+                gap=8, pad=14, fill=SURF2, accent=dim(ACC, .4), w=w)

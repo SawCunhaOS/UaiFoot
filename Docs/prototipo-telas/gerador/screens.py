@@ -1412,20 +1412,27 @@ def fit_row(v, n, nat, f, cls, loss, st, tags, mini=False):
 def tatica_encaixe():
     field = card(pitch_v(470, 680, fit_tokens()), M("−N% perda por jogar fora da posição · C F P E funções · ▮ pendurado · + lesionado", 11), gap=8, pad=14, align="center")
     tit = table([("Vaga", 40, "l"), ("Titulares", None, "l"), ("Encaixe", 130, "l"), ("Força", 86, "l")],
-                [fit_row(*p) for p in FIT_XI], sel=7, row_h=34)
+                [fit_row(*p) for p in FIT_XI], sel=7, row_h=33)
     res = table([("Pos", 40, "l"), ("Reservas para o MEI", None, "l"), ("Encaixe", 130, "l"), ("Força", 86, "l")],
                 [[pos_chip("MC"), row(T("Dassu Rilura", 13, 600), chip("sugerido", ACC), gap=8), fit_chip("boa", 10), eff_force(62, 10)],
                  [pos_chip("PE"), T("Gorlan Vixe", 13, 600), fit_chip("aceitavel", 15), eff_force(60, 15)],
                  [pos_chip("ATA"), T("Igor Sabre", 13, 600), fit_chip("aceitavel", 25), eff_force(57, 25)]], row_h=34)
-    lineup = card(tit, Box(w="fill", h=6), res, h="fill", gap=0, pad=(8, 14))
+    lineup = card(tit, h="fill", gap=0, pad=(8, 14))
     invalid = notice_box("Escalação inválida", "Velres Mixi (PE) está lesionado: o Apito inicial fica travado.",
                          btn("Trocar por Gorlan (PE)", "sec", size=12, h=30))
-    fitw = notice_box("3 fora da posição: −4 de força no time", "Brubassu (LD) de MEI é Ruim. Dassu (MC) ali seria Boa.",
-                      btn("Pôr Dassu no MEI", "ghost", size=12, h=30), color=AMBER, mark="▲")
+    fitw = aux_card("Brubassu fora de posição (−30%)",
+                    [("Sai", "MEI", "Brubassu Pevel", fit_chip("ruim", 30)), ("Muda", "MEI", "Mivel Davadal, do MC para o MEI", M("Natural", 12)),
+                     ("Entra", "MC", "Dassu Rilura, no lugar de Mivel", M("Natural", 12))],
+                    "Força 59 → 62 · os três ficam na posição natural")
     right = col(invalid, fitw, lineup, M(FIT_LEGEND, 11), gap=10, w="fill", h="fill")
     head_right = row(seg(["4-3-3", "4-4-2", "4-2-3-1", "3-5-2"]), btn("Escalar melhores", "sec"), btn("⋯", "sec"), gap=10)
-    return screen("Tática", row(field, right, gap=18, w="fill", h="fill", align="start"), title="Tática",
-                  sub="Força 59 (63 sem as perdas de encaixe) · defesa 62 · meio 58 · ataque 62", right=head_right)
+    page = screen("Tática", row(field, right, gap=18, w="fill", h="fill", align="start"), title="Tática",
+                  sub="Força 59 (63 sem as perdas de encaixe) · defesa 62 · meio 58 · ataque 62", right=head_right,
+                  adv="Apito inicial", adv_off=True, date="Dom, 11/01/2027", next_txt="Hoje: Casa vs União Zanto · 16h")
+    # dia de jogo: o Apito inicial travado mostra o motivo na dica (hover ou foco), não em texto fixo sob o botão
+    t = tip("Escalação inválida", "Velres Mixi (PE) está lesionado entre os titulares")
+    tw, _ = size_of(t)
+    return Abs(W, H, [(0, 0, page), (W - 24 - 46 - tw + 60, 58, t)])
 
 
 @scr("48-pre-jogo-invalido")
@@ -1472,16 +1479,20 @@ def ao_vivo_sub_encaixe():
     inn = table([("Entra no MC", 40, "l"), ("", None, "l"), ("Encaixe", 124, "l"), ("For.", 34, "c")],
                 [[pos_chip("MC"), T("Jonas Prado", 12, 600), M("Natural", 12), force(58)],
                  [pos_chip("VOL"), T("Faro Quintel", 12, 600), fit_chip("boa", 10), force(50)],
-                 [pos_chip("ATA"), T("Igor Sabre", 12, 600), fit_chip("ruim", 30), force(40)],
-                 [pos_chip("GOL"), M("Madores Fine", 12), fit_chip("emergencia", 60), M("—", 12)]], sel=2, row_h=32)
+                 [pos_chip("ATA"), T("Igor Sabre", 12, 600), fit_chip("ruim", 30), force(40)]], sel=2, row_h=32)
+    # troca travada (LiveSwapBlockDto): a linha fica a 40% e sem clique; o motivo fica abaixo, legível (não herda a opacidade)
+    locked = col(Box(row(pos_chip("GOL"), T("Madores Fine", 12, 600, w="fill"), fit_chip("emergencia", 60), M("—", 12, w=34, align="c"), gap=12, w="fill", h=32, pad=(0, 10)), d="v", w="fill", op=0.4),
+                 row(Text("!", 12, 800, RED_T), M("Troca travada: goleiro escalado na linha", 11), gap=6, pad=(0, 10)), gap=0, w="fill")
     warn = notice_box("Igor Sabre perde 30% como MC (Ruim)", "Entra com força 40. Jonas Prado é natural na vaga.",
                       btn("Pôr Jonas", "sec", size=12, h=28), btn("Manter Igor", "ghost", size=12, h=28), color=AMBER, mark="▲")
-    gk = row(M("Goleiro reserva não vai para a linha:\nEmergência só quando o gol fica vazio.", 11), gap=6)
+    gk = locked
     body = [M("Quem sai: Dassu Rilura (MC, cond. 58%). A coluna Encaixe diz quanto cada reserva perde na vaga dele.", 12),
             row(mini, col(inn, gk, gap=8, w="fill"), gap=14, w="fill", align="start"),
             warn,
-            row(stat("Trocas", "1 de 5", "nenhuma na fila", w="fill"), stat("Janelas", "1 de 3", "intervalo não conta", w="fill"), gap=10, w="fill"),
-            vsp(), row(M("Encaixe · " + FIT_LEGEND, 11), w="fill")]
+            aux_card("Dassu cansado (58%)", [("Sai", "MC", "Dassu Rilura", None), ("Entra", "MC", "Jonas Prado", M("Natural · cond. 100%", 12))],
+                     "Vai para a fila: entra na próxima bola parada", key="T"),
+            row(M("Trocas 1 de 5 · janelas 1 de 3 · o intervalo não conta", 12), w="fill"),
+            vsp()]
     return with_drawer(live_base("71'", ("2", "1")), live_drawer(0, body))
 
 
@@ -1690,6 +1701,17 @@ def ao_vivo_funcoes():
             pens,
             vsp(), row(btn("Voltar ao que estava", "ghost"), hsp(), M("já aplicado", 12), gap=10, w="fill")]
     return with_drawer(live_base("74'", ("2", "1")), live_drawer(2, body))
+
+
+@scr("39b-ao-vivo-aviso-sugestao")
+def ao_vivo_aviso_sugestao():
+    # aviso com a sugestão do auxiliar já montada: "Trocar" põe a troca na fila num clique (sem abrir a gaveta).
+    # Com remanejamento, o texto diz os dois movimentos e o "Trocar" aplica os dois.
+    strip = Box(row(Shape("rect", 4, 26, AMBER, r=2), Box(Text("FÍSICO", 11, 800, BG), d="h", pad=(1, 6), fill=AMBER, r=4),
+                    T("Dassu Rilura (MC) cansado · 58%", 13, 700), Text("Auxiliar:", 12, 700, ACC), M("Mivel vai para o MC e Gorlan entra no MEI", 12), hsp(),
+                    btn("Trocar", "pri", "T", size=12, h=28), btn("Ver opções", "ghost", size=12, h=28), M("some em 6 s", 11), Text("✕", 12, 700, MUTED), gap=10, w="fill"),
+                d="v", w="fill", pad=(8, 12), fill=SURF2, stroke=dim(AMBER, .5), r=10)
+    return live_base("67'", ("2", "1"), notice=strip)
 
 
 if __name__ == "__main__":

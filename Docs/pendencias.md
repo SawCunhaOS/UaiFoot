@@ -480,7 +480,8 @@ O protótipo em `Docs/prototipo-telas/` é a referência visual e de interação
 | 40 | a prancha de estados |
 | 41 a 44 | proposta de contratação, busca Ctrl+K, atalhos do `?` e estado vazio |
 | 45 e 46 | salas de troféus do clube e do técnico |
-| 47 a 49 | encaixe de posição (Natural, Boa, Aceitável, Ruim, Emergência, §3.1 de `Docs/regras-posicoes-taticas.md`) e escalação inválida: Tática, pré-jogo com o Apito travado e substituição; variações 53b, 54b, 63b e 65b no compacto e no celular |
+| 47 a 49 | encaixe de posição (Natural, Boa, Aceitável, Ruim, Emergência, §3.1 de `Docs/regras-posicoes-taticas.md`) e escalação inválida: Tática, pré-jogo com o Apito travado e substituição; variações 53b, 54b, 63b e 65b no compacto e no celular. Na 47, o cartão "Auxiliar sugere" com remanejamento (sai, muda de vaga, entra) e a dica do Apito travado; na 49, o reserva com troca travada a 40% e o motivo legível |
+| 39b | faixa de aviso do ao vivo com a sugestão do auxiliar e "Trocar" num clique |
 | 70 a 73 | confirmações: renovar contrato, pedir demissão, empréstimo bancário e recusar patrocínio |
 | 74 a 76 | ao vivo: disputa de pênaltis, revisão do VAR (75b com a decisão na faixa de avisos) e aba "Funções" da gaveta |
 | 50 a 56 | compacto 1000×620 |
