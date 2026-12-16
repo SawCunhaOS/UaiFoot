@@ -259,6 +259,8 @@ pub enum Field {
     EdName,
     /// Apresentação do técnico no assistente.
     Bio,
+    /// Pasta da base do Brasfoot no editor (story 17.3).
+    BfDir,
 }
 
 /// As 27 UFs: o estado natal do tecnico pesa nas propostas.
@@ -1706,6 +1708,7 @@ fn main() {
                 wheel,
                 advance_days,
                 play_live,
+                |mut g: ResMut<Game>| g.bf_poll(),
                 rebuild,
                 ui::hover_buttons,
                 animate,
@@ -1794,6 +1797,7 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
             Field::Filter => &mut g.filter,
             Field::EdName => &mut g.editor.text,
             Field::Bio => &mut w.bio,
+            Field::BfDir => &mut g.editor.bf_dir,
             Field::Search => continue,
         };
         match &ev.logical_key {
@@ -1810,6 +1814,7 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
                     Field::Name | Field::Filter => text.chars().count() < 28,
                     Field::EdName => text.chars().count() < 40,
                     Field::Bio => text.chars().count() < 140,
+                    Field::BfDir => text.chars().count() < 200,
                     Field::Seed => c.chars().all(|x| x.is_ascii_digit()) && text.len() < 18,
                     Field::Search => false,
                 };
@@ -1820,7 +1825,7 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
             Key::Space
                 if matches!(
                     field,
-                    Field::Name | Field::Filter | Field::EdName | Field::Bio
+                    Field::Name | Field::Filter | Field::EdName | Field::Bio | Field::BfDir
                 ) =>
             {
                 text.push(' ');

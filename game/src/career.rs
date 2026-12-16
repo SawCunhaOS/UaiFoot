@@ -473,6 +473,80 @@ pub fn install_pack(bytes: &[u8]) -> Res<String> {
     Ok(name)
 }
 
+/// Story 17.3: o `data-builder` que converte a base do Brasfoot. Ordem:
+/// `UAIFOOT_DATA_BUILDER`, ao lado do executavel do jogo, no `PATH`.
+#[cfg(not(target_arch = "wasm32"))]
+fn data_builder_exe() -> std::path::PathBuf {
+    let name = format!("data-builder{}", std::env::consts::EXE_SUFFIX);
+    std::env::var_os("UAIFOOT_DATA_BUILDER")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            let irmao = std::env::current_exe().ok()?.parent()?.join(&name);
+            irmao.is_file().then_some(irmao)
+        })
+        .unwrap_or_else(|| name.into())
+}
+
+/// Story 17.3: converte a pasta do Brasfoot (so lida) num `.uaipack`, valida
+/// e instala; devolve o resumo para o aviso. `todos` = todos os paises, senao
+/// so o Brasil. Lento: roda fora da thread da tela.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn import_brasfoot(dir: &std::path::Path, todos: bool) -> Res<String> {
+    import_brasfoot_com(&data_builder_exe(), dir, todos).map(|(msg, _)| msg)
+}
+
+/// [`import_brasfoot`] com o `data-builder` dado; devolve tambem o nome do
+/// pack instalado.
+#[cfg(not(target_arch = "wasm32"))]
+fn import_brasfoot_com(
+    exe: &std::path::Path,
+    dir: &std::path::Path,
+    todos: bool,
+) -> Res<(String, String)> {
+    if !dir.join("teams").is_dir() {
+        return Err(format!(
+            "{} não parece a base do Brasfoot: falta a pasta teams/ (e conf_ligas_nacionais/).",
+            dir.display()
+        ));
+    }
+    let tmp = data_dir().join("brasfoot-importando.uaipack");
+    std::fs::create_dir_all(data_dir()).map_err(err)?;
+    let mut cmd = std::process::Command::new(exe);
+    cmd.arg("brasfoot")
+        .arg("--input")
+        .arg(dir)
+        .arg("--output")
+        .arg(&tmp);
+    if !todos {
+        cmd.args(["--countries", "BRA"]);
+    }
+    let out = cmd
+        .output()
+        .map_err(|e| format!("não achei o data-builder ({e}); defina UAIFOOT_DATA_BUILDER"))?;
+    if !out.status.success() {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+    }
+    let bytes = std::fs::read(&tmp).map_err(err);
+    let _ = std::fs::remove_file(&tmp);
+    let name = install_pack(&bytes?)?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let linha = |k: &str| {
+        stdout
+            .lines()
+            .find_map(|l| l.trim().strip_prefix(k))
+            .map_or("?", str::trim)
+            .to_owned()
+    };
+    let msg = format!(
+        "Importado {name}: {} clubes, {} competições, {} arquivo(s) ignorado(s).",
+        linha("Clubes:"),
+        linha("Competicoes:"),
+        linha("Arquivos ignorados:")
+    );
+    Ok((msg, name))
+}
+
 /// O pack ficticio nacional, montado das fontes de `data/sample` embutidas no
 /// binario pelo `build.rs` (um binario distribuido nao acha o repositorio).
 #[cfg(not(target_arch = "wasm32"))]
