@@ -8,7 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use uaifoot_rules::{
-    Calendario, CompetitionDef, ContinentalSlotRule, DiaDoAno, EntrySource, ZoneKind,
+    Calendario, CompetitionDef, ContinentalSlotRule, DiaDoAno, EntrySource, TabelaContinental,
+    ZoneKind,
 };
 
 use super::groups::{classificacao_da_competicao, classificacao_da_fase, resolver_com_calendario};
@@ -248,7 +249,8 @@ impl<'a> Contexto<'a> {
             | EntrySource::Participants { .. }
             | EntrySource::StateQualifiers { .. }
             | EntrySource::ContinentalQualifiers { .. }
-            | EntrySource::ForeignDraw { .. } => fonte.clone(),
+            | EntrySource::ForeignDraw { .. }
+            | EntrySource::ConfederationQualifiers { .. } => fonte.clone(),
         })
     }
 
@@ -374,6 +376,47 @@ fn ranking_cbf(ctx: &Contexto, calendario: &mut Calendario) -> Result<Vec<Comman
         .map(str::to_owned)
         .collect();
     Ok(vec![Command::SetCbfRanking(ranking)])
+}
+
+/// Story 20.1: a tabela final de cada liga que da vagas na confederacao e vira
+/// agora; a que nao terminou (o jogo comecou no meio dela) fica com a anterior.
+fn tabelas_continentais(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
+    let mut tabelas = BTreeMap::new();
+    for (id, def, confederacao) in super::ligas_continentais(ctx.world, ctx.atual) {
+        if !desta(ctx.world, ctx.propria, def) {
+            continue;
+        }
+        let ordem = classificacao_da_competicao(ctx.world, ctx.seed, id, ctx.atual)
+            .map_err(|e| sem_origem(&def.id, e))?;
+        let Some(ordem) = ordem.filter(|o| !o.is_empty()) else {
+            continue;
+        };
+        let clubes = ordem
+            .iter()
+            .filter_map(|&c| {
+                Some(
+                    ctx.world
+                        .clubes
+                        .get(c)
+                        .ok()?
+                        .origem
+                        .as_ref()?
+                        .as_str()
+                        .to_owned(),
+                )
+            })
+            .collect();
+        let tabela = TabelaContinental {
+            confederacao,
+            clubes,
+        };
+        tabelas.insert(def.serie_id().to_owned(), tabela);
+    }
+    Ok(if tabelas.is_empty() {
+        Vec::new()
+    } else {
+        vec![Command::SetTabelasContinentais(tabelas)]
+    })
 }
 
 /// A avaliacao anual de cada tecnico empregado em clube: a colocacao na melhor
@@ -579,7 +622,11 @@ pub fn run_virada(world: &World, seed: u64) -> Result<Vec<Command>, RolloverErro
     for step in ROLLOVER_ORDER {
         commands.extend(match step {
             RolloverStep::AcessoRebaixamento => acesso_rebaixamento(&ctx, &mut calendario)?,
-            RolloverStep::RankingCbf => ranking_cbf(&ctx, &mut calendario)?,
+            RolloverStep::RankingCbf => {
+                let mut c = ranking_cbf(&ctx, &mut calendario)?;
+                c.extend(tabelas_continentais(&ctx)?);
+                c
+            }
             RolloverStep::NovasCompetitionDef => novas_competition_def(&ctx, &calendario)?,
             RolloverStep::CompactacaoHistorico => compactacao_historico(&ctx)?,
             RolloverStep::RelatoriosMetas => {
@@ -608,7 +655,8 @@ pub fn run_virada_propria(
     let ctx = Contexto::new(world, seed, Some(v))?;
     conferir_encerradas(world, ctx.atual, Some(v))?;
     let calendario = world.calendario.clone();
-    let mut commands = novas_competition_def(&ctx, &calendario)?;
+    let mut commands = tabelas_continentais(&ctx)?;
+    commands.extend(novas_competition_def(&ctx, &calendario)?);
     commands.extend(compactacao_historico(&ctx)?);
     Ok(commands)
 }

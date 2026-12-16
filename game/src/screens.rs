@@ -3933,6 +3933,22 @@ fn table(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let me = c.my_club();
     title_mono(p, f, "Competições");
+    // Story 20.1: as continentais de todas as confederacoes, com ou sem tabela
+    let continentais = c.continental_competitions();
+    if !continentais.is_empty() {
+        p.spawn(Node {
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: px(8),
+            align_items: AlignItems::Center,
+            ..row(8)
+        })
+        .with_children(|p| {
+            label(p, f, "Continentais:");
+            for (id, nome) in continentais {
+                button(p, f, Kind::Chip, &nome, Action::OpenCompetition(id), None);
+            }
+        });
+    }
     let tables = c.my_tables();
     if tables.is_empty() {
         label(p, f, "Nenhuma tabela em andamento agora.");

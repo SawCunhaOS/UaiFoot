@@ -289,7 +289,11 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
             nome: nomes.intern(&s.nome)?,
             cores: s.cores.clone(),
             forca: s.geracao.as_ref().map_or(0, |g| g.forca),
-            confederacao: s.geracao.as_ref().map(|g| g.confederacao),
+            confederacao: s
+                .geracao
+                .as_ref()
+                .map(|g| g.confederacao)
+                .or(s.confederacao),
             vaga: None,
             resfriamento: None,
         };
@@ -521,6 +525,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
     uaifoot_core::generate_foreign_clubs(&mut world, &defs, seed)?;
     world.gestao.financas = uaifoot_core::gestao::financas::caixas_iniciais(&world);
     world.mercado.contratos = uaifoot_core::mercado::contratos_iniciais(&world);
+    world.calendario.tabelas_continentais = uaifoot_core::tabelas_iniciais(&world);
     Ok(world)
 }
 

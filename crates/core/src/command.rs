@@ -1,7 +1,10 @@
 //! Contrato de escrita unica (AD-2): sistemas leem `&World` e devolvem
 //! [`Command`]; so [`apply`](crate::apply()) escreve.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
+use uaifoot_rules::TabelaContinental;
 
 use crate::{
     Attributes, Atuacao, BoardPressureState, CallupAssignment, ClubId, Coach, CoachId,
@@ -236,6 +239,9 @@ pub enum Command {
     /// O Ranking CBF recalculado, do melhor para o pior, cada clube com os
     /// pontos brutos da janela (a temporada mais recente primeiro).
     SetCbfRanking(Vec<(ClubId, Vec<u32>)>),
+    /// Story 20.1: as tabelas finais das ligas que viram, por `id` logico, que
+    /// passam a dar as vagas da confederacao.
+    SetTabelasContinentais(BTreeMap<String, TabelaContinental>),
     /// Os participantes da competicao na temporada que comeca.
     SetSeasonParticipants {
         competicao: CompetitionId,
@@ -432,6 +438,7 @@ pub enum CommandKindTag {
     AvancarVencedor,
     SetContinentalSlots,
     SetCbfRanking,
+    SetTabelasContinentais,
     SetSeasonParticipants,
     ActivateCompetitionDef,
     AdvanceSeason,
@@ -516,6 +523,7 @@ impl Command {
             Self::SetSeasonParticipants { .. } => CommandKindTag::SetSeasonParticipants,
             Self::SetContinentalSlots(_) => CommandKindTag::SetContinentalSlots,
             Self::SetCbfRanking(_) => CommandKindTag::SetCbfRanking,
+            Self::SetTabelasContinentais(_) => CommandKindTag::SetTabelasContinentais,
             Self::ActivateCompetitionDef { .. } => CommandKindTag::ActivateCompetitionDef,
             Self::AdvanceSeason { .. } => CommandKindTag::AdvanceSeason,
             Self::ArquivarTemporada(_) => CommandKindTag::ArquivarTemporada,
@@ -633,6 +641,7 @@ impl Command {
             | Self::DefinirNumero { .. }
             | Self::SetContinentalSlots(_)
             | Self::SetCbfRanking(_)
+            | Self::SetTabelasContinentais(_)
             | Self::AdvanceSeason { .. }
             | Self::ArquivarTemporada(_)
             | Self::GravarDiaAberto(_)

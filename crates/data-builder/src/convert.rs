@@ -6,7 +6,7 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use uaifoot_pack::rules::{Calendario, DiaDoAno};
+use uaifoot_pack::rules::{Calendario, Confederation, DiaDoAno};
 use uaifoot_pack::schema::{
     Attributes, Clube, Cores, Estadio, Estado, Familiarity, GoalkeeperAttrs, Jogador, MentalAttrs,
     Pessoa, PhysicalAttrs, Position, Selecao, Setor, TechnicalAttrs, TraitId, Uniforme,
@@ -15,8 +15,8 @@ use uaifoot_pack::{Files, Pack, PackManifest, SCHEMA_VERSION, build};
 
 use crate::brasfoot::{BfAssetIndex, BfLeagueConfig, BfPlayer, BfTeam, BrasfootDataset};
 use crate::competitions::{
-    CLUBES_ESTADUAL, MIN_ESTADUAL, Simplified, definicao, estadual, janela_estadual,
-    janela_nacional, national, renovacoes,
+    CLUBES_ESTADUAL, MIN_ESTADUAL, Simplified, VIRADA_EUROPEIA, definicao, estadual,
+    janela_estadual, janela_europeia, janela_nacional, national, renovacoes,
 };
 use crate::fallback_png::{generate_jersey_png, generate_shield_png};
 
@@ -186,6 +186,7 @@ pub fn convert_to_pack(
             nome,
             cores: country_colors(&code),
             geracao: None,
+            confederacao: confederacao_brasfoot(&code),
         };
         files.insert(
             format!("selecoes/{slug}.json"),
@@ -374,6 +375,11 @@ pub fn convert_to_pack(
             .get(&pais_id)
             .cloned()
             .unwrap_or_else(|| format!("p{pais_id}"));
+        let uefa = dataset
+            .countries
+            .get(&pais_id)
+            .and_then(|c| confederacao_brasfoot(&c.code))
+            == Some(Confederation::Uefa);
         let divs: Vec<(String, u16, u16)> = grupo
             .iter()
             .map(|(_, liga, idxs)| {
@@ -425,7 +431,13 @@ pub fn convert_to_pack(
             let mut comp = definicao(comp_id, nome, base_year, participantes, fases);
             comp.var_disponivel = liga.divisao == 1;
             comp.var_padrao_ativo = liga.divisao == 1;
-            comp.window = Some(janela_nacional(&comp.fases));
+            // Story 20.1: as ligas da Uefa jogam de agosto a maio
+            if uefa {
+                comp.virada = Some(VIRADA_EUROPEIA);
+                comp.window = Some(janela_europeia(&comp.fases));
+            } else {
+                comp.window = Some(janela_nacional(&comp.fases));
+            }
             comp.renovacao = renovacao.as_ref().map(|r| r[k].clone());
             comp.divisao = u8::try_from(liga.divisao.max(1)).ok();
             insert_competition(&mut files, &comp)?;
@@ -500,6 +512,50 @@ fn insert_competition(files: &mut Files, comp: &uaifoot_pack::rules::Competition
         .context("serializando competicao em RON")?;
     files.insert(format!("competicoes/{}.ron", comp.id), ron_str.into_bytes());
     Ok(())
+}
+
+/// Story 20.1: a confederacao de cada sigla de pais do Brasfoot, que a base
+/// nao traz.
+const CONFEDERACOES: [(Confederation, &str); 6] = [
+    (
+        Confederation::Uefa,
+        "ALB ALE AND ARM AUT AZE BEL BIE BOS BUL CAZ CPR CRO DIN ESC ELQ ESV ESP EST IFA FIN \
+         FRA GEO GRE HOL HUN ING IRL IRN ISL ISR ITA MON KOS LET LIE LIT LUX MCD MTA MOL MNC \
+         NOR PGA POL POR RTC ROM RUS SAN SER SUE SUI TUR UCR GIB",
+    ),
+    (
+        Confederation::Conmebol,
+        "ARG BOL BRA CHI COL EQU PAR PER URU VEN",
+    ),
+    (
+        Confederation::Concacaf,
+        "AIA ATG CUR ARU BAH BAR BLZ BER CAN CSR CUB DOM ELS EUA GRA GUA GUN HAI HON ICA IVB \
+         JAM MEX NIC PAN PRI RDO STL SCN SVG SUR TRT IVA MST ITC GDA MTI GFR BON SMF SMH",
+    ),
+    (
+        Confederation::Caf,
+        "AFS AGO ALG BEN BOT BKF BUR CAV CAM CHA CNG COM DJI EGI ERI ETI GAB GAM GAN GUI GNB \
+         GNE QUE LES LIB LRI MAD MWI MLI MAR MAU MOC NAM NIR NIG RCA RDG RUA STP SEN SLE SEY \
+         SOM ESS SUD TAN TGO TUN UGA ZAM ZIM ICM IMR SUS",
+    ),
+    (
+        Confederation::Afc,
+        "AFG ARS BHR BAN BRU BUT CMJ CAT CHN TML CRN CRS EMI FIL HKG IEM IND IDO IRA IRQ JAP \
+         JOR KUW LAO LBN MAC MAL MLD MIA MGL NEP OMA PAL PAQ QUI SIN SIR SRI TAD TAI TAW TCM \
+         UZB VIE AUS GMA",
+    ),
+    (
+        Confederation::Ofc,
+        "FIJ ICO ISA NOZ PNG SAM TTI TON VAN MIC IMA NAU PLU KIR TUV SME NCA",
+    ),
+];
+
+/// A confederacao da sigla `code` (`.cfg` do Brasfoot); `None` se desconhecida.
+fn confederacao_brasfoot(code: &str) -> Option<Confederation> {
+    CONFEDERACOES
+        .iter()
+        .find(|(_, siglas)| siglas.split_whitespace().any(|s| s == code))
+        .map(|&(c, _)| c)
 }
 
 /// Forca do pais, `0..=10`, propria do UaiFoot: o tamanho da piramide na base
@@ -1181,5 +1237,21 @@ mod importer_tests {
         assert_eq!(player_id(42, 1, &mut used), "bf42");
         assert_eq!(player_id(42, 2, &mut used), "j2");
         assert_eq!(player_id(0, 3, &mut used), "j3");
+    }
+
+    /// Story 20.1: cada sigla tem uma confederacao so.
+    #[test]
+    fn confederacao_das_siglas() {
+        let mut vistas = BTreeSet::new();
+        for (_, siglas) in CONFEDERACOES {
+            for s in siglas.split_whitespace() {
+                assert!(vistas.insert(s), "{s} repetida");
+            }
+        }
+        assert_eq!(vistas.len(), 224);
+        assert_eq!(confederacao_brasfoot("ESP"), Some(Confederation::Uefa));
+        assert_eq!(confederacao_brasfoot("BRA"), Some(Confederation::Conmebol));
+        assert_eq!(confederacao_brasfoot("NIR"), Some(Confederation::Caf));
+        assert_eq!(confederacao_brasfoot("XYZ"), None);
     }
 }

@@ -281,8 +281,9 @@ const SELECOES: [Confederacao; 6] = [
 ];
 
 /// Clubes que o `new_game` gera em cada nacao para as continentais: os da
-/// Conmebol completam a Libertadores e a Sul-Americana; os demais, um campeao
-/// por confederacao no Mundial e os convidados do Super Mundial.
+/// Conmebol completam a Libertadores e a Sul-Americana; os 6 da Uefa, a Liga dos
+/// Campeoes e a Liga Europa; os demais, as finais continentais e a vaga da Ofc
+/// no Mundial. Pais ativo com liga cede as vagas aos clubes dela.
 fn clubes_gerados(id: &str) -> u16 {
     match id {
         "argental" => 8,
@@ -353,6 +354,7 @@ fn selecoes() -> Vec<Selecao> {
                 sobrenomes: sobrenomes.into(),
                 clubes: clubes_gerados(id),
             }),
+            confederacao: None,
         });
     }
     todas
@@ -440,6 +442,8 @@ fn calendario(competicoes: &[CompetitionDef], ids: &[String], ano: u16) -> Calen
             copa: "copa-do-brasil".to_owned(),
             pontos,
         }),
+        // o `new_game` as preenche com as ligas dos paises ativos
+        tabelas_continentais: BTreeMap::new(),
     }
 }
 
@@ -614,8 +618,9 @@ fn competicoes(
         recopa(ids, ano)?,
         libertadores(ano),
         sul_americana(ano),
-        mundial(ano),
     ];
+    defs.extend(continentais_globais(ano));
+    defs.extend([mundial(ano)]);
     for (uf, _) in UFS {
         defs.push(estadual(mundo, uf, ano));
     }
@@ -653,28 +658,116 @@ fn brasileiros(from_pos: u16, to_pos: u16) -> EntrySource {
     EntrySource::ContinentalQualifiers { from_pos, to_pos }
 }
 
-fn estrangeiros(confederacao: Confederation, from_rank: u16, count: u16) -> EntrySource {
-    EntrySource::ForeignDraw {
+/// Story 20.1: `count` vagas da `confederacao`, as posicoes `de..=ate` das ligas
+/// ativas dela antes dos gerados a partir de `from_rank`.
+fn classificados(
+    confederacao: Confederation,
+    (de, ate): (u16, u16),
+    from_rank: u16,
+    count: u16,
+) -> EntrySource {
+    EntrySource::ConfederationQualifiers {
         confederacao,
+        from_pos: de,
+        to_pos: ate,
         from_rank,
         count,
     }
 }
 
+const LIGA_DOS_CAMPEOES: &str = "liga-dos-campeoes";
+const LIGA_EUROPA: &str = "liga-europa";
+/// As finais dos campeoes das outras confederacoes, com a data.
+const FINAIS_CONTINENTAIS: [(Confederation, &str, &str, (u8, u8)); 3] = [
+    (
+        Confederation::Concacaf,
+        "liga-concacaf",
+        "Liga dos Campeões da Concacaf",
+        (10, 17),
+    ),
+    (
+        Confederation::Caf,
+        "liga-caf",
+        "Liga dos Campeões da CAF",
+        (10, 24),
+    ),
+    (
+        Confederation::Afc,
+        "liga-afc",
+        "Liga dos Campeões da AFC",
+        (10, 31),
+    ),
+];
+
+/// Story 20.1: as continentais das outras confederacoes, no ano civil e em
+/// datas de meio de semana fora das da Libertadores. A Uefa tem a Liga dos
+/// Campeoes (os 2 primeiros de cada liga ativa, semifinal em ida e volta e
+/// final em abril e maio, antes do fim das ligas europeias) e a Liga Europa (os
+/// terceiros, final unica); as demais, uma final entre os campeoes. Sem liga
+/// ativa, entram os clubes gerados.
+fn continentais_globais(ano: u16) -> Vec<CompetitionDef> {
+    let uefa = Confederation::Uefa;
+    let mut semifinal = chave(classificados(uefa, (1, 2), 1, 4), LegMode::TwoLegs);
+    semifinal.datas = datas(&[(4, 13), (4, 20)]);
+    let mut defs = vec![
+        definicao(
+            LIGA_DOS_CAMPEOES,
+            "Liga dos Campeões",
+            ano,
+            &[],
+            vec![
+                StageDef::Playoff(semifinal),
+                final_neutra(de(LIGA_DOS_CAMPEOES, 0, 1, 2), dia(5, 29)),
+            ],
+        ),
+        definicao(
+            LIGA_EUROPA,
+            "Liga Europa",
+            ano,
+            &[],
+            vec![final_neutra(classificados(uefa, (3, 3), 5, 2), dia(5, 22))],
+        ),
+    ];
+    for (confederacao, id, nome, (m, d)) in FINAIS_CONTINENTAIS {
+        defs.push(definicao(
+            id,
+            nome,
+            ano,
+            &[],
+            vec![final_neutra(
+                classificados(confederacao, (1, 1), 1, 2),
+                dia(m, d),
+            )],
+        ));
+    }
+    defs
+}
+
+/// O campeao de cada final de [`FINAIS_CONTINENTAIS`].
+fn campeoes_das_finais() -> impl Iterator<Item = EntrySource> {
+    FINAIS_CONTINENTAIS
+        .into_iter()
+        .map(|(_, id, ..)| de(id, 0, 1, 1))
+}
+
 /// Previa de 4 (2 brasileiros), grupos de 16 (5 brasileiros, 9 estrangeiros e
-/// os 2 da previa) e mata-mata de 8 em ida e volta ate o campeao.
+/// os 2 da previa; os estrangeiros sao os 3 primeiros das ligas ativas da
+/// Conmebol e, nas vagas que sobram, os gerados) e mata-mata de 8 em ida e volta ate o campeao.
 fn libertadores(ano: u16) -> CompetitionDef {
     let id = "libertadores";
     let conmebol = Confederation::Conmebol;
     let mut previa = chave(
-        EntrySource::Combined(vec![brasileiros(6, 7), estrangeiros(conmebol, 10, 2)]),
+        EntrySource::Combined(vec![
+            brasileiros(6, 7),
+            classificados(conmebol, (4, 4), 10, 2),
+        ]),
         LegMode::TwoLegs,
     );
     previa.datas = datas(&PREVIA);
     let mut tabela = liga(
         EntrySource::Combined(vec![
             brasileiros(1, 5),
-            estrangeiros(conmebol, 1, 9),
+            classificados(conmebol, (1, 3), 1, 9),
             de(id, 0, 1, 2),
         ]),
         Turnos::TurnoEReturno,
@@ -703,7 +796,7 @@ fn sul_americana(ano: u16) -> CompetitionDef {
     let mut tabela = liga(
         EntrySource::Combined(vec![
             brasileiros(8, 15),
-            estrangeiros(Confederation::Conmebol, 12, 8),
+            classificados(Confederation::Conmebol, (5, 8), 12, 8),
         ]),
         Turnos::TurnoEReturno,
         &[(1, 2, "Quartas de final", ZoneKind::Qualification)],
@@ -737,23 +830,23 @@ fn neutra(entrada: EntrySource, datas_: &[(u8, u8)]) -> EliminationDef {
 }
 
 /// Anual, em dezembro: os campeoes da Concacaf, Caf, Afc e Ofc se enfrentam e
-/// os 2 vencedores pegam o da Libertadores e o da Uefa, que so se cruzam na
-/// final.
+/// os 2 vencedores pegam o da Libertadores e o da Liga dos Campeoes, que so se
+/// cruzam na final. A Ofc nao tem continental: vai o campeao da liga ativa ou o
+/// melhor gerado.
 fn mundial(ano: u16) -> CompetitionDef {
-    use Confederation::{Afc, Caf, Concacaf, Ofc, Uefa};
     let id = "mundial-de-clubes";
     let repescagem = neutra(
         EntrySource::Combined(
-            [Concacaf, Caf, Afc, Ofc]
-                .map(|c| estrangeiros(c, 1, 1))
-                .into(),
+            campeoes_das_finais()
+                .chain([classificados(Confederation::Ofc, (1, 1), 1, 1)])
+                .collect(),
         ),
         &[(12, 9)],
     );
     let decisao = neutra(
         EntrySource::Combined(vec![
             de("libertadores", 2, 1, 1),
-            estrangeiros(Uefa, 1, 1),
+            de(LIGA_DOS_CAMPEOES, 1, 1, 1),
             de(id, 0, 1, 2),
         ]),
         &[(12, 12), (12, 16)],
@@ -767,22 +860,25 @@ fn mundial(ano: u16) -> CompetitionDef {
     )
 }
 
-/// Quadrienal, em novembro: os dois finalistas da Libertadores, 3 da Uefa e os
-/// campeoes da Concacaf, Caf e Afc em mata-mata de 8.
+/// Quadrienal, em novembro: os dois finalistas da Libertadores e da Liga dos
+/// Campeoes, o campeao da Liga Europa e os da Concacaf, Caf e Afc em mata-mata
+/// de 8.
 fn super_mundial(ano: u16) -> Vec<CompetitionDef> {
-    use Confederation::{Afc, Caf, Concacaf, Uefa};
     let serie = "super-mundial";
     ciclo(ano, &[2029, 2033, 2037])
         .into_iter()
         .map(|(de_ano, ate, joga)| {
             let fases = if joga {
-                let entrada = EntrySource::Combined(vec![
-                    de("libertadores", 2, 1, 2),
-                    estrangeiros(Uefa, 1, 3),
-                    estrangeiros(Concacaf, 1, 1),
-                    estrangeiros(Caf, 1, 1),
-                    estrangeiros(Afc, 1, 1),
-                ]);
+                let entrada = EntrySource::Combined(
+                    [
+                        de("libertadores", 2, 1, 2),
+                        de(LIGA_DOS_CAMPEOES, 1, 1, 2),
+                        de(LIGA_EUROPA, 0, 1, 1),
+                    ]
+                    .into_iter()
+                    .chain(campeoes_das_finais())
+                    .collect(),
+                );
                 vec![StageDef::Knockout(neutra(
                     entrada,
                     &[(11, 18), (11, 21), (11, 25)],

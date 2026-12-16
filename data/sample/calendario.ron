@@ -4,6 +4,11 @@
         "recopa",
         "libertadores",
         "sul-americana",
+        "liga-dos-campeoes",
+        "liga-europa",
+        "liga-concacaf",
+        "liga-caf",
+        "liga-afc",
         "mundial-de-clubes",
         "estadual-sp",
         "estadual-rj",
@@ -2143,4 +2148,5 @@
             ],
         },
     )),
+    tabelas_continentais: {},
 )

@@ -17,7 +17,7 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 50;
+pub const FORMAT_VERSION: u32 = 51;
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 /// Teto do arquivo com 30 temporadas jogadas (NFR-4).
@@ -183,7 +183,8 @@ pub(crate) mod tests {
         ContinentalSlotRule, DiaDoAno, FaixaSegundos, Familiarity, FamiliarityLoss, LawsDef,
         PlayerRulesDef, Position, PotentialThresholds, PreferredWeekday, RankedLeague,
         RegrasCarreira, RegrasClube, RegrasJogador, ReviewablePlay, RuleSet, ScheduleWindow,
-        SubstitutionRules, TiebreakRules, TimeCountRules, TraitId, VarConfig, WorldCupWindow,
+        SubstitutionRules, TabelaContinental, TiebreakRules, TimeCountRules, TraitId, VarConfig,
+        WorldCupWindow,
     };
     use uaifoot_core::rules::{
         Celula, Formation, FormationId, Funcao, PesosSetores, PlayStyle, Posture, RegrasTatica,
@@ -678,6 +679,13 @@ pub(crate) mod tests {
                     reputacao_libertadores: 4,
                     reputacao_sul_americana: 5,
                 }),
+                tabelas_continentais: BTreeMap::from([(
+                    "liga".to_owned(),
+                    TabelaContinental {
+                        confederacao: uaifoot_core::Confederation::Uefa,
+                        clubes: vec!["a-1".to_owned()],
+                    },
+                )]),
             },
             selecoes: one(
                 pais,

@@ -145,6 +145,46 @@ pub struct Calendario {
     /// Como a virada recalcula o [`Self::ranking_cbf`]; `None` = nao recalcula.
     #[serde(default)]
     pub cbf: Option<CbfRankingSetup>,
+    /// Story 20.1: por `id` logico, a tabela da ultima temporada de cada liga
+    /// de elite (`divisao` 1) fora da [`Self::continental`]: a origem das
+    /// vagas [`EntrySource::ConfederationQualifiers`]. O `new_game` a preenche
+    /// com os participantes (o pack os lista do mais forte ao mais fraco) e a
+    /// virada de cada liga, com a classificacao final.
+    #[serde(default)]
+    pub tabelas_continentais: BTreeMap<String, TabelaContinental>,
+}
+
+/// A tabela de uma liga de elite que da vagas na sua confederacao.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TabelaContinental {
+    pub confederacao: Confederation,
+    /// `id`s dos clubes, do primeiro ao ultimo.
+    pub clubes: Vec<String>,
+}
+
+impl Calendario {
+    /// As tabelas da `confederacao`, na ordem dos `id`s logicos.
+    pub fn tabelas_de(&self, confederacao: Confederation) -> impl Iterator<Item = &[String]> {
+        self.tabelas_continentais
+            .values()
+            .filter(move |t| t.confederacao == confederacao)
+            .map(|t| t.clubes.as_slice())
+    }
+
+    /// As posicoes `de..=ate` das tabelas da `confederacao`, posicao por
+    /// posicao: as vagas [`EntrySource::ConfederationQualifiers`] das ligas.
+    pub fn classificados_de(&self, confederacao: Confederation, de: u16, ate: u16) -> Vec<&str> {
+        let tabelas: Vec<&[String]> = self.tabelas_de(confederacao).collect();
+        (de.max(1)..=ate)
+            .flat_map(|p| {
+                let i = usize::from(p) - 1;
+                tabelas
+                    .iter()
+                    .filter_map(move |t| t.get(i).map(String::as_str))
+            })
+            .collect()
+    }
 }
 
 /// As origens dos pontos do Ranking CBF e a janela de cada clube.
@@ -351,6 +391,19 @@ pub enum EntrySource {
         from_rank: u16,
         count: u16,
     },
+    /// Story 20.1: `count` clubes da `confederacao`. Primeiro as posicoes
+    /// `from_pos..=to_pos` (1-based) de cada tabela de
+    /// [`Calendario::tabelas_continentais`] dela, posicao por posicao e na
+    /// ordem das ligas; as vagas que sobram vao aos estrangeiros gerados a
+    /// partir de `from_rank`, como em [`Self::ForeignDraw`]. Sem pais ativo da
+    /// confederacao, fica igual a `ForeignDraw`.
+    ConfederationQualifiers {
+        confederacao: Confederation,
+        from_pos: u16,
+        to_pos: u16,
+        from_rank: u16,
+        count: u16,
+    },
 }
 
 impl EntrySource {
@@ -380,16 +433,18 @@ impl EntrySource {
             | Self::ContinentalQualifiers { from_pos, to_pos } => to_pos
                 .checked_sub(*from_pos)
                 .map_or(0, |d| d.saturating_add(1)),
-            Self::ForeignDraw { count, .. } => *count,
+            Self::ForeignDraw { count, .. } | Self::ConfederationQualifiers { count, .. } => *count,
         }
     }
 
-    /// Fonte das continentais: classificados de [`Calendario::conmebol`] ou
-    /// estrangeiros sorteados.
+    /// Fonte das continentais: classificados de [`Calendario::conmebol`], das
+    /// ligas de uma confederacao ou estrangeiros sorteados.
     pub fn continental(&self) -> bool {
         matches!(
             self,
-            Self::ContinentalQualifiers { .. } | Self::ForeignDraw { .. }
+            Self::ContinentalQualifiers { .. }
+                | Self::ForeignDraw { .. }
+                | Self::ConfederationQualifiers { .. }
         )
     }
 }

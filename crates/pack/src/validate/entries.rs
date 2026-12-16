@@ -193,10 +193,22 @@ fn arestas<'a>(
                     return Err(recusa("posicoes fora da lista conmebol"));
                 }
             }
+            EntrySource::ConfederationQualifiers {
+                from_pos, to_pos, ..
+            } if *from_pos == 0 || from_pos > to_pos => {
+                return Err(recusa("posicoes da tabela fora de ordem"));
+            }
+            // sem pais ativo, as vagas sao todas dos gerados
             EntrySource::ForeignDraw {
                 confederacao,
                 from_rank,
                 count,
+            }
+            | EntrySource::ConfederationQualifiers {
+                confederacao,
+                from_rank,
+                count,
+                ..
             } => {
                 let gerados: u32 = r
                     .selecoes
@@ -510,7 +522,9 @@ fn check_renovacoes(r: &Records) -> Result<(), PackError> {
                 EntrySource::Participants { .. } => {
                     return Err(recusa("a renovacao nao aceita Participants"));
                 }
-                EntrySource::ContinentalQualifiers { .. } | EntrySource::ForeignDraw { .. } => {
+                EntrySource::ContinentalQualifiers { .. }
+                | EntrySource::ForeignDraw { .. }
+                | EntrySource::ConfederationQualifiers { .. } => {
                     return Err(recusa("a renovacao nao aceita fontes continentais"));
                 }
                 EntrySource::Combined(_) => return Err(recusa("Combined nao se aninha")),

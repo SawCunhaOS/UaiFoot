@@ -160,6 +160,19 @@ pub fn agendar<'a>(
                 // ponytail: os estrangeiros so jogam continentais, de faixas
                 // disjuntas; Recopa e Mundial tem datas proprias no pack
                 EntrySource::ForeignDraw { .. } => {}
+                // Story 20.1: os das ligas, pelas tabelas; o resto e estrangeiro
+                EntrySource::ConfederationQualifiers {
+                    confederacao,
+                    from_pos,
+                    to_pos,
+                    ..
+                } => {
+                    possiveis.extend(calendario.classificados_de(
+                        *confederacao,
+                        *from_pos,
+                        *to_pos,
+                    ));
+                }
                 // FR-51: sem o estadual, a vaga sai do ranking (sem a UF aqui,
                 // todos os do ranking podem vir)
                 EntrySource::StateQualifiers { state, .. }
@@ -350,6 +363,7 @@ fn origens<'a>(
         | EntrySource::CbfRanking { .. }
         | EntrySource::ContinentalQualifiers { .. }
         | EntrySource::ForeignDraw { .. }
+        | EntrySource::ConfederationQualifiers { .. }
         | EntrySource::Combined(_) => Vec::new(),
     }
 }

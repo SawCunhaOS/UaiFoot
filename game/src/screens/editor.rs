@@ -665,5 +665,11 @@ fn entrada(e: &EntrySource) -> String {
             format!("classificados continentais {from_pos} a {to_pos}")
         }
         EntrySource::ForeignDraw { count, .. } => format!("{count} estrangeiros sorteados"),
+        EntrySource::ConfederationQualifiers {
+            from_pos,
+            to_pos,
+            count,
+            ..
+        } => format!("{count} da confederação ({from_pos}º a {to_pos}º das ligas ativas)"),
     }
 }

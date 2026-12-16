@@ -390,6 +390,9 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
         } => definir_participantes(world, competicao, &participantes)?,
         Command::SetContinentalSlots(vagas) => definir_vagas(world, vagas)?,
         Command::SetCbfRanking(ranking) => definir_ranking(world, ranking)?,
+        Command::SetTabelasContinentais(tabelas) => {
+            world.calendario.tabelas_continentais.extend(tabelas);
+        }
         Command::ActivateCompetitionDef {
             competicao,
             temporada,

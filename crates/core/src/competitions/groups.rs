@@ -641,6 +641,33 @@ fn resolver(
                 .skip(usize::from(*from_rank).saturating_sub(1))
                 .take(vagas)
                 .collect(),
+            EntrySource::ConfederationQualifiers {
+                confederacao,
+                from_pos,
+                to_pos,
+                from_rank,
+                ..
+            } => {
+                // um clube que saiu do mundo nao ocupa a vaga
+                let mut novos: Vec<ClubId> = calendario
+                    .classificados_de(*confederacao, *from_pos, *to_pos)
+                    .into_iter()
+                    .filter_map(|id| ids.get(id).copied())
+                    .filter(|c| !clubes.contains(c))
+                    .take(vagas)
+                    .collect();
+                let gerados = classificacao_estrangeira(world, seed, *confederacao, temporada)?;
+                let falta = vagas.saturating_sub(novos.len());
+                novos.extend(
+                    gerados
+                        .into_iter()
+                        .skip(usize::from(*from_rank).saturating_sub(1))
+                        .filter(|c| !clubes.contains(c) && !novos.contains(c))
+                        .take(falta)
+                        .collect::<Vec<_>>(),
+                );
+                novos
+            }
             EntrySource::Combined(_) => return invalida("entrada combinada aninhada"),
         };
         if novos.len() != vagas {

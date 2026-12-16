@@ -27,7 +27,7 @@ pub use competition::{
     ContinentalSlotRule, DiaDoAno, DrawConstraint, EliminationDef, EntrySource, FifaWindow,
     GroupConstraint, GroupsDef, HomeRule, LeagueDef, LegMode, MAX_CLUBES_CHAVE, MAX_CLUBES_LIGA,
     Pairing, PointsDef, PreferredWeekday, PrizeRule, RankedLeague, ScheduleWindow, StageDef,
-    Tiebreaker, Turnos, WorldCupWindow, ZoneDef, ZoneKind,
+    TabelaContinental, Tiebreaker, Turnos, WorldCupWindow, ZoneDef, ZoneKind,
 };
 pub use difficulty::{DifficultyPreset, Dificuldade, NEUTRO_BPS, escala_bps};
 pub use finance_rules::RegrasFinancas;
