@@ -709,7 +709,7 @@ pub fn my_club(p: P, g: &Game, f: &Fonts) {
     obras(p, g, f, &v);
     patrocinios(p, g, f, &v);
     sponsor_offers(p, g, f);
-    diretoria(p, f, &v);
+    diretoria(p, c, f, &v);
 }
 
 fn gramado_cor(g: u8) -> Color {
@@ -1170,7 +1170,7 @@ fn patrocinios(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeVie
     });
 }
 
-fn diretoria(p: P, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
+fn diretoria(p: P, c: &crate::career::Career, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
     p.spawn(Node {
         align_items: AlignItems::Start,
         ..row(12)
@@ -1209,8 +1209,12 @@ fn diretoria(p: P, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
             if v.trofeus.is_empty() {
                 label(p, f, tr!("Nenhum título ainda."));
             }
-            for (ano, nome) in &v.trofeus {
-                body(p, f, format!("{ano} · {nome}"));
+            for (ano, nome, comp) in &v.trofeus {
+                p.spawn(row(8)).with_children(|p| {
+                    let kind = c.trophy_kind(comp.0);
+                    ui::trophy(p, f, comp.0, kind, 28.0);
+                    body(p, f, format!("{ano} · {nome}"));
+                });
             }
         });
     });

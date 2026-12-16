@@ -35,6 +35,8 @@ struct Entrada {
 struct Anotado {
     vistos: BTreeSet<u32>,
     pedidos: BTreeSet<u32>,
+    /// Frente BF: tacas (por `CompetitionId`) que faltam no cache.
+    tacas: BTreeSet<u32>,
 }
 
 /// O cache de imagens do pack do save aberto.
@@ -45,6 +47,9 @@ pub struct Imagens {
     de: Option<(String, String)>,
     fonte: Option<PackPngs>,
     cache: BTreeMap<u32, Entrada>,
+    /// Frente BF: as tacas lidas, por `CompetitionId` (`None`: nao decodifica).
+    /// Poucas (uma por competicao na tela), soltas ao trocar de tela.
+    tacas: BTreeMap<u32, Option<Handle<Image>>>,
     relogio: u64,
     tela: Option<Screen>,
     anotado: Mutex<Anotado>,
@@ -62,6 +67,20 @@ impl Imagens {
         self.olha(clube)
             .map(|e| e.camisas.clone())
             .unwrap_or_default()
+    }
+
+    /// A taca da competicao, se ja foi lida; senao a pede para depois do
+    /// redesenho (e quem chama desenha o trofeu padrao).
+    pub fn trofeu(&self, comp: u32) -> Option<Handle<Image>> {
+        if let Some(t) = self.tacas.get(&comp) {
+            return t.clone();
+        }
+        if self.fonte.as_ref().is_some_and(|f| f.tem_trofeu(comp))
+            && let Ok(mut a) = self.anotado.lock()
+        {
+            a.tacas.insert(comp);
+        }
+        None
     }
 
     fn olha(&self, clube: u32) -> Option<&Entrada> {
@@ -101,7 +120,11 @@ impl Imagens {
     /// saiu da tela (ao trocar de tela) ou passou do [`LIMITE`]. `true` se
     /// leu algo (a tela tem de ser montada de novo para mostrar).
     pub fn carregar(&mut self, images: &mut Assets<Image>, tela: Screen) -> bool {
-        let Anotado { vistos, pedidos } = self
+        let Anotado {
+            vistos,
+            pedidos,
+            tacas,
+        } = self
             .anotado
             .get_mut()
             .map(std::mem::take)
@@ -115,6 +138,7 @@ impl Imagens {
         }
         if self.tela.replace(tela) != Some(tela) {
             self.cache.retain(|_, e| e.uso == agora);
+            self.tacas.clear();
         }
         let Some(fonte) = &self.fonte else {
             return false;
@@ -129,6 +153,11 @@ impl Imagens {
             };
             self.cache.insert(clube, entrada);
         }
+        for &comp in &tacas {
+            let png = fonte.trofeu(comp);
+            self.tacas
+                .insert(comp, png.as_deref().and_then(&mut decode));
+        }
         if self.cache.len() > LIMITE {
             let mut usos: Vec<u64> = self.cache.values().map(|e| e.uso).collect();
             usos.sort_unstable();
@@ -136,6 +165,6 @@ impl Imagens {
             // o que esta na tela agora (`uso == agora`) nunca sai
             self.cache.retain(|_, e| e.uso >= corte);
         }
-        !pedidos.is_empty()
+        !pedidos.is_empty() || !tacas.is_empty()
     }
 }

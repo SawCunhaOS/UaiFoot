@@ -715,6 +715,62 @@ pub fn crest_n(
     });
 }
 
+/// Frente BF: o tipo de taca do trofeu padrao, desenhado quando o pack nao
+/// traz a taca da competicao.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Taca {
+    Liga,
+    Copa,
+    Continental,
+    Estadual,
+}
+
+impl Taca {
+    /// Liga dourada, copa prateada, continental azul, estadual verde.
+    fn cor(self) -> Color {
+        match self {
+            Taca::Liga => WARN(),
+            Taca::Copa => MUTED(),
+            Taca::Continental => INFO(),
+            Taca::Estadual => ACCENT(),
+        }
+    }
+}
+
+/// Frente BF: a taca da competicao `comp`, o PNG do pack se ja foi lido
+/// (sob demanda, como os escudos); senao o trofeu padrao: o icone de
+/// competicoes num circulo na cor do tipo (prototipo, tela 45).
+pub fn trophy(p: &mut ChildSpawnerCommands, fonts: &Fonts, comp: u32, kind: Taca, size: f32) {
+    if let Some(img) = fonts.imagens.trofeu(comp) {
+        p.spawn((
+            Node {
+                width: px(size),
+                height: px(size),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            ImageNode::new(img),
+        ));
+        return;
+    }
+    let cor = kind.cor();
+    p.spawn((
+        Node {
+            width: px(size),
+            height: px(size),
+            flex_shrink: 0.0,
+            border: UiRect::all(px(2)),
+            border_radius: BorderRadius::all(px(size / 2.0)),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        BackgroundColor(cor.with_alpha(0.16)),
+        BorderColor::all(cor.with_alpha(0.6)),
+    ))
+    .with_children(|c| icon(c, fonts, "competicoes", cor, size * 0.5));
+}
+
 /// Barra horizontal `0..=100`.
 pub fn meter(p: &mut ChildSpawnerCommands, value: u8, color: Color) {
     p.spawn((

@@ -7592,8 +7592,11 @@ fn season_end(p: P, g: &Game, f: &Fonts) {
             for x in shown.take(10) {
                 let Some(ch) = &x.champion else { continue };
                 p.spawn(spaced(8)).with_children(|p| {
-                    let a = Action::OpenCompetition(x.competition_id);
-                    browse::link(p, f, &x.name, a);
+                    p.spawn(row(8)).with_children(|p| {
+                        let id = x.competition_id;
+                        ui::trophy(p, f, id, c.trophy_kind(id), 24.0);
+                        browse::link(p, f, &x.name, Action::OpenCompetition(id));
+                    });
                     browse::club_link(p, f, ch.id, &ch.name);
                 });
             }
