@@ -2402,8 +2402,10 @@ fn foreign_clubs_have_squads_and_a_reproducible_yearly_ranking() -> TestResult {
     assert!(anos.len() > 1, "a sorte muda a ordem de um ano para outro");
     let uefa = uaifoot_core::rules::Confederation::Uefa;
     assert_eq!(
+        // a Liga dos Campeões (16) e a Liga Europa (vagas 17 e 18) pedem 18:
+        // o mundo gera os que faltam
         uaifoot_core::classificacao_estrangeira(world, seed, uefa, 2027)?.len(),
-        6
+        18
     );
     Ok(())
 }

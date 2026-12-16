@@ -171,11 +171,13 @@ mod tests {
             confederacao: Confederation::Uefa,
             clubes: vec![c.to_owned()],
         };
-        let mut cal = Calendario::default();
-        cal.tabelas_continentais = BTreeMap::from([
-            ("a".to_owned(), tabela("fraco")),
-            ("b".to_owned(), tabela("forte")),
-        ]);
+        let cal = Calendario {
+            tabelas_continentais: BTreeMap::from([
+                ("a".to_owned(), tabela("fraco")),
+                ("b".to_owned(), tabela("forte")),
+            ]),
+            ..Calendario::default()
+        };
         let ids = BTreeMap::from([("fraco", ClubId(0)), ("forte", ClubId(1))]);
         let ordem = classificados_por_coeficiente(&w, &cal, &ids, Confederation::Uefa, 1, 1);
         assert_eq!(ordem, ["forte", "fraco"]);

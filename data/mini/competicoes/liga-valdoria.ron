@@ -12,11 +12,10 @@
         "porto-zimbro",
         "vila-quartzo",
     ],
-    // a única liga do país é a elite, já na temporada do pack (2026): sem
-    // isto os clubes caíam na divisão padrão (4), com a cota de TV até ~10
-    // vezes menor que a folha
-    valid_from: 2026,
+    valid_from: 2027,
     valid_until: None,
+    // a única liga do país é a elite: sem isto os clubes caíam na divisão
+    // padrão (4), com a cota de TV até ~10 vezes menor que a folha
     divisao: Some(1),
     var_disponivel: true,
     var_padrao_ativo: true,

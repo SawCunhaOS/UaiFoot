@@ -65,7 +65,7 @@ fn ficha() -> FichaDto {
             posicao: Position::Zag,
             nivel: NivelPassado::Profissional,
         }),
-        licenca: Licenca::A,
+        licenca: Licenca::B,
         estilo: PlayStyle::ToqueCurto,
         formacao_preferida: FormationId("4-3-3".to_owned()),
         pretensoes: Pretensoes {
@@ -1023,7 +1023,11 @@ fn uj_4_selecao_alvo_convite_convocacao_e_delegacao() -> TestResult {
 fn pack_mini_folha_cabe_no_teto_da_ia() -> TestResult {
     use uaifoot_engine::views::gestao::financas;
     let sessao = criar(ficha())?;
-    let world = &sessao.sim_state().world;
+    // a liga vale de 2027 em diante (o pack abre em 29/11/2026, fora dela):
+    // a conta e a da primeira temporada inteira
+    let mut world = sessao.sim_state().world.clone();
+    world.season = 2027;
+    let world = &world;
     let r = financas::regras(world);
     assert!(!world.gestao.financas.is_empty());
     for &clube in world.gestao.financas.keys() {
