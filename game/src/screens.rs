@@ -11,7 +11,7 @@ use uaifoot_engine::dto::{
 use uaifoot_engine::views::career::PlayerSectorDto;
 use uaifoot_engine::views::inbox::{InboxItemDto, InboxKindDto, InboxStatusDto};
 use uaifoot_engine::{
-    EventKind, EventPriority, Licenca, NivelPassado, PlayStyle, Posture, Prelecao,
+    EventKind, EventPriority, Licenca, NivelPassado, PlayStyle, Position, Posture, Prelecao,
 };
 
 use crate::career::Career;
@@ -1454,6 +1454,33 @@ const PASTS: [(Option<NivelPassado>, &str); 4] = [
     (Some(NivelPassado::Internacional), "Internacional"),
 ];
 
+const PAST_POS: [(Position, &str); 12] = [
+    (Position::Gol, "GOL"),
+    (Position::Zag, "ZAG"),
+    (Position::Ld, "LD"),
+    (Position::Le, "LE"),
+    (Position::Ala, "ALA"),
+    (Position::Vol, "VOL"),
+    (Position::Mc, "MC"),
+    (Position::Mei, "MEI"),
+    (Position::Pd, "PD"),
+    (Position::Pe, "PE"),
+    (Position::Sa, "SA"),
+    (Position::Ca, "CA"),
+];
+
+/// Pretensão salarial anual, em centavos (as faixas das divisões vão de
+/// R$ 180 mil na estadual a R$ 6 mi na Série A).
+const SALARIOS: [(i64, &str); 5] = [
+    (0, "Sem exigência"),
+    (30_000_000, "R$ 300 mil"),
+    (100_000_000, "R$ 1 mi"),
+    (250_000_000, "R$ 2,5 mi"),
+    (500_000_000, "R$ 5 mi"),
+];
+
+const DIVS: [&str; 5] = ["Série A", "Série B", "Série C", "Série D", "Estaduais"];
+
 fn name_of<T: PartialEq + Copy>(list: &[(T, &'static str)], v: T) -> &'static str {
     list.iter().find(|(x, _)| *x == v).map_or("", |(_, n)| n)
 }
@@ -1675,6 +1702,42 @@ fn wiz_coach(p: P, w: &crate::Wizard, f: &Fonts) {
     );
     let items = PASTS.map(|(v, n)| (v, n, v == w.past));
     chips(p, f, &items, |v, _| Action::WizPast(v));
+    if w.past.is_some() {
+        label(p, f, "Posição em que jogou");
+        let items = PAST_POS.map(|(v, n)| (v, n, v == w.past_pos));
+        chips(p, f, &items, |v, _| Action::WizPastPos(v));
+    }
+    label(p, f, "Formação preferida");
+    let items: Vec<_> = w
+        .formations
+        .iter()
+        .map(|fm| (fm.clone(), fm.as_str(), *fm == w.formation))
+        .collect();
+    chips(p, f, &items, |v, _| Action::WizFormation(v));
+    label(
+        p,
+        f,
+        "Pretensão salarial por ano (quanto mais alta, menos clubes pequenos ligam)",
+    );
+    let items = SALARIOS.map(|(v, n)| (v, n, v == w.salario));
+    chips(p, f, &items, |v, _| Action::WizSalario(v));
+    label(p, f, "Divisão mais baixa que aceita treinar");
+    let items = [1u8, 2, 3, 4, 5].map(|d| (d, DIVS[usize::from(d - 1)], d == w.div_min));
+    chips(p, f, &items, |v, _| Action::WizDivMin(v));
+    label(
+        p,
+        f,
+        "Seleção-alvo (o sonho: a tela Seleção mostra o caminho até ela)",
+    );
+    let mut items: Vec<_> = vec![(None, "Nenhuma", w.alvo.is_none())];
+    items.extend(
+        w.nations
+            .iter()
+            .map(|(id, n)| (Some(*id), n.as_str(), w.alvo == Some(*id))),
+    );
+    chips(p, f, &items, |v, _| Action::WizAlvo(v));
+    label(p, f, "Apresentação (opcional, clique para digitar)");
+    input_box(p, f, &w.bio, w.focus == Some(Field::Bio), Field::Bio);
     p.spawn(spaced(8)).with_children(|p| {
         label(p, f, "Atributos (1 a 20, soma 30)");
         p.spawn(row(10)).with_children(|p| {
@@ -1820,7 +1883,34 @@ fn wiz_summary(p: P, w: &crate::Wizard, f: &Fonts) {
     );
     kv(p, f, "Licença", name_of(&LICENSES, w.license).into());
     kv(p, f, "Estilo", name_of(&COACH_STYLES, w.style).into());
-    kv(p, f, "Passado", name_of(&PASTS, w.past).into());
+    let passado = match w.past {
+        Some(_) => format!(
+            "{} · {}",
+            name_of(&PASTS, w.past),
+            name_of(&PAST_POS, w.past_pos)
+        ),
+        None => name_of(&PASTS, w.past).into(),
+    };
+    kv(p, f, "Passado", passado);
+    kv(p, f, "Formação preferida", w.formation.clone());
+    kv(
+        p,
+        f,
+        "Pretensões",
+        format!(
+            "{} · até a {}",
+            name_of(&SALARIOS, w.salario),
+            DIVS[usize::from(w.div_min.clamp(1, 5) - 1)]
+        ),
+    );
+    let alvo = w
+        .alvo
+        .and_then(|a| w.nations.iter().find(|n| n.0 == a))
+        .map_or("Nenhuma".into(), |n| n.1.clone());
+    kv(p, f, "Seleção-alvo", alvo);
+    if !w.bio.trim().is_empty() {
+        kv(p, f, "Apresentação", w.bio.trim().to_owned());
+    }
     let attrs = ATTRS
         .iter()
         .zip(w.attrs)

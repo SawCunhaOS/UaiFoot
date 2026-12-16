@@ -117,6 +117,12 @@ pub enum Action {
     PickOut(u32),
     WizAttr(usize, i8),
     WizPast(Option<NivelPassado>),
+    /// Assistente: posição do passado, formação, pretensões e seleção-alvo.
+    WizPastPos(Position),
+    WizFormation(String),
+    WizSalario(i64),
+    WizDivMin(u8),
+    WizAlvo(Option<NationId>),
     WizFocus(Field),
     WizSeed,
     WizStep(u8),
@@ -212,6 +218,8 @@ pub enum Field {
     Filter,
     /// Nome no editor de packs.
     EdName,
+    /// Apresentação do técnico no assistente.
+    Bio,
 }
 
 /// As 27 UFs: o estado natal do tecnico pesa nas propostas.
@@ -253,6 +261,17 @@ pub struct Wizard {
     /// FR-51: os grupos de competicoes do pack e os desligados.
     pub grupos: Vec<(uaifoot_engine::GrupoCompeticao, Vec<String>)>,
     pub desligados: Vec<uaifoot_engine::GrupoCompeticao>,
+    /// Posição do passado como atleta (vale com algum passado).
+    pub past_pos: Position,
+    /// A formação preferida, entre as do pack.
+    pub formation: String,
+    pub formations: Vec<String>,
+    /// Pretensões: salário anual mínimo (centavos) e a divisão mais baixa aceita.
+    pub salario: i64,
+    pub div_min: u8,
+    pub bio: String,
+    /// A seleção que o técnico quer dirigir um dia (UJ-4).
+    pub alvo: Option<NationId>,
 }
 
 impl Wizard {
@@ -281,6 +300,13 @@ impl Wizard {
             ativos: Vec::new(),
             grupos: Vec::new(),
             desligados: Vec::new(),
+            past_pos: Position::Mc,
+            formation: "4-3-3".into(),
+            formations: Vec::new(),
+            salario: 0,
+            div_min: 4,
+            bio: String::new(),
+            alvo: None,
         }
     }
 
@@ -306,6 +332,11 @@ impl Wizard {
         self.ativos = self.paises.first().map(|p| p.id).into_iter().collect();
         self.grupos = uaifoot_engine::novo_jogo::pack_groups(&pack.0).map_err(e)?;
         self.desligados.clear();
+        self.formations = uaifoot_engine::novo_jogo::pack_formations(&pack.0).map_err(e)?;
+        if !self.formations.contains(&self.formation) {
+            self.formation = self.formations.first().cloned().unwrap_or_default();
+        }
+        self.alvo = self.alvo.filter(|a| self.nations.iter().any(|n| n.0 == *a));
         self.nation = self
             .nations
             .iter()
@@ -352,18 +383,18 @@ impl Wizard {
             nacionalidade: self.nations.get(self.nation).map_or(NationId(0), |n| n.0),
             estado_natal: UFS[self.uf].to_owned(),
             passado: self.past.map(|nivel| PassadoAtleta {
-                posicao: Position::Mc,
+                posicao: self.past_pos,
                 nivel,
             }),
             licenca: self.license,
             estilo: self.style,
-            formacao_preferida: FormationId("4-3-3".to_owned()),
+            formacao_preferida: FormationId(self.formation.clone()),
             pretensoes: Pretensoes {
-                salario: Money(0),
-                divisao_minima: 4,
+                salario: Money(self.salario),
+                divisao_minima: self.div_min,
             },
-            apresentacao: String::new(),
-            selecao_alvo: None,
+            apresentacao: self.bio.trim().to_owned(),
+            selecao_alvo: self.alvo,
             atributos: AtributosTecnico {
                 tatica: a[0],
                 leitura_de_jogo: a[1],
@@ -915,6 +946,11 @@ impl Game {
                 }
             }
             Action::WizPast(p) => self.wizard.past = p,
+            Action::WizPastPos(p) => self.wizard.past_pos = p,
+            Action::WizFormation(fm) => self.wizard.formation = fm,
+            Action::WizSalario(v) => self.wizard.salario = v,
+            Action::WizDivMin(d) => self.wizard.div_min = d,
+            Action::WizAlvo(a) => self.wizard.alvo = a,
             Action::WizFocus(f) => self.wizard.focus = Some(f),
             Action::WizSeed => self.wizard.seed = random_seed().to_string(),
             Action::CalMonth(d) => {
@@ -1563,6 +1599,7 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
             Field::Seed => &mut w.seed,
             Field::Filter => &mut g.filter,
             Field::EdName => &mut g.editor.text,
+            Field::Bio => &mut w.bio,
             Field::Search => continue,
         };
         match &ev.logical_key {
@@ -1578,6 +1615,7 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
                 let ok = match field {
                     Field::Name | Field::Filter => text.chars().count() < 28,
                     Field::EdName => text.chars().count() < 40,
+                    Field::Bio => text.chars().count() < 140,
                     Field::Seed => c.chars().all(|x| x.is_ascii_digit()) && text.len() < 18,
                     Field::Search => false,
                 };
@@ -1585,7 +1623,12 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
                     text.push_str(c);
                 }
             }
-            Key::Space if matches!(field, Field::Name | Field::Filter | Field::EdName) => {
+            Key::Space
+                if matches!(
+                    field,
+                    Field::Name | Field::Filter | Field::EdName | Field::Bio
+                ) =>
+            {
                 text.push(' ');
             }
             _ => {}

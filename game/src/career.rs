@@ -507,7 +507,7 @@ impl Career {
             } else {
                 ModoJogo::Carreira
             },
-            selecao_alvo: None,
+            selecao_alvo: ficha.selecao_alvo,
         };
         let ficha_nome = ficha.nome.clone();
         let session = uaifoot_engine::new_game_recortado(
@@ -1275,6 +1275,61 @@ mod side_tests {
             v.iter().find(|r| r.clube == me).map(|r| r.jogos)
         };
         assert_eq!(jogos(&t.agora), jogos(&t.antes).map(|j| j + 1));
+        Ok(())
+    }
+
+    /// A ficha do assistente chega inteira ao motor: com a seleção-alvo, a
+    /// tela Seleção tem o caminho (UJ-4).
+    #[test]
+    fn ficha_do_assistente_chega_inteira() -> Res<()> {
+        let mut w = crate::Wizard::new();
+        w.packs = vec![String::new()];
+        w.load_pack()?;
+        w.attrs = [5; 6];
+        w.past = Some(uaifoot_engine::NivelPassado::Profissional);
+        w.past_pos = uaifoot_engine::Position::Ca;
+        w.formation = w.formations.last().cloned().ok_or("sem formacoes")?;
+        w.salario = 30_000_000;
+        w.div_min = 2;
+        w.bio = "  Um técnico mineiro.  ".into();
+        let alvo = w
+            .nations
+            .iter()
+            .find(|n| n.1 != "Brasil")
+            .ok_or("uma selecao")?
+            .0;
+        w.alvo = Some(alvo);
+        let (pack, id) = w.pack.clone().ok_or("sem pack")?;
+        let c = Career::new_with(
+            &pack,
+            &id,
+            5,
+            w.ficha(),
+            uaifoot_engine::DifficultyPreset::Classico,
+            false,
+            &[],
+            &uaifoot_engine::Recorte::default(),
+        )?;
+        let st = c.session.sim_state();
+        let me = st.world.tecnico_do_usuario().ok_or("sem tecnico")?;
+        let ficha = st
+            .world
+            .tecnicos
+            .get(me)
+            .map_err(err)?
+            .ficha
+            .clone()
+            .ok_or("sem ficha")?;
+        assert_eq!(ficha.selecao_alvo, Some(alvo));
+        assert_eq!(ficha.formacao_preferida.0, w.formation);
+        assert_eq!(ficha.pretensoes.divisao_minima, 2);
+        assert_eq!(ficha.apresentacao, "Um técnico mineiro.");
+        assert_eq!(
+            ficha.passado.map(|p| p.posicao),
+            Some(uaifoot_engine::Position::Ca)
+        );
+        assert_eq!(st.opcoes_fixas.selecao_alvo, Some(alvo));
+        assert_eq!(c.national().map(|n| n.alvo.id), Ok(alvo.0));
         Ok(())
     }
 
