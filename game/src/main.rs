@@ -838,6 +838,7 @@ impl Game {
         };
         let day = c.today();
         let stop = c.advance_day()?;
+        let autosave = c.autosave_err.take();
         // dia de jogo ou proposta pendente: o dia nao fechou
         if c.today() != day
             && let Some(a) = &mut self.advancing
@@ -846,6 +847,10 @@ impl Game {
             if a.days.len() > ADV_DAYS {
                 a.days.remove(0);
             }
+        }
+        // o dia fechou; o aviso para o automatico e fica ate a proxima acao
+        if let Some(e) = autosave {
+            self.fail(trf!("O jogo continua, mas o autosave falhou: {}", e));
         }
         Ok(stop)
     }
@@ -2067,7 +2072,8 @@ fn advance_frame(game: &mut Game, budget: Duration) {
         game.advancing = Some(Advancing::default());
     }
     let start = Instant::now();
-    while start.elapsed() < budget {
+    // `fail` (autosave que falhou) desliga o automatico no meio do quadro
+    while game.auto && start.elapsed() < budget {
         match game.step_day() {
             Ok(Stop::None) => {
                 // a posse saiu: apresenta o clube
