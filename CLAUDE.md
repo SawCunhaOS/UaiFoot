@@ -38,6 +38,14 @@ cargo deny check        # install: cargo install cargo-deny --version 0.22.2 --l
 - Hosts (`cli`, `web`, `data-builder`) that need an API banned by `clippy.toml` or terminal output opt out with a narrow `#[allow]` at the imperative edge.
 - Full design: `_bmad-output/planning-artifacts/architecture/`.
 
+## Code comments
+
+All code is documented with direct, useful comments, written in Portuguese like the rest of the code:
+
+- Every public item (`pub` fn, struct, enum, trait, module) has a `///` or `//!` doc comment saying what it is for and any rule it follows (invariants, units, the AD or FR it implements).
+- Inside functions, comment the *why*: a non-obvious rule, a calibration value and where it came from, a workaround and its limit. Do not restate what the code already says.
+- Keep comments true: when the code changes, update or delete the comment in the same change.
+
 ## BMAD layout
 
 - `_bmad/` — installer-managed BMAD install. `_bmad/config.toml` and `_bmad/config.user.toml` are **regenerated on every install; do not edit them**. Put durable overrides in `_bmad/custom/config.toml` (team, committed) or `_bmad/custom/config.user.toml` (personal, gitignored).
