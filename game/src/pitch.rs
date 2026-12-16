@@ -942,7 +942,10 @@ mod tests {
         p.set_team(0, &team(100, &F442), 0.0);
         // o 105 era VOL no 4-3-3 e virou ALA esquerdo
         let depois = p.shape[0][slot(&p, 105).1];
-        assert!(depois.y <= 21.0 && antes.y > 40.0, "{antes:?} -> {depois:?}");
+        assert!(
+            depois.y <= 21.0 && antes.y > 40.0,
+            "{antes:?} -> {depois:?}"
+        );
         assert_eq!(p.role[0][slot(&p, 105).1], Role::Back);
     }
 

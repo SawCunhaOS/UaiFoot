@@ -4698,23 +4698,71 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
         ..row(18)
     })
     .with_children(|p| {
-        lineup::pitch(
+        let look = if g.phone {
+            lineup::Look::phone(480.0)
+        } else if g.compact {
+            lineup::Look::for_height(470.0)
+        } else {
+            lineup::Look::for_height(680.0)
+        };
+        // as funcoes-chave na camisa, na ordem do prototipo (C F P E)
+        let roles = |id: u32| {
+            let mut r = Vec::new();
+            if panel.captain_id == id {
+                r.push("C");
+            }
+            if panel.free_kick_taker_id == Some(id) {
+                r.push("F");
+            }
+            if panel.penalty_order.first() == Some(&id) {
+                r.push("P");
+            }
+            if panel.corner_taker_id == Some(id) {
+                r.push("E");
+            }
+            r
+        };
+        let pad: u8 = if g.phone { 8 } else { 14 };
+        sized_card(
             p,
-            f,
-            &starters,
-            &t.grid,
-            kit,
-            560.0,
-            g.tactic_pick,
-            &|id| Action::TacticPick(id),
-            &|pl| lineup::Mark {
-                yellow: false,
-                note: sugs
-                    .iter()
-                    .find(|s| s.out == pl.id)
-                    .map(|s| (lineup::reason(s), ui::WARN())),
+            Node {
+                padding: UiRect::all(px(pad)),
+                row_gap: px(8),
+                flex_shrink: 0.0,
+                // o cartao abraca o campo; a legenda quebra linha
+                width: px(look.height * 470.0 / 680.0 + 2.0 * f32::from(pad) + 2.0),
+                max_width: Val::Percent(100.0),
+                ..card_node()
             },
-        );
+        )
+        .with_children(|p| {
+            lineup::pitch(
+                p,
+                f,
+                &starters,
+                &t.grid,
+                kit,
+                look,
+                g.tactic_pick,
+                &|id| Action::TacticPick(id),
+                &|pl| lineup::Mark {
+                    roles: roles(pl.id),
+                    fit: lineup::fit_of(pl, &t.problems),
+                    ..default()
+                },
+            );
+            p.spawn(Node {
+                width: Val::Percent(100.0),
+                ..default()
+            })
+            .with_children(|p| {
+                label(
+                    p,
+                    f,
+                    tr!("-N% perda por jogar fora da posição · C F P E funções · + lesionado"),
+                );
+            });
+        });
         sized_card(
             p,
             Node {
@@ -4812,7 +4860,18 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
             lineup::suggestion_card(p, f, sugs, &short, &|s| {
                 Action::SwapLineup(s.out, s.inn, s.moved)
             });
-            overline(p, f, tr!("Reservas"));
+            // o titular escolhido no campo liga a lista: o clique troca com ele
+            // (`08-tatica`, "Reservas · clique para trocar com Dassu")
+            let picked_starter = g.tactic_pick.and_then(|id| {
+                t.players
+                    .iter()
+                    .find(|p| p.id == id && p.slot.is_some())
+                    .map(|p| p.name.split_whitespace().next().unwrap_or_default())
+            });
+            match picked_starter {
+                Some(n) => overline(p, f, trf!("Reservas · clique para trocar com {}", n)),
+                None => overline(p, f, tr!("Reservas")),
+            }
             for pl in t.players.iter().filter(|p| p.slot.is_none()).take(12) {
                 let picked = g.tactic_pick == Some(pl.id);
                 let star = sugs.iter().find(|s| s.inn == pl.id);
@@ -6054,13 +6113,11 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
             // base 0: o campo ocupa so a sobra e nunca empurra os controles
             flex_basis: px(0),
             min_height: px(140),
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(10)),
+            border_radius: BorderRadius::all(px(8)),
             overflow: Overflow::clip(),
             ..default()
         },
         BackgroundColor(ui::PITCH),
-        BorderColor::all(ui::LINE),
     ))
     .with_children(|p| {
         let abs = |l: f32, t: f32, w: f32, h: f32| Node {
@@ -6071,42 +6128,20 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
             height: Val::Percent(h),
             ..default()
         };
-        for i in (0..10).step_by(2) {
-            p.spawn((
-                abs(i as f32 * 10.0, 0.0, 10.0, 100.0),
-                BackgroundColor(ui::PITCH_DARK),
-            ));
-        }
-        let line = BorderColor::all(ui::LINE);
-        let framed = |n: Node| Node {
-            border: UiRect::all(px(2)),
-            ..n
-        };
-        p.spawn((abs(49.9, 0.0, 0.2, 100.0), BackgroundColor(ui::LINE)));
-        p.spawn((
-            Node {
-                border_radius: BorderRadius::all(Val::Percent(50.0)),
-                ..framed(abs(43.0, 35.0, 14.0, 30.0))
-            },
-            line,
-        ));
-        for l in [0.0, 85.0] {
-            p.spawn((framed(abs(l, 22.0, 15.0, 56.0)), line));
-        }
-        for l in [0.0, 94.5] {
-            p.spawn((framed(abs(l, 38.0, 5.5, 24.0)), line));
-        }
+        lineup::turf(p, false);
         // os titulares nas cores dos uniformes; `animate` move cada um
         if let Some(pt) = &g.live.pitch {
             for (side, kit) in [(0, &hc), (1, &ac)] {
-                let (fill, edge) = (ui::hex(&kit.0), ui::hex(&kit.1));
+                // contorno claro no uniforme escuro e escuro no claro, como o
+                // `disc` do prototipo (branco no azul, preto no amarelo)
+                let fill = ui::hex(&kit.0);
+                let edge = ui::ink_on(fill);
                 for (idx, pos) in pt.pos[side].iter().enumerate() {
                     // B5: goleiro cinza-claro (#d1d5db) com contorno duplo na cor
                     // do time; o amarelo confundia com o cartao
                     let keeper = pt.is_keeper((side, idx));
                     let (bg, ink, ring) = if keeper {
-                        let gk = ui::hex("#d1d5db");
-                        (gk, Color::BLACK, fill)
+                        (ui::KEEPER, Color::BLACK, fill)
                     } else {
                         (fill, ui::ink_on(fill), edge)
                     };
@@ -6119,10 +6154,11 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
                             position_type: PositionType::Absolute,
                             left: Val::Percent(pos.x),
                             top: Val::Percent(pos.y),
-                            width: px(22),
-                            height: px(22),
-                            margin: UiRect::new(px(-11), px(0), px(-11), px(0)),
-                            border_radius: BorderRadius::all(px(11)),
+                            // 26 px e numero de 11 px em negrito (`disc`, NFR-5)
+                            width: px(26),
+                            height: px(26),
+                            margin: UiRect::new(px(-13), px(0), px(-13), px(0)),
+                            border_radius: BorderRadius::all(px(13)),
                             border: UiRect::all(px(2)),
                             justify_content: JustifyContent::Center,
                             align_items: AlignItems::Center,
@@ -6133,7 +6169,7 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
                     ))
                     .insert_if(Outline::new(px(1.5), px(1.5), ring), || keeper)
                     .with_children(|p| {
-                        txt(p, &f.bold, 10.0, ink, num);
+                        txt(p, &f.bold, 11.0, ink, num);
                         // amarelo: o cartao no canto do disco (cor e forma)
                         if pt.booked.contains(&(side, idx)) {
                             p.spawn((
