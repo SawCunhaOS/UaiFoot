@@ -285,11 +285,12 @@ pub fn convert_to_pack(
         let generated = ensure_squad_quotas(
             &mut profissionais,
             &mut juniores,
-            team,
-            forca,
-            &pais_slug,
-            base_year,
+            &team.nome,
             &mut player_seq,
+            |p, seq, junior| {
+                let id = format!("j{seq}");
+                convert_player(p, forca, &id, pais_slug.clone(), base_year, junior)
+            },
         );
         stats.players_generated += generated;
         stats.players_prof += profissionais.len();
@@ -375,11 +376,10 @@ pub fn convert_to_pack(
             .get(&pais_id)
             .cloned()
             .unwrap_or_else(|| format!("p{pais_id}"));
-        let uefa = dataset
+        let cruza = dataset
             .countries
             .get(&pais_id)
-            .and_then(|c| confederacao_brasfoot(&c.code))
-            == Some(Confederation::Uefa);
+            .is_some_and(|c| temporada_cruza_o_ano(&c.code));
         let divs: Vec<(String, u16, u16)> = grupo
             .iter()
             .map(|(_, liga, idxs)| {
@@ -422,17 +422,18 @@ pub fn convert_to_pack(
                 None => (0, 0),
             };
             let fases = national(comp_id, *n, liga, sobem, descem, &mut simplified);
-            let nome = if liga.nome_divisao.is_empty() {
-                format!("{} - Divisao {}", liga.nome, liga.divisao)
-            } else {
-                format!("{} - {}", liga.nome, liga.nome_divisao)
-            };
+            let nome = format!(
+                "{} - {}",
+                liga.nome,
+                nome_da_divisao(&liga.nome_divisao, liga.divisao)
+            );
             let participantes = idxs.iter().map(|&i| club_ids[i].clone()).collect();
             let mut comp = definicao(comp_id, nome, base_year, participantes, fases);
             comp.var_disponivel = liga.divisao == 1;
             comp.var_padrao_ativo = liga.divisao == 1;
-            // Story 20.1: as ligas da Uefa jogam de agosto a maio
-            if uefa {
+            // Story 20.1: as ligas europeias (e as que seguem o calendario
+            // europeu) jogam de agosto a maio
+            if cruza {
                 comp.virada = Some(VIRADA_EUROPEIA);
                 comp.window = Some(janela_europeia(&comp.fases));
             } else {
@@ -474,7 +475,12 @@ pub fn convert_to_pack(
                 cursor += take;
                 let n = u16::try_from(take).unwrap_or(0);
                 let fases = estadual(&comp_id, n, div, &mut simplified);
-                let nome = format!("Campeonato Estadual {} - Divisao {d}", st.uf);
+                // a 1a divisao com o nome do pack de exemplo
+                let nome = if d == 1 {
+                    format!("Campeonato Estadual {}", st.uf)
+                } else {
+                    format!("Campeonato Estadual {} - {d}ª Divisão", st.uf)
+                };
                 let mut comp = definicao(&comp_id, nome, base_year, participantes, fases);
                 if d == 1 {
                     comp.estado = Some(st.uf.clone());
@@ -550,6 +556,53 @@ const CONFEDERACOES: [(Confederation, &str); 6] = [
     ),
 ];
 
+/// O nome da divisao no pack: o `nomeDivisao` do `.cfg` ou, quando ele falta
+/// ou e so o numero ("1º Divisão", "2° DIvisão", "4ª divisão"), "Nª Divisão",
+/// com o ordinal feminino e o acento que a base nem sempre traz.
+fn nome_da_divisao(nome_divisao: &str, divisao: i32) -> String {
+    let texto = nome_divisao.trim();
+    let digitos = texto.chars().take_while(char::is_ascii_digit).count();
+    let resto = texto[digitos..]
+        .trim_start_matches(['º', 'ª', '°', '.', ' '])
+        .to_lowercase();
+    let generico = matches!(resto.as_str(), "divisão" | "divisao");
+    if !texto.is_empty() && !(digitos > 0 && generico) {
+        return texto.to_owned();
+    }
+    let n = texto[..digitos].parse().unwrap_or(divisao.max(1));
+    format!("{n}ª Divisão")
+}
+
+/// Paises da Uefa cuja liga joga no ano civil (primavera a outono, por causa
+/// do inverno): Bielorrussia, Cazaquistao, Estonia, Finlandia, Ilhas Faroe,
+/// Irlanda, Islandia, Letonia, Lituania, Noruega, Suecia e Georgia.
+const UEFA_NO_ANO_CIVIL: &str = "BIE CAZ EST FIN IFA IRL ISL LET LIT NOR SUE GEO";
+
+/// Paises fora da Uefa cuja liga joga de agosto a maio, como a europeia:
+/// Golfo e Oriente Medio (Arabia Saudita, Catar, Emirados, Kuwait, Bahrein,
+/// Oma, Ira, Iraque, Libano, Siria), India, Australia, Tailandia e Malasia;
+/// norte e sul da Africa e parte da Africa Ocidental e Oriental (Egito,
+/// Marrocos, Tunisia, Argelia, Libia, Africa do Sul, Gana, Nigeria, Quenia,
+/// Tanzania, Uganda, Zambia, Costa do Marfim, Senegal); e Mexico e America
+/// Central (Costa Rica, Honduras, Guatemala, El Salvador, Nicaragua, Jamaica).
+// ponytail: lista fixa pelo calendario das ligas em 2026; um campo por pais no
+// pack se um patch precisar corrigir um deles
+const FORA_DA_UEFA_COMO_A_EUROPA: &str = "ARS CAT EMI KUW BHR OMA IRA IRQ LBN SIR IND AUS TAI MAL \
+     EGI MAR TUN ALG LIB AFS GAN NIG QUE TAN UGA ZAM COM SEN \
+     MEX CSR HON GUA ELS NIC JAM";
+
+/// A liga do pais de sigla `code` joga de agosto a maio, com a
+/// [`VIRADA_EUROPEIA`]: a Uefa menos [`UEFA_NO_ANO_CIVIL`], mais
+/// [`FORA_DA_UEFA_COMO_A_EUROPA`].
+fn temporada_cruza_o_ano(code: &str) -> bool {
+    let em = |lista: &str| lista.split_whitespace().any(|s| s == code);
+    if confederacao_brasfoot(code) == Some(Confederation::Uefa) {
+        !em(UEFA_NO_ANO_CIVIL)
+    } else {
+        em(FORA_DA_UEFA_COMO_A_EUROPA)
+    }
+}
+
 /// A confederacao da sigla `code` (`.cfg` do Brasfoot); `None` se desconhecida.
 fn confederacao_brasfoot(code: &str) -> Option<Confederation> {
     CONFEDERACOES
@@ -605,9 +658,19 @@ fn convert_player(
     base_year: u16,
     is_junior: bool,
 ) -> Jogador {
+    jogador_de(
+        p,
+        compute_base_overall(forca, p, is_junior),
+        id,
+        pais,
+        base_year,
+    )
+}
+
+/// O [`Jogador`] de `p` com a forca base `base_ovr` ja calculada.
+fn jogador_de(p: &BfPlayer, base_ovr: i32, id: &str, pais: String, base_year: u16) -> Jogador {
     let posicoes = map_positions(p.posicao, p.lado, p.cr1, p.cr2);
     let caracteristicas = map_traits(p.posicao, p.cr1, p.cr2);
-    let base_ovr = compute_base_overall(forca, p, is_junior);
     let atributos = synthesize_attributes(base_ovr, p.posicao, p.cr1, p.cr2, p.hash);
     let potencial = compute_potential(base_ovr, p.idade, p.estrela, p.top_mundial, p.hash);
     let nascimento = synthesize_birthdate(base_year, p.idade, p.hash, id);
@@ -900,14 +963,15 @@ fn synthesize_attributes(ovr: i32, posicao: i32, cr1: i32, cr2: i32, hash: i32) 
     }
 }
 
+/// Completa as cotas do validador (>= 23 profissionais com 3/8/7/5 por setor
+/// e >= 7 juniores) com atletas gerados por `gerar(modelo, seq, junior)`;
+/// devolve quantos entraram.
 fn ensure_squad_quotas(
     profissionais: &mut Vec<Jogador>,
     juniores: &mut Vec<Jogador>,
-    team: &BfTeam,
-    forca: ClubStrength,
-    pais_slug: &str,
-    base_year: u16,
+    clube: &str,
     player_seq: &mut u32,
+    mut gerar: impl FnMut(&BfPlayer, u32, bool) -> Jogador,
 ) -> usize {
     let mut added = 0usize;
     let quotas = [
@@ -925,8 +989,8 @@ fn ensure_squad_quotas(
         for k in count..min_count {
             *player_seq += 1;
             let synth = BfPlayer {
-                nome: format!("Base {} {}", team.nome, *player_seq),
-                pais: team.pais,
+                nome: format!("Base {clube} {}", *player_seq),
+                pais: 0,
                 idade: 21 + i32::try_from(k % 6).unwrap_or(0),
                 posicao: bf_pos,
                 lado: i32::try_from(k % 2).unwrap_or(0),
@@ -938,14 +1002,7 @@ fn ensure_squad_quotas(
                 hash: i32::try_from((*player_seq % 10) + 1).unwrap_or(5),
                 tid: 0,
             };
-            profissionais.push(convert_player(
-                &synth,
-                forca,
-                &format!("j{}", *player_seq),
-                pais_slug.to_owned(),
-                base_year,
-                false,
-            ));
+            profissionais.push(gerar(&synth, *player_seq, false));
             added += 1;
         }
     }
@@ -953,8 +1010,8 @@ fn ensure_squad_quotas(
     while profissionais.len() < 23 {
         *player_seq += 1;
         let synth = BfPlayer {
-            nome: format!("Reserva {} {}", team.nome, *player_seq),
-            pais: team.pais,
+            nome: format!("Reserva {clube} {}", *player_seq),
+            pais: 0,
             idade: 22,
             posicao: 3,
             lado: 0,
@@ -966,14 +1023,7 @@ fn ensure_squad_quotas(
             hash: i32::try_from((*player_seq % 10) + 1).unwrap_or(5),
             tid: 0,
         };
-        profissionais.push(convert_player(
-            &synth,
-            forca,
-            &format!("j{}", *player_seq),
-            pais_slug.to_owned(),
-            base_year,
-            false,
-        ));
+        profissionais.push(gerar(&synth, *player_seq, false));
         added += 1;
     }
 
@@ -982,8 +1032,8 @@ fn ensure_squad_quotas(
         let pos = jun_positions[juniores.len() % jun_positions.len()];
         *player_seq += 1;
         let synth = BfPlayer {
-            nome: format!("Junior {} {}", team.nome, *player_seq),
-            pais: team.pais,
+            nome: format!("Junior {clube} {}", *player_seq),
+            pais: 0,
             idade: 17 + i32::try_from(juniores.len() % 3).unwrap_or(0),
             posicao: pos,
             lado: i32::try_from(juniores.len() % 2).unwrap_or(0),
@@ -995,18 +1045,72 @@ fn ensure_squad_quotas(
             hash: i32::try_from((*player_seq % 10) + 1).unwrap_or(5),
             tid: 0,
         };
-        juniores.push(convert_player(
-            &synth,
-            forca,
-            &format!("j{}", *player_seq),
-            pais_slug.to_owned(),
-            base_year,
-            true,
-        ));
+        juniores.push(gerar(&synth, *player_seq, true));
         added += 1;
     }
 
     added
+}
+
+/// `import-csv --completar-cotas`: completa as cotas de `clube` com atletas
+/// gerados como os da importacao do Brasfoot, na forca estimada do elenco
+/// ([`forca_do_elenco`]). Os ids sao `<clube>-cota<n>`; devolve quantos
+/// entraram.
+pub fn completar_cotas(clube: &mut Clube, base_year: u16) -> usize {
+    let ovr = forca_do_elenco(&clube.profissionais);
+    let (id, pais) = (clube.id.clone(), clube.pais.clone());
+    let mut seq = 0;
+    ensure_squad_quotas(
+        &mut clube.profissionais,
+        &mut clube.juniores,
+        &clube.nome,
+        &mut seq,
+        |p, n, junior| {
+            // o junior sai 10 pontos abaixo, como em `compute_base_overall`
+            let base = if junior { ovr - 10 } else { ovr };
+            jogador_de(
+                p,
+                base.clamp(25, 94),
+                &format!("{id}-cota{n}"),
+                pais.clone(),
+                base_year,
+            )
+        },
+    )
+}
+
+/// A forca base que gerou cada atleta (a media dos atributos de linha, ou dos
+/// de goleiro, o que for maior); a mediana do elenco, ou 50 sem ninguem.
+// ponytail: estimativa pelo inverso aproximado de `synthesize_attributes`;
+// trocar pela forca do core se o data-builder um dia puder usa-la
+fn forca_do_elenco(elenco: &[Jogador]) -> i32 {
+    let mut forcas: Vec<i32> = elenco
+        .iter()
+        .map(|j| {
+            let a = &j.atributos;
+            let (t, f, m, g) = (&a.tecnicos, &a.fisicos, &a.mentais, &a.goleiro);
+            let linha = [
+                t.finalizacao,
+                t.passe,
+                t.drible,
+                t.cruzamento,
+                t.desarme,
+                t.cabeceio,
+                f.velocidade,
+                f.resistencia,
+                f.forca,
+                m.posicionamento,
+                m.decisao,
+                m.lideranca,
+                m.temperamento,
+            ];
+            let gol = [g.reflexo, g.posicionamento, g.saida_do_gol];
+            let media = |v: &[u8]| v.iter().map(|&x| i32::from(x)).sum::<i32>() / v.len() as i32;
+            media(&linha).max(media(&gol) - 2)
+        })
+        .collect();
+    forcas.sort_unstable();
+    forcas.get(forcas.len() / 2).copied().unwrap_or(50)
 }
 
 fn build_uniforms(cor1: &str, cor2: &str, cor_base: i32, has_third: bool) -> Vec<Uniforme> {
@@ -1253,5 +1357,25 @@ mod importer_tests {
         assert_eq!(confederacao_brasfoot("BRA"), Some(Confederation::Conmebol));
         assert_eq!(confederacao_brasfoot("NIR"), Some(Confederation::Caf));
         assert_eq!(confederacao_brasfoot("XYZ"), None);
+        // calendario europeu fora da Uefa, e ano civil dentro dela
+        assert!(temporada_cruza_o_ano("ING"));
+        assert!(temporada_cruza_o_ano("ARS"));
+        assert!(temporada_cruza_o_ano("MEX"));
+        assert!(!temporada_cruza_o_ano("NOR"));
+        assert!(!temporada_cruza_o_ano("BRA"));
+        assert!(!temporada_cruza_o_ano("JAP"));
+    }
+
+    /// Nome generico vira "Nª Divisão"; nome proprio fica.
+    #[test]
+    fn nomes_das_divisoes() {
+        assert_eq!(nome_da_divisao("1º Divisão", 1), "1ª Divisão");
+        assert_eq!(nome_da_divisao("2° DIvisão", 2), "2ª Divisão");
+        assert_eq!(nome_da_divisao("4ª divisão", 4), "4ª Divisão");
+        assert_eq!(nome_da_divisao("3 Divisao", 3), "3ª Divisão");
+        assert_eq!(nome_da_divisao("", 2), "2ª Divisão");
+        assert_eq!(nome_da_divisao("Premier League", 1), "Premier League");
+        assert_eq!(nome_da_divisao("3 Liga", 3), "3 Liga");
+        assert_eq!(nome_da_divisao("2. League", 2), "2. League");
     }
 }

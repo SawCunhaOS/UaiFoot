@@ -805,3 +805,49 @@ fn bench_refuses_bad_arguments() -> TestResult {
     )?;
     Ok(())
 }
+
+/// `pack unpack` e `pack build` de novo dao os mesmos bytes (e o mesmo
+/// `pack_id`); diretorio com arquivos e pack quebrado sao recusados.
+#[test]
+fn unpack_and_build_round_trip() -> TestResult {
+    let tmp = scratch("unpack")?;
+    let pack = tmp.join("sample.uaipack");
+    assert_ok(build(&sample(), &pack)?)?;
+
+    let dir = tmp.join("unpacked");
+    let unpacked = uaifoot()
+        .args(["pack", "unpack"])
+        .arg(&pack)
+        .arg(&dir)
+        .output()?;
+    assert!(unpacked.status.success(), "{unpacked:?}");
+    assert!(dir.join(CLUB).is_file());
+
+    let again = tmp.join("again.uaipack");
+    assert_ok(build(&dir, &again)?)?;
+    assert!(
+        fs::read(&pack)? == fs::read(&again)?,
+        "ida e volta mudou o pack"
+    );
+
+    // nada e sobrescrito: o destino precisa estar vazio
+    let refused = uaifoot()
+        .args(["pack", "unpack"])
+        .arg(&pack)
+        .arg(&dir)
+        .output()?;
+    assert_rejected(refused, "o diretorio precisa estar vazio")?;
+
+    let broken = tmp.join("broken.uaipack");
+    let mut bytes = fs::read(&pack)?;
+    bytes.truncate(700);
+    fs::write(&broken, bytes)?;
+    let rejected = uaifoot()
+        .args(["pack", "unpack"])
+        .arg(&broken)
+        .arg(tmp.join("vazio"))
+        .output()?;
+    assert_rejected(rejected, "tar invalido")?;
+    assert!(!tmp.join("vazio").exists());
+    Ok(())
+}
