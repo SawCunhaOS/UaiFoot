@@ -282,14 +282,22 @@ def ficha_jogador():
     return Box(sidebar("Elenco"), Box(topbar(), row(left, drawer, gap=24, w="fill", h="fill", align="start"), d="v", w="fill", h="fill"), d="h", w=W, h=H)
 
 
+# condição (%) e força de cada titular nas camisas da Tática (pedido do usuário, 16/12/2026), as mesmas do SQUAD;
+# LIVE_ST é o mesmo time aos 71' (tela 37/49), com o cansaço do jogo e Gorlan no lugar de Velres
+ST = {"Timassu": (100, 59), "Laxi": (100, 64), "Tivel": (100, 64), "Zimres": (90, 62), "Brubassu": (100, 55), "Ravixi": (100, 65),
+      "Dassu": (80, 62), "Mivel": (100, 63), "Velres": (0, 61), "Canto": (95, 61), "Brimnara": (100, 57), "Gorlan": (100, 60), "Henrique": (100, 58)}
+LIVE_ST = {"Timassu": (92, 59), "Laxi": (74, 64), "Tivel": (81, 64), "Zimres": (79, 62), "Brubassu": (76, 55), "Ravixi": (70, 65),
+           "Dassu": (58, 62), "Mivel": (77, 63), "Gorlan": (96, 60), "Canto": (66, 61), "Brimnara": (72, 57), "Henrique": (88, 58)}
+
+
 # ============================================================ 08 Tática
 @scr("08-tatica")
 def tatica():
-    P = [(.5, .9, player_token(1, "Timassu", gk=True)), (.15, .74, player_token(3, "Laxi")), (.38, .78, player_token(4, "Tivel", badges=("C",))),
-         (.62, .78, player_token(5, "Zimres", status="pendurado")), (.85, .74, player_token(2, "Brubassu")), (.5, .6, player_token(8, "Ravixi")),
-         (.27, .47, player_token(6, "Dassu", badges=("F",), sel=True)), (.73, .47, player_token(10, "Mivel")),
-         (.15, .26, player_token(11, "Velres", status="lesao", badges=("E",))), (.5, .2, player_token(9, "Canto", badges=("P",))), (.85, .26, player_token(7, "Brimnara"))]
-    field = card(pitch_v(470, 680, P), M("C capitão · F faltas · P pênaltis · E escanteios · ▮ pendurado · + lesionado", 11), w="hug", gap=8, pad=14, align="center")
+    P = [(.5, .9, player_token(1, "Timassu", gk=True, stats=ST["Timassu"])), (.15, .74, player_token(3, "Laxi", stats=ST["Laxi"])), (.38, .78, player_token(4, "Tivel", badges=("C",), stats=ST["Tivel"])),
+         (.62, .78, player_token(5, "Zimres", status="pendurado", stats=ST["Zimres"])), (.85, .74, player_token(2, "Brubassu", stats=ST["Brubassu"])), (.5, .6, player_token(8, "Ravixi", stats=ST["Ravixi"])),
+         (.27, .47, player_token(6, "Dassu", badges=("F",), sel=True, stats=ST["Dassu"])), (.73, .47, player_token(10, "Mivel", stats=ST["Mivel"])),
+         (.15, .26, player_token(11, "Velres", status="lesao", badges=("E",), stats=ST["Velres"])), (.5, .2, player_token(9, "Canto", badges=("P",), stats=ST["Canto"])), (.85, .26, player_token(7, "Brimnara", stats=ST["Brimnara"]))]
+    field = card(pitch_v(470, 680, P), M("92% · 74 = condição · força · C capitão · F faltas · P pênaltis · E escanteios · ▮ pendurado · + lesão", 11), w="hug", gap=8, pad=14, align="center")
     field.w = None
 
     def cond_cell(cond, st):
@@ -892,6 +900,21 @@ def ao_vivo_expulsao():
     return over(live_base("62'", ("1", "1")), card_)
 
 
+MINI_W, MINI_H = 270, 400  # minicampo da gaveta "Editar time": cresceu de 240×340 para caber nome, condição e força
+
+
+def live_tokens(status=None, fits=None, lb="Brubassu", sel="Dassu"):
+    """Os 11 titulares aos 71' no minicampo da gaveta, cada um com nome e a linha "condição · força" (LIVE_ST)."""
+    status, fits = status or {}, fits or {}
+    # linhas mais juntas que na Tática (campo menor, camisa com 3 linhas): mesma ordem e corredores, sem sobreposição
+    xi = [(.5, .91, 1, "Timassu"), (.15, .69, 3, "Laxi"), (.38, .73, 4, "Tivel"), (.62, .73, 5, "Zimres"), (.85, .69, 2, lb), (.5, .55, 8, "Ravixi"),
+          (.27, .43, 6, "Dassu"), (.73, .43, 10, "Mivel"), (.15, .24, 11, "Gorlan"), (.5, .18, 9, "Canto"), (.85, .24, 7, "Brimnara")]
+    def st_(nm):
+        c, f = LIVE_ST[nm]
+        return c, f - f * fits[nm][1] // 100 if nm in fits else f  # força efetiva, como na coluna Força
+    return [(x, y, player_token(n, nm, gk=n == 1, s=26, tw=66, sel=nm == sel, status=status.get(nm), fit=fits.get(nm), stats=st_(nm))) for x, y, n, nm in xi]
+
+
 def live_drawer(tab, body):
     tabs_ = tabs(["Substituições", "Tática", "Funções"], tab)
     return Box(row(label("Editar time · jogo pausado", ACC), hsp(), btn("Fechar e voltar ao jogo", "ghost", "Esc", size=11, h=28), w="fill"), tabs_, *body,
@@ -904,15 +927,12 @@ def with_drawer(base, drawer):
 
 @scr("37-ao-vivo-substituicao")
 def ao_vivo_sub():
-    # só o escolhido mostra o nome no minicampo; o resto aparece no hover (P29)
-    P = [(.5, .9, player_token(1, "Timassu", gk=True, s=30, show_name=False)), (.15, .74, player_token(3, "Laxi", s=30, show_name=False)), (.38, .78, player_token(4, "Tivel", s=30, status="pendurado", show_name=False)),
-         (.62, .78, player_token(5, "Zimres", s=30, show_name=False)), (.85, .74, player_token(2, "Brubassu", s=30, show_name=False)), (.5, .6, player_token(8, "Ravixi", s=30, show_name=False)),
-         (.27, .47, player_token(6, "Dassu", s=30, sel=True)), (.73, .47, player_token(10, "Mivel", s=30, show_name=False)), (.15, .26, player_token(11, "Gorlan", s=30, show_name=False)),
-         (.5, .2, player_token(9, "Canto", s=30, show_name=False)), (.85, .26, player_token(7, "Brimnara", s=30, show_name=False))]
-    mini = pitch_v(240, 340, P)
+    # minicampo da gaveta: todo titular com nome, condição e força (pedido do usuário, 16/12/2026; antes só o escolhido)
+    P = live_tokens({"Tivel": "pendurado"})
+    mini = pitch_v(MINI_W, MINI_H, P)
 
     def cnd(c):
-        return row(bar(c, ACC if c > .8 else (AMBER if c > .65 else RED), 30, 6), Text(f"{int(c*100)}%", 11, 600, TEXT), gap=5)
+        return row(bar(c, ACC if c > .8 else (AMBER if c > .65 else RED), 30, 6), Text(f"{round(c*100)}%", 11, 600, TEXT), gap=5)
     out = table([("Sai", 40, "l"), ("", None, "l"), ("Cond.", 70, "l")],
                 [[pos_chip(p), T(n, 12, 600), cnd(c)] for p, n, c in
                  [("MC", "Dassu Rilura", .58), ("ZAG", "Tivel Rovelra", .81), ("VOL", "Ravixi Virim", .7), ("CA", "Canto Brimdal", .66)]], sel=0, row_h=30)
@@ -1161,10 +1181,10 @@ def c_elenco():
 
 @scr("53-c-tatica")
 def c_tatica():
-    P = [(.5, .9, player_token(1, "Timassu", gk=True, s=30)), (.15, .74, player_token(3, "Laxi", s=30)), (.38, .78, player_token(4, "Tivel", badges=("C",), s=30)),
-         (.62, .78, player_token(5, "Zimres", status="pendurado", s=30)), (.85, .74, player_token(2, "Brubassu", s=30)), (.5, .6, player_token(8, "Ravixi", s=30)),
-         (.27, .47, player_token(6, "Dassu", badges=("F",), sel=True, s=30)), (.73, .47, player_token(10, "Mivel", s=30)),
-         (.15, .26, player_token(11, "Gorlan", s=30)), (.5, .2, player_token(9, "Canto", badges=("P",), s=30)), (.85, .26, player_token(7, "Brimnara", s=30))]
+    P = [(.5, .9, player_token(1, "Timassu", gk=True, s=30, tw=80, stats=ST["Timassu"])), (.15, .74, player_token(3, "Laxi", s=30, tw=80, stats=ST["Laxi"])), (.38, .78, player_token(4, "Tivel", badges=("C",), s=30, tw=80, stats=ST["Tivel"])),
+         (.62, .78, player_token(5, "Zimres", status="pendurado", s=30, tw=80, stats=ST["Zimres"])), (.85, .74, player_token(2, "Brubassu", s=30, tw=80, stats=ST["Brubassu"])), (.5, .6, player_token(8, "Ravixi", s=30, tw=80, stats=ST["Ravixi"])),
+         (.27, .47, player_token(6, "Dassu", badges=("F",), sel=True, s=30, tw=80, stats=ST["Dassu"])), (.73, .47, player_token(10, "Mivel", s=30, tw=80, stats=ST["Mivel"])),
+         (.15, .26, player_token(11, "Gorlan", s=30, tw=80, stats=ST["Gorlan"])), (.5, .2, player_token(9, "Canto", badges=("P",), s=30, tw=80, stats=ST["Canto"])), (.85, .26, player_token(7, "Brimnara", s=30, tw=80, stats=ST["Brimnara"]))]
     field = Box(pitch_v(330, 470, P), d="v", pad=8, fill=SURF, stroke=BORDER, r=10)
     res = table([("Pos", 36, "l"), ("Reservas para MC", None, "l"), ("For.", 34, "c"), ("Cond.", 50, "c")],
                 [[pos_chip(p), T(n, 13, 600), force(f), Text("100%", 11, 600)] for p, n, f in [("MC", "Jonas Prado", 58), ("VOL", "Faro Quintel", 56), ("MEI", "Ruan Pexil", 55), ("ZAG", "Henrique Lomba", 58)]], row_h=34)
@@ -1277,10 +1297,11 @@ def m_elenco():
 
 @scr("63-m-tatica")
 def m_tatica():
-    P = [(.5, .9, player_token(1, "Timassu", gk=True, s=28, show_name=False)), (.15, .74, player_token(3, "Laxi", s=28, show_name=False)), (.38, .78, player_token(4, "Tivel", badges=("C",), s=28, show_name=False)),
-         (.62, .78, player_token(5, "Zimres", status="pendurado", s=28, show_name=False)), (.85, .74, player_token(2, "Brubassu", s=28, show_name=False)), (.5, .6, player_token(8, "Ravixi", s=28, show_name=False)),
-         (.27, .47, player_token(6, "Dassu", sel=True, s=28)), (.73, .47, player_token(10, "Mivel", s=28, show_name=False)),
-         (.15, .26, player_token(11, "Gorlan", s=28, show_name=False)), (.5, .2, player_token(9, "Canto", badges=("P",), s=28, show_name=False)), (.85, .26, player_token(7, "Brimnara", s=28, show_name=False))]
+    # nome, condição e força em todas as camisas (pedido do usuário, 16/12/2026); antes só o escolhido tinha nome
+    P = [(.5, .9, player_token(1, "Timassu", gk=True, s=28, tw=74, stats=ST["Timassu"])), (.15, .74, player_token(3, "Laxi", s=28, tw=74, stats=ST["Laxi"])), (.38, .78, player_token(4, "Tivel", badges=("C",), s=28, tw=74, stats=ST["Tivel"])),
+         (.62, .78, player_token(5, "Zimres", status="pendurado", s=28, tw=74, stats=ST["Zimres"])), (.85, .74, player_token(2, "Brubassu", s=28, tw=74, stats=ST["Brubassu"])), (.5, .6, player_token(8, "Ravixi", s=28, tw=74, stats=ST["Ravixi"])),
+         (.27, .47, player_token(6, "Dassu", sel=True, s=28, tw=74, stats=ST["Dassu"])), (.73, .47, player_token(10, "Mivel", s=28, tw=74, stats=ST["Mivel"])),
+         (.15, .26, player_token(11, "Gorlan", s=28, tw=74, stats=ST["Gorlan"])), (.5, .2, player_token(9, "Canto", badges=("P",), s=28, tw=74, stats=ST["Canto"])), (.85, .26, player_token(7, "Brimnara", s=28, tw=74, stats=ST["Brimnara"]))]
     field = pitch_v(MW - 24, 430, P)
     page = screen_m("Tática", "Tática · 4-3-3", field, cta=("Avançar", None), scroll=False)
     sheet = Box(Box(w=40, h=4, fill=MUTED, r=2), row(B("Trocar Dassu (MC)", 15), hsp(), M("cond. 80%", 12), w="fill"),
@@ -1391,22 +1412,26 @@ def eff_force(base, loss):
 FIT_XI = [("GOL", "Timassu Rubadal", "GOL", 59, "natural", 0, None, ()), ("LE", "Laxi Tidranxi", "LE", 64, "natural", 0, None, ()),
           ("ZAG", "Tivel Rovelra", "ZAG", 64, "natural", 0, None, ("C",)), ("ZAG", "Zimres Gadarim", "ZAG", 62, "natural", 0, "pendurado", ()),
           ("LD", "Henrique Lomba", "ZAG", 58, "aceitavel", 15, None, ()), ("VOL", "Ravixi Virim", "VOL", 65, "natural", 0, None, ()),
-          ("MC", "Mivel Davadal", "MEI", 63, "boa", 10, None, ()), ("MEI", "Brubassu Pevel", "LD", 55, "ruim", 30, None, ()),
+          ("MC", "Mivel Davadal", "MEI", 63, "boa", 10, None, ()), ("MC", "Brubassu Pevel", "LD", 55, "ruim", 30, None, ()),
           ("PE", "Velres Mixi", "PE", 61, "natural", 0, "lesao", ("E",)), ("CA", "Canto Brimdal", "CA", 61, "natural", 0, None, ("P",)),
           ("PD", "Brimnara Josedal", "PD", 57, "natural", 0, None, ())]
 FIT_POS = {"GOL": (.5, .9), "LE": (.15, .74), "ZAG": (.38, .78), "ZAG2": (.62, .78), "LD": (.85, .74), "VOL": (.5, .6), "MC": (.27, .47),
-           "MEI": (.73, .47), "PE": (.15, .26), "CA": (.5, .2), "PD": (.85, .26)}
+           "MC2": (.73, .47), "PE": (.15, .26), "CA": (.5, .2), "PD": (.85, .26)}
+# a vaga escolhida no cenário: o MC da direita, onde Brubassu (LD) joga fora de posição (4-3-3 clássico desde a frente F)
+FIT_SEL = "MC2"
 
 
-def fit_tokens(s=40, names=True, sel="MEI"):
+def fit_tokens(s=40, tw=None):
+    """Camisas do cenário de encaixe: nome, "condição · força efetiva" e a perda (−N%) de quem joga fora da posição."""
     out = []
     seen = set()
     for i, (v, n, nat, f, cls, loss, st, tags) in enumerate(FIT_XI):
         key = v + "2" if v in seen else v
         seen.add(v)
         x, y = FIT_POS[key]
-        out.append((x, y, player_token(i + 1, n.split()[0], gk=v == "GOL", badges=tags, status=st, sel=v == sel, s=s,
-                                       show_name=names, fit=(cls, loss))))
+        first = n.split()[0]
+        out.append((x, y, player_token(i + 1, first, gk=v == "GOL", badges=tags, status=st, sel=key == FIT_SEL, s=s, tw=tw,
+                                       fit=(cls, loss), stats=(ST.get(first, (100, f))[0], f - f * loss // 100))))
     return out
 
 
@@ -1420,19 +1445,19 @@ def fit_row(v, n, nat, f, cls, loss, st, tags, mini=False):
 
 @scr("47-tatica-encaixe")
 def tatica_encaixe():
-    field = card(pitch_v(470, 680, fit_tokens()), M("−N% perda por jogar fora da posição · C F P E funções · ▮ pendurado · + lesionado", 11), gap=8, pad=14, align="center")
+    field = card(pitch_v(470, 680, fit_tokens()), M("92% · 74 condição · força efetiva · −N% perda fora da posição · C F P E funções · ▮ pendurado · + lesionado", 11), gap=8, pad=14, align="center")
     tit = table([("Vaga", 40, "l"), ("Titulares", None, "l"), ("Encaixe", 130, "l"), ("Força", 86, "l")],
                 [fit_row(*p) for p in FIT_XI], sel=7, row_h=33)
-    res = table([("Pos", 40, "l"), ("Reservas para o MEI", None, "l"), ("Encaixe", 130, "l"), ("Força", 86, "l")],
-                [[pos_chip("MC"), row(T("Dassu Rilura", 13, 600), chip("sugerido", ACC), gap=8), fit_chip("boa", 10), eff_force(62, 10)],
-                 [pos_chip("PE"), T("Gorlan Vixe", 13, 600), fit_chip("aceitavel", 15), eff_force(60, 15)],
+    res = table([("Pos", 40, "l"), ("Reservas para o MC", None, "l"), ("Encaixe", 130, "l"), ("Força", 86, "l")],
+                [[pos_chip("MC"), row(T("Dassu Rilura", 13, 600), chip("sugerido", ACC), gap=8), M("Natural", 12), eff_force(62, 0)],
+                 [pos_chip("VOL"), T("Faro Quintel", 13, 600), fit_chip("boa", 10), eff_force(56, 10)],
                  [pos_chip("ATA"), T("Igor Sabre", 13, 600), fit_chip("aceitavel", 25), eff_force(57, 25)]], row_h=34)
     lineup = card(tit, h="fill", gap=0, pad=(8, 14))
     invalid = notice_box("Escalação inválida", "Velres Mixi (PE) está lesionado: o Apito inicial fica travado.",
                          btn("Trocar por Gorlan (PE)", "sec", size=12, h=30))
     fitw = aux_card("Brubassu fora de posição (−30%)",
-                    [("Sai", "MEI", "Brubassu Pevel", fit_chip("ruim", 30)), ("Muda", "MEI", "Mivel Davadal, do MC para o MEI", M("Natural", 12)),
-                     ("Entra", "MC", "Dassu Rilura, no lugar de Mivel", M("Natural", 12))],
+                    [("Sai", "LD", "Henrique Lomba", fit_chip("aceitavel", 15)), ("Muda", "LD", "Brubassu Pevel, do MC para o LD", M("Natural", 12)),
+                     ("Entra", "MC", "Dassu Rilura, no lugar de Brubassu", M("Natural", 12))],
                     "Força 59 → 62 · os três ficam na posição natural")
     right = col(invalid, fitw, lineup, M(FIT_LEGEND, 11), gap=10, w="fill", h="fill")
     head_right = row(seg(["4-3-3", "4-4-2", "4-2-3-1", "3-5-2"]), btn("Escalar melhores", "sec"), btn("⋯", "sec"), gap=10)
@@ -1480,18 +1505,17 @@ def pre_jogo_invalido():
 
 @scr("49-ao-vivo-sub-encaixe")
 def ao_vivo_sub_encaixe():
-    P = [(.5, .9, player_token(1, "Timassu", gk=True, s=30, show_name=False)), (.15, .74, player_token(3, "Laxi", s=30, show_name=False)),
-         (.38, .78, player_token(4, "Tivel", s=30, show_name=False)), (.62, .78, player_token(5, "Zimres", s=30, show_name=False)),
-         (.85, .74, player_token(2, "Henrique", s=30, show_name=False, fit=("aceitavel", 15))), (.5, .6, player_token(8, "Ravixi", s=30, show_name=False)),
-         (.27, .47, player_token(6, "Dassu", s=30, sel=True)), (.73, .47, player_token(10, "Mivel", s=30, show_name=False, fit=("boa", 10))),
-         (.15, .26, player_token(11, "Gorlan", s=30, show_name=False)), (.5, .2, player_token(9, "Canto", s=30, show_name=False)), (.85, .26, player_token(7, "Brimnara", s=30, show_name=False))]
-    mini = pitch_v(240, 340, P)
-    inn = table([("Entra no MC", 40, "l"), ("", None, "l"), ("Encaixe", 124, "l"), ("For.", 34, "c")],
-                [[pos_chip("MC"), T("Jonas Prado", 12, 600), M("Natural", 12), force(58)],
-                 [pos_chip("VOL"), T("Faro Quintel", 12, 600), fit_chip("boa", 10), force(50)],
-                 [pos_chip("ATA"), T("Igor Sabre", 12, 600), fit_chip("ruim", 30), force(40)]], sel=2, row_h=32)
+    P = live_tokens(fits={"Henrique": ("aceitavel", 15), "Mivel": ("boa", 10)}, lb="Henrique")
+    mini = pitch_v(MINI_W, MINI_H, P)
+    # o minicampo cresceu (camisas com condição e força): o encaixe desce para baixo do nome, na mesma célula
+    def who(n, enc):
+        return col(T(n, 12, 600), enc, gap=2)
+    inn = table([("", 40, "l"), ("Entra no MC · encaixe", None, "l"), ("For.", 34, "c")],
+                [[pos_chip("MC"), who("Jonas Prado", M("Natural", 11)), force(58)],
+                 [pos_chip("VOL"), who("Faro Quintel", fit_chip("boa", 10)), force(50)],
+                 [pos_chip("ATA"), who("Igor Sabre", fit_chip("ruim", 30)), force(40)]], sel=2, row_h=46)
     # troca travada (LiveSwapBlockDto): a linha fica a 40% e sem clique; o motivo fica abaixo, legível (não herda a opacidade)
-    locked = col(Box(row(pos_chip("GOL"), T("Madores Fine", 12, 600, w="fill"), fit_chip("emergencia", 60), M("—", 12, w=34, align="c"), gap=12, w="fill", h=32, pad=(0, 10)), d="v", w="fill", op=0.4),
+    locked = col(Box(row(pos_chip("GOL"), who("Madores Fine", fit_chip("emergencia", 60)), hsp(), M("—", 12, w=34, align="c"), gap=12, w="fill", h=46, pad=(0, 10)), d="v", w="fill", op=0.4),
                  row(Text("!", 12, 800, RED_T), M("Troca travada: goleiro escalado na linha", 11), gap=6, pad=(0, 10)), gap=0, w="fill")
     warn = notice_box("Igor Sabre perde 30% como MC (Ruim)", "Entra com força 40. Jonas Prado é natural na vaga.",
                       btn("Pôr Jonas", "sec", size=12, h=28), btn("Manter Igor", "ghost", size=12, h=28), color=AMBER, mark="▲")
@@ -1509,12 +1533,12 @@ def ao_vivo_sub_encaixe():
 # ---- encaixe no compacto (1000×620) e no celular (360×640): variações das telas 53, 54, 63 e 65
 @scr("53b-c-tatica-encaixe")
 def c_tatica_encaixe():
-    field = Box(pitch_v(330, 470, fit_tokens(s=30)), d="v", pad=8, fill=SURF, stroke=BORDER, r=10)
-    res = table([("Pos", 36, "l"), ("Reservas para o MEI", None, "l"), ("Encaixe", 116, "l"), ("For.", 34, "c")],
-                [[pos_chip("MC"), T("Dassu Rilura", 13, 600), fit_chip("boa", 10), force(56)], [pos_chip("PE"), T("Gorlan Vixe", 13, 600), fit_chip("aceitavel", 15), force(51)],
+    field = Box(pitch_v(330, 470, fit_tokens(s=30, tw=80)), d="v", pad=8, fill=SURF, stroke=BORDER, r=10)
+    res = table([("Pos", 36, "l"), ("Reservas para o MC", None, "l"), ("Encaixe", 116, "l"), ("For.", 34, "c")],
+                [[pos_chip("MC"), T("Dassu Rilura", 13, 600), M("Natural", 12), force(62)], [pos_chip("VOL"), T("Faro Quintel", 13, 600), fit_chip("boa", 10), force(51)],
                  [pos_chip("ATA"), T("Igor Sabre", 13, 600), fit_chip("aceitavel", 25), force(43)]], row_h=34)
     right = card(notice_box("Escalação inválida", "Velres (PE) lesionado é titular.", btn("Trocar", "sec", size=12, h=28)),
-                 tabs(["Titulares", "Reservas", "Funções"], 1), M("Brubassu (LD) no MEI: Ruim, −30%. Escolha quem entra.", 12), res,
+                 tabs(["Titulares", "Reservas", "Funções"], 1), M("Brubassu (LD) no MC: Ruim, −30%. Escolha quem entra.", 12), res,
                  vsp(), M(FIT_LEGEND, 11), h="fill", gap=10, pad=14)
     head = row(seg(["4-3-3", "4-4-2", "4-2-3-1"], 0, 11), btn("⋯", "sec", size=12, h=30), gap=8)
     return screen_c("Tática", row(field, right, gap=14, w="fill", h="fill", align="start"), title="Tática · força 59", right=head)
@@ -1536,14 +1560,14 @@ def c_pre_jogo_invalido():
 
 @scr("63b-m-tatica-encaixe")
 def m_tatica_encaixe():
-    field = pitch_v(MW - 24, 430, fit_tokens(s=28, names=False))
+    field = pitch_v(MW - 24, 430, fit_tokens(s=28, tw=74))
     page = screen_m("Tática", "Tática · força 59", field, cta=("Avançar", None), scroll=False)
 
     def opt(p, n, cls, loss, f, rec=False):
         return row(pos_chip(p), col(row(T(n, 14, 600), chip("sugerido", ACC) if rec else None, gap=6), fit_chip(cls, loss), gap=4, w="fill"), force(f),
                    btn("Entrar", "pri" if rec else "sec", size=12, h=44), gap=10, w="fill")
-    sheet = Box(Box(w=40, h=4, fill=MUTED, r=2), row(B("Trocar Brubassu (MEI)", 15), hsp(), fit_chip("ruim", 30), w="fill"),
-                opt("MC", "Dassu Rilura", "boa", 10, 56, True), opt("PE", "Gorlan Vixe", "aceitavel", 15, 51), opt("ATA", "Igor Sabre", "aceitavel", 25, 43),
+    sheet = Box(Box(w=40, h=4, fill=MUTED, r=2), row(B("Trocar Brubassu (MC)", 15), hsp(), fit_chip("ruim", 30), w="fill"),
+                opt("MC", "Dassu Rilura", "natural", 0, 62, True), opt("VOL", "Faro Quintel", "boa", 10, 51), opt("ATA", "Igor Sabre", "aceitavel", 25, 43),
                 M("−N% = perda por jogar fora da posição natural", 11, w="fill"),
                 d="v", w=MW, pad=(10, 14, 16, 14), gap=10, fill=SURF2, r=16, stroke=BORDER, shadow=True, align="center")
     nw, nh = size_of(sheet)
