@@ -293,6 +293,21 @@ Depois, uma frente só, em sequência: 21.4 (idioma: mexe em todos os textos do 
 
 Depois, uma frente só, em sequência: ~~15.6 (congela o formato 1.0.0) → K (migração 1.0.0→1.1.0) → 19.3~~ (feito em 16/12/2026, save v55: o formato 54 é o 1.0.0 e o 55 é o 1.1.0, que acrescenta `formatos_anteriores`; dourados `save-1.0.0` e `save-1.1.0` congelados; tela Sobre é um cartão em Configurações; `uaifoot sim` migra saves antigos. Falta: o `replay` da CLI não migra; a migração não confere o `content_hash` do save antigo; o benchmark de 8 países segue `#[ignore]` fora do CI; a versão do jogo segue 0.1.0 até o release do Épico 9. **Decidido em 16/12/2026: o 1.0.0 é a primeira versão liberada** (o formato que sair no release do Épico 9); como nada foi liberado ainda, o par 54 = 1.0.0 / 55 = 1.1.0 é artificial e deve ser revisto. Decidir: a migração 1.0.0→1.1.0 deve preencher `active_nations` com o país principal? Hoje mantém vazio = todos os países do pack.)
 
+### Nona rodada (planejada em 16/12/2026): Core da seção 5, sem UI/UX
+
+Entra tudo da seção 5.2 que não mexe em UI/UX: as fases 0, 0b e 0c, os itens de desempenho da fase 2 (`parallel` no desktop e `home_view` uma vez por redesenho) e as sobras dos relatórios Rust. Um aviso que já existe (o toast de `fail()`) pode ser reaproveitado, mas nenhuma tela muda. A fase 0d (imagens sob demanda) vai junto com o Épico 9, porque mexe nos mesmos `pack_pngs` e `load_pngs` dos escudos reais. Tudo por subagentes em worktree, com `./scripts/gates.sh`.
+
+| Frente | Escopo | Mexe em |
+|---|---|---|
+| **S. Saves e testes confiáveis** (sozinha, primeiro) | **Fase 0:** autosave do avanço avisando quando falha, `.bak` só com save que decodifica, `sync_all` antes do `rename`, `abort` no IndexedDB, fatia por byte do assistente, lints `deny` no `game/`. **Fase 0b:** `opt-level` nos perfis de teste, nome de técnico único e limpeza de `/tmp/uaifoot-testes-*`, `--locked`, `#[ignore]` no limite de 3 s e na sonda | `engine/storage`, `game/src/career.rs`, `game/src/web.rs`, `Cargo.toml` e `game/Cargo.toml` |
+| **T. Desempenho do motor** | **Fase 0c** completa, até o `uaifoot bench --pack brasfoot-bra.uaipack --check-budgets` passar. Também: os 13 laços que percorrem todos os jogos todo dia (indexar por data), a agenda recalculada todo dia, `uaifoot-engine/parallel` no desktop com a pool limitada a 4 threads, e `home_view` e o resumo do dia uma vez por redesenho. Os dourados de determinismo não podem mudar | `core/career`, `core/mercado`, `engine/session`, `engine/views`, `save/format` |
+| **U. Testes do motor** | os 114 `assert!(x.is_err())` trocados por `matches!` com o motivo (primeiro mercado, gestão e carreira); proptest em `uaifoot-rules`, no livro-caixa (`core/src/gestao/financas.rs`) e em `leilao::proximo_lance`, com `checked_*`; `gates.sh` testando o `core` sem a feature `parallel` | testes de `crates/`, `scripts/gates.sh` |
+| **V. Robustez e memória** | as views devolvem o erro em vez de `.ok()` (o `career.rs` propaga; mostrar na tela fica para a seção 5); um formatador de dinheiro só, com a saída igual; dividir `apply` e `act` sem mudar o comportamento; no wasm, packs e saves sem cópias inteiras a cada leitura; nomes guardados uma vez só; `strip = false` no release | `engine`, `game/src/career.rs`, `game/src/web.rs`, `game/Cargo.toml` |
+
+**Ordem:** a S sozinha primeiro, porque os perfis de teste aceleram as outras e ela mexe nos mesmos arquivos que a V. Depois a T, a U e a V em paralelo, criadas da branch já com a S. A junção vai na ordem U → V → T, porque a T é a maior e a que precisa conferir o determinismo. Se "nomes guardados uma vez só" mudar o formato do save, o `FORMAT_VERSION` sobe na junção da V.
+
+**Fica fora (é UI/UX):** cancelar a importação do Brasfoot, mostrar o erro das views na tela, e dividir o `screens.rs`.
+
 ### Fechamentos
 
 - **15.6** (feito, menos o release estável, que é do Épico 9)**:** formato do save congelado no 1.0.0, cadeia de migração a partir dele, pack editado jogável, tela Sobre com versão e `pack_id`, release estável.
@@ -301,7 +316,7 @@ Depois, uma frente só, em sequência: ~~15.6 (congela o formato 1.0.0) → K (m
 
 ### Depois, em ordem
 
-1. Épico 9 (seção 3): dados reais, `fetch`/`build`, escudos, exclusão, release com o pack embutido, instaladores, CSP e aviso de versão nova no site, tela Sobre, relatório de erro.
+1. Épico 9 (seção 3): dados reais, `fetch`/`build`, escudos, exclusão, release com o pack embutido, instaladores, CSP e aviso de versão nova no site, tela Sobre, relatório de erro, e a fase 0d da seção 5.2 (imagens sob demanda, junto com os escudos reais).
 2. Seção 5: refinamento de UI/UX.
 3. Seção 6: limpeza (só depois da frente M).
 4. Seção 7: Brasfoot local.
@@ -348,6 +363,8 @@ Feita em 16/12/2026. Relatórios: `Docs/revisao-ui-ux-2026-12-16.md`, `Docs/revi
 3. **Avanço de dias:** o modal de avanço **só fecha quando o usuário confirma** e mostra o resumo de tudo o que aconteceu nos dias pulados (resultados, eventos do clube, mercado, lesões). O resumo do "+1 dia" fica num **cartão fixo no Início**, sem toast.
 
 **Princípio de memória (16/12/2026):** o jogo precisa economizar RAM. Carregar só o que vai ser usado, na hora em que vai ser usado, e soltar o que saiu de uso. Vale para o pack, para as imagens, para as views e para os saves, no desktop e principalmente na web (teto de 512 MB).
+
+> As fases 0, 0b e 0c, os itens de desempenho da fase 2 e as sobras dos relatórios Rust foram para a **nona rodada** (seção 4.2). A fase 0d vai junto com o Épico 9.
 
 **Ordem de execução** (fases do relatório de UI/UX; cada fase fecha com `./scripts/gates.sh` e screenshots antes e depois em 1900×1000, 1000×620 e 360×640):
 
