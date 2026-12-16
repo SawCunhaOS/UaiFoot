@@ -825,7 +825,10 @@ fn unpack_and_build_round_trip() -> TestResult {
 
     let again = tmp.join("again.uaipack");
     assert_ok(build(&dir, &again)?)?;
-    assert!(fs::read(&pack)? == fs::read(&again)?, "ida e volta mudou o pack");
+    assert!(
+        fs::read(&pack)? == fs::read(&again)?,
+        "ida e volta mudou o pack"
+    );
 
     // nada e sobrescrito: o destino precisa estar vazio
     let refused = uaifoot()
