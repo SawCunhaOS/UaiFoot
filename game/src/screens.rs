@@ -99,6 +99,9 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
     if let Some(slot) = &g.confirm_delete {
         browse::delete_dialog(p, f, slot);
     }
+    if g.confirm_resign {
+        resign_dialog(p, g, f);
+    }
     if let (Screen::Offers, Some(id)) = (g.screen, g.confirm) {
         accept_dialog(p, g, f, id);
     }
@@ -4217,6 +4220,25 @@ fn career(p: P, g: &Game, f: &Fonts) {
             if v.exclusividade_ativa {
                 pill(p, f, "Exclusividade", ui::WARN());
             }
+            // story 8.6: renovar, pedir aumento ou sair
+            p.spawn(Node {
+                flex_wrap: FlexWrap::Wrap,
+                row_gap: px(6),
+                ..row(8)
+            })
+            .with_children(|p| {
+                if v.pode_pedir_renovacao {
+                    let (a, b) = (Action::AskRaise(10), Action::AskRaise(25));
+                    button(p, f, Kind::Chip, "Renovar com +10%", a, None);
+                    button(p, f, Kind::Chip, "Renovar com +25%", b, None);
+                } else {
+                    label(p, f, "Renovação já pedida ou a diretoria não quer conversar agora.");
+                }
+                if v.pode_pedir_demissao {
+                    let a = Action::AskResign(true);
+                    button(p, f, Kind::Warn, "Pedir demissão", a, None);
+                }
+            });
         });
     });
     attrs_card(p, c, f);
@@ -4225,6 +4247,57 @@ fn career(p: P, g: &Game, f: &Fonts) {
     history_card(p, c, f);
     license_card(p, c, f);
     wealth_card(p, c, f);
+}
+
+/// Story 8.6: confirma o pedido de demissão, com a multa que sai do patrimônio.
+fn resign_dialog(p: P, g: &Game, f: &Fonts) {
+    let Some(c) = &g.career else { return };
+    let v = c.career_view();
+    overlay(p).with_children(|p| {
+        sized_card(
+            p,
+            Node {
+                width: px(460),
+                max_width: Val::Percent(100.0),
+                ..card_node()
+            },
+        )
+        .with_children(|p| {
+            overline(p, f, "Pedir demissão");
+            let multa = v.multa_saida.map_or(0, |m| m.0);
+            kv(
+                p,
+                f,
+                "Multa",
+                if multa == 0 {
+                    "Sem multa (cláusula de saída)".into()
+                } else {
+                    ui::money(multa)
+                },
+            );
+            let saldo = c.wealth().balance.0;
+            kv(p, f, "Patrimônio", ui::money(saldo));
+            if saldo < multa {
+                let t = format!("Faltam {} para pagar a multa.", ui::money(multa - saldo));
+                txt(p, &f.bold, 14.0, ui::WARN(), t);
+            }
+            body(
+                p,
+                f,
+                "O contrato acaba no próximo dia e as propostas voltam a chegar. A multa sai do seu patrimônio.",
+            );
+            p.spawn(Node {
+                justify_content: JustifyContent::End,
+                ..row(10)
+            })
+            .with_children(|p| {
+                let esc = Some((KeyCode::Escape, "Esc"));
+                button(p, f, Kind::Ghost, "Cancelar", Action::Dismiss, esc);
+                let enter = Some((KeyCode::Enter, "Enter"));
+                button(p, f, Kind::Warn, "Pedir demissão", Action::Resign, enter);
+            });
+        });
+    });
 }
 
 /// Story 14.4: a carreira por decadas, temporada a temporada, e os recordes.

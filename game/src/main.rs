@@ -85,6 +85,12 @@ pub enum Action {
     Negotiate(u32),
     /// FR-3: recusa a proposta.
     Refuse(u32),
+    /// Story 8.6: pede renovação ou aumento de `pct`% sobre o salário atual.
+    AskRaise(u8),
+    /// Story 8.6: abre (ou fecha) a confirmação do pedido de demissão.
+    AskResign(bool),
+    /// Story 8.6: pede demissão já confirmada (a multa sai do patrimônio).
+    Resign,
     /// Fecha dialogo ou aviso de erro.
     Dismiss,
     /// Aba da Caixa: 0 todas, 1 pendentes, 2 urgentes.
@@ -529,6 +535,8 @@ pub struct Game {
     pub expanded: Option<u32>,
     /// Save esperando confirmacao de exclusao.
     pub confirm_delete: Option<String>,
+    /// Pedido de demissão esperando confirmação.
+    pub confirm_resign: bool,
     /// FR-62: atleta esperando a escolha do sucessor para se aposentar.
     pub retire_ask: Option<u32>,
     /// Clube da ficha aberta e o filtro de divisao da lista.
@@ -828,6 +836,7 @@ impl Game {
                 }
                 self.confirm = None;
                 self.confirm_delete = None;
+                self.confirm_resign = false;
                 self.drawer = None;
                 self.help = false;
             }
@@ -1198,6 +1207,44 @@ impl Game {
                     "Pedido de salário +15% e verba +25% enviado: a diretoria responde no próximo dia.",
                 );
             }
+            Action::AskRaise(pct) => {
+                let Some(c) = &mut self.career else { return };
+                let Some(k) = c.career_view().contrato else {
+                    return self.fail("Sem contrato de clube para renovar.".into());
+                };
+                let salario = Money(k.salary.0.saturating_add(k.salary.0 * i64::from(pct) / 100));
+                let r = c
+                    .session
+                    .send(uaifoot_engine::UserCommand::PedirRenovacaoOuAumento { salario })
+                    .map(drop)
+                    .map_err(|e| e.to_string());
+                self.done(
+                    r,
+                    format!(
+                        "Pedido de {} por ano enviado: a diretoria responde na Caixa de entrada.",
+                        ui::money(salario.0)
+                    ),
+                );
+            }
+            Action::AskResign(open) => self.confirm_resign = open,
+            Action::Resign => {
+                self.confirm_resign = false;
+                let Some(c) = &mut self.career else { return };
+                let r = c
+                    .session
+                    .send(uaifoot_engine::UserCommand::PedirDemissao { confirmado: true })
+                    .map(drop)
+                    .map_err(|e| match e {
+                        uaifoot_engine::EngineError::Core(
+                            uaifoot_engine::CoreError::SaldoInsuficiente { falta },
+                        ) => format!(
+                            "Patrimônio insuficiente para a multa: faltam {}.",
+                            ui::money(falta.0)
+                        ),
+                        e => e.to_string(),
+                    });
+                self.done(r, "Demissão pedida: o contrato acaba no próximo dia.");
+            }
             Action::Refuse(item_id) => self.cmd(
                 UserCommandDto::RecusarProposta { item_id },
                 "Proposta recusada.",
@@ -1515,6 +1562,7 @@ fn main() {
             comp_tab: 0,
             expanded: None,
             confirm_delete: None,
+            confirm_resign: false,
             retire_ask: None,
             club: None,
             club_division: Some(1),
@@ -1735,6 +1783,7 @@ fn hotkeys(
     // com dialogo aberto, so os botoes dele respondem
     let modal = game.confirm.is_some()
         || game.confirm_delete.is_some()
+        || game.confirm_resign
         || game.drawer.is_some()
         || game.search.is_some()
         || game.help
@@ -1747,6 +1796,7 @@ fn hotkeys(
                     a,
                     Action::Accept(_)
                         | Action::DeleteSave(_)
+                        | Action::Resign
                         | Action::Dismiss
                         | Action::Help
                         | Action::ToggleAdvance

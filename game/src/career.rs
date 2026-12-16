@@ -1279,6 +1279,45 @@ mod side_tests {
         Ok(())
     }
 
+    /// Story 8.6: o diálogo de demissão mostra a multa que o motor cobra.
+    #[test]
+    fn pedir_demissao_mostra_a_multa() -> Res<()> {
+        let mut c = Career::new(4, "Teste")?;
+        for _ in 0..60 {
+            match c.advance_day()? {
+                Stop::Offers => {
+                    let id = c.offers().offers[0].item_id;
+                    c.accept_offer(id)?;
+                }
+                Stop::PreMatch => {
+                    c.finish_match()?;
+                }
+                Stop::Blocked => {
+                    for i in c.blocking() {
+                        c.respond(i.item_id, 0)?;
+                    }
+                }
+                _ => {}
+            }
+            if c.my_club().is_some() {
+                break;
+            }
+        }
+        let v = c.career_view();
+        assert!(v.pode_pedir_demissao && v.pode_pedir_renovacao);
+        // sem confirmar, o motor devolve a mesma multa que o dialogo mostra
+        let r = c
+            .session
+            .send(UserCommand::PedirDemissao { confirmado: false });
+        match r {
+            Err(uaifoot_engine::EngineError::Core(
+                uaifoot_engine::CoreError::ConfirmacaoNecessaria { multa },
+            )) => assert_eq!(Some(multa), v.multa_saida),
+            r => return Err(format!("esperava a confirmação: {r:?}")),
+        }
+        Ok(())
+    }
+
     /// FR-3: negociar troca a proposta por uma contraproposta do mesmo clube
     /// no dia seguinte; recusar a tira da mesa.
     #[test]
