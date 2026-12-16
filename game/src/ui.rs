@@ -105,7 +105,7 @@ pub const PITCH: Color = Color::srgb(0.106, 0.369, 0.200);
 pub const PITCH_DARK: Color = Color::srgb(0.090, 0.330, 0.178);
 pub const LINE: Color = Color::srgba(1.0, 1.0, 1.0, 0.55);
 
-#[derive(Resource, Clone, Default)]
+#[derive(Resource, Default)]
 pub struct Fonts {
     pub regular: Handle<Font>,
     pub bold: Handle<Font>,
@@ -115,13 +115,9 @@ pub struct Fonts {
     /// Glifos da barra lateral (Noto Sans Symbols 2).
     pub icons: Handle<Font>,
     /// Story 17.1: escudos e camisas em PNG do pack do save aberto, pelo
-    /// nome do clube (sem PNG, o escudo e desenhado com as cores).
-    // ponytail: dois clubes de mesmo nome dividem o PNG; chavear por id se
-    // um pack real tiver homonimos
-    pub escudos: std::collections::BTreeMap<String, Handle<Image>>,
-    pub camisas: std::collections::BTreeMap<String, Vec<Handle<Image>>>,
-    /// O `pack_id` de onde vieram `escudos` e `camisas`.
-    pub pngs_of: Option<String>,
+    /// nome do clube, lidos sob demanda (fase 0d; sem PNG, o escudo e
+    /// desenhado com as cores).
+    pub imagens: crate::imagens::Imagens,
 }
 
 /// Estilo do botao: as cores de repouso e de hover.
@@ -380,14 +376,14 @@ pub fn crest_n(
     size: f32,
     letters: usize,
 ) {
-    if let Some(img) = fonts.escudos.get(name) {
+    if let Some(img) = fonts.imagens.escudo(name) {
         p.spawn((
             Node {
                 width: px(size),
                 height: px(size * 1.12),
                 ..default()
             },
-            ImageNode::new(img.clone()),
+            ImageNode::new(img),
         ));
         return;
     }

@@ -197,8 +197,8 @@ impl Storage for IdbStorage {
             )),
             // ponytail: a trait devolve `Vec`, entao cada leitura copia; quem le
             // o pack solta a copia logo depois (o assistente ao comecar a
-            // carreira, `pack_pngs` ao fim). Ler sem copiar pede `Storage`
-            // com fatia emprestada ou `Rc<[u8]>`.
+            // carreira). Os PNGs ja leem so o pedaco (`read_at`); ler o pack
+            // sem copiar pede `Storage` com fatia emprestada ou `Rc<[u8]>`.
             Some((_, b)) => Ok(b.clone()),
             None => Err(io::ErrorKind::NotFound.into()),
         })
@@ -235,6 +235,25 @@ impl Storage for IdbStorage {
 
     fn exists(&self, name: &str) -> bool {
         CACHE.with(|c| c.borrow().contains_key(name))
+    }
+
+    fn len(&self, name: &str) -> io::Result<u64> {
+        CACHE.with(|c| match c.borrow().get(name) {
+            Some((_, b)) => Ok(b.len() as u64),
+            None => Err(io::ErrorKind::NotFound.into()),
+        })
+    }
+
+    /// So o pedaco, sem copiar o arquivo inteiro como o `read` (os PNGs do
+    /// pack sob demanda, fase 0d).
+    fn read_at(&self, name: &str, pos: u64, buf: &mut [u8]) -> io::Result<()> {
+        CACHE.with(|c| match c.borrow().get(name) {
+            Some((_, b)) => {
+                buf.copy_from_slice(uaifoot_engine::storage::slice_at(b, pos, buf.len())?);
+                Ok(())
+            }
+            None => Err(io::ErrorKind::NotFound.into()),
+        })
     }
 }
 

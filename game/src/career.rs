@@ -559,6 +559,48 @@ pub struct ClubPngs {
     pub camisas: Vec<Vec<u8>>,
 }
 
+/// Teto de um PNG lido do pack (entrada nao confiavel); os do Brasfoot tem
+/// de 3 a 12 KB.
+const MAX_PNG_BYTES: u64 = 4 * 1024 * 1024;
+
+/// Fase 0d: os PNGs do pack de um save, lidos um clube por vez do
+/// `.uaipack` instalado (veja [`Career::pack_pngs`]).
+pub struct PackPngs {
+    pack: String,
+    indice: uaifoot_engine::PackIndex,
+    /// Nome do clube -> `origem` (o id textual dos caminhos `assets/`).
+    slugs: std::collections::BTreeMap<String, String>,
+}
+
+impl PackPngs {
+    /// O clube tem escudo ou camisa no pack.
+    pub fn tem(&self, nome: &str) -> bool {
+        self.slugs.contains_key(nome)
+    }
+
+    /// Le do disco (ou do IndexedDB) so os PNGs do clube.
+    pub fn ler(&self, nome: &str) -> ClubPngs {
+        let Some(s) = self.slugs.get(nome) else {
+            return ClubPngs::default();
+        };
+        let png = |path: String| {
+            let &(pos, len) = self.indice.get(&path)?;
+            if len > MAX_PNG_BYTES {
+                return None;
+            }
+            let mut buf = vec![0; usize::try_from(len).ok()?];
+            store().read_at(&self.pack, pos, &mut buf).ok()?;
+            Some(buf)
+        };
+        ClubPngs {
+            escudo: png(format!("assets/escudos/{s}.png")),
+            camisas: (1..=3)
+                .filter_map(|n| png(format!("assets/camisas/{s}-{n}.png")))
+                .collect(),
+        }
+    }
+}
+
 /// Valida o `.uaipack` (entrada nao confiavel) e o guarda; devolve o nome.
 pub fn install_pack(bytes: &[u8]) -> Res<String> {
     let id = uaifoot_engine::validate_pack(bytes).map_err(err)?.pack_id;
@@ -872,36 +914,55 @@ impl Career {
             .map_err(err)
     }
 
-    /// Story 17.1: os PNGs do pack do save, pelo nome do clube. Vazio se o
-    /// pack nao esta instalado (o de exemplo nao traz PNG).
-    pub fn pack_pngs(&self) -> std::collections::BTreeMap<String, ClubPngs> {
-        let mut out = std::collections::BTreeMap::new();
-        let id = &self.session.sim_state().opcoes_fixas.pack_id;
-        let Some(files) = store()
-            .read(&pack_file(id), uaifoot_engine::MAX_PACK_BYTES)
-            .ok()
-            .and_then(|b| uaifoot_engine::unpack_pack(&b).ok())
-        else {
-            return out;
-        };
+    /// Fase 0d: de onde vem os PNGs do pack do save, sem ler o pack: o
+    /// indice dos cabecalhos e o clube de cada nome que tem PNG. `None` se o
+    /// pack nao esta instalado ou nao traz PNG (o de exemplo nao traz).
+    pub fn pack_pngs(&self) -> Option<PackPngs> {
+        let pack = pack_file(&self.session.sim_state().opcoes_fixas.pack_id);
+        let store = store();
+        let len = store.len(&pack).ok()?;
+        // le em janelas de 64 KB: cada leitura abre o arquivo, e os cabecalhos
+        // de PNGs pequenos caem varios na mesma janela (50 mil entradas no
+        // pack full: ~200 ms lendo um cabecalho por vez)
+        let mut janela = (0u64, Vec::new());
+        let indice = uaifoot_engine::index_pack(len, |pos, bloco| {
+            let dentro = |j: &(u64, Vec<u8>)| {
+                let fim = pos + bloco.len() as u64;
+                pos >= j.0 && fim <= j.0 + j.1.len() as u64
+            };
+            if !dentro(&janela) {
+                let n = (len - pos).min(64 * 1024) as usize;
+                janela = (pos, vec![0; n]);
+                if store.read_at(&pack, pos, &mut janela.1).is_err() {
+                    return false;
+                }
+            }
+            let ini = (pos - janela.0) as usize;
+            janela.1.get(ini..ini + bloco.len()).is_some_and(|s| {
+                bloco.copy_from_slice(s);
+                true
+            })
+        })
+        .ok()?;
         let w = &self.session.sim_state().world;
+        let mut slugs = std::collections::BTreeMap::new();
         for (_, c) in w.clubes.iter() {
             let (Some(slug), Ok(nome)) = (&c.origem, w.nomes.get(c.nome)) else {
                 continue;
             };
             let s = slug.as_str();
-            let png = |path: String| files.get(&path).cloned();
-            let pngs = ClubPngs {
-                escudo: png(format!("assets/escudos/{s}.png")),
-                camisas: (1..=3)
-                    .filter_map(|n| png(format!("assets/camisas/{s}-{n}.png")))
-                    .collect(),
-            };
-            if pngs.escudo.is_some() || !pngs.camisas.is_empty() {
-                out.insert(nome.to_owned(), pngs);
+            let tem = |p: String| indice.contains_key(&p);
+            if tem(format!("assets/escudos/{s}.png")) || tem(format!("assets/camisas/{s}-1.png")) {
+                // ponytail: homonimos dividem o PNG (o primeiro fica); chavear
+                // por id se um pack real tiver clubes de mesmo nome
+                slugs.entry(nome.to_owned()).or_insert_with(|| s.to_owned());
             }
         }
-        out
+        (!slugs.is_empty()).then_some(PackPngs {
+            pack,
+            indice,
+            slugs,
+        })
     }
 
     pub fn home(&self) -> HomeView {
@@ -1814,9 +1875,27 @@ mod side_tests {
         r
     }
 
+    /// O que uma tela cheia pede: o indice e os PNGs decodificados de 40
+    /// clubes (a tela le so os clubes que aparecem, `imagens.rs`). Devolve quantas
+    /// imagens decodificou.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn pngs_de_uma_tela(c: &Career) -> usize {
+        let Some(pngs) = c.pack_pngs() else { return 0 };
+        let w = &c.session.sim_state().world;
+        w.clubes
+            .iter()
+            .filter_map(|(_, cl)| w.nomes.get(cl.nome).ok())
+            .filter(|n| pngs.tem(n))
+            .take(40)
+            .map(|n| pngs.ler(n))
+            .flat_map(|p| p.escudo.into_iter().chain(p.camisas))
+            .filter_map(|b| crate::decode_png(&b))
+            .count()
+    }
+
     /// Abrir um save de pack real num processo novo (fase 0d): copia o pack
     /// e o save de `UAIFOOT_SAVE_REAL` para a pasta de saves do teste, abre o
-    /// save e carrega os PNGs como o `load_pngs`. Mede tempo e o pico do
+    /// save e le os PNGs de uma tela, como o `imagens.rs`. Mede tempo e o pico do
     /// processo inteiro.
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
@@ -1838,13 +1917,7 @@ mod side_tests {
         let antes = pico_mb();
         let t = std::time::Instant::now();
         let c = Career::load(&slot.ok_or("sem .uaifoot")?)?;
-        let n = c
-            .pack_pngs()
-            .values()
-            .flat_map(|p| p.escudo.iter().chain(&p.camisas))
-            .filter_map(|b| crate::decode_png(b))
-            .collect::<Vec<_>>()
-            .len();
+        let n = pngs_de_uma_tela(&c);
         eprintln!(
             "[medida] abrir o save + PNGs: {} ms, {n} imagens, pico {} MB (antes {antes} MB)",
             t.elapsed().as_millis(),
@@ -1919,15 +1992,7 @@ mod side_tests {
         let slot = c.slot.clone();
         drop(c);
         let mut c = etapa("abrir o save", || Career::load(&slot))?;
-        let n = etapa("PNGs do pack (pack_pngs + decodificar)", || {
-            let pngs = c.pack_pngs();
-            pngs.values()
-                .flat_map(|p| p.escudo.iter().chain(&p.camisas))
-                .filter_map(|b| crate::decode_png(b))
-                .collect::<Vec<_>>()
-        })
-        .len();
-        eprintln!("[medida] {n} imagens decodificadas");
+        etapa("PNGs do pack (indice + 40 clubes)", || pngs_de_uma_tela(&c));
         etapa("5 dias", || -> Res<()> {
             for _ in 0..5 {
                 match c.advance_day()? {
@@ -2030,10 +2095,23 @@ mod side_tests {
             &[],
             &uaifoot_engine::Recorte::default(),
         )?;
-        let pngs = c.pack_pngs();
-        let editado = pngs.get("Editado FC").ok_or("escudo do clube editado")?;
+        let pngs = c.pack_pngs().ok_or("sem PNGs no pack")?;
+        assert!(pngs.tem("Editado FC"));
+        let editado = pngs.ler("Editado FC");
         // sem PNG na base, o importador gera o escudo e as camisas 1 e 2
         assert!(editado.escudo.is_some() && editado.camisas.len() == 2);
+        // fase 0d: a tela pede, o PNG chega no redesenho seguinte e sai ao
+        // trocar para uma tela sem ele
+        let mut imgs = crate::imagens::Imagens::default();
+        let mut assets = bevy::asset::Assets::<bevy::image::Image>::default();
+        imgs.preparar(Some(&c));
+        assert!(imgs.escudo("Editado FC").is_none());
+        assert!(imgs.carregar(&mut assets, crate::Screen::Hub));
+        assert!(imgs.escudo("Editado FC").is_some());
+        assert_eq!(imgs.camisas("Editado FC").len(), 2);
+        assert!(!imgs.carregar(&mut assets, crate::Screen::Hub));
+        assert!(!imgs.carregar(&mut assets, crate::Screen::Squad));
+        assert!(imgs.escudo("Editado FC").is_none());
         // aceita a primeira proposta e joga a primeira partida inteira
         let mut jogou = false;
         for _ in 0..120 {

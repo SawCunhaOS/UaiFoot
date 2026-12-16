@@ -14,6 +14,7 @@ mod i18n;
 mod audio;
 mod career;
 mod editor;
+mod imagens;
 #[cfg(test)]
 mod jornadas;
 mod pitch;
@@ -2298,7 +2299,7 @@ fn rebuild(
         return;
     }
     let Some(mut fonts) = fonts else { return };
-    load_pngs(&game, &mut fonts, &mut images);
+    fonts.imagens.preparar(game.career.as_ref());
     game.dirty = false;
     clear.0 = ui::BG();
     for e in &roots {
@@ -2322,6 +2323,10 @@ fn rebuild(
             Some(c) => c.redesenho(|| screens::build(p, &game, &fonts)),
             None => screens::build(p, &game, &fonts),
         });
+    // os PNGs que a tela pediu chegam no proximo redesenho
+    if fonts.imagens.carregar(&mut images, game.screen) {
+        game.dirty = true;
+    }
 }
 
 /// Decodifica um PNG do pack (entrada nao confiavel: `None` se estragado).
@@ -2337,32 +2342,6 @@ fn decode_png(bytes: &[u8]) -> Option<Image> {
         RenderAssetUsages::default(),
     )
     .ok()
-}
-
-/// Story 17.1: troca os PNGs do pack quando o save aberto muda de pack.
-fn load_pngs(game: &Game, fonts: &mut Fonts, images: &mut Assets<Image>) {
-    let key = game
-        .career
-        .as_ref()
-        .map(|c| c.session.sim_state().opcoes_fixas.pack_id.clone());
-    if key == fonts.pngs_of {
-        return;
-    }
-    fonts.escudos.clear();
-    fonts.camisas.clear();
-    if let Some(c) = &game.career {
-        let mut image = |bytes: &[u8]| decode_png(bytes).map(|i| images.add(i));
-        for (club, pngs) in c.pack_pngs() {
-            if let Some(h) = pngs.escudo.as_deref().and_then(&mut image) {
-                fonts.escudos.insert(club.clone(), h);
-            }
-            let camisas: Vec<_> = pngs.camisas.iter().filter_map(|b| image(b)).collect();
-            if !camisas.is_empty() {
-                fonts.camisas.insert(club, camisas);
-            }
-        }
-    }
-    fonts.pngs_of = key;
 }
 
 fn animate(

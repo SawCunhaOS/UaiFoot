@@ -55,6 +55,9 @@ pub use uaifoot_core::{
     Delegacao, DelegationReason, Fixture, OPCAO_CONVOCAR, VacancyReason, melhor_lista,
 };
 pub use uaifoot_core::{Escalacao, GridSlotAssignment, Instrucao, Rodizio, SetPieceTakers};
+/// Indice do `.uaipack` (caminho -> posicao e tamanho) para ler os PNGs sob
+/// demanda (fase 0d).
+pub use uaifoot_pack::archive::{Indice as PackIndex, index as index_pack};
 pub use uaifoot_save::LIMITE_DESCOMPRIMIDO as MAX_SAVE_BYTES;
 pub use uaifoot_save::{
     FORMAT_1_0_0, FORMAT_VERSION, FORMATOS, ReplayAction, ReplayEntry, ReplayLog, ReplayStamp,
