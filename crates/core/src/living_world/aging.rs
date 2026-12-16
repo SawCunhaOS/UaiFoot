@@ -120,7 +120,7 @@ pub fn evoluir(p: &Player, idade: u8, rng: &mut impl Sampling) -> Result<Attribu
 }
 
 /// Os sobrenomes e prenomes ja usados por atletas de cada nacao.
-fn nomes_por_nacao(world: &World) -> BTreeMap<NationId, Vec<NameId>> {
+pub(crate) fn nomes_por_nacao(world: &World) -> BTreeMap<NationId, Vec<NameId>> {
     let mut m: BTreeMap<NationId, Vec<NameId>> = BTreeMap::new();
     for (_, p) in world.jogadores.iter() {
         m.entry(p.pais).or_default().push(p.nome);
@@ -128,7 +128,7 @@ fn nomes_por_nacao(world: &World) -> BTreeMap<NationId, Vec<NameId>> {
     m
 }
 
-fn nome_novo(
+pub(crate) fn nome_novo(
     world: &World,
     nomes: &[NameId],
     rng: &mut impl Sampling,
@@ -152,7 +152,7 @@ fn nome_novo(
 
 /// O jovem de 16 ou 17 anos que repoe `velho`: mesma nacao e posicoes,
 /// atributos modestos e um potencial perto do dele.
-fn regen(
+pub(crate) fn regen(
     world: &World,
     velho: &Player,
     nomes: &[NameId],
@@ -256,6 +256,7 @@ pub fn envelhecer(world: &World, seed: u64) -> Result<Vec<Command>, CoreError> {
         .iter()
         .map(|(id, c)| (id, c.profissionais.len()))
         .collect();
+    let maximo = usize::from(crate::mercado::regras(world).elenco_maximo);
     let nomes = nomes_por_nacao(world);
     let stream = |proposito, id: PlayerId| {
         SeedTree::stream(seed, SystemTag::Clube, proposito, world.data, id.0, None)
@@ -266,8 +267,13 @@ pub fn envelhecer(world: &World, seed: u64) -> Result<Vec<Command>, CoreError> {
             continue;
         }
         let clube = clube_de.get(&id).copied();
-        // sem clube e sem ser do exterior: agente livre do pack, fica como esta
-        if clube.is_none() && !p.no_exterior {
+        // sem clube e sem ser do exterior: o agente livre do pack fica como
+        // esta; o do mercado (liberado por um clube) envelhece e se aposenta,
+        // e o jovem que o repoe entra no mercado. Antes o liberado nunca se
+        // aposentava: o mercado virava um asilo de veteranos que a IA nao quer
+        // e cada liberacao tirava um atleta dos elencos para sempre.
+        let livre = world.mercado.livres.contains(&id);
+        if clube.is_none() && !p.no_exterior && !livre {
             continue;
         }
         let idade = p.idade_em(world.data);
@@ -313,13 +319,19 @@ pub fn envelhecer(world: &World, seed: u64) -> Result<Vec<Command>, CoreError> {
                 atributos: Box::new(atributos),
             });
         }
+        // sobe so com vaga no elenco profissional: a IA completa o elenco com
+        // livres o ano todo, e a promocao da virada o estourava
         if let Some((c, false)) = clube
             && idade >= IDADE_PROMOCAO
         {
-            commands.push(Command::PromoverJunior {
-                clube: c,
-                jogador: id,
-            });
+            let n = profissionais.entry(c).or_default();
+            if *n < maximo {
+                *n += 1;
+                commands.push(Command::PromoverJunior {
+                    clube: c,
+                    jogador: id,
+                });
+            }
         }
     }
     base(world, seed, &nomes, &mut commands)?;
@@ -327,7 +339,7 @@ pub fn envelhecer(world: &World, seed: u64) -> Result<Vec<Command>, CoreError> {
 }
 
 /// Story 12.2: a base melhora o potencial dos jovens do clube.
-fn potencial_da_base(world: &World, clube: ClubId, potencial: u8) -> u8 {
+pub(crate) fn potencial_da_base(world: &World, clube: ClubId, potencial: u8) -> u8 {
     let r = crate::gestao::estadio::regras(world);
     let nivel = crate::gestao::estadio::estadio(world, clube).base;
     potencial
@@ -399,6 +411,44 @@ mod tests {
         assert_eq!(atributo(70, 3, 61), 70);
         assert_eq!(atributo(2, -5, 50), 1);
         assert_eq!(atributo(98, 5, 99), 99);
+    }
+
+    /// O liberado do mercado envelhece e se aposenta, e o jovem que o repoe
+    /// entra no mercado; sem vaga no elenco, o júnior de 19 espera.
+    #[test]
+    fn livre_se_aposenta_e_junior_so_sobe_com_vaga() -> Result<(), CoreError> {
+        let mut w = crate::match_sim::tests::world()?;
+        w.ids.player = 1_000;
+        let velho = PlayerId(0);
+        crate::apply(
+            &mut w,
+            Command::Mercado(crate::mercado::ComandoMercado::Liberar { jogador: velho }),
+        )?;
+        // o fixture nao tem contratos: tira do elenco a mao
+        w.clubes
+            .get_mut(ClubId(0))?
+            .profissionais
+            .retain(|&p| p != velho);
+        w.jogadores.get_mut(velho)?.nascimento = Date::new(w.data.year() - 40, 1, 1)?;
+        let junior = PlayerId(11);
+        let c = w.clubes.get_mut(ClubId(1))?;
+        c.profissionais.retain(|&p| p != junior);
+        c.juniores.push(junior);
+        w.jogadores.get_mut(junior)?.nascimento = Date::new(w.data.year() - 19, 1, 1)?;
+        for r in w.regras.values_mut() {
+            r.mercado.elenco_maximo = 10;
+        }
+        for c in envelhecer(&w, 1)? {
+            crate::apply(&mut w, c)?;
+        }
+        assert!(w.jogadores.get(velho)?.aposentado);
+        assert!(!w.mercado.livres.contains(&velho));
+        assert!(
+            w.mercado.livres.contains(&PlayerId(1_000)),
+            "o jovem é livre"
+        );
+        assert!(w.clubes.get(ClubId(1))?.juniores.contains(&junior));
+        Ok(())
     }
 
     #[test]

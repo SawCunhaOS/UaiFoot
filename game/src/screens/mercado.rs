@@ -73,6 +73,10 @@ pub fn inbox_text(world: &World, item: u32) -> (&'static str, String) {
                     "Negociação cancelada",
                     format!("A negociação de {j} caiu: a situação do atleta mudou."),
                 ),
+                Aviso::LeilaoVencido => (
+                    "Leilão vencido",
+                    format!("Seu lance venceu o leilão: {j} chega do {c}."),
+                ),
             }
         }
         Some(Assunto::Pedido { jogador, pedido }) => {
@@ -141,6 +145,19 @@ pub fn inbox_text(world: &World, item: u32) -> (&'static str, String) {
                 _ => ("Mercado", format!("Negociação de {j} já avançou.")),
             }
         }
+        Some(Assunto::Peneira) => {
+            let n = world
+                .mercado
+                .peneira
+                .as_ref()
+                .map_or(0, |p| p.candidatos.len());
+            (
+                "Peneira da base",
+                format!(
+                    "{n} jovem(ns) esperam avaliação. Escolha quem entra nos juniores em Treinos & Base; sem decisão, aprovam-se os de maior potencial que couberem."
+                ),
+            )
+        }
         None => ("Mercado", "Assunto do mercado encerrado.".into()),
     }
 }
@@ -196,6 +213,10 @@ pub fn feed_text(subjects: &[String]) -> Option<(&'static str, String)> {
             format!("{jogador} ({clube}) cobra a promessa não cumprida."),
         ),
         "estrela" => ("Estrela", format!("{jogador} ({clube}) virou estrela.")),
+        "leilao" => (
+            "Leilão",
+            format!("{clube} põe {jogador} em leilão. Lances em Contratações."),
+        ),
         "rumorDesmentido" => (
             "Rumor",
             format!("Desmentido: {clube} não fecha com {jogador}."),
@@ -252,7 +273,9 @@ fn do_pedido(p: &PedidoMercado) -> Option<PlayerId> {
         }
         PedidoMercado::OferecerContrato { .. }
         | PedidoMercado::Desistir { .. }
-        | PedidoMercado::RenovacaoAutomatica { .. } => None,
+        | PedidoMercado::RenovacaoAutomatica { .. }
+        | PedidoMercado::Lance { .. }
+        | PedidoMercado::Peneira { .. } => None,
     }
 }
 
@@ -927,6 +950,117 @@ fn contratos(p: P, g: &Game, c: &Career, f: &Fonts) {
     });
 }
 
+/// Story 19.1: os leilões abertos, com o líder, o prazo em dias e o lance a um
+/// clique (o mínimo aceito ou +10%/+25% sobre ele).
+fn leiloes(p: P, g: &Game, c: &Career, f: &Fonts) {
+    let w = &c.session.sim_state().world;
+    let meu = c.my_club();
+    let verba = c
+        .my_club()
+        .map_or(Money::ZERO, |m| ofertas::orcamento(w, m));
+    if !uaifoot_core::mercado::regras(w).leiloes {
+        label(p, f, "Leilões desligados nas regras deste save.");
+        return;
+    }
+    label(
+        p,
+        f,
+        "Clubes da IA leiloam atletas na janela. O maior lance no prazo leva; o lance sai da verba só se vencer.",
+    );
+    sized_card(p, card_node()).with_children(|p| {
+        if w.mercado.leiloes.is_empty() {
+            label(p, f, "Nenhum leilão aberto.");
+        }
+        for l in &w.mercado.leiloes {
+            let forca = w
+                .jogadores
+                .get(l.jogador)
+                .map_or(0, |x| uaifoot_core::gestao::financas::forca(w, x));
+            let na_fila = na_fila(
+                w,
+                |q| matches!(q, PedidoMercado::Lance { leilao, .. } if *leilao == l.id),
+            );
+            p.spawn((
+                Node {
+                    padding: UiRect::axes(px(6), px(6)),
+                    border: UiRect::top(px(1)),
+                    flex_wrap: FlexWrap::Wrap,
+                    row_gap: px(6),
+                    align_items: AlignItems::Center,
+                    ..row(10)
+                },
+                BorderColor::all(ui::BORDER().with_alpha(0.6)),
+            ))
+            .with_children(|p| {
+                p.spawn(Node {
+                    flex_grow: 1.0,
+                    width: if g.phone {
+                        Val::Percent(100.0)
+                    } else {
+                        Val::Auto
+                    },
+                    ..row(6)
+                })
+                .with_children(|p| {
+                    player_link(p, f, l.jogador.0, &nome(w, l.jogador));
+                    let dias = l.dias_restantes(w.data);
+                    let prazo = if dias == 0 {
+                        "fecha hoje".to_owned()
+                    } else {
+                        format!("{dias} dia(s)")
+                    };
+                    pill(p, f, &prazo, ui::WARN());
+                });
+                p.spawn(cell(54.0)).with_children(|p| badge(p, f, forca));
+                p.spawn(cell(130.0))
+                    .with_children(|p| label(p, f, clube(w, l.vendedor)));
+                let (lider, cor) = match l.lider {
+                    Some((x, v)) if Some(x) == meu => {
+                        (format!("Você, {}", ui::money(v.0)), ui::ACCENT())
+                    }
+                    Some((x, v)) => (format!("{}, {}", clube(w, x), ui::money(v.0)), ui::TEXT()),
+                    None => (
+                        format!("mínimo {}", ui::money(l.lance_minimo.0)),
+                        ui::MUTED(),
+                    ),
+                };
+                p.spawn(cell(220.0))
+                    .with_children(|p| txt(p, &f.bold, 13.0, cor, lider));
+                p.spawn(row(6)).with_children(|p| {
+                    if na_fila {
+                        label(p, f, "Lance enviado");
+                        return;
+                    }
+                    if l.lider.is_some_and(|(x, _)| Some(x) == meu) {
+                        return;
+                    }
+                    let base = l.proximo_lance(w);
+                    for (pct, rot) in [(100, ""), (110, "+10% "), (125, "+25% ")] {
+                        let valor = Money(base.0 * pct / 100);
+                        if valor > verba {
+                            continue;
+                        }
+                        let t = format!("{rot}{}", ui::money(valor.0));
+                        let kind = if pct == 100 {
+                            Kind::Primary
+                        } else {
+                            Kind::Chip
+                        };
+                        let act = mercado(PedidoMercado::Lance {
+                            leilao: l.id,
+                            valor,
+                        });
+                        button(p, f, kind, &t, act, None);
+                    }
+                    if base > verba {
+                        label(p, f, "acima da verba");
+                    }
+                });
+            });
+        }
+    });
+}
+
 /// Story 11.6: Contratações em quatro abas, tudo a um ou dois cliques.
 pub fn contratacoes(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
@@ -950,6 +1084,7 @@ pub fn contratacoes(p: P, g: &Game, f: &Fonts) {
     );
     let observados = w.gestao.observados.len();
     let props = v::propostas_view(w).len();
+    let leiloes_n = w.mercado.leiloes.len();
     p.spawn(Node {
         flex_wrap: FlexWrap::Wrap,
         row_gap: px(6),
@@ -961,6 +1096,7 @@ pub fn contratacoes(p: P, g: &Game, f: &Fonts) {
             format!("Observados ({observados})"),
             format!("Propostas ({props})"),
             "Central de contratos".to_owned(),
+            format!("Leilão ({leiloes_n})"),
         ]
         .iter()
         .enumerate()
@@ -988,6 +1124,7 @@ pub fn contratacoes(p: P, g: &Game, f: &Fonts) {
         }
         2 => propostas(p, g, c, f),
         3 => contratos(p, g, c, f),
+        4 => leiloes(p, g, c, f),
         _ => busca(p, g, c, f),
     }
 }

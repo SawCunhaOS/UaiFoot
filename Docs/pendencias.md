@@ -257,7 +257,7 @@ Cada frente é um agente em worktree próprio, com a skill `game-loop`, rodando 
 
 | Frente | Escopo |
 |---|---|
-| **I. Mercado estendido** | épico 19 (19.1 leilão, 19.2 peneiras) e o mercado parado da IA (`financas_vinte_temporadas` falha: quase nenhum livre contratado) |
+| **I. Mercado estendido** (feito, save v52) | épico 19 (19.1 leilão, 19.2 peneiras) e o mercado parado da IA (causa: o livre não envelhecia nem se aposentava; `financas_vinte_temporadas` passa, com o piso da bilheteria da divisão 3 baixado de 10% para 5%); falta: o usuário leiloar os próprios jogadores, peneira nos clubes da IA, reputação real do clube na chance de estrangeiro |
 | **J. Continentais globais** (feito, save v51) | story 20.1 (Champions e demais confederações), depois do épico 18; falta: continentais no pack importado (épico 9 ou seção 7), fase de grupos (mais clubes gerados), ordem das ligas por coeficiente |
 | **K. Migração 1.0.0→1.1.0** | a parte da 18.4 que sobrar da frente F, com teste de save 1.0.0 aberto na 1.1.0 |
 | **L. Lacunas da UI (auditoria)** | P1 da seção 1: ficha completa no assistente (seleção-alvo, formação, pretensões, apresentação, posição); escolher e importar pack (16.3) e pack embutido no desktop; negociar e recusar propostas; renovação, aumento e demissão na Carreira; convocação própria e escolha da partida; feed com filtros (8.9); número de camisa; treino delegado (FR-56) |

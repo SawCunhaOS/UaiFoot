@@ -409,9 +409,10 @@ pub fn contrato_dos_termos(world: &World, clube: ClubId, termos: TermosJogador) 
     novo_contrato(world, clube, termos.salario, fim)
 }
 
-/// O usuário tem negociação aberta por este atleta?
+/// Há negociação aberta (ou leilão, story 19.1) por este atleta?
 pub fn negociando(m: &Mercado, jogador: PlayerId) -> bool {
     m.ofertas.values().any(|o| o.jogador == jogador)
+        || m.leiloes.iter().any(|l| l.jogador == jogador)
 }
 
 /// O clube do usuário, para os pedidos.

@@ -194,6 +194,8 @@ pub enum Action {
     Menu,
     /// Épico 11: pedido ao mercado.
     Mercado(uaifoot_core::mercado::PedidoMercado),
+    /// Story 19.2: marca ou desmarca um candidato da peneira.
+    PeneiraMarcar(u8),
     /// FR-62: abre (ou fecha, `None`) a escolha do sucessor de quem se aposenta.
     AskRetire(Option<u32>),
     /// Aba de Contratações: 0 busca, 1 observados, 2 propostas, 3 contratos.
@@ -518,6 +520,8 @@ pub struct Game {
     pub advancing: Option<Advancing>,
     /// Jogadores marcados para comparar (story 21-1); com 2, abre o quadro.
     pub compare: Vec<u32>,
+    /// Story 19.2: os candidatos da peneira marcados para aprovar.
+    pub peneira: Vec<u8>,
     /// Tema, fonte e movimento (FR-36, NFR-5).
     pub prefs: career::Prefs,
     /// Botao com o foco do teclado: a posicao na ordem de leitura (NFR-5).
@@ -603,6 +607,7 @@ impl Game {
             history: Vec::new(),
             advancing: None,
             compare: Vec::new(),
+            peneira: Vec::new(),
             focus: None,
             key_eaten: false,
             prefs: {
@@ -1270,7 +1275,14 @@ impl Game {
                     Pm::Aposentar { .. } => {
                         "Aposentadoria anunciada: o atleta se despede no próximo dia."
                     }
+                    Pm::Lance { .. } => "Lance enviado: o maior lance no prazo leva o atleta.",
+                    Pm::Peneira { .. } => {
+                        "Peneira decidida: os aprovados entram nos juniores no próximo dia."
+                    }
                 };
+                if matches!(pedido, Pm::Peneira { .. }) {
+                    self.peneira.clear();
+                }
                 self.retire_ask = None;
                 if let Some(c) = &mut self.career {
                     let r = c
@@ -1286,6 +1298,13 @@ impl Game {
                 self.scroll = 0.0;
             }
             Action::MktFiltro(f) => self.mkt = f,
+            Action::PeneiraMarcar(i) => {
+                if let Some(k) = self.peneira.iter().position(|&x| x == i) {
+                    self.peneira.remove(k);
+                } else {
+                    self.peneira.push(i);
+                }
+            }
             Action::Respond(item, opt) => {
                 let Some(c) = &mut self.career else { return };
                 if let Err(e) = c.respond(item, opt) {

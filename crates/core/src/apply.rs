@@ -236,6 +236,10 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             player.nome = world.nomes.intern(&nome)?;
             let id = PlayerId(world.ids.player);
             let next = following(id)?;
+            // sem clube e fora do exterior: repoe um agente livre, e livre
+            if clube.is_none() && !player.no_exterior {
+                world.mercado.livres.insert(id);
+            }
             world.jogadores.insert(id, player)?;
             world.ids.player = next;
             if let Some(c) = clube {

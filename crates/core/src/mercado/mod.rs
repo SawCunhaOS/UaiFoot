@@ -6,6 +6,7 @@
 //! etapa `ComandosDoUsuario`.
 
 pub mod ia;
+pub mod leilao;
 pub mod ofertas;
 pub mod pedidos;
 pub mod satisfacao;
@@ -17,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use uaifoot_rules::RegrasMercado;
 
 pub use ia::Rumor;
+pub use leilao::Leilao;
 pub use ofertas::{Etapa, Oferta, TermosJogador, TipoOferta};
 pub use pedidos::PedidoMercado;
 pub use satisfacao::{Promessa, TipoPedido, TipoPromessa};
@@ -108,6 +110,8 @@ pub enum Aviso {
     Concluida,
     /// O negócio caiu antes de sair (o atleta foi para outro lugar).
     Cancelada,
+    /// Story 19.1: o lance do usuário venceu o leilão.
+    LeilaoVencido,
 }
 
 impl ContratoJogador {
@@ -135,6 +139,8 @@ pub enum Assunto {
         jogador: PlayerId,
         pedido: TipoPedido,
     },
+    /// Story 19.2: a peneira da base (os candidatos em `Mercado::peneira`).
+    Peneira,
 }
 
 impl Assunto {
@@ -148,6 +154,8 @@ impl Assunto {
             } => (3, 1),
             Self::Oferta { .. } => (2, 1),
             Self::Pedido { .. } => satisfacao::OPCOES_PEDIDO,
+            // aprovar pela política padrão ou dispensar todos
+            Self::Peneira => (2, 0),
         }
     }
 }
@@ -198,6 +206,8 @@ pub enum EventoMercado {
     PromessaQuebrada { clube: ClubId, jogador: PlayerId },
     /// FR-63: o atleta virou estrela.
     Estrela { clube: ClubId, jogador: PlayerId },
+    /// Story 19.1: o clube pôs o atleta em leilão.
+    Leilao { clube: ClubId, jogador: PlayerId },
 }
 
 impl EventoMercado {
@@ -214,7 +224,8 @@ impl EventoMercado {
             | Self::RumorDesmentido { clube, jogador }
             | Self::Pedido { clube, jogador }
             | Self::PromessaQuebrada { clube, jogador }
-            | Self::Estrela { clube, jogador } => (clube, jogador),
+            | Self::Estrela { clube, jogador }
+            | Self::Leilao { clube, jogador } => (clube, jogador),
         }
     }
 }
@@ -273,6 +284,16 @@ pub struct Mercado {
     /// etapa `ComandosDoUsuario`.
     #[serde(default)]
     pub ultima_multa: BTreeMap<PlayerId, Date>,
+    /// Story 19.1: os leilões abertos. Dono: etapa `Market` (o lance do
+    /// usuário, na `ComandosDoUsuario`).
+    #[serde(default)]
+    pub leiloes: Vec<Leilao>,
+    #[serde(default)]
+    pub prox_leilao: u32,
+    /// Story 19.2: a peneira aberta da base do usuário. Dono: etapa `Market`
+    /// (a escolha do usuário, na `ComandosDoUsuario`).
+    #[serde(default)]
+    pub peneira: Option<Box<crate::living_world::peneira::Peneira>>,
 }
 
 /// Como o usuário ofereceu o atleta ao mercado.
@@ -349,6 +370,20 @@ pub enum ComandoMercado {
     RenovacaoAutomatica(Option<Money>),
     /// FR-61: a multa entra no caixa do clube do atleta.
     Multar { jogador: PlayerId, valor: Money },
+    /// Story 19.1: abre o leilão (o número vem de `prox_leilao`).
+    AbrirLeilao(Leilao),
+    /// O lance passa a liderar o leilão.
+    Lance {
+        leilao: u32,
+        clube: ClubId,
+        valor: Money,
+    },
+    /// O leilão acabou (com ou sem venda).
+    FecharLeilao { leilao: u32 },
+    /// Story 19.2: abre a peneira da base.
+    AbrirPeneira(Box<crate::living_world::peneira::Peneira>),
+    /// A peneira acabou (os aprovados saem em `CriarRegen`).
+    FecharPeneira,
 }
 
 impl ComandoMercado {
@@ -362,6 +397,7 @@ impl ComandoMercado {
                 | Assunto::Aviso { jogador, .. }
                 | Assunto::Pedido { jogador, .. } => jogador.0,
                 Assunto::Oferta { oferta, .. } => *oferta,
+                Assunto::Peneira => 0,
             },
             Self::FecharItem { item, .. } => item.0,
             Self::NovaOferta { oferta, .. } => oferta.jogador.0,
@@ -378,6 +414,10 @@ impl ComandoMercado {
             Self::Multar { jogador, .. } => jogador.0,
             Self::Satisfacao(v) => v.first().map_or(0, |(id, _)| id.0),
             Self::Prometer(p) => p.jogador.0,
+            Self::AbrirLeilao(l) => l.jogador.0,
+            Self::Lance { leilao, .. } | Self::FecharLeilao { leilao } => *leilao,
+            Self::AbrirPeneira(p) => p.clube.0,
+            Self::FecharPeneira => 0,
         }
     }
 }
@@ -511,6 +551,8 @@ pub fn rotulo_opcao(world: &World, item: InboxItemId, opcao: InboxOptionId) -> &
         (Some(Assunto::Pedido { .. }), 0) => "grant",
         (Some(Assunto::Pedido { .. }), 1) => "promise",
         (Some(Assunto::Pedido { .. }), _) => "decline",
+        (Some(Assunto::Peneira), 0) => "tryoutDefault",
+        (Some(Assunto::Peneira), _) => "tryoutNone",
         (Some(Assunto::Alerta { .. } | Assunto::Aviso { .. }) | None, _) => "acknowledge",
     }
 }
@@ -643,6 +685,34 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoMercado) -> Result<(), 
             let hoje = world.data;
             world.mercado.rumores.retain(|r| r.ate > hoje);
         }
+        ComandoMercado::AbrirLeilao(mut l) => {
+            l.id = world.mercado.prox_leilao;
+            world.mercado.prox_leilao = l.id.checked_add(1).ok_or(CoreError::InvalidRange)?;
+            world.mercado.leiloes.push(l);
+        }
+        ComandoMercado::Lance {
+            leilao,
+            clube,
+            valor,
+        } => {
+            let l = world
+                .mercado
+                .leiloes
+                .iter_mut()
+                .find(|l| l.id == leilao)
+                .ok_or(CoreError::AcaoInvalida {
+                    motivo: "leilão encerrado",
+                })?;
+            // dois lances no mesmo dia: fica o maior (o primeiro, no empate)
+            if l.lider.is_none_or(|(_, v)| valor > v) {
+                l.lider = Some((clube, valor));
+            }
+        }
+        ComandoMercado::FecharLeilao { leilao } => {
+            world.mercado.leiloes.retain(|l| l.id != leilao);
+        }
+        ComandoMercado::AbrirPeneira(p) => world.mercado.peneira = Some(p),
+        ComandoMercado::FecharPeneira => world.mercado.peneira = None,
         ComandoMercado::Listar { jogador, listagem } => match listagem {
             Some(l) => {
                 world.mercado.listados.insert(jogador, l);

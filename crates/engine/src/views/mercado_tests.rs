@@ -457,3 +457,156 @@ fn fr62_retiring_a_veteran_boosts_the_successor_and_makes_a_coach() -> TestResul
     assert!(w.tecnicos.iter().any(|(_, t)| t.nome == nome));
     Ok(())
 }
+
+/// Story 19.1: o lance do usuário lidera e, no prazo, leva o atleta com o
+/// aviso na Caixa; a IA cobre lances e abre leilões na janela.
+#[test]
+fn story_19_1_the_highest_bid_at_the_deadline_wins_the_auction() -> TestResult {
+    use uaifoot_core::mercado::{Aviso, Leilao};
+    let s = mercado_aberto()?;
+    let mut st = s.sim_state().clone();
+    for r in st.world.regras.values_mut() {
+        r.mercado.chance_lance_ia_bps = 0;
+        r.mercado.chance_leilao_bps = 0;
+    }
+    let alvo = st.world.clubes.get(ClubId(1))?.profissionais[0];
+    let prazo = st.world.data.add_days(2)?;
+    st.world.mercado.leiloes.push(Leilao {
+        id: 0,
+        jogador: alvo,
+        vendedor: ClubId(1),
+        lance_minimo: Money(1_000_000),
+        lider: None,
+        prazo,
+    });
+    st.world.mercado.prox_leilao = 1;
+    let mut s = GameSession::from_sim_state(st);
+    let lance = |valor| UserCommand::Mercado(PedidoMercado::Lance { leilao: 0, valor });
+    // abaixo do mínimo e proposta direta pelo atleta em leilão: recusados
+    assert!(s.send(lance(Money(999_999))).is_err());
+    let propor = PedidoMercado::Propor {
+        jogador: alvo,
+        tipo: TipoOferta::Compra,
+        valor: Money(1),
+        parcelas: 1,
+        revenda_bps: 0,
+        bonus: Money::ZERO,
+    };
+    assert!(s.send(UserCommand::Mercado(propor)).is_err());
+    s.send(lance(Money(1_000_000)))?;
+    dia(&mut s)?;
+    let w = &s.sim_state().world;
+    assert_eq!(
+        w.mercado.leiloes[0].lider,
+        Some((ClubId(0), Money(1_000_000)))
+    );
+    // quem lidera não cobre o próprio lance
+    assert!(s.send(lance(Money(5_000_000))).is_err());
+    for _ in 0..3 {
+        dia(&mut s)?;
+    }
+    let w = &s.sim_state().world;
+    assert!(w.mercado.leiloes.is_empty());
+    assert_eq!(w.mercado.contratos[&alvo].clube, ClubId(0));
+    assert!(w.mercado.itens.values().any(|a| matches!(
+        a,
+        Assunto::Aviso {
+            aviso: Aviso::LeilaoVencido,
+            ..
+        }
+    )));
+
+    // com a IA ligada, leilões abrem e recebem lances
+    let s = mercado_aberto()?;
+    let mut st = s.sim_state().clone();
+    for r in st.world.regras.values_mut() {
+        r.mercado.chance_leilao_bps = 10_000;
+        r.mercado.chance_lance_ia_bps = 10_000;
+        r.mercado.elenco_ideal = 0;
+        r.financas.folha_teto_receita_bps = u16::MAX;
+    }
+    for f in st.world.gestao.financas.values_mut() {
+        f.caixa = Money(1_000_000_000_000);
+    }
+    let mut s = GameSession::from_sim_state(st);
+    let mut lances = 0;
+    for _ in 0..8 {
+        dia(&mut s)?;
+        lances += s
+            .sim_state()
+            .world
+            .mercado
+            .leiloes
+            .iter()
+            .filter(|l| l.lider.is_some())
+            .count();
+    }
+    let w = &s.sim_state().world;
+    assert!(w.mercado.prox_leilao > 0, "nenhum leilão abriu");
+    assert!(lances > 0, "a IA não deu lance");
+    Ok(())
+}
+
+/// Story 19.2: a peneira abre no dia das regras com 3 a 5 jovens de 16 a 20
+/// anos; o usuário aprova um e ele entra nos juniores; sem resposta, a
+/// política padrão aprova os de maior potencial até o teto da academia.
+#[test]
+fn story_19_2_the_yearly_tryout_brings_youngsters_to_the_academy() -> TestResult {
+    use uaifoot_core::living_world::peneira;
+    let abrir = |estrangeiros: u16| -> Result<GameSession, Box<dyn std::error::Error>> {
+        let mut st = jogo()?.sim_state().clone();
+        let hoje = st.world.data;
+        for r in st.world.regras.values_mut() {
+            r.clubes.peneira.dia = (hoje.month(), hoje.day());
+            r.clubes.peneira.estrangeiro_bps = estrangeiros;
+        }
+        // o pack mínimo tem um país só: um segundo país ativo (épico 18)
+        let pais = st.world.clubes.get(ClubId(0))?.pais;
+        st.world.recorte.paises_ativos = vec![pais, uaifoot_core::NationId(77)];
+        let mut s = GameSession::from_sim_state(st);
+        dia(&mut s)?;
+        Ok(s)
+    };
+    let mut s = abrir(10_000)?;
+    let w = &s.sim_state().world;
+    let p = w.mercado.peneira.as_ref().ok_or("a peneira não abriu")?;
+    assert!((3..=5).contains(&p.candidatos.len()));
+    let pais = w.clubes.get(ClubId(0))?.pais;
+    for c in &p.candidatos {
+        assert!((16..=20).contains(&c.jogador.idade_em(w.data)));
+        assert_eq!(
+            c.jogador.pais,
+            uaifoot_core::NationId(77),
+            "estrangeiros com 100%"
+        );
+    }
+    assert!(w.mercado.itens.values().any(|a| *a == Assunto::Peneira));
+    let juniores = w.clubes.get(ClubId(0))?.juniores.len();
+    // índice repetido ou fora da lista é recusado
+    let pedido = |v: Vec<u8>| UserCommand::Mercado(PedidoMercado::Peneira { escolhidos: v });
+    assert!(s.send(pedido(vec![0, 0])).is_err());
+    assert!(s.send(pedido(vec![9])).is_err());
+    s.send(pedido(vec![1]))?;
+    dia(&mut s)?;
+    let w = &s.sim_state().world;
+    assert!(w.mercado.peneira.is_none());
+    assert_eq!(w.clubes.get(ClubId(0))?.juniores.len(), juniores + 1);
+    assert!(!w.mercado.itens.values().any(|a| *a == Assunto::Peneira));
+
+    // sem resposta: a política padrão no vencimento do item
+    let mut s = abrir(0)?;
+    let w = &s.sim_state().world;
+    let p = w.mercado.peneira.as_ref().ok_or("a peneira não abriu")?;
+    let esperados = peneira::escolha_padrao(w, p).len();
+    assert!(p.candidatos.iter().all(|c| c.jogador.pais == pais));
+    let juniores = w.clubes.get(ClubId(0))?.juniores.len();
+    for _ in 0..8 {
+        dia(&mut s)?;
+    }
+    let w = &s.sim_state().world;
+    assert!(w.mercado.peneira.is_none());
+    assert!(esperados > 0);
+    assert!(w.clubes.get(ClubId(0))?.juniores.len() >= juniores + esperados);
+    assert!(w.clubes.get(ClubId(0))?.juniores.len() <= peneira::teto(w, ClubId(0)).max(juniores));
+    Ok(())
+}

@@ -34,6 +34,8 @@ impl System for MercadoDia {
         alertas(world, &mut out);
         itens_resolvidos(world, &mut out);
         ofertas(world, &mut out);
+        super::leilao::dia(world, self.seed, &mut out);
+        crate::living_world::peneira::dia(world, self.seed, &mut out);
         super::ia::dia(world, self.seed, &mut out);
         super::satisfacao::estrelas(world, &mut out);
         super::satisfacao::semana(world, &mut out);
@@ -566,6 +568,23 @@ fn itens_resolvidos(world: &World, out: &mut Vec<Command>) {
                 arquivar: false,
             }));
             super::satisfacao::responder(world, jogador, pedido, o, out);
+            continue;
+        }
+        if let (Assunto::Peneira, Some(o)) = (assunto, opcao) {
+            out.push(cmd(ComandoMercado::FecharItem {
+                item,
+                arquivar: false,
+            }));
+            // decidida antes pela escolha do usuário: só fecha o item
+            if let Some(p) = &world.mercado.peneira {
+                use crate::living_world::peneira as pn;
+                let escolha = if o == 0 {
+                    pn::escolha_padrao(world, p)
+                } else {
+                    Vec::new()
+                };
+                out.extend(pn::comandos(world, &escolha));
+            }
             continue;
         }
         let Assunto::Oferta { oferta, fase } = assunto else {

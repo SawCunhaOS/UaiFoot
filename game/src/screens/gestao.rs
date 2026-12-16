@@ -135,8 +135,111 @@ pub fn training(p: P, g: &Game, f: &Fonts) {
     torneio(p, g, f);
 }
 
+/// Story 19.2: a peneira aberta. Cada candidato mostra só a faixa de
+/// potencial (CPE); marcar e aprovar em dois cliques.
+fn peneira(p: P, g: &Game, f: &Fonts) {
+    use uaifoot_core::living_world::peneira as pn;
+    use uaifoot_core::mercado::PedidoMercado;
+    let Some(c) = &g.career else { return };
+    let w = &c.session.sim_state().world;
+    let Some(pen) = &w.mercado.peneira else {
+        return;
+    };
+    let na_fila = uaifoot_core::mercado::pedidos::na_fila(w)
+        .any(|q| matches!(q, PedidoMercado::Peneira { .. }));
+    let vagas = pn::vagas(w, pen.clube);
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, format!("Peneira da base ({})", pen.candidatos.len()));
+        if na_fila {
+            label(p, f, "Decisão enviada: vale no próximo dia.");
+            return;
+        }
+        label(
+            p,
+            f,
+            format!(
+                "Marque quem entra nos juniores ({vagas} vaga(s) no teto da academia). Sem decisão no prazo, entram os de maior potencial."
+            ),
+        );
+        for (i, cand) in pen.candidatos.iter().enumerate() {
+            let i = i as u8;
+            let j = &cand.jogador;
+            let pais = w
+                .selecoes
+                .get(j.pais)
+                .ok()
+                .and_then(|n| w.nomes.get(n.nome).ok())
+                .unwrap_or("?");
+            let pot = match w.regras_jogadores.faixa_potencial(j.potencial) {
+                uaifoot_core::rules::PotentialBand::MuitoAlto => "Muito alto",
+                uaifoot_core::rules::PotentialBand::Alto => "Alto",
+                uaifoot_core::rules::PotentialBand::Medio => "Médio",
+            };
+            let pos = j
+                .posicoes
+                .keys()
+                .next()
+                .map_or(String::new(), |p| format!("{p:?}").to_uppercase());
+            p.spawn(Node {
+                width: Val::Percent(100.0),
+                align_items: AlignItems::Center,
+                ..row(8)
+            })
+            .with_children(|p| {
+                p.spawn(Node {
+                    flex_grow: 1.0,
+                    ..default()
+                })
+                .with_children(|p| ui::txt(p, &f.bold, 14.0, ui::TEXT(), cand.nome.clone()));
+                let cols = [
+                    (pos, 50.0),
+                    (format!("{} anos", j.idade_em(w.data)), 70.0),
+                    (format!("força {}", financas::forca(w, j)), 80.0),
+                    (pais.to_owned(), 100.0),
+                    (format!("potencial {pot}"), 140.0),
+                ];
+                for (t, wd) in cols {
+                    p.spawn(Node {
+                        width: px(wd),
+                        ..default()
+                    })
+                    .with_children(|p| ui::txt(p, &f.regular, 14.0, ui::MUTED(), t));
+                }
+                let marcado = g.peneira.contains(&i);
+                let (kind, t) = if marcado {
+                    (Kind::ChipOn, "Aprovado")
+                } else {
+                    (Kind::Chip, "Aprovar")
+                };
+                button(p, f, kind, t, Action::PeneiraMarcar(i), None);
+            });
+        }
+        p.spawn(row(8)).with_children(|p| {
+            let mut escolhidos: Vec<u8> = g
+                .peneira
+                .iter()
+                .copied()
+                .filter(|&i| usize::from(i) < pen.candidatos.len())
+                .collect();
+            escolhidos.sort_unstable();
+            if escolhidos.len() > vagas {
+                label(p, f, "Acima do teto da academia.");
+            } else {
+                let t = format!("Confirmar {} aprovado(s)", escolhidos.len());
+                let act = Action::Mercado(PedidoMercado::Peneira { escolhidos });
+                button(p, f, Kind::Primary, &t, act, None);
+            }
+            let act = Action::Mercado(PedidoMercado::Peneira {
+                escolhidos: Vec::new(),
+            });
+            button(p, f, Kind::Ghost, "Dispensar todos", act, None);
+        });
+    });
+}
+
 /// A base sub-21: juniores e o botão Promover (story 10.5).
 fn base(p: P, g: &Game, f: &Fonts, clube: uaifoot_core::ClubId) {
+    peneira(p, g, f);
     let Some(c) = &g.career else { return };
     let world = &c.session.sim_state().world;
     let pendentes = uaifoot_core::promocoes_pendentes(world);

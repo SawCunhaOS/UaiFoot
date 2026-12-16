@@ -363,7 +363,8 @@ pub enum Command {
     /// Story 10.2: tira o atleta de clubes e convocacoes para sempre.
     AposentarJogador { jogador: PlayerId },
     /// Story 10.2: cria o jovem que repoe um aposentado; `clube` `None` =
-    /// no exterior. O nome e internado na aplicacao.
+    /// no exterior ou, fora dele, agente livre do mercado. O nome e internado
+    /// na aplicacao.
     CriarRegen {
         clube: Option<ClubId>,
         profissional: bool,

@@ -234,8 +234,8 @@ development_status:
   epic-18-retrospective: optional
 
   epic-19: backlog
-  19-1-leilao-de-jogadores: ready-for-dev
-  19-2-peneiras-anuais-da-base: ready-for-dev
+  19-1-leilao-de-jogadores: done
+  19-2-peneiras-anuais-da-base: done
   19-3-fechamento-da-v1-1-0: ready-for-dev
   epic-19-retrospective: optional
 

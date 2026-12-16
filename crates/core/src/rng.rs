@@ -37,6 +37,8 @@ pub enum SystemTag {
     Treino = 10,
     /// Story 10.7: as finanças dos clubes (sem sorteio hoje).
     Financas = 11,
+    /// Story 19.2 (AD-22): a peneira anual da base (id = `ClubId`).
+    Peneira = 12,
 }
 
 /// Incremento do SplitMix64.

@@ -376,6 +376,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 52 (frente I, junto com a v51 da 20.1): `Mercado::leiloes` e `prox_leilao`, os eventos e
+/// avisos do leilao e os parametros dele em `RegrasMercado` (Story 19.1);
+/// `Mercado::peneira`, `Assunto::Peneira`, `SystemTag::Peneira` e
+/// `RegrasPeneira` em `RegrasClube` (Story 19.2); o dourado e o hash da
+/// sessao com virada foram regenerados de proposito.
+///
 /// Versao 51 (Story 20.1): `Calendario::tabelas_continentais` (as tabelas das
 /// ligas de elite que dao as vagas `EntrySource::ConfederationQualifiers`) e
 /// as continentais das outras confederacoes no pack de amostra; o dourado e o

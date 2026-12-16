@@ -17,6 +17,46 @@ pub struct RegrasClube {
     /// Story 12.4: cotas de patrocínio.
     #[serde(default)]
     pub patrocinio: RegrasPatrocinio,
+    /// Story 19.2 (AD-22): a peneira anual da base.
+    #[serde(default)]
+    pub peneira: RegrasPeneira,
+}
+
+/// Story 19.2 (AD-22): a peneira anual da base do usuário.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct RegrasPeneira {
+    pub ativa: bool,
+    /// O dia do ano, `(mês, dia)`.
+    pub dia: (u8, u8),
+    /// Candidatos por peneira, de `min` a `max`.
+    pub candidatos: (u8, u8),
+    /// Idade dos candidatos, de `min` a `max`.
+    pub idade: (u8, u8),
+    /// Chance de cada candidato ser estrangeiro: o fixo, mais por nível de
+    /// base e de CT, mais por divisão acima da 5ª (a projeção do clube).
+    pub estrangeiro_bps: u16,
+    pub estrangeiro_nivel_bps: u16,
+    pub estrangeiro_divisao_bps: u16,
+    /// Teto de juniores da academia: o fixo mais por nível de base.
+    pub teto_juniores: u8,
+    pub teto_por_nivel: u8,
+}
+
+impl Default for RegrasPeneira {
+    fn default() -> Self {
+        Self {
+            ativa: true,
+            dia: (2, 1),
+            candidatos: (3, 5),
+            idade: (16, 20),
+            estrangeiro_bps: 500,
+            estrangeiro_nivel_bps: 750,
+            estrangeiro_divisao_bps: 250,
+            teto_juniores: 10,
+            teto_por_nivel: 2,
+        }
+    }
 }
 
 /// Story 12.4: patrocínio. Cotas na ordem master, material esportivo,

@@ -209,6 +209,7 @@ pub(crate) fn dia(world: &World, seed: u64, out: &mut Vec<Command>) {
         .values()
         .map(|o| o.jogador)
         .chain(world.mercado.rumores.iter().map(|r| r.jogador))
+        .chain(world.mercado.leiloes.iter().map(|l| l.jogador))
         .collect();
     let mut vendas: BTreeSet<ClubId> = BTreeSet::new();
     // um negócio por comprador no dia: o orçamento lido vale para um só
