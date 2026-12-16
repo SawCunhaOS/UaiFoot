@@ -305,6 +305,84 @@ pub fn sujeitos_evento(world: &World, e: EventoMercado) -> Vec<String> {
     v
 }
 
+/// V6: o que o clube vendedor deve responder a uma proposta.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RespostaEstimada {
+    Aceita,
+    Contraproposta,
+    Recusa,
+}
+
+/// V6 (tela 41): a estimativa da resposta do clube a uma proposta de compra
+/// ou troca, antes de mandar.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ChanceDeAceite {
+    /// `0..=100`.
+    pub chance_pct: u8,
+    pub resposta: RespostaEstimada,
+}
+
+/// Abaixo desta fracao do pedido (%) o clube recusa; daqui ate o pedido, ele
+/// contrapropoe. E o corte de `mercado::sistema` (resposta do clube).
+const CORTE_CONTRAPROPOSTA_PCT: i64 = 70;
+/// A chance no corte da contraproposta; sobe em linha ate quase certa no
+/// pedido (a resposta final ainda passa pelo atleta).
+const CHANCE_NO_CORTE: i64 = 30;
+const CHANCE_PERTO_DO_PEDIDO: i64 = 90;
+
+/// V6: estima a resposta do clube vendedor a `valor` mais `bonus` pelo
+/// `jogador`, pelas mesmas contas da etapa `Market` (so leitura): a multa
+/// sempre leva, o elenco curto recusa, o pedido do clube aceita e, de 70% do
+/// pedido para cima, vem contraproposta, com a chance subindo em linha.
+/// `None` sem vendedor (livre, pre-contrato) ou no emprestimo, que depende da
+/// forca do atleta no elenco e nao do valor.
+pub fn chance_de_aceite(
+    world: &World,
+    jogador: PlayerId,
+    tipo: TipoOferta,
+    valor: Money,
+    bonus: Money,
+) -> Option<ChanceDeAceite> {
+    let contrato = world.mercado.contratos.get(&jogador)?;
+    let troca = match tipo {
+        TipoOferta::Compra => Money::ZERO,
+        TipoOferta::Troca { jogador } => ofertas::valor_de_mercado(world, jogador),
+        TipoOferta::Emprestimo { .. } | TipoOferta::PreContrato => return None,
+    };
+    let total = valor.0.saturating_add(bonus.0).saturating_add(troca.0);
+    let certa = |resposta, chance_pct| {
+        Some(ChanceDeAceite {
+            chance_pct,
+            resposta,
+        })
+    };
+    if total >= contrato.multa.0 {
+        return certa(RespostaEstimada::Aceita, 100);
+    }
+    let curto = world
+        .clubes
+        .get(contrato.clube)
+        .is_ok_and(|c| c.profissionais.len() <= usize::from(mercado::regras(world).elenco_minimo));
+    if curto {
+        return certa(RespostaEstimada::Recusa, 0);
+    }
+    let pedido = ofertas::pedido_do_clube(world, jogador).0.max(1);
+    if total >= pedido {
+        return certa(RespostaEstimada::Aceita, 100);
+    }
+    let pct = total.saturating_mul(100) / pedido;
+    if pct < CORTE_CONTRAPROPOSTA_PCT {
+        return certa(RespostaEstimada::Recusa, 0);
+    }
+    let faixa = 100 - CORTE_CONTRAPROPOSTA_PCT;
+    let chance = CHANCE_NO_CORTE
+        + (pct - CORTE_CONTRAPROPOSTA_PCT) * (CHANCE_PERTO_DO_PEDIDO - CHANCE_NO_CORTE) / faixa;
+    certa(
+        RespostaEstimada::Contraproposta,
+        u8::try_from(chance.clamp(0, 100)).unwrap_or(0),
+    )
+}
+
 #[cfg(test)]
 #[path = "mercado_tests.rs"]
 mod mercado_tests;
