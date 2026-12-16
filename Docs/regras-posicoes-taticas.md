@@ -286,7 +286,7 @@ Troca a contagem por setor por uma cobertura por **grupo de posição**, em meio
 | Pontas | PD, PE | 3 | 6 |
 | Centroavante | CA, SA | 3 | 6 |
 
-- **Carência** = o grupo com maior `mínimo − cobertura` (abaixo do mínimo) ou, sem nenhum, com maior `ideal − cobertura`; empate pela ordem da tabela (goleiro primeiro). Sem carência nenhuma, não sorteia setor: a IA só compra se o alvo for mais forte que o pior titular do grupo dele.
+- **Carência** = o grupo com maior `mínimo − cobertura` (abaixo do mínimo) ou, sem nenhum, com maior `ideal − cobertura`; empate pela ordem da tabela (goleiro primeiro). Sem carência nenhuma, não sorteia setor: a IA só compra se o alvo for mais forte que o pior titular do grupo dele. Implementado (passo 7): sem alvo no mercado para o grupo carente, a IA tenta o próximo da mesma ordem e, por último, o reforço de qualquer grupo mais forte que o pior natural dele (sem isso, no pack mini todos os clubes ficavam presos às pontas e o mercado parava); o "pior titular" é o natural mais fraco do grupo no elenco.
 - **Alvo**: atleta cuja posição natural está no grupo carente (substitui o filtro `a.setor == setor`, `ia.rs:162`).
 - **Venda e dispensa**: a IA não vende, não empresta e não dispensa um atleta se a saída deixar algum grupo abaixo do mínimo (protege o último goleiro).
 

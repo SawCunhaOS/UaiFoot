@@ -61,9 +61,9 @@ const FAIXA_NIVEL: i64 = 5;
 /// no vermelho (5 em crise). Com a frente M2 (peneira da IA, livres, fase de
 /// grupos com clubes gerados): 262 clubes, 14 no vermelho e 9 em crise.
 /// Com a carência por grupo de posição (frente P3, regras de posição 3.4):
-/// 184 compras, 250 livres e 377 liberados nas 2 últimas temporadas (antes
+/// 196 compras, 337 livres e 425 liberados nas 2 últimas temporadas (antes
 /// 183, 256 e 325); clubes com algum grupo abaixo do mínimo em 2047 caem de
-/// 152 para 103 de 262.
+/// 152 para 109 de 262; o desvio máximo do nível vai de 4 para 5.
 /// Fica ignorado mesmo passando (16/12/2026, seed 42): leva ~2,5 min em
 /// `--release` e o CI roda em debug.
 #[test]
