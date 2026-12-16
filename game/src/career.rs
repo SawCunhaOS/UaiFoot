@@ -177,6 +177,11 @@ fn store() -> &'static dyn Storage {
     &crate::web::IdbStorage
 }
 
+/// Grava um arquivo avulso ao lado dos saves (o relatorio de erro).
+pub fn gravar_arquivo(name: &str, bytes: &[u8]) -> Res<()> {
+    store().write(name, bytes).map_err(err)
+}
+
 fn save_name(slot: &str) -> String {
     format!("{slot}.uaifoot")
 }
@@ -2152,10 +2157,12 @@ mod side_tests {
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn data_builder_ausente_da_erro_claro() {
-        let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/fixtures/brasfoot-mini");
+        let base =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/brasfoot-mini");
         let exe = std::path::Path::new("/nao/existe/data-builder");
-        let e = import_brasfoot_com(exe, &base, false).err().unwrap_or_default();
+        let e = import_brasfoot_com(exe, &base, false)
+            .err()
+            .unwrap_or_default();
         assert!(e.contains("Não achei o importador do Brasfoot"), "{e}");
     }
 

@@ -19,6 +19,7 @@ mod imagens;
 mod jornadas;
 mod pitch;
 mod playtest;
+mod relatorio;
 mod screens;
 mod ui;
 #[cfg(target_arch = "wasm32")]
@@ -2005,6 +2006,10 @@ fn main() {
                     }),
                     ..default()
                 })
+                .set(bevy::log::LogPlugin {
+                    custom_layer: relatorio::camada,
+                    ..default()
+                })
                 .set(AssetPlugin {
                     // no navegador, `assets/` ao lado do `index.html`; no
                     // desktop, ao lado do binario distribuido ou no repositorio
@@ -2026,6 +2031,7 @@ fn main() {
         .insert_resource(ClearColor(ui::BG()))
         .insert_resource(Game::new())
         .init_resource::<TouchDrag>()
+        .add_plugins(relatorio::plugin)
         .add_plugins(playtest::plugin)
         .add_plugins(host_plugin)
         .add_systems(Startup, setup)
