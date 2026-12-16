@@ -369,6 +369,11 @@ pub enum LiveCommandDto {
     Batedor {
         player_id: u32,
     },
+    /// So no pre-jogo: a camisa (`1..=3`, ver [`MatchKitDto::available`]) com
+    /// que o usuario joga; o adversario troca para uma que nao se confunda.
+    Camisa {
+        number: u8,
+    },
 }
 
 macro_rules! espelho {
@@ -674,18 +679,45 @@ pub struct ClubFormSummaryDto {
     pub results: Vec<FormResultDto>,
 }
 
+/// A camisa de um time na partida do usuario, com as cores do pack
+/// (`#rrggbb`).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MatchKitDto {
+    /// `1..=3`.
+    pub number: u8,
+    /// Quantas camisas o clube tem no pack: as escolhas do seletor.
+    pub available: u8,
+    pub shirt: String,
+    /// Vazio sem esse uniforme no pack (a camisa e a cor primaria).
+    pub shorts: String,
+    pub socks: String,
+}
+
 /// Um lado do confronto.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PreMatchClubDto {
     pub club: crate::views::home::HomeClubDto,
     pub is_user: bool,
+    /// A camisa da partida.
+    pub kit: MatchKitDto,
     pub formation_id: String,
     /// Media da forca do XI na posicao, `0..=100`.
     pub average_strength: u8,
     pub form: ClubFormSummaryDto,
     /// No adversario, o provavel XI.
     pub lineup: Vec<PreMatchPlayerDto>,
+}
+
+/// Um titular que impede o apito.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LineupIssueDto {
+    pub player_id: u32,
+    pub reason: BlockReasonDto,
+    /// O texto do motor, o mesmo do erro do apito recusado.
+    pub message: String,
 }
 
 /// O confronto da partida aberta do usuario.
@@ -707,6 +739,10 @@ pub struct PreMatchDto {
     pub can_start: bool,
     /// `ineligibleStarter` quando a escalacao definida barra o apito.
     pub lineup_block_reason: Option<String>,
+    /// Por que a escalacao definida barra o apito, um item por titular
+    /// impedido; vazio quando o apito esta liberado. A mesma regra que recusa
+    /// o [`UserCommandDto::IniciarPartida`].
+    pub lineup_issues: Vec<LineupIssueDto>,
     /// Jogo entre rivais: selo Classico (FR-44).
     pub derby: bool,
     /// Publico estimado no estadio do mandante.
@@ -858,6 +894,9 @@ pub struct MatchLiveDto {
     pub parallel_matches: Vec<LiveMatchSummaryDto>,
     /// O time do usuario enquanto a partida dele esta aberta, com a bola rolada.
     pub user_team: Option<LiveTeamDto>,
+    /// A camisa de mandante e visitante na partida do usuario.
+    pub home_kit: MatchKitDto,
+    pub away_kit: MatchKitDto,
 }
 
 /// Um atleta do time do usuario durante a partida.
@@ -1935,6 +1974,7 @@ fn comando_ao_vivo(
         LiveCommandDto::Batedor { player_id } => ComandoAoVivo::Batedor {
             jogador: PlayerId(player_id),
         },
+        LiveCommandDto::Camisa { number } => ComandoAoVivo::Camisa(number),
     })
 }
 

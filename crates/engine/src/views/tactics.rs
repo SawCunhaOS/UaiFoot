@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 use uaifoot_core::rules::{Formation, RuleSet};
 use uaifoot_core::tactics::{Instrucao, posicao_na_grade};
 use uaifoot_core::{
-    SimState, World, aplicar_rodizio, autoescalar, elegivel, escalacao_automatica,
-    escalacao_prevista, forca_do_time, numeracao_prevista, ordem_penaltis, sugestao_rodizio,
+    Impedimento, SimState, World, aplicar_rodizio, autoescalar, elegivel, escalacao_automatica,
+    escalacao_prevista, forca_do_time, impedimento, numeracao_prevista, ordem_penaltis,
+    sugestao_rodizio,
 };
 
 use crate::dto::{
@@ -183,25 +184,27 @@ pub(crate) fn bloqueio(
     clube: ClubId,
     id: PlayerId,
 ) -> Result<Option<BlockReasonDto>, EngineError> {
-    if elegivel(world, clube, id)? {
+    let Some(motivo) = impedimento(world, clube, id)? else {
         return Ok(None);
-    }
-    let club = world.clubes.get(clube)?;
+    };
+    Ok(Some(bloqueio_dto(world, id, motivo)?))
+}
+
+/// O [`Impedimento`] do motor com os dias ou jogos que faltam.
+pub(crate) fn bloqueio_dto(
+    world: &World,
+    id: PlayerId,
+    motivo: Impedimento,
+) -> Result<BlockReasonDto, EngineError> {
     let estado = &world.jogadores.get(id)?.estado;
-    let vale = |desde: Option<_>| desde.is_none_or(|d| d <= world.data);
-    Ok(Some(
-        if !club.profissionais.contains(&id) && !club.juniores.contains(&id) {
-            BlockReasonDto::ForaDoClube
-        } else if estado.lesao > 0 && vale(estado.lesao_desde) {
-            BlockReasonDto::Lesionado { dias: estado.lesao }
-        } else if estado.suspensao > 0 && vale(estado.suspensao_desde) {
-            BlockReasonDto::Suspenso {
-                jogos: estado.suspensao,
-            }
-        } else {
-            BlockReasonDto::Convocado
+    Ok(match motivo {
+        Impedimento::ForaDoClube => BlockReasonDto::ForaDoClube,
+        Impedimento::Lesionado => BlockReasonDto::Lesionado { dias: estado.lesao },
+        Impedimento::Suspenso => BlockReasonDto::Suspenso {
+            jogos: estado.suspensao,
         },
-    ))
+        Impedimento::Convocado => BlockReasonDto::Convocado,
+    })
 }
 
 pub(crate) fn familiaridade_dto(f: Familiarity) -> FamiliarityDto {

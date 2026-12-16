@@ -88,14 +88,14 @@ pub use living_world::{
     DailyRecovery, Entrada, Lesao, PostMatchRecovery, queda_condicao, sortear_lesao,
 };
 pub use match_sim::{
-    AdjudicationResult, Arbitro, Atuacao, ComandoAoVivo, DiaAberto, EmCampo, JogoAoVivo,
-    LimiteTrocas, Lineup, MatchInput, MatchPause, MatchPhase, MatchResult, MatchState,
+    AdjudicationResult, Arbitro, Atuacao, ComandoAoVivo, DISTANCIA_CAMISAS, DiaAberto, EmCampo,
+    JogoAoVivo, LimiteTrocas, Lineup, MatchInput, MatchPause, MatchPhase, MatchResult, MatchState,
     MatchStepUntil, PlayCall, PlayTruth, PlayerMatchRating, Prelecao, RatingBreakdownItem,
     RatingItemKind, Reacao, Reserva, SACRIFICIO_PERDA_BPS, Shootout, ShootoutKickOutcome,
     ShootoutKickRecord, Sumula, Team, TeamOutcome, TiebreakMode, Usuario, VarAtivo, VarReviewMode,
-    adjudicate_play, apto, assign_man_of_the_match, compute_match_ratings,
-    compute_match_ratings_for_result, compute_match_ratings_from_state, compute_player_rating,
-    pode_substituir, simular, step_minute, team_outcome,
+    adjudicate_play, apto, assign_man_of_the_match, camisa_distinta, camisas_do_clube,
+    compute_match_ratings, compute_match_ratings_for_result, compute_match_ratings_from_state,
+    compute_player_rating, cor_da_camisa, pode_substituir, simular, step_minute, team_outcome,
 };
 pub use mercado::{Assunto, ComandoMercado, ContratoJogador, EventoMercado, Mercado, MercadoDia};
 pub use names::{NameId, NameTable};
@@ -109,10 +109,10 @@ pub use parallel::par_map_sorted;
 pub use records::{ClubRecords, CompetitionRecords, Placar, RecordsBook};
 pub use rng::{ChaCha8Rng, Rng, Sampling, SeedTree, SystemTag};
 pub use tactics::{
-    AjusteTatico, Escalacao, ForcaTime, GridSlotAssignment, Instrucao, LugarPortavel, Rodizio,
-    SetPieceTakers, TaticaEmJogo, TaticaPortavel, VERSAO_TATICA, aplicar_rodizio,
+    AjusteTatico, Escalacao, ForcaTime, GridSlotAssignment, Impedimento, Instrucao, LugarPortavel,
+    Rodizio, SetPieceTakers, TaticaEmJogo, TaticaPortavel, VERSAO_TATICA, aplicar_rodizio,
     aplicar_tatica_portavel, autoescalar, definir_tatica, elegivel, escalacao_automatica,
-    escalacao_prevista, escalar, escalar_automatico, forca_do_time, mover_na_grade,
+    escalacao_prevista, escalar, escalar_automatico, forca_do_time, impedimento, mover_na_grade,
     numeracao_prevista, ordem_penaltis, sugestao_rodizio,
 };
 pub use types::{
