@@ -50,7 +50,8 @@ pub fn janela_nacional(fases: &[StageDef]) -> ScheduleWindow {
 /// Story 20.1: a temporada europeia, de agosto a maio, com a virada em 30/06.
 pub const VIRADA_EUROPEIA: DiaDoAno = dia(6, 30);
 
-/// Janela das ligas da Uefa (agosto a maio), com a [`VIRADA_EUROPEIA`].
+/// Janela das ligas no calendario europeu (agosto a maio), com a
+/// [`VIRADA_EUROPEIA`].
 pub fn janela_europeia(fases: &[StageDef]) -> ScheduleWindow {
     let n = datas(fases);
     janela((8, 10), (5, 25), n <= 36, n > CAPACIDADE_NACIONAL)

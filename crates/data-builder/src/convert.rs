@@ -375,11 +375,10 @@ pub fn convert_to_pack(
             .get(&pais_id)
             .cloned()
             .unwrap_or_else(|| format!("p{pais_id}"));
-        let uefa = dataset
+        let cruza = dataset
             .countries
             .get(&pais_id)
-            .and_then(|c| confederacao_brasfoot(&c.code))
-            == Some(Confederation::Uefa);
+            .is_some_and(|c| temporada_cruza_o_ano(&c.code));
         let divs: Vec<(String, u16, u16)> = grupo
             .iter()
             .map(|(_, liga, idxs)| {
@@ -431,8 +430,9 @@ pub fn convert_to_pack(
             let mut comp = definicao(comp_id, nome, base_year, participantes, fases);
             comp.var_disponivel = liga.divisao == 1;
             comp.var_padrao_ativo = liga.divisao == 1;
-            // Story 20.1: as ligas da Uefa jogam de agosto a maio
-            if uefa {
+            // Story 20.1: as ligas europeias (e as que seguem o calendario
+            // europeu) jogam de agosto a maio
+            if cruza {
                 comp.virada = Some(VIRADA_EUROPEIA);
                 comp.window = Some(janela_europeia(&comp.fases));
             } else {
@@ -549,6 +549,36 @@ const CONFEDERACOES: [(Confederation, &str); 6] = [
         "FIJ ICO ISA NOZ PNG SAM TTI TON VAN MIC IMA NAU PLU KIR TUV SME NCA",
     ),
 ];
+
+/// Paises da Uefa cuja liga joga no ano civil (primavera a outono, por causa
+/// do inverno): Bielorrussia, Cazaquistao, Estonia, Finlandia, Ilhas Faroe,
+/// Irlanda, Islandia, Letonia, Lituania, Noruega, Suecia e Georgia.
+const UEFA_NO_ANO_CIVIL: &str = "BIE CAZ EST FIN IFA IRL ISL LET LIT NOR SUE GEO";
+
+/// Paises fora da Uefa cuja liga joga de agosto a maio, como a europeia:
+/// Golfo e Oriente Medio (Arabia Saudita, Catar, Emirados, Kuwait, Bahrein,
+/// Oma, Ira, Iraque, Libano, Siria), India, Australia, Tailandia e Malasia;
+/// norte e sul da Africa e parte da Africa Ocidental e Oriental (Egito,
+/// Marrocos, Tunisia, Argelia, Libia, Africa do Sul, Gana, Nigeria, Quenia,
+/// Tanzania, Uganda, Zambia, Costa do Marfim, Senegal); e Mexico e America
+/// Central (Costa Rica, Honduras, Guatemala, El Salvador, Nicaragua, Jamaica).
+// ponytail: lista fixa pelo calendario das ligas em 2026; um campo por pais no
+// pack se um patch precisar corrigir um deles
+const FORA_DA_UEFA_COMO_A_EUROPA: &str = "ARS CAT EMI KUW BHR OMA IRA IRQ LBN SIR IND AUS TAI MAL \
+     EGI MAR TUN ALG LIB AFS GAN NIG QUE TAN UGA ZAM COM SEN \
+     MEX CSR HON GUA ELS NIC JAM";
+
+/// A liga do pais de sigla `code` joga de agosto a maio, com a
+/// [`VIRADA_EUROPEIA`]: a Uefa menos [`UEFA_NO_ANO_CIVIL`], mais
+/// [`FORA_DA_UEFA_COMO_A_EUROPA`].
+fn temporada_cruza_o_ano(code: &str) -> bool {
+    let em = |lista: &str| lista.split_whitespace().any(|s| s == code);
+    if confederacao_brasfoot(code) == Some(Confederation::Uefa) {
+        !em(UEFA_NO_ANO_CIVIL)
+    } else {
+        em(FORA_DA_UEFA_COMO_A_EUROPA)
+    }
+}
 
 /// A confederacao da sigla `code` (`.cfg` do Brasfoot); `None` se desconhecida.
 fn confederacao_brasfoot(code: &str) -> Option<Confederation> {
@@ -1253,5 +1283,12 @@ mod importer_tests {
         assert_eq!(confederacao_brasfoot("BRA"), Some(Confederation::Conmebol));
         assert_eq!(confederacao_brasfoot("NIR"), Some(Confederation::Caf));
         assert_eq!(confederacao_brasfoot("XYZ"), None);
+        // calendario europeu fora da Uefa, e ano civil dentro dela
+        assert!(temporada_cruza_o_ano("ING"));
+        assert!(temporada_cruza_o_ano("ARS"));
+        assert!(temporada_cruza_o_ano("MEX"));
+        assert!(!temporada_cruza_o_ano("NOR"));
+        assert!(!temporada_cruza_o_ano("BRA"));
+        assert!(!temporada_cruza_o_ano("JAP"));
     }
 }
