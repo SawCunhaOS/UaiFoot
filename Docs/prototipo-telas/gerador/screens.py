@@ -1774,16 +1774,23 @@ def field_(k, v, w="fill", hint=None, focus=False):
 
 @scr("77-novo-jogo-tecnico")
 def novo_jogo_tecnico():
-    def plus(on=True):
-        return Box(Text("+", 13, 800, BG if on else MUTED, w=10, align="c"), d="h", pad=(3, 6), fill=ACC if on else None, stroke=None if on else BORDER, r=6)
+    # PackDoAssistente::limites_da_ficha (frente S): idade de 18 a 80, cada atributo de 1 a 20 e a soma exata dos seis
+    # (30 no pack padrão). Começa em 5 em tudo; o técnico tira de um para pôr em outro, sem pontos sobrando.
+    def step(sym, on=True):
+        return Box(Text(sym, 13, 800, TEXT if on else MUTED, w=10, align="c"), d="h", pad=(3, 6), fill=SURF3 if on else None, stroke=None if on else BORDER, r=6)
     ident = row(Abs(72, 72, [(0, 0, Shape("circle", 72, 72, dim(ACC, .15), dim(ACC, .5), 1.5)), (0, 22, Text("S", 24, 800, ACC, w=72, align="c", h=28))]),
                 col(row(field_("Nome do técnico", "Samuel", focus=True), field_("Nacionalidade", "Brasil ▾", w=200), gap=12, w="fill"),
-                    row(field_("Idade", "38 anos", w=200, hint="entre 30 e 70"), field_("Formação preferida", "4-3-3 ▾", w=200, hint="o auxiliar escala nela"), gap=12, w="fill"), gap=12, w="fill"),
+                    row(field_("Idade", "38 anos", w=200, hint="entre 18 e 80"), field_("Formação preferida", "4-3-3 ▾", w=200, hint="o auxiliar escala nela"), gap=12, w="fill"), gap=12, w="fill"),
                 gap=18, w="fill", align="start")
-    attrs = card(row(*[col(*[row(M(k, 12, w=130), bar(v / 20, ACC, 110, 6), T(f"{v}/20", 12, 700, ACC if add else TEXT), Text(f"+{add}", 12, 800, ACC) if add else Box(w=18), plus(False), gap=10) for k, v, add in grp], gap=12) for grp in
-                       [[("Tática", 6, 1), ("Leitura de jogo", 5, 0), ("Motivação", 6, 1)], [("Gestão de elenco", 5, 0), ("Desenvolvimento", 5, 0), ("Negociação", 6, 1)]]], gap=40),
-                 M("Todo técnico começa com 5 em cada atributo. Jogos e títulos dão mais pontos na virada da temporada.", 12),
-                 title="Atributos iniciais", action=chip("0 de 3 pontos restantes", MUTED), gap=14, fill=SURF2)
+
+    def attr(k, v):
+        d = v - 5
+        tag_ = Text(f"{d:+d}".replace("-", "−"), 12, 800, ACC if d > 0 else RED_T) if d else Box(w=18)
+        return row(M(k, 12, w=124), step("−", v > 1), bar(v / 20, ACC, 100, 6), T(f"{v}", 12, 700, w=16, align="r"), step("+", v < 20), tag_, gap=8)
+    attrs = card(row(*[col(*[attr(k, v) for k, v in grp], gap=12) for grp in
+                       [[("Tática", 7), ("Leitura de jogo", 5), ("Motivação", 6)], [("Gestão de elenco", 4), ("Desenvolvimento", 4), ("Negociação", 4)]]], gap=40),
+                 M("Cada atributo vai de 1 a 20 e a soma fica sempre em 30: tire de um para pôr em outro.\nJogos e títulos dão mais pontos depois, na virada da temporada.", 12),
+                 title="Atributos iniciais", action=chip("soma 30 de 30", ACC), gap=14, fill=SURF2)
     rep = row(chip("Reputação inicial 1,0", AMBER), M("começa sem nome: clubes pequenos chamam primeiro", 12), gap=10)
     return wizard(1, "Técnico", "Quem é você no mundo do UaiFoot.", ident, attrs, rep, next_lbl="Próximo: clube")
 
@@ -1798,7 +1805,7 @@ def novo_jogo_clube():
     rows = [[row(crest(c, "#fff", 24, t), T(n, 13, 600), gap=10), M(u, 12), force(f), M(s_, 12), chip(d, diff[d])] for t, c, n, u, f, s_, d in data]
     tbl = table([("Clube", None, "l"), ("UF", 30, "c"), ("Força", 44, "c"), ("Saldo", 80, "r"), ("Dificuldade", 84, "c")], rows, sel=0, row_h=40, sort=2, scroll=(5, 64))
     det = card(row(crest(HOME, "#fff", 40, "GB"), col(B("Grêmio Bagadal", 15), M("Série D · Estadual RR"), gap=2), gap=10),
-               kv("Estádio", "26,7 mil"), kv("Folha", "R$ 382 mil"), kv("Teto", "R$ 400 mil"),
+               kv("Estádio", "26,7 mil"), kv("Folha", "R$ 382 mil"), kv("Teto", "R$ 400 mil"), kv("1º jogo", "11/01 · União Zanto"),
                col(label("Meta da diretoria"), T("Estadual: semifinal", 13, 600), T("Série D: 1ª fase", 13, 600), gap=4), gap=10, w=240, fill=SURF2)
     return wizard(2, "Clube", "Onde a carreira começa. A dificuldade junta força, saldo e meta.", mode, filt, row(col(tbl, w="fill"), det, gap=16, w="fill", align="start"), next_lbl="Próximo: resumo")
 
@@ -1808,7 +1815,7 @@ def novo_jogo_resumo():
     def blk(t, *kvs):
         return card(row(B(t, 15), hsp(), Text("Editar", 12, 600, ACC), w="fill"), *[kv(k, v) for k, v in kvs], gap=8, fill=SURF2, w="fill")
     grid = col(row(blk("Mundo", ("Pack", "Brasfoot BRA 2027"), ("Seed", "138904477"), ("Liga simulada", "Brasil"), ("Competições", "todas menos seleções")),
-                   blk("Técnico", ("Nome", "Samuel · 38 anos"), ("Formação", "4-3-3"), ("Pontos", "Tát., Mot., Neg."), ("Reputação", "1,0")), gap=14, w="fill"),
+                   blk("Técnico", ("Nome", "Samuel · 38 anos"), ("Formação", "4-3-3"), ("Atributos", "Tática 7 · Motivação 6"), ("Reputação", "1,0")), gap=14, w="fill"),
                row(blk("Clube", ("Clube", "Grêmio Bagadal"), ("Divisão", "Série D"), ("Dificuldade", "Médio"), ("1º jogo", "11/01 · União Zanto")),
                    card(row(B("Save", 15), w="fill"), field_("Nome do save", "Grêmio Bagadal · Samuel"), row(M("Autosave", 12), seg(["Todo dia", "Semana", "Desligado"], 1, 11), gap=10),
                         gap=10, fill=SURF2, w="fill"), gap=14, w="fill"), gap=14, w="fill")
