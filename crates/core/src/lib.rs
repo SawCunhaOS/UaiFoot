@@ -28,6 +28,10 @@ pub mod world;
 pub use apply::{AllocatedId, Applied, apply, apply_stage_batch, check_options};
 pub use arena::Arena;
 pub use career::{
+    AlvoMeta, EstadoMeta, Meta, MetaCompeticao, MetasTemporada, SituacaoCompeticao, SituacaoMeta,
+    situacao_metas, situacao_na_competicao,
+};
+pub use career::{
     AmostraConfianca, CarreiraUsuario, ComandoCarreira, PedidoCarreira, confianca_ha_uma_semana,
 };
 pub use career::{

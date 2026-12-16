@@ -415,6 +415,7 @@ pub fn comandos_carreira(world: &World, seed: u64) -> Result<Vec<Command>, CoreE
     }
     comandos.extend(propostas_a_empregado(world, seed, coach_id, r)?);
     comandos.extend(super::painel::comandos_confianca_recente(world));
+    comandos.extend(super::metas::comandos_metas(world));
     comandos.extend(super::confidence::comandos_confianca(world)?);
     renumerar_itens(&mut comandos);
     Ok(comandos)

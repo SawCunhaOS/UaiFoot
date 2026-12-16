@@ -31,6 +31,8 @@ pub struct CarreiraUsuario {
     /// K4: uma amostra por dia, a mais antiga primeiro, so do contrato atual e
     /// dos ultimos [`DIAS_DE_CONFIANCA`] dias.
     pub confianca: Vec<AmostraConfianca>,
+    /// K5: as metas de competicao da temporada do clube atual.
+    pub metas: Option<super::metas::MetasTemporada>,
 }
 
 /// Escritas da carreira do usuario (AD-2), aplicadas so por [`aplicar`].
@@ -42,6 +44,8 @@ pub enum ComandoCarreira {
     DistribuirPontos { coach: CoachId, pontos: [u8; 6] },
     /// K4: guarda a amostra do dia e poda as velhas e as de outro contrato.
     RegistrarConfianca(AmostraConfianca),
+    /// K5: grava as metas da temporada (substitui as anteriores).
+    DefinirMetas(super::metas::MetasTemporada),
 }
 
 impl ComandoCarreira {
@@ -50,6 +54,7 @@ impl ComandoCarreira {
         match self {
             Self::DistribuirPontos { coach, .. } => coach.0,
             Self::RegistrarConfianca(a) => a.contrato.0,
+            Self::DefinirMetas(m) => m.clube.0,
             Self::GanharPontos { .. } => 0,
         }
     }
@@ -219,6 +224,7 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoCarreira) -> Result<(),
             h.retain(|x| x.contrato == a.contrato && x.data >= corte && x.data < a.data);
             h.push(a);
         }
+        ComandoCarreira::DefinirMetas(m) => world.patrimonio.carreira.metas = Some(m),
     }
     Ok(())
 }
