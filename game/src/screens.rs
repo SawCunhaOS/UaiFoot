@@ -1271,7 +1271,15 @@ fn primary_actions(p: P, g: &Game, f: &Fonts, c: &Career, with_day: bool) {
             .and_then(block_reason)
     {
         // trava de escalacao: o motor recusaria o apito
-        lineup::blocked_button(p, f, tr!("Apito inicial"), &why);
+        crate::ui::button_off(
+            p,
+            f,
+            Kind::Primary,
+            tr!("Apito inicial"),
+            None,
+            tr!("Escalação inválida"),
+            &why,
+        );
     } else if g.screen == Screen::PreMatch {
         day_off(p, tr!("Dia de jogo: comece a partida"));
         let a = Action::StartMatch;

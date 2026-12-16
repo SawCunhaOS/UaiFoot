@@ -87,30 +87,6 @@ pub fn problems_card(p: P, f: &Fonts, problems: &[ProblemDto], name: &dyn Fn(u32
     });
 }
 
-/// O botao de confirmar com trava: 40% de opacidade, sem acao, e o motivo
-/// como dica ("Escalação inválida" e a razao), como em `40-estados`.
-// U2: trocar pelo botão desabilitado de ui.rs
-pub fn blocked_button(p: P, f: &Fonts, text: &str, why: &str) {
-    p.spawn(col(4)).with_children(|p| {
-        p.spawn((
-            Node {
-                padding: UiRect::axes(px(18), px(11)),
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(10)),
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-            BackgroundColor(ui::ACCENT().with_alpha(0.4)),
-            BorderColor::all(ui::ACCENT().with_alpha(0.4)),
-        ))
-        .with_children(|p| txt(p, &f.bold, 14.0, ui::ON_ACCENT().with_alpha(0.4), text));
-        p.spawn(col(0)).with_children(|p| {
-            txt(p, &f.bold, 12.0, ui::TEXT(), tr!("Escalação inválida"));
-            txt(p, &f.regular, 11.0, ui::MUTED(), why);
-        });
-    });
-}
-
 /// O campo com os titulares na formacao. `act` e o clique em cada um.
 #[allow(clippy::too_many_arguments)]
 pub fn pitch(
