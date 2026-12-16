@@ -500,6 +500,8 @@ class Recolor(Node):
         s_ = "\n".join(tmp)
         # número escuro sobre a camisa ou o disco do goleiro (GK, que não muda de cor): fica escuro nos dois temas
         s_ = self.re.sub(r'(fill="%s"[^\n]*\n<text[^>]*fill=")%s' % (GK, BG), r"\1#0F1512", s_)
+        # idem para o número escuro no disco amarelo do visitante (AWAY também não muda de cor)
+        s_ = self.re.sub(r'(<circle[^>]*fill="%s"[^\n]*\n<text[^>]*fill=")%s' % (AWAY, BG), r"\1#0F1512", s_)
         s_ = self.re.sub(r"#[0-9a-f]{6}\b", lambda m: self.map.get(m.group(0), m.group(0)), s_)
         s_ = s_.replace('fill="#000000" fill-opacity="0.35"', 'fill="#000000" fill-opacity="0.10"')  # sombra mais leve no claro
         out.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" fill="{self.map[BG.lower()]}"/>')

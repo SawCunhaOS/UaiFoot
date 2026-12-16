@@ -2180,6 +2180,32 @@ def tema_claro_tatica():
     return Recolor(tatica())
 
 
+# as outras telas-chave no claro (frente D3): mesma troca de tokens, nada redesenhado
+@scr("89-tema-claro-caixa")
+def tema_claro_caixa():
+    return Recolor(caixa())
+
+
+@scr("89b-tema-claro-elenco")
+def tema_claro_elenco():
+    return Recolor(elenco())
+
+
+@scr("89c-tema-claro-pre-jogo")
+def tema_claro_pre_jogo():
+    return Recolor(pre_jogo())
+
+
+@scr("89d-tema-claro-ao-vivo")
+def tema_claro_ao_vivo():
+    return Recolor(ao_vivo())
+
+
+@scr("89e-tema-claro-avanco")
+def tema_claro_avanco():
+    return Recolor(avanco())
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     flt = sys.argv[1] if len(sys.argv) > 1 else ""
