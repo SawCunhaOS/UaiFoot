@@ -2316,7 +2316,11 @@ fn rebuild(
             },
             BackgroundColor(ui::BG()),
         ))
-        .with_children(|p| screens::build(p, &game, &fonts));
+        .with_children(|p| match &game.career {
+            // home_view e o resumo do dia uma vez por redesenho, nao por painel
+            Some(c) => c.redesenho(|| screens::build(p, &game, &fonts)),
+            None => screens::build(p, &game, &fonts),
+        });
 }
 
 /// Story 17.1: troca os PNGs do pack quando o save aberto muda de pack.
