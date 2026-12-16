@@ -5239,6 +5239,10 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
         return;
     };
     let _ = g;
+    if !team.shootout_takers.is_empty() {
+        shootout_takers(p, f, team);
+        return;
+    }
     p.spawn(Node {
         flex_wrap: FlexWrap::Wrap,
         row_gap: px(6),
@@ -5294,6 +5298,28 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
             );
         } else {
             pill(p, f, t, ui::MUTED());
+        }
+    });
+}
+
+/// FR-58: na disputa de penaltis, quem cobra o proximo; sem clique, vale a
+/// ordem da Tatica (o primeiro, marcado).
+fn shootout_takers(p: P, f: &Fonts, team: &uaifoot_engine::dto::LiveTeamDto) {
+    p.spawn(Node {
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(6),
+        ..row(6)
+    })
+    .with_children(|p| {
+        txt(p, &f.bold, 11.0, ui::MUTED(), "PRÓXIMO BATEDOR:");
+        for (i, &id) in team.shootout_takers.iter().enumerate() {
+            let name = team
+                .players
+                .iter()
+                .find(|lp| lp.player.id == id)
+                .map_or_else(|| format!("#{id}"), |lp| lp.player.name.clone());
+            let kind = if i == 0 { Kind::ChipOn } else { Kind::Chip };
+            button(p, f, kind, &name, Action::LiveTaker(id), None);
         }
     });
 }

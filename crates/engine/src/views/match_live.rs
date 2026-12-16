@@ -526,6 +526,11 @@ fn time_do_usuario(state: &SimState, dia: &DiaAberto) -> Result<Option<LiveTeamD
             && estado.fase != MatchPhase::PenaltyShootout,
         injury,
         half_time,
+        shootout_takers: estado
+            .proximos_cobradores(world, lado)
+            .into_iter()
+            .map(|p| p.0)
+            .collect(),
     }))
 }
 

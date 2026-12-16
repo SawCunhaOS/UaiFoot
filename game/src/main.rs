@@ -107,6 +107,8 @@ pub enum Action {
     /// Uma opcao ajustavel do save (FR-36).
     Opt(Vec<uaifoot_engine::OpcaoAjustavel>),
     LiveFormation(String),
+    /// FR-58: quem cobra o proximo penalti da disputa.
+    LiveTaker(u32),
     OpenSubs,
     PickOut(u32),
     WizAttr(usize, i8),
@@ -817,6 +819,10 @@ impl Game {
                 let ok = format!("Formação {formation_id} em campo.");
                 let command = uaifoot_engine::dto::LiveCommandDto::Formacao { formation_id };
                 self.cmd(UserCommandDto::AoVivo { command }, &ok);
+            }
+            Action::LiveTaker(player_id) => {
+                let command = uaifoot_engine::dto::LiveCommandDto::Batedor { player_id };
+                self.cmd(UserCommandDto::AoVivo { command }, "Batedor escolhido.");
             }
             Action::OpenSubs => {
                 // abre ou fecha a tela de substituicao; o jogo espera nela

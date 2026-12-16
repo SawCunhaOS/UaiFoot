@@ -96,6 +96,10 @@ pub enum ComandoAoVivo {
     SairSemReposicao {
         jogador: PlayerId,
     },
+    /// FR-58: na disputa de penaltis, quem cobra o proximo do usuario.
+    Batedor {
+        jogador: PlayerId,
+    },
 }
 
 /// O que o usuario decidiu na sua partida.
@@ -361,6 +365,9 @@ impl DiaAberto {
             }
             ComandoAoVivo::SeguirNoSacrificio { .. } | ComandoAoVivo::SairSemReposicao { .. } => {
                 return Err(recusa("nao ha lesao pendente"));
+            }
+            ComandoAoVivo::Batedor { jogador } => {
+                estado.escolher_batedor(world, seed, lado, *jogador)?;
             }
         }
         Ok(novo)

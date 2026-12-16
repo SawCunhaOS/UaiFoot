@@ -686,3 +686,35 @@ fn a_live_knockout_to_penalties_equals_simular() -> TestResult {
         motivo: "nenhum seed foi aos penaltis",
     })
 }
+
+#[test]
+fn fr58_the_user_picks_the_next_taker_among_who_has_not_kicked() -> TestResult {
+    let (world, input) = mata_mata(TiebreakMode::PenaltiesOnly)?;
+    let mut state = MatchState::new(&world, &input, 5)?;
+    assert!(state.proximos_cobradores(&world, 0).is_empty());
+    assert!(
+        state
+            .escolher_batedor(&world, 5, 0, input.mandante.titulares[0].1)
+            .is_err()
+    );
+    state.fase = MatchPhase::PenaltyShootout;
+    let fila = state.proximos_cobradores(&world, 0);
+    assert_eq!(fila.len(), 11);
+    // o ultimo da ordem passa a frente
+    let ultimo = *fila.last().ok_or(CoreError::InvalidRange)?;
+    state.escolher_batedor(&world, 5, 0, ultimo)?;
+    assert_eq!(state.proximos_cobradores(&world, 0).first(), Some(&ultimo));
+    // bate as duas primeiras cobrancas: o escolhido ja cobrou
+    let mut eventos = Vec::new();
+    while state.penaltis.as_ref().map_or(0, |d| d.cobrancas.len()) < 2 {
+        eventos.extend(step_minute(&world, &mut state, 5)?);
+    }
+    let casa = cobrancas(&eventos)
+        .into_iter()
+        .find(|(c, _)| c.club == state.times[0].clube)
+        .ok_or(CoreError::InvalidRange)?;
+    assert_eq!(casa.0.taker, ultimo);
+    assert!(!state.proximos_cobradores(&world, 0).contains(&ultimo));
+    assert!(state.escolher_batedor(&world, 5, 0, ultimo).is_err());
+    Ok(())
+}
