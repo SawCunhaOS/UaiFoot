@@ -1,6 +1,6 @@
 (
     id: "serie-d-2027",
-    nome: "Série D",
+    nome: "Brasileiro Série D",
     regras: "padrao",
     participantes: [
         "rora-pa",
@@ -124,7 +124,7 @@
     world_cup_pause: false,
     exclude_continental: false,
     virada: None,
-    divisao: None,
+    divisao: Some(4),
     fases: [
         Groups((
             liga: (

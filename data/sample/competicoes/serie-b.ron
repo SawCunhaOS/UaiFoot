@@ -1,6 +1,6 @@
 (
     id: "serie-b",
-    nome: "Série B",
+    nome: "Brasileiro Série B",
     regras: "padrao",
     participantes: [
         "lazanto-pi",
@@ -73,7 +73,7 @@
     world_cup_pause: false,
     exclude_continental: false,
     virada: None,
-    divisao: None,
+    divisao: Some(2),
     fases: [
         League((
             entrada: Fixed(20),

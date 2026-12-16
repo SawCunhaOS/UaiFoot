@@ -1001,7 +1001,9 @@ fn estadual(mundo: &Mundo, uf: &str, ano: u16) -> CompetitionDef {
         ],
     );
     def.estado = Some(uf.to_owned());
-    def.window = janela((1, 11), (3, 8), PreferredWeekday::Any);
+    // de janeiro ao fim de marco, como o Paulista de 2025 (15/01 a 27/03,
+    // tabela da FPF), e antes da Serie A
+    def.window = janela((1, 11), (3, 22), PreferredWeekday::Any);
     def
 }
 
@@ -1047,13 +1049,16 @@ fn serie_a(ids: &[String], ano: u16) -> Result<CompetitionDef, BuilderError> {
     let fase = liga(EntrySource::Fixed(20), Turnos::TurnoEReturno, &zonas);
     let mut def = com_var(definicao(
         "serie-a",
-        "Série A",
+        "Brasileiro Série A",
         ano,
         faixa(ids, 0, 20)?,
         vec![StageDef::League(fase)],
     ));
     def.renovacao = Some(EntrySource::Combined(nova_serie_a()));
-    def.window = janela((1, 28), (12, 20), PreferredWeekday::Weekend);
+    // o estadual vem antes do Brasileiro (regra do usuario, 16/12/2026): a
+    // Serie A abre no fim de marco, como a de 2025 (29/03, tabela da CBF)
+    def.window = janela((3, 28), (12, 20), PreferredWeekday::Weekend);
+    def.divisao = Some(1);
     def.world_cup_pause = true;
     Ok(def)
 }
@@ -1070,13 +1075,14 @@ fn serie_b(ids: &[String], ano: u16) -> Result<CompetitionDef, BuilderError> {
     let playoff = chave(de("serie-b", 0, 3, 6), LegMode::TwoLegs);
     let mut def = com_var(definicao(
         "serie-b",
-        "Série B",
+        "Brasileiro Série B",
         ano,
         faixa(ids, 20, 40)?,
         vec![StageDef::League(fase), StageDef::Playoff(playoff)],
     ));
     def.renovacao = Some(EntrySource::Combined(nova_serie_b()));
     def.window = janela((3, 21), (12, 27), PreferredWeekday::Weekend);
+    def.divisao = Some(2);
     Ok(def)
 }
 
@@ -1093,7 +1099,7 @@ fn series_c(ids: &[String], ano: u16) -> Result<[CompetitionDef; 2], BuilderErro
         );
         let mut def = definicao(
             id,
-            "Série C",
+            "Brasileiro Série C",
             ano,
             participantes,
             vec![
@@ -1103,6 +1109,7 @@ fn series_c(ids: &[String], ano: u16) -> Result<[CompetitionDef; 2], BuilderErro
             ],
         );
         def.window = janela((4, 5), (12, 13), PreferredWeekday::Weekend);
+        def.divisao = Some(3);
         def
     };
     let classificados = (1, 8, "Quadrangular", Qualification);
@@ -1151,7 +1158,7 @@ fn series_d(ids: &[String], ano: u16) -> Result<[CompetitionDef; 3], BuilderErro
         };
         let mut def = definicao(
             id,
-            "Série D",
+            "Brasileiro Série D",
             ano,
             participantes,
             vec![
@@ -1162,6 +1169,7 @@ fn series_d(ids: &[String], ano: u16) -> Result<[CompetitionDef; 3], BuilderErro
             ],
         );
         def.window = janela((4, 5), (12, 13), PreferredWeekday::Weekend);
+        def.divisao = Some(4);
         def
     };
     // `rebaixados`: as posicoes dos que caem da C na temporada que termina
