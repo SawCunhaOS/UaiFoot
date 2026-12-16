@@ -1602,6 +1602,96 @@ def confirmar_recusar_patrocinio():
     return over(caixa().items[0][2], m)  # a Caixa sem o toast da tela 04
 
 
+# ============================================================ 74-76 Ao vivo: disputa de pênaltis, VAR e aba Funções
+def kick(res, s=26):
+    """Uma cobrança na disputa: ✓ convertida, ✕ perdida, vazio = ainda não bateu, anel = a próxima."""
+    if res == "ok":
+        return Abs(s, s, [(0, 0, Shape("circle", s, s, dim(ACC, .2), ACC, 1.5)), (0, s * .2, Text("✓", 12, 800, ACC, w=s, align="c", h=s * .6))])
+    if res == "x":
+        return Abs(s, s, [(0, 0, Shape("circle", s, s, dim(RED, .2), RED, 1.5)), (0, s * .2, Text("✕", 12, 800, RED_T, w=s, align="c", h=s * .6))])
+    if res == "next":
+        return Abs(s, s, [(-3, -3, Shape("circle", s + 6, s + 6, None, ACC, 2)), (0, 0, Shape("circle", s, s, SURF3))])
+    return Abs(s, s, [(0, 0, Shape("circle", s, s, SURF3, BORDER, 1))])
+
+
+@scr("74-ao-vivo-penaltis")
+def ao_vivo_penaltis():
+    def team(c, cs, t, n, marks, total, you=False):
+        return row(crest(c, cs, 36, t), col(row(B(n, 15), chip("Você", ACC) if you else None, gap=8), gap=0, w=210), row(*[kick(m) for m in marks], gap=10),
+                   hsp(), Text(str(total), 30, 800), gap=14, w="fill", h=52)
+    order = [("CA", "Canto Brimdal", "ok"), ("MEI", "Mivel Davadal", "ok"), ("MC", "Dassu Rilura", "x"), ("PE", "Gorlan Vixe", "ok"), ("PD", "Brimnara Josedal", "next")]
+    lst = card(row(label("Ordem dos batedores"), hsp(), M("vem da Tática › Funções", 11), w="fill"),
+               *[row(Text(str(i + 1), 12, 700, MUTED, w=12), pos_chip(p), T(n, 13, 600, w="fill"),
+                     {"ok": chip("convertido", ACC), "x": chip("perdeu", RED), "next": chip("bate agora", ACC, True)}[r], gap=10, w="fill", h=30) for i, (p, n, r) in enumerate(order)],
+               gap=4, fill=SURF2, pad=14)
+    modal = Box(row(label("Disputa de pênaltis · 2 × 2 no tempo normal", ACC), hsp(), M("5ª cobrança", 12), w="fill"),
+                team(HOME, "#fff", "GB", "Grêmio Bagadal", ["ok", "ok", "x", "ok", "next"], 3, True),
+                team(AWAY, "#111", "UZ", "União Zanto", ["ok", "x", "ok", "ok", "ok"], 4),
+                Box(row(Abs(52, 48, [(0, 0, shirt(HOME, 48, "#fff", 2)), (0, 15, Text("7", 18, 800, "#fff", w=52, align="c", h=22))]),
+                        col(B("Brimnara Josedal precisa marcar", 17), M("Se perder, o União Zanto passa. Goleiro: Darim Cares · defendeu 3 de 11.", 13), gap=4, w="fill"), gap=14, w="fill"),
+                    d="v", w="fill", pad=14, fill=dim(AMBER, .1), stroke=dim(AMBER, .4), r=10),
+                lst,
+                col(row(chip("Pausa curta", BLUE), M("bate em 2 s · cada cobrança espera 2 s", 12), gap=8, w="fill"), bar(.6, BLUE, 588, 4), gap=8, w="fill"),
+                row(M("Se empatar: alternadas.", 12), hsp(), btn("Pular para o fim", "ghost", "S"), btn("Cobrar", "pri", "Espaço"), gap=10, w="fill"),
+                d="v", w=640, pad=26, gap=14, fill=SURF, stroke=dim(ACC, .5), sw=1.5, r=16, shadow=True)
+    return over(live_base("Pênaltis", ("2", "2")), modal)
+
+
+def var_scene(w=548, h=150):
+    """Quadro do lance revisado: faixa do gramado, linha de impedimento tracejada e os dois discos."""
+    it = [(0, 0, Shape("rect", w, h, PITCH, r=8))]
+    for i in range(0, 6, 2):
+        it.append((w * i / 6, 0, Shape("rect", w / 6, h, STRIPE)))
+    it += [(w * .62, 8, Shape("rect", 2, h - 16, AMBER)), (w * .62 + 6, 8, Box(Text("linha do penúltimo defensor", 11, 700, BG), d="h", pad=(1, 6), fill=AMBER, r=4)),
+           (w * .6 - 13, h * .55, disc(AWAY, "#111", 26, 4, BG)), (w * .64 - 13, h * .4, disc(HOME, "#fff", 26, 9)),
+           (w * .64 + 18, h * .4 + 2, Box(Text("Canto", 11, 700, BG), d="h", pad=(1, 6), fill=ACC, r=8)),
+           (w * .22, h * .62, disc(HOME, "#fff", 26, 7)), (w * .22 - 4, h * .62 + 30, M("lançamento de Brimnara", 11))]
+    return Abs(w, h, it)
+
+
+@scr("75-ao-vivo-var")
+def ao_vivo_var():
+    modal = Box(row(Abs(48, 48, [(0, 0, Shape("circle", 48, 48, dim(BLUE, .15), dim(BLUE, .5), 1.5)), (0, 13, Text("VAR", 14, 800, BLUE, w=48, align="c", h=22))]),
+                    col(label("Revisão do VAR · 63'", BLUE), Text("Gol do Bagadal em revisão", 20, 800), M("Possível impedimento de Canto Brimdal no lançamento", 13), gap=3), gap=14),
+                var_scene(),
+                row(card(label("Se confirmar"), B("Gol · 2 × 1", 16, ACC), M("Canto Brimdal, 2º gol no jogo"), gap=4, pad=14, fill=SURF2),
+                    card(label("Se anular"), B("Segue 1 × 1", 16), M("tiro livre indireto para o Zanto"), gap=4, pad=14, fill=SURF2), gap=10, w="fill"),
+                col(row(chip("Pausa curta", BLUE), M("o árbitro decide · você só acompanha", 12), hsp(), M("até 20 s", 11), gap=8, w="fill"), bar(.45, BLUE, 548, 4), gap=8, w="fill"),
+                row(M("A decisão vai para a faixa de avisos.", 12), hsp(), btn("Ver lance no campo", "ghost"), btn("Esperar", "sec", "Esc"), gap=10, w="fill"),
+                d="v", w=600, pad=26, gap=16, fill=SURF, stroke=dim(BLUE, .5), sw=1.5, r=16, shadow=True)
+    return over(live_base("63'", ("2", "1")), modal)
+
+
+@scr("75b-ao-vivo-var-decisao")
+def ao_vivo_var_decisao():
+    # depois da revisão: a decisão vira aviso na faixa sob o placar (some em 6 s), e o placar já mostra o resultado
+    strip = Box(row(Shape("rect", 4, 26, BLUE, r=2), Box(Text("VAR", 11, 800, BG), d="h", pad=(1, 6), fill=BLUE, r=4),
+                    T("Gol anulado: Canto Brimdal estava impedido", 13, 700), M("63' · tiro livre indireto para o União Zanto", 12), hsp(),
+                    M("some em 6 s", 11), Text("✕", 12, 700, MUTED), gap=10, w="fill"),
+                d="v", w="fill", pad=(8, 12), fill=SURF2, stroke=dim(BLUE, .5), r=10)
+    return live_base("64'", ("1", "1"), notice=strip)
+
+
+@scr("76-ao-vivo-funcoes")
+def ao_vivo_funcoes():
+    def role(k, p, n, sub=None, warn=False):
+        pick = Box(Text("trocar ▾", 12, 600, ACC), d="h", pad=(5, 10), stroke=BORDER, r=6)
+        return row(M(k, 13, w=90), pos_chip(p), col(T(n, 13, 600, color=AMBER if warn else TEXT), M(sub, 11) if sub else None, gap=0, w="fill"), pick, gap=10, w="fill",
+                   h=46, pad=(0, 12), fill=dim(AMBER, .1) if warn else SURF2, stroke=dim(AMBER, .4) if warn else None, r=8)
+    order = [("CA", "Canto Brimdal", "4 de 5 na carreira"), ("MEI", "Mivel Davadal", "2 de 3"), ("MC", "Jonas Prado", "entrou no lugar de Dassu"), ("PE", "Gorlan Vixe", "1 de 1"), ("PD", "Brimnara Josedal", "0 de 0")]
+    pens = card(row(label("Ordem dos pênaltis"), hsp(), M("arraste ou use Alt+↑ ↓", 11), w="fill"),
+                *[row(Text("⋮⋮", 12, 700, MUTED), Box(Text(str(i + 1), 11, 800, BG, w=8, align="c"), d="h", pad=(1, 4), fill=BLUE, r=8), pos_chip(p), T(n, 13, 600, w="fill"), M(s_, 11),
+                      gap=10, w="fill", h=32, pad=(0, 8), r=6, fill=SURF3 if i == 2 else None) for i, (p, n, s_) in enumerate(order)],
+                gap=2, fill=SURF2, pad=14)
+    body = [M("Funções valem na hora e não gastam janela. Quem sai de campo perde a função.", 12),
+            role("Capitão", "ZAG", "Tivel Rovelra", "braçadeira desde o início"),
+            role("Faltas", "MC", "Jonas Prado", "herdou de Dassu Rilura (substituído aos 71')"),
+            role("Escanteios", "PE", "Gorlan Vixe", "Velres saiu lesionado · sugestão do auxiliar", warn=True),
+            pens,
+            vsp(), row(btn("Voltar ao que estava", "ghost"), hsp(), M("já aplicado", 12), gap=10, w="fill")]
+    return with_drawer(live_base("74'", ("2", "1")), live_drawer(2, body))
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     flt = sys.argv[1] if len(sys.argv) > 1 else ""
