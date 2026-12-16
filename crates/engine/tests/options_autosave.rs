@@ -166,7 +166,7 @@ fn autosave_is_due_from_n_days_until_it_is_written() -> TestResult {
     // uma gravacao que falha nao zera
     let before = session.sim_state().clone();
     let failed = session.autosave(|_| Err::<(), Box<dyn Error>>("disco cheio".into()));
-    assert!(failed.is_err());
+    assert!(matches!(failed, Err(e) if e.to_string() == "disco cheio"));
     assert_eq!(session.sim_state(), &before);
 
     let mut written = Vec::new();

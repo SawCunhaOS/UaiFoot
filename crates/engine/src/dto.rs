@@ -2127,11 +2127,19 @@ mod tests {
         );
 
         let over = MoneyCents(MAX_SAFE_CENTS + 1);
-        assert!(serde_json::to_string(&over).is_err());
+        assert!(
+            matches!(serde_json::to_string(&over), Err(e) if e.to_string().contains("fora da faixa segura JS"))
+        );
         let under = MoneyCents(-MAX_SAFE_CENTS - 1);
-        assert!(serde_json::to_string(&under).is_err());
-        assert!(serde_json::from_str::<MoneyCents>(&format!("{}", MAX_SAFE_CENTS + 1)).is_err());
-        assert!(serde_json::from_str::<MoneyCents>(&format!("{}", -MAX_SAFE_CENTS - 1)).is_err());
+        assert!(
+            matches!(serde_json::to_string(&under), Err(e) if e.to_string().contains("fora da faixa segura JS"))
+        );
+        assert!(
+            matches!(serde_json::from_str::<MoneyCents>(&format!("{}", MAX_SAFE_CENTS + 1)), Err(e) if e.to_string().contains("fora da faixa segura JS"))
+        );
+        assert!(
+            matches!(serde_json::from_str::<MoneyCents>(&format!("{}", -MAX_SAFE_CENTS - 1)), Err(e) if e.to_string().contains("fora da faixa segura JS"))
+        );
         Ok(())
     }
 

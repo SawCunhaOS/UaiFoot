@@ -43,7 +43,12 @@ fn lista_so_os_cargos_sem_contrato_vigente() -> TestResult {
         }]
     );
     // cargo ocupado: erro
-    assert!(candidatura(&w, EmployerKind::Clube(ClubId(0))).is_err());
+    assert!(matches!(
+        candidatura(&w, EmployerKind::Clube(ClubId(0))),
+        Err(crate::CoreError::AcaoInvalida {
+            motivo: "cargo nao esta vago"
+        })
+    ));
     Ok(())
 }
 
@@ -105,13 +110,15 @@ fn a_candidatura_entra_pela_fila_do_usuario() -> TestResult {
     );
     // cargo ocupado e recusado ja na fila
     contrato(&mut w, IA, cargo)?;
-    assert!(
+    assert!(matches!(
         apply(
             &mut w,
             Command::Enqueue(crate::UserCommand::Candidatar(cargo))
-        )
-        .is_err()
-    );
+        ),
+        Err(crate::CoreError::AcaoInvalida {
+            motivo: "cargo nao esta vago"
+        })
+    ));
     Ok(())
 }
 

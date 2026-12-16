@@ -337,11 +337,11 @@ fn calendario_e_deterministico_e_os_mandos_dependem_da_seed() -> R {
 
 #[test]
 fn definicoes_invalidas_sao_recusadas() {
-    let recusa = |muda: fn(&mut LeagueDef)| {
+    let recusa = |muda: fn(&mut LeagueDef), motivo: &'static str| {
         let mut d = def(4, Turnos::Unico);
         assert_eq!(d.validate(), Ok(()));
         muda(&mut d);
-        assert!(d.validate().is_err(), "{d:?}");
+        assert_eq!(d.validate(), Err(motivo), "{d:?}");
     };
     fn zona(from_pos: u16, to_pos: u16) -> ZoneDef {
         ZoneDef {
@@ -351,77 +351,134 @@ fn definicoes_invalidas_sao_recusadas() {
             kind: ZoneKind::Neutral,
         }
     }
-    recusa(|d| d.desempates.clear());
-    recusa(|d| d.desempates = vec![Tiebreaker::Points]);
-    recusa(|d| d.desempates = vec![Tiebreaker::DrawLot]);
-    recusa(|d| d.desempates.insert(0, Tiebreaker::Points));
-    recusa(|d| d.entrada = EntrySource::Fixed(1));
-    recusa(|d| d.entrada = EntrySource::Fixed(3));
-    recusa(|d| d.datas.swap(0, 1));
-    recusa(|d| d.datas.truncate(2));
-    recusa(|d| d.pontos.empate = 4);
-    recusa(|d| d.zonas = vec![zona(1, 5)]);
-    recusa(|d| d.zonas = vec![zona(0, 1)]);
-    recusa(|d| d.zonas = vec![zona(1, 2), zona(2, 3)]);
-    recusa(|d| {
-        d.premios = vec![PrizeRule {
-            posicao: 0,
-            valor: 1,
-        }];
-    });
-    recusa(|d| {
-        d.premios = vec![PrizeRule {
-            posicao: 5,
-            valor: 1,
-        }];
-    });
+    recusa(|d| d.desempates.clear(), "lista de desempates vazia");
+    recusa(
+        |d| d.desempates = vec![Tiebreaker::Points],
+        "o ultimo desempate deve ser o sorteio",
+    );
+    recusa(
+        |d| d.desempates = vec![Tiebreaker::DrawLot],
+        "os desempates precisam incluir Points",
+    );
+    recusa(
+        |d| d.desempates.insert(0, Tiebreaker::Points),
+        "desempate repetido",
+    );
+    recusa(
+        |d| d.entrada = EntrySource::Fixed(1),
+        "a liga precisa de 2 a 256 clubes",
+    );
+    recusa(
+        |d| d.entrada = EntrySource::Fixed(3),
+        "numero impar de clubes sem folga prevista",
+    );
+    recusa(
+        |d| d.datas.swap(0, 1),
+        "datas das rodadas fora de ordem ou repetidas",
+    );
+    recusa(
+        |d| d.datas.truncate(2),
+        "a liga precisa de exatamente uma data por rodada",
+    );
+    recusa(
+        |d| d.pontos.empate = 4,
+        "a vitoria nao pode valer menos que o empate",
+    );
+    recusa(|d| d.zonas = vec![zona(1, 5)], "zona fora da tabela");
+    recusa(|d| d.zonas = vec![zona(0, 1)], "zona fora da tabela");
+    recusa(
+        |d| d.zonas = vec![zona(1, 2), zona(2, 3)],
+        "zonas sobrepostas",
+    );
+    recusa(
+        |d| {
+            d.premios = vec![PrizeRule {
+                posicao: 0,
+                valor: 1,
+            }];
+        },
+        "premio para posicao fora da tabela",
+    );
+    recusa(
+        |d| {
+            d.premios = vec![PrizeRule {
+                posicao: 5,
+                valor: 1,
+            }];
+        },
+        "premio para posicao fora da tabela",
+    );
 }
 
 #[test]
 fn entradas_incoerentes_sao_erro() -> R {
     let d = def(4, Turnos::Unico);
     let rec = LeagueRecord::default();
-    for ids in [
-        clubs(3),
-        clubs(5),
-        vec![ClubId(1), ClubId(1), ClubId(2), ClubId(3)],
+    let invalida = |motivo| Err(CoreError::InvalidCompetition { motivo });
+    let vagas = "numero de clubes difere das vagas da entrada";
+    for (ids, motivo) in [
+        (clubs(3), vagas),
+        (clubs(5), vagas),
+        (
+            vec![ClubId(1), ClubId(1), ClubId(2), ClubId(3)],
+            "clube repetido",
+        ),
     ] {
-        assert!(classificar(&d, &ids, &rec, 1, FASE, 2027).is_err());
-        assert!(gerar_rodadas(&d, &ids, &dates(&d)?, 1, FASE).is_err());
+        assert_eq!(
+            classificar(&d, &ids, &rec, 1, FASE, 2027).map(|_| ()),
+            invalida(motivo)
+        );
+        assert_eq!(
+            gerar_rodadas(&d, &ids, &dates(&d)?, 1, FASE).map(|_| ()),
+            invalida(motivo)
+        );
     }
-    for partidas in [
-        vec![jogo(1, 9, 1, 0)],
-        vec![jogo(1, 1, 1, 0)],
-        vec![jogo(1, 2, 1, 0), jogo(1, 2, 0, 0)],
+    for (partidas, motivo) in [
+        (vec![jogo(1, 9, 1, 0)], "partida com clube fora da fase"),
+        // contra si mesmo cai no mesmo ramo (e motivo) de clube fora da fase
+        (vec![jogo(1, 1, 1, 0)], "partida com clube fora da fase"),
+        (
+            vec![jogo(1, 2, 1, 0), jogo(1, 2, 0, 0)],
+            "partida ja registrada",
+        ),
     ] {
-        assert!(ordem(&d, partidas, 1, 2027).is_err());
+        assert_eq!(ordem(&d, partidas, 1, 2027).map(|_| ()), invalida(motivo));
     }
     Ok(())
 }
 
 #[test]
 fn tmp_ref_que_nao_cabe_e_erro() -> R {
-    assert!(
+    assert!(matches!(
         tmp_ref(
             FaseId {
                 competicao: CompetitionId(1 << 12),
                 fase: 0
             },
             0
-        )
-        .is_err()
-    );
-    assert!(
+        ),
+        Err(crate::CoreError::InvalidCompetition {
+            motivo: "(competicao, fase, chave) nao cabe no TmpRef"
+        })
+    ));
+    assert!(matches!(
         tmp_ref(
             FaseId {
                 competicao: CompetitionId(0),
                 fase: 16
             },
             0
-        )
-        .is_err()
-    );
-    assert!(tmp_ref(FASE, 1 << 16).is_err());
+        ),
+        Err(crate::CoreError::InvalidCompetition {
+            motivo: "(competicao, fase, chave) nao cabe no TmpRef"
+        })
+    ));
+    assert!(matches!(
+        tmp_ref(FASE, 1 << 16),
+        Err(crate::CoreError::InvalidCompetition {
+            motivo: "(competicao, fase, chave) nao cabe no TmpRef"
+        })
+    ));
     assert_eq!(tmp_ref(FASE, 65_535)?, TmpRef(0x0010_FFFF));
     Ok(())
 }
@@ -461,15 +518,44 @@ fn registrar_acumula_disciplina_e_gols_ou_nada_muda() -> R {
     let antes = rec.clone();
     // repetida, contra si mesmo, fora da fase, lista errada, atuacao estranha
     let fora = [atuacao(30, 3, 1, 0, false)];
-    for (ids, mandos, sumula) in [
-        (clubs(2), mandos, &sumula[..]),
-        (clubs(2), (ClubId(1), ClubId(1)), &sumula[..]),
-        (clubs(2), (ClubId(1), ClubId(3)), &sumula[..]),
-        (clubs(3), mandos, &sumula[..]),
-        (vec![ClubId(1), ClubId(1)], mandos, &sumula[..]),
-        (clubs(2), mandos, &fora[..]),
+    for (ids, mandos, sumula, motivo) in [
+        (clubs(2), mandos, &sumula[..], "partida ja registrada"),
+        (
+            clubs(2),
+            (ClubId(1), ClubId(1)),
+            &sumula[..],
+            // contra si mesmo divide o ramo (e o motivo) de clube fora da fase
+            "partida com clube fora da fase",
+        ),
+        (
+            clubs(2),
+            (ClubId(1), ClubId(3)),
+            &sumula[..],
+            "partida com clube fora da fase",
+        ),
+        (
+            clubs(3),
+            mandos,
+            &sumula[..],
+            "numero de clubes difere das vagas da entrada",
+        ),
+        (
+            vec![ClubId(1), ClubId(1)],
+            mandos,
+            &sumula[..],
+            "clube repetido",
+        ),
+        (
+            clubs(2),
+            mandos,
+            &fora[..],
+            "atuacao de clube fora da partida",
+        ),
     ] {
-        assert!(rec.registrar(&d, &ids, mandos, &resultado, sumula).is_err());
+        assert_eq!(
+            rec.registrar(&d, &ids, mandos, &resultado, sumula),
+            Err(CoreError::InvalidCompetition { motivo })
+        );
     }
     assert_eq!(rec, antes);
     Ok(())

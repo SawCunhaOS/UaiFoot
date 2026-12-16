@@ -362,7 +362,9 @@ mod tests {
                 Err(EngineError::NotFound(_))
             ));
         }
-        assert!(serialize_player(Some(&session), u32::MAX).is_err());
+        assert!(
+            matches!(serialize_player(Some(&session), u32::MAX), Err(e) if e.to_string().contains("jogador nao encontrado"))
+        );
         Ok(())
     }
 }

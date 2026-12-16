@@ -135,13 +135,23 @@ fn recusa_chave_sem_pares() -> R {
     }
     // o cruzamento fixo so existe numa potencia de 2
     let d = def(6, DrawConstraint::Seeded, LegMode::Single, HomeRule::Draw);
-    assert!(sortear_chave(&d, &clubs(6), 1, FASE, data).is_err());
+    assert!(matches!(
+        sortear_chave(&d, &clubs(6), 1, FASE, data),
+        Err(crate::CoreError::InvalidBracket {
+            motivo: "a chave precisa de um numero par de clubes, como a fase pede"
+        })
+    ));
     // um playoff de uma rodada aceita qualquer numero par
     let d = def(6, DrawConstraint::Open, LegMode::Single, HomeRule::Draw);
     assert_eq!(sortear_chave(&d, &clubs(6), 1, FASE, data)?.len(), 3);
     let d = def(2, DrawConstraint::Open, LegMode::Single, HomeRule::Draw);
     let repetido = [ClubId(1), ClubId(1)];
-    assert!(sortear_chave(&d, &repetido, 1, FASE, data).is_err());
+    assert!(matches!(
+        sortear_chave(&d, &repetido, 1, FASE, data),
+        Err(crate::CoreError::InvalidBracket {
+            motivo: "clube repetido"
+        })
+    ));
     Ok(())
 }
 

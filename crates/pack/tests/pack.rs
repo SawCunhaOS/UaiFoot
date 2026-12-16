@@ -674,15 +674,33 @@ fn archive_rejects_corruption_and_excess_size() -> TestResult {
     // todo truncamento e todo byte trocado no primeiro cabecalho: erro, nunca panico
     let small = archive::write(&[("a".to_owned(), vec![1; 10])].into())?;
     for end in 0..small.len() {
-        assert!(archive::read(&small[..end], limit).is_err(), "{end}");
+        assert!(
+            matches!(
+                archive::read(&small[..end], limit),
+                Err(uaifoot_pack::PackError::Archive { .. })
+            ),
+            "{end}"
+        );
     }
     // o byte 155 e o terminador do checksum, que o formato nao cobre
     for at in (0..512).filter(|&at| at != 155) {
         let mut bad = small.clone();
         bad[at] ^= 0xff;
-        assert!(archive::read(&bad, limit).is_err(), "{at}");
+        assert!(
+            matches!(
+                archive::read(&bad, limit),
+                Err(uaifoot_pack::PackError::Archive { .. })
+            ),
+            "{at}"
+        );
     }
-    assert!(load_bytes(b"nao e um tar").is_err());
+    assert!(matches!(
+        load_bytes(b"nao e um tar"),
+        Err(uaifoot_pack::PackError::Archive {
+            motivo: "arquivo truncado",
+            ..
+        })
+    ));
     Ok(())
 }
 

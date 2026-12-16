@@ -76,7 +76,12 @@ fn closed_window_only_allows_free_agents_and_pre_contracts() -> Result<(), CoreE
         .ok_or(CoreError::InvalidRange)?;
     w.data = Date::new(2027, 5, 10)?;
     assert!(!ofertas::janela_aberta(&w, w.data));
-    assert!(ofertas::validar_contratacao(&w, outro, alvo, false).is_err());
+    assert!(matches!(
+        ofertas::validar_contratacao(&w, outro, alvo, false),
+        Err(crate::CoreError::AcaoInvalida {
+            motivo: "janela fechada: só atletas sem contrato"
+        })
+    ));
     assert!(ofertas::validar_contratacao(&w, outro, alvo, true).is_ok());
     w.data = Date::new(2027, 7, 1)?;
     assert!(ofertas::janela_aberta(&w, w.data));

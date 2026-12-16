@@ -191,7 +191,15 @@ fn view_survives_an_unknown_scorer() -> TestResult {
         (primeiro.nome.as_str(), primeiro.nome_clube.as_str()),
         ("#999999", "#999")
     );
-    assert!(league_table_view(&state, FaseId { fase: 1, ..FASE }).is_err());
+    assert!(matches!(
+        league_table_view(&state, FaseId { fase: 1, ..FASE }),
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_core::CoreError::NotFound {
+                kind: "Fase",
+                id: 1
+            }
+        ))
+    ));
     Ok(())
 }
 
@@ -220,48 +228,78 @@ fn apply_refuses_incoherent_league_commands() -> TestResult {
         }
     };
     let (a, b) = (played.mandante, played.visitante);
-    for command in [
-        create(a, a, None),
-        create(a, ClubId(999), None),
-        create(ClubId(999), b, None),
-        create(a, b, Some(FaseId { fase: 7, ..FASE })),
-        // ja aberta nesta temporada
-        Command::AbrirFase {
-            fase: FASE,
-            temporada: 2026,
-            clubes: world.ligas[&FASE].clubes.clone(),
-            grupos: Vec::new(),
-        },
-        // clubes de menos
-        Command::AbrirFase {
-            fase: FASE,
-            temporada: 2027,
-            clubes: vec![a, b],
-            grupos: Vec::new(),
-        },
-        // registro sem jogo
-        Command::RegistrarJogoLiga {
-            fase: FASE,
-            partida: id,
-            jogo: LeagueRecord::default(),
-        },
-        // o mesmo jogo duas vezes
-        Command::RegistrarJogoLiga {
-            fase: FASE,
-            partida: id,
-            jogo: LeagueRecord {
-                partidas: world.ligas[&FASE]
-                    .registro
-                    .partidas
-                    .iter()
-                    .filter(|p| (p.mandante, p.visitante) == (a, b))
-                    .copied()
-                    .collect(),
-                gols: BTreeMap::new(),
+    let invalida = |motivo| CoreError::InvalidCompetition { motivo };
+    let sem_clube = CoreError::NotFound {
+        kind: "ClubId",
+        id: 999,
+    };
+    for (command, erro) in [
+        (
+            create(a, a, None),
+            invalida("o clube nao joga contra si mesmo"),
+        ),
+        (create(a, ClubId(999), None), sem_clube.clone()),
+        (create(ClubId(999), b, None), sem_clube),
+        (
+            create(a, b, Some(FaseId { fase: 7, ..FASE })),
+            CoreError::NotFound {
+                kind: "Fase",
+                id: 7,
             },
-        },
+        ),
+        // ja aberta nesta temporada
+        (
+            Command::AbrirFase {
+                fase: FASE,
+                temporada: 2026,
+                clubes: world.ligas[&FASE].clubes.clone(),
+                grupos: Vec::new(),
+            },
+            invalida("fase ja aberta nesta temporada"),
+        ),
+        // clubes de menos
+        (
+            Command::AbrirFase {
+                fase: FASE,
+                temporada: 2027,
+                clubes: vec![a, b],
+                grupos: Vec::new(),
+            },
+            invalida("numero de clubes difere das vagas da entrada"),
+        ),
+        // registro sem jogo
+        (
+            Command::RegistrarJogoLiga {
+                fase: FASE,
+                partida: id,
+                jogo: LeagueRecord::default(),
+            },
+            invalida("registro nao corresponde a partida da fase"),
+        ),
+        // o mesmo jogo duas vezes
+        (
+            Command::RegistrarJogoLiga {
+                fase: FASE,
+                partida: id,
+                jogo: LeagueRecord {
+                    partidas: world.ligas[&FASE]
+                        .registro
+                        .partidas
+                        .iter()
+                        .filter(|p| (p.mandante, p.visitante) == (a, b))
+                        .copied()
+                        .collect(),
+                    gols: BTreeMap::new(),
+                },
+            },
+            invalida("partida ja registrada"),
+        ),
     ] {
-        assert!(apply(&mut world, command.clone()).is_err(), "{command:?}");
+        assert_eq!(
+            apply(&mut world, command.clone()).err(),
+            Some(erro),
+            "{command:?}"
+        );
         assert_eq!(world, before, "{command:?}");
     }
     // cada recusa abaixo so pode vir da checagem visada: o resto confere

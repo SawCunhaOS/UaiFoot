@@ -400,7 +400,12 @@ fn calendar_view_marks_matches_conditional_dates_and_fifa_windows() -> TestResul
         format!("2026-{:02}-{:02}", datas[0].month(), datas[0].day())
     );
 
-    assert!(calendar_view(Some(&state), mes(2026, 13, CalendarScope::MyClub)).is_err());
+    assert!(matches!(
+        calendar_view(Some(&state), mes(2026, 13, CalendarScope::MyClub)),
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_core::CoreError::InvalidDate { month: 13, .. }
+        ))
+    ));
     assert!(
         calendar_view(None, CalendarRequest::default())?
             .days

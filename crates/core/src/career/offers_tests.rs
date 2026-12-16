@@ -1411,7 +1411,12 @@ fn curso_de_licenca_pago_pelo_tecnico_sobe_a_licenca() -> TestResult {
     let curso = w.patrimonio.curso.ok_or(CoreError::InvalidRange)?;
     assert_eq!(curso.destino, Licenca::A);
     // curso em andamento: outro e recusado
-    assert!(apply(&mut w, Command::Enqueue(UserCommand::InscreverCurso)).is_err());
+    assert!(matches!(
+        apply(&mut w, Command::Enqueue(UserCommand::InscreverCurso)),
+        Err(crate::CoreError::AcaoInvalida {
+            motivo: "curso ja em andamento"
+        })
+    ));
 
     w.data = curso.conclusao;
     for c in crate::comandos_patrimonio(&w)? {

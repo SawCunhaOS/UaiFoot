@@ -134,19 +134,50 @@ fn session_live_match_pre_match_stops_before_match_day() -> TestResult {
     let time = &estado(&s)?.times[lado];
     let sai = time.jogadores.last().ok_or("sem titular")?.id;
     let entra = time.banco.first().ok_or("sem banco")?.id;
-    assert!(ao_vivo(&mut s, ComandoAoVivo::Substituir { sai, entra }).is_err());
-    assert!(ao_vivo(&mut s, ComandoAoVivo::Postura(Posture::Ofensiva)).is_err());
+    assert!(matches!(
+        ao_vivo(&mut s, ComandoAoVivo::Substituir { sai, entra }),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "a bola ainda nao rolou"
+            }
+        ))
+    ));
+    assert!(matches!(
+        ao_vivo(&mut s, ComandoAoVivo::Postura(Posture::Ofensiva)),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "a bola ainda nao rolou"
+            }
+        ))
+    ));
     let tatica = ComandoAoVivo::Tatica {
         formacao: FormationId("4-4-2".to_owned()),
         estilos: Vec::new(),
     };
-    assert!(ao_vivo(&mut s, tatica).is_err());
+    assert!(matches!(
+        ao_vivo(&mut s, tatica),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "a bola ainda nao rolou"
+            }
+        ))
+    ));
     assert_eq!(
         (s.content_hash()?, s.replay_entries().len()),
         (hash, entradas)
     );
     let bytes = uaifoot_save::encode(&SaveFile::new(s.sim_state().clone(), "teste")?)?;
-    assert!(load(&bytes).is_err(), "save com o dia aberto");
+    assert!(
+        matches!(
+            load(&bytes),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::AcaoInvalida {
+                    motivo: "mundo com partida aberta"
+                }
+            ))
+        ),
+        "save com o dia aberto"
+    );
     s.pular_partida()?;
     let solto = ao_vivo(&mut s, ComandoAoVivo::Postura(Posture::Ofensiva));
     assert!(matches!(solto, Err(EngineError::NoOpenMatch)));
@@ -185,12 +216,49 @@ fn session_live_match_steps_equal_jumping_and_the_unwatched_day() -> TestResult 
 fn session_live_match_interventions_apply_now_and_replay() -> TestResult {
     let (mut s, _) = em_pre_jogo(42)?;
     let fala = ComandoAoVivo::Prelecao(Prelecao::Elogiar);
-    assert!(ao_vivo(&mut s, fala.clone()).is_err(), "fora do intervalo");
+    assert!(
+        matches!(
+            ao_vivo(&mut s, fala.clone()),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::AcaoInvalida {
+                    motivo: "a bola ainda nao rolou"
+                }
+            ))
+        ),
+        "antes do apito"
+    );
     let solto = ComandoAoVivo::SeguirNoSacrificio {
         jogador: uaifoot_core::PlayerId(0),
     };
-    assert!(ao_vivo(&mut s, solto).is_err(), "sem lesao pendente");
+    assert!(
+        matches!(
+            ao_vivo(&mut s, solto.clone()),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::AcaoInvalida {
+                    motivo: "a bola ainda nao rolou"
+                }
+            ))
+        ),
+        "antes do apito"
+    );
     s.match_step(MatchStepUntil::Minutes(10))?;
+    // com a bola rolando, cada recusa tem o motivo proprio
+    assert!(matches!(
+        ao_vivo(&mut s, fala.clone()),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "prelecao so no intervalo"
+            }
+        ))
+    ));
+    assert!(matches!(
+        ao_vivo(&mut s, solto),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "nao ha lesao pendente"
+            }
+        ))
+    ));
     let lado = estado(&s)?.usuario.as_ref().ok_or("sem usuario")?.lado;
     let time = &estado(&s)?.times[lado];
     let sai = time.jogadores.last().ok_or("sem titular")?.id;
@@ -210,7 +278,14 @@ fn session_live_match_interventions_apply_now_and_replay() -> TestResult {
         sai: entra,
         entra: sai,
     };
-    assert!(ao_vivo(&mut s, volta).is_err());
+    assert!(matches!(
+        ao_vivo(&mut s, volta),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::IllegalSubstitution {
+                motivo: "quem entra nao esta disponivel no banco"
+            }
+        ))
+    ));
     assert_eq!(s.replay_entries().len(), entradas);
     let ataque = estado(&s)?.times[lado].ataque;
     ao_vivo(&mut s, ComandoAoVivo::Postura(Posture::Ofensiva))?;
@@ -234,15 +309,39 @@ fn session_live_match_interventions_apply_now_and_replay() -> TestResult {
         formacao: FormationId("4-4-2".to_owned()),
         estilos: vec![PlayStyle::ToqueCurto, PlayStyle::BolaLonga],
     };
-    assert!(ao_vivo(&mut s, contraditorios).is_err());
+    assert!(matches!(
+        ao_vivo(&mut s, contraditorios),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "estilos repetidos ou contraditorios"
+            }
+        ))
+    ));
     let sem_formacao = ComandoAoVivo::Tatica {
         formacao: FormationId("nao-existe".to_owned()),
         estilos: Vec::new(),
     };
-    assert!(ao_vivo(&mut s, sem_formacao).is_err());
+    assert!(matches!(
+        ao_vivo(&mut s, sem_formacao),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "formacao desconhecida"
+            }
+        ))
+    ));
     ate_o_intervalo(&mut s)?;
     ao_vivo(&mut s, fala.clone())?;
-    assert!(ao_vivo(&mut s, fala).is_err(), "so uma prelecao");
+    assert!(
+        matches!(
+            ao_vivo(&mut s, fala),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::AcaoInvalida {
+                    motivo: "a prelecao ja foi feita"
+                }
+            ))
+        ),
+        "so uma prelecao"
+    );
     let dia = s.dia_aberto().ok_or("sem dia")?;
     let jogo = dia.jogos.iter().find(|j| j.partida == dia.partida);
     let reacoes: Vec<Reacao> = jogo
@@ -296,12 +395,29 @@ fn session_live_match_injury_pauses_and_takes_the_answer() -> TestResult {
     // nada andou: o lesionado ainda esta inteiro no estado
     let lado = estado(&s)?.usuario.as_ref().ok_or("sem usuario")?.lado;
     let outro = ComandoAoVivo::Postura(Posture::Defensiva);
-    assert!(ao_vivo(&mut s, outro.clone()).is_err());
+    assert!(matches!(
+        ao_vivo(&mut s, outro.clone()),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "ha uma lesao pendente: responda a ela"
+            }
+        ))
+    ));
     ao_vivo(
         &mut s,
         ComandoAoVivo::SeguirNoSacrificio { jogador: lesionado },
     )?;
-    assert!(ao_vivo(&mut s, outro).is_err(), "minuto por rodar");
+    assert!(
+        matches!(
+            ao_vivo(&mut s, outro),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::AcaoInvalida {
+                    motivo: "avance o minuto antes de nova intervencao"
+                }
+            ))
+        ),
+        "minuto por rodar"
+    );
     s.match_step(MatchStepUntil::Minutes(1))?;
     assert_eq!(s.dia_aberto().ok_or("sem dia")?.passos, passos + 1);
     let no_sacrificio = estado(&s)?.times[lado]
@@ -344,7 +460,14 @@ fn session_live_match_injury_substitution_comes_on_and_replays() -> TestResult {
         sai: lesionado,
         entra: lesionado,
     };
-    assert!(ao_vivo(&mut s, invalida).is_err());
+    assert!(matches!(
+        ao_vivo(&mut s, invalida),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::IllegalSubstitution {
+                motivo: "quem entra nao esta disponivel no banco"
+            }
+        ))
+    ));
     assert_eq!(s.replay_entries().len(), entradas);
     ao_vivo(
         &mut s,
@@ -984,7 +1107,14 @@ fn match_live_view_refuses_a_command_on_another_match() -> TestResult {
     let sai = time.jogadores.first().ok_or("sem titular")?.id;
     let entra = time.banco.first().ok_or("sem banco")?.id;
     let antes = s.content_hash()?;
-    assert!(ao_vivo(&mut s, ComandoAoVivo::Substituir { sai, entra }).is_err());
+    assert!(matches!(
+        ao_vivo(&mut s, ComandoAoVivo::Substituir { sai, entra }),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::IllegalSubstitution {
+                motivo: "quem sai nao esta em campo"
+            }
+        ))
+    ));
     assert_eq!(s.content_hash()?, antes);
     Ok(())
 }

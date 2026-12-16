@@ -124,7 +124,13 @@ fn keeps_two_full_seasons_and_summarizes_the_older_ones() -> R {
     // o resumo e o apurado no encerramento
     assert_eq!(historico.archived_seasons[&2027], completa_2027.summary);
     // so as partidas de 2027 foram podadas, e nada aponta para elas
-    assert!(w.partidas.get(finais[0]).is_err());
+    assert!(matches!(
+        w.partidas.get(finais[0]),
+        Err(crate::CoreError::NotFound {
+            kind: "MatchId",
+            ..
+        })
+    ));
     assert!(w.partidas.get(finais[1]).is_ok() && w.partidas.get(finais[2]).is_ok());
     assert!(w.chaves.values().all(|c| c.temporada > 2027));
 
@@ -241,21 +247,32 @@ fn apply_refuses_to_compact_or_archive_out_of_turn() -> R {
     temporada(&mut w)?;
     let em_curso = encerrar_temporada(&w, 7, 2027)?;
     let antes = w.clone();
-    assert!(
+    assert!(matches!(
         apply(
             &mut w,
             Command::ArquivarTemporada(Box::new(em_curso.clone()))
-        )
-        .is_err()
-    );
+        ),
+        Err(crate::CoreError::InvalidCompetition {
+            motivo: "temporada em curso ou ja arquivada"
+        })
+    ));
     assert_eq!(w, antes);
     virar(&mut w)?;
     let antes = w.clone();
-    for command in [
-        Command::ArquivarTemporada(Box::new(em_curso)),
-        Command::CompactarTemporada { temporada: 2027 },
+    for (command, motivo) in [
+        (
+            Command::ArquivarTemporada(Box::new(em_curso)),
+            "temporada em curso ou ja arquivada",
+        ),
+        (
+            Command::CompactarTemporada { temporada: 2027 },
+            "temporada ainda dentro da retencao",
+        ),
     ] {
-        assert!(apply(&mut w, command).is_err());
+        assert!(matches!(
+            apply(&mut w, command),
+            Err(crate::CoreError::InvalidCompetition { motivo: m }) if m == motivo
+        ));
     }
     assert_eq!(w, antes);
     assert!(plan_compaction(&w.historico, 2028).is_empty());

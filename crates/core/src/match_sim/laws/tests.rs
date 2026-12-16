@@ -199,7 +199,10 @@ fn five_substitutions_in_three_stoppages_with_a_free_interval() -> TestResult {
         (state.times[0].trocas_feitas, state.times[0].paradas_usadas),
         (4, 3)
     );
-    assert!(trocar(&mut state).is_err());
+    assert!(matches!(
+        trocar(&mut state),
+        Err(crate::CoreError::SubLimitReached)
+    ));
     // o intervalo nao gasta parada
     state.fase = MatchPhase::Intervalo;
     trocar(&mut state)?;
@@ -220,7 +223,10 @@ fn five_substitutions_in_three_stoppages_with_a_free_interval() -> TestResult {
     // com a parada do intervalo contando, as Leis valem
     state.times[0].trocas_feitas = 0;
     state.leis.substituicoes.intervalo_conta_parada = true;
-    assert!(trocar(&mut state).is_err());
+    assert!(matches!(
+        trocar(&mut state),
+        Err(crate::CoreError::SubLimitReached)
+    ));
 
     let limites = [
         LimiteTrocas::Oficial,
@@ -269,10 +275,22 @@ fn nobody_returns_and_only_registered_players_enter() -> TestResult {
     let suspenso = input.mandante.reservas[1];
     let mut com_suspenso = world.clone();
     com_suspenso.jogadores.get_mut(suspenso)?.estado.suspensao = 1;
-    assert!(MatchState::new(&com_suspenso, &input, 1).is_err());
+    assert!(matches!(
+        MatchState::new(&com_suspenso, &input, 1),
+        Err(crate::CoreError::InvalidLineup {
+            motivo: "jogador lesionado ou suspenso",
+            ..
+        })
+    ));
     let mut lesionado = world.clone();
     lesionado.jogadores.get_mut(suspenso)?.estado.lesao = 1;
-    assert!(MatchState::new(&lesionado, &input, 1).is_err());
+    assert!(matches!(
+        MatchState::new(&lesionado, &input, 1),
+        Err(crate::CoreError::InvalidLineup {
+            motivo: "jogador lesionado ou suspenso",
+            ..
+        })
+    ));
 
     let mut state = MatchState::new(&world, &input, 1)?;
     let (sai, entra) = (titular(&state, 6), reserva(&state, 1));
@@ -289,10 +307,20 @@ fn nobody_returns_and_only_registered_players_enter() -> TestResult {
             Err(CoreError::IllegalSubstitution { .. })
         ));
     }
-    assert!(state.substituir(&world, 1, 2, outro, outro).is_err());
+    assert!(matches!(
+        state.substituir(&world, 1, 2, outro, outro),
+        Err(crate::CoreError::IllegalSubstitution {
+            motivo: "lado inexistente"
+        })
+    ));
     state.fase = MatchPhase::Encerrada;
     let banco = reserva(&state, 0);
-    assert!(state.substituir(&world, 1, 0, outro, banco).is_err());
+    assert!(matches!(
+        state.substituir(&world, 1, 0, outro, banco),
+        Err(crate::CoreError::IllegalSubstitution {
+            motivo: "a partida acabou"
+        })
+    ));
     Ok(())
 }
 

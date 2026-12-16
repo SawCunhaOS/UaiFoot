@@ -299,7 +299,12 @@ mod tests {
         let sheet = club_sheet_view(world, first.id)?;
         assert_eq!(sheet.row.id, first.id);
         assert!(!sheet.squad.professionals.is_empty());
-        assert!(club_sheet_view(world, ClubId(u32::MAX)).is_err());
+        assert!(matches!(
+            club_sheet_view(world, ClubId(u32::MAX)),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::NotFound { kind: "ClubId", .. }
+            ))
+        ));
         let hits = search_view(world, &first.name, 0, 20);
         assert!(hits.iter().any(|h| *h
             == SearchHit::Club {

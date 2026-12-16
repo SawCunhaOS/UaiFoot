@@ -442,7 +442,14 @@ mod tests {
         let numerar = |s: &mut crate::GameSession, player_id, numero| {
             apply_user_command_dto(s, UserCommandDto::DefinirNumero { player_id, numero })
         };
-        assert!(numerar(&mut session, 0, 10).is_err());
+        assert!(matches!(
+            numerar(&mut session, 0, 10),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::AcaoInvalida {
+                    motivo: "sem clube"
+                }
+            ))
+        ));
 
         let (pack, _) = crate::build_pack(&crate::tests::sample_files()?)?;
         let mut session = new_game_from_request(
@@ -480,7 +487,22 @@ mod tests {
         let antes = session.sim_state().clone();
         let rival = antes.world.clubes.get(ClubId(clube.0 + 1))?.profissionais[0].0;
         for (id, numero) in [(a, 0), (a, 100), (rival, 5)] {
-            assert!(numerar(&mut session, id, numero).is_err());
+            let r = numerar(&mut session, id, numero);
+            // fora de 1..=99 e numero invalido; o atleta de outro clube, inelegivel
+            assert!(
+                matches!(
+                    r,
+                    Err(crate::EngineError::Core(
+                        uaifoot_core::CoreError::InvalidShirtNumber { numero: n }
+                    )) if n == numero
+                ) || matches!(
+                    r,
+                    Err(crate::EngineError::Core(
+                        uaifoot_core::CoreError::PlayerIneligible { jogador }
+                    )) if jogador == rival
+                ),
+                "{id} {numero}"
+            );
         }
         assert_eq!(session.sim_state(), &antes);
         session.advance()?;

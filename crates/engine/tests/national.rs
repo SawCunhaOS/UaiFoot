@@ -429,7 +429,15 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
             assert!(!c.clubes.is_empty(), "{nome}");
         }
     }
-    assert!(season_history_view(state, 2030).is_err());
+    assert!(matches!(
+        season_history_view(state, 2030),
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_core::CoreError::NotFound {
+                kind: "Temporada",
+                id: 2030
+            }
+        ))
+    ));
     Ok(())
 }
 

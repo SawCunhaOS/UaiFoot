@@ -116,7 +116,12 @@ fn a_work_costs_cash_closes_seats_and_then_adds_them() -> Result<(), CoreError> 
     );
     assert!(e.disponiveis(&r)[0] < e.lugares[0]);
     // a mesma obra não começa de novo
-    assert!(pode_obra(&w, ClubId(0), tipo).is_err());
+    assert!(matches!(
+        pode_obra(&w, ClubId(0), tipo),
+        Err(crate::CoreError::AcaoInvalida {
+            motivo: "obra em andamento ou já no máximo"
+        })
+    ));
     assert!(obras_prontas(&w).is_empty());
     w.data = e.obras[0].fim;
     assert_eq!(obras_prontas(&w), vec![(ClubId(0), tipo)]);
@@ -132,7 +137,12 @@ fn a_work_costs_cash_closes_seats_and_then_adds_them() -> Result<(), CoreError> 
     assert_eq!(e.ct, 1);
     assert!(custo_obra(&r, &e, TipoObra::Ct) > antes);
     // sem caixa, não começa
-    assert!(pode_obra(&w, ClubId(0), TipoObra::Cobertura).is_err());
+    assert!(matches!(
+        pode_obra(&w, ClubId(0), TipoObra::Cobertura),
+        Err(crate::CoreError::AcaoInvalida {
+            motivo: "caixa insuficiente para a obra"
+        })
+    ));
     Ok(())
 }
 

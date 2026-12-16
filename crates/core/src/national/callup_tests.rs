@@ -379,13 +379,13 @@ fn a_convocacao_exige_a_selecao_e_o_prazo_aberto() -> TestResult {
         Command::Enqueue(UserCommand::Convocar(lista_de_fora())),
     )?;
     // uma so por prazo
-    assert!(
+    assert!(matches!(
         apply(
             &mut w,
             Command::Enqueue(UserCommand::Convocar(lista_de_fora()))
-        )
-        .is_err()
-    );
+        ),
+        Err(crate::CoreError::InboxRespostaInvalida { .. })
+    ));
     // sem a selecao, nada a convocar
     w.contratos.get_mut(ContractId(9))?.end_date = w.data;
     assert!(comandos_de_convocacao(&w).is_empty());

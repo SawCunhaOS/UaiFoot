@@ -415,14 +415,17 @@ mod tests {
         let date =
             |days: i32| Date::deserialize(IntoDeserializer::<DeError>::into_deserializer(days));
         assert_eq!(date(0).ok(), Date::new(1970, 1, 1).ok());
-        assert!(date(i32::MAX).is_err());
+        assert!(matches!(date(i32::MAX), Err(e) if e.to_string().contains("data fora da faixa")));
         let slug = |s: &str| Slug::deserialize(IntoDeserializer::<DeError>::into_deserializer(s));
         assert_eq!(
             slug("jog-fonte-007").as_ref().map(Slug::as_str).ok(),
             Some("jog-fonte-007")
         );
         for bad in ["", "Galo", "a b", "../a", "a/b", "jo\u{e3}o"] {
-            assert!(slug(bad).is_err(), "{bad:?}");
+            assert!(
+                matches!(slug(bad), Err(e) if e.to_string().contains("slug invalido")),
+                "{bad:?}"
+            );
         }
     }
 
@@ -466,7 +469,13 @@ mod tests {
         let b = table.intern("Bia")?;
         assert_eq!((a, b, table.intern("Ana")?), (NameId(0), NameId(1), a));
         assert_eq!((table.len(), table.get(b)?), (2, "Bia"));
-        assert!(table.get(NameId(2)).is_err());
+        assert!(matches!(
+            table.get(NameId(2)),
+            Err(crate::CoreError::NotFound {
+                kind: "NameId",
+                id: 2
+            })
+        ));
 
         let list: Vec<String> = table.clone().into();
         let mut loaded =
@@ -491,7 +500,10 @@ mod tests {
         // mapa de 2 entradas: (id, valor)
         let load = |bytes: &[u8]| postcard::from_bytes::<Arena<PlayerId, u8>>(bytes);
         assert!(load(&[2, 1, 10, 2, 20]).is_ok());
-        assert!(load(&[2, 1, 10, 1, 20]).is_err());
+        assert!(matches!(
+            load(&[2, 1, 10, 1, 20]),
+            Err(postcard::Error::SerdeDeCustom)
+        ));
     }
 
     #[test]

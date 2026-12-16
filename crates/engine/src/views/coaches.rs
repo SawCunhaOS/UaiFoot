@@ -197,7 +197,15 @@ mod tests {
         assert_eq!(v.nome, w.nomes.get(w.tecnicos.get(k.tecnico)?.nome)?);
         assert_eq!(v.clube.map(|c| c.0), Some(club));
         assert!(v.selecao.is_none());
-        assert!(coach_sheet_view(w, CoachId(u32::MAX)).is_err());
+        assert!(matches!(
+            coach_sheet_view(w, CoachId(u32::MAX)),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::NotFound {
+                    kind: "CoachId",
+                    ..
+                }
+            ))
+        ));
         Ok(())
     }
 }

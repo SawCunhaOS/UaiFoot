@@ -692,11 +692,12 @@ fn fr58_the_user_picks_the_next_taker_among_who_has_not_kicked() -> TestResult {
     let (world, input) = mata_mata(TiebreakMode::PenaltiesOnly)?;
     let mut state = MatchState::new(&world, &input, 5)?;
     assert!(state.proximos_cobradores(&world, 0).is_empty());
-    assert!(
-        state
-            .escolher_batedor(&world, 5, 0, input.mandante.titulares[0].1)
-            .is_err()
-    );
+    assert!(matches!(
+        state.escolher_batedor(&world, 5, 0, input.mandante.titulares[0].1),
+        Err(crate::CoreError::AcaoInvalida {
+            motivo: "fora da disputa de penaltis"
+        })
+    ));
     state.fase = MatchPhase::PenaltyShootout;
     let fila = state.proximos_cobradores(&world, 0);
     assert_eq!(fila.len(), 11);
@@ -715,6 +716,11 @@ fn fr58_the_user_picks_the_next_taker_among_who_has_not_kicked() -> TestResult {
         .ok_or(CoreError::InvalidRange)?;
     assert_eq!(casa.0.taker, ultimo);
     assert!(!state.proximos_cobradores(&world, 0).contains(&ultimo));
-    assert!(state.escolher_batedor(&world, 5, 0, ultimo).is_err());
+    assert!(matches!(
+        state.escolher_batedor(&world, 5, 0, ultimo),
+        Err(crate::CoreError::AcaoInvalida {
+            motivo: "o jogador ja bateu ou nao esta em campo"
+        })
+    ));
     Ok(())
 }

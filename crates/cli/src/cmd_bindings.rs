@@ -162,7 +162,7 @@ mod tests {
             out: target.clone(),
             check: true,
         });
-        assert!(missing_res.is_err());
+        assert!(matches!(missing_res, Err(e) if e.to_string().contains("ausente ou ilegivel")));
 
         // Geracao escreve o arquivo e --check passa
         run(BindingsArgs {
@@ -188,7 +188,7 @@ mod tests {
             out: target.clone(),
             check: true,
         });
-        assert!(drift_res.is_err());
+        assert!(matches!(drift_res, Err(e) if e.to_string().contains("desatualizado")));
 
         let _ = fs::remove_dir_all(&base);
         Ok(())

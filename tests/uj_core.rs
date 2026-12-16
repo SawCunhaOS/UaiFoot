@@ -268,7 +268,12 @@ fn resposta_valida_libera_e_invalida_nao_muda_nada() -> TestResult {
         opcao: InboxOptionId(1),
         negociacao: None,
     });
-    assert!(erro.is_err());
+    assert!(matches!(
+        erro,
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_engine::CoreError::InboxRespostaInvalida { .. }
+        ))
+    ));
     Ok(())
 }
 
@@ -465,10 +470,14 @@ fn modo_livre_assume_qualquer_clube_no_dia_zero() -> TestResult {
     );
     // no modo carreira o comando nunca entra
     let mut c = criar(ficha())?;
-    assert!(
-        c.send(UserCommand::EscolherClube { clube: ClubId(2) })
-            .is_err()
-    );
+    assert!(matches!(
+        c.send(UserCommand::EscolherClube { clube: ClubId(2) }),
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_engine::CoreError::EscolhaClubeInvalida {
+                motivo: "so no modo livre"
+            }
+        ))
+    ));
     Ok(())
 }
 
@@ -478,7 +487,15 @@ fn relatorio_de_temporada_vazio_antes_da_virada_e_erro_so_para_tecnico_invalido(
     let world = &sessao.sim_state().world;
     let coach = world.tecnico_do_usuario().ok_or("sem tecnico")?;
     assert_eq!(relatorio_temporada_view(world, coach)?, None);
-    assert!(relatorio_temporada_view(world, CoachId(9_999)).is_err());
+    assert!(matches!(
+        relatorio_temporada_view(world, CoachId(9_999)),
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_engine::CoreError::NotFound {
+                kind: "CoachId",
+                id: 9_999
+            }
+        ))
+    ));
     Ok(())
 }
 

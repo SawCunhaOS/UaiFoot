@@ -374,7 +374,12 @@ mod tests {
         ficha.licenca = Licenca::Pro;
         assert!(preview_ficha(&bytes, &ficha)? > c);
         ficha.idade = 5;
-        assert!(preview_ficha(&bytes, &ficha).is_err());
+        assert!(matches!(
+            preview_ficha(&bytes, &ficha),
+            Err(crate::EngineError::Core(uaifoot_core::CoreError::Ficha(
+                uaifoot_core::FichaError::IdadeInvalida { idade: 5 }
+            )))
+        ));
         Ok(())
     }
 
@@ -425,8 +430,18 @@ mod tests {
             .map(|(_, c)| c.reputacao)
             .ok_or("sem tecnico")?;
         assert_eq!(coach, previa.reputacao);
-        assert!(preview_new_game(&bytes, &req(6)).is_err());
-        assert!(new_game_from_request(&bytes, &req(6)).is_err());
+        assert!(matches!(
+            preview_new_game(&bytes, &req(6)),
+            Err(crate::EngineError::Core(uaifoot_core::CoreError::Ficha(
+                uaifoot_core::FichaError::PontosInvalidos { soma: 31 }
+            )))
+        ));
+        assert!(matches!(
+            new_game_from_request(&bytes, &req(6)),
+            Err(crate::EngineError::Core(uaifoot_core::CoreError::Ficha(
+                uaifoot_core::FichaError::PontosInvalidos { soma: 31 }
+            )))
+        ));
         Ok(())
     }
 
@@ -471,13 +486,25 @@ mod tests {
             .iter()
             .find(|c| !c.var_disponivel)
             .ok_or("sem competicao sem VAR")?;
-        for id in ["nao-existe", sem_var.id.as_str()] {
+        for (id, conhecida) in [("nao-existe", false), (sem_var.id.as_str(), true)] {
             let mut r = req(5);
             r.options.as_mut().ok_or("sem options")?.var_por_competicao = vec![VarChoiceDto {
                 competicao_id: id.to_owned(),
                 ativo: true,
             }];
-            assert!(new_game_from_request(&bytes, &r).is_err(), "{id}");
+            // desconhecida: nao encontrada; conhecida sem VAR: indisponivel
+            let erro = new_game_from_request(&bytes, &r);
+            let esperado = match erro {
+                Err(crate::EngineError::Core(uaifoot_core::CoreError::NotFound {
+                    kind: "competicao",
+                    ..
+                })) => !conhecida,
+                Err(crate::EngineError::Core(
+                    uaifoot_core::CoreError::VarUnavailableForCompetition { .. },
+                )) => conhecida,
+                _ => false,
+            };
+            assert!(esperado, "{id}");
         }
         Ok(())
     }

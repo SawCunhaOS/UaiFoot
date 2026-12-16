@@ -55,13 +55,17 @@ fn the_user_sets_a_training_plan_and_sees_the_forecast() -> TestResult {
     let mut ruim = plano;
     ruim.individuais
         .insert(alheio, uaifoot_core::GrupoTreino::Fisico);
-    assert!(
+    assert!(matches!(
         s.send(UserCommand::Clube(PedidoClube::DefinirTreino {
             clube: v.clube,
             plano: Some(ruim),
-        }))
-        .is_err()
-    );
+        })),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "treino individual de atleta de outro clube"
+            }
+        ))
+    ));
     Ok(())
 }
 
@@ -87,7 +91,14 @@ fn a_junior_is_promoted_before_the_next_day() -> TestResult {
     let c = s.sim_state().world.clubes.get(clube)?;
     assert!(c.profissionais.contains(&junior) && !c.juniores.contains(&junior));
     // já é profissional: o pedido repetido é recusado na entrada
-    assert!(s.send(pedido(junior)).is_err());
+    assert!(matches!(
+        s.send(pedido(junior)),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "o atleta não é júnior do clube"
+            }
+        ))
+    ));
     Ok(())
 }
 
@@ -111,9 +122,23 @@ fn a_friendly_is_scheduled_played_off_the_table_and_cancellable() -> TestResult 
         })
     };
     // passado e repetido são recusados na entrada
-    assert!(s.send(marcar(s.sim_state().world.data)).is_err());
+    assert!(matches!(
+        s.send(marcar(s.sim_state().world.data)),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "data passada"
+            }
+        ))
+    ));
     s.send(marcar(data))?;
-    assert!(s.send(marcar(data)).is_err());
+    assert!(matches!(
+        s.send(marcar(data)),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "data ocupada por outro jogo"
+            }
+        ))
+    ));
     s.advance()?;
     let v = amistosos_view(&s.sim_state().world).ok_or("sem clube")?;
     let m = v
@@ -128,7 +153,13 @@ fn a_friendly_is_scheduled_played_off_the_table_and_cancellable() -> TestResult 
     }))?;
     s.advance()?;
     let w = &s.sim_state().world;
-    assert!(w.partidas.get(m.partida).is_err());
+    assert!(matches!(
+        w.partidas.get(m.partida),
+        Err(uaifoot_core::CoreError::NotFound {
+            kind: "MatchId",
+            ..
+        })
+    ));
     let v = amistosos_view(w).ok_or("sem clube")?;
     assert!(v.marcados.iter().all(|x| x.data != data));
     assert!(v.datas_livres.contains(&data));
@@ -172,13 +203,24 @@ fn a_bank_loan_enters_the_cash_and_is_paid_off() -> TestResult {
             valor,
         })
     };
-    assert!(s.send(pedir(acima)).is_err());
-    assert!(
+    assert!(matches!(
+        s.send(pedir(acima)),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "valor acima do teto do banco"
+            }
+        ))
+    ));
+    assert!(matches!(
         s.send(UserCommand::Clube(PedidoClube::QuitarEmprestimo {
             clube: v.clube
-        }))
-        .is_err()
-    );
+        })),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "sem empréstimo a quitar"
+            }
+        ))
+    ));
     let valor = Money(v.teto_emprestimo.0 / 2);
     s.send(pedir(valor))?;
     s.advance()?;
@@ -239,7 +281,15 @@ fn watching_a_player_toggles_at_once_and_survives_the_save() -> TestResult {
         .copied()
         .collect();
     assert_eq!(lista, [outro]);
-    assert!(s.send(alternar(uaifoot_core::PlayerId(u32::MAX))).is_err());
+    assert!(matches!(
+        s.send(alternar(uaifoot_core::PlayerId(u32::MAX))),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::NotFound {
+                kind: "PlayerId",
+                ..
+            }
+        ))
+    ));
     let de_volta = crate::load(&s.save()?)?;
     assert_eq!(de_volta.sim_state(), s.sim_state());
     Ok(())
@@ -283,7 +333,14 @@ fn my_club_prices_works_and_sponsors_end_to_end() -> TestResult {
     };
     let tipo = uaifoot_core::gestao::estadio::TipoObra::Gramado;
     assert!(caro.obras.iter().all(|o| o.bloqueio.is_some()));
-    assert!(s.send(obra(tipo)).is_err());
+    assert!(matches!(
+        s.send(obra(tipo)),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "caixa insuficiente para a obra"
+            }
+        ))
+    ));
     // com o empréstimo, a reforma do gramado cabe
     let teto = financas_view(&s.sim_state().world)
         .ok_or("sem finanças")?
@@ -331,7 +388,14 @@ fn fr60_a_friendly_knockout_tournament_runs_to_a_champion() -> TestResult {
     };
     s.send(UserCommand::Clube(pedido.clone()))?;
     // um so torneio por vez
-    assert!(s.send(UserCommand::Clube(pedido)).is_err());
+    assert!(matches!(
+        s.send(UserCommand::Clube(pedido)),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "torneio já pedido na fila"
+            }
+        ))
+    ));
     for _ in 0..40 {
         if let crate::AdvanceOutcome::PreMatch(_) = s.advance()? {
             s.pular_partida()?;

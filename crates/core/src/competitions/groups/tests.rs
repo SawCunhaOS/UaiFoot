@@ -136,13 +136,23 @@ fn noventa_e_seis_clubes_em_16_grupos_com_teto_de_3_por_uf() -> R {
     }
     // 49 clubes de uma UF nao cabem em 16 grupos de ate 3
     let c = candidatos(&[49, 47]);
-    assert!(formar_grupos(&def, &c, 7, FASE, data()?).is_err());
+    assert!(matches!(
+        formar_grupos(&def, &c, 7, FASE, data()?),
+        Err(crate::CoreError::InvalidCompetition {
+            motivo: "clubes demais de uma UF para o teto por grupo"
+        })
+    ));
     // com teto, todo clube precisa de UF
     let mut c = candidatos(&[4; 24]);
     if let Some(primeiro) = c.first_mut() {
         primeiro.estado = None;
     }
-    assert!(formar_grupos(&def, &c, 7, FASE, data()?).is_err());
+    assert!(matches!(
+        formar_grupos(&def, &c, 7, FASE, data()?),
+        Err(crate::CoreError::InvalidCompetition {
+            motivo: "clube sem UF numa fase com teto por estado"
+        })
+    ));
     Ok(())
 }
 
@@ -201,7 +211,10 @@ fn cruzamento_enfrenta_so_o_grupo_vizinho() -> R {
         }
     }
     let impar = grupos(12, 3, Turnos::Unico, Pairing::CrossGroup, None);
-    assert!(impar.validate().is_err());
+    assert!(matches!(
+        impar.validate(),
+        Err("o cruzamento precisa de um numero par de grupos")
+    ));
     Ok(())
 }
 
@@ -310,9 +323,19 @@ fn entradas_por_origem_esperam_o_fim_e_saltam_quem_ja_entrou() -> R {
     // o resultado de outra temporada nao serve
     assert_eq!(resolver_entrada(&w, 1, &def, &estadual, 2028)?, None);
     // ranking curto e origem fora do calendario sao erro, nao clube a menos
-    assert!(resolve(&w, &ranking(9, false)).is_err());
+    assert!(matches!(
+        resolve(&w, &ranking(9, false)),
+        Err(crate::CoreError::InvalidCompetition {
+            motivo: "a origem nao tem clubes para todas as vagas"
+        })
+    ));
     w.calendario.competicoes.clear();
-    assert!(resolve(&w, &origem(1, 2)).is_err());
+    assert!(matches!(
+        resolve(&w, &origem(1, 2)),
+        Err(crate::CoreError::InvalidCompetition {
+            motivo: "entrada sem competicao de origem no calendario"
+        })
+    ));
     Ok(())
 }
 
@@ -408,7 +431,12 @@ fn a_vaga_de_quem_ja_entrou_passa_ao_seguinte() -> R {
     assert_eq!(resolve(&w, &entrada)?, Some(ids(&[0, 1, 2, 3])));
     // sem clubes para repassar, e erro
     let entrada = EntrySource::Combined(vec![estadual(3), de("base", 0, 1, 2)]);
-    assert!(resolve(&w, &entrada).is_err());
+    assert!(matches!(
+        resolve(&w, &entrada),
+        Err(crate::CoreError::InvalidCompetition {
+            motivo: "a origem nao tem clubes para todas as vagas"
+        })
+    ));
     Ok(())
 }
 
@@ -600,6 +628,11 @@ fn fr59_potes_poem_um_de_cada_pote_em_cada_grupo() -> R {
         grupos_por_potes(&def, &ranking, 7, FASE, data()?)?,
         formados
     );
-    assert!(grupos_por_potes(&def, &ranking[..15], 7, FASE, data()?).is_err());
+    assert!(matches!(
+        grupos_por_potes(&def, &ranking[..15], 7, FASE, data()?),
+        Err(crate::CoreError::InvalidCompetition {
+            motivo: "clubes em numero diferente das vagas"
+        })
+    ));
     Ok(())
 }
