@@ -58,10 +58,9 @@ Workspace Cargo com um grafo de dependências fechado:
 | `uaifoot-save` | Formato de save e replay. |
 | `uaifoot-engine` | Fachada usada pelos hosts. |
 | `uaifoot-cli` | Linha de comando (`uaifoot`). |
-| `uaifoot-web` | Ponte WebAssembly. |
 | `data-builder` | Gerador de packs `.uaipack` (inclui importador da base do Brasfoot). |
 
-A interface planejada é React com TypeScript, no navegador e em um app desktop com Tauri.
+A interface é o jogo em Bevy (`game/`, workspace próprio), no desktop e no navegador (wasm no GitHub Pages).
 
 ### Determinismo
 
@@ -82,7 +81,7 @@ Andamento: o épico 1 (mundo reproduzível pela seed) está concluído, e o épi
 O jeito mais simples é rodar o script, que mostra uma linha por portão e só os erros quando algo falha:
 
 ```bash
-./scripts/gates.sh              # fmt, clippy e testes do workspace (sem uaifoot-web) e de game/
+./scripts/gates.sh              # fmt, clippy e testes do workspace e de game/
 ./scripts/gates.sh --clean      # limpa target/ e game/target/ antes
 ./scripts/gates.sh --clean-only # só limpa
 ```

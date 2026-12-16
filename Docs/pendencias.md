@@ -141,7 +141,7 @@ Já funciona: a UI muda de escala e de arranjo no momento em que a janela muda, 
 
 ### Testes de jornada no `game/` (auditoria)
 
-Os e2e das jornadas (UJ-1, UJ-3 e UJ-5 na 6.18, UJ-2 na 7.10, UJ-4 e a regra dos 2 cliques na 8.10) só existem no `app/ui/e2e/`, que vai ser apagado. O `game/` tem a sonda `game/tests/probe.rs` e o roteiro `UAIFOOT_SCRIPT`.
+Os e2e das jornadas (UJ-1, UJ-3 e UJ-5 na 6.18, UJ-2 na 7.10, UJ-4 e a regra dos 2 cliques na 8.10) existiam no `app/ui/e2e/`, apagado em 16/12/2026. O `game/` tem a sonda `game/tests/probe.rs` e o roteiro `UAIFOOT_SCRIPT`.
 
 | Pri | Item |
 |---|---|
@@ -218,7 +218,7 @@ Disputados hoje: estaduais, Séries A a D, Copa do Brasil, copas regionais, Supe
 | ~~P1~~ | (feito) Build wasm, armazenamento por alvo, CI do Pages, arranjo de celular, PWA |
 | P1 | Ativar o GitHub Pages no repositório (Settings → Pages → fonte "GitHub Actions") antes do primeiro push na `main` |
 | ~~P2~~ | (feito, frente E9) `wasm-opt -Oz` no `scripts/build-web.sh`: wasm 72 → 39 MB (41,0 MB em bytes), download do site 12,0 MB com gzip. O pack de exemplo embutido é 4,3 MB (0,4 MB com gzip): carregar sob demanda não compensa; voltar a isso com o pack real ou se o celular pesar (`[profile.web]`) |
-| P3 | Remover `crates/web` e o `GameClient` junto com o `app/` (seção 6) |
+| ~~P3~~ | (feito em 16/12/2026, frente A) Remover `crates/web` e o `GameClient` junto com o `app/` (seção 6) |
 
 ## 4.1 Vindo da comparação com o Brasfoot (`Docs/comparacao-referencias.md`)
 
@@ -416,7 +416,7 @@ Decisões de 16/12/2026: a licença C no começo é a experiência desejada; o t
 | **2. Depois da T2 (Core; mudam os dourados, uma por vez)** | **R2**: evolução por jogo até a aposentadoria e o teste de 20 temporadas. **G**: seed 0 em clima, shows e patrocínio; IA faz obras; prêmio por torneio; orçamento na virada; torneios de pré-temporada. **M2**: peneira da IA, reputação real na chance de estrangeiro, IA contrata livres, fase de grupos e ordem por coeficiente, continentais no pack importado, folha do pack mini. Sem dono ainda: as 2 propostas da UJ-3, escudo por id do clube (não pelo nome), erros do motor e do IndexedDB e datas/moeda por idioma |
 | **3. Épico 9 (Core e build)** | dados reais (`fetch`/`build`, escudos com fallback, exclusão); pack embutido e `data-builder` ao lado do executável; conferir os instaladores do CI; CSP, `wasm-opt`, pack sob demanda e `[profile.web]` se o celular pesar; relatório de erro e `tracing` (o botão vai para a fase 4); ativar o GitHub Pages (ação do usuário) |
 | **4. Seção 5: UI/UX** (com a `/game-ui-ux`) | fases 1 a 7 da seção 5.2, mais: diálogo nativo para importar e exportar, Cancelar e progresso no Brasfoot, erro das views na tela, texto do dinheiro no feed, Ranking CBF, colunas e filtros salvos (8.1), regulamento e Estaduais (8.2/8.3), amistosos com data e mando, competições sem participação, comparar 3, táticas na web, partida ao vivo (força do reserva, gol contra, IA tática, linha do passe, tabela compacta), celular ao vivo, FR-50 restante, foco nos diálogos, tecla M, filtros de gols/lesões/cartões no feed, dividir o `screens.rs` |
-| **5. Seção 6: limpeza** | remover `app/`, `crates/web`, `bindings` e os jobs de web/E2E/Tauri; AD-27, AD-28 e o mapa do SPINE |
+| **5. Seção 6: limpeza** (feito em 16/12/2026, frente A) | remover `app/`, `crates/web`, `bindings` e os jobs de web/E2E/Tauri; AD-27, AD-28 e o mapa do SPINE |
 | **6. Seção 7: Brasfoot local** | importar a `AP`, jogar 2 temporadas por pack, `data-builder patch`, ler o Mega-Patch antes, registrar os testes |
 | **7. Por último** | o formato 1.0.0 de verdade (~~tirar o 1.1.0 artificial~~, adiantado em 16/12/2026; congelar no release) |
 
@@ -772,10 +772,13 @@ A lista completa está no relatório.
 
 ## 6. Limpeza final
 
-- **(auditoria)** Antes de remover `crates/web`: levar o teste de determinismo no navegador (`crates/web/src/lib.rs`, job wasm do `ci.yml`) para outro lugar, senão o NFR-2 perde a conferência no wasm. E ter as jornadas e2e no `game/` (frente M), porque as do `app/ui/e2e/` somem junto.
-- Junto com `app/`, remover `crates/web` (`uaifoot-web`), o `bindings` da CLI e os jobs de web/E2E/Tauri no CI; o `scripts/gates.sh` já não roda `uaifoot-web` nem `bindings --check`.
-- Remover `app/` (React/Tauri) inteiro **depois** que a paridade acima estiver concluída (**confirmado pelo usuário em 16/12/2026**).
-- Retirar do AD-28 e do AD-27 as regras suspensas e atualizar a tabela "Capability → Architecture Map" do SPINE.
+Feita em 16/12/2026 (frente A), adiantada por decisão do usuário: o CI ainda rodava o `pnpm --dir app/ui`, com o typecheck quebrado.
+
+- ~~Levar o teste de determinismo no navegador para fora de `crates/web`~~: ele mora em `game/tests/determinismo_wasm.rs` (sessão de referência do motor num Web Worker, Chrome e Firefox no job `wasm` do `ci.yml`, hash comparado no job `determinism`). As jornadas e2e são as do `game/` (frente M).
+- ~~Remover `app/` (React/Tauri) inteiro~~, ~~`crates/web` (`uaifoot-web`)~~, ~~o `bindings` da CLI e o `specta`~~ e ~~os jobs `ui` e `desktop` do CI~~ (pnpm, Playwright, tauri-driver). O `wasm-budgets` do `perf.yml` compila `-p uaifoot-engine` para `wasm32`; o `scripts/gates.sh` roda o workspace inteiro; `run-app.sh` e `build-app.sh` saíram, e os scripts de ambiente não instalam mais Node, pnpm nem Tauri.
+- Os dois testes do engine que conferiam o catálogo de textos do `app/ui` (`chaves_emitidas_existem_no_i18n` e `match_live_every_match_event_kind_has_a_narration`) saíram com ele.
+- A fonte Inter do gerador do protótipo foi para `Docs/prototipo-telas/gerador/fonts/Inter` (padrão do `png.sh`).
+- ~~Retirar do AD-28 e do AD-27 as regras suspensas e atualizar a tabela "Capability → Architecture Map" do SPINE~~ (emendas datadas de 16/12/2026; AD-1, AD-5, AD-10, AD-11 e AD-15 também).
 - ~~Atualizar o `sprint-status.yaml` com o que já foi entregue~~ (feito na auditoria de 15/12/2026; manter a cada junção).
 
 ## 7. Importar a base do Brasfoot e montar o patch (depois de tudo pronto)
