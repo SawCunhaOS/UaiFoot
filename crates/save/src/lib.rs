@@ -11,5 +11,5 @@ pub use format::{
     SaveFile, SaveHeader, check_size_budget, compute_content_hash, decode, decode_header, encode,
     encode_state, formato_semver,
 };
-pub use migration::{Passo, checar_versao, migrar, migrar_com, versao};
+pub use migration::{Degrau, Passo, checar_versao, migrar, migrar_com, versao};
 pub use replay::{ReplayAction, ReplayEntry, ReplayLog, ReplayStamp};
