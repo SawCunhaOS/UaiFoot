@@ -11,10 +11,10 @@ use std::process::{Command, Output};
 use uaifoot_engine::dto::{ModoJogoDto, NewGameRequest};
 use uaifoot_engine::novo_jogo::new_game_from_request;
 use uaifoot_engine::{
-    AdvanceOutcome, ClubId, EngineError, EventKind, FORMAT_VERSION, FixedSaveOptions, GameSession,
-    MatchResult, ModoJogo, OpcaoAjustavel, PackFiles, ReplayAction, SaveError, SaveFile, Stage,
-    TipoPartida, UserCommand, build_pack, cbf_ranking_view, decode_save, encode_save, load,
-    new_game, replay,
+    AdvanceOutcome, ClubId, EngineError, EventKind, FORMAT_1_0_0, FORMAT_VERSION, FixedSaveOptions,
+    GameSession, MatchResult, ModoJogo, OpcaoAjustavel, PackFiles, ReplayAction, SaveError,
+    SaveFile, Stage, TipoPartida, UserCommand, build_pack, cbf_ranking_view, decode_save,
+    encode_save, formato_semver, load, new_game, replay,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -560,9 +560,40 @@ fn golden_save_is_frozen() -> TestResult {
     Ok(())
 }
 
+/// Story 15.6: o dourado do formato `1.0.0`, congelado. Nunca e regenerado:
+/// o arquivo e o mesmo `save-v{FORMAT_1_0_0}`, o hash do estado e fixo aqui, e
+/// ele abre na versao atual pela cadeia de migracao e segue jogavel.
+#[test]
+fn golden_1_0_0_is_frozen_and_still_plays() -> TestResult {
+    let dir = root().join("tests/golden");
+    let golden = fs::read(dir.join("save-1.0.0.uaifoot"))?;
+    assert_eq!(
+        golden,
+        fs::read(dir.join(format!("save-v{FORMAT_1_0_0}.uaifoot")))?
+    );
+    let hash = "c28eb5c3fe272e3b75e043905c3f414835fe8500b4f252fad26ffb69fc8a822c";
+    assert_eq!(
+        fs::read_to_string(dir.join("save-1.0.0.hash"))?.trim_end(),
+        hash
+    );
+    let header = uaifoot_engine::decode_save_header(&golden)?;
+    assert_eq!(header.format_version, FORMAT_1_0_0);
+    assert_eq!(hex(&header.content_hash), hash);
+    assert_eq!(formato_semver(FORMAT_1_0_0), Some("1.0.0"));
+
+    let atual = uaifoot_engine::migrar_save(&golden)?.unwrap_or(golden);
+    let mut session = load(&atual)?;
+    let data = session.sim_state().world.data;
+    advance(&mut session, 5)?;
+    let reloaded = load(&session.save()?)?;
+    assert_eq!(reloaded.sim_state().world.data, data.add_days(5)?);
+    assert_eq!(reloaded.content_hash()?, session.content_hash()?);
+    Ok(())
+}
+
 #[test]
 fn old_golden_saves_are_refused() -> TestResult {
-    for version in 1..FORMAT_VERSION {
+    for version in 1..FORMAT_1_0_0 {
         let bytes = fs::read(root().join(format!("tests/golden/save-v{version}.uaifoot")))?;
         let result = load(&bytes);
         assert!(
@@ -580,13 +611,13 @@ fn old_golden_saves_are_refused() -> TestResult {
 }
 
 /// Story 15.5: a cadeia de migracao deixa o save dourado atual como esta e
-/// ainda nao cobre os formatos `0.x` (ela comeca no 1.0.0).
+/// nao cobre os formatos `0.x` (ela comeca no 1.0.0).
 #[test]
 fn migration_keeps_the_current_golden_and_refuses_pre_1_0() -> TestResult {
     let dir = root().join("tests/golden");
     let atual = fs::read(dir.join(format!("save-v{FORMAT_VERSION}.uaifoot")))?;
     assert_eq!(uaifoot_engine::migrar_save(&atual)?, None);
-    let antigo = fs::read(dir.join(format!("save-v{}.uaifoot", FORMAT_VERSION - 1)))?;
+    let antigo = fs::read(dir.join(format!("save-v{}.uaifoot", FORMAT_1_0_0 - 1)))?;
     assert!(matches!(
         uaifoot_engine::migrar_save(&antigo),
         Err(SaveError::VersaoIncompativel { .. })
