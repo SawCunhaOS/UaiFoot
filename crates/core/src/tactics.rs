@@ -1030,6 +1030,144 @@ fn inscrever(
     }))
 }
 
+/// Versao do arquivo `.uaitactic.json` que este motor le e escreve.
+pub const VERSAO_TATICA: u32 = 1;
+
+/// Uma tatica portavel (story 21.3, AD-26), o conteudo do `.uaitactic.json`.
+/// Os jogadores sao preferencias: quem nao esta apto no clube que importa
+/// cede o lugar a escolha automatica.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TaticaPortavel {
+    pub versao: u32,
+    pub formacao: FormationId,
+    pub postura: Posture,
+    pub estilos: Vec<PlayStyle>,
+    /// O goleiro (`celula: None`) e os 10 de linha.
+    pub lugares: Vec<LugarPortavel>,
+    pub capitao: Option<PlayerId>,
+    /// Na ordem de preferencia.
+    pub penaltis: Vec<PlayerId>,
+    pub falta: Option<PlayerId>,
+    pub escanteio: Option<PlayerId>,
+}
+
+/// Um lugar da [`TaticaPortavel`].
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LugarPortavel {
+    pub celula: Option<Celula>,
+    pub jogador: Option<PlayerId>,
+    pub funcao: Funcao,
+    /// Sem `Marcar`: o adversario muda de um jogo para outro.
+    pub instrucoes: Vec<Instrucao>,
+}
+
+fn sem_marcacao(instrucoes: &[Instrucao]) -> Vec<Instrucao> {
+    let mut v = instrucoes.to_vec();
+    v.retain(|i| !matches!(i, Instrucao::Marcar(_)));
+    v
+}
+
+impl From<&Escalacao> for TaticaPortavel {
+    fn from(e: &Escalacao) -> Self {
+        Self {
+            versao: VERSAO_TATICA,
+            formacao: e.formation.clone(),
+            postura: e.posture,
+            estilos: e.styles.clone(),
+            lugares: e
+                .starters
+                .iter()
+                .map(|s| LugarPortavel {
+                    celula: s.celula,
+                    jogador: Some(s.jogador),
+                    funcao: s.funcao,
+                    instrucoes: sem_marcacao(&s.instrucoes),
+                })
+                .collect(),
+            capitao: Some(e.captain),
+            penaltis: e.takers.penaltis.clone(),
+            falta: e.takers.falta,
+            escanteio: e.takers.escanteio,
+        }
+    }
+}
+
+/// A escalacao do clube montada a partir de `t`, entrada nao confiavel:
+/// formacao, postura, estilos, funcoes e instrucoes de cada lugar valem como
+/// estao; o jogador de cada lugar, so se apto no clube hoje, senao entra o
+/// melhor apto. Capitao e cobradores fora do time caem para o automatico. O
+/// resultado passa por [`check_escalacao`].
+pub fn aplicar_tatica_portavel(
+    world: &World,
+    clube: ClubId,
+    regras: &RuleSet,
+    t: &TaticaPortavel,
+) -> Result<Escalacao, CoreError> {
+    let erro = |motivo| CoreError::InvalidLineup {
+        clube: clube.0,
+        motivo,
+    };
+    if t.versao != VERSAO_TATICA {
+        return Err(erro("versao de tatica desconhecida"));
+    }
+    if !regras.tatica.formacoes.iter().any(|f| f.id == t.formacao) {
+        return Err(erro("formacao desconhecida"));
+    }
+    if t.lugares.len() != TITULARES {
+        return Err(erro("sao 11 titulares"));
+    }
+    let mut livres = aptos(world, clube)?;
+    // os pedidos primeiro, para a escolha automatica nao toma-los
+    let pedidos: Vec<Option<PlayerId>> = t
+        .lugares
+        .iter()
+        .map(|l| {
+            let i = livres.iter().position(|&(id, _)| Some(id) == l.jogador)?;
+            Some(livres.remove(i).0)
+        })
+        .collect();
+    let mut starters = Vec::with_capacity(TITULARES);
+    for (lugar, pedido) in t.lugares.iter().zip(pedidos) {
+        let posicao = posicao_na_grade(&regras.tatica, lugar.celula)
+            .ok_or_else(|| erro("celula fora da grade"))?;
+        let jogador = match pedido {
+            Some(id) => id,
+            None => tirar_melhor(world, &mut livres, posicao).ok_or_else(|| nao_cabe(clube))?,
+        };
+        starters.push(GridSlotAssignment {
+            jogador,
+            celula: lugar.celula,
+            funcao: lugar.funcao,
+            instrucoes: sem_marcacao(&lugar.instrucoes),
+        });
+    }
+    let em_campo = |id: &PlayerId| starters.iter().any(|s| s.jogador == *id);
+    let captain = match t.capitao.filter(em_campo) {
+        Some(id) => id,
+        None => capitao(world, &starters).ok_or_else(|| nao_cabe(clube))?,
+    };
+    let mut vistos = BTreeSet::new();
+    let mut penaltis = t.penaltis.clone();
+    penaltis.retain(|id| em_campo(id) && vistos.insert(*id));
+    let takers = SetPieceTakers {
+        penaltis,
+        falta: t.falta.filter(em_campo),
+        escanteio: t.escanteio.filter(em_campo),
+    };
+    let e = Escalacao {
+        formation: t.formacao.clone(),
+        posture: t.postura,
+        styles: t.estilos.clone(),
+        starters,
+        captain,
+        takers,
+    };
+    check_escalacao(world, clube, &e)?;
+    Ok(e)
+}
+
 /// Os inscritos da escalacao automatica, na primeira formacao das regras.
 pub fn escalar_automatico(
     world: &World,

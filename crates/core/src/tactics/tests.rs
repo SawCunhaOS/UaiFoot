@@ -1112,3 +1112,43 @@ fn tactics_panels_penalty_order_survives_an_injured_saved_starter() -> TestResul
     assert_eq!(nova.takers.penaltis, ordem);
     Ok(())
 }
+
+/// Story 21.3: a tatica sai e volta igual; noutro clube, mantem formacao,
+/// postura, estilos, funcoes e instrucoes, com o elenco de la.
+#[test]
+fn portable_tactic_round_trips_and_falls_back_to_the_squad() -> TestResult {
+    let world = mundo()?;
+    let regras = world.conjunto("padrao")?.clone();
+    let mut e = auto(&world, CASA)?;
+    e.posture = Posture::Ofensiva;
+    e.styles = vec![PlayStyle::MarcacaoAlta];
+    e.starters[3].funcao = Funcao::Armador;
+    e.starters[3].instrucoes = vec![Instrucao::SubirAoAtaque, Instrucao::Marcar(PlayerId(9999))];
+    e.takers.penaltis = vec![e.starters[5].jogador, e.starters[2].jogador];
+    let t = TaticaPortavel::from(&e);
+    assert_eq!(t.lugares[3].instrucoes, vec![Instrucao::SubirAoAtaque]);
+
+    let volta = aplicar_tatica_portavel(&world, CASA, &regras, &t)?;
+    let mut esperado = e.clone();
+    esperado.starters[3].instrucoes = vec![Instrucao::SubirAoAtaque];
+    assert_eq!(volta, esperado);
+
+    let fora = ClubId(1);
+    let outro = aplicar_tatica_portavel(&world, fora, &regras, &t)?;
+    check_escalacao(&world, fora, &outro)?;
+    assert_eq!(
+        (outro.posture, &outro.styles),
+        (Posture::Ofensiva, &e.styles)
+    );
+    assert_eq!(outro.starters[3].funcao, Funcao::Armador);
+    assert!(outro.starters.iter().all(|s| !e.usa(s.jogador)));
+    assert!(outro.takers.penaltis.is_empty());
+
+    let mut ruim = t.clone();
+    ruim.formacao = FormationId("9-0-1".into());
+    assert!(aplicar_tatica_portavel(&world, CASA, &regras, &ruim).is_err());
+    let mut ruim = t;
+    ruim.lugares.pop();
+    assert!(aplicar_tatica_portavel(&world, CASA, &regras, &ruim).is_err());
+    Ok(())
+}

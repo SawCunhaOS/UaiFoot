@@ -410,6 +410,21 @@ pub fn import_saves() -> Res<Option<(Vec<String>, Vec<String>)>> {
     Ok(None)
 }
 
+/// Extensao das taticas exportadas (story 21.3).
+const TACTIC_EXT: &str = ".uaitactic.json";
+
+/// Onde as taticas vao e de onde voltam: `troca/` no desktop, o IndexedDB no
+/// navegador.
+#[cfg(not(target_arch = "wasm32"))]
+fn tactic_store() -> FileStorage {
+    FileStorage::new(exchange_dir())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn tactic_store() -> crate::web::IdbStorage {
+    crate::web::IdbStorage
+}
+
 /// Packs instalados: o de exemplo (nome vazio) e os `.uaipack` exportados
 /// pelo editor ou importados, na mesma pasta (ou IndexedDB) dos saves.
 pub fn installed_packs() -> Vec<String> {
@@ -721,6 +736,32 @@ impl Career {
 
     pub fn tactics(&self) -> Option<uaifoot_engine::dto::TacticsBoardView> {
         uaifoot_engine::views::tactics::tactics_board_dto(Some(self.session.sim_state())).ok()
+    }
+
+    /// Grava a tatica em vigor como `<clube>.uaitactic.json`; diz onde.
+    pub fn export_tactic(&self) -> Res<String> {
+        let bytes = uaifoot_engine::exportar_tatica(&self.session).map_err(err)?;
+        let club = self.home().club.map_or_else(|| "tatica".into(), |c| c.name);
+        let name = format!("{}{TACTIC_EXT}", slug(&club));
+        tactic_store().write(&name, &bytes).map_err(err)?;
+        #[cfg(not(target_arch = "wasm32"))]
+        let name = exchange_dir().join(name).display().to_string();
+        Ok(name)
+    }
+
+    /// Aplica a tatica exportada mais recente; diz o nome do arquivo.
+    pub fn import_tactic(&mut self) -> Res<String> {
+        let store = tactic_store();
+        let (name, _) = store
+            .list()
+            .into_iter()
+            .filter(|(n, _)| n.ends_with(TACTIC_EXT))
+            .max_by(|a, b| (a.1, &a.0).cmp(&(b.1, &b.0)))
+            .ok_or_else(|| format!("Nenhum arquivo {TACTIC_EXT} para importar."))?;
+        let max = uaifoot_engine::MAX_TATICA_BYTES as u64;
+        let bytes = store.read(&name, max).map_err(err)?;
+        uaifoot_engine::importar_tatica(&mut self.session, &bytes).map_err(err)?;
+        Ok(name)
     }
 
     pub fn command(&mut self, cmd: UserCommandDto) -> Res<()> {
@@ -1516,6 +1557,27 @@ mod side_tests {
         let v =
             uaifoot_engine::views::treino_view(&c.session.sim_state().world).ok_or("sem treino")?;
         assert!(!v.delegado);
+        Ok(())
+    }
+
+    /// Story 21.3: a tatica vai para `troca/` e volta, noutro save tambem.
+    #[test]
+    fn tatica_exporta_e_importa() -> Res<()> {
+        let mut c = Career::new(6, "Teste")?;
+        for _ in 0..30 {
+            if c.advance_day()? == Stop::Offers {
+                let id = c.offers().offers[0].item_id;
+                c.accept_offer(id)?;
+            }
+            if c.my_club().is_some() {
+                break;
+            }
+        }
+        let caminho = c.export_tactic()?;
+        assert!(caminho.ends_with(TACTIC_EXT), "{caminho}");
+        let nome = c.import_tactic()?;
+        assert!(caminho.ends_with(&nome), "{caminho} x {nome}");
+        let _ = std::fs::remove_file(caminho);
         Ok(())
     }
 

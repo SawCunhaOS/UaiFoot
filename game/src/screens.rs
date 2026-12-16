@@ -3915,6 +3915,22 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                 Action::Rotation,
                 None,
             );
+            button(
+                p,
+                f,
+                Kind::Secondary,
+                "Exportar tática",
+                Action::ExportTactic,
+                None,
+            );
+            button(
+                p,
+                f,
+                Kind::Secondary,
+                "Importar tática",
+                Action::ImportTactic,
+                None,
+            );
         });
     });
     let kit = c
