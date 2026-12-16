@@ -153,12 +153,7 @@ em obra até {}	under construction until {}	en obras hasta {}
 começa no próximo avanço	starts on the next advance	empieza en el próximo avance
 Confirmar: {} em {} dias	Confirm: {} in {} days	Confirmar: {} en {} días
 Iniciar	Start	Iniciar
-Propostas de patrocínio	Sponsorship offers	Ofertas de patrocinio
-{} · {}: {}/mês por {} meses; terminar até o {}º lugar rende bônus de {}; multa de rescisão {}. Responder até {}.	{} · {}: {}/month for {} months; finishing in the top {} earns a bonus of {}; termination fee {}. Reply by {}.	{} · {}: {}/mes durante {} meses; terminar entre los {} primeros da un bono de {}; indemnización por rescisión {}. Responder antes del {}.
-Resposta enviada: vale no próximo avanço.	Reply sent: valid on the next advance.	Respuesta enviada: vale en el próximo avance.
 Aceitar	Accept	Aceptar
-Pedir {}/mês	Ask {}/month	Pedir {}/mes
-Pedir {} meses	Ask {} months	Pedir {} meses
 Recusar	Decline	Rechazar
 Patrocínios	Sponsorships	Patrocinios
 Nenhuma cota. As marcas fazem propostas no dia 1 de cada mês.	No deals. Brands make offers on day 1 of each month.	Ningún contrato. Las marcas hacen ofertas el día 1 de cada mes.
@@ -181,3 +176,11 @@ Galeria de troféus ({})	Trophy cabinet ({})	Vitrina de trofeos ({})
 Nenhum título ainda.	No titles yet.	Ningún título aún.
 Baixa	Low	Baja
 Alta	High	Alta
+melhor da cota	best for the slot	mejor de la cuota
+Na fila: vale no próximo dia	Queued: takes effect the next day	En la cola: vale el próximo día
+Patrocínio {}	Sponsorship {}	Patrocinio {}
+{} ofertas para a mesma cota · escolha uma	{} offers for the same slot · pick one	{} ofertas para la misma cuota · elige una
+Responder até {} · faltam {} dias	Reply by {} · {} days left	Responder hasta {} · faltan {} días
+Aceitar uma oferta fecha a cota: as outras saem da Caixa. Recusar tira só aquela marca, que não volta nesta temporada. Sem resposta até {}, a diretoria assina a melhor da cota.	Accepting an offer closes the slot: the others leave the Inbox. Refusing removes only that brand, which won't return this season. With no reply by {}, the board signs the best offer for the slot.	Aceptar una oferta cierra la cuota: las demás salen del Buzón. Rechazar quita solo esa marca, que no vuelve esta temporada. Sin respuesta hasta {}, la directiva firma la mejor de la cuota.
+{} meses · bônus {}	{} months · bonus {}	{} meses · bono {}
+{} no total	{} in total	{} en total

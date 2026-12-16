@@ -1260,3 +1260,61 @@ fn propor_mostra_o_pendente_na_aba_propostas() {
         "sem a proposta na fila"
     );
 }
+
+/// Decisão de 16/12 (item 8, prancha 04b): na Caixa, Aceitar numa oferta de
+/// patrocínio que não é a melhor da cota envia o pedido com a marca dela, e
+/// a tela fica na Caixa com a oferta "Na fila".
+#[test]
+fn aceitar_oferta_de_patrocinio_que_nao_e_a_melhor() {
+    use uaifoot_core::gestao::patrocinio::{
+        AcaoPatrocinio, Cota, Oferta, RespostaPatrocinio, termos,
+    };
+    use uaifoot_core::{ComandoGestao, Command, Money, PedidoClube, UserCommand};
+    let mut ui = Ui::com_mercado(23, "Patrocinio");
+    let clube = ui.career().my_club().expect("sem clube");
+    let mut marcas = Vec::new();
+    ui.roteiro(|w| {
+        let base = termos(w, 0, clube, Cota::Master);
+        let prazo = w.data.add_days(15).expect("prazo");
+        (0..3u16)
+            .map(|i| {
+                let t = uaifoot_core::gestao::patrocinio::Termos {
+                    marca: base.marca.wrapping_add(i),
+                    mensal: Money(3_000_000 - i64::from(i) * 1_000_000),
+                    ..base
+                };
+                marcas.push(t.marca);
+                Command::Gestao(ComandoGestao::Patrocinio {
+                    clube,
+                    acao: AcaoPatrocinio::Ofertar(Oferta { termos: t, prazo }),
+                })
+            })
+            .collect()
+    });
+    let segunda = marcas[1];
+    click!(ui, Action::Go(Screen::Inbox));
+    click!(
+        ui,
+        Action::Clube(PedidoClube::ResponderPatrocinio {
+            marca,
+            resposta: RespostaPatrocinio::Aceitar,
+            ..
+        }) if *marca == segunda
+    );
+    assert_eq!(ui.g.screen, Screen::Inbox);
+    let fila = &ui.career().session.sim_state().world.comandos_do_usuario;
+    assert!(
+        fila.contains(&UserCommand::Clube(PedidoClube::ResponderPatrocinio {
+            clube,
+            cota: Cota::Master,
+            marca: segunda,
+            resposta: RespostaPatrocinio::Aceitar,
+        }))
+    );
+    assert!(
+        texts(&ui.g)
+            .iter()
+            .any(|t| t == "Na fila: vale no próximo dia"),
+        "sem o pendente na Caixa"
+    );
+}
