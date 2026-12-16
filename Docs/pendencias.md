@@ -192,6 +192,11 @@ Disputados hoje: estaduais, Séries A a D, Copa do Brasil, copas regionais, Supe
 ## 3. Dados e release
 
 - 9.x: levantamento dos dados reais, `data-builder fetch/build`, escudos reais com fallback, lista de exclusão, pipeline de release (AD-12, AD-18). Nada feito ainda; só o gerador de escudo pelas cores (`crates/data-builder/src/fallback_png.rs`) existe.
+- **Validar as duas importações no `game/`** (pedido de 16/12/2026), da UI até um jogo novo jogável, com os packs reais (`brasfoot-bra`, `brasfoot-full` e `brasfoot-full-assets`):
+  - a base do Brasfoot (pasta com `teams/`), por "Importar do Brasfoot";
+  - o `.uaipack` já convertido, por "Importar do Brasfoot" e por "Importar .uaipack" (Novo jogo e Saves).
+  
+  Conferir o erro claro quando falha, o pico de RAM (teto de 8 GB no PC) e o tempo. Até 16/12/2026 o `.uaipack` era recusado: o limite dos saves (64 MB) valia também para o pack, e "Importar do Brasfoot" exigia a pasta `teams/`. As duas coisas foram corrigidas, mas a importação ainda dá erro.
 - **(auditoria)** Release do `game/` desktop: embutir o `.uaipack` no binário (como o build web faz) e gerar instaladores para Windows e Linux (NFR-9).
 - **(auditoria)** Site web: CSP por `<meta>` e aviso de versão nova com recarga confirmada (AD-13); hoje o service worker troca de versão sozinho.
 - Nomes de competição no pack real: confirmar acentos ("Série D" e outros). O pack de exemplo já foi corrigido.
