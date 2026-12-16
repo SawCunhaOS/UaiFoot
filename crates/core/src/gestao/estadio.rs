@@ -14,8 +14,8 @@ use uaifoot_rules::{RegrasEstadio, RegrasFinancas};
 use super::financas;
 use crate::rng::{Sampling, SeedTree};
 use crate::{
-    ClubId, Command, CompetitionId, CoreError, Date, Fixture, GameEventKind, Money, SystemTag,
-    TipoPartida, World,
+    ClubId, Command, CompetitionId, CoreError, Date, Fixture, GameEventKind, MatchResult, Money,
+    SystemTag, TipoPartida, World,
 };
 
 /// Sorteios do estádio sob `SystemTag::Financas`, com id = `ClubId`.
@@ -546,7 +546,7 @@ fn fator_preco(r: &RegrasEstadio, preco: i64, referencia: i64) -> i64 {
 /// Fase do time antes de `f`: pontos dos últimos jogos com resultado, contra a
 /// média de 1,4 por jogo, em pontos-base de demanda.
 pub fn fase_bps(world: &World, r: &RegrasEstadio, clube: ClubId, f: &Fixture) -> i64 {
-    let mut jogos: Vec<_> = world
+    let jogos: Vec<_> = world
         .partidas
         .iter()
         .filter(|(_, p)| {
@@ -556,6 +556,41 @@ pub fn fase_bps(world: &World, r: &RegrasEstadio, clube: ClubId, f: &Fixture) ->
         })
         .filter_map(|(_, p)| p.resultado.map(|res| (p.data, p.mandante == clube, res)))
         .collect();
+    fase_dos_jogos(r, jogos)
+}
+
+/// [`fase_bps`] de todos os clubes antes de `data`, numa passada so pelas
+/// partidas (o [`fase_bps`] por jogo do dia varria tudo a cada jogo). Clube
+/// sem jogo fica de fora: a fase dele e a neutra, [`FASE_NEUTRA_BPS`].
+pub(crate) fn fases_antes(world: &World, r: &RegrasEstadio, data: Date) -> BTreeMap<ClubId, i64> {
+    let mut jogos: BTreeMap<ClubId, Vec<(Date, bool, MatchResult)>> = BTreeMap::new();
+    for (_, p) in world.partidas.iter() {
+        let Some(res) = p.resultado else { continue };
+        if p.data >= data || p.tipo == TipoPartida::Amistoso {
+            continue;
+        }
+        // na mesma ordem de `MatchId` de `fase_bps`: o desempate da ordenacao
+        jogos
+            .entry(p.mandante)
+            .or_default()
+            .push((p.data, true, res));
+        jogos
+            .entry(p.visitante)
+            .or_default()
+            .push((p.data, false, res));
+    }
+    jogos
+        .into_iter()
+        .map(|(c, v)| (c, fase_dos_jogos(r, v)))
+        .collect()
+}
+
+/// A fase de quem nao jogou: sem desvio da media.
+pub(crate) const FASE_NEUTRA_BPS: i64 = 10_000;
+
+/// A fase pelos jogos `(data, em casa, resultado)` do clube, em ordem de
+/// `MatchId`: os `jogos_fase` mais recentes.
+fn fase_dos_jogos(r: &RegrasEstadio, mut jogos: Vec<(Date, bool, MatchResult)>) -> i64 {
     jogos.sort_by_key(|j| std::cmp::Reverse(j.0));
     jogos.truncate(usize::from(r.jogos_fase));
     let pontos: i64 = jogos
@@ -575,13 +610,19 @@ pub fn fase_bps(world: &World, r: &RegrasEstadio, clube: ClubId, f: &Fixture) ->
         .sum();
     // em décimos de ponto: média de 1,4 por jogo
     let desvio = pontos * 10 - 14 * jogos.len() as i64;
-    (10_000 + desvio * i64::from(r.fase_por_ponto_bps) / 10).clamp(5_000, 15_000)
+    (FASE_NEUTRA_BPS + desvio * i64::from(r.fase_por_ponto_bps) / 10).clamp(5_000, 15_000)
 }
 
 /// O público e a renda de `f` no estádio do mandante: a ocupação da divisão,
 /// a fase, o clássico e o protesto da torcida, com a demanda de cada setor
 /// pelo preço; sócios vêm sempre e pagam com desconto.
 pub fn publico(world: &World, f: &Fixture) -> Publico {
+    let fase = fase_bps(world, &regras(world), f.mandante, f);
+    publico_com_fase(world, f, fase)
+}
+
+/// [`publico`] com a [`fase_bps`] do mandante ja calculada.
+pub(crate) fn publico_com_fase(world: &World, f: &Fixture, fase: i64) -> Publico {
     let Ok(clube) = world.clubes.get(f.mandante) else {
         return Publico::default();
     };
@@ -598,7 +639,7 @@ pub fn publico(world: &World, f: &Fixture) -> Publico {
     if classico {
         base += i64::from(world.regras_classico(f).publico_extra_bps);
     }
-    base = base * fase_bps(world, &r, f.mandante, f) / 10_000;
+    base = base * fase / 10_000;
     if f.tipo == TipoPartida::Amistoso {
         base = base * i64::from(r.amistoso_bps) / 10_000;
     }
