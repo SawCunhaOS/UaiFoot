@@ -134,6 +134,12 @@ pub struct SaveSlot {
     pub club: String,
     pub date: String,
     pub pack: String,
+    /// Temporada do jogo (`—` num `.meta` antigo).
+    pub season: String,
+    /// Cores do clube para o escudo; `None` sem clube ou `.meta` antigo.
+    pub colors: Option<(String, String)>,
+    /// Gravado pelo autosave, nao por "Salvar".
+    pub auto: bool,
     /// Segundos desde 1970 da ultima gravacao (ordena a lista).
     pub modified: u64,
 }
@@ -150,7 +156,7 @@ pub fn list_saves() -> Vec<SaveSlot> {
             if !store.exists(&meta_name(&slot))
                 && let Ok(c) = Career::load(&slot)
             {
-                let _ = c.write_meta();
+                let _ = c.write_meta(false);
             }
             let meta: serde_json::Value = store
                 .read(&meta_name(&slot), 1 << 16)
@@ -163,6 +169,16 @@ pub fn list_saves() -> Vec<SaveSlot> {
                 club: field("club"),
                 date: field("date"),
                 pack: field("pack"),
+                season: meta["season"]
+                    .as_u64()
+                    .map_or_else(|| "—".to_owned(), |s| s.to_string()),
+                colors: meta["colors"].as_array().and_then(|c| {
+                    Some((
+                        c.first()?.as_str()?.to_owned(),
+                        c.get(1)?.as_str()?.to_owned(),
+                    ))
+                }),
+                auto: meta["auto"].as_bool().unwrap_or(false),
                 slot,
                 modified,
             })
@@ -558,6 +574,11 @@ impl Career {
     /// substitui o anterior. Recusado com partida aberta. O `.meta` ao lado
     /// guarda o que a lista de saves mostra sem decodificar o mundo.
     pub fn save(&mut self) -> Res<()> {
+        self.write(false)
+    }
+
+    /// [`Career::save`]; `auto` marca na lista de saves que veio do autosave.
+    fn write(&mut self, auto: bool) -> Res<()> {
         let store = store();
         let name = save_name(&self.slot);
         // o save anterior foi gravado inteiro: vira a copia de seguranca
@@ -571,14 +592,23 @@ impl Career {
                     .map_err(|e| SaveError(e.to_string()))
             })
             .map_err(|e| e.0)?;
-        self.write_meta()
+        self.write_meta(auto)
     }
 
-    fn write_meta(&self) -> Res<()> {
+    fn write_meta(&self, auto: bool) -> Res<()> {
+        let club = self.home().club;
+        let colors = club.as_ref().map(|c| {
+            let (a, b) = self.club_colors(c.id);
+            [a, b]
+        });
         let meta = serde_json::json!({
             "coach": self.coach().map(|c| c.0).unwrap_or_default(),
-            "club": self.home().club.map_or("Sem clube".into(), |c| c.name),
+            "club": club.map_or("Sem clube".into(), |c| c.name),
             "date": self.date(),
+            "season": self.session.sim_state().world.season,
+            "colors": colors,
+            "format": uaifoot_engine::FORMAT_VERSION,
+            "auto": auto,
             "pack": self.session.sim_state().opcoes_fixas.pack_id,
         });
         store()
@@ -1216,7 +1246,7 @@ impl Career {
         let step = advance_step(&mut self.session).map_err(err)?;
         if step.autosave_due {
             // ponytail: autosave sincrono no frame; mover para uma thread se pesar
-            let _ = self.save();
+            let _ = self.write(true);
         }
         Ok(match (step.transition, step.stop) {
             (Some(AdvanceTransitionDto::Dismissal), _) => Stop::Dismissal,
