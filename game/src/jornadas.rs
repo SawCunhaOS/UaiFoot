@@ -937,19 +937,18 @@ fn sobre_mostra_versoes_e_pack_id() {
     let mut ui = Ui::new();
     ui.g.handle(Action::Go(Screen::Settings));
     let sem = texts(&ui.g);
-    assert!(
-        sem.iter().any(|t| t.contains("sem pack carregado")),
-        "{sem:?}"
-    );
+    // tela 23: sem carreira o pack aparece como "nenhum"
+    assert!(sem.iter().any(|t| t == "nenhum"), "{sem:?}");
     ui.g.handle(Action::Go(Screen::Title));
     ui.new_career(5, "Sobre");
     ui.g.handle(Action::Go(Screen::Settings));
     let all = texts(&ui.g);
     let pack = ui.career().session.sim_state().opcoes_fixas.pack_id.clone();
+    // tela 23: o rotulo e o valor sao textos separados na linha
     for esperado in [
-        format!("Versão do jogo: {}", env!("CARGO_PKG_VERSION")),
-        format!("Formato do save: {}", uaifoot_engine::FORMAT_VERSION),
-        format!("Pack carregado: {pack}"),
+        format!("UaiFoot {}", env!("CARGO_PKG_VERSION")),
+        uaifoot_engine::FORMAT_VERSION.to_string(),
+        pack,
     ] {
         assert!(all.contains(&esperado), "{esperado} ausente: {all:?}");
     }

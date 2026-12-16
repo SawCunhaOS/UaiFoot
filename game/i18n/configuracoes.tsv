@@ -12,7 +12,6 @@ Janela de convocação	Call-up window	Ventana de convocatoria
 Virada de temporada	Season rollover	Cambio de temporada
 Configurações	Settings	Ajustes
 Aparência e acessibilidade	Appearance and accessibility	Apariencia y accesibilidad
-Valem para este aparelho, em qualquer carreira.	Apply to this device, in any career.	Se aplican a este dispositivo, en cualquier carrera.
 Idioma	Language	Idioma
 Tema	Theme	Tema
 Escuro	Dark	Oscuro
@@ -23,14 +22,11 @@ Normal	Normal	Normal
 Grande	Large	Grande
 Muito grande	Very large	Muy grande
 Movimento	Motion	Movimiento
-Reduzido (sem confete nem transições)	Reduced (no confetti or transitions)	Reducido (sin confeti ni transiciones)
-Som da partida (apito, gol e cartão)	Match sound (whistle, goal and card)	Sonido del partido (silbato, gol y tarjeta)
 Desligado	Off	Desactivado
 Baixo	Low	Bajo
 Médio	Medium	Medio
 Alto	High	Alto
 Nível de caos	Chaos level	Nivel de caos
-Quanto o imprevisível pesa: zebras, lesões e decisões polêmicas.	How much the unpredictable weighs: upsets, injuries and controversial calls.	Cuánto pesa lo imprevisible: sorpresas, lesiones y decisiones polémicas.
 Calmo	Calm	Tranquilo
 Padrão	Default	Predeterminado
 Máximo	Maximum	Máximo
@@ -50,8 +46,28 @@ Interrompe: para o avanço automático. Feed: aparece no feed do mundo. Silencio
 Interrompe	Interrupts	Interrumpe
 Feed	Feed	Feed
 Silencioso	Silent	Silencioso
-Sobre o UaiFoot	About UaiFoot	Acerca de UaiFoot
-Versão do jogo: {}	Game version: {}	Versión del juego: {}
-Formato do save: {}	Save format: {}	Formato de partida: {}
-Pack carregado: {}	Loaded pack: {}	Pack cargado: {}
-Nenhuma carreira aberta: sem pack carregado.	No career open: no pack loaded.	Ninguna carrera abierta: sin pack cargado.
+Formato do save	Save format	Formato del guardado
+Gol	Goal	Gol
+Instantâneo	Instant	Instantáneo
+Lento	Slow	Lento
+Pack carregado	Loaded pack	Pack cargado
+Pausar a partida em	Pause the match on	Pausar el partido en
+Reduzido	Reduced	Reducido
+Ritmo do avanço	Advance pace	Ritmo del avance
+Rápido	Fast	Rápido
+Sistema	System	Sistema
+Sobre	About	Acerca de
+Som	Sound	Sonido
+Som da partida	Match sound	Sonido del partido
+Sons da interface	Interface sounds	Sonidos de la interfaz
+Threads do motor	Engine threads	Hilos del motor
+Velocidade do ao vivo	Live match speed	Velocidad del en vivo
+Versão do jogo	Game version	Versión del juego
+Versão e formato lidos do próprio jogo.	Version and format read from the game itself.	Versión y formato leídos del propio juego.
+ajusta toda a interface	scales the whole interface	ajusta toda la interfaz
+apito, gol e cartão	whistle, goal and card	silbato, gol y tarjeta
+nenhum	none	ninguno
+o gol pausa 3 s; a expulsão espera você	a goal pauses 3 s; a red card waits for you	el gol pausa 3 s; la expulsión te espera
+reduzido tira confete e transições	reduced removes confetti and transitions	reducido quita confeti y transiciones
+tempo de cada dia no modal de avanço	time of each day in the advance window	tiempo de cada día en la ventana de avance
+zebras, lesões e viradas inesperadas	upsets, injuries and unexpected comebacks	sorpresas, lesiones y remontadas inesperadas

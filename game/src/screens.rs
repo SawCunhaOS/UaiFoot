@@ -5617,10 +5617,18 @@ pub fn follow_ball(g: &mut Game) {
         }
         if e.kind == "golMarcado" || e.kind == "golContraMarcado" {
             let side = side_of(&m, e).unwrap_or(0);
-            g.live.goal_flash = GOAL_PAUSE;
+            // G9 "Pausar a partida em": sem a pausa do gol, so a faixa
+            if g.prefs.pause_goal {
+                g.live.goal_flash = GOAL_PAUSE;
+            } else if let Some((t, color)) = event_text(e) {
+                g.live.banner = Some((t, color, 2.5));
+            }
             g.live.goal_side = side;
             g.live.kickoff = Some((1 - side, 2.6));
-        } else if e.kind == "cartaoVermelho" && side_of(&m, e) == Some(user_side) {
+        } else if e.kind == "cartaoVermelho"
+            && side_of(&m, e) == Some(user_side)
+            && g.prefs.pause_red
+        {
             // expulso do usuario: o jogo para na tela de troca
             g.live.red = e.player_name.clone();
             g.live.subs = Some(None);
@@ -7481,107 +7489,302 @@ const EVENT_KINDS: [(EventKind, &str); 10] = [
 /// `pack_id` do pack da carreira aberta.
 fn about(p: P, g: &Game, f: &Fonts) {
     use uaifoot_engine::FORMAT_VERSION;
-    sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, tr!("Sobre o UaiFoot"));
-        label(p, f, trf!("Versão do jogo: {}", env!("CARGO_PKG_VERSION")));
-        // so o numero: a versao semantica do formato nasce no release (1.0.0)
-        label(p, f, trf!("Formato do save: {}", FORMAT_VERSION));
-        let pack = g
-            .career
-            .as_ref()
-            .map(|c| c.session.sim_state().opcoes_fixas.pack_id.clone())
-            .filter(|id| !id.is_empty());
-        label(
+    let pack = g
+        .career
+        .as_ref()
+        .map(|c| c.session.sim_state().opcoes_fixas.pack_id.clone())
+        .filter(|id| !id.is_empty());
+    settings_card(p, f, tr!("Sobre")).with_children(|p| {
+        let kv = |p: P, k: &str, v: String| {
+            p.spawn(Node {
+                padding: UiRect::vertical(px(5)),
+                ..spaced(12)
+            })
+            .with_children(|p| {
+                txt(p, &f.regular, 14.0, ui::MUTED(), k);
+                txt(p, &f.bold, 14.0, ui::TEXT(), v);
+            });
+        };
+        kv(
             p,
-            f,
-            match pack {
-                Some(id) => trf!("Pack carregado: {}", id),
-                None => tr!("Nenhuma carreira aberta: sem pack carregado.").to_owned(),
-            },
+            tr!("Versão do jogo"),
+            format!("UaiFoot {}", env!("CARGO_PKG_VERSION")),
         );
+        // so o numero: a versao semantica do formato nasce no release (1.0.0)
+        kv(p, tr!("Formato do save"), FORMAT_VERSION.to_string());
+        kv(
+            p,
+            tr!("Pack carregado"),
+            pack.unwrap_or_else(|| tr!("nenhum").to_owned()),
+        );
+        // E22: as threads do motor (75% das do aparelho; no navegador, 1)
+        let (motor, total) = engine_threads();
+        kv(p, tr!("Threads do motor"), trf!("{} de {}", motor, total));
+        label(p, f, tr!("Versão e formato lidos do próprio jogo."));
     });
 }
 
+/// `(threads do motor, threads do aparelho)`.
+#[cfg(not(target_arch = "wasm32"))]
+fn engine_threads() -> (usize, usize) {
+    let total = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    (uaifoot_engine::threads_do_motor(), total)
+}
+
+/// No navegador o motor roda sem threads.
+#[cfg(target_arch = "wasm32")]
+fn engine_threads() -> (usize, usize) {
+    (1, 1)
+}
+
+/// Uma linha das Configuracoes (tela 23): o nome e a explicacao a esquerda,
+/// o controle a direita.
+fn setting(p: P, f: &Fonts, name: &str, sub: &str, control: impl FnOnce(P)) {
+    p.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            padding: UiRect::vertical(px(10)),
+            border: UiRect::bottom(px(1)),
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: px(8),
+            ..spaced(16)
+        },
+        BorderColor::all(ui::BORDER()),
+    ))
+    .with_children(|p| {
+        p.spawn(col(2)).with_children(|p| {
+            txt(p, &f.bold, 15.0, ui::TEXT(), name);
+            if !sub.is_empty() {
+                txt(p, &f.regular, 12.0, ui::MUTED(), sub);
+            }
+        });
+        control(p);
+    });
+}
+
+/// O titulo de um cartao das Configuracoes.
+fn settings_card<'a>(
+    p: &'a mut ChildSpawnerCommands<'_>,
+    f: &Fonts,
+    title: &str,
+) -> EntityCommands<'a> {
+    let mut e = sized_card(
+        p,
+        Node {
+            row_gap: px(0),
+            ..card_node()
+        },
+    );
+    e.with_children(|p| txt(p, &f.bold, 16.0, ui::TEXT(), title));
+    e
+}
+
+/// Configuracoes (tela 23, G9): aparencia, jogo, som e "Sobre" com as
+/// preferencias do aparelho (`prefs.txt`, fora do save) e, abaixo, as opcoes
+/// ajustaveis do save.
 fn settings(p: P, g: &Game, f: &Fonts) {
-    use uaifoot_engine::OpcaoAjustavel as O;
+    use crate::career::{Prefs, Ritmo};
     title_mono(p, f, tr!("Configurações"));
     let pr = g.prefs;
-    sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, tr!("Aparência e acessibilidade"));
-        label(p, f, tr!("Valem para este aparelho, em qualquer carreira."));
-        body(p, f, tr!("Idioma"));
-        let items = crate::i18n::Lang::ALL.map(|l| (l, l.name(), pr.lang == l));
-        chips(p, f, &items, |lang, _| {
-            Action::Prefs(crate::career::Prefs { lang, ..pr })
+    let seg = |p: P, items: Vec<(&str, Prefs, bool)>| {
+        let items: Vec<_> = items
+            .into_iter()
+            .map(|(n, v, on)| (n, Action::Prefs(v), on))
+            .collect();
+        ui::segmented(p, f, &items);
+    };
+    let wide = !g.phone && !g.compact;
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        align_items: AlignItems::Start,
+        flex_direction: if wide {
+            FlexDirection::Row
+        } else {
+            FlexDirection::Column
+        },
+        column_gap: px(18),
+        row_gap: px(18),
+        ..default()
+    })
+    .with_children(|p| {
+        let half = || Node {
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            width: if wide { Val::Auto } else { Val::Percent(100.0) },
+            ..col(18)
+        };
+        p.spawn(Node {
+            flex_grow: 1.3,
+            ..half()
+        })
+        .with_children(|p| {
+            settings_card(p, f, tr!("Aparência e acessibilidade")).with_children(|p| {
+                setting(p, f, tr!("Idioma"), "", |p| {
+                    let items = crate::i18n::Lang::ALL
+                        .map(|lang| (lang.name(), Prefs { lang, ..pr }, pr.lang == lang));
+                    seg(p, items.into());
+                });
+                setting(p, f, tr!("Tema"), "", |p| {
+                    let t = |light, system_theme| Prefs {
+                        light,
+                        system_theme,
+                        ..pr
+                    };
+                    let sys = pr.system_theme;
+                    seg(
+                        p,
+                        vec![
+                            (tr!("Escuro"), t(false, false), !sys && !pr.light),
+                            (tr!("Claro"), t(true, false), !sys && pr.light),
+                            (tr!("Sistema"), t(pr.light, true), sys),
+                        ],
+                    );
+                });
+                setting(
+                    p,
+                    f,
+                    tr!("Tamanho da fonte"),
+                    tr!("ajusta toda a interface"),
+                    |p| {
+                        let items = [
+                            (90, tr!("Pequena")),
+                            (100, tr!("Normal")),
+                            (115, tr!("Grande")),
+                            (130, tr!("Muito grande")),
+                        ]
+                        .map(|(font_pct, n)| {
+                            (n, Prefs { font_pct, ..pr }, pr.font_pct == font_pct)
+                        });
+                        seg(p, items.into());
+                    },
+                );
+                setting(
+                    p,
+                    f,
+                    tr!("Movimento"),
+                    tr!("reduzido tira confete e transições"),
+                    |p| {
+                        let m = |reduce_motion| Prefs {
+                            reduce_motion,
+                            ..pr
+                        };
+                        seg(
+                            p,
+                            vec![
+                                (tr!("Normal"), m(false), !pr.reduce_motion),
+                                (tr!("Reduzido"), m(true), pr.reduce_motion),
+                            ],
+                        );
+                    },
+                );
+            });
+            settings_card(p, f, tr!("Jogo")).with_children(|p| {
+                setting(
+                    p,
+                    f,
+                    tr!("Ritmo do avanço"),
+                    tr!("tempo de cada dia no modal de avanço"),
+                    |p| {
+                        let names = [
+                            tr!("Lento"),
+                            tr!("Normal"),
+                            tr!("Rápido"),
+                            tr!("Instantâneo"),
+                        ];
+                        let items = Ritmo::ALL
+                            .into_iter()
+                            .zip(names)
+                            .map(|(ritmo, n)| (n, Prefs { ritmo, ..pr }, pr.ritmo == ritmo))
+                            .collect();
+                        seg(p, items);
+                    },
+                );
+                setting(
+                    p,
+                    f,
+                    tr!("Pausar a partida em"),
+                    tr!("o gol pausa 3 s; a expulsão espera você"),
+                    |p| {
+                        p.spawn(row(6)).with_children(|p| {
+                            let goal = Prefs {
+                                pause_goal: !pr.pause_goal,
+                                ..pr
+                            };
+                            ui::toggle_chip(p, f, tr!("Gol"), pr.pause_goal, Action::Prefs(goal));
+                            let red = Prefs {
+                                pause_red: !pr.pause_red,
+                                ..pr
+                            };
+                            let a = Action::Prefs(red);
+                            ui::toggle_chip(p, f, tr!("Expulsão"), pr.pause_red, a);
+                        });
+                    },
+                );
+                setting(p, f, tr!("Velocidade do ao vivo"), "", |p| {
+                    let items = [(1, "1×"), (2, "2×"), (3, "4×")]
+                        .map(|(speed, n)| (n, Prefs { speed, ..pr }, pr.speed == speed));
+                    seg(p, items.into());
+                });
+                game_options(p, g, f);
+            });
         });
-        body(p, f, tr!("Tema"));
-        let items = [
-            (false, tr!("Escuro"), !pr.light),
-            (true, tr!("Claro"), pr.light),
-        ];
-        chips(p, f, &items, |light, _| {
-            Action::Prefs(crate::career::Prefs { light, ..pr })
-        });
-        body(p, f, tr!("Tamanho da fonte"));
-        let items = [
-            (90, tr!("Pequena")),
-            (100, tr!("Normal")),
-            (115, tr!("Grande")),
-            (130, tr!("Muito grande")),
-        ]
-        .map(|(v, n)| (v, n, pr.font_pct == v));
-        chips(p, f, &items, |font_pct, _| {
-            Action::Prefs(crate::career::Prefs { font_pct, ..pr })
-        });
-        body(p, f, tr!("Movimento"));
-        let items = [
-            (false, tr!("Normal"), !pr.reduce_motion),
-            (
-                true,
-                tr!("Reduzido (sem confete nem transições)"),
-                pr.reduce_motion,
-            ),
-        ];
-        chips(p, f, &items, |reduce_motion, _| {
-            Action::Prefs(crate::career::Prefs {
-                reduce_motion,
-                ..pr
-            })
-        });
-        body(p, f, tr!("Som da partida (apito, gol e cartão)"));
-        let items = [
-            (0, tr!("Desligado")),
-            (30, tr!("Baixo")),
-            (60, tr!("Médio")),
-            (100, tr!("Alto")),
-        ]
-        .map(|(v, n)| (v, n, pr.volume == v));
-        chips(p, f, &items, |volume, _| {
-            Action::Prefs(crate::career::Prefs { volume, ..pr })
+        p.spawn(half()).with_children(|p| {
+            settings_card(p, f, tr!("Som")).with_children(|p| {
+                let levels = [
+                    (0, tr!("Desligado")),
+                    (30, tr!("Baixo")),
+                    (60, tr!("Médio")),
+                    (100, tr!("Alto")),
+                ];
+                setting(p, f, tr!("Sons da interface"), "", |p| {
+                    let items = levels.map(|(ui_volume, n)| {
+                        (n, Prefs { ui_volume, ..pr }, pr.ui_volume == ui_volume)
+                    });
+                    seg(p, items.into());
+                });
+                setting(
+                    p,
+                    f,
+                    tr!("Som da partida"),
+                    tr!("apito, gol e cartão"),
+                    |p| {
+                        let items = levels
+                            .map(|(volume, n)| (n, Prefs { volume, ..pr }, pr.volume == volume));
+                        seg(p, items.into());
+                    },
+                );
+            });
+            about(p, g, f);
         });
     });
-    about(p, g, f);
+    save_options(p, g, f);
+}
+
+/// Nivel de caos, autosave e seed: as opcoes do save no cartao "Jogo".
+fn game_options(p: P, g: &Game, f: &Fonts) {
+    use uaifoot_engine::OpcaoAjustavel as O;
     let Some(c) = &g.career else { return };
     let Some(o) = c.settings() else { return };
-    sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, tr!("Nível de caos"));
-        label(
-            p,
-            f,
-            tr!("Quanto o imprevisível pesa: zebras, lesões e decisões polêmicas."),
-        );
-        let items: Vec<_> = [
-            (0, tr!("Calmo")),
-            (25, tr!("Baixo")),
-            (50, tr!("Padrão")),
-            (75, tr!("Alto")),
-            (100, tr!("Máximo")),
-        ]
-        .into_iter()
-        .map(|(v, n)| (v, n, o.caos == v))
-        .collect();
-        chips(p, f, &items, |v, _| Action::Opt(vec![O::NivelCaos(v)]));
-        overline(p, f, tr!("Autosave"));
+    setting(
+        p,
+        f,
+        tr!("Nível de caos"),
+        tr!("zebras, lesões e viradas inesperadas"),
+        |p| {
+            let items: Vec<_> = [
+                (0, tr!("Calmo")),
+                (25, tr!("Baixo")),
+                (50, tr!("Padrão")),
+                (75, tr!("Alto")),
+                (100, tr!("Máximo")),
+            ]
+            .into_iter()
+            .map(|(v, n)| (n, Action::Opt(vec![O::NivelCaos(v)]), o.caos == v))
+            .collect();
+            ui::segmented(p, f, &items);
+        },
+    );
+    setting(p, f, tr!("Autosave"), "", |p| {
         let items: Vec<_> = [
             (1, tr!("Todo dia")),
             (7, tr!("Semanal")),
@@ -7589,15 +7792,28 @@ fn settings(p: P, g: &Game, f: &Fonts) {
             (30, tr!("Mensal")),
         ]
         .into_iter()
-        .map(|(v, n)| (v, n, o.autosave_dias == v))
+        .map(|(v, n)| {
+            (
+                n,
+                Action::Opt(vec![O::AutosaveDias(v)]),
+                o.autosave_dias == v,
+            )
+        })
         .collect();
-        chips(p, f, &items, |v, _| Action::Opt(vec![O::AutosaveDias(v)]));
-        label(
-            p,
-            f,
-            trf!("Seed do mundo: {}", c.session.sim_state().opcoes_fixas.seed),
-        );
+        ui::segmented(p, f, &items);
     });
+    label(
+        p,
+        f,
+        trf!("Seed do mundo: {}", c.session.sim_state().opcoes_fixas.seed),
+    );
+}
+
+/// O VAR e as prioridades dos eventos: opcoes do save fora da tela 23.
+fn save_options(p: P, g: &Game, f: &Fonts) {
+    use uaifoot_engine::OpcaoAjustavel as O;
+    let Some(c) = &g.career else { return };
+    let Some(o) = c.settings() else { return };
     sized_card(p, card_node()).with_children(|p| {
         overline(p, f, tr!("VAR por competição"));
         label(

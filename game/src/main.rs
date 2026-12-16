@@ -510,9 +510,10 @@ pub struct LiveState {
 }
 
 impl LiveState {
-    fn new() -> Self {
+    /// A partida nasce na velocidade padrao das Configuracoes (G9).
+    fn new(speed: u8) -> Self {
         Self {
-            speed: 1,
+            speed: speed.clamp(1, 3),
             ..default()
         }
     }
@@ -667,7 +668,7 @@ impl Game {
             screen: Screen::Title,
             dirty: true,
             auto: false,
-            live: LiveState::new(),
+            live: LiveState::new(1),
             toast: None,
             quit: false,
             has_save: career::has_save(),
@@ -820,7 +821,7 @@ impl Game {
                 return self.advance_stopped();
             }
             Stop::PreMatch => {
-                self.live = LiveState::new();
+                self.live = LiveState::new(self.prefs.speed);
                 Screen::PreMatch
             }
             Stop::Offers => Screen::Offers,
@@ -1737,7 +1738,7 @@ impl Game {
             Action::PickOut(id) => self.live.subs = Some(Some(id)),
             Action::SkipGoal => self.live.goal_flash = 0.0,
             Action::StartMatch => {
-                self.live = LiveState::new();
+                self.live = LiveState::new(self.prefs.speed);
                 self.live.pitch = self
                     .career
                     .as_ref()
@@ -1935,6 +1936,7 @@ fn main() {
         .add_plugins(playtest::plugin)
         .add_plugins(host_plugin)
         .add_systems(Startup, setup)
+        .add_systems(Update, follow_system_theme)
         .add_observer(on_click)
         .add_systems(
             Update,
@@ -2517,6 +2519,20 @@ fn animate(
                 n.display = Display::None;
             }
         }
+    }
+}
+
+/// Tema "Sistema" (G9): o claro ou o escuro que o sistema avisar.
+fn follow_system_theme(
+    mut ev: MessageReader<bevy::window::WindowThemeChanged>,
+    mut game: ResMut<Game>,
+) {
+    let Some(t) = ev.read().last() else { return };
+    let light = t.theme == bevy::window::WindowTheme::Light;
+    if game.prefs.system_theme && game.prefs.light != light {
+        game.prefs.light = light;
+        ui::set_light(light);
+        game.dirty = true;
     }
 }
 

@@ -257,26 +257,86 @@ pub fn list_saves() -> Vec<SaveSlot> {
     out
 }
 
-/// Preferencias do aparelho (nao do save): tema claro, fonte em %, menos
-/// movimento, o volume dos sons (FR-55; 0 = sem som) e o idioma (FR-48). Arquivo `prefs.txt` em [`data_dir`], uma `chave=valor` por linha.
+/// Preferencias do aparelho (nao do save): tema, fonte em %, menos
+/// movimento, os volumes (FR-55; 0 = sem som), o idioma (FR-48) e, da tela 23
+/// do prototipo (G9), o ritmo do avanco, as pausas da partida e a velocidade
+/// padrao do ao vivo. Arquivo `prefs.txt` em [`data_dir`], uma `chave=valor`
+/// por linha; chave desconhecida ou valor estragado fica no padrao.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Prefs {
     pub light: bool,
+    /// Tema "Sistema": `light` segue o tema que o sistema avisar.
+    pub system_theme: bool,
     pub font_pct: u32,
     pub reduce_motion: bool,
-    /// `0..=100`.
+    /// Som da partida (apito, gol e cartao), `0..=100`.
     pub volume: u32,
+    /// Sons da interface, `0..=100` (os sons ainda nao existem: fase 6 da 5.2).
+    pub ui_volume: u32,
     pub lang: crate::i18n::Lang,
+    pub ritmo: Ritmo,
+    /// "Pausar a partida em": o gol segura o jogo 3 s.
+    pub pause_goal: bool,
+    /// "Pausar a partida em": a expulsao do seu time abre a troca e pausa.
+    pub pause_red: bool,
+    /// Velocidade inicial do ao vivo: 1 (1×), 2 (2×) ou 3 (4×).
+    pub speed: u8,
+}
+
+/// Ritmo do avanco (5.2 decisao 3, tela 23): quanto cada dia fica no modal.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Ritmo {
+    Lento,
+    #[default]
+    Normal,
+    Rapido,
+    /// Sem espera: os dias correm o mais rapido que o motor da.
+    Instantaneo,
+}
+
+impl Ritmo {
+    pub const ALL: [Ritmo; 4] = [
+        Ritmo::Lento,
+        Ritmo::Normal,
+        Ritmo::Rapido,
+        Ritmo::Instantaneo,
+    ];
+
+    /// Multiplicador do tempo de cada dia, em %: o Normal e o da decisao 3 da
+    /// 5.2 (0,25 s comum, 0,6 s evento do clube, 1,0 s rodada).
+    pub fn pct(self) -> u32 {
+        match self {
+            Ritmo::Lento => 200,
+            Ritmo::Normal => 100,
+            Ritmo::Rapido => 40,
+            Ritmo::Instantaneo => 0,
+        }
+    }
+
+    fn code(self) -> &'static str {
+        match self {
+            Ritmo::Lento => "lento",
+            Ritmo::Normal => "normal",
+            Ritmo::Rapido => "rapido",
+            Ritmo::Instantaneo => "instantaneo",
+        }
+    }
 }
 
 impl Default for Prefs {
     fn default() -> Self {
         Self {
             light: false,
+            system_theme: false,
             font_pct: 100,
             reduce_motion: false,
             volume: 60,
+            ui_volume: 60,
             lang: crate::i18n::Lang::Pt,
+            ritmo: Ritmo::Normal,
+            pause_goal: true,
+            pause_red: true,
+            speed: 1,
         }
     }
 }
@@ -286,13 +346,28 @@ impl Prefs {
 
     pub fn parse(text: &str) -> Self {
         let mut p = Self::default();
+        let vol = |v: &str| v.trim().parse::<u32>().unwrap_or(60).min(100);
+        let on = |v: &str| v.trim() != "nao";
         for (k, v) in text.lines().filter_map(|l| l.split_once('=')) {
             match k.trim() {
-                "tema" => p.light = v.trim() == "claro",
+                "tema" => {
+                    p.light = v.trim() == "claro";
+                    p.system_theme = v.trim() == "sistema";
+                }
                 "fonte" => p.font_pct = v.trim().parse().unwrap_or(100),
                 "movimento" => p.reduce_motion = v.trim() == "reduzido",
-                "volume" => p.volume = v.trim().parse::<u32>().unwrap_or(60).min(100),
+                "volume" => p.volume = vol(v),
+                "volume_interface" => p.ui_volume = vol(v),
                 "idioma" => p.lang = crate::i18n::Lang::from_code(v.trim()).unwrap_or_default(),
+                "ritmo" => {
+                    p.ritmo = Ritmo::ALL
+                        .into_iter()
+                        .find(|r| r.code() == v.trim())
+                        .unwrap_or_default();
+                }
+                "pausar_gol" => p.pause_goal = on(v),
+                "pausar_expulsao" => p.pause_red = on(v),
+                "velocidade" => p.speed = v.trim().parse::<u8>().unwrap_or(1).clamp(1, 3),
                 _ => {}
             }
         }
@@ -308,9 +383,16 @@ impl Prefs {
     }
 
     pub fn save(&self) -> Res<()> {
+        let yn = |b: bool| if b { "sim" } else { "nao" };
+        let tema = match (self.system_theme, self.light) {
+            (true, _) => "sistema",
+            (false, true) => "claro",
+            (false, false) => "escuro",
+        };
         let text = format!(
-            "tema={}\nfonte={}\nmovimento={}\nvolume={}\nidioma={}\n",
-            if self.light { "claro" } else { "escuro" },
+            "tema={}\nfonte={}\nmovimento={}\nvolume={}\nvolume_interface={}\nidioma={}\n\
+             ritmo={}\npausar_gol={}\npausar_expulsao={}\nvelocidade={}\n",
+            tema,
             self.font_pct,
             if self.reduce_motion {
                 "reduzido"
@@ -318,7 +400,12 @@ impl Prefs {
                 "normal"
             },
             self.volume,
-            self.lang.code()
+            self.ui_volume,
+            self.lang.code(),
+            self.ritmo.code(),
+            yn(self.pause_goal),
+            yn(self.pause_red),
+            self.speed,
         );
         store().write(Self::NAME, text.as_bytes()).map_err(err)
     }
@@ -1781,10 +1868,25 @@ mod tests {
                 reduce_motion: true,
                 volume: 0,
                 lang: crate::i18n::Lang::Es,
+                ..Prefs::default()
             }
         );
         assert_eq!(Prefs::parse("volume=300").volume, 100);
         assert_eq!(Prefs::parse(""), Prefs::default());
+        // os campos da tela 23 (G9) voltam do texto que `save` grava
+        let g9 = Prefs {
+            system_theme: true,
+            ui_volume: 30,
+            ritmo: Ritmo::Rapido,
+            pause_goal: false,
+            pause_red: false,
+            speed: 3,
+            ..Prefs::default()
+        };
+        let text = "tema=sistema\nvolume_interface=30\nritmo=rapido\npausar_gol=nao\n\
+                    pausar_expulsao=nao\nvelocidade=3\n";
+        assert_eq!(Prefs::parse(text), g9);
+        assert_eq!(Prefs::parse("velocidade=9").speed, 3);
     }
 
     /// Uma temporada inteira pelo caminho do jogador: aceita a primeira
