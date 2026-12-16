@@ -4,8 +4,9 @@
     carreira: (
         confianca_inicial: 60,
         // Licenca minima (0 = C, 1 = B, 2 = A, 3 = Pro) para receber proposta
-        // de cada divisao: Serie A pede A, Serie B pede B.
-        licenca: (minima_por_divisao: {1: 2, 2: 1}),
+        // de cada divisao: a liga de Valdoria, a elite de um pais pequeno,
+        // pede B.
+        licenca: (minima_por_divisao: {1: 1}),
         // A vaga de tecnico fica 3 dias aberta a candidatura antes da IA.
         candidatura: (espera_dias: 3),
         // Reputacao inicial do tecnico (pontos-base, 0..=10000): ficticia.

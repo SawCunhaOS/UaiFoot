@@ -44,7 +44,7 @@ pub struct RegrasMercado {
     pub elenco_ideal: u8,
     pub elenco_maximo: u8,
     /// Story 10.10: a IA busca reforço com força até a média do elenco mais
-    /// isto (o piso é a média menos 2, ou menos 10 para o livre). Com 8 cada
+    /// isto (o piso é a média menos 2; o livre tem regra própria na IA). Com 8 cada
     /// reforço puxava o elenco para cima, e a divisão 5, que leva os reservas
     /// e os dispensados das de cima, passava 2 pontos da faixa do nível.
     pub ia_faixa_acima: u8,
