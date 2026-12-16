@@ -528,6 +528,16 @@ fn import_brasfoot_com(
     dir: &std::path::Path,
     todos: bool,
 ) -> Res<(String, String)> {
+    // um .uaipack ja convertido (ex.: por `data-builder brasfoot`) so e
+    // validado e instalado, sem passar pelo importador
+    if dir.is_file() && dir.extension().is_some_and(|e| e == "uaipack") {
+        let len = std::fs::metadata(dir).map_err(err)?.len();
+        if len > uaifoot_engine::MAX_PACK_BYTES {
+            return Err(format!("arquivo grande demais ({len} bytes)"));
+        }
+        let name = install_pack(&std::fs::read(dir).map_err(err)?)?;
+        return Ok((trf!("Importado(s): {}", &name), name));
+    }
     if !dir.join("teams").is_dir() {
         return Err(trf!(
             "{} não parece a base do Brasfoot: falta a pasta teams/ (e conf_ligas_nacionais/).",
@@ -1618,6 +1628,10 @@ mod side_tests {
         // a base e so lida
         let depois = std::fs::read_dir(base.join("teams")).map_err(err)?.count();
         assert_eq!(antes, depois);
+        // o .uaipack ja convertido entra pela mesma tela, sem o importador
+        let solto = data_dir().join("solto.uaipack");
+        std::fs::write(&solto, read_pack(&nome)?).map_err(err)?;
+        assert_eq!(import_brasfoot_com(&exe, &solto, false)?.1, nome);
 
         // editado: renomeia um clube e exporta como pack novo
         let mut ed = PackEditor::open(&read_pack(&nome)?).map_err(err)?;
