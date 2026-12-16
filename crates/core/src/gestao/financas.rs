@@ -107,6 +107,19 @@ pub struct FinancasClube {
     /// Story 10.8: meses seguidos fechados no vermelho.
     #[serde(default)]
     pub meses_vermelho: u8,
+    /// Story 10.8: o orçamento que a diretoria fixou na última virada;
+    /// `None` antes da primeira (vale a regra do caixa, [`verba`]).
+    #[serde(default)]
+    pub orcamento: Option<Orcamento>,
+}
+
+/// Story 10.8: verba de reforços e teto da folha da temporada.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Orcamento {
+    /// O que resta da verba: compras e luvas a gastam, vendas a repõem.
+    pub verba: Money,
+    /// O teto da folha mensal até a próxima virada.
+    pub teto_folha: Money,
 }
 
 /// FR-52: o saldo devedor (já com os juros) e a parcela mensal.
@@ -140,6 +153,14 @@ impl FinancasClube {
         self.caixa = caixa;
         self.total_lancado = total;
         self.mes.insert(categoria, linha);
+        if let Some(o) = &mut self.orcamento
+            && matches!(
+                categoria,
+                Categoria::Compras | Categoria::Luvas | Categoria::Vendas
+            )
+        {
+            o.verba = Money(o.verba.0.saturating_add(valor.0).max(0));
+        }
         Ok(())
     }
 
@@ -299,11 +320,42 @@ pub fn receita_base(world: &World, clube: ClubId) -> Money {
     Money(f.receita_anual().0.max(tv.saturating_mul(12)))
 }
 
-/// A folha que a IA aceita: a fração `folha_teto_receita_bps` da receita
-/// mensal. Comprar ou renovar acima dela quebrava os clubes pequenos.
+/// A folha que a IA aceita: a fixada na virada ou, antes dela, a fração
+/// `folha_teto_receita_bps` da receita mensal. Comprar ou renovar acima dela
+/// quebrava os clubes pequenos.
 pub fn teto_folha(world: &World, clube: ClubId) -> Money {
+    match world.gestao.financas.get(&clube).and_then(|f| f.orcamento) {
+        Some(o) => o.teto_folha,
+        None => teto_folha_pela_receita(world, clube),
+    }
+}
+
+fn teto_folha_pela_receita(world: &World, clube: ClubId) -> Money {
     let bps = i64::from(regras(world).folha_teto_receita_bps);
     Money(receita_base(world, clube).0 / 12 * bps / 10_000)
+}
+
+/// Story 10.8: a verba de reforços de hoje: o caixa acima de três folhas,
+/// limitado ao que resta do orçamento da virada.
+pub fn verba(world: &World, clube: ClubId) -> Money {
+    let Some(f) = world.gestao.financas.get(&clube) else {
+        return Money::ZERO;
+    };
+    let folha = folha(world, &regras(world), clube);
+    let pelo_caixa = Money((f.caixa.0 - 3 * folha.0).max(0));
+    f.orcamento.map_or(pelo_caixa, |o| o.verba.min(pelo_caixa))
+}
+
+/// Story 10.8: o que a diretoria fixa na virada, pelo caixa e pela receita:
+/// a verba é o caixa acima de três folhas, e o teto da folha, a fração
+/// `folha_teto_receita_bps` da receita mensal.
+pub fn orcamento_da_virada(world: &World, clube: ClubId) -> Option<Orcamento> {
+    let f = world.gestao.financas.get(&clube)?;
+    let folha = folha(world, &regras(world), clube);
+    Some(Orcamento {
+        verba: Money((f.caixa.0 - 3 * folha.0).max(0)),
+        teto_folha: teto_folha_pela_receita(world, clube),
+    })
 }
 
 /// Story 10.9: o que o caixa faz com a confiança da diretoria no dia 1.
@@ -460,7 +512,10 @@ impl System for Financas {
             mes(world, &r, &mut out);
         }
         jogos(world, self.seed, &r, &mut out);
-        premios_da_virada(world, &r, &mut out);
+        if dia_seguinte_a_virada(world) {
+            premios_da_virada(world, &r, &mut out);
+            orcamentos(world, &mut out);
+        }
         pedidos(world, &mut out);
         super::estadio::diario(world, self.seed, &mut out);
         super::patrocinio::diario(world, self.seed, &mut out);
@@ -473,11 +528,8 @@ impl System for Financas {
 /// ([`premio_do_titulo`]; 13.5) e o do artilheiro de cada competição (14.3)
 /// da temporada que acabou.
 fn premios_da_virada(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) {
-    let ontem = world.data.add_days(-1);
-    let virou = matches!((world.calendario.virada, ontem), (Some(v), Ok(d))
-        if (v.mes, v.dia) == (d.month(), d.day()));
     let ano = world.season.saturating_sub(1);
-    let Some(h) = world.historico.recent_seasons.get(&ano).filter(|_| virou) else {
+    let Some(h) = world.historico.recent_seasons.get(&ano) else {
         return;
     };
     let com_caixa = |k: &ClubId| world.gestao.financas.contains_key(k);
@@ -495,6 +547,25 @@ fn premios_da_virada(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) 
             && com_caixa(&k)
         {
             out.extend(lancar(k, Categoria::Premiacao, Money(r.premio_artilharia)));
+        }
+    }
+}
+
+/// Hoje é o dia seguinte à virada do calendário?
+pub(crate) fn dia_seguinte_a_virada(world: &World) -> bool {
+    let ontem = world.data.add_days(-1);
+    matches!((world.calendario.virada, ontem), (Some(v), Ok(d))
+        if (v.mes, v.dia) == (d.month(), d.day()))
+}
+
+/// Story 10.8: a diretoria de cada clube fixa o orçamento da temporada.
+fn orcamentos(world: &World, out: &mut Vec<Command>) {
+    for &clube in world.gestao.financas.keys() {
+        if let Some(orcamento) = orcamento_da_virada(world, clube) {
+            out.push(Command::Gestao(ComandoGestao::DefinirOrcamento {
+                clube,
+                orcamento,
+            }));
         }
     }
 }

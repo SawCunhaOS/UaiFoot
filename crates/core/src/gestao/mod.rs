@@ -234,6 +234,11 @@ pub enum ComandoGestao {
         torneio: usize,
         campeao: ClubId,
     },
+    /// Story 10.8: o orçamento da temporada, fixado na virada.
+    DefinirOrcamento {
+        clube: ClubId,
+        orcamento: financas::Orcamento,
+    },
 }
 
 impl ComandoGestao {
@@ -253,7 +258,8 @@ impl ComandoGestao {
             | Self::IniciarObra { clube, .. }
             | Self::ConcluirObra { clube, .. }
             | Self::Gramado { clube, .. }
-            | Self::Patrocinio { clube, .. } => clube.0,
+            | Self::Patrocinio { clube, .. }
+            | Self::DefinirOrcamento { clube, .. } => clube.0,
             Self::Agendar(p) => p.clube().0,
             Self::VendaForcada { vendedor, .. } => vendedor.0,
             Self::AlternarObservado { jogador } => jogador.0,
@@ -650,6 +656,9 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), C
             let mut e = estadio::estadio(world, clube);
             e.gramado = valor.min(100);
             world.gestao.estadios.insert(clube, e);
+        }
+        ComandoGestao::DefinirOrcamento { clube, orcamento } => {
+            financas::de(world, clube)?.orcamento = Some(orcamento);
         }
         ComandoGestao::FecharMes { clube, ano, mes } => {
             if let Some(f) = world.gestao.financas.get_mut(&clube) {

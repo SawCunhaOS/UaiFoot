@@ -286,13 +286,9 @@ pub fn pedido_do_clube(world: &World, jogador: PlayerId) -> Money {
     Money(v.min(multa))
 }
 
-/// A verba de reforços: o caixa acima de três folhas (story 10.8).
+/// A verba de reforços (story 10.8): [`financas::verba`].
 pub fn orcamento(world: &World, clube: ClubId) -> Money {
-    let Some(f) = world.gestao.financas.get(&clube) else {
-        return Money::ZERO;
-    };
-    let folha = financas::folha(world, &financas::regras(world), clube);
-    Money((f.caixa.0 - 3 * folha.0).max(0))
+    financas::verba(world, clube)
 }
 
 /// Story 10.8: em crise a diretoria veta contratações (transfer ban).
