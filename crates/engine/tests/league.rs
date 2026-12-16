@@ -22,6 +22,7 @@ use uaifoot_engine::{
 type TestResult = Result<(), Box<dyn Error>>;
 
 const LIGA: &str = "competicoes/liga-valdoria.ron";
+const REGRAS: &str = "regras/padrao.ron";
 
 fn read_dir(dir: &Path, prefix: &str, files: &mut PackFiles) -> std::io::Result<()> {
     for entry in fs::read_dir(dir)? {
@@ -68,6 +69,18 @@ fn game_with(vigencia: &str, datas: &str, calendario: &str) -> Result<GameSessio
     assert!(liga.contains(original));
     // sem `valid_until` na vigencia dada, o padrao e sem fim
     files.insert(LIGA.to_owned(), liga.replace(original, &fases).into_bytes());
+    // 14 rodadas em 14 dias de dezembro: com o clima da seed (story 12.3) o
+    // calor e a chuva deixam elencos do pack mini abaixo do minimo, e estes
+    // testes sao da tabela, nao do tempo
+    let regras = String::from_utf8(files.get(REGRAS).ok_or("sem regras")?.clone())?;
+    let clubes = "clubes: (estrangeiros_por_partida: 5)";
+    assert!(regras.contains(clubes));
+    let zero = "(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)";
+    let sem_clima = format!(
+        "clubes: (estrangeiros_por_partida: 5, estadio: (chuva_bps: {zero}, \
+         chuva_forte_bps: {zero}, calor_bps: {zero}))"
+    );
+    files.insert(REGRAS.to_owned(), regras.replace(clubes, &sem_clima).into_bytes());
     files.insert(
         "calendario.ron".to_owned(),
         format!("(competicoes: [{calendario}])").into_bytes(),
