@@ -462,6 +462,82 @@ Objetivo: toda visualização simples, prática e rápida, com a mesma ideia do 
      - **Escolher a camisa da partida:** no pré-jogo, o técnico escolhe com qual camisa (1, 2 ou 3) o time joga; o adversário da IA escolhe uma que não se confunda. Precisa de motor: um comando para a camisa da partida, guardado no jogo e mostrado nas views do pré-jogo e do ao vivo (pode mudar o formato do save). Fazer o comando antes, numa frente de Core.
    - **Nenhuma tela chapada.** Toda tela tem indicação visual de estrutura (cartões, separadores, profundidade, destaque do que está ativo), nada de blocos planos sem hierarquia.
 
+### 5.0 Protótipo das telas (16/12/2026): o padrão a implementar
+
+**Regra de implementação (16/12/2026): seguir o protótipo fielmente.** O `game/` reproduz as telas de `Docs/prototipo-telas/` com fidelidade: arranjo, componentes, cores, tamanhos, textos e estados. Vale para os três tamanhos (1440×900, 1000×620 e 360×640). Desvios só com aprovação do usuário, registrados nesta seção. Se faltar o desenho de uma tela, estado ou variação, ele é criado antes de implementar, pelo MCP de design (`figcraft`, ou `vectorcraft` para ícones), seguindo o mesmo padrão. O desenho novo entra no gerador (`gerador/screens.py`) e em `Docs/prototipo-telas/`.
+
+O protótipo em `Docs/prototipo-telas/` é a referência visual e de interação da seção 5, no lugar do `Docs/prototipo-final-uaifoot.html`. Ele foi feito no figcraft a partir das telas atuais do jogo (capturas em `atual/`).
+
+**Arquivos:**
+- 62 PNGs, mais o `prototipo-telas.figcraft`;
+- os SVGs, e o gerador em Python (`gerador/`, com `python3 gerador/screens.py`).
+
+**Telas:**
+
+| Faixa | Conteúdo |
+|---|---|
+| 00 a 39 | as telas do jogo, inclusive os alertas do ao vivo (33 a 39) |
+| 40 | a prancha de estados |
+| 41 a 44 | proposta de contratação, busca Ctrl+K, atalhos do `?` e estado vazio |
+| 45 e 46 | salas de troféus do clube e do técnico |
+| 50 a 56 | compacto 1000×620 |
+| 60 a 66 | celular 360×640 |
+
+**Validação.** Foi validado com a `/game-ui-ux` em `Docs/revisao-prototipo-ui-ux-2026-12-16.md`: aprovado com ressalvas, com 38 achados (8 A, 17 M e 13 B). **Os 38 achados já foram corrigidos no próprio protótipo**, tanto os de impacto A quanto os de M e B. A tabela de correspondência está no fim do relatório.
+
+**Decisões de 16/12/2026:**
+
+1. **Alerta de gol.** É um modal de 3 s, para os dois times (o do adversário leva a cor dele).
+2. **Substituição.** A troca vai direto para a fila, com Desfazer e sem "Confirmar trocas": o aviso "Trocar" mais quem entra somam 2 cliques.
+3. **Avisos do ao vivo que não pausam.** Aparecem numa faixa sob o placar, um por vez, e somem em 6 s. Nunca cobrem o campo nem a narração; a fila de avisos abre com Tab.
+4. **Faixa "AO VIVO" do mundo no rodapé.** Sai. O cartão "Ontem" no Início e o Feed cobrem esse conteúdo.
+
+**Regras que viram componente no `game/`:**
+
+- **Três classes de alerta no ao vivo.**
+  - Pausa até decidir: lesão que tira de campo e expulsão. Têm o selo "Jogo pausado", sem relógio, e sempre "Decidir depois".
+  - Pausa curta: gol e pênalti. Têm a mesma barra de contagem e "Esperar".
+  - Aviso: faixa sob o placar.
+  - Nas Configurações entra "Pausar a partida em".
+- **Cor neutra para o goleiro** (`#d1d5db`), com contorno duplo da cor do time.
+- **Contraste e tamanho de texto.** Nenhum texto com alfa, piso de 11 px, e vermelho de texto `#fca5a5`.
+- **Rolagem visível em toda lista.** Barra de 6 px, degradê na borda e "mostrando N de M".
+- **Cinco estados em todo componente**: repouso, hover, pressionado, foco e desabilitado (com o motivo na dica). Toda ação tem um toast de resultado.
+- **Barra lateral.**
+  - Ícones em todos os itens.
+  - "Sair ao título" ao lado de "Salvar".
+  - No compacto vira um trilho de 60 px com "Mais"; no celular, uma barra inferior com 5 itens e o botão principal fixo acima dela.
+- **"Saldo" para dinheiro;** "Caixa" fica só para a Caixa de entrada.
+- **Contagem de pendentes com uma fonte só**: o selo, a aba e o Início mostram o mesmo número.
+- **Dois componentes de aba**: abas sublinhadas para trocar de vista, segmentado para filtro.
+- **Seta ▼ na coluna ordenada.** A borda verde na força só aparece quando o jogador é melhor que o seu titular na posição.
+- **Vírgula decimal** em todos os números.
+- **Fichas com rastro** (Clubes › União Zanto), sem um segundo "Voltar".
+- **Barra de cima.**
+  - Mostra a data e o próximo jogo de cada momento.
+  - "+1 dia" fica desabilitado no pré-jogo, no pós-jogo e no fim da temporada.
+  - Nas propostas de emprego, a casca é "sem clube".
+- **Atalhos.**
+  - Comparar passa a ser `X`.
+  - Postura `Q W E R Y`, velocidade `1 2 3`, pausar `Espaço`.
+  - Com um modal aberto, só valem os atalhos dele.
+
+**Funções novas no protótipo, ainda sem motor ou sem tela no `game/`:**
+
+- Sala de troféus do clube: títulos por competição, anos e linha do tempo.
+- Sala de troféus do técnico: títulos por clube e prêmios individuais, como técnico do ano.
+- Ordem dos batedores de pênalti.
+- "Aceitar a melhor" proposta direto no Início.
+- Distribuir pontos de atributo do técnico na Carreira.
+- Banco recolhido no pré-jogo.
+- Nível de caos nas Configurações.
+- Proposta de contratação com valor, parcelas, salário, contrato e chance de aceitar.
+
+**Ainda em aberto:**
+
+- **Fonte.** O protótipo usa Inter e o jogo usa Noto Sans: adotar a Inter, ou redesenhar o protótipo na Noto Sans?
+- **Ícones da barra lateral.** O protótipo os mostra sempre: confirmar.
+
 ### 5.1 Revisão do código Rust (junto da seção 5)
 
 Uma revisão de todo o Rust (`crates/` e `game/`), com **um agente por skill**, cada um gerando um relatório de achados ordenado por impacto antes de qualquer correção:
@@ -498,6 +574,7 @@ Feita em 16/12/2026. Relatórios: `Docs/revisao-ui-ux-2026-12-16.md`, `Docs/revi
 | **4. Rolagem e profundidade** | barra de rolagem (`bevy_ui_widgets`) e degradê na borda; cabeçalho de tabela fixo; três níveis de elevação com `BoxShadow`; linhas alternadas e hover; item ativo do menu com barra; próximo jogo como cartão principal no Início; Caixa em cartões |
 | **5. Retorno e cliques** | cursor de mão, estado pressionado, links com cara de link; Renovar com valor e confirmação; cartão "Decisões pendentes" no Início; foco preso nos modais |
 | **6. Ícones e sons (MCP)** | ícone do jogo (janela, favicon wasm, PWA) e ícones de interface em `game/assets/icons` com `vectorcraft`/`figcraft`; 17 sons em `game/assets/sfx/` com `soundcraft`, tocados pelo `bevy_audio` (decisão 1) |
+| **Referência de todas as fases** | o protótipo corrigido da seção 5.0 (`Docs/prototipo-telas/`): cada fase compara a tela do `game/` com o PNG correspondente nos três tamanhos |
 | **7. Revalidação** | **rodar de novo** os quatro agentes de revisão (`game-ui-ux`, `rust-testing`, `rust-best-practices`, `rust-async-patterns`) e comparar com os relatórios de 16/12/2026; refazer a contagem de cliques e a varredura `r:LxA` nos três tamanhos e em 2560×1080 |
 
 Sobras dos relatórios Rust para depois das fases: erros das views que viram tela vazia (`.ok()` em `career.rs`), clone do `SimState` a cada redesenho da tabela ao vivo (`engine/src/views/competitions.rs:599`), funções e arquivos enormes (`act`, `apply`, `screens.rs`), dois formatadores de dinheiro, importação do Brasfoot sem cancelar. Dos testes: 114 `assert!(x.is_err())` que aceitam qualquer erro (trocar por `matches!` com o motivo); proptest para `uaifoot-rules` (sem nenhum teste), livro-caixa (`core/src/gestao/financas.rs:129-197`) e `leilao::proximo_lance` (sem `checked_*`); teclado e foco do `game/` sem teste; `gates.sh` não testa o `core` sem a feature `parallel`. Do desempenho (`Docs/revisao-rust-desempenho-2026-12-16.md`): tamanho do wasm: **não adotar `opt-level = "s"` no build todo** (publicado 40,7 → 29,8 MB, 11,1 → 8,6 MB com gzip, mas o motor fica 13 a 16% mais lento e o service worker já guarda o download); se o download no celular pesar, testar um `[profile.web]` misto (dependências em `"s"`, `uaifoot-*` e o jogo em 3: 9,5 MB com gzip, de 0 a 9% mais lento); `strip = false` já pode entrar (mesmo tamanho publicado e some o aviso do `wasm-bindgen`). No wasm o motor roda na mesma velocidade do nativo com 1 thread; 13 laços que percorrem todos os jogos todo dia para indexar por data (~10% da CPU); agenda recalculada todo dia (~1 ms); no wasm, packs e saves copiados inteiros a cada leitura (o pack bra vai de 40 MiB na tela inicial a 204 MiB depois de importado, com várias cópias; ~380 MiB estimados no fim da 2ª temporada; o pack full chega a 1,2 GiB em 20 dias e não cabe nos 512 MB, e o seletor de arquivo da web já recusa acima de 64 MiB, `game/src/web.rs:29`); nomes guardados duas vezes. Os packs do Brasfoot em `data/generated` estavam no schema 11, que esta versão não lê. Foram regenerados em 16/12/2026 em `~/Downloads/Brasfoot/uaipacks/`, e os dois passam no `pack validate`: `brasfoot-bra.uaipack` com 34 MB, 830 clubes e 27.181 jogadores; `brasfoot-full.uaipack` com 171 MB, 8.396 clubes e 290.123 jogadores, gerado com `--no-assets`. O limite do pack subiu de 256 MB para 1 GB (`MAX_UNPACKED_BYTES`, 16/12/2026), e o `brasfoot-full-assets.uaipack`, com imagens, tem 367 MB e passa no `pack validate` (pico de 1,1 GB de RAM ao validar). No wasm um pack desse tamanho não cabe no teto de 512 MB: na web, usar só o pack sem imagens ou carregar as imagens sob demanda.
