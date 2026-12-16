@@ -66,23 +66,25 @@ fn alvos(world: &World, janela: bool) -> Vec<Alvo> {
         .filter(|(_, k)| !estrangeiros.contains(&k.clube) && k.emprestimo.is_none())
         .map(|(&id, k)| (id, Some(k.clube)));
     let livres = world.mercado.livres.iter().map(|&id| (id, None));
-    com_clube
-        .chain(livres)
-        .filter_map(|(id, clube)| {
-            let p = world.jogadores.get(id).ok()?;
-            if p.aposentado || super::ofertas::junior(world, id) {
-                return None;
-            }
-            Some(Alvo {
-                id,
-                setor: p.setor()?,
-                forca: financas::forca(world, p),
-                idade: p.idade_em(world.data),
-                clube,
-                valor: clube.map_or(Money::ZERO, |_| pedido_do_clube(world, id)),
-            })
+    let todos: Vec<(PlayerId, Option<ClubId>)> = com_clube.chain(livres).collect();
+    // o valor de cada atleta em paralelo (AD-10), na ordem de entrada
+    par_map_sorted(&todos, |&(id, clube)| {
+        let p = world.jogadores.get(id).ok()?;
+        if p.aposentado || super::ofertas::junior(world, id) {
+            return None;
+        }
+        Some(Alvo {
+            id,
+            setor: p.setor()?,
+            forca: financas::forca(world, p),
+            idade: p.idade_em(world.data),
+            clube,
+            valor: clube.map_or(Money::ZERO, |_| pedido_do_clube(world, id)),
         })
-        .collect()
+    })
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// Quantos de cada setor o elenco quer: 3 goleiros, 8 defensores, 8 meias e 6
@@ -176,11 +178,16 @@ fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &[Alvo]) -> Option<I
     let rf = crate::gestao::financas::regras(world);
     let folha = crate::gestao::financas::folha(world, &rf, clube).0;
     let teto = crate::gestao::financas::teto_folha(world, clube).0;
-    if !curto {
-        candidatos.retain(|a| folha + exigencia(world, a.id, clube).salario.0 <= teto);
-    }
+    // ordenar antes e filtrar so ate o 5o da o mesmo que filtrar todos (o
+    // filtro e por atleta e a chave e unica): a `exigencia` de cada candidato
+    // era ~7% da temporada
     candidatos.sort_by_key(|a| (std::cmp::Reverse(a.forca), a.valor, a.id));
-    let n = u32::try_from(candidatos.len().min(5)).ok()?;
+    let candidatos: Vec<&Alvo> = candidatos
+        .into_iter()
+        .filter(|a| curto || folha + exigencia(world, a.id, clube).salario.0 <= teto)
+        .take(5)
+        .collect();
+    let n = u32::try_from(candidatos.len()).ok()?;
     let a = candidatos.get(rng.below(n).ok()? as usize)?;
     let emprestimo = a.valor > verba;
     Some(Intencao {

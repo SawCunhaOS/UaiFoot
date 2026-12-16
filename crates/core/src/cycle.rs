@@ -104,7 +104,7 @@ fn collect(
         .copied()
         .filter(|s| s.stage() == stage)
         .collect();
-    let mut batch: Vec<(OrderKey, Command)> = par_map_sorted(&of_stage, |system| {
+    let batch: Vec<(OrderKey, Command)> = par_map_sorted(&of_stage, |system| {
         let emitter = system.tag();
         // o indice e local ao sistema: nenhum contador compartilhado
         let commands = system.try_run(world)?;
@@ -127,12 +127,20 @@ fn collect(
     .into_iter()
     .flatten()
     .collect();
-    batch.sort_by_key(|(key, _)| *key);
+    // ordena so as chaves com o indice: mover o `Command` inteiro a cada troca
+    // era ~10% da temporada (memmove). As chaves sao unicas na etapa, entao a
+    // ordenacao instavel da a mesma ordem da estavel
+    let mut ordem: Vec<(OrderKey, usize)> = batch.iter().map(|(k, _)| *k).zip(0..).collect();
+    ordem.sort_unstable();
     debug_assert!(
-        batch.windows(2).all(|w| w[0].0 < w[1].0),
+        ordem.windows(2).all(|w| w[0].0 < w[1].0),
         "OrderKey duplicada na etapa {stage:?}"
     );
-    Ok(batch)
+    let mut comandos: Vec<Option<Command>> = batch.into_iter().map(|(_, c)| Some(c)).collect();
+    Ok(ordem
+        .into_iter()
+        .filter_map(|(k, i)| Some((k, comandos.get_mut(i)?.take()?)))
+        .collect())
 }
 
 /// Consome a fila do usuario.

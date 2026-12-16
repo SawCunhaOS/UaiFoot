@@ -1504,3 +1504,61 @@ fn presets_de_dificuldade() -> TestResult {
     assert_eq!(neutro.content_hash()?, base.content_hash()?);
     Ok(())
 }
+
+/// O desfazer de `no_lugar` com o log ja com entradas: a escalacao recusada no
+/// pre-jogo (pela copia), um erro no meio do dia (pelo replay de `reaplicar`)
+/// e o replay que nao fecha (volta ao ultimo save) nunca mudam o estado pela
+/// metade.
+#[test]
+fn erro_com_log_cheio_devolve_o_estado_de_antes() -> TestResult {
+    let (mut s, _) = em_pre_jogo(42)?;
+    assert!(!s.replay_entries().is_empty() && s.log.base.is_some());
+    let hash = s.content_hash()?;
+
+    // escalacao com um titular do adversario: recusada, nada muda
+    let lado = estado(&s)?.usuario.as_ref().ok_or("sem usuario")?.lado;
+    let dia = s.dia_aberto().ok_or("sem dia")?;
+    let clube = dia.inscritos[lado].clube;
+    let mut escalacao = dia.inscritos[lado].tatica.clone().ok_or("sem XI")?;
+    let alheio = dia.inscritos[1 - lado].tatica.as_ref().ok_or("sem XI")?;
+    escalacao.starters[1].jogador = alheio.starters[1].jogador;
+    let recusada = s.send(UserCommand::DefinirEscalacao { clube, escalacao });
+    assert!(
+        matches!(recusada, Err(EngineError::Core(_))),
+        "{recusada:?}"
+    );
+    assert_eq!(s.content_hash()?, hash);
+
+    // um dia comum que falha no meio: o replay do log devolve o de antes
+    s.pular_partida()?;
+    assert!(!s.replay_entries().is_empty());
+    let hash = s.content_hash()?;
+    let seed = s.state.opcoes_fixas.seed;
+    let falhou = s.no_lugar(&None, Desfazer::Replay, |world| {
+        rodar(seed, world, &Stage::ALL[..2], &mut Vec::new())?;
+        Err::<(), _>(EngineError::NoOpenMatch)
+    });
+    assert!(matches!(falhou, Err(EngineError::NoOpenMatch)));
+    assert_eq!(s.content_hash()?, hash);
+    // e a sessao segue: o proximo dia sai igual ao de uma sessao intocada
+    let mut intocada = replay(uaifoot_save::decode(&s.save()?)?)?;
+    s.advance()?;
+    intocada.advance()?;
+    assert_eq!(s.content_hash()?, intocada.content_hash()?);
+
+    // o replay que nao fecha (entrada fora de ordem) volta ao ultimo save
+    let save = s.log.base.clone().ok_or("sem base")?;
+    let ultimo_save = GameSession::from_sim_state(save).content_hash()?;
+    let mut stamp = s.stamp();
+    stamp.minuto = 99;
+    let action = ReplayAction::Advance;
+    s.log.entries.push(ReplayEntry { stamp, action });
+    let perdido = s.no_lugar(&None, Desfazer::Replay, |world| {
+        rodar(seed, world, &Stage::ALL[..1], &mut Vec::new())?;
+        Err::<(), _>(EngineError::NoOpenMatch)
+    });
+    assert!(matches!(perdido, Err(EngineError::DesfazerPeloSave(_))));
+    assert_eq!(s.content_hash()?, ultimo_save);
+    assert!(s.replay_entries().is_empty() && s.log.base.is_none());
+    Ok(())
+}

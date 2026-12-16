@@ -364,7 +364,7 @@ pub fn sim(args: SimArgs) -> CmdResult {
         Some(text) => parsed::<usize>(text)
             .filter(|k| (1..=MAX_THREADS).contains(k))
             .ok_or_else(|| format!("--threads {text:?}: esperado de 1 a {MAX_THREADS}"))?,
-        None => 0, // o rayon escolhe
+        None => uaifoot_engine::threads_do_motor(),
     };
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(threads)

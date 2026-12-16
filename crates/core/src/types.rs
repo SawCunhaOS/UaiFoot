@@ -113,6 +113,13 @@ impl Date {
         civil_from_days(self.0).0
     }
 
+    /// `(ano, mes, dia)` numa conta so; `year`, `month` e `day` refazem a
+    /// conversao cada um.
+    pub fn ymd(self) -> (i32, u8, u8) {
+        let (y, m, d) = civil_from_days(self.0);
+        (y, m.unsigned_abs() as u8, d.unsigned_abs() as u8)
+    }
+
     /// 1..=12.
     pub fn month(self) -> u8 {
         civil_from_days(self.0).1.unsigned_abs() as u8

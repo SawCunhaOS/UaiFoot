@@ -388,21 +388,29 @@ fn barrado_na_competicao(world: &World, jogador: PlayerId, clube: ClubId) -> boo
     let mut jogos: std::collections::BTreeMap<crate::CompetitionId, u8> = Default::default();
     let mut joga: std::collections::BTreeSet<crate::CompetitionId> = Default::default();
     let temporada = world.data.year();
-    for (_, f) in world.partidas.iter() {
-        let Some(fase) = f.fase else { continue };
-        if f.data.year() != temporada {
-            continue;
-        }
+    let da_temporada = || {
+        world
+            .partidas
+            .iter()
+            .filter_map(|(_, f)| Some((f.fase?.competicao, f)))
+            .filter(|(_, f)| f.data.year() == temporada)
+    };
+    for (c, f) in da_temporada() {
         if f.mandante == clube || f.visitante == clube {
-            joga.insert(fase.competicao);
-        }
-        if f.notas.iter().any(|n| n.player_id == jogador) {
-            *jogos.entry(fase.competicao).or_default() += 1;
+            joga.insert(c);
         }
     }
-    jogos
-        .iter()
-        .any(|(c, &n)| n >= r.jogos_troca_competicao && joga.contains(c))
+    // as notas (o caro) so nas competicoes do clube, e para no limite
+    for (c, f) in da_temporada().filter(|(c, _)| joga.contains(c)) {
+        if f.notas.iter().any(|n| n.player_id == jogador) {
+            let n = jogos.entry(c).or_default();
+            *n += 1;
+            if *n >= r.jogos_troca_competicao {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// Story 11.2: o `comprador` pode contratar o atleta hoje? Janela (fora dela

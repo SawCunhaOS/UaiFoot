@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::rng::{Sampling, SeedTree};
 use crate::{
     ClubId, Command, Date, GameEventKind, Player, PlayerId, Ref, Stage, System, SystemTag, World,
-    apto,
+    apto, par_map_sorted,
 };
 
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
@@ -231,11 +231,19 @@ impl System for Treinos {
         let Ok(desde) = world.data.add_days(1) else {
             return Vec::new();
         };
-        let mut out = Vec::new();
-        for (clube_id, clube) in world.clubes.iter() {
-            if clube.selecao.is_some() || jogam.contains(&clube_id) {
-                continue;
-            }
+        let clubes: Vec<ClubId> = world
+            .clubes
+            .iter()
+            .filter(|(id, c)| c.selecao.is_none() && !jogam.contains(id))
+            .map(|(id, _)| id)
+            .collect();
+        // um clube por vez em paralelo (AD-10), em ordem de ID: a saida
+        // concatenada e a mesma da serial
+        par_map_sorted(&clubes, |&clube_id| {
+            let mut out = Vec::new();
+            let Ok(clube) = world.clubes.get(clube_id) else {
+                return out;
+            };
             let plano = plano_do_clube(world, clube_id);
             let mut base = efeito(atividade_em(&plano, world.data), plano.intensidade);
             // story 12.2: o CT soma pontos em cada grupo treinado
@@ -257,8 +265,11 @@ impl System for Treinos {
                 }
                 treinar(world, self.seed, clube_id, id, p, e, desde, &mut out);
             }
-        }
-        out
+            out
+        })
+        .into_iter()
+        .flatten()
+        .collect()
     }
 }
 

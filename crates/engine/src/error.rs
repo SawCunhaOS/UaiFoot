@@ -26,6 +26,10 @@ pub enum EngineError {
     },
     #[error("replay: o content_hash reproduzido diverge do gravado no save")]
     ReplayDivergente,
+    /// O desfazer de um passo que falhou nao fechou pelo replay: a sessao
+    /// voltou ao estado do ultimo save, com o log vazio.
+    #[error("o desfazer falhou e a sessao voltou ao ultimo save: {0}")]
+    DesfazerPeloSave(Box<EngineError>),
     #[error("avanco bloqueado por itens urgentes da caixa de entrada: {0:?}")]
     Bloqueado(Vec<InboxItemId>),
     #[error("estado invalido para a consulta: {0}")]

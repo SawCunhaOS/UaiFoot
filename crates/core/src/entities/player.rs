@@ -227,9 +227,10 @@ impl Player {
 
     /// Idade em anos completos na `data` informada (sem alterar `nascimento`).
     pub fn idade_em(&self, data: Date) -> u8 {
-        let anos = data.year().saturating_sub(self.nascimento.year());
-        let antes_aniversario =
-            (data.month(), data.day()) < (self.nascimento.month(), self.nascimento.day());
+        // uma conversao por data: era ~5% da temporada com seis
+        let ((ano, mes, dia), (nasc, mes_n, dia_n)) = (data.ymd(), self.nascimento.ymd());
+        let anos = ano.saturating_sub(nasc);
+        let antes_aniversario = (mes, dia) < (mes_n, dia_n);
         anos.saturating_sub(i32::from(antes_aniversario))
             .clamp(0, i32::from(u8::MAX)) as u8
     }

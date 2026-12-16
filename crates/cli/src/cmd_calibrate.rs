@@ -105,7 +105,7 @@ pub fn calibrate(args: CalibrateArgs) -> anyhow::Result<()> {
             .ok_or_else(|| {
                 anyhow::anyhow!("--threads {text:?}: esperado um inteiro de 1 a {MAX_THREADS}")
             })?,
-        None => 0,
+        None => uaifoot_engine::threads_do_motor(),
     };
     let regras = args
         .regras

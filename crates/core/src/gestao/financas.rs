@@ -717,12 +717,16 @@ fn crise(
 }
 
 fn jogos(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) {
+    let estadio = &super::estadio::regras(world);
+    let fases = super::estadio::fases_antes(world, estadio, world.data);
     for (_, f) in world.partidas.iter() {
         let Some(res) = f.resultado.filter(|_| f.data == world.data) else {
             continue;
         };
         if world.gestao.financas.contains_key(&f.mandante) {
-            let renda = super::estadio::publico(world, f).renda;
+            let fase = fases.get(&f.mandante).copied();
+            let fase = fase.unwrap_or(super::estadio::FASE_NEUTRA_BPS);
+            let renda = super::estadio::publico_com_fase(world, f, fase).renda;
             out.extend(lancar(f.mandante, Categoria::Bilheteria, renda));
         }
         let vencedor = match res.gols_mandante.cmp(&res.gols_visitante) {

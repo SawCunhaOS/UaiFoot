@@ -110,6 +110,31 @@ fn por_forca(world: &World, clube: ClubId) -> Vec<PlayerId> {
     v.into_iter().map(|(_, id)| id).collect()
 }
 
+/// Jogos do clube encerrados desde `desde` e, por atleta, em quantos atuou:
+/// [`minutos`] do elenco inteiro numa passada so.
+fn minutos_do_elenco(
+    world: &World,
+    clube: ClubId,
+    desde: Date,
+) -> (u32, std::collections::BTreeMap<PlayerId, u32>) {
+    let mut jogos = 0;
+    let mut jogou: std::collections::BTreeMap<PlayerId, u32> = Default::default();
+    for (_, f) in world.partidas.iter() {
+        if f.resultado.is_none() || f.data < desde || (f.mandante != clube && f.visitante != clube)
+        {
+            continue;
+        }
+        jogos += 1;
+        // uma vez por jogo, como o `any` de `minutos`
+        let atuaram: std::collections::BTreeSet<PlayerId> =
+            f.notas.iter().map(|n| n.player_id).collect();
+        for id in atuaram {
+            *jogou.entry(id).or_default() += 1;
+        }
+    }
+    (jogos, jogou)
+}
+
 /// Jogos do clube encerrados desde `desde` e em quantos o atleta atuou.
 fn minutos(world: &World, clube: ClubId, jogador: PlayerId, desde: Date) -> (u32, u32) {
     let mut jogos = 0;
@@ -202,9 +227,10 @@ pub(crate) fn semana(world: &World, out: &mut Vec<Command>) {
         .map(|s| s.jogador)
         .collect();
     let mut novos = Vec::new();
+    let (jogos, atuacoes) = minutos_do_elenco(world, clube, mes);
     for (i, &id) in ranking.iter().enumerate() {
         let estrela = super::estrela(world, id);
-        let (jogos, jogou) = minutos(world, clube, id, mes);
+        let jogou = atuacoes.get(&id).copied().unwrap_or(0);
         let esperado = if estrela || i < 11 {
             6_000
         } else if i < 18 {

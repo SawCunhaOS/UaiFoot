@@ -990,20 +990,30 @@ impl Career {
     }
 
     /// O `campo` do cache no redesenho, calculado na primeira vez; fora dele,
-    /// so `calcular`.
+    /// so `calcular`. O `Mutex` so fica travado para ler e gravar o campo:
+    /// `calcular` roda solto, entao pode chamar outro metodo com cache sem
+    /// travar o jogo.
     fn lembrar<T: Clone>(
         &self,
-        campo: impl FnOnce(&mut Memo) -> &mut Option<T>,
+        campo: impl Fn(&mut Memo) -> &mut Option<T>,
         calcular: impl FnOnce() -> T,
     ) -> T {
-        let Ok(mut m) = self.memo.lock() else {
-            return calcular();
-        };
-        if !m.ativo {
-            drop(m);
-            return calcular();
+        if let Ok(mut m) = self.memo.lock() {
+            if !m.ativo {
+                drop(m);
+                return calcular();
+            }
+            if let Some(v) = campo(&mut m) {
+                return v.clone();
+            }
         }
-        campo(&mut m).get_or_insert_with(calcular).clone()
+        let v = calcular();
+        if let Ok(mut m) = self.memo.lock()
+            && m.ativo
+        {
+            *campo(&mut m) = Some(v.clone());
+        }
+        v
     }
 
     pub fn offers(&self) -> OffersView {
