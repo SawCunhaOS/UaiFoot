@@ -243,10 +243,9 @@ pub struct RegrasEstadio {
     pub show_folga_dias: u8,
     /// A IA faz uma obra por vez, no dia 1, só sem dívida no banco e se o
     /// caixa depois dela ainda paga `ia_obra_reserva_meses` folhas: o que
-    /// falta para as exigências da divisão, mais arquibancada quando o último
-    /// jogo oficial em casa passou de `ia_obra_lotacao_bps` de lotação, e
-    /// senão CT e base. Com 12 folhas de reserva a obra sai do dinheiro que
-    /// sobra, e o teste de 20 temporadas segue com a IA saudável.
+    /// falta para as exigências da divisão, e arquibancada quando o último
+    /// jogo oficial em casa passou de `ia_obra_lotacao_bps` de lotação. Com
+    /// 12 folhas de reserva a obra sai do dinheiro que sobra.
     pub ia_obra_reserva_meses: u8,
     pub ia_obra_lotacao_bps: u16,
 }

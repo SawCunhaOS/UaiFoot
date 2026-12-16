@@ -271,7 +271,7 @@ fn the_ai_builds_only_with_cash_beyond_the_reserve() -> Result<(), CoreError> {
             .insert(ClubId(0), super::financas::FinancasClube::novo(Money(v)));
     };
     caixa(&mut w, custo.0 + reserva - 1);
-    assert_eq!(obra(&w), Some(TipoObra::Ct), "sem caixa para ampliar: o CT, mais barato");
+    assert_eq!(obra(&w), None, "a obra comeria a reserva");
     caixa(&mut w, custo.0 + reserva);
     assert_eq!(obra(&w), Some(TipoObra::AmpliacaoArquibancada));
     // com dívida no banco, nada

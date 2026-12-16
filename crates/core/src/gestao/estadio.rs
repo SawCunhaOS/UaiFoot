@@ -759,10 +759,13 @@ pub(crate) fn diario(world: &World, seed: u64, out: &mut Vec<Command>) {
     gramado_e_shows(world, seed, out);
 }
 
-/// No dia 1, a obra que cada clube da IA começa (uma por vez), na ordem: o
-/// que falta para as exigências da divisão, arquibancada com o estádio cheio,
-/// e CT e base, o de nível menor primeiro. Só sem dívida no banco e com o
-/// caixa depois da obra pagando `ia_obra_reserva_meses` folhas.
+/// No dia 1, a obra que cada clube da IA começa (uma por vez): o que falta
+/// para as exigências da divisão e arquibancada com o estádio cheio. Só sem
+/// dívida no banco e com o caixa depois da obra pagando
+/// `ia_obra_reserva_meses` folhas.
+// CT e base ficam com o usuário: com a IA subindo os dois, em 20 temporadas a
+// força média dos atletas foi de 55 a 59 e a folha das divisões 1 a 3
+// dobrou (`tests/financas_vinte_temporadas.rs`)
 fn obras_da_ia(world: &World, seed: u64, out: &mut Vec<Command>) {
     let (r, rf) = (regras(world), financas::regras(world));
     let usuario = super::clube_do_usuario(world);
@@ -796,11 +799,6 @@ fn obras_da_ia(world: &World, seed: u64, out: &mut Vec<Command>) {
             publico(world, seed, f).lotacao_bps() >= u32::from(r.ia_obra_lotacao_bps)
         }) {
             candidatas.push(TipoObra::AmpliacaoArquibancada);
-        }
-        if e.ct <= e.base {
-            candidatas.extend([TipoObra::Ct, TipoObra::Base]);
-        } else {
-            candidatas.extend([TipoObra::Base, TipoObra::Ct]);
         }
         let folha = financas::folha(world, &rf, clube);
         let reserva = folha.0.saturating_mul(i64::from(r.ia_obra_reserva_meses));
