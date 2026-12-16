@@ -1,6 +1,9 @@
 //! UaiFoot em Bevy: o motor (`uaifoot-engine`) simula; este host desenha as
 //! telas, le mouse e teclado e marca o ritmo da partida ao vivo.
 
+// os macros `tr!`, `trf!` e `k!` valem para os modulos abaixo
+#[macro_use]
+mod i18n;
 mod audio;
 mod career;
 mod editor;
@@ -321,7 +324,7 @@ impl Wizard {
     fn new() -> Self {
         Self {
             step: 0,
-            name: "Técnico".into(),
+            name: tr!("Técnico").into(),
             seed: random_seed().to_string(),
             attrs: [5; 6],
             past: None,
@@ -363,7 +366,7 @@ impl Wizard {
             Some(name) => {
                 let bytes = career::read_pack(name)?;
                 let id = uaifoot_engine::validate_pack(&bytes)
-                    .map_err(|e| format!("Pack recusado: {e}"))?
+                    .map_err(|e| trf!("Pack recusado: {}", e))?
                     .pack_id;
                 (bytes, id)
             }
@@ -693,6 +696,7 @@ impl Game {
                 let p = career::Prefs::load();
                 ui::set_light(p.light);
                 ui::set_font_pct(p.font_pct);
+                i18n::set_lang(p.lang);
                 p
             },
         }
@@ -729,16 +733,16 @@ impl Game {
         match (ok.is_empty(), bad.is_empty()) {
             (true, true) => {
                 #[cfg(not(target_arch = "wasm32"))]
-                let msg = format!(
+                let msg = trf!(
                     "Nada para importar. Coloque arquivos .uaifoot em {}",
                     career::exchange_dir().display()
                 );
                 #[cfg(target_arch = "wasm32")]
-                let msg = "Nada para importar.".to_owned();
+                let msg = tr!("Nada para importar.").to_owned();
                 self.toast = Some((msg, 6.0));
             }
-            (_, true) => self.toast = Some((format!("Importado(s): {}", ok.join(", ")), 4.0)),
-            _ => self.fail(format!(
+            (_, true) => self.toast = Some((trf!("Importado(s): {}", ok.join(", ")), 4.0)),
+            _ => self.fail(trf!(
                 "Importado(s): {}. Recusado(s): {}",
                 if ok.is_empty() {
                     "nenhum".into()
@@ -886,7 +890,7 @@ impl Game {
         };
         self.cmd(
             UserCommandDto::DefinirEscalacao { player_id, cell },
-            "Escalação alterada.",
+            tr!("Escalação alterada."),
         );
     }
 
@@ -1046,7 +1050,7 @@ impl Game {
             Action::ChooseClub(club_id) => {
                 self.cmd(
                     UserCommandDto::EscolherClube { club_id },
-                    "Clube escolhido: a posse sai no próximo dia.",
+                    tr!("Clube escolhido: a posse sai no próximo dia."),
                 );
                 // a posse sai quando o dia virar
                 self.auto = self.toast.as_ref().is_some_and(|t| t.1.is_finite());
@@ -1076,16 +1080,19 @@ impl Game {
             Action::Opt(opts) => {
                 let Some(c) = &mut self.career else { return };
                 let r = opts.into_iter().try_for_each(|o| c.set_option(o));
-                self.done(r, "Configuração salva.");
+                self.done(r, tr!("Configuração salva."));
             }
             Action::LiveFormation(formation_id) => {
-                let ok = format!("Formação {formation_id} em campo.");
+                let ok = trf!("Formação {} em campo.", formation_id);
                 let command = uaifoot_engine::dto::LiveCommandDto::Formacao { formation_id };
                 self.cmd(UserCommandDto::AoVivo { command }, &ok);
             }
             Action::LiveTaker(player_id) => {
                 let command = uaifoot_engine::dto::LiveCommandDto::Batedor { player_id };
-                self.cmd(UserCommandDto::AoVivo { command }, "Batedor escolhido.");
+                self.cmd(
+                    UserCommandDto::AoVivo { command },
+                    tr!("Batedor escolhido."),
+                );
             }
             Action::OpenSubs => {
                 // abre ou fecha a tela de substituicao; o jogo espera nela
@@ -1114,34 +1121,34 @@ impl Game {
             Action::Tactic(change) => {
                 self.cmd(
                     UserCommandDto::DefinirTatica { change },
-                    "Tática atualizada.",
+                    tr!("Tática atualizada."),
                 );
             }
             Action::AutoLineup => self.cmd(
                 UserCommandDto::AplicarEscalacaoAutomatica,
-                "Escalação automática aplicada.",
+                tr!("Escalação automática aplicada."),
             ),
             Action::EnrollCourse => {
                 if let Some(r) = self.career.as_mut().map(Career::enroll_course) {
-                    self.done(r, "Inscrição feita: o curso começa no próximo dia.");
+                    self.done(r, tr!("Inscrição feita: o curso começa no próximo dia."));
                 }
             }
             Action::ApplyVacancy(clube) => {
                 if let Some(r) = self.career.as_mut().map(|c| c.apply_vacancy(clube)) {
                     self.done(
                         r,
-                        "Candidatura enviada: a resposta chega na Caixa de entrada.",
+                        tr!("Candidatura enviada: a resposta chega na Caixa de entrada."),
                     );
                 }
             }
             Action::Rotation => self.cmd(
                 UserCommandDto::AplicarRodizio,
-                "Rodízio aplicado: os mais cansados descansam.",
+                tr!("Rodízio aplicado: os mais cansados descansam."),
             ),
             Action::ExportTactic => {
                 if let Some(r) = self.career.as_ref().map(Career::export_tactic) {
                     match r {
-                        Ok(name) => self.ok(format!("Tática exportada: {name}")),
+                        Ok(name) => self.ok(trf!("Tática exportada: {}", name)),
                         Err(e) => self.fail(e),
                     }
                 }
@@ -1149,9 +1156,7 @@ impl Game {
             Action::ImportTactic => {
                 if let Some(r) = self.career.as_mut().map(Career::import_tactic) {
                     match r {
-                        Ok(name) => self.ok(format!(
-                            "Tática importada de {name}; quem não está no elenco virou escolha automática."
-                        )),
+                        Ok(name) => self.ok(trf!("Tática importada de {}; quem não está no elenco virou escolha automática.", name)),
                         Err(e) => self.fail(e),
                     }
                 }
@@ -1164,7 +1169,7 @@ impl Game {
             Action::Save => {
                 if let Some(c) = &mut self.career {
                     let r = c.save();
-                    self.done(r, "Carreira salva.");
+                    self.done(r, tr!("Carreira salva."));
                 }
             }
             Action::OpenClub(id) => {
@@ -1205,7 +1210,8 @@ impl Game {
                 self.prefs = p;
                 ui::set_light(p.light);
                 ui::set_font_pct(p.font_pct);
-                self.done(p.save(), "Preferência salva.");
+                i18n::set_lang(p.lang);
+                self.done(p.save(), tr!("Preferência salva."));
             }
             Action::Compare(id) => {
                 if let Some(i) = self.compare.iter().position(|&x| x == id) {
@@ -1220,7 +1226,7 @@ impl Game {
                 if self.compare.len() == 2 {
                     self.drawer = None;
                 } else if self.compare.len() == 1 {
-                    self.ok("Marcado. Escolha o segundo jogador para comparar.");
+                    self.ok(tr!("Marcado. Escolha o segundo jogador para comparar."));
                 }
             }
             Action::ClubDivision(d) => self.club_division = d,
@@ -1239,7 +1245,7 @@ impl Game {
                 if let Some(c) = &mut self.career
                     && let Err(e) = c.save()
                 {
-                    return self.fail(format!("Salve a carreira atual primeiro: {e}"));
+                    return self.fail(trf!("Salve a carreira atual primeiro: {}", e));
                 }
                 match Career::load(&slot) {
                     Ok(c) => {
@@ -1248,7 +1254,7 @@ impl Game {
                         let s = self.rest_screen();
                         self.go(s);
                     }
-                    Err(e) => self.fail(format!("Não deu para abrir o save: {e}")),
+                    Err(e) => self.fail(trf!("Não deu para abrir o save: {}", e)),
                 }
             }
             Action::AskDelete(slot) => self.confirm_delete = Some(slot),
@@ -1256,9 +1262,9 @@ impl Game {
             Action::DeleteSave(slot) => {
                 self.confirm_delete = None;
                 if self.career.as_ref().is_some_and(|c| c.slot == slot) {
-                    return self.fail("Esse é o save da carreira aberta.".into());
+                    return self.fail(tr!("Esse é o save da carreira aberta.").into());
                 }
-                self.done(career::delete_save(&slot), "Save excluído.");
+                self.done(career::delete_save(&slot), tr!("Save excluído."));
                 self.has_save = career::has_save();
             }
             Action::ExportSave(slot) => match career::export_save(&slot) {
@@ -1272,7 +1278,7 @@ impl Game {
             },
             Action::Continue => match career::list_saves()
                 .first()
-                .ok_or_else(|| "nenhum save".to_owned())
+                .ok_or_else(|| tr!("nenhum save").to_owned())
                 .and_then(|s| Career::load(&s.slot))
             {
                 Ok(c) => {
@@ -1280,7 +1286,7 @@ impl Game {
                     let s = self.rest_screen();
                     self.go(s);
                 }
-                Err(e) => self.fail(format!("Não deu para abrir o save: {e}")),
+                Err(e) => self.fail(trf!("Não deu para abrir o save: {}", e)),
             },
             Action::Quit => self.quit = true,
             Action::SaveAndExit => {
@@ -1300,7 +1306,7 @@ impl Game {
                 let r = c.accept_offer(id);
                 // a posse sai quando o dia rodar
                 self.auto = r.is_ok();
-                self.done(r, "Proposta aceita: a posse sai no próximo dia.");
+                self.done(r, tr!("Proposta aceita: a posse sai no próximo dia."));
             }
             Action::Negotiate(item_id) => {
                 let Some(c) = &mut self.career else { return };
@@ -1319,13 +1325,13 @@ impl Game {
                 self.auto = r.is_ok();
                 self.done(
                     r,
-                    "Pedido de salário +15% e verba +25% enviado: a diretoria responde no próximo dia.",
+                    tr!("Pedido de salário +15% e verba +25% enviado: a diretoria responde no próximo dia."),
                 );
             }
             Action::AskRaise(pct) => {
                 let Some(c) = &mut self.career else { return };
                 let Some(k) = c.career_view().contrato else {
-                    return self.fail("Sem contrato de clube para renovar.".into());
+                    return self.fail(tr!("Sem contrato de clube para renovar.").into());
                 };
                 let salario = Money(k.salary.0.saturating_add(k.salary.0 * i64::from(pct) / 100));
                 let r = c
@@ -1335,7 +1341,7 @@ impl Game {
                     .map_err(|e| e.to_string());
                 self.done(
                     r,
-                    format!(
+                    trf!(
                         "Pedido de {} por ano enviado: a diretoria responde na Caixa de entrada.",
                         ui::money(salario.0)
                     ),
@@ -1355,7 +1361,7 @@ impl Game {
             Action::CallupReset => self.callup = None,
             Action::Shirt(player_id, numero) => self.cmd(
                 UserCommandDto::DefinirNumero { player_id, numero },
-                &format!("Camisa {numero} anotada: vale a partir do próximo dia."),
+                &trf!("Camisa {} anotada: vale a partir do próximo dia.", numero),
             ),
             Action::Feed(filtro) => {
                 self.feed = filtro;
@@ -1371,11 +1377,11 @@ impl Game {
                         list.into_iter().map(uaifoot_engine::PlayerId).collect(),
                     ))
                     .map(drop)
-                    .map_err(|e| format!("Convocação recusada: {e}"));
+                    .map_err(|e| trf!("Convocação recusada: {}", e));
                 if r.is_ok() {
                     self.callup = None;
                 }
-                self.done(r, format!("Convocação confirmada: {n} atletas na lista."));
+                self.done(r, trf!("Convocação confirmada: {} atletas na lista.", n));
             }
             Action::ChooseMatch(id) => {
                 let Some(c) = &mut self.career else { return };
@@ -1386,7 +1392,10 @@ impl Game {
                     ))
                     .map(drop)
                     .map_err(|e| e.to_string());
-                self.done(r, "Escolha anotada: o auxiliar dirige a outra partida.");
+                self.done(
+                    r,
+                    tr!("Escolha anotada: o auxiliar dirige a outra partida."),
+                );
             }
             Action::Resign => {
                 self.confirm_resign = false;
@@ -1398,17 +1407,17 @@ impl Game {
                     .map_err(|e| match e {
                         uaifoot_engine::EngineError::Core(
                             uaifoot_engine::CoreError::SaldoInsuficiente { falta },
-                        ) => format!(
+                        ) => trf!(
                             "Patrimônio insuficiente para a multa: faltam {}.",
                             ui::money(falta.0)
                         ),
                         e => e.to_string(),
                     });
-                self.done(r, "Demissão pedida: o contrato acaba no próximo dia.");
+                self.done(r, tr!("Demissão pedida: o contrato acaba no próximo dia."));
             }
             Action::Refuse(item_id) => self.cmd(
                 UserCommandDto::RecusarProposta { item_id },
-                "Proposta recusada.",
+                tr!("Proposta recusada."),
             ),
             Action::ToggleAdvance => {
                 self.auto = !self.auto;
@@ -1427,32 +1436,38 @@ impl Game {
                 use uaifoot_core::PedidoClube as Pc;
                 let ok = match &pedido {
                     Pc::DefinirTreino { .. } => {
-                        "Plano de treino anotado: vale a partir do próximo dia."
+                        tr!("Plano de treino anotado: vale a partir do próximo dia.")
                     }
                     Pc::DelegarTreino { delegar: true, .. } => {
-                        "Treino entregue ao auxiliar: ele planeja a semana a partir do próximo dia."
+                        tr!(
+                            "Treino entregue ao auxiliar: ele planeja a semana a partir do próximo dia."
+                        )
                     }
-                    Pc::DelegarTreino { .. } => "Treino de volta com você: vale o seu plano.",
-                    Pc::PromoverJunior { .. } => "Promoção anotada: o júnior sobe no próximo dia.",
+                    Pc::DelegarTreino { .. } => tr!("Treino de volta com você: vale o seu plano."),
+                    Pc::PromoverJunior { .. } => {
+                        tr!("Promoção anotada: o júnior sobe no próximo dia.")
+                    }
                     Pc::MarcarAmistoso { .. } => {
-                        "Amistoso pedido: entra no calendário no próximo dia."
+                        tr!("Amistoso pedido: entra no calendário no próximo dia.")
                     }
                     Pc::CancelarAmistoso { .. } => {
-                        "Cancelamento pedido: o amistoso sai no próximo dia."
+                        tr!("Cancelamento pedido: o amistoso sai no próximo dia.")
                     }
                     Pc::PedirEmprestimo { .. } => {
-                        "Empréstimo pedido: o dinheiro entra no próximo dia."
+                        tr!("Empréstimo pedido: o dinheiro entra no próximo dia.")
                     }
                     Pc::QuitarEmprestimo { .. } => {
-                        "Quitação pedida: o saldo sai do caixa no próximo dia."
+                        tr!("Quitação pedida: o saldo sai do caixa no próximo dia.")
                     }
-                    Pc::AlternarObservado { .. } => "Lista de observados atualizada.",
-                    Pc::DefinirEstadio { .. } => "Preços do estádio atualizados.",
-                    Pc::IniciarObra { .. } => "Obra pedida: começa no mesmo dia.",
-                    Pc::ResponderPatrocinio { .. } => "Resposta ao patrocinador enviada.",
-                    Pc::RescindirPatrocinio { .. } => "Rescisão pedida: a multa sai do caixa.",
+                    Pc::AlternarObservado { .. } => tr!("Lista de observados atualizada."),
+                    Pc::DefinirEstadio { .. } => tr!("Preços do estádio atualizados."),
+                    Pc::IniciarObra { .. } => tr!("Obra pedida: começa no mesmo dia."),
+                    Pc::ResponderPatrocinio { .. } => tr!("Resposta ao patrocinador enviada."),
+                    Pc::RescindirPatrocinio { .. } => tr!("Rescisão pedida: a multa sai do caixa."),
                     Pc::CriarTorneio { .. } => {
-                        "Torneio criado: os convidados aceitaram e os jogos entram no calendário."
+                        tr!(
+                            "Torneio criado: os convidados aceitaram e os jogos entram no calendário."
+                        )
                     }
                 };
                 if let Some(c) = &mut self.career {
@@ -1466,35 +1481,43 @@ impl Game {
             Action::Mercado(pedido) => {
                 use uaifoot_core::mercado::{Listagem, PedidoMercado as Pm};
                 let ok = match &pedido {
-                    Pm::Observar { .. } => "Lista de observados atualizada.",
-                    Pm::Propor { .. } => "Proposta enviada: a resposta chega nos próximos dias.",
-                    Pm::OferecerContrato { .. } => {
-                        "Contrato oferecido: o atleta responde nos próximos dias."
+                    Pm::Observar { .. } => tr!("Lista de observados atualizada."),
+                    Pm::Propor { .. } => {
+                        tr!("Proposta enviada: a resposta chega nos próximos dias.")
                     }
-                    Pm::Renovar { .. } => "Renovação oferecida: o atleta responde em breve.",
+                    Pm::OferecerContrato { .. } => {
+                        tr!("Contrato oferecido: o atleta responde nos próximos dias.")
+                    }
+                    Pm::Renovar { .. } => tr!("Renovação oferecida: o atleta responde em breve."),
                     Pm::Listar {
                         listagem: Some(Listagem::AVenda),
                         ..
-                    } => "Atleta posto à venda.",
+                    } => tr!("Atleta posto à venda."),
                     Pm::Listar {
                         listagem: Some(Listagem::Emprestimo),
                         ..
-                    } => "Atleta oferecido para empréstimo.",
-                    Pm::Listar { .. } => "Atleta retirado do mercado.",
-                    Pm::VenderAgora { .. } => "Venda fechada: o atleta sai no próximo dia.",
-                    Pm::Desistir { .. } => "Negociação encerrada.",
-                    Pm::ExercerOpcao { .. } => "Opção de compra exercida: vale no próximo dia.",
+                    } => tr!("Atleta oferecido para empréstimo."),
+                    Pm::Listar { .. } => tr!("Atleta retirado do mercado."),
+                    Pm::VenderAgora { .. } => tr!("Venda fechada: o atleta sai no próximo dia."),
+                    Pm::Desistir { .. } => tr!("Negociação encerrada."),
+                    Pm::ExercerOpcao { .. } => {
+                        tr!("Opção de compra exercida: vale no próximo dia.")
+                    }
                     Pm::RenovacaoAutomatica { teto: Some(_) } => {
-                        "Renovação automática ligada: vale a partir do próximo dia."
+                        tr!("Renovação automática ligada: vale a partir do próximo dia.")
                     }
-                    Pm::RenovacaoAutomatica { teto: None } => "Renovação automática desligada.",
-                    Pm::Multar { .. } => "Multa aplicada: o valor entra no caixa no próximo dia.",
+                    Pm::RenovacaoAutomatica { teto: None } => {
+                        tr!("Renovação automática desligada.")
+                    }
+                    Pm::Multar { .. } => {
+                        tr!("Multa aplicada: o valor entra no caixa no próximo dia.")
+                    }
                     Pm::Aposentar { .. } => {
-                        "Aposentadoria anunciada: o atleta se despede no próximo dia."
+                        tr!("Aposentadoria anunciada: o atleta se despede no próximo dia.")
                     }
-                    Pm::Lance { .. } => "Lance enviado: o maior lance no prazo leva o atleta.",
+                    Pm::Lance { .. } => tr!("Lance enviado: o maior lance no prazo leva o atleta."),
                     Pm::Peneira { .. } => {
-                        "Peneira decidida: os aprovados entram nos juniores no próximo dia."
+                        tr!("Peneira decidida: os aprovados entram nos juniores no próximo dia.")
                     }
                 };
                 if matches!(pedido, Pm::Peneira { .. }) {
@@ -1528,7 +1551,7 @@ impl Game {
                     return self.fail(e);
                 }
                 let free = c.blocking().is_empty();
-                self.ok("Resposta enviada.");
+                self.ok(tr!("Resposta enviada."));
                 if free {
                     let s = self.rest_screen();
                     self.go(s);
@@ -1579,12 +1602,12 @@ impl Game {
                 let Some(c) = &mut self.career else { return };
                 let r = c.team_talk(t);
                 self.live.talked |= r.is_ok();
-                self.done(r, "Preleção feita: o time ouviu.");
+                self.done(r, tr!("Preleção feita: o time ouviu."));
             }
             Action::Posture(p) => {
                 let Some(c) = &mut self.career else { return };
                 let r = c.posture(p);
-                self.done(r, "Postura alterada.");
+                self.done(r, tr!("Postura alterada."));
             }
             Action::Sub(sai, entra) => {
                 let Some(c) = &mut self.career else { return };
@@ -1599,7 +1622,7 @@ impl Game {
                         self.live.subs = Some(None);
                     }
                 }
-                self.done(r, "Substituição feita.");
+                self.done(r, tr!("Substituição feita."));
             }
             Action::PlayHurt(p) => {
                 let Some(c) = &mut self.career else { return };
@@ -1608,7 +1631,7 @@ impl Game {
                     self.live.injury = None;
                     self.live.subs = None;
                 }
-                self.done(r, "Ele segue em campo, no sacrifício.");
+                self.done(r, tr!("Ele segue em campo, no sacrifício."));
             }
             Action::SkipMatch => {
                 let Some(c) = &mut self.career else { return };
@@ -1629,7 +1652,7 @@ impl Game {
             }
             Action::AfterMatch => {
                 if let Some(Err(e)) = self.career.as_mut().map(Career::save) {
-                    self.fail(format!("O jogo continua, mas o autosave falhou: {e}"));
+                    self.fail(trf!("O jogo continua, mas o autosave falhou: {}", e));
                 }
                 match self.live.transition.take() {
                     Some(AdvanceTransitionDto::SeasonEnd) => self.go(Screen::SeasonEnd),

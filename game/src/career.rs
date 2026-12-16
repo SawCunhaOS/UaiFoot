@@ -192,7 +192,7 @@ pub fn list_saves() -> Vec<SaveSlot> {
 }
 
 /// Preferencias do aparelho (nao do save): tema claro, fonte em %, menos
-/// movimento e o volume dos sons (FR-55; 0 = sem som). Arquivo `prefs.txt` em [`data_dir`], uma `chave=valor` por linha.
+/// movimento, o volume dos sons (FR-55; 0 = sem som) e o idioma (FR-48). Arquivo `prefs.txt` em [`data_dir`], uma `chave=valor` por linha.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Prefs {
     pub light: bool,
@@ -200,6 +200,7 @@ pub struct Prefs {
     pub reduce_motion: bool,
     /// `0..=100`.
     pub volume: u32,
+    pub lang: crate::i18n::Lang,
 }
 
 impl Default for Prefs {
@@ -209,6 +210,7 @@ impl Default for Prefs {
             font_pct: 100,
             reduce_motion: false,
             volume: 60,
+            lang: crate::i18n::Lang::Pt,
         }
     }
 }
@@ -224,6 +226,7 @@ impl Prefs {
                 "fonte" => p.font_pct = v.trim().parse().unwrap_or(100),
                 "movimento" => p.reduce_motion = v.trim() == "reduzido",
                 "volume" => p.volume = v.trim().parse::<u32>().unwrap_or(60).min(100),
+                "idioma" => p.lang = crate::i18n::Lang::from_code(v.trim()).unwrap_or_default(),
                 _ => {}
             }
         }
@@ -240,7 +243,7 @@ impl Prefs {
 
     pub fn save(&self) -> Res<()> {
         let text = format!(
-            "tema={}\nfonte={}\nmovimento={}\nvolume={}\n",
+            "tema={}\nfonte={}\nmovimento={}\nvolume={}\nidioma={}\n",
             if self.light { "claro" } else { "escuro" },
             self.font_pct,
             if self.reduce_motion {
@@ -248,7 +251,8 @@ impl Prefs {
             } else {
                 "normal"
             },
-            self.volume
+            self.volume,
+            self.lang.code()
         );
         store().write(Self::NAME, text.as_bytes()).map_err(err)
     }
@@ -353,7 +357,7 @@ pub fn import_files(files: Vec<(String, Vec<u8>)>) -> (Vec<String>, Vec<String>)
 pub fn saves_help() -> (String, String) {
     (
         data_dir().display().to_string(),
-        format!(
+        trf!(
             "Importar lê os arquivos .uaifoot e .uaipack de {} (cada um é validado antes de \
              entrar na lista). Exportar copia o save para a mesma pasta.",
             exchange_dir().display()
@@ -364,10 +368,12 @@ pub fn saves_help() -> (String, String) {
 #[cfg(target_arch = "wasm32")]
 pub fn saves_help() -> (String, String) {
     (
-        "este navegador".into(),
-        "Importar abre o seletor de arquivos .uaifoot e .uaipack (cada um é validado antes \
+        tr!("este navegador").into(),
+        tr!(
+            "Importar abre o seletor de arquivos .uaifoot e .uaipack (cada um é validado antes \
          de entrar na lista). Exportar baixa o save como arquivo."
-            .into(),
+        )
+        .into(),
     )
 }
 
@@ -384,10 +390,7 @@ pub fn export_save(slot: &str) -> Res<String> {
     let bytes = store().read(&name, MAX_FILE_BYTES).map_err(err)?;
     let troca = FileStorage::new(exchange_dir());
     troca.write(&name, &bytes).map_err(err)?;
-    Ok(format!(
-        "Exportado para {}",
-        troca.dir().join(name).display()
-    ))
+    Ok(trf!("Exportado para {}", troca.dir().join(name).display()))
 }
 
 /// Baixa o save como arquivo pelo navegador.
@@ -396,7 +399,7 @@ pub fn export_save(slot: &str) -> Res<String> {
     let name = save_name(slot);
     let bytes = store().read(&name, MAX_FILE_BYTES).map_err(err)?;
     crate::web::download(&name, &bytes)?;
-    Ok(format!("Baixando {name}"))
+    Ok(trf!("Baixando {}", name))
 }
 
 /// Importa cada `.uaifoot` de `troca/` e apaga os que entraram. `None` quando
@@ -519,7 +522,7 @@ fn import_brasfoot_com(
     todos: bool,
 ) -> Res<(String, String)> {
     if !dir.join("teams").is_dir() {
-        return Err(format!(
+        return Err(trf!(
             "{} não parece a base do Brasfoot: falta a pasta teams/ (e conf_ligas_nacionais/).",
             dir.display()
         ));
@@ -535,9 +538,12 @@ fn import_brasfoot_com(
     if !todos {
         cmd.args(["--countries", "BRA"]);
     }
-    let out = cmd
-        .output()
-        .map_err(|e| format!("não achei o data-builder ({e}); defina UAIFOOT_DATA_BUILDER"))?;
+    let out = cmd.output().map_err(|e| {
+        trf!(
+            "não achei o data-builder ({}); defina UAIFOOT_DATA_BUILDER",
+            e
+        )
+    })?;
     if !out.status.success() {
         let _ = std::fs::remove_file(&tmp);
         return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
@@ -553,8 +559,9 @@ fn import_brasfoot_com(
             .map_or("?", str::trim)
             .to_owned()
     };
-    let msg = format!(
-        "Importado {name}: {} clubes, {} competições, {} arquivo(s) ignorado(s).",
+    let msg = trf!(
+        "Importado {}: {} clubes, {} competições, {} arquivo(s) ignorado(s).",
+        name,
         linha("Clubes:"),
         linha("Competicoes:"),
         linha("Arquivos ignorados:")
@@ -647,9 +654,9 @@ impl Career {
         .map_err(|e| {
             let s = e.to_string();
             if s.contains("pontos_invalidos") || s.contains("PontosInvalidos") {
-                "Distribua exatamente 30 pontos entre os atributos.".to_owned()
+                tr!("Distribua exatamente 30 pontos entre os atributos.").to_owned()
             } else if s.contains("NomeVazio") || s.contains("nome") {
-                format!("Ficha recusada: {s}")
+                trf!("Ficha recusada: {}", s)
             } else {
                 s
             }
@@ -707,7 +714,7 @@ impl Career {
         });
         let meta = serde_json::json!({
             "coach": self.coach().map(|c| c.0).unwrap_or_default(),
-            "club": club.map_or("Sem clube".into(), |c| c.name),
+            "club": club.map_or(tr!("Sem clube").into(), |c| c.name),
             "date": self.date(),
             "season": self.session.sim_state().world.season,
             "colors": colors,
@@ -855,7 +862,7 @@ impl Career {
                             && (c.profissionais.contains(&id) || c.juniores.contains(&id))
                     })
                     .and_then(|(_, c)| w.nomes.get(c.nome).ok())
-                    .map_or_else(|| "Sem clube".to_owned(), str::to_owned);
+                    .map_or_else(|| tr!("Sem clube").to_owned(), str::to_owned);
                 Some((id.0, nome, clube))
             })
             .collect()
@@ -908,7 +915,7 @@ impl Career {
             .into_iter()
             .filter(|(n, _)| n.ends_with(TACTIC_EXT))
             .max_by(|a, b| (a.1, &a.0).cmp(&(b.1, &b.0)))
-            .ok_or_else(|| format!("Nenhum arquivo {TACTIC_EXT} para importar."))?;
+            .ok_or_else(|| trf!("Nenhum arquivo {} para importar.", TACTIC_EXT))?;
         let max = uaifoot_engine::MAX_TATICA_BYTES as u64;
         let bytes = store.read(&name, max).map_err(err)?;
         uaifoot_engine::importar_tatica(&mut self.session, &bytes).map_err(err)?;
@@ -1069,7 +1076,7 @@ impl Career {
         match self.session.send(UserCommand::InscreverCurso) {
             Err(uaifoot_engine::EngineError::Core(
                 uaifoot_engine::CoreError::SaldoInsuficiente { falta },
-            )) => Err(format!(
+            )) => Err(trf!(
                 "Patrimônio insuficiente para o curso: faltam {}.",
                 crate::ui::money(falta.0)
             )),
@@ -1127,14 +1134,14 @@ impl Career {
         let vaga = uaifoot_engine::vagas_abertas(w)
             .into_iter()
             .find(|v| v.clube.0 == clube)
-            .ok_or_else(|| "A vaga já foi preenchida.".to_owned())?;
+            .ok_or_else(|| tr!("A vaga já foi preenchida.").to_owned())?;
         self.session
             .send(UserCommand::Candidatar(vaga.cargo))
             .map(|_| ())
             .map_err(|e| match e {
                 uaifoot_engine::EngineError::Core(uaifoot_engine::CoreError::AcaoInvalida {
                     motivo,
-                }) => format!("Candidatura não enviada: {motivo}."),
+                }) => trf!("Candidatura não enviada: {}.", motivo),
                 e => err(e),
             })
     }
@@ -1221,7 +1228,7 @@ impl Career {
                     .iter()
                     .find(|(_, c)| c.selecao.is_none() && c.profissionais.contains(&id))
                     .and_then(|(_, c)| w.nomes.get(c.nome).ok())
-                    .unwrap_or("Sem clube")
+                    .unwrap_or(tr!("Sem clube"))
                     .to_owned();
                 let nome = w.nomes.get(p.nome).ok()?.to_owned();
                 let gol = p.setor() == Some(uaifoot_core::Setor::Goleiro);
@@ -1266,7 +1273,7 @@ impl Career {
                 .into_iter()
                 .find(|m| w.delegacoes.escolhas.contains(m))
                 .map(|m| m.0);
-            let dia = if n == 0 { "Hoje" } else { "Amanhã" };
+            let dia = if n == 0 { tr!("Hoje") } else { tr!("Amanhã") };
             Some((dia.to_owned(), jogo(a)?, jogo(b)?, escolha))
         })
     }
@@ -1490,7 +1497,8 @@ mod tests {
 
     #[test]
     fn preferencias_leem_o_que_gravam_e_ignoram_lixo() {
-        let p = Prefs::parse("tema=claro\nfonte=115\nmovimento=reduzido\nvolume=0\nlixo\n");
+        let p =
+            Prefs::parse("tema=claro\nfonte=115\nmovimento=reduzido\nvolume=0\nidioma=es\nlixo\n");
         assert_eq!(
             p,
             Prefs {
@@ -1498,6 +1506,7 @@ mod tests {
                 font_pct: 115,
                 reduce_motion: true,
                 volume: 0,
+                lang: crate::i18n::Lang::Es,
             }
         );
         assert_eq!(Prefs::parse("volume=300").volume, 100);

@@ -11,19 +11,31 @@ use crate::{Action, Game};
 use uaifoot_core::gestao::estadio::{ConfigEstadio, Manutencao, SetorEstadio, TipoObra};
 use uaifoot_core::gestao::patrocinio::{Cota, RespostaPatrocinio};
 
-const DIAS: [&str; 7] = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+fn dias() -> [&'static str; 7] {
+    [
+        tr!("Seg"),
+        tr!("Ter"),
+        tr!("Qua"),
+        tr!("Qui"),
+        tr!("Sex"),
+        tr!("Sáb"),
+        tr!("Dom"),
+    ]
+}
 
-const ATIVIDADES: [(Atividade, &str); 6] = [
-    (Atividade::Fisico, "Físico"),
-    (Atividade::Tatico, "Tático"),
-    (Atividade::Tecnico, "Técnico"),
-    (Atividade::BolasParadas, "Bolas paradas"),
-    (Atividade::Recuperacao, "Recuperação"),
-    (Atividade::Folga, "Folga"),
-];
+fn atividades() -> [(Atividade, &'static str); 6] {
+    [
+        (Atividade::Fisico, tr!("Físico")),
+        (Atividade::Tatico, tr!("Tático")),
+        (Atividade::Tecnico, tr!("Técnico§treino")),
+        (Atividade::BolasParadas, tr!("Bolas paradas")),
+        (Atividade::Recuperacao, tr!("Recuperação")),
+        (Atividade::Folga, tr!("Folga")),
+    ]
+}
 
 fn nome_atividade(a: Atividade) -> &'static str {
-    ATIVIDADES
+    atividades()
         .iter()
         .find(|(x, _)| *x == a)
         .map_or("", |(_, n)| n)
@@ -31,9 +43,9 @@ fn nome_atividade(a: Atividade) -> &'static str {
 
 fn aviso(a: AvisoTreino) -> &'static str {
     match a {
-        AvisoTreino::FisicoNaVespera => "Treino físico na véspera do jogo.",
-        AvisoTreino::SemTatico => "Nenhum treino tático na semana.",
-        AvisoTreino::ForteComTimeDesgastado => "Intensidade forte com o time desgastado.",
+        AvisoTreino::FisicoNaVespera => tr!("Treino físico na véspera do jogo."),
+        AvisoTreino::SemTatico => tr!("Nenhum treino tático na semana."),
+        AvisoTreino::ForteComTimeDesgastado => tr!("Intensidade forte com o time desgastado."),
     }
 }
 
@@ -45,18 +57,18 @@ fn definir(clube: uaifoot_core::ClubId, plano: Option<PlanoTreino>) -> Action {
 pub fn training(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let world = &c.session.sim_state().world;
-    title_mono(p, f, "Treinos & Base Sub-21");
+    title_mono(p, f, tr!("Treinos & Base Sub-21"));
     let Some(v) = uaifoot_engine::views::treino_view(world) else {
-        label(p, f, "Sem clube no momento.");
+        label(p, f, tr!("Sem clube no momento."));
         return;
     };
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, "Intensidade da semana");
+        overline(p, f, tr!("Intensidade da semana"));
         p.spawn(row(6)).with_children(|p| {
             for (i, nome) in [
-                (Intensidade::Leve, "Leve"),
-                (Intensidade::Normal, "Normal"),
-                (Intensidade::Forte, "Forte"),
+                (Intensidade::Leve, tr!("Leve")),
+                (Intensidade::Normal, tr!("Normal")),
+                (Intensidade::Forte, tr!("Forte")),
             ] {
                 let kind = if v.plano.intensidade == i {
                     Kind::ChipOn
@@ -68,24 +80,24 @@ pub fn training(p: P, g: &Game, f: &Fonts) {
                 button(p, f, kind, nome, definir(v.clube, Some(plano)), None);
             }
             let kind = if v.padrao { Kind::ChipOn } else { Kind::Ghost };
-            button(p, f, kind, "Plano padrão", definir(v.clube, None), None);
+            button(p, f, kind, tr!("Plano padrão"), definir(v.clube, None), None);
             // FR-56: o auxiliar planeja; mexer no plano o retoma
             let kind = if v.delegado { Kind::ChipOn } else { Kind::Ghost };
             let delegar = Action::Clube(PedidoClube::DelegarTreino {
                 clube: v.clube,
                 delegar: !v.delegado,
             });
-            button(p, f, kind, "Delegar ao auxiliar", delegar, None);
+            button(p, f, kind, tr!("Delegar ao auxiliar"), delegar, None);
         });
         if v.delegado {
             label(
                 p,
                 f,
-                "O auxiliar planeja a semana: recuperação depois do jogo, bolas paradas na véspera e carga leve com o elenco cansado. Mudar um dia retoma o treino.",
+                tr!("O auxiliar planeja a semana: recuperação depois do jogo, bolas paradas na véspera e carga leve com o elenco cansado. Mudar um dia retoma o treino."),
             );
         }
-        overline(p, f, "Plano por dia (dia de jogo é fixo)");
-        for (d, nome_dia) in DIAS.iter().enumerate() {
+        overline(p, f, tr!("Plano por dia (dia de jogo é fixo)"));
+        for (d, nome_dia) in dias().iter().enumerate() {
             let jogo = v
                 .semana
                 .iter()
@@ -96,7 +108,7 @@ pub fn training(p: P, g: &Game, f: &Fonts) {
                     ..default()
                 })
                 .with_children(|p| ui::txt(p, &f.bold, 14.0, ui::TEXT(), *nome_dia));
-                for (a, nome) in ATIVIDADES {
+                for (a, nome) in atividades() {
                     let kind = if v.plano.semana[d] == a {
                         Kind::ChipOn
                     } else {
@@ -107,25 +119,27 @@ pub fn training(p: P, g: &Game, f: &Fonts) {
                     button(p, f, kind, nome, definir(v.clube, Some(plano)), None);
                 }
                 if jogo {
-                    ui::txt(p, &f.bold, 13.0, ui::WARN(), "jogo nesta semana");
+                    ui::txt(p, &f.bold, 13.0, ui::WARN(), tr!("jogo nesta semana"));
                 }
             });
         }
     });
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, "Efeito previsto para o próximo jogo");
+        overline(p, f, tr!("Efeito previsto para o próximo jogo"));
         let prev = &v.previsao;
         let quando = prev
             .proximo_jogo
-            .map_or("sem jogo marcado".to_owned(), |d| {
+            .map_or(tr!("sem jogo marcado").to_owned(), |d| {
                 format!("{:02}/{:02}", d.day(), d.month())
             });
         body(
             p,
             f,
-            format!(
-                "Condição média hoje {}%, prevista no jogo ({quando}) {}%.",
-                prev.condicao_atual, prev.condicao_prevista
+            trf!(
+                "Condição média hoje {}%, prevista no jogo ({}) {}%.",
+                prev.condicao_atual,
+                quando,
+                prev.condicao_prevista
             ),
         );
         let hoje = v
@@ -133,13 +147,13 @@ pub fn training(p: P, g: &Game, f: &Fonts) {
             .first()
             .map(|(_, a, j)| {
                 if *j {
-                    "dia de jogo"
+                    tr!("dia de jogo")
                 } else {
                     nome_atividade(*a)
                 }
             })
             .unwrap_or_default();
-        label(p, f, format!("Hoje: {hoje}."));
+        label(p, f, trf!("Hoje: {}.", hoje));
         for a in &prev.avisos {
             ui::txt(p, &f.bold, 14.0, ui::WARN(), format!("⚠ {}", aviso(*a)));
         }
@@ -163,17 +177,15 @@ fn peneira(p: P, g: &Game, f: &Fonts) {
         .any(|q| matches!(q, PedidoMercado::Peneira { .. }));
     let vagas = pn::vagas(w, pen.clube);
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, format!("Peneira da base ({})", pen.candidatos.len()));
+        overline(p, f, trf!("Peneira da base ({})", pen.candidatos.len()));
         if na_fila {
-            label(p, f, "Decisão enviada: vale no próximo dia.");
+            label(p, f, tr!("Decisão enviada: vale no próximo dia."));
             return;
         }
         label(
             p,
             f,
-            format!(
-                "Marque quem entra nos juniores ({vagas} vaga(s) no teto da academia). Sem decisão no prazo, entram os de maior potencial."
-            ),
+            trf!("Marque quem entra nos juniores ({} vaga(s) no teto da academia). Sem decisão no prazo, entram os de maior potencial.", vagas),
         );
         for (i, cand) in pen.candidatos.iter().enumerate() {
             let i = i as u8;
@@ -185,9 +197,9 @@ fn peneira(p: P, g: &Game, f: &Fonts) {
                 .and_then(|n| w.nomes.get(n.nome).ok())
                 .unwrap_or("?");
             let pot = match w.regras_jogadores.faixa_potencial(j.potencial) {
-                uaifoot_core::rules::PotentialBand::MuitoAlto => "Muito alto",
-                uaifoot_core::rules::PotentialBand::Alto => "Alto",
-                uaifoot_core::rules::PotentialBand::Medio => "Médio",
+                uaifoot_core::rules::PotentialBand::MuitoAlto => tr!("Muito alto"),
+                uaifoot_core::rules::PotentialBand::Alto => tr!("Alto"),
+                uaifoot_core::rules::PotentialBand::Medio => tr!("Médio"),
             };
             let pos = j
                 .posicoes
@@ -207,10 +219,10 @@ fn peneira(p: P, g: &Game, f: &Fonts) {
                 .with_children(|p| ui::txt(p, &f.bold, 14.0, ui::TEXT(), cand.nome.clone()));
                 let cols = [
                     (pos, 50.0),
-                    (format!("{} anos", j.idade_em(w.data)), 70.0),
-                    (format!("força {}", financas::forca(w, j)), 80.0),
+                    (trf!("{} anos", j.idade_em(w.data)), 70.0),
+                    (trf!("força {}", financas::forca(w, j)), 80.0),
                     (pais.to_owned(), 100.0),
-                    (format!("potencial {pot}"), 140.0),
+                    (trf!("potencial {}", pot), 140.0),
                 ];
                 for (t, wd) in cols {
                     p.spawn(Node {
@@ -221,9 +233,9 @@ fn peneira(p: P, g: &Game, f: &Fonts) {
                 }
                 let marcado = g.peneira.contains(&i);
                 let (kind, t) = if marcado {
-                    (Kind::ChipOn, "Aprovado")
+                    (Kind::ChipOn, tr!("Aprovado"))
                 } else {
-                    (Kind::Chip, "Aprovar")
+                    (Kind::Chip, tr!("Aprovar"))
                 };
                 button(p, f, kind, t, Action::PeneiraMarcar(i), None);
             });
@@ -237,16 +249,16 @@ fn peneira(p: P, g: &Game, f: &Fonts) {
                 .collect();
             escolhidos.sort_unstable();
             if escolhidos.len() > vagas {
-                label(p, f, "Acima do teto da academia.");
+                label(p, f, tr!("Acima do teto da academia."));
             } else {
-                let t = format!("Confirmar {} aprovado(s)", escolhidos.len());
+                let t = trf!("Confirmar {} aprovado(s)", escolhidos.len());
                 let act = Action::Mercado(PedidoMercado::Peneira { escolhidos });
                 button(p, f, Kind::Primary, &t, act, None);
             }
             let act = Action::Mercado(PedidoMercado::Peneira {
                 escolhidos: Vec::new(),
             });
-            button(p, f, Kind::Ghost, "Dispensar todos", act, None);
+            button(p, f, Kind::Ghost, tr!("Dispensar todos"), act, None);
         });
     });
 }
@@ -259,18 +271,18 @@ fn base(p: P, g: &Game, f: &Fonts, clube: uaifoot_core::ClubId) {
     let pendentes = uaifoot_core::promocoes_pendentes(world);
     let youth = c.squad().map(|s| s.youth).unwrap_or_default();
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, format!("Elenco sub-21 ({})", youth.len()));
+        overline(p, f, trf!("Elenco sub-21 ({})", youth.len()));
         label(
             p,
             f,
-            "Promover sobe o júnior ao profissional antes dos jogos do próximo dia.",
+            tr!("Promover sobe o júnior ao profissional antes dos jogos do próximo dia."),
         );
         for j in youth {
             let id = uaifoot_core::PlayerId(j.id);
             let pot = match j.potential_band {
-                Some(PotentialBandDto::MuitoAlto) => "Muito alto",
-                Some(PotentialBandDto::Alto) => "Alto",
-                _ => "Médio",
+                Some(PotentialBandDto::MuitoAlto) => tr!("Muito alto"),
+                Some(PotentialBandDto::Alto) => tr!("Alto"),
+                _ => tr!("Médio"),
             };
             p.spawn(Node {
                 width: Val::Percent(100.0),
@@ -284,9 +296,9 @@ fn base(p: P, g: &Game, f: &Fonts, clube: uaifoot_core::ClubId) {
                 })
                 .with_children(|p| ui::txt(p, &f.bold, 14.0, ui::TEXT(), j.name.clone()));
                 let cols = [
-                    (j.pos.clone(), 50.0),
-                    (format!("{} anos", j.age), 70.0),
-                    (format!("força {}", j.overall), 80.0),
+                    (crate::i18n::td(&j.pos).to_owned(), 50.0),
+                    (trf!("{} anos", j.age), 70.0),
+                    (trf!("força {}", j.overall), 80.0),
                     (pot.to_owned(), 90.0),
                 ];
                 for (t, w) in cols {
@@ -300,7 +312,7 @@ fn base(p: P, g: &Game, f: &Fonts, clube: uaifoot_core::ClubId) {
                     ui::txt(p, &f.bold, 13.0, ui::ACCENT(), "promovido");
                 } else {
                     let act = Action::Clube(PedidoClube::PromoverJunior { clube, jogador: id });
-                    button(p, f, Kind::Secondary, "Promover", act, None);
+                    button(p, f, Kind::Secondary, tr!("Promover"), act, None);
                 }
             });
         }
@@ -316,20 +328,20 @@ fn torneio(p: P, g: &Game, f: &Fonts) {
     let atual = uaifoot_engine::views::torneio_view(w);
     let dd = |d: uaifoot_core::Date| format!("{:02}/{:02}", d.day(), d.month());
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, "Torneio amistoso");
+        overline(p, f, tr!("Torneio amistoso"));
         if let Some(t) = &atual {
             let formula = if t.mata_mata {
                 "mata-mata"
             } else {
-                "pontos corridos"
+                tr!("pontos corridos")
             };
             ui::txt(p, &f.bold, 14.0, ui::TEXT(), format!("{} · {formula}", t.nome));
             if let Some(campeao) = &t.campeao {
-                ui::txt(p, &f.bold, 14.0, ui::ACCENT(), format!("Campeão: {campeao}"));
+                ui::txt(p, &f.bold, 14.0, ui::ACCENT(), trf!("Campeão: {}", campeao));
             }
             if !t.mata_mata {
                 for (i, (_, nome, pts, j, saldo)) in t.tabela.iter().enumerate() {
-                    label(p, f, format!("{}. {nome} · {pts} pts · {j} J · saldo {saldo}", i + 1));
+                    label(p, f, trf!("{}. {} · {} pts · {} J · saldo {}", i + 1, nome, pts, j, saldo));
                 }
             }
             for j in &t.jogos {
@@ -349,13 +361,13 @@ fn torneio(p: P, g: &Game, f: &Fonts) {
         label(
             p,
             f,
-            "Na pré-temporada: a sede é o seu estádio, os jogos rendem bilheteria e o campeão ganha moral.",
+            tr!("Na pré-temporada: a sede é o seu estádio, os jogos rendem bilheteria e o campeão ganha moral."),
         );
         p.spawn(row(6)).with_children(|p| {
             for (n, mata_mata, nome) in [
-                (4, false, "Quadrangular (pontos corridos)"),
-                (4, true, "Quadrangular (mata-mata)"),
-                (3, false, "Triangular"),
+                (4, false, tr!("Quadrangular (pontos corridos)")),
+                (4, true, tr!("Quadrangular (mata-mata)")),
+                (3, false, tr!("Triangular")),
             ] {
                 match uaifoot_engine::views::proposta_torneio(w, n, mata_mata) {
                     Some(pedido) => {
@@ -366,7 +378,7 @@ fn torneio(p: P, g: &Game, f: &Fonts) {
                         let t = format!("{nome} · {inicio}");
                         button(p, f, Kind::Chip, &t, Action::Clube(pedido), None);
                     }
-                    None => label(p, f, format!("{nome}: sem data ou convidados")),
+                    None => label(p, f, trf!("{}: sem data ou convidados", nome)),
                 }
             }
         });
@@ -382,7 +394,7 @@ fn amistosos(p: P, g: &Game, f: &Fonts) {
     };
     let dd = |d: uaifoot_core::Date| format!("{:02}/{:02}", d.day(), d.month());
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, "Amistosos");
+        overline(p, f, tr!("Amistosos"));
         for m in &v.marcados {
             p.spawn(Node {
                 width: Val::Percent(100.0),
@@ -390,27 +402,27 @@ fn amistosos(p: P, g: &Game, f: &Fonts) {
                 ..row(8)
             })
             .with_children(|p| {
-                let mando = if m.em_casa { "Casa" } else { "Fora" };
+                let mando = if m.em_casa { tr!("Casa") } else { tr!("Fora") };
                 p.spawn(Node {
                     flex_grow: 1.0,
                     ..default()
                 })
                 .with_children(|p| {
-                    let t = format!("{} · {mando} vs {}", dd(m.data), m.adversario);
+                    let t = trf!("{} · {} vs {}", dd(m.data), mando, m.adversario);
                     ui::txt(p, &f.bold, 14.0, ui::TEXT(), t);
                 });
                 let act = Action::Clube(PedidoClube::CancelarAmistoso {
                     clube: v.clube,
                     partida: m.partida,
                 });
-                button(p, f, Kind::Ghost, "Cancelar", act, None);
+                button(p, f, Kind::Ghost, tr!("Cancelar"), act, None);
             });
         }
         // ponytail: sugestões fixas (datas livres x clubes mais próximos da
         // divisão); um seletor livre de data e adversário se a tela pedir
         let datas = v.datas_livres.iter().skip(2).step_by(7).take(3);
         let rivais = v.adversarios.iter().take(3);
-        label(p, f, "Marcar: data livre, em casa.");
+        label(p, f, tr!("Marcar: data livre, em casa."));
         p.spawn(row(6)).with_children(|p| {
             for (d, a) in datas.zip(rivais) {
                 let act = Action::Clube(PedidoClube::MarcarAmistoso {
@@ -419,14 +431,7 @@ fn amistosos(p: P, g: &Game, f: &Fonts) {
                     data: *d,
                     em_casa: true,
                 });
-                button(
-                    p,
-                    f,
-                    Kind::Chip,
-                    &format!("{} vs {}", dd(*d), a.1),
-                    act,
-                    None,
-                );
+                button(p, f, Kind::Chip, &trf!("{} vs {}", dd(*d), a.1), act, None);
             }
         });
     });
@@ -435,28 +440,41 @@ fn amistosos(p: P, g: &Game, f: &Fonts) {
 fn categoria(c: financas::Categoria) -> &'static str {
     use financas::Categoria as C;
     match c {
-        C::Bilheteria => "Bilheteria",
-        C::Tv => "Cota de TV",
-        C::Premiacao => "Premiação",
-        C::Vendas => "Venda de atletas",
-        C::Emprestimo => "Empréstimo",
-        C::Folha => "Folha salarial",
-        C::Bicho => "Bicho",
-        C::Manutencao => "Manutenção do estádio",
-        C::Juros => "Juros",
-        C::Amortizacao => "Parcela de empréstimo",
-        C::Compras => "Compra de atletas",
-        C::Luvas => "Luvas",
-        C::Multas => "Multas de atletas",
-        C::Obras => "Obras",
-        C::Aluguel => "Aluguel do estádio",
-        C::Patrocinio => "Patrocínio",
+        C::Bilheteria => tr!("Bilheteria"),
+        C::Tv => tr!("Cota de TV"),
+        C::Premiacao => tr!("Premiação"),
+        C::Vendas => tr!("Venda de atletas"),
+        C::Emprestimo => tr!("Empréstimo"),
+        C::Folha => tr!("Folha salarial"),
+        C::Bicho => tr!("Bicho"),
+        C::Manutencao => tr!("Manutenção do estádio"),
+        C::Juros => tr!("Juros"),
+        C::Amortizacao => tr!("Parcela de empréstimo"),
+        C::Compras => tr!("Compra de atletas"),
+        C::Luvas => tr!("Luvas"),
+        C::Multas => tr!("Multas de atletas"),
+        C::Obras => tr!("Obras"),
+        C::Aluguel => tr!("Aluguel do estádio"),
+        C::Patrocinio => tr!("Patrocínio"),
     }
 }
 
-const MESES: [&str; 12] = [
-    "Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez",
-];
+fn meses() -> [&'static str; 12] {
+    [
+        tr!("Jan"),
+        tr!("Fev"),
+        tr!("Mar"),
+        tr!("Abr"),
+        tr!("Mai"),
+        tr!("Jun"),
+        tr!("Jul"),
+        tr!("Ago"),
+        tr!("Set"),
+        tr!("Out"),
+        tr!("Nov"),
+        tr!("Dez"),
+    ]
+}
 
 fn valor(p: P, f: &Fonts, v: i64) {
     let cor = if v < 0 { ui::DANGER() } else { ui::ACCENT() };
@@ -479,16 +497,20 @@ fn linha(p: P, f: &Fonts, rotulo: String, v: i64) {
 /// Finanças (story 10.7): caixa, folha, o mês corrente e os meses fechados.
 pub fn finance(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
-    title_mono(p, f, "Finanças");
+    title_mono(p, f, tr!("Finanças"));
     let Some(v) = uaifoot_engine::views::financas_view(&c.session.sim_state().world) else {
-        label(p, f, "Sem clube no momento.");
+        label(p, f, tr!("Sem clube no momento."));
         return;
     };
     p.spawn(row(12)).with_children(|p| {
         for (t, x, cor) in [
-            ("Saldo em caixa", v.caixa.0, ui::ACCENT()),
-            ("Receita (12 meses fechados)", v.receita_anual.0, ui::INFO()),
-            ("Folha salarial/mês", v.folha_mensal.0, ui::WARN()),
+            (tr!("Saldo em caixa"), v.caixa.0, ui::ACCENT()),
+            (
+                tr!("Receita (12 meses fechados)"),
+                v.receita_anual.0,
+                ui::INFO(),
+            ),
+            (tr!("Folha salarial/mês"), v.folha_mensal.0, ui::WARN()),
         ] {
             sized_card(p, card_node()).with_children(|p| {
                 overline(p, f, t);
@@ -498,7 +520,7 @@ pub fn finance(p: P, g: &Game, f: &Fonts) {
         }
     });
     if v.meses_vermelho > 0 {
-        let t = format!(
+        let t = trf!(
             "Caixa no vermelho há {} mês(es): salários atrasados derrubam a moral e, \
              a partir do 3º, a diretoria vende atletas e veta contratações.",
             v.meses_vermelho
@@ -506,22 +528,27 @@ pub fn finance(p: P, g: &Game, f: &Fonts) {
         ui::txt(p, &f.bold, 14.0, ui::DANGER(), t);
     }
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, "Orçamento da diretoria");
-        linha(p, f, "Verba para reforços".to_owned(), v.orcamento.0);
-        linha(p, f, "Teto da folha mensal".to_owned(), v.teto_salarial.0);
-        overline(p, f, "Empréstimo bancário");
+        overline(p, f, tr!("Orçamento da diretoria"));
+        linha(p, f, tr!("Verba para reforços").to_owned(), v.orcamento.0);
+        linha(
+            p,
+            f,
+            tr!("Teto da folha mensal").to_owned(),
+            v.teto_salarial.0,
+        );
+        overline(p, f, tr!("Empréstimo bancário"));
         match v.emprestimo {
             Some(e) => {
-                linha(p, f, "Saldo devedor".to_owned(), -e.saldo.0);
-                linha(p, f, "Parcela mensal".to_owned(), -e.parcela.0);
+                linha(p, f, tr!("Saldo devedor").to_owned(), -e.saldo.0);
+                linha(p, f, tr!("Parcela mensal").to_owned(), -e.parcela.0);
                 let act = Action::Clube(PedidoClube::QuitarEmprestimo { clube: v.clube });
-                button(p, f, Kind::Secondary, "Quitar", act, None);
+                button(p, f, Kind::Secondary, tr!("Quitar"), act, None);
             }
             None => {
                 label(
                     p,
                     f,
-                    format!(
+                    trf!(
                         "Teto do banco: {}. Juros de 24% em 12 parcelas.",
                         ui::money(v.teto_emprestimo.0)
                     ),
@@ -533,7 +560,7 @@ pub fn finance(p: P, g: &Game, f: &Fonts) {
                             clube: v.clube,
                             valor,
                         });
-                        let t = format!("Pedir {}", ui::money(valor.0));
+                        let t = trf!("Pedir {}", ui::money(valor.0));
                         button(p, f, Kind::Chip, &t, act, None);
                     }
                 });
@@ -541,22 +568,22 @@ pub fn finance(p: P, g: &Game, f: &Fonts) {
         }
     });
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, "Mês corrente");
+        overline(p, f, tr!("Mês corrente"));
         if v.mes.is_empty() {
-            label(p, f, "Nenhum lançamento ainda.");
+            label(p, f, tr!("Nenhum lançamento ainda."));
         }
         for (cat, x) in &v.mes {
             linha(p, f, categoria(*cat).to_owned(), x.0);
         }
     });
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, "Relatórios mensais");
+        overline(p, f, tr!("Relatórios mensais"));
         if v.historico.is_empty() {
-            label(p, f, "O primeiro fecha no dia 1.");
+            label(p, f, tr!("O primeiro fecha no dia 1."));
         }
         for r in &v.historico {
-            let mes = MESES[usize::from(r.mes.clamp(1, 12) - 1)];
-            let t = format!("{mes}/{} · caixa {}", r.ano, ui::money(r.caixa_final.0));
+            let mes = meses()[usize::from(r.mes.clamp(1, 12) - 1)];
+            let t = trf!("{}/{} · caixa {}", mes, r.ano, ui::money(r.caixa_final.0));
             linha(p, f, t, r.saldo().0);
         }
     });
@@ -572,32 +599,32 @@ const PRECO_DA_COMPETICAO: u32 = 9_200;
 
 fn nome_setor(s: SetorEstadio) -> &'static str {
     match s {
-        SetorEstadio::Arquibancada => "Arquibancada",
-        SetorEstadio::Cadeiras => "Cadeiras",
-        SetorEstadio::Camarotes => "Camarotes",
-        SetorEstadio::Visitante => "Visitante",
+        SetorEstadio::Arquibancada => tr!("Arquibancada"),
+        SetorEstadio::Cadeiras => tr!("Cadeiras"),
+        SetorEstadio::Camarotes => tr!("Camarotes"),
+        SetorEstadio::Visitante => tr!("Visitante"),
     }
 }
 
 fn nome_obra(t: TipoObra) -> &'static str {
     match t {
-        TipoObra::AmpliacaoArquibancada => "Ampliar arquibancada",
-        TipoObra::AmpliacaoCadeiras => "Ampliar cadeiras",
-        TipoObra::Camarotes => "Novos camarotes",
-        TipoObra::Cobertura => "Cobertura",
-        TipoObra::Gramado => "Reforma do gramado",
-        TipoObra::Iluminacao => "Iluminação",
-        TipoObra::Ct => "Centro de treinamento",
-        TipoObra::Base => "Categoria de base",
+        TipoObra::AmpliacaoArquibancada => tr!("Ampliar arquibancada"),
+        TipoObra::AmpliacaoCadeiras => tr!("Ampliar cadeiras"),
+        TipoObra::Camarotes => tr!("Novos camarotes"),
+        TipoObra::Cobertura => tr!("Cobertura"),
+        TipoObra::Gramado => tr!("Reforma do gramado"),
+        TipoObra::Iluminacao => tr!("Iluminação"),
+        TipoObra::Ct => tr!("Centro de treinamento"),
+        TipoObra::Base => tr!("Categoria de base"),
     }
 }
 
 pub fn nome_cota(c: Cota) -> &'static str {
     match c {
-        Cota::Master => "Master",
-        Cota::Material => "Material esportivo",
-        Cota::Secundaria => "Secundária",
-        Cota::NamingRights => "Naming rights",
+        Cota::Master => tr!("Master"),
+        Cota::Material => tr!("Material esportivo"),
+        Cota::Secundaria => tr!("Secundária"),
+        Cota::NamingRights => tr!("Naming rights"),
     }
 }
 
@@ -640,27 +667,31 @@ fn linha_cols(p: P, f: &Fonts, cols: &[(String, f32)], botoes: impl FnOnce(P)) {
 pub fn my_club(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let world = &c.session.sim_state().world;
-    title_mono(p, f, "Meu clube");
+    title_mono(p, f, tr!("Meu clube"));
     let Some(v) = uaifoot_engine::views::meu_clube_view(world) else {
-        label(p, f, "Sem clube no momento.");
+        label(p, f, tr!("Sem clube no momento."));
         return;
     };
     p.spawn(row(12)).with_children(|p| {
         let lotacao = pct(v.publico.lotacao_bps());
         let cards = [
             (
-                "Público projetado",
+                tr!("Público projetado"),
                 format!("{} ({lotacao})", v.publico.total()),
                 ui::INFO(),
             ),
-            ("Renda por jogo", ui::money(v.publico.renda.0), ui::ACCENT()),
             (
-                "Gramado",
+                tr!("Renda por jogo"),
+                ui::money(v.publico.renda.0),
+                ui::ACCENT(),
+            ),
+            (
+                tr!("Gramado"),
                 format!("{}/100", v.gramado),
                 gramado_cor(v.gramado),
             ),
             (
-                "Fator casa",
+                tr!("Fator casa"),
                 format!(
                     "+{},{}%",
                     (v.fator_casa_bps - 10_000) / 100,
@@ -705,15 +736,15 @@ fn estadio(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
         let contra = v
             .contra
             .as_ref()
-            .map_or("um jogo de liga hoje".to_owned(), |c| format!("o próximo jogo, contra {c}"));
-        overline(p, f, format!("{} · projeção para {contra}", v.estadio));
+            .map_or(tr!("um jogo de liga hoje").to_owned(), |c| trf!("o próximo jogo, contra {}", c));
+        overline(p, f, trf!("{} · projeção para {}", v.estadio, contra));
         if let Some(k) = competicao {
             let nome = world
                 .competicoes
                 .get(k)
-                .map_or_else(|_| "competição".to_owned(), |x| x.def.nome.clone());
+                .map_or_else(|_| tr!("competição").to_owned(), |x| x.def.nome.clone());
             let kind = if so_competicao { Kind::ChipOn } else { Kind::Chip };
-            let t = format!("Preços só para {nome}");
+            let t = trf!("Preços só para {}", nome);
             p.spawn(row(6)).with_children(|p| {
                 button(p, f, kind, &t, Action::Expand(PRECO_DA_COMPETICAO), None);
             });
@@ -722,11 +753,11 @@ fn estadio(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
             p,
             f,
             &[
-                ("Setor".into(), 120.0),
-                ("Lugares".into(), 120.0),
-                ("Ocupação".into(), 80.0),
-                ("Público".into(), 80.0),
-                ("Preço".into(), 90.0),
+                (tr!("Setor").into(), 120.0),
+                (tr!("Lugares").into(), 120.0),
+                (tr!("Ocupação").into(), 80.0),
+                (tr!("Público").into(), 80.0),
+                (tr!("Preço").into(), 90.0),
             ],
             |_| {},
         );
@@ -737,7 +768,7 @@ fn estadio(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
                 u64::from(s.publico) * 10_000 / u64::from(s.disponiveis)
             };
             let lugares = if s.disponiveis < s.lugares {
-                format!("{} de {}", s.disponiveis, s.lugares)
+                trf!("{} de {}", s.disponiveis, s.lugares)
             } else {
                 s.lugares.to_string()
             };
@@ -776,17 +807,14 @@ fn estadio(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
         label(
             p,
             f,
-            format!(
-                "Sócios-torcedores: {} (vêm sempre e pagam com desconto). Preço acima da referência afasta público e irrita a torcida.",
-                v.publico.socios
-            ),
+            trf!("Sócios-torcedores: {} (vêm sempre e pagam com desconto). Preço acima da referência afasta público e irrita a torcida.", v.publico.socios),
         );
-        overline(p, f, "Gramado e estrutura");
-        let mut fatos = vec![format!("Gramado {}/100", v.gramado)];
-        fatos.push(if v.iluminacao { "com iluminação" } else { "sem iluminação" }.into());
-        fatos.push(if v.cobertura { "coberto" } else { "sem cobertura" }.into());
+        overline(p, f, tr!("Gramado e estrutura"));
+        let mut fatos = vec![trf!("Gramado {}/100", v.gramado)];
+        fatos.push(if v.iluminacao { tr!("com iluminação") } else { tr!("sem iluminação") }.into());
+        fatos.push(if v.cobertura { "coberto" } else { tr!("sem cobertura") }.into());
         if v.altitude_m > 0 {
-            fatos.push(format!("altitude {} m", v.altitude_m));
+            fatos.push(trf!("altitude {} m", v.altitude_m));
         }
         body(p, f, fatos.join(" · "));
         if !v.cumpre_exigencias {
@@ -795,15 +823,15 @@ fn estadio(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
                 &f.bold,
                 14.0,
                 ui::DANGER(),
-                "O estádio não cumpre as exigências da divisão (capacidade ou iluminação): jogos oficiais em estádio emprestado, sem fator casa e com renda menor.",
+                tr!("O estádio não cumpre as exigências da divisão (capacidade ou iluminação): jogos oficiais em estádio emprestado, sem fator casa e com renda menor."),
             );
         }
         p.spawn(row(6)).with_children(|p| {
-            label(p, f, "Manutenção:");
+            label(p, f, tr!("Manutenção:"));
             for (m, nome) in [
-                (Manutencao::Baixa, "Baixa"),
-                (Manutencao::Normal, "Normal"),
-                (Manutencao::Alta, "Alta"),
+                (Manutencao::Baixa, tr!("Baixa")),
+                (Manutencao::Normal, tr!("Normal")),
+                (Manutencao::Alta, tr!("Alta")),
             ] {
                 let kind = if v.config.manutencao == m { Kind::ChipOn } else { Kind::Chip };
                 let cfg = ConfigEstadio {
@@ -825,7 +853,7 @@ fn estadio(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
                 clube: v.clube,
                 config: cfg,
             });
-            button(p, f, kind, "Alugar para shows", act, None);
+            button(p, f, kind, tr!("Alugar para shows"), act, None);
         });
     });
 }
@@ -834,7 +862,7 @@ fn obras(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
     let Some(c) = &g.career else { return };
     let world = &c.session.sim_state().world;
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, format!("Obras · CT nível {}/{} · base nível {}/{}", v.ct, v.nivel_max, v.base, v.nivel_max));
+        overline(p, f, trf!("Obras · CT nível {}/{} · base nível {}/{}", v.ct, v.nivel_max, v.base, v.nivel_max));
         for (i, o) in v.obras.iter().enumerate() {
             let id = CONFIRMA_OBRA + i as u32;
             let pedida = world.comandos_do_usuario.iter().any(|x| {
@@ -846,13 +874,13 @@ fn obras(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
                 &[
                     (nome_obra(o.tipo).into(), 200.0),
                     (ui::money(o.custo.0), 110.0),
-                    (format!("{} dias", o.dias), 80.0),
+                    (trf!("{} dias", o.dias), 80.0),
                 ],
                 |p| {
                     if let Some(fim) = o.fim {
-                        ui::txt(p, &f.bold, 13.0, ui::INFO(), format!("em obra até {}", dd(fim)));
+                        ui::txt(p, &f.bold, 13.0, ui::INFO(), trf!("em obra até {}", dd(fim)));
                     } else if pedida {
-                        ui::txt(p, &f.bold, 13.0, ui::ACCENT(), "começa no próximo avanço");
+                        ui::txt(p, &f.bold, 13.0, ui::ACCENT(), tr!("começa no próximo avanço"));
                     } else if let Some(m) = o.bloqueio {
                         ui::txt(p, &f.regular, 13.0, ui::MUTED(), m);
                     } else if g.expanded == Some(id) {
@@ -860,11 +888,11 @@ fn obras(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
                             clube: v.clube,
                             tipo: o.tipo,
                         });
-                        let t = format!("Confirmar: {} em {} dias", ui::money(o.custo.0), o.dias);
+                        let t = trf!("Confirmar: {} em {} dias", ui::money(o.custo.0), o.dias);
                         button(p, f, Kind::Primary, &t, act, None);
-                        button(p, f, Kind::Ghost, "Cancelar", Action::Expand(id), None);
+                        button(p, f, Kind::Ghost, tr!("Cancelar"), Action::Expand(id), None);
                     } else {
-                        button(p, f, Kind::Secondary, "Iniciar", Action::Expand(id), None);
+                        button(p, f, Kind::Secondary, tr!("Iniciar"), Action::Expand(id), None);
                     }
                 },
             );
@@ -884,7 +912,7 @@ pub fn sponsor_offers(p: P, g: &Game, f: &Fonts) {
         return;
     }
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, "Propostas de patrocínio");
+        overline(p, f, tr!("Propostas de patrocínio"));
         for k in ofertas {
             oferta(p, f, v.clube, k);
         }
@@ -896,7 +924,7 @@ fn oferta(p: P, f: &Fonts, clube: uaifoot_core::ClubId, k: &uaifoot_engine::view
     body(
         p,
         f,
-        format!(
+        trf!(
             "{} · {}: {}/mês por {} meses; terminar até o {}º lugar rende bônus de {}; multa de rescisão {}. Responder até {}.",
             nome_cota(k.cota),
             k.marca,
@@ -914,7 +942,7 @@ fn oferta(p: P, f: &Fonts, clube: uaifoot_core::ClubId, k: &uaifoot_engine::view
             &f.bold,
             13.0,
             ui::ACCENT(),
-            "Resposta enviada: vale no próximo avanço.",
+            tr!("Resposta enviada: vale no próximo avanço."),
         );
         return;
     }
@@ -930,7 +958,7 @@ fn oferta(p: P, f: &Fonts, clube: uaifoot_core::ClubId, k: &uaifoot_engine::view
             p,
             f,
             Kind::Primary,
-            "Aceitar",
+            tr!("Aceitar"),
             responder(RespostaPatrocinio::Aceitar),
             None,
         );
@@ -939,19 +967,19 @@ fn oferta(p: P, f: &Fonts, clube: uaifoot_core::ClubId, k: &uaifoot_engine::view
             mensal: pedir,
             meses: t.meses,
         };
-        let tn = format!("Pedir {}/mês", ui::money(pedir.0));
+        let tn = trf!("Pedir {}/mês", ui::money(pedir.0));
         button(p, f, Kind::Secondary, &tn, responder(neg), None);
         let longo = RespostaPatrocinio::Negociar {
             mensal: t.mensal,
             meses: t.meses.saturating_mul(2).min(60),
         };
-        let tl = format!("Pedir {} meses", t.meses.saturating_mul(2).min(60));
+        let tl = trf!("Pedir {} meses", t.meses.saturating_mul(2).min(60));
         button(p, f, Kind::Secondary, &tl, responder(longo), None);
         button(
             p,
             f,
             Kind::Ghost,
-            "Recusar",
+            tr!("Recusar"),
             responder(RespostaPatrocinio::Recusar),
             None,
         );
@@ -960,9 +988,9 @@ fn oferta(p: P, f: &Fonts, clube: uaifoot_core::ClubId, k: &uaifoot_engine::view
 
 fn patrocinios(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, "Patrocínios");
+        overline(p, f, tr!("Patrocínios"));
         if v.cotas.is_empty() {
-            label(p, f, "Nenhuma cota. As marcas fazem propostas no dia 1 de cada mês.");
+            label(p, f, tr!("Nenhuma cota. As marcas fazem propostas no dia 1 de cada mês."));
         }
         for (i, k) in v.cotas.iter().enumerate() {
             let Some((meses, pago, falta)) = k.contrato else {
@@ -975,36 +1003,32 @@ fn patrocinios(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeVie
                 f,
                 &[
                     (format!("{} · {}", nome_cota(k.cota), k.marca), 260.0),
-                    (format!("{}/mês", ui::money(t.mensal.0)), 130.0),
-                    (format!("{meses} meses"), 80.0),
-                    (format!("pago {}", ui::money(pago.0)), 140.0),
-                    (format!("a conquistar {}", ui::money(falta.0)), 170.0),
+                    (trf!("{}/mês", ui::money(t.mensal.0)), 130.0),
+                    (trf!("{} meses", meses), 80.0),
+                    (trf!("pago {}", ui::money(pago.0)), 140.0),
+                    (trf!("a conquistar {}", ui::money(falta.0)), 170.0),
                 ],
                 |p| {
                     let id = CONFIRMA_RESCISAO + i as u32;
                     if k.pedido {
-                        ui::txt(p, &f.bold, 13.0, ui::ACCENT(), "rescisão na fila");
+                        ui::txt(p, &f.bold, 13.0, ui::ACCENT(), tr!("rescisão na fila"));
                     } else if g.expanded == Some(id) {
                         let act = Action::Clube(PedidoClube::RescindirPatrocinio {
                             clube: v.clube,
                             cota: k.cota,
                         });
-                        let t = format!("Confirmar multa de {}", ui::money(t.multa.0));
+                        let t = trf!("Confirmar multa de {}", ui::money(t.multa.0));
                         button(p, f, Kind::Primary, &t, act, None);
-                        button(p, f, Kind::Ghost, "Cancelar", Action::Expand(id), None);
+                        button(p, f, Kind::Ghost, tr!("Cancelar"), Action::Expand(id), None);
                     } else {
-                        button(p, f, Kind::Ghost, "Rescindir", Action::Expand(id), None);
+                        button(p, f, Kind::Ghost, tr!("Rescindir"), Action::Expand(id), None);
                     }
                 },
             );
             label(
                 p,
                 f,
-                format!(
-                    "Meta: terminar até o {}º lugar rende bônus de {}. Rebaixamento encerra o contrato.",
-                    t.meta_posicao,
-                    ui::money(t.bonus.0)
-                ),
+                trf!("Meta: terminar até o {}º lugar rende bônus de {}. Rebaixamento encerra o contrato.", t.meta_posicao, ui::money(t.bonus.0)),
             );
         }
     });
@@ -1017,25 +1041,25 @@ fn diretoria(p: P, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
     })
     .with_children(|p| {
         sized_card(p, card_node()).with_children(|p| {
-            overline(p, f, "Diretoria");
+            overline(p, f, tr!("Diretoria"));
             let perfil = match v.perfil {
-                uaifoot_core::rules::BoardProfile::Paciente => "Paciente",
-                uaifoot_core::rules::BoardProfile::Exigente => "Exigente",
-                uaifoot_core::rules::BoardProfile::Politica => "Política",
+                uaifoot_core::rules::BoardProfile::Paciente => tr!("Paciente"),
+                uaifoot_core::rules::BoardProfile::Exigente => tr!("Exigente"),
+                uaifoot_core::rules::BoardProfile::Politica => tr!("Política"),
             };
-            body(p, f, format!("Perfil: {perfil}"));
+            body(p, f, trf!("Perfil: {}", perfil));
             if let Some((d, t)) = v.confianca {
                 body(
                     p,
                     f,
-                    format!("Confiança da diretoria: {d}% · da torcida: {t}%"),
+                    trf!("Confiança da diretoria: {}% · da torcida: {}%", d, t),
                 );
             }
             for k in v.cotas.iter().filter(|k| k.contrato.is_some()) {
                 label(
                     p,
                     f,
-                    format!(
+                    trf!(
                         "Meta {}: até o {}º lugar ({})",
                         k.marca,
                         k.termos.meta_posicao,
@@ -1045,9 +1069,9 @@ fn diretoria(p: P, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
             }
         });
         sized_card(p, card_node()).with_children(|p| {
-            overline(p, f, format!("Galeria de troféus ({})", v.trofeus.len()));
+            overline(p, f, trf!("Galeria de troféus ({})", v.trofeus.len()));
             if v.trofeus.is_empty() {
-                label(p, f, "Nenhum título ainda.");
+                label(p, f, tr!("Nenhum título ainda."));
             }
             for (ano, nome) in &v.trofeus {
                 body(p, f, format!("{ano} · {nome}"));

@@ -102,12 +102,12 @@ impl Game {
             start: web_time::Instant::now(),
             shown: 0,
         });
-        self.ok("Importando a base do Brasfoot…");
+        self.ok(tr!("Importando a base do Brasfoot…"));
     }
 
     #[cfg(target_arch = "wasm32")]
     fn bf_start(&mut self) {
-        self.fail("No navegador, importe o .uaipack gerado no PC.".to_owned());
+        self.fail(tr!("No navegador, importe o .uaipack gerado no PC.").to_owned());
     }
 
     /// Story 17.3: confere a importação a cada quadro; no fim, relista os
@@ -130,15 +130,15 @@ impl Game {
         let r = job
             .job
             .join()
-            .unwrap_or_else(|_| Err("a importação parou sem resposta".to_owned()));
+            .unwrap_or_else(|_| Err(tr!("a importação parou sem resposta").to_owned()));
         match r {
             Ok(msg) => {
                 self.editor.packs = career::installed_packs();
                 self.wizard.packs.clone_from(&self.editor.packs);
-                self.toast = Some((format!("{msg} Já aparece no Novo jogo."), 8.0));
+                self.toast = Some((trf!("{} Já aparece no Novo jogo.", msg), 8.0));
                 self.dirty = true;
             }
-            Err(e) => self.fail(format!("Importação recusada: {e}")),
+            Err(e) => self.fail(trf!("Importação recusada: {}", e)),
         }
     }
 
@@ -151,7 +151,7 @@ impl Game {
                 Some(id)
             }
             Err(e) => {
-                self.fail(format!("Edição recusada: {e}"));
+                self.fail(trf!("Edição recusada: {}", e));
                 None
             }
         }
@@ -181,10 +181,10 @@ impl Game {
                             open: Some(i),
                             ..EditorState::default()
                         };
-                        self.ok("Pack aberto.");
+                        self.ok(tr!("Pack aberto."));
                     }
                     // o pack aberto antes continua como estava
-                    Err(e) => self.fail(format!("Pack recusado: {e}")),
+                    Err(e) => self.fail(trf!("Pack recusado: {}", e)),
                 }
             }
             Ed::Tab(t) => {
@@ -238,14 +238,14 @@ impl Game {
                 // o motor recusa enquanto houver erro de validacao
                 let r = ed
                     .exportar()
-                    .map_err(|e| format!("Exportação recusada: {e}"))
+                    .map_err(|e| trf!("Exportação recusada: {}", e))
                     .and_then(|(bytes, id)| career::install_pack(&bytes).map(|_| id));
                 match r {
                     Ok(id) => {
                         st.packs = career::installed_packs();
                         self.wizard.packs.clone_from(&st.packs);
                         self.toast =
-                            Some((format!("Exportado {id}. Já aparece no Novo jogo."), 6.0));
+                            Some((trf!("Exportado {}. Já aparece no Novo jogo.", id), 6.0));
                     }
                     Err(e) => self.fail(e),
                 }
@@ -261,10 +261,10 @@ impl Game {
             Ed::Cand(d) => st.cand = st.cand.wrapping_add_signed(isize::from(d)),
             Ed::NewClub => {
                 if let Some(id) = self.apply_edit(PackEdit::NovoClube {
-                    nome: "Novo clube".into(),
+                    nome: tr!("Novo clube").into(),
                 }) {
                     self.editor_act(Ed::Pick(0, id.clone()));
-                    self.editor_act(Ed::Rename(id, "Novo clube".into()));
+                    self.editor_act(Ed::Rename(id, tr!("Novo clube").into()));
                 }
             }
             Ed::Edit(id, op) => {
@@ -277,7 +277,7 @@ impl Game {
                 if novo {
                     // o jogador novo abre na aba de jogadores, pronto para o nome
                     self.editor_act(Ed::Pick(1, id.clone()));
-                    self.editor_act(Ed::Rename(id, "Novo jogador".into()));
+                    self.editor_act(Ed::Rename(id, tr!("Novo jogador").into()));
                 } else if removido {
                     self.editor.sel = None;
                 }
@@ -377,7 +377,7 @@ fn montar(ed: &PackEditor, tab: u8, id: &str, op: Op) -> Option<PackEdit> {
             Op::NovoJogador(posicao) => {
                 return Some(PackEdit::NovoJogador {
                     clube: c.id,
-                    nome: "Novo jogador".into(),
+                    nome: tr!("Novo jogador").into(),
                     posicao,
                 });
             }

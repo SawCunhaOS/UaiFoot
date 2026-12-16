@@ -14,36 +14,51 @@ pub fn saves(p: P, g: &Game, f: &Fonts) {
     let (place, help) = career::saves_help();
     p.spawn(spaced(10)).with_children(|p| {
         p.spawn(super::col_node(2)).with_children(|p| {
-            title_mono(p, f, "Saves");
-            label(p, f, format!("{} save(s) em {place}", list.len()));
+            title_mono(p, f, tr!("Saves"));
+            label(p, f, trf!("{} save(s) em {}", list.len(), place));
         });
         p.spawn(row(8)).with_children(|p| {
-            super::filter_box(p, g, f, "Buscar técnico, clube ou pack");
-            button(p, f, Kind::Secondary, "Importar", Action::ImportSaves, None);
+            super::filter_box(p, g, f, tr!("Buscar técnico, clube ou pack"));
+            button(
+                p,
+                f,
+                Kind::Secondary,
+                tr!("Importar"),
+                Action::ImportSaves,
+                None,
+            );
             if g.career.is_none() {
-                let esc = Some((KeyCode::Escape, "Esc"));
-                button(p, f, Kind::Ghost, "Voltar", Action::Go(Screen::Title), esc);
+                let esc = Some((KeyCode::Escape, tr!("Esc")));
+                button(
+                    p,
+                    f,
+                    Kind::Ghost,
+                    tr!("Voltar"),
+                    Action::Go(Screen::Title),
+                    esc,
+                );
             }
         });
     });
     label(
         p,
         f,
-        format!(
-            "{help} Cada save guarda uma cópia .bak do anterior, aberta sozinha se o arquivo \
-             principal estragar."
+        trf!(
+            "{} Cada save guarda uma cópia .bak do anterior, aberta sozinha se o arquivo \
+             principal estragar.",
+            help
         ),
     );
     sized_card(p, card_node()).with_children(|p| {
         if list.is_empty() {
-            label(p, f, "Nenhum save ainda. Comece um novo jogo.");
+            label(p, f, tr!("Nenhum save ainda. Comece um novo jogo."));
         }
         let shown: Vec<_> = list
             .iter()
             .filter(|s| super::passes(g, &[&s.coach, &s.club, &s.pack, &s.slot]))
             .collect();
         if shown.is_empty() && !list.is_empty() {
-            label(p, f, "Nenhum save com essa busca.");
+            label(p, f, tr!("Nenhum save com essa busca."));
         }
         for (i, s) in shown.into_iter().enumerate() {
             let here = open == Some(s.slot.as_str());
@@ -66,13 +81,13 @@ pub fn saves(p: P, g: &Game, f: &Fonts) {
                         super::save_crest(p, f, s, 24.0);
                         strong(p, f, format!("{} — {}", s.coach, s.club));
                         if here {
-                            super::pill(p, f, "Aberto", ui::ACCENT());
+                            super::pill(p, f, tr!("Aberto"), ui::ACCENT());
                         }
                     });
                     label(
                         p,
                         f,
-                        format!(
+                        trf!(
                             "Temporada {} · {} · pack {} · formato {} · arquivo {}{}",
                             s.season,
                             s.date,
@@ -94,14 +109,14 @@ pub fn saves(p: P, g: &Game, f: &Fonts) {
                 .with_children(|p| {
                     if !here {
                         let load = Action::LoadSave(s.slot.clone());
-                        let enter = (i == 0).then_some((KeyCode::Enter, "Enter"));
-                        button(p, f, Kind::Primary, "Carregar", load, enter);
+                        let enter = (i == 0).then_some((KeyCode::Enter, tr!("Enter")));
+                        button(p, f, Kind::Primary, tr!("Carregar"), load, enter);
                     }
                     let exp = Action::ExportSave(s.slot.clone());
-                    button(p, f, Kind::Chip, "Exportar", exp, None);
+                    button(p, f, Kind::Chip, tr!("Exportar"), exp, None);
                     if !here {
                         let del = Action::AskDelete(s.slot.clone());
-                        button(p, f, Kind::Chip, "Excluir", del, None);
+                        button(p, f, Kind::Chip, tr!("Excluir"), del, None);
                     }
                 });
             });
@@ -151,21 +166,21 @@ pub fn delete_dialog(p: P, f: &Fonts, slot: &str) {
             },
         )
         .with_children(|p| {
-            overline(p, f, "Excluir save");
-            kv(p, f, "Técnico", s.coach.clone());
-            kv(p, f, "Clube", s.club.clone());
-            kv(p, f, "Data no jogo", s.date.clone());
-            body(p, f, "O arquivo some do disco. Não dá para desfazer.");
+            overline(p, f, tr!("Excluir save"));
+            kv(p, f, tr!("Técnico"), s.coach.clone());
+            kv(p, f, tr!("Clube"), s.club.clone());
+            kv(p, f, tr!("Data no jogo"), s.date.clone());
+            body(p, f, tr!("O arquivo some do disco. Não dá para desfazer."));
             p.spawn(Node {
                 justify_content: JustifyContent::End,
                 ..row(10)
             })
             .with_children(|p| {
-                let esc = Some((KeyCode::Escape, "Esc"));
-                button(p, f, Kind::Ghost, "Cancelar", Action::Dismiss, esc);
-                let enter = Some((KeyCode::Enter, "Enter"));
+                let esc = Some((KeyCode::Escape, tr!("Esc")));
+                button(p, f, Kind::Ghost, tr!("Cancelar"), Action::Dismiss, esc);
+                let enter = Some((KeyCode::Enter, tr!("Enter")));
                 let del = Action::DeleteSave(s.slot.clone());
-                button(p, f, Kind::Warn, "Excluir", del, enter);
+                button(p, f, Kind::Warn, tr!("Excluir"), del, enter);
             });
         });
     });
@@ -175,14 +190,14 @@ pub fn delete_dialog(p: P, f: &Fonts, slot: &str) {
 pub fn clubs(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let mut list = c.clubs(g.club_division);
-    title_mono(p, f, "Clubes");
+    title_mono(p, f, tr!("Clubes"));
     let mut divs: Vec<u8> = c.clubs(None).iter().map(|r| r.division).collect();
     divs.dedup();
     let mut items: Vec<(Option<u8>, String, bool)> = divs
         .into_iter()
         .map(|d| (Some(d), super::division_name(d), g.club_division == Some(d)))
         .collect();
-    items.push((None, "Todas".into(), g.club_division.is_none()));
+    items.push((None, tr!("Todas").into(), g.club_division.is_none()));
     let items: Vec<_> = items
         .iter()
         .map(|(v, n, on)| (*v, n.as_str(), *on))
@@ -203,7 +218,7 @@ pub fn clubs(p: P, g: &Game, f: &Fonts) {
                 )
             })
             .collect();
-        items.push((None, "Todos os países", g.club_country.is_none()));
+        items.push((None, tr!("Todos os países"), g.club_country.is_none()));
         super::chips(p, f, &items, |n, _| Action::ClubCountry(n));
         if let Some(n) = &g.club_country {
             list.retain(|r| &r.country == n);
@@ -212,12 +227,12 @@ pub fn clubs(p: P, g: &Game, f: &Fonts) {
     label(
         p,
         f,
-        format!("{} clube(s) · Ctrl+K busca qualquer nome", list.len()),
+        trf!("{} clube(s) · Ctrl+K busca qualquer nome", list.len()),
     );
     let observados = c.watchlist();
     if !observados.is_empty() {
         sized_card(p, card_node()).with_children(|p| {
-            overline(p, f, format!("Observados ({})", observados.len()));
+            overline(p, f, trf!("Observados ({})", observados.len()));
             p.spawn(Node {
                 flex_wrap: FlexWrap::Wrap,
                 row_gap: px(6),
@@ -234,7 +249,7 @@ pub fn clubs(p: P, g: &Game, f: &Fonts) {
             });
         });
     }
-    super::filter_box(p, g, f, "Filtrar por clube, técnico ou estádio");
+    super::filter_box(p, g, f, tr!("Filtrar por clube, técnico ou estádio"));
     list.retain(|r| {
         let coach = r.coach.as_ref().map_or("", |c| c.1.as_str());
         super::passes(g, &[&r.name, coach, &r.stadium])
@@ -266,12 +281,12 @@ pub fn clubs(p: P, g: &Game, f: &Fonts) {
             f,
             head,
             &[
-                ("CLUBE", 0.0, true),
-                ("DIVISÃO", 90.0, true),
-                ("UF", 40.0, true),
-                ("TÉCNICO", 200.0, true),
-                ("ESTÁDIO", 200.0, true),
-                ("FORÇA", 58.0, true),
+                (tr!("CLUBE"), 0.0, true),
+                (tr!("DIVISÃO"), 90.0, true),
+                (tr!("UF"), 40.0, true),
+                (tr!("TÉCNICO"), 200.0, true),
+                (tr!("ESTÁDIO"), 200.0, true),
+                (tr!("FORÇA"), 58.0, true),
             ],
         );
         for r in &list {
@@ -302,7 +317,7 @@ pub fn clubs(p: P, g: &Game, f: &Fonts) {
                 p.spawn(super::cell(200.0))
                     .with_children(|p| match &r.coach {
                         Some((id, n)) => coach_link(p, f, id.0, n),
-                        None => body(p, f, "Sem técnico"),
+                        None => body(p, f, tr!("Sem técnico")),
                     });
                 p.spawn(super::cell(200.0))
                     .with_children(|p| body(p, f, r.stadium.clone()));
@@ -362,12 +377,12 @@ pub fn comp_link(p: P, c: &Career, f: &Fonts, name: &str) {
 pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let Some(v) = g.club.and_then(|id| c.club_sheet(id)) else {
-        body(p, f, "Clube não encontrado.");
+        body(p, f, tr!("Clube não encontrado."));
         button(
             p,
             f,
             Kind::Secondary,
-            "Voltar à lista",
+            tr!("Voltar à lista"),
             Action::Go(Screen::Clubs),
             None,
         );
@@ -401,12 +416,12 @@ pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
                 );
             });
         });
-        let esc = Some((KeyCode::Escape, "Esc"));
+        let esc = Some((KeyCode::Escape, tr!("Esc")));
         button(
             p,
             f,
             Kind::Ghost,
-            "Todos os clubes",
+            tr!("Todos os clubes"),
             Action::Go(Screen::Clubs),
             esc,
         );
@@ -425,41 +440,41 @@ pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
             },
         )
         .with_children(|p| {
-            overline(p, f, "Fatos");
+            overline(p, f, tr!("Fatos"));
             p.spawn(spaced(8)).with_children(|p| {
-                label(p, f, "Técnico");
+                label(p, f, tr!("Técnico"));
                 match &r.coach {
                     Some((id, n)) => coach_link(p, f, id.0, n),
-                    None => body(p, f, "Sem técnico"),
+                    None => body(p, f, tr!("Sem técnico")),
                 }
             });
-            kv(p, f, "Estádio", r.stadium.clone());
-            kv(p, f, "Capacidade", format!("{} lugares", v.capacity));
-            kv(p, f, "Força média", r.strength.to_string());
+            kv(p, f, tr!("Estádio"), r.stadium.clone());
+            kv(p, f, tr!("Capacidade"), trf!("{} lugares", v.capacity));
+            kv(p, f, tr!("Força média"), r.strength.to_string());
             // FR-46
             let rec = &v.records;
-            overline(p, f, "Recordes");
-            kv(p, f, "Títulos", rec.titles.to_string());
+            overline(p, f, tr!("Recordes"));
+            kv(p, f, tr!("Títulos"), rec.titles.to_string());
             let goleada = rec.biggest_win.clone().unwrap_or_else(|| "—".into());
-            kv(p, f, "Maior goleada", goleada);
+            kv(p, f, tr!("Maior goleada"), goleada);
             let artilheiro = rec
                 .top_scorer
                 .as_ref()
-                .map_or("—".into(), |(n, g)| format!("{n} ({g} gols)"));
-            kv(p, f, "Artilheiro histórico", artilheiro);
+                .map_or("—".into(), |(n, g)| trf!("{} ({} gols)", n, g));
+            kv(p, f, tr!("Artilheiro histórico"), artilheiro);
             kv(
                 p,
                 f,
-                "Maior invencibilidade",
-                format!("{} jogos", rec.unbeaten_run),
+                tr!("Maior invencibilidade"),
+                trf!("{} jogos", rec.unbeaten_run),
             );
-            overline(p, f, "Competições na temporada");
+            overline(p, f, tr!("Competições na temporada"));
             for (id, n) in &v.competitions {
                 link(p, f, n, Action::OpenCompetition(id.0));
             }
-            overline(p, f, "Últimos jogos");
+            overline(p, f, tr!("Últimos jogos"));
             if v.last_matches.is_empty() {
-                label(p, f, "Nenhum jogo nesta temporada ainda.");
+                label(p, f, tr!("Nenhum jogo nesta temporada ainda."));
             }
             for m in &v.last_matches {
                 let (a, b) = m.score;
@@ -481,14 +496,15 @@ pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
             }
         });
         sized_card(p, super::grow()).with_children(|p| {
-            overline(p, f, format!("Elenco ({})", v.squad.professionals.len()));
+            overline(p, f, trf!("Elenco ({})", v.squad.professionals.len()));
             for pl in &v.squad.professionals {
                 p.spawn(spaced(8)).with_children(|p| {
                     p.spawn(row(8)).with_children(|p| {
-                        p.spawn(super::cell(44.0))
-                            .with_children(|p| super::pill(p, f, pl.pos.clone(), ui::MUTED()));
+                        p.spawn(super::cell(44.0)).with_children(|p| {
+                            super::pill(p, f, crate::i18n::td(&pl.pos), ui::MUTED())
+                        });
                         super::player_link(p, f, pl.id, &pl.name);
-                        label(p, f, format!("{} anos", pl.age));
+                        label(p, f, trf!("{} anos", pl.age));
                     });
                     p.spawn(row(8)).with_children(|p| {
                         watch_button(p, c, f, pl.id, false);
@@ -534,8 +550,12 @@ pub fn search_overlay(p: P, g: &Game, f: &Fonts, q: &str) {
         .insert((super::Scrollable, Action::Noop))
         .with_children(|p| {
             p.spawn(spaced(8)).with_children(|p| {
-                overline(p, f, "Buscar jogadores, clubes, técnicos e competições");
-                label(p, f, "Esc fecha · Enter abre o primeiro");
+                overline(
+                    p,
+                    f,
+                    tr!("Buscar jogadores, clubes, técnicos e competições"),
+                );
+                label(p, f, tr!("Esc fecha · Enter abre o primeiro"));
             });
             p.spawn((
                 Node {
@@ -552,16 +572,16 @@ pub fn search_overlay(p: P, g: &Game, f: &Fonts, q: &str) {
                 crate::ui::txt(p, &f.regular, 16.0, ui::ACCENT(), "|");
             });
             if q.trim().chars().count() < 2 {
-                label(p, f, "Digite pelo menos 2 letras.");
+                label(p, f, tr!("Digite pelo menos 2 letras."));
             } else if hits.is_empty() {
-                label(p, f, "Nada encontrado.");
+                label(p, f, tr!("Nada encontrado."));
             }
             for (i, h) in hits.iter().enumerate() {
                 let (kind, name, sub) = match h {
-                    H::Player { name, club, .. } => ("Jogador", name, club.clone()),
-                    H::Club { name, .. } => ("Clube", name, None),
-                    H::Coach { name, club, .. } => ("Técnico", name, club.clone()),
-                    H::Competition { name, .. } => ("Competição", name, None),
+                    H::Player { name, club, .. } => (tr!("Jogador"), name, club.clone()),
+                    H::Club { name, .. } => (tr!("Clube"), name, None),
+                    H::Coach { name, club, .. } => (tr!("Técnico"), name, club.clone()),
+                    H::Competition { name, .. } => (tr!("Competição"), name, None),
                 };
                 p.spawn((
                     Node {
@@ -595,7 +615,7 @@ pub fn search_overlay(p: P, g: &Game, f: &Fonts, q: &str) {
 pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let Some(v) = g.coach.and_then(|id| c.coach_sheet(id)) else {
-        body(p, f, "Técnico não encontrado.");
+        body(p, f, tr!("Técnico não encontrado."));
         return;
     };
     p.spawn(spaced(10)).with_children(|p| {
@@ -603,14 +623,14 @@ pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
             p.spawn(row(10)).with_children(|p| {
                 title_mono(p, f, v.nome.clone());
                 if v.usuario {
-                    super::pill(p, f, "Você", ui::ACCENT());
+                    super::pill(p, f, tr!("Você"), ui::ACCENT());
                 }
             });
-            label(p, f, format!("Técnico · {}", v.pais));
+            label(p, f, trf!("Técnico · {}", v.pais));
         });
-        let esc = Some((KeyCode::Escape, "Esc"));
+        let esc = Some((KeyCode::Escape, tr!("Esc")));
         let go = Action::Go(Screen::Coaches);
-        button(p, f, Kind::Ghost, "Ranking de técnicos", go, esc);
+        button(p, f, Kind::Ghost, tr!("Ranking de técnicos"), go, esc);
     });
     p.spawn(Node {
         align_items: AlignItems::Start,
@@ -626,43 +646,48 @@ pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
             },
         )
         .with_children(|p| {
-            overline(p, f, "Fatos");
+            overline(p, f, tr!("Fatos"));
             p.spawn(spaced(8)).with_children(|p| {
-                label(p, f, "Clube");
+                label(p, f, tr!("Clube"));
                 match &v.clube {
                     Some((id, n)) => club_link(p, f, id.0, n),
-                    None => body(p, f, "Sem clube"),
+                    None => body(p, f, tr!("Sem clube")),
                 }
             });
             if let Some((id, n)) = &v.selecao {
                 p.spawn(spaced(8)).with_children(|p| {
-                    label(p, f, "Seleção");
+                    label(p, f, tr!("Seleção"));
                     club_link(p, f, id.0, n);
                 });
             }
             let pos = if v.posicao == 0 {
-                "Sem cálculo ainda".into()
+                tr!("Sem cálculo ainda").into()
             } else {
                 format!("{}º", v.posicao)
             };
-            kv(p, f, "Ranking nacional", pos);
+            kv(p, f, tr!("Ranking nacional"), pos);
             let rep = format!("{},{}", v.reputacao / 1000, (v.reputacao % 1000) / 100);
-            kv(p, f, "Reputação", rep);
-            kv(p, f, "Tática", v.tatica.to_string());
-            kv(p, f, "Salário de mercado", ui::money(v.salario_mercado.0));
+            kv(p, f, tr!("Reputação"), rep);
+            kv(p, f, tr!("Tática"), v.tatica.to_string());
+            kv(
+                p,
+                f,
+                tr!("Salário de mercado"),
+                ui::money(v.salario_mercado.0),
+            );
         });
         sized_card(p, super::grow()).with_children(|p| {
-            overline(p, f, "Temporadas");
+            overline(p, f, tr!("Temporadas"));
             if v.historico.is_empty() {
-                label(p, f, "Nenhuma temporada registrada ainda.");
+                label(p, f, tr!("Nenhuma temporada registrada ainda."));
                 return;
             }
             let head = [
-                ("Temporada", 0.0),
-                ("Vitórias ponderadas", 170.0),
-                ("Títulos", 80.0),
-                ("Acessos", 80.0),
-                ("Superações", 100.0),
+                (tr!("Temporada"), 0.0),
+                (tr!("Vitórias ponderadas"), 170.0),
+                (tr!("Títulos"), 80.0),
+                (tr!("Acessos"), 80.0),
+                (tr!("Superações"), 100.0),
             ];
             super::table_head(p, f, &head);
             for d in v.historico.iter().rev() {
@@ -683,11 +708,11 @@ pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
 /// Nome da rodada do mata-mata pelo numero de confrontos.
 fn round_name(ties: usize, i: usize) -> String {
     match ties {
-        1 => "Final".into(),
-        2 => "Semifinal".into(),
-        4 => "Quartas de final".into(),
-        8 => "Oitavas de final".into(),
-        _ => format!("Rodada {}", i + 1),
+        1 => tr!("Final").into(),
+        2 => tr!("Semifinal").into(),
+        4 => tr!("Quartas de final").into(),
+        8 => tr!("Oitavas de final").into(),
+        _ => trf!("Rodada {}", i + 1),
     }
 }
 
@@ -700,7 +725,7 @@ fn tie_row(p: P, f: &Fonts, t: &uaifoot_engine::views::TieView) {
     };
     let pen = t
         .penaltis
-        .map(|[a, b]| format!(" (pên. {a}x{b})"))
+        .map(|[a, b]| trf!(" (pên. {}x{})", a, b))
         .unwrap_or_default();
     p.spawn((
         Node {
@@ -732,18 +757,18 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
     use uaifoot_engine::views::PhaseSheetView as F;
     let Some(c) = &g.career else { return };
     let Some(v) = g.competition.and_then(|id| c.competition_sheet(id)) else {
-        body(p, f, "Competição não encontrada.");
+        body(p, f, tr!("Competição não encontrada."));
         return;
     };
     let me = c.my_club();
     p.spawn(spaced(10)).with_children(|p| {
         title_mono(p, f, v.nome.clone());
-        let esc = Some((KeyCode::Escape, "Esc"));
+        let esc = Some((KeyCode::Escape, tr!("Esc")));
         let go = Action::Go(Screen::Table);
-        button(p, f, Kind::Ghost, "Minhas competições", go, esc);
+        button(p, f, Kind::Ghost, tr!("Minhas competições"), go, esc);
     });
     if v.fases.is_empty() {
-        label(p, f, "Nenhuma fase em andamento agora.");
+        label(p, f, tr!("Nenhuma fase em andamento agora."));
     }
     competition_records(p, f, &v.recordes);
     if let Some(t) = c.round_team(v.competicao.0) {
@@ -765,7 +790,7 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
                 })
                 .with_children(|p| {
                     sized_card(p, super::grow()).with_children(|p| {
-                        overline(p, f, format!("Fase {n} · pontos corridos"));
+                        overline(p, f, trf!("Fase {} · pontos corridos", n));
                         let rows: Vec<_> = t.tabela.iter().collect();
                         super::standings(p, g, f, &rows, me, false);
                     });
@@ -773,7 +798,7 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
                 });
             }
             F::Grupos(gr) => {
-                overline(p, f, format!("Fase {n} · grupos"));
+                overline(p, f, trf!("Fase {} · grupos", n));
                 p.spawn(wrap()).with_children(|p| {
                     for (k, grupo) in gr.grupos.iter().enumerate() {
                         let letter = char::from(b'A' + (k % 26) as u8);
@@ -786,7 +811,7 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
                             },
                         )
                         .with_children(|p| {
-                            overline(p, f, format!("Grupo {letter}"));
+                            overline(p, f, trf!("Grupo {}", letter));
                             let rows: Vec<_> = grupo.iter().collect();
                             super::standings(p, g, f, &rows, me, false);
                         });
@@ -795,11 +820,11 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
                 });
             }
             F::Chave(b) => {
-                let sede = b.sede.as_ref().map(|s| format!(" · sede {s}"));
+                let sede = b.sede.as_ref().map(|s| trf!(" · sede {}", s));
                 overline(
                     p,
                     f,
-                    format!("Fase {n} · mata-mata{}", sede.unwrap_or_default()),
+                    trf!("Fase {} · mata-mata{}", n, sede.unwrap_or_default()),
                 );
                 p.spawn(wrap()).with_children(|p| {
                     for (k, r) in b.rodadas.iter().enumerate() {
@@ -828,9 +853,9 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
 /// ficha do jogador, para nao repetir a tecla numa lista).
 pub fn watch_button(p: P, c: &Career, f: &Fonts, id: u32, atalho: bool) {
     let (kind, text) = if c.watched(id) {
-        (Kind::ChipOn, "Observando")
+        (Kind::ChipOn, tr!("Observando"))
     } else {
-        (Kind::Chip, "Observar")
+        (Kind::Chip, tr!("Observar"))
     };
     let jogador = uaifoot_core::PlayerId(id);
     let act = Action::Clube(uaifoot_core::PedidoClube::AlternarObservado { jogador });
@@ -848,21 +873,21 @@ fn competition_records(p: P, f: &Fonts, r: &uaifoot_engine::views::CompetitionRe
         },
     )
     .with_children(|p| {
-        overline(p, f, "Recordes");
+        overline(p, f, tr!("Recordes"));
         let campeao = r
             .most_titles
             .as_ref()
-            .map_or("—".into(), |(n, t)| format!("{n} ({t} títulos)"));
-        kv(p, f, "Maior campeão", campeao);
+            .map_or("—".into(), |(n, t)| trf!("{} ({} títulos)", n, t));
+        kv(p, f, tr!("Maior campeão"), campeao);
         let goleada = r.biggest_win.clone().unwrap_or_else(|| "—".into());
-        kv(p, f, "Maior goleada", goleada);
+        kv(p, f, tr!("Maior goleada"), goleada);
         let artilheiro = r
             .best_season_scorer
             .as_ref()
             .map_or("—".into(), |(n, g, ano)| {
-                format!("{n} ({g} gols em {ano})")
+                trf!("{} ({} gols em {})", n, g, ano)
             });
-        kv(p, f, "Artilheiro de uma temporada", artilheiro);
+        kv(p, f, tr!("Artilheiro de uma temporada"), artilheiro);
     });
 }
 
@@ -874,8 +899,14 @@ fn scorers(
     assists: &[uaifoot_engine::views::ScorerView],
 ) {
     p.spawn(super::col_node(14)).with_children(|p| {
-        super::ranking_card(p, f, "Artilharia", "Ninguém marcou ainda.", gols);
-        super::ranking_card(p, f, "Assistências", "Nenhuma assistência ainda.", assists);
+        super::ranking_card(p, f, tr!("Artilharia"), tr!("Ninguém marcou ainda."), gols);
+        super::ranking_card(
+            p,
+            f,
+            tr!("Assistências"),
+            tr!("Nenhuma assistência ainda."),
+            assists,
+        );
     });
 }
 
@@ -884,7 +915,7 @@ fn round_team(p: P, f: &Fonts, t: &uaifoot_engine::views::RoundTeamView) {
     use uaifoot_core::Setor;
     sized_card(p, card_node()).with_children(|p| {
         let day = format!("{:02}/{:02}", t.data.day(), t.data.month());
-        overline(p, f, format!("Seleção da rodada · {day}"));
+        overline(p, f, trf!("Seleção da rodada · {}", day));
         p.spawn(Node {
             flex_wrap: FlexWrap::Wrap,
             row_gap: px(8),
@@ -893,10 +924,10 @@ fn round_team(p: P, f: &Fonts, t: &uaifoot_engine::views::RoundTeamView) {
         .with_children(|p| {
             for j in &t.time {
                 let pos = match j.setor {
-                    Some(Setor::Goleiro) => "GOL",
-                    Some(Setor::Defesa) => "DEF",
-                    Some(Setor::Meio) => "MEI",
-                    _ => "ATA",
+                    Some(Setor::Goleiro) => tr!("GOL"),
+                    Some(Setor::Defesa) => tr!("DEF"),
+                    Some(Setor::Meio) => tr!("MEI"),
+                    _ => tr!("ATA"),
                 };
                 p.spawn((
                     Node {
