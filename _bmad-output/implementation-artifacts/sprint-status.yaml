@@ -209,7 +209,7 @@ development_status:
   15-3-editar-competições: done
   15-4-exportar-pack-e-criar-save-a-partir-dele: done
   15-5-migração-de-saves: done
-  15-6-fechamento-do-1-0-0: ready-for-dev
+  15-6-fechamento-do-1-0-0: done
   epic-15-retrospective: optional
 
   epic-16: in-progress
@@ -230,13 +230,13 @@ development_status:
   18-1-selecao-de-paises-ativos: done
   18-2-virada-por-competicao: done
   18-3-carreira-e-mercado-internacional: done
-  18-4-desempenho-e-migracao-1-1-0: in-progress
+  18-4-desempenho-e-migracao-1-1-0: done
   epic-18-retrospective: optional
 
   epic-19: backlog
   19-1-leilao-de-jogadores: done
   19-2-peneiras-anuais-da-base: done
-  19-3-fechamento-da-v1-1-0: ready-for-dev
+  19-3-fechamento-da-v1-1-0: done
   epic-19-retrospective: optional
 
   epic-20: in-progress
