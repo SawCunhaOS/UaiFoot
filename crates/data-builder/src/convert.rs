@@ -421,11 +421,11 @@ pub fn convert_to_pack(
                 None => (0, 0),
             };
             let fases = national(comp_id, *n, liga, sobem, descem, &mut simplified);
-            let nome = if liga.nome_divisao.is_empty() {
-                format!("{} - Divisao {}", liga.nome, liga.divisao)
-            } else {
-                format!("{} - {}", liga.nome, liga.nome_divisao)
-            };
+            let nome = format!(
+                "{} - {}",
+                liga.nome,
+                nome_da_divisao(&liga.nome_divisao, liga.divisao)
+            );
             let participantes = idxs.iter().map(|&i| club_ids[i].clone()).collect();
             let mut comp = definicao(comp_id, nome, base_year, participantes, fases);
             comp.var_disponivel = liga.divisao == 1;
@@ -474,7 +474,12 @@ pub fn convert_to_pack(
                 cursor += take;
                 let n = u16::try_from(take).unwrap_or(0);
                 let fases = estadual(&comp_id, n, div, &mut simplified);
-                let nome = format!("Campeonato Estadual {} - Divisao {d}", st.uf);
+                // a 1a divisao com o nome do pack de exemplo
+                let nome = if d == 1 {
+                    format!("Campeonato Estadual {}", st.uf)
+                } else {
+                    format!("Campeonato Estadual {} - {d}ª Divisão", st.uf)
+                };
                 let mut comp = definicao(&comp_id, nome, base_year, participantes, fases);
                 if d == 1 {
                     comp.estado = Some(st.uf.clone());
@@ -549,6 +554,23 @@ const CONFEDERACOES: [(Confederation, &str); 6] = [
         "FIJ ICO ISA NOZ PNG SAM TTI TON VAN MIC IMA NAU PLU KIR TUV SME NCA",
     ),
 ];
+
+/// O nome da divisao no pack: o `nomeDivisao` do `.cfg` ou, quando ele falta
+/// ou e so o numero ("1º Divisão", "2° DIvisão", "4ª divisão"), "Nª Divisão",
+/// com o ordinal feminino e o acento que a base nem sempre traz.
+fn nome_da_divisao(nome_divisao: &str, divisao: i32) -> String {
+    let texto = nome_divisao.trim();
+    let digitos = texto.chars().take_while(char::is_ascii_digit).count();
+    let resto = texto[digitos..]
+        .trim_start_matches(['º', 'ª', '°', '.', ' '])
+        .to_lowercase();
+    let generico = matches!(resto.as_str(), "divisão" | "divisao");
+    if !texto.is_empty() && !(digitos > 0 && generico) {
+        return texto.to_owned();
+    }
+    let n = texto[..digitos].parse().unwrap_or(divisao.max(1));
+    format!("{n}ª Divisão")
+}
 
 /// Paises da Uefa cuja liga joga no ano civil (primavera a outono, por causa
 /// do inverno): Bielorrussia, Cazaquistao, Estonia, Finlandia, Ilhas Faroe,
@@ -1290,5 +1312,18 @@ mod importer_tests {
         assert!(!temporada_cruza_o_ano("NOR"));
         assert!(!temporada_cruza_o_ano("BRA"));
         assert!(!temporada_cruza_o_ano("JAP"));
+    }
+
+    /// Nome generico vira "Nª Divisão"; nome proprio fica.
+    #[test]
+    fn nomes_das_divisoes() {
+        assert_eq!(nome_da_divisao("1º Divisão", 1), "1ª Divisão");
+        assert_eq!(nome_da_divisao("2° DIvisão", 2), "2ª Divisão");
+        assert_eq!(nome_da_divisao("4ª divisão", 4), "4ª Divisão");
+        assert_eq!(nome_da_divisao("3 Divisao", 3), "3ª Divisão");
+        assert_eq!(nome_da_divisao("", 2), "2ª Divisão");
+        assert_eq!(nome_da_divisao("Premier League", 1), "Premier League");
+        assert_eq!(nome_da_divisao("3 Liga", 3), "3 Liga");
+        assert_eq!(nome_da_divisao("2. League", 2), "2. League");
     }
 }
