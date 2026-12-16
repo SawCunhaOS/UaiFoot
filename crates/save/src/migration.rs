@@ -27,18 +27,62 @@
 //! migracao: saves `0.x` continuam recusados com
 //! [`SaveError::VersaoIncompativel`].
 
-#[cfg(doc)]
-use crate::FORMAT_1_0_0;
-use crate::format::{self, MAGIC};
-use crate::{FORMAT_VERSION, SaveError, SaveFile, SaveHeader};
+use crate::format::{self, FORMAT_1_0_0, MAGIC};
+use crate::{FORMAT_VERSION, ReplayLog, SaveError, SaveFile, SaveHeader};
 
 /// Um degrau da cadeia: o corpo descomprimido da versao `N` vira o da `N+1`.
 pub type Passo = fn(Vec<u8>) -> Result<Vec<u8>, SaveError>;
 
 /// `(versao de origem, passo)`, em ordem crescente e sem buracos. A primeira
-/// versao daqui e a mais antiga que ainda abre: [`FORMAT_1_0_0`]. Vazia
-/// enquanto o formato atual for o do `1.0.0`.
-pub const PASSOS: &[(u32, Passo)] = &[];
+/// versao daqui e a mais antiga que ainda abre: [`FORMAT_1_0_0`].
+pub const PASSOS: &[(u32, Passo)] = &[(FORMAT_1_0_0, v54_para_v55)];
+
+/// Os tipos do formato 54 (`1.0.0`) que mudaram na 55 (`1.1.0`), congelados.
+/// O `World` e as opcoes fixas sao os de hoje: se mudarem, copie-os para ca
+/// como estavam na 54.
+mod v54 {
+    use serde::Deserialize;
+    use uaifoot_core::{FixedSaveOptions, World};
+
+    use crate::ReplayEntry;
+
+    #[derive(Deserialize)]
+    pub struct SimState {
+        pub world: World,
+        pub opcoes_fixas: FixedSaveOptions,
+    }
+
+    #[derive(Deserialize)]
+    pub struct ReplayLog {
+        pub base: Option<SimState>,
+        pub entries: Vec<ReplayEntry>,
+    }
+}
+
+/// `1.0.0 -> 1.1.0` (story 18.4): o `SimState` ganha `formatos_anteriores`,
+/// que guarda a 54. O mundo nao muda: o recorte de paises ativos ja existia no
+/// `1.0.0` (vazio = todos os do pack) e segue o mesmo, entao a carreira
+/// continua deterministica a partir dali.
+fn v54_para_v55(corpo: Vec<u8>) -> Result<Vec<u8>, SaveError> {
+    let (state, resto): (v54::SimState, _) = postcard::take_from_bytes(&corpo)?;
+    let (log, resto): (v54::ReplayLog, _) = postcard::take_from_bytes(resto)?;
+    if !resto.is_empty() {
+        let extra = format!("sobram {} bytes", resto.len());
+        return Err(SaveError::Decodificacao(extra));
+    }
+    let novo = |s: v54::SimState| uaifoot_core::SimState {
+        world: s.world,
+        opcoes_fixas: s.opcoes_fixas,
+        formatos_anteriores: vec![FORMAT_1_0_0],
+    };
+    let log = ReplayLog {
+        base: log.base.map(novo),
+        entries: log.entries,
+    };
+    let mut saida = postcard::to_allocvec(&novo(state))?;
+    saida.extend(postcard::to_allocvec(&log)?);
+    Ok(saida)
+}
 
 pub fn checar_versao(versao: u32) -> Result<(), SaveError> {
     if versao > FORMAT_VERSION {
