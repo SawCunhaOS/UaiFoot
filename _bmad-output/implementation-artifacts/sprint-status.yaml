@@ -204,11 +204,11 @@ development_status:
   epic-14-retrospective: optional
 
   epic-15: in-progress
-  15-1-abrir-um-pack-no-editor: in-progress
-  15-2-editar-clubes-e-jogadores: in-progress
-  15-3-editar-competições: in-progress
-  15-4-exportar-pack-e-criar-save-a-partir-dele: in-progress
-  15-5-migração-de-saves: in-progress
+  15-1-abrir-um-pack-no-editor: done
+  15-2-editar-clubes-e-jogadores: done
+  15-3-editar-competições: done
+  15-4-exportar-pack-e-criar-save-a-partir-dele: done
+  15-5-migração-de-saves: done
   15-6-fechamento-do-1-0-0: ready-for-dev
   epic-15-retrospective: optional
 

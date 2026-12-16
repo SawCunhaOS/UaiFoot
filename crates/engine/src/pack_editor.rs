@@ -1,6 +1,10 @@
-//! Fachada de pack para os hosts. So bytes: ler e gravar e com o host.
+//! Fachada de pack para os hosts e o editor de packs (épico 15). So bytes:
+//! ler e gravar e com o host.
+
+use std::collections::BTreeMap;
 
 use uaifoot_pack::Pack;
+use uaifoot_pack::schema::{self, Familiarity, Position, Setor};
 
 use crate::EngineError;
 
@@ -8,6 +12,11 @@ use crate::EngineError;
 pub use uaifoot_pack::Files as PackFiles;
 /// Teto de um `.uaipack`; o host nao precisa ler alem disso.
 pub use uaifoot_pack::MAX_UNPACKED_BYTES as MAX_PACK_BYTES;
+pub use uaifoot_pack::rules::{
+    CompetitionDef, EntrySource, LeagueDef, StageDef, Tiebreaker, Turnos, ZoneDef, ZoneKind,
+};
+/// Registros como estao nos fontes: referencias pelo `id` textual.
+pub use uaifoot_pack::schema::{Clube as ClubeFonte, Jogador as JogadorFonte, Uniforme};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PackSummary {
@@ -40,4 +49,728 @@ pub fn validate_pack(bytes: &[u8]) -> Result<PackSummary, EngineError> {
 /// tambem um pack que precisa de conserto. Os caminhos ja vem conferidos.
 pub fn unpack_pack(bytes: &[u8]) -> Result<PackFiles, EngineError> {
     Ok(uaifoot_pack::archive::read(bytes, MAX_PACK_BYTES)?)
+}
+
+/// Uma fatia de uma lista do editor: `total` conta tudo o que passa no filtro.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Pagina<T> {
+    pub total: usize,
+    pub itens: Vec<T>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ClubeLinha {
+    pub id: String,
+    pub nome: String,
+    pub uf: Option<String>,
+    pub profissionais: usize,
+    pub juniores: usize,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct JogadorLinha {
+    pub id: String,
+    pub nome: String,
+    pub clube: String,
+    pub clube_nome: String,
+    /// A primeira posicao natural.
+    pub posicao: Option<Position>,
+    pub junior: bool,
+    pub nascimento: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CompeticaoLinha {
+    pub id: String,
+    pub nome: String,
+    pub participantes: usize,
+    pub fases: usize,
+}
+
+/// Uma edicao do editor. Toda edicao preserva os `id`s existentes; as que
+/// criam geram um `id` do nome, estavel e independente da ordem das listas.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PackEdit {
+    /// Troca o clube de mesmo `id` (o elenco vem junto).
+    Clube(ClubeFonte),
+    /// Troca o jogador de mesmo `id` e o poe em `clube`, nos juniores ou nos
+    /// profissionais.
+    Jogador {
+        clube: String,
+        junior: bool,
+        jogador: JogadorFonte,
+    },
+    /// Troca a competicao de mesmo `id`.
+    Competicao(CompetitionDef),
+    /// Clube novo com elenco minimo, tecnico, cores e estadio copiados do
+    /// primeiro clube do pack; o usuario ajusta depois.
+    NovoClube {
+        nome: String,
+    },
+    /// Jogador novo, copiado de um da mesma posicao, nos profissionais.
+    NovoJogador {
+        clube: String,
+        nome: String,
+        posicao: Position,
+    },
+    RemoverJogador {
+        id: String,
+    },
+}
+
+/// O pack aberto no editor (FR-35): os fontes em memoria, os clubes e as
+/// competicoes ja lidos, e o resultado do `pack validate` sobre o estado atual.
+#[derive(Clone, Debug)]
+pub struct PackEditor {
+    files: PackFiles,
+    clubes: BTreeMap<String, ClubeFonte>,
+    competicoes: BTreeMap<String, CompetitionDef>,
+    /// O erro do `pack validate`; `None` = pode exportar.
+    problema: Option<String>,
+    /// O `pack_id` do pack aberto.
+    pub origem: String,
+    pub alterado: bool,
+}
+
+const CLUBES: &str = "clubes/";
+const COMPETICOES: &str = "competicoes/";
+
+impl PackEditor {
+    /// Abre um `.uaipack` (entrada nao confiavel): teto de tamanho, tar, schema
+    /// e todas as regras do `pack validate`. Recusado, nada muda no host.
+    pub fn open(bytes: &[u8]) -> Result<Self, EngineError> {
+        let origem = uaifoot_pack::load_bytes(bytes)?.manifest.pack_id;
+        let files = unpack_pack(bytes)?;
+        let mut clubes = BTreeMap::new();
+        let mut competicoes = BTreeMap::new();
+        for (path, content) in &files {
+            if let Some(id) = stem(path, CLUBES, ".json") {
+                let clube = serde_json::from_slice(content).map_err(|e| invalido(path, e))?;
+                clubes.insert(id.to_owned(), clube);
+            } else if let Some(id) = stem(path, COMPETICOES, ".ron") {
+                let def = ron::de::from_bytes(content).map_err(|e| invalido(path, e))?;
+                competicoes.insert(id.to_owned(), def);
+            }
+        }
+        Ok(Self {
+            files,
+            clubes,
+            competicoes,
+            problema: None,
+            origem,
+            alterado: false,
+        })
+    }
+
+    /// Os fontes do estado atual (o que o `pack validate` le).
+    pub fn arquivos(&self) -> &PackFiles {
+        &self.files
+    }
+
+    /// O erro que impede exportar, como o `pack validate` o escreve.
+    pub fn problema(&self) -> Option<&str> {
+        self.problema.as_deref()
+    }
+
+    pub fn clubes(&self, filtro: &str, offset: usize, limit: usize) -> Pagina<ClubeLinha> {
+        pagina(
+            self.clubes
+                .values()
+                .filter(|c| casa(filtro, &[&c.nome, &c.id]))
+                .map(|c| ClubeLinha {
+                    id: c.id.clone(),
+                    nome: c.nome.clone(),
+                    uf: c.estado.clone(),
+                    profissionais: c.profissionais.len(),
+                    juniores: c.juniores.len(),
+                }),
+            offset,
+            limit,
+        )
+    }
+
+    /// Jogadores de todos os clubes, em ordem de nome (e `id` no empate).
+    pub fn jogadores(&self, filtro: &str, offset: usize, limit: usize) -> Pagina<JogadorLinha> {
+        let mut todos: Vec<JogadorLinha> = self
+            .clubes
+            .values()
+            .flat_map(|c| {
+                let pros = c.profissionais.iter().map(move |j| (c, j, false));
+                pros.chain(c.juniores.iter().map(move |j| (c, j, true)))
+            })
+            .filter(|(c, j, _)| casa(filtro, &[&j.nome, &j.id, &c.nome]))
+            .map(|(c, j, junior)| JogadorLinha {
+                id: j.id.clone(),
+                nome: j.nome.clone(),
+                clube: c.id.clone(),
+                clube_nome: c.nome.clone(),
+                posicao: natural(j),
+                junior,
+                nascimento: j.nascimento.clone(),
+            })
+            .collect();
+        todos.sort_by(|a, b| a.nome.cmp(&b.nome).then_with(|| a.id.cmp(&b.id)));
+        pagina(todos.into_iter(), offset, limit)
+    }
+
+    pub fn competicoes(
+        &self,
+        filtro: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Pagina<CompeticaoLinha> {
+        pagina(
+            self.competicoes
+                .values()
+                .filter(|c| casa(filtro, &[&c.nome, &c.id]))
+                .map(|c| CompeticaoLinha {
+                    id: c.id.clone(),
+                    nome: c.nome.clone(),
+                    participantes: c.participantes.len(),
+                    fases: c.fases.len(),
+                }),
+            offset,
+            limit,
+        )
+    }
+
+    pub fn clube(&self, id: &str) -> Option<&ClubeFonte> {
+        self.clubes.get(id)
+    }
+
+    /// O jogador, o clube dele e se e junior.
+    pub fn jogador(&self, id: &str) -> Option<(&ClubeFonte, &JogadorFonte, bool)> {
+        self.clubes.values().find_map(|c| {
+            let pro = c
+                .profissionais
+                .iter()
+                .find(|j| j.id == id)
+                .map(|j| (c, j, false));
+            pro.or_else(|| c.juniores.iter().find(|j| j.id == id).map(|j| (c, j, true)))
+        })
+    }
+
+    pub fn competicao(&self, id: &str) -> Option<&CompetitionDef> {
+        self.competicoes.get(id)
+    }
+
+    /// Idade no ano do pack (a data do manifesto, que esta no `pack_id`).
+    pub fn idade(&self, j: &JogadorFonte) -> Option<i32> {
+        let ano = |s: &str| s.get(..4)?.parse::<i32>().ok();
+        let base = ano(self.origem.split_once('@')?.1)?;
+        Some(base - ano(&j.nascimento)?)
+    }
+
+    /// `(id, nome)` dos estadios, para o seletor do clube.
+    pub fn estadios(&self) -> Vec<(String, String)> {
+        self.files
+            .iter()
+            .filter_map(|(path, content)| {
+                stem(path, "estadios/", ".json")?;
+                let e: schema::Estadio = serde_json::from_slice(content).ok()?;
+                Some((e.id, e.nome))
+            })
+            .collect()
+    }
+
+    /// Os nomes do catalogo de caracteristicas (`regras/jogadores.ron`).
+    pub fn caracteristicas(&self) -> Vec<String> {
+        self.files
+            .get("regras/jogadores.ron")
+            .and_then(|b| ron::de::from_bytes::<uaifoot_pack::rules::PlayerRulesDef>(b).ok())
+            .map(|r| r.caracteristicas.into_iter().map(|t| t.0).collect())
+            .unwrap_or_default()
+    }
+
+    /// Aplica a edicao e revalida o pack inteiro. Edicao malformada (registro
+    /// que nao existe, nome vazio) e recusada sem mudar nada; a que quebra uma
+    /// regra do pack entra e vira o [`problema`](Self::problema).
+    /// Devolve o `id` do registro editado ou criado.
+    pub fn edit(&mut self, edit: PackEdit) -> Result<String, EngineError> {
+        let id = match edit {
+            PackEdit::Clube(clube) => {
+                let id = clube.id.clone();
+                let antigo = self.clubes.get_mut(&id).ok_or_else(|| nao_achou(&id))?;
+                *antigo = clube;
+                self.grava_clube(&id)?;
+                id
+            }
+            PackEdit::Jogador {
+                clube,
+                junior,
+                jogador,
+            } => {
+                let id = jogador.id.clone();
+                if !self.clubes.contains_key(&clube) {
+                    return Err(nao_achou(&clube));
+                }
+                let origem = self.jogador(&id).map(|(c, ..)| c.id.clone());
+                let origem = origem.ok_or_else(|| nao_achou(&id))?;
+                self.tira_jogador(&origem, &id);
+                self.poe_jogador(&clube, junior, jogador);
+                self.grava_clube(&origem)?;
+                self.grava_clube(&clube)?;
+                id
+            }
+            PackEdit::Competicao(def) => {
+                let id = def.id.clone();
+                let antiga = self
+                    .competicoes
+                    .get_mut(&id)
+                    .ok_or_else(|| nao_achou(&id))?;
+                *antiga = def;
+                let texto = ron::ser::to_string_pretty(&*antiga, ron::ser::PrettyConfig::default())
+                    .map_err(|e| invalido(&id, e))?;
+                self.files
+                    .insert(format!("{COMPETICOES}{id}.ron"), texto.into_bytes());
+                id
+            }
+            PackEdit::NovoClube { nome } => self.novo_clube(&nome)?,
+            PackEdit::NovoJogador {
+                clube,
+                nome,
+                posicao,
+            } => self.novo_jogador(&clube, &nome, posicao)?,
+            PackEdit::RemoverJogador { id } => {
+                let clube = self.jogador(&id).map(|(c, ..)| c.id.clone());
+                let clube = clube.ok_or_else(|| nao_achou(&id))?;
+                self.tira_jogador(&clube, &id);
+                self.grava_clube(&clube)?;
+                id
+            }
+        };
+        self.alterado = true;
+        self.problema = self.exportar().err().map(|e| e.to_string());
+        Ok(id)
+    }
+
+    /// O `.uaipack` do estado atual e o `pack_id` novo (`<nome>@<data>+<blake3>`
+    /// do conteudo). Pela mesma funcao do `pack validate`: o que ela recusa nao
+    /// sai.
+    pub fn exportar(&self) -> Result<(Vec<u8>, String), EngineError> {
+        let (bytes, resumo) = build_pack(&self.files)?;
+        Ok((bytes, resumo.pack_id))
+    }
+
+    fn grava_clube(&mut self, id: &str) -> Result<(), EngineError> {
+        let clube = self.clubes.get(id).ok_or_else(|| nao_achou(id))?;
+        let bytes = serde_json::to_vec_pretty(clube).map_err(|e| invalido(id, e))?;
+        self.files.insert(format!("{CLUBES}{id}.json"), bytes);
+        Ok(())
+    }
+
+    fn tira_jogador(&mut self, clube: &str, id: &str) {
+        if let Some(c) = self.clubes.get_mut(clube) {
+            c.profissionais.retain(|j| j.id != id);
+            c.juniores.retain(|j| j.id != id);
+        }
+    }
+
+    fn poe_jogador(&mut self, clube: &str, junior: bool, jogador: JogadorFonte) {
+        if let Some(c) = self.clubes.get_mut(clube) {
+            if junior {
+                c.juniores.push(jogador);
+            } else {
+                c.profissionais.push(jogador);
+            }
+        }
+    }
+
+    fn ids_jogadores(&self) -> Vec<&str> {
+        self.clubes
+            .values()
+            .flat_map(|c| c.profissionais.iter().chain(&c.juniores))
+            .map(|j| j.id.as_str())
+            .collect()
+    }
+
+    fn novo_clube(&mut self, nome: &str) -> Result<String, EngineError> {
+        let base = slug(nome)?;
+        // clubes e selecoes dividem o espaco de `id`s
+        let id = livre(&base, |id| {
+            self.clubes.contains_key(id) || self.files.contains_key(&format!("selecoes/{id}.json"))
+        });
+        let mut clube = self
+            .clubes
+            .values()
+            .next()
+            .cloned()
+            .ok_or_else(|| nao_achou("clube modelo"))?;
+        let tecnicos: Vec<&str> = self
+            .clubes
+            .values()
+            .map(|c| c.tecnico.id.as_str())
+            .collect();
+        clube.tecnico.id = livre(&format!("tec-{id}"), |t| tecnicos.contains(&t));
+        clube.tecnico.nome = format!("Técnico {}", nome.trim());
+        let mut usados: Vec<String> = self
+            .ids_jogadores()
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        for (n, j) in (1..).zip(clube.profissionais.iter_mut().chain(&mut clube.juniores)) {
+            j.id = livre(&format!("jog-{id}-{n}"), |x| usados.iter().any(|u| u == x));
+            usados.push(j.id.clone());
+            j.nome = format!("Jogador {n}");
+        }
+        clube.id.clone_from(&id);
+        clube.nome = nome.trim().to_owned();
+        clube.rivais.clear();
+        self.clubes.insert(id.clone(), clube);
+        self.grava_clube(&id)?;
+        Ok(id)
+    }
+
+    fn novo_jogador(
+        &mut self,
+        clube: &str,
+        nome: &str,
+        posicao: Position,
+    ) -> Result<String, EngineError> {
+        if !self.clubes.contains_key(clube) {
+            return Err(nao_achou(clube));
+        }
+        let base = format!("jog-{}", slug(nome)?);
+        let setor = Setor::natural(&BTreeMap::from([(posicao, Familiarity::Natural)]));
+        let mut jogador = self
+            .clubes
+            .values()
+            .flat_map(|c| &c.profissionais)
+            .find(|j| Setor::natural(&j.posicoes) == setor)
+            .cloned()
+            .ok_or_else(|| nao_achou("jogador modelo"))?;
+        let usados = self.ids_jogadores();
+        jogador.id = livre(&base, |x| usados.contains(&x));
+        jogador.nome = nome.trim().to_owned();
+        jogador.posicoes = BTreeMap::from([(posicao, Familiarity::Natural)]);
+        jogador.caracteristicas.clear();
+        let id = jogador.id.clone();
+        self.poe_jogador(clube, false, jogador);
+        self.grava_clube(clube)?;
+        Ok(id)
+    }
+}
+
+fn stem<'a>(path: &'a str, dir: &str, ext: &str) -> Option<&'a str> {
+    path.strip_prefix(dir)?.strip_suffix(ext)
+}
+
+fn natural(j: &JogadorFonte) -> Option<Position> {
+    j.posicoes
+        .iter()
+        .find(|&(_, &f)| f == Familiarity::Natural)
+        .map(|(&p, _)| p)
+}
+
+fn pagina<T>(itens: impl Iterator<Item = T>, offset: usize, limit: usize) -> Pagina<T> {
+    let todos: Vec<T> = itens.collect();
+    Pagina {
+        total: todos.len(),
+        itens: todos.into_iter().skip(offset).take(limit).collect(),
+    }
+}
+
+/// Busca sem acento nem caixa em qualquer um dos textos.
+fn casa(filtro: &str, textos: &[&str]) -> bool {
+    let f = sem_acento(filtro.trim());
+    f.is_empty() || textos.iter().any(|t| sem_acento(t).contains(&f))
+}
+
+fn sem_acento(s: &str) -> String {
+    s.chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| match c {
+            'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'í' | 'ì' | 'î' | 'ï' => 'i',
+            'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+            'ú' | 'ù' | 'û' | 'ü' => 'u',
+            'ç' => 'c',
+            'ñ' => 'n',
+            c => c,
+        })
+        .collect()
+}
+
+/// `id` do nome: minusculas sem acento, o resto vira `-`. Nunca depende da
+/// posicao numa lista.
+pub fn slug(nome: &str) -> Result<String, EngineError> {
+    let mut out = String::new();
+    for c in sem_acento(nome).chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    let out = out.trim_end_matches('-').to_owned();
+    if out.is_empty() {
+        return Err(EngineError::InvalidState(
+            "o nome precisa de ao menos uma letra ou número".into(),
+        ));
+    }
+    Ok(out)
+}
+
+/// `base`, ou `base-2`, `base-3`... o primeiro que ninguem usa.
+fn livre(base: &str, usado: impl Fn(&str) -> bool) -> String {
+    let mut id = base.to_owned();
+    let mut n = 2;
+    while usado(&id) {
+        id = format!("{base}-{n}");
+        n += 1;
+    }
+    id
+}
+
+fn nao_achou(id: &str) -> EngineError {
+    EngineError::NotFound(id.to_owned())
+}
+
+fn invalido(path: &str, e: impl std::fmt::Display) -> EngineError {
+    EngineError::Pack(uaifoot_pack::PackError::Parse {
+        caminho: path.to_owned(),
+        motivo: e.to_string(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uaifoot_pack::schema::TraitId;
+
+    type R = Result<(), Box<dyn std::error::Error>>;
+
+    fn editor() -> Result<PackEditor, Box<dyn std::error::Error>> {
+        let (bytes, _) = build_pack(&crate::tests::sample_files()?)?;
+        Ok(PackEditor::open(&bytes)?)
+    }
+
+    #[test]
+    fn abre_e_lista_com_busca_e_paginas() -> R {
+        let ed = editor()?;
+        assert_eq!(ed.problema(), None);
+        let todos = ed.clubes("", 0, 100);
+        assert_eq!(todos.total, 8);
+        let pag = ed.clubes("", 6, 5);
+        assert_eq!((pag.total, pag.itens.len()), (8, 2));
+        assert!(ed.clubes("", 50, 5).itens.is_empty());
+        let farol = ed.clubes("FAROL", 0, 10);
+        assert_eq!(farol.itens.len(), 1);
+        assert_eq!(farol.itens[0].id, "monte-farol");
+        assert!(ed.jogadores("", 0, 10).total >= 8 * 30);
+        assert_eq!(ed.competicoes("", 0, 10).total, 2);
+        Ok(())
+    }
+
+    #[test]
+    fn recusa_pack_malformado_ou_grande() -> R {
+        let (bytes, _) = build_pack(&crate::tests::sample_files()?)?;
+        assert!(PackEditor::open(&bytes[..bytes.len() / 2]).is_err());
+        assert!(PackEditor::open(b"lixo").is_err());
+        let mut files = crate::tests::sample_files()?;
+        files.insert("clubes/monte-farol.json".into(), b"{".to_vec());
+        assert!(build_pack(&files).is_err());
+        let grande = vec![0; (MAX_PACK_BYTES + 1) as usize];
+        assert!(PackEditor::open(&grande).is_err());
+        Ok(())
+    }
+
+    fn goleiros(ed: &PackEditor, clube: &str) -> Vec<String> {
+        ed.clube(clube)
+            .map(|c| {
+                let gol = c
+                    .profissionais
+                    .iter()
+                    .filter(|j| natural(j) == Some(Position::Gol));
+                gol.map(|j| j.id.clone()).collect()
+            })
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn edita_clube_e_jogador_sem_mudar_ids() -> R {
+        let mut ed = editor()?;
+        let mut c = ed.clube("monte-farol").cloned().ok_or("clube")?;
+        c.nome = "Farol do Monte".into();
+        c.estado = Some("MG".into());
+        assert_eq!(ed.edit(PackEdit::Clube(c))?, "monte-farol");
+        assert_eq!(
+            ed.clube("monte-farol").map(|c| c.nome.as_str()),
+            Some("Farol do Monte")
+        );
+        assert_eq!(ed.problema(), None);
+
+        // atributo fora de 1..=99: entra, vira o problema e bloqueia exportar
+        let id = goleiros(&ed, "monte-farol")[0].clone();
+        let (_, j, _) = ed.jogador(&id).ok_or("jogador")?;
+        let mut j = j.clone();
+        j.atributos.tecnicos.passe = 0;
+        let edit = |j: JogadorFonte| PackEdit::Jogador {
+            clube: "monte-farol".into(),
+            junior: false,
+            jogador: j,
+        };
+        ed.edit(edit(j.clone()))?;
+        assert!(ed.problema().is_some_and(|e| e.contains(&id)));
+        assert!(ed.exportar().is_err());
+        j.atributos.tecnicos.passe = 50;
+        // 3 caracteristicas: o maximo e 2
+        let catalogo = ed.caracteristicas();
+        j.caracteristicas = catalogo.iter().take(3).cloned().map(TraitId).collect();
+        ed.edit(edit(j.clone()))?;
+        assert!(ed.problema().is_some());
+        j.caracteristicas.truncate(2);
+        ed.edit(edit(j))?;
+        assert_eq!(ed.problema(), None);
+
+        // registro que nao existe: recusado sem mudar nada
+        let fantasma = PackEdit::RemoverJogador {
+            id: "nao-existe".into(),
+        };
+        assert!(ed.edit(fantasma).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn elenco_minimo_e_transferencia() -> R {
+        let mut ed = editor()?;
+        let gols = goleiros(&ed, "monte-farol");
+        // leva goleiros para outro clube ate faltar no de origem
+        for id in &gols {
+            let (_, j, _) = ed.jogador(id).ok_or("jogador")?;
+            let jogador = j.clone();
+            ed.edit(PackEdit::Jogador {
+                clube: "porto-zimbro".into(),
+                junior: false,
+                jogador,
+            })?;
+        }
+        assert!(goleiros(&ed, "monte-farol").is_empty());
+        assert_eq!(goleiros(&ed, "porto-zimbro").len(), gols.len() * 2);
+        let erro = ed.problema().ok_or("devia faltar goleiro")?;
+        assert!(
+            erro.contains("monte-farol") && erro.contains("GOL"),
+            "{erro}"
+        );
+        assert!(ed.exportar().is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn criar_gera_slug_estavel_e_pack_valido() -> R {
+        let mut ed = editor()?;
+        assert_eq!(
+            ed.edit(PackEdit::NovoClube {
+                nome: "Novo Clube".into()
+            })?,
+            "novo-clube"
+        );
+        assert_eq!(
+            ed.edit(PackEdit::NovoClube {
+                nome: " novo  clube! ".into()
+            })?,
+            "novo-clube-2"
+        );
+        assert_eq!(ed.problema(), None);
+        let novo = |nome: &str| PackEdit::NovoJogador {
+            clube: "novo-clube".into(),
+            nome: nome.into(),
+            posicao: Position::Ca,
+        };
+        assert_eq!(ed.edit(novo("Zé Gol"))?, "jog-ze-gol");
+        assert_eq!(ed.edit(novo("Ze Gol"))?, "jog-ze-gol-2");
+        assert!(ed.edit(novo("  ")).is_err());
+        assert_eq!(ed.problema(), None);
+        let (_, j, _) = ed.jogador("jog-ze-gol").ok_or("criado")?;
+        assert_eq!(natural(j), Some(Position::Ca));
+        assert!(ed.idade(j).is_some());
+        Ok(())
+    }
+
+    fn sample() -> Result<PackEditor, Box<dyn std::error::Error>> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+        let (bytes, _) = build_pack(&crate::storage::read_pack_dir(&dir)?)?;
+        Ok(PackEditor::open(&bytes)?)
+    }
+
+    /// O editor aponta o mesmo erro que o `pack validate` sobre os mesmos fontes.
+    fn mesmo_erro_do_validate(ed: &PackEditor, trecho: &str) -> R {
+        let erro = ed.problema().ok_or("devia ter erro")?;
+        assert!(erro.contains(trecho), "{erro}");
+        let cli = build_pack(ed.arquivos()).err().ok_or("validate aceitou")?;
+        assert_eq!(cli.to_string(), erro);
+        Ok(())
+    }
+
+    #[test]
+    fn competicao_valida_igual_ao_pack_validate() -> R {
+        let mut ed = sample()?;
+        let original = ed.competicao("serie-a").cloned().ok_or("serie-a")?;
+
+        // participantes e desempates validos: sem erro
+        let mut def = original.clone();
+        def.participantes.swap(0, 1);
+        if let Some(StageDef::League(l)) = def.fases.first_mut() {
+            l.desempates.swap(1, 2);
+            l.turnos = Turnos::Unico;
+        }
+        ed.edit(PackEdit::Competicao(def))?;
+        assert_eq!(ed.problema(), None);
+
+        // vaga que aponta para a propria fase: ciclo
+        let mut def = original.clone();
+        if let Some(StageDef::League(l)) = def.fases.first_mut() {
+            l.entrada = EntrySource::FromOutcome {
+                comp_id: "serie-a".into(),
+                stage_idx: 0,
+                from_rank: 1,
+                to_rank: 20,
+            };
+        }
+        ed.edit(PackEdit::Competicao(def))?;
+        mesmo_erro_do_validate(&ed, "cycle_detected")?;
+
+        // vaga de uma competicao que nao existe: sem origem
+        let mut def = original.clone();
+        if let Some(StageDef::League(l)) = def.fases.first_mut() {
+            l.entrada = EntrySource::FromOutcome {
+                comp_id: "nao-existe".into(),
+                stage_idx: 0,
+                from_rank: 1,
+                to_rank: 20,
+            };
+        }
+        ed.edit(PackEdit::Competicao(def))?;
+        mesmo_erro_do_validate(&ed, "unresolved_slot")?;
+
+        // zona alem do numero de clubes (o primeiro erro e o das vagas
+        // continentais que saem dessas zonas)
+        let mut def = original.clone();
+        if let Some(StageDef::League(l)) = def.fases.first_mut()
+            && let Some(z) = l.zonas.last_mut()
+        {
+            z.to_pos = 25;
+        }
+        ed.edit(PackEdit::Competicao(def))?;
+        mesmo_erro_do_validate(&ed, "invalido")?;
+
+        // clube a menos que as vagas fixas
+        let mut def = original.clone();
+        def.participantes.pop();
+        ed.edit(PackEdit::Competicao(def))?;
+        mesmo_erro_do_validate(&ed, "invalid_def")?;
+
+        ed.edit(PackEdit::Competicao(original))?;
+        assert_eq!(ed.problema(), None);
+        Ok(())
+    }
+
+    #[test]
+    fn slug_estavel_sem_acento_e_sem_colisao() -> R {
+        assert_eq!(slug("  São João  da Barra! ")?, "sao-joao-da-barra");
+        assert!(slug("!!!").is_err());
+        assert_eq!(livre("a", |x| x == "a" || x == "a-2"), "a-3");
+        Ok(())
+    }
 }

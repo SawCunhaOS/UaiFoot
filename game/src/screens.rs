@@ -21,6 +21,7 @@ use crate::ui::{
 use crate::{Action, Ball, Disc, Field, Game, GoalFlash, Screen, Toast};
 
 mod browse;
+mod editor;
 mod gestao;
 mod lineup;
 mod mercado;
@@ -90,6 +91,7 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         Screen::Finance => shell(p, g, f, gestao::finance),
         Screen::MeuClube => shell(p, g, f, gestao::my_club),
         Screen::Contratacoes => shell(p, g, f, mercado::contratacoes),
+        Screen::PackEditor => editor::editor(p, g, f),
     }
     if let Some(q) = &g.search {
         browse::search_overlay(p, g, f, q);
@@ -1352,6 +1354,9 @@ fn title(p: P, g: &Game, f: &Fonts) {
                 let l = Some((KeyCode::KeyL, "L"));
                 let go = Action::Go(Screen::Saves);
                 button(p, f, Kind::Secondary, "Carregar jogo", go, l);
+                let e = Some((KeyCode::KeyE, "E"));
+                let ed = Action::Ed(crate::editor::Ed::Start);
+                button(p, f, Kind::Secondary, "Editor de packs", ed, e);
                 // no navegador quem fecha e a aba
                 if !cfg!(target_arch = "wasm32") {
                     button(
@@ -1378,6 +1383,11 @@ fn title(p: P, g: &Game, f: &Fonts) {
 }
 
 fn input_box(p: P, f: &Fonts, value: &str, focused: bool, field: Field) {
+    input_box_act(p, f, value, focused, Action::WizFocus(field));
+}
+
+/// [`input_box`] cujo clique dispara `action`.
+fn input_box_act(p: P, f: &Fonts, value: &str, focused: bool, action: Action) {
     p.spawn((
         Node {
             width: Val::Percent(100.0),
@@ -1393,7 +1403,7 @@ fn input_box(p: P, f: &Fonts, value: &str, focused: bool, field: Field) {
             hover: ui::ELEVATED(),
         },
         bevy::picking::hover::Hovered::default(),
-        Action::WizFocus(field),
+        action,
     ))
     .with_children(|p| {
         txt(p, &f.regular, 16.0, ui::TEXT(), value.to_owned());
@@ -1533,6 +1543,16 @@ fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
         "Pack",
         w.pack.as_ref().map_or("—".into(), |(_, id)| id.clone()),
     );
+    // story 15.4: os exportados pelo editor de packs tambem servem
+    if w.packs.len() > 1 {
+        let names: Vec<String> = w.packs.iter().map(|n| editor::pack_label(n)).collect();
+        let items: Vec<_> = names
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (i, n.as_str(), i == w.pack_idx))
+            .collect();
+        chips(p, f, &items, |i, _| Action::WizPack(i));
+    }
     label(p, f, "Seed (clique para digitar)");
     p.spawn(row(6)).with_children(|p| {
         p.spawn(Node {

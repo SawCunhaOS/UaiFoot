@@ -1,0 +1,406 @@
+//! Editor de packs (épico 15): o estado da tela e as ações. Busca, edição e
+//! validação são do motor ([`PackEditor`]); aqui só se escolhe o que pedir.
+
+use uaifoot_engine::{
+    EntrySource, Familiarity, PackEdit, PackEditor, Position, StageDef, TraitId, Turnos, Uniforme,
+};
+
+use crate::{Field, Game, Screen, career};
+
+/// Linhas por página nas listas.
+pub const PAGE: usize = 40;
+
+#[derive(Default)]
+pub struct EditorState {
+    pub ed: Option<PackEditor>,
+    /// Os packs de [`career::installed_packs`]; vazio = o de exemplo.
+    pub packs: Vec<String>,
+    /// Índice em `packs` do pack aberto.
+    pub open: Option<usize>,
+    /// 0 clubes, 1 jogadores, 2 competições.
+    pub tab: u8,
+    /// `id` do registro aberto no detalhe.
+    pub sel: Option<String>,
+    pub page: usize,
+    /// Nome sendo digitado e o `id` de quem ele renomeia.
+    pub text: String,
+    pub renaming: Option<String>,
+    /// Clube a acrescentar numa competição, índice na lista de clubes.
+    pub cand: usize,
+}
+
+#[derive(Clone, Debug)]
+pub enum Ed {
+    /// Abre a tela e relista os packs.
+    Start,
+    Open(usize),
+    Tab(u8),
+    /// Abre o registro `id` na aba.
+    Pick(u8, String),
+    /// Página anterior (`-1`) ou seguinte (`1`).
+    Page(i8),
+    /// Começa a digitar o nome do registro `id`.
+    Rename(String, String),
+    /// Aplica o nome digitado.
+    CommitName,
+    NewClub,
+    Edit(String, Op),
+    /// Outro clube candidato a participante.
+    Cand(i8),
+    /// Grava o `.uaipack` com `pack_id` novo entre os instalados.
+    Export,
+}
+
+impl Game {
+    /// Manda a edição ao motor; o erro do pack aparece na tela, a recusa no aviso.
+    fn apply_edit(&mut self, e: PackEdit) -> Option<String> {
+        let ed = self.editor.ed.as_mut()?;
+        match ed.edit(e) {
+            Ok(id) => {
+                self.dirty = true;
+                Some(id)
+            }
+            Err(e) => {
+                self.fail(format!("Edição recusada: {e}"));
+                None
+            }
+        }
+    }
+
+    pub(crate) fn editor_act(&mut self, a: Ed) {
+        let st = &mut self.editor;
+        match a {
+            Ed::Start => {
+                st.packs = career::installed_packs();
+                let first = st.ed.is_none();
+                self.go(Screen::PackEditor);
+                // um clique a menos: abre o de exemplo
+                if first {
+                    self.editor_act(Ed::Open(0));
+                }
+            }
+            Ed::Open(i) => {
+                let Some(name) = st.packs.get(i) else { return };
+                let opened = career::read_pack(name)
+                    .and_then(|b| PackEditor::open(&b).map_err(|e| e.to_string()));
+                match opened {
+                    Ok(ed) => {
+                        *st = EditorState {
+                            ed: Some(ed),
+                            packs: std::mem::take(&mut st.packs),
+                            open: Some(i),
+                            ..EditorState::default()
+                        };
+                        self.ok("Pack aberto.");
+                    }
+                    // o pack aberto antes continua como estava
+                    Err(e) => self.fail(format!("Pack recusado: {e}")),
+                }
+            }
+            Ed::Tab(t) => {
+                st.tab = t;
+                st.sel = None;
+                st.page = 0;
+                self.filter.clear();
+            }
+            Ed::Pick(t, id) => {
+                st.tab = t;
+                st.sel = Some(id);
+            }
+            Ed::Page(d) => {
+                st.page = st.page.saturating_add_signed(isize::from(d)).min(10_000);
+            }
+            Ed::Rename(id, atual) => {
+                st.renaming = Some(id);
+                st.text = atual;
+                self.wizard.focus = Some(Field::EdName);
+            }
+            Ed::CommitName => {
+                let (Some(ed), Some(id)) = (&st.ed, st.renaming.take()) else {
+                    return;
+                };
+                let nome = st.text.trim().to_owned();
+                let edit = match st.tab {
+                    0 => ed.clube(&id).cloned().map(|mut c| {
+                        c.nome = nome;
+                        PackEdit::Clube(c)
+                    }),
+                    1 => ed.jogador(&id).map(|(c, j, junior)| {
+                        let mut jogador = j.clone();
+                        jogador.nome = nome;
+                        PackEdit::Jogador {
+                            clube: c.id.clone(),
+                            junior,
+                            jogador,
+                        }
+                    }),
+                    _ => ed.competicao(&id).cloned().map(|mut c| {
+                        c.nome = nome;
+                        PackEdit::Competicao(c)
+                    }),
+                };
+                if let Some(e) = edit {
+                    self.apply_edit(e);
+                }
+            }
+            Ed::Export => {
+                let Some(ed) = &st.ed else { return };
+                // o motor recusa enquanto houver erro de validacao
+                let r = ed
+                    .exportar()
+                    .map_err(|e| format!("Exportação recusada: {e}"))
+                    .and_then(|(bytes, id)| career::install_pack(&bytes).map(|_| id));
+                match r {
+                    Ok(id) => {
+                        st.packs = career::installed_packs();
+                        self.wizard.packs.clone_from(&st.packs);
+                        self.toast =
+                            Some((format!("Exportado {id}. Já aparece no Novo jogo."), 6.0));
+                    }
+                    Err(e) => self.fail(e),
+                }
+            }
+            Ed::Cand(d) => st.cand = st.cand.wrapping_add_signed(isize::from(d)),
+            Ed::NewClub => {
+                if let Some(id) = self.apply_edit(PackEdit::NovoClube {
+                    nome: "Novo clube".into(),
+                }) {
+                    self.editor_act(Ed::Pick(0, id.clone()));
+                    self.editor_act(Ed::Rename(id, "Novo clube".into()));
+                }
+            }
+            Ed::Edit(id, op) => {
+                let novo = matches!(op, Op::NovoJogador(_));
+                let removido = matches!(op, Op::Remover);
+                let edit = st.ed.as_ref().and_then(|ed| montar(ed, st.tab, &id, op));
+                let Some(id) = edit.and_then(|e| self.apply_edit(e)) else {
+                    return;
+                };
+                if novo {
+                    // o jogador novo abre na aba de jogadores, pronto para o nome
+                    self.editor_act(Ed::Pick(1, id.clone()));
+                    self.editor_act(Ed::Rename(id, "Novo jogador".into()));
+                } else if removido {
+                    self.editor.sel = None;
+                }
+            }
+        }
+    }
+}
+
+/// Uma mudança num registro do pack, montada aqui e validada no motor.
+#[derive(Clone, Debug)]
+pub enum Op {
+    Uf(i8),
+    /// Cor primária (`true`) ou secundária, um passo na paleta.
+    Cor(bool, i8),
+    Estadio(i8),
+    NovoJogador(Position),
+    Idade(i8),
+    Clube(i8),
+    Junior,
+    /// Próxima familiaridade na posição (nenhuma, natural, adaptado, improvisado).
+    Posicao(Position),
+    /// Grupo e campo de `atributos`, e o passo.
+    Atributo(String, String, i8),
+    Potencial(i8),
+    Caracteristica(String),
+    Remover,
+    /// Competição: tira o participante.
+    SemParticipante(String),
+    /// Competição: põe o clube nos participantes.
+    Participante(String),
+    /// Fase: turno único ou turno e returno.
+    Turnos(usize),
+    /// Fase e posição do desempate que sobe uma posição.
+    Desempate(usize, usize),
+    /// Fase, zona, início (`true`) ou fim, e o passo.
+    Zona(usize, usize, bool, i8),
+    /// Fase de entrada fixa: um clube a mais ou a menos.
+    Vagas(usize, i8),
+}
+
+/// Paleta das cores de clube.
+pub const PALETA: [&str; 12] = [
+    "#ffffff", "#111111", "#dc2626", "#ea580c", "#eab308", "#16a34a", "#0d9488", "#2563eb",
+    "#1e3a8a", "#6d28d9", "#db2777", "#78350f",
+];
+
+fn ciclo<T: PartialEq + Clone>(lista: &[T], atual: &T, passo: i8) -> Option<T> {
+    let n = lista.len() as isize;
+    if n == 0 {
+        return None;
+    }
+    let i = lista
+        .iter()
+        .position(|x| x == atual)
+        .map_or(-1, |i| i as isize);
+    let j = (i + isize::from(passo)).rem_euclid(n);
+    lista.get(j as usize).cloned()
+}
+
+/// A edição que `op` pede sobre o registro `id`; `None` se não se aplica.
+fn montar(ed: &PackEditor, tab: u8, id: &str, op: Op) -> Option<PackEdit> {
+    if tab == 0 {
+        let c = ed.clube(id)?;
+        let mut c = c.clone();
+        match op {
+            Op::Uf(d) => {
+                let ufs: Vec<String> = crate::UFS.iter().map(|u| (*u).to_owned()).collect();
+                c.estado = ciclo(&ufs, &c.estado.clone().unwrap_or_default(), d);
+            }
+            Op::Cor(primaria, d) => {
+                let paleta: Vec<String> = PALETA.iter().map(|c| (*c).to_owned()).collect();
+                let cor = if primaria {
+                    &mut c.cores.primaria
+                } else {
+                    &mut c.cores.secundaria
+                };
+                *cor = ciclo(&paleta, cor, d)?;
+                // uniformes seguem as cores: titular e reserva
+                let (a, b) = (c.cores.primaria.clone(), c.cores.secundaria.clone());
+                c.uniformes = vec![
+                    Uniforme {
+                        camisa: a.clone(),
+                        calcao: b.clone(),
+                        meiao: a.clone(),
+                    },
+                    Uniforme {
+                        camisa: b.clone(),
+                        calcao: a,
+                        meiao: b,
+                    },
+                ];
+            }
+            Op::Estadio(d) => {
+                let ids: Vec<String> = ed.estadios().into_iter().map(|e| e.0).collect();
+                c.estadio = ciclo(&ids, &c.estadio, d)?;
+            }
+            Op::NovoJogador(posicao) => {
+                return Some(PackEdit::NovoJogador {
+                    clube: c.id,
+                    nome: "Novo jogador".into(),
+                    posicao,
+                });
+            }
+            _ => return None,
+        }
+        return Some(PackEdit::Clube(c));
+    }
+    if tab == 2 {
+        return montar_competicao(ed, id, op);
+    }
+    let (c, j, junior) = ed.jogador(id)?;
+    let (mut clube, mut j, mut junior) = (c.id.clone(), j.clone(), junior);
+    match op {
+        Op::Remover => return Some(PackEdit::RemoverJogador { id: j.id }),
+        Op::Idade(d) => {
+            let ano: i32 = j.nascimento.get(..4)?.parse().ok()?;
+            let resto = j.nascimento.get(4..)?.replace("-02-29", "-02-28");
+            j.nascimento = format!("{:04}{resto}", ano - i32::from(d));
+        }
+        Op::Clube(d) => {
+            let ids: Vec<String> = ed
+                .clubes("", 0, usize::MAX)
+                .itens
+                .into_iter()
+                .map(|c| c.id)
+                .collect();
+            clube = ciclo(&ids, &clube, d)?;
+        }
+        Op::Junior => junior = !junior,
+        Op::Posicao(p) => {
+            use Familiarity::*;
+            match j.posicoes.get(&p) {
+                None => j.posicoes.insert(p, Natural),
+                Some(Natural) => j.posicoes.insert(p, Adaptado),
+                Some(Adaptado) => j.posicoes.insert(p, Improvisado),
+                Some(Improvisado) => j.posicoes.remove(&p),
+            };
+        }
+        Op::Atributo(grupo, campo, d) => {
+            let mut v = serde_json::to_value(j.atributos).ok()?;
+            let x = v.get_mut(&grupo)?.get_mut(&campo)?;
+            let novo = (x.as_i64()? + i64::from(d)).clamp(1, 99);
+            *x = novo.into();
+            j.atributos = serde_json::from_value(v).ok()?;
+        }
+        Op::Potencial(d) => {
+            j.potencial = (i16::from(j.potencial) + i16::from(d)).clamp(0, 255) as u8;
+        }
+        Op::Caracteristica(t) => {
+            let t = TraitId(t);
+            if let Some(i) = j.caracteristicas.iter().position(|x| *x == t) {
+                j.caracteristicas.remove(i);
+            } else {
+                j.caracteristicas.push(t);
+            }
+        }
+        _ => return None,
+    }
+    Some(PackEdit::Jogador {
+        clube,
+        junior,
+        jogador: j,
+    })
+}
+
+fn montar_competicao(ed: &PackEditor, id: &str, op: Op) -> Option<PackEdit> {
+    let mut c = ed.competicao(id)?.clone();
+    match op {
+        Op::SemParticipante(clube) => c.participantes.retain(|x| *x != clube),
+        Op::Participante(clube) => {
+            if c.participantes.contains(&clube) {
+                return None;
+            }
+            c.participantes.push(clube);
+        }
+        Op::Turnos(i) => {
+            let l = liga(&mut c, i)?;
+            l.turnos = match l.turnos {
+                Turnos::Unico => Turnos::TurnoEReturno,
+                Turnos::TurnoEReturno => Turnos::Unico,
+            };
+        }
+        Op::Desempate(i, k) => {
+            let l = liga(&mut c, i)?;
+            if k == 0 || k >= l.desempates.len() {
+                return None;
+            }
+            l.desempates.swap(k - 1, k);
+        }
+        Op::Zona(i, z, inicio, d) => {
+            let zona = liga(&mut c, i)?.zonas.get_mut(z)?;
+            let pos = if inicio {
+                &mut zona.from_pos
+            } else {
+                &mut zona.to_pos
+            };
+            *pos = pos.saturating_add_signed(i16::from(d)).max(1);
+        }
+        Op::Vagas(i, d) => {
+            let entrada = match c.fases.get_mut(i)? {
+                StageDef::League(l) => &mut l.entrada,
+                StageDef::Groups(g) => &mut g.liga.entrada,
+                StageDef::Knockout(e) | StageDef::Playoff(e) | StageDef::Final(e) => &mut e.entrada,
+            };
+            let EntrySource::Fixed(n) = entrada else {
+                return None;
+            };
+            *n = n.saturating_add_signed(i16::from(d));
+        }
+        _ => return None,
+    }
+    Some(PackEdit::Competicao(c))
+}
+
+fn liga(
+    c: &mut uaifoot_engine::CompetitionDef,
+    i: usize,
+) -> Option<&mut uaifoot_engine::LeagueDef> {
+    match c.fases.get_mut(i)? {
+        StageDef::League(l) => Some(l),
+        StageDef::Groups(g) => Some(&mut g.liga),
+        _ => None,
+    }
+}

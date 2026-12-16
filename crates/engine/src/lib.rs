@@ -14,7 +14,9 @@ pub use dto::{
 };
 pub use error::EngineError;
 pub use pack_editor::{
-    MAX_PACK_BYTES, PackFiles, PackSummary, build_pack, unpack_pack, validate_pack,
+    ClubeFonte, ClubeLinha, CompeticaoLinha, CompetitionDef, EntrySource, JogadorFonte,
+    JogadorLinha, LeagueDef, MAX_PACK_BYTES, PackEdit, PackEditor, PackFiles, PackSummary, Pagina,
+    StageDef, Tiebreaker, Turnos, Uniforme, ZoneKind, build_pack, unpack_pack, validate_pack,
 };
 pub use session::{
     AdvanceOutcome, CALIBRATION_MIN_XI_DIFF_BPS, CalibrationBands, CalibrationMetric,
@@ -55,6 +57,7 @@ pub use uaifoot_save::LIMITE_DESCOMPRIMIDO as MAX_SAVE_BYTES;
 pub use uaifoot_save::{
     FORMAT_VERSION, ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveError, SaveFile,
     SaveHeader, check_size_budget, decode as decode_save, encode as encode_save,
+    migrar as migrar_save, versao as versao_save,
 };
 pub use views::{
     AgendaView, BracketView, CalendarDayEntry, CalendarEntryKind, CalendarEntryView,

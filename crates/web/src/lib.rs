@@ -420,6 +420,18 @@ fn save_error_to_web_error(err: &SaveError) -> WebError {
             structured_error("limit_exceeded", err.to_string(), None, None)
         }
         SaveError::Decodificacao(_) => structured_error("corrupted", err.to_string(), None, None),
+        SaveError::VersaoFutura {
+            encontrada,
+            suportada,
+        } => structured_error(
+            "future_version",
+            err.to_string(),
+            Some(*encontrada),
+            Some(*suportada),
+        ),
+        SaveError::MigracaoFalhou { .. } => {
+            structured_error("migration_failed", err.to_string(), None, None)
+        }
     }
 }
 

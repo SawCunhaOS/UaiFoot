@@ -2,6 +2,7 @@
 //! telas, le mouse e teclado e marca o ritmo da partida ao vivo.
 
 mod career;
+mod editor;
 mod pitch;
 mod playtest;
 mod screens;
@@ -65,6 +66,8 @@ pub enum Screen {
     MeuClube,
     /// Story 11.6: Contratações (busca, observados, propostas e contratos).
     Contratacoes,
+    /// Épico 15: editor de packs.
+    PackEditor,
 }
 
 #[derive(Component, Clone, Debug)]
@@ -123,6 +126,8 @@ pub enum Action {
     WizAutosave(u16),
     /// Preset de dificuldade (FR-43); o personalizado leva os multiplicadores.
     WizDificuldade(uaifoot_engine::DifficultyPreset),
+    /// Assistente: o pack de `Wizard::packs`.
+    WizPack(usize),
     StartCareer,
     CalMonth(i32),
     Tactic(TacticChangeDto),
@@ -181,6 +186,8 @@ pub enum Action {
     MktTab(u8),
     /// Novos filtros da busca de Contratações.
     MktFiltro(uaifoot_engine::views::BuscaFiltro),
+    /// Épico 15: ação do editor de packs.
+    Ed(editor::Ed),
 }
 
 /// Campo de texto do assistente.
@@ -191,6 +198,8 @@ pub enum Field {
     Search,
     /// O filtro por nome das tabelas.
     Filter,
+    /// Nome no editor de packs.
+    EdName,
 }
 
 /// As 27 UFs: o estado natal do tecnico pesa nas propostas.
@@ -223,6 +232,9 @@ pub struct Wizard {
     /// O pack montado uma vez por assistente, e as selecoes dele.
     pub pack: Option<(Vec<u8>, String)>,
     pub nations: Vec<(NationId, String)>,
+    /// Os packs instalados (story 15.4) e o escolhido.
+    pub packs: Vec<String>,
+    pub pack_idx: usize,
 }
 
 impl Wizard {
@@ -245,6 +257,8 @@ impl Wizard {
             livre: false,
             pack: None,
             nations: Vec::new(),
+            packs: career::installed_packs(),
+            pack_idx: 0,
         }
     }
 
@@ -253,7 +267,16 @@ impl Wizard {
         if self.pack.is_some() {
             return Ok(());
         }
-        let pack = career::sample_pack()?;
+        let pack = match self.packs.get(self.pack_idx).filter(|n| !n.is_empty()) {
+            Some(name) => {
+                let bytes = career::read_pack(name)?;
+                let id = uaifoot_engine::validate_pack(&bytes)
+                    .map_err(|e| format!("Pack recusado: {e}"))?
+                    .pack_id;
+                (bytes, id)
+            }
+            None => career::sample_pack()?,
+        };
         self.nations =
             uaifoot_engine::novo_jogo::pack_nations(&pack.0).map_err(|e| e.to_string())?;
         self.nation = self
@@ -446,6 +469,8 @@ pub struct Game {
     /// Aba aberta de Contratações e os filtros da busca.
     pub mkt_tab: u8,
     pub mkt: uaifoot_engine::views::BuscaFiltro,
+    /// O editor de packs; o pack aberto fica entre as visitas à tela.
+    pub editor: editor::EditorState,
 }
 
 /// Uma tela e a ficha que ela mostrava.
@@ -527,6 +552,7 @@ impl Game {
             )),
         }
         self.has_save = career::has_save();
+        self.editor.packs = career::installed_packs();
         self.dirty = true;
     }
 
@@ -778,6 +804,15 @@ impl Game {
             Action::WizCaos(v) => self.wizard.caos = v,
             Action::WizAutosave(v) => self.wizard.autosave = v,
             Action::WizDificuldade(d) => self.wizard.dificuldade = d,
+            Action::WizPack(i) => {
+                let antes = (self.wizard.pack_idx, self.wizard.pack.take());
+                self.wizard.pack_idx = i;
+                if let Err(e) = self.wizard.load_pack() {
+                    // fica com o pack de antes
+                    (self.wizard.pack_idx, self.wizard.pack) = antes;
+                    self.fail(e);
+                }
+            }
             Action::WizLivre(v) => self.wizard.livre = v,
             Action::ChooseClub(club_id) => {
                 self.cmd(
@@ -903,6 +938,7 @@ impl Game {
                 }
             }
             Action::Noop => {}
+            Action::Ed(e) => self.editor_act(e),
             Action::SkipGoal => self.live.goal_flash = 0.0,
             Action::SwapLineup(a, b) => self.swap_lineup(a, b),
             Action::Prefs(p) => {
@@ -1289,6 +1325,7 @@ fn main() {
             squad_youth: false,
             mkt_tab: 0,
             mkt: Default::default(),
+            editor: Default::default(),
             last_match: None,
             confirm: None,
             compact: false,
@@ -1389,6 +1426,7 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
         input.clear();
         return;
     };
+    let mut commit = false;
     for ev in input.read() {
         if !ev.state.is_pressed() {
             continue;
@@ -1420,16 +1458,22 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
             Field::Name => &mut w.name,
             Field::Seed => &mut w.seed,
             Field::Filter => &mut g.filter,
+            Field::EdName => &mut g.editor.text,
             Field::Search => continue,
         };
         match &ev.logical_key {
             Key::Backspace => {
                 text.pop();
             }
+            Key::Enter | Key::Tab if field == Field::EdName => {
+                w.focus = None;
+                commit = true;
+            }
             Key::Enter | Key::Escape | Key::Tab => w.focus = None,
             Key::Character(c) => {
                 let ok = match field {
                     Field::Name | Field::Filter => text.chars().count() < 28,
+                    Field::EdName => text.chars().count() < 40,
                     Field::Seed => c.chars().all(|x| x.is_ascii_digit()) && text.len() < 18,
                     Field::Search => false,
                 };
@@ -1437,10 +1481,15 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
                     text.push_str(c);
                 }
             }
-            Key::Space if matches!(field, Field::Name | Field::Filter) => text.push(' '),
+            Key::Space if matches!(field, Field::Name | Field::Filter | Field::EdName) => {
+                text.push(' ');
+            }
             _ => {}
         }
         game.dirty = true;
+    }
+    if commit {
+        game.handle(Action::Ed(editor::Ed::CommitName));
     }
 }
 

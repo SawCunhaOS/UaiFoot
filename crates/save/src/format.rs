@@ -95,26 +95,13 @@ fn decode_header_and_body(bytes: &[u8]) -> Result<(SaveHeader, &[u8]), SaveError
 /// Le bytes nao confiaveis: erro, nunca panico.
 pub fn decode(bytes: &[u8]) -> Result<SaveFile, SaveError> {
     let (header, body) = decode_header_and_body(bytes)?;
-
-    let (size, compressed) = body.split_first_chunk().ok_or(SaveError::Truncado)?;
-    let size = u32::from_le_bytes(*size);
-    check_size(size.into())?;
-    let size = size as usize;
-    let raw = lz4_flex::block::decompress(compressed, size)
-        .map_err(|e| SaveError::Decodificacao(e.to_string()))?;
-    if raw.len() != size {
-        return Err(SaveError::Truncado);
-    }
+    let raw = descomprimir(body)?;
     let (state, after_state): (SimState, _) = postcard::take_from_bytes(&raw)?;
     let state_bytes = raw.strip_suffix(after_state).ok_or(SaveError::Truncado)?;
     if <[u8; 32]>::from(blake3::hash(state_bytes)) != header.content_hash {
         return Err(SaveError::HashDivergente);
     }
-    let (log, rest): (ReplayLog, _) = postcard::take_from_bytes(after_state)?;
-    if !rest.is_empty() {
-        let extra = format!("sobram {} bytes", rest.len());
-        return Err(SaveError::Decodificacao(extra));
-    }
+    let log = ler_log(after_state)?;
     // o cabecalho fica fora do hash: precisa concordar com o estado
     if header.pack_id != state.opcoes_fixas.pack_id || header.seed != state.opcoes_fixas.seed {
         let mismatch = "cabecalho diverge do estado em pack_id ou seed".to_owned();
@@ -130,6 +117,35 @@ pub fn decode(bytes: &[u8]) -> Result<SaveFile, SaveError> {
         return Err(SaveError::Decodificacao(mismatch));
     }
     Ok(SaveFile { header, state, log })
+}
+
+/// O bloco LZ4 com o tamanho prefixado, conferido antes de alocar.
+pub(crate) fn descomprimir(body: &[u8]) -> Result<Vec<u8>, SaveError> {
+    let (size, compressed) = body.split_first_chunk().ok_or(SaveError::Truncado)?;
+    let size = u32::from_le_bytes(*size);
+    check_size(size.into())?;
+    let size = size as usize;
+    let raw = lz4_flex::block::decompress(compressed, size)
+        .map_err(|e| SaveError::Decodificacao(e.to_string()))?;
+    if raw.len() != size {
+        return Err(SaveError::Truncado);
+    }
+    Ok(raw)
+}
+
+/// `SimState` e log de um corpo ja descomprimido, sem sobras.
+pub(crate) fn ler_corpo(raw: &[u8]) -> Result<(SimState, ReplayLog), SaveError> {
+    let (state, after_state): (SimState, _) = postcard::take_from_bytes(raw)?;
+    Ok((state, ler_log(after_state)?))
+}
+
+fn ler_log(bytes: &[u8]) -> Result<ReplayLog, SaveError> {
+    let (log, rest): (ReplayLog, _) = postcard::take_from_bytes(bytes)?;
+    if !rest.is_empty() {
+        let extra = format!("sobram {} bytes", rest.len());
+        return Err(SaveError::Decodificacao(extra));
+    }
+    Ok(log)
 }
 
 /// Confere o tamanho do `.uaifoot` contra o [`ORCAMENTO_SAVE_BYTES`]. E um
@@ -155,7 +171,7 @@ fn check_size(declarado: u64) -> Result<(), SaveError> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::collections::BTreeMap;
     use std::error::Error;
     use std::fmt::Debug;
@@ -295,7 +311,7 @@ mod tests {
     }
 
     /// Um valor de cada tipo, sem colecao vazia nem `Option` ausente.
-    fn full_state() -> Result<SimState, Box<dyn Error>> {
+    pub(crate) fn full_state() -> Result<SimState, Box<dyn Error>> {
         let origem = Some(Slug::try_from("a-1".to_owned())?);
         let mut nomes = NameTable::default();
         let nome = nomes.intern("Ana")?;
@@ -1014,14 +1030,21 @@ mod tests {
             let mut save = save_file()?;
             save.header.format_version = versao;
             let error = decode(&encode(&save)?);
-            assert!(
+            // mais nova que a deste jogo: o erro diz para atualizar
+            let ok = if versao > FORMAT_VERSION {
+                matches!(
+                    error,
+                    Err(SaveError::VersaoFutura { encontrada, suportada })
+                        if encontrada == versao && suportada == FORMAT_VERSION
+                )
+            } else {
                 matches!(
                     error,
                     Err(SaveError::VersaoIncompativel { encontrada, esperada })
                         if encontrada == versao && esperada == FORMAT_VERSION
-                ),
-                "{error:?}"
-            );
+                )
+            };
+            assert!(ok, "{error:?}");
         }
         // so a versao basta: o resto de outro formato nao e interpretado
         let bytes = [&MAGIC[..], &[8]].concat();
@@ -1200,8 +1223,8 @@ mod tests {
         bad_bytes.extend(postcard::to_allocvec(&wrong_ver)?);
         assert!(matches!(
             decode_header(&bad_bytes),
-            Err(SaveError::VersaoIncompativel { encontrada, esperada })
-                if encontrada == FORMAT_VERSION + 1 && esperada == FORMAT_VERSION
+            Err(SaveError::VersaoFutura { encontrada, suportada })
+                if encontrada == FORMAT_VERSION + 1 && suportada == FORMAT_VERSION
         ));
         Ok(())
     }

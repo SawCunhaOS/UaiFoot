@@ -154,7 +154,7 @@ Esses épicos precisam do core antes da UI.
 
 | Épico | Conteúdo | Estado | Telas que libera |
 |---|---|---|---|
-| 15.1–15.5 | editor de pack, migração de saves | em andamento (frente G) | Editor |
+| ~~15.1–15.5~~ | ~~editor de pack, exportar e jogar o pack editado, cadeia de migração em `crates/save/src/migration.rs`~~ | feito (frente G) | Editor |
 | 15.6 | fechamento do 1.0.0 (formato congelado, release estável, tela Sobre) | falta | — |
 | 17.1, 17.3, 17.5 | o pack já expõe os PNGs e o importador roda pela linha de comando; falta a UI mostrar os PNGs, o "Importar do Brasfoot" no `game/` desktop e o teste do editor e do jogo importado | parcial | — |
 | 18.x | países ativos, mercado internacional, migração 1.0.0→1.1.0 | em andamento (frente F) | — |
