@@ -7,7 +7,7 @@ use uaifoot_engine::dto::{
     SuggestionReasonDto, TacticsPlayerDto,
 };
 
-use super::{P, card_node, sized_card, spaced, tone};
+use super::{P, card_node, condition_tone, sized_card, spaced};
 use crate::Action;
 use crate::ui::{self, Fonts, Kind, button, col, label, overline, row, txt};
 
@@ -560,7 +560,13 @@ fn token(
             ))
             .with_children(|p| {
                 let (cond, strength) = stats(pl, phone);
-                txt(p, &f.bold, 11.0, tone(pl.condition), cond);
+                // lesionado: vermelho, como o `cond_color` do prototipo
+                let cor = if injured {
+                    ui::DANGER()
+                } else {
+                    condition_tone(pl.condition)
+                };
+                txt(p, &f.bold, 11.0, cor, cond);
                 txt(p, &f.bold, 11.0, Color::WHITE, strength);
             });
             if let Some((class, loss)) = m.fit {
@@ -734,6 +740,18 @@ mod tests {
             .iter(&world)
             .map(|t| t.0.clone())
             .collect()
+    }
+
+    /// Cortes da condicao decididos em 16/12/2026 (os do prototipo): 86 ja e
+    /// verde, 85 ambar; 66 ainda e ambar, 65 ja e vermelho.
+    #[test]
+    fn cor_da_condicao_segue_os_cortes_86_e_66() {
+        assert_eq!(condition_tone(100), ui::ACCENT());
+        assert_eq!(condition_tone(86), ui::ACCENT());
+        assert_eq!(condition_tone(85), ui::WARN());
+        assert_eq!(condition_tone(66), ui::WARN());
+        assert_eq!(condition_tone(65), ui::DANGER());
+        assert_eq!(condition_tone(0), ui::DANGER());
     }
 
     /// Pedido de 16/12/2026: em todo campo de Tatica (Tatica, gaveta ao vivo,

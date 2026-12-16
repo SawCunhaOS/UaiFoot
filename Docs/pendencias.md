@@ -505,7 +505,7 @@ O protótipo em `Docs/prototipo-telas/` é a referência visual e de interação
 3. **Avisos do ao vivo que não pausam.** Aparecem numa faixa sob o placar, um por vez, e somem em 6 s. Nunca cobrem o campo nem a narração; a fila de avisos abre com Tab.
 4. **Faixa "AO VIVO" do mundo no rodapé.** Sai. O cartão "Ontem" no Início e o Feed cobrem esse conteúdo.
 5. **Tema claro.** Entra no jogo, com o escuro como padrão. A referência é a prancha de tokens e as telas 86 a 88. Nas Configurações, as opções são Escuro (padrão), Claro e Sistema.
-6. **Cores da condição** (16/12/2026). Cortes do protótipo em todo o jogo: verde a partir de 86%, âmbar de 66 a 85%, vermelho em 65% ou menos ou lesionado. O `tone()` do `game/` deixa os cortes 55 e 35.
+6. **Cores da condição** (16/12/2026). Cortes do protótipo em todo o jogo: verde a partir de 86%, âmbar de 66 a 85%, vermelho em 65% ou menos ou lesionado. O `tone()` do `game/` deixa os cortes 55 e 35. Feito na frente F2: `condition_tone()` em camisas, listas da gaveta, Elenco, ficha e pré-jogo (`tone()` segue para moral, forma e confiança).
 7. **Padrões da frente D3 aprovados** (16/12/2026): ficha do técnico novo com soma fixa de 30, todos os atributos começando em 5 e ajustados com − e +; no celular, alertas e confirmações em folha que sobe de baixo, com a ação principal em largura total, e no compacto em modal sobre a partida; renovar e emprestar com termos fixos no compacto e no celular, com − e + só no desktop; mini-campo da gaveta ao vivo de 270×400 com os 11 nomes e a força já com a perda por posição.
 8. **Patrocínio** (16/12/2026): na Caixa, o usuário escolhe qualquer oferta da cota, com Aceitar e Recusar em cada uma.
 9. **Propostas de emprego ao desempregado** (16/12/2026): vagas reais primeiro (clube sem técnico ou com o técnico ameaçado); convites de clubes com técnico empregado só completam a lista.
@@ -772,9 +772,8 @@ Feitos em 16/12/2026 (frente D3). Numeração nova: 1NN = compacto (1000×620) e
 - ~~várias ofertas de patrocínio por cota na Caixa~~ (04b, 104b, 204b): uma linha por cota e as ofertas no detalhe. Falta no motor a marca no `PedidoClube::ResponderPatrocinio`;
 - ~~selo e salário contra a média nas propostas de emprego (E25)~~: já estava na 02; repetido na 102 e na 202.
 
-Para decidir: a cor da condição no protótipo (86/66) difere do `tone()` do jogo (55/35); o jogo segue o `tone()`, como pediu o usuário.
 
-No jogo (frente F2, item 8): a camisa mostra sempre nome, condição e força. No campo compacto (celular, Tática a 1000 px, gaveta ao vivo) a etiqueta tem 46 px e a linha vira "100 62", sem o % e o ponto, porque a fonte mínima é 12 px; a legenda da Tática explica. A gaveta ao vivo usa o campo de 325 px (312 no celular), não o de 270×400 do protótipo. Desenhar a linha compacta nas 53, 63 e na gaveta da 237.
+No jogo (frente F2, item 8): a camisa mostra sempre nome, condição e força. No campo compacto (celular, Tática a 1000 px, gaveta ao vivo) a etiqueta tem 46 px e a linha vira "100 62", sem o % e o ponto, porque a fonte mínima é 12 px; a legenda da Tática explica. A gaveta ao vivo usa o campo de 325 px (312 no celular), não o de 270×400 do protótipo: com a fonte mínima de 12 px e os corredores do jogo (LE a 14%, ZAG a 29% em toda formação), 15% de 270 px são 41 px, menos que os 46 px da etiqueta. O 270×400 pede corredores próprios da gaveta (ZAG a 38%, como o `live_tokens` do protótipo) válidos nas 8 formações, ou fonte abaixo do piso. Decidir. Desenhar a linha compacta nas 53, 63 e na gaveta da 237.
 
 A lista completa está no relatório.
 

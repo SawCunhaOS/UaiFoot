@@ -10,7 +10,8 @@ use uaifoot_engine::dto::{
 
 use super::lineup::{Look, Mark, pitch, problem_text, reason};
 use super::{
-    Modal, P, card_node, modal_shadow, overlay, pill, postures, sized_card, spaced, styles, tone,
+    Modal, P, card_node, condition_tone, modal_shadow, overlay, pill, postures, sized_card, spaced,
+    styles, tone,
 };
 use crate::ao_vivo::{ALERT_SECS, Edit, PENALTY_SECS, draft_changes, draft_now};
 use crate::ui::{
@@ -833,7 +834,7 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
                 } else {
                     Linha::Normal
                 };
-                let right = (format!("{c}% · {}", x.strength), tone(c));
+                let right = (format!("{c}% · {}", x.strength), condition_tone(c));
                 list_row(p, f, x, right, None, act, linha);
             }
             // quem ja saiu fica na lista, apagado e sem clique (bug 3)

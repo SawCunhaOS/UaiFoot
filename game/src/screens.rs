@@ -308,6 +308,18 @@ fn tone_word(v: u8) -> &'static str {
     }
 }
 
+/// Cor da condicao fisica, a mesma nas camisas, listas, Elenco e ficha
+/// (decisao do usuario de 16/12/2026, `cond_color` do prototipo): verde de 86%
+/// para cima, ambar de 66 a 85%, vermelho de 65% para baixo. Lesionado e
+/// vermelho em quem chama.
+pub fn condition_tone(v: u8) -> Color {
+    match v {
+        0..=65 => ui::DANGER(),
+        66..=85 => ui::WARN(),
+        _ => ui::ACCENT(),
+    }
+}
+
 fn tone(v: u8) -> Color {
     match v {
         0..=34 => ui::DANGER(),
@@ -4204,14 +4216,14 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
             }
             sized_card(p, card_node()).with_children(|p| {
                 overline(p, f, tr!("Estado"));
-                for (k, x) in [
-                    (tr!("Condição"), v.condition),
-                    (tr!("Moral"), v.morale),
-                    (tr!("Forma"), v.form),
+                for (k, x, cor) in [
+                    (tr!("Condição"), v.condition, condition_tone(v.condition)),
+                    (tr!("Moral"), v.morale, tone(v.morale)),
+                    (tr!("Forma"), v.form, tone(v.form)),
                 ] {
                     p.spawn(spaced(8)).with_children(|p| {
                         label(p, f, k);
-                        txt(p, &f.mono, 14.0, tone(x), format!("{x}%"));
+                        txt(p, &f.mono, 14.0, cor, format!("{x}%"));
                     });
                 }
                 let media = v
@@ -4525,8 +4537,9 @@ fn squad(p: P, g: &Game, f: &Fonts) {
                     ..row(8)
                 })
                 .with_children(|p| {
-                    p.spawn(cell(64.0))
-                        .with_children(|p| ui::meter(p, pl.condition, tone(pl.condition)));
+                    p.spawn(cell(64.0)).with_children(|p| {
+                        ui::meter(p, pl.condition, condition_tone(pl.condition))
+                    });
                     txt(p, &f.mono, 12.0, ui::MUTED(), format!("{}%", pl.condition));
                 });
                 p.spawn(cell(60.0)).with_children(|p| {
@@ -4927,7 +4940,7 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                         p,
                         &f.mono,
                         12.0,
-                        tone(pl.condition),
+                        condition_tone(pl.condition),
                         format!("{}% · {}", pl.condition, pl.strength),
                     );
                     if let Some(s) = star {
@@ -5802,7 +5815,7 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
                         // condicao na cor da classe e a forca na vaga
                         p.spawn(row(8)).with_children(|p| {
                             let c = pl.player.condition;
-                            txt(p, &f.mono, 12.0, tone(c), format!("{c}%"));
+                            txt(p, &f.mono, 12.0, condition_tone(c), format!("{c}%"));
                             badge(p, f, pl.overall);
                         });
                     });
