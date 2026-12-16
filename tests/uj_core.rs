@@ -708,12 +708,19 @@ fn run_uj3(seed: u64) -> Result<Uj3, Box<dyn Error>> {
     let mut demitido = false;
     for _ in 0..200 {
         let w = &s.sim_state().world;
-        // sequencia ruim legitima: todos os titulares fora do seu lugar
+        // sequencia ruim legitima: todos os titulares de linha fora do seu
+        // lugar (o goleiro fica: o motor trava goleiro na linha)
         let mut e = tactics_view(w, clube, "padrao", None)?
             .automatica
             .ok_or("sem escalacao")?;
-        let ids: Vec<_> = e.starters.iter().map(|x| x.jogador).collect();
-        for (i, slot) in e.starters.iter_mut().enumerate() {
+        let ids: Vec<_> = e
+            .starters
+            .iter()
+            .filter(|x| x.celula.is_some())
+            .map(|x| x.jogador)
+            .collect();
+        let linha = e.starters.iter_mut().filter(|x| x.celula.is_some());
+        for (i, slot) in linha.enumerate() {
             slot.jogador = ids[(i + 1) % ids.len()];
         }
         s.send(UserCommand::DefinirEscalacao {

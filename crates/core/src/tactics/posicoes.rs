@@ -414,6 +414,8 @@ pub(crate) fn limite_cansaco(world: &World, partida: &MatchState) -> u8 {
 
 /// As sugestoes do auxiliar ao vivo para o `lado`: lesionado no sacrificio,
 /// cansado, fora de posicao ou defensor pendurado, so com troca disponivel.
+/// Sem remanejamento: ao vivo o comando so troca quem sai por quem entra, na
+/// mesma vaga, e a sugestao tem de caber num clique.
 pub fn sugestoes_ao_vivo(world: &World, estado: &MatchState, lado: usize) -> Vec<Sugestao> {
     let Some(time) = estado.times.get(lado) else {
         return Vec::new();
@@ -424,7 +426,6 @@ pub fn sugestoes_ao_vivo(world: &World, estado: &MatchState, lado: usize) -> Vec
     let rules = &world.regras_jogadores;
     let limite = limite_cansaco(world, estado);
     let condicao = |id: PlayerId, _: &Player| estado.condicao_em_jogo(world, id);
-    let mut titulares = Vec::with_capacity(time.jogadores.len());
     let mut casos = Vec::new();
     for j in &time.jogadores {
         let Ok(p) = world.jogadores.get(j.id) else {
@@ -441,9 +442,6 @@ pub fn sugestoes_ao_vivo(world: &World, estado: &MatchState, lado: usize) -> Vec
             motivo_em_campo(p, j.posicao, cond, limite, rules)
                 .or(pendurado.then_some(MotivoSugestao::Pendurado))
         };
-        if !j.no_sacrificio {
-            titulares.push((j.id, p, j.posicao));
-        }
         if let Some(motivo) = motivo {
             casos.push(Caso {
                 id: j.id,
@@ -459,7 +457,7 @@ pub fn sugestoes_ao_vivo(world: &World, estado: &MatchState, lado: usize) -> Vec
         .iter()
         .filter_map(|r| Some((r.id, world.jogadores.get(r.id).ok()?)))
         .collect();
-    sugerir(world, casos, &titulares, &reservas, limite, &condicao)
+    sugerir(world, casos, &[], &reservas, limite, &condicao)
 }
 
 /// O quanto um problema pesa: trava o comando ou so avisa.
