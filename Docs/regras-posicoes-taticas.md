@@ -116,7 +116,7 @@ O motor já tem essas 8 formações e uma tabela de encaixe (`padrao.ron:92-151`
 
 ### 2.4 Contratação da IA
 
-- `carencia` (`crates/core/src/mercado/ia.rs:90-115`) conta **por setor** contra um ideal de 3 goleiros, 8 defensores, 8 meias, 6 atacantes. Sem carência, sorteia um setor (`ia.rs:146-149`). Os alvos são filtrados por setor (`ia.rs:162`).
+- (Antes do passo 7.) `carencia` (`crates/core/src/mercado/ia.rs:90-115`) conta **por setor** contra um ideal de 3 goleiros, 8 defensores, 8 meias, 6 atacantes. Sem carência, sorteia um setor (`ia.rs:146-149`). Os alvos são filtrados por setor (`ia.rs:162`).
 - Venda: o clube vendedor só é protegido pelo tamanho total do elenco (`ia.rs:261-266`).
 - Dispensa por excesso: o mais fraco (de preferência veterano), sem olhar posição (`ia.rs:418-441`).
 
@@ -315,5 +315,5 @@ Troca a contagem por setor por uma cobertura por **grupo de posição**, em meio
 4. **Escalação**: `tirar_melhor`, `autoescalar` (escassez), `inscrever` (banco por setor), `ajustar` (gol vazio) e `sugestao_rodizio` usando `melhor_para`.
 5. **Política ao vivo**: `melhor_reserva` → `melhor_para`; motivos `Amarelo`, `Placar`, `Expulsao`; mudança de postura da IA por `mudar_tatica`; teste de propriedade "sempre um goleiro".
 6. **IA pré-jogo**: formação preferida/escolhida e postura por força e mando.
-7. **Mercado**: carência por grupo de posição; venda e dispensa protegidas.
+7. ~~**Mercado**: carência por grupo de posição; venda e dispensa protegidas.~~ Feito (frente P3, `mercado/ia.rs`): a venda forçada da crise (`gestao/financas.rs`, story 10.8) não é protegida, porque é a diretoria que vende, não a IA do mercado.
 8. **Fechamento**: `./scripts/gates.sh`, subir `FORMAT_VERSION` uma vez e regenerar os saves dourados no merge; tirar o P1 e o item de "mudança tática da IA ao vivo" (P3) de `Docs/pendencias.md`.
