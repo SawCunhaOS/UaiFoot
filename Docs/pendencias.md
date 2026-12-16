@@ -245,7 +245,7 @@ Story 17.4 (save do Brasfoot) passou a experimental, depois do 1.0.0 (decisão d
 
 Cada frente é um agente em worktree próprio, com a skill `game-loop`, rodando `./scripts/gates.sh`. A junção é feita uma frente por vez: `FORMAT_VERSION` sobe uma vez por junção e os dourados são regenerados ali (regras no `CLAUDE.md`). As frentes A a E (quarta rodada) já foram juntadas.
 
-### Quinta rodada (em andamento)
+### Quinta rodada (feita, save v50)
 
 | Frente | Escopo | Mexe em | Pode rodar junto? |
 |---|---|---|---|
@@ -253,11 +253,11 @@ Cada frente é um agente em worktree próprio, com a skill `game-loop`, rodando 
 | **G. Editor e migração** | épico 15, stories 15.1 a 15.5: abrir, editar clubes, jogadores e competições, exportar e criar save; migração de saves com backup | engine (`pack_editor`), save (`migration`), game (tela Editor) | sim; quase não toca o core |
 | **H. FRs avulsos** (feito, save v49) | FR-54 (confrontos no pré-jogo e assistências), FR-55 (áudio), FR-58 (pênalti interativo), FR-59 (ranking de seleções), FR-60 (torneio amistoso do usuário), FR-62 (aposentar com sucessor) | core (`national`, `gestao`), engine, game | sim; conflitos só de acréscimo |
 
-### Sexta rodada
+### Sexta rodada (em andamento: I, J, L e M; a K vai para os fechamentos, depois da 15.6)
 
 | Frente | Escopo |
 |---|---|
-| **I. Mercado estendido** | épico 19 (19.1 leilão, 19.2 peneiras) |
+| **I. Mercado estendido** | épico 19 (19.1 leilão, 19.2 peneiras) e o mercado parado da IA (`financas_vinte_temporadas` falha: quase nenhum livre contratado) |
 | **J. Continentais globais** | story 20.1 (Champions e demais confederações), depois do épico 18 |
 | **K. Migração 1.0.0→1.1.0** | a parte da 18.4 que sobrar da frente F, com teste de save 1.0.0 aberto na 1.1.0 |
 | **L. Lacunas da UI (auditoria)** | P1 da seção 1: ficha completa no assistente (seleção-alvo, formação, pretensões, apresentação, posição); escolher e importar pack (16.3) e pack embutido no desktop; negociar e recusar propostas; renovação, aumento e demissão na Carreira; convocação própria e escolha da partida; feed com filtros (8.9); número de camisa; treino delegado (FR-56) |
