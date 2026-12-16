@@ -181,6 +181,13 @@ pub struct RegrasEstadio {
     pub base_potencial: u8,
     /// Juniores a mais gerados por nível de base na virada.
     pub base_juniores: u8,
+    /// Story 10.10: o jovem gerado (regen) começa com os atributos nesta
+    /// fração do potencial, em %, e o potencial dele é o do atleta que ele
+    /// repõe somado a um sorteio em `regen_potencial` (inclusive). Com 55% e
+    /// `(-15, 10)` o regen não chegava perto do potencial antes de declinar e
+    /// o nível das divisões de cima caía 10 pontos em 20 temporadas.
+    pub regen_inicio_pct: u8,
+    pub regen_potencial: (i8, i8),
     /// Story 12.3: gramado (`0..=100`). Teto sem reforma, desgaste por jogo
     /// em casa, a mais com jogo em casa nos `sequencia_dias` anteriores, com
     /// chuva, chuva forte e show.
@@ -271,6 +278,8 @@ impl Default for RegrasEstadio {
             ct_pontos: 1,
             base_potencial: 3,
             base_juniores: 1,
+            regen_inicio_pct: 72,
+            regen_potencial: (-10, 10),
             gramado_teto: 90,
             gramado_jogo: 3,
             gramado_sequencia: 2,

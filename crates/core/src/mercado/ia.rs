@@ -168,7 +168,7 @@ fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &[Alvo]) -> Option<I
             } else {
                 media.saturating_sub(2)
             };
-            a.forca >= piso && a.forca <= media.saturating_add(8)
+            a.forca >= piso && a.forca <= media.saturating_add(r.ia_faixa_acima)
         })
         .collect();
     // a folha com o novo salário cabe na receita mensal (o elenco curto

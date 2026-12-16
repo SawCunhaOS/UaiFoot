@@ -1,6 +1,6 @@
 //! Stories 10.1 e 10.2, na versao anual: na virada cada atleta evolui (ou
 //! declina) pela idade rumo ao potencial oculto, os veteranos penduram as
-//! chuteiras, um jovem repoe cada um e os juniores maduros sobem.
+//! chuteiras, um jovem repoe cada um dos clubes e os juniores maduros sobem.
 //!
 //! ponytail: um passo por temporada, com a curva e as chances fixas aqui; passo
 //! periodico no estagio `Club` e tabela no `RuleSet` quando o balanceamento pedir.
@@ -165,9 +165,11 @@ pub(crate) fn regen(
         rng.range_inclusive(1, 12)? as u8,
         rng.range_inclusive(1, 28)? as u8,
     )?;
-    let potencial = (i32::from(velho.potencial) + rng.range_inclusive(-15, 10)?).clamp(30, 95);
-    // o jovem comeca em ~55% do potencial
-    let base = potencial * 55 / 100;
+    let r = crate::gestao::estadio::regras(world);
+    let (menos, mais) = r.regen_potencial;
+    let sorteio = rng.range_inclusive(i32::from(menos), i32::from(mais))?;
+    let potencial = (i32::from(velho.potencial) + sorteio).clamp(30, 95);
+    let base = potencial * i32::from(r.regen_inicio_pct) / 100;
     let goleiro = velho.setor() == Some(Setor::Goleiro);
     let mut a = velho.atributos;
     let mut sortear = |v: &mut u8, b: i32| -> Result<(), CoreError> {
@@ -268,10 +270,11 @@ pub fn envelhecer(world: &World, seed: u64) -> Result<Vec<Command>, CoreError> {
         }
         let clube = clube_de.get(&id).copied();
         // sem clube e sem ser do exterior: o agente livre do pack fica como
-        // esta; o do mercado (liberado por um clube) envelhece e se aposenta,
-        // e o jovem que o repoe entra no mercado. Antes o liberado nunca se
-        // aposentava: o mercado virava um asilo de veteranos que a IA nao quer
-        // e cada liberacao tirava um atleta dos elencos para sempre.
+        // esta; o do mercado (liberado por um clube) envelhece e se aposenta.
+        // Antes o liberado nunca se aposentava: o mercado virava um asilo de
+        // veteranos que a IA nao quer. Ninguem o repoe (story 10.10): o jovem
+        // nascia livre com o potencial do veterano de divisao de cima e os
+        // clubes da divisao 5 o contratavam de graca, subindo o nivel dela.
         let livre = world.mercado.livres.contains(&id);
         if clube.is_none() && !p.no_exterior && !livre {
             continue;
@@ -281,6 +284,9 @@ pub fn envelhecer(world: &World, seed: u64) -> Result<Vec<Command>, CoreError> {
         let mut rng = stream(PROPOSITO_APOSENTADORIA, id);
         if rng.chance_bps(chance_aposentar_bps(idade, goleiro))? {
             commands.push(Command::AposentarJogador { jogador: id });
+            if livre && clube.is_none() {
+                continue;
+            }
             let Some(nomes) = nomes.get(&p.pais) else {
                 continue;
             };
@@ -413,8 +419,8 @@ mod tests {
         assert_eq!(atributo(98, 5, 99), 99);
     }
 
-    /// O liberado do mercado envelhece e se aposenta, e o jovem que o repoe
-    /// entra no mercado; sem vaga no elenco, o júnior de 19 espera.
+    /// O liberado do mercado envelhece e se aposenta, sem jovem que o reponha
+    /// (story 10.10); sem vaga no elenco, o júnior de 19 espera.
     #[test]
     fn livre_se_aposenta_e_junior_so_sobe_com_vaga() -> Result<(), CoreError> {
         let mut w = crate::match_sim::tests::world()?;
@@ -444,8 +450,8 @@ mod tests {
         assert!(w.jogadores.get(velho)?.aposentado);
         assert!(!w.mercado.livres.contains(&velho));
         assert!(
-            w.mercado.livres.contains(&PlayerId(1_000)),
-            "o jovem é livre"
+            w.jogadores.get(PlayerId(1_000)).is_err(),
+            "ninguém repõe o livre"
         );
         assert!(w.clubes.get(ClubId(1))?.juniores.contains(&junior));
         Ok(())

@@ -203,10 +203,15 @@ fn niveis_por_temporada(stdout: &str) -> Vec<(u16, Vec<(u8, i64)>)> {
 }
 
 /// Story 10.10: imprime e confere a faixa do nível de cada divisão contra a
-/// primeira temporada. Medido em 16/12/2026 (pack de amostra, seed 42): de
-/// 2027 a 2039 tudo na faixa; depois as divisões 1 a 3 caem (69/66/64 em 2027,
-/// 58/56/52 em 2047), sinal de que a evolução e os regens não repõem o nível
-/// dos atletas do pack. Falha até a calibração (spec da 10.10).
+/// primeira temporada. Em 16/12/2026 (pack de amostra, seed 42) as divisões 1
+/// a 3 caíam de 69/66/64 em 2027 para 60/55/53 em 2047 e a 5 subia de 45 a
+/// 51: o regen começava em 55% do potencial e se aposentava antes de chegar
+/// nele, o livre aposentado gerava um jovem livre que a divisão 5 contratava,
+/// o treino subia todo o elenco ao potencial e a IA buscava reforço até 8
+/// pontos acima da média. Calibrado (regen a 72% e potencial ±10, sem regen
+/// do livre, treino até os 23, reforço até 2 acima): 69/65/61/56/48 em 2047,
+/// desvio máximo de 4 pontos. Com as seeds 1 e 7 a divisão 5 chega a +5
+/// entre 2032 e 2040, quando os clubes da Série D e do estadual se misturam.
 fn nivel_estavel(niveis: &[(u16, Vec<(u8, i64)>)]) {
     assert!(!niveis.is_empty(), "a CLI não imprimiu o nível das ligas");
     let base = &niveis[0].1;
