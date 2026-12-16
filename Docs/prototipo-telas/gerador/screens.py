@@ -1714,6 +1714,74 @@ def ao_vivo_aviso_sugestao():
     return live_base("67'", ("2", "1"), notice=strip)
 
 
+# ============================================================ 77-79 Novo jogo, passos 2 a 4
+# Mesma moldura do passo 1 (tela 01): 860×760, stepper no topo, rodapé com Voltar · Esc e o próximo passo · Enter.
+# Passo feito ganha ✓ verde e continua clicável para voltar.
+NG_STEPS = ["Mundo", "Técnico", "Clube", "Resumo"]
+
+
+def wizard(step, title, sub, *content, next_lbl):
+    def dot(i):
+        if i < step:
+            return Box(Text("✓", 12, 800, ACC, w=14, align="c"), d="h", pad=(4, 5), fill=dim(ACC, .18), r=12)
+        return Box(Text(str(i + 1), 12, 800, BG if i == step else MUTED, w=14, align="c"), d="h", pad=(4, 5), fill=ACC if i == step else SURF3, r=12)
+    stepper = row(*[row(dot(i), Text(s_, 13, 700 if i == step else 500, TEXT if i <= step else MUTED), gap=8) for i, s_ in enumerate(NG_STEPS)], gap=34)
+    wiz = Box(col(label("Novo jogo", ACC), stepper, gap=14), Box(w="fill", h=1, fill=BORDER),
+              col(Text(title, 22, 800, TEXT), M(sub, 13), gap=4), *content, vsp(),
+              row(btn("Voltar", "ghost", "Esc"), hsp(), M(f"Passo {step + 1} de 4", 12), btn(next_lbl, "pri", "Enter"), gap=12, w="fill"),
+              d="v", w=860, h=760, pad=28, gap=22, fill=SURF, stroke=BORDER, r=12, shadow=True)
+    return Box(wiz, d="v", w=W, h=H, align="center", justify="center")
+
+
+def field_(k, v, w="fill", hint=None, focus=False):
+    box = Box(Text(v, 14, 600, TEXT), Box(w=2, h=18, fill=ACC) if focus else None, d="h", w="fill", h=38, pad=(0, 12), align="center", stroke=ACC if focus else BORDER, sw=2 if focus else 1, r=7, fill=BG)
+    return col(label(k), box, M(hint, 11) if hint else None, gap=6, w=w)
+
+
+@scr("77-novo-jogo-tecnico")
+def novo_jogo_tecnico():
+    def plus(on=True):
+        return Box(Text("+", 13, 800, BG if on else MUTED, w=10, align="c"), d="h", pad=(3, 6), fill=ACC if on else None, stroke=None if on else BORDER, r=6)
+    ident = row(Abs(72, 72, [(0, 0, Shape("circle", 72, 72, dim(ACC, .15), dim(ACC, .5), 1.5)), (0, 22, Text("S", 24, 800, ACC, w=72, align="c", h=28))]),
+                col(row(field_("Nome do técnico", "Samuel", focus=True), field_("Nacionalidade", "Brasil ▾", w=200), gap=12, w="fill"),
+                    row(field_("Idade", "38 anos", w=200, hint="entre 30 e 70"), field_("Formação preferida", "4-3-3 ▾", w=200, hint="o auxiliar escala nela"), gap=12, w="fill"), gap=12, w="fill"),
+                gap=18, w="fill", align="start")
+    attrs = card(row(*[col(*[row(M(k, 12, w=130), bar(v / 20, ACC, 110, 6), T(f"{v}/20", 12, 700, ACC if add else TEXT), Text(f"+{add}", 12, 800, ACC) if add else Box(w=18), plus(False), gap=10) for k, v, add in grp], gap=12) for grp in
+                       [[("Tática", 6, 1), ("Leitura de jogo", 5, 0), ("Motivação", 6, 1)], [("Gestão de elenco", 5, 0), ("Desenvolvimento", 5, 0), ("Negociação", 6, 1)]]], gap=40),
+                 M("Todo técnico começa com 5 em cada atributo. Jogos e títulos dão mais pontos na virada da temporada.", 12),
+                 title="Atributos iniciais", action=chip("0 de 3 pontos restantes", MUTED), gap=14, fill=SURF2)
+    rep = row(chip("Reputação inicial 1,0", AMBER), M("começa sem nome: clubes pequenos chamam primeiro", 12), gap=10)
+    return wizard(1, "Técnico", "Quem é você no mundo do UaiFoot.", ident, attrs, rep, next_lbl="Próximo: clube")
+
+
+@scr("78-novo-jogo-clube")
+def novo_jogo_clube():
+    mode = row(seg(["Escolher um clube", "Começar sem clube"], 0), M("sem clube: as propostas de emprego chegam pela Caixa", 12), gap=12)
+    filt = row(seg(["Série A", "Série B", "Série C", "Série D", "Sem divisão"], 3, 12), Box(Text("Buscar clube ou estado", 12, 400, MUTED), d="h", w="fill", h=34, pad=(0, 12), align="center", stroke=BORDER, r=7, fill=BG), gap=10, w="fill")
+    diff = {"Fácil": ACC, "Médio": AMBER, "Difícil": RED}
+    data = [("GB", HOME, "Grêmio Bagadal", "RR", 63, "R$ 727 mil", "Médio"), ("SR", "#7c3aed", "Sociedade Ruvinto", "RR", 58, "R$ 310 mil", "Difícil"),
+            ("EB", "#16a34a", "EC Bruquassu", "GO", 66, "R$ 1,2 mi", "Fácil"), ("CC", "#2563eb", "Clube Cassu", "PA", 61, "R$ 540 mil", "Médio"), ("AN", "#ca8a04", "Atlético Nara", "SE", 60, "R$ 420 mil", "Médio")]
+    rows = [[row(crest(c, "#fff", 24, t), T(n, 13, 600), gap=10), M(u, 12), force(f), M(s_, 12), chip(d, diff[d])] for t, c, n, u, f, s_, d in data]
+    tbl = table([("Clube", None, "l"), ("UF", 30, "c"), ("Força", 44, "c"), ("Saldo", 80, "r"), ("Dificuldade", 84, "c")], rows, sel=0, row_h=40, sort=2, scroll=(5, 64))
+    det = card(row(crest(HOME, "#fff", 40, "GB"), col(B("Grêmio Bagadal", 15), M("Série D · Estadual RR"), gap=2), gap=10),
+               kv("Estádio", "26,7 mil"), kv("Folha", "R$ 382 mil"), kv("Teto", "R$ 400 mil"),
+               col(label("Meta da diretoria"), T("Estadual: semifinal", 13, 600), T("Série D: 1ª fase", 13, 600), gap=4), gap=10, w=240, fill=SURF2)
+    return wizard(2, "Clube", "Onde a carreira começa. A dificuldade junta força, saldo e meta.", mode, filt, row(col(tbl, w="fill"), det, gap=16, w="fill", align="start"), next_lbl="Próximo: resumo")
+
+
+@scr("79-novo-jogo-resumo")
+def novo_jogo_resumo():
+    def blk(t, *kvs):
+        return card(row(B(t, 15), hsp(), Text("Editar", 12, 600, ACC), w="fill"), *[kv(k, v) for k, v in kvs], gap=8, fill=SURF2, w="fill")
+    grid = col(row(blk("Mundo", ("Pack", "Brasfoot BRA 2027"), ("Seed", "138904477"), ("Liga simulada", "Brasil"), ("Competições", "todas menos seleções")),
+                   blk("Técnico", ("Nome", "Samuel · 38 anos"), ("Formação", "4-3-3"), ("Pontos", "Tát., Mot., Neg."), ("Reputação", "1,0")), gap=14, w="fill"),
+               row(blk("Clube", ("Clube", "Grêmio Bagadal"), ("Divisão", "Série D"), ("Dificuldade", "Médio"), ("1º jogo", "11/01 · União Zanto")),
+                   card(row(B("Save", 15), w="fill"), field_("Nome do save", "Grêmio Bagadal · Samuel"), row(M("Autosave", 12), seg(["Todo dia", "Semana", "Desligado"], 1, 11), gap=10),
+                        gap=10, fill=SURF2, w="fill"), gap=14, w="fill"), gap=14, w="fill")
+    note = Box(row(Shape("circle", 8, 8, ACC), M("Mesmo pack + mesma seed + mesmas decisões = o mesmo mundo. Gerar leva uns 3 s.", 12), gap=8), d="v", w="fill", pad=10, fill=dim(ACC, .08), stroke=dim(ACC, .3), r=8)
+    return wizard(3, "Resumo", "Confira antes de gerar o mundo. Cada bloco volta ao passo dele.", grid, note, next_lbl="Começar carreira")
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     flt = sys.argv[1] if len(sys.argv) > 1 else ""
