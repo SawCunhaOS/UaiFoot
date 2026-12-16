@@ -124,6 +124,16 @@ fn ai_clubs_do_not_go_broke_across_twenty_seasons() -> Result<(), Box<dyn Error>
             }
         }
     }
+    // a receita de patrocínio de todos os clubes em todo o histórico guardado:
+    // a referência para mudanças na regra do patrocínio (frente S)
+    let patrocinio: i64 = fin
+        .values()
+        .flat_map(|f| &f.historico)
+        .flat_map(|r| &r.linhas)
+        .filter(|(c, _)| **c == uaifoot_engine::views::gestao::financas::Categoria::Patrocinio)
+        .map(|(_, v)| v.0 / 100)
+        .sum();
+    println!("patrocínio no histórico, todos os clubes: R$ {patrocinio}");
     for ((d, c), (soma, _)) in &linhas {
         let n = por_div[d - 1].0.max(1) as i64;
         println!("  div {d} {c}: R$ {} por clube no ano", soma / n);
