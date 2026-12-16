@@ -57,12 +57,17 @@ impl Storage for FileStorage {
         fs::read(path)
     }
 
-    /// Grava num `.tmp` e renomeia.
+    /// Grava num `.tmp`, leva ao disco (`sync_all`) e renomeia: sem o sync,
+    /// uma queda de energia logo apos o `rename` pode deixar o save vazio.
     fn write(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        use std::io::Write;
         fs::create_dir_all(&self.dir)?;
         let path = self.dir.join(name);
         let tmp = self.dir.join(format!("{name}.tmp"));
-        fs::write(&tmp, bytes)?;
+        let mut file = fs::File::create(&tmp)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
         fs::rename(&tmp, &path)
     }
 
