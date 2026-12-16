@@ -101,6 +101,16 @@ pub struct Progresso {
     pub resultado: AdvanceOutcome,
 }
 
+/// Como [`GameSession::no_lugar`] desfaz um passo que falhou, se o log ja
+/// tem base.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Desfazer {
+    /// Copia o mundo antes (acoes raras do usuario).
+    Copia,
+    /// Sem copia; em erro, replay do log (o dia comum).
+    Replay,
+}
+
 #[derive(Debug)]
 pub struct GameSession {
     state: SimState,
@@ -200,7 +210,9 @@ impl GameSession {
             let (partida, eventos) = (dia.partida, dia.eventos_do_dia.clone());
             let seed = self.state.opcoes_fixas.seed;
             let base = self.new_base();
-            self.no_lugar(&base, |world| {
+            // acao rara do usuario: com copia, para um erro nunca custar o
+            // replay do log inteiro (que pode ser de meses, ~150 ms por dia)
+            self.no_lugar(&base, Desfazer::Copia, |world| {
                 apply(world, escrita)?;
                 let dia = DiaAberto::abrir(world, seed, partida, eventos)?.ok_or(
                     EngineError::InvalidLineup("a partida nao comeca com esta escalacao"),
@@ -255,32 +267,52 @@ impl GameSession {
         self.log.entries.is_empty().then(|| self.state.clone())
     }
 
-    /// Roda `passo` direto no mundo da sessao, sem copia-lo (a copia diaria do
-    /// mundo era ~30% do dia). Em erro o estado volta ao de antes da entrada:
-    /// pela `base` de [`Self::new_base`] (log vazio) ou, se o log ja tem
-    /// base, pelo replay dele, que e deterministico e so roda nesse caminho.
+    /// Roda `passo` direto no mundo da sessao. Garantia: **em erro o estado e
+    /// o de antes da entrada.** A volta vem da `base` de [`Self::new_base`]
+    /// (log vazio), de uma copia do mundo ([`Desfazer::Copia`], ou log sem
+    /// base) ou do replay do log a partir da base ([`Desfazer::Replay`]: so o
+    /// `advance` e o fim do dia ao vivo, onde a copia diaria do mundo era ~30%
+    /// do dia). O replay refaz entradas ja aceitas sobre a mesma base e e
+    /// deterministico; se mesmo assim falhar (bug de determinismo), a sessao
+    /// volta a base do log, que e o estado do ultimo save, com o log vazio, e
+    /// o erro e [`EngineError::DesfazerPeloSave`]: nunca fica um estado pela
+    /// metade.
     fn no_lugar<T>(
         &mut self,
         base: &Option<SimState>,
+        desfazer: Desfazer,
         passo: impl FnOnce(&mut World) -> Result<T, EngineError>,
     ) -> Result<T, EngineError> {
-        // log com entradas e sem base (save malformado): sem replay, copia como antes
-        let reserva = (base.is_none() && self.log.base.is_none()).then(|| self.state.world.clone());
+        let copiar = desfazer == Desfazer::Copia || self.log.base.is_none();
+        let reserva = (base.is_none() && copiar).then(|| self.state.world.clone());
         let feito = passo(&mut self.state.world);
         if feito.is_err() {
             match (base, reserva) {
                 (Some(base), _) => self.state = base.clone(),
                 (None, Some(world)) => self.state.world = world,
-                (None, None) => {
-                    // as entradas do log foram aceitas sobre a base: o replay as
-                    // refaz; se nem ele fecha, o erro dele diz que a sessao se perdeu
-                    let log = self.log.clone();
-                    let base = log.base.ok_or(EngineError::ReplayDivergente)?;
-                    self.state = reaplicar(base, log.entries)?.state;
-                }
+                (None, None) => self.reaplicar_log()?,
             }
         }
         feito
+    }
+
+    /// Refaz o estado pelo replay do log desde a base dele (que existe: sem
+    /// ela `no_lugar` copia). Se o replay falhar, volta a base com o log vazio.
+    fn reaplicar_log(&mut self) -> Result<(), EngineError> {
+        let base = self.log.base.clone().ok_or(EngineError::ReplayDivergente)?;
+        let entries = self.log.entries.clone();
+        match reaplicar(base, entries) {
+            Ok(refeita) => {
+                self.state = refeita.state;
+                Ok(())
+            }
+            Err(causa) => {
+                let log = std::mem::take(&mut self.log);
+                self.state = log.base.ok_or(EngineError::ReplayDivergente)?;
+                self.ultimo_dia = None;
+                Err(EngineError::DesfazerPeloSave(Box::new(causa)))
+            }
+        }
     }
 
     /// So entradas aceitas entram no log.
@@ -382,7 +414,7 @@ impl GameSession {
         let base = self.new_base();
         let seed = self.state.opcoes_fixas.seed;
         // o dia e atomico por `no_lugar`: em erro o estado volta ao de antes
-        let dia = self.no_lugar(&base, |world| {
+        let dia = self.no_lugar(&base, Desfazer::Replay, |world| {
             let mut eventos = Vec::new();
             let (antes, depois) = Stage::ALL.split_at(1);
             rodar(seed, world, antes, &mut eventos)?;
@@ -447,7 +479,7 @@ impl GameSession {
             return Ok(MatchStepOutcome::Pausa { motivo, eventos });
         }
         let base = self.new_base();
-        let do_dia = self.no_lugar(&base, |world| {
+        let do_dia = self.no_lugar(&base, Desfazer::Replay, |world| {
             apply(world, gravar)?;
             let mut do_dia = do_dia;
             rodar(seed, world, &Stage::ALL[1..], &mut do_dia)?;
