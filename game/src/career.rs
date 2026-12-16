@@ -1526,6 +1526,96 @@ mod tests {
 mod side_tests {
     use super::*;
 
+    /// Story 17.5: a base sintética do Brasfoot (`tests/fixtures/brasfoot-mini`,
+    /// a mesma que `write_base` de `crates/data-builder/tests/brasfoot_fixtures.rs`
+    /// gera) vira pack pelo `data-builder`, é editada no editor, exportada e
+    /// jogada: novo jogo, PNGs do pack, proposta aceita, um mês e o save
+    /// carregado de volta.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn brasfoot_importado_e_editado_vira_jogo() -> Res<()> {
+        use std::path::Path;
+        use uaifoot_engine::{PackEdit, PackEditor};
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .ok_or("sem raiz")?;
+        // o importador e um binario do workspace do motor
+        let ok = std::process::Command::new(env!("CARGO"))
+            .args(["build", "-q", "-p", "data-builder", "--manifest-path"])
+            .arg(root.join("Cargo.toml"))
+            .status()
+            .map_err(err)?
+            .success();
+        assert!(ok, "cargo build -p data-builder falhou");
+        let exe = root
+            .join("target/debug")
+            .join(format!("data-builder{}", std::env::consts::EXE_SUFFIX));
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/brasfoot-mini");
+        let antes = std::fs::read_dir(base.join("teams")).map_err(err)?.count();
+
+        // pasta errada: recusa antes de rodar
+        assert!(import_brasfoot_com(&exe, root, false).is_err());
+        let (msg, nome) = import_brasfoot_com(&exe, &base, false)?;
+        assert!(msg.contains("5 arquivo(s) ignorado(s)"), "{msg}");
+        assert!(installed_packs().contains(&nome));
+        // a base e so lida
+        let depois = std::fs::read_dir(base.join("teams")).map_err(err)?.count();
+        assert_eq!(antes, depois);
+
+        // editado: renomeia um clube e exporta como pack novo
+        let mut ed = PackEditor::open(&read_pack(&nome)?).map_err(err)?;
+        let mut clube = ed.clube("bra1").cloned().ok_or("bra1")?;
+        clube.nome = "Editado FC".into();
+        ed.edit(PackEdit::Clube(clube)).map_err(err)?;
+        let (bytes, id) = ed.exportar().map_err(err)?;
+        install_pack(&bytes)?;
+
+        let mut w = crate::Wizard::new();
+        w.attrs = [5; 6];
+        let mut c = Career::new_with(
+            &bytes,
+            &id,
+            3,
+            w.ficha(),
+            uaifoot_engine::DifficultyPreset::Classico,
+            false,
+            &[],
+            &uaifoot_engine::Recorte::default(),
+        )?;
+        let pngs = c.pack_pngs();
+        let editado = pngs.get("Editado FC").ok_or("escudo do clube editado")?;
+        // sem PNG na base, o importador gera o escudo e as camisas 1 e 2
+        assert!(editado.escudo.is_some() && editado.camisas.len() == 2);
+        // aceita a primeira proposta e joga a primeira partida inteira
+        let mut jogou = false;
+        for _ in 0..120 {
+            match c.advance_day()? {
+                Stop::Offers => {
+                    let oferta = c.offers().offers[0].item_id;
+                    c.accept_offer(oferta)?;
+                }
+                Stop::PreMatch => {
+                    while c.play_minute()?.0 != Live::Finished {}
+                    jogou = true;
+                    break;
+                }
+                Stop::Blocked => {
+                    for i in c.blocking() {
+                        let a = i.actions.iter().find(|a| a.is_default).ok_or("padrão")?;
+                        c.respond(i.item_id, a.action_id)?;
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!(jogou, "nenhuma partida do usuário no pack importado");
+        c.save()?;
+        let lido = Career::load(&c.slot)?;
+        assert_eq!(lido.date(), c.date());
+        assert!(lido.home().club.is_some());
+        Ok(())
+    }
+
     /// O nome do slot nunca sai da pasta e um arquivo estragado e recusado.
     #[test]
     fn save_files_are_untrusted() -> Res<()> {
