@@ -933,7 +933,7 @@ fn diretoria(p: P, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
                 label(p, f, "Nenhum título ainda.");
             }
             for (ano, nome) in &v.trofeus {
-                body(p, f, format!("★ {ano} · {nome}"));
+                body(p, f, format!("{ano} · {nome}"));
             }
         });
     });

@@ -1326,7 +1326,7 @@ fn title(p: P, g: &Game, f: &Fonts) {
                         p,
                         f,
                         Kind::Primary,
-                        "▶ Continuar carreira",
+                        "Continuar carreira",
                         Action::Continue,
                         enter,
                     );
@@ -1550,7 +1550,7 @@ fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
             p,
             f,
             Kind::ChipOn,
-            "✓ Brasil (Séries A–D)",
+            "Brasil (Séries A–D)",
             Action::WizStep(0),
             None,
         );
