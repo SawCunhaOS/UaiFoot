@@ -34,7 +34,8 @@ pub use career::{
     premios_view,
 };
 pub use clubs::{
-    ClubMatchView, ClubRowView, ClubSheetView, SearchHit, club_sheet_view, clubs_view, search_view,
+    ClubMatchView, ClubRowView, ClubSheetView, ScreenActionHit, SearchHit, club_sheet_view,
+    clubs_view, search_screens_actions, search_view,
 };
 pub use coaches::{
     CoachRankingRowView, CoachSheetView, RankingTecnicosRequest, RankingTecnicosView,

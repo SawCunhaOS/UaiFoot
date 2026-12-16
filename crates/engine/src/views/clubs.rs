@@ -290,6 +290,144 @@ pub fn search_view(world: &World, query: &str, offset: usize, limit: usize) -> V
     out.into_iter().skip(offset).take(limit).collect()
 }
 
+/// C14: uma tela ou acao achada pela busca Ctrl+K (grupo "Telas e acoes").
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ScreenActionHit {
+    /// Chave estavel que o jogo liga a tela ou a acao.
+    pub key: &'static str,
+    pub label: &'static str,
+    /// `false` = abre uma tela; `true` = executa uma acao.
+    pub action: bool,
+    /// O atalho do protótipo (tela 43).
+    pub shortcut: Option<&'static str>,
+}
+
+/// As telas e as acoes que a busca acha: chave, rotulo, se e acao, atalho e
+/// palavras a mais para achar (sem acento).
+const TELAS_E_ACOES: &[(&str, &str, bool, Option<&str>, &str)] = &[
+    ("inicio", "Início", false, Some("H"), "home painel"),
+    (
+        "caixa",
+        "Caixa de entrada",
+        false,
+        Some("I"),
+        "inbox mensagens propostas decisoes",
+    ),
+    (
+        "calendario",
+        "Calendário",
+        false,
+        Some("C"),
+        "agenda jogos datas",
+    ),
+    ("elenco", "Elenco", false, Some("E"), "jogadores plantel"),
+    ("tatica", "Tática", false, Some("A"), "escalacao formacao"),
+    ("partidas", "Partidas", false, Some("P"), "jogos resultados"),
+    (
+        "treinos",
+        "Treinos & Base",
+        false,
+        Some("R"),
+        "treino base juniores",
+    ),
+    (
+        "financas",
+        "Finanças",
+        false,
+        Some("F"),
+        "dinheiro caixa orcamento folha",
+    ),
+    (
+        "meuClube",
+        "Meu clube",
+        false,
+        Some("M"),
+        "estadio patrocinio",
+    ),
+    (
+        "contratacoes",
+        "Contratações",
+        false,
+        Some("J"),
+        "mercado transferencias comprar vender",
+    ),
+    ("clubes", "Clubes", false, Some("B"), "times"),
+    ("feed", "Feed", false, Some("N"), "noticias"),
+    (
+        "competicoes",
+        "Competições",
+        false,
+        Some("T"),
+        "tabela campeonatos",
+    ),
+    (
+        "tecnicos",
+        "Técnicos",
+        false,
+        Some("O"),
+        "treinadores ranking",
+    ),
+    ("selecao", "Seleção", false, Some("L"), "convocacao"),
+    (
+        "carreira",
+        "Carreira",
+        false,
+        Some("K"),
+        "atributos pontos historico",
+    ),
+    ("saves", "Saves", false, Some("V"), "carregar jogos salvos"),
+    (
+        "configuracoes",
+        "Configurações",
+        false,
+        Some("G"),
+        "opcoes preferencias",
+    ),
+    (
+        "avancar",
+        "Avançar até o próximo jogo",
+        true,
+        Some("Espaço"),
+        "continuar",
+    ),
+    ("avancarDia", "Avançar um dia", true, Some("D"), "+1 dia"),
+    ("salvar", "Salvar", true, Some("F5"), "gravar"),
+    (
+        "atalhos",
+        "Atalhos do teclado",
+        true,
+        Some("?"),
+        "ajuda teclas",
+    ),
+    (
+        "sairAoTitulo",
+        "Sair ao título",
+        true,
+        Some("Ctrl+Q"),
+        "menu sair",
+    ),
+];
+
+/// C14: as telas e acoes cujo rotulo ou palavras contem `query`, na ordem da
+/// barra lateral e depois as acoes. Menos de 2 letras nao busca, como
+/// [`search_view`].
+pub fn search_screens_actions(query: &str) -> Vec<ScreenActionHit> {
+    let q = fold(query.trim());
+    if q.chars().count() < 2 {
+        return Vec::new();
+    }
+    TELAS_E_ACOES
+        .iter()
+        .filter(|(_, label, _, _, extra)| fold(label).contains(&q) || fold(extra).contains(&q))
+        .map(|&(key, label, action, shortcut, _)| ScreenActionHit {
+            key,
+            label,
+            action,
+            shortcut,
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -324,6 +462,19 @@ mod tests {
                 name: first.name.clone()
             }));
         assert!(search_view(world, "a", 0, 20).is_empty());
+        // C14: telas e acoes pelo nome sem acento ou por palavra a mais
+        let telas = search_screens_actions("contrata");
+        assert_eq!(
+            telas.first().map(|h| (h.key, h.action)),
+            Some(("contratacoes", false))
+        );
+        assert!(
+            search_screens_actions("mercado")
+                .iter()
+                .any(|h| h.key == "contratacoes")
+        );
+        assert!(search_screens_actions("avanc").iter().all(|h| h.action));
+        assert!(search_screens_actions("a").is_empty());
         assert!(search_view(world, &first.name, 0, 0).is_empty());
         Ok(())
     }
