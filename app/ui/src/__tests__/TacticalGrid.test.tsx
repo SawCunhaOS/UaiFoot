@@ -29,6 +29,8 @@ const player = (
 const view: TacticsBoardView = {
   clubId: 0,
   panel: null,
+  suggestions: [],
+  problems: [],
   grid: [
     ['LD', 'ZAG'],
     ['PD', 'MEI'],

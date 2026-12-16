@@ -67,9 +67,12 @@ pub fn eh_goleiro(p: &Player) -> bool {
     p.setor() == Some(Setor::Goleiro)
 }
 
-/// Atravessa a fronteira goleiro/linha sem ser natural da posicao?
+/// Atravessa a fronteira goleiro/linha sem ser natural da posicao? Quem nao
+/// tem posicao natural nenhuma nao tem lado: vale so a familiaridade.
 fn cruza(p: &Player, pos: Position) -> bool {
-    p.familiaridade(pos) != Familiarity::Natural && eh_goleiro(p) != (pos == Position::Gol)
+    p.setor().is_some()
+        && p.familiaridade(pos) != Familiarity::Natural
+        && eh_goleiro(p) != (pos == Position::Gol)
 }
 
 /// Perda de forca de `p` em `pos`, em pontos-base: a menor entre a

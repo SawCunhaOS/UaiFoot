@@ -7,23 +7,28 @@ use std::collections::{BTreeMap, BTreeSet};
 use uaifoot_core::rules::{Celula, Position, RuleSet};
 use uaifoot_core::tactics::posicao_na_grade;
 use uaifoot_core::{
-    ClubId, CoreError, DiaAberto, Escalacao, GameEventKind, Impedimento, JogoAoVivo, Lance,
-    MatchId, MatchPhase, PlayCall, PlayerId, PlayerMatchRating, RatingBreakdownItem,
-    RatingItemKind, SACRIFICIO_PERDA_BPS, ShootoutKickOutcome, SimState, Team, World, autoescalar,
-    camisas_do_clube, cor_da_camisa, forca_efetiva_posicao, impedimento, pode_substituir,
+    ClubId, CoreError, DiaAberto, Escalacao, GameEventKind, Gravidade, Impedimento, JogoAoVivo,
+    Lance, MatchId, MatchPhase, MotivoProblema, PlayCall, PlayerId, PlayerMatchRating,
+    RatingBreakdownItem, RatingItemKind, SACRIFICIO_PERDA_BPS, ShootoutKickOutcome, SimState, Team,
+    Urgencia, World, autoescalar, camisas_do_clube, cor_da_camisa, forca_efetiva_posicao,
+    impedimento, melhor_para, perda_bps, pode_substituir, sugestoes_ao_vivo, validar_escalacao,
+    validar_troca,
 };
 
 use crate::dto::{
     ClubFormSummaryDto, FormOutcomeDto, FormResultDto, GridCellDto, HalfTimeDto, LineupIssueDto,
     LiveIncidentDto, LiveInjuryDto, LiveMatchSummaryDto, LivePlayerDto, LiveSideDto,
-    LiveSubstitutionsDto, LiveTeamDto, MatchEventDto, MatchKitDto, MatchLiveDto, MatchPhaseDto,
-    MatchStatsDto, MatchTeamStatsDto, PreMatchClubDto, PreMatchDto, PreMatchPlayerDto,
-    TacticsPlayerDto, TacticsSlotDto, TalkReactionDto, VarCallDto, VarReviewDto, format_date,
+    LiveSubstitutionsDto, LiveSwapBlockDto, LiveTeamDto, MatchEventDto, MatchKitDto, MatchLiveDto,
+    MatchPhaseDto, MatchStatsDto, MatchTeamStatsDto, PreMatchClubDto, PreMatchDto,
+    PreMatchPlayerDto, TacticsPlayerDto, TacticsSlotDto, TalkReactionDto, VarCallDto, VarReviewDto,
+    format_date,
 };
 use crate::views::competitions::nome_clube;
 use crate::views::home::{club_dto, contrato_de_clube};
 use crate::views::squad::posicao_principal;
-use crate::views::tactics::{bloqueio, bloqueio_dto, codigo, familiaridade_dto, percentual};
+use crate::views::tactics::{
+    bloqueio, bloqueio_dto, codigo, familiaridade_dto, percentual, problema_dto, sugestao_dto,
+};
 use crate::{EngineError, GameSession};
 
 /// Jogos na sequencia recente.
@@ -69,6 +74,49 @@ pub(crate) fn escalacao_bloqueada<'a>(
     let corrigivel = autoescalar(world, clube, regras, Some(&definida.formation))?
         .is_some_and(|(e, _)| e.starters.len() == usize::from(regras.leis.jogadores_em_campo));
     Ok(corrigivel.then_some((definida, impedidos)))
+}
+
+/// O clube do usuario no dia aberto e a escalacao definida dele; `None` numa
+/// selecao ou sem escalacao definida (a automatica ja segue as regras).
+fn escalacao_definida<'a>(
+    world: &'a World,
+    dia: &DiaAberto,
+) -> Result<Option<(ClubId, &'a Escalacao)>, EngineError> {
+    let Some(clube) = lado_do_usuario(dia).and_then(|l| Some(dia.inscritos.get(l)?.clube)) else {
+        return Ok(None);
+    };
+    if contrato_de_clube(world).map(|(c, _)| c) != Some(clube) {
+        return Ok(None);
+    }
+    Ok(world
+        .clubes
+        .get(clube)?
+        .escalacao
+        .as_ref()
+        .map(|e| (clube, e)))
+}
+
+/// A trava de posicao da escalacao definida do usuario que impede o apito
+/// (goleiro na linha ou linha no gol tendo alternativa); o mesmo texto do
+/// comando recusado.
+pub(crate) fn trava_de_posicao(
+    world: &World,
+    dia: &DiaAberto,
+) -> Result<Option<&'static str>, EngineError> {
+    let Some((clube, e)) = escalacao_definida(world, dia)? else {
+        return Ok(None);
+    };
+    let regras = world.conjunto(&world.partidas.get(dia.partida)?.regras)?;
+    Ok(validar_escalacao(world, clube, regras, e)?
+        .into_iter()
+        .find(|p| {
+            p.gravidade == Gravidade::Trava
+                && matches!(
+                    p.motivo,
+                    MotivoProblema::GoleiroNaLinha | MotivoProblema::LinhaNoGol
+                )
+        })
+        .map(|p| p.motivo_da_trava()))
 }
 
 /// A camisa do lado `l` (`0` mandante) no dia; clube sumido, so o numero.
@@ -124,6 +172,18 @@ pub fn pre_match_dto(session: Option<&GameSession>) -> Result<Option<PreMatchDto
             message: motivo_do_bloqueio(motivo).to_owned(),
         });
     }
+    // as travas e avisos de posicao da escalacao definida do usuario
+    let lineup_problems = match escalacao_definida(world, dia)? {
+        Some((clube, e)) => validar_escalacao(world, clube, regras, e)?
+            .iter()
+            .filter(|p| !matches!(p.motivo, MotivoProblema::Impedido(_)))
+            .map(problema_dto)
+            .collect(),
+        None => Vec::new(),
+    };
+    let travada = lineup_problems
+        .iter()
+        .any(|p| p.severity == crate::dto::SeverityDto::Block);
     let [casa, fora] = &dia.inscritos;
     let clube = |l: usize| -> Result<PreMatchClubDto, EngineError> {
         let inscritos = if l == 0 { casa } else { fora };
@@ -157,9 +217,10 @@ pub fn pre_match_dto(session: Option<&GameSession>) -> Result<Option<PreMatchDto
         away: clube(1)?,
         started: session.pre_jogo().is_none(),
         can_adjust,
-        can_start: session.pre_jogo().is_some() && lineup_issues.is_empty(),
+        can_start: session.pre_jogo().is_some() && lineup_issues.is_empty() && !travada,
         lineup_block_reason: bloqueada.as_ref().map(|_| "ineligibleStarter".to_owned()),
         lineup_issues,
+        lineup_problems,
         derby: world.classico(fixture),
         attendance: world.publico(state.opcoes_fixas.seed, fixture),
         head_to_head: confrontos(world, fixture.mandante, fixture.visitante),
@@ -187,9 +248,7 @@ fn projetar_clube(
         let forca = forca_efetiva_posicao(player, posicao, &world.regras_jogadores);
         soma += u32::from(forca);
         let familiaridade = player.familiaridade(posicao);
-        let perda = world
-            .regras_jogadores
-            .perda_familiaridade_bps(familiaridade);
+        let perda = perda_bps(player, posicao, &world.regras_jogadores);
         lineup.push(PreMatchPlayerDto {
             overall: percentual(forca),
             player: TacticsPlayerDto {
@@ -456,17 +515,25 @@ fn time_do_usuario(state: &SimState, dia: &DiaAberto) -> Result<Option<LiveTeamD
             })
         };
     let encaixe = |id: PlayerId, posicao: Position, cell| -> Result<TacticsSlotDto, EngineError> {
-        let familiaridade = world.jogadores.get(id)?.familiaridade(posicao);
+        let player = world.jogadores.get(id)?;
         Ok(TacticsSlotDto {
             cell,
             pos: codigo(posicao),
-            familiarity: familiaridade_dto(familiaridade),
-            loss_percent: percentual(
-                world
-                    .regras_jogadores
-                    .perda_familiaridade_bps(familiaridade),
-            ),
+            familiarity: familiaridade_dto(player.familiaridade(posicao)),
+            loss_percent: percentual(perda_bps(player, posicao, &world.regras_jogadores)),
         })
+    };
+    // o reserva que o auxiliar poria em cada vaga (lesao ou expulsao: obrigatoria)
+    let reservas: Vec<_> = time
+        .banco
+        .iter()
+        .filter_map(|r| Some((r.id, world.jogadores.get(r.id).ok()?)))
+        .collect();
+    let melhor = |posicao| {
+        melhor_para(world, &reservas, posicao, Urgencia::Obrigatoria, |id, _| {
+            estado.condicao_em_jogo(world, id)
+        })
+        .map(|id| id.0)
     };
     let ficha = |id: PlayerId| estado.atuacoes.get(&id).copied();
     let mut players = Vec::new();
@@ -484,6 +551,7 @@ fn time_do_usuario(state: &SimState, dia: &DiaAberto) -> Result<Option<LiveTeamD
             in_treatment,
             playing_hurt: j.no_sacrificio,
             fits: Vec::new(),
+            best_reserve: melhor(j.posicao),
         });
     }
     let em_campo: BTreeSet<Position> = time.jogadores.iter().map(|j| j.posicao).collect();
@@ -509,6 +577,7 @@ fn time_do_usuario(state: &SimState, dia: &DiaAberto) -> Result<Option<LiveTeamD
                 in_treatment: false,
                 playing_hurt: false,
                 fits,
+                best_reserve: None,
             },
         ));
     }
@@ -584,7 +653,40 @@ fn time_do_usuario(state: &SimState, dia: &DiaAberto) -> Result<Option<LiveTeamD
             .into_iter()
             .map(|p| p.0)
             .collect(),
+        suggestions: sugestoes_ao_vivo(world, estado, lado)
+            .iter()
+            .map(sugestao_dto)
+            .collect(),
+        blocked_swaps: trocas_travadas(world, estado, lado),
     }))
+}
+
+/// As trocas (quem sai, quem entra) que o motor recusaria agora por uma regra
+/// de posicao: a mesma [`validar_troca`] do comando.
+fn trocas_travadas(
+    world: &World,
+    estado: &uaifoot_core::MatchState,
+    lado: usize,
+) -> Vec<LiveSwapBlockDto> {
+    let Some(time) = estado.times.get(lado) else {
+        return Vec::new();
+    };
+    let mut travadas = Vec::new();
+    for j in &time.jogadores {
+        for r in &time.banco {
+            let trava = validar_troca(world, estado, lado, j.id, r.id)
+                .into_iter()
+                .find(|p| p.gravidade == Gravidade::Trava && p.motivo != MotivoProblema::SemTroca);
+            if let Some(trava) = trava {
+                travadas.push(LiveSwapBlockDto {
+                    out: j.id.0,
+                    inn: r.id.0,
+                    problem: problema_dto(&trava),
+                });
+            }
+        }
+    }
+    travadas
 }
 
 /// O placar de `jogo`; `usuario` e o lado dele, se joga nesta partida.

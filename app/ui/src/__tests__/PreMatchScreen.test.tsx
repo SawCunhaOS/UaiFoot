@@ -88,7 +88,14 @@ const liveFrom = (pre: PreMatchDto): MatchLiveDto => {
   };
 };
 
-const board: TacticsBoardView = { clubId: null, grid: [], players: [], panel: null };
+const board: TacticsBoardView = {
+  clubId: null,
+  grid: [],
+  players: [],
+  panel: null,
+  suggestions: [],
+  problems: [],
+};
 
 const sheet = (id: number): PlayerDrawerView => ({
   id,

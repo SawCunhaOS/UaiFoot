@@ -43,6 +43,7 @@ const player = (id: number, name: string, cell: { col: number; row: number } | n
   inTreatment: false,
   playingHurt: false,
   fits: cell === undefined ? [{ cell: null, pos: 'ZAG', familiarity: 'improvisado', lossPercent: 25 }] : [],
+  bestReserve: null,
 });
 
 const team = (): LiveTeamDto => ({
@@ -72,6 +73,8 @@ const team = (): LiveTeamDto => ({
   injury: null,
   halfTime: null,
   shootoutTakers: [],
+  suggestions: [],
+  blockedSwaps: [],
 });
 
 let current: MatchLiveDto;

@@ -59,6 +59,8 @@ describe('worker.ts (dispatch, fallback views e mapeamento de erros)', () => {
       grid: [],
       players: [],
       panel: null,
+      suggestions: [],
+      problems: [],
     });
     expect(Object.keys(JSON.parse(fallbackViewJson('"home"'))).sort()).toEqual(
       ['club', 'confidence', 'currentDate', 'feed', 'mainStandings', 'nextMatch'],

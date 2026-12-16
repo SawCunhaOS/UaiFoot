@@ -704,9 +704,8 @@ impl MatchState {
         vaga: Position,
         eventos: &mut Vec<GameEventKind>,
     ) -> Result<(), CoreError> {
-        if self.fase == MatchPhase::Encerrada
-            || self.usuario.as_ref().is_some_and(|u| u.lado == lado)
-        {
+        // como no dia nao assistido: so o usuario que ja mexeu no time cuida dele
+        if self.fase == MatchPhase::Encerrada || self.usuario_no_comando(lado) {
             return Ok(());
         }
         let Some(desceu) = quem_desce(self, lado, vaga) else {

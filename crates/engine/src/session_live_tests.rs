@@ -54,6 +54,27 @@ fn estado(s: &GameSession) -> Result<&uaifoot_core::MatchState, Box<dyn Error>> 
         .ok_or("sem partida aberta")?)
 }
 
+/// O primeiro reserva que pode entrar no lugar de `sai` sem quebrar a regra
+/// de posicao: goleiro so no gol, jogador de linha so na linha.
+fn reserva_para(
+    s: &GameSession,
+    time: &uaifoot_core::Team,
+    sai: PlayerId,
+) -> Result<PlayerId, Box<dyn Error>> {
+    let world = &s.sim_state().world;
+    let no_gol = time
+        .jogadores
+        .iter()
+        .any(|j| j.id == sai && j.posicao == uaifoot_core::rules::Position::Gol);
+    let reserva = time.banco.iter().find(|r| {
+        world
+            .jogadores
+            .get(r.id)
+            .is_ok_and(|p| uaifoot_core::eh_goleiro(p) == no_gol)
+    });
+    Ok(reserva.ok_or("sem reserva")?.id)
+}
+
 fn ao_vivo(s: &mut GameSession, c: ComandoAoVivo) -> Result<(), EngineError> {
     s.send(UserCommand::AoVivo(c))
 }
@@ -135,7 +156,7 @@ fn session_live_match_pre_match_stops_before_match_day() -> TestResult {
     let lado = estado(&s)?.usuario.as_ref().ok_or("sem usuario")?.lado;
     let time = &estado(&s)?.times[lado];
     let sai = time.jogadores.last().ok_or("sem titular")?.id;
-    let entra = time.banco.first().ok_or("sem banco")?.id;
+    let entra = reserva_para(&s, time, sai)?;
     assert!(matches!(
         ao_vivo(&mut s, ComandoAoVivo::Substituir { sai, entra }),
         Err(crate::EngineError::Core(
@@ -264,7 +285,7 @@ fn session_live_match_interventions_apply_now_and_replay() -> TestResult {
     let lado = estado(&s)?.usuario.as_ref().ok_or("sem usuario")?.lado;
     let time = &estado(&s)?.times[lado];
     let sai = time.jogadores.last().ok_or("sem titular")?.id;
-    let entra = time.banco.first().ok_or("sem banco")?.id;
+    let entra = reserva_para(&s, time, sai)?;
     ao_vivo(&mut s, ComandoAoVivo::Substituir { sai, entra })?;
     let log = s.replay_entries().last().ok_or("sem log")?;
     assert_eq!((log.stamp.etapa, log.stamp.minuto), (Stage::MatchDay, 10));
@@ -456,7 +477,7 @@ fn session_live_match_injury_pauses_and_takes_the_answer() -> TestResult {
 fn session_live_match_injury_substitution_comes_on_and_replays() -> TestResult {
     let (_, mut s, lesionado) = em_lesao()?;
     let lado = estado(&s)?.usuario.as_ref().ok_or("sem usuario")?.lado;
-    let entra = estado(&s)?.times[lado].banco.first().ok_or("sem banco")?.id;
+    let entra = reserva_para(&s, &estado(&s)?.times[lado], lesionado)?;
     let entradas = s.replay_entries().len();
     let invalida = ComandoAoVivo::Substituir {
         sai: lesionado,
@@ -1246,7 +1267,8 @@ fn session_live_team_view_follows_the_hosts_interventions() -> TestResult {
     let reserva = time
         .players
         .iter()
-        .find(|p| p.player.slot.is_none())
+        // o goleiro reserva nao entra na linha
+        .find(|p| p.player.slot.is_none() && p.player.pos != "GOL")
         .ok_or("sem banco")?;
     assert!(!reserva.fits.is_empty());
     let entra = reserva.player.id;
