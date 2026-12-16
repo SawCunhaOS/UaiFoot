@@ -8,6 +8,15 @@ pub mod session;
 pub mod storage;
 pub mod views;
 
+/// Threads da pool do motor (decisao de 16/12/2026): 75% das threads
+/// disponiveis, arredondado para baixo, no minimo 1 (18 em 24, 6 em 8, 1 em
+/// 2); o resto fica para a UI e o sistema. No wasm `available_parallelism`
+/// falha e da 1 (AD-10). Usada pelo `game/` nativo e pelo padrao da CLI.
+pub fn threads_do_motor() -> usize {
+    let disponiveis = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    (disponiveis * 3 / 4).max(1)
+}
+
 pub use dto::{
     AttributeDto, AttributeGroupDto, AttributeGroupKey, FichaDto, MAX_TATICA_BYTES,
     PlayerDrawerClubDto, PlayerDrawerView, PlayerView, PotentialBandDto, SquadPlayerDto,

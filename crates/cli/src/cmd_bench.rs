@@ -143,7 +143,7 @@ pub fn bench(args: BenchArgs) -> CmdResult {
             .filter(|k| *k >= 1)
             .ok_or_else(|| format!("--threads {t:?}: esperado um inteiro >= 1"))?,
         None if args.wasm => 1,
-        None => 8,
+        None => uaifoot_engine::threads_do_motor(),
     };
     let budgets = if args.wasm { &WASM } else { &DESKTOP };
     let bytes = pack_bytes(args.pack)?;
