@@ -1,0 +1,163 @@
+# CD (trunk em main + release-please). Cada push em main atualiza o PR de
+# release (versão pelos conventional commits: feat -> minor, fix -> patch; antes
+# da 1.0 um breaking sobe o minor). Ao mergear esse PR, o release-please cria a
+# tag vX.Y.Z e o GitHub Release, e os jobs abaixo anexam o instalador Windows, o .deb e
+# os executáveis Linux/Windows e publicam o jogo web no GitHub Pages.
+#
+# Requer o secret RELEASE_TOKEN (PAT fine-grained do SawCunha: contents e
+# pull-requests de escrita neste repo). Com o GITHUB_TOKEN o PR de release não
+# dispararia o CI, e o ruleset de main exige o CI verde.
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# releases em fila, nunca canceladas no meio do upload
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    outputs:
+      created: ${{ steps.rp.outputs.release_created }}
+      tag: ${{ steps.rp.outputs.tag_name }}
+      version: ${{ steps.rp.outputs.version }}
+      pr_branch: ${{ steps.rp.outputs.pr && fromJSON(steps.rp.outputs.pr).headBranchName }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@v4
+        with:
+          token: ${{ secrets.RELEASE_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # O release-please sobe a versão nos Cargo.toml, mas não no Cargo.lock: sem
+  # isto o `--locked` do CI falha no PR de release.
+  lockfile:
+    needs: release-please
+    if: needs.release-please.outputs.pr_branch != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.pr_branch }}
+          token: ${{ secrets.RELEASE_TOKEN }}
+      - run: rustup toolchain install
+      - run: |
+          cargo update --workspace
+          cargo update --workspace --manifest-path game/Cargo.toml
+          cargo metadata --locked --format-version 1 > /dev/null
+          cargo metadata --locked --format-version 1 --manifest-path game/Cargo.toml > /dev/null
+      - run: |
+          git diff --quiet -- Cargo.lock game/Cargo.lock && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "chore: atualiza Cargo.lock para a release"
+          git push
+
+  desktop:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    # aprovação do SawCunha antes de publicar (environment "release")
+    environment: release
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag }}
+      VERSION: ${{ needs.release-please.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+      - run: rustup toolchain install
+      - name: Dependências de sistema do Bevy (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev
+      # o pack de exemplo vai embutido no binário (game/build.rs); assets/ fica ao lado
+      - run: cargo build --locked --release --manifest-path game/Cargo.toml
+      - name: Empacotar (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          dir="uaifoot-$VERSION-linux-x86_64"
+          mkdir "$dir"
+          cp game/target/release/uaifoot-game "$dir/uaifoot"
+          cp -r game/assets "$dir/assets"
+          tar -czf "$dir.tar.gz" "$dir"
+          # .deb: binario e assets/ juntos em /usr/lib/uaifoot (o jogo acha
+          # assets/ ao lado do executavel real; /proc/self/exe resolve o link)
+          deb="uaifoot_${VERSION}_amd64"
+          mkdir -p "$deb/DEBIAN" "$deb/usr/lib/uaifoot" "$deb/usr/bin" \
+            "$deb/usr/share/applications" "$deb/usr/share/icons/hicolor/512x512/apps"
+          cp -r "$dir/." "$deb/usr/lib/uaifoot/"
+          ln -s /usr/lib/uaifoot/uaifoot "$deb/usr/bin/uaifoot"
+          cp game/web/icon-512.png "$deb/usr/share/icons/hicolor/512x512/apps/uaifoot.png"
+          printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=UaiFoot' \
+            'Comment=Gerenciador de futebol' 'Exec=uaifoot' 'Icon=uaifoot' \
+            'Categories=Game;SportsGame;' > "$deb/usr/share/applications/uaifoot.desktop"
+          # winit e wgpu carregam estas libs em tempo de execucao (dlopen)
+          printf '%s\n' 'Package: uaifoot' "Version: $VERSION" 'Architecture: amd64' \
+            'Maintainer: SawCunhaOS <https://github.com/SawCunhaOS/UaiFoot>' \
+            'Depends: libc6, libxkbcommon0' \
+            'Recommends: libwayland-client0, libx11-6, libvulkan1 | libgl1' \
+            'Section: games' 'Priority: optional' \
+            'Description: UaiFoot, gerenciador de futebol' > "$deb/DEBIAN/control"
+          dpkg-deb --root-owner-group --build "$deb"
+          gh release upload "$TAG" "$dir.tar.gz" "$deb.deb" --clobber
+      - name: Empacotar e instalador (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dir = "uaifoot-$env:VERSION-windows-x86_64"
+          New-Item -ItemType Directory $dir | Out-Null
+          Copy-Item game/target/release/uaifoot-game.exe "$dir/uaifoot.exe"
+          Copy-Item -Recurse game/assets "$dir/assets"
+          Compress-Archive -Path $dir -DestinationPath "$dir.zip"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc /DAppVersion=$env:VERSION /DSourceDir="$PWD\$dir" /O. /F"uaifoot-$env:VERSION-windows-setup" .github/installer/uaifoot.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          gh release upload $env:TAG "$dir.zip" "uaifoot-$env:VERSION-windows-setup.exe" --clobber
+
+  web:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+      - run: rustup toolchain install
+      - run: cargo install wasm-bindgen-cli --version =0.2.130 --locked
+      - run: sudo apt-get update && sudo apt-get install -y binaryen
+      - run: ./scripts/build-web.sh --out site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  pages:
+    needs: web
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

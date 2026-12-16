@@ -1,6 +1,13 @@
 //! UaiFoot em Bevy: o motor (`uaifoot-engine`) simula; este host desenha as
 //! telas, le mouse e teclado e marca o ritmo da partida ao vivo.
 
+// no Windows o build de release abre so a janela do jogo, sem console; o
+// debug mantem o console para ver logs e panics
+#![cfg_attr(
+    all(target_os = "windows", not(debug_assertions)),
+    windows_subsystem = "windows"
+)]
+
 // os macros `tr!`, `trf!` e `k!` valem para os modulos abaixo
 #[macro_use]
 mod i18n;

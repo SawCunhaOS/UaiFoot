@@ -23,6 +23,12 @@ cargo deny check        # install: cargo install cargo-deny --version 0.22.2 --l
 - Build: `cargo build --workspace`; run the CLI: `cargo run -p uaifoot-cli` (binary `uaifoot`).
 - Architecture gates only: `cargo test -p uaifoot-cli --test architecture_lints`.
 
+## Branches and releases
+
+- Trunk: `main` is protected (ruleset from `scripts/github-protect.sh`); work on `feat|fix|chore|docs|refactor|test|perf|ci/<lowercase-name>` (checked by `branch-name.yml`) and merge by PR with CI green and @SawCunha's approval. No direct push to `main`.
+- Commit messages follow Conventional Commits: release-please (`.github/workflows/release.yml`) reads them to bump the version and write `CHANGELOG.md`. Never edit the `# x-release-please-version` lines by hand.
+- Merging the release PR tags `vX.Y.Z`, attaches the Windows installer, the `.deb` and the Linux/Windows builds to the GitHub Release and deploys the web game to Pages (both gated by the `release`/`github-pages` environments).
+
 ## Worktrees and build folders
 
 - Subagents run in git worktrees under `.claude/worktrees/agent-<id>` (branch `worktree-agent-<id>`). Each has its own `target/` and `game/target/` (10-15 GB each), so they are never left behind.

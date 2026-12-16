@@ -1,0 +1,23 @@
+# Nome da branch do PR (o ruleset de nome de branch e so do plano Enterprise):
+# check obrigatorio em main via scripts/github-protect.sh.
+name: branch-name
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  branch-name:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          if [[ "$BRANCH" =~ ^((feat|fix|chore|docs|refactor|test|perf|ci)/[a-z0-9._-]+|release-please--.+)$ ]]; then
+            echo "ok: $BRANCH"
+          else
+            echo "::error::branch '$BRANCH' fora do padrao: feat|fix|chore|docs|refactor|test|perf|ci/<nome-em-minusculas>"
+            exit 1
+          fi
