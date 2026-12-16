@@ -166,7 +166,7 @@ fn nome(world: &World, id: Option<NameId>, bruto: u32) -> String {
         .map_or_else(|| format!("#{bruto}"), str::to_owned)
 }
 
-pub(super) fn nome_clube(world: &World, c: ClubId) -> String {
+pub(crate) fn nome_clube(world: &World, c: ClubId) -> String {
     nome(world, world.clubes.get(c).ok().map(|x| x.nome), c.0)
 }
 
