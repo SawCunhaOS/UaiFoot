@@ -267,6 +267,8 @@ Cada frente é um agente em worktree próprio, com a skill `game-loop`, rodando 
 
 - **UJ-3 sensível à seed (pós 20.1):** com a seed 42 a temporada fecha sem demissão; com a 7, depois da demissão chegam só 2 propostas (o PRD pede 3 a 5). O teste passou a usar a seed 13 e aceita a demissão no meio do avanço. Falta conferir se as 2 propostas são um bug do motor (pool de clubes depois da 20.1) e tornar a demissão da UJ-3 determinística (piorar o time de propósito, não só trocar posições).
 
+- **Testes ainda ignorados em `game/src/jornadas.rs`:** a UJ-4 (os botões da frente L existem; falta escrever os cliques de seleção-alvo, convite, convocação e choque de agenda) e renovar contrato de jogador em 2 cliques (falta Renovar na linha do Elenco).
+
 ### Fechamentos
 
 - **15.6:** formato do save congelado no 1.0.0, cadeia de migração a partir dele, pack editado jogável, tela Sobre com versão e `pack_id`, release estável.

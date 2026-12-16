@@ -409,7 +409,7 @@ fn uj3_diretoria_demite_e_chegam_novas_propostas() {
 /// UJ-4 (8.10): seleção-alvo na ficha -> convite -> convocação em data FIFA
 /// -> auxiliar assume o clube no conflito.
 #[test]
-#[ignore = "falta botão: seleção-alvo no assistente e convocação própria na tela Seleção (frente L)"]
+#[ignore = "os botões já existem (frente L); falta escrever os cliques: seleção-alvo, convite, convocação e choque de agenda"]
 fn uj4_convite_da_selecao_e_dupla_funcao() {
     let mut ui = Ui::new();
     ui.new_career(42, "UJ4");
@@ -574,7 +574,7 @@ fn regra_dos_dois_cliques() {
 
 /// Renovar (8.10): hoje fica a 3 cliques (Elenco -> "⋯" -> Renovar).
 #[test]
-#[ignore = "renovar a 3 cliques do Início: falta a renovação na Carreira ou na linha do Elenco (frente L)"]
+#[ignore = "renovar contrato de jogador ainda a 3 cliques do Início: falta Renovar na linha do Elenco"]
 fn regra_dos_dois_cliques_renovar() {
     use uaifoot_core::mercado::PedidoMercado as Pm;
     let mut ui = Ui::new();
