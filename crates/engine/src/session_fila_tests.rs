@@ -435,3 +435,121 @@ fn previa_tatica_ao_vivo_mostra_a_forca_antes_e_depois() -> TestResult {
     assert_eq!(s.content_hash()?, hash, "so ensaia");
     Ok(())
 }
+
+/// Bug 2 (16/12): respondida a lesao, a gaveta travava ate o proximo minuto
+/// ("avance o minuto"), embora a fila so entre na bola parada seguinte.
+#[test]
+fn fila_cabe_depois_da_lesao_respondida() -> TestResult {
+    let (_, mut s, lesionado) = em_lesao()?;
+    ao_vivo(
+        &mut s,
+        ComandoAoVivo::SeguirNoSacrificio { jogador: lesionado },
+    )?;
+    let live = crate::views::match_live::match_live_dto(Some(&s))?.ok_or("sem rodada")?;
+    assert!(live.user_team.ok_or("sem time")?.can_queue);
+    let lado = lado_de(&s)?;
+    let time = &estado(&s)?.times[lado];
+    let sai = time
+        .jogadores
+        .iter()
+        .rfind(|j| j.posicao != Position::Gol && j.id != lesionado)
+        .ok_or("sem titular")?
+        .id;
+    let entra = reserva_para(&s, time, sai)?;
+    ao_vivo(&mut s, ComandoAoVivo::EnfileirarTroca { sai, entra })?;
+    for _ in 0..60 {
+        if fila(&s)?.is_empty() {
+            break;
+        }
+        s.match_step(MatchStepUntil::Minutes(1))?;
+    }
+    assert!(em_campo(&s, entra)?, "a troca da fila entrou");
+    Ok(())
+}
+
+/// Bug 2: com o penalti a cobrar a fila tambem cabe (so a tatica espera).
+#[test]
+fn fila_cabe_com_o_penalti_a_cobrar() -> TestResult {
+    let (mut s, batedor) = em_penalti()?;
+    let lado = lado_de(&s)?;
+    let time = &estado(&s)?.times[lado];
+    let sai = time
+        .jogadores
+        .iter()
+        .rfind(|j| j.posicao != Position::Gol && j.id != batedor)
+        .ok_or("sem titular")?
+        .id;
+    let entra = reserva_para(&s, time, sai)?;
+    ao_vivo(&mut s, ComandoAoVivo::EnfileirarTroca { sai, entra })?;
+    assert_eq!(fila(&s)?, vec![(sai, entra)]);
+    ao_vivo(&mut s, ComandoAoVivo::DesfazerTroca { sai })?;
+    assert!(fila(&s)?.is_empty());
+    Ok(())
+}
+
+/// Bug 3 (16/12): o expulso sumia da lista do time. Ele fica, sem vaga e
+/// marcado como expulso, e nao conta como reserva.
+#[test]
+fn expulso_fica_na_lista_marcado() -> TestResult {
+    let (mut s, sai, _) = rolando()?;
+    let lado = lado_de(&s)?;
+    forcar(&mut s, |e| {
+        e.times[lado].jogadores.retain(|j| j.id != sai);
+        if let Some(a) = e.atuacoes.get_mut(&sai) {
+            a.vermelho = true;
+        }
+    })?;
+    let live = crate::views::match_live::match_live_dto(Some(&s))?.ok_or("sem rodada")?;
+    let time = live.user_team.ok_or("sem time")?;
+    let expulso = time
+        .players
+        .iter()
+        .find(|x| x.player.id == sai.0)
+        .ok_or("o expulso sumiu da lista")?;
+    assert_eq!(expulso.left, Some(crate::dto::LiveLeftDto::SentOff));
+    assert!(expulso.player.slot.is_none());
+    Ok(())
+}
+
+/// Bug 4 (16/12): com um expulso, mudar a formacao ao vivo era recusado. A
+/// formacao nova vale para os 10 que ficaram, sem gastar janela.
+#[test]
+fn expulso_a_formacao_muda_com_dez() -> TestResult {
+    let (mut s, sai, _) = rolando()?;
+    let lado = lado_de(&s)?;
+    forcar(&mut s, |e| {
+        e.times[lado].jogadores.retain(|j| j.id != sai);
+        if let Some(a) = e.atuacoes.get_mut(&sai) {
+            a.vermelho = true;
+        }
+    })?;
+    let live = crate::views::match_live::match_live_dto(Some(&s))?.ok_or("sem rodada")?;
+    let time = live.user_team.ok_or("sem time")?;
+    let nova = time
+        .formations
+        .iter()
+        .find(|f| **f != time.formation_id)
+        .ok_or("uma formacao so")?
+        .clone();
+    let janelas = time.substitutions.windows_used;
+    let comando = dto::comando_no_dia(
+        s.dia_aberto(),
+        crate::dto::LiveCommandDto::Formacao {
+            formation_id: nova.clone(),
+        },
+    )?;
+    s.send(UserCommand::AoVivo(comando))?;
+    let live = crate::views::match_live::match_live_dto(Some(&s))?.ok_or("sem rodada")?;
+    let time = live.user_team.ok_or("sem time")?;
+    assert_eq!(time.formation_id, nova);
+    assert_eq!(time.substitutions.windows_used, janelas);
+    let em_campo: Vec<_> = time
+        .players
+        .iter()
+        .filter(|x| x.player.slot.is_some())
+        .collect();
+    assert_eq!(em_campo.len(), 10);
+    assert!(em_campo.iter().all(|x| x.player.id != sai.0));
+    s.match_step(MatchStepUntil::Minutes(5))?;
+    Ok(())
+}

@@ -435,7 +435,7 @@ fn session_live_match_injury_pauses_and_takes_the_answer() -> TestResult {
             ao_vivo(&mut s, outro),
             Err(crate::EngineError::Core(
                 uaifoot_core::CoreError::AcaoInvalida {
-                    motivo: "avance o minuto antes de nova intervencao"
+                    motivo: "a lesao ja foi respondida: o jogo segue no proximo minuto"
                 }
             ))
         ),
@@ -1298,7 +1298,10 @@ fn session_live_team_view_follows_the_hosts_interventions() -> TestResult {
     );
     let chave = slot.cell.map(|c| (c.col, c.row));
     assert_eq!(celulas(&depois).get(&chave), Some(&entra));
-    assert!(depois.players.iter().all(|p| p.player.id != sai));
+    // quem saiu fica na lista, sem vaga e marcado como substituido
+    assert!(depois.players.iter().any(|p| p.player.id == sai
+        && p.player.slot.is_none()
+        && p.left == Some(dto::LiveLeftDto::SubbedOff)));
 
     // a formacao nova move quem esta em campo
     let nova = depois

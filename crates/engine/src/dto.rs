@@ -1027,6 +1027,18 @@ pub struct LivePlayerDto {
     pub fits: Vec<TacticsSlotDto>,
     /// Em campo: o reserva que o auxiliar poria na vaga dele.
     pub best_reserve: Option<u32>,
+    /// Ja saiu da partida (expulso, lesionado ou substituido): fica na lista,
+    /// sem `slot`, e nao pode ser escolhido para entrar nem para sair.
+    pub left: Option<LiveLeftDto>,
+}
+
+/// Por que o atleta saiu da partida. A frase e montada na UI.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum LiveLeftDto {
+    SentOff,
+    Injured,
+    SubbedOff,
 }
 
 /// As trocas e paradas pelas Leis desta partida, agora.
@@ -1109,6 +1121,10 @@ pub struct LiveTeamDto {
     pub sent_off: Option<LiveSentOffDto>,
     /// Os estilos de jogo de agora.
     pub styles: Vec<PlayStyleDto>,
+    /// K1: cabe mexer na fila agora (com a bola rolada, sem lesao a
+    /// responder e fora da disputa); vale mesmo com o penalti ou a lesao ja
+    /// respondida esperando o proximo minuto, quando `can_intervene` e falso.
+    pub can_queue: bool,
 }
 
 /// Por que o avanco parou depois de um passo (`None`: o dia fechou normalmente).

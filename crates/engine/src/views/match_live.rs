@@ -17,12 +17,12 @@ use uaifoot_core::{
 
 use crate::dto::{
     ClubFormSummaryDto, FormOutcomeDto, FormResultDto, GridCellDto, HalfTimeDto, LineupIssueDto,
-    LiveAlertDto, LiveAlertKindDto, LiveIncidentDto, LiveInjuryDto, LiveMatchSummaryDto,
-    LivePenaltyDto, LivePenaltyTakerDto, LivePlayerDto, LiveQueuedSubDto, LiveSentOffDto,
-    LiveSideDto, LiveSubstitutionsDto, LiveSwapBlockDto, LiveTeamDto, MatchEventDto, MatchKitDto,
-    MatchLiveDto, MatchPhaseDto, MatchStatsDto, MatchTeamStatsDto, PreMatchClubDto, PreMatchDto,
-    PreMatchPlayerDto, ReorganizeKindDto, ReorganizeOptionDto, TacticsPlayerDto, TacticsSlotDto,
-    TalkReactionDto, VarCallDto, VarReviewDto, format_date,
+    LiveAlertDto, LiveAlertKindDto, LiveIncidentDto, LiveInjuryDto, LiveLeftDto,
+    LiveMatchSummaryDto, LivePenaltyDto, LivePenaltyTakerDto, LivePlayerDto, LiveQueuedSubDto,
+    LiveSentOffDto, LiveSideDto, LiveSubstitutionsDto, LiveSwapBlockDto, LiveTeamDto,
+    MatchEventDto, MatchKitDto, MatchLiveDto, MatchPhaseDto, MatchStatsDto, MatchTeamStatsDto,
+    PreMatchClubDto, PreMatchDto, PreMatchPlayerDto, ReorganizeKindDto, ReorganizeOptionDto,
+    TacticsPlayerDto, TacticsSlotDto, TalkReactionDto, VarCallDto, VarReviewDto, format_date,
 };
 use crate::views::competitions::nome_clube;
 use crate::views::home::{club_dto, contrato_de_clube};
@@ -558,6 +558,38 @@ fn time_do_usuario(state: &SimState, dia: &DiaAberto) -> Result<Option<LiveTeamD
             playing_hurt: j.no_sacrificio,
             fits: Vec::new(),
             best_reserve: melhor(j.posicao),
+            left: None,
+        });
+    }
+    // quem ja saiu (expulso, lesionado, substituido) continua na lista do
+    // time: o expulso nao pode sumir da tela
+    let presentes: BTreeSet<PlayerId> = time
+        .jogadores
+        .iter()
+        .map(|j| j.id)
+        .chain(time.fora.iter().map(|f| f.0.id))
+        .collect();
+    for a in estado.atuacoes.values() {
+        if a.clube != time.clube || presentes.contains(&a.jogador) {
+            continue;
+        }
+        let left = if a.vermelho {
+            LiveLeftDto::SentOff
+        } else if a.lesao_dias > 0 {
+            LiveLeftDto::Injured
+        } else {
+            LiveLeftDto::SubbedOff
+        };
+        players.push(LivePlayerDto {
+            player: base(a.jogador, None)?,
+            strength: a.forca,
+            goals: a.gols,
+            yellow_cards: a.amarelos,
+            in_treatment: false,
+            playing_hurt: false,
+            fits: Vec::new(),
+            best_reserve: None,
+            left: Some(left),
         });
     }
     let em_campo: BTreeSet<Position> = time.jogadores.iter().map(|j| j.posicao).collect();
@@ -584,6 +616,7 @@ fn time_do_usuario(state: &SimState, dia: &DiaAberto) -> Result<Option<LiveTeamD
                 playing_hurt: false,
                 fits,
                 best_reserve: None,
+                left: None,
             },
         ));
     }
@@ -682,6 +715,12 @@ fn time_do_usuario(state: &SimState, dia: &DiaAberto) -> Result<Option<LiveTeamD
             .map(|batedor| penalti(world, estado, lado, batedor)),
         sent_off: expulsao(world, state.opcoes_fixas.seed, jogo, estado, lado),
         styles: escalacao.map_or_else(Vec::new, |e| e.styles.iter().map(|&s| s.into()).collect()),
+        can_queue: dia.passos > 0
+            && usuario.pendente.is_none()
+            && !matches!(
+                estado.fase,
+                MatchPhase::PenaltyShootout | MatchPhase::Encerrada
+            ),
     }))
 }
 

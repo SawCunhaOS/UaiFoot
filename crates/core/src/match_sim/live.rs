@@ -309,14 +309,17 @@ impl DiaAberto {
             ..
         }) = base.jogo_do_usuario()
         {
+            let mut ensaiado = false;
             if let Some(usuario) = estado.usuario.as_mut() {
                 if let Some((jogador, _)) = usuario.pendente.take() {
                     usuario.decisoes.insert(jogador, None);
                 }
                 penalti_decidido = usuario.penalti.take();
+                ensaiado = penalti_decidido.is_some() || !usuario.decisoes.is_empty();
             }
-            // com o penalti ensaiado, a fila espera: trocar agora mudaria o lance
-            if penalti_decidido.is_none() {
+            // com o penalti ou a lesao ensaiados, a fila espera: trocar agora
+            // mudaria o lance ja visto; entra na bola parada seguinte
+            if !ensaiado {
                 aplicar_fila(world, seed, estado, eventos);
             }
         }
@@ -425,14 +428,20 @@ impl DiaAberto {
             .ok_or(recusa("sem lado do usuario"))?;
         let lado = usuario.lado;
         // K2: com o penalti a cobrar so cabe escolher quem bate
-        if usuario.penalti.is_some() {
+        // a fila so entra na bola parada seguinte, entao cabe mexer nela
+        // mesmo com um lance ensaiado (penalti ou lesao ja respondida)
+        let na_fila = matches!(
+            comando,
+            ComandoAoVivo::EnfileirarTroca { .. } | ComandoAoVivo::DesfazerTroca { .. }
+        );
+        if usuario.penalti.is_some() && !na_fila {
             let ComandoAoVivo::Batedor { jogador } = *comando else {
                 return Err(recusa("ha um penalti a cobrar: escolha quem bate"));
             };
             escolher_batedor_do_lance(estado, inscritos, lado, jogador)?;
             return Ok(novo);
         }
-        if usuario.pendente.is_some() || !usuario.decisoes.is_empty() {
+        if usuario.pendente.is_some() || (!usuario.decisoes.is_empty() && !na_fila) {
             responder(world, seed, estado, comando)?;
             return Ok(novo);
         }
@@ -804,7 +813,9 @@ fn responder(
 ) -> Result<(), CoreError> {
     let usuario = estado.usuario.as_mut();
     let Some((usuario, (lesionado, _))) = usuario.and_then(|u| u.pendente.map(|p| (u, p))) else {
-        return Err(recusa("avance o minuto antes de nova intervencao"));
+        return Err(recusa(
+            "a lesao ja foi respondida: o jogo segue no proximo minuto",
+        ));
     };
     let lado = usuario.lado;
     if let ComandoAoVivo::Substituir { sai, entra } = *comando {
