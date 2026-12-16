@@ -727,11 +727,16 @@ pub fn renovacao_aberta(world: &World, coach: CoachId) -> bool {
 /// tecnico (as [`super::candidatura::vagas_abertas`] de clube) ou com o
 /// tecnico ameacado: diretoria abaixo do `limiar_alerta` da confianca, ou ja
 /// em alerta ou ultimato (`career/confidence.rs`). Os demais clubes so fazem
-/// convite.
+/// convite. A vaga so conta enquanto a IA espera para preenche-la (o maior
+/// entre `candidatura.espera_dias` e `ia.espera_proposta_dias`, como em
+/// `ai_coaches::preencher_vagas`): depois disso, ela a preenche no dia.
 pub fn clubes_com_vaga_real(world: &World) -> BTreeSet<ClubId> {
-    let limiar = world
-        .regras_carreira()
-        .map_or(0, |r| r.confianca.limiar_alerta);
+    let Ok(regras) = world.regras_carreira() else {
+        return BTreeSet::new();
+    };
+    let limiar = regras.confianca.limiar_alerta;
+    let espera =
+        i32::from(regras.candidatura.espera_dias).max(i32::from(regras.ia.espera_proposta_dias));
     let ameacados = world
         .contratos
         .iter()
@@ -748,6 +753,7 @@ pub fn clubes_com_vaga_real(world: &World) -> BTreeSet<ClubId> {
     super::candidatura::vagas_abertas(world)
         .into_iter()
         .filter(|v| matches!(v.cargo, EmployerKind::Clube(_)))
+        .filter(|v| v.desde.add_days(espera).is_ok_and(|d| world.data < d))
         .map(|v| v.clube)
         .chain(ameacados)
         .collect()
