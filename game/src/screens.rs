@@ -1795,7 +1795,10 @@ fn new_game(p: P, g: &Game, f: &Fonts) {
                 button(p, f, Kind::Ghost, tr!("Voltar"), back, esc);
                 let enter = Some((KeyCode::Enter, tr!("Enter")));
                 if w.step < 3 {
-                    let next = trf!("Próximo: {}", &wiz_steps()[usize::from(w.step) + 1][3..]);
+                    // tira o "N. " do passo; uma traducao sem ele sai inteira
+                    let step = wiz_steps()[usize::from(w.step) + 1];
+                    let step = step.split_once(". ").map_or(step, |(_, t)| t);
+                    let next = trf!("Próximo: {}", step);
                     button(
                         p,
                         f,
