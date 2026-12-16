@@ -94,6 +94,7 @@ Prioridade: **P1** bloqueia uma jornada do PRD, **P2** falta em relação ao pro
 
 | Pri | Item | Ref. |
 |---|---|---|
+| P1 | **Iniciar partida com escalação inválida** (pedido de 16/12/2026): o botão de iniciar a partida não pode começar o jogo com escalação inválida (ex.: sem goleiro, jogador lesionado ou suspenso, menos de 11, estrangeiros acima do limite). Barrar antes: o botão fica desabilitado com o motivo à vista e um atalho para corrigir na Tática. No motor, a view do pré-jogo expõe se a escalação vale e por quê (a mesma regra que o comando usa), para a UI não duplicar a validação | FR-16 |
 | P2 | Auxiliar na Tática e no pré-jogo pesa só posição e condição (a view não traz a força do reserva) | FR-16 |
 | P3 | Número do reserva rival no campo, gol contra no campo e mudança tática da IA ao vivo | FR-64 |
 | P3 | **(auditoria)** Linha tracejada do passe no campo 2D (o resto da 20.5 está coberto pelo FR-64) | story 20.5 |
