@@ -1,6 +1,6 @@
 # UaiFoot — O que falta fazer
 
-Atualizado em 15/12/2026. Este arquivo compara o estado atual com os PRDs, os SPINEs (AD-1..AD-29) e o protótipo `Docs/prototipo-final-uaifoot.html`.
+Atualizado em 16/12/2026. Este arquivo compara o estado atual com os PRDs, os SPINEs (AD-1..AD-29) e o protótipo `Docs/prototipo-final-uaifoot.html`.
 
 > **Auditoria de 15/12/2026** (`Docs/auditoria-2026-12-15.md`): cada story e cada FR conferidos no código, com `arquivo:linha`. Das 156 stories, 108 estão feitas, 23 parciais, 16 não feitas e 9 em andamento. O `sprint-status.yaml` foi corrigido pela auditoria: parcial e em andamento viram `in-progress`. Os itens novos que ela achou estão marcados com **(auditoria)** abaixo.
 
@@ -305,13 +305,98 @@ Entra tudo da seção 5.2 que não mexe em UI/UX: as fases 0, 0b e 0c, os itens 
 | Frente | Escopo | Mexe em |
 |---|---|---|
 | **S. Saves e testes confiáveis** (sozinha, primeiro) | **Fase 0:** autosave do avanço avisando quando falha, `.bak` só com save que decodifica, `sync_all` antes do `rename`, `abort` no IndexedDB, fatia por byte do assistente, lints `deny` no `game/`. **Fase 0b:** `opt-level` nos perfis de teste, nome de técnico único e limpeza de `/tmp/uaifoot-testes-*`, `--locked`, `#[ignore]` no limite de 3 s e na sonda | `engine/storage`, `game/src/career.rs`, `game/src/web.rs`, `Cargo.toml` e `game/Cargo.toml` |
-| **T. Desempenho do motor** | **Fase 0c** completa, até o `uaifoot bench --pack brasfoot-bra.uaipack --check-budgets` passar. Também: os 13 laços que percorrem todos os jogos todo dia (indexar por data), a agenda recalculada todo dia, `uaifoot-engine/parallel` no desktop com a pool limitada a 4 threads, e `home_view` e o resumo do dia uma vez por redesenho. Os dourados de determinismo não podem mudar | `core/career`, `core/mercado`, `engine/session`, `engine/views`, `save/format` |
+| **T. Desempenho do motor** | **Fase 0c** completa, até o `uaifoot bench --pack brasfoot-bra.uaipack --check-budgets` passar. Também: os 13 laços que percorrem todos os jogos todo dia (indexar por data), a agenda recalculada todo dia, `uaifoot-engine/parallel` no desktop com a pool com 75% das threads disponíveis (decisão de 16/12/2026: 18 de 24), e `home_view` e o resumo do dia uma vez por redesenho. Os dourados de determinismo não podem mudar | `core/career`, `core/mercado`, `engine/session`, `engine/views`, `save/format` |
 | **U. Testes do motor** | os 114 `assert!(x.is_err())` trocados por `matches!` com o motivo (primeiro mercado, gestão e carreira); proptest em `uaifoot-rules`, no livro-caixa (`core/src/gestao/financas.rs`) e em `leilao::proximo_lance`, com `checked_*`; `gates.sh` testando o `core` sem a feature `parallel` | testes de `crates/`, `scripts/gates.sh` |
 | **V. Robustez e memória** | as views devolvem o erro em vez de `.ok()` (o `career.rs` propaga; mostrar na tela fica para a seção 5); um formatador de dinheiro só, com a saída igual; dividir `apply` e `act` sem mudar o comportamento; no wasm, packs e saves sem cópias inteiras a cada leitura; nomes guardados uma vez só; `strip = false` no release | `engine`, `game/src/career.rs`, `game/src/web.rs`, `game/Cargo.toml` |
 
 **Ordem:** a S sozinha primeiro, porque os perfis de teste aceleram as outras e ela mexe nos mesmos arquivos que a V. Depois a T, a U e a V em paralelo, criadas da branch já com a S. A junção vai na ordem U → V → T, porque a T é a maior e a que precisa conferir o determinismo. Se "nomes guardados uma vez só" mudar o formato do save, o `FORMAT_VERSION` sobe na junção da V.
 
 **Fica fora (é UI/UX):** cancelar a importação do Brasfoot, mostrar o erro das views na tela, e dividir o `screens.rs`.
+
+#### Frente T em detalhe: desempenho e threads (plano de 16/12/2026)
+
+As frentes S, V e U já entraram (`80cac56`, `f5d38a0`, `3ddcef0`). Falta a T. Os números vêm de `Docs/revisao-rust-desempenho-2026-12-16.md` e de uma medição nova, feita em 16/12/2026 com o pack bra e o binário de release da manhã.
+
+> **Decisão de 16/12/2026: o motor usa sempre 75% das threads disponíveis** (arredondado para baixo, mínimo 1): 18 num processador de 24 threads, 6 em 8, 3 em 4, 1 em 2. Vale para o jogo desktop e para o padrão da CLI (`sim`, `bench`, `calibrate`) quando não se passa `--threads`. O resto fica para o Bevy e para o sistema. No wasm continua 1 (AD-10).
+
+**Resposta curta sobre threads:** o core já roda em paralelo (AD-10: `par_map_sorted` em `core/src/parallel.rs`, usado nas partidas do dia, nas etapas do ciclo, no minuto ao vivo e na IA do mercado). Só o `game/` não liga a feature. Mais threads, porém, não resolvem: de 1 para 24 threads a temporada só cai 10%, porque ~89% do tempo é serial. O ganho vem primeiro de tirar as varreduras quadráticas e as cópias, e só depois de ligar as threads no desktop.
+
+| Pack bra, `uaifoot bench` | 1 thread | 4 threads | 24 threads | Teto NFR-1 (desktop) |
+|---|---|---|---|---|
+| Dia cheio | 261 ms | 171 ms | 156 ms | 100 ms |
+| Temporada | 50,7 s | 44,3 s | 45,6 s | 30 s |
+| RSS | 260 MiB | 361 MiB | 495 MiB | 1 GiB |
+
+`perf` da temporada com 1 thread: ~28% em `btree::Iter<MatchId, Fixture>` (o `jogos_do_clube` do carrossel), ~25% em `malloc`/`free`/`memmove` (clone e drop do `World` e dos `Vec<PlayerMatchRating>`, `Vec<TraitId>` e `String` dentro dele), e o resto espalhado (`exigencia` 4,6%, `forca_efetiva_posicao` 2,7%, `Treinos` 1,9%, ordenação dos comandos 1,7%).
+
+**Regras para todos os passos:**
+
+- Os dourados de determinismo **não mudam**. `tests/determinism.rs` (1 × N threads) e os golden saves ficam verdes em todo commit; se um passo mudar o hash, ele está errado.
+- Nada de `rayon` direto, `Mutex` ou `HashMap` no core (AD-1, AD-10, lints de arquitetura). Paralelismo só por `par_map_sorted`, com a entrada em ordem de ID e o RNG vindo do `SeedTree` de cada entidade.
+- Um commit por passo, com o antes e o depois do `uaifoot bench --pack ~/Downloads/Brasfoot/uaipacks/brasfoot-bra.uaipack --threads 1` na mensagem (3 rodadas; o ruído é de ~10%).
+- `./scripts/gates.sh` verde ao fim de cada passo.
+
+**Passos, em ordem:**
+
+| # | O quê | Onde | Como | Ganho esperado | Risco |
+|---|---|---|---|---|---|
+| **T0** | Pré-requisitos e linha de base | toolchain; `Docs/revisao-rust-desempenho-2026-12-16.md` | O `rustc` do PATH é o 1.93.1 do sistema e não o 1.100.1 do `rust-toolchain.toml` (o `cargo build` falha): usar o `rustup` antes de tudo. Registrar a linha de base com 1 e 4 threads e um `perf record -g` com `RUSTFLAGS=-Cforce-frame-pointers=yes`, para o call graph sair inteiro (sem isso as cópias aparecem sem quem as chamou) | — | — |
+| **T1** | Carrossel de técnicos: uma passada por dia, não uma por clube | `core/src/career/confidence.rs:34` (`jogos_do_clube`), `career/ai_coaches.rs:46-66`, `confidence.rs:286` (contrato do usuário) | Antes do laço de clubes, uma passada única por `world.partidas` que agrupe os jogos encerrados por clube (`BTreeMap<ClubId, Vec<Jogo>>`, já na ordem `(data, MatchId)` que o código usa hoje). `confianca_do_contrato` recebe a fatia do clube em vez de varrer. Na mesma mudança, o contrato vigente por clube vem de um mapa montado uma vez, e não de uma varredura de `world.contratos` por clube (`ai_coaches.rs:54-57`) | −25 a −30% da temporada | baixo |
+| **T2** | `regras_do_clube` calculado uma vez por dia | `core/src/mercado/ofertas.rs:114`, chamado por `janela_do_clube` | Montar `BTreeMap<ClubId, RegrasMercado>` uma vez no começo do `MercadoDia` e passar adiante; a função atual vira a que monta o mapa | pouco no bra; −31% no pack full | baixo |
+| **T3** | Os jogos de hoje como dado do dia | `partidas_do_dia` (`calendar.rs:514`), `living_world/recovery.rs:126`, `mercado/sistema.rs:677`, `gestao/financas.rs:720`, `gestao/estadio.rs:730`, `mercado/ofertas.rs:338` (`barrado_na_competicao`), `mercado/satisfacao.rs:117` (`minutos`) | `partidas_do_dia` vira a única varredura do dia, e os sistemas que filtram "hoje" usam o resultado. `minutos` e `barrado_na_competicao` contam todos os jogadores numa passada só. Um índice `Date → Vec<MatchId>` no `World` só se o perf ainda mostrar a varredura depois disso (precisa ficar coerente em todo `Command` que mexe em `partidas`, com proptest comparando índice e varredura) | −5 a −10% | baixo (médio se precisar do índice) |
+| **T4** | Notas sem cópia | `core/src/competitions/calendar.rs:507` (`notas`), `:501` (`regras`), `core/src/apply.rs:311` | `notas: Arc<[PlayerMatchRating]>` (serde com a feature `rc`); o postcard serializa igual ao `Vec`, então o formato do save e o `content_hash` não mudam. `regras: String` por jogo vira o id do conjunto, se o formato deixar (senão fica para a próxima subida de `FORMAT_VERSION`) | ~−8% | baixo |
+| **T5** | Tabela ao vivo sem clonar o `SimState` | `engine/src/views/competitions.rs:599` | Clonar só o registro da liga e calcular a tabela sobre ele | 29 → < 1 ms por minuto ao vivo | baixo |
+| **T6** | `save()` serializa uma vez só | `engine/src/session.rs:532`, `save/src/format.rs:50,64` | `encode` recebe `&SimState`; o hash sai do mesmo `raw` que é gravado. Mesmos bytes, mesmo formato | 105 → ~40 ms por autosave | baixo |
+| **T7** | **Threads no jogo desktop** | `game/Cargo.toml`, `game/src/main.rs` | `uaifoot-engine` com `features = ["parallel"]` e `rayon` só em `[target.'cfg(not(target_arch = "wasm32"))'.dependencies]`. No `main` nativo, `rayon::ThreadPoolBuilder::new().num_threads(threads_do_motor()).build_global()` antes do `App`, com **75% das threads disponíveis** (decisão acima): `max(1, available_parallelism() * 3 / 4)`. A conta mora num lugar só, por exemplo `uaifoot_engine::threads_do_motor()` (o `std::thread` é proibido só no core; no wasm `available_parallelism` falha e dá 1), e a CLI usa a mesma função no lugar do `None => 0` (`cmd_sim.rs:367`, `cmd_bench.rs:150`, `cmd_calibrate.rs:125`). O wasm fica igual. Conferir que o `cargo build --target wasm32` do `game/` não puxa o `rayon` | −45% no dia cheio; ~−17% na temporada; +~190 MiB de RSS com 18 threads (pack bra) | baixo |
+| **T8** | Medir de novo e decidir o clone diário do `World` | `engine/src/session.rs:201,354,411` (`ponytail:` do dia atômico) | Bench com 1 e 4 threads e perf. **Se o clone + drop ainda passar de ~20% do dia**, trocar o clone inteiro: o caminho preferido é pôr em `Arc` os campos grandes que o dia comum só lê (ex.: o histórico de partidas encerradas da temporada), clonando só o que muda. Desfazer por comando ou estruturas persistentes (dependência nova) só com outra medida que justifique | até −30% do dia | médio |
+| **T9** | Mais paralelismo dentro dos sistemas, **só se** o bench ainda falhar depois de T8 | `gestao/treino.rs` (`Treinos`), `living_world/recovery.rs` (`DailyRecovery`), `mercado::ia::dia` (9,9% no bra), o laço do carrossel depois de T1 | Trocar o laço por clube por `par_map_sorted` sobre os clubes em ordem de ID, devolvendo os comandos de cada um; o `apply` continua serial (é ele que garante o determinismo e é o limite natural do ganho). Ordenação dos comandos (~2–6%): se as `OrderKey` forem únicas, `sort_unstable_by_key`; se não, fica como está | depende de T8 | baixo |
+| **T10** | A UI não espera a simulação (NFR-1), **só se** o p95 do dia com o pack bra ainda passar de ~33 ms (2 quadros) no desktop | `game/src/career.rs:1501` (`advance_day`), `main.rs:2061` (avanço por quadro) | No nativo, o avanço roda numa thread do host (`std::thread` + canal, ou `AsyncComputeTaskPool`) com "Simulando…" na tela; exige `GameSession: Send`. No wasm continua um dia por quadro (AD-10), e o ganho de lá vem de T1 a T6 | quadro sem travar | médio |
+
+**Pronto quando:**
+
+- `uaifoot bench --pack brasfoot-bra.uaipack --check-budgets` (padrão de 75% das threads; 18 nesta máquina) passa **em 3 rodadas seguidas** (dia cheio ≤ 100 ms, temporada ≤ 30 s, RSS ≤ 1 GiB);
+- `uaifoot bench --pack brasfoot-bra.uaipack --wasm --check-budgets` continua passando (500 ms, 120 s, 512 MiB);
+- os dourados de determinismo e os golden saves estão iguais aos de antes da frente, e o `gates.sh` está verde;
+- a tabela de números do topo desta subseção é refeita com o resultado e copiada para a revisão de desempenho.
+
+**Fica fora:** threads no wasm (AD-10; precisaria de COOP/COEP, que o GitHub Pages não dá sem `coi-serviceworker`), `apply` em paralelo, `opt-level = "s"` (ver a seção 5.2) e o pack full jogável (depende de T1 a T3, mas a meta dele fica para a seção 7).
+
+**Como rodar:** T1 a T6 e T8/T9 mexem no core e na engine, então vão em sequência numa worktree. A T7 só mexe no `game/` e pode ir em paralelo numa segunda worktree, criada da mesma base. A junção é T7 → resto; se o T4 ou o T8 mudarem o formato, o `FORMAT_VERSION` sobe uma vez na junção.
+
+#### Validação da worktree da frente T (16/12/2026)
+
+A worktree `.claude/worktrees/agent-aec6250b12a4dad41` (branch `worktree-agent-aec6250b12a4dad41`, 7 commits sobre `3ddcef0`, sem nada pendente) foi conferida contra o plano acima. `./scripts/gates.sh` passa com o toolchain 1.100.1: fmt, clippy, 783 testes, 362 no core sem `parallel` e 40 no `game`. **Ainda não foi juntada.**
+
+| Pack bra, `uaifoot bench` | `feat/ui-bevy` | worktree, 1 thread | worktree, 4 threads | worktree, 18 threads | Teto |
+|---|---|---|---|---|---|
+| Dia cheio | 261 ms (1 thr.) / 171 ms (4 thr.) | 181–185 ms | 96–111 ms | 81–103 ms | 100 ms |
+| Temporada | 50,7 s / 44,3 s | 16,6–16,8 s | 13,9 s | 13,3–14,4 s | 30 s |
+| RSS | 260 / 361 MiB | 189 MiB | 253–262 MiB | 443–462 MiB | 1 GiB |
+| `--check-budgets` | falha | — | falha por 11 ms em 1 de 3 rodadas | o dia cheio passa do teto em 1 de 3 rodadas | |
+| `--wasm --check-budgets` | passa | passa (272 ms, 18,5 s) | | | 500 ms, 120 s |
+
+| Passo | Commit | Situação |
+|---|---|---|
+| T1 | `c8b799a` | feito; mesma ordem dos jogos de antes |
+| T2 | `a38121f` | feito, mesma semântica. **Ajustar:** em `mercado/ia.rs` o `JanelasDoDia::new` roda dentro de `intencao`, uma vez por clube; montar uma vez antes do `par_map_sorted` (`ia.rs:245`) e passar adiante |
+| T3 | — | **falta** |
+| T4 | — | dispensado: o T8 tirou o clone diário |
+| T5 | `e02aa9a` | feito |
+| T6 | `1c1f089` | feito, com teste que compara os bytes com `SaveFile::new` + `encode` (save no fim da 2ª temporada: 194 → 124 ms) |
+| T7 | `e496ce8` | feito com `min(núcleos, 4)`. **Ajustar:** trocar pelos 75% da decisão acima e levar a mesma conta à CLI |
+| T8 | `9a25493` | feito: o dia roda no próprio mundo e, em erro, volta pela base ou pelo replay do log. **Tem problemas, abaixo** |
+| extra | `6ddf335` | `home_view`, bloqueios e resumo do dia uma vez por redesenho (item da fase 2 da seção 5.2) |
+| T9, T10 | — | não feitos |
+
+**Corrigir antes de juntar (`9a25493`, `engine/src/session.rs`):**
+
+1. **Importante: erro do usuário pode congelar o jogo.** O `DefinirEscalacao` do pré-jogo (`session.rs:203`) também passa por `no_lugar`; uma escalação recusada pelo `apply` ou que "não começa" desfaz pelo replay do log inteiro desde o último save. O `autosave_dias` aceita até 65535 (só o 0 é recusado), então podem ser semanas ou meses de jogo a ~150 ms por dia. **Correção:** nesse caminho, que é uma ação rara do usuário, manter o clone do mundo (~30 ms); só `advance` e o fim do dia ao vivo ficam sem cópia.
+2. **Se o replay também falhar, o estado fica pela metade.** O erro devolvido é o do replay, o que contradiz o "em caso de erro o estado não muda" de `advance`. Antes não acontecia.
+3. **Nenhum teste cobre o desfazer.** `no_lugar` e `reaplicar` não aparecem em teste. Falta um com o log já com entradas que provoque um erro de escalação no pré-jogo e confira que o `content_hash` não mudou.
+
+**Menor:** `Career::lembrar` (`game/src/career.rs`) calcula o valor com o `Mutex` travado; hoje é seguro (nada lá dentro chama outro método com cache), mas uma chamada aninhada no futuro travaria o jogo.
+
+**Para o dia cheio passar com folga** (perf da worktree, temporada com 1 thread): `memmove` 16,6% (hipótese: a ordenação de `(OrderKey, Command)` move o enum `Command` inteiro a cada troca; confirmar com frame pointers), `forca_efetiva_posicao`, `MercadoDia` e `apply_stage_batch` com ~4,6% cada, `exigencia` 4,4%, `Treinos` 3,7%, ordenação dos comandos 3,7%. Candidatos: T3, a ordenação mais barata (ordenar índices, ou `Box` nas variantes grandes do `Command`) e o T9 no `MercadoDia` e no `Treinos`.
 
 ### Fechamentos
 
@@ -381,7 +466,7 @@ Feita em 16/12/2026. Relatórios: `Docs/revisao-ui-ux-2026-12-16.md`, `Docs/revi
 | **0c. Desempenho do motor** (sem mudar o formato do save; medido em 16/12/2026 com o pack bra: dia cheio 186–281 ms, temporada 45–54 s, **reprova os tetos do NFR-1 no desktop**; pack full: ~5,2 s por dia, não fecha uma temporada) | em ordem: (1) o carrossel de técnicos da IA varre todos os jogos para cada clube todo dia, 31% da temporada (`jogos_do_clube`, `core/src/career/confidence.rs:34`): indexar os jogos por clube; (2) `regras_do_clube` (`crates/core/src/mercado/ofertas.rs:114`) varre todas as competições e compara strings a cada chamada, 31% no pack full: calcular uma vez por dia; (3) clone diário do `World` (`crates/engine/src/session.rs:354`), 30,6%: as `notas` são só ~5% disso, então o `Arc<[PlayerMatchRating]>` rende ~8%, e o resto do clone precisa de outra saída; (4) tabela ao vivo clona só o registro da liga, não o `SimState` (`engine/src/views/competitions.rs:599`; 29 ms por minuto com o pack bra); (5) `save()` calcula o hash sobre os mesmos bytes que grava (`session.rs:532`, `save/src/format.rs:50,64`; 105–141 ms no nativo, 222–256 ms no wasm). **Pronto quando** `uaifoot bench --pack brasfoot-bra.uaipack --check-budgets` passar |
 | **0d. Imagens sob demanda** (princípio de memória) | hoje `Career::pack_pngs` (`game/src/career.rs:735`), chamado por `load_pngs` (`game/src/main.rs:2171`), lê o pack inteiro, desempacota tudo e decodifica o escudo e as 3 camisas de todos os clubes ao abrir o save: com o `brasfoot-full-assets` (367 MB, 8.396 clubes) são dezenas de milhares de imagens na RAM e na GPU. Trocar por: um índice do pack (caminho → posição e tamanho no `.uaipack`) montado uma vez; ler e decodificar só o PNG do clube que aparece na tela, quando aparece; cache pequeno com limite (LRU) e liberação ao trocar de tela ou de save; o escudo pelas cores enquanto o PNG não chega. Medir antes e depois: pico de RAM e tempo de abrir o save com o pack bra e o full com imagens |
 | **1. Defeitos visíveis** | barra lateral fixa e rolável com "Salvar e sair" à vista; "⋯" vazio; contagem e estado vazio da Caixa; `pack_id` vazando no assistente; narração vazando em 1000×620; toast acima do modal e sem cancelar diálogos; rolagem só na área sob o ponteiro |
-| **2. Ritmo do avanço** | um dia por vez com tempo por tipo de dia (0,25 s comum, 0,6 s evento do clube, 1,0 s rodada, 2,5 s parada); ritmo nas Configurações (Lento, Normal, Rápido, Instantâneo); modal com confirmação para sair e resumo dos dias pulados (decisão 3); cartão fixo do "+1 dia" no Início; `uaifoot-engine/parallel` no desktop com a pool limitada a 4 threads (dia cheio 62 → 40 ms; pool padrão sobe a memória para 186 MB); `home_view` e o resumo do dia calculados uma vez por redesenho (`game/src/main.rs:2092`) |
+| **2. Ritmo do avanço** | um dia por vez com tempo por tipo de dia (0,25 s comum, 0,6 s evento do clube, 1,0 s rodada, 2,5 s parada); ritmo nas Configurações (Lento, Normal, Rápido, Instantâneo); modal com confirmação para sair e resumo dos dias pulados (decisão 3); cartão fixo do "+1 dia" no Início; `uaifoot-engine/parallel` no desktop com a pool com 75% das threads disponíveis (decisão de 16/12/2026; ver a frente T na seção 4.2); `home_view` e o resumo do dia calculados uma vez por redesenho (`game/src/main.rs:2092`) |
 | **3. Escala e densidade** | teto da escala (decisão 2), corpo de texto 14, largura máxima de 1440, arranjo largo acima de 1600 (Início em 3 colunas, Elenco com a ficha ao lado); linhas sem quebra no celular; ao vivo jogável em 360×640 |
 | **4. Rolagem e profundidade** | barra de rolagem (`bevy_ui_widgets`) e degradê na borda; cabeçalho de tabela fixo; três níveis de elevação com `BoxShadow`; linhas alternadas e hover; item ativo do menu com barra; próximo jogo como cartão principal no Início; Caixa em cartões |
 | **5. Retorno e cliques** | cursor de mão, estado pressionado, links com cara de link; Renovar com valor e confirmação; cartão "Decisões pendentes" no Início; foco preso nos modais |
