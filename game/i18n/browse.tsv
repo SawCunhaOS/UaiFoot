@@ -1,10 +1,8 @@
 # pt-BR	en	es
 Saves	Saves	Partidas
-{} save(s) em {}	{} save(s) in {}	{} partida(s) en {}
 Buscar técnico, clube ou pack	Search manager, club or pack	Buscar entrenador, club o pack
 Importar	Import	Importar
 Voltar	Back	Volver
-{} Cada save guarda uma cópia .bak do anterior, aberta sozinha se o arquivo principal estragar.	{} Each save keeps a .bak copy of the previous one, opened automatically if the main file breaks.	{} Cada partida guarda una copia .bak de la anterior, abierta sola si el archivo principal se estropea.
 Nenhum save ainda. Comece um novo jogo.	No saves yet. Start a new game.	Ninguna partida aún. Empieza una nueva partida.
 Nenhum save com essa busca.	No save matches this search.	Ninguna partida con esa búsqueda.
 Aberto	Open	Abierta
@@ -100,3 +98,7 @@ GOL	GK	POR
 DEF	DEF	DEF
 MEI	MID	MED
 ATA	FWD	DEL
+Abrir pasta	Open folder	Abrir carpeta
+Não deu para abrir {}: {}	Could not open {}: {}	No se pudo abrir {}: {}
+Pasta: {} · cada save guarda uma cópia .bak do anterior	Folder: {} · each save keeps a .bak copy of the previous one	Carpeta: {} · cada partida guardada conserva una copia .bak de la anterior
+{} save(s)	{} save(s)	{} partida(s)

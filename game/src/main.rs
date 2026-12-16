@@ -220,6 +220,8 @@ pub enum Action {
     Clube(uaifoot_core::PedidoClube),
     /// Pula a comemoracao do gol e o jogo segue.
     SkipGoal,
+    /// Saves (E23): abre a pasta no gerenciador de arquivos (so no desktop).
+    OpenSavesFolder,
     /// Modal do gol (tela 33): "Esperar" fecha o modal e deixa o jogo pausado.
     HoldGoal,
     /// Uma troca da escalacao indicada pelo auxiliar (sai, entra e, no
@@ -1061,6 +1063,7 @@ impl Game {
             | Action::DeleteSave(..)
             | Action::ExportSave(..)
             | Action::ImportSaves
+            | Action::OpenSavesFolder
             | Action::Continue
             | Action::Quit
             | Action::SaveAndExit => self.act_saves(a),
@@ -1424,6 +1427,14 @@ impl Game {
                 Ok(msg) => self.toast = Some((msg, 6.0)),
                 Err(e) => self.fail(e),
             },
+            #[cfg(not(target_arch = "wasm32"))]
+            Action::OpenSavesFolder => {
+                if let Err(e) = career::open_saves_folder() {
+                    self.fail(e);
+                }
+            }
+            #[cfg(target_arch = "wasm32")]
+            Action::OpenSavesFolder => {}
             Action::ImportSaves => match career::import_saves() {
                 Ok(Some((ok, bad))) => self.imported(ok, bad),
                 Ok(None) => {}

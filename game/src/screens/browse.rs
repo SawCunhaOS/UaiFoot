@@ -16,7 +16,7 @@ pub fn saves(p: P, g: &Game, f: &Fonts) {
     p.spawn(spaced(10)).with_children(|p| {
         p.spawn(super::col_node(2)).with_children(|p| {
             title_mono(p, f, tr!("Saves"));
-            label(p, f, trf!("{} save(s) em {}", list.len(), place));
+            label(p, f, trf!("{} save(s)", list.len()));
         });
         p.spawn(row(8)).with_children(|p| {
             super::filter_box(p, g, f, tr!("Buscar técnico, clube ou pack"));
@@ -41,15 +41,29 @@ pub fn saves(p: P, g: &Game, f: &Fonts) {
             }
         });
     });
-    label(
-        p,
-        f,
-        trf!(
-            "{} Cada save guarda uma cópia .bak do anterior, aberta sozinha se o arquivo \
-             principal estragar.",
-            help
-        ),
-    );
+    // E23 (tela 22): a pasta a vista e "Abrir pasta" (no navegador nao ha pasta)
+    p.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            padding: UiRect::axes(px(14), px(10)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(8)),
+            ..super::spaced(12)
+        },
+        BackgroundColor(ui::SURFACE()),
+        BorderColor::all(ui::BORDER()),
+    ))
+    .with_children(|p| {
+        let t = trf!(
+            "Pasta: {} · cada save guarda uma cópia .bak do anterior",
+            place
+        );
+        crate::ui::txt(p, &f.regular, 13.0, ui::MUTED(), t);
+        if cfg!(not(target_arch = "wasm32")) {
+            small_link(p, f, tr!("Abrir pasta"), Action::OpenSavesFolder);
+        }
+    });
+    label(p, f, help);
     sized_card(p, card_node()).with_children(|p| {
         if list.is_empty() {
             label(p, f, tr!("Nenhum save ainda. Comece um novo jogo."));

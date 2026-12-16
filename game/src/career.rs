@@ -533,6 +533,26 @@ pub fn saves_help() -> (String, String) {
     )
 }
 
+/// Abre a pasta dos saves no gerenciador de arquivos do sistema (E23).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn open_saves_folder() -> Res<()> {
+    let dir = data_dir();
+    std::fs::create_dir_all(&dir).map_err(err)?;
+    let opener = if cfg!(target_os = "windows") {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    // spawn, nao output: o gerenciador segue aberto depois que o jogo volta
+    std::process::Command::new(opener)
+        .arg(&dir)
+        .spawn()
+        .map(drop)
+        .map_err(|e| trf!("Não deu para abrir {}: {}", dir.display(), e))
+}
+
 /// Pasta de onde `import_saves` le e para onde `export_save` copia.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn exchange_dir() -> std::path::PathBuf {
