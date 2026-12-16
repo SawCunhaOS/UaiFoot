@@ -70,8 +70,9 @@ pub use entities::{
     Controle, Cores, DesempenhoTemporada, EmployerKind, Ficha, GoalkeeperAttrs, Licenca,
     MAX_HISTORICO_NOTAS, MAX_JANELA_FORMA, MentalAttrs, Nation, NationDef, NationalCooldown,
     NationalVacancy, NivelPassado, PassadoAtleta, PhysicalAttrs, Player, PlayerState, Pretensoes,
-    RankingTecnico, Referee, SeasonRatingStats, Setor, Stadium, TechnicalAttrs, Termos, Uniforme,
-    VacancyReason, VarEfetivo, escalar_arbitro, forca_efetiva_posicao, var_efetivo,
+    RankingTecnico, Referee, SeasonRatingStats, Setor, Stadium, TechnicalAttrs, Termos,
+    TituloTecnico, Uniforme, VacancyReason, VarEfetivo, escalar_arbitro, forca_efetiva_posicao,
+    var_efetivo,
 };
 pub use error::{CoreError, FichaError, RolloverError};
 pub use events::{EventKind, EventPriority, GameEvent, GameEventKind, Lance, LanceComissao};

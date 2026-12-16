@@ -46,6 +46,12 @@ pub enum ComandoCarreira {
     RegistrarConfianca(AmostraConfianca),
     /// K5: grava as metas da temporada (substitui as anteriores).
     DefinirMetas(super::metas::MetasTemporada),
+    /// K6: um titulo da temporada na linha do historico do tecnico.
+    RegistrarTitulo {
+        coach: CoachId,
+        temporada: u16,
+        titulo: crate::TituloTecnico,
+    },
 }
 
 impl ComandoCarreira {
@@ -55,6 +61,7 @@ impl ComandoCarreira {
             Self::DistribuirPontos { coach, .. } => coach.0,
             Self::RegistrarConfianca(a) => a.contrato.0,
             Self::DefinirMetas(m) => m.clube.0,
+            Self::RegistrarTitulo { coach, .. } => coach.0,
             Self::GanharPontos { .. } => 0,
         }
     }
@@ -225,6 +232,20 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoCarreira) -> Result<(),
             h.push(a);
         }
         ComandoCarreira::DefinirMetas(m) => world.patrimonio.carreira.metas = Some(m),
+        ComandoCarreira::RegistrarTitulo {
+            coach,
+            temporada,
+            titulo,
+        } => {
+            let linha = world
+                .tecnicos
+                .get_mut(coach)?
+                .ranking
+                .temporada_mut(temporada);
+            if let Err(i) = linha.conquistas.binary_search(&titulo) {
+                linha.conquistas.insert(i, titulo);
+            }
+        }
     }
     Ok(())
 }

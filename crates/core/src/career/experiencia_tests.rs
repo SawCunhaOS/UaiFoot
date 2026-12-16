@@ -180,3 +180,44 @@ fn atributos_sobem_por_jogos_e_titulos_com_teto() -> TestResult {
     assert!(a.lista().iter().all(|(_, v)| *v == 20));
     Ok(())
 }
+
+#[test]
+fn titulo_do_tecnico_da_ia_guarda_clube_e_competicao() -> TestResult {
+    use crate::competitions::{CompetitionSummary, SeasonSummary};
+    use crate::{CompetitionId, TituloTecnico};
+    let mut w = mundo()?;
+    let comp = CompetitionId(3);
+    let resumo = SeasonSummary {
+        year: w.season,
+        competitions: [(
+            comp,
+            CompetitionSummary {
+                campeao: Some(ClubId(2)),
+                ..Default::default()
+            },
+        )]
+        .into(),
+    };
+    for c in comandos_conquistas(&w, &resumo) {
+        apply(&mut w, c.clone())?;
+        // repetir o comando nao duplica o titulo
+        apply(&mut w, c)?;
+    }
+    let linha = w
+        .tecnicos
+        .get(IA)?
+        .ranking
+        .historico
+        .iter()
+        .find(|d| d.temporada == w.season)
+        .cloned()
+        .ok_or(CoreError::InvalidRange)?;
+    assert_eq!(
+        linha.conquistas,
+        vec![TituloTecnico {
+            competicao: comp,
+            clube: ClubId(2)
+        }]
+    );
+    Ok(())
+}
