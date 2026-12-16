@@ -756,7 +756,10 @@ fn uj4_convite_da_selecao_e_dupla_funcao() {
 #[test]
 fn uj5_fecha_a_temporada_salva_e_continua_pelo_save() {
     let mut ui = Ui::new();
-    ui.new_career(11, "UJ5");
+    // a semente 11 foi demitida no meio da temporada depois que a IA passou a
+    // montar o time contra o adversario (regras de posicao, passo 6); a
+    // jornada e sobre fechar e salvar, nao sobre a paciencia da diretoria
+    ui.new_career(12, "UJ5");
     let id = ui.wait_offers()[0];
     ui.sign(id);
     let mut jogos = 0;
@@ -766,7 +769,11 @@ fn uj5_fecha_a_temporada_salva_e_continua_pelo_save() {
         jogos += 1;
     }
     assert!(jogos >= 10, "{jogos} jogos");
-    assert!(ui.career().season_end().has_season_end);
+    assert!(
+        ui.career().season_end().has_season_end,
+        "tela {:?}",
+        ui.g.screen
+    );
     click!(ui, Action::AfterSeason);
     // salva, exporta e sai para o titulo
     click!(ui, Action::Save);
