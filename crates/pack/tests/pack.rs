@@ -1623,8 +1623,29 @@ fn optional_png_assets_are_validated_and_exposed() -> TestResult {
 
     // Camisa com numero fora de 1..=3 e rejeitada
     let mut bad_kit = sample()?;
-    bad_kit.insert("assets/camisas/atletico-brumavento-4.png".to_owned(), png);
+    bad_kit.insert(
+        "assets/camisas/atletico-brumavento-4.png".to_owned(),
+        png.clone(),
+    );
     assert!(matches!(rejected(&bad_kit)?, PackError::InvalidPath { .. }));
+
+    // Frente BF: a taca e da competicao; sem ela, `None` (o jogo usa o padrao)
+    let comp = files
+        .keys()
+        .find_map(|k| k.strip_prefix("competicoes/")?.strip_suffix(".ron"))
+        .ok_or("pack sem competicao")?
+        .to_owned();
+    let mut com_taca = sample()?;
+    com_taca.insert(format!("assets/trofeus/{comp}.png"), png.clone());
+    let (_, pack) = build(&com_taca)?;
+    assert_eq!(pack.trofeu(&comp), Some(png.as_slice()));
+    assert_eq!(reloaded.trofeu(&comp), None);
+    let mut taca_orfa = sample()?;
+    taca_orfa.insert("assets/trofeus/atletico-brumavento.png".to_owned(), png);
+    assert!(matches!(
+        rejected(&taca_orfa)?,
+        PackError::UnknownReference { .. }
+    ));
     Ok(())
 }
 
