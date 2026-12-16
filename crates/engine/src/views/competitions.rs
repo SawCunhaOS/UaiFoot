@@ -585,27 +585,24 @@ pub fn live_table_view(session: &crate::GameSession) -> Result<Option<LiveTableV
     } else {
         live.user_match.away.club.id
     };
-    let tabela = |s: &SimState| -> Result<Vec<StandingView>, EngineError> {
+    // so a tabela: sem artilharia nem assistencias, que varrem os jogos
+    let (def, _) = fase_de_pontos(state, fase, grupos)?;
+    let seed = state.opcoes_fixas.seed;
+    let tabela = |liga: &Liga| -> Result<Vec<StandingView>, EngineError> {
+        let tabelas = projetar(world, def, &classificar_fase(def, liga, seed, fase)?);
         if !grupos {
-            return Ok(league_table_view(s, fase)?.tabela);
+            return Ok(tabelas.into_iter().flatten().collect());
         }
-        Ok(group_tables_view(s, fase)?
-            .grupos
+        Ok(tabelas
             .into_iter()
             .find(|g| g.iter().any(|r| r.clube.0 == meu))
             .unwrap_or_default())
     };
-    let antes = tabela(state)?;
-    let mut agora = state.clone();
-    let registro = &mut agora
-        .world
-        .ligas
-        .get_mut(&fase)
-        .ok_or(CoreError::NotFound {
-            kind: "Liga",
-            id: fase.competicao.0,
-        })?
-        .registro;
+    let antes = tabela(liga)?;
+    // os placares do momento entram numa copia so do registro da liga, nao
+    // do estado inteiro (era a maior parte do custo por minuto ao vivo)
+    let mut agora = liga.clone();
+    let registro = &mut agora.registro;
     for m in std::iter::once(&live.user_match).chain(&live.parallel_matches) {
         if m.phase == MatchPhaseDto::NotPlayed {
             continue;

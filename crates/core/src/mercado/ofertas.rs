@@ -1,6 +1,8 @@
 //! Stories 11.2 a 11.5: janelas e limites, propostas ao clube, negociação com
 //! o atleta e o empresário, livres, pré-contrato e juniores.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use super::{ContratoJogador, Mercado, novo_contrato, regras, salario_de_mercado};
@@ -109,8 +111,15 @@ fn aberta(r: &RegrasMercado, data: Date) -> bool {
         .any(|&(ini, fim)| ini <= hoje && hoje <= fim)
 }
 
+/// Story 18.3 (AD-20): a competição conta para as regras de mercado dos
+/// clubes que ela lista: nacional e no calendário da temporada.
+fn liga_nacional(world: &World, d: &uaifoot_rules::CompetitionDef) -> bool {
+    !d.continental() && world.calendario.competicoes.contains(&d.id)
+}
+
 /// Story 18.3 (AD-20): as regras de mercado da liga do clube (a primeira
 /// competição nacional do calendário que o tem); sem liga, as do mundo.
+/// Para muitos clubes no mesmo dia, use [`JanelasDoDia`].
 pub fn regras_do_clube(world: &World, clube: ClubId) -> RegrasMercado {
     let Some(origem) = world.clubes.get(clube).ok().and_then(|c| c.origem.as_ref()) else {
         return regras(world);
@@ -119,13 +128,57 @@ pub fn regras_do_clube(world: &World, clube: ClubId) -> RegrasMercado {
         .competicoes
         .iter()
         .map(|(_, c)| &c.def)
-        .find(|d| {
-            !d.continental()
-                && world.calendario.competicoes.contains(&d.id)
-                && d.participantes.iter().any(|p| p == origem.as_str())
-        })
+        .find(|d| liga_nacional(world, d) && d.participantes.iter().any(|p| p == origem.as_str()))
         .and_then(|d| world.regras.get(&d.regras))
         .map_or_else(|| regras(world), |r| r.mercado.clone())
+}
+
+/// [`regras_do_clube`] de todos os clubes, montado uma vez por dia pelos
+/// sistemas que perguntam pela janela de muitos clubes: a busca varre todas
+/// as competições comparando textos (31% do dia com o pack completo).
+pub(crate) struct JanelasDoDia<'w> {
+    world: &'w World,
+    /// Origem -> regras da primeira competição (ordem de `CompetitionId`) que
+    /// a lista; `None` se o id de regras dela não existe (valem as do mundo,
+    /// como em [`regras_do_clube`]).
+    por_origem: BTreeMap<&'w str, Option<&'w RegrasMercado>>,
+    padrao: RegrasMercado,
+}
+
+impl<'w> JanelasDoDia<'w> {
+    pub(crate) fn new(world: &'w World) -> Self {
+        let mut por_origem = BTreeMap::new();
+        for (_, c) in world.competicoes.iter() {
+            if !liga_nacional(world, &c.def) {
+                continue;
+            }
+            let r = world.regras.get(&c.def.regras).map(|r| &r.mercado);
+            for p in &c.def.participantes {
+                por_origem.entry(p.as_str()).or_insert(r);
+            }
+        }
+        Self {
+            world,
+            por_origem,
+            padrao: regras(world),
+        }
+    }
+
+    /// O mesmo que [`regras_do_clube`], sem clonar.
+    fn regras(&self, clube: ClubId) -> &RegrasMercado {
+        self.world
+            .clubes
+            .get(clube)
+            .ok()
+            .and_then(|c| c.origem.as_ref())
+            .and_then(|o| self.por_origem.get(o.as_str()).copied().flatten())
+            .unwrap_or(&self.padrao)
+    }
+
+    /// O mesmo que [`janela_do_clube`].
+    pub(crate) fn aberta(&self, clube: ClubId, data: Date) -> bool {
+        aberta(self.regras(clube), data)
+    }
 }
 
 /// Story 18.3: a janela do país do clube está aberta em `data`?

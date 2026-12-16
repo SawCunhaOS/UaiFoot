@@ -102,6 +102,23 @@ pub struct Career {
     /// Aberto da copia `.bak` porque o principal nao decodificou: a proxima
     /// gravacao nao copia o principal estragado por cima do `.bak` bom.
     from_bak: bool,
+    /// As views que um redesenho pede mais de uma vez; vale so dentro de
+    /// [`Career::redesenho`].
+    memo: std::sync::Mutex<Memo>,
+}
+
+/// Cache de um redesenho: `home_view`, os itens que barram e os resumos do
+/// dia sao calculados uma vez por quadro em vez de uma vez por painel. Fora
+/// do redesenho (`ativo` falso) nada e guardado: o estado pode mudar.
+#[derive(Default)]
+struct Memo {
+    ativo: bool,
+    home: Option<HomeView>,
+    blocking: Option<Vec<InboxItemDto>>,
+    digests: std::collections::BTreeMap<
+        uaifoot_engine::Date,
+        uaifoot_engine::views::home::DayDigestView,
+    >,
 }
 
 /// Onde moram os saves: `$XDG_DATA_HOME/uaifoot`, `~/.local/share/uaifoot` ou `%APPDATA%\uaifoot`.
@@ -393,6 +410,7 @@ pub fn import_files(files: Vec<(String, Vec<u8>)>) -> (Vec<String>, Vec<String>)
                 slot: free_slot(&name),
                 autosave_err: None,
                 from_bak: false,
+                memo: Default::default(),
             };
             c.save().map(|()| c.slot)
         }) {
@@ -686,6 +704,7 @@ impl Career {
             slot: free_slot(coach),
             autosave_err: None,
             from_bak: false,
+            memo: Default::default(),
         })
     }
 
@@ -737,6 +756,7 @@ impl Career {
             slot,
             autosave_err: None,
             from_bak: false,
+            memo: Default::default(),
         };
         for o in opts {
             c.set_option(o.clone())?;
@@ -757,6 +777,7 @@ impl Career {
             slot: slot.to_owned(),
             autosave_err: None,
             from_bak,
+            memo: Default::default(),
         })
     }
 
@@ -844,7 +865,44 @@ impl Career {
     }
 
     pub fn home(&self) -> HomeView {
-        home_view(Some(self.session.sim_state()))
+        self.lembrar(
+            |m| &mut m.home,
+            || home_view(Some(self.session.sim_state())),
+        )
+    }
+
+    /// Roda `f` (o redesenho, que so le a carreira) com as views em cache:
+    /// cada uma e calculada uma vez e o cache e esvaziado no fim.
+    pub fn redesenho<T>(&self, f: impl FnOnce() -> T) -> T {
+        let ativar = |ativo| {
+            if let Ok(mut m) = self.memo.lock() {
+                *m = Memo {
+                    ativo,
+                    ..Memo::default()
+                };
+            }
+        };
+        ativar(true);
+        let out = f();
+        ativar(false);
+        out
+    }
+
+    /// O `campo` do cache no redesenho, calculado na primeira vez; fora dele,
+    /// so `calcular`.
+    fn lembrar<T: Clone>(
+        &self,
+        campo: impl FnOnce(&mut Memo) -> &mut Option<T>,
+        calcular: impl FnOnce() -> T,
+    ) -> T {
+        let Ok(mut m) = self.memo.lock() else {
+            return calcular();
+        };
+        if !m.ativo {
+            drop(m);
+            return calcular();
+        }
+        campo(&mut m).get_or_insert_with(calcular).clone()
     }
 
     pub fn offers(&self) -> OffersView {
@@ -1410,11 +1468,16 @@ impl Career {
 
     /// Itens urgentes que barram o avanco.
     pub fn blocking(&self) -> Vec<InboxItemDto> {
-        inbox_dto(Some(self.session.sim_state()))
-            .items
-            .into_iter()
-            .filter(|i| i.urgent && i.status == InboxStatusDto::Pending)
-            .collect()
+        self.lembrar(
+            |m| &mut m.blocking,
+            || {
+                inbox_dto(Some(self.session.sim_state()))
+                    .items
+                    .into_iter()
+                    .filter(|i| i.urgent && i.status == InboxStatusDto::Pending)
+                    .collect()
+            },
+        )
     }
 
     pub fn respond(&mut self, item_id: u32, opcao_id: u8) -> Res<()> {
@@ -1444,7 +1507,16 @@ impl Career {
         &self,
         day: uaifoot_engine::Date,
     ) -> uaifoot_engine::views::home::DayDigestView {
-        uaifoot_engine::views::home::day_digest_view(self.session.sim_state(), day)
+        let calcular =
+            || uaifoot_engine::views::home::day_digest_view(self.session.sim_state(), day);
+        let Ok(mut m) = self.memo.lock() else {
+            return calcular();
+        };
+        if !m.ativo {
+            drop(m);
+            return calcular();
+        }
+        m.digests.entry(day).or_insert_with(calcular).clone()
     }
 
     pub fn today(&self) -> uaifoot_engine::Date {

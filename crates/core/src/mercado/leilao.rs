@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::ofertas::{
-    TipoOferta, exigencia, janela_do_clube, orcamento, transfer_ban, validar_contratacao,
+    JanelasDoDia, TipoOferta, exigencia, orcamento, transfer_ban, validar_contratacao,
     valor_de_mercado,
 };
 use super::sistema::{cmd, evento, evento_transferencia, forca_media};
@@ -91,15 +91,16 @@ pub(crate) fn dia(world: &World, seed: u64, out: &mut Vec<Command>) {
         return;
     }
     let ia = ia_clubes(world);
+    let janelas = JanelasDoDia::new(world);
     for l in world
         .mercado
         .leiloes
         .iter()
         .filter(|l| l.prazo > world.data)
     {
-        lance_ia(world, seed, l, &ia, out);
+        lance_ia(world, &janelas, seed, l, &ia, out);
     }
-    abrir(world, seed, &ia, out);
+    abrir(world, &janelas, seed, &ia, out);
 }
 
 /// Os clubes da IA com mercado (sem o usuário nem os estrangeiros).
@@ -183,7 +184,14 @@ fn fechar_vencidos(world: &World, out: &mut Vec<Command>) {
 /// Um clube da IA interessado cobre o lance: o atleta está na faixa de força
 /// do elenco, o lance cabe na verba e o salário na folha. Entre os que
 /// querem, dá o lance quem tem mais verba.
-fn lance_ia(world: &World, seed: u64, l: &Leilao, ia: &[ClubId], out: &mut Vec<Command>) {
+fn lance_ia(
+    world: &World,
+    janelas: &JanelasDoDia,
+    seed: u64,
+    l: &Leilao,
+    ia: &[ClubId],
+    out: &mut Vec<Command>,
+) {
     let r = regras(world);
     let Ok(p) = world.jogadores.get(l.jogador) else {
         return;
@@ -207,7 +215,7 @@ fn lance_ia(world: &World, seed: u64, l: &Leilao, ia: &[ClubId], out: &mut Vec<C
         if !quer || c == l.vendedor || l.lider.is_some_and(|(x, _)| x == c) {
             continue;
         }
-        if !janela_do_clube(world, c, world.data) || transfer_ban(world, c) {
+        if !janelas.aberta(c, world.data) || transfer_ban(world, c) {
             continue;
         }
         let Ok(k) = world.clubes.get(c) else { continue };
@@ -239,7 +247,7 @@ fn lance_ia(world: &World, seed: u64, l: &Leilao, ia: &[ClubId], out: &mut Vec<C
 
 /// Com a janela aberta, de vez em quando um clube da IA acima do elenco ideal
 /// leiloa um atleta de até 31 anos que não esteja em outra negociação.
-fn abrir(world: &World, seed: u64, ia: &[ClubId], out: &mut Vec<Command>) {
+fn abrir(world: &World, janelas: &JanelasDoDia, seed: u64, ia: &[ClubId], out: &mut Vec<Command>) {
     let r = regras(world);
     if world.mercado.leiloes.len() >= usize::from(r.leiloes_max) {
         return;
@@ -261,7 +269,7 @@ fn abrir(world: &World, seed: u64, ia: &[ClubId], out: &mut Vec<Command>) {
     let vendedores: Vec<ClubId> = ia
         .iter()
         .copied()
-        .filter(|&c| janela_do_clube(world, c, world.data) && janela_do_clube(world, c, prazo))
+        .filter(|&c| janelas.aberta(c, world.data) && janelas.aberta(c, prazo))
         .filter(|&c| {
             world
                 .clubes
