@@ -4,6 +4,7 @@ use super::*;
 use crate::match_sim::tests::{com_banco, input, world};
 use crate::match_sim::var::Apito;
 use crate::{ClubId, EventKind, MatchInput, SeedTree, SystemTag, step_minute};
+use uaifoot_rules::Posture;
 
 type TestResult = Result<(), CoreError>;
 
@@ -15,6 +16,21 @@ fn jogo(reservas: u32) -> Result<(World, MatchState), CoreError> {
     let mut world = world()?;
     for clube in [CASA, ClubId(1)] {
         com_banco(&mut world, clube, reservas)?;
+    }
+    let state = MatchState::new(&world, &input(&world)?, 1)?;
+    Ok((world, state))
+}
+
+/// Como [`jogo`], com um segundo goleiro no banco do mandante (o titular do
+/// gol e o primeiro, que a escalacao automatica poe no gol).
+fn jogo_com_goleiro_reserva(reservas: u32) -> Result<(World, MatchState), CoreError> {
+    let mut world = world()?;
+    for clube in [CASA, ClubId(1)] {
+        com_banco(&mut world, clube, reservas)?;
+    }
+    if reservas >= 2 {
+        world.jogadores.get_mut(PlayerId(1_001))?.posicoes =
+            [(Position::Gol, uaifoot_rules::Familiarity::Natural)].into();
     }
     let state = MatchState::new(&world, &input(&world)?, 1)?;
     Ok((world, state))
@@ -44,8 +60,9 @@ fn second_yellow_sends_off_without_replacement() -> TestResult {
     state.cartao(&world, 1, 0, alvo, false, &mut eventos)?;
     assert_eq!(state.times[0].total(), 11);
     state.cartao(&world, 1, 0, alvo, false, &mut eventos)?;
+    // depois do vermelho a IA pode recompor o setor com outra troca (3.3.4)
     assert_eq!(
-        tipos(&eventos),
+        tipos(&eventos)[..3],
         [
             EventKind::CartaoAmarelo,
             EventKind::CartaoAmarelo,
@@ -362,7 +379,7 @@ fn the_default_policy_replaces_sacrifices_or_plays_short() -> TestResult {
 #[test]
 fn a_team_without_keeper_brings_the_bench_one_or_improvises() -> TestResult {
     for reservas in [2, 0] {
-        let (world, mut state) = jogo(reservas)?;
+        let (world, mut state) = jogo_com_goleiro_reserva(reservas)?;
         let goleiro = titular(&state, 0);
         let do_banco = state.times[0].banco.first().map(|r| r.id);
         let mut eventos = Vec::new();
@@ -645,7 +662,7 @@ fn the_second_half_windows_replace_tired_players() -> TestResult {
 
 #[test]
 fn the_replacement_matches_the_position() -> TestResult {
-    let (mut world, state) = jogo(3)?;
+    let (mut world, state) = jogo_com_goleiro_reserva(3)?;
     let goleiro_reserva = reserva(&state, 0);
     // o goleiro reserva e o mais forte do banco em qualquer posicao
     world
@@ -712,5 +729,189 @@ fn only_protocol_cards_are_reviewable() -> TestResult {
         let tipo = state.cartao_revisavel(truth, campo);
         assert_eq!(tipo, esperado, "{truth:?} {campo:?}");
     }
+    Ok(())
+}
+
+/// A partida do mundo posicional (matriz do pack mini e titulares naturais
+/// do 4-3-3), com `banco` de reservas no mandante.
+fn jogo_posicional(banco: &[(u32, Position, u8)]) -> Result<(World, MatchState), CoreError> {
+    let mut world = crate::match_sim::tests::mundo_posicional()?;
+    for &(id, pos, passe) in banco {
+        crate::match_sim::tests::novo_jogador(&mut world, CASA, id, pos, passe)?;
+    }
+    let state = MatchState::new(&world, &input(&world)?, 1)?;
+    Ok((world, state))
+}
+
+/// A posicao de `id` em campo no mandante, se esta la.
+fn posicao_de(state: &MatchState, id: u32) -> Option<Position> {
+    state.times[0]
+        .jogadores
+        .iter()
+        .find(|j| j.id == PlayerId(id))
+        .map(|j| j.posicao)
+}
+
+fn entrou(eventos: &[GameEventKind]) -> Option<(PlayerId, PlayerId)> {
+    eventos.iter().find_map(|e| match e {
+        GameEventKind::SubstituicaoFeita { lance, entrou } => Some((lance.jogador, *entrou)),
+        _ => None,
+    })
+}
+
+#[test]
+fn tired_defender_not_replaced_by_keeper() -> TestResult {
+    for (banco, esperado) in [
+        (vec![(900, Position::Gol, 99)], Resposta::Manter),
+        (
+            vec![(900, Position::Gol, 99), (901, Position::Vol, 60)],
+            Resposta::Substituir {
+                sai: PlayerId(1),
+                entra: PlayerId(901),
+            },
+        ),
+    ] {
+        let (mut world, mut state) = jogo_posicional(&banco)?;
+        world.jogadores.get_mut(PlayerId(1))?.estado.condicao = 50;
+        state.fase = MatchPhase::SegundoTempo;
+        state.minuto_do_tempo = 15;
+        assert_eq!(state.decidir(&world, 0, Motivo::Cansaco), esperado);
+    }
+    Ok(())
+}
+
+#[test]
+fn losing_at_60_swaps_holder_for_attacker_and_raises_posture() -> TestResult {
+    let (world, mut state) = jogo_posicional(&[(900, Position::Ca, 60)])?;
+    // dois volantes: um sobra
+    for j in &mut state.times[0].jogadores {
+        if j.id == PlayerId(6) {
+            j.posicao = Position::Vol;
+        }
+    }
+    state.times[1].gols = 1;
+    state.fase = MatchPhase::SegundoTempo;
+    state.minuto_do_tempo = 15;
+    let mut eventos = Vec::new();
+    state.reagir_ao_placar(&world, 1, &mut eventos)?;
+    assert_eq!(state.times[0].tatica.postura, Some(Posture::Ofensiva));
+    let (sai, entra) = entrou(&eventos).ok_or(CoreError::InvalidRange)?;
+    assert!([PlayerId(5), PlayerId(6)].contains(&sai), "{sai:?}");
+    assert_eq!(entra, PlayerId(900));
+    assert_eq!(posicao_de(&state, 900), Some(Position::Ca));
+    Ok(())
+}
+
+#[test]
+fn winning_at_75_closes() -> TestResult {
+    let (world, mut state) = jogo_posicional(&[(900, Position::Vol, 60)])?;
+    state.times[0].gols = 1;
+    state.fase = MatchPhase::SegundoTempo;
+    state.minuto_do_tempo = 30;
+    let mut eventos = Vec::new();
+    state.reagir_ao_placar(&world, 1, &mut eventos)?;
+    assert_eq!(state.times[0].tatica.postura, Some(Posture::Defensiva));
+    let (sai, entra) = entrou(&eventos).ok_or(CoreError::InvalidRange)?;
+    assert!([8, 9, 10].contains(&sai.0), "{sai:?}");
+    assert_eq!(
+        (entra, posicao_de(&state, 900)),
+        (PlayerId(900), Some(Position::Vol))
+    );
+    // aos 85, fecha de vez
+    state.minuto_do_tempo = 40;
+    state.reagir_ao_placar(&world, 1, &mut eventos)?;
+    assert_eq!(state.times[0].tatica.postura, Some(Posture::Retranca));
+    Ok(())
+}
+
+#[test]
+fn red_card_defender_pulls_a_forward_back() -> TestResult {
+    // sem banco: o ponta mais fraco desce para a lateral
+    let (mut world, _) = jogo_posicional(&[])?;
+    world
+        .jogadores
+        .get_mut(PlayerId(9))?
+        .atributos
+        .tecnicos
+        .passe = 30;
+    let mut state = MatchState::new(&world, &input(&world)?, 1)?;
+    let mut eventos = Vec::new();
+    state.cartao(&world, 1, 0, PlayerId(3), true, &mut eventos)?;
+    assert_eq!(state.times[0].total(), 10);
+    assert_eq!(posicao_de(&state, 9), Some(Position::Ld));
+    // com um lateral no banco, ele entra no lugar do ponta que desceu
+    crate::match_sim::tests::novo_jogador(&mut world, CASA, 900, Position::Ld, 60)?;
+    let mut state = MatchState::new(&world, &input(&world)?, 1)?;
+    let mut eventos = Vec::new();
+    state.cartao(&world, 1, 0, PlayerId(3), true, &mut eventos)?;
+    assert_eq!(entrou(&eventos), Some((PlayerId(9), PlayerId(900))));
+    assert_eq!(posicao_de(&state, 900), Some(Position::Ld));
+    assert_eq!(state.times[0].total(), 10);
+    Ok(())
+}
+
+#[test]
+fn keeper_sent_off_brings_reserve_keeper_off_an_attacker() -> TestResult {
+    let (mut world, _) = jogo_posicional(&[(900, Position::Gol, 60)])?;
+    world
+        .jogadores
+        .get_mut(PlayerId(9))?
+        .atributos
+        .tecnicos
+        .passe = 30;
+    let mut state = MatchState::new(&world, &input(&world)?, 1)?;
+    let mut eventos = Vec::new();
+    state.cartao(&world, 1, 0, PlayerId(0), true, &mut eventos)?;
+    assert_eq!(entrou(&eventos), Some((PlayerId(9), PlayerId(900))));
+    assert_eq!(posicao_de(&state, 900), Some(Position::Gol));
+    Ok(())
+}
+
+/// Propriedade (3.5): em 500 partidas com caos maximo e bancos variados,
+/// cada time tem sempre exatamente um goleiro em campo enquanto ha jogo.
+#[test]
+fn never_without_keeper() -> TestResult {
+    let mut world = crate::match_sim::tests::mundo_posicional()?;
+    for clube in [CASA, ClubId(1)] {
+        let base = 900 + clube.0 * 20;
+        let banco = [
+            Position::Gol,
+            Position::Zag,
+            Position::Ld,
+            Position::Vol,
+            Position::Mc,
+            Position::Pe,
+            Position::Ca,
+        ];
+        for (n, &pos) in banco.iter().enumerate() {
+            crate::match_sim::tests::novo_jogador(&mut world, clube, base + n as u32, pos, 55)?;
+        }
+    }
+    let mut entrada = input(&world)?;
+    entrada.caos = 100;
+    let mut expulsoes = 0;
+    for seed in 0..500 {
+        let mut state = MatchState::new(&world, &entrada, seed)?;
+        while state.fase != MatchPhase::Encerrada {
+            let eventos = step_minute(&world, &mut state, seed)?;
+            expulsoes += eventos
+                .iter()
+                .filter(|e| matches!(e, GameEventKind::CartaoVermelho(_)))
+                .count();
+            if state.fase == MatchPhase::Encerrada {
+                break;
+            }
+            for time in &state.times {
+                let goleiros = time
+                    .jogadores
+                    .iter()
+                    .filter(|j| j.posicao == Position::Gol)
+                    .count();
+                assert_eq!(goleiros, 1, "seed {seed}, clube {:?}", time.clube);
+            }
+        }
+    }
+    // a propriedade so vale algo se houve expulsoes no caminho
+    assert!(expulsoes > 0);
     Ok(())
 }

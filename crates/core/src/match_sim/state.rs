@@ -592,10 +592,8 @@ pub(crate) fn em_campo(
             .chain([&goleiro])
             .fold(valor, |v, &f| (u64::from(v) * u64::from(f) / 10_000) as u32)
     };
-    // a mesma perda de familiaridade que a forca ja leva
-    let perda = world
-        .regras_jogadores
-        .perda_familiaridade_bps(p.familiaridade(posicao));
+    // a mesma perda de posicao que a forca ja leva
+    let perda = crate::tactics::posicoes::perda_bps(p, posicao, &world.regras_jogadores);
     let encaixe = u32::from(10_000u16.saturating_sub(perda));
     let atributo = |a| u32::from(p.atributos.get(a)) * encaixe / 100;
     let forca = forca_efetiva_posicao(p, posicao, &world.regras_jogadores);

@@ -108,12 +108,18 @@ pub use national::{
 pub use parallel::par_map_sorted;
 pub use records::{ClubRecords, CompetitionRecords, Placar, RecordsBook};
 pub use rng::{ChaCha8Rng, Rng, Sampling, SeedTree, SystemTag};
+pub use tactics::posicoes::{
+    Classe, Gravidade, MotivoProblema, MotivoSugestao, Problema, Sugestao, Troca, Urgencia, classe,
+    eh_goleiro, melhor_para, perda_bps, sugestoes, sugestoes_ao_vivo, troca_com_remanejamento,
+    validar_escalacao, validar_troca,
+};
 pub use tactics::{
-    AjusteTatico, Escalacao, ForcaTime, GridSlotAssignment, Impedimento, Instrucao, LugarPortavel,
-    Rodizio, SetPieceTakers, TaticaEmJogo, TaticaPortavel, VERSAO_TATICA, aplicar_rodizio,
-    aplicar_tatica_portavel, autoescalar, definir_tatica, elegivel, escalacao_automatica,
-    escalacao_prevista, escalar, escalar_automatico, forca_do_time, impedimento, mover_na_grade,
-    numeracao_prevista, ordem_penaltis, sugestao_rodizio,
+    AjusteTatico, Contra, Escalacao, ForcaTime, GridSlotAssignment, Impedimento, Instrucao,
+    LugarPortavel, Rodizio, SetPieceTakers, TaticaEmJogo, TaticaPortavel, VERSAO_TATICA,
+    aplicar_rodizio, aplicar_tatica_portavel, autoescalar, definir_tatica, elegivel,
+    escalacao_automatica, escalacao_prevista, escalar, escalar_automatico,
+    escalar_automatico_contra, escalar_contra, escolher_formacao_ia, forca_do_time, impedimento,
+    mover_na_grade, numeracao_prevista, ordem_penaltis, postura_pre_jogo, sugestao_rodizio,
 };
 pub use types::{
     Date, FixedSaveOptions, GrupoCompeticao, ModoJogo, Money, OpcaoAjustavel, OpcaoFixa, Recorte,

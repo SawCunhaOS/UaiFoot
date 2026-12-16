@@ -550,7 +550,12 @@ fn load_checks_the_stored_structure_but_not_fitness() -> TestResult {
         estado.lesao = u16::from(i == 0);
         estado.suspensao = u8::from(i == 1);
     }
-    let saiu = boa.starters[2].jogador;
+    // um titular sem camisa na numeracao acima
+    let saiu = boa.starters[2..]
+        .iter()
+        .map(|s| s.jogador)
+        .find(|id| id.0 > 1)
+        .ok_or(CoreError::InvalidRange)?;
     world
         .clubes
         .get_mut(CASA)?
@@ -989,6 +994,9 @@ fn tactics_panels_free_kick_shot_belongs_to_the_designated_taker() -> TestResult
 #[test]
 fn tactics_panels_tired_goalkeeper_only_swaps_with_a_goalkeeper() -> TestResult {
     let mut world = mundo()?;
+    // um segundo goleiro no banco
+    world.jogadores.get_mut(PlayerId(1_001))?.posicoes =
+        [(Position::Gol, Familiarity::Natural)].into();
     let regras = world.conjunto("padrao")?.clone();
     let e = auto(&world, CASA)?;
     let gol = e.starters.iter().find(|s| s.celula.is_none());

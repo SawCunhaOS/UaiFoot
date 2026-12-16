@@ -11,7 +11,9 @@ use super::{
     CONTAGEM, DISCIPLINA, LESAO, MatchPhase, MatchState, PlayCall, PlayTruth, SAIDA_TROCA, Team,
     TiebreakMode, stream, tique_atual,
 };
-use crate::inbox::{Decisao, Motivo, Resposta, politica_padrao};
+use crate::inbox::{
+    Decisao, Motivo, Resposta, minuto_do_relogio, politica_padrao, postura_da_ia, quem_desce,
+};
 use crate::{
     ChaCha8Rng, CoreError, Entrada, GameEventKind, Lance, LanceComissao, PlayerId, Sampling, World,
     sortear_lesao,
@@ -41,6 +43,9 @@ pub(super) const FATOR_SACRIFICIO: u32 = 10_000 - SACRIFICIO_PERDA_BPS as u32;
 const GOLS_WO: u8 = 3;
 /// Trocas por cansaco numa mesma janela.
 const TROCAS_POR_JANELA: u8 = 2;
+/// Minutos do relogio em que a IA avalia a troca pelo placar (3.3.3; o 75 e a
+/// ultima janela).
+const MINUTOS_DO_PLACAR: [u8; 5] = [60, 70, 75, 80, 85];
 
 /// O limite de substituicoes de cada time nesta partida.
 pub fn max_trocas(leis: &LawsDef, limite: LimiteTrocas) -> u8 {
@@ -303,7 +308,15 @@ impl MatchState {
         }
         if expulso {
             eventos.push(GameEventKind::CartaoVermelho(lance));
+            let vaga = self.times[lado]
+                .jogadores
+                .iter()
+                .find(|j| j.id == id)
+                .map(|j| j.posicao);
             self.retirar(world, seed, lado, id, eventos)?;
+            if let Some(vaga) = vaga.filter(|&v| v != Position::Gol) {
+                self.recompor(world, seed, lado, vaga, eventos)?;
+            }
         }
         Ok(())
     }
@@ -568,7 +581,7 @@ impl MatchState {
             atuacao.lesao_dias = dias;
         }
         match self.decidir_lesao(world, lado, id, dias) {
-            Resposta::Substituir { sai, entra } => {
+            Resposta::Substituir { sai, entra } | Resposta::SubstituirEm { sai, entra, .. } => {
                 eventos.extend(self.substituir(world, seed, lado, sai, entra)?);
             }
             Resposta::AtuarComMenosUm => self.retirar(world, seed, lado, id, eventos)?,
@@ -611,6 +624,140 @@ impl MatchState {
         }
     }
 
+    /// Aplica a resposta da politica, se for troca; `true` se trocou. Na
+    /// [`Resposta::SubstituirEm`], quem entra vai para a posicao pedida.
+    fn aplicar_troca(
+        &mut self,
+        world: &World,
+        seed: u64,
+        lado: usize,
+        resposta: Resposta,
+        eventos: &mut Vec<GameEventKind>,
+    ) -> Result<bool, CoreError> {
+        let (sai, entra, posicao) = match resposta {
+            Resposta::Substituir { sai, entra } => (sai, entra, None),
+            Resposta::SubstituirEm {
+                sai,
+                entra,
+                posicao,
+            } => (sai, entra, Some(posicao)),
+            Resposta::Manter | Resposta::Sacrificio | Resposta::AtuarComMenosUm => {
+                return Ok(false);
+            }
+        };
+        eventos.extend(self.substituir(world, seed, lado, sai, entra)?);
+        if let Some(posicao) = posicao {
+            self.mover(world, lado, entra, posicao)?;
+        }
+        Ok(true)
+    }
+
+    /// Poe quem esta em campo (ou esperando fora) em outra posicao de linha,
+    /// com a forca da nova posicao.
+    fn mover(
+        &mut self,
+        world: &World,
+        lado: usize,
+        id: PlayerId,
+        posicao: Position,
+    ) -> Result<(), CoreError> {
+        let em_campo_max = self.leis.jogadores_em_campo;
+        let time = &mut self.times[lado];
+        let dia_do_goleiro = time.dia_do_goleiro;
+        for j in time
+            .jogadores
+            .iter_mut()
+            .chain(time.fora.iter_mut().map(|f| &mut f.0))
+            .filter(|j| j.id == id)
+        {
+            *j = em_campo(
+                world,
+                id,
+                posicao,
+                j.fatores,
+                dia_do_goleiro,
+                j.no_sacrificio,
+            )?;
+        }
+        time.recalcular(em_campo_max);
+        if let Some(atuacao) = self.atuacoes.get_mut(&id) {
+            atuacao.posicao = posicao;
+        }
+        Ok(())
+    }
+
+    /// O `lado` e o do usuario ao vivo, que ja mexeu no time? Entao a IA nao
+    /// decide por ele as trocas e a tatica opcionais.
+    fn usuario_no_comando(&self, lado: usize) -> bool {
+        self.usuario
+            .as_ref()
+            .is_some_and(|u| u.lado == lado && u.trocou)
+    }
+
+    /// Depois de uma expulsao de linha, a IA recompoe o setor (3.3.4): quem
+    /// desce ocupa a vaga e, se der, sai para o reserva natural dela.
+    fn recompor(
+        &mut self,
+        world: &World,
+        seed: u64,
+        lado: usize,
+        vaga: Position,
+        eventos: &mut Vec<GameEventKind>,
+    ) -> Result<(), CoreError> {
+        if self.fase == MatchPhase::Encerrada
+            || self.usuario.as_ref().is_some_and(|u| u.lado == lado)
+        {
+            return Ok(());
+        }
+        let Some(desceu) = quem_desce(self, lado, vaga) else {
+            return Ok(());
+        };
+        self.mover(world, lado, desceu, vaga)?;
+        let resposta = self.decidir(
+            world,
+            lado,
+            Motivo::Expulsao {
+                desceu,
+                posicao: vaga,
+            },
+        );
+        self.aplicar_troca(world, seed, lado, resposta, eventos)?;
+        Ok(())
+    }
+
+    /// A IA reage ao placar (3.3.3): ajusta a postura a cada minuto e, nos
+    /// minutos de avaliacao, faz a troca do placar. Nao mexe no time do
+    /// usuario que ja interveio.
+    pub(super) fn reagir_ao_placar(
+        &mut self,
+        world: &World,
+        seed: u64,
+        eventos: &mut Vec<GameEventKind>,
+    ) -> Result<(), CoreError> {
+        let em_campo_max = self.leis.jogadores_em_campo;
+        for lado in 0..2 {
+            if self.fase == MatchPhase::Encerrada || self.usuario_no_comando(lado) {
+                continue;
+            }
+            if let Some(postura) = postura_da_ia(world, self, lado)
+                && self.times[lado].tatica.postura != Some(postura)
+            {
+                let time = &mut self.times[lado];
+                time.tatica.mudar_postura(postura);
+                time.recalcular(em_campo_max);
+            }
+            let minuto = minuto_do_relogio(self);
+            let avaliar = self.fase == MatchPhase::SegundoTempo
+                && MINUTOS_DO_PLACAR.contains(&minuto)
+                && self.minuto_do_tempo > 0;
+            if avaliar {
+                let resposta = self.decidir(world, lado, Motivo::Placar);
+                self.aplicar_troca(world, seed, lado, resposta, eventos)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Tira um atleta sem reposicao, confere o W.O. e garante um goleiro.
     fn retirar(
         &mut self,
@@ -643,9 +790,8 @@ impl MatchState {
         if !sem(&self.times[lado]) {
             return Ok(());
         }
-        if let Resposta::Substituir { sai, entra } = self.decidir(world, lado, Motivo::SemGoleiro) {
-            eventos.extend(self.substituir(world, seed, lado, sai, entra)?);
-        }
+        let resposta = self.decidir(world, lado, Motivo::SemGoleiro);
+        self.aplicar_troca(world, seed, lado, resposta, eventos)?;
         if !sem(&self.times[lado]) {
             return Ok(());
         }
@@ -812,13 +958,16 @@ impl MatchState {
             {
                 continue;
             }
-            for _ in 0..TROCAS_POR_JANELA {
-                let Resposta::Substituir { sai, entra } =
-                    self.decidir(world, lado, Motivo::Cansaco)
-                else {
-                    break;
-                };
-                eventos.extend(self.substituir(world, seed, lado, sai, entra)?);
+            // o cansaco primeiro; sobrando troca na janela, o pendurado
+            let mut feitas = 0;
+            for motivo in [Motivo::Cansaco, Motivo::Amarelo] {
+                while feitas < TROCAS_POR_JANELA {
+                    let resposta = self.decidir(world, lado, motivo);
+                    if !self.aplicar_troca(world, seed, lado, resposta, eventos)? {
+                        break;
+                    }
+                    feitas += 1;
+                }
             }
         }
         Ok(())

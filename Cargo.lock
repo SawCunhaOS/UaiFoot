@@ -1043,6 +1043,7 @@ dependencies = [
  "proptest",
  "rand_chacha",
  "rayon",
+ "ron",
  "serde",
  "thiserror",
  "uaifoot-rules",

@@ -246,7 +246,8 @@ impl Player {
 }
 
 /// Forca do jogador na posicao, em pontos-base (`0..=10_000`): a media dos
-/// atributos pelos pesos da posicao, menos a perda de familiaridade. Posicao
+/// atributos pelos pesos da posicao, menos a perda de posicao
+/// ([`crate::tactics::posicoes::perda_bps`]: familiaridade e matriz). Posicao
 /// sem pesos nas regras vale 0.
 pub fn forca_efetiva_posicao(p: &Player, pos: Position, rules: &PlayerRulesDef) -> u16 {
     let soma: u64 = rules.pesos.get(&pos).map_or(0, |pesos| {
@@ -257,7 +258,7 @@ pub fn forca_efetiva_posicao(p: &Player, pos: Position, rules: &PlayerRulesDef) 
     });
     // com pesos somando 10_000: atributos 1..=99 dao 100..=9_900
     let base_bps = ((soma + 50) / 100).min(10_000);
-    let perda = rules.perda_familiaridade_bps(p.familiaridade(pos));
+    let perda = crate::tactics::posicoes::perda_bps(p, pos, rules);
     let fator_bps = u64::from(10_000u16.saturating_sub(perda));
     // base e fator vao ate 10_000, entao o resultado cabe em u16
     ((base_bps * fator_bps + 5_000) / 10_000) as u16

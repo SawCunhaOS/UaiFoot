@@ -433,6 +433,65 @@ pub(crate) fn com_banco(world: &mut World, clube: ClubId, quantos: u32) -> TestR
     Ok(())
 }
 
+/// Os titulares naturais do 4-3-3 do fixture, na ordem dos IDs de cada clube.
+pub(crate) const XI: [Position; 11] = [
+    Position::Gol,
+    Position::Zag,
+    Position::Zag,
+    Position::Ld,
+    Position::Le,
+    Position::Vol,
+    Position::Mc,
+    Position::Mei,
+    Position::Pd,
+    Position::Pe,
+    Position::Ca,
+];
+
+/// O mundo de teste com a matriz de posicoes do pack mini (perdas e
+/// emergencia; os pesos continuam so Passe) e os 11 de cada clube naturais
+/// do 4-3-3 na ordem de [`XI`].
+pub(crate) fn mundo_posicional() -> Result<World, CoreError> {
+    let mut world = world()?;
+    let mini: PlayerRulesDef =
+        ron::from_str(include_str!("../../../../data/mini/regras/jogadores.ron"))
+            .map_err(|_| CoreError::InvalidRange)?;
+    let regras = &mut world.regras_jogadores;
+    regras.perdas_bps = mini.perdas_bps;
+    regras.compatibilidade = mini.compatibilidade;
+    regras.perda_emergencia_bps = mini.perda_emergencia_bps;
+    for clube in 0..8u32 {
+        for (n, &pos) in XI.iter().enumerate() {
+            world
+                .jogadores
+                .get_mut(PlayerId(clube * 11 + n as u32))?
+                .posicoes = [(pos, Familiarity::Natural)].into();
+        }
+    }
+    Ok(world)
+}
+
+/// Um profissional novo no `clube`, natural de `pos`, com `passe` (a forca
+/// do fixture, que so pesa Passe).
+pub(crate) fn novo_jogador(
+    world: &mut World,
+    clube: ClubId,
+    id: u32,
+    pos: Position,
+    passe: u8,
+) -> TestResult {
+    let mut player = world.jogadores.get(PlayerId(0))?.clone();
+    player.posicoes = [(pos, Familiarity::Natural)].into();
+    player.atributos.tecnicos.passe = passe;
+    world.jogadores.insert(PlayerId(id), player)?;
+    world
+        .clubes
+        .get_mut(clube)?
+        .profissionais
+        .push(PlayerId(id));
+    Ok(())
+}
+
 /// `valor` depois de cada fator em pontos-base.
 fn com_fatores(valor: u32, fatores: &[u32]) -> u32 {
     fatores.iter().fold(valor, |v, &f| v * f / 10_000)
@@ -629,8 +688,9 @@ fn automatic_lineup_picks_the_best_fit_players() -> TestResult {
 
     let lineup = escalar_automatico(&world, ClubId(0), world.conjunto("padrao")?)?;
     let ids: Vec<u32> = lineup.titulares.iter().map(|t| t.1.0).collect();
-    // GOL e o 5; depois, em cada posicao, o mais forte que sobra
-    assert_eq!(ids, [5, 101, 102, 10, 9, 8, 7, 6, 4, 3, 2]);
+    // GOL e o 5; depois, da vaga mais escassa a mais farta, o mais forte que
+    // sobra (a lista segue a ordem da formacao)
+    assert_eq!(ids, [5, 101, 102, 10, 9, 8, 2, 7, 6, 4, 3]);
     assert_eq!(lineup.titulares[0].0, Position::Gol);
     // o banco leva quem sobrou apto: o lesionado fica fora
     let banco: Vec<u32> = lineup.reservas.iter().map(|id| id.0).collect();
