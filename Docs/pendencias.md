@@ -261,7 +261,7 @@ Cada frente é um agente em worktree próprio, com a skill `game-loop`, rodando 
 | **J. Continentais globais** | story 20.1 (Champions e demais confederações), depois do épico 18 |
 | **K. Migração 1.0.0→1.1.0** | a parte da 18.4 que sobrar da frente F, com teste de save 1.0.0 aberto na 1.1.0 |
 | **L. Lacunas da UI (auditoria)** | P1 da seção 1: ficha completa no assistente (seleção-alvo, formação, pretensões, apresentação, posição); escolher e importar pack (16.3) e pack embutido no desktop; negociar e recusar propostas; renovação, aumento e demissão na Carreira; convocação própria e escolha da partida; feed com filtros (8.9); número de camisa; treino delegado (FR-56) |
-| **M. Jornadas no `game/` (auditoria)** | e2e das UJ-1 a UJ-5 e regra dos 2 cliques no host Bevy (6.18, 7.10, 8.10); mover o teste wasm de determinismo de `crates/web` para o `game/` ou para um crate de teste (1.9, AD-15) |
+| **M. Jornadas no `game/` (auditoria)** (feito: UJ-1, 2, 3 e 5 passam; UJ-4 e renovar em 2 cliques ignorados à espera da frente L; teste wasm em `game/tests/determinismo_wasm.rs`) | e2e das UJ-1 a UJ-5 e regra dos 2 cliques no host Bevy (6.18, 7.10, 8.10); mover o teste wasm de determinismo de `crates/web` para o `game/` ou para um crate de teste (1.9, AD-15) |
 
 ### Fechamentos
 
