@@ -381,6 +381,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 63 (frente J2, patrocinio por marca): o campo `marca` em
+/// `PedidoClube::ResponderPatrocinio`. A frente CA (calendario espalhado e
+/// pack de exemplo com o Brasileiro depois dos estaduais) e a F2 entraram antes
+/// sem mudar o formato. O dourado e o hash da sessao com virada foram
+/// regenerados de proposito.
+///
 /// Versao 62 (frente J, variedade das propostas de emprego): a regra
 /// `OfertasRules::ruido_escore` (com `serde(default)`). As frentes A, B, D3 e R
 /// entraram antes sem mudar o formato. O dourado e o hash da sessao com virada
