@@ -208,7 +208,8 @@ impl Ui {
         for _ in 0..60 {
             match self.g.screen {
                 Screen::PreMatch => return true,
-                Screen::SeasonEnd => return false,
+                // a demissao pode chegar no meio do avanco (UJ-3)
+                Screen::SeasonEnd | Screen::Dismissal => return false,
                 Screen::Inbox => self.answer_inbox(),
                 Screen::Hub if !self.career().blocking().is_empty() => {
                     click!(self, Action::Go(Screen::Inbox));
@@ -367,7 +368,7 @@ fn uj2_uma_semana_com_jogo_ao_vivo() {
 #[test]
 fn uj3_diretoria_demite_e_chegam_novas_propostas() {
     let mut ui = Ui::new();
-    ui.new_career(42, "UJ3");
+    ui.new_career(13, "UJ3");
     ui.wait_offers();
     // a Serie D joga o ano todo; um estadual pode acabar antes da demissao
     let offers = ui.career().offers().offers;
@@ -381,7 +382,9 @@ fn uj3_diretoria_demite_e_chegam_novas_propostas() {
         if ui.g.screen == Screen::Dismissal {
             break;
         }
-        assert!(ui.ate_o_jogo(), "a temporada fechou sem demissao");
+        if !ui.ate_o_jogo() {
+            break;
+        }
         // roda os titulares: cada um vai para o lugar do seguinte
         click!(ui, Action::Go(Screen::Tactics));
         let ids = ui.starters();

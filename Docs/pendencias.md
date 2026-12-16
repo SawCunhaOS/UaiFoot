@@ -258,10 +258,14 @@ Cada frente é um agente em worktree próprio, com a skill `game-loop`, rodando 
 | Frente | Escopo |
 |---|---|
 | **I. Mercado estendido** | épico 19 (19.1 leilão, 19.2 peneiras) e o mercado parado da IA (`financas_vinte_temporadas` falha: quase nenhum livre contratado) |
-| **J. Continentais globais** | story 20.1 (Champions e demais confederações), depois do épico 18 |
+| **J. Continentais globais** (feito, save v51) | story 20.1 (Champions e demais confederações), depois do épico 18; falta: continentais no pack importado (épico 9 ou seção 7), fase de grupos (mais clubes gerados), ordem das ligas por coeficiente |
 | **K. Migração 1.0.0→1.1.0** | a parte da 18.4 que sobrar da frente F, com teste de save 1.0.0 aberto na 1.1.0 |
 | **L. Lacunas da UI (auditoria)** | P1 da seção 1: ficha completa no assistente (seleção-alvo, formação, pretensões, apresentação, posição); escolher e importar pack (16.3) e pack embutido no desktop; negociar e recusar propostas; renovação, aumento e demissão na Carreira; convocação própria e escolha da partida; feed com filtros (8.9); número de camisa; treino delegado (FR-56) |
 | **M. Jornadas no `game/` (auditoria)** (feito: UJ-1, 2, 3 e 5 passam; UJ-4 e renovar em 2 cliques ignorados à espera da frente L; teste wasm em `game/tests/determinismo_wasm.rs`) | e2e das UJ-1 a UJ-5 e regra dos 2 cliques no host Bevy (6.18, 7.10, 8.10); mover o teste wasm de determinismo de `crates/web` para o `game/` ou para um crate de teste (1.9, AD-15) |
+
+### Achados na junção da sexta rodada
+
+- **UJ-3 sensível à seed (pós 20.1):** com a seed 42 a temporada fecha sem demissão; com a 7, depois da demissão chegam só 2 propostas (o PRD pede 3 a 5). O teste passou a usar a seed 13 e aceita a demissão no meio do avanço. Falta conferir se as 2 propostas são um bug do motor (pool de clubes depois da 20.1) e tornar a demissão da UJ-3 determinística (piorar o time de propósito, não só trocar posições).
 
 ### Fechamentos
 
