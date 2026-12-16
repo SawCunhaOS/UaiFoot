@@ -2,9 +2,14 @@
 //! secundária e naming rights, com fixo mensal, bônus por meta de colocação,
 //! multa por rescisão e saída automática no rebaixamento.
 //!
-//! Propostas chegam no dia 1 para cada cota vaga: o clube da IA assina na
-//! hora; o do usuário responde (aceita, recusa ou negocia valor e duração)
-//! até o prazo. Os pagamentos entram no caixa na categoria `Patrocinio`.
+//! No dia 1, cada cota vaga recebe de 2 a 4 ofertas de marcas diferentes
+//! (`RegrasPatrocinio::ofertas`): a líder com o valor da cota e as outras
+//! abaixo dela (`variacao_bps`). O clube da IA assina a melhor na hora; o do
+//! usuário responde à melhor aberta (aceita, recusa ou negocia valor e
+//! duração) até o prazo. Recusar uma não fecha as outras, e a marca recusada
+//! não volta à cota na temporada. No prazo, sem resposta, a diretoria aceita
+//! a melhor que sobrou (tela 73). Os pagamentos entram no caixa na categoria
+//! `Patrocinio`.
 //!
 //! As marcas são fictícias, montadas de partes neutras.
 
@@ -18,6 +23,8 @@ use crate::{ClubId, Command, CoreError, Date, GameEventKind, Money, SystemTag, W
 /// Sorteios do patrocínio sob `SystemTag::Financas`, com id = `ClubId`.
 const PROPOSITO_MARCA: u32 = 3;
 const PROPOSITO_NEGOCIACAO: u32 = 4;
+/// As ofertas de uma leva: `PROPOSITO_OFERTAS + indice da cota` (5 a 8).
+const PROPOSITO_OFERTAS: u32 = 5;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 pub enum Cota {
@@ -63,9 +70,14 @@ const SUFIXOS: [[&str; 3]; 4] = [
 
 /// O nome fictício da marca `n` de uma cota.
 pub fn nome_marca(cota: Cota, n: u16) -> String {
-    let p = PREFIXOS[usize::from(n) % PREFIXOS.len()];
-    let s = SUFIXOS[cota.indice()][usize::from(n / 16) % 3];
-    format!("{p} {s}")
+    let (p, s) = partes_do_nome(n);
+    format!("{} {}", PREFIXOS[p], SUFIXOS[cota.indice()][s])
+}
+
+/// O prefixo e o sufixo do nome da marca `n`: duas marcas com as mesmas
+/// partes têm o mesmo nome na cota.
+fn partes_do_nome(n: u16) -> (usize, usize) {
+    (usize::from(n) % PREFIXOS.len(), usize::from(n / 16) % 3)
 }
 
 /// Os termos de um patrocínio, na proposta e no contrato.
@@ -102,11 +114,22 @@ pub struct Contrato {
     pub pago: Money,
 }
 
+/// Uma marca que o usuário recusou: não volta a propor à cota na temporada.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Recusa {
+    pub cota: Cota,
+    pub marca: u16,
+    pub temporada: u16,
+}
+
 /// As cotas de um clube.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Patrocinios {
     pub contratos: Vec<Contrato>,
+    /// As ofertas abertas, várias por cota, na ordem em que chegaram.
     pub ofertas: Vec<Oferta>,
+    /// As marcas recusadas; só valem as da temporada atual.
+    pub recusadas: Vec<Recusa>,
 }
 
 impl Patrocinios {
@@ -114,9 +137,38 @@ impl Patrocinios {
         self.contratos.iter().find(|c| c.termos.cota == cota)
     }
 
+    /// A melhor oferta aberta da cota (a que a resposta do usuário atinge e
+    /// a que a diretoria aceita no prazo).
     pub fn oferta(&self, cota: Cota) -> Option<&Oferta> {
-        self.ofertas.iter().find(|o| o.termos.cota == cota)
+        melhor(self.ofertas_da_cota(cota))
     }
+
+    /// As ofertas abertas da cota, na ordem em que chegaram.
+    pub fn ofertas_da_cota(&self, cota: Cota) -> impl Iterator<Item = &Oferta> {
+        self.ofertas.iter().filter(move |o| o.termos.cota == cota)
+    }
+
+    /// A marca `n` foi recusada na cota nesta `temporada`? Compara pelo nome.
+    fn recusada(&self, cota: Cota, n: u16, temporada: u16) -> bool {
+        self.recusadas.iter().any(|r| {
+            r.cota == cota
+                && r.temporada == temporada
+                && partes_do_nome(r.marca) == partes_do_nome(n)
+        })
+    }
+}
+
+/// O valor de um contrato pelos termos: o fixo do contrato inteiro.
+pub fn valor_total(t: &Termos) -> i64 {
+    t.mensal.0.saturating_mul(i64::from(t.meses))
+}
+
+/// A melhor oferta: o maior [`valor_total`]; no empate, a que chegou antes.
+pub fn melhor<'a>(ofertas: impl Iterator<Item = &'a Oferta>) -> Option<&'a Oferta> {
+    ofertas.fold(None, |m: Option<&Oferta>, o| match m {
+        Some(x) if valor_total(&x.termos) >= valor_total(&o.termos) => Some(x),
+        _ => Some(o),
+    })
 }
 
 /// A resposta do usuário a uma proposta.
@@ -136,7 +188,17 @@ pub enum RespostaPatrocinio {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AcaoPatrocinio {
     Ofertar(Oferta),
-    RetirarOferta(Cota),
+    /// A marca retira a oferta (negociação acima da margem).
+    RetirarOferta {
+        cota: Cota,
+        marca: u16,
+    },
+    /// O usuário recusa a oferta: ela sai e a marca não volta à cota na
+    /// temporada. As outras da cota seguem abertas.
+    Recusar {
+        cota: Cota,
+        marca: u16,
+    },
     Assinar(Termos),
     /// O fixo do mês entra no caixa.
     Pagar(Cota),
@@ -226,6 +288,60 @@ pub fn termos(world: &World, seed: u64, clube: ClubId, cota: Cota) -> Termos {
     com_valores(&r, cota, marca, mensal, r.meses[i], d)
 }
 
+/// A leva de ofertas que a `cota` vaga do clube recebe hoje, a líder
+/// primeiro. A líder tem os [`termos`] da cota; cada outra, de outra marca,
+/// sai de `10_000 - variacao_bps` a `10_000` pontos-base dela, com a mesma
+/// duração, meta e proporções de bônus e multa. O número vem de
+/// `RegrasPatrocinio::ofertas`. Marcas recusadas na temporada ficam de fora.
+/// Vazia se a cota não vale nada para o clube.
+pub fn ofertas(world: &World, seed: u64, clube: ClubId, cota: Cota) -> Vec<Termos> {
+    let r = regras(world);
+    let base = termos(world, seed, clube, cota);
+    if base.mensal.0 <= 0 {
+        return Vec::new();
+    }
+    let p = do_clube(world, clube);
+    let mut rng = SeedTree::stream(
+        seed,
+        SystemTag::Financas,
+        PROPOSITO_OFERTAS + cota.indice() as u32,
+        world.data,
+        clube.0,
+        None,
+    );
+    let (min, max) = (r.ofertas.0.max(1), r.ofertas.1.max(r.ofertas.0.max(1)));
+    let n = min + rng.below(u32::from(max - min) + 1).unwrap_or(0) as u8;
+    let mut out: Vec<Termos> = Vec::with_capacity(usize::from(n));
+    // as marcas seguem a da líder; cada passo troca o prefixo do nome
+    let candidatas = (0..PREFIXOS.len() as u16 * 48).map(|j| base.marca.wrapping_add(j));
+    for marca in candidatas {
+        if out.len() >= usize::from(n) {
+            break;
+        }
+        let repetida = out
+            .iter()
+            .any(|t| partes_do_nome(t.marca) == partes_do_nome(marca));
+        if repetida || p.recusada(cota, marca, world.season) {
+            continue;
+        }
+        let mensal = if out.is_empty() {
+            base.mensal
+        } else {
+            let corte = i64::from(rng.below(u32::from(r.variacao_bps) + 1).unwrap_or(0));
+            Money(base.mensal.0.saturating_mul(10_000 - corte.min(10_000)) / 10_000)
+        };
+        out.push(com_valores(
+            &r,
+            cota,
+            marca,
+            mensal,
+            base.meses,
+            base.divisao,
+        ));
+    }
+    out
+}
+
 fn com_valores(
     r: &RegrasPatrocinio,
     cota: Cota,
@@ -256,6 +372,7 @@ pub fn validar(world: &World, pedido: &PedidoClube) -> Result<(), CoreError> {
     let p = do_clube(world, clube);
     match *pedido {
         PedidoClube::ResponderPatrocinio { cota, resposta, .. } => {
+            // a resposta vale para a melhor oferta aberta da cota
             if p.oferta(cota).is_none() {
                 return invalido("sem proposta para a cota");
             }
@@ -293,13 +410,18 @@ fn cmd(clube: ClubId, acao: AcaoPatrocinio) -> Command {
 pub(crate) fn diario(world: &World, seed: u64, out: &mut Vec<Command>) {
     let r = regras(world);
     let usuario = super::clube_do_usuario(world);
+    // as cotas respondidas hoje: a resposta vale mais que o prazo
+    let mut respondidas: Vec<(ClubId, Cota)> = Vec::new();
     for p in super::pedidos_de_hoje(world) {
         match *p {
             PedidoClube::ResponderPatrocinio {
                 clube,
                 cota,
                 resposta,
-            } => responder(world, seed, &r, clube, cota, resposta, out),
+            } => {
+                respondidas.push((clube, cota));
+                responder(world, seed, &r, clube, cota, resposta, out);
+            }
             PedidoClube::RescindirPatrocinio { clube, cota } => {
                 if let Some(c) = do_clube(world, clube).contrato(cota) {
                     let multa = c.termos.multa;
@@ -317,8 +439,14 @@ pub(crate) fn diario(world: &World, seed: u64, out: &mut Vec<Command>) {
         } else {
             crate::EventPriority::Silencioso
         };
-        for o in p.ofertas.iter().filter(|o| o.prazo < world.data) {
-            out.push(cmd(clube, AcaoPatrocinio::RetirarOferta(o.termos.cota)));
+        // prazo vencido sem resposta: a diretoria aceita a melhor da cota
+        for cota in Cota::ALL {
+            let vencidas = p.ofertas_da_cota(cota).filter(|o| o.prazo < world.data);
+            if let Some(o) = melhor(vencidas)
+                && !respondidas.contains(&(clube, cota))
+            {
+                out.push(cmd(clube, AcaoPatrocinio::Assinar(o.termos)));
+            }
         }
         // a meta da temporada que terminou
         for c in p.contratos.iter().filter(|c| c.temporada < world.season) {
@@ -361,28 +489,32 @@ pub(crate) fn diario(world: &World, seed: u64, out: &mut Vec<Command>) {
             if p.contrato(cota).is_some() || p.oferta(cota).is_some() {
                 continue;
             }
-            let t = termos(world, seed, clube, cota);
-            if t.mensal.0 <= 0 {
+            let leva = ofertas(world, seed, clube, cota);
+            // a líder vem primeiro: é a melhor da leva
+            let Some(&lider) = leva.first() else {
                 continue;
-            }
+            };
             if usuario == Some(clube) {
                 let Ok(prazo) = world.data.add_days(i32::from(r.prazo_dias)) else {
                     continue;
                 };
-                out.push(cmd(
-                    clube,
-                    AcaoPatrocinio::Ofertar(Oferta { termos: t, prazo }),
-                ));
+                for &t in &leva {
+                    out.push(cmd(
+                        clube,
+                        AcaoPatrocinio::Ofertar(Oferta { termos: t, prazo }),
+                    ));
+                }
                 out.push(Command::Emit {
                     priority: crate::EventPriority::Interrompe,
                     kind: GameEventKind::PropostaPatrocinio {
                         clube,
                         cota,
-                        mensal: t.mensal,
+                        mensal: lider.mensal,
                     },
                 });
             } else {
-                out.push(cmd(clube, AcaoPatrocinio::Assinar(t)));
+                // a IA escolhe a melhor oferta da leva
+                out.push(cmd(clube, AcaoPatrocinio::Assinar(lider)));
             }
         }
     }
@@ -401,9 +533,12 @@ fn responder(
         return;
     };
     let t = o.termos;
+    let marca = t.marca;
     match resposta {
         RespostaPatrocinio::Aceitar => out.push(cmd(clube, AcaoPatrocinio::Assinar(t))),
-        RespostaPatrocinio::Recusar => out.push(cmd(clube, AcaoPatrocinio::RetirarOferta(cota))),
+        RespostaPatrocinio::Recusar => {
+            out.push(cmd(clube, AcaoPatrocinio::Recusar { cota, marca }));
+        }
         RespostaPatrocinio::Negociar { mensal, meses } => {
             let mut rng = SeedTree::stream(
                 seed,
@@ -420,7 +555,7 @@ fn responder(
                 let novo = com_valores(r, cota, t.marca, mensal, meses, t.divisao);
                 out.push(cmd(clube, AcaoPatrocinio::Assinar(novo)));
             } else {
-                out.push(cmd(clube, AcaoPatrocinio::RetirarOferta(cota)));
+                out.push(cmd(clube, AcaoPatrocinio::RetirarOferta { cota, marca }));
             }
         }
     }
@@ -437,13 +572,28 @@ pub(crate) fn aplicar(
     let mut caixa = Money::ZERO;
     match acao {
         AcaoPatrocinio::Ofertar(o) => {
-            p.ofertas.retain(|x| x.termos.cota != o.termos.cota);
+            let (cota, marca) = (o.termos.cota, o.termos.marca);
+            p.ofertas
+                .retain(|x| (x.termos.cota, x.termos.marca) != (cota, marca));
             p.ofertas.push(o);
         }
-        AcaoPatrocinio::RetirarOferta(cota) => {
-            p.ofertas.retain(|x| x.termos.cota != cota);
+        AcaoPatrocinio::RetirarOferta { cota, marca } => {
+            p.ofertas
+                .retain(|x| (x.termos.cota, x.termos.marca) != (cota, marca));
+        }
+        AcaoPatrocinio::Recusar { cota, marca } => {
+            p.ofertas
+                .retain(|x| (x.termos.cota, x.termos.marca) != (cota, marca));
+            // as recusas de temporadas passadas já não valem
+            p.recusadas.retain(|r| r.temporada == temporada);
+            p.recusadas.push(Recusa {
+                cota,
+                marca,
+                temporada,
+            });
         }
         AcaoPatrocinio::Assinar(t) => {
+            // assinar fecha a cota: as outras ofertas dela saem
             p.ofertas.retain(|x| x.termos.cota != t.cota);
             if p.contrato(t.cota).is_none() {
                 p.contratos.push(Contrato {

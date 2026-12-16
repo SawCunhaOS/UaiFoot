@@ -295,6 +295,9 @@ pub struct LimitesDaFicha {
     /// A soma exata dos seis atributos; `soma_atributos - 6 * base` sao os
     /// pontos livres que a tela distribui.
     pub soma_atributos: u8,
+    /// A faixa de cada atributo, inclusiva (a da validacao da ficha).
+    pub atributo_min: u8,
+    pub atributo_max: u8,
 }
 
 impl PackDoAssistente {
@@ -304,6 +307,8 @@ impl PackDoAssistente {
             idade_minima: r.idade_minima,
             idade_maxima: r.idade_maxima,
             soma_atributos: r.soma_atributos,
+            atributo_min: uaifoot_core::career::ATRIBUTO_MIN,
+            atributo_max: uaifoot_core::career::ATRIBUTO_MAX,
         })
     }
 
@@ -434,13 +439,25 @@ pub struct ClubeParaEscolha {
     pub dificuldade: Dificuldade,
     /// O primeiro jogo do clube: data e adversario.
     pub primeiro_jogo: Option<(Date, ClubId, String)>,
+    /// A meta da diretoria em cada competicao ja aberta para o clube, com o
+    /// nome dela ("Estadual: semifinal"), pelas regras do K5
+    /// (`career::metas::metas_do_clube`).
+    pub metas: Vec<MetaDoClube>,
+}
+
+/// Uma meta da diretoria na escolha do clube (tela 78).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MetaDoClube {
+    pub competicao: uaifoot_core::CompetitionId,
+    pub nome: String,
+    pub alvo: uaifoot_core::career::metas::AlvoMeta,
 }
 
 /// A dificuldade pela posicao da forca dentro da divisao (terco de cima
 /// facil, do meio medio, de baixo dificil), um degrau mais dificil com o
 /// caixa negativo.
-// ponytail: so forca e caixa; a meta da diretoria por clube (K5) entra aqui
-// quando existir
+// ponytail: so forca e caixa; a meta da diretoria (`ClubeParaEscolha::metas`)
+// ainda nao pesa: entra aqui se o desenho pedir
 fn dificuldade(indice: usize, total: usize, caixa: Money) -> Dificuldade {
     let terco = (indice * 3) / total.max(1);
     let base = match terco {
@@ -511,6 +528,17 @@ pub fn clubes_para_escolha(world: &World) -> Result<Vec<ClubeParaEscolha>, Engin
             teto_folha: financas::teto_folha(world, clube),
             dificuldade: Dificuldade::Medio,
             primeiro_jogo,
+            metas: uaifoot_core::career::metas::metas_do_clube(world, clube)
+                .into_iter()
+                .map(|m| MetaDoClube {
+                    competicao: m.competicao,
+                    nome: world
+                        .competicoes
+                        .get(m.competicao)
+                        .map_or_else(|_| String::new(), |c| c.def.nome.clone()),
+                    alvo: m.alvo,
+                })
+                .collect(),
         });
     }
     lista.sort_by_key(|c| (c.divisao, std::cmp::Reverse(c.forca), c.clube));
@@ -583,6 +611,8 @@ mod tests {
             .ok_or("sem regras")?;
         assert!(l.idade_minima < l.idade_maxima);
         assert!(l.soma_atributos >= 6);
+        assert_eq!((l.atributo_min, l.atributo_max), (1, 20));
+        assert!(u16::from(l.soma_atributos) <= 6 * u16::from(l.atributo_max));
         Ok(())
     }
 

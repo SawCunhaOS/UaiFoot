@@ -1112,6 +1112,19 @@ fn rescindir_recusa_contrato_que_nao_comecou_ou_acabou() -> TestResult {
     Ok(())
 }
 
+/// Tela 71: pedir demissao derruba a reputacao pela regra do pack.
+#[test]
+fn reputacao_cai_ao_pedir_demissao() -> TestResult {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    let id = contrato_de(&mut w, USUARIO, EmployerKind::Clube(ClubId(0)), 730, 0)?;
+    w.tecnicos.get_mut(USUARIO)?.reputacao = 1_700;
+    apply(&mut w, Command::RescindirContrato { contrato: id })?;
+    let queda = w.regras_carreira()?.ofertas.reputacao_demissao_bps;
+    assert_eq!(queda, 200);
+    assert_eq!(w.tecnicos.get(USUARIO)?.reputacao, 1_500);
+    Ok(())
+}
+
 #[test]
 fn fila_do_usuario_executa_demissao_e_renovacao_no_dia() -> TestResult {
     use crate::cycle::UserCommands;

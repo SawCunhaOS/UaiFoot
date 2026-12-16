@@ -1646,8 +1646,9 @@ fn demitir(world: &mut World, contrato: ContractId) -> Result<(), CoreError> {
     Ok(())
 }
 
-/// Pedido de demissao confirmado: o contrato acaba hoje e a multa do tecnico
-/// fica registrada (zero com clausula de saida).
+/// Pedido de demissao confirmado: o contrato acaba hoje, a multa do tecnico
+/// fica registrada (zero com clausula de saida) e a reputacao dele cai
+/// `OfertasRules::reputacao_demissao_bps`.
 fn rescindir(world: &mut World, contrato: ContractId) -> Result<(), CoreError> {
     let hoje = world.data;
     let c = *world.contratos.get(contrato)?;
@@ -1656,7 +1657,12 @@ fn rescindir(world: &mut World, contrato: ContractId) -> Result<(), CoreError> {
             motivo: "sem contrato de clube vigente",
         });
     }
-    let multa = multa_de_demissao(&c, hoje, &world.regras_carreira()?.ofertas);
+    let r = &world.regras_carreira()?.ofertas;
+    let multa = multa_de_demissao(&c, hoje, r);
+    let queda = r.reputacao_demissao_bps;
+    // tela 71: quem sai no meio do contrato perde reputacao
+    let tecnico = world.tecnicos.get_mut(c.coach_id)?;
+    tecnico.reputacao = tecnico.reputacao.saturating_sub(queda);
     // a multa sai do patrimonio do tecnico do usuario; a da IA so se registra
     if Some(c.coach_id) == world.tecnico_do_usuario()
         && multa.0 > 0

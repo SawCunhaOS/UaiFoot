@@ -84,8 +84,15 @@ pub struct RegrasPatrocinio {
     pub multa_meses: u8,
     /// Colocação da meta na liga, por divisão.
     pub meta_posicao: [u8; 5],
-    /// Dias para responder a proposta.
+    /// Dias para responder as propostas; no prazo a diretoria aceita a
+    /// melhor das que sobraram.
     pub prazo_dias: u8,
+    /// Quantas marcas propõem ao mesmo tempo por cota, de `min` a `max`
+    /// (tela 73 e Feed: "a maior das 4 ofertas", "Quatro marcas").
+    pub ofertas: (u8, u8),
+    /// O quanto uma oferta que não lidera fica abaixo da líder, no máximo:
+    /// cada uma sai de `(10_000 - variacao_bps)` a `10_000` pontos-base dela.
+    pub variacao_bps: u16,
     /// Quanto acima do fixo proposto a marca aceita negociar, no máximo.
     pub margem_bps: u16,
     pub meses_min: u8,
@@ -107,6 +114,12 @@ impl Default for RegrasPatrocinio {
             multa_meses: 3,
             meta_posicao: [6, 4, 4, 4, 1],
             prazo_dias: 15,
+            // tela 73: com a líder recusada ficam 3, então até 4 por cota; o
+            // mínimo 2 garante que recusar uma sempre deixa outra aberta
+            ofertas: (2, 4),
+            // tela 73: a melhor que fica (R$ 20 mil) é metade da líder (R$ 40
+            // mil), o piso da faixa
+            variacao_bps: 5_000,
             margem_bps: 2_000,
             meses_min: 6,
             meses_max: 60,

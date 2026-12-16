@@ -363,6 +363,18 @@ fn my_club_prices_works_and_sponsors_end_to_end() -> TestResult {
     assert!(s.sim_state().world.gestao.financas[&v.clube].caixa < caixa);
     // no dia 1 chegam as propostas; aceitar vira contrato
     let oferta = ate_proposta(&mut s)?;
+    // tela 73 e Caixa: várias ofertas por cota; a resposta vale para a melhor
+    let w = &s.sim_state().world;
+    let recusa =
+        crate::views::confirmacoes::recusa_patrocinio_view(w, oferta.cota).ok_or("sem oferta")?;
+    assert!(!recusa.ficam.is_empty());
+    let caixa = crate::views::inbox::inbox_view(w).patrocinios;
+    let da_cota: Vec<_> = caixa
+        .iter()
+        .filter(|o| o.termos.cota == oferta.cota)
+        .collect();
+    assert_eq!(da_cota.len(), recusa.ficam.len() + 1);
+    assert!(da_cota[0].melhor_da_cota && da_cota[0].marca == recusa.proposta.marca);
     s.send(UserCommand::Clube(PedidoClube::ResponderPatrocinio {
         clube: v.clube,
         cota: oferta.cota,

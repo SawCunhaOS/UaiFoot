@@ -628,13 +628,13 @@ As lacunas vêm em ordem de dependência: primeiro o que falta calcular ou grava
   - 80: `views::comparar::comparar_view` (até 3, atributos da posição, o único melhor).
   - 81 e 82: `GroupTablesView::{rodadas_jogadas, rodadas_total}` e `BracketView::rodadas_total`.
   - 84 e 85: `EngineError::motivo_save`, `conferir_pack_do_save` e `motivo_falha_gravacao`. "Último save bom" sai de `World::dias_desde_autosave`; a 85b usa as chamadas que já existem (ler, `load`, pack).
-- **V13 (pendente, fora da frente V2).** O que as telas novas pedem e o core não tem:
-  - Renovação recusada só volta a negociar em 30 dias (tela 70): regra nova em `core/mercado` (frente P3), com campo de save.
-  - Reputação que cai ao pedir demissão (tela 71, "1,7 → 1,5"): regra nova em `core/career` (frente K).
-  - Várias propostas por cota de patrocínio e a diretoria aceitando a melhor no prazo (tela 73): hoje há uma proposta por cota e ela sai sozinha no prazo (`gestao/patrocinio.rs`). Decidir se o desenho ou o core muda.
-  - Faixa de valores de cada atributo da ficha (tela 77): `ATRIBUTO_MIN`/`MAX` são privados em `core/career/profile.rs` (frente K).
-  - Meta da diretoria por clube no Novo jogo (tela 78): o K5 já entrou (`career/metas.rs`); falta expor a meta em `novo_jogo::clubes_para_escolha`.
-  - Datas das fases ainda fechadas da chave (tela 82, "ida 08/04"): o calendário da competição não as expõe.
+- **V13, quase todo feito (frente S, 16/12/2026).** O que as telas novas pediam e o core não tinha:
+  - Renovação recusada só volta a negociar em 30 dias (tela 70): **pendente**, regra nova em `core/mercado` (frente P3), com campo de save.
+  - ~~Reputação que cai ao pedir demissão (tela 71).~~ `OfertasRules::reputacao_demissao_bps` = 200 (duas vezes o `passo_reputacao_max` de 100 por mês: o "1,7 → 1,5" do desenho), aplicada em `apply::rescindir`; o ranking volta a puxá-la no ritmo de sempre. `DemissaoPedidaView::reputacao_depois`.
+  - ~~Várias propostas por cota (tela 73).~~ **Decisão do usuário (16/12/2026): o jogo segue o desenho.** Cada cota vaga recebe no dia 1 de 2 a 4 ofertas de marcas diferentes (`RegrasPatrocinio::ofertas`, teto do "a maior das 4 ofertas"); a líder tem o valor da cota e as outras saem até `variacao_bps` = 5 000 abaixo (o "melhor: R$ 20 mil/mês" que fica contra os R$ 40 mil da líder). Mesma duração, meta, bônus (6 meses) e multa (3 meses); prazo de 15 dias. A resposta do usuário vale para a melhor aberta da cota; recusar tira só ela, e a marca não volta à cota na temporada (`Patrocinios::recusadas`, campo novo do save). No prazo, sem resposta, a diretoria assina a melhor. A IA assina a líder, o mesmo contrato de antes, então a receita de patrocínio da IA não muda. Views: `recusa_patrocinio_view` (`ficam`, `proxima_proposta` só sem nenhuma que fique), `HomeView::best_sponsorship` (a melhor entre as melhores de cada cota) e `InboxView::patrocinios` (as ofertas abertas para a Caixa, com `melhor_da_cota`). **Falta:** responder a uma oferta que não é a melhor da cota pede a marca no `PedidoClube::ResponderPatrocinio`, o que quebra o `game/` (fora da frente); hoje recusa-se em ordem, uma por cota por dia.
+  - ~~Faixa de valores de cada atributo da ficha (tela 77).~~ `ATRIBUTO_MIN`/`MAX` públicos; `LimitesDaFicha::{atributo_min, atributo_max}`.
+  - ~~Meta da diretoria por clube no Novo jogo (tela 78).~~ `ClubeParaEscolha::metas` (nome da competição e `AlvoMeta`), por `career::metas::metas_do_clube`, que cobre também as competições ainda fechadas pela lista de participantes do pack. A dificuldade ainda não pesa a meta.
+  - ~~Datas das fases ainda fechadas da chave (tela 82).~~ `competitions::datas_das_rodadas` e `BracketView::datas` (ida e volta de cada rodada até a final).
 
 **3. `game/` (desenhar)**
 

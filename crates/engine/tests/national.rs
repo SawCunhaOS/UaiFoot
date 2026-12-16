@@ -271,6 +271,44 @@ fn tabelas(state: &SimState, temporada: u16) -> Result<Tabelas, Box<dyn Error>> 
     Ok(tabelas)
 }
 
+/// Tela 78: no dia do Novo jogo as competicoes ainda nao abriram, e a meta
+/// da diretoria de cada clube sai da lista de participantes do pack.
+#[test]
+fn clubs_to_pick_carry_the_board_goal_of_each_competition() -> TestResult {
+    use uaifoot_core::career::metas::AlvoMeta;
+    let mut files = PackFiles::new();
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+    read_dir(&sample, "", &mut files)?;
+    let (pack, _) = build_pack(&files)?;
+    let options = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 0,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    let session = new_game(&pack, SEED, options)?;
+    let lista = uaifoot_engine::novo_jogo::clubes_para_escolha(&session.sim_state().world)?;
+    // os clubes estrangeiros jogam ligas fora do calendario simulado
+    let serie_a = lista.iter().filter(|c| c.divisao == 1);
+    assert!(serie_a.clone().count() >= 20);
+    assert!(
+        serie_a.clone().all(|c| !c.metas.is_empty()),
+        "clube sem meta"
+    );
+    assert!(
+        serie_a
+            .flat_map(|c| &c.metas)
+            .any(|m| m.alvo == AlvoMeta::Posicao(8))
+    );
+    assert!(
+        lista
+            .iter()
+            .flat_map(|c| &c.metas)
+            .all(|m| !m.nome.is_empty())
+    );
+    Ok(())
+}
+
 /// Tres temporadas cobrem a transicao da Serie C e da Copa do Brasil (2028) e o
 /// formato definitivo da Serie D (2029).
 #[test]

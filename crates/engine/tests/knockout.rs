@@ -157,6 +157,18 @@ fn knockout_plays_every_round_up_to_the_champion() -> TestResult {
     let view = bracket_view(session.sim_state(), FASE)?;
     assert_eq!(view.rodadas.len(), 3);
     assert_eq!(view.rodadas_total, 3);
+    // tela 82: as datas de cada rodada sao as dos jogos que ela abriu
+    let datas: Vec<Vec<_>> = view
+        .rodadas
+        .iter()
+        .map(|r| {
+            vec![
+                r[0].ida.data,
+                r[0].volta.as_ref().map_or(r[0].ida.data, |v| v.data),
+            ]
+        })
+        .collect();
+    assert_eq!(view.datas, datas);
     assert_eq!(view.sede, None);
     let decisao = &view.rodadas[2][0];
     assert!(decisao.agregado.is_some() && decisao.vencedor.is_some());

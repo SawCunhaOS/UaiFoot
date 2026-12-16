@@ -28,6 +28,52 @@ pub struct InboxView {
     pub itens: Vec<InboxItemView>,
     /// Itens que hoje barram o avanco.
     pub bloqueantes: Vec<InboxItemId>,
+    /// Tela 04: as ofertas de patrocinio abertas do clube do usuario, varias
+    /// por cota, em ordem de cota e, dentro dela, da melhor para a pior. Nao
+    /// barram o avanco: no prazo a diretoria aceita a melhor de cada cota.
+    pub patrocinios: Vec<PatrocinioPendenteView>,
+}
+
+/// Uma oferta de patrocinio aberta na Caixa.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PatrocinioPendenteView {
+    pub marca: String,
+    /// Cota, valor, duracao, meta, bonus e multa.
+    pub termos: uaifoot_core::gestao::patrocinio::Termos,
+    pub prazo: Date,
+    /// A melhor da cota: a que a resposta (`PedidoClube::ResponderPatrocinio`)
+    /// atinge e a que a diretoria aceita no prazo.
+    pub melhor_da_cota: bool,
+    /// Ja ha resposta do usuario na fila para a cota.
+    pub na_fila: bool,
+}
+
+/// As ofertas de patrocinio abertas do clube do usuario.
+fn patrocinios(world: &World) -> Vec<PatrocinioPendenteView> {
+    use uaifoot_core::gestao::{PedidoClube, patrocinio};
+    let Some(clube) = uaifoot_core::gestao::clube_do_usuario(world) else {
+        return Vec::new();
+    };
+    let p = patrocinio::do_clube(world, clube);
+    let mut out = Vec::new();
+    for cota in patrocinio::Cota::ALL {
+        let melhor = p.oferta(cota).map(|o| o.termos.marca);
+        let na_fila = world.comandos_do_usuario.iter().any(|c| {
+            matches!(c, UserCommand::Clube(PedidoClube::ResponderPatrocinio { clube: k, cota: q, .. })
+                if *k == clube && *q == cota)
+        });
+        let mut da_cota: Vec<_> = p.ofertas_da_cota(cota).collect();
+        // estavel: no empate fica a que chegou antes, como em `patrocinio::melhor`
+        da_cota.sort_by_key(|o| std::cmp::Reverse(patrocinio::valor_total(&o.termos)));
+        out.extend(da_cota.into_iter().map(|o| PatrocinioPendenteView {
+            marca: patrocinio::nome_marca(cota, o.termos.marca),
+            termos: o.termos,
+            prazo: o.prazo,
+            melhor_da_cota: Some(o.termos.marca) == melhor,
+            na_fila,
+        }));
+    }
+    out
 }
 
 /// Projecao pura do `World`; sem RNG nem mutacao.
@@ -49,6 +95,7 @@ pub fn inbox_view(world: &World) -> InboxView {
     InboxView {
         itens,
         bloqueantes: world.inbox_bloqueante(),
+        patrocinios: patrocinios(world),
     }
 }
 

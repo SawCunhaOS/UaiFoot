@@ -28,8 +28,8 @@ pub use history::{
     SeasonSummary, TEMPORADAS_COMPLETAS, TituloAnterior, plan_compaction,
 };
 pub use knockout::{
-    Chave, Confronto, Desempate, agregado, comandos_da_rodada, desempate_da_partida, resolve_tie,
-    sortear_chave,
+    Chave, Confronto, Desempate, agregado, comandos_da_rodada, datas_das_rodadas,
+    desempate_da_partida, resolve_tie, sortear_chave,
 };
 pub(crate) use knockout::{apurar_confronto, check_chave};
 pub(crate) use league::check_clubes;

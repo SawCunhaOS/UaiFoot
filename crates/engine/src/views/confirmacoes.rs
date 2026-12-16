@@ -121,9 +121,10 @@ pub struct DemissaoPedidaView {
     pub pode_pagar: bool,
     /// O salario mensal que deixa de entrar.
     pub salario: Money,
-    /// Reputacao do tecnico hoje, em pontos-base. A saida no meio do contrato
-    /// nao muda a reputacao no core: a tela mostra so o valor atual.
+    /// Reputacao do tecnico hoje e logo depois da saida, em pontos-base (o
+    /// "1,7 → 1,5"): a queda e `OfertasRules::reputacao_demissao_bps`.
     pub reputacao: u16,
+    pub reputacao_depois: u16,
 }
 
 /// O pedido de demissao de hoje; `None` sem contrato de clube.
@@ -131,7 +132,9 @@ pub fn demissao_pedida_view(world: &World) -> Result<Option<DemissaoPedidaView>,
     let Some((clube, c)) = contrato_de_clube(world) else {
         return Ok(None);
     };
-    let multa = multa_de_demissao(&c, world.data, &world.regras_carreira()?.ofertas);
+    let r = &world.regras_carreira()?.ofertas;
+    let multa = multa_de_demissao(&c, world.data, r);
+    let reputacao = world.tecnicos.get(c.coach_id)?.reputacao;
     Ok(Some(DemissaoPedidaView {
         clube,
         multa,
@@ -139,7 +142,8 @@ pub fn demissao_pedida_view(world: &World) -> Result<Option<DemissaoPedidaView>,
         saldo: world.patrimonio.saldo,
         pode_pagar: exigir_saldo(world, multa).is_ok(),
         salario: c.salary,
-        reputacao: world.tecnicos.get(c.coach_id)?.reputacao,
+        reputacao,
+        reputacao_depois: reputacao.saturating_sub(r.reputacao_demissao_bps),
     }))
 }
 
@@ -237,25 +241,30 @@ pub struct PropostaCotaView {
     pub meses: u8,
 }
 
-/// Tela 73: recusar a proposta de uma cota.
+/// Tela 73: recusar a melhor oferta aberta de uma cota.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RecusaPatrocinioView {
+    /// A oferta recusada: a melhor aberta da cota, a que o
+    /// `PedidoClube::ResponderPatrocinio` atinge.
     pub proposta: PropostaCotaView,
     /// O fixo do contrato inteiro (`mensal * meses`), sem o bonus da meta.
     pub deixa_de_ganhar: Money,
     /// O bonus da meta que tambem fica para tras, e a colocacao que o paga.
     pub bonus: Money,
     pub meta_posicao: u8,
-    /// O prazo da resposta: depois dele a proposta sai sozinha.
+    /// O prazo da resposta: depois dele a diretoria aceita a melhor oferta
+    /// que sobrou na cota.
     pub prazo: Date,
-    /// Quando chega a proxima proposta para a cota (o dia 1 seguinte), de
-    /// outra ou da mesma marca.
-    pub proxima_proposta: Date,
-    /// As outras propostas abertas do clube, de outras cotas.
-    pub outras: Vec<PropostaCotaView>,
+    /// As ofertas da mesma cota que ficam abertas, da melhor para a pior; a
+    /// primeira e a que a diretoria aceita no prazo ("Ofertas que ficam: 3,
+    /// melhor: R$ 20 mil/mes").
+    pub ficam: Vec<PropostaCotaView>,
+    /// Sem nenhuma que fique: quando chega a proxima leva para a cota (o dia
+    /// 1 seguinte), sem a marca recusada.
+    pub proxima_proposta: Option<Date>,
 }
 
-/// A recusa da proposta aberta da `cota`; `None` sem proposta.
+/// A recusa da melhor oferta aberta da `cota`; `None` sem oferta.
 pub fn recusa_patrocinio_view(world: &World, cota: Cota) -> Option<RecusaPatrocinioView> {
     let clube = uaifoot_core::gestao::clube_do_usuario(world)?;
     let p = patrocinio::do_clube(world, clube);
@@ -266,19 +275,22 @@ pub fn recusa_patrocinio_view(world: &World, cota: Cota) -> Option<RecusaPatroci
         meses: o.termos.meses,
     };
     let o = p.oferta(cota)?;
+    let mut ficam: Vec<&patrocinio::Oferta> = p
+        .ofertas_da_cota(cota)
+        .filter(|x| x.termos.marca != o.termos.marca)
+        .collect();
+    // a ordem de `patrocinio::melhor`: maior fixo total, depois a que chegou antes
+    ficam.sort_by_key(|x| std::cmp::Reverse(patrocinio::valor_total(&x.termos)));
     Some(RecusaPatrocinioView {
         proposta: proposta(o),
         deixa_de_ganhar: o.termos.mensal.saturating_mul(i64::from(o.termos.meses)),
         bonus: o.termos.bonus,
         meta_posicao: o.termos.meta_posicao,
         prazo: o.prazo,
-        proxima_proposta: proximo_dia_1(o.prazo.max(world.data)),
-        outras: p
-            .ofertas
-            .iter()
-            .filter(|x| x.termos.cota != cota)
-            .map(proposta)
-            .collect(),
+        proxima_proposta: ficam
+            .is_empty()
+            .then(|| proximo_dia_1(o.prazo.max(world.data))),
+        ficam: ficam.into_iter().map(proposta).collect(),
     })
 }
 
@@ -352,10 +364,13 @@ mod tests {
         let world = &s.sim_state().world;
         let d = demissao_pedida_view(world)?.ok_or("sem contrato")?;
         assert_eq!(d.pode_pagar, d.saldo >= d.multa);
+        assert_eq!(d.reputacao_depois, d.reputacao.saturating_sub(200));
         for cota in Cota::ALL {
             if let Some(r) = recusa_patrocinio_view(world, cota) {
                 assert_eq!(r.proposta.cota, cota);
-                assert!(r.outras.iter().all(|o| o.cota != cota));
+                assert!(r.ficam.iter().all(|o| o.cota == cota));
+                assert!(r.ficam.iter().all(|o| o.mensal <= r.proposta.mensal));
+                assert_eq!(r.proxima_proposta.is_some(), r.ficam.is_empty());
             }
         }
         Ok(())

@@ -39,7 +39,7 @@ pub use patrimonio::{
     parcela_mensal,
 };
 pub use premios::{Premiacoes, Premiado, Premio, TipoPremio, premios_anuais, tecnico_do_mes};
-pub use profile::{reputacao_inicial, validar_ficha};
+pub use profile::{ATRIBUTO_MAX, ATRIBUTO_MIN, reputacao_inicial, validar_ficha};
 pub use ranking::{
     CoachRanking, CoachRankingEntry, ranking_tecnicos, recompute_monthly_coach_ranking,
 };

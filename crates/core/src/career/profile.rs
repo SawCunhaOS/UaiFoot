@@ -7,8 +7,9 @@ use crate::entities::coach::{Ficha, Licenca, NivelPassado};
 
 /// Teto da reputacao, em pontos-base.
 pub const REPUTACAO_MAX: u16 = 10_000;
-const ATRIBUTO_MIN: u8 = 1;
-const ATRIBUTO_MAX: u8 = 20;
+/// Faixa de cada atributo da ficha do tecnico (tela 77), inclusiva.
+pub const ATRIBUTO_MIN: u8 = 1;
+pub const ATRIBUTO_MAX: u8 = 20;
 
 /// Recusa a ficha invalida. A existencia das selecoes depende do mundo e e
 /// conferida em `apply`.
