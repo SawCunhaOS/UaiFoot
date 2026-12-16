@@ -553,3 +553,62 @@ fn expulso_a_formacao_muda_com_dez() -> TestResult {
     s.match_step(MatchStepUntil::Minutes(5))?;
     Ok(())
 }
+
+/// Bug 5 (16/12): ao vivo nao havia como trocar um jogador por outro na
+/// posicao. O reserva entra pela fila na vaga de quem sai; dois titulares
+/// trocam de vaga sem gastar troca nem janela.
+#[test]
+fn troca_na_posicao_pela_fila_e_entre_titulares() -> TestResult {
+    let (mut s, sai, entra) = rolando()?;
+    let lado = lado_de(&s)?;
+    let vaga = |s: &GameSession, id| -> Result<Position, Box<dyn Error>> {
+        Ok(estado(s)?.times[lado]
+            .jogadores
+            .iter()
+            .find(|j| j.id == id)
+            .ok_or("fora de campo")?
+            .posicao)
+    };
+    let posicao_de_quem_sai = vaga(&s, sai)?;
+    let comando = dto::comando_no_dia(
+        s.dia_aberto(),
+        crate::dto::LiveCommandDto::EnfileirarTroca {
+            out_id: sai.0,
+            in_id: entra.0,
+        },
+    )?;
+    s.send(UserCommand::AoVivo(comando))?;
+    assert_eq!(fila(&s)?, vec![(sai, entra)]);
+    marcar_parada(&mut s, true)?;
+    s.match_step(MatchStepUntil::Minutes(1))?;
+    assert_eq!(vaga(&s, entra)?, posicao_de_quem_sai);
+
+    // titular com titular: as vagas trocam e as trocas e janelas ficam
+    let time = &estado(&s)?.times[lado];
+    let (usadas, janelas) = (time.trocas_feitas, time.paradas_usadas);
+    let linha: Vec<_> = time
+        .jogadores
+        .iter()
+        .filter(|j| j.posicao != Position::Gol)
+        .collect();
+    let a = linha.first().ok_or("sem linha")?;
+    let b = linha
+        .iter()
+        .find(|j| j.posicao != a.posicao)
+        .ok_or("todos na mesma posicao")?;
+    let (a, pa, b, pb) = (a.id, a.posicao, b.id, b.posicao);
+    let comando = dto::comando_no_dia(
+        s.dia_aberto(),
+        crate::dto::LiveCommandDto::TrocarPosicoes {
+            a_id: a.0,
+            b_id: b.0,
+        },
+    )?;
+    s.send(UserCommand::AoVivo(comando))?;
+    assert_eq!((vaga(&s, a)?, vaga(&s, b)?), (pb, pa));
+    let time = &estado(&s)?.times[lado];
+    assert_eq!((time.trocas_feitas, time.paradas_usadas), (usadas, janelas));
+    s.match_step(MatchStepUntil::Minutes(3))?;
+    assert_eq!((vaga(&s, a)?, vaga(&s, b)?), (pb, pa), "a troca dura");
+    Ok(())
+}

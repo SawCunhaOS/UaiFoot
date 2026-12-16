@@ -121,6 +121,13 @@ pub enum ComandoAoVivo {
     DesfazerTroca {
         sai: PlayerId,
     },
+    /// Dois titulares de linha trocam de vaga entre si (bug 5 de 16/12): nao
+    /// e substituicao, entao nao gasta troca nem janela. O goleiro so muda
+    /// por troca.
+    TrocarPosicoes {
+        a: PlayerId,
+        b: PlayerId,
+    },
 }
 
 /// O que o usuario decidiu na sua partida.
@@ -508,6 +515,9 @@ impl DiaAberto {
                 if let Some(usuario) = estado.usuario.as_mut() {
                     usuario.fila = fila;
                 }
+            }
+            ComandoAoVivo::TrocarPosicoes { a, b } => {
+                trocar_posicoes(world, estado, inscritos, lado, *a, *b)?;
             }
             ComandoAoVivo::DesfazerTroca { sai } => {
                 let usuario = estado.usuario.as_mut().ok_or(recusa("sem usuario"))?;
@@ -943,6 +953,71 @@ fn reposicionar(
     }
     escalacao.starters = starters;
     Ok(())
+}
+
+/// Troca as vagas de `a` e `b`, titulares de linha em campo: a posicao no
+/// motor (com a forca nela) e a celula na escalacao. A tatica e refeita.
+fn trocar_posicoes(
+    world: &World,
+    estado: &mut MatchState,
+    inscritos: &mut [Lineup; 2],
+    lado: usize,
+    a: PlayerId,
+    b: PlayerId,
+) -> Result<(), CoreError> {
+    if a == b {
+        return Err(recusa("escolha dois jogadores diferentes"));
+    }
+    let time = &mut estado.times[lado];
+    let posicao = |id| {
+        time.jogadores
+            .iter()
+            .find(|j| j.id == id)
+            .map(|j| j.posicao)
+            .ok_or(recusa("so quem esta em campo troca de posicao"))
+    };
+    let (pa, pb) = (posicao(a)?, posicao(b)?);
+    if pa == Position::Gol || pb == Position::Gol {
+        return Err(recusa("o goleiro so sai do gol por uma troca"));
+    }
+    let dia_do_goleiro = time.dia_do_goleiro;
+    for j in &mut time.jogadores {
+        let nova = if j.id == a {
+            pb
+        } else if j.id == b {
+            pa
+        } else {
+            continue;
+        };
+        *j = em_campo(
+            world,
+            j.id,
+            nova,
+            j.fatores,
+            dia_do_goleiro,
+            j.no_sacrificio,
+        )?;
+    }
+    mudar_tatica(world, estado, inscritos, lado, |e| {
+        let celula = |id| {
+            e.starters
+                .iter()
+                .find(|s| s.jogador == id)
+                .map(|s| s.celula)
+        };
+        let (ca, cb) = (celula(a), celula(b));
+        for s in &mut e.starters {
+            if s.jogador == a
+                && let Some(c) = cb
+            {
+                s.celula = c;
+            } else if s.jogador == b
+                && let Some(c) = ca
+            {
+                s.celula = c;
+            }
+        }
+    })
 }
 
 /// Muda a escalacao do `lado` e refaz a tatica dos dois (o encaixe depende do

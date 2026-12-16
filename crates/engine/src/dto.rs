@@ -391,6 +391,11 @@ pub enum LiveCommandDto {
     Estilos {
         styles: Vec<PlayStyleDto>,
     },
+    /// Dois titulares de linha trocam de vaga; nao gasta troca nem janela.
+    TrocarPosicoes {
+        a_id: u32,
+        b_id: u32,
+    },
 }
 
 macro_rules! espelho {
@@ -2141,6 +2146,10 @@ pub(crate) fn comando_no_dia(
         },
         LiveCommandDto::DesfazerTroca { out_id } => ComandoAoVivo::DesfazerTroca {
             sai: PlayerId(out_id),
+        },
+        LiveCommandDto::TrocarPosicoes { a_id, b_id } => ComandoAoVivo::TrocarPosicoes {
+            a: PlayerId(a_id),
+            b: PlayerId(b_id),
         },
         LiveCommandDto::Estilos { styles } => {
             let dia = dia.ok_or(EngineError::NoOpenMatch)?;
