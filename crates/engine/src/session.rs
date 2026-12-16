@@ -551,11 +551,11 @@ impl GameSession {
     /// partida aberta.
     pub fn save(&self) -> Result<Vec<u8>, EngineError> {
         self.sem_partida_aberta()?;
-        // ponytail: copia estado e log para montar o `SaveFile`; emprestar se o
-        // tempo de save pesar
-        let mut save = SaveFile::new(self.state.clone(), env!("CARGO_PKG_VERSION"))?;
-        save.log = self.log.clone();
-        Ok(uaifoot_save::encode(&save)?)
+        Ok(uaifoot_save::encode_state(
+            &self.state,
+            &self.log,
+            env!("CARGO_PKG_VERSION"),
+        )?)
     }
 }
 

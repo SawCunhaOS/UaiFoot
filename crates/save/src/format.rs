@@ -75,11 +75,35 @@ pub fn compute_content_hash(state: &SimState) -> Result<[u8; 32], SaveError> {
 
 /// Grava o cabecalho como recebido; [`SaveFile::new`] o deixa coerente.
 pub fn encode(save: &SaveFile) -> Result<Vec<u8>, SaveError> {
-    let mut raw = postcard::to_allocvec(&save.state)?;
-    raw.extend(postcard::to_allocvec(&save.log)?);
+    let raw = postcard::to_allocvec(&save.state)?;
+    montar(&save.header, raw, &save.log)
+}
+
+/// [`SaveFile::new`] + [`encode`] com o estado e o log emprestados: serializa
+/// o estado uma vez so e tira o `content_hash` desses mesmos bytes, sem copiar
+/// o estado. Os bytes sao os mesmos dos dois passos.
+pub fn encode_state(
+    state: &SimState,
+    log: &ReplayLog,
+    app_version: &str,
+) -> Result<Vec<u8>, SaveError> {
+    let raw = postcard::to_allocvec(state)?;
+    let header = SaveHeader {
+        format_version: FORMAT_VERSION,
+        app_version: app_version.to_owned(),
+        pack_id: state.opcoes_fixas.pack_id.clone(),
+        seed: state.opcoes_fixas.seed,
+        content_hash: blake3::hash(&raw).into(),
+    };
+    montar(&header, raw, log)
+}
+
+/// O arquivo a partir de `raw = postcard(SimState)`: o log vai atras dele.
+fn montar(header: &SaveHeader, mut raw: Vec<u8>, log: &ReplayLog) -> Result<Vec<u8>, SaveError> {
+    raw.extend(postcard::to_allocvec(log)?);
     check_size(raw.len() as u64)?;
     let mut bytes = MAGIC.to_vec();
-    bytes.extend(postcard::to_allocvec(&save.header)?);
+    bytes.extend(postcard::to_allocvec(header)?);
     bytes.extend(lz4_flex::block::compress_prepend_size(&raw));
     Ok(bytes)
 }
@@ -1040,6 +1064,14 @@ pub(crate) mod tests {
         assert_eq!(save.header.seed, u64::MAX);
         assert_eq!(save.header.pack_id, save.state.opcoes_fixas.pack_id);
         assert_eq!(save.header.content_hash, compute_content_hash(&save.state)?);
+        Ok(())
+    }
+
+    #[test]
+    fn encode_state_writes_the_same_bytes_as_new_plus_encode() -> TestResult {
+        let save = save_file()?;
+        let emprestado = encode_state(&save.state, &save.log, &save.header.app_version)?;
+        assert_eq!(emprestado, encode(&save)?);
         Ok(())
     }
 
