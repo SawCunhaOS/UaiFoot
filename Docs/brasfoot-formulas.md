@@ -78,7 +78,7 @@ Campos e o que fazem no Brasfoot (`best.Z`, `f.s`):
 
 | Campo | No Brasfoot | No UaiFoot |
 |---|---|---|
-| `nTimes`, `divisao`, `nome`, `nomeDivisao` | Tamanho e nome | Igual (até 80 clubes). O nome "Brasileiro" é da frente CA |
+| `nTimes`, `divisao`, `nome`, `nomeDivisao` | Tamanho e nome | Igual (até 80 clubes). No Brasil, "Brasileiro Série A" a "D" (frente CA, `nome_nacional`) |
 | `formula` | É o `numeroTurnos`. Só vale nas ligas sem grupos de 10, 12 e 14 clubes | Veja os turnos abaixo |
 | `doisTurnos` | **Ignorado nas ligas nacionais**: o `f.s` recalcula os turnos pelo tamanho | Ignorado. Antes virava uma nota errada de "campeão por turno" |
 | Turnos pelo tamanho | 26, 28, 30 e 36 clubes: turno único. 8 clubes: 4 turnos. 10 clubes: 4 turnos (`formula` 2 dá 2 e 3 dá 3). 12 e 14 clubes: 3 turnos (`formula` 2 dá 2). O resto: 2 turnos | 1 ou 2 turnos jogam numa fase. 3 e 4 turnos viram uma 2ª fase que soma os pontos (`zera_pontos = false`) |
