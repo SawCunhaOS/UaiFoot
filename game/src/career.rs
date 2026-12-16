@@ -1903,7 +1903,7 @@ mod side_tests {
     #[allow(clippy::print_stderr)]
     fn abrir_save_real() -> Res<()> {
         let dir = std::env::var_os("UAIFOOT_SAVE_REAL").ok_or("defina UAIFOOT_SAVE_REAL")?;
-        let mut slot = None;
+        let (mut slot, mut copiados) = (None, Vec::new());
         std::fs::create_dir_all(data_dir()).map_err(err)?;
         for e in std::fs::read_dir(dir).map_err(err)?.filter_map(Result::ok) {
             let nome = e.file_name().to_string_lossy().into_owned();
@@ -1912,6 +1912,7 @@ mod side_tests {
             }
             if e.path().is_file() {
                 std::fs::copy(e.path(), data_dir().join(&nome)).map_err(err)?;
+                copiados.push(nome);
             }
         }
         let antes = pico_mb();
@@ -1923,6 +1924,10 @@ mod side_tests {
             t.elapsed().as_millis(),
             pico_mb()
         );
+        // o /tmp costuma ser tmpfs (RAM): as copias nao ficam para tras
+        for nome in copiados {
+            let _ = std::fs::remove_file(data_dir().join(nome));
+        }
         Ok(())
     }
 
@@ -2012,7 +2017,10 @@ mod side_tests {
             }
             Ok(())
         })?;
-        c.save()
+        c.save()?;
+        // o /tmp costuma ser tmpfs (RAM): o pack real nao fica para tras
+        let _ = std::fs::remove_file(data_dir().join(&nome));
+        Ok(())
     }
 
     /// Story 17.5: a base sintética do Brasfoot (`tests/fixtures/brasfoot-mini`,

@@ -1020,4 +1020,7 @@ fn importacao_real_pelos_botoes() {
     }
     assert!(ui.ate_o_jogo());
     ui.skip_match();
+    // o /tmp costuma ser tmpfs (RAM): o pack real nao fica para tras
+    let pack = ui.g.wizard.packs.last().cloned().unwrap_or_default();
+    let _ = std::fs::remove_file(crate::career::data_dir().join(pack));
 }
