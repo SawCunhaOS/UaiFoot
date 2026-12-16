@@ -2006,7 +2006,7 @@ fn create(world: &mut World, entity: NewEntity) -> Result<AllocatedId, CoreError
         NewEntity::Fixture(fixture) => {
             if fixture.mandante == fixture.visitante {
                 return Err(CoreError::InvalidCompetition {
-                    motivo: "o clube nao joga contra si mesmo",
+                    motivo: crate::error::CONTRA_SI_MESMO,
                 });
             }
             world.clubes.get(fixture.mandante)?;

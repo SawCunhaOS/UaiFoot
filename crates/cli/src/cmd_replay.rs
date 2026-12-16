@@ -3,12 +3,13 @@
 use std::path::Path;
 
 use anyhow::{Context, anyhow};
-use uaifoot_engine::{MAX_SAVE_BYTES, decode_save};
+use uaifoot_engine::{MAX_SAVE_BYTES, decode_save, migrar_save};
 
 use crate::cmd_sim::hex;
 use crate::cmd_validate::read_capped;
 
-/// Nao escreve no save.
+/// Nao escreve no save: um save de formato anterior (desde o `1.0.0`) e
+/// migrado so em memoria, pela mesma cadeia do `sim`.
 pub fn replay(path: &Path) -> anyhow::Result<()> {
     run(path).inspect_err(|e| tracing::error!("{e:#}"))
 }
@@ -16,6 +17,7 @@ pub fn replay(path: &Path) -> anyhow::Result<()> {
 fn run(path: &Path) -> anyhow::Result<()> {
     let name = || path.display().to_string();
     let bytes = read_capped(path, MAX_SAVE_BYTES).map_err(|e| anyhow!("{e}"))?;
+    let bytes = migrar_save(&bytes).with_context(name)?.unwrap_or(bytes);
     let save = decode_save(&bytes).with_context(name)?;
     tracing::info!(
         save = %path.display(),

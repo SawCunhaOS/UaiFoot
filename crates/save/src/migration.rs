@@ -7,12 +7,14 @@
 //! Ao subir [`FORMAT_VERSION`] de `N` para `N+1` (layout do `SimState` ou do
 //! `ReplayLog` mudou):
 //!
-//! 1. Crie `fn vN_para_vN1(corpo: Vec<u8>) -> Result<Vec<u8>, SaveError>`. O
+//! 1. Crie `fn vN_para_vN1(corpo: &[u8]) -> Result<Degrau, SaveError>`. O
 //!    `corpo` e o bloco descomprimido da versao `N`: `postcard(SimState)`
 //!    seguido de `postcard(ReplayLog)`. Decodifique-o com copias congeladas dos
 //!    tipos da versao `N` que mudaram (por exemplo um modulo `v48` com
-//!    `SimStateV48`), converta para os tipos novos e devolva o corpo da `N+1`.
-//!    So o que mudou precisa de copia; o resto reusa os tipos atuais.
+//!    `SimStateV48`), converta para os tipos novos e devolva o corpo da `N+1`
+//!    com o tamanho do `SimState` da `N` no inicio do `corpo` (e o que o
+//!    `content_hash` do save antigo cobre). So o que mudou precisa de copia; o
+//!    resto reusa os tipos atuais.
 //! 2. Acrescente `(N, vN_para_vN1)` no fim de [`PASSOS`] (a versao de origem e
 //!    a chave; a ordem e crescente e sem buracos).
 //! 3. Teste o passo com um save dourado da versao `N` (`tests/golden_save.rs`):
@@ -30,8 +32,12 @@
 use crate::format::{self, FORMAT_1_0_0, MAGIC};
 use crate::{FORMAT_VERSION, ReplayLog, SaveError, SaveFile, SaveHeader};
 
+/// Saida de um passo: o corpo da `N+1` e quantos bytes do inicio do corpo da
+/// `N` eram o `SimState` dela, que o `content_hash` da `N` cobre.
+pub type Degrau = (Vec<u8>, usize);
+
 /// Um degrau da cadeia: o corpo descomprimido da versao `N` vira o da `N+1`.
-pub type Passo = fn(Vec<u8>) -> Result<Vec<u8>, SaveError>;
+pub type Passo = fn(&[u8]) -> Result<Degrau, SaveError>;
 
 /// `(versao de origem, passo)`, em ordem crescente e sem buracos. A primeira
 /// versao daqui e a mais antiga que ainda abre: [`FORMAT_1_0_0`].
@@ -63,8 +69,9 @@ mod v54 {
 /// que guarda a 54. O mundo nao muda: o recorte de paises ativos ja existia no
 /// `1.0.0` (vazio = todos os do pack) e segue o mesmo, entao a carreira
 /// continua deterministica a partir dali.
-fn v54_para_v55(corpo: Vec<u8>) -> Result<Vec<u8>, SaveError> {
-    let (state, resto): (v54::SimState, _) = postcard::take_from_bytes(&corpo)?;
+fn v54_para_v55(corpo: &[u8]) -> Result<Degrau, SaveError> {
+    let (state, resto): (v54::SimState, _) = postcard::take_from_bytes(corpo)?;
+    let tamanho_estado = corpo.len() - resto.len();
     let (log, resto): (v54::ReplayLog, _) = postcard::take_from_bytes(resto)?;
     if !resto.is_empty() {
         let extra = format!("sobram {} bytes", resto.len());
@@ -81,7 +88,7 @@ fn v54_para_v55(corpo: Vec<u8>) -> Result<Vec<u8>, SaveError> {
     };
     let mut saida = postcard::to_allocvec(&novo(state))?;
     saida.extend(postcard::to_allocvec(&log)?);
-    Ok(saida)
+    Ok((saida, tamanho_estado))
 }
 
 pub fn checar_versao(versao: u32) -> Result<(), SaveError> {
@@ -113,7 +120,10 @@ pub fn versao(bytes: &[u8]) -> Result<u32, SaveError> {
 }
 
 /// `None` se o save ja esta na versao atual; senao os bytes do save migrado,
-/// ja validados por [`format::decode`]. Os bytes de entrada nunca mudam.
+/// ja validados por [`format::decode`]. Os bytes de entrada nunca mudam. O
+/// `content_hash` do save antigo e conferido antes de migrar: um save
+/// adulterado ou corrompido da [`SaveError::HashDivergente`], como na versao
+/// atual, em vez de virar um save novo com hash recalculado.
 pub fn migrar(bytes: &[u8]) -> Result<Option<Vec<u8>>, SaveError> {
     migrar_com(bytes, PASSOS, FORMAT_VERSION)
 }
@@ -144,6 +154,7 @@ pub fn migrar_com(
     let rest = bytes.get(MAGIC.len()..).ok_or(SaveError::Truncado)?;
     let (header, body): (SaveHeader, _) = postcard::take_from_bytes(rest)?;
     let mut corpo = format::descomprimir(body)?;
+    let origem = v;
     while v < atual {
         let (_, passo) =
             passos
@@ -153,11 +164,20 @@ pub fn migrar_com(
                     encontrada: v,
                     esperada: atual,
                 })?;
-        corpo = passo(corpo).map_err(|e| SaveError::MigracaoFalhou {
+        let falhou = |e: SaveError| SaveError::MigracaoFalhou {
             de: v,
             para: v + 1,
             motivo: e.to_string(),
-        })?;
+        };
+        let (novo, tamanho_estado) = passo(&corpo).map_err(falhou)?;
+        // o hash do cabecalho e o da versao de origem: confere so o 1o degrau
+        if v == origem {
+            let estado = corpo.get(..tamanho_estado).ok_or(SaveError::Truncado)?;
+            if <[u8; 32]>::from(blake3::hash(estado)) != header.content_hash {
+                return Err(SaveError::HashDivergente);
+            }
+        }
+        corpo = novo;
         v += 1;
     }
     let (state, log) = format::ler_corpo(&corpo)?;
@@ -181,10 +201,24 @@ mod tests {
     const ATUAL: u32 = FORMAT_VERSION;
 
     /// Um save "antigo" da `versao`: o corpo de hoje com `prefixo` na frente,
-    /// que os passos falsos abaixo tiram um byte por vez.
+    /// que os passos falsos abaixo tiram um byte por vez. O `SimState` antigo
+    /// e `prefixo + estado`, e e o que o `content_hash` cobre.
     fn antigo(versao: u32, prefixo: &[u8]) -> Result<(Vec<u8>, SaveFile), Box<dyn Error>> {
+        antigo_com(versao, prefixo, |_| {})
+    }
+
+    /// [`antigo`] com o estado mexido por `adulterar` depois do hash.
+    fn antigo_com(
+        versao: u32,
+        prefixo: &[u8],
+        adulterar: impl FnOnce(&mut SaveFile),
+    ) -> Result<(Vec<u8>, SaveFile), Box<dyn Error>> {
         let mut save = SaveFile::new(full_state()?, "0.9.0")?;
         save.header.format_version = versao;
+        let mut corpo = prefixo.to_vec();
+        corpo.extend(postcard::to_allocvec(&save.state)?);
+        save.header.content_hash = blake3::hash(&corpo).into();
+        adulterar(&mut save);
         let mut corpo = prefixo.to_vec();
         corpo.extend(postcard::to_allocvec(&save.state)?);
         corpo.extend(postcard::to_allocvec(&save.log)?);
@@ -194,16 +228,22 @@ mod tests {
         Ok((bytes, save))
     }
 
-    fn tira(marca: u8, corpo: Vec<u8>) -> Result<Vec<u8>, SaveError> {
+    /// Tira a `marca`; o estado antigo e ela, os `marcas_depois` bytes de
+    /// prefixo que ainda faltam e o `SimState` de hoje.
+    fn tira(marca: u8, marcas_depois: usize, corpo: &[u8]) -> Result<Degrau, SaveError> {
         match corpo.split_first() {
-            Some((&b, resto)) if b == marca => Ok(resto.to_vec()),
+            Some((&b, resto)) if b == marca => {
+                let estado = resto.get(marcas_depois..).ok_or(SaveError::Truncado)?;
+                let (_, depois): (uaifoot_core::SimState, _) = postcard::take_from_bytes(estado)?;
+                Ok((resto.to_vec(), corpo.len() - depois.len()))
+            }
             _ => Err(SaveError::Decodificacao(format!("sem a marca {marca:#x}"))),
         }
     }
 
     const PASSOS_TESTE: &[(u32, Passo)] = &[
-        (ATUAL - 2, |c| tira(0xA2, c)),
-        (ATUAL - 1, |c| tira(0xA1, c)),
+        (ATUAL - 2, |c| tira(0xA2, 1, c)),
+        (ATUAL - 1, |c| tira(0xA1, 0, c)),
     ];
 
     #[test]
@@ -214,7 +254,9 @@ mod tests {
         assert_eq!(save.header.format_version, ATUAL);
         assert_eq!(save.header.app_version, "0.9.0");
         assert_eq!(save.state, original.state);
-        assert_eq!(save.header.content_hash, original.header.content_hash);
+        // o hash e recalculado sobre o estado novo
+        let hash = format::compute_content_hash(&original.state)?;
+        assert_eq!(save.header.content_hash, hash);
 
         // da penultima, so o ultimo degrau
         let (bytes, _) = antigo(ATUAL - 1, &[0xA1])?;
@@ -255,6 +297,18 @@ mod tests {
             "{erro:?}"
         );
         assert_eq!(bytes, copia);
+        Ok(())
+    }
+
+    /// Um save antigo com o estado alterado depois do hash e recusado antes de
+    /// migrar, em vez de virar um save novo com o hash recalculado.
+    #[test]
+    fn save_antigo_adulterado_e_recusado() -> TestResult {
+        let (bytes, _) = antigo_com(ATUAL - 2, &[0xA2, 0xA1], |save| {
+            save.state.formatos_anteriores.push(1);
+        })?;
+        let erro = migrar_com(&bytes, PASSOS_TESTE, ATUAL);
+        assert!(matches!(erro, Err(SaveError::HashDivergente)), "{erro:?}");
         Ok(())
     }
 

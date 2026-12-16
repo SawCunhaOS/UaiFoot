@@ -435,8 +435,7 @@ fn entradas_incoerentes_sao_erro() -> R {
     }
     for (partidas, motivo) in [
         (vec![jogo(1, 9, 1, 0)], "partida com clube fora da fase"),
-        // contra si mesmo cai no mesmo ramo (e motivo) de clube fora da fase
-        (vec![jogo(1, 1, 1, 0)], "partida com clube fora da fase"),
+        (vec![jogo(1, 1, 1, 0)], crate::error::CONTRA_SI_MESMO),
         (
             vec![jogo(1, 2, 1, 0), jogo(1, 2, 0, 0)],
             "partida ja registrada",
@@ -524,8 +523,7 @@ fn registrar_acumula_disciplina_e_gols_ou_nada_muda() -> R {
             clubs(2),
             (ClubId(1), ClubId(1)),
             &sumula[..],
-            // contra si mesmo divide o ramo (e o motivo) de clube fora da fase
-            "partida com clube fora da fase",
+            crate::error::CONTRA_SI_MESMO,
         ),
         (
             clubs(2),
