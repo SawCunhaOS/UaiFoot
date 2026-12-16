@@ -1342,6 +1342,10 @@ impl Game {
                     Pc::DefinirTreino { .. } => {
                         "Plano de treino anotado: vale a partir do próximo dia."
                     }
+                    Pc::DelegarTreino { delegar: true, .. } => {
+                        "Treino entregue ao auxiliar: ele planeja a semana a partir do próximo dia."
+                    }
+                    Pc::DelegarTreino { .. } => "Treino de volta com você: vale o seu plano.",
                     Pc::PromoverJunior { .. } => "Promoção anotada: o júnior sobe no próximo dia.",
                     Pc::MarcarAmistoso { .. } => {
                         "Amistoso pedido: entra no calendário no próximo dia."

@@ -137,14 +137,62 @@ pub fn efeito(atividade: Atividade, intensidade: Intensidade) -> EfeitoDia {
     e
 }
 
-/// O plano em vigor do clube: o definido ou o padrão.
+/// O plano em vigor do clube: o do auxiliar (delegado), o definido ou o padrão.
 pub fn plano_do_clube(world: &World, clube: ClubId) -> PlanoTreino {
+    if world.gestao.treino_delegado.contains(&clube) {
+        return plano_do_auxiliar(world, clube);
+    }
     world
         .gestao
         .treinos
         .get(&clube)
         .cloned()
         .unwrap_or_default()
+}
+
+/// Abaixo desta condição média o auxiliar alivia a carga.
+const AUXILIAR_CONDICAO_LEVE: u32 = 80;
+
+/// FR-56: o plano que o auxiliar monta para os próximos sete dias a partir do
+/// padrão: recuperação no dia seguinte a um jogo, bolas paradas na véspera e
+/// intensidade leve com o elenco cansado.
+// ponytail: regra fixa e curta; pesos no `RuleSet` quando o balanceamento pedir
+pub fn plano_do_auxiliar(world: &World, clube: ClubId) -> PlanoTreino {
+    let mut plano = PlanoTreino::default();
+    let jogos: BTreeSet<Date> = world
+        .partidas
+        .iter()
+        .filter(|(_, f)| f.mandante == clube || f.visitante == clube)
+        .map(|(_, f)| f.data)
+        .collect();
+    let joga = |d: Result<Date, _>| d.is_ok_and(|d| jogos.contains(&d));
+    for n in 0..7 {
+        let Ok(d) = world.data.add_days(n) else {
+            continue;
+        };
+        let dia = &mut plano.semana[d.weekday() as usize];
+        if joga(d.add_days(-1)) {
+            *dia = Atividade::Recuperacao;
+        } else if joga(d.add_days(1)) {
+            *dia = Atividade::BolasParadas;
+        }
+    }
+    let condicoes: Vec<u32> = world
+        .clubes
+        .get(clube)
+        .map(|c| {
+            c.profissionais
+                .iter()
+                .filter_map(|&id| world.jogadores.get(id).ok())
+                .map(|p| u32::from(p.estado.condicao))
+                .collect()
+        })
+        .unwrap_or_default();
+    let media = condicoes.iter().sum::<u32>() / condicoes.len().max(1) as u32;
+    if !condicoes.is_empty() && media < AUXILIAR_CONDICAO_LEVE {
+        plano.intensidade = Intensidade::Leve;
+    }
+    plano
 }
 
 /// A atividade do plano na `data`.

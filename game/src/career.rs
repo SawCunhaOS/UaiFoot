@@ -1458,6 +1458,55 @@ mod side_tests {
         Ok(())
     }
 
+    /// FR-56: delegado, o treino segue o plano do auxiliar (recuperação no dia
+    /// seguinte a um jogo); mexer no plano o retoma.
+    #[test]
+    fn treino_delegado_ao_auxiliar() -> Res<()> {
+        use uaifoot_core::{Atividade, PedidoClube};
+        let mut c = Career::new(8, "Teste")?;
+        for _ in 0..30 {
+            if c.advance_day()? == Stop::Offers {
+                let id = c.offers().offers[0].item_id;
+                c.accept_offer(id)?;
+            }
+            if c.my_club().is_some() {
+                break;
+            }
+        }
+        let clube = c.my_club().ok_or("sem clube")?;
+        let pedido = |delegar| UserCommand::Clube(PedidoClube::DelegarTreino { clube, delegar });
+        c.session.send(pedido(true)).map_err(err)?;
+        let w = &c.session.sim_state().world;
+        let v = uaifoot_engine::views::treino_view(w).ok_or("sem treino")?;
+        assert!(v.delegado && !v.padrao);
+        for (d, a, _) in &v.semana {
+            let ontem = d.add_days(-1).map_err(err)?;
+            let jogou = w
+                .partidas
+                .iter()
+                .any(|(_, f)| f.data == ontem && (f.mandante == clube || f.visitante == clube));
+            if jogou {
+                assert_eq!(*a, Atividade::Recuperacao, "{d:?}");
+            }
+        }
+        // num dia de jogo o dia so fecha depois da partida
+        if c.advance_day()? == Stop::PreMatch {
+            c.finish_match()?;
+        }
+        let w = &c.session.sim_state().world;
+        assert!(w.gestao.treino_delegado.contains(&clube));
+        c.session
+            .send(UserCommand::Clube(PedidoClube::DefinirTreino {
+                clube,
+                plano: None,
+            }))
+            .map_err(err)?;
+        let v =
+            uaifoot_engine::views::treino_view(&c.session.sim_state().world).ok_or("sem treino")?;
+        assert!(!v.delegado);
+        Ok(())
+    }
+
     /// Story 11.10: a camisa pedida entra no dia seguinte e o dono dela troca.
     #[test]
     fn trocar_camisa_permuta() -> Res<()> {
