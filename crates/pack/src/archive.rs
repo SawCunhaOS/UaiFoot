@@ -9,7 +9,7 @@ use std::ops::Range;
 use crate::{Files, PackError};
 
 /// Teto do `.uaipack` (sem compressao, e o tamanho descomprimido).
-pub const MAX_UNPACKED_BYTES: u64 = 256 * 1024 * 1024;
+pub const MAX_UNPACKED_BYTES: u64 = 1024 * 1024 * 1024;
 
 const BLOCK: usize = 512;
 const NAME: Range<usize> = 0..100;

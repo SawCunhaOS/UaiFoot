@@ -161,7 +161,7 @@ Esses épicos precisam do core antes da UI.
 | 19.x | leilão, peneiras, fechamento da v1.1.0 | falta | aba Leilão em Contratações |
 | 20.1 | Champions e continentais de outras confederações (depende do épico 18) | falta | — |
 | 21.3, 21.4 | exportar e importar táticas; idioma (os textos do `game/` estão fixos no código, sem catálogo) | falta | — |
-| 10.10 | fechamento do 0.2: nível médio de cada liga por temporada no relatório de 20 temporadas | parcial | — |
+| ~~10.10~~ | ~~fechamento do 0.2: nível médio de cada liga por temporada~~ (feito, frente R; seed 42 com folga zero, seeds 1 e 7 com a divisão 5 a +5) | feito | — |
 
 ### Campeonatos: 1.0 e PRD v1.1.0
 
@@ -274,7 +274,7 @@ Cada frente é um agente em worktree próprio, com a skill `game-loop`, rodando 
 |---|---|
 | **N. Jornadas e bugs** (feito: UJ-1 a UJ-5 e os 2 cliques passam sem `#[ignore]`; bugs corrigidos: proposta encerrada ficava pendente, amistoso FIFA criado no dia do jogo, convocação confirmada seguia pendente na Caixa) | UJ-3 determinística e a causa das só 2 propostas; UJ-4 por cliques; Renovar na linha do Elenco (2 cliques) |
 | **O. Parciais** (feito: 16.1, 16.2, 17.1, 17.3, 17.5; 10.10 com a medida pronta, mas reprovada) | 10.10, 16.1, 16.2, 17.1, 17.3 e 17.5 |
-| **P. Táticas portáveis** (feito) | 21.3; falta: download e seletor de arquivo na web, escolher entre vários arquivos; o arquivo guarda os `PlayerId` como preferência (o AD-26 diz "sem IDs": decidir) |
+| **P. Táticas portáveis** (feito) | 21.3; falta: download e seletor de arquivo na web, escolher entre vários arquivos; o arquivo guarda os `PlayerId` como preferência opcional: se o jogador estiver no elenco, vai para aquela posição (decidido em 16/12/2026; registrar a exceção no AD-26) |
 
 Depois, uma frente só, em sequência: 21.4 (idioma: mexe em todos os textos do `game/`) → 15.6 (congela o formato 1.0.0) → K (migração 1.0.0→1.1.0) → 19.3.
 
@@ -284,20 +284,20 @@ Depois, uma frente só, em sequência: 21.4 (idioma: mexe em todos os textos do 
 - **Importar do Brasfoot no `game/`:** chama o binário `data-builder` (o AD-29 não deixa o `game/` depender dele); num jogo distribuído ele precisa estar ao lado do executável, no PATH ou em `UAIFOOT_DATA_BUILDER`. Sem barra de progresso real nem Cancelar.
 - **PNGs por nome de clube:** dois clubes com o mesmo nome dividem o escudo; na tela inicial, antes de abrir um save, o escudo sai só com as cores.
 
-### Oitava rodada (em andamento, 16/12/2026)
+### Oitava rodada (feita, 16/12/2026)
 
 | Frente | Escopo |
 |---|---|
 | **Q. Idioma** (feito: pt-BR, inglês e espanhol, 1.308 textos; falta: erros do motor e do IndexedDB em pt-BR, datas e moeda fixas, revisão das traduções por falante nativo) | 21.4: catálogo de textos do `game/`, opção de idioma |
-| **R. Nível das ligas** | 10.10: achar e corrigir a queda de nível em 20 temporadas |
+| **R. Nível das ligas** (feito, save v54: regen começa em 72% do potencial, treino só soma até os 23 anos, livre aposentado não é reposto, IA busca reforço até 2 acima da média; seed 42 passa com +4 nas divisões 1, 2 e 5; seeds 1 e 7 deixam a divisão 5 a +5. Decidido em 16/12/2026: o limite de treino aos 23 vale também para o clube do usuário, **mas jogar faz o atleta subir de nível até se aposentar, se ainda tiver espaço até o potencial** (falta implementar, e depois rodar de novo o teste de 20 temporadas); a divisão 5 conta como liga na spec; o mínimo de 5% de bilheteria na divisão 3 fica.) | 10.10: achar e corrigir a queda de nível em 20 temporadas |
 
-Depois, uma frente só, em sequência: 15.6 (congela o formato 1.0.0) → K (migração 1.0.0→1.1.0) → 19.3.
+Depois, uma frente só, em sequência: ~~15.6 (congela o formato 1.0.0) → K (migração 1.0.0→1.1.0) → 19.3~~ (feito em 16/12/2026, save v55: o formato 54 é o 1.0.0 e o 55 é o 1.1.0, que acrescenta `formatos_anteriores`; dourados `save-1.0.0` e `save-1.1.0` congelados; tela Sobre é um cartão em Configurações; `uaifoot sim` migra saves antigos. Falta: o `replay` da CLI não migra; a migração não confere o `content_hash` do save antigo; o benchmark de 8 países segue `#[ignore]` fora do CI; a versão do jogo segue 0.1.0 até o release do Épico 9. Decidir: a migração 1.0.0→1.1.0 deve preencher `active_nations` com o país principal? Hoje mantém vazio = todos os países do pack.)
 
 ### Fechamentos
 
-- **15.6:** formato do save congelado no 1.0.0, cadeia de migração a partir dele, pack editado jogável, tela Sobre com versão e `pack_id`, release estável.
-- **19.3:** todos os critérios da 1.0.0 mais multi-país, leilão, peneiras, continentais globais, Live Table, Overhaul, rivalidades, comparador, recordes, táticas portáveis (21.3), idioma (21.4) e migração 1.0.0→1.1.0.
-- Antes deles, fechar o que ficou parcial: 10.10 (nível médio por liga), 16.1 e 16.2 (Continuar e Saves), 17.1, 17.3 e 17.5 (PNGs na UI, importar do Brasfoot no `game/`, teste do editor), 21.3 e 21.4.
+- **15.6** (feito, menos o release estável, que é do Épico 9)**:** formato do save congelado no 1.0.0, cadeia de migração a partir dele, pack editado jogável, tela Sobre com versão e `pack_id`, release estável.
+- **19.3** (feito; a jornada do comparador 21.1 entrou)**:** todos os critérios da 1.0.0 mais multi-país, leilão, peneiras, continentais globais, Live Table, Overhaul, rivalidades, comparador, recordes, táticas portáveis (21.3), idioma (21.4) e migração 1.0.0→1.1.0.
+- Antes deles, fechar o que ficou parcial: ~~10.10 (nível médio por liga)~~, 16.1 e 16.2 (Continuar e Saves), 17.1, 17.3 e 17.5 (PNGs na UI, importar do Brasfoot no `game/`, teste do editor), 21.3 e 21.4.
 
 ### Depois, em ordem
 
@@ -320,6 +320,51 @@ Objetivo: toda visualização simples, prática e rápida, com a mesma ideia do 
 3. **Encurtar os caminhos.** Meta: tarefa frequente em até 2 cliques a partir do Início (regra da story 8-10). Ações em contexto (agir na própria linha da tabela, na ficha, na Caixa) em vez de navegar até outra tela; menos modais em sequência.
 4. **Modernização visual.** Hierarquia clara, espaçamento e tipografia consistentes, cores e contraste (NFR-5), estados vazios e de carregamento, transições suaves com redução de movimento, componentes padronizados entre telas.
 5. **Validação.** Repetir a contagem de cliques do item 1 depois das mudanças e comparar; screenshots antes e depois de cada tela.
+6. **Pedidos de 16/12/2026.**
+   - **Skill obrigatória:** todo o trabalho de UI/UX desta seção passa pela skill `/game-ui-ux`.
+   - **Modal de mudança de dia mais lento**, para dar tempo de ver o que está acontecendo (jogos do dia, resultados, eventos).
+   - **Layout que se adapta, não só escala.** Em tela grande a interface não pode só aumentar o texto: manter o mesmo padrão de visualização (densidade, proporções, largura de conteúdo) em telas pequenas e grandes.
+   - **Sons e ícones gerados por MCP** (ex.: `soundcraft` para sons, `vectorcraft`/`figcraft` para ícones), e criar **um ícone para o jogo** (janela, favicon do wasm e atalho).
+   - **Rolagem visível.** Toda tela com conteúdo maior que a janela deve rolar e indicar que há mais para ver (barra de rolagem, sombra ou degradê na borda); hoje parece página única sem indicação.
+   - **Nenhuma tela chapada.** Toda tela tem indicação visual de estrutura (cartões, separadores, profundidade, destaque do que está ativo), nada de blocos planos sem hierarquia.
+
+### 5.1 Revisão do código Rust (junto da seção 5)
+
+Uma revisão de todo o Rust (`crates/` e `game/`), com **um agente por skill**, cada um gerando um relatório de achados ordenado por impacto antes de qualquer correção:
+
+1. `/rust-testing`: cobertura, testes de unidade e integração, property-based, testes headless do `game/`.
+2. `/rust-best-practices`: idiomas, erros, ownership, APIs públicas, clippy além do `-D warnings`.
+3. `/rust-async-patterns`: uso de async/concorrência onde existir (wasm, IndexedDB, I/O dos hosts) e se faz sentido onde não existe; respeitando as regras de determinismo do `core`.
+
+Feita em 16/12/2026. Relatórios: `Docs/revisao-ui-ux-2026-12-16.md`, `Docs/revisao-rust-best-practices-2026-12-16.md`, `Docs/revisao-rust-async-2026-12-16.md` e `Docs/revisao-rust-testing-2026-12-16.md`.
+
+### 5.2 Próximos passos (decididos em 16/12/2026)
+
+**Decisões:**
+
+1. **Sons de interface no desktop:** usar `bevy_audio`, aceitando a dependência ALSA; o tocador externo deixa de ser o caminho dos sons de interface.
+2. **Teto da escala:** testar 1,10 e 1,15 com screenshots em 1900×1000, 2560×1080 e 1000×620, e definir pelo que mostrar mais conteúdo sem perder a leitura. Registrar o valor escolhido aqui.
+3. **Avanço de dias:** o modal de avanço **só fecha quando o usuário confirma** e mostra o resumo de tudo o que aconteceu nos dias pulados (resultados, eventos do clube, mercado, lesões). O resumo do "+1 dia" fica num **cartão fixo no Início**, sem toast.
+
+**Princípio de memória (16/12/2026):** o jogo precisa economizar RAM. Carregar só o que vai ser usado, na hora em que vai ser usado, e soltar o que saiu de uso. Vale para o pack, para as imagens, para as views e para os saves, no desktop e principalmente na web (teto de 512 MB).
+
+**Ordem de execução** (fases do relatório de UI/UX; cada fase fecha com `./scripts/gates.sh` e screenshots antes e depois em 1900×1000, 1000×620 e 360×640):
+
+| Fase | Conteúdo |
+|---|---|
+| **0. Saves confiáveis (Rust)** | autosave do avanço avisa quando falha (`game/src/career.rs:1418`); `.bak` só recebe um save que decodifica (`career.rs:696-698`); `fsync` antes do `rename` em `FileStorage::write` (`crates/engine/src/storage.rs:60-66`); IndexedDB trata `abort` na gravação e na leitura inicial (`game/src/web.rs:104`, `:166`); fatia por byte do assistente (`game/src/screens.rs:1798`); lints `deny` do workspace no `game/Cargo.toml` |
+| **0b. Testes confiáveis (Rust)** | `[profile.test] opt-level = 1` e `[profile.dev.package."*"] opt-level = 2` na raiz (`national.rs:277`/`:441` e `multi_pais.rs:447` levam 300 s sem otimização); nome de técnico único e limpeza da pasta de saves nos testes do `game/` (colisão de slot em `career.rs:266-275`); `--locked` no `cargo build` de `game/src/career.rs:1586`; `#[ignore]` no limite de 3 s de `crates/engine/src/lib.rs:395` e em `game/tests/probe.rs` |
+| **0c. Desempenho do motor** (sem mudar o formato do save; medido em 16/12/2026 com o pack bra: dia cheio 186–281 ms, temporada 45–54 s, **reprova os tetos do NFR-1 no desktop**; pack full: ~5,2 s por dia, não fecha uma temporada) | em ordem: (1) o carrossel de técnicos da IA varre todos os jogos para cada clube todo dia, 31% da temporada (`jogos_do_clube`, `core/src/career/confidence.rs:34`): indexar os jogos por clube; (2) `regras_do_clube` (`crates/core/src/mercado/ofertas.rs:114`) varre todas as competições e compara strings a cada chamada, 31% no pack full: calcular uma vez por dia; (3) clone diário do `World` (`crates/engine/src/session.rs:354`), 30,6%: as `notas` são só ~5% disso, então o `Arc<[PlayerMatchRating]>` rende ~8%, e o resto do clone precisa de outra saída; (4) tabela ao vivo clona só o registro da liga, não o `SimState` (`engine/src/views/competitions.rs:599`; 29 ms por minuto com o pack bra); (5) `save()` calcula o hash sobre os mesmos bytes que grava (`session.rs:532`, `save/src/format.rs:50,64`; 105–141 ms no nativo, 222–256 ms no wasm). **Pronto quando** `uaifoot bench --pack brasfoot-bra.uaipack --check-budgets` passar |
+| **0d. Imagens sob demanda** (princípio de memória) | hoje `Career::pack_pngs` (`game/src/career.rs:735`), chamado por `load_pngs` (`game/src/main.rs:2171`), lê o pack inteiro, desempacota tudo e decodifica o escudo e as 3 camisas de todos os clubes ao abrir o save: com o `brasfoot-full-assets` (367 MB, 8.396 clubes) são dezenas de milhares de imagens na RAM e na GPU. Trocar por: um índice do pack (caminho → posição e tamanho no `.uaipack`) montado uma vez; ler e decodificar só o PNG do clube que aparece na tela, quando aparece; cache pequeno com limite (LRU) e liberação ao trocar de tela ou de save; o escudo pelas cores enquanto o PNG não chega. Medir antes e depois: pico de RAM e tempo de abrir o save com o pack bra e o full com imagens |
+| **1. Defeitos visíveis** | barra lateral fixa e rolável com "Salvar e sair" à vista; "⋯" vazio; contagem e estado vazio da Caixa; `pack_id` vazando no assistente; narração vazando em 1000×620; toast acima do modal e sem cancelar diálogos; rolagem só na área sob o ponteiro |
+| **2. Ritmo do avanço** | um dia por vez com tempo por tipo de dia (0,25 s comum, 0,6 s evento do clube, 1,0 s rodada, 2,5 s parada); ritmo nas Configurações (Lento, Normal, Rápido, Instantâneo); modal com confirmação para sair e resumo dos dias pulados (decisão 3); cartão fixo do "+1 dia" no Início; `uaifoot-engine/parallel` no desktop com a pool limitada a 4 threads (dia cheio 62 → 40 ms; pool padrão sobe a memória para 186 MB); `home_view` e o resumo do dia calculados uma vez por redesenho (`game/src/main.rs:2092`) |
+| **3. Escala e densidade** | teto da escala (decisão 2), corpo de texto 14, largura máxima de 1440, arranjo largo acima de 1600 (Início em 3 colunas, Elenco com a ficha ao lado); linhas sem quebra no celular; ao vivo jogável em 360×640 |
+| **4. Rolagem e profundidade** | barra de rolagem (`bevy_ui_widgets`) e degradê na borda; cabeçalho de tabela fixo; três níveis de elevação com `BoxShadow`; linhas alternadas e hover; item ativo do menu com barra; próximo jogo como cartão principal no Início; Caixa em cartões |
+| **5. Retorno e cliques** | cursor de mão, estado pressionado, links com cara de link; Renovar com valor e confirmação; cartão "Decisões pendentes" no Início; foco preso nos modais |
+| **6. Ícones e sons (MCP)** | ícone do jogo (janela, favicon wasm, PWA) e ícones de interface em `game/assets/icons` com `vectorcraft`/`figcraft`; 17 sons em `game/assets/sfx/` com `soundcraft`, tocados pelo `bevy_audio` (decisão 1) |
+| **7. Revalidação** | **rodar de novo** os quatro agentes de revisão (`game-ui-ux`, `rust-testing`, `rust-best-practices`, `rust-async-patterns`) e comparar com os relatórios de 16/12/2026; refazer a contagem de cliques e a varredura `r:LxA` nos três tamanhos e em 2560×1080 |
+
+Sobras dos relatórios Rust para depois das fases: erros das views que viram tela vazia (`.ok()` em `career.rs`), clone do `SimState` a cada redesenho da tabela ao vivo (`engine/src/views/competitions.rs:599`), funções e arquivos enormes (`act`, `apply`, `screens.rs`), dois formatadores de dinheiro, importação do Brasfoot sem cancelar. Dos testes: 114 `assert!(x.is_err())` que aceitam qualquer erro (trocar por `matches!` com o motivo); proptest para `uaifoot-rules` (sem nenhum teste), livro-caixa (`core/src/gestao/financas.rs:129-197`) e `leilao::proximo_lance` (sem `checked_*`); teclado e foco do `game/` sem teste; `gates.sh` não testa o `core` sem a feature `parallel`. Do desempenho (`Docs/revisao-rust-desempenho-2026-12-16.md`): tamanho do wasm: **não adotar `opt-level = "s"` no build todo** (publicado 40,7 → 29,8 MB, 11,1 → 8,6 MB com gzip, mas o motor fica 13 a 16% mais lento e o service worker já guarda o download); se o download no celular pesar, testar um `[profile.web]` misto (dependências em `"s"`, `uaifoot-*` e o jogo em 3: 9,5 MB com gzip, de 0 a 9% mais lento); `strip = false` já pode entrar (mesmo tamanho publicado e some o aviso do `wasm-bindgen`). No wasm o motor roda na mesma velocidade do nativo com 1 thread; 13 laços que percorrem todos os jogos todo dia para indexar por data (~10% da CPU); agenda recalculada todo dia (~1 ms); no wasm, packs e saves copiados inteiros a cada leitura (o pack bra vai de 40 MiB na tela inicial a 204 MiB depois de importado, com várias cópias; ~380 MiB estimados no fim da 2ª temporada; o pack full chega a 1,2 GiB em 20 dias e não cabe nos 512 MB, e o seletor de arquivo da web já recusa acima de 64 MiB, `game/src/web.rs:29`); nomes guardados duas vezes. Os packs do Brasfoot em `data/generated` estavam no schema 11, que esta versão não lê. Foram regenerados em 16/12/2026 em `~/Downloads/Brasfoot/uaipacks/`, e os dois passam no `pack validate`: `brasfoot-bra.uaipack` com 34 MB, 830 clubes e 27.181 jogadores; `brasfoot-full.uaipack` com 171 MB, 8.396 clubes e 290.123 jogadores, gerado com `--no-assets`. O limite do pack subiu de 256 MB para 1 GB (`MAX_UNPACKED_BYTES`, 16/12/2026), e o `brasfoot-full-assets.uaipack`, com imagens, tem 367 MB e passa no `pack validate` (pico de 1,1 GB de RAM ao validar). No wasm um pack desse tamanho não cabe no teto de 512 MB: na web, usar só o pack sem imagens ou carregar as imagens sob demanda.
 
 ## 6. Limpeza final
 

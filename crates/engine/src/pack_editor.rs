@@ -571,8 +571,15 @@ mod tests {
         let mut files = crate::tests::sample_files()?;
         files.insert("clubes/monte-farol.json".into(), b"{".to_vec());
         assert!(build_pack(&files).is_err());
-        let grande = vec![0; (MAX_PACK_BYTES + 1) as usize];
-        assert!(PackEditor::open(&grande).is_err());
+        // Cabeçalho que declara 8 GiB, com checksum válido: o editor tem de
+        // recusar pelo teto, sem alocar um buffer do tamanho do teto (1 GB).
+        let mut bomba = uaifoot_pack::archive::write(&[("a".to_owned(), vec![])].into())?;
+        bomba[124..136].copy_from_slice(b"77777777777\0");
+        bomba[148..156].fill(b' ');
+        let soma: u32 = bomba[..512].iter().map(|&b| u32::from(b)).sum();
+        bomba[148..156].copy_from_slice(format!("{soma:06o}\0 ").as_bytes());
+        let erro = PackEditor::open(&bomba).err().map(|e| e.to_string());
+        assert!(erro.is_some_and(|e| e.contains("excede")));
         Ok(())
     }
 
