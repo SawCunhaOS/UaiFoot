@@ -7,8 +7,8 @@ use uaifoot_core::tactics::{Instrucao, posicao_na_grade};
 use uaifoot_core::{
     Classe, Gravidade, Impedimento, MotivoProblema, MotivoSugestao, Problema, SimState, Sugestao,
     World, aplicar_rodizio, autoescalar, elegivel, escalacao_automatica, escalacao_prevista,
-    forca_do_time, impedimento, numeracao_prevista, ordem_penaltis, perda_bps, sugestao_rodizio,
-    sugestoes, validar_escalacao,
+    forca_do_time, impedimento, ordem_penaltis, perda_bps, sugestao_rodizio, sugestoes,
+    validar_escalacao,
 };
 
 use crate::dto::{
@@ -121,7 +121,10 @@ pub(crate) fn regras_da_tela(world: &World) -> &str {
 fn tactics_board(world: &World, clube: ClubId) -> Result<TacticsBoardView, EngineError> {
     let view = tactics_view(world, clube, regras_da_tela(world), None)?;
     let club = world.clubes.get(clube)?;
-    let numeracao = numeracao_prevista(world, clube)?;
+    // a mesma numeracao do Elenco e do ao vivo: a gravada e, para quem ainda
+    // nao tem camisa (o pack nao traz numeracao; so `DefinirNumero` grava),
+    // a atribuicao deterministica, para o numero existir desde o dia 1
+    let numeracao = crate::views::squad::numeros_exibidos(world, clube)?;
     let linha = |id: PlayerId, slot| -> Result<TacticsPlayerDto, EngineError> {
         let player = world.jogadores.get(id)?;
         let estado = &player.estado;
@@ -963,6 +966,30 @@ mod tests {
                 (antes.starters[b].jogador, Some(PlayerId(901))),
             ]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn tactics_board_has_shirt_numbers_from_day_one() -> Result<(), Box<dyn Error>> {
+        let session = crate::tests::sample_game()?;
+        let world = &session.sim_state().world;
+        let clube = ClubId(0);
+        // o pack nao traz numeracao e ninguem a gravou ainda
+        assert!(world.clubes.get(clube)?.numeracao.is_empty());
+        let board = tactics_board(world, clube)?;
+        let numeros: Vec<u8> = board
+            .players
+            .iter()
+            .filter_map(|p| p.shirt_number)
+            .collect();
+        assert_eq!(numeros.len(), board.players.len(), "todo atleta com camisa");
+        let unicos: std::collections::BTreeSet<_> = numeros.iter().collect();
+        assert_eq!(unicos.len(), numeros.len(), "camisas sem repeticao");
+        // o mesmo numero do Elenco
+        let elenco = crate::views::squad::numeros_exibidos(world, clube)?;
+        for p in &board.players {
+            assert_eq!(p.shirt_number, elenco.get(&PlayerId(p.id)).copied());
+        }
         Ok(())
     }
 
