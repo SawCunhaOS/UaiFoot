@@ -413,7 +413,14 @@ pub fn import_saves() -> Res<Option<(Vec<String>, Vec<String>)>> {
         if !name.ends_with(".uaifoot") && !name.ends_with(".uaipack") {
             continue;
         }
-        let (mut o, mut b) = match troca.read(&name, MAX_FILE_BYTES) {
+        // pack tem teto proprio (1 GB): com o dos saves, um pack real do
+        // Brasfoot (171-367 MB) era recusado antes de validar
+        let max = if name.ends_with(".uaipack") {
+            uaifoot_engine::MAX_PACK_BYTES
+        } else {
+            MAX_FILE_BYTES
+        };
+        let (mut o, mut b) = match troca.read(&name, max) {
             Ok(bytes) => import_files(vec![(name.clone(), bytes)]),
             Err(e) => (Vec::new(), vec![format!("{name}: {e}")]),
         };
