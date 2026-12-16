@@ -392,7 +392,10 @@ pub(crate) mod tests {
         Ok(())
     }
 
+    /// Orcamento de tempo: depende da maquina e do perfil (falha em debug
+    /// numa maquina carregada). Roda sob demanda com `--ignored`.
     #[test]
+    #[ignore = "mede tempo de parede; rode com --ignored no perfil release"]
     fn new_game_is_fast_enough() -> TestResult {
         let (pack, _) = build_pack(&sample_files()?)?;
         let start = Instant::now();

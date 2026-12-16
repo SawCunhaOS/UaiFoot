@@ -1,5 +1,6 @@
 //! Sonda: joga uma temporada de carreira so pelo protocolo do motor e grava
-//! amostras das Views em `target/probe/`. `cargo test --test probe -- --nocapture`.
+//! amostras das Views em `target/probe/`. E ferramenta, sem assert: fica fora
+//! da rodada normal. `cargo test --test probe -- --ignored --nocapture`.
 
 use std::error::Error;
 use std::fs;
@@ -28,6 +29,7 @@ fn read_dir(dir: &Path, prefix: &str, files: &mut PackFiles) -> std::io::Result<
 }
 
 #[test]
+#[ignore = "sonda sem assert; rode com --ignored --nocapture"]
 fn probe_one_season() -> Result<(), Box<dyn Error>> {
     let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/probe");
     fs::create_dir_all(&out)?;
