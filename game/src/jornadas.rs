@@ -266,7 +266,8 @@ impl Ui {
     }
 
     /// Pela Tatica: os reservas mais fracos no lugar dos titulares mais
-    /// fortes, cada titular no lugar do seguinte e tudo ao ataque.
+    /// fortes, cada titular no lugar do seguinte e tudo ao ataque. Goleiro
+    /// fica de fora do embaralho: o motor trava goleiro na linha.
     fn piora_o_time(&mut self) {
         use uaifoot_engine::dto::{PostureDto, TacticChangeDto};
         let forca = |ui: &Self, id: u32| {
@@ -281,19 +282,22 @@ impl Ui {
                 })
                 .unwrap_or(0)
         };
+        let goleiro = |p: &uaifoot_engine::dto::TacticsPlayerDto| {
+            p.pos == "GOL" || p.slot.as_ref().is_some_and(|s| s.pos == "GOL")
+        };
         for _ in 0..11 {
             let t = self.career().tactics().expect("sem Tatica");
             let titular = t
                 .players
                 .iter()
-                .filter(|p| p.slot.is_some() && p.block.is_none())
+                .filter(|p| p.slot.is_some() && p.block.is_none() && !goleiro(p))
                 .max_by_key(|p| forca(self, p.id))
                 .map(|p| p.id);
             let botoes = self.actions();
             let reserva = t
                 .players
                 .iter()
-                .filter(|p| p.slot.is_none() && p.block.is_none())
+                .filter(|p| p.slot.is_none() && p.block.is_none() && !goleiro(p))
                 .filter(|p| {
                     botoes
                         .iter()
@@ -310,7 +314,13 @@ impl Ui {
             click!(self, Action::TacticPick(x) if *x == a);
             click!(self, Action::TacticPick(x) if *x == b);
         }
-        let ids = self.starters();
+        let t = self.career().tactics().expect("sem Tatica");
+        let ids: Vec<u32> = t
+            .players
+            .iter()
+            .filter(|p| p.slot.is_some() && p.block.is_none() && !goleiro(p))
+            .map(|p| p.id)
+            .collect();
         for &b in &ids[1..] {
             click!(self, Action::TacticPick(x) if *x == ids[0]);
             click!(self, Action::TacticPick(x) if *x == b);
@@ -389,16 +399,6 @@ impl Ui {
             "{what}: nao chegou em {n} paradas (tela {:?})",
             self.g.screen
         );
-    }
-
-    /// Os ids dos titulares na Tatica, na ordem da Tatica.
-    fn starters(&self) -> Vec<u32> {
-        let t = self.career().tactics().expect("sem Tatica");
-        t.players
-            .iter()
-            .filter(|p| p.slot.is_some() && p.block.is_none())
-            .map(|p| p.id)
-            .collect()
     }
 }
 

@@ -1006,6 +1006,16 @@ fn topbar(p: P, g: &Game, f: &Fonts) {
             if blocking > 0 && g.screen != Screen::Inbox {
                 let t = trf!("Decisões pendentes ({})", blocking);
                 button(p, f, Kind::Warn, &t, Action::Go(Screen::Inbox), space);
+            } else if g.screen == Screen::PreMatch
+                && let Some(why) = c
+                    .pre_match()
+                    .shown()
+                    .flatten()
+                    .as_ref()
+                    .and_then(block_reason)
+            {
+                // trava de escalacao: o motor recusaria o apito
+                lineup::blocked_button(p, f, tr!("Apito inicial"), &why);
             } else if g.screen == Screen::PreMatch {
                 button(
                     p,
@@ -4211,10 +4221,8 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
         .my_club()
         .map_or(ui::ACCENT(), |id| ui::hex(&c.club_colors(id.0).0));
     let starters: Vec<_> = t.players.iter().filter(|p| p.slot.is_some()).collect();
-    let bench: Vec<_> = t.players.iter().filter(|p| p.slot.is_none()).collect();
-    // ponytail: sem forca do reserva na view da Tatica; o auxiliar pesa
-    // posicao e condicao. Expor `overall` no TacticsPlayerDto se pedir mais.
-    let sugs = lineup::suggestions(&starters, &bench, &|_| 0, &|_| false);
+    // o motor decide as trocas (goleiro so por goleiro); a tela so desenha
+    let sugs = &t.suggestions;
     p.spawn(Node {
         align_items: AlignItems::Start,
         ..row(18)
@@ -4234,7 +4242,7 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                 note: sugs
                     .iter()
                     .find(|s| s.out == pl.id)
-                    .map(|s| (s.reason.clone(), ui::WARN())),
+                    .map(|s| (lineup::reason(s), ui::WARN())),
             },
         );
         sized_card(
@@ -4330,7 +4338,10 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                         format!("{} ({})", p.name, crate::i18n::td(&p.pos))
                     })
             };
-            lineup::suggestion_card(p, f, &sugs, &short, &|s| Action::SwapLineup(s.out, s.inn));
+            lineup::problems_card(p, f, &t.problems, &short);
+            lineup::suggestion_card(p, f, sugs, &short, &|s| {
+                Action::SwapLineup(s.out, s.inn, s.moved)
+            });
             overline(p, f, tr!("Reservas"));
             for pl in t.players.iter().filter(|p| p.slot.is_none()).take(12) {
                 let picked = g.tactic_pick == Some(pl.id);
@@ -4371,7 +4382,11 @@ fn tactics(p: P, g: &Game, f: &Fonts) {
                         format!("{}%", pl.condition),
                     );
                     if let Some(s) = star {
-                        let t = trf!("Auxiliar: no lugar de {}: {}", short(s.out), s.reason);
+                        let t = trf!(
+                            "Auxiliar: no lugar de {}: {}",
+                            short(s.out),
+                            lineup::reason(s)
+                        );
                         txt(p, &f.bold, 12.0, ui::ACCENT(), t);
                     }
                 });
@@ -5097,6 +5112,28 @@ fn wealth_kind(kind: &str) -> &'static str {
 
 // ================================================================ pre-jogo
 
+/// Por que o apito esta travado: o primeiro titular impedido ou a primeira
+/// trava de posicao; `None` com o apito liberado.
+fn block_reason(m: &uaifoot_engine::dto::PreMatchDto) -> Option<String> {
+    if m.can_start || m.started {
+        return None;
+    }
+    let name = |id: u32| {
+        let user = if m.home.is_user { &m.home } else { &m.away };
+        user.lineup
+            .iter()
+            .find(|p| p.player.id == id)
+            .map_or_else(String::new, |p| p.player.name.clone())
+    };
+    let issue = m.lineup_issues.first().map(|i| i.message.clone());
+    let trava = m
+        .lineup_problems
+        .iter()
+        .find(|p| p.severity == uaifoot_engine::dto::SeverityDto::Block)
+        .map(|p| lineup::problem_text(p, &name));
+    issue.or(trava)
+}
+
 fn pre_match(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let Some(m) = c.pre_match().shown().flatten() else {
@@ -5152,9 +5189,6 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
     }
     // o auxiliar indica trocas antes do apito; cada uma e um clique
     if let Some(t) = c.tactics().shown() {
-        let starters: Vec<_> = t.players.iter().filter(|p| p.slot.is_some()).collect();
-        let bench: Vec<_> = t.players.iter().filter(|p| p.slot.is_none()).collect();
-        let sugs = lineup::suggestions(&starters, &bench, &|_| 0, &|_| false);
         let name = |id: u32| {
             t.players
                 .iter()
@@ -5163,7 +5197,10 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
                     format!("{} ({})", p.name, crate::i18n::td(&p.pos))
                 })
         };
-        lineup::suggestion_card(p, f, &sugs, &name, &|s| Action::SwapLineup(s.out, s.inn));
+        lineup::problems_card(p, f, &m.lineup_problems, &name);
+        lineup::suggestion_card(p, f, &t.suggestions, &name, &|s| {
+            Action::SwapLineup(s.out, s.inn, s.moved)
+        });
     }
     p.spawn(Node {
         align_items: AlignItems::Start,
@@ -5330,6 +5367,30 @@ pub fn follow_ball(g: &mut Game) {
                 tocar(s, g.prefs.volume);
             }
         }
+    }
+    // aviso ao vivo (tela 39): cada troca nova do auxiliar vira uma faixa
+    // ambar, uma por vez; as ja mostradas nao voltam
+    if let Some(t) = &m.user_team
+        && g.live.banner.is_none()
+        && let Some(s) = t
+            .suggestions
+            .iter()
+            .find(|s| !g.live.announced.contains(&(s.out, s.inn)))
+    {
+        g.live.announced.push((s.out, s.inn));
+        let name = |id: u32| {
+            t.players
+                .iter()
+                .find(|x| x.player.id == id)
+                .map_or_else(String::new, |x| x.player.name.clone())
+        };
+        let text = trf!(
+            "{}: {} · auxiliar sugere {}",
+            name(s.out),
+            lineup::reason(s),
+            name(s.inn)
+        );
+        g.live.banner = Some((text, ui::WARN(), 6.0));
     }
     let Some(last) = new.last() else { return };
     g.live.last_seq = Some(last.seq);
