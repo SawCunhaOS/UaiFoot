@@ -105,8 +105,12 @@ print_stdout = "deny"
 print_stderr = "deny"
 unimplemented = "deny"
 
-# O build web baixa o wasm inteiro: LTO e sem simbolos encolhem o download.
+# O build web baixa o wasm inteiro: LTO e uma unidade de codigo encolhem o
+# download. Sem `strip`: o `strip = true` apaga a secao `target_features` e o
+# `wasm-bindgen` deixa de detectar os recursos do wasm (e avisa). Os nomes saem
+# depois, no `wasm-opt` sem `-g` do `scripts/build-web.sh`, com o mesmo tamanho
+# publicado (40,7 MB; revisao de desempenho de 16/12/2026).
 [profile.release]
 lto = true
 codegen-units = 1
-strip = true
+strip = false
