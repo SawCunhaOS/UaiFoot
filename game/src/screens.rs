@@ -4500,12 +4500,41 @@ pub fn follow_ball(g: &mut Game) {
             .collect();
         p.set_team(side, &team, crate::pitch::posture_shift(&t.posture));
     }
+    // FR-55: apito no inicio de cada tempo, no intervalo e no fim
+    {
+        use crate::audio::{Sfx, tocar};
+        use uaifoot_engine::dto::MatchPhaseDto as F;
+        let fase = m.user_match.phase;
+        if g.live.phase != Some(fase) {
+            let antes = g.live.phase.replace(fase);
+            let som = match fase {
+                F::HalfTime | F::ExtraHalfTime => Some(Sfx::Intervalo),
+                F::Finished => antes.map(|_| Sfx::Fim),
+                F::FirstHalf | F::SecondHalf | F::ExtraFirstHalf | F::ExtraSecondHalf => {
+                    Some(Sfx::Apito)
+                }
+                F::Penalties | F::NotPlayed => None,
+            };
+            if let Some(s) = som {
+                tocar(s, g.prefs.volume);
+            }
+        }
+    }
     let Some(last) = new.last() else { return };
     g.live.last_seq = Some(last.seq);
     let user_side = usize::from(!m.user_match.home.is_user);
     for e in &new {
         if let Some(p) = &mut g.live.pitch {
             p.on_event(&e.kind, e.player_id, e.other_id, e.sent_off);
+        }
+        match e.kind.as_str() {
+            "golMarcado" | "golContraMarcado" => {
+                crate::audio::tocar(crate::audio::Sfx::Gol, g.prefs.volume);
+            }
+            "cartaoAmarelo" | "cartaoVermelho" => {
+                crate::audio::tocar(crate::audio::Sfx::Cartao, g.prefs.volume);
+            }
+            _ => {}
         }
         if e.kind == "golMarcado" || e.kind == "golContraMarcado" {
             let side = side_of(&m, e).unwrap_or(0);
@@ -6228,6 +6257,17 @@ fn settings(p: P, g: &Game, f: &Fonts) {
                 reduce_motion,
                 ..pr
             })
+        });
+        body(p, f, "Som da partida (apito, gol e cartão)");
+        let items = [
+            (0, "Desligado"),
+            (30, "Baixo"),
+            (60, "Médio"),
+            (100, "Alto"),
+        ]
+        .map(|(v, n)| (v, n, pr.volume == v));
+        chips(p, f, &items, |volume, _| {
+            Action::Prefs(crate::career::Prefs { volume, ..pr })
         });
     });
     let Some(c) = &g.career else { return };

@@ -1,6 +1,7 @@
 //! UaiFoot em Bevy: o motor (`uaifoot-engine`) simula; este host desenha as
 //! telas, le mouse e teclado e marca o ritmo da partida ao vivo.
 
+mod audio;
 mod career;
 mod pitch;
 mod playtest;
@@ -345,6 +346,8 @@ pub struct LiveState {
     /// Faixa de um lance relevante (FR-49): texto, cor e segundos restantes.
     pub banner: Option<(String, Color, f32)>,
     pub transition: Option<AdvanceTransitionDto>,
+    /// FR-55: a ultima fase vista da partida, para os apitos.
+    pub phase: Option<uaifoot_engine::dto::MatchPhaseDto>,
 }
 
 impl LiveState {
@@ -916,6 +919,10 @@ impl Game {
             Action::SkipGoal => self.live.goal_flash = 0.0,
             Action::SwapLineup(a, b) => self.swap_lineup(a, b),
             Action::Prefs(p) => {
+                // o apito de amostra confirma o volume novo
+                if p.volume != self.prefs.volume {
+                    audio::tocar(audio::Sfx::Apito, p.volume);
+                }
                 self.prefs = p;
                 ui::set_light(p.light);
                 ui::set_font_pct(p.font_pct);

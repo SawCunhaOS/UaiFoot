@@ -168,13 +168,15 @@ pub fn list_saves() -> Vec<SaveSlot> {
     out
 }
 
-/// Preferencias do aparelho (nao do save): tema claro, fonte em % e menos
-/// movimento. Arquivo `prefs.txt` em [`data_dir`], uma `chave=valor` por linha.
+/// Preferencias do aparelho (nao do save): tema claro, fonte em %, menos
+/// movimento e o volume dos sons (FR-55; 0 = sem som). Arquivo `prefs.txt` em [`data_dir`], uma `chave=valor` por linha.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Prefs {
     pub light: bool,
     pub font_pct: u32,
     pub reduce_motion: bool,
+    /// `0..=100`.
+    pub volume: u32,
 }
 
 impl Default for Prefs {
@@ -183,6 +185,7 @@ impl Default for Prefs {
             light: false,
             font_pct: 100,
             reduce_motion: false,
+            volume: 60,
         }
     }
 }
@@ -197,6 +200,7 @@ impl Prefs {
                 "tema" => p.light = v.trim() == "claro",
                 "fonte" => p.font_pct = v.trim().parse().unwrap_or(100),
                 "movimento" => p.reduce_motion = v.trim() == "reduzido",
+                "volume" => p.volume = v.trim().parse::<u32>().unwrap_or(60).min(100),
                 _ => {}
             }
         }
@@ -213,14 +217,15 @@ impl Prefs {
 
     pub fn save(&self) -> Res<()> {
         let text = format!(
-            "tema={}\nfonte={}\nmovimento={}\n",
+            "tema={}\nfonte={}\nmovimento={}\nvolume={}\n",
             if self.light { "claro" } else { "escuro" },
             self.font_pct,
             if self.reduce_motion {
                 "reduzido"
             } else {
                 "normal"
-            }
+            },
+            self.volume
         );
         store().write(Self::NAME, text.as_bytes()).map_err(err)
     }
@@ -1077,15 +1082,17 @@ mod tests {
 
     #[test]
     fn preferencias_leem_o_que_gravam_e_ignoram_lixo() {
-        let p = Prefs::parse("tema=claro\nfonte=115\nmovimento=reduzido\nlixo\n");
+        let p = Prefs::parse("tema=claro\nfonte=115\nmovimento=reduzido\nvolume=0\nlixo\n");
         assert_eq!(
             p,
             Prefs {
                 light: true,
                 font_pct: 115,
-                reduce_motion: true
+                reduce_motion: true,
+                volume: 0,
             }
         );
+        assert_eq!(Prefs::parse("volume=300").volume, 100);
         assert_eq!(Prefs::parse(""), Prefs::default());
     }
 
