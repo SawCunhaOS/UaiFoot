@@ -288,7 +288,7 @@ Depois, uma frente só, em sequência: 21.4 (idioma: mexe em todos os textos do 
 
 | Frente | Escopo |
 |---|---|
-| **Q. Idioma** | 21.4: catálogo de textos do `game/`, opção de idioma |
+| **Q. Idioma** (feito: pt-BR, inglês e espanhol, 1.308 textos; falta: erros do motor e do IndexedDB em pt-BR, datas e moeda fixas, revisão das traduções por falante nativo) | 21.4: catálogo de textos do `game/`, opção de idioma |
 | **R. Nível das ligas** | 10.10: achar e corrigir a queda de nível em 20 temporadas |
 
 Depois, uma frente só, em sequência: 15.6 (congela o formato 1.0.0) → K (migração 1.0.0→1.1.0) → 19.3.
