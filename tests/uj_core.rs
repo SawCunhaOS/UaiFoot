@@ -582,6 +582,29 @@ fn dia_livre(s: &mut GameSession, log: &mut Vec<GameEvent>) -> TestResult {
     }
 }
 
+/// Como [`dia`], mas um bloqueio da caixa e respondido com a opcao padrao de
+/// cada item (o dia fica para o proximo passo).
+fn dia_com_padrao(s: &mut GameSession, log: &mut Vec<GameEvent>) -> TestResult {
+    let Some(ids) = dia(s, log)? else {
+        return Ok(());
+    };
+    for id in ids {
+        let item = s.sim_state().world.inbox.get(id)?;
+        let opcao = item
+            .opcoes
+            .iter()
+            .find(|o| o.padrao)
+            .ok_or("item sem padrao")?
+            .id;
+        s.send(UserCommand::Responder {
+            id,
+            opcao,
+            negociacao: None,
+        })?;
+    }
+    Ok(())
+}
+
 /// Avanca ate o tecnico ter propostas pendentes (no maximo `limite` dias).
 fn ate_propostas(
     s: &mut GameSession,
@@ -988,9 +1011,11 @@ fn run_uj4(seed: u64) -> Result<([u8; 32], Vec<GameEvent>), Box<dyn Error>> {
             }),
         }],
     )?;
-    // na vespera o auxiliar assume o clube
+    // na vespera o auxiliar assume o clube; uma reuniao da diretoria no
+    // caminho (pelos resultados do clube, que dependem do mercado da IA)
+    // fica com a opcao padrao
     while s.sim_state().world.data < dia_do_jogo {
-        dia_livre(&mut s, &mut log)?;
+        dia_com_padrao(&mut s, &mut log)?;
     }
     assert_eq!(
         s.sim_state().world.delegacoes.ativas,
