@@ -1366,11 +1366,12 @@ impl Career {
             .map(|id| id.0)
     }
 
-    /// Ranking de tecnicos.
+    /// Ranking de tecnicos, inteiro: a tela mostra o topo e o entorno do
+    /// usuario (E20), e o filtro procura em todos (~200 linhas, so texto).
     pub fn coaches(&self) -> Vec<CoachRow> {
         let w = &self.session.sim_state().world;
         let req = uaifoot_engine::views::coaches::RankingTecnicosRequest {
-            limit: 60,
+            limit: usize::MAX,
             ..Default::default()
         };
         let me = w.tecnico_do_usuario();

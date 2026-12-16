@@ -309,7 +309,6 @@ Calendário — {} {}	Calendar — {} {}	Calendario — {} {}
 ‹ Mês anterior	‹ Previous month	‹ Mes anterior
 Próximo mês ›	Next month ›	Mes siguiente ›
 Borda grossa: o dia aberto no detalhe ao lado.	Thick border: the day open in the detail alongside.	Borde grueso: el día abierto en el detalle al lado.
-Jogo em casa	Home match	Partido en casa
 Data FIFA / prazo	FIFA date / deadline	Fecha FIFA / plazo
 Detalhe do dia	Day detail	Detalle del día
 Nenhum compromisso oficial neste dia.	No official fixture on this day.	Ningún compromiso oficial este día.
@@ -664,3 +663,9 @@ Nada por aqui ainda	Nothing here yet	Nada por aquí todavía
 Nenhuma decisão pendente	No pending decisions	Ninguna decisión pendiente
 Propostas, avisos e decisões chegam aqui conforme os dias passam.	Offers, notices and decisions arrive here as the days go by.	Ofertas, avisos y decisiones llegan aquí a medida que pasan los días.
 Tudo respondido por enquanto.	All answered for now.	Todo respondido por ahora.
+C	H	L
+F	A	V
+C em casa	H home	L local
+F fora	A away	V visitante
+sigla do adversário · nome inteiro na dica	opponent initials · full name on hover	sigla del rival · nombre completo en la pista
+{} técnicos · filtre ou ordene para ver todos	{} coaches · filter or sort to see all	{} técnicos · filtra u ordena para ver todos
