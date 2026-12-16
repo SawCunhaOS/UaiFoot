@@ -1830,7 +1830,24 @@ pub struct Confetti(pub u32);
 #[derive(Component)]
 pub struct Toast;
 
+/// Desktop: a pool global do rayon do motor (`parallel`) com no maximo 4
+/// threads, que ja dao o ganho do dia cheio; uma por nucleo so gastava
+/// memoria e disputava os nucleos com as pools do Bevy.
+#[cfg(not(target_arch = "wasm32"))]
+fn limitar_threads_do_motor() {
+    let nucleos = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    // so falha se a pool global ja existe: entao fica a que existe
+    let _ = rayon::ThreadPoolBuilder::new()
+        .num_threads(nucleos.min(4))
+        .build_global();
+}
+
+/// No wasm o motor roda sem threads.
+#[cfg(target_arch = "wasm32")]
+fn limitar_threads_do_motor() {}
+
 fn main() {
+    limitar_threads_do_motor();
     App::new()
         .add_plugins(
             DefaultPlugins
