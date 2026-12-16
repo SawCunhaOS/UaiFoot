@@ -426,6 +426,8 @@ fn sim_seasons(
         .data
         .add_days((i32::from(seasons) + 1) * 366)?;
     let mut autosave_pendente = false;
+    let ano = session.sim_state().world.season;
+    println!("{}", nivel_das_ligas(ano, &session.sim_state().world));
     pool.install(|| {
         while session.sim_state().world.season < alvo {
             if session.sim_state().world.data >= limite {
@@ -444,6 +446,7 @@ fn sim_seasons(
             if world.season != antes {
                 check_season_closed(world)?;
                 println!("temporada {antes}: encerrada, todas as partidas jogadas");
+                println!("{}", nivel_das_ligas(world.season, world));
             }
         }
         Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
@@ -467,6 +470,35 @@ fn sim_seasons(
     );
     check_size_budget(save.len() as u64)?;
     Ok(())
+}
+
+/// Story 10.10: o nivel medio de cada divisao (`1..=5`) no inicio da
+/// temporada, a forca media dos profissionais dos clubes com financas (os de
+/// liga), numa linha `nivel <ano>: div 1 X, div 2 Y, ...`.
+fn nivel_das_ligas(ano: u16, world: &World) -> String {
+    use uaifoot_engine::views::gestao::financas::{divisao, forca};
+    let mut soma = [(0u64, 0u64); 5];
+    for &clube in world.gestao.financas.keys() {
+        let Ok(c) = world.clubes.get(clube) else {
+            continue;
+        };
+        let d = usize::from(divisao(world, clube).clamp(1, 5) - 1);
+        for p in c
+            .profissionais
+            .iter()
+            .filter_map(|&j| world.jogadores.get(j).ok())
+        {
+            soma[d].0 += u64::from(forca(world, p));
+            soma[d].1 += 1;
+        }
+    }
+    let divs: Vec<String> = soma
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, n))| *n > 0)
+        .map(|(d, (s, n))| format!("div {} {}", d + 1, s / n))
+        .collect();
+    format!("nivel {ano}: {}", divs.join(", "))
 }
 
 /// Apos uma virada nenhuma partida de temporada anterior fica sem resultado

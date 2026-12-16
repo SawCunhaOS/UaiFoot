@@ -36,6 +36,10 @@ const FAIXA_BILHETERIA_BPS: [(i64, i64); 5] = [
 ];
 const FAIXA_PATROCINIO_BPS: [(i64, i64); 5] = [(1_200, 3_500); 5];
 
+/// Story 10.10: o nível médio de cada divisão (força média dos profissionais)
+/// fica a até 4 pontos do da primeira temporada em todas as 20.
+const FAIXA_NIVEL: i64 = 4;
+
 /// Lento (minutos em `--release`): `cargo test --release -p uaifoot-cli --test
 /// financas_vinte_temporadas -- --ignored`. `UAIFOOT_TEMPORADAS` encurta.
 ///
@@ -69,6 +73,7 @@ fn ai_clubs_do_not_go_broke_across_twenty_seasons() -> Result<(), Box<dyn Error>
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
+    let niveis = niveis_por_temporada(&String::from_utf8_lossy(&out.stdout));
     let session = load(&fs::read(&save)?)?;
     let world = &session.sim_state().world;
     let fin = &world.gestao.financas;
@@ -173,7 +178,50 @@ fn ai_clubs_do_not_go_broke_across_twenty_seasons() -> Result<(), Box<dyn Error>
         "quebradeira: {crise} de {} clubes em crise",
         fin.len()
     );
-    mercado_plausivel(world)
+    mercado_plausivel(world)?;
+    // por último: a deriva do nível não esconde as outras medidas
+    nivel_estavel(&niveis);
+    Ok(())
+}
+
+/// As linhas `nivel <ano>: div 1 X, div 2 Y, ...` da CLI, em ordem.
+fn niveis_por_temporada(stdout: &str) -> Vec<(u16, Vec<(u8, i64)>)> {
+    stdout
+        .lines()
+        .filter_map(|l| {
+            let (ano, divs) = l.strip_prefix("nivel ")?.split_once(": ")?;
+            let divs = divs
+                .split(", ")
+                .filter_map(|d| {
+                    let (div, nivel) = d.strip_prefix("div ")?.split_once(' ')?;
+                    Some((div.parse().ok()?, nivel.parse().ok()?))
+                })
+                .collect();
+            Some((ano.parse().ok()?, divs))
+        })
+        .collect()
+}
+
+/// Story 10.10: imprime e confere a faixa do nível de cada divisão contra a
+/// primeira temporada. Medido em 16/12/2026 (pack de amostra, seed 42): de
+/// 2027 a 2039 tudo na faixa; depois as divisões 1 a 3 caem (69/66/64 em 2027,
+/// 58/56/52 em 2047), sinal de que a evolução e os regens não repõem o nível
+/// dos atletas do pack. Falha até a calibração (spec da 10.10).
+fn nivel_estavel(niveis: &[(u16, Vec<(u8, i64)>)]) {
+    assert!(!niveis.is_empty(), "a CLI não imprimiu o nível das ligas");
+    let base = &niveis[0].1;
+    let mut fora = Vec::new();
+    for (ano, divs) in niveis {
+        println!("nível {ano}: {divs:?}");
+        for &(div, nivel) in divs {
+            if let Some(&(_, b)) = base.iter().find(|(d, _)| *d == div)
+                && (nivel - b).abs() > FAIXA_NIVEL
+            {
+                fora.push(format!("{ano} div {div}: {nivel} (início {b})"));
+            }
+        }
+    }
+    assert!(fora.is_empty(), "nível fora da faixa: {fora:?}");
 }
 
 /// Story 11.11: o mercado depois de 20 temporadas segue vivo e são: há
