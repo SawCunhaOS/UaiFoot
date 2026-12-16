@@ -469,7 +469,7 @@ Objetivo: toda visualização simples, prática e rápida, com a mesma ideia do 
 O protótipo em `Docs/prototipo-telas/` é a referência visual e de interação da seção 5, no lugar do `Docs/prototipo-final-uaifoot.html`. Ele foi feito no figcraft a partir das telas atuais do jogo (capturas em `atual/`).
 
 **Arquivos:**
-- 62 PNGs, mais o `prototipo-telas.figcraft`;
+- 101 PNGs, mais o `prototipo-telas.figcraft` (os PNGs das telas novas da frente D, 16/12/2026, saem do SVG pelo Chrome headless com a fonte Inter);
 - os SVGs, e o gerador em Python (`gerador/`, com `python3 gerador/screens.py`).
 
 **Telas:**
