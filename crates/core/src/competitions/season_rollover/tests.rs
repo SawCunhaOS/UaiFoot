@@ -877,7 +877,7 @@ fn titulos_internacionais_e_artilharia_pagam_premio() -> R {
         metrica: 9,
     });
     w.data = Date::new(2028, 1, 1)?;
-    for comando in crate::gestao::financas::Financas.run(&w) {
+    for comando in (crate::gestao::financas::Financas { seed: 0 }).run(&w) {
         apply(&mut w, comando)?;
     }
     let r = regras(&w);
@@ -887,14 +887,24 @@ fn titulos_internacionais_e_artilharia_pagam_premio() -> R {
             .get(&Categoria::Premiacao)
             .map_or(0, |m| m.0)
     };
+    // "lib" não está na tabela: vale o prêmio internacional; a Recopa tem o seu
     assert_eq!(premio(0), r.premio_titulo_internacional);
-    assert_eq!(premio(3), r.premio_titulo_internacional);
+    assert_eq!(premio(3), r.premio_titulo["recopa"]);
+    assert_ne!(r.premio_titulo["recopa"], r.premio_titulo_internacional);
     assert_eq!(premio(4), 0);
     assert_eq!(premio(6), r.premio_artilharia);
+    // story 10.8: a diretoria fixou o orçamento; compra gasta e venda repõe
+    // (o caixa era zero antes do prêmio: verba zero)
+    let f = w.gestao.financas.get_mut(&ClubId(0)).ok_or("sem caixa")?;
+    assert_eq!(f.orcamento.map(|o| o.verba.0), Some(0));
+    f.lancar(Categoria::Vendas, crate::Money(7))?;
+    assert_eq!(f.orcamento.map(|o| o.verba.0), Some(7));
+    f.lancar(Categoria::Compras, crate::Money(-10))?;
+    assert_eq!(f.orcamento.map(|o| o.verba.0), Some(0));
     // fora do dia seguinte à virada, nada
     w.data = Date::new(2028, 1, 2)?;
     assert!(
-        crate::gestao::financas::Financas
+        crate::gestao::financas::Financas { seed: 0 }
             .run(&w)
             .iter()
             .all(|c| !matches!(c, Command::Gestao(_)))

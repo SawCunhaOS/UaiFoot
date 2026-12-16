@@ -571,8 +571,8 @@ mod tests {
         }];
 
         let mut clone = world.clone();
-        let events = run_day(&mut world, &[&PostMatch])?;
-        let events_clone = run_day(&mut clone, &[&PostMatch])?;
+        let events = run_day(&mut world, &[&PostMatch { seed: 0 }])?;
+        let events_clone = run_day(&mut clone, &[&PostMatch { seed: 0 }])?;
         assert_eq!(world, clone);
         assert_eq!(events, events_clone);
 
@@ -657,7 +657,7 @@ mod tests {
     fn ratings_end_to_end_match_day_and_post_match_populate_stats_and_items() -> TestResult {
         let mut world = world()?;
         let match_day = crate::MatchDay { seed: 42 };
-        run_day(&mut world, &[&match_day, &PostMatch])?;
+        run_day(&mut world, &[&match_day, &PostMatch { seed: 0 }])?;
 
         let fixture = world.partidas.get(MatchId(0))?;
         assert!(fixture.resultado.is_some());

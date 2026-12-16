@@ -10,7 +10,7 @@ fn aplicar_tudo(w: &mut World, out: Vec<Command>) -> Result<(), CoreError> {
 
 fn dia(w: &World) -> Vec<Command> {
     let mut out = Vec::new();
-    diario(w, &mut out);
+    diario(w, 0, &mut out);
     out
 }
 
@@ -49,8 +49,8 @@ fn offers_scale_with_the_quota_and_rescission_costs_the_fine() -> Result<(), Cor
         ClubId(0),
         financas::FinancasClube::novo(Money(1_000_000_000)),
     );
-    let master = termos(&w, ClubId(0), Cota::Master);
-    let secundaria = termos(&w, ClubId(0), Cota::Secundaria);
+    let master = termos(&w, 0, ClubId(0), Cota::Master);
+    let secundaria = termos(&w, 0, ClubId(0), Cota::Secundaria);
     assert!(master.mensal > secundaria.mensal);
     assert_eq!(master.bonus.0, master.mensal.0 * 6);
     aplicar(&mut w, ClubId(0), AcaoPatrocinio::Assinar(master))?;
@@ -77,7 +77,7 @@ fn negotiation_accepts_within_the_margin_and_drops_greedy_asks() -> Result<(), C
     w.gestao
         .financas
         .insert(ClubId(0), financas::FinancasClube::novo(Money::ZERO));
-    let t = termos(&w, ClubId(0), Cota::Material);
+    let t = termos(&w, 0, ClubId(0), Cota::Material);
     let prazo = w.data.add_days(15)?;
     aplicar(
         &mut w,
@@ -92,6 +92,7 @@ fn negotiation_accepts_within_the_margin_and_drops_greedy_asks() -> Result<(), C
     let mut out = Vec::new();
     responder(
         &w,
+        0,
         &r,
         ClubId(0),
         Cota::Material,
@@ -108,6 +109,7 @@ fn negotiation_accepts_within_the_margin_and_drops_greedy_asks() -> Result<(), C
     let mut out = Vec::new();
     responder(
         &w,
+        0,
         &r,
         ClubId(0),
         Cota::Material,
@@ -130,7 +132,7 @@ fn relegation_ends_the_contract_without_a_fine() -> Result<(), CoreError> {
     w.gestao
         .financas
         .insert(ClubId(0), financas::FinancasClube::novo(Money::ZERO));
-    let mut t = termos(&w, ClubId(0), Cota::Master);
+    let mut t = termos(&w, 0, ClubId(0), Cota::Master);
     t.divisao = 0;
     aplicar(&mut w, ClubId(0), AcaoPatrocinio::Assinar(t))?;
     w.data = Date::new(2027, 2, 1)?;

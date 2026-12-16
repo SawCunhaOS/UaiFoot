@@ -4,8 +4,8 @@
 //! outras, rende bilheteria ao mandante e desgaste, mas nunca soma pontos em
 //! tabela nenhuma.
 //!
-//! ponytail: os torneios de pré-temporada e de verão como convites ficam para
-//! depois; hoje o usuário marca os amistosos um a um.
+//! Os torneios curtos ficam em [`super::torneio`]: os do usuário (FR-60) e
+//! o convite de um clube da IA na pré-temporada.
 
 use crate::{ClubId, CoreError, Date, Fixture, MatchId, TipoPartida, World};
 

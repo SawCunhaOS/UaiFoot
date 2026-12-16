@@ -374,7 +374,10 @@ mod tests {
                 ..Atuacao::nova(id)
             }],
         }];
-        run_day(&mut w, &[&PostMatch, &PostMatchRecovery, &DailyRecovery])?;
+        run_day(
+            &mut w,
+            &[&PostMatch { seed: 0 }, &PostMatchRecovery, &DailyRecovery],
+        )?;
         let p = w.jogadores.get(id)?;
         // Nao descontou em D pois lesao_desde == D+1.
         assert_eq!(p.estado.lesao, 3);
@@ -426,7 +429,7 @@ mod tests {
         assert_eq!(ganho(&classico)?, ganho(&comum)? * pct / 100);
 
         let mut w = base(true)?;
-        run_day(&mut w, &[&crate::PostMatch])?;
+        run_day(&mut w, &[&crate::PostMatch { seed: 0 }])?;
         assert!(w.eventos.iter().any(|e| matches!(
             e.kind,
             crate::GameEventKind::ClassicoDisputado {

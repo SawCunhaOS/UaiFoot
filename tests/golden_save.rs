@@ -381,6 +381,11 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 56 (frente G, sobras de gestao): `FinancasClube::orcamento`,
+/// `Gestao::convite`, `RegrasFinancas::premio_titulo`, `RegrasEstadio::ia_obra_*`
+/// e variantes novas no fim de enums; o dourado e o hash da sessao com virada
+/// foram regenerados de proposito.
+///
 /// Versao 55 (16/12/2026): sai o par artificial `1.0.0`/`1.1.0` da frente K
 /// (o `1.0.0` e o formato do release do Epico 9): o `SimState` perde
 /// `formatos_anteriores`, a cadeia de migracao fica vazia e os dourados

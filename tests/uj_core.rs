@@ -906,7 +906,29 @@ fn run_uj4(seed: u64) -> Result<([u8; 32], Vec<GameEvent>), Box<dyn Error>> {
     // o prazo de convocacao abre antes da janela FIFA de marco: o usuario convoca
     let mut convocou = false;
     for _ in 0..90 {
-        if dia(&mut s, &mut log)?.is_some() {
+        let Some(ids) = dia(&mut s, &mut log)? else {
+            continue;
+        };
+        // outro aviso urgente no caminho (a reunião da diretoria, conforme os
+        // resultados) fica com a opção padrão
+        let w = &s.sim_state().world;
+        let outros: Vec<_> = ids
+            .iter()
+            .filter_map(|&id| w.inbox.get(id).ok().map(|i| (id, i)))
+            .filter(|(_, i)| i.tipo != InboxKind::Convocacao)
+            .filter_map(|(id, i)| i.opcoes.iter().find(|o| o.padrao).map(|o| (id, o.id)))
+            .collect();
+        if outros.len() == ids.len() {
+            for (id, opcao) in outros {
+                s.send(UserCommand::Responder {
+                    id,
+                    opcao,
+                    negociacao: None,
+                })?;
+            }
+            continue;
+        }
+        {
             let lista = melhor_lista(&s.sim_state().world, menor).ok_or("sem lista")?;
             s.send(UserCommand::Convocar(lista))?;
             convocou = true;

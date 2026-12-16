@@ -274,8 +274,9 @@ pub struct FinancasView {
     pub teto_emprestimo: uaifoot_core::Money,
     /// Story 10.8: meses seguidos fechados no vermelho.
     pub meses_vermelho: u8,
-    /// Story 10.8: verba de reforços (o caixa acima de três folhas) e teto da
-    /// folha mensal (70% da receita média), que a diretoria cobra.
+    /// Story 10.8: verba de reforços (o caixa acima de três folhas, até o
+    /// que resta do orçamento da virada) e teto da folha mensal fixado na
+    /// virada, que a diretoria cobra.
     pub orcamento: uaifoot_core::Money,
     pub teto_salarial: uaifoot_core::Money,
     /// Story 10.8: em crise a diretoria veta contratações; o mercado
@@ -303,7 +304,7 @@ pub fn financas_view(world: &World) -> Option<FinancasView> {
         },
         meses_vermelho: f.meses_vermelho,
         orcamento: uaifoot_core::mercado::ofertas::orcamento(world, clube),
-        teto_salarial: uaifoot_core::Money(financas::receita_base(world, clube).0 * 7 / 120),
+        teto_salarial: financas::teto_folha(world, clube),
         transfer_ban: uaifoot_core::mercado::ofertas::transfer_ban(world, clube),
     })
 }
@@ -376,7 +377,7 @@ pub struct MeuClubeView {
     pub trofeus: Vec<(u16, String)>,
 }
 
-pub fn meu_clube_view(world: &World) -> Option<MeuClubeView> {
+pub fn meu_clube_view(world: &World, seed: u64) -> Option<MeuClubeView> {
     use uaifoot_core::gestao::{estadio as e, patrocinio as pt};
     let clube = clube_do_usuario(world)?;
     let c = world.clubes.get(clube).ok()?;
@@ -409,7 +410,7 @@ pub fn meu_clube_view(world: &World) -> Option<MeuClubeView> {
         w2.gestao.config_estadio.insert(clube, config.clone());
         &w2
     };
-    let publico = e::publico(w, &jogo);
+    let publico = e::publico(w, seed, &jogo);
     let precos = e::precos(w, clube, jogo.fase.map(|x| x.competicao));
     let referencia = e::referencia(w, clube);
     let disponiveis = est.disponiveis(&r);
@@ -521,7 +522,7 @@ pub fn meu_clube_view(world: &World) -> Option<MeuClubeView> {
             .unwrap_or_default()
             .to_owned(),
         contra: proximo.map(|f| nome(f.visitante)),
-        fator_casa_bps: e::fator_casa_bps(w, &jogo).unwrap_or(10_000),
+        fator_casa_bps: e::fator_casa_bps(w, seed, &jogo).unwrap_or(10_000),
         publico,
         setores,
         gramado: est.gramado,

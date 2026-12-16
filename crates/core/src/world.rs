@@ -273,9 +273,10 @@ impl World {
             .unwrap_or_default()
     }
 
-    /// Publico no estadio do mandante (story 12.1).
-    pub fn publico(&self, f: &Fixture) -> u32 {
-        crate::gestao::estadio::publico(self, f).total()
+    /// Publico no estadio do mandante (story 12.1); `seed` e a do save (o
+    /// clima do jogo sai dela).
+    pub fn publico(&self, seed: u64, f: &Fixture) -> u32 {
+        crate::gestao::estadio::publico(self, seed, f).total()
     }
 
     /// Leis do Jogo da competicao: as do [`RuleSet`] que a sua definicao

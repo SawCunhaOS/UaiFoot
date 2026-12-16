@@ -241,6 +241,13 @@ pub struct RegrasEstadio {
     pub show_liberado_bps: u16,
     pub show_por_lugar: i64,
     pub show_folga_dias: u8,
+    /// A IA faz uma obra por vez, no dia 1, só sem dívida no banco e se o
+    /// caixa depois dela ainda paga `ia_obra_reserva_meses` folhas: o que
+    /// falta para as exigências da divisão, e arquibancada quando o último
+    /// jogo oficial em casa passou de `ia_obra_lotacao_bps` de lotação. Com
+    /// 12 folhas de reserva a obra sai do dinheiro que sobra.
+    pub ia_obra_reserva_meses: u8,
+    pub ia_obra_lotacao_bps: u16,
 }
 
 impl Default for RegrasEstadio {
@@ -320,6 +327,8 @@ impl Default for RegrasEstadio {
             show_liberado_bps: 150,
             show_por_lugar: 500,
             show_folga_dias: 3,
+            ia_obra_reserva_meses: 12,
+            ia_obra_lotacao_bps: 9_000,
         }
     }
 }

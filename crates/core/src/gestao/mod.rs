@@ -70,6 +70,11 @@ pub struct Gestao {
     /// `ComandosDoUsuario` (criação) e `Club` (final e campeão).
     #[serde(default)]
     pub torneios: Vec<torneio::TorneioAmistoso>,
+    /// FR-60: o convite em aberto para o torneio de pré-temporada de um
+    /// clube da IA. Dono: etapas `Club` (convite e prazo) e
+    /// `ComandosDoUsuario` (resposta).
+    #[serde(default)]
+    pub convite: Option<torneio::ConviteTorneio>,
 }
 
 /// Pedido do usuário à gestão do clube, dentro de `UserCommand::Clube`.
@@ -133,6 +138,8 @@ pub enum PedidoClube {
     },
     /// FR-56: entrega (ou retoma) o planejamento do treino ao auxiliar.
     DelegarTreino { clube: ClubId, delegar: bool },
+    /// FR-60: aceita ou recusa o convite para o torneio de pré-temporada.
+    ResponderConvite { clube: ClubId, aceitar: bool },
 }
 
 /// Escritas da gestão (AD-2), aplicadas só por [`aplicar`].
@@ -234,6 +241,16 @@ pub enum ComandoGestao {
         torneio: usize,
         campeao: ClubId,
     },
+    /// FR-60: o convite em aberto para o clube do usuário (`None` = sai).
+    Convite {
+        clube: ClubId,
+        convite: Option<Box<torneio::ConviteTorneio>>,
+    },
+    /// Story 10.8: o orçamento da temporada, fixado na virada.
+    DefinirOrcamento {
+        clube: ClubId,
+        orcamento: financas::Orcamento,
+    },
 }
 
 impl ComandoGestao {
@@ -253,7 +270,9 @@ impl ComandoGestao {
             | Self::IniciarObra { clube, .. }
             | Self::ConcluirObra { clube, .. }
             | Self::Gramado { clube, .. }
-            | Self::Patrocinio { clube, .. } => clube.0,
+            | Self::Patrocinio { clube, .. }
+            | Self::DefinirOrcamento { clube, .. }
+            | Self::Convite { clube, .. } => clube.0,
             Self::Agendar(p) => p.clube().0,
             Self::VendaForcada { vendedor, .. } => vendedor.0,
             Self::AlternarObservado { jogador } => jogador.0,
@@ -356,6 +375,9 @@ fn validar_com(world: &World, pedido: &PedidoClube, na_entrada: bool) -> Result<
             }
             torneio::validar(world, *clube, nome, convidados, *mata_mata, *inicio)
         }
+        PedidoClube::ResponderConvite { clube, aceitar } => {
+            torneio::validar_resposta(world, *clube, *aceitar)
+        }
     }
 }
 
@@ -383,7 +405,8 @@ impl PedidoClube {
             | Self::IniciarObra { clube, .. }
             | Self::ResponderPatrocinio { clube, .. }
             | Self::RescindirPatrocinio { clube, .. }
-            | Self::CriarTorneio { clube, .. } => *clube,
+            | Self::CriarTorneio { clube, .. }
+            | Self::ResponderConvite { clube, .. } => *clube,
             // a lista de observados é do usuário, não de um clube; o pedido é
             // aplicado na hora e nunca passa pela fila de `Agendar`
             Self::AlternarObservado { .. } => ClubId(0),
@@ -477,6 +500,9 @@ pub fn comandos_do_pedido(world: &World, pedido: &PedidoClube) -> Vec<Command> {
         } => torneio::criar(world, *clube, nome, convidados, *mata_mata, *inicio)
             .map(|t| vec![Command::Gestao(ComandoGestao::CriarTorneio(Box::new(t)))])
             .unwrap_or_default(),
+        PedidoClube::ResponderConvite { clube, aceitar } => {
+            torneio::responder(world, *clube, *aceitar)
+        }
         PedidoClube::IniciarObra { .. }
         | PedidoClube::ResponderPatrocinio { .. }
         | PedidoClube::RescindirPatrocinio { .. } => {
@@ -651,6 +677,13 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), C
             e.gramado = valor.min(100);
             world.gestao.estadios.insert(clube, e);
         }
+        ComandoGestao::Convite { clube, convite } => {
+            world.clubes.get(clube)?;
+            world.gestao.convite = convite.map(|c| *c);
+        }
+        ComandoGestao::DefinirOrcamento { clube, orcamento } => {
+            financas::de(world, clube)?.orcamento = Some(orcamento);
+        }
         ComandoGestao::FecharMes { clube, ano, mes } => {
             if let Some(f) = world.gestao.financas.get_mut(&clube) {
                 f.fechar_mes(ano, mes);
@@ -689,7 +722,8 @@ pub fn sujeitos_do_evento(kind: crate::GameEventKind) -> Option<(ClubId, Option<
         K::EstadioAlugado { clube, .. }
         | K::PropostaPatrocinio { clube, .. }
         | K::MetaDePatrocinio { clube, .. }
-        | K::PatrocinioEncerrado { clube, .. } => Some((clube, None)),
+        | K::PatrocinioEncerrado { clube, .. }
+        | K::ConviteTorneio { clube, .. } => Some((clube, None)),
         _ => None,
     }
 }

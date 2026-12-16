@@ -259,6 +259,12 @@ pub enum GameEventKind {
         clube: ClubId,
         cota: crate::gestao::patrocinio::Cota,
     },
+    /// FR-60: `sede` convida o clube do usuário para o seu torneio de
+    /// pré-temporada (o convite fica em `gestao.convite`).
+    ConviteTorneio {
+        clube: ClubId,
+        sede: ClubId,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -324,6 +330,7 @@ pub enum EventKind {
     PropostaPatrocinio,
     MetaDePatrocinio,
     PatrocinioEncerrado,
+    ConviteTorneio,
 }
 
 impl GameEventKind {
@@ -387,7 +394,8 @@ impl GameEventKind {
             | Self::EstadioAlugado { .. }
             | Self::PropostaPatrocinio { .. }
             | Self::MetaDePatrocinio { .. }
-            | Self::PatrocinioEncerrado { .. } => None,
+            | Self::PatrocinioEncerrado { .. }
+            | Self::ConviteTorneio { .. } => None,
         }
     }
 
@@ -482,6 +490,7 @@ impl GameEventKind {
             Self::PropostaPatrocinio { .. } => EventKind::PropostaPatrocinio,
             Self::MetaDePatrocinio { .. } => EventKind::MetaDePatrocinio,
             Self::PatrocinioEncerrado { .. } => EventKind::PatrocinioEncerrado,
+            Self::ConviteTorneio { .. } => EventKind::ConviteTorneio,
         }
     }
 }

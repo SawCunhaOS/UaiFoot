@@ -424,6 +424,8 @@ fn parallel_systems_agree_between_thread_counts() -> TestResult {
             &Career { seed: 42 },
             &uaifoot_core::Treinos { seed: 42 },
             &uaifoot_core::MercadoDia { seed: 42 },
+            &uaifoot_core::PostMatch { seed: 42 },
+            &uaifoot_core::gestao::financas::Financas { seed: 42 },
         );
         let mut systems: Vec<&dyn System> = vec![&market, &career];
         systems.extend(defaults);
@@ -2031,6 +2033,8 @@ fn brackets_and_shootouts_are_deterministic_across_thread_counts() -> TestResult
             &Career { seed: 42 },
             &uaifoot_core::Treinos { seed: 42 },
             &uaifoot_core::MercadoDia { seed: 42 },
+            &uaifoot_core::PostMatch { seed: 42 },
+            &uaifoot_core::gestao::financas::Financas { seed: 42 },
         );
         pool(threads)?.install(|| -> Result<_, CoreError> {
             for _ in 0..11 {
@@ -2213,6 +2217,8 @@ fn season_rollover_is_deterministic_across_thread_counts() -> TestResult {
             &Career { seed: 42 },
             &uaifoot_core::Treinos { seed: 42 },
             &uaifoot_core::MercadoDia { seed: 42 },
+            &uaifoot_core::PostMatch { seed: 42 },
+            &uaifoot_core::gestao::financas::Financas { seed: 42 },
         );
         pool(threads)?.install(|| -> Result<_, CoreError> {
             for _ in 0..764 {

@@ -190,7 +190,7 @@ pub fn posicao_final(world: &World, clube: ClubId, temporada: u16) -> Option<(us
 
 /// Os termos que uma marca oferece hoje ao clube pela `cota`: valor pela
 /// divisão, reputação e campanha da última temporada.
-pub fn termos(world: &World, clube: ClubId, cota: Cota) -> Termos {
+pub fn termos(world: &World, seed: u64, clube: ClubId, cota: Cota) -> Termos {
     let r = regras(world);
     let d = financas::divisao(world, clube);
     let i = cota.indice();
@@ -215,7 +215,7 @@ pub fn termos(world: &World, clube: ClubId, cota: Cota) -> Termos {
     }
     let mensal = Money(i64::try_from(v).unwrap_or(i64::MAX));
     let mut rng = SeedTree::stream(
-        0,
+        seed,
         SystemTag::Financas,
         PROPOSITO_MARCA,
         world.data,
@@ -290,7 +290,7 @@ fn cmd(clube: ClubId, acao: AcaoPatrocinio) -> Command {
 }
 
 /// O dia do patrocínio, na etapa `Club`.
-pub(crate) fn diario(world: &World, out: &mut Vec<Command>) {
+pub(crate) fn diario(world: &World, seed: u64, out: &mut Vec<Command>) {
     let r = regras(world);
     let usuario = super::clube_do_usuario(world);
     for p in super::pedidos_de_hoje(world) {
@@ -299,7 +299,7 @@ pub(crate) fn diario(world: &World, out: &mut Vec<Command>) {
                 clube,
                 cota,
                 resposta,
-            } => responder(world, &r, clube, cota, resposta, out),
+            } => responder(world, seed, &r, clube, cota, resposta, out),
             PedidoClube::RescindirPatrocinio { clube, cota } => {
                 if let Some(c) = do_clube(world, clube).contrato(cota) {
                     let multa = c.termos.multa;
@@ -361,7 +361,7 @@ pub(crate) fn diario(world: &World, out: &mut Vec<Command>) {
             if p.contrato(cota).is_some() || p.oferta(cota).is_some() {
                 continue;
             }
-            let t = termos(world, clube, cota);
+            let t = termos(world, seed, clube, cota);
             if t.mensal.0 <= 0 {
                 continue;
             }
@@ -390,6 +390,7 @@ pub(crate) fn diario(world: &World, out: &mut Vec<Command>) {
 
 fn responder(
     world: &World,
+    seed: u64,
     r: &RegrasPatrocinio,
     clube: ClubId,
     cota: Cota,
@@ -405,7 +406,7 @@ fn responder(
         RespostaPatrocinio::Recusar => out.push(cmd(clube, AcaoPatrocinio::RetirarOferta(cota))),
         RespostaPatrocinio::Negociar { mensal, meses } => {
             let mut rng = SeedTree::stream(
-                0,
+                seed,
                 SystemTag::Financas,
                 PROPOSITO_NEGOCIACAO,
                 world.data,
