@@ -195,11 +195,12 @@ fn windowed_rounds_are_played_without_clashes_and_shown_in_the_calendar() -> Tes
     assert_eq!(
         rodadas(&session, CalendarFilter::default())?,
         [
+            // as rodadas se espalham pela janela, uma por semana (frente CA)
             (d(11, 29)?, 0, 1),
             (d(11, 30)?, 1, 1),
-            (d(12, 2)?, 0, 2),
-            (d(12, 3)?, 1, 2),
-            (d(12, 5)?, 0, 3),
+            (d(12, 6)?, 0, 2),
+            (d(12, 7)?, 1, 2),
+            (d(12, 13)?, 0, 3),
         ]
     );
     assert_eq!(reservas(&session, ClubId(0))?, 1);
@@ -230,7 +231,7 @@ fn windowed_rounds_are_played_without_clashes_and_shown_in_the_calendar() -> Tes
         r.retain(|r| r.1 == 1);
         Ok(r)
     };
-    assert_eq!(na_regional(&session, vencedor)?, [(d(12, 3)?, 1, 2)]);
+    assert_eq!(na_regional(&session, vencedor)?, [(d(12, 7)?, 1, 2)]);
     assert_eq!(na_regional(&session, perdedor)?, []);
     assert_eq!(na_regional(&session, ClubId(5))?, []);
 
@@ -285,7 +286,8 @@ fn windows_skip_friendly_days() -> TestResult {
     let agenda = agenda_do_mundo(&session.sim_state().world, 2026)?;
     let datas = &agenda[&("a-liga".to_owned(), 0)].datas;
     let d = |mes, dia| Date::new(2026, mes, dia);
-    assert_eq!(datas, &[d(11, 30)?, d(12, 3)?, d(12, 6)?]);
+    // fora do dia do amistoso e uma rodada por semana
+    assert_eq!(datas, &[d(11, 30)?, d(12, 6)?, d(12, 13)?]);
     Ok(())
 }
 

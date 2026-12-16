@@ -529,3 +529,82 @@ fn continental_cups_fill_the_reserved_dates() -> TestResult {
     );
     Ok(())
 }
+
+/// O maior intervalo, em dias, entre datas seguidas.
+fn maior_intervalo(datas: &[Date]) -> i32 {
+    datas
+        .windows(2)
+        .map(|par| par[1].days_since(par[0]))
+        .max()
+        .unwrap_or(0)
+}
+
+/// Regressao da frente CA (16/12/2026, "ta ficando meses sem jogos"): a
+/// divisao do pack importado do Brasfoot, 38 rodadas a cada 3 dias numa janela
+/// de abril a dezembro, acabava em 21/07 e o clube ficava cinco meses parado.
+#[test]
+fn liga_nacional_se_espalha_pela_janela_inteira() -> TestResult {
+    let mut janela = janela(dia(4, 1), dia(12, 20), PreferredWeekday::Any);
+    janela.min_gap_days = 3;
+    let serie = competicao("bra-div-1", clubes(0, 20), Turnos::TurnoEReturno, janela);
+    let calendario = Calendario {
+        competicoes: vec![serie.id.clone()],
+        ..Calendario::default()
+    };
+    let agenda = montar(&calendario, &[serie], 2027)?;
+    let d = datas(&agenda, "bra-div-1")?;
+    assert_eq!(d.len(), 38);
+    assert!(d.last() >= Some(&Date::new(2027, 12, 1)?), "{:?}", d.last());
+    // o ritmo do Brasileiro: uma rodada por semana, nunca 3 semanas paradas
+    assert!(maior_intervalo(d) <= 7, "{}", maior_intervalo(d));
+    Ok(())
+}
+
+/// Uma fase curta numa janela longa joga no ritmo semanal, sem esticar as
+/// poucas rodadas por meses.
+#[test]
+fn fase_curta_joga_semanal_desde_o_inicio() -> TestResult {
+    let liga = competicao(
+        "curta",
+        clubes(0, 4),
+        Turnos::Unico,
+        janela(dia(4, 1), dia(12, 20), PreferredWeekday::Any),
+    );
+    let calendario = Calendario {
+        competicoes: vec![liga.id.clone()],
+        ..Calendario::default()
+    };
+    let agenda = montar(&calendario, &[liga], 2027)?;
+    let d = datas(&agenda, "curta")?;
+    assert_eq!(d.first(), Some(&Date::new(2027, 4, 1)?));
+    assert!(maior_intervalo(d) <= 7);
+    Ok(())
+}
+
+/// Regra do usuario (16/12/2026): o estadual vem sempre antes do Brasileiro,
+/// mesmo quando as janelas do pack se sobrepoem.
+#[test]
+fn estadual_termina_antes_da_primeira_rodada_do_brasileiro() -> TestResult {
+    let mut mineiro = competicao(
+        "mineiro",
+        clubes(0, 12),
+        Turnos::Unico,
+        janela(dia(1, 10), dia(4, 30), PreferredWeekday::Any),
+    );
+    mineiro.estado = Some("MG".to_owned());
+    let mut serie = competicao(
+        "serie-a",
+        clubes(6, 26),
+        Turnos::TurnoEReturno,
+        janela(dia(1, 28), dia(12, 20), PreferredWeekday::Weekend),
+    );
+    serie.divisao = Some(1);
+    // o Brasileiro primeiro na prioridade: a regra nao depende da ordem
+    let calendario = Calendario {
+        competicoes: vec![serie.id.clone(), mineiro.id.clone()],
+        ..Calendario::default()
+    };
+    let agenda = montar(&calendario, &[serie, mineiro], 2027)?;
+    assert!(datas(&agenda, "mineiro")?.last() < datas(&agenda, "serie-a")?.first());
+    Ok(())
+}
