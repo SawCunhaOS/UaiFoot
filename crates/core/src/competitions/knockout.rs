@@ -20,6 +20,32 @@ const PROP_CHAVE: u32 = 3;
 /// Mandos de cada rodada.
 const PROP_MANDOS_CHAVE: u32 = 4;
 
+/// Tela 82: as datas de cada rodada da chave `fase` na `temporada`, da
+/// primeira a final, cada uma com uma data por jogo (ida e, se houver,
+/// volta). Valem tambem para as rodadas ainda fechadas: sao as do pack ou,
+/// sem elas, as da agenda que a abertura da rodada usa
+/// ([`comandos_da_rodada`]).
+pub fn datas_das_rodadas(
+    world: &World,
+    fase: FaseId,
+    temporada: u16,
+) -> Result<Vec<Vec<Date>>, CoreError> {
+    let (def, rodadas) = world.chave_def(fase)?;
+    let agenda = if world.fase_def(fase)?.datas().is_empty() {
+        // o mesmo recorte da `AberturaDeLigas`: as competicoes na temporada
+        let hoje = |d: &uaifoot_rules::CompetitionDef| super::temporada_em(d, world.data);
+        super::agenda_filtrada(world, temporada, |d| hoje(d) == temporada)?
+    } else {
+        Agenda::new()
+    };
+    let datas = datas_da_fase(world, fase, temporada, &agenda)?;
+    Ok(datas
+        .chunks(def.jogos.jogos().max(1))
+        .take(rodadas)
+        .map(<[Date]>::to_vec)
+        .collect())
+}
+
 /// Uma fase eliminatoria aberta no mundo.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Chave {

@@ -112,6 +112,10 @@ pub struct BracketView {
     /// Tela 82: quantas rodadas a chave tera ate a final (as ainda fechadas
     /// aparecem como "A definir").
     pub rodadas_total: u16,
+    /// Tela 82: as datas de cada rodada ate a final, abertas ou fechadas,
+    /// uma por jogo (ida e volta), como o "ida 08/04 · volta 15/04"; vazia
+    /// se o calendario nao as acha.
+    pub datas: Vec<Vec<Date>>,
 }
 
 /// Um clube no Ranking CBF.
@@ -277,6 +281,8 @@ pub fn bracket_view(state: &SimState, fase: FaseId) -> Result<BracketView, Engin
         sede,
         rodadas,
         rodadas_total: rodadas_da_chave(chave.clubes.len()),
+        datas: uaifoot_core::competitions::datas_das_rodadas(world, fase, chave.temporada)
+            .unwrap_or_default(),
     })
 }
 
