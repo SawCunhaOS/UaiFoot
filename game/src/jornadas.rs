@@ -2383,6 +2383,37 @@ impl Ui {
     }
 }
 
+/// N11 da 14D: o diálogo nativo de exportar e importar abre numa thread; o
+/// `handle` volta logo (o quadro segue) e a escolha chega pelo
+/// `dialogo_poll`. Falha se o diálogo voltar a rodar no thread do quadro.
+#[test]
+fn dialogo_de_arquivos_nao_segura_o_quadro() {
+    let mut ui = Ui::new();
+    ui.new_career(23, "Dialogo");
+    click!(ui, Action::Save);
+    let slot = ui.career().slot.clone();
+    let destino = crate::career::exchange_dir().join(format!("{slot}.uaifoot"));
+    let _ = std::fs::remove_file(&destino);
+    ui.g.em_thread = true;
+    ui.g.handle(Action::ExportSave(slot.clone()));
+    assert!(
+        ui.g.dialogo.is_some(),
+        "o diálogo rodou no thread do quadro"
+    );
+    while ui.g.dialogo.is_some() {
+        std::thread::sleep(Duration::from_millis(5));
+        ui.g.dialogo_poll();
+    }
+    assert!(!ui.g.toast_erro, "{:?}", ui.g.toast);
+    assert!(destino.exists(), "o save não foi exportado");
+    // e o importar, pelo mesmo caminho
+    ui.g.handle(Action::ImportSaves);
+    assert!(
+        ui.g.dialogo.is_some(),
+        "o diálogo rodou no thread do quadro"
+    );
+}
+
 /// Frente J: o "+1 dia" e o avanco automatico pela thread terminam no mesmo
 /// estado do caminho sincrono; enquanto a carreira esta na thread, o que
 /// mexe nela (navegar, salvar, outro dia) e ignorado.

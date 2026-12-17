@@ -205,7 +205,7 @@ pub fn gravar_arquivo(name: &str, bytes: &[u8]) -> Res<()> {
     store().write(name, bytes).map_err(err)
 }
 
-fn save_name(slot: &str) -> String {
+pub(crate) fn save_name(slot: &str) -> String {
     format!("{slot}.uaifoot")
 }
 
@@ -815,7 +815,7 @@ pub fn exchange_dir() -> std::path::PathBuf {
 /// O diálogo nativo (`rfd`) de onde gravar, aberto em `troca/`; `None` se o
 /// jogador cancelou. Nos testes não há janela: vai direto para `troca/`.
 #[cfg(all(not(test), not(target_arch = "wasm32")))]
-fn onde_exportar(name: &str) -> Option<std::path::PathBuf> {
+pub(crate) fn onde_exportar(name: &str) -> Option<std::path::PathBuf> {
     let _ = std::fs::create_dir_all(exchange_dir());
     rfd::FileDialog::new()
         .set_title(tr!("Exportar save"))
@@ -826,14 +826,15 @@ fn onde_exportar(name: &str) -> Option<std::path::PathBuf> {
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
-fn onde_exportar(name: &str) -> Option<std::path::PathBuf> {
+pub(crate) fn onde_exportar(name: &str) -> Option<std::path::PathBuf> {
+    let _ = std::fs::create_dir_all(exchange_dir());
     Some(exchange_dir().join(name))
 }
 
 /// O diálogo nativo de escolher arquivos para importar, aberto em `troca/`;
 /// `None` se o jogador cancelou. Nos testes, tudo o que está em `troca/`.
 #[cfg(all(not(test), not(target_arch = "wasm32")))]
-fn escolher_para_importar() -> Option<Vec<std::path::PathBuf>> {
+pub(crate) fn escolher_para_importar() -> Option<Vec<std::path::PathBuf>> {
     let _ = std::fs::create_dir_all(exchange_dir());
     rfd::FileDialog::new()
         .set_title(tr!("Importar saves e packs"))
@@ -843,7 +844,7 @@ fn escolher_para_importar() -> Option<Vec<std::path::PathBuf>> {
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
-fn escolher_para_importar() -> Option<Vec<std::path::PathBuf>> {
+pub(crate) fn escolher_para_importar() -> Option<Vec<std::path::PathBuf>> {
     let troca = FileStorage::new(exchange_dir());
     Some(
         troca
@@ -854,15 +855,26 @@ fn escolher_para_importar() -> Option<Vec<std::path::PathBuf>> {
     )
 }
 
-/// Copia o save para onde o jogador escolher (diálogo nativo) sem mexer no
+/// O que o diálogo nativo devolveu (N11 da 14D): ele roda numa thread
+/// ([`crate::Game::dialogo`]) e o resto do fluxo segue no quadro.
+#[cfg(not(target_arch = "wasm32"))]
+pub enum Escolha {
+    /// "Exportar": o save e o destino escolhido (`None` = cancelou).
+    Exportar(String, Option<std::path::PathBuf>),
+    /// "Importar": os arquivos escolhidos (`None` = cancelou).
+    Importar(Option<Vec<std::path::PathBuf>>),
+}
+
+/// Copia o save para `destino` (o que o diálogo nativo deu) sem mexer no
 /// original; diz para onde foi.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn export_save(slot: &str) -> Res<String> {
-    let name = save_name(slot);
-    let bytes = store().read(&name, MAX_FILE_BYTES).map_err(err)?;
-    let Some(destino) = onde_exportar(&name) else {
+pub fn exportar_para(slot: &str, destino: Option<std::path::PathBuf>) -> Res<String> {
+    let Some(destino) = destino else {
         return Ok(tr!("Exportação cancelada.").into());
     };
+    let bytes = store()
+        .read(&save_name(slot), MAX_FILE_BYTES)
+        .map_err(err)?;
     std::fs::write(&destino, &bytes).map_err(err)?;
     Ok(trf!("Exportado para {}", destino.display()))
 }
@@ -877,11 +889,20 @@ pub fn export_save(slot: &str) -> Res<String> {
 }
 
 /// Importa os `.uaifoot` e `.uaipack` escolhidos no diálogo nativo; os
-/// arquivos de origem ficam onde estão. `None` quando o jogador cancela ou
-/// quando o resultado chega depois (no navegador, pelo seletor de arquivos).
-#[cfg(not(target_arch = "wasm32"))]
+/// arquivos de origem ficam onde estão. `None` quando o jogador cancela. O
+/// jogo abre o diálogo numa thread e chama [`importar_de`]; este é o atalho
+/// síncrono dos testes.
+#[cfg(all(test, not(target_arch = "wasm32")))]
 pub fn import_saves() -> Res<Option<(Vec<String>, Vec<String>)>> {
-    let Some(arquivos) = escolher_para_importar() else {
+    importar_de(escolher_para_importar())
+}
+
+/// Importa `arquivos` (o que o diálogo nativo deu; `None` = cancelou).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn importar_de(
+    arquivos: Option<Vec<std::path::PathBuf>>,
+) -> Res<Option<(Vec<String>, Vec<String>)>> {
+    let Some(arquivos) = arquivos else {
         return Ok(None);
     };
     let (mut ok, mut bad) = (Vec::new(), Vec::new());

@@ -36,6 +36,8 @@ impl Game {
             up: Default::default(),
             trophies: Vec::new(),
             trabalho: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            dialogo: None,
             em_thread: cfg!(not(target_arch = "wasm32")),
             last_match: None,
             confirm: None,
@@ -328,6 +330,66 @@ impl Game {
         let feito = f(&mut c);
         self.career = Some(c);
         self.carreira_done(feito);
+    }
+
+    /// N11 da 14D: abre o diálogo nativo (`f`) numa thread; o `rfd` síncrono
+    /// no thread principal segurava o quadro e, no Linux com o portal XDG, a
+    /// janela ficava "sem resposta". Sem `em_thread` (testes) roda aqui.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn abrir_dialogo(&mut self, f: impl FnOnce() -> career::Escolha + Send + 'static) {
+        // um diálogo por vez: o segundo clique enquanto o primeiro está
+        // aberto não abre outro
+        if self.dialogo.is_some() {
+            return;
+        }
+        if self.em_thread {
+            self.dialogo = Some(std::thread::spawn(f));
+        } else {
+            self.escolhido(f());
+        }
+    }
+
+    /// Confere o diálogo nativo a cada quadro e segue o fluxo com a escolha.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn dialogo_poll(&mut self) {
+        if !self.dialogo.as_ref().is_some_and(|j| j.is_finished()) {
+            return;
+        }
+        let Some(job) = self.dialogo.take() else {
+            return;
+        };
+        self.dirty = true;
+        match job.join() {
+            Ok(e) => self.escolhido(e),
+            Err(_) => self.fail(tr!("o diálogo de arquivos fechou sem resposta").to_owned()),
+        }
+    }
+
+    /// O que vem depois do diálogo: copiar o save ou importar os arquivos.
+    /// O erro de disco oferece "Tentar de novo" (D4), como antes.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn escolhido(&mut self, e: career::Escolha) {
+        let (r, retry) = match e {
+            career::Escolha::Exportar(slot, destino) => (
+                career::exportar_para(&slot, destino).map(Some),
+                Action::ExportSave(slot),
+            ),
+            career::Escolha::Importar(arquivos) => match career::importar_de(arquivos) {
+                Ok(Some((ok, bad))) => {
+                    self.imported(ok, bad);
+                    return;
+                }
+                r => (r.map(|_| None), Action::ImportSaves),
+            },
+        };
+        match r {
+            Ok(Some(msg)) => self.ok(msg),
+            Ok(None) => {}
+            Err(e) => {
+                self.fail(e);
+                self.toast_action = Some((tr!("Tentar de novo"), retry));
+            }
+        }
     }
 
     /// Ha tarefa numa thread (carreira ou assistente): o cursor mostra a
@@ -1249,6 +1311,12 @@ impl Game {
                 self.done(career::delete_save(&slot), tr!("Save excluído."));
                 self.has_save = career::has_save();
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            Action::ExportSave(slot) => self.abrir_dialogo(move || {
+                let destino = career::onde_exportar(&career::save_name(&slot));
+                career::Escolha::Exportar(slot, destino)
+            }),
+            #[cfg(target_arch = "wasm32")]
             Action::ExportSave(slot) => match career::export_save(&slot) {
                 Ok(msg) => self.ok(msg),
                 Err(e) => self.fail(e),
@@ -1261,6 +1329,11 @@ impl Game {
             }
             #[cfg(target_arch = "wasm32")]
             Action::OpenSavesFolder => {}
+            #[cfg(not(target_arch = "wasm32"))]
+            Action::ImportSaves => {
+                self.abrir_dialogo(|| career::Escolha::Importar(career::escolher_para_importar()))
+            }
+            #[cfg(target_arch = "wasm32")]
             Action::ImportSaves => match career::import_saves() {
                 Ok(Some((ok, bad))) => self.imported(ok, bad),
                 Ok(None) => {}

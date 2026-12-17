@@ -1072,6 +1072,10 @@ pub(super) fn quadros(
         || game.ocupado()
         || game.editor.bf_job.is_some()
         || game.toast.is_some();
+    // o diálogo nativo (N11) volta numa thread: sem quadro pedido, a escolha
+    // só apareceria no próximo evento da janela
+    #[cfg(not(target_arch = "wasm32"))]
+    let andando = andando || game.dialogo.is_some();
     if andando {
         redraw.write(bevy::window::RequestRedraw);
     }

@@ -881,6 +881,11 @@ pub struct Game {
     /// ela roda, `career` fica `None`, a tela nao e redesenhada e as acoes que
     /// mexem nela sao ignoradas. Volta pelo [`Game::carreira_poll`].
     pub trabalho: Option<std::thread::JoinHandle<(Box<Career>, Feito)>>,
+    /// N11 da 14D: o diálogo nativo de exportar ou importar, aberto numa
+    /// thread para o quadro seguir desenhando; volta pelo
+    /// [`Game::dialogo_poll`]. Um por vez.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub dialogo: Option<std::thread::JoinHandle<career::Escolha>>,
     /// Frente J: dia e save na thread (so no desktop; no wasm nao ha
     /// threads). Os testes de jornada desligam para seguir o caminho
     /// sincrono, que da o mesmo estado.
@@ -1045,7 +1050,11 @@ fn main() {
                 play_live,
                 |mut g: ResMut<Game>| g.bf_poll(),
                 |mut g: ResMut<Game>| g.wiz_poll(),
-                |mut g: ResMut<Game>| g.carreira_poll(),
+                |mut g: ResMut<Game>| {
+                    g.carreira_poll();
+                    #[cfg(not(target_arch = "wasm32"))]
+                    g.dialogo_poll();
+                },
                 rebuild,
                 ui::phone_sheets,
                 ui::button_states,
