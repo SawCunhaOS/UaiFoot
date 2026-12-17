@@ -633,6 +633,9 @@ fn importa_valida_e_aplica_patch() -> Result<()> {
     // nunca o nome do pais que a base traz, e o relatorio avisa a correcao
     ensure!(pack.competicoes["bra-div-1"].nome == "Brasileiro Série A");
     ensure!(pack.competicoes["bra-div-2"].nome == "Brasileiro Série B");
+    // a selecao tem o nome do pais, nao o da liga que o `.cfg` traz
+    let nomes: Vec<&str> = pack.selecoes.iter().map(|(_, s)| s.nome.as_str()).collect();
+    ensure!(nomes.contains(&"Brasil"), "{nomes:?}");
     ensure!(
         out.contains("nome do campeonato nacional corrigido"),
         "{out}"

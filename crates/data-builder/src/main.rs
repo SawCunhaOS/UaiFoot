@@ -12,6 +12,7 @@ mod formulas;
 mod generate;
 mod java_ser;
 mod nomes;
+mod paises;
 mod patch;
 mod reais;
 

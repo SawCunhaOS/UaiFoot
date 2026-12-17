@@ -185,7 +185,11 @@ pub fn convert_to_pack(
     let mut used_country_slugs = BTreeSet::new();
     for &pais_id in &needed_country_ids {
         let (code, nome) = match dataset.countries.get(&pais_id) {
-            Some(c) => (c.code.clone(), c.nome.clone()),
+            // o `nome` do `.cfg` e o da liga ("Brasileirão"), nao o do pais
+            Some(c) => (
+                c.code.clone(),
+                crate::paises::nome_do_pais(&c.code).map_or_else(|| c.nome.clone(), str::to_owned),
+            ),
             None => (format!("p{pais_id}"), format!("Pais {pais_id}")),
         };
         let base_slug = slugify(&code, &format!("p{pais_id}"), 24);
