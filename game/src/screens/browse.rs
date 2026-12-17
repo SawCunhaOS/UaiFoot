@@ -524,6 +524,18 @@ pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
                 tr!("Maior invencibilidade"),
                 trf!("{} jogos", rec.unbeaten_run),
             );
+            // C1 (tela 45): cada taca com os anos, a da temporada em curso
+            // desde o dia em que a competicao acabou
+            if let Some(id) = g.club {
+                let sala = c.club_trophies(id);
+                if !sala.shelves.is_empty() {
+                    overline(p, f, trf!("Sala de troféus ({})", sala.titles));
+                }
+                for s in &sala.shelves {
+                    let anos: Vec<String> = s.years.iter().map(u16::to_string).collect();
+                    kv(p, f, &s.competition, anos.join(", "));
+                }
+            }
             overline(p, f, tr!("Competições na temporada"));
             for (id, n) in &v.competitions {
                 link(p, f, n, Action::OpenCompetition(id.0));
@@ -730,6 +742,18 @@ pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
                 tr!("Salário de mercado"),
                 ui::money(v.salario_mercado.0),
             );
+            // C1 (item 26, tela 46): quantos titulos e quais, por clube
+            if let Some(sala) = c.coach_trophies(v.id.0) {
+                overline(p, f, trf!("Títulos ({})", sala.titles));
+                if sala.titles == 0 {
+                    label(p, f, tr!("Nenhum título ainda."));
+                }
+                for clube in sala.clubs.iter().filter(|k| !k.titles.is_empty()) {
+                    for (ano, comp) in &clube.titles {
+                        kv(p, f, &format!("{comp} {ano}"), clube.name.clone());
+                    }
+                }
+            }
         });
         // item 27: de onde vem a pontuacao do ranking, temporada a temporada
         sized_card(p, super::grow()).with_children(|p| {
@@ -842,6 +866,7 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
     if v.fases.is_empty() {
         label(p, f, tr!("Nenhuma fase em andamento agora."));
     }
+    edition_status(p, f, &v);
     competition_records(p, f, &v.recordes);
     if let Some(t) = c.round_team(v.competicao.0).shown().flatten() {
         round_team(p, f, &t);
@@ -853,7 +878,8 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
         ..row(14)
     };
     for (i, fase) in v.fases.iter().enumerate() {
-        let n = i + 1;
+        // C1: o numero da fase na definicao, nao a ordem das abertas
+        let n = v.numeros.get(i).copied().unwrap_or(0);
         match fase {
             F::Liga(t) => {
                 p.spawn(Node {
@@ -915,6 +941,27 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
                             }
                         });
                     }
+                    // C1 (tela 82): as rodadas ainda fechadas, "A definir", com a data
+                    let total = usize::from(b.rodadas_total);
+                    for k in b.rodadas.len()..total {
+                        let confrontos = 1usize << (total - 1 - k);
+                        let quando = b.datas.get(k).map(|d| dates_line(d)).unwrap_or_default();
+                        sized_card(
+                            p,
+                            Node {
+                                width: px(300),
+                                max_width: Val::Percent(100.0),
+                                ..card_node()
+                            },
+                        )
+                        .with_children(|p| {
+                            overline(p, f, round_name(confrontos, k));
+                            label(p, f, tr!("A definir"));
+                            if !quando.is_empty() {
+                                label(p, f, quando);
+                            }
+                        });
+                    }
                 });
             }
         }
@@ -936,6 +983,60 @@ pub fn watch_button(p: P, c: &Career, f: &Fonts, id: u32, atalho: bool) {
 }
 
 /// Os recordes historicos da competicao (FR-46).
+/// `"ida 08/04 · volta 15/04"` (tela 82) ou so a data do jogo unico.
+fn dates_line(d: &[uaifoot_engine::Date]) -> String {
+    let dm = |x: &uaifoot_engine::Date| format!("{:02}/{:02}", x.day(), x.month());
+    match d {
+        [a, b] => trf!("ida {} · volta {}", dm(a), dm(b)),
+        [a] => dm(a),
+        _ => String::new(),
+    }
+}
+
+/// Frente C1 (item 15): em que pe esta a edicao: o campeao quando acabou,
+/// senao a fase atual e as que vem (o mata-mata do estadual com a data).
+fn edition_status(p: P, f: &Fonts, v: &uaifoot_engine::views::CompetitionSheetView) {
+    let Some(ano) = v.temporada else { return };
+    sized_card(
+        p,
+        Node {
+            width: px(520),
+            max_width: Val::Percent(100.0),
+            ..card_node()
+        },
+    )
+    .with_children(|p| {
+        overline(p, f, trf!("Temporada {}", ano));
+        if let Some((id, n)) = &v.campeao {
+            p.spawn(row(8)).with_children(|p| {
+                super::pill(p, f, tr!("Campeão"), ui::WARN());
+                club_link(p, f, id.0, n);
+            });
+            return;
+        }
+        if let Some(&n) = v.numeros.last() {
+            kv(p, f, tr!("Fase atual"), trf!("Fase {}", n));
+        }
+        for x in &v.proximas {
+            let tipo = if x.mata_mata {
+                tr!("mata-mata")
+            } else {
+                tr!("pontos")
+            };
+            let quando = x
+                .datas
+                .first()
+                .and_then(|d| d.first())
+                .map(|d| {
+                    let dm = format!("{:02}/{:02}", d.day(), d.month());
+                    format!(" · {}", trf!("a partir de {}", dm))
+                })
+                .unwrap_or_default();
+            kv(p, f, &trf!("Fase {}", x.numero), format!("{tipo}{quando}"));
+        }
+    });
+}
+
 fn competition_records(p: P, f: &Fonts, r: &uaifoot_engine::views::CompetitionRecordsView) {
     sized_card(
         p,

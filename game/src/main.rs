@@ -206,6 +206,10 @@ pub enum Action {
     Save,
     /// Para o clique dentro de um painel (nao fecha o fundo).
     Noop,
+    /// Frente C1: fecha o cartao da competicao encerrada (o proximo, se ha).
+    TrophySeen,
+    /// Frente C1: fecha o cartao e abre a ficha da competicao.
+    TrophyOpen(u32),
     OpenClub(u32),
     ClubDivision(Option<u8>),
     /// Story 18.3: filtro por país da lista de clubes.
@@ -691,6 +695,9 @@ pub struct Game {
     pub mkt: uaifoot_engine::views::BuscaFiltro,
     /// O editor de packs; o pack aberto fica entre as visitas à tela.
     pub editor: editor::EditorState,
+    /// Frente C1: as competicoes do clube do usuario que acabaram e ainda
+    /// esperam o cartao, da mais antiga.
+    pub trophies: Vec<uaifoot_engine::views::CompetitionEndView>,
 }
 
 /// Uma tela e a ficha que ela mostrava.
@@ -740,6 +747,7 @@ impl Game {
             mkt_tab: 0,
             mkt: Default::default(),
             editor: Default::default(),
+            trophies: Vec::new(),
             last_match: None,
             confirm: None,
             compact: false,
@@ -936,6 +944,31 @@ impl Game {
         }
     }
 
+    /// Frente C1: os cartoes das competicoes do usuario que acabaram em
+    /// `day`; com algum, o avanco para ate o usuario ver.
+    fn note_trophies(&mut self, day: uaifoot_engine::Date) {
+        let Some(c) = &self.career else { return };
+        let novos: Vec<_> = c
+            .competition_ends(day)
+            .into_iter()
+            .filter(|v| v.mine)
+            .collect();
+        if novos.is_empty() {
+            return;
+        }
+        self.trophies.extend(novos);
+        self.auto = false;
+        self.advance_stopped();
+    }
+
+    /// O dia da partida ao vivo fechou: os cartoes do dia dela.
+    fn note_match_day_trophies(&mut self) {
+        let dia = self.career.as_ref().map(|c| c.today().add_days(-1));
+        if let Some(Ok(dia)) = dia {
+            self.note_trophies(dia);
+        }
+    }
+
     /// Um dia de avanco; com o modal aberto, anota o resumo do dia.
     fn step_day(&mut self) -> Result<Stop, String> {
         let Some(c) = &mut self.career else {
@@ -944,6 +977,12 @@ impl Game {
         let day = c.today();
         let stop = c.advance_day()?;
         let autosave = c.autosave_err.take();
+        if c.today() != day {
+            self.note_trophies(day);
+        }
+        let Some(c) = &mut self.career else {
+            return Ok(stop);
+        };
         // dia de jogo ou proposta pendente: o dia nao fechou
         if c.today() != day
             && let Some(a) = &mut self.advancing
@@ -1227,6 +1266,15 @@ impl Game {
                 self.wizard.focus = None;
                 self.coach = Some(id);
                 self.go(Screen::Coach);
+            }
+            Action::TrophySeen => {
+                if !self.trophies.is_empty() {
+                    self.trophies.remove(0);
+                }
+            }
+            Action::TrophyOpen(id) => {
+                self.trophies.clear();
+                self.handle(Action::OpenCompetition(id));
             }
             Action::OpenCompetition(id) => {
                 self.search = None;
@@ -1988,6 +2036,7 @@ impl Game {
                 match c.finish_match() {
                     Ok(t) => {
                         self.live.transition = t;
+                        self.note_match_day_trophies();
                         self.go(Screen::PostMatch);
                     }
                     Err(e) => self.fail(e),
@@ -2589,6 +2638,7 @@ fn live_minute(g: &mut Game) {
                 }
                 Live::Finished => {
                     g.live.transition = transition;
+                    g.note_match_day_trophies();
                     g.go(Screen::PostMatch);
                     return;
                 }

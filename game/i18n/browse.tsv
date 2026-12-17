@@ -100,3 +100,25 @@ Abrir pasta	Open folder	Abrir carpeta
 Não deu para abrir {}: {}	Could not open {}: {}	No se pudo abrir {}: {}
 Pasta: {} · cada save guarda uma cópia .bak do anterior	Folder: {} · each save keeps a .bak copy of the previous one	Carpeta: {} · cada partida guardada conserva una copia .bak de la anterior
 {} save(s)	{} save(s)	{} partida(s)
+# Frente C1: competicao encerrada, sala de trofeus e fases da edicao
+Campeão	Champion	Campeón
+Fase atual	Current stage	Fase actual
+mata-mata	knockout	eliminatoria
+pontos	points	puntos
+Sala de troféus ({})	Trophy room ({})	Sala de trofeos ({})
+Títulos ({})	Titles ({})	Títulos ({})
+ida {} · volta {}	1st leg {} · 2nd leg {}	ida {} · vuelta {}
+Fase {}	Stage {}	Fase {}
+a partir de {}	from {}	desde {}
+Vice	Runner-up	Subcampeón
+Artilheiro	Top scorer	Goleador
+Melhor técnico	Best coach	Mejor entrenador
+Ver competição	View competition	Ver competición
+{} encerrado · temporada {}	{} finished · season {}	{} terminado · temporada {}
+Campeão! O {} levou a taça.	Champions! {} lifted the trophy.	¡Campeón! {} levantó la copa.
+{} é o campeão	{} are the champions	{} es el campeón
+técnico {}	coach {}	entrenador {}
+{} · {} gols	{} · {} goals	{} · {} goles
+{} · melhor aproveitamento	{} · best points ratio	{} · mejor rendimiento
+{} é campeão: {}.	{} win the {}.	{} es campeón: {}.
+{} não pode mais ser alcançado na liderança: {}.	{} can no longer be caught at the top: {}.	{} ya no puede ser alcanzado en el liderato: {}.

@@ -27,6 +27,7 @@ mod editor;
 mod gestao;
 mod lineup;
 mod mercado;
+mod trofeu;
 
 pub(crate) use lineup::reason;
 
@@ -151,6 +152,15 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
     }
     if let Some(a) = &g.advancing {
         advancing_overlay(p, g, f, a);
+    }
+    // C1: o cartao da competicao encerrada espera o fim do fluxo da partida
+    if let Some(v) = g.trophies.first()
+        && !matches!(
+            g.screen,
+            Screen::PreMatch | Screen::Live | Screen::PostMatch
+        )
+    {
+        trofeu::competition_end_overlay(p, g, f, v);
     }
     if let Some((msg, left)) = &g.toast {
         toast(p, g, f, msg, left.is_infinite());
@@ -1692,6 +1702,23 @@ fn world_event(kind: &str, subjects: &[String]) -> Option<(&'static str, String)
         "patrocinioEncerrado" => (
             tr!("Patrocínio"),
             trf!("Patrocínio do {} chega ao fim.", club),
+        ),
+        // C1: o campeao (ou o lider garantido) e a competicao
+        "competicaoEncerrada" => (
+            tr!("Título"),
+            trf!(
+                "{} é campeão: {}.",
+                club,
+                subjects.get(1).map_or("", String::as_str)
+            ),
+        ),
+        "liderGarantido" => (
+            tr!("Título"),
+            trf!(
+                "{} não pode mais ser alcançado na liderança: {}.",
+                club,
+                subjects.get(1).map_or("", String::as_str)
+            ),
         ),
         "viradaDeTemporada" => (
             tr!("Temporada"),
@@ -5981,15 +6008,25 @@ fn awards_card(p: P, c: &Career, f: &Fonts) {
                     ),
                 );
             }
-            // os titulos da carreira antes dos premios
-            let h = c.career_history();
-            for t in h.decadas.iter().flat_map(|d| &d.temporadas) {
-                for nome in &t.titulos {
-                    p.spawn(row(8)).with_children(|p| {
-                        pill(p, f, tr!("Título"), ui::ACCENT());
-                        strong(p, f, format!("{nome} {}", t.temporada));
-                    });
-                }
+            // os titulos da carreira antes dos premios; C1: os da sala de
+            // trofeus, gravados no dia em que a competicao acaba
+            let sala = c.my_coach().and_then(|k| c.coach_trophies(k));
+            let mut titulos: Vec<(u16, String, String)> = sala
+                .iter()
+                .flat_map(|s| &s.clubs)
+                .flat_map(|k| {
+                    k.titles
+                        .iter()
+                        .map(|(a, n)| (*a, n.clone(), k.name.clone()))
+                })
+                .collect();
+            titulos.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+            for (ano, nome, clube) in titulos {
+                p.spawn(row(8)).with_children(|p| {
+                    pill(p, f, tr!("Título"), ui::ACCENT());
+                    strong(p, f, format!("{nome} {ano}"));
+                    label(p, f, clube);
+                });
             }
             for a in meus.iter().take(12) {
                 p.spawn(row(8)).with_children(|p| {
