@@ -610,7 +610,7 @@ fn divisao_e_janela_de_cada_pais() -> TestResult {
 /// `cargo test --release -p uaifoot-engine --test multi_pais -- --ignored oito`.
 #[test]
 #[ignore = "desempenho: so em release"]
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     clippy::disallowed_types,
     clippy::print_stderr
@@ -1032,7 +1032,7 @@ fn agenda_em_cache_e_a_remontada_em_todo_dia() -> TestResult {
 /// em jogo unico. Com `--nocapture`, imprime os grupos e o mata-mata.
 // o relatorio dos grupos e do mata-mata vai ao stderr, como no teste de
 // desempenho acima
-#[allow(clippy::print_stderr)]
+#[expect(clippy::print_stderr)]
 fn confere_conmebol(s: &GameSession) -> TestResult {
     let w = &s.sim_state().world;
     let nome = |c: uaifoot_engine::ClubId| -> String {

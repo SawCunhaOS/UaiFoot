@@ -2,7 +2,7 @@
 //! RAM contra os tetos fixos do NFR-1.
 
 // host: o relogio de parede so mede; a simulacao nao o le
-#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
+#![expect(clippy::disallowed_types, clippy::disallowed_methods)]
 
 use std::ffi::OsString;
 use std::path::Path;

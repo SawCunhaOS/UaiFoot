@@ -103,7 +103,7 @@ pub use views::{
 #[cfg(test)]
 pub(crate) mod tests {
     // o teste le os fontes do pack e mede o tempo, o que o motor nao faz
-    #![allow(clippy::disallowed_types, clippy::disallowed_methods)]
+    #![expect(clippy::disallowed_types, clippy::disallowed_methods)]
 
     use std::collections::BTreeSet;
     use std::error::Error;

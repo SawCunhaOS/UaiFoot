@@ -1,6 +1,6 @@
 //! CLI `uaifoot`: ferramental.
 // host: a saida no terminal e o produto
-#![allow(clippy::print_stdout, clippy::print_stderr)]
+#![expect(clippy::print_stdout, clippy::print_stderr)]
 
 use std::ffi::OsString;
 #[cfg(unix)]

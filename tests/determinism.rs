@@ -1,8 +1,5 @@
 //! Escrita unica (AD-2) e determinismo entre 1 e N threads (AD-10).
 
-// o teste le os fontes do pack
-#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
-
 use std::collections::BTreeSet;
 use std::error::Error;
 use std::fs;
@@ -147,7 +144,7 @@ impl System for Busy {
 /// exercita paralelismo de verdade; a juncao paralela e coberta por
 /// [`parallel_systems_agree_between_thread_counts`].
 #[test]
-#[allow(clippy::print_stdout)]
+#[expect(clippy::print_stdout)]
 fn reference_session_agrees_between_thread_counts() -> TestResult {
     let (pack, _) = build_pack(&sample_files()?)?;
     let spec = ReferenceSessionSpec::epic7_live();

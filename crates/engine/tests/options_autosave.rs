@@ -1,9 +1,6 @@
 //! Opcoes do save (fixas x ajustaveis) e o gatilho de autosave. A rotacao de
 //! arquivos e da CLI e e testada em `tests/golden_save.rs`.
 
-// o teste le os fontes do pack
-#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
-
 use std::error::Error;
 use std::fs;
 use std::path::Path;

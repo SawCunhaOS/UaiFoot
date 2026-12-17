@@ -134,7 +134,7 @@ fn pontuacao(world: &World, r: &SelecaoRules, coach: CoachId, nacao: NationId) -
     )
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn resolver_vaga(
     world: &World,
     nomeados: &mut std::collections::BTreeSet<CoachId>,

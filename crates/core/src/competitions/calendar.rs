@@ -640,7 +640,6 @@ fn antes_de<'a>(
 /// menor posicao no calendario, a mesma ordem da varredura quadratica antiga
 /// (que tirava a primeira pronta a cada passo). Uma origem fora do calendario
 /// nao prende ninguem; com `id` repetido, vale a primeira posicao.
-#[allow(clippy::type_complexity)]
 fn ordenar<'a>(
     calendario: &'a Calendario,
     vigentes: &BTreeMap<&'a str, &'a CompetitionDef>,

@@ -1,8 +1,5 @@
 //! Jornada UJ do core: ficha do tecnico (Story 4.1) sobre `data/mini`.
 
-// o teste le os fontes do pack em disco, o que o motor nao faz
-#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
-
 use std::error::Error;
 use std::fs;
 use std::path::Path;

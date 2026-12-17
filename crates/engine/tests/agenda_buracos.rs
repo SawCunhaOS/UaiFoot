@@ -2,12 +2,8 @@
 //! passar meses sem jogo no Brasileiro. Joga uma temporada inteira e mede o
 //! maior intervalo entre jogos de cada clube, por competicao e por divisao.
 
-// o teste le os fontes do pack e imprime o relatorio
-#![allow(
-    clippy::disallowed_types,
-    clippy::disallowed_methods,
-    clippy::print_stdout
-)]
+// o teste imprime o relatorio
+#![expect(clippy::print_stdout)]
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;

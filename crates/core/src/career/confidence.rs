@@ -172,7 +172,6 @@ fn campeao_recente(world: &World, clube: ClubId) -> bool {
 }
 
 /// Delta da diretoria e da torcida por um jogo.
-#[allow(clippy::too_many_arguments)]
 fn delta_do_jogo(
     r: &ConfiancaRules,
     perfil: BoardProfile,

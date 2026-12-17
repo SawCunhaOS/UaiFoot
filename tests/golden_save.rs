@@ -1,8 +1,5 @@
 //! Portoes do `.uaifoot`: retomada identica, save dourado e escrita atomica.
 
-// o teste le os fontes do pack e grava arquivos, o que o motor nao faz
-#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
-
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -910,7 +910,7 @@ fn the_acceptance_estimate_follows_the_club_answer_bands() -> TestResult {
 /// elenco e o entrosamento médio, nas segundas.
 #[test]
 #[ignore = "medida lenta: rodada à mão"]
-#[allow(clippy::print_stdout, reason = "a medida é impressa")]
+#[expect(clippy::print_stdout, reason = "a medida é impressa")]
 fn rescisao_por_temporada() -> TestResult {
     use std::collections::BTreeSet;
     use uaifoot_core::mercado::TipoPedido;

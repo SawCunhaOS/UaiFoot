@@ -1493,7 +1493,7 @@ fn csv_ida_e_volta() -> Result<()> {
 /// do Brasil tem de casar.
 #[test]
 #[ignore = "precisa de uma instalacao do Brasfoot em UAIFOOT_BRASFOOT_DIR"]
-#[allow(clippy::print_stderr)]
+#[expect(clippy::print_stderr)]
 fn base_real_do_usuario() -> Result<()> {
     let input = std::env::var("UAIFOOT_BRASFOOT_DIR").context("defina UAIFOOT_BRASFOOT_DIR")?;
     let paises = std::env::var("UAIFOOT_BRASFOOT_PAISES").unwrap_or_else(|_| "BRA".to_owned());

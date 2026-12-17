@@ -1,12 +1,8 @@
 //! FR-26: nenhuma quebradeira generalizada da IA em 20 temporadas. O pack
 //! fictício nacional jogado do zero; ao fim, poucos clubes da IA no vermelho.
 
-// o teste grava o save em disco, o que o motor não faz, e imprime a medida
-#![allow(
-    clippy::disallowed_types,
-    clippy::disallowed_methods,
-    clippy::print_stdout
-)]
+// o teste imprime a medida
+#![expect(clippy::print_stdout)]
 
 use std::error::Error;
 use std::fs;

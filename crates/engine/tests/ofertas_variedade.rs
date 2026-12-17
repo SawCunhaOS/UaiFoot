@@ -2,9 +2,6 @@
 //! diferentes e levas em datas diferentes (cada demissao) trazem clubes
 //! diferentes, a mesma seed repete a lista e toda oferta e elegivel.
 
-// o teste le os fontes do pack
-#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
-
 use std::collections::BTreeSet;
 use std::error::Error;
 use std::fs;
