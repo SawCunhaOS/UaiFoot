@@ -79,6 +79,70 @@ pub(crate) fn vagas_das_ligas<'a>(
         .sum()
 }
 
+/// A continental `def` (primeira fase das [`EntrySource::ConfederationQualifiers`])
+/// so com as `vagas` que as ligas ativas enchem: comeca na primeira fase que
+/// recebe ate `vagas` clubes da anterior (16 -> 8 -> 4 -> 2), com elas vindas
+/// das ligas. Devolve quantas fases sairam e a definicao nova; `None` quando
+/// nem a final enche ou o formato nao e o de `copa_continental` do
+/// `data-builder` (cada fase recebe os primeiros da anterior).
+fn encolher(def: &CompetitionDef, vagas: usize) -> Option<(u8, CompetitionDef)> {
+    let EntrySource::ConfederationQualifiers {
+        confederacao,
+        from_pos,
+        to_pos,
+        from_rank,
+        ..
+    } = *def.fases.first()?.entrada()
+    else {
+        return None;
+    };
+    let (k, n) = def.fases.iter().enumerate().skip(1).find_map(|(k, f)| {
+        let EntrySource::FromOutcome {
+            comp_id,
+            stage_idx,
+            from_rank: 1,
+            to_rank,
+        } = f.entrada()
+        else {
+            return None;
+        };
+        (*comp_id == def.id && usize::from(*stage_idx) + 1 == k && usize::from(*to_rank) <= vagas)
+            .then_some((k, *to_rank))
+    })?;
+    let k = u8::try_from(k).ok()?;
+    let mut nova = def.clone();
+    nova.fases.drain(..usize::from(k));
+    *nova.fases.first_mut()?.entrada_mut() = EntrySource::ConfederationQualifiers {
+        confederacao,
+        from_pos,
+        to_pos,
+        from_rank,
+        count: n,
+    };
+    for f in &mut nova.fases {
+        deslocar(f.entrada_mut(), &def.id, k);
+    }
+    Some((k, nova))
+}
+
+/// As fases de `comp_id` que `e` cita voltam `k` posicoes: as `k` primeiras
+/// sairam em [`encolher`].
+fn deslocar(e: &mut EntrySource, comp_id: &str, k: u8) {
+    match e {
+        EntrySource::FromOutcome {
+            comp_id: c,
+            stage_idx,
+            ..
+        } if c == comp_id => *stage_idx = stage_idx.saturating_sub(k),
+        EntrySource::Combined(fontes) => {
+            for f in fontes {
+                deslocar(f, comp_id, k);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Acrescenta a `saem` as series que dependem de uma que saiu, ate parar.
 fn fechar(pack: &Pack, saem: &mut BTreeSet<String>) {
     loop {
@@ -192,42 +256,66 @@ pub(crate) fn recortar(mut pack: Pack, recorte: &Recorte) -> Result<Pack, PackEr
             .iter()
             .any(|(_, s)| s.geracao.as_ref().is_some_and(|g| g.confederacao == conf))
     };
-    let sem_vagas: Vec<String> = pack
+    // (id, vagas que as ligas ativas enchem) de cada continental sem as
+    // vagas todas
+    let sem_vagas: Vec<(String, usize)> = pack
         .competicoes
         .values()
         .filter(|d| !saem.contains(d.serie_id()))
-        .filter(|d| {
-            d.fases.iter().flat_map(|f| f.entrada().fontes()).any(|f| {
-                let EntrySource::ConfederationQualifiers {
-                    confederacao,
-                    from_pos,
-                    to_pos,
-                    count,
-                    ..
-                } = f
-                else {
-                    return false;
-                };
-                let ligas = pack
-                    .competicoes
-                    .values()
-                    .filter(|d| !saem.contains(d.serie_id()));
-                !gera(*confederacao)
-                    && vagas_das_ligas(
+        .filter_map(|d| {
+            d.fases
+                .iter()
+                .flat_map(|f| f.entrada().fontes())
+                .find_map(|f| {
+                    let EntrySource::ConfederationQualifiers {
+                        confederacao,
+                        from_pos,
+                        to_pos,
+                        count,
+                        ..
+                    } = f
+                    else {
+                        return None;
+                    };
+                    if gera(*confederacao) {
+                        return None;
+                    }
+                    let ligas = pack
+                        .competicoes
+                        .values()
+                        .filter(|d| !saem.contains(d.serie_id()));
+                    let vagas = vagas_das_ligas(
                         ligas,
                         &pack.calendario,
                         |c| conf_do_clube.get(c).copied(),
                         *confederacao,
                         (*from_pos, *to_pos),
-                    ) < usize::from(*count)
-            })
+                    );
+                    (vagas < usize::from(*count)).then(|| (d.id.clone(), vagas))
+                })
         })
-        .map(|d| d.serie_id().to_owned())
         .collect();
-    if !sem_vagas.is_empty() {
-        saem.extend(sem_vagas);
-        fechar(&pack, &mut saem);
+    // a que da para encolher fica, do tamanho que as ligas enchem (so o
+    // Brasil ativo no pack completo: a Libertadores de 16 vira de 4); a que
+    // nem a final enche sai
+    for (id, vagas) in sem_vagas {
+        let Some((k, nova)) = pack.competicoes.get(&id).and_then(|d| encolher(d, vagas)) else {
+            if let Some(d) = pack.competicoes.get(&id) {
+                saem.insert(d.serie_id().to_owned());
+            }
+            continue;
+        };
+        for d in pack.competicoes.values_mut() {
+            for f in &mut d.fases {
+                deslocar(f.entrada_mut(), &id, k);
+            }
+            if let Some(r) = &mut d.renovacao {
+                deslocar(r, &id, k);
+            }
+        }
+        pack.competicoes.insert(id, nova);
     }
+    fechar(&pack, &mut saem);
     pack.competicoes.retain(|_, d| !saem.contains(d.serie_id()));
     let ficam = |id: &str| {
         pack.competicoes
@@ -342,4 +430,85 @@ fn renumerar(mut pack: Pack, fora: &BTreeSet<String>) -> Result<Pack, PackError>
     pack.jogadores = arena_jogadores;
     pack.tecnicos = arena_tecnicos;
     Ok(pack)
+}
+
+#[cfg(test)]
+mod tests {
+    use uaifoot_rules::{DrawConstraint, EliminationDef, HomeRule, LegMode, StageDef};
+
+    use super::*;
+
+    fn de(stage_idx: u8, to_rank: u16) -> EntrySource {
+        EntrySource::FromOutcome {
+            comp_id: "libertadores".into(),
+            stage_idx,
+            from_rank: 1,
+            to_rank,
+        }
+    }
+
+    fn chave(entrada: EntrySource) -> EliminationDef {
+        EliminationDef {
+            entrada,
+            jogos: LegMode::TwoLegs,
+            mando: HomeRule::BetterSeed,
+            sorteio: DrawConstraint::Open,
+            datas: Vec::new(),
+        }
+    }
+
+    /// Quartas (8 das ligas), semifinal e final, como a `copa_continental`.
+    fn libertadores() -> CompetitionDef {
+        CompetitionDef {
+            id: "libertadores".into(),
+            nome: "Copa Libertadores".into(),
+            regras: "padrao".into(),
+            participantes: Vec::new(),
+            estado: None,
+            serie: None,
+            renovacao: None,
+            valid_from: 2026,
+            valid_until: None,
+            var_disponivel: false,
+            var_padrao_ativo: false,
+            impedimento_semiautomatico: false,
+            var_revisa_escanteio: false,
+            window: None,
+            world_cup_pause: false,
+            exclude_continental: false,
+            virada: None,
+            divisao: None,
+            fases: vec![
+                StageDef::Playoff(chave(EntrySource::ConfederationQualifiers {
+                    confederacao: Confederation::Conmebol,
+                    from_pos: 1,
+                    to_pos: 4,
+                    from_rank: 1,
+                    count: 8,
+                })),
+                StageDef::Playoff(chave(de(0, 4))),
+                StageDef::Final(chave(de(1, 2))),
+            ],
+        }
+    }
+
+    /// So o Brasil ativo (4 vagas): a copa comeca na semifinal, com os 4
+    /// vindos das ligas, e a final e quem cita a fase de fora passam a
+    /// apontar para a fase nova. Com 1 vaga nem a final enche.
+    #[test]
+    fn continental_sem_vagas_encolhe() -> Result<(), &'static str> {
+        let (k, nova) = encolher(&libertadores(), 5).ok_or("nao encolheu")?;
+        assert_eq!(k, 1);
+        assert_eq!(nova.fases.len(), 2);
+        assert!(matches!(
+            nova.fases[0].entrada(),
+            EntrySource::ConfederationQualifiers { count: 4, .. }
+        ));
+        assert_eq!(nova.fases[1].entrada(), &de(0, 2));
+        let mut recopa = EntrySource::Combined(vec![de(2, 1)]);
+        deslocar(&mut recopa, "libertadores", k);
+        assert_eq!(recopa, EntrySource::Combined(vec![de(1, 1)]));
+        assert!(encolher(&libertadores(), 1).is_none());
+        Ok(())
+    }
 }

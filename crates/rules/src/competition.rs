@@ -811,6 +811,16 @@ impl StageDef {
         }
     }
 
+    /// [`Self::entrada`] para trocar a fonte (o recorte encolhe as
+    /// continentais).
+    pub fn entrada_mut(&mut self) -> &mut EntrySource {
+        match self {
+            Self::League(l) => &mut l.entrada,
+            Self::Groups(g) => &mut g.liga.entrada,
+            Self::Knockout(e) | Self::Playoff(e) | Self::Final(e) => &mut e.entrada,
+        }
+    }
+
     /// Numero de clubes da fase.
     pub fn clubes(&self) -> u16 {
         self.entrada().vagas()

@@ -680,3 +680,35 @@ fn todas_as_competicoes_do_mundo_aparecem_com_o_pais() -> TestResult {
     assert!(lista.iter().any(|c| c.continental), "{lista:?}");
     Ok(())
 }
+
+/// O pack completo importado do Brasfoot (`UAIFOOT_PACK_REAL`) com só o Brasil
+/// ativo: a Libertadores de 16 não some, encolhe para os 4 brasileiros
+/// (semifinal e final) e é jogada até o fim.
+#[test]
+#[ignore = "pack real fora do repo"]
+fn libertadores_encolhe_so_com_o_brasil() -> TestResult {
+    let pack =
+        std::fs::read(std::env::var_os("UAIFOOT_PACK_REAL").ok_or("defina UAIFOOT_PACK_REAL")?)?;
+    let recorte = Recorte {
+        // o padrao do Novo jogo: o pais com mais clubes
+        paises_ativos: vec![pack_countries(&pack)?.first().ok_or("sem paises")?.id],
+        grupos_desligados: Vec::new(),
+    };
+    let mut s = jogo(&pack, &recorte)?;
+    let (lib, _) = competicao(&s, "libertadores")?;
+    let fases = s.sim_state().world.competicoes.get(lib)?.def.fases.len();
+    assert_eq!(fases, 2);
+    ate(&mut s, 2026, 6, 15)?;
+    let jogos: Vec<_> = s
+        .sim_state()
+        .world
+        .partidas
+        .iter()
+        .filter(|(_, f)| f.fase.is_some_and(|f| f.competicao == lib))
+        .map(|(_, f)| f.resultado.is_some())
+        .collect();
+    // semifinal em ida e volta e a final
+    assert_eq!(jogos.len(), 5, "{jogos:?}");
+    assert!(jogos.iter().all(|&jogado| jogado));
+    Ok(())
+}
