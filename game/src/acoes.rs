@@ -949,7 +949,11 @@ impl Game {
                 let a = i16::from(self.wizard.age) + i16::from(d);
                 self.wizard.age = a.clamp(25, 75) as u8;
             }
-            Action::WizNation(i) => self.wizard.nation = i,
+            // tela 77: escolher fecha a lista do seletor
+            Action::WizNation(i) => {
+                self.wizard.nation = i;
+                self.expanded = None;
+            }
             Action::WizUf(i) => self.wizard.uf = i,
             Action::WizLicense(l) => self.wizard.license = l,
             Action::WizStyle(st) => self.wizard.style = st,
@@ -1025,7 +1029,10 @@ impl Game {
             }
             Action::WizPast(p) => self.wizard.past = p,
             Action::WizPastPos(p) => self.wizard.past_pos = p,
-            Action::WizFormation(fm) => self.wizard.formation = fm,
+            Action::WizFormation(fm) => {
+                self.wizard.formation = fm;
+                self.expanded = None;
+            }
             Action::WizSalario(v) => self.wizard.salario = v,
             Action::WizDivMin(d) => self.wizard.div_min = d,
             Action::WizAlvo(a) => self.wizard.alvo = a,

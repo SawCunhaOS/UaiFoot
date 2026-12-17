@@ -189,6 +189,13 @@ impl Ui {
                 seeded = true;
             }
             self.g.wizard.focus = None;
+            // tela 77: a seleção-alvo fica em "Mais da ficha", fechado
+            if self.alvo
+                && self.g.expanded.is_none()
+                && self.has(|a| matches!(a, Action::Expand(7703)))
+            {
+                click!(self, Action::Expand(7703));
+            }
             if self.alvo && self.has(|a| matches!(a, Action::WizAlvo(Some(_)))) {
                 click!(self, Action::WizAlvo(Some(_)));
             }

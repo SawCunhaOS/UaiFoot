@@ -252,3 +252,37 @@ fn pre_jogo_invalido_mostra_a_faixa_e_trava_o_simular() {
         );
     }
 }
+
+/// Telas 77 e 79: o passo Técnico com os atributos em duas colunas e o
+/// "Mais da ficha" fechado; o Resumo com um "Editar" por bloco que volta ao
+/// passo dele.
+#[test]
+fn novo_jogo_tecnico_e_resumo_do_prototipo() {
+    let mut ui = Ui::new();
+    click!(ui, Action::NewGame);
+    ui.wait_job();
+    if ui.g.wizard.ativos.is_empty() {
+        click!(ui, Action::WizPaises(0));
+    }
+    click!(ui, Action::WizStep(1));
+    assert!(mostra(&ui, "Atributos iniciais"));
+    assert!(mostra(&ui, "Passo 2 de 4"));
+    assert!(mostra(&ui, "soma 30 de 30"));
+    // o resto da ficha só aparece aberto
+    assert!(!ui.has(|a| matches!(a, Action::WizLicense(_))));
+    click!(ui, Action::Expand(7703));
+    assert!(ui.has(|a| matches!(a, Action::WizLicense(_))));
+    // o seletor de formação abre a lista e escolher fecha
+    click!(ui, Action::Expand(7702));
+    click!(ui, Action::WizFormation(_));
+    assert!(ui.g.expanded.is_none());
+    click!(ui, Action::WizStep(2));
+    click!(ui, Action::WizStep(3));
+    assert!(mostra(&ui, "Confira antes de gerar o mundo."));
+    assert!(mostra(&ui, "Passo 4 de 4"));
+    // o Editar do Técnico volta ao passo 2; o círculo feito também volta
+    click!(ui, Action::WizStep(1));
+    assert_eq!(ui.g.wizard.step, 1);
+    click!(ui, Action::WizStep(0));
+    assert_eq!(ui.g.wizard.step, 0);
+}
