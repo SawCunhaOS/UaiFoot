@@ -10,7 +10,7 @@ use super::{
 use crate::gestao::{clube_do_usuario, financas};
 use crate::{
     ClubId, Command, Date, EventPriority, GameEventKind, Money, PlayerId, Stage, System, SystemTag,
-    World,
+    World, par_map_sorted,
 };
 
 /// O mercado do dia. A seed vem de fora do [`World`].
@@ -28,23 +28,38 @@ impl System for MercadoDia {
     }
 
     fn run(&self, world: &World) -> Vec<Command> {
-        let mut out = Vec::new();
-        sem_contrato(world, &mut out);
-        vencimentos(world, &mut out);
-        alertas(world, &mut out);
-        itens_resolvidos(world, &mut out);
-        ofertas(world, &mut out);
-        super::leilao::dia(world, self.seed, &mut out);
-        crate::living_world::peneira::dia(world, self.seed, &mut out);
-        super::ia::dia(world, self.seed, &mut out);
-        super::satisfacao::estrelas(world, &mut out);
-        super::satisfacao::semana(world, &mut out);
-        super::satisfacao::promessas(world, &mut out);
-        renovacao_automatica(world, &mut out);
-        dinheiro(world, &mut out);
-        out
+        // Os passos só leem o mundo e só dão `push` na própria saída; os
+        // sorteios usam `SeedTree::stream`, sem estado. Rodam em paralelo e as
+        // saídas são concatenadas na ordem da lista: o resultado é o mesmo da
+        // execução em série (mesmos comandos, mesma ordem, mesmo `local_idx`).
+        par_map_sorted(&PASSOS, |passo| {
+            let mut out = Vec::new();
+            passo(world, self.seed, &mut out);
+            out
+        })
+        .concat()
     }
 }
+
+/// Um passo do mercado do dia: lê o mundo e acrescenta comandos.
+type Passo = fn(&World, u64, &mut Vec<Command>);
+
+/// Os passos do dia, na ordem em que as saídas entram no lote.
+const PASSOS: [Passo; 13] = [
+    |w, _, o| sem_contrato(w, o),
+    |w, _, o| vencimentos(w, o),
+    |w, _, o| alertas(w, o),
+    |w, _, o| itens_resolvidos(w, o),
+    |w, _, o| ofertas(w, o),
+    super::leilao::dia,
+    crate::living_world::peneira::dia,
+    super::ia::dia,
+    |w, _, o| super::satisfacao::estrelas(w, o),
+    |w, _, o| super::satisfacao::semana(w, o),
+    |w, _, o| super::satisfacao::promessas(w, o),
+    |w, _, o| renovacao_automatica(w, o),
+    |w, _, o| dinheiro(w, o),
+];
 
 pub(crate) fn cmd(c: ComandoMercado) -> Command {
     Command::Mercado(c)
@@ -683,5 +698,64 @@ fn dinheiro(world: &World, out: &mut Vec<Command>) {
                 valor: Money(v),
             }));
         }
+    }
+}
+
+// o teste compara 1 e 8 threads: só existe com a feature `parallel`
+#[cfg(all(test, feature = "parallel"))]
+mod tests {
+    use super::*;
+    use crate::apply;
+
+    /// O `run` antes da Fase 4 (passos em série), guardado como referência.
+    fn run_em_serie(world: &World, seed: u64) -> Vec<Command> {
+        let mut out = Vec::new();
+        sem_contrato(world, &mut out);
+        vencimentos(world, &mut out);
+        alertas(world, &mut out);
+        itens_resolvidos(world, &mut out);
+        ofertas(world, &mut out);
+        super::super::leilao::dia(world, seed, &mut out);
+        crate::living_world::peneira::dia(world, seed, &mut out);
+        super::super::ia::dia(world, seed, &mut out);
+        super::super::satisfacao::estrelas(world, &mut out);
+        super::super::satisfacao::semana(world, &mut out);
+        super::super::satisfacao::promessas(world, &mut out);
+        renovacao_automatica(world, &mut out);
+        dinheiro(world, &mut out);
+        out
+    }
+
+    /// Fase 4, item 3: os passos em paralelo dão os mesmos comandos, na mesma
+    /// ordem, que a execução em série, dia a dia, com 1 ou 8 threads.
+    /// Entre um dia e outro só o mercado altera o mundo.
+    #[test]
+    fn parallel_steps_match_the_serial_run() -> Result<(), Box<dyn std::error::Error>> {
+        let mut w = crate::match_sim::tests::world()?;
+        w.gestao.financas = crate::gestao::financas::caixas_iniciais(&w);
+        w.ids.player = w
+            .jogadores
+            .iter()
+            .map(|(id, _)| id.0 + 1)
+            .max()
+            .unwrap_or(0);
+        let um = rayon::ThreadPoolBuilder::new().num_threads(1).build()?;
+        let oito = rayon::ThreadPoolBuilder::new().num_threads(8).build()?;
+        let mut comandos = 0;
+        for _ in 0..40 {
+            let sistema = MercadoDia { seed: 7 };
+            let antigo = run_em_serie(&w, 7);
+            assert_eq!(um.install(|| sistema.run(&w)), antigo);
+            assert_eq!(oito.install(|| sistema.run(&w)), antigo);
+            comandos += antigo.len();
+            // só o mercado avança o mundo: basta para mudar contratos e caixas
+            for c in antigo {
+                apply(&mut w, c)?;
+            }
+            w.data = w.data.add_days(1)?;
+        }
+        // o mercado fez algo de fato no período
+        assert!(comandos > 0);
+        Ok(())
     }
 }

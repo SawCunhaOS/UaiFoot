@@ -170,7 +170,12 @@ fn distribuir(def: &GroupsDef, mut livres: Vec<Candidato>) -> Result<Vec<Vec<Clu
 }
 
 /// Os `ClubId`s do mundo pelo `id` textual do pack.
-fn por_origem(world: &World) -> BTreeMap<&str, ClubId> {
+pub(crate) type Origens<'a> = BTreeMap<&'a str, ClubId>;
+
+/// Monta as [`Origens`] varrendo os clubes. Fase 4, item 5: quem resolve
+/// muitas entradas de uma vez (a abertura do dia) monta uma vez só e passa
+/// adiante, em vez de ordenar os clubes do mundo a cada entrada.
+pub(crate) fn por_origem(world: &World) -> Origens<'_> {
     world
         .clubes
         .iter()
@@ -538,10 +543,24 @@ pub(super) fn classificacao_da_competicao(
     Ok(Some(ordem))
 }
 
-/// Os clubes de uma entrada, em ordem de campanha; `None` enquanto alguma
-/// origem nao termina na `temporada`.
+/// Testes: [`resolver_entrada_com`] montando as origens na hora.
+#[cfg(test)]
 pub(crate) fn resolver_entrada(
     world: &World,
+    seed: u64,
+    def: &CompetitionDef,
+    entrada: &EntrySource,
+    temporada: u16,
+) -> Result<Option<Vec<ClubId>>, CoreError> {
+    resolver_entrada_com(world, &por_origem(world), seed, def, entrada, temporada)
+}
+
+/// Os clubes de uma entrada, em ordem de campanha; `None` enquanto alguma
+/// origem nao termina na `temporada`. `ids` são as [`Origens`] já montadas
+/// (iguais às de [`por_origem`] do mesmo mundo).
+pub(crate) fn resolver_entrada_com(
+    world: &World,
+    ids: &Origens<'_>,
     seed: u64,
     def: &CompetitionDef,
     entrada: &EntrySource,
@@ -550,6 +569,7 @@ pub(crate) fn resolver_entrada(
     resolver(
         world,
         &world.calendario,
+        ids,
         seed,
         def,
         entrada,
@@ -558,7 +578,7 @@ pub(crate) fn resolver_entrada(
     )
 }
 
-/// [`resolver_entrada`] com o ranking e os barrados de `calendario`: na virada
+/// [`resolver_entrada_com`] com o ranking e os barrados de `calendario`: na virada
 /// o ranking e as vagas novas ainda nao estao no mundo.
 pub(super) fn resolver_com_calendario(
     world: &World,
@@ -568,7 +588,8 @@ pub(super) fn resolver_com_calendario(
     entrada: &EntrySource,
     temporada: u16,
 ) -> Result<Option<Vec<ClubId>>, CoreError> {
-    resolver(world, calendario, seed, def, entrada, temporada, true)
+    let ids = por_origem(world);
+    resolver(world, calendario, &ids, seed, def, entrada, temporada, true)
 }
 
 /// FR-59: selecoes entram na ordem do ranking mundial (a campanha que o
@@ -590,16 +611,20 @@ fn por_ranking_de_selecoes(world: &World, clubes: Vec<ClubId>) -> Vec<ClubId> {
 
 /// `exclui`: ainda se pode olhar os clubes de outra competicao. O `pack
 /// validate` recusa exclusoes encadeadas, o que limita a recursao a um nivel.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "as origens vêm de fora para não serem remontadas a cada entrada"
+)]
 fn resolver(
     world: &World,
     calendario: &Calendario,
+    ids: &Origens<'_>,
     seed: u64,
     def: &CompetitionDef,
     entrada: &EntrySource,
     temporada: u16,
     exclui: bool,
 ) -> Result<Option<Vec<ClubId>>, CoreError> {
-    let ids = por_origem(world);
     let clube = |id: &String| {
         ids.get(id.as_str())
             .copied()
@@ -695,8 +720,9 @@ fn resolver(
                             .cloned()
                             .collect();
                         let de_fora = EntrySource::Combined(de_fora);
-                        let Some(v) =
-                            resolver(world, calendario, seed, outra, &de_fora, temporada, false)?
+                        let Some(v) = resolver(
+                            world, calendario, ids, seed, outra, &de_fora, temporada, false,
+                        )?
                         else {
                             return Ok(None);
                         };
@@ -741,7 +767,7 @@ fn resolver(
                 let mut novos: Vec<ClubId> = super::continental::classificados_por_coeficiente(
                     world,
                     calendario,
-                    &ids,
+                    ids,
                     *confederacao,
                     *from_pos,
                     *to_pos,

@@ -543,7 +543,7 @@ fn determinism_same_seed_same_offers_and_counteroffers() -> TestResult {
 }
 
 /// Origens `a`..`e` nos clubes 0..5 e cinco competições, uma encerrada.
-fn com_competicoes(w: &mut World) -> TestResult {
+pub(crate) fn com_competicoes(w: &mut World) -> TestResult {
     use crate::Competition;
     use crate::Slug;
     use uaifoot_rules::CompetitionDef;

@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 use uaifoot_rules::{DrawConstraint, EliminationDef, HomeRule, LegMode};
 
-use super::groups::resolver_entrada;
+use super::groups::{Origens, por_origem, resolver_entrada_com};
 use super::league::tmp_ref;
 use crate::competitions::datas_da_fase;
 use crate::{
@@ -230,6 +230,18 @@ pub fn comandos_da_rodada(
     temporada: u16,
     agenda: &Agenda,
 ) -> Result<Vec<Command>, CoreError> {
+    rodada_com(world, &por_origem(world), seed, fase, temporada, agenda)
+}
+
+/// [`comandos_da_rodada`] com as [`Origens`] já montadas pela abertura do dia.
+pub(crate) fn rodada_com(
+    world: &World,
+    ids: &Origens<'_>,
+    seed: u64,
+    fase: FaseId,
+    temporada: u16,
+    agenda: &Agenda,
+) -> Result<Vec<Command>, CoreError> {
     let (def, rodadas) = world.chave_def(fase)?;
     let competicao = &world.competicoes.get(fase.competicao)?.def;
     let atual = world.chaves.get(&fase).filter(|c| c.temporada >= temporada);
@@ -255,7 +267,8 @@ pub fn comandos_da_rodada(
     let (clubes, pares) = match atual {
         None => {
             // a origem ainda nao terminou: a fase espera
-            let Some(clubes) = resolver_entrada(world, seed, competicao, &def.entrada, temporada)?
+            let Some(clubes) =
+                resolver_entrada_com(world, ids, seed, competicao, &def.entrada, temporada)?
             else {
                 return Ok(Vec::new());
             };
