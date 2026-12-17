@@ -796,13 +796,9 @@ fn head_to_head(p: P, f: &Fonts, m: &uaifoot_engine::dto::PreMatchDto) {
     let h = &m.head_to_head;
     let count = |o: O| h.iter().filter(|r| r.outcome == o).count();
     sized_card(p, card_node()).with_children(|p| {
-        overline(p, f, tr!("Histórico do confronto"));
+        overline(p, f, tr!("Confrontos já ocorridos"));
         if h.is_empty() {
-            label(
-                p,
-                f,
-                tr!("Primeiro encontro entre os dois nas temporadas guardadas."),
-            );
+            label(p, f, tr!("Os dois ainda não se enfrentaram."));
             return;
         }
         let home = &m.home.club.name;

@@ -46,7 +46,7 @@ fn codigo(e: &dyn std::fmt::Debug) -> String {
 /// Erro que so um bug do motor produz: nada mudou e o caminho e o relatorio.
 fn interno(e: &dyn std::fmt::Debug) -> String {
     trf!(
-        "Erro interno do motor ({}). Nada mudou: salve, reabra o jogo e, se repetir, envie o relatório de erro.",
+        "Erro interno do jogo ({}). Nada mudou: salve, reabra o jogo e, se repetir, envie o relatório de erro.",
         codigo(e)
     )
 }
@@ -239,7 +239,7 @@ pub fn anotar_view(e: &str) {
 pub fn view_falhou(p: &mut ChildSpawnerCommands, f: &Fonts) {
     let motivo = VIEW
         .with(|v| v.borrow().clone())
-        .unwrap_or_else(|| tr!("O motor não respondeu.").into());
+        .unwrap_or_else(|| tr!("O jogo não respondeu.").into());
     ui::empty_state(
         p,
         f,

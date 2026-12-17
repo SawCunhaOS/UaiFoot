@@ -441,7 +441,7 @@ fn demissao(c: &crate::career::Career) -> Option<Dialogo> {
         depois_titulo: tr!("O que acontece depois").to_owned(),
         depois: vec![
             tr!("Novas propostas chegam pela Caixa conforme a sua reputação.").to_owned(),
-            trf!("O save continua: o mundo segue sem você no {}.", clube),
+            trf!("A carreira continua: o mundo segue sem você no {}.", clube),
             tr!("Não dá para desfazer.").to_owned(),
         ],
         alternativa: None,

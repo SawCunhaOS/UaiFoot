@@ -151,7 +151,7 @@ Pack	Pack	Pack
 Importar .uaipack	Import .uaipack	Importar .uaipack
 Seed (clique para digitar)	Seed (click to type)	Semilla (haz clic para escribir)
 Sortear	Randomise	Sortear
-Mais de {} países ativos: os dias ficam mais lentos e o save maior.	More than {} active countries: days get slower and the save larger.	Más de {} países activos: los días se vuelven más lentos y la partida más grande.
+Mais de {} países ativos: os dias ficam mais lentos e a carreira ocupa mais espaço.	More than {} active countries: days get slower and the career takes more space.	Más de {} países activos: los días se vuelven más lentos y la carrera ocupa más espacio.
 Os outros países seguem como seleções e adversários continentais, sem liga.	The other countries remain as national teams and continental opponents, without a league.	Los demás países siguen como selecciones y rivales continentales, sin liga.
 Competições (desligadas não geram jogos nem vagas)	Competitions (disabled ones create no matches or places)	Competiciones (las desactivadas no generan partidos ni plazas)
 Copas regionais	Regional cups	Copas regionales
@@ -412,8 +412,8 @@ CLÁSSICO	DERBY	CLÁSICO
 Simular direto	Simulate directly	Simular directo
 {} · força média {}	{} · average strength {}	{} · fuerza media {}
 Forma:	Form:	Forma:
-Histórico do confronto	Head-to-head record	Historial del enfrentamiento
-Primeiro encontro entre os dois nas temporadas guardadas.	First meeting between the two in the stored seasons.	Primer encuentro entre los dos en las temporadas guardadas.
+Confrontos já ocorridos	Previous meetings	Enfrentamientos anteriores
+Os dois ainda não se enfrentaram.	The two have not met yet.	Los dos aún no se han enfrentado.
 {} jogos · {} {} vitórias · {} empates · {} derrotas	{} matches · {} {} wins · {} draws · {} losses	{} partidos · {} {} victorias · {} empates · {} derrotas
 GOL! {} ({}), assistência de {}	GOAL! {} ({}), assisted by {}	¡GOL! {} ({}), asistencia de {}
 GOL! {} ({})	GOAL! {} ({})	¡GOL! {} ({})

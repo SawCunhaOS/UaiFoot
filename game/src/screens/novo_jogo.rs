@@ -171,7 +171,7 @@ pub(super) fn paises(p: P, g: &Game, f: &Fonts) {
             14.0,
             ui::WARN(),
             trf!(
-                "Mais de {} países ativos: os dias ficam mais lentos e o save maior.",
+                "Mais de {} países ativos: os dias ficam mais lentos e a carreira ocupa mais espaço.",
                 limite
             ),
         );

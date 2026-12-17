@@ -1,5 +1,5 @@
 # Mensagens de erro do motor (erros.rs). pt-BR	en	es
-Erro interno do motor ({}). Nada mudou: salve, reabra o jogo e, se repetir, envie o relatório de erro.	Internal engine error ({}). Nothing changed: save, reopen the game and, if it happens again, send the error report.	Error interno del motor ({}). Nada cambió: guarda, vuelve a abrir el juego y, si se repite, envía el informe de error.
+Erro interno do jogo ({}). Nada mudou: salve, reabra o jogo e, se repetir, envie o relatório de erro.	Internal game error ({}). Nothing changed: save, reopen the game and, if it happens again, send the error report.	Error interno del juego ({}). Nada cambió: guarda, vuelve a abrir el juego y, si se repite, envía el informe de error.
 Jogador não encontrado: {}. Volte e abra de novo.	Player not found: {}. Go back and open it again.	Jugador no encontrado: {}. Vuelve y ábrelo de nuevo.
 Clube não encontrado: {}. Volte e abra de novo.	Club not found: {}. Go back and open it again.	Club no encontrado: {}. Vuelve y ábrelo de nuevo.
 O pack foi recusado ({}). Reinstale o pack ou escolha outro.	The pack was rejected ({}). Reinstall the pack or pick another.	El pack fue rechazado ({}). Reinstala el pack o elige otro.
@@ -53,6 +53,6 @@ Você já tem um contrato desse tipo.	You already have a contract of this kind.	
 Isso custa uma multa de {}. Confirme para seguir.	This costs a {} fee. Confirm to go ahead.	Esto cuesta una multa de {}. Confirma para seguir.
 Convocação inválida: {}. Ajuste a lista.	Invalid call-up: {}. Fix the list.	Convocatoria inválida: {}. Ajusta la lista.
 Dinheiro insuficiente: faltam {}.	Not enough money: {} short.	Dinero insuficiente: faltan {}.
-O motor não respondeu.	The engine did not respond.	El motor no respondió.
+O jogo não respondeu.	The game did not respond.	El juego no respondió.
 Não deu para mostrar esta tela	This screen could not be shown	No se pudo mostrar esta pantalla
 Voltar ao Início	Back to Home	Volver al Inicio
