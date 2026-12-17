@@ -612,3 +612,43 @@ fn troca_na_posicao_pela_fila_e_entre_titulares() -> TestResult {
     assert_eq!((vaga(&s, a)?, vaga(&s, b)?), (pb, pa), "a troca dura");
     Ok(())
 }
+
+/// 4.3, itens 5 e 6: na disputa, a ordem pelo comando do host; cada passo e
+/// uma cobranca, com batedor, goleiro e o desfecho no lance.
+#[test]
+fn disputa_ao_vivo_com_ordem_do_usuario_e_cobranca_a_cobranca() -> TestResult {
+    let (mut s, _) = em_pre_jogo(42)?;
+    s.match_step(MatchStepUntil::Minutes(3))?;
+    forcar(&mut s, |e| {
+        e.fase = uaifoot_core::MatchPhase::PenaltyShootout
+    })?;
+    let disputa = ao_vivo_view(&s)?.shootout.ok_or("sem disputa")?;
+    assert!(disputa.can_reorder && disputa.kicks.is_empty());
+    assert_eq!(disputa.score, (0, 0));
+    let ultimo = disputa.user_order.last().ok_or("sem fila")?.player_id;
+    comando(
+        &mut s,
+        dto::LiveCommandDto::OrdemDosBatedores {
+            player_ids: vec![ultimo],
+        },
+    )?;
+    let disputa = ao_vivo_view(&s)?.shootout.ok_or("sem disputa")?;
+    assert_eq!(
+        disputa.user_order.first().map(|t| t.player_id),
+        Some(ultimo)
+    );
+    s.match_step(MatchStepUntil::Minutes(1))?;
+    let live = ao_vivo_view(&s)?;
+    let disputa = live.shootout.ok_or("sem disputa")?;
+    assert_eq!(disputa.kicks.len(), 1, "um passo, uma cobranca");
+    let chute = &disputa.kicks[0];
+    let lance = live
+        .events
+        .iter()
+        .rfind(|e| e.kind == "penaltyShootoutKick")
+        .ok_or("sem lance")?;
+    assert_eq!(lance.player_id, Some(chute.taker_id));
+    assert_eq!(lance.other_id, Some(chute.keeper_id));
+    assert_eq!(lance.shootout_outcome, Some(chute.outcome));
+    Ok(())
+}

@@ -2064,6 +2064,8 @@ impl Career {
             MatchStepOutcomeDto::Penalty { player_id } => {
                 (Live::Penalty { player: player_id }, None)
             }
+            // a tela propria da disputa e da frente UA: por ora segue como antes
+            MatchStepOutcomeDto::Shootout => (Live::Played, None),
         })
     }
 

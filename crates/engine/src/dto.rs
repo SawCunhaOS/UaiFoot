@@ -15,7 +15,9 @@ use uaifoot_core::{
     TaticaPortavel, UserCommand, World, aplicar_rodizio, aplicar_tatica_portavel, autoescalar,
     definir_tatica, escalacao_automatica, escalacao_prevista, mover_na_grade,
 };
-use uaifoot_core::{ComandoAoVivo, MatchPause, MatchStepUntil, Prelecao, Reacao};
+use uaifoot_core::{
+    ComandoAoVivo, MatchPause, MatchStepUntil, Prelecao, Reacao, ShootoutKickOutcome,
+};
 
 use crate::novo_jogo::{CoachDraftDto, NewGameOptionsDto};
 use crate::session::{AdvanceOutcome, MatchStepOutcome, ModoAvanco, run_until};
@@ -391,6 +393,13 @@ pub enum LiveCommandDto {
         a_id: u32,
         b_id: u32,
     },
+    /// 4.3, item 5: na disputa, antes da 1a cobranca do usuario, a ordem dos
+    /// cobradores dele (ids de [`LiveShootoutDto::user_order`]); quem nao
+    /// vier segue depois, na ordem de antes.
+    #[serde(rename_all = "camelCase")]
+    OrdemDosBatedores {
+        player_ids: Vec<u32>,
+    },
 }
 
 macro_rules! espelho {
@@ -427,6 +436,11 @@ espelho!(
 espelho!(
     /// Como um atleta recebeu a fala.
     ReactionDto <=> Reacao { Animado, Indiferente, Abalado }
+);
+espelho!(
+    /// Como saiu uma cobranca da disputa de penaltis: gol, defesa do goleiro
+    /// ou erro (trave ou fora).
+    ShootoutOutcomeDto <=> ShootoutKickOutcome { Scored, Saved, Missed }
 );
 espelho!(PostureDto <=> Posture { Retranca, Defensiva, Equilibrada, Ofensiva, TudoAoAtaque });
 espelho!(PlayStyleDto <=> PlayStyle {
@@ -988,6 +1002,52 @@ pub struct MatchEventDto {
     pub sent_off: bool,
     /// Placar da disputa de penaltis.
     pub shootout: Option<(u8, u8)>,
+    /// Numa cobranca da disputa: gol, defesa ou erro. O goleiro vai em
+    /// `other_id`/`other_name` e o batedor em `player_id`/`player_name`.
+    #[serde(default)]
+    pub shootout_outcome: Option<ShootoutOutcomeDto>,
+}
+
+/// 4.3, item 5: uma cobranca da disputa de penaltis. A frase (batedor,
+/// goleiro, gol, defesa ou erro) e da UI.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveShootoutKickDto {
+    /// `1..`, contando os dois times.
+    pub order: u8,
+    /// O batedor e do mandante.
+    pub home: bool,
+    pub taker_id: u32,
+    pub taker_name: String,
+    pub keeper_id: u32,
+    pub keeper_name: String,
+    pub outcome: ShootoutOutcomeDto,
+    /// O placar da disputa depois desta cobranca: mandante e visitante.
+    pub score: (u8, u8),
+}
+
+/// 4.3, itens 5 e 6: a disputa de penaltis da partida do usuario, aberta ou
+/// encerrada. Cada passo do motor e uma cobranca.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveShootoutDto {
+    /// Mandante e visitante.
+    pub score: (u8, u8),
+    /// Cobrancas da serie inicial de cada time (depois, alternadas).
+    pub series: u8,
+    /// As cobrancas feitas, em ordem.
+    pub kicks: Vec<LiveShootoutKickDto>,
+    /// Quem cobra a proxima: o mandante (`Some(true)`), o visitante ou
+    /// `None` antes do sorteio de quem comeca (sai na 1a cobranca) e no fim.
+    pub next_home: Option<bool>,
+    /// A ordem inteira dos cobradores do usuario, o 1o primeiro; `order` e
+    /// o lugar na fila.
+    pub user_order: Vec<LivePenaltyTakerDto>,
+    /// Cabe [`LiveCommandDto::OrdemDosBatedores`]: o usuario ainda nao
+    /// cobrou.
+    pub can_reorder: bool,
+    /// A disputa acabou: o mandante venceu (`Some(true)`) ou o visitante.
+    pub winner_home: Option<bool>,
 }
 
 /// A rodada ao vivo vista da partida do usuario.
@@ -1015,6 +1075,9 @@ pub struct MatchLiveDto {
     /// V2: os avisos que nao pausam (faixa sob o placar), do mais antigo ao
     /// mais novo.
     pub alerts: Vec<LiveAlertDto>,
+    /// 4.3, item 5: a disputa de penaltis, desde a entrada nela.
+    #[serde(default)]
+    pub shootout: Option<LiveShootoutDto>,
 }
 
 /// Um atleta do time do usuario durante a partida.
@@ -1202,6 +1265,10 @@ pub enum MatchStepOutcomeDto {
     Penalty {
         player_id: u32,
     },
+    /// 4.3, item 6: o confronto foi para os penaltis; nenhuma cobranca saiu.
+    /// A disputa espera o proximo passo (o comando do usuario), cada passo
+    /// uma cobranca; antes cabe [`LiveCommandDto::OrdemDosBatedores`].
+    Shootout,
 }
 
 /// [`GameSession::match_step`] no protocolo do host.
@@ -1227,6 +1294,7 @@ pub fn match_step(
             MatchPause::Penalti { batedor } => MatchStepOutcomeDto::Penalty {
                 player_id: batedor.0,
             },
+            MatchPause::Disputa => MatchStepOutcomeDto::Shootout,
         },
         MatchStepOutcome::Fechado(fim) => {
             MatchStepOutcomeDto::DayClosed(passo_do_dia(session, Some(fim)))
@@ -2027,6 +2095,9 @@ pub(crate) fn comando_no_dia(
             a: PlayerId(a_id),
             b: PlayerId(b_id),
         },
+        LiveCommandDto::OrdemDosBatedores { player_ids } => {
+            ComandoAoVivo::OrdemDosBatedores(player_ids.into_iter().map(PlayerId).collect())
+        }
         LiveCommandDto::Estilos { styles } => {
             let dia = dia.ok_or(EngineError::NoOpenMatch)?;
             let formacao = dia

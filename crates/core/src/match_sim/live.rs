@@ -53,6 +53,10 @@ pub enum MatchPause {
     Penalti {
         batedor: PlayerId,
     },
+    /// 4.3, item 6: o confronto foi para os penaltis na partida do usuario.
+    /// Nenhuma cobranca saiu: a disputa so comeca no proximo passo, que e o
+    /// comando do usuario; antes dele cabe [`ComandoAoVivo::OrdemDosBatedores`].
+    Disputa,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -128,6 +132,10 @@ pub enum ComandoAoVivo {
         a: PlayerId,
         b: PlayerId,
     },
+    /// 4.3, item 5: na disputa de penaltis, antes da 1a cobranca do usuario,
+    /// a ordem dos cobradores dele (quem nao veio segue depois, na ordem de
+    /// antes).
+    OrdemDosBatedores(Vec<PlayerId>),
 }
 
 /// O que o usuario decidiu na sua partida.
@@ -386,7 +394,19 @@ impl DiaAberto {
             d.do_usuario()
                 .is_some_and(|s| s.fase == MatchPhase::Intervalo)
         };
-        let pausa = (intervalo(&novo) && !intervalo(self)).then_some(MatchPause::Intervalo);
+        let disputa = |d: &Self| {
+            d.do_usuario()
+                .is_some_and(|s| s.fase == MatchPhase::PenaltyShootout)
+        };
+        // a entrada nos penaltis devolve o controle antes da 1a cobranca: a
+        // disputa espera o proximo passo, o comando do usuario
+        let pausa = if intervalo(&novo) && !intervalo(self) {
+            Some(MatchPause::Intervalo)
+        } else if disputa(&novo) && !disputa(self) {
+            Some(MatchPause::Disputa)
+        } else {
+            None
+        };
         (novo, eventos, pausa)
     }
 
@@ -501,6 +521,9 @@ impl DiaAberto {
             }
             ComandoAoVivo::Batedor { jogador } => {
                 estado.escolher_batedor(world, seed, lado, *jogador)?;
+            }
+            ComandoAoVivo::OrdemDosBatedores(ordem) => {
+                estado.ordenar_batedores(world, seed, lado, ordem)?;
             }
             // tratada no inicio, so no pre-jogo
             ComandoAoVivo::Camisa(_) => return Err(recusa("a camisa se escolhe antes do apito")),
