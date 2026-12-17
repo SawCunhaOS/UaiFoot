@@ -209,3 +209,21 @@ fn proposta_de_contratacao_no_modal() {
     );
     assert!(fila, "a proposta não entrou na fila");
 }
+
+/// E25 e item 9 de 16/12: cada proposta de emprego diz se a vaga é real ou
+/// convite, e o salário contra a média da divisão.
+#[test]
+fn propostas_de_emprego_com_selo_de_vaga_e_media() {
+    let mut ui = Ui::new();
+    ui.new_career(27, "Selos");
+    ui.wait_offers();
+    let t = texts(&ui.g);
+    let selo = t
+        .iter()
+        .any(|x| x == "Vaga aberta" || x == "Convite: o técnico atual sai");
+    assert!(selo, "proposta sem o selo de vaga");
+    assert!(
+        t.iter().any(|x| x.ends_with("da média da divisão")),
+        "proposta sem a comparação com a média"
+    );
+}

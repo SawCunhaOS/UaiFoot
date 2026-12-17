@@ -3180,9 +3180,23 @@ fn offers(p: P, g: &Game, f: &Fonts) {
                         label(p, f, division_of(offer.division, &pais));
                     });
                 });
-                if offer.round > 0 {
-                    pill(p, f, tr!("Contraproposta da diretoria"), ui::INFO());
-                }
+                // os selos no tamanho do texto, lado a lado
+                p.spawn(Node {
+                    flex_wrap: FlexWrap::Wrap,
+                    row_gap: px(6),
+                    ..row(6)
+                })
+                .with_children(|p| {
+                    if offer.round > 0 {
+                        pill(p, f, tr!("Contraproposta da diretoria"), ui::INFO());
+                    }
+                    // decisão de 16/12 (item 9): vaga real ou convite com técnico no cargo
+                    if offer.real_vacancy {
+                        pill(p, f, tr!("Vaga aberta"), ui::ACCENT());
+                    } else {
+                        pill(p, f, tr!("Convite: o técnico atual sai"), ui::MUTED());
+                    }
+                });
                 kv(
                     p,
                     f,
@@ -3196,6 +3210,16 @@ fn offers(p: P, g: &Game, f: &Fonts) {
                     trf!("Terminar até {}º", offer.goal_position),
                 );
                 kv(p, f, tr!("Salário"), ui::money(offer.salary.0));
+                // E25: o salário contra a média dos técnicos da mesma divisão
+                if let Some(media) = offer.division_avg_salary.filter(|m| m.0 > 0) {
+                    let pct = (offer.salary.0 - media.0) * 100 / media.0;
+                    let t = if pct >= 0 {
+                        trf!("+{}% da média da divisão", pct)
+                    } else {
+                        trf!("{}% da média da divisão", pct)
+                    };
+                    txt(p, &f.regular, 12.0, ui::MUTED(), t);
+                }
                 kv(
                     p,
                     f,
