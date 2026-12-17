@@ -586,6 +586,7 @@ Ainda de core e dados, sem tela, numa ordem que evita conflito. As frentes de da
    - ~~mais atletas reais no Brasil~~ (feito no mesmo `fetch`: o vínculo aberto sem data de início conta, com até 32 anos e sem outro clube recente; lotes de 20 clubes e a resposta cortada pelo endpoint é recusada. Brasil: de 104 a 710 atletas reais e de 32 a 95 clubes com elenco real; parte é vínculo velho que o Wikidata não fechou, posta depois dos datados);
    - ~~rodar os testes `#[ignore]` que dependem dos packs reais~~ (feito com `brasfoot-bra`, `brasfoot-full` e o pack de dados reais novos gerados no scratchpad: os 8 da `multi_pais` (com o novo `continentais_do_brasfoot_bra_tem_clubes_reais`), `estaduais_dos_packs_jogam_o_mata_mata`, `relatorio_dos_packs`, `formatos_fc_na_base_real` e `base_real_do_usuario`, todos verdes; nada quebrou);
    - **ação do usuário:** gerar de novo os packs de `~/Downloads/Brasfoot/uaipacks/` (ainda com os "Sem Contrato", a Libertadores de 4 clubes e os gerados no `brasfoot-bra`) e o de dados reais a partir do cache de 17/12/2026 (`data-builder build --cache ~/Downloads/uaifoot-dados-reais/cache/2026-12-17`).
+10. **Achado na TC (17/12/2026, anterior a ela):** `financas_vinte_temporadas` com `UAIFOOT_TEMPORADAS=10` falha em "patrocínio da div 5: 904 bps" (a base `9ac667e` falha igual, 911 bps). Achar se é a meta de média de público da MK ou o bônus do mata-mata e calibrar; rodar as 20 temporadas inteiras.
 
 **Ordem:**
 - MK, DP e PF podem rodar juntas.
