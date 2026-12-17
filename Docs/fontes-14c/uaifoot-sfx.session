@@ -1,0 +1,2775 @@
+{
+  "format_version": 1,
+  "name": "uaifoot-sfx",
+  "sample_rate": 48000,
+  "bit_depth": "Int24",
+  "frame_rate": "Fps30",
+  "timecode_start": 0,
+  "tempo": {
+    "tempos": [
+      {
+        "tick": 0,
+        "bpm": 120.0
+      }
+    ],
+    "meters": [
+      {
+        "tick": 0,
+        "numerator": 4,
+        "denominator": 4
+      }
+    ]
+  },
+  "key_signatures": [],
+  "tracks": [
+    {
+      "id": 3,
+      "name": "clique",
+      "kind": "Instrument",
+      "format": "Stereo",
+      "color": [
+        86,
+        132,
+        214
+      ],
+      "height": "Medium",
+      "playlists": [
+        {
+          "name": "clique",
+          "clips": [
+            {
+              "id": 4,
+              "name": "clique",
+              "start": 0,
+              "length": 72000,
+              "content": {
+                "Midi": {
+                  "sequence": {
+                    "notes": [
+                      {
+                        "pitch": 96,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 0,
+                        "length": 48
+                      }
+                    ],
+                    "ctrls": []
+                  }
+                }
+              },
+              "gain_db": 0.0,
+              "gain_env": [],
+              "fade_in": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "fade_out": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "muted": false,
+              "edit_locked": false,
+              "time_locked": false,
+              "rating": 0,
+              "sync_point": 0,
+              "color": null,
+              "auto_name": null,
+              "stretch": 1.0,
+              "group": null,
+              "loop_id": null
+            }
+          ]
+        }
+      ],
+      "active_playlist": 0,
+      "mixer": {
+        "volume_db": 0.0,
+        "pan": [
+          -1.0,
+          1.0
+        ],
+        "mute": false,
+        "solo": false,
+        "solo_safe": false,
+        "phase_invert": false,
+        "input": "None",
+        "output": "Main",
+        "inserts": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "sends": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "automation_mode": "Read",
+        "trim_db": 0.0,
+        "vca": null,
+        "surround": null
+      },
+      "automation": [],
+      "view": "notes",
+      "hidden": false,
+      "inactive": false,
+      "frozen": false,
+      "comments": "",
+      "folder": null,
+      "folder_open": true,
+      "instrument": {
+        "plugin": "subtractive_synth",
+        "params": {
+          "amp_attack": 0.5,
+          "amp_decay": 35.0,
+          "amp_release": 25.0,
+          "amp_sustain": 0.0,
+          "cutoff": 8000.0,
+          "filter_attack": 5.0,
+          "filter_decay": 300.0,
+          "filter_env_amount": 0.0,
+          "filter_release": 300.0,
+          "filter_sustain": 30.0,
+          "glide": 0.0,
+          "level": -6.0,
+          "osc1_wave": 2.0,
+          "osc2_detune": 7.0,
+          "osc2_semitones": 0.0,
+          "osc2_wave": 0.0,
+          "osc_mix": 0.0,
+          "resonance": 10.0,
+          "velocity": 50.0
+        },
+        "bypass": false,
+        "active": true,
+        "preset": "<factory default>"
+      },
+      "ticks_timebase": true,
+      "elastic": null,
+      "pinned": false
+    },
+    {
+      "id": 5,
+      "name": "confirmar",
+      "kind": "Instrument",
+      "format": "Stereo",
+      "color": [
+        94,
+        170,
+        214
+      ],
+      "height": "Medium",
+      "playlists": [
+        {
+          "name": "confirmar",
+          "clips": [
+            {
+              "id": 6,
+              "name": "confirmar",
+              "start": 96000,
+              "length": 72000,
+              "content": {
+                "Midi": {
+                  "sequence": {
+                    "notes": [
+                      {
+                        "pitch": 76,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 0,
+                        "length": 134
+                      },
+                      {
+                        "pitch": 83,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 134,
+                        "length": 211
+                      }
+                    ],
+                    "ctrls": []
+                  }
+                }
+              },
+              "gain_db": 0.0,
+              "gain_env": [],
+              "fade_in": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "fade_out": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "muted": false,
+              "edit_locked": false,
+              "time_locked": false,
+              "rating": 0,
+              "sync_point": 0,
+              "color": null,
+              "auto_name": null,
+              "stretch": 1.0,
+              "group": null,
+              "loop_id": null
+            }
+          ]
+        }
+      ],
+      "active_playlist": 0,
+      "mixer": {
+        "volume_db": 0.0,
+        "pan": [
+          -1.0,
+          1.0
+        ],
+        "mute": false,
+        "solo": false,
+        "solo_safe": false,
+        "phase_invert": false,
+        "input": "None",
+        "output": "Main",
+        "inserts": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "sends": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "automation_mode": "Read",
+        "trim_db": 0.0,
+        "vca": null,
+        "surround": null
+      },
+      "automation": [],
+      "view": "notes",
+      "hidden": false,
+      "inactive": false,
+      "frozen": false,
+      "comments": "",
+      "folder": null,
+      "folder_open": true,
+      "instrument": {
+        "plugin": "subtractive_synth",
+        "params": {
+          "amp_attack": 2.0,
+          "amp_decay": 160.0,
+          "amp_release": 80.0,
+          "amp_sustain": 0.0,
+          "cutoff": 6000.0,
+          "filter_attack": 5.0,
+          "filter_decay": 300.0,
+          "filter_env_amount": 0.0,
+          "filter_release": 300.0,
+          "filter_sustain": 30.0,
+          "glide": 0.0,
+          "level": -6.0,
+          "osc1_wave": 3.0,
+          "osc2_detune": 7.0,
+          "osc2_semitones": 0.0,
+          "osc2_wave": 0.0,
+          "osc_mix": 0.0,
+          "resonance": 10.0,
+          "velocity": 50.0
+        },
+        "bypass": false,
+        "active": true,
+        "preset": "<factory default>"
+      },
+      "ticks_timebase": true,
+      "elastic": null,
+      "pinned": false
+    },
+    {
+      "id": 7,
+      "name": "cancelar",
+      "kind": "Instrument",
+      "format": "Stereo",
+      "color": [
+        80,
+        190,
+        168
+      ],
+      "height": "Medium",
+      "playlists": [
+        {
+          "name": "cancelar",
+          "clips": [
+            {
+              "id": 8,
+              "name": "cancelar",
+              "start": 192000,
+              "length": 72000,
+              "content": {
+                "Midi": {
+                  "sequence": {
+                    "notes": [
+                      {
+                        "pitch": 79,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 0,
+                        "length": 134
+                      },
+                      {
+                        "pitch": 72,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 134,
+                        "length": 211
+                      }
+                    ],
+                    "ctrls": []
+                  }
+                }
+              },
+              "gain_db": 0.0,
+              "gain_env": [],
+              "fade_in": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "fade_out": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "muted": false,
+              "edit_locked": false,
+              "time_locked": false,
+              "rating": 0,
+              "sync_point": 0,
+              "color": null,
+              "auto_name": null,
+              "stretch": 1.0,
+              "group": null,
+              "loop_id": null
+            }
+          ]
+        }
+      ],
+      "active_playlist": 0,
+      "mixer": {
+        "volume_db": 0.0,
+        "pan": [
+          -1.0,
+          1.0
+        ],
+        "mute": false,
+        "solo": false,
+        "solo_safe": false,
+        "phase_invert": false,
+        "input": "None",
+        "output": "Main",
+        "inserts": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "sends": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "automation_mode": "Read",
+        "trim_db": 0.0,
+        "vca": null,
+        "surround": null
+      },
+      "automation": [],
+      "view": "notes",
+      "hidden": false,
+      "inactive": false,
+      "frozen": false,
+      "comments": "",
+      "folder": null,
+      "folder_open": true,
+      "instrument": {
+        "plugin": "subtractive_synth",
+        "params": {
+          "amp_attack": 2.0,
+          "amp_decay": 160.0,
+          "amp_release": 80.0,
+          "amp_sustain": 0.0,
+          "cutoff": 6000.0,
+          "filter_attack": 5.0,
+          "filter_decay": 300.0,
+          "filter_env_amount": 0.0,
+          "filter_release": 300.0,
+          "filter_sustain": 30.0,
+          "glide": 0.0,
+          "level": -6.0,
+          "osc1_wave": 3.0,
+          "osc2_detune": 7.0,
+          "osc2_semitones": 0.0,
+          "osc2_wave": 0.0,
+          "osc_mix": 0.0,
+          "resonance": 10.0,
+          "velocity": 50.0
+        },
+        "bypass": false,
+        "active": true,
+        "preset": "<factory default>"
+      },
+      "ticks_timebase": true,
+      "elastic": null,
+      "pinned": false
+    },
+    {
+      "id": 9,
+      "name": "erro",
+      "kind": "Instrument",
+      "format": "Stereo",
+      "color": [
+        104,
+        186,
+        98
+      ],
+      "height": "Medium",
+      "playlists": [
+        {
+          "name": "erro",
+          "clips": [
+            {
+              "id": 10,
+              "name": "erro",
+              "start": 288000,
+              "length": 72000,
+              "content": {
+                "Midi": {
+                  "sequence": {
+                    "notes": [
+                      {
+                        "pitch": 50,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 0,
+                        "length": 192
+                      },
+                      {
+                        "pitch": 47,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 250,
+                        "length": 288
+                      }
+                    ],
+                    "ctrls": []
+                  }
+                }
+              },
+              "gain_db": 0.0,
+              "gain_env": [],
+              "fade_in": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "fade_out": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "muted": false,
+              "edit_locked": false,
+              "time_locked": false,
+              "rating": 0,
+              "sync_point": 0,
+              "color": null,
+              "auto_name": null,
+              "stretch": 1.0,
+              "group": null,
+              "loop_id": null
+            }
+          ]
+        }
+      ],
+      "active_playlist": 0,
+      "mixer": {
+        "volume_db": 0.0,
+        "pan": [
+          -1.0,
+          1.0
+        ],
+        "mute": false,
+        "solo": false,
+        "solo_safe": false,
+        "phase_invert": false,
+        "input": "None",
+        "output": "Main",
+        "inserts": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "sends": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "automation_mode": "Read",
+        "trim_db": 0.0,
+        "vca": null,
+        "surround": null
+      },
+      "automation": [],
+      "view": "notes",
+      "hidden": false,
+      "inactive": false,
+      "frozen": false,
+      "comments": "",
+      "folder": null,
+      "folder_open": true,
+      "instrument": {
+        "plugin": "subtractive_synth",
+        "params": {
+          "amp_attack": 2.0,
+          "amp_decay": 140.0,
+          "amp_release": 60.0,
+          "amp_sustain": 0.0,
+          "cutoff": 900.0,
+          "filter_attack": 5.0,
+          "filter_decay": 300.0,
+          "filter_env_amount": 0.0,
+          "filter_release": 300.0,
+          "filter_sustain": 30.0,
+          "glide": 0.0,
+          "level": -6.0,
+          "osc1_wave": 1.0,
+          "osc2_detune": 12.0,
+          "osc2_semitones": 0.0,
+          "osc2_wave": 1.0,
+          "osc_mix": 50.0,
+          "resonance": 10.0,
+          "velocity": 50.0
+        },
+        "bypass": false,
+        "active": true,
+        "preset": "<factory default>"
+      },
+      "ticks_timebase": true,
+      "elastic": null,
+      "pinned": false
+    },
+    {
+      "id": 11,
+      "name": "toast",
+      "kind": "Instrument",
+      "format": "Stereo",
+      "color": [
+        168,
+        196,
+        76
+      ],
+      "height": "Medium",
+      "playlists": [
+        {
+          "name": "toast",
+          "clips": [
+            {
+              "id": 12,
+              "name": "toast",
+              "start": 384000,
+              "length": 72000,
+              "content": {
+                "Midi": {
+                  "sequence": {
+                    "notes": [
+                      {
+                        "pitch": 84,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 0,
+                        "length": 154
+                      }
+                    ],
+                    "ctrls": []
+                  }
+                }
+              },
+              "gain_db": 0.0,
+              "gain_env": [],
+              "fade_in": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "fade_out": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "muted": false,
+              "edit_locked": false,
+              "time_locked": false,
+              "rating": 0,
+              "sync_point": 0,
+              "color": null,
+              "auto_name": null,
+              "stretch": 1.0,
+              "group": null,
+              "loop_id": null
+            }
+          ]
+        }
+      ],
+      "active_playlist": 0,
+      "mixer": {
+        "volume_db": 0.0,
+        "pan": [
+          -1.0,
+          1.0
+        ],
+        "mute": false,
+        "solo": false,
+        "solo_safe": false,
+        "phase_invert": false,
+        "input": "None",
+        "output": "Main",
+        "inserts": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "sends": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "automation_mode": "Read",
+        "trim_db": 0.0,
+        "vca": null,
+        "surround": null
+      },
+      "automation": [],
+      "view": "notes",
+      "hidden": false,
+      "inactive": false,
+      "frozen": false,
+      "comments": "",
+      "folder": null,
+      "folder_open": true,
+      "instrument": {
+        "plugin": "subtractive_synth",
+        "params": {
+          "amp_attack": 2.0,
+          "amp_decay": 450.0,
+          "amp_release": 250.0,
+          "amp_sustain": 0.0,
+          "cutoff": 9000.0,
+          "filter_attack": 5.0,
+          "filter_decay": 300.0,
+          "filter_env_amount": 0.0,
+          "filter_release": 300.0,
+          "filter_sustain": 30.0,
+          "glide": 0.0,
+          "level": -6.0,
+          "osc1_wave": 2.0,
+          "osc2_detune": 7.0,
+          "osc2_semitones": 12.0,
+          "osc2_wave": 2.0,
+          "osc_mix": 25.0,
+          "resonance": 10.0,
+          "velocity": 50.0
+        },
+        "bypass": false,
+        "active": true,
+        "preset": "<factory default>"
+      },
+      "ticks_timebase": true,
+      "elastic": null,
+      "pinned": false
+    },
+    {
+      "id": 13,
+      "name": "mensagem",
+      "kind": "Instrument",
+      "format": "Stereo",
+      "color": [
+        222,
+        196,
+        72
+      ],
+      "height": "Medium",
+      "playlists": [
+        {
+          "name": "mensagem",
+          "clips": [
+            {
+              "id": 14,
+              "name": "mensagem",
+              "start": 480000,
+              "length": 72000,
+              "content": {
+                "Midi": {
+                  "sequence": {
+                    "notes": [
+                      {
+                        "pitch": 84,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 0,
+                        "length": 115
+                      },
+                      {
+                        "pitch": 88,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 154,
+                        "length": 230
+                      }
+                    ],
+                    "ctrls": []
+                  }
+                }
+              },
+              "gain_db": 0.0,
+              "gain_env": [],
+              "fade_in": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "fade_out": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "muted": false,
+              "edit_locked": false,
+              "time_locked": false,
+              "rating": 0,
+              "sync_point": 0,
+              "color": null,
+              "auto_name": null,
+              "stretch": 1.0,
+              "group": null,
+              "loop_id": null
+            }
+          ]
+        }
+      ],
+      "active_playlist": 0,
+      "mixer": {
+        "volume_db": 0.0,
+        "pan": [
+          -1.0,
+          1.0
+        ],
+        "mute": false,
+        "solo": false,
+        "solo_safe": false,
+        "phase_invert": false,
+        "input": "None",
+        "output": "Main",
+        "inserts": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "sends": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "automation_mode": "Read",
+        "trim_db": 0.0,
+        "vca": null,
+        "surround": null
+      },
+      "automation": [],
+      "view": "notes",
+      "hidden": false,
+      "inactive": false,
+      "frozen": false,
+      "comments": "",
+      "folder": null,
+      "folder_open": true,
+      "instrument": {
+        "plugin": "subtractive_synth",
+        "params": {
+          "amp_attack": 2.0,
+          "amp_decay": 220.0,
+          "amp_release": 150.0,
+          "amp_sustain": 0.0,
+          "cutoff": 9000.0,
+          "filter_attack": 5.0,
+          "filter_decay": 300.0,
+          "filter_env_amount": 0.0,
+          "filter_release": 300.0,
+          "filter_sustain": 30.0,
+          "glide": 0.0,
+          "level": -6.0,
+          "osc1_wave": 2.0,
+          "osc2_detune": 7.0,
+          "osc2_semitones": 12.0,
+          "osc2_wave": 2.0,
+          "osc_mix": 20.0,
+          "resonance": 10.0,
+          "velocity": 50.0
+        },
+        "bypass": false,
+        "active": true,
+        "preset": "<factory default>"
+      },
+      "ticks_timebase": true,
+      "elastic": null,
+      "pinned": false
+    },
+    {
+      "id": 15,
+      "name": "avanco",
+      "kind": "Instrument",
+      "format": "Stereo",
+      "color": [
+        230,
+        152,
+        62
+      ],
+      "height": "Medium",
+      "playlists": [
+        {
+          "name": "avanco",
+          "clips": [
+            {
+              "id": 16,
+              "name": "avanco",
+              "start": 576000,
+              "length": 72000,
+              "content": {
+                "Midi": {
+                  "sequence": {
+                    "notes": [
+                      {
+                        "pitch": 67,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 0,
+                        "length": 96
+                      }
+                    ],
+                    "ctrls": []
+                  }
+                }
+              },
+              "gain_db": 0.0,
+              "gain_env": [],
+              "fade_in": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "fade_out": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "muted": false,
+              "edit_locked": false,
+              "time_locked": false,
+              "rating": 0,
+              "sync_point": 0,
+              "color": null,
+              "auto_name": null,
+              "stretch": 1.0,
+              "group": null,
+              "loop_id": null
+            }
+          ]
+        }
+      ],
+      "active_playlist": 0,
+      "mixer": {
+        "volume_db": 0.0,
+        "pan": [
+          -1.0,
+          1.0
+        ],
+        "mute": false,
+        "solo": false,
+        "solo_safe": false,
+        "phase_invert": false,
+        "input": "None",
+        "output": "Main",
+        "inserts": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "sends": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "automation_mode": "Read",
+        "trim_db": 0.0,
+        "vca": null,
+        "surround": null
+      },
+      "automation": [],
+      "view": "notes",
+      "hidden": false,
+      "inactive": false,
+      "frozen": false,
+      "comments": "",
+      "folder": null,
+      "folder_open": true,
+      "instrument": {
+        "plugin": "subtractive_synth",
+        "params": {
+          "amp_attack": 2.0,
+          "amp_decay": 90.0,
+          "amp_release": 40.0,
+          "amp_sustain": 0.0,
+          "cutoff": 3000.0,
+          "filter_attack": 5.0,
+          "filter_decay": 300.0,
+          "filter_env_amount": 0.0,
+          "filter_release": 300.0,
+          "filter_sustain": 30.0,
+          "glide": 0.0,
+          "level": -6.0,
+          "osc1_wave": 3.0,
+          "osc2_detune": 7.0,
+          "osc2_semitones": 0.0,
+          "osc2_wave": 0.0,
+          "osc_mix": 0.0,
+          "resonance": 10.0,
+          "velocity": 50.0
+        },
+        "bypass": false,
+        "active": true,
+        "preset": "<factory default>"
+      },
+      "ticks_timebase": true,
+      "elastic": null,
+      "pinned": false
+    },
+    {
+      "id": 17,
+      "name": "conquista",
+      "kind": "Instrument",
+      "format": "Stereo",
+      "color": [
+        222,
+        104,
+        72
+      ],
+      "height": "Medium",
+      "playlists": [
+        {
+          "name": "conquista",
+          "clips": [
+            {
+              "id": 18,
+              "name": "conquista",
+              "start": 672000,
+              "length": 72000,
+              "content": {
+                "Midi": {
+                  "sequence": {
+                    "notes": [
+                      {
+                        "pitch": 72,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 0,
+                        "length": 192
+                      },
+                      {
+                        "pitch": 76,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 192,
+                        "length": 192
+                      },
+                      {
+                        "pitch": 79,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 384,
+                        "length": 192
+                      },
+                      {
+                        "pitch": 84,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 576,
+                        "length": 864
+                      },
+                      {
+                        "pitch": 88,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 576,
+                        "length": 864
+                      }
+                    ],
+                    "ctrls": []
+                  }
+                }
+              },
+              "gain_db": 0.0,
+              "gain_env": [],
+              "fade_in": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "fade_out": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "muted": false,
+              "edit_locked": false,
+              "time_locked": false,
+              "rating": 0,
+              "sync_point": 0,
+              "color": null,
+              "auto_name": null,
+              "stretch": 1.0,
+              "group": null,
+              "loop_id": null
+            }
+          ]
+        }
+      ],
+      "active_playlist": 0,
+      "mixer": {
+        "volume_db": 0.0,
+        "pan": [
+          -1.0,
+          1.0
+        ],
+        "mute": false,
+        "solo": false,
+        "solo_safe": false,
+        "phase_invert": false,
+        "input": "None",
+        "output": "Main",
+        "inserts": [
+          {
+            "plugin": "plate_reverb",
+            "params": {
+              "damping": 10000.0,
+              "decay": 1.4,
+              "diffusion": 85.0,
+              "low_cut": 20.0,
+              "mix": 22.0,
+              "pre_delay": 20.0,
+              "size": 50.0,
+              "width": 100.0
+            },
+            "bypass": false,
+            "active": true,
+            "preset": "<factory default>"
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "sends": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "automation_mode": "Read",
+        "trim_db": 0.0,
+        "vca": null,
+        "surround": null
+      },
+      "automation": [],
+      "view": "notes",
+      "hidden": false,
+      "inactive": false,
+      "frozen": false,
+      "comments": "",
+      "folder": null,
+      "folder_open": true,
+      "instrument": {
+        "plugin": "subtractive_synth",
+        "params": {
+          "amp_attack": 2.0,
+          "amp_decay": 600.0,
+          "amp_release": 350.0,
+          "amp_sustain": 40.0,
+          "cutoff": 4500.0,
+          "filter_attack": 5.0,
+          "filter_decay": 300.0,
+          "filter_env_amount": 0.0,
+          "filter_release": 300.0,
+          "filter_sustain": 30.0,
+          "glide": 0.0,
+          "level": -6.0,
+          "osc1_wave": 3.0,
+          "osc2_detune": 8.0,
+          "osc2_semitones": 0.0,
+          "osc2_wave": 0.0,
+          "osc_mix": 30.0,
+          "resonance": 10.0,
+          "velocity": 50.0
+        },
+        "bypass": false,
+        "active": true,
+        "preset": "<factory default>"
+      },
+      "ticks_timebase": true,
+      "elastic": null,
+      "pinned": false
+    },
+    {
+      "id": 19,
+      "name": "apito",
+      "kind": "Instrument",
+      "format": "Stereo",
+      "color": [
+        214,
+        82,
+        110
+      ],
+      "height": "Medium",
+      "playlists": [
+        {
+          "name": "apito",
+          "clips": [
+            {
+              "id": 20,
+              "name": "apito",
+              "start": 768000,
+              "length": 72000,
+              "content": {
+                "Midi": {
+                  "sequence": {
+                    "notes": [
+                      {
+                        "pitch": 102,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 0,
+                        "length": 653
+                      }
+                    ],
+                    "ctrls": []
+                  }
+                }
+              },
+              "gain_db": 0.0,
+              "gain_env": [],
+              "fade_in": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "fade_out": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "muted": false,
+              "edit_locked": false,
+              "time_locked": false,
+              "rating": 0,
+              "sync_point": 0,
+              "color": null,
+              "auto_name": null,
+              "stretch": 1.0,
+              "group": null,
+              "loop_id": null
+            }
+          ]
+        }
+      ],
+      "active_playlist": 0,
+      "mixer": {
+        "volume_db": 0.0,
+        "pan": [
+          -1.0,
+          1.0
+        ],
+        "mute": false,
+        "solo": false,
+        "solo_safe": false,
+        "phase_invert": false,
+        "input": "None",
+        "output": "Main",
+        "inserts": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "sends": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "automation_mode": "Read",
+        "trim_db": 0.0,
+        "vca": null,
+        "surround": null
+      },
+      "automation": [],
+      "view": "notes",
+      "hidden": false,
+      "inactive": false,
+      "frozen": false,
+      "comments": "",
+      "folder": null,
+      "folder_open": true,
+      "instrument": {
+        "plugin": "subtractive_synth",
+        "params": {
+          "amp_attack": 8.0,
+          "amp_decay": 50.0,
+          "amp_release": 40.0,
+          "amp_sustain": 90.0,
+          "cutoff": 7000.0,
+          "filter_attack": 5.0,
+          "filter_decay": 300.0,
+          "filter_env_amount": 0.0,
+          "filter_release": 300.0,
+          "filter_sustain": 30.0,
+          "glide": 0.0,
+          "level": -6.0,
+          "osc1_wave": 2.0,
+          "osc2_detune": 35.0,
+          "osc2_semitones": 0.0,
+          "osc2_wave": 1.0,
+          "osc_mix": 20.0,
+          "resonance": 10.0,
+          "velocity": 50.0
+        },
+        "bypass": false,
+        "active": true,
+        "preset": "<factory default>"
+      },
+      "ticks_timebase": true,
+      "elastic": null,
+      "pinned": false
+    },
+    {
+      "id": 21,
+      "name": "intervalo",
+      "kind": "Instrument",
+      "format": "Stereo",
+      "color": [
+        196,
+        86,
+        168
+      ],
+      "height": "Medium",
+      "playlists": [
+        {
+          "name": "intervalo",
+          "clips": [
+            {
+              "id": 22,
+              "name": "intervalo",
+              "start": 864000,
+              "length": 72000,
+              "content": {
+                "Midi": {
+                  "sequence": {
+                    "notes": [
+                      {
+                        "pitch": 102,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 0,
+                        "length": 461
+                      },
+                      {
+                        "pitch": 102,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 614,
+                        "length": 461
+                      }
+                    ],
+                    "ctrls": []
+                  }
+                }
+              },
+              "gain_db": 0.0,
+              "gain_env": [],
+              "fade_in": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "fade_out": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "muted": false,
+              "edit_locked": false,
+              "time_locked": false,
+              "rating": 0,
+              "sync_point": 0,
+              "color": null,
+              "auto_name": null,
+              "stretch": 1.0,
+              "group": null,
+              "loop_id": null
+            }
+          ]
+        }
+      ],
+      "active_playlist": 0,
+      "mixer": {
+        "volume_db": 0.0,
+        "pan": [
+          -1.0,
+          1.0
+        ],
+        "mute": false,
+        "solo": false,
+        "solo_safe": false,
+        "phase_invert": false,
+        "input": "None",
+        "output": "Main",
+        "inserts": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "sends": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "automation_mode": "Read",
+        "trim_db": 0.0,
+        "vca": null,
+        "surround": null
+      },
+      "automation": [],
+      "view": "notes",
+      "hidden": false,
+      "inactive": false,
+      "frozen": false,
+      "comments": "",
+      "folder": null,
+      "folder_open": true,
+      "instrument": {
+        "plugin": "subtractive_synth",
+        "params": {
+          "amp_attack": 8.0,
+          "amp_decay": 50.0,
+          "amp_release": 40.0,
+          "amp_sustain": 90.0,
+          "cutoff": 7000.0,
+          "filter_attack": 5.0,
+          "filter_decay": 300.0,
+          "filter_env_amount": 0.0,
+          "filter_release": 300.0,
+          "filter_sustain": 30.0,
+          "glide": 0.0,
+          "level": -6.0,
+          "osc1_wave": 2.0,
+          "osc2_detune": 35.0,
+          "osc2_semitones": 0.0,
+          "osc2_wave": 1.0,
+          "osc_mix": 20.0,
+          "resonance": 10.0,
+          "velocity": 50.0
+        },
+        "bypass": false,
+        "active": true,
+        "preset": "<factory default>"
+      },
+      "ticks_timebase": true,
+      "elastic": null,
+      "pinned": false
+    },
+    {
+      "id": 23,
+      "name": "fim",
+      "kind": "Instrument",
+      "format": "Stereo",
+      "color": [
+        150,
+        98,
+        206
+      ],
+      "height": "Medium",
+      "playlists": [
+        {
+          "name": "fim",
+          "clips": [
+            {
+              "id": 24,
+              "name": "fim",
+              "start": 960000,
+              "length": 72000,
+              "content": {
+                "Midi": {
+                  "sequence": {
+                    "notes": [
+                      {
+                        "pitch": 102,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 0,
+                        "length": 461
+                      },
+                      {
+                        "pitch": 102,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 614,
+                        "length": 461
+                      },
+                      {
+                        "pitch": 102,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 1229,
+                        "length": 1152
+                      }
+                    ],
+                    "ctrls": []
+                  }
+                }
+              },
+              "gain_db": 0.0,
+              "gain_env": [],
+              "fade_in": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "fade_out": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "muted": false,
+              "edit_locked": false,
+              "time_locked": false,
+              "rating": 0,
+              "sync_point": 0,
+              "color": null,
+              "auto_name": null,
+              "stretch": 1.0,
+              "group": null,
+              "loop_id": null
+            }
+          ]
+        }
+      ],
+      "active_playlist": 0,
+      "mixer": {
+        "volume_db": 0.0,
+        "pan": [
+          -1.0,
+          1.0
+        ],
+        "mute": false,
+        "solo": false,
+        "solo_safe": false,
+        "phase_invert": false,
+        "input": "None",
+        "output": "Main",
+        "inserts": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "sends": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "automation_mode": "Read",
+        "trim_db": 0.0,
+        "vca": null,
+        "surround": null
+      },
+      "automation": [],
+      "view": "notes",
+      "hidden": false,
+      "inactive": false,
+      "frozen": false,
+      "comments": "",
+      "folder": null,
+      "folder_open": true,
+      "instrument": {
+        "plugin": "subtractive_synth",
+        "params": {
+          "amp_attack": 8.0,
+          "amp_decay": 50.0,
+          "amp_release": 60.0,
+          "amp_sustain": 90.0,
+          "cutoff": 7000.0,
+          "filter_attack": 5.0,
+          "filter_decay": 300.0,
+          "filter_env_amount": 0.0,
+          "filter_release": 300.0,
+          "filter_sustain": 30.0,
+          "glide": 0.0,
+          "level": -6.0,
+          "osc1_wave": 2.0,
+          "osc2_detune": 35.0,
+          "osc2_semitones": 0.0,
+          "osc2_wave": 1.0,
+          "osc_mix": 20.0,
+          "resonance": 10.0,
+          "velocity": 50.0
+        },
+        "bypass": false,
+        "active": true,
+        "preset": "<factory default>"
+      },
+      "ticks_timebase": true,
+      "elastic": null,
+      "pinned": false
+    },
+    {
+      "id": 25,
+      "name": "gol",
+      "kind": "Instrument",
+      "format": "Stereo",
+      "color": [
+        110,
+        104,
+        214
+      ],
+      "height": "Medium",
+      "playlists": [
+        {
+          "name": "gol",
+          "clips": [
+            {
+              "id": 26,
+              "name": "gol",
+              "start": 1056000,
+              "length": 72000,
+              "content": {
+                "Midi": {
+                  "sequence": {
+                    "notes": [
+                      {
+                        "pitch": 72,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 0,
+                        "length": 211
+                      },
+                      {
+                        "pitch": 76,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 230,
+                        "length": 211
+                      },
+                      {
+                        "pitch": 79,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 461,
+                        "length": 211
+                      },
+                      {
+                        "pitch": 84,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 691,
+                        "length": 806
+                      }
+                    ],
+                    "ctrls": []
+                  }
+                }
+              },
+              "gain_db": 0.0,
+              "gain_env": [],
+              "fade_in": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "fade_out": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "muted": false,
+              "edit_locked": false,
+              "time_locked": false,
+              "rating": 0,
+              "sync_point": 0,
+              "color": null,
+              "auto_name": null,
+              "stretch": 1.0,
+              "group": null,
+              "loop_id": null
+            }
+          ]
+        }
+      ],
+      "active_playlist": 0,
+      "mixer": {
+        "volume_db": 0.0,
+        "pan": [
+          -1.0,
+          1.0
+        ],
+        "mute": false,
+        "solo": false,
+        "solo_safe": false,
+        "phase_invert": false,
+        "input": "None",
+        "output": "Main",
+        "inserts": [
+          {
+            "plugin": "room_reverb",
+            "params": {
+              "damping": 6000.0,
+              "decay": 0.9,
+              "diffusion": 70.0,
+              "low_cut": 20.0,
+              "mix": 18.0,
+              "pre_delay": 10.0,
+              "size": 50.0,
+              "width": 100.0
+            },
+            "bypass": false,
+            "active": true,
+            "preset": "<factory default>"
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "sends": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "automation_mode": "Read",
+        "trim_db": 0.0,
+        "vca": null,
+        "surround": null
+      },
+      "automation": [],
+      "view": "notes",
+      "hidden": false,
+      "inactive": false,
+      "frozen": false,
+      "comments": "",
+      "folder": null,
+      "folder_open": true,
+      "instrument": {
+        "plugin": "subtractive_synth",
+        "params": {
+          "amp_attack": 2.0,
+          "amp_decay": 300.0,
+          "amp_release": 250.0,
+          "amp_sustain": 50.0,
+          "cutoff": 3500.0,
+          "filter_attack": 5.0,
+          "filter_decay": 300.0,
+          "filter_env_amount": 30.0,
+          "filter_release": 300.0,
+          "filter_sustain": 30.0,
+          "glide": 0.0,
+          "level": -6.0,
+          "osc1_wave": 0.0,
+          "osc2_detune": 10.0,
+          "osc2_semitones": 0.0,
+          "osc2_wave": 1.0,
+          "osc_mix": 40.0,
+          "resonance": 10.0,
+          "velocity": 50.0
+        },
+        "bypass": false,
+        "active": true,
+        "preset": "<factory default>"
+      },
+      "ticks_timebase": true,
+      "elastic": null,
+      "pinned": false
+    },
+    {
+      "id": 27,
+      "name": "gol-adversario",
+      "kind": "Instrument",
+      "format": "Stereo",
+      "color": [
+        130,
+        150,
+        170
+      ],
+      "height": "Medium",
+      "playlists": [
+        {
+          "name": "gol-adversario",
+          "clips": [
+            {
+              "id": 28,
+              "name": "gol-adversario",
+              "start": 1152000,
+              "length": 72000,
+              "content": {
+                "Midi": {
+                  "sequence": {
+                    "notes": [
+                      {
+                        "pitch": 67,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 0,
+                        "length": 288
+                      },
+                      {
+                        "pitch": 62,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 326,
+                        "length": 576
+                      }
+                    ],
+                    "ctrls": []
+                  }
+                }
+              },
+              "gain_db": 0.0,
+              "gain_env": [],
+              "fade_in": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "fade_out": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "muted": false,
+              "edit_locked": false,
+              "time_locked": false,
+              "rating": 0,
+              "sync_point": 0,
+              "color": null,
+              "auto_name": null,
+              "stretch": 1.0,
+              "group": null,
+              "loop_id": null
+            }
+          ]
+        }
+      ],
+      "active_playlist": 0,
+      "mixer": {
+        "volume_db": 0.0,
+        "pan": [
+          -1.0,
+          1.0
+        ],
+        "mute": false,
+        "solo": false,
+        "solo_safe": false,
+        "phase_invert": false,
+        "input": "None",
+        "output": "Main",
+        "inserts": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "sends": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "automation_mode": "Read",
+        "trim_db": 0.0,
+        "vca": null,
+        "surround": null
+      },
+      "automation": [],
+      "view": "notes",
+      "hidden": false,
+      "inactive": false,
+      "frozen": false,
+      "comments": "",
+      "folder": null,
+      "folder_open": true,
+      "instrument": {
+        "plugin": "subtractive_synth",
+        "params": {
+          "amp_attack": 2.0,
+          "amp_decay": 300.0,
+          "amp_release": 200.0,
+          "amp_sustain": 40.0,
+          "cutoff": 2000.0,
+          "filter_attack": 5.0,
+          "filter_decay": 300.0,
+          "filter_env_amount": 0.0,
+          "filter_release": 300.0,
+          "filter_sustain": 30.0,
+          "glide": 0.0,
+          "level": -6.0,
+          "osc1_wave": 3.0,
+          "osc2_detune": 7.0,
+          "osc2_semitones": 0.0,
+          "osc2_wave": 0.0,
+          "osc_mix": 0.0,
+          "resonance": 10.0,
+          "velocity": 50.0
+        },
+        "bypass": false,
+        "active": true,
+        "preset": "<factory default>"
+      },
+      "ticks_timebase": true,
+      "elastic": null,
+      "pinned": false
+    },
+    {
+      "id": 29,
+      "name": "cartao",
+      "kind": "Instrument",
+      "format": "Stereo",
+      "color": [
+        178,
+        140,
+        110
+      ],
+      "height": "Medium",
+      "playlists": [
+        {
+          "name": "cartao",
+          "clips": [
+            {
+              "id": 30,
+              "name": "cartao",
+              "start": 1248000,
+              "length": 72000,
+              "content": {
+                "Midi": {
+                  "sequence": {
+                    "notes": [
+                      {
+                        "pitch": 69,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 0,
+                        "length": 211
+                      },
+                      {
+                        "pitch": 64,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 230,
+                        "length": 365
+                      }
+                    ],
+                    "ctrls": []
+                  }
+                }
+              },
+              "gain_db": 0.0,
+              "gain_env": [],
+              "fade_in": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "fade_out": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "muted": false,
+              "edit_locked": false,
+              "time_locked": false,
+              "rating": 0,
+              "sync_point": 0,
+              "color": null,
+              "auto_name": null,
+              "stretch": 1.0,
+              "group": null,
+              "loop_id": null
+            }
+          ]
+        }
+      ],
+      "active_playlist": 0,
+      "mixer": {
+        "volume_db": 0.0,
+        "pan": [
+          -1.0,
+          1.0
+        ],
+        "mute": false,
+        "solo": false,
+        "solo_safe": false,
+        "phase_invert": false,
+        "input": "None",
+        "output": "Main",
+        "inserts": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "sends": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "automation_mode": "Read",
+        "trim_db": 0.0,
+        "vca": null,
+        "surround": null
+      },
+      "automation": [],
+      "view": "notes",
+      "hidden": false,
+      "inactive": false,
+      "frozen": false,
+      "comments": "",
+      "folder": null,
+      "folder_open": true,
+      "instrument": {
+        "plugin": "subtractive_synth",
+        "params": {
+          "amp_attack": 2.0,
+          "amp_decay": 180.0,
+          "amp_release": 90.0,
+          "amp_sustain": 0.0,
+          "cutoff": 4000.0,
+          "filter_attack": 5.0,
+          "filter_decay": 300.0,
+          "filter_env_amount": 0.0,
+          "filter_release": 300.0,
+          "filter_sustain": 30.0,
+          "glide": 0.0,
+          "level": -6.0,
+          "osc1_wave": 3.0,
+          "osc2_detune": 7.0,
+          "osc2_semitones": 0.0,
+          "osc2_wave": 0.0,
+          "osc_mix": 0.0,
+          "resonance": 10.0,
+          "velocity": 50.0
+        },
+        "bypass": false,
+        "active": true,
+        "preset": "<factory default>"
+      },
+      "ticks_timebase": true,
+      "elastic": null,
+      "pinned": false
+    },
+    {
+      "id": 31,
+      "name": "cartao-vermelho",
+      "kind": "Instrument",
+      "format": "Stereo",
+      "color": [
+        120,
+        170,
+        140
+      ],
+      "height": "Medium",
+      "playlists": [
+        {
+          "name": "cartao-vermelho",
+          "clips": [
+            {
+              "id": 32,
+              "name": "cartao-vermelho",
+              "start": 1344000,
+              "length": 72000,
+              "content": {
+                "Midi": {
+                  "sequence": {
+                    "notes": [
+                      {
+                        "pitch": 64,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 0,
+                        "length": 211
+                      },
+                      {
+                        "pitch": 57,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 230,
+                        "length": 211
+                      },
+                      {
+                        "pitch": 52,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 461,
+                        "length": 499
+                      }
+                    ],
+                    "ctrls": []
+                  }
+                }
+              },
+              "gain_db": 0.0,
+              "gain_env": [],
+              "fade_in": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "fade_out": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "muted": false,
+              "edit_locked": false,
+              "time_locked": false,
+              "rating": 0,
+              "sync_point": 0,
+              "color": null,
+              "auto_name": null,
+              "stretch": 1.0,
+              "group": null,
+              "loop_id": null
+            }
+          ]
+        }
+      ],
+      "active_playlist": 0,
+      "mixer": {
+        "volume_db": 0.0,
+        "pan": [
+          -1.0,
+          1.0
+        ],
+        "mute": false,
+        "solo": false,
+        "solo_safe": false,
+        "phase_invert": false,
+        "input": "None",
+        "output": "Main",
+        "inserts": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "sends": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "automation_mode": "Read",
+        "trim_db": 0.0,
+        "vca": null,
+        "surround": null
+      },
+      "automation": [],
+      "view": "notes",
+      "hidden": false,
+      "inactive": false,
+      "frozen": false,
+      "comments": "",
+      "folder": null,
+      "folder_open": true,
+      "instrument": {
+        "plugin": "subtractive_synth",
+        "params": {
+          "amp_attack": 2.0,
+          "amp_decay": 200.0,
+          "amp_release": 100.0,
+          "amp_sustain": 30.0,
+          "cutoff": 1600.0,
+          "filter_attack": 5.0,
+          "filter_decay": 300.0,
+          "filter_env_amount": 0.0,
+          "filter_release": 300.0,
+          "filter_sustain": 30.0,
+          "glide": 0.0,
+          "level": -6.0,
+          "osc1_wave": 1.0,
+          "osc2_detune": 7.0,
+          "osc2_semitones": 0.0,
+          "osc2_wave": 3.0,
+          "osc_mix": 50.0,
+          "resonance": 10.0,
+          "velocity": 50.0
+        },
+        "bypass": false,
+        "active": true,
+        "preset": "<factory default>"
+      },
+      "ticks_timebase": true,
+      "elastic": null,
+      "pinned": false
+    },
+    {
+      "id": 33,
+      "name": "substituicao",
+      "kind": "Instrument",
+      "format": "Stereo",
+      "color": [
+        190,
+        120,
+        150
+      ],
+      "height": "Medium",
+      "playlists": [
+        {
+          "name": "substituicao",
+          "clips": [
+            {
+              "id": 34,
+              "name": "substituicao",
+              "start": 1440000,
+              "length": 72000,
+              "content": {
+                "Midi": {
+                  "sequence": {
+                    "notes": [
+                      {
+                        "pitch": 74,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 0,
+                        "length": 154
+                      },
+                      {
+                        "pitch": 81,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 173,
+                        "length": 154
+                      },
+                      {
+                        "pitch": 74,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 346,
+                        "length": 211
+                      }
+                    ],
+                    "ctrls": []
+                  }
+                }
+              },
+              "gain_db": 0.0,
+              "gain_env": [],
+              "fade_in": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "fade_out": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "muted": false,
+              "edit_locked": false,
+              "time_locked": false,
+              "rating": 0,
+              "sync_point": 0,
+              "color": null,
+              "auto_name": null,
+              "stretch": 1.0,
+              "group": null,
+              "loop_id": null
+            }
+          ]
+        }
+      ],
+      "active_playlist": 0,
+      "mixer": {
+        "volume_db": 0.0,
+        "pan": [
+          -1.0,
+          1.0
+        ],
+        "mute": false,
+        "solo": false,
+        "solo_safe": false,
+        "phase_invert": false,
+        "input": "None",
+        "output": "Main",
+        "inserts": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "sends": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "automation_mode": "Read",
+        "trim_db": 0.0,
+        "vca": null,
+        "surround": null
+      },
+      "automation": [],
+      "view": "notes",
+      "hidden": false,
+      "inactive": false,
+      "frozen": false,
+      "comments": "",
+      "folder": null,
+      "folder_open": true,
+      "instrument": {
+        "plugin": "subtractive_synth",
+        "params": {
+          "amp_attack": 2.0,
+          "amp_decay": 140.0,
+          "amp_release": 70.0,
+          "amp_sustain": 0.0,
+          "cutoff": 5000.0,
+          "filter_attack": 5.0,
+          "filter_decay": 300.0,
+          "filter_env_amount": 0.0,
+          "filter_release": 300.0,
+          "filter_sustain": 30.0,
+          "glide": 0.0,
+          "level": -6.0,
+          "osc1_wave": 3.0,
+          "osc2_detune": 7.0,
+          "osc2_semitones": 0.0,
+          "osc2_wave": 0.0,
+          "osc_mix": 0.0,
+          "resonance": 10.0,
+          "velocity": 50.0
+        },
+        "bypass": false,
+        "active": true,
+        "preset": "<factory default>"
+      },
+      "ticks_timebase": true,
+      "elastic": null,
+      "pinned": false
+    },
+    {
+      "id": 35,
+      "name": "lesao",
+      "kind": "Instrument",
+      "format": "Stereo",
+      "color": [
+        86,
+        132,
+        214
+      ],
+      "height": "Medium",
+      "playlists": [
+        {
+          "name": "lesao",
+          "clips": [
+            {
+              "id": 36,
+              "name": "lesao",
+              "start": 1536000,
+              "length": 72000,
+              "content": {
+                "Midi": {
+                  "sequence": {
+                    "notes": [
+                      {
+                        "pitch": 60,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 0,
+                        "length": 288
+                      },
+                      {
+                        "pitch": 54,
+                        "velocity": 90,
+                        "release_velocity": 64,
+                        "channel": 0,
+                        "start": 307,
+                        "length": 634
+                      }
+                    ],
+                    "ctrls": []
+                  }
+                }
+              },
+              "gain_db": 0.0,
+              "gain_env": [],
+              "fade_in": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "fade_out": {
+                "len": 0,
+                "shape": "EqualPower",
+                "curvature": 0.0
+              },
+              "muted": false,
+              "edit_locked": false,
+              "time_locked": false,
+              "rating": 0,
+              "sync_point": 0,
+              "color": null,
+              "auto_name": null,
+              "stretch": 1.0,
+              "group": null,
+              "loop_id": null
+            }
+          ]
+        }
+      ],
+      "active_playlist": 0,
+      "mixer": {
+        "volume_db": 0.0,
+        "pan": [
+          -1.0,
+          1.0
+        ],
+        "mute": false,
+        "solo": false,
+        "solo_safe": false,
+        "phase_invert": false,
+        "input": "None",
+        "output": "Main",
+        "inserts": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "sends": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "automation_mode": "Read",
+        "trim_db": 0.0,
+        "vca": null,
+        "surround": null
+      },
+      "automation": [],
+      "view": "notes",
+      "hidden": false,
+      "inactive": false,
+      "frozen": false,
+      "comments": "",
+      "folder": null,
+      "folder_open": true,
+      "instrument": {
+        "plugin": "subtractive_synth",
+        "params": {
+          "amp_attack": 2.0,
+          "amp_decay": 350.0,
+          "amp_release": 200.0,
+          "amp_sustain": 30.0,
+          "cutoff": 1800.0,
+          "filter_attack": 5.0,
+          "filter_decay": 300.0,
+          "filter_env_amount": 0.0,
+          "filter_release": 300.0,
+          "filter_sustain": 30.0,
+          "glide": 120.0,
+          "level": -6.0,
+          "osc1_wave": 3.0,
+          "osc2_detune": 7.0,
+          "osc2_semitones": 0.0,
+          "osc2_wave": 0.0,
+          "osc_mix": 0.0,
+          "resonance": 10.0,
+          "velocity": 50.0
+        },
+        "bypass": false,
+        "active": true,
+        "preset": "<factory default>"
+      },
+      "ticks_timebase": true,
+      "elastic": null,
+      "pinned": false
+    }
+  ],
+  "sources": [],
+  "videos": [],
+  "busses": [],
+  "outputs": [
+    {
+      "name": "Out 1-2",
+      "first_channel": 0,
+      "format": "Stereo"
+    }
+  ],
+  "markers": [],
+  "groups": [],
+  "auto_names": {},
+  "edit": {
+    "tool": "Smart",
+    "edit_mode": "Slip",
+    "selection": {
+      "start": 0,
+      "end": 0
+    },
+    "selected_tracks": [
+      35
+    ],
+    "selected_clips": [],
+    "selected_sources": [],
+    "playhead": 0,
+    "grid": {
+      "Note": {
+        "value": "Sixteenth",
+        "dotted": false,
+        "triplet": false
+      }
+    },
+    "nudge": {
+      "Seconds": 1.0
+    },
+    "grid_follow_main": false,
+    "nudge_follow_main": false,
+    "grid_clips_markers": false,
+    "grid_lines": true,
+    "main_counter": "MinSecs",
+    "sub_counter": "Samples",
+    "zoom": {
+      "samples_per_px": 1024.0,
+      "scroll": 0,
+      "waveform_zoom": 1.0,
+      "presets": [
+        64.0,
+        256.0,
+        1024.0,
+        4096.0,
+        16384.0
+      ]
+    },
+    "zoom_toggle": null,
+    "rulers": [
+      "bars_beats",
+      "min_secs",
+      "tempo",
+      "meter",
+      "markers"
+    ],
+    "link_timeline_edit": true,
+    "link_track_edit": false,
+    "insertion_follows_playback": false,
+    "loop_playback": false,
+    "pre_post_roll": false,
+    "pre_roll": 96000,
+    "post_roll": 96000,
+    "tab_to_transient": false,
+    "automation_follows_edit": true,
+    "markers_follow_edit": false,
+    "layered_editing": false,
+    "mirrored_midi": false,
+    "click": false,
+    "countoff": false,
+    "countoff_bars": 2,
+    "midi_merge": false,
+    "record_mode": "normal",
+    "loop_record": false,
+    "quickpunch": false,
+    "scrolling": "page",
+    "solo_mode": "sip",
+    "pre_fader_metering": false,
+    "delay_compensation": true,
+    "keyboard_focus": "commands",
+    "timeline_selection": {
+      "start": 0,
+      "end": 0
+    },
+    "flags": [
+      "io.none_is_no_input",
+      "view.clip.gain_line",
+      "view.clip.name",
+      "view.clip.overlap_shadows",
+      "view.marker.ruler_lines",
+      "waveform.peak"
+    ],
+    "values": {}
+  },
+  "next_id": 37,
+  "comments": "",
+  "midi_originals": {}
+}

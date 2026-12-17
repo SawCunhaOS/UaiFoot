@@ -767,10 +767,21 @@ Ficou de fora: o escudo real no cartão do save da tela inicial (os PNGs do pack
 - **D (fase 7):** abaixo, depois de A, B e C.
 - **Desvios das frentes UA, UP, UM, FU2 e FU3 ainda abertos:** aceitos como estão (decisão de 17/12/2026), menos os termos do G11 na contraproposta, que vão na B.
 
-- **Fase 6 da seção 5.2:**
-  - ícone do jogo na janela, no favicon e no PWA;
-  - ícones de interface pelo `vectorcraft`/`figcraft`;
-  - 17 sons pelo `soundcraft`, tocados pelo `bevy_audio`.
+- ~~**Fase 6 da seção 5.2:**~~ (feita, frente 14C, 17/12/2026; detalhes abaixo)
+  - ~~ícone do jogo na janela, no favicon e no PWA;~~
+  - ~~ícones de interface pelo `vectorcraft`/`figcraft`;~~
+  - ~~17 sons pelo `soundcraft`, tocados pelo `bevy_audio`.~~
+**Frente 14C feita (17/12/2026)**, capturas em `Docs/capturas-14c-2026-12-17/`, fontes dos desenhos e dos sons em `Docs/fontes-14c/`:
+- **Ícone do jogo** (`vectorcraft`, `uaifoot-icone-jogo.vectorcraft`): escudo verde (`#4ADE80`) com a bola no fundo `#0F1512`, cantos arredondados; versão maskable de fundo cheio para o PWA. Entra na janela do desktop (PNG de 256 embutido, `winit::Icon`; `Window::name = "uaifoot"` para o Wayland/X11 achar o `.desktop`), no favicon (`favicon.svg` e `favicon-32.png`), no manifest (192 e 512 `any`, 192 e 512 `maskable`, mais o SVG), no `apple-touch-icon`, no `.deb` (hicolor de 16 a 512, `StartupWMClass=uaifoot`) e no instalador do Windows (`.github/installer/uaifoot.ico` com 16, 32, 48 e 256: `SetupIconFile`, atalhos e desinstalar). O `.exe` em si segue sem ícone embutido (precisaria de um recurso no build; o atalho e a janela já mostram o ícone).
+- **Ícones de interface** (`vectorcraft`, `uaifoot-icones.vectorcraft`): os 22 de `ui::ICONS` redesenhados dos caminhos de `gerador/comps.py`, traço 1,8 de ponta redonda, agora em 64 px (eram 48, borravam a 22 px no escala 1,1 de tela densa). Os glifos de texto que sobram (`✓` nas pílulas, `···` do placar, setas ▲▼) ficam: são texto dentro de rótulo, como no protótipo.
+- **17 sons** (`soundcraft`, sessão `uaifoot-sfx.session`; Ogg Vorbis mono 44,1 kHz, 140 KB ao todo), em `game/assets/sfx/`, tocados pelo `bevy_audio` (features `bevy_audio` e `vorbis`) no desktop e na web; o tocador externo (`paplay`/`afplay`/PowerShell) e o Web Audio à mão saíram. Pico de -6 a -14 dBFS (true peak abaixo de -1 dBTP). A fila fica no `Game` (`Game::som`) e `audio::tocar_fila` toca cada som uma vez por quadro, no volume das Configurações ao quadrado (Baixo -21 dB, Médio -9 dB; Desligado é mudo):
+  - interface ("Sons da interface"): `clique` (toda ação sem som próprio), `confirmar` (ação com o diálogo de confirmação aberto), `cancelar` (Voltar, Cancelar do diálogo), `erro` (faixa de erro), `toast` (aviso de sucesso), `mensagem` (mensagem ou proposta nova no resumo do avanço), `avanco` (o avanço parou com o resumo), `conquista` (o clube do usuário foi campeão);
+  - partida ("Som da partida"): `apito` (início de cada tempo), `intervalo`, `fim`, `gol`, `gol-adversario`, `cartao`, `cartao-vermelho`, `substituicao`, `lesao`.
+- Testes: `audio::tests` (todo som tem `.ogg` < 16 KB, a pasta não tem som órfão, a fila respeita o mudo e não repete) e `assets_testes` (os 22 ícones em 64 px, o ícone da janela decodifica, o manifest aponta para PNGs do tamanho declarado e tem o maskable, o `sw.js` guarda todos os ícones e sons e nada que não exista).
+- Corrigido de passagem: o `sw.js` guardava `NotoSans-*.ttf`, que não existem mais (o `addAll` falhava e o jogo não abria sem rede); a lista agora sai dos arquivos reais e o teste a confere.
+- **Dependências:** `lewton` e `ogg` (decodificar Vorbis) e `winit` direto (já estava no `Cargo.lock` pelo Bevy). No Linux o build pede `libasound2-dev` (CI, `release.yml` e `scripts/setup-linux.sh` atualizados) e o `.deb` passa a depender de `libasound2t64 | libasound2`. Na web o `main.js` retoma o `AudioContext` no primeiro gesto (o navegador o cria suspenso).
+- **Achado para a A/B:** o cartão "Sobre" das Configurações quebra a versão e o `pack_id` uma letra por linha (a coluna do valor encolhe a zero), nos três tamanhos (capturas `*-config-som.png`).
+
 - **Fase 7:**
   - rodar de novo os quatro agentes de revisão e comparar com os relatórios de 16/12/2026;
   - refazer a contagem de cliques e a varredura `r:LxA` nos três tamanhos e em 2560×1080.
@@ -995,7 +1006,7 @@ Feita em 16/12/2026. Relatórios: `Docs/revisao-ui-ux-2026-12-16.md`, `Docs/revi
 | **3. Escala e densidade** | teto da escala (decisão 2), corpo de texto 14, largura máxima de 1440, arranjo largo acima de 1600 (Início em 3 colunas, Elenco com a ficha ao lado); linhas sem quebra no celular; ao vivo jogável em 360×640 |
 | **4. Rolagem e profundidade** | barra de rolagem (`bevy_ui_widgets`) e degradê na borda; cabeçalho de tabela fixo; três níveis de elevação com `BoxShadow`; linhas alternadas e hover; item ativo do menu com barra; próximo jogo como cartão principal no Início; Caixa em cartões |
 | **5. Retorno e cliques** | cursor de mão, estado pressionado, links com cara de link; Renovar com valor e confirmação; cartão "Decisões pendentes" no Início; foco preso nos modais |
-| **6. Ícones e sons (MCP)** | ícone do jogo (janela, favicon wasm, PWA) e ícones de interface em `game/assets/icons` com `vectorcraft`/`figcraft`; 17 sons em `game/assets/sfx/` com `soundcraft`, tocados pelo `bevy_audio` (decisão 1) |
+| ~~**6. Ícones e sons (MCP)**~~ (feita, frente 14C, 17/12/2026) | ícone do jogo (janela, favicon wasm, PWA) e ícones de interface em `game/assets/icons` com `vectorcraft`/`figcraft`; 17 sons em `game/assets/sfx/` com `soundcraft`, tocados pelo `bevy_audio` (decisão 1) |
 | **Referência de todas as fases** | o protótipo corrigido da seção 5.0 (`Docs/prototipo-telas/`): cada fase compara a tela do `game/` com o PNG correspondente nos três tamanhos |
 | **7. Revalidação** | **rodar de novo** os quatro agentes de revisão (`game-ui-ux`, `rust-testing`, `rust-best-practices`, `rust-async-patterns`) e comparar com os relatórios de 16/12/2026; refazer a contagem de cliques e a varredura `r:LxA` nos três tamanhos e em 2560×1080 |
 
