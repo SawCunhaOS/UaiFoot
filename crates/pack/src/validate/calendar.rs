@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use uaifoot_core::parallel::par_map_sorted;
 use uaifoot_core::{CoreError, Date, agendar};
-use uaifoot_rules::DiaDoAno;
+use uaifoot_rules::{DiaDoAno, EntrySource};
 
 use super::{CALENDAR_PATH, Records, invalid};
 use crate::{PackError, schema};
@@ -133,4 +133,97 @@ fn check_capacity(r: &Records) -> Result<(), PackError> {
     .into_iter()
     .collect::<Result<(), _>>()
     .map_err(|e| CoreError::from(e).into())
+}
+
+/// O jogo novo comeca na data do manifesto (`inicio`): uma competicao do
+/// calendario sem virada propria que alimenta a virada nao pode comecar antes
+/// dela na temporada inicial. As rodadas de antes ficariam no passado, ela
+/// nunca terminaria e a virada recusaria quem depende do resultado dela ("a
+/// origem nao terminou na temporada", bug do `reais-bra-rv` de 17/12/2026).
+/// Comecando depois da virada do calendario, a temporada inicial e a seguinte
+/// e tudo cabe. A competicao que ninguem usa pode perder as primeiras datas.
+///
+/// O primeiro dia de cada competicao e o inicio da `window` ou a primeira data
+/// fixa de fase, o que vier antes.
+// ponytail: competicao com virada propria (temporada que cruza o ano) fica de
+// fora; conferir a dela pede a agenda da temporada anterior
+pub(crate) fn check_inicio(r: &Records, inicio: Date) -> Result<(), PackError> {
+    let hoje = DiaDoAno {
+        mes: inicio.month(),
+        dia: inicio.day(),
+    };
+    let virada = r.calendario.virada;
+    if virada.is_some_and(|v| hoje > v) {
+        return Ok(());
+    }
+    let temporada = u16::try_from(inicio.year()).unwrap_or(0);
+    let usadas = usadas_na_virada(r);
+    for def in r.competicoes.values().filter(|d| {
+        r.calendario.competicoes.contains(&d.id)
+            && d.vigente(temporada)
+            && d.virada.is_none_or(|v| Some(v) == virada)
+            && (d.renovacao.is_some()
+                || d.divisao.is_some()
+                || usadas.contains(d.id.as_str())
+                || usadas.contains(d.serie_id())
+                || d.estado
+                    .as_ref()
+                    .is_some_and(|e| usadas.contains(e.as_str())))
+    }) {
+        let primeiro = def
+            .fases
+            .iter()
+            .flat_map(|f| f.datas())
+            .copied()
+            .chain(def.window.map(|j| j.start))
+            .min();
+        if let Some(dia) = primeiro.filter(|&d| d < hoje) {
+            return Err(PackError::InvalidRecord {
+                caminho: crate::manifest::MANIFEST_PATH.to_owned(),
+                registro: def.id.clone(),
+                motivo: format!(
+                    "o jogo comeca em {:02}/{:02}/{} e a competicao comeca antes, em {:02}/{:02}: \
+                     ela nao terminaria na temporada; use uma data ate esse dia ou depois da virada",
+                    hoje.dia,
+                    hoje.mes,
+                    inicio.year(),
+                    dia.dia,
+                    dia.mes
+                ),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Os `id`s de competicao (e as UFs de [`EntrySource::StateQualifiers`]) de
+/// cujo resultado outra competicao, o ranking ou as vagas continentais
+/// dependem. A referencia de uma fase a outra da mesma competicao nao conta.
+fn usadas_na_virada(r: &Records) -> BTreeSet<&str> {
+    let mut usadas = BTreeSet::new();
+    for def in r.competicoes.values() {
+        let de_fora = def.fases.iter().flat_map(|f| f.entrada().fontes()).filter(
+            |f| !matches!(f, EntrySource::FromOutcome { comp_id, .. } if *comp_id == def.id),
+        );
+        for fonte in de_fora.chain(def.renovacao.iter().flat_map(EntrySource::fontes)) {
+            match fonte {
+                EntrySource::FromOutcome { comp_id, .. } => {
+                    usadas.insert(comp_id.as_str());
+                }
+                EntrySource::StateQualifiers { state, .. } => {
+                    usadas.insert(state.as_str());
+                }
+                _ => {}
+            }
+        }
+    }
+    if let Some(c) = &r.calendario.continental {
+        usadas.insert(c.liga.as_str());
+        usadas.extend(c.copas.iter().map(|c| c.comp_id.as_str()));
+    }
+    if let Some(c) = &r.calendario.cbf {
+        usadas.insert(c.copa.as_str());
+        usadas.extend(c.ligas.values().map(|l| l.comp_id.as_str()));
+    }
+    usadas
 }

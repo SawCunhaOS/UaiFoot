@@ -15,7 +15,7 @@ use uaifoot_rules::{Calendario, CompetitionDef, PlayerRulesDef, RuleSet};
 use crate::archive::{self, MAX_UNPACKED_BYTES};
 use crate::manifest::{MANIFEST_PATH, hash_entry};
 use crate::schema::{self, Amistoso, Arbitro, Estadio, Jogador, Pessoa, Selecao};
-use crate::validate::{PNG_MAGIC, Parser, Records, check, validate_entries};
+use crate::validate::{PNG_MAGIC, Parser, Records, check, check_inicio, validate_entries};
 use crate::{Files, PackError, PackManifest};
 
 /// Clube com as referencias resolvidas. `id` continua sendo o textual.
@@ -185,6 +185,10 @@ fn load_entries(files: &[(&str, &[u8])]) -> Result<Pack, PackError> {
 }
 
 fn index(manifest: PackManifest, records: Records) -> Result<Pack, PackError> {
+    // o manifesto ja recusou a data invalida
+    if let Some(inicio) = schema::parse_date(&manifest.date) {
+        check_inicio(&records, inicio)?;
+    }
     let nations = number(records.selecoes.keys(), NationId);
     let nation = |path: &str, id: &str| resolve(&nations, "selecao", path, id);
 
