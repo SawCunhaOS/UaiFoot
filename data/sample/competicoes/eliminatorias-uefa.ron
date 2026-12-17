@@ -1,6 +1,6 @@
 (
     id: "eliminatorias-uefa",
-    nome: "Eliminatorias Uefa",
+    nome: "Eliminatórias Uefa",
     regras: "padrao",
     participantes: [
         "franconia",

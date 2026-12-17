@@ -1,6 +1,6 @@
 (
     id: "eliminatorias-caf",
-    nome: "Eliminatorias Caf",
+    nome: "Eliminatórias Caf",
     regras: "padrao",
     participantes: [
         "marroca",

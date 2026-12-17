@@ -1,6 +1,6 @@
 (
     id: "eliminatorias-ofc",
-    nome: "Eliminatorias Ofc",
+    nome: "Eliminatórias Ofc",
     regras: "padrao",
     participantes: [
         "zelandia",
