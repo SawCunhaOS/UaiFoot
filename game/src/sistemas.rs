@@ -362,6 +362,29 @@ fn in_modal(
     false
 }
 
+/// Tela 83 (14B): com um atalho esperando a tecla nova, a tecla apertada
+/// vai para ele e nenhum outro atalho (nem o foco) a usa neste quadro.
+pub(super) fn capturar_tecla(keys: Res<ButtonInput<KeyCode>>, mut game: ResMut<Game>) {
+    if game.atalhos.captura.is_none() {
+        return;
+    }
+    // modificadores sozinhos nao contam: o Buscar e Ctrl+letra
+    if let Some(&k) = keys.get_just_pressed().find(|k| {
+        !matches!(
+            k,
+            KeyCode::ControlLeft
+                | KeyCode::ControlRight
+                | KeyCode::ShiftLeft
+                | KeyCode::ShiftRight
+                | KeyCode::AltLeft
+                | KeyCode::AltRight
+        )
+    }) {
+        game.key_eaten = true;
+        game.atalho_tecla(k);
+    }
+}
+
 pub(super) fn hotkeys(
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Query<(Entity, &Hotkey, &Action)>,
@@ -373,7 +396,7 @@ pub(super) fn hotkeys(
         return;
     }
     let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
-    if ctrl && keys.just_pressed(KeyCode::KeyK) && game.career.is_some() {
+    if ctrl && keys.just_pressed(crate::atalhos::tecla("buscar")) && game.career.is_some() {
         game.handle(Action::Search);
         return;
     }
@@ -435,7 +458,7 @@ pub(super) fn focus_nav(
     parents: Query<&ChildOf>,
     modals: Modais,
 ) {
-    if game.wizard.focus.is_some() {
+    if game.wizard.focus.is_some() || game.atalhos.captura.is_some() {
         return;
     }
     let topo = modal_do_topo(&modals);

@@ -2,7 +2,7 @@
 //! classificação e a narração do ao vivo compacto, o foco do teclado com
 //! diálogo aberto e a tela 83 (atalhos remapeáveis).
 
-use super::{Ui, ate_o_ao_vivo};
+use super::{Ui, ate_o_ao_vivo, render, texts};
 use crate::ao_vivo::Edit;
 use crate::career::Shown;
 use crate::{Action, Screen};
@@ -209,4 +209,58 @@ fn foco_rola_a_lista_ate_o_item() {
     assert_eq!(tab(&mut world), itens[2]);
     // o item vai de 200 a 230: a lista desce 130 para mostrar o fim dele
     assert_eq!(pos(&world), 130.0);
+}
+
+/// A tecla do botão do menu que abre `tela`, na tela montada.
+fn tecla_do_menu(ui: &Ui, tela: Screen) -> KeyCode {
+    let mut world = render(&ui.g);
+    let mut q = world.query::<(&crate::ui::Hotkey, &Action)>();
+    q.iter(&world)
+        .find(|(_, a)| matches!(a, Action::Go(s) if *s == tela))
+        .map(|(h, _)| h.0)
+        .expect("a tela sem botão no menu")
+}
+
+/// Tela 83: Configurações › Atalhos do teclado. Contratações recebe o M,
+/// que é do Meu clube: o conflito é avisado e "Trocar os dois" deixa
+/// Contratações com M e Meu clube com J, valendo na hora no menu e no `?`.
+/// "Restaurar padrões" volta tudo.
+#[test]
+fn atalhos_remapeaveis_com_conflito_e_restaurar() {
+    let mut ui = Ui::new();
+    ui.new_career(7, "14B-atalhos");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    click!(ui, Action::Go(Screen::Settings));
+    click!(ui, Action::Go(Screen::Atalhos));
+    assert!(ui.shows("Atalhos do teclado"));
+    click!(ui, Action::Atalho(crate::atalhos::Acao::Trocar(t)) if *t == "contratacoes");
+    assert!(ui.shows("Aperte a nova tecla…"));
+    // a tecla apertada (o que o `capturar_tecla` repassa)
+    ui.g.atalho_tecla(KeyCode::KeyM);
+    assert!(ui.shows("M já abre Meu clube"), "{:?}", texts(&ui.g));
+    assert!(ui.shows("em conflito"));
+    // ainda nada mudou
+    assert_eq!(tecla_do_menu(&ui, Screen::Contratacoes), KeyCode::KeyJ);
+    click!(ui, Action::Atalho(crate::atalhos::Acao::TrocarOsDois));
+    assert_eq!(tecla_do_menu(&ui, Screen::Contratacoes), KeyCode::KeyM);
+    assert_eq!(tecla_do_menu(&ui, Screen::MeuClube), KeyCode::KeyJ);
+    // o `?` mostra as teclas atuais: a tecla vem antes do nome
+    click!(ui, Action::Help);
+    let t = texts(&ui.g);
+    let antes = |nome: &str| {
+        // o `?` e desenhado por ultimo, depois do menu
+        let i = t.iter().rposition(|x| x == nome).expect("nome no ?");
+        t[i - 1].clone()
+    };
+    assert_eq!(antes("Contratações"), "M");
+    assert_eq!(antes("Meu clube"), "J");
+    click!(ui, Action::Help);
+    // a tecla fixa do ao vivo nao entra
+    click!(ui, Action::Atalho(crate::atalhos::Acao::Trocar(t)) if *t == "substituir");
+    ui.g.atalho_tecla(KeyCode::KeyS);
+    assert_eq!(crate::atalhos::tecla("substituir"), KeyCode::KeyT);
+    click!(ui, Action::Atalho(crate::atalhos::Acao::Restaurar));
+    assert_eq!(tecla_do_menu(&ui, Screen::Contratacoes), KeyCode::KeyJ);
+    assert_eq!(tecla_do_menu(&ui, Screen::MeuClube), KeyCode::KeyM);
 }

@@ -841,7 +841,7 @@ fn goal_modal(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                     ..default()
                 });
                 if ours {
-                    let t = Some((KeyCode::KeyT, "T"));
+                    let t = Some(crate::atalhos::par("substituir"));
                     button(
                         p,
                         f,
@@ -1019,11 +1019,13 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
             let hint = |h: &'static str| if g.compact { "" } else { h };
             let space = Some((KeyCode::Space, hint(tr!("Espaço"))));
             button(p, f, kind, pause, Action::TogglePause, space);
-            let speeds = [
-                (1, "1×", KeyCode::Digit1, "1"),
-                (2, "2×", KeyCode::Digit2, "2"),
-                (4, "4×", KeyCode::Digit3, "3"),
-            ];
+            // tela 83: as teclas da velocidade vem dos atalhos em vigor
+            let vel = crate::atalhos::teclas("velocidade");
+            let speeds: Vec<_> = [(1, "1×"), (2, "2×"), (4, "4×")]
+                .into_iter()
+                .zip(vel)
+                .map(|((s, n), k)| (s, n, k, crate::atalhos::nome_estatico(k)))
+                .collect();
             if g.compact || g.phone {
                 // FU3 (tela 55b): no compacto e no celular as velocidades e o
                 // "Pular" ficam no menu "⋯"; as teclas S, 1, 2 e 3 seguem
@@ -1086,7 +1088,9 @@ fn mais(p: P, g: &Game, f: &Fonts) {
         .with_children(|p| {
             txt(p, &f.bold, 12.0, ui::MUTED(), tr!("VELOCIDADE"));
             p.spawn(row(6)).with_children(|p| {
-                for (s, name, h) in [(1, "1×", "1"), (2, "2×", "2"), (4, "4×", "3")] {
+                let vel = crate::atalhos::teclas("velocidade");
+                for ((s, name), k) in [(1, "1×"), (2, "2×"), (4, "4×")].into_iter().zip(vel) {
+                    let h = crate::atalhos::nome_estatico(k);
                     let kind = if g.live.speed == s {
                         Kind::ChipOn
                     } else {
@@ -1154,14 +1158,12 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
     })
     .with_children(|p| {
         txt(p, &f.bold, 11.0, ui::MUTED(), tr!("POSTURA:"));
-        let keys = [
-            KeyCode::KeyQ,
-            KeyCode::KeyW,
-            KeyCode::KeyE,
-            KeyCode::KeyR,
-            KeyCode::KeyY,
-        ];
-        let hints = ["Q", "W", "E", "R", "Y"];
+        // tela 83: as teclas da postura vem dos atalhos em vigor
+        let keys = crate::atalhos::teclas("postura");
+        let hints: Vec<&str> = keys
+            .iter()
+            .map(|k| crate::atalhos::nome_estatico(*k))
+            .collect();
         for (i, (posture, dto, name)) in postures().iter().enumerate() {
             let kind = if team.posture == *dto {
                 Kind::ChipOn
@@ -1223,11 +1225,12 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
                 Kind::Secondary,
                 &t,
                 Action::OpenSubs,
-                Some((KeyCode::KeyT, "T")),
+                Some(crate::atalhos::par("substituir")),
             );
         } else {
             let why = crate::ao_vivo::motivo_sem_troca(team).unwrap_or_default();
-            ui::button_off(p, f, Kind::Secondary, &t, Some("T"), &why, "");
+            let t_key = crate::atalhos::par("substituir").1;
+            ui::button_off(p, f, Kind::Secondary, &t, Some(t_key), &why, "");
         }
     });
 }
@@ -1481,7 +1484,7 @@ fn halftime(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
                     let s = &team.substitutions;
                     p.spawn(row(10)).with_children(|p| {
                         label(p, f, trf!("Substituições ({}/{})", s.used, s.max));
-                        let t = Some((KeyCode::KeyT, "T"));
+                        let t = Some(crate::atalhos::par("substituir"));
                         button(
                             p,
                             f,

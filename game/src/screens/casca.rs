@@ -111,7 +111,7 @@ struct NavItem {
     name: &'static str,
     screen: Screen,
     key: KeyCode,
-    hint: &'static str,
+    hint: String,
     count: usize,
 }
 
@@ -122,26 +122,25 @@ fn nav_groups(c: &Career) -> Vec<(&'static str, Vec<NavItem>)> {
     let has_club = c.my_club().is_some();
     // C11: o mesmo numero do Inicio e da aba "Pendentes" da Caixa
     let pending = c.pending_count();
-    let it = |icon, name, screen, key, hint, count| NavItem {
+    // tela 83: a tecla de cada tela vem dos atalhos em vigor
+    let it = |icon, name, screen, id: &str, count| NavItem {
         icon,
         name,
         screen,
-        key,
-        hint,
+        key: crate::atalhos::tecla(id),
+        hint: crate::atalhos::rotulo(id),
         count,
     };
-    use KeyCode as K;
     let mut main = vec![if has_club {
-        it("inicio", tr!("Início"), Screen::Hub, K::KeyH, "H", 0)
+        it("inicio", tr!("Início"), Screen::Hub, "inicio", 0)
     } else {
-        it("inicio", tr!("Propostas"), Screen::Offers, K::KeyH, "H", 0)
+        it("inicio", tr!("Propostas"), Screen::Offers, "inicio", 0)
     }];
     main.push(it(
         "caixa",
         tr!("Caixa de entrada"),
         Screen::Inbox,
-        K::KeyI,
-        "I",
+        "caixa",
         pending,
     ));
     let mut out = Vec::new();
@@ -150,54 +149,36 @@ fn nav_groups(c: &Career) -> Vec<(&'static str, Vec<NavItem>)> {
             "calendario",
             tr!("Calendário"),
             Screen::Calendar,
-            K::KeyC,
-            "C",
+            "calendario",
             0,
         ));
         out.push((tr!("PRINCIPAL"), main));
         out.push((
             tr!("TIME"),
             vec![
-                it("elenco", tr!("Elenco"), Screen::Squad, K::KeyE, "E", 0),
-                it("tatica", tr!("Tática"), Screen::Tactics, K::KeyA, "A", 0),
-                it(
-                    "partidas",
-                    tr!("Partidas"),
-                    Screen::Matches,
-                    K::KeyP,
-                    "P",
-                    0,
-                ),
+                it("elenco", tr!("Elenco"), Screen::Squad, "elenco", 0),
+                it("tatica", tr!("Tática"), Screen::Tactics, "tatica", 0),
+                it("partidas", tr!("Partidas"), Screen::Matches, "partidas", 0),
                 it(
                     "treinos",
                     tr!("Treinos & Base"),
                     Screen::Training,
-                    K::KeyR,
-                    "R",
+                    "treinos",
                     0,
                 ),
-                it(
-                    "financas",
-                    tr!("Finanças"),
-                    Screen::Finance,
-                    K::KeyF,
-                    "F",
-                    0,
-                ),
+                it("financas", tr!("Finanças"), Screen::Finance, "financas", 0),
                 it(
                     "meu-clube",
                     tr!("Meu clube"),
                     Screen::MeuClube,
-                    K::KeyM,
-                    "M",
+                    "meu_clube",
                     0,
                 ),
                 it(
                     "contratacoes",
                     tr!("Contratações"),
                     Screen::Contratacoes,
-                    K::KeyJ,
-                    "J",
+                    "contratacoes",
                     mercado::decisoes(c),
                 ),
             ],
@@ -205,24 +186,16 @@ fn nav_groups(c: &Career) -> Vec<(&'static str, Vec<NavItem>)> {
         out.push((
             tr!("MUNDO"),
             vec![
-                it("clubes", tr!("Clubes"), Screen::Clubs, K::KeyB, "B", 0),
-                it("feed", tr!("Feed"), Screen::Feed, K::KeyN, "N", 0),
+                it("clubes", tr!("Clubes"), Screen::Clubs, "clubes", 0),
+                it("feed", tr!("Feed"), Screen::Feed, "feed", 0),
                 it(
                     "competicoes",
                     tr!("Competições"),
                     Screen::Table,
-                    K::KeyT,
-                    "T",
+                    "competicoes",
                     0,
                 ),
-                it(
-                    "tecnicos",
-                    tr!("Técnicos"),
-                    Screen::Coaches,
-                    K::KeyO,
-                    "O",
-                    0,
-                ),
+                it("tecnicos", tr!("Técnicos"), Screen::Coaches, "tecnicos", 0),
             ],
         ));
     } else {
@@ -233,8 +206,7 @@ fn nav_groups(c: &Career) -> Vec<(&'static str, Vec<NavItem>)> {
                 "tecnicos",
                 tr!("Técnicos"),
                 Screen::Coaches,
-                K::KeyO,
-                "O",
+                "tecnicos",
                 0,
             )],
         ));
@@ -242,20 +214,19 @@ fn nav_groups(c: &Career) -> Vec<(&'static str, Vec<NavItem>)> {
     out.push((
         tr!("GESTÃO"),
         vec![
-            it("selecao", tr!("Seleção"), Screen::National, K::KeyL, "L", 0),
-            it("carreira", tr!("Carreira"), Screen::Career, K::KeyK, "K", 0),
+            it("selecao", tr!("Seleção"), Screen::National, "selecao", 0),
+            it("carreira", tr!("Carreira"), Screen::Career, "carreira", 0),
         ],
     ));
     out.push((
         tr!("SISTEMA"),
         vec![
-            it("saves", tr!("Saves"), Screen::Saves, K::KeyV, "V", 0),
+            it("saves", tr!("Saves"), Screen::Saves, "saves", 0),
             it(
                 "configuracoes",
                 tr!("Configurações"),
                 Screen::Settings,
-                K::KeyG,
-                "G",
+                "config",
                 0,
             ),
         ],
@@ -417,7 +388,7 @@ fn nav(p: P, g: &Game, f: &Fonts, it: &NavItem) {
         if it.count > 0 {
             amber_badge(p, f, it.count);
         }
-        txt(p, &f.bold, 11.0, ui::MUTED(), it.hint);
+        txt(p, &f.bold, 11.0, ui::MUTED(), it.hint.clone());
     });
 }
 
@@ -536,7 +507,7 @@ fn save_and_quit(p: P, f: &Fonts, icons_only: bool) {
             hover: ui::ELEVATED(),
         },
         bevy::picking::hover::Hovered::default(),
-        ui::Hotkey(KeyCode::F5),
+        ui::Hotkey(crate::atalhos::tecla("salvar")),
         Action::Save,
     ));
     save.with_children(|p| {
@@ -545,7 +516,7 @@ fn save_and_quit(p: P, f: &Fonts, icons_only: bool) {
             return;
         }
         txt(p, &f.bold, 13.0, ui::MUTED(), tr!("Salvar"));
-        ui::kbd(p, f, "F5");
+        ui::kbd(p, f, &crate::atalhos::rotulo("salvar"));
     });
     // Ctrl+Q sai pelo `hotkeys` (o `Hotkey` nao leva modificador)
     p.spawn((
@@ -1007,11 +978,13 @@ fn topbar(p: P, g: &Game, f: &Fonts) {
 fn primary_actions(p: P, g: &Game, f: &Fonts, c: &Career, with_day: bool) {
     let blocking = c.blocking().len();
     let space = Some((KeyCode::Space, tr!("Espaço")));
+    // tela 83: a tecla do "+1 dia" vem dos atalhos em vigor
+    let dia = crate::atalhos::rotulo("dia");
     // C7: o "+1 dia" fica a vista, desabilitado com o motivo, quando o
     // dia nao pode virar (pre-jogo, jogo do dia, fim da temporada)
     let day_off = |p: P, why: &str| {
         if with_day {
-            ui::button_off(p, f, Kind::Secondary, tr!("+1 dia"), Some("D"), why, "");
+            ui::button_off(p, f, Kind::Secondary, tr!("+1 dia"), Some(&dia), why, "");
         }
     };
     if blocking > 0 && g.screen != Screen::Inbox {
@@ -1055,7 +1028,7 @@ fn primary_actions(p: P, g: &Game, f: &Fonts, c: &Career, with_day: bool) {
     } else if !c.must_choose_offer() && c.offers().free_clubs.is_empty() {
         // modo livre: a escolha so vale no dia zero, entao nada de avancar antes
         if with_day {
-            let d = Some((KeyCode::KeyD, "D"));
+            let d = Some((crate::atalhos::tecla("dia"), dia.as_str()));
             button(p, f, Kind::Secondary, tr!("+1 dia"), Action::StepDay, d);
         }
         let a = Action::ToggleAdvance;
@@ -1150,48 +1123,35 @@ pub(super) fn help_overlay(p: P, f: &Fonts) {
                 let esc = Some((KeyCode::Escape, tr!("Esc")));
                 button(p, f, Kind::Ghost, tr!("Fechar"), Action::Dismiss, esc);
             });
-            let telas: [(&str, &str); 18] = [
-                ("H", tr!("Início")),
-                ("I", tr!("Caixa de entrada")),
-                ("C", tr!("Calendário")),
-                ("E", tr!("Elenco")),
-                ("A", tr!("Tática")),
-                ("P", tr!("Partidas")),
-                ("R", tr!("Treinos & Base")),
-                ("F", tr!("Finanças")),
-                ("M", tr!("Meu clube")),
-                ("J", tr!("Contratações")),
-                ("B", tr!("Clubes")),
-                ("N", tr!("Feed")),
-                ("T", tr!("Competições")),
-                ("O", tr!("Técnicos")),
-                ("L", tr!("Seleção")),
-                ("K", tr!("Carreira")),
-                ("V", tr!("Saves")),
-                ("G", tr!("Configurações")),
-            ];
+            // tela 83: as teclas em vigor (as trocadas pelo jogador)
+            use crate::atalhos::{DEFS, Grupo, nome, rotulo};
+            let telas: Vec<(String, &str)> = DEFS
+                .iter()
+                .filter(|d| d.grupo == Grupo::Telas)
+                .map(|d| (rotulo(d.id), nome(d.id)))
+                .collect();
             let acoes = [
                 (
-                    tr!("Espaço"),
+                    tr!("Espaço").to_owned(),
                     tr!("botão principal (Avançar, Apito, Continuar)"),
                 ),
-                ("D", tr!("+1 dia")),
-                ("F5", tr!("salvar")),
-                ("Ctrl+K", tr!("buscar qualquer nome")),
-                (tr!("Esc"), tr!("voltar ou fechar")),
-                ("C", tr!("comparar, na ficha do jogador")),
-                ("Ctrl+Q", tr!("sair ao título")),
+                (rotulo("dia"), tr!("+1 dia")),
+                (rotulo("salvar"), tr!("salvar")),
+                (rotulo("buscar"), tr!("buscar qualquer nome")),
+                (tr!("Esc").to_owned(), tr!("voltar ou fechar")),
+                ("C".to_owned(), tr!("comparar, na ficha do jogador")),
+                ("Ctrl+Q".to_owned(), tr!("sair ao título")),
             ];
             let ao_vivo = [
-                ("Q W E R Y", tr!("postura")),
-                (tr!("Espaço"), tr!("pausar")),
-                ("1 2 3", tr!("velocidade")),
-                ("T", tr!("substituir")),
-                ("F", tr!("outras formações")),
-                ("S", tr!("pular para o fim")),
-                ("Tab", tr!("fila de avisos")),
+                (rotulo("postura"), tr!("postura")),
+                (tr!("Espaço").to_owned(), tr!("pausar")),
+                (rotulo("velocidade"), tr!("velocidade")),
+                (rotulo("substituir"), tr!("substituir")),
+                ("F".to_owned(), tr!("outras formações")),
+                ("S".to_owned(), tr!("pular para o fim")),
+                ("Tab".to_owned(), tr!("fila de avisos")),
             ];
-            let column = |p: P, title: Option<&str>, items: &[(&str, &str)]| {
+            let column = |p: P, title: Option<&str>, items: &[(String, &str)]| {
                 p.spawn(Node {
                     min_width: px(220),
                     flex_grow: 1.0,

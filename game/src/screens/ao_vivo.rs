@@ -110,7 +110,7 @@ pub fn strip(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
         if let Some((out, inn)) = a.swap
             && can
         {
-            let t = Some((KeyCode::KeyT, "T"));
+            let t = Some(crate::atalhos::par("substituir"));
             match inn {
                 // sugestao do auxiliar: "Trocar" ja poe na fila; "Ver opcoes" abre a gaveta
                 Some(inn) => {
@@ -423,7 +423,7 @@ pub fn injury_modal(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeam
                 let esc = Some((KeyCode::Escape, tr!("Esc")));
                 let t = tr!("Decidir depois (fica com 10)");
                 button(p, f, Kind::Ghost, t, ao(Edit::InjuryLater(hurt)), esc);
-                let t2 = Some((KeyCode::KeyT, "T"));
+                let t2 = Some(crate::atalhos::par("substituir"));
                 button(
                     p,
                     f,
@@ -968,7 +968,7 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
             p.spawn(spaced(8)).with_children(|p| {
                 let t = tr!("Vai para a fila: entra na próxima bola parada");
                 txt(p, &f.regular, 12.0, ui::MUTED(), t);
-                let tk = Some((KeyCode::KeyT, "T"));
+                let tk = Some(crate::atalhos::par("substituir"));
                 button(
                     p,
                     f,
@@ -1854,7 +1854,7 @@ fn sub_button(p: P, f: &Fonts, t: &LiveTeamDto, wide: bool) {
     let key = if wide {
         None
     } else {
-        Some((KeyCode::KeyT, "T"))
+        Some(crate::atalhos::par("substituir"))
     };
     let mut wrap = p.spawn(Node {
         flex_grow: if wide { 1.0 } else { 0.0 },
@@ -1869,7 +1869,7 @@ fn sub_button(p: P, f: &Fonts, t: &LiveTeamDto, wide: bool) {
         }
     });
     if wide {
-        wrap.insert(ui::Hotkey(KeyCode::KeyT));
+        wrap.insert(ui::Hotkey(crate::atalhos::tecla("substituir")));
     }
 }
 
@@ -1911,15 +1911,9 @@ fn narrow_controls(p: P, g: &Game, f: &Fonts, t: &LiveTeamDto) {
             p.spawn(row(0))
                 .with_children(|p| ui::segmented(p, f, &items));
         }
-        for (k, (posture, ..)) in [
-            KeyCode::KeyQ,
-            KeyCode::KeyW,
-            KeyCode::KeyE,
-            KeyCode::KeyR,
-            KeyCode::KeyY,
-        ]
-        .into_iter()
-        .zip(super::postures())
+        for (k, (posture, ..)) in crate::atalhos::teclas("postura")
+            .into_iter()
+            .zip(super::postures())
         {
             p.spawn((Node::default(), ui::Hotkey(k), Action::Posture(posture)));
         }

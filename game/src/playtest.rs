@@ -35,7 +35,8 @@
 //! outras) e `mais` (o "⋯" do placar).
 //! `I:<semente>` cria a carreira e vai ao pre-jogo do 1o jogo de liga;
 //! `aba:<n>` abre a aba `n` do painel do ao vivo compacto e `tabela` a
-//! classificacao ao vivo inteira.
+//! classificacao ao vivo inteira; `G:atalhos` abre a tela 83,
+//! `atalho:<id>` aperta o "Trocar" do atalho e `tecla:<K>` a tecla nova.
 
 use crate::career::Shown;
 use bevy::prelude::*;
@@ -488,6 +489,8 @@ fn run(
             match arg {
                 "premios" => game.handle(Action::Up(crate::up::Up::AbrirPremios(None))),
                 "rankings" => game.handle(Action::Go(S::Rankings)),
+                // tela 83 (14B)
+                "atalhos" => game.handle(Action::Go(S::Atalhos)),
                 "campeonato" => game.handle(Action::Go(S::Table)),
                 "salaclube" => {
                     if let Some(id) = clube {
@@ -584,6 +587,17 @@ fn run(
                 game.handle(Action::Ao(crate::ao_vivo::Edit::Panel(n)));
             }
         }
+        // `atalho:<id>`: "Trocar" do atalho na tela 83; `tecla:<K>` aperta
+        // a tecla que a captura espera (14B)
+        "atalho" => {
+            if let Some(d) = crate::atalhos::def_de(arg) {
+                game.handle(Action::Atalho(crate::atalhos::Acao::Trocar(d.id)));
+            }
+        }
+        "tecla" => match key(arg) {
+            Some(k) => game.atalho_tecla(k),
+            None => warn!("playtest: tecla {arg} desconhecida"),
+        },
         // `tabela`: abre ou fecha a classificacao ao vivo inteira (14B)
         "tabela" => game.handle(Action::Ao(crate::ao_vivo::Edit::Tabela)),
         // `J`: joga a partida aberta minuto a minuto, sem esperar o relogio,

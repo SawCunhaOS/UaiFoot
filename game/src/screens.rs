@@ -14,6 +14,7 @@ use crate::ui::{self, Fonts, card, col, heading, label, row, strong, txt};
 use crate::{Action, Field, Game, Screen, Toast};
 
 mod ao_vivo;
+mod atalhos;
 mod avanco;
 mod browse;
 mod caixa;
@@ -179,6 +180,7 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         Screen::Coaches => shell(p, g, f, coaches),
         Screen::National => shell(p, g, f, national),
         Screen::Settings => shell(p, g, f, settings),
+        Screen::Atalhos => shell(p, g, f, atalhos::atalhos),
         Screen::PreMatch => shell(p, g, f, pre_match),
         Screen::SeasonEnd => shell(p, g, f, fim_temporada::season_end),
         Screen::Live => live(p, g, f),

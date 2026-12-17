@@ -189,14 +189,14 @@ pub fn data_dir() -> std::path::PathBuf {
 
 /// Os saves: a pasta [`data_dir`] no desktop, o IndexedDB no navegador.
 #[cfg(not(target_arch = "wasm32"))]
-fn store() -> &'static dyn Storage {
+pub(crate) fn store() -> &'static dyn Storage {
     static STORE: std::sync::LazyLock<FileStorage> =
         std::sync::LazyLock::new(|| FileStorage::new(data_dir()));
     &*STORE
 }
 
 #[cfg(target_arch = "wasm32")]
-fn store() -> &'static dyn Storage {
+pub(crate) fn store() -> &'static dyn Storage {
     &crate::web::IdbStorage
 }
 
