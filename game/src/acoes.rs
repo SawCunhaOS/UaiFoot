@@ -59,6 +59,7 @@ impl Game {
             feed: FeedFiltro::default(),
             club: None,
             club_division: Some(1),
+            saves_filtro: 0,
             escolha_pick: None,
             escolha_limite: ESCOLHA_PAGINA,
             club_country: None,
@@ -786,6 +787,7 @@ impl Game {
             | Action::DeleteSave(..)
             | Action::ExportSave(..)
             | Action::ImportSaves
+            | Action::SavesFiltro(..)
             | Action::OpenSavesFolder
             | Action::Continue
             | Action::Quit
@@ -1266,7 +1268,8 @@ impl Game {
                 Ok(None) => {}
                 Err(e) => self.fail(e),
             },
-            Action::Continue => match career::list_saves().first() {
+            Action::SavesFiltro(n) => self.saves_filtro = n,
+            Action::Continue => match career::continuar(&career::list_saves()) {
                 Some(s) => self.abrir_save(s.slot.clone()),
                 None => self.fail(trf!("Não deu para abrir o save: {}", tr!("nenhum save"))),
             },
@@ -1512,7 +1515,8 @@ impl Game {
             Action::ImportTactic => {
                 if let Some(r) = self.career.as_mut().map(Career::import_tactic) {
                     match r {
-                        Ok(name) => self.ok(trf!("Tática importada de {}; quem não está no elenco virou escolha automática.", name)),
+                        Ok(Some(name)) => self.ok(trf!("Tática importada de {}; quem não está no elenco virou escolha automática.", name)),
+                        Ok(None) => {}
                         Err(e) => self.fail(e),
                     }
                 }

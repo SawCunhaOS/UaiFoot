@@ -2,7 +2,7 @@
 title: "Story 17.5: Fechamento do marco 0.7 (Editor e Importador prontos para 1.0.0)"
 type: 'feature'
 created: '2026-12-01'
-status: 'ready-for-dev'
+status: 'done'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -52,6 +52,11 @@ context:
 - Given o marco `0.7` fechado, then o projeto está pronto para executar as Stories `15.5` (migração de saves) e `15.6` (fechamento e congelamento do `1.0.0`).
 
 ## Implementation Notes
+
+- O `app/` (React/Tauri, Playwright, `tauri-driver`) saiu em 16/12/2026; a UI é o `game/` (Bevy) e as jornadas e2e rodam sem janela, pelos botões da tela (`game/src/jornadas*.rs`).
+- Já coberto antes: botão "Editor de packs" (E) na tela de título; pack editado simula uma temporada inteira (`crates/engine/tests/edited_pack_season.rs`); patch e CSV pelo `data-builder` (`importa_valida_e_aplica_patch`, `patch_pelo_data_builder`); base do Brasfoot importada (com Cancelar e pasta só lida), editada e jogada até a 1a partida (`career::tests::brasfoot_importado_e_editado_vira_jogo`); as rotas com packs reais em testes `#[ignore]` (`importacao_real_pelos_botoes`).
+- Fechamento (frente FE, 17/12/2026): a jornada `jornadas::fe::editor_troca_escudo_exporta_e_vira_jogo`, sem `#[ignore]`, faz o fluxo Editor → Novo jogo inteiro pelos botões: abre o pack pela tela de título, troca e tira o escudo PNG (o arquivo que não é PNG e o diálogo cancelado não mudam nada), renomeia o clube, exporta, escolhe o pack exportado no assistente, começa a carreira e joga a 1a partida com o nome e o PNG novos no mundo.
+- Fora: a importação de *save* do Brasfoot (a 17.4 foi reescrita) e a auditoria `axe` (era do `app/`).
 
 ## Spec Change Log
 

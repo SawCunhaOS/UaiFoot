@@ -2,7 +2,7 @@
 title: "Story 16.2: Gerenciador de saves dedicado (Carregar, importar e exportar)"
 type: 'feature'
 created: '2026-12-01'
-status: 'ready-for-dev'
+status: 'done'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -53,6 +53,10 @@ context:
 - Given um arquivo `.uaifoot` importado do disco, when é válido, then passa pela validação completa e fica disponível na lista; when é corrompido ou incompatível, then é rejeitado sem alterar os saves existentes e exibe mensagem clara em português.
 
 ## Implementation Notes
+
+- O `app/` saiu em 16/12/2026; a tela é `game/src/screens/browse.rs::saves` (Bevy), com o mesmo arquivo no desktop (pasta) e na web (IndexedDB, `game/src/web.rs`).
+- Já feito antes (frentes O, FU2 e FU3): busca por técnico, clube ou pack; escudo, temporada, data, pack, versão do formato e marca de autosave em cada linha; Carregar, Exportar (diálogo nativo no desktop, download na web), Importar validando como entrada não confiável (`save_files_are_untrusted`) e renomeando na colisão (`free_slot`: `-2`, `-3`...); Excluir com diálogo de nome, clube e data (Esc cancela).
+- Fechamento (frente FE, 17/12/2026): filtro Todos / Manuais / Autosaves (`career::passa_filtro`); o save de outro formato aparece com a etiqueta "Outro formato" e o Carregar desabilitado com o motivo. Testes: `career::tests::filtro_dos_saves_separa_manuais_e_autosaves` e a jornada `jornadas::fe::saves_filtram_e_o_de_outro_formato_nao_abre` (pelos botões).
 
 ## Spec Change Log
 

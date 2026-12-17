@@ -195,12 +195,29 @@ fn brasfoot(p: P, g: &Game, f: &Fonts) {
                 }
             }
             None => {
-                let (kind, txt) = if st.bf_all {
-                    (Kind::ChipOn, tr!("Todos os países"))
+                // story 17.3: os países por código (vazio = todos) e as imagens
+                label(p, f, tr!("Países"));
+                let focado = g.wizard.focus == Some(crate::Field::BfPaises);
+                let paises = st.bf_paises();
+                let valor = if paises.is_empty() && !focado {
+                    tr!("todos")
                 } else {
-                    (Kind::Chip, tr!("Só o Brasil"))
+                    paises
                 };
-                button(p, f, kind, txt, Action::Ed(Ed::BfAll), None);
+                p.spawn(Node {
+                    width: px(120),
+                    ..default()
+                })
+                .with_children(|p| {
+                    let a = Action::Ed(Ed::BfPaisesFocus);
+                    super::input_box_act(p, f, valor, focado, a);
+                });
+                let (kind, txt) = if st.bf_sem_imagens {
+                    (Kind::Chip, tr!("Sem escudos e camisas"))
+                } else {
+                    (Kind::ChipOn, tr!("Com escudos e camisas"))
+                };
+                button(p, f, kind, txt, Action::Ed(Ed::BfImagens), None);
                 let imp = Action::Ed(Ed::BfImport);
                 let i = Some((KeyCode::KeyI, "I"));
                 button(p, f, Kind::Secondary, tr!("Importar do Brasfoot"), imp, i);
@@ -414,6 +431,7 @@ fn club_detail(p: P, g: &Game, f: &Fonts, ed: &PackEditor, id: &str) {
         );
     });
     name_box(p, g, f, &c.id, &c.nome);
+    imagens(p, f, ed, &c.id);
     let uf = c.estado.clone().unwrap_or("—".into());
     stepper(p, f, tr!("UF"), uf, |d| edit(Op::Uf(d)));
     for (primaria, rotulo, cor) in [
@@ -500,6 +518,71 @@ fn club_detail(p: P, g: &Game, f: &Fonts, ed: &PackEditor, id: &str) {
             let pos = natural(j).map_or("—".into(), pos_name);
             let t = format!("{} {}{jr}", pos, j.nome);
             super::browse::small_link(p, f, &t, Action::Ed(Ed::Pick(1, j.id.clone())));
+        }
+    });
+}
+
+/// Story 17.1: escudo, mini-escudo e camisas 1 a 3 do pack, cada um com a
+/// prévia, "Trocar…" (um PNG) e "Remover". Sem PNG, o jogo desenha o escudo
+/// e a camisa pelas cores.
+fn imagens(p: P, f: &Fonts, ed: &PackEditor, clube: &str) {
+    use uaifoot_engine::ImagemPack;
+    overline(p, f, tr!("Escudo e camisas (PNG)"));
+    let itens = [
+        (ImagemPack::Escudo, tr!("Escudo").to_owned()),
+        (ImagemPack::EscudoMini, tr!("Mini").to_owned()),
+        (ImagemPack::Camisa(1), trf!("Camisa {}", 1)),
+        (ImagemPack::Camisa(2), trf!("Camisa {}", 2)),
+        (ImagemPack::Camisa(3), trf!("Camisa {}", 3)),
+    ];
+    p.spawn(Node {
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(10),
+        ..row(14)
+    })
+    .with_children(|p| {
+        for (tipo, nome) in itens {
+            let png = ed.imagem(clube, tipo);
+            p.spawn(Node {
+                align_items: AlignItems::Center,
+                ..col(4)
+            })
+            .with_children(|p| {
+                let previa = png.and_then(|b| f.imagens.previa(&tipo.caminho(clube), b));
+                let caixa = Node {
+                    width: px(48),
+                    height: px(48),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                };
+                match previa {
+                    Some(img) => {
+                        p.spawn((caixa, ImageNode::new(img)));
+                    }
+                    // sem PNG: a vaga vazia, tracejada pela borda fina
+                    None => {
+                        p.spawn((
+                            Node {
+                                border: UiRect::all(px(1)),
+                                border_radius: BorderRadius::all(px(6)),
+                                ..caixa
+                            },
+                            BorderColor::all(ui::BORDER()),
+                        ))
+                        .with_children(|p| label(p, f, if png.is_some() { "…" } else { "—" }));
+                    }
+                }
+                label(p, f, &nome);
+                p.spawn(row(4)).with_children(|p| {
+                    let trocar = Action::Ed(Ed::Imagem(clube.to_owned(), tipo, true));
+                    button(p, f, Kind::Chip, tr!("Trocar…"), trocar, None);
+                    if png.is_some() {
+                        let tirar = Action::Ed(Ed::Imagem(clube.to_owned(), tipo, false));
+                        button(p, f, Kind::Chip, tr!("Remover"), tirar, None);
+                    }
+                });
+            });
         }
     });
 }

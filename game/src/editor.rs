@@ -2,7 +2,8 @@
 //! validação são do motor ([`PackEditor`]); aqui só se escolhe o que pedir.
 
 use uaifoot_engine::{
-    EntrySource, Familiarity, PackEdit, PackEditor, Position, StageDef, TraitId, Turnos, Uniforme,
+    EntrySource, Familiarity, ImagemPack, PackEdit, PackEditor, Position, StageDef, TraitId,
+    Turnos, Uniforme,
 };
 
 use crate::{Field, Game, Screen, career};
@@ -27,14 +28,18 @@ pub struct EditorState {
     pub renaming: Option<String>,
     /// Clube a acrescentar numa competição, índice na lista de clubes.
     pub cand: usize,
-    /// Story 17.3: pasta da base do Brasfoot (vazio = a padrão) e se traz
-    /// todos os países em vez de só o Brasil.
+    /// Story 17.3: pasta da base do Brasfoot (vazio = a padrão), os países
+    /// a trazer (códigos separados por vírgula, vazio = todos; `None` = o
+    /// padrão, [`BF_PAISES_PADRAO`]) e se o pack leva os escudos e camisas.
     pub bf_dir: String,
-    pub bf_all: bool,
+    pub bf_paises: Option<String>,
+    pub bf_sem_imagens: bool,
     /// A importação rodando: o resultado chega por aqui.
     pub bf_job: Option<BfJob>,
     /// E24: edições aceitas desde que o pack abriu ou foi exportado.
     pub changes: usize,
+    /// Story 17.1 (web): a imagem que o seletor de arquivos vai trocar.
+    pub png_alvo: Option<(String, ImagemPack)>,
 }
 
 /// Story 17.3: a importação do Brasfoot numa thread e quando começou.
@@ -45,6 +50,17 @@ pub struct BfJob {
     pub shown: u64,
     /// A etapa em andamento e o pedido de cancelar.
     pub prog: std::sync::Arc<career::ProgressoBrasfoot>,
+}
+
+/// Story 17.3: os países que a importação traz sem o jogador escolher: o
+/// pack do Brasil tem ~25 MB; o de todos, ~230 MB.
+pub const BF_PAISES_PADRAO: &str = "BRA";
+
+impl EditorState {
+    /// Os países a importar, como o campo os mostra.
+    pub fn bf_paises(&self) -> &str {
+        self.bf_paises.as_deref().unwrap_or(BF_PAISES_PADRAO)
+    }
 }
 
 /// A pasta padrão da base do Brasfoot: `~/Downloads/Brasfoot`.
@@ -81,12 +97,17 @@ pub enum Ed {
     Cand(i8),
     /// Grava o `.uaipack` com `pack_id` novo entre os instalados.
     Export,
-    /// Story 17.3: digitar a pasta do Brasfoot, trocar Brasil/todos, importar.
+    /// Story 17.3: digitar a pasta e os países do Brasfoot, com ou sem as
+    /// imagens, importar.
     BfFocus,
-    BfAll,
+    BfPaisesFocus,
+    BfImagens,
     BfImport,
     /// Para a importação em andamento (nada se instala).
     BfCancel,
+    /// Story 17.1: troca (`true`, pelo seletor de arquivo) ou tira o PNG do
+    /// clube.
+    Imagem(String, ImagemPack, bool),
 }
 
 impl Game {
@@ -101,10 +122,10 @@ impl Game {
             st.bf_dir = bf_default_dir();
         }
         let dir = std::path::PathBuf::from(st.bf_dir.trim());
-        let todos = st.bf_all;
+        let args = career::args_brasfoot(st.bf_paises(), !st.bf_sem_imagens);
         let prog = std::sync::Arc::new(career::ProgressoBrasfoot::default());
         let p = std::sync::Arc::clone(&prog);
-        let job = std::thread::spawn(move || career::import_brasfoot(&dir, todos, &p));
+        let job = std::thread::spawn(move || career::import_brasfoot(&dir, &args, &p));
         st.bf_job = Some(BfJob {
             job,
             start: web_time::Instant::now(),
@@ -150,6 +171,41 @@ impl Game {
                 self.ok(trf!("{} Já aparece no Novo jogo.", msg));
             }
             Err(e) => self.fail(trf!("Importação recusada: {}", e)),
+        }
+    }
+
+    /// Story 17.1: pede o PNG no diálogo nativo e o aplica.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn png_pedir(&mut self, clube: String, tipo: ImagemPack) {
+        match career::escolher_png() {
+            None => {}
+            Some(Ok(png)) => self.png_chegou(clube, tipo, png),
+            Some(Err(e)) => self.fail(e),
+        }
+    }
+
+    /// Story 17.1 (web): o seletor de arquivos; o PNG chega pelo
+    /// `web::take_picked` e vai ao [`Game::png_chegou`].
+    #[cfg(target_arch = "wasm32")]
+    fn png_pedir(&mut self, clube: String, tipo: ImagemPack) {
+        self.editor.png_alvo = Some((clube, tipo));
+        if let Err(e) = crate::web::pick(".png", false) {
+            self.fail(e);
+        }
+    }
+
+    /// Story 17.1: o PNG escolhido vai ao motor, que o valida (só PNG, até
+    /// 1 MB) antes de mudar o pack; a prévia muda no redesenho seguinte.
+    pub fn png_chegou(&mut self, clube: String, tipo: ImagemPack, png: Vec<u8>) {
+        let e = PackEdit::Imagem {
+            clube,
+            tipo,
+            png: Some(png),
+        };
+        if self.apply_edit(e).is_some() {
+            self.ok(tr!(
+                "Imagem trocada. Exporte o pack para valer nos jogos novos."
+            ));
         }
     }
 
@@ -268,7 +324,8 @@ impl Game {
                 }
                 self.wizard.focus = Some(Field::BfDir);
             }
-            Ed::BfAll => st.bf_all = !st.bf_all,
+            Ed::BfPaisesFocus => self.wizard.focus = Some(Field::BfPaises),
+            Ed::BfImagens => st.bf_sem_imagens = !st.bf_sem_imagens,
             Ed::BfImport => self.bf_start(),
             Ed::BfCancel => {
                 if let Some(job) = &st.bf_job {
@@ -278,6 +335,14 @@ impl Game {
                 }
             }
             Ed::Cand(d) => st.cand = st.cand.wrapping_add_signed(isize::from(d)),
+            Ed::Imagem(clube, tipo, true) => self.png_pedir(clube, tipo),
+            Ed::Imagem(clube, tipo, false) => {
+                self.apply_edit(PackEdit::Imagem {
+                    clube,
+                    tipo,
+                    png: None,
+                });
+            }
             Ed::NewClub => {
                 if let Some(id) = self.apply_edit(PackEdit::NovoClube {
                     nome: tr!("Novo clube").into(),

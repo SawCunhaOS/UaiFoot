@@ -252,6 +252,31 @@ pub struct SaveSlot {
     pub modified: u64,
 }
 
+impl SaveSlot {
+    /// Story 16.1/16.2: abre nesta versão do jogo. O formato tem de ser o
+    /// atual: até o release não há cadeia de migração (`PASSOS` vazio), e o
+    /// `.meta` sem formato (`0`) é de um save que nem decodificou.
+    pub fn compativel(&self) -> bool {
+        self.format == u64::from(uaifoot_engine::FORMAT_VERSION)
+    }
+}
+
+/// Story 16.1: o save que "Continuar" abre, o mais recente que abre nesta
+/// versão; um mais novo incompatível (ou estragado) é pulado.
+pub fn continuar(saves: &[SaveSlot]) -> Option<&SaveSlot> {
+    saves.iter().find(|s| s.compativel())
+}
+
+/// Story 16.2: o filtro da tela Saves. `0` todos, `1` só os gravados por
+/// "Salvar", `2` só os do autosave.
+pub fn passa_filtro(s: &SaveSlot, filtro: u8) -> bool {
+    match filtro {
+        1 => !s.auto,
+        2 => s.auto,
+        _ => true,
+    }
+}
+
 /// Os saves da pasta, do mais recente ao mais antigo.
 pub fn list_saves() -> Vec<SaveSlot> {
     let store = store();
@@ -651,8 +676,9 @@ mod tabelas_testes {
     }
 }
 
+/// Há save que "Continuar" abre (story 16.1: um incompatível não conta).
 pub fn has_save() -> bool {
-    !list_saves().is_empty()
+    continuar(&list_saves()).is_some()
 }
 
 /// Um nome de arquivo livre a partir de `base` (`-2`, `-3`... se ja existe).
@@ -854,6 +880,68 @@ fn escolher_para_importar() -> Option<Vec<std::path::PathBuf>> {
     )
 }
 
+/// Story 21.3: a tática escolhida no diálogo nativo, aberto em `troca/`
+/// (onde o Exportar grava), entre todas as que houver; `None` se cancelou.
+#[cfg(all(not(test), not(target_arch = "wasm32")))]
+fn escolher_tatica() -> Option<std::path::PathBuf> {
+    let _ = std::fs::create_dir_all(exchange_dir());
+    rfd::FileDialog::new()
+        .set_title(tr!("Importar tática"))
+        .set_directory(exchange_dir())
+        .add_filter("UaiFoot", &["json"])
+        .pick_file()
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+thread_local! {
+    /// Nos testes não há diálogo: a tática "escolhida" vem daqui.
+    pub static TATICA_ESCOLHIDA: std::cell::RefCell<Option<std::path::PathBuf>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+fn escolher_tatica() -> Option<std::path::PathBuf> {
+    TATICA_ESCOLHIDA.with(|t| t.borrow().clone())
+}
+
+/// Story 17.1: o PNG escolhido no diálogo nativo para o editor de packs;
+/// `None` se o jogador cancelou. O arquivo passa do teto do motor só no
+/// tamanho: a assinatura PNG quem confere é o editor.
+#[cfg(all(not(test), not(target_arch = "wasm32")))]
+pub fn escolher_png() -> Option<Res<Vec<u8>>> {
+    let path = rfd::FileDialog::new()
+        .set_title(tr!("Escolher imagem PNG"))
+        .add_filter("PNG", &["png"])
+        .pick_file()?;
+    Some(ler_png(&path))
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+thread_local! {
+    /// Nos testes não há diálogo: o PNG "escolhido" vem daqui (`None` =
+    /// cancelou). Por thread, como o `Ui` das jornadas.
+    pub static PNG_ESCOLHIDO: std::cell::RefCell<Option<std::path::PathBuf>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+pub fn escolher_png() -> Option<Res<Vec<u8>>> {
+    let path = PNG_ESCOLHIDO.with(|p| p.borrow().clone())?;
+    Some(ler_png(&path))
+}
+
+/// Lê o PNG do disco com o teto do editor (`MAX_IMAGEM_BYTES`), sem ler o
+/// arquivo grande demais.
+#[cfg(not(target_arch = "wasm32"))]
+fn ler_png(path: &std::path::Path) -> Res<Vec<u8>> {
+    let max = uaifoot_engine::MAX_IMAGEM_BYTES as u64;
+    let tamanho = std::fs::metadata(path).map_err(err)?.len();
+    if tamanho > max {
+        return Err(trf!("{}: imagem maior que 1 MB", path.display()));
+    }
+    std::fs::read(path).map_err(err)
+}
+
 /// Copia o save para onde o jogador escolher (diálogo nativo) sem mexer no
 /// original; diz para onde foi.
 #[cfg(not(target_arch = "wasm32"))]
@@ -997,7 +1085,7 @@ pub fn open_pack(name: &str) -> Res<uaifoot_engine::Pack> {
 }
 
 /// Nome do arquivo de um pack instalado, pelo `pack_id`.
-fn pack_file(id: &str) -> String {
+pub(crate) fn pack_file(id: &str) -> String {
     format!("{}.uaipack", slug(id).chars().take(60).collect::<String>())
 }
 
@@ -1165,17 +1253,38 @@ pub struct ProgressoBrasfoot {
     pub cancelar: std::sync::atomic::AtomicBool,
 }
 
+/// Story 17.3: as opções do `data-builder brasfoot` para os países
+/// escolhidos (códigos separados por vírgula; vazio = todos) e com ou sem os
+/// escudos e camisas PNG.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn args_brasfoot(paises: &str, imagens: bool) -> Vec<String> {
+    let codigos: Vec<String> = paises
+        .split(',')
+        .map(|c| c.trim().to_uppercase())
+        .filter(|c| !c.is_empty())
+        .collect();
+    let mut args = Vec::new();
+    if !codigos.is_empty() {
+        args.push("--countries".to_owned());
+        args.push(codigos.join(","));
+    }
+    if !imagens {
+        args.push("--no-assets".to_owned());
+    }
+    args
+}
+
 /// Story 17.3: converte a pasta do Brasfoot (so lida) num `.uaipack`, valida
-/// e instala; devolve o resumo para o aviso. `todos` = todos os paises, senao
-/// so o Brasil. Lento: roda fora da thread da tela, contando as etapas e
-/// atendendo o Cancelar em `prog`.
+/// e instala; devolve o resumo para o aviso. `args` sao as opcoes de
+/// [`args_brasfoot`]. Lento: roda fora da thread da tela, contando as etapas
+/// e atendendo o Cancelar em `prog`.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn import_brasfoot(
     dir: &std::path::Path,
-    todos: bool,
+    args: &[String],
     prog: &ProgressoBrasfoot,
 ) -> Res<String> {
-    import_brasfoot_com(&data_builder_exe(), dir, todos, prog).map(|(msg, _)| msg)
+    import_brasfoot_com(&data_builder_exe(), dir, args, prog).map(|(msg, _)| msg)
 }
 
 /// [`import_brasfoot`] com o `data-builder` dado; devolve tambem o nome do
@@ -1184,7 +1293,7 @@ pub fn import_brasfoot(
 fn import_brasfoot_com(
     exe: &std::path::Path,
     dir: &std::path::Path,
-    todos: bool,
+    args: &[String],
     prog: &ProgressoBrasfoot,
 ) -> Res<(String, String)> {
     use std::io::{BufRead, Read};
@@ -1209,10 +1318,8 @@ fn import_brasfoot_com(
         .arg("--input")
         .arg(&dir)
         .arg("--output")
-        .arg(&tmp);
-    if !todos {
-        cmd.args(["--countries", "BRA"]);
-    }
+        .arg(&tmp)
+        .args(args);
     cmd.stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| {
@@ -1911,19 +2018,28 @@ impl Career {
         Ok(name.to_owned())
     }
 
-    /// Aplica a tatica exportada mais recente; diz o nome do arquivo.
-    pub fn import_tactic(&mut self) -> Res<String> {
-        let store = tactic_store();
-        let (name, _) = store
-            .list()
-            .into_iter()
-            .filter(|(n, _)| n.ends_with(TACTIC_EXT))
-            .max_by(|a, b| (a.1, &a.0).cmp(&(b.1, &b.0)))
-            .ok_or_else(|| trf!("Nenhum arquivo {} para importar.", TACTIC_EXT))?;
-        let max = uaifoot_engine::MAX_TATICA_BYTES as u64;
-        let bytes = store.read(&name, max).map_err(err)?;
+    /// Story 21.3: aplica a tatica do arquivo que o jogador escolher no
+    /// dialogo nativo (aberto em `troca/`, onde o Exportar grava); diz o nome
+    /// do arquivo, ou `None` se cancelou. O motor recusa o arquivo grande ou
+    /// malformado sem mudar a tatica.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn import_tactic(&mut self) -> Res<Option<String>> {
+        use std::io::Read;
+        let Some(path) = escolher_tatica() else {
+            return Ok(None);
+        };
+        // le no maximo um byte alem do teto: o motor recusa pelo tamanho
+        let max = uaifoot_engine::MAX_TATICA_BYTES as u64 + 1;
+        let mut bytes = Vec::new();
+        std::fs::File::open(&path)
+            .and_then(|f| f.take(max).read_to_end(&mut bytes))
+            .map_err(err)?;
         uaifoot_engine::importar_tatica(&mut self.session, &bytes).map_err(err)?;
-        Ok(name)
+        let name = path.file_name().map_or_else(
+            || path.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        Ok(Some(name))
     }
 
     pub fn command(&mut self, cmd: UserCommandDto) -> Res<()> {
@@ -2811,6 +2927,63 @@ pub(crate) fn semente_da_disputa() -> Option<u64> {
 mod tests {
     use super::*;
 
+    fn slot(nome: &str, format: u32, auto: bool) -> SaveSlot {
+        SaveSlot {
+            slot: nome.into(),
+            format: u64::from(format),
+            auto,
+            ..SaveSlot::default()
+        }
+    }
+
+    /// Story 16.1: Continuar abre o mais recente que abre nesta versão; um
+    /// mais novo de outro formato (ou estragado, formato 0) é pulado.
+    #[test]
+    fn continuar_pula_o_save_incompativel() {
+        let atual = uaifoot_engine::FORMAT_VERSION;
+        let lista = [
+            slot("novo-estragado", 0, false),
+            slot("de-outra-versao", atual - 1, true),
+            slot("bom", atual, false),
+            slot("bom-antigo", atual, false),
+        ];
+        assert_eq!(continuar(&lista).map(|s| s.slot.as_str()), Some("bom"));
+        assert!(continuar(&lista[..2]).is_none());
+        assert!(continuar(&[]).is_none());
+    }
+
+    /// Story 17.3: os países digitados (com espaço, minúscula, vírgula
+    /// sobrando) e o "sem imagens" viram as opções do `data-builder`.
+    #[test]
+    fn opcoes_do_importador_do_brasfoot() {
+        assert_eq!(args_brasfoot("BRA", true), ["--countries", "BRA"]);
+        assert_eq!(
+            args_brasfoot(" bra, arg,,", false),
+            ["--countries", "BRA,ARG", "--no-assets"]
+        );
+        assert!(
+            args_brasfoot("", true).is_empty(),
+            "vazio = todos os países"
+        );
+    }
+
+    /// Story 16.2: o filtro da tela Saves separa manuais e autosaves.
+    #[test]
+    fn filtro_dos_saves_separa_manuais_e_autosaves() {
+        let atual = uaifoot_engine::FORMAT_VERSION;
+        let lista = [slot("a", atual, false), slot("b", atual, true)];
+        let nomes = |f: u8| -> Vec<&str> {
+            lista
+                .iter()
+                .filter(|s| passa_filtro(s, f))
+                .map(|s| s.slot.as_str())
+                .collect()
+        };
+        assert_eq!(nomes(0), ["a", "b"]);
+        assert_eq!(nomes(1), ["a"]);
+        assert_eq!(nomes(2), ["b"]);
+    }
+
     #[test]
     fn preferencias_leem_o_que_gravam_e_ignoram_lixo() {
         let p =
@@ -3028,7 +3201,7 @@ mod side_tests {
                     import_brasfoot_com(
                         &exe,
                         std::path::Path::new(&base),
-                        todos,
+                        &args_brasfoot(if todos { "" } else { "BRA" }, true),
                         &ProgressoBrasfoot::default(),
                     )
                 })?;
@@ -3041,7 +3214,12 @@ mod side_tests {
         };
         // rota 1: "Importar do Brasfoot" com o .uaipack
         let (_, nome) = etapa("importar do Brasfoot (.uaipack)", || {
-            import_brasfoot_com(&exe, &pack, false, &ProgressoBrasfoot::default())
+            import_brasfoot_com(
+                &exe,
+                &pack,
+                &args_brasfoot("BRA", true),
+                &ProgressoBrasfoot::default(),
+            )
         })?;
         // rota 2: "Importar .uaipack" (Saves), lendo de troca/
         std::fs::create_dir_all(exchange_dir()).map_err(err)?;
@@ -3111,9 +3289,14 @@ mod side_tests {
         let base =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/brasfoot-mini");
         let exe = std::path::Path::new("/nao/existe/data-builder");
-        let e = import_brasfoot_com(exe, &base, false, &ProgressoBrasfoot::default())
-            .err()
-            .unwrap_or_default();
+        let e = import_brasfoot_com(
+            exe,
+            &base,
+            &args_brasfoot("BRA", true),
+            &ProgressoBrasfoot::default(),
+        )
+        .err()
+        .unwrap_or_default();
         assert!(e.contains("Não achei o importador do Brasfoot"), "{e}");
     }
 
@@ -3153,7 +3336,7 @@ mod side_tests {
 
         // pasta errada: recusa antes de rodar
         assert!(
-            matches!(import_brasfoot_com(&exe, root, false, &ProgressoBrasfoot::default()), Err(e) if e.contains("não parece a base do Brasfoot"))
+            matches!(import_brasfoot_com(&exe, root, &args_brasfoot("BRA", true), &ProgressoBrasfoot::default()), Err(e) if e.contains("não parece a base do Brasfoot"))
         );
         // a pasta de cima (o campo vem com ~/Downloads/Brasfoot) acha a base
         // na subpasta; aspas e `~/` de um caminho colado saem
@@ -3171,14 +3354,22 @@ mod side_tests {
             .store(true, std::sync::atomic::Ordering::Relaxed);
         let packs = installed_packs().len();
         assert!(
-            matches!(import_brasfoot_com(&exe, &base, false, &parar), Err(e) if e == "cancelada")
+            matches!(import_brasfoot_com(&exe, &base, &args_brasfoot("BRA", true), &parar), Err(e) if e == "cancelada")
         );
         assert_eq!(installed_packs().len(), packs);
         let prog = ProgressoBrasfoot::default();
-        let (msg, nome) = import_brasfoot_com(&exe, &base, false, &prog)?;
+        let (msg, nome) = import_brasfoot_com(&exe, &base, &args_brasfoot("BRA", true), &prog)?;
         assert_eq!(prog.etapa.load(std::sync::atomic::Ordering::Relaxed), 2);
         assert!(msg.contains("5 arquivo(s) ignorado(s)"), "{msg}");
         assert!(installed_packs().contains(&nome));
+        // story 17.3: os países escolhidos e sem as imagens (San Marino
+        // tem 2 clubes na base; o Brasil, 8)
+        let (_, smr) = import_brasfoot_com(&exe, &base, &args_brasfoot("smr", false), &prog)?;
+        let arquivos = uaifoot_engine::unpack_pack(&read_pack(&smr)?).map_err(err)?;
+        let clubes = arquivos.keys().filter(|k| k.starts_with("clubes/")).count();
+        assert_eq!(clubes, 2, "{:?}", arquivos.keys().collect::<Vec<_>>());
+        assert!(!arquivos.keys().any(|k| k.starts_with("assets/")));
+        let _ = std::fs::remove_file(data_dir().join(&smr));
         // a base e so lida
         let depois = std::fs::read_dir(base.join("teams")).map_err(err)?.count();
         assert_eq!(antes, depois);
@@ -3186,7 +3377,13 @@ mod side_tests {
         let solto = data_dir().join("solto.uaipack");
         std::fs::write(&solto, read_pack(&nome)?).map_err(err)?;
         assert_eq!(
-            import_brasfoot_com(&exe, &solto, false, &ProgressoBrasfoot::default())?.1,
+            import_brasfoot_com(
+                &exe,
+                &solto,
+                &args_brasfoot("BRA", true),
+                &ProgressoBrasfoot::default()
+            )?
+            .1,
             nome
         );
 
@@ -3456,9 +3653,26 @@ mod side_tests {
         }
         let caminho = c.export_tactic()?;
         assert!(caminho.ends_with(TACTIC_EXT), "{caminho}");
-        let nome = c.import_tactic()?;
+        // story 21.3: com várias táticas na pasta, vale a escolhida, não a
+        // mais recente; a malformada é recusada sem mudar a escalação, e
+        // cancelar não muda nada
+        let estragada = exchange_dir().join(format!("estragada{TACTIC_EXT}"));
+        std::fs::write(&estragada, b"{\"versao\": 1}").map_err(err)?;
+        let escolhe = |p: Option<&str>| {
+            TATICA_ESCOLHIDA.with(|t| *t.borrow_mut() = p.map(std::path::PathBuf::from));
+        };
+        let antes = c.session.content_hash().map_err(err)?;
+        escolhe(estragada.to_str());
+        assert!(c.import_tactic().is_err());
+        assert_eq!(c.session.content_hash().map_err(err)?, antes);
+        escolhe(None);
+        assert_eq!(c.import_tactic()?, None);
+        escolhe(Some(&caminho));
+        let nome = c.import_tactic()?.ok_or("cancelou")?;
         assert!(caminho.ends_with(&nome), "{caminho} x {nome}");
+        escolhe(None);
         let _ = std::fs::remove_file(caminho);
+        let _ = std::fs::remove_file(estragada);
         Ok(())
     }
 

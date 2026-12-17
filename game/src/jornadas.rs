@@ -1322,7 +1322,9 @@ fn importacao_real_pelos_botoes() {
     let mut ui = Ui::new();
     click!(ui, Action::Ed(Ed::Start));
     ui.g.editor.bf_dir = alvo;
-    ui.g.editor.bf_all = std::env::var_os("UAIFOOT_BASE_TODOS").is_some();
+    if std::env::var_os("UAIFOOT_BASE_TODOS").is_some() {
+        ui.g.editor.bf_paises = Some(String::new());
+    }
     click!(ui, Action::Ed(Ed::BfImport));
     while ui.g.editor.bf_job.is_some() {
         std::thread::sleep(Duration::from_millis(50));
@@ -2669,3 +2671,8 @@ fn expulso_titular_vai_para_a_vaga_vazia_e_a_partida_segue_assim() {
 
 #[path = "jornadas_14b.rs"]
 mod b14;
+
+// ---------------------------------------------------------------- frente FE
+
+#[path = "jornadas_fe.rs"]
+mod fe;

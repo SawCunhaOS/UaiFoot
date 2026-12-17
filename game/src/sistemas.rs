@@ -63,6 +63,10 @@ pub(super) fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMu
             Field::EdName => &mut g.editor.text,
             Field::Bio => &mut w.bio,
             Field::BfDir => &mut g.editor.bf_dir,
+            Field::BfPaises => g
+                .editor
+                .bf_paises
+                .get_or_insert_with(|| editor::BF_PAISES_PADRAO.to_owned()),
             Field::Search => continue,
         };
         match &ev.logical_key {
@@ -86,6 +90,11 @@ pub(super) fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMu
                     Field::EdName => text.chars().count() < 40,
                     Field::Bio => text.chars().count() < 140,
                     Field::BfDir => text.chars().count() < 200,
+                    // códigos de 3 letras e vírgulas; o resto o importador recusa
+                    Field::BfPaises => {
+                        text.chars().count() < 120
+                            && c.chars().all(|x| x.is_ascii_alphabetic() || x == ',')
+                    }
                     Field::Seed => c.chars().all(|x| x.is_ascii_digit()) && text.len() < 18,
                     Field::Search => false,
                 };
@@ -96,7 +105,12 @@ pub(super) fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMu
             Key::Space
                 if matches!(
                     field,
-                    Field::Name | Field::Filter | Field::EdName | Field::Bio | Field::BfDir
+                    Field::Name
+                        | Field::Filter
+                        | Field::EdName
+                        | Field::Bio
+                        | Field::BfDir
+                        | Field::BfPaises
                 ) =>
             {
                 text.push(' ');
@@ -1020,7 +1034,16 @@ pub(super) fn host_plugin(app: &mut App) {
             game.has_save = career::has_save();
             game.dirty = true;
         }
-        let (taticas, files) = career::separar_taticas(web::take_picked());
+        let (pngs, picked): (Vec<_>, Vec<_>) = web::take_picked()
+            .into_iter()
+            .partition(|(n, _)| n.to_lowercase().ends_with(".png"));
+        // story 17.1: o PNG vai à imagem que o editor pediu
+        for (_, png) in pngs {
+            if let Some((clube, tipo)) = game.editor.png_alvo.take() {
+                game.png_chegou(clube, tipo, png);
+            }
+        }
+        let (taticas, files) = career::separar_taticas(picked);
         if !taticas.is_empty() {
             game.importar_taticas(taticas);
         }

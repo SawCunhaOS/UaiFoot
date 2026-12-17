@@ -81,8 +81,8 @@ Prioridade: **P1** bloqueia uma jornada do PRD, **P2** falta em relação ao pro
 
 | Pri | Item | Ref. |
 |---|---|---|
-| P2 | **(auditoria)** Cartão Continuar com clube, escudo, técnico, temporada e data | story 16.1 |
-| P2 | **(auditoria)** Saves: busca e filtro, escudo, versão do formato e marca de autosave | story 16.2 |
+| ~~P2~~ | ~~**(auditoria)** Cartão Continuar com clube, escudo, técnico, temporada e data~~ (feito; frente FE: o `pack_id`, o save de outro formato pulado e o Continuar desabilitado com o motivo sem save) | story 16.1 |
+| ~~P2~~ | ~~**(auditoria)** Saves: busca e filtro, escudo, versão do formato e marca de autosave~~ (feito; frente FE: filtro Todos/Manuais/Autosaves e o save de outro formato sem Carregar) | story 16.2 |
 
 ### Feed de notícias
 
@@ -114,7 +114,7 @@ Prioridade: **P1** bloqueia uma jornada do PRD, **P2** falta em relação ao pro
 | ~~P2~~ | ~~**(auditoria)** Competições: resumo do regulamento, última rodada, cartões de campeão e vice, aba Estaduais com as 27 UFs~~ (feito na FU3: cartão "Sobre" na ficha e aba Estaduais) | stories 8.2 e 8.3 |
 | ~~P2~~ | ~~**(auditoria)** Amistosos: escolher data, mando e adversário~~ (feito na FU3, tela 10b) | story 10.6 |
 | ~~P3~~ | ~~Competições de que o clube não participa, a partir do seletor~~ (feito na FU3, tela 16c: por país) | protótipo, story 8.2 |
-| P3 | **(auditoria)** Mostrar os escudos e camisas PNG do pack (o `uaifoot-pack` já os expõe; a UI só desenha o escudo pelas cores) | story 17.1 |
+| ~~P3~~ | ~~**(auditoria)** Mostrar os escudos e camisas PNG do pack (o `uaifoot-pack` já os expõe; a UI só desenha o escudo pelas cores)~~ (feito: a UI desenha os PNGs desde a fase 0d; frente FE: trocar e tirar escudo, mini-escudo e camisas no editor) | story 17.1 |
 | P3 | **(auditoria)** Comparar 3 jogadores (hoje 2) | story 21.1 |
 
 ### Configurações
@@ -311,7 +311,7 @@ Depois, uma frente só, em sequência: 21.4 (idioma: mexe em todos os textos do 
 ### Achados da sétima rodada
 
 - **Nível das ligas cai com o tempo (10.10):** no pack de amostra (seed 42) as divisões 1 a 3 vão de 69/66/64 em 2027 para 58/56/52 em 2047, fora da faixa de ±4 da spec. **Resolvido em 16/12/2026** (frente R2): a idade e o treino formam só até os 23, jogar faz o atleta subir até a aposentadoria e o regen começa 22 pontos abaixo do potencial; a faixa passou a ±5 por decisão do usuário (os desvios que sobravam eram de +5 nas seeds 1 e 7). O `financas_vinte_temporadas` continua ignorado no CI (143 s em release).
-- **Importar do Brasfoot no `game/`:** chama o binário `data-builder` (o AD-29 não deixa o `game/` depender dele); num jogo distribuído ele precisa estar ao lado do executável, no PATH ou em `UAIFOOT_DATA_BUILDER`. Sem barra de progresso real nem Cancelar.
+- **Importar do Brasfoot no `game/`:** chama o binário `data-builder` (o AD-29 não deixa o `game/` depender dele); num jogo distribuído ele precisa estar ao lado do executável, no PATH ou em `UAIFOOT_DATA_BUILDER`. ~~Sem barra de progresso real nem Cancelar.~~ (Cancelar e barra por etapa já existem; frente FE: países e imagens escolhidos)
 - ~~**PNGs por nome de clube:** dois clubes com o mesmo nome dividem o escudo~~ (feito, `1c25770`; teste no importador na frente DP); na tela inicial, antes de abrir um save, o escudo sai só com as cores.
 
 ### Oitava rodada (feita, 16/12/2026)
@@ -826,7 +826,15 @@ Depois: seção 7 (Brasfoot local, só no PC do usuário) e o formato 1.0.0 de v
 
 - **15.6** (feito, menos o release estável, que é do Épico 9)**:** formato do save congelado no 1.0.0, cadeia de migração a partir dele, pack editado jogável, tela Sobre com versão e `pack_id`, release estável.
 - **19.3** (feito; a jornada do comparador 21.1 entrou)**:** todos os critérios da 1.0.0 mais multi-país, leilão, peneiras, continentais globais, Live Table, Overhaul, rivalidades, comparador, recordes, táticas portáveis (21.3), idioma (21.4) e migração 1.0.0→1.1.0.
-- Antes deles, fechar o que ficou parcial: ~~10.10 (nível médio por liga)~~, 16.1 e 16.2 (Continuar e Saves), 17.1, 17.3 e 17.5 (PNGs na UI, importar do Brasfoot no `game/`, teste do editor), 21.3 e 21.4.
+- Antes deles, fechar o que ficou parcial: ~~10.10 (nível médio por liga)~~, ~~16.1 e 16.2 (Continuar e Saves), 17.1, 17.3 e 17.5 (PNGs na UI, importar do Brasfoot no `game/`, teste do editor), 21.3 e 21.4~~ (feito, frente FE, 17/12/2026; o que cada história tinha e o que entrou está nas notas de cada spec em `_bmad-output/implementation-artifacts/`; desenhos em `Docs/prototipo-telas/fe-fechamentos.*`, capturas em `Docs/capturas-fe-2026-12-17/`).
+  - **16.1:** `pack_id` no cartão Continuar; Continuar pula o save mais novo de outro formato (ou estragado) com aviso; sem save que abra, o botão fica desabilitado com o motivo e o Novo jogo vira a ação primária.
+  - **16.2:** filtro Todos/Manuais/Autosaves; o save de outro formato aparece com a etiqueta e o Carregar desabilitado.
+  - **17.1:** `PackEdit::Imagem` no motor (só PNG até 1 MB, camisa 1 a 3, clube que existe) e, no editor, prévia, "Trocar…" e "Remover" de escudo, mini-escudo e camisas.
+  - **17.3:** países por código (vazio = todos) e com ou sem as imagens na importação. Ficou: barra por registro (o importador só avisa o fim da leitura).
+  - **17.5:** jornada sem `#[ignore]` do Editor ao jogo pelos botões (`jornadas::fe::editor_troca_escudo_exporta_e_vira_jogo`). Ficou: importar *save* do Brasfoot (a 17.4 foi reescrita).
+  - **21.3:** no desktop o Importar tática abre o diálogo e aplica a escolhida (antes, a mais recente); exceção dos `PlayerId` registrada no AD-26.
+  - **21.4:** erros do IndexedDB (web) no catálogo, nos três idiomas. Ficou, como decidido em 16/12/2026: datas e moeda no formato brasileiro e sem revisão por falante nativo.
+  - **Achado:** o nome do arquivo do pack instalado (`career::pack_file`) corta o `pack_id` em 60 caracteres, o que deixa só parte do hash: dois packs editados do mesmo pack no mesmo dia podem cair no mesmo arquivo.
 
 ### Depois, em ordem
 

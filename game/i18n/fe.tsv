@@ -1,0 +1,28 @@
+# Frente FE: fechamentos das histórias 16.1, 16.2, 17.1, 17.3, 17.5, 21.3 e 21.4
+O save {} é de outro formato e não abre aqui; Continuar abre o anterior.	Save {} is from another format and does not open here; Continue opens the previous one.	El save {} es de otro formato y no abre aquí; Continuar abre el anterior.
+Nenhum save ainda	No saves yet	Todavía no hay saves
+Nenhum save abre nesta versão	No save opens in this version	Ningún save abre en esta versión
+Comece um novo jogo; ele aparece aqui.	Start a new game; it shows up here.	Empiece un juego nuevo; aparecerá aquí.
+Manuais	Manual	Manuales
+Autosaves	Autosaves	Autosaves
+Outro formato	Other format	Otro formato
+Gravado por outra versão do jogo; não abre nesta.	Saved by another version of the game; it does not open in this one.	Guardado por otra versión del juego; no abre en esta.
+Escolher imagem PNG	Choose PNG image	Elegir imagen PNG
+{}: imagem maior que 1 MB	{}: image larger than 1 MB	{}: imagen mayor que 1 MB
+Imagem trocada. Exporte o pack para valer nos jogos novos.	Image replaced. Export the pack for it to apply to new games.	Imagen cambiada. Exporte el pack para que valga en los juegos nuevos.
+Escudo e camisas (PNG)	Crest and shirts (PNG)	Escudo y camisetas (PNG)
+Escudo	Crest	Escudo
+Mini	Mini	Mini
+Camisa {}	Shirt {}	Camiseta {}
+Trocar…	Replace…	Cambiar…
+Países	Countries	Países
+todos	all	todos
+Sem escudos e camisas	Without crests and shirts	Sin escudos ni camisetas
+Com escudos e camisas	With crests and shirts	Con escudos y camisetas
+Os saves do navegador (IndexedDB) não abriram: {}	The browser saves (IndexedDB) did not open: {}	Los saves del navegador (IndexedDB) no abrieron: {}
+o navegador não tem IndexedDB	the browser has no IndexedDB	el navegador no tiene IndexedDB
+O navegador recusou abrir os saves (IndexedDB); o jogo segue sem eles.	The browser refused to open the saves (IndexedDB); the game goes on without them.	El navegador se negó a abrir los saves (IndexedDB); el juego sigue sin ellos.
+os saves ainda estão abrindo	the saves are still opening	los saves todavía se están abriendo
+Não deu para gravar {} no navegador (espaço cheio?)	Could not save {} in the browser (storage full?)	No se pudo guardar {} en el navegador (¿espacio lleno?)
+arquivo grande demais ({} bytes)	file too large ({} bytes)	archivo demasiado grande ({} bytes)
+{}: arquivo grande demais	{}: file too large	{}: archivo demasiado grande
