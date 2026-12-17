@@ -169,8 +169,6 @@ pub enum Action {
     /// Uma opcao ajustavel do save (FR-36).
     Opt(Vec<uaifoot_engine::OpcaoAjustavel>),
     LiveFormation(String),
-    /// FR-58: quem cobra o proximo penalti da disputa.
-    LiveTaker(u32),
     OpenSubs,
     PickOut(u32),
     /// G2/G3: fila de trocas, gaveta, faixa de avisos e pausas do ao vivo.
@@ -936,7 +934,9 @@ impl Game {
         }
     }
 
-    fn go(&mut self, s: Screen) {
+    /// Vai para a tela `s`: fecha gaveta, menu e foco; numa tela nova a
+    /// rolagem, a ordenacao e o filtro voltam ao comeco.
+    pub fn go(&mut self, s: Screen) {
         self.drawer = None;
         self.focus = None;
         self.menu = false;
@@ -1553,7 +1553,6 @@ impl Game {
             | Action::OpenSubs
             | Action::PickOut(..)
             | Action::LiveFormation(..)
-            | Action::LiveTaker(..)
             | Action::LiveTab(..)
             | Action::SkipGoal
             | Action::HoldGoal => self.act_live(a),
@@ -2331,13 +2330,6 @@ impl Game {
                 let command = uaifoot_engine::dto::LiveCommandDto::Formacao { formation_id };
                 self.cmd(UserCommandDto::AoVivo { command }, &ok);
             }
-            Action::LiveTaker(player_id) => {
-                let command = uaifoot_engine::dto::LiveCommandDto::Batedor { player_id };
-                self.cmd(
-                    UserCommandDto::AoVivo { command },
-                    tr!("Batedor escolhido."),
-                );
-            }
             Action::OpenSubs => {
                 // abre ou fecha a tela de substituicao; o jogo espera nela
                 self.live.subs = if self.live.subs.is_some() {
@@ -2362,6 +2354,9 @@ impl Game {
             }
             Action::StartMatch => {
                 self.live = LiveState::new(self.prefs.speed);
+                // 4.3, item 6: o campo abre parado no 0'; a bola so rola com
+                // o "Começar" (Espaço) do ao vivo
+                self.live.paused = true;
                 self.live.pitch = self
                     .career
                     .as_ref()
@@ -3032,6 +3027,8 @@ fn live_minute(g: &mut Game) {
         Ok((live, transition)) => {
             match live {
                 Live::Played => {}
+                // a disputa espera o "Cobrar" (ou a contagem) da tela 74
+                Live::Shootout => g.live.ext.shootout = Some(ao_vivo::Disputa::default()),
                 Live::HalfTime => g.live.halftime = true,
                 Live::Injury { player } => g.live.injury = Some(player),
                 Live::Penalty { player } => {
@@ -3040,6 +3037,14 @@ fn live_minute(g: &mut Game) {
                         left: ao_vivo::PENALTY_SECS,
                         hold: false,
                     });
+                }
+                // a ultima cobranca fechou o dia: o resultado fica no modal
+                // da disputa ate "Ver pos-jogo"
+                Live::Finished if g.live.ext.shootout.is_some() => {
+                    if let Some(d) = &mut g.live.ext.shootout {
+                        d.done = Some(transition);
+                        d.auto = false;
+                    }
                 }
                 Live::Finished => {
                     g.live.transition = transition;

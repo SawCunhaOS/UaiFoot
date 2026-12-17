@@ -6140,6 +6140,11 @@ fn live(p: P, g: &Game, f: &Fonts) {
     if g.live.goal_flash > 0.0 && g.live.subs.is_none() {
         goal_modal(p, g, c, f, &m);
     }
+    // a disputa de penaltis (74) cobre o campo inteiro ate "Ver pos-jogo"
+    if g.live.ext.shootout.is_some() {
+        ao_vivo::shootout_modal(p, g, c, f, &m);
+        return;
+    }
     // as pausas que esperam o tecnico: lesao (34), penalti (35) e expulsao (36)
     if let Some(t) = team
         && g.live.subs.is_none()
@@ -6293,12 +6298,17 @@ fn goal_modal(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
     });
 }
 
+/// O placar do ao vivo (telas 26, 55 e 64): a competicao e o local (no
+/// mata-mata, a fase, o jogo e o agregado, 4.3 item 4), os dois times com o
+/// placar no meio, o minuto e os controles. Antes do apito o botao principal
+/// e "Começar" (4.3, item 6).
 fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
     let u = &m.user_match;
+    let letters = ui::letters_for(&u.home.club.name, &u.away.club.name);
     p.spawn((
         Node {
             width: Val::Percent(100.0),
-            padding: UiRect::axes(px(22), px(10)),
+            padding: UiRect::axes(px(if g.phone { 12 } else { 22 }), px(10)),
             border: UiRect::bottom(px(1)),
             ..spaced(12)
         },
@@ -6306,86 +6316,118 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
         BorderColor::all(ui::BORDER()),
     ))
     .with_children(|p| {
-        p.spawn(Node {
-            flex_grow: 1.0,
-            flex_basis: px(0),
-            ..row(10)
-        })
-        .with_children(|p| {
-            if !g.compact {
-                txt(p, &f.mono, 18.0, ui::TEXT(), "UaiFoot");
-                pill(p, f, m.competition_name.clone(), ui::MUTED());
-                if m.user_match.derby {
-                    pill(p, f, tr!("CLÁSSICO"), ui::ACCENT());
+        // a competicao e, no mata-mata, a fase e o agregado
+        if !g.phone {
+            p.spawn(Node {
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                min_width: px(0),
+                ..col(3)
+            })
+            .with_children(|p| {
+                let mut top = m.competition_name.to_uppercase();
+                if let Some(k) = &m.knockout {
+                    top = format!("{top} · {}", ao_vivo::knockout_title(k).to_uppercase());
                 }
-            }
-        });
-        p.spawn((
-            Node {
-                padding: UiRect::axes(px(16), px(6)),
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(12)),
-                ..row(14)
-            },
-            BackgroundColor(ui::BG()),
-            BorderColor::all(ui::BORDER()),
-        ))
-        .insert(Node {
-            padding: UiRect::axes(px(16), px(6)),
-            border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(12)),
+                if m.user_match.derby {
+                    top = format!("{top} · {}", tr!("CLÁSSICO"));
+                }
+                txt(p, &f.bold, 12.0, ui::MUTED(), top);
+                let sub = match &m.knockout {
+                    Some(k) => ao_vivo::knockout_detail(k),
+                    None if g.compact => String::new(),
+                    None => c
+                        .home()
+                        .next_match
+                        .and_then(|n| n.stadium)
+                        .unwrap_or_default(),
+                };
+                if !sub.is_empty() {
+                    let color = if m.knockout.is_some() {
+                        ui::WARN()
+                    } else {
+                        ui::MUTED()
+                    };
+                    txt(p, &f.regular, 12.0, color, sub);
+                }
+            });
+        }
+        p.spawn(Node {
             flex_shrink: 0.0,
-            ..row(14)
+            align_items: AlignItems::Center,
+            ..row(if g.phone { 8 } else { 12 })
         })
         .with_children(|p| {
             for (i, s) in [&u.home, &u.away].into_iter().enumerate() {
                 if i == 1 {
-                    let score = format!("{}  -  {}", u.home.goals, u.away.goals);
-                    txt(p, &f.mono, 30.0, ui::TEXT(), score);
-                }
-                let draw = |p: P| {
-                    p.spawn(col(0)).with_children(|p| {
-                        let color = if s.is_user { ui::ACCENT() } else { ui::TEXT() };
-                        txt(p, &f.bold, 16.0, color, s.club.name.clone());
-                        if s.is_user {
-                            txt(p, &f.bold, 10.0, ui::ACCENT(), tr!("VOCÊ"));
-                        }
+                    // o placar numa caixa escura, como no prototipo
+                    p.spawn((
+                        Node {
+                            padding: UiRect::axes(px(if g.phone { 4 } else { 14 }), px(2)),
+                            border_radius: BorderRadius::all(px(8)),
+                            ..row(0)
+                        },
+                        BackgroundColor(if g.phone { Color::NONE } else { ui::BG() }),
+                    ))
+                    .with_children(|p| {
+                        let size = if g.phone { 22.0 } else { 32.0 };
+                        let score = format!("{} × {}", u.home.goals, u.away.goals);
+                        txt(p, &f.display, size, ui::TEXT(), score);
                     });
+                }
+                let name = |p: P| {
+                    if g.phone {
+                        return;
+                    }
+                    if s.is_user && i == 0 {
+                        pill(p, f, tr!("Você"), ui::ACCENT());
+                    }
+                    // no compacto, so o ultimo nome do clube (tela 55)
+                    let n = if g.compact {
+                        s.club.name.split_whitespace().last().unwrap_or_default().to_owned()
+                    } else {
+                        s.club.name.clone()
+                    };
+                    txt(p, &f.bold, if g.compact { 15.0 } else { 18.0 }, ui::TEXT(), n);
+                    if s.is_user && i == 1 {
+                        pill(p, f, tr!("Você"), ui::ACCENT());
+                    }
+                };
+                let crest = |p: P| {
+                    let size = if g.phone { 24.0 } else { 30.0 };
+                    let colors = c.club_colors(s.club.id);
+                    ui::crest_n(p, f, &s.club.name, Some(s.club.id), &colors, size, letters);
                 };
                 if i == 0 {
-                    ui::crest_n(
-                        p,
-                        f,
-                        &s.club.name,
-                        Some(s.club.id),
-                        &c.club_colors(s.club.id),
-                        30.0,
-                        ui::letters_for(&u.home.club.name, &u.away.club.name),
-                    );
-                    draw(p);
+                    name(p);
+                    crest(p);
                 } else {
-                    draw(p);
-                    ui::crest_n(
-                        p,
-                        f,
-                        &s.club.name,
-                        Some(s.club.id),
-                        &c.club_colors(s.club.id),
-                        30.0,
-                        ui::letters_for(&u.home.club.name, &u.away.club.name),
-                    );
+                    crest(p);
+                    name(p);
                 }
             }
-            pill(p, f, minute_text(m), ui::ACCENT());
         });
         p.spawn(Node {
             flex_grow: 1.0,
             flex_basis: px(0),
             justify_content: JustifyContent::End,
+            align_items: AlignItems::Center,
             ..row(6)
         })
         .with_children(|p| {
-            let (pause, kind) = if g.live.paused {
+            let minute = if m.shootout.is_some() {
+                tr!("Pênaltis").to_owned()
+            } else {
+                minute_text(m)
+            };
+            if g.phone {
+                txt(p, &f.display, 16.0, ui::ACCENT(), minute);
+            } else {
+                pill(p, f, format!("● {minute}"), ui::ACCENT());
+            }
+            let (pause, kind) = if !m.started {
+                (tr!("Começar"), Kind::Primary)
+            } else if g.live.paused {
                 (tr!("Continuar"), Kind::Primary)
             } else {
                 (tr!("Pausar"), Kind::Secondary)
@@ -6399,6 +6441,11 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                 (2, "2×", KeyCode::Digit2, "2"),
                 (4, "4×", KeyCode::Digit3, "3"),
             ] {
+                if g.phone {
+                    // celular: os atalhos valem, os botoes nao cabem (tela 64)
+                    p.spawn((ui::Hotkey(key), Action::Speed(s), Node::default()));
+                    continue;
+                }
                 let kind = if g.live.speed == s {
                     Kind::ChipOn
                 } else {
@@ -6406,14 +6453,12 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                 };
                 button(p, f, kind, name, Action::Speed(s), Some((key, hint(h))));
             }
-            button(
-                p,
-                f,
-                Kind::Chip,
-                tr!("Pular"),
-                Action::SkipMatch,
-                Some((KeyCode::KeyS, hint("S"))),
-            );
+            if !g.compact {
+                let skip = Some((KeyCode::KeyS, "S"));
+                button(p, f, Kind::Chip, tr!("Pular"), Action::SkipMatch, skip);
+            } else {
+                p.spawn((ui::Hotkey(KeyCode::KeyS), Action::SkipMatch, Node::default()));
+            }
         });
     });
 }
@@ -6457,11 +6502,6 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
     let Some(team) = m.user_team.as_ref() else {
         return;
     };
-    let _ = g;
-    if !team.shootout_takers.is_empty() {
-        shootout_takers(p, f, team);
-        return;
-    }
     p.spawn(Node {
         flex_wrap: FlexWrap::Wrap,
         row_gap: px(6),
@@ -6543,28 +6583,6 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
         } else {
             let why = crate::ao_vivo::motivo_sem_troca(team).unwrap_or_default();
             ui::button_off(p, f, Kind::Secondary, &t, Some("T"), &why, "");
-        }
-    });
-}
-
-/// FR-58: na disputa de penaltis, quem cobra o proximo; sem clique, vale a
-/// ordem da Tatica (o primeiro, marcado).
-fn shootout_takers(p: P, f: &Fonts, team: &uaifoot_engine::dto::LiveTeamDto) {
-    p.spawn(Node {
-        flex_wrap: FlexWrap::Wrap,
-        row_gap: px(6),
-        ..row(6)
-    })
-    .with_children(|p| {
-        txt(p, &f.bold, 11.0, ui::MUTED(), tr!("PRÓXIMO BATEDOR:"));
-        for (i, &id) in team.shootout_takers.iter().enumerate() {
-            let name = team
-                .players
-                .iter()
-                .find(|lp| lp.player.id == id)
-                .map_or_else(|| format!("#{id}"), |lp| lp.player.name.clone());
-            let kind = if i == 0 { Kind::ChipOn } else { Kind::Chip };
-            button(p, f, kind, &name, Action::LiveTaker(id), None);
         }
     });
 }

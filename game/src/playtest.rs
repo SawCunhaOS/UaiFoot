@@ -18,6 +18,8 @@
 //! `S:<px>` rola a tela ate a altura dada.
 //! `menu` abre ou fecha o "Mais" (trilho do compacto e barra do celular).
 //! `Y` avanca ate uma competicao do clube acabar e abre o cartao dela.
+//! `G:<semente>` cria a carreira da semente e vai ao pre-jogo do 1o mata-mata
+//! que decide (a 8 vai aos penaltis); `Z` joga a partida aberta ate a disputa.
 
 use crate::career::Shown;
 use bevy::prelude::*;
@@ -110,19 +112,32 @@ fn key(name: &str) -> Option<KeyCode> {
     })
 }
 
-fn press(code: KeyCode, buttons: &Query<(&Hotkey, &Action)>, game: &mut Game) -> bool {
-    let modal = game.confirm.is_some() || game.drawer.is_some() || game.help;
-    match buttons.iter().find(|(h, a)| {
-        h.0 == code
-            && (!modal
-                || matches!(
-                    a,
-                    Action::Accept(_)
-                        | Action::Dismiss
-                        | Action::Clube(uaifoot_core::PedidoClube::AlternarObservado { .. })
-                ))
-    }) {
-        Some((_, a)) => {
+/// O teclado de verdade: com uma camada [`crate::screens::Modal`] aberta, so
+/// os atalhos dentro dela valem (como `hotkeys`).
+fn press(
+    code: KeyCode,
+    (buttons, parents, modals): (
+        &Query<(Entity, &Hotkey, &Action)>,
+        &Query<&ChildOf>,
+        &Query<(), With<crate::screens::Modal>>,
+    ),
+    game: &mut Game,
+) -> bool {
+    let inside = |mut e: Entity| loop {
+        if modals.contains(e) {
+            return true;
+        }
+        match parents.get(e) {
+            Ok(p) => e = p.parent(),
+            Err(_) => return false,
+        }
+    };
+    let open = !modals.is_empty();
+    match buttons
+        .iter()
+        .find(|(e, h, _)| h.0 == code && (!open || inside(*e)))
+    {
+        Some((_, _, a)) => {
             game.handle(a.clone());
             true
         }
@@ -134,7 +149,9 @@ fn run(
     mut commands: Commands,
     time: Res<Time>,
     mut script: ResMut<Script>,
-    buttons: Query<(&Hotkey, &Action)>,
+    buttons: Query<(Entity, &Hotkey, &Action)>,
+    parents: Query<&ChildOf>,
+    modals: Query<(), With<crate::screens::Modal>>,
     mut game: ResMut<Game>,
     mut windows: Query<&mut Window, With<bevy::window::PrimaryWindow>>,
 ) {
@@ -144,7 +161,7 @@ fn run(
         *tick -= dt;
         if *tick <= 0.0 {
             *tick = 0.3;
-            press(*code, &buttons, &mut game);
+            press(*code, (&buttons, &parents, &modals), &mut game);
         }
         if *left > 0.0 {
             return;
@@ -162,7 +179,7 @@ fn run(
     let (cmd, arg) = step.split_once(':').unwrap_or((step.as_str(), ""));
     match cmd {
         "k" => match key(arg) {
-            Some(code) if press(code, &buttons, &mut game) => {}
+            Some(code) if press(code, (&buttons, &parents, &modals), &mut game) => {}
             _ => warn!(
                 "playtest: nenhum botao com a tecla {arg} na tela {:?}",
                 game.screen
@@ -361,6 +378,48 @@ fn run(
         "S" => {
             game.scroll = arg.parse().unwrap_or(0.0);
             game.dirty = true;
+        }
+        // `G:<semente>`: carreira nova pela semente (a 1a proposta) e avanco
+        // ate o pre-jogo de um mata-mata que decide (a semente 8 vai aos
+        // penaltis, `career::sonda_disputa`)
+        "G" => {
+            let seed = arg.parse().unwrap_or(8);
+            match crate::career::Career::new(seed, "Roteiro G") {
+                Ok(mut c) => {
+                    if !c.ate_o_mata_mata().unwrap_or(false) {
+                        warn!("playtest: sem mata-mata na temporada");
+                    }
+                    game.career = Some(c);
+                    game.go(crate::Screen::PreMatch);
+                }
+                Err(e) => warn!("playtest: {e}"),
+            }
+        }
+        // `Z`: joga a partida aberta minuto a minuto, sem esperar o relogio,
+        // ate a disputa de penaltis (ou o fim): prelecao "Elogiar" no
+        // intervalo, como a sonda `career::sonda_disputa`
+        "Z" => {
+            let g = &mut *game;
+            g.live.paused = false;
+            for _ in 0..400 {
+                if g.screen != crate::Screen::Live || g.live.ext.shootout.is_some() {
+                    break;
+                }
+                if g.live.halftime {
+                    if let Some(c) = g.career.as_mut() {
+                        let _ = c.team_talk(uaifoot_engine::Prelecao::Elogiar);
+                    }
+                    g.live.halftime = false;
+                }
+                g.live.goal_flash = 0.0;
+                g.live.ext.red = None;
+                if g.live.ext.penalty.is_some() {
+                    crate::ao_vivo::kick(g);
+                } else {
+                    crate::live_minute(g);
+                }
+            }
+            g.dirty = true;
         }
         "q" => game.quit = true,
         _ => warn!("playtest: passo desconhecido {step}"),

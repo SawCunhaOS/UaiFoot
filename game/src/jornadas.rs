@@ -136,7 +136,13 @@ impl Ui {
         g.live.goal_flash = 0.0;
         if g.screen == Screen::Live && !g.live.paused && !g.live.halftime && g.live.injury.is_none()
         {
-            crate::live_minute(g);
+            // a disputa e a expulsao esperam o tecnico; a disputa ligada
+            // anda no ritmo dela (um quadro, 1 s)
+            if g.live.ext.shootout.is_some() {
+                crate::ao_vivo::tick(g, 1.0);
+            } else if g.live.ext.red.is_none() {
+                crate::live_minute(g);
+            }
         }
     }
 
@@ -496,6 +502,123 @@ fn uj1_novo_jogo_ate_o_inicio_do_clube() {
     );
 }
 
+// ---------------------------------------------------------------- UA
+
+/// Da carreira nova ate o ao vivo parado no 0', com a escalacao do auxiliar.
+fn ate_o_ao_vivo(seed: u64, name: &str) -> Ui {
+    let mut ui = Ui::new();
+    ui.new_career(seed, name);
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    click!(ui, Action::Go(Screen::Tactics));
+    click!(ui, Action::AutoLineup);
+    click!(ui, Action::Go(Screen::Hub));
+    assert!(ui.ate_o_jogo());
+    click!(ui, Action::StartMatch);
+    assert_eq!(ui.g.screen, Screen::Live);
+    ui
+}
+
+fn live_now(ui: &Ui) -> uaifoot_engine::dto::MatchLiveDto {
+    ui.career().live().shown().flatten().expect("sem ao vivo")
+}
+
+/// 4.3, item 6: o ao vivo abre parado no 0' e a bola so rola com o
+/// "Começar" do placar.
+#[test]
+fn ua_partida_comeca_pelo_botao() {
+    let mut ui = ate_o_ao_vivo(7, "UA1");
+    for _ in 0..5 {
+        ui.frame();
+    }
+    assert!(!live_now(&ui).started, "a bola rolou sem o Começar");
+    assert!(texts(&ui.g).iter().any(|t| t == "Começar"));
+    click!(ui, Action::TogglePause);
+    ui.frame();
+    assert!(live_now(&ui).started);
+}
+
+/// G3: a troca vai direto para a fila da gaveta, sem Confirmar, e o
+/// Desfazer a tira de la.
+#[test]
+fn ua_fila_de_troca_com_desfazer() {
+    let mut ui = ate_o_ao_vivo(7, "UA2");
+    click!(ui, Action::TogglePause);
+    ui.until(60, "bola rolando", |g| {
+        g.career
+            .as_ref()
+            .and_then(|c| c.live().shown().flatten())
+            .and_then(|m| m.user_team)
+            .is_some_and(|t| t.can_queue)
+    });
+    let fila = |ui: &Ui| live_now(ui).user_team.map_or(0, |t| t.queue.len());
+    click!(ui, Action::OpenSubs);
+    click!(ui, Action::PickOut(_));
+    click!(ui, Action::Ao(crate::ao_vivo::Edit::Enqueue(..)));
+    assert_eq!(fila(&ui), 1);
+    click!(ui, Action::Ao(crate::ao_vivo::Edit::Unqueue(_)));
+    assert_eq!(fila(&ui), 0);
+}
+
+/// 4.3, itens 5 e 6: a disputa (semente 8, `career::sonda_disputa`) espera o
+/// comando, aceita a ordem dos batedores antes da 1a cobranca e anda uma
+/// cobranca por vez, no ritmo de 2 s, ate "Ver pós-jogo".
+#[test]
+fn ua_disputa_com_ordem_escolhida_e_cobrancas_uma_a_uma() {
+    use crate::ao_vivo::Edit;
+    let mut ui = Ui::new();
+    let mut c = crate::career::Career::new(8, "UA3").expect("carreira");
+    assert!(c.ate_o_mata_mata().expect("avanco"), "sem mata-mata");
+    ui.g.career = Some(c);
+    ui.g.go(Screen::PreMatch);
+    click!(ui, Action::StartMatch);
+    click!(ui, Action::TogglePause);
+    for _ in 0..400 {
+        if ui.g.live.ext.shootout.is_some() || ui.g.screen != Screen::Live {
+            break;
+        }
+        if ui.g.live.halftime {
+            click!(ui, Action::Talk(uaifoot_engine::Prelecao::Elogiar));
+            click!(ui, Action::TogglePause);
+        }
+        if ui.g.live.ext.red.is_some() {
+            click!(ui, Action::Ao(Edit::RedLater));
+        }
+        ui.frame();
+    }
+    assert!(ui.g.live.ext.shootout.is_some(), "o jogo nao foi aos penaltis");
+    let sh = |ui: &Ui| live_now(ui).shootout.expect("sem disputa");
+    // a entrada nunca cobra sozinha
+    for _ in 0..5 {
+        ui.frame();
+    }
+    assert!(sh(&ui).kicks.is_empty(), "cobrou sem o comando");
+    // o 2o da ordem sobe para 1o
+    let second = sh(&ui).user_order[1].player_id;
+    click!(ui, Action::Ao(Edit::ShootoutMove(id, true)) if *id == second);
+    assert_eq!(sh(&ui).user_order[0].player_id, second);
+    // "Cobrar" bate uma; depois, uma a cada 2 s (um quadro e 1 s)
+    click!(ui, Action::Ao(Edit::ShootoutKick));
+    assert_eq!(sh(&ui).kicks.len(), 1);
+    let mut feitas = 1;
+    for _ in 0..80 {
+        if sh(&ui).winner_home.is_some() {
+            break;
+        }
+        ui.frame();
+        let agora = sh(&ui).kicks.len();
+        assert!(agora <= feitas + 1, "duas cobranças num quadro");
+        feitas = agora;
+    }
+    let s = sh(&ui);
+    assert!(s.winner_home.is_some(), "a disputa nao acabou");
+    let user_home = live_now(&ui).user_match.home.is_user;
+    let primeiro = s.kicks.iter().find(|k| k.home == user_home).expect("sem cobranca");
+    assert_eq!(primeiro.taker_id, second, "a ordem escolhida nao valeu");
+    click!(ui, Action::Ao(Edit::ShootoutEnd));
+    assert_eq!(ui.g.screen, Screen::PostMatch);
+}
+
 // ---------------------------------------------------------------- UJ-2
 
 /// UJ-2 (7.10): do Início, Caixa -> escalacao -> Avançar ate o jogo ->
@@ -514,6 +637,7 @@ fn uj2_uma_semana_com_jogo_ao_vivo() {
     let me = ui.career().my_club().expect("sem clube");
     click!(ui, Action::StartMatch);
     assert_eq!(ui.g.screen, Screen::Live);
+    click!(ui, Action::TogglePause);
     let (mut talked, mut subbed) = (false, false);
     for _ in 0..400 {
         if ui.g.screen != Screen::Live {
@@ -930,6 +1054,7 @@ fn regra_dos_dois_cliques() {
     // substituir: na partida ao vivo, "Fazer substituições" e a sugestao
     assert!(ui.ate_o_jogo());
     click!(ui, Action::StartMatch);
+    click!(ui, Action::TogglePause);
     // no 2o tempo, com o time cansado, o auxiliar sugere trocas
     for _ in 0..75 {
         if ui.g.live.halftime {

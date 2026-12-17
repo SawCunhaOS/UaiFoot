@@ -16,6 +16,9 @@ use crate::{Action, Game, ui};
 pub const ALERT_SECS: f32 = 6.0;
 /// Segundos da pausa curta do penalti a favor (tela 35).
 pub const PENALTY_SECS: f32 = 5.0;
+/// Segundos entre as cobrancas da disputa depois do "Cobrar" (tela 74: "cada
+/// cobranca espera 2 s"), o ritmo de quem acompanha.
+pub const KICK_SECS: f32 = 2.0;
 
 /// O que o tecnico faz na gaveta, na faixa e nas pausas.
 #[derive(Clone, Debug)]
@@ -56,6 +59,14 @@ pub enum Edit {
     OpenTactic,
     /// "Decidir depois (fica com 10)" da lesao: sai sem reposicao.
     InjuryLater(u32),
+    /// Disputa (tela 74): "Cobrar" bate a proxima agora e liga o ritmo.
+    ShootoutKick,
+    /// "Pular para o fim": as cobrancas que faltam de uma vez.
+    ShootoutSkip,
+    /// Sobe (`true`) ou desce o batedor na ordem, antes da 1a cobranca.
+    ShootoutMove(u32, bool),
+    /// "Ver pos-jogo": fecha a disputa encerrada.
+    ShootoutEnd,
 }
 
 /// Um aviso na faixa: a etiqueta da classe, a cor, o texto e, se houver, o
@@ -85,6 +96,46 @@ pub struct Penalty {
     pub hold: bool,
 }
 
+/// A disputa de penaltis aberta na tela 74 (4.3, itens 5 e 6).
+#[derive(Clone, Debug, Default)]
+pub struct Disputa {
+    /// As cobrancas andam sozinhas, uma a cada [`KICK_SECS`]. A entrada na
+    /// disputa nunca anda: ela so comeca com o "Cobrar" do usuario.
+    pub auto: bool,
+    /// Segundos ate a proxima cobranca, com `auto`.
+    pub left: f32,
+    /// O dia fechou com a ultima cobranca: o modal fica com o resultado ate
+    /// "Ver pos-jogo", com a transicao do dia guardada.
+    pub done: Option<Option<uaifoot_engine::dto::AdvanceTransitionDto>>,
+}
+
+/// O que a proxima cobranca decide, para quem bate: o gol classifica, o
+/// erro elimina, ou nada se decide nela.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stake {
+    GolVence,
+    PrecisaMarcar,
+    Aberta,
+}
+
+/// O peso da proxima cobranca do lado que bate. `own` e `other` sao
+/// `(cobrancas feitas, gols)` de quem bate e do outro; `series` e a serie
+/// inicial (5). Depois dela, cada rodada e uma cobranca de cada lado: as
+/// rodadas que faltam vao ate a de quem bate agora.
+pub fn stake(own: (u8, u8), other: (u8, u8), series: u8) -> Stake {
+    let rounds = u16::from(series).max(u16::from(own.0) + 1);
+    let left_own = rounds - u16::from(own.0);
+    let left_other = rounds.saturating_sub(u16::from(other.0));
+    let (gols, deles) = (u16::from(own.1), u16::from(other.1));
+    if gols + 1 > deles + left_other {
+        Stake::GolVence
+    } else if gols + left_own - 1 < deles {
+        Stake::PrecisaMarcar
+    } else {
+        Stake::Aberta
+    }
+}
+
 /// O estado da tela que vive so no host.
 #[derive(Default)]
 pub struct Estado {
@@ -100,12 +151,14 @@ pub struct Estado {
     pub penalty: Option<Penalty>,
     /// A expulsao aberta no modal: o `seq` do lance e a opcao marcada.
     pub red: Option<(u32, usize)>,
+    /// A disputa de penaltis (tela 74).
+    pub shootout: Option<Disputa>,
 }
 
 impl Estado {
     /// O jogo espera uma decisao num modal desta tela.
     pub fn holds(&self) -> bool {
-        self.penalty.is_some() || self.red.is_some()
+        self.penalty.is_some() || self.red.is_some() || self.shootout.is_some()
     }
 
     fn push(&mut self, key: String, a: Alert) {
@@ -283,6 +336,20 @@ pub fn tick(g: &mut Game, dt: f32) -> bool {
             e.alert_left = ALERT_SECS;
             g.dirty = true;
         }
+    }
+    if let Some(d) = &mut e.shootout
+        && d.auto
+        && d.done.is_none()
+    {
+        let antes = d.left.ceil();
+        d.left -= dt;
+        if d.left.ceil() != antes {
+            g.dirty = true;
+        }
+        if d.left <= 0.0 {
+            shootout_kick(g);
+        }
+        return false;
     }
     if let Some(p) = &mut e.penalty
         && !p.hold
@@ -477,6 +544,23 @@ pub fn act(g: &mut Game, e: Edit) {
             g.live.subs = Some(None);
             g.live.paused = true;
         }
+        Edit::ShootoutKick => {
+            if let Some(d) = &mut g.live.ext.shootout {
+                d.auto = true;
+            }
+            shootout_kick(g);
+        }
+        Edit::ShootoutSkip => {
+            // ponytail: teto de 60 passos; a disputa real acaba bem antes
+            for _ in 0..60 {
+                if g.live.ext.shootout.as_ref().is_none_or(|d| d.done.is_some()) || decided(g) {
+                    break;
+                }
+                shootout_kick(g);
+            }
+        }
+        Edit::ShootoutMove(id, up) => shootout_move(g, id, up),
+        Edit::ShootoutEnd => shootout_end(g),
         Edit::InjuryLater(player_id) => {
             let command = LiveCommandDto::SairSemReposicao { player_id };
             if live_cmd(g, command, tr!("Ele sai e o time fica com um a menos.")) {
@@ -516,6 +600,74 @@ pub fn kick(g: &mut Game) {
         }
     }
     crate::live_minute(g);
+}
+
+/// A disputa da partida aberta ja tem vencedor.
+fn decided(g: &Game) -> bool {
+    g.career
+        .as_ref()
+        .and_then(|c| c.live().shown().flatten())
+        .and_then(|m| m.shootout)
+        .is_some_and(|s| s.winner_home.is_some())
+}
+
+/// Uma cobranca da disputa (o passo do motor). Com o vencedor decidido o
+/// ritmo para: o resultado fica no modal ate "Ver pos-jogo".
+pub fn shootout_kick(g: &mut Game) {
+    if decided(g) {
+        if let Some(d) = &mut g.live.ext.shootout {
+            d.auto = false;
+        }
+        return;
+    }
+    crate::live_minute(g);
+    let fim = decided(g);
+    if let Some(d) = &mut g.live.ext.shootout {
+        d.left = KICK_SECS;
+        if fim {
+            d.auto = false;
+        }
+    }
+    g.dirty = true;
+}
+
+/// Troca o batedor `id` com o de cima ou o de baixo na ordem do usuario.
+fn shootout_move(g: &mut Game, id: u32, up: bool) {
+    let Some(c) = g.career.as_mut() else { return };
+    let Some(s) = c.live().shown().flatten().and_then(|m| m.shootout) else {
+        return;
+    };
+    let mut ids: Vec<u32> = s.user_order.iter().map(|t| t.player_id).collect();
+    let Some(i) = ids.iter().position(|&x| x == id) else {
+        return;
+    };
+    let j = if up { i.checked_sub(1) } else { Some(i + 1) };
+    let Some(j) = j.filter(|&j| j < ids.len()) else {
+        return;
+    };
+    ids.swap(i, j);
+    let r = c.shootout_order(ids);
+    g.done(r, tr!("Ordem dos batedores alterada."));
+}
+
+/// Fecha a disputa decidida: o dia fecha (se a ultima cobranca nao fechou)
+/// e vem o pos-jogo.
+fn shootout_end(g: &mut Game) {
+    let Some(d) = g.live.ext.shootout.clone() else {
+        return;
+    };
+    let transition = match d.done {
+        Some(t) => t,
+        None => match g.career.as_mut().map(|c| c.finish_match()) {
+            Some(Ok(t)) => t,
+            Some(Err(e)) => return g.fail(e),
+            None => return,
+        },
+    };
+    g.live.ext.shootout = None;
+    g.live.transition = transition;
+    g.note_match_day_trophies();
+    g.go(crate::Screen::PostMatch);
 }
 
 /// Aplica a reorganizacao marcada da expulsao e o jogo segue.
@@ -577,6 +729,20 @@ mod tests {
         g.live.ext.list = false;
         tick(&mut g, 1.0);
         assert_eq!(g.live.ext.alerts[0].title, "b");
+    }
+
+    #[test]
+    fn o_peso_da_cobranca_segue_a_serie_e_as_alternadas() {
+        // 5a cobranca do segundo a bater, 3 x 4: precisa marcar (tela 74)
+        assert_eq!(stake((4, 3), (5, 4), 5), Stake::PrecisaMarcar);
+        // 5a do primeiro, 4 x 3 com 4 de cada: o gol classifica
+        assert_eq!(stake((4, 4), (4, 3), 5), Stake::GolVence);
+        // a 1a cobranca nao decide nada
+        assert_eq!(stake((0, 0), (0, 0), 5), Stake::Aberta);
+        // alternadas: o primeiro da rodada nunca decide; o segundo, sim
+        assert_eq!(stake((5, 5), (5, 5), 5), Stake::Aberta);
+        assert_eq!(stake((5, 5), (6, 6), 5), Stake::PrecisaMarcar);
+        assert_eq!(stake((5, 5), (6, 5), 5), Stake::GolVence);
     }
 
     #[test]

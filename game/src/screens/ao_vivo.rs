@@ -1,11 +1,14 @@
 //! O desenho do ao vivo fora do campo (logica em `crate::ao_vivo`): a faixa
 //! de avisos sob o placar (telas 39, 39b e 75b), a fila de avisos no Tab, a
 //! gaveta "Editar time" (37, 38 e 49) e os modais que pausam: lesao (34),
-//! penalti a favor (35) e expulsao (36).
+//! penalti a favor (35) e expulsao (36). Tambem a disputa de penaltis (74) e
+//! as linhas do mata-mata (fase, ida ou volta e agregado) do placar.
 
 use bevy::prelude::*;
 use uaifoot_engine::dto::{
-    LiveLeftDto, LivePlayerDto, LiveTeamDto, MatchLiveDto, ReorganizeKindDto, ReorganizeOptionDto,
+    KnockoutLegDto, LiveKnockoutDto, LiveLeftDto, LivePlayerDto, LiveShootoutDto,
+    LiveShootoutKickDto, LiveTeamDto, MatchLiveDto, ReorganizeKindDto, ReorganizeOptionDto,
+    ShootoutOutcomeDto,
 };
 
 use super::lineup::{Look, Mark, pitch, problem_text, reason};
@@ -14,6 +17,7 @@ use super::{
 };
 use crate::ao_vivo::{ALERT_SECS, Edit, PENALTY_SECS, draft_changes, draft_now};
 use crate::ui::{self, Fonts, Kind, body, button, col, label, overline, row, tabs, txt};
+use crate::career::{Career, Shown};
 use crate::{Action, Game};
 
 fn ao(e: Edit) -> Action {
@@ -1223,6 +1227,479 @@ fn tactic_tab(p: P, g: &Game, f: &Fonts, team: &LiveTeamDto) {
                 ao(Edit::ApplyDraft),
                 enter,
             );
+        }
+    });
+}
+
+/// 4.3, item 4: o nome da fase do mata-mata, contado da final para tras
+/// (`rounds_total - round`): Final, Semifinal, Quartas, Oitavas; antes
+/// disso, "Nª fase".
+pub fn knockout_phase(k: &LiveKnockoutDto) -> String {
+    match k.rounds_total.saturating_sub(k.round) {
+        0 => tr!("Final").into(),
+        1 => tr!("Semifinal").into(),
+        2 => tr!("Quartas de final").into(),
+        3 => tr!("Oitavas de final").into(),
+        _ => trf!("{}ª fase", k.round),
+    }
+}
+
+/// A linha de cima do placar no mata-mata: fase e jogo ("Quartas de final ·
+/// volta").
+pub fn knockout_title(k: &LiveKnockoutDto) -> String {
+    let leg = match k.leg {
+        KnockoutLegDto::Single => tr!("jogo único"),
+        KnockoutLegDto::First => tr!("ida"),
+        KnockoutLegDto::Second => tr!("volta"),
+    };
+    format!("{} · {leg}", knockout_phase(k))
+}
+
+/// A linha de baixo: o placar da ida e o agregado na volta, e o que o
+/// empate faz neste jogo (vale na ida; pênaltis no jogo que decide).
+pub fn knockout_detail(k: &LiveKnockoutDto) -> String {
+    let mut parts = Vec::new();
+    if let Some((a, b)) = k.first_leg {
+        parts.push(trf!("Ida {} × {}", a, b));
+    }
+    if let Some((a, b)) = k.aggregate {
+        parts.push(trf!("agregado {} × {}", a, b));
+    }
+    match (k.leg, k.decisive) {
+        (KnockoutLegDto::First, _) => parts.push(tr!("o empate vale").into()),
+        (_, true) => parts.push(tr!("empate vai aos pênaltis").into()),
+        _ => {}
+    }
+    parts.join(" · ")
+}
+
+/// A frase de uma cobranca da disputa (a narracao e da UI, AD-6).
+pub fn shootout_line(k: &LiveShootoutKickDto) -> String {
+    match k.outcome {
+        ShootoutOutcomeDto::Scored => trf!(
+            "{} bate firme e marca: {} vai para um lado, a bola para o outro.",
+            k.taker_name,
+            k.keeper_name
+        ),
+        ShootoutOutcomeDto::Saved => trf!("{} defende a cobrança de {}!", k.keeper_name, k.taker_name),
+        ShootoutOutcomeDto::Missed => trf!("{} manda para fora!", k.taker_name),
+    }
+}
+
+/// O circulo de uma cobranca: ✓ verde, × vermelho, vazio a bater e o anel
+/// de quem bate agora.
+fn kick_dot(p: P, f: &Fonts, outcome: Option<&ShootoutOutcomeDto>, next: bool) {
+    let (color, mark) = match outcome {
+        Some(ShootoutOutcomeDto::Scored) => (ui::ACCENT(), "✓"),
+        Some(_) => (ui::DANGER(), "×"),
+        None => (ui::BORDER(), ""),
+    };
+    let size = if next { 32.0 } else { 26.0 };
+    p.spawn((
+        Node {
+            width: px(size),
+            height: px(size),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            border: UiRect::all(px(2)),
+            border_radius: BorderRadius::MAX,
+            ..default()
+        },
+        BackgroundColor(if outcome.is_some() {
+            color.with_alpha(0.15)
+        } else {
+            Color::NONE
+        }),
+        BorderColor::all(if next { ui::ACCENT() } else { color }),
+    ))
+    .with_children(|p| {
+        if !mark.is_empty() {
+            txt(p, &f.bold, 13.0, color, mark);
+        }
+    });
+}
+
+/// A disputa de penaltis (tela 74; 174 no compacto e 274, a folha, no
+/// celular): placar com as cobrancas de cada lado, o cartao de quem bate
+/// agora com o peso da cobranca, a narracao da ultima, a ordem dos
+/// batedores (mudavel antes da 1a cobranca do usuario), o ritmo de 2 s e
+/// "Pular para o fim" / "Cobrar". So comeca com o "Cobrar" (4.3, item 6).
+pub fn shootout_modal(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
+    let (Some(d), Some(s)) = (g.live.ext.shootout.as_ref(), m.shootout.as_ref()) else {
+        return;
+    };
+    let u = &m.user_match;
+    let user_home = u.home.is_user;
+    let sides = [(&u.home, true), (&u.away, false)];
+    let taken = |home: bool| s.kicks.iter().filter(|k| k.home == home).count();
+    let goals = |home: bool| if home { s.score.0 } else { s.score.1 };
+    let round = s.kicks.len() / 2 + 1;
+    let phone = g.phone;
+    overlay(p).with_children(|p| {
+        sized_card(
+            p,
+            Node {
+                width: px(640),
+                max_width: Val::Percent(96.0),
+                max_height: Val::Percent(94.0),
+                overflow: Overflow::scroll_y(),
+                padding: UiRect::all(px(if phone { 16 } else { 24 })),
+                row_gap: px(14),
+                border: UiRect::all(px(2)),
+                ..card_node()
+            },
+        )
+        .insert((BorderColor::all(ui::ACCENT().with_alpha(0.6)), modal_shadow()))
+        .with_children(|p| {
+            p.spawn(spaced(8)).with_children(|p| {
+                let t = trf!(
+                    "DISPUTA DE PÊNALTIS · {} × {} NO TEMPO NORMAL",
+                    u.home.goals,
+                    u.away.goals
+                );
+                txt(p, &f.bold, 12.0, ui::ACCENT(), t);
+                if s.winner_home.is_none() {
+                    txt(p, &f.regular, 13.0, ui::MUTED(), trf!("{}ª cobrança", round));
+                }
+            });
+            // os dois lados: escudo, nome, as cobrancas e o placar
+            for (side, home) in sides {
+                let next = s.next_home == Some(home);
+                let mine: Vec<&ShootoutOutcomeDto> = s
+                    .kicks
+                    .iter()
+                    .filter(|k| k.home == home)
+                    .map(|k| &k.outcome)
+                    .collect();
+                p.spawn(Node {
+                    align_items: AlignItems::Center,
+                    ..row(12)
+                })
+                .with_children(|p| {
+                    ui::crest_n(
+                        p,
+                        f,
+                        &side.club.name,
+                        Some(side.club.id),
+                        &c.club_colors(side.club.id),
+                        36.0,
+                        ui::letters_for(&u.home.club.name, &u.away.club.name),
+                    );
+                    if !phone {
+                        p.spawn(Node {
+                            width: px(190),
+                            ..row(8)
+                        })
+                        .with_children(|p| {
+                            txt(p, &f.bold, 15.0, ui::TEXT(), side.club.name.clone());
+                            if side.is_user {
+                                pill(p, f, tr!("Você"), ui::ACCENT());
+                            }
+                        });
+                    }
+                    p.spawn(Node {
+                        flex_grow: 1.0,
+                        flex_wrap: FlexWrap::Wrap,
+                        row_gap: px(6),
+                        align_items: AlignItems::Center,
+                        ..row(8)
+                    })
+                    .with_children(|p| {
+                        let total = usize::from(s.series).max(mine.len() + usize::from(next));
+                        for i in 0..total {
+                            kick_dot(p, f, mine.get(i).copied(), next && i == mine.len());
+                        }
+                    });
+                    let color = match s.winner_home {
+                        Some(w) if w == home => ui::ACCENT(),
+                        _ => ui::TEXT(),
+                    };
+                    txt(p, &f.display, 30.0, color, goals(home).to_string());
+                });
+            }
+            // a ultima cobranca narrada
+            if let Some(k) = s.kicks.last() {
+                let color = if k.outcome == ShootoutOutcomeDto::Scored {
+                    ui::ACCENT()
+                } else {
+                    ui::DANGER_TEXT()
+                };
+                p.spawn(row(8)).with_children(|p| {
+                    let tag = match k.outcome {
+                        ShootoutOutcomeDto::Scored => tr!("GOL"),
+                        ShootoutOutcomeDto::Saved => tr!("DEFESA"),
+                        ShootoutOutcomeDto::Missed => tr!("FORA"),
+                    };
+                    pill(p, f, tag, color);
+                    txt(p, &f.regular, 14.0, ui::TEXT(), shootout_line(k));
+                });
+            }
+            shootout_focus(p, g, f, m, s, user_home, &taken, &goals);
+            shootout_order(p, f, s, user_home, taken(user_home), phone);
+            // o ritmo: parado ate o "Cobrar"; depois 2 s por cobranca
+            if s.winner_home.is_none() {
+                p.spawn(col(6)).with_children(|p| {
+                    p.spawn(row(8)).with_children(|p| {
+                        if d.auto {
+                            pill(p, f, tr!("Pausa curta"), ui::INFO());
+                            let t = trf!(
+                                "bate em {} s · cada cobrança espera {} s",
+                                d.left.ceil().max(0.0) as u8,
+                                crate::ao_vivo::KICK_SECS as u8
+                            );
+                            txt(p, &f.regular, 13.0, ui::TEXT(), t);
+                        } else {
+                            pill(p, f, tr!("Jogo pausado"), ui::WARN());
+                            let t = if s.kicks.is_empty() {
+                                tr!("a disputa começa quando você mandar")
+                            } else {
+                                tr!("a próxima cobrança espera você")
+                            };
+                            txt(p, &f.regular, 13.0, ui::TEXT(), t);
+                        }
+                    });
+                    if d.auto {
+                        let done = 100.0 * (1.0 - d.left / crate::ao_vivo::KICK_SECS);
+                        ui::meter(p, done.clamp(0.0, 100.0) as u8, ui::INFO());
+                    }
+                });
+            }
+            p.spawn(Node {
+                flex_wrap: FlexWrap::Wrap,
+                row_gap: px(8),
+                ..spaced(10)
+            })
+            .with_children(|p| {
+                if !phone {
+                    let t = if s.winner_home.is_some() {
+                        String::new()
+                    } else {
+                        tr!("Se empatar: alternadas.").into()
+                    };
+                    txt(p, &f.regular, 13.0, ui::MUTED(), t);
+                }
+                p.spawn(row(10)).with_children(|p| {
+                    if s.winner_home.is_some() {
+                        let enter = Some((KeyCode::Enter, tr!("Enter")));
+                        let a = ao(Edit::ShootoutEnd);
+                        button(p, f, Kind::Primary, tr!("Ver pós-jogo"), a, enter);
+                        return;
+                    }
+                    let skip = Some((KeyCode::KeyS, "S"));
+                    let a = ao(Edit::ShootoutSkip);
+                    button(p, f, Kind::Ghost, tr!("Pular para o fim"), a, skip);
+                    let t = if s.kicks.is_empty() {
+                        tr!("Começar a disputa")
+                    } else {
+                        tr!("Cobrar")
+                    };
+                    let sp = Some((KeyCode::Space, tr!("Espaço")));
+                    button(p, f, Kind::Primary, t, ao(Edit::ShootoutKick), sp);
+                });
+            });
+        });
+    });
+}
+
+/// O cartao do meio: quem passou (no fim) ou quem bate agora e o peso da
+/// cobranca ("precisa marcar", "marca e classifica").
+// os fechos de contagem vem do modal; juntar num struct nao paga
+#[allow(clippy::too_many_arguments)]
+fn shootout_focus(
+    p: P,
+    g: &Game,
+    f: &Fonts,
+    m: &MatchLiveDto,
+    s: &LiveShootoutDto,
+    user_home: bool,
+    taken: &dyn Fn(bool) -> usize,
+    goals: &dyn Fn(bool) -> u8,
+) {
+    let u = &m.user_match;
+    let club = |home: bool| {
+        if home {
+            u.home.club.name.clone()
+        } else {
+            u.away.club.name.clone()
+        }
+    };
+    let (border, title, sub, number) = if let Some(w) = s.winner_home {
+        let won = w == user_home;
+        let t = trf!(
+            "{} passa: {} × {} nos pênaltis",
+            club(w),
+            s.score.0,
+            s.score.1
+        );
+        let sub = if won {
+            tr!("A classificação é sua.").to_owned()
+        } else {
+            tr!("Fim da linha nesta competição.").to_owned()
+        };
+        (if won { ui::ACCENT() } else { ui::DANGER() }, t, sub, None)
+    } else {
+        // antes do sorteio de quem comeca, o cartao mostra o 1o da ordem
+        let home = s.next_home.unwrap_or(user_home);
+        let n = |h: bool| u8::try_from(taken(h)).unwrap_or(u8::MAX);
+        let stake = crate::ao_vivo::stake((n(home), goals(home)), (n(!home), goals(!home)), s.series);
+        let ours = home == user_home;
+        if ours {
+            let next = s
+                .user_order
+                .get(taken(user_home) % s.user_order.len().max(1))
+                .cloned();
+            let name = next.as_ref().map_or_else(String::new, |t| t.name.clone());
+            let number = next.as_ref().and_then(|t| shirt_number(g, t.player_id));
+            let title = match stake {
+                crate::ao_vivo::Stake::PrecisaMarcar => trf!("{} precisa marcar", name),
+                crate::ao_vivo::Stake::GolVence => trf!("{} marca e classifica", name),
+                crate::ao_vivo::Stake::Aberta => trf!("{} bate agora", name),
+            };
+            let sub = match stake {
+                crate::ao_vivo::Stake::PrecisaMarcar => trf!("Se perder, o {} passa.", club(!home)),
+                crate::ao_vivo::Stake::GolVence => tr!("O gol fecha a disputa.").into(),
+                crate::ao_vivo::Stake::Aberta => {
+                    if s.next_home.is_none() {
+                        tr!("O sorteio decide quem começa na 1ª cobrança.").into()
+                    } else {
+                        tr!("Cada gol conta: a série é de 5.").into()
+                    }
+                }
+            };
+            (ui::WARN(), title, sub, number.or(Some(0)))
+        } else {
+            let title = trf!("Vez do {}", club(home));
+            let sub = match stake {
+                crate::ao_vivo::Stake::GolVence => tr!("Se marcar, eles passam.").into(),
+                crate::ao_vivo::Stake::PrecisaMarcar => tr!("Se errar, você passa.").into(),
+                crate::ao_vivo::Stake::Aberta => tr!("O seu goleiro tenta a defesa.").into(),
+            };
+            (ui::BORDER(), title, sub, None)
+        }
+    };
+    p.spawn((
+        Node {
+            padding: UiRect::all(px(14)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(10)),
+            align_items: AlignItems::Center,
+            ..row(14)
+        },
+        BackgroundColor(border.with_alpha(0.08)),
+        BorderColor::all(border.with_alpha(0.5)),
+    ))
+    .with_children(|p| {
+        if let Some(n) = number {
+            // a camisa do batedor com o numero (tela 74)
+            p.spawn((
+                Node {
+                    width: px(44),
+                    height: px(44),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                ImageNode::new(f.shirt.clone()).with_color(ui::INFO()),
+            ))
+            .with_children(|p| {
+                if n > 0 {
+                    txt(p, &f.bold, 15.0, Color::WHITE, n.to_string());
+                }
+            });
+        }
+        p.spawn(col(4)).with_children(|p| {
+            txt(p, &f.display, 18.0, ui::TEXT(), title);
+            txt(p, &f.regular, 13.0, ui::MUTED(), sub);
+        });
+    });
+}
+
+/// O numero da camisa de um atleta do usuario nesta partida.
+fn shirt_number(g: &Game, id: u32) -> Option<u8> {
+    let c = g.career.as_ref()?;
+    let s = c.squad().shown()?;
+    s.professionals.iter().find(|p| p.id == id)?.shirt_number
+}
+
+/// "Ordem dos batedores": a posicao, o nome e o que cada um fez; antes da
+/// 1a cobranca do usuario, ▲ ▼ mudam a ordem (todos os 11 a vista), depois
+/// so os que ja bateram ou estao na serie.
+fn shootout_order(p: P, f: &Fonts, s: &LiveShootoutDto, user_home: bool, done: usize, phone: bool) {
+    if s.user_order.is_empty() {
+        return;
+    }
+    let ours: Vec<&LiveShootoutKickDto> = s.kicks.iter().filter(|k| k.home == user_home).collect();
+    let next = (s.next_home == Some(user_home) || s.next_home.is_none()) && s.winner_home.is_none();
+    let rows = if s.can_reorder {
+        s.user_order.len()
+    } else {
+        s.user_order.len().min(usize::from(s.series).max(done + usize::from(next)))
+    };
+    sized_card(
+        p,
+        Node {
+            padding: UiRect::all(px(14)),
+            row_gap: px(6),
+            ..card_node()
+        },
+    )
+    .with_children(|p| {
+        p.spawn(spaced(8)).with_children(|p| {
+            overline(p, f, tr!("Ordem dos batedores"));
+            let t = if s.can_reorder {
+                tr!("▲ ▼ mudam a ordem antes da 1ª cobrança")
+            } else {
+                tr!("vem da Tática › Funções")
+            };
+            if !phone || s.can_reorder {
+                txt(p, &f.regular, 12.0, ui::MUTED(), t);
+            }
+        });
+        let n = s.user_order.len();
+        for (i, t) in s.user_order.iter().take(rows).enumerate() {
+            // o que ele fez na ultima vez que bateu (alternadas repetem a fila)
+            let feito = ours.iter().rev().find(|k| k.taker_id == t.player_id);
+            let agora = next && i == done % n;
+            p.spawn(Node {
+                align_items: AlignItems::Center,
+                padding: UiRect::vertical(px(3)),
+                ..row(10)
+            })
+            .with_children(|p| {
+                txt(p, &f.bold, 13.0, ui::MUTED(), (i + 1).to_string());
+                pos_chip(p, f, &t.pos);
+                p.spawn(Node {
+                    flex_grow: 1.0,
+                    ..row(0)
+                })
+                .with_children(|p| txt(p, &f.bold, 14.0, ui::TEXT(), t.name.clone()));
+                match feito.map(|k| &k.outcome) {
+                    Some(ShootoutOutcomeDto::Scored) => pill(p, f, tr!("convertido"), ui::ACCENT()),
+                    Some(_) => pill(p, f, tr!("perdeu"), ui::DANGER_TEXT()),
+                    None if agora => pill(p, f, tr!("bate agora"), ui::WARN()),
+                    None => {}
+                }
+                if s.can_reorder {
+                    let up = ao(Edit::ShootoutMove(t.player_id, true));
+                    let down = ao(Edit::ShootoutMove(t.player_id, false));
+                    if i > 0 {
+                        button(p, f, Kind::Chip, "▲", up, None);
+                    } else {
+                        p.spawn(Node {
+                            width: px(36),
+                            ..default()
+                        });
+                    }
+                    if i + 1 < n {
+                        button(p, f, Kind::Chip, "▼", down, None);
+                    } else {
+                        p.spawn(Node {
+                            width: px(36),
+                            ..default()
+                        });
+                    }
+                }
+            });
         }
     });
 }
