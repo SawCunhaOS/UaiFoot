@@ -1266,7 +1266,7 @@ impl Game {
                 Ok(None) => {}
                 Err(e) => self.fail(e),
             },
-            Action::Continue => match career::list_saves().first() {
+            Action::Continue => match career::continuar(&career::list_saves()) {
                 Some(s) => self.abrir_save(s.slot.clone()),
                 None => self.fail(trf!("Não deu para abrir o save: {}", tr!("nenhum save"))),
             },

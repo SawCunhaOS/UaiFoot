@@ -2,7 +2,7 @@
 title: "Story 16.1: Tela inicial unificada (Continuar, Carregar e Novo jogo)"
 type: 'feature'
 created: '2026-12-01'
-status: 'ready-for-dev'
+status: 'done'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -55,6 +55,10 @@ context:
 - Given nenhum save existente, when a tela inicial carrega, then **Continuar** aparece desabilitado com explicação clara e **Novo jogo** é a ação primária focável por teclado.
 
 ## Implementation Notes
+
+- O `app/` (React/Tauri) saiu em 16/12/2026; a tela inicial é `game/src/screens/titulo.rs` (Bevy, AD-29) e os metadados vêm do `.meta` ao lado do save (`career::list_saves`), sem decodificar o `SimState`.
+- Já feito antes (frentes O e FU2): cartão Continuar com escudo (PNG gravado ao lado do `.meta`), técnico, clube, temporada, data e marca de autosave; Carregar jogo, Novo jogo e Editor de packs; atalhos Enter/N/L/E.
+- Fechamento (frente FE, 17/12/2026): o cartão mostra o `pack_id` (sem o hash); Continuar abre o save mais recente **compatível** (`career::continuar`, formato igual ao `FORMAT_VERSION`), pulando o mais novo de outro formato ou estragado, com aviso discreto; sem save que abra, "Continuar carreira" fica à vista desabilitado com o motivo (`ui::button_off`) e o Novo jogo vira a ação primária com Enter. Teste: `career::tests::continuar_pula_o_save_incompativel`.
 
 ## Spec Change Log
 

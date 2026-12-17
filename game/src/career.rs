@@ -252,6 +252,21 @@ pub struct SaveSlot {
     pub modified: u64,
 }
 
+impl SaveSlot {
+    /// Story 16.1/16.2: abre nesta versão do jogo. O formato tem de ser o
+    /// atual: até o release não há cadeia de migração (`PASSOS` vazio), e o
+    /// `.meta` sem formato (`0`) é de um save que nem decodificou.
+    pub fn compativel(&self) -> bool {
+        self.format == u64::from(uaifoot_engine::FORMAT_VERSION)
+    }
+}
+
+/// Story 16.1: o save que "Continuar" abre, o mais recente que abre nesta
+/// versão; um mais novo incompatível (ou estragado) é pulado.
+pub fn continuar(saves: &[SaveSlot]) -> Option<&SaveSlot> {
+    saves.iter().find(|s| s.compativel())
+}
+
 /// Os saves da pasta, do mais recente ao mais antigo.
 pub fn list_saves() -> Vec<SaveSlot> {
     let store = store();
@@ -651,8 +666,9 @@ mod tabelas_testes {
     }
 }
 
+/// Há save que "Continuar" abre (story 16.1: um incompatível não conta).
 pub fn has_save() -> bool {
-    !list_saves().is_empty()
+    continuar(&list_saves()).is_some()
 }
 
 /// Um nome de arquivo livre a partir de `base` (`-2`, `-3`... se ja existe).
@@ -2810,6 +2826,31 @@ pub(crate) fn semente_da_disputa() -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn slot(nome: &str, format: u32, auto: bool) -> SaveSlot {
+        SaveSlot {
+            slot: nome.into(),
+            format: u64::from(format),
+            auto,
+            ..SaveSlot::default()
+        }
+    }
+
+    /// Story 16.1: Continuar abre o mais recente que abre nesta versão; um
+    /// mais novo de outro formato (ou estragado, formato 0) é pulado.
+    #[test]
+    fn continuar_pula_o_save_incompativel() {
+        let atual = uaifoot_engine::FORMAT_VERSION;
+        let lista = [
+            slot("novo-estragado", 0, false),
+            slot("de-outra-versao", atual - 1, true),
+            slot("bom", atual, false),
+            slot("bom-antigo", atual, false),
+        ];
+        assert_eq!(continuar(&lista).map(|s| s.slot.as_str()), Some("bom"));
+        assert!(continuar(&lista[..2]).is_none());
+        assert!(continuar(&[]).is_none());
+    }
 
     #[test]
     fn preferencias_leem_o_que_gravam_e_ignoram_lixo() {
