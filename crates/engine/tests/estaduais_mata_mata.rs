@@ -250,7 +250,10 @@ fn lider_garantido_e_titulos_do_tecnico_na_temporada_de_amostra() -> TestResult 
             .map(|(_, f)| f.data)
             .max()
             .ok_or("sem jogos")?;
-        assert!(*dia < ultimo, "{comp:?}: aviso no {dia:?}, fim no {ultimo:?}");
+        assert!(
+            *dia < ultimo,
+            "{comp:?}: aviso no {dia:?}, fim no {ultimo:?}"
+        );
     }
     // cada titulo do ano no historico de um tecnico, uma vez so
     let mut titulos = 0;

@@ -68,7 +68,7 @@ pub fn competition_end_overlay(p: P, g: &Game, f: &Fonts, v: &CompetitionEndView
             align_items: AlignItems::Center,
             ..default()
         },
-        BackgroundColor(Color::BLACK.with_alpha(0.65)),
+        BackgroundColor(ui::SCRIM()),
         GlobalZIndex(20),
         Modal,
         Action::Noop,
