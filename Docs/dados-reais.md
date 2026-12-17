@@ -17,9 +17,9 @@ A atribuição vai dentro do pack, em `licencas.txt` (o validador do pack aceita
 ```bash
 cargo build --release -p data-builder -p uaifoot-cli
 # 1. baixa (precisa de rede e do curl no PATH); retoma de onde parou
-./target/release/data-builder fetch --cache ~/uaifoot-dados --data 2026-12-16 [--paises BRA]
+./target/release/data-builder fetch --cache ~/uaifoot-dados --data 2026-12-17 [--paises BRA]
 # 2. monta o pack, offline, só do cache
-./target/release/data-builder build --cache ~/uaifoot-dados/2026-12-16 \
+./target/release/data-builder build --cache ~/uaifoot-dados/2026-12-17 \
     --output ~/uaifoot-dados/reais.uaipack [--paises BRA] [--date 2027-01-01] \
     [--exclusao outra-lista.txt] [--relatorio cobertura.json]
 # 3. confere
@@ -58,9 +58,11 @@ No cache de 16/12/2026 com `--date 2026-12-17`: o Brasileiro de 2026 terminou (�
 
 O nome do football.json ("SC Recife", "CA Mineiro") é casado com o clube do Wikidata por palavras, sem acento e sem as genéricas (FC, EC, Clube, Futebol...): ganha a grafia (rótulo ou apelido) que contém todas as palavras do nome, com mais palavras em comum. O rótulo vale um pouco mais que o apelido, porque o Wikidata tem apelido errado copiado em vários clubes. Empate fica com o clube que joga a liga da divisão, depois com o de divisão mais alta; se continuar empatado, o clube entra só com o nome do football.json (aparece no relatório como "só no football.json").
 
+Frente SD (17/12/2026): o `fetch` baixa o football.json antes dos elencos e procura no Wikidata, pela busca por nome (em inglês e na língua do país, até 50 resultados; o nome também sem a última palavra de até 3 letras, como "Amazonas FC AM"), os nomes que a consulta de clubes não casou: o clube com P118 velho (Fortuna Düsseldorf na 3. Liga, Bari na Série C), sem P118 (Amazonas FC) ou poliesportivo (Boca Juniors, San Lorenzo). Fica o clube de futebol ou poliesportivo do país (P17), sem o time que é parte de outro clube. Os achados vão para `wikidata/clubes-<país>-nomes.json`, entram na reconciliação do `build` e nas consultas de elenco.
+
 ### Elencos
 
-Conta o vínculo aberto (P54 sem data de fim) iniciado nos últimos 5 anos antes do ano do pack, sem vínculo a outro clube iniciado depois (seleção não conta). Até 32 atletas reais por clube, os de vínculo mais recente. A posição vem do rótulo em inglês do P413 (goleiro, lateral, zagueiro, volante, meia, ponta, atacante); sem posição conhecida, o atleta vira meio-campista e conta no relatório.
+Conta o vínculo aberto (P54 sem data de fim) iniciado nos últimos 5 anos antes do ano do pack, sem vínculo a outro clube iniciado depois (seleção não conta). Desde 17/12/2026 (frente SD), o vínculo aberto sem data de início também conta, com três travas contra o vínculo velho (o da base ou o de um clube que o atleta já deixou): o atleta tem até 32 anos no ano do pack (`fontes::IDADE_MAXIMA_SEM_INICIO`), não tem vínculo a outro clube aberto, encerrado ou iniciado nos últimos 5 anos, e não é atleta mulher (o Wikidata liga as do time feminino ao item do clube). No elenco, o vínculo sem data vem depois dos datados. Até 32 atletas reais por clube, os de vínculo mais recente. A posição vem do rótulo em inglês do P413 (goleiro, lateral, zagueiro, volante, meia, ponta, atacante); sem posição conhecida, o atleta vira meio-campista e conta no relatório.
 
 ### Exclusão
 
@@ -107,6 +109,7 @@ O `build` grava `<saida>.cobertura.json` (ou `--relatorio`) e imprime o resumo: 
 
 ## Limites conhecidos
 
-- O Wikidata tem poucos elencos brasileiros atualizados (com data de início do vínculo): a maior parte do elenco brasileiro é gerada.
+- O Wikidata tem poucos elencos brasileiros atualizados (com data de início do vínculo). Com o vínculo sem data (frente SD, cache de 17/12/2026), o Brasil foi de 104 a 710 atletas reais e de 32 a 95 clubes com elenco real, mas parte deles é vínculo velho que o Wikidata não fechou (Caio Rangel e Douglas Baggio no Flamengo): eles vêm depois dos datados no elenco.
+- A busca por nome achou 19 dos 22 clubes que só estavam no football.json. Sobram Belgrano e Central Córdoba (dois clubes de mesmo nome no país, empate na reconciliação) e o Catanzaro ("US Catanzaro" não casa com "Unione Sportiva Catanzaro").
 - Só o acesso e o rebaixamento da última temporada terminada são aplicados, e só entre divisões com football.json na de cima: a Série B de 2025 não manda ninguém para a Série C (a Série C não tem tabela), e o último da segunda divisão europeia não cai para fora do pack.
 - O nome dos gerados segue o da importação do Brasfoot ("Base <clube> <n>").
