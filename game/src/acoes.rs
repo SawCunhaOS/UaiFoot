@@ -1346,6 +1346,15 @@ impl Game {
                     }
                 }
             }
+            // FU3: no navegador, o seletor de arquivos; a tatica chega pelo
+            // `web::take_picked` e vai ao `Game::importar_taticas`
+            #[cfg(target_arch = "wasm32")]
+            Action::ImportTactic => {
+                if let Err(e) = crate::web::pick(crate::career::TACTIC_EXT, false) {
+                    self.fail(e);
+                }
+            }
+            #[cfg(not(target_arch = "wasm32"))]
             Action::ImportTactic => {
                 if let Some(r) = self.career.as_mut().map(Career::import_tactic) {
                     match r {

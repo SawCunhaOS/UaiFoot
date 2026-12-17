@@ -290,15 +290,21 @@ pub fn download(name: &str, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// Abre o seletor de arquivos; o que for escolhido sai em [`take_picked`].
+/// Abre o seletor de saves e packs; o que for escolhido sai em [`take_picked`].
 pub fn pick_files() -> Result<(), String> {
+    pick(".uaifoot,.uaipack", true)
+}
+
+/// Abre o seletor de arquivos com o filtro `accept` (FU3: tambem as taticas,
+/// `.uaitactic.json`); o que for escolhido sai em [`take_picked`].
+pub fn pick(accept: &str, multiple: bool) -> Result<(), String> {
     let input: web_sys::HtmlInputElement = document()?
         .create_element("input")
         .map_err(js_err)?
         .unchecked_into();
     input.set_type("file");
-    input.set_accept(".uaifoot,.uaipack");
-    input.set_multiple(true);
+    input.set_accept(accept);
+    input.set_multiple(multiple);
     let inp = input.clone();
     input.set_onchange(Some(&once(move || {
         let Some(files) = inp.files() else { return };

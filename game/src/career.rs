@@ -904,7 +904,18 @@ pub fn import_saves() -> Res<Option<(Vec<String>, Vec<String>)>> {
 }
 
 /// Extensao das taticas exportadas (story 21.3).
-const TACTIC_EXT: &str = ".uaitactic.json";
+pub const TACTIC_EXT: &str = ".uaitactic.json";
+
+/// FU3: separa, dos arquivos escolhidos no seletor do navegador, as taticas
+/// (`.uaitactic.json`) dos saves e packs, que seguem para o [`import_files`].
+#[cfg(any(test, target_arch = "wasm32"))]
+pub fn separar_taticas(
+    files: Vec<(String, Vec<u8>)>,
+) -> (Vec<(String, Vec<u8>)>, Vec<(String, Vec<u8>)>) {
+    files
+        .into_iter()
+        .partition(|(n, _)| n.ends_with(TACTIC_EXT))
+}
 
 /// Onde as taticas vao e de onde voltam: `troca/` no desktop, o IndexedDB no
 /// navegador.
@@ -1781,7 +1792,19 @@ impl Career {
         tactic_store().write(&name, &bytes).map_err(err)?;
         #[cfg(not(target_arch = "wasm32"))]
         let name = exchange_dir().join(name).display().to_string();
+        // FU3: no navegador a tatica tambem baixa como arquivo, para ir a
+        // outro aparelho (antes so ficava no IndexedDB)
+        #[cfg(target_arch = "wasm32")]
+        crate::web::download(&name, &bytes)?;
         Ok(name)
+    }
+
+    /// FU3 (taticas na web): aplica a tatica de um arquivo escolhido no
+    /// seletor do navegador (o motor recusa o grande demais); diz o nome dele.
+    #[cfg(any(test, target_arch = "wasm32"))]
+    pub fn import_tactic_bytes(&mut self, name: &str, bytes: &[u8]) -> Res<String> {
+        uaifoot_engine::importar_tatica(&mut self.session, bytes).map_err(err)?;
+        Ok(name.to_owned())
     }
 
     /// Aplica a tatica exportada mais recente; diz o nome do arquivo.

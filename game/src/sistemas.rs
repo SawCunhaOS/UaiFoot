@@ -867,7 +867,10 @@ pub(super) fn host_plugin(app: &mut App) {
             game.has_save = career::has_save();
             game.dirty = true;
         }
-        let files = web::take_picked();
+        let (taticas, files) = career::separar_taticas(web::take_picked());
+        if !taticas.is_empty() {
+            game.importar_taticas(taticas);
+        }
         if !files.is_empty() {
             let (ok, bad) = career::import_files(files);
             game.imported(ok, bad);

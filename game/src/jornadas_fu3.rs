@@ -215,3 +215,53 @@ fn competicao_sem_participacao_pelo_pais() {
     assert_eq!(ui.g.screen, Screen::Competition);
     assert_eq!(ui.g.competition, Some(comp));
 }
+
+/// Táticas na web: o arquivo escolhido no seletor do navegador (aqui, os
+/// bytes de uma exportação) passa pela separação dos arquivos e aplica a
+/// tática; o save ou pack no mesmo lote segue para a importação de saves.
+#[test]
+fn tatica_do_seletor_de_arquivos_e_aplicada() {
+    use uaifoot_engine::dto::TacticChangeDto;
+    let mut ui = Ui::new();
+    ui.new_career(7, "TaticaWeb");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    let antes = ui
+        .career()
+        .tactics()
+        .expect("tática")
+        .panel
+        .expect("painel")
+        .formation_id;
+    let bytes = uaifoot_engine::exportar_tatica(&ui.career().session).expect("exportar");
+    // muda a formacao; a importacao tem de devolver a de antes
+    click!(ui, Action::Go(Screen::Tactics));
+    let outra = ui
+        .actions()
+        .into_iter()
+        .find_map(|a| match a {
+            Action::Tactic(TacticChangeDto::Formacao { formation_id }) if formation_id != antes => {
+                Some(formation_id)
+            }
+            _ => None,
+        })
+        .expect("outra formação");
+    ui.g.handle(Action::Tactic(TacticChangeDto::Formacao {
+        formation_id: outra,
+    }));
+    let nome = format!("meu-time{}", crate::career::TACTIC_EXT);
+    let lote = vec![(nome.clone(), bytes), ("x.uaifoot".to_owned(), vec![1, 2])];
+    let (taticas, resto) = crate::career::separar_taticas(lote);
+    assert_eq!(resto.len(), 1);
+    ui.g.importar_taticas(taticas);
+    let (msg, _) = ui.g.toast.clone().expect("sem aviso");
+    assert!(msg.contains(&nome), "{msg}");
+    let depois = ui
+        .career()
+        .tactics()
+        .expect("tática")
+        .panel
+        .expect("painel")
+        .formation_id;
+    assert_eq!(depois, antes);
+}

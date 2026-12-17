@@ -402,3 +402,24 @@ pub fn uf_do_clube(w: &World, clube: ClubId) -> Option<String> {
             uf(&w.competicoes.get(fase.competicao).ok()?.def).map(ToOwned::to_owned)
         })
 }
+
+#[cfg(any(test, target_arch = "wasm32"))]
+impl Game {
+    /// FU3 (taticas na web): aplica as taticas escolhidas no seletor, na
+    /// ordem; a ultima vale. Sem carreira aberta, avisa.
+    pub fn importar_taticas(&mut self, files: Vec<(String, Vec<u8>)>) {
+        for (name, bytes) in files {
+            let Some(c) = self.career.as_mut() else {
+                self.fail(tr!("Abra uma carreira para importar a tática.").to_owned());
+                return;
+            };
+            match c.import_tactic_bytes(&name, &bytes) {
+                Ok(n) => self.ok(trf!(
+                    "Tática importada de {}; quem não está no elenco virou escolha automática.",
+                    n
+                )),
+                Err(e) => self.fail(e),
+            }
+        }
+    }
+}
