@@ -1509,3 +1509,53 @@ fn jogos_em_dias_seguidos_nao_travam_o_avanco() {
     }
     assert!(seguidos >= 2, "so {seguidos} jogo(s) em dias seguidos");
 }
+
+/// Bug 3 de 16/12 ("a tela não atualiza"): todo clique e todo dia
+/// avançado marcam o redesenho, e a tela montada depois mostra a data nova.
+/// (O redesenho em si nunca se perde: o `rebuild` so adia enquanto o botao
+/// esta apertado, ver `cliques` em `main.rs`.)
+#[test]
+fn todo_clique_e_todo_dia_pedem_redesenho_com_dados_novos() {
+    let mut ui = Ui::new();
+    ui.new_career(13, "Redesenho");
+    let ids = ui.wait_offers();
+    ui.sign(ids[0]);
+    for _ in 0..3 {
+        let antes = ui.career().date();
+        assert!(
+            texts(&ui.g).contains(&antes),
+            "a data de hoje nao esta na tela"
+        );
+        ui.g.dirty = false;
+        click!(ui, Action::StepDay);
+        assert!(ui.g.dirty, "o dia virou sem pedir redesenho");
+        let hoje = ui.career().date();
+        if ui.g.screen == Screen::Hub {
+            assert!(
+                texts(&ui.g).contains(&hoje),
+                "a tela ficou com a data velha"
+            );
+        }
+        click!(ui, Action::Go(Screen::Hub));
+    }
+    // um clique em cada botao do Inicio pede o redesenho
+    ui.g.career.as_mut().expect("carreira").save().expect("save");
+    for a in ui.actions() {
+        if matches!(a, Action::Quit | Action::SaveAndExit) {
+            continue;
+        }
+        let mut g = opened_from(&ui);
+        g.dirty = false;
+        g.handle(a.clone());
+        assert!(g.dirty, "{a:?} nao pediu redesenho");
+    }
+}
+
+/// O Inicio da carreira de `ui`, aberto do save dela (para cada clique sair
+/// do mesmo estado).
+fn opened_from(ui: &Ui) -> Game {
+    let mut g = Game::new();
+    g.career = Some(crate::career::Career::load(&ui.career().slot).expect("save"));
+    g.go(Screen::Hub);
+    g
+}
