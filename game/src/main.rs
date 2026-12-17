@@ -137,6 +137,11 @@ pub enum Action {
     Recarregar,
     /// Aba da Caixa: 0 todas, 1 pendentes, 2 urgentes.
     InboxTab(u8),
+    /// G13: o item (ou a cota) aberto no detalhe da Caixa; `None` volta à
+    /// lista (celular).
+    InboxPick(Option<screens::InboxSel>),
+    /// Telas 70 a 73b: abre (ou fecha, `None`) uma confirmação.
+    Confirmar(Option<screens::Confirmar>),
     /// Abre a ficha do jogador em gaveta.
     OpenPlayer(u32),
     /// Avanca um dia so.
@@ -199,6 +204,9 @@ pub enum Action {
     Rotation,
     /// E26: abre ou fecha o menu "···" da Tatica.
     TacticMenu,
+    /// Tela 53: aba do painel da Tatica no compacto (0 titulares, 1
+    /// reservas, 2 funcoes).
+    TacticTab(u8),
     ExportTactic,
     ImportTactic,
     SquadFilter(u8),
@@ -262,6 +270,16 @@ pub enum Action {
     WizGrupo(uaifoot_engine::GrupoCompeticao),
     /// Modo livre: assume o clube.
     ChooseClub(u32),
+    /// Tela 78: o clube escolhido na tabela, com o detalhe ao lado.
+    EscolhaPick(u32),
+    /// Tela 78: mostra mais uma página da tabela de clubes.
+    EscolhaMais,
+    /// Novo jogo: marca (ou desmarca) todos os países de um continente.
+    WizContinente(Option<uaifoot_engine::Confederation>),
+    /// Novo jogo: abre ou fecha a lista de países de um continente.
+    WizAbrir(Option<uaifoot_engine::Confederation>),
+    /// Novo jogo: 0 marca todos os países, 1 limpa, 2 só o país do técnico.
+    WizPaises(u8),
     /// Celular: abre ou fecha o menu completo (a barra de baixo so tem 5 telas).
     Menu,
     /// Modal de avanco (E8): "Ir para o jogo".
@@ -347,6 +365,9 @@ pub struct Wizard {
     /// Os paises com clubes no pack, do maior ao menor, e os ativos.
     pub paises: Vec<uaifoot_engine::novo_jogo::PaisDoPack>,
     pub ativos: Vec<NationId>,
+    /// Os continentes abertos na lista agrupada de países (`None` = os
+    /// países sem confederação no pack).
+    pub abertos: Vec<Option<uaifoot_engine::Confederation>>,
     /// FR-51: os grupos de competicoes do pack e os desligados.
     pub grupos: Vec<(uaifoot_engine::GrupoCompeticao, Vec<String>)>,
     pub desligados: Vec<uaifoot_engine::GrupoCompeticao>,
@@ -388,6 +409,7 @@ impl Wizard {
             pack_idx: 0,
             paises: Vec::new(),
             ativos: Vec::new(),
+            abertos: Vec::new(),
             grupos: Vec::new(),
             desligados: Vec::new(),
             past_pos: Position::Mc,
@@ -417,6 +439,13 @@ impl Wizard {
         self.nations.clone_from(&info.nations);
         self.paises.clone_from(&info.countries);
         self.ativos = self.paises.first().map(|p| p.id).into_iter().collect();
+        // o continente do maior país começa aberto
+        self.abertos = self
+            .paises
+            .first()
+            .map(|p| p.confederacao)
+            .into_iter()
+            .collect();
         self.grupos.clone_from(&info.groups);
         self.desligados.clear();
         self.formations.clone_from(&info.formations);
@@ -432,6 +461,13 @@ impl Wizard {
             .unwrap_or(0);
         self.pack = Some(pack);
         Ok(())
+    }
+
+    /// "Só o meu país": o país principal do pack (o de mais clubes, o padrão
+    /// do Novo jogo). A nacionalidade do técnico só se escolhe no passo
+    /// seguinte, e o padrão dela (a primeira da lista) não diz nada.
+    pub fn meu_pais(&self) -> Option<NationId> {
+        self.paises.first().map(|p| p.id)
     }
 
     /// O recorte do Novo jogo; com todos os paises ativos, a lista vai vazia.
@@ -609,6 +645,8 @@ pub const TOAST_SECS: f32 = 2.0;
 /// exportado, onde por os arquivos para importar): 6 s. O erro nao tem prazo:
 /// fica ate a proxima acao ou o clique nele ([`Game::fail`]).
 const TOAST_INFO_SECS: f32 = 6.0;
+/// Tela 78: linhas por página na tabela de clubes do modo livre.
+pub const ESCOLHA_PAGINA: usize = 50;
 
 #[derive(Resource)]
 pub struct Game {
@@ -641,6 +679,10 @@ pub struct Game {
     /// Celular: o menu completo aberto por cima da tela.
     pub menu: bool,
     pub inbox_tab: u8,
+    /// G13: o escolhido no detalhe da Caixa (`None`: o primeiro da lista).
+    pub inbox_sel: Option<screens::InboxSel>,
+    /// Telas 70 a 73b: a confirmação aberta.
+    pub confirmar: Option<screens::Confirmar>,
     /// Jogador com a ficha aberta.
     pub drawer: Option<u32>,
     pub help: bool,
@@ -663,12 +705,18 @@ pub struct Game {
     pub club: Option<u32>,
     pub club_division: Option<u8>,
     pub club_country: Option<String>,
+    /// Tela 78: o clube escolhido na tabela do modo livre e quantas linhas
+    /// a tabela mostra (uma página por vez: o pack completo tem milhares).
+    pub escolha_pick: Option<u32>,
+    pub escolha_limite: usize,
     /// Texto da busca global aberta.
     pub search: Option<String>,
     /// Jogador escolhido na Tatica, esperando o segundo clique.
     pub tactic_pick: Option<u32>,
     /// E26: o menu "···" da Tatica aberto.
     pub tactic_menu: bool,
+    /// Tela 53: a aba do painel da Tatica no compacto.
+    pub tactic_tab: u8,
     /// Coluna da tabela ordenada e se e decrescente (FR-18).
     pub sort: Option<(u8, bool)>,
     /// Texto do filtro das tabelas.
@@ -753,7 +801,10 @@ impl Game {
             compact: false,
             phone: false,
             menu: false,
-            inbox_tab: 0,
+            // G13: a Caixa abre em "Pendentes" (tela 04)
+            inbox_tab: 1,
+            inbox_sel: None,
+            confirmar: None,
             drawer: None,
             help: false,
             cal_day: 0,
@@ -766,10 +817,13 @@ impl Game {
             retire_ask: None,
             club: None,
             club_division: Some(1),
+            escolha_pick: None,
+            escolha_limite: ESCOLHA_PAGINA,
             club_country: None,
             search: None,
             tactic_pick: None,
             tactic_menu: false,
+            tactic_tab: 0,
             sort: None,
             filter: String::new(),
             coach: None,
@@ -1103,6 +1157,16 @@ impl Game {
         if !matches!(a, Action::TacticMenu) {
             self.tactic_menu = false;
         }
+        // G13: a cota respondida na Caixa fica aberta, com "Na fila"
+        if let Action::Clube(uaifoot_core::PedidoClube::ResponderPatrocinio { cota, .. }) = &a
+            && self.screen == Screen::Inbox
+        {
+            self.inbox_sel = Some(screens::cota_sel(*cota));
+        }
+        // 70 a 73b: qualquer clique fora do proprio dialogo fecha a confirmacao
+        if !matches!(a, Action::Confirmar(Some(_)) | Action::Noop) {
+            self.confirmar = None;
+        }
         match a {
             Action::NewGame
             | Action::StartCareer
@@ -1118,6 +1182,9 @@ impl Game {
             | Action::WizPack(..)
             | Action::WizLivre(..)
             | Action::WizPais(..)
+            | Action::WizContinente(..)
+            | Action::WizAbrir(..)
+            | Action::WizPaises(..)
             | Action::WizGrupo(..)
             | Action::WizAttr(..)
             | Action::WizPast(..)
@@ -1201,6 +1268,7 @@ impl Game {
             }
             Action::Help => self.help = !self.help,
             Action::TacticMenu => self.tactic_menu = !self.tactic_menu,
+            Action::TacticTab(t) => self.tactic_tab = t,
             // 5.2 decisao 3: o "+1 dia" vira o dia sem o modal (o resumo e do Inicio)
             Action::StepDay => {
                 if self.career.is_none() {
@@ -1231,7 +1299,12 @@ impl Game {
                 Some(Err(e)) => self.fail(e),
                 _ => self.drawer = Some(id),
             },
-            Action::InboxTab(t) => self.inbox_tab = t,
+            Action::InboxTab(t) => {
+                self.inbox_tab = t;
+                self.inbox_sel = None;
+            }
+            Action::InboxPick(s) => self.inbox_sel = s,
+            Action::Confirmar(k) => self.confirmar = k,
             Action::AskAccept(id) => self.confirm = Some(id),
             Action::CalMonth(d) => {
                 self.cal_offset += d;
@@ -1319,8 +1392,16 @@ impl Game {
                     self.ok(tr!("Marcado. Escolha o segundo jogador para comparar."));
                 }
             }
-            Action::ClubDivision(d) => self.club_division = d,
-            Action::ClubCountry(p) => self.club_country = p,
+            Action::ClubDivision(d) => {
+                self.club_division = d;
+                self.escolha_limite = ESCOLHA_PAGINA;
+            }
+            Action::ClubCountry(p) => {
+                self.club_country = p;
+                self.escolha_limite = ESCOLHA_PAGINA;
+            }
+            Action::EscolhaPick(id) => self.escolha_pick = Some(id),
+            Action::EscolhaMais => self.escolha_limite += ESCOLHA_PAGINA,
             Action::Search => {
                 if self.search.take().is_none() {
                     self.search = Some(String::new());
@@ -1416,10 +1497,13 @@ impl Game {
                     Err(e) => self.fail(e),
                 }
             }
+            // sem país marcado, o mundo não sai do primeiro passo
+            Action::WizStep(s) if s > 0 && self.wizard.ativos.is_empty() => {}
             Action::WizStep(s) => {
                 self.wizard.focus = None;
                 self.wizard.step = s;
                 self.scroll = 0.0;
+                self.filter.clear();
             }
             Action::WizAge(d) => {
                 let a = i16::from(self.wizard.age) + i16::from(d);
@@ -1443,15 +1527,45 @@ impl Game {
             }
             Action::WizLivre(v) => self.wizard.livre = v,
             Action::WizPais(id) => {
+                // pode ficar sem nenhum: o "Próximo" pede ao menos um
                 let a = &mut self.wizard.ativos;
                 match a.iter().position(|&x| x == id) {
-                    // ao menos um pais fica ativo
-                    Some(i) if a.len() > 1 => {
+                    Some(i) => {
                         a.remove(i);
                     }
-                    Some(_) => {}
                     None => a.push(id),
                 }
+            }
+            Action::WizContinente(conf) => {
+                let w = &mut self.wizard;
+                let ids: Vec<NationId> = w
+                    .paises
+                    .iter()
+                    .filter(|p| p.confederacao == conf)
+                    .map(|p| p.id)
+                    .collect();
+                let todos = ids.iter().all(|id| w.ativos.contains(id));
+                w.ativos.retain(|id| !ids.contains(id));
+                if !todos {
+                    w.ativos.extend(ids);
+                }
+            }
+            Action::WizAbrir(conf) => {
+                let a = &mut self.wizard.abertos;
+                match a.iter().position(|&x| x == conf) {
+                    Some(i) => {
+                        a.remove(i);
+                    }
+                    None => a.push(conf),
+                }
+            }
+            Action::WizPaises(modo) => {
+                let w = &mut self.wizard;
+                w.ativos = match modo {
+                    0 => w.paises.iter().map(|p| p.id).collect(),
+                    1 => Vec::new(),
+                    _ => w.meu_pais().into_iter().collect(),
+                };
             }
             Action::WizGrupo(g) => {
                 let d = &mut self.wizard.desligados;

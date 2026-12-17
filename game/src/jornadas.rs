@@ -232,6 +232,7 @@ impl Ui {
                     .expect("item sem acao")
                     .action_id,
             );
+            click!(self, Action::InboxPick(Some(crate::screens::InboxSel::Item(x))) if *x == id);
             click!(self, Action::Respond(i, o) if *i == id && *o == opt);
             self.answered += 1;
         }
@@ -395,6 +396,7 @@ impl Ui {
                         .expect("item sem acao")
                         .action_id;
                     let id = item.item_id;
+                    click!(self, Action::InboxPick(Some(crate::screens::InboxSel::Item(x))) if *x == id);
                     click!(self, Action::Respond(i, o) if *i == id && *o == opt);
                 }
                 None => {
@@ -452,6 +454,8 @@ fn uj1_novo_jogo_ate_o_inicio_do_clube() {
             .and_then(|i| i.actions.iter().find(|a| a.label_key == "decline"))
             .map(|a| a.action_id)
             .expect("proposta sem Recusar na Caixa");
+        // G13: na Caixa o item escolhido na lista abre o detalhe com as respostas
+        click!(ui, Action::InboxPick(Some(crate::screens::InboxSel::Item(x))) if *x == *id);
         click!(ui, Action::Respond(i, o) if *i == *id && *o == recusar);
     }
     if ui.g.screen != Screen::Offers {
@@ -658,6 +662,7 @@ fn uj4_convite_da_selecao_e_dupla_funcao() {
     let convite = pendente(&ui.g, InboxKind::ConviteSelecao).expect("convite");
     click!(ui, Action::Go(Screen::Inbox));
     let aceitar = OPCAO_ACEITAR.0;
+    click!(ui, Action::InboxPick(Some(crate::screens::InboxSel::Item(x))) if *x == convite);
     click!(ui, Action::Respond(i, o) if *i == convite && *o == aceitar);
     ui.ate(10, "contrato da seleção", |g| {
         g.career.as_ref().is_some_and(|c| c.my_nation().is_some())
@@ -1207,6 +1212,7 @@ fn responder_a_caixa_mantem_a_tela() {
     let mut ui = Ui::com_mercado(21, "Caixa");
     let (item, _) = ui.proposta_recebida();
     click!(ui, Action::Go(Screen::Inbox));
+    click!(ui, Action::InboxPick(Some(crate::screens::InboxSel::Item(x))) if *x == item);
     click!(ui, Action::Respond(i, 0) if *i == item);
     assert_eq!(ui.g.screen, Screen::Inbox);
     // nada urgente sobrou: era o caso que levava ao Início
@@ -1295,6 +1301,7 @@ fn aceitar_oferta_de_patrocinio_que_nao_e_a_melhor() {
     });
     let segunda = marcas[1];
     click!(ui, Action::Go(Screen::Inbox));
+
     click!(
         ui,
         Action::Clube(PedidoClube::ResponderPatrocinio {
@@ -1562,4 +1569,349 @@ fn opened_from(ui: &Ui) -> Game {
     g.career = Some(crate::career::Career::load(&ui.career().slot).expect("save"));
     g.go(Screen::Hub);
     g
+}
+// ------------------------------------------------- frente M: telas do protótipo
+
+impl Ui {
+    /// `n` ofertas de patrocínio da cota master, da maior para a menor
+    /// (R$ 30 mil, 20 mil, ...); devolve as marcas na mesma ordem.
+    fn ofertas_master(&mut self, n: u16) -> Vec<u16> {
+        use uaifoot_core::gestao::patrocinio::{AcaoPatrocinio, Cota, Oferta, termos};
+        use uaifoot_core::{ComandoGestao, Command, Money};
+        let clube = self.career().my_club().expect("sem clube");
+        let mut marcas = Vec::new();
+        self.roteiro(|w| {
+            let base = termos(w, 0, clube, Cota::Master);
+            let prazo = w.data.add_days(15).expect("prazo");
+            (0..n)
+                .map(|i| {
+                    let t = uaifoot_core::gestao::patrocinio::Termos {
+                        marca: base.marca.wrapping_add(i),
+                        mensal: Money(3_000_000 - i64::from(i) * 1_000_000),
+                        ..base
+                    };
+                    marcas.push(t.marca);
+                    Command::Gestao(ComandoGestao::Patrocinio {
+                        clube,
+                        acao: AcaoPatrocinio::Ofertar(Oferta { termos: t, prazo }),
+                    })
+                })
+                .collect()
+        });
+        marcas
+    }
+
+    /// Os textos da tela atual.
+    fn texts(&self) -> Vec<String> {
+        texts(&self.g)
+    }
+
+    /// A tela tem um texto igual a `t`.
+    fn shows(&self, t: &str) -> bool {
+        self.texts().iter().any(|x| x == t)
+    }
+}
+
+/// G5 (telas 03, 50 e 60): o Início tem a faixa "Ontem", as Decisões
+/// pendentes com o mesmo número do selo da Caixa (C11), Competições em
+/// disputa que abrem a ficha, e "Aceitar a melhor" põe o aceite da melhor
+/// oferta de patrocínio na fila sem sair do Início.
+#[test]
+fn inicio_segue_o_prototipo() {
+    use uaifoot_core::gestao::patrocinio::RespostaPatrocinio;
+    use uaifoot_core::{PedidoClube, UserCommand};
+    for (compact, phone) in [(false, false), (true, false), (true, true)] {
+        let mut ui = Ui::com_mercado(24, "Inicio");
+        ui.g.compact = compact;
+        ui.g.phone = phone;
+        let melhor = ui.ofertas_master(2)[0];
+        click!(ui, Action::Go(Screen::Hub));
+        assert!(ui.shows("Decisões pendentes"), "sem Decisões pendentes");
+        let n = ui.career().pending_count();
+        assert!(n >= 1, "a cota master pendente conta");
+        assert!(
+            ui.shows(&n.to_string()),
+            "o selo do Início não é o da Caixa"
+        );
+        if !compact {
+            assert!(
+                ui.texts().iter().any(|t| t.starts_with("ONTEM · ")),
+                "sem a faixa Ontem"
+            );
+            assert!(ui.shows("Competições em disputa"));
+            assert!(ui.shows("Metas da temporada".to_uppercase().as_str()));
+        }
+        click!(ui, Action::OpenCompetition(_));
+        assert_eq!(ui.g.screen, Screen::Competition);
+        click!(ui, Action::Go(Screen::Hub));
+        click!(
+            ui,
+            Action::Clube(PedidoClube::ResponderPatrocinio {
+                resposta: RespostaPatrocinio::Aceitar,
+                ..
+            })
+        );
+        assert_eq!(ui.g.screen, Screen::Hub);
+        let fila = &ui.career().session.sim_state().world.comandos_do_usuario;
+        assert!(fila.iter().any(|c| matches!(
+            c,
+            UserCommand::Clube(PedidoClube::ResponderPatrocinio { marca, .. }) if *marca == melhor
+        )));
+        assert_eq!(
+            ui.career().pending_count(),
+            n - 1,
+            "a cota respondida sai da contagem"
+        );
+    }
+}
+
+/// G13 (telas 04, 04b e 73): a Caixa em mestre-detalhe. A aba "Pendentes"
+/// mostra a contagem de `pending_count`; a cota aberta tem os termos, a
+/// comparação e as ofertas; "Recusar" pede a confirmação 73, que manda a
+/// recusa da marca para a fila e deixa a tela na Caixa.
+#[test]
+fn caixa_mestre_detalhe_e_confirmacao_73() {
+    use crate::screens::{Confirmar, InboxSel};
+    use uaifoot_core::gestao::patrocinio::RespostaPatrocinio;
+    use uaifoot_core::{PedidoClube, UserCommand};
+    let mut ui = Ui::com_mercado(25, "Caixa2");
+    let marcas = ui.ofertas_master(3);
+    let ultima = marcas[2];
+    click!(ui, Action::Go(Screen::Inbox));
+    let n = ui.career().pending_count();
+    assert!(
+        ui.shows(&format!("Pendentes {n}")),
+        "aba sem a contagem única"
+    );
+    click!(ui, Action::InboxPick(Some(InboxSel::Cota(0))));
+    assert!(ui.shows("COMPARADO ÀS OUTRAS OFERTAS"), "sem a comparação");
+    assert!(ui.shows("MULTA"), "sem os termos");
+    click!(ui, Action::Confirmar(Some(Confirmar::RecusarPatrocinio { marca, .. })) if *marca == ultima);
+    assert!(
+        ui.texts().iter().any(|t| t.starts_with("Recusar a ")),
+        "sem a confirmação 73"
+    );
+    assert!(ui.shows("VOCÊ DEIXA DE GANHAR"));
+    click!(
+        ui,
+        Action::Clube(PedidoClube::ResponderPatrocinio {
+            resposta: RespostaPatrocinio::Recusar,
+            marca,
+            ..
+        }) if *marca == ultima
+    );
+    assert_eq!(ui.g.screen, Screen::Inbox);
+    assert!(ui.g.confirmar.is_none(), "a confirmação ficou aberta");
+    let fila = &ui.career().session.sim_state().world.comandos_do_usuario;
+    assert!(fila.iter().any(|c| matches!(
+        c,
+        UserCommand::Clube(PedidoClube::ResponderPatrocinio {
+            marca,
+            resposta: RespostaPatrocinio::Recusar,
+            ..
+        }) if *marca == ultima
+    )));
+}
+
+/// Item 1 (telas 08, 53 e 63): a Tática do protótipo. Postura, estilos,
+/// funções-chave e as tabelas de titulares e reservas; o titular escolhido
+/// no campo liga a lista de reservas e o clique num reserva troca os dois;
+/// "···" traz as outras formações; no compacto, as abas.
+#[test]
+fn tatica_segue_o_prototipo() {
+    use uaifoot_engine::dto::TacticChangeDto;
+    let mut ui = Ui::com_mercado(26, "Tatica");
+    click!(ui, Action::Go(Screen::Tactics));
+    for t in [
+        "POSTURA",
+        "ESTILOS",
+        "FUNÇÕES-CHAVE",
+        "TITULARES",
+        "RESERVAS",
+    ] {
+        assert!(ui.shows(t), "sem {t}");
+    }
+    let t = ui.career().tactics().expect("tática");
+    let titular = t
+        .players
+        .iter()
+        .find(|p| p.slot.as_ref().is_some_and(|s| s.pos != "GOL"))
+        .expect("titular")
+        .clone();
+    let reserva = t
+        .players
+        .iter()
+        .find(|p| p.slot.is_none() && p.block.is_none() && p.pos != "GOL")
+        .expect("reserva")
+        .id;
+    click!(ui, Action::TacticPick(x) if *x == titular.id);
+    let first = titular.name.split_whitespace().next().unwrap_or_default();
+    let head = format!("Reservas · clique para trocar com {first}").to_uppercase();
+    assert!(ui.shows(&head), "sem {head}");
+    click!(ui, Action::TacticPick(x) if *x == reserva);
+    let t = ui.career().tactics().expect("tática");
+    assert!(
+        t.players
+            .iter()
+            .any(|p| p.id == reserva && p.slot.is_some()),
+        "o reserva não entrou"
+    );
+    click!(ui, Action::TacticMenu);
+    assert!(ui.shows("Outras formações"));
+    let outra = ui
+        .actions()
+        .into_iter()
+        .rev()
+        .find_map(|a| match a {
+            Action::Tactic(TacticChangeDto::Formacao { formation_id }) => Some(formation_id),
+            _ => None,
+        })
+        .expect("sem outras formações");
+    click!(ui, Action::Tactic(TacticChangeDto::Formacao { formation_id }) if *formation_id == outra);
+    let t = ui.career().tactics().expect("tática");
+    assert_eq!(t.panel.expect("painel").formation_id, outra);
+    ui.g.compact = true;
+    ui.g.dirty = true;
+    click!(ui, Action::TacticTab(2));
+    assert!(ui.shows("Escalar melhores"));
+}
+
+/// Item 20 (telas 06, 52 e 62): o Elenco com uma linha por jogador. Os
+/// números do topo, as colunas, a linha que abre a ficha, o filtro de setor
+/// e o "+" que marca para comparar; no compacto, menos colunas.
+#[test]
+fn elenco_segue_o_prototipo() {
+    let mut ui = Ui::com_mercado(27, "Elenco");
+    click!(ui, Action::Go(Screen::Squad));
+    for t in [
+        "FORÇA MÉDIA",
+        "FOLHA",
+        "CONDIÇÃO",
+        "CONTRATOS",
+        "SALÁRIO",
+        "CONTRATO",
+        "SITUAÇÃO",
+        "Comparar (0)",
+    ] {
+        assert!(ui.shows(t), "sem {t}");
+    }
+    let squad = ui.career().squad().expect("elenco");
+    let gol = squad
+        .professionals
+        .iter()
+        .find(|p| p.pos == "GOL")
+        .expect("goleiro")
+        .clone();
+    let linha = squad
+        .professionals
+        .iter()
+        .find(|p| p.pos != "GOL")
+        .expect("linha")
+        .clone();
+    click!(ui, Action::Compare(x) if *x == linha.id);
+    assert!(ui.shows("Comparar (1)"));
+    click!(ui, Action::SquadFilter(1));
+    let abre = |ui: &mut Ui, id: u32| {
+        ui.actions()
+            .iter()
+            .any(|a| matches!(a, Action::OpenPlayer(x) if *x == id))
+    };
+    assert!(abre(&mut ui, gol.id), "o goleiro sumiu no filtro GOL");
+    assert!(
+        !abre(&mut ui, linha.id),
+        "o filtro GOL mostra jogador de linha"
+    );
+    click!(ui, Action::OpenPlayer(x) if *x == gol.id);
+    assert_eq!(ui.g.drawer, Some(gol.id));
+    ui.g.compact = true;
+    ui.g.dirty = true;
+    click!(ui, Action::SquadFilter(0));
+    assert!(!ui.shows("SALÁRIO"), "o compacto não tem salário");
+}
+
+/// Novo jogo redesenhado: os países agrupados por continente com as ações
+/// em lote, a busca e o contador; depois, no modo livre, a tabela de clubes
+/// com filtro, busca, detalhe e "Assumir".
+#[test]
+fn novo_jogo_paises_agrupados_e_tabela_de_clubes() {
+    use uaifoot_engine::Confederation;
+    use uaifoot_engine::novo_jogo::PaisDoPack;
+    let mut ui = Ui::new();
+    click!(ui, Action::NewGame);
+    // dois países de mentira na Europa, ao lado dos do pack: a tela só lê a
+    // lista, e o recorte volta ao pack antes de começar
+    let reais = ui.g.wizard.paises.clone();
+    for (i, nome) in [(900, "Iberia"), (901, "Franconia")] {
+        ui.g.wizard.paises.push(PaisDoPack {
+            id: uaifoot_engine::NationId(i),
+            nome: nome.into(),
+            confederacao: Some(Confederation::Uefa),
+            clubes: 20,
+            competicoes: 2,
+        });
+    }
+    ui.g.dirty = true;
+    let total: usize = ui.g.wizard.paises.iter().map(|p| p.clubes).sum();
+    let n = ui.g.wizard.paises.len();
+    click!(ui, Action::WizPaises(0));
+    assert_eq!(ui.g.wizard.ativos.len(), n, "Selecionar todos");
+    assert!(ui.shows(&format!("{n} países · {total} clubes selecionados")));
+    click!(ui, Action::WizPaises(1));
+    assert!(ui.g.wizard.ativos.is_empty(), "Limpar");
+    assert!(ui.shows("0 países · 0 clubes selecionados"));
+    assert!(
+        !ui.has(|a| matches!(a, Action::WizStep(1))),
+        "sem país, o Próximo fica desligado"
+    );
+    // o continente marca os seus países de uma vez
+    click!(ui, Action::WizContinente(Some(Confederation::Uefa)));
+    assert_eq!(ui.g.wizard.ativos.len(), 2);
+    // a lista da Europa abre; a busca encolhe a lista
+    click!(ui, Action::WizAbrir(Some(Confederation::Uefa)));
+    let linhas = |ui: &mut Ui| {
+        ui.actions()
+            .iter()
+            .filter(|a| matches!(a, Action::WizPais(_)))
+            .count()
+    };
+    let antes = linhas(&mut ui);
+    click!(ui, Action::WizFocus(Field::Filter));
+    ui.g.filter = "franc".into();
+    ui.g.wizard.focus = None;
+    ui.g.dirty = true;
+    let depois = linhas(&mut ui);
+    assert!(depois < antes, "a busca não encolheu: {antes} -> {depois}");
+    assert!(ui.shows("Franconia") && !ui.shows("Iberia"));
+    // de volta aos países do pack, no modo livre
+    ui.g.filter.clear();
+    ui.g.wizard.paises = reais;
+    click!(ui, Action::WizPaises(2));
+    // o modo livre fica noutro passo; o roteiro liga do mesmo jeito (`L`)
+    ui.g.handle(Action::WizLivre(true));
+    ui.fill_wizard(31, "Livre");
+    let todos = ui.career().clubes_para_escolha().to_vec();
+    assert!(!todos.is_empty());
+    assert!(ui.shows("CLUBE") && ui.shows("DIFICULDADE"));
+    let picks = |ui: &mut Ui| {
+        ui.actions()
+            .iter()
+            .filter(|a| matches!(a, Action::EscolhaPick(_)))
+            .count()
+    };
+    click!(ui, Action::ClubDivision(None));
+    let tudo = picks(&mut ui);
+    assert_eq!(tudo, todos.len().min(crate::ESCOLHA_PAGINA));
+    let d = todos[0].divisao;
+    click!(ui, Action::ClubDivision(Some(x)) if *x == d);
+    let filtrado = picks(&mut ui);
+    let esperado = todos.iter().filter(|c| c.divisao == d).count();
+    assert_eq!(filtrado, esperado.min(crate::ESCOLHA_PAGINA));
+    // a busca acha o clube pelo nome, em qualquer divisão
+    let alvo = todos.last().expect("clube").clone();
+    click!(ui, Action::ClubDivision(None));
+    ui.g.filter = alvo.nome.clone();
+    ui.g.dirty = true;
+    click!(ui, Action::EscolhaPick(x) if *x == alvo.clube.0);
+    assert!(ui.shows(&format!("Assumir {}", alvo.nome)));
+    click!(ui, Action::ChooseClub(x) if *x == alvo.clube.0);
 }

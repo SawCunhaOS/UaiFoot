@@ -41,8 +41,8 @@ pub use session::{
 pub use uaifoot_core::career::offers::{MotivoExclusividade, RespostaExclusividade};
 pub use uaifoot_core::mercado;
 pub use uaifoot_core::rules::{
-    Celula, DifficultyPreset, Dificuldade, Familiarity, Formation, FormationId, Funcao, PlayStyle,
-    Position, Posture, PotentialBand, ReviewablePlay, TraitId,
+    Celula, Confederation, DifficultyPreset, Dificuldade, Familiarity, Formation, FormationId,
+    Funcao, PlayStyle, Position, Posture, PotentialBand, ReviewablePlay, TraitId,
 };
 pub use uaifoot_core::{
     AtributosTecnico, BoardCommentCode, ClubGoal, Coach, CoachId, Contract, Controle, EmployerKind,

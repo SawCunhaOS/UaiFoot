@@ -10,13 +10,10 @@ use uaifoot_engine::dto::{
 
 use super::lineup::{Look, Mark, pitch, problem_text, reason};
 use super::{
-    Modal, P, card_node, condition_tone, modal_shadow, overlay, pill, postures, sized_card, spaced,
-    styles, tone,
+    Modal, P, card_node, condition_tone, modal_shadow, overlay, pill, sized_card, spaced, tone,
 };
 use crate::ao_vivo::{ALERT_SECS, Edit, PENALTY_SECS, draft_changes, draft_now};
-use crate::ui::{
-    self, Fonts, Kind, body, button, col, label, overline, row, segmented, tabs, toggle_chip, txt,
-};
+use crate::ui::{self, Fonts, Kind, body, button, col, label, overline, row, tabs, txt};
 use crate::{Action, Game};
 
 fn ao(e: Edit) -> Action {
@@ -1127,22 +1124,15 @@ fn tactic_tab(p: P, g: &Game, f: &Fonts, team: &LiveTeamDto) {
         let t = trf!("atual {}", now.formation);
         txt(p, &f.regular, 12.0, ui::MUTED(), t);
     });
-    let items: Vec<(&str, Action, bool)> = team
-        .formations
-        .iter()
-        .map(|fm| {
-            (
-                fm.as_str(),
-                ao(Edit::DraftFormation(fm.clone())),
-                *fm == draft.formation,
-            )
-        })
-        .collect();
-    p.spawn(Node {
-        flex_wrap: FlexWrap::Wrap,
-        ..row(6)
-    })
-    .with_children(|p| segmented(p, f, &items));
+    // item 11: os mesmos componentes da Tatica do pre-jogo
+    super::tatica::formation_bar(
+        p,
+        f,
+        &team.formations,
+        &draft.formation,
+        team.formations.len(),
+        &|fm| ao(Edit::DraftFormation(fm)),
+    );
     p.spawn(spaced(8)).with_children(|p| {
         overline(p, f, tr!("Postura"));
         txt(
@@ -1153,28 +1143,9 @@ fn tactic_tab(p: P, g: &Game, f: &Fonts, team: &LiveTeamDto) {
             tr!("muda já, sem gastar janela"),
         );
     });
-    let items: Vec<(&str, Action, bool)> = postures()
-        .iter()
-        .map(|(_, dto, name)| (*name, ao(Edit::DraftPosture(*dto)), *dto == draft.posture))
-        .collect();
-    segmented(p, f, &items);
-    overline(p, f, tr!("Estilo"));
-    p.spawn(Node {
-        flex_wrap: FlexWrap::Wrap,
-        row_gap: px(6),
-        ..row(6)
-    })
-    .with_children(|p| {
-        for (st, name) in styles() {
-            toggle_chip(
-                p,
-                f,
-                name,
-                draft.styles.contains(&st),
-                ao(Edit::DraftStyle(st)),
-            );
-        }
-    });
+    super::tatica::posture_bar(p, f, draft.posture, &|dto| ao(Edit::DraftPosture(dto)));
+    overline(p, f, tr!("Estilos"));
+    super::tatica::styles_bar(p, f, &draft.styles, &|st, _| ao(Edit::DraftStyle(st)));
     let changes = draft_changes(&now, &draft);
     sized_card(p, card_node()).with_children(|p| {
         overline(p, f, tr!("O que muda"));

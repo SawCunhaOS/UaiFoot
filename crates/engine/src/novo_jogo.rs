@@ -198,6 +198,9 @@ pub struct PaisDoPack {
     pub id: NationId,
     pub nome: String,
     pub clubes: usize,
+    /// O continente do pais na lista agrupada do Novo jogo (a confederacao
+    /// da selecao no pack); `None` quando o pack nao informa.
+    pub confederacao: Option<uaifoot_core::rules::Confederation>,
     /// Competicoes nacionais (nem continentais nem de selecoes) so com clubes
     /// do pais.
     pub competicoes: usize,
@@ -214,12 +217,20 @@ fn countries_de(pack: &Pack) -> Result<Vec<PaisDoPack>, EngineError> {
     let mut pais_do_clube = std::collections::BTreeMap::new();
     for (_, c) in pack.clubes.iter() {
         pais_do_clube.insert(c.id.as_str(), c.pais);
-        let nome = pack.selecoes.get(c.pais).map(|s| s.nome.clone())?;
+        let sel = pack.selecoes.get(c.pais)?;
+        let nome = sel.nome.clone();
+        // a da geracao vale sobre a avulsa, como no loader
+        let confederacao = sel
+            .geracao
+            .as_ref()
+            .map(|g| g.confederacao)
+            .or(sel.confederacao);
         paises
             .entry(c.pais)
             .or_insert(PaisDoPack {
                 id: c.pais,
                 nome,
+                confederacao,
                 clubes: 0,
                 competicoes: 0,
             })
@@ -424,6 +435,8 @@ pub enum Dificuldade {
 pub struct ClubeParaEscolha {
     pub clube: ClubId,
     pub nome: String,
+    /// O pais do clube, para o filtro por pais na escolha.
+    pub pais: NationId,
     /// UF, quando o pack informa.
     pub estado: Option<String>,
     /// `1` = primeira divisao do pais.
@@ -517,6 +530,7 @@ pub fn clubes_para_escolha(world: &World) -> Result<Vec<ClubeParaEscolha>, Engin
         lista.push(ClubeParaEscolha {
             clube,
             nome: world.nomes.get(c.nome)?.to_owned(),
+            pais: c.pais,
             estado: c.estado.clone(),
             divisao: financas::divisao(world, clube),
             // media de valores ate 10_000: cabe em u16
@@ -600,6 +614,11 @@ mod tests {
         }
         assert!(lista.iter().all(|c| c.forca > 0 && c.forca <= 100));
         assert!(lista.iter().any(|c| c.primeiro_jogo.is_some()));
+        // o pais do clube e o do mundo
+        let w = &s.sim_state().world;
+        for c in &lista {
+            assert_eq!(c.pais, w.clubes.get(c.clube)?.pais);
+        }
         Ok(())
     }
 

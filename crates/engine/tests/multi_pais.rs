@@ -218,6 +218,11 @@ fn pack_lista_paises_e_grupos() -> TestResult {
     assert_eq!(paises[0].nome, "Brasil");
     assert_eq!(paises[1].clubes, CLUBES_IBERIA);
     assert_eq!(paises[1].competicoes, 2);
+    // a lista agrupada do Novo jogo: o Brasil fica na Conmebol
+    assert_eq!(
+        paises[0].confederacao,
+        Some(uaifoot_engine::Confederation::Conmebol)
+    );
     let grupos: Vec<GrupoCompeticao> = pack_groups(&pack)?.into_iter().map(|g| g.0).collect();
     assert_eq!(grupos, GrupoCompeticao::ALL.to_vec());
     Ok(())

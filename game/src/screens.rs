@@ -9,8 +9,7 @@ use uaifoot_engine::dto::{
     LiveSideDto, MatchEventDto, MatchLiveDto, PlayStyleDto, PostureDto, RoleDto, SquadStatusDto,
     StanceDto, TacticChangeDto, TacticsStarterDto,
 };
-use uaifoot_engine::views::career::PlayerSectorDto;
-use uaifoot_engine::views::inbox::{InboxItemDto, InboxKindDto, InboxStatusDto};
+use uaifoot_engine::views::inbox::{InboxItemDto, InboxKindDto};
 use uaifoot_engine::{
     EventKind, EventPriority, Licenca, NivelPassado, PlayStyle, Position, Posture, Prelecao,
 };
@@ -23,12 +22,20 @@ use crate::{Action, Ball, Disc, Field, Game, GoalFlash, Screen, Toast};
 
 mod ao_vivo;
 mod browse;
+mod caixa;
+mod confirmar;
 mod editor;
+mod elenco;
 mod gestao;
+mod inicio;
 mod lineup;
 mod mercado;
+mod novo_jogo;
+mod tatica;
 mod trofeu;
 
+pub use caixa::{InboxSel, cota_sel};
+pub use confirmar::Confirmar;
 pub(crate) use lineup::reason;
 
 /// Arranjo de celular, para os blocos sem `&Game` (linhas de tabela). Espelha
@@ -100,11 +107,11 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         Screen::Title => title(p, g, f),
         Screen::NewGame => new_game(p, g, f),
         Screen::Offers => shell(p, g, f, offers),
-        Screen::Hub => shell(p, g, f, hub),
-        Screen::Inbox => shell(p, g, f, inbox),
+        Screen::Hub => shell(p, g, f, inicio::hub),
+        Screen::Inbox => shell(p, g, f, caixa::inbox),
         Screen::Calendar => shell(p, g, f, calendar),
-        Screen::Squad => shell(p, g, f, squad),
-        Screen::Tactics => shell(p, g, f, tactics),
+        Screen::Squad => shell(p, g, f, elenco::squad),
+        Screen::Tactics => shell(p, g, f, tatica::tactics),
         Screen::Table => shell(p, g, f, table),
         Screen::Career => shell(p, g, f, career),
         Screen::Matches => shell(p, g, f, matches),
@@ -150,6 +157,7 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
     if g.help {
         help_overlay(p, f);
     }
+    confirmar::confirmacao(p, g, f);
     if let Some(a) = &g.advancing {
         advancing_overlay(p, g, f, a);
     }
@@ -625,11 +633,8 @@ struct NavItem {
 /// sistema.
 fn nav_groups(c: &Career) -> Vec<(&'static str, Vec<NavItem>)> {
     let has_club = c.my_club().is_some();
-    let pending = c
-        .inbox()
-        .iter()
-        .filter(|i| i.status == InboxStatusDto::Pending)
-        .count();
+    // C11: o mesmo numero do Inicio e da aba "Pendentes" da Caixa
+    let pending = c.pending_count();
     let it = |icon, name, screen, key, hint, count| NavItem {
         icon,
         name,
@@ -789,11 +794,8 @@ fn amber_badge(p: P, f: &Fonts, n: usize) {
 fn bottom_bar(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let has_club = c.my_club().is_some();
-    let pending = c
-        .inbox()
-        .iter()
-        .filter(|i| i.status == InboxStatusDto::Pending)
-        .count();
+    // C11: o mesmo numero do Inicio e da aba "Pendentes" da Caixa
+    let pending = c.pending_count();
     let on = |s: Screen| g.screen == s && !g.menu;
     let mut items: Vec<(&str, &str, Action, bool)> = vec![if has_club {
         (
@@ -2508,7 +2510,7 @@ fn new_game(p: P, g: &Game, f: &Fonts) {
                 }
             });
             match w.step {
-                0 => wiz_world(p, w, f),
+                0 => wiz_world(p, g, f),
                 1 => wiz_coach(p, w, f),
                 2 => wiz_options(p, w, f),
                 _ => wiz_summary(p, w, f),
@@ -2527,7 +2529,13 @@ fn new_game(p: P, g: &Game, f: &Fonts) {
                 };
                 button(p, f, Kind::Ghost, tr!("Voltar"), back, esc);
                 let enter = Some((KeyCode::Enter, tr!("Enter")));
-                if w.step < 3 {
+                if w.step == 0 && w.ativos.is_empty() {
+                    let why = tr!("Marque ao menos um país");
+                    let step = wiz_steps()[1];
+                    let step = step.split_once(". ").map_or(step, |(_, t)| t);
+                    let t = trf!("Próximo: {}", step);
+                    ui::button_off(p, f, Kind::Primary, &t, None, why, why);
+                } else if w.step < 3 {
                     // tira o "N. " do passo; uma traducao sem ele sai inteira
                     let step = wiz_steps()[usize::from(w.step) + 1];
                     let step = step.split_once(". ").map_or(step, |(_, t)| t);
@@ -2557,7 +2565,8 @@ fn new_game(p: P, g: &Game, f: &Fonts) {
     });
 }
 
-fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
+fn wiz_world(p: P, g: &Game, f: &Fonts) {
+    let w = &g.wizard;
     title_mono(p, f, tr!("Mundo e seed"));
     label(
         p,
@@ -2608,38 +2617,7 @@ fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
         });
         button(p, f, Kind::Chip, tr!("Sortear"), Action::WizSeed, None);
     });
-    overline(p, f, tr!("Países ativos (ligas simuladas)"));
-    let nomes: Vec<String> = w
-        .paises
-        .iter()
-        .map(|c| trf!("{} · {} clubes", c.nome, c.clubes))
-        .collect();
-    let items: Vec<_> = w
-        .paises
-        .iter()
-        .zip(&nomes)
-        .map(|(c, n)| (c.id, n.as_str(), w.ativos.contains(&c.id)))
-        .collect();
-    toggles(p, f, &items, |v, _| Action::WizPais(v));
-    let limite = crate::Wizard::limite_paises();
-    if w.ativos.len() > limite {
-        txt(
-            p,
-            &f.bold,
-            14.0,
-            ui::WARN(),
-            trf!(
-                "Mais de {} países ativos: os dias ficam mais lentos e o save maior.",
-                limite
-            ),
-        );
-    } else {
-        label(
-            p,
-            f,
-            tr!("Os outros países seguem como seleções e adversários continentais, sem liga."),
-        );
-    }
+    novo_jogo::paises(p, g, f);
     if w.grupos.is_empty() {
         return;
     }
@@ -3038,71 +3016,12 @@ fn kv(p: P, f: &Fonts, k: &str, v: String) {
 }
 
 /// Modo livre: o catalogo de clubes por divisao; um clique assume o clube.
-fn free_clubs(p: P, g: &Game, f: &Fonts, o: &uaifoot_engine::views::OffersView) {
-    let Some(c) = &g.career else { return };
-    label(
-        p,
-        f,
-        tr!("Modo livre: escolha qualquer clube para começar. Sem propostas nem disputa."),
-    );
-    let div = g
-        .club_division
-        .unwrap_or(o.divisions.first().copied().unwrap_or(1));
-    let names: Vec<_> = o.divisions.iter().map(|&d| (d, division_name(d))).collect();
-    let items: Vec<_> = names
-        .iter()
-        .map(|(d, n)| (*d, n.as_str(), *d == div))
-        .collect();
-    chips(p, f, &items, |d, _| Action::ClubDivision(Some(d)));
-    p.spawn(Node {
-        flex_wrap: FlexWrap::Wrap,
-        row_gap: px(10),
-        ..row(10)
-    })
-    .with_children(|p| {
-        for fc in o.free_clubs.iter().filter(|x| x.division == div) {
-            sized_card(
-                p,
-                Node {
-                    width: px(250),
-                    ..card_node()
-                },
-            )
-            .with_children(|p| {
-                p.spawn(row(10)).with_children(|p| {
-                    crest(
-                        p,
-                        f,
-                        &fc.club.name,
-                        Some(fc.club.id),
-                        &c.club_colors(fc.club.id),
-                        36.0,
-                    );
-                    p.spawn(col(0)).with_children(|p| {
-                        txt(p, &f.bold, 15.0, ui::TEXT(), fc.club.name.clone());
-                        let uf = fc.state.clone().unwrap_or_default();
-                        label(p, f, format!("{} {uf}", division_name(fc.division)));
-                    });
-                });
-                button(
-                    p,
-                    f,
-                    Kind::Primary,
-                    tr!("Assumir"),
-                    Action::ChooseClub(fc.club.id),
-                    None,
-                );
-            });
-        }
-    });
-}
-
 fn offers(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let o = c.offers();
     title_mono(p, f, tr!("Mercado de técnicos"));
     if !o.free_clubs.is_empty() {
-        return free_clubs(p, g, f, &o);
+        return novo_jogo::escolha(p, g, f);
     }
     if o.pending_response {
         body(
@@ -3449,261 +3368,6 @@ fn accept_dialog(p: P, g: &Game, f: &Fonts, id: u32) {
 
 // ================================================================ inicio
 
-fn hub(p: P, g: &Game, f: &Fonts) {
-    let Some(c) = &g.career else { return };
-    let home = c.home();
-    let club_name = home
-        .club
-        .as_ref()
-        .map(|c| c.name.clone())
-        .unwrap_or_default();
-    p.spawn(col(2)).with_children(|p| {
-        title_mono(p, f, trf!("Painel do Técnico — {}", club_name));
-        let (coach, _) = c.coach().unwrap_or_default();
-        label(p, f, coach);
-    });
-    let blocking = c.blocking().len();
-    if blocking > 0 {
-        p.spawn((
-            Node {
-                padding: UiRect::axes(px(16), px(12)),
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(12)),
-                ..spaced(10)
-            },
-            BackgroundColor(ui::WARN().with_alpha(0.1)),
-            BorderColor::all(ui::WARN().with_alpha(0.45)),
-        ))
-        .with_children(|p| {
-            body(
-                p,
-                f,
-                trf!(
-                    "Avanço pausado: {} decisão(ões) urgente(s) na Caixa de entrada.",
-                    blocking
-                ),
-            );
-            let go = Action::Go(Screen::Inbox);
-            button(
-                p,
-                f,
-                Kind::Warn,
-                tr!("Ir para a Caixa de entrada"),
-                go,
-                None,
-            );
-        });
-    }
-    // story 8.7: o choque de agenda e a convocacao aberta, a um clique
-    clash_card(p, c, f);
-    if c.callup_open() && c.my_nation().is_some() {
-        p.spawn(spaced(10)).with_children(|p| {
-            body(p, f, tr!("Convocação aberta: escolha a lista da seleção."));
-            let go = Action::Go(Screen::National);
-            button(p, f, Kind::Secondary, tr!("Convocar"), go, None);
-        });
-    }
-    p.spawn(Node {
-        align_items: AlignItems::Start,
-        ..row(18)
-    })
-    .with_children(|p| {
-        p.spawn(Node {
-            flex_grow: 1.0,
-            flex_basis: px(0),
-            ..col(18)
-        })
-        .with_children(|p| {
-            next_match_card(p, c, f);
-            p.spawn(Node {
-                align_items: AlignItems::Stretch,
-                ..row(18)
-            })
-            .with_children(|p| {
-                if let Some(conf) = &home.confidence {
-                    sized_card(p, grow()).with_children(|p| {
-                        overline(p, f, tr!("Confiança"));
-                        for (name, v) in
-                            [(tr!("Diretoria"), conf.board), (tr!("Torcida"), conf.fans)]
-                        {
-                            p.spawn(spaced(8)).with_children(|p| {
-                                label(p, f, name);
-                                // a palavra junto do numero: nada so pela cor
-                                let t = format!("{v} · {}", tone_word(v));
-                                txt(p, &f.mono, 14.0, tone(v), t);
-                            });
-                            ui::meter(p, v, tone(v));
-                        }
-                        if conf.goal.is_some() {
-                            txt(
-                                p,
-                                &f.bold,
-                                14.0,
-                                ui::WARN(),
-                                tr!("Sob meta curta da diretoria."),
-                            );
-                        }
-                        let world = &c.session.sim_state().world;
-                        for (marca, metas) in uaifoot_engine::views::metas_de_patrocinio(world) {
-                            for m in &metas {
-                                let t = trf!("Meta {}: {}", marca, gestao::texto_meta(m));
-                                label(p, f, t);
-                            }
-                        }
-                    });
-                }
-                if let Some(st) = &home.main_standings {
-                    sized_card(p, grow()).with_children(|p| {
-                        overline(p, f, tr!("Sua posição"));
-                        p.spawn(row(10)).with_children(|p| {
-                            let pos = format!("{}º", st.my_position);
-                            txt(p, &f.mono, 40.0, ui::TEXT(), pos);
-                            label(p, f, trf!("de {}", st.total));
-                        });
-                        label(p, f, st.competition_name.clone());
-                    });
-                }
-            });
-            sized_card(p, card_node()).with_children(|p| {
-                let items = world_feed(c);
-                p.spawn(spaced(8)).with_children(|p| {
-                    overline(p, f, tr!("Feed do mundo"));
-                    p.spawn(row(8)).with_children(|p| {
-                        label(p, f, trf!("{} evento(s)", items.len()));
-                        let go = Action::Go(Screen::Feed);
-                        button(p, f, Kind::Chip, tr!("Ver tudo e filtrar"), go, None);
-                    });
-                });
-                if items.is_empty() {
-                    label(p, f, tr!("Nada rolou ainda. Avance o calendário."));
-                }
-                for (d, tag, t) in items.into_iter().take(6) {
-                    p.spawn(row(12)).with_children(|p| {
-                        txt(p, &f.mono, 12.0, ui::MUTED(), d);
-                        pill(p, f, tag, ui::INFO());
-                        body(p, f, t);
-                    });
-                }
-            });
-        });
-        if let Some(st) = &home.main_standings {
-            sized_card(
-                p,
-                Node {
-                    width: px(380),
-                    max_width: Val::Percent(100.0),
-                    ..card_node()
-                },
-            )
-            .with_children(|p| {
-                p.spawn(spaced(8)).with_children(|p| {
-                    overline(p, f, st.competition_name.clone());
-                    button(
-                        p,
-                        f,
-                        Kind::Chip,
-                        tr!("Ver todas"),
-                        Action::Go(Screen::Table),
-                        None,
-                    );
-                });
-                let head = [("#", 30.0), (tr!("Clube"), 0.0), ("J", 34.0), ("P", 34.0)];
-                table_head(p, f, &head);
-                for r in &st.rows {
-                    let cols = [
-                        (r.position.to_string(), 30.0),
-                        (r.name.clone(), 0.0),
-                        (r.played.to_string(), 34.0),
-                        (r.points.to_string(), 34.0),
-                    ];
-                    standing_row_l(
-                        p,
-                        f,
-                        r.club_id == st.my_club_id,
-                        &cols,
-                        zone_color(r.zone_tone),
-                        3,
-                        Some((1, Action::OpenClub(r.club_id))),
-                    );
-                }
-            });
-        }
-    });
-}
-
-fn next_match_card(p: P, c: &Career, f: &Fonts) {
-    let home = c.home();
-    sized_card(p, card_node()).with_children(|p| {
-        p.spawn(spaced(8)).with_children(|p| {
-            overline(p, f, tr!("Próximo compromisso"));
-            if let Some(m) = &home.next_match {
-                p.spawn(row(8)).with_children(|p| {
-                    if m.derby {
-                        pill(p, f, tr!("CLÁSSICO"), ui::ACCENT());
-                    }
-                    txt(p, &f.mono, 13.0, ui::MUTED(), fmt_date(&m.date));
-                });
-            }
-        });
-        let Some(m) = &home.next_match else {
-            label(p, f, tr!("Sem jogo marcado por enquanto."));
-            return;
-        };
-        let mine = home.club.as_ref().map(|c| (c.id, c.name.clone()));
-        let opp = Some((m.opponent.id, m.opponent.name.clone()));
-        let letters = ui::letters_for(mine.as_ref().map_or("", |x| x.1.as_str()), &m.opponent.name);
-        let (a, b) = if m.home { (mine, opp) } else { (opp, mine) };
-        p.spawn(Node {
-            justify_content: JustifyContent::Center,
-            ..row(18)
-        })
-        .with_children(|p| {
-            for (i, side) in [a, b].into_iter().enumerate() {
-                if i == 1 {
-                    txt(p, &f.mono, 18.0, ui::MUTED(), "vs");
-                }
-                let Some((id, name)) = side else { continue };
-                p.spawn(Node {
-                    width: px(170),
-                    align_items: AlignItems::Center,
-                    ..col(6)
-                })
-                .with_children(|p| {
-                    ui::crest_n(p, f, &name, Some(id), &c.club_colors(id), 50.0, letters);
-                    p.spawn((
-                        Text::new(name),
-                        TextFont::from(f.bold.clone()).with_font_size(FontSize::Px(15.0)),
-                        TextColor(ui::TEXT()),
-                        TextLayout {
-                            justify: Justify::Center,
-                            ..default()
-                        },
-                    ));
-                    label(p, f, trf!("força {}", c.club_strength(id)));
-                });
-            }
-        });
-        let round = m.round.map(|r| trf!(" · rodada {}", r)).unwrap_or_default();
-        p.spawn(spaced(8)).with_children(|p| {
-            p.spawn(col(2)).with_children(|p| {
-                body(
-                    p,
-                    f,
-                    format!(
-                        "{}{round}",
-                        m.competition
-                            .clone()
-                            .unwrap_or_else(|| tr!("Amistoso").into())
-                    ),
-                );
-                label(p, f, m.stadium.clone().unwrap_or_default());
-            });
-            let go = Action::Go(Screen::Tactics);
-            button(p, f, Kind::Secondary, tr!("Ajustar tática"), go, None);
-        });
-    });
-}
-
 fn zone_color(z: Option<uaifoot_engine::views::home::ZoneToneDto>) -> Option<Color> {
     use uaifoot_engine::views::home::ZoneToneDto as Z;
     z.map(|z| match z {
@@ -3956,155 +3620,6 @@ fn action_name(key: &str) -> &'static str {
         "tryoutDefault" => tr!("Aprovar os melhores"),
         "tryoutNone" => tr!("Dispensar todos"),
         _ => tr!("Responder"),
-    }
-}
-
-fn inbox(p: P, g: &Game, f: &Fonts) {
-    let Some(c) = &g.career else { return };
-    let mut items = c.inbox();
-    items.reverse();
-    title_mono(p, f, tr!("Caixa de entrada"));
-    label(
-        p,
-        f,
-        tr!("Itens urgentes travam o Avançar. Sem resposta até o prazo, vale a política padrão."),
-    );
-    let is_pending = |i: &&InboxItemDto| i.status == InboxStatusDto::Pending;
-    let pending_n = items.iter().filter(is_pending).count();
-    let urgent_n = items.iter().filter(is_pending).filter(|i| i.urgent).count();
-    // D5: filtro da lista e segmentado
-    let tabs: Vec<(String, u8)> = [
-        (0, tr!("Todas"), items.len()),
-        (1, tr!("Pendentes"), pending_n),
-        (2, tr!("Urgentes"), urgent_n),
-    ]
-    .into_iter()
-    .map(|(t, name, n)| (format!("{name} {n}"), t))
-    .collect();
-    let items_seg: Vec<_> = tabs
-        .iter()
-        .map(|(s, t)| (s.as_str(), Action::InboxTab(*t), g.inbox_tab == *t))
-        .collect();
-    ui::segmented(p, f, &items_seg);
-    gestao::sponsor_offers(p, g, f);
-    // levas de proposta em que o tecnico assinou com alguem
-    let signed: Vec<String> = items
-        .iter()
-        .filter(|i| {
-            i.kind == InboxKindDto::Proposta
-                && matches!(i.status, InboxStatusDto::Answered | InboxStatusDto::Queued)
-        })
-        .map(|i| i.created_on.clone())
-        .collect();
-    items.retain(|i| match g.inbox_tab {
-        1 => is_pending(&i),
-        2 => is_pending(&i) && i.urgent,
-        _ => true,
-    });
-    if items.is_empty() {
-        let (title, text) = if g.inbox_tab == 0 {
-            (
-                tr!("Nada por aqui ainda"),
-                tr!("Propostas, avisos e decisões chegam aqui conforme os dias passam."),
-            )
-        } else {
-            (
-                tr!("Nenhuma decisão pendente"),
-                tr!("Tudo respondido por enquanto."),
-            )
-        };
-        ui::empty_state(p, f, "caixa", title, text, None);
-    }
-    let mut first_default = true;
-    for item in items.iter().take(30) {
-        let pending = item.status == InboxStatusDto::Pending;
-        let (head, text) = inbox_text(c, item);
-        let urgent = pending && item.urgent;
-        let border = if urgent { ui::WARN() } else { ui::BORDER() };
-        sized_card(p, card_node())
-            .insert(BorderColor::all(border))
-            .with_children(|p| {
-                p.spawn(spaced(8)).with_children(|p| {
-                    p.spawn(row(10)).with_children(|p| {
-                        match (pending, urgent) {
-                            (true, true) => pill(p, f, tr!("Urgente"), ui::WARN()),
-                            (true, false) => pill(p, f, tr!("Pendente"), ui::INFO()),
-                            _ => pill(p, f, tr!("Resolvido"), ui::MUTED()),
-                        }
-                        strong(p, f, head);
-                    });
-                    let when = if pending {
-                        trf!("prazo {}", short_date(&item.deadline))
-                    } else {
-                        short_date(&item.created_on)
-                    };
-                    txt(p, &f.mono, 12.0, ui::MUTED(), when);
-                });
-                body(p, f, text);
-                if !pending {
-                    // o que foi decidido e por quem
-                    let chosen = item
-                        .chosen_action_id
-                        .and_then(|id| item.actions.iter().find(|a| a.action_id == id))
-                        .map(|a| action_name(&a.label_key));
-                    let why = match (item.status, chosen) {
-                        (InboxStatusDto::Queued, Some(a)) => {
-                            trf!("Resposta enviada: {}. Vale quando o dia virar.", a)
-                        }
-                        // fechado antes do prazo: outra escolha encerrou o item
-                        (InboxStatusDto::Expired, _)
-                            if item.kind == InboxKindDto::Proposta
-                                && signed.contains(&item.created_on) =>
-                        {
-                            tr!("Recusada ao assinar com outro clube.").into()
-                        }
-                        (InboxStatusDto::Expired, Some(a)) => {
-                            trf!("O prazo venceu e o auxiliar decidiu: {}.", a)
-                        }
-                        (InboxStatusDto::Expired, None) => tr!("O prazo venceu.").into(),
-                        (_, Some(a)) => trf!("Decisão: {}.", a),
-                        _ => tr!("Resolvido.").into(),
-                    };
-                    label(p, f, why);
-                    return;
-                }
-                p.spawn(row(10)).with_children(|p| {
-                    // item 6: o convite com contrato exclusivo pede a liberacao
-                    let v = c.career_view();
-                    if item.kind == InboxKindDto::ConviteSelecao && v.exclusividade_pode_pedir {
-                        let a = Action::AskExclusivityRelease;
-                        button(
-                            p,
-                            f,
-                            Kind::Secondary,
-                            tr!("Pedir liberação à diretoria"),
-                            a,
-                            None,
-                        );
-                    }
-                    for a in item.actions.iter().filter(|a| a.direct) {
-                        let t = action_name(&a.label_key);
-                        let kind = if a.is_default {
-                            Kind::Primary
-                        } else {
-                            Kind::Secondary
-                        };
-                        let key = (a.is_default && first_default)
-                            .then_some((KeyCode::Enter, tr!("Enter")));
-                        if key.is_some() {
-                            first_default = false;
-                        }
-                        button(
-                            p,
-                            f,
-                            kind,
-                            t,
-                            Action::Respond(item.item_id, a.action_id),
-                            key,
-                        );
-                    }
-                });
-            });
     }
 }
 
@@ -4788,203 +4303,6 @@ fn compare_overlay(p: P, g: &Game, f: &Fonts, a: u32, b: u32) {
     });
 }
 
-fn squad(p: P, g: &Game, f: &Fonts) {
-    let Some(c) = &g.career else { return };
-    let Some(v) = c.squad().shown() else {
-        return crate::erros::view_falhou(p, f);
-    };
-    let list = if g.squad_youth {
-        &v.youth
-    } else {
-        &v.professionals
-    };
-    p.spawn(spaced(10)).with_children(|p| {
-        p.spawn(col(2)).with_children(|p| {
-            let club = c.home().club.map(|c| c.name).unwrap_or_default();
-            title_mono(p, f, trf!("Elenco — {}", club));
-            let n = (v.professionals.len(), v.youth.len());
-            label(p, f, trf!("{} profissionais · {} na base sub-21", n.0, n.1));
-        });
-        let go = Action::Go(Screen::Tactics);
-        button(p, f, Kind::Secondary, tr!("Ir para Tática"), go, None);
-    });
-    // D5: os dois filtros do elenco sao segmentados
-    p.spawn(row(10)).with_children(|p| {
-        let pro = trf!("Profissionais {}", v.professionals.len());
-        let base = trf!("Sub-21 {}", v.youth.len());
-        ui::segmented(
-            p,
-            f,
-            &[
-                (&pro, Action::SquadYouth(false), !g.squad_youth),
-                (&base, Action::SquadYouth(true), g.squad_youth),
-            ],
-        );
-        let names = [tr!("Todas"), tr!("GOL"), tr!("DEF"), tr!("MEI"), tr!("ATA")];
-        let items: Vec<_> = (0u8..)
-            .zip(names)
-            .map(|(i, n)| (n, Action::SquadFilter(i), g.squad_filter == i))
-            .collect();
-        ui::segmented(p, f, &items);
-    });
-    p.spawn(row(10)).with_children(|p| {
-        filter_box(p, g, f, tr!("Filtrar por nome ou posição"));
-        label(p, f, tr!("Clique no título de uma coluna para ordenar."));
-    });
-    let sector_ok = |s: &PlayerSectorDto| match g.squad_filter {
-        1 => matches!(s, PlayerSectorDto::Goleiro),
-        2 => matches!(s, PlayerSectorDto::Defesa),
-        3 => matches!(s, PlayerSectorDto::Meio),
-        4 => matches!(s, PlayerSectorDto::Ataque),
-        _ => true,
-    };
-    let node = Node {
-        padding: UiRect::all(px(8)),
-        row_gap: px(2),
-        ..card_node()
-    };
-    let mut rows: Vec<_> = list
-        .iter()
-        .filter(|pl| sector_ok(&pl.sector) && passes(g, &[&pl.name, &pl.pos]))
-        .collect();
-    sort_rows(g, &mut rows, |pl, col| match col {
-        0 => num(pl.shirt_number.unwrap_or(0)),
-        1 => text(&pl.pos),
-        2 => text(&pl.name),
-        3 => num(pl.age),
-        4 => num(pl.overall),
-        5 => num(pl.condition),
-        6 => num(pl.morale),
-        7 => num(pl.salary.map_or(0, |s| s.0)),
-        _ => text(pl.contract_end.as_deref().unwrap_or("")),
-    });
-    sized_card(p, node).with_children(|p| {
-        let head = Node {
-            padding: UiRect::axes(px(10), px(6)),
-            ..row(10)
-        };
-        sort_head(
-            p,
-            g,
-            f,
-            head,
-            &[
-                ("Nº", 34.0, true),
-                (tr!("POS"), 52.0, true),
-                (tr!("JOGADOR"), 0.0, true),
-                (tr!("IDADE"), 52.0, true),
-                (tr!("FORÇA"), 58.0, true),
-                (tr!("CONDIÇÃO"), 120.0, true),
-                (tr!("MORAL"), 60.0, true),
-                (tr!("SALÁRIO"), 96.0, true),
-                (tr!("CONTRATO"), 70.0, true),
-                (tr!("SITUAÇÃO"), 110.0, false),
-                (tr!("COMPARAR"), 86.0, false),
-                (tr!("MERCADO"), 130.0, false),
-            ],
-        );
-        if rows.is_empty() {
-            label(p, f, tr!("Ninguém com esse filtro."));
-        }
-        for pl in rows {
-            p.spawn((
-                Node {
-                    padding: UiRect::axes(px(10), px(6)),
-                    border: UiRect::top(px(1)),
-                    // celular: cartao, o nome na primeira linha
-                    flex_wrap: FlexWrap::Wrap,
-                    row_gap: px(6),
-                    ..row(10)
-                },
-                BorderColor::all(ui::BORDER().with_alpha(0.6)),
-            ))
-            .with_children(|p| {
-                let num = pl.shirt_number.map(|n| n.to_string()).unwrap_or_default();
-                p.spawn(cell(34.0))
-                    .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED(), num));
-                p.spawn(cell(52.0))
-                    .with_children(|p| pill(p, f, crate::i18n::td(&pl.pos), ui::MUTED()));
-                p.spawn(Node {
-                    flex_grow: 1.0,
-                    width: if g.phone {
-                        Val::Percent(100.0)
-                    } else {
-                        Val::Auto
-                    },
-                    ..row(8)
-                })
-                .with_children(|p| {
-                    player_link(p, f, pl.id, &pl.name);
-                    if pl.is_captain {
-                        pill(p, f, "C", ui::WARN());
-                    }
-                    if let Some(t) = pl.traits.first() {
-                        label(p, f, format!("· {}", trait_name(t)));
-                    }
-                });
-                p.spawn(cell(52.0))
-                    .with_children(|p| txt(p, &f.mono, 13.0, ui::TEXT(), pl.age.to_string()));
-                p.spawn(cell(58.0))
-                    .with_children(|p| badge(p, f, pl.overall));
-                p.spawn(Node {
-                    width: px(120),
-                    ..row(8)
-                })
-                .with_children(|p| {
-                    p.spawn(cell(64.0)).with_children(|p| {
-                        ui::meter(p, pl.condition, condition_tone(pl.condition))
-                    });
-                    txt(p, &f.mono, 12.0, ui::MUTED(), format!("{}%", pl.condition));
-                });
-                p.spawn(cell(60.0)).with_children(|p| {
-                    txt(p, &f.mono, 13.0, tone(pl.morale), format!("{}%", pl.morale));
-                });
-                let salario = pl.salary.map(|s| ui::money(s.0)).unwrap_or_default();
-                p.spawn(cell(96.0))
-                    .with_children(|p| txt(p, &f.mono, 12.0, ui::TEXT(), salario));
-                // o fim do contrato vale a partir de 1º/jan: o último ano é o anterior
-                let ate = pl
-                    .contract_end
-                    .as_deref()
-                    .and_then(|d| d.get(..4)?.parse::<i32>().ok())
-                    .map(|a| trf!("até {}", a - 1))
-                    .unwrap_or_default();
-                p.spawn(cell(70.0))
-                    .with_children(|p| txt(p, &f.mono, 12.0, ui::MUTED(), ate));
-                p.spawn(cell(110.0))
-                    .with_children(|p| status_pill(p, f, &pl.status_tag));
-                p.spawn(cell(86.0)).with_children(|p| {
-                    let on = g.compare.contains(&pl.id);
-                    let (k, t) = if on {
-                        (Kind::ChipOn, "×")
-                    } else {
-                        (Kind::Chip, "+")
-                    };
-                    button(p, f, k, t, Action::Compare(pl.id), None);
-                });
-                p.spawn(Node {
-                    width: px(130),
-                    ..row(6)
-                })
-                .with_children(|p| {
-                    mercado::renovar_chip(p, c, f, pl.id);
-                    let on = g.expanded == Some(pl.id);
-                    let k = if on { Kind::ChipOn } else { Kind::Chip };
-                    button(p, f, k, "⋯", Action::Expand(pl.id), None);
-                });
-                // o menu de ações de mercado abre embaixo da linha
-                if g.expanded == Some(pl.id) {
-                    p.spawn(Node {
-                        width: Val::Percent(100.0),
-                        ..default()
-                    })
-                    .with_children(|p| mercado::acoes(p, c, f, pl.id, true));
-                }
-            });
-        }
-    });
-}
-
 // ================================================================ tatica
 
 fn styles() -> [(PlayStyleDto, &'static str); 8] {
@@ -5044,312 +4362,6 @@ fn toggles<T: Clone>(p: P, f: &Fonts, items: &[(T, &str, bool)], act: impl Fn(T,
         for (v, name, on) in items {
             ui::toggle_chip(p, f, name, *on, act(v.clone(), *on));
         }
-    });
-}
-
-fn tactics(p: P, g: &Game, f: &Fonts) {
-    let Some(c) = &g.career else { return };
-    let Some(t) = c.tactics().shown() else {
-        return crate::erros::view_falhou(p, f);
-    };
-    let Some(panel) = &t.panel else {
-        label(p, f, tr!("Sem clube, sem tática."));
-        return;
-    };
-    p.spawn(spaced(10)).with_children(|p| {
-        p.spawn(col(2)).with_children(|p| {
-            title_mono(p, f, trf!("Tática — {}", panel.formation_id));
-            let s = &panel.strength;
-            label(
-                p,
-                f,
-                trf!(
-                    "Força {} · defesa {} · meio {} · ataque {}",
-                    s.overall,
-                    s.defense,
-                    s.midfield,
-                    s.attack
-                ),
-            );
-            label(
-                p,
-                f,
-                tr!("Clique num jogador e depois em outro (titular ou reserva) para trocar."),
-            );
-        });
-        p.spawn(row(8)).with_children(|p| {
-            button(
-                p,
-                f,
-                Kind::Secondary,
-                tr!("Escalação automática"),
-                Action::AutoLineup,
-                None,
-            );
-            // E26 (tela 08): o que e raro fica no menu "···"
-            p.spawn(Node::default()).with_children(|p| {
-                let kind = if g.tactic_menu {
-                    Kind::ChipOn
-                } else {
-                    Kind::Secondary
-                };
-                button(p, f, kind, "⋯", Action::TacticMenu, None);
-                if g.tactic_menu {
-                    tactic_menu(p, f);
-                }
-            });
-        });
-    });
-    // camisa verde no gramado verde vira a alternativa do kit
-    let kit = c
-        .my_club()
-        .map_or(ui::ACCENT(), |id| c.shirt_on_grass(id.0));
-    let starters: Vec<_> = t.players.iter().filter(|p| p.slot.is_some()).collect();
-    // o motor decide as trocas (goleiro so por goleiro); a tela so desenha
-    let sugs = &t.suggestions;
-    p.spawn(Node {
-        align_items: AlignItems::Start,
-        ..row(18)
-    })
-    .with_children(|p| {
-        let look = if g.phone {
-            lineup::Look::phone(480.0)
-        } else if g.compact {
-            lineup::Look::for_height(470.0)
-        } else {
-            lineup::Look::for_height(680.0)
-        };
-        // as funcoes-chave na camisa, na ordem do prototipo (C F P E)
-        let roles = |id: u32| {
-            let mut r = Vec::new();
-            if panel.captain_id == id {
-                r.push("C");
-            }
-            if panel.free_kick_taker_id == Some(id) {
-                r.push("F");
-            }
-            if panel.penalty_order.first() == Some(&id) {
-                r.push("P");
-            }
-            if panel.corner_taker_id == Some(id) {
-                r.push("E");
-            }
-            r
-        };
-        let pad: u8 = if g.phone { 8 } else { 14 };
-        sized_card(
-            p,
-            Node {
-                padding: UiRect::all(px(pad)),
-                row_gap: px(8),
-                flex_shrink: 0.0,
-                // o cartao abraca o campo; a legenda quebra linha
-                width: px(look.height * 470.0 / 680.0 + 2.0 * f32::from(pad) + 2.0),
-                max_width: Val::Percent(100.0),
-                ..card_node()
-            },
-        )
-        .with_children(|p| {
-            lineup::pitch(
-                p,
-                f,
-                &starters,
-                &t.grid,
-                kit,
-                look,
-                g.tactic_pick,
-                &|id| Action::TacticPick(id),
-                &|pl| lineup::Mark {
-                    // o cartao ambar na camisa e o pendurado (`08-tatica`)
-                    yellow: pl.hanging,
-                    roles: roles(pl.id),
-                    fit: lineup::fit_of(pl, &t.problems),
-                    ..default()
-                },
-            );
-            // a legenda do prototipo, com o cartao ambar desenhado (a fonte
-            // nao tem o glifo do retangulo)
-            p.spawn(Node {
-                width: Val::Percent(100.0),
-                flex_wrap: FlexWrap::Wrap,
-                align_items: AlignItems::Center,
-                column_gap: px(5),
-                ..default()
-            })
-            .with_children(|p| {
-                label(
-                    p,
-                    f,
-                    tr!("-N% perda por jogar fora da posição · C F P E funções ·"),
-                );
-                lineup::card_mark(p);
-                label(p, f, tr!("pendurado · + lesionado"));
-                // a linha sob o nome (pedido de 16/12/2026)
-                label(p, f, tr!("· sob o nome: condição % e força na vaga"));
-            });
-        });
-        sized_card(
-            p,
-            Node {
-                width: px(380),
-                max_width: Val::Percent(100.0),
-                ..card_node()
-            },
-        )
-        .with_children(|p| {
-            overline(p, f, tr!("Formação"));
-            let fm: Vec<_> = panel
-                .formations
-                .iter()
-                .map(|x| (x.clone(), x.as_str(), *x == panel.formation_id))
-                .collect();
-            chips(p, f, &fm, |id, _| {
-                Action::Tactic(TacticChangeDto::Formacao { formation_id: id })
-            });
-            overline(p, f, tr!("Postura"));
-            let ps: Vec<_> = postures()
-                .iter()
-                .map(|(_, dto, name)| (*dto, *name, panel.posture == *dto))
-                .collect();
-            chips(p, f, &ps, |posture, _| {
-                Action::Tactic(TacticChangeDto::Postura { posture })
-            });
-            overline(p, f, tr!("Estilos"));
-            let st: Vec<_> = styles()
-                .iter()
-                .map(|(dto, name)| (*dto, *name, panel.styles.contains(dto)))
-                .collect();
-            toggles(p, f, &st, |style, on| {
-                Action::Tactic(TacticChangeDto::Estilo { style, active: !on })
-            });
-            overline(p, f, tr!("Funções-chave"));
-            let starters: Vec<u32> = panel.starters.iter().map(|s| s.player_id).collect();
-            let name = |id: u32| {
-                t.players
-                    .iter()
-                    .find(|p| p.id == id)
-                    .map_or("—".to_owned(), |p| {
-                        format!("{} ({})", p.name, crate::i18n::td(&p.pos))
-                    })
-            };
-            key_role(
-                p,
-                f,
-                tr!("Capitão"),
-                Some(panel.captain_id),
-                &starters,
-                &name,
-                &|id| Action::Tactic(TacticChangeDto::Capitao { player_id: id }),
-            );
-            key_role(
-                p,
-                f,
-                tr!("Faltas"),
-                panel.free_kick_taker_id,
-                &starters,
-                &name,
-                &|id| {
-                    Action::Tactic(TacticChangeDto::Falta {
-                        player_id: Some(id),
-                    })
-                },
-            );
-            key_role(
-                p,
-                f,
-                tr!("Escanteios"),
-                panel.corner_taker_id,
-                &starters,
-                &name,
-                &|id| {
-                    Action::Tactic(TacticChangeDto::Escanteio {
-                        player_id: Some(id),
-                    })
-                },
-            );
-            if let Some(id) = g.tactic_pick
-                && let Some(st) = panel.starters.iter().find(|s| s.player_id == id)
-            {
-                starter_orders(p, f, st, &name(id), &panel.mark_targets);
-            }
-            penalty_order(p, f, &panel.penalty_order, &name);
-            let short = |id: u32| {
-                t.players
-                    .iter()
-                    .find(|p| p.id == id)
-                    .map_or_else(String::new, |p| {
-                        format!("{} ({})", p.name, crate::i18n::td(&p.pos))
-                    })
-            };
-            lineup::problems_card(p, f, &t.problems, &short);
-            lineup::suggestion_card(p, f, sugs, &short, &|s| {
-                Action::SwapLineup(s.out, s.inn, s.moved)
-            });
-            // o titular escolhido no campo liga a lista: o clique troca com ele
-            // (`08-tatica`, "Reservas · clique para trocar com Dassu")
-            let picked_starter = g.tactic_pick.and_then(|id| {
-                t.players
-                    .iter()
-                    .find(|p| p.id == id && p.slot.is_some())
-                    .map(|p| p.name.split_whitespace().next().unwrap_or_default())
-            });
-            match picked_starter {
-                Some(n) => overline(p, f, trf!("Reservas · clique para trocar com {}", n)),
-                None => overline(p, f, tr!("Reservas")),
-            }
-            for pl in t.players.iter().filter(|p| p.slot.is_none()).take(12) {
-                let picked = g.tactic_pick == Some(pl.id);
-                let star = sugs.iter().find(|s| s.inn == pl.id);
-                let bg = if picked {
-                    ui::WARN().with_alpha(0.18)
-                } else if star.is_some() {
-                    ui::ACCENT().with_alpha(0.10)
-                } else {
-                    Color::NONE
-                };
-                p.spawn((
-                    Node {
-                        padding: UiRect::axes(px(6), px(3)),
-                        border_radius: BorderRadius::all(px(8)),
-                        flex_wrap: FlexWrap::Wrap,
-                        ..spaced(8)
-                    },
-                    BackgroundColor(bg),
-                    ui::BtnStyle {
-                        idle: bg,
-                        hover: ui::ELEVATED(),
-                    },
-                    bevy::picking::hover::Hovered::default(),
-                    Action::TacticPick(pl.id),
-                ))
-                .with_children(|p| {
-                    p.spawn(row(8)).with_children(|p| {
-                        p.spawn(cell(40.0))
-                            .with_children(|p| pill(p, f, crate::i18n::td(&pl.pos), ui::MUTED()));
-                        player_link(p, f, pl.id, &pl.name);
-                        if pl.hanging {
-                            lineup::card_mark(p);
-                        }
-                    });
-                    // condicao (cor da classe) e forca, como na camisa
-                    txt(
-                        p,
-                        &f.mono,
-                        12.0,
-                        condition_tone(pl.condition),
-                        format!("{}% · {}", pl.condition, pl.strength),
-                    );
-                    if let Some(s) = star {
-                        let t = trf!(
-                            "Auxiliar: no lugar de {}: {}",
-                            short(s.out),
-                            lineup::reason(s)
-                        );
-                        txt(p, &f.bold, 12.0, ui::ACCENT(), t);
-                    }
-                });
-            }
-        });
     });
 }
 
@@ -5420,7 +4432,8 @@ fn starter_orders(
             label(p, f, tr!("Sem próximo adversário definido."));
         }
         let mut marks = vec![(None, tr!("Ninguém").to_owned(), st.mark_id.is_none())];
-        marks.extend(targets.iter().map(|t| {
+        // ponytail: os 8 primeiros do adversário; a lista toda não cabe no painel
+        marks.extend(targets.iter().take(8).map(|t| {
             (
                 Some(t.id),
                 format!("{} {}", crate::i18n::td(&t.pos), t.name),
@@ -5443,34 +4456,72 @@ fn starter_orders(
     });
 }
 
-/// A ordem completa dos cobradores de penalti, com setas para subir e descer.
+/// A ordem dos cobradores de penalti (tela 08): "Pênaltis ① Canto ② Mivel
+/// ③ Dassu"; clicar num cobrador o sobe uma posicao na ordem.
 fn penalty_order(p: P, f: &Fonts, order: &[u32], name: &dyn Fn(u32) -> String) {
-    overline(p, f, tr!("Ordem dos pênaltis"));
-    let moved = |i: usize, j: usize| {
+    let up = |i: usize| {
         let mut v = order.to_vec();
-        v.swap(i, j);
+        v.swap(i, i.saturating_sub(1));
         Action::Tactic(TacticChangeDto::Penaltis { player_ids: v })
     };
-    for (i, &id) in order.iter().enumerate() {
-        p.spawn(spaced(6)).with_children(|p| {
-            p.spawn(row(6)).with_children(|p| {
-                p.spawn(cell(22.0))
-                    .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED(), format!("{}", i + 1)));
-                label(p, f, name(id));
+    p.spawn(Node {
+        align_items: AlignItems::Center,
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(6),
+        ..row(8)
+    })
+    .with_children(|p| {
+        txt(p, &f.regular, 13.0, ui::MUTED(), tr!("Pênaltis"));
+        for (i, &id) in order.iter().take(5).enumerate() {
+            p.spawn((
+                Node {
+                    padding: UiRect::axes(px(6), px(3)),
+                    border_radius: BorderRadius::all(px(12)),
+                    align_items: AlignItems::Center,
+                    ..row(6)
+                },
+                BackgroundColor(Color::NONE),
+                ui::BtnStyle {
+                    idle: Color::NONE,
+                    hover: ui::ELEVATED(),
+                },
+                bevy::picking::hover::Hovered::default(),
+                up(i),
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    Node {
+                        width: px(18),
+                        height: px(18),
+                        border_radius: BorderRadius::all(px(9)),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    BackgroundColor(ui::INFO()),
+                ))
+                .with_children(|p| {
+                    txt(
+                        p,
+                        &f.bold,
+                        12.0,
+                        ui::ink_on(ui::INFO()),
+                        (i + 1).to_string(),
+                    );
+                });
+                txt(p, &f.bold, 14.0, ui::TEXT(), name(id));
             });
-            p.spawn(row(4)).with_children(|p| {
-                if i > 0 {
-                    button(p, f, Kind::Chip, "↑", moved(i, i - 1), None);
-                }
-                if i + 1 < order.len() {
-                    button(p, f, Kind::Chip, "↓", moved(i, i + 1), None);
-                }
-            });
-        });
-    }
+        }
+        txt(
+            p,
+            &f.regular,
+            12.0,
+            ui::MUTED(),
+            tr!("clique para subir na ordem"),
+        );
+    });
 }
 
-/// Uma funcao-chave: quem a tem e as setas que passam ao titular vizinho.
 fn key_role(
     p: P,
     f: &Fonts,
@@ -5480,26 +4531,21 @@ fn key_role(
     name: &dyn Fn(u32) -> String,
     make: &dyn Fn(u32) -> Action,
 ) {
+    // tela 08: "Capitão Tivel ›" numa linha; a seta passa ao proximo titular
     let n = starters.len();
     let at = current.and_then(|c| starters.iter().position(|&s| s == c));
-    p.spawn(spaced(8)).with_children(|p| {
-        p.spawn(Node {
-            flex_grow: 1.0,
-            ..col(0)
-        })
-        .with_children(|p| {
-            label(p, f, role);
-            strong(p, f, current.map_or(tr!("Ninguém").into(), name));
-        });
-        if n == 0 {
-            return;
-        }
-        p.spawn(row(6)).with_children(|p| {
-            let prev = starters[at.map_or(n - 1, |i| (i + n - 1) % n)];
+    p.spawn(Node {
+        align_items: AlignItems::Center,
+        ..row(8)
+    })
+    .with_children(|p| {
+        txt(p, &f.regular, 13.0, ui::MUTED(), role.to_owned());
+        let who = current.map_or(tr!("Ninguém").into(), name);
+        txt(p, &f.bold, 14.0, ui::TEXT(), who);
+        if n > 0 {
             let next = starters[at.map_or(0, |i| (i + 1) % n)];
-            button(p, f, Kind::Chip, "‹", make(prev), None);
             button(p, f, Kind::Chip, "›", make(next), None);
-        });
+        }
     });
 }
 
@@ -6698,6 +5744,27 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
             ..default()
         };
         lineup::turf(p, vertical);
+        // item 10: o escudo de cada time no canto do seu lado do campo (o
+        // PNG do pack quando há, senão o gerado pelas cores); antes dos
+        // discos, que passam por cima
+        for (side, (s, cores)) in [(&m.user_match.home, &hc), (&m.user_match.away, &ac)]
+            .into_iter()
+            .enumerate()
+        {
+            let mut n = Node {
+                position_type: PositionType::Absolute,
+                ..default()
+            };
+            match (vertical, side) {
+                (false, 0) => (n.left, n.top) = (px(8), px(8)),
+                (false, _) => (n.right, n.top) = (px(8), px(8)),
+                (true, 0) => (n.left, n.bottom) = (px(8), px(8)),
+                (true, _) => (n.left, n.top) = (px(8), px(8)),
+            }
+            p.spawn(n).with_children(|p| {
+                ui::crest(p, f, &s.club.name, Some(s.club.id), cores, 30.0);
+            });
+        }
         // os titulares nas camisas da partida; `animate` move cada um
         if let Some(pt) = &g.live.pitch {
             for (side, fill) in kits.into_iter().enumerate() {
@@ -7878,24 +6945,59 @@ fn post_match(p: P, g: &Game, f: &Fonts) {
             .with_children(|p| {
                 sized_card(p, card_node()).with_children(|p| {
                     overline(p, f, tr!("Gols"));
-                    let mut any = false;
-                    let mut gols: Vec<_> = [&u.home, &u.away]
-                        .into_iter()
-                        .flat_map(|s| s.scorers.iter().map(move |g| (s, g)))
-                        .collect();
-                    gols.sort_by_key(|(_, g)| g.minute);
-                    for (s, gl) in gols {
-                        any = true;
-                        let og = if gl.own_goal { tr!(" (contra)") } else { "" };
-                        p.spawn(row(6)).with_children(|p| {
-                            txt(p, &f.mono, 14.0, ui::ACCENT(), format!("{}'", gl.minute));
-                            player_link(p, f, gl.player_id, &gl.player_name);
-                            label(p, f, format!("{og} — {}", s.club.name));
-                        });
-                    }
-                    if !any {
+                    if u.home.scorers.is_empty() && u.away.scorers.is_empty() {
                         label(p, f, tr!("Ninguém balançou a rede."));
+                        return;
                     }
+                    // item 17: os gols do mandante à esquerda e os do
+                    // visitante à direita, como no placar
+                    p.spawn(Node {
+                        width: Val::Percent(100.0),
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Start,
+                        flex_wrap: FlexWrap::NoWrap,
+                        ..row(16)
+                    })
+                    .with_children(|p| {
+                        for (side, right) in [(&u.home, false), (&u.away, true)] {
+                            let mut gols: Vec<_> = side.scorers.iter().collect();
+                            gols.sort_by_key(|g| g.minute);
+                            p.spawn(Node {
+                                flex_grow: 1.0,
+                                flex_basis: px(0),
+                                min_width: px(0),
+                                align_items: if right {
+                                    AlignItems::End
+                                } else {
+                                    AlignItems::Start
+                                },
+                                ..col(6)
+                            })
+                            .with_children(|p| {
+                                txt(p, &f.bold, 12.0, ui::MUTED(), side.club.name.clone());
+                                for gl in gols {
+                                    let og = if gl.own_goal { tr!(" (contra)") } else { "" };
+                                    p.spawn(Node {
+                                        flex_direction: if right {
+                                            FlexDirection::RowReverse
+                                        } else {
+                                            FlexDirection::Row
+                                        },
+                                        flex_wrap: FlexWrap::NoWrap,
+                                        ..row(6)
+                                    })
+                                    .with_children(|p| {
+                                        let min = format!("{}'", gl.minute);
+                                        txt(p, &f.mono, 14.0, ui::ACCENT(), min);
+                                        player_link(p, f, gl.player_id, &gl.player_name);
+                                        if !og.is_empty() {
+                                            label(p, f, og.trim());
+                                        }
+                                    });
+                                }
+                            });
+                        }
+                    });
                 });
                 stats(p, f, &m);
                 post_table(p, g, c, f);
@@ -8333,7 +7435,7 @@ fn coaches(p: P, g: &Game, f: &Fonts) {
 
 /// O menu "···" da Tatica (E26): exportar, importar e o rodizio, abaixo do
 /// botao, alinhado a direita. Esc ou um item fecha.
-fn tactic_menu(p: P, f: &Fonts) {
+fn tactic_menu(p: P, f: &Fonts, others: &[String], compact: bool) {
     p.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -8382,6 +7484,40 @@ fn tactic_menu(p: P, f: &Fonts) {
                     ui::kbd(p, f, hint);
                 }
             });
+        }
+        // B7: as formações que não cabem à vista
+        if !others.is_empty() {
+            txt(p, &f.regular, 12.0, ui::MUTED(), tr!("Outras formações"));
+            let items: Vec<(&str, Action, bool)> = others
+                .iter()
+                .map(|x| {
+                    let a = Action::Tactic(TacticChangeDto::Formacao {
+                        formation_id: x.clone(),
+                    });
+                    (x.as_str(), a, false)
+                })
+                .collect();
+            p.spawn(Node {
+                flex_wrap: FlexWrap::Wrap,
+                row_gap: px(6),
+                ..row(6)
+            })
+            .with_children(|p| {
+                for (t, a, _) in items {
+                    button(p, f, Kind::Chip, t, a, None);
+                }
+            });
+        }
+        // no compacto, "Escalar melhores" também vem no menu
+        if compact {
+            button(
+                p,
+                f,
+                Kind::Secondary,
+                tr!("Escalar melhores"),
+                Action::AutoLineup,
+                None,
+            );
         }
         // Esc fecha sem escolher
         p.spawn((
@@ -8470,16 +7606,29 @@ fn national(p: P, g: &Game, f: &Fonts) {
         Err(_) => {
             sized_card(p, card_node()).with_children(|p| {
                 body(p, f, tr!("Você ainda não tem uma seleção-alvo."));
-                label(
-                    p,
-                    f,
-                    tr!("Os convites de seleção chegam pela Caixa de entrada quando a sua reputação cresce. \
-                     Aceitar exige contrato sem exclusividade com o clube."),
-                );
             });
         }
     }
+    convite_ajuda(p, f);
     national_ranking(p, c, f);
+}
+
+/// Item 9: como chega o convite de uma seleção e quem pode aceitá-lo (as
+/// regras de `core::national::appointment::convidar`).
+fn convite_ajuda(p: P, f: &Fonts) {
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, tr!("Como chega o convite"));
+        label(
+            p,
+            f,
+            tr!("Quando uma seleção fica sem técnico (demissão, saída ou fim do ciclo da Copa), ela convida um técnico cuja reputação passa da exigida por ela. O convite chega na Caixa de entrada."),
+        );
+        label(
+            p,
+            f,
+            tr!("Técnico de clube também pode aceitar e dirigir os dois, com os salários somados, desde que o contrato com o clube não tenha exclusividade. Quando clube e seleção jogam no mesmo dia, você escolhe qual dirige; o outro fica com o auxiliar."),
+        );
+    });
 }
 
 /// Story 8.7: clube e selecao no mesmo dia: o tecnico escolhe qual dirige ao

@@ -230,6 +230,8 @@ pub enum Kind {
     ChipOn,
     /// Ambar: decisoes pendentes.
     Warn,
+    /// Vermelho: a acao que perde algo nas confirmacoes (telas 70 a 73b).
+    Danger,
 }
 
 pub fn hex(s: &str) -> Color {
@@ -486,6 +488,12 @@ fn kind_colors(kind: Kind) -> (Color, Color, Color, Color) {
             WARN().with_alpha(0.26),
             WARN(),
             WARN().with_alpha(0.6),
+        ),
+        Kind::Danger => (
+            DANGER().with_alpha(0.16),
+            DANGER().with_alpha(0.3),
+            DANGER_TEXT(),
+            DANGER().with_alpha(0.7),
         ),
     }
 }
