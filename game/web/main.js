@@ -10,6 +10,39 @@ init().then(() => aviso.remove(), (e) => {
   throw e;
 });
 
+// Frente SB: o PWA instalado fica na versao dele (/vX.Y.Z/, AD-13). A raiz do
+// site tem o `versao.json` da release mais nova (scripts/build-web.sh
+// --release); fora do escopo do service worker, ele vem sempre da rede. Com
+// uma versao maior, um aviso discreto leva a ela; sem rede, nada.
+const MINHA = "__RELEASE__";
+const maior = (a, b) => {
+  const [x, y] = [a, b].map((v) => v.split(".").map(Number));
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
+  return false;
+};
+if (/^\d+\.\d+\.\d+$/.test(MINHA)) {
+  fetch("../versao.json", { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((v) => {
+      const atual = v?.atual;
+      if (typeof atual !== "string" || !/^\d+\.\d+\.\d+$/.test(atual) || !maior(atual, MINHA)) return;
+      const nota = document.createElement("div");
+      nota.id = "versao-nova";
+      nota.setAttribute("role", "status");
+      const link = document.createElement("a");
+      link.href = `../v${atual}/`;
+      link.textContent = `UaiFoot ${atual} disponível`;
+      const fechar = document.createElement("button");
+      fechar.type = "button";
+      fechar.textContent = "×";
+      fechar.setAttribute("aria-label", "Fechar aviso");
+      fechar.addEventListener("click", () => nota.remove());
+      nota.append(link, fechar);
+      document.body.append(nota);
+    })
+    .catch(() => {});
+}
+
 // Instalavel e abre sem rede (so em https ou localhost). Versao nova so entra
 // com a recarga confirmada pelo jogador (AD-13): o service worker novo espera,
 // o jogo le `uaifootNovaVersao` e mostra o aviso; o clique chama

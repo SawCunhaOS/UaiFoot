@@ -78,6 +78,9 @@ cp game/web/* "${OUT}/"
 # a versao do cache do service worker muda a cada build
 version="$(sha256sum "${OUT}/uaifoot_bg.wasm" | cut -c1-12)"
 sed -i "s/__VERSION__/${version}/" "${OUT}/sw.js"
+# a versao da release no main.js; fora de release fica vazia e o aviso de
+# versao nova nao consulta nada
+sed -i "s/__RELEASE__/${RELEASE}/" "${OUT}/main.js"
 
 if [ -n "${RELEASE}" ]; then
   # sem script: a CSP do jogo nao vale aqui, e o meta refresh basta
@@ -92,6 +95,9 @@ if [ -n "${RELEASE}" ]; then
 <body><p><a href="v${RELEASE}/">Abrir o UaiFoot ${RELEASE}</a></p></body>
 </html>
 HTML
+  # a release mais nova, que o main.js de cada versao consulta para avisar
+  # que ha outra (o PWA instalado fica na versao dele)
+  printf '{"atual":"%s"}\n' "${RELEASE}" > "${SITE}/versao.json"
 fi
 
 # o GitHub Pages serve com gzip: e isso que o jogador baixa
