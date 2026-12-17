@@ -63,6 +63,47 @@ pub enum PedidoMercado {
     /// Story 19.2: os candidatos da peneira aprovados (índices; vazio
     /// dispensa todos). Fecha a peneira e responde o item da Caixa.
     Peneira { escolhidos: Vec<u8> },
+    /// G11 (tela 41): a [`PedidoMercado::Propor`] com o contrato que o
+    /// usuário oferece ao atleta. Com o clube de acordo (ou com o atleta
+    /// livre), os `termos` vão direto ao atleta, sem o passo "acerte com o
+    /// atleta" na Caixa. Variante no fim: o save antigo segue lido.
+    ProporComTermos {
+        jogador: PlayerId,
+        tipo: TipoOferta,
+        valor: Money,
+        parcelas: u8,
+        revenda_bps: u16,
+        bonus: Money,
+        termos: TermosJogador,
+    },
+}
+
+impl PedidoMercado {
+    /// A [`PedidoMercado::Propor`] por trás de uma `ProporComTermos` (e os
+    /// termos); `None` nas outras variantes.
+    fn sem_termos(&self) -> Option<(PedidoMercado, TermosJogador)> {
+        let PedidoMercado::ProporComTermos {
+            jogador,
+            tipo,
+            valor,
+            parcelas,
+            revenda_bps,
+            bonus,
+            termos,
+        } = *self
+        else {
+            return None;
+        };
+        let propor = PedidoMercado::Propor {
+            jogador,
+            tipo,
+            valor,
+            parcelas,
+            revenda_bps,
+            bonus,
+        };
+        Some((propor, termos))
+    }
 }
 
 /// FR-62: idade mínima para o usuário aposentar um atleta.
@@ -138,6 +179,16 @@ fn termos_validos(t: &TermosJogador) -> Result<(), CoreError> {
 /// Confere o pedido ao entrar na fila: um inválido travaria o dia.
 pub fn validar(world: &World, pedido: &PedidoMercado) -> Result<(), CoreError> {
     let r = regras(world);
+    if let Some((propor, termos)) = pedido.sem_termos() {
+        termos_validos(&termos)?;
+        validar(world, &propor)?;
+        // as luvas saem do orçamento quando o atleta aceita, como na
+        // `OferecerContrato`
+        if termos.luvas > super::ofertas::orcamento(world, clube_usuario(world)?) {
+            return invalido("luvas acima do orçamento");
+        }
+        return Ok(());
+    }
     match pedido {
         PedidoMercado::Observar { jogador, .. } => {
             world.jogadores.get(*jogador)?;
@@ -279,6 +330,8 @@ pub fn validar(world: &World, pedido: &PedidoMercado) -> Result<(), CoreError> {
         PedidoMercado::Peneira { escolhidos } => {
             crate::living_world::peneira::validar(world, escolhidos)
         }
+        // tratada antes do `match`, pela `Propor` que ela leva
+        PedidoMercado::ProporComTermos { .. } => Ok(()),
         PedidoMercado::ExercerOpcao { jogador } => {
             let clube = do_usuario(world, *jogador)?;
             let opcao = world
@@ -309,6 +362,24 @@ pub fn comandos_do_pedido(world: &World, pedido: &PedidoMercado) -> Vec<Command>
     }
     let r = regras(world);
     let c = |m| Command::Mercado(m);
+    if let Some((propor, termos)) = pedido.sem_termos() {
+        // a mesma oferta da `Propor`, com os termos já na etapa: direto ao
+        // atleta (livre ou pré-contrato) ou ao clube, que os repassa
+        let mut out = comandos_do_pedido(world, &propor);
+        for cmd in &mut out {
+            if let Command::Mercado(ComandoMercado::NovaOferta { oferta, item }) = cmd {
+                oferta.etapa = match oferta.etapa {
+                    Etapa::Clube { ate } => Etapa::ClubeComTermos { ate, termos },
+                    _ => Etapa::Jogador {
+                        ate: dias(world, r.dias_resposta_jogador),
+                        termos,
+                    },
+                };
+                *item = None;
+            }
+        }
+        return out;
+    }
     if let PedidoMercado::Peneira { escolhidos } = pedido {
         let mut out = crate::living_world::peneira::comandos(world, escolhidos);
         let item = world.mercado.itens.iter().find_map(|(&id, a)| {
@@ -448,6 +519,8 @@ pub fn comandos_do_pedido(world: &World, pedido: &PedidoMercado) -> Vec<Command>
             out
         }
         PedidoMercado::Desistir { oferta } => vec![c(ComandoMercado::EncerrarOferta { oferta })],
+        // tratadas antes do `match`
+        PedidoMercado::ProporComTermos { .. } => Vec::new(),
         PedidoMercado::RenovacaoAutomatica { teto } => {
             vec![c(ComandoMercado::RenovacaoAutomatica(teto))]
         }

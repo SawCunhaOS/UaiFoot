@@ -142,13 +142,19 @@ fn comparar_tres_jogadores() {
     click!(ui, Action::Compare(x) if *x == b);
     assert!(ui.g.compare_open);
     assert!(mostra(&ui, "2 de 3"));
-    assert!(mostra(&ui, "+ Marque mais um em Comparar, no Elenco ou na ficha (C)"));
+    assert!(mostra(
+        &ui,
+        "+ Marque mais um em Comparar, no Elenco ou na ficha (C)"
+    ));
     click!(ui, Action::Dismiss);
     assert!(!ui.g.compare_open);
     assert_eq!(ui.g.compare, [a, b], "Esc desmarcou");
     click!(ui, Action::Compare(x) if *x == c);
     assert!(mostra(&ui, "3 de 3"));
-    assert!(!mostra(&ui, "+ Marque mais um em Comparar, no Elenco ou na ficha (C)"));
+    assert!(!mostra(
+        &ui,
+        "+ Marque mais um em Comparar, no Elenco ou na ficha (C)"
+    ));
     click!(ui, Action::Um(Acao::CompararLimpar));
     assert!(ui.g.compare.is_empty() && !ui.g.compare_open);
 }
@@ -202,11 +208,29 @@ fn proposta_de_contratacao_no_modal() {
     let depois = ui.g.um.proposta.clone().expect("modal fechado");
     assert!(depois.valor.0 > antes.valor.0);
     click!(ui, Action::Um(Acao::PropostaParcelas(3)));
+    // o contrato ao atleta: + no salário e 4 anos
+    click!(ui, Action::Um(Acao::PropostaSalario(1)));
+    click!(ui, Action::Um(Acao::PropostaAnos(4)));
+    let termos = ui.g.um.proposta.clone().expect("modal fechado");
+    assert!(termos.salario.0 > antes.salario.0);
+    assert!(
+        texts(&ui.g)
+            .iter()
+            .any(|t| t.starts_with("Se aceitarem, ele chega em")),
+        "sem a faixa da chegada"
+    );
+    assert!(
+        texts(&ui.g)
+            .iter()
+            .any(|t| t.starts_with("Clube: ") && t.contains("Jogador: "))
+    );
     click!(ui, Action::Um(Acao::PropostaEnviar));
     assert!(ui.g.um.proposta.is_none(), "o modal ficou aberto");
-    let fila = uaifoot_core::mercado::pedidos::na_fila(&ui.career().session.sim_state().world).any(
-        |p| matches!(p, PedidoMercado::Propor { valor, parcelas: 3, .. } if *valor == depois.valor),
-    );
+    let fila =
+        uaifoot_core::mercado::pedidos::na_fila(&ui.career().session.sim_state().world).any(|p| {
+            matches!(p, PedidoMercado::ProporComTermos { valor, parcelas: 3, termos: t, .. }
+            if *valor == depois.valor && t.anos == 4 && t.salario == termos.salario)
+        });
     assert!(fila, "a proposta não entrou na fila");
 }
 

@@ -1082,12 +1082,15 @@ fn regra_dos_dois_cliques() {
             )
         }),
         ("responder a Caixa", &|a| matches!(a, Action::Respond(..))),
-        // G11: o "Propor" abre o modal da proposta (tela 41); conta a abertura
+        // G11: o "Propor" abre o modal da proposta (tela 41) com a decisão
+        // na tela; o "Enviar proposta" (Enter) é a confirmação dela, como nas
+        // confirmações 70 a 73. A abertura conta, e o modal é conferido abaixo
         ("contratar", &|a| {
             matches!(
                 a,
-                Action::Mercado(Pm::Propor { .. } | Pm::OferecerContrato { .. })
-                    | Action::Um(crate::um::Acao::PropostaAbrir(_))
+                Action::Mercado(
+                    Pm::Propor { .. } | Pm::ProporComTermos { .. } | Pm::OferecerContrato { .. }
+                ) | Action::Um(crate::um::Acao::PropostaAbrir(_))
             )
         }),
         ("ver tabela", &|a| matches!(a, Action::Go(Screen::Table))),
@@ -1102,6 +1105,17 @@ fn regra_dos_dois_cliques() {
         .map(|(name, _)| *name)
         .collect();
     assert!(far.is_empty(), "a mais de 2 cliques do Início: {far:?}");
+    // o modal da proposta abre com a decisão inteira: o envio está a um Enter
+    let mut g = opened(&slot, Screen::Contratacoes);
+    let abrir = buttons(&g)
+        .into_iter()
+        .find(|a| matches!(a, Action::Um(crate::um::Acao::PropostaAbrir(_))))
+        .expect("sem Propor na Contratações");
+    g.handle(abrir);
+    assert!(
+        texts(&g).iter().any(|t| t == "Enviar proposta"),
+        "o modal abriu sem o Enviar"
+    );
     // substituir: na partida ao vivo, "Fazer substituições" e a sugestao
     assert!(ui.ate_o_jogo());
     click!(ui, Action::StartMatch);

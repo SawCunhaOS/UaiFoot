@@ -54,6 +54,10 @@ pub enum Etapa {
     ContrapropostaJogador { termos: TermosJogador },
     /// Tudo acertado: o atleta muda em `em`.
     Fechada { em: Date, termos: TermosJogador },
+    /// G11: o clube vendedor responde em `ate`; de acordo, os `termos` do
+    /// usuário vão direto ao atleta ([`Etapa::Jogador`]). Variante no fim:
+    /// o save antigo segue lido.
+    ClubeComTermos { ate: Date, termos: TermosJogador },
 }
 
 /// Uma negociação em que o usuário compra ou vende.

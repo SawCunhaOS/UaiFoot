@@ -1392,7 +1392,7 @@ impl Game {
                 use uaifoot_core::mercado::{Listagem, PedidoMercado as Pm};
                 let ok = match &pedido {
                     Pm::Observar { .. } => tr!("Lista de observados atualizada."),
-                    Pm::Propor { .. } => {
+                    Pm::Propor { .. } | Pm::ProporComTermos { .. } => {
                         tr!("Proposta enviada: a resposta chega nos próximos dias.")
                     }
                     Pm::OferecerContrato { .. } => {

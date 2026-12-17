@@ -352,6 +352,7 @@ fn do_pedido(p: &PedidoMercado) -> Option<PlayerId> {
     match p {
         PedidoMercado::Observar { jogador, .. }
         | PedidoMercado::Propor { jogador, .. }
+        | PedidoMercado::ProporComTermos { jogador, .. }
         | PedidoMercado::Renovar { jogador, .. }
         | PedidoMercado::Listar { jogador, .. }
         | PedidoMercado::VenderAgora { jogador }
@@ -858,7 +859,9 @@ fn busca(p: P, g: &Game, c: &Career, f: &Fonts) {
 
 fn etapa(e: Etapa) -> String {
     match e {
-        Etapa::Clube { ate } => trf!("o clube responde até {}", dm(ate)),
+        Etapa::Clube { ate } | Etapa::ClubeComTermos { ate, .. } => {
+            trf!("o clube responde até {}", dm(ate))
+        }
         Etapa::ContrapropostaClube { valor } => trf!("o clube pede {}", ui::money(valor.0)),
         Etapa::Recebida => tr!("espera a sua resposta").into(),
         Etapa::ContrapropostaUsuario { valor, ate } => {
@@ -905,7 +908,8 @@ fn propostas(p: P, g: &Game, c: &Career, f: &Fonts) {
     // as propostas enviadas hoje so abrem a negociacao quando o dia virar
     let fila: Vec<String> = pedidos::na_fila(w)
         .filter_map(|q| match q {
-            PedidoMercado::Propor { jogador, valor, .. } => Some(trf!(
+            PedidoMercado::Propor { jogador, valor, .. }
+            | PedidoMercado::ProporComTermos { jogador, valor, .. } => Some(trf!(
                 "Na fila: proposta por {} ({}), sai no próximo dia",
                 nome(w, *jogador),
                 ui::money(valor.0)
