@@ -621,6 +621,11 @@ Toda frente desta rodada carrega as skills `bevy-ecs` e `game-ui-ux`, segue o `D
 - o pós-jogo de um jogo decidido nos pênaltis ainda diz "Empate" (fica para a UP).
 
 **Depois, numa frente só:**
+- desvios deixados pela UA (decidido em 17/12/2026: resolver nesta frente):
+  - do pré-jogo à bola rolar, um Espaço só: o "Apito inicial" já começa a partida;
+  - a ordem dos batedores com ▲▼: desenhar o estado de edição na tela 74 pelo `figcraft` e manter;
+  - no compacto e no celular, o "Pular" e as velocidades voltam por um botão "⋯" no placar (as teclas S, 1, 2 e 3 seguem);
+  - no celular, a barra de postura rola para o lado em vez de cortar;
 - dividir o `screens.rs`;
 - colunas e filtros salvos (8.1);
 - regulamento e Estaduais (8.2 e 8.3);
