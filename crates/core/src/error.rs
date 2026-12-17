@@ -103,6 +103,10 @@ pub enum CoreError {
     /// O patrimonio do tecnico nao cobre a despesa; `falta` e o que faltou.
     #[error("carreira.saldo_insuficiente: faltam {falta:?}")]
     SaldoInsuficiente { falta: crate::Money },
+    /// Item 9 da 4.3: a inscricao num curso (ou a contratacao do auxiliar)
+    /// foi recusada, com o motivo para a tela.
+    #[error("carreira.curso_recusado: {0:?}")]
+    CursoRecusado(crate::career::cursos::RecusaCurso),
 }
 
 /// Por que a virada de temporada foi recusada; o mundo nao muda.

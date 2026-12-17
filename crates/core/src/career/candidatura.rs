@@ -120,7 +120,9 @@ pub fn candidatura(world: &World, cargo: EmployerKind) -> Result<Vec<Command>, C
         EmployerKind::Clube(_) => empregado.map(|(id, _, _)| id),
         EmployerKind::Selecao(_) => None,
     };
-    let vinculo_ok = validar_vinculo(world, coach, cargo, false, troca).is_ok();
+    // item 10 da 4.3: selecao e clube de outro pais pedem o curso
+    let vinculo_ok = validar_vinculo(world, coach, cargo, false, troca).is_ok()
+        && super::cursos::habilitado(world, coach, cargo);
     let (tipo_aceita, proposta, aceita) = match cargo {
         EmployerKind::Clube(clube) => {
             let divisao = divisao_do_clube(world, world.clubes.get(clube)?, r);

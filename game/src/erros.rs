@@ -186,9 +186,12 @@ fn core(e: &CoreError) -> String {
             ui::money(multa.0)
         ),
         C::InvalidCallup { motivo } => trf!("Convocação inválida: {}. Ajuste a lista.", motivo),
-        C::SaldoInsuficiente { falta } => {
+        C::SaldoInsuficiente { falta }
+        | C::CursoRecusado(uaifoot_core::RecusaCurso::SemDinheiro { falta }) => {
             trf!("Dinheiro insuficiente: faltam {}.", ui::money(falta.0))
         }
+        // item 9 da 4.3: o motivo cru ate a frente UM dar a frase de cada um
+        C::CursoRecusado(r) => trf!("Ação recusada: {}.", format!("{r:?}")),
         C::InvalidRange
         | C::DuplicateId { .. }
         | C::NameTableFull
@@ -322,6 +325,7 @@ mod tests {
             C::SaldoInsuficiente {
                 falta: Money(500_000),
             },
+            C::CursoRecusado(uaifoot_core::RecusaCurso::JaFeito),
         ]
     }
 

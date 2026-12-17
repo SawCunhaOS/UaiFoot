@@ -69,11 +69,12 @@ pub struct CarreiraView {
 }
 
 /// K3/V9: confere o pedido do Aplicar da tela de Carreira, com os "+"
-/// acumulados na ordem de [`uaifoot_core::AtributosTecnico::lista`]: recusa o
+/// acumulados na ordem de [`uaifoot_core::AtributosTecnico::todos`] (a
+/// lideranca no fim, item 11 da 4.3): recusa o
 /// que passa do saldo livre ou do teto. O Desfazer e da tela, antes de mandar.
 pub fn pedido_distribuir_pontos(
     world: &World,
-    pontos: [u8; 6],
+    pontos: [u8; 7],
 ) -> Result<uaifoot_core::PedidoCarreira, CoreError> {
     uaifoot_core::career::painel::validar(world, &pontos, &[])?;
     Ok(uaifoot_core::PedidoCarreira { pontos })
@@ -412,6 +413,9 @@ fn lancamento_dto(l: &Lancamento) -> WealthEntryDto {
         OrigemLancamento::TaxaLicenca { licenca, .. } => {
             ("taxaLicenca", u32::from(licenca.nivel()))
         }
+        // itens 10 e 12 da 4.3: o id e o da variante (a tela da o nome)
+        OrigemLancamento::Curso(c) => ("curso", crate::views::cursos::codigo_curso(c)),
+        OrigemLancamento::Auxiliar(p) => ("auxiliar", p as u32),
     };
     WealthEntryDto {
         date: format_date(l.data),
@@ -1601,8 +1605,8 @@ mod tests {
             &mut w,
             Command::Carreira(uaifoot_core::ComandoCarreira::GanharPontos { pontos: 3 }),
         )?;
-        assert!(pedido_distribuir_pontos(&w, [2, 2, 0, 0, 0, 0]).is_err());
-        let pedido = pedido_distribuir_pontos(&w, [2, 0, 0, 0, 0, 0])?;
+        assert!(pedido_distribuir_pontos(&w, [2, 2, 0, 0, 0, 0, 0]).is_err());
+        let pedido = pedido_distribuir_pontos(&w, [2, 0, 0, 0, 0, 0, 0])?;
         let coach = w.tecnico_do_usuario().ok_or("sem tecnico")?;
         apply(
             &mut w,

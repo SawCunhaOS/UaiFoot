@@ -219,6 +219,11 @@ impl System for UserCommands {
             UserCommand::InscreverCurso => crate::curso_disponivel(world, crate::Money::ZERO)
                 .map(|_| vec![Command::IniciarCurso])
                 .unwrap_or_default(),
+            // conferidos ao entrar na fila; o que deixou de caber some
+            UserCommand::Curso(curso) => crate::career::cursos::comandos_do_curso(world, *curso),
+            UserCommand::EscolherAuxiliar(perfil) => {
+                crate::career::cursos::comandos_do_auxiliar(world, *perfil)
+            }
             // conferida ao entrar na fila; vaga que fechou some sem efeito
             UserCommand::Candidatar(cargo) => {
                 crate::career::candidatura::candidatura(world, *cargo).unwrap_or_default()

@@ -91,8 +91,15 @@ pub enum UserCommand {
     Carreira(crate::career::painel::PedidoCarreira),
     /// Item 6 de 16/12/2026: pede a diretoria que tire a exclusividade do
     /// contrato de clube; a resposta chega no dia seguinte, na caixa de
-    /// entrada. Variante nova vai no fim.
+    /// entrada.
     PedirFimExclusividade,
+    /// Itens 9 e 10 da 4.3: inscreve o tecnico no curso, pago do patrimonio;
+    /// `Curso(Licenca)` vale o mesmo que `InscreverCurso`. Recusa com
+    /// `CoreError::CursoRecusado`.
+    Curso(crate::career::cursos::CursoTecnico),
+    /// Item 12 da 4.3: contrata (ou troca) o auxiliar, pago do patrimonio.
+    /// Variante nova vai no fim.
+    EscolherAuxiliar(crate::career::cursos::PerfilAuxiliar),
 }
 
 /// Entidade existente ou criada antes no mesmo lote pelo mesmo [`SystemTag`].

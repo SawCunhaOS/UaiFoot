@@ -668,7 +668,9 @@ fn propostas_a_empregado(
         let ja_ofertada = world.inbox.iter().any(|(_, i)| {
             i.proposta.is_some_and(|p| p.clube == clube) && i.criado_em >= vaga_desde
         });
-        let licenca = super::patrimonio::licenca_basta(world, coach_id, divisao);
+        // item 10 da 4.3: clube de outro pais pede o curso do exterior
+        let licenca = super::patrimonio::licenca_basta(world, coach_id, divisao)
+            && super::cursos::habilitado(world, coach_id, EmployerKind::Clube(clube));
         if !compativel || !licenca || ja_ofertada || proposta_aberta(world, clube) {
             continue;
         }
@@ -950,6 +952,7 @@ fn nova_leva(
         if ocupado_pelo_usuario
             || sem_vaga
             || !super::patrimonio::licenca_basta(world, coach_id, divisao)
+            || !super::cursos::habilitado(world, coach_id, EmployerKind::Clube(id))
         {
             continue;
         }

@@ -247,6 +247,7 @@ fn usuario() -> Coach {
             gestao_de_elenco: 5,
             desenvolvimento: 5,
             negociacao: 5,
+            lideranca: 5,
         },
     });
     c

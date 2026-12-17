@@ -131,6 +131,7 @@ mod tests {
                 gestao_de_elenco: 5,
                 desenvolvimento: 5,
                 negociacao: 5,
+                lideranca: 5,
             },
         }
     }
@@ -168,6 +169,7 @@ mod tests {
             gestao_de_elenco: 3,
             desenvolvimento: 4,
             negociacao: 10,
+            lideranca: 5,
         };
         assert_eq!(validar_ficha(&f, &r), Ok(()));
         // atributos: 600 + 50 + 80 + 120 + 120 + 300 = 1270

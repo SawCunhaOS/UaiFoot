@@ -43,6 +43,60 @@ pub struct RegrasCarreira {
     /// Candidatura a vagas abertas (FR-53).
     #[serde(default)]
     pub candidatura: CandidaturaRules,
+    /// Itens 10 a 12 da 4.3 (17/12/2026): cursos de habilitacao e de
+    /// atributo e o auxiliar, pagos do patrimonio do tecnico.
+    #[serde(default)]
+    pub cursos: CursosRules,
+}
+
+/// Itens 10 a 12 da 4.3: custo (centavos) e duracao (dias) dos cursos que nao
+/// sao de licenca e do auxiliar. Tudo sai do patrimonio do tecnico, nunca do
+/// caixa do clube.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct CursosRules {
+    /// Curso que habilita a treinar selecoes.
+    pub selecoes_custo: i64,
+    pub selecoes_dias: u16,
+    /// Licenca minima (nivel `0` = C a `3` = Pro) para se inscrever.
+    pub selecoes_licenca_minima: u8,
+    /// Curso que habilita a treinar clubes de outro pais.
+    pub exterior_custo: i64,
+    pub exterior_dias: u16,
+    pub exterior_licenca_minima: u8,
+    /// Curso de um atributo: soma `atributo_pontos` a ele, ate o teto da
+    /// evolucao. Repetivel.
+    pub atributo_custo: i64,
+    pub atributo_dias: u16,
+    pub atributo_pontos: u8,
+    /// Contratar (ou trocar) o auxiliar, que comeca no nivel 1.
+    pub auxiliar_contratacao: i64,
+    /// Curso do auxiliar: sobe um nivel, ate `auxiliar_nivel_max`; o custo
+    /// vale por nivel de destino.
+    pub auxiliar_curso_custo_por_nivel: i64,
+    pub auxiliar_curso_dias: u16,
+    pub auxiliar_nivel_max: u8,
+}
+
+impl Default for CursosRules {
+    fn default() -> Self {
+        // da mesma ordem dos cursos de licenca (B custa R$ 15 mil)
+        Self {
+            selecoes_custo: 6_000_000,
+            selecoes_dias: 120,
+            selecoes_licenca_minima: 2,
+            exterior_custo: 3_000_000,
+            exterior_dias: 90,
+            exterior_licenca_minima: 1,
+            atributo_custo: 1_000_000,
+            atributo_dias: 60,
+            atributo_pontos: 2,
+            auxiliar_contratacao: 500_000,
+            auxiliar_curso_custo_por_nivel: 400_000,
+            auxiliar_curso_dias: 45,
+            auxiliar_nivel_max: 5,
+        }
+    }
 }
 
 /// Candidatura a vagas abertas de clube e selecao (FR-53).

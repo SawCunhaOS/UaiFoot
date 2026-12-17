@@ -47,8 +47,8 @@ pub use uaifoot_core::rules::{
 };
 pub use uaifoot_core::{
     AtributosTecnico, BoardCommentCode, ClubGoal, Coach, CoachId, Contract, Controle, EmployerKind,
-    FichaError, Licenca, Money, Negociacao, NivelPassado, OPCAO_ACEITAR, OPCAO_NEGOCIAR,
-    OPCAO_RECUSAR, PassadoAtleta, Pretensoes, Proposta, SeasonReport, Termos,
+    FichaError, LIDERANCA_INICIAL, Licenca, Money, Negociacao, NivelPassado, OPCAO_ACEITAR,
+    OPCAO_NEGOCIAR, OPCAO_RECUSAR, PassadoAtleta, Pretensoes, Proposta, SeasonReport, Termos,
 };
 pub use uaifoot_core::{
     Attributes, CalendarError, ClubId, ClubStats, CompetitionId, CoreError, Date, EventKind,
@@ -61,6 +61,11 @@ pub use uaifoot_core::{
 };
 pub use uaifoot_core::{BoardPressureState, EventPriority, OPCAO_CIENTE, Premiado, vagas_abertas};
 pub use uaifoot_core::{ComandoAoVivo, DiaAberto, MatchPause, MatchStepUntil, Prelecao, Reacao};
+// itens 9 a 12 da 4.3: o contrato dos cursos e do auxiliar para as telas
+pub use uaifoot_core::{
+    AtributoTecnico, Auxiliar, ComandoCarreira, CursoTecnico, EfeitoNoTime, PerfilAuxiliar,
+    RecusaCurso, Requisito,
+};
 pub use uaifoot_core::{
     Command, InboxItem, InboxItemId, InboxKind, InboxOption, InboxOptionId, InboxStatus, NewEntity,
     TmpRef, apply,

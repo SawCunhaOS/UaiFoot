@@ -112,6 +112,7 @@ fn ficha_de(coach: &CoachDraftDto) -> FichaDto {
             gestao_de_elenco: a.gestao_de_elenco,
             desenvolvimento: a.desenvolvimento,
             negociacao: a.negociacao,
+            lideranca: uaifoot_core::LIDERANCA_INICIAL,
         },
     }
 }
@@ -355,6 +356,19 @@ pub fn pack_do_assistente_de(pack: &uaifoot_pack::Pack) -> Result<PackDoAssisten
 
 /// Cria o mundo do pedido: ficha (so carreira) e opcoes ajustaveis validadas
 /// pelo motor. Qualquer erro recusa tudo; nenhuma sessao e devolvida.
+/// O pais com mais clubes do pack (fora as selecoes); empate, o de menor id.
+fn pais_principal(pack_bytes: &[u8]) -> Result<NationId, EngineError> {
+    let pack = uaifoot_pack::load_reader(pack_bytes)?;
+    let mut contagem: std::collections::BTreeMap<NationId, usize> = Default::default();
+    for (_, c) in pack.clubes.iter() {
+        *contagem.entry(c.pais).or_default() += 1;
+    }
+    Ok(contagem
+        .into_iter()
+        .max_by_key(|&(n, k)| (k, std::cmp::Reverse(n)))
+        .map_or(NationId(0), |(n, _)| n))
+}
+
 pub fn new_game_from_request(
     pack_bytes: &[u8],
     req: &NewGameRequest,
@@ -371,7 +385,11 @@ pub fn new_game_from_request(
     };
     let mut session = match (&req.coach, modo) {
         (Some(coach), ModoJogo::Carreira) => {
-            new_game_com_ficha(pack_bytes, req.seed, fixas, REGRAS_PADRAO, ficha_de(coach))?
+            // item 10 da 4.3: o pedido nao traz nacionalidade; a do pais com
+            // mais clubes evita que todo clube conte como "exterior"
+            let mut ficha = ficha_de(coach);
+            ficha.nacionalidade = pais_principal(pack_bytes)?;
+            new_game_com_ficha(pack_bytes, req.seed, fixas, REGRAS_PADRAO, ficha)?
         }
         // ponytail: o modo livre nao tem ficha na UI; o tecnico do usuario nasce
         // com atributos parelhos para a escolha do clube (dia 0) ter quem assumir

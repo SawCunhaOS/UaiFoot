@@ -462,6 +462,7 @@ pub(crate) mod tests {
                 evolucao: Default::default(),
                 premios: Default::default(),
                 candidatura: Default::default(),
+                cursos: Default::default(),
             },
             clubes: RegrasClube {
                 estrangeiros_por_partida: 5,

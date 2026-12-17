@@ -35,6 +35,7 @@ fn ficha(passado: bool) -> Ficha {
             gestao_de_elenco: 5,
             desenvolvimento: 5,
             negociacao: 5,
+            lideranca: 5,
         },
     }
 }
@@ -1427,7 +1428,9 @@ fn curso_de_licenca_pago_pelo_tecnico_sobe_a_licenca() -> TestResult {
     w.patrimonio.saldo = Money(custo - 1);
     assert_eq!(
         apply(&mut w, Command::Enqueue(UserCommand::InscreverCurso)),
-        Err(CoreError::SaldoInsuficiente { falta: Money(1) })
+        Err(CoreError::CursoRecusado(crate::RecusaCurso::SemDinheiro {
+            falta: Money(1)
+        }))
     );
     w.patrimonio.saldo = Money(custo);
     apply(&mut w, Command::Enqueue(UserCommand::InscreverCurso))?;
@@ -1439,9 +1442,9 @@ fn curso_de_licenca_pago_pelo_tecnico_sobe_a_licenca() -> TestResult {
     // curso em andamento: outro e recusado
     assert!(matches!(
         apply(&mut w, Command::Enqueue(UserCommand::InscreverCurso)),
-        Err(crate::CoreError::AcaoInvalida {
-            motivo: "curso ja em andamento"
-        })
+        Err(crate::CoreError::CursoRecusado(
+            crate::RecusaCurso::EmAndamento
+        ))
     ));
 
     w.data = curso.conclusao;
@@ -1525,14 +1528,35 @@ fn vagas_estrangeiras_crescem_com_a_reputacao() {
     assert_eq!(vagas_estrangeiras(&r, 10_000, 0), 0);
 }
 
-/// Os clubes 4 a 7 passam a ser de outro pais; o tecnico, de reputacao `rep`.
+/// Os clubes 4 a 7 passam a ser de outro pais; o tecnico, de reputacao `rep`,
+/// tem o curso do exterior (item 10 da 4.3).
 fn mundo_com_estrangeiros(rep: u16) -> Result<World, CoreError> {
     let mut w = mundo(true, ModoJogo::Carreira)?;
     for k in 4..8 {
         w.clubes.get_mut(ClubId(k))?.pais = NationId(1);
     }
     w.tecnicos.get_mut(USUARIO)?.reputacao = rep;
+    w.patrimonio
+        .cursos
+        .concluidos
+        .push(crate::CursoTecnico::Exterior);
     Ok(w)
+}
+
+/// Item 10 da 4.3: sem o curso do exterior, nenhum clube de fora na leva.
+#[test]
+fn sem_o_curso_do_exterior_a_leva_so_traz_clubes_do_pais() -> TestResult {
+    for seed in 1..=5u64 {
+        let mut w = mundo_com_estrangeiros(9_000)?;
+        w.patrimonio.cursos.concluidos.clear();
+        let leva = leva_de(&w, seed)?;
+        assert!(
+            leva.iter()
+                .all(|k| w.clubes.get(*k).is_ok_and(|c| c.pais == NationId(0))),
+            "seed {seed}: {leva:?}"
+        );
+    }
+    Ok(())
 }
 
 #[test]

@@ -900,7 +900,7 @@ fn check_user_command(
         UserCommand::AoVivo(_) => Err(FORA_DE_PARTIDA),
         UserCommand::Carreira(pedido) => {
             // as distribuicoes ja na fila gastam o mesmo saldo de pontos
-            let na_fila: Vec<[u8; 6]> = anteriores
+            let na_fila: Vec<[u8; 7]> = anteriores
                 .iter()
                 .filter_map(|c| match c {
                     UserCommand::Carreira(p) => Some(p.pontos),
@@ -964,15 +964,38 @@ fn check_user_command(
             crate::career::candidatura::candidatura(world, *cargo).map(|_| ())
         }
         UserCommand::InscreverCurso => {
-            if anteriores
-                .iter()
-                .any(|c| matches!(c, UserCommand::InscreverCurso))
-            {
-                return Err(CoreError::AcaoInvalida {
-                    motivo: "curso ja pedido na fila",
-                });
+            if anteriores.iter().any(|c| {
+                matches!(
+                    c,
+                    UserCommand::InscreverCurso | UserCommand::Curso(crate::CursoTecnico::Licenca)
+                )
+            }) {
+                return Err(crate::RecusaCurso::EmAndamento.into());
             }
             crate::curso_disponivel(world, crate::despesas_na_fila(world, anteriores)).map(|_| ())
+        }
+        UserCommand::Curso(curso) => {
+            let licenca = *curso == crate::CursoTecnico::Licenca;
+            let repetido = anteriores
+                .iter()
+                .any(|c| c == comando || (licenca && matches!(c, UserCommand::InscreverCurso)));
+            if repetido {
+                return Err(crate::RecusaCurso::EmAndamento.into());
+            }
+            let outras = crate::despesas_na_fila(world, anteriores);
+            crate::career::cursos::checar_curso(world, *curso, outras).map(|_| ())
+        }
+        UserCommand::EscolherAuxiliar(perfil) => {
+            if anteriores
+                .iter()
+                .any(|c| matches!(c, UserCommand::EscolherAuxiliar(_)))
+            {
+                return Err(CoreError::AcaoInvalida {
+                    motivo: "auxiliar ja escolhido na fila",
+                });
+            }
+            let outras = crate::despesas_na_fila(world, anteriores);
+            crate::career::cursos::checar_auxiliar(world, *perfil, outras).map(|_| ())
         }
         UserCommand::PedirFimExclusividade => {
             if anteriores.contains(comando) {
@@ -1864,14 +1887,7 @@ fn evoluir_tecnico(world: &mut World, coach: CoachId, pontos: u16) -> Result<(),
         return Ok(());
     };
     let a = &mut ficha.atributos;
-    let mut attrs = [
-        &mut a.tatica,
-        &mut a.leitura_de_jogo,
-        &mut a.motivacao,
-        &mut a.gestao_de_elenco,
-        &mut a.desenvolvimento,
-        &mut a.negociacao,
-    ];
+    let mut attrs = a.todos_mut();
     for _ in 0..pontos {
         let Some(menor) = attrs
             .iter_mut()
@@ -1918,14 +1934,7 @@ fn concluir_curso(world: &mut World) -> Result<(), CoreError> {
     })?;
     ficha.licenca = curso.destino;
     let a = &mut ficha.atributos;
-    for v in [
-        &mut a.tatica,
-        &mut a.leitura_de_jogo,
-        &mut a.motivacao,
-        &mut a.gestao_de_elenco,
-        &mut a.desenvolvimento,
-        &mut a.negociacao,
-    ] {
+    for v in a.todos_mut() {
         *v = v.saturating_add(pontos).min(20);
     }
     tecnico.tatica = a.tatica;
@@ -1939,7 +1948,13 @@ fn concluir_curso(world: &mut World) -> Result<(), CoreError> {
 
 /// Soma `valor` ao patrimonio e guarda a linha do extrato; o saldo nunca fica
 /// negativo.
-fn lancar(world: &mut World, origem: OrigemLancamento, valor: Money) -> Result<(), CoreError> {
+/// Lanca no patrimonio do tecnico do usuario; o debito que o saldo nao cobre
+/// e `SaldoInsuficiente`.
+pub(crate) fn lancar(
+    world: &mut World,
+    origem: OrigemLancamento,
+    valor: Money,
+) -> Result<(), CoreError> {
     if valor.0 < 0 {
         crate::exigir_saldo(world, Money(valor.0.saturating_neg()))?;
     }

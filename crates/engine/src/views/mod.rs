@@ -7,6 +7,7 @@ pub mod coaches;
 pub mod comparar;
 pub mod competitions;
 pub mod confirmacoes;
+pub mod cursos;
 pub mod feed;
 pub mod gestao;
 pub mod home;

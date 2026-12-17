@@ -26,6 +26,10 @@ pub enum OrigemLancamento {
     CursoLicenca(Licenca),
     /// Taxa anual da licenca devida na `temporada`.
     TaxaLicenca { licenca: Licenca, temporada: u16 },
+    /// Itens 10 e 12 da 4.3: um curso que nao e de licenca.
+    Curso(super::cursos::CursoTecnico),
+    /// Item 12 da 4.3: a contratacao do auxiliar.
+    Auxiliar(super::cursos::PerfilAuxiliar),
 }
 
 /// Curso de licenca em andamento.
@@ -67,6 +71,12 @@ pub struct Patrimonio {
     /// Auditoria 16/12 (K3 a K5): pontos livres, confianca recente e metas.
     #[serde(default)]
     pub carreira: super::painel::CarreiraUsuario,
+    /// Itens 10 e 12 da 4.3: os cursos fora o de licenca.
+    #[serde(default)]
+    pub cursos: super::cursos::CursosTecnico,
+    /// Item 12 da 4.3: o auxiliar escolhido; `None` = o do clube, sem efeito.
+    #[serde(default)]
+    pub auxiliar: Option<super::cursos::Auxiliar>,
 }
 
 impl Patrimonio {
@@ -189,6 +199,7 @@ pub fn comandos_patrimonio(world: &World) -> Result<Vec<Command>, CoreError> {
     if p.curso.is_some_and(|c| c.conclusao <= world.data) {
         comandos.push(Command::ConcluirCurso);
     }
+    comandos.extend(super::cursos::comandos_conclusao(world));
     Ok(comandos)
 }
 
@@ -233,23 +244,20 @@ pub fn licenca_basta(world: &World, coach: CoachId, divisao: u8) -> bool {
         .is_none_or(|&min| licenca_efetiva(world, coach).is_some_and(|l| l.nivel() >= min))
 }
 
-/// O proximo curso do tecnico do usuario e o seu custo; recusa sem ficha, ja
-/// em Pro ou com curso em andamento, e sem saldo para o custo mais as
-/// `outras` despesas ja na fila.
+/// O proximo curso do tecnico do usuario e o seu custo; recusa
+/// ([`RecusaCurso`](super::cursos::RecusaCurso), item 9 da 4.3) sem ficha, ja
+/// em Pro, com curso em andamento e sem saldo para o custo mais as `outras`
+/// despesas ja na fila.
 pub fn curso_disponivel(world: &World, outras: Money) -> Result<(Licenca, Money), CoreError> {
-    let coach = world.tecnico_do_usuario().ok_or(CoreError::AcaoInvalida {
-        motivo: "sem tecnico do usuario",
-    })?;
+    use super::cursos::RecusaCurso;
+    let coach = world.tecnico_do_usuario().ok_or(RecusaCurso::SemTecnico)?;
     if world.patrimonio.curso.is_some() {
-        return Err(CoreError::AcaoInvalida {
-            motivo: "curso ja em andamento",
-        });
+        return Err(RecusaCurso::EmAndamento.into());
     }
     let destino = ficha_licenca(world, coach)
-        .and_then(Licenca::proxima)
-        .ok_or(CoreError::AcaoInvalida {
-            motivo: "sem licenca a subir",
-        })?;
+        .ok_or(RecusaCurso::SemTecnico)?
+        .proxima()
+        .ok_or(RecusaCurso::JaFeito)?;
     let custo = Money(
         world
             .regras_carreira()?
@@ -257,7 +265,16 @@ pub fn curso_disponivel(world: &World, outras: Money) -> Result<(Licenca, Money)
             .curso_custo
             .do_nivel(destino.nivel()),
     );
-    exigir_saldo(world, custo.saturating_add(outras))?;
+    let falta = custo
+        .saturating_add(outras)
+        .0
+        .saturating_sub(world.patrimonio.saldo.0);
+    if falta > 0 {
+        return Err(RecusaCurso::SemDinheiro {
+            falta: Money(falta),
+        }
+        .into());
+    }
     Ok((destino, custo))
 }
 
@@ -273,6 +290,9 @@ pub fn despesas_na_fila(world: &World, fila: &[UserCommand]) -> Money {
                     Some(super::offers::multa_de_demissao(&c, world.data, r))
                 })
                 .unwrap_or(Money::ZERO),
+            UserCommand::Curso(_) | UserCommand::EscolherAuxiliar(_) => {
+                super::cursos::despesa_do_pedido(world, c).unwrap_or(Money::ZERO)
+            }
             UserCommand::InscreverCurso => {
                 // o custo cheio, mesmo que o saldo nao cubra
                 coach

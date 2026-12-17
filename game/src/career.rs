@@ -1650,7 +1650,10 @@ impl Career {
     pub fn enroll_course(&mut self) -> Res<()> {
         match self.session.send(UserCommand::InscreverCurso) {
             Err(uaifoot_engine::EngineError::Core(
-                uaifoot_engine::CoreError::SaldoInsuficiente { falta },
+                uaifoot_engine::CoreError::SaldoInsuficiente { falta }
+                | uaifoot_engine::CoreError::CursoRecusado(uaifoot_core::RecusaCurso::SemDinheiro {
+                    falta,
+                }),
             )) => Err(trf!(
                 "Patrimônio insuficiente para o curso: faltam {}.",
                 crate::ui::money(falta.0)

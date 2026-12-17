@@ -242,6 +242,7 @@ fn ficha() -> FichaDto {
             gestao_de_elenco: 4,
             desenvolvimento: 4,
             negociacao: 3,
+            lideranca: 5,
         },
     }
 }

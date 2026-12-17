@@ -45,7 +45,7 @@ pub enum ComandoCarreira {
     /// K3: pontos novos no saldo livre (a evolucao anual do usuario).
     GanharPontos { pontos: u16 },
     /// K3: tira do saldo livre e soma aos atributos da ficha.
-    DistribuirPontos { coach: CoachId, pontos: [u8; 6] },
+    DistribuirPontos { coach: CoachId, pontos: [u8; 7] },
     /// K4: guarda a amostra do dia e poda as velhas e as de outro contrato.
     RegistrarConfianca(AmostraConfianca),
     /// K5: grava as metas da temporada (substitui as anteriores).
@@ -60,6 +60,19 @@ pub enum ComandoCarreira {
     /// sai do contrato; recusado, a diretoria perde
     /// `liberacao_queda_confianca`.
     ResponderExclusividade(super::offers::RespostaExclusividade),
+    /// Itens 10 e 12 da 4.3: debita o curso do patrimonio e o inicia.
+    IniciarCursoTecnico {
+        curso: super::cursos::CursoTecnico,
+        custo: crate::Money,
+        conclusao: Date,
+    },
+    /// O curso acabou: habilitacao, pontos de atributo ou nivel do auxiliar.
+    ConcluirCursoTecnico(super::cursos::CursoTecnico),
+    /// Item 12 da 4.3: debita a contratacao e troca o auxiliar (nivel 1).
+    ContratarAuxiliar {
+        perfil: super::cursos::PerfilAuxiliar,
+        custo: crate::Money,
+    },
 }
 
 impl ComandoCarreira {
@@ -70,26 +83,30 @@ impl ComandoCarreira {
             Self::RegistrarConfianca(a) => a.contrato.0,
             Self::DefinirMetas(m) => m.clube.0,
             Self::RegistrarTitulo { coach, .. } => coach.0,
-            Self::GanharPontos { .. } => 0,
+            Self::GanharPontos { .. }
+            | Self::IniciarCursoTecnico { .. }
+            | Self::ConcluirCursoTecnico(_)
+            | Self::ContratarAuxiliar { .. } => 0,
             Self::ResponderExclusividade(r) => r.contrato.0,
         }
     }
 }
 
 /// K3: o pedido do Aplicar da tela de Carreira: os pontos somados a cada
-/// atributo, na ordem de [`AtributosTecnico::lista`](crate::AtributosTecnico::lista).
+/// atributo, na ordem de [`AtributosTecnico::todos`](crate::AtributosTecnico::todos)
+/// (a lideranca no fim, item 11 da 4.3).
 /// A tela acumula os "+" e manda um pedido so; o Desfazer e da tela, antes de
 /// mandar. Entra na fila como `UserCommand::Carreira`, que o `cycle.rs`
 /// transforma em comandos por [`comandos_do_pedido`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct PedidoCarreira {
-    pub pontos: [u8; 6],
+    pub pontos: [u8; 7],
 }
 
 /// Confere a distribuicao `pontos` contra o saldo livre e o teto;
 /// `anteriores` sao as distribuicoes ja na fila do dia, que gastam o mesmo
 /// saldo.
-pub fn validar(world: &World, pontos: &[u8; 6], anteriores: &[[u8; 6]]) -> Result<(), CoreError> {
+pub fn validar(world: &World, pontos: &[u8; 7], anteriores: &[[u8; 7]]) -> Result<(), CoreError> {
     let coach = world.tecnico_do_usuario().ok_or(CoreError::AcaoInvalida {
         motivo: "sem tecnico do usuario",
     })?;
@@ -102,9 +119,9 @@ pub fn validar(world: &World, pontos: &[u8; 6], anteriores: &[[u8; 6]]) -> Resul
             motivo: "tecnico sem ficha",
         })?
         .atributos
-        .lista();
+        .todos();
     let teto = world.regras_carreira()?.evolucao.teto;
-    let soma = |p: &[u8; 6]| p.iter().map(|&v| u16::from(v)).sum::<u16>();
+    let soma = |p: &[u8; 7]| p.iter().map(|&v| u16::from(v)).sum::<u16>();
     let gasto: u16 = anteriores.iter().map(soma).sum();
     if soma(pontos) == 0 || soma(pontos) + gasto > world.patrimonio.carreira.pontos_livres {
         return Err(CoreError::AcaoInvalida {
@@ -207,14 +224,7 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoCarreira) -> Result<(),
                 motivo: "tecnico sem ficha",
             })?;
             let a = &mut ficha.atributos;
-            let attrs = [
-                &mut a.tatica,
-                &mut a.leitura_de_jogo,
-                &mut a.motivacao,
-                &mut a.gestao_de_elenco,
-                &mut a.desenvolvimento,
-                &mut a.negociacao,
-            ];
+            let attrs = a.todos_mut();
             if attrs
                 .iter()
                 .zip(pontos)
@@ -260,6 +270,15 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoCarreira) -> Result<(),
                 c.exclusive_to_club = false;
             }
             world.patrimonio.carreira.exclusividade = Some(r);
+        }
+        ComandoCarreira::IniciarCursoTecnico {
+            curso,
+            custo,
+            conclusao,
+        } => super::cursos::iniciar(world, curso, custo, conclusao)?,
+        ComandoCarreira::ConcluirCursoTecnico(curso) => super::cursos::concluir(world, curso)?,
+        ComandoCarreira::ContratarAuxiliar { perfil, custo } => {
+            super::cursos::contratar_auxiliar(world, perfil, custo)?;
         }
     }
     Ok(())

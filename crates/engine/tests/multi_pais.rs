@@ -161,6 +161,7 @@ fn ficha(nacionalidade: NationId) -> FichaDto {
             gestao_de_elenco: 5,
             desenvolvimento: 5,
             negociacao: 5,
+            lideranca: 5,
         },
     }
 }

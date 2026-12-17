@@ -592,6 +592,7 @@ impl Wizard {
                 gestao_de_elenco: a[3],
                 desenvolvimento: a[4],
                 negociacao: a[5],
+                lideranca: uaifoot_engine::LIDERANCA_INICIAL,
             },
         }
     }
