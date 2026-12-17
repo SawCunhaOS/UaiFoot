@@ -348,10 +348,24 @@
         "cassu-pa",
         "zezimne-al",
         "vimorim-mt",
-        "jofidal-es",
-        "nane-am",
     ],
     continental_reserve: [
+        (
+            mes: 2,
+            dia: 5,
+        ),
+        (
+            mes: 2,
+            dia: 12,
+        ),
+        (
+            mes: 2,
+            dia: 19,
+        ),
+        (
+            mes: 2,
+            dia: 26,
+        ),
         (
             mes: 3,
             dia: 10,
@@ -410,11 +424,19 @@
         ),
         (
             mes: 10,
-            dia: 21,
+            dia: 17,
         ),
         (
             mes: 10,
-            dia: 28,
+            dia: 24,
+        ),
+        (
+            mes: 10,
+            dia: 31,
+        ),
+        (
+            mes: 11,
+            dia: 14,
         ),
     ],
     world_cup_windows: [
@@ -608,13 +630,13 @@
         liga: "serie-a",
         fase: 0,
         libertadores_grupos: 4,
-        libertadores_previa: 1,
-        sul_americana: 8,
+        libertadores_previa: 2,
+        sul_americana: 6,
         copas: [
             (
                 comp_id: "copa-do-brasil",
                 grupos: 1,
-                previa: 1,
+                previa: 0,
             ),
         ],
         reputacao_libertadores: 200,

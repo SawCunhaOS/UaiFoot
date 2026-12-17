@@ -20,7 +20,7 @@ use uaifoot_pack::{Files, Pack, PackManifest, SCHEMA_VERSION, build};
 use crate::brasfoot::{
     BfAssetIndex, BfLeagueConfig, BfPlayer, BfStateDivision, BfTeam, BrasfootDataset,
 };
-use crate::build::copa_continental_das_posicoes;
+use crate::build::{copa_conmebol, copa_continental_das_posicoes};
 use crate::classicos::{self, ClubeRef};
 use crate::competitions::{
     REGIONAIS, Simplified, VIRADA_EUROPEIA, copa_nacional, definicao, janela_estadual,
@@ -662,6 +662,26 @@ pub fn convert_to_pack(
     let mut continentais = Vec::new();
     // `id` base -> (`id` no pack, fase da final)
     let mut finais: BTreeMap<&str, (String, u8)> = BTreeMap::new();
+    // frente LB: a sede neutra das finais de cada confederacao, o maior
+    // estadio dos clubes dela no pack (empate: o menor `id`)
+    let conf_do_slug: BTreeMap<&str, Confederation> = country_slugs
+        .iter()
+        .filter_map(|(id, slug)| {
+            let conf = confederacao_brasfoot(&dataset.countries.get(id)?.code)?;
+            Some((slug.as_str(), conf))
+        })
+        .collect();
+    let mut sedes: BTreeMap<Confederation, &Estadio> = BTreeMap::new();
+    for ((pais, _), e) in &stadiums_by_key {
+        let Some(&conf) = conf_do_slug.get(pais.as_str()) else {
+            continue;
+        };
+        let sede = sedes.entry(conf).or_insert(e);
+        if (e.capacidade, std::cmp::Reverse(&e.id)) > (sede.capacidade, std::cmp::Reverse(&sede.id))
+        {
+            *sede = e;
+        }
+    }
     for (conf, base_id, nome, taca, (de, ate)) in COPAS_CONTINENTAIS {
         // as posicoes `de..=ate` de cada liga de elite da confederacao
         let vagas: usize = ligas_de_elite.get(&conf).map_or(0, |ligas| {
@@ -677,15 +697,21 @@ pub fn convert_to_pack(
             },
         };
         let id = unique_slug(base_id, &mut used_comp_slugs);
-        let mut comp = copa_continental_das_posicoes(
-            &id,
-            nome,
-            conf,
-            (de, ate),
-            n,
-            base_year,
-            HomeRule::BetterSeed,
-        );
+        let sede = sedes
+            .get(&conf)
+            .map_or(HomeRule::BetterSeed, |e| HomeRule::NeutralVenue {
+                stadium: e.id.clone(),
+            });
+        // frente LB: a Libertadores e a Sul-Americana pelo regulamento da
+        // Conmebol, a Sul-Americana com os 3os dos grupos da Libertadores
+        let lib = finais.get("libertadores").map(|(lib, _)| lib.as_str());
+        let mut comp = match base_id {
+            "libertadores" if n == 32 => copa_conmebol(&id, nome, (de, ate), None, base_year, sede),
+            "sul-americana" if n == 32 && lib.is_some() => {
+                copa_conmebol(&id, nome, (de, ate), lib, base_year, sede)
+            }
+            _ => copa_continental_das_posicoes(&id, nome, conf, (de, ate), n, base_year, sede),
+        };
         if let Some(EntrySource::ConfederationQualifiers { from_rank: r, .. }) =
             comp.fases.first_mut().map(StageDef::entrada_mut)
         {
@@ -1302,16 +1328,21 @@ struct Estrangeiros {
 /// anterior da mesma confederacao. O core gera `from_rank - 1 + clubes` por
 /// confederacao (o pior caso, sem nenhuma liga cedendo vaga), entao e esse o
 /// total distribuido aqui: com menos, o core completaria com clubes do
-/// proprio pais escolhido. Sem recorte, nada e gerado.
+/// proprio pais escolhido.
+///
+/// Frente LB: sem recorte, todo pais com liga conta como escolhido; as
+/// copas da Conmebol tem sempre 32 clubes (8 grupos de 4, o regulamento) e
+/// pedem os que as ligas da base nao enchem (o pack dos dados reais so tem o
+/// Brasil: a Libertadores era um mata-mata de 4). Sem pais de fora com liga
+/// de elite, os clubes vao aos paises da confederacao na base sem liga, que a
+/// selecao gera; sem nenhum, a copa fica do tamanho que as ligas enchem.
 fn estrangeiros_do_recorte(
     dataset: &BrasfootDataset,
     escolhidos: &BTreeSet<i32>,
     forca: &BTreeMap<i32, u8>,
 ) -> Estrangeiros {
     let mut out = Estrangeiros::default();
-    if escolhidos.is_empty() {
-        return out;
-    }
+    let escolhido = |p: &i32| escolhidos.is_empty() || escolhidos.contains(p);
     // (pais, confederacao, clubes da liga de elite) de cada pais da base
     let elites: Vec<(i32, Confederation, usize)> = dataset
         .countries
@@ -1339,12 +1370,17 @@ fn estrangeiros_do_recorte(
         let vagas = |so_escolhidos: bool| -> usize {
             elites
                 .iter()
-                .filter(|(p, c, _)| *c == conf && (!so_escolhidos || escolhidos.contains(p)))
+                .filter(|(p, c, _)| *c == conf && (!so_escolhidos || escolhido(p)))
                 .map(|&(_, _, n)| vagas_da_liga(n, posicoes))
                 .sum()
         };
         let escolhidas = vagas(true);
-        let Some(n) = tamanho_da_copa(vagas(false)) else {
+        let todas = vagas(false);
+        let n = if conf == Confederation::Conmebol && todas > 0 {
+            32
+        } else if let Some(n) = tamanho_da_copa(todas) {
+            n
+        } else {
             continue;
         };
         if escolhidas == 0 || escolhidas >= usize::from(n) {
@@ -1364,9 +1400,28 @@ fn estrangeiros_do_recorte(
     for (conf, total) in demanda {
         let mut paises: Vec<i32> = elites
             .iter()
-            .filter(|(p, c, _)| *c == conf && !escolhidos.contains(p))
+            .filter(|(p, c, _)| *c == conf && !escolhido(p))
             .map(|&(p, ..)| p)
             .collect();
+        if paises.is_empty() {
+            paises = dataset
+                .countries
+                .values()
+                .filter(|c| confederacao_brasfoot(&c.code) == Some(conf))
+                .filter(|c| !elites.iter().any(|&(p, ..)| p == c.id))
+                .map(|c| c.id)
+                .collect();
+        }
+        if paises.is_empty() {
+            // ninguem gera: as copas da confederacao ficam como as ligas
+            // enchem
+            for (c, base_id, ..) in COPAS_CONTINENTAIS {
+                if c == conf {
+                    out.copas.remove(base_id);
+                }
+            }
+            continue;
+        }
         paises.sort_by_key(|p| (std::cmp::Reverse(forca.get(p).copied().unwrap_or(0)), *p));
         for k in 0..usize::from(total) {
             let Some(&p) = paises.get(k % paises.len().max(1)) else {

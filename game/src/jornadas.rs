@@ -1679,8 +1679,8 @@ fn telas_cabem_nos_tamanhos_padrao() {
 /// Bug 30 de 16/12: com jogos em dias seguidos, o "Avançar" depois de um
 /// jogo parava o modal sem dia nenhum ("Simulando o dia…" parado) e so o
 /// "Ir para o jogo" destravava. Agora vai direto ao pre-jogo. No pack de
-/// exemplo (seed 7) o clube joga em dias seguidos duas vezes nos 12
-/// primeiros jogos (rodadas da 6a e 8a semana).
+/// exemplo (seed 7) o clube joga em dias seguidos ao menos duas vezes nos 20
+/// primeiros jogos (eram 12 antes do calendario continental da frente LB).
 #[test]
 fn jogos_em_dias_seguidos_nao_travam_o_avanco() {
     let mut ui = Ui::new();
@@ -1688,7 +1688,7 @@ fn jogos_em_dias_seguidos_nao_travam_o_avanco() {
     let ids = ui.wait_offers();
     ui.sign(ids[0]);
     let mut seguidos = 0;
-    for _ in 0..12 {
+    for _ in 0..20 {
         if !ui.ate_o_jogo() {
             break;
         }

@@ -183,24 +183,118 @@ fn copa_continental_de_32_tem_8_grupos_de_4_e_oitavas() {
     assert_eq!(de_16.fases[1].clubes(), 8);
 }
 
-/// Frente CT: a Libertadores e a Sul-Americana do sample tem 32 clubes nos
-/// grupos, em 8 grupos de 4, e mata-mata de 16.
-#[test]
-fn libertadores_e_sul_americana_com_32_nos_grupos() -> TestResult {
-    for (def, grupos) in [
-        (libertadores(ANO_PADRAO), 1),
-        (sul_americana(ANO_PADRAO), 0),
-    ] {
-        let StageDef::Groups(g) = &def.fases[grupos] else {
-            return Err(format!("{}: sem grupos", def.id).into());
-        };
-        assert_eq!(
-            (def.fases[grupos].clubes(), g.grupos),
-            (32, 8),
+/// `(clubes, jogos, mando)` de uma fase eliminatoria; `None` em pontos.
+fn chave_de(f: &StageDef) -> Option<(u16, LegMode, &HomeRule)> {
+    match f {
+        StageDef::Knockout(e) | StageDef::Playoff(e) | StageDef::Final(e) => {
+            Some((e.clubes(), e.jogos, &e.mando))
+        }
+        _ => None,
+    }
+}
+
+/// `(grupos, clubes)` da fase de grupos.
+fn grupos_de(f: &StageDef) -> Option<(u16, u16)> {
+    match f {
+        StageDef::Groups(g) => Some((g.grupos, g.liga.clubes())),
+        _ => None,
+    }
+}
+
+/// Frente LB: as oitavas, quartas e semifinal em ida e volta a partir de
+/// `oitavas` e a final unica em sede neutra, a ultima fase.
+fn confere_mata_mata(def: &CompetitionDef, oitavas: usize) {
+    let tamanhos: Vec<u16> = def.fases[oitavas..]
+        .iter()
+        .filter_map(|f| chave_de(f).map(|c| c.0))
+        .collect();
+    assert_eq!(tamanhos, [16, 8, 4, 2], "{}", def.id);
+    for f in &def.fases[oitavas..def.fases.len() - 1] {
+        assert!(
+            matches!(
+                chave_de(f),
+                Some((_, LegMode::TwoLegs, HomeRule::BetterSeed))
+            ),
             "{}",
             def.id
         );
-        assert_eq!(def.fases[grupos + 1].clubes(), 16, "{}", def.id);
     }
-    Ok(())
+    assert!(
+        matches!(
+            def.fases.last(),
+            Some(StageDef::Final(e)) if e.jogos == LegMode::Single
+                && matches!(e.mando, HomeRule::NeutralVenue { .. })
+        ),
+        "{}: final unica em sede neutra",
+        def.id
+    );
+}
+
+/// Frente LB: a Libertadores do sample segue o regulamento de 2026: 3 fases
+/// preliminares em ida e volta (6, 16 e 8 clubes), 8 grupos de 4 com os 4
+/// da 3a fase, e o mata-mata.
+#[test]
+fn libertadores_do_sample_segue_o_regulamento() {
+    let def = libertadores(ANO_PADRAO);
+    let previas: Vec<(u16, LegMode)> = def.fases[..3]
+        .iter()
+        .filter_map(|f| chave_de(f).map(|c| (c.0, c.1)))
+        .collect();
+    assert_eq!(
+        previas,
+        [
+            (6, LegMode::TwoLegs),
+            (16, LegMode::TwoLegs),
+            (8, LegMode::TwoLegs)
+        ]
+    );
+    assert_eq!(grupos_de(&def.fases[3]), Some((8, 32)));
+    assert!(
+        def.fases[3]
+            .entrada()
+            .fontes()
+            .contains(&de("libertadores", 2, 1, 4)),
+        "os 4 vencedores da 3a fase vao aos grupos"
+    );
+    confere_mata_mata(&def, 4);
+    assert_eq!(usize::from(FASE_FINAL_LIBERTADORES), def.fases.len() - 1);
+}
+
+/// Frente LB: a Sul-Americana do sample recebe os perdedores da 3a fase nos
+/// grupos e os 3os dos grupos da Libertadores nos playoffs contra os 2os dela.
+#[test]
+fn sul_americana_do_sample_recebe_os_da_libertadores() {
+    let def = sul_americana(ANO_PADRAO);
+    assert_eq!(grupos_de(&def.fases[0]), Some((8, 32)));
+    assert!(
+        def.fases[0]
+            .entrada()
+            .fontes()
+            .contains(&de("libertadores", 2, 5, 8))
+    );
+    assert_eq!(
+        def.fases[1].entrada().fontes(),
+        [de("sul-americana", 0, 9, 16), de("libertadores", 3, 17, 24)]
+    );
+    confere_mata_mata(&def, 2);
+    assert_eq!(usize::from(FASE_FINAL_SUL_AMERICANA), def.fases.len() - 1);
+}
+
+/// Frente LB: a Libertadores e a Sul-Americana do Brasfoot: 8 grupos de 4, o
+/// 3o da Libertadores nos playoffs da Sul-Americana e o mata-mata.
+#[test]
+fn copas_conmebol_do_brasfoot_seguem_o_regulamento() {
+    let sede = HomeRule::NeutralVenue {
+        stadium: "x".to_owned(),
+    };
+    let lib = copa_conmebol("lib", "L", (1, 4), None, ANO_PADRAO, sede.clone());
+    let sul = copa_conmebol("sul", "S", (5, 8), Some("lib"), ANO_PADRAO, sede);
+    assert_eq!(grupos_de(&lib.fases[0]), Some((8, 32)));
+    assert_eq!(grupos_de(&sul.fases[0]), Some((8, 32)));
+    confere_mata_mata(&lib, 1);
+    confere_mata_mata(&sul, 2);
+    assert_eq!(
+        sul.fases[1].entrada().fontes(),
+        [de("sul", 0, 9, 16), de("lib", 0, 17, 24)]
+    );
 }
