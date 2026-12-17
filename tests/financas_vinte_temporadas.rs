@@ -64,6 +64,14 @@ const FAIXA_NIVEL: i64 = 5;
 /// 196 compras, 337 livres e 425 liberados nas 2 últimas temporadas (antes
 /// 183, 256 e 325); clubes com algum grupo abaixo do mínimo em 2047 caem de
 /// 152 para 109 de 262; o desvio máximo do nível vai de 4 para 5.
+/// Frente C2 (16/12/2026): 10 de 262 no vermelho (8 em crise), 8 deles
+/// clubes estrangeiros gerados na divisão padrão (4) com elenco de
+/// continental. Com a divisão financeira do estrangeiro pelo elenco, a
+/// renovação da IA a preço de mercado e as cotas de colocação, copa e
+/// continental: 1 de 262 no vermelho e nenhum em crise; a folha sobre a
+/// receita do último ano por divisão foi de 57/75/106/76/84% para
+/// 58/55/68/77/48%. As metas de patrocínio em vigor cobrem 12 pares de
+/// competição e tipo (posição, título, fase, acesso, não cair, vitórias).
 /// Fica ignorado mesmo passando (16/12/2026, seed 42): leva ~2,5 min em
 /// `--release` e o CI roda em debug.
 #[test]
@@ -148,6 +156,20 @@ fn ai_clubs_do_not_go_broke_across_twenty_seasons() -> Result<(), Box<dyn Error>
         forcas.iter().sum::<i64>() / forcas.len().max(1) as i64
     );
     relatorio_meu_clube(world);
+    // itens 8 e 16: as metas dos patrocínios em vigor, por competição e tipo
+    let mut metas: std::collections::BTreeMap<String, usize> = Default::default();
+    for p in world.gestao.patrocinios.values() {
+        for c in &p.contratos {
+            for (i, m) in c.termos.metas.iter().enumerate() {
+                if let Some(m) = m {
+                    let k = ["estadual", "liga", "copa", "continental"][i];
+                    *metas.entry(format!("{k} {:?}", m.tipo)).or_default() += 1;
+                }
+            }
+        }
+    }
+    println!("metas de patrocínio em vigor: {metas:?}");
+    assert!(metas.len() >= 4, "metas pouco variadas: {metas:?}");
     let negativos: usize = por_div.iter().map(|x| x.1).sum();
     // em crise: três meses seguidos fechados no vermelho e ainda devendo
     let em_crise = |f: &uaifoot_engine::views::gestao::financas::FinancasClube| {
@@ -358,10 +380,23 @@ fn relatorio_meu_clube(world: &uaifoot_engine::World) {
             }
         }
     }
+    // item 29: a folha (salários e bicho) do último ano sobre a receita
+    let mut folha = [0i64; 5];
+    for (&clube, f) in fin {
+        let d = usize::from(financas::divisao(world, clube) - 1);
+        for r in f.historico.iter().rev().take(12) {
+            for (c, v) in &r.linhas {
+                if matches!(c, financas::Categoria::Folha | financas::Categoria::Bicho) {
+                    folha[d] -= v.0;
+                }
+            }
+        }
+    }
     for (d, (bil, pat, rec)) in fatia.iter().enumerate() {
         if *rec <= 0 {
             continue;
         }
+        println!("div {}: folha/receita {}%", d + 1, folha[d] * 100 / rec);
         let (b, p) = (bil * 10_000 / rec, pat * 10_000 / rec);
         println!(
             "div {}: bilheteria {}%, patrocínio {}% da receita",

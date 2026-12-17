@@ -96,11 +96,10 @@ pub fn inbox_text(world: &World, item: u32) -> (&'static str, String) {
             };
             (
                 t,
-                trf!(
-                    "{} {} (satisfação {}%). Atender resolve na hora; prometer dá um prazo, cobrado depois; recusar derruba a satisfação.",
-                    j,
-                    o,
-                    s
+                format!(
+                    "{}\n{}",
+                    trf!("{} {} (satisfação {}%).", j, o, s),
+                    consequencias(*pedido)
                 ),
             )
         }
@@ -173,6 +172,52 @@ pub fn inbox_text(world: &World, item: u32) -> (&'static str, String) {
         }
         None => (tr!("Mercado"), tr!("Assunto do mercado encerrado.").into()),
     }
+}
+
+/// Item 13 (16/12/2026): o que cada resposta ao pedido faz, antes da
+/// escolha, com os números do motor (`satisfacao::consequencias`).
+fn consequencias(pedido: uaifoot_core::mercado::TipoPedido) -> String {
+    use uaifoot_core::mercado::{TipoPedido as T, TipoPromessa, satisfacao};
+    let q = satisfacao::consequencias(pedido);
+    let sinal = |v: i32| format!("{v:+}");
+    let atender = match pedido {
+        T::Aumento | T::Renovacao => trf!(
+            "Atender: renova com aumento; satisfação {}.",
+            sinal(q.atender_satisfacao)
+        ),
+        T::Saida => trf!(
+            "Atender: vai para a lista de venda; satisfação {}.",
+            sinal(q.atender_satisfacao)
+        ),
+        T::Rescisao => tr!("Atender: ele sai de graça hoje e o salário deixa a folha.").into(),
+    };
+    let promessa = match q.promessa {
+        TipoPromessa::Contrato => trf!("melhorar o contrato em {} dias", q.promessa_dias),
+        TipoPromessa::Jogar { jogos } => {
+            trf!("escalá-lo em {} jogos em {} dias", jogos, q.promessa_dias)
+        }
+    };
+    let prometer = trf!(
+        "Prometer: {}; satisfação {} agora, {} se cumprir, {} se quebrar ({} nos amigos).",
+        promessa,
+        sinal(q.prometer_satisfacao),
+        sinal(q.promessa_cumprida),
+        sinal(q.promessa_quebrada),
+        sinal(q.promessa_quebrada_amigos)
+    );
+    let mut recusar = trf!(
+        "Recusar (ou não responder no prazo): satisfação {}.",
+        sinal(q.recusar_satisfacao)
+    );
+    if pedido == T::Rescisao {
+        recusar.push(' ');
+        recusar.push_str(&trf!(
+            "A moral cai {} (rende menos em campo), os amigos perdem {} de satisfação e ele volta a pedir se seguir insatisfeito.",
+            sinal(q.recusar_moral as i32),
+            sinal(q.recusar_amigos)
+        ));
+    }
+    format!("{atender}\n{prometer}\n{recusar}")
 }
 
 /// `(etiqueta, texto)` de um evento do mercado da bola no feed; `subjects`

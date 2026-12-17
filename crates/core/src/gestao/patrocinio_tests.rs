@@ -319,3 +319,45 @@ fn refusing_the_second_offer_keeps_the_first_and_third() -> Result<(), CoreError
     assert!(p.contrato(Cota::Master).is_none());
     Ok(())
 }
+
+/// Item 8: o tipo da meta varia com o nível do clube e a competição.
+#[test]
+fn goals_vary_with_the_club_level_and_the_competition() {
+    let tipos = |t, r, n| -> Vec<TipoMeta> {
+        metas_possiveis(t, r, n)
+            .into_iter()
+            .map(|(k, _)| k)
+            .collect()
+    };
+    // o favorito da Série B pode ter de subir; o fraco da A, de não cair
+    assert!(tipos(Torneio::Liga(2), 3, 20).contains(&TipoMeta::Acesso));
+    assert!(tipos(Torneio::Liga(1), 18, 20).contains(&TipoMeta::NaoCair));
+    assert!(!tipos(Torneio::Liga(1), 3, 20).contains(&TipoMeta::Acesso));
+    assert!(tipos(Torneio::Liga(1), 1, 20).contains(&TipoMeta::Titulo));
+    // na copa, a fase que cobre a posição esperada: o 5º de 64 vai às quartas
+    assert_eq!(
+        metas_possiveis(Torneio::Copa, 5, 64),
+        vec![(TipoMeta::Fase, 8)]
+    );
+    // posição: um quarto acima da esperada (o 8º da liga, entre os 6)
+    assert!(metas_possiveis(Torneio::Liga(1), 8, 20).contains(&(TipoMeta::Posicao, 6)));
+}
+
+/// Item 16: o bônus da cota se divide entre as metas pelo peso da competição.
+#[test]
+fn the_bonus_is_split_among_the_competitions_by_weight() {
+    let r = RegrasPatrocinio::default();
+    let meta = |tipo| {
+        Some(Meta {
+            tipo,
+            alvo: 4,
+            bonus: Money::ZERO,
+        })
+    };
+    let metas = [meta(TipoMeta::Titulo), meta(TipoMeta::Posicao), None, None];
+    let t = com_valores(&r, Cota::Master, 0, Money(600), 12, 1, metas);
+    assert_eq!(t.bonus, Money(600 * i64::from(r.bonus_meses)));
+    // estadual 2 e liga 4: um terço e dois terços
+    let bonus: Vec<i64> = t.metas.iter().flatten().map(|m| m.bonus.0).collect();
+    assert_eq!(bonus, vec![t.bonus.0 / 3, t.bonus.0 * 2 / 3]);
+}

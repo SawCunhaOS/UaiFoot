@@ -57,6 +57,12 @@ pub struct RegrasMercado {
     /// Titulares com satisfação média abaixo disto derrubam a moral e a
     /// diretoria.
     pub satisfacao_motim: u8,
+    /// Item 14 (16/12/2026): o pedido de rescisão só sai depois de tantos
+    /// meses seguidos com a satisfação abaixo de `satisfacao_saida`...
+    pub rescisao_meses_insatisfeito: u8,
+    /// ... e nunca nos primeiros tantos meses do contrato (contratado ou
+    /// renovado há pouco).
+    pub rescisao_carencia_meses: u8,
     /// FR-61: multa máxima em pontos-base do salário mensal.
     pub multa_teto_bps: u16,
     /// FR-63: força mínima (`0..=100`) para o status de estrela.
@@ -106,6 +112,8 @@ impl Default for RegrasMercado {
             satisfacao_pedido: 35,
             satisfacao_saida: 20,
             satisfacao_motim: 30,
+            rescisao_meses_insatisfeito: 4,
+            rescisao_carencia_meses: 6,
             multa_teto_bps: 4_000,
             estrela_forca: 72,
             estrela_salario_bps: 15_000,

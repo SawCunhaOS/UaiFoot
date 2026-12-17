@@ -55,8 +55,9 @@ pub use competitions::{RoundStarView, RoundTeamView, round_team_view};
 pub use competitions::{WorldCompetitionView, world_competitions_view};
 pub use feed::{FeedRequest, FeedView, feed_view};
 pub use gestao::{
-    AmistosoView, AmistososView, CotaView, FinancasView, MeuClubeView, ObraView, SetorView,
-    TreinoView, amistosos_view, financas_view, metas_de_patrocinio, meu_clube_view, treino_view,
+    AmistosoView, AmistososView, CotaView, FinancasView, MetaView, MeuClubeView, ObraView,
+    SetorView, TreinoView, amistosos_view, financas_view, metas_de_patrocinio, metas_view,
+    meu_clube_view, treino_view,
 };
 pub use gestao::{JogoTorneioView, TorneioView, proposta_torneio, torneio_view};
 pub use home::feed_page;

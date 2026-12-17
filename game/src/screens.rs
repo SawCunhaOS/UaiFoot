@@ -3544,10 +3544,11 @@ fn hub(p: P, g: &Game, f: &Fonts) {
                             );
                         }
                         let world = &c.session.sim_state().world;
-                        for (marca, pos, bonus) in uaifoot_engine::views::metas_de_patrocinio(world)
-                        {
-                            let t = trf!("Meta {}: até {}º ({})", marca, pos, ui::money(bonus.0));
-                            label(p, f, t);
+                        for (marca, metas) in uaifoot_engine::views::metas_de_patrocinio(world) {
+                            for m in &metas {
+                                let t = trf!("Meta {}: {}", marca, gestao::texto_meta(m));
+                                label(p, f, t);
+                            }
                         }
                     });
                 }

@@ -17,6 +17,7 @@
 use serde::{Deserialize, Serialize};
 use uaifoot_rules::{RegrasFinancas, RegrasPatrocinio};
 
+use super::financas::Torneio;
 use super::{ComandoGestao, PedidoClube, financas};
 use crate::rng::{Sampling, SeedTree};
 use crate::{ClubId, Command, CoreError, Date, GameEventKind, Money, SystemTag, World};
@@ -26,6 +27,11 @@ const PROPOSITO_MARCA: u32 = 3;
 const PROPOSITO_NEGOCIACAO: u32 = 4;
 /// As ofertas de uma leva: `PROPOSITO_OFERTAS + indice da cota` (5 a 8).
 const PROPOSITO_OFERTAS: u32 = 5;
+/// As metas de uma leva: `PROPOSITO_METAS + indice da cota` (9 a 12).
+const PROPOSITO_METAS: u32 = 9;
+/// O peso de cada competição na divisão do bônus, pela ordem de
+/// [`Torneio::indice`]: a liga e as copas valem mais que o estadual.
+const PESO_META: [i64; 4] = [2, 4, 3, 3];
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 pub enum Cota {
@@ -81,6 +87,32 @@ fn partes_do_nome(n: u16) -> (usize, usize) {
     (usize::from(n) % PREFIXOS.len(), usize::from(n / 16) % 3)
 }
 
+/// Item 8 (16/12/2026): o que a meta de uma competição pede.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum TipoMeta {
+    /// Terminar entre os `alvo` primeiros.
+    Posicao,
+    /// Ser campeão.
+    Titulo,
+    /// Chegar à fase com `alvo` clubes no mata-mata (8 = quartas de final):
+    /// a classificação final ordena pela fase alcançada.
+    Fase,
+    /// Subir de divisão.
+    Acesso,
+    /// Não cair de divisão.
+    NaoCair,
+    /// Vencer ao menos `alvo` jogos na competição.
+    Vitorias,
+}
+
+/// Item 16: a meta de uma competição disputada, com o bônus dela.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Meta {
+    pub tipo: TipoMeta,
+    pub alvo: u8,
+    pub bonus: Money,
+}
+
 /// Os termos de um patrocínio, na proposta e no contrato.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Termos {
@@ -88,9 +120,16 @@ pub struct Termos {
     pub marca: u16,
     pub mensal: Money,
     pub meses: u8,
-    /// Terminar a liga até esta colocação rende o `bonus`.
+    /// Terminar a liga até esta colocação rende o `bonus` (o contrato sem
+    /// `metas`, de antes do item 16).
     pub meta_posicao: u8,
+    /// A soma dos bônus possíveis por temporada.
     pub bonus: Money,
+    /// Item 16: uma meta por competição disputada, no índice de
+    /// [`Torneio::indice`] (estadual, liga, copa, continental). Todas vazias:
+    /// vale `meta_posicao`.
+    #[serde(default)]
+    pub metas: [Option<Meta>; 4],
     /// Paga pelo clube que rescinde.
     pub multa: Money,
     /// A divisão na assinatura: cair dela encerra o contrato.
@@ -291,7 +330,205 @@ pub fn termos(world: &World, seed: u64, clube: ClubId, cota: Cota) -> Termos {
         None,
     );
     let marca = rng.below(PREFIXOS.len() as u32 * 48).unwrap_or(0) as u16;
-    com_valores(&r, cota, marca, mensal, r.meses[i], d)
+    let mut sorte = rng_metas(world, seed, clube, cota);
+    let metas = sortear_metas(world, clube, &mut sorte);
+    com_valores(&r, cota, marca, mensal, r.meses[i], d, metas)
+}
+
+fn rng_metas(world: &World, seed: u64, clube: ClubId, cota: Cota) -> rand_chacha::ChaCha8Rng {
+    SeedTree::stream(
+        seed,
+        SystemTag::Financas,
+        PROPOSITO_METAS + cota.indice() as u32,
+        world.data,
+        clube.0,
+        None,
+    )
+}
+
+/// Item 16: as competições que o clube disputa na temporada, uma por família
+/// no índice de [`Torneio::indice`], com os participantes; na liga, a de
+/// melhor divisão. Os participantes saem da definição vigente (os `id`s de
+/// origem dos clubes).
+pub fn competicoes_do_clube(
+    world: &World,
+    clube: ClubId,
+) -> [Option<(crate::CompetitionId, Torneio, Vec<ClubId>)>; 4] {
+    let mut out: [Option<(crate::CompetitionId, Torneio, Vec<ClubId>)>; 4] = Default::default();
+    let Some(origem) = world.clubes.get(clube).ok().and_then(|c| c.origem.clone()) else {
+        return out;
+    };
+    let ids: std::collections::BTreeMap<&str, ClubId> = world
+        .clubes
+        .iter()
+        .filter_map(|(id, c)| Some((c.origem.as_ref()?.as_str(), id)))
+        .collect();
+    for (id, c) in world.competicoes.iter() {
+        let d = &c.def;
+        let vale = d.valid_from <= world.season && d.valid_until.is_none_or(|u| world.season <= u);
+        if !vale || !d.participantes.iter().any(|p| p == origem.as_str()) {
+            continue;
+        }
+        let t = financas::torneio(world, d);
+        let slot = &mut out[t.indice()];
+        // na liga fica a melhor divisão; nas outras, a primeira
+        let melhor = match (slot.as_ref().map(|x| x.1), t) {
+            (None, _) => true,
+            (Some(Torneio::Liga(a)), Torneio::Liga(b)) => b < a,
+            _ => false,
+        };
+        if melhor {
+            let clubes = d
+                .participantes
+                .iter()
+                .filter_map(|p| ids.get(p.as_str()).copied())
+                .collect();
+            *slot = Some((id, t, clubes));
+        }
+    }
+    out
+}
+
+/// Item 8: a meta de cada competição que o clube disputa, sorteada entre as
+/// que cabem no nível dele ali: o `r`º em reputação de `n` participantes.
+/// O bônus é preenchido por [`com_valores`].
+fn sortear_metas(
+    world: &World,
+    clube: ClubId,
+    rng: &mut rand_chacha::ChaCha8Rng,
+) -> [Option<Meta>; 4] {
+    let mut metas = [None; 4];
+    for (i, slot) in competicoes_do_clube(world, clube).into_iter().enumerate() {
+        let Some((_, t, mut clubes)) = slot else {
+            continue;
+        };
+        let rep = |k: &ClubId| world.reputacao.get(k).copied().unwrap_or(0);
+        clubes.sort_by_key(|k| (std::cmp::Reverse(rep(k)), *k));
+        let n = clubes.len().max(2);
+        let r = clubes.iter().position(|&k| k == clube).map_or(n, |p| p + 1);
+        let candidatas = metas_possiveis(t, r, n);
+        let Some(&(tipo, alvo)) = rng
+            .below(candidatas.len() as u32)
+            .ok()
+            .and_then(|j| candidatas.get(j as usize))
+        else {
+            continue;
+        };
+        metas[i] = Some(Meta {
+            tipo,
+            alvo,
+            bonus: Money::ZERO,
+        });
+    }
+    metas
+}
+
+/// As metas que cabem a quem é o `r`º de `n` na competição `t`, com o alvo:
+/// um pouco acima do esperado pela reputação, sem pedir o impossível.
+fn metas_possiveis(t: Torneio, r: usize, n: usize) -> Vec<(TipoMeta, u8)> {
+    let u8_de = |x: usize| u8::try_from(x).unwrap_or(u8::MAX);
+    // terminar um quarto acima da posição esperada, entre o 2º e o penúltimo
+    let posicao = (
+        TipoMeta::Posicao,
+        u8_de((r * 3 / 4).clamp(2, (n - 1).max(2))),
+    );
+    // vitórias: de 50% dos jogos (o favorito) a 20% (o último), com turno e
+    // returno na liga e turno único no estadual
+    let vitorias = |jogos: usize| {
+        let pct = 50 - 30 * (r - 1) / (n - 1);
+        (TipoMeta::Vitorias, u8_de((jogos * pct / 100).max(1)))
+    };
+    let mut v = Vec::new();
+    match t {
+        Torneio::Liga(d) => {
+            v.push(posicao);
+            v.push(vitorias(2 * (n - 1)));
+            if r <= (n / 10).max(2) {
+                v.push((TipoMeta::Titulo, 1));
+            }
+            // a divisão 1 não sobe; a 5 é só estadual
+            if (2..=4).contains(&d) && r <= n / 3 {
+                v.push((TipoMeta::Acesso, 0));
+            }
+            if d <= 4 && r > n / 2 {
+                v.push((TipoMeta::NaoCair, 0));
+            }
+        }
+        Torneio::Estadual => {
+            v.push(posicao);
+            v.push(vitorias(n - 1));
+            if r <= 2 {
+                v.push((TipoMeta::Titulo, 1));
+            }
+        }
+        Torneio::Copa | Torneio::Continental => {
+            // a fase do mata-mata: a potência de 2 que cobre a posição
+            // esperada, ao menos a final e menos que todos
+            let fase = r.next_power_of_two().clamp(2, (n / 2).max(2));
+            v.push((TipoMeta::Fase, u8_de(fase)));
+            if r <= 2 {
+                v.push((TipoMeta::Titulo, 1));
+            }
+        }
+    }
+    v
+}
+
+/// Item 16: a meta `m` da família `indice` foi cumprida na `temporada`
+/// arquivada? Acesso e queda comparam a divisão de hoje (já na temporada
+/// seguinte) com a da liga disputada.
+pub fn meta_cumprida(
+    world: &World,
+    clube: ClubId,
+    temporada: u16,
+    indice: usize,
+    m: &Meta,
+) -> bool {
+    let Some(h) = world.historico.recent_seasons.get(&temporada) else {
+        return false;
+    };
+    let disputada = h
+        .summary
+        .competitions
+        .iter()
+        .filter_map(|(id, c)| {
+            let t = financas::torneio(world, &world.competicoes.get(*id).ok()?.def);
+            let pos = c.classificacao.iter().position(|&k| k == clube)? + 1;
+            (t.indice() == indice).then_some((t, pos, c))
+        })
+        .min_by_key(|(t, _, _)| *t);
+    let Some((t, pos, c)) = disputada else {
+        return false;
+    };
+    let hoje = financas::divisao(world, clube);
+    let alvo = usize::from(m.alvo);
+    match (m.tipo, t) {
+        (TipoMeta::Posicao | TipoMeta::Fase, _) => pos <= alvo,
+        (TipoMeta::Titulo, _) => c.campeao == Some(clube),
+        (TipoMeta::Vitorias, _) => c
+            .clubes
+            .get(&clube)
+            .is_some_and(|s| usize::from(s.vitorias) >= alvo),
+        (TipoMeta::Acesso, Torneio::Liga(d)) => hoje < d,
+        (TipoMeta::NaoCair, Torneio::Liga(d)) => hoje <= d,
+        (TipoMeta::Acesso | TipoMeta::NaoCair, _) => false,
+    }
+}
+
+/// O bônus que o contrato ganhou na temporada `c.temporada`, que acabou: a
+/// soma das metas cumpridas ou, no contrato sem metas, o da colocação.
+pub fn bonus_da_temporada(world: &World, clube: ClubId, c: &Contrato) -> Money {
+    if c.termos.metas.iter().all(Option::is_none) {
+        let bateu = posicao_final(world, clube, c.temporada)
+            .is_some_and(|(pos, _)| pos <= usize::from(c.termos.meta_posicao));
+        return if bateu { c.termos.bonus } else { Money::ZERO };
+    }
+    c.termos
+        .metas
+        .iter()
+        .enumerate()
+        .filter_map(|(i, m)| m.filter(|m| meta_cumprida(world, clube, c.temporada, i, m)))
+        .fold(Money::ZERO, |a, m| a.saturating_add(m.bonus))
 }
 
 /// A leva de ofertas que a `cota` vaga do clube recebe hoje, a líder
@@ -317,6 +554,7 @@ pub fn ofertas(world: &World, seed: u64, clube: ClubId, cota: Cota) -> Vec<Termo
     );
     let (min, max) = (r.ofertas.0.max(1), r.ofertas.1.max(r.ofertas.0.max(1)));
     let n = min + rng.below(u32::from(max - min) + 1).unwrap_or(0) as u8;
+    let mut sorte = rng_metas(world, seed, clube, cota);
     let mut out: Vec<Termos> = Vec::with_capacity(usize::from(n));
     // as marcas seguem a da líder; cada passo troca o prefixo do nome
     let candidatas = (0..PREFIXOS.len() as u16 * 48).map(|j| base.marca.wrapping_add(j));
@@ -336,6 +574,12 @@ pub fn ofertas(world: &World, seed: u64, clube: ClubId, cota: Cota) -> Vec<Termo
             let corte = i64::from(rng.below(u32::from(r.variacao_bps) + 1).unwrap_or(0));
             Money(base.mensal.0.saturating_mul(10_000 - corte.min(10_000)) / 10_000)
         };
+        // a líder fica com as metas da base; cada outra marca sorteia as suas
+        let metas = if out.is_empty() {
+            base.metas
+        } else {
+            sortear_metas(world, clube, &mut sorte)
+        };
         out.push(com_valores(
             &r,
             cota,
@@ -343,11 +587,14 @@ pub fn ofertas(world: &World, seed: u64, clube: ClubId, cota: Cota) -> Vec<Termo
             mensal,
             base.meses,
             base.divisao,
+            metas,
         ));
     }
     out
 }
 
+/// Os termos com o fixo `mensal`: o bônus de `bonus_meses` do fixo dividido
+/// entre as `metas` pelos [`PESO_META`] das competições.
 fn com_valores(
     r: &RegrasPatrocinio,
     cota: Cota,
@@ -355,16 +602,28 @@ fn com_valores(
     mensal: Money,
     meses: u8,
     d: u8,
+    mut metas: [Option<Meta>; 4],
 ) -> Termos {
+    let bonus = mensal.0.saturating_mul(i64::from(r.bonus_meses));
+    let pesos: i64 = (0..4)
+        .filter(|&i| metas[i].is_some())
+        .map(|i| PESO_META[i])
+        .sum();
+    for (i, m) in metas.iter_mut().enumerate() {
+        if let Some(m) = m {
+            m.bonus = Money(bonus.saturating_mul(PESO_META[i]) / pesos.max(1));
+        }
+    }
     Termos {
         cota,
         marca,
         mensal,
         meses,
         meta_posicao: RegrasFinancas::por_divisao(&r.meta_posicao, d),
-        bonus: Money(mensal.0.saturating_mul(i64::from(r.bonus_meses))),
+        bonus: Money(bonus),
         multa: Money(mensal.0.saturating_mul(i64::from(r.multa_meses))),
         divisao: d,
+        metas,
     }
 }
 
@@ -461,12 +720,10 @@ pub(crate) fn diario(world: &World, seed: u64, out: &mut Vec<Command>) {
         }
         // a meta da temporada que terminou
         for c in p.contratos.iter().filter(|c| c.temporada < world.season) {
-            let bateu = posicao_final(world, clube, c.temporada)
-                .is_some_and(|(pos, _)| pos <= usize::from(c.termos.meta_posicao));
-            let bonus = if bateu { c.termos.bonus } else { Money::ZERO };
+            let bonus = bonus_da_temporada(world, clube, c);
             let cota = c.termos.cota;
             out.push(cmd(clube, AcaoPatrocinio::Meta { cota, bonus }));
-            if bateu {
+            if bonus.0 > 0 {
                 out.push(Command::Emit {
                     priority: prioridade,
                     kind: GameEventKind::MetaDePatrocinio { clube, cota, bonus },
@@ -569,7 +826,7 @@ fn responder(
             // contrato mais longo vale um pouco mais para a marca
             let teto = t.mensal.0 * (10_000 + margem) / 10_000;
             if mensal.0 <= teto {
-                let novo = com_valores(r, cota, t.marca, mensal, meses, t.divisao);
+                let novo = com_valores(r, cota, t.marca, mensal, meses, t.divisao, t.metas);
                 out.push(cmd(clube, AcaoPatrocinio::Assinar(novo)));
             } else {
                 out.push(cmd(clube, AcaoPatrocinio::RetirarOferta { cota, marca }));

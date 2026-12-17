@@ -21,7 +21,15 @@ Pedido de saída	Transfer request	Petición de salida
 quer ser negociado	wants to be sold	quiere ser traspasado
 Pedido de rescisão	Termination request	Petición de rescisión
 quer rescindir o contrato	wants to terminate the contract	quiere rescindir el contrato
-{} {} (satisfação {}%). Atender resolve na hora; prometer dá um prazo, cobrado depois; recusar derruba a satisfação.	{} {} (satisfaction {}%). Granting it settles it now; promising sets a deadline, checked later; refusing drops satisfaction.	{} {} (satisfacción {}%). Atender lo resuelve al momento; prometer da un plazo, que se cobra después; rechazar hunde la satisfacción.
+{} {} (satisfação {}%).	{} {} (satisfaction {}%).	{} {} (satisfacción {}%).
+Atender: renova com aumento; satisfação {}.	Grant: renews with a raise; satisfaction {}.	Atender: renueva con aumento; satisfacción {}.
+Atender: vai para a lista de venda; satisfação {}.	Grant: goes on the transfer list; satisfaction {}.	Atender: pasa a la lista de venta; satisfacción {}.
+Atender: ele sai de graça hoje e o salário deixa a folha.	Grant: he leaves for free today and his wage leaves the payroll.	Atender: se va gratis hoy y su salario sale de la nómina.
+melhorar o contrato em {} dias	improve his contract within {} days	mejorar el contrato en {} días
+escalá-lo em {} jogos em {} dias	play him in {} matches within {} days	alinearlo en {} partidos en {} días
+Prometer: {}; satisfação {} agora, {} se cumprir, {} se quebrar ({} nos amigos).	Promise: {}; satisfaction {} now, {} if kept, {} if broken ({} for his friends).	Prometer: {}; satisfacción {} ahora, {} si se cumple, {} si se rompe ({} en los amigos).
+Recusar (ou não responder no prazo): satisfação {}.	Refuse (or no answer by the deadline): satisfaction {}.	Rechazar (o no responder a tiempo): satisfacción {}.
+A moral cai {} (rende menos em campo), os amigos perdem {} de satisfação e ele volta a pedir se seguir insatisfeito.	Morale drops {} (he plays worse), his friends lose {} satisfaction and he asks again if he stays unhappy.	La moral cae {} (rinde menos en el campo), los amigos pierden {} de satisfacción y vuelve a pedirlo si sigue insatisfecho.
 Mercado	Market	Mercado
 Contraproposta do clube	Club counter-offer	Contraoferta del club
 {} pede {} por {} (você ofereceu {}).	{} asks {} for {} (you offered {}).	{} pide {} por {} (ofreciste {}).

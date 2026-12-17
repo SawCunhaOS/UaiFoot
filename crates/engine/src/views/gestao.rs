@@ -640,8 +640,8 @@ pub fn meu_clube_view(world: &World, seed: u64) -> Option<MeuClubeView> {
 }
 
 /// Story 12.5: as metas de patrocínio em aberto do clube do usuário, para o
-/// Início: `(marca, colocação, bônus)`.
-pub fn metas_de_patrocinio(world: &World) -> Vec<(String, u8, uaifoot_core::Money)> {
+/// Início: a marca e as metas dela ([`metas_view`]).
+pub fn metas_de_patrocinio(world: &World) -> Vec<(String, Vec<MetaView>)> {
     use uaifoot_core::gestao::patrocinio as pt;
     let Some(clube) = clube_do_usuario(world) else {
         return Vec::new();
@@ -652,9 +652,59 @@ pub fn metas_de_patrocinio(world: &World) -> Vec<(String, u8, uaifoot_core::Mone
         .map(|k| {
             (
                 pt::nome_marca(k.termos.cota, k.termos.marca),
-                k.termos.meta_posicao,
-                k.termos.bonus,
+                metas_view(world, clube, &k.termos),
             )
+        })
+        .collect()
+}
+
+/// Itens 8 e 16 (16/12/2026): uma meta de patrocínio, o mínimo que o clube
+/// precisa fazer na competição para ganhar o `bonus` da temporada.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MetaView {
+    pub tipo: uaifoot_core::gestao::patrocinio::TipoMeta,
+    /// Posição, fase (clubes que restam no mata-mata) ou vitórias.
+    pub alvo: u8,
+    pub bonus: uaifoot_core::Money,
+    /// O nome da competição que o clube disputa na temporada, nesta família.
+    pub competicao: String,
+}
+
+/// As metas dos `termos` do clube, na ordem estadual, liga, copa e
+/// continental. O contrato de antes do item 16 tem uma só: a colocação na
+/// liga.
+pub fn metas_view(
+    world: &World,
+    clube: ClubId,
+    termos: &uaifoot_core::gestao::patrocinio::Termos,
+) -> Vec<MetaView> {
+    use uaifoot_core::gestao::patrocinio as pt;
+    let comps = pt::competicoes_do_clube(world, clube);
+    let nome = |i: usize| {
+        comps[i]
+            .as_ref()
+            .and_then(|(id, _, _)| world.competicoes.get(*id).ok())
+            .map_or_else(String::new, |c| c.def.nome.clone())
+    };
+    if termos.metas.iter().all(Option::is_none) {
+        return vec![MetaView {
+            tipo: pt::TipoMeta::Posicao,
+            alvo: termos.meta_posicao,
+            bonus: termos.bonus,
+            competicao: nome(1),
+        }];
+    }
+    termos
+        .metas
+        .iter()
+        .enumerate()
+        .filter_map(|(i, m)| {
+            m.map(|m| MetaView {
+                tipo: m.tipo,
+                alvo: m.alvo,
+                bonus: m.bonus,
+                competicao: nome(i),
+            })
         })
         .collect()
 }

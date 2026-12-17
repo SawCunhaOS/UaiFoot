@@ -10,7 +10,7 @@ use super::{P, card_node, sized_card, title_mono};
 use crate::ui::{self, Fonts, Kind, body, button, label, overline, row};
 use crate::{Action, Game};
 use uaifoot_core::gestao::estadio::{ConfigEstadio, Manutencao, SetorEstadio, TipoObra};
-use uaifoot_core::gestao::patrocinio::{Cota, RespostaPatrocinio};
+use uaifoot_core::gestao::patrocinio::{Cota, RespostaPatrocinio, Termos};
 
 fn dias() -> [&'static str; 7] {
     [
@@ -722,7 +722,7 @@ pub fn my_club(p: P, g: &Game, f: &Fonts) {
     });
     estadio(p, g, f, &v);
     obras(p, g, f, &v);
-    patrocinios(p, g, f, &v);
+    patrocinios(p, g, f, world, &v);
     sponsor_offers(p, g, f);
     diretoria(p, c, f, &v);
 }
@@ -914,6 +914,37 @@ fn obras(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
     });
 }
 
+/// Itens 8 e 16 (16/12/2026): o mínimo que a meta pede, em texto claro:
+/// "Série A: terminar entre os 6 primeiros · bônus R$ 3 mi".
+pub fn texto_meta(m: &uaifoot_engine::views::MetaView) -> String {
+    use uaifoot_core::gestao::patrocinio::TipoMeta as T;
+    let pede = match (m.tipo, m.alvo) {
+        (T::Posicao, n) => trf!("terminar entre os {} primeiros", n),
+        (T::Titulo, _) => tr!("ser campeão").into(),
+        (T::Fase, 2) => tr!("chegar à final").into(),
+        (T::Fase, 4) => tr!("chegar à semifinal").into(),
+        (T::Fase, 8) => tr!("chegar às quartas de final").into(),
+        (T::Fase, 16) => tr!("chegar às oitavas de final").into(),
+        (T::Fase, n) => trf!("ficar entre os {} melhores", n),
+        (T::Acesso, _) => tr!("subir de divisão").into(),
+        (T::NaoCair, _) => tr!("não cair").into(),
+        (T::Vitorias, n) => trf!("vencer {} jogos", n),
+    };
+    trf!(
+        "{}: {} · bônus {}",
+        m.competicao,
+        pede,
+        ui::money(m.bonus.0)
+    )
+}
+
+/// As metas dos termos, uma linha por competição.
+fn metas(p: P, f: &Fonts, w: &uaifoot_core::World, clube: uaifoot_core::ClubId, t: &Termos) {
+    for m in uaifoot_engine::views::metas_view(w, clube, t) {
+        label(p, f, trf!("Mínimo para o bônus · {}", texto_meta(&m)));
+    }
+}
+
 /// Decisão de 16/12/2026 (item 8), prancha 04b/104b/204b: as ofertas de
 /// patrocínio abertas do clube do usuário, um cartão por cota, cada oferta
 /// com Recusar, Contrapropor e Aceitar. O pedido leva a marca da oferta
@@ -960,7 +991,7 @@ pub fn sponsor_offers(p: P, g: &Game, f: &Fonts) {
                 );
             });
             for o in &da_cota {
-                oferta(p, f, clube, o);
+                oferta(p, f, w, clube, o);
             }
             label(
                 p,
@@ -996,6 +1027,7 @@ fn selo_marca(p: P, f: &Fonts, nome: &str, marca: u16) {
 fn oferta(
     p: P,
     f: &Fonts,
+    w: &uaifoot_core::World,
     clube: uaifoot_core::ClubId,
     o: &uaifoot_engine::views::inbox::PatrocinioPendenteView,
 ) {
@@ -1070,6 +1102,7 @@ fn oferta(
                 label(p, f, trf!("{} no total", ui::money(total)));
             });
         });
+        metas(p, f, w, clube, t);
         if o.na_fila {
             ui::txt(
                 p,
@@ -1135,11 +1168,21 @@ fn oferta(
     });
 }
 
-fn patrocinios(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
+fn patrocinios(
+    p: P,
+    g: &Game,
+    f: &Fonts,
+    w: &uaifoot_core::World,
+    v: &uaifoot_engine::views::MeuClubeView,
+) {
     sized_card(p, card_node()).with_children(|p| {
         overline(p, f, tr!("Patrocínios"));
         if v.cotas.iter().all(|k| k.contrato.is_none()) {
-            label(p, f, tr!("Nenhuma cota. As marcas fazem propostas no dia 1 de cada mês."));
+            label(
+                p,
+                f,
+                tr!("Nenhuma cota. As marcas fazem propostas no dia 1 de cada mês."),
+            );
         }
         for (i, k) in v.cotas.iter().enumerate() {
             // as ofertas abertas vêm logo abaixo, por cota (`sponsor_offers`)
@@ -1170,20 +1213,25 @@ fn patrocinios(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeVie
                         button(p, f, Kind::Primary, &t, act, None);
                         button(p, f, Kind::Ghost, tr!("Cancelar"), Action::Expand(id), None);
                     } else {
-                        button(p, f, Kind::Ghost, tr!("Rescindir"), Action::Expand(id), None);
+                        button(
+                            p,
+                            f,
+                            Kind::Ghost,
+                            tr!("Rescindir"),
+                            Action::Expand(id),
+                            None,
+                        );
                     }
                 },
             );
-            label(
-                p,
-                f,
-                trf!("Meta: terminar até o {}º lugar rende bônus de {}. Rebaixamento encerra o contrato.", t.meta_posicao, ui::money(t.bonus.0)),
-            );
+            metas(p, f, w, v.clube, t);
+            label(p, f, tr!("Rebaixamento encerra o contrato."));
         }
     });
 }
 
 fn diretoria(p: P, c: &crate::career::Career, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
+    let w = &c.session.sim_state().world;
     p.spawn(Node {
         align_items: AlignItems::Start,
         ..row(12)
@@ -1205,16 +1253,9 @@ fn diretoria(p: P, c: &crate::career::Career, f: &Fonts, v: &uaifoot_engine::vie
                 );
             }
             for k in v.cotas.iter().filter(|k| k.contrato.is_some()) {
-                label(
-                    p,
-                    f,
-                    trf!(
-                        "Meta {}: até o {}º lugar ({})",
-                        k.marca,
-                        k.termos.meta_posicao,
-                        ui::money(k.termos.bonus.0)
-                    ),
-                );
+                for m in uaifoot_engine::views::metas_view(w, v.clube, &k.termos) {
+                    label(p, f, trf!("Meta {}: {}", k.marca, texto_meta(&m)));
+                }
             }
         });
         sized_card(p, card_node()).with_children(|p| {
