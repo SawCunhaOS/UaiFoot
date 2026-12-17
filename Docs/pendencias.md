@@ -486,6 +486,38 @@ Antes dela, entrou o importador completo do Brasfoot (`a1ba782`). Estas frentes 
 
 ~~**Achado na RV (bug do `a1ba782`, P1):** as eliminatórias de seleções com número ímpar de seleções dão `competitions.invalid_def: numero impar de clubes sem folga prevista` e o pack não fecha. Isso acontece em `data-builder brasfoot --countries BRA` (`eliminatorias-caf-2026`) e no `build` dos reais com países europeus ou vários países (`eliminatorias-afc/caf/conmebol-2030`). Só o Brasfoot com todos os países e os reais com BRA, ARG ou COL sozinhos geram o pack.~~ Corrigido: `selecoes::eliminatoria` agora prevê a folga quando a liga ou o grupo tem número ímpar. O teste `toda_fase_valida_com_qualquer_numero_de_selecoes` varre de 1 a 60 seleções. O `brasfoot-bra` fecha de novo (830 clubes, 2,3 s, 215 MB de pico) e passa no `pack validate`. A E9b tinha corrigido o mesmo defeito cortando a seleção mais fraca; na junção ficou a versão com folga, em que todas jogam.
 
+### Desempenho com o pack full (feita, 17/12/2026, save v68, branch `perf/pack-full`)
+
+Plano em `Docs/plano-perf-pack-full.md`, mais uma Fase 4 de paralelismo. Por fase:
+- **Fase 1:** patrocínio, regras sem clone, seleções, ofertas e telas Partidas e Clubes.
+- **Fase 2:** `IndicesDoMundo` por etapa, agenda em cache, mercado da IA, pack validado uma vez, dia e autosave fora da thread da tela, e finanças e ranking em paralelo.
+- **Fase 3:**
+  - mercado, patrocínio e treino semanais para clubes não vistos (`hash(clube) % 7`);
+  - treino e recuperação em lote por clube (`AjustarJogadores`);
+  - wasm com teto de 2 GB.
+- **Fase 4:** validação do pack por temporada, carrossel de técnicos, estádio, virada, os passos do `MercadoDia`, a abertura de ligas e o índice, todos em paralelo e sem trabalho quadrático.
+
+Medição final:
+- **Sonda:** `simprobe`, com o pack `brasfoot-full-assets`, 18 threads e seed 42.
+- **Versões:** a mesma sonda contra `82b6996` (antes) e contra a branch (depois), rodadas em sequência com a máquina parada.
+- **Ritmo do mundo:** a sonda não tem técnico do usuário, então o mundo todo roda no ritmo semanal. Num jogo, o país e as competições do usuário seguem diários, e o ganho fica um pouco menor.
+
+| Cenário | Antes | Depois |
+|---|---|---|
+| Novo jogo: `pack_countries` + criação (Brasil) | 4,9 s + 5,3 s | 1,3 s + 1,2 s |
+| Brasil (1.054 clubes), 365 dias | 13,0 s (35 ms/dia; pior dia registrado 317 ms) | 3,9 s (11 ms/dia; 118 ms) |
+| 8 países (2.021 clubes), 365 dias | 30,9 s (85 ms/dia; 1.249 ms) | 9,0 s (25 ms/dia; 250 ms) |
+| Mundo inteiro (8.622 clubes), 30 dias | 56,0 s (1º dia do mês 29,9 s) | 6,0 s (1º dia do mês 1,2 s) |
+| Pico de RAM, Brasil e 8 países | 1,25 GB e 1,35 GB | 0,78 GB |
+| Pico de RAM, mundo inteiro | 1,56 GB | 1,09 GB |
+| Web: pico de memória do wasm (Chrome) | sem teto | 976 MB, com teto de 2 GB |
+
+Sobras:
+- **Primeiro dia do mês:** passa de 0,1 s no mundo inteiro (1,2 s) e nos 8 países (250 ms).
+- **`instantiate_pack`:** a varredura O(n²) em `generate_foreign_clubs` e `caixas_iniciais`/`contratos_iniciais` ainda em série, uns 300 ms com o mundo inteiro.
+- **`Box` no `Command`:** ainda com 240 B. Com o lote, o PostMatch caiu de ~110 mil para alguns milhares de comandos por dia.
+- **Web:** falta validar no Firefox e no celular, e numa temporada longa no navegador.
+
 ### Plano seguinte: décima segunda rodada (core, em sequência)
 
 Ainda de core e dados, sem tela, numa ordem que evita conflito. As frentes de dados e de mercado rodam juntas; a de release fica por último.
@@ -525,8 +557,9 @@ Ainda de core e dados, sem tela, numa ordem que evita conflito. As frentes de da
    - corrigir o ranking de técnicos (o 1º com reputação 0,3), conferindo que os títulos guardados no save entram na pontuação;
    - títulos do jogador, craque do campeonato e seleção do ano (time ideal), na `Premiacoes` (4.3, itens 15 a 17).
 6. **Frente PF (desempenho, só se a medida pedir):**
-   - `Box` nas variantes grandes do `Command` (~7%);
-   - medir o p95 do dia com o pack bra e fazer a T10 só se passar de 33 ms.
+   - `Box` nas variantes grandes do `Command` (era ~7%; depois do lote da frente de desempenho com o pack full, medir de novo antes);
+   - medir o p95 do dia com o pack bra e fazer a T10 só se passar de 33 ms;
+   - o dia 1 do mês acima de 0,1 s com o pack full e a sobra do `instantiate_pack` (ver "Desempenho com o pack full").
 7. **Frente RL (release do Épico 9, por último no core):**
    - cada release em `/vX.Y.Z/`, com a raiz redirecionando (AD-13);
    - corrigir o AD-13 sobre o `data-builder` ir na distribuição;
