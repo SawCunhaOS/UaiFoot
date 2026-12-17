@@ -961,3 +961,107 @@ fn titulos_internacionais_e_artilharia_pagam_premio() -> R {
     );
     Ok(())
 }
+
+/// `relatorios_metas` antes do perf item 7 (Fase 4): `forca_do_clube` de cada
+/// clube da tabela para cada contrato, em serie. So para comparar.
+fn relatorios_metas_antigo(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
+    let world = ctx.world;
+    let falha = |e: CoreError| sem_origem("relatorios", e);
+    let r = &world.regras_carreira().map_err(falha)?.clone();
+    let mut commands = Vec::new();
+    for (id, c) in world.contratos.iter() {
+        let EmployerKind::Clube(clube) = c.employer else {
+            continue;
+        };
+        if c.start_date > world.data || c.end_date <= world.data {
+            continue;
+        }
+        let Some(origem) = world.clubes.get(clube).ok().and_then(|k| k.origem.as_ref()) else {
+            continue;
+        };
+        // a melhor divisao decide; sem classificacao dela ainda, sem relatorio
+        let melhor = agendadas(world)
+            .filter(|(_, d)| {
+                d.vigente(ctx.atual) && d.participantes.iter().any(|p| p == origem.as_str())
+            })
+            .filter_map(|(comp, def)| {
+                let divisao = crate::career::offers::divisao_da_competicao(def, &r.ofertas)
+                    .or_else(|| def.estado.as_ref().map(|_| r.ofertas.divisao_estadual))?;
+                Some((divisao, comp))
+            })
+            .min_by_key(|&(d, comp)| (d, comp));
+        let Some((divisao, comp)) = melhor else {
+            continue;
+        };
+        let Some(ordem) =
+            classificacao_da_competicao(world, ctx.seed, comp, ctx.atual).map_err(falha)?
+        else {
+            continue;
+        };
+        let Some(posicao) = ordem.iter().position(|&k| k == clube) else {
+            continue;
+        };
+        let forca = |k| forca_do_clube(world, k);
+        let propria = forca(clube);
+        let esperada = 1 + ordem.iter().filter(|&&k| forca(k) > propria).count();
+        // K5: a meta gravada no inicio da temporada (a que o Inicio mostrou)
+        // vale; senao, a que o relatorio anterior deste clube deixou ou a da faixa
+        let gravada = (Some(c.coach_id) == world.tecnico_do_usuario())
+            .then(|| crate::career::metas::meta_gravada(world, ctx.atual, clube, comp))
+            .flatten();
+        let meta = match (gravada, world.relatorios_temporada.get(&c.coach_id)) {
+            (Some(m), _) => m,
+            (None, Some(anterior)) if anterior.club_id == clube => {
+                anterior.next_season_goal.posicao
+            }
+            _ => faixa(&r.ofertas, divisao).map_or(1, |f| f.meta_posicao),
+        };
+        let desempenho = Desempenho {
+            posicao: u16::try_from(posicao + 1).unwrap_or(u16::MAX),
+            clubes: u16::try_from(ordem.len()).unwrap_or(u16::MAX),
+            esperada: u16::try_from(esperada).unwrap_or(u16::MAX),
+            meta,
+        };
+        let mut relatorio = avaliar(&r.confianca.avaliacao, ctx.atual, clube, &desempenho);
+        // story 10.9: finanças e base pesam na nota
+        let (ajuste, comentarios) = crate::gestao::financas::ajuste_da_nota(world, clube);
+        let nota = (i32::from(relatorio.grade_tenths) + ajuste).clamp(0, 100);
+        relatorio.grade_tenths = u8::try_from(nota).unwrap_or(0);
+        relatorio.renewal_willingness =
+            relatorio.grade_tenths >= r.confianca.avaliacao.nota_renovacao;
+        relatorio.comments.extend(comentarios);
+        commands.extend(comandos_do_contrato(&r.confianca, id, c, relatorio));
+    }
+    Ok(commands)
+}
+
+/// Perf item 7: a forca dos clubes calculada uma vez e em paralelo da os
+/// mesmos relatorios da versao antiga, com varios contratos em clubes de
+/// colocacoes diferentes (e dois no mesmo clube).
+#[test]
+fn relatorios_iguais_aos_antigos() -> R {
+    let mut w = continental(0, 8)?;
+    contratar_em(&mut w, 0, |_| {})?;
+    let base = *w.contratos.get(ContractId(0))?;
+    for (i, clube) in [4u32, 12, 7, 0, 15].into_iter().enumerate() {
+        let id = ContractId(u32::try_from(i).unwrap_or(0) + 1);
+        let mut c = base;
+        c.id = id;
+        c.coach_id = CoachId(id.0);
+        c.employer = EmployerKind::Clube(ClubId(clube));
+        w.contratos.insert(id, c)?;
+    }
+    let ctx = Contexto::new(&w, 7, None)?;
+    let novo = relatorios_metas(&ctx)?;
+    assert_eq!(emitidos(&novo), 12);
+    assert_eq!(novo, relatorios_metas_antigo(&ctx)?);
+    #[cfg(feature = "parallel")]
+    for n in [1, 8] {
+        assert_eq!(
+            crate::parallel::com_threads(n, || relatorios_metas(&ctx))??,
+            novo,
+            "{n} threads"
+        );
+    }
+    Ok(())
+}
