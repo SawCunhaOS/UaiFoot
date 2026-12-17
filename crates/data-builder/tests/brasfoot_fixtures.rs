@@ -819,10 +819,13 @@ fn estadual_sem_clube_de_fora() -> Result<()> {
     Ok(())
 }
 
-/// A divisao de grupos nao absorve a sobra: com a formula 7 (16 clubes em 4
-/// grupos) e 18 clubes, os 2 ultimos jogam um campeonato avulso, sem acesso.
+/// Decisao do usuario (17/12/2026): a sobra que nao forma outra divisao entra
+/// na ultima, mesmo de grupos. Com a formula 7 (16 clubes em 4 grupos) e 18
+/// clubes, a 1a divisao fica com os 18, em 3 grupos de 6; era um campeonato
+/// avulso de 2, fora do acesso.
 #[test]
-fn sobra_depois_de_grupos_vira_avulsa() -> Result<()> {
+fn sobra_entra_na_ultima_divisao_mesmo_de_grupos() -> Result<()> {
+    use uaifoot_pack::rules::StageDef;
     const RJ: i32 = 19;
     let dir = workdir("estadual-avulsa")?;
     let base = write_base(&dir)?;
@@ -833,13 +836,12 @@ fn sobra_depois_de_grupos_vira_avulsa() -> Result<()> {
     mais_clubes(&base, "rj", RJ, 18)?;
     let (_, pack) = importa(&dir, &base)?;
     let d1 = pack.competicoes.get("estadual-rj").context("estadual-rj")?;
-    let d2 = pack
-        .competicoes
-        .get("estadual-rj-2")
-        .context("estadual-rj-2")?;
-    ensure!(d1.participantes.len() == 16, "{:?}", d1.participantes);
-    ensure!(d2.participantes.len() == 2, "{:?}", d2.participantes);
-    ensure!(d2.divisao == Some(5) && d2.renovacao.is_none());
+    ensure!(!pack.competicoes.contains_key("estadual-rj-2"));
+    ensure!(d1.participantes.len() == 18, "{:?}", d1.participantes);
+    let Some(StageDef::Groups(g)) = d1.fases.first() else {
+        bail!("sem grupos: {:?}", d1.fases.first());
+    };
+    ensure!(g.grupos == 3, "{} grupos", g.grupos);
     Ok(())
 }
 
@@ -1085,8 +1087,10 @@ fn paulista_mineiro_e_playoff_de_acesso() -> Result<()> {
     use uaifoot_pack::rules::{EntrySource, Pairing, StageDef};
     let dir = workdir("formatos-fc")?;
     let base = write_base(&dir)?;
-    mais_clubes(&base, "sp", SP, 14)?;
-    mais_clubes(&base, "mg", MG, 10)?;
+    // 16 clubes em SP e 12 em MG, os da formula: desde que a sobra entra na
+    // ultima divisao, os a mais refariam os grupos
+    mais_clubes(&base, "sp", SP, 11)?;
+    mais_clubes(&base, "mg", MG, 6)?;
     let mut elite = league(BRA, 1, "Brasil", 4, 0, 0);
     let mut segunda = league(BRA, 2, "Brasil", 8, 0, 0);
     for (campo, v) in elite.fields.iter_mut().chain(segunda.fields.iter_mut()) {

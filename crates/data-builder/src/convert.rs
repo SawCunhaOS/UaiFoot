@@ -29,8 +29,8 @@ use crate::competitions::{
 use crate::competitions::{push_zona, zona};
 use crate::fallback_png::{generate_jersey_png, generate_shield_png};
 use crate::formulas::{
-    MIN_ESTADUAL, Peca, clubes_do_estadual, estadual, formula_estadual, formula_real, national,
-    nome_estadual, renovacoes,
+    MIN_ESTADUAL, Peca, clubes_do_estadual, estadual, formula_real, national, nome_estadual,
+    renovacoes,
 };
 use crate::nomes;
 use crate::paises::nome_do_pais;
@@ -94,26 +94,39 @@ struct ClubStrength {
     pais: i32,
 }
 
-/// Os rebaixados da faixa de rebaixamento da primeira fase de pontos de uma
-/// divisao estadual (o `nRebaixados` do `.ces`, ja ajustado a tabela); 2 sem
-/// faixa.
-fn rebaixados(dv: &crate::formulas::Divisao) -> u16 {
-    dv.fases
-        .first()
-        .and_then(StageDef::liga)
-        .and_then(|l| {
-            l.zonas
-                .iter()
-                .find(|z| z.kind == ZoneKind::Relegation)
-                .map(|z| z.to_pos + 1 - z.from_pos)
-        })
-        .unwrap_or(2)
-}
-
 /// Clubes que sobem e que caem entre duas divisoes vizinhas de um estadual
 /// (decisao do usuario, 17/12/2026): os 4 primeiros da de baixo e os 4
-/// ultimos da de cima, em todo estado. As Series nacionais seguem o `.cfg`.
+/// ultimos da de cima. As Series nacionais seguem o `.cfg`.
 pub const TROCA_ESTADUAL: u16 = 4;
+
+/// A troca entre duas divisoes vizinhas quando uma delas e pequena demais
+/// para [`TROCA_ESTADUAL`] (decisao do usuario, 17/12/2026).
+pub const TROCA_ESTADUAL_REDUZIDA: u16 = 2;
+
+/// Divisao estadual com menos clubes troca [`TROCA_ESTADUAL_REDUZIDA`].
+pub const MIN_CLUBES_TROCA_ESTADUAL: u16 = 8;
+
+/// A troca entre cada par de divisoes vizinhas de um estadual, de cima para
+/// baixo, pelos `clubes` de cada divisao. Vale [`TROCA_ESTADUAL`], ou
+/// [`TROCA_ESTADUAL_REDUZIDA`] se uma das duas e pequena: tem menos de
+/// [`MIN_CLUBES_TROCA_ESTADUAL`] clubes ou, com a troca de 4 para cada
+/// vizinha, trocaria todos (a divisao do meio de 8 clubes: AP, ES, MA e RN no
+/// Brasfoot). Decisao do usuario, 17/12/2026.
+pub fn trocas_estaduais(clubes: &[u16]) -> Vec<u16> {
+    let pequena = |j: usize| {
+        let vizinhas = u16::from(j > 0) + u16::from(j + 1 < clubes.len());
+        clubes[j] < MIN_CLUBES_TROCA_ESTADUAL || vizinhas * TROCA_ESTADUAL >= clubes[j]
+    };
+    (1..clubes.len())
+        .map(|i| {
+            if pequena(i - 1) || pequena(i) {
+                TROCA_ESTADUAL_REDUZIDA
+            } else {
+                TROCA_ESTADUAL
+            }
+        })
+        .collect()
+}
 
 pub fn convert_to_pack(
     dataset: &BrasfootDataset,
@@ -778,8 +791,8 @@ pub fn convert_to_pack(
     // uma com os clubes da sua formula; o Brasfoot so monta a divisao com ao
     // menos 6 clubes sobrando. Acesso e rebaixamento entre as divisoes.
     // Decisao do usuario (17/12/2026): nenhum clube do estado fica sem jogo.
-    // A sobra menor que `MIN_ESTADUAL` entra na ultima divisao montada (se a
-    // formula dela for de tabela unica), e a sobra depois das divisoes do
+    // A sobra menor que `MIN_ESTADUAL` entra na ultima divisao montada (a de
+    // grupos refaz os grupos), e a sobra depois das divisoes do
     // `.ces` ganha divisoes extras com a formula da ultima (na base da
     // comunidade eram 52 clubes do Brasil sem competicao, 39 deles de SP).
     // UF -> clubes da primeira divisao do estadual, para as regionais
@@ -794,16 +807,12 @@ pub fn convert_to_pack(
             let mut divs = Vec::new();
             let mut do_ces = st.divisoes.iter();
             let mut ultimo_d = 0;
-            // ponytail: um clube sozinho que sobra depois de uma divisao de
-            // grupos continua sem jogo (nao ha campeonato de 1)
             loop {
+                // o estado com menos de `MIN_ESTADUAL` clubes nao monta
+                // estadual (regra do Brasfoot); depois da 1a divisao a sobra
+                // menor ja entrou na divisao anterior
                 let sobram = idxs.len() - cursor;
-                // A sobra de 2 a 5 que nenhuma divisao absorve (a de grupos
-                // nao cresce: 62 clubes no RJ = 12 + 12 + 16 + 20 + 2) joga um
-                // campeonato avulso, fora do acesso: na cadeia, as contas de
-                // `renovacoes` nao fechariam e o estado perderia o acesso
-                let avulsa = sobram < MIN_ESTADUAL;
-                if sobram < 2 || (avulsa && divs.is_empty()) {
+                if sobram < MIN_ESTADUAL {
                     break;
                 }
                 let (d, div) = match (do_ces.next(), st.divisoes.last()) {
@@ -824,20 +833,17 @@ pub fn convert_to_pack(
                     }
                     (None, None) => break,
                 };
-                if avulsa {
-                    simplified
-                        .entry("sobra do estado fora do acesso: campeonato avulso".to_owned())
-                        .or_default()
-                        .push(format!("estadual-{uf}-{d}"));
-                }
                 ultimo_d = d;
                 let div = &formula_real(&st.uf, &div);
                 let cabe = clubes_do_estadual(div.formula);
-                let tabela_unica = formula_estadual(div.formula).is_none_or(|f| f.grupos == 0);
-                let take = if sobram.saturating_sub(cabe) < MIN_ESTADUAL && tabela_unica {
+                // Decisao do usuario (17/12/2026): a sobra que nao forma outra
+                // divisao entra nesta, mesmo de grupos (o `estadual` refaz os
+                // grupos); era um campeonato avulso fora do acesso (os 2 do
+                // `estadual-rj-5`)
+                let take = if sobram.saturating_sub(cabe) < MIN_ESTADUAL {
                     sobram
                 } else {
-                    sobram.min(cabe)
+                    cabe
                 };
                 let base_id = if d == 1 {
                     format!("estadual-{uf}")
@@ -852,47 +858,53 @@ pub fn convert_to_pack(
                 cursor += take;
                 let n = u16::try_from(take).unwrap_or(0);
                 let divisao = estadual(&comp_id, n, div.formula, div, &mut simplified);
-                divs.push((comp_id, d, participantes, divisao, avulsa));
+                divs.push((comp_id, d, participantes, divisao));
             }
             // Decisao do usuario (17/12/2026): entre divisoes do estadual
-            // sempre sobem os 4 primeiros da de baixo e caem os 4 ultimos da
-            // de cima, pela ordem final (o mata-mata decide o topo), no lugar
-            // dos rebaixados do `.ces`. Se as contas nao fecham com 4 (a
-            // divisao do meio com 8 clubes trocaria todos), vale a troca do
-            // `.ces`, e o estado vai ao relatorio para o usuario decidir
-            let pecas = |troca: Option<u16>| -> Vec<(String, u16, u16, Vec<Peca>)> {
-                divs.iter()
-                    .filter(|(.., avulsa)| !avulsa)
-                    .map(|(id, _, p, dv, _)| {
-                        let n = u16::try_from(p.len()).unwrap_or(0);
-                        (
-                            id.clone(),
-                            n,
-                            troca.unwrap_or_else(|| rebaixados(dv)),
-                            dv.ordem.clone(),
-                        )
-                    })
-                    .collect()
-            };
-            let mut escolhidas = pecas(Some(TROCA_ESTADUAL));
-            let renovacao = if escolhidas.len() > 1 {
-                let mut r = renovacoes(&escolhidas);
+            // sobem os primeiros da de baixo e caem os ultimos da de cima pela
+            // ordem final (o mata-mata decide o topo), na quantidade de
+            // `trocas_estaduais`, no lugar dos rebaixados do `.ces`
+            let tamanhos: Vec<u16> = divs
+                .iter()
+                .map(|(_, _, p, _)| u16::try_from(p.len()).unwrap_or(0))
+                .collect();
+            let trocas = trocas_estaduais(&tamanhos);
+            let pecas: Vec<(String, u16, u16, Vec<Peca>)> = divs
+                .iter()
+                .zip(&tamanhos)
+                .enumerate()
+                .map(|(k, ((id, _, _, dv), &n))| {
+                    let troca = trocas.get(k).copied().unwrap_or(0);
+                    (id.clone(), n, troca, dv.ordem.clone())
+                })
+                .collect();
+            for (k, &troca) in trocas.iter().enumerate() {
+                if troca == TROCA_ESTADUAL_REDUZIDA {
+                    simplified
+                        .entry(format!(
+                            "estadual com divisao pequena (menos de {MIN_CLUBES_TROCA_ESTADUAL} \
+                             clubes ou que trocaria todos): troca {TROCA_ESTADUAL_REDUZIDA}"
+                        ))
+                        .or_default()
+                        .push(format!(
+                            "{} ({}) x {} ({})",
+                            pecas[k].0,
+                            tamanhos[k],
+                            pecas[k + 1].0,
+                            tamanhos[k + 1]
+                        ));
+                }
+            }
+            let renovacao = if pecas.len() > 1 {
+                let r = renovacoes(&pecas);
                 if r.is_none() {
-                    escolhidas = pecas(None);
-                    r = renovacoes(&escolhidas);
-                    let motivo = if r.is_some() {
-                        format!(
-                            "troca de {TROCA_ESTADUAL} no estadual nao fecha as contas: \
-                             troca do .ces"
-                        )
-                    } else {
-                        "acesso e rebaixamento do estadual nao fecham as contas".to_owned()
-                    };
-                    for (id, n, ..) in &escolhidas {
+                    for (id, ..) in &pecas {
                         simplified
-                            .entry(motivo.clone())
+                            .entry(
+                                "acesso e rebaixamento do estadual nao fecham as contas".to_owned(),
+                            )
                             .or_default()
-                            .push(format!("{id} ({n} clubes)"));
+                            .push(id.clone());
                     }
                 }
                 r
@@ -900,27 +912,8 @@ pub fn convert_to_pack(
                 None
             };
             // a faixa de rebaixamento da tabela acompanha a troca, so na
-            // divisao com outra abaixo; a divisao pequena vai ao relatorio
-            let na_cadeia = escolhidas.len();
-            let com_troca = renovacao.is_some();
-            for (k, ((id, _, p, dv, _), (_, n, troca, _))) in divs
-                .iter_mut()
-                .filter(|(.., avulsa)| !avulsa)
-                .zip(&escolhidas)
-                .enumerate()
-            {
-                debug_assert_eq!(usize::from(*n), p.len());
-                let abaixo = com_troca && k + 1 < na_cadeia;
-                if com_troca && *troca == TROCA_ESTADUAL && *n < 2 * TROCA_ESTADUAL {
-                    simplified
-                        .entry(format!(
-                            "estadual com menos de {} clubes: a troca de {TROCA_ESTADUAL} \
-                             muda metade ou mais da divisao",
-                            2 * TROCA_ESTADUAL
-                        ))
-                        .or_default()
-                        .push(format!("{id} ({n} clubes)"));
-                }
+            // divisao com outra abaixo
+            for ((id, _, _, dv), (_, n, troca, _)) in divs.iter_mut().zip(&pecas) {
                 if let Some(StageDef::League(l)) = dv.fases.first_mut() {
                     l.zonas.retain(|z| z.kind != ZoneKind::Relegation);
                     let faixa = zona(
@@ -929,7 +922,7 @@ pub fn convert_to_pack(
                         "Rebaixamento",
                         ZoneKind::Relegation,
                     );
-                    if abaixo && !push_zona(&mut l.zonas, faixa, *n) {
+                    if renovacao.is_some() && *troca > 0 && !push_zona(&mut l.zonas, faixa, *n) {
                         simplified
                             .entry(
                                 "faixa de rebaixamento do estadual nao cabe na tabela".to_owned(),
@@ -939,7 +932,7 @@ pub fn convert_to_pack(
                     }
                 }
             }
-            for (k, (comp_id, d, participantes, divisao, _)) in divs.into_iter().enumerate() {
+            for (k, (comp_id, d, participantes, divisao)) in divs.into_iter().enumerate() {
                 let nome = nome_estadual(&st.uf, d);
                 let mut comp = definicao(&comp_id, nome, base_year, participantes, divisao.fases);
                 if d == 1 {
@@ -952,7 +945,6 @@ pub fn convert_to_pack(
                     // ofertas e nas metas, acima da elite estadual (5)
                     comp.divisao = Some(OfertasRules::default().divisao_estadual);
                 }
-                // a avulsa vem por ultimo e fica sem renovacao
                 comp.renovacao = renovacao.as_ref().and_then(|r| r.get(k)).cloned();
                 comp.window = Some(janela_estadual(&comp.fases));
                 insert_competition(&mut files, &comp)?;
@@ -2349,5 +2341,32 @@ mod importer_tests {
         assert_eq!(nome_da_divisao("Premier League", 1), "Premier League");
         assert_eq!(nome_da_divisao("3 Liga", 3), "3 Liga");
         assert_eq!(nome_da_divisao("2. League", 2), "2. League");
+    }
+}
+
+#[cfg(test)]
+mod tests_trocas {
+    use super::*;
+
+    #[test]
+    fn troca_quatro_entre_divisoes_de_oito_ou_mais() {
+        assert_eq!(trocas_estaduais(&[12, 12, 16, 22]), [4, 4, 4]);
+        assert_eq!(trocas_estaduais(&[8, 9]), [4]);
+        assert_eq!(trocas_estaduais(&[12]), Vec::<u16>::new());
+    }
+
+    #[test]
+    fn troca_dois_com_divisao_de_menos_de_oito() {
+        // AC 6/6; SC 12/10/6: so o par da pequena troca 2
+        assert_eq!(trocas_estaduais(&[6, 6]), [2]);
+        assert_eq!(trocas_estaduais(&[12, 10, 6]), [4, 2]);
+    }
+
+    #[test]
+    fn troca_dois_com_divisao_do_meio_que_trocaria_todos() {
+        // AP 8/8/10/9, ES 10/8/7, RN 8/8/8 no Brasfoot
+        assert_eq!(trocas_estaduais(&[8, 8, 10, 9]), [2, 2, 4]);
+        assert_eq!(trocas_estaduais(&[10, 8, 7]), [2, 2]);
+        assert_eq!(trocas_estaduais(&[8, 8, 8]), [2, 2]);
     }
 }
