@@ -384,7 +384,7 @@ fn run(
             game.dirty = true;
         }
         // `G:<semente>`: carreira nova pela semente (a 1a proposta) e avanco
-        // ate o pre-jogo de um mata-mata que decide (a semente 8 vai aos
+        // ate o pre-jogo de um mata-mata que decide (a semente 6 vai aos
         // penaltis, `career::sonda_disputa`)
         "G" => {
             let seed = arg.parse().unwrap_or(8);
