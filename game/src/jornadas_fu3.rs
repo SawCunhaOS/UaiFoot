@@ -106,3 +106,52 @@ fn colunas_ordem_e_filtro_voltam_na_proxima_sessao() {
     assert!(nova.shows("MORAL"));
     assert_eq!(nova.g.sort, None);
 }
+
+/// Stories 8.2 e 8.3 (telas 16, 16b, 17 e 17b): a aba Estaduais lista os
+/// estados do pack com as divisões; a divisão abre a ficha com o cartão
+/// "Sobre" (formato, desempate e zonas lidos da definição).
+#[test]
+fn estaduais_e_regulamento_da_competicao() {
+    let mut ui = Ui::new();
+    ui.new_career(7, "Estaduais");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    click!(ui, Action::Go(Screen::Table));
+    click!(ui, Action::CompTab(t) if *t == usize::MAX - 1);
+    for t in ["UF", "Campeão", "Vice", "SP", "RR"] {
+        assert!(ui.shows(t), "sem {t} na aba Estaduais");
+    }
+    // a divisao de SP abre a ficha com o regulamento
+    let sp = {
+        let w = &ui.career().session.sim_state().world;
+        w.competicoes
+            .iter()
+            .find(|(_, c)| c.def.estado.as_deref() == Some("SP"))
+            .map(|(id, _)| id.0)
+            .expect("sem estadual de SP no pack")
+    };
+    click!(ui, Action::OpenCompetition(x) if *x == sp);
+    assert_eq!(ui.g.screen, Screen::Competition);
+    assert!(ui.shows("Sobre"));
+    let r = crate::fu3::regulamento(&ui.career().session.sim_state().world, sp).expect("regra");
+    assert_eq!(r.uf.as_deref(), Some("SP"));
+    for l in &r.linhas {
+        assert!(
+            ui.shows(&l.valor),
+            "linha do regulamento fora da tela: {l:?}"
+        );
+    }
+    assert!(
+        r.linhas.iter().any(|l| l.rotulo == "Desempate"
+            || l.rotulo == "Formato"
+            || l.rotulo.starts_with("Fase")),
+        "{r:?}"
+    );
+    // o filtro acha a UF
+    click!(ui, Action::Go(Screen::Table));
+    click!(ui, Action::CompTab(t) if *t == usize::MAX - 1);
+    ui.g.filter = "SP".into();
+    ui.g.dirty = true;
+    assert!(ui.shows("SP"));
+    assert!(!ui.shows("RR"), "o filtro deixou outra UF");
+}

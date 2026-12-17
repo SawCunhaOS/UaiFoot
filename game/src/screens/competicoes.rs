@@ -206,8 +206,26 @@ pub(super) fn table(p: P, g: &Game, f: &Fonts) {
         .enumerate()
         .map(|(i, name)| (name, Action::CompTab(i), !outras && i == tab))
         .collect();
+    // story 8.3 (tela 16b): a aba Estaduais, antes de "Outras", so quando o
+    // mundo tem Estadual
+    let estaduais = crate::fu3::estaduais(&c.session.sim_state().world);
+    let na_aba_estaduais = g.comp_tab == ESTADUAIS && !estaduais.is_empty();
+    let outras = outras && !na_aba_estaduais;
+    if let Some(i) = items.iter().position(|x| x.2)
+        && na_aba_estaduais
+    {
+        items[i].2 = false;
+    }
+    if !estaduais.is_empty() {
+        let a = Action::CompTab(ESTADUAIS);
+        items.push((tr!("Estaduais"), a, na_aba_estaduais));
+    }
     items.push((tr!("Outras competições ▾"), Action::CompTab(OUTRAS), outras));
     ui::tabs(p, f, &items);
+    if na_aba_estaduais {
+        aba_estaduais(p, g, c, f, &estaduais);
+        return;
+    }
     if outras {
         other_competitions(p, g, c, f);
         return;
@@ -246,6 +264,14 @@ pub(super) fn table(p: P, g: &Game, f: &Fonts) {
                 }
             });
             standings(p, g, f, &rows, me, true);
+            // story 8.2 (tela 16): o resumo do regulamento sob a tabela, as
+            // zonas da definicao com a faixa ("Semifinal · os 4 primeiros")
+            if let Some(r) = c
+                .competition_id(name)
+                .and_then(|id| crate::fu3::regulamento(&c.session.sim_state().world, id))
+            {
+                zonas(p, f, &r);
+            }
         });
         p.spawn(col(18)).with_children(|p| {
             let empty = tr!("Ninguém marcou ainda. Jogue a primeira rodada.");
@@ -265,6 +291,35 @@ pub(super) fn table(p: P, g: &Game, f: &Fonts) {
     }
 }
 
+/// Story 8.2 (tela 16): uma etiqueta por zona da tabela, na cor dela, com a
+/// faixa em texto ao lado.
+fn zonas(p: P, f: &Fonts, r: &crate::fu3::Regulamento) {
+    use uaifoot_core::rules::ZoneKind as Z;
+    let zonas: Vec<_> = r.linhas.iter().filter(|l| l.zona.is_some()).collect();
+    if zonas.is_empty() {
+        return;
+    }
+    p.spawn(Node {
+        flex_wrap: FlexWrap::Wrap,
+        align_items: AlignItems::Center,
+        row_gap: px(6),
+        margin: UiRect::top(px(8)),
+        ..row(10)
+    })
+    .with_children(|p| {
+        for l in zonas {
+            let cor = match l.zona {
+                Some(Z::Promotion) => ui::ACCENT(),
+                Some(Z::Relegation) => ui::DANGER_TEXT(),
+                _ => ui::INFO(),
+            };
+            let (faixa, nome) = l.valor.split_once(" · ").unwrap_or(("", &l.valor));
+            pill(p, f, nome.to_owned(), cor);
+            label(p, f, faixa.to_owned());
+        }
+    });
+}
+
 /// Frente UP (item 1 da 4.3, tela 82): as chaves abertas da competicao `id`.
 fn chaves_da(p: P, g: &Game, f: &Fonts, c: &Career, id: u32) {
     use uaifoot_engine::views::PhaseSheetView as F;
@@ -281,6 +336,105 @@ fn chaves_da(p: P, g: &Game, f: &Fonts, c: &Career, id: u32) {
 
 /// Item 23: a aba "Outras competições" de [`table`].
 const OUTRAS: usize = usize::MAX;
+
+/// Story 8.3: a aba "Estaduais" de [`table`].
+const ESTADUAIS: usize = usize::MAX - 1;
+
+/// Story 8.3 (tela 16b): um estado por linha, em ordem de UF, com as
+/// divisões (abrem a ficha, com o regulamento e o acesso entre elas), o
+/// campeão e o vice da última edição encerrada da 1ª divisão e os clubes. A
+/// UF do clube do usuário fica em destaque. Filtra por UF, competição ou
+/// clube campeão.
+fn aba_estaduais(p: P, g: &Game, c: &Career, f: &Fonts, lista: &[crate::fu3::Estadual]) {
+    p.spawn(row(10)).with_children(|p| {
+        filter_box(p, g, f, tr!("Filtrar por UF, competição ou clube"));
+    });
+    let minha = c
+        .my_club()
+        .and_then(|me| crate::fu3::uf_do_clube(&c.session.sim_state().world, me));
+    let linhas: Vec<_> = lista
+        .iter()
+        .filter(|e| {
+            let nomes: Vec<&str> = e.divisoes.iter().map(|d| d.1.as_str()).collect();
+            let campeao = e.campeao.as_ref().map_or("", |x| x.1.as_str());
+            let mut campos = vec![e.uf.as_str(), campeao];
+            campos.extend(nomes);
+            passes(g, &campos)
+        })
+        .collect();
+    sized_card(p, card_node()).with_children(|p| {
+        let head = [
+            (tr!("UF"), 40.0),
+            (tr!("Divisões"), 0.0),
+            (tr!("Campeão"), 200.0),
+            (tr!("Vice"), 200.0),
+            (tr!("Clubes"), 60.0),
+        ];
+        table_head(p, f, &head);
+        if linhas.is_empty() {
+            label(p, f, tr!("Nenhum estado com esse filtro."));
+        }
+        for e in linhas {
+            let me = minha.as_deref() == Some(e.uf.as_str());
+            let bg = if me {
+                ui::ACCENT().with_alpha(0.13)
+            } else {
+                Color::NONE
+            };
+            p.spawn((
+                Node {
+                    align_items: AlignItems::Center,
+                    padding: UiRect::axes(px(8), px(6)),
+                    border_radius: BorderRadius::all(px(6)),
+                    flex_wrap: if g.phone {
+                        FlexWrap::Wrap
+                    } else {
+                        FlexWrap::NoWrap
+                    },
+                    row_gap: px(6),
+                    ..row(10)
+                },
+                BackgroundColor(bg),
+            ))
+            .with_children(|p| {
+                p.spawn(cell(40.0))
+                    .with_children(|p| txt(p, &f.bold, 14.0, ui::TEXT(), e.uf.clone()));
+                p.spawn(Node {
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    min_width: px(140),
+                    flex_wrap: FlexWrap::Wrap,
+                    row_gap: px(6),
+                    ..row(6)
+                })
+                .with_children(|p| {
+                    for (id, nome) in &e.divisoes {
+                        button(p, f, Kind::Chip, nome, Action::OpenCompetition(*id), None);
+                    }
+                });
+                p.spawn(cell(200.0)).with_children(|p| match &e.campeao {
+                    Some((id, n, ano)) => {
+                        browse::small_link(p, f, &format!("{n} ({ano})"), Action::OpenClub(*id));
+                    }
+                    None => txt(p, &f.regular, 14.0, ui::MUTED(), "—"),
+                });
+                p.spawn(cell(200.0)).with_children(|p| match &e.vice {
+                    Some((id, n)) => browse::small_link(p, f, n, Action::OpenClub(*id)),
+                    None => txt(p, &f.regular, 14.0, ui::MUTED(), "—"),
+                });
+                p.spawn(cell(60.0))
+                    .with_children(|p| txt(p, &f.regular, 14.0, ui::TEXT(), e.clubes.to_string()));
+            });
+        }
+    });
+    label(
+        p,
+        f,
+        tr!(
+            "Campeão e vice da última edição encerrada da 1ª divisão. Cada divisão abre a ficha com o regulamento."
+        ),
+    );
+}
 
 /// Item 23 de 16/12/2026: todas as competições do mundo na temporada,
 /// agrupadas por continente e país, com filtro por nome, país ou continente.

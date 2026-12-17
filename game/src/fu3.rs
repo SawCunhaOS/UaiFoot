@@ -105,3 +105,273 @@ impl Game {
         self.guardar_tabela(t);
     }
 }
+
+// ------------------------------------------------- regulamento (8.2 e 8.3)
+
+use uaifoot_core::rules::{
+    CompetitionDef, DiaDoAno, EliminationDef, LegMode, StageDef, Tiebreaker, Turnos, ZoneKind,
+};
+use uaifoot_core::{ClubId, CompetitionId, World};
+
+/// Uma linha do cartão "Sobre" (telas 17 e 17b): o rótulo, o texto e, nas
+/// zonas, o tipo (para a cor; o texto já diz o que é).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinhaRegra {
+    pub rotulo: String,
+    pub valor: String,
+    pub zona: Option<ZoneKind>,
+}
+
+/// Stories 8.2 e 8.3: o regulamento de uma competição, lido da definição
+/// dela no mundo (o motor não monta uma View para isso): formato de cada
+/// fase, desempate, zonas (acesso, vagas, rebaixamento), datas e, no
+/// Estadual, as divisões do estado. Mostra o que a definição disser: a regra
+/// de acesso entre divisões estaduais vem das zonas e da renovação do pack.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Regulamento {
+    pub linhas: Vec<LinhaRegra>,
+    /// A UF do Estadual e as divisões dele (`id`, nome), a 1ª primeiro.
+    pub uf: Option<String>,
+    pub divisoes: Vec<(u32, String)>,
+}
+
+fn linha(rotulo: &str, valor: String, zona: Option<ZoneKind>) -> LinhaRegra {
+    LinhaRegra {
+        rotulo: rotulo.to_owned(),
+        valor,
+        zona,
+    }
+}
+
+fn mata_mata(e: &EliminationDef, rotulo: &str) -> String {
+    let jogos = match e.jogos {
+        LegMode::Single => tr!("jogo único"),
+        LegMode::TwoLegs => tr!("ida e volta"),
+    };
+    trf!("{} com {} · {}", rotulo, e.clubes(), jogos)
+}
+
+/// "8 clubes · turno único", "grupos de 4 · 16 clubes", "mata-mata com 4 ·
+/// ida e volta".
+fn formato(f: &StageDef) -> String {
+    let turnos = |t: Turnos| match t {
+        Turnos::Unico => tr!("turno único"),
+        Turnos::TurnoEReturno => tr!("turno e returno"),
+    };
+    match f {
+        StageDef::League(l) => trf!("{} clubes · {}", l.clubes(), turnos(l.turnos)),
+        StageDef::Groups(g) => trf!(
+            "{} grupos de {} · {}",
+            g.grupos,
+            g.tamanho(),
+            turnos(g.liga.turnos)
+        ),
+        StageDef::Knockout(e) => mata_mata(e, tr!("mata-mata")),
+        StageDef::Playoff(e) => mata_mata(e, tr!("repescagem")),
+        StageDef::Final(e) => mata_mata(e, tr!("final")),
+    }
+}
+
+fn desempate(t: Tiebreaker) -> &'static str {
+    match t {
+        Tiebreaker::Points => tr!("pontos"),
+        Tiebreaker::Wins => tr!("vitórias"),
+        Tiebreaker::GoalDiff => tr!("saldo"),
+        Tiebreaker::GoalsFor => tr!("gols pró"),
+        Tiebreaker::HeadToHead => tr!("confronto direto"),
+        Tiebreaker::FewestRedCards => tr!("menos vermelhos"),
+        Tiebreaker::FewestYellowCards => tr!("menos amarelos"),
+        Tiebreaker::DrawLot => tr!("sorteio"),
+    }
+}
+
+fn dia(d: DiaDoAno) -> String {
+    format!("{:02}/{:02}", d.dia, d.mes)
+}
+
+/// As definições vigentes na temporada de cada uma, uma por série.
+fn vigentes(w: &World) -> impl Iterator<Item = (CompetitionId, &CompetitionDef)> {
+    w.competicoes
+        .iter()
+        .map(|(id, c)| (id, &c.def))
+        .filter(|(_, d)| d.vigente(uaifoot_core::competitions::temporada_em(d, w.data)))
+}
+
+/// O `estado` de um Estadual é uma UF de duas letras; as copas regionais
+/// usam o mesmo campo com o nome da região ("NORDESTE").
+fn uf(d: &CompetitionDef) -> Option<&str> {
+    d.estado
+        .as_deref()
+        .filter(|e| e.len() == 2 && e.chars().all(|c| c.is_ascii_uppercase()))
+}
+
+/// As divisões do estado `uf`, da 1ª para baixo (`divisao`, depois nome).
+fn divisoes_de(w: &World, uf: &str) -> Vec<(u32, String)> {
+    let mut v: Vec<_> = vigentes(w)
+        .filter(|(_, d)| self::uf(d) == Some(uf))
+        .map(|(id, d)| (d.divisao.unwrap_or(u8::MAX), d.nome.clone(), id.0))
+        .collect();
+    v.sort();
+    v.dedup_by(|a, b| a.1 == b.1);
+    v.into_iter().map(|(_, n, id)| (id, n)).collect()
+}
+
+pub fn regulamento(w: &World, id: u32) -> Option<Regulamento> {
+    let def = &w.competicoes.get(CompetitionId(id)).ok()?.def;
+    let mut linhas = Vec::new();
+    for (i, f) in def.fases.iter().enumerate() {
+        let rotulo = if def.fases.len() == 1 {
+            tr!("Formato").to_owned()
+        } else {
+            trf!("Fase {}", i + 1)
+        };
+        linhas.push(linha(&rotulo, formato(f), None));
+    }
+    // o desempate e as zonas da primeira fase de pontos (a que tem tabela)
+    let liga = def.fases.iter().find_map(|f| match f {
+        StageDef::League(l) => Some(l),
+        StageDef::Groups(g) => Some(&g.liga),
+        _ => None,
+    });
+    if let Some(l) = liga {
+        let d: Vec<_> = l
+            .desempates
+            .iter()
+            .filter(|t| **t != Tiebreaker::Points)
+            .map(|t| desempate(*t))
+            .collect();
+        if !d.is_empty() {
+            linhas.push(linha(tr!("Desempate"), d.join(", "), None));
+        }
+        for z in l.zonas.iter().filter(|z| z.kind != ZoneKind::Neutral) {
+            let rotulo = match z.kind {
+                ZoneKind::Promotion => tr!("Acesso"),
+                ZoneKind::Relegation => tr!("Rebaixamento"),
+                _ => tr!("Classificação"),
+            };
+            let faixa = if z.from_pos == z.to_pos {
+                format!("{}º", z.from_pos)
+            } else {
+                trf!("{}º a {}º", z.from_pos, z.to_pos)
+            };
+            linhas.push(linha(
+                rotulo,
+                format!("{faixa} · {}", z.label),
+                Some(z.kind),
+            ));
+        }
+    }
+    // inicio e fim: as datas fixas das fases, senao a janela do calendario
+    let datas: Vec<DiaDoAno> = def
+        .fases
+        .iter()
+        .flat_map(|f| match f {
+            StageDef::League(l) => l.datas.clone(),
+            StageDef::Groups(g) => g.liga.datas.clone(),
+            StageDef::Knockout(e) | StageDef::Playoff(e) | StageDef::Final(e) => e.datas.clone(),
+        })
+        .collect();
+    let (ini, fim) = match (datas.first(), datas.last(), def.window) {
+        (Some(a), Some(b), _) => (Some(*a), Some(*b)),
+        (_, _, Some(j)) => (Some(j.start), Some(j.end)),
+        _ => (None, None),
+    };
+    if let (Some(a), Some(b)) = (ini, fim) {
+        linhas.push(linha(tr!("Início"), dia(a), None));
+        linhas.push(linha(tr!("Final"), dia(b), None));
+    }
+    let uf = self::uf(def).map(ToOwned::to_owned);
+    let divisoes = uf.as_deref().map(|u| divisoes_de(w, u)).unwrap_or_default();
+    Some(Regulamento {
+        linhas,
+        uf,
+        divisoes,
+    })
+}
+
+/// Story 8.3: um estado na aba Estaduais.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Estadual {
+    pub uf: String,
+    pub divisoes: Vec<(u32, String)>,
+    /// Campeão e vice da última edição encerrada da 1ª divisão, e o ano.
+    pub campeao: Option<(u32, String, u16)>,
+    pub vice: Option<(u32, String)>,
+    /// Os clubes inscritos em todas as divisões do estado.
+    pub clubes: usize,
+}
+
+fn nome_clube(w: &World, c: ClubId) -> String {
+    w.clubes
+        .get(c)
+        .ok()
+        .and_then(|x| w.nomes.get(x.nome).ok())
+        .map_or_else(|| "—".into(), ToOwned::to_owned)
+}
+
+/// A classificação final mais recente de `id` (encerrada na temporada, nas
+/// completas ou nas compactadas), com o ano.
+fn ultima_final(w: &World, id: CompetitionId) -> Option<(u16, Vec<ClubId>)> {
+    let h = &w.historico;
+    let resumos = h
+        .decidido
+        .encerradas
+        .iter()
+        .rev()
+        .chain(h.recent_seasons.iter().rev().map(|(a, s)| (a, &s.summary)))
+        .chain(h.archived_seasons.iter().rev());
+    resumos
+        .filter_map(|(ano, s)| {
+            let c = s.competitions.get(&id)?;
+            let mut ordem = c.classificacao.clone();
+            if ordem.is_empty() {
+                ordem.extend(c.campeao);
+            }
+            (!ordem.is_empty()).then_some((*ano, ordem))
+        })
+        .next()
+}
+
+/// Story 8.3: os estados com Estadual no mundo, em ordem de UF.
+pub fn estaduais(w: &World) -> Vec<Estadual> {
+    let ufs: std::collections::BTreeSet<String> = vigentes(w)
+        .filter_map(|(_, d)| uf(d).map(ToOwned::to_owned))
+        .collect();
+    ufs.into_iter()
+        .map(|uf| {
+            let divisoes = divisoes_de(w, &uf);
+            let clubes = divisoes
+                .iter()
+                .filter_map(|(id, _)| w.competicoes.get(CompetitionId(*id)).ok())
+                .map(|c| c.def.participantes.len())
+                .sum();
+            let final_ = divisoes
+                .first()
+                .and_then(|(id, _)| ultima_final(w, CompetitionId(*id)));
+            let campeao = final_
+                .as_ref()
+                .and_then(|(ano, o)| o.first().map(|c| (c.0, nome_clube(w, *c), *ano)));
+            let vice = final_
+                .as_ref()
+                .and_then(|(_, o)| o.get(1).map(|c| (c.0, nome_clube(w, *c))));
+            Estadual {
+                uf,
+                divisoes,
+                campeao,
+                vice,
+                clubes,
+            }
+        })
+        .collect()
+}
+
+/// A UF do Estadual que `clube` disputa nesta temporada (alguma fase de
+/// pontos de uma competicao com `estado`).
+pub fn uf_do_clube(w: &World, clube: ClubId) -> Option<String> {
+    w.ligas
+        .iter()
+        .filter(|(_, l)| l.clubes.contains(&clube))
+        .find_map(|(fase, _)| {
+            uf(&w.competicoes.get(fase.competicao).ok()?.def).map(ToOwned::to_owned)
+        })
+}
