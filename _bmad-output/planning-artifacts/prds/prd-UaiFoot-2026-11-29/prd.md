@@ -294,7 +294,7 @@ O usuário edita times, jogadores e competições dentro do app e salva no forma
 
 ## 5. Requisitos não funcionais transversais
 
-- **NFR-1 Desempenho (desktop, 8 threads):** dia cheio (~200 partidas) ≤ 100 ms; temporada sem UI ≤ 30 s; novo jogo ≤ 3 s; carregar save ≤ 2 s; memória ≤ 1 GB. No navegador `[ASSUMPTION: metas relaxadas — temporada ≤ 2 min, dia cheio ≤ 500 ms]`. A UI nunca espera a simulação.
+- **NFR-1 Desempenho (desktop, 8 threads):** dia cheio (~200 partidas) ≤ 100 ms; temporada sem UI ≤ 30 s; novo jogo ≤ 3 s; carregar save ≤ 2 s; memória ≤ 8 GB (era 1 GB; decisão de 17/12/2026: o jogo roda com 2 GB e pode chegar a 8 GB). No navegador `[ASSUMPTION: metas relaxadas — temporada ≤ 2 min, dia cheio ≤ 500 ms]`. A UI nunca espera a simulação.
 - **NFR-2 Determinismo:** mesma seed + mesmos comandos ⇒ mesmo save (mesmo hash) com 1 ou N threads, entre Windows, Linux **e navegador**; salvar-carregar-continuar dá o mesmo hash que simular direto.
 - **NFR-3 Offline:** nenhum conteúdo remoto em tempo de jogo; o jogo funciona sem internet após carregado/instalado.
 - **NFR-4 Tamanho do save:** histórico completo só das 2 últimas temporadas; o resto vira resumo. Save de 30 temporadas ≤ 50 MB `[ASSUMPTION]`.

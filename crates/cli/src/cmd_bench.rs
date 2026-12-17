@@ -27,7 +27,8 @@ const DESKTOP: BenchBudgets = BenchBudgets {
     season_ms: 30_000,
     new_game_ms: 3_000,
     load_ms: 2_000,
-    max_rss_mib: 1024,
+    // teto do PC subido de 1 GiB para 8 GiB em 17/12/2026 (decisão do usuário)
+    max_rss_mib: 8192,
 };
 const WASM: BenchBudgets = BenchBudgets {
     full_day_ms: 500,
@@ -253,10 +254,10 @@ mod tests {
         };
         assert_eq!(violations(&m, &DESKTOP), ["full_day_ms 101 > 100"]);
         let m = Measured {
-            rss_mib: Some(1025),
+            rss_mib: Some(8193),
             ..ok()
         };
-        assert_eq!(violations(&m, &DESKTOP), ["max_rss_mib 1025 > 1024"]);
+        assert_eq!(violations(&m, &DESKTOP), ["max_rss_mib 8193 > 8192"]);
     }
 
     #[test]
@@ -267,7 +268,7 @@ mod tests {
             rss_mib: Some(2049),
             ..ok()
         };
-        assert_eq!(violations(&m, &DESKTOP).len(), 3); // dia cheio, temporada e RAM
+        assert_eq!(violations(&m, &DESKTOP).len(), 2); // dia cheio e temporada
         assert_eq!(violations(&m, &WASM), ["max_rss_mib 2049 > 2048"]);
     }
 

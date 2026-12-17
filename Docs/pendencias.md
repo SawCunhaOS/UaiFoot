@@ -379,7 +379,7 @@ As frentes S, V e U já entraram (`80cac56`, `f5d38a0`, `3ddcef0`). Falta a T. O
 
 **Pronto quando:**
 
-- `uaifoot bench --pack brasfoot-bra.uaipack --check-budgets` (padrão de 75% das threads; 18 nesta máquina) passa **em 3 rodadas seguidas** (dia cheio ≤ 100 ms, temporada ≤ 30 s, RSS ≤ 1 GiB);
+- `uaifoot bench --pack brasfoot-bra.uaipack --check-budgets` (padrão de 75% das threads; 18 nesta máquina) passa **em 3 rodadas seguidas** (dia cheio ≤ 100 ms, temporada ≤ 30 s, RSS ≤ 1 GiB; o teto passou a 8 GiB no PC e 2 GiB na web em 17/12/2026);
 - `uaifoot bench --pack brasfoot-bra.uaipack --wasm --check-budgets` continua passando (500 ms, 120 s, 512 MiB; o teto de RAM passou a 2 GiB em 17/12/2026);
 - os dourados de determinismo e os golden saves estão iguais aos de antes da frente, e o `gates.sh` está verde;
 - a tabela de números do topo desta subseção é refeita com o resultado e copiada para a revisão de desempenho.
