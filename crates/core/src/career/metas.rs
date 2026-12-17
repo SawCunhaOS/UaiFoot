@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use uaifoot_rules::StageDef;
 
 use super::painel::ComandoCarreira;
-use crate::{ClubId, Command, CompetitionId, EmployerKind, FaseId, Money, World};
+use crate::{ClubId, Command, CompetitionId, FaseId, Money, World};
 
 /// Folha a partir desta fracao do teto (pontos-base) ja fica em risco: margem
 /// para um reajuste ou uma contratacao sem estourar.
@@ -189,11 +189,7 @@ pub fn situacao_na_competicao(
 
 /// O clube de um contrato de clube vigente do tecnico do usuario.
 fn clube_do_usuario(world: &World) -> Option<ClubId> {
-    let coach = world.tecnico_do_usuario()?;
-    world.contratos.iter().find_map(|(_, c)| match c.employer {
-        EmployerKind::Clube(k) if c.coach_id == coach && c.ativo(world.data) => Some(k),
-        _ => None,
-    })
+    crate::indices::clube_do_usuario(world)
 }
 
 /// Competicao so de pontos corridos (uma fase de liga, sem grupos).

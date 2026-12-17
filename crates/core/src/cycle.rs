@@ -66,7 +66,12 @@ pub fn run_stages(
         if !stage.applies(world) {
             continue;
         }
-        let batch = collect(world, stage, systems)?;
+        // os índices valem só durante a leitura, com o mundo imutável; são
+        // apagados antes de qualquer `apply` (ver `crate::indices`)
+        crate::indices::montar(world);
+        let batch = collect(world, stage, systems);
+        crate::indices::apagar(world);
+        let batch = batch?;
         let emitted = apply_stage_batch(world, batch)?;
         let seq = u32::try_from(events.len()).unwrap_or(u32::MAX)..=u32::MAX;
         events.extend(

@@ -302,20 +302,15 @@ pub fn divisao_do_clube(world: &World, clube: &Club, r: &OfertasRules) -> u8 {
     let Some(origem) = clube.origem.as_ref() else {
         return r.divisao_padrao;
     };
-    world
-        .competicoes
-        .iter()
-        .filter_map(|(_, c)| {
-            let d = &c.def;
-            let vale =
-                d.valid_from <= world.season && d.valid_until.is_none_or(|u| world.season <= u);
-            if !vale || !d.participantes.iter().any(|p| p == origem.as_str()) {
-                return None;
-            }
-            divisao_da_competicao(d, r).or_else(|| d.estado.as_ref().map(|_| r.divisao_estadual))
-        })
-        .min()
-        .unwrap_or(r.divisao_padrao)
+    // as vigentes saem do índice do dia quando há um (`crate::indices`)
+    let mut menor: Option<u8> = None;
+    crate::indices::para_cada_vigente(world, origem.as_str(), |_, c| {
+        let d = &c.def;
+        let div =
+            divisao_da_competicao(d, r).or_else(|| d.estado.as_ref().map(|_| r.divisao_estadual));
+        menor = menor.into_iter().chain(div).min();
+    });
+    menor.unwrap_or(r.divisao_padrao)
 }
 
 /// A faixa da divisao; divisao sem faixa usa a mais baixa.
