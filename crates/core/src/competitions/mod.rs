@@ -22,8 +22,8 @@ pub use calendar::{
 pub(crate) use calendar::{barrados, datas_da_fase, fatia, temporadas_com_agenda};
 pub use cbf_ranking::pontos_ponderados;
 pub use continental::{
-    JANELA_COEFICIENTE, classificacao_estrangeira, coeficiente_de_clubes, ligas_continentais,
-    tabelas_iniciais,
+    JANELA_COEFICIENTE, classificacao_estrangeira, coeficiente_das_ligas, coeficiente_de_clubes,
+    ligas_continentais, tabelas_iniciais,
 };
 pub use encerramento::{
     DecididoNaTemporada, EncerramentoDeCompeticoes, lider_garantido, melhor_tecnico,
