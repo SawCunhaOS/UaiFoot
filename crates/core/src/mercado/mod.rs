@@ -276,6 +276,11 @@ pub struct Mercado {
     /// `Market`.
     #[serde(default)]
     pub ultimo_pedido: BTreeMap<PlayerId, Date>,
+    /// Item 14: desde quando cada atleta acompanhado está com a satisfação
+    /// abaixo de `satisfacao_saida` (ou desde o último pedido de rescisão);
+    /// sai do mapa quando ela volta.
+    #[serde(default)]
+    pub insatisfeito_desde: BTreeMap<PlayerId, Date>,
     /// FR-56: renovação automática do elenco do usuário até este salário
     /// mensal (`None`: desligada). Dono: etapa `ComandosDoUsuario`.
     #[serde(default)]
@@ -658,7 +663,18 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoMercado) -> Result<(), 
             lancar(world, clube, Categoria::Folha, Money(-valor.0))?;
         }
         ComandoMercado::NovoRumor(r) => world.mercado.rumores.push(r),
-        ComandoMercado::Satisfacao(v) => world.mercado.satisfacao.extend(v),
+        ComandoMercado::Satisfacao(v) => {
+            let limiar = regras(world).satisfacao_saida;
+            let hoje = world.data;
+            for &(id, s) in &v {
+                if s < limiar {
+                    world.mercado.insatisfeito_desde.entry(id).or_insert(hoje);
+                } else {
+                    world.mercado.insatisfeito_desde.remove(&id);
+                }
+            }
+            world.mercado.satisfacao.extend(v);
+        }
         ComandoMercado::Prometer(p) => world.mercado.promessas.push(p),
         ComandoMercado::CumprirPromessas(v) => {
             let mut i = 0;
@@ -744,8 +760,14 @@ fn abrir_item(
         },
     )?;
     world.mercado.itens.insert(id, assunto);
-    if let Assunto::Pedido { jogador, .. } = assunto {
+    if let Assunto::Pedido { jogador, pedido } = assunto {
         world.mercado.ultimo_pedido.insert(jogador, world.data);
+        // item 14: depois de pedir rescisão, outra só com mais
+        // `rescisao_meses_insatisfeito` meses de insatisfação (no meio ele pede
+        // para sair)
+        if pedido == TipoPedido::Rescisao {
+            world.mercado.insatisfeito_desde.insert(jogador, world.data);
+        }
     }
     Ok(())
 }

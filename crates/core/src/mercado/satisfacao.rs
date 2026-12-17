@@ -240,10 +240,14 @@ pub(crate) fn semana(world: &World, out: &mut Vec<Command>) {
         };
         let mut delta = 0;
         if jogos > 0 {
+            // item 14 (16/12/2026): a queda por não jogar era 3 (6 da
+            // estrela) por semana e, com a recusa padrão dos pedidos, o
+            // reserva ia de 70 a 0 em 3 meses: ~45 a 80 pedidos de rescisão
+            // por temporada no elenco do usuário (pack de amostra, seed 3)
             if jogou * 10_000 >= esperado * jogos {
                 delta += 2;
             } else {
-                delta -= if estrela { 6 } else { 3 };
+                delta -= if estrela { 4 } else { 2 };
             }
         }
         if improvisados.contains(&id) {
@@ -308,6 +312,63 @@ pub fn motim(world: &World) -> Option<ClubId> {
 /// As opções do pedido na Caixa: 0 atende, 1 promete, 2 recusa (padrão).
 pub const OPCOES_PEDIDO: (u8, u8) = (3, 2);
 
+/// Item 13 (16/12/2026): o que cada resposta a um pedido faz, para a Caixa
+/// mostrar antes da escolha. Os números são os que [`responder`] e
+/// [`promessas`] aplicam.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Consequencias {
+    /// Atender: a satisfação sobe isto (na rescisão o atleta sai de graça e
+    /// o salário deixa a folha).
+    pub atender_satisfacao: i32,
+    /// Prometer: a promessa, o prazo em dias e a satisfação na hora.
+    pub promessa: TipoPromessa,
+    pub promessa_dias: u16,
+    pub prometer_satisfacao: i32,
+    /// A promessa cumprida soma isto; a quebrada tira do atleta e dos amigos.
+    pub promessa_cumprida: i32,
+    pub promessa_quebrada: i32,
+    pub promessa_quebrada_amigos: i32,
+    /// Recusar: a satisfação do atleta cai isto.
+    pub recusar_satisfacao: i32,
+    /// Recusar a rescisão: a moral cai (rende menos em campo) e os amigos
+    /// do elenco perdem satisfação; o pedido pode voltar depois de
+    /// [`DIAS_ENTRE_PEDIDOS`] dias, se ele seguir insatisfeito.
+    pub recusar_moral: i64,
+    pub recusar_amigos: i32,
+}
+
+/// Um pedido por atleta a cada tantos dias.
+pub const DIAS_ENTRE_PEDIDOS: i32 = 30;
+
+/// As consequências das três respostas ao `pedido`.
+pub fn consequencias(pedido: TipoPedido) -> Consequencias {
+    let rescisao = pedido == TipoPedido::Rescisao;
+    let (promessa, promessa_dias) = match pedido {
+        TipoPedido::Aumento | TipoPedido::Renovacao => (TipoPromessa::Contrato, 60),
+        TipoPedido::Saida | TipoPedido::Rescisao => (TipoPromessa::Jogar { jogos: 3 }, 30),
+    };
+    Consequencias {
+        atender_satisfacao: match pedido {
+            TipoPedido::Aumento | TipoPedido::Renovacao => 15,
+            TipoPedido::Saida => 10,
+            TipoPedido::Rescisao => 0,
+        },
+        promessa,
+        promessa_dias,
+        prometer_satisfacao: 5,
+        promessa_cumprida: 10,
+        promessa_quebrada: -20,
+        promessa_quebrada_amigos: -5,
+        // a recusa é também a resposta padrão do pedido que vence na Caixa:
+        // −10 a cada pedido ignorado empurrava o atleta à rescisão
+        recusar_satisfacao: if rescisao { -10 } else { -5 },
+        // calibrado: a moral vai de 0 a 100 e o atraso de salário tira 5 por
+        // mês; segurar quem quer ir embora pesa o dobro, uma vez
+        recusar_moral: if rescisao { -10 } else { 0 },
+        recusar_amigos: if rescisao { -3 } else { 0 },
+    }
+}
+
 /// Story 11.10: a resposta do técnico ao pedido do atleta. Atender aumenta o
 /// salário (aumento e renovação), põe à venda (saída) ou rescinde; prometer
 /// cria a promessa cobrada no prazo; recusar derruba a satisfação.
@@ -329,6 +390,7 @@ pub(crate) fn responder(
     }
     let s = i32::from(atual(world, jogador));
     let nova = |d: i32| (s + d).clamp(0, 100) as u8;
+    let q = consequencias(pedido);
     match (opcao, pedido) {
         (0, TipoPedido::Aumento | TipoPedido::Renovacao) => {
             let termos = super::ofertas::exigencia(world, jogador, clube);
@@ -358,14 +420,20 @@ pub(crate) fn responder(
                     anos: termos.anos,
                 },
             );
-            out.push(cmd(ComandoMercado::Satisfacao(vec![(jogador, nova(15))])));
+            out.push(cmd(ComandoMercado::Satisfacao(vec![(
+                jogador,
+                nova(q.atender_satisfacao),
+            )])));
         }
         (0, TipoPedido::Saida) => {
             out.push(cmd(ComandoMercado::Listar {
                 jogador,
                 listagem: Some(super::Listagem::AVenda),
             }));
-            out.push(cmd(ComandoMercado::Satisfacao(vec![(jogador, nova(10))])));
+            out.push(cmd(ComandoMercado::Satisfacao(vec![(
+                jogador,
+                nova(q.atender_satisfacao),
+            )])));
         }
         (0, TipoPedido::Rescisao) => {
             out.push(cmd(ComandoMercado::Liberar { jogador }));
@@ -376,22 +444,38 @@ pub(crate) fn responder(
             );
         }
         (1, _) => {
-            let (tipo, dias) = match pedido {
-                TipoPedido::Aumento | TipoPedido::Renovacao => (TipoPromessa::Contrato, 60),
-                TipoPedido::Saida | TipoPedido::Rescisao => (TipoPromessa::Jogar { jogos: 3 }, 30),
-            };
-            let Ok(ate) = world.data.add_days(dias) else {
+            let Ok(ate) = world.data.add_days(i32::from(q.promessa_dias)) else {
                 return;
             };
             out.push(cmd(ComandoMercado::Prometer(Promessa {
                 jogador,
-                tipo,
+                tipo: q.promessa,
                 desde: world.data,
                 ate,
             })));
-            out.push(cmd(ComandoMercado::Satisfacao(vec![(jogador, nova(5))])));
+            out.push(cmd(ComandoMercado::Satisfacao(vec![(
+                jogador,
+                nova(q.prometer_satisfacao),
+            )])));
         }
-        _ => out.push(cmd(ComandoMercado::Satisfacao(vec![(jogador, nova(-10))]))),
+        _ => {
+            // item 13: segurar quem pediu rescisão derruba a moral dele (rende
+            // menos) e azeda os amigos do elenco
+            let mut v = vec![(jogador, nova(q.recusar_satisfacao))];
+            if q.recusar_amigos != 0 {
+                v.extend(amigos(world, clube, jogador).into_iter().map(|a| {
+                    let s = i32::from(atual(world, a)) + q.recusar_amigos;
+                    (a, s.clamp(0, 100) as u8)
+                }));
+            }
+            out.push(cmd(ComandoMercado::Satisfacao(v)));
+            if q.recusar_moral != 0 {
+                out.push(Command::DeltaMoral {
+                    jogador: crate::Ref::Id(jogador),
+                    delta: q.recusar_moral,
+                });
+            }
+        }
     }
 }
 
@@ -415,7 +499,7 @@ fn gatilho(
         .mercado
         .ultimo_pedido
         .get(&id)
-        .is_some_and(|&d| world.data.days_since(d) < 30);
+        .is_some_and(|&d| world.data.days_since(d) < DIAS_ENTRE_PEDIDOS);
     if pendente || recente {
         return None;
     }
@@ -435,7 +519,16 @@ fn gatilho(
         .forma_meias_estrelas(5)
         .is_some_and(|n| n >= 14);
     let banco = rank < 11 && jogos >= 4 && jogou == 0;
-    if s < r.satisfacao_saida / 2 {
+    // item 14: a rescisão é o último recurso: meses insatisfeito e nunca no
+    // começo do contrato; antes disso ele pede para sair
+    let meses = |m: u8| i32::from(m) * 365 / 12;
+    let farto = world
+        .mercado
+        .insatisfeito_desde
+        .get(&id)
+        .is_some_and(|&d| world.data.days_since(d) >= meses(r.rescisao_meses_insatisfeito));
+    let assentado = world.data.days_since(k.inicio) >= meses(r.rescisao_carencia_meses);
+    if s < r.satisfacao_saida / 2 && farto && assentado {
         Some(TipoPedido::Rescisao)
     } else if s < r.satisfacao_saida || banco {
         Some(TipoPedido::Saida)
@@ -475,13 +568,15 @@ pub(crate) fn promessas(world: &World, out: &mut Vec<Command>) {
                 .get(&pr.jogador)
                 .is_some_and(|k| k.inicio >= pr.desde),
         };
+        // as mesmas para todo pedido
+        let q = consequencias(TipoPedido::Saida);
         if cumprida {
-            *deltas.entry(pr.jogador).or_default() += 10;
+            *deltas.entry(pr.jogador).or_default() += q.promessa_cumprida;
             continue;
         }
-        *deltas.entry(pr.jogador).or_default() -= 20;
+        *deltas.entry(pr.jogador).or_default() += q.promessa_quebrada;
         for a in amigos(world, clube, pr.jogador) {
-            *deltas.entry(a).or_default() -= 5;
+            *deltas.entry(a).or_default() += q.promessa_quebrada_amigos;
         }
         if lideres(world, clube)
             .iter()

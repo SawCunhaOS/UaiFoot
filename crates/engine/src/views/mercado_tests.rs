@@ -816,3 +816,137 @@ fn the_acceptance_estimate_follows_the_club_answer_bands() -> TestResult {
     );
     Ok(())
 }
+
+/// Item 14 (16/12/2026): quantos pedidos de rescisão o elenco do usuário faz
+/// por temporada quando o técnico deixa a Caixa vencer (a opção padrão do
+/// pedido é recusar) e não mexe no time. Só medida: `cargo test --release -p
+/// uaifoot-engine --lib rescisao_por_temporada -- --ignored --nocapture`;
+/// `UAIFOOT_TEMPORADAS` muda o número de temporadas (padrão 2). Pack de
+/// amostra, seed 3: eram 45 e 82 em 2027 e 2028; com a carência, os meses de
+/// insatisfação e a queda semanal menor, 3 e 16 (os outros viram pedidos de
+/// saída).
+#[test]
+#[ignore = "medida lenta: rodada à mão"]
+#[allow(clippy::print_stdout, reason = "a medida é impressa")]
+fn rescisao_por_temporada() -> TestResult {
+    use std::collections::BTreeSet;
+    use uaifoot_core::mercado::TipoPedido;
+    let temporadas: u16 = std::env::var("UAIFOOT_TEMPORADAS")
+        .ok()
+        .and_then(|t| t.parse().ok())
+        .unwrap_or(2);
+    // o pack de amostra (o mínimo quase não tem jogos), usuário no clube 0
+    let pack = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample");
+    let (pack, _) = crate::build_pack(&crate::storage::read_pack_dir(&pack)?)?;
+    let opcoes = crate::FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 3,
+        modo: crate::ModoJogo::Livre,
+        selecao_alvo: None,
+    };
+    let ficha = crate::session::ficha_de_referencia();
+    let mut s = crate::session::new_game_com_ficha(&pack, 3, opcoes, "padrao", ficha)?;
+    s.send(UserCommand::EscolherClube { clube: ClubId(0) })?;
+    let mut vistos = BTreeSet::new();
+    let mut por_tipo = std::collections::BTreeMap::<(u16, String), u32>::new();
+    let (desde, mut dias) = (s.sim_state().world.data, 0u32);
+    while dias < 365 * u32::from(temporadas) {
+        dias += 1;
+        match s.advance()? {
+            AdvanceOutcome::PreMatch(_) => {
+                s.pular_partida()?;
+            }
+            AdvanceOutcome::Bloqueado(itens) => {
+                // o técnico ausente: a opção padrão de cada item urgente
+                for id in itens {
+                    let w = &s.sim_state().world;
+                    let padrao = w.inbox.get(id).map_or(InboxOptionId(0), |i| {
+                        uaifoot_core::inbox::politica_padrao_item(w, i)
+                    });
+                    s.send(UserCommand::Responder {
+                        id,
+                        opcao: padrao,
+                        negociacao: None,
+                    })?;
+                }
+            }
+            _ => {}
+        }
+        let w = &s.sim_state().world;
+        for (id, a) in &w.mercado.itens {
+            if let Assunto::Pedido { pedido, .. } = a
+                && vistos.insert(*id)
+            {
+                let t = match pedido {
+                    TipoPedido::Rescisao => "rescisão",
+                    TipoPedido::Saida => "saída",
+                    TipoPedido::Aumento => "aumento",
+                    TipoPedido::Renovacao => "renovação",
+                };
+                *por_tipo
+                    .entry((w.data.year() as u16, t.to_owned()))
+                    .or_default() += 1;
+            }
+        }
+    }
+    let fim = s.sim_state().world.data;
+    println!("{dias} dias de {desde:?} a {fim:?}; pedidos do usuário por ano: {por_tipo:?}");
+    Ok(())
+}
+
+/// Item 14: insatisfeito há pouco ou recém-contratado, o atleta pede para
+/// sair, não a rescisão; meses depois, com o contrato assentado, pede.
+#[test]
+fn rescission_only_after_months_unhappy_and_never_early_in_the_contract() -> TestResult {
+    use uaifoot_core::mercado::TipoPedido;
+    let pedidos = |s: &GameSession| -> Vec<TipoPedido> {
+        s.sim_state()
+            .world
+            .mercado
+            .itens
+            .values()
+            .filter_map(|a| match a {
+                Assunto::Pedido { pedido, .. } => Some(*pedido),
+                _ => None,
+            })
+            .collect()
+    };
+    let base = mercado_aberto()?;
+    let elenco = base
+        .sim_state()
+        .world
+        .clubes
+        .get(ClubId(0))?
+        .profissionais
+        .clone();
+    let com = |antigo: bool| -> Result<GameSession, Box<dyn std::error::Error>> {
+        let mut st = base.sim_state().clone();
+        let hoje = st.world.data;
+        let ha = |dias: i32| hoje.add_days(-dias);
+        for &j in &elenco {
+            st.world.mercado.satisfacao.insert(j, 5);
+            if antigo {
+                st.world.mercado.insatisfeito_desde.insert(j, ha(200)?);
+                if let Some(k) = st.world.mercado.contratos.get_mut(&j) {
+                    k.inicio = ha(400)?;
+                }
+            } else if let Some(k) = st.world.mercado.contratos.get_mut(&j) {
+                k.inicio = hoje;
+            }
+        }
+        Ok(GameSession::from_sim_state(st))
+    };
+    let (mut novo, mut antigo) = (com(false)?, com(true)?);
+    // os itens vencem em dias: junta o que apareceu em cada dia da semana
+    let (mut de_novo, mut de_antigo) = (Vec::new(), Vec::new());
+    for _ in 0..8 {
+        dia(&mut novo)?;
+        dia(&mut antigo)?;
+        de_novo.extend(pedidos(&novo));
+        de_antigo.extend(pedidos(&antigo));
+    }
+    assert!(!de_novo.is_empty(), "nenhum pedido em uma semana");
+    assert!(!de_novo.contains(&TipoPedido::Rescisao));
+    assert!(de_antigo.contains(&TipoPedido::Rescisao));
+    Ok(())
+}
