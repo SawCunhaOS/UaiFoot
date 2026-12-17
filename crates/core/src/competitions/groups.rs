@@ -219,15 +219,30 @@ pub(crate) fn por_origem(world: &World) -> Origens<'_> {
 }
 
 /// [`formar_grupos`] com os dados dos clubes do mundo; `data` (a da primeira
-/// rodada) ancora o sorteio.
+/// rodada) ancora o sorteio. A fase de grupos continental (entrada com fonte
+/// continental, sem teto por UF nem `regional`) sai por potes:
+/// [`potes_continentais`] e [`grupos_dos_potes`].
 pub(super) fn sortear_grupos(
     world: &World,
+    competicao: &CompetitionDef,
     def: &GroupsDef,
     clubes: &[ClubId],
-    data: Date,
+    (data, temporada): (Date, u16),
     seed: u64,
     fase: FaseId,
 ) -> Result<Vec<Vec<ClubId>>, CoreError> {
+    let continental = def
+        .liga
+        .entrada
+        .fontes()
+        .iter()
+        .any(EntrySource::continental);
+    if continental && !def.restricao.regional && def.restricao.max_per_state.is_none() {
+        let ranking = super::continental::coeficiente_de_clubes(world, temporada);
+        let pais = |c: ClubId| world.clubes.get(c).ok().map(|k| k.pais);
+        let potes = potes_continentais(competicao, def, clubes, &ranking);
+        return Ok(grupos_dos_potes(def, &potes, pais, seed, fase, data));
+    }
     let selecoes = clubes
         .iter()
         .all(|&c| world.clubes.get(c).is_ok_and(|k| k.selecao.is_some()));
@@ -258,6 +273,126 @@ pub(super) fn sortear_grupos(
         })
         .collect::<Result<Vec<_>, CoreError>>()?;
     formar_grupos(def, &candidatos, seed, fase, data)
+}
+
+/// Frente LB (regulamento da Conmebol de 2026, art. 2.3): os potes da fase
+/// de grupos continental, cada um com `grupos` clubes. Os clubes diretos vao
+/// pelo ranking internacional de clubes (`ranking`, de
+/// [`coeficiente_de_clubes`](super::continental::coeficiente_de_clubes); sem
+/// pontos, pela ordem de entrada, que ja traz os de cada liga do melhor para o
+/// pior) e os que vem de uma fase anterior da mesma competicao (a 3a fase da
+/// Libertadores) vao ao ultimo pote. O 2o elemento de cada clube diz se ele
+/// pode dividir o grupo com um do mesmo pais (so os da fase anterior).
+pub(crate) fn potes_continentais(
+    competicao: &CompetitionDef,
+    def: &GroupsDef,
+    clubes: &[ClubId],
+    ranking: &[(ClubId, u64)],
+) -> Vec<Vec<(ClubId, bool)>> {
+    // os da fase anterior: as fatias da entrada que citam a propria competicao
+    let mut da_previa = BTreeSet::new();
+    let mut inicio = 0usize;
+    for f in def.liga.entrada.fontes() {
+        let n = usize::from(f.vagas());
+        if matches!(f, EntrySource::FromOutcome { comp_id, .. } if *comp_id == competicao.id) {
+            da_previa.extend(clubes.iter().skip(inicio).take(n).copied());
+        }
+        inicio += n;
+    }
+    let pontos: BTreeMap<ClubId, u64> = ranking.iter().copied().collect();
+    let mut diretos: Vec<(usize, ClubId)> = clubes
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|(_, c)| !da_previa.contains(c))
+        .collect();
+    diretos.sort_by_key(|&(i, c)| (Reverse(pontos.get(&c).copied().unwrap_or(0)), i));
+    let ordem: Vec<(ClubId, bool)> = diretos
+        .into_iter()
+        .map(|(_, c)| (c, false))
+        .chain(
+            clubes
+                .iter()
+                .filter(|c| da_previa.contains(c))
+                .map(|&c| (c, true)),
+        )
+        .collect();
+    ordem
+        .chunks(usize::from(def.grupos).max(1))
+        .map(<[_]>::to_vec)
+        .collect()
+}
+
+/// Frente LB: sorteia os `potes` nos grupos, um clube de cada pote por grupo,
+/// sem dois do mesmo `pais` no grupo (o clube marcado nos potes, vindo da
+/// fase anterior, fica livre dessa regra). Cada pote e embaralhado e casado
+/// com os grupos por caminho aumentante (Kuhn), em ordem de grupo: havendo
+/// como, ninguem divide grupo com um compatriota; o clube que nao cabe sob a
+/// regra vai ao primeiro grupo livre.
+pub(crate) fn grupos_dos_potes(
+    def: &GroupsDef,
+    potes: &[Vec<(ClubId, bool)>],
+    pais: impl Fn(ClubId) -> Option<NationId>,
+    seed: u64,
+    fase: FaseId,
+    data: Date,
+) -> Vec<Vec<ClubId>> {
+    let g = usize::from(def.grupos).max(1);
+    let mut grupos: Vec<Vec<ClubId>> = vec![Vec::new(); g];
+    let mut paises: Vec<BTreeSet<NationId>> = vec![BTreeSet::new(); g];
+    for pote in potes {
+        let ids: Vec<ClubId> = pote.iter().map(|&(c, _)| c).collect();
+        let livre: BTreeMap<ClubId, bool> = pote.iter().copied().collect();
+        let ordem = sorteados(&ids, seed, fase, data).unwrap_or(ids);
+        let pode = |c: ClubId, k: usize| {
+            livre.get(&c).copied().unwrap_or(false)
+                || pais(c).is_none_or(|p| !paises[k].contains(&p))
+        };
+        // `dono[k]`: o clube do pote no grupo `k`
+        let mut dono: Vec<Option<ClubId>> = vec![None; g];
+        let mut sem_lugar = Vec::new();
+        for &c in &ordem {
+            let mut visto = vec![false; g];
+            if !aumentar(c, &pode, &mut dono, &mut visto) {
+                sem_lugar.push(c);
+            }
+        }
+        for c in sem_lugar {
+            if let Some(k) = dono.iter().position(Option::is_none) {
+                dono[k] = Some(c);
+            }
+        }
+        for (k, c) in dono.into_iter().enumerate() {
+            if let Some(c) = c {
+                grupos[k].push(c);
+                if let Some(p) = pais(c) {
+                    paises[k].insert(p);
+                }
+            }
+        }
+    }
+    grupos
+}
+
+/// Caminho aumentante de Kuhn: poe `c` num grupo que `pode` recebe-lo,
+/// tirando o dono para outro grupo se preciso.
+fn aumentar(
+    c: ClubId,
+    pode: &impl Fn(ClubId, usize) -> bool,
+    dono: &mut [Option<ClubId>],
+    visto: &mut [bool],
+) -> bool {
+    for k in 0..dono.len() {
+        if visto[k] || !pode(c, k) {
+            continue;
+        }
+        visto[k] = true;
+        if dono[k].is_none_or(|d| aumentar(d, pode, dono, visto)) {
+            dono[k] = Some(c);
+            return true;
+        }
+    }
+    false
 }
 
 /// Recusa, antes de abrir a fase, grupos que nao particionam os clubes ou que

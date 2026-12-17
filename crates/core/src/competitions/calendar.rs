@@ -47,8 +47,14 @@ pub type Agenda = BTreeMap<(String, usize), FaseAgendada>;
 
 /// `(id da competicao, indice da fase)`.
 type No<'a> = (&'a str, usize);
-/// Quem ja tem compromisso em cada dia.
-type Ocupacao<'a> = BTreeMap<Date, BTreeSet<&'a str>>;
+/// Frente LB: por onde um clube possivel chega a uma fase: as faixas de
+/// classificacao `(fase de origem, de, ate)` das entradas
+/// [`EntrySource::FromOutcome`] encadeadas; vazio para quem entra direto.
+type Caminho<'a> = Vec<(No<'a>, u16, u16)>;
+/// Os clubes possiveis de uma fase, cada um com os caminhos por onde chega.
+type Possiveis<'a> = BTreeMap<&'a str, BTreeSet<Caminho<'a>>>;
+/// Quem ja tem compromisso em cada dia, e por qual caminho.
+type Ocupacao<'a> = BTreeMap<Date, Possiveis<'a>>;
 
 /// Os clubes que `def` nao aceita: ate o marco 0.5 a vaga continental so tira o
 /// clube das competicoes com `exclude_continental`.
@@ -109,9 +115,10 @@ pub fn agendar<'a>(
             && !conmebol.is_disjoint(clubes)
     };
     for (data, clubes) in amistosos {
+        let direto: Possiveis = clubes.map(|c| (c, BTreeSet::from([Vec::new()]))).into();
         let clubes = clubes.into_iter().collect();
         if data.year() == i32::from(temporada)
-            && (reservado(None, data, &clubes) || !ocupar(&mut ocupacao, data, &clubes))
+            && (reservado(None, data, &clubes) || !ocupar(&mut ocupacao, data, &direto))
         {
             return Err(falta(("amistoso", 0), 1));
         }
@@ -125,9 +132,35 @@ pub fn agendar<'a>(
 
     // os clubes possiveis de cada fase; a ordem garante a origem antes
     let mut clubes: BTreeMap<No, BTreeSet<&str>> = BTreeMap::new();
+    let mut caminhos: BTreeMap<No, Possiveis> = BTreeMap::new();
     for &(no, def, stage) in &ordem {
         let mut possiveis = BTreeSet::new();
+        let mut por_onde = Possiveis::new();
         for fonte in stage.entrada().fontes() {
+            // frente LB: quem vem de uma classificacao leva a faixa dela no
+            // caminho; os demais entram direto
+            if let EntrySource::FromOutcome {
+                comp_id,
+                stage_idx,
+                from_rank,
+                to_rank,
+            } = fonte
+            {
+                let origem = (comp_id.as_str(), usize::from(*stage_idx));
+                for (&c, cs) in caminhos.get(&origem).into_iter().flatten() {
+                    for caminho in cs {
+                        let mut caminho = caminho.clone();
+                        caminho.push((origem, *from_rank, *to_rank));
+                        por_onde.entry(c).or_default().insert(caminho);
+                    }
+                }
+                possiveis.extend(clubes.get(&origem).into_iter().flatten());
+                continue;
+            }
+            // os clubes desta fonte, que entram direto
+            let mut novos = BTreeSet::new();
+            let todos = &mut possiveis;
+            let possiveis = &mut novos;
             match fonte {
                 EntrySource::Fixed(_) => {
                     possiveis.extend(def.participantes.iter().map(String::as_str));
@@ -200,11 +233,17 @@ pub fn agendar<'a>(
                     }
                 }
             }
+            for &c in &novos {
+                por_onde.entry(c).or_default().insert(Vec::new());
+            }
+            todos.extend(novos);
         }
         for barrado in barrados(calendario, def) {
             possiveis.remove(barrado);
+            por_onde.remove(barrado);
         }
         clubes.insert(no, possiveis);
+        caminhos.insert(no, por_onde);
     }
 
     // Story 18.2: as datas de cada competicao na propria temporada
@@ -226,9 +265,12 @@ pub fn agendar<'a>(
             let data = dia_de(def, d)
                 .filter(|&data| !pausada(def, data))
                 .filter(|&data| {
-                    clubes.get(&no).is_some_and(|c| {
-                        !reservado(Some(def), data, c) && ocupar(&mut ocupacao, data, c)
-                    })
+                    clubes
+                        .get(&no)
+                        .zip(caminhos.get(&no))
+                        .is_some_and(|(c, p)| {
+                            !reservado(Some(def), data, c) && ocupar(&mut ocupacao, data, p)
+                        })
                 })
                 .ok_or_else(|| falta(no, i + 1))?;
             fixas.push(data);
@@ -239,7 +281,9 @@ pub fn agendar<'a>(
         if !stage.datas().is_empty() {
             continue;
         }
-        let (Some(janela), Some(possiveis)) = (def.window, clubes.get(&no)) else {
+        let (Some(janela), Some(possiveis), Some(por_onde)) =
+            (def.window, clubes.get(&no), caminhos.get(&no))
+        else {
             return Err(falta(no, 1));
         };
         // depois do ultimo jogo de cada origem
@@ -291,7 +335,7 @@ pub fn agendar<'a>(
                     !pausada(def, data)
                         && !continentais.contains(&data)
                         && !reservado(Some(def), data, possiveis)
-                        && ocupacao.get(&data).is_none_or(|c| c.is_disjoint(possiveis))
+                        && ocupacao.get(&data).is_none_or(|dia| cabe(dia, por_onde))
                 },
             )
         };
@@ -303,7 +347,7 @@ pub fn agendar<'a>(
             .or_else(|_| tentar(PreferredWeekday::Any, false))
             .map_err(|rodada| falta(no, rodada))?;
         for &data in &alocadas {
-            ocupacao.entry(data).or_default().extend(possiveis);
+            marcar(ocupacao.entry(data).or_default(), por_onde);
         }
         datas.insert(no, alocadas);
     }
@@ -345,13 +389,40 @@ pub(crate) fn fatia(lista: &[String], de: u16, ate: u16) -> &[String] {
 }
 
 /// Marca `clubes` no dia; `false` (sem marcar) se algum ja tem compromisso.
-fn ocupar<'a>(ocupacao: &mut Ocupacao<'a>, data: Date, clubes: &BTreeSet<&'a str>) -> bool {
+fn ocupar<'a>(ocupacao: &mut Ocupacao<'a>, data: Date, clubes: &Possiveis<'a>) -> bool {
     let dia = ocupacao.entry(data).or_default();
-    let livre = dia.is_disjoint(clubes);
+    let livre = cabe(dia, clubes);
     if livre {
-        dia.extend(clubes);
+        marcar(dia, clubes);
     }
     livre
+}
+
+/// Frente LB: os `clubes` cabem no `dia` se nenhum deles ja tem compromisso
+/// nele, salvo quando cada caminho de la e cada um de ca se excluem
+/// ([`exclusivos`]): os 3os dos grupos da Libertadores, nos playoffs da
+/// Sul-Americana, nunca estao nas oitavas dela, e as duas dividem a data.
+fn cabe(dia: &Possiveis<'_>, clubes: &Possiveis<'_>) -> bool {
+    clubes.iter().all(|(c, aqui)| {
+        dia.get(c)
+            .is_none_or(|la| la.iter().all(|a| aqui.iter().all(|b| exclusivos(a, b))))
+    })
+}
+
+/// Dois caminhos se excluem quando passam pela mesma fase em faixas de
+/// classificacao sem posicao em comum: o clube termina numa so.
+fn exclusivos(a: &Caminho<'_>, b: &Caminho<'_>) -> bool {
+    a.iter().any(|&(no, de, ate)| {
+        b.iter()
+            .any(|&(outro, d, t)| outro == no && (ate < d || t < de))
+    })
+}
+
+/// Marca os `clubes` no `dia`, com os caminhos.
+fn marcar<'a>(dia: &mut Possiveis<'a>, clubes: &Possiveis<'a>) {
+    for (&c, caminhos) in clubes {
+        dia.entry(c).or_default().extend(caminhos.iter().cloned());
+    }
 }
 
 /// Teto do espacamento entre rodadas de liga ou grupos ao espalhar: uma por
