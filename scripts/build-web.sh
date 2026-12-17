@@ -10,7 +10,7 @@
 #   ./scripts/build-web.sh --serve            # gera e serve em http://localhost:8000
 #
 # Requer: alvo wasm32-unknown-unknown (rust-toolchain.toml) e wasm-bindgen-cli
-# na versao exata do Cargo.toml (scripts/setup-linux.sh instala). Usa wasm-opt
+# na versao exata do game/Cargo.toml (scripts/setup-linux.sh instala). Usa wasm-opt
 # (binaryen) se estiver no PATH.
 #
 # So o pack de exemplo (redistribuivel) entra no build: nunca um pack gerado
@@ -33,7 +33,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-want="$(grep -E '^wasm-bindgen = ' Cargo.toml | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')"
+want="$(grep -E '^wasm-bindgen = ' game/Cargo.toml | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')"
 have="$(wasm-bindgen --version 2>/dev/null | awk '{print $2}')"
 if [ "${have}" != "${want}" ]; then
   echo "wasm-bindgen-cli ${want} necessario (encontrado: ${have:-nenhum})" >&2
