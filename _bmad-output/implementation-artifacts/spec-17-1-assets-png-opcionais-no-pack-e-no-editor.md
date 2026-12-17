@@ -48,8 +48,8 @@ context:
 **Execution:**
 - [x] `crates/pack/src/{validate.rs, loader.rs}` -- validar e expor `assets/escudos/<id>.png`, `assets/escudos-mini/<id>.png` e `assets/camisas/<id>-<1|2|3>.png` -- base determinística no formato `.uaipack`
 - [x] `crates/pack/tests/pack.rs` -- adicionar teste cobrindo PNG válido, PNG inválido, referência desconhecida e número de camisa inválido -- garantir contrato do formato
-- [ ] `crates/engine/src/pack_editor.rs` -- adicionar comandos de definir/remover asset PNG na sessão do editor com validação imediata -- permitir edição segura
-- [ ] `app/ui/src/components/{ClubCrest.tsx, KitSvg.tsx}` e `app/ui/src/screens/editor-pack/` -- exibir PNGs do pack com fallback procedural e controles de upload/remoção no editor -- entregar experiência visual completa
+- [x] `crates/engine/src/pack_editor.rs` -- adicionar comandos de definir/remover asset PNG na sessão do editor com validação imediata -- permitir edição segura
+- [x] `app/ui/src/components/{ClubCrest.tsx, KitSvg.tsx}` e `app/ui/src/screens/editor-pack/` -- exibir PNGs do pack com fallback procedural e controles de upload/remoção no editor -- entregar experiência visual completa
 
 **Acceptance Criteria:**
 - Given um `.uaipack` com PNGs em `assets/escudos/` e `assets/camisas/`, when carregado pelo engine e exibido na UI, then escudos e camisas 1–3 são validados e renderizados corretamente, com fallback procedural para clubes sem PNG.
@@ -58,6 +58,8 @@ context:
 ## Implementation Notes
 
 - Parte de `crates/pack` (validação em `validate.rs`, helpers em `loader.rs` e teste `optional_png_assets_are_validated_and_exposed` em `crates/pack/tests/pack.rs`) concluída em 2026-12-01. Pendente a camada de engine (`pack_editor.rs`) e UI (`ClubCrest`/`KitSvg` + `screens/editor-pack/`).
+- O `app/` saiu em 16/12/2026; a UI é o `game/` (Bevy). Já feito antes (frentes O, 0d e FU2): o jogo desenha o escudo PNG do pack em todo lugar que mostra escudo (`ui::crest`, com o escudo pelas cores quando falta) e as camisas na ficha do clube, lidos sob demanda (`game/src/imagens.rs`).
+- Fechamento (frente FE, 17/12/2026): `PackEdit::Imagem { clube, tipo: ImagemPack, png }` no motor põe ou tira escudo, mini-escudo e camisas 1 a 3, recusando sem mudar nada o que não é PNG, o maior que `MAX_IMAGEM_BYTES` (1 MB), a camisa fora de 1..=3 e o clube inexistente; `PackEditor::imagem` dá os bytes para a prévia. No editor do `game/`, a seção "Escudo e camisas (PNG)" do clube mostra a prévia de cada imagem com "Trocar…" (diálogo nativo no desktop, seletor de arquivo na web) e "Remover". Testes: `pack_editor::tests::imagens_do_clube_entram_e_saem_validadas` (motor) e a jornada `jornadas::fe::editor_troca_escudo_exporta_e_vira_jogo` (pelos botões, até a 1a partida com o PNG no jogo).
 
 ## Spec Change Log
 

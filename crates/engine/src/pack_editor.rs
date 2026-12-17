@@ -125,7 +125,42 @@ pub enum PackEdit {
     RemoverJogador {
         id: String,
     },
+    /// Story 17.1: poe (`Some`) ou tira (`None`) o PNG de um clube ou
+    /// selecao. O arquivo e entrada nao confiavel: so PNG, ate
+    /// [`MAX_IMAGEM_BYTES`].
+    Imagem {
+        clube: String,
+        tipo: ImagemPack,
+        png: Option<Vec<u8>>,
+    },
 }
+
+/// Story 17.1: os PNGs opcionais de um clube no pack (`assets/`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ImagemPack {
+    Escudo,
+    EscudoMini,
+    /// Camisa `1..=3`.
+    Camisa(u8),
+}
+
+impl ImagemPack {
+    /// O caminho do PNG no pack, como o `pack validate` o espera.
+    pub fn caminho(self, clube: &str) -> String {
+        match self {
+            Self::Escudo => format!("assets/escudos/{clube}.png"),
+            Self::EscudoMini => format!("assets/escudos-mini/{clube}.png"),
+            Self::Camisa(n) => format!("assets/camisas/{clube}-{n}.png"),
+        }
+    }
+}
+
+/// Teto de um PNG posto pelo editor: os escudos do Brasfoot tem ~15 KB, e o
+/// pack inteiro tem o teto de [`MAX_PACK_BYTES`].
+pub const MAX_IMAGEM_BYTES: usize = 1024 * 1024;
+
+/// Assinatura de arquivo PNG (a mesma do `pack validate`).
+const PNG_MAGIC: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 
 /// O pack aberto no editor (FR-35): os fontes em memoria, os clubes e as
 /// competicoes ja lidos, e o resultado do `pack validate` sobre o estado atual.
@@ -340,6 +375,7 @@ impl PackEditor {
                 nome,
                 posicao,
             } => self.novo_jogador(&clube, &nome, posicao)?,
+            PackEdit::Imagem { clube, tipo, png } => self.imagem_edit(&clube, tipo, png)?,
             PackEdit::RemoverJogador { id } => {
                 let clube = self.jogador(&id).map(|(c, ..)| c.id.clone());
                 let clube = clube.ok_or_else(|| nao_achou(&id))?;
@@ -359,6 +395,47 @@ impl PackEditor {
     pub fn exportar(&self) -> Result<(Vec<u8>, String), EngineError> {
         let (bytes, resumo) = build_pack(&self.files)?;
         Ok((bytes, resumo.pack_id))
+    }
+
+    /// Story 17.1: o PNG do clube no estado atual (para a previa no editor).
+    pub fn imagem(&self, clube: &str, tipo: ImagemPack) -> Option<&[u8]> {
+        self.files.get(&tipo.caminho(clube)).map(Vec::as_slice)
+    }
+
+    /// Poe ou tira um PNG; recusa sem mudar nada o que nao e PNG, o grande
+    /// demais, a camisa fora de `1..=3` e o clube que nao existe.
+    fn imagem_edit(
+        &mut self,
+        clube: &str,
+        tipo: ImagemPack,
+        png: Option<Vec<u8>>,
+    ) -> Result<String, EngineError> {
+        let caminho = tipo.caminho(clube);
+        let existe = self.clubes.contains_key(clube)
+            || self.files.contains_key(&format!("selecoes/{clube}.json"));
+        if !existe {
+            return Err(nao_achou(clube));
+        }
+        if matches!(tipo, ImagemPack::Camisa(n) if !(1..=3).contains(&n)) {
+            return Err(invalido(&caminho, "a camisa vai de 1 a 3"));
+        }
+        match png {
+            Some(bytes) => {
+                if bytes.len() > MAX_IMAGEM_BYTES {
+                    return Err(invalido(&caminho, "imagem maior que 1 MB"));
+                }
+                if !bytes.starts_with(PNG_MAGIC) {
+                    return Err(invalido(&caminho, "o arquivo não é PNG"));
+                }
+                self.files.insert(caminho.clone(), bytes);
+            }
+            None => {
+                self.files
+                    .remove(&caminho)
+                    .ok_or_else(|| nao_achou(&caminho))?;
+            }
+        }
+        Ok(caminho)
     }
 
     fn grava_clube(&mut self, id: &str) -> Result<(), EngineError> {
@@ -553,6 +630,51 @@ mod tests {
     fn editor() -> Result<PackEditor, Box<dyn std::error::Error>> {
         let (bytes, _) = build_pack(&crate::tests::sample_files()?)?;
         Ok(PackEditor::open(&bytes)?)
+    }
+
+    /// Story 17.1: o editor poe, troca e tira os PNGs de um clube; o que nao
+    /// e PNG, a camisa 4 e o clube inexistente sao recusados sem mudar nada,
+    /// e o pack exportado traz o PNG posto.
+    #[test]
+    fn imagens_do_clube_entram_e_saem_validadas() -> R {
+        let mut ed = editor()?;
+        let png = b"\x89PNG\r\n\x1a\nresto".to_vec();
+        let escudo = |clube: &str, png: Option<Vec<u8>>| PackEdit::Imagem {
+            clube: clube.into(),
+            tipo: ImagemPack::Escudo,
+            png,
+        };
+        assert_eq!(ed.imagem("monte-farol", ImagemPack::Escudo), None);
+        ed.edit(escudo("monte-farol", Some(png.clone())))?;
+        assert_eq!(
+            ed.imagem("monte-farol", ImagemPack::Escudo),
+            Some(png.as_slice())
+        );
+        assert_eq!(ed.problema(), None);
+        let (bytes, _) = ed.exportar()?;
+        let files = unpack_pack(&bytes)?;
+        assert_eq!(files.get("assets/escudos/monte-farol.png"), Some(&png));
+
+        let antes = ed.arquivos().clone();
+        assert!(
+            ed.edit(escudo("monte-farol", Some(b"GIF89a".to_vec())))
+                .is_err()
+        );
+        assert!(ed.edit(escudo("nao-existe", Some(png.clone()))).is_err());
+        let camisa4 = PackEdit::Imagem {
+            clube: "monte-farol".into(),
+            tipo: ImagemPack::Camisa(4),
+            png: Some(png.clone()),
+        };
+        assert!(ed.edit(camisa4).is_err());
+        let grande = [png.clone(), vec![0; MAX_IMAGEM_BYTES]].concat();
+        assert!(ed.edit(escudo("monte-farol", Some(grande))).is_err());
+        assert_eq!(ed.arquivos(), &antes, "recusa mudou o pack");
+
+        ed.edit(escudo("monte-farol", None))?;
+        assert_eq!(ed.imagem("monte-farol", ImagemPack::Escudo), None);
+        assert!(ed.edit(escudo("monte-farol", None)).is_err());
+        Ok(())
     }
 
     #[test]

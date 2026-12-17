@@ -1020,7 +1020,16 @@ pub(super) fn host_plugin(app: &mut App) {
             game.has_save = career::has_save();
             game.dirty = true;
         }
-        let (taticas, files) = career::separar_taticas(web::take_picked());
+        let (pngs, picked): (Vec<_>, Vec<_>) = web::take_picked()
+            .into_iter()
+            .partition(|(n, _)| n.to_lowercase().ends_with(".png"));
+        // story 17.1: o PNG vai à imagem que o editor pediu
+        for (_, png) in pngs {
+            if let Some((clube, tipo)) = game.editor.png_alvo.take() {
+                game.png_chegou(clube, tipo, png);
+            }
+        }
+        let (taticas, files) = career::separar_taticas(picked);
         if !taticas.is_empty() {
             game.importar_taticas(taticas);
         }

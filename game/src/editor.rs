@@ -2,7 +2,8 @@
 //! validação são do motor ([`PackEditor`]); aqui só se escolhe o que pedir.
 
 use uaifoot_engine::{
-    EntrySource, Familiarity, PackEdit, PackEditor, Position, StageDef, TraitId, Turnos, Uniforme,
+    EntrySource, Familiarity, ImagemPack, PackEdit, PackEditor, Position, StageDef, TraitId,
+    Turnos, Uniforme,
 };
 
 use crate::{Field, Game, Screen, career};
@@ -35,6 +36,8 @@ pub struct EditorState {
     pub bf_job: Option<BfJob>,
     /// E24: edições aceitas desde que o pack abriu ou foi exportado.
     pub changes: usize,
+    /// Story 17.1 (web): a imagem que o seletor de arquivos vai trocar.
+    pub png_alvo: Option<(String, ImagemPack)>,
 }
 
 /// Story 17.3: a importação do Brasfoot numa thread e quando começou.
@@ -87,6 +90,9 @@ pub enum Ed {
     BfImport,
     /// Para a importação em andamento (nada se instala).
     BfCancel,
+    /// Story 17.1: troca (`true`, pelo seletor de arquivo) ou tira o PNG do
+    /// clube.
+    Imagem(String, ImagemPack, bool),
 }
 
 impl Game {
@@ -150,6 +156,41 @@ impl Game {
                 self.ok(trf!("{} Já aparece no Novo jogo.", msg));
             }
             Err(e) => self.fail(trf!("Importação recusada: {}", e)),
+        }
+    }
+
+    /// Story 17.1: pede o PNG no diálogo nativo e o aplica.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn png_pedir(&mut self, clube: String, tipo: ImagemPack) {
+        match career::escolher_png() {
+            None => {}
+            Some(Ok(png)) => self.png_chegou(clube, tipo, png),
+            Some(Err(e)) => self.fail(e),
+        }
+    }
+
+    /// Story 17.1 (web): o seletor de arquivos; o PNG chega pelo
+    /// `web::take_picked` e vai ao [`Game::png_chegou`].
+    #[cfg(target_arch = "wasm32")]
+    fn png_pedir(&mut self, clube: String, tipo: ImagemPack) {
+        self.editor.png_alvo = Some((clube, tipo));
+        if let Err(e) = crate::web::pick(".png", false) {
+            self.fail(e);
+        }
+    }
+
+    /// Story 17.1: o PNG escolhido vai ao motor, que o valida (só PNG, até
+    /// 1 MB) antes de mudar o pack; a prévia muda no redesenho seguinte.
+    pub fn png_chegou(&mut self, clube: String, tipo: ImagemPack, png: Vec<u8>) {
+        let e = PackEdit::Imagem {
+            clube,
+            tipo,
+            png: Some(png),
+        };
+        if self.apply_edit(e).is_some() {
+            self.ok(tr!(
+                "Imagem trocada. Exporte o pack para valer nos jogos novos."
+            ));
         }
     }
 
@@ -278,6 +319,14 @@ impl Game {
                 }
             }
             Ed::Cand(d) => st.cand = st.cand.wrapping_add_signed(isize::from(d)),
+            Ed::Imagem(clube, tipo, true) => self.png_pedir(clube, tipo),
+            Ed::Imagem(clube, tipo, false) => {
+                self.apply_edit(PackEdit::Imagem {
+                    clube,
+                    tipo,
+                    png: None,
+                });
+            }
             Ed::NewClub => {
                 if let Some(id) = self.apply_edit(PackEdit::NovoClube {
                     nome: tr!("Novo clube").into(),

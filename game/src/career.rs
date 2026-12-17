@@ -880,6 +880,44 @@ fn escolher_para_importar() -> Option<Vec<std::path::PathBuf>> {
     )
 }
 
+/// Story 17.1: o PNG escolhido no diálogo nativo para o editor de packs;
+/// `None` se o jogador cancelou. O arquivo passa do teto do motor só no
+/// tamanho: a assinatura PNG quem confere é o editor.
+#[cfg(all(not(test), not(target_arch = "wasm32")))]
+pub fn escolher_png() -> Option<Res<Vec<u8>>> {
+    let path = rfd::FileDialog::new()
+        .set_title(tr!("Escolher imagem PNG"))
+        .add_filter("PNG", &["png"])
+        .pick_file()?;
+    Some(ler_png(&path))
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+thread_local! {
+    /// Nos testes não há diálogo: o PNG "escolhido" vem daqui (`None` =
+    /// cancelou). Por thread, como o `Ui` das jornadas.
+    pub static PNG_ESCOLHIDO: std::cell::RefCell<Option<std::path::PathBuf>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+pub fn escolher_png() -> Option<Res<Vec<u8>>> {
+    let path = PNG_ESCOLHIDO.with(|p| p.borrow().clone())?;
+    Some(ler_png(&path))
+}
+
+/// Lê o PNG do disco com o teto do editor (`MAX_IMAGEM_BYTES`), sem ler o
+/// arquivo grande demais.
+#[cfg(not(target_arch = "wasm32"))]
+fn ler_png(path: &std::path::Path) -> Res<Vec<u8>> {
+    let max = uaifoot_engine::MAX_IMAGEM_BYTES as u64;
+    let tamanho = std::fs::metadata(path).map_err(err)?.len();
+    if tamanho > max {
+        return Err(trf!("{}: imagem maior que 1 MB", path.display()));
+    }
+    std::fs::read(path).map_err(err)
+}
+
 /// Copia o save para onde o jogador escolher (diálogo nativo) sem mexer no
 /// original; diz para onde foi.
 #[cfg(not(target_arch = "wasm32"))]
@@ -1023,7 +1061,7 @@ pub fn open_pack(name: &str) -> Res<uaifoot_engine::Pack> {
 }
 
 /// Nome do arquivo de um pack instalado, pelo `pack_id`.
-fn pack_file(id: &str) -> String {
+pub(crate) fn pack_file(id: &str) -> String {
     format!("{}.uaipack", slug(id).chars().take(60).collect::<String>())
 }
 

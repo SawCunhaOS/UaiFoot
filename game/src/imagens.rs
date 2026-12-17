@@ -39,6 +39,8 @@ struct Anotado {
     tacas: BTreeSet<u32>,
     /// Frente FU2: escudos de save (pelo slot) que faltam no cache.
     saves: BTreeSet<String>,
+    /// Story 17.1: PNGs do editor de packs que faltam, com os bytes.
+    editor: BTreeMap<(String, u64), Vec<u8>>,
 }
 
 /// O cache de imagens do pack do save aberto.
@@ -55,6 +57,9 @@ pub struct Imagens {
     /// Frente FU2: o escudo de cada save da tela de título, pelo slot
     /// (`None`: o save não tem o PNG). Poucos; soltos com o resto.
     saves: BTreeMap<String, Option<Handle<Image>>>,
+    /// Story 17.1: as prévias do editor de packs, pelo caminho no pack e um
+    /// resumo dos bytes (trocar o PNG muda a chave). Soltas ao trocar de tela.
+    editor: BTreeMap<(String, u64), Option<Handle<Image>>>,
     relogio: u64,
     tela: Option<Screen>,
     anotado: Mutex<Anotado>,
@@ -73,6 +78,22 @@ impl Imagens {
                 None
             }
         }
+    }
+
+    /// Story 17.1: a prévia de um PNG do editor de packs (`caminho` no pack),
+    /// se já foi decodificada; senão a pede para depois do redesenho.
+    pub fn previa(&self, caminho: &str, png: &[u8]) -> Option<Handle<Image>> {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        png.hash(&mut h);
+        let chave = (caminho.to_owned(), h.finish());
+        if let Some(img) = self.editor.get(&chave) {
+            return img.clone();
+        }
+        if let Ok(mut a) = self.anotado.lock() {
+            a.editor.insert(chave, png.to_vec());
+        }
+        None
     }
 
     /// O escudo do clube, se ja foi lido; senao o pede para depois do
@@ -145,6 +166,7 @@ impl Imagens {
             pedidos,
             tacas,
             saves,
+            editor,
         } = self
             .anotado
             .get_mut()
@@ -160,6 +182,12 @@ impl Imagens {
         if self.tela.replace(tela) != Some(tela) {
             self.cache.retain(|_, e| e.uso == agora);
             self.tacas.clear();
+            self.editor.clear();
+        }
+        // as prévias do editor vêm dos bytes em memória, sem pack nem save
+        for (chave, png) in &editor {
+            let h = crate::decode_png(png).map(|i| images.add(i));
+            self.editor.insert(chave.clone(), h);
         }
         // os escudos dos saves vêm de arquivos próprios, sem o pack
         for slot in &saves {
@@ -170,7 +198,7 @@ impl Imagens {
         }
         let cabe = self.abrir_espaco(pedidos.len(), agora);
         let Some(fonte) = &self.fonte else {
-            return !saves.is_empty();
+            return !saves.is_empty() || !editor.is_empty();
         };
         let mut decode = |b: &[u8]| crate::decode_png(b).map(|i| images.add(i));
         // o que nao coube fica com o escudo pelas cores: le-lo soltaria outro
@@ -189,7 +217,7 @@ impl Imagens {
             self.tacas
                 .insert(comp, png.as_deref().and_then(&mut decode));
         }
-        cabe > 0 || !tacas.is_empty() || !saves.is_empty()
+        cabe > 0 || !tacas.is_empty() || !saves.is_empty() || !editor.is_empty()
     }
 
     /// Abre espaco para `novos` clubes sem passar do [`LIMITE`]: solta os de
