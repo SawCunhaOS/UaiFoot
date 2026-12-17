@@ -16,6 +16,7 @@ impl Game {
             auto: false,
             live: LiveState::new(1),
             toast: None,
+            sfx: Vec::new(),
             quit: false,
             has_save: career::has_save(),
             wizard: Wizard::new(),
@@ -118,6 +119,7 @@ impl Game {
 
     /// Erro nao some sozinho: fica ate a proxima acao do jogador.
     pub(crate) fn fail(&mut self, e: String) {
+        self.som(audio::Sfx::Erro);
         self.toast_action = None;
         self.auto = false;
         self.advancing = None;
@@ -413,7 +415,14 @@ impl Game {
         true
     }
 
+    /// Pede o som `s` (fase 6): toca no fim do quadro, no volume das
+    /// Configuracoes ([`audio::tocar_fila`]).
+    pub(crate) fn som(&mut self, s: audio::Sfx) {
+        self.sfx.push(s);
+    }
+
     pub(crate) fn ok(&mut self, msg: impl Into<String>) {
+        self.som(audio::Sfx::Toast);
         self.toast_action = None;
         self.toast = Some((msg.into(), TOAST_SECS));
         self.dirty = true;
@@ -494,7 +503,10 @@ impl Game {
             // sem dia no resumo nao ha o que mostrar: o modal parado com
             // "Simulando o dia…" pareceria travado; o aviso fica no Inicio
             Some(a) if a.system || a.days.is_empty() => self.advancing = None,
-            Some(a) => a.stopped = true,
+            Some(a) => {
+                a.stopped = true;
+                self.som(audio::Sfx::Avanco);
+            }
             None => {}
         }
     }
@@ -510,6 +522,9 @@ impl Game {
             .collect();
         if novos.is_empty() {
             return;
+        }
+        if novos.iter().any(|v| v.user_champion) {
+            self.som(audio::Sfx::Conquista);
         }
         self.trophies.extend(novos);
         self.auto = false;
@@ -556,9 +571,15 @@ impl Game {
         if c.today() != day
             && let Some(a) = &mut self.advancing
         {
-            a.days.push(screens::day_log(c, day));
+            let log = screens::day_log(c, day);
+            let caixa = [tr!("Caixa"), tr!("Proposta")];
+            let mensagem = log.lines.iter().any(|(t, _)| caixa.contains(t));
+            a.days.push(log);
             if a.days.len() > ADV_DAYS {
                 a.days.remove(0);
+            }
+            if mensagem {
+                self.som(audio::Sfx::Mensagem);
             }
         }
         // o dia fechou; o aviso para o automatico e fica ate a proxima acao
@@ -652,7 +673,23 @@ impl Game {
                 | Action::ImportSaves
         )
         .then(|| a.clone());
+        // fase 6: toda acao soa; a que nao pediu som proprio (erro, aviso,
+        // apito) ganha o clique, o cancelar ou o confirmar do dialogo aberto
+        let sons_antes = self.sfx.len();
+        let som = match &a {
+            Action::Noop => None,
+            Action::Back | Action::Confirmar(None) | Action::CancelarAbrir => {
+                Some(audio::Sfx::Cancelar)
+            }
+            _ if self.confirmar.is_some() => Some(audio::Sfx::Confirmar),
+            _ => Some(audio::Sfx::Clique),
+        };
         self.act(a);
+        if let Some(s) = som
+            && self.sfx.len() == sons_antes
+        {
+            self.som(s);
+        }
         if let Some(r) = retry
             && self.toast.as_ref().is_some_and(|t| t.1.is_infinite())
         {
@@ -906,15 +943,23 @@ impl Game {
             Action::Ed(e) => self.editor_act(e),
             Action::Up(u) => self.up_act(u),
             Action::Prefs(p) => {
-                // o apito de amostra confirma o volume novo
-                if p.volume != self.prefs.volume {
-                    audio::tocar(audio::Sfx::Apito, p.volume);
-                }
+                // a amostra confirma o volume novo, no lugar do som do aviso
+                let amostra = if p.volume != self.prefs.volume {
+                    Some(audio::Sfx::Apito)
+                } else if p.ui_volume != self.prefs.ui_volume {
+                    Some(audio::Sfx::Clique)
+                } else {
+                    None
+                };
                 self.prefs = p;
                 ui::set_light(p.light);
                 ui::set_font_pct(p.font_pct);
                 i18n::set_lang(p.lang);
                 self.done(p.save(), tr!("Preferência salva."));
+                if let Some(s) = amostra {
+                    self.sfx.retain(|&x| x != audio::Sfx::Toast);
+                    self.som(s);
+                }
             }
             Action::Compare(id) => {
                 // tela 80: até 3; o quarto tira o mais antigo

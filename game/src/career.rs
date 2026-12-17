@@ -309,9 +309,10 @@ pub struct Prefs {
     pub system_theme: bool,
     pub font_pct: u32,
     pub reduce_motion: bool,
-    /// Som da partida (apito, gol e cartao), `0..=100`.
+    /// Som da partida (apito, gol, cartao, troca e lesao), `0..=100`.
     pub volume: u32,
-    /// Sons da interface, `0..=100` (os sons ainda nao existem: fase 6 da 5.2).
+    /// Sons da interface (clique, avisos, mensagens; [`crate::audio::Sfx`]),
+    /// `0..=100`.
     pub ui_volume: u32,
     pub lang: crate::i18n::Lang,
     pub ritmo: Ritmo,

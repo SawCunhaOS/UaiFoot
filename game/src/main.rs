@@ -13,6 +13,8 @@
 mod i18n;
 mod acoes;
 mod ao_vivo;
+#[cfg(test)]
+mod assets_testes;
 mod audio;
 mod career;
 #[cfg(test)]
@@ -756,6 +758,9 @@ pub struct Game {
     pub auto: bool,
     pub live: LiveState,
     pub toast: Option<(String, f32)>,
+    /// Fase 6: os sons pedidos neste quadro ([`Game::som`]), tocados e
+    /// esvaziados por [`audio::tocar_fila`].
+    pub sfx: Vec<audio::Sfx>,
     /// A acao do toast (D4): "Desfazer" depois de um sucesso que tem volta,
     /// "Tentar de novo" depois de um erro de disco, "Recarregar" na versao
     /// nova do site. Some com o toast.
@@ -966,6 +971,9 @@ fn main() {
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: "UaiFoot".into(),
+                        // app_id no Wayland e WM_CLASS no X11: o mesmo nome do
+                        // `uaifoot.desktop` do .deb, que da o icone da janela
+                        name: Some("uaifoot".into()),
                         resolution: window_size(),
                         canvas: Some("#uaifoot".into()),
                         fit_canvas_to_parent: true,
@@ -1007,7 +1015,7 @@ fn main() {
         .add_plugins(relatorio::plugin)
         .add_plugins(playtest::plugin)
         .add_plugins(host_plugin)
-        .add_systems(Startup, setup)
+        .add_systems(Startup, (setup, audio::carregar))
         .add_systems(Update, follow_system_theme)
         .add_observer(on_click)
         .add_systems(
@@ -1036,7 +1044,62 @@ fn main() {
             )
                 .chain(),
         )
+        // no fim do Update: os sons pedidos em qualquer sistema do quadro
+        // saem no PostUpdate do mesmo quadro (o `bevy_audio` toca ali)
+        .add_systems(Update, audio::tocar_fila.after(quit))
+        .add_systems(Update, icone_da_janela)
         .run();
+}
+
+/// Fase 6: o icone do jogo na janela do desktop (barra de tarefas no Windows
+/// e no X11; no Wayland quem manda e o `.desktop` pelo `name` da janela).
+/// O PNG vai embutido, decodificado uma vez; tenta a cada quadro ate a
+/// janela existir.
+#[cfg(not(target_arch = "wasm32"))]
+fn icone_da_janela(
+    mut feito: Local<bool>,
+    janela: Query<Entity, With<bevy::window::PrimaryWindow>>,
+) {
+    if *feito {
+        return;
+    }
+    let Ok(e) = janela.single() else { return };
+    *feito = true;
+    let Some(icone) =
+        icone_rgba().and_then(|(rgba, w, h)| winit::window::Icon::from_rgba(rgba, w, h).ok())
+    else {
+        return;
+    };
+    bevy::winit::WINIT_WINDOWS.with_borrow(|ww| {
+        if let Some(w) = ww.get_window(e) {
+            w.set_window_icon(Some(icone));
+        } else {
+            // a janela do winit ainda nao nasceu: tenta no proximo quadro
+            *feito = false;
+        }
+    });
+}
+
+#[cfg(target_arch = "wasm32")]
+fn icone_da_janela() {}
+
+/// O icone de 256 px em RGBA8, largura e altura (`None` se o PNG embutido
+/// nao decodificar: a janela fica com o icone padrao).
+#[cfg(not(target_arch = "wasm32"))]
+fn icone_rgba() -> Option<(Vec<u8>, u32, u32)> {
+    use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
+    let img = Image::from_buffer(
+        include_bytes!("../assets/icone/uaifoot.png"),
+        ImageType::Extension("png"),
+        CompressedImageFormats::NONE,
+        true,
+        ImageSampler::Default,
+        bevy::asset::RenderAssetUsages::MAIN_WORLD,
+    )
+    .ok()?;
+    // PNG RGBA de 8 bits: os bytes ja estao no formato que o winit pede
+    let (w, h) = (img.width(), img.height());
+    Some((img.data?, w, h))
 }
 
 /// `UAIFOOT_SIZE=1920x1080` abre a janela nesse tamanho (para testar formatos).

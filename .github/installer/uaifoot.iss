@@ -16,7 +16,9 @@ AppPublisher=SawCunhaOS
 AppPublisherURL=https://github.com/SawCunhaOS/UaiFoot
 DefaultDirName={autopf}\UaiFoot
 DefaultGroupName=UaiFoot
-UninstallDisplayIcon={app}\uaifoot.exe
+; o icone do jogo (fase 6): no instalador, nos atalhos e na lista de programas
+SetupIconFile=uaifoot.ico
+UninstallDisplayIcon={app}\uaifoot.ico
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 ; instala só para o usuário, sem UAC; o usuário pode escolher instalar para todos
@@ -37,12 +39,13 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#SourceDir}\uaifoot.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; o importador do Brasfoot, que o jogo procura ao lado do executável
 Source: "{#SourceDir}\data-builder.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "uaifoot.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\assets\*"; DestDir: "{app}\assets"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\UaiFoot"; Filename: "{app}\uaifoot.exe"
+Name: "{group}\UaiFoot"; Filename: "{app}\uaifoot.exe"; IconFilename: "{app}\uaifoot.ico"
 Name: "{group}\{cm:UninstallProgram,UaiFoot}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\UaiFoot"; Filename: "{app}\uaifoot.exe"; Tasks: desktopicon
+Name: "{autodesktop}\UaiFoot"; Filename: "{app}\uaifoot.exe"; IconFilename: "{app}\uaifoot.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\uaifoot.exe"; Description: "{cm:LaunchProgram,UaiFoot}"; Flags: nowait postinstall skipifsilent

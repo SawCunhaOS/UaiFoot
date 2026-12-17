@@ -47,7 +47,7 @@ pub fn follow_ball(g: &mut Game) {
     }
     // FR-55: apito no inicio de cada tempo, no intervalo e no fim
     {
-        use crate::audio::{Sfx, tocar};
+        use crate::audio::Sfx;
         use uaifoot_engine::dto::MatchPhaseDto as F;
         let fase = m.user_match.phase;
         if g.live.phase != Some(fase) {
@@ -61,7 +61,7 @@ pub fn follow_ball(g: &mut Game) {
                 F::Penalties | F::NotPlayed => None,
             };
             if let Some(s) = som {
-                tocar(s, g.prefs.volume);
+                g.som(s);
             }
         }
     }
@@ -85,11 +85,12 @@ pub fn follow_ball(g: &mut Game) {
                 } else {
                     crate::audio::Sfx::GolAdversario
                 };
-                crate::audio::tocar(som, g.prefs.volume);
+                g.som(som);
             }
-            "cartaoAmarelo" | "cartaoVermelho" => {
-                crate::audio::tocar(crate::audio::Sfx::Cartao, g.prefs.volume);
-            }
+            "cartaoAmarelo" => g.som(crate::audio::Sfx::Cartao),
+            "cartaoVermelho" => g.som(crate::audio::Sfx::CartaoVermelho),
+            "substituicaoFeita" => g.som(crate::audio::Sfx::Substituicao),
+            "jogadorLesionado" => g.som(crate::audio::Sfx::Lesao),
             _ => {}
         }
         if e.kind == "golMarcado" || e.kind == "golContraMarcado" {

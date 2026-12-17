@@ -2,6 +2,28 @@
 // aceita script inline.
 import init from "./uaifoot.js";
 
+// Fase 6: o `bevy_audio` cria o AudioContext ao abrir, antes de qualquer
+// gesto, e o navegador o deixa suspenso. Guarda cada contexto criado e os
+// retoma no primeiro clique ou tecla (o mesmo remendo dos exemplos web do Bevy).
+const contextos = [];
+for (const nome of ["AudioContext", "webkitAudioContext"]) {
+  const Original = window[nome];
+  if (!Original) continue;
+  window[nome] = new Proxy(Original, {
+    construct(alvo, args) {
+      const ctx = new alvo(...args);
+      contextos.push(ctx);
+      return ctx;
+    },
+  });
+}
+const retomar = () => {
+  for (const ctx of contextos) if (ctx.state !== "running") ctx.resume();
+};
+for (const ev of ["pointerdown", "keydown", "touchend"]) {
+  document.addEventListener(ev, retomar, { capture: true });
+}
+
 const aviso = document.getElementById("carregando");
 // o winit sai do `run_app` por uma excecao de controle de fluxo: nao e erro
 init().then(() => aviso.remove(), (e) => {
