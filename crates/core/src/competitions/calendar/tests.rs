@@ -816,3 +816,56 @@ fn faixas_disjuntas_da_mesma_origem_dividem_a_data() -> TestResult {
     );
     Ok(())
 }
+
+/// Frente SE (choque de 18/11/2029 na junção com a LB): o estrangeiro
+/// sorteado na continental pode chegar ao que se classifica por ela (o Super
+/// Mundial pela final da Libertadores); a liga própria dele não usa essas
+/// datas.
+#[test]
+fn liga_propria_evita_as_datas_do_que_vem_da_continental() -> TestResult {
+    let (calendario, _) = temporada();
+    let mut lib = competicao(
+        "libertadores",
+        Vec::new(),
+        Turnos::Unico,
+        janela(dia(1, 1), dia(12, 20), PreferredWeekday::Any),
+    );
+    lib.window = None;
+    lib.fases = vec![liga(
+        EntrySource::ForeignDraw {
+            confederacao: uaifoot_rules::Confederation::Conmebol,
+            from_rank: 1,
+            count: 2,
+        },
+        Turnos::Unico,
+        vec![dia(11, 1)],
+    )];
+    let mut mundial = competicao(
+        "super-mundial",
+        Vec::new(),
+        Turnos::Unico,
+        janela(dia(1, 1), dia(12, 20), PreferredWeekday::Any),
+    );
+    mundial.window = None;
+    let mut final_ = final_de("libertadores", 0);
+    if let StageDef::Final(e) = &mut final_ {
+        e.datas = vec![dia(11, 18)];
+    }
+    mundial.fases = vec![final_];
+    // uma rodada com a janela abrindo no dia do Mundial: sem a regra, o 18
+    let liga_ext = competicao(
+        "liga-ext-conmebol-x",
+        clubes(100, 102),
+        Turnos::Unico,
+        janela(dia(11, 18), dia(11, 19), PreferredWeekday::Any),
+    );
+    let defs = vec![lib, mundial, liga_ext];
+    let mut calendario = calendario;
+    calendario.competicoes = defs.iter().map(|d| d.id.clone()).collect();
+    let agenda = montar(&calendario, &defs, 2027)?;
+    assert_eq!(
+        datas(&agenda, "liga-ext-conmebol-x")?,
+        [Date::new(2027, 11, 19)?]
+    );
+    Ok(())
+}

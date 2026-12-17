@@ -255,6 +255,22 @@ pub fn agendar<'a>(
                 d(j.start).is_some_and(|d| d <= data) && d(j.end).is_some_and(|d| data <= d)
             })
     };
+    // frente SE (choque de 18/11/2029 na junção com a LB): o estrangeiro
+    // sorteado numa continental pode seguir dela para quem se classifica por
+    // ela (o Super Mundial pela final da Libertadores, a Recopa); a ordem
+    // traz cada origem antes de quem depende dela
+    let mut com_estrangeiro: BTreeSet<&str> = BTreeSet::new();
+    for &(_, def, stage) in &ordem {
+        let alcanca = def.continental()
+            || stage.entrada().fontes().iter().any(|f| {
+                origens(&vigentes, f)
+                    .iter()
+                    .any(|(id, _)| com_estrangeiro.contains(id))
+            });
+        if alcanca {
+            com_estrangeiro.insert(def.id.as_str());
+        }
+    }
     let mut datas: BTreeMap<No, Vec<Date>> = BTreeMap::new();
     for &(no, def, stage) in &ordem {
         if stage.datas().is_empty() {
@@ -306,11 +322,12 @@ pub fn agendar<'a>(
             i.add_days(i32::try_from(dias).ok()?).ok()
         });
         // frente SB: o estrangeiro pode estar em qualquer continental (o
-        // sorteio e do dia): a liga propria nao usa nenhuma data delas
+        // sorteio e do dia) e no que vem delas: a liga propria nao usa
+        // nenhuma data dessas
         let continentais: BTreeSet<Date> = if eh_liga_propria(def) {
             datas
                 .iter()
-                .filter(|((id, _), _)| vigentes.get(id).is_some_and(|d| d.continental()))
+                .filter(|((id, _), _)| com_estrangeiro.contains(id))
                 .flat_map(|(_, d)| d.iter().copied())
                 .collect()
         } else {
