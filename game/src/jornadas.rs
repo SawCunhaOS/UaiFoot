@@ -1775,3 +1775,56 @@ fn tatica_segue_o_prototipo() {
     click!(ui, Action::TacticTab(2));
     assert!(ui.shows("Escalar melhores"));
 }
+
+/// Item 20 (telas 06, 52 e 62): o Elenco com uma linha por jogador. Os
+/// números do topo, as colunas, a linha que abre a ficha, o filtro de setor
+/// e o "+" que marca para comparar; no compacto, menos colunas.
+#[test]
+fn elenco_segue_o_prototipo() {
+    let mut ui = Ui::com_mercado(27, "Elenco");
+    click!(ui, Action::Go(Screen::Squad));
+    for t in [
+        "FORÇA MÉDIA",
+        "FOLHA",
+        "CONDIÇÃO",
+        "CONTRATOS",
+        "SALÁRIO",
+        "CONTRATO",
+        "SITUAÇÃO",
+        "Comparar (0)",
+    ] {
+        assert!(ui.shows(t), "sem {t}");
+    }
+    let squad = ui.career().squad().expect("elenco");
+    let gol = squad
+        .professionals
+        .iter()
+        .find(|p| p.pos == "GOL")
+        .expect("goleiro")
+        .clone();
+    let linha = squad
+        .professionals
+        .iter()
+        .find(|p| p.pos != "GOL")
+        .expect("linha")
+        .clone();
+    click!(ui, Action::Compare(x) if *x == linha.id);
+    assert!(ui.shows("Comparar (1)"));
+    click!(ui, Action::SquadFilter(1));
+    let abre = |ui: &mut Ui, id: u32| {
+        ui.actions()
+            .iter()
+            .any(|a| matches!(a, Action::OpenPlayer(x) if *x == id))
+    };
+    assert!(abre(&mut ui, gol.id), "o goleiro sumiu no filtro GOL");
+    assert!(
+        !abre(&mut ui, linha.id),
+        "o filtro GOL mostra jogador de linha"
+    );
+    click!(ui, Action::OpenPlayer(x) if *x == gol.id);
+    assert_eq!(ui.g.drawer, Some(gol.id));
+    ui.g.compact = true;
+    ui.g.dirty = true;
+    click!(ui, Action::SquadFilter(0));
+    assert!(!ui.shows("SALÁRIO"), "o compacto não tem salário");
+}

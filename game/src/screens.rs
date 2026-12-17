@@ -9,7 +9,6 @@ use uaifoot_engine::dto::{
     LiveSideDto, MatchEventDto, MatchLiveDto, PlayStyleDto, PostureDto, RoleDto, SquadStatusDto,
     StanceDto, TacticChangeDto, TacticsStarterDto,
 };
-use uaifoot_engine::views::career::PlayerSectorDto;
 use uaifoot_engine::views::inbox::{InboxItemDto, InboxKindDto};
 use uaifoot_engine::{
     EventKind, EventPriority, Licenca, NivelPassado, PlayStyle, Position, Posture, Prelecao,
@@ -26,6 +25,7 @@ mod browse;
 mod caixa;
 mod confirmar;
 mod editor;
+mod elenco;
 mod gestao;
 mod inicio;
 mod lineup;
@@ -109,7 +109,7 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         Screen::Hub => shell(p, g, f, inicio::hub),
         Screen::Inbox => shell(p, g, f, caixa::inbox),
         Screen::Calendar => shell(p, g, f, calendar),
-        Screen::Squad => shell(p, g, f, squad),
+        Screen::Squad => shell(p, g, f, elenco::squad),
         Screen::Tactics => shell(p, g, f, tatica::tactics),
         Screen::Table => shell(p, g, f, table),
         Screen::Career => shell(p, g, f, career),
@@ -4382,203 +4382,6 @@ fn compare_overlay(p: P, g: &Game, f: &Fonts, a: u32, b: u32) {
                 }
             }
         });
-    });
-}
-
-fn squad(p: P, g: &Game, f: &Fonts) {
-    let Some(c) = &g.career else { return };
-    let Some(v) = c.squad().shown() else {
-        return crate::erros::view_falhou(p, f);
-    };
-    let list = if g.squad_youth {
-        &v.youth
-    } else {
-        &v.professionals
-    };
-    p.spawn(spaced(10)).with_children(|p| {
-        p.spawn(col(2)).with_children(|p| {
-            let club = c.home().club.map(|c| c.name).unwrap_or_default();
-            title_mono(p, f, trf!("Elenco — {}", club));
-            let n = (v.professionals.len(), v.youth.len());
-            label(p, f, trf!("{} profissionais · {} na base sub-21", n.0, n.1));
-        });
-        let go = Action::Go(Screen::Tactics);
-        button(p, f, Kind::Secondary, tr!("Ir para Tática"), go, None);
-    });
-    // D5: os dois filtros do elenco sao segmentados
-    p.spawn(row(10)).with_children(|p| {
-        let pro = trf!("Profissionais {}", v.professionals.len());
-        let base = trf!("Sub-21 {}", v.youth.len());
-        ui::segmented(
-            p,
-            f,
-            &[
-                (&pro, Action::SquadYouth(false), !g.squad_youth),
-                (&base, Action::SquadYouth(true), g.squad_youth),
-            ],
-        );
-        let names = [tr!("Todas"), tr!("GOL"), tr!("DEF"), tr!("MEI"), tr!("ATA")];
-        let items: Vec<_> = (0u8..)
-            .zip(names)
-            .map(|(i, n)| (n, Action::SquadFilter(i), g.squad_filter == i))
-            .collect();
-        ui::segmented(p, f, &items);
-    });
-    p.spawn(row(10)).with_children(|p| {
-        filter_box(p, g, f, tr!("Filtrar por nome ou posição"));
-        label(p, f, tr!("Clique no título de uma coluna para ordenar."));
-    });
-    let sector_ok = |s: &PlayerSectorDto| match g.squad_filter {
-        1 => matches!(s, PlayerSectorDto::Goleiro),
-        2 => matches!(s, PlayerSectorDto::Defesa),
-        3 => matches!(s, PlayerSectorDto::Meio),
-        4 => matches!(s, PlayerSectorDto::Ataque),
-        _ => true,
-    };
-    let node = Node {
-        padding: UiRect::all(px(8)),
-        row_gap: px(2),
-        ..card_node()
-    };
-    let mut rows: Vec<_> = list
-        .iter()
-        .filter(|pl| sector_ok(&pl.sector) && passes(g, &[&pl.name, &pl.pos]))
-        .collect();
-    sort_rows(g, &mut rows, |pl, col| match col {
-        0 => num(pl.shirt_number.unwrap_or(0)),
-        1 => text(&pl.pos),
-        2 => text(&pl.name),
-        3 => num(pl.age),
-        4 => num(pl.overall),
-        5 => num(pl.condition),
-        6 => num(pl.morale),
-        7 => num(pl.salary.map_or(0, |s| s.0)),
-        _ => text(pl.contract_end.as_deref().unwrap_or("")),
-    });
-    sized_card(p, node).with_children(|p| {
-        let head = Node {
-            padding: UiRect::axes(px(10), px(6)),
-            ..row(10)
-        };
-        sort_head(
-            p,
-            g,
-            f,
-            head,
-            &[
-                ("Nº", 34.0, true),
-                (tr!("POS"), 52.0, true),
-                (tr!("JOGADOR"), 0.0, true),
-                (tr!("IDADE"), 52.0, true),
-                (tr!("FORÇA"), 58.0, true),
-                (tr!("CONDIÇÃO"), 120.0, true),
-                (tr!("MORAL"), 60.0, true),
-                (tr!("SALÁRIO"), 96.0, true),
-                (tr!("CONTRATO"), 70.0, true),
-                (tr!("SITUAÇÃO"), 110.0, false),
-                (tr!("COMPARAR"), 86.0, false),
-                (tr!("MERCADO"), 130.0, false),
-            ],
-        );
-        if rows.is_empty() {
-            label(p, f, tr!("Ninguém com esse filtro."));
-        }
-        for pl in rows {
-            p.spawn((
-                Node {
-                    padding: UiRect::axes(px(10), px(6)),
-                    border: UiRect::top(px(1)),
-                    // celular: cartao, o nome na primeira linha
-                    flex_wrap: FlexWrap::Wrap,
-                    row_gap: px(6),
-                    ..row(10)
-                },
-                BorderColor::all(ui::BORDER().with_alpha(0.6)),
-            ))
-            .with_children(|p| {
-                let num = pl.shirt_number.map(|n| n.to_string()).unwrap_or_default();
-                p.spawn(cell(34.0))
-                    .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED(), num));
-                p.spawn(cell(52.0))
-                    .with_children(|p| pill(p, f, crate::i18n::td(&pl.pos), ui::MUTED()));
-                p.spawn(Node {
-                    flex_grow: 1.0,
-                    width: if g.phone {
-                        Val::Percent(100.0)
-                    } else {
-                        Val::Auto
-                    },
-                    ..row(8)
-                })
-                .with_children(|p| {
-                    player_link(p, f, pl.id, &pl.name);
-                    if pl.is_captain {
-                        pill(p, f, "C", ui::WARN());
-                    }
-                    if let Some(t) = pl.traits.first() {
-                        label(p, f, format!("· {}", trait_name(t)));
-                    }
-                });
-                p.spawn(cell(52.0))
-                    .with_children(|p| txt(p, &f.mono, 13.0, ui::TEXT(), pl.age.to_string()));
-                p.spawn(cell(58.0))
-                    .with_children(|p| badge(p, f, pl.overall));
-                p.spawn(Node {
-                    width: px(120),
-                    ..row(8)
-                })
-                .with_children(|p| {
-                    p.spawn(cell(64.0)).with_children(|p| {
-                        ui::meter(p, pl.condition, condition_tone(pl.condition))
-                    });
-                    txt(p, &f.mono, 12.0, ui::MUTED(), format!("{}%", pl.condition));
-                });
-                p.spawn(cell(60.0)).with_children(|p| {
-                    txt(p, &f.mono, 13.0, tone(pl.morale), format!("{}%", pl.morale));
-                });
-                let salario = pl.salary.map(|s| ui::money(s.0)).unwrap_or_default();
-                p.spawn(cell(96.0))
-                    .with_children(|p| txt(p, &f.mono, 12.0, ui::TEXT(), salario));
-                // o fim do contrato vale a partir de 1º/jan: o último ano é o anterior
-                let ate = pl
-                    .contract_end
-                    .as_deref()
-                    .and_then(|d| d.get(..4)?.parse::<i32>().ok())
-                    .map(|a| trf!("até {}", a - 1))
-                    .unwrap_or_default();
-                p.spawn(cell(70.0))
-                    .with_children(|p| txt(p, &f.mono, 12.0, ui::MUTED(), ate));
-                p.spawn(cell(110.0))
-                    .with_children(|p| status_pill(p, f, &pl.status_tag));
-                p.spawn(cell(86.0)).with_children(|p| {
-                    let on = g.compare.contains(&pl.id);
-                    let (k, t) = if on {
-                        (Kind::ChipOn, "×")
-                    } else {
-                        (Kind::Chip, "+")
-                    };
-                    button(p, f, k, t, Action::Compare(pl.id), None);
-                });
-                p.spawn(Node {
-                    width: px(130),
-                    ..row(6)
-                })
-                .with_children(|p| {
-                    mercado::renovar_chip(p, c, f, pl.id);
-                    let on = g.expanded == Some(pl.id);
-                    let k = if on { Kind::ChipOn } else { Kind::Chip };
-                    button(p, f, k, "⋯", Action::Expand(pl.id), None);
-                });
-                // o menu de ações de mercado abre embaixo da linha
-                if g.expanded == Some(pl.id) {
-                    p.spawn(Node {
-                        width: Val::Percent(100.0),
-                        ..default()
-                    })
-                    .with_children(|p| mercado::acoes(p, c, f, pl.id, true));
-                }
-            });
-        }
     });
 }
 
