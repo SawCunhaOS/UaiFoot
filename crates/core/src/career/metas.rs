@@ -21,8 +21,8 @@ const FOLHA_EM_RISCO_BPS: i64 = 9_500;
 pub enum AlvoMeta {
     /// Competicao de pontos corridos: terminar ate esta colocacao (`1`-based).
     Posicao(u8),
-    /// Competicao com mata-mata ou grupos: passar de tantas fases ou
-    /// confrontos (`0` = so participar).
+    /// Competicao com mata-mata ou varias fases: passar de tantas fases ou
+    /// confrontos (sempre `>= 1`; sem fase a passar nao ha meta).
     Avancos(u8),
 }
 
@@ -192,12 +192,15 @@ fn clube_do_usuario(world: &World) -> Option<ClubId> {
     crate::indices::clube_do_usuario(world)
 }
 
-/// Competicao so de pontos corridos (uma fase de liga, sem grupos).
-fn de_pontos(world: &World, competicao: CompetitionId) -> bool {
-    world
-        .competicoes
-        .get(competicao)
-        .is_ok_and(|c| matches!(c.def.fases.as_slice(), [StageDef::League(_)]))
+/// Competicao de fase unica de pontos: `Some(1)` numa liga, `Some(grupos)`
+/// numa fase de grupos sozinha. Nela nao ha fase a passar, entao a meta e de
+/// colocacao (frente PQ: o "passar 0 fase(s)" do pack do Brasfoot).
+fn de_pontos(world: &World, competicao: CompetitionId) -> Option<u16> {
+    match world.competicoes.get(competicao).ok()?.def.fases.as_slice() {
+        [StageDef::League(_)] => Some(1),
+        [StageDef::Groups(g)] => Some(g.grupos.max(1)),
+        _ => None,
+    }
 }
 
 /// A divisao da competicao (estadual pela regra), `None` se nao for liga
@@ -245,7 +248,7 @@ fn meta_nova(
     principal: bool,
 ) -> Option<AlvoMeta> {
     let primeira = primeira_fase(world, clube, competicao)?;
-    Some(alvo(world, clube, competicao, principal, primeira))
+    alvo(world, clube, competicao, principal, primeira)
 }
 
 /// Os clubes da primeira fase aberta de `competicao` em que `clube` entrou.
@@ -267,29 +270,32 @@ fn primeira_fase(world: &World, clube: ClubId, competicao: CompetitionId) -> Opt
     Some(primeira)
 }
 
-/// O alvo de [`meta_nova`] contra os clubes da `primeira` fase.
+/// O alvo de [`meta_nova`] contra os clubes da `primeira` fase; `None` quando
+/// a previsao e cair na primeira fase (passar 0 fases seria meta cumprida no
+/// primeiro dia).
 fn alvo(
     world: &World,
     clube: ClubId,
     competicao: CompetitionId,
     principal: bool,
     primeira: &[ClubId],
-) -> AlvoMeta {
+) -> Option<AlvoMeta> {
     let forca = |k| super::confidence::forca_do_clube(world, k);
     let propria = forca(clube);
     let ranking = 1 + primeira.iter().filter(|&&k| forca(k) > propria).count();
     let n = primeira.len().max(1);
-    if de_pontos(world, competicao) {
+    if let Some(grupos) = de_pontos(world, competicao) {
         let posicao = match divisao(world, competicao).filter(|_| principal) {
             Some(d) => meta_de_posicao(world, clube, d),
-            None => u8::try_from(ranking).unwrap_or(u8::MAX),
+            // nos grupos, a colocacao prevista dentro do grupo
+            None => u8::try_from(ranking.div_ceil(usize::from(grupos))).unwrap_or(u8::MAX),
         };
-        return AlvoMeta::Posicao(posicao);
+        return Some(AlvoMeta::Posicao(posicao));
     }
     // ponytail: sem teto pelo numero de fases do formato; limitar pela
     // estrutura da competicao se uma meta sair impossivel
     let avancos = (n / ranking).max(1).ilog2();
-    AlvoMeta::Avancos(u8::try_from(avancos).unwrap_or(u8::MAX))
+    (avancos > 0).then(|| AlvoMeta::Avancos(u8::try_from(avancos).unwrap_or(u8::MAX)))
 }
 
 /// Tela 78: as metas que a diretoria de `clube` pede hoje, uma por
@@ -336,7 +342,7 @@ pub fn metas_do_clube(world: &World, clube: ClubId) -> Vec<MetaCompeticao> {
         .filter_map(|&c| {
             let p = Some(c) == principal;
             let alvo = match listadas.get(&c) {
-                Some(clubes) => alvo(world, clube, c, p, clubes),
+                Some(clubes) => alvo(world, clube, c, p, clubes)?,
                 None => meta_nova(world, clube, c, p)?,
             };
             Some(MetaCompeticao {

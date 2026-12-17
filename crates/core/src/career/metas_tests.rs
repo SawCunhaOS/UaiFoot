@@ -125,3 +125,30 @@ fn metas_gravadas_nao_mudam_e_competicao_nova_entra() -> TestResult {
     assert!(matches!(s[1].meta, Meta::Folha { .. }));
     Ok(())
 }
+
+/// Frente PQ: o mais fraco de uma copa de 4 deve cair na 1ª fase; "passar 0
+/// fase(s)" seria meta cumprida no 1º dia, entao a copa fica sem meta.
+#[test]
+fn copa_sem_fase_a_passar_nao_vira_meta() -> TestResult {
+    let mut w = mundo()?;
+    w.chaves.insert(
+        FaseId {
+            competicao: COPA,
+            fase: 0,
+        },
+        Chave {
+            temporada: w.season,
+            clubes: vec![ClubId(0), ClubId(1), ClubId(2), ClubId(3)],
+            rodadas: Vec::new(),
+        },
+    );
+    // sem elenco, o clube do usuario e o mais fraco da chave
+    w.clubes.get_mut(ClubId(0))?.profissionais.clear();
+    assert_eq!(metas_do_clube(&w, ClubId(0)), Vec::new());
+    for c in comandos_metas(&w) {
+        crate::apply(&mut w, c)?;
+    }
+    let gravadas = w.patrimonio.carreira.metas.as_ref().map(|m| m.metas.len());
+    assert_eq!(gravadas.unwrap_or(0), 0);
+    Ok(())
+}

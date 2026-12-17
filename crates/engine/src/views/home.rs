@@ -1107,6 +1107,11 @@ mod tests {
             fase: 0,
         };
         let clubes: Vec<ClubId> = w.clubes.iter().map(|(k, _)| k).take(4).collect();
+        // o clube 0 favorito da chave: sem previsao de passar fase nao ha meta
+        let rivais: Vec<ClubId> = clubes.iter().copied().filter(|&k| k != ClubId(0)).collect();
+        for k in rivais {
+            w.clubes.get_mut(k)?.profissionais.clear();
+        }
         w.chaves.insert(
             fase,
             Chave {
