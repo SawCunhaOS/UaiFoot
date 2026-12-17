@@ -2222,7 +2222,11 @@ fn wheel(
         Res<UiScale>,
         Res<bevy::picking::hover::HoverMap>,
     ),
-    (parents, modals): (Query<&ChildOf>, Query<(), With<screens::Modal>>),
+    (parents, modals, side): (
+        Query<&ChildOf>,
+        Query<(), With<screens::Modal>>,
+        Query<(), With<screens::SideScroll>>,
+    ),
     mut drag: ResMut<TouchDrag>,
     mut game: ResMut<Game>,
     mut q: Query<(&mut ScrollPosition, &ComputedNode), With<screens::Scrollable>>,
@@ -2255,7 +2259,7 @@ fn wheel(
     };
     let max = (node.content_size().y - node.size().y).max(0.0) * node.inverse_scale_factor();
     pos.y = (pos.y - dy).clamp(0.0, max);
-    if !in_modal(target, &parents, &modals) {
+    if !in_modal(target, &parents, &modals) && !side.contains(target) {
         game.scroll = pos.y;
     }
 }

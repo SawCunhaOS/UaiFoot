@@ -84,6 +84,11 @@ pub struct Modal;
 #[derive(Component)]
 pub struct Scrollable;
 
+/// Uma area [`Scrollable`] que nao guarda a posicao em `Game::scroll` (a
+/// lista da barra lateral): so a area da tela volta onde estava.
+#[derive(Component)]
+pub struct SideScroll;
+
 pub fn build(p: P, g: &Game, f: &Fonts) {
     match g.screen {
         Screen::Title => title(p, g, f),
@@ -875,7 +880,8 @@ fn nav(p: P, g: &Game, f: &Fonts, it: &NavItem) {
     };
     p.spawn((
         Node {
-            height: px(30),
+            // prototipo: item de 28 px
+            height: px(28),
             padding: UiRect::axes(px(8), px(0)),
             border: UiRect::left(px(3)),
             border_radius: BorderRadius::all(px(6)),
@@ -972,15 +978,29 @@ fn full_sidebar(p: P, g: &Game, f: &Fonts) {
             let year = c.date().rsplit('/').next().unwrap_or_default().to_owned();
             txt(p, &f.regular, 12.0, ui::MUTED(), trf!("Temporada {}", year));
         });
-        for (name, items) in nav_groups(c) {
-            group(p, f, name);
-            for it in &items {
-                nav(p, g, f, it);
+        // E4/item 22: em janela baixa (1366x768) a lista rola e o
+        // "Salvar"/"Sair ao título" ficam fixos no pe, sempre a vista
+        p.spawn((
+            Scrollable,
+            SideScroll,
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                min_height: px(0),
+                overflow: Overflow::scroll_y(),
+                ..col(1)
+            },
+        ))
+        .with_children(|p| {
+            for (name, items) in nav_groups(c) {
+                group(p, f, name);
+                for it in &items {
+                    nav(p, g, f, it);
+                }
             }
-        }
+        });
         p.spawn(Node {
-            flex_grow: 1.0,
-            min_height: px(12),
+            min_height: px(10),
             ..default()
         });
         save_and_quit(p, f, false);
@@ -8374,7 +8394,20 @@ fn about(p: P, g: &Game, f: &Fonts) {
             })
             .with_children(|p| {
                 txt(p, &f.regular, 14.0, ui::MUTED(), k);
-                txt(p, &f.bold, 14.0, ui::TEXT(), v);
+                // E9/item 22: o `pack_id` (hash de 64 letras) quebra em
+                // qualquer letra em vez de vazar pela borda no celular
+                p.spawn((
+                    Node {
+                        min_width: px(0),
+                        flex_shrink: 1.0,
+                        ..default()
+                    },
+                    Text::new(v),
+                    TextFont::from(f.bold.clone())
+                        .with_font_size(FontSize::Px(14.0 * ui::font_pct() as f32 / 100.0)),
+                    TextColor(ui::TEXT()),
+                    TextLayout::linebreak(bevy::text::LineBreak::AnyCharacter),
+                ));
             });
         };
         kv(

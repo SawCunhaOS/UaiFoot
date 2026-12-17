@@ -648,25 +648,30 @@ pub fn card() -> impl Bundle {
     )
 }
 
-/// Linha, sem quebra em nenhum tamanho (E7: no celular a linha de jogador
-/// nao parte a etiqueta do nome). Para a linha que pode quebrar, [`row_wrap`].
+/// Linha; no celular quebra em mais linhas em vez de vazar pela direita
+/// (item 22: nada cortado). A linha de tabela ou de jogador, que nao pode
+/// partir a etiqueta do nome (E7), usa [`line`].
 pub fn row(gap: u16) -> Node {
+    let phone = crate::screens::PHONE.load(std::sync::atomic::Ordering::Relaxed);
+    Node {
+        flex_wrap: if phone {
+            FlexWrap::Wrap
+        } else {
+            FlexWrap::NoWrap
+        },
+        row_gap: px(if phone { f32::from(gap) } else { 0.0 }),
+        ..line(gap)
+    }
+}
+
+/// Linha que nunca quebra, em nenhum tamanho (E7): linhas de tabela e de
+/// jogador. O que nao couber precisa encolher (texto) ou rolar.
+pub fn line(gap: u16) -> Node {
     Node {
         flex_direction: FlexDirection::Row,
         align_items: AlignItems::Center,
         column_gap: px(f32::from(gap)),
         ..default()
-    }
-}
-
-/// Linha que quebra em mais linhas quando falta largura (grupos de chips e
-/// botoes), em vez de vazar pela direita.
-#[allow(dead_code)]
-pub fn row_wrap(gap: u16) -> Node {
-    Node {
-        flex_wrap: FlexWrap::Wrap,
-        row_gap: px(f32::from(gap)),
-        ..row(gap)
     }
 }
 
