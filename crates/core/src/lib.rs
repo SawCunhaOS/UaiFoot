@@ -54,16 +54,17 @@ pub use career::{
 };
 pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand};
 pub use competitions::{
-    AberturaDeLigas, Agenda, Artilheiro, CalendarError, Candidato, Chave, ClubStats,
-    CompetitionSummary, Confronto, DecididoNaTemporada, Desempate, EncerramentoDeCompeticoes,
-    FaseAgendada, FaseId, Fixture, FullSeasonHistory, HistoricoAnterior, LeagueRecord, Liga, Linha,
-    PartidaLiga, ROLLOVER_ORDER, RegistroDeLigas, Rodada, RolloverStep, SeasonArchive,
-    SeasonSummary, TEMPORADAS_COMPLETAS, TipoPartida, TituloAnterior, VagasContinentais, Virada,
-    agenda_do_mundo, agendar, agregado, artilharia, classificacao_estrangeira, classificar,
-    classificar_fase, comandos_da_rodada, comandos_de_calendario, desempate_da_partida,
-    formar_grupos, gerar_rodadas, gerar_rodadas_de_grupos, lider_garantido, ligas_continentais,
-    melhor_tecnico, partidas_do_dia, plan_compaction, pontos_ponderados, resolve_tie, run_virada,
-    select_def, sortear_chave, tabelas_iniciais,
+    AberturaDeLigas, Agenda, AgendasEmCache, Artilheiro, CalendarError, Candidato, Chave,
+    ClubStats, CompetitionSummary, Confronto, DecididoNaTemporada, Desempate,
+    EncerramentoDeCompeticoes, FaseAgendada, FaseId, Fixture, FullSeasonHistory, HistoricoAnterior,
+    LeagueRecord, Liga, Linha, PartidaLiga, ROLLOVER_ORDER, RegistroDeLigas, Rodada, RolloverStep,
+    SeasonArchive, SeasonSummary, TEMPORADAS_COMPLETAS, TipoPartida, TituloAnterior,
+    VagasContinentais, Virada, agenda_da_temporada, agenda_do_mundo, agendar, agregado, artilharia,
+    atualizar_agendas, classificacao_estrangeira, classificar, classificar_fase,
+    comandos_da_rodada, comandos_de_calendario, desempate_da_partida, formar_grupos, gerar_rodadas,
+    gerar_rodadas_de_grupos, lider_garantido, ligas_continentais, melhor_tecnico, partidas_do_dia,
+    plan_compaction, pontos_ponderados, resolve_tie, run_virada, select_def, sortear_chave,
+    tabelas_iniciais,
 };
 pub use cycle::{MatchDay, PostMatch, close_day, default_systems, run_day, run_stages};
 pub use entities::{

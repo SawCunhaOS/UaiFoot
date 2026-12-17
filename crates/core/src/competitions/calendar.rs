@@ -2,6 +2,7 @@
 //! alocador que da uma data a cada rodada da temporada sem que um clube jogue
 //! duas vezes no mesmo dia.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
@@ -576,12 +577,6 @@ pub fn agenda_filtrada(
     temporada: u16,
     inclui: impl Fn(&CompetitionDef) -> bool,
 ) -> Result<Agenda, CalendarError> {
-    let origem = |c: ClubId| Some(world.clubes.get(c).ok()?.origem.as_ref()?.as_str());
-    let amistosos = world
-        .partidas
-        .iter()
-        .filter(|(_, f)| f.fase.is_none())
-        .filter_map(|(_, f)| Some((f.data, [origem(f.mandante)?, origem(f.visitante)?])));
     agendar(
         &world.calendario,
         world
@@ -589,9 +584,140 @@ pub fn agenda_filtrada(
             .iter()
             .map(|(_, c)| &c.def)
             .filter(|d| inclui(d)),
-        amistosos,
+        amistosos(world),
         temporada,
     )
+}
+
+/// Os amistosos marcados, com os `id`s de pack dos dois lados; sem `origem`,
+/// o jogo nao entra.
+fn amistosos(world: &World) -> impl Iterator<Item = (Date, [&str; 2])> {
+    let origem = |c: ClubId| Some(world.clubes.get(c).ok()?.origem.as_ref()?.as_str());
+    world
+        .partidas
+        .iter()
+        .filter(|(_, f)| f.fase.is_none())
+        .filter_map(move |(_, f)| Some((f.data, [origem(f.mandante)?, origem(f.visitante)?])))
+}
+
+/// As competicoes que estao hoje na `temporada` (Story 18.2: a europeia ja esta
+/// na seguinte depois da virada de junho).
+fn defs_da_temporada(world: &World, temporada: u16) -> impl Iterator<Item = &CompetitionDef> {
+    world
+        .competicoes
+        .iter()
+        .map(|(_, c)| &c.def)
+        .filter(move |d| super::temporada_em(d, world.data) == temporada)
+}
+
+/// Tudo o que [`agenda_da_temporada`] le do mundo: a agenda e funcao pura disto
+/// e da temporada.
+#[derive(Clone, Debug)]
+struct EntradaDaAgenda {
+    calendario: Calendario,
+    defs: Vec<CompetitionDef>,
+    amistosos: Vec<(Date, [String; 2])>,
+}
+
+impl EntradaDaAgenda {
+    fn do_mundo(world: &World, temporada: u16) -> Self {
+        Self {
+            calendario: world.calendario.clone(),
+            defs: defs_da_temporada(world, temporada).cloned().collect(),
+            amistosos: amistosos(world)
+                .map(|(d, [a, b])| (d, [a.to_owned(), b.to_owned()]))
+                .collect(),
+        }
+    }
+
+    /// A entrada de hoje e esta? Compara sem copiar nada.
+    fn vale_para(&self, world: &World, temporada: u16) -> bool {
+        self.calendario == world.calendario
+            && defs_da_temporada(world, temporada).eq(&self.defs)
+            && amistosos(world).eq(self
+                .amistosos
+                .iter()
+                .map(|(d, [a, b])| (*d, [a.as_str(), b.as_str()])))
+    }
+}
+
+/// Item G (Docs/plano-perf-pack-full.md): as agendas de temporada ja montadas,
+/// cada uma com a entrada de que saiu. So [`atualizar_agendas`] escreve; quem le
+/// confere a entrada antes de usar, entao um cache velho nunca muda resultado.
+/// Fora do save (`#[serde(skip)]`) e da comparacao de mundos: duas
+/// [`AgendasEmCache`] sao sempre iguais.
+#[derive(Clone, Debug, Default)]
+pub struct AgendasEmCache(BTreeMap<u16, (EntradaDaAgenda, Result<Agenda, CalendarError>)>);
+
+impl AgendasEmCache {
+    /// As temporadas com agenda guardada, em ordem.
+    pub fn temporadas(&self) -> impl Iterator<Item = u16> + '_ {
+        self.0.keys().copied()
+    }
+}
+
+impl PartialEq for AgendasEmCache {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for AgendasEmCache {}
+
+/// [`agenda_filtrada`] com as competicoes que estao hoje na `temporada`, a que a
+/// [`AberturaDeLigas`](super::AberturaDeLigas) usa: do cache do mundo quando a
+/// entrada nao mudou, senao montada na hora.
+pub fn agenda_da_temporada(
+    world: &World,
+    temporada: u16,
+) -> Result<Cow<'_, Agenda>, CalendarError> {
+    match world.agendas.0.get(&temporada) {
+        Some((entrada, agenda)) if entrada.vale_para(world, temporada) => {
+            agenda.as_ref().map(Cow::Borrowed).map_err(Clone::clone)
+        }
+        _ => agenda_filtrada(world, temporada, |d| {
+            super::temporada_em(d, world.data) == temporada
+        })
+        .map(Cow::Owned),
+    }
+}
+
+/// As temporadas cuja agenda a abertura do dia consulta: as das competicoes
+/// vigentes do calendario com alguma fase sem `datas`.
+pub(crate) fn temporadas_com_agenda(world: &World) -> BTreeSet<u16> {
+    let no_calendario: BTreeSet<&str> = world
+        .calendario
+        .competicoes
+        .iter()
+        .map(String::as_str)
+        .collect();
+    world
+        .competicoes
+        .iter()
+        .map(|(_, c)| &c.def)
+        .filter(|d| no_calendario.contains(d.id.as_str()))
+        .filter(|d| d.fases.iter().any(|f| f.datas().is_empty()))
+        .map(|d| (d, super::temporada_em(d, world.data)))
+        .filter(|&(d, t)| d.vigente(t))
+        .map(|(_, t)| t)
+        .collect()
+}
+
+/// Antes da abertura do dia: guarda no mundo a agenda de cada temporada de
+/// [`temporadas_com_agenda`], remontando so a que teve a entrada mudada
+/// (virada, competicoes, ranking, vagas, amistosos). Nao muda nenhum resultado,
+/// so evita remontar a mesma agenda todo dia.
+pub fn atualizar_agendas(world: &mut World) {
+    let temporadas = temporadas_com_agenda(world);
+    let mut cache = std::mem::take(&mut world.agendas.0);
+    cache.retain(|&t, (entrada, _)| temporadas.contains(&t) && entrada.vale_para(world, t));
+    for t in temporadas {
+        cache.entry(t).or_insert_with(|| {
+            let agenda = agenda_filtrada(world, t, |d| super::temporada_em(d, world.data) == t);
+            (EntradaDaAgenda::do_mundo(world, t), agenda)
+        });
+    }
+    world.agendas.0 = cache;
 }
 
 /// As datas da `fase` na `temporada`: as do pack ou, sem elas, as da `agenda`.

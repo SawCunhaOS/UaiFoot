@@ -66,6 +66,9 @@ pub fn run_stages(
         if !stage.applies(world) {
             continue;
         }
+        if stage == Stage::ComandosDoUsuario {
+            crate::atualizar_agendas(world);
+        }
         let batch = collect(world, stage, systems)?;
         let emitted = apply_stage_batch(world, batch)?;
         let seq = u32::try_from(events.len()).unwrap_or(u32::MAX)..=u32::MAX;

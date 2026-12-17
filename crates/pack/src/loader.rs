@@ -608,6 +608,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
         gestao: Default::default(),
         mercado: Default::default(),
         recorte: Default::default(),
+        agendas: Default::default(),
     };
     // K7: fundacao e titulos anteriores ao save
     for (id, c) in pack.clubes.iter() {

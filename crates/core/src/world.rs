@@ -188,6 +188,10 @@ pub struct World {
     /// depois da criacao.
     #[serde(default)]
     pub recorte: crate::Recorte,
+    /// Item G: as agendas de temporada ja montadas. Derivado, fora do save e do
+    /// hash; so [`atualizar_agendas`](crate::atualizar_agendas) escreve.
+    #[serde(skip)]
+    pub agendas: crate::AgendasEmCache,
 }
 
 impl World {
