@@ -751,7 +751,13 @@ pub fn national(
                     vec![StageDef::Groups(GroupsDef {
                         liga,
                         grupos: g,
-                        restricao: GroupConstraint::default(),
+                        // frente PQ: como nos estaduais, potes e nao sorteio
+                        // (o `f.s.j` do Brasfoot vale para as ligas nacionais);
+                        // a 1a temporada na ordem do `.cfg`, depois pela forca
+                        restricao: GroupConstraint {
+                            potes: true,
+                            ..GroupConstraint::default()
+                        },
                         pareamento,
                         classificacao_geral: geral,
                     })],
