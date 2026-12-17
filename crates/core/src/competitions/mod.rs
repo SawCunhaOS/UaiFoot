@@ -173,11 +173,25 @@ impl System for AberturaDeLigas {
                     competicao: id,
                     fase: indice,
                 };
-                if stage.eliminatoria().is_some() {
+                if let Some((elim, _)) = stage.eliminatoria() {
                     // mesma tolerancia da liga: a fase incoerente fica sem abrir
                     if let Ok(rodada) =
                         knockout::rodada_com(world, &ids, self.seed, fase, temporada, agenda)
                     {
+                        // 4.3, itens 2 e 3: a primeira rodada do mata-mata que
+                        // vem da fase de pontos paga a classificacao
+                        let primeira = world
+                            .chaves
+                            .get(&fase)
+                            .is_none_or(|c| c.temporada < temporada);
+                        if primeira
+                            && classifica_para_mata_mata(def, stage, &elim.entrada)
+                            && let Some(Command::AbrirRodada { clubes, .. }) = rodada.last()
+                        {
+                            commands.extend(crate::gestao::financas::premios_mata_mata(
+                                world, fase, clubes,
+                            ));
+                        }
                         commands.extend(rodada);
                     }
                     continue;
@@ -200,6 +214,48 @@ impl System for AberturaDeLigas {
         commands.extend(por_competicao.into_iter().flatten());
         commands
     }
+}
+
+/// 4.3, itens 2 e 3: a fase eliminatoria `stage` de `def` e o mata-mata para
+/// o qual se classifica da fase de pontos (liga ou grupos) da propria
+/// competicao: a chave ou a final cuja `entrada` vem so do resultado de uma
+/// fase de pontos de `def` e comeca no 1o colocado. O playoff fica de fora
+/// (acesso ou descenso nao e classificacao), como a entrada fixa (a copa que
+/// ja comeca no mata-mata) e a que vem de outra competicao.
+pub(crate) fn classifica_para_mata_mata(
+    def: &CompetitionDef,
+    stage: &StageDef,
+    entrada: &uaifoot_rules::EntrySource,
+) -> bool {
+    use uaifoot_rules::EntrySource;
+    if !matches!(stage, StageDef::Knockout(_) | StageDef::Final(_)) {
+        return false;
+    }
+    let partes = match entrada {
+        EntrySource::Combined(v) => v.as_slice(),
+        e => std::slice::from_ref(e),
+    };
+    let mut menor = u16::MAX;
+    for p in partes {
+        let EntrySource::FromOutcome {
+            comp_id,
+            stage_idx,
+            from_rank,
+            ..
+        } = p
+        else {
+            return false;
+        };
+        let de_pontos = matches!(
+            def.fases.get(usize::from(*stage_idx)),
+            Some(StageDef::League(_) | StageDef::Groups(_))
+        );
+        if *comp_id != def.id || !de_pontos {
+            return false;
+        }
+        menor = menor.min(*from_rank);
+    }
+    menor == 1
 }
 
 /// Os comandos que abrem `fase` em `temporada`; vazio se a origem ainda nao
@@ -301,6 +357,92 @@ fn registro(world: &World, sumula: &Sumula) -> Option<Command> {
         partida: sumula.partida,
         jogo,
     })
+}
+
+/// 4.3, itens 2 e 3: o bônus da classificação ao mata-mata.
+#[cfg(test)]
+mod mata_mata_tests {
+    use uaifoot_rules::{DiaDoAno, EntrySource, LeagueDef, StageDef};
+
+    use super::season_rollover::tests::{R, chave, def, encerrar_liga, liga, mundo, origem};
+    use super::*;
+    use crate::ClubId;
+    use crate::gestao::ComandoGestao;
+    use crate::gestao::financas::{Categoria, FinancasClube, RegrasFinancas, divisao, regras};
+
+    /// Só a chave ou a final que vem do topo da fase de pontos da própria
+    /// competição é classificação.
+    #[test]
+    fn only_a_knockout_fed_by_the_points_phase_qualifies() {
+        let fases = |fonte| vec![StageDef::League(liga(8)), StageDef::Knockout(chave(fonte))];
+        let d = def("est", 0, 8, fases(origem("est", 0, 1, 4)));
+        let ok = |d: &CompetitionDef| match &d.fases[1] {
+            StageDef::Knockout(e) => classifica_para_mata_mata(d, &d.fases[1], &e.entrada),
+            _ => false,
+        };
+        assert!(ok(&d));
+        // de outra competição, fixa ou do fim da tabela: não
+        assert!(!ok(&def("est", 0, 8, fases(origem("outra", 0, 1, 4)))));
+        assert!(!ok(&def("est", 0, 8, fases(EntrySource::Fixed(4)))));
+        assert!(!ok(&def("est", 0, 8, fases(origem("est", 0, 5, 8)))));
+        // dois grupos de pontos combinados (1ºs e 2ºs): sim
+        let combinada = EntrySource::Combined(vec![origem("est", 0, 1, 1), origem("est", 0, 2, 2)]);
+        assert!(ok(&def("est", 0, 8, fases(combinada))));
+        // o playoff (acesso ou descenso) não
+        let playoff = StageDef::Playoff(chave(origem("est", 0, 1, 4)));
+        let e = chave(origem("est", 0, 1, 4));
+        assert!(!classifica_para_mata_mata(&d, &playoff, &e.entrada));
+    }
+
+    /// A abertura da chave que sai da liga paga o bônus aos classificados
+    /// com caixa, pela divisão de cada um; quem ficou fora não recebe.
+    #[test]
+    fn the_knockout_opening_pays_the_qualified_clubs() -> R {
+        let dia = |m, d| DiaDoAno { mes: m, dia: d };
+        let pontos = LeagueDef {
+            datas: (1..=7).map(|d| dia(2, d)).collect(),
+            ..liga(8)
+        };
+        let mut mata = chave(origem("est", 0, 1, 4));
+        mata.datas = vec![dia(6, 1), dia(6, 8)];
+        let mut w = mundo(vec![def(
+            "est",
+            0,
+            8,
+            vec![StageDef::League(pontos), StageDef::Knockout(mata)],
+        )])?;
+        for c in 0..8 {
+            w.gestao
+                .financas
+                .insert(ClubId(c), FinancasClube::novo(crate::Money::ZERO));
+        }
+        w.data = Date::new(2027, 1, 1)?;
+        encerrar_liga(&mut w, "est", &[3, 1, 4, 0, 5, 2, 6, 7])?;
+        w.data = Date::new(2027, 5, 1)?;
+        let r: RegrasFinancas = regras(&w).into_owned();
+        let pagos: Vec<(ClubId, i64)> = AberturaDeLigas { seed: 7 }
+            .run(&w)
+            .into_iter()
+            .filter_map(|c| match c {
+                Command::Gestao(ComandoGestao::Lancar {
+                    clube,
+                    categoria: Categoria::Premiacao,
+                    valor,
+                }) => Some((clube, valor.0)),
+                _ => None,
+            })
+            .collect();
+        let mut clubes: Vec<ClubId> = pagos.iter().map(|p| p.0).collect();
+        clubes.sort();
+        assert_eq!(clubes, [0, 1, 3, 4].map(ClubId));
+        for (c, v) in pagos {
+            assert_eq!(
+                v,
+                RegrasFinancas::por_divisao(&r.premio_mata_mata, divisao(&w, c))
+            );
+        }
+        Ok(())
+    }
 }
 
 // o teste compara 1 e 8 threads: só existe com a feature `parallel`

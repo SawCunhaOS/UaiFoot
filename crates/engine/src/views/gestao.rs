@@ -497,6 +497,7 @@ pub fn meu_clube_view(world: &World, seed: u64) -> Option<MeuClubeView> {
         fase: None,
         resultado: None,
         notas: Vec::new(),
+        publico: 0,
     });
     // os preços da tela já com o pedido na fila
     let mut w2;
@@ -663,7 +664,8 @@ pub fn metas_de_patrocinio(world: &World) -> Vec<(String, Vec<MetaView>)> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MetaView {
     pub tipo: uaifoot_core::gestao::patrocinio::TipoMeta,
-    /// Posição, fase (clubes que restam no mata-mata) ou vitórias.
+    /// Posição, fase (clubes que restam no mata-mata), vitórias ou média de
+    /// público em milhares.
     pub alvo: u8,
     pub bonus: uaifoot_core::Money,
     /// O nome da competição que o clube disputa na temporada, nesta família.

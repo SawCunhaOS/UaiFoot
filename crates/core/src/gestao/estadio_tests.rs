@@ -461,6 +461,7 @@ fn diario_igual_ao_antigo() -> Result<(), CoreError> {
                     fase: if amistoso { None } else { fase },
                     resultado,
                     notas: Vec::new(),
+                    publico: 0,
                 },
             )?;
             id += 1;

@@ -105,6 +105,9 @@ pub enum TipoMeta {
     NaoCair,
     /// Vencer ao menos `alvo` jogos na competição.
     Vitorias,
+    /// Ter média de público de ao menos `alvo` mil pagantes e sócios nos
+    /// jogos em casa da competição (o público gravado por partida).
+    MediaPublico,
 }
 
 /// Item 16: a meta de uma competição disputada, com o bônus dela.
@@ -427,19 +430,37 @@ pub fn competicoes_do_clube_em(
 /// [`competicoes_do_clube_em`]): `(torneio, r, n)`, o `r`º em reputação de
 /// `n` participantes. Perf item K: calculado uma vez por clube e reusado por
 /// todas as metas sorteadas no dia, em vez de refazer as competições e a
-/// ordenação a cada oferta.
-type Niveis = [Option<(Torneio, usize, usize)>; 4];
+/// ordenação a cada oferta. O quarto campo é o alvo da meta de público
+/// ([`alvo_de_publico`]).
+type Niveis = [Option<(Torneio, usize, usize, Option<u8>)>; 4];
 
 /// Os [`Niveis`] do clube.
 fn niveis(world: &World, ids: &MapaDeOrigem<'_>, clube: ClubId) -> Niveis {
     competicoes_do_clube_em(world, ids, clube).map(|slot| {
-        let (_, t, mut clubes) = slot?;
+        let (id, t, mut clubes) = slot?;
         let rep = |k: &ClubId| world.reputacao.get(k).copied().unwrap_or(0);
         clubes.sort_by_key(|k| (std::cmp::Reverse(rep(k)), *k));
         let n = clubes.len().max(2);
         let r = clubes.iter().position(|&k| k == clube).map_or(n, |p| p + 1);
-        Some((t, r, n))
+        Some((t, r, n, alvo_de_publico(world, clube, id)))
     })
+}
+
+/// O alvo da meta de média de público na competição `id`, em milhares: 5%
+/// acima da média do clube em casa nela na última temporada encerrada.
+/// `None` sem jogo com público gravado (o clube que subiu ou desceu fica
+/// sem a meta no primeiro ano) ou com o alvo abaixo de 2 mil.
+fn alvo_de_publico(world: &World, clube: ClubId, id: crate::CompetitionId) -> Option<u8> {
+    let (_, h) = world.historico.recent_seasons.iter().next_back()?;
+    let media = h
+        .summary
+        .competitions
+        .get(&id)?
+        .clubes
+        .get(&clube)?
+        .media_publico()?;
+    let alvo = (media * 21 / 20 / 1_000).min(u64::from(u8::MAX));
+    u8::try_from(alvo).ok().filter(|&a| a >= 2)
 }
 
 /// Item 8: a meta de cada competição que o clube disputa, sorteada entre as
@@ -448,10 +469,10 @@ fn niveis(world: &World, ids: &MapaDeOrigem<'_>, clube: ClubId) -> Niveis {
 fn sortear_metas(niveis: &Niveis, rng: &mut rand_chacha::ChaCha8Rng) -> [Option<Meta>; 4] {
     let mut metas = [None; 4];
     for (i, slot) in niveis.iter().enumerate() {
-        let Some(&(t, r, n)) = slot.as_ref() else {
+        let Some(&(t, r, n, publico)) = slot.as_ref() else {
             continue;
         };
-        let candidatas = metas_possiveis(t, r, n);
+        let candidatas = metas_possiveis(t, r, n, publico);
         let Some(&(tipo, alvo)) = rng
             .below(candidatas.len() as u32)
             .ok()
@@ -469,8 +490,10 @@ fn sortear_metas(niveis: &Niveis, rng: &mut rand_chacha::ChaCha8Rng) -> [Option<
 }
 
 /// As metas que cabem a quem é o `r`º de `n` na competição `t`, com o alvo:
-/// um pouco acima do esperado pela reputação, sem pedir o impossível.
-fn metas_possiveis(t: Torneio, r: usize, n: usize) -> Vec<(TipoMeta, u8)> {
+/// um pouco acima do esperado pela reputação, sem pedir o impossível. Na
+/// liga entra a média de público, com o alvo `publico` em milhares
+/// ([`alvo_de_publico`]), quando há.
+fn metas_possiveis(t: Torneio, r: usize, n: usize, publico: Option<u8>) -> Vec<(TipoMeta, u8)> {
     let u8_de = |x: usize| u8::try_from(x).unwrap_or(u8::MAX);
     // terminar um quarto acima da posição esperada, entre o 2º e o penúltimo
     let posicao = (
@@ -497,6 +520,9 @@ fn metas_possiveis(t: Torneio, r: usize, n: usize) -> Vec<(TipoMeta, u8)> {
             }
             if d <= 4 && r > n / 2 {
                 v.push((TipoMeta::NaoCair, 0));
+            }
+            if let Some(mil) = publico {
+                v.push((TipoMeta::MediaPublico, mil));
             }
         }
         Torneio::Estadual => {
@@ -554,6 +580,11 @@ pub fn meta_cumprida(
             .clubes
             .get(&clube)
             .is_some_and(|s| usize::from(s.vitorias) >= alvo),
+        (TipoMeta::MediaPublico, _) => c
+            .clubes
+            .get(&clube)
+            .and_then(crate::competitions::history::ClubStats::media_publico)
+            .is_some_and(|media| media >= u64::from(m.alvo) * 1_000),
         (TipoMeta::Acesso, Torneio::Liga(d)) => hoje < d,
         (TipoMeta::NaoCair, Torneio::Liga(d)) => hoje <= d,
         (TipoMeta::Acesso | TipoMeta::NaoCair, _) => false,

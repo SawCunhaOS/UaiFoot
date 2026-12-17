@@ -536,4 +536,4 @@ pub(crate) fn confianca_do_contrato(
 
 #[cfg(test)]
 #[path = "confidence_tests.rs"]
-mod tests;
+pub(crate) mod tests;

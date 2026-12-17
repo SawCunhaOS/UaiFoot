@@ -775,6 +775,11 @@ fn feed_item(world: &World, e: &GameEvent) -> FeedItemDto {
                 clube,
                 fase: uaifoot_core::FaseId { competicao, .. },
                 ..
+            }
+            | GameEventKind::ClassificadoMataMata {
+                clube,
+                fase: uaifoot_core::FaseId { competicao, .. },
+                ..
             } => vec![
                 nome_clube(world, clube),
                 world
@@ -1010,6 +1015,7 @@ mod tests {
             fase: Some(fase),
             resultado: None,
             notas: Vec::new(),
+            publico: 0,
         };
         let base = w.partidas.iter().map(|(k, _)| k.0 + 1).max().unwrap_or(0);
         let hoje = w.data;

@@ -755,6 +755,7 @@ fn jogo_de_liga_pendente_recusa_mesmo_sem_quem_dependa_dela() -> R {
         }),
         resultado: None,
         notas: Vec::new(),
+        publico: 0,
     };
     w.partidas.insert(MatchId(0), jogo)?;
     assert_eq!(run_virada(&w, 7), pendente("regional"));

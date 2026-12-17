@@ -94,9 +94,22 @@ pub struct ClubStats {
     pub derrotas: u16,
     pub gols_pro: u32,
     pub gols_contra: u32,
+    /// A soma do público nos jogos em casa com público gravado
+    /// ([`Fixture::publico`](crate::Fixture)).
+    #[serde(default)]
+    pub publico_casa: u64,
+    /// Os jogos em casa que entram em `publico_casa`.
+    #[serde(default)]
+    pub jogos_com_publico: u16,
 }
 
 impl ClubStats {
+    /// A média de público nos jogos em casa com público gravado; `None` sem
+    /// nenhum.
+    pub fn media_publico(&self) -> Option<u64> {
+        (self.jogos_com_publico > 0).then(|| self.publico_casa / u64::from(self.jogos_com_publico))
+    }
+
     fn somar(&mut self, pro: u8, contra: u8) {
         self.jogos = self.jogos.saturating_add(1);
         self.gols_pro = self.gols_pro.saturating_add(u32::from(pro));
@@ -204,6 +217,11 @@ pub(crate) fn encerrar_temporada_de(
             (f.visitante, r.gols_visitante, r.gols_mandante),
         ] {
             c.clubes.entry(clube).or_default().somar(pro, contra);
+        }
+        if f.publico > 0 {
+            let s = c.clubes.entry(f.mandante).or_default();
+            s.publico_casa = s.publico_casa.saturating_add(u64::from(f.publico));
+            s.jogos_com_publico = s.jogos_com_publico.saturating_add(1);
         }
         if !chaves.contains_key(&fase) {
             continue;

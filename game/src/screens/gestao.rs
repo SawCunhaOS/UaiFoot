@@ -928,6 +928,7 @@ pub fn texto_meta(m: &uaifoot_engine::views::MetaView) -> String {
         (T::Acesso, _) => tr!("subir de divisão").into(),
         (T::NaoCair, _) => tr!("não cair").into(),
         (T::Vitorias, n) => trf!("vencer {} jogos", n),
+        (T::MediaPublico, n) => trf!("ter média de {} mil torcedores em casa", n),
     };
     trf!(
         "{}: {} · bônus {}",

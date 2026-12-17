@@ -791,6 +791,11 @@ pub struct Fixture {
     pub resultado: Option<MatchResult>,
     /// Notas em meias estrelas e extrato item a item, preenchidas em `PostMatch`.
     pub notas: Vec<PlayerMatchRating>,
+    /// O público pagante e sócio no estádio, gravado pelas finanças no dia
+    /// do jogo junto da bilheteria (só mandante com caixa); `0` antes disso
+    /// ou sem registro. Alimenta a meta de média de público do patrocínio.
+    #[serde(default)]
+    pub publico: u32,
 }
 
 /// As partidas ainda sem resultado na data atual do mundo, em ordem de

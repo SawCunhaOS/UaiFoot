@@ -257,6 +257,7 @@ pub fn schedule_fifa_window_fixtures(world: &World, window: FifaWindow, seed: u6
                 fase: None,
                 resultado: None,
                 notas: Vec::new(),
+                publico: 0,
             }),
         });
     }

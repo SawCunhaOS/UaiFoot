@@ -1722,6 +1722,15 @@ fn world_event(kind: &str, subjects: &[String]) -> Option<(&'static str, String)
                 subjects.get(1).map_or("", String::as_str)
             ),
         ),
+        // 4.3, itens 2 e 3: a diretoria agradece a classificacao
+        "classificadoMataMata" => (
+            tr!("Diretoria"),
+            trf!(
+                "A diretoria agradece: {} classificado para o mata-mata de {}. O bônus já está no caixa.",
+                club,
+                subjects.get(1).map_or("", String::as_str)
+            ),
+        ),
         "viradaDeTemporada" => (
             tr!("Temporada"),
             tr!("Temporada encerrada. Bola rolando em um novo ciclo.").into(),

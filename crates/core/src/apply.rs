@@ -1650,6 +1650,14 @@ fn firmar(
     };
     world.contratos.insert(id, contrato)?;
     world.ids.contract = next;
+    // FR-27: o técnico do usuário chega com a verba do contrato garantida já
+    // nesta temporada, não só a partir da próxima virada
+    if let EmployerKind::Clube(clube) = employer
+        && world.tecnico_do_usuario() == Some(coach)
+        && let Some(f) = world.gestao.financas.get_mut(&clube)
+    {
+        f.verba_garantida = termos.orcamento;
+    }
     Ok(id)
 }
 

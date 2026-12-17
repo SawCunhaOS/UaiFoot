@@ -189,6 +189,7 @@ pub fn comandos_de_calendario(
                     fase: Some(fase),
                     resultado: None,
                     notas: Vec::new(),
+                    publico: 0,
                 }),
             })
         })

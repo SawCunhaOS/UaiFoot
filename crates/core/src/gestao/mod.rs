@@ -254,6 +254,11 @@ pub enum ComandoGestao {
         clube: ClubId,
         orcamento: financas::Orcamento,
     },
+    /// O público da partida jogada hoje, gravado junto da bilheteria.
+    RegistrarPublico {
+        partida: crate::MatchId,
+        publico: u32,
+    },
 }
 
 impl ComandoGestao {
@@ -263,7 +268,9 @@ impl ComandoGestao {
             Self::DefinirTreino { clube, .. } | Self::DelegarTreino { clube, .. } => clube.0,
             Self::Treinar { jogador, .. } => jogador.0,
             Self::CriarAmistoso(f) => f.mandante.0,
-            Self::CancelarAmistoso { partida } => partida.0,
+            Self::CancelarAmistoso { partida } | Self::RegistrarPublico { partida, .. } => {
+                partida.0
+            }
             Self::Lancar { clube, .. }
             | Self::FecharMes { clube, .. }
             | Self::SolicitarEmprestimo { clube, .. }
@@ -652,6 +659,9 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), C
                 })?
                 .lancar(categoria, valor)?;
         }
+        ComandoGestao::RegistrarPublico { partida, publico } => {
+            world.partidas.get_mut(partida)?.publico = publico;
+        }
         ComandoGestao::SolicitarEmprestimo { clube, valor } => {
             let hoje = world.data;
             let fila = &mut world.gestao.pedidos_emprestimo;
@@ -701,7 +711,11 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), C
             world.gestao.convite = convite.map(|c| *c);
         }
         ComandoGestao::DefinirOrcamento { clube, orcamento } => {
-            financas::de(world, clube)?.orcamento = Some(orcamento);
+            // FR-27: a virada repõe a verba garantida no contrato do técnico
+            let garantida = financas::verba_minima(world, clube);
+            let f = financas::de(world, clube)?;
+            f.orcamento = Some(orcamento);
+            f.verba_garantida = garantida;
         }
         ComandoGestao::FecharMes { clube, ano, mes } => {
             if let Some(f) = world.gestao.financas.get_mut(&clube) {

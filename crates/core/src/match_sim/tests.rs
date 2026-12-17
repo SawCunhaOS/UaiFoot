@@ -296,6 +296,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
             fase: None,
             resultado: None,
             notas: Vec::new(),
+            publico: 0,
         };
         world.partidas.insert(MatchId(n), fixture)?;
     }

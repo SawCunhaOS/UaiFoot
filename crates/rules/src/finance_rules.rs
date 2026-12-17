@@ -106,6 +106,10 @@ pub struct RegrasFinancas {
     /// Item 24: a cota por jogo de torneio internacional disputado (a
     /// Conmebol paga por jogo da fase de grupos e por fase do mata-mata).
     pub cota_jogo_continental: i64,
+    /// Achados de 17/12/2026 (4.3, itens 2 e 3): o bônus ao clube que se
+    /// classifica da fase de pontos (liga ou grupos) para o mata-mata de
+    /// qualquer campeonato, pela divisão do clube.
+    pub premio_mata_mata: [i64; 5],
 }
 
 impl Default for RegrasFinancas {
@@ -190,6 +194,12 @@ impl Default for RegrasFinancas {
             premio_posicao_liga: [8_000 * MIL, 1_000 * MIL, 300 * MIL, 100 * MIL, 50 * MIL],
             cota_jogo_copa: [500 * MIL, 250 * MIL, 120 * MIL, 60 * MIL, 40 * MIL],
             cota_jogo_continental: 600 * MIL,
+            // De memória, a conferir: a classificação ao mata-mata do
+            // Paulista e da Libertadores rende cotas na casa dos milhões de
+            // reais aos grandes; aqui o bônus fica em torno de duas a três
+            // vitórias (`premio_vitoria`) da divisão do clube, de R$ 1,5 mi
+            // na divisão 1 a R$ 30 mil na 5.
+            premio_mata_mata: [1_500 * MIL, 400 * MIL, 150 * MIL, 60 * MIL, 30 * MIL],
         }
     }
 }

@@ -492,6 +492,7 @@ fn jogo(
                 vencedor_desempate: None,
             }),
             notas: Vec::new(),
+            publico: 0,
         },
     )?;
     Ok(id)

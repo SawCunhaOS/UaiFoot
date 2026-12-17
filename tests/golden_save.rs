@@ -381,6 +381,13 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 69 (frente MK): o publico gravado por partida (`Fixture::publico`)
+/// e somado na campanha (`ClubStats::publico_casa`, `jogos_com_publico`), a
+/// meta `TipoMeta::MediaPublico` do patrocinio, o evento
+/// `ClassificadoMataMata` e a verba garantida no contrato do tecnico do
+/// usuario (`FinancasClube::verba_garantida`, FR-27). O dourado e o hash da sessao com virada foram
+/// regenerados de proposito.
+///
 /// Versao 68 (perf item M): treino e recuperacao viram o comando em lote
 /// `AjustarJogadores` (fora do save), junto com o treino semanal do mundo
 /// nao visto (item L). O dourado e o hash da sessao com virada foram

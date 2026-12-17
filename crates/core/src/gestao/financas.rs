@@ -111,6 +111,12 @@ pub struct FinancasClube {
     /// `None` antes da primeira (vale a regra do caixa, [`verba`]).
     #[serde(default)]
     pub orcamento: Option<Orcamento>,
+    /// FR-27: o que resta da verba garantida no contrato do técnico do
+    /// usuário (`transfer_budget`), reposta na assinatura e em cada virada;
+    /// compras e luvas a gastam. Vale só com o contrato em vigor
+    /// ([`verba_minima`]).
+    #[serde(default)]
+    pub verba_garantida: Money,
 }
 
 /// Story 10.8: verba de reforços e teto da folha da temporada.
@@ -160,6 +166,10 @@ impl FinancasClube {
             )
         {
             o.verba = Money(o.verba.0.saturating_add(valor.0).max(0));
+        }
+        // FR-27: a garantia só é gasta; a venda repõe o orçamento, não ela
+        if matches!(categoria, Categoria::Compras | Categoria::Luvas) && valor.0 < 0 {
+            self.verba_garantida = Money(self.verba_garantida.0.saturating_add(valor.0).max(0));
         }
         Ok(())
     }
@@ -367,19 +377,47 @@ fn teto_folha_pela_receita(world: &World, clube: ClubId) -> Money {
 }
 
 /// Story 10.8: a verba de reforços de hoje: o caixa acima de três folhas,
-/// limitado ao que resta do orçamento da virada.
+/// limitado ao que resta do orçamento da virada. FR-27: nunca abaixo do que
+/// resta da verba garantida no contrato do técnico do usuário
+/// ([`FinancasClube::verba_garantida`]), mesmo com o caixa curto.
 pub fn verba(world: &World, clube: ClubId) -> Money {
     let Some(f) = world.gestao.financas.get(&clube) else {
         return Money::ZERO;
     };
     let folha = folha(world, &regras(world), clube);
     let pelo_caixa = Money((f.caixa.0 - 3 * folha.0).max(0));
-    f.orcamento.map_or(pelo_caixa, |o| o.verba.min(pelo_caixa))
+    let base = f.orcamento.map_or(pelo_caixa, |o| o.verba.min(pelo_caixa));
+    // a garantia some com o contrato (demissão, fim do vínculo)
+    if f.verba_garantida.0 == 0 {
+        return base;
+    }
+    base.max(f.verba_garantida.min(verba_minima(world, clube)))
+}
+
+/// FR-27: a verba de transferências que o contrato em vigor do técnico do
+/// usuário com `clube` garante na temporada; zero para os outros clubes.
+/// Os contratos da IA saem da tabela da divisão, sem negociação, e não
+/// valem como piso: o orçamento deles segue só o caixa (calibrado no
+/// `financas_vinte_temporadas`).
+pub fn verba_minima(world: &World, clube: ClubId) -> Money {
+    let Some(coach) = world.tecnico_do_usuario() else {
+        return Money::ZERO;
+    };
+    world
+        .contratos
+        .iter()
+        .filter(|(_, k)| {
+            k.coach_id == coach && k.employer == EmployerKind::Clube(clube) && k.ativo(world.data)
+        })
+        .map(|(_, k)| k.transfer_budget)
+        .max()
+        .unwrap_or(Money::ZERO)
 }
 
 /// Story 10.8: o que a diretoria fixa na virada, pelo caixa e pela receita:
 /// a verba é o caixa acima de três folhas, e o teto da folha, a fração
-/// `folha_teto_receita_bps` da receita mensal.
+/// `folha_teto_receita_bps` da receita mensal. A verba garantida no
+/// contrato do técnico (FR-27) é reposta à parte, no mesmo comando.
 pub fn orcamento_da_virada(world: &World, clube: ClubId) -> Option<Orcamento> {
     let f = world.gestao.financas.get(&clube)?;
     let folha = folha(world, &regras(world), clube);
@@ -517,6 +555,42 @@ fn lancar(clube: ClubId, categoria: Categoria, valor: Money) -> Option<Command> 
         categoria,
         valor,
     }))
+}
+
+/// Achados de 17/12/2026 (4.3, itens 2 e 3): o bônus
+/// `premio_mata_mata` (pela divisão de cada um) aos `clubes` que entram no
+/// mata-mata `fase` vindos da fase de pontos, e a notificação da diretoria
+/// agradecendo ao clube do usuário. Os clubes sem caixa (seleções) ficam de
+/// fora.
+pub(crate) fn premios_mata_mata(
+    world: &World,
+    fase: crate::FaseId,
+    clubes: &[ClubId],
+) -> Vec<Command> {
+    let r = regras(world);
+    let usuario = super::clube_do_usuario(world);
+    let mut out = Vec::new();
+    for &clube in clubes {
+        if !world.gestao.financas.contains_key(&clube) {
+            continue;
+        }
+        let premio = Money(RegrasFinancas::por_divisao(
+            &r.premio_mata_mata,
+            divisao(world, clube),
+        ));
+        out.extend(lancar(clube, Categoria::Premiacao, premio));
+        if usuario == Some(clube) {
+            out.push(Command::Emit {
+                priority: crate::EventPriority::Feed,
+                kind: GameEventKind::ClassificadoMataMata {
+                    clube,
+                    fase,
+                    premio,
+                },
+            });
+        }
+    }
+    out
 }
 
 /// O dinheiro do clube, na etapa Club: no dia 1 fecha o mês anterior e lança
@@ -949,15 +1023,21 @@ fn crise(
 fn jogos(world: &World, seed: u64, r: &RegrasFinancas, out: &mut Vec<Command>) {
     let estadio = &super::estadio::regras(world);
     let fases = super::estadio::fases_antes(world, estadio, world.data);
-    for (_, f) in world.partidas.iter() {
+    for (id, f) in world.partidas.iter() {
         let Some(res) = f.resultado.filter(|_| f.data == world.data) else {
             continue;
         };
         if world.gestao.financas.contains_key(&f.mandante) {
             let fase = fases.get(&f.mandante).copied();
             let fase = fase.unwrap_or(super::estadio::FASE_NEUTRA_BPS);
-            let renda = super::estadio::publico_com_fase(world, seed, f, fase).renda;
-            out.extend(lancar(f.mandante, Categoria::Bilheteria, renda));
+            let publico = super::estadio::publico_com_fase(world, seed, f, fase);
+            out.extend(lancar(f.mandante, Categoria::Bilheteria, publico.renda));
+            if publico.total() > 0 {
+                out.push(Command::Gestao(ComandoGestao::RegistrarPublico {
+                    partida: id,
+                    publico: publico.total(),
+                }));
+            }
         }
         // item 24: a cota de cada clube pelo jogo de copa ou internacional
         let tipo = f
@@ -1027,5 +1107,124 @@ mod tests {
             ]
         );
         assert!(premio_por_posicao(100, &tabela[..1]).is_empty());
+    }
+
+    /// O dia do jogo grava na partida o mesmo público que pagou a
+    /// bilheteria do mandante.
+    #[test]
+    fn match_day_records_the_attendance_of_the_ticket_office() -> Result<(), CoreError> {
+        use crate::{MatchId, MatchResult, System};
+        let mut w = super::super::estadio::tests::mundo()?;
+        w.gestao
+            .financas
+            .insert(ClubId(0), FinancasClube::novo(Money::ZERO));
+        w.partidas.get_mut(MatchId(0))?.resultado = Some(MatchResult {
+            gols_mandante: 1,
+            gols_visitante: 0,
+            acrescimos: [0; 2],
+            penaltis: None,
+            vencedor_desempate: None,
+        });
+        let esperado = {
+            let f = w.partidas.get(MatchId(0))?;
+            let fase =
+                super::super::estadio::fases_antes(&w, &super::super::estadio::regras(&w), w.data)
+                    .get(&ClubId(0))
+                    .copied()
+                    .unwrap_or(super::super::estadio::FASE_NEUTRA_BPS);
+            super::super::estadio::publico_com_fase(&w, 0, f, fase).total()
+        };
+        assert!(esperado > 0);
+        for c in (Financas { seed: 0 }).run(&w) {
+            crate::apply(&mut w, c)?;
+        }
+        assert_eq!(w.partidas.get(MatchId(0))?.publico, esperado);
+        Ok(())
+    }
+
+    /// 4.3, itens 2 e 3: o bônus vai a todo classificado com caixa, e só o
+    /// clube do usuário recebe a notificação da diretoria.
+    #[test]
+    fn knockout_bonus_thanks_only_the_user_club() -> Result<(), CoreError> {
+        let (mut w, _) = crate::career::confidence::tests::mundo()?;
+        for c in [ClubId(0), ClubId(1)] {
+            w.gestao
+                .financas
+                .insert(c, FinancasClube::novo(Money::ZERO));
+        }
+        let fase = crate::FaseId {
+            competicao: crate::CompetitionId(0),
+            fase: 1,
+        };
+        // o clube 2 não tem caixa: fica de fora
+        let out = premios_mata_mata(&w, fase, &[ClubId(0), ClubId(1), ClubId(2)]);
+        let lancados: Vec<ClubId> = out
+            .iter()
+            .filter_map(|c| match c {
+                Command::Gestao(ComandoGestao::Lancar { clube, .. }) => Some(*clube),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(lancados, [ClubId(0), ClubId(1)]);
+        let avisos: Vec<ClubId> = out
+            .iter()
+            .filter_map(|c| match c {
+                Command::Emit {
+                    kind: GameEventKind::ClassificadoMataMata { clube, premio, .. },
+                    ..
+                } => {
+                    assert!(premio.0 > 0);
+                    Some(*clube)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(avisos, [ClubId(0)]);
+        Ok(())
+    }
+
+    /// FR-27: a virada repõe a verba garantida no contrato do técnico do
+    /// usuário, que vale mesmo com o caixa zerado e se gasta nas compras; o
+    /// clube da IA segue só o caixa, e a garantia some com o contrato.
+    #[test]
+    fn the_coach_contract_budget_is_the_floor_of_the_user_club() -> Result<(), CoreError> {
+        let (mut w, contrato) = crate::career::confidence::tests::mundo()?;
+        for c in [ClubId(0), ClubId(1)] {
+            w.gestao
+                .financas
+                .insert(c, FinancasClube::novo(Money::ZERO));
+        }
+        w.contratos.get_mut(contrato)?.transfer_budget = Money(5_000_000);
+        assert_eq!(verba_minima(&w, ClubId(0)), Money(5_000_000));
+        assert_eq!(verba_minima(&w, ClubId(1)), Money::ZERO);
+        // a virada fixa o orçamento pelo caixa (zero) e repõe a garantia
+        for c in [ClubId(0), ClubId(1)] {
+            let orcamento = orcamento_da_virada(&w, c).ok_or(CoreError::InvalidRange)?;
+            assert_eq!(orcamento.verba, Money::ZERO);
+            crate::apply(
+                &mut w,
+                Command::Gestao(ComandoGestao::DefinirOrcamento {
+                    clube: c,
+                    orcamento,
+                }),
+            )?;
+        }
+        assert_eq!(verba(&w, ClubId(0)), Money(5_000_000));
+        assert_eq!(verba(&w, ClubId(1)), Money::ZERO);
+        // a compra gasta a garantia; a venda não a repõe
+        let f = w
+            .gestao
+            .financas
+            .get_mut(&ClubId(0))
+            .ok_or(CoreError::InvalidRange)?;
+        f.lancar(Categoria::Compras, Money(-3_000_000))?;
+        f.lancar(Categoria::Vendas, Money(1_000_000))?;
+        assert_eq!(f.verba_garantida, Money(2_000_000));
+        // o orçamento da virada (zero mais a venda) fica abaixo do caixa
+        assert_eq!(verba(&w, ClubId(0)), Money(2_000_000));
+        // sem o contrato em vigor, a garantia não vale
+        w.contratos.get_mut(contrato)?.end_date = w.data;
+        assert_eq!(verba(&w, ClubId(0)), Money::ZERO);
+        Ok(())
     }
 }

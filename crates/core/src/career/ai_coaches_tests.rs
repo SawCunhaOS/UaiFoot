@@ -93,6 +93,7 @@ fn empates(w: &mut World, n: u32) -> TestResult {
                 vencedor_desempate: None,
             }),
             notas: Vec::new(),
+            publico: 0,
         };
         w.partidas.insert(id, fixture)?;
     }

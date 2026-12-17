@@ -444,6 +444,38 @@ fn carreira_gera_propostas_aceita_e_assume_no_dia_seguinte() -> TestResult {
     Ok(())
 }
 
+/// FR-27: ao assinar, o clube passa a ter ao menos a verba de transferências
+/// do contrato, já na temporada da assinatura (não só depois da virada).
+#[test]
+fn contrato_aceito_garante_a_verba_minima_ao_clube() -> TestResult {
+    use uaifoot_engine::views::gestao::financas;
+    use uaifoot_engine::{OPCAO_ACEITAR, UserCommand, carreira_view};
+    let mut s = criar(ficha())?;
+    s.advance()?;
+    let view = carreira_view(&s.sim_state().world);
+    let escolhida = view.propostas.first().ok_or("sem proposta")?;
+    let verba = escolhida.termos.orcamento.0;
+    assert!(verba > 0, "proposta sem verba");
+    s.send(UserCommand::Responder {
+        id: escolhida.item,
+        opcao: OPCAO_ACEITAR,
+        negociacao: None,
+    })?;
+    s.advance()?;
+    s.advance()?;
+    let world = &s.sim_state().world;
+    assert_eq!(financas::verba_minima(world, escolhida.clube).0, verba);
+    assert!(financas::verba(world, escolhida.clube).0 >= verba);
+    // a garantia vale já na assinatura, antes da primeira virada
+    let garantida = world
+        .gestao
+        .financas
+        .get(&escolhida.clube)
+        .map(|f| f.verba_garantida.0);
+    assert_eq!(garantida, Some(verba));
+    Ok(())
+}
+
 #[test]
 fn modo_livre_assume_qualquer_clube_no_dia_zero() -> TestResult {
     use uaifoot_engine::{ClubId, ModoJogo, UserCommand};
@@ -1008,6 +1040,7 @@ fn run_uj4(seed: u64) -> Result<([u8; 32], Vec<GameEvent>), Box<dyn Error>> {
                 fase: None,
                 resultado: None,
                 notas: Vec::new(),
+                publico: 0,
             }),
         }],
     )?;
