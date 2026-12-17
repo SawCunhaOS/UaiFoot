@@ -77,9 +77,25 @@ fn table_head(p: P, f: &Fonts, cols: &[(&str, f32)]) {
         return;
     }
     let cols: Vec<(String, f32)> = cols.iter().map(|&(a, b)| (a.to_owned(), b)).collect();
-    standing_row(p, f, false, &cols, None);
+    p.spawn(fixed_head(Node {
+        width: Val::Percent(100.0),
+        ..col(0)
+    }))
+    .with_children(|p| standing_row(p, f, false, &cols, None));
     // o titulo nao conta: a primeira linha de dados e a 0
     ROW_N.set(0);
+}
+
+/// O titulo de uma tabela que fica preso no alto da area que rola enquanto
+/// a tabela passa (decisao de 17/12/2026, "Sim, fixo"): `main::fixed_heads`
+/// desloca o no ate o topo da area, sem sair da propria tabela. O fundo e o
+/// do cartao, para as linhas passarem por baixo.
+#[derive(Component)]
+pub struct FixedHead;
+
+/// O no do titulo com [`FixedHead`], o fundo do cartao e acima das linhas.
+fn fixed_head(node: Node) -> impl Bundle {
+    (node, FixedHead, BackgroundColor(ui::SURFACE()), ZIndex(1))
 }
 
 type P<'a, 'b> = &'a mut ChildSpawnerCommands<'b>;
@@ -484,7 +500,7 @@ fn sort_head(p: P, g: &Game, f: &Fonts, node: Node, cols: &[(&str, f32, bool)]) 
         let cols: Vec<_> = cols.iter().map(|c| (c.0, c.1)).collect();
         return table_head(p, f, &cols);
     }
-    p.spawn(node).with_children(|p| {
+    p.spawn(fixed_head(node)).with_children(|p| {
         for (i, (t, w, sortable)) in cols.iter().enumerate() {
             let i = i as u8;
             let mut e = p.spawn(Node {

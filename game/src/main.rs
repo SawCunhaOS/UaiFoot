@@ -2585,7 +2585,7 @@ fn main() {
                 ui::button_states,
                 ui::row_hover,
                 ui::hand_cursor,
-                ui::scrollbars,
+                (ui::scrollbars, fixed_heads).chain(),
                 ui::show_tips,
                 animate,
                 quadros,
@@ -2777,6 +2777,51 @@ fn wheel(
     pos.y = (pos.y - dy).clamp(0.0, max);
     if !in_modal(target, &parents, &modals) && !side.contains(target) {
         game.scroll = pos.y;
+    }
+}
+
+/// Prende o titulo das tabelas ([`screens::FixedHead`]) no alto da area
+/// que rola: o no desce o quanto a area passou do inicio dele, sem passar
+/// do fim da propria tabela (o pai). Em px fisicos ate o `top`, que e
+/// logico. So escreve quando muda, para nao remontar o layout a toa.
+fn fixed_heads(
+    mut heads: Query<
+        (Entity, &mut Node, &ComputedNode, &bevy::ui::UiGlobalTransform),
+        With<screens::FixedHead>,
+    >,
+    parents: Query<&ChildOf>,
+    areas: Query<(), With<screens::Scrollable>>,
+    boxes: Query<(&ComputedNode, &bevy::ui::UiGlobalTransform), Without<screens::FixedHead>>,
+) {
+    for (e, mut node, cn, gt) in &mut heads {
+        let mut cur = parents.get(e).ok().map(ChildOf::parent);
+        let table = cur;
+        let area = loop {
+            let Some(x) = cur else { break None };
+            if areas.contains(x) {
+                break Some(x);
+            }
+            cur = parents.get(x).ok().map(ChildOf::parent);
+        };
+        let (Some(area), Some(table)) = (area, table) else {
+            continue;
+        };
+        let (Ok((an, at)), Ok((tn, tt))) = (boxes.get(area), boxes.get(table)) else {
+            continue;
+        };
+        let inv = cn.inverse_scale_factor();
+        let now = match node.top {
+            Val::Px(v) => v / inv,
+            _ => 0.0,
+        };
+        let natural = gt.translation.y - cn.size().y / 2.0 - now;
+        let area_top = at.translation.y - an.size().y / 2.0;
+        let table_end = tt.translation.y + tn.size().y / 2.0;
+        let room = (table_end - natural - cn.size().y).max(0.0);
+        let want = ((area_top - natural).clamp(0.0, room) * inv).round();
+        if node.top != Val::Px(want) && !(want == 0.0 && node.top == Val::Auto) {
+            node.top = Val::Px(want);
+        }
     }
 }
 
