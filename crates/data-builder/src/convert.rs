@@ -22,6 +22,7 @@ use crate::fallback_png::{generate_jersey_png, generate_shield_png};
 use crate::formulas::{
     MIN_ESTADUAL, clubes_do_estadual, estadual, formula_real, national, nome_estadual, renovacoes,
 };
+use crate::nomes;
 
 const DEFAULT_RULES_PADRAO: &[u8] = include_bytes!("../../../data/mini/regras/padrao.ron");
 const DEFAULT_RULES_JOGADORES: &[u8] = include_bytes!("../../../data/mini/regras/jogadores.ron");
@@ -215,6 +216,14 @@ pub fn convert_to_pack(
     let mut player_seq: u32 = 0;
     // `tid` da base vira id estavel (`bf<tid>`); repetido ou zero usa a sequencia
     let mut used_tids: BTreeSet<i32> = BTreeSet::new();
+    // os nomes reais da base (todos os clubes, nao so os escolhidos): nenhum
+    // gerado pode sair com o nome de um deles
+    let nomes_reais: BTreeSet<String> = dataset
+        .teams
+        .iter()
+        .flat_map(|t| t.jogadores.iter().chain(&t.juniores))
+        .map(|p| p.nome.to_lowercase())
+        .collect();
 
     for (idx, team) in selected_teams.iter().enumerate() {
         let forca = ClubStrength {
@@ -293,11 +302,16 @@ pub fn convert_to_pack(
             ));
         }
 
+        let sigla_clube = dataset
+            .countries
+            .get(&team.pais)
+            .map(|c| c.code.clone())
+            .unwrap_or_default();
         // Garante cotas minimas do validador do UaiFoot (>= 23 prof com 3/8/7/5 e >= 7 jun)
         let generated = ensure_squad_quotas(
             &mut profissionais,
             &mut juniores,
-            &team.nome,
+            (&club_id, &sigla_clube, &nomes_reais),
             &mut player_seq,
             |p, seq, junior| {
                 let id = format!("j{seq}");
@@ -1190,14 +1204,27 @@ fn synthesize_attributes(ovr: i32, posicao: i32, cr1: i32, cr2: i32, hash: i32) 
 
 /// Completa as cotas do validador (>= 23 profissionais com 3/8/7/5 por setor
 /// e >= 7 juniores) com atletas gerados por `gerar(modelo, seq, junior)`;
-/// devolve quantos entraram.
+/// devolve quantos entraram. O nome de cada gerado vem de [`nomes::gerar`]:
+/// nacionalidade `sigla`, semente `clube` e o indice do gerado no clube, sem
+/// repetir o elenco nem nenhum nome de `reais` (minusculas).
 fn ensure_squad_quotas(
     profissionais: &mut Vec<Jogador>,
     juniores: &mut Vec<Jogador>,
-    clube: &str,
+    (clube, sigla, reais): (&str, &str, &BTreeSet<String>),
     player_seq: &mut u32,
     mut gerar: impl FnMut(&BfPlayer, u32, bool) -> Jogador,
 ) -> usize {
+    let conf = confederacao_brasfoot(&sigla.to_ascii_uppercase());
+    let mut usados: BTreeSet<String> = profissionais
+        .iter()
+        .chain(juniores.iter())
+        .map(|j| j.nome.to_lowercase())
+        .collect();
+    let mut indice = 0u32;
+    let mut nome = || {
+        indice += 1;
+        nomes::gerar(sigla, conf, clube, indice, &mut usados, reais)
+    };
     let mut added = 0usize;
     let quotas = [
         (Setor::Goleiro, 0, 3usize),
@@ -1214,7 +1241,7 @@ fn ensure_squad_quotas(
         for k in count..min_count {
             *player_seq += 1;
             let synth = BfPlayer {
-                nome: format!("Base {clube} {}", *player_seq),
+                nome: nome(),
                 pais: 0,
                 idade: 21 + i32::try_from(k % 6).unwrap_or(0),
                 posicao: bf_pos,
@@ -1236,7 +1263,7 @@ fn ensure_squad_quotas(
     while profissionais.len() < 23 {
         *player_seq += 1;
         let synth = BfPlayer {
-            nome: format!("Reserva {clube} {}", *player_seq),
+            nome: nome(),
             pais: 0,
             idade: 22,
             posicao: 3,
@@ -1259,7 +1286,7 @@ fn ensure_squad_quotas(
         let pos = jun_positions[juniores.len() % jun_positions.len()];
         *player_seq += 1;
         let synth = BfPlayer {
-            nome: format!("Junior {clube} {}", *player_seq),
+            nome: nome(),
             pais: 0,
             idade: 17 + i32::try_from(juniores.len() % 3).unwrap_or(0),
             posicao: pos,
@@ -1287,11 +1314,14 @@ fn ensure_squad_quotas(
 pub fn completar_cotas(clube: &mut Clube, base_year: u16) -> usize {
     let ovr = forca_do_elenco(&clube.profissionais);
     let (id, pais) = (clube.id.clone(), clube.pais.clone());
+    // o csv nao conhece os outros clubes: o elenco do proprio clube basta
+    let reais = BTreeSet::new();
+    let sigla = pais.to_ascii_uppercase();
     let mut seq = 0;
     ensure_squad_quotas(
         &mut clube.profissionais,
         &mut clube.juniores,
-        &clube.nome,
+        (&clube.id, &sigla, &reais),
         &mut seq,
         |p, n, junior| {
             // o junior sai 10 pontos abaixo, como em `compute_base_overall`
@@ -1574,6 +1604,42 @@ pub fn slugify(raw: &str, fallback: &str, max_len: usize) -> String {
 #[cfg(test)]
 mod importer_tests {
     use super::*;
+
+    /// Frente N: o elenco vazio completado sai com nomes verossimeis, unicos,
+    /// iguais a cada rodada e fora da lista de reais.
+    #[test]
+    fn cotas_geram_nomes_reais_e_unicos() {
+        let completa = |reais: &BTreeSet<String>| {
+            let (mut prof, mut jun, mut seq) = (Vec::new(), Vec::new(), 0);
+            ensure_squad_quotas(
+                &mut prof,
+                &mut jun,
+                ("clube-x", "BRA", reais),
+                &mut seq,
+                |p, n, _| jogador_de(p, 50, &format!("j{n}"), "bra".to_owned(), 2027),
+            );
+            prof.into_iter()
+                .chain(jun)
+                .map(|j| j.nome)
+                .collect::<Vec<_>>()
+        };
+        let nomes = completa(&BTreeSet::new());
+        assert_eq!(nomes.len(), 30);
+        assert!(
+            nomes
+                .iter()
+                .all(|n| !n.starts_with("Base ") && !n.contains("clube-x"))
+        );
+        let unicos: BTreeSet<_> = nomes.iter().collect();
+        assert_eq!(unicos.len(), nomes.len());
+        assert_eq!(completa(&BTreeSet::new()), nomes);
+        let reais: BTreeSet<String> = nomes.iter().map(|n| n.to_lowercase()).collect();
+        assert!(
+            completa(&reais)
+                .iter()
+                .all(|n| !reais.contains(&n.to_lowercase()))
+        );
+    }
 
     /// I6: `hash` 1..=10 e faixa de potencial; 0 e desconhecido (so a estimativa).
     #[test]

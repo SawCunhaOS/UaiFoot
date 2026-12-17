@@ -65,6 +65,30 @@ Nenhum atributo, nota ou potencial vem de fonte. Tudo sai do nível da liga:
 4. **Atributos** (`convert::synthesize_attributes`): a força base distribuída pelo perfil da posição real (goleiro, lateral, zagueiro, meia, atacante), com uma variação de ±3 por atributo tirada do QID (não é nota de fonte).
 5. **Potencial** (`convert::compute_potential`): força base mais o bônus pela idade real (+14 até 19 anos, +9 até 22, +4 até 25).
 
+## Nomes dos gerados
+
+Os jogadores que completam as cotas (nos dados reais, no importador do Brasfoot e no `import-csv --completar-cotas`) recebem um nome verossímil para a nacionalidade, sorteado em `crates/data-builder/src/nomes.rs` a partir de `data/nomes/<sigla>.txt` (sigla do Brasfoot, minúscula):
+
+| Lista | Fonte da frequência | Prenomes | Sobrenomes |
+|---|---|---|---|
+| `bra` | IBGE, Censo 2010, "Nomes no Brasil"; sobrenomes: IBGE e Wikidata | 125 | 117 (+40 apelidos) |
+| `arg` | RENAPER/INDEC | 99 | 104 |
+| `col` | Registraduría Nacional, DANE | 100 | 100 |
+| `ing` | ONS, Baby names in England and Wales | 104 | 132 |
+| `esp` | INE, nombres y apellidos más frecuentes | 100 | 134 |
+| `ale` | GfdS (Vornamen) | 100 | 100 |
+| `ita` | ISTAT | 90 | 99 |
+| `fra` | INSEE, Fichier des prénoms | 96 | 107 |
+| `por` | IRN | 88 | 97 |
+| `hol` | Meertens Instituut (Voornamenbank, Familienamenbank) | 88 | 89 |
+| `africa` | listas públicas de frequência por país, Wikidata | 60 | 60 |
+
+- **Licença:** frequência de nome é fato, sem direito autoral; as listas foram compiladas à mão a partir dessas tabelas públicas (o Wikidata é CC0). Nenhuma lista de jogadores serviu de fonte.
+- **Fallback:** países sem lista usam a de um vizinho de língua (`URU`, `PAR`, `CHI`, `BOL` → `arg`; `EQU`, `PER`, `VEN`, `MEX` → `col`; `ESC`, `PGA`, `IRN`, `IRL`, `EUA`, `CAN`, `AUS` → `ing`; `AUT`, `SUI` → `ale`; `BEL`, `MON`, `LUX` → `fra`; lusófonos da África → `por`) ou a da confederação (Conmebol → `arg`, Concacaf → `col`, CAF → `africa`, o resto → `ing`).
+- **Sorteio:** prenome + sobrenome; semente = FNV-1a do id do clube e o índice do gerado no clube (SplitMix64). Recusa o nome já usado no clube e o de qualquer jogador real da base (sem caixa); depois de 64 recusas, sai com dois sobrenomes. A mesma base dá os mesmos nomes.
+- **Apelidos:** 6% dos brasileiros gerados (`APELIDO_POR_MIL = 60`) saem com apelido de uma palavra ("Juninho", "Dudu"). É calibração própria ("fração pequena"), não medida. O pack não tem campo de nome completo, então o apelido é o nome.
+- **Regens e peneira (core):** continuam recombinando o primeiro e o último nome dos jogadores da mesma nação no pack. Com os gerados realistas, os regens também saem realistas; levar as listas para o pack exigiria campo novo no formato, o que não foi feito.
+
 ## Relatório de cobertura
 
 O `build` grava `<saida>.cobertura.json` (ou `--relatorio`) e imprime o resumo: por país, clubes por divisão, clubes com elenco real, atletas reais e gerados, nomes só no football.json, campos faltando (estádio, capacidade, cores, fundação, técnico, UF; posição e nacionalidade dos atletas), clubes por competição, excluídos pela lista e menores fora.

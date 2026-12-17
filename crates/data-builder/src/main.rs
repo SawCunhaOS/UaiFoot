@@ -11,6 +11,7 @@ mod fontes;
 mod formulas;
 mod generate;
 mod java_ser;
+mod nomes;
 mod patch;
 mod reais;
 
