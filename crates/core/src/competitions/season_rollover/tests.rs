@@ -354,6 +354,56 @@ fn transicoes_de_2027_a_2029() -> R {
     Ok(())
 }
 
+/// Frente FC: o playoff de acesso do Brasfoot (`vagasSobemPeloMataMata`),
+/// como o importador o monta: o 1o sobe direto; do 2o ao 5o jogam semifinal
+/// e final, e so o campeao do playoff sobe. A virada aplica os dois acessos
+/// juntos, pela `renovacao`.
+#[test]
+fn vencedor_do_playoff_de_acesso_sobe_e_o_perdedor_fica() -> R {
+    let combinada = |f: Vec<EntrySource>| Some(EntrySource::Combined(f));
+    let mut elite = def("elite", 0, 4, vec![StageDef::League(liga(4))]);
+    elite.renovacao = combinada(vec![
+        origem("elite", 0, 1, 2),
+        origem("acesso", 0, 1, 1),
+        origem("acesso", 2, 1, 1),
+    ]);
+    let semifinal = StageDef::Playoff(chave(origem("acesso", 0, 2, 5)));
+    let final_ = StageDef::Final(chave(origem("acesso", 1, 1, 2)));
+    let mut acesso = def(
+        "acesso",
+        10,
+        8,
+        vec![StageDef::League(liga(8)), semifinal, final_],
+    );
+    acesso.renovacao = combinada(vec![
+        origem("elite", 0, 3, 4),
+        origem("acesso", 2, 2, 2),
+        origem("acesso", 1, 3, 4),
+        origem("acesso", 0, 6, 8),
+    ]);
+    let mut w = mundo(vec![elite, acesso])?;
+    encerrar_liga(&mut w, "elite", &[0, 1, 2, 3])?;
+    encerrar_liga(&mut w, "acesso", &[10, 11, 12, 13, 14, 15, 16, 17])?;
+    // semifinal: o 5o elimina o 2o e o 3o elimina o 4o; na final, o 5o vence
+    encerrar_chave(&mut w, "acesso", 1, &[(14, 11), (12, 13)])?;
+    encerrar_chave(&mut w, "acesso", 2, &[(14, 12)])?;
+    virar(&mut w)?;
+    let mut elite = participantes(&w, "elite")?;
+    elite.sort_unstable();
+    assert_eq!(
+        elite,
+        [0, 1, 10, 14],
+        "o lider e o campeao do playoff sobem"
+    );
+    let acesso = participantes(&w, "acesso")?;
+    assert_eq!(acesso.len(), 8);
+    for fica in [11, 12, 13, 15] {
+        assert!(acesso.contains(&fica), "{fica} perdeu o playoff e fica");
+    }
+    assert!(acesso.contains(&2) && acesso.contains(&3));
+    Ok(())
+}
+
 #[test]
 fn depois_do_ultimo_formato_ele_se_repete() -> R {
     let mut antigo = def("x-2027", 0, 2, vec![StageDef::League(liga(2))]);

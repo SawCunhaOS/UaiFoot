@@ -867,6 +867,80 @@ fn regionais_saem_dos_estaduais() -> Result<()> {
     Ok(())
 }
 
+/// Frente FC: o Paulista e o Mineiro reais jogam contra os outros grupos (12
+/// e 8 jogos por clube) e a 2a divisao com `vagasSobemPeloMataMata` decide a
+/// ultima vaga de acesso num playoff, que a `renovacao` da elite recebe.
+#[test]
+fn paulista_mineiro_e_playoff_de_acesso() -> Result<()> {
+    use uaifoot_pack::rules::{EntrySource, Pairing, StageDef};
+    let dir = workdir("formatos-fc")?;
+    let base = write_base(&dir)?;
+    mais_clubes(&base, "sp", SP, 14)?;
+    mais_clubes(&base, "mg", MG, 10)?;
+    let mut elite = league(BRA, 1, "Brasil", 4, 0, 0);
+    let mut segunda = league(BRA, 2, "Brasil", 8, 0, 0);
+    for (campo, v) in elite.fields.iter_mut().chain(segunda.fields.iter_mut()) {
+        if *campo == "nRebaixados" {
+            *v = J::I(2);
+        }
+    }
+    // as duas com os mesmos campos: o escritor reaproveita o descritor da
+    // classe
+    for (obj, vagas) in [(&mut elite, 0), (&mut segunda, 1)] {
+        obj.fields.extend([
+            ("vagasSobemPeloMataMata", J::I(vagas)),
+            ("duasVoltasMataMataSobe", J::Bools(vec![true, false, false])),
+        ]);
+    }
+    fs::write(
+        base.join("conf_ligas_nacionais").join("BRA.cfg"),
+        cfg(vec![elite, segunda]),
+    )?;
+    let (out, pack) = importa(&dir, &base)?;
+    ensure!(!out.contains("acesso pelo mata-mata"), "{out}");
+
+    for (uf, grupos, jogos) in [("SP", 4, 12), ("MG", 3, 8)] {
+        let estadual = pack
+            .competicoes
+            .values()
+            .find(|c| c.estado.as_deref() == Some(uf) && c.participantes.len() >= 12)
+            .with_context(|| format!("estadual de {uf}"))?;
+        let Some(StageDef::Groups(g)) = estadual.fases.first() else {
+            bail!("{uf} sem fase de grupos: {:?}", estadual.fases.first());
+        };
+        ensure!(g.pareamento == Pairing::OtherGroups && g.grupos == grupos);
+        // por clube: os jogos da fase em dobro (mandante e visitante) / clubes
+        let por_clube = 2 * g.jogos() / usize::from(g.liga.clubes());
+        ensure!(por_clube == jogos, "{uf}: {por_clube} jogos por clube");
+    }
+
+    let de = |fase, a, b| EntrySource::FromOutcome {
+        comp_id: "bra-div-2".to_owned(),
+        stage_idx: fase,
+        from_rank: a,
+        to_rank: b,
+    };
+    let segunda = pack.competicoes.get("bra-div-2").context("bra-div-2")?;
+    // 8 clubes jogam 4 turnos no Brasfoot: 2 fases de liga, a tabela e a 2a
+    let [.., tabela, semi, final_] = segunda.fases.as_slice() else {
+        bail!("{:?}", segunda.fases);
+    };
+    ensure!(matches!(tabela, StageDef::League(_)), "{tabela:?}");
+    ensure!(
+        matches!(semi, StageDef::Playoff(e) if e.clubes() == 4 && e.entrada == de(1, 2, 5)),
+        "{semi:?}"
+    );
+    ensure!(matches!(final_, StageDef::Final(_)), "{final_:?}");
+    let elite = pack.competicoes.get("bra-div-1").context("bra-div-1")?;
+    let renova = elite.renovacao.as_ref().context("sem renovacao")?;
+    // sobem o 1o da tabela e o campeao do playoff (a final, fase 3)
+    ensure!(
+        renova.fontes().ends_with(&[de(1, 1, 1), de(3, 1, 1)]),
+        "{renova:?}"
+    );
+    Ok(())
+}
+
 /// Parte B: as selecoes ganham a geracao (o `new_game` completa o elenco da
 /// que fica sem atletas no recorte) e o pack traz as competicoes delas. Com
 /// 16 paises da Uefa e os 10 da Conmebol: Copa de 8 (13 vagas encolhem) com

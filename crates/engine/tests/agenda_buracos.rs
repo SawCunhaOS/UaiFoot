@@ -339,3 +339,110 @@ fn brasileiro_ocupa_a_janela_real_com_o_nome_certo() -> TestResult {
     }
     Ok(())
 }
+
+/// Frente FC com a base real: joga 2 temporadas do pack do Brasfoot
+/// (`UAIFOOT_PACK_FC`, padrao `~/Downloads/Brasfoot/uaipacks/brasfoot-fc.uaipack`,
+/// gerado fora do repositorio por `data-builder brasfoot`) e confere que cada
+/// clube do Paulista faz 12 jogos na fase de grupos (contra os 3 outros
+/// grupos) e que o playoff do Championship decide o acesso: o campeao sobe na
+/// virada inglesa e o vice fica. Lento: `cargo test --release -p
+/// uaifoot-engine --test agenda_buracos -- --ignored formatos_fc --nocapture`.
+#[test]
+#[ignore = "joga a base real do Brasfoot, de fora do repositorio; rodado a mao"]
+fn formatos_fc_na_base_real() -> TestResult {
+    use uaifoot_core::{CompetitionId, FaseId};
+    let caminho = std::env::var("UAIFOOT_PACK_FC").unwrap_or_else(|_| {
+        let home = std::env::var("HOME").unwrap_or_default();
+        format!("{home}/Downloads/Brasfoot/uaipacks/brasfoot-fc.uaipack")
+    });
+    let mut session = sessao(Path::new(&caminho))?;
+    let id_de = |s: &GameSession, id: &str| -> Result<CompetitionId, Box<dyn Error>> {
+        Ok(s.sim_state()
+            .world
+            .competicoes
+            .iter()
+            .find(|(_, c)| c.def.id == id)
+            .map(|(cid, _)| cid)
+            .ok_or_else(|| format!("sem {id}"))?)
+    };
+    let (sp, ing1, ing2) = (
+        id_de(&session, "estadual-sp")?,
+        id_de(&session, "ing-div-1")?,
+        id_de(&session, "ing-div-2")?,
+    );
+    let final_ing = FaseId {
+        competicao: ing2,
+        fase: u16::try_from(
+            session
+                .sim_state()
+                .world
+                .competicoes
+                .get(ing2)?
+                .def
+                .fases
+                .len()
+                - 1,
+        )?,
+    };
+    let fim = session.sim_state().world.season + 2;
+    // jogos do Paulista na fase de grupos, por temporada e clube
+    let mut paulista: BTreeMap<(u16, ClubId), usize> = BTreeMap::new();
+    let fase_sp = Some(FaseId {
+        competicao: sp,
+        fase: 0,
+    });
+    // a final do playoff do Championship ja decidida, com a elite de entao:
+    // `(temporada, campeao, vice, elite)`, ate a virada inglesa a renovar
+    let mut pendente: Option<(u16, ClubId, ClubId, Vec<String>)> = None;
+    let mut conferidos = 0;
+    while session.sim_state().world.season < fim {
+        let hoje = session.sim_state().world.data;
+        session.advance()?.fechado()?;
+        let w = &session.sim_state().world;
+        for (_, f) in w.partidas.iter() {
+            if f.data == hoje && f.resultado.is_some() && f.fase == fase_sp {
+                for c in [f.mandante, f.visitante] {
+                    *paulista.entry((w.season, c)).or_default() += 1;
+                }
+            }
+        }
+        let parts = |id| w.competicoes.get(id).map(|c| c.def.participantes.clone());
+        let origem = |c: ClubId| -> Result<String, Box<dyn Error>> {
+            let o = w.clubes.get(c)?.origem.as_ref().ok_or("clube sem origem")?;
+            Ok(o.as_str().to_owned())
+        };
+        if let Some((temporada, campeao, vice, elite)) = &pendente {
+            let (nova, segunda) = (parts(ing1)?, parts(ing2)?);
+            if nova != *elite {
+                let (campeao, vice) = (origem(*campeao)?, origem(*vice)?);
+                println!("Championship {temporada}: playoff {campeao} sobe, {vice} fica");
+                assert!(nova.contains(&campeao), "{campeao} venceu e nao subiu");
+                assert!(segunda.contains(&vice), "{vice} perdeu e nao ficou");
+                conferidos += 1;
+                pendente = None;
+            }
+        }
+        if let Some(chave) = w.chaves.get(&final_ing)
+            && let Some(c) = chave.rodadas.last().and_then(|r| r.first())
+            && let Some(v) = c.vencedor
+            && pendente.is_none()
+            && conferidos == 0
+        {
+            let vice = c.clubes.into_iter().find(|&x| x != v).ok_or("sem vice")?;
+            pendente = Some((chave.temporada, v, vice, parts(ing1)?));
+        }
+    }
+    assert!(!paulista.is_empty(), "o Paulista nao jogou");
+    for ((temporada, clube), jogos) in &paulista {
+        assert_eq!(*jogos, 12, "Paulista {temporada}: clube {}", clube.0);
+    }
+    println!(
+        "Paulista: {} (temporada, clube) com 12 jogos",
+        paulista.len()
+    );
+    assert_eq!(
+        conferidos, 1,
+        "o playoff do Championship nao decidiu um acesso"
+    );
+    Ok(())
+}

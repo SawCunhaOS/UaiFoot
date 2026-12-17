@@ -259,6 +259,78 @@ fn mata_mata_com_grupos_conta_os_classificados_por_grupo() {
     assert!(d.fases.iter().all(|f| f.validate().is_ok()));
 }
 
+/// Frente FC: o playoff de acesso do Championship (`vagasSobemPeloMataMata`
+/// 1): 2 sobem direto, do 3o ao 6o jogam semifinal em ida e volta e final
+/// unica, e o campeao do playoff e o 3o a subir.
+#[test]
+fn playoff_de_acesso_decide_a_ultima_vaga() {
+    let mut out = Simplified::new();
+    let c = BfLeagueConfig {
+        vagas_sobem_mata_mata: 1,
+        ida_volta_mata_mata_sobe: vec![true, false, false],
+        ..cfg(24)
+    };
+    let d = national("ing-2", 24, &c, 3, 3, &mut out);
+    assert_eq!(forma(&d.fases), "L24r P4v F2u");
+    assert!(d.fases.iter().all(|f| f.validate().is_ok()));
+    assert!(out.is_empty(), "{out:?}");
+    assert_eq!(d.fases[1].entrada(), &de("ing-2", 0, 3, 6));
+    // sobem os 2 primeiros e o campeao do playoff; o vice e os semifinalistas
+    // eliminados ficam
+    assert_eq!(
+        fatia("ing-2", &d.ordem, 1, 3),
+        vec![de("ing-2", 0, 1, 2), de("ing-2", 2, 1, 1)]
+    );
+    assert_eq!(
+        fatia("ing-2", &d.ordem, 4, 6),
+        vec![de("ing-2", 2, 2, 2), de("ing-2", 1, 3, 4)]
+    );
+    assert_eq!(fatia("ing-2", &d.ordem, 7, 24), vec![de("ing-2", 0, 7, 24)]);
+    let zonas = d.fases[0]
+        .liga()
+        .map(|l| l.zonas.clone())
+        .unwrap_or_default();
+    assert!(
+        zonas
+            .iter()
+            .any(|z| z.kind == ZoneKind::Promotion && (z.from_pos, z.to_pos) == (1, 2))
+    );
+    assert!(
+        zonas
+            .iter()
+            .any(|z| z.label == "Playoff de acesso" && (z.from_pos, z.to_pos) == (3, 6))
+    );
+}
+
+/// Com 2 vagas (Tweede Divisie), so a semifinal: os 2 vencedores sobem.
+#[test]
+fn playoff_de_acesso_com_duas_vagas_e_so_a_semifinal() {
+    let mut out = Simplified::new();
+    let c = BfLeagueConfig {
+        vagas_sobem_mata_mata: 2,
+        ..cfg(18)
+    };
+    let d = national("hol-3", 18, &c, 3, 1, &mut out);
+    assert_eq!(forma(&d.fases), "L18r P4u");
+    assert_eq!(d.fases[1].entrada(), &de("hol-3", 0, 2, 5));
+    assert_eq!(
+        fatia("hol-3", &d.ordem, 1, 3),
+        vec![de("hol-3", 0, 1, 1), de("hol-3", 1, 1, 2)]
+    );
+    // vagas fora de 0 a 2 o Brasfoot zera; sem acesso (elite), nada muda
+    for (vagas, sobem) in [(3, 3), (1, 0)] {
+        let c = BfLeagueConfig {
+            vagas_sobem_mata_mata: vagas,
+            ..cfg(18)
+        };
+        assert_eq!(
+            forma(&national("x", 18, &c, sobem, 1, &mut out).fases),
+            "L18r"
+        );
+    }
+    assert!(out.is_empty(), "{out:?}");
+}
+
 #[test]
 fn serie_c_tem_quadrangulares_e_final() {
     let mut out = Simplified::new();

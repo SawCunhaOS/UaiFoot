@@ -894,8 +894,9 @@ Uso pessoal e local: nada daqui entra no repositório nem no GitHub Pages.
    - os nomes reais dos estaduais ("Campeonato Mineiro");
    - as taças de `trofeus/` no pack (`assets/trofeus/<competicao>.png`), e o troféu padrão por tipo quando não há taça.
 
+   - (frente FC, 17/12/2026) o pareamento contra todos os outros grupos (`Pairing::OtherGroups`) no core, com o Paulista (12 jogos) e o Mineiro real (3 grupos); as ligas nacionais com `jogosDentroGrupo = false` também o usam;
+   - (frente FC) o acesso pelo playoff (`vagasSobemPeloMataMata`, 13 ligas), com as fases eliminatórias que já existiam.
+
    Falta:
-   - um pareamento "contra todos os outros grupos" no core, para o Paulista (12 jogos) e o Mineiro real (3 grupos);
-   - o acesso pelo playoff (`vagasSobemPeloMataMata`, 13 ligas);
    - a Copa do Brasil e as copas nacionais no pack importado (no Brasfoot, elas estão no código, sem arquivo);
    - o desenho no protótipo da taça na ficha da competição e no fim de temporada (hoje é o círculo da tela 45).

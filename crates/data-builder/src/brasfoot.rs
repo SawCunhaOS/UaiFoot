@@ -64,7 +64,7 @@ pub struct BfTeam {
 /// Uma divisao do `.cfg` (`est.ConfigLigaType`). Ficam de fora `valido` e
 /// `versaoArquivo` (metadados do editor), `doisTurnos` (o Brasfoot o ignora
 /// nas ligas nacionais: os turnos saem do tamanho e da `formula`) e a ida e
-/// volta do acesso e do playoff de rebaixamento, que o UaiFoot nao joga
+/// volta do playoff de rebaixamento, que o UaiFoot nao joga
 /// (`Docs/brasfoot-formulas.md`).
 #[derive(Clone, Debug, Default)]
 pub struct BfLeagueConfig {
@@ -87,7 +87,12 @@ pub struct BfLeagueConfig {
     pub times_mata_mata: i32,
     /// Ida e volta por rodada do mata-mata.
     pub ida_volta_mata_mata: Vec<bool>,
+    /// Vagas de acesso decididas no playoff (`f.B.BQ`): 1 = os 4 seguintes
+    /// ao acesso direto jogam semifinal e final; 2 = so a semifinal, e os 2
+    /// vencedores sobem. O Brasfoot zera valores fora de 0 a 2.
     pub vagas_sobem_mata_mata: i32,
+    /// Ida e volta por rodada do playoff de acesso, da 1a a final.
+    pub ida_volta_mata_mata_sobe: Vec<bool>,
     pub playoff_rebaixamento: i32,
 }
 
@@ -261,6 +266,7 @@ fn load_countries(
                 times_mata_mata: cfg.i32_field("numeroTimesMataMata"),
                 ida_volta_mata_mata: array(cfg, "duasVoltasMataMata", JValue::as_bool),
                 vagas_sobem_mata_mata: cfg.i32_field("vagasSobemPeloMataMata"),
+                ida_volta_mata_mata_sobe: array(cfg, "duasVoltasMataMataSobe", JValue::as_bool),
                 playoff_rebaixamento: cfg.i32_field("playoffRebaixamento"),
             });
         }

@@ -15,6 +15,7 @@ O Brasfoot não documenta os números de fórmula. Eles saem do próprio jogo: o
 | `est.ConfigEstadualType` | `getFinaisIdaVoltaFormatado`: o valor 2 vira ida e volta, por rodada |
 | `best.Z` | O `.cfg` vira `LoadLigaOptions`. A `formula` vira `numeroTurnos`; o `nRebaixados` passa a 2 com até 10 clubes; `rebaixadosDireto` |
 | `f.s` | O motor de liga: turnos pelo tamanho, códigos especiais 1020 e 1068, classificados por grupo e melhores terceiros (`yR`), confronto contra os outros grupos (`best.t`) |
+| `f.B` (`BQ`, `BK`, `setVagasSobemPeloMataMata`) | O playoff de acesso: 4 clubes logo abaixo do acesso direto; com 1 vaga, semifinal e final; com 2, só a semifinal. Valores fora de 0 a 2 viram 0. Só nas divisões abaixo da elite |
 | `f.B` | A 2ª fase da Série C (1020): 8 clubes em 2 grupos, 1 por grupo à final |
 | `f.z` | O mata-mata: `duasVoltasMataMata[0]` é a **primeira** rodada |
 
@@ -100,7 +101,7 @@ Campos e o que fazem no Brasfoot (`best.Z`, `f.s`):
 | `rebaixadosDireto`, `nRebaixados` | Quantos caem; até 10 clubes, no máximo 2 | Zonas e `renovacao` |
 | `rebaixadoPeloGrupo` | Rebaixamento por grupo ou pela tabela geral | Por grupo; com `false`, nota |
 | `classificaPeloGeral` | Classificação pela tabela geral | Nota; fica por grupo |
-| `vagasSobemPeloMataMata`, `duasVoltasMataMataSobe` | Acesso por playoff (Championship, Serie B, Ligue 2…) | **Não suportado**: acesso direto pela tabela, com nota (13 ligas) |
+| `vagasSobemPeloMataMata`, `duasVoltasMataMataSobe` | Acesso por playoff (Championship, Serie B, Ligue 2…, 13 ligas) | Playoff de acesso: veja abaixo |
 | `playoffRebaixamento`, `duasVoltasplayoffReb` | Playoff de rebaixamento | Nota (nenhum `.cfg` usa) |
 | `valido`, `versaoArquivo` | Metadados do editor | Ignorados |
 
@@ -110,6 +111,15 @@ Campos e o que fazem no Brasfoot (`best.Z`, `f.s`):
 |---|---|---|---|
 | `numeroTimesMataMata = 1020` | Série C (BRA, div. 3) | 20 clubes em turno único; os 8 primeiros em 2 grupos de 4, turno e returno; os líderes vão à final | Igual ao real: `L20u`, `G2x4` com ida e volta, `F2` em ida e volta. Sobem os 2 primeiros de cada grupo; caem os 4 últimos da 1ª fase |
 | `nTimes = 68` | Série D e 6 ligas de 4ª divisão (ALE, FRA, NIC, TAI, TUR, VEN) | Os 8 mais fracos jogam uma prévia em ida e volta (passam 4), e os 64 vão a 8 grupos de 8 com 4 por grupo no mata-mata | Brasil, pela Série D real: prévia, **16 grupos de 4** em turno e returno, os 2 primeiros ao mata-mata de 32 em ida e volta; **sobem os 4 semifinalistas**. Nos outros países, o do Brasfoot |
+
+### Playoff de acesso (frente FC)
+
+Com `vagasSobemPeloMataMata` = `v` (1 ou 2) e `s` vagas de acesso pela pirâmide, sobem `s - v` direto pela tabela, e os 4 seguintes (posições `s - v + 1` a `s - v + 4`) jogam o playoff, fases depois da tabela (e do mata-mata do título, se houver):
+
+- `v = 1`: semifinal e final; o campeão sobe. Exemplo, o Championship (24 clubes, 3 sobem, `duasVoltasMataMataSobe = [true, false]`): `L24r P4v F2u`, com o 1º e o 2º direto e o campeão do playoff entre o 3º e o 6º;
+- `v = 2`: só a semifinal (`Playoff` de 4); os 2 vencedores sobem.
+
+O modo de cada rodada vem de `duasVoltasMataMataSobe`, como no mata-mata do título. Não há nada novo no core: o playoff é feito das fases eliminatórias que já existem. A ordem final da divisão (veja abaixo) põe o acesso direto, o campeão (ou os vencedores), os eliminados e o resto da tabela. A `renovacao` da divisão de cima recebe o campeão na virada, junto do acesso direto, e o vice e os semifinalistas eliminados ficam. Sem lugar para o playoff antes da zona de rebaixamento, a divisão sobe direto pela tabela, com nota. Na elite (sem acesso), o campo é ignorado, como no Brasfoot.
 
 A ordem final de cada divisão é feita de peças de fases (`formulas::Peca`), e a `renovacao` sai dela. Por isso o acesso da Série C vem do quadrangular, o da Série D vem do mata-mata, e quem fica é o resto, sem repetir clube.
 
@@ -139,5 +149,6 @@ Os genéricos do Brasfoot não entram. Uma competição sem taça própria fica 
 - `desempate`: a leitura 0/1 vem de antes e não foi conferida no bytecode.
 - Estaduais de 12 clubes em que o número de classificados mudou entre as temporadas reais (Gaúcho, Paranaense, Catarinense): fica o do Brasfoot.
 - No Brasfoot, as divisões do estadual são remontadas todo ano pela força. No UaiFoot, há acesso e rebaixamento entre elas, pela tabela da 1ª fase.
-- O rebaixamento num estadual com grupos (formulas 7 e 10) vem dos piores de cada grupo, na ordem da campanha. O Paulista real rebaixa os 2 piores na classificação geral.
+- O rebaixamento num estadual com grupos (fórmulas 7, 10 e 100) vem dos piores de cada grupo, na ordem da campanha. O Paulista real rebaixa os 2 piores na classificação geral.
+- Playoff de acesso com grupos (League Two, Tercera División): os 4 do playoff saem da ordem entre os grupos (os primeiros de cada grupo, depois os segundos), como no Brasfoot, que usa a tabela geral.
 - `nome`/`nomeDivisao` trocados em alguns `.cfg` (PER div. 4, VEN div. 4): o nome sai como veio.

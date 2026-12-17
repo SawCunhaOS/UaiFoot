@@ -169,10 +169,22 @@ fn modo(ida_volta: bool) -> LegMode {
 /// rodada que muda de modo vira um `Playoff` de uma rodada, e o trecho final
 /// de mesmo modo vira o `Knockout` (ou a `Final`, com 2 clubes).
 pub fn mata_mata(comp: &str, origem: u8, k: u16, ida_volta: &[bool]) -> Vec<StageDef> {
+    mata_mata_desde(comp, (origem, 1), k, ida_volta, origem + 1)
+}
+
+/// [`mata_mata`] dos `k` clubes a partir da posicao `primeiro` da fase
+/// `origem`, com a chave a comecar no indice `inicio` da competicao.
+fn mata_mata_desde(
+    comp: &str,
+    (origem, primeiro): (u8, u16),
+    k: u16,
+    ida_volta: &[bool],
+    inicio: u8,
+) -> Vec<StageDef> {
     let rodadas = k.checked_ilog2().unwrap_or(0) as usize;
     let flag = |i: usize| ida_volta.get(i).copied().unwrap_or(false);
     let mut fases = Vec::new();
-    let (mut entrada, mut clubes, mut i) = (de(comp, origem, 1, k), k, 0);
+    let (mut entrada, mut clubes, mut i) = (de(comp, origem, primeiro, primeiro + k - 1), k, 0);
     while i < rodadas {
         let ate_o_fim = (i..rodadas).all(|r| flag(r) == flag(i));
         let e = eliminatoria(entrada, modo(flag(i)));
@@ -185,7 +197,7 @@ pub fn mata_mata(comp: &str, origem: u8, k: u16, ida_volta: &[bool]) -> Vec<Stag
             break;
         }
         fases.push(StageDef::Playoff(e));
-        let fase = origem + u8::try_from(fases.len()).unwrap_or(u8::MAX);
+        let fase = inicio + u8::try_from(fases.len() - 1).unwrap_or(u8::MAX);
         clubes /= 2;
         entrada = de(comp, fase, 1, clubes);
         i += 1;
@@ -312,6 +324,54 @@ pub fn estadual(
     // segundos...: os ultimos da lista sao os piores de cada grupo
     Divisao::tabela(fases, 0, n)
 }
+
+/// A ordem final de uma chave que vai da fase `primeira` a ultima de
+/// `fases`: a ultima traz o campeao (ou os vencedores) e os eliminados dela;
+/// cada `Playoff` antes dela, os seus eliminados (a metade de baixo).
+fn ordem_da_chave(fases: &[StageDef], primeira: u8) -> Vec<Peca> {
+    let ultima = u8::try_from(fases.len().saturating_sub(1)).unwrap_or(u8::MAX);
+    (primeira..=ultima)
+        .rev()
+        .filter_map(|f| {
+            let clubes = fases.get(usize::from(f))?.clubes();
+            let de_ = if f == ultima { 1 } else { clubes / 2 + 1 };
+            Some(Peca {
+                fase: f,
+                de: de_,
+                ate: clubes,
+            })
+        })
+        .collect()
+}
+
+/// O playoff de acesso do Brasfoot (`f.B.BQ`, `vagasSobemPeloMataMata`): os
+/// 4 clubes logo abaixo do acesso direto. Com 1 vaga, semifinal e final; com
+/// 2, so a semifinal, e os 2 vencedores sobem. `ida_volta` vale por rodada
+/// (`duasVoltasMataMataSobe`). `inicio` e o indice da primeira fase dele.
+fn playoff_de_acesso(
+    comp: &str,
+    tabela: u8,
+    direto: u16,
+    vagas: u16,
+    ida_volta: &[bool],
+    inicio: u8,
+) -> Vec<StageDef> {
+    if vagas == 2 {
+        let primeira = ida_volta.first().copied().unwrap_or(false);
+        let entrada = de(comp, tabela, direto + 1, direto + PLAYOFF_ACESSO);
+        return vec![StageDef::Playoff(eliminatoria(entrada, modo(primeira)))];
+    }
+    mata_mata_desde(
+        comp,
+        (tabela, direto + 1),
+        PLAYOFF_ACESSO,
+        ida_volta,
+        inicio,
+    )
+}
+
+/// Clubes do playoff de acesso do Brasfoot (`iconst_4` em `f.B.BQ`).
+const PLAYOFF_ACESSO: u16 = 4;
 
 /// Codigo do Brasfoot para a Serie C brasileira (`numeroTimesMataMata` no
 /// `.cfg`, `var0` 1020 em `f.s`).
@@ -465,13 +525,48 @@ pub fn national(
         );
     }
 
+    // playoff de acesso (`f.B.BQ`): o Brasfoot zera vagas fora de 0 a 2. Os
+    // 4 clubes logo abaixo do acesso direto, pela tabela geral (com grupos,
+    // os primeiros de cada grupo, depois os segundos...); precisa caber
+    // antes da zona de rebaixamento
+    let vagas_po = u16::try_from(cfg.vagas_sobem_mata_mata)
+        .ok()
+        .filter(|v| (1..=2).contains(v))
+        .unwrap_or(0);
+    let acesso_po = (vagas_po > 0 && sobem >= vagas_po)
+        .then(|| sobem - vagas_po)
+        .filter(|&direto| {
+            let cabe = direto + PLAYOFF_ACESSO + descem <= n;
+            if !cabe {
+                note(
+                    out,
+                    comp,
+                    "playoff de acesso nao cabe na tabela: acesso direto".to_owned(),
+                );
+            }
+            cabe
+        });
+    let direto = acesso_po.unwrap_or(sobem);
+
     // acesso e rebaixamento pela tabela (por grupo, quando ha grupos)
     let por_grupo = |v: u16| match grupos {
         None => Some(v),
         Some(g) => v.is_multiple_of(g).then(|| v / g),
     };
-    if sobem > 0 && !tem_mata {
-        let ok = por_grupo(sobem).is_some_and(|s| {
+    if let (Some(direto), None) = (acesso_po, grupos) {
+        push_zona(
+            &mut base.zonas,
+            zona(
+                direto + 1,
+                direto + PLAYOFF_ACESSO,
+                "Playoff de acesso",
+                ZoneKind::Qualification,
+            ),
+            linhas,
+        );
+    }
+    if direto > 0 && !tem_mata {
+        let ok = por_grupo(direto).is_some_and(|s| {
             push_zona(
                 &mut base.zonas,
                 zona(1, s, "Acesso", ZoneKind::Promotion),
@@ -508,16 +603,6 @@ pub fn national(
             out,
             comp,
             "playoff de rebaixamento nao suportado: rebaixamento direto".to_owned(),
-        );
-    }
-    if cfg.vagas_sobem_mata_mata > 0 {
-        note(
-            out,
-            comp,
-            format!(
-                "{} vaga(s) de acesso pelo mata-mata: acesso direto pela tabela",
-                cfg.vagas_sobem_mata_mata
-            ),
         );
     }
 
@@ -558,9 +643,43 @@ pub fn national(
         if com_mata {
             fases.extend(mata_mata(comp, tabela, total, &cfg.ida_volta_mata_mata));
         }
+        let mut ordem = vec![Peca {
+            fase: tabela,
+            de: 1,
+            ate: n,
+        }];
+        if let Some(direto) = acesso_po {
+            // a ordem final: o acesso direto, a chave do playoff (vencedores
+            // primeiro) e o resto da tabela
+            let inicio = u8::try_from(fases.len()).unwrap_or(u8::MAX);
+            fases.extend(playoff_de_acesso(
+                comp,
+                tabela,
+                direto,
+                vagas_po,
+                &cfg.ida_volta_mata_mata_sobe,
+                inicio,
+            ));
+            ordem = Vec::new();
+            if direto > 0 {
+                ordem.push(Peca {
+                    fase: tabela,
+                    de: 1,
+                    ate: direto,
+                });
+            }
+            ordem.extend(ordem_da_chave(&fases, inicio));
+            if direto + PLAYOFF_ACESSO < n {
+                ordem.push(Peca {
+                    fase: tabela,
+                    de: direto + PLAYOFF_ACESSO + 1,
+                    ate: n,
+                });
+            }
+        }
         // a janela adensa (a cada 2 dias) antes; so entao corta, com nota
         if datas(&fases) <= CAPACIDADE_NACIONAL_DENSA {
-            return Divisao::tabela(fases, tabela, n);
+            return Divisao { fases, ordem };
         }
         if turnos > 1 {
             note(
@@ -580,7 +699,7 @@ pub fn national(
             );
             com_mata = false;
         } else {
-            return Divisao::tabela(fases, tabela, n);
+            return Divisao { fases, ordem };
         }
     }
 }
@@ -706,19 +825,7 @@ fn previa_68(
         fases.extend(mata_mata(comp, 1, total, &ida_volta));
         // o mata-mata termina na fase 2 so com um modo de jogo; com mais de um,
         // a ordem final vem da ultima fase e das anteriores
-        let ultima = u8::try_from(fases.len() - 1).unwrap_or(2);
-        // a ultima fase traz o campeao e os eliminados dela; cada `Playoff`
-        // antes dela, os seus eliminados (a metade de baixo)
-        let mut ordem = Vec::new();
-        for f in (2..=ultima).rev() {
-            let clubes = fases[usize::from(f)].clubes();
-            let de_ = if f == ultima { 1 } else { clubes / 2 + 1 };
-            ordem.push(Peca {
-                fase: f,
-                de: de_,
-                ate: clubes,
-            });
-        }
+        let mut ordem = ordem_da_chave(&fases, 2);
         ordem.push(Peca {
             fase: 1,
             de: total + 1,
