@@ -934,6 +934,40 @@ fn recorte_completa_a_continental_com_gerados() -> Result<()> {
     Ok(())
 }
 
+/// Frente DP: dois clubes de mesmo nome (arquivos diferentes) ficam cada um
+/// com o seu escudo, pelo id do clube no pack.
+#[test]
+fn homonimos_tem_cada_um_o_seu_escudo() -> Result<()> {
+    let dir = workdir("homonimos")?;
+    let base = write_base(&dir)?;
+    let escudos = base.join("teams").join("escudos");
+    fs::create_dir_all(&escudos)?;
+    for (k, file) in (1..).zip(["homo_a", "homo_b"]) {
+        let t = T {
+            file,
+            nome: "Homonimo FC",
+            pais: BRA,
+            estado: MG,
+            nivel: 2,
+            vid: 185,
+            jogadores: squad(BRA, 5000 + k * 100),
+            juniores: juniors(BRA),
+        };
+        fs::write(
+            base.join("teams").join(format!("{file}.ban")),
+            serialize(&team(&t)),
+        )?;
+        let mut png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR".to_vec();
+        png.push(u8::try_from(k)?);
+        fs::write(escudos.join(format!("{file}.png")), png)?;
+    }
+    let (_, pack) = importa(&dir, &base)?;
+    let (a, b) = (pack.escudo("homo-a"), pack.escudo("homo-b"));
+    ensure!(a.and_then(<[u8]>::last) == Some(&1), "{a:?}");
+    ensure!(b.and_then(<[u8]>::last) == Some(&2), "{b:?}");
+    Ok(())
+}
+
 /// Importa `base` para `<dir>/base.uaipack` e devolve o pack lido.
 fn importa(dir: &Path, base: &Path) -> Result<(String, uaifoot_pack::Pack)> {
     let pack = dir.join("base.uaipack");
