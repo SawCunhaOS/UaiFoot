@@ -13,6 +13,7 @@ pub mod events;
 pub mod gestao;
 pub mod ids;
 pub mod inbox;
+pub mod indices;
 pub mod living_world;
 pub mod match_sim;
 pub mod mercado;

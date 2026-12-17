@@ -748,15 +748,9 @@ pub fn sujeitos_do_evento(kind: crate::GameEventKind) -> Option<(ClubId, Option<
 }
 
 /// O clube do técnico do usuário: o do contrato de clube ativo.
+/// Lido do índice do dia quando há um ([`crate::indices`]).
 pub fn clube_do_usuario(world: &World) -> Option<ClubId> {
-    let tecnico = world.tecnico_do_usuario()?;
-    // o contrato ativo de clube, como a tela Início
-    world.contratos.iter().find_map(|(_, c)| match c.employer {
-        crate::EmployerKind::Clube(clube) if c.coach_id == tecnico && c.ativo(world.data) => {
-            Some(clube)
-        }
-        _ => None,
-    })
+    crate::indices::clube_do_usuario(world)
 }
 
 /// Feed para o clube do usuário; silêncio para o resto do mundo.

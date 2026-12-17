@@ -403,12 +403,9 @@ pub fn competicoes_do_clube_em(
     else {
         return out;
     };
-    for (id, c) in world.competicoes.iter() {
+    // as vigentes do clube saem do índice do dia quando há um (`crate::indices`)
+    crate::indices::para_cada_vigente(world, origem, |id, c| {
         let d = &c.def;
-        let vale = d.valid_from <= world.season && d.valid_until.is_none_or(|u| world.season <= u);
-        if !vale || !d.participantes.iter().any(|p| p == origem) {
-            continue;
-        }
         let t = financas::torneio(world, d);
         let slot = &mut out[t.indice()];
         // na liga fica a melhor divisão; nas outras, a primeira
@@ -425,7 +422,7 @@ pub fn competicoes_do_clube_em(
                 .collect();
             *slot = Some((id, t, clubes));
         }
-    }
+    });
     out
 }
 

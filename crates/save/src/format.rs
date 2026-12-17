@@ -922,6 +922,7 @@ pub(crate) mod tests {
             gestao: Default::default(),
             mercado: Default::default(),
             recorte: Default::default(),
+            indices: Default::default(),
             dias_desde_autosave: 4,
         };
         Ok(SimState {

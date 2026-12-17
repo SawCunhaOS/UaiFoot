@@ -936,6 +936,8 @@ fn every_mutable_field_has_one_owner() -> TestResult {
         mercado: _,
         // imutavel depois da criacao (Story 18.1)
         recorte: _,
+        // derivado e fora do save: so o ciclo o monta e apaga (perf item F)
+        indices: _,
     } = world;
     let table: Vec<(Campo, Dono)> = Campo::ALL.iter().map(|&c| (c, c.dono())).collect();
     let club = Dono::Etapa(Stage::Club);
