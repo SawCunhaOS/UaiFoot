@@ -181,12 +181,12 @@ Disputados hoje: estaduais, Séries A a D, Copa do Brasil, copas regionais, Supe
 
 | Pri | Item |
 |---|---|
-| P2 | ~~Mercado entre clubes da IA pouco movimentado~~: melhorou com a 11.7 e é conferido por `mercado_plausivel` (`tests/financas_vinte_temporadas.rs`). Sobra: a IA quase não contrata livres, porque o banco de livres fica fora da faixa de força dos elencos. |
+| P2 | ~~Mercado entre clubes da IA pouco movimentado~~: melhorou com a 11.7 e é conferido por `mercado_plausivel` (`tests/financas_vinte_temporadas.rs`). ~~Sobra: a IA quase não contrata livres~~ (resolvido em `0e2fe8c`, conferido na frente MK). |
 | ~~P2~~ | ~~**(auditoria)** Delegar o treino ao auxiliar~~ (feito, frente L: `gestao.treino_delegado` e `plano_do_auxiliar`). |
-| P2 | Pack mini com folha ~13 vezes a cota de TV: com o teto de folha, a IA não contrataria ninguém nele. |
+| ~~P2~~ | ~~Pack mini com folha ~13 vezes a cota de TV~~ (resolvido em `0e2fe8c`: liga de Valdória na divisão 1; `pack_mini_folha_cabe_no_teto_da_ia`). |
 | P3 | Tecla M usada por três ações: Meu clube na barra lateral, menu no celular e Comparar na ficha do jogador. |
 | ~~P3~~ | ~~IA não faz obras; clima, shows e negociação de patrocínio sorteiam com seed 0~~ (feito, frente G: a seed do save chega por parâmetro; a IA faz as obras de estádio que faltam para as exigências e amplia a arquibancada cheia, CT e base ficam com o usuário). ~~Sobra: a meta do patrocinador não dizia a competição~~ (feito, frente C2: uma meta por competição, com o nome no texto). |
-| ~~P2~~ | ~~Prêmio por torneio; orçamento fixado na virada~~ (feito, frente G: `RegrasFinancas::premio_titulo` por competição; `FinancasClube::orcamento` com verba e teto da folha fixados no dia seguinte à virada). Sobra: a verba mínima do contrato do técnico (FR-27) ainda não vale. |
+| ~~P2~~ | ~~Prêmio por torneio; orçamento fixado na virada~~ (feito, frente G: `RegrasFinancas::premio_titulo` por competição; `FinancasClube::orcamento` com verba e teto da folha fixados no dia seguinte à virada). ~~Sobra: a verba mínima do contrato do técnico (FR-27)~~ (feito, frente MK). |
 | ~~P3~~ | ~~Torneios de pré-temporada por convite~~ (feito no core, frente G: `Gestao::convite` e `PedidoClube::ResponderConvite`). Sobra (UI, fase 4): texto do `ConviteTorneio` no feed e os botões Aceitar e Recusar. |
 | ~~P3~~ | ~~`minima_por_divisao` dos packs reais; cotas no `import-csv`; teste do `pack unpack`~~ (feito, frente X: o pack importado já levava a licença mínima, agora conferida no teste; `import-csv --completar-cotas`; `unpack_and_build_round_trip`). |
 | P3 | Licença mínima nos packs: um jogo novo começa com licença C, então propostas das Séries A e B só chegam depois dos cursos. **Decidido em 16/12/2026: é a experiência desejada.** |
@@ -295,7 +295,7 @@ Cada frente é um agente em worktree próprio, com a skill `game-loop`, rodando 
 
 ### Achados na junção da sexta rodada
 
-- ~~**UJ-3 sensível à seed (pós 20.1):**~~ (resolvido pela frente N) com a seed 42 a temporada fecha sem demissão; com a 7, depois da demissão chegam só 2 propostas (o PRD pede 3 a 5). O teste passou a usar a seed 13 e aceita a demissão no meio do avanço. Falta conferir se as 2 propostas são um bug do motor (pool de clubes depois da 20.1) e tornar a demissão da UJ-3 determinística (piorar o time de propósito, não só trocar posições).
+- ~~**UJ-3 sensível à seed (pós 20.1):**~~ (resolvido pela frente N) com a seed 42 a temporada fecha sem demissão; com a 7, depois da demissão chegam só 2 propostas (o PRD pede 3 a 5). O teste passou a usar a seed 13 e aceita a demissão no meio do avanço. ~~Falta conferir se as 2 propostas são um bug do motor~~ (frente MK: não reproduz, 14 sementes dão de 3 a 5). Falta tornar a demissão da UJ-3 determinística (piorar o time de propósito, não só trocar posições).
 
 
 ### Sétima rodada (feita, 16/12/2026, save v53)
@@ -467,7 +467,7 @@ Capturas: `Docs/capturas-m-2026-12-16/`. Desvios da M registrados na seção 5.3
 - **M2 (telas que faltaram na M; não disparar sem o usuário pedir):** G7 (pré-jogo com camisa), G10 (pós-jogo com Efeitos e fim de temporada), G11 (proposta de contratação), G12 (Carreira com "+"), G15 (salas de troféus 45 e 46); telas 48, 70 a 72b, 77, 79 e 80 a 85; Comparar até 3; selo de E25 e de vaga real nas propostas de emprego; gaveta ao vivo em 270×400 com MEI→MC; troca de atalhos (G8); jornadas das tarefas diárias; capturas do item 17 e do escudo ao vivo; trocar o troféu padrão do cartão da C1 por `ui::trophy`.
 - **Packs (frente de dados):** ~~Copa do Brasil, copa e supercopa de cada país, Sul-Americana e continentais secundárias, decisões entre campeões, copas regionais e seleções no pack do Brasfoot~~ (feito, `0ee94d8`, `dbcbe64`, `5d7bb26`, `116fdba`, `025e402`: o full passou de 1053 para 1383 competições e de 458 para 573 taças do Brasfoot). Em andamento: `rivais` em nenhum pack (frente RV). Sobra: clubes "Sem Contrato N" assumíveis no pack completo (conferir); clubes estrangeiros no `brasfoot-bra` (conferir).
 - **Paulista e Mineiro reais (Core, muda o save):** ~~decidido em 17/12/2026: fazer~~ (feito, frente FC, save v67).
-- **Meta de média de público no patrocínio:** o jogo não guarda o público por partida.
+- ~~**Meta de média de público no patrocínio:** o jogo não guarda o público por partida.~~ (feito, frente MK, save v69)
 - **Valores calibrados de memória, a conferir:** premiação da CBF, cotas da Copa do Brasil e da Conmebol (C2); listas de nomes por país (N, montadas de rankings públicos, sem baixar as fontes).
 - **Pasta `~/Downloads/Brasfoot/uaipacks/`:** esvaziada às 21:15 de 16/12; packs gerados de novo, cópias `.antes` perdidas.
 - **Desvios da T:** sem cabeçalho fixo de tabela (o Bevy não tem `sticky`); a folha "Mais" mostra 14 telas, não 9; a fonte continua Noto Sans (decisão em aberto).
@@ -522,13 +522,13 @@ Sobras:
 
 Ainda de core e dados, sem tela, numa ordem que evita conflito. As frentes de dados e de mercado rodam juntas; a de release fica por último.
 
-1. **Frente MK (mercado e finanças, muda o save):**
-   - a IA contrata livres: o banco de livres está fora da faixa de força dos elencos;
-   - a folha do pack mini é ~13 vezes a cota de TV;
-   - a verba mínima do contrato do técnico (FR-27);
-   - o público guardado por partida, para a meta de média de público do patrocínio;
-   - conferir se as só 2 propostas da UJ-3 depois da demissão são um bug do pool de clubes;
-   - bônus em dinheiro pela classificação para o mata-mata, em qualquer campeonato, e a notificação da diretoria agradecendo (4.3, itens 2 e 3).
+1. **Frente MK (mercado e finanças, muda o save)** (feita, save v69; `financas_vinte_temporadas`, seed 42: 2 de 262 clubes no vermelho (antes 4), nenhum em crise, 78 metas de média de público em vigor, 345 livres contratados nas 2 últimas temporadas):
+   - ~~a IA contrata livres: o banco de livres está fora da faixa de força dos elencos~~ (já resolvido em `0e2fe8c`: o livre vale até 5 pontos sob a média e até a idade de veterano mais 2; conferido em 17/12 no `financas_vinte_temporadas`, seed 42: 346 livres contratados nas 2 últimas temporadas);
+   - ~~a folha do pack mini é ~13 vezes a cota de TV~~ (já resolvido em `0e2fe8c`: a liga de Valdória é a divisão 1; `pack_mini_folha_cabe_no_teto_da_ia` passa);
+   - ~~a verba mínima do contrato do técnico (FR-27)~~ (feito: `FinancasClube::verba_garantida`, a verba do contrato do técnico do usuário reposta na assinatura e em cada virada, gasta por compras e luvas e válida com o contrato em vigor; a verba do dia é a maior entre a regra do caixa e ela; os contratos da IA não garantem verba);
+   - ~~o público guardado por partida, para a meta de média de público do patrocínio~~ (feito: `Fixture::publico` gravado junto da bilheteria, `ClubStats::publico_casa`/`jogos_com_publico` no resumo da temporada e a meta `TipoMeta::MediaPublico` na liga, 5% acima da média em casa da temporada anterior);
+   - ~~conferir se as só 2 propostas da UJ-3 depois da demissão são um bug do pool de clubes~~ (conferido: não reproduz; 14 sementes com demissão, inclusive a 7, dão de 3 a 5 propostas);
+   - ~~bônus em dinheiro pela classificação para o mata-mata, em qualquer campeonato, e a notificação da diretoria agradecendo (4.3, itens 2 e 3)~~ (feito: `RegrasFinancas::premio_mata_mata` pela divisão e o evento `ClassificadoMataMata` com uma linha no feed).
 2. **Frente CT (continentais):** fase de grupos com mais clubes e ordem das ligas por coeficiente. O coeficiente (ranking internacional de clubes e de ligas) conta os títulos e as campanhas guardados no save (`CompetitionSummary`), como o ranking da CBF. Junta depois da FC, porque mexe nos mesmos formatos.
 3. **Frente DP (dados do pack):**
    - escudo por id do clube, não pelo nome (dois homônimos dividem o PNG);
@@ -566,7 +566,7 @@ Ainda de core e dados, sem tela, numa ordem que evita conflito. As frentes de da
    - gerar o pack real na release (`UAIFOOT_PACK`);
    - conferir o `.zip` e o instalador do Windows no CI;
    - ativar o GitHub Pages (ação do usuário).
-8. **Conferir com o usuário:** os valores calibrados de memória (premiação da CBF, cotas da Copa do Brasil e da Conmebol, listas de nomes da N).
+8. **Conferir com o usuário:** os valores calibrados de memória (premiação da CBF, cotas da Copa do Brasil e da Conmebol, listas de nomes da N, bônus de classificação ao mata-mata da MK).
 
 **Ordem:**
 - MK, DP e PF podem rodar juntas.
@@ -634,8 +634,8 @@ Anotados pelo usuário numa partida de teste. Distribuídos nas rodadas da seç�
 ### Mata-mata e pênaltis
 
 1. A tela do campeonato não mostra direito a fase de mata-mata (chaves, confrontos, quem passou). [UP]
-2. A classificação para o mata-mata de qualquer campeonato dá um bônus em dinheiro ao clube. [MK]
-3. A diretoria manda uma notificação agradecendo a classificação para o mata-mata, em qualquer campeonato. [MK]
+2. ~~A classificação para o mata-mata de qualquer campeonato dá um bônus em dinheiro ao clube. [MK]~~ (feito, frente MK: `premio_mata_mata` na abertura da chave ou final que vem do topo da fase de pontos da própria competição; playoff e entrada fixa não contam)
+3. ~~A diretoria manda uma notificação agradecendo a classificação para o mata-mata, em qualquer campeonato. [MK]~~ (feito, frente MK: evento `ClassificadoMataMata`, só para o clube do usuário)
 4. O jogo ao vivo não deixa claro que a partida é de mata-mata (fase, ida/volta, placar agregado). [AV no contrato, UA na tela]
 5. O jogo ao vivo não mostra a disputa de pênaltis (cobrança a cobrança, quem converteu ou errou, quem passou) nem deixa escolher a ordem dos batedores. Quer uma tela própria da disputa, mostrando cada cobrança uma a uma com narração (batedor, goleiro, gol, defesa ou erro), no ritmo de quem acompanha, para dar emoção. [AV no contrato, UA na tela]
 6. A partida só começa quando o usuário mandar; os pênaltis também. [AV no contrato, UA na tela]
