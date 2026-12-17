@@ -23,6 +23,8 @@ pub enum Confirmar {
     CursoLicenca,
     /// 71: pedir demissão do clube (a multa sai do patrimônio).
     Demissao,
+    /// 72: pegar `valor` emprestado no banco (centavos).
+    Emprestimo { valor: i64 },
 }
 
 /// O tom da confirmação: a cor do selo, da borda e do botão da ação.
@@ -74,6 +76,7 @@ pub fn confirmacao(p: P, g: &Game, f: &Fonts) {
         }
         Confirmar::CursoLicenca => curso_licenca(c),
         Confirmar::Demissao => demissao(c),
+        Confirmar::Emprestimo { valor } => emprestimo(w, *valor),
     };
     if let Some(d) = d {
         dialogo(p, f, &d);
@@ -376,6 +379,74 @@ fn demissao(c: &crate::career::Career) -> Option<Dialogo> {
         alternativa: None,
         acao: (acao, v.pode_pagar.then_some(Action::Resign)),
         bloqueio,
+    })
+}
+
+/// 72: pegar empréstimo no banco (`emprestimo_view`).
+fn emprestimo(w: &uaifoot_core::World, valor: i64) -> Option<Dialogo> {
+    let v = uaifoot_engine::views::confirmacoes::emprestimo_view(w, uaifoot_core::Money(valor))
+        .ok()??;
+    let pct = ui::decimal(u32::from(v.juros_bps), 2, 0);
+    let mes = |m: i64| {
+        let sinal = if m < 0 { "- " } else { "+ " };
+        format!("{sinal}{}", ui::money(m.abs()))
+    };
+    Some(Dialogo {
+        tom: Tom::Aviso,
+        contexto: tr!("Empréstimo bancário").to_uppercase(),
+        titulo: trf!("Pegar {} emprestados?", ui::money(v.valor.0)),
+        termos: trf!(
+            "Juros de {}% · {} parcelas · teto do banco {}",
+            pct,
+            v.parcelas,
+            ui::money(v.teto.0)
+        ),
+        blocos: vec![
+            Bloco {
+                rotulo: tr!("Entra no saldo").to_uppercase(),
+                valor: ui::money(v.valor.0),
+                sub: tr!("hoje").to_owned(),
+                cor: ui::ACCENT(),
+            },
+            Bloco {
+                rotulo: tr!("Parcela").to_uppercase(),
+                valor: ui::money(v.divida.parcela.0),
+                sub: trf!("por mês, a partir de {}", dd(v.primeira_parcela)),
+                cor: ui::WARN(),
+            },
+            Bloco {
+                rotulo: tr!("Total a pagar").to_uppercase(),
+                valor: ui::money(v.divida.saldo.0),
+                sub: trf!("{} de juros", ui::money(v.custo_juros.0)),
+                cor: ui::TEXT(),
+            },
+        ],
+        depois_titulo: tr!("Mês corrente com a parcela").to_owned(),
+        depois: vec![
+            trf!("Resultado do mês: {}", mes(v.resultado_mes.0)),
+            trf!(
+                "Resultado com a parcela: {}",
+                mes(v.resultado_com_parcela.0)
+            ),
+            trf!(
+                "Saldo passa de {} para {} hoje.",
+                ui::money(v.caixa_atual.0),
+                ui::money(v.caixa_depois.0)
+            ),
+            tr!("Atrasar parcela derruba a confiança da diretoria. Quitar antes não tem multa.")
+                .to_owned(),
+        ],
+        alternativa: None,
+        acao: (
+            trf!("Pegar {}", ui::money(v.valor.0)),
+            v.bloqueio
+                .is_none()
+                .then_some(Action::Clube(PedidoClube::PedirEmprestimo {
+                    clube: v.clube,
+                    valor: v.valor,
+                })),
+        ),
+        bloqueio: v.bloqueio.map(|b| crate::i18n::td(b).to_owned()),
     })
 }
 

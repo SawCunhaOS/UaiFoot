@@ -11,7 +11,7 @@
 //! `F:<n>` poe o foco do teclado no n-esimo botao.
 //! `m:<n>` marca o n-esimo do elenco para comparar.
 //! `U:<n>` inscreve no n-esimo curso da Carreira; `G` abre a proposta mais barata;
-//! `D` abre a confirmação de pedir demissão.
+//! `D` abre a confirmação de pedir demissão; `Q:<centavos>` a do empréstimo.
 //! `O:<n>` escolhe o n-esimo titular para sair na troca ao vivo.
 //! `T:<n>` abre a aba `n` de Contratações; `E:<n>` abre o menu de mercado do
 //! n-esimo do elenco.
@@ -272,6 +272,12 @@ fn run(
         "F" => game.focus = arg.parse().ok(),
         // `D`: abre a confirmação 71 (pedir demissão)
         "D" => game.handle(Action::Confirmar(Some(crate::screens::Confirmar::Demissao))),
+        // `Q:<centavos>`: abre a confirmação 72 (empréstimo desse valor)
+        "Q" => game.handle(Action::Confirmar(Some(
+            crate::screens::Confirmar::Emprestimo {
+                valor: arg.parse().unwrap_or(10_000_000),
+            },
+        ))),
         // `G`: abre a proposta (G11) do atleta de outro clube com o menor
         // pedido acima de zero, para a captura da tela 41
         "G" => {

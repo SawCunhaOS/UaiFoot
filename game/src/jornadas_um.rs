@@ -260,3 +260,19 @@ fn pedir_demissao_na_confirmacao_71() {
     click!(ui, Action::Resign);
     assert!(ui.g.confirmar.is_none(), "a confirmação ficou aberta");
 }
+
+/// Tela 72: o empréstimo passa pela confirmação com parcela e juros antes
+/// de ir para a fila.
+#[test]
+fn emprestimo_pela_confirmacao_72() {
+    use uaifoot_core::PedidoClube;
+    let mut ui = na_carreira(30, 0, 0);
+    click!(ui, Action::Go(Screen::Finance));
+    click!(ui, Action::Confirmar(Some(_)));
+    assert!(
+        texts(&ui.g).iter().any(|t| t.ends_with("emprestados?")),
+        "sem a confirmação 72"
+    );
+    click!(ui, Action::Clube(PedidoClube::PedirEmprestimo { .. }));
+    assert!(ui.g.confirmar.is_none(), "a confirmação ficou aberta");
+}
