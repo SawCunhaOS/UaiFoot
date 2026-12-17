@@ -58,6 +58,11 @@ pub enum Etapa {
     /// usuário vão direto ao atleta ([`Etapa::Jogador`]). Variante no fim:
     /// o save antigo segue lido.
     ClubeComTermos { ate: Date, termos: TermosJogador },
+    /// G11: a contraproposta do vendedor a uma proposta com termos: o
+    /// usuário aceitando `valor`, os `termos` seguem ao atleta
+    /// ([`Etapa::Jogador`]) sem o passo "acerte com o atleta". Variante no
+    /// fim: o save antigo segue lido.
+    ContrapropostaClubeComTermos { valor: Money, termos: TermosJogador },
 }
 
 /// Uma negociação em que o usuário compra ou vende.

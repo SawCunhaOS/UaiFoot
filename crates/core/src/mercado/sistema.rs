@@ -452,13 +452,16 @@ fn ofertas(world: &World, out: &mut Vec<Command>) {
                         }
                         _ => avancar(out, id, Etapa::Pessoal, None, Some(Fase::Pessoal)),
                     },
-                    Some(Some(valor)) => avancar(
-                        out,
-                        id,
-                        Etapa::ContrapropostaClube { valor },
-                        None,
-                        Some(Fase::ContrapropostaClube),
-                    ),
+                    Some(Some(valor)) => {
+                        // G11: os termos do atleta ficam na contraproposta
+                        let etapa = match o.etapa {
+                            Etapa::ClubeComTermos { termos, .. } => {
+                                Etapa::ContrapropostaClubeComTermos { valor, termos }
+                            }
+                            _ => Etapa::ContrapropostaClube { valor },
+                        };
+                        avancar(out, id, etapa, None, Some(Fase::ContrapropostaClube));
+                    }
                     Some(None) => {
                         encerrar(out, id);
                         aviso(out, o.jogador, outro(o, usuario), Aviso::RecusaClube);
@@ -623,8 +626,10 @@ fn itens_resolvidos(world: &World, out: &mut Vec<Command>) {
         let vigente = o.is_some_and(|o| {
             matches!(
                 (fase, o.etapa),
-                (Fase::ContrapropostaClube, Etapa::ContrapropostaClube { .. })
-                    | (Fase::Recebida, Etapa::Recebida)
+                (
+                    Fase::ContrapropostaClube,
+                    Etapa::ContrapropostaClube { .. } | Etapa::ContrapropostaClubeComTermos { .. }
+                ) | (Fase::Recebida, Etapa::Recebida)
                     | (Fase::Pessoal, Etapa::Pessoal)
                     | (
                         Fase::ContrapropostaJogador,
@@ -647,6 +652,17 @@ fn itens_resolvidos(world: &World, out: &mut Vec<Command>) {
         }));
         let ate = |n: u8| hoje.add_days(i32::from(n)).unwrap_or(hoje);
         match (fase, o.etapa, opcao) {
+            (
+                Fase::ContrapropostaClube,
+                Etapa::ContrapropostaClubeComTermos { valor, termos },
+                0,
+            ) => {
+                let etapa = Etapa::Jogador {
+                    ate: ate(r.dias_resposta_jogador),
+                    termos,
+                };
+                avancar(out, oferta, etapa, Some(valor), None);
+            }
             (Fase::ContrapropostaClube, Etapa::ContrapropostaClube { valor }, 0) => {
                 avancar(
                     out,

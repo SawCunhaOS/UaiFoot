@@ -115,6 +115,55 @@ fn a_proposal_with_terms_goes_to_the_player_without_the_inbox_step() -> TestResu
     Ok(())
 }
 
+/// G11 (14B): numa contraproposta do clube a uma proposta com termos, os
+/// termos do atleta não se perdem: aceitando o valor pedido, eles vão
+/// direto ao atleta, sem o passo "acerte com o atleta" na Caixa.
+#[test]
+fn the_terms_survive_the_club_counteroffer() -> TestResult {
+    let mut s = mercado_aberto()?;
+    let w = &s.sim_state().world;
+    let alvo: PlayerId = w.clubes.get(ClubId(1))?.profissionais[0];
+    let pedido = ofertas::pedido_do_clube(w, alvo);
+    let mut termos = ofertas::exigencia(w, alvo, ClubId(0));
+    // um salário acima do pedido: o atleta aceita, e dá para conferir que é este
+    termos.salario = Money(termos.salario.0 + 1_000);
+    // 80% do pedido: o vendedor contrapropõe (de 70% para cima)
+    s.send(UserCommand::Mercado(PedidoMercado::ProporComTermos {
+        jogador: alvo,
+        tipo: TipoOferta::Compra,
+        valor: Money(pedido.0 * 8 / 10),
+        parcelas: 1,
+        revenda_bps: 0,
+        bonus: Money::ZERO,
+        termos,
+    }))?;
+    let mut contra = None;
+    for _ in 0..4 {
+        dia(&mut s)?;
+        contra = item_da_fase(&s, Fase::ContrapropostaClube);
+        if contra.is_some() {
+            break;
+        }
+    }
+    let contra = contra.ok_or("o clube não contrapropôs")?;
+    s.send(UserCommand::Responder {
+        id: contra,
+        opcao: InboxOptionId(0),
+        negociacao: None,
+    })?;
+    for _ in 0..10 {
+        dia(&mut s)?;
+        assert!(
+            item_da_fase(&s, Fase::Pessoal).is_none(),
+            "os termos se perderam: pediu o contrato na Caixa"
+        );
+    }
+    let w = &s.sim_state().world;
+    assert_eq!(w.mercado.contratos[&alvo].clube, ClubId(0));
+    assert_eq!(w.mercado.contratos[&alvo].salario, termos.salario);
+    Ok(())
+}
+
 /// Bug da Contratações (16/12): a resposta a uma fase vai para a fila do dia;
 /// a aba Propostas mostra o pendente na hora, e não os botões de novo.
 #[test]
