@@ -1,6 +1,6 @@
 # UaiFoot — O que falta fazer
 
-Atualizado em 16/12/2026. Este arquivo compara o estado atual com os PRDs, os SPINEs (AD-1..AD-29) e o protótipo `Docs/prototipo-final-uaifoot.html`.
+Atualizado em 16/12/2026 (décima rodada, save v66). Este arquivo compara o estado atual com os PRDs, os SPINEs (AD-1..AD-29) e o protótipo `Docs/prototipo-final-uaifoot.html`.
 
 > **Auditoria de 15/12/2026** (`Docs/auditoria-2026-12-15.md`): cada story e cada FR conferidos no código, com `arquivo:linha`. Das 156 stories, 108 estão feitas, 23 parciais, 16 não feitas e 9 em andamento. O `sprint-status.yaml` foi corrigido pela auditoria: parcial e em andamento viram `in-progress`. Os itens novos que ela achou estão marcados com **(auditoria)** abaixo.
 
@@ -185,7 +185,7 @@ Disputados hoje: estaduais, Séries A a D, Copa do Brasil, copas regionais, Supe
 | P2 | **(auditoria)** Delegar o treino ao auxiliar (a renovação automática da FR-56 já existe; do treino só há o plano padrão). |
 | P2 | Pack mini com folha ~13 vezes a cota de TV: com o teto de folha, a IA não contrataria ninguém nele. |
 | P3 | Tecla M usada por três ações: Meu clube na barra lateral, menu no celular e Comparar na ficha do jogador. |
-| ~~P3~~ | ~~IA não faz obras; clima, shows e negociação de patrocínio sorteiam com seed 0~~ (feito, frente G: a seed do save chega por parâmetro; a IA faz as obras de estádio que faltam para as exigências e amplia a arquibancada cheia, CT e base ficam com o usuário). Sobra (UI, fase 4): a meta do patrocinador no Início fica ao lado da tabela do estadual, mas é a colocação na liga nacional; o dado do motor está certo, falta dizer a competição. |
+| ~~P3~~ | ~~IA não faz obras; clima, shows e negociação de patrocínio sorteiam com seed 0~~ (feito, frente G: a seed do save chega por parâmetro; a IA faz as obras de estádio que faltam para as exigências e amplia a arquibancada cheia, CT e base ficam com o usuário). ~~Sobra: a meta do patrocinador não dizia a competição~~ (feito, frente C2: uma meta por competição, com o nome no texto). |
 | ~~P2~~ | ~~Prêmio por torneio; orçamento fixado na virada~~ (feito, frente G: `RegrasFinancas::premio_titulo` por competição; `FinancasClube::orcamento` com verba e teto da folha fixados no dia seguinte à virada). Sobra: a verba mínima do contrato do técnico (FR-27) ainda não vale. |
 | ~~P3~~ | ~~Torneios de pré-temporada por convite~~ (feito no core, frente G: `Gestao::convite` e `PedidoClube::ResponderConvite`). Sobra (UI, fase 4): texto do `ConviteTorneio` no feed e os botões Aceitar e Recusar. |
 | ~~P3~~ | ~~`minima_por_divisao` dos packs reais; cotas no `import-csv`; teste do `pack unpack`~~ (feito, frente X: o pack importado já levava a licença mínima, agora conferida no teste; `import-csv --completar-cotas`; `unpack_and_build_round_trip`). |
@@ -442,6 +442,35 @@ Decisões de 16/12/2026: a licença C no começo é a experiência desejada; o t
 | **5. Seção 6: limpeza** (feito em 16/12/2026, frente A) | remover `app/`, `crates/web`, `bindings` e os jobs de web/E2E/Tauri; AD-27, AD-28 e o mapa do SPINE |
 | **6. Seção 7: Brasfoot local** | importar a `AP`, jogar 2 temporadas por pack, `data-builder patch`, ler o Mega-Patch antes, registrar os testes |
 | **7. Por último** | o formato 1.0.0 de verdade (~~tirar o 1.1.0 artificial~~, adiantado em 16/12/2026; congelar no release) |
+
+### Décima rodada (feita, 16/12/2026, save v66)
+
+Resposta à lista de 31 itens do usuário e aos pedidos da noite de 16/12. Juntadas na `feat/ui-bevy`, todas com os gates verdes (958 testes no workspace, 441 no core sequencial, 84 no `game/`).
+
+| Frente | Commit | O que entrou |
+|---|---|---|
+| CA | `2db6600` | calendário sem buracos, estadual antes do Brasileiro, nome "Brasileiro Série X" (detalhe na seção 2) |
+| J2 | `e631f37` (v63) | vagas reais primeiro nas propostas de emprego; escolher qualquer oferta de patrocínio da cota |
+| BF | `e374d3f` | fórmulas reais do Brasfoot traduzidas em todos os campeonatos, troféus do pack com padrão quando faltam |
+| N | `fd20adc` | nomes realistas por nacionalidade para base e gerados (6% de apelidos no Brasil), sem repetir jogador real do pack |
+| T | `6f3a5a1` | tema claro trocável ("Sistema" segue o SO), escala 1,10, casca do compacto e do celular, telas sem corte nos 4 tamanhos, som do gol adversário |
+| Q | `1a22442` | clique não se perde (redesenho espera soltar), avanço não trava com jogos seguidos, toast de 2 s, erros do motor com mensagem clara em 3 idiomas (`game/src/erros.rs`) |
+| C3 | `e2ed84f` (v64) | propostas de clubes de outros países (cota a partir de reputação 4000), exclusividade negociável de 3 formas, ranking de técnicos por nível e decaimento, clássicos (retrospecto e selo), amistosos no Calendário e sorteados, "Outras competições" com todas as do mundo |
+| C1 | `c7fd0bb` (v65) | cartão da competição encerrada no dia, líder garantido (matemática exata), títulos de clube e de técnico no dia, rodada recomeça na temporada nova, ficha da competição só com a edição atual |
+| C2 | `156fe0d` (v66) | prêmio por colocação e cotas de copa e continental, folha acompanha a receita, rescisão rara (4 meses insatisfeito, 6 de contrato) e com consequência, metas de patrocínio por competição com o mínimo em texto |
+| M | `e5ecb26` | Início (G5), Caixa mestre-detalhe (G13) com 73/73b, Tática no arranjo do protótipo (item 1) e os mesmos componentes no ao vivo (item 11), Elenco uma linha por jogador (item 20), Novo jogo com países por continente, selecionar todos, busca e peso estimado, escudos no campo (item 10), gols por lado no pós-jogo (item 17), ajuda do convite da seleção (item 9) |
+
+Capturas: `Docs/capturas-m-2026-12-16/`. Desvios da M registrados na seção 5.3.
+
+**Abertos da décima rodada:**
+
+- **M2 (telas que faltaram na M; não disparar sem o usuário pedir):** G7 (pré-jogo com camisa), G10 (pós-jogo com Efeitos e fim de temporada), G11 (proposta de contratação), G12 (Carreira com "+"), G15 (salas de troféus 45 e 46); telas 48, 70 a 72b, 77, 79 e 80 a 85; Comparar até 3; selo de E25 e de vaga real nas propostas de emprego; gaveta ao vivo em 270×400 com MEI→MC; troca de atalhos (G8); jornadas das tarefas diárias; capturas do item 17 e do escudo ao vivo; trocar o troféu padrão do cartão da C1 por `ui::trophy`.
+- **Packs (frente de dados):** nenhum pack tem `rivais` (os clássicos da C3 não aparecem em jogo real); o `brasfoot-bra` não tem Sul-Americana, Copa do Brasil nem clubes estrangeiros; o `brasfoot-full` não tem Sul-Americana nem Copa do Brasil; clubes "Sem Contrato N" assumíveis no pack completo (conferir); os estaduais dos dois packs do Brasfoot usam o mesmo formato liga + semifinal.
+- **Paulista e Mineiro reais (Core, muda o save):** o pareamento "contra todos os outros grupos" da BF; aguarda decisão do usuário.
+- **Meta de média de público no patrocínio:** o jogo não guarda o público por partida.
+- **Valores calibrados de memória, a conferir:** premiação da CBF, cotas da Copa do Brasil e da Conmebol (C2); listas de nomes por país (N, montadas de rankings públicos, sem baixar as fontes).
+- **Pasta `~/Downloads/Brasfoot/uaipacks/`:** esvaziada às 21:15 de 16/12; packs gerados de novo, cópias `.antes` perdidas.
+- **Desvios da T:** sem cabeçalho fixo de tabela (o Bevy não tem `sticky`); a folha "Mais" mostra 14 telas, não 9; a fonte continua Noto Sans (decisão em aberto).
 
 ### Fechamentos
 
