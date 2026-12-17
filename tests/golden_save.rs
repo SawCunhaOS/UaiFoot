@@ -381,6 +381,11 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 70 (frente AV): a renovacao recusada pelo atleta
+/// (`Mercado::renovacao_recusada`), que so volta a ser negociada em 30 dias
+/// (V13, tela 70). O dourado e o hash da sessao com virada foram regenerados
+/// de proposito.
+///
 /// Versao 69 (frente MK): o publico gravado por partida (`Fixture::publico`)
 /// e somado na campanha (`ClubStats::publico_casa`, `jogos_com_publico`), a
 /// meta `TipoMeta::MediaPublico` do patrocinio, o evento
