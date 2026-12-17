@@ -365,6 +365,19 @@ fn relatorio_meu_clube(world: &uaifoot_engine::World) {
     let fin = &world.gestao.financas;
     // (bilheteria, patrocínio, receita) no último ano, por divisão
     let mut fatia = [(0i64, 0i64, 0i64); 5];
+    // Frente SB: só os clubes de liga. O estrangeiro gerado (story 13.1) não
+    // joga liga nem tem estádio de liga; a divisão financeira dele vem da
+    // folha (C2) e a receita é quase toda cota continental (R$ 600 mil por
+    // jogo). Com os grupos de 32 da frente CT, eram 54 dos 106 clubes da
+    // divisão 5 em 10 temporadas (seed 42), com 69% da receita em premiação
+    // e 5% em patrocínio, contra 3% e 22% dos 52 clubes de liga: a faixa
+    // descreve a liga, não eles.
+    let fin: std::collections::BTreeMap<_, _> = fin
+        .iter()
+        .filter(|(k, _)| !world.clubes_estrangeiros.contains(k))
+        .map(|(&k, f)| (k, f))
+        .collect();
+    let fin = &fin;
     for (&clube, f) in fin {
         let d = usize::from(financas::divisao(world, clube) - 1);
         for r in f.historico.iter().rev().take(12) {
