@@ -722,11 +722,25 @@ pub(crate) fn copa_continental(
     ano: u16,
     final_: HomeRule,
 ) -> CompetitionDef {
+    copa_continental_das_posicoes(id, nome, confederacao, (1, 4), clubes, ano, final_)
+}
+
+/// [`copa_continental`] com as posicoes `de..=ate` de cada liga de elite (a
+/// Sul-Americana e a Liga Europa, as seguintes as da copa principal).
+pub(crate) fn copa_continental_das_posicoes(
+    id: &str,
+    nome: &str,
+    confederacao: Confederation,
+    posicoes: (u16, u16),
+    clubes: u16,
+    ano: u16,
+    final_: HomeRule,
+) -> CompetitionDef {
     let mut fases = Vec::new();
     let mut n = clubes;
     if n == 16 {
         let mut tabela = liga(
-            classificados(confederacao, (1, 4), 1, 16),
+            classificados(confederacao, posicoes, 1, 16),
             Turnos::TurnoEReturno,
             &[(1, 2, "Quartas de final", ZoneKind::Qualification)],
         );
@@ -736,7 +750,7 @@ pub(crate) fn copa_continental(
     }
     // da fase anterior, ou das ligas na primeira
     let entrada = |fases: &[StageDef], n: u16| match fases.len() {
-        0 => classificados(confederacao, (1, 4), 1, n),
+        0 => classificados(confederacao, posicoes, 1, n),
         f => de(id, u8::try_from(f - 1).unwrap_or(0), 1, n),
     };
     while n > 2 {

@@ -789,3 +789,48 @@ fn copa_europeia_do_brasfoot_e_jogada() -> TestResult {
     assert!(feitos >= 1 && jogos == feitos);
     Ok(())
 }
+
+/// O pack completo do Brasfoot com Brasil, Argentina, Inglaterra e Espanha
+/// ativos: as continentais principais e as seguintes (Sul-Americana, Liga
+/// Europa e Conferência) encolhem para as vagas das 4 ligas, e as decisões
+/// entre campeões (Recopa, Supercopa Europeia e Mundial) são jogadas em 2026.
+#[test]
+#[ignore = "pack real fora do repo"]
+fn continentais_do_brasfoot_sao_jogadas() -> TestResult {
+    let pack =
+        std::fs::read(std::env::var_os("UAIFOOT_PACK_REAL").ok_or("defina UAIFOOT_PACK_REAL")?)?;
+    let mut paises_ativos = Vec::new();
+    for nome in ["Brasil", "Argentina", "Inglaterra", "Espanha"] {
+        paises_ativos.push(pais(&pack, nome)?);
+    }
+    paises_ativos.sort();
+    let recorte = Recorte {
+        paises_ativos,
+        grupos_desligados: Vec::new(),
+    };
+    let mut s = jogo(&pack, &recorte)?;
+    ate(&mut s, 2026, 12, 31)?;
+    for id in [
+        "libertadores",
+        "sul-americana",
+        "liga-dos-campeoes",
+        "liga-europa",
+        "liga-conferencia",
+        "recopa-sul-americana",
+        "supercopa-europeia",
+        "mundial-de-clubes",
+    ] {
+        let (jogos, feitos) = jogados(&s, id)?;
+        assert!(
+            jogos > 0 && jogos == feitos,
+            "{id}: {jogos} jogos, {feitos} feitos"
+        );
+    }
+    let mut vistos = std::collections::BTreeSet::new();
+    for (_, f) in s.sim_state().world.partidas.iter() {
+        for c in [f.mandante, f.visitante] {
+            assert!(vistos.insert((f.data, c)), "{:?} {c:?}", f.data);
+        }
+    }
+    Ok(())
+}

@@ -6,7 +6,10 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use uaifoot_pack::rules::{Calendario, Confederation, DiaDoAno, HomeRule, StageDef, ZoneKind};
+use uaifoot_pack::rules::{
+    Calendario, Confederation, DiaDoAno, DrawConstraint, EliminationDef, EntrySource, HomeRule,
+    LegMode, StageDef, ZoneKind,
+};
 use uaifoot_pack::schema::{
     Attributes, Clube, Cores, Estadio, Estado, Familiarity, GoalkeeperAttrs, Jogador, MentalAttrs,
     Pessoa, PhysicalAttrs, Position, Selecao, Setor, TechnicalAttrs, TraitId, Uniforme,
@@ -14,7 +17,7 @@ use uaifoot_pack::schema::{
 use uaifoot_pack::{Files, Pack, PackManifest, SCHEMA_VERSION, build};
 
 use crate::brasfoot::{BfAssetIndex, BfLeagueConfig, BfPlayer, BfTeam, BrasfootDataset};
-use crate::build::copa_continental;
+use crate::build::copa_continental_das_posicoes;
 use crate::competitions::{
     Simplified, VIRADA_EUROPEIA, copa_nacional, definicao, janela_estadual, janela_europeia,
     janela_nacional, supercopa,
@@ -401,7 +404,7 @@ pub fn convert_to_pack(
     let mut used_comp_slugs = BTreeSet::new();
     let mut simplified = Simplified::new();
     // vagas das ligas de elite de cada confederacao nas copas continentais
-    let mut vagas_continentais: BTreeMap<Confederation, usize> = BTreeMap::new();
+    let mut ligas_de_elite: BTreeMap<Confederation, Vec<usize>> = BTreeMap::new();
     let mut inicio = 0;
     while inicio < plano.len() {
         let pais_id = plano[inicio].0;
@@ -492,7 +495,7 @@ pub fn convert_to_pack(
                 .get(&pais_id)
                 .and_then(|c| confederacao_brasfoot(&c.code));
             if let (Some(conf), Some(1)) = (confederacao, comp.divisao) {
-                *vagas_continentais.entry(conf).or_default() += idxs.len().min(VAGAS_POR_LIGA);
+                ligas_de_elite.entry(conf).or_default().push(idxs.len());
             }
             insert_competition(&mut files, &comp)?;
             if options.with_assets {
@@ -564,8 +567,19 @@ pub fn convert_to_pack(
     // todos vem das ligas. Antes das ligas no calendario, como no pack de
     // exemplo.
     let mut continentais = Vec::new();
-    for (conf, base_id, nome, taca) in COPAS_CONTINENTAIS {
-        let vagas = vagas_continentais.get(&conf).copied().unwrap_or(0);
+    // `id` base -> (`id` no pack, fase da final)
+    let mut finais: BTreeMap<&str, (String, u8)> = BTreeMap::new();
+    for (conf, base_id, nome, taca, (de, ate)) in COPAS_CONTINENTAIS {
+        // as posicoes `de..=ate` de cada liga de elite da confederacao
+        let vagas: usize = ligas_de_elite.get(&conf).map_or(0, |ligas| {
+            ligas
+                .iter()
+                .map(|&n| {
+                    n.saturating_sub(usize::from(de) - 1)
+                        .min(usize::from(ate - de + 1))
+                })
+                .sum()
+        });
         let Some(n) = [16u16, 8, 4, 2]
             .into_iter()
             .find(|&n| usize::from(n) <= vagas)
@@ -573,7 +587,16 @@ pub fn convert_to_pack(
             continue;
         };
         let id = unique_slug(base_id, &mut used_comp_slugs);
-        let comp = copa_continental(&id, nome, conf, n, base_year, HomeRule::BetterSeed);
+        let comp = copa_continental_das_posicoes(
+            &id,
+            nome,
+            conf,
+            (de, ate),
+            n,
+            base_year,
+            HomeRule::BetterSeed,
+        );
+        let final_ = u8::try_from(comp.fases.len() - 1).unwrap_or(0);
         insert_competition(&mut files, &comp)?;
         if options.with_assets {
             add_trofeu(
@@ -583,6 +606,48 @@ pub fn convert_to_pack(
                 &id,
                 &[taca.to_owned()],
             )?;
+        }
+        finais.insert(base_id, (id.clone(), final_));
+        continentais.push(id);
+        stats.competitions += 1;
+    }
+    // as decisoes entre campeoes continentais, depois das finais de maio
+    for (base_id, nome, taca, a, b, datas) in DECISOES_CONTINENTAIS {
+        let (Some(a), Some(b)) = (finais.get(a), finais.get(b)) else {
+            continue;
+        };
+        let id = unique_slug(base_id, &mut used_comp_slugs);
+        let campeao = |(comp, fase): &(String, u8)| EntrySource::FromOutcome {
+            comp_id: comp.clone(),
+            stage_idx: *fase,
+            from_rank: 1,
+            to_rank: 1,
+        };
+        let decisao = EliminationDef {
+            entrada: EntrySource::Combined(vec![campeao(a), campeao(b)]),
+            jogos: if datas.len() == 2 {
+                LegMode::TwoLegs
+            } else {
+                LegMode::Single
+            },
+            mando: HomeRule::Draw,
+            sorteio: DrawConstraint::Open,
+            datas: datas
+                .iter()
+                .map(|&(mes, dia)| DiaDoAno { mes, dia })
+                .collect(),
+        };
+        let comp = definicao(
+            &id,
+            nome.to_owned(),
+            base_year,
+            Vec::new(),
+            vec![StageDef::Final(decisao)],
+        );
+        insert_competition(&mut files, &comp)?;
+        if options.with_assets {
+            let chaves = [taca.to_owned()];
+            add_trofeu(&mut files, &mut stats, &dataset.assets, &id, &chaves)?;
         }
         continentais.push(id);
         stats.competitions += 1;
@@ -708,47 +773,122 @@ fn insert_competition(files: &mut Files, comp: &uaifoot_pack::rules::Competition
     Ok(())
 }
 
-/// Posicoes de cada liga de elite que disputam a copa continental.
-const VAGAS_POR_LIGA: usize = 4;
+/// Story 20.1 (frente M2): as copas continentais de cada confederacao no pack
+/// importado, `(confederacao, id, nome, taca do Brasfoot em trofeus/,
+/// posicoes de cada liga de elite)`. A Conmebol e a Uefa tem tambem as
+/// seguintes as da copa principal (Sul-Americana, Liga Europa e Conferencia).
+/// `(confederacao, id, nome, taca, posicoes)` de [`COPAS_CONTINENTAIS`].
+type CopaContinental = (
+    Confederation,
+    &'static str,
+    &'static str,
+    &'static str,
+    (u16, u16),
+);
 
-/// Story 20.1 (frente M2): a copa continental de cada confederacao no pack
-/// importado, `(confederacao, id, nome, taca do Brasfoot em trofeus/)`.
-const COPAS_CONTINENTAIS: [(Confederation, &str, &str, &str); 6] = [
+const COPAS_CONTINENTAIS: [CopaContinental; 9] = [
     (
         Confederation::Uefa,
         "liga-dos-campeoes",
         "Liga dos Campeões",
         "tr_ligacampeoes",
+        (1, 4),
+    ),
+    (
+        Confederation::Uefa,
+        "liga-europa",
+        "Liga Europa",
+        "tr_ligaeuropa",
+        (5, 6),
+    ),
+    (
+        Confederation::Uefa,
+        "liga-conferencia",
+        "Liga Conferência",
+        "tr_conference",
+        (7, 8),
     ),
     (
         Confederation::Conmebol,
         "libertadores",
         "Copa Libertadores",
         "tr_libertadores",
+        (1, 4),
+    ),
+    (
+        Confederation::Conmebol,
+        "sul-americana",
+        "Copa Sul-Americana",
+        "tr_sulamericana",
+        (5, 8),
     ),
     (
         Confederation::Concacaf,
         "liga-concacaf",
         "Liga dos Campeões da Concacaf",
         "tr_ligaconcacaf",
+        (1, 4),
     ),
     (
         Confederation::Caf,
         "liga-caf",
         "Liga dos Campeões da CAF",
         "tr_ligacaf",
+        (1, 4),
     ),
     (
         Confederation::Afc,
         "liga-afc",
         "Liga dos Campeões da AFC",
         "tr_ligaafc",
+        (1, 4),
     ),
     (
         Confederation::Ofc,
         "liga-ofc",
         "Liga dos Campeões da OFC",
         "tr_ligaofc",
+        (1, 4),
+    ),
+];
+
+/// As decisoes entre campeoes de [`COPAS_CONTINENTAIS`]: `(id, nome, taca,
+/// copa A, copa B, datas)`; duas datas = ida e volta. Saem do pack (ou do
+/// recorte) junto com uma das copas.
+/// `(id, nome, taca, copa A, copa B, datas)` de [`DECISOES_CONTINENTAIS`].
+type Decisao = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static [(u8, u8)],
+);
+
+const DECISOES_CONTINENTAIS: [Decisao; 3] = [
+    (
+        "recopa-sul-americana",
+        "Recopa Sul-Americana",
+        "tr_recopasulamaericana",
+        "libertadores",
+        "sul-americana",
+        &[(7, 15), (7, 22)],
+    ),
+    (
+        "supercopa-europeia",
+        "Supercopa Europeia",
+        "tr_recopaeuropa",
+        "liga-dos-campeoes",
+        "liga-europa",
+        &[(8, 12)],
+    ),
+    (
+        "mundial-de-clubes",
+        "Mundial de Clubes",
+        "tr_mundial",
+        "libertadores",
+        "liga-dos-campeoes",
+        &[(12, 16)],
     ),
 ];
 
