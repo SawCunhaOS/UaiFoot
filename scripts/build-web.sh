@@ -1,20 +1,23 @@
 #!/usr/bin/env bash
 # Gera o build web do jogo Bevy (game/, AD-29): wasm32 + wasm-bindgen + WebGL2,
 # com o pack ficticio de data/sample embutido (game/build.rs; UAIFOOT_PACK troca
-# pelo pack da release). A pasta de saida e estatica:
-# basta servir (GitHub Pages, `python3 -m http.server`).
+# pelo pack de dados reais da release, scripts/pack-release.sh). A pasta de
+# saida e estatica: basta servir (GitHub Pages, `python3 -m http.server`).
 #
 # Exemplos:
 #   ./scripts/build-web.sh                    # gera em game/target/web/
 #   ./scripts/build-web.sh --out /tmp/site    # gera em outra pasta
 #   ./scripts/build-web.sh --serve            # gera e serve em http://localhost:8000
+#   ./scripts/build-web.sh --out site --release 0.2.0
+#       # gera em site/v0.2.0/ e faz site/index.html redirecionar para ela;
+#       # as outras versoes ja em site/ ficam (AD-13, release.yml)
 #
 # Requer: alvo wasm32-unknown-unknown (rust-toolchain.toml) e wasm-bindgen-cli
 # na versao exata do game/Cargo.toml (scripts/setup-linux.sh instala). Usa wasm-opt
 # (binaryen) se estiver no PATH.
 #
-# So o pack de exemplo (redistribuivel) entra no build: nunca um pack gerado
-# de dados de terceiros.
+# So entra pack redistribuivel: o de exemplo ou o de dados reais (Wikidata e
+# football.json). Nunca um pack gerado de dados de terceiros (Brasfoot).
 
 set -euo pipefail
 
@@ -25,13 +28,23 @@ export PATH="${HOME}/.cargo/bin:${PATH}"
 
 OUT="game/target/web"
 SERVE=0
+RELEASE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --out) OUT="$2"; shift 2 ;;
     --serve) SERVE=1; shift ;;
-    *) echo "uso: $0 [--out DIR] [--serve]" >&2; exit 2 ;;
+    --release) RELEASE="$2"; shift 2 ;;
+    *) echo "uso: $0 [--out DIR] [--serve] [--release X.Y.Z]" >&2; exit 2 ;;
   esac
 done
+if [ -n "${RELEASE}" ] && ! [[ "${RELEASE}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "--release espera X.Y.Z (recebido: ${RELEASE})" >&2
+  exit 2
+fi
+# Cada release fica em /vX.Y.Z/ e a raiz leva so o redirecionamento (AD-13):
+# um save antigo segue jogavel na versao dele.
+SITE="${OUT}"
+[ -n "${RELEASE}" ] && OUT="${SITE}/v${RELEASE}"
 
 want="$(grep -E '^wasm-bindgen = ' game/Cargo.toml | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')"
 have="$(wasm-bindgen --version 2>/dev/null | awk '{print $2}')"
@@ -65,6 +78,21 @@ cp game/web/* "${OUT}/"
 # a versao do cache do service worker muda a cada build
 version="$(sha256sum "${OUT}/uaifoot_bg.wasm" | cut -c1-12)"
 sed -i "s/__VERSION__/${version}/" "${OUT}/sw.js"
+
+if [ -n "${RELEASE}" ]; then
+  # sem script: a CSP do jogo nao vale aqui, e o meta refresh basta
+  cat > "${SITE}/index.html" <<HTML
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="refresh" content="0; url=v${RELEASE}/">
+<title>UaiFoot</title>
+</head>
+<body><p><a href="v${RELEASE}/">Abrir o UaiFoot ${RELEASE}</a></p></body>
+</html>
+HTML
+fi
 
 # o GitHub Pages serve com gzip: e isso que o jogador baixa
 gz="$(gzip -9 -c "${OUT}/uaifoot_bg.wasm" | wc -c)"

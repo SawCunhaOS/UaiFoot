@@ -2,7 +2,8 @@
 # release (versão pelos conventional commits: feat -> minor, fix -> patch; antes
 # da 1.0 um breaking sobe o minor). Ao mergear esse PR, o release-please cria a
 # tag vX.Y.Z e o GitHub Release, e os jobs abaixo anexam o instalador Windows, o .deb e
-# os executáveis Linux/Windows e publicam o jogo web no GitHub Pages.
+# os executáveis Linux/Windows e publicam o jogo web no GitHub Pages, em
+# /vX.Y.Z/ com a raiz redirecionando para a última (AD-13).
 #
 # Requer o secret RELEASE_TOKEN (PAT fine-grained do SawCunha: contents e
 # pull-requests de escrita neste repo). Com o GITHUB_TOKEN o PR de release não
@@ -77,6 +78,10 @@ jobs:
       TAG: ${{ needs.release-please.outputs.tag }}
       VERSION: ${{ needs.release-please.outputs.version }}
       GH_TOKEN: ${{ github.token }}
+      # pack de dados reais da release (AD-12): URL e SHA-256 numa variável ou
+      # segredo do repositório; sem eles, o build embute o pack de data/sample
+      UAIFOOT_PACK_URL: ${{ secrets.UAIFOOT_PACK_URL || vars.UAIFOOT_PACK_URL }}
+      UAIFOOT_PACK_SHA256: ${{ secrets.UAIFOOT_PACK_SHA256 || vars.UAIFOOT_PACK_SHA256 }}
       # sem simbolos no desktop: o binario do jogo cai de 91 para 65 MB. O
       # `strip = false` do Cargo.toml e so pelo wasm-bindgen do build web.
       CARGO_PROFILE_RELEASE_STRIP: symbols
@@ -90,6 +95,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev
+      - name: Pack de dados reais (se UAIFOOT_PACK_URL existir)
+        if: env.UAIFOOT_PACK_URL != ''
+        shell: bash
+        run: |
+          ./scripts/pack-release.sh "$UAIFOOT_PACK_URL" "$UAIFOOT_PACK_SHA256" pack-real.uaipack
+          echo "UAIFOOT_PACK=${{ github.workspace }}/pack-real.uaipack" >> "$GITHUB_ENV"
       # o pack padrão vai embutido no binário (game/build.rs; UAIFOOT_PACK troca
       # pelo pack da release, AD-12); assets/ e o data-builder ficam ao lado
       - run: cargo build --locked --release --manifest-path game/Cargo.toml
@@ -134,17 +145,46 @@ jobs:
           Copy-Item target/release/data-builder.exe "$dir/data-builder.exe"
           Copy-Item -Recurse game/assets "$dir/assets"
           Compress-Archive -Path $dir -DestinationPath "$dir.zip"
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          # a imagem do runner nem sempre traz o Inno Setup, e o choco instala a
+          # última versão (a pasta muda com a versão maior): procura o ISCC
+          $acha = { Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe", "$env:ProgramFiles\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName }
+          $iscc = & $acha
+          if (-not $iscc) { choco install innosetup -y --no-progress; $iscc = & $acha }
+          if (-not $iscc) { throw "ISCC.exe do Inno Setup não encontrado" }
           & $iscc /DAppVersion=$env:VERSION /DSourceDir="$PWD\$dir" /O. /F"uaifoot-$env:VERSION-windows-setup" .github/installer/uaifoot.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # confere o que o jogador recebe: o .zip e uma instalação silenciosa
+          # têm o jogo, o importador do Brasfoot e as fontes
+          Expand-Archive "$dir.zip" conferir-zip
+          & ".\uaifoot-$env:VERSION-windows-setup.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /DIR="$PWD\conferir-setup" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "instalador saiu com $LASTEXITCODE" }
+          foreach ($raiz in "conferir-zip\$dir", "conferir-setup") {
+            foreach ($f in "uaifoot.exe", "data-builder.exe", "assets\fonts\NotoSans-Regular.ttf") {
+              if (-not (Test-Path "$raiz\$f")) { throw "$raiz sem $f" }
+            }
+          }
           gh release upload $env:TAG "$dir.zip" "uaifoot-$env:VERSION-windows-setup.exe" --clobber
 
+  # Cada release vai para /vX.Y.Z/ e a raiz redireciona para a última (AD-13).
+  # O deploy do Pages troca o site inteiro, então as versões anteriores voltam
+  # dos GitHub Releases: cada uma guarda o seu uaifoot-X.Y.Z-web.tar.gz.
+  # ponytail: o site cresce ~15-50 MB por release e o Pages aceita 1 GB; perto
+  # disso, deixar de fora as versões mais velhas (o .tar.gz segue na release).
   web:
     needs: release-please
     if: needs.release-please.outputs.created == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # aprovação do SawCunha antes de publicar (o .tar.gz vai para a release)
+    environment: release
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag }}
+      VERSION: ${{ needs.release-please.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      UAIFOOT_PACK_URL: ${{ secrets.UAIFOOT_PACK_URL || vars.UAIFOOT_PACK_URL }}
+      UAIFOOT_PACK_SHA256: ${{ secrets.UAIFOOT_PACK_SHA256 || vars.UAIFOOT_PACK_SHA256 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -152,7 +192,29 @@ jobs:
       - run: rustup toolchain install
       - run: cargo install wasm-bindgen-cli --version =0.2.130 --locked
       - run: sudo apt-get update && sudo apt-get install -y binaryen
-      - run: ./scripts/build-web.sh --out site
+      - name: Pack de dados reais (se UAIFOOT_PACK_URL existir)
+        if: env.UAIFOOT_PACK_URL != ''
+        run: |
+          ./scripts/pack-release.sh "$UAIFOOT_PACK_URL" "$UAIFOOT_PACK_SHA256" pack-real.uaipack
+          echo "UAIFOOT_PACK=${{ github.workspace }}/pack-real.uaipack" >> "$GITHUB_ENV"
+      - name: Versões anteriores do site
+        run: |
+          mkdir -p site
+          for tag in $(gh release list --exclude-drafts --limit 1000 --json tagName -q '.[].tagName'); do
+            [ "$tag" = "$TAG" ] && continue
+            versao="${tag#v}"
+            asset="uaifoot-$versao-web.tar.gz"
+            # releases de antes desta etapa não têm o site
+            gh release view "$tag" --json assets -q '.assets[].name' | grep -x "$asset" > /dev/null || continue
+            gh release download "$tag" -p "$asset" -D anteriores
+            mkdir -p "site/$tag"
+            tar -xzf "anteriores/$asset" -C "site/$tag"
+          done
+      - run: ./scripts/build-web.sh --out site --release "$VERSION"
+      - name: Site desta versão na release
+        run: |
+          tar -czf "uaifoot-$VERSION-web.tar.gz" -C "site/v$VERSION" .
+          gh release upload "$TAG" "uaifoot-$VERSION-web.tar.gz" --clobber
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

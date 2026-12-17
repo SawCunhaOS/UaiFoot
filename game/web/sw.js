@@ -1,7 +1,11 @@
 // Service worker do UaiFoot: guarda o jogo para abrir sem rede. Cada build
 // troca a versao (scripts/build-web.sh), o que joga fora o cache anterior.
 // Um worker novo espera ate o jogador confirmar a recarga (AD-13, main.js).
-const CACHE = "uaifoot-__VERSION__";
+// Cada release do Pages fica em /vX.Y.Z/ com o seu worker, e todos dividem o
+// mesmo CacheStorage da origem: o nome leva o escopo, para um worker so
+// apagar os caches antigos da propria versao (AD-13).
+const PREFIXO = "uaifoot-" + self.registration.scope + "-";
+const CACHE = PREFIXO + "__VERSION__";
 const FILES = [
   "./",
   "index.html",
@@ -51,7 +55,7 @@ self.addEventListener("message", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(PREFIXO) && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
