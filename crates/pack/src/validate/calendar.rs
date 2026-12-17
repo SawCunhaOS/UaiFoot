@@ -119,21 +119,37 @@ fn check_capacity(r: &Records) -> Result<(), PackError> {
         .into_iter()
         .collect();
     // Cada temporada se agenda sozinha (o `agendar` inteiro, ~60 vezes no pack
-    // full): em paralelo pela feature `parallel` do core. O resultado volta na
+    // full): em paralelo pela feature `parallel` do core, em no maximo
+    // `AGENDAS_SIMULTANEAS` lotes de temporadas seguidas. O resultado volta na
     // ordem das temporadas, e o `collect` para no primeiro `Err`: o erro e o da
     // temporada mais antiga que falha, com 1 ou N threads.
-    par_map_sorted(&temporadas, |&temporada| {
-        let amistosos = r.amistosos.get(&temporada).into_iter().flatten();
-        let amistosos = amistosos.filter_map(|a| {
-            let data = schema::parse_date(&a.data)?;
-            Some((data, [a.mandante.as_str(), a.visitante.as_str()]))
-        });
-        agendar(&r.calendario, r.competicoes.values(), amistosos, temporada).map(drop)
+    let lote = temporadas.len().div_ceil(AGENDAS_SIMULTANEAS).max(1);
+    let lotes: Vec<&[u16]> = temporadas.chunks(lote).collect();
+    par_map_sorted(&lotes, |lote| {
+        lote.iter()
+            .map(|&temporada| {
+                let amistosos = r.amistosos.get(&temporada).into_iter().flatten();
+                let amistosos = amistosos.filter_map(|a| {
+                    let data = schema::parse_date(&a.data)?;
+                    Some((data, [a.mandante.as_str(), a.visitante.as_str()]))
+                });
+                agendar(&r.calendario, r.competicoes.values(), amistosos, temporada).map(drop)
+            })
+            .collect::<Vec<_>>()
     })
     .into_iter()
+    .flatten()
     .collect::<Result<(), _>>()
     .map_err(|e| CoreError::from(e).into())
 }
+
+/// Quantas temporadas o [`check_capacity`] agenda ao mesmo tempo. Cada
+/// `agendar` do pack full do Brasfoot (8387 clubes) segura ~100 MB: com a
+/// pool inteira (18 threads num PC de 24) o validar subia a 2,0-2,6 GB e o
+/// processo ficava com isso ate o fim (frente VI, 17/12/2026). Com 4: ~630
+/// MB e 2,2 s, contra 1,9 s com 18 e 4,9 s em serie.
+// ponytail: teto fixo; trocar por memoria medida se o pack crescer de novo
+const AGENDAS_SIMULTANEAS: usize = 4;
 
 /// O jogo novo comeca na data do manifesto (`inicio`): uma competicao do
 /// calendario sem virada propria que alimenta a virada nao pode comecar antes
