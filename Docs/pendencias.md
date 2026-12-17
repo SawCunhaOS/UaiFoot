@@ -632,6 +632,12 @@ Ficou de fora: o escudo real no cartão do save da tela inicial (os PNGs do pack
   - a ordem dos batedores com ▲▼: desenhar o estado de edição na tela 74 pelo `figcraft` e manter;
   - no compacto e no celular, o "Pular" e as velocidades voltam por um botão "⋯" no placar (as teclas S, 1, 2 e 3 seguem);
   - no celular, a barra de postura rola para o lado em vez de cortar;
+- desvios deixados pela UP (decidido em 17/12/2026: resolver nesta frente):
+  - Prêmios: as ~35 competições do país em chips viram um seletor com busca (desenhar no `figcraft` antes);
+  - a camisa escolhida no pré-jogo vale para a partida inteira (pós-jogo e replay), não só para o gramado ao vivo: o DTO do pré-jogo passa a trazer a camisa da partida;
+  - a demissão mostra o quadro de jogos (V/E/D) do técnico: acrescentar no `DismissalView`;
+  - o cartão "Metas" da tela 29 volta, com as metas da temporada (diretoria e patrocínio) ao lado da avaliação;
+  - escudo real no cartão do save da tela de título, sem ler o pack inteiro (guardar o PNG pequeno do escudo no save ou no índice dos saves);
 - dividir o `screens.rs`;
 - colunas e filtros salvos (8.1);
 - regulamento e Estaduais (8.2 e 8.3);
