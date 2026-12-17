@@ -66,6 +66,11 @@ pub fn run_stages(
         if !stage.applies(world) {
             continue;
         }
+        // a agenda escreve no mundo (item G), então vem antes dos índices,
+        // que só valem com o mundo imutável
+        if stage == Stage::ComandosDoUsuario {
+            crate::atualizar_agendas(world);
+        }
         // os índices valem só durante a leitura, com o mundo imutável; são
         // apagados antes de qualquer `apply` (ver `crate::indices`)
         crate::indices::montar(world);

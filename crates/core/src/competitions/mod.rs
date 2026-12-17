@@ -11,15 +11,15 @@ pub mod knockout;
 pub mod league;
 pub mod season_rollover;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use uaifoot_rules::{Calendario, CompetitionDef, DiaDoAno, StageDef};
 
 pub use calendar::{
-    Agenda, CalendarError, FaseAgendada, Fixture, TipoPartida, agenda_do_mundo, agenda_filtrada,
-    agendar, partidas_do_dia,
+    Agenda, AgendasEmCache, CalendarError, FaseAgendada, Fixture, TipoPartida, agenda_da_temporada,
+    agenda_do_mundo, agenda_filtrada, agendar, atualizar_agendas, partidas_do_dia,
 };
-pub(crate) use calendar::{barrados, datas_da_fase, fatia};
+pub(crate) use calendar::{barrados, datas_da_fase, fatia, temporadas_com_agenda};
 pub use cbf_ranking::pontos_ponderados;
 pub use continental::{classificacao_estrangeira, ligas_continentais, tabelas_iniciais};
 pub use encerramento::{
@@ -117,22 +117,22 @@ impl System for AberturaDeLigas {
         // Story 18.2: cada competicao na propria temporada (a europeia ja esta na
         // seguinte depois da virada de junho)
         let hoje = |def: &CompetitionDef| temporada_em(def, world.data);
+        let no_calendario: BTreeSet<&str> = world
+            .calendario
+            .competicoes
+            .iter()
+            .map(String::as_str)
+            .collect();
         let vale = |def: &CompetitionDef| {
-            def.vigente(hoje(def)) && world.calendario.competicoes.contains(&def.id)
+            def.vigente(hoje(def)) && no_calendario.contains(def.id.as_str())
         };
-        // ponytail: recalculada a cada dia, e so se alguma fase nao traz datas;
-        // guardar no World se o perfil da Story 3.9 apontar
-        let mut agendas: BTreeMap<u16, Agenda> = BTreeMap::new();
-        for (_, c) in world.competicoes.iter() {
-            if vale(&c.def) && c.def.fases.iter().any(|f| f.datas().is_empty()) {
-                let t = hoje(&c.def);
-                // o pack validate ja garantiu as datas: um mundo incoerente so
-                // deixa as fases sem datas por abrir
-                agendas.entry(t).or_insert_with(|| {
-                    agenda_filtrada(world, t, |d| hoje(d) == t).unwrap_or_default()
-                });
-            }
-        }
+        // item G: do cache que `atualizar_agendas` encheu antes da etapa
+        let agendas: BTreeMap<u16, std::borrow::Cow<'_, Agenda>> = temporadas_com_agenda(world)
+            .into_iter()
+            // o pack validate ja garantiu as datas: um mundo incoerente so
+            // deixa as fases sem datas por abrir
+            .map(|t| (t, agenda_da_temporada(world, t).unwrap_or_default()))
+            .collect();
         let vazia = Agenda::new();
         let mut commands = Vec::new();
         // as selecoes sem jogo ganham amistosos quando o prazo de convocacao
@@ -156,7 +156,7 @@ impl System for AberturaDeLigas {
                 continue;
             }
             let temporada = hoje(def);
-            let agenda = agendas.get(&temporada).unwrap_or(&vazia);
+            let agenda = agendas.get(&temporada).map_or(&vazia, |a| &**a);
             for (indice, stage) in (0..).zip(&def.fases) {
                 let fase = FaseId {
                     competicao: id,

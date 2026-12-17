@@ -192,6 +192,10 @@ pub struct World {
     /// ([`crate::indices`]). Fora do save e do `content_hash`.
     #[serde(skip)]
     pub indices: crate::indices::CacheDeIndices,
+    /// Item G: as agendas de temporada ja montadas. Derivado, fora do save e do
+    /// hash; so [`atualizar_agendas`](crate::atualizar_agendas) escreve.
+    #[serde(skip)]
+    pub agendas: crate::AgendasEmCache,
 }
 
 impl World {

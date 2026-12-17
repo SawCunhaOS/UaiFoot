@@ -982,3 +982,41 @@ fn pack_validado_uma_vez_cria_o_mesmo_jogo() -> TestResult {
     assert_eq!(novo.content_hash()?, antigo.content_hash()?);
     Ok(())
 }
+
+/// Item G (Docs/plano-perf-pack-full.md): ao longo de um ano e meio, com a
+/// virada da Ibéria em junho e a do Brasil em dezembro, a agenda que a abertura
+/// do dia lê (do cache do mundo) é sempre a remontada do zero.
+#[test]
+fn agenda_em_cache_e_a_remontada_em_todo_dia() -> TestResult {
+    let pack = pack_multi()?;
+    let recorte = Recorte {
+        paises_ativos: Vec::new(),
+        grupos_desligados: vec![
+            GrupoCompeticao::Estaduais,
+            GrupoCompeticao::Continentais,
+            GrupoCompeticao::Selecoes,
+        ],
+    };
+    let mut s = jogo(&pack, &recorte)?;
+    let fim = Date::new(2028, 1, 3)?;
+    let mut com_cache = 0;
+    while s.sim_state().world.data < fim {
+        s.advance()?;
+        let w = &s.sim_state().world;
+        let temporadas: Vec<u16> = w.agendas.temporadas().collect();
+        com_cache += usize::from(!temporadas.is_empty());
+        for t in temporadas {
+            let hoje = |d: &uaifoot_core::rules::CompetitionDef| {
+                uaifoot_core::competitions::temporada_em(d, w.data) == t
+            };
+            let remontada = uaifoot_core::competitions::agenda_filtrada(w, t, hoje);
+            let lida = uaifoot_core::agenda_da_temporada(w, t);
+            assert_eq!(lida.map(|a| a.into_owned()), remontada, "{:?} {t}", w.data);
+        }
+    }
+    assert!(
+        com_cache > 300,
+        "cache vazio em quase todo dia: {com_cache}"
+    );
+    Ok(())
+}

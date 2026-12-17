@@ -32,11 +32,10 @@ pub fn datas_das_rodadas(
 ) -> Result<Vec<Vec<Date>>, CoreError> {
     let (def, rodadas) = world.chave_def(fase)?;
     let agenda = if world.fase_def(fase)?.datas().is_empty() {
-        // o mesmo recorte da `AberturaDeLigas`: as competicoes na temporada
-        let hoje = |d: &uaifoot_rules::CompetitionDef| super::temporada_em(d, world.data);
-        super::agenda_filtrada(world, temporada, |d| hoje(d) == temporada)?
+        // a mesma agenda da `AberturaDeLigas`: as competicoes na temporada
+        super::agenda_da_temporada(world, temporada)?
     } else {
-        Agenda::new()
+        std::borrow::Cow::Owned(Agenda::new())
     };
     let datas = datas_da_fase(world, fase, temporada, &agenda)?;
     Ok(datas

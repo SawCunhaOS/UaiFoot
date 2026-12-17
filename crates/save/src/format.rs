@@ -923,6 +923,7 @@ pub(crate) mod tests {
             mercado: Default::default(),
             recorte: Default::default(),
             indices: Default::default(),
+            agendas: Default::default(),
             dias_desde_autosave: 4,
         };
         Ok(SimState {
