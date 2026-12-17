@@ -310,7 +310,7 @@ fn metas(
             // a liga da avaliação: a primeira campanha com posição
             let liga = campanhas.iter().find(|k| k.posicao.is_some());
             let o_que = match liga {
-                Some(k) => trf!("{}: {}º", k.nome, k.posicao.unwrap_or_default()),
+                Some(k) => trf!("{}: terminou em {}º", k.nome, k.posicao.unwrap_or_default()),
                 None => tr!("Meta da diretoria").to_owned(),
             };
             let (t, cor) = if b.goal_achieved {
