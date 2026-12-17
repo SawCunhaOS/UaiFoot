@@ -1670,6 +1670,116 @@ impl Career {
         uaifoot_core::gestao::torneio::convite_aberto(w, clube).map(|_| clube.0)
     }
 
+    /// Frente UP (item 1 da 4.3): as competicoes com chave aberta em que o
+    /// clube do usuario entrou, `(id, nome)`, em ordem de id.
+    pub fn my_knockouts(&self) -> Vec<(u32, String)> {
+        let w = &self.session.sim_state().world;
+        let Some(club) = self.my_club() else {
+            return Vec::new();
+        };
+        let mut ids: Vec<uaifoot_engine::CompetitionId> = w
+            .chaves
+            .iter()
+            .filter(|(_, ch)| {
+                ch.rodadas
+                    .iter()
+                    .flatten()
+                    .any(|k| k.clubes.contains(&club))
+            })
+            .map(|(f, _)| f.competicao)
+            .collect();
+        ids.dedup();
+        ids.into_iter()
+            .filter_map(|id| Some((id.0, w.competicoes.get(id).ok()?.def.nome.clone())))
+            .collect()
+    }
+
+    /// Item 19: as temporadas com premio, da mais recente.
+    pub fn award_years(&self) -> Vec<u16> {
+        uaifoot_engine::views::temporada::temporadas_premiadas(&self.session.sim_state().world)
+    }
+
+    /// Item 20: os paises com premio de competicao na temporada, `(id, nome)`.
+    pub fn award_countries(&self, ano: u16) -> Vec<(u32, String)> {
+        let w = &self.session.sim_state().world;
+        uaifoot_engine::views::temporada::paises_premiados_view(w, ano)
+            .into_iter()
+            .map(|n| (n.0, self.nome_do_pais(n)))
+            .collect()
+    }
+
+    /// Item 20: as competicoes premiadas do pais na temporada, `(id, nome)`.
+    pub fn award_comps(&self, ano: u16, pais: u32) -> Vec<(u32, String)> {
+        let w = &self.session.sim_state().world;
+        uaifoot_engine::views::competicoes_premiadas_view(w, ano, uaifoot_engine::NationId(pais))
+            .into_iter()
+            .map(|(c, n)| (c.0, n))
+            .collect()
+    }
+
+    /// Item 19: os premios da temporada no escopo (gerais ou de uma
+    /// competicao); nunca os de todas as competicoes de uma vez (item 20).
+    pub fn awards_of(
+        &self,
+        ano: u16,
+        escopo: uaifoot_engine::views::EscopoPremios,
+    ) -> Vec<uaifoot_engine::views::PremioView> {
+        uaifoot_engine::views::premios_view(
+            &self.session.sim_state().world,
+            &uaifoot_engine::views::FiltroPremios {
+                quem: None,
+                temporada: Some(ano),
+                escopo,
+            },
+        )
+    }
+
+    /// O pais do clube (para o seletor comecar nele).
+    pub fn club_nation(&self, club: u32) -> Option<u32> {
+        let w = &self.session.sim_state().world;
+        w.clubes.get(ClubId(club)).ok().map(|c| c.pais.0)
+    }
+
+    /// Item 15: os titulos do jogador, `(temporada, competicao, clube)`.
+    pub fn player_titles(&self, id: u32) -> Vec<(u16, String, String)> {
+        uaifoot_engine::views::titulos_do_jogador_view(
+            &self.session.sim_state().world,
+            uaifoot_engine::PlayerId(id),
+        )
+    }
+
+    /// Item 18: a temporada `ano` do clube (campanhas e artilheiro).
+    pub fn club_season(
+        &self,
+        club: u32,
+        ano: u16,
+    ) -> Option<uaifoot_engine::views::temporada::TemporadaDoClubeView> {
+        uaifoot_engine::views::temporada::temporada_do_clube_view(
+            &self.session.sim_state().world,
+            ClubId(club),
+            ano,
+        )
+    }
+
+    /// Frente UP: o Ranking CBF em vigor (vazio num pack sem ele).
+    pub fn cbf_ranking(&self) -> Option<uaifoot_engine::views::CbfRankingView> {
+        uaifoot_engine::views::cbf_ranking_view(self.session.sim_state()).ok()
+    }
+
+    /// Frente UP: os rankings internacionais, `(temporada, linhas)`; `ligas`
+    /// escolhe o de ligas.
+    pub fn world_ranking(
+        &self,
+        ligas: bool,
+    ) -> (u16, Vec<uaifoot_engine::views::temporada::LinhaRankingView>) {
+        let w = &self.session.sim_state().world;
+        if ligas {
+            uaifoot_engine::views::temporada::ranking_ligas_mundo(w)
+        } else {
+            uaifoot_engine::views::temporada::ranking_clubes_mundo(w)
+        }
+    }
+
     /// O historico permanente de premios (Story 14.3), do mais recente; so os
     /// do tecnico do usuario com `meus`.
     pub fn awards(&self, meus: bool) -> Vec<uaifoot_engine::views::PremioView> {

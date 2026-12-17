@@ -23,14 +23,18 @@ use crate::{Action, Ball, Disc, Field, Game, GoalFlash, Screen, Toast};
 mod ao_vivo;
 mod browse;
 mod caixa;
+mod chave;
 mod confirmar;
 mod editor;
 mod elenco;
+mod fim_temporada;
 mod gestao;
 mod inicio;
 mod lineup;
 mod mercado;
 mod novo_jogo;
+mod premios;
+mod salas;
 mod tatica;
 mod trofeu;
 
@@ -119,7 +123,7 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         Screen::National => shell(p, g, f, national),
         Screen::Settings => shell(p, g, f, settings),
         Screen::PreMatch => shell(p, g, f, pre_match),
-        Screen::SeasonEnd => shell(p, g, f, season_end),
+        Screen::SeasonEnd => shell(p, g, f, fim_temporada::season_end),
         Screen::Live => live(p, g, f),
         Screen::PostMatch => post_match(p, g, f),
         Screen::Dismissal => dismissal(p, g, f),
@@ -135,6 +139,10 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         Screen::Contratacoes => shell(p, g, f, mercado::contratacoes),
         Screen::PackEditor => editor::editor(p, g, f),
         Screen::Feed => shell(p, g, f, feed),
+        Screen::Premios => shell(p, g, f, premios::premios),
+        Screen::Rankings => shell(p, g, f, premios::rankings),
+        Screen::ClubTrophies => shell(p, g, f, salas::club_room),
+        Screen::CoachTrophies => shell(p, g, f, salas::coach_room),
     }
     if let Some(q) = &g.search {
         browse::search_overlay(p, g, f, q);
@@ -1808,6 +1816,8 @@ fn premio_nome(chave: &str) -> &'static str {
         "melhorDaPosicao" => tr!("Melhor da Posição"),
         "bolaDeOuro" => tr!("Bola de Ouro"),
         "artilheiro" => tr!("Artilharia"),
+        "craqueDoCampeonato" => tr!("Craque do campeonato"),
+        "selecaoDoAno" => tr!("Seleção do ano"),
         _ => tr!("Prêmio"),
     }
 }
@@ -4206,6 +4216,25 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
                     kv(p, f, tr!("Potencial"), s.into());
                 }
             });
+            // frente UP (item 15 da 4.3): os titulos do jogador
+            let titulos = c.player_titles(id);
+            if !titulos.is_empty() {
+                sized_card(p, card_node()).with_children(|p| {
+                    overline(p, f, trf!("Títulos ({})", titulos.len()));
+                    for (ano, comp, clube) in titulos.iter().take(12) {
+                        p.spawn(spaced(8)).with_children(|p| {
+                            p.spawn(row(6)).with_children(|p| {
+                                pill(p, f, ano.to_string(), ui::WARN());
+                                body(p, f, comp.clone());
+                            });
+                            label(p, f, clube.clone());
+                        });
+                    }
+                    if titulos.len() > 12 {
+                        label(p, f, trf!("··· {} no total", titulos.len()));
+                    }
+                });
+            }
             for grp in &v.attribute_groups {
                 let name = match grp.group {
                     K::Tecnicos => tr!("Técnicos"),
@@ -4609,7 +4638,16 @@ fn key_role(
 fn table(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let me = c.my_club();
-    title_mono(p, f, tr!("Competições"));
+    p.spawn(spaced(10)).with_children(|p| {
+        title_mono(p, f, tr!("Competições"));
+        // frente UP: premios por temporada e os rankings
+        p.spawn(row(8)).with_children(|p| {
+            let premios = Action::Up(crate::up::Up::AbrirPremios(None));
+            button(p, f, Kind::Secondary, tr!("Prêmios"), premios, None);
+            let r = Action::Go(Screen::Rankings);
+            button(p, f, Kind::Secondary, tr!("Rankings"), r, None);
+        });
+    });
     // Story 20.1: as continentais de todas as confederacoes, com ou sem tabela
     let continentais = c.continental_competitions();
     if !continentais.is_empty() {
@@ -4627,20 +4665,34 @@ fn table(p: P, g: &Game, f: &Fonts) {
         });
     }
     let tables = c.my_tables();
+    // frente UP (item 1 da 4.3): as copas so de mata-mata em que o clube
+    // esta viram abas depois das tabelas
+    let copas: Vec<(u32, String)> = c
+        .my_knockouts()
+        .into_iter()
+        .filter(|(_, n)| !tables.iter().any(|t| &t.0 == n))
+        .collect();
+    let abas = tables.len() + copas.len();
     // item 23: "Outras competicoes" e a aba de indice `OUTRAS`, depois das
     // tabelas do clube (como no prototipo, a direita das abas)
-    let outras = g.comp_tab == OUTRAS || tables.is_empty();
-    let tab = g.comp_tab.min(tables.len().saturating_sub(1));
+    let outras = g.comp_tab == OUTRAS || abas == 0;
+    let tab = g.comp_tab.min(abas.saturating_sub(1));
     // D5: cada competicao e uma vista: abas sublinhadas
     let mut items: Vec<_> = tables
         .iter()
+        .map(|(name, ..)| name.as_str())
+        .chain(copas.iter().map(|(_, n)| n.as_str()))
         .enumerate()
-        .map(|(i, (name, ..))| (name.as_str(), Action::CompTab(i), !outras && i == tab))
+        .map(|(i, name)| (name, Action::CompTab(i), !outras && i == tab))
         .collect();
     items.push((tr!("Outras competições ▾"), Action::CompTab(OUTRAS), outras));
     ui::tabs(p, f, &items);
     if outras {
         other_competitions(p, g, c, f);
+        return;
+    }
+    if let Some((id, _)) = copas.get(tab.wrapping_sub(tables.len())) {
+        chaves_da(p, g, f, c, *id);
         return;
     }
     let (name, rows, scorers, assists) = &tables[tab];
@@ -4686,6 +4738,24 @@ fn table(p: P, g: &Game, f: &Fonts) {
             );
         });
     });
+    // frente UP (item 1): o mata-mata da mesma competicao, quando ja abriu
+    if let Some(id) = c.competition_id(name) {
+        chaves_da(p, g, f, c, id);
+    }
+}
+
+/// Frente UP (item 1 da 4.3, tela 82): as chaves abertas da competicao `id`.
+fn chaves_da(p: P, g: &Game, f: &Fonts, c: &Career, id: u32) {
+    use uaifoot_engine::views::PhaseSheetView as F;
+    let Some(v) = c.competition_sheet(id).shown() else {
+        return;
+    };
+    for fase in &v.fases {
+        if let F::Chave(b) = fase {
+            overline(p, f, tr!("Mata-mata"));
+            chave::bracket(p, g, f, b);
+        }
+    }
 }
 
 /// Item 23: a aba "Outras competições" de [`table`].
@@ -7230,82 +7300,6 @@ fn comment(k: &str) -> &str {
         "baseRevelada" => tr!("A base revelou jogadores para o elenco."),
         _ => k,
     }
-}
-
-fn season_end(p: P, g: &Game, f: &Fonts) {
-    let Some(c) = &g.career else { return };
-    let v = c.season_end();
-    let mine: Vec<String> = c.my_tables().into_iter().map(|(n, ..)| n).collect();
-    title_mono(
-        p,
-        f,
-        trf!("Temporada {} encerrada", v.season_year.unwrap_or_default()),
-    );
-    p.spawn(Node {
-        align_items: AlignItems::Start,
-        ..row(18)
-    })
-    .with_children(|p| {
-        if let Some(b) = &v.board_evaluation {
-            sized_card(
-                p,
-                Node {
-                    width: px(420),
-                    max_width: Val::Percent(100.0),
-                    ..card_node()
-                },
-            )
-            .with_children(|p| {
-                overline(p, f, tr!("Avaliação da diretoria"));
-                p.spawn(row(14)).with_children(|p| {
-                    crest(
-                        p,
-                        f,
-                        &b.club.name,
-                        Some(b.club.id),
-                        &c.club_colors(b.club.id),
-                        50.0,
-                    );
-                    let grade = ui::decimal(
-                        u16::from(b.grade_whole) * 10 + u16::from(b.grade_decimal),
-                        1,
-                        1,
-                    );
-                    txt(p, &f.mono, 52.0, tone(b.grade_whole * 10), grade);
-                });
-                for k in &b.comment_keys {
-                    body(p, f, comment(k));
-                }
-                let next = v.next_season_year.unwrap_or_default();
-                let goal = b.next_season_goal_position;
-                label(p, f, trf!("Meta para {}: terminar até {}º.", next, goal));
-            });
-        }
-        sized_card(p, grow()).with_children(|p| {
-            overline(p, f, tr!("Campeões"));
-            let shown = v.competitions.iter().filter(|x| {
-                mine.contains(&x.name) || x.name.starts_with("Serie") || x.name.starts_with("Série")
-            });
-            for x in shown.take(10) {
-                let Some(ch) = &x.champion else { continue };
-                p.spawn(spaced(8)).with_children(|p| {
-                    p.spawn(row(8)).with_children(|p| {
-                        let id = x.competition_id;
-                        ui::trophy(p, f, id, c.trophy_kind(id), 24.0);
-                        browse::link(p, f, &x.name, Action::OpenCompetition(id));
-                    });
-                    browse::club_link(p, f, ch.id, &ch.name);
-                });
-            }
-            if let Some(b) = &v.best_player {
-                overline(p, f, tr!("Craque da temporada"));
-                p.spawn(row(6)).with_children(|p| {
-                    player_link(p, f, b.player_id, &b.name);
-                    browse::club_link(p, f, b.club.id, &b.club.name);
-                });
-            }
-        });
-    });
 }
 
 fn dismissal(p: P, _g: &Game, f: &Fonts) {

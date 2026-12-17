@@ -829,6 +829,35 @@ fn uj5_fecha_a_temporada_salva_e_continua_pelo_save() {
         "tela {:?}",
         ui.g.screen
     );
+    // frente UP (itens 19 e 20 da 4.3): do fim de temporada aos premios do
+    // ano; o pais e a competicao trocam a vista sem montar o mundo inteiro
+    let ano = ui.career().season_end().season_year.expect("ano");
+    click!(ui, Action::Up(crate::up::Up::AbrirPremios(Some(a))) if *a == ano);
+    assert_eq!(ui.g.screen, Screen::Premios);
+    assert_eq!(ui.g.up.ano, Some(ano));
+    let pais = ui.actions().into_iter().find_map(|a| match a {
+        Action::Up(crate::up::Up::Pais(v)) => Some(v),
+        _ => None,
+    });
+    let pais = pais.expect("chip de pais");
+    click!(ui, Action::Up(crate::up::Up::Pais(v)) if *v == pais);
+    assert_eq!(ui.g.up.pais, Some(pais));
+    assert_eq!(ui.g.up.comp, None, "trocar o pais zera a competicao");
+    let comp = ui.actions().into_iter().find_map(|a| match a {
+        Action::Up(crate::up::Up::Comp(v)) => Some(v),
+        _ => None,
+    });
+    let comp = comp.expect("chip de competicao");
+    click!(ui, Action::Up(crate::up::Up::Comp(v)) if *v == comp);
+    assert_eq!(ui.g.up.comp, Some(comp));
+    assert!(texts(&ui.g).iter().any(|t| t.contains("4-3-3")));
+    // os rankings abrem nas tres abas
+    ui.g.handle(Action::Go(Screen::Rankings));
+    for r in 0..3 {
+        click!(ui, Action::Up(crate::up::Up::Ranking(v)) if *v == r);
+        assert_eq!(ui.g.up.ranking, r);
+    }
+    ui.g.handle(Action::Go(Screen::SeasonEnd));
     click!(ui, Action::AfterSeason);
     // salva, exporta e sai para o titulo
     click!(ui, Action::Save);
@@ -2106,4 +2135,44 @@ fn dia_na_thread_da_o_mesmo_estado_e_bloqueia_o_resto() {
     fio.frame();
     assert_eq!(fio.g.screen, parada);
     assert_eq!(hash(&sinc), hash(&fio), "o avanco na thread divergiu");
+}
+
+// ---------------------------------------------------------------- UP
+
+/// Frente UP (item 1 da 4.3, tela 82): quando um mata-mata abre, a ficha da
+/// competicao mostra a chave em colunas, com as rodadas ainda fechadas em
+/// "A definir", e o clube do usuario ve as copas dele na tela do campeonato.
+#[test]
+fn up_chave_do_mata_mata_na_ficha_e_no_campeonato() {
+    let mut ui = Ui::new();
+    ui.new_career(12, "UPK");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    ui.ate(200, "chave aberta", |g| {
+        g.career
+            .as_ref()
+            .is_some_and(|c| !c.session.sim_state().world.chaves.is_empty())
+    });
+    let comp = {
+        let w = &ui.career().session.sim_state().world;
+        w.chaves.keys().next().expect("chave").competicao.0
+    };
+    ui.g.handle(Action::OpenCompetition(comp));
+    let t = texts(&ui.g);
+    assert!(t.iter().any(|s| s.contains("mata-mata")), "{t:?}");
+    // a final ainda nao tem clubes
+    assert!(t.iter().any(|s| s == "Final"), "{t:?}");
+    // (outro teste pode deixar o layout de celular ligado: la a chave mostra
+    // uma rodada por vez, e o "A definir" so aparece na rodada fechada)
+    if !crate::screens::PHONE.load(std::sync::atomic::Ordering::Relaxed) {
+        assert!(t.iter().any(|s| s == "A definir"), "{t:?}");
+    }
+    // a tela do campeonato traz a chave na aba da competicao
+    ui.g.handle(Action::Go(Screen::Table));
+    let abas = ui
+        .actions()
+        .into_iter()
+        .filter(|a| matches!(a, Action::CompTab(_)))
+        .count();
+    assert!(abas >= 2, "{abas} abas");
 }

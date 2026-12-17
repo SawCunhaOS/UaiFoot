@@ -1,0 +1,64 @@
+//! Frente UP (pos-jogo e temporada, 17/12/2026): o estado de tela e as acoes
+//! das telas novas (premios, rankings, chaves do mata-mata, salas de trofeus).
+//! Fica num modulo proprio para nao espalhar campos no `Game` nem variantes
+//! no `Action`: um campo ([`Estado`]) e uma variante (`Action::Up`).
+
+use crate::{Game, Screen};
+
+/// O que as telas da UP lembram entre um redesenho e outro.
+#[derive(Clone, Debug, Default)]
+pub struct Estado {
+    /// Item 19: a temporada escolhida na tela de premios; `None` = a mais
+    /// recente com premio.
+    pub ano: Option<u16>,
+    /// Item 20: o pais escolhido; `None` = o do clube do usuario.
+    pub pais: Option<u32>,
+    /// Item 20: a competicao escolhida; `None` = a principal do usuario no
+    /// pais, senao a primeira.
+    pub comp: Option<u32>,
+    /// Aba dos rankings: 0 CBF, 1 clubes no mundo, 2 ligas no mundo.
+    pub ranking: u8,
+    /// Celular (tela 282): a rodada da chave mostrada; `None` = a ultima aberta.
+    pub rodada: Option<usize>,
+}
+
+/// As acoes das telas da UP.
+#[derive(Clone, Debug)]
+pub enum Up {
+    /// Troca a temporada e volta ao pais e a competicao padrao.
+    Ano(u16),
+    /// Escolhe o pais; a competicao volta ao padrao dele.
+    Pais(u32),
+    Comp(u32),
+    Ranking(u8),
+    Rodada(usize),
+    /// Abre a tela de premios na temporada dada (fim de temporada).
+    AbrirPremios(Option<u16>),
+}
+
+impl Game {
+    /// Aplica uma acao da UP; so muda o estado da tela (nada no motor).
+    pub fn up_act(&mut self, a: Up) {
+        match a {
+            Up::Ano(ano) => {
+                self.up.ano = Some(ano);
+                self.up.comp = None;
+            }
+            Up::Pais(p) => {
+                self.up.pais = Some(p);
+                self.up.comp = None;
+            }
+            Up::Comp(c) => self.up.comp = Some(c),
+            Up::Ranking(r) => self.up.ranking = r,
+            Up::Rodada(r) => self.up.rodada = Some(r),
+            Up::AbrirPremios(ano) => {
+                self.up = Estado {
+                    ano,
+                    ranking: self.up.ranking,
+                    ..Estado::default()
+                };
+                self.go(Screen::Premios);
+            }
+        }
+    }
+}
