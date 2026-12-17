@@ -37,6 +37,8 @@ struct Anotado {
     pedidos: BTreeSet<u32>,
     /// Frente BF: tacas (por `CompetitionId`) que faltam no cache.
     tacas: BTreeSet<u32>,
+    /// Frente FU2: escudos de save (pelo slot) que faltam no cache.
+    saves: BTreeSet<String>,
 }
 
 /// O cache de imagens do pack do save aberto.
@@ -50,12 +52,29 @@ pub struct Imagens {
     /// Frente BF: as tacas lidas, por `CompetitionId` (`None`: nao decodifica).
     /// Poucas (uma por competicao na tela), soltas ao trocar de tela.
     tacas: BTreeMap<u32, Option<Handle<Image>>>,
+    /// Frente FU2: o escudo de cada save da tela de título, pelo slot
+    /// (`None`: o save não tem o PNG). Poucos; soltos com o resto.
+    saves: BTreeMap<String, Option<Handle<Image>>>,
     relogio: u64,
     tela: Option<Screen>,
     anotado: Mutex<Anotado>,
 }
 
 impl Imagens {
+    /// O escudo do save `slot` (o PNG ao lado do `.meta`), se já foi lido;
+    /// senão o pede para depois do redesenho.
+    pub fn escudo_do_save(&self, slot: &str) -> Option<Handle<Image>> {
+        match self.saves.get(slot) {
+            Some(h) => h.clone(),
+            None => {
+                if let Ok(mut a) = self.anotado.lock() {
+                    a.saves.insert(slot.to_owned());
+                }
+                None
+            }
+        }
+    }
+
     /// O escudo do clube, se ja foi lido; senao o pede para depois do
     /// redesenho (e quem chama desenha o escudo pelas cores).
     pub fn escudo(&self, clube: u32) -> Option<Handle<Image>> {
@@ -125,6 +144,7 @@ impl Imagens {
             vistos,
             pedidos,
             tacas,
+            saves,
         } = self
             .anotado
             .get_mut()
@@ -141,9 +161,16 @@ impl Imagens {
             self.cache.retain(|_, e| e.uso == agora);
             self.tacas.clear();
         }
+        // os escudos dos saves vêm de arquivos próprios, sem o pack
+        for slot in &saves {
+            let h = crate::career::escudo_do_save(slot)
+                .and_then(|b| crate::decode_png(&b))
+                .map(|i| images.add(i));
+            self.saves.insert(slot.clone(), h);
+        }
         let cabe = self.abrir_espaco(pedidos.len(), agora);
         let Some(fonte) = &self.fonte else {
-            return false;
+            return !saves.is_empty();
         };
         let mut decode = |b: &[u8]| crate::decode_png(b).map(|i| images.add(i));
         // o que nao coube fica com o escudo pelas cores: le-lo soltaria outro
@@ -162,7 +189,7 @@ impl Imagens {
             self.tacas
                 .insert(comp, png.as_deref().and_then(&mut decode));
         }
-        cabe > 0 || !tacas.is_empty()
+        cabe > 0 || !tacas.is_empty() || !saves.is_empty()
     }
 
     /// Abre espaco para `novos` clubes sem passar do [`LIMITE`]: solta os de

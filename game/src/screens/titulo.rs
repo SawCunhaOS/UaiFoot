@@ -132,7 +132,19 @@ pub fn save_crest(p: P, f: &Fonts, s: &crate::career::SaveSlot, size: f32) {
         let (a, b) = ui::CLUB_FALLBACK;
         (a.into(), b.into())
     });
-    // antes de abrir o save nao ha PNGs: o escudo sai pelas cores
+    // frente FU2: o PNG pequeno gravado ao lado do `.meta`, sem ler o pack;
+    // sem ele (save antigo, clube sem escudo), o escudo pelas cores
+    if let Some(img) = f.imagens.escudo_do_save(&s.slot) {
+        p.spawn((
+            Node {
+                width: px(size),
+                height: px(size * 1.12),
+                ..default()
+            },
+            ImageNode::new(img),
+        ));
+        return;
+    }
     crest(p, f, &s.club, None, &colors, size);
 }
 

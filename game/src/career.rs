@@ -217,6 +217,18 @@ fn bak_name(slot: &str) -> String {
     format!("{slot}.bak")
 }
 
+/// O PNG do escudo do clube do save, ao lado do `.meta`: a tela de título o
+/// mostra sem abrir o save nem ler o pack (frente FU2). Fora do formato do
+/// save: apagar o arquivo só volta ao escudo pelas cores.
+fn escudo_name(slot: &str) -> String {
+    format!("{slot}.escudo.png")
+}
+
+/// O PNG do escudo do save `slot`, se o clube tem escudo no pack.
+pub fn escudo_do_save(slot: &str) -> Option<Vec<u8>> {
+    store().read(&escudo_name(slot), MAX_PNG_BYTES).ok()
+}
+
 /// Teto do arquivo lido antes de decodificar (o save e comprimido).
 const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 
@@ -505,6 +517,7 @@ pub fn delete_save(slot: &str) -> Res<()> {
     store.remove(&save_name(slot)).map_err(err)?;
     let _ = store.remove(&meta_name(slot));
     let _ = store.remove(&bak_name(slot));
+    let _ = store.remove(&escudo_name(slot));
     Ok(())
 }
 
@@ -1279,12 +1292,15 @@ impl Career {
             let (a, b) = self.club_colors(c.id);
             [a, b]
         });
+        let club_id = club.as_ref().map(|c| c.id);
+        self.write_escudo(club_id);
         let meta = serde_json::json!({
             "coach": self.coach().map(|c| c.0).unwrap_or_default(),
             "club": club.map_or(tr!("Sem clube").into(), |c| c.name),
             "date": self.date(),
             "season": self.session.sim_state().world.season,
             "colors": colors,
+            "club_id": club_id,
             "format": uaifoot_engine::FORMAT_VERSION,
             "auto": auto,
             "pack": self.session.sim_state().opcoes_fixas.pack_id,
@@ -1292,6 +1308,31 @@ impl Career {
         store()
             .write(&meta_name(&self.slot), meta.to_string().as_bytes())
             .map_err(err)
+    }
+
+    /// Grava o PNG do escudo ao lado do `.meta` quando o clube muda (ou o
+    /// arquivo falta): ler o índice do pack pesa (~200 ms no pack completo),
+    /// então só na primeira gravação e na troca de clube. Sem escudo no pack,
+    /// apaga o antigo. Falhar só deixa o escudo pelas cores.
+    fn write_escudo(&self, club_id: Option<u32>) {
+        let store = store();
+        let nome = escudo_name(&self.slot);
+        let anterior: Option<u32> = store
+            .read(&meta_name(&self.slot), 1 << 16)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+            .and_then(|m| m["club_id"].as_u64())
+            .and_then(|v| u32::try_from(v).ok());
+        if anterior == club_id && (club_id.is_none() || store.exists(&nome)) {
+            return;
+        }
+        let png = club_id.and_then(|id| self.pack_pngs()?.ler(id).escudo);
+        // ponytail: o PNG do pack como veio (até MAX_PNG_BYTES); reduzir
+        // para 64 px se a pasta de saves pesar
+        let _ = match png {
+            Some(b) => store.write(&nome, &b),
+            None => store.remove(&nome),
+        };
     }
 
     /// Fase 0d: de onde vem os PNGs do pack do save, sem ler o pack: o
@@ -2986,6 +3027,17 @@ mod side_tests {
         let lido = Career::load(&c.slot)?;
         assert_eq!(lido.date(), c.date());
         assert!(lido.home().club.is_some());
+        // frente FU2: o escudo do clube fica ao lado do `.meta`, e a tela de
+        // título o lê sem o pack
+        assert!(
+            escudo_do_save(&c.slot).is_some(),
+            "o save sem o PNG do escudo"
+        );
+        let mut imgs = crate::imagens::Imagens::default();
+        imgs.preparar(None);
+        assert!(imgs.escudo_do_save(&c.slot).is_none());
+        assert!(imgs.carregar(&mut assets, crate::Screen::Title));
+        assert!(imgs.escudo_do_save(&c.slot).is_some());
         Ok(())
     }
 
