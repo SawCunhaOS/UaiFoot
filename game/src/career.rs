@@ -1719,6 +1719,15 @@ impl Career {
         uaifoot_engine::views::career::wealth_view(&self.session.sim_state().world)
     }
 
+    /// Item 19 de 16/12/2026: o efeito do classico na partida `id`:
+    /// `(publico a mais em %, variacao de moral em % do normal)`.
+    pub fn derby_effect(&self, id: u32) -> Option<(u16, u16)> {
+        let w = &self.session.sim_state().world;
+        let f = w.partidas.get(uaifoot_engine::MatchId(id)).ok()?;
+        let r = w.regras_classico(f);
+        Some((r.publico_extra_bps / 100, r.moral_pct))
+    }
+
     pub fn career_view(&self) -> uaifoot_engine::CarreiraView {
         uaifoot_engine::carreira_view(&self.session.sim_state().world)
     }

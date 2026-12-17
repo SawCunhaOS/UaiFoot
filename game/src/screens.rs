@@ -3608,7 +3608,12 @@ fn next_match_card(p: P, c: &Career, f: &Fonts) {
         p.spawn(spaced(8)).with_children(|p| {
             overline(p, f, tr!("Próximo compromisso"));
             if let Some(m) = &home.next_match {
-                txt(p, &f.mono, 13.0, ui::MUTED(), fmt_date(&m.date));
+                p.spawn(row(8)).with_children(|p| {
+                    if m.derby {
+                        pill(p, f, tr!("CLÁSSICO"), ui::ACCENT());
+                    }
+                    txt(p, &f.mono, 13.0, ui::MUTED(), fmt_date(&m.date));
+                });
             }
         });
         let Some(m) = &home.next_match else {
@@ -6107,6 +6112,18 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
             );
             if m.derby {
                 pill(p, f, tr!("CLÁSSICO"), ui::ACCENT());
+                // item 19: o que o classico muda, em uma linha
+                if let Some((publico, moral)) = c.derby_effect(m.match_id) {
+                    label(
+                        p,
+                        f,
+                        trf!(
+                            "Clássico: público {}% maior e o resultado mexe {}% na moral.",
+                            publico,
+                            moral
+                        ),
+                    );
+                }
             }
         });
         p.spawn(row(8)).with_children(|p| {

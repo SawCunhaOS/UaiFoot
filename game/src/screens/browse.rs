@@ -485,6 +485,28 @@ pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
             kv(p, f, tr!("Estádio"), r.stadium.clone());
             kv(p, f, tr!("Capacidade"), trf!("{} lugares", v.capacity));
             kv(p, f, tr!("Força média"), r.strength.to_string());
+            // item 19: os rivais e o retrospecto dos classicos
+            for (id, n, x) in &v.classicos {
+                p.spawn(spaced(8)).with_children(|p| {
+                    label(p, f, tr!("Rival"));
+                    club_link(p, f, id.0, n);
+                });
+                let jogos = x.vitorias + x.empates + x.derrotas;
+                let t = if jogos == 0 {
+                    tr!("Nenhum clássico oficial ainda.").to_owned()
+                } else {
+                    trf!(
+                        "{} clássicos: {}V {}E {}D · gols {}–{}",
+                        jogos,
+                        x.vitorias,
+                        x.empates,
+                        x.derrotas,
+                        x.gols_pro,
+                        x.gols_contra
+                    )
+                };
+                label(p, f, t);
+            }
             // FR-46
             let rec = &v.records;
             overline(p, f, tr!("Recordes"));

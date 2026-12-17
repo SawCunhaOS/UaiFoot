@@ -115,7 +115,7 @@ pub use national::{
     schedule_fifa_window_fixtures, validate_callup_list,
 };
 pub use parallel::par_map_sorted;
-pub use records::{ClubRecords, CompetitionRecords, Placar, RecordsBook};
+pub use records::{ClubRecords, CompetitionRecords, Placar, RecordsBook, Retrospecto};
 pub use rng::{ChaCha8Rng, Rng, Sampling, SeedTree, SystemTag};
 pub use tactics::posicoes::{
     Classe, Gravidade, MotivoProblema, MotivoSugestao, Problema, Sugestao, Troca, Urgencia, classe,

@@ -57,6 +57,20 @@ pub struct ClubRecords {
     pub invicto_atual: u16,
     /// A maior sequencia ja encerrada; o recorde e o maior dos dois.
     pub invicto_encerrado: u16,
+    /// Item 19 de 16/12/2026: o retrospecto oficial contra cada rival (so
+    /// classicos), para a ficha do clube. Nunca podado.
+    #[serde(default)]
+    pub classicos: BTreeMap<ClubId, Retrospecto>,
+}
+
+/// Item 19: vitorias, empates, derrotas e gols de um clube contra outro.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Retrospecto {
+    pub vitorias: u16,
+    pub empates: u16,
+    pub derrotas: u16,
+    pub gols_pro: u16,
+    pub gols_contra: u16,
 }
 
 impl ClubRecords {
@@ -127,12 +141,23 @@ pub(crate) fn comandos(world: &World) -> Vec<Command> {
             }
             comp.maior_goleada = Some(placar);
         }
-        for (clube, pro, contra) in [
-            (f.mandante, r.gols_mandante, r.gols_visitante),
-            (f.visitante, r.gols_visitante, r.gols_mandante),
+        let classico = world.rivais(f.mandante, f.visitante);
+        for (clube, adversario, pro, contra) in [
+            (f.mandante, f.visitante, r.gols_mandante, r.gols_visitante),
+            (f.visitante, f.mandante, r.gols_visitante, r.gols_mandante),
         ] {
             let meu = usuario == Some(clube);
             let rec = book.clubes.entry(clube).or_default();
+            if classico {
+                let x = rec.classicos.entry(adversario).or_default();
+                match pro.cmp(&contra) {
+                    std::cmp::Ordering::Greater => x.vitorias = x.vitorias.saturating_add(1),
+                    std::cmp::Ordering::Equal => x.empates = x.empates.saturating_add(1),
+                    std::cmp::Ordering::Less => x.derrotas = x.derrotas.saturating_add(1),
+                }
+                x.gols_pro = x.gols_pro.saturating_add(u16::from(pro));
+                x.gols_contra = x.gols_contra.saturating_add(u16::from(contra));
+            }
             if pro > contra && supera(&placar, rec.maior_goleada.as_ref()) {
                 if meu && rec.maior_goleada.is_some() {
                     emitir(GameEventKind::RecordeDeGoleada {
@@ -254,6 +279,23 @@ mod tests {
         }];
         run_day(&mut w, &[&PostMatch { seed: 0 }])?;
         assert_eq!(w.recordes, antes);
+        Ok(())
+    }
+
+    /// Item 19: o classico entra no retrospecto dos dois lados; jogo comum, nao.
+    #[test]
+    fn classico_acumula_o_retrospecto_dos_rivais() -> Result<(), CoreError> {
+        let mut w = world()?;
+        jogo(&mut w, 1, 0, None)?;
+        assert!(w.recordes.clubes[&ClubId(0)].classicos.is_empty());
+        w.clubes.get_mut(ClubId(0))?.rivais = vec![ClubId(1)];
+        jogo(&mut w, 2, 1, None)?;
+        jogo(&mut w, 0, 0, None)?;
+        let casa = w.recordes.clubes[&ClubId(0)].classicos[&ClubId(1)];
+        let fora = w.recordes.clubes[&ClubId(1)].classicos[&ClubId(0)];
+        assert_eq!((casa.vitorias, casa.empates, casa.derrotas), (1, 1, 0));
+        assert_eq!((fora.vitorias, fora.empates, fora.derrotas), (0, 1, 1));
+        assert_eq!((casa.gols_pro, casa.gols_contra), (2, 1));
         Ok(())
     }
 }

@@ -51,6 +51,9 @@ pub struct ClubSheetView {
     pub records: crate::views::ClubRecordsView,
     /// V10: o primeiro rival declarado no pack.
     pub rival: Option<(ClubId, String)>,
+    /// Item 19 de 16/12/2026: cada rival (declarado por qualquer dos lados) e
+    /// o retrospecto oficial contra ele desde o inicio do save.
+    pub classicos: Vec<(ClubId, String, uaifoot_core::Retrospecto)>,
     /// V10/K7: ano de fundacao.
     pub founded: Option<u16>,
     /// V10: o caixa do clube hoje; `None` sem financas (selecao, estrangeiro).
@@ -187,6 +190,21 @@ pub fn club_sheet_view(world: &World, id: ClubId) -> Result<ClubSheetView, Engin
         squad: squad_view(world, id)?,
         records: crate::views::club_records_view(world, id),
         rival: c.rivais.first().map(|&r| (r, nome_clube(world, r))),
+        classicos: world
+            .clubes
+            .iter()
+            .filter(|&(k, _)| k != id && world.rivais(id, k))
+            .map(|(k, _)| {
+                let r = world
+                    .recordes
+                    .clubes
+                    .get(&id)
+                    .and_then(|x| x.classicos.get(&k))
+                    .copied()
+                    .unwrap_or_default();
+                (k, nome_clube(world, k), r)
+            })
+            .collect(),
         founded: world.historico.anteriores.get(&id).and_then(|h| h.fundacao),
         balance: world.gestao.financas.get(&id).map(|f| f.caixa),
         history: crate::views::club_seasons_view(world, id),
