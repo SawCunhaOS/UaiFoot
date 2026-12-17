@@ -1354,7 +1354,6 @@ impl Career {
 
     /// Carreira com a ficha do assistente e as opcoes escolhidas nele, do
     /// pack ja lido por [`open_pack`].
-    #[allow(clippy::too_many_arguments)]
     pub fn new_with(
         pack: uaifoot_engine::Pack,
         seed: u64,
@@ -2939,7 +2938,6 @@ mod side_tests {
 
     /// Roda `f`, imprime o tempo e o pico de RSS da etapa.
     #[cfg(not(target_arch = "wasm32"))]
-    #[allow(clippy::print_stderr)]
     fn etapa<T>(nome: &str, f: impl FnOnce() -> T) -> T {
         zera_pico();
         let t = std::time::Instant::now();
@@ -2977,7 +2975,6 @@ mod side_tests {
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     #[ignore = "packs reais fora do repo"]
-    #[allow(clippy::print_stderr)]
     fn abrir_save_real() -> Res<()> {
         let dir = std::env::var_os("UAIFOOT_SAVE_REAL").ok_or("defina UAIFOOT_SAVE_REAL")?;
         let (mut slot, mut copiados) = (None, Vec::new());

@@ -99,7 +99,6 @@ thread_local! {
 pub static WIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Ver [`WIDE`].
-#[allow(dead_code)]
 pub fn wide() -> bool {
     #[cfg(test)]
     if let Some((_, w)) = ARRANJO_TESTE.get() {

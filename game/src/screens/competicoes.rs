@@ -13,7 +13,6 @@ pub(super) fn zone_color(z: Option<uaifoot_engine::views::home::ZoneToneDto>) ->
         Z::Promotion => ui::ACCENT(),
         Z::Qualification => ui::INFO(),
         Z::Relegation => ui::DANGER(),
-        #[allow(unreachable_patterns)]
         _ => Color::NONE,
     })
 }
@@ -52,7 +51,6 @@ pub(super) fn standings(
                 K::Promotion => ui::ACCENT(),
                 K::Qualification => ui::INFO(),
                 K::Relegation => ui::DANGER(),
-                #[allow(unreachable_patterns)]
                 _ => Color::NONE,
             }
         });

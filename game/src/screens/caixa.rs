@@ -62,7 +62,6 @@ fn tag_of(k: InboxKindDto) -> (&'static str, Color) {
         InboxKindDto::Mercado => (tr!("Mercado"), ui::INFO()),
         InboxKindDto::Diretoria => (tr!("Diretoria"), ui::DANGER()),
         InboxKindDto::ConviteSelecao | InboxKindDto::Convocacao => (tr!("Seleção"), ui::INFO()),
-        #[allow(unreachable_patterns)]
         _ => (tr!("Aviso"), ui::MUTED()),
     }
 }
@@ -723,7 +722,6 @@ pub(super) fn inbox_text(c: &Career, item: &InboxItemDto) -> (&'static str, Stri
                 .unwrap_or_default(),
         ),
         InboxKindDto::Mercado => mercado::inbox_text(&c.session.sim_state().world, item.item_id),
-        #[allow(unreachable_patterns)]
         _ => (tr!("Aviso"), tr!("Há uma novidade para você.").into()),
     }
 }

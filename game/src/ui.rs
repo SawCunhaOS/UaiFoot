@@ -120,7 +120,7 @@ pub fn pal() -> &'static Palette {
 macro_rules! token {
     ($($name:ident => $field:ident),* $(,)?) => {
         $(
-            #[allow(non_snake_case)]
+            #[expect(non_snake_case, reason = "o token tem o nome da constante que substituiu (ACCENT, MUTED)")]
             pub fn $name() -> Color {
                 pal().$field
             }
