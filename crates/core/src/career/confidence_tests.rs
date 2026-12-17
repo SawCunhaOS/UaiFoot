@@ -14,7 +14,7 @@ const CLUBE: ClubId = ClubId(0);
 const RIVAL: ClubId = ClubId(1);
 
 /// Mundo com o tecnico do usuario contratado no clube 0, confianca 60.
-fn mundo() -> Result<(World, ContractId), CoreError> {
+pub(crate) fn mundo() -> Result<(World, ContractId), CoreError> {
     let mut w = world()?;
     w.partidas = crate::Arena::new();
     let ficha = crate::Ficha {

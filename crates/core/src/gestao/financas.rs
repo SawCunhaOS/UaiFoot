@@ -363,24 +363,65 @@ fn teto_folha_pela_receita(world: &World, clube: ClubId) -> Money {
 }
 
 /// Story 10.8: a verba de reforços de hoje: o caixa acima de três folhas,
-/// limitado ao que resta do orçamento da virada.
+/// limitado ao que resta do orçamento da virada. FR-27: a verba garantida
+/// no contrato do técnico ([`verba_minima`]) vale mesmo com o caixa curto;
+/// o que resta do orçamento continua sendo o limite.
 pub fn verba(world: &World, clube: ClubId) -> Money {
     let Some(f) = world.gestao.financas.get(&clube) else {
         return Money::ZERO;
     };
     let folha = folha(world, &regras(world), clube);
     let pelo_caixa = Money((f.caixa.0 - 3 * folha.0).max(0));
-    f.orcamento.map_or(pelo_caixa, |o| o.verba.min(pelo_caixa))
+    f.orcamento.map_or(pelo_caixa, |o| {
+        o.verba.min(pelo_caixa.max(verba_minima(world, clube)))
+    })
+}
+
+/// FR-27: a verba de transferências que o contrato em vigor do técnico do
+/// usuário com `clube` garante na temporada; zero para os outros clubes.
+/// Os contratos da IA saem da tabela da divisão, sem negociação, e não
+/// valem como piso: o orçamento deles segue só o caixa (calibrado no
+/// `financas_vinte_temporadas`).
+pub fn verba_minima(world: &World, clube: ClubId) -> Money {
+    let Some(coach) = world.tecnico_do_usuario() else {
+        return Money::ZERO;
+    };
+    world
+        .contratos
+        .iter()
+        .filter(|(_, k)| {
+            k.coach_id == coach && k.employer == EmployerKind::Clube(clube) && k.ativo(world.data)
+        })
+        .map(|(_, k)| k.transfer_budget)
+        .max()
+        .unwrap_or(Money::ZERO)
+}
+
+/// FR-27: o orçamento do clube quando o técnico do usuário assina com ele:
+/// a verba que sobrou, ao menos a do contrato (`piso`), e o teto da folha
+/// da virada (ou o da receita, antes da primeira). Sem isso a verba
+/// garantida só valeria a partir da virada seguinte.
+pub(crate) fn orcamento_com_piso(world: &World, clube: ClubId, piso: Money) -> Option<Orcamento> {
+    let f = world.gestao.financas.get(&clube)?;
+    let atual = f.orcamento.unwrap_or_else(|| Orcamento {
+        verba: verba(world, clube),
+        teto_folha: teto_folha_pela_receita(world, clube),
+    });
+    Some(Orcamento {
+        verba: atual.verba.max(piso),
+        ..atual
+    })
 }
 
 /// Story 10.8: o que a diretoria fixa na virada, pelo caixa e pela receita:
 /// a verba é o caixa acima de três folhas, e o teto da folha, a fração
-/// `folha_teto_receita_bps` da receita mensal.
+/// `folha_teto_receita_bps` da receita mensal. FR-27: a verba nunca fica
+/// abaixo da garantida no contrato do técnico do usuário.
 pub fn orcamento_da_virada(world: &World, clube: ClubId) -> Option<Orcamento> {
     let f = world.gestao.financas.get(&clube)?;
     let folha = folha(world, &regras(world), clube);
     Some(Orcamento {
-        verba: Money((f.caixa.0 - 3 * folha.0).max(0)),
+        verba: Money((f.caixa.0 - 3 * folha.0).max(0)).max(verba_minima(world, clube)),
         teto_folha: teto_folha_pela_receita(world, clube),
     })
 }
@@ -1023,5 +1064,44 @@ mod tests {
             ]
         );
         assert!(premio_por_posicao(100, &tabela[..1]).is_empty());
+    }
+
+    /// FR-27: a virada não fixa a verba do clube do usuário abaixo da
+    /// garantida no contrato do técnico, mesmo com o caixa zerado; o clube da
+    /// IA segue só o caixa.
+    #[test]
+    fn the_coach_contract_budget_is_the_floor_of_the_user_club() -> Result<(), CoreError> {
+        let (mut w, contrato) = crate::career::confidence::tests::mundo()?;
+        for c in [ClubId(0), ClubId(1)] {
+            w.gestao
+                .financas
+                .insert(c, FinancasClube::novo(Money::ZERO));
+        }
+        assert_eq!(
+            orcamento_da_virada(&w, ClubId(0)).map(|o| o.verba),
+            Some(Money::ZERO)
+        );
+        w.contratos.get_mut(contrato)?.transfer_budget = Money(5_000_000);
+        assert_eq!(verba_minima(&w, ClubId(0)), Money(5_000_000));
+        assert_eq!(verba_minima(&w, ClubId(1)), Money::ZERO);
+        let o = orcamento_da_virada(&w, ClubId(0)).ok_or(CoreError::InvalidRange)?;
+        assert_eq!(o.verba, Money(5_000_000));
+        // com o orçamento fixado, a verba de hoje passa do caixa (zero) até o
+        // piso; a compra gasta e o que sobra continua sendo o limite
+        let f = w
+            .gestao
+            .financas
+            .get_mut(&ClubId(0))
+            .ok_or(CoreError::InvalidRange)?;
+        f.orcamento = Some(o);
+        assert_eq!(verba(&w, ClubId(0)), Money(5_000_000));
+        let f = w
+            .gestao
+            .financas
+            .get_mut(&ClubId(0))
+            .ok_or(CoreError::InvalidRange)?;
+        f.lancar(Categoria::Compras, Money(-3_000_000))?;
+        assert_eq!(verba(&w, ClubId(0)), Money(2_000_000));
+        Ok(())
     }
 }
