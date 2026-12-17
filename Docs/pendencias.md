@@ -592,6 +592,27 @@ Ainda de core e dados, sem tela, numa ordem que evita conflito. As frentes de da
     - 20 temporadas, seed 42, 99 s: verde; bilheteria 15/17/16/10/9% e patrocínio 19/21/18/19/15% por divisão; 6 de 308 clubes no vermelho (antes 2), nenhum em crise; folha/receita 56/55/63/100/46%. Formato 72.)
     - Achado sem relação: o `uaifoot sim` com o `reais-bra-rv` (data 17/12/2026) para na primeira virada com "bra-copa: a origem nao terminou na temporada"; a base `fb0f067` falha igual.
 11. **Frente SB (sobras de core e dados de 17/12/2026; feita em 17/12/2026, formato 72; dourados `save-v72` e `virada-session.hash` regenerados pelas ligas próprias e pela cota continental por divisão):** o coeficiente pela liga da temporada (item 9), os 3 clubes do football.json (item 3 e `Docs/dados-reais.md`), os avisos do importador (item 9), o entrosamento nas views (`SquadView`, `PreMatchClubDto` e `LiveTeamDto::entrosamento`, item 5), o aviso de versão nova do PWA (item 7) e o teste de finanças com as ligas próprias dos clubes estrangeiros (item 10).
+12. **Frente LB (Libertadores pelo regulamento de 2026; feita em 17/12/2026, sem mudar o formato do save, 72; dourado `virada-session.hash` regenerado pelo `data/sample` novo).** O usuário viu só 4 grupos na Libertadores de um save. Regulamento e fontes estão em `Docs/regulamento-libertadores.md`.
+    - **Causa dos "4 grupos":** os 4 saves de `~/.local/share/uaifoot/` (`técnico`, `técnico-2`, `técnico-3` e `técnicosaw`) usam o pack `brasfoot@2026-01-01+b415803…`, instalado em 16/12 às 22:35, antes da frente CT. Nesse pack a Libertadores e a Sul-Americana eram copas de 16 clubes em 4 grupos de 4, e o save guarda o formato de quando o jogo começou. Os packs de `~/Downloads/Brasfoot/uaipacks/` gerados em 17/12 já tinham 32 clubes em 8 grupos. Havia mais dois casos:
+      - o `reais-bra-rv`, só com o Brasil, tinha uma Libertadores de 4 clubes em mata-mata, porque o `tamanho_da_copa` olhava só as vagas das ligas do pack;
+      - o pack completo com só o Brasil ativo no Novo jogo tinha a copa encolhida pelo `recorte` para a semifinal dos 4 brasileiros.
+    - **Feito:**
+      - **`data/sample`:** a Libertadores tem 1ª, 2ª e 3ª fase em ida e volta, com 6, 16 e 8 clubes. Os grupos têm os brasileiros 1 a 5, 23 estrangeiros e os 4 da 3ª fase, em 8 grupos de 4. Os 2 primeiros vão às oitavas, com o 1º contra um 2º e o 1º mandando a volta; o 3º vai aos playoffs da Sul-Americana. Seguem as quartas e a semifinal em ida e volta e a final única em sede neutra.
+      - **Sul-Americana do sample:** tem 6 brasileiros, 22 estrangeiros e os 4 perdedores da 3ª fase. Os playoffs juntam os 2ºs dela e os 3ºs da Libertadores, com o 2º mandando a volta. Depois vêm as oitavas (o 1º contra o vencedor do playoff), as quartas, a semifinal e a final única neutra.
+      - **Vagas do Brasil no sample:** o campeão da Copa do Brasil e os 4 primeiros vão aos grupos, o 5º e o 6º à 2ª fase e 6 à Sul-Americana (antes eram 8 e o vice da copa ia à prévia).
+      - **Desempate dos grupos:** confronto direto antes do saldo e cartões antes do sorteio, nas duas copas.
+      - **Packs do Brasfoot e dos reais (`copa_conmebol`):** a Libertadores e a Sul-Americana têm sempre 32 clubes em 8 grupos de 4, com o mesmo mata-mata, os playoffs entre as duas e a final única no maior estádio da Conmebol no pack. As vagas que as ligas não enchem vão aos outros países da confederação: na base, ou gerados pela seleção quando o país não tem liga (o pack dos reais).
+      - **Recorte:** a copa da Conmebol sem as vagas todas passa a gerar os clubes que faltam pelas seleções inativas, em vez de encolher. As outras confederações seguem encolhendo.
+      - **Core:** o sorteio dos grupos continentais é feito por potes, pelo `coeficiente_de_clubes`, com os vindos da fase anterior no último. Nenhum grupo tem dois do mesmo país, exceto os da fase anterior.
+      - **Calendário:** duas fases que recebem faixas disjuntas da mesma classificação podem dividir a data. Por isso a Sul-Americana joga nos dias da Libertadores, como antes, sem tomar datas novas dos regionais.
+      - **Testes:**
+        - `libertadores_do_sample_segue_o_regulamento`, `sul_americana_do_sample_recebe_os_da_libertadores` e `copas_conmebol_do_brasfoot_seguem_o_regulamento`;
+        - `continental_sorteia_por_potes_sem_compatriotas` e `faixas_disjuntas_da_mesma_origem_dividem_a_data`;
+        - no `national`, os tamanhos de cada fase e os 3ºs nos playoffs;
+        - os `#[ignore]` `continentais_dos_dados_reais_tem_8_grupos`, `libertadores_so_com_o_brasil_tem_8_grupos` e `continentais_do_brasfoot_bra_tem_clubes_reais`, que imprimem os grupos e o mata-mata.
+    - **Conferido com packs novos no scratchpad:** `brasfoot-bra`, `brasfoot-full` só com o Brasil ativo e os reais, com os 11 testes `#[ignore]` da `multi_pais` verdes. Para os saves antigos terem 8 grupos, é preciso começar um jogo novo com um pack gerado de novo; os packs de `~/Downloads/Brasfoot/uaipacks/` precisam ser regerados.
+    - **Fora do modelo:** as vagas dos campeões da edição anterior (o motor não tem entrada por título de outra temporada), a 1ª fase da Sul-Americana, as preliminares nos packs do Brasfoot (a base não traz vagas por país) e a prorrogação nas finais.
+    - **Achado sem relação (já anotado no item 10):** o `uaifoot sim` com o pack dos reais para na primeira virada com "bra-copa: a origem nao terminou na temporada".
 
 **Ordem:**
 - MK, DP e PF podem rodar juntas.
