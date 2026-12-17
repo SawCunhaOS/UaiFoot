@@ -21,6 +21,8 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use uaifoot_pack::schema::Clube;
+
+use crate::convert::completar_cotas;
 use uaifoot_pack::{Files, MAX_UNPACKED_BYTES, PackManifest, archive, build};
 
 /// `patch.ron`.
@@ -46,6 +48,12 @@ pub struct PatchManifest {
     /// Clubes cujo `clubes/<id>.json` do patch traz o elenco inteiro.
     #[serde(default)]
     pub elencos_completos: Vec<String>,
+    /// Completa com atletas gerados o elenco que ficar abaixo das cotas do
+    /// validador (como o `import-csv --completar-cotas`). Sem isso, uma saida
+    /// que deixa o clube sem 3 goleiros recusa o patch inteiro. Fica no
+    /// `patch.ron`, e nao na linha de comando, para o patch dar sempre o mesmo pack.
+    #[serde(default)]
+    pub completar_cotas: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -231,6 +239,10 @@ pub fn apply_files(
         }
     }
 
+    if pm.completar_cotas {
+        completar(&mut files, &manifest, &mut r)?;
+    }
+
     let mut novo_manifesto = manifest.clone();
     if let Some(n) = &pm.nome {
         novo_manifesto.name.clone_from(n);
@@ -240,7 +252,15 @@ pub fn apply_files(
     }
     novo_manifesto.pack_id = String::new();
     files.insert("manifest.ron".to_owned(), novo_manifesto.to_bytes()?);
-    let (bytes, pack) = build(&files).context("validando o pack resultante")?;
+    let (bytes, pack) = build(&files).with_context(|| {
+        if pm.completar_cotas {
+            "validando o pack resultante".to_owned()
+        } else {
+            "validando o pack resultante (elenco abaixo das cotas? \
+             use `completar_cotas: true` no patch.ron)"
+                .to_owned()
+        }
+    })?;
     ensure!(
         pack.manifest.pack_id != manifest.pack_id,
         "o patch nao altera nada na base"
@@ -250,6 +270,31 @@ pub fn apply_files(
         sha256: sha256_hex(&bytes),
     };
     Ok((bytes, r))
+}
+
+/// Fecha as cotas de cada clube com atletas gerados, nascidos pelo ano do pack.
+fn completar(files: &mut Files, manifest: &PackManifest, r: &mut PatchReport) -> Result<()> {
+    let ano: u16 = manifest
+        .date
+        .get(..4)
+        .and_then(|a| a.parse().ok())
+        .unwrap_or(2026);
+    for (path, bytes) in files.iter_mut() {
+        if !path.starts_with("clubes/") {
+            continue;
+        }
+        let mut clube: Clube = serde_json::from_slice(bytes)?;
+        let gerados = completar_cotas(&mut clube, ano);
+        if gerados > 0 {
+            *bytes = serde_json::to_vec(&clube)?;
+            *r.contagens.entry("jogadores_gerados").or_default() += gerados;
+            r.padroes.push(Item {
+                item: path.clone(),
+                motivo: format!("{gerados} atleta(s) gerado(s) para fechar as cotas do elenco"),
+            });
+        }
+    }
+    Ok(())
 }
 
 fn count(r: &mut PatchReport, key: &'static str) {
@@ -334,11 +379,30 @@ fn merge_club(
             }
         } else {
             if lista {
-                for j in valor.as_array().into_iter().flatten() {
-                    if let Some(jid) = j.get("id").and_then(Value::as_str) {
-                        chegam.insert(jid.to_owned());
-                    }
+                let ids = |v: Option<&Value>| -> BTreeSet<String> {
+                    v.and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|j| j.get("id").and_then(Value::as_str).map(str::to_owned))
+                        .collect()
+                };
+                let novos = ids(Some(&valor));
+                // a fonte completa tira do pack quem nao veio nela: o relatorio
+                // precisa dizer quem saiu (achado da frente S7)
+                let sairam: Vec<String> =
+                    ids(club.get(&campo)).difference(&novos).cloned().collect();
+                if !sairam.is_empty() {
+                    *r.contagens.entry("jogadores_removidos").or_default() += sairam.len();
+                    r.padroes.push(Item {
+                        item: format!("{path}#{campo}"),
+                        motivo: format!(
+                            "fonte completa: {} jogador(es) fora da fonte sairam do pack: {}",
+                            sairam.len(),
+                            sairam.join(", ")
+                        ),
+                    });
                 }
+                chegam.extend(novos);
             }
             r.origem.push(Origem {
                 arquivo: path.to_owned(),
@@ -384,8 +448,14 @@ fn transfer(files: &mut Files, jogador: &str, para: &str) -> Result<Result<Strin
             continue;
         }
         let mut clube: Clube = serde_json::from_slice(bytes)?;
-        if let Some(i) = clube.profissionais.iter().position(|j| j.id == jogador) {
-            achado = Some((clube.profissionais.remove(i), clube.id.clone()));
+        // o junior transferido sobe ao profissional, como no `import-csv`
+        let lista = if clube.profissionais.iter().any(|j| j.id == jogador) {
+            &mut clube.profissionais
+        } else {
+            &mut clube.juniores
+        };
+        if let Some(i) = lista.iter().position(|j| j.id == jogador) {
+            achado = Some((lista.remove(i), clube.id.clone()));
             *bytes = serde_json::to_vec(&clube)?;
             break;
         }

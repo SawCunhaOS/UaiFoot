@@ -1415,6 +1415,95 @@ fn patch_pelo_data_builder() -> Result<()> {
     Ok(())
 }
 
+/// Saida que deixa o clube abaixo das cotas (achado da base real, frente S7):
+/// sem `completar_cotas` o patch e recusado com a dica; com ele, o elenco ganha
+/// atletas gerados e o `report.json` conta quantos. O junior tambem e transferido.
+#[test]
+fn patch_completa_cotas_e_transfere_junior() -> Result<()> {
+    let (_, base_bytes, _) = import("patch-cotas")?;
+    let dir = workdir("patch-cotas")?;
+    let base = dir.join("base.uaipack");
+    let files = archive::read(&base_bytes, MAX_UNPACKED_BYTES)?;
+    let junior = club_json(&files, "bra1")?["juniores"][0]["id"]
+        .as_str()
+        .context("bra1 sem juniores")?
+        .to_owned();
+    let transf = format!(
+        r#"transferencias: [(jogador: "bf101", para: "bra2"), (jogador: "{junior}", para: "bra2")]"#
+    );
+    let rodar = |p: &Path, out: &Path| -> Result<String> {
+        data_builder(&[
+            "patch",
+            "--base",
+            path_str(&base)?,
+            "--patch",
+            path_str(p)?,
+            "--output",
+            path_str(out)?,
+        ])
+    };
+
+    let sem = dir.join("sem");
+    write_patch(&sem, &base, &transf, &[])?;
+    let recusa = rodar(&sem, &dir.join("sem.uaipack"));
+    ensure!(
+        recusa
+            .as_ref()
+            .is_err_and(|e| e.to_string().contains("completar_cotas")),
+        "{recusa:?}"
+    );
+
+    let com = dir.join("com");
+    write_patch(
+        &com,
+        &base,
+        &format!("{transf}, completar_cotas: true"),
+        &[],
+    )?;
+    let out = dir.join("com.uaipack");
+    rodar(&com, &out)?;
+    let pf = archive::read(&fs::read(&out)?, MAX_UNPACKED_BYTES)?;
+    let bra2 = club_json(&pf, "bra2")?;
+    ensure!(find_player(&bra2, "bf101").is_some());
+    ensure!(find_player(&bra2, &junior).is_some(), "junior nao chegou");
+    let report: Value = serde_json::from_slice(&fs::read(dir.join("report.json"))?)?;
+    let r = &report[0];
+    ensure!(r["contagens"]["transferencias"] == 2, "{r}");
+    ensure!(
+        r["contagens"]["jogadores_gerados"]
+            .as_u64()
+            .is_some_and(|n| n > 0),
+        "{r}"
+    );
+    ensure!(r["padroes"].to_string().contains("clubes/bra1.json"), "{r}");
+
+    // fonte completa: quem nao veio sai do pack, e o relatorio diz quem
+    let mut bra2 = club_json(&files, "bra2")?;
+    let lista = bra2["profissionais"]
+        .as_array_mut()
+        .context("bra2 sem elenco")?;
+    let saiu = lista.pop().context("bra2 vazio")?["id"].clone();
+    let fonte = serde_json::json!({"profissionais": lista});
+    let completa = dir.join("completa");
+    write_patch(
+        &completa,
+        &base,
+        r#"elencos_completos: ["bra2"], completar_cotas: true"#,
+        &[("clubes/bra2.json", serde_json::to_vec(&fonte)?)],
+    )?;
+    rodar(&completa, &dir.join("completa.uaipack"))?;
+    let report: Value = serde_json::from_slice(&fs::read(dir.join("report.json"))?)?;
+    let r = &report[0];
+    ensure!(r["contagens"]["jogadores_removidos"] == 1, "{r}");
+    ensure!(
+        r["padroes"]
+            .to_string()
+            .contains(saiu.as_str().context("id")?),
+        "{r}"
+    );
+    Ok(())
+}
+
 #[test]
 fn csv_ida_e_volta() -> Result<()> {
     let (_, base_bytes, _) = import("csv")?;

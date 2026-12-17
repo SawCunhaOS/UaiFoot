@@ -128,11 +128,15 @@ Um patch é uma pasta com `patch.ron` e, se precisar, `arquivos/`:
     remover: ["assets/escudos/x.png"],
     transferencias: [(jogador: "bf101", para: "bra2")],
     elencos_completos: ["bra3"],               // clubes cuja fonte traz o elenco inteiro
+    completar_cotas: true,                     // opcional: fecha as cotas com atletas gerados
 )
 ```
 
 Regras:
 - `arquivos/<caminho>` entra no pack no mesmo caminho. Um `clubes/<id>.json` de clube existente é mesclado campo a campo. Sem `elencos_completos`, os jogadores da fonte são atualizados ou acrescentados e os outros ficam: a fonte parcial não conta como saída. O atleta que chega sai do clube de origem;
+- o atleta transferido pode estar no profissional ou nos juniores (o junior sobe ao profissional);
+- com `elencos_completos`, quem não veio na fonte sai do pack, e o `report.json` lista os ids (`jogadores_removidos`);
+- uma saída que deixa o clube abaixo das cotas (3 goleiros, 7 juniores...) recusa o patch, com a dica; com `completar_cotas: true`, o elenco ganha atletas gerados como os do `import-csv --completar-cotas`, contados em `jogadores_gerados`. A opção fica no `patch.ron` para o mesmo patch dar sempre o mesmo pack;
 - uma base com outro `pack_id` ou SHA-256 é recusada;
 - com `--patch a --patch b`, cada patch confere a saída do anterior, e o resultado é o mesmo de aplicar um de cada vez;
 - `report.json` (ou `--report`) traz, por patch, a base e o resultado (`pack_id` e SHA-256), as contagens, os excluídos, os padrões (por exemplo, o elenco anterior mantido), as limitações e a origem de cada campo alterado;
