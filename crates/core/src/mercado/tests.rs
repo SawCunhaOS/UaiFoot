@@ -214,6 +214,23 @@ mod semana_do_usuario {
         out
     }
 
+    fn aumentos(out: &[Command]) -> usize {
+        out.iter()
+            .filter(|c| {
+                matches!(
+                    c,
+                    Command::Mercado(ComandoMercado::AbrirItem {
+                        assunto: Assunto::Pedido {
+                            pedido: TipoPedido::Aumento,
+                            ..
+                        },
+                        ..
+                    })
+                )
+            })
+            .count()
+    }
+
     fn satisfacao_nova(out: &[Command], jogador: PlayerId) -> Option<u8> {
         out.iter().rev().find_map(|c| match c {
             Command::Mercado(ComandoMercado::Satisfacao(v)) => {
@@ -221,6 +238,56 @@ mod semana_do_usuario {
             }
             _ => None,
         })
+    }
+
+    #[test]
+    fn nenhum_pedido_de_aumento_antes_de_10_jogos() -> Result<(), CoreError> {
+        // satisfação abaixo de `satisfacao_pedido` (35) e acima da saída (20)
+        assert_eq!(aumentos(&semana(&cenario(28, 9)?)), 0);
+        assert!(aumentos(&semana(&cenario(28, 10)?)) > 0);
+        // os 10 contam desde o contrato: o recém-renovado espera de novo
+        let mut w = cenario(28, 12)?;
+        for k in w.mercado.contratos.values_mut() {
+            k.inicio = w.data.add_days(-10)?;
+        }
+        assert_eq!(aumentos(&semana(&w)), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn um_pedido_de_aumento_por_semestre_salvo_contrato_perto_do_fim() -> Result<(), CoreError> {
+        let mut w = cenario(50, 12)?;
+        let craque = w.clubes.get(CLUBE)?.profissionais[0];
+        // joga bem e ganha abaixo da média do elenco
+        for _ in 0..5 {
+            apply(
+                &mut w,
+                Command::RegistrarNotaJogador {
+                    jogador: crate::Ref::Id(craque),
+                    half_stars: Some(16),
+                    craque: false,
+                },
+            )?;
+        }
+        if let Some(k) = w.mercado.contratos.get_mut(&craque) {
+            k.salario = Money(50_000);
+        }
+        assert_eq!(aumentos(&semana(&w)), 1);
+        // satisfeito (acima de 60), mesmo jogando bem, não pede
+        w.mercado.satisfacao.insert(craque, 70);
+        assert_eq!(aumentos(&semana(&w)), 0);
+        w.mercado.satisfacao.insert(craque, 50);
+        // pediu há 100 dias, antes dos 12 jogos: só no semestre seguinte
+        w.mercado
+            .ultimo_aumento
+            .insert(craque, w.data.add_days(-100)?);
+        assert_eq!(aumentos(&semana(&w)), 0);
+        // com o contrato dentro do primeiro alerta (12 meses), pode
+        if let Some(k) = w.mercado.contratos.get_mut(&craque) {
+            k.fim = w.data.add_days(200)?;
+        }
+        assert_eq!(aumentos(&semana(&w)), 1);
+        Ok(())
     }
 
     #[test]
