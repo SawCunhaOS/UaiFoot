@@ -1229,17 +1229,37 @@ pub struct ProgressoBrasfoot {
     pub cancelar: std::sync::atomic::AtomicBool,
 }
 
+/// Story 17.3: as opções do `data-builder brasfoot` para os países
+/// escolhidos (códigos separados por vírgula; vazio = todos) e com ou sem os
+/// escudos e camisas PNG.
+pub fn args_brasfoot(paises: &str, imagens: bool) -> Vec<String> {
+    let codigos: Vec<String> = paises
+        .split(',')
+        .map(|c| c.trim().to_uppercase())
+        .filter(|c| !c.is_empty())
+        .collect();
+    let mut args = Vec::new();
+    if !codigos.is_empty() {
+        args.push("--countries".to_owned());
+        args.push(codigos.join(","));
+    }
+    if !imagens {
+        args.push("--no-assets".to_owned());
+    }
+    args
+}
+
 /// Story 17.3: converte a pasta do Brasfoot (so lida) num `.uaipack`, valida
-/// e instala; devolve o resumo para o aviso. `todos` = todos os paises, senao
-/// so o Brasil. Lento: roda fora da thread da tela, contando as etapas e
-/// atendendo o Cancelar em `prog`.
+/// e instala; devolve o resumo para o aviso. `args` sao as opcoes de
+/// [`args_brasfoot`]. Lento: roda fora da thread da tela, contando as etapas
+/// e atendendo o Cancelar em `prog`.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn import_brasfoot(
     dir: &std::path::Path,
-    todos: bool,
+    args: &[String],
     prog: &ProgressoBrasfoot,
 ) -> Res<String> {
-    import_brasfoot_com(&data_builder_exe(), dir, todos, prog).map(|(msg, _)| msg)
+    import_brasfoot_com(&data_builder_exe(), dir, args, prog).map(|(msg, _)| msg)
 }
 
 /// [`import_brasfoot`] com o `data-builder` dado; devolve tambem o nome do
@@ -1248,7 +1268,7 @@ pub fn import_brasfoot(
 fn import_brasfoot_com(
     exe: &std::path::Path,
     dir: &std::path::Path,
-    todos: bool,
+    args: &[String],
     prog: &ProgressoBrasfoot,
 ) -> Res<(String, String)> {
     use std::io::{BufRead, Read};
@@ -1273,10 +1293,8 @@ fn import_brasfoot_com(
         .arg("--input")
         .arg(&dir)
         .arg("--output")
-        .arg(&tmp);
-    if !todos {
-        cmd.args(["--countries", "BRA"]);
-    }
+        .arg(&tmp)
+        .args(args);
     cmd.stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| {
@@ -2900,6 +2918,21 @@ mod tests {
         assert!(continuar(&[]).is_none());
     }
 
+    /// Story 17.3: os países digitados (com espaço, minúscula, vírgula
+    /// sobrando) e o "sem imagens" viram as opções do `data-builder`.
+    #[test]
+    fn opcoes_do_importador_do_brasfoot() {
+        assert_eq!(args_brasfoot("BRA", true), ["--countries", "BRA"]);
+        assert_eq!(
+            args_brasfoot(" bra, arg,,", false),
+            ["--countries", "BRA,ARG", "--no-assets"]
+        );
+        assert!(
+            args_brasfoot("", true).is_empty(),
+            "vazio = todos os países"
+        );
+    }
+
     /// Story 16.2: o filtro da tela Saves separa manuais e autosaves.
     #[test]
     fn filtro_dos_saves_separa_manuais_e_autosaves() {
@@ -3134,7 +3167,7 @@ mod side_tests {
                     import_brasfoot_com(
                         &exe,
                         std::path::Path::new(&base),
-                        todos,
+                        &args_brasfoot(if todos { "" } else { "BRA" }, true),
                         &ProgressoBrasfoot::default(),
                     )
                 })?;
@@ -3147,7 +3180,12 @@ mod side_tests {
         };
         // rota 1: "Importar do Brasfoot" com o .uaipack
         let (_, nome) = etapa("importar do Brasfoot (.uaipack)", || {
-            import_brasfoot_com(&exe, &pack, false, &ProgressoBrasfoot::default())
+            import_brasfoot_com(
+                &exe,
+                &pack,
+                &args_brasfoot("BRA", true),
+                &ProgressoBrasfoot::default(),
+            )
         })?;
         // rota 2: "Importar .uaipack" (Saves), lendo de troca/
         std::fs::create_dir_all(exchange_dir()).map_err(err)?;
@@ -3217,9 +3255,14 @@ mod side_tests {
         let base =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/brasfoot-mini");
         let exe = std::path::Path::new("/nao/existe/data-builder");
-        let e = import_brasfoot_com(exe, &base, false, &ProgressoBrasfoot::default())
-            .err()
-            .unwrap_or_default();
+        let e = import_brasfoot_com(
+            exe,
+            &base,
+            &args_brasfoot("BRA", true),
+            &ProgressoBrasfoot::default(),
+        )
+        .err()
+        .unwrap_or_default();
         assert!(e.contains("Não achei o importador do Brasfoot"), "{e}");
     }
 
@@ -3259,7 +3302,7 @@ mod side_tests {
 
         // pasta errada: recusa antes de rodar
         assert!(
-            matches!(import_brasfoot_com(&exe, root, false, &ProgressoBrasfoot::default()), Err(e) if e.contains("não parece a base do Brasfoot"))
+            matches!(import_brasfoot_com(&exe, root, &args_brasfoot("BRA", true), &ProgressoBrasfoot::default()), Err(e) if e.contains("não parece a base do Brasfoot"))
         );
         // a pasta de cima (o campo vem com ~/Downloads/Brasfoot) acha a base
         // na subpasta; aspas e `~/` de um caminho colado saem
@@ -3277,14 +3320,22 @@ mod side_tests {
             .store(true, std::sync::atomic::Ordering::Relaxed);
         let packs = installed_packs().len();
         assert!(
-            matches!(import_brasfoot_com(&exe, &base, false, &parar), Err(e) if e == "cancelada")
+            matches!(import_brasfoot_com(&exe, &base, &args_brasfoot("BRA", true), &parar), Err(e) if e == "cancelada")
         );
         assert_eq!(installed_packs().len(), packs);
         let prog = ProgressoBrasfoot::default();
-        let (msg, nome) = import_brasfoot_com(&exe, &base, false, &prog)?;
+        let (msg, nome) = import_brasfoot_com(&exe, &base, &args_brasfoot("BRA", true), &prog)?;
         assert_eq!(prog.etapa.load(std::sync::atomic::Ordering::Relaxed), 2);
         assert!(msg.contains("5 arquivo(s) ignorado(s)"), "{msg}");
         assert!(installed_packs().contains(&nome));
+        // story 17.3: os países escolhidos e sem as imagens (San Marino
+        // tem 2 clubes na base; o Brasil, 8)
+        let (_, smr) = import_brasfoot_com(&exe, &base, &args_brasfoot("smr", false), &prog)?;
+        let arquivos = uaifoot_engine::unpack_pack(&read_pack(&smr)?).map_err(err)?;
+        let clubes = arquivos.keys().filter(|k| k.starts_with("clubes/")).count();
+        assert_eq!(clubes, 2, "{:?}", arquivos.keys().collect::<Vec<_>>());
+        assert!(!arquivos.keys().any(|k| k.starts_with("assets/")));
+        let _ = std::fs::remove_file(data_dir().join(&smr));
         // a base e so lida
         let depois = std::fs::read_dir(base.join("teams")).map_err(err)?.count();
         assert_eq!(antes, depois);
@@ -3292,7 +3343,13 @@ mod side_tests {
         let solto = data_dir().join("solto.uaipack");
         std::fs::write(&solto, read_pack(&nome)?).map_err(err)?;
         assert_eq!(
-            import_brasfoot_com(&exe, &solto, false, &ProgressoBrasfoot::default())?.1,
+            import_brasfoot_com(
+                &exe,
+                &solto,
+                &args_brasfoot("BRA", true),
+                &ProgressoBrasfoot::default()
+            )?
+            .1,
             nome
         );
 

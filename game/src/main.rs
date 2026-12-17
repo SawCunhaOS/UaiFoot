@@ -355,6 +355,9 @@ pub enum Field {
     Bio,
     /// Pasta da base do Brasfoot no editor (story 17.3).
     BfDir,
+    /// Países da base do Brasfoot a importar, códigos separados por vírgula
+    /// (story 17.3; vazio = todos).
+    BfPaises,
 }
 
 /// As 27 UFs: o estado natal do tecnico pesa nas propostas.

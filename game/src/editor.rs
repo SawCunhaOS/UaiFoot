@@ -28,10 +28,12 @@ pub struct EditorState {
     pub renaming: Option<String>,
     /// Clube a acrescentar numa competição, índice na lista de clubes.
     pub cand: usize,
-    /// Story 17.3: pasta da base do Brasfoot (vazio = a padrão) e se traz
-    /// todos os países em vez de só o Brasil.
+    /// Story 17.3: pasta da base do Brasfoot (vazio = a padrão), os países
+    /// a trazer (códigos separados por vírgula, vazio = todos; `None` = o
+    /// padrão, [`BF_PAISES_PADRAO`]) e se o pack leva os escudos e camisas.
     pub bf_dir: String,
-    pub bf_all: bool,
+    pub bf_paises: Option<String>,
+    pub bf_sem_imagens: bool,
     /// A importação rodando: o resultado chega por aqui.
     pub bf_job: Option<BfJob>,
     /// E24: edições aceitas desde que o pack abriu ou foi exportado.
@@ -48,6 +50,17 @@ pub struct BfJob {
     pub shown: u64,
     /// A etapa em andamento e o pedido de cancelar.
     pub prog: std::sync::Arc<career::ProgressoBrasfoot>,
+}
+
+/// Story 17.3: os países que a importação traz sem o jogador escolher: o
+/// pack do Brasil tem ~25 MB; o de todos, ~230 MB.
+pub const BF_PAISES_PADRAO: &str = "BRA";
+
+impl EditorState {
+    /// Os países a importar, como o campo os mostra.
+    pub fn bf_paises(&self) -> &str {
+        self.bf_paises.as_deref().unwrap_or(BF_PAISES_PADRAO)
+    }
 }
 
 /// A pasta padrão da base do Brasfoot: `~/Downloads/Brasfoot`.
@@ -84,9 +97,11 @@ pub enum Ed {
     Cand(i8),
     /// Grava o `.uaipack` com `pack_id` novo entre os instalados.
     Export,
-    /// Story 17.3: digitar a pasta do Brasfoot, trocar Brasil/todos, importar.
+    /// Story 17.3: digitar a pasta e os países do Brasfoot, com ou sem as
+    /// imagens, importar.
     BfFocus,
-    BfAll,
+    BfPaisesFocus,
+    BfImagens,
     BfImport,
     /// Para a importação em andamento (nada se instala).
     BfCancel,
@@ -107,10 +122,10 @@ impl Game {
             st.bf_dir = bf_default_dir();
         }
         let dir = std::path::PathBuf::from(st.bf_dir.trim());
-        let todos = st.bf_all;
+        let args = career::args_brasfoot(st.bf_paises(), !st.bf_sem_imagens);
         let prog = std::sync::Arc::new(career::ProgressoBrasfoot::default());
         let p = std::sync::Arc::clone(&prog);
-        let job = std::thread::spawn(move || career::import_brasfoot(&dir, todos, &p));
+        let job = std::thread::spawn(move || career::import_brasfoot(&dir, &args, &p));
         st.bf_job = Some(BfJob {
             job,
             start: web_time::Instant::now(),
@@ -309,7 +324,8 @@ impl Game {
                 }
                 self.wizard.focus = Some(Field::BfDir);
             }
-            Ed::BfAll => st.bf_all = !st.bf_all,
+            Ed::BfPaisesFocus => self.wizard.focus = Some(Field::BfPaises),
+            Ed::BfImagens => st.bf_sem_imagens = !st.bf_sem_imagens,
             Ed::BfImport => self.bf_start(),
             Ed::BfCancel => {
                 if let Some(job) = &st.bf_job {

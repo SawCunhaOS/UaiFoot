@@ -195,12 +195,29 @@ fn brasfoot(p: P, g: &Game, f: &Fonts) {
                 }
             }
             None => {
-                let (kind, txt) = if st.bf_all {
-                    (Kind::ChipOn, tr!("Todos os países"))
+                // story 17.3: os países por código (vazio = todos) e as imagens
+                label(p, f, tr!("Países"));
+                let focado = g.wizard.focus == Some(crate::Field::BfPaises);
+                let paises = st.bf_paises();
+                let valor = if paises.is_empty() && !focado {
+                    tr!("todos")
                 } else {
-                    (Kind::Chip, tr!("Só o Brasil"))
+                    paises
                 };
-                button(p, f, kind, txt, Action::Ed(Ed::BfAll), None);
+                p.spawn(Node {
+                    width: px(120),
+                    ..default()
+                })
+                .with_children(|p| {
+                    let a = Action::Ed(Ed::BfPaisesFocus);
+                    super::input_box_act(p, f, valor, focado, a);
+                });
+                let (kind, txt) = if st.bf_sem_imagens {
+                    (Kind::Chip, tr!("Sem escudos e camisas"))
+                } else {
+                    (Kind::ChipOn, tr!("Com escudos e camisas"))
+                };
+                button(p, f, kind, txt, Action::Ed(Ed::BfImagens), None);
                 let imp = Action::Ed(Ed::BfImport);
                 let i = Some((KeyCode::KeyI, "I"));
                 button(p, f, Kind::Secondary, tr!("Importar do Brasfoot"), imp, i);

@@ -63,6 +63,10 @@ pub(super) fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMu
             Field::EdName => &mut g.editor.text,
             Field::Bio => &mut w.bio,
             Field::BfDir => &mut g.editor.bf_dir,
+            Field::BfPaises => g
+                .editor
+                .bf_paises
+                .get_or_insert_with(|| editor::BF_PAISES_PADRAO.to_owned()),
             Field::Search => continue,
         };
         match &ev.logical_key {
@@ -86,6 +90,11 @@ pub(super) fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMu
                     Field::EdName => text.chars().count() < 40,
                     Field::Bio => text.chars().count() < 140,
                     Field::BfDir => text.chars().count() < 200,
+                    // códigos de 3 letras e vírgulas; o resto o importador recusa
+                    Field::BfPaises => {
+                        text.chars().count() < 120
+                            && c.chars().all(|x| x.is_ascii_alphabetic() || x == ',')
+                    }
                     Field::Seed => c.chars().all(|x| x.is_ascii_digit()) && text.len() < 18,
                     Field::Search => false,
                 };
@@ -96,7 +105,12 @@ pub(super) fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMu
             Key::Space
                 if matches!(
                     field,
-                    Field::Name | Field::Filter | Field::EdName | Field::Bio | Field::BfDir
+                    Field::Name
+                        | Field::Filter
+                        | Field::EdName
+                        | Field::Bio
+                        | Field::BfDir
+                        | Field::BfPaises
                 ) =>
             {
                 text.push(' ');
