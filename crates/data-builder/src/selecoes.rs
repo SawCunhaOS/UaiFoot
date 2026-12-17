@@ -431,17 +431,21 @@ fn eliminatoria(lista: &[&Nacao], vagas: u16) -> (Vec<String>, StageDef) {
         let n = lista.len().min(MAX_LIGA_ELIMINATORIA);
         let participantes = lista[..n].iter().map(|s| s.id.clone()).collect();
         let n = u16::try_from(n).unwrap_or(0);
-        let fase = StageDef::League(liga(EntrySource::Fixed(n), Turnos::Unico, &zona(vagas)));
-        return (participantes, fase);
+        let mut tabela = liga(EntrySource::Fixed(n), Turnos::Unico, &zona(vagas));
+        // confederacao com numero impar de selecoes: uma folga por rodada
+        tabela.folga_prevista = !n.is_multiple_of(2);
+        return (participantes, StageDef::League(tabela));
     }
     let por_grupo = (lista.len() / v).min(4);
     let n = v * por_grupo;
     let participantes = lista[..n].iter().map(|s| s.id.clone()).collect();
-    let tabela = liga(
+    let mut tabela = liga(
         EntrySource::Fixed(u16::try_from(n).unwrap_or(0)),
         Turnos::TurnoEReturno,
         &zona(1),
     );
+    // grupos de 3 (confederacao com menos de 4 selecoes por vaga): folga
+    tabela.folga_prevista = !por_grupo.is_multiple_of(2);
     (participantes, grupos(vagas, tabela, Pairing::IntraGroup))
 }
 
@@ -535,5 +539,22 @@ mod tests {
             .find(|(d, _)| d.id == "copa-do-mundo-2026")
             .map(|(d, _)| d.fases[0].clubes());
         assert_eq!(copa, Some(8));
+    }
+
+    /// Achado da frente RV: confederacao com numero impar de selecoes (ou
+    /// grupos de 3) gerava liga sem folga e o pack nao fechava. Toda fase de
+    /// todo tamanho de confederacao tem de passar na validacao do motor.
+    #[test]
+    fn toda_fase_valida_com_qualquer_numero_de_selecoes() {
+        for n in 1..=60u8 {
+            let mut lista = mundo();
+            lista.retain(|s| s.confederacao != Confederation::Caf);
+            lista.extend(nacoes(Confederation::Caf, "f", n));
+            for (def, _) in competicoes(&lista, 2026) {
+                for fase in &def.fases {
+                    assert_eq!(fase.validate(), Ok(()), "{} com {n} da Caf", def.id);
+                }
+            }
+        }
     }
 }

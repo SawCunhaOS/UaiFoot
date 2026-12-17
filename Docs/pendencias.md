@@ -484,7 +484,7 @@ Antes dela, entrou o importador completo do Brasfoot (`a1ba782`). Estas frentes 
 
 **Ordem da junção:** RV → E9b → FC.
 
-**Achado na RV (bug do `a1ba782`, P1):** as eliminatórias de seleções com número ímpar de seleções dão `competitions.invalid_def: numero impar de clubes sem folga prevista` e o pack não fecha. Isso acontece em `data-builder brasfoot --countries BRA` (`eliminatorias-caf-2026`) e no `build` dos reais com países europeus ou vários países (`eliminatorias-afc/caf/conmebol-2030`). Só o Brasfoot com todos os países e os reais com BRA, ARG ou COL sozinhos geram o pack. A FC sobe o `FORMAT_VERSION` e regenera os dourados.
+~~**Achado na RV (bug do `a1ba782`, P1):** as eliminatórias de seleções com número ímpar de seleções dão `competitions.invalid_def: numero impar de clubes sem folga prevista` e o pack não fecha. Isso acontece em `data-builder brasfoot --countries BRA` (`eliminatorias-caf-2026`) e no `build` dos reais com países europeus ou vários países (`eliminatorias-afc/caf/conmebol-2030`). Só o Brasfoot com todos os países e os reais com BRA, ARG ou COL sozinhos geram o pack.~~ Corrigido: `selecoes::eliminatoria` agora prevê a folga quando a liga ou o grupo tem número ímpar. O teste `toda_fase_valida_com_qualquer_numero_de_selecoes` varre de 1 a 60 seleções. O `brasfoot-bra` fecha de novo (830 clubes, 2,3 s, 215 MB de pico) e passa no `pack validate`. A FC sobe o `FORMAT_VERSION` e regenera os dourados.
 
 ### Plano seguinte: décima segunda rodada (core, em sequência)
 
