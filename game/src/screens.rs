@@ -10,7 +10,7 @@ use uaifoot_engine::dto::{
     StanceDto, TacticChangeDto, TacticsStarterDto,
 };
 use uaifoot_engine::views::career::PlayerSectorDto;
-use uaifoot_engine::views::inbox::{InboxItemDto, InboxKindDto, InboxStatusDto};
+use uaifoot_engine::views::inbox::{InboxItemDto, InboxKindDto};
 use uaifoot_engine::{
     EventKind, EventPriority, Licenca, NivelPassado, PlayStyle, Position, Posture, Prelecao,
 };
@@ -23,6 +23,8 @@ use crate::{Action, Ball, Disc, Field, Game, GoalFlash, Screen, Toast};
 
 mod ao_vivo;
 mod browse;
+mod caixa;
+mod confirmar;
 mod editor;
 mod gestao;
 mod inicio;
@@ -30,6 +32,8 @@ mod lineup;
 mod mercado;
 mod trofeu;
 
+pub use caixa::{InboxSel, cota_sel};
+pub use confirmar::Confirmar;
 pub(crate) use lineup::reason;
 
 /// Arranjo de celular, para os blocos sem `&Game` (linhas de tabela). Espelha
@@ -102,7 +106,7 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         Screen::NewGame => new_game(p, g, f),
         Screen::Offers => shell(p, g, f, offers),
         Screen::Hub => shell(p, g, f, inicio::hub),
-        Screen::Inbox => shell(p, g, f, inbox),
+        Screen::Inbox => shell(p, g, f, caixa::inbox),
         Screen::Calendar => shell(p, g, f, calendar),
         Screen::Squad => shell(p, g, f, squad),
         Screen::Tactics => shell(p, g, f, tactics),
@@ -151,6 +155,7 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
     if g.help {
         help_overlay(p, f);
     }
+    confirmar::confirmacao(p, g, f);
     if let Some(a) = &g.advancing {
         advancing_overlay(p, g, f, a);
     }
@@ -3696,155 +3701,6 @@ fn action_name(key: &str) -> &'static str {
         "tryoutDefault" => tr!("Aprovar os melhores"),
         "tryoutNone" => tr!("Dispensar todos"),
         _ => tr!("Responder"),
-    }
-}
-
-fn inbox(p: P, g: &Game, f: &Fonts) {
-    let Some(c) = &g.career else { return };
-    let mut items = c.inbox();
-    items.reverse();
-    title_mono(p, f, tr!("Caixa de entrada"));
-    label(
-        p,
-        f,
-        tr!("Itens urgentes travam o Avançar. Sem resposta até o prazo, vale a política padrão."),
-    );
-    let is_pending = |i: &&InboxItemDto| i.status == InboxStatusDto::Pending;
-    let pending_n = items.iter().filter(is_pending).count();
-    let urgent_n = items.iter().filter(is_pending).filter(|i| i.urgent).count();
-    // D5: filtro da lista e segmentado
-    let tabs: Vec<(String, u8)> = [
-        (0, tr!("Todas"), items.len()),
-        (1, tr!("Pendentes"), pending_n),
-        (2, tr!("Urgentes"), urgent_n),
-    ]
-    .into_iter()
-    .map(|(t, name, n)| (format!("{name} {n}"), t))
-    .collect();
-    let items_seg: Vec<_> = tabs
-        .iter()
-        .map(|(s, t)| (s.as_str(), Action::InboxTab(*t), g.inbox_tab == *t))
-        .collect();
-    ui::segmented(p, f, &items_seg);
-    gestao::sponsor_offers(p, g, f);
-    // levas de proposta em que o tecnico assinou com alguem
-    let signed: Vec<String> = items
-        .iter()
-        .filter(|i| {
-            i.kind == InboxKindDto::Proposta
-                && matches!(i.status, InboxStatusDto::Answered | InboxStatusDto::Queued)
-        })
-        .map(|i| i.created_on.clone())
-        .collect();
-    items.retain(|i| match g.inbox_tab {
-        1 => is_pending(&i),
-        2 => is_pending(&i) && i.urgent,
-        _ => true,
-    });
-    if items.is_empty() {
-        let (title, text) = if g.inbox_tab == 0 {
-            (
-                tr!("Nada por aqui ainda"),
-                tr!("Propostas, avisos e decisões chegam aqui conforme os dias passam."),
-            )
-        } else {
-            (
-                tr!("Nenhuma decisão pendente"),
-                tr!("Tudo respondido por enquanto."),
-            )
-        };
-        ui::empty_state(p, f, "caixa", title, text, None);
-    }
-    let mut first_default = true;
-    for item in items.iter().take(30) {
-        let pending = item.status == InboxStatusDto::Pending;
-        let (head, text) = inbox_text(c, item);
-        let urgent = pending && item.urgent;
-        let border = if urgent { ui::WARN() } else { ui::BORDER() };
-        sized_card(p, card_node())
-            .insert(BorderColor::all(border))
-            .with_children(|p| {
-                p.spawn(spaced(8)).with_children(|p| {
-                    p.spawn(row(10)).with_children(|p| {
-                        match (pending, urgent) {
-                            (true, true) => pill(p, f, tr!("Urgente"), ui::WARN()),
-                            (true, false) => pill(p, f, tr!("Pendente"), ui::INFO()),
-                            _ => pill(p, f, tr!("Resolvido"), ui::MUTED()),
-                        }
-                        strong(p, f, head);
-                    });
-                    let when = if pending {
-                        trf!("prazo {}", short_date(&item.deadline))
-                    } else {
-                        short_date(&item.created_on)
-                    };
-                    txt(p, &f.mono, 12.0, ui::MUTED(), when);
-                });
-                body(p, f, text);
-                if !pending {
-                    // o que foi decidido e por quem
-                    let chosen = item
-                        .chosen_action_id
-                        .and_then(|id| item.actions.iter().find(|a| a.action_id == id))
-                        .map(|a| action_name(&a.label_key));
-                    let why = match (item.status, chosen) {
-                        (InboxStatusDto::Queued, Some(a)) => {
-                            trf!("Resposta enviada: {}. Vale quando o dia virar.", a)
-                        }
-                        // fechado antes do prazo: outra escolha encerrou o item
-                        (InboxStatusDto::Expired, _)
-                            if item.kind == InboxKindDto::Proposta
-                                && signed.contains(&item.created_on) =>
-                        {
-                            tr!("Recusada ao assinar com outro clube.").into()
-                        }
-                        (InboxStatusDto::Expired, Some(a)) => {
-                            trf!("O prazo venceu e o auxiliar decidiu: {}.", a)
-                        }
-                        (InboxStatusDto::Expired, None) => tr!("O prazo venceu.").into(),
-                        (_, Some(a)) => trf!("Decisão: {}.", a),
-                        _ => tr!("Resolvido.").into(),
-                    };
-                    label(p, f, why);
-                    return;
-                }
-                p.spawn(row(10)).with_children(|p| {
-                    // item 6: o convite com contrato exclusivo pede a liberacao
-                    let v = c.career_view();
-                    if item.kind == InboxKindDto::ConviteSelecao && v.exclusividade_pode_pedir {
-                        let a = Action::AskExclusivityRelease;
-                        button(
-                            p,
-                            f,
-                            Kind::Secondary,
-                            tr!("Pedir liberação à diretoria"),
-                            a,
-                            None,
-                        );
-                    }
-                    for a in item.actions.iter().filter(|a| a.direct) {
-                        let t = action_name(&a.label_key);
-                        let kind = if a.is_default {
-                            Kind::Primary
-                        } else {
-                            Kind::Secondary
-                        };
-                        let key = (a.is_default && first_default)
-                            .then_some((KeyCode::Enter, tr!("Enter")));
-                        if key.is_some() {
-                            first_default = false;
-                        }
-                        button(
-                            p,
-                            f,
-                            kind,
-                            t,
-                            Action::Respond(item.item_id, a.action_id),
-                            key,
-                        );
-                    }
-                });
-            });
     }
 }
 

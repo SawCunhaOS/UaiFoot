@@ -268,15 +268,10 @@ Colocar à venda	Put up for sale	Poner a la venta
 Aceitar o pedido	Accept the request	Aceptar la petición
 Aprovar os melhores	Approve the best	Aprobar a los mejores
 Responder	Reply	Responder
-Itens urgentes travam o Avançar. Sem resposta até o prazo, vale a política padrão.	Urgent items block Advance. With no reply by the deadline, the default policy applies.	Los asuntos urgentes bloquean Avanzar. Sin respuesta en el plazo, vale la política predeterminada.
 Pendentes	Pending	Pendientes
 Urgentes	Urgent	Urgentes
 Urgente	Urgent	Urgente
-Pendente	Pending	Pendiente
-Resolvido	Resolved	Resuelto
-prazo {}	deadline {}	plazo {}
 Resposta enviada: {}. Vale quando o dia virar.	Reply sent: {}. Valid when the day turns.	Respuesta enviada: {}. Vale cuando cambie el día.
-Recusada ao assinar com outro clube.	Declined when signing with another club.	Rechazada al firmar con otro club.
 O prazo venceu e o auxiliar decidiu: {}.	The deadline passed and the assistant decided: {}.	El plazo venció y el ayudante decidió: {}.
 O prazo venceu.	The deadline passed.	El plazo venció.
 Decisão: {}.	Decision: {}.	Decisión: {}.
@@ -857,3 +852,44 @@ força {}{}	strength {}{}	fuerza {}{}
 {}º de {}	{} of {}	{}º de {}
 {}ª fase	round {}	{}ª fase
 Próx.: {} ({}) · {}	Next: {} ({}) · {}	Próx.: {} ({}) · {}
+‹ Caixa	‹ Inbox	‹ Bandeja
+Itens urgentes travam o Avançar. Sem resposta no prazo, vale a política padrão.	Urgent items block Advance. With no answer by the deadline, the default policy applies.	Los ítems urgentes traban el Avanzar. Sin respuesta en plazo, vale la política por defecto.
+Uma linha por cota.	One row per slot.	Una fila por cuota.
+Uma linha por cota; as ofertas ficam no detalhe. Itens respondidos ficam em Todas.	One row per slot; the offers are in the detail. Answered items stay in All.	Una fila por cuota; las ofertas están en el detalle. Los ítems respondidos quedan en Todas.
+urgente	urgent	urgente
+Aceitar uma oferta fecha a cota: as outras saem da Caixa.	Accepting an offer closes the slot: the others leave the Inbox.	Aceptar una oferta cierra la cuota: las demás salen de la Bandeja.
+Recusar tira só aquela marca, que não volta nesta temporada.	Declining removes only that brand, which won't return this season.	Rechazar quita solo esa marca, que no vuelve esta temporada.
+Valor	Value	Valor
+Duração	Length	Duración
+Bônus	Bonus	Bono
+se você rescindir	if you terminate	si rescindes
+Comparado às outras ofertas	Compared with the other offers	Comparado con las otras ofertas
+{} ofertas · melhor {}/mês	{} offers · best {}/month	{} ofertas · mejor {}/mes
+escolha uma · até {}	pick one · until {}	elige una · hasta {}
+Sem resposta até {}, a diretoria assina a melhor da cota.	With no answer by {}, the board signs the best of the slot.	Sin respuesta hasta {}, la directiva firma la mejor de la cuota.
+{} no contrato	{} over the contract	{} en el contrato
+terminar até o {}º lugar	finish in the top {}	terminar hasta el {}º lugar
+Responder até {}	Reply by {}	Responder hasta {}
+Ofertas que ficam	Offers that remain	Ofertas que quedan
+Você deixa de ganhar	You give up	Dejas de ganar
+no contrato inteiro	over the whole contract	en el contrato entero
+Depois de recusar	After declining	Después de rechazar
+A oferta sai da Caixa e a marca não volta nesta temporada.	The offer leaves the Inbox and the brand won't return this season.	La oferta sale de la Bandeja y la marca no vuelve esta temporada.
+sai do caixa agora	paid from cash now	sale de la caja ahora
+Deixa de receber	You stop receiving	Dejas de recibir
+Saldo depois	Balance after	Saldo después
+Depois de rescindir	After terminating	Después de rescindir
+A cota fica vaga e as marcas voltam a propor no dia 1.	The slot becomes vacant and brands make offers again on day 1.	La cuota queda vacante y las marcas vuelven a ofertar el día 1.
+A multa e o fim do contrato valem no próximo dia.	The fee and the end of the contract apply the next day.	La multa y el fin del contrato valen al día siguiente.
+a maior das {} ofertas	the highest of {} offers	la mayor de {} ofertas
+uma das {} ofertas	one of {} offers	una de {} ofertas
+melhor: {}/mês	best: {}/month	mejor: {}/mes
+nova leva em {}	new batch on {}	nueva tanda el {}
+Sem {} até {}, a cota fica vaga até a próxima leva.	Without {} by {}, the slot stays vacant until the next batch.	Sin {} hasta {}, la cuota queda vacante hasta la próxima tanda.
+Sem resposta até {}, vale a política padrão: a diretoria aceita a melhor.	With no answer by {}, the default policy applies: the board accepts the best.	Sin respuesta hasta {}, vale la política por defecto: la directiva acepta la mejor.
+Recusar a {}?	Decline {}?	¿Rechazar a {}?
+{}/mês por {} meses · {}	{}/month for {} months · {}	{}/mes por {} meses · {}
+{} meses restantes	{} months left	{} meses restantes
+hoje {}	today {}	hoy {}
+Rescindir com a {}?	Terminate with {}?	¿Rescindir con {}?
+{}/mês · multa de {}	{}/month · fee of {}	{}/mes · multa de {}

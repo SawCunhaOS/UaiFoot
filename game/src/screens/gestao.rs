@@ -609,7 +609,6 @@ pub fn finance(p: P, g: &Game, f: &Fonts) {
 
 /// IDs de `Game::expanded` das confirmações da tela.
 const CONFIRMA_OBRA: u32 = 9_000;
-const CONFIRMA_RESCISAO: u32 = 9_100;
 /// Liga os botões de preço à competição do próximo jogo.
 const PRECO_DA_COMPETICAO: u32 = 9_200;
 
@@ -644,7 +643,7 @@ pub fn nome_cota(c: Cota) -> &'static str {
     }
 }
 
-fn dd(d: uaifoot_core::Date) -> String {
+pub(super) fn dd(d: uaifoot_core::Date) -> String {
     format!("{:02}/{:02}/{}", d.day(), d.month(), d.year())
 }
 
@@ -722,7 +721,7 @@ pub fn my_club(p: P, g: &Game, f: &Fonts) {
     });
     estadio(p, g, f, &v);
     obras(p, g, f, &v);
-    patrocinios(p, g, f, world, &v);
+    patrocinios(p, f, world, &v);
     sponsor_offers(p, g, f);
     diretoria(p, c, f, &v);
 }
@@ -1024,7 +1023,7 @@ fn selo_marca(p: P, f: &Fonts, nome: &str, marca: u16) {
 }
 
 /// Uma oferta da cota: marca, termos, valor e as três respostas.
-fn oferta(
+pub(super) fn oferta(
     p: P,
     f: &Fonts,
     w: &uaifoot_core::World,
@@ -1128,14 +1127,12 @@ fn oferta(
             ..row(8)
         })
         .with_children(|p| {
-            button(
-                p,
-                f,
-                Kind::Ghost,
-                tr!("Recusar"),
-                responder(RespostaPatrocinio::Recusar),
-                None,
-            );
+            // tela 73: recusar pede confirmação
+            let ask = Action::Confirmar(Some(super::Confirmar::RecusarPatrocinio {
+                cota: t.cota,
+                marca: t.marca,
+            }));
+            button(p, f, Kind::Danger, tr!("Recusar"), ask, None);
             p.spawn(row(8)).with_children(|p| {
                 // contrapropor: 10% a mais no fixo, mesma duração
                 let neg = RespostaPatrocinio::Negociar {
@@ -1170,7 +1167,6 @@ fn oferta(
 
 fn patrocinios(
     p: P,
-    g: &Game,
     f: &Fonts,
     w: &uaifoot_core::World,
     v: &uaifoot_engine::views::MeuClubeView,
@@ -1184,7 +1180,7 @@ fn patrocinios(
                 tr!("Nenhuma cota. As marcas fazem propostas no dia 1 de cada mês."),
             );
         }
-        for (i, k) in v.cotas.iter().enumerate() {
+        for k in &v.cotas {
             // as ofertas abertas vêm logo abaixo, por cota (`sponsor_offers`)
             let Some((meses, pago, falta)) = k.contrato else {
                 continue;
@@ -1201,26 +1197,14 @@ fn patrocinios(
                     (trf!("a conquistar {}", ui::money(falta.0)), 170.0),
                 ],
                 |p| {
-                    let id = CONFIRMA_RESCISAO + i as u32;
                     if k.pedido {
                         ui::txt(p, &f.bold, 13.0, ui::ACCENT(), tr!("rescisão na fila"));
-                    } else if g.expanded == Some(id) {
-                        let act = Action::Clube(PedidoClube::RescindirPatrocinio {
-                            clube: v.clube,
-                            cota: k.cota,
-                        });
-                        let t = trf!("Confirmar multa de {}", ui::money(t.multa.0));
-                        button(p, f, Kind::Primary, &t, act, None);
-                        button(p, f, Kind::Ghost, tr!("Cancelar"), Action::Expand(id), None);
                     } else {
-                        button(
-                            p,
-                            f,
-                            Kind::Ghost,
-                            tr!("Rescindir"),
-                            Action::Expand(id),
-                            None,
-                        );
+                        // tela 73b: a confirmação com a multa e o saldo depois
+                        let ask = Action::Confirmar(Some(super::Confirmar::RescindirPatrocinio {
+                            cota: k.cota,
+                        }));
+                        button(p, f, Kind::Ghost, tr!("Rescindir"), ask, None);
                     }
                 },
             );

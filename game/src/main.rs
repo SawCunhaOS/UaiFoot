@@ -137,6 +137,11 @@ pub enum Action {
     Recarregar,
     /// Aba da Caixa: 0 todas, 1 pendentes, 2 urgentes.
     InboxTab(u8),
+    /// G13: o item (ou a cota) aberto no detalhe da Caixa; `None` volta à
+    /// lista (celular).
+    InboxPick(Option<screens::InboxSel>),
+    /// Telas 70 a 73b: abre (ou fecha, `None`) uma confirmação.
+    Confirmar(Option<screens::Confirmar>),
     /// Abre a ficha do jogador em gaveta.
     OpenPlayer(u32),
     /// Avanca um dia so.
@@ -641,6 +646,10 @@ pub struct Game {
     /// Celular: o menu completo aberto por cima da tela.
     pub menu: bool,
     pub inbox_tab: u8,
+    /// G13: o escolhido no detalhe da Caixa (`None`: o primeiro da lista).
+    pub inbox_sel: Option<screens::InboxSel>,
+    /// Telas 70 a 73b: a confirmação aberta.
+    pub confirmar: Option<screens::Confirmar>,
     /// Jogador com a ficha aberta.
     pub drawer: Option<u32>,
     pub help: bool,
@@ -753,7 +762,10 @@ impl Game {
             compact: false,
             phone: false,
             menu: false,
-            inbox_tab: 0,
+            // G13: a Caixa abre em "Pendentes" (tela 04)
+            inbox_tab: 1,
+            inbox_sel: None,
+            confirmar: None,
             drawer: None,
             help: false,
             cal_day: 0,
@@ -1103,6 +1115,16 @@ impl Game {
         if !matches!(a, Action::TacticMenu) {
             self.tactic_menu = false;
         }
+        // G13: a cota respondida na Caixa fica aberta, com "Na fila"
+        if let Action::Clube(uaifoot_core::PedidoClube::ResponderPatrocinio { cota, .. }) = &a
+            && self.screen == Screen::Inbox
+        {
+            self.inbox_sel = Some(screens::cota_sel(*cota));
+        }
+        // 70 a 73b: qualquer clique fora do proprio dialogo fecha a confirmacao
+        if !matches!(a, Action::Confirmar(Some(_)) | Action::Noop) {
+            self.confirmar = None;
+        }
         match a {
             Action::NewGame
             | Action::StartCareer
@@ -1231,7 +1253,12 @@ impl Game {
                 Some(Err(e)) => self.fail(e),
                 _ => self.drawer = Some(id),
             },
-            Action::InboxTab(t) => self.inbox_tab = t,
+            Action::InboxTab(t) => {
+                self.inbox_tab = t;
+                self.inbox_sel = None;
+            }
+            Action::InboxPick(s) => self.inbox_sel = s,
+            Action::Confirmar(k) => self.confirmar = k,
             Action::AskAccept(id) => self.confirm = Some(id),
             Action::CalMonth(d) => {
                 self.cal_offset += d;

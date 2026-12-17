@@ -232,6 +232,7 @@ impl Ui {
                     .expect("item sem acao")
                     .action_id,
             );
+            click!(self, Action::InboxPick(Some(crate::screens::InboxSel::Item(x))) if *x == id);
             click!(self, Action::Respond(i, o) if *i == id && *o == opt);
             self.answered += 1;
         }
@@ -395,6 +396,7 @@ impl Ui {
                         .expect("item sem acao")
                         .action_id;
                     let id = item.item_id;
+                    click!(self, Action::InboxPick(Some(crate::screens::InboxSel::Item(x))) if *x == id);
                     click!(self, Action::Respond(i, o) if *i == id && *o == opt);
                 }
                 None => {
@@ -452,6 +454,8 @@ fn uj1_novo_jogo_ate_o_inicio_do_clube() {
             .and_then(|i| i.actions.iter().find(|a| a.label_key == "decline"))
             .map(|a| a.action_id)
             .expect("proposta sem Recusar na Caixa");
+        // G13: na Caixa o item escolhido na lista abre o detalhe com as respostas
+        click!(ui, Action::InboxPick(Some(crate::screens::InboxSel::Item(x))) if *x == *id);
         click!(ui, Action::Respond(i, o) if *i == *id && *o == recusar);
     }
     if ui.g.screen != Screen::Offers {
@@ -658,6 +662,7 @@ fn uj4_convite_da_selecao_e_dupla_funcao() {
     let convite = pendente(&ui.g, InboxKind::ConviteSelecao).expect("convite");
     click!(ui, Action::Go(Screen::Inbox));
     let aceitar = OPCAO_ACEITAR.0;
+    click!(ui, Action::InboxPick(Some(crate::screens::InboxSel::Item(x))) if *x == convite);
     click!(ui, Action::Respond(i, o) if *i == convite && *o == aceitar);
     ui.ate(10, "contrato da seleção", |g| {
         g.career.as_ref().is_some_and(|c| c.my_nation().is_some())
@@ -1207,6 +1212,7 @@ fn responder_a_caixa_mantem_a_tela() {
     let mut ui = Ui::com_mercado(21, "Caixa");
     let (item, _) = ui.proposta_recebida();
     click!(ui, Action::Go(Screen::Inbox));
+    click!(ui, Action::InboxPick(Some(crate::screens::InboxSel::Item(x))) if *x == item);
     click!(ui, Action::Respond(i, 0) if *i == item);
     assert_eq!(ui.g.screen, Screen::Inbox);
     // nada urgente sobrou: era o caso que levava ao Início
@@ -1295,6 +1301,7 @@ fn aceitar_oferta_de_patrocinio_que_nao_e_a_melhor() {
     });
     let segunda = marcas[1];
     click!(ui, Action::Go(Screen::Inbox));
+
     click!(
         ui,
         Action::Clube(PedidoClube::ResponderPatrocinio {
@@ -1656,4 +1663,52 @@ fn inicio_segue_o_prototipo() {
             "a cota respondida sai da contagem"
         );
     }
+}
+
+/// G13 (telas 04, 04b e 73): a Caixa em mestre-detalhe. A aba "Pendentes"
+/// mostra a contagem de `pending_count`; a cota aberta tem os termos, a
+/// comparação e as ofertas; "Recusar" pede a confirmação 73, que manda a
+/// recusa da marca para a fila e deixa a tela na Caixa.
+#[test]
+fn caixa_mestre_detalhe_e_confirmacao_73() {
+    use crate::screens::{Confirmar, InboxSel};
+    use uaifoot_core::gestao::patrocinio::RespostaPatrocinio;
+    use uaifoot_core::{PedidoClube, UserCommand};
+    let mut ui = Ui::com_mercado(25, "Caixa2");
+    let marcas = ui.ofertas_master(3);
+    let ultima = marcas[2];
+    click!(ui, Action::Go(Screen::Inbox));
+    let n = ui.career().pending_count();
+    assert!(
+        ui.shows(&format!("Pendentes {n}")),
+        "aba sem a contagem única"
+    );
+    click!(ui, Action::InboxPick(Some(InboxSel::Cota(0))));
+    assert!(ui.shows("COMPARADO ÀS OUTRAS OFERTAS"), "sem a comparação");
+    assert!(ui.shows("MULTA"), "sem os termos");
+    click!(ui, Action::Confirmar(Some(Confirmar::RecusarPatrocinio { marca, .. })) if *marca == ultima);
+    assert!(
+        ui.texts().iter().any(|t| t.starts_with("Recusar a ")),
+        "sem a confirmação 73"
+    );
+    assert!(ui.shows("VOCÊ DEIXA DE GANHAR"));
+    click!(
+        ui,
+        Action::Clube(PedidoClube::ResponderPatrocinio {
+            resposta: RespostaPatrocinio::Recusar,
+            marca,
+            ..
+        }) if *marca == ultima
+    );
+    assert_eq!(ui.g.screen, Screen::Inbox);
+    assert!(ui.g.confirmar.is_none(), "a confirmação ficou aberta");
+    let fila = &ui.career().session.sim_state().world.comandos_do_usuario;
+    assert!(fila.iter().any(|c| matches!(
+        c,
+        UserCommand::Clube(PedidoClube::ResponderPatrocinio {
+            marca,
+            resposta: RespostaPatrocinio::Recusar,
+            ..
+        }) if *marca == ultima
+    )));
 }
