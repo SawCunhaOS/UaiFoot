@@ -230,6 +230,9 @@ const AREA_D: f32 = 15.0;
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Kind {
     Goal,
+    /// Gol contra (P3, FR-64): o rival cruza e o defensor desvia para o
+    /// proprio gol. `slot` e quem fez contra.
+    OwnGoal,
     Shot,
     Penalty,
     Corner,
@@ -461,6 +464,7 @@ impl Pitch {
         }
         let kind = match kind {
             "golMarcado" => Kind::Goal,
+            "golContraMarcado" => Kind::OwnGoal,
             "chuteDado" => Kind::Shot,
             "penaltiMarcado" => Kind::Penalty,
             "escanteioConquistado" => Kind::Corner,
@@ -474,7 +478,7 @@ impl Pitch {
         let assist = other
             .and_then(|id| self.slot_of(id))
             .filter(|a| a.0 == s.0 && *a != s);
-        if kind == Kind::Goal {
+        if matches!(kind, Kind::Goal | Kind::OwnGoal) {
             // o gol vem logo: o chute do mesmo autor vira ele, o resto cai
             self.pending
                 .retain(|a| a.kind == Kind::Penalty && a.slot == s);
@@ -638,6 +642,20 @@ impl Pitch {
                 };
                 self.last_shot_y = Some(goal.y);
                 self.shot = Some((goal, 0.35));
+            }
+            Kind::OwnGoal => {
+                // o cruzamento do rival da linha de fundo, o desvio do
+                // defensor na pequena area e a bola no gol dele
+                let rival = 1 - side;
+                let spot = Vec2::new(depth(side, 7.0), 44.0 + self.roll(12) as f32);
+                if let Some(a) = self.nearest(rival, spot, |r| r != Role::Gk) {
+                    let flank = if spot.y < 50.0 { 14.0 } else { 86.0 };
+                    self.plan.push_back((a, Vec2::new(depth(rival, 88.0), flank)));
+                }
+                self.plan.push_back((s, spot));
+                self.step = 0.3;
+                let net = Vec2::new(depth(side, -1.0), 47.0 + self.roll(6) as f32);
+                self.shot = Some((net, 0.35));
             }
             Kind::Penalty => {
                 let mark = Vec2::new(depth(side, 89.0), 50.0);
@@ -1140,6 +1158,17 @@ mod tests {
         assert_eq!(p.spot.y, 99.0);
     }
 
+    /// P3 (FR-64): no gol contra a bola entra no gol de quem fez contra,
+    /// depois do cruzamento do rival.
+    #[test]
+    fn gol_contra_entra_no_proprio_gol() {
+        let mut p = pitch();
+        // 103 e do mandante (lado 0), que defende o gol de x = 0
+        p.on_event("golContraMarcado", Some(103), None, false);
+        run(&mut p, 2.5);
+        assert!(p.ball.x < 1.0, "bola em {:?}", p.ball);
+    }
+
     #[test]
     fn saida_no_meio_depois_do_gol() {
         let mut p = pitch();
@@ -1549,8 +1578,9 @@ mod tests {
     /// campo de referencia nem nos campos menores do compacto e do celular.
     #[test]
     fn discos_do_mesmo_time_nunca_se_tocam_em_movimento() {
-        const KINDS: [&str; 9] = [
+        const KINDS: [&str; 10] = [
             "golMarcado",
+            "golContraMarcado",
             "chuteDado",
             "escanteioConquistado",
             "faltaCometida",
