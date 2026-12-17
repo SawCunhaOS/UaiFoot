@@ -105,7 +105,7 @@ fn a_junior_is_promoted_before_the_next_day() -> TestResult {
 #[test]
 fn a_friendly_is_scheduled_played_off_the_table_and_cancellable() -> TestResult {
     let mut s = jogo()?;
-    let v = amistosos_view(&s.sim_state().world).ok_or("sem clube")?;
+    let v = amistosos_view(s.sim_state()).ok_or("sem clube")?;
     let data = *v.datas_livres.get(5).ok_or("sem data")?;
     let adversario = v
         .adversarios
@@ -140,7 +140,7 @@ fn a_friendly_is_scheduled_played_off_the_table_and_cancellable() -> TestResult 
         ))
     ));
     s.advance()?;
-    let v = amistosos_view(&s.sim_state().world).ok_or("sem clube")?;
+    let v = amistosos_view(s.sim_state()).ok_or("sem clube")?;
     let m = v
         .marcados
         .iter()
@@ -160,7 +160,7 @@ fn a_friendly_is_scheduled_played_off_the_table_and_cancellable() -> TestResult 
             ..
         })
     ));
-    let v = amistosos_view(w).ok_or("sem clube")?;
+    let v = amistosos_view(s.sim_state()).ok_or("sem clube")?;
     assert!(v.marcados.iter().all(|x| x.data != data));
     assert!(v.datas_livres.contains(&data));
     Ok(())
@@ -439,7 +439,7 @@ fn my_club_prices_works_and_sponsors_end_to_end() -> TestResult {
 #[test]
 fn fr60_a_friendly_knockout_tournament_runs_to_a_champion() -> TestResult {
     let mut s = jogo()?;
-    let w = &s.sim_state().world;
+    let w = s.sim_state();
     // pontos corridos com 3 e mata-mata com 4; mata-mata com 3 nao existe
     assert!(proposta_torneio(w, 3, false).is_some());
     assert!(proposta_torneio(w, 3, true).is_none());
@@ -523,5 +523,70 @@ fn fr60_an_ai_club_invites_the_user_to_its_preseason_tournament() -> TestResult 
         }))
         .is_err()
     );
+    Ok(())
+}
+
+/// Item 28 de 16/12/2026: o amistoso marcado aparece na fila e, depois do
+/// dia, no Calendario e no Inicio.
+#[test]
+fn the_friendly_shows_up_in_the_calendar_and_the_hub() -> TestResult {
+    let mut s = jogo()?;
+    let v = amistosos_view(s.sim_state()).ok_or("sem clube")?;
+    // o primeiro dia livre: o Inicio mostra o jogo mais proximo
+    let data = *v.datas_livres.first().ok_or("sem data")?;
+    let (adversario, nome, _) = v
+        .adversarios
+        .iter()
+        .find(|a| !uaifoot_core::gestao::amistosos::ocupado(&s.sim_state().world, a.0, data))
+        .cloned()
+        .ok_or("sem adversário")?;
+    s.send(UserCommand::Clube(PedidoClube::MarcarAmistoso {
+        clube: v.clube,
+        adversario,
+        data,
+        em_casa: true,
+    }))?;
+    let v = amistosos_view(s.sim_state()).ok_or("sem clube")?;
+    assert_eq!(v.na_fila, vec![(data, true, nome.clone())]);
+    s.advance()?;
+    let req = crate::CalendarRequest {
+        year: Some(data.year()),
+        month: Some(data.month()),
+        ..Default::default()
+    };
+    let cal = crate::calendar_view(Some(s.sim_state()), req)?;
+    let dia = format!("{:04}-{:02}-{:02}", data.year(), data.month(), data.day());
+    let jogo = cal
+        .days
+        .iter()
+        .filter(|d| d.date == dia)
+        .flat_map(|d| &d.events)
+        .find_map(|e| e.matchup.as_ref().filter(|_| e.competition.is_none()))
+        .ok_or("amistoso fora do calendário")?;
+    assert_eq!(jogo.away.name, nome);
+    let home = crate::views::home::home_view(Some(s.sim_state()));
+    let proximo = home.next_match.ok_or("sem próximo jogo")?;
+    assert_eq!(proximo.opponent.name, nome);
+    assert!(proximo.home);
+    Ok(())
+}
+
+/// Item 28: duas marcações seguidas oferecem adversários diferentes.
+#[test]
+fn consecutive_friendlies_offer_a_different_opponent() -> TestResult {
+    let mut s = jogo()?;
+    let v = amistosos_view(s.sim_state()).ok_or("sem clube")?;
+    let primeiro = v.adversarios.first().ok_or("sem adversário")?.0;
+    let data = *v.datas_livres.get(5).ok_or("sem data")?;
+    s.send(UserCommand::Clube(PedidoClube::MarcarAmistoso {
+        clube: v.clube,
+        adversario: primeiro,
+        data,
+        em_casa: true,
+    }))?;
+    let v = amistosos_view(s.sim_state()).ok_or("sem clube")?;
+    let segundo = v.adversarios.first().ok_or("sem adversário")?.0;
+    assert_ne!(primeiro, segundo);
+    assert!(v.adversarios.iter().all(|a| a.0 != primeiro));
     Ok(())
 }

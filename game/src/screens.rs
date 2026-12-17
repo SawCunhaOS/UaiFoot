@@ -3660,7 +3660,12 @@ fn next_match_card(p: P, c: &Career, f: &Fonts) {
                 body(
                     p,
                     f,
-                    format!("{}{round}", m.competition.clone().unwrap_or_default()),
+                    format!(
+                        "{}{round}",
+                        m.competition
+                            .clone()
+                            .unwrap_or_else(|| tr!("Amistoso").into())
+                    ),
                 );
                 label(p, f, m.stadium.clone().unwrap_or_default());
             });
@@ -4286,8 +4291,11 @@ fn commitment(
             }
             None => txt(p, &f.bold, 14.0, color, t),
         }
-        if let Some(comp) = &e.competition {
-            browse::comp_link(p, c, f, comp);
+        match &e.competition {
+            Some(comp) => browse::comp_link(p, c, f, comp),
+            // item 28: jogo sem competicao e amistoso
+            None if e.matchup.is_some() => label(p, f, tr!("Amistoso")),
+            None => {}
         }
     });
 }

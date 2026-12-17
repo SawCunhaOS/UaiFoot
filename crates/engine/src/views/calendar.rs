@@ -383,15 +383,19 @@ fn jogos_do_ano(
     let mut marcados = BTreeSet::new();
     let mut jogos = Vec::new();
     for (id, f) in world.partidas.iter() {
-        let Some(fase) = f.fase.filter(|_| no_recorte(f.data)) else {
+        if !no_recorte(f.data) {
             continue;
-        };
-        marcados.insert((fase, f.data));
+        }
+        // item 28 de 16/12/2026: o amistoso (sem fase) tambem e jogo da agenda;
+        // antes ficava de fora do Calendario
+        if let Some(fase) = f.fase {
+            marcados.insert((fase, f.data));
+        }
         if clube.is_some_and(|c| c != f.mandante && c != f.visitante) {
             continue;
         }
         let mut item = compromisso(CommitmentKind::Match, format_date(f.data));
-        item.competition = nome(fase);
+        item.competition = f.fase.and_then(nome);
         item.matchup = Some(CalendarMatchDto {
             match_id: id.0,
             home: club_dto(state, f.mandante),
