@@ -129,15 +129,15 @@ Já funciona: a UI muda de escala e de arranjo no momento em que a janela muda, 
 
 | Pri | Item |
 |---|---|
-| P1 | ~~Teste do FR-50 nas telas que faltam: propostas, pós-jogo~~ (feito na FU3, `fr50_propostas_ao_vivo_e_pos_jogo_cabem`, com o ao vivo) e fim de temporada (falta: tela da FU2). As 13 telas da barra lateral (Início, Caixa, Calendário, Elenco, Tática, Partidas, Clubes, Competições, Técnicos, Seleção, Carreira, Configurações, Saves) foram conferidas em 1000×620 e 1900×1000 com `r:LxA` em 15/12/2026; o espaçamento da barra lateral foi reduzido para "Salvar e sair" caber. |
+| P1 | ~~Teste do FR-50 nas telas que faltam: propostas, pós-jogo~~ (feito na FU3, com o ao vivo) ~~e fim de temporada~~ (14B: `fr50_propostas_ao_vivo_pos_jogo_e_fim_de_temporada_cabem`). As 13 telas da barra lateral (Início, Caixa, Calendário, Elenco, Tática, Partidas, Clubes, Competições, Técnicos, Seleção, Carreira, Configurações, Saves) foram conferidas em 1000×620 e 1900×1000 com `r:LxA` em 15/12/2026; o espaçamento da barra lateral foi reduzido para "Salvar e sair" caber. |
 | P1 | Celular (360×640): ~~a tela ao vivo não cabe (botões de postura sobre o campo, placar cortado)~~ (FU3: postura rola de lado, velocidades no "⋯", varrida pelo teste do FR-50); conferir a substituição com campo e a Contratações nesse arranjo. |
 | P2 | Celular: ~~ordenar tabelas (o título da coluna some nos cartões) e a dica "Clique no título..." aparece~~ (FU3: faixa "Ordenar", tela 216b); o "▶" não tem fonte no wasm. |
 | P2 | Troca de monitor com escala diferente: o código usa largura lógica e deve se adaptar, mas não foi testado com dois monitores reais. |
-| P2 | Ao vivo compacto: acesso à classificação ao vivo, e narração sem a última linha cortada pela borda do cartão. |
+| P2 | ~~Ao vivo compacto: acesso à classificação ao vivo, e narração sem a última linha cortada pela borda do cartão.~~ (14B: aba Classificação com o clube do usuário e "Tabela completa" num modal; a narração esconde a linha que a borda cortaria) |
 
 ### Acessibilidade (NFR-5)
 
-- Com um diálogo aberto, o foco do teclado ainda passa pelos botões de trás e não rola a lista até o item.
+- ~~Com um diálogo aberto, o foco do teclado ainda passa pelos botões de trás e não rola a lista até o item.~~ (14B: só a camada modal de cima recebe o foco e os atalhos; o Tab rola a área até o item)
 
 ### Testes de jornada no `game/` (auditoria)
 
@@ -702,7 +702,7 @@ Ficou de fora: o escudo real no cartão do save da tela inicial (os PNGs do pack
 - no "Sobre", as zonas que não são acesso nem rebaixamento aparecem como "Classificação" com o rótulo da zona (ex.: "1º a 4º · Semifinal");
 - na aba Estaduais, campeão e vice vêm só de edições encerradas (antes da 1ª, "—"); "Clubes" soma os participantes das divisões;
 - na web, importar tática abre o seletor de arquivos e aplica a tática escolhida (não há lista das já importadas); exportar baixa o arquivo e ainda grava no IndexedDB;
-- ainda falta: acesso à classificação no ao vivo compacto e a narração com a última linha cortada (P2 do FR-50).
+- ~~ainda falta: acesso à classificação no ao vivo compacto e a narração com a última linha cortada (P2 do FR-50)~~ (14B).
 
 **Achados do usuário (17/12/2026), para a mesma frente:**
 1. **Gol contra no ao vivo fala um time e mostra outro:** a narração (`screens/partida.rs`, `"golContraMarcado"`) diz o clube do jogador que fez contra, e o placar/encenação credita o adversário (ou o contrário). O texto deve dizer quem marcou e a favor de quem o gol conta, coerente com o placar e o campo 2D; conferir também a linha "gol contra" da súmula (`partida.rs:807`). Teste de jornada com um gol contra.
@@ -744,14 +744,14 @@ Ficou de fora: o escudo real no cartão do save da tela inicial (os PNGs do pack
 - desvios da UM: G11 com salário e anos (`PedidoMercado::ProporComTermos`), a tabela de dois lados da 72, o `screens.py` com a 21b/221b, o texto do Comparar;
 - desvios da UP: Prêmios com seletor e busca (desenho `Docs/prototipo-telas/fu2-premios-seletor.png`, `fu2-desenhos.figcraft`), camisa do pré-jogo no motor (`LiveCommandDto::Camisa`), V/E/D na demissão (`DismissalView`), cartão Metas na 29, escudo real no cartão do save (PNG `<slot>.escudo.png` ao lado do `.meta`, sem mexer no `FORMAT_VERSION`).
 - Capturas: 29, Prêmios com o seletor, 41 (G11), 71d, 72, 77, 79, 84, 85 e o escudo do título nos três tamanhos; a 70 só em 1900 (no compacto o Renovar sai da linha). As 48, 70b, 70c, 71b, 72b, 85b e a demissão ficam cobertas pelas jornadas (`jornadas_fu2.rs`), sem captura: o roteiro do `playtest.rs` não chega nelas sem preparar o mundo (lesão no titular, veterano, caixa para obra). Passos novos no roteiro: `A:<salvar|sair|falha|estraga>`, `V:<Variante>` e `X:<n>`.
-- Ficou de fora: a tela 83 (atalhos remapeáveis), que pede preferências novas no dispositivo e mexe nas linhas do ao vivo (frente FU3).
+- Ficou de fora: ~~a tela 83 (atalhos remapeáveis)~~ (feita na 14B).
 - Desvios para aprovar:
   - 71b mostra a meta em vez da mudança de reputação;
   - 77: os campos extras ficam em "Mais da ficha" e os passos são Mundo/Técnico/Opções/Resumo (sem o passo Clube);
   - 79: o nome do save não se edita no Resumo; "Pesa uns X MiB" no lugar do tempo de geração;
   - 84 sem "Salvar em outro lugar…"; 85b com 3 etapas, sem "Conferindo o pack";
   - a regra dos dois cliques segue contando a abertura do modal (o Enter confirma);
-  - os termos do G11 se perdem numa contraproposta do clube;
+  - ~~os termos do G11 se perdem numa contraproposta do clube~~ (14B);
   - o V/E/D da demissão só conta as partidas que o mundo ainda guarda;
   - o PNG do escudo vai como está no pack (sem reduzir);
   - Metas da 29: a meta da diretoria (liga) e as de patrocínio batidas; as metas de copa não ficam guardadas depois da virada;
@@ -764,6 +764,13 @@ Ficou de fora: o escudo real no cartão do save da tela inicial (os PNGs do pack
 - **A (achados de tela):** itens 1 a 6 dos "Achados do usuário (17/12/2026)" acima.
 - **B (sobras de tela):** tela 83 (atalhos remapeáveis); classificação no ao vivo compacto e a última linha da narração cortada (P2 do FR-50); fim de temporada no teste de encaixe do FR-50; foco do teclado com diálogo aberto (seção 1); os termos do G11 mantidos numa contraproposta do clube.
 - **C (fase 6):** abaixo.
+- **Frente 14B feita (17/12/2026)**, capturas em `Docs/capturas-14b-2026-12-17/` (passos novos no roteiro: `I:<semente>` ao 1º jogo de liga, `aba:<n>`, `tabela`, `G:atalhos`, `atalho:<id>`, `tecla:<K>`); jornadas em `game/src/jornadas_14b.rs`:
+  - tela 83: Configurações › Atalhos do teclado (`game/src/atalhos.rs`, `screens/atalhos.rs`): telas, +1 dia, Salvar, Buscar (Ctrl+letra), postura (5 teclas), velocidade (3) e Substituir; Espaço, Esc e Tab fixos; conflito com "Trocar os dois"/"Cancelar"; "Restaurar padrões"; `atalhos.txt` no aparelho; o `?` mostra as teclas atuais;
+  - ao vivo compacto e celular: aba Classificação com o clube do usuário entre o de cima e o de baixo e "Tabela completa" num modal (no mata-mata, "sem classificação"); a narração só mostra lances inteiros (`LinhasInteiras`);
+  - fim de temporada no teste de encaixe do FR-50, nos 4 tamanhos;
+  - foco: só a camada modal de maior `GlobalZIndex` recebe foco e atalhos; abrir ou fechar um diálogo solta o foco; o Tab rola a área até o item;
+  - G11: a contraproposta do clube a uma proposta com termos vira `Etapa::ContrapropostaClubeComTermos` (variante no fim, sem subir o `FORMAT_VERSION`, como a `ClubeComTermos` da FU2); aceita, os termos vão direto ao atleta.
+  - Desvios para aprovar: a aba Classificação com "Tabela completa" e o modal não têm desenho no protótipo (o modal reusa a tabela ao vivo da tela 26; no celular vira folha de baixo); na tela 83 não há o rodapé "mostrando 9 de 16 telas" (a lista inteira rola com a tela) e são 18 telas, como no menu; "C" (comparar na ficha), "F" e "S" do ao vivo e Ctrl+Q seguem fixos (F, S e Q não podem ser tomados); o Esc com um conflito aberto volta às Configurações (pelo rastro) em vez de cancelar.
 - **D (fase 7):** abaixo, depois de A, B e C.
 - **Desvios das frentes UA, UP, UM, FU2 e FU3 ainda abertos:** aceitos como estão (decisão de 17/12/2026), menos os termos do G11 na contraproposta, que vão na B.
 
