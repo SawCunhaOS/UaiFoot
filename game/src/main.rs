@@ -592,8 +592,13 @@ pub struct Advancing {
 }
 
 const ADV_DAYS: usize = 30;
-/// Quanto o toast de sucesso fica na tela (prancha 40: 5 s).
-const TOAST_SECS: f32 = 5.0;
+/// Quanto o toast de sucesso fica na tela: 2 s (pedido de 16/12; a prancha
+/// 40 dizia 5 s). Fica enquanto o mouse estiver em cima.
+pub const TOAST_SECS: f32 = 2.0;
+/// O aviso que o jogador precisa ler para agir (a pasta do arquivo
+/// exportado, onde por os arquivos para importar): 6 s. O erro nao tem prazo:
+/// fica ate a proxima acao ou o clique nele ([`Game::fail`]).
+const TOAST_INFO_SECS: f32 = 6.0;
 
 #[derive(Resource)]
 pub struct Game {
@@ -810,9 +815,9 @@ impl Game {
                 );
                 #[cfg(target_arch = "wasm32")]
                 let msg = tr!("Nada para importar.").to_owned();
-                self.toast = Some((msg, 6.0));
+                self.toast = Some((msg, TOAST_INFO_SECS));
             }
-            (_, true) => self.toast = Some((trf!("Importado(s): {}", ok.join(", ")), 4.0)),
+            (_, true) => self.toast = Some((trf!("Importado(s): {}", ok.join(", ")), TOAST_SECS)),
             _ => self.fail(trf!(
                 "Importado(s): {}. Recusado(s): {}",
                 if ok.is_empty() {
@@ -841,7 +846,6 @@ impl Game {
     /// Aviso curto de que a acao deu certo.
     fn ok(&mut self, msg: impl Into<String>) {
         self.toast_action = None;
-        // prancha 40: o toast some em 5 s (ou fica enquanto o mouse estiver em cima)
         self.toast = Some((msg.into(), TOAST_SECS));
         self.dirty = true;
     }
@@ -1454,7 +1458,7 @@ impl Game {
                 self.has_save = career::has_save();
             }
             Action::ExportSave(slot) => match career::export_save(&slot) {
-                Ok(msg) => self.toast = Some((msg, 6.0)),
+                Ok(msg) => self.toast = Some((msg, TOAST_INFO_SECS)),
                 Err(e) => self.fail(e),
             },
             #[cfg(not(target_arch = "wasm32"))]
@@ -2989,5 +2993,23 @@ mod cliques {
             }
         }
         assert_eq!(app.world().resource::<Cliques>().0, esperado);
+    }
+}
+
+#[cfg(test)]
+mod avisos {
+    use super::*;
+
+    /// Pedido de 16/12: o toast de sucesso dura 2 s; o erro fica ate a
+    /// proxima acao.
+    #[test]
+    fn sucesso_dura_2_s_e_erro_fica_ate_a_proxima_acao() {
+        let mut g = Game::new();
+        g.ok("feito");
+        assert_eq!(g.toast.as_ref().map(|t| t.1), Some(2.0));
+        g.fail("deu errado".into());
+        assert!(g.toast.as_ref().is_some_and(|t| t.1.is_infinite()));
+        g.handle(Action::Help);
+        assert!(g.toast.is_none(), "o erro sai na proxima acao");
     }
 }
