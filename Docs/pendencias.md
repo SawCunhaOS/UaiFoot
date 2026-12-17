@@ -380,7 +380,7 @@ As frentes S, V e U já entraram (`80cac56`, `f5d38a0`, `3ddcef0`). Falta a T. O
 **Pronto quando:**
 
 - `uaifoot bench --pack brasfoot-bra.uaipack --check-budgets` (padrão de 75% das threads; 18 nesta máquina) passa **em 3 rodadas seguidas** (dia cheio ≤ 100 ms, temporada ≤ 30 s, RSS ≤ 1 GiB);
-- `uaifoot bench --pack brasfoot-bra.uaipack --wasm --check-budgets` continua passando (500 ms, 120 s, 512 MiB);
+- `uaifoot bench --pack brasfoot-bra.uaipack --wasm --check-budgets` continua passando (500 ms, 120 s, 512 MiB; o teto de RAM passou a 2 GiB em 17/12/2026);
 - os dourados de determinismo e os golden saves estão iguais aos de antes da frente, e o `gates.sh` está verde;
 - a tabela de números do topo desta subseção é refeita com o resultado e copiada para a revisão de desempenho.
 
@@ -725,7 +725,7 @@ Feita em 16/12/2026. Relatórios: `Docs/revisao-ui-ux-2026-12-16.md`, `Docs/revi
 2. **Teto da escala:** testar 1,10 e 1,15 com screenshots em 1900×1000, 2560×1080 e 1000×620, e definir pelo que mostrar mais conteúdo sem perder a leitura. **Escolhido: 1,10** (frente T, 16/12/2026; `MAX_SCALE` em `game/src/main.rs`). Em 1900×1000 o Elenco mostra 15 linhas com 1,10 contra 14 com 1,15, e o corpo de 14 px fica com ~15 px, ainda confortável; em 2560×1080 a diferença é a mesma (a altura limita); em 1000×620 os dois dão 0,917 (o piso). Capturas `teto110-*` e `teto115-*` em `Docs/capturas-t-2026-12-16/`.
 3. **Avanço de dias:** o modal de avanço **só fecha quando o usuário confirma** e mostra o resumo de tudo o que aconteceu nos dias pulados (resultados, eventos do clube, mercado, lesões). O resumo do "+1 dia" fica num **cartão fixo no Início**, sem toast.
 
-**Princípio de memória (16/12/2026):** o jogo precisa economizar RAM. Carregar só o que vai ser usado, na hora em que vai ser usado, e soltar o que saiu de uso. Vale para o pack, para as imagens, para as views e para os saves, no desktop e principalmente na web. Tetos (16/12/2026): **web, 512 MB; PC, mínimo de 2 GB e máximo de 8 GB**.
+**Princípio de memória (16/12/2026):** o jogo precisa economizar RAM. Carregar só o que vai ser usado, na hora em que vai ser usado, e soltar o que saiu de uso. Vale para o pack, para as imagens, para as views e para os saves, no desktop e principalmente na web. Tetos: **web, 2 GB (subido de 512 MB em 17/12/2026, para caber o pack full do Brasfoot); PC, mínimo de 2 GB e máximo de 8 GB** (16/12/2026).
 
 > As fases 0, 0b e 0c, os itens de desempenho da fase 2 e as sobras dos relatórios Rust foram para a **nona rodada** (seção 4.2). A fase 0d vai junto com o Épico 9.
 

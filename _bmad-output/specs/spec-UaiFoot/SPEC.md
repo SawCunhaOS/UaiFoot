@@ -175,7 +175,7 @@ sources:
 - Até o 0.5, as vagas continentais só afetam calendário e reputação (CAP-9).
 - Favorito = força média do XI titular ≥ 10 pontos acima, em campo neutro (CAP-11).
 - Clubes estrangeiros das continentais são gerados, sem simular as ligas deles (CAP-33).
-- Metas no navegador: temporada ≤ 2 min, dia cheio ≤ 500 ms, single-thread; Worker ≤ 512 MB.
+- Metas no navegador: temporada ≤ 2 min, dia cheio ≤ 500 ms, single-thread; Worker ≤ 2 GB (era 512 MB; decisão de 17/12/2026).
 - Save de 30 temporadas ≤ 50 MB.
 - Web hospedada como site estático (GitHub Pages, cada release em `/vX.Y.Z/`).
 - Versões 0.x são pré-releases públicos no GitHub; o formato de save só fica estável no 1.0.0.

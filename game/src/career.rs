@@ -679,7 +679,7 @@ pub fn read_pack(name: &str) -> Res<Vec<u8>> {
 
 /// Le e valida um pack de [`installed_packs`] por streaming, sem o arquivo
 /// inteiro na memoria (o `brasfoot-full-assets` tem 370 MB; o PC pode ter
-/// 2 GB e a web tem teto de 512 MB). O pack volta sem os PNGs, que o jogo le
+/// 2 GB e a web tem teto de 2 GB). O pack volta sem os PNGs, que o jogo le
 /// sob demanda ([`PackPngs`]).
 pub fn open_pack(name: &str) -> Res<uaifoot_engine::Pack> {
     let pack = if name.is_empty() {

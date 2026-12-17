@@ -48,7 +48,7 @@ pub fn validate_pack(bytes: &[u8]) -> Result<PackSummary, EngineError> {
 }
 
 /// Le e valida um `.uaipack` de `r` uma entrada por vez, sem o arquivo
-/// inteiro na memoria (RAM: 2 GB no PC, 512 MB na web). O pack volta sem os
+/// inteiro na memoria (RAM: 2 GB no PC, 2 GB na web). O pack volta sem os
 /// PNGs: o jogo os le sob demanda pelo indice (`index_pack`).
 pub fn abrir_pack(r: impl std::io::Read) -> Result<Pack, EngineError> {
     Ok(uaifoot_pack::load_reader(r)?)

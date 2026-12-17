@@ -80,7 +80,7 @@ pub fn read(bytes: &[u8], limit: u64) -> Result<Files, PackError> {
 
 /// Le o tar de `r` uma entrada por vez e entrega cada `(caminho, conteudo)` a
 /// `entrada`, em ordem: so a entrada da vez fica na memoria, entao validar ou
-/// instalar um pack de 370 MB nao pede 370 MB de RAM (teto de 512 MB na web).
+/// instalar um pack de 370 MB nao pede 370 MB de RAM (teto de 2 GB na web).
 /// Recusa o mesmo que o [`read`]: arquivo truncado, cabecalho invalido,
 /// entradas fora de ordem, conteudo acima de `limit` e lixo depois do fim.
 /// O conteudo cresce com o que chega, nunca pelo tamanho declarado.

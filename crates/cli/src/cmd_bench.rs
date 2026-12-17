@@ -34,7 +34,8 @@ const WASM: BenchBudgets = BenchBudgets {
     season_ms: 120_000,
     new_game_ms: 3_000,
     load_ms: 2_000,
-    max_rss_mib: 512,
+    // teto da web subido de 512 MiB para 2 GiB em 17/12/2026 (pack full do Brasfoot)
+    max_rss_mib: 2048,
 };
 
 /// Um dia so conta como "cheio" com partidas perto das ~200 do calendario
@@ -263,11 +264,11 @@ mod tests {
         let m = Measured {
             full_day_ms: 300,
             season_ms: 100_000,
-            rss_mib: Some(600),
+            rss_mib: Some(2049),
             ..ok()
         };
-        assert_eq!(violations(&m, &DESKTOP).len(), 2); // dia cheio e temporada
-        assert_eq!(violations(&m, &WASM), ["max_rss_mib 600 > 512"]);
+        assert_eq!(violations(&m, &DESKTOP).len(), 3); // dia cheio, temporada e RAM
+        assert_eq!(violations(&m, &WASM), ["max_rss_mib 2049 > 2048"]);
     }
 
     #[test]

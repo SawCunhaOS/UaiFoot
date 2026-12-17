@@ -24,7 +24,7 @@ A **v1.1.0** desbloqueia o potencial completo dessas bases multi-país e incorpo
 | Métrica | Meta v1.1.0 |
 |---|---|
 | Ligas ativas simultâneas (desktop 8 threads) | Até 8 países ativos com dia cheio ≤ 150 ms e temporada ≤ 45 s |
-| Ligas ativas simultâneas (web single-thread) | Até 4 países ativos com dia cheio ≤ 600 ms e Worker ≤ 512 MB |
+| Ligas ativas simultâneas (web single-thread) | Até 4 países ativos com dia cheio ≤ 600 ms e Worker ≤ 2 GB (era 512 MB; decisão de 17/12/2026) |
 | Tamanho do save (30 temporadas, 4 países) | ≤ 65 MB após compactação anual |
 | Determinismo | Hash bit a bit idêntico em 1×N threads, Linux, Windows e WebAssembly |
 | Retrocompatibilidade de save | 100% dos saves dourados `1.0.0` migram sem erro com backup automático |

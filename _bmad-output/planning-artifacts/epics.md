@@ -106,7 +106,7 @@ Este documento traz a quebra completa do UaiFoot em épicos e histórias. Ele de
 
 ### NonFunctional Requirements
 
-- NFR-1 Desempenho: no desktop com 8 threads, dia cheio (~200 partidas) ≤ 100 ms, temporada sem UI ≤ 30 s, novo jogo ≤ 3 s, carregar save ≤ 2 s e memória ≤ 1 GB. No navegador (single-thread): temporada ≤ 2 min, dia cheio ≤ 500 ms e Worker ≤ 512 MB. A UI nunca espera a simulação.
+- NFR-1 Desempenho: no desktop com 8 threads, dia cheio (~200 partidas) ≤ 100 ms, temporada sem UI ≤ 30 s, novo jogo ≤ 3 s, carregar save ≤ 2 s e memória ≤ 1 GB. No navegador (single-thread): temporada ≤ 2 min, dia cheio ≤ 500 ms e Worker ≤ 2 GB (era 512 MB; decisão de 17/12/2026). A UI nunca espera a simulação.
 - NFR-2 Determinismo: mesma seed + mesmos comandos ⇒ mesmo hash de save com 1 ou N threads e entre Windows, Linux e navegador. Salvar-carregar-continuar, simular direto, assistir e pular dão o mesmo hash. Vence qualquer otimização.
 - NFR-3 Offline: nenhum conteúdo remoto em tempo de jogo (fontes, ícones, escudos e pack locais). Sem conta, sem servidor e sem telemetria. Funciona sem internet depois de carregado/instalado (Service Worker na web).
 - NFR-4 Tamanho do save: histórico completo só das 2 últimas temporadas, o resto vira resumo. Save de 30 temporadas ≤ 50 MB.
