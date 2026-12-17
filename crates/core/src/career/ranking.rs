@@ -314,19 +314,27 @@ fn ordenar(mut linhas: Vec<(CoachId, i64, u16, i64)>) -> Vec<CoachRankingEntry> 
         .collect()
 }
 
+/// Item 13 da 4.3 (17/12/2026): a reputacao-alvo (pontos-base) de quem esta
+/// na `posicao` entre os `pontuados` (os de pontuacao positiva, que abrem o
+/// ranking): o 1o mira `10_000` e o ultimo `0`, em linha reta. Antes o alvo era
+/// a pontuacao absoluta sobre `pontos_para_reputacao_maxima`, pequena no
+/// comeco do save (a temporada pela metade), e o 1o do ranking ficava com
+/// reputacao 0,3.
+fn alvo_pela_posicao(posicao: u32, pontuados: u32) -> i64 {
+    if pontuados <= 1 {
+        return 10_000;
+    }
+    let abaixo = i64::from(pontuados.saturating_sub(posicao.max(1)));
+    abaixo * 10_000 / i64::from(pontuados - 1)
+}
+
 /// Reputacao e salario de mercado novos em deltas: a reputacao caminha ate o
-/// alvo da pontuacao em passos limitados (sem pontuacao, fica) e o salario
+/// `alvo` em passos limitados (sem alvo, sem pontuacao, fica) e o salario
 /// segue a reputacao.
-fn deltas(coach: &Coach, score: i64, w: &CoachRankingWeights) -> (i32, i64) {
+fn deltas(coach: &Coach, alvo: Option<i64>, w: &CoachRankingWeights) -> (i32, i64) {
     let rep = i64::from(coach.reputacao);
     let passo = i64::from(w.passo_reputacao_max);
-    let dr = if score > 0 {
-        let alvo =
-            (score.saturating_mul(10_000) / w.pontos_para_reputacao_maxima.max(1)).clamp(0, 10_000);
-        (alvo - rep).clamp(-passo, passo)
-    } else {
-        0
-    };
+    let dr = alvo.map_or(0, |a| (a.clamp(0, 10_000) - rep).clamp(-passo, passo));
     let salario = (rep + dr).saturating_mul(w.salario_por_reputacao);
     // o passo cabe em i32
     (dr as i32, salario.saturating_sub(coach.salario_mercado.0))
@@ -375,7 +383,11 @@ pub fn recompute_monthly_coach_ranking(world: &World) -> Vec<Command> {
     };
     let w = &carreira.ranking_tecnicos;
     let mut comandos = Vec::new();
-    for (e, vitorias) in ranking_tecnicos(world, w) {
+    let ranking = ranking_tecnicos(world, w);
+    // os de pontuacao positiva abrem o ranking (ordem por pontos)
+    let pontuados = ranking.iter().filter(|(e, _)| e.score > 0).count();
+    let pontuados = u32::try_from(pontuados).unwrap_or(u32::MAX);
+    for (e, vitorias) in ranking {
         let Ok(coach) = world.tecnicos.get(e.coach_id) else {
             continue;
         };
@@ -386,7 +398,8 @@ pub fn recompute_monthly_coach_ranking(world: &World) -> Vec<Command> {
             pontos: e.score,
             posicao: e.position,
         });
-        let (dr, ds) = deltas(coach, e.score, w);
+        let alvo = (e.score > 0).then(|| alvo_pela_posicao(e.position, pontuados));
+        let (dr, ds) = deltas(coach, alvo, w);
         if dr != 0 {
             comandos.push(Command::DeltaReputacaoTecnico {
                 coach: e.coach_id,

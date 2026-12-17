@@ -326,8 +326,9 @@ pub struct CoachRankingWeights {
     pub peso_copa_nacional_pct: i32,
     /// Continentais, em %.
     pub peso_continental_pct: i32,
-    /// Pontos que valem `10_000` de reputacao-alvo: a reputacao caminha ate
-    /// `pontuacao * 10_000 / pontos_para_reputacao_maxima`.
+    /// Obsoleto desde o item 13 da 4.3 (17/12/2026): a reputacao-alvo sai da
+    /// posicao no ranking, nao da pontuacao absoluta. Fica para os packs que
+    /// ainda o trazem.
     pub pontos_para_reputacao_maxima: i64,
     /// Maximo que a reputacao se move por mes (pontos-base).
     pub passo_reputacao_max: u16,
