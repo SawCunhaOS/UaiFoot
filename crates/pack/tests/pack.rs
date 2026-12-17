@@ -2954,3 +2954,39 @@ fn pack_que_comeca_depois_do_inicio_de_uma_competicao_e_recusado() -> TestResult
     );
     Ok(())
 }
+
+/// Frente SC: os clubes gerados para as vagas sorteadas das continentais sao
+/// so de paises sem clube de liga no pack; o `data/sample` ganhava a
+/// `liga-ext-conmebol-brasil`, de clubes "estrangeiros" do Brasil.
+#[test]
+fn clubes_gerados_nao_sao_de_pais_com_clube_de_liga() -> TestResult {
+    let (bytes, _) = build(&pack_dir("sample")?)?;
+    let options = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 0,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    let world = instantiate_sim_state(&bytes, 0, options)?.world;
+    let de_liga: BTreeSet<_> = world
+        .clubes
+        .iter()
+        .filter(|(id, c)| !world.clubes_estrangeiros.contains(id) && c.selecao.is_none())
+        .map(|(_, c)| c.pais)
+        .collect();
+    let invasores: Vec<String> = world
+        .clubes_estrangeiros
+        .iter()
+        .filter_map(|&c| world.clubes.get(c).ok())
+        .filter(|c| de_liga.contains(&c.pais))
+        .filter_map(|c| Some(c.origem.as_ref()?.as_str().to_owned()))
+        .collect();
+    assert!(invasores.is_empty(), "{invasores:?}");
+    assert!(
+        world
+            .competicoes
+            .iter()
+            .all(|(_, c)| c.def.id != "liga-ext-conmebol-brasil")
+    );
+    Ok(())
+}
