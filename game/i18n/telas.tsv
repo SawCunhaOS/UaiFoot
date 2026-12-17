@@ -950,3 +950,9 @@ Lance a lance	Play by play	Jugada a jugada
 Jogos agora	Live games	Partidos ahora
 Classificação	Standings	Clasificación
 Substituir · {}	Substitute · {}	Sustituir · {}
+# frente PQ: o feed agrupado por dia e tipo (F10)
+Hoje · {}	Today · {}	Hoy · {}
+{} notícias de {}	{} news: {}	{} noticias de {}
+{} · e mais {}	{} · and {} more	{} · y {} más
+Recolher ‹	Collapse ‹	Contraer ‹
+Ver {} ›	See {} ›	Ver {} ›

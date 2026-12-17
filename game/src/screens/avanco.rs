@@ -534,6 +534,28 @@ fn feed_tipos() -> [(EventKind, &'static str); 10] {
 
 const FEED_POR_PAGINA: usize = 40;
 
+/// Uma linha do feed: o tipo e o texto; o convite de torneio ainda aberto
+/// se responde nela (frente UP).
+fn feed_linha(p: P, c: &Career, f: &Fonts, e: &uaifoot_engine::views::home::FeedItemDto) {
+    let (tag, t) = world_event(&e.kind, &e.subjects).unwrap_or((tr!("Evento"), e.kind.clone()));
+    p.spawn(row(12)).with_children(|p| {
+        pill(p, f, tag, ui::INFO());
+        body(p, f, t);
+        if e.kind == "conviteTorneio"
+            && let Some(clube) = c.open_invite()
+        {
+            let r = |aceitar| {
+                Action::Clube(uaifoot_core::PedidoClube::ResponderConvite {
+                    clube: uaifoot_engine::ClubId(clube),
+                    aceitar,
+                })
+            };
+            button(p, f, Kind::Ghost, tr!("Recusar"), r(false), None);
+            button(p, f, Kind::Primary, tr!("Aceitar"), r(true), None);
+        }
+    });
+}
+
 /// Story 8.9: o feed do mundo inteiro, filtrado por clube, competição e tipo.
 pub(super) fn feed(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
@@ -606,27 +628,88 @@ pub(super) fn feed(p: P, g: &Game, f: &Fonts) {
                 tr!("Nada com esses filtros nesta temporada nem na anterior."),
             );
         }
-        for e in &itens {
-            let (tag, t) =
-                world_event(&e.kind, &e.subjects).unwrap_or((tr!("Evento"), e.kind.clone()));
-            p.spawn(row(12)).with_children(|p| {
-                txt(p, &f.mono, 12.0, ui::MUTED(), short_date(&e.date));
-                pill(p, f, tag, ui::INFO());
-                body(p, f, t);
-                // frente UP: o convite ainda aberto se responde na propria linha
-                if e.kind == "conviteTorneio"
-                    && let Some(clube) = c.open_invite()
-                {
-                    let r = |aceitar| {
-                        Action::Clube(uaifoot_core::PedidoClube::ResponderConvite {
-                            clube: uaifoot_engine::ClubId(clube),
-                            aceitar,
-                        })
-                    };
-                    button(p, f, Kind::Ghost, tr!("Recusar"), r(false), None);
-                    button(p, f, Kind::Primary, tr!("Aceitar"), r(true), None);
+        // frente PQ (F10, desenho pq-01): um cabeçalho por dia e, no dia, os
+        // eventos do mesmo tipo num grupo que abre no lugar
+        let hoje = c.today();
+        let rotulo = |iso: &str| {
+            let dia = |n: i32| {
+                hoje.add_days(n)
+                    .ok()
+                    .map(|d| format!("{:04}-{:02}-{:02}", d.year(), d.month(), d.day()))
+            };
+            let curta = short_date(iso);
+            if dia(0).as_deref() == Some(iso) {
+                trf!("Hoje · {}", curta)
+            } else if dia(-1).as_deref() == Some(iso) {
+                trf!("Ontem · {}", curta)
+            } else {
+                curta
+            }
+        };
+        for dia in itens.chunk_by(|a, b| a.date == b.date) {
+            let data = &dia[0].date;
+            txt(p, &f.bold, 12.0, ui::MUTED(), rotulo(data).to_uppercase());
+            // agrupa pela etiqueta que a linha mostra: o "mercado" do motor
+            // traz compras e rumores, que viram grupos separados
+            let linhas: Vec<_> = dia
+                .iter()
+                .map(|e| {
+                    let (tag, t) = world_event(&e.kind, &e.subjects)
+                        .unwrap_or((tr!("Evento"), e.kind.clone()));
+                    (e, tag, t)
+                })
+                .collect();
+            let mut tags: Vec<&str> = Vec::new();
+            for (_, tag, _) in &linhas {
+                if !tags.contains(tag) {
+                    tags.push(tag);
                 }
-            });
+            }
+            for tag in tags {
+                let grupo: Vec<_> = linhas.iter().filter(|x| x.1 == tag).collect();
+                if let [(e, ..)] = grupo.as_slice() {
+                    feed_linha(p, c, f, e);
+                    continue;
+                }
+                let chave = (data.clone(), tag.to_owned());
+                let aberto = g.feed_abertos.contains(&chave);
+                let primeira = &grupo[0].2;
+                let n = grupo.len();
+                p.spawn(row(12)).with_children(|p| {
+                    pill(p, f, tag, ui::INFO());
+                    p.spawn(Node {
+                        flex_grow: 1.0,
+                        min_width: px(0),
+                        ..super::col_node(2)
+                    })
+                    .with_children(|p| {
+                        let titulo = trf!("{} notícias de {}", n, tag.to_lowercase());
+                        txt(p, &f.bold, 14.0, ui::TEXT(), titulo);
+                        if !aberto {
+                            let resumo = trf!("{} · e mais {}", primeira, n - 1);
+                            txt(p, &f.regular, 12.0, ui::MUTED(), resumo);
+                        }
+                    });
+                    let t = if aberto {
+                        tr!("Recolher ‹").to_owned()
+                    } else {
+                        trf!("Ver {} ›", n)
+                    };
+                    let a = Action::FeedGrupo(chave.0.clone(), chave.1);
+                    button(p, f, Kind::Chip, &t, a, None);
+                });
+                if aberto {
+                    p.spawn(Node {
+                        padding: UiRect::left(px(24)),
+                        ..super::col_node(6)
+                    })
+                    .with_children(|p| {
+                        for (e, ..) in grupo {
+                            feed_linha(p, c, f, e);
+                        }
+                    });
+                }
+            }
         }
         p.spawn(row(8)).with_children(|p| {
             if fl.pagina > 0 {

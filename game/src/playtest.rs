@@ -44,6 +44,7 @@
 //! classificacao ao vivo inteira; `G:atalhos` abre a tela 83,
 //! `atalho:<id>` aperta o "Trocar" do atalho e `tecla:<K>` a tecla nova.
 //! `png:<arquivo>` poe o PNG como escudo e camisa 1 do clube aberto no editor.
+//! `grupo` abre o 1o grupo do Feed (frente PQ).
 
 use crate::career::Shown;
 use bevy::prelude::*;
@@ -517,6 +518,11 @@ fn run(
                 None => warn!("playtest: nenhum botão {alvo} na tela {:?}", game.screen),
             }
         }
+        // `grupo`: abre o 1o grupo do Feed (frente PQ)
+        "grupo" => match todos.iter().find(|a| matches!(a, Action::FeedGrupo(..))) {
+            Some(a) => game.handle(a.clone()),
+            None => warn!("playtest: nenhum grupo no Feed"),
+        },
         "G" => {
             use crate::Screen as S;
             game.advancing = None;

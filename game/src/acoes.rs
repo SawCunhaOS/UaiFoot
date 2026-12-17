@@ -59,6 +59,7 @@ impl Game {
             confirm_delete: None,
             callup: None,
             feed: FeedFiltro::default(),
+            feed_abertos: Default::default(),
             club: None,
             club_division: Some(1),
             saves_filtro: 0,
@@ -1104,6 +1105,12 @@ impl Game {
             Action::Feed(filtro) => {
                 self.feed = filtro;
                 self.scroll = 0.0;
+            }
+            Action::FeedGrupo(data, tipo) => {
+                let k = (data, tipo);
+                if !self.feed_abertos.remove(&k) {
+                    self.feed_abertos.insert(k);
+                }
             }
             Action::ToggleAdvance => {
                 self.auto = !self.auto;

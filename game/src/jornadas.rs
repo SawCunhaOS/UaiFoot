@@ -2952,3 +2952,45 @@ mod fe;
 
 #[path = "jornadas_vi.rs"]
 mod vi;
+
+/// Frente PQ (F10, desenho `pq-01-feed-agrupado`): o Feed põe um cabeçalho
+/// por dia e junta os eventos do mesmo tipo do dia num grupo ("N notícias
+/// de …", "Ver N ›") que abre no lugar e recolhe. Falha se o Feed voltar a
+/// listar uma linha por evento.
+#[test]
+fn feed_agrupa_por_dia_e_tipo() {
+    let mut ui = Ui::new();
+    ui.new_career(25, "FeedPQ");
+    let ofertas = ui.wait_offers();
+    ui.sign(ofertas[0]);
+    let grupo = |a: &Action| matches!(a, Action::FeedGrupo(..));
+    // um dia de rodada tem varios gols: o primeiro jogo ja agrupa
+    for _ in 0..3 {
+        ui.g.handle(Action::Go(Screen::Feed));
+        if ui.has(grupo) {
+            break;
+        }
+        click!(ui, Action::Go(Screen::Hub));
+        assert!(ui.ate_o_jogo(), "a temporada fechou sem jogo");
+        ui.skip_match();
+    }
+    ui.g.handle(Action::Go(Screen::Feed));
+    assert!(ui.has(grupo), "nenhum grupo no feed: {:?}", ui.texts());
+    let texts = ui.texts();
+    assert!(
+        texts.iter().any(|t| t.contains(" notícias de ")),
+        "{texts:?}"
+    );
+    assert!(
+        texts
+            .iter()
+            .any(|t| t.starts_with("HOJE · ") || t.starts_with("ONTEM · ") || t.len() == 5),
+        "sem cabeçalho de dia: {texts:?}"
+    );
+    let antes = texts.len();
+    click!(ui, Action::FeedGrupo(..));
+    assert!(ui.shows("Recolher ‹"), "o grupo não abriu");
+    assert!(ui.texts().len() > antes, "o grupo abriu sem as notícias");
+    click!(ui, Action::FeedGrupo(..));
+    assert!(!ui.shows("Recolher ‹"), "o grupo não recolheu");
+}
