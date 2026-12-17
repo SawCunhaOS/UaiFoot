@@ -660,13 +660,13 @@ pub fn suggestion_card(
                         // remanejamento: um titular desce para a vaga e o
                         // reserva fica com o lugar dele
                         Some(m) => format!(
-                            "{} ⇄ {} · {} ⇄ {}",
+                            "{} ↔ {} · {} ↔ {}",
                             name(s.out),
                             name(m),
                             name(m),
                             name(s.inn)
                         ),
-                        None => format!("{} ⇄ {}", name(s.out), name(s.inn)),
+                        None => format!("{} ↔ {}", name(s.out), name(s.inn)),
                     };
                     txt(p, &f.bold, 14.0, ui::TEXT(), swap);
                     txt(p, &f.regular, 13.0, ui::WARN(), reason(s));

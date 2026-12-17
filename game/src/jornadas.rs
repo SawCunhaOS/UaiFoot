@@ -1392,9 +1392,9 @@ fn fora_da_janela(g: &mut Game, w: u32, h: u32) -> Vec<String> {
             .add(Font::from_bytes(b.to_vec()))
     };
     let fonts = Fonts {
-        regular: fonte(include_bytes!("../assets/fonts/NotoSans-Regular.ttf")),
-        bold: fonte(include_bytes!("../assets/fonts/NotoSans-Bold.ttf")),
-        display: fonte(include_bytes!("../assets/fonts/NotoSansDisplay-Bold.ttf")),
+        regular: fonte(include_bytes!("../assets/fonts/Inter-Regular.ttf")),
+        bold: fonte(include_bytes!("../assets/fonts/Inter-Bold.ttf")),
+        display: fonte(include_bytes!("../assets/fonts/InterDisplay-ExtraBold.ttf")),
         mono: fonte(include_bytes!("../assets/fonts/NotoSansMono-Bold.ttf")),
         ..default()
     };

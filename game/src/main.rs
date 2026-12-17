@@ -2614,9 +2614,9 @@ fn window_size() -> WindowResolution {
 fn setup(mut commands: Commands, assets: Res<AssetServer>) {
     commands.spawn(Camera2d);
     commands.insert_resource(Fonts {
-        regular: assets.load("fonts/NotoSans-Regular.ttf"),
-        bold: assets.load("fonts/NotoSans-Bold.ttf"),
-        display: assets.load("fonts/NotoSansDisplay-Bold.ttf"),
+        regular: assets.load("fonts/Inter-Regular.ttf"),
+        bold: assets.load("fonts/Inter-Bold.ttf"),
+        display: assets.load("fonts/InterDisplay-ExtraBold.ttf"),
         mono: assets.load("fonts/NotoSansMono-Bold.ttf"),
         nav_icons: ui::ICONS
             .iter()
