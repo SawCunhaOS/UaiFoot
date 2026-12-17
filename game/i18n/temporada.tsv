@@ -27,18 +27,18 @@ Nenhum campeão no seu país.	No champions in your country.	Ningún campeón en 
 Acessos e rebaixamentos	Promotions and relegations	Ascensos y descensos
 Sem acessos nem rebaixamentos no seu país.	No promotions or relegations in your country.	Sin ascensos ni descensos en tu país.
 Técnico do ano	Coach of the year	Entrenador del año
-Campeão da {}!	{} champions!	¡Campeón de la {}!
+Campeão {}!	{} champions!	¡Campeón {}!
 O {} levou a taça.	{} lifted the trophy.	{} levantó la copa.
-O {} terminou a {} em {} e subiu.	{} finished {} in {} and went up.	{} terminó la {} en {} y ascendió.
-O {} terminou a {} em {} e caiu.	{} finished {} in {} and went down.	{} terminó la {} en {} y descendió.
-{} na {}	{} in {}	{} en la {}
-O {} terminou a {} em {}.	{} finished {} in {}.	{} terminó la {} en {}.
+O {} terminou {} em {} e subiu.	{} finished {} in {} and went up.	{} terminó {} en {} y ascendió.
+O {} terminou {} em {} e caiu.	{} finished {} in {} and went down.	{} terminó {} en {} y descendió.
+{} {}§colocação na competição	{} in {}	{} {}
+O {} terminou {} em {}.	{} finished {} in {}.	{} terminó {} en {}.
 de {}	of {}	de {}
 {} gols	{} goals	{} goles
 {} ({})	{} ({})	{} ({})
 O mundo em {}	The world in {}	El mundo en {}
-Craque da {}	Star of {}	Crack de la {}
-Artilheiro da {}	Top scorer of {}	Goleador de la {}
+Craque {}	Star of {}	Crack {}
+Artilheiro {}	Top scorer of {}	Goleador {}
 Sala de troféus	Trophy room	Sala de trofeos
 Vices	Runners-up	Subcampeonatos
 Último	Latest	Último
@@ -76,7 +76,7 @@ LIGA	LEAGUE	LIGA
 CONFEDERAÇÃO	CONFEDERATION	CONFEDERACIÓN
 PONTOS	POINTS	PUNTOS
 melhor país: {}	best country: {}	mejor país: {}
-Seleção do {} · 4-3-3	{} team of the year · 4-3-3	Equipo de la {} · 4-3-3
+Seleção {} · 4-3-3	{} team of the year · 4-3-3	Equipo {} · 4-3-3
 {} {}	{} {}	{} {}
 Vale para as vagas de {} · pontos das últimas temporadas (títulos e campanhas)	Sets the {} places · points from recent seasons (titles and runs)	Vale para los cupos de {} · puntos de las últimas temporadas (títulos y campañas)
 Vale para {} · média dos pontos dos clubes da liga nos torneios internacionais	For {} · average points of the league's clubs in international tournaments	Vale para {} · promedio de puntos de los clubes de la liga en torneos internacionales

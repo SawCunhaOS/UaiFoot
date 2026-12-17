@@ -974,7 +974,8 @@ fn uj5_fecha_a_temporada_salva_e_continua_pelo_save() {
     // frente VI: o artilheiro sai com o nome do jogador, não só o do clube
     let i = t
         .iter()
-        .position(|s| s.starts_with("ARTILHEIRO DA"))
+        // frente PQ: "do"/"da" pelo gênero do nome da competição
+        .position(|s| s.starts_with("ARTILHEIRO D"))
         .expect("sem artilheiro no fim de temporada");
     assert!(t[i + 1].contains(" · "), "{}", t[i + 1]);
     assert!(

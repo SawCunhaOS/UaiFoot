@@ -223,7 +223,13 @@ pub fn premios(p: P, g: &Game, f: &Fonts) {
         let sel_geral: Vec<&PremioView> =
             gerais.iter().filter(|x| x.tipo == "selecaoDoAno").collect();
         let (titulo, sel) = match (&nome_comp, sel_comp.is_empty()) {
-            (Some(n), false) => (trf!("Seleção do {} · 4-3-3", n), sel_comp),
+            (Some(n), false) => (
+                trf!(
+                    "Seleção {} · 4-3-3",
+                    crate::i18n::comp(crate::i18n::Prep::De, n)
+                ),
+                sel_comp,
+            ),
             _ => (tr!("Seleção do ano · 4-3-3").to_owned(), sel_geral.clone()),
         };
         sized_card(p, grow()).with_children(|p| {
