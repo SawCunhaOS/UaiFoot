@@ -2847,8 +2847,14 @@ mod side_tests {
                 break;
             }
         }
-        // a reputacao sobe e uma selecao fraca abre vaga (como na UJ-4)
+        // a reputacao sobe e uma selecao fraca abre vaga (como na UJ-4); o
+        // curso de selecoes ja feito (item 10 da 4.3)
         let mut st = c.session.sim_state().clone();
+        st.world
+            .patrimonio
+            .cursos
+            .concluidos
+            .push(uaifoot_core::CursoTecnico::Selecoes);
         let me = st.world.tecnico_do_usuario().ok_or("sem tecnico")?;
         let fraca = st
             .world

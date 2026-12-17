@@ -1526,6 +1526,7 @@ mod tests {
             tipos(EscopoPremios::Pais(pais_a)),
             vec!["craqueDoCampeonato"]
         );
+        assert!(tipos(EscopoPremios::Pais(outro_pais)).is_empty());
         assert_eq!(tipos(EscopoPremios::Competicao(b)), vec!["artilheiro"]);
         assert_eq!(tipos(EscopoPremios::Todos).len(), 3);
         let seletor = competicoes_premiadas_view(&w, w.season, pais_a);
