@@ -89,7 +89,16 @@ pub fn strip(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
             overflow: Overflow::clip(),
             ..default()
         })
-        .with_children(|p| txt(p, &f.bold, 13.0, ui::TEXT(), a.title.clone()));
+        .with_children(|p| {
+            // celular: a faixa e uma linha (tela 64); o titulo longo corta
+            // com reticencias em vez de quebrar
+            let t = if g.phone && a.title.chars().count() > 30 {
+                format!("{}…", a.title.chars().take(29).collect::<String>())
+            } else {
+                a.title.clone()
+            };
+            txt(p, &f.bold, 13.0, ui::TEXT(), t);
+        });
         // janela estreita: so o essencial cabe numa linha
         if !g.compact {
             txt(p, &f.regular, 12.0, ui::MUTED(), a.detail.clone());
@@ -1359,7 +1368,7 @@ pub fn shootout_modal(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                 width: px(640),
                 max_width: Val::Percent(96.0),
                 max_height: Val::Percent(94.0),
-                overflow: Overflow::scroll_y(),
+                overflow: Overflow::clip(),
                 padding: UiRect::all(px(if phone { 16 } else { 24 })),
                 row_gap: px(14),
                 border: UiRect::all(px(2)),
@@ -1504,7 +1513,9 @@ pub fn shootout_modal(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                     }
                     let skip = Some((KeyCode::KeyS, "S"));
                     let a = ao(Edit::ShootoutSkip);
-                    button(p, f, Kind::Ghost, tr!("Pular para o fim"), a, skip);
+                    // celular: "Pular", para caber ao lado do "Cobrar"
+                    let t = if g.phone { tr!("Pular") } else { tr!("Pular para o fim") };
+                    button(p, f, Kind::Ghost, t, a, skip);
                     let t = if s.kicks.is_empty() {
                         tr!("Começar a disputa")
                     } else {
@@ -1652,14 +1663,19 @@ fn shootout_order(p: P, f: &Fonts, s: &LiveShootoutDto, user_home: bool, done: u
     } else {
         s.user_order.len().min(usize::from(s.series).max(done + usize::from(next)))
     };
+    // a lista e o que encolhe (e rola) quando a janela e baixa: o placar, a
+    // vez e o "Cobrar" ficam sempre a vista
     sized_card(
         p,
         Node {
             padding: UiRect::all(px(14)),
             row_gap: px(6),
+            min_height: px(0),
+            overflow: Overflow::scroll_y(),
             ..card_node()
         },
     )
+    .insert(super::Scrollable)
     .with_children(|p| {
         p.spawn(spaced(8)).with_children(|p| {
             overline(p, f, tr!("Ordem dos batedores"));
@@ -1845,6 +1861,27 @@ fn narrow_controls(p: P, g: &Game, f: &Fonts, t: &LiveTeamDto) {
     });
 }
 
+/// Os lances do painel (o "Lances" da tela 64): minuto e texto, o mais
+/// novo em cima, sem o cartao e o titulo da coluna do desktop.
+fn lances(p: P, f: &Fonts, m: &MatchLiveDto) {
+    let mut any = false;
+    for e in m.events.iter().rev().take(30) {
+        let Some((t, color)) = super::event_text(e) else {
+            continue;
+        };
+        any = true;
+        let min = e.minute.map(|x| format!("{x}'")).unwrap_or_default();
+        p.spawn(row(10)).with_children(|p| {
+            p.spawn(super::cell(32.0))
+                .with_children(|p| txt(p, &f.bold, 13.0, ui::ACCENT(), min));
+            txt(p, &f.bold, 13.0, color, t);
+        });
+    }
+    if !any {
+        txt(p, &f.regular, 13.0, ui::MUTED(), tr!("A bola vai rolar."));
+    }
+}
+
 /// O painel com abas sob o campo (55: Lance a lance, Jogos agora,
 /// Classificacao e Estatisticas; 64: Lances, Estatisticas e Tabela).
 fn narrow_panel(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
@@ -1864,18 +1901,28 @@ fn narrow_panel(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
         .iter()
         .map(|&(t, i)| (t, ao(Edit::Panel(i)), on == i))
         .collect();
-    sized_card(
-        p,
-        Node {
-            flex_grow: if g.phone { 1.0 } else { 0.0 },
-            flex_shrink: if g.phone { 1.0 } else { 0.0 },
-            height: if g.phone { Val::Auto } else { px(176) },
+    // compacto: um cartao de altura fixa; celular: as abas soltas, como na
+    // tela 64, com a sobra da altura
+    let mut panel = if g.phone {
+        p.spawn(Node {
+            flex_grow: 1.0,
             min_height: px(0),
-            padding: UiRect::axes(px(14), px(8)),
             row_gap: px(6),
-            ..card_node()
-        },
-    )
+            ..col(0)
+        })
+    } else {
+        sized_card(
+            p,
+            Node {
+                height: px(176),
+                flex_shrink: 0.0,
+                padding: UiRect::axes(px(14), px(8)),
+                row_gap: px(6),
+                ..card_node()
+            },
+        )
+    };
+    panel
     .with_children(|p| {
         ui::tabs(p, f, &items);
         p.spawn((
@@ -1899,7 +1946,7 @@ fn narrow_panel(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                 }
             }
             3 => super::stats(p, f, m),
-            _ => super::ticker_live(p, f, m, 12),
+            _ => lances(p, f, m),
         });
     });
 }

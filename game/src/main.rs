@@ -3073,7 +3073,12 @@ fn live_minute(g: &mut Game) {
             match live {
                 Live::Played => {}
                 // a disputa espera o "Cobrar" (ou a contagem) da tela 74
-                Live::Shootout => g.live.ext.shootout = Some(ao_vivo::Disputa::default()),
+                Live::Shootout => {
+                // a disputa toma a tela: a gaveta de trocas fecha (nao ha
+                // troca nos penaltis) e o modal fica por cima de tudo
+                g.live.subs = None;
+                g.live.ext.shootout = Some(ao_vivo::Disputa::default());
+            }
                 Live::HalfTime => g.live.halftime = true,
                 Live::Injury { player } => g.live.injury = Some(player),
                 Live::Penalty { player } => {
