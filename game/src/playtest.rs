@@ -35,6 +35,7 @@
 //! o lance do usuário: `golContraMarcado` (a semente 1 tem) ou `vermelho` (a
 //! expulsão, semente 7, que abre a gaveta na aba Substituições); `vaga` leva
 //! o titular escolhido na gaveta para a 1a vaga vazia. Frente 14A.
+//! `bf:<caminho>[;<países>[;sem]]` importa do Brasfoot pelo Editor (frente VI).
 //! `X:<passo>` abre um estado da frente FU3: `colunas` (escolha de colunas),
 //! `estaduais` e `outras` (abas de Competições), `pais` (o 1o país das
 //! outras) e `mais` (o "⋯" do placar).
@@ -459,6 +460,21 @@ fn run(
                 _ => warn!("playtest: sem editor aberto ou sem o PNG {arg}"),
             }
             game.dirty = true;
+        }
+        // `bf:<caminho>[;<países>[;sem]]` (frente VI): "Importar do Brasfoot"
+        // no Editor com a base ou o `.uaipack` do caminho; países vazios =
+        // todos, `sem` = sem escudos e camisas
+        #[cfg(not(target_arch = "wasm32"))]
+        "bf" => {
+            use crate::editor::Ed;
+            let mut partes = arg.split(';');
+            game.handle(Action::Ed(Ed::Start));
+            game.editor.bf_dir = partes.next().unwrap_or_default().to_owned();
+            if let Some(p) = partes.next() {
+                game.editor.bf_paises = Some(p.to_owned());
+            }
+            game.editor.bf_sem_imagens = partes.next() == Some("sem");
+            game.handle(Action::Ed(Ed::BfImport));
         }
         "A" => {
             match arg {
