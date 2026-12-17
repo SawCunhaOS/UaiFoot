@@ -428,7 +428,24 @@ fn relatorios_metas(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
     let world = ctx.world;
     let falha = |e: CoreError| sem_origem("relatorios", e);
     let r = &world.regras_carreira().map_err(falha)?.clone();
-    let mut commands = Vec::new();
+    // a melhor divisao (e competicao) de cada participante numa passada: o
+    // filtro por contrato varria competicoes x participantes
+    let mut melhor_de: BTreeMap<&str, (u8, CompetitionId)> = BTreeMap::new();
+    for (comp, def) in agendadas(world).filter(|(_, d)| d.vigente(ctx.atual)) {
+        let Some(divisao) = crate::career::offers::divisao_da_competicao(def, &r.ofertas)
+            .or_else(|| def.estado.as_ref().map(|_| r.ofertas.divisao_estadual))
+        else {
+            continue;
+        };
+        for p in &def.participantes {
+            let atual = melhor_de.entry(p.as_str()).or_insert((divisao, comp));
+            *atual = (*atual).min((divisao, comp));
+        }
+    }
+    // 1a passada (serial, a mesma ordem de erros): o contrato, a divisao e a
+    // posicao de cada clube avaliado; a classificacao, uma vez por competicao
+    let mut tabelas: BTreeMap<CompetitionId, Option<Vec<ClubId>>> = BTreeMap::new();
+    let mut avaliados = Vec::new();
     for (id, c) in world.contratos.iter() {
         let EmployerKind::Clube(clube) = c.employer else {
             continue;
@@ -440,28 +457,47 @@ fn relatorios_metas(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
             continue;
         };
         // a melhor divisao decide; sem classificacao dela ainda, sem relatorio
-        let melhor = agendadas(world)
-            .filter(|(_, d)| {
-                d.vigente(ctx.atual) && d.participantes.iter().any(|p| p == origem.as_str())
-            })
-            .filter_map(|(comp, def)| {
-                let divisao = crate::career::offers::divisao_da_competicao(def, &r.ofertas)
-                    .or_else(|| def.estado.as_ref().map(|_| r.ofertas.divisao_estadual))?;
-                Some((divisao, comp))
-            })
-            .min_by_key(|&(d, comp)| (d, comp));
-        let Some((divisao, comp)) = melhor else {
+        let Some(&(divisao, comp)) = melhor_de.get(origem.as_str()) else {
             continue;
         };
-        let Some(ordem) =
-            classificacao_da_competicao(world, ctx.seed, comp, ctx.atual).map_err(falha)?
-        else {
+        let ordem = match tabelas.entry(comp) {
+            std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::btree_map::Entry::Vacant(e) => e.insert(
+                classificacao_da_competicao(world, ctx.seed, comp, ctx.atual).map_err(falha)?,
+            ),
+        };
+        let Some(ordem) = ordem.as_ref() else {
             continue;
         };
         let Some(posicao) = ordem.iter().position(|&k| k == clube) else {
             continue;
         };
-        let forca = |k| forca_do_clube(world, k);
+        avaliados.push((id, c, clube, divisao, comp, posicao));
+    }
+    // a forca de cada clube classificado uma vez so e em paralelo (era
+    // contratos x clubes da tabela, serial, na trava do dia da virada)
+    let clubes: Vec<ClubId> = tabelas
+        .values()
+        .flatten()
+        .flatten()
+        .copied()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let forcas: BTreeMap<ClubId, i64> = clubes
+        .iter()
+        .copied()
+        .zip(crate::par_map_sorted(&clubes, |&k| {
+            forca_do_clube(world, k)
+        }))
+        .collect();
+    let forca = |k: ClubId| forcas.get(&k).copied().unwrap_or(0);
+    let mut commands = Vec::new();
+    for (id, c, clube, divisao, comp, posicao) in avaliados {
+        let ordem = tabelas
+            .get(&comp)
+            .and_then(Option::as_ref)
+            .map_or(&[][..], Vec::as_slice);
         let propria = forca(clube);
         let esperada = 1 + ordem.iter().filter(|&&k| forca(k) > propria).count();
         // K5: a meta gravada no inicio da temporada (a que o Inicio mostrou)
