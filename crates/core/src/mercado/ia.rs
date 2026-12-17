@@ -250,6 +250,9 @@ pub(crate) fn saida_protegida(world: &World, clube: ClubId, jogador: PlayerId) -
     Cobertura::do_clube(world, clube).is_some_and(|c| c.protege(p, &world.regras_jogadores))
 }
 
+/// Os clubes da IA no mercado de hoje. Item L: o não visto só procura
+/// reforço (ver [`chance_ia`]) e dispensa o excesso do elenco no seu dia da
+/// semana.
 fn clubes_da_ia(world: &World) -> Vec<ClubId> {
     let usuario = clube_do_usuario(world);
     world
@@ -258,7 +261,23 @@ fn clubes_da_ia(world: &World) -> Vec<ClubId> {
         .keys()
         .copied()
         .filter(|&c| Some(c) != usuario && !world.clubes_estrangeiros.contains(&c))
+        .filter(|&c| crate::indices::roda_hoje(world, c))
         .collect()
+}
+
+/// A chance de o clube querer reforço hoje. Item L: o não visto, que só
+/// procura uma vez por semana, usa a chance de querer em ao menos um de 7
+/// dias, `1 - (1 - p)^7` (400 bps por dia viram 2.486 por semana). Com um
+/// negócio por comprador no dia, ele fecha no máximo um por semana; o visto
+/// podia fechar mais de um, mas com `p` pequeno a diferença é pequena
+/// (0,249 contra 0,28 negócios por semana com 400 bps).
+fn chance_ia(world: &World, r: &super::RegrasMercado, clube: ClubId) -> u16 {
+    let p = r.chance_ia_bps.min(10_000);
+    if crate::indices::visto(world, clube) {
+        return p;
+    }
+    let q = u128::from(10_000 - p).pow(7);
+    (10_000 - q / 10_000u128.pow(6)) as u16
 }
 
 /// Os alvos do dia, ordenados uma vez para todos os clubes (item H do
@@ -329,7 +348,7 @@ fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &Alvos) -> Option<In
         clube.0,
         None,
     );
-    let quer = rng.chance_bps(r.chance_ia_bps).ok()?;
+    let quer = rng.chance_bps(chance_ia(world, &r, clube)).ok()?;
     if !(quer || curto) || c.profissionais.len() >= usize::from(r.elenco_maximo) {
         return None;
     }
@@ -469,7 +488,7 @@ pub(crate) fn dia(world: &World, seed: u64, out: &mut Vec<Command>) {
             c.0,
             None,
         );
-        rng.chance_bps(r.chance_ia_bps).unwrap_or(false)
+        rng.chance_bps(chance_ia(world, &r, c)).unwrap_or(false)
             || world
                 .clubes
                 .get(c)
@@ -842,7 +861,7 @@ mod tests {
             clube.0,
             None,
         );
-        let quer = rng.chance_bps(r.chance_ia_bps).ok()?;
+        let quer = rng.chance_bps(chance_ia(world, &r, clube)).ok()?;
         if !(quer || curto) || c.profissionais.len() >= usize::from(r.elenco_maximo) {
             return None;
         }
