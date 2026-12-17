@@ -621,8 +621,8 @@ Ficou de fora: o escudo real no cartão do save da tela inicial (os PNGs do pack
 - ~~diálogo nativo (`rfd`)~~ para importar e exportar no desktop (o navegador segue com o seletor da página);
 - ~~Cancelar e progresso no Brasfoot~~ (3 etapas com barra; o `data-builder` avisa quando acaba de ler a base);
 - ~~telas 71 e 72~~ (pedir demissão e empréstimo) no componente das confirmações.
-- Faltam: telas 48, 70, 70b, 70c, 71b, 71d, 72b, 77, 79, 81 a 85 e 85b. As 81 e 82 (fases da competição) cruzam com a "fase de mata-mata" da UP.
-- Desvios para aprovar: (1) G11 sem os blocos de salário e anos ao jogador com - e + (o `PedidoMercado::Propor` não leva termos; o contrato se acerta depois que o clube aceita); a faixa âmbar mostra a recusa do motor (ex.: janela fechada) em vez de "se aceitarem, ele chega em"; (2) a regra dos dois cliques conta "contratar" na abertura do modal da proposta; (3) na 72, o "mês corrente com a parcela" sai como lista, não como tabela de dois lados; (4) setas e "✓/▲" trocados por texto, porque a fonte atual não tem esses glifos (rever com a troca para Inter); (5) o gerador `screens.py` do protótipo não foi atualizado com a 21b/221b.
+- Faltam: telas 48, 70, 70b, 70c, 71b, 71d, 72b, 77, 79, 81 a 85 e 85b. As 81 e 82 (chave do mata-mata) ficaram com a UP (`screens/chave.rs`).
+- Desvios para aprovar: (1) G11 sem os blocos de salário e anos ao jogador com - e + (o `PedidoMercado::Propor` não leva termos; o contrato se acerta depois que o clube aceita); a faixa âmbar mostra a recusa do motor (ex.: janela fechada) em vez de "se aceitarem, ele chega em"; (2) a regra dos dois cliques conta "contratar" na abertura do modal da proposta; (3) na 72, o "mês corrente com a parcela" sai como lista, não como tabela de dois lados; (4) ~~glifos trocados por texto~~: voltaram ✓ ▲ → − com a Inter; (5) o gerador `screens.py` do protótipo não foi atualizado com a 21b/221b.
 
 **Decidido com o usuário (17/12/2026):**
 - ~~fonte: **Inter**, como no protótipo~~ (feito na UA: Inter 4.1 com a licença OFL em `game/assets/fonts/`; a Noto Sans Mono fica nos números; o "⇄" virou "↔", que a Inter tem);

@@ -26,8 +26,8 @@ mod playtest;
 mod relatorio;
 mod screens;
 mod ui;
-mod up;
 mod um;
+mod up;
 #[cfg(target_arch = "wasm32")]
 mod web;
 

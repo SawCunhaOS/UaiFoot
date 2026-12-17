@@ -233,7 +233,7 @@ pub fn overlay(p: P, g: &Game, f: &Fonts) {
                 label(
                     p,
                     f,
-                    tr!("Seta verde = melhor entre os comparados. X na Ficha ou no Elenco adiciona o jogador; até 3."),
+                    tr!("▲ verde = melhor entre os comparados. C na Ficha ou no Elenco adiciona o jogador; até 3."),
                 );
                 if let Some(j) = v.jogadores.last() {
                     let a = Action::OpenPlayer(j.jogador.0);
@@ -295,7 +295,7 @@ fn linha(
                         &f.regular,
                         12.0,
                         ui::MUTED(),
-                        tr!("+ Escolha mais um no Elenco e aperte X"),
+                        tr!("+ Escolha mais um no Elenco e aperte C"),
                     );
                 }
             });

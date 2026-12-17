@@ -304,7 +304,7 @@ fn curso_licenca(c: &crate::career::Career) -> Option<Dialogo> {
         ],
         depois_titulo: tr!("Depois de inscrever").to_owned(),
         depois: vec![trf!(
-            "Seu patrimônio passa de {} para {}.",
+            "Seu patrimônio: {} → {}.",
             ui::money(saldo),
             ui::money(saldo - custo)
         )],
@@ -359,7 +359,7 @@ fn demissao(c: &crate::career::Career) -> Option<Dialogo> {
             multa,
             Bloco {
                 rotulo: tr!("Reputação").to_uppercase(),
-                valor: trf!("{} para {}", rep(v.reputacao), rep(v.reputacao_depois)),
+                valor: format!("{} → {}", rep(v.reputacao), rep(v.reputacao_depois)),
                 sub: tr!("saída no meio do contrato").to_owned(),
                 cor: ui::DANGER(),
             },

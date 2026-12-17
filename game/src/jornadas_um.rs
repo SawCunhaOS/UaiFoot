@@ -34,13 +34,13 @@ fn mostra(ui: &Ui, t: &str) -> bool {
 #[test]
 fn inscrever_num_curso_mostra_inscrito_e_a_recusa_com_o_motivo() {
     let mut ui = na_carreira(21, 100_000_000, 0);
-    assert!(!mostra(&ui, "Inscrito · começa amanhã"));
+    assert!(!mostra(&ui, "✓ Inscrito · começa amanhã"));
     click!(
         ui,
         Action::Um(Acao::Curso(CursoTecnico::Atributo(AtributoTecnico::Tatica)))
     );
     assert!(
-        mostra(&ui, "Inscrito · começa amanhã"),
+        mostra(&ui, "✓ Inscrito · começa amanhã"),
         "{:?}",
         texts(&ui.g)
     );
@@ -90,7 +90,7 @@ fn sem_dinheiro_o_curso_diz_quanto_falta() {
 fn escolher_o_auxiliar() {
     let mut ui = na_carreira(23, 100_000_000, 0);
     click!(ui, Action::Um(Acao::Auxiliar(PerfilAuxiliar::Estrategista)));
-    assert!(mostra(&ui, "Contratado · começa amanhã"));
+    assert!(mostra(&ui, "✓ Contratado · começa amanhã"));
     // um de cada vez na fila
     assert!(!ui.has(|a| matches!(a, Action::Um(Acao::Auxiliar(_)))));
     click!(ui, Action::StepDay);
@@ -98,7 +98,7 @@ fn escolher_o_auxiliar() {
     click!(ui, Action::Go(Screen::Career));
     let aux = ui.career().cursos().auxiliar.expect("sem auxiliar");
     assert_eq!(aux.perfil, PerfilAuxiliar::Estrategista);
-    assert!(mostra(&ui, "Seu auxiliar · nível 1"));
+    assert!(mostra(&ui, "✓ Seu auxiliar · nível 1"));
     // trocar de perfil segue possível
     assert!(ui.has(|a| matches!(a, Action::Um(Acao::Auxiliar(PerfilAuxiliar::Motivador)))));
 }
@@ -142,13 +142,13 @@ fn comparar_tres_jogadores() {
     click!(ui, Action::Compare(x) if *x == b);
     assert!(ui.g.compare_open);
     assert!(mostra(&ui, "2 de 3"));
-    assert!(mostra(&ui, "+ Escolha mais um no Elenco e aperte X"));
+    assert!(mostra(&ui, "+ Escolha mais um no Elenco e aperte C"));
     click!(ui, Action::Dismiss);
     assert!(!ui.g.compare_open);
     assert_eq!(ui.g.compare, [a, b], "Esc desmarcou");
     click!(ui, Action::Compare(x) if *x == c);
     assert!(mostra(&ui, "3 de 3"));
-    assert!(!mostra(&ui, "+ Escolha mais um no Elenco e aperte X"));
+    assert!(!mostra(&ui, "+ Escolha mais um no Elenco e aperte C"));
     click!(ui, Action::Um(Acao::CompararLimpar));
     assert!(ui.g.compare.is_empty() && !ui.g.compare_open);
 }

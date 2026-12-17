@@ -1,11 +1,11 @@
 # Frente UM (13ª rodada): cursos, auxiliar, entrosamento, pontos do técnico, Comparar, modais e fluxos.
-+3 por jogo com a mesma escalação, -2 por titular novo. Vale até ±3% na força em campo e ±1 de moral.	+3 per match with the same lineup, -2 per new starter. Worth up to ±3% in strength on the pitch and ±1 morale.	+3 por partido con la misma alineación, -2 por titular nuevo. Vale hasta ±3% de fuerza en el campo y ±1 de moral.
++3 por jogo com a mesma escalação, −2 por titular novo. Vale até ±3% na força em campo e ±1 de moral.	+3 per match with the same lineup, −2 per new starter. Worth up to ±3% in strength on the pitch and ±1 morale.	+3 por partido con la misma alineación, −2 por titular nuevo. Vale hasta ±3% de fuerza en el campo y ±1 de moral.
 +{} em tudo	+{} in everything	+{} en todo
-+ Escolha mais um no Elenco e aperte X	+ Pick one more in the Squad and press X	+ Elige uno más en la Plantilla y pulsa X
-Seta verde = melhor entre os comparados. X na Ficha ou no Elenco adiciona o jogador; até 3.	Green arrow = best among those compared. X on the Profile or in the Squad adds the player; up to 3.	Flecha verde = mejor entre los comparados. X en la Ficha o en la Plantilla añade al jugador; hasta 3.
-Contratado · começa amanhã	Hired · starts tomorrow	Contratado · empieza mañana
-Inscrito · começa amanhã	Enrolled · starts tomorrow	Inscrito · empieza mañana
-Seu auxiliar · nível {}	Your assistant · level {}	Tu asistente · nivel {}
++ Escolha mais um no Elenco e aperte C	+ Pick one more in the Squad and press C	+ Elige uno más en la Plantilla y pulsa C
+▲ verde = melhor entre os comparados. C na Ficha ou no Elenco adiciona o jogador; até 3.	Green ▲ = best among those compared. C on the Profile or in the Squad adds the player; up to 3.	▲ verde = mejor entre los comparados. C en la Ficha o en la Plantilla añade al jugador; hasta 3.
+✓ Contratado · começa amanhã	✓ Hired · starts tomorrow	✓ Contratado · empieza mañana
+✓ Inscrito · começa amanhã	✓ Enrolled · starts tomorrow	✓ Inscrito · empieza mañana
+✓ Seu auxiliar · nível {}	✓ Your assistant · level {}	✓ Tu asistente · nivel {}
 1 jogo a cada {} dias	1 match every {} days	1 partido cada {} días
 1 jogo por mês	1 match a month	1 partido al mes
 abaixo do neutro (50)	below neutral (50)	por debajo de lo neutro (50)
@@ -71,7 +71,7 @@ perto do neutro (50)	near neutral (50)	cerca de lo neutro (50)
 repetível	repeatable	repetible
 sai do seu patrimônio hoje	comes out of your savings today	sale de tu patrimonio hoy
 Sem pontos livres	No free points	Sin puntos libres
-Seu patrimônio passa de {} para {}.	Your savings go from {} to {}.	Tu patrimonio pasa de {} a {}.
+Seu patrimônio: {} → {}.	Your savings: {} → {}.	Tu patrimonio: {} → {}.
 só o técnico com ficha faz cursos	only a coach with a profile takes courses	solo el técnico con ficha hace cursos
 treinar clubes de outro país	coach clubs from another country	entrenar clubes de otro país
 Três perfis, cada um com um ponto forte e um fraco no controle do time.	Three profiles, each with a strength and a weakness in managing the team.	Tres perfiles, cada uno con un punto fuerte y uno débil en el manejo del equipo.
@@ -124,9 +124,7 @@ Não dá para desfazer.	It cannot be undone.	No se puede deshacer.
 Pedir demissão · pagar {}	Resign · pay {}	Renunciar · pagar {}
 Pedir demissão do {}?	Resign from {}?	¿Renunciar a {}?
 O save continua: o mundo segue sem você no {}.	The save goes on: the world moves on without you at {}.	La partida sigue: el mundo continúa sin ti en {}.
-{} para {}	{} to {}	{} a {}
 Entra no saldo	Goes into the balance	Entra en el saldo
-hoje	today	hoy
 Parcela	Instalment	Cuota
 Total a pagar	Total to pay	Total a pagar
 Mês corrente com a parcela	This month with the instalment	Mes corriente con la cuota

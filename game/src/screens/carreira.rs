@@ -336,7 +336,7 @@ fn objetivo(c: CursoTecnico) -> Option<&'static str> {
 /// O lado direito da linha: o botão ou o selo do estado (item 9).
 fn estado_do_curso(p: P, f: &Fonts, k: &uaifoot_engine::views::CursoView, estado: &EstadoCurso) {
     match estado {
-        EstadoCurso::NaFila => pill(p, f, tr!("Inscrito · começa amanhã"), ui::ACCENT()),
+        EstadoCurso::NaFila => pill(p, f, tr!("✓ Inscrito · começa amanhã"), ui::ACCENT()),
         EstadoCurso::EmAndamento(d) => pill(
             p,
             f,
@@ -413,9 +413,14 @@ fn auxiliar(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::CursosView) {
             txt(p, &f.regular, 12.0, ui::ACCENT(), forte);
             txt(p, &f.regular, 12.0, ui::DANGER_TEXT(), fraco);
             if let Some(a) = atual {
-                pill(p, f, trf!("Seu auxiliar · nível {}", a.nivel), ui::ACCENT());
+                pill(
+                    p,
+                    f,
+                    trf!("✓ Seu auxiliar · nível {}", a.nivel),
+                    ui::ACCENT(),
+                );
             } else if na_fila == Some(o.perfil) {
-                pill(p, f, tr!("Contratado · começa amanhã"), ui::ACCENT());
+                pill(p, f, tr!("✓ Contratado · começa amanhã"), ui::ACCENT());
             } else {
                 let t = if v.auxiliar.is_some() {
                     trf!("Trocar · {}", ui::money(o.custo.0))
@@ -505,7 +510,7 @@ pub fn entrosamento(p: P, f: &Fonts, valor: Option<u8>) {
         label(
             p,
             f,
-            tr!("+3 por jogo com a mesma escalação, -2 por titular novo. Vale até ±3% na força em campo e ±1 de moral."),
+            tr!("+3 por jogo com a mesma escalação, −2 por titular novo. Vale até ±3% na força em campo e ±1 de moral."),
         );
     });
 }

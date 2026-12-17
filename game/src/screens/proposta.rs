@@ -112,9 +112,9 @@ pub fn modal(p: P, g: &Game, f: &Fonts) {
                     .with_children(|p| {
                         let menos = Action::Um(Acao::PropostaValor(-1));
                         if r.valor.0 > 0 {
-                            button(p, f, Kind::Secondary, "-", menos, None);
+                            button(p, f, Kind::Secondary, "−", menos, None);
                         } else {
-                            ui::button_off(p, f, Kind::Secondary, "-", None, tr!("Já em zero"), "");
+                            ui::button_off(p, f, Kind::Secondary, "−", None, tr!("Já em zero"), "");
                         }
                         txt(p, &f.bold, 18.0, ui::TEXT(), ui::money(r.valor.0));
                         let mais = Action::Um(Acao::PropostaValor(1));
