@@ -14,7 +14,12 @@ fn pontos_distribuidos_nao_passam_do_total_ganho() -> TestResult {
     // 4 pedidos de 1 nao cabem num saldo de 3: o quarto e recusado
     let na_fila = [[1, 0, 0, 0, 0, 0, 0]; 3];
     assert!(validar(&w, &[0, 1, 0, 0, 0, 0, 0], &na_fila[..2]).is_ok());
-    assert!(validar(&w, &[0, 1, 0, 0, 0, 0, 0], &na_fila).is_err());
+    assert!(matches!(
+        validar(&w, &[0, 1, 0, 0, 0, 0, 0], &na_fila),
+        Err(CoreError::AcaoInvalida {
+            motivo: "pontos alem do saldo livre"
+        })
+    ));
     // nem aplicado direto o comando passa do saldo
     let r = apply(
         &mut w,
@@ -23,9 +28,19 @@ fn pontos_distribuidos_nao_passam_do_total_ganho() -> TestResult {
             pontos: [1, 1, 1, 1, 0, 0, 0],
         }),
     );
-    assert!(r.is_err());
+    assert!(matches!(
+        r,
+        Err(CoreError::AcaoInvalida {
+            motivo: "pontos alem do saldo livre"
+        })
+    ));
     // um pedido so maior que o saldo tambem
-    assert!(validar(&w, &[2, 2, 0, 0, 0, 0, 0], &[]).is_err());
+    assert!(matches!(
+        validar(&w, &[2, 2, 0, 0, 0, 0, 0], &[]),
+        Err(CoreError::AcaoInvalida {
+            motivo: "pontos alem do saldo livre"
+        })
+    ));
     Ok(())
 }
 
@@ -64,7 +79,12 @@ fn atributo_no_teto_recusa_o_ponto() -> TestResult {
         Command::Carreira(ComandoCarreira::GanharPontos { pontos: 3 }),
     )?;
     // desenvolvimento ja esta em 20
-    assert!(validar(&w, &[0, 0, 0, 0, 1, 0, 0], &[]).is_err());
+    assert!(matches!(
+        validar(&w, &[0, 0, 0, 0, 1, 0, 0], &[]),
+        Err(CoreError::AcaoInvalida {
+            motivo: "atributo acima do teto"
+        })
+    ));
     let r = apply(
         &mut w,
         Command::Carreira(ComandoCarreira::DistribuirPontos {
@@ -72,7 +92,12 @@ fn atributo_no_teto_recusa_o_ponto() -> TestResult {
             pontos: [0, 0, 0, 0, 1, 0, 0],
         }),
     );
-    assert!(r.is_err());
+    assert!(matches!(
+        r,
+        Err(CoreError::AcaoInvalida {
+            motivo: "atributo acima do teto"
+        })
+    ));
     assert_eq!(w.patrimonio.carreira.pontos_livres, 3);
     Ok(())
 }
@@ -132,7 +157,12 @@ fn pedido_na_fila_distribui_os_pontos_no_dia() -> TestResult {
     let pedido = |pontos| crate::UserCommand::Carreira(PedidoCarreira { pontos });
     apply(&mut w, Command::Enqueue(pedido([2, 0, 0, 0, 0, 0, 0])))?;
     // o segundo pedido passaria sozinho, mas com o primeiro na fila estoura o saldo
-    assert!(apply(&mut w, Command::Enqueue(pedido([0, 2, 0, 0, 0, 0, 0]))).is_err());
+    assert!(matches!(
+        apply(&mut w, Command::Enqueue(pedido([0, 2, 0, 0, 0, 0, 0]))),
+        Err(CoreError::AcaoInvalida {
+            motivo: "pontos alem do saldo livre"
+        })
+    ));
     for c in crate::cycle::UserCommands.run(&w) {
         apply(&mut w, c)?;
     }
