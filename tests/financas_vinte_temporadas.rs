@@ -70,7 +70,8 @@ const FAIXA_NIVEL: i64 = 5;
 /// renovação da IA a preço de mercado e as cotas de colocação, copa e
 /// continental: 1 de 262 no vermelho e nenhum em crise; a folha sobre a
 /// receita do último ano por divisão foi de 57/75/106/76/84% para
-/// 64/57/75/82/51%.
+/// 58/55/68/77/48%. As metas de patrocínio em vigor cobrem 12 pares de
+/// competição e tipo (posição, título, fase, acesso, não cair, vitórias).
 /// Fica ignorado mesmo passando (16/12/2026, seed 42): leva ~2,5 min em
 /// `--release` e o CI roda em debug.
 #[test]
