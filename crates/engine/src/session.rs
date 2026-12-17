@@ -1028,8 +1028,17 @@ fn rodar(
     let mercado = uaifoot_core::MercadoDia { seed };
     let pos_jogo = PostMatch { seed };
     let financas = uaifoot_core::gestao::financas::Financas { seed };
+    let encerramento = uaifoot_core::EncerramentoDeCompeticoes { seed };
     let systems = default_systems(
-        &partidas, &abertura, &virada, &carreira, &treinos, &mercado, &pos_jogo, &financas,
+        &partidas,
+        &abertura,
+        &virada,
+        &carreira,
+        &treinos,
+        &mercado,
+        &pos_jogo,
+        &financas,
+        &encerramento,
     );
     Ok(run_stages(world, &systems, etapas, eventos)?)
 }

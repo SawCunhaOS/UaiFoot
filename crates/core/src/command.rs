@@ -264,6 +264,19 @@ pub enum Command {
     AdvanceSeason { temporada: u16 },
     /// Guarda a temporada encerrada (a de `summary.year`) no historico.
     ArquivarTemporada(Box<FullSeasonHistory>),
+    /// Frente C1: a competicao acabou hoje; o resumo fica no historico ate a
+    /// virada arquivar a temporada.
+    EncerrarCompeticao {
+        temporada: u16,
+        competicao: CompetitionId,
+        resumo: Box<crate::CompetitionSummary>,
+    },
+    /// Frente C1: o lider do `grupo` da fase ja nao pode ser alcancado.
+    MarcarLiderGarantido {
+        temporada: u16,
+        fase: crate::FaseId,
+        grupo: u16,
+    },
     /// Reduz uma temporada arquivada ao resumo e poda as partidas, ligas e
     /// chaves ate ela.
     CompactarTemporada { temporada: u16 },
@@ -453,6 +466,8 @@ pub enum CommandKindTag {
     ActivateCompetitionDef,
     AdvanceSeason,
     ArquivarTemporada,
+    EncerrarCompeticao,
+    MarcarLiderGarantido,
     CompactarTemporada,
     ResponderInbox,
     ExpirarInbox,
@@ -538,6 +553,8 @@ impl Command {
             Self::ActivateCompetitionDef { .. } => CommandKindTag::ActivateCompetitionDef,
             Self::AdvanceSeason { .. } => CommandKindTag::AdvanceSeason,
             Self::ArquivarTemporada(_) => CommandKindTag::ArquivarTemporada,
+            Self::EncerrarCompeticao { .. } => CommandKindTag::EncerrarCompeticao,
+            Self::MarcarLiderGarantido { .. } => CommandKindTag::MarcarLiderGarantido,
             Self::CompactarTemporada { .. } => CommandKindTag::CompactarTemporada,
             Self::ResponderInbox { .. } => CommandKindTag::ResponderInbox,
             Self::ExpirarInbox { .. } => CommandKindTag::ExpirarInbox,
@@ -606,7 +623,9 @@ impl Command {
             | Self::AvancarVencedor { partida, .. } => partida.0,
             Self::AbrirFase { fase, .. } | Self::AbrirRodada { fase, .. } => fase.competicao.0,
             Self::SetSeasonParticipants { competicao, .. }
-            | Self::ActivateCompetitionDef { competicao, .. } => competicao.0,
+            | Self::ActivateCompetitionDef { competicao, .. }
+            | Self::EncerrarCompeticao { competicao, .. } => competicao.0,
+            Self::MarcarLiderGarantido { fase, .. } => fase.competicao.0,
             Self::CompactarTemporada { temporada } => u32::from(*temporada),
             Self::ResponderInbox { id, .. } | Self::ExpirarInbox { id, .. } => id.0,
             Self::AceitarProposta { item } | Self::EncerrarProposta { item } => item.0,

@@ -345,6 +345,11 @@ pub(crate) mod tests {
                 },
             )]
             .into(),
+            // frente C1: a competicao que acabou antes da virada
+            decidido: uaifoot_core::DecididoNaTemporada {
+                encerradas: [(2027, resumo(2027))].into(),
+                lideres: [(2027, fase, 0)].into(),
+            },
         }
     }
 

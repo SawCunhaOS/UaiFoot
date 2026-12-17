@@ -585,7 +585,8 @@ pub fn default_systems<'a>(
     mercado: &'a crate::MercadoDia,
     pos_jogo: &'a PostMatch,
     financas: &'a crate::gestao::financas::Financas,
-) -> [&'a dyn System; 16] {
+    encerramento: &'a crate::EncerramentoDeCompeticoes,
+) -> [&'a dyn System; 17] {
     [
         &UserCommands,
         abertura,
@@ -610,6 +611,7 @@ pub fn default_systems<'a>(
             GameEventKind::MesIniciado,
         ),
         &CoachRanking,
+        encerramento,
         virada,
     ]
 }

@@ -27,6 +27,10 @@ pub struct SeasonArchive {
     /// o toca. So os clubes com algum dado entram.
     #[serde(default)]
     pub anteriores: BTreeMap<ClubId, HistoricoAnterior>,
+    /// Frente C1: as competicoes que ja acabaram na temporada em curso, antes
+    /// da virada arquiva-las, e os lideres ja garantidos.
+    #[serde(default)]
+    pub decidido: super::DecididoNaTemporada,
 }
 
 /// K7: fundacao e titulos de um clube anteriores ao save, vindos do pack.

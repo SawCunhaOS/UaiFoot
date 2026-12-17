@@ -68,10 +68,23 @@ pub fn registrar_temporada(
             vinculos.push(e);
         }
     }
+    // frente C1: a competicao que acabou antes da virada ja deu o titulo ao
+    // tecnico daquele dia; as outras vao para o tecnico do campeao hoje
+    let ja_registrado = |id: CompetitionId| {
+        tecnico
+            .ranking
+            .historico
+            .iter()
+            .filter(|d| d.temporada == resumo.year)
+            .any(|d| d.conquistas.iter().any(|t| t.competicao == id))
+    };
     let titulos = resumo
         .competitions
         .iter()
-        .filter(|(_, c)| {
+        .filter(|&(&id, c)| {
+            if world.historico.decidido.encerrada(resumo.year, id) {
+                return ja_registrado(id);
+            }
             c.campeao
                 .and_then(|k| world.clubes.get(k).ok())
                 .is_some_and(|k| k.tecnico == coach)

@@ -139,6 +139,9 @@ pub(crate) fn comandos_conquistas(
     resumo
         .competitions
         .iter()
+        // frente C1: a que acabou antes da virada ja registrou o titulo, com o
+        // tecnico daquele dia
+        .filter(|&(&competicao, _)| !world.historico.decidido.encerrada(resumo.year, competicao))
         .filter_map(|(&competicao, c)| {
             let clube = c.campeao?;
             let coach = world.clubes.get(clube).ok()?.tecnico;
