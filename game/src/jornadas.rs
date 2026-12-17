@@ -822,6 +822,8 @@ fn uj5_fecha_a_temporada_salva_e_continua_pelo_save() {
         jogos += 1;
     }
     assert!(jogos >= 10, "{jogos} jogos");
+    // item 18 da 4.3: a virada abre a tela de fim de temporada
+    assert_eq!(ui.g.screen, Screen::SeasonEnd);
     assert!(
         ui.career().season_end().has_season_end,
         "tela {:?}",
