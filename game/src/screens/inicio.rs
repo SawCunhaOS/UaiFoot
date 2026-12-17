@@ -554,7 +554,7 @@ fn trend(p: P, f: &Fonts, v: u8, before: Option<u8>) {
     });
 }
 
-/// "Escalação ✓ válida": o ✓ é o ícone `check` (a Noto Sans não tem o
+/// "Escalação ✓ válida": o ✓ é o ícone `check` (a fonte do jogo não tem o
 /// glifo); inválida, o botão fica âmbar. Os dois abrem a Tática.
 fn lineup_button(p: P, f: &Fonts, ok: bool, tag: &str) {
     if !ok {

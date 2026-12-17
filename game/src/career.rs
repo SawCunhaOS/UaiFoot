@@ -77,6 +77,9 @@ pub enum Live {
     Penalty {
         player: u32,
     },
+    /// 4.3, item 6: o confronto foi aos penaltis e nenhuma cobranca saiu; a
+    /// disputa so anda no proximo passo, uma cobranca por passo.
+    Shootout,
     Finished,
 }
 
@@ -2081,12 +2084,12 @@ impl Career {
             MatchStepOutcomeDto::Penalty { player_id } => {
                 (Live::Penalty { player: player_id }, None)
             }
-            // a tela propria da disputa e da frente UA: por ora segue como antes
-            MatchStepOutcomeDto::Shootout => (Live::Played, None),
+            MatchStepOutcomeDto::Shootout => (Live::Shootout, None),
         })
     }
 
-    /// Um minuto da partida aberta (o primeiro e o apito inicial).
+    /// Um minuto da partida aberta (o primeiro e o apito inicial). Na
+    /// disputa de penaltis, uma cobranca.
     pub fn play_minute(&mut self) -> Res<(Live, Option<AdvanceTransitionDto>)> {
         self.step(MatchStepUntilDto::Minutes(1))
     }
@@ -2098,6 +2101,14 @@ impl Career {
 
     fn ao_vivo(&mut self, c: ComandoAoVivo) -> Res<()> {
         self.session.send(UserCommand::AoVivo(c)).map_err(err)
+    }
+
+    /// 4.3, item 5: a ordem dos cobradores do usuario na disputa, antes da
+    /// 1a cobranca dele; quem nao vier segue depois, na ordem de antes.
+    pub fn shootout_order(&mut self, player_ids: Vec<u32>) -> Res<()> {
+        self.command(UserCommandDto::AoVivo {
+            command: uaifoot_engine::dto::LiveCommandDto::OrdemDosBatedores { player_ids },
+        })
     }
 
     pub fn team_talk(&mut self, talk: Prelecao) -> Res<()> {
@@ -2119,6 +2130,36 @@ impl Career {
         self.ao_vivo(ComandoAoVivo::SeguirNoSacrificio {
             jogador: uaifoot_engine::PlayerId(player),
         })
+    }
+
+    /// Avanca, aceitando a 1a proposta, respondendo a Caixa pelo padrao e
+    /// fechando as outras partidas sem assistir, ate o pre-jogo de um
+    /// mata-mata que decide o confronto. `false` se a temporada acabou antes.
+    /// Para a sonda da disputa e o passo `G` do roteiro de capturas.
+    pub fn ate_o_mata_mata(&mut self) -> Res<bool> {
+        for _ in 0..500 {
+            match self.advance_day()? {
+                Stop::Offers => {
+                    let id = self.offers().offers[0].item_id;
+                    self.accept_offer(id)?;
+                }
+                Stop::PreMatch => {
+                    let ko = self.live()?.and_then(|m| m.knockout);
+                    if ko.is_some_and(|k| k.decisive) {
+                        return Ok(true);
+                    }
+                    self.finish_match()?;
+                }
+                Stop::Blocked => {
+                    for i in self.blocking() {
+                        self.respond(i.item_id, 0)?;
+                    }
+                }
+                Stop::SeasonEnd | Stop::Dismissal => return Ok(false),
+                _ => {}
+            }
+        }
+        Ok(false)
     }
 
     /// O reserva mais forte que pode entrar no lugar de `sai`, preferindo a
@@ -2210,7 +2251,7 @@ mod tests {
                                 _ => c.play_hurt(player)?,
                             },
                             Live::Finished => break,
-                            Live::Penalty { .. } | Live::Played => {}
+                            Live::Penalty { .. } | Live::Shootout | Live::Played => {}
                         }
                     }
                     ends.extend(c.competition_ends(day));
@@ -3014,6 +3055,33 @@ mod side_tests {
     }
 
     /// O lado do usuario no ao vivo e o mesmo do pre-jogo.
+    /// Sonda (fora do CI): a primeira semente em que um mata-mata do
+    /// usuario vai aos penaltis, jogando so esse minuto a minuto. Da a
+    /// semente das capturas (`G:<semente>` do roteiro) e da jornada.
+    #[test]
+    #[ignore = "sonda: cargo test sonda_disputa -- --ignored --nocapture"]
+    fn sonda_disputa() -> Res<()> {
+        for seed in 1..=40u64 {
+            let mut c = Career::new(seed, "sonda_disputa")?;
+            // so o 1o mata-mata que decide: e onde o passo `G` para
+            if c.ate_o_mata_mata()? {
+                loop {
+                    match c.play_minute()?.0 {
+                        Live::Finished | Live::Injury { .. } => break,
+                        Live::Shootout => {
+                            println!("disputa: semente {seed}, dia {}", c.date());
+                            return Ok(());
+                        }
+                        // a prelecao "Elogiar" e a tecla 1 do intervalo no roteiro
+                        Live::HalfTime => c.team_talk(Prelecao::Elogiar)?,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        Err("nenhuma disputa".into())
+    }
+
     #[test]
     fn live_user_side_matches_pre_match() -> Res<()> {
         for seed in 1..=12u64 {

@@ -169,8 +169,6 @@ pub enum Action {
     /// Uma opcao ajustavel do save (FR-36).
     Opt(Vec<uaifoot_engine::OpcaoAjustavel>),
     LiveFormation(String),
-    /// FR-58: quem cobra o proximo penalti da disputa.
-    LiveTaker(u32),
     OpenSubs,
     PickOut(u32),
     /// G2/G3: fila de trocas, gaveta, faixa de avisos e pausas do ao vivo.
@@ -937,7 +935,9 @@ impl Game {
         }
     }
 
-    fn go(&mut self, s: Screen) {
+    /// Vai para a tela `s`: fecha gaveta, menu e foco; numa tela nova a
+    /// rolagem, a ordenacao e o filtro voltam ao comeco.
+    pub fn go(&mut self, s: Screen) {
         self.drawer = None;
         self.focus = None;
         self.menu = false;
@@ -1554,7 +1554,6 @@ impl Game {
             | Action::OpenSubs
             | Action::PickOut(..)
             | Action::LiveFormation(..)
-            | Action::LiveTaker(..)
             | Action::LiveTab(..)
             | Action::SkipGoal
             | Action::HoldGoal => self.act_live(a),
@@ -2332,13 +2331,6 @@ impl Game {
                 let command = uaifoot_engine::dto::LiveCommandDto::Formacao { formation_id };
                 self.cmd(UserCommandDto::AoVivo { command }, &ok);
             }
-            Action::LiveTaker(player_id) => {
-                let command = uaifoot_engine::dto::LiveCommandDto::Batedor { player_id };
-                self.cmd(
-                    UserCommandDto::AoVivo { command },
-                    tr!("Batedor escolhido."),
-                );
-            }
             Action::OpenSubs => {
                 // abre ou fecha a tela de substituicao; o jogo espera nela
                 self.live.subs = if self.live.subs.is_some() {
@@ -2363,6 +2355,9 @@ impl Game {
             }
             Action::StartMatch => {
                 self.live = LiveState::new(self.prefs.speed);
+                // 4.3, item 6: o campo abre parado no 0'; a bola so rola com
+                // o "Começar" (Espaço) do ao vivo
+                self.live.paused = true;
                 self.live.pitch = self
                     .career
                     .as_ref()
@@ -2591,7 +2586,7 @@ fn main() {
                 ui::button_states,
                 ui::row_hover,
                 ui::hand_cursor,
-                ui::scrollbars,
+                (ui::scrollbars, fixed_heads).chain(),
                 ui::show_tips,
                 animate,
                 quadros,
@@ -2615,9 +2610,9 @@ fn window_size() -> WindowResolution {
 fn setup(mut commands: Commands, assets: Res<AssetServer>) {
     commands.spawn(Camera2d);
     commands.insert_resource(Fonts {
-        regular: assets.load("fonts/NotoSans-Regular.ttf"),
-        bold: assets.load("fonts/NotoSans-Bold.ttf"),
-        display: assets.load("fonts/NotoSansDisplay-Bold.ttf"),
+        regular: assets.load("fonts/Inter-Regular.ttf"),
+        bold: assets.load("fonts/Inter-Bold.ttf"),
+        display: assets.load("fonts/InterDisplay-ExtraBold.ttf"),
         mono: assets.load("fonts/NotoSansMono-Bold.ttf"),
         nav_icons: ui::ICONS
             .iter()
@@ -2783,6 +2778,56 @@ fn wheel(
     pos.y = (pos.y - dy).clamp(0.0, max);
     if !in_modal(target, &parents, &modals) && !side.contains(target) {
         game.scroll = pos.y;
+    }
+}
+
+/// Prende o titulo das tabelas ([`screens::FixedHead`]) no alto da area
+/// que rola: o no desce o quanto a area passou do inicio dele, sem passar
+/// do fim da propria tabela (o pai). Em px fisicos ate o `top`, que e
+/// logico. So escreve quando muda, para nao remontar o layout a toa.
+fn fixed_heads(
+    mut heads: Query<
+        (
+            Entity,
+            &mut Node,
+            &ComputedNode,
+            &bevy::ui::UiGlobalTransform,
+        ),
+        With<screens::FixedHead>,
+    >,
+    parents: Query<&ChildOf>,
+    areas: Query<(), With<screens::Scrollable>>,
+    boxes: Query<(&ComputedNode, &bevy::ui::UiGlobalTransform), Without<screens::FixedHead>>,
+) {
+    for (e, mut node, cn, gt) in &mut heads {
+        let mut cur = parents.get(e).ok().map(ChildOf::parent);
+        let table = cur;
+        let area = loop {
+            let Some(x) = cur else { break None };
+            if areas.contains(x) {
+                break Some(x);
+            }
+            cur = parents.get(x).ok().map(ChildOf::parent);
+        };
+        let (Some(area), Some(table)) = (area, table) else {
+            continue;
+        };
+        let (Ok((an, at)), Ok((tn, tt))) = (boxes.get(area), boxes.get(table)) else {
+            continue;
+        };
+        let inv = cn.inverse_scale_factor();
+        let now = match node.top {
+            Val::Px(v) => v / inv,
+            _ => 0.0,
+        };
+        let natural = gt.translation.y - cn.size().y / 2.0 - now;
+        let area_top = at.translation.y - an.size().y / 2.0;
+        let table_end = tt.translation.y + tn.size().y / 2.0;
+        let room = (table_end - natural - cn.size().y).max(0.0);
+        let want = ((area_top - natural).clamp(0.0, room) * inv).round();
+        if node.top != Val::Px(want) && !(want == 0.0 && node.top == Val::Auto) {
+            node.top = Val::Px(want);
+        }
     }
 }
 
@@ -3033,6 +3078,13 @@ fn live_minute(g: &mut Game) {
         Ok((live, transition)) => {
             match live {
                 Live::Played => {}
+                // a disputa espera o "Cobrar" (ou a contagem) da tela 74
+                Live::Shootout => {
+                    // a disputa toma a tela: a gaveta de trocas fecha (nao ha
+                    // troca nos penaltis) e o modal fica por cima de tudo
+                    g.live.subs = None;
+                    g.live.ext.shootout = Some(ao_vivo::Disputa::default());
+                }
                 Live::HalfTime => g.live.halftime = true,
                 Live::Injury { player } => g.live.injury = Some(player),
                 Live::Penalty { player } => {
@@ -3041,6 +3093,14 @@ fn live_minute(g: &mut Game) {
                         left: ao_vivo::PENALTY_SECS,
                         hold: false,
                     });
+                }
+                // a ultima cobranca fechou o dia: o resultado fica no modal
+                // da disputa ate "Ver pos-jogo"
+                Live::Finished if g.live.ext.shootout.is_some() => {
+                    if let Some(d) = &mut g.live.ext.shootout {
+                        d.done = Some(transition);
+                        d.auto = false;
+                    }
                 }
                 Live::Finished => {
                     g.live.transition = transition;

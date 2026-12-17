@@ -159,7 +159,7 @@ jobs:
           & ".\uaifoot-$env:VERSION-windows-setup.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /DIR="$PWD\conferir-setup" | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "instalador saiu com $LASTEXITCODE" }
           foreach ($raiz in "conferir-zip\$dir", "conferir-setup") {
-            foreach ($f in "uaifoot.exe", "data-builder.exe", "assets\fonts\NotoSans-Regular.ttf") {
+            foreach ($f in "uaifoot.exe", "data-builder.exe", "assets\fonts\Inter-Regular.ttf") {
               if (-not (Test-Path "$raiz\$f")) { throw "$raiz sem $f" }
             }
           }

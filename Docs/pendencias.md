@@ -601,16 +601,24 @@ Toda frente desta rodada carrega as skills `bevy-ecs` e `game-ui-ux`, segue o `D
 
 | Frente | Escopo | Depende de |
 |---|---|---|
-| **UA (ao vivo)** | G2 restante (faixa de avisos sob o placar, que some em 6 s e tem fila no Tab; lesão e expulsão com "Jogo pausado" e "Decidir depois"; pênalti a favor como pausa curta), G3 (gaveta "Editar time" com fila e Desfazer, sem Confirmar), goleiro da Tática, gaveta em 270×400 com MEI→MC, celular ao vivo, força do reserva, gol contra, linha do passe e tabela compacta; mata-mata visível no ao vivo (fase, ida/volta, agregado); tela própria da disputa de pênaltis, cobrança a cobrança com narração, e escolha da ordem dos batedores; botão para começar a partida e os pênaltis (4.3, itens 4 a 6) | AV |
+| **UA (ao vivo)** | ~~G2 restante, G3, goleiro da Tática~~ (já feitos pelas frentes L e F2); ~~gaveta em 270×400 com MEI→MC~~ (minicampo de 276×400, `pitch::DRAWER`, corredores pela coluna da grade; teste sem sobreposição nas formações do pack); ~~celular ao vivo e tabela compacta~~ (telas 55 e 64: campo na largura toda, postura em segmentado, Formação F e Substituir T, painel com abas Lance a lance/Jogos agora/Classificação/Estatísticas; no celular Lances/Estatísticas/Tabela e Substituir fixo embaixo); ~~gol contra~~ (encenado no campo 2D); ~~mata-mata visível~~ (fase, jogo único/ida/volta, agregado e "empate vai aos pênaltis" no placar da tela 26); ~~tela da disputa~~ (modal da tela 74, cobrança a cobrança com narração e pausa curta de 2 s, peso da cobrança, ordem com ▲▼ antes da 1ª cobrança, Pular S e Ver pós-jogo); ~~botão para começar a partida e os pênaltis~~ (o ao vivo abre parado no 0' com "Começar"; a disputa espera "Começar a disputa"). **Ficou de fora:** força do reserva e linha do passe. Feito na frente UA (17/12/2026), capturas em `Docs/capturas-ua-2026-12-17/` | AV |
 | **UM (modais e fluxos)** | telas 48, 70 a 72b, 77, 79 e 80 a 85; G11 (proposta de contratação); G12 (Carreira com "+", Aplicar e Desfazer); Comparar até 3; selo de E25 e de vaga real nas propostas de emprego; diálogo nativo (`rfd`) para importar e exportar; Cancelar e progresso no Brasfoot; erro das views na tela; cursos com resposta visual ao inscrever, cursos novos, escolha e cursos do auxiliar e indicador de entrosamento (4.3, itens 9 a 12 e 14) | TC |
 | **UP (pós-jogo e temporada)** | G7 (pré-jogo com camisa, força por setor, chance e banco); G10 (pós-jogo com "Efeitos", fim de temporada, demissão em modal); G15 (salas de troféus 45 e 46); taça na ficha da competição e no fim de temporada; trocar o troféu padrão do cartão da C1 por `ui::trophy`; texto do `ConviteTorneio` e Aceitar/Recusar; texto do dinheiro no feed; filtros de gols, lesões e cartões no Feed; Ranking CBF; fase de mata-mata na tela do campeonato; troféu na tela de campeão e títulos na galeria do clube; tela de fim de temporada com campeões, prêmios, seleção do ano, craques e títulos do jogador na ficha dele e tela de prêmios por temporada (4.3, itens 1, 7, 8 e 15 a 20); ranking internacional de clubes e de ligas (`coeficiente_de_clubes` e o coeficiente das ligas da CT, prontos no core); escudo real no cartão do save da tela inicial, que hoje usa só as cores | TC (prêmios novos) |
 
 **Decidido com o usuário (17/12/2026):**
-- fonte: **Inter**, como no protótipo (trocar o `.ttf` do `game/` e revalidar textos cortados nos 3 tamanhos);
-- cabeçalho de tabela **fixo**, com o título fora da área que rola e colunas de largura fixa;
-- folha "Mais" com **14 telas** (o desvio fica aprovado; atualizar o protótipo);
-- gaveta ao vivo: corredores próprios em 270×400 com fonte mínima de 12 px (já decidido em 16/12, seção 5.0, item 10);
-- tecla **M só para Meu clube**; Comparar passa para **C**; o menu do celular fica sem tecla.
+- ~~fonte: **Inter**, como no protótipo~~ (feito na UA: Inter 4.1 com a licença OFL em `game/assets/fonts/`; a Noto Sans Mono fica nos números; o "⇄" virou "↔", que a Inter tem);
+- ~~cabeçalho de tabela **fixo**~~ (feito na UA: o título fica preso no alto da área que rola enquanto a tabela passa, `FixedHead`; as colunas já eram de largura fixa);
+- folha "Mais" com **14 telas** (o desvio fica aprovado; atualizar o protótipo; já feito pela frente T);
+- ~~gaveta ao vivo: corredores próprios em 270×400 com fonte mínima de 12 px~~ (feito na UA);
+- ~~tecla **M só para Meu clube**; Comparar passa para **C**~~ (feito na UA: C na ficha do jogador; o Comparar do Elenco fica sem tecla, porque C é o Calendário ali).
+
+**Desvios da frente UA para aprovar (17/12/2026):**
+- o ao vivo abre parado no 0' e o "Começar" (Espaço) solta a bola: do pré-jogo são dois Espaços ("Apito inicial" e "Começar"); a outra opção é o apito já começar;
+- a ordem dos batedores tem ▲▼ por linha antes da 1ª cobrança (a tela 74 só mostra a lista); no celular e a 1000×620 a lista rola dentro do modal;
+- no compacto o "Pular" do placar some (o S segue valendo) e no celular as velocidades também (1, 2 e 3 seguem valendo);
+- no celular a postura corta à direita, como na tela 64, mas não rola de lado;
+- os commits do ao vivo (disputa, mata-mata e o Começar) foram juntos num só;
+- o pós-jogo de um jogo decidido nos pênaltis ainda diz "Empate" (fica para a UP).
 
 **Depois, numa frente só:**
 - dividir o `screens.rs`;

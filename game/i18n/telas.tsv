@@ -487,7 +487,6 @@ Todas as partidas simultâneas ({} jogos)	All simultaneous matches ({} matches)	
 POSTURA:	STANCE:	POSTURA:
 FORMAÇÃO:	FORMATION:	FORMACIÓN:
 Substituição ({}/{})	Substitution ({}/{})	Sustitución ({}/{})
-PRÓXIMO BATEDOR:	NEXT TAKER:	PRÓXIMO LANZADOR:
 Posse %	Possession %	Posesión %
 Todas as partidas simultâneas	All simultaneous matches	Todos los partidos simultáneos
 Classificação ao vivo	Live standings	Clasificación en vivo
@@ -610,7 +609,6 @@ Outras ···	Others ···	Otras ···
 TELAS	SCREENS	PANTALLAS
 botão principal (Avançar, Apito, Continuar)	main button (Advance, Kick-off, Continue)	botón principal (Avanzar, Pitido, Continuar)
 buscar qualquer nome	search any name	buscar cualquier nombre
-comparar jogadores	compare players	comparar jugadores
 outras formações	other formations	otras formaciones
 pausar	pause	pausar
 postura	stance	postura
@@ -940,3 +938,53 @@ cerca de {} MB de memória · {} ms por dia	about {} MB of memory · {} ms per d
 Como chega o convite	How the invitation arrives	Cómo llega la invitación
 Quando uma seleção fica sem técnico (demissão, saída ou fim do ciclo da Copa), ela convida um técnico cuja reputação passa da exigida por ela. O convite chega na Caixa de entrada.	When a national team loses its manager (sacking, departure or the end of the World Cup cycle), it invites a manager whose reputation is above what it requires. The invitation arrives in the Inbox.	Cuando una selección se queda sin técnico (despido, salida o fin del ciclo del Mundial), invita a un técnico cuya reputación supera la que exige. La invitación llega al Buzón.
 Técnico de clube também pode aceitar e dirigir os dois, com os salários somados, desde que o contrato com o clube não tenha exclusividade. Quando clube e seleção jogam no mesmo dia, você escolhe qual dirige; o outro fica com o auxiliar.	A club manager can also accept and run both, with both wages added up, as long as the club contract has no exclusivity. When club and national team play on the same day, you choose which one to manage; the other goes to the assistant.	Un técnico de club también puede aceptar y dirigir ambos, con los salarios sumados, siempre que el contrato con el club no tenga exclusividad. Si club y selección juegan el mismo día, eliges a cuál diriges; el otro queda con el ayudante.
+# Frente UA: mata-mata no placar e disputa de pênaltis (tela 74)
+jogo único	single match	partido único
+ida	first leg	ida
+volta	second leg	vuelta
+o empate vale	a draw is fine	el empate sirve
+empate vai aos pênaltis	a draw goes to penalties	el empate va a penales
+DEFESA	SAVE	ATAJADA
+FORA	WIDE	FUERA
+a disputa começa quando você mandar	the shootout starts when you say so	la tanda empieza cuando lo digas
+a próxima cobrança espera você	the next kick waits for you	el próximo penal te espera
+Se empatar: alternadas.	If level: sudden death.	Si empatan: muerte súbita.
+Ver pós-jogo	See post-match	Ver pospartido
+Pular para o fim	Skip to the end	Saltar al final
+Começar a disputa	Start the shootout	Empezar la tanda
+A classificação é sua.	You go through.	La clasificación es tuya.
+Fim da linha nesta competição.	End of the road in this competition.	Fin del camino en esta competición.
+O gol fecha a disputa.	A goal ends the shootout.	El gol cierra la tanda.
+O sorteio decide quem começa na 1ª cobrança.	The toss decides who goes first on the 1st kick.	El sorteo decide quién empieza en el 1.er penal.
+Cada gol conta: a série é de 5.	Every goal counts: it is best of 5.	Cada gol cuenta: la serie es de 5.
+Se marcar, eles passam.	If they score, they go through.	Si marcan, pasan.
+Se errar, você passa.	If they miss, you go through.	Si fallan, pasas.
+O seu goleiro tenta a defesa.	Your keeper tries to save it.	Tu arquero intenta atajarlo.
+Ordem dos batedores	Penalty order	Orden de pateadores
+▲ ▼ mudam a ordem antes da 1ª cobrança	▲ ▼ change the order before the 1st kick	▲ ▼ cambian el orden antes del 1.er penal
+vem da Tática › Funções	from Tactics › Roles	viene de Táctica › Funciones
+convertido	scored	convertido
+perdeu	missed	falló
+bate agora	up now	patea ahora
+Ida {} × {}	First leg {} × {}	Ida {} × {}
+agregado {} × {}	aggregate {} × {}	global {} × {}
+{} bate firme e marca: {} vai para um lado, a bola para o outro.	{} strikes it firmly and scores: {} dives one way, the ball goes the other.	{} patea firme y marca: {} se tira a un lado, la pelota va al otro.
+{} defende a cobrança de {}!	{} saves {}'s penalty!	¡{} ataja el penal de {}!
+{} manda para fora!	{} puts it wide!	¡{} la manda afuera!
+DISPUTA DE PÊNALTIS · {} × {} NO TEMPO NORMAL	PENALTY SHOOTOUT · {} × {} IN NORMAL TIME	TANDA DE PENALES · {} × {} EN EL TIEMPO REGULAR
+{}ª cobrança	kick {}	{}.º penal
+bate em {} s · cada cobrança espera {} s	kicks in {} s · each kick waits {} s	patea en {} s · cada penal espera {} s
+{} passa: {} × {} nos pênaltis	{} go through: {} × {} on penalties	{} pasa: {} × {} en penales
+{} precisa marcar	{} must score	{} tiene que marcar
+{} marca e classifica	{} scores and you go through	{} marca y clasifica
+{} bate agora	{} is up now	{} patea ahora
+Se perder, o {} passa.	If he misses, {} go through.	Si falla, pasa {}.
+Vez do {}	{} to kick	Turno de {}
+comparar, na ficha do jogador	compare, on the player card	comparar, en la ficha del jugador
+Começar	Start	Empezar
+Ordem dos batedores alterada.	Penalty order changed.	Orden de pateadores cambiada.
+Lances	Plays	Jugadas
+Lance a lance	Play by play	Jugada a jugada
+Jogos agora	Live games	Partidos ahora
+Classificação	Standings	Clasificación
+Substituir · {}	Substitute · {}	Sustituir · {}

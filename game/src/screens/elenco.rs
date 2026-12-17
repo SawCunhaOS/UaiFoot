@@ -327,7 +327,7 @@ fn filters(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::SquadView) {
                 f,
                 Kind::Secondary,
                 &t,
-                Some("X"),
+                None,
                 tr!("Marque dois jogadores"),
                 tr!("O + de cada linha marca para comparar."),
             );
