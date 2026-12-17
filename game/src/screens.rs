@@ -146,6 +146,12 @@ pub struct Modal;
 #[derive(Component)]
 pub struct Scrollable;
 
+/// Uma faixa que rola para o lado (FU3: a postura do ao vivo no celular):
+/// dedo arrastado na horizontal, roda horizontal ou Shift+roda. A posicao vai
+/// para `Game::live.ext.postura_x` (a unica faixa assim por enquanto).
+#[derive(Component)]
+pub struct ScrollX;
+
 /// Uma area [`Scrollable`] que nao guarda a posicao em `Game::scroll` (a
 /// lista da barra lateral): so a area da tela volta onde estava.
 #[derive(Component)]
@@ -535,13 +541,21 @@ fn filter_box(p: P, g: &Game, f: &Fonts, hint: &str) {
 // ponytail: no celular o titulo some e a tabela nao ordena por clique; um
 // seletor de ordem resolve se fizer falta
 fn sort_head(p: P, g: &Game, f: &Fonts, node: Node, cols: &[(&str, f32, bool)]) {
+    let cols: Vec<_> = (0u8..).zip(cols).map(|(i, c)| (i, c.0, c.1, c.2)).collect();
+    sort_head_k(p, g, f, node, &cols);
+}
+
+/// [`sort_head`] com a chave de ordenacao de cada coluna explicita: com
+/// colunas escondidas (story 8.1) a posicao na tela nao e mais a chave.
+fn sort_head_k(p: P, g: &Game, f: &Fonts, node: Node, cols: &[(u8, &str, f32, bool)]) {
     if g.phone {
-        let cols: Vec<_> = cols.iter().map(|c| (c.0, c.1)).collect();
+        ordenar_celular(p, g, f, cols);
+        let cols: Vec<_> = cols.iter().map(|c| (c.1, c.2)).collect();
         return table_head(p, f, &cols);
     }
     p.spawn(fixed_head(node)).with_children(|p| {
-        for (i, (t, w, sortable)) in cols.iter().enumerate() {
-            let i = i as u8;
+        for &(i, t, w, sortable) in cols {
+            let (t, w, sortable) = (&t, &w, &sortable);
             let mut e = p.spawn(Node {
                 column_gap: px(3),
                 ..cell(*w)
@@ -569,6 +583,43 @@ fn sort_head(p: P, g: &Game, f: &Fonts, node: Node, cols: &[(&str, f32, bool)]) 
                     txt(p, &f.mono, 12.0, color, if desc { "▼" } else { "▲" });
                 }
             });
+        }
+    });
+}
+
+/// FR-50 no celular (tela 216b): sem os titulos das colunas, a ordem sai
+/// de uma faixa "Ordenar" com um chip por coluna ordenavel, que rola de lado
+/// (`ScrollX`); o chip ativo mostra o sentido e tocar de novo o inverte.
+fn ordenar_celular(p: P, g: &Game, f: &Fonts, cols: &[(u8, &str, f32, bool)]) {
+    p.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            flex_shrink: 0.0,
+            align_items: AlignItems::Center,
+            overflow: Overflow::scroll_x(),
+            // a faixa rola de lado; quebrar a linha seria o que o celular faz
+            // com o `row`
+            flex_wrap: FlexWrap::NoWrap,
+            ..row(6)
+        },
+        ScrollPosition::default(),
+        ScrollX,
+    ))
+    .with_children(|p| {
+        txt(p, &f.regular, 12.0, ui::MUTED(), tr!("Ordenar"));
+        for &(i, t, _, sortable) in cols {
+            if !sortable || t.is_empty() {
+                continue;
+            }
+            let on = g.sort.filter(|s| s.0 == i);
+            let (kind, t) = match on {
+                Some((_, desc)) => (
+                    ui::Kind::ChipOn,
+                    format!("{t} {}", if desc { "▼" } else { "▲" }),
+                ),
+                None => (ui::Kind::Chip, t.to_owned()),
+            };
+            ui::button(p, f, kind, &t, Action::Sort(i), None);
         }
     });
 }

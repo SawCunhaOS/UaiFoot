@@ -433,23 +433,111 @@ fn amistosos(p: P, g: &Game, f: &Fonts) {
                 ),
             );
         }
-        // ponytail: sugestões (datas livres x adversários sorteados por nível e
-        // região, sem repetir); um seletor livre de data e adversário se a
-        // tela pedir
-        let datas = v.datas_livres.iter().skip(2).step_by(7).take(3);
-        let rivais = v.adversarios.iter().take(3);
-        label(p, f, tr!("Marcar: data livre, em casa."));
-        p.spawn(row(6)).with_children(|p| {
-            for (d, a) in datas.zip(rivais) {
-                let act = Action::Clube(PedidoClube::MarcarAmistoso {
-                    clube: v.clube,
-                    adversario: a.0,
-                    data: *d,
-                    em_casa: true,
-                });
-                button(p, f, Kind::Chip, &trf!("{} vs {}", dd(*d), a.1), act, None);
-            }
+        marcar_amistoso(p, g, f, &v);
+    });
+}
+
+/// Datas livres por página e adversários à vista na tela 10b.
+const DATAS_POR_PAGINA: usize = 4;
+const RIVAIS_A_VISTA: usize = 8;
+
+/// Story 10.6 (tela 10b): data (entre as livres, com ‹ ›), mando (Casa ou
+/// Fora) e adversário (os primeiros da lista do motor, por divisão e
+/// região); o resumo e "Marcar amistoso" mandam o pedido com os três. Já vem
+/// escolhido o primeiro de cada, então um clique marca.
+fn marcar_amistoso(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::AmistososView) {
+    use crate::fu3::Acao;
+    let fu = &g.fu3;
+    let dd = |d: uaifoot_core::Date| {
+        format!(
+            "{} {:02}/{:02}",
+            super::avanco::weekday(d, true),
+            d.day(),
+            d.month()
+        )
+    };
+    ui::txt(p, &f.bold, 15.0, ui::TEXT(), tr!("Marcar amistoso"));
+    if v.datas_livres.is_empty() || v.adversarios.is_empty() {
+        label(p, f, tr!("Sem data livre nos próximos 60 dias."));
+        return;
+    }
+    let paginas = v.datas_livres.len().div_ceil(DATAS_POR_PAGINA);
+    let pagina = fu.am_pagina.min(paginas - 1);
+    let data = fu
+        .am_data
+        .filter(|d| v.datas_livres.contains(d))
+        .unwrap_or(v.datas_livres[0]);
+    let rival = fu
+        .am_rival
+        .and_then(|r| v.adversarios.iter().find(|a| a.0.0 == r))
+        .unwrap_or(&v.adversarios[0]);
+    let linha = |p: P, rotulo: &str, corpo: &dyn Fn(P)| {
+        p.spawn(Node {
+            align_items: AlignItems::Center,
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: px(6),
+            ..row(6)
+        })
+        .with_children(|p| {
+            p.spawn(Node {
+                width: px(90),
+                ..default()
+            })
+            .with_children(|p| label(p, f, rotulo));
+            corpo(p);
         });
+    };
+    let kind = |on: bool| if on { Kind::ChipOn } else { Kind::Chip };
+    linha(p, tr!("Data"), &|p| {
+        if pagina > 0 {
+            button(p, f, Kind::Chip, "‹", Action::Fu3(Acao::AmPagina(-1)), None);
+        }
+        for d in v
+            .datas_livres
+            .iter()
+            .skip(pagina * DATAS_POR_PAGINA)
+            .take(DATAS_POR_PAGINA)
+        {
+            let a = Action::Fu3(Acao::AmData(*d));
+            button(p, f, kind(*d == data), &dd(*d), a, None);
+        }
+        if pagina + 1 < paginas {
+            button(p, f, Kind::Chip, "›", Action::Fu3(Acao::AmPagina(1)), None);
+        }
+    });
+    linha(p, tr!("Mando"), &|p| {
+        ui::segmented(
+            p,
+            f,
+            &[
+                (tr!("Casa"), Action::Fu3(Acao::AmFora(false)), !fu.am_fora),
+                (tr!("Fora"), Action::Fu3(Acao::AmFora(true)), fu.am_fora),
+            ],
+        );
+    });
+    linha(p, tr!("Adversário"), &|p| {
+        for a in v.adversarios.iter().take(RIVAIS_A_VISTA) {
+            let t = trf!("{} · {}ª div.", a.1, a.2);
+            let act = Action::Fu3(Acao::AmRival(a.0.0));
+            button(p, f, kind(a.0 == rival.0), &t, act, None);
+        }
+    });
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        justify_content: JustifyContent::SpaceBetween,
+        align_items: AlignItems::Center,
+        ..row(8)
+    })
+    .with_children(|p| {
+        let mando = if fu.am_fora { tr!("Fora") } else { tr!("Casa") };
+        label(p, f, trf!("{} · {} vs {}", dd(data), mando, rival.1));
+        let act = Action::Clube(PedidoClube::MarcarAmistoso {
+            clube: v.clube,
+            adversario: rival.0,
+            data,
+            em_casa: !fu.am_fora,
+        });
+        button(p, f, Kind::Primary, tr!("Marcar amistoso"), act, None);
     });
 }
 

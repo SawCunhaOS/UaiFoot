@@ -866,7 +866,19 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
     if v.fases.is_empty() {
         label(p, f, tr!("Nenhuma fase em andamento agora."));
     }
-    edition_status(p, f, &v);
+    p.spawn(Node {
+        flex_wrap: FlexWrap::Wrap,
+        align_items: AlignItems::Start,
+        row_gap: px(14),
+        ..row(14)
+    })
+    .with_children(|p| {
+        edition_status(p, f, &v);
+        // stories 8.2 e 8.3 (telas 17 e 17b): o regulamento da definicao
+        if let Some(r) = crate::fu3::regulamento(&c.session.sim_state().world, v.competicao.0) {
+            sobre(p, f, &r, v.competicao.0);
+        }
+    });
     competition_records(p, f, &v.recordes);
     if let Some(t) = c.round_team(v.competicao.0).shown().flatten() {
         round_team(p, f, &t);
@@ -985,6 +997,70 @@ fn edition_status(p: P, f: &Fonts, v: &uaifoot_engine::views::CompetitionSheetVi
                 })
                 .unwrap_or_default();
             kv(p, f, &trf!("Fase {}", x.numero), format!("{tipo}{quando}"));
+        }
+    });
+}
+
+/// Stories 8.2 e 8.3 (telas 17 e 17b): o cartão "Sobre" com o formato de
+/// cada fase, o desempate, as zonas (a cor repete o texto, nunca o substitui)
+/// e as datas; no Estadual, as divisões do estado, que abrem a ficha de cada.
+fn sobre(p: P, f: &Fonts, r: &crate::fu3::Regulamento, atual: u32) {
+    use uaifoot_core::rules::ZoneKind as Z;
+    sized_card(
+        p,
+        Node {
+            width: px(400),
+            max_width: Val::Percent(100.0),
+            ..card_node()
+        },
+    )
+    .with_children(|p| {
+        ui::txt(p, &f.bold, 16.0, ui::TEXT(), tr!("Sobre"));
+        for l in &r.linhas {
+            let cor = match l.zona {
+                Some(Z::Promotion) => ui::ACCENT(),
+                Some(Z::Relegation) => ui::DANGER_TEXT(),
+                Some(_) => ui::INFO(),
+                None => ui::TEXT(),
+            };
+            p.spawn(Node {
+                justify_content: JustifyContent::SpaceBetween,
+                column_gap: px(12),
+                ..row(0)
+            })
+            .with_children(|p| {
+                label(p, f, l.rotulo.clone());
+                ui::txt(p, &f.bold, 13.0, cor, l.valor.clone());
+            });
+        }
+        if let Some(uf) = &r.uf
+            && r.divisoes.len() > 1
+        {
+            p.spawn(Node {
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                column_gap: px(12),
+                ..row(0)
+            })
+            .with_children(|p| {
+                label(p, f, trf!("Divisões de {}", uf));
+                p.spawn(Node {
+                    flex_wrap: FlexWrap::Wrap,
+                    justify_content: JustifyContent::End,
+                    row_gap: px(6),
+                    ..row(6)
+                })
+                .with_children(|p| {
+                    for (id, nome) in &r.divisoes {
+                        let k = if *id == atual {
+                            Kind::ChipOn
+                        } else {
+                            Kind::Chip
+                        };
+                        button(p, f, k, nome, Action::OpenCompetition(*id), None);
+                    }
+                });
+            });
         }
     });
 }

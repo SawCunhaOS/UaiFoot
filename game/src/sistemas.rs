@@ -28,6 +28,7 @@ pub(super) fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMu
         return;
     };
     let mut commit = false;
+    let mut salvar_filtro = false;
     for ev in input.read() {
         if !ev.state.is_pressed() {
             continue;
@@ -72,7 +73,13 @@ pub(super) fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMu
                 w.focus = None;
                 commit = true;
             }
-            Key::Enter | Key::Escape | Key::Tab => w.focus = None,
+            Key::Enter | Key::Escape | Key::Tab => {
+                w.focus = None;
+                // Story 8.1: o filtro digitado volta na proxima sessao
+                if field == Field::Filter {
+                    salvar_filtro = true;
+                }
+            }
             Key::Character(c) => {
                 let ok = match field {
                     Field::Name | Field::Filter => text.chars().count() < 28,
@@ -101,6 +108,9 @@ pub(super) fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMu
     if commit {
         game.handle(Action::Ed(editor::Ed::CommitName));
     }
+    if salvar_filtro {
+        game.guardar_ao_sair();
+    }
 }
 
 /// Quanto o dedo andou desde que tocou a tela (px logicos).
@@ -127,21 +137,49 @@ pub(super) fn wheel(
     ),
     mut drag: ResMut<TouchDrag>,
     mut game: ResMut<Game>,
-    mut q: Query<(&mut ScrollPosition, &ComputedNode), With<screens::Scrollable>>,
+    (mut q, mut faixas, keys): (
+        Query<(&mut ScrollPosition, &ComputedNode), With<screens::Scrollable>>,
+        Query<
+            (Entity, &mut ScrollPosition, &ComputedNode),
+            (With<screens::ScrollX>, Without<screens::Scrollable>),
+        >,
+        Res<ButtonInput<KeyCode>>,
+    ),
 ) {
     if touches.any_just_pressed() {
         drag.0 = 0.0;
     }
     let finger: f32 = touches.iter().map(|t| t.delta().y).sum::<f32>() / scale.0;
+    let finger_x: f32 = touches.iter().map(|t| t.delta().x).sum::<f32>() / scale.0;
     drag.0 += touches.iter().map(|t| t.delta().length()).sum::<f32>() / scale.0;
-    let dy: f32 = ev
-        .read()
-        .map(|e| match e.unit {
-            MouseScrollUnit::Line => e.y * 40.0,
-            MouseScrollUnit::Pixel => e.y,
-        })
-        .sum::<f32>()
-        + finger;
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let (mut dx, mut dy) = (finger_x, finger);
+    for e in ev.read() {
+        let k = match e.unit {
+            MouseScrollUnit::Line => 40.0,
+            MouseScrollUnit::Pixel => 1.0,
+        };
+        // Shift+roda vira rolagem de lado, como nos navegadores
+        if shift {
+            dx += e.y * k;
+        } else {
+            dy += e.y * k;
+        }
+        dx += e.x * k;
+    }
+    // FU3: a faixa [`screens::ScrollX`] sob o ponteiro rola para o lado
+    if dx != 0.0
+        && let Some((_, mut pos, node)) = hover
+            .values()
+            .flat_map(|hits| hits.keys().copied())
+            .find_map(|e| faixa_de(e, &parents, &faixas))
+            .and_then(|e| faixas.get_mut(e).ok())
+    {
+        let max = (node.content_size().x - node.size().x).max(0.0) * node.inverse_scale_factor();
+        pos.x = (pos.x - dx).clamp(0.0, max);
+        game.live.ext.postura_x = pos.x;
+        return;
+    }
     if dy == 0.0 {
         return;
     }
@@ -210,6 +248,25 @@ pub(super) fn fixed_heads(
             node.top = Val::Px(want);
         }
     }
+}
+
+/// A faixa [`screens::ScrollX`] que contem `e` (ele mesmo ou um pai).
+fn faixa_de(
+    e: Entity,
+    parents: &Query<&ChildOf>,
+    faixas: &Query<
+        (Entity, &mut ScrollPosition, &ComputedNode),
+        (With<screens::ScrollX>, Without<screens::Scrollable>),
+    >,
+) -> Option<Entity> {
+    let mut cur = Some(e);
+    while let Some(x) = cur {
+        if faixas.contains(x) {
+            return Some(x);
+        }
+        cur = parents.get(x).ok().map(ChildOf::parent);
+    }
+    None
 }
 
 /// A area `Scrollable` mais interna que contem `e` (ele mesmo ou um pai).
@@ -810,7 +867,10 @@ pub(super) fn host_plugin(app: &mut App) {
             game.has_save = career::has_save();
             game.dirty = true;
         }
-        let files = web::take_picked();
+        let (taticas, files) = career::separar_taticas(web::take_picked());
+        if !taticas.is_empty() {
+            game.importar_taticas(taticas);
+        }
         if !files.is_empty() {
             let (ok, bad) = career::import_files(files);
             game.imported(ok, bad);

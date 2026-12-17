@@ -1472,7 +1472,13 @@ pub fn shootout_modal(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                 });
             }
             shootout_focus(p, g, f, m, s, user_home, &taken, &goals);
-            shootout_order(p, f, s, user_home, taken(user_home), phone);
+            shootout_order(
+                p,
+                f,
+                s,
+                (user_home, taken(user_home), phone),
+                g.live.ext.movido,
+            );
             // o ritmo: parado ate o "Cobrar"; depois 2 s por cobranca
             if s.winner_home.is_none() {
                 p.spawn(col(6)).with_children(|p| {
@@ -1668,7 +1674,13 @@ fn shirt_number(g: &Game, id: u32) -> Option<u8> {
 /// "Ordem dos batedores": a posicao, o nome e o que cada um fez; antes da
 /// 1a cobranca do usuario, ▲ ▼ mudam a ordem (todos os 11 a vista), depois
 /// so os que ja bateram ou estao na serie.
-fn shootout_order(p: P, f: &Fonts, s: &LiveShootoutDto, user_home: bool, done: usize, phone: bool) {
+fn shootout_order(
+    p: P,
+    f: &Fonts,
+    s: &LiveShootoutDto,
+    (user_home, done, phone): (bool, usize, bool),
+    moved: Option<u32>,
+) {
     if s.user_order.is_empty() {
         return;
     }
@@ -1711,11 +1723,23 @@ fn shootout_order(p: P, f: &Fonts, s: &LiveShootoutDto, user_home: bool, done: u
             // o que ele fez na ultima vez que bateu (alternadas repetem a fila)
             let feito = ours.iter().rev().find(|k| k.taker_id == t.player_id);
             let agora = next && i == done % n;
-            p.spawn(Node {
-                align_items: AlignItems::Center,
-                padding: UiRect::vertical(px(3)),
-                ..row(10)
-            })
+            // 74b: o batedor que acabou de mudar de lugar fica em destaque
+            let movido = s.can_reorder && moved == Some(t.player_id);
+            p.spawn((
+                Node {
+                    align_items: AlignItems::Center,
+                    padding: UiRect::axes(px(if movido { 6 } else { 0 }), px(3)),
+                    border: UiRect::all(px(if movido { 1 } else { 0 })),
+                    border_radius: BorderRadius::all(px(6)),
+                    ..row(10)
+                },
+                BackgroundColor(if movido {
+                    ui::ACCENT().with_alpha(0.12)
+                } else {
+                    Color::NONE
+                }),
+                BorderColor::all(ui::ACCENT()),
+            ))
             .with_children(|p| {
                 txt(p, &f.bold, 13.0, ui::MUTED(), (i + 1).to_string());
                 pos_chip(p, f, &t.pos);
@@ -1862,8 +1886,31 @@ fn narrow_controls(p: P, g: &Game, f: &Fonts, t: &LiveTeamDto) {
             .iter()
             .map(|(posture, dto, name)| (*name, Action::Posture(*posture), t.posture == *dto))
             .collect();
-        p.spawn(row(0))
-            .with_children(|p| ui::segmented(p, f, &items));
+        if g.phone {
+            // FU3 (tela 64b): no celular a postura rola para o lado em vez de
+            // cortar; a posicao volta de `postura_x` a cada remontagem
+            p.spawn((
+                Node {
+                    flex_shrink: 1.0,
+                    min_width: px(0),
+                    max_width: Val::Percent(100.0),
+                    overflow: Overflow::scroll_x(),
+                    ..row(0)
+                },
+                ScrollPosition(Vec2::new(g.live.ext.postura_x, 0.0)),
+                super::ScrollX,
+            ))
+            .with_children(|p| {
+                p.spawn(Node {
+                    flex_shrink: 0.0,
+                    ..row(0)
+                })
+                .with_children(|p| ui::segmented(p, f, &items));
+            });
+        } else {
+            p.spawn(row(0))
+                .with_children(|p| ui::segmented(p, f, &items));
+        }
         for (k, (posture, ..)) in [
             KeyCode::KeyQ,
             KeyCode::KeyW,

@@ -19,6 +19,7 @@ mod career;
 mod casca_testes;
 mod editor;
 mod erros;
+mod fu3;
 mod imagens;
 #[cfg(test)]
 mod jornadas;
@@ -309,6 +310,8 @@ pub enum Action {
     Up(up::Up),
     /// Frente UM: cursos, auxiliar, pontos do técnico e Comparar.
     Um(um::Acao),
+    /// Frente FU3: colunas e filtros salvos, Estaduais e amistosos.
+    Fu3(fu3::Acao),
 }
 
 /// Story 8.9: os filtros do feed (todos valem juntos) e a página.
@@ -840,6 +843,11 @@ pub struct Game {
     /// threads). Os testes de jornada desligam para seguir o caminho
     /// sincrono, que da o mesmo estado.
     pub em_thread: bool,
+    /// Story 8.1 (FU3): ordem, filtro e colunas de cada tabela, guardados no
+    /// aparelho entre as sessoes.
+    pub tabelas: career::Tabelas,
+    /// Frente FU3: o estado das telas dela.
+    pub fu3: fu3::Estado,
 }
 
 /// Frente J: o que a carreira fez na thread ([`Game::trabalho`]).

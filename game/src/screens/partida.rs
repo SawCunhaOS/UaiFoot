@@ -1014,33 +1014,91 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
             let hint = |h: &'static str| if g.compact { "" } else { h };
             let space = Some((KeyCode::Space, hint(tr!("Espaço"))));
             button(p, f, kind, pause, Action::TogglePause, space);
-            for (s, name, key, h) in [
+            let speeds = [
                 (1, "1×", KeyCode::Digit1, "1"),
                 (2, "2×", KeyCode::Digit2, "2"),
                 (4, "4×", KeyCode::Digit3, "3"),
-            ] {
-                if g.phone {
-                    // celular: os atalhos valem, os botoes nao cabem (tela 64)
+            ];
+            if g.compact || g.phone {
+                // FU3 (tela 55b): no compacto e no celular as velocidades e o
+                // "Pular" ficam no menu "⋯"; as teclas S, 1, 2 e 3 seguem
+                for (s, _, key, _) in speeds {
                     p.spawn((ui::Hotkey(key), Action::Speed(s), Node::default()));
-                    continue;
                 }
-                let kind = if g.live.speed == s {
-                    Kind::ChipOn
-                } else {
-                    Kind::Chip
-                };
-                button(p, f, kind, name, Action::Speed(s), Some((key, hint(h))));
-            }
-            if !g.compact {
-                let skip = Some((KeyCode::KeyS, "S"));
-                button(p, f, Kind::Chip, tr!("Pular"), Action::SkipMatch, skip);
-            } else {
                 p.spawn((
                     ui::Hotkey(KeyCode::KeyS),
                     Action::SkipMatch,
                     Node::default(),
                 ));
+                mais(p, g, f);
+                return;
             }
+            for (s, name, key, h) in speeds {
+                let kind = if g.live.speed == s {
+                    Kind::ChipOn
+                } else {
+                    Kind::Chip
+                };
+                button(p, f, kind, name, Action::Speed(s), Some((key, h)));
+            }
+            let skip = Some((KeyCode::KeyS, "S"));
+            button(p, f, Kind::Chip, tr!("Pular"), Action::SkipMatch, skip);
+        });
+    });
+}
+
+/// FU3 (tela 55b): o botao "⋯" do placar e, aberto, o menu com a velocidade
+/// (1×, 2×, 4×) e "Pular para o fim", preso embaixo dele, por cima do campo.
+fn mais(p: P, g: &Game, f: &Fonts) {
+    let open = g.live.ext.mais;
+    p.spawn(Node {
+        position_type: PositionType::Relative,
+        ..default()
+    })
+    .with_children(|p| {
+        let k = if open { Kind::ChipOn } else { Kind::Chip };
+        button(p, f, k, "⋯", Action::Ao(crate::ao_vivo::Edit::Mais), None);
+        if !open {
+            return;
+        }
+        p.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Percent(100.0),
+                right: px(0),
+                margin: UiRect::top(px(6)),
+                width: px(214),
+                padding: UiRect::all(px(12)),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(10)),
+                ..col(8)
+            },
+            BackgroundColor(ui::ELEVATED()),
+            BorderColor::all(ui::BORDER()),
+            super::modal_shadow(),
+            GlobalZIndex(30),
+        ))
+        .with_children(|p| {
+            txt(p, &f.bold, 12.0, ui::MUTED(), tr!("VELOCIDADE"));
+            p.spawn(row(6)).with_children(|p| {
+                for (s, name, h) in [(1, "1×", "1"), (2, "2×", "2"), (4, "4×", "3")] {
+                    let kind = if g.live.speed == s {
+                        Kind::ChipOn
+                    } else {
+                        Kind::Chip
+                    };
+                    // a tecla ja esta no placar: aqui so a dica
+                    ui::button_hint(p, f, kind, name, Action::Speed(s), h);
+                }
+            });
+            ui::button_hint(
+                p,
+                f,
+                Kind::Chip,
+                tr!("Pular para o fim"),
+                Action::SkipMatch,
+                "S",
+            );
         });
     });
 }

@@ -104,16 +104,16 @@ Prioridade: **P1** bloqueia uma jornada do PRD, **P2** falta em relação ao pro
 
 | Pri | Item | Ref. |
 |---|---|---|
-| P3 | Exportar e importar táticas (falta view e comandos no engine) | AD-26, story 21-3 |
+| ~~P3~~ | ~~Exportar e importar táticas~~ (feito: story 21.3 no desktop; na web, download e seletor de arquivo na FU3) | AD-26, story 21-3 |
 
 ### Tabelas e listas
 
 | Pri | Item | Ref. |
 |---|---|---|
-| P2 | **(auditoria)** Tabela de dados: escolher colunas e salvar filtros com nome | story 8.1 |
-| P2 | **(auditoria)** Competições: resumo do regulamento, última rodada, cartões de campeão e vice, aba Estaduais com as 27 UFs | stories 8.2 e 8.3 |
-| P2 | **(auditoria)** Amistosos: escolher data, mando e adversário (hoje 3 sugestões fixas, sempre em casa, `game/src/screens/gestao.rs:225`) | story 10.6 |
-| P3 | Competições de que o clube não participa, a partir do seletor | protótipo, story 8.2 |
+| ~~P2~~ | ~~**(auditoria)** Tabela de dados: escolher colunas e salvar filtros com nome~~ (feito na FU3: ordem, filtro e colunas voltam na próxima sessão, sem filtros com nome) | story 8.1 |
+| ~~P2~~ | ~~**(auditoria)** Competições: resumo do regulamento, última rodada, cartões de campeão e vice, aba Estaduais com as 27 UFs~~ (feito na FU3: cartão "Sobre" na ficha e aba Estaduais) | stories 8.2 e 8.3 |
+| ~~P2~~ | ~~**(auditoria)** Amistosos: escolher data, mando e adversário~~ (feito na FU3, tela 10b) | story 10.6 |
+| ~~P3~~ | ~~Competições de que o clube não participa, a partir do seletor~~ (feito na FU3, tela 16c: por país) | protótipo, story 8.2 |
 | P3 | **(auditoria)** Mostrar os escudos e camisas PNG do pack (o `uaifoot-pack` já os expõe; a UI só desenha o escudo pelas cores) | story 17.1 |
 | P3 | **(auditoria)** Comparar 3 jogadores (hoje 2) | story 21.1 |
 
@@ -129,9 +129,9 @@ Já funciona: a UI muda de escala e de arranjo no momento em que a janela muda, 
 
 | Pri | Item |
 |---|---|
-| P1 | Teste do FR-50 nas telas que faltam: propostas, pós-jogo e fim de temporada. As 13 telas da barra lateral (Início, Caixa, Calendário, Elenco, Tática, Partidas, Clubes, Competições, Técnicos, Seleção, Carreira, Configurações, Saves) foram conferidas em 1000×620 e 1900×1000 com `r:LxA` em 15/12/2026; o espaçamento da barra lateral foi reduzido para "Salvar e sair" caber. |
-| P1 | Celular (360×640): a tela ao vivo não cabe (botões de postura sobre o campo, placar cortado); conferir a substituição com campo e a Contratações nesse arranjo. |
-| P2 | Celular: ordenar tabelas (o título da coluna some nos cartões) e a dica "Clique no título..." aparece; o "▶" não tem fonte no wasm. |
+| P1 | ~~Teste do FR-50 nas telas que faltam: propostas, pós-jogo~~ (feito na FU3, `fr50_propostas_ao_vivo_e_pos_jogo_cabem`, com o ao vivo) e fim de temporada (falta: tela da FU2). As 13 telas da barra lateral (Início, Caixa, Calendário, Elenco, Tática, Partidas, Clubes, Competições, Técnicos, Seleção, Carreira, Configurações, Saves) foram conferidas em 1000×620 e 1900×1000 com `r:LxA` em 15/12/2026; o espaçamento da barra lateral foi reduzido para "Salvar e sair" caber. |
+| P1 | Celular (360×640): ~~a tela ao vivo não cabe (botões de postura sobre o campo, placar cortado)~~ (FU3: postura rola de lado, velocidades no "⋯", varrida pelo teste do FR-50); conferir a substituição com campo e a Contratações nesse arranjo. |
+| P2 | Celular: ~~ordenar tabelas (o título da coluna some nos cartões) e a dica "Clique no título..." aparece~~ (FU3: faixa "Ordenar", tela 216b); o "▶" não tem fonte no wasm. |
 | P2 | Troca de monitor com escala diferente: o código usa largura lógica e deve se adaptar, mas não foi testado com dois monitores reais. |
 | P2 | Ao vivo compacto: acesso à classificação ao vivo, e narração sem a última linha cortada pela borda do cartão. |
 
@@ -652,11 +652,11 @@ Ficou de fora: o escudo real no cartão do save da tela inicial (os PNGs do pack
 - o pós-jogo de um jogo decidido nos pênaltis ainda diz "Empate" (fica para a UP).
 
 **Depois, numa frente só:**
-- desvios deixados pela UA (decidido em 17/12/2026: resolver nesta frente):
-  - do pré-jogo à bola rolar, um Espaço só: o "Apito inicial" já começa a partida;
-  - a ordem dos batedores com ▲▼: desenhar o estado de edição na tela 74 pelo `figcraft` e manter;
-  - no compacto e no celular, o "Pular" e as velocidades voltam por um botão "⋯" no placar (as teclas S, 1, 2 e 3 seguem);
-  - no celular, a barra de postura rola para o lado em vez de cortar;
+- ~~desvios deixados pela UA~~ (feito na FU3, 17/12/2026):
+  - ~~do pré-jogo à bola rolar, um Espaço só: o "Apito inicial" já começa a partida~~;
+  - ~~a ordem dos batedores com ▲▼: desenhar o estado de edição na tela 74 pelo `figcraft` e manter~~ (tela 74b);
+  - ~~no compacto e no celular, o "Pular" e as velocidades voltam por um botão "⋯" no placar~~ (tela 155b);
+  - ~~no celular, a barra de postura rola para o lado em vez de cortar~~ (tela 264b);
 - desvios deixados pela UP (decidido em 17/12/2026: resolver nesta frente):
   - Prêmios: as ~35 competições do país em chips viram um seletor com busca (desenhar no `figcraft` antes);
   - a camisa escolhida no pré-jogo vale para a partida inteira (pós-jogo e replay), não só para o gramado ao vivo: o DTO do pré-jogo passa a trazer a camisa da partida;
@@ -664,13 +664,24 @@ Ficou de fora: o escudo real no cartão do save da tela inicial (os PNGs do pack
   - o cartão "Metas" da tela 29 volta, com as metas da temporada (diretoria e patrocínio) ao lado da avaliação;
   - escudo real no cartão do save da tela de título, sem ler o pack inteiro (guardar o PNG pequeno do escudo no save ou no índice dos saves);
 - ~~dividir o `screens.rs`;~~ (feito na frente FU1, 17/12/2026: o `screens.rs` ficou com o despacho por `Screen`, o toast e os blocos comuns; as telas foram para `screens/` — novos `casca`, `avanco`, `titulo`, `ofertas`, `competicoes`, `calendario`, `partida`, `partidas`, `selecao`, `tecnicos` e `config`; o resto entrou em `novo_jogo`, `caixa`, `elenco`, `tatica`, `carreira`, `dia_de_jogo` e `fim_temporada`. O `main.rs` cedeu o `impl Game` para `acoes.rs` e os sistemas de entrada e tela para `sistemas.rs`.)
-- colunas e filtros salvos (8.1);
-- regulamento e Estaduais (8.2 e 8.3);
-- amistosos com data e mando;
-- competições sem participação;
-- táticas na web (download e seletor de arquivo);
-- jornadas das tarefas diárias;
-- FR-50 restante.
+- ~~colunas e filtros salvos (8.1);~~
+- ~~regulamento e Estaduais (8.2 e 8.3);~~
+- ~~amistosos com data e mando;~~
+- ~~competições sem participação;~~
+- ~~táticas na web (download e seletor de arquivo);~~
+- ~~jornadas das tarefas diárias;~~
+- ~~FR-50 restante~~ (menos o fim de temporada, que é da FU2).
+
+**Frente FU3 (17/12/2026):** os itens acima, com telas novas no `figcraft` (`Docs/prototipo-telas/fu3-desenhos.figcraft`: 74b, 155b, 264b, 06b, 16b, 16c, 17b, 10b e 216b) e capturas em `Docs/capturas-fu3-2026-12-17/`. As jornadas ficam em `game/src/jornadas_fu3.rs`; as preferências das tabelas, em `tabelas.txt` na pasta de configuração (fora do save).
+
+**Desvios da frente FU3 para aprovar:**
+- 8.1 sem filtros salvos com nome: o jogo guarda a ordem, o filtro e as colunas de cada tela (e os filtros da Contratações) e os devolve na próxima sessão;
+- a escolha de colunas só existe no Elenco (as outras tabelas guardam ordem e filtro); no celular o Elenco vira cartões e não tem a escolha;
+- na 74b o rótulo "subiu" da linha movida saiu: a linha só fica destacada;
+- no "Sobre", as zonas que não são acesso nem rebaixamento aparecem como "Classificação" com o rótulo da zona (ex.: "1º a 4º · Semifinal");
+- na aba Estaduais, campeão e vice vêm só de edições encerradas (antes da 1ª, "—"); "Clubes" soma os participantes das divisões;
+- na web, importar tática abre o seletor de arquivos e aplica a tática escolhida (não há lista das já importadas); exportar baixa o arquivo e ainda grava no IndexedDB;
+- ainda falta: acesso à classificação no ao vivo compacto e a narração com a última linha cortada (P2 do FR-50).
 
 **Achados do usuário (17/12/2026), para a mesma frente:**
 1. **Gol contra no ao vivo fala um time e mostra outro:** a narração (`screens/partida.rs`, `"golContraMarcado"`) diz o clube do jogador que fez contra, e o placar/encenação credita o adversário (ou o contrário). O texto deve dizer quem marcou e a favor de quem o gol conta, coerente com o placar e o campo 2D; conferir também a linha "gol contra" da súmula (`partida.rs:807`). Teste de jornada com um gol contra.

@@ -12,7 +12,7 @@ use uaifoot_engine::views::home::GoalStateDto;
 use super::*;
 use super::{
     P, badge, card_node, condition_tone, filter_box, mercado, num, passes, pill, sized_card,
-    sort_head, sort_rows, text, tone,
+    sort_rows, text, tone,
 };
 use crate::ui::{self, Fonts, Kind, body, button, col, label, overline, row, txt};
 use crate::{Action, Game, Screen};
@@ -123,6 +123,9 @@ pub(super) fn squad(p: P, g: &Game, f: &Fonts) {
         kpis(p, c, f, &v.professionals, year);
     }
     filters(p, g, f, &v);
+    if g.fu3.colunas && !g.compact {
+        colunas(p, g, f);
+    }
     let sector_ok = |s: &PlayerSectorDto| match g.squad_filter {
         1 => matches!(s, PlayerSectorDto::Goleiro),
         2 => matches!(s, PlayerSectorDto::Defesa),
@@ -168,28 +171,32 @@ pub(super) fn squad(p: P, g: &Game, f: &Fonts) {
             padding: UiRect::axes(px(10), px(6)),
             ..row(10)
         };
-        let mut cols: Vec<(&str, f32, bool)> = vec![
-            (tr!("POS"), 52.0, true),
-            (tr!("JOGADOR"), 0.0, true),
-            (tr!("IDADE"), 52.0, true),
-            (tr!("FORÇA"), 58.0, true),
-            (tr!("COND."), 110.0, true),
+        // story 8.1: a chave de ordenacao de cada coluna e fixa; as
+        // escondidas saem do titulo e das linhas
+        let ocultas = g.ocultas();
+        let mut cols: Vec<(u8, &str, f32, bool)> = vec![
+            (0, tr!("POS"), 52.0, true),
+            (1, tr!("JOGADOR"), 0.0, true),
+            (2, tr!("IDADE"), 52.0, true),
+            (3, tr!("FORÇA"), 58.0, true),
+            (4, tr!("COND."), 110.0, true),
         ];
         if !g.compact {
             cols.extend([
-                (tr!("MORAL"), 60.0, true),
-                (tr!("SALÁRIO"), 96.0, true),
-                (tr!("CONTRATO"), 70.0, true),
+                (5, tr!("MORAL"), 60.0, true),
+                (6, tr!("SALÁRIO"), 96.0, true),
+                (7, tr!("CONTRATO"), 70.0, true),
             ]);
         }
-        cols.push((tr!("SITUAÇÃO"), 130.0, false));
-        cols.push(("", if g.compact { 40.0 } else { 170.0 }, false));
-        sort_head(p, g, f, head, &cols);
+        cols.retain(|c| !ocultas.contains(&c.0));
+        cols.push((8, tr!("SITUAÇÃO"), 130.0, false));
+        cols.push((9, "", if g.compact { 40.0 } else { 170.0 }, false));
+        super::sort_head_k(p, g, f, head, &cols);
         if rows.is_empty() {
             label(p, f, tr!("Ninguém com esse filtro."));
         }
         for (i, pl) in rows.iter().enumerate() {
-            table_row(p, g, c, f, pl, i, year);
+            table_row(p, g, c, f, pl, (i, year), &ocultas);
         }
         ui::showing(p, f, rows.len(), total);
     });
@@ -275,6 +282,50 @@ fn kpis(p: P, c: &crate::career::Career, f: &Fonts, pros: &[SquadPlayerDto], yea
     });
 }
 
+/// Story 8.1 (tela 06b): as colunas que podem sair da tabela, a nota de que
+/// a escolha volta na proxima sessao e "Restaurar padrão".
+fn colunas(p: P, g: &Game, f: &Fonts) {
+    let ocultas = g.ocultas();
+    sized_card(
+        p,
+        Node {
+            width: Val::Percent(100.0),
+            padding: UiRect::axes(px(14), px(10)),
+            align_items: AlignItems::Center,
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: px(8),
+            ..row(8)
+        },
+    )
+    .with_children(|p| {
+        txt(p, &f.bold, 12.0, ui::MUTED(), tr!("COLUNAS"));
+        for (k, nome) in [
+            (2, tr!("IDADE")),
+            (4, tr!("COND.")),
+            (5, tr!("MORAL")),
+            (6, tr!("SALÁRIO")),
+            (7, tr!("CONTRATO")),
+        ] {
+            let on = !ocultas.contains(&k);
+            let (kind, t) = if on {
+                (Kind::ChipOn, format!("✓ {nome}"))
+            } else {
+                (Kind::Chip, nome.to_owned())
+            };
+            let a = Action::Fu3(crate::fu3::Acao::Coluna(k));
+            button(p, f, kind, &t, a, None);
+        }
+        p.spawn(Node {
+            flex_grow: 1.0,
+            ..default()
+        });
+        let nota = tr!("Ordem, filtro e colunas voltam na próxima sessão.");
+        txt(p, &f.regular, 12.0, ui::MUTED(), nota);
+        let a = Action::Fu3(crate::fu3::Acao::Restaurar);
+        button(p, f, Kind::Chip, tr!("Restaurar padrão"), a, None);
+    });
+}
+
 /// Profissionais · Sub-21, os setores, o filtro e "Comparar (N) X".
 fn filters(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::SquadView) {
     p.spawn(Node {
@@ -311,6 +362,14 @@ fn filters(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::SquadView) {
             flex_grow: 1.0,
             ..default()
         });
+        // story 8.1 (tela 06b): a escolha de colunas
+        let k = if g.fu3.colunas {
+            Kind::ChipOn
+        } else {
+            Kind::Secondary
+        };
+        let a = Action::Fu3(crate::fu3::Acao::Colunas);
+        button(p, f, k, tr!("Colunas ▼"), a, None);
         let t = trf!("Comparar ({})", g.compare.len());
         if g.compare.len() >= 2 {
             button(
@@ -343,9 +402,10 @@ fn table_row(
     c: &crate::career::Career,
     f: &Fonts,
     pl: &SquadPlayerDto,
-    i: usize,
-    year: i32,
+    (i, year): (usize, i32),
+    ocultas: &[u8],
 ) {
+    let mostra = |k: u8| !ocultas.contains(&k);
     let zebra = if i % 2 == 1 {
         ui::ELEVATED().with_alpha(0.45)
     } else {
@@ -392,33 +452,43 @@ fn table_row(
                 captain(p, f);
             }
         });
-        p.spawn(cell(52.0))
-            .with_children(|p| txt(p, &f.regular, 14.0, ui::TEXT(), pl.age.to_string()));
+        if mostra(2) {
+            p.spawn(cell(52.0))
+                .with_children(|p| txt(p, &f.regular, 14.0, ui::TEXT(), pl.age.to_string()));
+        }
         p.spawn(cell(58.0))
             .with_children(|p| badge(p, f, pl.overall));
-        p.spawn(Node {
-            column_gap: px(8),
-            ..cell(110.0)
-        })
-        .with_children(|p| {
-            let tone_c = condition_tone(pl.condition);
+        if mostra(4) {
             p.spawn(Node {
-                width: px(56),
-                ..default()
+                column_gap: px(8),
+                ..cell(110.0)
             })
-            .with_children(|p| ui::meter(p, pl.condition, tone_c));
-            txt(p, &f.regular, 13.0, ui::TEXT(), pl.condition.to_string());
-        });
-        if !g.compact {
-            p.spawn(cell(60.0)).with_children(|p| {
-                txt(p, &f.bold, 13.0, tone(pl.morale), format!("{}%", pl.morale));
+            .with_children(|p| {
+                let tone_c = condition_tone(pl.condition);
+                p.spawn(Node {
+                    width: px(56),
+                    ..default()
+                })
+                .with_children(|p| ui::meter(p, pl.condition, tone_c));
+                txt(p, &f.regular, 13.0, ui::TEXT(), pl.condition.to_string());
             });
-            let salario = pl.salary.map(|s| ui::money(s.0)).unwrap_or_default();
-            p.spawn(cell(96.0))
-                .with_children(|p| txt(p, &f.regular, 13.0, ui::TEXT(), salario));
-            let ano = contract_year(pl).map(|a| a.to_string()).unwrap_or_default();
-            p.spawn(cell(70.0))
-                .with_children(|p| txt(p, &f.regular, 13.0, ui::TEXT(), ano));
+        }
+        if !g.compact {
+            if mostra(5) {
+                p.spawn(cell(60.0)).with_children(|p| {
+                    txt(p, &f.bold, 13.0, tone(pl.morale), format!("{}%", pl.morale));
+                });
+            }
+            if mostra(6) {
+                let salario = pl.salary.map(|s| ui::money(s.0)).unwrap_or_default();
+                p.spawn(cell(96.0))
+                    .with_children(|p| txt(p, &f.regular, 13.0, ui::TEXT(), salario));
+            }
+            if mostra(7) {
+                let ano = contract_year(pl).map(|a| a.to_string()).unwrap_or_default();
+                p.spawn(cell(70.0))
+                    .with_children(|p| txt(p, &f.regular, 13.0, ui::TEXT(), ano));
+            }
         }
         p.spawn(cell(130.0))
             .with_children(|p| situation(p, f, pl, year));
