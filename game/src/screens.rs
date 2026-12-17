@@ -50,6 +50,7 @@ mod trofeu;
 pub use avanco::day_log;
 use avanco::*;
 pub use caixa::{InboxSel, cota_sel};
+use caixa::{action_name, inbox_text};
 use casca::*;
 use competicoes::*;
 pub use confirmar::Confirmar;
@@ -571,112 +572,6 @@ fn kv(p: P, f: &Fonts, k: &str, v: String) {
         label(p, f, k);
         strong(p, f, v);
     });
-}
-
-// ================================================================ caixa de entrada
-
-fn inbox_text(c: &Career, item: &InboxItemDto) -> (&'static str, String) {
-    match item.kind {
-        InboxKindDto::Diretoria => (
-            tr!("A diretoria quer falar com você"),
-            if c.home().confidence.is_some_and(|x| x.goal.is_some()) {
-                tr!("A paciência acabou: cumpra a meta curta de pontos ou será demitido.").into()
-            } else {
-                tr!("Os resultados preocupam. A diretoria cobra reação.").into()
-            },
-        ),
-        InboxKindDto::Proposta => (
-            tr!("Proposta de clube"),
-            item.offer
-                .as_ref()
-                .map(|o| {
-                    trf!(
-                        "{} oferece {} por {} ano(s).",
-                        o.club.name,
-                        ui::money(o.salary.0),
-                        o.duration_years
-                    )
-                })
-                .unwrap_or_default(),
-        ),
-        InboxKindDto::ConviteSelecao => (
-            tr!("Convite da seleção"),
-            if c.career_view().exclusividade_ativa {
-                tr!("A federação quer você no comando da seleção, mas o seu contrato é exclusivo: peça a liberação à diretoria antes de aceitar.").into()
-            } else {
-                tr!("A federação quer você no comando da seleção.").into()
-            },
-        ),
-        InboxKindDto::Contrato => match c.career_view().exclusividade_resposta {
-            Some(r)
-                if format!(
-                    "{:04}-{:02}-{:02}",
-                    r.data.year(),
-                    r.data.month(),
-                    r.data.day()
-                ) == item.created_on =>
-            {
-                match r.recusa {
-                    None => (
-                        tr!("Exclusividade retirada"),
-                        tr!("A diretoria liberou você: agora pode acumular uma seleção.").into(),
-                    ),
-                    Some(m) => (
-                        tr!("Exclusividade mantida"),
-                        trf!("A diretoria recusou: {}", exclusivity_reason(&m)),
-                    ),
-                }
-            }
-            _ => (
-                tr!("Resposta da diretoria"),
-                tr!("A diretoria não aceitou o pedido de renovação agora.").into(),
-            ),
-        },
-        InboxKindDto::Convocacao => (
-            tr!("Data FIFA"),
-            tr!("Hora de convocar. O auxiliar sugere a lista padrão.").into(),
-        ),
-        InboxKindDto::TaxaLicenca => (
-            tr!("Licença suspensa"),
-            trf!(
-                "Sem patrimônio para a taxa anual da licença: até {} pague, ou as propostas seguem vendo o nível abaixo. O pagamento sai assim que houver saldo.",
-                fmt_date(&item.deadline)
-            ),
-        ),
-        InboxKindDto::CandidaturaRecusada => (
-            tr!("Candidatura recusada"),
-            item.offer
-                .as_ref()
-                .map(|o| {
-                    trf!(
-                        "{} preferiu outro nome. Reputação, licença e títulos pesam na escolha.",
-                        o.club.name
-                    )
-                })
-                .unwrap_or_default(),
-        ),
-        InboxKindDto::Mercado => mercado::inbox_text(&c.session.sim_state().world, item.item_id),
-        #[allow(unreachable_patterns)]
-        _ => (tr!("Aviso"), tr!("Há uma novidade para você.").into()),
-    }
-}
-
-fn action_name(key: &str) -> &'static str {
-    match key {
-        "accept" => tr!("Aceitar"),
-        "decline" => tr!("Recusar"),
-        "acknowledge" => tr!("Ciente"),
-        "counter" => tr!("Contrapropor"),
-        "promise" => tr!("Prometer"),
-        "sell" => tr!("Colocar à venda"),
-        "offerDemand" => tr!("Aceitar o pedido"),
-        "withdraw" => tr!("Desistir"),
-        "callup" => tr!("Convocar"),
-        "grant" => tr!("Atender"),
-        "tryoutDefault" => tr!("Aprovar os melhores"),
-        "tryoutNone" => tr!("Dispensar todos"),
-        _ => tr!("Responder"),
-    }
 }
 
 // ================================================================ calendario
