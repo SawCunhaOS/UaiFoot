@@ -620,7 +620,7 @@ pub fn drawer(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, o
             bottom: px(0),
             ..default()
         },
-        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
+        BackgroundColor(ui::SCRIM()),
         GlobalZIndex(5),
         Action::Noop,
     ));

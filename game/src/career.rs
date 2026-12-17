@@ -1821,7 +1821,10 @@ impl Career {
             .clubes
             .get(ClubId(club))
             .map(|c| (c.cores.primaria.clone(), c.cores.secundaria.clone()))
-            .unwrap_or_else(|_| ("#556b5e".into(), "#e8efea".into()))
+            .unwrap_or_else(|_| {
+                let (a, b) = crate::ui::CLUB_FALLBACK;
+                (a.into(), b.into())
+            })
     }
 
     /// As cores que o clube pode vestir no gramado, na ordem de preferencia:

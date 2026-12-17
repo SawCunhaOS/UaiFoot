@@ -552,7 +552,7 @@ mod tests {
     fn alerta(t: &str) -> Alert {
         Alert {
             tag: "X",
-            color: Color::WHITE,
+            color: crate::ui::ON_PITCH,
             title: t.into(),
             detail: String::new(),
             swap: None,

@@ -168,7 +168,7 @@ pub fn delete_dialog(p: P, f: &Fonts, slot: &str) {
             align_items: AlignItems::Center,
             ..default()
         },
-        BackgroundColor(Color::BLACK.with_alpha(0.6)),
+        BackgroundColor(ui::SCRIM()),
         GlobalZIndex(20),
         super::Modal,
     ))
@@ -565,7 +565,7 @@ pub fn search_overlay(p: P, g: &Game, f: &Fonts, q: &str) {
             padding: UiRect::top(px(80)),
             ..default()
         },
-        BackgroundColor(Color::BLACK.with_alpha(0.6)),
+        BackgroundColor(ui::SCRIM()),
         GlobalZIndex(25),
         super::Modal,
         Action::Search,
