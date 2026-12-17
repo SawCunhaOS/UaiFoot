@@ -280,13 +280,15 @@ fn mundo(p: P, g: &Game, f: &Fonts, ano: u16, campanhas: &[CampanhaView]) {
     .with_children(|p| {
         sized_card(p, grow()).with_children(|p| {
             strong(p, f, tr!("Campeões"));
-            let campeoes: Vec<_> = v
+            // as que o clube jogou primeiro, depois as outras do pais
+            let mut campeoes: Vec<_> = v
                 .competitions
                 .iter()
                 .filter_map(|x| Some((x, x.champion.as_ref()?)))
                 .filter(|(x, ch)| jogou(x.competition_id) || do_pais(ch.id))
-                .take(12)
                 .collect();
+            campeoes.sort_by_key(|(x, _)| !jogou(x.competition_id));
+            campeoes.truncate(10);
             if campeoes.is_empty() {
                 label(p, f, tr!("Nenhum campeão no seu país."));
             }
@@ -328,7 +330,7 @@ fn mundo(p: P, g: &Game, f: &Fonts, ano: u16, campanhas: &[CampanhaView]) {
                         &f.regular,
                         13.0,
                         ui::ACCENT(),
-                        format!("▲ {}", sobe.join(", ")),
+                        trf!("Sobem: {}", sobe.join(", ")),
                     );
                 }
                 if !desce.is_empty() {
@@ -337,7 +339,7 @@ fn mundo(p: P, g: &Game, f: &Fonts, ano: u16, campanhas: &[CampanhaView]) {
                         &f.regular,
                         13.0,
                         ui::DANGER(),
-                        format!("▼ {}", desce.join(", ")),
+                        trf!("Caem: {}", desce.join(", ")),
                     );
                 }
             }

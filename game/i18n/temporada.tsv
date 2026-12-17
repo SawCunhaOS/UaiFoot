@@ -74,7 +74,7 @@ Ninguém pontuou ainda nos torneios internacionais.	Nobody has scored points in 
 Ranking vazio	Empty ranking	Ranking vacío
 LIGA	LEAGUE	LIGA
 CONFEDERAÇÃO	CONFEDERATION	CONFEDERACIÓN
-PONTOS ▼	POINTS ▼	PUNTOS ▼
+PONTOS	POINTS	PUNTOS
 melhor país: {}	best country: {}	mejor país: {}
 Seleção do {} · 4-3-3	{} team of the year · 4-3-3	Equipo de la {} · 4-3-3
 {} {}	{} {}	{} {}
@@ -101,6 +101,13 @@ Ver carreira	See career	Ver carrera
 Procurar clube	Find a club	Buscar club
 A diretoria deu um ultimato e o time não respondeu.	The board gave an ultimatum and the team did not respond.	La directiva dio un ultimátum y el equipo no respondió.
 A confiança da diretoria caiu abaixo do limite.	The board's confidence fell below the limit.	La confianza de la directiva cayó por debajo del límite.
-{} Banco ({})	{} Bench ({})	{} Banca ({})
+Banco ({})	Bench ({})	Banca ({})
 {}' · {} dias fora	{}' · {} days out	{}' · {} días fuera
 O {} agradece o trabalho e paga a multa do contrato.	{} thanks you for your work and pays the contract severance.	{} agradece el trabajo y paga la indemnización del contrato.
+O time foi além do esperado.	The team went beyond expectations.	El equipo superó lo esperado.
+O time ficou dentro do esperado.	The team met expectations.	El equipo cumplió lo esperado.
+O time ficou abaixo do esperado.	The team fell short of expectations.	El equipo quedó por debajo de lo esperado.
+Temporada excelente.	An excellent season.	Temporada excelente.
+Temporada insatisfatória.	An unsatisfactory season.	Temporada insatisfactoria.
+Sobem: {}	Up: {}	Suben: {}
+Caem: {}	Down: {}	Bajan: {}

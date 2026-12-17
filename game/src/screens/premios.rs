@@ -413,7 +413,7 @@ pub fn rankings(p: P, g: &Game, f: &Fonts) {
                 p.spawn(cell(140.0)).with_children(|p| label(p, f, t));
             }
             p.spawn(cell(90.0))
-                .with_children(|p| label(p, f, tr!("PONTOS ▼")));
+                .with_children(|p| label(p, f, tr!("PONTOS")));
         });
         let mostrar = |i: usize, clube: Option<u32>| i < TOPO || (clube.is_some() && clube == meu);
         let mut cortou = false;

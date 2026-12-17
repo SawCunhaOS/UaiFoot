@@ -194,7 +194,7 @@ pub fn centro(p: P, f: &Fonts, x: &PreJogoExtrasView, cores: [Color; 2]) {
     }
 }
 
-/// Tela 25: "▸ Banco (7) nomes..." no pe do cartao de cada time; aberto, a
+/// Tela 25: "Banco (7) nomes..." no pe do cartao de cada time; aberto, a
 /// lista com a posicao e a forca.
 pub fn banco(p: P, g: &Game, f: &Fonts, l: &LadoExtrasView, lado: usize) {
     let aberto = g.up.banco == Some(lado);
@@ -217,8 +217,7 @@ pub fn banco(p: P, g: &Game, f: &Fonts, l: &LadoExtrasView, lado: usize) {
     ))
     .with_children(|p| {
         p.spawn(row(8)).with_children(|p| {
-            let seta = if aberto { "▾" } else { "▸" };
-            strong(p, f, trf!("{} Banco ({})", seta, l.banco.len()));
+            strong(p, f, trf!("Banco ({})", l.banco.len()));
             if !aberto {
                 let nomes: Vec<&str> = l.banco.iter().take(4).map(|r| r.nome.as_str()).collect();
                 let mais = if l.banco.len() > 4 { "..." } else { "" };
@@ -246,9 +245,10 @@ pub fn efeitos(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let Some(e) = c.match_effects() else { return };
     let delta = |p: P, v: Option<i16>| match v {
-        Some(d) if d > 0 => txt(p, &f.bold, 13.0, ui::ACCENT(), format!("▲ +{d}")),
-        Some(d) if d < 0 => txt(p, &f.bold, 13.0, ui::DANGER(), format!("▼ {d}")),
-        Some(_) => txt(p, &f.bold, 13.0, ui::MUTED(), "= 0"),
+        // o sinal ja diz a direcao; a cor so reforca
+        Some(d) if d > 0 => txt(p, &f.bold, 13.0, ui::ACCENT(), format!("+{d}")),
+        Some(d) if d < 0 => txt(p, &f.bold, 13.0, ui::DANGER(), format!("−{}", -d)),
+        Some(_) => txt(p, &f.bold, 13.0, ui::MUTED(), "0"),
         None => txt(p, &f.bold, 13.0, ui::MUTED(), "—"),
     };
     sized_card(p, card_node()).with_children(|p| {
@@ -376,7 +376,7 @@ pub fn demissao(p: P, g: &Game, f: &Fonts) {
                     ui::TEXT(),
                 );
                 let rep = |r: u8| ui::decimal(u16::from(r) / 2, 1, 1);
-                let seta = format!("{} → {}", rep(v.reputation_before), rep(v.reputation_after));
+                let seta = format!("{} › {}", rep(v.reputation_before), rep(v.reputation_after));
                 let cor = if v.reputation_delta < 0 {
                     ui::DANGER()
                 } else {

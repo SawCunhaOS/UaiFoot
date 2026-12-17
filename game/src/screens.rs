@@ -7337,6 +7337,11 @@ fn comment(k: &str) -> &str {
         "financasSaudaveis" => tr!("As contas fecharam no azul."),
         "financasEmCrise" => tr!("O clube termina o ano no vermelho."),
         "baseRevelada" => tr!("A base revelou jogadores para o elenco."),
+        "superouExpectativa" => tr!("O time foi além do esperado."),
+        "dentroDoEsperado" => tr!("O time ficou dentro do esperado."),
+        "abaixoDoEsperado" => tr!("O time ficou abaixo do esperado."),
+        "temporadaExcelente" => tr!("Temporada excelente."),
+        "temporadaInsatisfatoria" => tr!("Temporada insatisfatória."),
         _ => k,
     }
 }

@@ -71,11 +71,17 @@ fn rodadas(b: &BracketView) -> Vec<Vec<[Lado; 2]>> {
         .collect();
     let total = usize::from(b.rodadas_total).max(out.len());
     while out.len() < total {
+        // como o motor: a rodada k fechada tem 2^(total-1-k) confrontos, e a
+        // chave afunila ate a final
+        let n = 1usize << (total - 1 - out.len()).min(16);
         let anterior = out.last().map_or(&[][..], Vec::as_slice);
-        let n = (anterior.len() / 2).max(1);
+        // so da para herdar o vencedor quando a rodada anterior tem o dobro
+        // de confrontos (numa preliminar com folgas a ordem nao fecha)
+        let herda = anterior.len() == 2 * n;
         let vencedor = |i: usize| {
             anterior
                 .get(i)
+                .filter(|_| herda)
                 .and_then(|t| t.iter().find(|l| l.passou))
                 .and_then(|l| l.clube.clone())
         };

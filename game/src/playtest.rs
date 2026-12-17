@@ -18,6 +18,9 @@
 //! `S:<px>` rola a tela ate a altura dada.
 //! `menu` abre ou fecha o "Mais" (trilho do compacto e barra do celular).
 //! `Y` avanca ate uma competicao do clube acabar e abre o cartao dela.
+//! `Z` avanca ate a virada e abre o fim de temporada (frente UP).
+//! `G:<tela>` abre uma tela da UP: `premios`, `rankings`, `salaclube`,
+//! `salatecnico`, `chave` (a 1a competicao com mata-mata aberto) ou `campeonato`.
 
 use crate::career::Shown;
 use bevy::prelude::*;
@@ -322,6 +325,63 @@ fn run(
             }
             game.trophies = achou;
             game.dirty = true;
+        }
+        // `Z`: como o `Y`, mas ate a virada; abre o fim de temporada
+        "Z" => {
+            if let Some(c) = game.career.as_mut() {
+                for _ in 0..800 {
+                    match c.advance_day() {
+                        Ok(crate::career::Stop::PreMatch) => {
+                            let _ = c.finish_match();
+                        }
+                        Ok(crate::career::Stop::Blocked) => {
+                            for i in c.blocking() {
+                                if let Some(a) = i.actions.iter().find(|a| a.is_default) {
+                                    let _ = c.respond(i.item_id, a.action_id);
+                                }
+                            }
+                        }
+                        Ok(crate::career::Stop::SeasonEnd) | Err(_) => break,
+                        Ok(_) => {}
+                    }
+                }
+            }
+            game.advancing = None;
+            game.handle(Action::Go(crate::Screen::SeasonEnd));
+        }
+        "G" => {
+            use crate::Screen as S;
+            game.advancing = None;
+            let c = game.career.as_ref();
+            let clube = c.and_then(|c| c.my_club()).map(|k| k.0);
+            let tecnico = c.and_then(|c| c.my_coach());
+            let chave = c.and_then(|c| {
+                let w = &c.session.sim_state().world;
+                w.chaves.keys().next().map(|f| f.competicao.0)
+            });
+            match arg {
+                "premios" => game.handle(Action::Up(crate::up::Up::AbrirPremios(None))),
+                "rankings" => game.handle(Action::Go(S::Rankings)),
+                "campeonato" => game.handle(Action::Go(S::Table)),
+                "salaclube" => {
+                    if let Some(id) = clube {
+                        game.handle(Action::OpenClub(id));
+                        game.handle(Action::Go(S::ClubTrophies));
+                    }
+                }
+                "salatecnico" => {
+                    if let Some(id) = tecnico {
+                        game.handle(Action::OpenCoach(id));
+                        game.handle(Action::Go(S::CoachTrophies));
+                    }
+                }
+                "chave" => {
+                    if let Some(id) = chave {
+                        game.handle(Action::OpenCompetition(id));
+                    }
+                }
+                _ => {}
+            }
         }
         "T" => game.handle(Action::MktTab(arg.parse().unwrap_or(0))),
         "E" => {

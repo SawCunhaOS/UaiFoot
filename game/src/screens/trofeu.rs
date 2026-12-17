@@ -82,12 +82,12 @@ pub fn competition_end_overlay(p: P, g: &Game, f: &Fonts, v: &CompetitionEndView
                     let tamanho = if g.phone { 20.0 } else { 26.0 };
                     txt(p, &f.display, tamanho, ui::TEXT(), titulo);
                 });
-                // a taca do pack, com o padrao do tipo quando falta (tela 45)
-                if !g.phone
-                    && let Some(c) = &g.career
-                {
+                // a taca do pack, com o padrao do tipo quando falta (tela 45);
+                // menor no celular, ao lado do titulo
+                if let Some(c) = &g.career {
                     let id = v.competition.0;
-                    ui::trophy(p, f, id, c.trophy_kind(id), 64.0);
+                    let lado = if g.phone { 40.0 } else { 64.0 };
+                    ui::trophy(p, f, id, c.trophy_kind(id), lado);
                 }
             });
             p.spawn(Node {
