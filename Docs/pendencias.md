@@ -570,7 +570,7 @@ Ainda de core e dados, sem tela, numa ordem que evita conflito. As frentes de da
    - gerar o pack real na release (`UAIFOOT_PACK`);
    - conferir o `.zip` e o instalador do Windows no CI;
    - ativar o GitHub Pages (ação do usuário).
-8. **Conferir com o usuário:** os valores calibrados de memória (premiação da CBF, cotas da Copa do Brasil e da Conmebol, listas de nomes da N, bônus de classificação ao mata-mata da MK).
+8. ~~**Conferir com o usuário:** os valores calibrados de memória (premiação da CBF, cotas da Copa do Brasil e da Conmebol, listas de nomes da N, bônus de classificação ao mata-mata da MK).~~ (decidido em 17/12/2026: ficam como estão. Os packs de `~/Downloads/Brasfoot/uaipacks/` são gerados de novo depois da junção da SD.)
 9. **Frente SD (sobras da CT e da DP, core e dados; adicionada em 17/12/2026):**
    - coeficiente: a campanha conta para a liga em que o clube estava na temporada, não para a da tabela de hoje (o `ponytail:` em `core/src/competitions/continental.rs`; pode pedir a liga no `CompetitionSummary`, o que muda o save);
    - sorteio dos grupos continentais sem dois clubes do mesmo país no mesmo grupo (como na Uefa e na Conmebol);
@@ -597,12 +597,12 @@ Toda frente desta rodada carrega as skills `bevy-ecs` e `game-ui-ux`, segue o `D
 | **UM (modais e fluxos)** | telas 48, 70 a 72b, 77, 79 e 80 a 85; G11 (proposta de contratação); G12 (Carreira com "+", Aplicar e Desfazer); Comparar até 3; selo de E25 e de vaga real nas propostas de emprego; diálogo nativo (`rfd`) para importar e exportar; Cancelar e progresso no Brasfoot; erro das views na tela; cursos com resposta visual ao inscrever, cursos novos, escolha e cursos do auxiliar e indicador de entrosamento (4.3, itens 9 a 12 e 14) | TC |
 | **UP (pós-jogo e temporada)** | G7 (pré-jogo com camisa, força por setor, chance e banco); G10 (pós-jogo com "Efeitos", fim de temporada, demissão em modal); G15 (salas de troféus 45 e 46); taça na ficha da competição e no fim de temporada; trocar o troféu padrão do cartão da C1 por `ui::trophy`; texto do `ConviteTorneio` e Aceitar/Recusar; texto do dinheiro no feed; filtros de gols, lesões e cartões no Feed; Ranking CBF; fase de mata-mata na tela do campeonato; troféu na tela de campeão e títulos na galeria do clube; tela de fim de temporada com campeões, prêmios, seleção do ano, craques e títulos do jogador na ficha dele e tela de prêmios por temporada (4.3, itens 1, 7, 8 e 15 a 20); ranking internacional de clubes e de ligas (`coeficiente_de_clubes` e o coeficiente das ligas da CT, prontos no core); escudo real no cartão do save da tela inicial, que hoje usa só as cores | TC (prêmios novos) |
 
-**Antes de começar, decidir com o usuário:**
-- a fonte (Noto Sans ou outra);
-- o cabeçalho de tabela fixo, que exige o título fora da área que rola;
-- a folha "Mais" com 14 telas ou 9;
-- a gaveta ao vivo: corredores próprios em 270×400 ou fonte abaixo de 12 px;
-- trocar o atalho da tecla M, que hoje serve a três ações.
+**Decidido com o usuário (17/12/2026):**
+- fonte: **Inter**, como no protótipo (trocar o `.ttf` do `game/` e revalidar textos cortados nos 3 tamanhos);
+- cabeçalho de tabela **fixo**, com o título fora da área que rola e colunas de largura fixa;
+- folha "Mais" com **14 telas** (o desvio fica aprovado; atualizar o protótipo);
+- gaveta ao vivo: corredores próprios em 270×400 com fonte mínima de 12 px (já decidido em 16/12, seção 5.0, item 10);
+- tecla **M só para Meu clube**; Comparar passa para **C**; o menu do celular fica sem tecla.
 
 **Depois, numa frente só:**
 - dividir o `screens.rs`;
