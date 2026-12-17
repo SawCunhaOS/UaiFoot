@@ -37,8 +37,13 @@ thread_local! {
     static ERRORS: RefCell<Vec<String>> = RefCell::default();
 }
 
+/// O motivo do navegador em texto: a `message` do `Error` (ou a string
+/// lancada); o `Debug` do `JsValue` so quando nao ha nenhum dos dois.
 fn js_err(e: JsValue) -> String {
-    format!("{e:?}")
+    e.dyn_ref::<js_sys::Error>()
+        .map(|x| String::from(x.message()))
+        .or_else(|| e.as_string())
+        .unwrap_or_else(|| format!("{e:?}"))
 }
 
 fn report(msg: String) {

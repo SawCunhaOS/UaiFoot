@@ -4031,8 +4031,7 @@ fn months() -> [&'static str; 12] {
 fn calendar(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let Some(v) = c.calendar(g.cal_offset).shown() else {
-        label(p, f, tr!("Calendário indisponível."));
-        return;
+        return crate::erros::view_falhou(p, f);
     };
     let me = c.my_club();
     p.spawn(spaced(10)).with_children(|p| {
@@ -4686,7 +4685,9 @@ fn compare_overlay(p: P, g: &Game, f: &Fonts, a: u32, b: u32) {
 
 fn squad(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
-    let Some(v) = c.squad().shown() else { return };
+    let Some(v) = c.squad().shown() else {
+        return crate::erros::view_falhou(p, f);
+    };
     let list = if g.squad_youth {
         &v.youth
     } else {
@@ -4943,7 +4944,9 @@ fn toggles<T: Clone>(p: P, f: &Fonts, items: &[(T, &str, bool)], act: impl Fn(T,
 
 fn tactics(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
-    let Some(t) = c.tactics().shown() else { return };
+    let Some(t) = c.tactics().shown() else {
+        return crate::erros::view_falhou(p, f);
+    };
     let Some(panel) = &t.panel else {
         label(p, f, tr!("Sem clube, sem tática."));
         return;

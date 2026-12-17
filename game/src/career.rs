@@ -22,13 +22,16 @@ use uaifoot_engine::{FichaDto, FixedSaveOptions, ModoJogo};
 
 pub type Res<T> = Result<T, String>;
 
-fn err(e: impl std::fmt::Display) -> String {
-    e.to_string()
+/// O erro na frase que o jogador le ([`crate::erros::mensagem`]); o texto
+/// tecnico vai para o log.
+fn err<E: std::fmt::Display + 'static>(e: E) -> String {
+    crate::erros::mensagem(e)
 }
 
-/// Leva o resultado de uma view para a tela: o erro vira `None` (a tela fica
-/// como estava antes; mostrar o motivo e da secao 5 de UI) e vai para o log
-/// com o ponto que pediu a view, para o bug nao sumir em silencio.
+/// Leva o resultado de uma view para a tela: o erro vira `None`, vai para o
+/// log com o ponto que pediu a view (o bug nao some em silencio) e fica
+/// anotado para o estado vazio da tela dizer o motivo
+/// ([`crate::erros::view_falhou`]).
 pub trait Shown<T> {
     fn shown(self) -> Option<T>;
 }
@@ -37,8 +40,11 @@ impl<T> Shown<T> for Res<T> {
     #[track_caller]
     fn shown(self) -> Option<T> {
         let onde = std::panic::Location::caller();
-        self.map_err(|e| bevy::log::warn!("view falhou em {onde}: {e}"))
-            .ok()
+        self.map_err(|e| {
+            bevy::log::warn!("view falhou em {onde}: {e}");
+            crate::erros::anotar_view(&e);
+        })
+        .ok()
     }
 }
 
@@ -78,7 +84,7 @@ struct SaveError(String);
 
 impl From<uaifoot_engine::EngineError> for SaveError {
     fn from(e: uaifoot_engine::EngineError) -> Self {
-        Self(e.to_string())
+        Self(err(e))
     }
 }
 
@@ -1005,7 +1011,10 @@ impl Career {
         if !self.from_bak
             && let Ok(old) = store.read(&name, MAX_FILE_BYTES)
         {
-            let _ = store.write(&bak_name(&self.slot), &old);
+            // a copia e de seguranca: falhar nao impede o save, mas fica no log
+            if let Err(e) = store.write(&bak_name(&self.slot), &old) {
+                bevy::log::warn!("a copia .bak de {} nao gravou: {e}", self.slot);
+            }
         }
         self.session
             .autosave(|bytes: &[u8]| -> Result<(), SaveError> {

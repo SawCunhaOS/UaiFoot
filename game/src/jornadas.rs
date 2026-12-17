@@ -1539,7 +1539,11 @@ fn todo_clique_e_todo_dia_pedem_redesenho_com_dados_novos() {
         click!(ui, Action::Go(Screen::Hub));
     }
     // um clique em cada botao do Inicio pede o redesenho
-    ui.g.career.as_mut().expect("carreira").save().expect("save");
+    ui.g.career
+        .as_mut()
+        .expect("carreira")
+        .save()
+        .expect("save");
     for a in ui.actions() {
         if matches!(a, Action::Quit | Action::SaveAndExit) {
             continue;

@@ -17,6 +17,7 @@ mod career;
 #[cfg(test)]
 mod casca_testes;
 mod editor;
+mod erros;
 mod imagens;
 #[cfg(test)]
 mod jornadas;
@@ -1179,7 +1180,11 @@ impl Game {
                     self.auto = true;
                 }
             }
-            Action::OpenPlayer(id) => self.drawer = Some(id),
+            // a ficha que nao monta nao abre a gaveta vazia: o erro diz o motivo
+            Action::OpenPlayer(id) => match self.career.as_ref().map(|c| c.player(id)) {
+                Some(Err(e)) => self.fail(e),
+                _ => self.drawer = Some(id),
+            },
             Action::InboxTab(t) => self.inbox_tab = t,
             Action::AskAccept(id) => self.confirm = Some(id),
             Action::CalMonth(d) => {
