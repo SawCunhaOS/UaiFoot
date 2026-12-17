@@ -26,6 +26,7 @@ mod playtest;
 mod relatorio;
 mod screens;
 mod ui;
+mod um;
 mod up;
 #[cfg(target_arch = "wasm32")]
 mod web;
@@ -122,8 +123,6 @@ pub enum Action {
     Refuse(u32),
     /// Story 8.6: pede renovação ou aumento de `pct`% sobre o salário atual.
     AskRaise(u8),
-    /// Story 8.6: abre (ou fecha) a confirmação do pedido de demissão.
-    AskResign(bool),
     /// Story 8.6: pede demissão já confirmada (a multa sai do patrimônio).
     Resign,
     /// Story 8.7: põe ou tira o atleta da convocação em montagem.
@@ -249,8 +248,6 @@ pub enum Action {
     OpenCompetition(u32),
     /// Volta a tela anterior do historico de navegacao.
     Back,
-    /// Story 14.2: inscreve no curso da proxima licenca.
-    EnrollCourse,
     /// FR-53: candidata-se a vaga aberta do clube (ou da selecao) `id`.
     ApplyVacancy(u32),
     /// Épico 10: pedido à gestão do clube.
@@ -307,6 +304,8 @@ pub enum Action {
     Ed(editor::Ed),
     /// Frente UP: premios, rankings, chaves e salas de trofeus.
     Up(up::Up),
+    /// Frente UM: cursos, auxiliar, pontos do técnico e Comparar.
+    Um(um::Acao),
 }
 
 /// Story 8.9: os filtros do feed (todos valem juntos) e a página.
@@ -773,8 +772,6 @@ pub struct Game {
     pub feed: FeedFiltro,
     /// Story 8.7: a convocação em montagem (`None` = a sugestão do auxiliar).
     pub callup: Option<Vec<u32>>,
-    /// Pedido de demissão esperando confirmação.
-    pub confirm_resign: bool,
     /// FR-62: atleta esperando a escolha do sucessor para se aposentar.
     pub retire_ask: Option<u32>,
     /// Clube da ficha aberta e o filtro de divisao da lista.
@@ -806,8 +803,14 @@ pub struct Game {
     pub history: Vec<Place>,
     /// Modal "Avançando…" aberto.
     pub advancing: Option<Advancing>,
-    /// Jogadores marcados para comparar (story 21-1); com 2, abre o quadro.
+    /// Jogadores marcados para comparar (story 21-1, tela 80: até 3).
     pub compare: Vec<u32>,
+    /// Tela 80: o quadro do Comparar aberto (Esc fecha e mantém os marcados).
+    pub compare_open: bool,
+    /// G12: o rascunho dos "+" por atributo do técnico, antes do Aplicar.
+    pub pontos: [u8; 7],
+    /// Frente UM: o estado dos modais (proposta de compra...).
+    pub um: um::Estado,
     /// Story 19.2: os candidatos da peneira marcados para aprovar.
     pub peneira: Vec<u8>,
     /// Tema, fonte e movimento (FR-36, NFR-5).
@@ -915,7 +918,6 @@ impl Game {
             comp_tab: 0,
             expanded: None,
             confirm_delete: None,
-            confirm_resign: false,
             callup: None,
             feed: FeedFiltro::default(),
             retire_ask: None,
@@ -936,6 +938,9 @@ impl Game {
             advancing: None,
             toast_action: None,
             compare: Vec::new(),
+            compare_open: false,
+            pontos: [0; 7],
+            um: um::Estado::default(),
             peneira: Vec::new(),
             focus: None,
             key_eaten: false,
@@ -983,12 +988,6 @@ impl Game {
     fn imported(&mut self, ok: Vec<String>, bad: Vec<String>) {
         match (ok.is_empty(), bad.is_empty()) {
             (true, true) => {
-                #[cfg(not(target_arch = "wasm32"))]
-                let msg = trf!(
-                    "Nada para importar. Coloque arquivos .uaifoot ou .uaipack em {}",
-                    career::exchange_dir().display()
-                );
-                #[cfg(target_arch = "wasm32")]
                 let msg = tr!("Nada para importar.").to_owned();
                 self.toast = Some((msg, TOAST_INFO_SECS));
             }
@@ -1535,7 +1534,6 @@ impl Game {
             | Action::NegotiateNoExclusivity(..)
             | Action::AskExclusivityRelease
             | Action::AskRaise(..)
-            | Action::AskResign(..)
             | Action::Resign
             | Action::Refuse(..)
             | Action::Respond(..)
@@ -1543,7 +1541,6 @@ impl Game {
             | Action::CallupReset
             | Action::CallupSend
             | Action::ChooseMatch(..)
-            | Action::EnrollCourse
             | Action::ApplyVacancy(..) => self.act_career(a),
             Action::TacticPick(..)
             | Action::Tactic(..)
@@ -1576,16 +1573,15 @@ impl Game {
                 web::recarregar();
             }
             Action::Ao(e) => ao_vivo::act(self, e),
+            Action::Um(a) => um::act(self, a),
             Action::Dismiss => {
                 if self.advancing.take().is_some() {
                     self.auto = false;
                 }
-                if self.compare.len() == 2 {
-                    self.compare.clear();
-                }
+                self.compare_open = false;
+                self.um.proposta = None;
                 self.confirm = None;
                 self.confirm_delete = None;
-                self.confirm_resign = false;
                 self.drawer = None;
                 self.help = false;
             }
@@ -1705,16 +1701,17 @@ impl Game {
                 self.done(p.save(), tr!("Preferência salva."));
             }
             Action::Compare(id) => {
+                // tela 80: até 3; o quarto tira o mais antigo
                 if let Some(i) = self.compare.iter().position(|&x| x == id) {
                     self.compare.remove(i);
                 } else {
-                    // ponytail: dois por vez, como pede a story; o mais antigo sai
-                    if self.compare.len() == 2 {
+                    if self.compare.len() == um::MAX_COMPARAR {
                         self.compare.remove(0);
                     }
                     self.compare.push(id);
                 }
-                if self.compare.len() == 2 {
+                self.compare_open = self.compare.len() >= 2;
+                if self.compare_open {
                     self.drawer = None;
                 } else if self.compare.len() == 1 {
                     self.ok(tr!("Marcado. Escolha o segundo jogador para comparar."));
@@ -2007,11 +2004,6 @@ impl Game {
                 // a posse sai quando o dia virar
                 self.auto = self.toast.as_ref().is_some_and(|t| t.1.is_finite());
             }
-            Action::EnrollCourse => {
-                if let Some(r) = self.career.as_mut().map(Career::enroll_course) {
-                    self.done(r, tr!("Inscrição feita: o curso começa no próximo dia."));
-                }
-            }
             Action::ApplyVacancy(clube) => {
                 if let Some(r) = self.career.as_mut().map(|c| c.apply_vacancy(clube)) {
                     self.done(
@@ -2098,7 +2090,6 @@ impl Game {
                     ),
                 );
             }
-            Action::AskResign(open) => self.confirm_resign = open,
             Action::CallupToggle(id) => {
                 let Some(c) = &self.career else { return };
                 let list = self.callup.get_or_insert_with(|| c.callup_suggestion());
@@ -2141,7 +2132,7 @@ impl Game {
                 );
             }
             Action::Resign => {
-                self.confirm_resign = false;
+                self.confirmar = None;
                 let Some(c) = &mut self.career else { return };
                 let r = c
                     .session

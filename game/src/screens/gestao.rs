@@ -572,10 +572,10 @@ pub fn finance(p: P, g: &Game, f: &Fonts) {
                 p.spawn(row(6)).with_children(|p| {
                     for parte in [4, 2, 1] {
                         let valor = uaifoot_core::Money(v.teto_emprestimo.0 / parte);
-                        let act = Action::Clube(PedidoClube::PedirEmprestimo {
-                            clube: v.clube,
-                            valor,
-                        });
+                        // tela 72: confirma antes de pegar
+                        let act = Action::Confirmar(Some(super::Confirmar::Emprestimo {
+                            valor: valor.0,
+                        }));
                         let t = trf!("Pedir {}", ui::money(valor.0));
                         button(p, f, Kind::Chip, &t, act, None);
                     }

@@ -23,7 +23,9 @@ use crate::{Action, Ball, Disc, Field, Game, GoalFlash, Screen, Toast};
 mod ao_vivo;
 mod browse;
 mod caixa;
+mod carreira;
 mod chave;
+mod comparar;
 mod confirmar;
 mod dia_de_jogo;
 mod editor;
@@ -35,6 +37,7 @@ mod lineup;
 mod mercado;
 mod novo_jogo;
 mod premios;
+mod proposta;
 mod salas;
 mod tatica;
 mod trofeu;
@@ -42,6 +45,7 @@ mod trofeu;
 pub use caixa::{InboxSel, cota_sel};
 pub use confirmar::Confirmar;
 pub(crate) use lineup::reason;
+pub use proposta::{passo as passo_da_proposta, pedido as pedido_da_proposta};
 
 /// Arranjo de celular, para os blocos sem `&Game` (linhas de tabela). Espelha
 /// `Game::phone`; quem muda e `fit_ui`.
@@ -168,17 +172,14 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
     if let Some(slot) = &g.confirm_delete {
         browse::delete_dialog(p, f, slot);
     }
-    if g.confirm_resign {
-        resign_dialog(p, g, f);
-    }
     if let (Screen::Offers, Some(id)) = (g.screen, g.confirm) {
         accept_dialog(p, g, f, id);
     }
     if let Some(id) = g.drawer {
         player_drawer(p, g, f, id);
     }
-    if let [a, b] = g.compare[..] {
-        compare_overlay(p, g, f, a, b);
+    if g.compare_open {
+        comparar::overlay(p, g, f);
     }
     if g.help {
         help_overlay(p, f);
@@ -187,6 +188,7 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
     if g.screen == Screen::Dismissal {
         dia_de_jogo::demissao(p, g, f);
     }
+    proposta::modal(p, g, f);
     if let Some(a) = &g.advancing {
         advancing_overlay(p, g, f, a);
     }
@@ -2675,12 +2677,6 @@ fn wiz_world(p: P, g: &Game, f: &Fonts) {
             Action::ImportSaves,
             None,
         );
-        #[cfg(not(target_arch = "wasm32"))]
-        label(
-            p,
-            f,
-            trf!("lê de {}", crate::career::exchange_dir().display()),
-        );
     });
     // story 15.4: os exportados pelo editor de packs tambem servem
     if w.packs.len() > 1 {
@@ -3175,9 +3171,23 @@ fn offers(p: P, g: &Game, f: &Fonts) {
                         label(p, f, division_of(offer.division, &pais));
                     });
                 });
-                if offer.round > 0 {
-                    pill(p, f, tr!("Contraproposta da diretoria"), ui::INFO());
-                }
+                // os selos no tamanho do texto, lado a lado
+                p.spawn(Node {
+                    flex_wrap: FlexWrap::Wrap,
+                    row_gap: px(6),
+                    ..row(6)
+                })
+                .with_children(|p| {
+                    if offer.round > 0 {
+                        pill(p, f, tr!("Contraproposta da diretoria"), ui::INFO());
+                    }
+                    // decisão de 16/12 (item 9): vaga real ou convite com técnico no cargo
+                    if offer.real_vacancy {
+                        pill(p, f, tr!("Vaga aberta"), ui::ACCENT());
+                    } else {
+                        pill(p, f, tr!("Convite: o técnico atual sai"), ui::MUTED());
+                    }
+                });
                 kv(
                     p,
                     f,
@@ -3191,6 +3201,16 @@ fn offers(p: P, g: &Game, f: &Fonts) {
                     trf!("Terminar até {}º", offer.goal_position),
                 );
                 kv(p, f, tr!("Salário"), ui::money(offer.salary.0));
+                // E25: o salário contra a média dos técnicos da mesma divisão
+                if let Some(media) = offer.division_avg_salary.filter(|m| m.0 > 0) {
+                    let pct = (offer.salary.0 - media.0) * 100 / media.0;
+                    let t = if pct >= 0 {
+                        trf!("+{}% da média da divisão", pct)
+                    } else {
+                        trf!("{}% da média da divisão", pct)
+                    };
+                    txt(p, &f.regular, 12.0, ui::MUTED(), t);
+                }
                 kv(
                     p,
                     f,
@@ -4091,6 +4111,21 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
     use uaifoot_engine::dto::AttributeGroupKey as K;
     let Some(c) = &g.career else { return };
     let Some(v) = c.player(id).shown() else {
+        // E27: a ficha que não abre mostra o motivo no lugar da gaveta
+        overlay(p).with_children(|p| {
+            p.spawn((
+                Node {
+                    width: px(420),
+                    max_width: Val::Percent(100.0),
+                    padding: UiRect::all(px(20)),
+                    border_radius: BorderRadius::all(px(14)),
+                    ..col(10)
+                },
+                BackgroundColor(ui::SURFACE()),
+                Action::Noop,
+            ))
+            .with_children(|p| crate::erros::view_falhou(p, f));
+        });
         return;
     };
     p.spawn((
@@ -4274,137 +4309,6 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
                         });
                     }
                 });
-            }
-        });
-    });
-}
-
-/// Dois jogadores lado a lado (story 21-1): o maior valor de cada linha em
-/// destaque e com seta, para nao depender so da cor.
-fn compare_overlay(p: P, g: &Game, f: &Fonts, a: u32, b: u32) {
-    let Some(c) = &g.career else { return };
-    let (Some(x), Some(y)) = (c.player(a).shown(), c.player(b).shown()) else {
-        return;
-    };
-    p.spawn((
-        Node {
-            position_type: PositionType::Absolute,
-            width: Val::Percent(100.0),
-            height: Val::Percent(100.0),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            ..default()
-        },
-        BackgroundColor(ui::SCRIM()),
-        GlobalZIndex(21),
-        Modal,
-        Action::Dismiss,
-    ))
-    .with_children(|p| {
-        sized_card(
-            p,
-            Node {
-                width: px(640),
-                max_height: Val::Percent(92.0),
-                overflow: Overflow::scroll_y(),
-                row_gap: px(4),
-                ..card_node()
-            },
-        )
-        .insert((
-            Scrollable,
-            ScrollPosition(Vec2::new(0.0, g.scroll)),
-            Action::Noop,
-            modal_shadow(),
-        ))
-        .with_children(|p| {
-            p.spawn(spaced(8)).with_children(|p| {
-                overline(p, f, tr!("Comparar jogadores"));
-                let esc = Some((KeyCode::Escape, tr!("Esc")));
-                button(p, f, Kind::Chip, tr!("Fechar"), Action::Dismiss, esc);
-            });
-            let line = |p: P, k: &str, va: String, vb: String, na: i32, nb: i32, bold: bool| {
-                p.spawn((
-                    Node {
-                        padding: UiRect::axes(px(6), px(3)),
-                        border: UiRect::top(px(1)),
-                        ..row(8)
-                    },
-                    BorderColor::all(ui::BORDER().with_alpha(0.5)),
-                ))
-                .with_children(|p| {
-                    p.spawn(cell(0.0)).with_children(|p| {
-                        let font = if bold { &f.bold } else { &f.regular };
-                        txt(p, font, 14.0, ui::MUTED(), k.to_owned());
-                    });
-                    for (v, me, other) in [(va, na, nb), (vb, nb, na)] {
-                        p.spawn(cell(150.0)).with_children(|p| {
-                            let (color, t) = if me > other {
-                                (ui::ACCENT(), format!("{v} ▲"))
-                            } else {
-                                (ui::TEXT(), v)
-                            };
-                            txt(p, &f.mono, 14.0, color, t);
-                        });
-                    }
-                });
-            };
-            p.spawn(row(8)).with_children(|p| {
-                p.spawn(cell(0.0));
-                for v in [&x, &y] {
-                    p.spawn(Node {
-                        width: px(150),
-                        ..col(0)
-                    })
-                    .with_children(|p| {
-                        txt(p, &f.bold, 15.0, ui::TEXT(), v.name.clone());
-                        let club = v
-                            .club
-                            .as_ref()
-                            .map_or(tr!("Sem clube").into(), |c| c.name.clone());
-                        label(p, f, format!("{} · {club}", crate::i18n::td(&v.pos)));
-                    });
-                }
-            });
-            let n = |v: u8| v.to_string();
-            line(
-                p,
-                tr!("Força"),
-                n(x.overall),
-                n(y.overall),
-                x.overall.into(),
-                y.overall.into(),
-                true,
-            );
-            // mais novo nao e "melhor": sem destaque na idade
-            line(p, tr!("Idade"), n(x.age), n(y.age), 0, 0, false);
-            for (k, va, vb) in [
-                (tr!("Condição"), x.condition, y.condition),
-                (tr!("Moral"), x.morale, y.morale),
-                (tr!("Forma"), x.form, y.form),
-            ] {
-                line(
-                    p,
-                    k,
-                    format!("{va}%"),
-                    format!("{vb}%"),
-                    va.into(),
-                    vb.into(),
-                    false,
-                );
-            }
-            for (ga, gb) in x.attribute_groups.iter().zip(&y.attribute_groups) {
-                for (aa, ab) in ga.attributes.iter().zip(&gb.attributes) {
-                    line(
-                        p,
-                        attr_name(&aa.key),
-                        n(aa.value),
-                        n(ab.value),
-                        aa.value.into(),
-                        ab.value.into(),
-                        false,
-                    );
-                }
             }
         });
     });
@@ -4970,17 +4874,17 @@ fn career(p: P, g: &Game, f: &Fonts) {
                     label(p, f, tr!("Renovação já pedida ou a diretoria não quer conversar agora."));
                 }
                 if v.pode_pedir_demissao {
-                    let a = Action::AskResign(true);
+                    let a = Action::Confirmar(Some(confirmar::Confirmar::Demissao));
                     button(p, f, Kind::Warn, tr!("Pedir demissão"), a, None);
                 }
             });
         });
     });
-    attrs_card(p, c, f);
+    carreira::atributos(p, g, f);
+    carreira::cursos(p, g, f);
     vacancies_card(p, c, f);
     awards_card(p, c, f);
     history_card(p, c, f);
-    license_card(p, c, f);
     wealth_card(p, c, f);
 }
 
@@ -5006,58 +4910,6 @@ fn exclusivity_reason(m: &uaifoot_engine::MotivoExclusividade) -> String {
             ui::decimal(u32::from(minima), 3, 1)
         ),
     }
-}
-
-/// Story 8.6: confirma o pedido de demissão, com a multa que sai do patrimônio.
-fn resign_dialog(p: P, g: &Game, f: &Fonts) {
-    let Some(c) = &g.career else { return };
-    let v = c.career_view();
-    overlay(p).with_children(|p| {
-        sized_card(
-            p,
-            Node {
-                width: px(460),
-                max_width: Val::Percent(100.0),
-                ..card_node()
-            },
-        )
-        .insert(modal_shadow())
-        .with_children(|p| {
-            overline(p, f, tr!("Pedir demissão"));
-            let multa = v.multa_saida.map_or(0, |m| m.0);
-            kv(
-                p,
-                f,
-                tr!("Multa"),
-                if multa == 0 {
-                    tr!("Sem multa (cláusula de saída)").into()
-                } else {
-                    ui::money(multa)
-                },
-            );
-            let saldo = c.wealth().balance.0;
-            kv(p, f, tr!("Patrimônio"), ui::money(saldo));
-            if saldo < multa {
-                let t = trf!("Faltam {} para pagar a multa.", ui::money(multa - saldo));
-                txt(p, &f.bold, 14.0, ui::WARN(), t);
-            }
-            body(
-                p,
-                f,
-                tr!("O contrato acaba no próximo dia e as propostas voltam a chegar. A multa sai do seu patrimônio."),
-            );
-            p.spawn(Node {
-                justify_content: JustifyContent::End,
-                ..row(10)
-            })
-            .with_children(|p| {
-                let esc = Some((KeyCode::Escape, tr!("Esc")));
-                button(p, f, Kind::Ghost, tr!("Cancelar"), Action::Dismiss, esc);
-                let enter = Some((KeyCode::Enter, tr!("Enter")));
-                button(p, f, Kind::Warn, tr!("Pedir demissão"), Action::Resign, enter);
-            });
-        });
-    });
 }
 
 /// Story 14.4: a carreira por decadas, temporada a temporada, e os recordes.
@@ -5247,82 +5099,6 @@ fn awards_card(p: P, c: &Career, f: &Fonts) {
                 kv(p, f, &award_line(a), quem);
             }
         });
-    });
-}
-
-/// Story 14.1: os seis atributos, que sobem na virada com jogos e titulos.
-fn attrs_card(p: P, c: &Career, f: &Fonts) {
-    let Some(attrs) = c.coach_attrs() else { return };
-    sized_card(p, grow()).with_children(|p| {
-        overline(p, f, tr!("Atributos do técnico"));
-        for (k, v) in attrs {
-            let nome = match k {
-                "tatica" => tr!("Tática"),
-                "leitura_de_jogo" => tr!("Leitura de jogo"),
-                "motivacao" => tr!("Motivação"),
-                "gestao_de_elenco" => tr!("Gestão de elenco"),
-                "desenvolvimento" => tr!("Desenvolvimento"),
-                _ => tr!("Negociação"),
-            };
-            kv(p, f, nome, format!("{v} / 20"));
-            ui::meter(p, v.saturating_mul(5), ui::ACCENT());
-        }
-        label(
-            p,
-            f,
-            tr!(
-                "Jogos e títulos da temporada viram pontos na virada; cursos de licença somam mais."
-            ),
-        );
-    });
-}
-
-/// Story 14.2: licenca, curso em andamento e a inscricao no proximo.
-fn license_card(p: P, c: &Career, f: &Fonts) {
-    let Some((l, curso, suspensa)) = c.license() else {
-        return;
-    };
-    let nome = |l: Licenca| match l {
-        Licenca::C => "C",
-        Licenca::B => "B",
-        Licenca::A => "A",
-        Licenca::Pro => tr!("Pro"),
-    };
-    sized_card(p, grow()).with_children(|p| {
-        overline(p, f, tr!("Licença"));
-        kv(p, f, tr!("Nível"), nome(l).to_owned());
-        if suspensa {
-            pill(p, f, tr!("Suspensa: taxa anual em atraso"), ui::WARN());
-            label(
-                p,
-                f,
-                tr!("Até pagar, as propostas consideram o nível abaixo."),
-            );
-        }
-        match (curso, l.proxima()) {
-            (Some((d, fim)), _) => {
-                kv(
-                    p,
-                    f,
-                    tr!("Curso em andamento"),
-                    trf!("{} até {}", nome(d), fim),
-                );
-                label(
-                    p,
-                    f,
-                    tr!("Em dia de aula, o auxiliar comanda o jogo do clube."),
-                );
-            }
-            (None, Some(prox)) => button(
-                p,
-                f,
-                Kind::Secondary,
-                &trf!("Fazer curso da licença {}", nome(prox)),
-                Action::EnrollCourse,
-                None,
-            ),
-            (None, None) => label(p, f, tr!("Licença máxima.")),
-        }
     });
 }
 

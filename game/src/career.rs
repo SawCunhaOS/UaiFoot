@@ -539,11 +539,11 @@ pub fn import_files(files: Vec<(String, Vec<u8>)>) -> (Vec<String>, Vec<String>)
 pub fn saves_help() -> (String, String) {
     (
         data_dir().display().to_string(),
-        trf!(
-            "Importar lê os arquivos .uaifoot e .uaipack de {} (cada um é validado antes de \
-             entrar na lista). Exportar copia o save para a mesma pasta.",
-            exchange_dir().display()
-        ),
+        tr!(
+            "Importar abre o seletor de arquivos .uaifoot e .uaipack (cada um é validado antes \
+             de entrar na lista). Exportar pergunta onde gravar o save."
+        )
+        .into(),
     )
 }
 
@@ -585,14 +585,59 @@ pub fn exchange_dir() -> std::path::PathBuf {
     data_dir().join("troca")
 }
 
-/// Copia o save para `troca/` sem mexer no original; diz para onde foi.
+/// O diálogo nativo (`rfd`) de onde gravar, aberto em `troca/`; `None` se o
+/// jogador cancelou. Nos testes não há janela: vai direto para `troca/`.
+#[cfg(all(not(test), not(target_arch = "wasm32")))]
+fn onde_exportar(name: &str) -> Option<std::path::PathBuf> {
+    let _ = std::fs::create_dir_all(exchange_dir());
+    rfd::FileDialog::new()
+        .set_title(tr!("Exportar save"))
+        .set_directory(exchange_dir())
+        .set_file_name(name)
+        .add_filter("UaiFoot", &["uaifoot"])
+        .save_file()
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+fn onde_exportar(name: &str) -> Option<std::path::PathBuf> {
+    Some(exchange_dir().join(name))
+}
+
+/// O diálogo nativo de escolher arquivos para importar, aberto em `troca/`;
+/// `None` se o jogador cancelou. Nos testes, tudo o que está em `troca/`.
+#[cfg(all(not(test), not(target_arch = "wasm32")))]
+fn escolher_para_importar() -> Option<Vec<std::path::PathBuf>> {
+    let _ = std::fs::create_dir_all(exchange_dir());
+    rfd::FileDialog::new()
+        .set_title(tr!("Importar saves e packs"))
+        .set_directory(exchange_dir())
+        .add_filter("UaiFoot", &["uaifoot", "uaipack"])
+        .pick_files()
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+fn escolher_para_importar() -> Option<Vec<std::path::PathBuf>> {
+    let troca = FileStorage::new(exchange_dir());
+    Some(
+        troca
+            .list()
+            .into_iter()
+            .map(|(n, _)| troca.dir().join(n))
+            .collect(),
+    )
+}
+
+/// Copia o save para onde o jogador escolher (diálogo nativo) sem mexer no
+/// original; diz para onde foi.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn export_save(slot: &str) -> Res<String> {
     let name = save_name(slot);
     let bytes = store().read(&name, MAX_FILE_BYTES).map_err(err)?;
-    let troca = FileStorage::new(exchange_dir());
-    troca.write(&name, &bytes).map_err(err)?;
-    Ok(trf!("Exportado para {}", troca.dir().join(name).display()))
+    let Some(destino) = onde_exportar(&name) else {
+        return Ok(tr!("Exportação cancelada.").into());
+    };
+    std::fs::write(&destino, &bytes).map_err(err)?;
+    Ok(trf!("Exportado para {}", destino.display()))
 }
 
 /// Baixa o save como arquivo pelo navegador.
@@ -604,36 +649,53 @@ pub fn export_save(slot: &str) -> Res<String> {
     Ok(trf!("Baixando {}", name))
 }
 
-/// Importa cada `.uaifoot` de `troca/` e apaga os que entraram. `None` quando
-/// o resultado chega depois (no navegador, pelo seletor de arquivos).
+/// Importa os `.uaifoot` e `.uaipack` escolhidos no diálogo nativo; os
+/// arquivos de origem ficam onde estão. `None` quando o jogador cancela ou
+/// quando o resultado chega depois (no navegador, pelo seletor de arquivos).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn import_saves() -> Res<Option<(Vec<String>, Vec<String>)>> {
-    let troca = FileStorage::new(exchange_dir());
-    std::fs::create_dir_all(troca.dir()).map_err(err)?;
+    let Some(arquivos) = escolher_para_importar() else {
+        return Ok(None);
+    };
     let (mut ok, mut bad) = (Vec::new(), Vec::new());
-    for (name, _) in troca.list() {
+    for caminho in arquivos {
+        let name = caminho
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let (mut o, mut b) = if name.ends_with(".uaipack") {
             // o pack (171-367 MB nos do Brasfoot) e validado e copiado por
             // streaming, sem passar inteiro pela memoria
-            match install_pack_file(&troca.dir().join(&name)) {
+            match install_pack_file(&caminho) {
                 Ok(pack) => (vec![pack], Vec::new()),
                 Err(e) => (Vec::new(), vec![format!("{name}: {e}")]),
             }
         } else if name.ends_with(".uaifoot") {
-            match troca.read(&name, MAX_FILE_BYTES) {
+            match ler_limitado(&caminho, MAX_FILE_BYTES) {
                 Ok(bytes) => import_files(vec![(name.clone(), bytes)]),
                 Err(e) => (Vec::new(), vec![format!("{name}: {e}")]),
             }
         } else {
             continue;
         };
-        if !o.is_empty() {
-            let _ = troca.remove(&name);
-        }
         ok.append(&mut o);
         bad.append(&mut b);
     }
     Ok(Some((ok, bad)))
+}
+
+/// Lê o arquivo de fora sem passar de `max` bytes (o save de fora não é
+/// confiável).
+#[cfg(not(target_arch = "wasm32"))]
+fn ler_limitado(caminho: &std::path::Path, max: u64) -> Res<Vec<u8>> {
+    use std::io::Read;
+    let arquivo = std::fs::File::open(caminho).map_err(err)?;
+    let mut bytes = Vec::new();
+    arquivo.take(max + 1).read_to_end(&mut bytes).map_err(err)?;
+    if bytes.len() as u64 > max {
+        return Err(format!("arquivo grande demais (mais de {max} bytes)"));
+    }
+    Ok(bytes)
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -855,12 +917,27 @@ fn pasta_da_base(dir: &std::path::Path) -> Option<std::path::PathBuf> {
     achadas.next().is_none().then_some(unica)
 }
 
+/// O andamento da importação do Brasfoot e o pedido de cancelar, entre a
+/// thread da tela e a da importação.
+#[derive(Debug, Default)]
+pub struct ProgressoBrasfoot {
+    /// `0` lendo a base, `1` montando o pack, `2` validando e instalando.
+    pub etapa: std::sync::atomic::AtomicU8,
+    /// O jogador pediu Cancelar: o importador é encerrado e nada se instala.
+    pub cancelar: std::sync::atomic::AtomicBool,
+}
+
 /// Story 17.3: converte a pasta do Brasfoot (so lida) num `.uaipack`, valida
 /// e instala; devolve o resumo para o aviso. `todos` = todos os paises, senao
-/// so o Brasil. Lento: roda fora da thread da tela.
+/// so o Brasil. Lento: roda fora da thread da tela, contando as etapas e
+/// atendendo o Cancelar em `prog`.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn import_brasfoot(dir: &std::path::Path, todos: bool) -> Res<String> {
-    import_brasfoot_com(&data_builder_exe(), dir, todos).map(|(msg, _)| msg)
+pub fn import_brasfoot(
+    dir: &std::path::Path,
+    todos: bool,
+    prog: &ProgressoBrasfoot,
+) -> Res<String> {
+    import_brasfoot_com(&data_builder_exe(), dir, todos, prog).map(|(msg, _)| msg)
 }
 
 /// [`import_brasfoot`] com o `data-builder` dado; devolve tambem o nome do
@@ -870,7 +947,10 @@ fn import_brasfoot_com(
     exe: &std::path::Path,
     dir: &std::path::Path,
     todos: bool,
+    prog: &ProgressoBrasfoot,
 ) -> Res<(String, String)> {
+    use std::io::{BufRead, Read};
+    use std::sync::atomic::Ordering::Relaxed;
     let dir = &caminho_digitado(dir);
     // um .uaipack ja convertido (ex.: por `data-builder brasfoot`) so e
     // validado e instalado, sem passar pelo importador
@@ -895,7 +975,9 @@ fn import_brasfoot_com(
     if !todos {
         cmd.args(["--countries", "BRA"]);
     }
-    let out = cmd.output().map_err(|e| {
+    cmd.stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let mut child = cmd.spawn().map_err(|e| {
         // o pacote de release traz o data-builder ao lado do jogo: faltar e
         // instalacao incompleta, nao erro do jogador
         if e.kind() == std::io::ErrorKind::NotFound {
@@ -911,14 +993,67 @@ fn import_brasfoot_com(
             )
         }
     })?;
-    if !out.status.success() {
+    let (saida, erro) = (child.stdout.take(), child.stderr.take());
+    // stdout e stderr lidos em threads próprias (o pipe cheio travaria o
+    // importador); a linha "Base lida" marca o fim da leitura
+    let (status, stdout, stderr) = std::thread::scope(|s| {
+        let out = s.spawn(|| {
+            let mut t = String::new();
+            for l in saida
+                .map(std::io::BufReader::new)
+                .into_iter()
+                .flat_map(BufRead::lines)
+                .map_while(Result::ok)
+            {
+                if l.starts_with("Base lida") {
+                    prog.etapa.store(1, Relaxed);
+                }
+                t.push_str(&l);
+                t.push('\n');
+            }
+            t
+        });
+        let err = s.spawn(|| {
+            let mut t = String::new();
+            if let Some(mut e) = erro {
+                let _ = e.read_to_string(&mut t);
+            }
+            t
+        });
+        // ponytail: espera em passos de 100 ms; o Cancelar leva até isso
+        let status = loop {
+            if prog.cancelar.load(Relaxed) {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+            match child.try_wait() {
+                Ok(Some(st)) => break Some(Ok(st)),
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
+                Err(e) => break Some(Err(e)),
+            }
+        };
+        (
+            status,
+            out.join().unwrap_or_default(),
+            err.join().unwrap_or_default(),
+        )
+    });
+    let ok = match status {
+        None => {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(tr!("cancelada").into());
+        }
+        Some(st) => st.map_err(err)?.success(),
+    };
+    if !ok {
         let _ = std::fs::remove_file(&tmp);
-        return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+        return Err(stderr.trim().to_owned());
     }
+    prog.etapa.store(2, Relaxed);
     let name = install_pack_file(&tmp);
     let _ = std::fs::remove_file(&tmp);
     let name = name?;
-    let stdout = String::from_utf8_lossy(&out.stdout);
     let linha = |k: &str| {
         stdout
             .lines()
@@ -1647,22 +1782,6 @@ impl Career {
 
     pub fn set_option(&mut self, o: uaifoot_engine::OpcaoAjustavel) -> Res<()> {
         self.session.send(UserCommand::DefinirOpcao(o)).map_err(err)
-    }
-
-    /// Story 14.2: inscreve no curso da proxima licenca, pago do patrimonio.
-    pub fn enroll_course(&mut self) -> Res<()> {
-        match self.session.send(UserCommand::InscreverCurso) {
-            Err(uaifoot_engine::EngineError::Core(
-                uaifoot_engine::CoreError::SaldoInsuficiente { falta }
-                | uaifoot_engine::CoreError::CursoRecusado(uaifoot_core::RecusaCurso::SemDinheiro {
-                    falta,
-                }),
-            )) => Err(trf!(
-                "Patrimônio insuficiente para o curso: faltam {}.",
-                crate::ui::money(falta.0)
-            )),
-            r => r.map(|_| ()).map_err(err),
-        }
     }
 
     /// Frente UP: o clube do usuario quando ha convite de torneio de
@@ -2539,7 +2658,12 @@ mod side_tests {
             Some(base) => {
                 let todos = std::env::var_os("UAIFOOT_BASE_TODOS").is_some();
                 let (msg, nome) = etapa("data-builder da base AP", || {
-                    import_brasfoot_com(&exe, std::path::Path::new(&base), todos)
+                    import_brasfoot_com(
+                        &exe,
+                        std::path::Path::new(&base),
+                        todos,
+                        &ProgressoBrasfoot::default(),
+                    )
                 })?;
                 assert!(msg.contains("Importado"), "{msg}");
                 data_dir().join(nome)
@@ -2550,7 +2674,7 @@ mod side_tests {
         };
         // rota 1: "Importar do Brasfoot" com o .uaipack
         let (_, nome) = etapa("importar do Brasfoot (.uaipack)", || {
-            import_brasfoot_com(&exe, &pack, false)
+            import_brasfoot_com(&exe, &pack, false, &ProgressoBrasfoot::default())
         })?;
         // rota 2: "Importar .uaipack" (Saves), lendo de troca/
         std::fs::create_dir_all(exchange_dir()).map_err(err)?;
@@ -2620,7 +2744,7 @@ mod side_tests {
         let base =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/brasfoot-mini");
         let exe = std::path::Path::new("/nao/existe/data-builder");
-        let e = import_brasfoot_com(exe, &base, false)
+        let e = import_brasfoot_com(exe, &base, false, &ProgressoBrasfoot::default())
             .err()
             .unwrap_or_default();
         assert!(e.contains("Não achei o importador do Brasfoot"), "{e}");
@@ -2662,7 +2786,7 @@ mod side_tests {
 
         // pasta errada: recusa antes de rodar
         assert!(
-            matches!(import_brasfoot_com(&exe, root, false), Err(e) if e.contains("não parece a base do Brasfoot"))
+            matches!(import_brasfoot_com(&exe, root, false, &ProgressoBrasfoot::default()), Err(e) if e.contains("não parece a base do Brasfoot"))
         );
         // a pasta de cima (o campo vem com ~/Downloads/Brasfoot) acha a base
         // na subpasta; aspas e `~/` de um caminho colado saem
@@ -2673,7 +2797,19 @@ mod side_tests {
         );
         let colado = format!("'{}'", base.display());
         assert_eq!(caminho_digitado(Path::new(&colado)), base);
-        let (msg, nome) = import_brasfoot_com(&exe, &base, false)?;
+        // Cancelar antes do fim: o importador para e nada se instala
+        let parar = ProgressoBrasfoot::default();
+        parar
+            .cancelar
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        let packs = installed_packs().len();
+        assert!(
+            matches!(import_brasfoot_com(&exe, &base, false, &parar), Err(e) if e == "cancelada")
+        );
+        assert_eq!(installed_packs().len(), packs);
+        let prog = ProgressoBrasfoot::default();
+        let (msg, nome) = import_brasfoot_com(&exe, &base, false, &prog)?;
+        assert_eq!(prog.etapa.load(std::sync::atomic::Ordering::Relaxed), 2);
         assert!(msg.contains("5 arquivo(s) ignorado(s)"), "{msg}");
         assert!(installed_packs().contains(&nome));
         // a base e so lida
@@ -2682,7 +2818,10 @@ mod side_tests {
         // o .uaipack ja convertido entra pela mesma tela, sem o importador
         let solto = data_dir().join("solto.uaipack");
         std::fs::write(&solto, read_pack(&nome)?).map_err(err)?;
-        assert_eq!(import_brasfoot_com(&exe, &solto, false)?.1, nome);
+        assert_eq!(
+            import_brasfoot_com(&exe, &solto, false, &ProgressoBrasfoot::default())?.1,
+            nome
+        );
 
         // editado: renomeia um clube e exporta como pack novo
         let mut ed = PackEditor::open(&read_pack(&nome)?).map_err(err)?;

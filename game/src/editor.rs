@@ -43,6 +43,8 @@ pub struct BfJob {
     pub start: web_time::Instant,
     /// Segundos já mostrados na tela.
     pub shown: u64,
+    /// A etapa em andamento e o pedido de cancelar.
+    pub prog: std::sync::Arc<career::ProgressoBrasfoot>,
 }
 
 /// A pasta padrão da base do Brasfoot: `~/Downloads/Brasfoot`.
@@ -83,6 +85,8 @@ pub enum Ed {
     BfFocus,
     BfAll,
     BfImport,
+    /// Para a importação em andamento (nada se instala).
+    BfCancel,
 }
 
 impl Game {
@@ -98,11 +102,14 @@ impl Game {
         }
         let dir = std::path::PathBuf::from(st.bf_dir.trim());
         let todos = st.bf_all;
-        let job = std::thread::spawn(move || career::import_brasfoot(&dir, todos));
+        let prog = std::sync::Arc::new(career::ProgressoBrasfoot::default());
+        let p = std::sync::Arc::clone(&prog);
+        let job = std::thread::spawn(move || career::import_brasfoot(&dir, todos, &p));
         st.bf_job = Some(BfJob {
             job,
             start: web_time::Instant::now(),
             shown: 0,
+            prog,
         });
         self.ok(tr!("Importando a base do Brasfoot…"));
     }
@@ -129,6 +136,9 @@ impl Game {
         let Some(job) = self.editor.bf_job.take() else {
             return;
         };
+        if job.prog.cancelar.load(std::sync::atomic::Ordering::Relaxed) {
+            return self.ok(tr!("Importação cancelada: nada foi instalado."));
+        }
         let r = job
             .job
             .join()
@@ -262,6 +272,13 @@ impl Game {
             }
             Ed::BfAll => st.bf_all = !st.bf_all,
             Ed::BfImport => self.bf_start(),
+            Ed::BfCancel => {
+                if let Some(job) = &st.bf_job {
+                    job.prog
+                        .cancelar
+                        .store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
             Ed::Cand(d) => st.cand = st.cand.wrapping_add_signed(isize::from(d)),
             Ed::NewClub => {
                 if let Some(id) = self.apply_edit(PackEdit::NovoClube {

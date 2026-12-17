@@ -1081,10 +1081,12 @@ fn regra_dos_dois_cliques() {
             )
         }),
         ("responder a Caixa", &|a| matches!(a, Action::Respond(..))),
+        // G11: o "Propor" abre o modal da proposta (tela 41); conta a abertura
         ("contratar", &|a| {
             matches!(
                 a,
                 Action::Mercado(Pm::Propor { .. } | Pm::OferecerContrato { .. })
+                    | Action::Um(crate::um::Acao::PropostaAbrir(_))
             )
         }),
         ("ver tabela", &|a| matches!(a, Action::Go(Screen::Table))),
@@ -1194,12 +1196,12 @@ fn comparador_abre_com_dois_marcados() {
     let (a, b) = (ids[0], ids[1]);
     assert_ne!(a, b);
     click!(ui, Action::Compare(x) if *x == a);
-    assert!(!texts(&ui.g).contains(&"COMPARAR JOGADORES".to_owned()));
+    assert!(!texts(&ui.g).contains(&"Comparar jogadores".to_owned()));
     click!(ui, Action::Compare(x) if *x == b);
     assert_eq!(ui.g.compare, [a, b]);
-    assert!(texts(&ui.g).contains(&"COMPARAR JOGADORES".to_owned()));
+    assert!(texts(&ui.g).contains(&"Comparar jogadores".to_owned()));
     ui.g.handle(Action::Compare(a));
-    assert!(!texts(&ui.g).contains(&"COMPARAR JOGADORES".to_owned()));
+    assert!(!texts(&ui.g).contains(&"Comparar jogadores".to_owned()));
 }
 
 // ---------------------------------------------------------------- idioma
@@ -1448,10 +1450,11 @@ fn aceitar_a_venda_mostra_o_pendente_na_contratacoes() {
 /// como pendente, antes de a negociação abrir no dia seguinte.
 #[test]
 fn propor_mostra_o_pendente_na_aba_propostas() {
-    use uaifoot_core::mercado::PedidoMercado as Pm;
     let mut ui = Ui::com_mercado(23, "Compra");
     click!(ui, Action::Go(Screen::Contratacoes));
-    click!(ui, Action::Mercado(Pm::Propor { .. }));
+    // G11: o "Propor" da linha abre o modal da tela 41; o envio sai dele
+    click!(ui, Action::Um(crate::um::Acao::PropostaAbrir(_)));
+    click!(ui, Action::Um(crate::um::Acao::PropostaEnviar));
     assert_eq!(ui.g.screen, Screen::Contratacoes);
     click!(ui, Action::MktTab(2));
     assert!(
@@ -2308,3 +2311,7 @@ fn up_chave_do_mata_mata_na_ficha_e_no_campeonato() {
         .count();
     assert!(abas >= 2, "{abas} abas");
 }
+// ---------------------------------------------------------------- frente UM
+
+#[path = "jornadas_um.rs"]
+mod um;

@@ -15,7 +15,7 @@ use crate::ui::{self, Fonts, Kind, button, label, row, txt};
 use crate::{Action, Game};
 
 /// O nome do clube.
-fn clube(world: &World, id: ClubId) -> String {
+pub(super) fn clube(world: &World, id: ClubId) -> String {
     world
         .clubes
         .get(id)
@@ -550,7 +550,8 @@ pub fn acoes(p: P, c: &Career, f: &Fonts, id: u32, compacto: bool) {
                 }
                 let pedido = ofertas::pedido_do_clube(w, jogador);
                 let t = trf!("Propor {}", ui::money(pedido.0));
-                let act = propor(jogador, TipoOferta::Compra, pedido);
+                // G11: a proposta abre no modal da tela 41
+                let act = Action::Um(crate::um::Acao::PropostaAbrir(jogador.0));
                 button(p, f, kd(Kind::Primary), &t, act, None);
                 if compacto {
                     return;

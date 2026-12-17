@@ -318,7 +318,7 @@ fn filters(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::SquadView) {
                 f,
                 Kind::Secondary,
                 &t,
-                Action::Compare(g.compare[0]),
+                Action::Um(crate::um::Acao::CompararAbrir),
                 None,
             );
         } else {
