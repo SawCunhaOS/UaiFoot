@@ -42,6 +42,7 @@
 //! `aba:<n>` abre a aba `n` do painel do ao vivo compacto e `tabela` a
 //! classificacao ao vivo inteira; `G:atalhos` abre a tela 83,
 //! `atalho:<id>` aperta o "Trocar" do atalho e `tecla:<K>` a tecla nova.
+//! `png:<arquivo>` poe o PNG como escudo e camisa 1 do clube aberto no editor.
 
 use crate::career::Shown;
 use bevy::prelude::*;
@@ -440,6 +441,25 @@ fn run(
         // `A:<o quê>` (frente FU2): `salvar`, `sair` (ao título), `falha` (o
         // aviso de autosave que falhou, tela 85), `estraga` (salva duas vezes,
         // estraga o principal e tenta abrir: telas 85b e 84)
+        // frente FE: o PNG `arg` como escudo e camisa 1 do clube aberto no
+        // editor (o pack de exemplo não traz imagens)
+        "png" => {
+            use uaifoot_engine::ImagemPack;
+            let id = game.editor.ed.as_ref().and_then(|ed| {
+                game.editor
+                    .sel
+                    .clone()
+                    .or_else(|| ed.clubes("", 0, 1).itens.first().map(|c| c.id.clone()))
+            });
+            match (id, std::fs::read(arg)) {
+                (Some(id), Ok(png)) => {
+                    game.png_chegou(id.clone(), ImagemPack::Escudo, png.clone());
+                    game.png_chegou(id, ImagemPack::Camisa(1), png);
+                }
+                _ => warn!("playtest: sem editor aberto ou sem o PNG {arg}"),
+            }
+            game.dirty = true;
+        }
         "A" => {
             match arg {
                 "salvar" => game.handle(Action::Save),
